@@ -13,6 +13,7 @@ const Exec = @import("../../exec.zig").Exec;
 const Question = @import("../../rules/characteristics.zig").Question;
 const Reader = reader_file.Reader;
 const Rejection = @import("../../rejection.zig").Rejection;
+const Trigger = @import("../../trigger.zig").Trigger;
 const WeaponPhase = @import("../../effect.zig").WeaponPhase;
 
 // Distances in 1/100 inch, as the cards print them.
@@ -24,6 +25,7 @@ pub const daeuhl: Ability = .{
     .kind = .reaction,
     .triggers = &.{.damage_total},
     .eligible = daeuhlEligible,
+    .for_unit = damaged,
     .resolve = daeuhlResolve,
 };
 pub const farsight: Ability = .{
@@ -67,6 +69,10 @@ fn daeuhlEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
     const damage = occasion.trigger.damage_total;
     if (reader.owner(damage.unit) != occasion.player) return false;
     return reader.unit(damage.unit).damage +| damage.amount > 1;
+}
+
+fn damaged(trigger: Trigger) ids.UnitId {
+    return trigger.damage_total.unit;
 }
 
 /// The Total Damage includes what the Unit already has (FAQ), and stays at least 1.
