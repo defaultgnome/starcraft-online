@@ -1,32 +1,193 @@
-//! Supply of Units and players. Nothing is counted yet.
+//! Supply of Units and players (rules 6, 8.3).
 
+const std = @import("std");
+const data = @import("data");
+const content = @import("../content.zig");
+const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
+const loadout = @import("loadout.zig");
 const GameView = @import("../game_view.zig").GameView;
 const Reader = @import("../abilities/reader.zig").Reader;
+const Unit = @import("../unit.zig").Unit;
 
-/// Always 0 today.
-pub fn currentSupply(reader: *const Reader, unit: ids.UnitId) u8 {
-    _ = reader;
-    _ = unit;
-    return 0;
+/// The Current Supply Value: the card's bracket for the Models left, unless an upgrade fixes it.
+/// A Unit in Reserves has one too; only the Pool leaves it out.
+pub fn currentSupply(reader: *const Reader, id: ids.UnitId) u8 {
+    const unit = reader.unit(id);
+    if (unit.destroyed or unit.models.len == 0) return 0;
+    const profile = reader.profile(id);
+    const model_count: u8 = @intCast(@min(unit.models.len, std.math.maxInt(u8)));
+    const carried = loadout.loadout(profile, unit.upgrades, model_count);
+    if (carried.supply_override) |fixed| return fixed;
+    var supply: u8 = 0;
+    for (profile.supply) |bracket| {
+        if (model_count >= bracket.models_min) supply = bracket.supply;
+    }
+    return supply;
 }
 
-/// Always null (unlimited) today.
+/// Null is unlimited: the final Round, or no Mission yet.
 pub fn supplyPool(view: *const GameView) ?u16 {
-    _ = view;
-    return null;
+    const id = view.mission orelse return null;
+    const mission = content.missionCard(view.rules_version, id);
+    if (view.round >= mission.game_length_rounds) return null;
+    const later_rounds: u16 = view.round -| 1;
+    return mission.starting_supply + later_rounds * mission.supply_escalation;
 }
 
-/// Always null (unlimited) today.
+/// The Pool less the Supply of the player's Units on the battlefield; null is unlimited.
 pub fn availableSupply(reader: *const Reader, player: ids.PlayerId) ?i32 {
-    _ = reader;
-    _ = player;
-    return null;
+    var available: i32 = supplyPool(reader.view) orelse return null;
+    for (reader.view.units) |unit| {
+        if (unit.owner != player or !unit.onBattlefield()) continue;
+        available -= currentSupply(reader, unit.id);
+    }
+    return available;
 }
 
-/// Always false today.
-pub fn tacticalMass(reader: *const Reader, unit: ids.UnitId) bool {
-    _ = reader;
-    _ = unit;
-    return false;
+/// The Unit's Supply exceeds that of all the enemies it is Engaged with together (8.5.4).
+pub fn tacticalMass(reader: *const Reader, id: ids.UnitId) bool {
+    const board = reader.loadBoard();
+    var engaged_supply: u32 = 0;
+    for (reader.view.units) |other| {
+        if (other.owner == reader.owner(id)) continue;
+        if (!geometry.engagement.unitsEngaged(board, id, other.id)) continue;
+        engaged_supply += disengageSupply(reader, other.id);
+    }
+    return disengageSupply(reader, id) > engaged_supply;
+}
+
+/// Part 11: BURROWED counts as Supply 0 for Disengage checks.
+fn disengageSupply(reader: *const Reader, id: ids.UnitId) u8 {
+    if (reader.unit(id).statuses.burrowed) return 0;
+    return currentSupply(reader, id);
+}
+
+const Fixture = struct {
+    units: [3]Unit,
+    view: GameView,
+    arena: std.heap.ArenaAllocator,
+
+    fn init(fixture: *Fixture) !void {
+        fixture.arena = .init(std.testing.allocator);
+        fixture.units = .{
+            try fixture.unit(1, 0, .marine, 9, 1000),
+            try fixture.unit(2, 1, .marine, 6, 1150),
+            try fixture.unit(3, 0, .marine, 6, 3000),
+        };
+        fixture.view = .{
+            .rules_version = .current,
+            .round = 1,
+            .phase = .movement,
+            .map = .{ .width = 4400, .height = 3000, .terrain = &.{} },
+            .units = &fixture.units,
+            .decisions = &.{},
+            .mission = .frontlines,
+        };
+    }
+
+    /// A column of Models at `x`.
+    fn unit(
+        fixture: *Fixture,
+        id: ids.UnitId,
+        owner: ids.PlayerId,
+        profile: data.UnitProfileId,
+        model_count: u8,
+        x: i32,
+    ) !Unit {
+        const Model = @import("../unit.zig").Model;
+        const models = try fixture.arena.allocator().alloc(Model, model_count);
+        for (models, 0..) |*model, index| {
+            model.* = .{
+                .position = .{ .x = x, .y = 500 + @as(i32, @intCast(index)) * 150 },
+                .base = .{ .circle = .{ .radius = 63 } },
+                .damage = 0,
+            };
+        }
+        return .{
+            .id = id,
+            .owner = owner,
+            .profile = profile,
+            .deployed = true,
+            .models = models,
+        };
+    }
+
+    fn reader(fixture: *Fixture) Reader {
+        return .{ .view = &fixture.view, .arena = fixture.arena.allocator() };
+    }
+};
+
+test "Marines at 9, 6 and 3 Models have Supply 2, 1 and 0" {
+    var fixture: Fixture = undefined;
+    try fixture.init();
+    defer fixture.arena.deinit();
+    const reader = fixture.reader();
+    const models = fixture.units[0].models;
+    try std.testing.expectEqual(2, currentSupply(&reader, 1));
+    fixture.units[0].models = models[0..6];
+    try std.testing.expectEqual(1, currentSupply(&reader, 1));
+    fixture.units[0].models = models[0..3];
+    try std.testing.expectEqual(0, currentSupply(&reader, 1));
+}
+
+test "an upgrade may fix the Supply Value" {
+    var fixture: Fixture = undefined;
+    try fixture.init();
+    defer fixture.arena.deinit();
+    const reader = fixture.reader();
+    fixture.units[0].profile = .medic;
+    fixture.units[0].models = fixture.units[0].models[0..3];
+    for (content.unitProfile(.current, .medic).upgrades) |upgrade| {
+        for (upgrade.effects) |change| {
+            if (change != .set_supply) continue;
+            fixture.units[0].upgrades = &.{upgrade.id};
+            try std.testing.expectEqual(change.set_supply, currentSupply(&reader, 1));
+            return;
+        }
+    }
+    return error.NoSuchUpgrade;
+}
+
+test "the Pool grows each Round and is unlimited in the final one" {
+    var fixture: Fixture = undefined;
+    try fixture.init();
+    defer fixture.arena.deinit();
+    // Frontlines: 6, then 2 more each Round, over 5 Rounds.
+    try std.testing.expectEqual(6, supplyPool(&fixture.view));
+    fixture.view.round = 4;
+    try std.testing.expectEqual(12, supplyPool(&fixture.view));
+    fixture.view.round = 5;
+    try std.testing.expectEqual(null, supplyPool(&fixture.view));
+    fixture.view.round = 1;
+    fixture.view.mission = null;
+    try std.testing.expectEqual(null, supplyPool(&fixture.view));
+}
+
+test "Available Supply leaves out Reserves, destroyed Units and the opponent" {
+    var fixture: Fixture = undefined;
+    try fixture.init();
+    defer fixture.arena.deinit();
+    const reader = fixture.reader();
+    try std.testing.expectEqual(3, availableSupply(&reader, 0));
+    try std.testing.expectEqual(5, availableSupply(&reader, 1));
+    fixture.units[2].deployed = false;
+    try std.testing.expectEqual(4, availableSupply(&reader, 0));
+    try std.testing.expectEqual(1, currentSupply(&reader, 3));
+    fixture.view.round = 5;
+    try std.testing.expectEqual(null, availableSupply(&reader, 0));
+}
+
+test "Tactical Mass needs more Supply than the engaged enemies, and BURROWED has none" {
+    var fixture: Fixture = undefined;
+    try fixture.init();
+    defer fixture.arena.deinit();
+    const reader = fixture.reader();
+    try std.testing.expect(tacticalMass(&reader, 1));
+    try std.testing.expect(!tacticalMass(&reader, 2));
+    // Nobody to outweigh: any Supply does.
+    try std.testing.expect(tacticalMass(&reader, 3));
+    fixture.units[0].statuses.burrowed = true;
+    try std.testing.expect(!tacticalMass(&reader, 1));
+    try std.testing.expect(tacticalMass(&reader, 2));
 }

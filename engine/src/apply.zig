@@ -7,6 +7,7 @@ const Allocator = std.mem.Allocator;
 const data = @import("data");
 const ability_limits = @import("ability_limits.zig");
 const content = @import("content.zig");
+const loadout = @import("rules/loadout.zig");
 const scene = @import("query/scene.zig");
 const ids = @import("ids.zig");
 const geometry = @import("geometry.zig");
@@ -234,8 +235,25 @@ fn moveLeadingModel(
 fn removeModel(arena: Allocator, game: *GameView, removed: Event.ModelRef) ApplyError!void {
     const unit = try unitOf(arena, game, removed.unit);
     if (removed.model >= unit.models.len) return error.ModelOutOfRange;
+    try loseSpecialist(arena, game, unit, removed.model);
     unit.models = try without(Model, arena, unit.models, removed.model);
     if (unit.models.len == 0) unit.destroyed = true;
+}
+
+/// FAQ: a Specialist's weapon never passes to another Model. The last Models carry them (R-045),
+/// so dropping the upgrade with its carrier keeps the others where they are.
+fn loseSpecialist(
+    arena: Allocator,
+    game: *const GameView,
+    unit: *Unit,
+    model: ids.ModelIndex,
+) ApplyError!void {
+    const profile = content.unitProfile(game.rules_version, unit.profile);
+    const model_count = std.math.cast(u8, unit.models.len) orelse return;
+    const carried = std.math.cast(u8, model) orelse return;
+    const lost = loadout.specialistOf(profile, unit.upgrades, model_count, carried) orelse return;
+    const index = std.mem.findScalar(data.UpgradeId, unit.upgrades, lost).?;
+    unit.upgrades = try without(data.UpgradeId, arena, unit.upgrades, index);
 }
 
 /// Places the Mission Markers the card prints, on the side the Mission starts them.

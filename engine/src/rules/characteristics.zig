@@ -1,14 +1,522 @@
-//! A Unit's Characteristics as passives and effects change them. None is worked out yet.
+//! A Unit's Characteristics as upgrades, effects and passives change them. Order (R-046):
+//! printed, upgrades, the sum of modifiers, the highest BUFF, the highest DEBUFF, the clamp.
 
+const std = @import("std");
+const Allocator = std.mem.Allocator;
+const data = @import("data");
+const abilities = @import("../abilities.zig");
+const command = @import("../command.zig");
+const content = @import("../content.zig");
+const effect = @import("../effect.zig");
 const ids = @import("../ids.zig");
+const loadout = @import("loadout.zig");
+const RulesVersion = @import("../rules_version.zig").RulesVersion;
 const Reader = @import("../abilities/reader.zig").Reader;
+const Unit = @import("../unit.zig").Unit;
 
-/// What passives and effects are asked. No question exists yet.
-pub const Question = union(enum) {};
+/// Rules 3.4: no Target Number goes below 2+ or above 6+.
+const target_number_min = 2;
+const target_number_max = 6;
+/// The Size of a Unit with the SIEGE MODE Status (Mode Transformation).
+const siege_mode_size = 3;
 
-/// Always null today.
-pub fn speed(reader: *const Reader, unit: ids.UnitId) ?u8 {
-    _ = reader;
-    _ = unit;
-    return null;
+/// What passives and effects are asked. Answers add to the question; they never overwrite.
+pub const Question = union(enum) {
+    speed: Tally,
+    armour: Tally,
+    evade: Tally,
+    hit_points: Tally,
+    weapon: WeaponQuestion,
+    /// May the defender roll Evade against this attack?
+    evade_granted: Grant,
+    /// May this attack be aimed despite an engagement (Indomitable, Point Blank, PINPOINT)?
+    may_target: TargetRule,
+    /// Other Units range and line of sight may be measured from (Coordinated Strike).
+    range_origin: RangeOrigin,
+};
+
+/// The changes to one Characteristic. Positive is better for its Unit, so a bonus lowers a
+/// Target Number and raises a value.
+pub const Tally = struct {
+    modifier: i16 = 0,
+    buff: u8 = 0,
+    debuff: u8 = 0,
+
+    pub fn addModifier(tally: *Tally, amount: i8) void {
+        tally.modifier +|= amount;
+    }
+
+    pub fn addBuff(tally: *Tally, amount: u8) void {
+        tally.buff = @max(tally.buff, amount);
+    }
+
+    pub fn addDebuff(tally: *Tally, amount: u8) void {
+        tally.debuff = @max(tally.debuff, amount);
+    }
+
+    fn value(tally: Tally, printed: u8) u8 {
+        const changed = @as(i32, printed) + tally.modifier + tally.buff - tally.debuff;
+        return @intCast(std.math.clamp(changed, 0, std.math.maxInt(u8)));
+    }
+
+    fn targetNumber(tally: Tally, printed: u8) u8 {
+        const changed = @as(i32, printed) - tally.modifier - tally.buff + tally.debuff;
+        return @intCast(std.math.clamp(changed, target_number_min, target_number_max));
+    }
+};
+
+pub const WeaponQuestion = struct {
+    attacker: ids.UnitId,
+    target: ?ids.UnitId,
+    /// The printed name.
+    name: []const u8,
+    rate_of_attack: Tally = .{},
+    hit: Tally = .{},
+    damage: Tally = .{},
+    arena: Allocator,
+    keywords: std.ArrayList(effect.WeaponKeyword) = .empty,
+
+    pub fn addKeyword(question: *WeaponQuestion, keyword: effect.WeaponKeyword) void {
+        question.keywords.append(question.arena, keyword) catch @panic("weapon: out of memory");
+    }
+};
+
+pub const Grant = struct {
+    defender: ids.UnitId,
+    attacker: ids.UnitId,
+    granted: bool = false,
+};
+
+pub const TargetRule = struct {
+    attacker: ids.UnitId,
+    target: ids.UnitId,
+    weapon_name: []const u8,
+    allowed: bool = false,
+};
+
+pub const RangeOrigin = struct {
+    attacker: ids.UnitId,
+    weapon_name: []const u8,
+    arena: Allocator,
+    spotters: std.ArrayList(Spotter) = .empty,
+
+    pub const Spotter = struct {
+        unit: ids.UnitId,
+        /// How close to the target a Model of the spotter must be, in 1/100 inch.
+        distance: i32,
+    };
+
+    pub fn allowSpotter(origin: *RangeOrigin, unit: ids.UnitId, distance: i32) void {
+        const spotter: Spotter = .{ .unit = unit, .distance = distance };
+        origin.spotters.append(origin.arena, spotter) catch @panic("range: out of memory");
+    }
+};
+
+/// A weapon as it attacks now.
+pub const WeaponStats = struct {
+    /// Dice, or the number added to the Blast Template, as the card's weapon says.
+    rate_of_attack: u8,
+    /// Target Number.
+    hit: u8,
+    damage: u8,
+    keywords: []const effect.WeaponKeyword,
+};
+
+/// In inches; null cannot move.
+pub fn speed(reader: *const Reader, id: ids.UnitId) ?u8 {
+    const profile = reader.profile(id);
+    const alone = if (reader.unit(id).models.len == 1) profile.speed_alone_inches else null;
+    const printed = alone orelse profile.speed_inches orelse return null;
+    return tallyOf(reader, id, .speed).value(printed);
+}
+
+pub fn armour(reader: *const Reader, id: ids.UnitId) u8 {
+    return tallyOf(reader, id, .armour).targetNumber(reader.profile(id).armour);
+}
+
+/// Null: the card has no Evade; `Question.evade_granted` may still allow a roll.
+pub fn evade(reader: *const Reader, id: ids.UnitId) ?u8 {
+    const printed = reader.profile(id).evade orelse return null;
+    return tallyOf(reader, id, .evade).targetNumber(printed);
+}
+
+pub fn hitPoints(reader: *const Reader, id: ids.UnitId) u8 {
+    const unit = reader.unit(id);
+    const model_count: u8 = @intCast(@min(unit.models.len, std.math.maxInt(u8)));
+    const carried = loadout.loadout(reader.profile(id), unit.upgrades, model_count);
+    return @max(1, tallyOf(reader, id, .hit_points).value(carried.hit_points));
+}
+
+pub fn size(reader: *const Reader, id: ids.UnitId) u8 {
+    return sizeOf(reader.view.rules_version, reader.unit(id));
+}
+
+/// Size comes from the Unit alone and asks no ability: building the Board needs it, and an
+/// ability's answer may look at the Board.
+pub fn sizeOf(version: RulesVersion, unit: *const Unit) u8 {
+    if (unit.statuses.burrowed) return 0;
+    // Only a Flying card has no Size.
+    const printed = content.unitProfile(version, unit.profile).size orelse 0;
+    const base: u8 = if (unit.statuses.siege_mode) siege_mode_size else printed;
+    var tally: Tally = .{};
+    addEffects(&tally, unit.effects, .size);
+    return tally.value(base);
+}
+
+/// `slot` is one of the attacker's loadout.
+pub fn weapon(
+    reader: *const Reader,
+    attacker: ids.UnitId,
+    slot: *const loadout.WeaponSlot,
+    target: ?ids.UnitId,
+) Allocator.Error!WeaponStats {
+    const printed = &slot.weapon;
+    var question: Question = .{ .weapon = .{
+        .attacker = attacker,
+        .target = target,
+        .name = printed.name,
+        .arena = reader.arena,
+    } };
+    const asked = &question.weapon;
+    try asked.keywords.appendSlice(reader.arena, printed.keywords);
+    const added = slot.keywords_added[0..slot.keywords_added_count];
+    try asked.keywords.appendSlice(reader.arena, added);
+    const effects = reader.unit(attacker).effects;
+    addEffects(&asked.rate_of_attack, effects, .rate_of_attack);
+    addEffects(&asked.hit, effects, .hit);
+    addEffects(&asked.damage, effects, .damage);
+    addGrantedKeywords(asked, effects);
+    ask(reader, attacker, &question);
+    const rate = switch (printed.rate_of_attack) {
+        .dice => |dice| dice,
+        .blast_template_plus => |plus| plus,
+    };
+    return .{
+        .rate_of_attack = asked.rate_of_attack.value(rate),
+        .hit = asked.hit.targetNumber(printed.hit),
+        .damage = asked.damage.value(printed.damage),
+        .keywords = asked.keywords.items,
+    };
+}
+
+/// Puts the question to `subject`'s passives, its owner's cards and the Effects that can answer.
+pub fn ask(reader: *const Reader, subject: ids.UnitId, question: *Question) void {
+    askWith(abilities.ability, reader, subject, question);
+}
+
+fn tallyOf(
+    reader: *const Reader,
+    id: ids.UnitId,
+    comptime asked: std.meta.Tag(Question),
+) Tally {
+    var tally: Tally = .{};
+    const characteristic = @field(effect.Effect.Characteristic, @tagName(asked));
+    addEffects(&tally, reader.unit(id).effects, characteristic);
+    var question = @unionInit(Question, @tagName(asked), tally);
+    ask(reader, id, &question);
+    return @field(question, @tagName(asked));
+}
+
+fn addEffects(
+    tally: *Tally,
+    effects: []const effect.Effect,
+    characteristic: effect.Effect.Characteristic,
+) void {
+    for (effects) |held| switch (held.kind) {
+        .buff => |change| {
+            if (change.characteristic == characteristic) tally.addBuff(change.amount);
+        },
+        .debuff => |change| {
+            if (change.characteristic == characteristic) tally.addDebuff(change.amount);
+        },
+        .modifier => |change| {
+            if (change.characteristic == characteristic) tally.addModifier(change.amount);
+        },
+        .weapon_keyword, .ability_defined => {},
+    };
+}
+
+fn addGrantedKeywords(question: *WeaponQuestion, effects: []const effect.Effect) void {
+    for (effects) |held| {
+        const grant = switch (held.kind) {
+            .weapon_keyword => |grant| grant,
+            else => continue,
+        };
+        if (grant.weapon) |name| {
+            if (!std.mem.eql(u8, name, question.name)) continue;
+        }
+        question.addKeyword(grant.keyword);
+    }
+}
+
+fn askWith(
+    comptime lookup: fn (data.AbilityId) abilities.Ability,
+    reader: *const Reader,
+    subject: ids.UnitId,
+    question: *Question,
+) void {
+    const unit = reader.unit(subject);
+    const version = reader.view.rules_version;
+    // Rules 10.1: the same named ability counts once, however many cards print it.
+    var asked: std.EnumSet(data.AbilityId) = .empty;
+    // A Unit's own abilities are inactive in Reserves.
+    if (unit.onBattlefield()) {
+        const profile = reader.profile(subject);
+        const holder: abilities.Holder = .{
+            .owner = .{ .player = unit.owner, .owner = .{ .unit = subject } },
+        };
+        askPassives(lookup, reader, holder, profile.abilities, &asked, question);
+        for (profile.upgrades) |upgrade| {
+            const text = upgrade.ability orelse continue;
+            if (std.mem.findScalar(data.UpgradeId, unit.upgrades, upgrade.id) == null) continue;
+            askPassives(lookup, reader, holder, &.{text}, &asked, question);
+        }
+    }
+    for (reader.view.players[unit.owner].cards, 0..) |held, index| {
+        const owner: command.AbilityOwner = .{ .card = @intCast(index) };
+        const holder: abilities.Holder = .{ .owner = .{ .player = unit.owner, .owner = owner } };
+        const texts = switch (held.card) {
+            .faction => |id| content.factionCard(version, id).abilities,
+            .tactical => |id| content.tacticalCard(version, id).abilities,
+            .creep => |id| content.creepCard(version, id).abilities,
+        };
+        askPassives(lookup, reader, holder, texts, &asked, question);
+    }
+    // A spotter carries the Effect that another Unit's attack reads.
+    if (question.* == .range_origin) {
+        for (reader.view.units) |*carrier| {
+            if (!carrier.destroyed) askEffects(lookup, reader, carrier, question);
+        }
+    } else askEffects(lookup, reader, unit, question);
+}
+
+fn askPassives(
+    comptime lookup: fn (data.AbilityId) abilities.Ability,
+    reader: *const Reader,
+    holder: abilities.Holder,
+    texts: []const data.AbilityText,
+    asked: *std.EnumSet(data.AbilityId),
+    question: *Question,
+) void {
+    for (texts) |text| {
+        if (text.kind != .passive or asked.contains(text.id)) continue;
+        asked.insert(text.id);
+        const answer = lookup(text.id).answer orelse continue;
+        answer(reader, holder, question);
+    }
+}
+
+fn askEffects(
+    comptime lookup: fn (data.AbilityId) abilities.Ability,
+    reader: *const Reader,
+    carrier: *const Unit,
+    question: *Question,
+) void {
+    for (carrier.effects) |held| {
+        const answer = lookup(held.source).answer orelse continue;
+        answer(reader, .{ .effect = .{ .unit = carrier.id, .effect = held } }, question);
+    }
+}
+
+const Fixture = struct {
+    units: [2]Unit,
+    view: @import("../game_view.zig").GameView,
+    arena: std.heap.ArenaAllocator,
+
+    const models: [3]@import("../unit.zig").Model = @splat(.{
+        .position = .{ .x = 100, .y = 100 },
+        .base = .{ .circle = .{ .radius = 63 } },
+        .damage = 0,
+    });
+
+    fn init(fixture: *Fixture, profile: data.UnitProfileId) void {
+        const unit: Unit = .{
+            .id = 1,
+            .owner = 0,
+            .profile = profile,
+            .deployed = true,
+            .models = &models,
+        };
+        fixture.units = .{ unit, unit };
+        fixture.units[1].id = 2;
+        fixture.arena = .init(std.testing.allocator);
+        fixture.view = .{
+            .rules_version = .current,
+            .round = 1,
+            .phase = .movement,
+            .map = .{ .width = 4400, .height = 3000, .terrain = &.{} },
+            .units = &fixture.units,
+            .decisions = &.{},
+        };
+    }
+
+    fn reader(fixture: *Fixture) Reader {
+        return .{ .view = &fixture.view, .arena = fixture.arena.allocator() };
+    }
+};
+
+fn buffOf(source: data.AbilityId, of: effect.Effect.Characteristic, amount: u8) effect.Effect {
+    return .{ .source = source, .kind = .{ .buff = .{ .characteristic = of, .amount = amount } } };
+}
+
+fn debuffOf(source: data.AbilityId, of: effect.Effect.Characteristic, amount: u8) effect.Effect {
+    const change: effect.Effect.Change = .{ .characteristic = of, .amount = amount };
+    return .{ .source = source, .kind = .{ .debuff = change } };
+}
+
+test "a split Speed is the second value once one Model is left" {
+    var fixture: Fixture = undefined;
+    fixture.init(.marauder);
+    defer fixture.arena.deinit();
+    const reader = fixture.reader();
+    try std.testing.expectEqual(4, speed(&reader, 1));
+    fixture.units[0].models = Fixture.models[0..1];
+    try std.testing.expectEqual(7, speed(&reader, 1));
+}
+
+test "R-046 the highest BUFF and the highest DEBUFF apply, and modifiers add" {
+    var fixture: Fixture = undefined;
+    fixture.init(.marauder);
+    defer fixture.arena.deinit();
+    const reader = fixture.reader();
+    // Stimpack BUFF Speed (3) and Concussive Shells DEBUFF Speed (2).
+    fixture.units[0].effects = &.{
+        buffOf(.stimpack, .speed, 3),
+        debuffOf(.concussive_shells, .speed, 2),
+    };
+    try std.testing.expectEqual(5, speed(&reader, 1));
+    // FAQ: Wild Mutation and Glial Reconstitution are both BUFF Speed.
+    fixture.units[0].effects = &.{
+        buffOf(.wild_mutation, .speed, 2),
+        buffOf(.glial_reconstitution, .speed, 3),
+    };
+    try std.testing.expectEqual(7, speed(&reader, 1));
+    // FAQ: Accelerating Creep is a flat modifier, so it adds to the BUFF.
+    fixture.units[0].effects = &.{
+        buffOf(.wild_mutation, .speed, 2),
+        .{
+            .source = .speed_on_creep,
+            .kind = .{ .modifier = .{ .characteristic = .speed, .amount = 1 } },
+        },
+    };
+    try std.testing.expectEqual(7, speed(&reader, 1));
+}
+
+test "R-046 Speed stops at 0 and Target Numbers stay between 2 and 6" {
+    var fixture: Fixture = undefined;
+    fixture.init(.marauder);
+    defer fixture.arena.deinit();
+    const reader = fixture.reader();
+    fixture.units[0].effects = &.{debuffOf(.concussive_shells, .speed, 9)};
+    try std.testing.expectEqual(0, speed(&reader, 1));
+    try std.testing.expectEqual(4, armour(&reader, 1));
+    fixture.units[0].effects = &.{buffOf(.stimpack, .armour, 5)};
+    try std.testing.expectEqual(2, armour(&reader, 1));
+    fixture.units[0].effects = &.{debuffOf(.stimpack, .armour, 5)};
+    try std.testing.expectEqual(6, armour(&reader, 1));
+    fixture.units[0].effects = &.{buffOf(.stimpack, .evade, 1)};
+    try std.testing.expectEqual(5, evade(&reader, 1));
+}
+
+test "Hit Points count upgrades, and Size follows BURROWED and SIEGE MODE" {
+    var fixture: Fixture = undefined;
+    fixture.init(.marauder);
+    defer fixture.arena.deinit();
+    const reader = fixture.reader();
+    try std.testing.expectEqual(5, hitPoints(&reader, 1));
+    fixture.units[0].upgrades = &.{.kinetic_foam};
+    try std.testing.expectEqual(6, hitPoints(&reader, 1));
+    try std.testing.expectEqual(2, size(&reader, 1));
+    fixture.units[0].statuses.siege_mode = true;
+    try std.testing.expectEqual(3, size(&reader, 1));
+    fixture.units[0].statuses.burrowed = true;
+    try std.testing.expectEqual(0, size(&reader, 1));
+}
+
+test "a weapon takes the keywords and changes of its Unit's Effects" {
+    var fixture: Fixture = undefined;
+    fixture.init(.marauder);
+    defer fixture.arena.deinit();
+    const reader = fixture.reader();
+    fixture.units[0].effects = &.{
+        .{
+            .source = .stimpack,
+            .kind = .{ .weapon_keyword = .{
+                .weapon = "Quad K12",
+                .keyword = .{ .precision = 2 },
+            } },
+        },
+        buffOf(.wild_mutation, .hit, 1),
+    };
+    const carried = loadout.loadout(reader.profile(1), &.{.laser_targeting_systems}, 3);
+    const gun = try weapon(&reader, 1, &carried.weapons[0], 2);
+    try std.testing.expectEqual(2, gun.hit);
+    try std.testing.expectEqual(3, gun.rate_of_attack);
+    // Printed PIERCE, the upgrade's LONG RANGE and the Effect's PRECISION.
+    try std.testing.expectEqual(3, gun.keywords.len);
+    const strike = try weapon(&reader, 1, &carried.weapons[1], 2);
+    try std.testing.expectEqual(0, strike.keywords.len);
+}
+
+fn countingAbility(_: data.AbilityId) abilities.Ability {
+    return .{ .kind = .passive, .answer = countAnswer };
+}
+
+fn countAnswer(_: *const Reader, holder: abilities.Holder, question: *Question) void {
+    switch (question.*) {
+        .speed => |*tally| tally.addModifier(1),
+        .range_origin => |*origin| switch (holder) {
+            .effect => |held| origin.allowSpotter(held.unit, 800),
+            .owner => {},
+        },
+        else => {},
+    }
+}
+
+test "passives are asked once per name, and only on the battlefield" {
+    var fixture: Fixture = undefined;
+    fixture.init(.marauder);
+    defer fixture.arena.deinit();
+    const reader = fixture.reader();
+    const card = content.factionCard(.current, .terran_armed_forces);
+    var passive_count: i16 = 0;
+    for (card.abilities) |text| {
+        if (text.kind == .passive) passive_count += 1;
+    }
+    var question: Question = .{ .speed = .{} };
+    askWith(countingAbility, &reader, 1, &question);
+    const own = question.speed.modifier;
+    fixture.view.players[0].cards = &.{
+        .{ .card = .{ .faction = card.id } },
+        .{ .card = .{ .faction = card.id } },
+    };
+    question = .{ .speed = .{} };
+    askWith(countingAbility, &reader, 1, &question);
+    try std.testing.expectEqual(own + passive_count, question.speed.modifier);
+    fixture.units[0].deployed = false;
+    question = .{ .speed = .{} };
+    askWith(countingAbility, &reader, 1, &question);
+    try std.testing.expectEqual(passive_count, question.speed.modifier);
+}
+
+test "range may come from an Effect on another Unit" {
+    var fixture: Fixture = undefined;
+    fixture.init(.siege_tank);
+    defer fixture.arena.deinit();
+    const reader = fixture.reader();
+    fixture.units[1].effects = &.{
+        .{
+            .source = .coordinated_strike,
+            .from_unit = 1,
+            .kind = .{ .ability_defined = .{ 0, 0 } },
+        },
+    };
+    var question: Question = .{ .range_origin = .{
+        .attacker = 1,
+        .weapon_name = "Shock Cannon",
+        .arena = fixture.arena.allocator(),
+    } };
+    askWith(countingAbility, &reader, 1, &question);
+    try std.testing.expectEqual(1, question.range_origin.spotters.items.len);
+    try std.testing.expectEqual(2, question.range_origin.spotters.items[0].unit);
 }
