@@ -54,6 +54,7 @@ pub fn build(b: *std.Build) void {
         modules.envelope,
         server.root_module,
         gen_module,
+        engineTestsModule(b, modules, target, optimize),
     };
     for (tested) |module| {
         const tests = b.addTest(.{ .root_module = module });
@@ -121,6 +122,24 @@ fn genModule(
             .{ .name = "data", .module = modules.data },
             .{ .name = "engine", .module = modules.engine },
             .{ .name = "envelope", .module = modules.envelope },
+        },
+    });
+}
+
+/// Tests that reach the engine only through its public interface.
+fn engineTestsModule(
+    b: *std.Build,
+    modules: Modules,
+    target: std.Build.ResolvedTarget,
+    optimize: std.builtin.OptimizeMode,
+) *std.Build.Module {
+    return b.createModule(.{
+        .root_source_file = b.path("engine/tests/root.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "data", .module = modules.data },
+            .{ .name = "engine", .module = modules.engine },
         },
     });
 }

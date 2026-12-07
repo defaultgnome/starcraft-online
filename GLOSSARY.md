@@ -186,6 +186,19 @@ _Avoid_: visibility (the engine's `visible` query returns LoS)
 A terrain piece's Size plus the Size of any piece it is stacked on.
 _Avoid_: height
 
+**Elevation (GROUND LEVEL / MID / HIGH GROUND)**:
+The level a Model stands at, derived from its position. Zig: `Elevation`, `standing`.
+_Avoid_: altitude, floor
+
+**Access Point**:
+A stretch of a platform's or ramp's edge where elevation changes. Zig: `Terrain.access_points`.
+_Avoid_: door, entrance
+
+**Gap Clearance**:
+The narrowest space a Model may move through, set by its Size; it does not limit where a Model
+stops. Zig: `gap_clearance_small`, `gap_clearance_large`.
+_Avoid_: gap width, squeeze
+
 **Supply**:
 A Unit's Current Supply Value, by its remaining Model count. Dropping it scores the enemy VP.
 Zig: `SupplyBracket`.
@@ -291,8 +304,14 @@ not shadow JS `Map`; on the wire the `GameView` field is still `map`.
 _Avoid_: map (in Zig names), board (UI word)
 
 **Terrain**:
-A convex polygon with a Size; stacked pieces add Effective Size. Zig: `geometry.Terrain`.
+A convex polygon with a Size; stacked pieces add Effective Size. Zig: `geometry.Terrain`. The
+convex parts of one physical piece share a `group`.
 _Avoid_: scenery, obstacle
+
+**Geometry Board / Body**:
+What a geometry query looks at (the Battlefield, the terrain still present, every Model) and one
+Model in it with its Statuses resolved. Zig: `geometry.Board`, `geometry.Body`.
+_Avoid_: Board alone in player-facing text (UI word for the Battlefield)
 
 **Command**:
 What a player asks for; never names its player, the server attaches the sender. Zig: `Command`.
