@@ -28,6 +28,9 @@ const psionic_link_models_min = 7;
 // spends it records 0 there (`attack/first_weapon.zig`).
 const unspent_slot = 1;
 
+/// While the data gives a tumor no size none can be set, so none of these is offered.
+const tumor_has_size = tokens.radius(.creep_tumor) != null;
+
 /// `costs.zig` removes the Model and takes the BM off.
 pub const consume: Ability = .{ .kind = .passive };
 pub const creep_removal: Ability = .{
@@ -87,9 +90,6 @@ pub const wild_mutation: Ability = .{
     .answer = wildMutationAnswer,
 };
 
-/// While the data gives a tumor no size none can be set, so none of these is offered.
-const tumor_has_size = tokens.radius(.creep_tumor) != null;
-
 /// An Enemy Unit's Move, Deploy, Run, Charge or Disengage. A PLACE is none of them (FAQ).
 fn removalEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
     const moved = occasion.trigger.move_ended;
@@ -125,7 +125,7 @@ fn speedOnCreepAnswer(
 ) void {
     if (holder != .owner or question.* != .speed) return;
     const unit = question.speed.unit orelse return;
-    // R-139: not one that moves during another Unit's turn.
+    // R-147: not one that moves during another Unit's turn.
     if (othersTurn(reader.view, unit)) return;
     if (reader.onCreep(unit)) question.speed.addModifier(1);
 }
@@ -330,7 +330,7 @@ fn lurkingEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
     if (occasion.effect != null or occasion.owner != .unit) return false;
     const attack = occasion.trigger.attack_resolved;
     if (occasion.owner.unit != attack.target or reader.view.phase != .assault) return false;
-    // R-138: only the first attacking Unit is recorded.
+    // R-146: only the first attacking Unit is recorded.
     return reader.findEffect(attack.target, .lurking) == null;
 }
 

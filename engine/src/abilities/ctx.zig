@@ -229,7 +229,7 @@ pub const Ctx = struct {
     /// written ability places one; one that does must refuse in its `check` at `tokens_max`.
     pub fn addToken(ctx: *Ctx, token: Token) Exec.Error!void {
         if (ctx.exec.view().tokens.len >= token_file.tokens_max) return;
-        // R-140
+        // R-148
         var placed = tokens_file.underCardRules(ctx.exec.view(), token);
         placed.ability = ctx.ability;
         try ctx.exec.emit(.{ .token_added = placed });

@@ -101,7 +101,7 @@ test "Speed on Creep: +1 Speed for a Friendly Zerg Unit ON CREEP" {
     try expectEqual(printed + 1, speed(&s, roach).?);
 }
 
-test "R-139 Speed on Creep: none during another Unit's turn" {
+test "R-147Speed on Creep: none during another Unit's turn" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const roach = try put(&s, 0, .roach, &.{}, &.{at(1000, 1000)});
@@ -301,7 +301,7 @@ test "Creep Removal: a Friendly Unit's Move removes nothing" {
     try expectEqual(1, s.state.public.tokens.len);
 }
 
-test "R-140 Living Glob of Tissue: only the card holder's Creep Tumors get it" {
+test "R-148Living Glob of Tissue: only the card holder's Creep Tumors get it" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     s.state.public.players[0].cards = cards;
@@ -371,7 +371,7 @@ fn lurkingEvade(s: *GameScenario, defender: engine.UnitId, attacker: engine.Unit
     };
 }
 
-test "R-138 Lurking: Stationary, Evade against the first Ranged Attack, +1 ON CREEP" {
+test "R-146Lurking: Stationary, Evade against the first Ranged Attack, +1 ON CREEP" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const hydra = try put(&s, 0, .hydralisk, &.{.lurking}, &.{ at(1600, 1000), at(1600, 1100) });
