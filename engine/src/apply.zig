@@ -61,7 +61,7 @@ pub fn apply(arena: Allocator, game: *GameView, event: Event) ApplyError!void {
         .phase_started => |started| try startPhase(game, started),
         .decision_pushed => |decision| try pushDecision(arena, game, decision),
         .decision_resolved => try popDecision(game),
-        .unit_deployed => |unit| try deployUnit(arena, game, unit),
+        .unit_deployed, .unit_revealed => |unit| try deployUnit(arena, game, unit),
         .model_moved => |moved| _ = try moveModel(arena, game, moved.unit, moved.model, moved.to),
         .model_removed => |removed| try removeModel(arena, game, removed),
         .stage_changed => |stage| game.stage = stage,
@@ -470,6 +470,8 @@ fn endGame(game: *GameView, result: game_view.GameResult) ApplyError!void {
     }
     game.result = result;
     game.stage = .ended;
+    // Nothing is hidden once the game is over.
+    for (&game.players) |*player| player.reserves_hidden = null;
 }
 
 /// The Unit in a fresh copy of `units`, free to change.

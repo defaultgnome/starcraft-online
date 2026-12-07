@@ -142,8 +142,9 @@ pub const ServerMessage = union(enum) {
 
     pub const Events = struct {
         events: []const engine.Event,
-        /// Hash of the receiving player's view after these events (ADR-0006).
-        hash: u32,
+        /// Hash of the receiving player's view after these events (ADR-0006), as the engine's
+        /// `hashView` writes it: 16 hex digits.
+        hash: []const u8,
         /// The `client_id` of the command that caused these events, for its sender.
         ack: ?u32 = null,
     };
@@ -176,6 +177,30 @@ test "envelope encodes as channel, seq, type, payload" {
     try std.testing.expectEqualStrings(
         \\{"channel":"game:7","seq":12,"type":"presence","payload":{"player":1,"connected":true}}
     , encoded);
+}
+
+test "events carry the engine's State hash as its hex string" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const view: engine.GameView = .{
+        .rules_version = .current,
+        .round = 1,
+        .phase = .movement,
+        .map = .{ .width = 4400, .height = 3000, .terrain = &.{} },
+        .units = &.{},
+        .decisions = &.{},
+    };
+    const envelope: ServerEnvelope = .{
+        .channel = "game:7",
+        .seq = 1,
+        .message = .{ .events = .{
+            .events = &.{},
+            .hash = try engine.query.hashView(arena.allocator(), &view),
+        } },
+    };
+    const encoded = try json.Stringify.valueAlloc(arena.allocator(), envelope, .{});
+    const parsed = try json.parseFromSliceLeaky(ServerEnvelope, arena.allocator(), encoded, .{});
+    try std.testing.expectEqual(@as(usize, 16), parsed.message.events.hash.len);
 }
 
 test "envelope parses in any field order and round-trips" {

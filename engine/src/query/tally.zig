@@ -28,7 +28,7 @@ pub fn availableSupply(arena: Allocator, view: *const GameView, player: ids.Play
     return supply.availableSupply(&.{ .view = view, .arena = arena }, player);
 }
 
-/// The State hash as 16 hex digits: a JavaScript number cannot hold it. Always zeros today.
+/// The State hash as 16 hex digits: a JavaScript number cannot hold it.
 pub fn hashView(arena: Allocator, view: *const GameView) Allocator.Error![]const u8 {
     return std.fmt.allocPrint(arena, "{x:0>16}", .{view_hash.hashView(view.*)});
 }

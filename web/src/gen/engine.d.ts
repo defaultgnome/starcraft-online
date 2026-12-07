@@ -88,7 +88,8 @@ export type Event =
   | { victory_points_scored: EventVictoryPointsScored }
   | { round_cleaned_up: Record<string, never> }
   | { phase_cleaned_up: Record<string, never> }
-  | { game_ended: GameResult };
+  | { game_ended: GameResult }
+  | { unit_revealed: Unit };
 
 export type Decision =
   | { activation: DecisionActivation }
@@ -605,7 +606,7 @@ export interface ServerMessageView {
 
 export interface ServerMessageEvents {
   events: Event[];
-  hash: number;
+  hash: string;
   ack: number | null;
 }
 
@@ -960,6 +961,6 @@ export interface EngineExports {
   markerControl(ptr: number, len: number): number;
   /** JSON `AvailableSupplyInput` in, `WasmResult<number | null>` out. Null is unlimited. */
   availableSupply(ptr: number, len: number): number;
-  /** JSON `HashViewInput` in, `WasmResult<string>` out. Always 16 zeros today. */
+  /** JSON `HashViewInput` in, `WasmResult<string>` out: 16 hex digits. */
   hashView(ptr: number, len: number): number;
 }
