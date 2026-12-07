@@ -10,7 +10,7 @@ import { ErrorState, Spinner } from "../ui/states";
 import { SvgDefs } from "../ui/SvgDefs";
 import { Toaster } from "../ui/Toaster";
 import { ConnectionBanner } from "./ConnectionBanner";
-import { chromeFor, isPublic, redirectFor } from "./guard";
+import { chromeFor, headerFor, isPublic, redirectFor } from "./guard";
 import { Header } from "./Header";
 import { TabBar } from "./TabBar";
 
@@ -27,7 +27,7 @@ export function Shell(props: { children: JSX.Element }) {
     <div class="flex min-h-dvh flex-col">
       <SvgDefs />
       <Toaster />
-      <Show when={chrome()}>
+      <Show when={chrome() && headerFor(location.pathname, isPhone())}>
         <Header />
       </Show>
       <ConnectionBanner />

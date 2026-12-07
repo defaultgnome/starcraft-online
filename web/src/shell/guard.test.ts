@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chromeFor, isPublic, nextPath, redirectFor, sectionOf } from "./guard";
+import { chromeFor, headerFor, isPublic, nextPath, redirectFor, sectionOf } from "./guard";
 
 describe("nextPath", () => {
   it("returns a local path with its query", () => {
@@ -63,6 +63,16 @@ describe("chromeFor", () => {
     expect(chromeFor("/game/4", true)).toBe(false);
     expect(chromeFor("/dev/game", true)).toBe(false);
     expect(chromeFor("/play", true)).toBe(true);
+  });
+});
+
+describe("headerFor", () => {
+  it("leaves the phone settings screens to their own bar", () => {
+    expect(headerFor("/settings", true)).toBe(false);
+    expect(headerFor("/settings/audio", true)).toBe(false);
+    expect(headerFor("/settings", false)).toBe(true);
+    expect(headerFor("/play", true)).toBe(true);
+    expect(headerFor("/sign-in", false)).toBe(false);
   });
 });
 

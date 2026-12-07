@@ -1,13 +1,102 @@
+import { createSignal, Show } from "solid-js";
+import { Async } from "../data/Async";
+import { useTables } from "../data/queries";
+import { useSession } from "../data/session";
+import type { Me, Table } from "../gen/api";
 import { useTitle } from "../shell/title";
 import { Panel } from "../ui/Panel";
+import { ListPicker } from "./play/ListPicker";
+import { MatchSettings } from "./play/MatchSettings";
+import { PlayTabs } from "./play/PlayTabs";
+import { StartSection } from "./play/StartSection";
+import { TableHeader } from "./play/TableHeader";
+import { TableSeats } from "./play/TableSeats";
+import { tableOf } from "./play/table-view";
+import { useOpenTable } from "./play/use-open-table";
 
 export default function OpenTable() {
   useTitle("Open table");
+  const tables = useTables();
+  const session = useSession();
   return (
     <main class="mx-auto w-full max-w-[1320px] flex-1 p-4 md:p-8">
-      <Panel head={<h1 class="h2">Open table</h1>}>
-        <p class="tl p-6">Lands in W5.</p>
-      </Panel>
+      <Show when={session.user()}>
+        {(me) => (
+          <Async query={tables}>
+            {(all) => <TablePanel me={me()} table={tableOf(all(), me().id)} />}
+          </Async>
+        )}
+      </Show>
     </main>
+  );
+}
+
+/** The user's table, or, with `table` null, the draft of one. */
+function TablePanel(props: { me: Me; table: Table | null }) {
+  const state = useOpenTable(
+    () => props.me,
+    () => props.table,
+  );
+  const [picking, setPicking] = createSignal(false);
+  return (
+    <Panel label="Open table" head={<PanelHead table={props.table} />}>
+      <div class="flex flex-col lg:flex-row">
+        <div class="flex min-w-0 flex-col gap-5 px-3.5 py-5 md:px-7 md:pb-[30px] lg:flex-[560_1_0]">
+          <TableHeader
+            table={props.table}
+            options={state.options()}
+            hosting={state.hosting()}
+            onChange={state.change}
+          />
+          <div class="rule" />
+          <TableSeats
+            me={props.me}
+            table={props.table}
+            state={state}
+            onChangeList={() => setPicking(true)}
+          />
+        </div>
+        <div
+          class={[
+            "border-e0 flex min-w-0 flex-col gap-4 px-3.5 pt-5 pb-6 md:px-7 md:pb-[34px]",
+            "max-lg:border-t lg:flex-[440_1_0] lg:border-l",
+          ]}
+        >
+          <MatchSettings
+            settings={state.options().settings}
+            locked={!state.hosting()}
+            onChange={(settings) => state.change({ settings })}
+          />
+          <StartSection
+            table={props.table}
+            hosting={state.hosting()}
+            opening={state.opening()}
+            onOpen={state.open}
+          />
+        </div>
+      </div>
+      <ListPicker
+        open={picking()}
+        onClose={() => setPicking(false)}
+        picked={state.picked}
+        onPick={(list_id) => state.takeList(list_id, false)}
+      />
+    </Panel>
+  );
+}
+
+function PanelHead(props: { table: Table | null }) {
+  const status = () => {
+    if (!props.table) return "Not open yet";
+    return props.table.status === "ready" ? "Ready to start" : "Waiting for players";
+  };
+  return (
+    <>
+      <PlayTabs />
+      <div class="tl flex items-center gap-2.5 text-sm">
+        <span class={["dot", props.table?.status === "ready" ? "st-ok" : "st-eq"]} />
+        {status()}
+      </div>
+    </>
   );
 }

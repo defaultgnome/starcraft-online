@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { ApiError } from "../../data/errors";
-import { discordFailure, fieldError, formError } from "./auth-errors";
+import { discordFailure, fieldError, formError, linkFailure } from "./auth-errors";
 
 const taken = new ApiError(409, "conflict", "That name is taken.", "username");
 
@@ -23,5 +23,15 @@ describe("discordFailure", () => {
     expect(discordFailure("?failure=unavailable")).toBe("Discord sign-in is not available.");
     expect(discordFailure("?failure=<b>hi")).toBe("Discord sign-in failed. Try again.");
     expect(discordFailure("?next=/play")).toBeNull();
+  });
+});
+
+describe("linkFailure", () => {
+  test("words a failed link, never echoing the URL", () => {
+    expect(linkFailure("?failure=conflict")).toBe(
+      "That Discord account is linked to another player.",
+    );
+    expect(linkFailure("?failure=<b>hi")).toBe("Linking Discord failed. Try again.");
+    expect(linkFailure("?discord=linked")).toBeNull();
   });
 });

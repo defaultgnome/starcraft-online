@@ -1,13 +1,44 @@
+import { useParams } from "@solidjs/router";
+import { Show } from "solid-js";
+import { useContentData } from "../data/content";
+import { Async } from "../data/Async";
+import { useLists } from "../data/queries";
+import { paths } from "../router";
 import { useTitle } from "../shell/title";
-import { Panel } from "../ui/Panel";
+import { Button } from "../ui/Button";
+import { EmptyState } from "../ui/states";
+import { Editor } from "./lists/Editor";
 
 export default function ListEditor() {
-  useTitle("List editor");
+  const params = useParams<{ id: string }>();
+  const lists = useLists();
+  const content = useContentData();
+  const is_new = () => params.id === "new";
+  const found = () => lists.data?.find((list) => String(list.id) === params.id);
+  useTitle(() => (is_new() ? "New list" : "Edit list"));
+
   return (
-    <main class="mx-auto w-full max-w-[1320px] flex-1 p-4 md:p-8">
-      <Panel head={<h1 class="h2">List editor</h1>}>
-        <p class="tl p-6">Lands in W9.</p>
-      </Panel>
+    <main class="mx-auto flex w-full max-w-[1320px] flex-1 flex-col gap-6 p-4 md:p-8">
+      <Async query={lists}>
+        {() => (
+          <Async query={content}>
+            {(data) => (
+              // Not keyed: the first save turns "new" into an id without losing the editor.
+              <Show
+                when={is_new() || found()}
+                fallback={
+                  <EmptyState
+                    title="No such list"
+                    action={<Button href={paths.lists()}>Back to lists</Button>}
+                  />
+                }
+              >
+                <Editor list={found()} profiles={data().units} />
+              </Show>
+            )}
+          </Async>
+        )}
+      </Async>
     </main>
   );
 }
