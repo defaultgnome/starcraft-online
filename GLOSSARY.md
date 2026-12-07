@@ -319,6 +319,9 @@ _Avoid_: slot (that is Army Slot), side
 A game being set up in the lobby; an Open Table is joinable and sets options.
 _Avoid_: room, match, lobby game
 
+**Invite code**:
+The code that lets a player join a private Table.
+
 **Failure**:
 What the player asked for and did not get, shown as one human message.
 _Avoid_: error, exception

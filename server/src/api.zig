@@ -1,0 +1,253 @@
+//! The HTTP API and the lobby channel (ARCHITECTURE §10). The server encodes these with
+//! std.json; `zig build gen` writes web/src/gen/api.d.ts from them.
+const std = @import("std");
+const data = @import("data");
+const envelope = @import("envelope");
+
+pub const UserId = u32;
+pub const ListId = u32;
+pub const TableId = u32;
+pub const GameId = u32;
+pub const Faction = @FieldType(data.UnitProfile, "faction");
+pub const UnitProfileId = data.UnitProfileId;
+
+pub const EngagementScale = enum { skirmish, standard };
+/// Placeholder until maps exist in data/ (Pillar B); then this becomes data's MapId.
+pub const MapId = enum { ashfall_ruins };
+
+// ---- failures: every non-2xx response body ----
+pub const FailureCode = enum {
+    invalid_input, // 400
+    unauthorized, // 401
+    forbidden, // 403
+    not_found, // 404
+    conflict, // 409 (username taken, already seated, ...)
+    rate_limited, // 429
+    unavailable, // 503 (feature off or not built)
+    internal, // 500
+};
+pub const Failure = struct {
+    code: FailureCode,
+    /// One human sentence, shown as is.
+    message: []const u8,
+    /// Request field the message is about, for form highlighting.
+    field: ?[]const u8,
+};
+
+pub const Health = struct { ok: bool, rules_version: []const u8 };
+
+// ---- users ----
+/// `username` is "Deleted account" when `deleted`.
+pub const PublicUser = struct { id: UserId, username: []const u8, icon_id: u16, deleted: bool };
+
+pub const Me = struct {
+    id: UserId,
+    username: []const u8,
+    email: ?[]const u8,
+    email_verified: bool,
+    has_password: bool,
+    discord_linked: bool,
+    icon_id: u16,
+    settings: Settings,
+    created_at_s: u32,
+};
+
+/// Every field has a default: a new account and a stored partial object both decode.
+pub const Settings = struct {
+    theme: Faction = .terran,
+    reduced_motion: bool = false,
+    audio: Audio = .{},
+    video: Video = .{},
+    controls: Controls = .{},
+    gameplay: Gameplay = .{},
+
+    pub const Audio = struct {
+        master_percent: u8 = 80,
+        game_percent: u8 = 100,
+        interface_percent: u8 = 100,
+        music_percent: u8 = 50,
+        speech_percent: u8 = 100,
+        abilities_percent: u8 = 100,
+    };
+    pub const Video = struct {
+        /// 100 is 1.00x.
+        game_speed_percent: u16 = 100,
+        effects: Effects = .full,
+        hover_data: HoverData = .full,
+        hover_delay_ms: u16 = 300,
+    };
+    pub const Effects = enum { full, subtle, off };
+    pub const HoverData = enum { full, minimal };
+    /// KeyboardEvent.code values ("Tab", "KeyS"); "" means unbound.
+    pub const Controls = struct {
+        ruler: []const u8 = "Tab",
+        line_of_sight: []const u8 = "KeyS",
+        grid: []const u8 = "KeyG",
+        effects: []const u8 = "KeyE",
+        zones: []const u8 = "KeyZ",
+    };
+    pub const Gameplay = struct {
+        always_show_reserve: bool = false,
+        always_show_killed: bool = false,
+        show_dice_rolls: bool = true,
+        instant_dice: bool = false,
+        turn_sound: bool = true,
+    };
+};
+
+pub const RegisterRequest = struct {
+    username: []const u8,
+    email: []const u8,
+    password: []const u8,
+};
+/// `login` is a username or an email.
+pub const LoginRequest = struct { login: []const u8, password: []const u8 };
+/// Whole-object update: the web sends the full current values.
+pub const MeUpdate = struct { username: []const u8, icon_id: u16, settings: Settings };
+pub const PasswordChange = struct { current_password: []const u8, new_password: []const u8 };
+pub const AccountDelete = struct { confirm_username: []const u8 };
+pub const EmailToken = struct { token: []const u8 };
+pub const ResetRequest = struct { email: []const u8 };
+pub const ResetConfirm = struct { token: []const u8, password: []const u8 };
+
+// ---- lists ----
+pub const ListUnit = struct { profile: UnitProfileId, models: u8 };
+pub const ListInput = struct {
+    name: []const u8,
+    faction: Faction,
+    scale: EngagementScale,
+    units: []const ListUnit,
+};
+pub const ArmyList = struct {
+    id: ListId,
+    name: []const u8,
+    faction: Faction,
+    scale: EngagementScale,
+    units: []const ListUnit,
+    /// Sum of the units' `cost_minerals` under the current rules version.
+    minerals: u32,
+    updated_at_s: u32,
+};
+pub const ListSummary = struct {
+    id: ListId,
+    name: []const u8,
+    faction: Faction,
+    scale: EngagementScale,
+    minerals: u32,
+};
+pub const ListValidation = struct { legal: bool, problems: []const []const u8 };
+
+// ---- profiles, history, leaderboard ----
+pub const GameResult = enum { win, loss, draw };
+pub const GameStatus = enum { setup, live, saved, finished, abandoned };
+pub const Record = struct { games: u32, wins: u32, losses: u32 };
+pub const FactionRecord = struct { faction: Faction, record: Record };
+pub const Profile = struct {
+    user: PublicUser,
+    joined_at_s: u32,
+    last_seen_at_s: ?u32,
+    record: Record,
+    by_faction: []const FactionRecord,
+    win_streak: u32,
+    win_streak_best: u32,
+};
+pub const HistorySide = struct { user: PublicUser, faction: Faction, vp: u32, result: ?GameResult };
+pub const HistoryEntry = struct {
+    game_id: GameId,
+    status: GameStatus,
+    ranked: bool,
+    scale: EngagementScale,
+    created_at_s: u32,
+    ended_at_s: ?u32,
+    me: HistorySide,
+    opponent: HistorySide,
+};
+pub const HistoryPage = struct { entries: []const HistoryEntry, next_before: ?GameId };
+pub const LeaderboardEntry = struct { rank: u32, user: PublicUser, record: Record };
+
+// ---- tables (lobby) ----
+pub const TableSettings = struct {
+    scale: EngagementScale,
+    minerals_limit: u32,
+    /// Per player; null is no clock.
+    clock_minutes: ?u32,
+    ranked: bool,
+    map: MapId,
+    /// Invite only: hidden from the table list, joined with the invite code.
+    private: bool,
+};
+pub const Seat = struct { user: PublicUser, list: ?ListSummary, ready: bool };
+pub const TableStatus = enum { waiting, ready, started };
+pub const Table = struct {
+    id: TableId,
+    name: []const u8,
+    host_id: UserId,
+    /// Seat 0 is the host.
+    seats: [2]?Seat,
+    settings: TableSettings,
+    status: TableStatus,
+    /// Only sent to seated players.
+    invite_code: ?[]const u8,
+    created_at_s: u32,
+};
+pub const TableCreate = struct { name: []const u8, settings: TableSettings };
+pub const TableJoin = struct { invite_code: ?[]const u8 };
+pub const SeatUpdate = struct { list_id: ?ListId, ready: bool };
+pub const TableStarted = struct { table_id: TableId, game_id: GameId };
+
+/// Server -> client messages on the "lobby" channel. Clients send only ClientEnvelope
+/// `subscribe` (envelope.zig); every subscribe is answered with a fresh `snapshot`.
+pub const LobbyMessage = union(enum) {
+    snapshot: Snapshot,
+    table_upserted: TableUpserted,
+    table_removed: TableRemoved,
+    table_started: TableStarted,
+    online: Online,
+
+    pub const Snapshot = struct { tables: []const Table, online_count: u32 };
+    pub const TableUpserted = struct { table: Table };
+    pub const TableRemoved = struct { table_id: TableId };
+    pub const Online = struct { count: u32 };
+};
+pub const LobbyEnvelope = envelope.Envelope(LobbyMessage);
+
+test "a table with an empty seat encodes inside a lobby envelope" {
+    const message: LobbyEnvelope = .{
+        .channel = "lobby",
+        .seq = 3,
+        .message = .{ .table_upserted = .{ .table = .{
+            .id = 1,
+            .name = "Ashfall",
+            .host_id = 7,
+            .seats = .{ .{
+                .user = .{ .id = 7, .username = "Mira", .icon_id = 0, .deleted = false },
+                .list = null,
+                .ready = false,
+            }, null },
+            .settings = .{
+                .scale = .skirmish,
+                .minerals_limit = 1000,
+                .clock_minutes = null,
+                .ranked = false,
+                .map = .ashfall_ruins,
+                .private = false,
+            },
+            .status = .waiting,
+            .invite_code = null,
+            .created_at_s = 9,
+        } } },
+    };
+    const encoded = try std.json.Stringify.valueAlloc(std.testing.allocator, message, .{});
+    defer std.testing.allocator.free(encoded);
+    try std.testing.expectEqualStrings(
+        \\{"channel":"lobby","seq":3,"type":"table_upserted","payload":{"table":{"id":1,
+    ++
+        \\"name":"Ashfall","host_id":7,"seats":[{"user":{"id":7,"username":"Mira","icon_id":0,
+    ++
+        \\"deleted":false},"list":null,"ready":false},null],"settings":{"scale":"skirmish",
+    ++
+        \\"minerals_limit":1000,"clock_minutes":null,"ranked":false,"map":"ashfall_ruins",
+    ++
+        \\"private":false},"status":"waiting","invite_code":null,"created_at_s":9}}}
+    , encoded);
+}
