@@ -27,7 +27,7 @@ pub const PathCheck = union(enum) {
 };
 
 /// The mover's Base can travel straight from `from` to `to`. A platform's edge may be hung over
-/// from on top (R-035); `positionClear` is what a point on the way needs.
+/// from on top all along the leg (R-035); `positionClear` is what a point on the way needs.
 pub fn legClear(obstacles: *const Obstacles, from: Point, to: Point) bool {
     if (obstacles.mover.flying) return true;
     if (!onBattlefield(obstacles, from) or !onBattlefield(obstacles, to)) return false;
@@ -75,13 +75,16 @@ pub fn linkClear(obstacles: *const Obstacles, a: Point, b: Point) bool {
     return !crossesAny(link, obstacles.closures);
 }
 
-/// The whole Base can be at `point` in the middle of a move: on one side of every platform edge.
-/// Not on a closure or guard either, which two legs meeting there would get past uncrossed.
+/// The Base can be at `point` in the middle of a move: hanging over a platform's edge only from on
+/// top (R-035). Not on a closure or guard either, which two legs meeting there would get past
+/// uncrossed.
 pub fn positionClear(obstacles: *const Obstacles, point: Point) bool {
     if (obstacles.mover.flying) return true;
+    const terrain = obstacles.board.battlefield.terrain;
     for (obstacles.edges) |edge| {
         const radius = obstacles.mover.radius;
-        if (int_math.pointSegmentCloser(point, edge.segment, radius)) return false;
+        if (!int_math.pointSegmentCloser(point, edge.segment, radius)) continue;
+        if (!polygon.containsPoint(terrain[edge.piece].footprint, point)) return false;
     }
     if (liesWithin(point, obstacles.closures)) return false;
     if (liesWithin(point, obstacles.guards)) return false;
@@ -223,16 +226,12 @@ fn clearOfTerrain(board: *const Board, base: Circle, stand: elevation.Standing) 
 }
 
 /// The parts of the leg outside the piece keep the Base's radius from its solid edge. Inside, the
-/// Base may hang over the edge at one end of the leg but not at both, which would be all along it
-/// (R-035); a leg cannot leave without a part outside that touches the edge.
+/// Base may hang over the edge anywhere (R-035): the convex footprint keeps the centre on it. A
+/// leg cannot leave without a part outside that touches the edge.
 fn clearOfEdge(footprint: []const Point, leg: Segment, edge: Segment, radius: i32) bool {
     const from_inside = polygon.containsPoint(footprint, leg.a);
     const to_inside = polygon.containsPoint(footprint, leg.b);
-    if (from_inside and to_inside) {
-        if (std.meta.eql(leg.a, leg.b)) return true;
-        if (!int_math.pointSegmentCloser(leg.a, edge, radius)) return true;
-        return !int_math.pointSegmentCloser(leg.b, edge, radius);
-    }
+    if (from_inside and to_inside) return true;
     if (!from_inside and !to_inside and !polygon.segmentTouches(footprint, leg)) {
         return segmentClearOf(leg, edge, radius);
     }

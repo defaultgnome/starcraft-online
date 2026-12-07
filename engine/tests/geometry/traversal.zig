@@ -211,12 +211,26 @@ test "R-035 E20 a model may end hanging over a platform's edge" {
     try std.testing.expectEqual(traverse.PathCheck{ .ok = 250 }, up);
     // The centre off the platform, the Base still over it.
     try expect(!traverse.endpointFits(&obstacles, at(1100, 990)));
-    // But not on the way: no room to stop there before moving on.
+    // On the way the same holds: hanging over from on top, never from below.
+    try expect(traverse.positionClear(&obstacles, at(1100, 1050)));
+    try expect(!traverse.positionClear(&obstacles, at(1230, 1050)));
     const through = traverse.checkPath(&obstacles, at(1100, 1300), &.{at(1100, 1050)}, at(
-        1100,
+        1150,
         1050,
     ));
-    try std.testing.expectEqual(traverse.PathCheck{ .blocked_leg = 0 }, through);
+    try std.testing.expectEqual(traverse.PathCheck{ .ok = 300 }, through);
+}
+
+test "R-035 a model moves along a platform narrower than its Base" {
+    var s = Scenario.init(5400, 3600);
+    const high = s.rectangle(.platform, 3, 1000, 1000, 1400, 1100);
+    s.accessPoint(high, at(1000, 1100), at(1400, 1100));
+    var built = Built.init(&s);
+    defer built.deinit();
+    const obstacles = try built.obstacles(marine, &.{});
+    try expect(traverse.endpointFits(&obstacles, at(1070, 1050)));
+    const along = traverse.checkPath(&obstacles, at(1070, 1050), &.{}, at(1330, 1050));
+    try std.testing.expectEqual(traverse.PathCheck{ .ok = 260 }, along);
 }
 
 test "R-034 a platform's edge is solid away from its access points" {
@@ -394,16 +408,19 @@ test "R-035 a model may stop near the top of a ramp" {
     try std.testing.expectEqual(traverse.PathCheck{ .ok = 760 }, walked);
 }
 
-test "R-035 a Base does not hang over an edge all along a leg" {
+test "R-035 a Base hangs over an edge from on top all along a leg, never from below" {
     var s = Scenario.init(5400, 3600);
     _ = s.rectangle(.platform, 3, 1000, 1000, 2000, 2000);
     var built = Built.init(&s);
     defer built.deinit();
     const obstacles = try built.obstacles(marine, &.{});
-    try expect(!traverse.legClear(&obstacles, at(1100, 1005), at(1900, 1005)));
-    // From or to a hanging position it may.
+    try expect(traverse.legClear(&obstacles, at(1100, 1005), at(1900, 1005)));
+    try expect(traverse.legClear(&obstacles, at(1100, 1063), at(1900, 1000)));
     try expect(traverse.legClear(&obstacles, at(1100, 1005), at(1500, 1500)));
-    try expect(traverse.legClear(&obstacles, at(1500, 1500), at(1900, 1005)));
+    // The centre never leaves over the edge, and a Base below keeps off it.
+    try expect(!traverse.legClear(&obstacles, at(1500, 1500), at(1500, 960)));
+    try expect(!traverse.legClear(&obstacles, at(1100, 950), at(1900, 950)));
+    try expect(traverse.legClear(&obstacles, at(1100, 937), at(1900, 937)));
 }
 
 test "R-030 a link reaches a centre on a platform's edge from on top" {

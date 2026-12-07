@@ -71,8 +71,9 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   platform that touches the Entry Edge can be entered along that stretch. (since v2026_12)
 - R-034: Which pieces are IMPASSABLE? → Platforms without an Access Point. Walls of Size 0 and 1
   can be moved through, but not ended on. (since v2026_12)
-- R-035: How far may a Base hang over a platform's edge? → While moving, not at all; at the end of a
-  move only its centre must be on the platform. (since v2026_12)
+- R-035: How far may a Base hang over a platform's edge? → As far as it likes while its centre is on
+  the platform, moving or at the end of a move; the centre crosses the edge only at an access point,
+  and a Base whose centre is off the platform may not overlap it. (since v2026_12)
 - R-036: How is "within 3 inches of each other" measured for Close Quarters? → Base edge to Base
   edge. (since v2026_12)
 - R-037: What does "Wholly Within the Charge Roll Distance of its starting point" measure? → The
