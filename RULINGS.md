@@ -312,3 +312,8 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
 - R-133: Where do RESPAWNED Models go, and who chooses? → The engine: each goes in the first
   legal spot in Base-to-Base contact, trying the Unit's Models in order. The player names none.
   (since v2026_12)
+- R-134: Where may a second Charge (Lightning Dash) end, as it ignores the Engaged restriction?
+  → Like any Charge: Engaged with every target it declares, and not within Engagement Range of an
+  enemy it does not declare, the first Charge's target included unless declared again. It makes
+  no IMPACT. Lightning Dash itself must name a different Enemy Unit than the first Charge's
+  targets (the P5 batch checks it; the engine does not). (since v2026_12)

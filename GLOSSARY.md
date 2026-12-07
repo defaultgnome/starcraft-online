@@ -565,9 +565,22 @@ The Decision during a Unit's Activation: before, in or after its Action. Zig:
 _Avoid_: activation (that Decision picks the Unit)
 
 **Charge Roll Distance**:
-Speed plus the D6 of a Charge: how far the Leading Model may go. Zig:
-`Decision.ChargeMove.distance`.
+Speed plus the highest die of the Charge Roll (a D6, or more dice where an ability says "use the
+higher") plus any bonus an ability adds (R-103): how far the Leading Model may go. Zig:
+`Decision.ChargeMove.distance`, `Question.charge_roll`.
 _Avoid_: charge range
+
+**Impact Dice**:
+The dice IMPACT (X) Y makes after a successful Charge: X for each Model in the Fighting or
+Supporting Rank, split by the charger between the declared targets that Model is in the ranks of,
+each hitting on Y. Zig: `Command.ChargeMove.impact` (one entry per declared target),
+`AttackSpec.Impact`, `abilities/impact.zig`.
+_Avoid_: impact hits (those are the dice that passed)
+
+**Nominated Model (Charge)**:
+The Model of each Charge target the charger names for the engine's own Charge end to head for
+(R-050). Zig: `Command.DeclareCharge.nominated`.
+_Avoid_: preferred model
 
 **Draft**:
 The steps before Round 1 in which the players choose Colours, the Mission Card and the

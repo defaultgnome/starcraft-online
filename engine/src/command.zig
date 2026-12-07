@@ -185,8 +185,9 @@ pub const Command = union(enum) {
         to: geometry.Point,
         waypoints: []const geometry.Point = &.{},
         followers: []const geometry.Point = &.{},
-        /// IMPACT dice for each declared target. Not `u8`: std.json writes a `[]const u8` as a
-        /// string.
+        /// IMPACT dice for each declared target, in declared order, 0 for one no longer on the
+        /// battlefield; empty is the default split (R-102). Not `u8`: std.json writes a
+        /// `[]const u8` as a string.
         impact: []const u16 = &.{},
     };
 

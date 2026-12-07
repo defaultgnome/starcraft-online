@@ -327,7 +327,7 @@ fn preference(
 }
 
 /// Fighting Rank, or for a Model that fights nothing itself, Supporting Rank behind a friend.
-fn inRanks(board: *const Board, body: Body, target: ids.UnitId) bool {
+pub fn inRanks(board: *const Board, body: Body, target: ids.UnitId) bool {
     if (fighting(board, body, target)) return true;
     for (board.bodies) |enemy| {
         if (enemy.owner == body.owner) continue;
