@@ -6,6 +6,7 @@ const ids = @import("ids.zig");
 pub const query = @import("query.zig");
 pub const reactions = @import("reactions.zig");
 pub const use = @import("abilities/use.zig");
+pub const expiry = @import("abilities/expiry.zig");
 pub const notify = @import("abilities/notify.zig");
 pub const ability_input = @import("abilities/input.zig");
 pub const tokens = @import("abilities/tokens.zig");

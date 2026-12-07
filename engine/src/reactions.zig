@@ -203,6 +203,9 @@ pub fn owned(arena: std.mem.Allocator, trigger: Trigger) Exec.Error!Trigger {
             rolled.targets = try arena.dupe(ids.UnitId, rolled.targets);
             rolled.results = try arena.dupe(@TypeOf(rolled.results[0]), rolled.results);
         },
+        .supply_reduced => |*reduced| {
+            reduced.stood = try arena.dupe(@TypeOf(reduced.stood[0]), reduced.stood);
+        },
         .attack_declared => |*attack| {
             attack.redirectable = try arena.dupe(ids.UnitId, attack.redirectable);
         },
@@ -213,7 +216,6 @@ pub fn owned(arena: std.mem.Allocator, trigger: Trigger) Exec.Error!Trigger {
         .attack_resolved,
         .ability_resolved,
         .debuff_received,
-        .supply_reduced,
         .evade_roll,
         .place_resolved,
         .entered_battlefield,

@@ -307,7 +307,7 @@ test "eligibleReactions refuses what an ability's trigger names and the view lac
             "no such player",
         },
         .{
-            \\{"supply_reduced":{"unit":1,"owner":2,"amount":1}}
+            \\{"supply_reduced":{"unit":1,"owner":2,"amount":1,"stood":[]}}
             ,
             "no such player",
         },
@@ -356,5 +356,5 @@ test "hashView is sixteen hex digits" {
     const buffer = try abi.hashViewJson(gpa, input);
     defer gpa.free(buffer);
     const json = buffer[abi.result_header_len..];
-    try std.testing.expectEqualStrings("{\"ok\":\"17e5f4d0eaee0c35\"}", json);
+    try std.testing.expectEqualStrings("{\"ok\":\"ace2b5e07ba8e821\"}", json);
 }

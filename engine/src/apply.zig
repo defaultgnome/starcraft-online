@@ -411,7 +411,7 @@ fn startRound(arena: Allocator, game: *GameView, round: u8) ApplyError!void {
     for (units) |*unit| {
         if (!unit.deployed or unit.destroyed) continue;
         unit.statuses.stationary = true;
-        if (unit.statuses.burrowed) unit.statuses.hidden = true;
+        if (unit.statuses.burrowed) setStatus(unit, .hidden, true);
     }
     game.units = units;
     game.round = round;
@@ -452,9 +452,14 @@ fn removeTerrain(arena: Allocator, game: *GameView, id: ids.TerrainId) ApplyErro
     game.removed_terrain = try appended(ids.TerrainId, arena, game.removed_terrain, id);
 }
 
+/// A gain of a Status the Unit already has records that it holds it besides any grant.
 fn setStatus(unit: *Unit, status: effect.StatusKind, on: bool) void {
     switch (status) {
-        inline else => |kind| @field(unit.statuses, @tagName(kind)) = on,
+        inline else => |kind| {
+            const name = @tagName(kind);
+            @field(unit.statuses_own, name) = on and @field(unit.statuses, name);
+            @field(unit.statuses, name) = on;
+        },
     }
 }
 

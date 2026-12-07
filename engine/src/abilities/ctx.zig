@@ -83,9 +83,18 @@ pub const Ctx = struct {
     /// An Effect of the same source on the Unit is replaced (R-047), and a Status it granted
     /// goes with it. A Status grant gives the Status; a DEBUFF is a `debuff_received` Trigger.
     pub fn addEffect(ctx: *Ctx, unit: ids.UnitId, added: effect.Effect) Exec.Error!void {
+        // A Status held before its first grant is recorded as held besides it.
+        if (added.kind == .status_grant) {
+            const status = added.kind.status_grant;
+            const plain = !expiry.granted(ctx.exec, unit, status);
+            if (plain and ctx.reader.hasStatus(unit, status)) try ctx.keepStatus(unit, status);
+        }
         try expiry.addEffect(ctx.exec, unit, added);
         switch (added.kind) {
-            .status_grant => |status| try ctx.addStatus(unit, status),
+            .status_grant => |status| {
+                if (!ctx.reader.hasStatus(unit, status)) try ctx.setStatus(unit, status, true);
+                if (status == .burrowed) try ctx.gainStatus(unit, .hidden);
+            },
             .debuff, .weapon_debuff => try notify_file.fireFrom(ctx, .{ .debuff_received = .{
                 .unit = unit,
                 .source = added.source,
@@ -102,10 +111,9 @@ pub const Ctx = struct {
 
     /// Gaining BURROWED also gains HIDDEN (Part 11).
     pub fn addStatus(ctx: *Ctx, unit: ids.UnitId, status: effect.StatusKind) Exec.Error!void {
-        if (ctx.reader.hasStatus(unit, status)) return;
-        try ctx.setStatus(unit, status, true);
-        if (status != .burrowed) return;
-        if (!ctx.reader.hasStatus(unit, .hidden)) try ctx.setStatus(unit, .hidden, true);
+        const had = ctx.reader.hasStatus(unit, status);
+        try ctx.gainStatus(unit, status);
+        if (status == .burrowed and !had) try ctx.gainStatus(unit, .hidden);
     }
 
     /// Losing BURROWED also loses HIDDEN (Part 11).
@@ -383,6 +391,17 @@ pub const Ctx = struct {
             if (resolving[index].kind == .attack) return resolving[index].kind.attack.stage;
         }
         return null;
+    }
+
+    /// A Status a grant alone holds is, once gained again, held besides it.
+    fn gainStatus(ctx: *Ctx, unit: ids.UnitId, status: effect.StatusKind) Exec.Error!void {
+        if (!ctx.reader.hasStatus(unit, status)) return ctx.setStatus(unit, status, true);
+        if (expiry.granted(ctx.exec, unit, status)) try ctx.keepStatus(unit, status);
+    }
+
+    fn keepStatus(ctx: *Ctx, unit: ids.UnitId, status: effect.StatusKind) Exec.Error!void {
+        if (expiry.heldBesides(ctx.exec, unit, status)) return;
+        try ctx.setStatus(unit, status, true);
     }
 
     fn setStatus(
