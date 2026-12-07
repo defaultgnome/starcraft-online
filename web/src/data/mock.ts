@@ -145,7 +145,7 @@ const account_routes: Record<string, Handler> = {
   },
   "POST /api/auth/verify-email": () => {
     state.me = { ...state.me, email_verified: true };
-    return signIn();
+    return state.me;
   },
   "POST /api/auth/reset/request": () => undefined,
   "POST /api/auth/reset/confirm": () => signIn(),
