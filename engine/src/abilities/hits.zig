@@ -27,6 +27,7 @@ pub const Entry = struct {
     damage: u8,
     /// `count` Damage outside an attack, with no Armour Roll (R-108).
     direct: bool = false,
+    armour_debuff: u8 = 0,
 };
 
 pub const HitsResolution = struct {
@@ -82,6 +83,7 @@ pub fn @"resume"(exec: *Exec, resolution: *HitsResolution) Exec.Error!void {
                 .damage = entry.damage,
                 .ability = entry.ability,
                 .saves = !entry.direct,
+                .armour_debuff = entry.armour_debuff,
             },
             .casualty_rule = .any,
         });

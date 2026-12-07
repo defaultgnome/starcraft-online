@@ -175,7 +175,8 @@ pub fn engineLookup() *const Lookup {
 }
 
 /// R-098: the Active Player's first, else the First Player Marker holder's; each player's cards
-/// in card order, then their Units by id, then the Effects they made, by carrier.
+/// in card order, then their Units by id, then the Effects they made, by carrier, then their
+/// tokens.
 fn listeners(lookup: *const Lookup, exec: *Exec, trigger: Trigger) Exec.Error![]const Occasion {
     var found: std.ArrayList(Occasion) = .empty;
     const view = exec.view();
@@ -190,6 +191,7 @@ fn listeners(lookup: *const Lookup, exec: *Exec, trigger: Trigger) Exec.Error![]
             if (!unit.onBattlefield()) continue;
             try addEffects(lookup, exec, &found, player, unit, trigger);
         }
+        try addTokens(lookup, exec, &found, player, trigger);
     }
     return found.items;
 }
@@ -266,6 +268,34 @@ fn addEffects(
     }
 }
 
+/// One listener for each Unit's tokens of an ability that `listens_from_token`.
+fn addTokens(
+    lookup: *const Lookup,
+    exec: *Exec,
+    found: *std.ArrayList(Occasion),
+    player: ids.PlayerId,
+    trigger: Trigger,
+) Exec.Error!void {
+    const held = exec.view().tokens;
+    for (held, 0..) |token, index| {
+        if (token.owner != player) continue;
+        const ability = token.ability orelse continue;
+        const maker = token.from_unit orelse continue;
+        if (!lookup(ability).listens_from_token) continue;
+        const listed = for (held[0..index]) |earlier| {
+            if (earlier.ability == ability and earlier.from_unit == maker) break true;
+        } else false;
+        if (listed) continue;
+        try add(lookup, exec, found, .{
+            .player = player,
+            .owner = .{ .unit = maker },
+            .ability = ability,
+            .trigger = trigger,
+            .token = token.id,
+        });
+    }
+}
+
 /// The Unit that made the Effect, else the one carrying it.
 fn makerOf(exec: *const Exec, carrier: *const Unit, held: Effect) *const Unit {
     const from = held.from_unit orelse return carrier;
@@ -293,6 +323,12 @@ fn add(
 /// An earlier listener may have removed the Unit or the Effect.
 fn stillThere(exec: *const Exec, occasion: Occasion) bool {
     const view = exec.view();
+    if (occasion.token) |id| {
+        for (view.tokens) |token| {
+            if (token.id == id) return true;
+        }
+        return false;
+    }
     if (occasion.carrier) |carrier| {
         const unit = view.findUnit(carrier) orelse return false;
         if (!unit.onBattlefield()) return false;

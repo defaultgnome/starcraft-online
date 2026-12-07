@@ -80,6 +80,9 @@ pub const Ability = struct {
         carrier: ids.UnitId,
         attack: Trigger.Attack,
     ) ?Modifiers = null,
+    /// `on` also runs for the tokens this ability set (`Occasion.token`), though the Unit that
+    /// set them is gone.
+    listens_from_token: bool = false,
     /// A passive or Effect that also answers about Units other than its own.
     aura: bool = false,
     /// A variable cost: the resources this use pays. Null is the printed cost.
@@ -120,6 +123,8 @@ pub const Occasion = struct {
     carrier: ?ids.UnitId = null,
     /// The Effect whose source is asked, when it is not a card or Unit that is.
     effect: ?effect.Effect = null,
+    /// The first of the tokens `owner` set, when they are what is asked.
+    token: ?u16 = null,
 };
 
 /// Who is asked a Question.

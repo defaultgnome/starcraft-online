@@ -19,6 +19,7 @@ const Effect = @import("../effect.zig").Effect;
 const Event = @import("../event.zig").Event;
 const Exec = @import("../exec.zig").Exec;
 const Phase = @import("../phase.zig").Phase;
+const Reader = @import("../abilities/reader.zig").Reader;
 const Rejection = @import("../rejection.zig").Rejection;
 const Trigger = @import("../trigger.zig").Trigger;
 const TriggerKind = @import("../trigger.zig").TriggerKind;
@@ -254,6 +255,21 @@ fn addEffect(
     const written = abilities.ability(effect.ability);
     if (written.on == null) return;
     if (std.mem.findScalar(TriggerKind, written.triggers, kind) == null) return;
+    // One with nothing to do takes no place in the order a player is asked for.
+    if (written.eligible) |eligible| {
+        const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
+        const round: Event.RoundStarted = .{ .round = exec.view().round };
+        if (!eligible(&reader, .{
+            .player = effect.player,
+            .owner = effect.owner,
+            .ability = effect.ability,
+            .trigger = switch (kind) {
+                .round_started => .{ .round_started = round },
+                .round_ending => .{ .round_ending = round },
+                else => unreachable,
+            },
+        })) return;
+    }
     try found.append(exec.arena, effect);
 }
 

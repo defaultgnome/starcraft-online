@@ -75,6 +75,8 @@ pub const Ctx = struct {
         unit: ids.UnitId,
         count: u8,
         damage: u8,
+        /// DEBUFF Armour (X) while the Armour Rolls against these HITS are made.
+        armour_debuff: u8 = 0,
     };
 
     pub fn before(ctx: *const Ctx, comptime version: RulesVersion) bool {
@@ -187,6 +189,7 @@ pub const Ctx = struct {
             .target = queued.unit,
             .count = queued.count,
             .damage = queued.damage,
+            .armour_debuff = queued.armour_debuff,
         });
     }
 

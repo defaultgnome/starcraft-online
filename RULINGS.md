@@ -327,3 +327,8 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
 - R-137: Do Summoned Units count against a wipeout (8.9.3) in the final Round? → Yes, on the
   battlefield or in Reserves: a wipeout is not the Final Score, which alone leaves them out
   (9.1.9), so they give no VP as Units still in Reserves. (since v2026_12)
+- R-138: When is Lunge's 10" measured, as the targeted Unit may be gone once the attack has
+  resolved? → Once it has resolved, so a Destroyed target gives no Lunge. (since v2026_12)
+- R-139: When has a Bile Launcher used its Bile Bomb token? → When it declares a Bile Bomb attack
+  at an Enemy Unit Within 3" of the token, even one in standard Range; the token is removed once
+  that attack has resolved. (since v2026_12)

@@ -500,6 +500,13 @@ pub fn armour(reader: *const Reader, id: ids.UnitId) u8 {
     return tallyOf(reader, id, .armour).targetNumber(reader.profile(id).armour);
 }
 
+/// `armour` with a DEBUFF of one attack beside the Unit's own: the higher counts (R-046).
+pub fn armourDebuffed(reader: *const Reader, id: ids.UnitId, debuff: u8) u8 {
+    var tally = tallyOf(reader, id, .armour);
+    tally.addDebuff(debuff);
+    return tally.targetNumber(reader.profile(id).armour);
+}
+
 /// Null: the card has no Evade; `Question.evade_granted` may still allow a roll.
 pub fn evade(reader: *const Reader, id: ids.UnitId) ?u8 {
     const printed = reader.profile(id).evade orelse return null;

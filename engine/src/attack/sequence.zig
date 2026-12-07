@@ -95,6 +95,8 @@ pub const AttackSpec = struct {
         ability: ?data.AbilityId = null,
         /// False: `count` Damage outside an attack, with no Armour or Evade Roll (R-108).
         saves: bool = true,
+        /// DEBUFF Armour (X) for these Armour Rolls alone.
+        armour_debuff: u8 = 0,
     };
 };
 
@@ -706,7 +708,11 @@ fn rollArmour(exec: *Exec, resolution: *AttackResolution) Exec.Error!void {
     if (pool.armour == 0) return;
     const saved = try rollPassing(exec, pool.armour, reader.owner(target), .{
         .purpose = .armour,
-        .target_number = characteristics.armour(&reader, target),
+        .target_number = characteristics.armourDebuffed(
+            &reader,
+            target,
+            if (spec.hits) |hits| hits.armour_debuff else 0,
+        ),
     });
     const tough = @max(against.tough, pool.guard.tough);
     pool.damage += (pool.armour - saved) -| tough;
