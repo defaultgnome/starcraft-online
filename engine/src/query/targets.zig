@@ -12,7 +12,8 @@ const scene = @import("scene.zig");
 
 pub const TargetOption = targeting.TargetOption;
 
-const charge_roll_max_inches = 6;
+/// The highest face of the Charge Roll.
+pub const charge_roll_max_inches = 6;
 const units_per_inch = 100;
 /// `unitWithin` takes a Base radius and the distance within `distance_query_max`.
 const reach_max = geometry.limits.distance_query_max - geometry.limits.base_radius_max;
@@ -34,9 +35,15 @@ pub fn validTargets(
     return targeting.validTargets(arena, view, unit, weapon);
 }
 
+/// The Charge Roll Distance in 1/100 inch.
+pub fn chargeDistance(speed_inches: u8, roll: u8) u32 {
+    const inches = @as(u32, speed_inches) + roll;
+    return @min(inches * units_per_inch, geometry.limits.distance_query_max);
+}
+
 /// The enemy Units `unit` may declare a Charge against (rules 8.7.7): ground against ground, from
-/// an Unengaged Unit without the Disengage penalty, near enough for a roll of 6. Terrain and
-/// other Models are not looked at, so `declare_charge` may still refuse one.
+/// an Unengaged Unit without BURROWED or the Disengage penalty, near enough for a roll of 6.
+/// Terrain and other Models are not looked at, so `declare_charge` may still refuse one.
 pub fn chargeTargets(
     arena: Allocator,
     view: *const GameView,
@@ -44,15 +51,12 @@ pub fn chargeTargets(
 ) scene.Error![]const ids.UnitId {
     const board = try scene.load(arena, view);
     const unit = try scene.deployedUnit(view, unit_id);
-    if (unit.disengage_penalty) return &.{};
+    if (unit.disengage_penalty or unit.statuses.burrowed) return &.{};
     if (scene.isFlying(scene.profileOf(view.rules_version, unit))) return &.{};
     const reader: Reader = .{ .view = view, .arena = arena };
     const speed = characteristics.speed(&reader, unit_id) orelse return &.{};
-    const reach = @min(
-        (@as(i32, speed) + charge_roll_max_inches) * units_per_inch +
-            geometry.limits.engagement_range,
-        reach_max,
-    );
+    const furthest: i32 = @intCast(chargeDistance(speed, charge_roll_max_inches));
+    const reach = @min(furthest + geometry.limits.engagement_range, reach_max);
     var found: std.ArrayList(ids.UnitId) = .empty;
     for (view.units) |*other| {
         if (!other.onBattlefield()) continue;

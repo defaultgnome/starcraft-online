@@ -162,13 +162,55 @@ test "a multi-Charge needs the Leading Model Engaged with every target" {
     try expect(engaged(&scenario, fight.marauders));
 }
 
-test "a Charge against a target out of reach even on a 6 is refused" {
+test "R-089 a Charge no roll could complete against every target is refused" {
     var scenario = GameScenario.init(table);
     defer scenario.deinit();
     // Speed 4 + 6 and 1" of Engagement Range reach 11".
     const fight = try begin(&scenario, 1150);
     const result = try declare(&scenario, fight.roaches, &.{fight.marauders});
     try expectEqual(Rejection.charge_targets_illegal, result.rejected);
+
+    // Each of two near targets could be reached, but no one end Engages both.
+    const behind = try scenario.unit(1, .marauder, 1, &.{});
+    try scenario.place(behind, &.{.{ .x = start.x - 800, .y = start.y }});
+    try scenario.place(fight.marauders, &.{.{ .x = start.x + 626, .y = start.y }});
+    const both = try declare(&scenario, fight.roaches, &.{ fight.marauders, behind });
+    try expectEqual(Rejection.charge_targets_illegal, both.rejected);
+}
+
+test "a Charge declares at most 8 targets" {
+    var scenario = GameScenario.init(table);
+    defer scenario.deinit();
+    const fight = try begin(&scenario, 500);
+    var targets: [9]engine.UnitId = undefined;
+    targets[0] = fight.marauders;
+    for (targets[1..], 1..) |*target, index| {
+        target.* = try scenario.unit(1, .marauder, 1, &.{});
+        const y = start.y + 200 * @as(i32, @intCast(index));
+        try scenario.place(target.*, &.{.{ .x = start.x + 626, .y = y }});
+    }
+    const over = try declare(&scenario, fight.roaches, &targets);
+    try expectEqual(Rejection.target_illegal, over.rejected);
+    // At the limit the targets are looked at: no one end Engages all of these.
+    const at = try declare(&scenario, fight.roaches, targets[0..8]);
+    try expectEqual(Rejection.charge_targets_illegal, at.rejected);
+}
+
+test "a BURROWED Unit cannot Charge and has no Charge targets" {
+    var scenario = GameScenario.init(table);
+    defer scenario.deinit();
+    const fight = try begin(&scenario, 500);
+    const roaches = fight.roaches;
+    try scenario.apply(.{ .status_changed = .{
+        .unit = roaches,
+        .status = .burrowed,
+        .on = true,
+    } });
+    const result = try declare(&scenario, roaches, &.{fight.marauders});
+    try expectEqual(Rejection.not_eligible_now, result.rejected);
+    const arena = scenario.arena.allocator();
+    const found = try engine.query.chargeTargets(arena, &scenario.state.public, roaches);
+    try expectEqual(0, found.len);
 }
 
 test "a Charge names enemy ground Units on the battlefield, each once" {

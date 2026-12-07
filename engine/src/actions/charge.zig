@@ -14,6 +14,7 @@ const movement = @import("movement.zig");
 const owners = @import("../abilities/owner.zig");
 const reactions = @import("../reactions.zig");
 const scene = @import("../query/scene.zig");
+const target_queries = @import("../query/targets.zig");
 const Command = @import("../command.zig").Command;
 const AbilityOwner = @import("../command.zig").AbilityOwner;
 const Ctx = @import("../abilities/ctx.zig").Ctx;
@@ -26,8 +27,6 @@ const Point = geometry.Point;
 
 /// Soft limit: Units one Charge may declare; more are refused.
 const command_targets_max = 8;
-const charge_roll_max_inches = 6;
-const units_per_inch = 100;
 
 /// A declared Charge until its move is made.
 pub const ChargeResolution = struct {
@@ -43,23 +42,25 @@ pub fn declare(exec: *Exec, declared: Command.DeclareCharge) Exec.Error!?Rejecti
     if (declared.leader >= unit.models.len) return .end_illegal;
     const reader = readerOf(exec);
     if (scene.isFlying(reader.profile(unit.id))) return .not_eligible_now;
+    // Part 11: BURROWED comes off first, by an ability, or there is no Charge.
+    if (unit.statuses.burrowed) return .not_eligible_now;
     if (reader.engaged(unit.id)) return .unit_engaged;
     const speed = characteristics.speed(&reader, unit.id) orelse return .not_eligible_now;
+    if (declared.targets.len > command_targets_max) return .target_illegal;
     if (!targetsLegal(exec, unit.owner, declared.targets)) return .charge_targets_illegal;
     const resolution: ChargeResolution = .{
         .unit = unit.id,
         .targets = try exec.arena.dupe(ids.UnitId, declared.targets),
         .leader = declared.leader,
     };
-    // A Charge that even a 6 could not complete is refused before anything is rolled.
+    // R-089: a Charge that even a 6 could not complete is refused before anything is rolled.
     const staged = try followers.stage(exec, resolution.unit, resolution.leader, null);
-    const furthest = distanceOf(speed, charge_roll_max_inches);
+    const furthest = target_queries.chargeDistance(speed, target_queries.charge_roll_max_inches);
     switch (try findEnd(exec, &staged, resolution.targets, furthest)) {
         .path => {},
         .none => return .charge_targets_illegal,
         .too_complex => return .path_blocked,
     }
-    try followers.unburrow(exec, resolution.unit);
     const charge: Event.ChargeDeclared = .{
         .unit = resolution.unit,
         .targets = resolution.targets,
@@ -85,7 +86,7 @@ pub fn @"resume"(exec: *Exec, resolution: *ChargeResolution) Exec.Error!void {
     const speed = characteristics.speed(&reader, waiting.unit) orelse 0;
     const player = reader.owner(waiting.unit);
     const rolled = try exec.rollD6(1, player, .charge, null);
-    const distance = distanceOf(speed, rolled[0]);
+    const distance = target_queries.chargeDistance(speed, rolled[0]);
     if (waiting.targets.len == 0) return fail(exec, waiting.unit);
     const staged = try followers.stage(exec, waiting.unit, waiting.leader, null);
     if (try findEnd(exec, &staged, waiting.targets, distance) != .path) {
@@ -206,7 +207,7 @@ fn fail(exec: *Exec, unit: ids.UnitId) Exec.Error!void {
 
 /// Enemy ground Units on the battlefield, at least one, each once.
 fn targetsLegal(exec: *const Exec, owner: ids.PlayerId, targets: []const ids.UnitId) bool {
-    if (targets.len == 0 or targets.len > command_targets_max) return false;
+    if (targets.len == 0) return false;
     const view = exec.view();
     for (targets, 0..) |id, index| {
         if (std.mem.findScalar(ids.UnitId, targets[0..index], id) != null) return false;
@@ -252,12 +253,6 @@ fn findEnd(
         error.TooComplex => return .too_complex,
     };
     return if (found) |path| .{ .path = path.points } else .none;
-}
-
-/// The Charge Roll Distance in 1/100 inch.
-fn distanceOf(speed_inches: u8, roll: u8) u32 {
-    const inches = @as(u32, speed_inches) + roll;
-    return @min(inches * units_per_inch, geometry.limits.distance_query_max);
 }
 
 fn readerOf(exec: *Exec) Reader {
