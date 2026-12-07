@@ -5,7 +5,10 @@ const missions = @import("../missions.zig");
 const GameView = @import("../game_view.zig").GameView;
 const Reader = @import("../abilities/reader.zig").Reader;
 
-pub const mission: missions.Mission = .{ .score = score };
+pub const mission: missions.Mission = .{
+    .score = score,
+    .actions = &.{ .sabotage_up, .sabotage_down },
+};
 
 fn score(reader: *const Reader, player: ids.PlayerId, round: u8) u16 {
     return missions.controlledMarkerPoints(reader, player, round, worth);

@@ -7,6 +7,7 @@ const assert = std.debug.assert;
 const data = @import("data");
 const dice = @import("../dice.zig");
 const ids = @import("../ids.zig");
+const missions = @import("../missions.zig");
 const phases = @import("phases.zig");
 const Decision = @import("../decision.zig").Decision;
 const DraftKind = @import("../decision.zig").DraftKind;
@@ -176,6 +177,7 @@ fn cardOptions(
 
 /// A Roll-Off whose winner gives the Marker to either player, by default themself.
 fn askFirstPlayer(exec: *Exec) Exec.Error!void {
+    try missions.beforeInitiative(exec, exec.view().round);
     const winner = try dice.rollOff(exec, .roll_off);
     assert(winner < ids.player_count);
     try exec.pushDecision(.{ .choice = .{
@@ -184,4 +186,23 @@ fn askFirstPlayer(exec: *Exec) Exec.Error!void {
         .option_default = winner,
         .kind = .first_player_marker,
     } });
+}
+
+test "FAQ Supply Drop activates a Marker before the first Roll-Off of the game" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const setup: Setup = .{
+        .map = .{ .width = 5400, .height = 3600, .terrain = &.{} },
+        .units = &.{},
+    };
+    var state = try @import("../game.zig").handBuiltGame(arena.allocator(), setup, .current, 42);
+    var exec: Exec = .{ .arena = arena.allocator(), .state = &state };
+    try exec.emit(.{ .mission_set = .supply_drop });
+    try exec.emit(.{ .deployment_set = .typhoon });
+    // 2 names Marker 2, then the players roll off.
+    state.forced_dice = &.{ 2, 6, 6, 1, 1 };
+    try askFirstPlayer(&exec);
+    try std.testing.expect(state.public.markers[1].activated);
+    try std.testing.expectEqual(1, state.public.markers[1].activated_round);
+    try std.testing.expectEqual(0, state.forced_dice.len);
 }

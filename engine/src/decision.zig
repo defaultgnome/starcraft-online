@@ -49,6 +49,9 @@ pub const Decision = union(enum) {
         /// Pre-selected in the UI; a timeout resolves to it.
         option_default: u8,
         kind: ChoiceKind = .generic,
+        /// For `claim_marker`: who claims what. Option 0 claims, option 1 does not.
+        unit: ?ids.UnitId = null,
+        marker: ?u8 = null,
     };
 
     pub const DraftPick = struct {

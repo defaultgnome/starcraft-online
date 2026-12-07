@@ -111,6 +111,7 @@ pub fn apply(arena: Allocator, game: *GameView, event: Event) ApplyError!void {
         .token_added => |token| try addToken(arena, game, token),
         .token_removed => |removed| try removeToken(arena, game, removed.id),
         .marker_changed => |changed| try setMarker(game, changed.marker, changed.value),
+        .marker_carried => |held| try carryMarker(arena, game, held),
         .victory_points_scored => |scored| try score(game, scored),
         .round_cleaned_up => try cleanUpRound(arena, game),
         .phase_cleaned_up => try cleanUpPhase(arena, game),
@@ -440,6 +441,13 @@ fn setMarker(game: *GameView, index: u8, value: MissionMarker) ApplyError!void {
     }
     try checkOnBattlefield(game, value.position);
     game.markers[index] = value;
+}
+
+fn carryMarker(arena: Allocator, game: *GameView, held: Event.MarkerCarried) ApplyError!void {
+    if (held.marker) |index| {
+        if (index >= game.markers.len) return error.MarkerOutOfRange;
+    }
+    (try unitOf(arena, game, held.unit)).carrying_marker = held.marker;
 }
 
 fn score(game: *GameView, scored: Event.VictoryPointsScored) ApplyError!void {

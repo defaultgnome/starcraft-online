@@ -61,6 +61,7 @@ pub fn namesHidden(view: *const GameView, event: Event) bool {
         .damage_added => |damage| isHiddenId(view, damage.unit),
         .damage_removed => |damage| isHiddenId(view, damage.unit),
         .supply_reduced => |reduced| isHiddenId(view, reduced.unit),
+        .marker_carried => |held| isHiddenId(view, held.unit),
         .status_changed => |changed| isHiddenId(view, changed.unit),
         .effect_added => |added| isHiddenId(view, added.unit) or
             isHiddenId(view, added.effect.from_unit),

@@ -10,6 +10,7 @@ const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const reactions = @import("../reactions.zig");
 const supply = @import("../rules/supply.zig");
+const artefact_hunt = @import("../missions/artefact_hunt.zig");
 const Event = @import("../event.zig").Event;
 const Exec = @import("../exec.zig").Exec;
 const GameView = @import("../game_view.zig").GameView;
@@ -146,6 +147,11 @@ pub fn destroy(
         } });
     }
     const destroyed = reader.unit(id).destroyed;
+    if (destroyed or supply_after < supply_before) {
+        const last = fallen[fallen.len - 1].position;
+        const at = if (destroyed) last else reader.unit(id).models[0].position;
+        try artefact_hunt.drop(exec, id, at);
+    }
     if (destroyed) try endAll(exec, id);
     if (instant) return;
     for (fallen) |dead| try reactions.offer(exec, .{ .model_destroyed = dead });

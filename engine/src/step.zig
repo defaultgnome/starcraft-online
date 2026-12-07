@@ -5,6 +5,7 @@ const std = @import("std");
 const assert = std.debug.assert;
 const Allocator = std.mem.Allocator;
 const ids = @import("ids.zig");
+const missions = @import("missions.zig");
 const activation = @import("flow/activation.zig");
 const phases = @import("flow/phases.zig");
 const timeout = @import("flow/timeout.zig");
@@ -50,6 +51,7 @@ pub fn step(
     var exec: Exec = .{ .arena = arena, .state = &next };
     if (try handle(&exec, player, command)) |rejection| return .{ .rejected = rejection };
     try drive(&exec);
+    if (exec.view().stage != .ended) try missions.settle(&exec);
     state.* = next;
     return .{ .accepted = exec.events.items };
 }

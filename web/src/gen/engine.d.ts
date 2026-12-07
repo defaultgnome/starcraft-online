@@ -85,6 +85,7 @@ export type Event =
   | { token_added: Token }
   | { token_removed: EventTokenRef }
   | { marker_changed: EventMarkerChanged }
+  | { marker_carried: EventMarkerCarried }
   | { victory_points_scored: EventVictoryPointsScored }
   | { round_cleaned_up: Record<string, never> }
   | { phase_cleaned_up: Record<string, never> }
@@ -545,6 +546,11 @@ export interface EventMarkerChanged {
   value: MissionMarker;
 }
 
+export interface EventMarkerCarried {
+  unit: number;
+  marker: number | null;
+}
+
 export interface EventVictoryPointsScored {
   player: number;
   amount: number;
@@ -565,6 +571,8 @@ export interface DecisionChoice {
   option_count: number;
   option_default: number;
   kind: ChoiceKind;
+  unit: number | null;
+  marker: number | null;
 }
 
 export interface DecisionDraftPick {

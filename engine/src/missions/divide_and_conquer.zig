@@ -1,15 +1,72 @@
-//! Divide and Conquer.
-//! It scores nothing yet.
+//! Divide and Conquer: 1 VP for each quarter of the battlefield with more of a player's Supply
+//! wholly in it, and 2 VP for Mission Marker 5.
 
+const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
+const scoring = @import("../flow/scoring.zig");
 const Mission = @import("../missions.zig").Mission;
 const Reader = @import("../abilities/reader.zig").Reader;
+const Unit = @import("../unit.zig").Unit;
+
+const quarter_count = 4;
+const quarter_victory_points = 1;
+const centre_marker = 4;
+const centre_marker_victory_points = 2;
+/// What controlling a Mission Marker adds to a Unit's Supply here.
+const holder_supply_bonus = 1;
 
 pub const mission: Mission = .{ .score = score };
 
 fn score(reader: *const Reader, player: ids.PlayerId, round: u8) u16 {
-    _ = reader;
-    _ = player;
     _ = round;
-    return 0;
+    const board = reader.loadBoard();
+    var supply: [quarter_count][ids.player_count]u16 = @splat(@splat(0));
+    for (reader.view.units) |*unit| {
+        if (unit.owner >= ids.player_count or !unit.onBattlefield()) continue;
+        const quarter = quarterOf(reader, unit) orelse continue;
+        var worth: u16 = reader.currentSupply(unit.id);
+        if (controlsMarker(reader, board, unit)) worth += holder_supply_bonus;
+        supply[quarter][unit.owner] +|= worth;
+    }
+    var total: u16 = 0;
+    for (supply) |held| {
+        if (held[player] > held[1 - player]) total += quarter_victory_points;
+    }
+    const marker = reader.view.markers[centre_marker];
+    if (marker.on_battlefield and marker.controller == player) {
+        total += centre_marker_victory_points;
+    }
+    return total;
+}
+
+/// R-072: the quarter every Base of the Unit is wholly in, if there is one. A Base touching a
+/// centre line from one side is still wholly in that side.
+fn quarterOf(reader: *const Reader, unit: *const Unit) ?usize {
+    const half_x = @divTrunc(reader.view.map.width, 2);
+    const half_y = @divTrunc(reader.view.map.height, 2);
+    var found: ?usize = null;
+    for (unit.models) |model| {
+        const circle = @import("../abilities/reader.zig").circleOf(model);
+        const column = side(circle.centre.x, circle.radius, half_x) orelse return null;
+        const row = side(circle.centre.y, circle.radius, half_y) orelse return null;
+        const quarter = row * 2 + column;
+        if (found != null and found != quarter) return null;
+        found = quarter;
+    }
+    return found;
+}
+
+fn side(centre: i32, radius: i32, line: i32) ?usize {
+    if (centre + radius <= line) return 0;
+    if (centre - radius >= line) return 1;
+    return null;
+}
+
+/// The Unit contests a Marker its player Controls.
+fn controlsMarker(reader: *const Reader, board: *const geometry.Board, unit: *const Unit) bool {
+    for (reader.view.markers) |marker| {
+        if (!marker.on_battlefield or marker.controller != unit.owner) continue;
+        if (scoring.contestsMarker(reader, board, unit, marker.position)) return true;
+    }
+    return false;
 }

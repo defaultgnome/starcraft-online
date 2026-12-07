@@ -22,11 +22,14 @@ const GameView = game_view.GameView;
 const contest_distance_hundredths = 300;
 /// Rules 8.9.3: what the survivor of a wipeout gains.
 const wipeout_victory_points = 10;
+const claim_option = 0;
 
 pub const ScoringResolution = struct {
     next: Next = .nothing,
     /// "End of the Round" effects still to resolve, in R-061's default order.
     effects: []const phases.RoundEffect = &.{},
+    /// Claims not yet answered, the one being asked first.
+    claims: []const missions.Claim = &.{},
 
     pub const Next = enum { nothing, effects, cleanup };
 };
@@ -37,9 +40,14 @@ pub const Control = struct {
     supply: [ids.player_count]u16,
 };
 
-/// Steps 1 to 3 at once; the rest follows whatever "End of the Round" effects ask.
+/// Control, then the Mission's claims; steps 2 and 3 follow the last answer.
 pub fn run(exec: *Exec) Exec.Error!void {
+    try missions.settle(exec);
     try determineControl(exec);
+    try askClaims(exec, try listClaims(exec));
+}
+
+fn scoreAndFinish(exec: *Exec) Exec.Error!void {
     try scoreVictoryPoints(exec);
     if (try endGameCheck(exec)) return;
     try phases.resolveEffects(exec, try phases.roundEffects(exec, .round_ending), .end);
@@ -63,12 +71,62 @@ pub fn closeEffects(exec: *Exec) Exec.Error!void {
 pub fn handleChoose(exec: *Exec, player: ids.PlayerId, option: u8) Exec.Error!?Rejection {
     const choice = exec.view().decisionTop().?.choice;
     assert(choice.player == player);
-    if (choice.kind != .effect_order) return .not_implemented;
     if (option >= choice.option_count) return .wrong_decision;
     try exec.popDecision();
     const waiting = exec.popResolution().kind.scoring;
-    try phases.resolveOne(exec, waiting.effects, option, .end);
+    if (choice.kind == .effect_order) {
+        try phases.resolveOne(exec, waiting.effects, option, .end);
+        return null;
+    }
+    assert(choice.kind == .claim_marker);
+    if (option == claim_option) try claim(exec, waiting.claims[0]);
+    try askClaims(exec, waiting.claims[1..]);
     return null;
+}
+
+/// The First Player's Units first, then by Unit and Marker (R-073).
+fn listClaims(exec: *Exec) Exec.Error![]const missions.Claim {
+    const view = exec.view();
+    const found = missions.current(view) orelse return &.{};
+    const claimable = found.claimable orelse return &.{};
+    const reader: Reader = .{ .view = view, .arena = exec.arena };
+    var claims: std.ArrayList(missions.Claim) = .empty;
+    for ([_]ids.PlayerId{ view.first_player, 1 - view.first_player }) |player| {
+        for (view.units) |unit| {
+            if (unit.owner != player) continue;
+            for (0..view.markers.len) |index| {
+                const wanted: missions.Claim = .{ .unit = unit.id, .marker = @intCast(index) };
+                if (claimable(&reader, wanted)) try claims.append(exec.arena, wanted);
+            }
+        }
+    }
+    return claims.items;
+}
+
+/// Asks about the first claim still possible; with none, scoring goes on.
+fn askClaims(exec: *Exec, claims: []const missions.Claim) Exec.Error!void {
+    for (claims, 0..) |wanted, index| {
+        const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
+        // An earlier claim may have taken the Marker, or given this Unit one.
+        if (!missions.current(exec.view()).?.claimable.?(&reader, wanted)) continue;
+        try exec.pushResolution(.{ .scoring = .{ .claims = claims[index..] } });
+        return exec.pushDecision(.{ .choice = .{
+            .player = reader.owner(wanted.unit),
+            .option_count = 2,
+            .option_default = claim_option,
+            .kind = .claim_marker,
+            .unit = wanted.unit,
+            .marker = wanted.marker,
+        } });
+    }
+    try scoreAndFinish(exec);
+}
+
+fn claim(exec: *Exec, wanted: missions.Claim) Exec.Error!void {
+    var marker = exec.view().markers[wanted.marker];
+    marker.on_battlefield = false;
+    try exec.emit(.{ .marker_changed = .{ .marker = wanted.marker, .value = marker } });
+    try exec.emit(.{ .marker_carried = .{ .unit = wanted.unit, .marker = wanted.marker } });
 }
 
 /// Who controls the Marker if the Scoring Phase ended now, and the Supply contesting it.
@@ -111,7 +169,7 @@ pub fn checkInstantWin(exec: *Exec) Exec.Error!bool {
 }
 
 /// R-069: one Model meets every condition.
-fn contestsMarker(
+pub fn contestsMarker(
     reader: *const Reader,
     board: *const geometry.Board,
     unit: *const Unit,
@@ -160,6 +218,8 @@ fn scoreVictoryPoints(exec: *Exec) Exec.Error!void {
         try award(exec, @intCast(index), from_supply, true);
         try award(exec, @intCast(index), from_mission, false);
     }
+    const found = missions.current(exec.view()) orelse return;
+    if (found.after_scoring) |hook| try hook(exec);
 }
 
 fn award(exec: *Exec, player: ids.PlayerId, amount: u16, from_supply: bool) Exec.Error!void {
@@ -219,6 +279,7 @@ fn leading(view: *const GameView) ?ids.PlayerId {
 /// 8.9.5 and 8.9.6, then the next Round: fewer Victory Points takes the First Player Marker.
 fn cleanUp(exec: *Exec) Exec.Error!void {
     try exec.emit(.round_cleaned_up);
+    try missions.beforeInitiative(exec, exec.view().round + 1);
     const first = if (leading(exec.view())) |leader|
         1 - leader
     else

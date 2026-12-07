@@ -1,9 +1,11 @@
 //! Read-only questions about a view, shared by the browser (wasm) and the server.
 
 const std = @import("std");
+const assert = std.debug.assert;
 const ids = @import("ids.zig");
 const action = @import("action.zig");
 const activating = @import("flow/activation.zig");
+const mission_action = @import("actions/mission_action.zig");
 const Decision = @import("decision.zig").Decision;
 const GameView = @import("game_view.zig").GameView;
 const Phase = @import("phase.zig").Phase;
@@ -38,8 +40,7 @@ pub const markerControl = tally.markerControl;
 pub const availableSupply = tally.availableSupply;
 pub const hashView = tally.hashView;
 
-/// Actions `unit_id` may take now: none unless its owner is the one activating it. A Mission's
-/// Actions are not listed.
+/// Actions `unit_id` may take now: none unless its owner is the one activating it.
 pub fn legalActions(view: *const GameView, unit_id: ids.UnitId) []const action.ActionKind {
     const unit = view.findUnit(unit_id) orelse return &.{};
     const top = view.decisionTop() orelse return &.{};
@@ -61,9 +62,26 @@ pub fn legalActions(view: *const GameView, unit_id: ids.UnitId) []const action.A
     if (view.phase == .movement) {
         return if (unit.deployed) &.{ .move, .disengage, .hold } else &.{.deploy};
     }
+    if (view.phase != .assault) return action.actionsInPhase(view.phase);
+    const extra = if (unit.onBattlefield()) mission_action.offered(view, unit_id) else null;
+    return assaultActions(unit.disengage_penalty, extra);
+}
+
+fn assaultActions(
+    disengage_penalty: bool,
+    mission: ?action.ActionKind,
+) []const action.ActionKind {
     // A Disengage takes Ranged Attack and Charge for the Round (rules 8.5.4).
-    if (unit.disengage_penalty and view.phase == .assault) return &.{ .run, .hold };
-    return action.actionsInPhase(view.phase);
+    const extra = mission orelse {
+        return if (disengage_penalty) &.{ .run, .hold } else action.actionsInPhase(.assault);
+    };
+    if (extra == .gather) {
+        if (disengage_penalty) return &.{ .run, .hold, .gather };
+        return &.{ .run, .hold, .ranged_attack, .charge, .gather };
+    }
+    assert(extra == .sabotage);
+    if (disengage_penalty) return &.{ .run, .hold, .sabotage };
+    return &.{ .run, .hold, .ranged_attack, .charge, .sabotage };
 }
 
 fn batchActions(phase: Phase, disengage_penalty: bool) []const action.ActionKind {
