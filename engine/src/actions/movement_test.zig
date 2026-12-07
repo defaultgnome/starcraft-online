@@ -1,0 +1,394 @@
+//! The movement Actions called as the activation flow calls them, on hand-set battlefields.
+
+const std = @import("std");
+const data = @import("data");
+const geometry = @import("../geometry.zig");
+const ids = @import("../ids.zig");
+const movement = @import("movement.zig");
+const applying = @import("../apply.zig");
+const Command = @import("../command.zig").Command;
+const Event = @import("../event.zig").Event;
+const Exec = @import("../exec.zig").Exec;
+const Rejection = @import("../rejection.zig").Rejection;
+const State = @import("../state.zig").State;
+const Model = @import("../unit.zig").Model;
+const Unit = @import("../unit.zig").Unit;
+const Point = geometry.Point;
+
+const grass: []const Point = &.{
+    .{ .x = 2400, .y = 900 },  .{ .x = 2500, .y = 900 },
+    .{ .x = 2500, .y = 1100 }, .{ .x = 2400, .y = 1100 },
+};
+
+const Game = struct {
+    arena: std.heap.ArenaAllocator,
+    state: State,
+    exec: Exec,
+
+    /// Red (player 0) against Blue on the card, Round 1, Movement Phase.
+    fn init(game: *Game, card: data.DeploymentCardId) !void {
+        game.arena = .init(std.testing.allocator);
+        game.state = .{ .seed = 0, .prng = .init(0), .public = .{
+            .rules_version = .current,
+            .round = 1,
+            .phase = .movement,
+            .map = .{
+                .width = 5400,
+                .height = 3600,
+                .terrain = &.{.{ .kind = .grass, .size = 2, .footprint = grass }},
+            },
+            .units = &.{},
+            .decisions = &.{},
+        } };
+        game.exec = .{ .arena = game.arena.allocator(), .state = &game.state };
+        try game.apply(.{ .deployment_set = card });
+        try game.apply(.{ .colour_set = .{ .player = 0, .colour = .red } });
+        try game.apply(.{ .colour_set = .{ .player = 1, .colour = .blue } });
+    }
+
+    fn deinit(game: *Game) void {
+        game.arena.deinit();
+    }
+
+    fn apply(game: *Game, event: Event) !void {
+        try applying.apply(game.arena.allocator(), &game.state.public, event);
+    }
+
+    /// A Unit in Reserves, as setup builds it: no Models yet. Ids count up from 1.
+    fn reserve(
+        game: *Game,
+        owner: ids.PlayerId,
+        profile: data.UnitProfileId,
+        model_count: u8,
+    ) !ids.UnitId {
+        const held = game.state.public.units;
+        const units = try game.arena.allocator().alloc(Unit, held.len + 1);
+        @memcpy(units[0..held.len], held);
+        units[held.len] = .{
+            .id = @intCast(held.len + 1),
+            .owner = owner,
+            .profile = profile,
+            .deployed = false,
+            .models = &.{},
+            .model_count_starting = model_count,
+        };
+        game.state.public.units = units;
+        return units[held.len].id;
+    }
+
+    fn place(
+        game: *Game,
+        owner: ids.PlayerId,
+        profile: data.UnitProfileId,
+        positions: []const Point,
+    ) !ids.UnitId {
+        const id = try game.reserve(owner, profile, @intCast(positions.len));
+        var placed = game.unit(id).*;
+        const card = &data.units[@backingInt(profile)];
+        const radius = geometry.baseRadiusFromMillimetres(card.base_diameter_mm);
+        const models = try game.arena.allocator().alloc(Model, positions.len);
+        for (models, positions) |*model, position| {
+            model.* = .{
+                .position = position,
+                .base = .{ .circle = .{ .radius = radius } },
+                .damage = 0,
+            };
+        }
+        placed.models = models;
+        placed.deployed = true;
+        try game.apply(.{ .unit_deployed = placed });
+        return id;
+    }
+
+    fn unit(game: *Game, id: ids.UnitId) *const Unit {
+        return game.state.public.findUnit(id).?;
+    }
+
+    fn count(game: *Game, tag: std.meta.Tag(Event)) usize {
+        var found: usize = 0;
+        for (game.exec.events.items) |event| {
+            if (event == tag) found += 1;
+        }
+        return found;
+    }
+};
+
+fn at(x: i32, y: i32) Point {
+    return .{ .x = x, .y = y };
+}
+
+fn column(comptime count: usize, x: i32, y: i32) [count]Point {
+    var points: [count]Point = undefined;
+    for (&points, 0..) |*point, index| point.* = at(x, y + @as(i32, @intCast(index)) * 150);
+    return points;
+}
+
+fn expectAccepted(result: ?Rejection) !void {
+    try std.testing.expectEqual(@as(?Rejection, null), result);
+}
+
+fn expectRefused(game: *Game, expected: Rejection, result: ?Rejection) !void {
+    try std.testing.expectEqual(@as(?Rejection, expected), result);
+    try std.testing.expectEqual(0, game.exec.events.items.len);
+}
+
+/// Marines from the Red Entry Edge, 4 inches in.
+fn deployment(unit: ids.UnitId, x: i32) Command.UnitPath {
+    return .{ .unit = unit, .from = at(x, -63), .to = at(x, 337) };
+}
+
+test "R-080 Marines deploy 4 inches from the Entry Edge with their Followers set" {
+    var game: Game = undefined;
+    try game.init(.acropolis);
+    defer game.deinit();
+    const marines = try game.reserve(0, .marine, 6);
+    try expectAccepted(try movement.deploy(&game.exec, marines, deployment(marines, 900)));
+    const deployed = game.unit(marines);
+    try std.testing.expect(deployed.deployed);
+    try std.testing.expect(deployed.in_coherency);
+    try std.testing.expectEqual(6, deployed.models.len);
+    try std.testing.expectEqual(6, deployed.model_count_starting);
+    try std.testing.expectEqual(at(900, 337), deployed.models[0].position);
+    // Nothing names the Unit before the event that reveals it.
+    try std.testing.expect(game.exec.events.items[0] == .unit_deployed);
+}
+
+test "R-033 a Deploy starts touching its own Entry Edge and goes no farther than Speed" {
+    var game: Game = undefined;
+    try game.init(.acropolis);
+    defer game.deinit();
+    const marines = try game.reserve(0, .marine, 6);
+    var path = deployment(marines, 900);
+    path.from = null;
+    try expectRefused(&game, .deploy_refused, try movement.deploy(&game.exec, marines, path));
+    // Blue's stretch of the same side.
+    path = deployment(marines, 4500);
+    try expectRefused(&game, .deploy_refused, try movement.deploy(&game.exec, marines, path));
+    path = deployment(marines, 900);
+    path.to = at(900, 338);
+    try expectRefused(&game, .path_too_long, try movement.deploy(&game.exec, marines, path));
+}
+
+test "a Deploy may not end in the enemy's Zone of Influence" {
+    var game: Game = undefined;
+    try game.init(.one_bridge_too_close);
+    defer game.deinit();
+    const marines = try game.reserve(0, .marine, 6);
+    var path = deployment(marines, 2750);
+    path.to = at(2650, 300);
+    const result = try movement.deploy(&game.exec, marines, path);
+    try expectRefused(&game, .in_zone_of_influence, result);
+}
+
+test "a Deploy needs Available Supply, except in the final Round" {
+    var game: Game = undefined;
+    try game.init(.acropolis);
+    defer game.deinit();
+    try game.apply(.{ .mission_set = .frontlines });
+    // Frontlines starts at 6: three Units of 9 Marines take all of it.
+    for (0..3) |index| {
+        _ = try game.place(0, .marine, &column(9, 1000 + @as(i32, @intCast(index)) * 300, 1500));
+    }
+    const marines = try game.reserve(0, .marine, 6);
+    const path = deployment(marines, 900);
+    try expectRefused(&game, .not_enough_supply, try movement.deploy(&game.exec, marines, path));
+    game.state.public.round = 5;
+    try expectAccepted(try movement.deploy(&game.exec, marines, path));
+}
+
+test "a Move places the Followers and may not end within 1 inch of an enemy" {
+    var game: Game = undefined;
+    try game.init(.acropolis);
+    defer game.deinit();
+    const marines = try game.place(0, .marine, &column(6, 1000, 1000));
+    _ = try game.place(1, .marauder, &.{at(1600, 1000)});
+    const near: Command.UnitPath = .{ .unit = marines, .to = at(1400, 1000) };
+    try expectRefused(&game, .end_illegal, try movement.move(&game.exec, marines, near));
+    const legal: Command.UnitPath = .{ .unit = marines, .to = at(700, 1000) };
+    try expectAccepted(try movement.move(&game.exec, marines, legal));
+    try std.testing.expectEqual(at(700, 1000), game.unit(marines).models[0].position);
+    try std.testing.expect(game.unit(marines).in_coherency);
+    try std.testing.expectEqual(5, game.count(.model_moved));
+}
+
+test "R-052 a Move or Run of 0 inches is a Hold" {
+    var game: Game = undefined;
+    try game.init(.acropolis);
+    defer game.deinit();
+    const marines = try game.place(0, .marine, &column(6, 1000, 1000));
+    try game.apply(.{ .status_changed = .{ .unit = marines, .status = .burrowed, .on = true } });
+    const stay: Command.UnitPath = .{ .unit = marines, .to = at(1000, 1000) };
+    try expectAccepted(try movement.move(&game.exec, marines, stay));
+    try expectAccepted(try movement.run(&game.exec, marines, stay));
+    try expectAccepted(try movement.hold(&game.exec, marines));
+    try std.testing.expectEqual(0, game.exec.events.items.len);
+}
+
+test "moving removes BURROWED and HIDDEN" {
+    var game: Game = undefined;
+    try game.init(.acropolis);
+    defer game.deinit();
+    const marines = try game.place(0, .marine, &column(6, 1000, 1000));
+    try game.apply(.{ .status_changed = .{ .unit = marines, .status = .burrowed, .on = true } });
+    try game.apply(.{ .status_changed = .{ .unit = marines, .status = .hidden, .on = true } });
+    const path: Command.UnitPath = .{ .unit = marines, .to = at(700, 1000) };
+    try expectAccepted(try movement.run(&game.exec, marines, path));
+    try std.testing.expect(!game.unit(marines).statuses.burrowed);
+    try std.testing.expect(!game.unit(marines).statuses.hidden);
+}
+
+test "Grass a Move passes through is removed, but not Grass a Flying Unit passes over" {
+    var game: Game = undefined;
+    try game.init(.acropolis);
+    defer game.deinit();
+    const raven = try game.place(0, .raven, &.{at(2200, 900)});
+    const marine = try game.place(0, .marine, &.{at(2200, 1050)});
+    const over: Command.UnitPath = .{ .unit = raven, .to = at(2700, 900) };
+    try expectAccepted(try movement.move(&game.exec, raven, over));
+    try std.testing.expectEqual(0, game.count(.terrain_removed));
+    // A lone Marine's Speed is 7 inches.
+    const through: Command.UnitPath = .{ .unit = marine, .to = at(2700, 1050) };
+    try expectAccepted(try movement.move(&game.exec, marine, through));
+    try std.testing.expectEqualSlices(ids.TerrainId, &.{0}, game.state.public.removed_terrain);
+}
+
+test "a path of 33 waypoints is refused" {
+    var game: Game = undefined;
+    try game.init(.acropolis);
+    defer game.deinit();
+    const marine = try game.place(0, .marine, &.{at(1000, 1000)});
+    const waypoints: [33]Point = @splat(at(1000, 1000));
+    var path: Command.UnitPath = .{ .unit = marine, .to = at(1100, 1000), .waypoints = &waypoints };
+    try expectRefused(&game, .waypoints_too_many, try movement.move(&game.exec, marine, path));
+    path.waypoints = waypoints[0..32];
+    try expectAccepted(try movement.move(&game.exec, marine, path));
+}
+
+test "points off the battlefield are refused" {
+    var game: Game = undefined;
+    try game.init(.acropolis);
+    defer game.deinit();
+    const marine = try game.place(0, .marine, &.{at(1000, 1000)});
+    var path: Command.UnitPath = .{ .unit = marine, .to = at(std.math.maxInt(i32), 1000) };
+    try expectRefused(&game, .end_illegal, try movement.move(&game.exec, marine, path));
+    path.to = at(1100, 1000);
+    path.waypoints = &.{at(std.math.minInt(i32), 0)};
+    try expectRefused(&game, .path_blocked, try movement.move(&game.exec, marine, path));
+}
+
+test "R-081 Followers placed by hand must be legal and Wholly Within 3 inches" {
+    var game: Game = undefined;
+    try game.init(.acropolis);
+    defer game.deinit();
+    const marines = try game.place(0, .marine, &column(3, 1000, 1000));
+    var path: Command.UnitPath = .{
+        .unit = marines,
+        .to = at(700, 1000),
+        .followers = &.{ at(700, 1150), at(700, 1400) },
+    };
+    try expectRefused(&game, .not_in_coherency, try movement.move(&game.exec, marines, path));
+    path.followers = &.{ at(700, 1150), at(700, 1160) };
+    try expectRefused(&game, .end_illegal, try movement.move(&game.exec, marines, path));
+    path.followers = &.{at(700, 1150)};
+    try expectRefused(&game, .end_illegal, try movement.move(&game.exec, marines, path));
+    path.followers = &.{ at(700, 1150), at(700, 850) };
+    try expectAccepted(try movement.move(&game.exec, marines, path));
+    try std.testing.expectEqual(at(700, 850), game.unit(marines).models[2].position);
+}
+
+test "Move and Run need an Unengaged Unit, Disengage an Engaged one" {
+    var game: Game = undefined;
+    try game.init(.acropolis);
+    defer game.deinit();
+    const marines = try game.place(0, .marine, &column(3, 1000, 1000));
+    const path: Command.UnitPath = .{ .unit = marines, .to = at(700, 1000) };
+    const early = try movement.disengage(&game.exec, marines, path);
+    try expectRefused(&game, .unit_not_engaged, early);
+    _ = try game.place(1, .marauder, &.{at(1150, 1000)});
+    try expectRefused(&game, .unit_engaged, try movement.move(&game.exec, marines, path));
+    try expectRefused(&game, .unit_engaged, try movement.run(&game.exec, marines, path));
+}
+
+test "a Disengage with Tactical Mass has no penalty, without it one" {
+    var game: Game = undefined;
+    try game.init(.acropolis);
+    defer game.deinit();
+    const strong = try game.place(0, .marine, &column(9, 1000, 1000));
+    _ = try game.place(1, .marine, &.{at(1150, 1000)});
+    const weak = try game.place(0, .marine, &column(3, 3000, 1000));
+    _ = try game.place(1, .marauder, &.{at(3150, 1000)});
+    const away: Command.UnitPath = .{ .unit = strong, .to = at(700, 1000) };
+    try expectAccepted(try movement.disengage(&game.exec, strong, away));
+    try std.testing.expect(!game.unit(strong).disengage_penalty);
+    const flee: Command.UnitPath = .{ .unit = weak, .to = at(2700, 1000) };
+    try expectAccepted(try movement.disengage(&game.exec, weak, flee));
+    try std.testing.expect(game.unit(weak).disengage_penalty);
+}
+
+/// A Marine column in the corner and enemies standing so that no end within 4 inches of its
+/// Leading Model is out of Engagement Range, while Followers farther down the column have room.
+fn boxIn(game: *Game) !ids.UnitId {
+    const boxed = try game.place(0, .marine, &column(8, 63, 63));
+    var wall: [9]Point = undefined;
+    for (wall[0..5], 0..) |*point, index| {
+        point.* = at(275, 63 + @as(i32, @intCast(index)) * 130);
+    }
+    for (wall[5..], 0..) |*point, index| {
+        point.* = at(560, 63 + @as(i32, @intCast(index)) * 160);
+    }
+    _ = try game.place(1, .marauder, &wall);
+    return boxed;
+}
+
+test "R-063 only a Leading Model with no way out may Disengage in place, and is removed" {
+    var game: Game = undefined;
+    try game.init(.acropolis);
+    defer game.deinit();
+    const free = try game.place(0, .marine, &column(3, 3000, 1000));
+    _ = try game.place(1, .marauder, &.{at(3150, 1000)});
+    const stay: Command.UnitPath = .{ .unit = free, .to = at(3000, 1000) };
+    try expectRefused(&game, .end_illegal, try movement.disengage(&game.exec, free, stay));
+
+    const boxed = try boxIn(&game);
+    const trapped: Command.UnitPath = .{ .unit = boxed, .to = at(63, 63) };
+    try expectAccepted(try movement.disengage(&game.exec, boxed, trapped));
+    try std.testing.expectEqual(7, game.unit(boxed).models.len);
+    try std.testing.expectEqual(at(63, 213), game.unit(boxed).models[0].position);
+    try std.testing.expectEqual(0, game.count(.leading_model_moved));
+    try std.testing.expectEqual(0, game.count(.disengaged));
+}
+
+test "a Disengaging Follower with no place out of Engagement Range is removed" {
+    var game: Game = undefined;
+    try game.init(.acropolis);
+    defer game.deinit();
+    const marines = try game.place(0, .marine, &.{
+        at(1000, 1000), at(1000, 1130), at(1000, 870), at(1130, 1000),
+    });
+    // A ring only the Leading Model stands clear in, with no gap a Coherency Link gets through.
+    const ring: [11]Point = .{
+        at(1230, 1000), at(1193, 1124), at(1096, 1209), at(967, 1228),
+        at(849, 1174),  at(779, 1065),  at(779, 935),   at(849, 826),
+        at(967, 772),   at(1096, 791),  at(1193, 876),
+    };
+    _ = try game.place(1, .marauder, &ring);
+    const stay: Command.UnitPath = .{ .unit = marines, .to = at(1000, 1000) };
+    try expectAccepted(try movement.disengage(&game.exec, marines, stay));
+    try std.testing.expectEqual(1, game.unit(marines).models.len);
+    try std.testing.expectEqual(3, game.count(.model_removed));
+    try std.testing.expectEqual(1, game.count(.supply_reduced));
+}
+
+test "worked example p17: Medics move up behind Marines without overlapping them" {
+    var game: Game = undefined;
+    try game.init(.acropolis);
+    defer game.deinit();
+    _ = try game.place(0, .marine, &column(6, 1500, 1000));
+    const medics = try game.place(0, .medic, &column(3, 1000, 1200));
+    const behind: Command.UnitPath = .{ .unit = medics, .to = at(1370, 1300) };
+    try expectAccepted(try movement.move(&game.exec, medics, behind));
+    try std.testing.expect(game.unit(medics).in_coherency);
+    for (game.unit(medics).models) |medic| {
+        try std.testing.expect(medic.position.x < 1500 - 125);
+    }
+}
