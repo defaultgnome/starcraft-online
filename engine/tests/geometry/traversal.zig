@@ -513,7 +513,7 @@ test "R-030 a link reaches a centre on a platform's edge from on top" {
     try expect(!traverse.linkClear(&obstacles, at(1500, 2000), at(1500, 2200)));
 }
 
-// Movement rules (M3 X4): tokens, and the abilities that change how a Unit moves.
+// Movement rules: tokens, and the abilities that change how a Unit moves.
 
 const movement_rules = geometry.movement_rules;
 const TokenBody = geometry.board.TokenBody;
@@ -555,7 +555,7 @@ test "7.3.1 a move crosses a token, but no Model ends on one unless DISPLACEMENT
         .displacement = true,
     }};
     const loose = try built.obstacles(marine, &.{});
-    // The Leading Model only: the rest of DISPLACEMENT is missing from the rules (D14).
+    // The Leading Model only: the rest of DISPLACEMENT is missing from the rules.
     try expect(movement_rules.moveEndpointLegal(&loose, at(1550, 1000)));
     try expect(!movement_rules.followerEndpointLegal(&loose, .move, at(1550, 1000)));
 }

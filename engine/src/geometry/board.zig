@@ -83,8 +83,8 @@ pub const Board = struct {
     pub fn withTokens(board: Board, tokens: []const TokenBody) Board {
         assert(tokens.len <= @bitSizeOf(TokenMask));
         for (tokens) |token| {
-            assert(token.circle.radius >= 0);
-            assert(token.circle.radius <= limits.base_radius_max);
+            assert(token.circle.radius >= 1);
+            assert(token.circle.radius <= limits.token_radius_max);
         }
         var result = board;
         result.tokens = tokens;

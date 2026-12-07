@@ -34,6 +34,13 @@ pub const Mover = struct {
     through_units: bool = false,
     /// Its Unit's Horizontal Coherency (Squadron).
     coherency_distance: i32 = limits.coherency_distance,
+
+    /// As Coherency Links see it: moving through other Units' bases is for the move only.
+    pub fn linking(mover: Mover) Mover {
+        var links = mover;
+        links.through_units = false;
+        return links;
+    }
 };
 
 /// R-028: the narrowest gap the mover goes through, its Gap Clearance or its Base if wider.

@@ -2,6 +2,7 @@
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
+const abilities = @import("../abilities.zig");
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const GameView = @import("../game_view.zig").GameView;
@@ -69,8 +70,18 @@ pub const Leader = struct {
 };
 
 pub fn checkMove(arena: Allocator, view: *const GameView, move: Move) Error!MoveCheck {
+    return checkMoveWith(abilities.ability, arena, view, move);
+}
+
+/// `checkMove` with the abilities' code from `lookup`, so tests can supply their own.
+pub fn checkMoveWith(
+    comptime lookup: abilities.Lookup,
+    arena: Allocator,
+    view: *const GameView,
+    move: Move,
+) Error!MoveCheck {
     const board = try scene.load(arena, view);
-    const leader = try leadingModel(arena, view, board, move.unit, move.leader);
+    const leader = try leadingModelWith(lookup, arena, view, board, move.unit, move.leader);
     return judge(arena, &leader, move);
 }
 
@@ -99,7 +110,19 @@ pub fn placeFollowers(
     return placement.spots;
 }
 
+/// Moving by the Unit's movement rules, as the server's moves do.
 pub fn leadingModel(
+    arena: Allocator,
+    view: *const GameView,
+    board: *const geometry.Board,
+    unit_id: ids.UnitId,
+    model: ids.ModelIndex,
+) Error!Leader {
+    return leadingModelWith(abilities.ability, arena, view, board, unit_id, model);
+}
+
+pub fn leadingModelWith(
+    comptime lookup: abilities.Lookup,
     arena: Allocator,
     view: *const GameView,
     board: *const geometry.Board,
@@ -108,19 +131,18 @@ pub fn leadingModel(
 ) Error!Leader {
     const unit = try scene.deployedUnit(view, unit_id);
     if (model >= unit.models.len) return error.UnknownModel;
-    const body = scene.bodyOf(view.rules_version, unit, model);
-    const mover: geometry.obstacles.Mover = .{
-        .unit = unit.id,
-        .owner = unit.owner,
-        .radius = body.circle.radius,
-        .size = body.size,
-        .flying = body.flying,
-    };
+    // A Unit moves without BURROWED, as `followers.stage` has it.
+    var moving = unit.*;
+    moving.statuses.burrowed = false;
+    const body = scene.bodyOf(view.rules_version, &moving, model);
+    const reader: Reader = .{ .view = view, .arena = arena };
+    const rules = scene.moveRulesWith(lookup, &reader, unit_id);
+    const crushing = try scene.crushingBoard(arena, board, rules);
     return .{
         .unit = unit,
         .view = view,
         .start = body.circle.centre,
-        .obstacles = try .build(arena, board, mover, &.{}),
+        .obstacles = try .build(arena, crushing.board, scene.moverOf(body, rules), &.{}),
     };
 }
 

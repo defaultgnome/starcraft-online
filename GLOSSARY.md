@@ -279,7 +279,7 @@ _Avoid_: charge at, flee
 
 **DISPLACEMENT**:
 A token's keyword: a Leading Model may end overlapping it. The rest of the keyword's text is
-missing from the rules (D14). Zig: `Token.displacement`.
+missing from the rules. Zig: `Token.displacement`.
 _Avoid_: overlap, push
 
 **Supply**:

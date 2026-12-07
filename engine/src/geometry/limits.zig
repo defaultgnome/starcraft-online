@@ -19,6 +19,9 @@ pub const access_point_count_max = 4;
 pub const terrain_stack_depth_max = 4;
 /// Hard limit: a 127 mm base. The data's largest is 50 mm.
 pub const base_radius_max: i32 = 250;
+/// Hard limit, checked when a token is added: a token's radius, as large as the largest Base.
+/// Token sizes are not in the data yet; each must fit within this.
+pub const token_radius_max: i32 = base_radius_max;
 /// Hard limit: the data's largest Unit has 18 Models.
 pub const unit_model_count_max = 32;
 /// Hard limit: Models on the battlefield. `newGame` refuses armies that could pass it; two

@@ -34,12 +34,9 @@ pub const Entry = struct {
     edge: geometry.Segment,
 };
 
-/// How a Unit's abilities change its moves (`Question.movement_rules` and `.coherency`).
-pub const Rules = struct {
-    movement: characteristics.MovementRules,
-    /// Horizontal, in 1/100 inch.
-    coherency_distance: i32 = geometry.limits.coherency_distance,
-};
+pub const Rules = scene.MoveRules;
+pub const rulesOf = scene.moveRulesOf;
+pub const rulesWith = scene.moveRulesWith;
 
 /// A Unit about to be repositioned: nothing has been emitted yet.
 pub const Staged = struct {
@@ -80,28 +77,6 @@ const Checked = union(enum) {
     rejected: Rejection,
 };
 
-/// What the Unit's passives and Effects say of how it moves.
-pub fn rulesOf(reader: *const Reader, unit: ids.UnitId) Rules {
-    return rulesWith(abilities.ability, reader, unit);
-}
-
-/// `rulesOf` with the abilities' code from `lookup`, so tests can supply their own.
-pub fn rulesWith(
-    comptime lookup: abilities.Lookup,
-    reader: *const Reader,
-    unit: ids.UnitId,
-) Rules {
-    var movement: characteristics.Question = .{ .movement_rules = .{ .unit = unit } };
-    characteristics.askWith(lookup, reader, unit, &movement);
-    var coherency: characteristics.Question = .{ .coherency = .{ .unit = unit } };
-    characteristics.askWith(lookup, reader, unit, &coherency);
-    const distance = coherency.coherency.distance orelse geometry.limits.coherency_distance;
-    return .{
-        .movement = movement.movement_rules,
-        .coherency_distance = std.math.clamp(distance, 0, geometry.limits.distance_query_max),
-    };
-}
-
 /// `leader` names one of the Unit's Models. A Deploy gives `entry`; the caller has checked that
 /// the board has room for its Models.
 pub fn stage(
@@ -139,16 +114,11 @@ pub fn stageRuled(
     assert(leader < unit.models.len);
     view.units = try replaced(exec, view.units, unit);
     const whole = try boardOf(exec, view, if (entry != null) &unit else null);
-    const removable = if (rules.movement.removes_size_max) |size_max|
-        movement_rules.removableTerrain(whole, size_max)
-    else
-        0;
-    // The Unit goes through what it crushes, and may end on it.
-    const board = try exec.arena.create(Board);
-    board.* = whole.*;
-    board.present &= ~removable;
+    const crushing = try scene.crushingBoard(exec.arena, whole, rules);
+    const board = crushing.board;
+    const removable = crushing.removable;
     const body = scene.bodyOf(view.rules_version, &unit, leader);
-    const mover = moverOf(&unit, body, rules);
+    const mover = scene.moverOf(body, rules);
     const obstacles: Obstacles = if (entry) |deploy|
         try .buildFromEntryEdge(exec.arena, board, mover, deploy.edge)
     else
@@ -197,22 +167,6 @@ pub fn moveEndedWith(
     // A Model lost on the way may have Destroyed the Unit.
     if (!exec.view().findUnit(unit).?.onBattlefield()) return;
     try reactions.offerWith(lookup, exec, .{ .move_ended = .{ .unit = unit, .action = action } });
-}
-
-fn moverOf(unit: *const Unit, body: geometry.Body, rules: Rules) geometry.obstacles.Mover {
-    const asked = rules.movement;
-    return .{
-        .unit = unit.id,
-        .owner = unit.owner,
-        .radius = body.circle.radius,
-        .size = body.size,
-        .flying = body.flying,
-        .gap_clearance = asked.gap_clearance,
-        .passes_size_max = asked.passes_size_max,
-        .ignores_access_points = asked.ignores_access_points,
-        .through_units = asked.through_units,
-        .coherency_distance = rules.coherency_distance,
-    };
 }
 
 fn modelsAt(exec: *Exec, unit: *const Unit, from: Point) Exec.Error![]const Model {
@@ -287,7 +241,10 @@ fn checkManual(exec: *Exec, staged: *const Staged, request: Request) Exec.Error!
         if (!scene.onBattlefield(obstacles.board.battlefield, to)) {
             return .{ .rejected = .end_illegal };
         }
-        if (!movement_rules.followerEndpointLegal(obstacles, request.rule, to)) {
+        // A pinned Model is not moved: where it stands needs no new check (rules 8.8.1).
+        const stays = isPinned(request.goal, @intCast(model)) and
+            std.meta.eql(to, staged.unit.models[model].position);
+        if (!stays and !movement_rules.followerEndpointLegal(obstacles, request.rule, to)) {
             return .{ .rejected = .end_illegal };
         }
         circle.* = .{ .centre = to, .radius = radius };
@@ -301,11 +258,18 @@ fn checkManual(exec: *Exec, staged: *const Staged, request: Request) Exec.Error!
         .charge => |targets| targets,
         .move, .deploy => &.{},
     };
-    const links: Obstacles = try .build(exec.arena, after, obstacles.mover, through);
+    const links: Obstacles = try .build(exec.arena, after, obstacles.mover.linking(), through);
     if (!geometry.coherency.unitInCoherency(&links, circles, @intCast(staged.leader))) {
         return .{ .rejected = .not_in_coherency };
     }
     return .{ .spots = spots };
+}
+
+fn isPinned(goal: place_followers.Goal, model: ids.ModelIndex) bool {
+    return switch (goal) {
+        .close_ranks => |close| std.mem.findScalar(ids.ModelIndex, close.pinned, model) != null,
+        .keep_shape, .charge, .directly => false,
+    };
 }
 
 fn anyOverlap(circles: []const Circle) bool {

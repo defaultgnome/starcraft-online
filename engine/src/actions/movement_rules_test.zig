@@ -22,7 +22,7 @@ const Point = geometry.Point;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 
-/// The card texts these stand in for are written by the faction batches (T4, Z5, C1).
+/// Test-only answers standing in for the card texts.
 fn lookup(id: data.AbilityId) abilities.Ability {
     return switch (id) {
         .large => .{ .kind = .passive, .answer = largeAnswer },
@@ -297,21 +297,158 @@ test "R-123 Lunge: the move goes round a wall and ends no farther from the attac
     var game: Game = undefined;
     game.init(&wall);
     defer game.deinit();
-    const hydralisks = try game.place(0, .hydralisk, &.{ at(1000, 1000), at(1000, 1200) });
+    const hydralisk = try game.place(0, .hydralisk, &.{at(1000, 1000)});
     const attacker = try game.place(1, .marine, &.{at(3000, 1000)});
     var ctx = ctxOf(&game);
     try move_directly.moveDirectlyWith(lookup, &ctx, .{
-        .unit = hydralisks,
+        .unit = hydralisk,
         .target = .{ .unit = attacker },
         .direction = .towards,
         .distance = 800,
     });
-    const leader = game.unit(hydralisks).models[0].position;
+    const leader = game.unit(hydralisk).models[0].position;
     // On the line, past the wall, as far as the way round lets it.
     try expectEqual(1000, leader.y);
     try expect(leader.x > 1450);
     try expect(leader.x <= 1800);
     try expectEqual(1, game.emitted(.leading_model_moved));
+}
+
+fn lunge(game: *Game, unit: ids.UnitId, target: ids.UnitId, direction: anytype) !void {
+    var ctx = ctxOf(game);
+    try move_directly.moveDirectlyWith(lookup, &ctx, .{
+        .unit = unit,
+        .target = .{ .unit = target },
+        .direction = direction,
+        .distance = 400,
+    });
+}
+
+test "4.5 Directly Towards: the Followers are set as close to the target as they can be" {
+    var game: Game = undefined;
+    game.init(&.{});
+    defer game.deinit();
+    const hydralisks = try game.place(0, .hydralisk, &.{ at(1000, 1000), at(1000, 1200) });
+    const attacker = try game.place(1, .marine, &.{at(3000, 1000)});
+    try lunge(&game, hydralisks, attacker, .towards);
+    const models = game.unit(hydralisks).models;
+    try expectEqual(at(1400, 1000), models[0].position);
+    // Ahead of the Leading Model, not kept 2 inches to its side.
+    try expect(models[1].position.x > models[0].position.x);
+    try expect(game.unit(hydralisks).in_coherency);
+}
+
+test "4.5 Directly Away: the move ends farther off and the Followers as far as they can be" {
+    var game: Game = undefined;
+    game.init(&.{});
+    defer game.deinit();
+    const hydralisks = try game.place(0, .hydralisk, &.{ at(1000, 1000), at(1000, 1200) });
+    const attacker = try game.place(1, .marine, &.{at(1500, 1000)});
+    try lunge(&game, hydralisks, attacker, .away);
+    const models = game.unit(hydralisks).models;
+    try expectEqual(at(600, 1000), models[0].position);
+    try expect(models[1].position.x < models[0].position.x);
+}
+
+test "4.5 the Leading Model is the one with the shortest route, not the nearest" {
+    // Between the near Model and the target, a wall the far Model's line clears.
+    const wall = comptime [_]geometry.Terrain{rectangle(.wall, 3, at(1700, 200), at(1750, 1800))};
+    var game: Game = undefined;
+    game.init(&wall);
+    defer game.deinit();
+    const hydralisks = try game.place(0, .hydralisk, &.{ at(1600, 1000), at(1700, 2300) });
+    const attacker = try game.place(1, .marine, &.{at(2000, 1000)});
+    try lunge(&game, hydralisks, attacker, .towards);
+    for (game.exec.events.items) |event| {
+        if (event != .leading_model_moved) continue;
+        try expectEqual(1, event.leading_model_moved.model);
+        break;
+    } else return error.TestUnexpectedResult;
+}
+
+test "Tunneling Claws: a Coherency Link still does not pass through another Unit" {
+    var game: Game = undefined;
+    game.init(&.{});
+    defer game.deinit();
+    const roaches = try game.placeUpgraded(
+        0,
+        .roach,
+        &.{ at(1630, 700), at(1630, 830) },
+        &.{.tunneling_claws},
+    );
+    try game.apply(.{ .status_changed = .{ .unit = roaches, .status = .burrowed, .on = true } });
+    // A row of friends between the two places, too close together for a link to pass.
+    _ = try game.place(0, .marine, &.{ at(1500, 1250), at(1630, 1250), at(1760, 1250) });
+    const path: @import("../command.zig").Command.UnitPath = .{
+        .unit = roaches,
+        .to = at(1630, 1100),
+        .followers = &.{at(1630, 1400)},
+    };
+    const refused = try movement.moveWith(lookup, &game.exec, roaches, path);
+    try expectEqual(Rejection.not_in_coherency, refused);
+}
+
+test "token radii: what the board refuses, applying refuses too" {
+    var game: Game = undefined;
+    game.init(&.{});
+    defer game.deinit();
+    var token: @import("../token.zig").Token = .{
+        .id = 1,
+        .kind = .force_wall,
+        .owner = 0,
+        .from_unit = null,
+        .circle = .{ .centre = at(1000, 1000), .radius = geometry.limits.token_radius_max + 1 },
+    };
+    try std.testing.expectError(error.InvalidToken, game.apply(.{ .token_added = token }));
+    token.circle.radius = geometry.limits.token_radius_max;
+    try game.apply(.{ .token_added = token });
+    const board = try @import("../query/scene.zig").load(game.arena.allocator(), game.exec.view());
+    try expectEqual(1, board.tokens.len);
+}
+
+test "Close Ranks: a pinned Model standing on a token stays where it is" {
+    var game: Game = undefined;
+    game.init(&.{});
+    defer game.deinit();
+    const marines = try game.place(0, .marine, &.{ at(1000, 1000), at(1000, 1126) });
+    const enemy = try game.place(1, .marine, &.{at(1000, 1252)});
+    // A DISPLACEMENT token the pinned Model ended on as a Leading Model.
+    try game.apply(.{ .token_added = .{
+        .id = 1,
+        .kind = .shade,
+        .owner = 0,
+        .from_unit = null,
+        .circle = .{ .centre = at(1000, 1126), .radius = 30 },
+        .displacement = true,
+    } });
+    const followers = @import("followers.zig");
+    const staged = try followers.stage(&game.exec, marines, 0, null);
+    const path = try game.arena.allocator().dupe(Point, &.{ at(1000, 1000), at(1126, 1126) });
+    const outcome = try followers.placeAll(&game.exec, &staged, .{
+        .path = path,
+        .rule = .{ .charge = &.{enemy} },
+        .goal = .{ .close_ranks = .{ .engaged = &.{enemy}, .pinned = &.{1} } },
+        .manual = &.{at(1000, 1126)},
+    });
+    try expect(outcome == .placed);
+}
+
+test "the move preview asks the same movement rules as the server" {
+    const walls = comptime [_]geometry.Terrain{
+        rectangle(.wall, 3, at(0, 1000), at(1500, 1100)),
+        rectangle(.wall, 3, at(1750, 1000), at(5400, 1100)),
+    };
+    var game: Game = undefined;
+    game.init(&walls);
+    defer game.deinit();
+    const tank = try game.place(0, .siege_tank, &.{at(1625, 800)});
+    const preview = @import("../query/movement.zig");
+    const move: preview.Move = .{ .unit = tank, .leader = 0, .to = at(1625, 1300) };
+    const arena = game.arena.allocator();
+    const plain = try preview.checkMove(arena, game.exec.view(), move);
+    try expectEqual(null, plain.problem);
+    const large = try preview.checkMoveWith(lookup, arena, game.exec.view(), move);
+    try expectEqual(.no_way, large.problem.?);
 }
 
 test "R-123 an Engaged Unit does not move Directly Towards" {

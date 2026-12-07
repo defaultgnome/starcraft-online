@@ -5,11 +5,13 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const data = @import("data");
 const RulesVersion = @import("../rules_version.zig").RulesVersion;
+const abilities = @import("../abilities.zig");
 const content = @import("../content.zig");
 const characteristics = @import("../rules/characteristics.zig");
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const Battlefield = @import("../battlefield.zig").Battlefield;
+const Reader = @import("../abilities/reader.zig").Reader;
 const GameView = @import("../game_view.zig").GameView;
 const token_file = @import("../token.zig");
 const Unit = @import("../unit.zig").Unit;
@@ -55,8 +57,8 @@ fn tokenBodies(arena: Allocator, view: *const GameView) Error![]const geometry.b
     const bodies = try arena.alloc(geometry.board.TokenBody, view.tokens.len);
     for (bodies, view.tokens) |*body, token| {
         const radius = token.circle.radius;
-        // Token sizes are not in the data yet (D13): the geometry takes any up to a Base's.
-        if (radius < 0 or radius > limits.base_radius_max) return error.InvalidToken;
+        // As applying a token checks: what comes from JavaScript may not have been applied.
+        if (radius < 1 or radius > limits.token_radius_max) return error.InvalidToken;
         if (!onBattlefield(&view.map, token.circle.centre)) return error.InvalidToken;
         body.* = .{
             .id = token.id,
@@ -66,6 +68,74 @@ fn tokenBodies(arena: Allocator, view: *const GameView) Error![]const geometry.b
         };
     }
     return bodies;
+}
+
+/// How a Unit's abilities change its moves (`Question.movement_rules` and `.coherency`).
+pub const MoveRules = struct {
+    movement: characteristics.MovementRules,
+    /// Horizontal, in 1/100 inch.
+    coherency_distance: i32 = limits.coherency_distance,
+};
+
+/// What the Unit's passives and Effects say of how it moves. The server's moves and the
+/// previews both ask it, so they agree.
+pub fn moveRulesOf(reader: *const Reader, unit: ids.UnitId) MoveRules {
+    return moveRulesWith(abilities.ability, reader, unit);
+}
+
+/// `moveRulesOf` with the abilities' code from `lookup`, so tests can supply their own.
+pub fn moveRulesWith(
+    comptime lookup: abilities.Lookup,
+    reader: *const Reader,
+    unit: ids.UnitId,
+) MoveRules {
+    var movement: characteristics.Question = .{ .movement_rules = .{ .unit = unit } };
+    characteristics.askWith(lookup, reader, unit, &movement);
+    var coherency: characteristics.Question = .{ .coherency = .{ .unit = unit } };
+    characteristics.askWith(lookup, reader, unit, &coherency);
+    const distance = coherency.coherency.distance orelse limits.coherency_distance;
+    return .{
+        .movement = movement.movement_rules,
+        .coherency_distance = std.math.clamp(distance, 0, limits.distance_query_max),
+    };
+}
+
+/// The mover a Model of the Unit is, moving by `rules`.
+pub fn moverOf(body: geometry.Body, rules: MoveRules) geometry.obstacles.Mover {
+    const asked = rules.movement;
+    return .{
+        .unit = body.unit,
+        .owner = body.owner,
+        .radius = body.circle.radius,
+        .size = body.size,
+        .flying = body.flying,
+        .gap_clearance = asked.gap_clearance,
+        .passes_size_max = asked.passes_size_max,
+        .ignores_access_points = asked.ignores_access_points,
+        .through_units = asked.through_units,
+        .coherency_distance = rules.coherency_distance,
+    };
+}
+
+pub const Crushing = struct {
+    /// The board without `removable`: the Unit goes through what it crushes, and may end on it.
+    board: *const geometry.Board,
+    /// Terrain the Unit crushes (Large).
+    removable: geometry.TerrainMask,
+};
+
+pub fn crushingBoard(
+    arena: Allocator,
+    whole: *const geometry.Board,
+    rules: MoveRules,
+) Allocator.Error!Crushing {
+    const size_max = rules.movement.removes_size_max orelse
+        return .{ .board = whole, .removable = 0 };
+    const removable = geometry.movement_rules.removableTerrain(whole, size_max);
+    const board = try arena.create(geometry.Board);
+    board.* = whole.*;
+    board.present &= ~removable;
+    return .{ .board = board, .removable = removable };
 }
 
 /// The Unit `id`, which has Models on the battlefield.
@@ -201,7 +271,7 @@ test "the Board holds the tokens, Force Fields and Walls marked" {
         .kind = .creep_tumor,
         .owner = 0,
         .from_unit = null,
-        .circle = .{ .centre = circle.centre, .radius = limits.base_radius_max + 1 },
+        .circle = .{ .centre = circle.centre, .radius = limits.token_radius_max + 1 },
     }};
     try std.testing.expectError(error.InvalidToken, load(arena.allocator(), &view));
 }

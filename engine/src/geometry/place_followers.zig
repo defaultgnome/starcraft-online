@@ -46,6 +46,14 @@ pub const Goal = union(enum) {
     /// Base-to-Base with the enemy, else with a fighting Model of the Unit (rules 8.8.1). The
     /// `EndRule` is then `.charge` with the same Units as `engaged`.
     close_ranks: CloseRanks,
+    /// A move Directly Towards or Away (rules 4.5): each Model as close to `aim` as it can be
+    /// while In Coherency, or as far from it. The `EndRule` is `.move`.
+    directly: Directly,
+};
+
+pub const Directly = struct {
+    aim: Point,
+    away: bool,
 };
 
 pub const CloseRanks = struct {
@@ -198,6 +206,7 @@ fn assertGoal(rule: movement_rules.EndRule, goal: Goal, leader: ids.ModelIndex) 
             // The Leading Model moves: it is never pinned.
             assert(std.mem.findScalar(ids.ModelIndex, close.pinned, leader) == null);
         },
+        .directly => assert(rule == .move),
     }
 }
 
@@ -215,9 +224,9 @@ fn buildSearch(
     // Close Ranks links through every enemy the Unit is Engaged with, not only the leader's.
     const through = switch (goal) {
         .close_ranks => |close| close.engaged,
-        .keep_shape, .charge => try engagedAt(arena, &after, from, leader_to),
+        .keep_shape, .charge, .directly => try engagedAt(arena, &after, from, leader_to),
     };
-    const links: Obstacles = try .build(arena, obstacles.board, mover, through);
+    const links: Obstacles = try .build(arena, obstacles.board, mover.linking(), through);
     return .{
         .arena = arena,
         .ends = obstacles,
@@ -246,6 +255,7 @@ fn prepareGoal(search: *Search, followers: []const Follower) Allocator.Error!voi
             search.contacts = try contactSpots(search, close.engaged);
             search.in_reach = try engagedSpots(search, close.engaged);
         },
+        .directly => |directly| search.in_reach = try directSpots(search, directly),
     }
 }
 
@@ -262,7 +272,7 @@ fn pinnedBases(search: *const Search, followers: []const Follower) Allocator.Err
 fn isPinned(search: *const Search, model: ids.ModelIndex) bool {
     return switch (search.goal) {
         .close_ranks => |close| std.mem.findScalar(ids.ModelIndex, close.pinned, model) != null,
-        .keep_shape, .charge => false,
+        .keep_shape, .charge, .directly => false,
     };
 }
 
@@ -299,6 +309,29 @@ fn engagedSpots(search: *const Search, units: []const ids.UnitId) Allocator.Erro
         try found.append(search.arena, centre);
     }
     return found.items;
+}
+
+/// The grid's spots In Coherency range where a Model may end, nearest the aim first (or, moving
+/// away, farthest).
+fn directSpots(search: *const Search, directly: Directly) Allocator.Error![]const Point {
+    var found: std.ArrayList(Point) = .empty;
+    const middle = search.leader.centre;
+    for (search.near) |offset| {
+        const centre: Point = .{ .x = middle.x + offset.x, .y = middle.y + offset.y };
+        if (!onBattlefield(search, centre) or !inRange(search, centre)) continue;
+        if (!mayEnd(search, centre)) continue;
+        try found.append(search.arena, centre);
+    }
+    std.mem.sort(Point, found.items, directly, aimFirst);
+    return found.items;
+}
+
+fn aimFirst(directly: Directly, a: Point, b: Point) bool {
+    const first = int_math.distanceSquared(directly.aim, a);
+    const second = int_math.distanceSquared(directly.aim, b);
+    if (first != second) return if (directly.away) first > second else first < second;
+    if (a.y != b.y) return a.y < b.y;
+    return a.x < b.x;
 }
 
 fn engagesAny(search: *const Search, centre: Point, units: []const ids.UnitId) bool {
@@ -459,7 +492,7 @@ const Hold = struct {
 fn holdEngagement(search: *const Search, attempt: *Attempt, followers: []const Follower) void {
     const engaged = switch (search.goal) {
         .close_ranks => |close| close.engaged,
-        .keep_shape, .charge => return,
+        .keep_shape, .charge, .directly => return,
     };
     // Each turn holds at least one more Unit.
     for (0..engaged.len) |_| {
@@ -576,21 +609,24 @@ fn firstContact(search: *const Search, attempt: *const Attempt, units: []const i
 
 /// Every Model that can take a spot of the first priority does, then of the second.
 fn setByPriority(search: *const Search, attempt: *Attempt, count: usize) void {
-    for (0..count) |index| {
-        if (attempt.spots[index] != null) continue;
-        const units = switch (search.goal) {
-            .keep_shape => unreachable,
-            .charge => |targets| targets,
-            .close_ranks => |close| close.engaged,
-        };
-        const centre = firstContact(search, attempt, units) orelse break;
-        setAt(search, attempt, count, index, centre);
+    const contact_units: ?[]const ids.UnitId = switch (search.goal) {
+        .keep_shape => unreachable,
+        .charge => |targets| targets,
+        .close_ranks => |close| close.engaged,
+        .directly => null,
+    };
+    if (contact_units) |units| {
+        for (0..count) |index| {
+            if (attempt.spots[index] != null) continue;
+            const centre = firstContact(search, attempt, units) orelse break;
+            setAt(search, attempt, count, index, centre);
+        }
     }
     for (0..count) |index| {
         if (attempt.spots[index] != null) continue;
         const spot = switch (search.goal) {
             .keep_shape => unreachable,
-            .charge => firstFree(search, attempt, search.in_reach),
+            .charge, .directly => firstFree(search, attempt, search.in_reach),
             .close_ranks => |close| besideFighter(search, attempt, close.engaged),
         };
         setAt(search, attempt, count, index, spot orelse break);

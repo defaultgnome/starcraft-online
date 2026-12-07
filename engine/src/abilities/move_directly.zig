@@ -1,8 +1,9 @@
 //! A move Directly Towards or Away From something (rules 4.5), on a path the engine computes
-//! (R-123): no player input. The Leading Model is the one nearest the target and goes the whole
-//! distance it can (FAQ) along the straight line, going round what blocks it by the shortest
-//! way; the rest of the Unit is set around it. Its end is the farthest legal point on that line
-//! that a path no longer than the distance reaches, checked every quarter inch.
+//! (R-123): no player input. The Leading Model is the one with the shortest route to the target
+//! and goes the whole distance it can (FAQ) along the straight line, going round what blocks it
+//! by the shortest way; the rest of the Unit is set as close to the target as it can be In
+//! Coherency (moving away, as far). The Leading Model's end is the farthest legal point on that
+//! line that a path no longer than the distance reaches, checked every quarter inch.
 
 const std = @import("std");
 const command = @import("../command.zig");
@@ -18,10 +19,12 @@ const Reader = @import("reader.zig").Reader;
 const Unit = @import("../unit.zig").Unit;
 const int_math = geometry.int_math;
 const movement_rules = geometry.movement_rules;
+const Circle = geometry.Circle;
 const Point = geometry.Point;
 
 /// The spacing of the ends tried along the line, in 1/100 inch.
 const search_step_hundredths = 25;
+const unreached = std.math.maxInt(u32);
 
 pub const Move = struct {
     unit: ids.UnitId,
@@ -49,76 +52,165 @@ pub fn moveDirectlyWith(comptime lookup: abilities.Lookup, ctx: *Ctx, move: Move
     const distance_max = geometry.limits.distance_query_max;
     const distance: u32 = @intCast(std.math.clamp(move.distance, 0, distance_max));
     if (distance == 0) return;
-    const line = lineOf(exec.view(), unit, move) orelse return;
     const rules = followers.rulesWith(lookup, &reader, move.unit);
-    const staged = try followers.stageRuled(exec, move.unit, line.leader, null, rules);
+    // The Unit's own Models are not in its way, so any Leading Model sees the same obstacles.
+    const probe = try followers.stageRuled(exec, move.unit, 0, null, rules);
+    const leader = try leaderOf(exec, &probe.obstacles, unit, move.target) orelse return;
+    const line = lineOf(exec.view(), unit, leader, move) orelse return;
+    const staged = if (leader == 0)
+        probe
+    else
+        try followers.stageRuled(exec, move.unit, leader, null, rules);
     const path = try farthestPath(exec, &staged, line, distance) orelse return;
-    const outcome = try followers.placeAll(exec, &staged, .{ .path = path, .rule = .move });
+    const outcome = try followers.placeAll(exec, &staged, .{
+        .path = path,
+        .rule = .move,
+        .goal = .{ .directly = .{ .aim = line.aim, .away = move.direction == .away } },
+    });
     switch (outcome) {
         .placed => try followers.moveEndedWith(lookup, exec, move.unit, .move),
-        // A Move with the keep-shape goal is never refused once its Leading Model has moved.
+        // Only a Deploy or Close Ranks refuses once its Leading Model has moved.
         .rejected => unreachable,
     }
 }
 
 const Line = struct {
-    leader: ids.ModelIndex,
     start: Point,
     /// What the move is measured against.
     aim: Point,
     direction: Move.Direction,
 };
 
-/// The Leading Model and the point it moves towards or away from; null for a target that is not
-/// on the battlefield or is where the Leading Model stands.
-fn lineOf(view: *const GameView, unit: *const Unit, move: Move) ?Line {
-    var best: ?Line = null;
-    var best_distance: i64 = std.math.maxInt(i64);
+/// The Model with the shortest route to the target (rules 4.5): to Base contact with its
+/// nearest Model, or onto the named point. A Model whose straight distance is already no shorter
+/// than the best route found is not searched. With no route found, the nearest Model leads.
+fn leaderOf(
+    exec: *Exec,
+    obstacles: *const geometry.obstacles.Obstacles,
+    unit: *const Unit,
+    target: command.Target,
+) Exec.Error!?ids.ModelIndex {
+    var order: [geometry.limits.unit_model_count_max]Candidate = undefined;
+    const count = unit.models.len;
     for (unit.models, 0..) |model, index| {
-        const aim = aimFrom(view, model.position, move) orelse return null;
-        const squared = int_math.distanceSquared(model.position, aim);
-        if (squared >= best_distance) continue;
-        best_distance = squared;
-        best = .{
-            .leader = @intCast(index),
-            .start = model.position,
-            .aim = aim,
-            .direction = move.direction,
+        const goal = goalOf(exec.view(), model.position, target) orelse return null;
+        order[index] = .{
+            .model = @intCast(index),
+            .goal = goal,
+            .straight = edgeDistance(model.position, obstacles.mover.radius, goal),
         };
     }
-    const found = best orelse return null;
-    if (std.meta.eql(found.start, found.aim)) return null;
-    return found;
+    std.mem.sort(Candidate, order[0..count], {}, Candidate.nearer);
+    var best: ids.ModelIndex = order[0].model;
+    var best_route: u32 = unreached;
+    for (order[0..count]) |candidate| {
+        if (candidate.straight >= best_route) break;
+        const start = unit.models[candidate.model].position;
+        const route = try routeLength(exec, obstacles, start, candidate.goal);
+        if (route >= best_route) continue;
+        best = candidate.model;
+        best_route = route;
+    }
+    return best;
+}
+
+const Candidate = struct {
+    model: ids.ModelIndex,
+    goal: Circle,
+    /// Edge to edge, a bound below the route.
+    straight: u32,
+
+    fn nearer(_: void, a: Candidate, b: Candidate) bool {
+        if (a.straight != b.straight) return a.straight < b.straight;
+        return a.model < b.model;
+    }
+};
+
+fn edgeDistance(start: Point, radius: i32, goal: Circle) u32 {
+    const centres = int_math.lengthFloor(start, goal.centre);
+    const gap = @as(i64, centres) - radius - goal.radius;
+    return @intCast(@max(gap, 0));
+}
+
+/// The shortest way to touch `goal` (or reach its centre, for a point); `unreached` when there
+/// is none or the search is too complex.
+fn routeLength(
+    exec: *Exec,
+    obstacles: *const geometry.obstacles.Obstacles,
+    start: Point,
+    goal: Circle,
+) Exec.Error!u32 {
+    const budget: u32 = geometry.limits.distance_query_max;
+    const reach = geometry.reach.reachFrom(exec.arena, obstacles, start, budget) catch |err|
+        switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.TooComplex => return unreached,
+        };
+    if (goal.radius == 0) return geometry.reach.reachDistance(&reach, goal.centre) orelse unreached;
+    var shortest: u32 = unreached;
+    const contact = geometry.contact_spots;
+    for (0..contact.direction_count) |index| {
+        const spot = contact.touching(goal, obstacles.mover.radius, @intCast(index));
+        if (!scene.onBattlefield(obstacles.board.battlefield, spot)) continue;
+        const length = geometry.reach.reachDistance(&reach, spot) orelse continue;
+        shortest = @min(shortest, length);
+    }
+    return shortest;
+}
+
+/// The line from the Leading Model; null when the target is where it stands.
+fn lineOf(view: *const GameView, unit: *const Unit, leader: ids.ModelIndex, move: Move) ?Line {
+    const start = unit.models[leader].position;
+    const aim = aimFrom(view, start, move) orelse return null;
+    if (std.meta.eql(start, aim)) return null;
+    return .{ .start = start, .aim = aim, .direction = move.direction };
+}
+
+/// The target's Model nearest `from`, or the named Model or point (radius 0); null when it is
+/// not on the battlefield.
+fn goalOf(view: *const GameView, from: Point, target: command.Target) ?Circle {
+    switch (target) {
+        .point => |point| return .{ .centre = point, .radius = 0 },
+        .model => |ref| {
+            const unit = view.findUnit(ref.unit) orelse return null;
+            if (!unit.onBattlefield() or ref.model >= unit.models.len) return null;
+            const model = unit.models[ref.model];
+            return .{ .centre = model.position, .radius = model.base.circle.radius };
+        },
+        .unit => |id| {
+            const unit = view.findUnit(id) orelse return null;
+            if (!unit.onBattlefield()) return null;
+            const centre = extremeModel(unit, from, .towards);
+            return .{ .centre = centre, .radius = unit.models[0].base.circle.radius };
+        },
+        .marker, .card, .token, .edge => return null,
+    }
 }
 
 /// The target's Model physically closest to `from` (towards) or farthest (away), rules 4.5.
 fn aimFrom(view: *const GameView, from: Point, move: Move) ?Point {
-    switch (move.target) {
-        .point => |point| return point,
-        .model => |ref| {
-            const target = view.findUnit(ref.unit) orelse return null;
-            if (!target.onBattlefield() or ref.model >= target.models.len) return null;
-            return target.models[ref.model].position;
-        },
-        .unit => |id| {
-            const target = view.findUnit(id) orelse return null;
-            if (!target.onBattlefield()) return null;
-            var chosen: ?Point = null;
-            var chosen_distance: i64 = 0;
-            for (target.models) |model| {
-                const squared = int_math.distanceSquared(from, model.position);
-                const better = switch (move.direction) {
-                    .towards => squared < chosen_distance,
-                    .away => squared > chosen_distance,
-                };
-                if (chosen != null and !better) continue;
-                chosen = model.position;
-                chosen_distance = squared;
-            }
-            return chosen;
-        },
-        .marker, .card, .token, .edge => return null,
+    const goal = goalOf(view, from, move.target) orelse return null;
+    return switch (move.target) {
+        .unit => |id| extremeModel(view.findUnit(id).?, from, move.direction),
+        else => goal.centre,
+    };
+}
+
+fn extremeModel(unit: *const Unit, from: Point, direction: Move.Direction) Point {
+    std.debug.assert(unit.models.len > 0);
+    var chosen = unit.models[0].position;
+    var chosen_distance = int_math.distanceSquared(from, chosen);
+    for (unit.models[1..]) |model| {
+        const squared = int_math.distanceSquared(from, model.position);
+        const better = switch (direction) {
+            .towards => squared < chosen_distance,
+            .away => squared > chosen_distance,
+        };
+        if (!better) continue;
+        chosen = model.position;
+        chosen_distance = squared;
     }
+    return chosen;
 }
 
 /// The path to the farthest legal end along the line, longest first.

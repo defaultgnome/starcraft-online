@@ -64,7 +64,7 @@ pub fn deployWith(
         return .not_eligible_now);
     const zones = try enemyZones(exec, found.owner) orelse return .not_eligible_now;
     const entry = entryOf(exec, found, path.from) orelse return .deploy_refused;
-    // FAQ: abilities do not work in Reserves, so none changes how the Unit comes in.
+    // FAQ: a Unit in Reserves has no working abilities, so only its player's cards answer.
     const rules = followers.rulesWith(lookup, &reader, unit);
     const staged = try followers.stageRuled(exec, unit, path.leader, entry, rules);
     const rejection = try reposition(exec, &staged, path, .{ .deploy = zones }, budget);
