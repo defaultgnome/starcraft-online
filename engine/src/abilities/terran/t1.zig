@@ -159,7 +159,7 @@ fn coordinatedStrikeResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
 fn coordinatedStrikeAnswer(_: *const Reader, holder: abilities.Holder, question: *Question) void {
     const held = switch (holder) {
         .effect => |held| held,
-        .owner => return,
+        .owner, .token => return,
     };
     const origin = switch (question.*) {
         .range_origin => |*origin| origin,
@@ -328,6 +328,6 @@ fn holderUnit(holder: abilities.Holder) ?ids.UnitId {
             .unit => |id| id,
             .card => null,
         },
-        .effect => null,
+        .effect, .token => null,
     };
 }

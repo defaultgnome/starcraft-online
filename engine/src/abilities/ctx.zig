@@ -229,7 +229,9 @@ pub const Ctx = struct {
     /// written ability places one; one that does must refuse in its `check` at `tokens_max`.
     pub fn addToken(ctx: *Ctx, token: Token) Exec.Error!void {
         if (ctx.exec.view().tokens.len >= token_file.tokens_max) return;
-        try ctx.exec.emit(.{ .token_added = token });
+        var placed = token;
+        placed.ability = ctx.ability;
+        try ctx.exec.emit(.{ .token_added = placed });
     }
 
     pub fn removeToken(ctx: *Ctx, id: u16) Exec.Error!void {
@@ -409,9 +411,10 @@ pub const Ctx = struct {
         return status == .burrowed and reserves_file.isBiologicalStructure(&ctx.reader, unit);
     }
 
-    /// A Status a grant alone holds is, once gained again, held besides it.
+    /// Gained while a grant is on the Unit, even one whose Status was lost (R-109), it is held
+    /// besides the grant.
     fn gainStatus(ctx: *Ctx, unit: ids.UnitId, status: effect.StatusKind) Exec.Error!void {
-        if (!ctx.reader.hasStatus(unit, status)) return ctx.setStatus(unit, status, true);
+        if (!ctx.reader.hasStatus(unit, status)) try ctx.setStatus(unit, status, true);
         if (expiry.granted(ctx.exec, unit, status)) try ctx.keepStatus(unit, status);
     }
 

@@ -333,6 +333,7 @@ export interface Token {
   stay_in_play: boolean;
   displacement: boolean;
   survives_destruction: boolean;
+  ability: AbilityId | null;
 }
 
 export interface GameResult {

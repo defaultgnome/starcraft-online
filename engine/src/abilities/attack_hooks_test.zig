@@ -467,7 +467,7 @@ fn testAnswer(
 ) void {
     const source = switch (holder) {
         .effect => |held| held.effect.source,
-        .owner => return,
+        .owner, .token => return,
     };
     switch (question.*) {
         .evade_granted => |*grant| {

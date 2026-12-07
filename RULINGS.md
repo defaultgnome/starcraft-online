@@ -324,3 +324,6 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
 - R-136: Which Units does Broodmother reach, and when is their Size read? → The Friendly Units on
   the battlefield when it is used, until the End of the Round. Size is read at each roll, so a
   Unit that changes Size changes what it gets. (since v2026_12)
+- R-137: Do Summoned Units count against a wipeout (8.9.3) in the final Round? → Yes, on the
+  battlefield or in Reserves: a wipeout is not the Final Score, which alone leaves them out
+  (9.1.9), so they give no VP as Units still in Reserves. (since v2026_12)

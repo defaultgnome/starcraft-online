@@ -206,7 +206,7 @@ fn fragAnswer(reader: *const Reader, holder: abilities.Holder, question: *Questi
 fn magrailAnswer(reader: *const Reader, holder: abilities.Holder, question: *Question) void {
     const bearer = switch (holder) {
         .owner => |held| held.owner.unit,
-        .effect => return,
+        .effect, .token => return,
     };
     if (question.* != .weapon or question.weapon.attacker != bearer) return;
     if (!std.mem.eql(u8, question.weapon.name, "Quad K12")) return;

@@ -97,7 +97,7 @@ fn markResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
 fn carrierOf(holder: abilities.Holder) ?ids.UnitId {
     return switch (holder) {
         .effect => |held| held.unit,
-        .owner => null,
+        .owner, .token => null,
     };
 }
 
@@ -121,7 +121,7 @@ fn metabolicBoostAnswer(_: *const Reader, holder: abilities.Holder, question: *Q
 fn structureAnswer(_: *const Reader, holder: abilities.Holder, question: *Question) void {
     const own = switch (holder) {
         .owner => |owner| owner.owner.unit,
-        .effect => return,
+        .effect, .token => return,
     };
     if (question.* != .impact or question.impact.target != own) return;
     question.impact.immune = true;
@@ -199,7 +199,7 @@ fn broodmotherResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
 fn broodmotherAnswer(reader: *const Reader, holder: abilities.Holder, question: *Question) void {
     const held = switch (holder) {
         .effect => |held| held,
-        .owner => return,
+        .owner, .token => return,
     };
     const chosen = held.effect.kind.ability_defined;
     if (chosen[chosen_round] != reader.view.round) return;

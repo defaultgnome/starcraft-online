@@ -4,6 +4,7 @@
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const scoring = @import("../flow/scoring.zig");
+const objectiveSupply = @import("../rules/supply.zig").objectiveSupply;
 const Mission = @import("../missions.zig").Mission;
 const Reader = @import("../abilities/reader.zig").Reader;
 const circleOf = @import("../abilities/reader.zig").circleOf;
@@ -25,9 +26,8 @@ fn score(reader: *const Reader, player: ids.PlayerId, round: u8) u16 {
     for (reader.view.units) |*unit| {
         if (unit.owner >= ids.player_count or !unit.onBattlefield()) continue;
         const quarter = quarterOf(reader, unit) orelse continue;
-        var worth: u16 = reader.currentSupply(unit.id);
-        if (controlsMarker(reader, board, unit)) worth += holder_supply_bonus;
-        supply[quarter][unit.owner] +|= worth;
+        const held: u8 = if (controlsMarker(reader, board, unit)) holder_supply_bonus else 0;
+        supply[quarter][unit.owner] +|= objectiveSupply(reader, unit.id, held);
     }
     var total: u16 = 0;
     for (supply) |held| {

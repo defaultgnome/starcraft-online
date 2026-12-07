@@ -13,6 +13,7 @@ const content = @import("../content.zig");
 const ids = @import("../ids.zig");
 const owners = @import("owner.zig");
 const reactions = @import("../reactions.zig");
+const statuses = @import("../statuses.zig");
 const activation = @import("../flow/activation.zig");
 const AbilityOwner = @import("../command.zig").AbilityOwner;
 const Ctx = @import("ctx.zig").Ctx;
@@ -83,6 +84,13 @@ pub fn notifyFrom(
             trigger_depth_max,
         });
         return;
+    }
+    switch (trigger) {
+        // R-109: the start and end of every Action, and the end of every ability.
+        .action_started, .action_resolved, .ability_resolved => {
+            try statuses.revealDetected(lookup, exec);
+        },
+        else => {},
     }
     // A Choice keeps the Trigger in a Resolution: its slices must outlive the command.
     const kept = try reactions.owned(exec.arena, trigger);
