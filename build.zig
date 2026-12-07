@@ -75,7 +75,11 @@ fn addFuzz(b: *std.Build, target: std.Build.ResolvedTarget, test_step: *std.Buil
     const tests = b.addTest(.{
         .root_module = engineTestsModule(b, modules, "fuzz_root.zig", target, .ReleaseSafe),
     });
-    test_step.dependOn(&b.addRunArtifact(tests).step);
+    const run_tests = b.addRunArtifact(tests);
+    // The replay corpus is listed and read as the tests run, so a cached pass would miss new files.
+    run_tests.setCwd(b.path("."));
+    run_tests.has_side_effects = true;
+    test_step.dependOn(&run_tests.step);
 
     const fuzzer = b.addExecutable(.{
         .name = "fuzz",
@@ -88,7 +92,10 @@ fn addFuzz(b: *std.Build, target: std.Build.ResolvedTarget, test_step: *std.Buil
         const name = b.fmt("seed_{d}.json", .{game});
         const update = b.addUpdateSourceFiles();
         const stored = run.captureStdOut(.{ .basename = name });
-        update.addCopyFileToSource(stored, b.fmt("engine/tests/replays/v2026_12/{s}", .{name}));
+        update.addCopyFileToSource(stored, b.fmt("engine/tests/replays/{t}/{s}", .{
+            RulesVersion.current,
+            name,
+        }));
         fuzz_step.dependOn(&update.step);
         return;
     }

@@ -14,7 +14,6 @@ test {
     _ = @import("game/movement.zig");
     _ = @import("game/ranged.zig");
     _ = @import("game/reactions.zig");
-    _ = @import("game/replay.zig");
     _ = @import("game/scoring.zig");
     _ = @import("game/stress.zig");
     _ = @import("game/view.zig");

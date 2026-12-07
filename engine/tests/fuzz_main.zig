@@ -8,6 +8,14 @@ const engine = @import("engine");
 const fuzz = @import("game/fuzz.zig");
 const replay_log = @import("game/replay_log.zig");
 
+/// So that a panic or assert names the game to play again.
+pub const panic = std.debug.FullPanic(panicNamingSeed);
+
+fn panicNamingSeed(message: []const u8, first_trace_address: ?usize) noreturn {
+    if (fuzz.seed_playing) |seed| std.debug.print("panic while playing seed {d}\n", .{seed});
+    std.debug.defaultPanic(message, first_trace_address);
+}
+
 pub fn main(init: std.process.Init) !void {
     const arena = init.arena.allocator();
     const arguments = try init.minimal.args.toSlice(arena);

@@ -26,9 +26,9 @@ pub fn parse(arena: Allocator, json: []const u8) !Replay {
     return std.json.parseFromSliceLeaky(Replay, arena, json, .{});
 }
 
-/// Both checks. `failed_at` ends as the index of the command that failed one. Memory grows in
-/// `arena`.
-pub fn verify(arena: Allocator, replay: Replay, failed_at: *usize) !void {
+/// Both checks, giving the view the game ends with. `failed_at` ends as the index of the command
+/// that failed one. Memory grows in `arena`.
+pub fn verify(arena: Allocator, replay: Replay, failed_at: *usize) !engine.GameView {
     failed_at.* = 0;
     if (replay.commands.len != replay.events.len) return error.ReplayMalformed;
     const opening = try engine.newGame(arena, replay.setup, replay.rules_version, replay.seed);
@@ -39,10 +39,21 @@ pub fn verify(arena: Allocator, replay: Replay, failed_at: *usize) !void {
         const result = try engine.step(arena, &state, sent.player, sent.command);
         if (result == .rejected) return error.ReplayRefused;
         try expectSameJson(arena, stored, result.accepted);
-        for (stored) |event| try engine.apply(arena, &applied, event);
-        if (engine.view_hash.hashView(applied) != engine.view_hash.hashView(state.public)) {
-            return error.ReplayDesync;
-        }
+        try expectRebuilt(arena, &applied, stored, state.public);
+    }
+    return state.public;
+}
+
+/// Applying `events` to `applied` must give the view the server holds.
+pub fn expectRebuilt(
+    arena: Allocator,
+    applied: *engine.GameView,
+    events: []const engine.Event,
+    held: engine.GameView,
+) !void {
+    for (events) |event| try engine.apply(arena, applied, event);
+    if (engine.view_hash.hashView(applied.*) != engine.view_hash.hashView(held)) {
+        return error.ReplayDesync;
     }
 }
 

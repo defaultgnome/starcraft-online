@@ -45,6 +45,9 @@ const protoss: engine.lists.List = .{
     },
 };
 
+/// Above what any of the lists costs.
+const list_minerals_max = 10_000;
+
 const armies = [_]engine.lists.List{ terrans, zerg, protoss };
 
 /// The proving ground without its IMPASSABLE block, which sits where most cards print Marker 5.
@@ -69,7 +72,7 @@ pub fn setupFor(arena: std.mem.Allocator, seed: u64) !engine.Setup {
         if (random.boolean()) .open else .closed,
     );
     // The lists are fixed; their cost is not what is being tested.
-    setup.minerals_max = 10_000;
+    setup.minerals_max = list_minerals_max;
     return setup;
 }
 

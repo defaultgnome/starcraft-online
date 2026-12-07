@@ -12,8 +12,12 @@ const replay_log = @import("replay_log.zig");
 
 /// Soft limit: a game still running after this many accepted commands is reported, not failed.
 pub const fuzz_command_count_max = 2000;
-/// Hard limit: guesses refused in a row before the clock runs out for the player.
+/// Soft limit: guesses refused in a row before the clock runs out for the player.
 const guesses_max = 24;
+/// How often a turn first sends nonsense from either player.
+const garbage_percent = 8;
+/// Bytes of each view printed on either side of where two differ.
+const context_bytes = 200;
 /// Games `zig build test` plays.
 const test_seed_count = 20;
 
@@ -30,15 +34,19 @@ pub const Played = struct { replay: replay_log.Replay, outcome: Outcome };
 pub fn playRecorded(arena: Allocator, gpa: Allocator, seed: u64) !Played {
     const played = try record(arena, gpa, seed);
     var failed_at: usize = undefined;
-    replay_log.verify(arena, played.replay, &failed_at) catch |err| {
+    _ = replay_log.verify(arena, played.replay, &failed_at) catch |err| {
         std.debug.print("seed {d} played again differs at command {d}\n", .{ seed, failed_at });
         return err;
     };
     return played;
 }
 
+/// The seed of the game being recorded or verified, for a panic handler to print.
+pub var seed_playing: ?u64 = null;
+
 /// One game, with its properties checked as it goes. The replay lives in `arena`.
 pub fn record(arena: Allocator, gpa: Allocator, seed: u64) !Played {
+    seed_playing = seed;
     var game = try Game.start(arena, seed);
     var scratch: std.heap.ArenaAllocator = .init(gpa);
     defer scratch.deinit();
@@ -105,7 +113,7 @@ const Game = struct {
         };
         const top = game.state.public.decisionTop() orelse return error.NoDecisionPending;
         for (0..guesses_max) |_| {
-            if (random.uintLessThan(u8, 100) < 8) {
+            if (random.uintLessThan(u8, 100) < garbage_percent) {
                 const stranger = random.uintLessThan(engine.PlayerId, engine.player_count);
                 if (try game.send(stranger, try guess.garbage())) return;
             }
@@ -147,11 +155,11 @@ const Game = struct {
             const server = try std.json.Stringify.valueAlloc(game.arena, held, .{});
             const client = try std.json.Stringify.valueAlloc(game.arena, seen.*, .{});
             const at = std.mem.findDiff(u8, server, client) orelse 0;
-            const from = at -| 200;
+            const from = at -| context_bytes;
             std.debug.print("viewer {?d} differs\nserver: {s}\nclient: {s}\n", .{
                 viewer,
-                server[from..@min(server.len, at + 200)],
-                client[from..@min(client.len, at + 200)],
+                server[from..@min(server.len, at + context_bytes)],
+                client[from..@min(client.len, at + context_bytes)],
             });
             return error.ViewDesync;
         }
@@ -165,6 +173,8 @@ fn copyCommand(arena: Allocator, command: engine.Command) !engine.Command {
     });
 }
 
+// A panic or assert here names no seed, as the test runner owns the panic handler:
+// `zig build fuzz` plays the same seeds from 0 and names it.
 test "random games keep the engine's promises" {
     var unfinished: u32 = 0;
     for (0..test_seed_count) |seed| {
