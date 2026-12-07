@@ -16,12 +16,15 @@ const GameView = @import("../game_view.zig").GameView;
 const Reader = @import("../abilities/reader.zig").Reader;
 const Rejection = @import("../rejection.zig").Rejection;
 const StatusKind = @import("../effect.zig").StatusKind;
+const Trigger = @import("../trigger.zig").Trigger;
 const limits = geometry.limits;
 
 /// Which Models may be removed. An Engaged Unit follows the priority of rules 8.7.5 whatever
 /// this says: it holds for casualties from any source.
 pub const Rule = union(enum) {
-    /// Unengaged target: only Models Visible to one of these.
+    /// Unengaged target: only Models Visible to one of these, which must not be empty. Name
+    /// every Model of the attacking Unit, in range or not (FAQ: any Model Visible to any of
+    /// them may die).
     visible_to: []const Event.ModelRef,
     /// Engaged target: the priority order of rules 8.7.5.
     engaged,
@@ -36,126 +39,13 @@ pub const CasualtySpec = struct {
     rule: Rule,
     /// CONCENTRATED FIRE.
     removable_max: ?u8,
+    /// R-065 measures from its Models; with none, the default order goes by index alone.
     attacker: ?ids.UnitId,
 };
 
 pub const CasualtyResolution = struct {
     spec: CasualtySpec,
 };
-
-/// A set of the Unit's Models.
-const Mask = u32;
-comptime {
-    assert(@bitSizeOf(Mask) >= limits.unit_model_count_max);
-}
-/// Enemy Units, by their place in the view.
-const EnemySet = std.StaticBitSet(limits.board_model_count_max);
-/// Soft limit: partial removals compared before the defender is simply asked.
-const states_searched_max = 512;
-
-/// What deciding casualties needs to know, taken before any Model is removed.
-const Plan = struct {
-    model_count: u8,
-    damage: u16,
-    removed_max: u8,
-    engaged: bool = false,
-    /// The Models the rule lets die; all of them for an Engaged Unit.
-    eligible: Mask = 0,
-    /// The Model carrying the Shield, which the default order takes last.
-    shield_carrier: Mask = 0,
-    /// In base-to-base contact with an enemy Model.
-    in_contact: Mask = 0,
-    hit_points: [limits.unit_model_count_max]u16 = undefined,
-    engaged_with: [limits.unit_model_count_max]EnemySet = undefined,
-    /// Squared distance to the nearest attacking Model.
-    distance: [limits.unit_model_count_max]u64 = undefined,
-
-    fn all(plan: *const Plan) Mask {
-        return @intCast((@as(u64, 1) << @intCast(plan.model_count)) - 1);
-    }
-
-    /// The Models the rules allow to be removed next, whatever the Damage.
-    fn allowed(plan: *const Plan, removed: Mask) Mask {
-        const left = plan.all() & ~removed;
-        if (!plan.engaged) return left & plan.eligible;
-        const holders = plan.soleHolders(left);
-        // A Model holding an Engagement dies only if no other Model of any tier can.
-        const pool = if (left & ~holders != 0) left & ~holders else left;
-        var tiers: [3]Mask = @splat(0);
-        for (0..plan.model_count) |index| {
-            const model = bit(index);
-            if (pool & model == 0) continue;
-            const outside = plan.engaged_with[index].count() == 0;
-            const tier: usize = if (outside) 0 else if (plan.in_contact & model == 0) 1 else 2;
-            tiers[tier] |= model;
-        }
-        for (tiers) |tier| {
-            if (tier != 0) return tier;
-        }
-        return 0;
-    }
-
-    /// The Models that are each the only one Engaged with some enemy Unit.
-    fn soleHolders(plan: *const Plan, left: Mask) Mask {
-        var once: EnemySet = .empty;
-        var twice: EnemySet = .empty;
-        for (0..plan.model_count) |index| {
-            if (left & bit(index) == 0) continue;
-            twice.setUnion(once.intersectWith(plan.engaged_with[index]));
-            once.setUnion(plan.engaged_with[index]);
-        }
-        const alone = once.differenceWith(twice);
-        var holders: Mask = 0;
-        for (0..plan.model_count) |index| {
-            if (left & bit(index) == 0) continue;
-            if (plan.engaged_with[index].intersectWith(alone).count() > 0) holders |= bit(index);
-        }
-        return holders;
-    }
-
-    fn damageLeft(plan: *const Plan, removed: Mask) u16 {
-        var left = plan.damage;
-        for (0..plan.model_count) |index| {
-            if (removed & bit(index) != 0) left -= plan.hit_points[index];
-        }
-        return left;
-    }
-
-    /// The Models that may be removed now; while there is one, one must be.
-    fn candidates(plan: *const Plan, removed: Mask) Mask {
-        if (@popCount(removed) >= plan.removed_max) return 0;
-        const left = plan.damageLeft(removed);
-        var affordable = plan.allowed(removed);
-        for (0..plan.model_count) |index| {
-            if (plan.hit_points[index] > left) affordable &= ~bit(index);
-        }
-        return affordable;
-    }
-
-    /// R-067: what stays on the Damage Marker once no more Models can be removed. CONCENTRATED
-    /// FIRE at its limit discards it (FAQ).
-    fn damageKept(plan: *const Plan, removed: Mask) u16 {
-        if (@popCount(removed) >= plan.removed_max) return 0;
-        if (plan.allowed(removed) == 0) return 0;
-        return plan.damageLeft(removed);
-    }
-
-    /// R-065: the farthest from the attackers, then the highest index; the Shield last.
-    fn preferred(plan: *const Plan, choices: Mask) ids.ModelIndex {
-        const spared = choices & ~plan.shield_carrier;
-        const pool = if (spared != 0) spared else choices;
-        var best: ?usize = null;
-        for (0..plan.model_count) |index| {
-            if (pool & bit(index) == 0) continue;
-            if (best == null or plan.distance[index] >= plan.distance[best.?]) best = index;
-        }
-        return @intCast(best.?);
-    }
-};
-
-fn bit(index: usize) Mask {
-    return @as(Mask, 1) << @intCast(index);
-}
 
 pub fn start(exec: *Exec, spec: CasualtySpec) Exec.Error!void {
     const unit = exec.view().findUnit(spec.unit).?;
@@ -172,6 +62,8 @@ pub fn start(exec: *Exec, spec: CasualtySpec) Exec.Error!void {
     if (spec.rule == .visible_to) {
         held.rule = .{ .visible_to = try exec.arena.dupe(Event.ModelRef, spec.rule.visible_to) };
     }
+    // The view shows the Total Damage the defender is picking for.
+    try setDamage(exec, spec.unit, spec.total_damage);
     try exec.pushResolution(.{ .casualties = .{ .spec = held } });
     try exec.pushDecision(.{ .casualties = .{
         .player = unit.owner,
@@ -224,6 +116,120 @@ pub fn @"resume"(exec: *Exec, resolution: *CasualtyResolution) Exec.Error!void {
     unreachable;
 }
 
+/// A set of the Unit's Models.
+const Mask = u32;
+comptime {
+    assert(@bitSizeOf(Mask) >= limits.unit_model_count_max);
+}
+/// Enemy Units, by their place in the view.
+const EnemySet = std.StaticBitSet(limits.board_model_count_max);
+/// Soft limit: partial removals compared before the defender is simply asked.
+const states_searched_max = 512;
+
+/// What deciding casualties needs to know, taken before any Model is removed.
+const Plan = struct {
+    model_count: u8,
+    damage: u16,
+    removed_max: u8,
+    engaged: bool = false,
+    /// The Models the rule lets die; all of them for an Engaged Unit.
+    eligible: Mask = 0,
+    /// The Model carrying the Shield, which the default order takes last.
+    shield_carrier: Mask = 0,
+    /// In base-to-base contact with an enemy Model.
+    in_contact: Mask = 0,
+    hit_points: [limits.unit_model_count_max]u16 = undefined,
+    engaged_with: [limits.unit_model_count_max]EnemySet = undefined,
+    /// Squared distance to the nearest attacking Model.
+    distance: [limits.unit_model_count_max]i64 = undefined,
+
+    fn all(plan: *const Plan) Mask {
+        return @intCast((@as(u64, 1) << @intCast(plan.model_count)) - 1);
+    }
+
+    /// The Models the rules allow to be removed next, whatever the Damage.
+    fn allowed(plan: *const Plan, removed: Mask) Mask {
+        const left = plan.all() & ~removed;
+        if (!plan.engaged) return left & plan.eligible;
+        const keepers = plan.soleEngagers(left);
+        // A Model alone in keeping an Engagement dies only if no other Model of any tier can.
+        const pool = if (left & ~keepers != 0) left & ~keepers else left;
+        var tiers: [3]Mask = @splat(0);
+        for (0..plan.model_count) |index| {
+            const model = bit(index);
+            if (pool & model == 0) continue;
+            const outside = plan.engaged_with[index].count() == 0;
+            const tier: usize = if (outside) 0 else if (plan.in_contact & model == 0) 1 else 2;
+            tiers[tier] |= model;
+        }
+        for (tiers) |tier| {
+            if (tier != 0) return tier;
+        }
+        return 0;
+    }
+
+    /// The Models that are each the only one Engaged with some enemy Unit.
+    fn soleEngagers(plan: *const Plan, left: Mask) Mask {
+        var once: EnemySet = .empty;
+        var twice: EnemySet = .empty;
+        for (0..plan.model_count) |index| {
+            if (left & bit(index) == 0) continue;
+            twice.setUnion(once.intersectWith(plan.engaged_with[index]));
+            once.setUnion(plan.engaged_with[index]);
+        }
+        const alone = once.differenceWith(twice);
+        var sole: Mask = 0;
+        for (0..plan.model_count) |index| {
+            if (left & bit(index) == 0) continue;
+            if (plan.engaged_with[index].intersectWith(alone).count() > 0) sole |= bit(index);
+        }
+        return sole;
+    }
+
+    fn damageLeft(plan: *const Plan, removed: Mask) u16 {
+        var left = plan.damage;
+        for (0..plan.model_count) |index| {
+            if (removed & bit(index) != 0) left -= plan.hit_points[index];
+        }
+        return left;
+    }
+
+    /// The Models that may be removed now; while there is one, one must be.
+    fn candidates(plan: *const Plan, removed: Mask) Mask {
+        if (@popCount(removed) >= plan.removed_max) return 0;
+        const left = plan.damageLeft(removed);
+        var affordable = plan.allowed(removed);
+        for (0..plan.model_count) |index| {
+            if (plan.hit_points[index] > left) affordable &= ~bit(index);
+        }
+        return affordable;
+    }
+
+    /// R-067: what stays on the Damage Marker once no more Models can be removed. CONCENTRATED
+    /// FIRE at its limit discards it (FAQ).
+    fn damageKept(plan: *const Plan, removed: Mask) u16 {
+        if (@popCount(removed) >= plan.removed_max) return 0;
+        if (plan.allowed(removed) == 0) return 0;
+        return plan.damageLeft(removed);
+    }
+
+    /// R-065: the farthest from the attackers, then the highest index; the Shield last.
+    fn preferred(plan: *const Plan, choices: Mask) ids.ModelIndex {
+        const spared = choices & ~plan.shield_carrier;
+        const pool = if (spared != 0) spared else choices;
+        var best: ?usize = null;
+        for (0..plan.model_count) |index| {
+            if (pool & bit(index) == 0) continue;
+            if (best == null or plan.distance[index] >= plan.distance[best.?]) best = index;
+        }
+        return @intCast(best.?);
+    }
+};
+
+fn bit(index: usize) Mask {
+    return @as(Mask, 1) << @intCast(index);
+}
+
 fn defaultOrder(arena: Allocator, plan: *const Plan) Allocator.Error![]const ids.ModelIndex {
     var order: std.ArrayList(ids.ModelIndex) = .empty;
     var removed: Mask = 0;
@@ -272,6 +278,7 @@ fn ordersDiffer(plan: *const Plan, outcome: Mask) bool {
 }
 
 fn makePlan(reader: *const Reader, spec: CasualtySpec) Plan {
+    assert(spec.rule != .visible_to or spec.rule.visible_to.len > 0);
     const unit = reader.unit(spec.unit);
     var plan: Plan = .{
         .model_count = @intCast(unit.models.len),
@@ -304,42 +311,34 @@ fn lookAround(
 ) void {
     const model = body.model;
     plan.engaged_with[model] = .empty;
-    plan.distance[model] = std.math.maxInt(u64);
+    plan.distance[model] = std.math.maxInt(i64);
     for (board.bodies) |other| {
         if (geometry.engagement.modelsEngaged(board, body, other)) {
             for (view.units, 0..) |unit, index| {
                 if (unit.id == other.unit) plan.engaged_with[model].set(index);
             }
             plan.engaged = true;
-            const gap = limits.base_contact_gap_max;
-            if (geometry.circlesWithin(body.circle, other.circle, gap)) {
+            if (geometry.inBaseContact(body.circle, other.circle)) {
                 plan.in_contact |= bit(model);
             }
         }
-        if (!isActing(spec, other)) continue;
-        plan.distance[model] = @min(plan.distance[model], squaredDistance(body, other));
-        if (spec.rule != .visible_to) continue;
+        if (other.unit == spec.attacker) {
+            const from = other.circle.centre;
+            const apart = geometry.int_math.distanceSquared(body.circle.centre, from);
+            plan.distance[model] = @min(plan.distance[model], apart);
+        }
+        if (spec.rule != .visible_to or !isNamed(spec.rule.visible_to, other)) continue;
         if (geometry.line_of_sight.visible(board, other.viewpoint(), body.viewpoint())) {
             plan.eligible |= bit(model);
         }
     }
 }
 
-/// One of the attacking Models: those the rule names, or else the attacker's.
-fn isActing(spec: CasualtySpec, body: geometry.Body) bool {
-    if (spec.rule == .visible_to and spec.rule.visible_to.len > 0) {
-        for (spec.rule.visible_to) |ref| {
-            if (ref.unit == body.unit and ref.model == body.model) return true;
-        }
-        return false;
+fn isNamed(refs: []const Event.ModelRef, body: geometry.Body) bool {
+    for (refs) |ref| {
+        if (ref.unit == body.unit and ref.model == body.model) return true;
     }
-    return body.unit == spec.attacker;
-}
-
-fn squaredDistance(a: geometry.Body, b: geometry.Body) u64 {
-    const x: i64 = a.circle.centre.x - b.circle.centre.x;
-    const y: i64 = a.circle.centre.y - b.circle.centre.y;
-    return @intCast(x * x + y * y);
+    return false;
 }
 
 /// Emits what removing `order` does: the Damage Marker, the Models, Supply and destruction.
@@ -356,12 +355,14 @@ fn remove(
     if (removed & plan.shield_carrier != 0) try loseShield(exec, spec.unit);
     try setDamage(exec, spec.unit, plan.damageKept(removed));
     var gone: Mask = 0;
-    const refs = try exec.arena.alloc(Event.ModelRef, order.len);
-    for (order, refs) |model, *ref| {
+    const fallen = try exec.arena.alloc(Trigger.ModelDestroyed, order.len);
+    for (order, fallen) |model, *dead| {
         // Earlier removals moved the later Models down.
         const below: u8 = @popCount(gone & (bit(model) - 1));
-        ref.* = .{ .unit = spec.unit, .model = model - below };
-        try exec.emit(.{ .model_removed = ref.* });
+        const now = model - below;
+        const position = reader.unit(spec.unit).models[now].position;
+        dead.* = .{ .unit = spec.unit, .position = position };
+        try exec.emit(.{ .model_removed = .{ .unit = spec.unit, .model = now } });
         gone |= bit(model);
     }
     const supply_after = supply.currentSupply(&reader, spec.unit);
@@ -374,7 +375,7 @@ fn remove(
     }
     const destroyed = reader.unit(spec.unit).destroyed;
     if (destroyed) try endAll(exec, spec.unit);
-    for (refs) |ref| try reactions.offer(exec, .{ .model_destroyed = ref });
+    for (fallen) |dead| try reactions.offer(exec, .{ .model_destroyed = dead });
     if (destroyed) try reactions.offer(exec, .{ .unit_destroyed = .{ .unit = spec.unit } });
 }
 

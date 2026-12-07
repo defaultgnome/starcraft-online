@@ -39,7 +39,7 @@ fn shot(
     return .{
         .unit = unit,
         .total_damage = total_damage,
-        .rule = .{ .visible_to = if (attacker == 1) &.{.{ .unit = 1, .model = 0 }} else &.{} },
+        .rule = .{ .visible_to = &.{.{ .unit = 1, .model = 0 }} },
         .removable_max = null,
         .attacker = attacker,
     };
@@ -66,6 +66,8 @@ test "the defender picks, and the default takes the Model farthest from the atta
     try s.place(target, &.{ at(1500, 1000), at(1900, 1000), at(1700, 1000) });
     try start(&s, shot(target, marine, 6));
     try expectEqual(3, found(&s, target).models.len);
+    // The Damage Marker shows the Total Damage while the defender picks.
+    try expectEqual(6, found(&s, target).damage);
     try expectEqualSlices(engine.ModelIndex, &.{1}, defaultPicks(&s));
     try expectEqual(null, try remove(&s, &.{0}));
     try expectEqual(2, found(&s, target).models.len);
@@ -202,25 +204,90 @@ test "an Engaged Unit loses unengaged Models first and keeps every Engagement (p
     try expectEqual(1800, found(&s, target).models[0].position.x);
 }
 
-test "Models out of base contact die before those in it (p23), without Line of Sight" {
+test "Models out of base contact die before those in it, without Line of Sight (p23)" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const marine = try shooter(&s);
-    const zerglings = try s.unit(1, .zergling, 5, &.{});
+    const zerglings = try s.unit(1, .zergling, 6, &.{});
     try s.place(zerglings, &.{
-        at(1112, 1000), at(1000, 1112), at(1180, 1000), at(1000, 1180), at(888, 1000),
+        at(1112, 1000), at(1180, 1000), at(1000, 1112),
+        at(1000, 1180), at(888, 1000),  at(1000, 820),
     });
-    try start(&s, .{
-        .unit = zerglings,
-        .total_damage = 2,
-        .rule = .{ .visible_to = &.{} },
-        .removable_max = null,
-        .attacker = marine,
-    });
+    try start(&s, shot(zerglings, marine, 3));
     try expectEqual(0, s.state.public.decisions.len);
     const left = found(&s, zerglings).models;
     try expectEqual(3, left.len);
-    for (left) |model| try expect(model.position.x != 1180 and model.position.y != 1180);
+    try expectEqual(1112, left[0].position.x);
+    try expectEqual(1112, left[1].position.y);
+    try expectEqual(888, left[2].position.x);
+}
+
+test "a Model out of range but Visible to any attacking Model can die (FAQ)" {
+    const wall: []const Point = &.{
+        at(1300, 900),  at(1340, 900),
+        at(1340, 1100), at(1300, 1100),
+    };
+    var map = open_ground;
+    map.terrain = &.{.{ .kind = .wall, .size = 3, .footprint = wall }};
+    var s = GameScenario.init(map);
+    defer s.deinit();
+    const marines = try s.unit(0, .marine, 2, &.{});
+    try s.place(marines, &.{ at(1000, 1000), at(1000, 1500) });
+    const target = try s.unit(1, .marauder, 2, &.{});
+    // Model 1 is 30 inches off, far past any rifle; only the second Marine sees Model 0.
+    try s.place(target, &.{ at(1600, 1000), at(4000, 1500) });
+    try start(&s, .{
+        .unit = target,
+        .total_damage = 5,
+        .rule = .{ .visible_to = &.{
+            .{ .unit = marines, .model = 0 },
+            .{ .unit = marines, .model = 1 },
+        } },
+        .removable_max = null,
+        .attacker = marines,
+    });
+    try expectEqualSlices(engine.ModelIndex, &.{1}, defaultPicks(&s));
+    try expectEqual(null, try remove(&s, &.{0}));
+}
+
+test "R-065 by default the farthest dies, ties go to the highest index, the Shield last" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const marine = try shooter(&s);
+    const zealots = try s.unit(1, .zealot, 4, &.{});
+    // The Shield's Model is farthest of all; 1 and 2 are as far as each other; 3 is nearest.
+    try s.place(zealots, &.{ at(2500, 1000), at(1500, 1200), at(1500, 800), at(1300, 1000) });
+    const spec = shot(zealots, marine, 12);
+    const order = try casualties.defaultRemoval(s.arena.allocator(), &s.state.public, spec);
+    try expectEqualSlices(engine.ModelIndex, &.{ 2, 1, 3 }, order);
+}
+
+/// Zerglings: `clear_count` out of any Engagement and one more touching a Marine.
+fn skirmish(s: *GameScenario, clear_count: u8) !engine.UnitId {
+    _ = try shooter(s);
+    const zerglings = try s.unit(1, .zergling, clear_count + 1, &.{});
+    const positions = try s.arena.allocator().alloc(Point, clear_count + 1);
+    for (positions, 0..) |*position, index| {
+        position.* = at(500 + 110 * @as(i32, @intCast(index)), 2000);
+    }
+    positions[clear_count] = at(1112, 1000);
+    try s.place(zerglings, positions);
+    return zerglings;
+}
+
+test "past the search's soft limit the defender is asked even for a forced outcome" {
+    // All the clear Models must die. 9 make 512 partial removals, the limit; 10 make 1024.
+    for ([_]u8{ 9, 10 }, [_]usize{ 0, 1 }) |clear_count, decision_count| {
+        var s = GameScenario.init(open_ground);
+        defer s.deinit();
+        const zerglings = try skirmish(&s, clear_count);
+        try start(&s, anySource(zerglings, clear_count));
+        try expectEqual(decision_count, s.state.public.decisions.len);
+        if (decision_count > 0) {
+            try expectEqual(null, try remove(&s, defaultPicks(&s)));
+        }
+        try expectEqual(1, found(&s, zerglings).models.len);
+    }
 }
 
 test "CONCENTRATED FIRE discards the rest and the old Damage once its limit dies" {

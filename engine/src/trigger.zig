@@ -1,6 +1,7 @@
 //! The moments abilities react to.
 
 const ids = @import("ids.zig");
+const geometry = @import("geometry.zig");
 const ActionKind = @import("action.zig").ActionKind;
 const Event = @import("event.zig").Event;
 
@@ -27,7 +28,7 @@ pub const Trigger = union(TriggerKind) {
     attack_declared: Attack,
     armour_roll: Damage,
     damage_total: Damage,
-    model_destroyed: Event.ModelRef,
+    model_destroyed: ModelDestroyed,
     unit_destroyed: Event.UnitRef,
     unit_deployed: Event.UnitRef,
     hidden_lost: Event.UnitRef,
@@ -35,6 +36,12 @@ pub const Trigger = union(TriggerKind) {
     round_ending: Event.RoundStarted,
     charge_succeeded: Event.ChargeDeclared,
     action_resolved: Action,
+
+    /// A removed Model has no index any more: later ones move down. This is where it stood.
+    pub const ModelDestroyed = struct {
+        unit: ids.UnitId,
+        position: geometry.Point,
+    };
 
     pub const Attack = struct {
         unit: ids.UnitId,
