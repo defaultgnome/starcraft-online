@@ -179,6 +179,8 @@ fn message(err: RunError) []const u8 {
         error.TokensFull => "There is no room for another token.",
         error.EffectsFull => "That Unit cannot take another effect.",
         error.PathEmpty => "A move needs a path.",
+        error.InvalidToken => "A token's size is not valid.",
+        error.DuplicateToken => "Two tokens have the same id.",
         error.OutOfMemory => "The engine ran out of memory.",
     };
 }

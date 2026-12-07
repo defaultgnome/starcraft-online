@@ -40,11 +40,28 @@ fn build(version: RulesVersion) [id_count]AbilityLimits {
     return limits;
 }
 
+const once_per_game = "once per game";
+
 /// The cards write "Once per Game." first; there is no data field for it yet.
 fn note(limits: *[id_count]AbilityLimits, ability: data.AbilityText) void {
     const entry = &limits[@backingInt(ability.id)];
     if (ability.kind == .reaction) entry.reaction = true;
-    if (std.ascii.startsWithIgnoreCase(ability.text, "once per game")) entry.once_per_game = true;
+    // Only ever run at compile time, so this stops the build.
+    if (misplacesOncePerGame(ability.text)) {
+        @panic("\"Once per Game\" must come first: " ++ @tagName(ability.id));
+    }
+    if (std.ascii.startsWithIgnoreCase(ability.text, once_per_game)) entry.once_per_game = true;
+}
+
+fn misplacesOncePerGame(text: []const u8) bool {
+    const at = std.ascii.findIgnoreCase(text, once_per_game) orelse return false;
+    return at != 0;
+}
+
+test "a limit printed anywhere but first is caught" {
+    try std.testing.expect(!misplacesOncePerGame("Once Per Game. Do it."));
+    try std.testing.expect(!misplacesOncePerGame("Once per Round. Do it."));
+    try std.testing.expect(misplacesOncePerGame("Do it. Once per game."));
 }
 
 test "limits come from the card text" {

@@ -7,6 +7,7 @@ const Allocator = std.mem.Allocator;
 const data = @import("data");
 const ability_limits = @import("ability_limits.zig");
 const content = @import("content.zig");
+const scene = @import("query/scene.zig");
 const ids = @import("ids.zig");
 const geometry = @import("geometry.zig");
 const effect = @import("effect.zig");
@@ -46,47 +47,68 @@ pub const ApplyError = Allocator.Error || error{
     TokensFull,
     EffectsFull,
     PathEmpty,
+    TooManyModels,
+    OutsideBattlefield,
+    InvalidBase,
+    InvalidToken,
+    DuplicateToken,
 };
 
 /// Applies one event. On an error the view means what it meant before.
 pub fn apply(arena: Allocator, game: *GameView, event: Event) ApplyError!void {
     switch (event) {
-        .phase_started => |e| try startPhase(game, e),
-        .decision_pushed => |e| try pushDecision(arena, game, e),
+        .phase_started => |started| try startPhase(game, started),
+        .decision_pushed => |decision| try pushDecision(arena, game, decision),
         .decision_resolved => try popDecision(game),
-        .unit_deployed => |e| try deployUnit(arena, game, e),
-        .model_moved => |e| try moveModel(arena, game, e.unit, e.model, e.to),
-        .model_removed => |e| try removeModel(arena, game, e),
-        .stage_changed => |e| game.stage = e,
-        .colour_set => |e| (try playerOf(game, e.player)).colour = e.colour,
-        .mission_set => |e| game.mission = e,
-        .deployment_set => |e| setDeployment(game, e),
-        .first_player_set => |e| try setFirstPlayer(game, e),
-        .round_started => |e| try startRound(arena, game, e.round),
-        .unit_activated => |e| try activateUnit(game, e.unit),
-        .activation_marked => |e| (try unitOf(arena, game, e.unit)).activated_in = e.phase,
-        .activation_cleared => |e| (try unitOf(arena, game, e.unit)).activated_in = null,
-        .player_passed => |e| try pass(arena, game, e.player),
-        .leading_model_moved => |e| try moveLeadingModel(arena, game, e),
-        .terrain_removed => |e| try removeTerrain(arena, game, e.terrain),
-        .coherency_set => |e| (try unitOf(arena, game, e.unit)).in_coherency = e.in_coherency,
-        .disengaged => |e| (try unitOf(arena, game, e.unit)).disengage_penalty = e.penalty,
-        .damage_added => |e| (try unitOf(arena, game, e.unit)).damage +|= e.amount,
-        .damage_removed => |e| (try unitOf(arena, game, e.unit)).damage -|= e.amount,
-        .supply_reduced => |e| (try playerOf(game, e.owner)).supply_lost_round +|= e.amount,
-        .unit_returned_to_reserves => |e| (try unitOf(arena, game, e.unit)).deployed = false,
-        .status_changed => |e| setStatus(try unitOf(arena, game, e.unit), e.status, e.on),
-        .effect_added => |e| try addEffect(arena, game, e),
-        .effect_removed => |e| try removeEffect(arena, game, e),
-        .ability_used => |e| try recordUse(arena, game, e),
-        .card_exhausted => |e| (try cardOf(arena, game, e.player, e.card)).exhausted = true,
-        .token_added => |e| try addToken(arena, game, e),
-        .token_removed => |e| try removeToken(arena, game, e.id),
-        .marker_changed => |e| try setMarker(game, e.marker, e.value),
-        .victory_points_scored => |e| try score(game, e),
+        .unit_deployed => |unit| try deployUnit(arena, game, unit),
+        .model_moved => |moved| _ = try moveModel(arena, game, moved.unit, moved.model, moved.to),
+        .model_removed => |removed| try removeModel(arena, game, removed),
+        .stage_changed => |stage| game.stage = stage,
+        .colour_set => |set| (try playerOf(game, set.player)).colour = set.colour,
+        .mission_set => |mission| game.mission = mission,
+        .deployment_set => |deployment| setDeployment(game, deployment),
+        .first_player_set => |set| try setFirstPlayer(game, set),
+        .round_started => |started| try startRound(arena, game, started.round),
+        .unit_activated => |activated| try activateUnit(game, activated.unit),
+        .activation_marked => |marked| {
+            (try unitOf(arena, game, marked.unit)).activated_in = marked.phase;
+        },
+        .activation_cleared => |cleared| {
+            (try unitOf(arena, game, cleared.unit)).activated_in = null;
+        },
+        .player_passed => |passed| try pass(arena, game, passed.player),
+        .leading_model_moved => |moved| try moveLeadingModel(arena, game, moved),
+        .terrain_removed => |removed| try removeTerrain(arena, game, removed.terrain),
+        .coherency_set => |set| (try unitOf(arena, game, set.unit)).in_coherency = set.in_coherency,
+        .disengaged => |disengaged| {
+            (try unitOf(arena, game, disengaged.unit)).disengage_penalty = disengaged.penalty;
+        },
+        .damage_added => |added| (try unitOf(arena, game, added.unit)).damage +|= added.amount,
+        .damage_removed => |removed| {
+            (try unitOf(arena, game, removed.unit)).damage -|= removed.amount;
+        },
+        .supply_reduced => |reduced| {
+            (try playerOf(game, reduced.owner)).supply_lost_round +|= reduced.amount;
+        },
+        .unit_returned_to_reserves => |returned| {
+            (try unitOf(arena, game, returned.unit)).deployed = false;
+        },
+        .status_changed => |changed| {
+            setStatus(try unitOf(arena, game, changed.unit), changed.status, changed.on);
+        },
+        .effect_added => |added| try addEffect(arena, game, added),
+        .effect_removed => |removed| try removeEffect(arena, game, removed),
+        .ability_used => |used| try recordUse(arena, game, used),
+        .card_exhausted => |exhausted| {
+            (try cardOf(arena, game, exhausted.player, exhausted.card)).exhausted = true;
+        },
+        .token_added => |token| try addToken(arena, game, token),
+        .token_removed => |removed| try removeToken(arena, game, removed.id),
+        .marker_changed => |changed| try setMarker(game, changed.marker, changed.value),
+        .victory_points_scored => |scored| try score(game, scored),
         .round_cleaned_up => try cleanUpRound(arena, game),
         .phase_cleaned_up => try cleanUpPhase(arena, game),
-        .game_ended => |e| try endGame(game, e),
+        .game_ended => |result| try endGame(game, result),
         // For the log and the animation only; `wound_applied` is never emitted.
         .dice_rolled, .wound_applied, .card_drafted, .charge_declared => {},
         .charge_failed, .attack_declared, .attack_pools => {},
@@ -106,9 +128,34 @@ fn checkRound(round: u8) ApplyError!void {
 
 fn pushDecision(arena: Allocator, game: *GameView, decision: Decision) ApplyError!void {
     if (game.decisions.len >= decision_stack_depth_max) return error.DecisionStackFull;
+    try checkDecision(game, decision);
     game.decisions = try appended(Decision, arena, game.decisions, decision);
     // An activation decision is the bottom of a Phase: no Activation is running.
     if (decision == .activation) game.active_player = null;
+}
+
+/// Everyone and everything a decision names is in the view.
+fn checkDecision(game: *const GameView, decision: Decision) ApplyError!void {
+    if (decision.player() >= ids.player_count) return error.PlayerOutOfRange;
+    switch (decision) {
+        .activation, .choice, .draft_pick => {},
+        .reaction_window => |window| {
+            _ = try existing(game, window.trigger_unit);
+            for (window.targets) |target| _ = try existing(game, target);
+        },
+        .unit_turn => |turn| _ = try existing(game, turn.unit),
+        .charge_move => |move| _ = try existing(game, move.unit),
+        .casualties => |casualties| {
+            const unit = try existing(game, casualties.unit);
+            for (casualties.default) |model| {
+                if (model >= unit.models.len) return error.ModelOutOfRange;
+            }
+        },
+    }
+}
+
+fn existing(game: *const GameView, id: ids.UnitId) ApplyError!*const Unit {
+    return game.findUnit(id) orelse error.UnitNotFound;
 }
 
 fn popDecision(game: *GameView) ApplyError!void {
@@ -119,6 +166,7 @@ fn popDecision(game: *GameView) ApplyError!void {
 /// Replaces the Unit, or adds it where its id sorts: a redacted view lacks it until now.
 fn deployUnit(arena: Allocator, game: *GameView, deployed: Unit) ApplyError!void {
     if (deployed.owner >= ids.player_count) return error.PlayerOutOfRange;
+    try checkModels(game, deployed);
     if (game.findUnit(deployed.id) != null) {
         (try unitOf(arena, game, deployed.id)).* = deployed;
         return;
@@ -135,18 +183,41 @@ fn deployUnit(arena: Allocator, game: *GameView, deployed: Unit) ApplyError!void
     if (owner.reserves_hidden) |hidden| owner.reserves_hidden = hidden -| 1;
 }
 
+/// What the geometry only asserts about a Unit's Models.
+fn checkModels(game: *const GameView, deployed: Unit) ApplyError!void {
+    if (deployed.models.len > geometry.limits.unit_model_count_max) return error.TooManyModels;
+    var on_board: usize = deployed.models.len;
+    for (game.units) |unit| {
+        if (unit.id != deployed.id and unit.deployed) on_board += unit.models.len;
+    }
+    if (on_board > geometry.limits.board_model_count_max) return error.TooManyModels;
+    for (deployed.models) |model| {
+        const radius = model.base.circle.radius;
+        if (radius < 1 or radius > geometry.limits.base_radius_max) return error.InvalidBase;
+        // A Unit's Models share one card, and so one Base.
+        if (radius != deployed.models[0].base.circle.radius) return error.InvalidBase;
+        try checkOnBattlefield(game, model.position);
+    }
+}
+
+fn checkOnBattlefield(game: *const GameView, point: geometry.Point) ApplyError!void {
+    if (!scene.onBattlefield(&game.map, point)) return error.OutsideBattlefield;
+}
+
+/// Returns the changed Unit, so a caller changes more of it without another allocation.
 fn moveModel(
     arena: Allocator,
     game: *GameView,
     unit_id: ids.UnitId,
     index: ids.ModelIndex,
     to: geometry.Point,
-) ApplyError!void {
+) ApplyError!*Unit {
     const unit = try unitOf(arena, game, unit_id);
     if (index >= unit.models.len) return error.ModelOutOfRange;
     const models = try arena.dupe(Model, unit.models);
     models[index].position = to;
     unit.models = models;
+    return unit;
 }
 
 fn moveLeadingModel(
@@ -156,8 +227,8 @@ fn moveLeadingModel(
 ) ApplyError!void {
     if (moved.path.len == 0) return error.PathEmpty;
     const to = moved.path[moved.path.len - 1];
-    try moveModel(arena, game, moved.unit, moved.model, to);
-    (try unitOf(arena, game, moved.unit)).statuses.stationary = false;
+    const unit = try moveModel(arena, game, moved.unit, moved.model, to);
+    unit.statuses.stationary = false;
 }
 
 fn removeModel(arena: Allocator, game: *GameView, removed: Event.ModelRef) ApplyError!void {
@@ -289,6 +360,12 @@ fn recordUse(arena: Allocator, game: *GameView, used: Event.AbilityUsed) ApplyEr
 fn addToken(arena: Allocator, game: *GameView, token: Token) ApplyError!void {
     if (token.owner >= ids.player_count) return error.PlayerOutOfRange;
     if (game.tokens.len >= token_file.tokens_max) return error.TokensFull;
+    for (game.tokens) |held| {
+        if (held.id == token.id) return error.DuplicateToken;
+    }
+    const radius = token.circle.radius;
+    if (radius < 1 or radius > geometry.limits.distance_query_max) return error.InvalidToken;
+    try checkOnBattlefield(game, token.circle.centre);
     game.tokens = try appended(Token, arena, game.tokens, token);
 }
 
@@ -306,6 +383,7 @@ fn setMarker(game: *GameView, index: u8, value: MissionMarker) ApplyError!void {
     for ([_]?ids.PlayerId{ value.controller, value.controller_round_start }) |controller| {
         if ((controller orelse continue) >= ids.player_count) return error.PlayerOutOfRange;
     }
+    try checkOnBattlefield(game, value.position);
     game.markers[index] = value;
 }
 

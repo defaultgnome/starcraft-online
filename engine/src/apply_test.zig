@@ -5,6 +5,8 @@ const testing = std.testing;
 const apply = @import("apply.zig").apply;
 const decision_stack_depth_max = @import("apply.zig").decision_stack_depth_max;
 const Event = @import("event.zig").Event;
+const Decision = @import("decision.zig").Decision;
+const limits = @import("geometry.zig").limits;
 const GameView = @import("game_view.zig").GameView;
 const Unit = @import("unit.zig").Unit;
 const Model = @import("unit.zig").Model;
@@ -416,4 +418,110 @@ test "game_ended records the result; log events change nothing" {
     try testing.expectEqual(1, table.view.result.?.winner.?);
     const stranger: Event = .{ .game_ended = .{ .winner = 2, .reason = .concede } };
     try table.refuses(error.PlayerOutOfRange, stranger);
+}
+
+test "decision_pushed refuses players, Units and Models the view does not have" {
+    var table: Table = .init();
+    defer table.deinit();
+    const Refused = struct { anyerror, Decision };
+    const cases = [_]Refused{
+        .{ error.PlayerOutOfRange, .{ .activation = .{ .player = 2 } } },
+        .{ error.UnitNotFound, .{ .reaction_window = .{ .player = 0, .trigger_unit = 9 } } },
+        .{ error.UnitNotFound, .{ .reaction_window = .{
+            .player = 0,
+            .trigger_unit = 1,
+            .targets = &.{ 3, 9 },
+        } } },
+        .{ error.UnitNotFound, .{ .unit_turn = .{
+            .player = 0,
+            .unit = 9,
+            .stage = .before_action,
+        } } },
+        .{ error.UnitNotFound, .{ .charge_move = .{ .player = 0, .unit = 9, .distance = 1 } } },
+        .{ error.UnitNotFound, .{ .casualties = .{
+            .player = 0,
+            .unit = 9,
+            .removable_max = 1,
+            .default = &.{},
+        } } },
+        .{ error.ModelOutOfRange, .{ .casualties = .{
+            .player = 0,
+            .unit = 1,
+            .removable_max = 1,
+            .default = &.{2},
+        } } },
+    };
+    for (cases) |case| try table.refuses(case[0], .{ .decision_pushed = case[1] });
+}
+
+test "unit_deployed refuses Models the geometry cannot take" {
+    var table: Table = .init();
+    defer table.deinit();
+    var unit = start.units[0];
+    const too_many: [limits.unit_model_count_max + 1]Model = @splat(model);
+    unit.models = &too_many;
+    try table.refuses(error.TooManyModels, .{ .unit_deployed = unit });
+
+    var outside = model;
+    outside.position.x = start.map.width + 1;
+    unit.models = &.{ model, outside };
+    try table.refuses(error.OutsideBattlefield, .{ .unit_deployed = unit });
+
+    var flat = model;
+    flat.base.circle.radius = 0;
+    unit.models = &.{flat};
+    try table.refuses(error.InvalidBase, .{ .unit_deployed = unit });
+
+    var other = model;
+    other.base.circle.radius += 1;
+    unit.models = &.{ model, other };
+    try table.refuses(error.InvalidBase, .{ .unit_deployed = unit });
+}
+
+test "markers and tokens stay on the battlefield, and token ids are unique" {
+    var table: Table = .init();
+    defer table.deinit();
+    const off: @import("geometry.zig").Point = .{ .x = -1, .y = 0 };
+    const marker: Event = .{ .marker_changed = .{ .marker = 0, .value = .{ .position = off } } };
+    try table.refuses(error.OutsideBattlefield, marker);
+
+    var token: Token = .{
+        .id = 1,
+        .kind = .faction_indicator,
+        .owner = 0,
+        .from_unit = null,
+        .circle = .{ .centre = off, .radius = 63 },
+    };
+    try table.refuses(error.OutsideBattlefield, .{ .token_added = token });
+    token.circle = .{ .centre = .{ .x = 1, .y = 1 }, .radius = 0 };
+    try table.refuses(error.InvalidToken, .{ .token_added = token });
+    token.circle.radius = limits.distance_query_max + 1;
+    try table.refuses(error.InvalidToken, .{ .token_added = token });
+    token.circle.radius = 63;
+    try table.run(.{ .token_added = token });
+    try table.refuses(error.DuplicateToken, .{ .token_added = token });
+}
+
+test "a Leading Model's move that runs out of memory leaves the view unchanged" {
+    var table: Table = .init();
+    defer table.deinit();
+    const arena = table.arena.allocator();
+    table.view.units = try arena.dupe(Unit, table.view.units);
+    try table.run(.{ .status_changed = .{ .unit = 1, .status = .stationary, .on = true } });
+    const before = try json(arena, table.view);
+    const moved: Event = .{ .leading_model_moved = .{
+        .unit = 1,
+        .model = 0,
+        .path = &.{.{ .x = 7, .y = 7 }},
+    } };
+    // Fails each allocation in turn, until the event goes through.
+    for (0..8) |fail_index| {
+        var failing: testing.FailingAllocator = .init(arena, .{ .fail_index = fail_index });
+        apply(failing.allocator(), &table.view, moved) catch {
+            try testing.expectEqualStrings(before, try json(arena, table.view));
+            continue;
+        };
+        return;
+    }
+    return error.NeverApplied;
 }
