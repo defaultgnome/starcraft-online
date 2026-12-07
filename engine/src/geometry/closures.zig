@@ -10,6 +10,7 @@ const obstacle_types = @import("obstacles.zig");
 const polygon = @import("polygon.zig");
 const shapes = @import("shapes.zig");
 const terrain_rules = @import("terrain.zig");
+const TerrainMask = @import("board.zig").TerrainMask;
 const Layer = obstacle_types.Layer;
 const Obstacles = obstacle_types.Obstacles;
 const Point = shapes.Point;
@@ -112,6 +113,7 @@ fn collect(arena: Allocator, obstacles: *const Obstacles) Allocator.Error![]cons
         const id: TerrainId = @intCast(index);
         if (piece.kind != .wall or !terrain_rules.blocksPassage(piece)) continue;
         if (!board.isPresent(id)) continue;
+        if (obstacles.passable & (@as(TerrainMask, 1) << @intCast(id)) != 0) continue;
         for (piece.footprint, 0..) |a, corner| {
             const b = piece.footprint[(corner + 1) % piece.footprint.len];
             try solids.append(arena, .{

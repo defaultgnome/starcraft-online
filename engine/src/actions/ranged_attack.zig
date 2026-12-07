@@ -1,7 +1,10 @@
 //! The Ranged Attack Action, one Batch per command (rules 8.7.3). The Unit Turn stays
 //! `in_action` between Batches.
 
+const abilities = @import("../abilities.zig");
 const ids = @import("../ids.zig");
+const first_weapon = @import("../attack/first_weapon.zig");
+const grants = @import("../attack/targeting_grants.zig");
 const activation = @import("../flow/activation.zig");
 const reactions = @import("../reactions.zig");
 const sequence = @import("../attack/sequence.zig");
@@ -17,14 +20,17 @@ pub const RangedAttackResolution = struct {
 };
 
 pub fn batch(exec: *Exec, attack: Command.Attack) Exec.Error!?Rejection {
+    return batchWith(abilities.ability, exec, attack);
+}
+
+/// `batch` with the abilities' code from `lookup`, so tests can supply their own.
+pub fn batchWith(
+    comptime lookup: abilities.Lookup,
+    exec: *Exec,
+    attack: Command.Attack,
+) Exec.Error!?Rejection {
     const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
-    const result = try targeting.aim(
-        &reader,
-        attack.unit,
-        attack.weapon,
-        attack.target,
-        attack.spotter,
-    );
+    const result = try targeting.aimUsing(lookup, &reader, attack);
     const aim = switch (result) {
         .refused => |why| return why,
         .aimed => |aim| aim,
@@ -32,7 +38,11 @@ pub fn batch(exec: *Exec, attack: Command.Attack) Exec.Error!?Rejection {
     const carried = targeting.loadoutOf(&reader, attack.unit);
     if (targeting.isTemplate(&carried.weapons[attack.weapon])) return .template_not_supported;
     const weapon = carried.weapons[attack.weapon].weapon.name;
-    const spec = specOf(attack, weapon, aim);
+    var spec = specOf(attack, weapon, aim);
+    const slot = &carried.weapons[attack.weapon];
+    const spent = try first_weapon.of(lookup, &reader, attack.unit, slot, &.{attack.target});
+    spec.keywords = spent.kept.keywords;
+    spec.changes = spent.kept.changes;
     try exec.emit(.{ .attack_declared = .{
         .unit = attack.unit,
         .weapon = attack.weapon,
@@ -41,6 +51,11 @@ pub fn batch(exec: *Exec, attack: Command.Attack) Exec.Error!?Rejection {
     } });
     try exec.pushResolution(.{ .ranged_attack = .{ .unit = attack.unit } });
     try sequence.start(exec, spec);
+    try spent.apply(exec);
+    // R-129.
+    if (aim.granted_by) |ability| {
+        if (try grants.use(lookup, exec, ability, attack, weapon)) |why| return why;
+    }
     if (!try sequence.isInstant(&reader, spec)) {
         try reactions.offer(exec, .{ .attack_declared = .{
             .unit = attack.unit,
@@ -64,8 +79,7 @@ pub fn specOf(
         .phase = .assault,
         .acting_models = aim.acting_models,
         .long_range_models = aim.long_range_models,
-        // The attack sequence widens this to every Model of the attacker (FAQ).
-        .casualty_rule = .{ .visible_to = aim.acting_models },
+        .casualty_rule = aim.casualtyRule(),
     };
 }
 

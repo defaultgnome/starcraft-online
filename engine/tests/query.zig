@@ -356,5 +356,5 @@ test "hashView is sixteen hex digits" {
     const buffer = try abi.hashViewJson(gpa, input);
     defer gpa.free(buffer);
     const json = buffer[abi.result_header_len..];
-    try std.testing.expectEqualStrings("{\"ok\":\"a6b7b3ebed801414\"}", json);
+    try std.testing.expectEqualStrings("{\"ok\":\"17e5f4d0eaee0c35\"}", json);
 }

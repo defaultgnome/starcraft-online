@@ -35,7 +35,7 @@ pub fn legClear(obstacles: *const Obstacles, from: Point, to: Point) bool {
     const leg: Segment = .{ .a = from, .b = to };
     const terrain = obstacles.board.battlefield.terrain;
     for (terrain, 0..) |piece, index| {
-        if (!isBarrier(obstacles.board, @intCast(index))) continue;
+        if (!isBarrier(obstacles, @intCast(index))) continue;
         const box = polygon.boundingBox(piece.footprint);
         if (!closures.near(leg, .{ .a = box.min, .b = box.max }, radius)) continue;
         if (!polygon.segmentClearBy(piece.footprint, leg, radius)) return false;
@@ -59,7 +59,7 @@ pub fn linkClear(obstacles: *const Obstacles, a: Point, b: Point) bool {
     if (obstacles.mover.flying) return true;
     const link: Segment = .{ .a = a, .b = b };
     for (obstacles.board.battlefield.terrain, 0..) |piece, index| {
-        if (!isBarrier(obstacles.board, @intCast(index))) continue;
+        if (!isBarrier(obstacles, @intCast(index))) continue;
         if (polygon.segmentTouches(piece.footprint, link)) return false;
     }
     const terrain = obstacles.board.battlefield.terrain;
@@ -118,7 +118,8 @@ pub fn checkPath(
 /// The mover may end here: whole Base on the battlefield, on no other Unit's model, and over no
 /// terrain except grass and what it stands on. It hangs over no edge of a platform or ramp that
 /// could hold it; on one too narrow only the centre needs to be on it (R-035). The mover's own
-/// Unit is ignored: its other models are placed afterwards.
+/// Unit is ignored: its other models are placed afterwards. It overlaps no token but one with
+/// DISPLACEMENT, which only the Leading Model may end on: see `onAnyToken`.
 pub fn endpointFits(obstacles: *const Obstacles, end: Point) bool {
     const board = obstacles.board;
     const mover = obstacles.mover;
@@ -127,6 +128,7 @@ pub fn endpointFits(obstacles: *const Obstacles, end: Point) bool {
     for (board.bodies) |body| {
         if (body.unit != mover.unit and shapes.circlesOverlap(base, body.circle)) return false;
     }
+    if (onToken(board, base)) return false;
     const stand = elevation.standing(board, base, mover.flying);
     if (stand.piece) |id| {
         const on_it = polygon.containsPoint(board.battlefield.terrain[id].footprint, end);
@@ -135,6 +137,14 @@ pub fn endpointFits(obstacles: *const Obstacles, end: Point) bool {
     }
     if (hangsOver(obstacles, base)) return false;
     return clearOfTerrain(board, base, stand);
+}
+
+/// The Base overlaps a token, DISPLACEMENT or not.
+pub fn onAnyToken(board: *const Board, base: Circle) bool {
+    for (board.tokens) |token| {
+        if (shapes.circlesOverlap(base, token.circle)) return true;
+    }
+    return false;
 }
 
 /// The centre is on a platform or ramp that could hold the whole Base, and the Base reaches over
@@ -181,10 +191,21 @@ fn bit(id: TerrainId) TerrainMask {
     return @as(TerrainMask, 1) << @intCast(id);
 }
 
-/// A wall too tall to cross.
-fn isBarrier(board: *const Board, id: TerrainId) bool {
+/// A wall too tall for this mover to cross.
+fn isBarrier(obstacles: *const Obstacles, id: TerrainId) bool {
+    if (obstacles.passable & bit(id) != 0) return false;
+    const board = obstacles.board;
     const piece = board.battlefield.terrain[id];
     return piece.kind == .wall and terrain_rules.blocksPassage(piece) and board.isPresent(id);
+}
+
+/// The Base overlaps a token it may not end on.
+fn onToken(board: *const Board, base: Circle) bool {
+    for (board.tokens) |token| {
+        if (token.displacement) continue;
+        if (shapes.circlesOverlap(base, token.circle)) return true;
+    }
+    return false;
 }
 
 fn insideBy(board: *const Board, p: Point, margin: i32) bool {

@@ -261,6 +261,27 @@ The narrowest space a Model may move through, set by its Size; it does not limit
 stops. Zig: `gap_clearance_small`, `gap_clearance_large`.
 _Avoid_: gap width, squeeze
 
+**Movement Rules**:
+What a Unit's abilities change about its moves: its own Gap Clearance and the terrain it crushes
+(Large), terrain it passes and Access Points it ignores (Raptor Strain), other Units' bases it
+passes and BURROWED kept (Tunneling Claws). Zig: `Question.movement_rules`, `followers.Rules`.
+_Avoid_: move modifiers, movement keywords
+
+**Horizontal Coherency**:
+The distance of a Unit's Coherency: 3", or 4" with Squadron. Zig: `Question.coherency`,
+`Mover.coherency_distance`.
+_Avoid_: coherency range, spread
+
+**Directly Towards / Directly Away**:
+A move along the straight line through a target's Model, round what blocks it, the whole
+distance (rules 4.5, R-123). Zig: `moveDirectly`.
+_Avoid_: charge at, flee
+
+**DISPLACEMENT**:
+A token's keyword: a Leading Model may end overlapping it. The rest of the keyword's text is
+missing from the rules. Zig: `Token.displacement`.
+_Avoid_: overlap, push
+
 **Supply**:
 A Unit's Current Supply Value, by its remaining Model count. Dropping it scores the enemy VP.
 Zig: `SupplyBracket`.
@@ -372,6 +393,11 @@ Tumor, Shade, Corrosive Bile, Force Field, Force Wall, Dark Swarm, Psionic Storm
 Ravager Burrow.
 _Avoid_: marker (that is a Mission Marker), counter
 
+**Anchor**:
+What the distance in an ability's text is measured from when it sets a Token: a Unit, one of its
+Models, a Token or a stretch of table edge. Zig: `tokens.Anchor`.
+_Avoid_: origin, reference point
+
 **ON CREEP**:
 A Ground Zerg Unit, of either player, within 6" of a Creep Tumor or a Source of Creep. Zig:
 `Reader.onCreep`.
@@ -407,6 +433,11 @@ _Avoid_: deploy variant (in player-facing text), drop
 **Attack Modifiers**:
 What a Reaction changes about the one attack waiting on it. Zig: `Ctx.AttackModifiers`.
 _Avoid_: attack buff
+
+**Targeting Grant**:
+A keyword a Reaction would give a weapon that changes what it may be aimed at. Zig:
+`Question.targeting_grant`.
+_Avoid_: preview keyword
 
 **Borrowed Action**:
 One action a Unit performs through another's ability without being activated (Khassar de
