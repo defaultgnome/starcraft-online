@@ -2,7 +2,7 @@ import { useNavigate } from "@solidjs/router";
 import { createSignal, flush, onSettled, Show, untrack } from "solid-js";
 import { useCreateList, useUpdateList, useValidateList } from "../../data/mutations";
 import type { ArmyList, Faction, ListInput, ListValidation } from "../../gen/api";
-import type { UnitProfile } from "../../gen/data";
+import type { ContentData, UnitProfile } from "../../gen/data";
 import { paths } from "../../router";
 import { faction } from "../../theme";
 import { Button } from "../../ui/Button";
@@ -11,7 +11,8 @@ import { Dialog } from "../../ui/Dialog";
 import { Panel } from "../../ui/Panel";
 import { TextField } from "../../ui/TextField";
 import { FACTIONS, FACTION_NAMES, SCALE_NAMES, formatMinerals } from "../../ui/values";
-import { listProblem, option, totals } from "./list-math";
+import { Cards } from "./Cards";
+import { gasFor, listProblem, option, totals } from "./list-math";
 import { UnitCards } from "./UnitCards";
 import { Units } from "./Units";
 import { useUnsavedGuard } from "./useUnsavedGuard";
@@ -19,15 +20,21 @@ import { useUnsavedGuard } from "./useUnsavedGuard";
 // The query client already toasts a failed write.
 const reported = () => {};
 
+const no_cards = { faction_card: null, tactical_cards: [], creep_card: null };
+
 const options = <T extends string>(labels: Record<T, string>) =>
   (Object.keys(labels) as T[]).map((value) => ({ value, label: labels[value] }));
 
 /** The draft of one list; `list` is absent for a new one. */
-export function Editor(props: { list: ArmyList | undefined; profiles: UnitProfile[] }) {
+export function Editor(props: { list: ArmyList | undefined; content: ContentData }) {
   const initial = untrack((): ListInput => {
     const list = props.list;
-    if (!list) return { name: "", faction: faction(), scale: "standard", units: [] };
-    return { name: list.name, faction: list.faction, scale: list.scale, units: list.units };
+    if (!list) {
+      const empty = { name: "", units: [], ...no_cards };
+      return { ...empty, faction: faction(), scale: "standard" };
+    }
+    const { id: _id, minerals: _minerals, updated_at_s: _updated, ...input } = list;
+    return input;
   });
   const [draft, setDraft] = createSignal(initial);
   const [saved, setSaved] = createSignal(JSON.stringify(initial));
@@ -55,11 +62,13 @@ export function Editor(props: { list: ArmyList | undefined; profiles: UnitProfil
     setValidation(null);
   };
   const changeFaction = (value: Faction) => {
-    if (draft().units.length > 0) setNextFaction(value);
+    const { units, faction_card, tactical_cards, creep_card } = draft();
+    const chosen = units.length + tactical_cards.length;
+    if (chosen > 0 || faction_card || creep_card) setNextFaction(value);
     else edit({ faction: value });
   };
   const add = (profile: UnitProfile) => {
-    const unit = { profile: profile.id, models: option(profile, 0).models };
+    const unit = { profile: profile.id, models: option(profile, 0).models, upgrades: [] };
     edit({ units: [...draft().units, unit] });
   };
 
@@ -83,7 +92,7 @@ export function Editor(props: { list: ArmyList | undefined; profiles: UnitProfil
     write.then((list) => afterSave(list, input), reported);
   };
 
-  const sum = () => totals(draft().units, props.profiles);
+  const sum = () => totals(draft().units, props.content.units);
   const problem = () => listProblem(draft().name, draft().units);
   const busy = () => create.isPending || update.isPending;
 
@@ -120,21 +129,25 @@ export function Editor(props: { list: ArmyList | undefined; profiles: UnitProfil
 
       <div class="grid items-start gap-6 md:grid-cols-2">
         <UnitCards
-          profiles={props.profiles.filter((profile) => profile.faction === draft().faction)}
+          profiles={props.content.units.filter((profile) => profile.faction === draft().faction)}
+          factionCards={props.content.faction_cards}
           full={draft().units.length}
           onAdd={add}
         />
         <Units
           units={draft().units}
-          profiles={props.profiles}
+          profiles={props.content.units}
           onChange={(units) => edit({ units })}
         />
       </div>
 
+      <Cards content={props.content} draft={draft()} onChange={edit} />
+
       <Panel label="Totals" class="bg-bg1 sticky bottom-[78px] z-[4] md:bottom-4">
-        <div class="flex flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 md:px-6.5">
-          <span class="num text-lg">{formatMinerals(sum().minerals)}</span>
-          <span class="num text-lg">{sum().supply} Supply</span>
+        <div class="flex flex-wrap items-center gap-x-6 gap-y-2 px-4 max-md:gap-x-4 py-3 md:px-6.5">
+          <span class="num text-lg max-md:text-base">{formatMinerals(sum().minerals)}</span>
+          <span class="num text-lg max-md:text-base">{gasFor(draft(), props.content)} gas</span>
+          <span class="num text-lg max-md:text-base">{sum().supply} Supply</span>
           <Status validation={validation()} problem={problem()} />
           <Button
             variant="cta"
@@ -153,12 +166,12 @@ export function Editor(props: { list: ArmyList | undefined; profiles: UnitProfil
         title="Change faction"
       >
         <Confirm
-          body="Changing faction removes every Unit from this list."
-          action="Remove Units"
+          body="Changing faction removes every Unit and card from this list."
+          action="Remove all"
           onCancel={() => setNextFaction(null)}
           onConfirm={() => {
             const value = next_faction();
-            if (value) edit({ faction: value, units: [] });
+            if (value) edit({ faction: value, units: [], ...no_cards });
             setNextFaction(null);
           }}
         />

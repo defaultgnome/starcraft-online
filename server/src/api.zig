@@ -11,7 +11,11 @@ pub const GameId = u32;
 pub const Faction = @FieldType(data.UnitProfile, "faction");
 pub const UnitProfileId = data.UnitProfileId;
 
-pub const EngagementScale = enum { skirmish, standard };
+pub const UpgradeId = data.UpgradeId;
+pub const FactionCardId = data.FactionCardId;
+pub const TacticalCardId = data.TacticalCardId;
+pub const CreepCardId = data.CreepCardId;
+pub const EngagementScale = @FieldType(data.MissionCard, "engagement_scale");
 /// Placeholder until maps exist in data/ (Pillar B); then this becomes data's MapId.
 pub const MapId = enum { ashfall_ruins };
 
@@ -111,12 +115,20 @@ pub const ResetRequest = struct { email: []const u8 };
 pub const ResetConfirm = struct { token: []const u8, password: []const u8 };
 
 // ---- lists ----
-pub const ListUnit = struct { profile: UnitProfileId, models: u8 };
+pub const ListUnit = struct {
+    profile: UnitProfileId,
+    models: u8,
+    upgrades: []const UpgradeId = &.{},
+};
 pub const ListInput = struct {
     name: []const u8,
     faction: Faction,
     scale: EngagementScale,
     units: []const ListUnit,
+    faction_card: ?FactionCardId = null,
+    tactical_cards: []const TacticalCardId = &.{},
+    /// Zerg only.
+    creep_card: ?CreepCardId = null,
 };
 pub const ArmyList = struct {
     id: ListId,
@@ -124,7 +136,10 @@ pub const ArmyList = struct {
     faction: Faction,
     scale: EngagementScale,
     units: []const ListUnit,
-    /// Sum of the units' Composition Option `cost_minerals` under the current rules version.
+    faction_card: ?FactionCardId,
+    tactical_cards: []const TacticalCardId,
+    creep_card: ?CreepCardId,
+    /// Composition Options plus upgrades of the units, under the current rules version.
     minerals: u32,
     updated_at_s: u32,
 };

@@ -1,11 +1,11 @@
 import { For, Show } from "solid-js";
 import type { ListUnit } from "../../gen/api";
-import type { UnitProfile } from "../../gen/data";
+import type { UnitProfile, UpgradeId } from "../../gen/data";
 import { IconButton } from "../../ui/IconButton";
 import { Panel } from "../../ui/Panel";
 import { EmptyState } from "../../ui/states";
 import { formatMinerals } from "../../ui/values";
-import { costFor, option, stepModels, supplyFor } from "./list-math";
+import { option, stepModels, supplyFor, toggled, unitCost, upgradeCost } from "./list-math";
 
 /** The Units chosen, each with its model count. */
 export function Units(props: {
@@ -13,8 +13,8 @@ export function Units(props: {
   profiles: UnitProfile[];
   onChange: (units: ListUnit[]) => void;
 }) {
-  const setModels = (index: number, models: number) =>
-    props.onChange(props.units.map((unit, at) => (at === index ? { ...unit, models } : unit)));
+  const set = (index: number, patch: Partial<ListUnit>) =>
+    props.onChange(props.units.map((unit, at) => (at === index ? { ...unit, ...patch } : unit)));
   const remove = (index: number) => props.onChange(props.units.filter((_, at) => at !== index));
   return (
     <Panel
@@ -33,23 +33,28 @@ export function Units(props: {
           {(unit, index) => (
             <Show when={props.profiles.find((profile) => profile.id === unit().profile)}>
               {(profile) => (
-                <div class="fr row !gap-2.5 py-2 max-md:!gap-1.5 max-md:!px-2.5">
+                <div class="fr row flex-wrap !gap-2.5 py-2 max-md:!gap-1.5 max-md:!px-2.5">
                   <div class="flex min-w-0 flex-1 flex-col leading-tight">
                     <span class="rt truncate text-base">{profile().name}</span>
                     <span class="tl text-[13px] max-md:text-[12px]">
-                      {formatMinerals(costFor(profile(), unit().models))} ·{" "}
+                      {formatMinerals(unitCost(profile(), unit()))} ·{" "}
                       {supplyFor(profile(), unit().models)} Supply
                     </span>
                   </div>
                   <Stepper
                     profile={profile()}
                     models={unit().models}
-                    onChange={(models) => setModels(index, models)}
+                    onChange={(models) => set(index, { models })}
                   />
                   <IconButton
                     icon="close"
                     label={`Remove ${profile().name}`}
                     onClick={() => remove(index)}
+                  />
+                  <Upgrades
+                    profile={profile()}
+                    unit={unit()}
+                    onChange={(upgrades) => set(index, { upgrades })}
                   />
                 </div>
               )}
@@ -58,6 +63,35 @@ export function Units(props: {
         </For>
       </div>
     </Panel>
+  );
+}
+
+function Upgrades(props: {
+  profile: UnitProfile;
+  unit: ListUnit;
+  onChange: (upgrades: UpgradeId[]) => void;
+}) {
+  return (
+    <Show when={props.profile.upgrades.length > 0}>
+      <div class="flex basis-full flex-wrap gap-1.5">
+        <For each={props.profile.upgrades}>
+          {(upgrade) => {
+            const chosen = () => props.unit.upgrades.includes(upgrade.id);
+            return (
+              <button
+                type="button"
+                class={["fr abl max-md:!h-11", { "is-sel": chosen() }]}
+                aria-pressed={chosen() ? "true" : "false"}
+                title={upgrade.ability?.text}
+                onClick={() => props.onChange(toggled(props.unit.upgrades, upgrade.id))}
+              >
+                {upgrade.name} · {upgradeCost(props.profile, props.unit.models, upgrade.id)}
+              </button>
+            );
+          }}
+        </For>
+      </div>
+    </Show>
   );
 }
 

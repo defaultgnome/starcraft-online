@@ -158,6 +158,9 @@ test "a table becomes a game in setup with both players" {
         .faction = .terran,
         .scale = .skirmish,
         .units = &.{},
+        .faction_card = null,
+        .tactical_cards = &.{},
+        .creep_card = null,
         .minerals = 0,
         .updated_at_s = 0,
     };
@@ -199,6 +202,9 @@ test "no game for a player whose account is gone" {
         .faction = .terran,
         .scale = .skirmish,
         .units = &.{},
+        .faction_card = null,
+        .tactical_cards = &.{},
+        .creep_card = null,
         .minerals = 0,
         .updated_at_s = 0,
     };

@@ -1,9 +1,19 @@
 import { describe, expect, it } from "vitest";
-import type { UnitProfile } from "../../gen/data";
-import { listProblem, name_bytes_max, stepModels, totals, units_max } from "./list-math";
+import type { ContentData, UnitProfile } from "../../gen/data";
+import {
+  gasFor,
+  listProblem,
+  name_bytes_max,
+  slotsLine,
+  stepModels,
+  toggled,
+  totals,
+  units_max,
+} from "./list-math";
 
 const marine = {
   id: "marine",
+  upgrades: [{ id: "combat_shield", cost_minerals: [10, 20, 30] }],
   composition: [
     { models: 3, cost_minerals: 50 },
     { models: 4, cost_minerals: 60 },
@@ -16,7 +26,7 @@ const marine = {
   ],
 } as unknown as UnitProfile;
 
-const unit = (models: number) => ({ profile: "marine" as const, models });
+const unit = (models: number) => ({ profile: "marine" as const, models, upgrades: [] });
 
 describe("list math", () => {
   it("steps the model count through the card's Composition Options", () => {
@@ -27,6 +37,33 @@ describe("list math", () => {
 
   it("totals minerals per Unit and Supply by model bracket", () => {
     expect(totals([unit(3), unit(4), unit(9)], [marine])).toEqual({ minerals: 210, supply: 3 });
+  });
+
+  it("adds an upgrade at the cost of the chosen Composition Option", () => {
+    const upgraded = { ...unit(4), upgrades: ["combat_shield" as const] };
+    expect(totals([upgraded], [marine]).minerals).toBe(80);
+  });
+
+  it("adds up the Vespene Gas of the Tactical and Creep Cards", () => {
+    const content = {
+      tactical_cards: [{ id: "barracks", cost_gas: 30 }],
+      creep_cards: [{ id: "malignant_creep", cost_gas: 5 }],
+    } as unknown as ContentData;
+    const picked = { tactical_cards: ["barracks", "barracks"] as const };
+    const gas = (creep_card: "malignant_creep" | null) =>
+      gasFor({ tactical_cards: [...picked.tactical_cards], creep_card }, content);
+    expect([gas(null), gas("malignant_creep")]).toEqual([60, 65]);
+  });
+
+  it("names the Army Slots a card opens", () => {
+    expect(slotsLine({ core: 2, elite: 0, support: 1, air: 0, hero: 0 })).toBe(
+      "2 core · 1 support",
+    );
+  });
+
+  it("toggles an upgrade on and off", () => {
+    expect(toggled(["a"], "b")).toEqual(["a", "b"]);
+    expect(toggled(["a", "b"], "a")).toEqual(["b"]);
   });
 
   it("totals nothing for an empty list", () => {

@@ -7,8 +7,28 @@ import type { GameView, Unit } from "../gen/engine";
 import { useTitle } from "../shell/title";
 
 const players: [PlayerInfo, PlayerInfo] = [
-  { name: "Commander Mira", list: "Iron Vanguard", vp: 7, timer_ms: 84_000 },
-  { name: "Vex Halloran", list: "Crimson Host", vp: 5, timer_ms: null },
+  {
+    name: "Commander Mira",
+    list: "Iron Vanguard",
+    vp: 7,
+    timer_ms: 84_000,
+    cards: {
+      faction_card: "raynors_raiders",
+      tactical_cards: ["barracks", "academy"],
+      creep_card: null,
+    },
+  },
+  {
+    name: "Vex Halloran",
+    list: "Crimson Host",
+    vp: 5,
+    timer_ms: null,
+    cards: {
+      faction_card: "terran_armed_forces",
+      tactical_cards: ["factory", "armory"],
+      creep_card: null,
+    },
+  },
 ];
 
 // The fixture only has deployed Units: add a reserved and a destroyed one to show every state.

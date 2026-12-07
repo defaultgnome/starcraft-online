@@ -24,7 +24,10 @@ export interface GameScreenProps {
 }
 
 export function GameScreen(props: GameScreenProps) {
-  const sides = createMemo(() => sidesOf(props.view, props.content, props.supply_max));
+  const sides = createMemo(() => {
+    const [first, second] = props.players;
+    return sidesOf(props.view, props.content, props.supply_max, [first.cards, second.cards]);
+  });
   const [tabs, setTabs] = createSignal<readonly [SideTab, SideTab]>(["cards", "cards"]);
   const [sheet, setSheet] = createSignal<Seat | null>(null);
   const swap = (seat: Seat, tab: SideTab) =>

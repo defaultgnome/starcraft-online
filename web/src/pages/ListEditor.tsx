@@ -33,7 +33,7 @@ export default function ListEditor() {
                   />
                 }
               >
-                <Editor list={found()} profiles={data().units} />
+                <Editor list={found()} content={data()} />
               </Show>
             )}
           </Async>
