@@ -5,7 +5,9 @@ const engine = @import("engine");
 const App = @import("App.zig");
 const http = @import("http.zig");
 const account = @import("auth/account_handlers.zig");
-const link = @import("auth/link_handlers.zig");
+const verify = @import("auth/verify_handlers.zig");
+const reset = @import("auth/reset_handlers.zig");
+const discord = @import("auth/discord_handlers.zig");
 const lists = @import("lists/handlers.zig");
 const profiles = @import("profiles/handlers.zig");
 const tables = @import("lobby/handlers.zig");
@@ -19,12 +21,12 @@ pub const all = [_]http.Route{
     put("/api/me", account.updateMe),
     delete("/api/me", account.deleteMe),
     post("/api/me/password", account.changePassword),
-    delete("/api/me/discord", link.unlinkDiscord),
-    post("/api/auth/verify-email", link.verifyEmail),
-    post("/api/auth/reset/request", link.requestReset),
-    post("/api/auth/reset/confirm", link.confirmReset),
-    get("/api/auth/discord/start", link.discordStart),
-    get("/api/auth/discord/callback", link.discordCallback),
+    delete("/api/me/discord", discord.unlinkDiscord),
+    post("/api/auth/verify-email", verify.verifyEmail),
+    post("/api/auth/reset/request", reset.requestReset),
+    post("/api/auth/reset/confirm", reset.confirmReset),
+    get("/api/auth/discord/start", discord.discordStart),
+    get("/api/auth/discord/callback", discord.discordCallback),
     get("/api/lists", lists.all),
     post("/api/lists", lists.create),
     put("/api/lists/:id", lists.update),

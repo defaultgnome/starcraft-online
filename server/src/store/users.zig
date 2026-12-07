@@ -60,6 +60,14 @@ pub fn insert(store: *Store, user: NewUser, now_s: u32) sqlite.Error!api.UserId 
 }
 
 /// Includes deleted accounts.
+pub fn hasUsers(store: *Store) sqlite.Error!bool {
+    store.lock();
+    defer store.unlock();
+    const statement = try store.db.prepare("SELECT 1 FROM users LIMIT 1");
+    defer statement.deinit();
+    return statement.step();
+}
+
 pub fn findById(store: *Store, arena: Allocator, id: api.UserId) !?UserRow {
     store.lock();
     defer store.unlock();

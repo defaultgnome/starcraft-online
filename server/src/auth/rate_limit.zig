@@ -10,6 +10,8 @@ const window_s = 15 * 60;
 /// Soft limit, keys: a new key beyond it evicts the oldest window.
 const entries_max = 4096;
 
+pub const refusal = "Too many attempts. Try again in a few minutes.";
+
 /// What a key names, so a username cannot spend an address's attempts.
 pub const Kind = enum { address, login, password };
 
@@ -38,6 +40,17 @@ pub const RateLimiter = struct {
         if (entry.attempts >= attempts_max) return false;
         entry.attempts += 1;
         return true;
+    }
+
+    /// One attempt against the client's address and, unless that one is used up, against `key`.
+    pub fn allowFrom(
+        limiter: *RateLimiter,
+        address: []const u8,
+        kind: Kind,
+        key: []const u8,
+        now_s: u32,
+    ) bool {
+        return limiter.allow(.address, address, now_s) and limiter.allow(kind, key, now_s);
     }
 
     /// Keyed on the id: a username can be changed to get a fresh window.

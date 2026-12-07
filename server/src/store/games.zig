@@ -1,4 +1,5 @@
-//! The `games` and `game_players` rows a table turns into. A room loads a game from them.
+//! Writes to `games` and `game_players`: the rows a table turns into, which a room loads,
+//! and the finished games the dev seed makes up.
 
 const std = @import("std");
 const api = @import("api");
@@ -14,6 +15,25 @@ pub const NewGame = struct {
     /// In seat order.
     players: [2]Player,
     seed: [32]u8,
+};
+
+pub const FinishedPlayer = struct {
+    user_id: api.UserId,
+    faction: api.Faction,
+    vp: u32,
+    result: api.GameResult,
+    list_snapshot_json: []const u8 = "{}",
+};
+
+pub const FinishedGame = struct {
+    settings_json: []const u8,
+    rules_version: []const u8,
+    seed: [32]u8,
+    ranked: bool,
+    created_at_s: u32,
+    ended_at_s: u32,
+    /// Indexed by seat.
+    players: [2]FinishedPlayer,
 };
 
 /// A game in `setup`, with both players and their lists as they are now.
@@ -46,6 +66,56 @@ pub fn createFromTable(store: *Store, arena: Allocator, game: NewGame, now_s: u3
     }
     try store.db.commit();
     return game_id;
+}
+
+pub fn insertFinished(store: *Store, game: FinishedGame) sqlite.Error!void {
+    store.lock();
+    defer store.unlock();
+    try store.db.begin();
+    errdefer store.db.rollback();
+    const winner: ?api.UserId = for (game.players) |player| {
+        if (player.result == .win) break player.user_id;
+    } else null;
+    const statement = try store.db.prepare(
+        \\INSERT INTO games (status, settings_json, seed, rules_version, ranked, created_at,
+        \\  ended_at, winner_user_id)
+        \\VALUES ('finished', ?1, ?2, ?3, ?4, ?5, ?6, ?7)
+    );
+    defer statement.deinit();
+    try statement.bind(.{
+        game.settings_json,
+        sqlite.Blob{ .bytes = &game.seed },
+        game.rules_version,
+        game.ranked,
+        game.created_at_s,
+        game.ended_at_s,
+        winner,
+    });
+    // An INSERT returns no row.
+    _ = try statement.step();
+    const game_id = store.db.lastInsertId();
+    for (game.players, 0..) |player, seat| try insertPlayer(store.db, game_id, seat, player);
+    try store.db.commit();
+}
+
+fn insertPlayer(db: sqlite.Db, game_id: i64, seat: usize, player: FinishedPlayer) !void {
+    const statement = try db.prepare(
+        \\INSERT INTO game_players (game_id, seat, user_id, faction, list_snapshot_json, vp,
+        \\  result)
+        \\VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+    );
+    defer statement.deinit();
+    try statement.bind(.{
+        game_id,
+        @as(u32, @intCast(seat)),
+        player.user_id,
+        player.faction,
+        player.list_snapshot_json,
+        player.vp,
+        player.result,
+    });
+    // An INSERT returns no row.
+    _ = try statement.step();
 }
 
 fn accountLive(db: sqlite.Db, user_id: api.UserId) !bool {

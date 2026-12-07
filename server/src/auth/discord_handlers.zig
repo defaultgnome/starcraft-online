@@ -1,4 +1,4 @@
-//! Discord sign-in and linking, and the emailed links: verify an address, reset a password.
+//! Discord sign-in, linking and unlinking.
 
 const std = @import("std");
 const api = @import("api");
@@ -8,23 +8,15 @@ const account = @import("account.zig");
 const account_handlers = @import("account_handlers.zig");
 const Auth = @import("Auth.zig");
 const discord = @import("discord.zig");
-const email_out = @import("email.zig");
-const hub = @import("../notify/hub.zig");
-const password = @import("password.zig");
-const email_tokens = @import("../store/email_tokens.zig");
 const users = @import("../store/users.zig");
 const Allocator = std.mem.Allocator;
-const log = std.log.scoped(.link);
+const log = std.log.scoped(.discord);
 
 const state_cookie = "sc_oauth_state";
 const state_lifetime_s = 10 * 60;
 const callback_path = "/api/auth/discord/callback";
-const bad_link = "This link is invalid or has expired.";
-const too_many = "Too many attempts. Try again in a few minutes.";
 /// Soft limit: the highest `name-N` tried for a new Discord account.
 const name_suffix_max = 100;
-/// `account.checkUsername`'s longest.
-const username_len_max = 24;
 
 const Intent = enum { login, link };
 
@@ -36,53 +28,12 @@ pub fn unlinkDiscord(app: *App, ex: *Exchange) anyerror!void {
     try ex.ok(try account_handlers.readMe(app, ex, user_id));
 }
 
-pub fn verifyEmail(app: *App, ex: *Exchange) anyerror!void {
-    const request = try ex.body(api.EmailToken);
-    const user_id = try redeemVerification(app, ex.arena, request.token, ex.now_s) orelse
-        return ex.fail(.invalid_input, bad_link, "token");
-    try ex.ok(try account_handlers.readMe(app, ex, user_id));
-}
-
-/// Answers 204 whether or not the address has an account.
-pub fn requestReset(app: *App, ex: *Exchange) anyerror!void {
-    const request = try ex.body(api.ResetRequest);
-    if (account.checkEmail(request.email)) |problem| {
-        return ex.fail(.invalid_input, problem.message, problem.field);
-    }
-    const by_address = app.rate_limit.allow(.address, ex.clientAddress(), ex.now_s);
-    // `.password` keys are otherwise user ids, which hold no `@`. Not `.login`: asking for
-    // resets must not lock the owner out of signing in.
-    if (!by_address or !app.rate_limit.allow(.password, request.email, ex.now_s)) {
-        return ex.fail(.rate_limited, too_many, null);
-    }
-    if (try users.findByLogin(&app.store, ex.arena, request.email)) |row| {
-        if (row.email) |email| {
-            const link = try issueLink(app, ex.arena, .reset, row.id, email, ex.now_s);
-            email_out.sendEmail(email, "Reset your password", link);
-        }
-    }
-    ex.noContent();
-}
-
-pub fn confirmReset(app: *App, ex: *Exchange) anyerror!void {
-    const request = try ex.body(api.ResetConfirm);
-    // Before the token is spent: a short password must not use up the link.
-    if (account.checkPassword(request.password, "password")) |problem| {
-        return ex.fail(.invalid_input, problem.message, problem.field);
-    }
-    const reset = try resetPassword(app, ex.arena, request, ex.now_s) orelse
-        return ex.fail(.invalid_input, bad_link, "token");
-    hub.signedOut(app, ex.arena, reset.user_id);
-    try account_handlers.startSession(app, ex, reset.user_id, reset.password_hash);
-    try ex.ok(try account_handlers.readMe(app, ex, reset.user_id));
-}
-
 pub fn discordStart(app: *App, ex: *Exchange) anyerror!void {
     const config = app.config.discord orelse return redirectUnavailable(app, ex);
     const intent = std.meta.stringToEnum(Intent, ex.query("intent") orelse "") orelse
         return ex.fail(.invalid_input, "Unknown intent.", "intent");
     if (intent == .link) _ = try app.requireUser(ex);
-    const state = try newToken(app.io);
+    const state = try Auth.newToken(app.io);
     const cookie = try std.fmt.allocPrint(ex.arena, "{t}.{s}", .{ intent, &state });
     try ex.setCookie(state_cookie, cookie, state_lifetime_s);
     const redirect_uri = try redirectUri(app, ex.arena);
@@ -95,7 +46,8 @@ pub fn discordCallback(app: *App, ex: *Exchange) anyerror!void {
     const cookie = ex.cookie(state_cookie);
     // One try per state.
     try ex.clearCookie(state_cookie);
-    const session_user = try sessionUser(app, ex);
+    const session = try app.optionalUser(ex);
+    const session_user = if (session) |found| found.user_id else null;
     const signed_in = session_user != null;
     const intent = checkState(cookie, ex.query("state")) orelse
         return redirectFailure(ex, signed_in, .forbidden);
@@ -119,67 +71,9 @@ pub fn discordCallback(app: *App, ex: *Exchange) anyerror!void {
     }
 }
 
-/// Emails a verification link to a new address.
-pub fn sendVerification(
-    app: *App,
-    ex: *Exchange,
-    user_id: api.UserId,
-    email: []const u8,
-) !void {
-    const link = try issueLink(app, ex.arena, .verify, user_id, email, ex.now_s);
-    email_out.sendEmail(email, "Verify your email", link);
-}
-
 /// Both Discord routes are browser navigations: a JSON failure would be all the player sees.
 fn redirectUnavailable(app: *App, ex: *Exchange) !void {
-    try redirectFailure(ex, try sessionUser(app, ex) != null, .unavailable);
-}
-
-/// A new single-use token, stored hashed, as the link to email.
-fn issueLink(
-    app: *App,
-    arena: Allocator,
-    kind: email_tokens.Kind,
-    user_id: api.UserId,
-    email: []const u8,
-    now_s: u32,
-) ![]const u8 {
-    const token = try newToken(app.io);
-    const hash = Auth.tokenHash(&token).?;
-    const new: email_tokens.NewToken = .{ .user_id = user_id, .kind = kind, .email = email };
-    try email_tokens.create(&app.store, &hash, new, now_s);
-    const origin = app.config.public_url;
-    return std.fmt.allocPrint(arena, "{s}/{t}?token={s}", .{ origin, kind, &token });
-}
-
-/// 32 random bytes in the shape of a session token, so `Auth.tokenHash` reads it.
-fn newToken(io: std.Io) !Auth.Token {
-    var secret: [32]u8 = undefined;
-    try io.randomSecure(&secret);
-    var token: Auth.Token = undefined;
-    _ = std.base64.url_safe_no_pad.Encoder.encode(&token, &secret);
-    return token;
-}
-
-fn redeemVerification(app: *App, arena: Allocator, token: []const u8, now_s: u32) !?api.UserId {
-    const hash = Auth.tokenHash(token) orelse return null;
-    const used = try email_tokens.consume(&app.store, arena, &hash, .verify, now_s) orelse
-        return null;
-    if (!try users.markEmailVerified(&app.store, used.user_id, used.email, now_s)) return null;
-    return used.user_id;
-}
-
-const Reset = struct { user_id: api.UserId, password_hash: []const u8 };
-
-/// Sets the new password and signs the account out everywhere. Null: the link is no good.
-fn resetPassword(app: *App, arena: Allocator, request: api.ResetConfirm, now_s: u32) !?Reset {
-    const token_hash = Auth.tokenHash(request.token) orelse return null;
-    const used = try email_tokens.consume(&app.store, arena, &token_hash, .reset, now_s) orelse
-        return null;
-    const hash = try password.hash(arena, app.io, request.password);
-    const changed = try users.resetPassword(&app.store, used.user_id, used.email, hash, now_s);
-    if (!changed) return null;
-    return .{ .user_id = used.user_id, .password_hash = hash };
+    try redirectFailure(ex, try app.optionalUser(ex) != null, .unavailable);
 }
 
 /// The CSRF check: the state Discord sent back is the one this browser was given.
@@ -254,7 +148,7 @@ fn createFromDiscord(
 fn usernameFrom(arena: Allocator, name: []const u8) ![]const u8 {
     var out: std.ArrayList(u8) = .empty;
     for (name) |char| {
-        if (out.items.len == username_len_max) break;
+        if (out.items.len == account.username_len_max) break;
         const allowed = std.ascii.isAlphanumeric(char) or char == '-' or char == ' ';
         const kept: u8 = if (allowed) char else '_';
         const last: u8 = if (out.items.len == 0) ' ' else out.items[out.items.len - 1];
@@ -268,14 +162,8 @@ fn usernameFrom(arena: Allocator, name: []const u8) ![]const u8 {
 fn numbered(arena: Allocator, base: []const u8, number: u32) ![]const u8 {
     if (number == 1) return base;
     const suffix = try std.fmt.allocPrint(arena, "-{d}", .{number});
-    const room = @min(base.len, username_len_max - suffix.len);
+    const room = @min(base.len, account.username_len_max - suffix.len);
     return std.mem.concat(arena, u8, &.{ std.mem.trimEnd(u8, base[0..room], " "), suffix });
-}
-
-fn sessionUser(app: *App, ex: *Exchange) !?api.UserId {
-    const token = ex.cookie(App.session_cookie) orelse return null;
-    const session = try app.auth.verify(token, ex.now_s) orelse return null;
-    return session.user_id;
 }
 
 fn redirectUri(app: *App, arena: Allocator) ![]const u8 {
@@ -297,68 +185,9 @@ fn allowExchange(app: *App, address: []const u8, now_s: u32) bool {
     return app.rate_limit.allow(.address, address, now_s);
 }
 
-const Fixture = struct {
-    arena: std.heap.ArenaAllocator,
-    app: App,
-
-    fn init(fixture: *Fixture) !void {
-        fixture.arena = .init(std.testing.allocator);
-        try fixture.app.init(std.testing.io, std.testing.allocator, .{
-            .port = 0,
-            .database_path = ":memory:",
-            .static_dir = "web/dist",
-            .public_url = "http://localhost",
-            .cookie_secure = false,
-            .discord = null,
-        });
-    }
-
-    fn deinit(fixture: *Fixture) void {
-        fixture.app.deinit();
-        fixture.arena.deinit();
-    }
-};
-
-fn tokenOf(link: []const u8) []const u8 {
-    return link[std.mem.findScalarLast(u8, link, '=').? + 1 ..];
-}
-
-test "a reset link sets the password once and ends every session" {
-    var fixture: Fixture = undefined;
-    try fixture.init();
-    defer fixture.deinit();
-    const app = &fixture.app;
-    const a = fixture.arena.allocator();
-    const id = try users.insert(&app.store, .{ .username = "Mira", .email = "a@b.co" }, 0);
-    const session = (try app.auth.createSession(id, null, 0)).?;
-    const link = try issueLink(app, a, .reset, id, "a@b.co", 0);
-    try std.testing.expect(std.mem.startsWith(u8, link, "http://localhost/reset?token="));
-    const request: api.ResetConfirm = .{ .token = tokenOf(link), .password = "new password" };
-    try std.testing.expectEqual(id, (try resetPassword(app, a, request, 1)).?.user_id);
-    try std.testing.expectEqual(null, try app.auth.verify(&session, 2));
-    try std.testing.expectEqual(null, try resetPassword(app, a, request, 2));
-    const row = (try users.findById(&app.store, a, id)).?;
-    try std.testing.expect(try password.verify(a, app.io, row.password_hash.?, "new password"));
-    try std.testing.expect(row.email_verified_at_s != null);
-}
-
-test "a verification link works once" {
-    var fixture: Fixture = undefined;
-    try fixture.init();
-    defer fixture.deinit();
-    const app = &fixture.app;
-    const a = fixture.arena.allocator();
-    const id = try users.insert(&app.store, .{ .username = "Mira", .email = "a@b.co" }, 0);
-    const link = try issueLink(app, a, .verify, id, "a@b.co", 0);
-    try std.testing.expect(std.mem.startsWith(u8, link, "http://localhost/verify?token="));
-    try std.testing.expectEqual(id, (try redeemVerification(app, a, tokenOf(link), 1)).?);
-    try std.testing.expectEqual(null, try redeemVerification(app, a, tokenOf(link), 2));
-    try std.testing.expectEqual(null, try redeemVerification(app, a, "nonsense", 2));
-}
-
 test "only this browser's state passes" {
-    const state = try newToken(std.testing.io);
-    const other = try newToken(std.testing.io);
+    const state = try Auth.newToken(std.testing.io);
+    const other = try Auth.newToken(std.testing.io);
     var buffer: [64]u8 = undefined;
     const cookie = try std.fmt.bufPrint(&buffer, "link.{s}", .{&state});
     try std.testing.expectEqual(Intent.link, checkState(cookie, &state).?);
@@ -369,11 +198,13 @@ test "only this browser's state passes" {
 }
 
 test "a Discord identity signs in its account, creating it once" {
-    var fixture: Fixture = undefined;
-    try fixture.init();
-    defer fixture.deinit();
-    const app = &fixture.app;
-    const a = fixture.arena.allocator();
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    var app_state: App = undefined;
+    try app_state.initForTest();
+    defer app_state.deinit();
+    const app = &app_state;
+    const a = arena.allocator();
     const taken = try users.insert(&app.store, .{ .username = "mi_ra" }, 0);
     const identity: discord.Identity = .{ .id = "7", .username = "mi.ra" };
     const id = (try resolveIdentity(app, a, .login, identity, null, 0)).signed_in;
@@ -392,10 +223,12 @@ test "a Discord identity signs in its account, creating it once" {
 }
 
 test "Discord names become valid usernames, up to the last suffix" {
-    var fixture: Fixture = undefined;
-    try fixture.init();
-    defer fixture.deinit();
-    const a = fixture.arena.allocator();
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    var app_state: App = undefined;
+    try app_state.initForTest();
+    defer app_state.deinit();
+    const a = arena.allocator();
     for ([_][]const u8{ "", "ab", "  é  ", "a   b c", "abcdefghijklmnopqrstuvw xyz" }) |name| {
         const username = try usernameFrom(a, name);
         try std.testing.expectEqual(null, account.checkUsername(username));
@@ -407,14 +240,14 @@ test "Discord names become valid usernames, up to the last suffix" {
             .id = try std.fmt.allocPrint(a, "{d}", .{index}),
             .username = "Mira",
         };
-        try std.testing.expect(try createFromDiscord(&fixture.app, a, identity, 0) != null);
+        try std.testing.expect(try createFromDiscord(&app_state, a, identity, 0) != null);
     }
     // Quiet: the limit's warning is expected here.
     const level = std.testing.log_level;
     std.testing.log_level = .err;
     defer std.testing.log_level = level;
     const extra: discord.Identity = .{ .id = "last", .username = "Mira" };
-    try std.testing.expectEqual(null, try createFromDiscord(&fixture.app, a, extra, 0));
+    try std.testing.expectEqual(null, try createFromDiscord(&app_state, a, extra, 0));
 }
 
 test "a signed-in player's failure lands in settings" {
@@ -428,10 +261,12 @@ test "a signed-in player's failure lands in settings" {
 }
 
 test "an address runs out of Discord exchanges" {
-    var fixture: Fixture = undefined;
-    try fixture.init();
-    defer fixture.deinit();
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    var app_state: App = undefined;
+    try app_state.initForTest();
+    defer app_state.deinit();
     var allowed: u32 = 0;
-    for (0..100) |_| allowed += @intFromBool(allowExchange(&fixture.app, "1.2.3.4", 0));
+    for (0..100) |_| allowed += @intFromBool(allowExchange(&app_state, "1.2.3.4", 0));
     try std.testing.expectEqual(@as(u32, 10), allowed);
 }

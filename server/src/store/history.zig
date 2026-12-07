@@ -1,10 +1,11 @@
-//! Profile, history and leaderboard reads, and the finished games the dev seed writes.
+//! Profile, history and leaderboard reads.
 
 const std = @import("std");
 const api = @import("api");
 const users = @import("users.zig");
 const sqlite = @import("sqlite.zig");
 const Store = @import("Store.zig");
+const games = @import("games.zig");
 const Allocator = std.mem.Allocator;
 const log = std.log.scoped(.history);
 
@@ -16,25 +17,6 @@ const leaderboard_entries_max = 50;
 pub const page_len_max = 50;
 
 const faction_count = @typeInfo(api.Faction).@"enum".field_names.len;
-
-pub const FinishedPlayer = struct {
-    user_id: api.UserId,
-    faction: api.Faction,
-    vp: u32,
-    result: api.GameResult,
-    list_snapshot_json: []const u8 = "{}",
-};
-
-pub const FinishedGame = struct {
-    settings_json: []const u8,
-    rules_version: []const u8,
-    seed: [32]u8,
-    ranked: bool,
-    created_at_s: u32,
-    ended_at_s: u32,
-    /// Indexed by seat.
-    players: [2]FinishedPlayer,
-};
 
 /// Null when there is no such user. A deleted account keeps its record.
 pub fn profile(store: *Store, arena: Allocator, user_id: api.UserId) !?api.Profile {
@@ -99,64 +81,6 @@ pub fn leaderboard(store: *Store, arena: Allocator) ![]const api.LeaderboardEntr
         };
     }
     return entries;
-}
-
-pub fn hasUsers(store: *Store) sqlite.Error!bool {
-    store.lock();
-    defer store.unlock();
-    const statement = try store.db.prepare("SELECT 1 FROM users LIMIT 1");
-    defer statement.deinit();
-    return statement.step();
-}
-
-pub fn insertFinished(store: *Store, game: FinishedGame) sqlite.Error!void {
-    store.lock();
-    defer store.unlock();
-    try store.db.begin();
-    errdefer store.db.rollback();
-    const winner: ?api.UserId = for (game.players) |player| {
-        if (player.result == .win) break player.user_id;
-    } else null;
-    const statement = try store.db.prepare(
-        \\INSERT INTO games (status, settings_json, seed, rules_version, ranked, created_at,
-        \\  ended_at, winner_user_id)
-        \\VALUES ('finished', ?1, ?2, ?3, ?4, ?5, ?6, ?7)
-    );
-    defer statement.deinit();
-    try statement.bind(.{
-        game.settings_json,
-        sqlite.Blob{ .bytes = &game.seed },
-        game.rules_version,
-        game.ranked,
-        game.created_at_s,
-        game.ended_at_s,
-        winner,
-    });
-    // An INSERT returns no row.
-    _ = try statement.step();
-    const game_id = store.db.lastInsertId();
-    for (game.players, 0..) |player, seat| try insertPlayer(store.db, game_id, seat, player);
-    try store.db.commit();
-}
-
-fn insertPlayer(db: sqlite.Db, game_id: i64, seat: usize, player: FinishedPlayer) !void {
-    const statement = try db.prepare(
-        \\INSERT INTO game_players (game_id, seat, user_id, faction, list_snapshot_json, vp,
-        \\  result)
-        \\VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
-    );
-    defer statement.deinit();
-    try statement.bind(.{
-        game_id,
-        @as(u32, @intCast(seat)),
-        player.user_id,
-        player.faction,
-        player.list_snapshot_json,
-        player.vp,
-        player.result,
-    });
-    // An INSERT returns no row.
-    _ = try statement.step();
 }
 
 const Tally = struct {
@@ -312,7 +236,7 @@ fn columnEnum(comptime T: type, statement: sqlite.Statement, column: u31) sqlite
     return std.meta.stringToEnum(T, text) orelse error.Corrupt;
 }
 
-fn testGame(winner: ?api.UserId, a: api.UserId, b: api.UserId, ended_at_s: u32) FinishedGame {
+fn testGame(winner: ?api.UserId, a: api.UserId, b: api.UserId, ended_at_s: u32) games.FinishedGame {
     const results: [2]api.GameResult = if (winner == null)
         .{ .draw, .draw }
     else if (winner == a) .{ .win, .loss } else .{ .loss, .win };
@@ -336,14 +260,14 @@ test "a profile counts the record, factions and streaks" {
     const arena = arena_state.allocator();
     var store = try Store.open(std.testing.io, ":memory:");
     defer store.close();
-    try std.testing.expect(!try hasUsers(&store));
+    try std.testing.expect(!try users.hasUsers(&store));
     const a = try users.insert(&store, .{ .username = "A" }, 7);
     const b = try users.insert(&store, .{ .username = "B" }, 7);
-    try std.testing.expect(try hasUsers(&store));
+    try std.testing.expect(try users.hasUsers(&store));
     // Oldest first, for A: W W W L D W W.
     const winners = [_]?api.UserId{ a, a, a, b, null, a, a };
     for (winners, 1..) |winner, at| {
-        try insertFinished(&store, testGame(winner, a, b, @intCast(at)));
+        try games.insertFinished(&store, testGame(winner, a, b, @intCast(at)));
     }
 
     const found = (try profile(&store, arena, a)).?;
@@ -365,7 +289,7 @@ test "history pages back by game id" {
     defer store.close();
     const a = try users.insert(&store, .{ .username = "A" }, 0);
     const b = try users.insert(&store, .{ .username = "B" }, 0);
-    for (1..4) |at| try insertFinished(&store, testGame(a, a, b, @intCast(at)));
+    for (1..4) |at| try games.insertFinished(&store, testGame(a, a, b, @intCast(at)));
 
     const first = try page(&store, arena, b, null, 2);
     try std.testing.expectEqual(@as(usize, 2), first.entries.len);
@@ -394,10 +318,10 @@ test "the leaderboard ranks by wins, then losses, then id, without deleted users
     const c = try users.insert(&store, .{ .username = "C" }, 0);
     const gone = try users.insert(&store, .{ .username = "Gone" }, 0);
     // A, B and C win once; A never loses, B and C lose once each.
-    try insertFinished(&store, testGame(c, c, gone, 1));
-    try insertFinished(&store, testGame(b, b, c, 2));
-    try insertFinished(&store, testGame(a, a, b, 3));
-    try insertFinished(&store, testGame(gone, gone, c, 4));
+    try games.insertFinished(&store, testGame(c, c, gone, 1));
+    try games.insertFinished(&store, testGame(b, b, c, 2));
+    try games.insertFinished(&store, testGame(a, a, b, 3));
+    try games.insertFinished(&store, testGame(gone, gone, c, 4));
     try store.db.exec("UPDATE users SET deleted_at = 9 WHERE username = 'Gone'");
 
     const board = try leaderboard(&store, arena);

@@ -2,7 +2,6 @@
 
 const std = @import("std");
 const api = @import("api");
-const validate = @import("../lists/validate.zig");
 const sqlite = @import("sqlite.zig");
 const users = @import("users.zig");
 const Store = @import("Store.zig");
@@ -11,10 +10,18 @@ const Allocator = std.mem.Allocator;
 /// Soft limit, per user.
 pub const lists_per_user_max = 50;
 
+/// Costs a list's units. The caller passes it in: costs come from the content, not the database.
+pub const Minerals = *const fn ([]const api.ListUnit) u32;
+
 const select_row = "SELECT id, payload_json, updated_at FROM lists";
 
 /// The user's lists, newest first.
-pub fn allOwned(store: *Store, arena: Allocator, user_id: api.UserId) ![]const api.ArmyList {
+pub fn allOwned(
+    store: *Store,
+    arena: Allocator,
+    user_id: api.UserId,
+    minerals: Minerals,
+) ![]const api.ArmyList {
     store.lock();
     defer store.unlock();
     const statement = try store.db.prepare(
@@ -23,7 +30,7 @@ pub fn allOwned(store: *Store, arena: Allocator, user_id: api.UserId) ![]const a
     defer statement.deinit();
     try statement.bind(.{ user_id, lists_per_user_max });
     var found: std.ArrayList(api.ArmyList) = .empty;
-    while (try statement.step()) try found.append(arena, try readRow(statement, arena));
+    while (try statement.step()) try found.append(arena, try readRow(statement, arena, minerals));
     return found.items;
 }
 
@@ -33,6 +40,7 @@ pub fn findOwned(
     arena: Allocator,
     user_id: api.UserId,
     list_id: api.ListId,
+    minerals: Minerals,
 ) !?api.ArmyList {
     store.lock();
     defer store.unlock();
@@ -40,7 +48,17 @@ pub fn findOwned(
     defer statement.deinit();
     try statement.bind(.{ user_id, list_id });
     if (!try statement.step()) return null;
-    return try readRow(statement, arena);
+    return try readRow(statement, arena, minerals);
+}
+
+pub fn summary(list: api.ArmyList) api.ListSummary {
+    return .{
+        .id = list.id,
+        .name = list.name,
+        .faction = list.faction,
+        .scale = list.scale,
+        .minerals = list.minerals,
+    };
 }
 
 /// `error.TooManyLists` at `lists_per_user_max`. The input is already checked.
@@ -50,6 +68,7 @@ pub fn insert(
     user_id: api.UserId,
     input: api.ListInput,
     now_s: u32,
+    minerals: Minerals,
 ) !api.ArmyList {
     const payload = try std.json.Stringify.valueAlloc(arena, input, .{});
     store.lock();
@@ -64,7 +83,7 @@ pub fn insert(
     // An INSERT returns no row.
     _ = try statement.step();
     const id = std.math.cast(api.ListId, store.db.lastInsertId()) orelse return error.Corrupt;
-    return armyList(id, input, now_s);
+    return armyList(id, input, now_s, minerals);
 }
 
 /// Null when `user_id` owns no such list.
@@ -75,6 +94,7 @@ pub fn update(
     list_id: api.ListId,
     input: api.ListInput,
     now_s: u32,
+    minerals: Minerals,
 ) !?api.ArmyList {
     const payload = try std.json.Stringify.valueAlloc(arena, input, .{});
     store.lock();
@@ -91,7 +111,7 @@ pub fn update(
     // An UPDATE returns no row.
     _ = try statement.step();
     if (store.db.changes() == 0) return null;
-    return armyList(list_id, input, now_s);
+    return armyList(list_id, input, now_s, minerals);
 }
 
 /// False when `user_id` owns no such list.
@@ -115,7 +135,7 @@ fn countOwned(store: *Store, user_id: api.UserId) sqlite.Error!u32 {
     return statement.columnInt(u32, 0);
 }
 
-fn readRow(statement: sqlite.Statement, arena: Allocator) !api.ArmyList {
+fn readRow(statement: sqlite.Statement, arena: Allocator, minerals: Minerals) !api.ArmyList {
     const payload = try statement.columnText(arena, 1);
     const input = try std.json.parseFromSliceLeaky(api.ListInput, arena, payload, .{
         .ignore_unknown_fields = true,
@@ -124,19 +144,29 @@ fn readRow(statement: sqlite.Statement, arena: Allocator) !api.ArmyList {
         try statement.columnInt(api.ListId, 0),
         input,
         try statement.columnInt(u32, 2),
+        minerals,
     );
 }
 
-fn armyList(id: api.ListId, input: api.ListInput, updated_at_s: u32) api.ArmyList {
+fn armyList(
+    id: api.ListId,
+    input: api.ListInput,
+    updated_at_s: u32,
+    minerals: Minerals,
+) api.ArmyList {
     return .{
         .id = id,
         .name = input.name,
         .faction = input.faction,
         .scale = input.scale,
         .units = input.units,
-        .minerals = validate.minerals(input.units),
+        .minerals = minerals(input.units),
         .updated_at_s = updated_at_s,
     };
+}
+
+fn flat(units: []const api.ListUnit) u32 {
+    return @intCast(100 * units.len);
 }
 
 const sample: api.ListInput = .{
@@ -155,25 +185,25 @@ test "a list is created, read, updated and deleted by its owner only" {
     const mira = try users.insert(&store, .{ .username = "Mira" }, 0);
     const vex = try users.insert(&store, .{ .username = "Vex" }, 0);
 
-    const first = try insert(&store, arena, mira, sample, 1);
-    const second = try insert(&store, arena, mira, sample, 2);
+    const first = try insert(&store, arena, mira, sample, 1, flat);
+    const second = try insert(&store, arena, mira, sample, 2, flat);
     var renamed = sample;
     renamed.name = "Wall";
-    try std.testing.expectEqual(null, try update(&store, arena, vex, first.id, renamed, 3));
-    try std.testing.expect((try update(&store, arena, mira, first.id, renamed, 3)) != null);
+    try std.testing.expectEqual(null, try update(&store, arena, vex, first.id, renamed, 3, flat));
+    try std.testing.expect((try update(&store, arena, mira, first.id, renamed, 3, flat)) != null);
 
-    const all = try allOwned(&store, arena, mira);
+    const all = try allOwned(&store, arena, mira, flat);
     try std.testing.expectEqual(@as(usize, 2), all.len);
     try std.testing.expectEqual(first.id, all[0].id);
     try std.testing.expectEqualStrings("Wall", all[0].name);
     try std.testing.expectEqual(second.id, all[1].id);
-    try std.testing.expectEqual(validate.minerals(sample.units), all[1].minerals);
-    try std.testing.expectEqual(@as(usize, 0), (try allOwned(&store, arena, vex)).len);
+    try std.testing.expectEqual(flat(sample.units), all[1].minerals);
+    try std.testing.expectEqual(@as(usize, 0), (try allOwned(&store, arena, vex, flat)).len);
 
-    try std.testing.expectEqual(null, try findOwned(&store, arena, vex, first.id));
+    try std.testing.expectEqual(null, try findOwned(&store, arena, vex, first.id, flat));
     try std.testing.expect(!try delete(&store, vex, first.id));
     try std.testing.expect(try delete(&store, mira, first.id));
-    try std.testing.expectEqual(null, try findOwned(&store, arena, mira, first.id));
+    try std.testing.expectEqual(null, try findOwned(&store, arena, mira, first.id, flat));
 }
 
 test "the list after the last allowed one is refused" {
@@ -184,8 +214,8 @@ test "the list after the last allowed one is refused" {
     defer store.close();
     const mira = try users.insert(&store, .{ .username = "Mira" }, 0);
     for (0..lists_per_user_max) |_| {
-        const list = try insert(&store, arena, mira, sample, 0);
+        const list = try insert(&store, arena, mira, sample, 0, flat);
         try std.testing.expect(list.id > 0);
     }
-    try std.testing.expectError(error.TooManyLists, insert(&store, arena, mira, sample, 0));
+    try std.testing.expectError(error.TooManyLists, insert(&store, arena, mira, sample, 0, flat));
 }

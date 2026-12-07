@@ -3,11 +3,20 @@
 
 const std = @import("std");
 const api = @import("api");
+const http = @import("../http.zig");
 const sessions = @import("../store/sessions.zig");
 
 /// Hard limit, ms: how long one send to many sockets may wait on slow readers. Past it, a
 /// reader that cannot take its message at once is cut off.
 pub const send_ms_max = 250;
+
+/// Hard cap on open sockets: one more is closed.
+const sockets_max = 1024;
+/// Hard cap on open sockets per user (tabs and devices): one more is closed.
+const sockets_per_user_max = 8;
+
+/// The server's open sockets.
+pub const Sockets = Registry(http.Socket, sockets_max, sockets_per_user_max);
 
 /// Generic over the socket so tests need no network. `Socket.send(bytes, deadline_ms)` must not
 /// block past the deadline, so the lock is held at most `send_ms_max` per send.

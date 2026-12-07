@@ -9,16 +9,22 @@ pub const name_len_max = 40;
 /// Soft limit.
 pub const units_max = 30;
 
+const name_message = std.fmt.comptimePrint(
+    "Name the list with 1 to {d} characters.",
+    .{name_len_max},
+);
+const units_message = std.fmt.comptimePrint("A list holds 1 to {d} units.", .{units_max});
+
 /// Why an input is refused: the message and request field of a `Failure`.
 pub const Problem = struct { message: []const u8, field: []const u8 };
 
 /// Null when the input may be stored.
 pub fn check(input_list: api.ListInput) ?Problem {
     if (input_list.name.len == 0 or input_list.name.len > name_len_max) {
-        return .{ .message = "Name the list with 1 to 40 characters.", .field = "name" };
+        return .{ .message = name_message, .field = "name" };
     }
     if (input_list.units.len == 0 or input_list.units.len > units_max) {
-        return .{ .message = "A list holds 1 to 30 units.", .field = "units" };
+        return .{ .message = units_message, .field = "units" };
     }
     for (input_list.units) |unit| {
         const card = data.units[@backingInt(unit.profile)];
