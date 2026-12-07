@@ -1,5 +1,5 @@
-//! Content data as a given rules version prints it (ADR-0003). The engine reads data only through
-//! this file, so a second version is one switch arm plus `data/overrides/<version>/`.
+//! Content data as a given rules version prints it (ADR-0003): the one place that picks a
+//! version's tables.
 
 const std = @import("std");
 const data = @import("data");

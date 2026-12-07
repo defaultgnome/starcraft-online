@@ -20,11 +20,11 @@ pub fn visibleModels(
     const to = try scene.deployedUnit(view, target);
     const seen = try arena.alloc([]const ids.ModelIndex, from.models.len);
     for (seen, 0..) |*row, index| {
-        const eye = scene.bodyOf(from, @intCast(index)).viewpoint();
+        const eye = scene.bodyOf(view.rules_version, from, @intCast(index)).viewpoint();
         var found: std.ArrayList(ids.ModelIndex) = .empty;
         for (0..to.models.len) |other| {
             const model: ids.ModelIndex = @intCast(other);
-            const there = scene.bodyOf(to, model).viewpoint();
+            const there = scene.bodyOf(view.rules_version, to, model).viewpoint();
             if (geometry.line_of_sight.visible(board, eye, there)) try found.append(arena, model);
         }
         row.* = found.items;
@@ -58,9 +58,9 @@ pub fn measure(
         .engaged = geometry.engagement.unitsEngaged(board, a, b),
     };
     for (0..first.models.len) |i| {
-        const from = scene.bodyOf(first, @intCast(i)).circle;
+        const from = scene.bodyOf(view.rules_version, first, @intCast(i)).circle;
         for (0..second.models.len) |j| {
-            const to = scene.bodyOf(second, @intCast(j)).circle;
+            const to = scene.bodyOf(view.rules_version, second, @intCast(j)).circle;
             const distance = geometry.edgeDistanceFloor(from, to);
             if (distance >= closest.distance) continue;
             closest.distance = distance;

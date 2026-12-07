@@ -41,6 +41,7 @@ pub const legalActions = query.legalActions;
 test {
     _ = @import("abilities.zig");
     _ = @import("action.zig");
+    _ = @import("content.zig");
     _ = @import("decision.zig");
     _ = @import("game.zig");
     _ = @import("game_view.zig");

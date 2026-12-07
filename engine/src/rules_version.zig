@@ -44,8 +44,3 @@ test "before holds only for versions older than the change" {
 test "label" {
     try std.testing.expectEqualStrings("2026.12.0", RulesVersion.current.label());
 }
-
-// Reached from here so that the content tests run with the engine's.
-test {
-    _ = @import("content.zig");
-}

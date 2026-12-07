@@ -5,6 +5,7 @@ const Allocator = std.mem.Allocator;
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const GameView = @import("../game_view.zig").GameView;
+const RulesVersion = @import("../rules_version.zig").RulesVersion;
 const Unit = @import("../unit.zig").Unit;
 const scene = @import("scene.zig");
 const limits = geometry.limits;
@@ -60,6 +61,7 @@ pub const MoveCheck = struct {
 
 /// The Leading Model, ready to move.
 pub const Leader = struct {
+    rules_version: RulesVersion,
     unit: *const Unit,
     start: Point,
     obstacles: geometry.obstacles.Obstacles,
@@ -104,7 +106,7 @@ pub fn leadingModel(
 ) Error!Leader {
     const unit = try scene.deployedUnit(view, unit_id);
     if (model >= unit.models.len) return error.UnknownModel;
-    const body = scene.bodyOf(unit, model);
+    const body = scene.bodyOf(view.rules_version, unit, model);
     const mover: geometry.obstacles.Mover = .{
         .unit = unit.id,
         .owner = unit.owner,
@@ -114,18 +116,19 @@ pub fn leadingModel(
     };
     return .{
         .unit = unit,
+        .rules_version = view.rules_version,
         .start = body.circle.centre,
         .obstacles = try .build(arena, board, mover, &.{}),
     };
 }
 
 /// `asked`, or the card's Speed.
-pub fn distanceOf(unit: *const Unit, asked: ?u32) Error!u32 {
+pub fn distanceOf(version: RulesVersion, unit: *const Unit, asked: ?u32) Error!u32 {
     if (asked) |distance| {
         if (distance > limits.distance_query_max) return error.DistanceTooLong;
         return distance;
     }
-    const profile = scene.profileOf(unit);
+    const profile = scene.profileOf(version, unit);
     const alone = if (unit.models.len == 1) profile.speed_alone_inches else null;
     const inches = alone orelse profile.speed_inches orelse return error.UnitCannotMove;
     return @as(u32, inches) * units_per_inch;
@@ -137,7 +140,7 @@ fn ruleOf(move: Move) movement_rules.EndRule {
 }
 
 fn judge(arena: Allocator, leader: *const Leader, move: Move) Error!MoveCheck {
-    const distance = try distanceOf(leader.unit, move.distance);
+    const distance = try distanceOf(leader.rules_version, leader.unit, move.distance);
     const obstacles = &leader.obstacles;
     if (!scene.onBattlefield(obstacles.board.battlefield, move.to)) {
         return error.OutsideBattlefield;

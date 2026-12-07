@@ -4,6 +4,8 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const data = @import("data");
+const RulesVersion = @import("../rules_version.zig").RulesVersion;
+const content = @import("../content.zig");
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const Battlefield = @import("../battlefield.zig").Battlefield;
@@ -32,7 +34,7 @@ pub fn load(arena: Allocator, view: *const GameView) Error!*const geometry.Board
         for (view.units[0..index]) |other| {
             if (other.id == unit.id) return error.DuplicateUnit;
         }
-        if (unit.deployed) try appendBodies(arena, &bodies, &view.map, unit);
+        if (unit.deployed) try appendBodies(arena, &bodies, view, unit);
     }
     const board = try arena.create(geometry.Board);
     board.* = .init(&view.map, geometry.allPresent(view.map.terrain.len), bodies.items);
@@ -51,8 +53,8 @@ pub fn onBattlefield(map: *const Battlefield, point: geometry.Point) bool {
     return point.y >= 0 and point.y <= map.height;
 }
 
-pub fn profileOf(unit: *const Unit) *const data.UnitProfile {
-    return &data.units[@backingInt(unit.profile)];
+pub fn profileOf(version: RulesVersion, unit: *const Unit) *const data.UnitProfile {
+    return content.unitProfile(version, unit.profile);
 }
 
 pub fn isFlying(profile: *const data.UnitProfile) bool {
@@ -61,8 +63,8 @@ pub fn isFlying(profile: *const data.UnitProfile) bool {
 }
 
 /// A Model of a deployed Unit, as the geometry sees it.
-pub fn bodyOf(unit: *const Unit, model: ids.ModelIndex) geometry.Body {
-    const profile = profileOf(unit);
+pub fn bodyOf(version: RulesVersion, unit: *const Unit, model: ids.ModelIndex) geometry.Body {
+    const profile = profileOf(version, unit);
     return .{
         .unit = unit.id,
         .owner = unit.owner,
@@ -80,7 +82,7 @@ pub fn bodyOf(unit: *const Unit, model: ids.ModelIndex) geometry.Body {
 fn appendBodies(
     arena: Allocator,
     bodies: *std.ArrayList(geometry.Body),
-    map: *const Battlefield,
+    view: *const GameView,
     unit: Unit,
 ) Error!void {
     if (unit.models.len > limits.unit_model_count_max) return error.TooManyModels;
@@ -92,7 +94,7 @@ fn appendBodies(
         if (radius < 1 or radius > limits.base_radius_max) return error.InvalidBase;
         // A Unit's Models share one card, and so one Base.
         if (radius != unit.models[0].base.circle.radius) return error.InvalidBase;
-        if (!onBattlefield(map, model.position)) return error.OutsideBattlefield;
-        try bodies.append(arena, bodyOf(&unit, @intCast(index)));
+        if (!onBattlefield(&view.map, model.position)) return error.OutsideBattlefield;
+        try bodies.append(arena, bodyOf(view.rules_version, &unit, @intCast(index)));
     }
 }
