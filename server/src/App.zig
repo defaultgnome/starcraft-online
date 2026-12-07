@@ -59,3 +59,40 @@ pub fn requireUser(app: *App, ex: *http.Exchange) !api.UserId {
     }
     return ex.fail(.unauthorized, "Sign in first.", null);
 }
+
+test "logging out one of two sessions keeps the seat; the last one gives it up" {
+    const hub = @import("notify/hub.zig");
+    const users = @import("store/users.zig");
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    var app: App = undefined;
+    try app.init(std.testing.io, std.testing.allocator, .{
+        .port = 0,
+        .database_path = ":memory:",
+        .static_dir = "web/dist",
+        .public_url = "http://localhost",
+        .cookie_secure = false,
+        .discord = null,
+    });
+    defer app.deinit();
+    const id = try users.insert(&app.store, .{ .username = "Mira" }, 0);
+    const first = (try app.auth.createSession(id, null, 0)).?;
+    const second = (try app.auth.createSession(id, null, 0)).?;
+    const host = try users.publicUser(&app.store, arena.allocator(), id);
+    const request: api.TableCreate = .{ .name = "Table", .settings = .{
+        .scale = .skirmish,
+        .minerals_limit = 1000,
+        .clock_minutes = null,
+        .private = false,
+        .ranked = false,
+        .map = .ashfall_ruins,
+    } };
+    _ = try app.lobby.create(arena.allocator(), host, request, @splat(0), 0);
+    for ([_]Auth.Token{ first, second }, [_]usize{ 1, 0 }) |token, tables_left| {
+        try app.auth.endSession(&token);
+        const hash = Auth.tokenHash(&token).?;
+        try hub.sessionEnded(&app, arena.allocator(), id, &hash, 1);
+        const tables = try app.lobby.listVisible(arena.allocator(), id);
+        try std.testing.expectEqual(tables_left, tables.len);
+    }
+}

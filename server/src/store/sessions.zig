@@ -66,6 +66,18 @@ pub fn delete(store: *Store, hash: *const Hash) !void {
     try run(store, "DELETE FROM sessions WHERE token_hash = ?1", .{blob(hash)});
 }
 
+/// Whether the user is still signed in anywhere.
+pub fn anyLive(store: *Store, user_id: api.UserId, now_s: u32) !bool {
+    store.lock();
+    defer store.unlock();
+    const statement = try store.db.prepare(
+        "SELECT 1 FROM sessions WHERE user_id = ?1 AND expires_at > ?2 LIMIT 1",
+    );
+    defer statement.deinit();
+    try statement.bind(.{ user_id, now_s });
+    return statement.step();
+}
+
 /// Signs the user out everywhere but `keep`; null keeps none.
 pub fn deleteOthers(store: *Store, user_id: api.UserId, keep: ?*const Hash) !void {
     store.lock();

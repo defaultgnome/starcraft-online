@@ -21,7 +21,7 @@ pub fn opened(
     session: sessions.Hash,
 ) void {
     const presence: Presence = .{ .lobby = &app.lobby, .now_s = nowSeconds(app) };
-    const came_online = app.notifier.sockets.add(socket, user_id, presence) catch |err| {
+    const came_online = app.notifier.sockets.add(socket, user_id, session, presence) catch |err| {
         switch (err) {
             error.Full => if (!full_logged.swap(true, .monotonic)) {
                 log.warn("socket limit reached", .{});
@@ -111,10 +111,27 @@ pub fn prune(app: *App, arena: Allocator, now_s: u32) !void {
     }
 }
 
+/// For one session that just ended: closes its sockets. The seat is the user's, so it goes
+/// only once no session is left.
+pub fn sessionEnded(
+    app: *App,
+    arena: Allocator,
+    user_id: api.UserId,
+    session: *const sessions.Hash,
+    now_s: u32,
+) !void {
+    app.notifier.sockets.closeSession(session);
+    if (!try sessions.anyLive(&app.store, user_id, now_s)) evict(app, arena, user_id);
+}
+
 /// For a user whose sessions just ended: closes their sockets and gives up their seat. A
 /// browser still signed in reconnects.
 pub fn signedOut(app: *App, arena: Allocator, user_id: api.UserId) void {
     app.notifier.sockets.closeUser(user_id);
+    evict(app, arena, user_id);
+}
+
+fn evict(app: *App, arena: Allocator, user_id: api.UserId) void {
     const evicted = app.lobby.evict(arena, user_id) catch |err| {
         log.warn("user {d} not removed from their table: {t}", .{ user_id, err });
         return;

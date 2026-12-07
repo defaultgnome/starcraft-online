@@ -51,7 +51,11 @@ pub fn logout(app: *App, ex: *Exchange) anyerror!void {
     if (ex.cookie(App.session_cookie)) |token| {
         const session = try app.auth.verify(token, ex.now_s);
         try app.auth.endSession(token);
-        if (session) |ended| hub.signedOut(app, ex.arena, ended.user_id);
+        if (session) |ended| {
+            // `verify` accepted the token, so it is well formed.
+            const hash = Auth.tokenHash(token).?;
+            try hub.sessionEnded(app, ex.arena, ended.user_id, &hash, ex.now_s);
+        }
     }
     try ex.clearCookie(App.session_cookie);
     ex.noContent();
