@@ -446,28 +446,82 @@ fn linkPinned(search: *const Search, attempt: *Attempt, count: usize) void {
     }
 }
 
-/// Close Ranks may not Disengage (rules 8.8.1): each enemy Unit that no fixed Model is Engaged
-/// with gets a follower before any other is set.
+/// A position that keeps the Unit Engaged, and the follower that takes it.
+const Hold = struct {
+    index: usize,
+    centre: Point,
+    /// The enemy Units it holds that nothing held before.
+    held_count: u32 = 0,
+};
+
+/// Close Ranks may not Disengage (rules 8.8.1): while an enemy Unit has no Model Engaged with it,
+/// a follower takes the position that holds the most such Units, before any other is set.
 fn holdEngagement(search: *const Search, attempt: *Attempt, followers: []const Follower) void {
     const engaged = switch (search.goal) {
         .close_ranks => |close| close.engaged,
         .keep_shape, .charge => return,
     };
+    // Each turn holds at least one more Unit.
+    for (0..engaged.len) |_| {
+        const hold = bestHold(search, attempt, followers, engaged) orelse break;
+        setAt(search, attempt, followers.len, hold.index, hold.centre);
+    }
     for (engaged) |*unit| {
-        const enemy = unit[0..1];
-        if (isHeld(search, attempt, followers.len, enemy)) continue;
-        const free = firstUnset(attempt.spots[0..followers.len]) orelse {
-            attempt.disengaged_count += 1;
-            continue;
-        };
-        const found = firstContact(search, attempt, enemy) orelse
-            firstEngaged(search, attempt, enemy);
-        if (found) |centre| {
-            setAt(search, attempt, followers.len, free, centre);
-        } else if (!stayPut(search, attempt, followers, enemy)) {
-            attempt.disengaged_count += 1;
+        if (!isHeld(search, attempt, followers.len, unit[0..1])) attempt.disengaged_count += 1;
+    }
+}
+
+/// Of equals, a contact spot comes before one in Engagement Range, and that before staying put.
+fn bestHold(
+    search: *const Search,
+    attempt: *const Attempt,
+    followers: []const Follower,
+    engaged: []const ids.UnitId,
+) ?Hold {
+    const free = firstUnset(attempt.spots[0..followers.len]) orelse return null;
+    var best: Hold = .{ .index = free, .centre = search.leader.centre };
+    for (engaged) |*unit| {
+        if (isHeld(search, attempt, followers.len, unit[0..1])) continue;
+        const centre = firstContact(search, attempt, unit[0..1]) orelse continue;
+        const count = newlyHeld(search, attempt, followers.len, engaged, centre);
+        if (count > best.held_count) {
+            best = .{ .index = free, .centre = centre, .held_count = count };
         }
     }
+    for ([_][]const Point{ search.contacts, search.in_reach }) |spots| {
+        for (spots) |centre| {
+            const count = newlyHeld(search, attempt, followers.len, engaged, centre);
+            if (count <= best.held_count or !takes(search, attempt, centre)) continue;
+            best = .{ .index = free, .centre = centre, .held_count = count };
+        }
+    }
+    // A follower may stay where it stands, even beyond the Coherency distance.
+    const set = attempt.set[0..attempt.set_count];
+    for (followers, 0..) |follower, index| {
+        if (attempt.spots[index] != null) continue;
+        const body = findModel(search.ends.board, search.ends.mover.unit, follower.model);
+        const centre = body.circle.centre;
+        const count = newlyHeld(search, attempt, followers.len, engaged, centre);
+        if (count <= best.held_count or !mayEnd(search, centre)) continue;
+        if (!isFree(search, set, centre) or !isLinked(search, set, centre)) continue;
+        best = .{ .index = index, .centre = centre, .held_count = count };
+    }
+    return if (best.held_count == 0) null else best;
+}
+
+fn newlyHeld(
+    search: *const Search,
+    attempt: *const Attempt,
+    count: usize,
+    engaged: []const ids.UnitId,
+    centre: Point,
+) u32 {
+    var held: u32 = 0;
+    for (engaged) |*unit| {
+        if (!engagesAny(search, centre, unit[0..1])) continue;
+        if (!isHeld(search, attempt, count, unit[0..1])) held += 1;
+    }
+    return held;
 }
 
 fn firstUnset(spots: []const ?Point) ?usize {
@@ -487,33 +541,6 @@ fn isHeld(
     for (attempt.spots[0..count]) |spot| {
         const centre = spot orelse continue;
         if (engagesAny(search, centre, enemy)) return true;
-    }
-    return false;
-}
-
-fn firstEngaged(search: *const Search, attempt: *const Attempt, enemy: []const ids.UnitId) ?Point {
-    for (search.in_reach) |centre| {
-        if (engagesAny(search, centre, enemy) and takes(search, attempt, centre)) return centre;
-    }
-    return null;
-}
-
-/// A follower Engaged where it stands stays there, even beyond the Coherency distance.
-fn stayPut(
-    search: *const Search,
-    attempt: *Attempt,
-    followers: []const Follower,
-    enemy: []const ids.UnitId,
-) bool {
-    const set = attempt.set[0..attempt.set_count];
-    for (followers, 0..) |follower, index| {
-        if (attempt.spots[index] != null) continue;
-        const body = findModel(search.ends.board, search.ends.mover.unit, follower.model);
-        const centre = body.circle.centre;
-        if (!engagesAny(search, centre, enemy) or !mayEnd(search, centre)) continue;
-        if (!isFree(search, set, centre) or !isLinked(search, set, centre)) continue;
-        setAt(search, attempt, followers.len, index, centre);
-        return true;
     }
     return false;
 }

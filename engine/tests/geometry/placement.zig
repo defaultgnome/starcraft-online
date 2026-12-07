@@ -631,3 +631,24 @@ test "8.7.7 the engine's Charge end is in Base-to-Base contact when it can be" {
     const found = (try chargeFrom(&built, 900, at(1910, 1000))).?;
     try expectEqual(at(1783, 1000), found.points[found.points.len - 1]);
 }
+
+test "8.8.1 Close Ranks keeps the one follower where it holds both enemies" {
+    var s = Scenario.init(5400, 3600);
+    _ = s.model(1, 0, 1000, 1300, 32, 2, false);
+    _ = s.model(1, 0, 1000, 1000, 32, 2, false);
+    _ = s.model(2, 1, 800, 1000, 32, 2, false);
+    _ = s.model(3, 1, 1200, 1000, 32, 2, false);
+    var built = Built.init(&s);
+    defer built.deinit();
+    const arena = built.arena.allocator();
+    const obstacles = try built.obstacles(marine, &.{});
+    const goal: followers.Goal = .{ .close_ranks = .{ .engaged = &.{ 2, 3 }, .pinned = &.{} } };
+    const rule: rules.EndRule = .{ .charge = &.{ 2, 3 } };
+    const path = [_]Point{ at(1000, 1300), at(1000, 1200) };
+    const found = try followers.placeFollowers(arena, &obstacles, rule, goal, 0, &path);
+    try expect(found.engagement_kept);
+    var there = built.board.bodies[1];
+    there.circle.centre = found.spots[0].at.?;
+    try expect(geometry.engagement.modelsEngaged(&built.board, there, built.board.bodies[2]));
+    try expect(geometry.engagement.modelsEngaged(&built.board, there, built.board.bodies[3]));
+}
