@@ -9,4 +9,5 @@ test {
     _ = @import("geometry/paths.zig");
     _ = @import("geometry/placement.zig");
     _ = @import("geometry/traversal.zig");
+    _ = @import("query.zig");
 }

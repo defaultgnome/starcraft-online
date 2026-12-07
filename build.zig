@@ -2,6 +2,7 @@
 //! generated TypeScript types and content JSON for `web/`.
 //!
 //! - `zig build`: everything into `zig-out/` (generated files under `zig-out/gen/`).
+//!   `engine.wasm` is ReleaseFast unless `-Doptimize` or `--release` says otherwise.
 //! - `zig build test`: data, engine, server and generator tests.
 //! - `zig build gen`: writes the generated files into the source tree.
 //! - `zig build run`: runs the server.
@@ -38,7 +39,9 @@ pub fn build(b: *std.Build) void {
         }),
     });
     b.installArtifact(server);
-    b.installArtifact(addWasm(b, optimize));
+    // The browser ships the wasm and Debug is some thirty times slower, so only asking gets Debug.
+    const asked = b.user_input_options.contains("optimize") or b.graph.release_mode != .off;
+    b.installArtifact(addWasm(b, if (asked) optimize else .ReleaseFast));
 
     const run_server = b.addRunArtifact(server);
     run_server.addPassthruArgs();

@@ -4,6 +4,22 @@ const std = @import("std");
 const ids = @import("ids.zig");
 const action = @import("action.zig");
 const GameView = @import("game_view.zig").GameView;
+const moving = @import("query/movement.zig");
+const shading = @import("query/shading.zig");
+const units = @import("query/units.zig");
+
+pub const Error = moving.Error;
+pub const Move = moving.Move;
+pub const MoveCheck = moving.MoveCheck;
+pub const checkMove = moving.checkMove;
+pub const placeFollowers = moving.placeFollowers;
+pub const Follower = @import("geometry/place_followers.zig").Spot;
+pub const Reach = shading.Reach;
+pub const Shading = shading.Shading;
+pub const moveReach = shading.moveReach;
+pub const Measure = units.Measure;
+pub const measure = units.measure;
+pub const visibleModels = units.visibleModels;
 
 /// Actions `unit_id` may take now: none unless its owner is the one activating.
 pub fn legalActions(view: *const GameView, unit_id: ids.UnitId) []const action.ActionKind {

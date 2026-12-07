@@ -21,7 +21,7 @@ pub const base_radius_max: i32 = 250;
 pub const unit_model_count_max = 32;
 /// Hard limit: Models on the battlefield.
 pub const board_model_count_max = 256;
-/// Soft limit: waypoints in one move. Nothing reads it yet.
+/// Soft limit: waypoints a player draws in one move; more are refused.
 pub const waypoint_count_max = 8;
 /// Hard limit on a distance asked of a query.
 pub const distance_query_max: i32 = 1 << 13;

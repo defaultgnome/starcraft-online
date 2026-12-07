@@ -96,6 +96,49 @@ export interface ValidateListInput {
   table_settings: TableSettings;
 }
 
+export interface MoveInput {
+  view: GameView;
+  move: Move;
+}
+
+export interface MoveCheck {
+  problem: MoveCheckProblem | null;
+  path: Point[];
+  length: number;
+}
+
+export interface Spot {
+  model: number;
+  at: Point | null;
+  in_coherency: boolean;
+}
+
+export interface MoveReachInput {
+  view: GameView;
+  reach: Reach;
+}
+
+export interface Shading {
+  first: Point;
+  step: number;
+  columns: number;
+  rows: number;
+  cells: string;
+}
+
+export interface UnitPairInput {
+  view: GameView;
+  a: number;
+  b: number;
+}
+
+export interface Measure {
+  distance: number;
+  model_a: number;
+  model_b: number;
+  engaged: boolean;
+}
+
 export type RulesVersion = "v2026_12";
 
 export type Phase = "movement" | "assault" | "combat" | "scoring";
@@ -261,6 +304,28 @@ export interface ListUnitLine {
   slots: number;
 }
 
+export interface Move {
+  unit: number;
+  leader: number;
+  to: Point;
+  waypoints: Point[] | null;
+  distance: number | null;
+  charge_targets: number[];
+}
+
+export type MoveCheckProblem = "end_illegal" | "no_way" | "blocked" | "too_far" | "target_not_engaged";
+
+export interface Point {
+  x: number;
+  y: number;
+}
+
+export interface Reach {
+  unit: number;
+  leader: number;
+  distance: number | null;
+}
+
 export interface Terrain {
   footprint: Point[];
   size: number;
@@ -276,11 +341,6 @@ export interface Model {
   position: Point;
   base: Base;
   damage: number;
-}
-
-export interface Point {
-  x: number;
-  y: number;
 }
 
 export type AbilityId = "a_13_flash_grenade_launcher" | "additional_supply_depots" | "adrenal_glands" | "adrenal_overload" | "advanced_medic_facilities" | "advanced_training" | "aftershock_rounds" | "anakh_sun" | "ancestral_wisdom" | "ancient_pride" | "ancillary_carapace" | "anti_armour_missile" | "ares_class_targeting_system" | "armed_and_ready" | "battle_preparation" | "biological_structure" | "blink" | "bloated_bile_ducts" | "bombard" | "bound_by_the_khala" | "bound_by_the_khala_reaction" | "brood_instinct" | "broodmother" | "burrow" | "burrow_ambush" | "carapace" | "charge" | "combat_shield" | "commander" | "commando_stimpack" | "comsat_station" | "concussive_shells" | "consume" | "coordinated_strike" | "corrosive_bile" | "corvid_reactor" | "creep_removal" | "creep_speed" | "creep_spread" | "crushing_grip" | "crystalline_alloy" | "daeuhl" | "dark_swarm" | "darkness_descends" | "debilitating_claws" | "debilitating_saliva" | "deep_tunnel" | "deploy_auto_turret" | "detection" | "devastating_charge" | "domineering_presence" | "excrete_creep" | "executors_will" | "explosive_shrapnel_shells" | "extended_claws" | "farsight" | "feedback" | "feral_rage" | "field_repair" | "for_the_ancients" | "force_field" | "force_wall" | "freedom_fighters" | "fury_of_the_nerazim" | "fury_unyielding" | "gestate_dark_swarm" | "ghost_visor" | "glial_reconstitution" | "go_go_go" | "grenades_frag" | "griffin_support" | "grooved_spines" | "ground_armor" | "ground_weapons" | "guardian_shell" | "guardian_shield" | "hallucination" | "head_shot" | "heavy_plating" | "hierarchs_stand" | "holo_decoy" | "hydriodic_bile" | "improved_barrier" | "indomitable" | "infantry_armor" | "infantry_weapons" | "infested_drop" | "instinctive_reaction" | "internal_tech_module" | "khalas_gift" | "khassar_de_templari" | "kinetic_foam" | "large" | "laser_targeting_systems" | "leap" | "leaping_strike" | "leg_enhancements" | "lets_have_a_blast" | "lie_in_wait" | "life_support" | "lightning_dash" | "living_glob_of_tissue" | "lunge" | "lurking" | "magrail_munitions" | "malevolent_matriarch" | "mark_for_death" | "mass_recall" | "medpack" | "metabolic_boost" | "might_of_the_nerazim" | "missile_attacks" | "mode_transformation" | "mutating_carapace" | "my_life_for_aiur" | "nasty_surprise" | "nerazim_farsight" | "omega_network" | "one_with_the_shadows" | "operational_efficiency" | "optical_flare" | "orders" | "our_duty_is_unending" | "our_minds_as_one" | "oversight_mode" | "path_of_shadows" | "personal_transport" | "phase" | "phase_prism" | "phase_reactor_suit" | "photon_overcharge" | "plague" | "plasma_shields" | "pneumatized_carapace" | "point_blank" | "poisonous_essence" | "potent_bile" | "pound_em_flat" | "precognition" | "predation" | "prophetic_vision" | "psi_lightning" | "psionic_gale" | "psionic_link" | "psionic_presence" | "psionic_storm" | "psionic_transfer" | "pylon_warp_in" | "quick_strikes" | "raiders_roll" | "rapid_burrowing" | "rapid_ingress" | "rapid_reinforcements" | "raptor_strain" | "ravager_morph" | "reactive_tissue" | "ready_for_dust_off" | "ready_for_pickup" | "regeneration" | "resonating_glaives" | "restoration" | "roachling_infestation" | "scanner_sweep" | "scourge_queen" | "seeker_missile" | "sentenced_to_death" | "shadow_strike" | "shaped_blast" | "shield_overcharge" | "shield_overcharge_reaction" | "slugthrower" | "smart_shells" | "solid_field_projectors" | "source_of_creep" | "spawn_creep_tumor" | "spawn_larva" | "spec_ops_armour" | "speed_on_creep" | "squadron" | "stabilizer_medpacks" | "stimpack" | "strap_in" | "strategic_recall" | "super_stimpack" | "suppression_shells" | "surveillance" | "tactical_retreat" | "tactical_stealth_suit" | "target_lock" | "telekinetic_push" | "terran_tenacity" | "timing_push" | "titan_killers" | "transfusion" | "tunnel_network" | "tunneling_claws" | "vehicle_plating" | "vehicle_weapons" | "veil_of_shadows" | "ventral_sacs" | "veteran_of_tarsonis" | "void_blink" | "void_prison" | "warp_conduit" | "warp_in" | "we_stand_as_one" | "weapons_of_the_firstborn" | "wild_mutation" | "zealous_charge" | "zealous_round" | "zerg_creep" | "zergling_reconstitution";
@@ -323,9 +383,13 @@ export type WasmResult<T> = { ok: T } | { failure: string };
 
 /**
  * Exports of engine.wasm. Pointers and lengths are byte offsets and counts in `memory`.
- * `apply`, `legalActions` and `validateList` take a JSON input written into memory from
- * `alloc` and return a result buffer: a little-endian u32 length N, then N bytes of JSON
+ * Every export but `alloc` and `free` takes a JSON input written into memory from
+ * `alloc` and returns a result buffer: a little-endian u32 length N, then N bytes of JSON
  * `WasmResult`. Free it with `free(ptr, 4 + N)`. They return 0 when out of memory.
+ *
+ * Coordinates and lengths are in 1/100 inch, x right and y down; a Model is named by its
+ * index in its Unit's `models`. A refused query is a `failure` with a message to show.
+ * The queries see all terrain as present and only Units with `deployed` true.
  */
 export interface EngineExports {
   memory: WebAssembly.Memory;
@@ -338,4 +402,30 @@ export interface EngineExports {
   legalActions(ptr: number, len: number): number;
   /** JSON `ValidateListInput` in, `WasmResult<ListReport>` out. */
   validateList(ptr: number, len: number): number;
+  /**
+   * Is this move of the Leading Model legal, and by which way. JSON `MoveInput` in,
+   * `WasmResult<MoveCheck>` out. `move.waypoints` (at most 8) null takes the shortest way,
+   * `move.distance` (at most 8192) null is the card's Speed, `move.charge_targets` empty is
+   * a Move, Run or Disengage. Not for a Deploy.
+   */
+  checkMove(ptr: number, len: number): number;
+  /**
+   * Where the rest of the Unit goes after a legal move: JSON `MoveInput` in,
+   * `WasmResult<Spot[]>` out. A Spot with `at` null has no legal place (a casualty).
+   */
+  placeFollowers(ptr: number, len: number): number;
+  /**
+   * The shading of a Move, Run or Disengage: JSON `MoveReachInput` in,
+   * `WasmResult<Shading>` out. `cells` holds `rows` rows of `columns` characters, '#' where
+   * the Leading Model's centre may end; cell (column, row) is centred on
+   * `first + step * (column, row)`. `reach.distance` is at most 3000, null the card's Speed.
+   */
+  moveReach(ptr: number, len: number): number;
+  /**
+   * Line of sight: JSON `UnitPairInput` in, `WasmResult<number[][]>` out. Entry i lists the
+   * Models of Unit `b` that Model i of Unit `a` sees. Range is not considered.
+   */
+  visibleModels(ptr: number, len: number): number;
+  /** Between two Units: JSON `UnitPairInput` in, `WasmResult<Measure>` out. */
+  measure(ptr: number, len: number): number;
 }
