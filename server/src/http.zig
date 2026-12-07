@@ -8,14 +8,16 @@ const App = @import("App.zig");
 const routes = @import("routes.zig");
 const static = @import("static.zig");
 const hub = @import("notify/hub.zig");
+const registry = @import("notify/registry.zig");
 const Allocator = std.mem.Allocator;
 const websocket = httpz.websocket;
 const log = std.log.scoped(.http);
 
 /// Soft limit, bytes: request bodies and WebSocket messages; bigger ones are refused.
 const message_size_max = 64 * 1024;
-/// Hard limit, seconds: one blocking write by httpz to a WebSocket.
-const socket_write_s_max = 1;
+/// Hard limit, ms: one blocking write by httpz to a WebSocket. A registry send may wait on it,
+/// so it is no longer than that send may take.
+const socket_write_ms_max = registry.send_ms_max;
 
 pub const Method = enum { GET, POST, PUT, DELETE };
 pub const Handler = *const fn (*App, *Exchange) anyerror!void;
@@ -167,7 +169,7 @@ pub const Socket = struct {
             .{ .base = text.ptr, .len = text.len },
         };
         // httpz's own writes, also under the lock, get the usual bound back.
-        defer setWriteTimeout(handle, socket_write_s_max * std.time.ms_per_s) catch {};
+        defer setWriteTimeout(handle, socket_write_ms_max) catch {};
         writeAll(connection.io, handle, &parts, deadline_ms) catch |err| {
             // Part of a frame may be out, which leaves the stream unusable.
             _ = std.c.shutdown(handle, std.c.SHUT.RDWR);
@@ -221,7 +223,7 @@ pub const Socket = struct {
     }
 
     fn setWriteTimeout(handle: std.posix.fd_t, duration_ms: i64) SendError!void {
-        const ms = std.math.clamp(duration_ms, 1, socket_write_s_max * std.time.ms_per_s);
+        const ms = std.math.clamp(duration_ms, 1, socket_write_ms_max);
         const timeout = std.mem.toBytes(std.posix.timeval{
             .sec = @intCast(@divTrunc(ms, std.time.ms_per_s)),
             .usec = @intCast(@rem(ms, std.time.ms_per_s) * std.time.us_per_ms),
@@ -379,7 +381,7 @@ const SocketClient = struct {
         // httpz's own writes (pongs, close frames) block under `connection.lock`, which
         // `Socket.send` also takes: this bounds how long they hold it.
         const handle = connection.stream.socket.handle;
-        try Socket.setWriteTimeout(handle, socket_write_s_max * std.time.ms_per_s);
+        try Socket.setWriteTimeout(handle, socket_write_ms_max);
         return .{
             .app = context.app,
             .user_id = context.user_id,
