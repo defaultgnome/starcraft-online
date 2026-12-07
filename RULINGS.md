@@ -327,3 +327,6 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
 - R-137: Do Summoned Units count against a wipeout (8.9.3) in the final Round? → Yes, on the
   battlefield or in Reserves: a wipeout is not the Final Score, which alone leaves them out
   (9.1.9), so they give no VP as Units still in Reserves. (since v2026_12)
+- R-138: Does Restoration need Line of Sight to the debuffed Unit? → Yes, as R-128 reads Life
+  Support: the friendly Unit Within range is the subject of the range and visibility check. (since
+  v2026_12)
