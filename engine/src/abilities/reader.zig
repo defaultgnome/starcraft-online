@@ -4,6 +4,7 @@
 
 const std = @import("std");
 const data = @import("data");
+const command = @import("../command.zig");
 const content = @import("../content.zig");
 const effect = @import("../effect.zig");
 const geometry = @import("../geometry.zig");
@@ -14,10 +15,13 @@ const supply = @import("../rules/supply.zig");
 const unit_file = @import("../unit.zig");
 const Event = @import("../event.zig").Event;
 const GameView = @import("../game_view.zig").GameView;
+const Rejection = @import("../rejection.zig").Rejection;
 const Unit = unit_file.Unit;
 
 /// Part 11, HIDDEN: seen only from this close, in 1/100 inch.
 const hidden_sight_distance = 400;
+/// Part 11, ON CREEP: how near a Creep Tumor or a Source of Creep, in 1/100 inch.
+const creep_distance = 600;
 
 pub const Reader = struct {
     view: *const GameView,
@@ -143,6 +147,102 @@ pub const Reader = struct {
         return reader.unit(id).activated_in == reader.view.phase;
     }
 
+    /// Part 11, ON CREEP: a Ground Zerg Unit within 6" of any Creep Tumor or any Model of a
+    /// Source of Creep, whoever's it is.
+    pub fn onCreep(reader: *const Reader, id: ids.UnitId) bool {
+        if (reader.profile(id).faction != .zerg or !reader.hasTag(id, .ground)) return false;
+        for (reader.view.tokens) |token| {
+            if (token.kind != .creep_tumor) continue;
+            if (reader.tokenWithin(id, token.id, creep_distance)) return true;
+        }
+        for (reader.view.units) |source| {
+            if (!reader.isSourceOfCreep(source.id)) continue;
+            if (reader.unitWithin(id, source.id, creep_distance)) return true;
+        }
+        return false;
+    }
+
+    /// The enemy Units on the battlefield nearest any Model of `from`, all that tie, by id
+    /// order. In the Reader's arena.
+    pub fn closestEnemies(reader: *const Reader, from: ids.UnitId) []const ids.UnitId {
+        var found: std.ArrayList(ids.UnitId) = .empty;
+        var nearest: u32 = std.math.maxInt(u32);
+        for (reader.view.units) |other| {
+            if (!other.onBattlefield() or !reader.isEnemy(from, other.id)) continue;
+            const distance = reader.distanceBetween(from, other.id) orelse continue;
+            if (distance > nearest) continue;
+            if (distance < nearest) found.clearRetainingCapacity();
+            nearest = distance;
+            found.append(reader.arena, other.id) catch @panic("reader: out of memory");
+        }
+        return found.items;
+    }
+
+    /// How many Models of `id` are within `distance` (1/100 inch) of any Model of `other`.
+    pub fn modelsWithin(
+        reader: *const Reader,
+        id: ids.UnitId,
+        other: ids.UnitId,
+        distance: i32,
+    ) u8 {
+        if (!reader.onBattlefield(id) or !reader.onBattlefield(other)) return 0;
+        var count: u8 = 0;
+        for (reader.unit(id).models) |from| {
+            for (reader.unit(other).models) |to| {
+                if (!geometry.circlesWithin(circleOf(from), circleOf(to), distance)) continue;
+                count += 1;
+                break;
+            }
+        }
+        return count;
+    }
+
+    /// Whether any Model of `id` is within `distance` of the token's edge (rules 7.3.1); false
+    /// when there is no such token.
+    pub fn tokenWithin(reader: *const Reader, id: ids.UnitId, token: u16, distance: i32) bool {
+        if (!reader.onBattlefield(id)) return false;
+        for (reader.view.tokens) |held| {
+            if (held.id != token) continue;
+            for (reader.unit(id).models) |model| {
+                if (geometry.circlesWithin(circleOf(model), held.circle, distance)) return true;
+            }
+        }
+        return false;
+    }
+
+    pub const TargetOptions = struct {
+        /// False when the ability's text waives it.
+        line_of_sight: bool = true,
+    };
+
+    /// Rules 10.1: why `user`'s ability cannot target `target`, or null. `range` is in 1/100
+    /// inch; null is no limit. A card has nowhere to measure or look from (FAQ), so it takes
+    /// no range; one that measures from a Unit passes that Unit.
+    pub fn targetRefusal(
+        reader: *const Reader,
+        user: command.AbilityOwner,
+        target: ids.UnitId,
+        range: ?i32,
+        options: TargetOptions,
+    ) ?Rejection {
+        if (!reader.onBattlefield(target)) return .target_illegal;
+        const from = switch (user) {
+            .unit => |id| id,
+            .card => {
+                std.debug.assert(range == null);
+                return null;
+            },
+        };
+        if (range) |distance| {
+            if (!reader.unitWithin(from, target, distance)) return .target_out_of_range;
+        }
+        // R-126: a HIDDEN friend too is seen only from 4".
+        if (options.line_of_sight and !reader.unitVisible(from, target)) {
+            return .target_not_visible;
+        }
+        return null;
+    }
+
     /// The view as a Board, built anew in the arena.
     pub fn loadBoard(reader: *const Reader) *const geometry.Board {
         return scene.load(reader.arena, reader.view) catch |failure| switch (failure) {
@@ -159,6 +259,25 @@ pub const Reader = struct {
         target: ids.UnitId,
     ) bool {
         return !reader.hasStatus(target, .hidden) or nearAny(board, eye, target);
+    }
+
+    fn isSourceOfCreep(reader: *const Reader, id: ids.UnitId) bool {
+        for (reader.profile(id).abilities) |printed| {
+            if (printed.id == .source_of_creep) return true;
+        }
+        return false;
+    }
+
+    /// The gap between the nearest two Models, rounded down; null with no Models to measure.
+    fn distanceBetween(reader: *const Reader, a: ids.UnitId, b: ids.UnitId) ?u32 {
+        var nearest: ?u32 = null;
+        for (reader.unit(a).models) |from| {
+            for (reader.unit(b).models) |to| {
+                const gap = geometry.edgeDistanceFloor(circleOf(from), circleOf(to));
+                nearest = @min(gap, nearest orelse gap);
+            }
+        }
+        return nearest;
     }
 
     fn sees(
@@ -187,6 +306,10 @@ fn nearAny(board: *const geometry.Board, eye: geometry.Body, target: ids.UnitId)
 
 pub fn circleOf(model: unit_file.Model) geometry.Circle {
     return .{ .centre = model.position, .radius = model.base.circle.radius };
+}
+
+test {
+    _ = @import("reader_test.zig");
 }
 
 test "a Reader over the fixture view answers who is whose and what they are" {

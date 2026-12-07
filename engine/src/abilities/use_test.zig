@@ -6,6 +6,7 @@ const data = @import("data");
 const abilities = @import("../abilities.zig");
 const command = @import("../command.zig");
 const content = @import("../content.zig");
+const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const redaction = @import("../view_redaction.zig");
 const use = @import("use.zig");
@@ -480,4 +481,54 @@ test "usableAbilities lists what is written, in its Phase, unused" {
     const used = strike(tank, &.{.{ .unit = friend }});
     try std.testing.expectEqual(null, try use.handleUse(&table.exec, used));
     try std.testing.expectEqual(0, (try usable.usableAbilities(arena, view, tank)).len);
+}
+
+test "a Use owns the option and path of its command" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    var waypoints = [_]geometry.Point{.{ .x = 100, .y = 200 }};
+    var followers = [_]geometry.Point{.{ .x = 300, .y = 400 }};
+    var sent = stim;
+    sent.option = 2;
+    sent.path = .{
+        .to = .{ .x = 500, .y = 600 },
+        .waypoints = &waypoints,
+        .followers = &followers,
+    };
+    const used = try use.useOf(arena.allocator(), 0, sent);
+    waypoints[0] = .{ .x = 0, .y = 0 };
+    followers[0] = .{ .x = 0, .y = 0 };
+    try std.testing.expectEqual(2, used.option);
+    try std.testing.expectEqual(500, used.path.?.to.x);
+    try std.testing.expectEqual(100, used.path.?.waypoints[0].x);
+    try std.testing.expectEqual(300, used.path.?.followers[0].x);
+}
+
+/// What `remembered` was last resumed with.
+var resumed_use: ?abilities.Use = null;
+
+fn remembering(_: data.AbilityId) abilities.Ability {
+    return .{ .kind = .active, .check = allow, .resolve = ask, .resume_ = remembered };
+}
+
+fn remembered(ctx: *Ctx, _: @import("ctx.zig").AbilityResolution, _: u8) Exec.Error!void {
+    resumed_use = ctx.use;
+}
+
+test "the option, path and resources paid are still there after a Choice" {
+    var table: Table = undefined;
+    try table.init();
+    defer table.deinit();
+    try table.turn(marines);
+    var sent = stim;
+    sent.option = 1;
+    sent.path = .{ .to = .{ .x = 500, .y = 600 } };
+    var used = try use.useOf(table.exec.arena, 0, sent);
+    used.paid = 2;
+    const refused = try use.payAndResolve(remembering(.stimpack), &table.exec, used, marines, &.{});
+    try std.testing.expectEqual(null, refused);
+    try std.testing.expectEqual(null, try use.chooseWith(remembering, &table.exec, 0, 0));
+    try std.testing.expectEqual(1, resumed_use.?.option);
+    try std.testing.expectEqual(600, resumed_use.?.path.?.to.y);
+    try std.testing.expectEqual(2, resumed_use.?.paid);
 }

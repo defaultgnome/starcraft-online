@@ -12,6 +12,7 @@ const keywords = @import("keywords.zig");
 const limits = geometry.limits;
 const loadout = @import("../rules/loadout.zig");
 const sequence = @import("sequence.zig");
+const disengagePenalty = @import("../rules/penalty.zig").disengagePenalty;
 const Event = @import("../event.zig").Event;
 const GameView = @import("../game_view.zig").GameView;
 const Reader = @import("../abilities/reader.zig").Reader;
@@ -65,7 +66,7 @@ pub fn aim(
     const carried = loadoutOf(reader, attacker);
     if (weapon >= carried.count) return .{ .refused = .not_eligible_now };
     const slot = &carried.weapons[weapon];
-    if (weaponRefusal(reader.unit(attacker), slot)) |why| return .{ .refused = why };
+    if (weaponRefusal(reader, attacker, slot)) |why| return .{ .refused = why };
     const models = unfiredModels(reader.unit(attacker), &carried, slot);
     if (models == 0) return .{ .refused = .weapon_already_fired };
     if (!targetable(reader, attacker, slot, target)) return .{ .refused = .target_illegal };
@@ -143,12 +144,16 @@ const Sight = struct {
 };
 
 /// What forbids the weapon whatever it is aimed at.
-fn weaponRefusal(unit: *const Unit, slot: *const loadout.WeaponSlot) ?Rejection {
+fn weaponRefusal(
+    reader: *const Reader,
+    attacker: ids.UnitId,
+    slot: *const loadout.WeaponSlot,
+) ?Rejection {
     if (slot.weapon.phase != .assault) return .weapon_wrong_phase;
+    const unit = reader.unit(attacker);
     // 8.5.4 and Part 11, BURROWED.
-    if (!unit.onBattlefield() or unit.disengage_penalty or unit.statuses.burrowed) {
-        return .not_eligible_now;
-    }
+    const barred = disengagePenalty(reader, attacker) or unit.statuses.burrowed;
+    if (!unit.onBattlefield() or barred) return .not_eligible_now;
     if (slot.carriers == 0) return .not_eligible_now;
     var siege_weapon = false;
     for (slot.weapon.keywords) |keyword| {

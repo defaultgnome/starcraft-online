@@ -1,7 +1,7 @@
 //! Ability behaviour is code (ADR-0001). Each `AbilityId` is implemented by the declaration of
 //! the same name in exactly one file: `common.zig` when cards of several Factions name it, else
-//! its Faction's file. A missing or doubled one is a compile error, as is one whose kind is not
-//! the one its card prints.
+//! a batch file of its Faction. A missing or doubled one is a compile error, as is one whose
+//! kind is not the one its card prints.
 
 const std = @import("std");
 const data = @import("data");
@@ -21,9 +21,26 @@ const TriggerKind = trigger_file.TriggerKind;
 
 const ability_files = .{
     @import("abilities/common.zig"),
-    @import("abilities/terran.zig"),
-    @import("abilities/zerg.zig"),
-    @import("abilities/protoss.zig"),
+    @import("abilities/terran/t1.zig"),
+    @import("abilities/terran/t2a.zig"),
+    @import("abilities/terran/t2b.zig"),
+    @import("abilities/terran/t3.zig"),
+    @import("abilities/terran/t4.zig"),
+    @import("abilities/terran/t5.zig"),
+    @import("abilities/zerg/z1.zig"),
+    @import("abilities/zerg/z2.zig"),
+    @import("abilities/zerg/z3.zig"),
+    @import("abilities/zerg/z4.zig"),
+    @import("abilities/zerg/z5.zig"),
+    @import("abilities/zerg/z6.zig"),
+    @import("abilities/zerg/z7.zig"),
+    @import("abilities/protoss/p1.zig"),
+    @import("abilities/protoss/p2a.zig"),
+    @import("abilities/protoss/p2b.zig"),
+    @import("abilities/protoss/p3.zig"),
+    @import("abilities/protoss/p4.zig"),
+    @import("abilities/protoss/p5.zig"),
+    @import("abilities/protoss/p6.zig"),
 };
 
 /// Rules 2.7 ability types, and what the engine calls on each.
@@ -48,6 +65,16 @@ pub const Ability = struct {
     /// A passive's answers about its owner, and the meaning of any Effect whose `source` is this
     /// ability, on whatever Unit carries it.
     answer: ?*const fn (reader: *const Reader, holder: Holder, question: *Question) void = null,
+    /// A passive or Effect that also answers about Units other than its own.
+    aura: bool = false,
+    /// A variable cost: the resources this use pays. Null is the printed cost.
+    cost: ?*const fn (reader: *const Reader, use: Use) u8 = null,
+    /// Called when an `ability_input` Decision the ability pushed is answered.
+    resume_input: ?*const fn (
+        ctx: *Ctx,
+        waiting: AbilityResolution,
+        answer: command.Command.AbilityInput,
+    ) Exec.Error!void = null,
 
     pub const Kind = data.AbilityText.Kind;
 
@@ -90,6 +117,10 @@ pub const Use = struct {
     trigger: ?Trigger = null,
     /// Resources paid for a variable cost.
     paid: u8 = 0,
+    /// Which of a modal ability's choices.
+    option: u8 = 0,
+    /// Where the ability sets Models, when the command says.
+    path: ?command.LeaderPath = null,
 };
 
 pub fn ability(id: data.AbilityId) Ability {

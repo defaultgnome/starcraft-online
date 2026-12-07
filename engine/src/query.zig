@@ -16,6 +16,8 @@ const shading = @import("query/shading.zig");
 const tally = @import("query/tally.zig");
 const targets = @import("query/targets.zig");
 const units = @import("query/units.zig");
+const Reader = @import("abilities/reader.zig").Reader;
+const disengagePenalty = @import("rules/penalty.zig").disengagePenalty;
 
 pub const Error = moving.Error;
 pub const Move = moving.Move;
@@ -45,6 +47,9 @@ pub fn legalActions(view: *const GameView, unit_id: ids.UnitId) []const action.A
     const unit = view.findUnit(unit_id) orelse return &.{};
     const top = view.decisionTop() orelse return &.{};
     if (unit.destroyed or top.player() != unit.owner) return &.{};
+    // The penalty is read from the Unit and its Effects; nothing is allocated.
+    const reader: Reader = .{ .view = view, .arena = .failing };
+    const penalised = disengagePenalty(&reader, unit_id);
     switch (top) {
         .activation => if (!activating.unitMayActivate(view, unit_id)) return &.{},
         .unit_turn => |turn| {
@@ -52,7 +57,7 @@ pub fn legalActions(view: *const GameView, unit_id: ids.UnitId) []const action.A
             switch (turn.stage) {
                 .before_action => {},
                 // Only a Ranged Attack takes several commands.
-                .in_action => return batchActions(view.phase, unit.disengage_penalty),
+                .in_action => return batchActions(view.phase, penalised),
                 .after_action => return &.{},
             }
         },
@@ -65,7 +70,7 @@ pub fn legalActions(view: *const GameView, unit_id: ids.UnitId) []const action.A
     }
     if (view.phase != .assault) return action.actionsInPhase(view.phase);
     const extra = if (unit.onBattlefield()) mission_action.offered(view, unit_id) else null;
-    return assaultActions(unit.disengage_penalty, extra);
+    return assaultActions(penalised, extra);
 }
 
 fn assaultActions(

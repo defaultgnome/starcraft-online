@@ -11,6 +11,7 @@ const movement = @import("../actions/movement.zig");
 const charge = @import("../actions/charge.zig");
 const casualties = @import("../attack/casualties.zig");
 const reactions = @import("../reactions.zig");
+const input = @import("../abilities/input.zig");
 const Command = @import("../command.zig").Command;
 const Decision = @import("../decision.zig").Decision;
 const Exec = @import("../exec.zig").Exec;
@@ -26,13 +27,8 @@ pub fn handleTimeout(exec: *Exec, player: ids.PlayerId) Exec.Error!?Rejection {
         .draft_pick => draft.handlePick(exec, player, 0),
         .charge_move => charge.moveDefault(exec, player),
         .casualties => |asked| casualties.handleRemove(exec, player, asked.default),
-        .ability_input => decline(exec),
+        .ability_input => input.handleTimeout(exec),
     };
-}
-
-fn decline(exec: *Exec) Exec.Error!?Rejection {
-    try exec.popDecision();
-    return null;
 }
 
 /// R-062: Pass, or in the Combat Phase the eligible Unit with the lowest id attacks.
