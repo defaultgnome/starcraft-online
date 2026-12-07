@@ -330,3 +330,10 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
 - R-138: Does Restoration need Line of Sight to the debuffed Unit? → Yes, as R-128 reads Life
   Support: the friendly Unit Within range is the subject of the range and visibility check. (since
   v2026_12)
+- R-146: What is "the first Ranged Attack" targeting a Unit this Round (Lurking)? → Every Batch of
+  the attack of the first Unit to resolve a Ranged Attack on it in the Assault Phase, counted
+  whether or not it had Stationary Status then. (since v2026_12)
+- R-147: Who gets Speed on Creep, which names the "active" Unit? → A Friendly Zerg Unit ON CREEP,
+  except while another Unit is taking its turn. (since v2026_12)
+- R-148: Whose Creep Tumor tokens does Living Glob of Tissue cover? → Those of the player holding
+  the Creep Card that prints it, from when each is set. (since v2026_12)

@@ -768,6 +768,7 @@ fn evadeTarget(reader: *const Reader, resolution: *const AttackResolution) Exec.
         .anti_evade = pool.anti_evade,
         .modifier = pool.guard.evade_modifier,
         .fixed = pool.guard.evade_fixed,
+        .kind = attack.kind,
     });
 }
 

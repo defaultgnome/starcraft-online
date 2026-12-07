@@ -33,6 +33,7 @@ pub const Roll = struct {
     /// From abilities answering this attack's windows.
     modifier: i8 = 0,
     fixed: ?u8 = null,
+    kind: ?characteristics.AttackKind = null,
 };
 
 pub fn granted(reader: *const Reader, attack: Attack) bool {
@@ -87,6 +88,7 @@ pub fn targetNumberWith(comptime lookup: Lookup, reader: *const Reader, roll: Ro
     var question: characteristics.Question = .{ .evade_roll = .{
         .defender = roll.defender,
         .attacker = roll.attacker,
+        .attack_kind = roll.kind,
     } };
     characteristics.askWith(lookup, reader, roll.defender, &question);
     const asked = question.evade_roll;
