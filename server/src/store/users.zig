@@ -91,6 +91,67 @@ pub fn publicUser(store: *Store, arena: Allocator, id: api.UserId) !api.PublicUs
     };
 }
 
+/// `error.Constraint`: the username is taken.
+pub fn updateProfile(
+    store: *Store,
+    id: api.UserId,
+    username: []const u8,
+    icon_id: u16,
+    settings_json: []const u8,
+) sqlite.Error!void {
+    store.lock();
+    defer store.unlock();
+    const statement = try store.db.prepare(
+        "UPDATE users SET username = ?2, icon_id = ?3, settings_json = ?4 WHERE id = ?1",
+    );
+    defer statement.deinit();
+    try statement.bind(.{ id, username, icon_id, settings_json });
+    // An UPDATE returns no row.
+    _ = try statement.step();
+}
+
+pub fn setPasswordHash(store: *Store, id: api.UserId, password_hash: []const u8) !void {
+    store.lock();
+    defer store.unlock();
+    const statement = try store.db.prepare("UPDATE users SET password_hash = ?2 WHERE id = ?1");
+    defer statement.deinit();
+    try statement.bind(.{ id, password_hash });
+    // An UPDATE returns no row.
+    _ = try statement.step();
+}
+
+/// Wipes the account in one transaction (ARCHITECTURE §11). The row and username stay for
+/// finished games, so the name is reserved. No game can be unfinished yet; conceding them
+/// belongs here once rooms exist.
+pub fn deleteAccount(store: *Store, id: api.UserId, now_s: u32) sqlite.Error!void {
+    store.lock();
+    defer store.unlock();
+    try store.db.begin();
+    errdefer store.db.rollback();
+    const wipes = [_][]const u8{
+        "DELETE FROM sessions WHERE user_id = ?1",
+        "DELETE FROM lists WHERE user_id = ?1",
+        "DELETE FROM achievements WHERE user_id = ?1",
+        "DELETE FROM email_tokens WHERE user_id = ?1",
+        "UPDATE chat_messages SET text = '[deleted]' WHERE user_id = ?1",
+    };
+    for (wipes) |sql| {
+        const statement = try store.db.prepare(sql);
+        defer statement.deinit();
+        try statement.bind(.{id});
+        _ = try statement.step();
+    }
+    const statement = try store.db.prepare(
+        \\UPDATE users SET email = NULL, email_verified_at = NULL, password_hash = NULL,
+        \\  discord_id = NULL, settings_json = '{}', icon_id = 0, deleted_at = ?2
+        \\WHERE id = ?1
+    );
+    defer statement.deinit();
+    try statement.bind(.{ id, now_s });
+    _ = try statement.step();
+    try store.db.commit();
+}
+
 fn readRow(statement: sqlite.Statement, arena: Allocator) !?UserRow {
     if (!try statement.step()) return null;
     return .{
@@ -146,4 +207,44 @@ test "a deleted account is anonymous and cannot sign in" {
     try std.testing.expect(user.deleted);
     try std.testing.expectEqualStrings("Deleted account", user.username);
     try std.testing.expectEqual(null, try findByLogin(&store, arena.allocator(), "Mira"));
+}
+
+test "deleting an account wipes its data and keeps the name reserved" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    var store = try Store.open(std.testing.io, ":memory:");
+    defer store.close();
+    const id = try insert(&store, .{
+        .username = "Mira",
+        .email = "mira@example.com",
+        .password_hash = "hash",
+        .discord_id = "1",
+    }, 0);
+    try updateProfile(&store, id, "Mira", 3, "{\"reduced_motion\":true}");
+    try store.db.exec(
+        \\INSERT INTO sessions VALUES (x'00', 1, 0, 9);
+        \\INSERT INTO lists VALUES (1, 1, 'a', 'terran', 'skirmish', '{}', 0, 0);
+        \\INSERT INTO achievements (user_id, achievement_id) VALUES (1, 'a');
+        \\INSERT INTO email_tokens VALUES (x'00', 1, 'verify', 'mira@example.com', 9, NULL);
+        \\INSERT INTO chat_messages VALUES (1, 'lobby', 1, 'hello', 0);
+    );
+    try deleteAccount(&store, id, 7);
+    const row = (try findById(&store, arena.allocator(), id)).?;
+    try std.testing.expectEqual(null, row.email);
+    try std.testing.expectEqual(null, row.password_hash);
+    try std.testing.expectEqual(null, row.discord_id);
+    try std.testing.expectEqualStrings("{}", row.settings_json);
+    try std.testing.expectEqual(@as(u16, 0), row.icon_id);
+    try std.testing.expectEqual(@as(?u32, 7), row.deleted_at_s);
+    const statement = try store.db.prepare(
+        \\SELECT (SELECT count(*) FROM sessions) + (SELECT count(*) FROM lists)
+        \\  + (SELECT count(*) FROM achievements) + (SELECT count(*) FROM email_tokens),
+        \\  (SELECT text FROM chat_messages)
+    );
+    defer statement.deinit();
+    try std.testing.expect(try statement.step());
+    try std.testing.expectEqual(@as(u32, 0), try statement.columnInt(u32, 0));
+    const chat = try statement.columnText(arena.allocator(), 1);
+    try std.testing.expectEqualStrings("[deleted]", chat);
+    try std.testing.expectError(error.Constraint, insert(&store, .{ .username = "mira" }, 8));
 }
