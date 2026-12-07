@@ -10,7 +10,7 @@ import { ErrorState, Spinner } from "../ui/states";
 import { SvgDefs } from "../ui/SvgDefs";
 import { Toaster } from "../ui/Toaster";
 import { ConnectionBanner } from "./ConnectionBanner";
-import { chromeFor, headerFor, isPublic, redirectFor } from "./guard";
+import { chromeFor, headerFor, isPublic, next_key, redirectFor } from "./guard";
 import { Header } from "./Header";
 import { TabBar } from "./TabBar";
 
@@ -56,7 +56,15 @@ function useGuard() {
   const redirect = createMemo(() => {
     if (session.pending() || session.failed()) return null;
     const signed_in = session.user() !== null;
-    const to = redirectFor(location.pathname, location.search, signed_in, signOutMark.get());
+    const to = redirectFor(
+      location.pathname,
+      location.search,
+      signed_in,
+      signOutMark.get(),
+      sessionStorage.getItem(next_key),
+    );
+    // Used, or overtaken by another way in.
+    if (signed_in && location.pathname !== "/") sessionStorage.removeItem(next_key);
     if (signed_in || isPublic(location.pathname)) signOutMark.set(false);
     return to;
   });

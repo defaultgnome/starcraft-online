@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { ApiError } from "../../data/errors";
-import { discordFailure, fieldError, formError, linkFailure } from "./auth-errors";
+import { discordFailure, fieldError, formError, linkNotice } from "./auth-errors";
 
 const taken = new ApiError(409, "conflict", "That name is taken.", "username");
 
@@ -26,12 +26,11 @@ describe("discordFailure", () => {
   });
 });
 
-describe("linkFailure", () => {
-  test("words a failed link, never echoing the URL", () => {
-    expect(linkFailure("?failure=conflict")).toBe(
-      "That Discord account is linked to another player.",
-    );
-    expect(linkFailure("?failure=<b>hi")).toBe("Linking Discord failed. Try again.");
-    expect(linkFailure("?discord=linked")).toBeNull();
+describe("linkNotice", () => {
+  test("words what came back, never echoing the URL", () => {
+    expect(linkNotice("?failure=conflict")?.message).toContain("another player");
+    expect(linkNotice("?failure=<b>hi")?.message).toBe("Linking Discord failed. Try again.");
+    expect(linkNotice("?discord=linked")).toEqual({ message: "Discord linked.", kind: "ok" });
+    expect(linkNotice("")).toBeNull();
   });
 });

@@ -1,11 +1,11 @@
-import { useLocation } from "@solidjs/router";
-import { createSignal, Show } from "solid-js";
+import { useLocation, useNavigate } from "@solidjs/router";
+import { createEffect, createSignal, Show } from "solid-js";
 import { useUnlinkDiscord } from "../../data/mutations";
 import type { Me } from "../../gen/api";
 import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
-import { linkFailure } from "../auth/auth-errors";
-import { FormError } from "../auth/parts";
+import { toast } from "../../ui/toast";
+import { linkNotice } from "../auth/auth-errors";
 import { DeleteAccount } from "./DeleteAccount";
 import { Identity } from "./Identity";
 import { PasswordForm } from "./PasswordForm";
@@ -17,6 +17,17 @@ export default function Account(props: { me: Me }) {
   const [changing_password, setChangingPassword] = createSignal(false);
   const [deleting, setDeleting] = createSignal(false);
   const location = useLocation();
+  const navigate = useNavigate();
+  // What the Discord round trip came back with: said once, then out of the address bar.
+  createEffect(
+    () => location.search,
+    (search) => {
+      const notice = linkNotice(search);
+      if (!notice) return;
+      toast(notice.message, notice.kind);
+      navigate(location.pathname, { replace: true });
+    },
+  );
   return (
     <>
       <Identity me={props.me} />
@@ -25,20 +36,18 @@ export default function Account(props: { me: Me }) {
         description={
           props.me.has_password
             ? "Changing it signs out your other devices."
-            : "You sign in with Discord. “Forgot password” sets one."
+            : "You sign in with Discord. Set one to sign in without it."
         }
       >
-        <Button
-          small
-          class={action_class}
-          disabled={!props.me.has_password}
-          onClick={() => setChangingPassword((open) => !open)}
-        >
+        <Button small class={action_class} onClick={() => setChangingPassword((open) => !open)}>
           Change
         </Button>
       </Row>
       <Show when={changing_password()}>
-        <PasswordForm onDone={() => setChangingPassword(false)} />
+        <PasswordForm
+          hasPassword={props.me.has_password}
+          onDone={() => setChangingPassword(false)}
+        />
       </Show>
       <Row
         title="Discord"
@@ -46,7 +55,6 @@ export default function Account(props: { me: Me }) {
       >
         <DiscordButton me={props.me} />
       </Row>
-      <FormError message={linkFailure(location.search)} />
       <Row
         title="Delete account"
         titleClass="p2 !text-[var(--tl)]"
