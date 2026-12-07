@@ -4,15 +4,14 @@
 const std = @import("std");
 const data = @import("data");
 const abilities = @import("../../abilities.zig");
-const geometry = @import("../../geometry.zig");
 const ids = @import("../../ids.zig");
+const missions = @import("../../missions.zig");
 const Ability = abilities.Ability;
 const Ctx = @import("../ctx.zig").Ctx;
 const Exec = @import("../../exec.zig").Exec;
 const Question = @import("../../rules/characteristics.zig").Question;
 const Reader = @import("../reader.zig").Reader;
 const Rejection = @import("../../rejection.zig").Rejection;
-const circleOf = @import("../reader.zig").circleOf;
 
 /// How near the spotter a target must be for Coordinated Strike, in 1/100 inch.
 const coordinated_strike_distance = 800;
@@ -28,8 +27,6 @@ const field_repair_heal = 2;
 const medic_distance = 400;
 /// In 1/100 inch.
 const slugthrower_distance = 800;
-/// In 1/100 inch.
-const veteran_of_tarsonis_distance = 300;
 /// BUFF Speed (2) and PRECISION (2).
 const super_stimpack_value = 2;
 
@@ -92,8 +89,11 @@ pub const suppression_shells: Ability = .{
     .eligible = shellsEligible,
     .resolve = suppressionShellsResolve,
 };
-/// Not written: `use_test.zig` counts the Terran Armed Forces card's abilities as unwritten.
-pub const terran_tenacity = Ability.todo(.active);
+pub const terran_tenacity: Ability = .{
+    .kind = .active,
+    .check = terranTenacityCheck,
+    .resolve = terranTenacityResolve,
+};
 pub const veteran_of_tarsonis: Ability = .{ .kind = .passive, .answer = veteranOfTarsonisAnswer };
 
 /// An enemy charges the Marauders, or a friend Within 8" that they see (FAQ). Concussive and
@@ -204,7 +204,7 @@ fn medpackResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
     try ctx.heal(friend, medicCount(&ctx.reader, use.owner.unit, friend));
 }
 
-/// "Suffers Damage Within 4 inches" selects nothing, so no Line of Sight is asked (FAQ).
+/// Another friendly Biological Unit Within 4" that the Medics see takes Damage.
 fn lifeSupportEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
     const medics = switch (occasion.owner) {
         .unit => |id| id,
@@ -213,7 +213,9 @@ fn lifeSupportEligible(reader: *const Reader, occasion: abilities.Occasion) bool
     const hurt = occasion.trigger.damage_total.unit;
     if (hurt == medics or reader.isEnemy(medics, hurt)) return false;
     if (!reader.hasTag(hurt, .biological)) return false;
-    return reader.unitWithin(medics, hurt, medic_distance);
+    if (!reader.unitWithin(medics, hurt, medic_distance)) return false;
+    // R-128
+    return reader.unitVisible(medics, hurt);
 }
 
 /// FAQ: it comes off the Total Damage, so Damage the Unit already had can go too.
@@ -257,6 +259,15 @@ fn superStimpackAnswer(_: *const Reader, holder: abilities.Holder, question: *Qu
     }
 }
 
+fn terranTenacityCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
+    if (reader.view.first_player_locked) return .not_eligible_now;
+    return noTargetsCheck(reader, use);
+}
+
+fn terranTenacityResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+    try ctx.claimFirstPlayer(use.player, true);
+}
+
 fn slugthrowerAnswer(reader: *const Reader, holder: abilities.Holder, question: *Question) void {
     const marines = holderUnit(holder) orelse return;
     const weapon = switch (question.*) {
@@ -283,22 +294,12 @@ fn veteranOfTarsonisAnswer(
 ) void {
     const marauders = holderUnit(holder) orelse return;
     if (question.* != .armour) return;
-    if (!nearMarker(reader, marauders, veteran_of_tarsonis_distance)) return;
-    question.armour.addModifier(1);
-}
-
-fn nearMarker(reader: *const Reader, unit: ids.UnitId, distance: i32) bool {
+    const board = reader.loadBoard();
     for (reader.view.markers) |marker| {
         if (!marker.on_battlefield) continue;
-        const circle: geometry.Circle = .{
-            .centre = marker.position,
-            .radius = geometry.limits.marker_radius,
-        };
-        for (reader.unit(unit).models) |model| {
-            if (geometry.circlesWithin(circleOf(model), circle, distance)) return true;
-        }
+        if (!missions.nearMarker(board, marauders, marker.position)) continue;
+        return question.armour.addModifier(1);
     }
-    return false;
 }
 
 /// The Unit whose passive is asked.

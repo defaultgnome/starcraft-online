@@ -147,8 +147,12 @@ const Shot = struct {
 };
 
 /// A Marine's two shots, both getting through, at a Marauder that already carries 1 Damage.
-fn shoot(medic_upgrades: []const data.UpgradeId, react: bool) !Shot {
-    var s = GameScenario.init(open_ground);
+fn shoot(
+    map: engine.Battlefield,
+    medic_upgrades: []const data.UpgradeId,
+    react: bool,
+) !Shot {
+    var s = GameScenario.init(map);
     defer s.deinit();
     const marines = try put(&s, 0, .marine, &.{at(1000, 1150)}, &.{});
     const friends = try put(&s, 1, .marauder, &.{at(1700, 1150)}, &.{});
@@ -183,13 +187,48 @@ fn shoot(medic_upgrades: []const data.UpgradeId, react: bool) !Shot {
 }
 
 test "Life Support: 1 less Total Damage per Medic within 4 inches, old Damage included (FAQ)" {
-    const declined = try shoot(&.{}, false);
+    const declined = try shoot(open_ground, &.{}, false);
     try expect(declined.offered);
     try expectEqual(3, declined.damage);
-    const supported = try shoot(&.{}, true);
+    const supported = try shoot(open_ground, &.{}, true);
     try expectEqual(1, supported.damage);
-    const stabilized = try shoot(&.{.stabilizer_medpacks}, true);
+    const stabilized = try shoot(open_ground, &.{.stabilizer_medpacks}, true);
     try expectEqual(0, stabilized.damage);
+}
+
+test "R-128 Life Support needs Line of Sight to the damaged friend" {
+    // Between the Marauder and the Medics.
+    const wall: []const Point = &.{ at(1790, 800), at(1810, 800), at(1810, 1500), at(1790, 1500) };
+    var map = open_ground;
+    map.terrain = &.{.{ .kind = .wall, .size = 3, .footprint = wall }};
+    const unseen = try shoot(map, &.{}, true);
+    try expect(!unseen.offered);
+    try expectEqual(3, unseen.damage);
+}
+
+test "Terran Tenacity: claims the First Player Marker and locks it, once per Game" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const marines = try put(&s, 1, .marine, &.{at(1000, 1000)}, &.{});
+    try deal(&s, 1, .factory);
+    try movementTurn(&s, 1);
+
+    try expect((try s.command(1, useCard(marines, 0, .terran_tenacity))) == .accepted);
+    try expectEqual(1, s.state.public.first_player);
+    try expect(s.state.public.first_player_locked);
+    try expect(s.state.public.players[1].cards[0].used_game);
+}
+
+test "Terran Tenacity: refused while the First Player Marker is locked" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const marines = try put(&s, 1, .marine, &.{at(1000, 1000)}, &.{});
+    try deal(&s, 1, .factory);
+    try movementTurn(&s, 1);
+    try s.apply(.{ .first_player_set = .{ .player = 0, .locked = true } });
+
+    const refused = try s.command(1, useCard(marines, 0, .terran_tenacity));
+    try expectEqual(.not_eligible_now, refused.rejected);
 }
 
 test "Mode Transformation: gains SIEGE MODE and Size 3, later loses it" {

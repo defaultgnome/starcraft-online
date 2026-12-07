@@ -288,3 +288,6 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
 - R-127: Are Units a card sets without SUMMON (Rapid Ingress, Griffin, Auto-Turret, Pylon, Omega
   Worm) Summoned Units? → Yes (9.1.9), with an Activation Marker this Phase, but they do not
   "activate after their parent". (since v2026_12)
+- R-128: Does Life Support need Line of Sight to the damaged Unit? → Yes, as the FAQ reads
+  Concussive Shells: the friendly Unit Within range is the subject of the range and visibility
+  check. (since v2026_12)
