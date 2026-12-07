@@ -8,8 +8,8 @@ The ids (A1, C2, …) are stable: `ARCHITECTURE.md` and the ADRs cite them. Chan
 
 ## Who and what
 
-- A web app where players build army lists and play full games of *StarCraft: Tabletop Miniature Game* against each other, with a rules engine enforcing every rule. Feature source: [`site-document.docx`](site-document.docx).
-- **Everything in the site document is v1.** v1 ships the full, current game.
+- A web app where players build army lists and play full games of *StarCraft: Tabletop Miniature Game* against each other, with a rules engine enforcing every rule. Feature source: [`PITCH.md`](PITCH.md).
+- **Everything in the pitch is v1.** v1 ships the full, current game.
 - **Audience:** friends and the local community; might expand later. Expected 10–50 players in the first 3 months (A4).
 - **Team:** two people. The lead engineer (senior web engineer, some Zig) and the product/game lead (about 40 hours a week, A3).
 - **No date:** ship when it's good (A2).
@@ -44,7 +44,7 @@ The ids (A1, C2, …) are stable: `ARCHITECTURE.md` and the ADRs cite them. Chan
 
 ## D. The board and maps
 
-- **D1.** Models of other units, friendly ones included, are obstacles (gap rules apply). Models of the same unit can pass through each other. (The site document's "move through allied units" is wrong.)
+- **D1.** Models of other units, friendly ones included, are obstacles (gap rules apply). Models of the same unit can pass through each other. (The pitch's "move through allied units" is wrong.)
 - **D2.** We design our own fixed maps.
 - **D3.** 1–3 maps in v1.
 - **D4.** Anyone can measure anything at any time with the ruler tool.

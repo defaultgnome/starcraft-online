@@ -13,7 +13,7 @@ Status: **agreed baseline, v0.2** (2026-12-07). Change this file when a decision
 
 A web app where players build army lists and play full games of *StarCraft: Tabletop Miniature Game* against each other, with a complete rules engine enforcing every rule. Nothing to install. **Desktop, tablet and phone, game included.**
 
-Feature scope (from the site document): accounts (password + email, or Discord), player icons and achievements, list builder with legality checks, matchmaking and open tables, the full game (map, deployment, missions, 5 rounds × 4 phases, alternating activation), save and resume, replays, chat, and helpers (move-range highlight, auto-coherency, LoS toggle, dice-count preview, ruler).
+Feature scope (from the pitch, [`docs/product/PITCH.md`](docs/product/PITCH.md)): accounts (password + email, or Discord), player icons and achievements, list builder with legality checks, matchmaking and open tables, the full game (map, deployment, missions, 5 rounds × 4 phases, alternating activation), save and resume, replays, chat, and helpers (move-range highlight, auto-coherency, LoS toggle, dice-count preview, ruler).
 
 Product answers that shape the engine:
 - **The engine is final:** no undo, no overrides, no take-backs after Confirm (C1, C2). Rule bugs are fixed in the next rules version.
