@@ -30,8 +30,9 @@ export function timerLabel(clock_minutes: number | null): string {
 
 export const resourcesLabel = (minerals: number): string => `${minerals / 1000}K`;
 
-export function withMinerals(settings: TableSettings, minerals_limit: number): TableSettings {
-  return { ...settings, minerals_limit, scale: minerals_limit <= 1000 ? "skirmish" : "standard" };
+export function mineralsChange(minerals_limit: number) {
+  const scale: TableSettings["scale"] = minerals_limit <= 1000 ? "skirmish" : "standard";
+  return { minerals_limit, scale };
 }
 
 export function parseWhole(text: string, [min, max]: readonly [number, number]): number | null {

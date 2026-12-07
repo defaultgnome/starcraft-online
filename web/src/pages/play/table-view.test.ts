@@ -4,13 +4,13 @@ import {
   default_settings,
   inviteQuery,
   matchTables,
+  mineralsChange,
   parseInvite,
   parseWhole,
   resourcesLabel,
   startHint,
   tableOf,
   timerChoice,
-  withMinerals,
 } from "./table-view";
 
 function table(id: number, name: string, guest_id: number | null = null): Table {
@@ -51,8 +51,8 @@ describe("table view", () => {
   });
 
   it("derives the scale from the minerals limit", () => {
-    expect(withMinerals(default_settings, 1000).scale).toBe("skirmish");
-    expect(withMinerals(default_settings, 1500).scale).toBe("standard");
+    expect(mineralsChange(1000).scale).toBe("skirmish");
+    expect(mineralsChange(1500).scale).toBe("standard");
   });
 
   it("accepts only whole numbers in range", () => {

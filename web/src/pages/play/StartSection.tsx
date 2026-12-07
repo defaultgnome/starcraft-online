@@ -1,0 +1,53 @@
+import { useNavigate } from "@solidjs/router";
+import { Show } from "solid-js";
+import { useStartTable } from "../../data/mutations";
+import type { Table } from "../../gen/api";
+import { paths } from "../../router";
+import { Button } from "../../ui/Button";
+import { startHint } from "./table-view";
+
+const CTA = "!h-14 w-full !text-[17px]";
+
+/** Opens the draft, then starts the game. */
+export function StartSection(props: {
+  table: Table | null;
+  hosting: boolean;
+  opening: boolean;
+  onOpen: () => void;
+}) {
+  const navigate = useNavigate();
+  const start = useStartTable();
+  const enterGame = async (id: number) => {
+    const started = await start.mutate({ id, body: undefined }).catch(() => null);
+    if (started) navigate(paths.game(started.game_id));
+  };
+  return (
+    <div class="mt-2 flex flex-col items-center gap-3.5">
+      <Show
+        when={props.table}
+        fallback={
+          <>
+            <Button variant="cta" class={CTA} disabled={props.opening} onClick={props.onOpen}>
+              Open table
+            </Button>
+            <span class="tl text-[13px]">Opening lists your table in the lobby</span>
+          </>
+        }
+      >
+        {(table) => (
+          <>
+            <Button
+              variant="cta"
+              class={CTA}
+              disabled={!props.hosting || table().status !== "ready" || start.isPending}
+              onClick={() => enterGame(table().id)}
+            >
+              Start
+            </Button>
+            <span class="tl text-center text-[13px]">{startHint(table(), props.hosting)}</span>
+          </>
+        )}
+      </Show>
+    </div>
+  );
+}

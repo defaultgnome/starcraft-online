@@ -15,11 +15,65 @@ import { matchTables, resourcesLabel, tableOf, timerLabel } from "./table-view";
 
 export function OpenTables() {
   const tables = useTables();
+  const [query, setQuery] = createSignal("");
+  return (
+    <Panel
+      label="Open tables"
+      head={<Head count={tables.data?.length ?? 0} query={query()} onQuery={setQuery} />}
+    >
+      <div class="flex flex-col gap-2.5 px-3.5 py-4 md:px-[26px] md:pt-[18px] md:pb-[26px]">
+        <Async query={tables} empty={(all) => all.length === 0} emptyView={<NoTables />}>
+          {(all) => <TableRows all={all()} shown={matchTables(all(), query())} />}
+        </Async>
+      </div>
+    </Panel>
+  );
+}
+
+function Head(props: { count: number; query: string; onQuery: (query: string) => void }) {
+  return (
+    <>
+      <h2 class="h2 text-[15px] md:text-lg">
+        Open tables <span class="tl text-[13px]">· {props.count}</span>
+      </h2>
+      <div class="flex gap-2.5 max-md:contents">
+        <div class="max-md:order-last max-md:w-full md:w-[300px]">
+          <TextField
+            type="search"
+            label="Search tables"
+            hideLabel
+            placeholder="Search tables"
+            icon="search"
+            value={props.query}
+            onInput={props.onQuery}
+          />
+        </div>
+        {/* Disabled: search is the only filter so far. */}
+        <IconButton icon="filter" label="Filter tables" disabled />
+      </div>
+    </>
+  );
+}
+
+function NoTables() {
+  return (
+    <EmptyState
+      title="No open tables"
+      body="Open one and invite an opponent."
+      action={
+        <Button small href={paths.play.table()}>
+          Open table
+        </Button>
+      }
+    />
+  );
+}
+
+function TableRows(props: { all: Table[]; shown: Table[] }) {
   const session = useSession();
   const join = useJoinTable();
   const navigate = useNavigate();
-  const [query, setQuery] = createSignal("");
-  const mine = () => tableOf(tables.data ?? [], session.user()?.id ?? 0);
+  const mine = () => tableOf(props.all, session.user()?.id ?? 0);
   const enter = async (table: Table) => {
     if (mine()?.id !== table.id) {
       const joined = await join
@@ -31,74 +85,25 @@ export function OpenTables() {
     navigate(paths.play.table());
   };
   return (
-    <Panel
-      label="Open tables"
-      head={
-        <>
-          <h2 class="h2 text-[15px] md:text-lg">
-            Open tables <span class="tl text-[13px]">· {tables.data?.length ?? 0}</span>
-          </h2>
-          <div class="flex gap-2.5 max-md:contents">
-            <div class="max-md:order-last max-md:w-full md:w-[300px]">
-              <TextField
-                type="search"
-                label="Search tables"
-                hideLabel
-                placeholder="Search tables"
-                icon="search"
-                value={query()}
-                onInput={setQuery}
-              />
-            </div>
-            {/* Disabled: search is the only filter so far. */}
-            <IconButton icon="filter" label="Filter tables" disabled />
-          </div>
-        </>
-      }
-    >
-      <div class="flex flex-col gap-2.5 px-3.5 py-4 md:px-[26px] md:pt-[18px] md:pb-[26px]">
-        <Async
-          query={tables}
-          empty={(all) => all.length === 0}
-          emptyView={
-            <EmptyState
-              title="No open tables"
-              body="Open one and invite an opponent."
-              action={
-                <Button small href={paths.play.table()}>
-                  Open table
-                </Button>
-              }
-            />
-          }
-        >
-          {(all) => (
-            <Show
-              when={matchTables(all(), query()).length > 0}
-              fallback={<EmptyState title="No table matches" />}
-            >
-              <div class="cap td flex gap-3.5 px-3.5 max-md:hidden">
-                <span class="w-12">Res</span>
-                <span class="flex-1">Table</span>
-                <span class="w-[150px]">Status</span>
-                <span class="w-10">Seats</span>
-                <span class="w-[84px]" />
-              </div>
-              <For each={matchTables(all(), query())}>
-                {(table) => (
-                  <Row
-                    table={table}
-                    mine={mine()?.id === table.id}
-                    blocked={join.isPending || (mine() !== null && mine()?.id !== table.id)}
-                    onEnter={() => enter(table)}
-                  />
-                )}
-              </For>
-            </Show>
-          )}
-        </Async>
+    <Show when={props.shown.length > 0} fallback={<EmptyState title="No table matches" />}>
+      <div class="cap td flex gap-3.5 px-3.5 max-md:hidden">
+        <span class="w-12">Res</span>
+        <span class="flex-1">Table</span>
+        <span class="w-[150px]">Status</span>
+        <span class="w-10">Seats</span>
+        <span class="w-[84px]" />
       </div>
-    </Panel>
+      <For each={props.shown}>
+        {(table) => (
+          <Row
+            table={table}
+            mine={mine()?.id === table.id}
+            blocked={join.isPending || (mine() !== null && mine()?.id !== table.id)}
+            onEnter={() => enter(table)}
+          />
+        )}
+      </For>
+    </Show>
   );
 }
 
