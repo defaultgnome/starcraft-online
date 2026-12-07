@@ -1,6 +1,7 @@
-//! What a player or a spectator (null) may not see of a view (ADR-0012). Under Closed Lists that
-//! is the opponent's Units that have never been on the battlefield: those with no Models yet.
-//! A Unit back in Reserves keeps its Models, so it stays seen. Once the game ends, all is seen.
+//! What a player or a spectator (null) may not see of a view (ADR-0012). Under Closed Lists a
+//! Unit that has never been on the battlefield is hidden from everyone but its owner. A Unit back
+//! in Reserves keeps its Models, and a destroyed one stays known. Once the game ends, nothing is
+//! hidden.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -20,9 +21,10 @@ pub fn redact(arena: Allocator, view: GameView, player: ?ids.PlayerId) Allocator
     }
     var units: std.ArrayList(Unit) = try .initCapacity(arena, view.units.len);
     for (view.units) |unit| {
-        const hidden = &seen.players[unit.owner].reserves_hidden;
-        if (hidden.* != null and unseen(&unit)) {
-            hidden.* = hidden.*.? + 1;
+        // Null for the viewer's own side.
+        const hidden_count = &seen.players[unit.owner].reserves_hidden;
+        if (hidden_count.* != null and isHidden(&unit)) {
+            hidden_count.* = hidden_count.*.? + 1;
         } else {
             units.appendAssumeCapacity(unit);
         }
@@ -31,34 +33,40 @@ pub fn redact(arena: Allocator, view: GameView, player: ?ids.PlayerId) Allocator
     return seen;
 }
 
-/// Would sending `event` tell someone of a Unit they may not see? `view` is the one before it.
-/// Events are not redacted, so the server must never emit such an event. `unit_deployed` is the
-/// one that reveals.
+/// Whether the opponent may not see `unit` under Closed Lists, while the game runs.
+pub fn isHidden(unit: *const Unit) bool {
+    return !unit.deployed and !unit.destroyed and unit.models.len == 0;
+}
+
+/// Would sending `event` tell someone of a Unit hidden from them? `view` is the one before it.
+/// Events are not redacted, so the server must never emit such an event. `unit_deployed` and
+/// `unit_revealed` are the ones that reveal.
 pub fn namesHidden(view: *const GameView, event: Event) bool {
     if (!hides(view)) return false;
     return switch (event) {
         .decision_pushed => |decision| decisionNamesHidden(view, decision),
-        .model_moved => |e| isHidden(view, e.unit),
-        .wound_applied => |e| isHidden(view, e.unit),
-        .model_removed => |e| isHidden(view, e.unit),
-        .unit_activated, .activation_cleared, .charge_failed => |e| isHidden(view, e.unit),
-        .unit_returned_to_reserves => |e| isHidden(view, e.unit),
-        .activation_marked => |e| isHidden(view, e.unit),
-        .leading_model_moved => |e| isHidden(view, e.unit),
-        .coherency_set => |e| isHidden(view, e.unit),
-        .disengaged => |e| isHidden(view, e.unit),
-        .charge_declared => |e| isHidden(view, e.unit) or anyHidden(view, e.targets),
-        .attack_declared => |e| isHidden(view, e.unit) or isHidden(view, e.target) or
-            (e.spotter != null and isHidden(view, e.spotter.?.unit)),
-        .damage_added => |e| isHidden(view, e.unit),
-        .damage_removed => |e| isHidden(view, e.unit),
-        .supply_reduced => |e| isHidden(view, e.unit),
-        .status_changed => |e| isHidden(view, e.unit),
-        .effect_added => |e| isHidden(view, e.unit) or isHidden(view, e.effect.from_unit),
-        .effect_removed => |e| isHidden(view, e.unit),
-        .ability_used => |e| abilityNamesHidden(view, e),
-        .token_added => |token| isHidden(view, token.from_unit),
-        .unit_deployed, .phase_started, .decision_resolved, .dice_rolled => false,
+        .model_moved => |moved| isHiddenId(view, moved.unit),
+        .wound_applied => |wound| isHiddenId(view, wound.unit),
+        .model_removed => |removed| isHiddenId(view, removed.unit),
+        .unit_activated, .activation_cleared, .charge_failed => |ref| isHiddenId(view, ref.unit),
+        .unit_returned_to_reserves => |ref| isHiddenId(view, ref.unit),
+        .activation_marked => |marked| isHiddenId(view, marked.unit),
+        .leading_model_moved => |moved| isHiddenId(view, moved.unit),
+        .coherency_set => |set| isHiddenId(view, set.unit),
+        .disengaged => |disengaged| isHiddenId(view, disengaged.unit),
+        .charge_declared => |charge| isHiddenId(view, charge.unit) or
+            anyHidden(view, charge.targets),
+        .attack_declared => |attack| attackNamesHidden(view, attack),
+        .damage_added => |damage| isHiddenId(view, damage.unit),
+        .damage_removed => |damage| isHiddenId(view, damage.unit),
+        .supply_reduced => |reduced| isHiddenId(view, reduced.unit),
+        .status_changed => |changed| isHiddenId(view, changed.unit),
+        .effect_added => |added| isHiddenId(view, added.unit) or
+            isHiddenId(view, added.effect.from_unit),
+        .effect_removed => |removed| isHiddenId(view, removed.unit),
+        .ability_used => |used| abilityNamesHidden(view, used),
+        .token_added => |token| isHiddenId(view, token.from_unit),
+        .unit_deployed, .unit_revealed, .phase_started, .decision_resolved, .dice_rolled => false,
         .stage_changed, .colour_set, .card_drafted, .mission_set, .deployment_set => false,
         .first_player_set, .round_started, .player_passed, .terrain_removed => false,
         .attack_pools, .card_exhausted, .token_removed, .marker_changed => false,
@@ -70,36 +78,39 @@ fn hides(view: *const GameView) bool {
     return view.roster == .closed and view.stage != .ended;
 }
 
-fn unseen(unit: *const Unit) bool {
-    return !unit.deployed and unit.models.len == 0;
-}
-
-fn isHidden(view: *const GameView, id: ?ids.UnitId) bool {
+fn isHiddenId(view: *const GameView, id: ?ids.UnitId) bool {
     const unit = view.findUnit(id orelse return false) orelse return false;
-    return unseen(unit);
+    return isHidden(unit);
 }
 
 fn anyHidden(view: *const GameView, units: []const ids.UnitId) bool {
     for (units) |id| {
-        if (isHidden(view, id)) return true;
+        if (isHiddenId(view, id)) return true;
     }
     return false;
+}
+
+fn attackNamesHidden(view: *const GameView, attack: Event.AttackDeclared) bool {
+    if (attack.spotter) |spotter| {
+        if (isHiddenId(view, spotter.unit)) return true;
+    }
+    return isHiddenId(view, attack.unit) or isHiddenId(view, attack.target);
 }
 
 fn decisionNamesHidden(view: *const GameView, decision: Decision) bool {
     return switch (decision) {
         .activation, .choice, .draft_pick => false,
-        .reaction_window => |window| isHidden(view, window.trigger_unit) or
+        .reaction_window => |window| isHiddenId(view, window.trigger_unit) or
             anyHidden(view, window.targets),
-        .unit_turn => |turn| isHidden(view, turn.unit),
-        .charge_move => |move| isHidden(view, move.unit),
-        .casualties => |casualties| isHidden(view, casualties.unit),
+        .unit_turn => |turn| isHiddenId(view, turn.unit),
+        .charge_move => |move| isHiddenId(view, move.unit),
+        .casualties => |casualties| isHiddenId(view, casualties.unit),
     };
 }
 
 fn abilityNamesHidden(view: *const GameView, used: Event.AbilityUsed) bool {
     switch (used.owner) {
-        .unit => |id| if (isHidden(view, id)) return true,
+        .unit => |id| if (isHiddenId(view, id)) return true,
         .card => {},
     }
     for (used.targets) |target| {
@@ -108,7 +119,7 @@ fn abilityNamesHidden(view: *const GameView, used: Event.AbilityUsed) bool {
             .model => |model| model.unit,
             .point, .marker => null,
         };
-        if (isHidden(view, named)) return true;
+        if (isHiddenId(view, named)) return true;
     }
-    return isHidden(view, used.unit);
+    return isHiddenId(view, used.unit);
 }

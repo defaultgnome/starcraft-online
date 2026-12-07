@@ -256,7 +256,8 @@ test "usableAbilities and eligibleReactions list nothing yet" {
     try expectContains(abi.eligibleReactionsJson, view_json, nobody, "no such player");
 }
 
-// The literal is also what `engine.wasm` answers for this input.
+// A fixed value, so a change to the hash or to the view's JSON shows. Only the native build of
+// the export is tested; no test runs `engine.wasm`.
 test "hashView is sixteen hex digits" {
     const input = try std.mem.concat(gpa, u8, &.{ "{\"view\":", view_json, "}" });
     defer gpa.free(input);

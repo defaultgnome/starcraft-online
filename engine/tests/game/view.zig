@@ -5,6 +5,8 @@ const engine = @import("engine");
 const testing = std.testing;
 
 const redact = engine.view_redaction.redact;
+const namesHidden = engine.view_redaction.namesHidden;
+const hashView = engine.view_hash.hashView;
 
 const base: engine.geometry.Base = .{ .circle = .{ .radius = 63 } };
 const marine_models = [_]engine.Model{
@@ -24,9 +26,11 @@ const closed: engine.GameView = .{
     .phase = .movement,
     .map = .{ .width = 4400, .height = 3000, .terrain = &.{} },
     .units = &units,
-    .decisions = &.{},
+    .decisions = &.{.{ .activation = .{ .player = 0 } }},
     .roster = .closed,
 };
+
+const viewers = [_]?engine.PlayerId{ 0, 1, null };
 
 test "Closed Lists replaces the opponent's Reserves with a count" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
@@ -65,35 +69,71 @@ test "Open Lists and an ended game hide nothing" {
 test "a Unit back in Reserves stays seen: the opponent already knows it" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
-    const a = arena.allocator();
+    const allocator = arena.allocator();
     var full = closed;
-    var seen = try redact(a, closed, 0);
+    var seen = try redact(allocator, closed, 0);
     const returned: engine.Event = .{ .unit_returned_to_reserves = .{ .unit = 3 } };
-    try engine.apply(a, &full, returned);
-    try engine.apply(a, &seen, returned);
+    try engine.apply(allocator, &full, returned);
+    try engine.apply(allocator, &seen, returned);
 
-    try testing.expectEqualDeep(try redact(a, full, 0), seen);
+    try testing.expectEqualDeep(try redact(allocator, full, 0), seen);
 }
 
-test "a redacted view that applies a deployment equals the redacted state after it" {
+test "a destroyed Unit with no Models is not hidden again" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
-    const a = arena.allocator();
+    const allocator = arena.allocator();
     var full = closed;
-    var seen = try redact(a, closed, 0);
+    var seen = try redact(allocator, closed, 0);
+    const events = [_]engine.Event{
+        .{ .unit_returned_to_reserves = .{ .unit = 3 } },
+        .{ .model_removed = .{ .unit = 3, .model = 0 } },
+    };
+    for (events) |event| {
+        try engine.apply(allocator, &full, event);
+        try engine.apply(allocator, &seen, event);
+    }
+
+    try testing.expectEqualDeep(try redact(allocator, full, 0), seen);
+    try expectUnits(&.{ 1, 3 }, seen);
+}
+
+test "every viewer who applies a deployment equals the redacted state after it" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
     var deployed = units[1];
     deployed.deployed = true;
     deployed.models = &marine_models;
     const event: engine.Event = .{ .unit_deployed = deployed };
-    try engine.apply(a, &full, event);
-    try engine.apply(a, &seen, event);
-
-    try testing.expectEqualDeep(try redact(a, full, 0), seen);
-    try expectUnits(&.{ 1, 2, 3 }, seen);
+    var full = closed;
+    try engine.apply(allocator, &full, event);
+    for (viewers) |viewer| {
+        var seen = try redact(allocator, closed, viewer);
+        try engine.apply(allocator, &seen, event);
+        try testing.expectEqualDeep(try redact(allocator, full, viewer), seen);
+    }
 }
 
-test "only a deployment may name a Unit the opponent has not seen" {
-    const namesHidden = engine.view_redaction.namesHidden;
+test "every viewer who applies a game's end sees what the server then shows" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    var state: engine.State = .{ .seed = 1, .prng = .init(1), .public = closed };
+    var before: [viewers.len]engine.GameView = undefined;
+    for (viewers, &before) |viewer, *seen| seen.* = try engine.view(allocator, &state, viewer);
+
+    const result = try engine.step(allocator, &state, 0, .concede);
+
+    for (viewers, &before) |viewer, *seen| {
+        for (result.accepted) |event| try engine.apply(allocator, seen, event);
+        const server = try engine.view(allocator, &state, viewer);
+        try expectUnits(&.{ 1, 2, 3 }, seen.*);
+        try testing.expectEqual(hashView(server), hashView(seen.*));
+    }
+}
+
+test "only a revealing event may name a hidden Unit" {
     try testing.expect(namesHidden(&closed, .{ .unit_activated = .{ .unit = 2 } }));
     try testing.expect(namesHidden(&closed, .{
         .charge_declared = .{ .unit = 3, .targets = &.{1} },
@@ -102,6 +142,7 @@ test "only a deployment may name a Unit the opponent has not seen" {
         .unit_turn = .{ .player = 1, .unit = 2, .stage = .before_action },
     } }));
     try testing.expect(!namesHidden(&closed, .{ .unit_deployed = units[1] }));
+    try testing.expect(!namesHidden(&closed, .{ .unit_revealed = units[1] }));
     try testing.expect(!namesHidden(&closed, .{ .unit_activated = .{ .unit = 3 } }));
     var open = closed;
     open.roster = .open;
@@ -111,15 +152,13 @@ test "only a deployment may name a Unit the opponent has not seen" {
 test "view redacts the State for one player" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
-    const a = arena.allocator();
+    const allocator = arena.allocator();
     const state: engine.State = .{ .seed = 1, .prng = .init(1), .public = closed };
 
-    try expectUnits(&.{ 1, 3 }, try engine.view(a, &state, 0));
-    try expectUnits(&.{ 2, 3 }, try engine.view(a, &state, 1));
-    try expectUnits(&.{3}, try engine.view(a, &state, null));
+    try expectUnits(&.{ 1, 3 }, try engine.view(allocator, &state, 0));
+    try expectUnits(&.{ 2, 3 }, try engine.view(allocator, &state, 1));
+    try expectUnits(&.{3}, try engine.view(allocator, &state, null));
 }
-
-const hashView = engine.view_hash.hashView;
 
 test "the State hash is Wyhash, seed 0, of the view's JSON" {
     const json = try std.json.Stringify.valueAlloc(testing.allocator, closed, .{});
@@ -131,22 +170,24 @@ test "the State hash is Wyhash, seed 0, of the view's JSON" {
 test "equal views hash alike, and one event changes the hash" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
-    const a = arena.allocator();
+    const allocator = arena.allocator();
     var copy = closed;
-    copy.units = try a.dupe(engine.Unit, closed.units);
+    copy.units = try allocator.dupe(engine.Unit, closed.units);
     try testing.expectEqual(hashView(closed), hashView(copy));
 
-    try engine.apply(a, &copy, .{ .activation_marked = .{ .unit = 3, .phase = .movement } });
+    const marked: engine.Event = .{ .activation_marked = .{ .unit = 3, .phase = .movement } };
+    try engine.apply(allocator, &copy, marked);
     try testing.expect(hashView(closed) != hashView(copy));
 }
 
-test "wasm's hashView of the view's JSON is the native hash in hex" {
+test "the wasm export's hashView of the view's JSON is the native hash in hex" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
-    const a = arena.allocator();
-    const input = try std.json.Stringify.valueAlloc(a, .{ .view = closed }, .{});
-    const buffer = try engine.wasm_abi.hashViewJson(a, input);
-    const expected = try std.fmt.allocPrint(a, "{{\"ok\":\"{x:0>16}\"}}", .{hashView(closed)});
+    const allocator = arena.allocator();
+    const input = try std.json.Stringify.valueAlloc(allocator, .{ .view = closed }, .{});
+    const buffer = try engine.wasm_abi.hashViewJson(allocator, input);
+    const hex = "{{\"ok\":\"{x:0>16}\"}}";
+    const expected = try std.fmt.allocPrint(allocator, hex, .{hashView(closed)});
 
     try testing.expectEqualStrings(expected, buffer[engine.wasm_abi.result_header_len..]);
 }

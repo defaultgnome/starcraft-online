@@ -23,13 +23,17 @@ pub const StepResult = stepping.StepResult;
 pub const step = stepping.step;
 
 /// The state borrows `setup`'s slices, so `setup` must outlive it. Memory the game grows into
-/// comes from `arena`.
+/// comes from `arena`. `setup.units` are in Reserves with no Models, in ascending id order: a
+/// redacted view puts a Unit it learns of back at its id (ADR-0012).
 pub fn newGame(arena: Allocator, setup: Setup, rules_version: RulesVersion, seed: u64) !State {
     assert(@backingInt(rules_version) >= @backingInt(RulesVersion.oldest_supported));
     assert(@backingInt(rules_version) <= @backingInt(RulesVersion.current));
-    for (setup.units) |unit| {
+    for (setup.units, 0..) |unit, index| {
         assert(unit.owner < ids.player_count);
         assert(!unit.deployed);
+        assert(!unit.destroyed);
+        assert(unit.models.len == 0);
+        if (index > 0) assert(setup.units[index - 1].id < unit.id);
     }
     const decisions = try arena.alloc(Decision, 1);
     // ponytail: player 0 always activates first; the initiative roll is not modelled yet.
