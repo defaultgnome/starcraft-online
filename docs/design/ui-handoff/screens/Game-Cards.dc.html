@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Game – cards view</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Saira:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#020914}
+.sc.terran{--bg0:#020914;--bg1:#061633;--bg2:#0b2550;--e0:#132f52;--e1:#1d548f;--e2:#2f86e0;--e3:#6cbcff;--ehi:#d4ecff;--glow:rgba(60,160,255,.6);--glow2:rgba(60,160,255,.22);--t0:#fff;--t1:#cce7ff;--t2:#8dbfea;--tl:#4fa8ff;--td:#557a94;--ok:#3dd447;--own:#30a6d3;--eq:#ffce71;--ce:#e98a26;--chi:#ffcf7a;--cg:rgba(255,145,40,.6);--cg2:rgba(255,145,40,.25);--cf0:#3a1d07;--cf1:#1b0c03;--ct:#ffe1b0;--neb:rgba(40,120,255,.30);--neb2:rgba(20,90,210,.20)}
+.sc.protoss{--bg0:#020b10;--bg1:#05202a;--bg2:#0a3140;--e0:#3a2810;--e1:#7a5216;--e2:#b9852a;--e3:#e2a840;--ehi:#ffdc96;--glow:rgba(226,160,52,.55);--glow2:rgba(226,160,52,.18);--t0:#fff;--t1:#f9e3bc;--t2:#d6b07a;--tl:#dca448;--td:#86745a;--ok:#3dd447;--own:#3fc6ff;--eq:#f0b45a;--ce:#26b6f0;--chi:#a8ecff;--cg:rgba(40,190,255,.6);--cg2:rgba(40,190,255,.25);--cf0:#063448;--cf1:#021722;--ct:#d8f6ff;--neb:rgba(220,150,50,.16);--neb2:rgba(30,170,210,.16)}
+.sc.zerg{--bg0:#08030f;--bg1:#170826;--bg2:#26103f;--e0:#2c1444;--e1:#5d2c90;--e2:#9a52ee;--e3:#d199ff;--ehi:#f3e3ff;--glow:rgba(170,90,255,.6);--glow2:rgba(170,90,255,.22);--t0:#fff;--t1:#f2e4ff;--t2:#c7a9e8;--tl:#c48aff;--td:#7a6492;--ok:#7fe05a;--own:#c48aff;--eq:#ffb36b;--ce:#ff6328;--chi:#ffb488;--cg:rgba(255,95,40,.6);--cg2:rgba(255,95,40,.25);--cf0:#3e1206;--cf1:#1c0603;--ct:#ffdcc8;--neb:rgba(150,50,220,.28);--neb2:rgba(220,60,40,.10)}
+.sc{font-family:'Saira',sans-serif;font-stretch:100%;color:var(--t2);-webkit-font-smoothing:antialiased;background:repeating-linear-gradient(0deg,rgba(255,255,255,.012) 0 1px,transparent 1px 3px),radial-gradient(1100px 520px at 50% -180px,var(--neb),transparent 70%),radial-gradient(900px 600px at 105% 110%,var(--neb2),transparent 65%),radial-gradient(700px 500px at -10% 60%,var(--neb2),transparent 70%),linear-gradient(180deg,var(--bg1),var(--bg0) 70%)}
+.sc button{font-family:inherit}
+.x{font-stretch:125%;text-transform:uppercase}
+.h1{font-stretch:125%;font-weight:800;text-transform:uppercase;color:var(--t0);letter-spacing:.01em;line-height:1.05;margin:0;text-shadow:0 0 18px var(--glow2),0 2px 0 rgba(0,0,0,.55)}
+.h2{font-stretch:125%;font-weight:700;text-transform:uppercase;color:var(--t0);letter-spacing:.02em;margin:0;text-shadow:0 0 12px var(--glow2)}
+.eb{font-stretch:125%;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--tl);text-shadow:0 0 10px var(--glow2)}
+.cap{font-stretch:125%;font-weight:700;text-transform:uppercase;letter-spacing:.08em;font-size:11px}
+.num{font-stretch:125%;font-weight:700;color:var(--t0)}
+.tl{color:var(--tl)}.td{color:var(--td)}.t1{color:var(--t1)}.t0{color:var(--t0)}
+.st-lock{color:var(--td)}.st-ok{color:var(--ok)}.st-own{color:var(--own)}.st-eq{color:var(--eq)}
+.lk{color:var(--tl);text-decoration:none}.lk:hover{color:var(--t1);text-shadow:0 0 8px var(--glow)}
+.panel{position:relative;background:linear-gradient(180deg,color-mix(in srgb,var(--bg2) 72%,transparent),color-mix(in srgb,var(--bg0) 88%,transparent));border:1px solid var(--e1);box-shadow:0 0 0 1px rgba(0,0,0,.7),0 0 0 2px color-mix(in srgb,var(--e0) 80%,transparent),inset 0 1px 0 rgba(255,255,255,.07),inset 0 0 60px color-mix(in srgb,var(--e2) 10%,transparent),0 18px 40px rgba(0,0,0,.55)}
+.panel::before{content:"";position:absolute;left:12%;right:12%;top:-1px;height:1px;background:linear-gradient(90deg,transparent,var(--ehi),transparent);opacity:.75;pointer-events:none}
+.head{position:relative;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;padding:18px 26px;background:linear-gradient(180deg,color-mix(in srgb,var(--e1) 24%,transparent),transparent)}
+.head::after,.rule{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:linear-gradient(90deg,transparent,var(--e2) 12%,var(--e2) 88%,transparent)}
+.rule{position:relative;display:block}
+.fr{position:relative;box-sizing:border-box;background:linear-gradient(180deg,color-mix(in srgb,var(--bg2) 60%,transparent),color-mix(in srgb,var(--bg0) 90%,transparent));border:1px solid var(--e1);box-shadow:0 0 0 1px rgba(0,0,0,.65),0 0 0 2px color-mix(in srgb,var(--e0) 70%,transparent),inset 0 0 0 1px rgba(0,0,0,.5),inset 0 -22px 30px -18px var(--glow2);transition:border-color .15s,box-shadow .15s}
+.fr:hover,.fr.is-hover{border-color:var(--e2);box-shadow:0 0 0 1px rgba(0,0,0,.65),0 0 0 2px var(--e0),inset 0 0 0 1px color-mix(in srgb,var(--e3) 18%,transparent),inset 0 -30px 36px -16px var(--glow),0 0 12px var(--glow2)}
+.fr.is-sel{border-color:var(--e3);box-shadow:0 0 0 1px rgba(0,0,0,.6),0 0 0 2px var(--e1),inset 0 0 0 1px color-mix(in srgb,var(--ehi) 35%,transparent),inset 0 -40px 44px -14px var(--glow),inset 0 0 22px var(--glow2),0 0 16px var(--glow),0 0 36px var(--glow2)}
+.fr.is-off{border-color:var(--e0);box-shadow:0 0 0 1px rgba(0,0,0,.6);filter:saturate(.35) brightness(.7)}
+.tile{width:112px;height:128px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:12px;padding:0 0 12px;cursor:pointer;color:var(--t1);background:radial-gradient(circle at 50% 38%,var(--glow2),transparent 62%),linear-gradient(180deg,var(--bg2),var(--bg0))}
+.tile svg{width:56px;height:56px;filter:drop-shadow(0 0 6px var(--glow))}
+.tile.is-sel{color:var(--t0);background:radial-gradient(circle at 50% 40%,var(--glow),transparent 66%),linear-gradient(180deg,var(--bg2),var(--bg0))}
+.tile.is-sel::after{content:"";position:absolute;left:8%;right:8%;bottom:-1px;height:2px;background:linear-gradient(90deg,transparent,var(--ehi),transparent)}
+.tile.is-off svg{filter:none;opacity:.6}
+.row{display:flex;align-items:center;gap:14px;min-height:46px;padding:0 14px;background:linear-gradient(90deg,color-mix(in srgb,var(--bg2) 58%,transparent),color-mix(in srgb,var(--bg0) 82%,transparent))}
+.rt{font-weight:600;color:var(--t2)}.fr:hover .rt,.is-hover .rt{color:var(--t1)}.is-sel .rt{color:var(--t0)}.is-off .rt{color:var(--td)}
+.idx{align-self:stretch;display:flex;align-items:center;min-width:34px;padding-right:14px;border-right:1px solid var(--e0);font-stretch:125%;font-weight:700;color:var(--t1)}
+.flag{position:absolute;top:-1px;right:-1px;width:30px;height:30px}
+.inp{height:40px;box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:0 12px;background:linear-gradient(180deg,rgba(0,0,0,.55),color-mix(in srgb,var(--bg1) 70%,transparent));border:1px solid var(--e1);box-shadow:inset 0 0 0 1px rgba(0,0,0,.6),inset 0 4px 10px rgba(0,0,0,.5);color:var(--t1)}
+.inp input{flex:1;min-width:0;background:none;border:0;outline:none;color:var(--t0);font:500 15px 'Saira',sans-serif}
+.inp input::placeholder{color:var(--td)}
+.inp:hover,.inp.is-hover{border-color:var(--e2)}
+.inp:focus-within,.inp.is-focus{border-color:var(--e3);box-shadow:inset 0 0 0 1px rgba(0,0,0,.6),inset 0 0 14px var(--glow2),0 0 10px var(--glow)}
+.inp.is-off{border-color:var(--e0);opacity:.5}
+.ib{width:40px;height:40px;display:inline-flex;align-items:center;justify-content:center;color:var(--t1);cursor:pointer;padding:0}
+.menu{border:1px solid var(--e3);background:rgba(2,8,18,.96);box-shadow:0 0 14px var(--glow2);padding:4px 0;font-size:14px}
+.menu div{padding:5px 12px;color:var(--tl)}.menu .on{background:linear-gradient(90deg,var(--e1),transparent);color:var(--t0)}
+.chk{width:18px;height:18px;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--e2);background:rgba(0,0,0,.5);color:var(--t0);box-shadow:inset 0 0 6px var(--glow2)}
+.cta,.btn{--n:10px;--w:20px;--gi:65%;--gs:75% 70%;--sh:polygon(0 0,100% 0,100% calc(100% - var(--n)),calc(50% + var(--w)) calc(100% - var(--n)),50% 100%,calc(50% - var(--w)) calc(100% - var(--n)),0 calc(100% - var(--n)));position:relative;isolation:isolate;height:50px;padding:0 34px;min-width:220px;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;border:0;background:none;font-weight:800;font-size:15px;font-stretch:125%;letter-spacing:.06em;text-transform:uppercase;cursor:pointer;text-shadow:0 0 10px var(--g),0 1px 0 rgba(0,0,0,.85);filter:drop-shadow(0 0 8px var(--g2));transition:filter .15s}
+.cta{--edge:var(--ce);--edgehi:var(--chi);--f0:var(--cf0);--f1:var(--cf1);--g:var(--cg);--g2:var(--cg2);color:var(--ct)}
+.btn{--edge:var(--e2);--edgehi:var(--e3);--f0:var(--bg2);--f1:var(--bg0);--g:var(--glow);--g2:var(--glow2);color:var(--t0)}
+.cta::before,.btn::before{content:"";position:absolute;inset:0 0 calc(-1 * var(--n)) 0;z-index:-1;clip-path:var(--sh);background:linear-gradient(180deg,var(--edgehi),var(--edge) 45%,color-mix(in srgb,var(--edge) 75%,#000))}
+.cta::after,.btn::after{content:"";position:absolute;inset:1px 1px calc(1px - var(--n)) 1px;z-index:-1;clip-path:var(--sh);background:radial-gradient(ellipse var(--gs) at 50% 100%,color-mix(in srgb,var(--g) var(--gi),transparent),transparent 72%),linear-gradient(180deg,rgba(255,255,255,.14),transparent 42%),linear-gradient(180deg,var(--f0),var(--f1) 58%,var(--f0))}
+.cta i,.btn i{position:absolute;inset:-3px -3px calc(-3px - var(--n)) -3px;z-index:-2;clip-path:var(--sh);background:color-mix(in srgb,var(--edge) 50%,transparent)}
+.cta i::after,.btn i::after{content:"";position:absolute;inset:1px;clip-path:var(--sh);background:rgba(0,0,0,.88)}
+.cta:hover,.cta.is-hover,.btn:hover,.btn.is-hover{--gi:95%;filter:drop-shadow(0 0 12px var(--g2)) drop-shadow(0 0 4px var(--g2))}
+.cta:hover::before,.cta.is-hover::before,.btn:hover::before,.btn.is-hover::before{background:linear-gradient(180deg,#fff,var(--edgehi) 35%,var(--edge))}
+.cta.is-sel,.btn.is-sel{--gi:100%;--gs:120% 120%;color:#fff;filter:drop-shadow(0 0 14px var(--g)) drop-shadow(0 0 4px var(--g))}
+.cta.is-sel::before,.btn.is-sel::before{background:linear-gradient(180deg,#fff,var(--edgehi))}
+.cta.is-off,.btn.is-off{filter:grayscale(.85) brightness(.5);cursor:default}
+.sm{--n:0px;height:34px;min-width:0;padding:0 18px;font-size:12px}
+.chip{height:38px;padding:0 18px;color:var(--t2);font-weight:600;font-size:15px;cursor:pointer}
+.chip.is-sel{color:var(--t0)}
+.medal{width:76px;height:76px;flex:none;border-radius:50%;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:28px;font-stretch:125%;color:#fff;background:radial-gradient(circle at 50% 30%,var(--bg2),var(--bg0) 72%);border:3px solid var(--e3);box-shadow:0 0 0 3px rgba(0,0,0,.75),0 0 0 5px var(--e1),0 0 22px var(--glow),inset 0 0 16px var(--glow),inset 0 0 0 2px rgba(0,0,0,.6);text-shadow:0 0 12px var(--glow),0 2px 0 var(--e1)}
+.medal.c{border-color:var(--chi);background:radial-gradient(circle at 50% 30%,var(--cf0),var(--cf1) 72%);box-shadow:0 0 0 3px rgba(0,0,0,.75),0 0 0 5px var(--ce),0 0 22px var(--cg),inset 0 0 16px var(--cg),inset 0 0 0 2px rgba(0,0,0,.6);text-shadow:0 0 12px var(--cg),0 2px 0 var(--ce)}
+.medal.off{border-color:var(--e1);box-shadow:0 0 0 3px rgba(0,0,0,.75),0 0 0 5px var(--e0);color:var(--td);text-shadow:none}
+.track{position:relative;height:6px;background:rgba(0,0,0,.6);border:1px solid var(--e0)}
+.track>b{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,var(--e1),var(--e3));box-shadow:0 0 10px var(--glow)}
+.track>i{position:absolute;top:-4px;width:6px;height:12px;background:#ffd23a;box-shadow:0 0 6px rgba(255,210,58,.7)}
+.tabs{display:flex;filter:drop-shadow(0 0 6px var(--glow2))}
+.tab{--k:16px;margin-left:-9px;padding:1px;border:0;background:var(--e1);clip-path:polygon(var(--k) 0,100% 0,calc(100% - var(--k)) 100%,0 100%);cursor:pointer;font-weight:700;font-size:13px;font-stretch:125%;text-transform:uppercase;letter-spacing:.06em}
+.tab:first-child{margin-left:0}
+.tab>span{display:block;padding:0 32px;line-height:38px;color:var(--t1);background:linear-gradient(180deg,var(--bg2),var(--bg0));clip-path:polygon(var(--k) 0,100% 0,calc(100% - var(--k)) 100%,0 100%)}
+.tab:hover{background:var(--e2)}.tab:hover>span{color:var(--t0)}
+.tab.is-sel{background:var(--ehi)}.tab.is-sel>span{color:var(--bg0);background:linear-gradient(180deg,var(--ehi),var(--e3) 55%,var(--e2));text-shadow:0 1px 0 rgba(255,255,255,.35)}
+.top{position:relative;display:flex;align-items:center;gap:28px;padding:0 32px;height:72px;background:linear-gradient(180deg,color-mix(in srgb,var(--bg2) 85%,transparent),color-mix(in srgb,var(--bg0) 92%,transparent));box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.top::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:linear-gradient(90deg,transparent,var(--e2) 10%,var(--e3) 50%,var(--e2) 90%,transparent);box-shadow:0 0 10px var(--glow)}
+.nav{display:flex;align-self:stretch;flex:1}
+.nav a{position:relative;display:flex;align-items:center;padding:0 22px;font-weight:700;font-size:15px;font-stretch:125%;text-transform:uppercase;letter-spacing:.04em;color:var(--t2);text-decoration:none}
+.nav a:hover{color:var(--t1)}
+.nav a.on{color:var(--t0);text-shadow:0 0 12px var(--glow);background:radial-gradient(ellipse 60% 70% at 50% 100%,var(--glow2),transparent 70%)}
+.nav a.on::after{content:"";position:absolute;left:14px;right:14px;bottom:0;height:3px;background:linear-gradient(90deg,transparent,var(--ehi),transparent);box-shadow:0 0 10px var(--glow)}
+.stats{background:linear-gradient(90deg,var(--e2),color-mix(in srgb,var(--e1) 60%,transparent) 70%,transparent) bottom/100% 2px no-repeat}
+.stat{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:11px 2px 9px;background:linear-gradient(90deg,var(--e2),color-mix(in srgb,var(--e1) 60%,transparent) 70%,transparent) top/100% 2px no-repeat}
+.stat>span:first-child{color:var(--tl);font-size:18px;font-weight:500}
+.stat>span:last-child{font-stretch:125%;font-weight:700;font-size:20px;color:var(--t0)}
+.ban{position:relative;padding:1px;background:linear-gradient(90deg,var(--e2),var(--e3));clip-path:polygon(0 0,calc(100% - 26px) 0,100% 50%,calc(100% - 26px) 100%,0 100%)}
+.ban>div{position:relative;display:flex;align-items:center;gap:18px;min-height:78px;padding:0 48px 0 14px;overflow:hidden;background:linear-gradient(90deg,var(--bg2),color-mix(in srgb,var(--e1) 55%,var(--bg1)));clip-path:polygon(0 0,calc(100% - 25px) 0,100% 50%,calc(100% - 25px) 100%,0 100%)}
+.ban.dim{background:var(--e1)}.ban.dim>div{background:linear-gradient(90deg,var(--bg1),var(--bg2))}
+.hexp{position:absolute;right:0;top:0;height:100%;width:62%;pointer-events:none;opacity:.22;-webkit-mask-image:linear-gradient(90deg,transparent,#000);mask-image:linear-gradient(90deg,transparent,#000)}
+.hex{clip-path:polygon(50% 0,93% 25%,93% 75%,50% 100%,7% 75%,7% 25%)}
+.av{display:inline-flex;flex:none;padding:2px;background:linear-gradient(180deg,var(--ehi),var(--e2))}
+.av>span{flex:1;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 30%,var(--bg2),var(--bg0));color:var(--t1);font-weight:700;font-stretch:125%}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;box-shadow:0 0 8px currentColor}
+a.tab{display:block;text-decoration:none}
+.tog{position:relative;width:48px;height:26px;flex:none;padding:0;border:1px solid var(--e1);background:rgba(0,0,0,.55);box-shadow:inset 0 2px 6px rgba(0,0,0,.6);cursor:pointer}
+.tog::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;background:linear-gradient(180deg,var(--t2),var(--e1));transition:left .15s}
+.tog.on{border-color:var(--e3);background:linear-gradient(180deg,var(--e1),var(--bg2));box-shadow:inset 0 0 10px var(--glow2),0 0 10px var(--glow2)}
+.tog.on::after{left:25px;background:linear-gradient(180deg,#fff,var(--e3));box-shadow:0 0 8px var(--glow)}
+.seat-empty{border-style:dashed}
+.pmenu{position:absolute;top:calc(100% + 12px);right:20px;width:300px;z-index:20;box-sizing:border-box;background:linear-gradient(180deg,color-mix(in srgb,var(--bg2) 97%,transparent),color-mix(in srgb,var(--bg0) 98%,transparent));border:1px solid var(--e2);box-shadow:0 0 0 1px rgba(0,0,0,.7),0 0 0 2px color-mix(in srgb,var(--e0) 80%,transparent),inset 0 1px 0 rgba(255,255,255,.07),inset 0 0 40px color-mix(in srgb,var(--e2) 12%,transparent),0 0 24px var(--glow2),0 24px 50px rgba(0,0,0,.7)}
+.pmenu::before{content:"";position:absolute;top:-8px;right:27px;width:14px;height:14px;transform:rotate(45deg);background:var(--bg2);border-left:1px solid var(--e2);border-top:1px solid var(--e2)}
+.pmenu::after{content:"";position:absolute;left:15%;right:15%;top:-1px;height:1px;background:linear-gradient(90deg,transparent,var(--ehi),transparent);pointer-events:none}
+.pm-sep{height:1px;margin:6px 0;background:linear-gradient(90deg,transparent,var(--e1) 15%,var(--e1) 85%,transparent)}
+.pm-i{position:relative;display:flex;align-items:center;gap:14px;height:44px;padding:0 18px;color:var(--t1);text-decoration:none;font-weight:600;font-size:15px}
+.pm-i svg{width:18px;height:18px;flex:none;color:var(--tl)}
+.pm-i:hover,.pm-i.is-hover{color:var(--t0);background:linear-gradient(90deg,color-mix(in srgb,var(--e1) 55%,transparent),transparent 85%)}
+.pm-i:hover::before,.pm-i.is-hover::before{content:"";position:absolute;left:0;top:7px;bottom:7px;width:2px;background:var(--ehi);box-shadow:0 0 8px var(--glow)}
+.pm-i:hover svg,.pm-i.is-hover svg{color:var(--t0);filter:drop-shadow(0 0 5px var(--glow))}
+.pm-i.danger{color:#ff9d9d}.pm-i.danger svg{color:#ff7d7d}
+.pm-i.danger:hover{background:linear-gradient(90deg,rgba(255,80,80,.18),transparent 85%)}.pm-i.danger:hover::before{background:#ff9d9d;box-shadow:0 0 8px rgba(255,90,90,.7)}
+.rng{-webkit-appearance:none;appearance:none;flex:1;min-width:0;height:26px;margin:0;background:transparent;cursor:pointer}
+.rng:focus{outline:none}
+.rng::-webkit-slider-runnable-track{height:6px;border:1px solid var(--e0);background:linear-gradient(90deg,var(--e1),var(--e3)) 0 0/var(--v) 100% no-repeat,rgba(0,0,0,.6);box-shadow:inset 0 1px 3px rgba(0,0,0,.7)}
+.rng::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:22px;margin-top:-9px;background:linear-gradient(180deg,#fff,var(--e3) 55%,var(--e2));clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
+.rng::-moz-range-track{height:6px;border:1px solid var(--e0);background:rgba(0,0,0,.6)}
+.rng::-moz-range-progress{height:6px;background:linear-gradient(90deg,var(--e1),var(--e3))}
+.rng::-moz-range-thumb{width:18px;height:22px;border:0;border-radius:0;background:linear-gradient(180deg,#fff,var(--e3) 55%,var(--e2));clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
+.rngw{position:relative;flex:1;min-width:0;display:flex;align-items:center;filter:drop-shadow(0 0 6px var(--glow2))}
+.val{width:92px;height:38px;justify-content:center;font-stretch:125%;font-weight:700;font-size:14px;color:var(--t0)}
+.cbx{width:26px;height:26px;flex:none;padding:0;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--e2);background:rgba(0,0,0,.5);box-shadow:inset 0 2px 6px rgba(0,0,0,.6);color:#fff;cursor:pointer}
+.cbx:hover{border-color:var(--e3);box-shadow:inset 0 2px 6px rgba(0,0,0,.6),0 0 8px var(--glow2)}
+.cbx.on{border-color:var(--e3);background:linear-gradient(180deg,var(--e2),var(--e1));box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 0 10px var(--glow)}
+.kbd{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:46px;height:34px;padding:0 12px;box-sizing:border-box;background:linear-gradient(180deg,var(--bg2),var(--bg0));border:1px solid var(--e2);border-bottom:3px solid var(--e1);box-shadow:inset 0 1px 0 rgba(255,255,255,.1),0 0 10px var(--glow2);font-weight:700;font-size:13px;font-stretch:125%;text-transform:uppercase;color:var(--t0);cursor:pointer}
+.kbd:hover{border-color:var(--e3);box-shadow:inset 0 1px 0 rgba(255,255,255,.15),0 0 14px var(--glow)}
+.srow{display:flex;align-items:center;gap:24px;padding:18px 0;background:linear-gradient(90deg,var(--e1),color-mix(in srgb,var(--e1) 40%,transparent) 60%,transparent) bottom/100% 1px no-repeat}
+.stt{font-weight:600;font-size:16px;color:var(--t0)}
+.sds{font-size:14px;color:var(--tl);line-height:1.4}
+.btn.danger,.cta.danger{--edge:#ff5a5a;--edgehi:#ffb3b3;--f0:#3a0b0b;--f1:#1a0404;--g:rgba(255,80,80,.6);--g2:rgba(255,80,80,.25);color:#ffd6d6}
+.dz{position:relative;border:1px solid #ff5a5a;background:linear-gradient(180deg,rgba(80,10,10,.55),rgba(20,3,3,.7));box-shadow:0 0 0 1px rgba(0,0,0,.7),0 0 0 2px rgba(255,90,90,.25),inset 0 0 30px rgba(255,60,60,.12),0 0 18px rgba(255,80,80,.2)}
+.stabs{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 6px;scrollbar-width:none}
+.stabs .chip{flex:none;padding:0 16px;height:40px;font-size:14px}
+.p2{--e0:#4a161b;--e1:#8c2c33;--e2:#e04a4a;--e3:#ff8f86;--ehi:#ffdcd8;--glow:rgba(255,80,80,.55);--glow2:rgba(255,80,80,.2);--tl:#ff958c;--t1:#ffe2de;--t2:#e8b0aa}
+.pill{flex:none;padding:2px 7px;font-size:10px;font-weight:700;font-stretch:125%;text-transform:uppercase;letter-spacing:.06em;border:1px solid currentColor;box-shadow:inset 0 0 8px color-mix(in srgb,currentColor 25%,transparent),0 0 6px color-mix(in srgb,currentColor 20%,transparent)}
+.abl{height:28px;padding:0 10px;font-size:12px;font-weight:600;color:var(--t1);cursor:pointer}
+.upg{padding:2px 8px;font-size:11px;color:var(--tl);border:1px solid var(--e1);background:rgba(0,0,0,.3)}
+.brk{position:absolute;width:22px;height:22px;border-color:var(--e3);border-style:solid;pointer-events:none;filter:drop-shadow(0 0 4px var(--glow))}
+.seg{display:flex;border:1px solid var(--e1);background:rgba(0,0,0,.35);box-shadow:0 0 0 1px rgba(0,0,0,.6),inset 0 2px 6px rgba(0,0,0,.4)}
+.seg button{position:relative;width:46px;height:42px;display:flex;align-items:center;justify-content:center;padding:0;border:0;border-right:1px solid var(--e0);background:none;color:var(--t2);cursor:pointer}
+.seg button:last-child{border-right:0}
+.seg button:hover{color:var(--t0);background:color-mix(in srgb,var(--e1) 30%,transparent)}
+.seg button.on{color:var(--t0);background:linear-gradient(180deg,color-mix(in srgb,var(--e2) 32%,transparent),color-mix(in srgb,var(--e1) 14%,transparent));box-shadow:inset 0 -2px 0 var(--e3),inset 0 0 14px var(--glow2)}
+.seg button.on svg{filter:drop-shadow(0 0 5px var(--glow))}
+.seg .k{position:absolute;right:4px;bottom:2px;font-size:8px;font-weight:700;font-stretch:125%;color:var(--tl);opacity:.85}
+.sbx{display:flex;align-items:stretch;height:58px;border:1px solid var(--e1);background:linear-gradient(180deg,color-mix(in srgb,var(--bg2) 85%,transparent),color-mix(in srgb,var(--bg0) 94%,transparent));box-shadow:0 0 0 1px rgba(0,0,0,.65),0 0 0 2px color-mix(in srgb,var(--e0) 70%,transparent),inset 0 1px 0 rgba(255,255,255,.07)}
+.sbn{position:relative;display:flex;flex-direction:column;justify-content:center;gap:3px;min-width:180px;padding:0 16px;line-height:1.15}
+.sbn.on::after{content:"";position:absolute;left:12px;right:12px;bottom:-1px;height:2px;background:linear-gradient(90deg,transparent,var(--ehi),transparent);box-shadow:0 0 10px var(--glow)}
+.sbn.off{opacity:.62}
+.vp{width:62px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;border-left:1px solid var(--e1);border-right:1px solid var(--e1);background:radial-gradient(ellipse 80% 70% at 50% 100%,var(--glow2),transparent 72%)}
+.vp b{font-weight:800;font-size:26px;font-stretch:125%;line-height:1;color:#fff;text-shadow:0 0 12px var(--glow)}
+.sbm{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:210px;padding:0 22px;background:linear-gradient(180deg,color-mix(in srgb,var(--e1) 26%,transparent),transparent)}
+.side{position:relative;flex:1;display:flex;align-items:stretch;transition:opacity .2s}
+.side.off{opacity:.55;filter:saturate(.55)}
+.side.on{background:linear-gradient(180deg,color-mix(in srgb,var(--e2) 30%,transparent),color-mix(in srgb,var(--e1) 10%,transparent));box-shadow:inset 0 0 0 1px var(--e3),inset 0 0 34px var(--glow2),0 0 20px var(--glow2)}
+.side.on::before{content:"";position:absolute;left:8%;right:8%;top:0;height:1px;background:linear-gradient(90deg,transparent,var(--ehi),transparent)}
+.side.on::after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;background:linear-gradient(90deg,transparent,var(--e3) 20%,var(--ehi) 50%,var(--e3) 80%,transparent);box-shadow:0 0 12px var(--glow)}
+.side.on .vp b{font-size:30px;text-shadow:0 0 16px var(--glow),0 0 4px var(--glow)}
+.fr.is-act{border-color:color-mix(in srgb,var(--e3) 55%,var(--e2));box-shadow:0 0 0 1px rgba(0,0,0,.6),0 0 0 2px color-mix(in srgb,var(--e0) 80%,transparent),inset 0 0 0 1px color-mix(in srgb,var(--ehi) 10%,transparent),inset 0 -22px 28px -18px var(--glow),0 0 6px var(--glow2)}
+</style>
+</helmet>
+<div class="{{root}}" style="height: 100vh; min-height: 760px; display: flex; flex-direction: column">
+<svg width="0" height="0" style="position: absolute" aria-hidden="true"><defs>
+<linearGradient id="gg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color: var(--ehi)"></stop><stop offset=".55" style="stop-color: var(--e3)"></stop><stop offset="1" style="stop-color: var(--e2)"></stop></linearGradient>
+<linearGradient id="gd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color: var(--bg2)"></stop><stop offset="1" style="stop-color: var(--bg0)"></stop></linearGradient>
+<pattern id="hexp" width="17.32" height="30" patternUnits="userSpaceOnUse"><path d="M8.66 0L17.32 5V15L8.66 20L0 15V5Z M8.66 20V30" fill="none" style="stroke: var(--ehi)" stroke-width=".8"></path></pattern>
+</defs></svg>
+<header class="top" style="flex: none">
+<div aria-label="StarCraft Online" style="display: flex; flex-direction: column; line-height: .95; text-shadow: 0 0 12px var(--glow)"><span class="x" style="font-weight: 800; font-size: 19px; letter-spacing: .04em; color: var(--t0)">StarCraft</span><span class="x" style="display: flex; align-items: center; gap: 6px; margin-top: 3px; font-weight: 700; font-size: 9.5px; letter-spacing: .42em; color: var(--tl)"><span style="flex: 1; height: 1px; background: linear-gradient(90deg, transparent, var(--e2))"></span><span style="margin-right: -.42em">Online</span><span style="flex: 1; height: 1px; background: linear-gradient(90deg, var(--e2), transparent)"></span></span></div>
+<nav class="nav"><a href="Play.dc.html" class="on">Play</a><a href="#">Lists</a><a href="#">Leaderboard</a><a href="#">History</a></nav>
+<a href="Play-ProfileMenu.dc.html" aria-label="Account menu" class="av hex" style="width: 44px; height: 50px; text-decoration: none"><span class="hex" style="font-size: 12px">CM</span></a>
+</header>
+
+<main style="flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 14px; padding: 14px 16px 16px">
+<div class="panel" style="flex: none; display: flex; flex-direction: column">
+<div aria-label="Match status" style="display: flex; align-items: stretch; height: 66px">
+<div class="{{hud.p1cls}}">
+<div style="flex: 1; display: flex; align-items: center; justify-content: flex-end; gap: 14px; padding: 0 18px; text-align: right">
+<div style="display: flex; flex-direction: column; align-items: flex-end; gap: 3px; line-height: 1.15"><span class="x" style="font-weight: 700; font-size: 14px; color: var(--t0)">Commander Mira</span><span class="tl" style="font-size: 12px">Iron Vanguard</span></div>
+<span class="av hex" style="width: 42px; height: 47px"><span class="hex" style="font-size: 11px; color: var(--t0)">CM</span></span>
+</div>
+<div class="vp" style="width: 78px; border-right: 0"><span class="cap tl" style="font-size: 8px">VP</span><b>7</b></div>
+</div>
+<div class="sbm" style="min-width: 250px; border-left: 1px solid var(--e1); border-right: 1px solid var(--e1)">
+<span class="h2" style="font-size: 16px; white-space: nowrap">Round 4</span>
+<span style="display: flex; align-items: center; gap: 10px; font-size: 12px; white-space: nowrap"><span class="t1" style="font-weight: 600">Activation phase</span><span style="width: 1px; height: 12px; background: var(--e1)"></span><span class="tl">Max supply <span class="num" style="font-size: 13px">6</span></span></span>
+</div>
+<div class="{{hud.p2cls}}">
+<div class="vp" style="width: 78px; border-left: 0"><span class="cap tl" style="font-size: 8px">VP</span><b>5</b></div>
+<div style="flex: 1; display: flex; align-items: center; gap: 14px; padding: 0 18px">
+<span class="av hex" style="width: 42px; height: 47px"><span class="hex" style="font-size: 11px; color: var(--t0)">VH</span></span>
+<div style="display: flex; flex-direction: column; gap: 3px; line-height: 1.15"><span class="x" style="font-weight: 700; font-size: 14px; color: var(--t0)">Vex Halloran</span><span class="tl" style="font-size: 12px">Crimson Host</span></div>
+</div>
+</div>
+</div>
+<div style="position: relative; display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 8px 12px; border-top: 1px solid var(--e1); background: linear-gradient(180deg, rgba(0,0,0,.25), transparent)">
+<div style="display: flex; align-items: center; gap: 10px">
+<button type="button" class="fr ib" aria-label="Game menu" style="width: 42px; height: 42px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 21V4M5 4h12l-2 4 2 4H5"></path></svg></button>
+<div class="fr" style="display: flex; align-items: center; gap: 10px; height: 42px; padding: 0 14px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: var(--tl)" aria-hidden="true"><circle cx="12" cy="13" r="8"></circle><path d="M12 9v4l2.5 2M9 2h6"></path></svg><span class="cap td" style="font-size: 9px">Turn timer</span><span class="num" style="font-size: 16px">1:24</span></div>
+</div>
+<div style="display: flex; align-items: center; gap: 12px"><span class="cap td" style="font-size: 9px">Tools</span>
+<div class="seg" role="toolbar" aria-label="Table tools">
+<sc-for list="{{tools}}" as="t" hint-placeholder-count="5">
+<button type="button" class="{{t.cls}}" onClick="{{t.toggle}}" aria-pressed="{{t.on}}" aria-label="{{t.label}}" title="{{t.label}} ({{t.key}})">
+<sc-if value="{{t.i0}}" hint-placeholder-val="{{true}}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 16L16 3l5 5L8 21z"></path><path d="M7 12l2 2M10 9l2 2M13 6l2 2"></path></svg></sc-if>
+<sc-if value="{{t.i1}}" hint-placeholder-val="{{false}}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"></path><circle cx="12" cy="12" r="3"></circle></svg></sc-if>
+<sc-if value="{{t.i2}}" hint-placeholder-val="{{false}}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 3h18v18H3zM9 3v18M15 3v18M3 9h18M3 15h18"></path></svg></sc-if>
+<sc-if value="{{t.i3}}" hint-placeholder-val="{{false}}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="2.5"></circle><circle cx="12" cy="12" r="6" stroke-dasharray="3 2"></circle><circle cx="12" cy="12" r="9.5" stroke-dasharray="3 3"></circle></svg></sc-if>
+<sc-if value="{{t.i4}}" hint-placeholder-val="{{false}}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 2l8.5 5v10L12 22l-8.5-5V7z" stroke-dasharray="3 2"></path><path d="M12 7l4.3 2.5v5L12 17l-4.3-2.5v-5z"></path></svg></sc-if>
+<span class="k">{{t.key}}</span>
+</button>
+</sc-for>
+</div>
+</div>
+</div>
+</div>
+<div style="flex: 1; min-height: 0; display: flex; gap: 16px">
+<aside class="{{a.cls}}" style="width: 300px; flex: none; display: flex; flex-direction: column; min-height: 0" aria-label="{{a.player}}">
+<div class="head" style="flex-direction: column; align-items: stretch; gap: 12px; padding: 16px 16px 14px">
+<div style="display: flex; align-items: center; gap: 12px">
+<span class="av hex" style="width: 40px; height: 45px"><span class="hex" style="font-size: 11px; color: var(--t0)">{{a.ini}}</span></span>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2"><span class="h2" style="font-size: 15px">{{a.list}}</span><span class="tl" style="font-size: 13px">{{a.player}}</span></div>
+<sc-if value="{{a.active}}" hint-placeholder-val="{{false}}"><span class="pill" style="color: var(--t0); border-color: var(--e3); box-shadow: 0 0 10px var(--glow2), inset 0 0 8px var(--glow2)">Active</span></sc-if>
+</div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+<div class="fr" style="padding: 8px 10px"><div class="tl" style="font-size: 11px">Fielded supply</div><div class="num" style="font-size: 20px">{{a.fielded}}</div></div>
+<div class="fr" style="padding: 8px 10px"><div class="tl" style="font-size: 11px">Available supply</div><div class="num" style="font-size: 20px">{{a.available}}</div></div>
+</div>
+</div>
+<div style="flex: 1; min-height: 0; overflow-y: auto; padding: 14px 12px; display: flex; flex-direction: column; gap: 8px">
+<sc-if value="{{a.showCards}}" hint-placeholder-val="{{true}}">
+<div class="cap t1" style="display: flex; justify-content: space-between; padding: 0 2px 2px; font-size: 11px">Cards <span class="tl">{{a.cardCount}}</span></div>
+<sc-for list="{{a.cards}}" as="c" hint-placeholder-count="6">
+<div class="{{c.cls}}" style="padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 9px">
+<div style="display: flex; align-items: flex-start; gap: 8px"><div style="flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2"><span class="rt x" style="font-size: 12px">{{c.name}}</span><span class="tl" style="font-size: 11px">{{c.worth}} res</span></div><span class="{{c.stCls}}">{{c.status}}</span></div>
+<div style="display: flex; gap: 6px; flex-wrap: wrap"><sc-for list="{{c.abilities}}" as="ab" hint-placeholder-count="2"><button type="button" class="fr abl">{{ab}}</button></sc-for></div>
+</div>
+</sc-for>
+</sc-if>
+<sc-if value="{{a.showUnits}}" hint-placeholder-val="{{false}}">
+<sc-for list="{{a.groups}}" as="g" hint-placeholder-count="3">
+<div class="cap t1" style="display: flex; justify-content: space-between; padding: 6px 2px 2px; font-size: 11px">{{g.label}} <span class="tl">{{g.count}}</span></div>
+<sc-for list="{{g.units}}" as="u" hint-placeholder-count="2">
+<div class="{{u.cls}}" style="padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: center; gap: 8px"><span class="rt x" style="flex: 1; min-width: 0; font-size: 12px">{{u.name}}</span>
+<span class="{{u.mCls}}" style="display: flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600" title="Models remaining / full strength"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.2"></circle><path d="M3 20c.8-3.4 3-5.2 6-5.2s5.2 1.8 6 5.2"></path><path d="M16 5.2a3.2 3.2 0 0 1 0 6.2M18 14.6c1.6.6 2.6 2.4 3 5.4"></path></svg>{{u.models}}</span>
+<span class="num" style="font-size: 12px; padding: 1px 6px; border: 1px solid var(--e1)">{{u.sp}} SP</span></div>
+<sc-if value="{{u.hasUpg}}" hint-placeholder-val="{{true}}"><div style="display: flex; gap: 5px; flex-wrap: wrap"><sc-for list="{{u.upgrades}}" as="up" hint-placeholder-count="2"><span class="upg">{{up}}</span></sc-for></div></sc-if>
+</div>
+</sc-for>
+</sc-for>
+</sc-if>
+</div>
+</aside>
+
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px">
+<section class="panel" aria-label="Battlefield" style="flex: 1; min-height: 0; overflow: hidden; display: flex; align-items: center; justify-content: center">
+<svg aria-hidden="true" style="position: absolute; inset: 0; width: 100%; height: 100%; opacity: .07"><rect width="100%" height="100%" fill="url(#hexp)"></rect></svg>
+<span class="brk" style="top: 10px; left: 10px; border-width: 2px 0 0 2px"></span>
+<span class="brk" style="top: 10px; right: 10px; border-width: 2px 2px 0 0"></span>
+<span class="brk" style="bottom: 10px; left: 10px; border-width: 0 0 2px 2px"></span>
+<span class="brk" style="bottom: 10px; right: 10px; border-width: 0 2px 2px 0"></span>
+<div style="position: relative; display: flex; flex-direction: column; align-items: center; gap: 10px">
+<span class="h1" style="font-size: 44px; opacity: .16">Map</span>
+<span class="cap td" style="font-size: 10px">Map component · next step</span>
+</div>
+</section>
+<div style="flex: none; display: flex; justify-content: space-between; align-items: center; gap: 16px">
+<button type="button" class="btn sm" onClick="{{a.swap}}" style="height: 44px; min-width: 168px; gap: 10px" aria-label="Show {{a.swapLabel}} for {{a.player}}">
+<sc-if value="{{a.showCards}}" hint-placeholder-val="{{true}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.2"></circle><path d="M3 20c.8-3.4 3-5.2 6-5.2s5.2 1.8 6 5.2"></path><path d="M16 5.2a3.2 3.2 0 0 1 0 6.2M18 14.6c1.6.6 2.6 2.4 3 5.4"></path></svg></sc-if>
+<sc-if value="{{a.showUnits}}" hint-placeholder-val="{{false}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="6" y="3" width="13" height="17"></rect><path d="M3 7v14h12"></path></svg></sc-if>
+{{a.swapLabel}}</button>
+<span><button type="button" class="btn sm" onClick="{{b.swap}}" style="height: 44px; min-width: 168px; gap: 10px" aria-label="Show {{b.swapLabel}} for {{b.player}}">
+<sc-if value="{{b.showCards}}" hint-placeholder-val="{{true}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.2"></circle><path d="M3 20c.8-3.4 3-5.2 6-5.2s5.2 1.8 6 5.2"></path><path d="M16 5.2a3.2 3.2 0 0 1 0 6.2M18 14.6c1.6.6 2.6 2.4 3 5.4"></path></svg></sc-if>
+<sc-if value="{{b.showUnits}}" hint-placeholder-val="{{false}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="6" y="3" width="13" height="17"></rect><path d="M3 7v14h12"></path></svg></sc-if>
+{{b.swapLabel}}</button></span>
+</div>
+</div>
+
+<aside class="{{b.cls}}" style="width: 300px; flex: none; display: flex; flex-direction: column; min-height: 0" aria-label="{{b.player}}">
+<div class="head" style="flex-direction: column; align-items: stretch; gap: 12px; padding: 16px 16px 14px">
+<div style="display: flex; align-items: center; gap: 12px">
+<span class="av hex" style="width: 40px; height: 45px"><span class="hex" style="font-size: 11px; color: var(--t0)">{{b.ini}}</span></span>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2"><span class="h2" style="font-size: 15px">{{b.list}}</span><span class="tl" style="font-size: 13px">{{b.player}}</span></div>
+<sc-if value="{{b.active}}" hint-placeholder-val="{{false}}"><span class="pill" style="color: var(--t0); border-color: var(--e3); box-shadow: 0 0 10px var(--glow2), inset 0 0 8px var(--glow2)">Active</span></sc-if>
+</div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+<div class="fr" style="padding: 8px 10px"><div class="tl" style="font-size: 11px">Fielded supply</div><div class="num" style="font-size: 20px">{{b.fielded}}</div></div>
+<div class="fr" style="padding: 8px 10px"><div class="tl" style="font-size: 11px">Available supply</div><div class="num" style="font-size: 20px">{{b.available}}</div></div>
+</div>
+</div>
+<div style="flex: 1; min-height: 0; overflow-y: auto; padding: 14px 12px; display: flex; flex-direction: column; gap: 8px">
+<sc-if value="{{b.showCards}}" hint-placeholder-val="{{true}}">
+<div class="cap t1" style="display: flex; justify-content: space-between; padding: 0 2px 2px; font-size: 11px">Cards <span class="tl">{{b.cardCount}}</span></div>
+<sc-for list="{{b.cards}}" as="c" hint-placeholder-count="6">
+<div class="{{c.cls}}" style="padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 9px">
+<div style="display: flex; align-items: flex-start; gap: 8px"><div style="flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2"><span class="rt x" style="font-size: 12px">{{c.name}}</span><span class="tl" style="font-size: 11px">{{c.worth}} res</span></div><span class="{{c.stCls}}">{{c.status}}</span></div>
+<div style="display: flex; gap: 6px; flex-wrap: wrap"><sc-for list="{{c.abilities}}" as="ab" hint-placeholder-count="2"><button type="button" class="fr abl">{{ab}}</button></sc-for></div>
+</div>
+</sc-for>
+</sc-if>
+<sc-if value="{{b.showUnits}}" hint-placeholder-val="{{false}}">
+<sc-for list="{{b.groups}}" as="g" hint-placeholder-count="3">
+<div class="cap t1" style="display: flex; justify-content: space-between; padding: 6px 2px 2px; font-size: 11px">{{g.label}} <span class="tl">{{g.count}}</span></div>
+<sc-for list="{{g.units}}" as="u" hint-placeholder-count="2">
+<div class="{{u.cls}}" style="padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: center; gap: 8px"><span class="rt x" style="flex: 1; min-width: 0; font-size: 12px">{{u.name}}</span>
+<span class="{{u.mCls}}" style="display: flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600" title="Models remaining / full strength"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.2"></circle><path d="M3 20c.8-3.4 3-5.2 6-5.2s5.2 1.8 6 5.2"></path><path d="M16 5.2a3.2 3.2 0 0 1 0 6.2M18 14.6c1.6.6 2.6 2.4 3 5.4"></path></svg>{{u.models}}</span>
+<span class="num" style="font-size: 12px; padding: 1px 6px; border: 1px solid var(--e1)">{{u.sp}} SP</span></div>
+<sc-if value="{{u.hasUpg}}" hint-placeholder-val="{{true}}"><div style="display: flex; gap: 5px; flex-wrap: wrap"><sc-for list="{{u.upgrades}}" as="up" hint-placeholder-count="2"><span class="upg">{{up}}</span></sc-for></div></sc-if>
+</div>
+</sc-for>
+</sc-for>
+</sc-if>
+</div>
+</aside>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"faction":{"editor":"enum","options":["terran","protoss","zerg"],"default":"terran"},"view":{"editor":"enum","options":["cards","units"],"default":"cards"},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const st = this.state || {};
+    const def = this.props.view || 'cards';
+    const ST = { ready: ['Ready', 'pill st-ok'], active: ['Activated', 'pill st-eq'], spent: ['Spent', 'pill st-lock'] };
+    const card = (name, worth, s, abilities) => ({ name, worth, status: ST[s][0], stCls: ST[s][1], abilities, cls: 'fr' + (s === 'active' ? ' is-act' : s === 'spent' ? ' is-off' : '') });
+    const unit = (name, cur, max, sp, upgrades, cls) => ({ name, models: cur + '/' + max, mCls: cur < max ? 'st-eq' : 'tl', sp, upgrades, hasUpg: upgrades.length > 0, cls: cls || 'fr' });
+    const side = (key, d) => {
+      const view = st[key] || def;
+      return Object.assign(d, {
+        showCards: view === 'cards', showUnits: view === 'units',
+        swapLabel: view === 'cards' ? 'Units' : 'Cards',
+        swap: () => this.setState({ [key]: view === 'cards' ? 'units' : 'cards' }),
+        cardCount: d.cards.length,
+        groups: d.groups.map((g) => Object.assign(g, { count: g.units.length }))
+      });
+    };
+    const a = side('va', {
+      cls: 'panel', list: 'Iron Vanguard', player: 'Commander Mira', ini: 'CM', fielded: 1, available: 5, active: true,
+      cards: [
+        card('Assault Squad', 120, 'active', ['Overcharge', 'Suppressing fire']),
+        card('Siege Walker', 180, 'ready', ['Entrench', 'Barrage']),
+        card('Recon Drone', 60, 'ready', ['Scan']),
+        card('Field Marshal', 150, 'ready', ['Rally', 'Inspire']),
+        card('Strike Team', 110, 'spent', ['Smoke screen', 'Breach']),
+        card('Medic Corps', 70, 'ready', ['Patch up']),
+        card('Heavy Gunner', 130, 'ready', ['Lock down', 'Spray']),
+        card('Orbital Relay', 90, 'ready', ['Drop pod', 'Uplink'])
+      ],
+      groups: [
+        { label: 'Deployed', units: [unit('Assault Squad', 5, 5, 2, ['Rapid reload', 'Hardened armor']), unit('Recon Drone', 1, 1, 1, ['Thermal scopes'], 'fr is-act')] },
+        { label: 'Reserved', units: [unit('Siege Walker', 1, 1, 3, ['Reinforced plating', 'Extended mags', 'Targeting optics']), unit('Field Marshal', 1, 1, 2, ['Field kit', 'Command link']), unit('Medic Corps', 2, 3, 1, ['Field kit'])] },
+        { label: 'Destroyed', units: [unit('Strike Team', 0, 4, 2, ['Rapid reload', 'Breaching charges', 'Thermal scopes', 'Hardened armor'], 'fr is-off')] }
+      ]
+    });
+    const b = side('vb', {
+      cls: 'panel', list: 'Crimson Host', player: 'Vex Halloran', ini: 'VH', fielded: 2, available: 4, active: false,
+      cards: [
+        card('Raider Pack', 100, 'ready', ['Pounce', 'Frenzy']),
+        card('Burrow Brood', 140, 'ready', ['Tunnel', 'Ambush']),
+        card('Spitter Nest', 80, 'spent', ['Acid spray']),
+        card('Hive Warden', 160, 'ready', ['Swarm call', 'Regrow']),
+        card('Carapace Beast', 190, 'ready', ['Trample', 'Bulwark']),
+        card('Spore Cloud', 60, 'ready', ['Blind']),
+        card('Skitter Swarm', 90, 'ready', ['Overrun', 'Scatter']),
+        card('Brood Mother', 170, 'ready', ['Spawn', 'Nurture'])
+      ],
+      groups: [
+        { label: 'Deployed', units: [unit('Raider Pack', 6, 8, 2, ['Barbed claws', 'Swift legs', 'Hardened shell', 'Pheromones'])] },
+        { label: 'Reserved', units: [unit('Burrow Brood', 3, 4, 2, ['Deep tunnels', 'Barbed claws', 'Hardened shell', 'Swift legs']), unit('Hive Warden', 1, 1, 3, []), unit('Carapace Beast', 1, 1, 3, ['Hardened shell', 'Spiked tail']), unit('Skitter Swarm', 9, 9, 1, ['Swift legs', 'Pheromones', 'Barbed claws'])] },
+        { label: 'Destroyed', units: [unit('Spitter Nest', 0, 3, 1, ['Acid sacs', 'Long reach', 'Hardened shell', 'Pheromones'], 'fr is-off')] }
+      ]
+    });
+    const tl = Object.assign({ ruler: false, los: true, grid: false, fx: false, zone: true }, st.tools || {});
+    const tools = [['ruler', 'Ruler', 'Tab'], ['los', 'Line of sight', 'S'], ['grid', 'Grid', 'G'], ['fx', 'Effect bubbles', 'E'], ['zone', 'Starting zone of influence', 'Z']].map(([k, label, key], i) => ({
+      label, key, on: tl[k], cls: tl[k] ? 'on' : '', i0: i === 0, i1: i === 1, i2: i === 2, i3: i === 3, i4: i === 4,
+      toggle: () => this.setState({ tools: Object.assign({}, tl, { [k]: !tl[k] }) })
+    }));
+    const hud = { p1cls: 'side ' + (a.active ? 'on' : 'off'), p2cls: 'side ' + (b.active ? 'on' : 'off') };
+    return { root: 'sc ' + (this.props.faction || 'terran'), a, b, tools, hud };
+  }
+}
+</script>
+</body>
+</html>

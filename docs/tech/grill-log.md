@@ -1,8 +1,8 @@
 # Tech grilling log
 
-Running record of the interactive grilling of `TECH_QUESTIONNAIRE.md` (one question at a time, `/mattpocock-skills:grill-me`). Decisions here feed `ARCHITECTURE.md` once the session is done. Questions for the product lead go to `PRODUCT_OPEN_DECISIONS.md`.
+Running record of the interactive grilling of `docs/tech/questionnaire.md` (one question at a time, `/mattpocock-skills:grill-me`). Decisions here feed `ARCHITECTURE.md` once the session is done. Questions for the product lead go to `docs/product/open-decisions.md`.
 
-**Status (2026-12-07):** resumed. Product answers are in `PRODUCT_QUESTIONNAIRE.md`. All questionnaire sections answered; `ARCHITECTURE.md` rewritten as v0.2 from this log. Remaining: deferred items below.
+**Status (2026-12-07):** resumed. Product answers are in `docs/product/questionnaire.md`. All questionnaire sections answered; `ARCHITECTURE.md` rewritten as v0.2 from this log. Remaining: deferred items below.
 
 ---
 
@@ -217,7 +217,7 @@ Spectators get the public view (both undeployed rosters hidden under Closed List
 - The room enforces the clock with the injected clock; the browser only displays it. It runs for the player on top of the decision stack (incl. reaction windows).
 - Each `game_commands` row stores a server timestamp, so the clock is recalculated on rebuild (T5.2).
 - After the main clock runs out: 30s per decision (F5). When that runs out, the room logs a `timeout` command; the engine resolves it deterministically (activation → Hold, reaction → decline, choice → default, draft → first option).
-- Default lengths per scale are open with product (`PRODUCT_OPEN_DECISIONS.md` #1, #2); placeholder 45 / 90 min.
+- Default lengths per scale are open with product (`docs/product/open-decisions.md` #1, #2); placeholder 45 / 90 min.
 
 ### T5.2: Coming back → rebuild from commands; saves resume as child games
 
@@ -225,7 +225,7 @@ Spectators get the public view (both undeployed rosters hidden under Closed List
 - Disconnect (F6): the room runs the 3/5/8 min timer, then offers the opponent "claim win / keep waiting". Room logic only.
 - Save (F7): the game becomes `saved`. Resume = a new game row with `parent_game_id` + `parent_seq`, same `rules_version` and locked lists; rebuilt by re-running the parent's commands up to `parent_seq`, then its own. No snapshot format. The PRNG continues. A new player takes over a side.
 - The parent replay ends at the save; the child's links back to it. A resumed game is always unranked.
-- What saving does to the ranked original is open with product (`PRODUCT_OPEN_DECISIONS.md` #4).
+- What saving does to the ranked original is open with product (`docs/product/open-decisions.md` #4).
 
 ### T5.3: Push to the browser → one WebSocket per tab, with channels
 
@@ -253,14 +253,14 @@ Spectators get the public view (both undeployed rosters hidden under Closed List
 ### T6.1: Devices → everything on every device, mobile included
 
 - Desktop, tablet and phone, game screen included. "Mobile is really important."
-- UI handoff (`StarCraft-Online-UI-handoff.zip`): mobile designs exist for sign-in, lobby, open table, profile, settings; **no mobile game screen yet**.
+- UI handoff (`docs/design/ui-handoff/`): mobile designs exist for sign-in, lobby, open table, profile, settings; **no mobile game screen yet**.
 - **T6.1a: touch first, mouse and keyboard as shortcuts.** All input via Pointer Events; nothing hover-only or keyboard-only (every key = a visible button; waypoints via an "add waypoint" button, shift-click on desktop); drag offset + zoom lens for precise placement. Same Solid app with responsive layout; phone side panels = bottom sheets. The T3.9 perf gate (50ms) is measured on a mid-range phone. The mobile game screen needs a design pass before game-screen work (geometry milestone doesn't wait). The first playtest (A1) is still desktop.
 - Styling must use the handoff's CSS variables; theme = root class (`sc terran|protoss|zerg`) swapping variables. `dark:`/`light:`-style variants only for real exceptions.
 - **T6.1b: Tailwind v4 + the handoff CSS.** Tailwind is build-time only (only used classes are emitted, no runtime cost); the cost is repo setup (`@tailwindcss/vite`). `theme.css` + `mob.css` stay the source of truth: the ~150 component classes are imported into `@layer components` unchanged (not rewritten as utilities). Tokens are mapped with `@theme inline { --color-bg0: var(--bg0); … }` so utilities resolve the variables at runtime and the root-class theme swap (`sc terran|protoss|zerg`) keeps working. Utilities are for layout and spacing. Keep it clean: colours only via the theme tokens (a CI grep fails on hex/rgb outside `theme.css`), no arbitrary values like `bg-[#123]`, no `dark:`-style variants except real exceptions.
 
 ### T6.2–T6.4, T6.6, T6.8–T6.11: Screen behaviour → engineering defaults, product reviews
 
-These are product/design calls. Build the simplest version that fits the product answers; the product lead reviews them in `PRODUCT_OPEN_DECISIONS.md` #5:
+These are product/design calls. Build the simplest version that fits the product answers; the product lead reviews them in `docs/product/open-decisions.md` #5:
 - T6.2 activation: tap unit → action bar (wasm `legalActions()`) → preview → Confirm/Cancel → animated result → opponent prompt with default.
 - T6.3 confirm: explicit Confirm (Enter), nothing sent before (C2).
 - T6.4 dice: quick animation, tap to skip, instant setting.
@@ -344,7 +344,7 @@ A free-tier transactional API (Resend / Postmark / SES, picked when the domain i
 - **Merge** when B's room is real: swap the fixture for the live channel → playtest over Tailscale (T8.4).
 - B is the long pole and sets the playtest date; A's spare time → data entry (T1.4) → mobile layouts.
 - After the playtest, in A5 cut order: mobile game screen → matchmaking + ratings → helper polish → Closed Lists redaction → icons → achievements → replays UI → VM + domain before wider invites.
-- Faction scope for the playtest: `PRODUCT_OPEN_DECISIONS.md` #6.
+- Faction scope for the playtest: `docs/product/open-decisions.md` #6.
 
 ### T8.7: CI → GitHub Actions, every push and PR, Zig 0.17.1
 
@@ -365,4 +365,4 @@ Not in CI: phone perf gate (manual at T3.9), deploys (manual until the VM).
 - Exact code shape of `Ctx` and the ability structs (T1.1); stress-test with PRODUCT B2 cards.
 - List legality rules in `engine/src/lists.zig` (from the rulebook army-building part).
 - After the playtest: matchmaking algorithm, rating system (F9-d), achievements computed from events (ranked only, G3), chat report/mute storage (F10).
-- Product answers pending in `PRODUCT_OPEN_DECISIONS.md` (#1–#6).
+- Product answers pending in `docs/product/open-decisions.md` (#1–#6).

@@ -2,9 +2,9 @@
 
 Status: **agreed baseline, v0.2** (2026-12-07). Change this file when a decision changes.
 
-- v0.2 folds in the tech grilling (`TECH_GRILL_LOG.md`, reasons and alternatives per decision) and the product answers (`PRODUCT_QUESTIONNAIRE.md`). Open product questions: `PRODUCT_OPEN_DECISIONS.md`.
+- v0.2 folds in the tech grilling (`docs/tech/grill-log.md`, reasons and alternatives per decision) and the product answers (`docs/product/questionnaire.md`). Open product questions: `docs/product/open-decisions.md`.
 - Whiteboard: https://claude.ai/artifact/HLvkM8Nuk4ob61RfHH9Yj2
-- UI design: `StarCraft-Online-UI-handoff.zip` (`DESIGN.md`, `theme.css`, screens).
+- UI design: `docs/design/ui-handoff/` (`DESIGN.md`, `theme.css`, screens).
 
 ---
 
@@ -253,7 +253,7 @@ server → client   presence   { player, connected }
 - **Canvas for the board, DOM for everything else** (match bar, side panels, action bar, prompts, dice tray, chat).
 - **Touch first.** All input through Pointer Events. Nothing is hover-only or keyboard-only; every shortcut has a visible button. Drag offset + zoom lens for precise placement. On phones the side panels become bottom sheets. One responsive app, no separate mobile app.
 - **Gestures:** pinch / wheel zoom around the pointer; two-finger drag or a drag on empty board pans; a drag starting on a unit moves it; fit-table button (`F`). The camera is local state, never sent.
-- **One activation:** tap a unit → action bar from wasm `legalActions()` → preview (reach, targets, dice counts) → Confirm or Cancel → events animate → opponent prompt with the default pre-selected. (Screen-behaviour defaults are under product review: `PRODUCT_OPEN_DECISIONS.md` #5.)
+- **One activation:** tap a unit → action bar from wasm `legalActions()` → preview (reach, targets, dice counts) → Confirm or Cancel → events animate → opponent prompt with the default pre-selected. (Screen-behaviour defaults are under product review: `docs/product/open-decisions.md` #5.)
 - **Board tools** (from the design): Ruler (Tab), Line of sight (S), Grid (G), Effect bubbles (E), Starting zone of influence (Z).
 - **Styling:** `theme.css` + `mob.css` from the handoff are the source of truth. Component classes are imported unchanged into `@layer components`; tokens are mapped with `@theme inline { --color-bg0: var(--bg0); … }` so Tailwind utilities follow the faction theme swap (root class `sc terran|protoss|zerg`). Utilities are for layout. Colours only through theme tokens: no arbitrary values, `dark:`-style variants only for real exceptions, and a CI grep for stray hex/rgb.
 - The phone game screen needs a design pass before game-screen work; the handoff covers phone screens for everything else.
@@ -377,7 +377,7 @@ Then two pillars in parallel (separate branches or worktrees):
 
 ## 17. Open questions and risks
 
-- **Product decisions pending** (`PRODUCT_OPEN_DECISIONS.md`): clock lengths, what happens after the extra 30s, R-001 review, saving ranked games, screen-behaviour defaults, playtest factions.
+- **Product decisions pending** (`docs/product/open-decisions.md`): clock lengths, what happens after the extra 30s, R-001 review, saving ranked games, screen-behaviour defaults, playtest factions.
 - **Deferred design:** the exact `Ctx` shape; list legality rules; after the playtest: matchmaking algorithm, rating system (ranked only), achievements computed from events (ranked only), chat report/mute storage.
 - **Card data source** unknown: decides extraction script vs typing by hand. Data entry may take longer than code.
 - **Phone game screen** not designed yet.

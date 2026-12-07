@@ -2,7 +2,7 @@
 
 **Purpose:** settle the product and game-rules decisions the engineering work depends on before we build it. Your answers decide how the rules engine, the board and the multiplayer flow get built.
 
-**From:** Lead engineer, **To:** Product / game lead, **How your answers will be used:** they go into our planning notes (`TO_GRILL.md`, `ARCHITECTURE.md`) and become the spec for v1. Wherever you pick an option, that's what gets built.
+**From:** Lead engineer, **To:** Product / game lead, **How your answers will be used:** they go into our planning notes (`docs/tech/to-grill.md`, `ARCHITECTURE.md`) and become the spec for v1. Wherever you pick an option, that's what gets built.
 
 ## **Context**
 

@@ -1,7 +1,7 @@
-# TO_GRILL.md — Grilling sessions
+# docs/tech/to-grill.md — Grilling sessions
 
 Topics to stress-test before building. Ordered so that later sessions depend on answers from earlier ones.
-Sources: `Starcraft site document.docx`, `ARCHITECTURE.md`, `StarCraft-TMG_EN.md`, `StarCraft-TMG-FAQ_EN.md`.
+Sources: `docs/product/site-document.docx`, `ARCHITECTURE.md`, `docs/rules/tmg-rules.md`, `docs/rules/tmg-faq.md`.
 
 Recommended order: **1 first** (it can shrink 6–8), then **2 → 3 → 4** (where the real risk is).
 
@@ -91,7 +91,7 @@ Recommended order: **1 first** (it can shrink 6–8), then **2 → 3 → 4** (wh
 | # | Session | Status |
 |---|---|---|
 | 1 | Product scope, audience, legal | todo |
-| 2 | Game content and data | in progress (tech side: see `TECH_GRILL_LOG.md`) |
+| 2 | Game content and data | in progress (tech side: see `docs/tech/grill-log.md`) |
 | 3 | Rules engine fidelity and adjudication | todo |
 | 4 | Board geometry and model placement | todo |
 | 5 | Hidden information, trust, fairness | todo |

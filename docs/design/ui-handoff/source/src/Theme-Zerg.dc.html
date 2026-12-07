@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>UI states – Zerg</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<!--@HEAD@-->
+<style>
+/*@THEME@*/
+</style>
+</helmet>
+<div class="{{root}}" style="width: 1760px; height: 1360px; box-sizing: border-box; padding: 56px 64px; display: flex; flex-direction: column; gap: 40px">
+<!--@DEFS@-->
+
+<div style="display: flex; justify-content: space-between; align-items: flex-end; gap: 40px">
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div class="eb" style="font-size: 15px">Theme language · v3 · Zerg</div>
+<h1 class="h1" style="font-size: 54px">UI states</h1>
+<p class="tl" style="margin: 0; font-size: 17px; max-width: 760px">Every interactive surface has a disabled, normal, hover and selected look. Edges brighten, an inner glow rises from the bottom, and a faint outer line frames each element.</p>
+</div>
+<div class="tabs">
+<sc-for list="{{factionTabs}}" as="f" hint-placeholder-count="3">
+<button type="button" class="{{f.cls}}" onClick="{{f.pick}}"><span>{{f.label}}</span></button>
+</sc-for>
+</div>
+</div>
+
+<div style="display: flex; gap: 48px; align-items: flex-start">
+
+<div style="width: 580px; display: flex; flex-direction: column; gap: 18px">
+<div class="cap t1" style="font-size: 13px">Faction select</div>
+<sc-for list="{{tileRows}}" as="r" hint-placeholder-count="4">
+<div style="display: flex; align-items: center; gap: 16px">
+<span class="cap td" style="width: 64px; font-size: 10px">{{r.label}}</span>
+<div style="display: flex; gap: 14px">
+<sc-for list="{{r.tiles}}" as="t" hint-placeholder-count="4">
+<button type="button" class="{{t.cls}}">
+<sc-if value="{{t.isT}}" hint-placeholder-val="{{true}}"><!--@T@--></sc-if>
+<sc-if value="{{t.isZ}}" hint-placeholder-val="{{false}}"><!--@Z@--></sc-if>
+<sc-if value="{{t.isP}}" hint-placeholder-val="{{false}}"><!--@P@--></sc-if>
+<sc-if value="{{t.isR}}" hint-placeholder-val="{{false}}"><!--@R@--></sc-if>
+<span class="cap">{{t.name}}</span>
+</button>
+</sc-for>
+</div>
+</div>
+</sc-for>
+<div class="cap t1" style="font-size: 13px; margin-top: 18px">Rank &amp; badges</div>
+<div style="display: flex; gap: 26px; align-items: center; padding-left: 80px">
+<span class="medal">8</span>
+<span class="medal" style="position: relative; flex-direction: column; gap: 3px; padding-top: 4px; line-height: 1">
+<span style="position: absolute; top: -9px; left: 50%; transform: translateX(-50%); width: 18px; height: 18px; border-radius: 50%; box-sizing: border-box; display: flex; align-items: center; justify-content: center; background: radial-gradient(circle at 50% 35%, #ff7a6b, #c91f1f); border: 2px solid var(--bg0); box-shadow: 0 0 8px rgba(255,70,60,.7); font-size: 11px; font-weight: 800; font-stretch: 100%; color: #fff; text-shadow: none">!</span>
+<span style="font-size: 9px; font-weight: 700; letter-spacing: .14em; color: var(--t1); text-shadow: 0 0 6px var(--glow2)">CAPPED</span>
+<span style="font-size: 26px">5</span>
+</span>
+<span class="medal c">15</span>
+<span class="medal c"><svg width="34" height="34" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7L12 17.3 5.8 21l1.6-7L2 9.2l7.1-.6z" style="fill: var(--ct)"></path></svg></span>
+<span class="medal off">?</span>
+</div>
+</div>
+
+<div style="width: 400px; display: flex; flex-direction: column; gap: 10px">
+<div class="cap t1" style="font-size: 13px; margin-bottom: 8px">Roster rows</div>
+<sc-for list="{{roster}}" as="u" hint-placeholder-count="8">
+<div class="{{u.cls}}">
+<span class="av hex" style="width: 34px; height: 38px"><span class="hex" style="font-size: 11px">{{u.ini}}</span></span>
+<div style="display: flex; flex-direction: column; line-height: 1.15">
+<span class="rt x" style="font-size: 13px">{{u.title}}</span>
+<span class="{{u.subCls}}" style="font-size: 14px">{{u.sub}}</span>
+</div>
+<sc-if value="{{u.lock}}" hint-placeholder-val="{{false}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-left: auto; color: var(--td)" aria-hidden="true"><rect x="5" y="11" width="14" height="10"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg></sc-if>
+<sc-if value="{{u.flag}}" hint-placeholder-val="{{false}}"><!--@FLAG@--></sc-if>
+</div>
+</sc-for>
+</div>
+
+<div style="flex: 1; display: flex; flex-direction: column; gap: 36px">
+<div style="display: flex; flex-direction: column; gap: 12px">
+<div class="cap t1" style="font-size: 13px">Table rows</div>
+<div class="track" style="margin: 8px 0 6px"><b style="width: 62%"></b><i style="left: 6%"></i><i style="left: 61%"></i><i style="left: 92%"></i></div>
+<sc-for list="{{tables}}" as="t" hint-placeholder-count="3">
+<div class="{{t.cls}}">
+<span class="idx">{{t.res}}</span>
+<span class="rt">{{t.name}}</span>
+<span class="tl" style="font-size: 14px">+ {{t.mode}} · {{t.timer}}</span>
+<span class="st-ok" style="margin-left: auto; font-size: 14px">Looking for 1 more</span>
+<span class="num" style="font-size: 14px; width: 34px; text-align: right">1/2</span>
+</div>
+</sc-for>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 12px">
+<div class="cap t1" style="font-size: 13px">Inputs</div>
+<div style="display: flex; gap: 22px; align-items: flex-start">
+<div style="flex: 1; display: flex; flex-direction: column; gap: 10px">
+<label class="inp is-off"><input type="search" placeholder="Search tables" aria-label="Search, disabled" disabled><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M21 21l-5-5"></path></svg></label>
+<label class="inp"><input type="search" placeholder="Search tables" aria-label="Search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M21 21l-5-5"></path></svg></label>
+<label class="inp is-hover"><input type="search" placeholder="Search tables" aria-label="Search, hover"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M21 21l-5-5"></path></svg></label>
+<label class="inp is-focus"><input type="search" value="This is what players type" aria-label="Search, focused"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M21 21l-5-5"></path></svg></label>
+</div>
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; gap: 10px"><button type="button" class="fr ib" aria-label="Search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M21 21l-5-5"></path></svg></button><button type="button" class="fr ib is-hover" aria-label="Clear"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button><button type="button" class="fr ib is-sel" aria-label="Filter"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 5h18l-7 8v6l-4 2v-8z"></path></svg></button></div>
+<div class="inp is-focus" style="width: 170px; justify-content: space-between"><span class="t0" style="font-size: 15px">Newest</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></div>
+<div class="menu" style="width: 170px; margin-top: -9px"><div>Newest</div><div class="on">Most played</div><div>Resources</div><div>Friends first</div></div>
+<div style="display: flex; gap: 10px; align-items: center"><span class="chk"></span><span class="chk"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg></span><span class="tl" style="font-size: 14px">Ranked only</span></div>
+</div>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 12px">
+<div class="cap t1" style="font-size: 13px">Calls to action</div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 24px; padding-top: 4px">
+<button type="button" class="cta">Play ranked<i></i></button>
+<button type="button" class="btn">Play casual<i></i></button>
+<button type="button" class="cta is-hover">Play ranked<i></i></button>
+<button type="button" class="btn is-hover">Play casual<i></i></button>
+<button type="button" class="cta is-sel">Play ranked<i></i></button>
+<button type="button" class="btn is-sel">Play casual<i></i></button>
+<button type="button" class="cta is-off" disabled>Play ranked<i></i></button>
+<button type="button" class="btn is-off" disabled>Play casual<i></i></button>
+</div>
+</div>
+</div>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"faction":{"editor":"enum","options":["terran","protoss","zerg"],"default":"zerg"},"$preview":{"width":1760,"height":1360}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const cur = (this.state && this.state.faction) || this.props.faction || 'zerg';
+    const factionTabs = [['terran','Terran'],['protoss','Protoss'],['zerg','Zerg']].map(([k, label]) => ({
+      label, cls: k === cur ? 'tab is-sel' : 'tab', pick: () => this.setState({ faction: k })
+    }));
+    const states = [['Disabled','is-off'],['Normal',''],['Hover','is-hover'],['Selected','is-sel']];
+    const kinds = [['Terran','isT'],['Zerg','isZ'],['Protoss','isP'],['Random','isR']];
+    const tileRows = states.map(([label, s]) => ({
+      label, tiles: kinds.map(([name, k]) => ({ name, cls: 'fr tile ' + s, isT: k === 'isT', isZ: k === 'isZ', isP: k === 'isP', isR: k === 'isR' }))
+    }));
+    const r = (title, ini, s, sub, subCls, extra) => Object.assign({ title, ini, cls: 'fr row ' + s, sub, subCls, lock: false, flag: false }, extra || {});
+    const roster = [
+      r('Assault Squad', 'AS', 'is-off', 'Locked', 'st-lock', { lock: true }),
+      r('Assault Squad', 'AS', '', 'Locked', 'st-lock', { lock: true }),
+      r('Siege Walker', 'SW', '', '120 res · All factions', 'st-ok'),
+      r('Siege Walker', 'SW', 'is-hover', '120 res · All factions', 'st-ok'),
+      r('Siege Walker', 'SW', 'is-sel', '120 res · All factions', 'st-ok'),
+      r('Recon Drone', 'RD', '', 'In your list', 'st-own'),
+      r('Recon Drone', 'RD', 'is-hover', 'In your list', 'st-own'),
+      r('Field Marshal', 'FM', '', 'Leader · Equipped', 'st-eq', { flag: true }),
+      r('Field Marshal', 'FM', 'is-sel', 'Leader · Equipped', 'st-eq', { flag: true })
+    ];
+    const tables = [
+      { cls: 'fr row', res: '1K', name: "Orin's Table", mode: 'Casual', timer: 'No limit' },
+      { cls: 'fr row is-hover', res: '2K', name: "Deckard's Table", mode: 'Ranked', timer: 'Short' },
+      { cls: 'fr row is-sel', res: '2K', name: "Vega's Table", mode: 'Ranked', timer: 'Long' }
+    ];
+    return { root: 'sc ' + cur, factionTabs, tileRows, roster, tables };
+  }
+}
+</script>
+</body>
+</html>

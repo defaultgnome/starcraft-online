@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Game – cards view</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<!--@HEAD@-->
+<style>
+/*@THEME@*/
+</style>
+</helmet>
+<div class="{{root}}" style="height: 100vh; min-height: 760px; display: flex; flex-direction: column">
+<!--@DEFS@-->
+<header class="top" style="flex: none">
+<!--@LOGOH@-->
+<nav class="nav"><a href="Play.dc.html" class="on">Play</a><a href="#">Lists</a><a href="#">Leaderboard</a><a href="#">History</a></nav>
+<a href="Play-ProfileMenu.dc.html" aria-label="Account menu" class="av hex" style="width: 44px; height: 50px; text-decoration: none"><span class="hex" style="font-size: 12px">CM</span></a>
+</header>
+
+<main style="flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 14px; padding: 14px 16px 16px">
+<!--@HUD2@-->
+<div style="flex: 1; min-height: 0; display: flex; gap: 16px">
+<!--@SIDE:a@-->
+
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px">
+<section class="panel" aria-label="Battlefield" style="flex: 1; min-height: 0; overflow: hidden; display: flex; align-items: center; justify-content: center">
+<svg aria-hidden="true" style="position: absolute; inset: 0; width: 100%; height: 100%; opacity: .07"><rect width="100%" height="100%" fill="url(#hexp)"></rect></svg>
+<span class="brk" style="top: 10px; left: 10px; border-width: 2px 0 0 2px"></span>
+<span class="brk" style="top: 10px; right: 10px; border-width: 2px 2px 0 0"></span>
+<span class="brk" style="bottom: 10px; left: 10px; border-width: 0 0 2px 2px"></span>
+<span class="brk" style="bottom: 10px; right: 10px; border-width: 0 2px 2px 0"></span>
+<div style="position: relative; display: flex; flex-direction: column; align-items: center; gap: 10px">
+<span class="h1" style="font-size: 44px; opacity: .16">Map</span>
+<span class="cap td" style="font-size: 10px">Map component · next step</span>
+</div>
+</section>
+<div style="flex: none; display: flex; justify-content: space-between; align-items: center; gap: 16px">
+<button type="button" class="btn sm" onClick="{{a.swap}}" style="height: 44px; min-width: 168px; gap: 10px" aria-label="Show {{a.swapLabel}} for {{a.player}}">
+<sc-if value="{{a.showCards}}" hint-placeholder-val="{{true}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.2"></circle><path d="M3 20c.8-3.4 3-5.2 6-5.2s5.2 1.8 6 5.2"></path><path d="M16 5.2a3.2 3.2 0 0 1 0 6.2M18 14.6c1.6.6 2.6 2.4 3 5.4"></path></svg></sc-if>
+<sc-if value="{{a.showUnits}}" hint-placeholder-val="{{false}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="6" y="3" width="13" height="17"></rect><path d="M3 7v14h12"></path></svg></sc-if>
+{{a.swapLabel}}</button>
+<span><button type="button" class="btn sm" onClick="{{b.swap}}" style="height: 44px; min-width: 168px; gap: 10px" aria-label="Show {{b.swapLabel}} for {{b.player}}">
+<sc-if value="{{b.showCards}}" hint-placeholder-val="{{true}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.2"></circle><path d="M3 20c.8-3.4 3-5.2 6-5.2s5.2 1.8 6 5.2"></path><path d="M16 5.2a3.2 3.2 0 0 1 0 6.2M18 14.6c1.6.6 2.6 2.4 3 5.4"></path></svg></sc-if>
+<sc-if value="{{b.showUnits}}" hint-placeholder-val="{{false}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="6" y="3" width="13" height="17"></rect><path d="M3 7v14h12"></path></svg></sc-if>
+{{b.swapLabel}}</button></span>
+</div>
+</div>
+
+<!--@SIDE:b@-->
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"faction":{"editor":"enum","options":["terran","protoss","zerg"],"default":"terran"},"view":{"editor":"enum","options":["cards","units"],"default":"cards"},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const st = this.state || {};
+    const def = this.props.view || 'cards';
+    const ST = { ready: ['Ready', 'pill st-ok'], active: ['Activated', 'pill st-eq'], spent: ['Spent', 'pill st-lock'] };
+    const card = (name, worth, s, abilities) => ({ name, worth, status: ST[s][0], stCls: ST[s][1], abilities, cls: 'fr' + (s === 'active' ? ' is-act' : s === 'spent' ? ' is-off' : '') });
+    const unit = (name, cur, max, sp, upgrades, cls) => ({ name, models: cur + '/' + max, mCls: cur < max ? 'st-eq' : 'tl', sp, upgrades, hasUpg: upgrades.length > 0, cls: cls || 'fr' });
+    const side = (key, d) => {
+      const view = st[key] || def;
+      return Object.assign(d, {
+        showCards: view === 'cards', showUnits: view === 'units',
+        swapLabel: view === 'cards' ? 'Units' : 'Cards',
+        swap: () => this.setState({ [key]: view === 'cards' ? 'units' : 'cards' }),
+        cardCount: d.cards.length,
+        groups: d.groups.map((g) => Object.assign(g, { count: g.units.length }))
+      });
+    };
+    const a = side('va', {
+      cls: 'panel', list: 'Iron Vanguard', player: 'Commander Mira', ini: 'CM', fielded: 1, available: 5, active: true,
+      cards: [
+        card('Assault Squad', 120, 'active', ['Overcharge', 'Suppressing fire']),
+        card('Siege Walker', 180, 'ready', ['Entrench', 'Barrage']),
+        card('Recon Drone', 60, 'ready', ['Scan']),
+        card('Field Marshal', 150, 'ready', ['Rally', 'Inspire']),
+        card('Strike Team', 110, 'spent', ['Smoke screen', 'Breach']),
+        card('Medic Corps', 70, 'ready', ['Patch up']),
+        card('Heavy Gunner', 130, 'ready', ['Lock down', 'Spray']),
+        card('Orbital Relay', 90, 'ready', ['Drop pod', 'Uplink'])
+      ],
+      groups: [
+        { label: 'Deployed', units: [unit('Assault Squad', 5, 5, 2, ['Rapid reload', 'Hardened armor']), unit('Recon Drone', 1, 1, 1, ['Thermal scopes'], 'fr is-act')] },
+        { label: 'Reserved', units: [unit('Siege Walker', 1, 1, 3, ['Reinforced plating', 'Extended mags', 'Targeting optics']), unit('Field Marshal', 1, 1, 2, ['Field kit', 'Command link']), unit('Medic Corps', 2, 3, 1, ['Field kit'])] },
+        { label: 'Destroyed', units: [unit('Strike Team', 0, 4, 2, ['Rapid reload', 'Breaching charges', 'Thermal scopes', 'Hardened armor'], 'fr is-off')] }
+      ]
+    });
+    const b = side('vb', {
+      cls: 'panel', list: 'Crimson Host', player: 'Vex Halloran', ini: 'VH', fielded: 2, available: 4, active: false,
+      cards: [
+        card('Raider Pack', 100, 'ready', ['Pounce', 'Frenzy']),
+        card('Burrow Brood', 140, 'ready', ['Tunnel', 'Ambush']),
+        card('Spitter Nest', 80, 'spent', ['Acid spray']),
+        card('Hive Warden', 160, 'ready', ['Swarm call', 'Regrow']),
+        card('Carapace Beast', 190, 'ready', ['Trample', 'Bulwark']),
+        card('Spore Cloud', 60, 'ready', ['Blind']),
+        card('Skitter Swarm', 90, 'ready', ['Overrun', 'Scatter']),
+        card('Brood Mother', 170, 'ready', ['Spawn', 'Nurture'])
+      ],
+      groups: [
+        { label: 'Deployed', units: [unit('Raider Pack', 6, 8, 2, ['Barbed claws', 'Swift legs', 'Hardened shell', 'Pheromones'])] },
+        { label: 'Reserved', units: [unit('Burrow Brood', 3, 4, 2, ['Deep tunnels', 'Barbed claws', 'Hardened shell', 'Swift legs']), unit('Hive Warden', 1, 1, 3, []), unit('Carapace Beast', 1, 1, 3, ['Hardened shell', 'Spiked tail']), unit('Skitter Swarm', 9, 9, 1, ['Swift legs', 'Pheromones', 'Barbed claws'])] },
+        { label: 'Destroyed', units: [unit('Spitter Nest', 0, 3, 1, ['Acid sacs', 'Long reach', 'Hardened shell', 'Pheromones'], 'fr is-off')] }
+      ]
+    });
+    const tl = Object.assign({ ruler: false, los: true, grid: false, fx: false, zone: true }, st.tools || {});
+    const tools = [['ruler', 'Ruler', 'Tab'], ['los', 'Line of sight', 'S'], ['grid', 'Grid', 'G'], ['fx', 'Effect bubbles', 'E'], ['zone', 'Starting zone of influence', 'Z']].map(([k, label, key], i) => ({
+      label, key, on: tl[k], cls: tl[k] ? 'on' : '', i0: i === 0, i1: i === 1, i2: i === 2, i3: i === 3, i4: i === 4,
+      toggle: () => this.setState({ tools: Object.assign({}, tl, { [k]: !tl[k] }) })
+    }));
+    const hud = { p1cls: 'side ' + (a.active ? 'on' : 'off'), p2cls: 'side ' + (b.active ? 'on' : 'off') };
+    return { root: 'sc ' + (this.props.faction || 'terran'), a, b, tools, hud };
+  }
+}
+</script>
+</body>
+</html>

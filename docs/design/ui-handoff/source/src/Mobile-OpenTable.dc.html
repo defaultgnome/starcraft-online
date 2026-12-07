@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Open table – mobile</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<!--@HEAD@-->
+<style>
+/*@THEME@*/
+/*@MOB@*/
+</style>
+</helmet>
+<div class="{{root}}" style="height: 1520px">
+<!--@DEFS@-->
+<header class="top m">
+<!--@LOGOH@-->
+<div style="display: flex; align-items: center; gap: 10px">
+<button type="button" class="fr ib" aria-label="Notifications" style="width: 44px; height: 44px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"></path><path d="M10 20a2 2 0 0 0 4 0"></path></svg></button>
+<a href="Mobile-Profile.dc.html" aria-label="Your profile" class="av hex" style="width: 40px; height: 44px; text-decoration: none"><span class="hex" style="font-size: 11px">CM</span></a>
+</div>
+</header>
+
+<main style="flex: 1; padding: 16px; display: flex; flex-direction: column; gap: 18px">
+<section class="panel">
+<div class="head" style="padding: 14px">
+<div class="tabs full"><a href="Mobile-Play.dc.html" class="tab"><span>Find match</span></a><a href="Mobile-OpenTable.dc.html" class="tab is-sel"><span>Open table</span></a></div>
+</div>
+<div style="padding: 18px 14px 20px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 12px">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<div style="display: flex; align-items: center; gap: 10px"><h1 class="h1" style="font-size: 22px">Mira's Table</h1><button type="button" class="fr ib" aria-label="Rename table" style="width: 44px; height: 44px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"></path></svg></button></div>
+<span class="tl" style="display: flex; align-items: center; gap: 8px; font-size: 14px"><span class="dot st-eq"></span>Players <span class="num" style="font-size: 14px">1</span> of 2</span>
+</div>
+</div>
+<div class="fr" style="display: flex; align-items: center; gap: 12px; padding: 10px 12px">
+<div style="flex: 1; display: flex; flex-direction: column; line-height: 1.25"><span class="cap t1">Private table</span><span class="tl" style="font-size: 13px">Code <span class="num" style="font-size: 13px; letter-spacing: .08em">MIRA-7Q4K</span></span></div>
+<button type="button" role="switch" aria-checked="true" aria-label="Private table" class="tog on"></button>
+</div>
+
+<div class="rule" style="margin: 4px 0"></div>
+
+<div class="cap td" style="font-size: 10px">Seat 1 · Host</div>
+<div class="fr row is-sel" style="flex-wrap: wrap; gap: 12px; padding: 12px">
+<span class="av hex" style="width: 44px; height: 50px"><span class="hex" style="font-size: 12px; color: var(--t0)">CM</span></span>
+<div style="flex: 1; display: flex; flex-direction: column; gap: 3px; line-height: 1.2">
+<div style="display: flex; align-items: center; gap: 8px"><span class="rt x" style="font-size: 13px">Commander Mira</span><span class="cap" style="padding: 1px 5px; border: 1px solid var(--chi); color: var(--chi); font-size: 8px">Host</span></div>
+<span class="tl" style="font-size: 13px"><span class="t0" style="font-weight: 600">Iron Vanguard</span> · 1,000 res</span>
+</div>
+<button type="button" class="btn sm" style="height: 40px; padding: 0 14px">Change</button>
+</div>
+
+<div class="cap td" style="font-size: 10px">Seat 2</div>
+<div class="fr row seat-empty" style="flex-direction: column; align-items: stretch; gap: 12px; padding: 12px">
+<div style="display: flex; align-items: center; gap: 12px">
+<span class="hex" style="width: 44px; height: 50px; display: flex; align-items: center; justify-content: center; background: var(--e0)"><span class="hex" style="width: 40px; height: 46px; display: flex; align-items: center; justify-content: center; background: var(--bg0); color: var(--td)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></span></span>
+<div style="display: flex; flex-direction: column; gap: 3px; line-height: 1.2"><span class="x" style="font-weight: 600; font-size: 13px; color: var(--t2)">Open seat</span><span style="font-size: 13px; color: var(--t2)">Waiting for an opponent…</span></div>
+</div>
+<div style="display: flex; gap: 8px"><button type="button" class="btn sm" style="flex: 1; height: 44px">Invite friend</button><button type="button" class="btn sm" style="flex: 1; height: 44px">Add a bot</button></div>
+</div>
+
+<div class="rule" style="margin: 6px 0 2px"></div>
+<h2 class="h2" style="font-size: 14px">Match settings</h2>
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="3">
+<div style="display: flex; flex-direction: column; gap: 8px">
+<span class="cap t1" style="font-size: 10px">{{r.label}}</span>
+<div style="display: flex; gap: 6px"><sc-for list="{{r.opts}}" as="o" hint-placeholder-count="3"><button type="button" class="{{o.cls}}" style="font-size: 14px">{{o.label}}</button></sc-for></div>
+</div>
+</sc-for>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<span class="cap t1" style="font-size: 10px">Map</span>
+<button type="button" class="inp" style="height: 46px; justify-content: space-between; cursor: pointer; font: inherit"><span class="t0" style="font-weight: 600; font-size: 15px">Ashfall Ruins</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button>
+<div class="fr" style="height: 150px; overflow: hidden">
+<!--@MAP@-->
+<span class="cap" style="position: absolute; left: 10px; bottom: 8px; color: var(--t1); text-shadow: 0 1px 2px #000">44″ × 30″ · 3 objectives</span>
+</div>
+</div>
+<button type="button" class="cta is-off" style="margin-top: 10px; width: 100%; height: 56px; font-size: 17px" disabled>Start<i></i></button>
+<span class="tl" style="text-align: center; font-size: 13px; margin-top: 6px">Start unlocks when both seats are filled</span>
+</div>
+</section>
+</main>
+<!--@TBAR@-->
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"faction":{"editor":"enum","options":["terran","protoss","zerg"],"default":"terran"},"$preview":{"width":390,"height":1520}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const o = (label, on) => ({ label, cls: 'fr chip m' + (on ? ' is-sel' : '') });
+    const rows = [
+      { label: 'Timer', opts: [o('No limit', false), o('Long', false), o('Short', true), o('Custom', false)] },
+      { label: 'Mode', opts: [o('Casual', true), o('Ranked', false)] },
+      { label: 'Resources', opts: [o('1k', true), o('2k', false), o('Custom', false)] }
+    ];
+    return { root: 'sc phone ' + (this.props.faction || 'terran'), rows, nPlay: 'on', nLists: '', nRanks: '', nHist: '', nProf: '' };
+  }
+}
+</script>
+</body>
+</html>

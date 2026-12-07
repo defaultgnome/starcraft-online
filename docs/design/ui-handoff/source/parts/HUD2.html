@@ -1,0 +1,42 @@
+<div class="panel" style="flex: none; display: flex; flex-direction: column">
+<div aria-label="Match status" style="display: flex; align-items: stretch; height: 66px">
+<div class="{{hud.p1cls}}">
+<div style="flex: 1; display: flex; align-items: center; justify-content: flex-end; gap: 14px; padding: 0 18px; text-align: right">
+<div style="display: flex; flex-direction: column; align-items: flex-end; gap: 3px; line-height: 1.15"><span class="x" style="font-weight: 700; font-size: 14px; color: var(--t0)">Commander Mira</span><span class="tl" style="font-size: 12px">Iron Vanguard</span></div>
+<span class="av hex" style="width: 42px; height: 47px"><span class="hex" style="font-size: 11px; color: var(--t0)">CM</span></span>
+</div>
+<div class="vp" style="width: 78px; border-right: 0"><span class="cap tl" style="font-size: 8px">VP</span><b>7</b></div>
+</div>
+<div class="sbm" style="min-width: 250px; border-left: 1px solid var(--e1); border-right: 1px solid var(--e1)">
+<span class="h2" style="font-size: 16px; white-space: nowrap">Round 4</span>
+<span style="display: flex; align-items: center; gap: 10px; font-size: 12px; white-space: nowrap"><span class="t1" style="font-weight: 600">Activation phase</span><span style="width: 1px; height: 12px; background: var(--e1)"></span><span class="tl">Max supply <span class="num" style="font-size: 13px">6</span></span></span>
+</div>
+<div class="{{hud.p2cls}}">
+<div class="vp" style="width: 78px; border-left: 0"><span class="cap tl" style="font-size: 8px">VP</span><b>5</b></div>
+<div style="flex: 1; display: flex; align-items: center; gap: 14px; padding: 0 18px">
+<span class="av hex" style="width: 42px; height: 47px"><span class="hex" style="font-size: 11px; color: var(--t0)">VH</span></span>
+<div style="display: flex; flex-direction: column; gap: 3px; line-height: 1.15"><span class="x" style="font-weight: 700; font-size: 14px; color: var(--t0)">Vex Halloran</span><span class="tl" style="font-size: 12px">Crimson Host</span></div>
+</div>
+</div>
+</div>
+<div style="position: relative; display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 8px 12px; border-top: 1px solid var(--e1); background: linear-gradient(180deg, rgba(0,0,0,.25), transparent)">
+<div style="display: flex; align-items: center; gap: 10px">
+<button type="button" class="fr ib" aria-label="Game menu" style="width: 42px; height: 42px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 21V4M5 4h12l-2 4 2 4H5"></path></svg></button>
+<div class="fr" style="display: flex; align-items: center; gap: 10px; height: 42px; padding: 0 14px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: var(--tl)" aria-hidden="true"><circle cx="12" cy="13" r="8"></circle><path d="M12 9v4l2.5 2M9 2h6"></path></svg><span class="cap td" style="font-size: 9px">Turn timer</span><span class="num" style="font-size: 16px">1:24</span></div>
+</div>
+<div style="display: flex; align-items: center; gap: 12px"><span class="cap td" style="font-size: 9px">Tools</span>
+<div class="seg" role="toolbar" aria-label="Table tools">
+<sc-for list="{{tools}}" as="t" hint-placeholder-count="5">
+<button type="button" class="{{t.cls}}" onClick="{{t.toggle}}" aria-pressed="{{t.on}}" aria-label="{{t.label}}" title="{{t.label}} ({{t.key}})">
+<sc-if value="{{t.i0}}" hint-placeholder-val="{{true}}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 16L16 3l5 5L8 21z"></path><path d="M7 12l2 2M10 9l2 2M13 6l2 2"></path></svg></sc-if>
+<sc-if value="{{t.i1}}" hint-placeholder-val="{{false}}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"></path><circle cx="12" cy="12" r="3"></circle></svg></sc-if>
+<sc-if value="{{t.i2}}" hint-placeholder-val="{{false}}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 3h18v18H3zM9 3v18M15 3v18M3 9h18M3 15h18"></path></svg></sc-if>
+<sc-if value="{{t.i3}}" hint-placeholder-val="{{false}}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="2.5"></circle><circle cx="12" cy="12" r="6" stroke-dasharray="3 2"></circle><circle cx="12" cy="12" r="9.5" stroke-dasharray="3 3"></circle></svg></sc-if>
+<sc-if value="{{t.i4}}" hint-placeholder-val="{{false}}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 2l8.5 5v10L12 22l-8.5-5V7z" stroke-dasharray="3 2"></path><path d="M12 7l4.3 2.5v5L12 17l-4.3-2.5v-5z"></path></svg></sc-if>
+<span class="k">{{t.key}}</span>
+</button>
+</sc-for>
+</div>
+</div>
+</div>
+</div>

@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sign in – mobile</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<!--@HEAD@-->
+<style>
+/*@THEME@*/
+/*@MOB@*/
+</style>
+</helmet>
+<div class="{{root}}" style="height: 1010px">
+<!--@DEFS@-->
+<div style="height: 100%; box-sizing: border-box; padding: 36px 20px 28px; display: flex; flex-direction: column; gap: 20px; background: radial-gradient(ellipse 80% 30% at 50% 12%, var(--glow2), transparent 70%)">
+<div style="display: flex; flex-direction: column; align-items: center; gap: 14px">
+<svg width="104" height="110" viewBox="0 0 240 250" aria-hidden="true" style="filter: drop-shadow(0 0 16px var(--glow))">
+<polygon points="120,6 222,64 222,186 120,244 18,186 18,64" fill="url(#gg)"></polygon>
+<polygon points="120,16 213,69 213,181 120,234 27,181 27,69" fill="url(#gd)"></polygon>
+<rect x="27" y="40" width="186" height="180" fill="url(#hexp)" opacity=".16"></rect>
+<!--@LOGOSVG@-->
+</svg>
+<div class="cap tl" style="display: flex; align-items: center; gap: 8px; font-size: 10px"><span class="dot st-ok"></span>Servers online</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px; text-align: center">
+<h1 class="h1" style="font-size: 32px">Sign in</h1>
+<p class="tl" style="margin: 0; font-size: 15px; line-height: 1.45">Choose a faction, make a list, play a game. Nothing to install.</p>
+</div>
+<div style="display: flex; flex-direction: column; gap: 10px">
+<span class="cap t1" style="font-size: 10px">Allegiance · sets your theme</span>
+<div style="display: flex; gap: 8px">
+<button type="button" class="{{tT}}" onClick="{{pickT}}"><!--@T@--><span class="cap" style="font-size: 9px">Terran</span></button>
+<button type="button" class="{{tZ}}" onClick="{{pickZ}}"><!--@Z@--><span class="cap" style="font-size: 9px">Zerg</span></button>
+<button type="button" class="{{tP}}" onClick="{{pickP}}"><!--@P@--><span class="cap" style="font-size: 9px">Protoss</span></button>
+<button type="button" class="fr tile m"><!--@R@--><span class="cap" style="font-size: 9px">Random</span></button>
+</div>
+</div>
+<div class="rule"></div>
+<form style="display: flex; flex-direction: column; gap: 14px">
+<label style="display: flex; flex-direction: column; gap: 7px"><span class="cap t1">Username</span><span class="inp" style="height: 48px"><input type="text" placeholder="Callsign"></span></label>
+<label style="display: flex; flex-direction: column; gap: 7px"><span class="cap t1">Password</span><span class="inp" style="height: 48px"><input type="password" placeholder="••••••••"></span></label>
+<button type="button" class="cta" style="margin-top: 6px; width: 100%; height: 54px">Sign in<i></i></button>
+<button type="button" class="btn" style="margin-top: 12px; width: 100%; gap: 10px; font-size: 13px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 6c4-2 10-2 14 0l2 11c-2 2-4 2-5 2l-1-2c-2 .6-4 .6-6 0l-1 2c-1 0-3 0-5-2z"></path><circle cx="9" cy="12" r="1"></circle><circle cx="15" cy="12" r="1"></circle></svg>Discord</button>
+</form>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 12px; font-size: 15px; margin-top: auto">
+<a href="Mobile-Play.dc.html" class="lk x" style="font-weight: 700; font-size: 13px; letter-spacing: .06em; padding: 6px 12px">Play as a guest ›</a>
+<div style="display: flex; gap: 18px"><a href="#" class="lk">Forgot password?</a><a href="#" class="lk" style="color: var(--t0); font-weight: 600">Create account</a></div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"faction":{"editor":"enum","options":["terran","protoss","zerg"],"default":"terran"},"$preview":{"width":390,"height":1010}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const cur = (this.state && this.state.faction) || this.props.faction || 'terran';
+    const c = (k) => 'fr tile m' + (k === cur ? ' is-sel' : '');
+    return {
+      root: 'sc phone ' + cur,
+      tT: c('terran'), tZ: c('zerg'), tP: c('protoss'),
+      pickT: () => this.setState({ faction: 'terran' }),
+      pickZ: () => this.setState({ faction: 'zerg' }),
+      pickP: () => this.setState({ faction: 'protoss' })
+    };
+  }
+}
+</script>
+</body>
+</html>

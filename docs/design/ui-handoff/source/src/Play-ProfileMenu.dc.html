@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Play lobby – profile menu</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<!--@HEAD@-->
+<style>
+/*@THEME@*/
+</style>
+</helmet>
+<div class="{{root}}" style="min-height: 100vh">
+<!--@DEFS@-->
+<header class="top" style="z-index: 10">
+<!--@LOGOH@-->
+<nav class="nav"><a href="Play.dc.html" class="on">Play</a><a href="#">Lists</a><a href="#">Leaderboard</a><a href="#">History</a></nav>
+<a href="Profile.dc.html" aria-label="Your profile" aria-expanded="true" class="av hex" style="width: 44px; height: 50px; text-decoration: none; background: linear-gradient(180deg, #fff, var(--e3)); filter: drop-shadow(0 0 10px var(--glow))"><span class="hex" style="font-size: 12px; color: var(--t0)">CM</span></a>
+<!--@PMENU@-->
+</header>
+
+<main style="max-width: 1320px; margin: 0 auto; padding: 32px; display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+<div style="flex: 999 1 640px; min-width: 0; display: flex; flex-direction: column; gap: 24px">
+
+<section class="panel">
+<div class="head">
+<div class="tabs"><a href="Play.dc.html" class="tab is-sel"><span>Find a match</span></a><a href="Play-OpenTable.dc.html" class="tab"><span>Open table</span></a></div>
+<div style="display: flex; align-items: center; gap: 12px; font-size: 15px">
+<span class="cap td">List</span><span class="t0" style="font-weight: 700">Iron Vanguard</span><span class="tl">1,000 res</span>
+<a href="#" class="lk x" style="font-weight: 700; font-size: 12px; letter-spacing: .06em">Change ›</a>
+</div>
+</div>
+<div style="padding: 24px 26px 36px; display: flex; flex-direction: column; gap: 16px">
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="3">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
+<span class="cap t1" style="width: 120px; font-size: 12px">{{r.label}}</span>
+<sc-for list="{{r.opts}}" as="o" hint-placeholder-count="3"><button type="button" class="{{o.cls}}">{{o.label}}</button></sc-for>
+</div>
+</sc-for>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 20px; margin-top: 10px">
+<button type="button" class="cta" style="min-width: 260px; height: 56px; font-size: 17px">Find match<i></i></button>
+<button type="button" class="btn">Play vs bot<i></i></button>
+<span class="tl" style="font-size: 14px">Est. wait <span class="t0" style="font-weight: 600">0:40</span> · 212 commanders online</span>
+</div>
+</div>
+</section>
+
+<section class="panel">
+<div class="head">
+<h2 class="h2" style="font-size: 18px">Open tables <span class="tl" style="font-size: 14px">· 2</span></h2>
+<div style="display: flex; gap: 10px">
+<label class="inp" style="width: 300px"><input type="search" placeholder="Search tables" aria-label="Search tables"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M21 21l-5-5"></path></svg></label>
+<button type="button" class="fr ib" aria-label="Filter tables"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 5h18l-7 8v6l-4 2v-8z"></path></svg></button>
+</div>
+</div>
+<div style="padding: 18px 26px 26px; display: flex; flex-direction: column; gap: 10px; overflow-x: auto">
+<div class="cap td" style="display: flex; gap: 14px; padding: 0 14px; min-width: 640px"><span style="width: 48px">Res</span><span style="flex: 1">Table</span><span style="width: 150px">Status</span><span style="width: 40px">Seats</span><span style="width: 84px"></span></div>
+<div class="fr row" style="min-width: 640px">
+<span class="idx" style="width: 34px">1K</span>
+<div style="flex: 1; display: flex; flex-direction: column; line-height: 1.2"><span class="rt" style="font-size: 16px">Orin's Table</span><span class="tl" style="font-size: 13px">+ Casual · No limit</span></div>
+<span class="st-ok" style="width: 150px; font-size: 14px">Looking for 1 more</span>
+<span class="num" style="width: 40px; font-size: 14px">1/2</span>
+<button type="button" class="btn sm" style="width: 84px">Join</button>
+</div>
+<div class="fr row is-hover" style="min-width: 640px">
+<span class="idx" style="width: 34px">2K</span>
+<div style="flex: 1; display: flex; flex-direction: column; line-height: 1.2"><span class="rt" style="font-size: 16px">Deckard's Table</span><span style="font-size: 13px; color: var(--chi)">+ Ranked · Short</span></div>
+<span class="st-ok" style="width: 150px; font-size: 14px">Looking for 1 more</span>
+<span class="num" style="width: 40px; font-size: 14px">1/2</span>
+<button type="button" class="btn sm is-hover" style="width: 84px">Join</button>
+</div>
+</div>
+</section>
+</div>
+
+<aside class="panel" style="flex: 1 1 300px">
+<div class="head" style="padding: 16px 22px">
+<h2 class="h2" style="font-size: 16px">Friends <span class="st-ok" style="font-size: 13px; text-shadow: none">· 2 online</span></h2>
+<button type="button" class="fr ib" aria-label="Add friend" style="width: 34px; height: 34px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
+</div>
+<div style="padding: 16px 18px 20px; display: flex; flex-direction: column; gap: 10px">
+<div class="fr row" style="min-height: 60px; gap: 12px">
+<span class="av hex" style="width: 36px; height: 40px"><span class="hex" style="font-size: 11px">VH</span></span>
+<div style="display: flex; flex-direction: column; line-height: 1.2"><span class="rt" style="font-size: 16px">Vex Halloran</span><span class="st-eq" style="font-size: 13px">In a game · Round 4</span></div>
+<span class="dot st-eq" style="margin-left: auto"></span>
+</div>
+<div class="fr row" style="min-height: 60px; gap: 12px">
+<span class="av hex" style="width: 36px; height: 40px"><span class="hex" style="font-size: 11px">AT</span></span>
+<div style="display: flex; flex-direction: column; line-height: 1.2"><span class="rt" style="font-size: 16px">Ari Tamsin</span><span class="st-ok" style="font-size: 13px">Online</span></div>
+<span class="dot st-ok" style="margin-left: auto"></span>
+</div>
+<div class="fr row is-off" style="min-height: 60px; gap: 12px">
+<span class="av hex" style="width: 36px; height: 40px"><span class="hex" style="font-size: 11px">KS</span></span>
+<div style="display: flex; flex-direction: column; line-height: 1.2"><span class="rt" style="font-size: 16px">Kade Sorrel</span><span class="st-lock" style="font-size: 13px">Offline · 2d</span></div>
+</div>
+<a href="#" class="lk x" style="margin-top: 6px; font-weight: 700; font-size: 12px; letter-spacing: .06em">All 15 friends ›</a>
+</div>
+</aside>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"faction":{"editor":"enum","options":["terran","protoss","zerg"],"default":"terran"},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const o = (label, on) => ({ label, cls: 'fr chip' + (on ? ' is-sel' : '') });
+    const rows = [
+      { label: 'Timer', opts: [o('No limit', true), o('Long', false), o('Short', false)] },
+      { label: 'Mode', opts: [o('Casual', false), o('Ranked', true), o('Any', false)] },
+      { label: 'Resources', opts: [o('1k', true), o('2k', false)] }
+    ];
+    return { root: 'sc ' + (this.props.faction || 'terran'), rows };
+  }
+}
+</script>
+</body>
+</html>
