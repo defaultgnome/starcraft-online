@@ -15,6 +15,7 @@ const Modules = struct {
     data: *std.Build.Module,
     engine: *std.Build.Module,
     envelope: *std.Build.Module,
+    api: *std.Build.Module,
 };
 
 pub fn build(b: *std.Build) void {
@@ -34,6 +35,7 @@ pub fn build(b: *std.Build) void {
             .imports = &.{
                 .{ .name = "engine", .module = modules.engine },
                 .{ .name = "envelope", .module = modules.envelope },
+                .{ .name = "api", .module = modules.api },
             },
         }),
     });
@@ -52,6 +54,7 @@ pub fn build(b: *std.Build) void {
         modules.data,
         modules.engine,
         modules.envelope,
+        modules.api,
         server.root_module,
         gen_module,
     };
@@ -87,7 +90,16 @@ fn addModules(
         .optimize = optimize,
         .imports = &.{.{ .name = "engine", .module = engine }},
     });
-    return .{ .data = data, .engine = engine, .envelope = envelope };
+    const api = b.createModule(.{
+        .root_source_file = b.path("server/src/api.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "data", .module = data },
+            .{ .name = "envelope", .module = envelope },
+        },
+    });
+    return .{ .data = data, .engine = engine, .envelope = envelope, .api = api };
 }
 
 fn addWasm(b: *std.Build, optimize: std.builtin.OptimizeMode) *std.Build.Step.Compile {
@@ -121,6 +133,7 @@ fn genModule(
             .{ .name = "data", .module = modules.data },
             .{ .name = "engine", .module = modules.engine },
             .{ .name = "envelope", .module = modules.envelope },
+            .{ .name = "api", .module = modules.api },
         },
     });
 }
@@ -135,6 +148,7 @@ fn addGen(b: *std.Build) void {
     const outputs = [_]struct { arg: []const u8, path: []const u8 }{
         .{ .arg = "engine", .path = "web/src/gen/engine.d.ts" },
         .{ .arg = "data", .path = "web/src/gen/data.d.ts" },
+        .{ .arg = "api", .path = "web/src/gen/api.d.ts" },
         .{ .arg = "json", .path = data_json_path },
     };
     const update = b.addUpdateSourceFiles();
