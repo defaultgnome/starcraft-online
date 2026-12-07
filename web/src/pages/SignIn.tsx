@@ -1,5 +1,6 @@
 import { useLocation } from "@solidjs/router";
 import { createSignal } from "solid-js";
+import { fieldError, formError } from "../data/errors";
 import { useLogin } from "../data/mutations";
 import { paths } from "../router";
 import { rememberNext } from "../shell/guard";
@@ -8,7 +9,7 @@ import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
 import { TextField } from "../ui/TextField";
 import { AuthLayout } from "./auth/AuthLayout";
-import { discordFailure, fieldError, formError } from "./auth/auth-errors";
+import { discordFailure } from "./auth/auth-errors";
 import { AuthForm, FormError, SubmitButton } from "./auth/parts";
 
 export default function SignIn() {

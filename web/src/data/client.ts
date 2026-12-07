@@ -5,12 +5,9 @@ export type Method = "GET" | "POST" | "PUT" | "DELETE";
 
 /** One JSON request. The caller names the response type from `gen/api`; 204 is `undefined`. */
 export async function api<T>(method: Method, path: string, body?: unknown): Promise<T> {
-  // The comparison is inlined so a production build drops the mock.
-  const send =
-    import.meta.env.VITE_API === "mock" ? (await import("./mock")).mockFetch : globalThis.fetch;
   let response: Response;
   try {
-    response = await send(path, {
+    response = await fetch(path, {
       method,
       credentials: "same-origin",
       // The server demands this on every non-GET, body or not (CSRF guard).

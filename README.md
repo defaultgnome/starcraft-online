@@ -25,8 +25,6 @@ password are in `server/src/seed.zig`).
 | `SC_COOKIE_SECURE` | on for https | `0` or `1`. |
 | `SC_DISCORD_CLIENT_ID`, `SC_DISCORD_CLIENT_SECRET` | unset | Both, to turn Discord on. |
 
-Web without a server (in-memory fake): `VITE_API=mock pnpm --dir web dev`.
-
 One process, as deployed: `pnpm --dir web build`, then run the server with
 `SC_PUBLIC_URL=http://localhost:8080`.
 

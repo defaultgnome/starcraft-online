@@ -1,5 +1,6 @@
 import { useLocation } from "@solidjs/router";
 import { createSignal } from "solid-js";
+import { fieldError, formError } from "../data/errors";
 import { useRegister } from "../data/mutations";
 import { updateSettings } from "../data/settings";
 import { paths } from "../router";
@@ -7,7 +8,6 @@ import { useTitle } from "../shell/title";
 import { faction } from "../theme";
 import { TextField } from "../ui/TextField";
 import { AuthLayout } from "./auth/AuthLayout";
-import { fieldError, formError } from "./auth/auth-errors";
 import { AuthForm, FormError, SubmitButton } from "./auth/parts";
 
 export default function Register() {

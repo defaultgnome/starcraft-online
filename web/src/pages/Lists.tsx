@@ -11,7 +11,7 @@ import { FactionMark } from "../ui/FactionMark";
 import { Panel } from "../ui/Panel";
 import { EmptyState } from "../ui/states";
 import { toast } from "../ui/toast";
-import { faction_labels, scale_labels } from "./lists/labels";
+import { FACTION_NAMES, SCALE_NAMES, formatMinerals } from "../ui/values";
 
 // The query client already toasts a failed write.
 const reported = () => {};
@@ -91,11 +91,11 @@ function Row(props: { list: ArmyList; onDelete: (list: ArmyList) => void }) {
           {props.list.name}
         </a>
         <span class="tl text-[13px]">
-          {faction_labels[props.list.faction]} · {scale_labels[props.list.scale]}
+          {FACTION_NAMES[props.list.faction]} · {SCALE_NAMES[props.list.scale]}
         </span>
       </div>
       <div class="flex gap-4 text-sm max-md:basis-full md:w-60">
-        <span class="num md:w-32">{props.list.minerals.toLocaleString("en")} minerals</span>
+        <span class="num md:w-32">{formatMinerals(props.list.minerals)}</span>
         <span class="t1">
           {count()} {count() === 1 ? "Unit" : "Units"}
         </span>

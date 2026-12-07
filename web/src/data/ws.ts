@@ -7,8 +7,7 @@ import { useSession } from "./session";
 
 export type Connection = "connecting" | "open" | "reconnecting";
 
-const mock = import.meta.env.VITE_API === "mock";
-const [connection, setConnection] = createSignal<Connection>(mock ? "open" : "connecting");
+const [connection, setConnection] = createSignal<Connection>("connecting");
 const [online_count, setOnlineCount] = createSignal<number | null>(null);
 
 export { connection, online_count };
@@ -21,7 +20,7 @@ export function useLobbySocket(onTableStarted: (started: TableStarted) => void):
   createEffect(
     () => user_id(),
     (id) => {
-      if (id === null || mock) return;
+      if (id === null) return;
       return openLobby(client, onTableStarted);
     },
   );

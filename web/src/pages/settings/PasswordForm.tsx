@@ -1,5 +1,5 @@
 import { createSignal, Show } from "solid-js";
-import { ApiError } from "../../data/errors";
+import { fieldError, formError } from "../../data/errors";
 import { useChangePassword } from "../../data/mutations";
 import { Button } from "../../ui/Button";
 import { TextField } from "../../ui/TextField";
@@ -11,14 +11,6 @@ export function PasswordForm(props: { hasPassword: boolean; onDone: () => void }
   const [next, setNext] = createSignal("");
   const change = useChangePassword();
   const incomplete = () => (props.hasPassword && !current()) || !next();
-  // An error that names no field goes under the new password.
-  const errorFor = (field: "current_password" | "new_password") => {
-    const error = change.error;
-    if (!error) return undefined;
-    const named = error instanceof ApiError ? error.field : null;
-    return (named ?? "new_password") === field ? error.message : undefined;
-  };
-
   function submit(event: SubmitEvent): void {
     event.preventDefault();
     if (incomplete() || change.isPending) return;
@@ -41,7 +33,7 @@ export function PasswordForm(props: { hasPassword: boolean; onDone: () => void }
           autocomplete="current-password"
           value={current()}
           onInput={setCurrent}
-          error={errorFor("current_password")}
+          error={fieldError(change.error, "current_password")}
         />
       </Show>
       <TextField
@@ -50,7 +42,8 @@ export function PasswordForm(props: { hasPassword: boolean; onDone: () => void }
         autocomplete="new-password"
         value={next()}
         onInput={setNext}
-        error={errorFor("new_password")}
+        // An error that names no field goes here too.
+        error={formError(change.error, ["current_password"]) ?? undefined}
       />
       <div class="flex gap-3">
         <Button small type="submit" disabled={incomplete() || change.isPending}>

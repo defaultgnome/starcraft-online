@@ -2,7 +2,8 @@ import { createSignal, Show } from "solid-js";
 import { online_count } from "../../data/ws";
 import { Button } from "../../ui/Button";
 import { Panel } from "../../ui/Panel";
-import { ListPicker, resources } from "./ListPicker";
+import { formatMinerals } from "../../ui/values";
+import { ListPicker } from "./ListPicker";
 import { OptionRow } from "./OptionRow";
 import { PlayTabs } from "./PlayTabs";
 import { useSelectedList } from "./selected-list";
@@ -13,7 +14,7 @@ export function FindMatch() {
   const [picking, setPicking] = createSignal(false);
   const cost = () => {
     const list = picked.selected();
-    return list ? resources(list) : "";
+    return list ? formatMinerals(list.minerals) : "";
   };
   const choice = () => ({
     name: picked.selected()?.name ?? "No list",

@@ -1,19 +1,3 @@
-import { ApiError } from "../../data/errors";
-
-// Mutation errors are typed `Error`; only an `ApiError` can name a field.
-const fieldOf = (error: Error | null) => (error instanceof ApiError ? error.field : null);
-
-export function fieldError(error: Error | null, field: string): string | undefined {
-  return fieldOf(error) === field ? error?.message : undefined;
-}
-
-/** What no field of the form shows, or `null`. */
-export function formError(error: Error | null, fields: readonly string[]): string | null {
-  const field = fieldOf(error);
-  if (!error || (field !== null && fields.includes(field))) return null;
-  return error.message;
-}
-
 /** What linking Discord came back to the account settings with. */
 export function linkNotice(search: string): { message: string; kind: "ok" | "error" } | null {
   const query = new URLSearchParams(search);

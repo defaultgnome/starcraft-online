@@ -10,7 +10,7 @@ import { ChipGroup } from "../../ui/ChipGroup";
 import { Dialog } from "../../ui/Dialog";
 import { Panel } from "../../ui/Panel";
 import { TextField } from "../../ui/TextField";
-import { faction_labels, scale_labels } from "./labels";
+import { FACTIONS, FACTION_NAMES, SCALE_NAMES, formatMinerals } from "../../ui/values";
 import { clampModels, listProblem, totals } from "./list-math";
 import { UnitCards } from "./UnitCards";
 import { Units } from "./Units";
@@ -105,13 +105,13 @@ export function Editor(props: { list: ArmyList | undefined; profiles: UnitProfil
           </div>
           <ChipGroup
             label="Faction"
-            options={options(faction_labels)}
+            options={FACTIONS.map((value) => ({ value, label: FACTION_NAMES[value] }))}
             value={draft().faction}
             onChange={changeFaction}
           />
           <ChipGroup
             label="Scale"
-            options={options(scale_labels)}
+            options={options(SCALE_NAMES)}
             value={draft().scale}
             onChange={(scale) => edit({ scale })}
           />
@@ -133,7 +133,7 @@ export function Editor(props: { list: ArmyList | undefined; profiles: UnitProfil
 
       <Panel label="Totals" class="bg-bg1 sticky bottom-[78px] z-[4] md:bottom-4">
         <div class="flex flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 md:px-6.5">
-          <span class="num text-lg">{sum().minerals.toLocaleString("en")} minerals</span>
+          <span class="num text-lg">{formatMinerals(sum().minerals)}</span>
           <span class="num text-lg">{sum().supply} Supply</span>
           <Status validation={validation()} problem={problem()} />
           <Button
