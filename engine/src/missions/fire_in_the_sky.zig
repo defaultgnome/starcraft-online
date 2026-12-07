@@ -1,4 +1,5 @@
 //! Fire in the Sky.
+//! It scores nothing yet.
 
 const ids = @import("../ids.zig");
 const Mission = @import("../missions.zig").Mission;

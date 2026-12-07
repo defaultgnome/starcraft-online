@@ -1,4 +1,5 @@
 //! The Actions a Mission adds: Sabotage and Gather.
+//! Not written yet: every one is refused.
 
 const Command = @import("../command.zig").Command;
 const Exec = @import("../exec.zig").Exec;

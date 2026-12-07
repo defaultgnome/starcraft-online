@@ -1,4 +1,5 @@
 //! The Close Combat Attack Action, with Close Ranks (rules 8.8).
+//! Not written yet: every attack is refused.
 
 const ids = @import("../ids.zig");
 const Command = @import("../command.zig").Command;

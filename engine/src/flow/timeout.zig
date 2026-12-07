@@ -1,4 +1,5 @@
 //! What the pending Decision resolves to when its clock runs out (ADR-0013).
+//! Not written yet: every timeout is refused.
 
 const ids = @import("../ids.zig");
 const Exec = @import("../exec.zig").Exec;

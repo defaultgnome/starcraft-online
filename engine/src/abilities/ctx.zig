@@ -1,5 +1,6 @@
 //! How ability code changes a game: every method emits events. Append-only (ADR-0001): never
 //! change what a method means.
+//! It has no methods yet.
 
 const data = @import("data");
 const command = @import("../command.zig");

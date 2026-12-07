@@ -1,4 +1,5 @@
 //! The Ranged Attack Action, one Batch per command (rules 8.7).
+//! Not written yet: every Batch is refused.
 
 const ids = @import("../ids.zig");
 const Command = @import("../command.zig").Command;

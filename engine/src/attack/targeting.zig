@@ -1,4 +1,5 @@
 //! What a weapon may be aimed at (rules 8.7.3). Runs in the browser too: no State, no dice.
+//! Not written yet: every target is refused and none is listed.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;

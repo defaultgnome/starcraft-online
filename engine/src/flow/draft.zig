@@ -1,4 +1,5 @@
 //! The Draft of Colour, Mission and Deployment before Round 1 (rules 9.2).
+//! Not written yet: nothing is drafted and every pick is refused.
 
 const ids = @import("../ids.zig");
 const Exec = @import("../exec.zig").Exec;
@@ -19,7 +20,7 @@ pub fn handlePick(exec: *Exec, player: ids.PlayerId, option: u8) Exec.Error!?Rej
     return .not_implemented;
 }
 
-/// Colour, who controls the Draft, and who takes the First Player Marker.
+/// `step` sends it the Colour, Draft control and First Player Marker Choices.
 pub fn handleChoose(exec: *Exec, player: ids.PlayerId, option: u8) Exec.Error!?Rejection {
     _ = exec;
     _ = player;

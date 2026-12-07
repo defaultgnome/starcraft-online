@@ -1,4 +1,5 @@
 //! Whose turn it is within a Phase: activating a Unit, passing, ending an Activation.
+//! Not written yet: every command is refused and no Unit may activate.
 
 const ids = @import("../ids.zig");
 const Command = @import("../command.zig").Command;
@@ -10,8 +11,8 @@ pub const ActivationResolution = struct {
     unit: ids.UnitId,
 };
 
-/// Every command that names a Unit's Action or ability, at `activation` (which activates the
-/// Unit first) and at `unit_turn`.
+/// `step` sends it every command that names a Unit's Action or ability, at `activation` and at
+/// `unit_turn`.
 pub fn handleActivationCommand(
     exec: *Exec,
     player: ids.PlayerId,

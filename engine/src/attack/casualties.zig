@@ -1,4 +1,5 @@
 //! Removing Models for a Unit's Total Damage (rules 8.7.4 step 5 and 8.7.5).
+//! Not written yet: no Model is removed.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;

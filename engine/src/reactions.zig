@@ -1,4 +1,5 @@
 //! Offering Reaction Windows and resolving the Reaction picked (rules 2.7.3).
+//! Not written yet: no window opens and every answer is refused.
 
 const ids = @import("ids.zig");
 const Command = @import("command.zig").Command;
@@ -10,7 +11,7 @@ pub const OfferResolution = struct {
     trigger: Trigger,
 };
 
-/// Opens a Reaction Window for each player who has an eligible, affordable Reaction.
+/// Opens no window today.
 pub fn offer(exec: *Exec, trigger: Trigger) Exec.Error!void {
     _ = exec;
     _ = trigger;

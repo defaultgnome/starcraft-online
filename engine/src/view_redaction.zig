@@ -1,4 +1,5 @@
 //! What a player or a spectator (null) may not see of a view (Closed Lists).
+//! Today the view is returned unchanged.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;

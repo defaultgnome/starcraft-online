@@ -1,4 +1,5 @@
 //! The Actions that move a Unit, and Hold (rules 8.4 and 8.5).
+//! Not written yet: every one is refused.
 
 const ids = @import("../ids.zig");
 const Command = @import("../command.zig").Command;

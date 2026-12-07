@@ -15,6 +15,10 @@ pub const casualties = @import("attack/casualties.zig");
 pub const scoring = @import("flow/scoring.zig");
 pub const view_redaction = @import("view_redaction.zig");
 pub const view_hash = @import("view_hash.zig");
+pub const loadout = @import("rules/loadout.zig");
+pub const characteristics = @import("rules/characteristics.zig");
+pub const supply = @import("rules/supply.zig");
+pub const setup_build = @import("setup_build.zig");
 
 pub const PlayerId = ids.PlayerId;
 pub const UnitId = ids.UnitId;
@@ -69,6 +73,8 @@ pub const legalActions = query.legalActions;
 test {
     _ = @import("abilities.zig");
     _ = @import("abilities/ctx.zig");
+    _ = @import("abilities/owner.zig");
+    _ = @import("abilities/payment.zig");
     _ = @import("abilities/reader.zig");
     _ = @import("abilities/use.zig");
     _ = @import("ability_limits.zig");
@@ -81,6 +87,7 @@ test {
     _ = @import("actions/ranged_attack.zig");
     _ = @import("apply.zig");
     _ = @import("attack/casualties.zig");
+    _ = @import("attack/keywords.zig");
     _ = @import("attack/sequence.zig");
     _ = @import("attack/targeting.zig");
     _ = @import("content.zig");
@@ -100,7 +107,11 @@ test {
     _ = @import("query.zig");
     _ = @import("reactions.zig");
     _ = @import("rejection.zig");
+    _ = @import("rules/characteristics.zig");
+    _ = @import("rules/loadout.zig");
+    _ = @import("rules/supply.zig");
     _ = @import("rules_version.zig");
+    _ = @import("setup_build.zig");
     _ = @import("step.zig");
     _ = @import("view_hash.zig");
     _ = @import("view_redaction.zig");

@@ -35,6 +35,10 @@ pub const StepResult = union(enum) {
 /// Server only: validates `command` from `player`, rolling any dice from the State's PRNG.
 /// `arena` holds the events and what the State grows into, so it must outlive the State. A
 /// rejected command leaves `state` as it was.
+///
+/// The command's slices are the caller's and live only for this call: a handler that keeps one
+/// in an event or in the State must dupe it into `exec.arena`. `step` does not check the option
+/// of `choose` or `draft_pick` against the Decision: their handlers range-check it.
 pub fn step(
     arena: Allocator,
     state: *State,

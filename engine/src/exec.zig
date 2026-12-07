@@ -90,6 +90,8 @@ pub const Exec = struct {
     fn nextFace(exec: *Exec) Event.DieFace {
         const forced = exec.state.forced_dice;
         if (forced.len == 0) return dice.rollD6(exec.state.prng.random());
+        assert(forced[0] >= 1);
+        assert(forced[0] <= 6);
         exec.state.forced_dice = forced[1..];
         return forced[0];
     }

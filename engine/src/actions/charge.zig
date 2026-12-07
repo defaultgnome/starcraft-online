@@ -1,4 +1,5 @@
 //! The Charge Action: declare, then the move once the Charge Roll Distance is known.
+//! Not written yet: every command is refused.
 
 const ids = @import("../ids.zig");
 const Command = @import("../command.zig").Command;

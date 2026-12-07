@@ -1,4 +1,5 @@
 //! The Scoring & Cleanup Phase (rules 8.9).
+//! Not written yet: nothing is scored.
 
 const ids = @import("../ids.zig");
 const Exec = @import("../exec.zig").Exec;
@@ -7,7 +8,7 @@ const Rejection = @import("../rejection.zig").Rejection;
 
 pub const ScoringResolution = struct {};
 
-/// Who would control a Mission Marker now, and the Supply each player contests it with.
+/// A Mission Marker's controller and the Supply each player contests it with.
 pub const Control = struct {
     controller: ?ids.PlayerId,
     supply: [ids.player_count]u16,
@@ -22,7 +23,7 @@ pub fn @"resume"(exec: *Exec, resolution: *ScoringResolution) Exec.Error!void {
     _ = resolution;
 }
 
-/// Claiming a Mission Marker, and the order of End of Round effects.
+/// `step` sends it the marker claim and End of Round order Choices.
 pub fn handleChoose(exec: *Exec, player: ids.PlayerId, option: u8) Exec.Error!?Rejection {
     _ = exec;
     _ = player;
@@ -30,6 +31,7 @@ pub fn handleChoose(exec: *Exec, player: ids.PlayerId, option: u8) Exec.Error!?R
     return .not_implemented;
 }
 
+/// The current controller, with no Supply counted.
 pub fn markerControl(view: *const GameView, marker: u8) Control {
     return .{ .controller = view.markers[marker].controller, .supply = @splat(0) };
 }

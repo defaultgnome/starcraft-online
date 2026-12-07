@@ -1,4 +1,5 @@
 //! Setting a Unit's Followers after its Leading Model has moved.
+//! Not written yet: every placement is refused.
 
 const ids = @import("../ids.zig");
 const geometry = @import("../geometry.zig");
@@ -10,7 +11,7 @@ pub const PlaceOutcome = union(enum) {
     rejected: Rejection,
 };
 
-/// `manual` names positions by follower order; empty places them automatically (R-001).
+/// `manual` names positions by follower order. Rejects everything today.
 pub fn placeAll(
     exec: *Exec,
     unit: ids.UnitId,

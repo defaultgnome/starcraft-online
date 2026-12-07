@@ -1,13 +1,12 @@
 //! The attack sequence from Attack Pool to Total Damage (rules 8.7.4).
+//! Not written yet: an attack does nothing.
 
-const data = @import("data");
 const ids = @import("../ids.zig");
+const Weapon = @import("../content.zig").Weapon;
 const casualties = @import("casualties.zig");
 const Event = @import("../event.zig").Event;
 const Exec = @import("../exec.zig").Exec;
 
-/// `data` does not export these by name.
-const Weapon = @typeInfo(@FieldType(data.UnitProfile, "weapons")).pointer.child;
 const WeaponPhase = @FieldType(Weapon, "phase");
 
 pub const AttackSpec = struct {
