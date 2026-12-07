@@ -4,6 +4,7 @@ const std = @import("std");
 const builtin = @import("builtin");
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
+const owners = @import("owner.zig");
 const token_file = @import("../token.zig");
 const reader_file = @import("reader.zig");
 const Ctx = @import("ctx.zig").Ctx;
@@ -81,6 +82,21 @@ pub fn placeable(reader: *const Reader, circle: geometry.Circle, rule: Rule) ?Re
     return null;
 }
 
+/// `token` with what its owner's cards give it. Living Glob of Tissue: "Creep Tumor tokens
+/// have STAY IN PLAY and DISPLACEMENT" (R-148).
+pub fn underCardRules(view: *const GameView, token: Token) Token {
+    var ruled = token;
+    if (token.kind != .creep_tumor) return ruled;
+    for (view.players[token.owner].cards) |held| {
+        for (owners.cardAbilities(view.rules_version, held.card)) |text| {
+            if (text.id != .living_glob_of_tissue) continue;
+            ruled.stay_in_play = true;
+            ruled.displacement = true;
+        }
+    }
+    return ruled;
+}
+
 /// An id no token of this game has had: a Command may still name a removed one.
 pub fn nextId(view: *const GameView) u16 {
     return view.token_id_next;
@@ -119,15 +135,13 @@ fn leaveTumor(exec: *Exec, bomb: Token) Exec.Error!void {
         log.warn("no Creep Tumor fits beside Bile Bomb token {d}", .{bomb.id});
         return;
     };
-    try exec.emit(.{ .token_added = .{
+    try exec.emit(.{ .token_added = underCardRules(exec.view(), .{
         .id = nextId(exec.view()),
         .kind = .creep_tumor,
         .owner = bomb.owner,
         .from_unit = null,
         .circle = circle,
-        .stay_in_play = true,
-        .displacement = true,
-    } });
+    }) });
 }
 
 fn tumorSpot(reader: *const Reader, bomb: geometry.Circle) ?geometry.Circle {

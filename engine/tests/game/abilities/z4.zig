@@ -18,6 +18,8 @@ const zerg_cards: []const engine.CardState = &.{
     .{ .card = .{ .tactical = .defiler_mound } },
     .{ .card = .{ .tactical = .cocoon } },
     .{ .card = .{ .tactical = .overseer } },
+    // Its Living Glob of Tissue gives Creep Tumors STAY IN PLAY and DISPLACEMENT (R-148).
+    .{ .card = .{ .creep = .accelerating_creep } },
 };
 const swarm = 0;
 const mound = 1;
@@ -269,6 +271,7 @@ test "Bombard: a Bile Bomb removed with its Launcher leaves a Creep Tumor" {
     defer s.deinit();
     const launcher = try put(&s, 0, .bile_launcher, &.{}, &.{at(500, 1000)});
     _ = try setToken(&s, .bile_bomb, .bombard, 0, launcher, at(2500, 1200));
+    s.state.public.players[0].cards = zerg_cards;
     var exec: engine.Exec = .{ .arena = s.arena.allocator(), .state = &s.state };
     try engine.casualties.destroy(&exec, launcher, &.{0}, false);
     try expectTumorAlone(&s);
@@ -331,6 +334,7 @@ test "Bombard: the Creep Tumor is no Bile Bomb, so a later shot has the weapon's
     const launcher = try put(&s, 0, .bile_launcher, &.{}, &.{at(500, 1000)});
     const far = try put(&s, 1, .ravager, &.{}, &.{at(2500, 1000)});
     _ = try setToken(&s, .bile_bomb, .bombard, 0, launcher, at(2500, 1200));
+    s.state.public.players[0].cards = zerg_cards;
     var exec: engine.Exec = .{ .arena = s.arena.allocator(), .state = &s.state };
     try engine.tokens.remove(&exec, s.state.public.tokens[0]);
     try turn(&s, .assault, 0);
@@ -449,6 +453,20 @@ test "Leaping Strike: an Unengaged Kerrigan is PLACED within 6 inches" {
     const leapt = try use(&s, kerrigan, owner, .leaping_strike, .{ .to = at(1550, 1000) });
     try expect(leapt == .accepted);
     try expectEqual(at(1550, 1000), unitOf(&s, kerrigan).models[0].position);
+}
+
+test "Leaping Strike is not offered to an Engaged Unit" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const kerrigan = try put(&s, 0, .kerrigan, &.{}, &.{at(1000, 1000)});
+    _ = try put(&s, 1, .marine, &.{}, &.{at(1180, 1000)});
+    try turn(&s, .assault, 0);
+    const listed = try engine.query.usableAbilities(
+        s.arena.allocator(),
+        &s.state.public,
+        kerrigan,
+    );
+    for (listed) |option| try expect(option.ability != .leaping_strike);
 }
 
 test "Tunnel Network: the Unit returns to Reserves instead of acting" {

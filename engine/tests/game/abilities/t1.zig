@@ -370,6 +370,25 @@ fn moveAbility(
     } };
 }
 
+fn listsGoGoGo(s: *GameScenario, unit: engine.UnitId) !bool {
+    const view = &s.state.public;
+    for (try engine.query.usableAbilities(s.arena.allocator(), view, unit)) |option| {
+        if (option.ability == .go_go_go) return true;
+    }
+    return false;
+}
+
+test "Go! Go! Go!: listed for a Biological Unit only" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const marines = try put(&s, 0, .marine, &.{at(1000, 1000)}, &.{});
+    const raven = try put(&s, 0, .raven, &.{at(1000, 2000)}, &.{});
+    try deal(&s, 0, .barracks);
+    try movementTurn(&s, 0);
+    try expect(try listsGoGoGo(&s, marines));
+    try expect(!try listsGoGoGo(&s, raven));
+}
+
 test "Go! Go! Go!: the active Biological Unit performs a 2 inch Move action" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();

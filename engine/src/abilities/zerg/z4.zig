@@ -49,6 +49,7 @@ pub const bloated_bile_ducts: Ability = .{ .kind = .passive };
 pub const bombard: Ability = .{
     .kind = .active,
     .open_aim = tokens.dataRadius(.bile_bomb) != null,
+    .gate = oneTokenGate,
     .check = bombardCheck,
     .resolve = bombardResolve,
     .triggers = &.{.attack_resolved},
@@ -60,6 +61,7 @@ pub const bombard: Ability = .{
 pub const corrosive_bile: Ability = .{
     .kind = .active,
     .open_aim = tokens.dataRadius(.corrosive_bile) != null,
+    .gate = corrosiveBileGate,
     .check = corrosiveBileCheck,
     .resolve = corrosiveBileResolve,
     // The tokens outlast their Ravager, so they are what listens.
@@ -77,6 +79,7 @@ pub const dark_swarm: Ability = .{
 pub const deep_tunnel: Ability = .{
     .kind = .active,
     .open_aim = tokens.dataRadius(.ravager_burrow) != null,
+    .gate = oneTokenGate,
     .check = deepTunnelCheck,
     .resolve = deepTunnelResolve,
     .triggers = &.{.round_ending},
@@ -87,6 +90,7 @@ pub const deep_tunnel: Ability = .{
 pub const gestate_dark_swarm: Ability = .{
     .kind = .active,
     .open_aim = tokens.dataRadius(.dark_swarm) != null,
+    .gate = oneTokenGate,
     .check = gestateCheck,
     .resolve = gestateResolve,
 };
@@ -94,6 +98,7 @@ pub const leaping_strike: Ability = .{
     .kind = .active,
     .open_aim = true,
     .takes_path = true,
+    .gate = unengagedGate,
     .check = leapingStrikeCheck,
     .resolve = leapingStrikeResolve,
 };
@@ -106,6 +111,7 @@ pub const lunge: Ability = .{
 pub const oversight_mode: Ability = .{
     .kind = .active,
     .open_aim = tokens.dataRadius(.faction_indicator) != null,
+    .gate = oneTokenGate,
     .check = oversightCheck,
     .resolve = oversightResolve,
     .aura = true,
@@ -138,6 +144,10 @@ pub const zergling_reconstitution: Ability = .{
     .resolve = reconstitutionResolve,
 };
 
+fn unengagedGate(reader: *const Reader, use: abilities.Use) ?Rejection {
+    return if (reader.engaged(use.acting_unit.?)) .unit_engaged else null;
+}
+
 fn noTargetCheck(_: *const Reader, use: abilities.Use) ?Rejection {
     return if (use.targets.len == 0) null else .target_illegal;
 }
@@ -150,6 +160,10 @@ fn namedSpot(use: abilities.Use, index: usize, radius: i32) ?geometry.Circle {
         .point => |point| .{ .centre = point, .radius = radius },
         else => null,
     };
+}
+
+fn oneTokenGate(reader: *const Reader, _: abilities.Use) ?Rejection {
+    return tokens.refusal(reader.view, 1);
 }
 
 /// Why one token of `kind` cannot be set at the point named, or null.
@@ -241,6 +255,12 @@ fn bombardResolved(ctx: *Ctx, occasion: abilities.Occasion) Exec.Error!void {
         if (token.kind == .bile_bomb and token.from_unit == unit) try ctx.removeToken(token.id);
     }
     try ctx.removeEffect(unit, .bombard);
+}
+
+/// One token for each Model.
+fn corrosiveBileGate(reader: *const Reader, use: abilities.Use) ?Rejection {
+    const models = reader.unit(use.acting_unit.?).models.len;
+    return tokens.refusal(reader.view, @intCast(models));
 }
 
 /// One point for each Model, within range of that Model, in Model order.
@@ -412,7 +432,7 @@ fn oversightAnswer(reader: *const Reader, holder: abilities.Holder, question: *Q
 fn leapingStrikeCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     if (use.targets.len != 0) return .target_illegal;
     if (use.path == null) return .end_illegal;
-    return if (reader.engaged(use.acting_unit.?)) .unit_engaged else null;
+    return unengagedGate(reader, use);
 }
 
 fn leapingStrikeResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {

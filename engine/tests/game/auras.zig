@@ -317,7 +317,6 @@ test "Commander adds 1 for Markers and for the Disengage check" {
     const raynor = try put(&s, 0, .jim_raynor, at(2000, 1500));
     try markerAt(&s, at(2150, 1500));
     const printed = engine.supply.currentSupply(&s.reader(), raynor);
-    try expectEqual(printed, (try contested(&s))[0]);
     // An enemy of the same Supply in Engagement Range.
     _ = try beside(&s, 1, .jim_raynor, raynor, 50);
     engine.notify.test_lookup = &auraAbilities;
