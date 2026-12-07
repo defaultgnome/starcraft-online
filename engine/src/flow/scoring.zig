@@ -227,6 +227,7 @@ fn cleanUp(exec: *Exec) Exec.Error!void {
     try phases.startRound(exec);
 }
 
+// The effects are listed by hand: no ability acts at the End of the Round yet.
 test "R-061 a player orders their own End of Round effects" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
@@ -234,7 +235,7 @@ test "R-061 a player orders their own End of Round effects" {
         .map = .{ .width = 4400, .height = 3000, .terrain = &.{} },
         .units = &.{},
     };
-    var state = try @import("../game.zig").newGame(arena.allocator(), setup, .current, 42);
+    var state = try @import("../game.zig").handBuiltGame(arena.allocator(), setup, .current, 42);
     var exec: Exec = .{ .arena = arena.allocator(), .state = &state };
     try exec.popDecision();
     try exec.emit(.{ .phase_started = .{ .round = 1, .phase = .scoring } });

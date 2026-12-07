@@ -303,6 +303,8 @@ test "a new Round makes Units Stationary and asks the First Player who starts" {
         .map = .{ .width = 4400, .height = 3000, .terrain = &.{} },
         .units = &.{
             .{ .id = 1, .owner = 0, .profile = .marine, .deployed = false, .models = &.{} },
+            // A side with nothing left would end the game in Scoring.
+            .{ .id = 2, .owner = 1, .profile = .marine, .deployed = false, .models = &.{} },
         },
     };
     var state = try @import("../game.zig").handBuiltGame(arena.allocator(), setup, .current, 42);
