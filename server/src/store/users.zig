@@ -160,9 +160,10 @@ pub fn changePassword(
 }
 
 /// The emailed-link password change: `email` proved to be theirs, so it is marked verified,
-/// and every session and reset link ends. An address never verified before may belong to
-/// someone else than whoever made the account, so its Discord link goes too. False, and
-/// nothing written, when `email` is not the account's or the account is deleted.
+/// and every session and reset link ends. The Discord link goes too (they can link again):
+/// whoever made the account may not own the address, and "verified" does not rule that out,
+/// since the owner can be led to click the verify link. False, and nothing written, when
+/// `email` is not the account's or the account is deleted.
 pub fn resetPassword(
     store: *Store,
     id: api.UserId,
@@ -174,10 +175,8 @@ pub fn resetPassword(
     defer store.unlock();
     try store.db.begin();
     errdefer store.db.rollback();
-    // SET reads the row as it was, so the CASE sees the old `email_verified_at`.
     const statement = try store.db.prepare(
-        \\UPDATE users SET password_hash = ?3,
-        \\  discord_id = CASE WHEN email_verified_at IS NULL THEN NULL ELSE discord_id END,
+        \\UPDATE users SET password_hash = ?3, discord_id = NULL,
         \\  email_verified_at = coalesce(email_verified_at, ?4)
         \\WHERE id = ?1 AND email = ?2 AND deleted_at IS NULL
     );
@@ -461,7 +460,7 @@ test "only the account's current address is marked verified" {
     try std.testing.expect(try markEmailVerified(&store, id, "A@b.co", 1));
 }
 
-test "a reset drops the Discord link only if the address was never verified" {
+test "a reset drops the Discord link, even on a verified address" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     var store = try Store.open(std.testing.io, ":memory:");
@@ -476,7 +475,7 @@ test "a reset drops the Discord link only if the address was never verified" {
     try std.testing.expectEqual(@as(?u32, 1), row.email_verified_at_s);
     try std.testing.expect(try linkDiscord(&store, id, "8"));
     try std.testing.expect(try resetPassword(&store, id, "a@b.co", "newer", 2));
-    try std.testing.expectEqual(id, (try findIdByDiscord(&store, "8")).?);
+    try std.testing.expectEqual(null, try findIdByDiscord(&store, "8"));
 }
 
 test "changing the password voids reset links" {
