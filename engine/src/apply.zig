@@ -361,13 +361,12 @@ fn recordUse(arena: Allocator, game: *GameView, used: Event.AbilityUsed) ApplyEr
     const limits = ability_limits.of(game.rules_version, used.ability);
     switch (used.owner) {
         .card => |index| {
+            // Both are found before either changes, so an error leaves the view as it was.
+            const acting = if (used.unit) |id| try unitOf(arena, game, id) else null;
             const card = try cardOf(arena, game, used.player, index);
-            if (limits.once_per_game) card.used_game = true;
             // Rules 10.2: once per Round for the acting Unit, whichever copy of the card.
-            if (used.unit) |unit_id| {
-                const unit = try unitOf(arena, game, unit_id);
-                try recordOnce(arena, &unit.used_round, used.ability);
-            }
+            if (acting) |unit| try recordOnce(arena, &unit.used_round, used.ability);
+            if (limits.once_per_game) card.used_game = true;
         },
         .unit => |unit_id| {
             const unit = try unitOf(arena, game, unit_id);

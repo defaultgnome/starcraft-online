@@ -7,6 +7,7 @@ const ability_limits = @import("../ability_limits.zig");
 const command = @import("../command.zig");
 const ids = @import("../ids.zig");
 const owner_file = @import("owner.zig");
+const redaction = @import("../view_redaction.zig");
 const GameView = @import("../game_view.zig").GameView;
 const Rejection = @import("../rejection.zig").Rejection;
 const Unit = @import("../unit.zig").Unit;
@@ -26,7 +27,11 @@ pub fn of(
     ability: data.AbilityId,
 ) Availability {
     const acting = view.findUnit(unit) orelse return .{ .refused = .unit_not_found };
-    if (acting.owner != player) return .{ .refused = .unit_not_yours };
+    if (acting.owner != player) {
+        // Saying it is not theirs would confirm a hidden Unit exists (ADR-0012).
+        const hidden = view.roster == .closed and redaction.isHidden(acting);
+        return .{ .refused = if (hidden) .unit_not_found else .unit_not_yours };
+    }
     if (!acting.onBattlefield()) return .{ .refused = .unit_in_reserves };
     // A Unit's own ability is used by that Unit.
     if (owner == .unit and owner.unit != unit) return .{ .refused = .not_eligible_now };
@@ -47,19 +52,18 @@ fn usedUp(
     owner: command.AbilityOwner,
     printed: data.AbilityText,
 ) bool {
+    const limits = ability_limits.of(view.rules_version, printed.id);
     switch (owner) {
         // FAQ: an Exhausted card's abilities cannot be used.
         .card => |index| {
             const card = view.players[player].cards[index];
             if (card.exhausted) return true;
-            const limits = ability_limits.of(view.rules_version, printed.id);
             if (limits.once_per_game and card.used_game) return true;
         },
         .unit => if (std.mem.findScalar(data.AbilityId, acting.used_game, printed.id) != null) {
             return true;
         },
     }
-    // The cards write the keyword first.
-    if (std.mem.startsWith(u8, printed.text, "REPEATABLE")) return false;
+    if (limits.repeatable) return false;
     return std.mem.findScalar(data.AbilityId, acting.used_round, printed.id) != null;
 }

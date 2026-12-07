@@ -108,7 +108,13 @@ const Table = struct {
             .base = .{ .circle = .{ .radius = 63 } },
             .damage = 0,
         };
-        return .{ .id = id, .owner = owner, .profile = profile, .deployed = true, .models = models };
+        return .{
+            .id = id,
+            .owner = owner,
+            .profile = profile,
+            .deployed = true,
+            .models = models,
+        };
     }
 
     fn turn(table: *Table, id: ids.UnitId) !void {
@@ -293,6 +299,22 @@ test "only the player's own Unit on the battlefield, using what it has" {
     used.ability = .coordinated_strike;
     try expectRefused(&table, .not_eligible_now, used);
     try std.testing.expectEqual(.ability_not_implemented, try use.handleUse(&table.exec, stim));
+}
+
+test "a hidden enemy Unit named as the actor is not found" {
+    var table: Table = undefined;
+    try table.init();
+    defer table.deinit();
+    try table.turn(marines);
+    var units = table.units;
+    units[enemy - 1].deployed = false;
+    units[enemy - 1].models = &.{};
+    table.state.public.units = &units;
+    table.state.public.roster = .closed;
+    var used = stim;
+    used.unit = enemy;
+    used.owner = .{ .unit = enemy };
+    try expectRefused(&table, .unit_not_found, used);
 }
 
 test "targets must exist, stay within the limit and give no hidden Unit away" {

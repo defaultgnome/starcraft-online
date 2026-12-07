@@ -161,8 +161,8 @@ pub const Ctx = struct {
         try ctx.exec.emit(.{ .first_player_set = .{ .player = player, .locked = locked } });
     }
 
-    /// Past the soft limit of tokens in a game none is added. An ability's `check` refuses the
-    /// use before it comes to that.
+    /// Past the soft limit of tokens in a game none is added, and nothing tells the player. No
+    /// written ability places one; one that does must refuse in its `check` at `tokens_max`.
     pub fn addToken(ctx: *Ctx, token: Token) Exec.Error!void {
         if (ctx.exec.view().tokens.len >= token_file.tokens_max) return;
         try ctx.exec.emit(.{ .token_added = token });

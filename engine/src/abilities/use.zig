@@ -78,7 +78,13 @@ pub fn useWith(
         .ability = use.ability,
         .use = use,
     };
+    const waiting_count = exec.state.resolving.len;
     try written.resolve.?(&ctx, use);
+    // No compile-time check sees `choose`: an ability that asked must be able to hear back.
+    const resolving = exec.state.resolving;
+    if (resolving.len > waiting_count and resolving[resolving.len - 1].kind == .ability) {
+        std.debug.assert(written.resume_ != null);
+    }
     return null;
 }
 
