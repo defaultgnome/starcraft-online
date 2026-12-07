@@ -418,3 +418,11 @@ test "Leg Enhancements: this Unit performs a 2 inch Move action" {
     try expect(try s.command(0, sent) == .accepted);
     try expectEqual(at(1200, 1000), s.state.public.findUnit(zealot).?.models[0].position);
 }
+
+test "R-131 Dae'uhl is answered only with the Unit receiving the Damage" {
+    var shot = try Shot.init(.marauder);
+    defer shot.s.deinit();
+    try shot.fire();
+    const other: engine.Command = .{ .react = .{ .unit = 3, .ability = .daeuhl } };
+    try expectEqual(.not_eligible_now, (try shot.s.command(0, other)).rejected);
+}

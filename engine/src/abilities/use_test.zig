@@ -315,7 +315,11 @@ test "only the player's own Unit on the battlefield, using what it has" {
     used = stim;
     used.ability = .coordinated_strike;
     try expectRefused(&table, .not_eligible_now, used);
-    try std.testing.expectEqual(.ability_not_implemented, try use.handleUse(&table.exec, stim));
+    // Blocked on the Point Defence Drone's data, so not written.
+    table.state.public.players[0].cards = &.{.{ .card = .{ .faction = .raynors_raiders } }};
+    used = tenacity;
+    used.ability = .rapid_ingress;
+    try std.testing.expectEqual(.ability_not_implemented, try use.handleUse(&table.exec, used));
 }
 
 test "a hidden enemy Unit named as the actor is not found" {

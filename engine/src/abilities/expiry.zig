@@ -5,6 +5,7 @@
 const std = @import("std");
 const assert = std.debug.assert;
 const data = @import("data");
+const first_weapon = @import("../attack/first_weapon.zig");
 const ids = @import("../ids.zig");
 const statuses = @import("../statuses.zig");
 const Effect = @import("../effect.zig").Effect;
@@ -47,11 +48,17 @@ pub fn endUntilAction(exec: *Exec, unit: ids.UnitId) Exec.Error!void {
 /// so they end once the next turn is up, the rest before the Activation Marker.
 pub const ActivationPart = enum { plain, grants };
 
-/// The Effects of `part` that end with the Activation, on any Unit.
+/// The Effects of `part` that end with the Activation, on any Unit. The plain part also
+/// takes back the first-weapon records that share another Unit's Effect (R-099).
 pub fn endActivation(exec: *Exec, part: ActivationPart) Exec.Error!void {
     // Events replace the slices, so these stay as they were while they are walked.
     for (exec.view().units) |unit| {
         for (unit.effects) |held| {
+            if (part == .plain) {
+                if (first_weapon.unspent(held)) |restored| {
+                    try addEffect(exec, unit.id, restored);
+                }
+            }
             if (held.expires != .end_of_activation) continue;
             const grant = held.kind == .status_grant;
             if (grant != (part == .grants)) continue;

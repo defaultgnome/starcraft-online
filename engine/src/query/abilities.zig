@@ -164,7 +164,11 @@ fn offerReaction(
             break :blk null;
         },
         .card => |index| blk: {
-            if (!anyUnitMayUse(view, asked.player, owner, printed)) return;
+            // R-131
+            if (written.for_unit) |named| {
+                const unit = view.findUnit(named(asked.trigger)).?;
+                if (availability.usedUp(view, asked.player, unit, owner, printed)) return;
+            } else if (!anyUnitMayUse(view, asked.player, owner, printed)) return;
             break :blk index;
         },
     };
@@ -181,7 +185,7 @@ fn offerReaction(
 }
 
 /// A card's use also counts once per Round against the Unit it is for (rules 10.2), which the
-/// player names only in the answer: one must be left that has not used it.
+/// player names only in the answer when the card does not: one must be left that has not used it.
 fn anyUnitMayUse(
     view: *const GameView,
     player: ids.PlayerId,
