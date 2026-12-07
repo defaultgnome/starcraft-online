@@ -12,7 +12,7 @@ export function StatesSheet() {
       <div class="flex w-full flex-col gap-2.5 md:w-[400px] md:flex-none">
         <Roster />
       </div>
-      <div class="flex min-w-0 flex-1 basis-80 flex-col gap-9">
+      <div class="flex min-w-0 flex-1 basis-116 flex-col gap-9">
         <TableRows />
         <Inputs />
         <Calls />
