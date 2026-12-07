@@ -127,8 +127,8 @@ test "P12b a Deploy may not end within the enemy's Zone of Influence" {
         .to_inches = 54,
     };
     const zone = geometry.measure.zoneOfInfluence(built.board.battlefield, edge, 6);
-    try expect(!rules.deployEndpointLegal(&obstacles, at(2000, 2937), zone));
-    try expect(rules.deployEndpointLegal(&obstacles, at(2000, 2936), zone));
+    try expect(!rules.deployEndpointLegal(&obstacles, at(2000, 2937), &.{zone}));
+    try expect(rules.deployEndpointLegal(&obstacles, at(2000, 2936), &.{zone}));
 }
 
 /// The p36 diagram: a wall between the Leading Model and the Marine on its left.
@@ -328,7 +328,7 @@ test "a Deploy sets every Model In Coherency" {
     for (0..10) |_| _ = s.model(1, 0, 2000, 63, 32, 2, false);
     var built = Built.init(&s);
     defer built.deinit();
-    const found = try place(&built, marine, .{ .deploy = far_zone }, at(2000, 600));
+    const found = try place(&built, marine, .{ .deploy = &.{far_zone} }, at(2000, 600));
     try expect(found.inCoherency());
 }
 
@@ -339,7 +339,7 @@ fn deployIntoRoom(count: usize, x1: i32) !void {
     room(&s, 1937, x1);
     var built = Built.init(&s);
     defer built.deinit();
-    const result = place(&built, marine, .{ .deploy = far_zone }, at(2000, 2000));
+    const result = place(&built, marine, .{ .deploy = &.{far_zone} }, at(2000, 2000));
     try std.testing.expectError(error.DeployRefused, result);
 }
 
