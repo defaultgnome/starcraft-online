@@ -340,6 +340,10 @@ Saving marks a game saved; resuming starts a child game (always unranked) with t
 Rules Version.
 _Avoid_: pause, load
 
+**Ladder**:
+The ranking of players by their Ranked record; the Leaderboard page shows it.
+_Avoid_: standings, league
+
 **Ranked / Casual**:
 Ranked games count for rating and achievements; resumed games are always Casual.
 _Avoid_: competitive

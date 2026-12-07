@@ -1,0 +1,40 @@
+import { For } from "solid-js";
+import type { UnitProfile } from "../../gen/data";
+import { Button } from "../../ui/Button";
+import { Panel } from "../../ui/Panel";
+import { EmptyState } from "../../ui/states";
+import { units_max } from "./list-math";
+
+/** The Unit Cards of the faction. `full` is how many Units the list already holds. */
+export function UnitCards(props: {
+  profiles: UnitProfile[];
+  full: number;
+  onAdd: (profile: UnitProfile) => void;
+}) {
+  return (
+    <Panel head={<h2 class="h2 text-lg">Unit cards</h2>}>
+      <div class="flex flex-col gap-2.5 p-4 md:px-6.5 md:py-5">
+        <For
+          each={props.profiles}
+          fallback={<EmptyState title="No Units yet" body="This faction's cards are coming." />}
+        >
+          {(profile) => (
+            <div class="fr row py-2">
+              <div class="flex min-w-0 flex-1 flex-col leading-tight">
+                <span class="rt text-base">{profile.name}</span>
+                <span class="tl text-[13px]">
+                  <span class="capitalize">{profile.slot}</span> · {profile.models_min}–
+                  {profile.models_max} models
+                </span>
+              </div>
+              <span class="num text-sm">{profile.cost_minerals}</span>
+              <Button small disabled={props.full >= units_max} onClick={() => props.onAdd(profile)}>
+                Add
+              </Button>
+            </div>
+          )}
+        </For>
+      </div>
+    </Panel>
+  );
+}
