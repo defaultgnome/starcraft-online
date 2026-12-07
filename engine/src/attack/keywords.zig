@@ -1,9 +1,8 @@
-//! What weapon and defence keywords do to dice (rules 8.7.4 and Part 11). Pure arithmetic on
+//! What weapon and target keywords do to dice (rules 8.7.4 and Part 11). Pure arithmetic on
 //! pools and Target Numbers; `sequence.zig` says when each applies.
 
 const std = @import("std");
 const data = @import("data");
-const dice = @import("../dice.zig");
 const effect = @import("../effect.zig");
 
 const Tag = std.meta.Tag(effect.WeaponKeyword);
@@ -65,21 +64,11 @@ pub fn bypass(armour_pool: u8, surge: u8, critical: u8, dodge: u8) Bypass {
     return .{ .moved = (surged + critical_used) -| dodge, .critical_used = critical_used };
 }
 
-/// ANTI-EVADE worsens the Evade Target Number, never past 6+.
-pub fn evadeTargetNumber(evade: u8, anti_evade: u8) u8 {
-    return dice.clampTargetNumber(@as(i16, evade) + anti_evade);
-}
-
 test "FAQ: Surge and CRITICAL HIT stop at the Armour Pool, then DODGE subtracts" {
     try std.testing.expectEqual(Bypass{ .moved = 2, .critical_used = 0 }, bypass(2, 3, 2, 0));
     try std.testing.expectEqual(Bypass{ .moved = 1, .critical_used = 0 }, bypass(2, 3, 0, 1));
     try std.testing.expectEqual(Bypass{ .moved = 3, .critical_used = 2 }, bypass(5, 1, 2, 0));
     try std.testing.expectEqual(Bypass{ .moved = 0, .critical_used = 0 }, bypass(4, 1, 0, 2));
-}
-
-test "FAQ: ANTI-EVADE never takes Evade past 6+" {
-    try std.testing.expectEqual(5, evadeTargetNumber(4, 1));
-    try std.testing.expectEqual(6, evadeTargetNumber(5, 3));
 }
 
 test "PIERCE replaces Damage against its tag only, keeping changes to it" {

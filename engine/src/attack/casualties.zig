@@ -41,6 +41,8 @@ pub const CasualtySpec = struct {
     removable_max: ?u8,
     /// R-065 measures from its Models; with none, the default order goes by index alone.
     attacker: ?ids.UnitId,
+    /// INSTANT: no Reaction answers what the removal destroys.
+    instant: bool = false,
 };
 
 pub const CasualtyResolution = struct {
@@ -375,6 +377,7 @@ fn remove(
     }
     const destroyed = reader.unit(spec.unit).destroyed;
     if (destroyed) try endAll(exec, spec.unit);
+    if (spec.instant) return;
     for (fallen) |dead| try reactions.offer(exec, .{ .model_destroyed = dead });
     if (destroyed) try reactions.offer(exec, .{ .unit_destroyed = .{ .unit = spec.unit } });
 }

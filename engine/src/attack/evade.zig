@@ -4,9 +4,10 @@
 const characteristics = @import("../rules/characteristics.zig");
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
+const reader_file = @import("../abilities/reader.zig");
 const unit_file = @import("../unit.zig");
 const Event = @import("../event.zig").Event;
-const Reader = @import("../abilities/reader.zig").Reader;
+const Reader = reader_file.Reader;
 
 pub const Attack = struct {
     attacker: ids.UnitId,
@@ -53,10 +54,7 @@ fn highGroundCover(reader: *const Reader, attack: Attack) bool {
 }
 
 fn onHighGround(board: *const geometry.Board, model: unit_file.Model) bool {
-    const circle: geometry.Circle = .{
-        .centre = model.position,
-        .radius = model.base.circle.radius,
-    };
+    const circle = reader_file.circleOf(model);
     return geometry.elevation.standing(board, circle, false).elevation == .high;
 }
 

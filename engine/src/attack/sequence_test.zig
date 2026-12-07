@@ -118,16 +118,24 @@ const Game = struct {
                 .view = &game.state.public,
                 .arena = game.arena.allocator(),
             };
-            const removal = sequence.casualtySpec(&reader, waiting);
-            try game.removals.append(game.arena.allocator(), removal);
+            if (try sequence.casualtySpec(&reader, waiting)) |removal| {
+                try game.removals.append(game.arena.allocator(), removal);
+            }
         }
         try sequence.@"resume"(&game.exec, waiting);
+    }
+
+    fn removeDefault(game: *Game) !void {
+        const asked = game.state.public.decisionTop().?.casualties;
+        const refused = try casualties.handleRemove(&game.exec, asked.player, asked.default);
+        try std.testing.expectEqual(null, refused);
     }
 
     fn run(game: *Game) !void {
         for (0..64) |_| {
             if (game.state.resolving.len == 0) return;
-            try game.resumeTop();
+            const top = game.state.resolving[game.state.resolving.len - 1];
+            if (top.kind == .casualties) try game.removeDefault() else try game.resumeTop();
         }
         return error.AttackNeverEnded;
     }
@@ -355,4 +363,157 @@ test "R-083 dice removed before the roll are the Long Range ones first" {
     try game.run();
     try game.expectRolls(.hit, &.{3});
     try game.expectRolls(.long_range_hit, &.{1});
+}
+
+test "rules 3.4: Long Range and ANTI-EVADE join the other modifiers before the one clamp" {
+    var game: Game = undefined;
+    game.init();
+    defer game.deinit();
+    const marauder = try game.unit(0, .marauder, 1, .{ .x = 1000, .y = 1000 });
+    const roaches = try game.unit(1, .roach, 3, .{ .x = 2500, .y = 1000 });
+    // Hit 3+ with +2 is 1+; at Long Range 2+. Evade 5+ with +4 is 1+; ANTI-EVADE (1) 2+.
+    game.change(marauder).effects = &.{
+        .{
+            .source = .wild_mutation,
+            .kind = .{ .buff = .{ .characteristic = .hit, .amount = 2 } },
+        },
+        grant(.stimpack, .{ .anti_evade = 1 }),
+    };
+    game.change(roaches).effects = &.{.{
+        .source = .wild_mutation,
+        .kind = .{ .buff = .{ .characteristic = .evade, .amount = 4 } },
+    }};
+    game.change(roaches).statuses.hidden = true;
+    var spec = try game.shot(marauder, roaches);
+    spec.long_range_models = 1;
+    try game.attack(spec, &.{ 2, 2, 2, 6, 6, 6, 6 });
+    try std.testing.expectEqual(2, game.targetNumber(.long_range_hit).?);
+    try std.testing.expectEqual(2, game.targetNumber(.evade).?);
+}
+
+test "TOUGH turns failed Armour Rolls into successes and DODGE holds back Surge" {
+    var game: Game = undefined;
+    game.init();
+    defer game.deinit();
+    const marauder = try game.unit(0, .marauder, 1, .{ .x = 1000, .y = 1000 });
+    const roaches = try game.unit(1, .roach, 3, .{ .x = 1800, .y = 1000 });
+    game.change(roaches).effects = &.{
+        .{ .source = .stimpack, .kind = .{ .tough = 1 } },
+        .{ .source = .wild_mutation, .kind = .{ .dodge = 2 } },
+    };
+    // 3 hits; a Surge of 3 less DODGE (2) moves 1; both Armour Rolls fail, TOUGH saves one.
+    try game.attack(try game.shot(marauder, roaches), &.{ 6, 6, 6, 6, 1, 1 });
+    try game.expectRolls(.armour, &.{2});
+    try std.testing.expectEqual(4, game.removals.items[0].total_damage);
+}
+
+test "INDIRECT FIRE kills what no attacker sees, and INSTANT reaches casualty removal" {
+    var game: Game = undefined;
+    game.init();
+    defer game.deinit();
+    game.state.public.map.terrain = &.{.{ .kind = .wall, .size = 5, .footprint = &.{
+        .{ .x = 1400, .y = 0 },
+        .{ .x = 1450, .y = 0 },
+        .{ .x = 1450, .y = 3000 },
+        .{ .x = 1400, .y = 3000 },
+    } }};
+    const marauder = try game.unit(0, .marauder, 1, .{ .x = 1000, .y = 1000 });
+    const roaches = try game.unit(1, .roach, 3, .{ .x = 1800, .y = 1000 });
+    game.change(marauder).effects = &.{
+        grant(.stimpack, .indirect_fire),
+        grant(.wild_mutation, .instant),
+    };
+    var spec = try game.shot(marauder, roaches);
+    spec.casualty_rule = .{ .visible_to = spec.acting_models };
+    // 3 hits all surged, none Evaded: 6 Damage kills one Roach behind the wall.
+    try game.attack(spec, &.{ 6, 6, 6, 6, 1, 1, 1 });
+    try std.testing.expect(game.removals.items[0].instant);
+    try std.testing.expectEqual(2, game.change(roaches).models.len);
+}
+
+test "casualties are seen from every Model of the attacker, or from the spotter (R-058)" {
+    var game: Game = undefined;
+    game.init();
+    defer game.deinit();
+    const marauders = try game.unit(0, .marauder, 2, .{ .x = 1000, .y = 1000 });
+    const roaches = try game.unit(1, .roach, 3, .{ .x = 1800, .y = 1000 });
+    const spotter = try game.unit(0, .marine, 2, .{ .x = 1000, .y = 1600 });
+    var spec = try game.shot(marauders, roaches);
+    spec.acting_models = spec.acting_models[0..1];
+    spec.casualty_rule = .{ .visible_to = spec.acting_models };
+    try game.attack(spec, &.{ 6, 6, 6, 1 });
+    try std.testing.expectEqual(2, game.removals.items[0].rule.visible_to.len);
+    spec.casualty_rule = .{ .visible_to = &.{.{ .unit = spotter, .model = 1 }} };
+    try game.attack(spec, &.{ 6, 6, 6, 1 });
+    try std.testing.expectEqual(spotter, game.removals.items[1].rule.visible_to[0].unit);
+    try std.testing.expectEqual(1, game.removals.items[1].rule.visible_to.len);
+}
+
+test "an attacker with no Models left removes nothing it would have had to see" {
+    var game: Game = undefined;
+    game.init();
+    defer game.deinit();
+    const marauder = try game.unit(0, .marauder, 1, .{ .x = 1000, .y = 1000 });
+    const roaches = try game.unit(1, .roach, 3, .{ .x = 1800, .y = 1000 });
+    var spec = try game.shot(marauder, roaches);
+    spec.casualty_rule = .{ .visible_to = spec.acting_models };
+    game.state.forced_dice = &.{ 6, 6, 6, 6 };
+    try sequence.start(&game.exec, spec);
+    try game.resumeTop();
+    game.change(marauder).destroyed = true;
+    try game.run();
+    try std.testing.expectEqual(0, game.removals.items.len);
+    try std.testing.expectEqual(3, game.change(roaches).models.len);
+}
+
+test "a reduction made before the first pool opens is kept" {
+    var game: Game = undefined;
+    game.init();
+    defer game.deinit();
+    const marauder = try game.unit(0, .marauder, 1, .{ .x = 1000, .y = 1000 });
+    const roaches = try game.unit(1, .roach, 3, .{ .x = 1800, .y = 1000 });
+    game.state.forced_dice = &.{ 6, 6, 6, 6 };
+    try sequence.start(&game.exec, try game.shot(marauder, roaches));
+    try sequence.reducePendingDamage(&game.exec, 1);
+    try game.run();
+    try std.testing.expectEqual(5, game.removals.items[0].total_damage);
+}
+
+test "CONCENTRATED FIRE caps the removals of every pool of a split Batch" {
+    var game: Game = undefined;
+    game.init();
+    defer game.deinit();
+    const marauders = try game.unit(0, .marauder, 2, .{ .x = 1000, .y = 1000 });
+    const first = try game.unit(1, .roach, 3, .{ .x = 1200, .y = 1000 });
+    const second = try game.unit(1, .roach, 3, .{ .x = 1200, .y = 1600 });
+    const both = try game.actors(marauders);
+    var spec = try game.shot(marauders, first);
+    spec.weapon = 1;
+    spec.phase = .combat;
+    spec.acting_models = both[0..1];
+    spec.pools_for = &.{
+        .{ .target = second, .acting_models = both[1..], .casualty_rule = .engaged },
+    };
+    game.change(marauders).effects = &.{grant(.stimpack, .{ .concentrated_fire = 1 })};
+    try game.attack(spec, &.{ 6, 6, 6, 6, 1, 1, 1, 1 });
+    try std.testing.expectEqual(1, game.removals.items[0].removable_max);
+    try std.testing.expectEqual(1, game.removals.items[1].removable_max);
+}
+
+test "dice past the limit of one roll are not rolled" {
+    var game: Game = undefined;
+    game.init();
+    defer game.deinit();
+    const marauders = try game.unit(0, .marauder, 2, .{ .x = 1000, .y = 1000 });
+    const roaches = try game.unit(1, .roach, 3, .{ .x = 1800, .y = 1000 });
+    game.change(marauders).effects = &.{.{
+        .source = .wild_mutation,
+        .kind = .{ .buff = .{ .characteristic = .rate_of_attack, .amount = 200 } },
+    }};
+    const level = std.testing.log_level;
+    std.testing.log_level = .err;
+    defer std.testing.log_level = level;
+    try sequence.start(&game.exec, try game.shot(marauders, roaches));
+    try game.resumeTop();
+    try game.expectRolls(.hit, &.{sequence.hit_dice_count_max});
 }

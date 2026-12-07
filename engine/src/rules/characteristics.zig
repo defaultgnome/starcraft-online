@@ -38,8 +38,8 @@ pub const Question = union(enum) {
     may_target: TargetRule,
     /// Other Units range and line of sight may be measured from (Coordinated Strike).
     range_origin: RangeOrigin,
-    /// What the defender brings against an attack's dice.
-    defence: Defence,
+    /// What the target brings against an attack's dice.
+    target_keywords: TargetKeywords,
 };
 
 /// The changes to one Characteristic. Positive is better for its Unit, so a bonus lowers a
@@ -67,8 +67,11 @@ pub const Tally = struct {
     }
 
     fn targetNumber(tally: Tally, printed: u8) u8 {
-        const changed = @as(i32, printed) - tally.modifier - tally.buff + tally.debuff;
-        return @intCast(std.math.clamp(changed, target_number_min, target_number_max));
+        return clampTargetNumber(tally.unclamped(printed));
+    }
+
+    fn unclamped(tally: Tally, printed: u8) i32 {
+        return @as(i32, printed) - tally.modifier - tally.buff + tally.debuff;
     }
 };
 
@@ -142,7 +145,7 @@ pub const RangeOrigin = struct {
     }
 };
 
-pub const Defence = struct {
+pub const TargetKeywords = struct {
     defender: ids.UnitId,
     attacker: ids.UnitId,
     /// TOUGH (X): failed Armour Rolls turned into successes.
@@ -152,12 +155,12 @@ pub const Defence = struct {
     /// Added to the attacker's Attack Dice (Guardian Shield).
     attack_dice: i8 = 0,
 
-    pub fn addTough(defence: *Defence, amount: u8) void {
-        defence.tough = @max(defence.tough, amount);
+    pub fn addTough(held: *TargetKeywords, amount: u8) void {
+        held.tough = @max(held.tough, amount);
     }
 
-    pub fn addDodge(defence: *Defence, amount: u8) void {
-        defence.dodge = @max(defence.dodge, amount);
+    pub fn addDodge(held: *TargetKeywords, amount: u8) void {
+        held.dodge = @max(held.dodge, amount);
     }
 };
 
@@ -167,9 +170,15 @@ pub const WeaponStats = struct {
     rate_of_attack: u8,
     /// Target Number.
     hit: u8,
+    /// `hit` before the clamp, for modifiers that come later (rules 3.4).
+    hit_unclamped: i32,
     damage: u8,
     keywords: []const effect.WeaponKeyword,
 };
+
+pub fn clampTargetNumber(value: i32) u8 {
+    return @intCast(std.math.clamp(value, target_number_min, target_number_max));
+}
 
 /// In inches; null cannot move.
 pub fn speed(reader: *const Reader, id: ids.UnitId) ?u8 {
@@ -188,6 +197,14 @@ pub fn armour(reader: *const Reader, id: ids.UnitId) u8 {
 pub fn evade(reader: *const Reader, id: ids.UnitId) ?u8 {
     const printed = reader.profile(id).evade orelse return null;
     return tallyOf(reader, id, .evade).targetNumber(printed);
+}
+
+/// The Evade Target Number with a further modifier of -`penalty` (ANTI-EVADE).
+pub fn evadeAgainst(reader: *const Reader, id: ids.UnitId, penalty: u8) ?u8 {
+    const printed = reader.profile(id).evade orelse return null;
+    var tally = tallyOf(reader, id, .evade);
+    tally.modifier -|= penalty;
+    return tally.targetNumber(printed);
 }
 
 pub fn hitPoints(reader: *const Reader, id: ids.UnitId) u8 {
@@ -242,6 +259,7 @@ pub fn weapon(
     return .{
         .rate_of_attack = asked.rate_of_attack.value(rate),
         .hit = asked.hit.targetNumber(printed.hit),
+        .hit_unclamped = asked.hit.unclamped(printed.hit),
         .damage = asked.damage.value(printed.damage),
         .keywords = try reader.arena.dupe(effect.WeaponKeyword, asked.keywords()),
     };
@@ -280,7 +298,7 @@ fn addEffects(
         .modifier => |change| {
             if (change.characteristic == characteristic) tally.addModifier(change.amount);
         },
-        .weapon_keyword, .ability_defined => {},
+        .weapon_keyword, .ability_defined, .tough, .dodge => {},
     };
 }
 
