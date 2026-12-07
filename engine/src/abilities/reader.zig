@@ -15,9 +15,6 @@ const Event = @import("../event.zig").Event;
 const GameView = @import("../game_view.zig").GameView;
 const Unit = unit_file.Unit;
 
-/// `data` does not export it by name.
-pub const CombatTag = @typeInfo(@FieldType(data.UnitProfile, "combat_tags")).pointer.child;
-
 /// Part 11, HIDDEN: seen only from this close, in 1/100 inch.
 const hidden_sight_distance = 400;
 
@@ -35,6 +32,8 @@ pub const Reader = struct {
         return rules_version.before(reader.view.rules_version, version);
     }
 
+    /// The pointer and the slices behind it are the view as it is now: a `Ctx` method that
+    /// changes the game replaces them, so ask again after one.
     pub fn unit(reader: *const Reader, id: ids.UnitId) *const Unit {
         return reader.view.findUnit(id).?;
     }
@@ -51,10 +50,8 @@ pub const Reader = struct {
         return reader.owner(a) != reader.owner(b);
     }
 
-    /// Deployed and not Destroyed.
     pub fn onBattlefield(reader: *const Reader, id: ids.UnitId) bool {
-        const held = reader.unit(id);
-        return held.deployed and !held.destroyed and held.models.len > 0;
+        return reader.unit(id).onBattlefield();
     }
 
     pub fn hasStatus(reader: *const Reader, id: ids.UnitId, status: effect.StatusKind) bool {
@@ -64,8 +61,8 @@ pub const Reader = struct {
         };
     }
 
-    pub fn hasTag(reader: *const Reader, id: ids.UnitId, tag: CombatTag) bool {
-        return std.mem.findScalar(CombatTag, reader.profile(id).combat_tags, tag) != null;
+    pub fn hasTag(reader: *const Reader, id: ids.UnitId, tag: data.CombatTag) bool {
+        return std.mem.findScalar(data.CombatTag, reader.profile(id).combat_tags, tag) != null;
     }
 
     pub fn isUnique(reader: *const Reader, id: ids.UnitId) bool {
@@ -164,17 +161,24 @@ pub const Reader = struct {
         eye: geometry.Body,
         target: ids.UnitId,
     ) bool {
-        const hidden = reader.hasStatus(target, .hidden);
+        // Part 11: near any Model of a HIDDEN Unit, the whole Unit may be seen.
+        if (reader.hasStatus(target, .hidden) and !nearAny(board, eye, target)) return false;
         for (board.bodies) |body| {
             if (body.unit != target) continue;
-            const near = geometry.circlesWithin(eye.circle, body.circle, hidden_sight_distance);
-            if (hidden and !near) continue;
             const there = body.viewpoint();
             if (geometry.line_of_sight.visible(board, eye.viewpoint(), there)) return true;
         }
         return false;
     }
 };
+
+fn nearAny(board: *const geometry.Board, eye: geometry.Body, target: ids.UnitId) bool {
+    for (board.bodies) |body| {
+        if (body.unit != target) continue;
+        if (geometry.circlesWithin(eye.circle, body.circle, hidden_sight_distance)) return true;
+    }
+    return false;
+}
 
 fn circleOf(model: unit_file.Model) geometry.Circle {
     return .{ .centre = model.position, .radius = model.base.circle.radius };

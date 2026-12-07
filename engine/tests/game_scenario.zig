@@ -179,6 +179,27 @@ test "Reader: a Unit is Engaged only with an enemy in Engagement Range" {
     try std.testing.expect(!reader.engaged(friends));
 }
 
+test "Reader: within 4 inches of any Model, a HIDDEN Unit is seen at any of them" {
+    const wall: []const Point = &.{
+        .{ .x = 1130, .y = 800 },  .{ .x = 1170, .y = 800 },
+        .{ .x = 1170, .y = 1200 }, .{ .x = 1130, .y = 1200 },
+    };
+    var map = open_ground;
+    map.terrain = &.{.{ .kind = .wall, .size = 3, .footprint = wall }};
+    var s = GameScenario.init(map);
+    defer s.deinit();
+    const marine = try s.unit(0, .marine, 1, &.{});
+    const behind = try s.unit(1, .marauder, 1, &.{});
+    const hidden = try s.unit(1, .marauder, 2, &.{});
+    try s.place(marine, &.{.{ .x = 1000, .y = 1000 }});
+    try s.place(behind, &.{.{ .x = 1300, .y = 1000 }});
+    try std.testing.expect(!s.reader().unitVisible(marine, behind));
+    // One Model behind the wall within 4 inches, one in the open about 5 inches away.
+    try s.place(hidden, &.{ .{ .x = 1300, .y = 1000 }, .{ .x = 1000, .y = 1620 } });
+    try s.apply(.{ .status_changed = .{ .unit = hidden, .status = .hidden, .on = true } });
+    try std.testing.expect(s.reader().unitVisible(marine, hidden));
+}
+
 test "Reader: a HIDDEN Unit is Visible only within 4 inches" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();

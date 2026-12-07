@@ -10,6 +10,7 @@ const content = @import("content.zig");
 const effect = @import("effect.zig");
 const ids = @import("ids.zig");
 const trigger_file = @import("trigger.zig");
+const AbilityResolution = @import("abilities/ctx.zig").AbilityResolution;
 const Ctx = @import("abilities/ctx.zig").Ctx;
 const Exec = @import("exec.zig").Exec;
 const Question = @import("rules/characteristics.zig").Question;
@@ -35,19 +36,15 @@ pub const Ability = struct {
     check: ?*const fn (reader: *const Reader, use: Use) ?Rejection = null,
     resolve: ?*const fn (ctx: *Ctx, use: Use) Exec.Error!void = null,
     /// Called when a Decision the ability pushed is answered.
-    resume_: ?*const fn (ctx: *Ctx, use: Use, stage: u8, answer: u8) Exec.Error!void = null,
-    /// A reaction is offered on these; a passive's `on` runs on these.
-    triggers: []const TriggerKind = &.{},
-    eligible: ?*const fn (
-        reader: *const Reader,
-        owner: command.AbilityOwner,
-        trigger: Trigger,
-    ) bool = null,
-    on: ?*const fn (
+    resume_: ?*const fn (
         ctx: *Ctx,
-        owner: command.AbilityOwner,
-        trigger: Trigger,
+        waiting: AbilityResolution,
+        option: u8,
     ) Exec.Error!void = null,
+    /// A reaction is offered on these; otherwise `on` runs on these.
+    triggers: []const TriggerKind = &.{},
+    eligible: ?*const fn (reader: *const Reader, occasion: Occasion) bool = null,
+    on: ?*const fn (ctx: *Ctx, occasion: Occasion) Exec.Error!void = null,
     /// A passive's answers about its owner, and the meaning of any Effect whose `source` is this
     /// ability, on whatever Unit carries it.
     answer: ?*const fn (reader: *const Reader, holder: Holder, question: *Question) void = null,
@@ -60,10 +57,18 @@ pub const Ability = struct {
     }
 };
 
+/// A trigger as it reaches one ability.
+pub const Occasion = struct {
+    player: ids.PlayerId,
+    owner: command.AbilityOwner,
+    ability: data.AbilityId,
+    trigger: Trigger,
+};
+
 /// Who is asked a Question.
 pub const Holder = union(enum) {
     /// A passive on its Unit or card.
-    owner: command.AbilityOwner,
+    owner: struct { player: ids.PlayerId, owner: command.AbilityOwner },
     effect: struct { unit: ids.UnitId, effect: effect.Effect },
 };
 
@@ -91,21 +96,22 @@ fn implementation(comptime name: []const u8) Ability {
     unreachable;
 }
 
-/// What a written ability of its kind lacks, or null.
-fn lacking(written: Ability) ?[]const u8 {
+/// What is wrong with a written ability's hooks for its kind, or null.
+fn flaw(written: Ability) ?[]const u8 {
     if (!written.implemented) return null;
-    switch (written.kind) {
-        .passive => {},
-        .active => {
-            if (written.check == null) return "check";
-            if (written.resolve == null) return "resolve";
-        },
-        .reaction => {
-            if (written.triggers.len == 0) return "triggers";
-            if (written.eligible == null) return "eligible";
-            if (written.resolve == null) return "resolve";
-        },
+    if (written.kind == .reaction) {
+        if (written.triggers.len == 0) return "has no triggers";
+        if (written.eligible == null) return "has no eligible";
+        if (written.resolve == null) return "has no resolve";
+        if (written.on != null) return "is a reaction with on";
+        return null;
     }
+    if (written.kind == .active) {
+        if (written.check == null) return "has no check";
+        if (written.resolve == null) return "has no resolve";
+    }
+    if (written.triggers.len > 0 and written.on == null) return "has triggers but no on";
+    if (written.triggers.len == 0 and written.on != null) return "has on but no triggers";
     return null;
 }
 
@@ -113,7 +119,7 @@ fn refuse(_: *const Reader, _: Use) ?Rejection {
     return .ability_not_implemented;
 }
 
-fn never(_: *const Reader, _: command.AbilityOwner, _: Trigger) bool {
+fn never(_: *const Reader, _: Occasion) bool {
     return false;
 }
 
@@ -136,9 +142,7 @@ comptime {
     }
     for (std.enums.values(data.AbilityId)) |id| {
         const written = implementation(@tagName(id));
-        if (lacking(written)) |missing| {
-            @compileError("ability " ++ @tagName(id) ++ " has no " ++ missing);
-        }
+        if (flaw(written)) |wrong| @compileError("ability " ++ @tagName(id) ++ " " ++ wrong);
     }
     const cards = content.tables(.current);
     for (cards.units) |profile| {
@@ -154,7 +158,7 @@ comptime {
 
 test "the registry finds every id" {
     for (std.enums.values(data.AbilityId)) |id| {
-        try std.testing.expectEqual(null, lacking(ability(id)));
+        try std.testing.expectEqual(null, flaw(ability(id)));
     }
     try std.testing.expectEqual(Ability.Kind.reaction, ability(.concussive_shells).kind);
     try std.testing.expectEqual(Ability.Kind.passive, ability(.devastating_charge).kind);
@@ -171,16 +175,32 @@ test "an ability not written yet is refused and never offered" {
     };
     const unwritten = Ability.todo(.active);
     try std.testing.expectEqual(Rejection.ability_not_implemented, unwritten.check.?(&reader, use));
-    const offered = Ability.todo(.reaction).eligible.?(&reader, use.owner, .unspecified);
-    try std.testing.expect(!offered);
+    const occasion: Occasion = .{
+        .player = 0,
+        .owner = use.owner,
+        .ability = .concussive_shells,
+        .trigger = .unspecified,
+    };
+    try std.testing.expect(!Ability.todo(.reaction).eligible.?(&reader, occasion));
 }
 
 test "a written ability must have what its kind is called with" {
-    try std.testing.expectEqual(null, lacking(.{ .kind = .passive }));
-    try std.testing.expectEqualStrings("check", lacking(.{ .kind = .active }).?);
+    try std.testing.expectEqual(null, flaw(.{ .kind = .passive }));
+    try std.testing.expectEqualStrings("has no check", flaw(.{ .kind = .active }).?);
     const checked: Ability = .{ .kind = .active, .check = refuse };
-    try std.testing.expectEqualStrings("resolve", lacking(checked).?);
-    try std.testing.expectEqualStrings("triggers", lacking(.{ .kind = .reaction }).?);
+    try std.testing.expectEqualStrings("has no resolve", flaw(checked).?);
+    try std.testing.expectEqualStrings("has no triggers", flaw(.{ .kind = .reaction }).?);
     const triggered: Ability = .{ .kind = .reaction, .triggers = &.{.charge_declared} };
-    try std.testing.expectEqualStrings("eligible", lacking(triggered).?);
+    try std.testing.expectEqualStrings("has no eligible", flaw(triggered).?);
 }
+
+test "a passive has triggers exactly when it has on" {
+    const waiting: Ability = .{ .kind = .passive, .triggers = &.{.round_started} };
+    try std.testing.expectEqualStrings("has triggers but no on", flaw(waiting).?);
+    var heard: Ability = .{ .kind = .passive, .on = ignore };
+    try std.testing.expectEqualStrings("has on but no triggers", flaw(heard).?);
+    heard.triggers = &.{.round_started};
+    try std.testing.expectEqual(null, flaw(heard));
+}
+
+fn ignore(_: *Ctx, _: Occasion) Exec.Error!void {}

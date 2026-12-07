@@ -14,6 +14,7 @@ const unit_profile = @import("unit_profile.zig");
 pub const AbilityId = @import("ability_id.zig").AbilityId;
 pub const AbilityText = ability_text.AbilityText;
 pub const ArmySlot = @import("army_slots.zig").ArmySlot;
+pub const CombatTag = unit_profile.CombatTag;
 pub const CreepCard = creep_card.CreepCard;
 pub const CreepCardId = creep_card.CreepCardId;
 pub const DeploymentCard = deployment_card.DeploymentCard;

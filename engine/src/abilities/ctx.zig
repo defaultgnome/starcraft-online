@@ -1,6 +1,6 @@
 //! How ability code changes a game: every method emits events. Append-only (ADR-0001): never
-//! change what a method means, add `name_v2` instead. A method that panics with "M2-I" is
-//! declared for ability code to be written against and is not written yet.
+//! change what a method means, add `name_v2` instead. A method that panics is declared for
+//! ability code to be written against and is not written yet.
 
 const std = @import("std");
 const data = @import("data");
@@ -13,6 +13,7 @@ const Event = @import("../event.zig").Event;
 const Exec = @import("../exec.zig").Exec;
 const Reader = @import("reader.zig").Reader;
 const Rejection = @import("../rejection.zig").Rejection;
+const RulesVersion = @import("../rules_version.zig").RulesVersion;
 const State = @import("../state.zig").State;
 const Token = @import("../token.zig").Token;
 const Trigger = @import("../trigger.zig").Trigger;
@@ -20,7 +21,29 @@ const Trigger = @import("../trigger.zig").Trigger;
 pub const Ctx = struct {
     exec: *Exec,
     reader: Reader,
-    use: abilities.Use,
+    /// Whose ability is running, and which.
+    player: ids.PlayerId,
+    ability: data.AbilityId,
+
+    pub const Choice = struct {
+        player: ids.PlayerId,
+        option_count: u8,
+        default: u8,
+        kind: ChoiceKind = .generic,
+        /// Which of the ability's own steps the answer continues.
+        stage: u8 = 0,
+    };
+
+    /// HITS `count` (`damage`).
+    pub const Hits = struct {
+        unit: ids.UnitId,
+        count: u8,
+        damage: u8,
+    };
+
+    pub fn before(ctx: *const Ctx, comptime version: RulesVersion) bool {
+        return ctx.reader.before(version);
+    }
 
     /// An Effect of the same source on the Unit is replaced (R-047).
     pub fn addEffect(ctx: *Ctx, unit: ids.UnitId, added: effect.Effect) Exec.Error!void {
@@ -50,95 +73,84 @@ pub const Ctx = struct {
 
     /// Dice the using player rolls; the faces live in the Exec's arena.
     pub fn rollD6(ctx: *Ctx, count: u8) Exec.Error![]const Event.DieFace {
-        return ctx.exec.rollD6(count, ctx.use.player, .ability, null);
+        return ctx.exec.rollD6(count, ctx.player, .ability, null);
     }
 
     /// "Counts as activated this Phase."
     pub fn markActivated(ctx: *Ctx, unit: ids.UnitId) Exec.Error!void {
         _ = ctx;
         _ = unit;
-        @panic("M2-I");
+        @panic("not written yet");
     }
 
     /// "Remove its Activation Marker."
     pub fn clearActivation(ctx: *Ctx, unit: ids.UnitId) Exec.Error!void {
         _ = ctx;
         _ = unit;
-        @panic("M2-I");
+        @panic("not written yet");
     }
 
     pub fn nonLethalDamage(ctx: *Ctx, unit: ids.UnitId, amount: u16) Exec.Error!void {
         _ = ctx;
         _ = unit;
         _ = amount;
-        @panic("M2-I");
+        @panic("not written yet");
     }
 
     pub fn heal(ctx: *Ctx, unit: ids.UnitId, amount: u16) Exec.Error!void {
         _ = ctx;
         _ = unit;
         _ = amount;
-        @panic("M2-I");
+        @panic("not written yet");
     }
 
     /// Of the attack waiting on this Reaction.
     pub fn reducePendingDamage(ctx: *Ctx, amount: u16) Exec.Error!void {
         _ = ctx;
         _ = amount;
-        @panic("M2-I");
+        @panic("not written yet");
     }
 
     /// To the attack waiting on this Reaction, before it rolls.
     pub fn addAttackDice(ctx: *Ctx, amount: i8) Exec.Error!void {
         _ = ctx;
         _ = amount;
-        @panic("M2-I");
+        @panic("not written yet");
     }
 
-    /// HITS `count` (`damage`): queued, runs after `resolve` returns.
-    pub fn hits(ctx: *Ctx, unit: ids.UnitId, count: u8, damage: u8) Exec.Error!void {
+    /// Queued: runs after `resolve` returns.
+    pub fn hits(ctx: *Ctx, queued: Hits) Exec.Error!void {
         _ = ctx;
-        _ = unit;
-        _ = count;
-        _ = damage;
-        @panic("M2-I");
+        _ = queued;
+        @panic("not written yet");
     }
 
-    /// Asks `player`; the ability's `resume_` gets `stage` and the answer.
-    pub fn choose(
-        ctx: *Ctx,
-        player: ids.PlayerId,
-        option_count: u8,
-        default: u8,
-        kind: ChoiceKind,
-        stage: u8,
-    ) Exec.Error!void {
-        _ = ctx;
-        _ = player;
-        _ = option_count;
-        _ = default;
-        _ = kind;
-        _ = stage;
-        @panic("M2-I");
+    /// Asks a player; the ability's `resume_` gets the answer.
+    pub fn choose(ctx: *Ctx, asked: Choice) Exec.Error!void {
+        // No compile-time check can see this call, so an ability that cannot be answered stops
+        // the first test that reaches it.
+        std.debug.assert(abilities.ability(ctx.ability).resume_ != null);
+        _ = asked;
+        @panic("not written yet");
     }
 
     pub fn claimFirstPlayer(ctx: *Ctx, player: ids.PlayerId, locked: bool) Exec.Error!void {
         _ = ctx;
         _ = player;
         _ = locked;
-        @panic("M2-I");
+        @panic("not written yet");
     }
 
     pub fn addToken(ctx: *Ctx, token: Token) Exec.Error!void {
         _ = ctx;
         _ = token;
-        @panic("M2-I");
+        @panic("not written yet");
     }
 
     pub fn removeToken(ctx: *Ctx, id: u16) Exec.Error!void {
         _ = ctx;
         _ = id;
-        @panic("M2-I");
+        @panic("not written yet");
     }
 
     /// A Move Action that is not the Unit's Action (Go! Go! Go!).
@@ -146,13 +158,13 @@ pub const Ctx = struct {
         ctx: *Ctx,
         unit: ids.UnitId,
         path: command.LeaderPath,
-        distance_max: u32,
+        distance_max: i32,
     ) Exec.Error!?Rejection {
         _ = ctx;
         _ = unit;
         _ = path;
         _ = distance_max;
-        @panic("M2-I");
+        @panic("not written yet");
     }
 
     fn setStatus(
@@ -199,13 +211,8 @@ const Fixture = struct {
         return .{
             .exec = &fixture.exec,
             .reader = .{ .view = &fixture.state.public, .arena = fixture.arena.allocator() },
-            .use = .{
-                .player = 1,
-                .owner = .{ .unit = 1 },
-                .ability = .stimpack,
-                .acting_unit = 1,
-                .targets = &.{},
-            },
+            .player = 1,
+            .ability = .stimpack,
         };
     }
 };
