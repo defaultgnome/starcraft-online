@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/solid-query";
 import type * as wire from "../gen/api";
 import { api, type Method } from "./client";
 import { keys } from "./keys";
+import { signOutMark } from "./session";
 
 // Account forms show failures next to their fields, so their mutations are silent (no toast).
 
@@ -15,9 +16,17 @@ export const useDeleteMe = () =>
 
 export const useUpdateMe = () =>
   useMeWrite((body: wire.MeUpdate) => api<wire.Me>("PUT", "/api/me", body));
-export const useVerifyEmail = () =>
-  useMeWrite((body: wire.EmailToken) => api<wire.Me>("POST", "/api/auth/verify-email", body));
 export const useUnlinkDiscord = () => useMeWrite(() => api<wire.Me>("DELETE", "/api/me/discord"));
+
+/** The link signs nobody in, so the answered `Me` is not the session: ask again who this is. */
+export function useVerifyEmail() {
+  const client = useQueryClient();
+  return useMutation(() => ({
+    mutationFn: (body: wire.EmailToken) => api<wire.Me>("POST", "/api/auth/verify-email", body),
+    meta: { silent: true },
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.me }),
+  }));
+}
 
 export function useChangePassword() {
   return useMutation(() => ({
@@ -102,6 +111,7 @@ function useSignOut<Variables = void>(write: (variables: Variables) => Promise<v
   return useMutation(() => ({
     mutationFn: write,
     onSuccess: () => {
+      signOutMark.set(true);
       client.setQueryData(keys.me, null);
       client.removeQueries({ predicate: (query) => query.queryKey[0] !== keys.me[0] });
     },
