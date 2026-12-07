@@ -1,6 +1,7 @@
 //! The full game state, held only by the server.
 
 const std = @import("std");
+const Event = @import("event.zig").Event;
 const GameView = @import("game_view.zig").GameView;
 const Resolution = @import("resolution.zig").Resolution;
 
@@ -12,4 +13,6 @@ pub const State = struct {
     public: GameView,
     /// Half-done core sequences and abilities, bottom first; no deeper than the decision stack.
     resolving: []const Resolution = &.{},
+    /// Tests only: faces the next rolls come up with, before the PRNG is asked again.
+    forced_dice: []const Event.DieFace = &.{},
 };

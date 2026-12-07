@@ -395,6 +395,37 @@ _Avoid_: prompt, turn
 A half-done sequence or ability waiting on a Decision; server only. Zig: `Resolution`.
 _Avoid_: continuation, pending action
 
+**Exec**:
+The working copy one `step` changes, by emitting events. Zig: `Exec`.
+_Avoid_: context, transaction
+
+**Reader**:
+How ability code and previews look at a GameView without changing it. Zig: `Reader`.
+_Avoid_: query context
+
+**Ctx**:
+How ability code changes a game; each method emits events and keeps its meaning forever.
+Zig: `Ctx`.
+_Avoid_: ability API, context
+
+**Reaction Window**:
+The Decision that lets a player use a Reaction or decline. Zig: `Decision.reaction_window`.
+_Avoid_: interrupt, prompt
+
+**Unit Turn**:
+The Decision during a Unit's Activation: before, in or after its Action. Zig:
+`Decision.unit_turn`.
+_Avoid_: activation (that Decision picks the Unit)
+
+**Charge Roll Distance**:
+Speed plus the D6 of a Charge: how far the Leading Model may go. Zig:
+`Decision.ChargeMove.distance`.
+_Avoid_: charge range
+
+**Roll-Off**:
+Both players roll 2D6; the higher total wins and ties are rolled again. Zig: `dice.rollOff`.
+_Avoid_: initiative roll (one use of it)
+
 **Choice default**:
 The option the engine pre-selects for a Choice; a timeout resolves to it. Zig: `option_default`.
 _Avoid_: suggestion
