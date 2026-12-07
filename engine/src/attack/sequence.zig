@@ -168,7 +168,7 @@ pub fn casualtySpec(
         .total_damage = total -| resolution.damage_reduced,
         .rule = rule,
         .removable_max = pool.concentrated_fire,
-        .attacker = resolution.spec.attacker,
+        .attacker = sourceOf(&resolution.spec),
         .instant = pool.instant,
     };
 }
@@ -371,7 +371,7 @@ fn announce(exec: *Exec, resolution: *AttackResolution) Exec.Error!void {
         if ((pool.armour > 0 or pool.bypassed > 0) and !pool.instant) {
             try reactions.offer(exec, .{ .armour_roll = .{
                 .unit = target,
-                .attacker = resolution.spec.attacker,
+                .attacker = sourceOf(&resolution.spec),
                 .amount = pool.armour,
             } });
         }
@@ -434,7 +434,7 @@ fn offerDamage(exec: *Exec, resolution: *AttackResolution) Exec.Error!void {
     if (amount == 0 or pool.instant) return;
     try reactions.offer(exec, .{ .damage_total = .{
         .unit = targetOf(&resolution.spec, resolution.pool),
-        .attacker = resolution.spec.attacker,
+        .attacker = sourceOf(&resolution.spec),
         .amount = amount,
     } });
 }
@@ -567,6 +567,13 @@ fn modelWithin(
         if (geometry.circlesWithin(near, reader_file.circleOf(model), distance)) return true;
     }
     return false;
+}
+
+/// Who Reactions and casualty removal are told of. HITS from a card with no Unit behind it
+/// name the target as their own attacker: they have none.
+fn sourceOf(spec: *const AttackSpec) ?ids.UnitId {
+    if (spec.hits != null and spec.attacker == spec.target) return null;
+    return spec.attacker;
 }
 
 fn targetOf(spec: *const AttackSpec, index: u8) ids.UnitId {

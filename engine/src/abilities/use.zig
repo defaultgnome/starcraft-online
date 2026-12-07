@@ -22,7 +22,7 @@ pub const command_targets_max = 8;
 const Lookup = fn (data.AbilityId) abilities.Ability;
 
 /// The player is the one the top Decision names. Everything is checked before the first event
-/// (R-054).
+/// (R-054), except a Move the ability makes: its refusal comes after, and `step` drops the lot.
 pub fn handleUse(exec: *Exec, used: Command.UseAbility) Exec.Error!?Rejection {
     return useWith(abilities.ability, exec, used);
 }
@@ -85,7 +85,7 @@ pub fn useWith(
     if (resolving.len > waiting_count and resolving[resolving.len - 1].kind == .ability) {
         std.debug.assert(written.resume_ != null);
     }
-    return null;
+    return ctx.rejected;
 }
 
 /// `step` sends it a Choice an ability asked for.
@@ -121,7 +121,7 @@ pub fn chooseWith(
         },
     };
     try lookup(waiting.ability).resume_.?(&ctx, waiting, option);
-    return null;
+    return ctx.rejected;
 }
 
 /// An ability's Resolution leaves with the answer to its Choice, in `handleChoose`, so `step`

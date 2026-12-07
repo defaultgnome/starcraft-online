@@ -1,6 +1,5 @@
 //! How ability code changes a game: every method emits events. Append-only (ADR-0001): never
-//! change what a method means, add `name_v2` instead. A method that panics is declared for
-//! ability code to be written against and is not written yet.
+//! change what a method means, add `name_v2` instead.
 
 const std = @import("std");
 const data = @import("data");
@@ -8,16 +7,26 @@ const abilities = @import("../abilities.zig");
 const command = @import("../command.zig");
 const effect = @import("../effect.zig");
 const ids = @import("../ids.zig");
+const sequence = @import("../attack/sequence.zig");
+const movement = @import("../actions/movement.zig");
 const ChoiceKind = @import("../decision.zig").ChoiceKind;
 const Event = @import("../event.zig").Event;
 const Exec = @import("../exec.zig").Exec;
 const Reader = @import("reader.zig").Reader;
 const Rejection = @import("../rejection.zig").Rejection;
+const Resolution = @import("../resolution.zig").Resolution;
 const RulesVersion = @import("../rules_version.zig").RulesVersion;
 const State = @import("../state.zig").State;
 const token_file = @import("../token.zig");
 const Token = token_file.Token;
 const Trigger = @import("../trigger.zig").Trigger;
+
+const log = std.log.scoped(.abilities);
+const decision_stack_depth_max = @import("../apply.zig").decision_stack_depth_max;
+
+/// Soft limit: work waiting on the Resolution stack at which no more HITS are queued, which
+/// leaves the rest of the stack to resolving them. One ability hitting many Units can reach it.
+pub const hits_waiting_max = decision_stack_depth_max / 2;
 
 pub const Ctx = struct {
     exec: *Exec,
@@ -27,6 +36,16 @@ pub const Ctx = struct {
     ability: data.AbilityId,
     /// The use being resolved, for `choose`; null when a trigger runs an ability's `on`.
     use: ?abilities.Use = null,
+    /// Set by the first work this `Ctx` leaves waiting: queued HITS go beneath all of it.
+    base: ?Base = null,
+    /// Why a Move the ability made was refused: whoever ran the ability returns it for the
+    /// command.
+    rejected: ?Rejection = null,
+
+    const Base = struct {
+        index: usize,
+        waits_on_depth: u8,
+    };
 
     pub const Choice = struct {
         player: ids.PlayerId,
@@ -111,25 +130,42 @@ pub const Ctx = struct {
         try ctx.exec.emit(.{ .damage_removed = .{ .unit = unit, .amount = healed } });
     }
 
-    /// Of the attack waiting on this Reaction.
+    /// Of the attack waiting on this Reaction; nothing when none has Damage still to total.
     pub fn reducePendingDamage(ctx: *Ctx, amount: u16) Exec.Error!void {
-        _ = ctx;
-        _ = amount;
-        @panic("not written yet");
+        const stage = ctx.waitingStage() orelse return;
+        // Between two pools nothing is pending: the next one is yet to be announced.
+        if (stage == .announce) return;
+        try sequence.reducePendingDamage(ctx.exec, amount);
     }
 
-    /// To the attack waiting on this Reaction, before it rolls.
+    /// To the attack waiting on this Reaction; nothing when none has yet to roll.
     pub fn addAttackDice(ctx: *Ctx, amount: i8) Exec.Error!void {
-        _ = ctx;
-        _ = amount;
-        @panic("not written yet");
+        if (ctx.waitingStage() != .hit) return;
+        try sequence.addAttackDice(ctx.exec, amount);
     }
 
-    /// Queued: runs after `resolve` returns.
+    /// Queued: runs after `resolve` returns, in call order, with no roll to hit. Nothing
+    /// happens to a Unit that is not on the battlefield.
     pub fn hits(ctx: *Ctx, queued: Hits) Exec.Error!void {
-        _ = ctx;
-        _ = queued;
-        @panic("not written yet");
+        if (queued.count == 0) return;
+        const target = ctx.exec.view().findUnit(queued.unit) orelse return;
+        if (!target.onBattlefield()) return;
+        if (ctx.exec.state.resolving.len >= hits_waiting_max) {
+            log.warn("{d} HITS on Unit {d} dropped", .{ queued.count, queued.unit });
+            return;
+        }
+        const base = ctx.markBase();
+        try sequence.start(ctx.exec, .{
+            .attacker = ctx.hitsSource(queued.unit),
+            .weapon = 0,
+            .target = queued.unit,
+            .phase = .assault,
+            .acting_models = &.{},
+            .long_range_models = 0,
+            .hits = .{ .count = queued.count, .damage = queued.damage },
+            .casualty_rule = .any,
+        });
+        try ctx.sink(base);
     }
 
     /// Asks a player; the ability's `resume_` gets the answer. Only while an ability is being
@@ -138,6 +174,7 @@ pub const Ctx = struct {
         std.debug.assert(asked.kind == .generic);
         std.debug.assert(asked.default < asked.option_count);
         const use = ctx.use.?;
+        _ = ctx.markBase();
         try ctx.exec.pushResolution(.{ .ability = .{
             .player = use.player,
             .owner = use.owner,
@@ -175,18 +212,62 @@ pub const Ctx = struct {
         }
     }
 
-    /// A Move Action that is not the Unit's Action (Go! Go! Go!).
+    /// A Move Action that is not the Unit's Action (Go! Go! Go!), of at most `distance_max`
+    /// (1/100 inch). A refused one emits nothing and refuses the whole command (`rejected`).
     pub fn performMove(
         ctx: *Ctx,
         unit: ids.UnitId,
         path: command.LeaderPath,
         distance_max: i32,
     ) Exec.Error!?Rejection {
-        _ = ctx;
-        _ = unit;
-        _ = path;
-        _ = distance_max;
-        @panic("not written yet");
+        const refused = try movement.moveWithin(ctx.exec, unit, .{
+            .unit = unit,
+            .leader = path.leader,
+            .to = path.to,
+            .waypoints = path.waypoints,
+            .followers = path.followers,
+        }, @intCast(@max(distance_max, 0)));
+        if (refused) |why| ctx.rejected = why;
+        return refused;
+    }
+
+    fn markBase(ctx: *Ctx) Base {
+        if (ctx.base == null) ctx.base = .{
+            .index = ctx.exec.state.resolving.len,
+            .waits_on_depth = @intCast(ctx.exec.view().decisions.len + 1),
+        };
+        return ctx.base.?;
+    }
+
+    /// Moves the Resolution just pushed down to `base`, so that it resumes last.
+    fn sink(ctx: *Ctx, base: Base) Exec.Error!void {
+        const held = try ctx.exec.arena.dupe(Resolution, ctx.exec.state.resolving);
+        held[held.len - 1].waits_on_depth = base.waits_on_depth;
+        std.mem.rotate(Resolution, held[base.index..], held.len - 1 - base.index);
+        ctx.exec.state.resolving = held;
+    }
+
+    /// The Unit the HITS come from: the Activated one, else the one whose ability it is. A
+    /// card's ability with neither has none, which the attack sequence is told by naming the
+    /// target itself.
+    fn hitsSource(ctx: *const Ctx, target: ids.UnitId) ids.UnitId {
+        const use = ctx.use orelse return target;
+        if (use.acting_unit) |unit| return unit;
+        return switch (use.owner) {
+            .unit => |unit| unit,
+            .card => target,
+        };
+    }
+
+    /// Where the topmost attack on the Resolution stack has got to.
+    fn waitingStage(ctx: *const Ctx) ?sequence.AttackResolution.Stage {
+        const resolving = ctx.exec.state.resolving;
+        var index = resolving.len;
+        while (index > 0) {
+            index -= 1;
+            if (resolving[index].kind == .attack) return resolving[index].kind.attack.stage;
+        }
+        return null;
     }
 
     fn setStatus(
@@ -307,6 +388,10 @@ test "tokens are added up to the limit and removed once" {
     try ctx.removeToken(0);
     try ctx.removeToken(0);
     try std.testing.expectEqual(token_file.tokens_max - 1, fixture.state.public.tokens.len);
+}
+
+test {
+    _ = @import("ctx_test.zig");
 }
 
 test "every method of Ctx compiles" {
