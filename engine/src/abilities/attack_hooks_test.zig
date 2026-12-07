@@ -393,6 +393,19 @@ test "R-108 Damage outside an attack takes no Armour or Evade Roll" {
     try expectEqual(1, game.get(roaches).damage);
 }
 
+test "FAQ Combat Shield evades Damage outside an attack" {
+    var game: Game = undefined;
+    try game.init();
+    defer game.deinit();
+    try carry(&game, marines, .combat_shield);
+    var ctx = game.ctx(1);
+    try ctx.damage(marines, 1);
+    game.state.forced_dice = &.{6};
+    try game.run();
+    try expectEqual(1, game.rolled(.evade));
+    try expectEqual(0, game.get(marines).damage);
+}
+
 test "Models removed before the roll no longer act, and the others still do" {
     var game: Game = undefined;
     try game.init();

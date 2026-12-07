@@ -51,13 +51,26 @@ pub fn grantedWith(comptime lookup: Lookup, reader: *const Reader, attack: Attac
         if (highGroundCover(reader, attack)) return true;
         if (attack.indirect_fire and !anySees(reader, attack)) return true;
     }
+    return askAbilities(lookup, reader, attack).granted;
+}
+
+/// Whether an Evade Roll is allowed against Damage dealt outside an attack.
+pub fn grantedOutsideAttack(reader: *const Reader, attack: Attack) bool {
+    return askAbilities(abilities.ability, reader, attack).outside_attack;
+}
+
+fn askAbilities(
+    comptime lookup: Lookup,
+    reader: *const Reader,
+    attack: Attack,
+) characteristics.Grant {
     var question: characteristics.Question = .{ .evade_granted = .{
-        .defender = target,
+        .defender = attack.target,
         .attacker = attack.attacker,
         .attack_kind = attack.kind,
     } };
-    characteristics.askWith(lookup, reader, target, &question);
-    return question.evade_granted.granted;
+    characteristics.askWith(lookup, reader, attack.target, &question);
+    return question.evade_granted;
 }
 
 /// Null: no Evade to roll. A fixed Target Number ignores every modifier and ANTI-EVADE; of

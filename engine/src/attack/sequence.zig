@@ -635,15 +635,19 @@ fn evadeTarget(reader: *const Reader, resolution: *const AttackResolution) Exec.
     const pool = resolution.pools[resolution.pool];
     const target = targetOf(spec, resolution.pool);
     if (pool.damage == 0) return null;
-    // R-108: Damage outside an attack allows no Evade Roll.
-    if (spec.hits) |hits| if (!hits.saves) return null;
-    const allowed = pool.guard.evade_granted or evade.granted(reader, .{
+    const attack: evade.Attack = .{
         .attacker = spec.attacker,
         .target = target,
         .kind = kindOf(spec),
         .indirect_fire = pool.indirect_fire,
         .acting_models = (try actorsNow(reader, resolution, resolution.pool)).refs,
-    });
+    };
+    const outside_attack = if (spec.hits) |hits| !hits.saves else false;
+    // R-108: only an ability that says so grants a roll against Damage outside an attack.
+    const allowed = if (outside_attack)
+        evade.grantedOutsideAttack(reader, attack)
+    else
+        pool.guard.evade_granted or evade.granted(reader, attack);
     if (!allowed) return null;
     return evade.targetNumber(reader, .{
         .defender = target,
