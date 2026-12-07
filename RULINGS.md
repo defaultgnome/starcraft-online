@@ -312,3 +312,7 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
 - R-133: Where do RESPAWNED Models go, and who chooses? → The engine: each goes in the first
   legal spot in Base-to-Base contact, trying the Unit's Models in order. The player names none.
   (since v2026_12)
+- R-134: Is every Unit a Close Combat Attack is split between a target of it, for abilities? →
+  Yes: each is declared and resolved against in its own right. Reaction Windows are asked target
+  by target, the primary first, under the one Reaction per Activation; INSTANT is judged against
+  each. (since v2026_12)

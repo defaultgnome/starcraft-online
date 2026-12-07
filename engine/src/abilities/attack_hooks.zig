@@ -16,10 +16,10 @@ pub const AttackModifiers = sequence.Modifiers;
 
 /// Onto the attack waiting on this Reaction, read when its stage comes; nothing when no attack
 /// waits. TOUGH, DODGE, Evade and Damage go to the pool being resolved: before the roll to hit,
-/// the primary target's.
+/// that of the target the `attack_declared` being answered names, else the primary target's.
 pub fn attackModifiers(ctx: *Ctx, modifiers: AttackModifiers) Exec.Error!void {
     if (sequence.waitingStage(ctx.exec) == null) return;
-    try sequence.addModifiers(ctx.exec, modifiers);
+    try sequence.addModifiers(ctx.exec, modifiers, declaredTarget(ctx));
 }
 
 /// Only at `attack_declared`: the new target must be one the weapon could have been aimed at.
@@ -102,4 +102,10 @@ fn sourceUnit(ctx: *const Ctx) ?ids.UnitId {
 
 test {
     _ = @import("attack_hooks_test.zig");
+}
+
+fn declaredTarget(ctx: *const Ctx) ?ids.UnitId {
+    const use = ctx.use orelse return null;
+    const trigger = use.trigger orelse return null;
+    return if (trigger == .attack_declared) trigger.attack_declared.target else null;
 }

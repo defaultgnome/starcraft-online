@@ -161,12 +161,23 @@ fn declare(exec: *Exec, unit: ids.UnitId, weapon: u8, pools: []const Split) Exec
         .spotter = null,
     } });
     try spent.apply(exec);
-    if (try sequence.isInstant(&reader, spec)) return;
-    try reactions.offer(exec, .{ .attack_declared = .{
-        .unit = unit,
-        .weapon = name,
-        .target = spec.target,
-    } });
+    try offerDeclared(exec, spec);
+}
+
+/// `attack_declared` for each target the Batch is split between, the primary's first, so the
+/// Reaction Windows are asked in that order. INSTANT is judged against each target.
+fn offerDeclared(exec: *Exec, spec: sequence.AttackSpec) Exec.Error!void {
+    const reader = readerOf(exec);
+    var against = spec;
+    for (0..spec.pools_for.len + 1) |index| {
+        if (index > 0) against.target = spec.pools_for[index - 1].target;
+        if (try sequence.isInstant(&reader, against)) continue;
+        try reactions.offer(exec, .{ .attack_declared = .{
+            .unit = spec.attacker.?,
+            .weapon = spec.weapon,
+            .target = against.target,
+        } });
+    }
 }
 
 /// The pools whose target an earlier Batch left on the battlefield.

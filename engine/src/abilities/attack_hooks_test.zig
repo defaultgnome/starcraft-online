@@ -375,7 +375,7 @@ test "attack_resolved reports the Damage, the Supply lost and a destroyed target
     try ctx.attackModifiers(.{ .damage_fixed = 4 });
     try game.runTo(.resolved);
     const reader = game.reader();
-    const reported = sequence.resolvedReport(&reader, game.waiting()).?;
+    const reported = sequence.resolvedReport(&reader, game.waiting(), 0).?;
     try expectEqual(marauder, reported.unit);
     try expectEqual(roaches, reported.target);
     try expectEqual(12, reported.damage_dealt);
@@ -392,7 +392,7 @@ test "attack_resolved follows an attack that hit nothing" {
     try game.shoot(roaches);
     try game.runTo(.resolved);
     const reader = game.reader();
-    const reported = sequence.resolvedReport(&reader, game.waiting()).?;
+    const reported = sequence.resolvedReport(&reader, game.waiting(), 0).?;
     try expectEqual(0, reported.damage_dealt);
     try expectEqual(0, reported.supply_reduced);
     try expect(!reported.destroyed);
@@ -572,13 +572,13 @@ test "a target destroyed in a window takes no further rolls and no Damage" {
         try game.runTo(.resolved);
         try expectEqual(armour_rolled, game.rolled(.armour));
         const reader = game.reader();
-        try expectEqual(0, sequence.resolvedReport(&reader, game.waiting()).?.damage_dealt);
+        try expectEqual(0, sequence.resolvedReport(&reader, game.waiting(), 0).?.damage_dealt);
         try game.run();
         try expectEqual(0, game.state.forced_dice.len);
     }
 }
 
-test "attack_resolved counts only the Damage given to the primary target" {
+test "attack_resolved reports each pool's target its own Damage" {
     var game: Game = undefined;
     try game.init();
     defer game.deinit();
@@ -594,9 +594,13 @@ test "attack_resolved counts only the Damage given to the primary target" {
     try game.runTo(.resolved);
     try expect(game.get(zerglings).destroyed);
     const reader = game.reader();
-    const reported = sequence.resolvedReport(&reader, game.waiting()).?;
+    const reported = sequence.resolvedReport(&reader, game.waiting(), 0).?;
     try expectEqual(0, reported.damage_dealt);
     try expect(!reported.destroyed);
+    const second = sequence.resolvedReport(&reader, game.waiting(), 1).?;
+    try expectEqual(zerglings, second.target);
+    try expectEqual(2, second.damage_dealt);
+    try expect(second.destroyed);
     try game.run();
 }
 

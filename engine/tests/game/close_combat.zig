@@ -2,6 +2,7 @@
 
 const std = @import("std");
 const engine = @import("engine");
+const data = @import("data");
 const GameScenario = @import("../game_scenario.zig").GameScenario;
 const Point = engine.geometry.Point;
 const Command = engine.Command;
@@ -408,4 +409,131 @@ test "the clock attacks with the first Combat weapon" {
     const result = try s.command(0, .timeout);
     try expectRolls(&s, result, &.{.{ 'h', 1 }});
     try expectEqual(engine.Phase.combat, s.state.public.findUnit(sent.unit).?.activated_in.?);
+}
+
+/// Player 0's Unit of two Models, each striking its own Unit of player 1: the primary to the
+/// west, the secondary to the east.
+const Split = struct {
+    attacker: engine.UnitId,
+    primary: engine.UnitId,
+    secondary: engine.UnitId,
+
+    fn init(s: *GameScenario, attacker: data.UnitProfileId, enemy: data.UnitProfileId) !Split {
+        const split: Split = .{
+            .attacker = try s.unit(0, attacker, 2, &.{}),
+            .primary = try s.unit(1, enemy, 1, &.{}),
+            .secondary = try s.unit(1, enemy, 1, &.{}),
+        };
+        try s.place(split.attacker, &.{ at(1000, 1000), at(1550, 1000) });
+        try s.place(split.primary, &.{at(850, 1000)});
+        try s.place(split.secondary, &.{at(1700, 1000)});
+        try fight(s);
+        return split;
+    }
+
+    fn strike(split: Split, s: *GameScenario, weapon: u8) !void {
+        const result = try attack(s, .{
+            .unit = split.attacker,
+            .target = split.primary,
+            .weapon = weapon,
+        });
+        try expect(result == .accepted);
+    }
+};
+
+fn debuffed(s: *const GameScenario, unit: engine.UnitId) bool {
+    for (s.state.public.findUnit(unit).?.effects) |held| {
+        if (held.source == .debilitating_claws) return true;
+    }
+    return false;
+}
+
+test "Debilitating Claws: a damaged secondary target is debuffed, an unhurt primary is not" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const split = try Split.init(&s, .vileling, .marauder);
+    // The primary's two dice miss; the secondary's two hit, unsaved.
+    try s.forceDice(&.{ 1, 1, 6, 6, 1, 1 });
+    try split.strike(&s, 0);
+    try expect(s.state.public.findUnit(split.secondary).?.damage > 0);
+    try expect(debuffed(&s, split.secondary));
+    try expect(!debuffed(&s, split.primary));
+}
+
+fn window(s: *const GameScenario) ?engine.Decision.ReactionWindow {
+    const top = s.state.public.decisionTop() orelse return null;
+    return if (top == .reaction_window) top.reaction_window else null;
+}
+
+/// The Unit the open window says was declared as a target; null at any other window.
+fn declaredTarget(s: *const GameScenario) ?engine.UnitId {
+    const open = window(s) orelse return null;
+    return if (open.trigger == .attack_declared) open.trigger.attack_declared.target else null;
+}
+
+fn react(
+    s: *GameScenario,
+    unit: engine.UnitId,
+    ability: data.AbilityId,
+) !engine.StepResult {
+    return s.command(1, .{ .react = .{ .unit = unit, .ability = ability, .payment = &.{} } });
+}
+
+fn evadeRolls(events: []const engine.Event) usize {
+    var count: usize = 0;
+    for (events) |event| {
+        if (event == .dice_rolled and event.dice_rolled.purpose == .evade) count += 1;
+    }
+    return count;
+}
+
+const zagaras: []const engine.CardState = &.{.{ .card = .{ .faction = .zagaras_swarm } }};
+
+test "Instinctive Reaction: each target is offered in turn, and the secondary gets the Evade" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    s.state.public.players[1].cards = zagaras;
+    const split = try Split.init(&s, .marine, .zergling);
+    // Both Marines hit and both saves fail; the Evade Roll succeeds.
+    try s.forceDice(&.{ 6, 6, 1, 1, 6 });
+    try split.strike(&s, 1);
+    try expectEqual(split.primary, declaredTarget(&s));
+    try expect((try s.command(1, .decline_reaction)) == .accepted);
+    try expectEqual(split.secondary, declaredTarget(&s));
+
+    const result = try react(&s, split.secondary, .instinctive_reaction);
+    try expectEqual(1, evadeRolls(result.accepted));
+    try expectEqual(0, s.state.public.findUnit(split.secondary).?.damage);
+    try expect(s.state.public.findUnit(split.primary).?.damage > 0 or
+        s.state.public.findUnit(split.primary).?.destroyed);
+}
+
+test "one Reaction per Activation: used for the primary, none is offered for the secondary" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    s.state.public.players[1].cards = zagaras;
+    const split = try Split.init(&s, .marine, .zergling);
+    try s.forceDice(&.{ 6, 6, 1, 6, 1 });
+    try split.strike(&s, 1);
+    try expect((try react(&s, split.primary, .instinctive_reaction)) == .accepted);
+    try expectEqual(null, window(&s));
+}
+
+test "Improved Barrier: a secondary target's maximum Damage is its own pool's" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const split = try Split.init(&s, .kerrigan, .immortal);
+    try s.apply(.{ .status_changed = .{
+        .unit = split.secondary,
+        .status = .shielded,
+        .on = true,
+    } });
+    // The primary's dice miss, so CRITICAL HIT has nothing; two hit the secondary, unsaved.
+    try s.forceDice(&.{ 1, 1, 1, 1, 1, 1, 6, 6, 1, 1, 1, 1, 1, 1 });
+    try split.strike(&s, 1);
+    try expectEqual(split.secondary, declaredTarget(&s));
+
+    try expect((try react(&s, split.secondary, .improved_barrier)) == .accepted);
+    // Two dice of Damage 2, each counted as 1.
+    try expectEqual(2, s.state.public.findUnit(split.secondary).?.damage);
 }
