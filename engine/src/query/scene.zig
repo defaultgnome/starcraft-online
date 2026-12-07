@@ -24,7 +24,10 @@ pub const Error = Allocator.Error || error{
     UnitNotOnBattlefield,
 };
 
-/// Every Model of the deployed Units, with all terrain present. The view must outlive the result.
+/// Rules: the Size of a Unit with the SIEGE MODE Status (Mode Transformation).
+const siege_mode_size = 3;
+
+/// Every Model on the battlefield and the terrain still on it. The view must outlive the result.
 pub fn load(arena: Allocator, view: *const GameView) Error!*const geometry.Board {
     view.map.validate() catch return error.InvalidMap;
     // Also bounds the search for repeated ids.
@@ -34,17 +37,17 @@ pub fn load(arena: Allocator, view: *const GameView) Error!*const geometry.Board
         for (view.units[0..index]) |other| {
             if (other.id == unit.id) return error.DuplicateUnit;
         }
-        if (unit.deployed) try appendBodies(arena, &bodies, view, unit);
+        if (unit.onBattlefield()) try appendBodies(arena, &bodies, view, unit);
     }
     const board = try arena.create(geometry.Board);
-    board.* = .init(&view.map, geometry.allPresent(view.map.terrain.len), bodies.items);
+    board.* = .init(&view.map, view.present(), bodies.items);
     return board;
 }
 
 /// The Unit `id`, which has Models on the battlefield.
 pub fn deployedUnit(view: *const GameView, id: ids.UnitId) Error!*const Unit {
     const unit = view.findUnit(id) orelse return error.UnknownUnit;
-    if (!unit.deployed or unit.models.len == 0) return error.UnitNotOnBattlefield;
+    if (!unit.onBattlefield()) return error.UnitNotOnBattlefield;
     return unit;
 }
 
@@ -73,10 +76,18 @@ pub fn bodyOf(version: RulesVersion, unit: *const Unit, model: ids.ModelIndex) g
             .centre = unit.models[model].position,
             .radius = unit.models[model].base.circle.radius,
         },
-        // Only a Flying card has no Size.
-        .size = profile.size orelse 0,
+        .size = sizeOf(profile, unit),
         .flying = isFlying(profile),
+        .burrowed = unit.statuses.burrowed,
     };
+}
+
+/// The printed Size as the Unit's Statuses change it.
+fn sizeOf(profile: *const data.UnitProfile, unit: *const Unit) u8 {
+    if (unit.statuses.burrowed) return 0;
+    if (unit.statuses.siege_mode) return siege_mode_size;
+    // Only a Flying card has no Size.
+    return profile.size orelse 0;
 }
 
 fn appendBodies(
@@ -97,4 +108,61 @@ fn appendBodies(
         if (!onBattlefield(&view.map, model.position)) return error.OutsideBattlefield;
         try bodies.append(arena, bodyOf(view.rules_version, &unit, @intCast(index)));
     }
+}
+
+const test_models: []const @import("../unit.zig").Model = &.{.{
+    .position = .{ .x = 500, .y = 500 },
+    .base = .{ .circle = .{ .radius = 63 } },
+    .damage = 0,
+}};
+
+fn testView(units: []const Unit, removed: []const ids.TerrainId) GameView {
+    const grass: []const geometry.Point = &.{
+        .{ .x = 1000, .y = 800 },  .{ .x = 1100, .y = 800 },
+        .{ .x = 1100, .y = 1200 }, .{ .x = 1000, .y = 1200 },
+    };
+    return .{
+        .rules_version = .current,
+        .round = 1,
+        .phase = .movement,
+        .map = .{
+            .width = 4400,
+            .height = 3000,
+            .terrain = &.{.{ .kind = .grass, .size = 2, .footprint = grass }},
+        },
+        .units = units,
+        .decisions = &.{},
+        .removed_terrain = removed,
+    };
+}
+
+fn testUnit(id: ids.UnitId, profile: data.UnitProfileId) Unit {
+    return .{ .id = id, .owner = 0, .profile = profile, .deployed = true, .models = test_models };
+}
+
+test "the Board resolves BURROWED and SIEGE MODE into each Body" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    var burrowed = testUnit(1, .marine);
+    burrowed.statuses.burrowed = true;
+    var sieged = testUnit(2, .siege_tank);
+    sieged.statuses.siege_mode = true;
+    const view = testView(&.{ burrowed, sieged }, &.{});
+    const board = try load(arena.allocator(), &view);
+    try std.testing.expectEqual(@as(u8, 0), board.bodies[0].size);
+    try std.testing.expect(board.bodies[0].burrowed);
+    try std.testing.expectEqual(@as(u8, 3), board.bodies[1].size);
+    try std.testing.expect(!board.bodies[1].burrowed);
+}
+
+test "the Board leaves out removed terrain and destroyed Units" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    var destroyed = testUnit(1, .marine);
+    destroyed.destroyed = true;
+    const view = testView(&.{destroyed}, &.{0});
+    const board = try load(arena.allocator(), &view);
+    try std.testing.expectEqual(@as(usize, 0), board.bodies.len);
+    try std.testing.expect(!board.isPresent(0));
+    try std.testing.expectError(error.UnitNotOnBattlefield, deployedUnit(&view, 1));
 }

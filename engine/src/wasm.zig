@@ -56,3 +56,38 @@ export fn measure(ptr: [*]const u8, len: u32) ?[*]u8 {
     const result = abi.measureJson(gpa, ptr[0..len]) catch return null;
     return result.ptr;
 }
+
+export fn validTargets(ptr: [*]const u8, len: u32) ?[*]u8 {
+    const result = abi.validTargetsJson(gpa, ptr[0..len]) catch return null;
+    return result.ptr;
+}
+
+export fn chargeTargets(ptr: [*]const u8, len: u32) ?[*]u8 {
+    const result = abi.chargeTargetsJson(gpa, ptr[0..len]) catch return null;
+    return result.ptr;
+}
+
+export fn usableAbilities(ptr: [*]const u8, len: u32) ?[*]u8 {
+    const result = abi.usableAbilitiesJson(gpa, ptr[0..len]) catch return null;
+    return result.ptr;
+}
+
+export fn eligibleReactions(ptr: [*]const u8, len: u32) ?[*]u8 {
+    const result = abi.eligibleReactionsJson(gpa, ptr[0..len]) catch return null;
+    return result.ptr;
+}
+
+export fn markerControl(ptr: [*]const u8, len: u32) ?[*]u8 {
+    const result = abi.markerControlJson(gpa, ptr[0..len]) catch return null;
+    return result.ptr;
+}
+
+export fn availableSupply(ptr: [*]const u8, len: u32) ?[*]u8 {
+    const result = abi.availableSupplyJson(gpa, ptr[0..len]) catch return null;
+    return result.ptr;
+}
+
+export fn hashView(ptr: [*]const u8, len: u32) ?[*]u8 {
+    const result = abi.hashViewJson(gpa, ptr[0..len]) catch return null;
+    return result.ptr;
+}
