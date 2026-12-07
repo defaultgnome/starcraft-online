@@ -1,5 +1,6 @@
 //! Protoss abilities, batch P2A, one declaration per `AbilityId`.
 
+const std = @import("std");
 const abilities = @import("../../abilities.zig");
 const ids = @import("../../ids.zig");
 const sequence = @import("../../attack/sequence.zig");
@@ -40,6 +41,7 @@ pub const hierarchs_stand: Ability = .{
     .triggers = &.{.attack_declared},
     .eligible = hierarchsStandEligible,
     .resolve = hierarchsStandResolve,
+    .redirects = true,
     .intercept = hierarchsStandIntercept,
 };
 pub const improved_barrier: Ability = .{
@@ -138,11 +140,11 @@ fn hallucinationResolve(ctx: *Ctx, _: abilities.Use) Exec.Error!void {
     try ctx.attackModifiers(.{ .evade_granted = true });
 }
 
-/// Whether Artanis is a valid target is found when the attack is redirected.
+/// Only where Artanis is a valid target.
 fn hierarchsStandEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
     const artanis = ownUnit(occasion) orelse return false;
     const attack = occasion.trigger.attack_declared;
-    if (attack.target == artanis) return false;
+    if (std.mem.findScalar(ids.UnitId, attack.redirectable, artanis) == null) return false;
     return coversFriend(reader, artanis, attack, hierarchs_stand_distance);
 }
 

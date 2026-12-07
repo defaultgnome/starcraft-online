@@ -186,6 +186,9 @@ pub fn owned(arena: std.mem.Allocator, trigger: Trigger) Exec.Error!Trigger {
             rolled.targets = try arena.dupe(ids.UnitId, rolled.targets);
             rolled.results = try arena.dupe(@TypeOf(rolled.results[0]), rolled.results);
         },
+        .attack_declared => |*attack| {
+            attack.redirectable = try arena.dupe(ids.UnitId, attack.redirectable);
+        },
         // Nothing to copy. The slices here, attacks' weapon names, point into static content.
         .activation_started,
         .activation_ending,
@@ -201,7 +204,6 @@ pub fn owned(arena: std.mem.Allocator, trigger: Trigger) Exec.Error!Trigger {
         .move_ended,
         .ability_cost,
         .unspecified,
-        .attack_declared,
         .armour_roll,
         .damage_total,
         .model_destroyed,

@@ -45,6 +45,7 @@ pub fn batchWith(
     const spent = try first_weapon.of(lookup, &reader, attack.unit, slot, &.{attack.target});
     spec.keywords = spent.kept.keywords;
     spec.changes = spent.kept.changes;
+    spec.effects_before = reader.unit(attack.unit).effects;
     try exec.emit(.{ .attack_declared = .{
         .unit = attack.unit,
         .weapon = attack.weapon,
@@ -65,6 +66,9 @@ pub fn batchWith(
             .target = attack.target,
         };
         declared.target = try intercept.declared(lookup, exec, declared);
+        // The new target may be one the weapon is INSTANT against.
+        if (try sequence.waitingIsInstant(exec)) return null;
+        declared.redirectable = try intercept.redirectable(lookup, exec, declared.target);
         try reactions.offer(exec, .{ .attack_declared = declared });
     }
     return null;

@@ -248,6 +248,23 @@ test "Shield Overcharge is spent by the first Armour Roll" {
     try expect(spent);
 }
 
+test "Shield Overcharge counts a roll whose dice DODGE brought back" {
+    var shot = try Shot.init(.praetor_guard, &.{}, .marine);
+    defer shot.deinit();
+    // Two of six hit, and a Surge of 3 sends both past the Armour Roll.
+    try shot.s.forceDice(&.{ 6, 6, 1, 1, 1, 1, 6, 1, 1 });
+    try expect((try shot.send(1, .{ .ranged_attack = .{
+        .unit = shot.attacker,
+        .weapon = 0,
+        .target = Shot.target,
+    } })) == .accepted);
+    try shot.declineUntil(.guardian_shell);
+    try expect((try shot.react(Shot.target, .guardian_shell)) == .accepted);
+    try shot.declineAll();
+    try expectEqual(2, shot.rolled(.armour));
+    try expectEqual(0, shot.damageOf(Shot.target));
+}
+
 test "Prophetic Vision: Evade is 4+ against this attack" {
     var shot = try Shot.init(.zeratul, &.{}, .marine);
     defer shot.deinit();
@@ -374,21 +391,39 @@ test "Hierarch's Stand: Artanis takes the attack and may Evade it" {
     try expect(shot.rolled(.evade) > 0);
 }
 
-test "Hierarch's Stand is refused when Artanis is not a valid target" {
+test "Hierarch's Stand is not offered when Artanis is not a valid target" {
     var shot = try Shot.init(.zealot, &.{}, .marine);
     defer shot.deinit();
     // Within 8 inches of the Zealot, beyond the C-14 Rifle's reach.
     const artanis = try put(&shot.s, 0, .artanis, &.{}, &.{at(300, 1000)});
     try shot.s.place(shot.attacker, &.{ at(2100, 1000), at(2200, 1000), at(2150, 1100) });
     try shot.fire(0);
-    try shot.declineUntil(.hierarchs_stand);
-    const refused = try shot.send(0, .{ .react = .{
-        .unit = artanis,
-        .ability = .hierarchs_stand,
-        .payment = &.{0},
-    } });
-    try expectEqual(.target_out_of_range, refused.rejected);
-    try expect(!shot.s.state.public.players[0].cards[0].exhausted);
+    try expect(!try shot.offered(.hierarchs_stand));
+    try shot.declineUntil(.ground_armor);
+    const refused = try shot.react(artanis, .hierarchs_stand);
+    try expectEqual(.not_eligible_now, refused.rejected);
+}
+
+test "an attack redirected to a Unit it is INSTANT against opens no Reaction Window (R-117)" {
+    var shot = try Shot.init(.zealot, &.{}, .marine);
+    defer shot.deinit();
+    const stalker = try put(&shot.s, 1, .stalker, &.{.fury_of_the_nerazim}, &.{at(1800, 800)});
+    const artanis = try put(&shot.s, 0, .artanis, &.{}, &.{at(1000, 1400)});
+    _ = try put(&shot.s, 0, .sentry, &.{.hallucination}, &.{at(800, 1200)});
+    try shot.s.apply(.{ .effect_added = .{ .unit = artanis, .effect = .{
+        .source = .hierarchs_stand,
+        .from_unit = artanis,
+        .kind = .{ .ability_defined = .{ 0, 0 } },
+        .expires = .end_of_activation,
+    } } });
+    // Particle Disruptors are INSTANT against an enemy that has activated.
+    for (@constCast(shot.s.state.public.units)) |*unit| {
+        if (unit.id == artanis) unit.activated_in = .assault;
+    }
+    shot.attacker = stalker;
+    try shot.fire(0);
+    try expect(shot.window() == null);
+    try expectEqual(0, shot.damageOf(Shot.target));
 }
 
 test "Hierarch's Stand redirects later attacks of the Activation without a Reaction (R-117)" {

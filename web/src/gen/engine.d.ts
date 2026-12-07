@@ -910,6 +910,7 @@ export interface TriggerAttack {
   unit: number;
   weapon: string;
   target: number;
+  redirectable: number[];
 }
 
 export interface TriggerDamage {

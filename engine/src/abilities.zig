@@ -69,6 +69,9 @@ pub const Ability = struct {
     /// A passive's answers about its owner, and the meaning of any Effect whose `source` is this
     /// ability, on whatever Unit carries it.
     answer: ?*const fn (reader: *const Reader, holder: Holder, question: *Question) void = null,
+    /// A Reaction that redirects a declared Ranged Attack to its Unit; `Trigger.Attack` names
+    /// the Units it could.
+    redirects: bool = false,
     /// An Effect of this source takes over a declared Ranged Attack: what it changes about the
     /// attack, or null where `carrier` does not take it (`attack/intercept.zig`).
     intercept: ?*const fn (
