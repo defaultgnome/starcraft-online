@@ -22,6 +22,13 @@ pub fn attackModifiers(ctx: *Ctx, modifiers: AttackModifiers) Exec.Error!void {
     try sequence.addModifiers(ctx.exec, modifiers, declaredTarget(ctx));
 }
 
+/// To the attack waiting on this Reaction, in the pool `attackModifiers` would change; nothing
+/// when none has yet to roll.
+pub fn addAttackDice(ctx: *Ctx, amount: i8) Exec.Error!void {
+    if (sequence.waitingStage(ctx.exec) != .hit) return;
+    try sequence.addAttackDice(ctx.exec, amount, declaredTarget(ctx));
+}
+
 /// Only at `attack_declared`: the new target must be one the weapon could have been aimed at.
 pub fn redirectAttack(ctx: *Ctx, unit: ids.UnitId) Exec.Error!?Rejection {
     return sequence.redirect(ctx.exec, unit);
@@ -100,12 +107,12 @@ fn sourceUnit(ctx: *const Ctx) ?ids.UnitId {
     };
 }
 
-test {
-    _ = @import("attack_hooks_test.zig");
-}
-
 fn declaredTarget(ctx: *const Ctx) ?ids.UnitId {
     const use = ctx.use orelse return null;
     const trigger = use.trigger orelse return null;
     return if (trigger == .attack_declared) trigger.attack_declared.target else null;
+}
+
+test {
+    _ = @import("attack_hooks_test.zig");
 }

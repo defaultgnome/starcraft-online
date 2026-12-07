@@ -120,8 +120,8 @@ pub const AttackResolution = struct {
     stage: Stage = .hit,
     pool: u8 = 0,
     pools: [pool_count_max]Pool = @splat(.{}),
-    /// Reactions add or remove Attack Dice before the roll.
-    dice_added: i16 = 0,
+    /// Reactions add or remove each pool's Attack Dice before the roll.
+    dice_added: [pool_count_max]i16 = @splat(0),
     /// Reactions to `damage_total` take this from the Total Damage of the pool being resolved.
     damage_reduced: u16 = 0,
     /// Keywords abilities gave the weapon for this attack.
@@ -344,16 +344,25 @@ pub fn resolvedReport(
 
 /// INSTANT against `spec.target`: no `attack_declared` Reaction answers for it.
 pub fn isInstant(reader: *const Reader, spec: AttackSpec) Exec.Error!bool {
+    return isInstantWith(abilities.ability, reader, spec);
+}
+
+/// `isInstant` with the abilities' code from `lookup`, so tests can supply their own.
+pub fn isInstantWith(
+    comptime lookup: abilities.Lookup,
+    reader: *const Reader,
+    spec: AttackSpec,
+) Exec.Error!bool {
     if (spec.impact != null or spec.hits != null) return false;
     const slot = slotOf(reader, spec) orelse return false;
-    const stats = try declaredStats(reader, spec, &slot);
+    const stats = try declaredStats(lookup, reader, spec, &slot);
     return keywords.has(stats.keywords, .instant);
 }
 
 /// The Attack Dice the primary pool of a weapon's attack would roll now, for previews.
 pub fn attackDice(reader: *const Reader, spec: AttackSpec) Exec.Error!u16 {
     const slot = slotOf(reader, spec) orelse return 0;
-    const stats = try declaredStats(reader, spec, &slot);
+    const stats = try declaredStats(abilities.ability, reader, spec, &slot);
     const actors: Actors = .{
         .refs = spec.acting_models,
         .long_range_models = spec.long_range_models,
@@ -413,11 +422,12 @@ fn reportResolved(exec: *Exec, resolution: *const AttackResolution) Exec.Error!v
     for (reports[0..count]) |trigger| try notify.notify(exec, trigger);
 }
 
-/// Changes the Attack Dice of the attack waiting on this Reaction, before it rolls.
-pub fn addAttackDice(exec: *Exec, amount: i8) Exec.Error!void {
+/// Changes the Attack Dice of the attack waiting on this Reaction, before it rolls: the pool of
+/// `defender`, or the first when no pool is its.
+pub fn addAttackDice(exec: *Exec, amount: i8, defender: ?ids.UnitId) Exec.Error!void {
     const waiting = try waitingAttack(exec);
     assert(waiting.stage == .hit);
-    waiting.dice_added +|= amount;
+    waiting.dice_added[poolOf(&waiting.spec, defender) orelse 0] +|= amount;
 }
 
 /// Takes from the Total Damage of the attack waiting on this Reaction.
@@ -515,8 +525,7 @@ fn rollPool(
     const against = targetKeywordsOf(&reader, spec.attacker, target);
     const actors = try actorsNow(&reader, resolution, index);
     var rolled = hitDice(&reader, spec, index, actors, stats);
-    const added: i16 = if (index == 0) resolution.dice_added else 0;
-    changeDice(&rolled, added +| against.attack_dice);
+    changeDice(&rolled, resolution.dice_added[index] +| against.attack_dice);
     const player = reader.owner(spec.attacker.?);
     const total = try rollHits(exec, player, rolled, stats);
     const precision = keywords.value(stats.keywords, .precision) orelse 0;
@@ -858,28 +867,31 @@ fn statsOf(
 ) Exec.Error!characteristics.WeaponStats {
     const attacker = resolution.spec.attacker.?;
     const changes = resolution.spec.changes;
-    const stats = try carriedStats(reader, attacker, slot, target, changes);
+    const lookup = abilities.ability;
+    const stats = try carriedStats(lookup, reader, attacker, slot, target, changes);
     return withKeywords(reader, stats, resolution.keywords_added);
 }
 
 /// `statsOf` for an attack not yet on the Resolution stack.
 fn declaredStats(
+    comptime lookup: abilities.Lookup,
     reader: *const Reader,
     spec: AttackSpec,
     slot: *const loadout.WeaponSlot,
 ) Exec.Error!characteristics.WeaponStats {
-    const stats = try carriedStats(reader, spec.attacker.?, slot, spec.target, spec.changes);
+    const attacker = spec.attacker.?;
+    const stats = try carriedStats(lookup, reader, attacker, slot, spec.target, spec.changes);
     return withKeywords(reader, stats, spec.keywords);
 }
 
 fn carriedStats(
+    comptime lookup: abilities.Lookup,
     reader: *const Reader,
     attacker: ids.UnitId,
     slot: *const loadout.WeaponSlot,
     target: ids.UnitId,
     changes: []const characteristics.OnceChange,
 ) Exec.Error!characteristics.WeaponStats {
-    const lookup = abilities.ability;
     return characteristics.weaponCarrying(lookup, reader, attacker, slot, target, changes);
 }
 

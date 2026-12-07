@@ -158,10 +158,8 @@ pub const Ctx = struct {
         try sequence.reducePendingDamage(ctx.exec, amount);
     }
 
-    /// To the attack waiting on this Reaction; nothing when none has yet to roll.
     pub fn addAttackDice(ctx: *Ctx, amount: i8) Exec.Error!void {
-        if (ctx.waitingStage() != .hit) return;
-        try sequence.addAttackDice(ctx.exec, amount);
+        return attack_hooks.addAttackDice(ctx, amount);
     }
 
     /// Queued: runs after `resolve` returns, in call order, with no roll to hit. Nothing
