@@ -94,7 +94,7 @@ const Fixture = struct {
             .map = .{ .width = 4400, .height = 3000, .terrain = &.{} },
             .units = &.{},
         };
-        fixture.state = try @import("../game.zig").newGame(arena, setup, .current, 42);
+        fixture.state = try @import("../game.zig").handBuiltGame(arena, setup, .current, 42);
         // Resources 1, 2, 2.
         fixture.state.public.players[0].cards = &.{
             .{ .card = .{ .faction = .terran_armed_forces } },

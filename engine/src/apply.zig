@@ -14,10 +14,11 @@ const geometry = @import("geometry.zig");
 const effect = @import("effect.zig");
 const game_view = @import("game_view.zig");
 const token_file = @import("token.zig");
+const marker_file = @import("marker.zig");
 const Decision = @import("decision.zig").Decision;
 const Event = @import("event.zig").Event;
 const GameView = game_view.GameView;
-const MissionMarker = @import("marker.zig").MissionMarker;
+const MissionMarker = marker_file.MissionMarker;
 const Player = @import("player.zig").Player;
 const CardState = @import("player.zig").CardState;
 const Token = token_file.Token;
@@ -268,10 +269,7 @@ fn setDeployment(game: *GameView, id: data.DeploymentCardId) void {
     const printed = content.deploymentCard(game.rules_version, id).mission_markers;
     for (&game.markers, printed) |*marker, position| {
         marker.* = .{
-            .position = .{
-                .x = @as(i32, position.x_inches) * 100,
-                .y = @as(i32, position.y_inches) * 100,
-            },
+            .position = marker_file.printedPosition(position),
             .activated = activated,
         };
     }

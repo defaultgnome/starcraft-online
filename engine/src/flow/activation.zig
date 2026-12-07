@@ -422,7 +422,7 @@ const revealed: Unit = .{
 };
 
 fn hiddenGame(arena: std.mem.Allocator) !@import("../state.zig").State {
-    return @import("../game.zig").newGame(arena, hidden_setup, .current, 42);
+    return @import("../game.zig").handBuiltGame(arena, hidden_setup, .current, 42);
 }
 
 test "only under Closed Lists does a first Deploy activate without naming the Unit" {
@@ -431,7 +431,8 @@ test "only under Closed Lists does a first Deploy activate without naming the Un
         defer arena.deinit();
         var setup = hidden_setup;
         setup.roster = roster;
-        var state = try @import("../game.zig").newGame(arena.allocator(), setup, .current, 42);
+        const game = @import("../game.zig");
+        var state = try game.handBuiltGame(arena.allocator(), setup, .current, 42);
         var exec: Exec = .{ .arena = arena.allocator(), .state = &state };
         const deploy: Command = .{ .deploy = .{ .unit = 1, .to = .{ .x = 500, .y = 500 } } };
         // Whatever the Deploy itself answers, the Activation has started by then.

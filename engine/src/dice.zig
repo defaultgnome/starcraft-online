@@ -78,7 +78,7 @@ test "clampTargetNumber" {
 test "rollOff rolls a tie again" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
-    var state = try @import("game.zig").newGame(arena.allocator(), .{
+    var state = try @import("game.zig").handBuiltGame(arena.allocator(), .{
         .map = .{ .width = 4400, .height = 3000, .terrain = &.{} },
         .units = &.{},
     }, .current, 42);
