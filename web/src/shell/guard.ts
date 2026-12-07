@@ -30,12 +30,12 @@ export function redirectFor(
   pathname: string,
   search: string,
   signed_in: boolean,
-  signed_out_just_now: boolean,
+  signed_out_on_purpose: boolean,
 ): string | null {
   if (pathname === "/") return home + search;
   if (signed_in) return signed_out_only.includes(pathname) ? nextPath(search) : null;
   if (isPublic(pathname)) return null;
-  if (signed_out_just_now) return "/sign-in";
+  if (signed_out_on_purpose) return "/sign-in";
   return `/sign-in?next=${encodeURIComponent(pathname + search)}`;
 }
 

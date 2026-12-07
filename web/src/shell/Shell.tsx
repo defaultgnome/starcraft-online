@@ -1,7 +1,7 @@
 import { useLocation, useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, Errored, Loading, Match, Show, Switch } from "solid-js";
-import { useSession } from "../data/session";
+import { signOutMark, useSession } from "../data/session";
 import { useSettingsSync } from "../data/settings";
 import { useLobbySocket } from "../data/ws";
 import { isPhone } from "../media";
@@ -53,13 +53,11 @@ function useGuard() {
   const location = useLocation();
   const navigate = useNavigate();
   const session = useSession();
-  // Not reactive on purpose: it only tells a sign-out apart from arriving signed out.
-  let had_user = false;
   const redirect = createMemo(() => {
     if (session.pending() || session.failed()) return null;
     const signed_in = session.user() !== null;
-    const to = redirectFor(location.pathname, location.search, signed_in, had_user);
-    if (signed_in || isPublic(location.pathname)) had_user = signed_in;
+    const to = redirectFor(location.pathname, location.search, signed_in, signOutMark.get());
+    if (signed_in || isPublic(location.pathname)) signOutMark.set(false);
     return to;
   });
   createEffect(

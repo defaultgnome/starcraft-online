@@ -23,8 +23,12 @@ describe("redirectFor", () => {
     expect(to).toBe("/sign-in?next=%2Flists%2F3%3Fa%3D1");
   });
 
-  it("forgets the page after signing out", () => {
+  it("forgets the page after an explicit sign out", () => {
     expect(redirectFor("/profile", "", false, true)).toBe("/sign-in");
+  });
+
+  it("remembers the page when the session ends mid-visit", () => {
+    expect(redirectFor("/profile", "", false, false)).toBe("/sign-in?next=%2Fprofile");
   });
 
   it("leaves public pages alone when signed out", () => {

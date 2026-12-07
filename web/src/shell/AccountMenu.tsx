@@ -55,7 +55,7 @@ export function AccountMenu(props: { user: Me }) {
       <button
         type="button"
         role="menuitem"
-        class="pm-i danger mb-2 w-full cursor-pointer border-0 bg-transparent"
+        class="pm-i danger mb-2 w-full cursor-pointer border-0"
         onClick={() => {
           close();
           // The shell's guard sees the user go and shows sign in.
