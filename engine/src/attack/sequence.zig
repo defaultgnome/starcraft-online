@@ -2,13 +2,16 @@
 //!
 //! `start` only puts the attack on the Resolution stack, so a caller may offer `attack_declared`
 //! Reactions (unless `isInstant`) on top of it. Every roll to hit comes first; then each pool in
-//! turn: `armour_roll` Reactions, Armour and Evade, `damage_total` Reactions, casualties.
+//! turn: `armour_roll` Reactions, Armour, `evade_roll` Reactions, Evade, `damage_total`
+//! Reactions, casualties. Once the last pool is done, `attack_resolved`.
 
 const std = @import("std");
 const assert = std.debug.assert;
+const data = @import("data");
 const characteristics = @import("../rules/characteristics.zig");
 const content = @import("../content.zig");
 const dice = @import("../dice.zig");
+const effect = @import("../effect.zig");
 const limits = @import("../geometry.zig").limits;
 const evade = @import("evade.zig");
 const geometry = @import("../geometry.zig");
@@ -16,13 +19,19 @@ const ids = @import("../ids.zig");
 const keywords = @import("keywords.zig");
 const loadout = @import("../rules/loadout.zig");
 const reactions = @import("../reactions.zig");
+const supply = @import("../rules/supply.zig");
+const targeting = @import("targeting.zig");
 const casualties = @import("casualties.zig");
 const reader_file = @import("../abilities/reader.zig");
 const Event = @import("../event.zig").Event;
 const DicePurpose = @import("../event.zig").DicePurpose;
 const Exec = @import("../exec.zig").Exec;
+const GameView = @import("../game_view.zig").GameView;
 const Reader = reader_file.Reader;
+const Rejection = @import("../rejection.zig").Rejection;
 const Resolution = @import("../resolution.zig").Resolution;
+const Trigger = @import("../trigger.zig").Trigger;
+const Unit = @import("../unit.zig").Unit;
 
 const log = std.log.scoped(.attack);
 const Weapon = content.Weapon;
@@ -71,7 +80,28 @@ pub const AttackSpec = struct {
     pub const Hits = struct {
         count: u8,
         damage: u8,
+        /// The ability they come from.
+        ability: ?data.AbilityId = null,
+        /// False: `count` Damage outside an attack, with no Armour or Evade Roll (R-108).
+        saves: bool = true,
     };
+};
+
+/// What abilities change about one attack (`Ctx.attackModifiers`). The defender's changes are
+/// for the pool being resolved; the keywords are the attacker's weapon's, for every pool.
+pub const Modifiers = struct {
+    /// TOUGH (X) and DODGE (X) of the defender.
+    tough: u8 = 0,
+    dodge: u8 = 0,
+    evade_granted: bool = false,
+    evade_modifier: i8 = 0,
+    /// An Evade Target Number no modifier changes.
+    evade_fixed: ?u8 = null,
+    /// The Damage of each die is this, then at most `damage_max`.
+    damage_fixed: ?u8 = null,
+    damage_max: ?u8 = null,
+    /// Keywords the attacker's weapon gains.
+    keywords: []const effect.WeaponKeyword = &.{},
 };
 
 pub const AttackResolution = struct {
@@ -83,10 +113,50 @@ pub const AttackResolution = struct {
     dice_added: i16 = 0,
     /// Reactions to `damage_total` take this from the Total Damage of the pool being resolved.
     damage_reduced: u16 = 0,
+    /// Keywords abilities gave the weapon for this attack.
+    keywords_added: []const effect.WeaponKeyword = &.{},
+    /// Where each pool's acting Models stood when the attack started, in their order.
+    acting_at: [pool_count_max][]const geometry.Point = @splat(&.{}),
+    /// Where the Models each pool's `visible_to` casualty rule names stood then.
+    rule_at: [pool_count_max][]const geometry.Point = @splat(&.{}),
+    /// The primary target's Current Supply when the attack started.
+    supply_before: u8 = 0,
+    /// Total Damage the primary target's pool gave casualty removal, after reductions.
+    damage_dealt: u16 = 0,
 
-    pub const Stage = enum { hit, announce, armour, damage };
+    pub const Stage = enum { hit, announce, armour, evade, damage, resolved };
+
+    /// The defender's side of `Modifiers`, kept per pool.
+    pub const Guard = struct {
+        tough: u8 = 0,
+        dodge: u8 = 0,
+        evade_granted: bool = false,
+        evade_modifier: i8 = 0,
+        evade_fixed: ?u8 = null,
+        damage_fixed: ?u8 = null,
+        damage_max: ?u8 = null,
+
+        /// Rules 2.6.1: of two TOUGH or DODGE the higher counts; modifiers add; of two fixed
+        /// or maximum values the lower counts; a later fixed Damage replaces an earlier one.
+        fn add(guard: *Guard, modifiers: Modifiers) void {
+            guard.tough = @max(guard.tough, modifiers.tough);
+            guard.dodge = @max(guard.dodge, modifiers.dodge);
+            guard.evade_granted = guard.evade_granted or modifiers.evade_granted;
+            guard.evade_modifier +|= modifiers.evade_modifier;
+            guard.evade_fixed = lower(guard.evade_fixed, modifiers.evade_fixed);
+            guard.damage_max = lower(guard.damage_max, modifiers.damage_max);
+            if (modifiers.damage_fixed) |fixed| guard.damage_fixed = fixed;
+        }
+
+        fn lower(a: ?u8, b: ?u8) ?u8 {
+            const first = a orelse return b;
+            const second = b orelse return first;
+            return @min(first, second);
+        }
+    };
 
     pub const Pool = struct {
+        guard: Guard = .{},
         armour: u8 = 0,
         damage: u8 = 0,
         damage_per_die: u8 = 0,
@@ -112,7 +182,82 @@ pub fn start(exec: *Exec, spec: AttackSpec) Exec.Error!void {
         pool.casualty_rule = try keepRule(exec, pool.casualty_rule);
     }
     kept.pools_for = split;
-    try exec.pushResolution(.{ .attack = .{ .spec = kept } });
+    var resolution: AttackResolution = .{ .spec = kept };
+    resolution.acting_at[0] = try positionsOf(exec, kept.acting_models);
+    resolution.rule_at[0] = try positionsOf(exec, namedBy(kept.casualty_rule));
+    for (split, 1..) |pool, index| {
+        resolution.acting_at[index] = try positionsOf(exec, pool.acting_models);
+        resolution.rule_at[index] = try positionsOf(exec, namedBy(pool.casualty_rule));
+    }
+    resolution.supply_before = supply.currentSupply(&readerOf(exec), spec.target);
+    try exec.pushResolution(.{ .attack = resolution });
+}
+
+/// Where the topmost attack on the Resolution stack has got to; null when there is none.
+pub fn waitingStage(exec: *const Exec) ?AttackResolution.Stage {
+    const index = topAttack(exec.state.resolving) orelse return null;
+    return exec.state.resolving[index].kind.attack.stage;
+}
+
+/// Changes the attack waiting on this Reaction. Between two pools the defender's changes have
+/// no pool to go to, and once the last is done nothing is left to change.
+pub fn addModifiers(exec: *Exec, modifiers: Modifiers) Exec.Error!void {
+    const waiting = try waitingAttack(exec);
+    if (waiting.stage == .resolved) return;
+    if (modifiers.keywords.len > 0) {
+        waiting.keywords_added = try std.mem.concat(exec.arena, effect.WeaponKeyword, &.{
+            waiting.keywords_added,
+            modifiers.keywords,
+        });
+    }
+    if (waiting.stage == .announce) return;
+    const index = if (waiting.stage == .hit) 0 else waiting.pool;
+    waiting.pools[index].guard.add(modifiers);
+}
+
+/// Aims the attack waiting on this Reaction at `unit` instead, if its weapon could have been
+/// aimed there; only a weapon's Ranged Attack, before its roll to hit. Spotters are not asked.
+pub fn redirect(exec: *Exec, unit: ids.UnitId) Exec.Error!?Rejection {
+    const index = topAttack(exec.state.resolving) orelse return .not_eligible_now;
+    const spec = exec.state.resolving[index].kind.attack.spec;
+    if (exec.state.resolving[index].kind.attack.stage != .hit) return .not_eligible_now;
+    if (spec.hits != null or spec.impact != null) return .target_illegal;
+    if (spec.phase != .assault) return .target_illegal;
+    const attacker = spec.attacker.?;
+    const reader: Reader = .{ .view = try unfiredView(exec, spec), .arena = exec.arena };
+    const slot = targeting.loadoutOf(&reader, attacker).slotNamed(spec.weapon) orelse
+        return .not_eligible_now;
+    const aimed = switch (try targeting.aim(&reader, attacker, slot, unit, null)) {
+        .refused => |why| return why,
+        .aimed => |aimed| aimed,
+    };
+    const waiting = try waitingAttack(exec);
+    waiting.spec.target = unit;
+    waiting.spec.acting_models = aimed.acting_models;
+    waiting.spec.long_range_models = aimed.long_range_models;
+    // As a Ranged Attack declares it; the sequence widens it to every Model of the attacker.
+    waiting.spec.casualty_rule = .{ .visible_to = aimed.acting_models };
+    waiting.acting_at[0] = try positionsOf(exec, aimed.acting_models);
+    waiting.rule_at[0] = waiting.acting_at[0];
+    waiting.supply_before = supply.currentSupply(&reader, unit);
+    return null;
+}
+
+/// What `attack_resolved` reports of a weapon's attack; null for IMPACT and HITS.
+pub fn resolvedReport(
+    reader: *const Reader,
+    resolution: *const AttackResolution,
+) ?Trigger.AttackResolved {
+    const spec = &resolution.spec;
+    if (spec.hits != null or spec.impact != null) return null;
+    return .{
+        .unit = spec.attacker.?,
+        .weapon = spec.weapon,
+        .target = spec.target,
+        .damage_dealt = resolution.damage_dealt,
+        .supply_reduced = resolution.supply_before -| supply.currentSupply(reader, spec.target),
+        .destroyed = reader.unit(spec.target).destroyed,
+    };
 }
 
 /// INSTANT against the primary target: no `attack_declared` Reaction answers.
@@ -127,7 +272,11 @@ pub fn isInstant(reader: *const Reader, spec: AttackSpec) Exec.Error!bool {
 pub fn attackDice(reader: *const Reader, spec: AttackSpec) Exec.Error!u16 {
     const slot = slotOf(reader, spec) orelse return 0;
     const stats = try characteristics.weapon(reader, spec.attacker.?, &slot, spec.target);
-    var rolled = hitDice(reader, &spec, 0, stats);
+    const actors: Actors = .{
+        .refs = spec.acting_models,
+        .long_range_models = spec.long_range_models,
+    };
+    var rolled = hitDice(reader, &spec, 0, actors, stats);
     changeDice(&rolled, targetKeywordsOf(reader, spec.attacker, spec.target).attack_dice);
     return @min(rolled.normal +| rolled.long_range, hit_dice_count_max);
 }
@@ -146,11 +295,27 @@ pub fn @"resume"(exec: *Exec, resolution: *AttackResolution) Exec.Error!void {
             try announce(exec, resolution);
         },
         .announce => try announce(exec, resolution),
+        // A Reaction may have destroyed the pool's target: its pool ends there.
         .armour => {
-            try rollArmourAndEvade(exec, resolution);
+            if (!targetStands(exec, resolution)) return endPool(exec, resolution);
+            try rollArmour(exec, resolution);
+            if (try offerEvade(exec, resolution)) return;
+            try rollEvade(exec, resolution);
             try offerDamage(exec, resolution);
         },
-        .damage => try applyDamage(exec, resolution),
+        .evade => {
+            if (!targetStands(exec, resolution)) return endPool(exec, resolution);
+            try rollEvade(exec, resolution);
+            try offerDamage(exec, resolution);
+        },
+        .damage => {
+            if (!targetStands(exec, resolution)) return endPool(exec, resolution);
+            try applyDamage(exec, resolution);
+        },
+        .resolved => {
+            const reported = resolvedReport(&readerOf(exec), resolution) orelse return;
+            try reactions.offer(exec, .{ .attack_resolved = reported });
+        },
     }
 }
 
@@ -176,7 +341,7 @@ pub fn casualtySpec(
     const pool = resolution.pools[resolution.pool];
     const target = targetOf(&resolution.spec, resolution.pool);
     const rule = try removalRule(reader, resolution) orelse return null;
-    const new_damage = @as(u16, pool.damage) * pool.damage_per_die;
+    const new_damage = @as(u16, pool.damage) * damagePerDie(pool);
     const total = reader.unit(target).damage +| new_damage;
     return .{
         .unit = target,
@@ -194,6 +359,12 @@ const Spent = struct {
     critical: u8 = 0,
 };
 
+/// Acting Models, with one bit per Model's index for those at Long Range.
+const Actors = struct {
+    refs: []const Event.ModelRef,
+    long_range_models: u32,
+};
+
 const HitDice = struct {
     normal: u16 = 0,
     long_range: u16 = 0,
@@ -206,7 +377,9 @@ const Roll = struct {
 
 fn rollToHit(exec: *Exec, resolution: *AttackResolution) Exec.Error!void {
     if (resolution.spec.hits) |hits| {
-        resolution.pools[0] = .{ .armour = hits.count, .damage_per_die = hits.damage };
+        const pool = &resolution.pools[0];
+        pool.damage_per_die = hits.damage;
+        if (hits.saves) pool.armour = hits.count else pool.damage = hits.count;
         return;
     }
     if (resolution.spec.impact) |impact| return rollImpact(exec, resolution, impact);
@@ -228,7 +401,8 @@ fn rollImpact(
         .purpose = .impact,
         .target_number = impact.target_number,
     });
-    resolution.pools[0] = .{ .armour = hit, .damage_per_die = 1 };
+    resolution.pools[0].armour = hit;
+    resolution.pools[0].damage_per_die = 1;
     try emitPools(exec, .hit, impact.dice, resolution.pools[0]);
 }
 
@@ -243,9 +417,10 @@ fn rollPool(
     const reader = readerOf(exec);
     const target = targetOf(spec, index);
     const slot = slotOf(&reader, spec.*).?;
-    const stats = try characteristics.weapon(&reader, spec.attacker.?, &slot, target);
+    const stats = try statsOf(&reader, resolution, &slot, target);
     const against = targetKeywordsOf(&reader, spec.attacker, target);
-    var rolled = hitDice(&reader, spec, index, stats);
+    const actors = try actorsNow(&reader, resolution, index);
+    var rolled = hitDice(&reader, spec, index, actors, stats);
     const added: i16 = if (index == 0) resolution.dice_added else 0;
     changeDice(&rolled, added +| against.attack_dice);
     const player = reader.owner(spec.attacker.?);
@@ -254,7 +429,9 @@ fn rollPool(
     const precise = @min(precision -| spent.precision, total.rolled - total.hit);
     spent.precision += precise;
     const pool = &resolution.pools[index];
+    const dodge = @max(against.dodge, pool.guard.dodge);
     pool.* = .{
+        .guard = pool.guard,
         .armour = total.hit + precise,
         .damage_per_die = keywords.damagePerDie(
             stats.keywords,
@@ -271,12 +448,12 @@ fn rollPool(
     var surge: u8 = 0;
     if (index == spec.surge_pool) surge = try rollSurge(exec, &slot.weapon, target, player);
     const critical = (keywords.value(stats.keywords, .critical_hit) orelse 0) -| spent.critical;
-    const moved = keywords.bypass(pool.armour, surge, critical, against.dodge);
+    const moved = keywords.bypass(pool.armour, surge, critical, dodge);
     spent.critical += moved.critical_used;
     pool.armour -= moved.moved;
     pool.damage += moved.moved;
     pool.bypassed = moved.moved;
-    pool.dodge = against.dodge;
+    pool.dodge = dodge;
     try emitPools(exec, .surge, 0, pool.*);
 }
 
@@ -309,12 +486,13 @@ fn hitDice(
     reader: *const Reader,
     spec: *const AttackSpec,
     index: u8,
+    actors: Actors,
     stats: characteristics.WeaponStats,
 ) HitDice {
     const target = targetOf(spec, index);
     const ranged = spec.phase == .assault;
     var rolled: HitDice = .{};
-    for (actorsOf(spec, index)) |actor| {
+    for (actors.refs) |actor| {
         var rate: u16 = stats.rate_of_attack;
         if (ranged) {
             if (reader.hasStatus(target, .stationary)) {
@@ -325,8 +503,7 @@ fn hitDice(
                 if (modelWithin(reader, actor, target, distance)) rate += burst.rate_of_attack;
             }
         }
-        const far = ranged and actor.model < limits.unit_model_count_max and
-            spec.long_range_models >> @intCast(actor.model) & 1 == 1;
+        const far = ranged and isFar(actors.long_range_models, actor.model);
         if (far) rolled.long_range +|= rate else rolled.normal +|= rate;
     }
     return rolled;
@@ -392,42 +569,81 @@ fn announce(exec: *Exec, resolution: *AttackResolution) Exec.Error!void {
         }
         return;
     }
+    // No pool is left: the attack has resolved.
+    resolution.stage = .resolved;
+    try exec.pushResolution(.{ .attack = resolution.* });
 }
 
-/// Armour Rolls with TOUGH, then the Evade Roll (steps 3 and 4).
-fn rollArmourAndEvade(exec: *Exec, resolution: *AttackResolution) Exec.Error!void {
+/// Armour Rolls with TOUGH (step 3).
+fn rollArmour(exec: *Exec, resolution: *AttackResolution) Exec.Error!void {
     const spec = &resolution.spec;
     const reader = readerOf(exec);
     const target = targetOf(spec, resolution.pool);
     const pool = &resolution.pools[resolution.pool];
-    const player = reader.owner(target);
-    try returnDodged(exec, pool, targetKeywordsOf(&reader, spec.attacker, target).dodge);
-    if (pool.armour > 0) {
-        const saved = try rollPassing(exec, pool.armour, player, .{
-            .purpose = .armour,
-            .target_number = characteristics.armour(&reader, target),
-        });
-        const tough = targetKeywordsOf(&reader, spec.attacker, target).tough;
-        pool.damage += (pool.armour - saved) -| tough;
-        pool.armour = 0;
-        try emitPools(exec, .armour, 0, pool.*);
-    }
-    if (pool.damage == 0) return;
-    const target_number = characteristics.evadeAgainst(&reader, target, pool.anti_evade) orelse
-        return;
-    const allowed = evade.granted(&reader, .{
-        .attacker = spec.attacker,
-        .target = target,
-        .ranged = spec.phase == .assault and spec.impact == null and spec.hits == null,
-        .indirect_fire = pool.indirect_fire,
-        .acting_models = actorsOf(spec, resolution.pool),
+    const against = targetKeywordsOf(&reader, spec.attacker, target);
+    try returnDodged(exec, pool, @max(against.dodge, pool.guard.dodge));
+    if (pool.armour == 0) return;
+    const saved = try rollPassing(exec, pool.armour, reader.owner(target), .{
+        .purpose = .armour,
+        .target_number = characteristics.armour(&reader, target),
     });
-    if (!allowed) return;
-    pool.damage -= try rollPassing(exec, pool.damage, player, .{
+    const tough = @max(against.tough, pool.guard.tough);
+    pool.damage += (pool.armour - saved) -| tough;
+    pool.armour = 0;
+    try emitPools(exec, .armour, 0, pool.*);
+}
+
+/// Opens `evade_roll` Reactions when an Evade Roll is to be made and Reactions may answer.
+fn offerEvade(exec: *Exec, resolution: *AttackResolution) Exec.Error!bool {
+    const pool = resolution.pools[resolution.pool];
+    if (pool.instant) return false;
+    if (try evadeTarget(&readerOf(exec), resolution) == null) return false;
+    resolution.stage = .evade;
+    try exec.pushResolution(.{ .attack = resolution.* });
+    try reactions.offer(exec, .{ .evade_roll = .{
+        .unit = targetOf(&resolution.spec, resolution.pool),
+        .attacker = resolution.spec.attacker,
+        .amount = pool.damage,
+    } });
+    return true;
+}
+
+/// The Evade Roll (step 4).
+fn rollEvade(exec: *Exec, resolution: *AttackResolution) Exec.Error!void {
+    const reader = readerOf(exec);
+    const target_number = try evadeTarget(&reader, resolution) orelse return;
+    const pool = &resolution.pools[resolution.pool];
+    const target = targetOf(&resolution.spec, resolution.pool);
+    pool.damage -= try rollPassing(exec, pool.damage, reader.owner(target), .{
         .purpose = .evade,
         .target_number = target_number,
     });
     try emitPools(exec, .evade, 0, pool.*);
+}
+
+/// The Evade Target Number of the pool being resolved; null when no Evade Roll is made.
+fn evadeTarget(reader: *const Reader, resolution: *const AttackResolution) Exec.Error!?u8 {
+    const spec = &resolution.spec;
+    const pool = resolution.pools[resolution.pool];
+    const target = targetOf(spec, resolution.pool);
+    if (pool.damage == 0) return null;
+    // R-108: Damage outside an attack allows no Evade Roll.
+    if (spec.hits) |hits| if (!hits.saves) return null;
+    const allowed = pool.guard.evade_granted or evade.granted(reader, .{
+        .attacker = spec.attacker,
+        .target = target,
+        .kind = kindOf(spec),
+        .indirect_fire = pool.indirect_fire,
+        .acting_models = (try actorsNow(reader, resolution, resolution.pool)).refs,
+    });
+    if (!allowed) return null;
+    return evade.targetNumber(reader, .{
+        .defender = target,
+        .attacker = spec.attacker,
+        .anti_evade = pool.anti_evade,
+        .modifier = pool.guard.evade_modifier,
+        .fixed = pool.guard.evade_fixed,
+    });
 }
 
 /// DODGE gained since Surge was resolved takes dice back into the Armour Pool (R-087).
@@ -445,7 +661,7 @@ fn offerDamage(exec: *Exec, resolution: *AttackResolution) Exec.Error!void {
     try emitPools(exec, .damage, 0, pool);
     resolution.stage = .damage;
     try exec.pushResolution(.{ .attack = resolution.* });
-    const amount = @as(u16, pool.damage) * pool.damage_per_die;
+    const amount = @as(u16, pool.damage) * damagePerDie(pool);
     if (amount == 0 or pool.instant) return;
     try reactions.offer(exec, .{ .damage_total = .{
         .unit = targetOf(&resolution.spec, resolution.pool),
@@ -454,22 +670,19 @@ fn offerDamage(exec: *Exec, resolution: *AttackResolution) Exec.Error!void {
     } });
 }
 
-/// Step 5. The next pool waits under whatever casualty removal asks.
+/// Step 5. The next pool, or the end of the attack, waits under whatever casualty removal asks.
 fn applyDamage(exec: *Exec, resolution: *AttackResolution) Exec.Error!void {
     const pool = resolution.pools[resolution.pool];
     const reader = readerOf(exec);
-    const removal = try casualtySpec(&reader, resolution);
-    if (resolution.pool < resolution.spec.pools_for.len) {
-        var next = resolution.*;
-        next.pool += 1;
-        next.stage = .announce;
-        next.damage_reduced = 0;
-        try exec.pushResolution(.{ .attack = next });
-    }
     // With no dice left in the Damage Pool, the step is ignored.
-    if (@as(u16, pool.damage) * pool.damage_per_die > 0) {
-        if (removal) |spec| try casualties.start(exec, spec);
+    const amount = @as(u16, pool.damage) * damagePerDie(pool);
+    const removal = if (amount > 0) try casualtySpec(&reader, resolution) else null;
+    // `attack_resolved` reports on the primary target alone.
+    if (removal != null and resolution.pool == 0) {
+        resolution.damage_dealt +|= amount -| resolution.damage_reduced;
     }
+    try endPool(exec, resolution);
+    if (removal) |spec| try casualties.start(exec, spec);
 }
 
 /// FAQ: any Model visible to any Model of the attacking Unit may die, in range or not. A
@@ -490,12 +703,9 @@ fn removalRule(
     var seen: std.ArrayList(Event.ModelRef) = .empty;
     const named = rule.visible_to;
     if (named.len > 0 and named[0].unit != attacker) {
-        for (named) |ref| {
-            const spotter = reader.unit(ref.unit);
-            if (spotter.onBattlefield() and ref.model < spotter.models.len) {
-                try seen.append(reader.arena, ref);
-            }
-        }
+        const declared: Actors = .{ .refs = named, .long_range_models = 0 };
+        const spotters = try findAgain(reader, declared, resolution.rule_at[resolution.pool]);
+        try seen.appendSlice(reader.arena, spotters.refs);
     } else if (reader.onBattlefield(attacker)) {
         for (0..reader.unit(attacker).models.len) |model| {
             const ref: Event.ModelRef = .{ .unit = attacker, .model = @intCast(model) };
@@ -511,12 +721,144 @@ fn removalRule(
 fn waitingAttack(exec: *Exec) Exec.Error!*AttackResolution {
     const held = try exec.arena.dupe(Resolution, exec.state.resolving);
     exec.state.resolving = held;
-    var index = held.len;
+    return &held[topAttack(held).?].kind.attack;
+}
+
+fn topAttack(resolving: []const Resolution) ?usize {
+    var index = resolving.len;
     while (index > 0) {
         index -= 1;
-        if (held[index].kind == .attack) return &held[index].kind.attack;
+        if (resolving[index].kind == .attack) return index;
     }
-    unreachable;
+    return null;
+}
+
+/// The weapon as it attacks now, with the keywords abilities gave it for this attack.
+fn statsOf(
+    reader: *const Reader,
+    resolution: *const AttackResolution,
+    slot: *const loadout.WeaponSlot,
+    target: ids.UnitId,
+) Exec.Error!characteristics.WeaponStats {
+    const attacker = resolution.spec.attacker.?;
+    var stats = try characteristics.weapon(reader, attacker, slot, target);
+    if (resolution.keywords_added.len == 0) return stats;
+    var merged: characteristics.WeaponQuestion = .{
+        .attacker = attacker,
+        .target = target,
+        .name = slot.weapon.name,
+    };
+    for (stats.keywords) |keyword| merged.addKeyword(keyword);
+    for (resolution.keywords_added) |keyword| merged.addKeyword(keyword);
+    stats.keywords = try reader.arena.dupe(effect.WeaponKeyword, merged.keywords());
+    return stats;
+}
+
+/// The acting Models of one pool as they are now.
+fn actorsNow(
+    reader: *const Reader,
+    resolution: *const AttackResolution,
+    index: u8,
+) Exec.Error!Actors {
+    const declared: Actors = .{
+        .refs = actorsOf(&resolution.spec, index),
+        .long_range_models = resolution.spec.long_range_models,
+    };
+    return findAgain(reader, declared, resolution.acting_at[index]);
+}
+
+/// Models named when the attack started, as they are now. A Reaction may have removed some,
+/// which moves later ones down, so each is found again where it stood then, and keeps its
+/// Long Range; one that is gone, or was moved, is left out.
+fn findAgain(
+    reader: *const Reader,
+    declared: Actors,
+    stood: []const geometry.Point,
+) Exec.Error!Actors {
+    // A Resolution built by hand, not by `start`, recorded no positions: the refs stand as named.
+    if (stood.len == 0) return declared;
+    assert(stood.len == declared.refs.len);
+    var found: std.ArrayList(Event.ModelRef) = .empty;
+    var long_range_models: u32 = 0;
+    for (declared.refs, stood) |ref, at| {
+        const models = reader.unit(ref.unit).models;
+        const now = for (models, 0..) |model, model_index| {
+            if (model.position.x == at.x and model.position.y == at.y) break model_index;
+        } else continue;
+        if (isFar(declared.long_range_models, ref.model)) long_range_models |= bitOf(now);
+        try found.append(reader.arena, .{ .unit = ref.unit, .model = @intCast(now) });
+    }
+    return .{ .refs = found.items, .long_range_models = long_range_models };
+}
+
+fn isFar(long_range_models: u32, model: usize) bool {
+    return model < limits.unit_model_count_max and long_range_models >> @intCast(model) & 1 == 1;
+}
+
+fn bitOf(model: usize) u32 {
+    return if (model < limits.unit_model_count_max) @as(u32, 1) << @intCast(model) else 0;
+}
+
+fn namedBy(rule: casualties.Rule) []const Event.ModelRef {
+    return switch (rule) {
+        .visible_to => |refs| refs,
+        .engaged, .any => &.{},
+    };
+}
+
+/// A pool's ending, whatever became of its Damage: the next pool, else the attack's end.
+fn endPool(exec: *Exec, resolution: *const AttackResolution) Exec.Error!void {
+    var next = resolution.*;
+    next.damage_reduced = 0;
+    if (resolution.pool < resolution.spec.pools_for.len) {
+        next.pool += 1;
+        next.stage = .announce;
+    } else next.stage = .resolved;
+    try exec.pushResolution(.{ .attack = next });
+}
+
+fn targetStands(exec: *const Exec, resolution: *const AttackResolution) bool {
+    return readerOf(exec).onBattlefield(targetOf(&resolution.spec, resolution.pool));
+}
+
+fn positionsOf(exec: *Exec, actors: []const Event.ModelRef) Exec.Error![]const geometry.Point {
+    const positions = try exec.arena.alloc(geometry.Point, actors.len);
+    for (actors, positions) |actor, *at| {
+        const models = exec.view().findUnit(actor.unit).?.models;
+        assert(actor.model < models.len);
+        at.* = models[actor.model].position;
+    }
+    return positions;
+}
+
+/// The view as it was before the attack was declared: its weapon not yet fired.
+fn unfiredView(exec: *Exec, spec: AttackSpec) Exec.Error!*const GameView {
+    const view = try exec.arena.create(GameView);
+    view.* = exec.view().*;
+    const units = try exec.arena.dupe(Unit, view.units);
+    for (units) |*unit| {
+        if (unit.id != spec.attacker.?) continue;
+        var fired: std.ArrayList([]const u8) = .empty;
+        for (unit.weapons_fired) |name| {
+            if (!std.mem.eql(u8, name, spec.weapon)) try fired.append(exec.arena, name);
+        }
+        unit.weapons_fired = fired.items;
+    }
+    view.units = units;
+    return view;
+}
+
+/// The Damage of each die after this attack's fixed and maximum Damage.
+fn damagePerDie(pool: AttackResolution.Pool) u8 {
+    var per_die = pool.guard.damage_fixed orelse pool.damage_per_die;
+    if (pool.guard.damage_max) |most| per_die = @min(per_die, most);
+    return per_die;
+}
+
+fn kindOf(spec: *const AttackSpec) characteristics.AttackKind {
+    if (spec.hits) |hits| return if (hits.saves) .hits else .ability;
+    if (spec.impact != null) return .impact;
+    return if (spec.phase == .assault) .ranged else .close_combat;
 }
 
 /// Rolls `count` dice, none when 0, and returns how many pass.

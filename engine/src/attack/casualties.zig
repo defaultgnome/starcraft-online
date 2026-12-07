@@ -140,13 +140,12 @@ pub fn destroy(
         gone |= bit(model);
     }
     const supply_after = supply.currentSupply(&reader, id);
-    if (supply_after < supply_before) {
-        try exec.emit(.{ .supply_reduced = .{
-            .unit = id,
-            .owner = reader.owner(id),
-            .amount = supply_before - supply_after,
-        } });
-    }
+    const reduced: Event.SupplyReduced = .{
+        .unit = id,
+        .owner = reader.owner(id),
+        .amount = supply_before -| supply_after,
+    };
+    if (reduced.amount > 0) try exec.emit(.{ .supply_reduced = reduced });
     const destroyed = reader.unit(id).destroyed;
     if (destroyed or supply_after < supply_before) {
         const last = fallen[fallen.len - 1].position;
@@ -157,6 +156,7 @@ pub fn destroy(
     if (instant) return;
     for (fallen) |dead| try reactions.offer(exec, .{ .model_destroyed = dead });
     if (destroyed) try reactions.offer(exec, .{ .unit_destroyed = .{ .unit = id } });
+    if (reduced.amount > 0) try reactions.offer(exec, .{ .supply_reduced = reduced });
 }
 
 /// `handleRemove` takes the Resolution off with its Decision, so nothing resumes it.
