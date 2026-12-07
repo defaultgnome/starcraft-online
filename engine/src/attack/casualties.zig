@@ -41,6 +41,8 @@ pub const CasualtySpec = struct {
     removable_max: ?u8,
     /// R-065 measures from its Models; with none, the default order goes by index alone.
     attacker: ?ids.UnitId,
+    /// INSTANT: no Reaction answers what the removal destroys.
+    instant: bool = false,
 };
 
 pub const CasualtyResolution = struct {
@@ -49,7 +51,9 @@ pub const CasualtyResolution = struct {
 
 pub fn start(exec: *Exec, spec: CasualtySpec) Exec.Error!void {
     const unit = exec.view().findUnit(spec.unit).?;
-    if (spec.total_damage == 0 or !unit.onBattlefield()) return;
+    if (!unit.onBattlefield()) return;
+    // Reductions count against the carried Damage too (8.7.4 step 5).
+    if (spec.total_damage == 0) return setDamage(exec, spec.unit, 0);
     const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
     const plan = makePlan(&reader, spec);
     const order = try defaultOrder(exec.arena, &plan);
@@ -110,8 +114,14 @@ pub fn defaultRemoval(
 }
 
 /// Destroys Models of one Unit, whatever the cause: they leave, Supply drops, a Destroyed Unit
-/// loses what was on it and Reactions hear of it. `order` indexes the Models as they are now.
-pub fn destroy(exec: *Exec, id: ids.UnitId, order: []const ids.ModelIndex) Exec.Error!void {
+/// loses what was on it and, unless `instant`, Reactions hear of it. `order` indexes the Models
+/// as they are now.
+pub fn destroy(
+    exec: *Exec,
+    id: ids.UnitId,
+    order: []const ids.ModelIndex,
+    instant: bool,
+) Exec.Error!void {
     if (order.len == 0) return;
     const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
     const supply_before = supply.currentSupply(&reader, id);
@@ -137,6 +147,7 @@ pub fn destroy(exec: *Exec, id: ids.UnitId, order: []const ids.ModelIndex) Exec.
     }
     const destroyed = reader.unit(id).destroyed;
     if (destroyed) try endAll(exec, id);
+    if (instant) return;
     for (fallen) |dead| try reactions.offer(exec, .{ .model_destroyed = dead });
     if (destroyed) try reactions.offer(exec, .{ .unit_destroyed = .{ .unit = id } });
 }
@@ -381,7 +392,7 @@ fn remove(
     order: []const ids.ModelIndex,
 ) Exec.Error!void {
     try setDamage(exec, spec.unit, plan.damageKept(maskOf(order)));
-    try destroy(exec, spec.unit, order);
+    try destroy(exec, spec.unit, order, spec.instant);
 }
 
 fn loseShield(exec: *Exec, id: ids.UnitId) Exec.Error!void {

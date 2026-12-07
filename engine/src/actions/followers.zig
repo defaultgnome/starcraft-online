@@ -274,7 +274,7 @@ fn emitMove(
         lost[lost_count] = spot.model;
         lost_count += 1;
     }
-    try casualties.destroy(exec, id, lost[0..lost_count]);
+    try casualties.destroy(exec, id, lost[0..lost_count], false);
     try exec.emit(.{ .coherency_set = .{ .unit = id, .in_coherency = in_coherency } });
 }
 

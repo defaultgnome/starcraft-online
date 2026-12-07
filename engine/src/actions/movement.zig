@@ -80,7 +80,7 @@ pub fn disengage(exec: *Exec, unit: ids.UnitId, path: Command.UnitPath) Exec.Err
         try followers.unburrow(exec, unit);
         // Ended first: a Reaction to the removal may open a window over the Unit Turn.
         try activation.endActivation(exec, unit);
-        try casualties.destroy(exec, unit, &.{path.leader});
+        try casualties.destroy(exec, unit, &.{path.leader}, false);
         return null;
     }
     if (try reposition(exec, &staged, path, .move, budget)) |rejection| return rejection;

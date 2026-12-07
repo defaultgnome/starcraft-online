@@ -41,6 +41,10 @@ pub const Effect = struct {
         weapon_keyword: KeywordGrant,
         /// Meaning known only to the source ability.
         ability_defined: [2]u32,
+        /// TOUGH (X) on the Unit carrying it.
+        tough: u8,
+        /// DODGE (X) on the Unit carrying it.
+        dodge: u8,
     };
 
     pub const Characteristic = enum {

@@ -129,6 +129,16 @@ A Weapon's Surge Dice (D3 or D6) moving successful hits straight to the Damage P
 Units with the Surge Combat Tag. Zig: `surge_tag`, `surge_dice`.
 _Avoid_: crit, bonus hits
 
+**Batch**:
+The attacks of one Weapon Profile resolved together, possibly split into pools against several
+Units in close combat. Zig: one `AttackSpec`.
+_Avoid_: volley, salvo
+
+**Armour Pool**:
+Successful hits waiting for the Armour Roll. Surge and CRITICAL HIT move dice out of it past
+the roll.
+_Avoid_: hit pool, save pool
+
 **Damage Pool**:
 Dice that will deal Damage after Armour and Evade Rolls. Evade is rolled against it.
 _Avoid_: wound pool
