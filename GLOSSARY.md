@@ -48,6 +48,11 @@ What a Unit's Models carry once its Upgrades are applied: weapons, which Models 
 Points and any fixed Supply Value. Zig: `Loadout`.
 _Avoid_: equipment, kit
 
+**Spotter**:
+A friendly Unit another Unit's attack measures range and Line of Sight from (Coordinated Strike).
+Zig: `RangeOrigin.Spotter`.
+_Avoid_: observer
+
 **Variant**:
 A Unit Card that is a named version of another Unit (Raynor's Raider of Marine) and counts as
 that Unit where a card names it. Zig: `UnitProfile.variant_of`.

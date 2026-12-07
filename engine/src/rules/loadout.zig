@@ -1,11 +1,12 @@
 //! What a Unit carries with its upgrades (rules 9.1.7): which Models have which weapon, its Hit
-//! Points and any fixed Supply Value.
+//! Points and what it counts as against the Supply Pool.
 
 const std = @import("std");
 const data = @import("data");
 const content = @import("../content.zig");
 const effect = @import("../effect.zig");
 const limits = @import("../geometry.zig").limits;
+const lists = @import("../lists.zig");
 
 /// Hard limit: weapon slots of one Unit; a card with all its upgrades needs fewer.
 pub const weapon_slot_count_max = 8;
@@ -20,7 +21,8 @@ pub const Loadout = struct {
     weapons: [weapon_slot_count_max]WeaponSlot,
     count: u8,
     hit_points: u8,
-    supply_override: ?u8,
+    /// Counted against the Supply Pool in place of the Current Supply Value (R-086).
+    pool_supply: ?u8,
 
     pub fn slots(carried: *const Loadout) []const WeaponSlot {
         return carried.weapons[0..carried.count];
@@ -47,7 +49,7 @@ pub fn loadout(
         .weapons = undefined,
         .count = 0,
         .hit_points = profile.hit_points,
-        .supply_override = null,
+        .pool_supply = null,
     };
     const everyone = allModels(model_count);
     for (profile.weapons) |weapon| addSlot(&carried, weapon, everyone, null);
@@ -96,10 +98,7 @@ fn taken(
 ) ?*const Upgrade {
     const id = upgrades[index];
     if (std.mem.findScalar(data.UpgradeId, upgrades[0..index], id) != null) return null;
-    for (profile.upgrades) |*upgrade| {
-        if (upgrade.id == id) return upgrade;
-    }
-    return null;
+    return lists.findUpgrade(profile, id);
 }
 
 /// R-045: the last Model for the first Specialist upgrade, the one before it for the next.
@@ -130,7 +129,7 @@ fn applyWeapons(carried: *Loadout, upgrade: *const Upgrade, mask: u32) void {
             addSlot(carried, replace.weapon, traded, upgrade.id);
         },
         .add_hit_points => |added| carried.hit_points +|= added,
-        .set_supply => |supply| carried.supply_override = supply,
+        .set_supply => |supply| carried.pool_supply = supply,
         .add_weapon_keyword, .set_surge_tags, .set_surge_dice => {},
     };
 }
@@ -235,7 +234,7 @@ test "upgrades raise Hit Points and add weapon keywords" {
     try std.testing.expectEqual(6, marauder.hit_points);
     try std.testing.expectEqual(1, marauder.weapons[0].keywords_added_count);
     try std.testing.expectEqual(16, marauder.weapons[0].keywords_added[0].long_range_inches);
-    try std.testing.expectEqual(null, marauder.supply_override);
+    try std.testing.expectEqual(null, marauder.pool_supply);
     // Named twice or not on the card: counted once or not at all.
     const odd = loadout(card(.marauder), &.{ .kinetic_foam, .kinetic_foam, .agg_12 }, 2);
     try std.testing.expectEqual(6, odd.hit_points);

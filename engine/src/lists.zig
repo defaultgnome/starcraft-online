@@ -420,7 +420,8 @@ fn unitLine(profile: *const data.UnitProfile, unit: ListUnit) ListUnitLine {
         assert(upgrade.cost_minerals.len == profile.composition.len);
         minerals += upgrade.cost_minerals[option];
     }
-    return .{ .minerals = minerals, .slots = startingSupply(profile, unit.models) };
+    // R-007: upgrades that change Supply do not count. R-008: Supply 0 takes no slot.
+    return .{ .minerals = minerals, .slots = bracketSupply(profile, unit.models) };
 }
 
 fn compositionIndex(profile: *const data.UnitProfile, models: u8) ?usize {
@@ -430,16 +431,16 @@ fn compositionIndex(profile: *const data.UnitProfile, models: u8) ?usize {
     return null;
 }
 
-fn findUpgrade(profile: *const data.UnitProfile, id: data.UpgradeId) ?*const Upgrade {
+pub fn findUpgrade(profile: *const data.UnitProfile, id: data.UpgradeId) ?*const Upgrade {
     for (profile.upgrades) |*upgrade| {
         if (upgrade.id == id) return upgrade;
     }
     return null;
 }
 
-/// Rules 9.1.6: a Unit takes as many Army Slots as its Supply Value at its starting models.
-/// R-007: upgrades that change Supply do not count here. R-008: Supply 0 takes no slot.
-fn startingSupply(profile: *const data.UnitProfile, models: u8) u8 {
+/// The Supply Value the card's profile gives `models` Models. Rules 9.1.6: at its starting
+/// Models, also the Army Slots a Unit takes.
+pub fn bracketSupply(profile: *const data.UnitProfile, models: u8) u8 {
     var supply: u8 = 0;
     var models_min_previous: u8 = 0;
     for (profile.supply) |bracket| {

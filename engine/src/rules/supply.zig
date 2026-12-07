@@ -3,27 +3,31 @@
 const std = @import("std");
 const data = @import("data");
 const content = @import("../content.zig");
+const game = @import("../game.zig");
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
+const lists = @import("../lists.zig");
 const loadout = @import("loadout.zig");
 const GameView = @import("../game_view.zig").GameView;
 const Reader = @import("../abilities/reader.zig").Reader;
 const Unit = @import("../unit.zig").Unit;
 
-/// The Current Supply Value: the card's bracket for the Models left, unless an upgrade fixes it.
-/// A Unit in Reserves has one too; only the Pool leaves it out.
+/// The Current Supply Value: the card's bracket for the Models left. A Unit in Reserves has one
+/// too.
 pub fn currentSupply(reader: *const Reader, id: ids.UnitId) u8 {
+    const model_count = reader.unit(id).modelCount();
+    if (model_count == 0) return 0;
+    return lists.bracketSupply(reader.profile(id), model_count);
+}
+
+/// What the Unit takes from the Supply Pool, on the battlefield or to deploy (R-086): its Current
+/// Supply Value unless an upgrade says otherwise.
+pub fn poolSupply(reader: *const Reader, id: ids.UnitId) u8 {
     const unit = reader.unit(id);
-    if (unit.destroyed or unit.models.len == 0) return 0;
-    const profile = reader.profile(id);
-    const model_count: u8 = @intCast(@min(unit.models.len, std.math.maxInt(u8)));
-    const carried = loadout.loadout(profile, unit.upgrades, model_count);
-    if (carried.supply_override) |fixed| return fixed;
-    var supply: u8 = 0;
-    for (profile.supply) |bracket| {
-        if (model_count >= bracket.models_min) supply = bracket.supply;
-    }
-    return supply;
+    const model_count = unit.modelCount();
+    if (model_count == 0) return 0;
+    const carried = loadout.loadout(reader.profile(id), unit.upgrades, model_count);
+    return carried.pool_supply orelse currentSupply(reader, id);
 }
 
 /// Null is unlimited: the final Round, or no Mission yet.
@@ -35,12 +39,12 @@ pub fn supplyPool(view: *const GameView) ?u16 {
     return mission.starting_supply + later_rounds * mission.supply_escalation;
 }
 
-/// The Pool less the Supply of the player's Units on the battlefield; null is unlimited.
+/// The Pool less what the player's Units on the battlefield take from it; null is unlimited.
 pub fn availableSupply(reader: *const Reader, player: ids.PlayerId) ?i32 {
     var available: i32 = supplyPool(reader.view) orelse return null;
     for (reader.view.units) |unit| {
         if (unit.owner != player or !unit.onBattlefield()) continue;
-        available -= currentSupply(reader, unit.id);
+        available -= poolSupply(reader, unit.id);
     }
     return available;
 }
@@ -131,22 +135,39 @@ test "Marines at 9, 6 and 3 Models have Supply 2, 1 and 0" {
     try std.testing.expectEqual(0, currentSupply(&reader, 1));
 }
 
-test "an upgrade may fix the Supply Value" {
+test "R-086 Advanced Medic Facilities counts as 0 against the Pool only" {
     var fixture: Fixture = undefined;
     try fixture.init();
     defer fixture.arena.deinit();
     const reader = fixture.reader();
     fixture.units[0].profile = .medic;
     fixture.units[0].models = fixture.units[0].models[0..3];
-    for (content.unitProfile(.current, .medic).upgrades) |upgrade| {
-        for (upgrade.effects) |change| {
-            if (change != .set_supply) continue;
-            fixture.units[0].upgrades = &.{upgrade.id};
-            try std.testing.expectEqual(change.set_supply, currentSupply(&reader, 1));
-            return;
-        }
-    }
-    return error.NoSuchUpgrade;
+    const printed = currentSupply(&reader, 1);
+    try std.testing.expect(printed > 0);
+    fixture.units[0].upgrades = &.{.advanced_medic_facilities};
+    try std.testing.expectEqual(printed, currentSupply(&reader, 1));
+    try std.testing.expectEqual(0, poolSupply(&reader, 1));
+    // Only this player's Marines take from the Pool of 6.
+    try std.testing.expectEqual(5, availableSupply(&reader, 0));
+}
+
+test "a Unit that never deployed has the Supply of its starting Models" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const state = try game.newGame(arena.allocator(), .{
+        .map = .{ .width = 4400, .height = 3000, .terrain = &.{} },
+        .units = &.{.{
+            .id = 1,
+            .owner = 0,
+            .profile = .marine,
+            .deployed = false,
+            .models = &.{},
+            .model_count_starting = 9,
+        }},
+    }, .current, 42);
+    const reader: Reader = .{ .view = &state.public, .arena = arena.allocator() };
+    try std.testing.expectEqual(2, currentSupply(&reader, 1));
+    try std.testing.expectEqual(2, poolSupply(&reader, 1));
 }
 
 test "the Pool grows each Round and is unlimited in the final one" {

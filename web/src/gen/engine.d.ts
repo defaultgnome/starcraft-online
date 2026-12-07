@@ -270,6 +270,7 @@ export interface Unit {
   in_coherency: boolean;
   disengage_penalty: boolean;
   carrying_marker: number | null;
+  model_count_starting: number;
 }
 
 export type GameViewStage = "draft" | "playing" | "ended";

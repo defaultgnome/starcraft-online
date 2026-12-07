@@ -19,6 +19,11 @@ const target_number_min = 2;
 const target_number_max = 6;
 /// The Size of a Unit with the SIEGE MODE Status (Mode Transformation).
 const siege_mode_size = 3;
+/// Hard limit: a weapon holds each keyword once, PIERCE once per tag.
+pub const weapon_keyword_count_max = @typeInfo(effect.WeaponKeyword).@"union".field_names.len +
+    @typeInfo(data.CombatTag).@"enum".field_names.len;
+/// Soft limit: Spotters of one attack; further ones are not offered.
+pub const spotter_count_max = 32;
 
 /// What passives and effects are asked. Answers add to the question; they never overwrite.
 pub const Question = union(enum) {
@@ -73,11 +78,23 @@ pub const WeaponQuestion = struct {
     rate_of_attack: Tally = .{},
     hit: Tally = .{},
     damage: Tally = .{},
-    arena: Allocator,
-    keywords: std.ArrayList(effect.WeaponKeyword) = .empty,
+    keywords_held: [weapon_keyword_count_max]effect.WeaponKeyword = undefined,
+    keyword_count: u8 = 0,
 
+    pub fn keywords(question: *const WeaponQuestion) []const effect.WeaponKeyword {
+        return question.keywords_held[0..question.keyword_count];
+    }
+
+    /// Rules 2.6.1: keywords do not stack; of two values the highest counts.
     pub fn addKeyword(question: *WeaponQuestion, keyword: effect.WeaponKeyword) void {
-        question.keywords.append(question.arena, keyword) catch @panic("weapon: out of memory");
+        for (question.keywords_held[0..question.keyword_count]) |*held| {
+            if (!sameKeyword(held.*, keyword)) continue;
+            if (keywordValue(keyword) > keywordValue(held.*)) held.* = keyword;
+            return;
+        }
+        std.debug.assert(question.keyword_count < weapon_keyword_count_max);
+        question.keywords_held[question.keyword_count] = keyword;
+        question.keyword_count += 1;
     }
 };
 
@@ -97,8 +114,8 @@ pub const TargetRule = struct {
 pub const RangeOrigin = struct {
     attacker: ids.UnitId,
     weapon_name: []const u8,
-    arena: Allocator,
-    spotters: std.ArrayList(Spotter) = .empty,
+    spotters_held: [spotter_count_max]Spotter = undefined,
+    spotter_count: u8 = 0,
 
     pub const Spotter = struct {
         unit: ids.UnitId,
@@ -106,9 +123,20 @@ pub const RangeOrigin = struct {
         distance: i32,
     };
 
+    pub fn spotters(origin: *const RangeOrigin) []const Spotter {
+        return origin.spotters_held[0..origin.spotter_count];
+    }
+
+    /// A Unit allowed twice keeps the longer distance.
     pub fn allowSpotter(origin: *RangeOrigin, unit: ids.UnitId, distance: i32) void {
-        const spotter: Spotter = .{ .unit = unit, .distance = distance };
-        origin.spotters.append(origin.arena, spotter) catch @panic("range: out of memory");
+        for (origin.spotters_held[0..origin.spotter_count]) |*held| {
+            if (held.unit != unit) continue;
+            held.distance = @max(held.distance, distance);
+            return;
+        }
+        if (origin.spotter_count == spotter_count_max) return;
+        origin.spotters_held[origin.spotter_count] = .{ .unit = unit, .distance = distance };
+        origin.spotter_count += 1;
     }
 };
 
@@ -125,7 +153,8 @@ pub const WeaponStats = struct {
 /// In inches; null cannot move.
 pub fn speed(reader: *const Reader, id: ids.UnitId) ?u8 {
     const profile = reader.profile(id);
-    const alone = if (reader.unit(id).models.len == 1) profile.speed_alone_inches else null;
+    // R-048: Effects change whichever of a split Speed is in use.
+    const alone = if (reader.unit(id).modelCount() == 1) profile.speed_alone_inches else null;
     const printed = alone orelse profile.speed_inches orelse return null;
     return tallyOf(reader, id, .speed).value(printed);
 }
@@ -175,12 +204,10 @@ pub fn weapon(
         .attacker = attacker,
         .target = target,
         .name = printed.name,
-        .arena = reader.arena,
     } };
     const asked = &question.weapon;
-    try asked.keywords.appendSlice(reader.arena, printed.keywords);
-    const added = slot.keywords_added[0..slot.keywords_added_count];
-    try asked.keywords.appendSlice(reader.arena, added);
+    for (printed.keywords) |keyword| asked.addKeyword(keyword);
+    for (slot.keywords_added[0..slot.keywords_added_count]) |keyword| asked.addKeyword(keyword);
     const effects = reader.unit(attacker).effects;
     addEffects(&asked.rate_of_attack, effects, .rate_of_attack);
     addEffects(&asked.hit, effects, .hit);
@@ -195,7 +222,7 @@ pub fn weapon(
         .rate_of_attack = asked.rate_of_attack.value(rate),
         .hit = asked.hit.targetNumber(printed.hit),
         .damage = asked.damage.value(printed.damage),
-        .keywords = asked.keywords.items,
+        .keywords = try reader.arena.dupe(effect.WeaponKeyword, asked.keywords()),
     };
 }
 
@@ -233,6 +260,22 @@ fn addEffects(
             if (change.characteristic == characteristic) tally.addModifier(change.amount);
         },
         .weapon_keyword, .ability_defined => {},
+    };
+}
+
+/// PIERCE against one tag and against another are different keywords.
+fn sameKeyword(a: effect.WeaponKeyword, b: effect.WeaponKeyword) bool {
+    if (std.meta.activeTag(a) != std.meta.activeTag(b)) return false;
+    return a != .pierce or a.pierce.tag == b.pierce.tag;
+}
+
+fn keywordValue(keyword: effect.WeaponKeyword) u8 {
+    return switch (keyword) {
+        .anti_evade, .concentrated_fire, .critical_hit => |value| value,
+        .locked_in, .long_range_inches, .precision => |value| value,
+        .pierce => |pierce| pierce.damage,
+        .burst_fire => |burst| burst.rate_of_attack,
+        .bulky, .indirect_fire, .instant, .pinpoint, .sidearm, .siege_mode, .specialist => 0,
     };
 }
 
@@ -514,9 +557,40 @@ test "range may come from an Effect on another Unit" {
     var question: Question = .{ .range_origin = .{
         .attacker = 1,
         .weapon_name = "Shock Cannon",
-        .arena = fixture.arena.allocator(),
     } };
     askWith(countingAbility, &reader, 1, &question);
-    try std.testing.expectEqual(1, question.range_origin.spotters.items.len);
-    try std.testing.expectEqual(2, question.range_origin.spotters.items[0].unit);
+    try std.testing.expectEqual(1, question.range_origin.spotters().len);
+    try std.testing.expectEqual(2, question.range_origin.spotters()[0].unit);
+}
+
+test "Spotters past the limit are not offered" {
+    var origin: RangeOrigin = .{ .attacker = 1, .weapon_name = "Shock Cannon" };
+    for (0..spotter_count_max + 1) |unit| origin.allowSpotter(@intCast(unit), 800);
+    origin.allowSpotter(0, 900);
+    try std.testing.expectEqual(spotter_count_max, origin.spotters().len);
+    try std.testing.expectEqual(900, origin.spotters()[0].distance);
+}
+
+test "R-048 a DEBUFF changes the split Speed in use" {
+    var fixture: Fixture = undefined;
+    fixture.init(.marauder);
+    defer fixture.arena.deinit();
+    const reader = fixture.reader();
+    fixture.units[0].effects = &.{debuffOf(.concussive_shells, .speed, 2)};
+    try std.testing.expectEqual(2, speed(&reader, 1));
+    fixture.units[0].models = Fixture.models[0..1];
+    try std.testing.expectEqual(5, speed(&reader, 1));
+}
+
+test "keywords do not stack: the highest value of each is kept" {
+    var question: WeaponQuestion = .{ .attacker = 1, .target = null, .name = "Quad K12" };
+    question.addKeyword(.{ .precision = 1 });
+    question.addKeyword(.{ .precision = 3 });
+    question.addKeyword(.{ .precision = 2 });
+    question.addKeyword(.sidearm);
+    question.addKeyword(.sidearm);
+    question.addKeyword(.{ .pierce = .{ .tag = .light, .damage = 2 } });
+    question.addKeyword(.{ .pierce = .{ .tag = .armoured, .damage = 2 } });
+    try std.testing.expectEqual(4, question.keywords().len);
+    try std.testing.expectEqual(3, question.keywords()[0].precision);
 }
