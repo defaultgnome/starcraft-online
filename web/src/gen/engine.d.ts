@@ -605,7 +605,7 @@ export interface ServerMessageView {
 
 export interface ServerMessageEvents {
   events: Event[];
-  hash: number;
+  hash: string;
   ack: number | null;
 }
 
@@ -960,6 +960,6 @@ export interface EngineExports {
   markerControl(ptr: number, len: number): number;
   /** JSON `AvailableSupplyInput` in, `WasmResult<number | null>` out. Always null today. */
   availableSupply(ptr: number, len: number): number;
-  /** JSON `HashViewInput` in, `WasmResult<string>` out. Always 16 zeros today. */
+  /** JSON `HashViewInput` in, `WasmResult<string>` out: 16 hex digits. */
   hashView(ptr: number, len: number): number;
 }

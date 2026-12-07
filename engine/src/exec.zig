@@ -7,6 +7,7 @@ const Allocator = std.mem.Allocator;
 const ids = @import("ids.zig");
 const dice = @import("dice.zig");
 const applying = @import("apply.zig");
+const redaction = @import("view_redaction.zig");
 const Decision = @import("decision.zig").Decision;
 const Event = @import("event.zig").Event;
 const DicePurpose = @import("event.zig").DicePurpose;
@@ -32,6 +33,8 @@ pub const Exec = struct {
     /// The server's own events always apply.
     pub fn emit(exec: *Exec, event: Event) Error!void {
         assert(exec.events.items.len < events_per_command_max);
+        // Events are sent as they are, so none may leak a Closed Lists Unit (ADR-0012).
+        assert(!redaction.namesHidden(exec.view(), event));
         applying.apply(exec.arena, &exec.state.public, event) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             else => unreachable,

@@ -10,6 +10,7 @@ const Decision = @import("decision.zig").Decision;
 const GameView = @import("game_view.zig").GameView;
 const applying = @import("apply.zig");
 const stepping = @import("step.zig");
+const redaction = @import("view_redaction.zig");
 const RulesVersion = @import("rules_version.zig").RulesVersion;
 const Setup = @import("setup.zig").Setup;
 const State = @import("state.zig").State;
@@ -48,11 +49,11 @@ pub fn newGame(arena: Allocator, setup: Setup, rules_version: RulesVersion, seed
     };
 }
 
-/// What `player` may see. Today the identity seam: nothing is redacted (ADR-0012). The view
-/// aliases the state's slices, so it is valid only until the state next changes.
-pub fn view(state: *const State, player: ids.PlayerId) GameView {
-    assert(player < ids.player_count);
-    return state.public;
+/// What `player`, or a spectator (null), may see (ADR-0012). The view aliases the state's
+/// slices, so it is valid only until the state next changes.
+pub fn view(arena: Allocator, state: *const State, player: ?ids.PlayerId) Allocator.Error!GameView {
+    if (player) |id| assert(id < ids.player_count);
+    return redaction.redact(arena, state.public, player);
 }
 
 const test_setup: Setup = .{
@@ -82,11 +83,11 @@ test "step rejects the player who is not on top of the stack" {
     try std.testing.expectEqual(.not_implemented, right.rejected);
 }
 
-test "view aliases the state" {
+test "an Open Lists view aliases the state" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     const state = try newGame(arena.allocator(), test_setup, .current, 42);
-    const seen = view(&state, 1);
+    const seen = try view(arena.allocator(), &state, 1);
     try std.testing.expectEqual(state.public.units.ptr, seen.units.ptr);
     try std.testing.expectEqual(state.public.decisions.ptr, seen.decisions.ptr);
 }

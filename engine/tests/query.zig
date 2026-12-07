@@ -256,11 +256,12 @@ test "usableAbilities and eligibleReactions list nothing yet" {
     try expectContains(abi.eligibleReactionsJson, view_json, nobody, "no such player");
 }
 
+// The literal is also what `engine.wasm` answers for this input.
 test "hashView is sixteen hex digits" {
     const input = try std.mem.concat(gpa, u8, &.{ "{\"view\":", view_json, "}" });
     defer gpa.free(input);
     const buffer = try abi.hashViewJson(gpa, input);
     defer gpa.free(buffer);
     const json = buffer[abi.result_header_len..];
-    try std.testing.expectEqualStrings("{\"ok\":\"0000000000000000\"}", json);
+    try std.testing.expectEqualStrings("{\"ok\":\"60248c56b107454f\"}", json);
 }
