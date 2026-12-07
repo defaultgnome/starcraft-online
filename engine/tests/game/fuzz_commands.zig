@@ -70,8 +70,13 @@ pub const Guess = struct {
                 .unit = unit,
                 .targets = try guess.unitIds(guess.random.uintAtMost(u8, 10)),
                 .leader = guess.random.int(u8) % 32,
+                .nominated = try guess.modelIndexes(),
             } },
-            7 => .{ .charge_move = .{ .to = guess.anywhere(), .followers = way.followers } },
+            7 => .{ .charge_move = .{
+                .to = guess.anywhere(),
+                .followers = way.followers,
+                .impact = try guess.impactDice(),
+            } },
             8 => .{ .remove_casualties = .{ .models = try guess.modelIndexes() } },
             9 => .{ .mission_action = .{
                 .unit = unit,
@@ -246,10 +251,15 @@ pub const Guess = struct {
         const named = try guess.arena.dupe(UnitId, found);
         guess.random.shuffle(UnitId, named);
         const count: usize = if (named.len > 1 and guess.chance(20)) 2 else 1;
+        const nominated = try guess.arena.alloc(engine.ModelIndex, count);
+        for (nominated, named[0..count]) |*model, target| {
+            model.* = guess.below(@intCast(guess.view.findUnit(target).?.models.len));
+        }
         return .{ .declare_charge = .{
             .unit = unit.id,
             .targets = named[0..count],
             .leader = guess.below(@intCast(unit.models.len)),
+            .nominated = if (guess.chance(20)) nominated else &.{},
         } };
     }
 
@@ -270,7 +280,15 @@ pub const Guess = struct {
         to.x += guess.random.intRangeAtMost(i32, -charge_jitter, charge_jitter);
         to.y += guess.random.intRangeAtMost(i32, -charge_jitter, charge_jitter);
         if (guess.chance(10)) to = guess.towards(start, goal, @intCast(distance));
-        return .{ .charge_move = .{ .to = guess.clamped(to) } };
+        // A split of the Impact Dice, often one the board refuses.
+        const impact = if (guess.chance(10)) try guess.impactDice() else &.{};
+        return .{ .charge_move = .{ .to = guess.clamped(to), .impact = impact } };
+    }
+
+    fn impactDice(guess: *const Guess) ![]const u16 {
+        const found = try guess.arena.alloc(u16, guess.random.uintAtMost(u8, 2));
+        for (found) |*dice| dice.* = guess.random.uintAtMost(u16, 8);
+        return found;
     }
 
     fn closeCombat(guess: *const Guess, unit: *const Unit) !Command {
