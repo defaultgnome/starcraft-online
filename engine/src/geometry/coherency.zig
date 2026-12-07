@@ -27,7 +27,8 @@ pub fn unitInCoherency(
     models: []const Circle,
     leader_index: u16,
 ) bool {
-    if (!unitInCoherencyRange(models, leader_index, limits.coherency_distance)) return false;
+    const distance = obstacles.mover.coherency_distance;
+    if (!unitInCoherencyRange(models, leader_index, distance)) return false;
     assert(models.len <= limits.unit_model_count_max);
     var queue: [limits.unit_model_count_max]u16 = undefined;
     var linked: std.StaticBitSet(limits.unit_model_count_max) = .empty;
