@@ -164,6 +164,7 @@ fn offerReaction(
             break :blk null;
         },
         .card => |index| blk: {
+            // R-131
             if (written.for_unit) |named| {
                 const unit = view.findUnit(named(asked.trigger)).?;
                 if (availability.usedUp(view, asked.player, unit, owner, printed)) return;

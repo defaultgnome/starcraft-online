@@ -1,6 +1,7 @@
 //! Whether a target may make an Evade Roll against an attack (rules 8.7.4 step 4, 7.1.3,
 //! Part 11), and the Target Number it rolls. However many reasons grant one, it is rolled once.
 
+const std = @import("std");
 const data = @import("data");
 const abilities = @import("../abilities.zig");
 const characteristics = @import("../rules/characteristics.zig");
@@ -70,7 +71,9 @@ fn askAbilities(
         .attack_kind = attack.kind,
     } };
     characteristics.askWith(lookup, reader, attack.target, &question);
-    return question.evade_granted;
+    const grant = question.evade_granted;
+    std.debug.assert(grant.granted or !grant.outside_attack);
+    return grant;
 }
 
 /// Null: no Evade to roll. A fixed Target Number ignores every modifier and ANTI-EVADE; of

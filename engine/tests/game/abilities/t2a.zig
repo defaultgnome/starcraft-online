@@ -150,7 +150,7 @@ test "the plating cards are for their own Combat Tag" {
     try expect(!windowOpen(&tank.s));
 }
 
-test "an armour card is used for the Unit making the roll, and no other" {
+test "R-131 an armour card is used for the Unit making the roll, and no other" {
     var v = try Volley.init(.marauder, .engineering_bay);
     defer v.s.deinit();
     try v.fire();

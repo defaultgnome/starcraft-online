@@ -93,6 +93,7 @@ pub fn reactWith(
     const options = try listing.reactionsWith(lookup, exec.arena, view, player, trigger);
     const owner = ownerOf(options, react) orelse return .not_eligible_now;
     const printed = owners.printed(view, player, owner, react.ability).?;
+    // R-131
     if (written.for_unit) |named| {
         if (react.unit != named(trigger)) return .not_eligible_now;
     }

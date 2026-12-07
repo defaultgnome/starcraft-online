@@ -392,3 +392,11 @@ test "Dae'uhl counts the Damage Marker already on the Unit in the Total Damage" 
     // 2 on the Marker and 2 from the shot, less the full 2.
     try expectEqual(2, shot.damage());
 }
+
+test "R-131 Dae'uhl is answered only with the Unit receiving the Damage" {
+    var shot = try Shot.init(.marauder);
+    defer shot.s.deinit();
+    try shot.fire();
+    const other: engine.Command = .{ .react = .{ .unit = 3, .ability = .daeuhl } };
+    try expectEqual(.not_eligible_now, (try shot.s.command(0, other)).rejected);
+}
