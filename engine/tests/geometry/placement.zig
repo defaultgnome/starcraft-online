@@ -295,20 +295,63 @@ test "a Model with no room within 3 inches is set as close as it can be" {
     try expectEqual(2, beyond);
 }
 
-test "the search for a spot stops 12 inches from the Leading Model" {
+test "R-001 a linked spot far from the Leading Model still saves a Model" {
     var s = Scenario.init(5400, 3600);
     marines(&s, 12, 500, 500);
     room(&s, 1937, 4000);
     var built = Built.init(&s);
     defer built.deinit();
     const found = try place(&built, marine, .move, at(2000, 2000));
-    var set: u32 = 0;
-    for (found.spots) |spot| {
-        const centre = spot.at orelse continue;
-        try expect(centre.x <= 2000 + followers.search_distance_max);
-        set += 1;
-    }
-    // One every 1.26 inches or a little more.
-    try expect(set >= 8);
-    try expect(set <= 9);
+    var farthest: i32 = 0;
+    for (found.spots) |spot| farthest = @max(farthest, spot.at.?.x - 2000);
+    // Eleven Models in single file, 1.26 inches or a little more apart.
+    try expect(farthest > 1300);
+}
+
+/// A Zone of Influence far from where these tests deploy.
+const far_zone: geometry.measure.Zone = .{ .box = .{ .min = at(0, 3000), .max = at(5400, 3600) } };
+
+test "a Deploy sets every Model In Coherency" {
+    var s = Scenario.init(5400, 3600);
+    for (0..10) |_| _ = s.model(1, 0, 2000, 63, 32, 2, false);
+    var built = Built.init(&s);
+    defer built.deinit();
+    const found = try place(&built, marine, .{ .deploy = far_zone }, at(2000, 600));
+    try expect(found.inCoherency());
+}
+
+/// A Deploy into a room from x 1937 to `x1`, which cannot hold the Unit within 3 inches.
+fn deployIntoRoom(count: usize, x1: i32) !void {
+    var s = Scenario.init(5400, 3600);
+    for (0..count) |_| _ = s.model(1, 0, 500, 63, 32, 2, false);
+    room(&s, 1937, x1);
+    var built = Built.init(&s);
+    defer built.deinit();
+    const result = place(&built, marine, .{ .deploy = far_zone }, at(2000, 2000));
+    try std.testing.expectError(error.DeployRefused, result);
+}
+
+test "a Deploy is refused rather than leave a Model out of Coherency or remove it" {
+    // The last two would be set beyond 3 inches.
+    try deployIntoRoom(5, 2700);
+    // The last has nowhere to go.
+    try deployIntoRoom(3, 2200);
+}
+
+test "R-044 a charge must Engage its target, not only come within 1 inch of it" {
+    var walled = Scenario.init(5400, 3600);
+    _ = walled.rectangle(.wall, 2, 1070, 900, 1100, 1100);
+    _ = walled.model(2, 1, 1180, 1000, 32, 2, false);
+    var behind = Built.init(&walled);
+    defer behind.deinit();
+    const blocked = try behind.obstacles(zergling, &.{});
+    try expect(!rules.chargeEndpointLegal(&blocked, at(1000, 1000), &.{2}));
+
+    var raised = Scenario.init(5400, 3600);
+    _ = raised.rectangle(.platform, 3, 0, 0, 1000, 2000);
+    _ = raised.model(2, 1, 900, 1000, 32, 2, false);
+    var below = Built.init(&raised);
+    defer below.deinit();
+    const ground = try below.obstacles(zergling, &.{});
+    try expect(!rules.chargeEndpointLegal(&ground, at(1060, 1000), &.{2}));
 }

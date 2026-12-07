@@ -1,8 +1,8 @@
 //! Sets a Unit's other Models around the Leading Model (ADR-0011), the same way in the browser and
 //! on the server. A follower keeps its offset where it may; otherwise it takes the legal spot
 //! nearest that offset and Wholly Within the Coherency distance, else the one nearest the Leading
-//! Model. A spot is legal when the Model may end there, touches no other and can trace a
-//! Coherency Link.
+//! Model, however far (rules 4.4). A spot is legal when the Model may end there, touches no other
+//! and can trace a Coherency Link. A Deploy sets every Model In Coherency or is refused.
 
 const std = @import("std");
 const assert = std.debug.assert;
@@ -15,6 +15,7 @@ const int_math = @import("int_math.zig");
 const limits = @import("limits.zig");
 const movement_rules = @import("movement_rules.zig");
 const obstacle_types = @import("obstacles.zig");
+const screen_types = @import("link_screen.zig");
 const shapes = @import("shapes.zig");
 const traverse = @import("traverse.zig");
 const Body = board_types.Body;
@@ -22,12 +23,17 @@ const Circle = shapes.Circle;
 const Obstacles = obstacle_types.Obstacles;
 const Point = shapes.Point;
 
-/// Soft limit: how far from the Leading Model a follower is set. A Model with no spot this close
-/// has no legal position.
-pub const search_distance_max: i32 = 1200;
-/// The spacing of the spots tried (ADR-0011).
-const search_step: i32 = 25;
+/// The spacing of the spots tried (ADR-0011), in 1/100 inch.
+const search_step_hundredths: i32 = 25;
+/// Hard limit: the Models of a Unit besides the Leading one.
 const follower_count_max = limits.unit_model_count_max - 1;
+/// Marks a spot that can take no Model for the rest of an attempt.
+const spot_dead = std.math.maxInt(u8);
+
+pub const PlaceError = Allocator.Error || error{
+    /// Not every Model of a Deploying Unit can be set In Coherency here (rules 8.5.5).
+    DeployRefused,
+};
 
 pub const Spot = struct {
     model: ids.ModelIndex,
@@ -77,14 +83,19 @@ const Search = struct {
     ends: *const Obstacles,
     /// For links: through the enemies the Leading Model engages.
     links: Obstacles,
+    /// What cuts most links off, tried first.
+    screen: screen_types.LinkScreen,
     rule: movement_rules.EndRule,
     leader: Circle,
     /// Offsets of the spots around a follower's target, nearest first.
     near: []const Point,
-    /// Offsets of the spots around the Leading Model, nearest first; built when first needed.
+    /// Offsets from the Leading Model of every spot on the battlefield, nearest first; built when
+    /// first needed.
     wide: []const Point = &.{},
     /// Whether a Model may end at each of `wide`, once asked.
     wide_ends: []?bool = &.{},
+    /// For each of `wide`, how many of the attempt's set Models it has been tried against.
+    wide_tried: []u8 = &.{},
 };
 
 const Attempt = struct {
@@ -98,25 +109,28 @@ const Attempt = struct {
 /// `obstacles` are the Leading Model's, as its path was checked; `rule` is the Action's. `leader`
 /// names the Leading Model, `leader_to` where it ends, which the caller has checked. The board
 /// holds the Unit where it started; a Deploying Unit has all its Models on one point.
+/// `error.DeployRefused` comes only under the `.deploy` rule.
 pub fn placeFollowers(
     arena: Allocator,
     obstacles: *const Obstacles,
     rule: movement_rules.EndRule,
     leader: ids.ModelIndex,
     leader_to: Point,
-) Allocator.Error!Placement {
+) PlaceError!Placement {
     const mover = obstacles.mover;
     const from = findModel(obstacles.board, mover.unit, leader);
     var followers: [follower_count_max]Follower = undefined;
     const count = gatherFollowers(obstacles, from, leader_to, &followers);
     const engaged = try engagedAt(arena, obstacles.board, from, leader_to);
+    const links: Obstacles = try .build(arena, obstacles.board, mover, engaged);
     var search: Search = .{
         .arena = arena,
         .ends = obstacles,
-        .links = try .build(arena, obstacles.board, mover, engaged),
+        .links = links,
+        .screen = try .build(arena, &links, leader_to),
         .rule = rule,
         .leader = .{ .centre = leader_to, .radius = mover.radius },
-        .near = try latticeOffsets(arena, limits.coherency_distance),
+        .near = try offsetsNear(arena, limits.coherency_distance),
     };
     var best: Attempt = .{};
     var best_cost: u32 = std.math.maxInt(u32);
@@ -129,6 +143,7 @@ pub fn placeFollowers(
         }
         if (best_cost == 0) break;
     }
+    if (rule == .deploy and best_cost > 0) return error.DeployRefused;
     return placementOf(arena, &search, followers[0..count], best.spots[0..count]);
 }
 
@@ -150,6 +165,7 @@ fn gatherFollowers(
     var count: usize = 0;
     for (obstacles.board.bodies) |body| {
         if (body.unit != leader.unit or body.model == leader.model) continue;
+        assert(count < follower_count_max);
         // A Unit's Models share one card, and so one Base.
         assert(body.circle.radius == obstacles.mover.radius);
         const centre = body.circle.centre;
@@ -196,20 +212,15 @@ fn runAttempt(search: *Search, followers: []const Follower, order: Order) Alloca
     attempt.set[0] = search.leader;
     attempt.set_count = 1;
     if (order.keep_offsets) keepOffsets(search, &attempt, followers, order);
+    @memset(search.wide_tried, 0);
     // A Model left over may link through one set after it, so go round while any gets a spot.
-    // The spots around the Leading Model are the same for all: after one finds none, so do the
-    // rest until another Model is set.
-    var exhausted_at: usize = 0;
     for (0..followers.len) |_| {
         const before = attempt.set_count;
         for (0..followers.len) |turn| {
             const index = indexInOrder(order, turn, followers.len);
             if (attempt.spots[index] != null) continue;
-            var spot = nearTarget(search, &attempt, followers[index].target);
-            if (spot == null and exhausted_at != attempt.set_count) {
-                spot = try nearLeader(search, &attempt);
-                if (spot == null) exhausted_at = attempt.set_count;
-            }
+            const spot = nearTarget(search, &attempt, followers[index].target) orelse
+                try nearLeader(search, &attempt);
             if (spot) |centre| setAt(search, &attempt, index, centre);
         }
         if (attempt.set_count == before) break;
@@ -247,9 +258,10 @@ fn setAt(search: *const Search, attempt: *Attempt, index: usize, centre: Point) 
 
 /// A follower can be set at `centre` and stay In Coherency.
 fn takes(search: *const Search, attempt: *const Attempt, centre: Point) bool {
-    if (!inRange(search, centre) or !isFree(search, attempt, centre)) return false;
+    const set = attempt.set[0..attempt.set_count];
+    if (!inRange(search, centre) or !isFree(search, set, centre)) return false;
     if (!movement_rules.modelEndpointLegal(search.ends, search.rule, centre)) return false;
-    return isLinked(search, attempt, centre);
+    return isLinked(search, set, centre);
 }
 
 /// The legal spot nearest `target` among those In Coherency.
@@ -261,23 +273,51 @@ fn nearTarget(search: *const Search, attempt: *const Attempt, target: Point) ?Po
     return null;
 }
 
-/// The legal spot nearest the Leading Model, however far it is from where the follower was.
+/// The legal spot nearest the Leading Model, however far it is from where the follower was; a
+/// Deploy looks no farther than the Coherency distance.
 fn nearLeader(search: *Search, attempt: *const Attempt) Allocator.Error!?Point {
-    if (search.wide.len == 0) {
-        search.wide = try latticeOffsets(search.arena, search_distance_max);
-        search.wide_ends = try search.arena.alloc(?bool, search.wide.len);
-        @memset(search.wide_ends, null);
-    }
+    if (search.wide.len == 0) try buildWide(search);
     const middle = search.leader.centre;
-    for (search.wide, search.wide_ends) |offset, *ends| {
+    for (search.wide, search.wide_ends, search.wide_tried) |offset, *ends, *tried| {
         const centre: Point = .{ .x = middle.x + offset.x, .y = middle.y + offset.y };
-        if (!isFree(search, attempt, centre)) continue;
+        // Nearest first: every later spot is out of range too.
+        if (search.rule == .deploy and !inRange(search, centre)) break;
+        if (tried.* == spot_dead or tried.* == attempt.set_count) continue;
+        // Models are only added, so only those set since the last look can change the answer.
+        const added = attempt.set[tried.*..attempt.set_count];
         const legal = ends.* orelse
             movement_rules.modelEndpointLegal(search.ends, search.rule, centre);
         ends.* = legal;
-        if (legal and isLinked(search, attempt, centre)) return centre;
+        if (!legal or !isFree(search, added, centre)) {
+            tried.* = spot_dead;
+            continue;
+        }
+        if (isLinked(search, added, centre)) return centre;
+        tried.* = @intCast(attempt.set_count);
     }
     return null;
+}
+
+fn buildWide(search: *Search) Allocator.Error!void {
+    const battlefield = search.ends.board.battlefield;
+    const middle = search.leader.centre;
+    const radius = search.leader.radius;
+    const step = search_step_hundredths;
+    // A Model's centre keeps its radius from every edge of the battlefield.
+    search.wide = try latticeOffsets(search.arena, .{
+        .min = .{
+            .x = @divFloor(radius - middle.x, step),
+            .y = @divFloor(radius - middle.y, step),
+        },
+        .max = .{
+            .x = @divFloor(battlefield.width - radius - middle.x, step),
+            .y = @divFloor(battlefield.height - radius - middle.y, step),
+        },
+    });
+    search.wide_ends = try search.arena.alloc(?bool, search.wide.len);
+    @memset(search.wide_ends, null);
+    search.wide_tried = try search.arena.alloc(u8, search.wide.len);
+    @memset(search.wide_tried, 0);
 }
 
 fn inRange(search: *const Search, centre: Point) bool {
@@ -285,18 +325,19 @@ fn inRange(search: *const Search, centre: Point) bool {
     return coherency.modelInCoherencyRange(search.leader, base, limits.coherency_distance);
 }
 
-/// On none of the Unit's Models already set, which `endpointFits` does not look at.
-fn isFree(search: *const Search, attempt: *const Attempt, centre: Point) bool {
+/// On none of `set`, the Unit's own Models, which `endpointFits` does not look at.
+fn isFree(search: *const Search, set: []const Circle, centre: Point) bool {
     const base: Circle = .{ .centre = centre, .radius = search.leader.radius };
-    for (attempt.set[0..attempt.set_count]) |other| {
+    for (set) |other| {
         if (shapes.circlesOverlap(base, other)) return false;
     }
     return true;
 }
 
-/// A link to any Model already set: each of those is linked to the Leading Model.
-fn isLinked(search: *const Search, attempt: *const Attempt, centre: Point) bool {
-    for (attempt.set[0..attempt.set_count]) |other| {
+/// A link to any of `set`: each Model set is linked to the Leading Model.
+fn isLinked(search: *const Search, set: []const Circle, centre: Point) bool {
+    for (set) |other| {
+        if (search.screen.blocks(centre, other.centre)) continue;
         if (traverse.linkClear(&search.links, centre, other.centre)) return true;
     }
     return false;
@@ -337,26 +378,32 @@ fn byModel(_: void, a: Spot, b: Spot) bool {
     return a.model < b.model;
 }
 
-/// The points of a `search_step` grid within `distance` of the origin, nearest first.
-fn latticeOffsets(arena: Allocator, distance: i32) Allocator.Error![]const Point {
-    assert(distance <= search_distance_max);
-    const steps = @divTrunc(distance, search_step);
-    var found: std.ArrayList(Point) = .empty;
-    const side: usize = @intCast(2 * steps + 1);
-    try found.ensureTotalCapacity(arena, side * side);
-    const limit = @as(i64, distance) * distance;
+/// The grid's points within `distance` of the origin, nearest first.
+fn offsetsNear(arena: Allocator, distance: i32) Allocator.Error![]const Point {
+    const steps = @divTrunc(distance, search_step_hundredths);
+    const all = try latticeOffsets(arena, .{
+        .min = .{ .x = -steps, .y = -steps },
+        .max = .{ .x = steps, .y = steps },
+    });
     const origin: Point = .{ .x = 0, .y = 0 };
-    var row = -steps;
-    while (row <= steps) : (row += 1) {
-        var column = -steps;
-        while (column <= steps) : (column += 1) {
-            const offset: Point = .{ .x = column * search_step, .y = row * search_step };
-            if (int_math.distanceSquared(origin, offset) > limit) continue;
-            found.appendAssumeCapacity(offset);
-        }
+    const limit = @as(i64, distance) * distance;
+    var count: usize = 0;
+    while (count < all.len and int_math.distanceSquared(origin, all[count]) <= limit) count += 1;
+    return all[0..count];
+}
+
+/// The offsets of the grid's columns and rows in `steps`, ends included, nearest the origin first.
+fn latticeOffsets(arena: Allocator, steps: shapes.Box) Allocator.Error![]const Point {
+    const columns: usize = @intCast(steps.max.x - steps.min.x + 1);
+    const rows: usize = @intCast(steps.max.y - steps.min.y + 1);
+    const found = try arena.alloc(Point, columns * rows);
+    for (found, 0..) |*offset, index| {
+        const column = steps.min.x + @as(i32, @intCast(index % columns));
+        const row = steps.min.y + @as(i32, @intCast(index / columns));
+        offset.* = .{ .x = column * search_step_hundredths, .y = row * search_step_hundredths };
     }
-    std.mem.sort(Point, found.items, {}, nearerOrigin);
-    return found.items;
+    std.sort.pdq(Point, found, {}, nearerOrigin);
+    return found;
 }
 
 fn nearerOrigin(_: void, a: Point, b: Point) bool {

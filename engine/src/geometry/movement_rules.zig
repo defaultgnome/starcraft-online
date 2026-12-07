@@ -3,6 +3,8 @@
 const std = @import("std");
 const assert = std.debug.assert;
 const ids = @import("../ids.zig");
+const board_types = @import("board.zig");
+const engagement = @import("engagement.zig");
 const limits = @import("limits.zig");
 const measure = @import("measure.zig");
 const obstacle_types = @import("obstacles.zig");
@@ -44,14 +46,13 @@ pub fn moveEndpointLegal(obstacles: *const Obstacles, end: Point) bool {
     return modelEndpointLegal(obstacles, .move, end);
 }
 
-/// Within Engagement Range of every target and of no other enemy. The path to it, which the Charge
-/// Roll Distance limits (R-037), is the caller's to check.
+/// Engaged with every target (R-044) and within Engagement Range of no other enemy. The path to
+/// it, which the Charge Roll Distance limits (R-037), is the caller's to check.
 pub fn chargeEndpointLegal(obstacles: *const Obstacles, end: Point, targets: []const UnitId) bool {
     assert(targets.len > 0);
     if (!modelEndpointLegal(obstacles, .{ .charge = targets }, end)) return false;
-    const base: Circle = .{ .centre = end, .radius = obstacles.mover.radius };
     for (targets) |target| {
-        if (!unitInRange(obstacles, base, target)) return false;
+        if (!engagesUnit(obstacles, end, target)) return false;
     }
     return true;
 }
@@ -80,10 +81,21 @@ fn nearEnemy(obstacles: *const Obstacles, base: Circle, spared: []const UnitId) 
     return false;
 }
 
-fn unitInRange(obstacles: *const Obstacles, base: Circle, unit: UnitId) bool {
+/// The mover, at `end`, would be Engaged with a Model of `unit`.
+fn engagesUnit(obstacles: *const Obstacles, end: Point, unit: UnitId) bool {
+    const mover = obstacles.mover;
+    const there: board_types.Body = .{
+        .unit = mover.unit,
+        .owner = mover.owner,
+        // Engagement does not ask which Model.
+        .model = 0,
+        .circle = .{ .centre = end, .radius = mover.radius },
+        .size = mover.size,
+        .flying = mover.flying,
+    };
     for (obstacles.board.bodies) |body| {
         if (body.unit != unit) continue;
-        if (shapes.circlesWithin(base, body.circle, limits.engagement_range)) return true;
+        if (engagement.modelsEngaged(obstacles.board, there, body)) return true;
     }
     return false;
 }
