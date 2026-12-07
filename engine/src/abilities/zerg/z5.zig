@@ -13,7 +13,7 @@ const Reader = @import("../reader.zig").Reader;
 const Rejection = @import("../../rejection.zig").Rejection;
 const Trigger = @import("../../trigger.zig").Trigger;
 
-const leap_bonus = 2;
+const leap_bonus_inches = 2;
 const metabolic_boost_dice = 2;
 const raptor_strain_size_max = 4;
 
@@ -110,7 +110,7 @@ fn impactModifierAnswer(_: *const Reader, holder: abilities.Holder, question: *Q
 
 fn leapAnswer(_: *const Reader, holder: abilities.Holder, question: *Question) void {
     if (carrierOf(holder) == null or question.* != .charge_roll) return;
-    question.charge_roll.bonus +|= leap_bonus;
+    question.charge_roll.bonus +|= leap_bonus_inches;
 }
 
 fn metabolicBoostAnswer(_: *const Reader, holder: abilities.Holder, question: *Question) void {
