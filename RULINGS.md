@@ -190,3 +190,7 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   Medic Facilities) also count as 0 to deploy that Unit? → Yes: it takes 0 from the Pool, both
   to deploy and on the battlefield; its Current Supply Value is unchanged elsewhere. (since
   v2026_12)
+- R-087: What does DODGE gained "before an Armour Roll" do, when Surge is already resolved? →
+  Dice that Surge and CRITICAL HIT moved go back to the Armour Pool, as many as the new DODGE
+  takes, before the roll. The Reaction is offered even when every hit was moved. (since
+  v2026_12)

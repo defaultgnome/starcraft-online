@@ -835,7 +835,9 @@ export type EffectKind =
   | { debuff: EffectChange }
   | { modifier: EffectSignedChange }
   | { weapon_keyword: EffectKeywordGrant }
-  | { ability_defined: number[] };
+  | { ability_defined: number[] }
+  | { tough: number }
+  | { dodge: number };
 
 export type EffectExpiry = "end_of_round" | "end_of_phase" | "end_of_activation" | "stay_in_play";
 

@@ -1,37 +1,272 @@
-//! The Actions that move a Unit, and Hold (rules 8.4 and 8.5).
-//! Not written yet: every one is refused.
+//! The Actions that move a Unit, and Hold (rules 8.4, 8.5 and 8.7.1). Each emits nothing when it
+//! refuses. Whose turn it is, and which Actions the Phase offers, is the caller's.
 
+const std = @import("std");
+const content = @import("../content.zig");
+const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
+const scene = @import("../query/scene.zig");
+const characteristics = @import("../rules/characteristics.zig");
+const supply = @import("../rules/supply.zig");
+const activation = @import("../flow/activation.zig");
+const reactions = @import("../reactions.zig");
+const followers = @import("followers.zig");
+const casualties = @import("../attack/casualties.zig");
 const Command = @import("../command.zig").Command;
 const Exec = @import("../exec.zig").Exec;
+const Reader = @import("../abilities/reader.zig").Reader;
 const Rejection = @import("../rejection.zig").Rejection;
+const Unit = @import("../unit.zig").Unit;
+const limits = geometry.limits;
+const movement_rules = geometry.movement_rules;
+const Point = geometry.Point;
+
+/// Soft limit: waypoints one command may name; more are refused.
+const command_waypoint_count_max = 32;
+const units_per_inch = 100;
+/// The spacing of the ends searched before a Disengage may fail (R-063), in 1/100 inch.
+const search_step_hundredths = 25;
+
+const Route = union(enum) {
+    /// Start to end, in the Exec's arena.
+    path: []const Point,
+    rejected: Rejection,
+};
 
 pub fn deploy(exec: *Exec, unit: ids.UnitId, path: Command.UnitPath) Exec.Error!?Rejection {
-    return notYet(exec, unit, path);
-}
-
-pub fn move(exec: *Exec, unit: ids.UnitId, path: Command.UnitPath) Exec.Error!?Rejection {
-    return notYet(exec, unit, path);
-}
-
-pub fn disengage(exec: *Exec, unit: ids.UnitId, path: Command.UnitPath) Exec.Error!?Rejection {
-    return notYet(exec, unit, path);
-}
-
-pub fn run(exec: *Exec, unit: ids.UnitId, path: Command.UnitPath) Exec.Error!?Rejection {
-    return notYet(exec, unit, path);
-}
-
-/// 8.5.1: the Unit does nothing.
-pub fn hold(exec: *Exec, unit: ids.UnitId) Exec.Error!?Rejection {
-    _ = exec;
-    _ = unit;
+    const found = exec.view().findUnit(unit) orelse return .unit_not_found;
+    if (found.deployed or found.destroyed) return .not_eligible_now;
+    const model_count = found.modelCount();
+    if (path.leader >= model_count) return .end_illegal;
+    if (!boardHasRoom(exec, model_count)) return .deploy_refused;
+    const reader = readerOf(exec);
+    if (supply.availableSupply(&reader, found.owner)) |available| {
+        if (supply.poolSupply(&reader, unit) > available) return .not_enough_supply;
+    }
+    if (pointsProblem(exec, path)) |rejection| return rejection;
+    // FAQ: abilities do not work in Reserves, so a Deploy goes by the printed Speed.
+    const profile = content.unitProfile(exec.view().rules_version, found.profile);
+    const budget = budgetOf(characteristics.printedSpeed(profile, model_count) orelse
+        return .not_eligible_now);
+    const zones = try enemyZones(exec, found.owner) orelse return .not_eligible_now;
+    const entry = entryOf(exec, found, path.from) orelse return .deploy_refused;
+    const staged = try followers.stage(exec, unit, path.leader, entry);
+    const rejection = try reposition(exec, &staged, path, .{ .deploy = zones }, budget);
+    if (rejection) |refused| return refused;
+    try reactions.offer(exec, .{ .unit_deployed = .{ .unit = unit } });
     return null;
 }
 
-fn notYet(exec: *Exec, unit: ids.UnitId, path: Command.UnitPath) ?Rejection {
-    _ = exec;
-    _ = unit;
-    _ = path;
-    return .not_implemented;
+pub fn move(exec: *Exec, unit: ids.UnitId, path: Command.UnitPath) Exec.Error!?Rejection {
+    return unengagedMove(exec, unit, path);
+}
+
+pub fn run(exec: *Exec, unit: ids.UnitId, path: Command.UnitPath) Exec.Error!?Rejection {
+    return unengagedMove(exec, unit, path);
+}
+
+/// A failed Disengage (R-063) removes the Leading Model and ends the Activation.
+pub fn disengage(exec: *Exec, unit: ids.UnitId, path: Command.UnitPath) Exec.Error!?Rejection {
+    if (moverProblem(exec, unit, path)) |rejection| return rejection;
+    const reader = readerOf(exec);
+    if (!reader.engaged(unit)) return .unit_not_engaged;
+    // Judged where the Unit stands now (rules 8.5.4).
+    const penalty = !supply.tacticalMass(&reader, unit);
+    const budget = budgetOf(characteristics.speed(&reader, unit) orelse return .not_eligible_now);
+    const staged = try followers.stage(exec, unit, path.leader, null);
+    const stays = std.meta.eql(path.to, staged.start());
+    if (stays and !movement_rules.moveEndpointLegal(&staged.obstacles, path.to)) {
+        if (try hasLegalEnd(exec, &staged, budget)) return .end_illegal;
+        try followers.unburrow(exec, unit);
+        // Ended first: a Reaction to the removal may open a window over the Unit Turn.
+        try activation.endActivation(exec, unit);
+        try casualties.destroy(exec, unit, &.{path.leader}, false);
+        return null;
+    }
+    if (try reposition(exec, &staged, path, .move, budget)) |rejection| return rejection;
+    try exec.emit(.{ .disengaged = .{ .unit = unit, .penalty = penalty } });
+    return null;
+}
+
+/// The Unit does nothing; marking it Activated is the caller's.
+pub fn hold(exec: *Exec, unit: ids.UnitId) Exec.Error!?Rejection {
+    const found = exec.view().findUnit(unit) orelse return .unit_not_found;
+    if (!found.onBattlefield()) return .unit_in_reserves;
+    return null;
+}
+
+fn unengagedMove(exec: *Exec, unit: ids.UnitId, path: Command.UnitPath) Exec.Error!?Rejection {
+    if (moverProblem(exec, unit, path)) |rejection| return rejection;
+    const reader = readerOf(exec);
+    if (reader.engaged(unit)) return .unit_engaged;
+    // R-052: going nowhere is a Hold.
+    if (std.meta.eql(path.to, reader.unit(unit).models[path.leader].position)) return null;
+    const budget = budgetOf(characteristics.speed(&reader, unit) orelse return .not_eligible_now);
+    const staged = try followers.stage(exec, unit, path.leader, null);
+    return reposition(exec, &staged, path, .move, budget);
+}
+
+/// The Leading Model's way, then everything that follows from it.
+fn reposition(
+    exec: *Exec,
+    staged: *const followers.Staged,
+    command: Command.UnitPath,
+    rule: movement_rules.EndRule,
+    budget: u32,
+) Exec.Error!?Rejection {
+    const path = switch (try leaderPath(exec, staged, command, rule, budget)) {
+        .path => |path| path,
+        .rejected => |rejection| return rejection,
+    };
+    const outcome = try followers.placeAll(exec, staged, .{
+        .path = path,
+        .rule = rule,
+        .manual = command.followers,
+    });
+    return switch (outcome) {
+        .placed => null,
+        .rejected => |rejection| rejection,
+    };
+}
+
+fn leaderPath(
+    exec: *Exec,
+    staged: *const followers.Staged,
+    command: Command.UnitPath,
+    rule: movement_rules.EndRule,
+    budget: u32,
+) Exec.Error!Route {
+    const obstacles = &staged.obstacles;
+    const start = staged.start();
+    if (!movement_rules.modelEndpointLegal(obstacles, rule, command.to)) {
+        const in_zone = rule == .deploy and
+            movement_rules.moveEndpointLegal(obstacles, command.to);
+        return .{ .rejected = if (in_zone) .in_zone_of_influence else .end_illegal };
+    }
+    if (command.waypoints.len > 0) {
+        const waypoints = command.waypoints;
+        switch (geometry.traverse.checkPath(obstacles, start, waypoints, command.to)) {
+            .blocked_leg => return .{ .rejected = .path_blocked },
+            .ok => |length| if (length > budget) return .{ .rejected = .path_too_long },
+        }
+        const parts: []const []const Point = &.{ &.{start}, waypoints, &.{command.to} };
+        return .{ .path = try std.mem.concat(exec.arena, Point, parts) };
+    }
+    const found = geometry.paths.shortestPath(
+        exec.arena,
+        obstacles,
+        start,
+        command.to,
+        budget,
+    ) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        error.TooComplex => return .{ .rejected = .path_blocked },
+    };
+    if (found) |path| return .{ .path = path.points };
+    const straight = geometry.int_math.lengthFloor(start, command.to);
+    return .{ .rejected = if (straight > budget) .path_too_long else .path_blocked };
+}
+
+/// Whether the Leading Model can end anywhere legal, tried 0.25 inches apart. A search too
+/// complex to make counts as a way out, so that it cannot cost a Model.
+fn hasLegalEnd(exec: *Exec, staged: *const followers.Staged, budget: u32) Exec.Error!bool {
+    const obstacles = &staged.obstacles;
+    const start = staged.start();
+    const reach = geometry.reach.reachFrom(exec.arena, obstacles, start, budget) catch |err|
+        switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.TooComplex => return true,
+        };
+    const steps: i32 = @intCast(budget / search_step_hundredths);
+    var row = -steps;
+    while (row <= steps) : (row += 1) {
+        var column = -steps;
+        while (column <= steps) : (column += 1) {
+            const end: Point = .{
+                .x = start.x + column * search_step_hundredths,
+                .y = start.y + row * search_step_hundredths,
+            };
+            if (!scene.onBattlefield(obstacles.board.battlefield, end)) continue;
+            if (!movement_rules.moveEndpointLegal(obstacles, end)) continue;
+            if (geometry.reach.reachDistance(&reach, end) != null) return true;
+        }
+    }
+    return false;
+}
+
+/// What Move, Run and Disengage ask of the command before looking at the board.
+fn moverProblem(exec: *const Exec, unit: ids.UnitId, path: Command.UnitPath) ?Rejection {
+    const found = exec.view().findUnit(unit) orelse return .unit_not_found;
+    if (!found.onBattlefield()) return .unit_in_reserves;
+    if (path.leader >= found.models.len) return .end_illegal;
+    return pointsProblem(exec, path);
+}
+
+/// The command's points come from a client: the geometry only takes points on the battlefield.
+fn pointsProblem(exec: *const Exec, path: Command.UnitPath) ?Rejection {
+    const map = &exec.view().map;
+    if (path.waypoints.len > command_waypoint_count_max) return .waypoints_too_many;
+    if (!scene.onBattlefield(map, path.to)) return .end_illegal;
+    for (path.waypoints) |point| {
+        if (!scene.onBattlefield(map, point)) return .path_blocked;
+    }
+    return null;
+}
+
+fn readerOf(exec: *Exec) Reader {
+    return .{ .view = exec.view(), .arena = exec.arena };
+}
+
+fn budgetOf(speed_inches: u8) u32 {
+    return @min(@as(u32, speed_inches) * units_per_inch, limits.distance_query_max);
+}
+
+fn boardHasRoom(exec: *const Exec, model_count: u8) bool {
+    if (model_count > limits.unit_model_count_max) return false;
+    var on_board: usize = model_count;
+    for (exec.view().units) |unit| {
+        if (unit.onBattlefield()) on_board += unit.models.len;
+    }
+    return on_board <= limits.board_model_count_max;
+}
+
+/// The Zones of Influence of the other player's Entry Edges; null before the cards are set.
+fn enemyZones(exec: *Exec, owner: ids.PlayerId) Exec.Error!?[]const geometry.measure.Zone {
+    const view = exec.view();
+    const card = content.deploymentCard(view.rules_version, view.deployment orelse return null);
+    const colour = view.players[1 - owner].colour orelse return null;
+    var zones: std.ArrayList(geometry.measure.Zone) = .empty;
+    for (card.entry_edges) |edge| {
+        if (edge.colour != colour) continue;
+        const depth = card.zone_of_influence_depth_inches;
+        try zones.append(exec.arena, geometry.measure.zoneOfInfluence(&view.map, edge, depth));
+    }
+    return zones.items;
+}
+
+/// The own Entry Edge a Base centred on `from` touches from outside (R-033).
+fn entryOf(exec: *const Exec, unit: *const Unit, from: ?Point) ?followers.Entry {
+    const view = exec.view();
+    const point = from orelse return null;
+    const card = content.deploymentCard(view.rules_version, view.deployment orelse return null);
+    const colour = view.players[unit.owner].colour orelse return null;
+    const profile = content.unitProfile(view.rules_version, unit.profile);
+    const radius = geometry.baseRadiusFromMillimetres(profile.base_diameter_mm);
+    for (card.entry_edges) |edge| {
+        if (edge.colour != colour) continue;
+        const stretch = geometry.measure.entryStretch(&view.map, edge);
+        const across = stretch.a.y == stretch.b.y;
+        const line = if (across) stretch.a.y else stretch.a.x;
+        const outside: i32 = if (line == 0) -radius else line + radius;
+        if ((if (across) point.y else point.x) != outside) continue;
+        const along = if (across) point.x else point.y;
+        if (along < if (across) stretch.a.x else stretch.a.y) continue;
+        if (along > if (across) stretch.b.x else stretch.b.y) continue;
+        return .{ .from = point, .edge = stretch };
+    }
+    return null;
+}
+
+test {
+    _ = @import("movement_test.zig");
 }

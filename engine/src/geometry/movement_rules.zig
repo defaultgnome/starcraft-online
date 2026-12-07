@@ -23,8 +23,8 @@ pub const EndRule = union(enum) {
     move,
     /// The declared targets, which alone may be within Engagement Range.
     charge: []const UnitId,
-    /// The enemy's Zone of Influence.
-    deploy: measure.Zone,
+    /// The enemy's Zones of Influence, one per Entry Edge.
+    deploy: []const measure.Zone,
 };
 
 /// Any Model of the mover's Unit may end here: the Leading Model, whose charge also needs every
@@ -38,7 +38,7 @@ pub fn modelEndpointLegal(obstacles: *const Obstacles, rule: EndRule, end: Point
     };
     if (nearEnemy(obstacles, base, spared)) return false;
     return switch (rule) {
-        .deploy => |zone| !measure.withinZone(zone, base),
+        .deploy => |zones| !withinAnyZone(zones, base),
         .move, .charge => true,
     };
 }
@@ -77,8 +77,19 @@ pub fn boardAfterPath(board: *const Board, mover: Mover, path: []const Point) Bo
     return after;
 }
 
-pub fn deployEndpointLegal(obstacles: *const Obstacles, end: Point, enemy_zone: measure.Zone) bool {
-    return modelEndpointLegal(obstacles, .{ .deploy = enemy_zone }, end);
+pub fn deployEndpointLegal(
+    obstacles: *const Obstacles,
+    end: Point,
+    enemy_zones: []const measure.Zone,
+) bool {
+    return modelEndpointLegal(obstacles, .{ .deploy = enemy_zones }, end);
+}
+
+fn withinAnyZone(zones: []const measure.Zone, base: Circle) bool {
+    for (zones) |zone| {
+        if (measure.withinZone(zone, base)) return true;
+    }
+    return false;
 }
 
 /// Ground Models keep more than 1 inch from enemy ground Models, Flying ones at least 1 inch from
