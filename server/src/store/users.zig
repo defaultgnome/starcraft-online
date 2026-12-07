@@ -4,6 +4,7 @@ const std = @import("std");
 const api = @import("api");
 const sqlite = @import("sqlite.zig");
 const Store = @import("Store.zig");
+const sessions = @import("sessions.zig");
 const Allocator = std.mem.Allocator;
 
 const deleted_username = "Deleted account";
@@ -91,33 +92,94 @@ pub fn publicUser(store: *Store, arena: Allocator, id: api.UserId) !api.PublicUs
     };
 }
 
-/// `error.Constraint`: the username is taken.
+/// False for a deleted account. `error.Constraint`: the username is taken.
 pub fn updateProfile(
     store: *Store,
     id: api.UserId,
     username: []const u8,
     icon_id: u16,
     settings_json: []const u8,
-) sqlite.Error!void {
+) sqlite.Error!bool {
     store.lock();
     defer store.unlock();
     const statement = try store.db.prepare(
-        "UPDATE users SET username = ?2, icon_id = ?3, settings_json = ?4 WHERE id = ?1",
+        \\UPDATE users SET username = ?2, icon_id = ?3, settings_json = ?4
+        \\WHERE id = ?1 AND deleted_at IS NULL
     );
     defer statement.deinit();
     try statement.bind(.{ id, username, icon_id, settings_json });
     // An UPDATE returns no row.
     _ = try statement.step();
+    return store.db.changes() == 1;
 }
 
-pub fn setPasswordHash(store: *Store, id: api.UserId, password_hash: []const u8) !void {
+/// False for a deleted account.
+pub fn setPasswordHash(store: *Store, id: api.UserId, password_hash: []const u8) !bool {
     store.lock();
     defer store.unlock();
-    const statement = try store.db.prepare("UPDATE users SET password_hash = ?2 WHERE id = ?1");
+    const statement = try store.db.prepare(
+        "UPDATE users SET password_hash = ?2 WHERE id = ?1 AND deleted_at IS NULL",
+    );
     defer statement.deinit();
     try statement.bind(.{ id, password_hash });
     // An UPDATE returns no row.
     _ = try statement.step();
+    return store.db.changes() == 1;
+}
+
+/// Replaces `old_hash` (null: no password yet). False, and nothing written, when it is no
+/// longer the stored one or the account is deleted.
+pub fn replacePasswordHash(
+    store: *Store,
+    id: api.UserId,
+    old_hash: ?[]const u8,
+    new_hash: []const u8,
+) sqlite.Error!bool {
+    store.lock();
+    defer store.unlock();
+    return replaceLocked(store, id, old_hash, new_hash);
+}
+
+/// `replacePasswordHash` plus signing out every session but `keep`, in one transaction.
+pub fn changePassword(
+    store: *Store,
+    id: api.UserId,
+    old_hash: ?[]const u8,
+    new_hash: []const u8,
+    keep: ?*const sessions.Hash,
+) sqlite.Error!bool {
+    store.lock();
+    defer store.unlock();
+    try store.db.begin();
+    errdefer store.db.rollback();
+    const replaced = try replaceLocked(store, id, old_hash, new_hash);
+    if (replaced) {
+        const statement = try store.db.prepare(
+            "DELETE FROM sessions WHERE user_id = ?1 AND token_hash IS NOT ?2",
+        );
+        defer statement.deinit();
+        const kept: ?sqlite.Blob = if (keep) |hash| .{ .bytes = hash } else null;
+        try statement.bind(.{ id, kept });
+        _ = try statement.step();
+    }
+    try store.db.commit();
+    return replaced;
+}
+
+fn replaceLocked(
+    store: *Store,
+    id: api.UserId,
+    old_hash: ?[]const u8,
+    new_hash: []const u8,
+) sqlite.Error!bool {
+    const statement = try store.db.prepare(
+        \\UPDATE users SET password_hash = ?3
+        \\WHERE id = ?1 AND password_hash IS ?2 AND deleted_at IS NULL
+    );
+    defer statement.deinit();
+    try statement.bind(.{ id, old_hash, new_hash });
+    _ = try statement.step();
+    return store.db.changes() == 1;
 }
 
 /// Wipes the account in one transaction (ARCHITECTURE §11). The row and username stay for
@@ -220,7 +282,8 @@ test "deleting an account wipes its data and keeps the name reserved" {
         .password_hash = "hash",
         .discord_id = "1",
     }, 0);
-    try updateProfile(&store, id, "Mira", 3, "{\"reduced_motion\":true}");
+    const settings = "{\"reduced_motion\":true}";
+    try std.testing.expect(try updateProfile(&store, id, "Mira", 3, settings));
     try store.db.exec(
         \\INSERT INTO sessions VALUES (x'00', 1, 0, 9);
         \\INSERT INTO lists VALUES (1, 1, 'a', 'terran', 'skirmish', '{}', 0, 0);
@@ -247,4 +310,34 @@ test "deleting an account wipes its data and keeps the name reserved" {
     const chat = try statement.columnText(arena.allocator(), 1);
     try std.testing.expectEqualStrings("[deleted]", chat);
     try std.testing.expectError(error.Constraint, insert(&store, .{ .username = "mira" }, 8));
+}
+
+test "a deleted account takes no writes" {
+    var store = try Store.open(std.testing.io, ":memory:");
+    defer store.close();
+    const id = try insert(&store, .{ .username = "Mira" }, 0);
+    try deleteAccount(&store, id, 1);
+    try std.testing.expect(!try updateProfile(&store, id, "Vex", 1, "{}"));
+    try std.testing.expect(!try setPasswordHash(&store, id, "hash"));
+    try std.testing.expect(!try replacePasswordHash(&store, id, null, "hash"));
+    try std.testing.expect(!try changePassword(&store, id, null, "hash", null));
+}
+
+test "a password changes only from the verified one, ending other sessions" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    var store = try Store.open(std.testing.io, ":memory:");
+    defer store.close();
+    const id = try insert(&store, .{ .username = "Mira", .password_hash = "old" }, 0);
+    const kept: sessions.Hash = @splat(1);
+    const other: sessions.Hash = @splat(2);
+    try std.testing.expect(try sessions.create(&store, &kept, id, null, 0));
+    try std.testing.expect(try sessions.create(&store, &other, id, null, 0));
+    try std.testing.expect(!try changePassword(&store, id, "stale", "new", &kept));
+    try std.testing.expect(try sessions.verify(&store, &other, 1) != null);
+    try std.testing.expect(try changePassword(&store, id, "old", "new", &kept));
+    try std.testing.expectEqual(null, try sessions.verify(&store, &other, 1));
+    try std.testing.expect(try sessions.verify(&store, &kept, 1) != null);
+    const row = (try findById(&store, arena.allocator(), id)).?;
+    try std.testing.expectEqualStrings("new", row.password_hash.?);
 }

@@ -6,6 +6,7 @@ const api = @import("api");
 const Config = @import("config.zig").Config;
 const http = @import("http.zig");
 const Store = @import("store/Store.zig");
+const sessions = @import("store/sessions.zig");
 const Auth = @import("auth/Auth.zig");
 const RateLimiter = @import("auth/rate_limit.zig").RateLimiter;
 const Lobby = @import("lobby/Lobby.zig");
@@ -51,7 +52,10 @@ pub fn deinit(app: *App) void {
 /// The signed-in user, or a 401 response.
 pub fn requireUser(app: *App, ex: *http.Exchange) !api.UserId {
     if (ex.cookie(session_cookie)) |token| {
-        if (try app.auth.verify(token, ex.now_s)) |user_id| return user_id;
+        if (try app.auth.verify(token, ex.now_s)) |session| {
+            if (session.slid) try ex.setCookie(session_cookie, token, sessions.lifetime_s);
+            return session.user_id;
+        }
     }
     return ex.fail(.unauthorized, "Sign in first.", null);
 }

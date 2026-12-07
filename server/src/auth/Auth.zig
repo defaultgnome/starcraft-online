@@ -26,17 +26,23 @@ pub fn deinit(auth: *Auth) void {
     auth.* = undefined;
 }
 
-/// A new session's cookie value.
-pub fn createSession(auth: *Auth, user_id: api.UserId, now_s: u32) !Token {
+/// A new session's cookie value; null where `sessions.create` refuses.
+pub fn createSession(
+    auth: *Auth,
+    user_id: api.UserId,
+    password_hash: ?[]const u8,
+    now_s: u32,
+) !?Token {
     var secret: [secret_len]u8 = undefined;
     try auth.io.randomSecure(&secret);
     var token: Token = undefined;
     _ = base64.Encoder.encode(&token, &secret);
-    try sessions.create(auth.store, &hashOf(&secret), user_id, now_s);
+    const hash = hashOf(&secret);
+    if (!try sessions.create(auth.store, &hash, user_id, password_hash, now_s)) return null;
     return token;
 }
 
-pub fn verify(auth: *Auth, token: []const u8, now_s: u32) !?api.UserId {
+pub fn verify(auth: *Auth, token: []const u8, now_s: u32) !?sessions.Verified {
     const hash = tokenHash(token) orelse return null;
     return sessions.verify(auth.store, &hash, now_s);
 }
@@ -53,7 +59,7 @@ pub fn endOtherSessions(auth: *Auth, user_id: api.UserId, keep_token: ?[]const u
 }
 
 /// Null for a cookie that cannot be one of our tokens.
-fn tokenHash(token: []const u8) ?sessions.Hash {
+pub fn tokenHash(token: []const u8) ?sessions.Hash {
     if (token.len != token_len) return null;
     var secret: [secret_len]u8 = undefined;
     base64.Decoder.decode(&secret, token) catch return null;
@@ -71,12 +77,12 @@ test "only a created token verifies, until the session ends" {
     defer store.close();
     var auth = Auth.init(std.testing.io, &store);
     const id = try users.insert(&store, .{ .username = "Mira" }, 0);
-    const token = try auth.createSession(id, 0);
-    try std.testing.expectEqual(id, try auth.verify(&token, 1));
+    const token = (try auth.createSession(id, null, 0)).?;
+    try std.testing.expectEqual(id, (try auth.verify(&token, 1)).?.user_id);
     try std.testing.expectEqual(null, try auth.verify("nonsense", 1));
     const unknown: Token = @splat('A');
     try std.testing.expectEqual(null, try auth.verify(&unknown, 1));
-    const other = try auth.createSession(id, 0);
+    const other = (try auth.createSession(id, null, 0)).?;
     try auth.endOtherSessions(id, &token);
     try std.testing.expectEqual(null, try auth.verify(&other, 1));
     try auth.endSession(&token);

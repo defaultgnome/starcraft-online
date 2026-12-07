@@ -11,7 +11,7 @@ const window_s = 15 * 60;
 const entries_max = 4096;
 
 /// What a key names, so a username cannot spend an address's attempts.
-pub const Kind = enum { address, login };
+pub const Kind = enum { address, login, password };
 
 const Entry = struct { key: u64 = 0, started_s: u32 = 0, attempts: u8 = 0 };
 

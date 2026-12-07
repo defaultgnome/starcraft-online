@@ -11,19 +11,34 @@ const day_s = 24 * 60 * 60;
 
 pub const Hash = [32]u8;
 
-/// Also drops every expired session.
-pub fn create(store: *Store, hash: *const Hash, user_id: api.UserId, now_s: u32) !void {
+pub const Verified = struct {
+    user_id: api.UserId,
+    /// Expiry moved: the browser's cookie must be sent again.
+    slid: bool,
+};
+
+/// False, and no session, for a deleted account, or when `password_hash` is given and is no
+/// longer the stored one. Also drops every expired session.
+pub fn create(
+    store: *Store,
+    hash: *const Hash,
+    user_id: api.UserId,
+    password_hash: ?[]const u8,
+    now_s: u32,
+) !bool {
     store.lock();
     defer store.unlock();
     try run(store, "DELETE FROM sessions WHERE expires_at <= ?1", .{now_s});
     try run(store,
         \\INSERT INTO sessions (token_hash, user_id, created_at, expires_at)
-        \\VALUES (?1, ?2, ?3, ?4)
-    , .{ blob(hash), user_id, now_s, now_s + lifetime_s });
+        \\SELECT ?1, id, ?3, ?4 FROM users
+        \\WHERE id = ?2 AND deleted_at IS NULL AND (?5 IS NULL OR password_hash = ?5)
+    , .{ blob(hash), user_id, now_s, now_s + lifetime_s, password_hash });
+    return store.db.changes() == 1;
 }
 
 /// The session's user. Expiry slides, and `users.last_seen_at` moves, at most once a day.
-pub fn verify(store: *Store, hash: *const Hash, now_s: u32) !?api.UserId {
+pub fn verify(store: *Store, hash: *const Hash, now_s: u32) !?Verified {
     store.lock();
     defer store.unlock();
     const found = try find(store, hash) orelse return null;
@@ -31,7 +46,8 @@ pub fn verify(store: *Store, hash: *const Hash, now_s: u32) !?api.UserId {
         try run(store, "DELETE FROM sessions WHERE token_hash = ?1", .{blob(hash)});
         return null;
     }
-    if (found.expires_at_s < now_s + lifetime_s - day_s) {
+    const slid = found.expires_at_s < now_s + lifetime_s - day_s;
+    if (slid) {
         try run(store, "UPDATE sessions SET expires_at = ?2 WHERE token_hash = ?1", .{
             blob(hash),
             now_s + lifetime_s,
@@ -41,7 +57,7 @@ pub fn verify(store: *Store, hash: *const Hash, now_s: u32) !?api.UserId {
         \\UPDATE users SET last_seen_at = ?2
         \\WHERE id = ?1 AND (last_seen_at IS NULL OR last_seen_at <= ?3)
     , .{ found.user_id, now_s, now_s -| day_s });
-    return found.user_id;
+    return .{ .user_id = found.user_id, .slid = slid };
 }
 
 pub fn delete(store: *Store, hash: *const Hash) !void {
@@ -97,11 +113,12 @@ test "a session lasts 30 days and slides when used" {
     var store = try Store.open(std.testing.io, ":memory:");
     defer store.close();
     const id = try users.insert(&store, .{ .username = "Mira" }, 0);
-    try create(&store, &first, id, 0);
-    try std.testing.expectEqual(id, try verify(&store, &first, 10));
+    try std.testing.expect(try create(&store, &first, id, null, 0));
+    try std.testing.expectEqual(id, (try verify(&store, &first, 10)).?.user_id);
     // Under a day old: not extended.
+    try std.testing.expect(!(try verify(&store, &first, day_s)).?.slid);
     try std.testing.expectEqual(lifetime_s, (try find(&store, &first)).?.expires_at_s);
-    try std.testing.expectEqual(id, try verify(&store, &first, 2 * day_s));
+    try std.testing.expect((try verify(&store, &first, 2 * day_s)).?.slid);
     try std.testing.expectEqual(2 * day_s + lifetime_s, (try find(&store, &first)).?.expires_at_s);
     const user = (try users.findById(&store, arena.allocator(), id)).?;
     try std.testing.expectEqual(@as(?u32, 2 * day_s), user.last_seen_at_s);
@@ -114,14 +131,25 @@ test "sessions are deleted one by one or all but one" {
     var store = try Store.open(std.testing.io, ":memory:");
     defer store.close();
     const id = try users.insert(&store, .{ .username = "Mira" }, 0);
-    try create(&store, &first, id, 0);
-    try create(&store, &second, id, 0);
+    try std.testing.expect(try create(&store, &first, id, null, 0));
+    try std.testing.expect(try create(&store, &second, id, null, 0));
     try deleteOthers(&store, id, &second);
     try std.testing.expectEqual(null, try verify(&store, &first, 1));
-    try std.testing.expectEqual(id, try verify(&store, &second, 1));
+    try std.testing.expectEqual(id, (try verify(&store, &second, 1)).?.user_id);
     try delete(&store, &second);
     try std.testing.expectEqual(null, try verify(&store, &second, 1));
-    try create(&store, &first, id, 0);
+    try std.testing.expect(try create(&store, &first, id, null, 0));
     try deleteOthers(&store, id, null);
     try std.testing.expectEqual(null, try verify(&store, &first, 1));
+}
+
+test "no session for a deleted account or a replaced password" {
+    var store = try Store.open(std.testing.io, ":memory:");
+    defer store.close();
+    const id = try users.insert(&store, .{ .username = "Mira", .password_hash = "new" }, 0);
+    try std.testing.expect(!try create(&store, &first, id, "old", 0));
+    try std.testing.expect(try create(&store, &first, id, "new", 0));
+    try users.deleteAccount(&store, id, 1);
+    try std.testing.expect(!try create(&store, &second, id, null, 2));
+    try std.testing.expectEqual(null, try verify(&store, &second, 2));
 }

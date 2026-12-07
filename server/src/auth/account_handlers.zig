@@ -5,12 +5,14 @@ const api = @import("api");
 const App = @import("../App.zig");
 const Exchange = @import("../http.zig").Exchange;
 const account = @import("account.zig");
+const Auth = @import("Auth.zig");
 const password = @import("password.zig");
 const sessions = @import("../store/sessions.zig");
 const users = @import("../store/users.zig");
 const link = @import("link_handlers.zig");
 
 const wrong_login = "Wrong username or password.";
+const too_many = "Too many attempts. Try again in a few minutes.";
 
 pub fn register(app: *App, ex: *Exchange) anyerror!void {
     const request = try ex.body(api.RegisterRequest);
@@ -28,7 +30,7 @@ pub fn register(app: *App, ex: *Exchange) anyerror!void {
         else => return err,
     };
     try link.sendVerification(app, ex, user_id, request.email);
-    try startSession(app, ex, user_id);
+    try startSession(app, ex, user_id, null);
     try ex.created(try readMe(app, ex, user_id));
 }
 
@@ -38,10 +40,10 @@ pub fn login(app: *App, ex: *Exchange) anyerror!void {
     if (request.password.len > account.password_len_max) {
         return ex.fail(.unauthorized, wrong_login, null);
     }
-    const user_id = try checkCredentials(app, ex, request) orelse
+    const verified = try checkCredentials(app, ex, request) orelse
         return ex.fail(.unauthorized, wrong_login, null);
-    try startSession(app, ex, user_id);
-    try ex.ok(try readMe(app, ex, user_id));
+    try startSession(app, ex, verified.user_id, verified.password_hash);
+    try ex.ok(try readMe(app, ex, verified.user_id));
 }
 
 pub fn logout(app: *App, ex: *Exchange) anyerror!void {
@@ -61,7 +63,7 @@ pub fn updateMe(app: *App, ex: *Exchange) anyerror!void {
     try require(ex, account.checkUsername(update.username));
     try require(ex, account.checkSettings(update.settings));
     const settings_json = try std.json.Stringify.valueAlloc(ex.arena, update.settings, .{});
-    users.updateProfile(
+    const updated = users.updateProfile(
         &app.store,
         user_id,
         update.username,
@@ -71,6 +73,8 @@ pub fn updateMe(app: *App, ex: *Exchange) anyerror!void {
         error.Constraint => return ex.fail(.conflict, "That username is taken.", "username"),
         else => return err,
     };
+    // Deleted since the session was checked.
+    if (!updated) return ex.fail(.unauthorized, "Sign in first.", null);
     try ex.ok(try readMe(app, ex, user_id));
 }
 
@@ -91,6 +95,10 @@ pub fn changePassword(app: *App, ex: *Exchange) anyerror!void {
     const request = try ex.body(api.PasswordChange);
     try require(ex, account.checkPassword(request.new_password, "new_password"));
     const row = try readRow(app, ex, user_id);
+    // It checks a password, so a stolen session must not get unlimited guesses.
+    if (!app.rate_limit.allow(.password, row.username, ex.now_s)) {
+        return ex.fail(.rate_limited, too_many, null);
+    }
     if (row.password_hash) |stored| {
         const matches = request.current_password.len <= account.password_len_max and
             try password.verify(ex.arena, app.io, stored, request.current_password);
@@ -99,15 +107,28 @@ pub fn changePassword(app: *App, ex: *Exchange) anyerror!void {
         }
     }
     const hash = try password.hash(ex.arena, app.io, request.new_password);
-    // Sessions first: a failure in between never leaves a stranger signed in.
-    try app.auth.endOtherSessions(user_id, ex.cookie(App.session_cookie));
-    try users.setPasswordHash(&app.store, user_id, hash);
+    const keep = Auth.tokenHash(ex.cookie(App.session_cookie) orelse "");
+    const changed = try users.changePassword(
+        &app.store,
+        user_id,
+        row.password_hash,
+        hash,
+        if (keep) |*kept| kept else null,
+    );
+    if (!changed) return ex.fail(.conflict, "The password just changed. Try again.", null);
     ex.noContent();
 }
 
-/// Signs this browser in: a new session and its cookie.
-pub fn startSession(app: *App, ex: *Exchange, user_id: api.UserId) !void {
-    const token = try app.auth.createSession(user_id, ex.now_s);
+/// Signs this browser in: a new session and its cookie. `password_hash`, when given, must
+/// still be the stored one.
+pub fn startSession(
+    app: *App,
+    ex: *Exchange,
+    user_id: api.UserId,
+    password_hash: ?[]const u8,
+) !void {
+    const token = try app.auth.createSession(user_id, password_hash, ex.now_s) orelse
+        return ex.fail(.unauthorized, wrong_login, null);
     try ex.setCookie(App.session_cookie, try ex.arena.dupe(u8, &token), sessions.lifetime_s);
 }
 
@@ -137,8 +158,10 @@ fn readRow(app: *App, ex: *Exchange, user_id: api.UserId) !users.UserRow {
     return try users.findById(&app.store, ex.arena, user_id) orelse error.UserNotFound;
 }
 
-/// The user these credentials belong to. Upgrades a weak stored hash on the way.
-fn checkCredentials(app: *App, ex: *Exchange, request: api.LoginRequest) !?api.UserId {
+const Verified = struct { user_id: api.UserId, password_hash: []const u8 };
+
+/// Who these credentials belong to. Upgrades a weak stored hash on the way.
+fn checkCredentials(app: *App, ex: *Exchange, request: api.LoginRequest) !?Verified {
     const found = try users.findByLogin(&app.store, ex.arena, request.login);
     const stored = if (found) |row| row.password_hash else null;
     const phc = stored orelse {
@@ -148,11 +171,10 @@ fn checkCredentials(app: *App, ex: *Exchange, request: api.LoginRequest) !?api.U
     };
     if (!try password.verify(ex.arena, app.io, phc, request.password)) return null;
     const user_id = found.?.id;
-    if (password.needsRehash(phc)) {
-        const hash = try password.hash(ex.arena, app.io, request.password);
-        try users.setPasswordHash(&app.store, user_id, hash);
-    }
-    return user_id;
+    if (!password.needsRehash(phc)) return .{ .user_id = user_id, .password_hash = phc };
+    const hash = try password.hash(ex.arena, app.io, request.password);
+    if (!try users.replacePasswordHash(&app.store, user_id, phc, hash)) return null;
+    return .{ .user_id = user_id, .password_hash = hash };
 }
 
 fn require(ex: *Exchange, problem: ?account.Problem) !void {
@@ -164,7 +186,7 @@ fn require(ex: *Exchange, problem: ?account.Problem) !void {
 fn limit(app: *App, ex: *Exchange, name: []const u8) !void {
     const by_address = app.rate_limit.allow(.address, ex.clientAddress(), ex.now_s);
     if (by_address and app.rate_limit.allow(.login, name, ex.now_s)) return;
-    return ex.fail(.rate_limited, "Too many attempts. Try again in a few minutes.", null);
+    return ex.fail(.rate_limited, too_many, null);
 }
 
 /// Which of a new account's two unique values is in use.

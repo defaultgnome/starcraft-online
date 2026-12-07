@@ -3,6 +3,7 @@
 const std = @import("std");
 const argon2 = std.crypto.pwhash.argon2;
 const Allocator = std.mem.Allocator;
+const log = std.log.scoped(.password);
 
 /// OWASP's minimum: 19 MiB, two passes, one lane.
 const params: argon2.Params = .{ .t = 2, .m = 19456, .p = 1 };
@@ -12,23 +13,39 @@ const phc_len_max = 128;
 const concurrent_max = 4;
 
 var permits: std.Io.Semaphore = .{ .permits = concurrent_max };
+/// Hashes running or waiting.
+var callers: std.atomic.Value(u32) = .init(0);
+var limit_reported: std.atomic.Value(bool) = .init(false);
 
 pub fn hash(arena: Allocator, io: std.Io, password: []const u8) ![]const u8 {
     var buffer: [phc_len_max]u8 = undefined;
     const options: argon2.HashOptions = .{ .allocator = arena, .params = params };
-    permits.waitUncancelable(io);
-    defer permits.post(io);
+    acquire(io);
+    defer release(io);
     return arena.dupe(u8, try argon2.strHash(password, options, &buffer, io));
 }
 
 pub fn verify(arena: Allocator, io: std.Io, phc: []const u8, password: []const u8) !bool {
-    permits.waitUncancelable(io);
-    defer permits.post(io);
+    acquire(io);
+    defer release(io);
     argon2.strVerify(phc, password, .{ .allocator = arena }, io) catch |err| switch (err) {
         error.PasswordVerificationFailed => return false,
         else => return err,
     };
     return true;
+}
+
+fn acquire(io: std.Io) void {
+    const ahead = callers.fetchAdd(1, .monotonic);
+    if (ahead >= concurrent_max and !limit_reported.swap(true, .monotonic)) {
+        log.warn("{d} password hashes at once: more wait their turn", .{concurrent_max});
+    }
+    permits.waitUncancelable(io);
+}
+
+fn release(io: std.Io) void {
+    permits.post(io);
+    _ = callers.fetchSub(1, .monotonic);
 }
 
 /// True when a stored hash costs less than a new one would.
@@ -66,4 +83,24 @@ test "only a weaker hash needs rehashing" {
     try std.testing.expect(needsRehash("$argon2id$v=19$m=19456,t=1,p=1$s$h"));
     try std.testing.expect(needsRehash("$argon2i$v=19$m=19456,t=2,p=1$s$h"));
     try std.testing.expect(!needsRehash("$argon2id$v=19$m=65536,t=3,p=1$s$h"));
+}
+
+fn acquireThenFlag(io: std.Io, entered: *std.atomic.Value(bool)) void {
+    acquire(io);
+    entered.store(true, .release);
+    release(io);
+}
+
+test "one hash over the limit waits for a turn and is reported" {
+    const io = std.testing.io;
+    for (0..concurrent_max) |_| acquire(io);
+    var entered: std.atomic.Value(bool) = .init(false);
+    const thread = try std.Thread.spawn(.{}, acquireThenFlag, .{ io, &entered });
+    while (callers.load(.monotonic) <= concurrent_max) std.atomic.spinLoopHint();
+    try std.testing.expect(!entered.load(.acquire));
+    release(io);
+    thread.join();
+    try std.testing.expect(entered.load(.acquire));
+    try std.testing.expect(limit_reported.load(.monotonic));
+    for (1..concurrent_max) |_| release(io);
 }
