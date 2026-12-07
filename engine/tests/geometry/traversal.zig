@@ -512,3 +512,146 @@ test "R-030 a link reaches a centre on a platform's edge from on top" {
     try expect(traverse.linkClear(&obstacles, at(1500, 2000), at(1500, 1500)));
     try expect(!traverse.linkClear(&obstacles, at(1500, 2000), at(1500, 2200)));
 }
+
+// Movement rules (M3 X4): tokens, and the abilities that change how a Unit moves.
+
+const movement_rules = geometry.movement_rules;
+const TokenBody = geometry.board.TokenBody;
+
+const siege_tank: Mover = .{
+    .unit = 1,
+    .owner = 0,
+    .radius = 63,
+    .size = 2,
+    .flying = false,
+    .gap_clearance = 300,
+};
+
+fn bitOf(id: engine.TerrainId) geometry.TerrainMask {
+    return @as(geometry.TerrainMask, 1) << @intCast(id);
+}
+
+test "Large: a 3 inch Gap Clearance whatever the Size" {
+    try expect(try throughWalls(marine, 250));
+    try expect(!try throughWalls(siege_tank, 250));
+    try expect(try throughWalls(siege_tank, 300));
+}
+
+test "7.3.1 a move crosses a token, but no Model ends on one unless DISPLACEMENT lets it" {
+    var s = Scenario.init(5400, 3600);
+    var built = Built.init(&s);
+    defer built.deinit();
+    const centre = at(1500, 1000);
+    built.board.tokens = &.{.{ .id = 1, .circle = .{ .centre = centre, .radius = 50 } }};
+    const obstacles = try built.obstacles(marine, &.{});
+    try expect(traverse.legClear(&obstacles, at(1000, 1000), at(2000, 1000)));
+    try expect(!traverse.endpointFits(&obstacles, at(1550, 1000)));
+    try expect(traverse.endpointFits(&obstacles, at(1614, 1000)));
+    try expect(!movement_rules.followerEndpointLegal(&obstacles, .move, at(1550, 1000)));
+
+    built.board.tokens = &.{.{
+        .id = 1,
+        .circle = .{ .centre = centre, .radius = 50 },
+        .displacement = true,
+    }};
+    const loose = try built.obstacles(marine, &.{});
+    // The Leading Model only: the rest of DISPLACEMENT is missing from the rules (D14).
+    try expect(movement_rules.moveEndpointLegal(&loose, at(1550, 1000)));
+    try expect(!movement_rules.followerEndpointLegal(&loose, .move, at(1550, 1000)));
+}
+
+test "a Force Field stops Size 2 and smaller; Size 3 crosses it and takes it away" {
+    var s = Scenario.init(5400, 3600);
+    var built = Built.init(&s);
+    defer built.deinit();
+    built.board.tokens = &.{
+        .{ .id = 3, .circle = .{ .centre = at(1500, 3000), .radius = 100 } },
+        .{ .id = 7, .circle = .{ .centre = at(1500, 1000), .radius = 100 }, .barrier = true },
+    };
+    const small = try built.obstacles(marine, &.{});
+    try expect(!traverse.legClear(&small, at(1000, 1000), at(2000, 1000)));
+    const large = try built.obstacles(stalker, &.{});
+    try expect(traverse.legClear(&large, at(1000, 1000), at(2000, 1000)));
+    const across: []const Point = &.{ at(1000, 1000), at(2000, 1000) };
+    const crossed = movement_rules.barriersCrossed(&built.board, stalker, across);
+    try std.testing.expectEqual(0b10, crossed);
+    const beside: []const Point = &.{ at(1000, 1300), at(2000, 1300) };
+    try std.testing.expectEqual(0, movement_rules.barriersCrossed(&built.board, stalker, beside));
+    // A Size 2 mover never gets across, so takes nothing away.
+    try std.testing.expectEqual(0, movement_rules.barriersCrossed(&built.board, marine, across));
+}
+
+fn raptorsOver(size: u8) !bool {
+    var s = Scenario.init(5400, 3600);
+    _ = s.rectangle(.platform, size, 1000, 500, 1400, 1500);
+    var built = Built.init(&s);
+    defer built.deinit();
+    var raptor = zergling;
+    raptor.passes_size_max = 4;
+    raptor.ignores_access_points = true;
+    const obstacles = try built.obstacles(raptor, &.{});
+    if (!traverse.endpointFits(&obstacles, at(1200, 1000))) return false;
+    return traverse.legClear(&obstacles, at(500, 1000), at(1900, 1000));
+}
+
+test "Raptor Strain: over IMPASSABLE terrain of Size 4, not Size 5" {
+    try expect(try raptorsOver(4));
+    try expect(!try raptorsOver(5));
+    var s = Scenario.init(5400, 3600);
+    _ = s.rectangle(.wall, 4, 1000, 500, 1050, 1500);
+    var built = Built.init(&s);
+    defer built.deinit();
+    var raptor = zergling;
+    raptor.passes_size_max = 4;
+    const obstacles = try built.obstacles(raptor, &.{});
+    try expect(traverse.legClear(&obstacles, at(500, 1000), at(1600, 1000)));
+    // Through it, but not ending in it.
+    try expect(!traverse.endpointFits(&obstacles, at(1020, 1000)));
+}
+
+test "Raptor Strain: onto a platform away from its access point" {
+    var s = Scenario.init(5400, 3600);
+    const platform = s.rectangle(.platform, 6, 1000, 500, 1400, 1500);
+    s.accessPoint(platform, at(1000, 500), at(1000, 700));
+    var built = Built.init(&s);
+    defer built.deinit();
+    const plain = try built.obstacles(zergling, &.{});
+    try expect(!traverse.legClear(&plain, at(500, 1000), at(1200, 1000)));
+    var raptor = zergling;
+    raptor.ignores_access_points = true;
+    const climbing = try built.obstacles(raptor, &.{});
+    try expect(traverse.legClear(&climbing, at(500, 1000), at(1200, 1000)));
+}
+
+test "Tunneling Claws: through other Units' bases, not onto them nor across a Force Field" {
+    var s = Scenario.init(5400, 3600);
+    _ = s.model(2, 1, 1000, 1300, 32, 2, false);
+    var built = Built.init(&s);
+    defer built.deinit();
+    built.board.tokens = &.{
+        .{ .id = 1, .circle = .{ .centre = at(3000, 1000), .radius = 100 }, .barrier = true },
+    };
+    var roach = marine;
+    roach.through_units = true;
+    const obstacles = try built.obstacles(roach, &.{});
+    try expect(traverse.legClear(&obstacles, at(1000, 1000), at(1000, 1600)));
+    try expect(!traverse.endpointFits(&obstacles, at(1000, 1300)));
+    try expect(!traverse.legClear(&obstacles, at(2500, 1000), at(3500, 1000)));
+}
+
+test "Large: Size 0 and 1 IMPASSABLE terrain and low walls are crushed, not ramps" {
+    var s = Scenario.init(5400, 3600);
+    const low_wall = s.rectangle(.wall, 1, 1000, 500, 1050, 1500);
+    const high_wall = s.rectangle(.wall, 2, 2000, 500, 2050, 1500);
+    const block = s.rectangle(.platform, 1, 3000, 500, 3100, 1500);
+    _ = s.rectangle(.ramp, 1, 4000, 500, 4100, 1500);
+    const board = s.board();
+    const removable = movement_rules.removableTerrain(&board, 1);
+    try std.testing.expectEqual(bitOf(low_wall) | bitOf(block), removable);
+    try expect(removable & bitOf(high_wall) == 0);
+    const path: []const Point = &.{ at(500, 1000), at(2600, 1000) };
+    const crossed = movement_rules.piecesCrossed(&board, siege_tank, removable, path);
+    try std.testing.expectEqual(bitOf(low_wall), crossed);
+    const end: geometry.Circle = .{ .centre = at(3050, 1000), .radius = 63 };
+    try std.testing.expectEqual(bitOf(block), movement_rules.piecesUnder(&board, removable, end));
+}

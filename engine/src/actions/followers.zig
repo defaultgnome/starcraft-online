@@ -3,13 +3,18 @@
 
 const std = @import("std");
 const assert = std.debug.assert;
+const abilities = @import("../abilities.zig");
 const casualties = @import("../attack/casualties.zig");
+const characteristics = @import("../rules/characteristics.zig");
 const content = @import("../content.zig");
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const scene = @import("../query/scene.zig");
+const reactions = @import("../reactions.zig");
 const statuses = @import("../statuses.zig");
+const ActionKind = @import("../action.zig").ActionKind;
 const Exec = @import("../exec.zig").Exec;
+const Reader = @import("../abilities/reader.zig").Reader;
 const GameView = @import("../game_view.zig").GameView;
 const Rejection = @import("../rejection.zig").Rejection;
 const Model = @import("../unit.zig").Model;
@@ -29,14 +34,26 @@ pub const Entry = struct {
     edge: geometry.Segment,
 };
 
+/// How a Unit's abilities change its moves (`Question.movement_rules` and `.coherency`).
+pub const Rules = struct {
+    movement: characteristics.MovementRules,
+    /// Horizontal, in 1/100 inch.
+    coherency_distance: i32 = geometry.limits.coherency_distance,
+};
+
 /// A Unit about to be repositioned: nothing has been emitted yet.
 pub const Staged = struct {
     /// As it moves: without BURROWED; a Deploying one has every Model on `Entry.from`.
     unit: Unit,
     leader: ids.ModelIndex,
-    /// The Leading Model's.
+    /// The Leading Model's. Its board leaves out `removable`.
     obstacles: Obstacles,
     deploying: bool,
+    /// Terrain the Unit crushes (Large): gone once the Leading Model passes through it or any
+    /// Model ends on it.
+    removable: geometry.TerrainMask = 0,
+    /// A Move or Run leaves the Unit BURROWED (Tunneling Claws).
+    keeps_burrowed: bool = false,
 
     pub fn start(staged: *const Staged) Point {
         return staged.unit.models[staged.leader].position;
@@ -63,6 +80,28 @@ const Checked = union(enum) {
     rejected: Rejection,
 };
 
+/// What the Unit's passives and Effects say of how it moves.
+pub fn rulesOf(reader: *const Reader, unit: ids.UnitId) Rules {
+    return rulesWith(abilities.ability, reader, unit);
+}
+
+/// `rulesOf` with the abilities' code from `lookup`, so tests can supply their own.
+pub fn rulesWith(
+    comptime lookup: abilities.Lookup,
+    reader: *const Reader,
+    unit: ids.UnitId,
+) Rules {
+    var movement: characteristics.Question = .{ .movement_rules = .{ .unit = unit } };
+    characteristics.askWith(lookup, reader, unit, &movement);
+    var coherency: characteristics.Question = .{ .coherency = .{ .unit = unit } };
+    characteristics.askWith(lookup, reader, unit, &coherency);
+    const distance = coherency.coherency.distance orelse geometry.limits.coherency_distance;
+    return .{
+        .movement = movement.movement_rules,
+        .coherency_distance = std.math.clamp(distance, 0, geometry.limits.distance_query_max),
+    };
+}
+
 /// `leader` names one of the Unit's Models. A Deploy gives `entry`; the caller has checked that
 /// the board has room for its Models.
 pub fn stage(
@@ -70,6 +109,21 @@ pub fn stage(
     id: ids.UnitId,
     leader: ids.ModelIndex,
     entry: ?Entry,
+) Exec.Error!Staged {
+    const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
+    var rules = rulesOf(&reader, id);
+    // Only a Move or Run keeps BURROWED, and their callers stage with `stageRuled`.
+    rules.movement.keeps_burrowed = false;
+    return stageRuled(exec, id, leader, entry, rules);
+}
+
+/// `stage`, moving by `rules`.
+pub fn stageRuled(
+    exec: *Exec,
+    id: ids.UnitId,
+    leader: ids.ModelIndex,
+    entry: ?Entry,
+    rules: Rules,
 ) Exec.Error!Staged {
     const view = try exec.arena.create(GameView);
     view.* = exec.view().*;
@@ -84,20 +138,29 @@ pub fn stage(
     }
     assert(leader < unit.models.len);
     view.units = try replaced(exec, view.units, unit);
-    const board = try boardOf(exec, view, if (entry != null) &unit else null);
+    const whole = try boardOf(exec, view, if (entry != null) &unit else null);
+    const removable = if (rules.movement.removes_size_max) |size_max|
+        movement_rules.removableTerrain(whole, size_max)
+    else
+        0;
+    // The Unit goes through what it crushes, and may end on it.
+    const board = try exec.arena.create(Board);
+    board.* = whole.*;
+    board.present &= ~removable;
     const body = scene.bodyOf(view.rules_version, &unit, leader);
-    const mover: geometry.obstacles.Mover = .{
-        .unit = unit.id,
-        .owner = unit.owner,
-        .radius = body.circle.radius,
-        .size = body.size,
-        .flying = body.flying,
-    };
+    const mover = moverOf(&unit, body, rules);
     const obstacles: Obstacles = if (entry) |deploy|
         try .buildFromEntryEdge(exec.arena, board, mover, deploy.edge)
     else
         try .build(exec.arena, board, mover, &.{});
-    return .{ .unit = unit, .leader = leader, .obstacles = obstacles, .deploying = entry != null };
+    return .{
+        .unit = unit,
+        .leader = leader,
+        .obstacles = obstacles,
+        .deploying = entry != null,
+        .removable = removable,
+        .keeps_burrowed = rules.movement.keeps_burrowed,
+    };
 }
 
 /// Sets the Followers and emits the whole repositioning, or refuses and emits nothing.
@@ -115,7 +178,41 @@ pub fn placeAll(exec: *Exec, staged: *const Staged, request: Request) Exec.Error
     } else {
         try emitMove(exec, staged, request.path, spots);
     }
+    // The other Actions' callers say when their move has ended.
+    if (request.goal == .close_ranks) try moveEnded(exec, staged.unit.id, .close_ranks);
     return .placed;
+}
+
+/// The move has ended: Reactions and passives that wait on it are offered.
+pub fn moveEnded(exec: *Exec, unit: ids.UnitId, action: ActionKind) Exec.Error!void {
+    return moveEndedWith(abilities.ability, exec, unit, action);
+}
+
+pub fn moveEndedWith(
+    comptime lookup: abilities.Lookup,
+    exec: *Exec,
+    unit: ids.UnitId,
+    action: ActionKind,
+) Exec.Error!void {
+    // A Model lost on the way may have Destroyed the Unit.
+    if (!exec.view().findUnit(unit).?.onBattlefield()) return;
+    try reactions.offerWith(lookup, exec, .{ .move_ended = .{ .unit = unit, .action = action } });
+}
+
+fn moverOf(unit: *const Unit, body: geometry.Body, rules: Rules) geometry.obstacles.Mover {
+    const asked = rules.movement;
+    return .{
+        .unit = unit.id,
+        .owner = unit.owner,
+        .radius = body.circle.radius,
+        .size = body.size,
+        .flying = body.flying,
+        .gap_clearance = asked.gap_clearance,
+        .passes_size_max = asked.passes_size_max,
+        .ignores_access_points = asked.ignores_access_points,
+        .through_units = asked.through_units,
+        .coherency_distance = rules.coherency_distance,
+    };
 }
 
 fn modelsAt(exec: *Exec, unit: *const Unit, from: Point) Exec.Error![]const Model {
@@ -152,7 +249,8 @@ fn boardOf(exec: *Exec, view: *const GameView, arriving: ?*const Unit) Exec.Erro
         body.* = scene.bodyOf(view.rules_version, unit, @intCast(index));
     }
     const whole = try exec.arena.create(Board);
-    whole.* = .init(board.battlefield, board.present, bodies);
+    const models: Board = .init(board.battlefield, board.present, bodies);
+    whole.* = models.withTokens(board.tokens);
     return whole;
 }
 
@@ -189,7 +287,7 @@ fn checkManual(exec: *Exec, staged: *const Staged, request: Request) Exec.Error!
         if (!scene.onBattlefield(obstacles.board.battlefield, to)) {
             return .{ .rejected = .end_illegal };
         }
-        if (!movement_rules.modelEndpointLegal(obstacles, request.rule, to)) {
+        if (!movement_rules.followerEndpointLegal(obstacles, request.rule, to)) {
             return .{ .rejected = .end_illegal };
         }
         circle.* = .{ .centre = to, .radius = radius };
@@ -237,6 +335,7 @@ fn emitDeploy(
     try exec.emit(.{ .unit_deployed = unit });
     try emitLeader(exec, staged, path);
     try removeGrass(exec, staged, path, spots);
+    try removeCrushed(exec, staged, path, spots);
 }
 
 fn emitMove(
@@ -246,7 +345,7 @@ fn emitMove(
     spots: []const Spot,
 ) Exec.Error!void {
     const id = staged.unit.id;
-    try statuses.remove(exec, id, .burrowed);
+    if (!staged.keeps_burrowed) try statuses.remove(exec, id, .burrowed);
     try emitLeader(exec, staged, path);
     var in_coherency = true;
     for (spots) |spot| {
@@ -255,6 +354,7 @@ fn emitMove(
         try exec.emit(.{ .model_moved = .{ .unit = id, .model = spot.model, .to = to } });
     }
     try removeGrass(exec, staged, path, spots);
+    try removeCrushed(exec, staged, path, spots);
     var lost: [geometry.limits.unit_model_count_max]ids.ModelIndex = undefined;
     var lost_count: usize = 0;
     for (spots) |spot| {
@@ -288,6 +388,44 @@ fn removeGrass(
         const centre = spot.at orelse continue;
         gone |= geometry.traverse.grassUnder(board, .{ .centre = centre, .radius = mover.radius });
     }
+    try emitTerrainRemoved(exec, board, gone);
+}
+
+/// What the Unit crushed (Large) and the Force Fields and Walls the Leading Model went over.
+fn removeCrushed(
+    exec: *Exec,
+    staged: *const Staged,
+    path: []const Point,
+    spots: []const Spot,
+) Exec.Error!void {
+    const board = staged.obstacles.board;
+    const mover = staged.obstacles.mover;
+    if (staged.removable != 0) {
+        var whole = board.*;
+        whole.present |= staged.removable;
+        const removable = staged.removable;
+        var gone = movement_rules.piecesCrossed(&whole, mover, removable, path);
+        const end: Circle = .{ .centre = path[path.len - 1], .radius = mover.radius };
+        gone |= movement_rules.piecesUnder(&whole, removable, end);
+        for (spots) |spot| {
+            const centre = spot.at orelse continue;
+            const base: Circle = .{ .centre = centre, .radius = mover.radius };
+            gone |= movement_rules.piecesUnder(&whole, removable, base);
+        }
+        try emitTerrainRemoved(exec, &whole, gone);
+    }
+    const crossed = movement_rules.barriersCrossed(board, mover, path);
+    for (board.tokens, 0..) |token, index| {
+        if (crossed & (@as(geometry.board.TokenMask, 1) << @intCast(index)) == 0) continue;
+        try exec.emit(.{ .token_removed = .{ .id = token.id } });
+    }
+}
+
+fn emitTerrainRemoved(
+    exec: *Exec,
+    board: *const Board,
+    gone: geometry.TerrainMask,
+) Exec.Error!void {
     for (0..board.battlefield.terrain.len) |id| {
         if (gone & (@as(geometry.TerrainMask, 1) << @intCast(id)) == 0) continue;
         try exec.emit(.{ .terrain_removed = .{ .terrain = @intCast(id) } });

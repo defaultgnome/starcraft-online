@@ -13,7 +13,10 @@ const activation = @import("../flow/activation.zig");
 const reactions = @import("../reactions.zig");
 const followers = @import("followers.zig");
 const casualties = @import("../attack/casualties.zig");
+const abilities = @import("../abilities.zig");
+const ActionKind = @import("../action.zig").ActionKind;
 const Command = @import("../command.zig").Command;
+const Lookup = abilities.Lookup;
 const Exec = @import("../exec.zig").Exec;
 const Reader = @import("../abilities/reader.zig").Reader;
 const Rejection = @import("../rejection.zig").Rejection;
@@ -35,6 +38,16 @@ pub const Route = union(enum) {
 };
 
 pub fn deploy(exec: *Exec, unit: ids.UnitId, path: Command.UnitPath) Exec.Error!?Rejection {
+    return deployWith(abilities.ability, exec, unit, path);
+}
+
+/// `deploy` with the abilities' code from `lookup`, so tests can supply their own.
+pub fn deployWith(
+    comptime lookup: Lookup,
+    exec: *Exec,
+    unit: ids.UnitId,
+    path: Command.UnitPath,
+) Exec.Error!?Rejection {
     const found = exec.view().findUnit(unit) orelse return .unit_not_found;
     if (found.deployed or found.destroyed) return .not_eligible_now;
     const model_count = found.modelCount();
@@ -51,19 +64,32 @@ pub fn deploy(exec: *Exec, unit: ids.UnitId, path: Command.UnitPath) Exec.Error!
         return .not_eligible_now);
     const zones = try enemyZones(exec, found.owner) orelse return .not_eligible_now;
     const entry = entryOf(exec, found, path.from) orelse return .deploy_refused;
-    const staged = try followers.stage(exec, unit, path.leader, entry);
+    // FAQ: abilities do not work in Reserves, so none changes how the Unit comes in.
+    const rules = followers.rulesWith(lookup, &reader, unit);
+    const staged = try followers.stageRuled(exec, unit, path.leader, entry, rules);
     const rejection = try reposition(exec, &staged, path, .{ .deploy = zones }, budget);
     if (rejection) |refused| return refused;
     try reactions.offer(exec, .{ .unit_deployed = .{ .unit = unit } });
+    try followers.moveEndedWith(lookup, exec, unit, .deploy);
     return null;
 }
 
 pub fn move(exec: *Exec, unit: ids.UnitId, path: Command.UnitPath) Exec.Error!?Rejection {
-    return unengagedMove(exec, unit, path, null);
+    return moveWith(abilities.ability, exec, unit, path);
+}
+
+/// `move` with the abilities' code from `lookup`, so tests can supply their own.
+pub fn moveWith(
+    comptime lookup: Lookup,
+    exec: *Exec,
+    unit: ids.UnitId,
+    path: Command.UnitPath,
+) Exec.Error!?Rejection {
+    return unengagedMove(lookup, exec, unit, path, .{ .action = .move });
 }
 
 pub fn run(exec: *Exec, unit: ids.UnitId, path: Command.UnitPath) Exec.Error!?Rejection {
-    return unengagedMove(exec, unit, path, null);
+    return unengagedMove(abilities.ability, exec, unit, path, .{ .action = .run });
 }
 
 /// A Move of at most `distance_max` (1/100 inch) in place of the Unit's Speed.
@@ -73,7 +99,10 @@ pub fn moveWithin(
     path: Command.UnitPath,
     distance_max: u32,
 ) Exec.Error!?Rejection {
-    return unengagedMove(exec, unit, path, @min(distance_max, limits.distance_query_max));
+    return unengagedMove(abilities.ability, exec, unit, path, .{
+        .action = .move,
+        .distance = @min(distance_max, limits.distance_query_max),
+    });
 }
 
 /// A failed Disengage (R-063) removes the Leading Model and ends the Activation.
@@ -96,6 +125,7 @@ pub fn disengage(exec: *Exec, unit: ids.UnitId, path: Command.UnitPath) Exec.Err
     }
     if (try reposition(exec, &staged, path, .move, budget)) |rejection| return rejection;
     try exec.emit(.{ .disengaged = .{ .unit = unit, .penalty = penalty } });
+    try followers.moveEnded(exec, unit, .disengage);
     return null;
 }
 
@@ -106,11 +136,18 @@ pub fn hold(exec: *Exec, unit: ids.UnitId) Exec.Error!?Rejection {
     return null;
 }
 
+const Unengaged = struct {
+    action: ActionKind,
+    /// In place of the Speed, in 1/100 inch.
+    distance: ?u32 = null,
+};
+
 fn unengagedMove(
+    comptime lookup: Lookup,
     exec: *Exec,
     unit: ids.UnitId,
     path: Command.UnitPath,
-    distance_override: ?u32,
+    how: Unengaged,
 ) Exec.Error!?Rejection {
     if (moverProblem(exec, unit, path)) |rejection| return rejection;
     const reader = readerOf(exec);
@@ -119,8 +156,12 @@ fn unengagedMove(
     if (std.meta.eql(path.to, reader.unit(unit).models[path.leader].position)) return null;
     // A Unit with no Speed cannot Move, whatever distance it is given.
     const speed = characteristics.speed(&reader, unit) orelse return .not_eligible_now;
-    const staged = try followers.stage(exec, unit, path.leader, null);
-    return reposition(exec, &staged, path, .move, distance_override orelse budgetOf(speed));
+    const rules = followers.rulesWith(lookup, &reader, unit);
+    const staged = try followers.stageRuled(exec, unit, path.leader, null, rules);
+    const budget = how.distance orelse budgetOf(speed);
+    if (try reposition(exec, &staged, path, .move, budget)) |rejection| return rejection;
+    try followers.moveEndedWith(lookup, exec, unit, how.action);
+    return null;
 }
 
 /// The Leading Model's way, then everything that follows from it.

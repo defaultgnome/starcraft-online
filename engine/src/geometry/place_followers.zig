@@ -227,7 +227,7 @@ fn buildSearch(
         .leader = .{ .centre = leader_to, .radius = mover.radius },
         .goal = goal,
         .after = after,
-        .near = try offsetsNear(arena, limits.coherency_distance),
+        .near = try offsetsNear(arena, mover.coherency_distance),
     };
 }
 
@@ -678,7 +678,7 @@ fn takes(search: *const Search, attempt: *const Attempt, centre: Point) bool {
 /// The Action lets a Model end here, and no pinned Model is in the way.
 fn mayEnd(search: *const Search, centre: Point) bool {
     if (!isFree(search, search.pinned, centre)) return false;
-    return movement_rules.modelEndpointLegal(search.ends, search.rule, centre);
+    return movement_rules.followerEndpointLegal(search.ends, search.rule, centre);
 }
 
 /// The legal spot nearest `target` among those In Coherency.
@@ -744,7 +744,8 @@ fn onBattlefield(search: *const Search, centre: Point) bool {
 
 fn inRange(search: *const Search, centre: Point) bool {
     const base: Circle = .{ .centre = centre, .radius = search.leader.radius };
-    return coherency.modelInCoherencyRange(search.leader, base, limits.coherency_distance);
+    const distance = search.ends.mover.coherency_distance;
+    return coherency.modelInCoherencyRange(search.leader, base, distance);
 }
 
 /// On none of `set`, the Unit's own Models, which `endpointFits` does not look at.

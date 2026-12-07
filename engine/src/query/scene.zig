@@ -11,6 +11,7 @@ const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const Battlefield = @import("../battlefield.zig").Battlefield;
 const GameView = @import("../game_view.zig").GameView;
+const token_file = @import("../token.zig");
 const Unit = @import("../unit.zig").Unit;
 const limits = geometry.limits;
 
@@ -24,9 +25,11 @@ pub const Error = Allocator.Error || error{
     UnknownUnit,
     UnitNotOnBattlefield,
     PlayerOutOfRange,
+    InvalidToken,
 };
 
-/// Every Model on the battlefield and the terrain still on it. The view must outlive the result.
+/// Every Model and token on the battlefield and the terrain still on it. The view must outlive
+/// the result.
 pub fn load(arena: Allocator, view: *const GameView) Error!*const geometry.Board {
     view.map.validate() catch return error.InvalidMap;
     // Also bounds the search for repeated ids.
@@ -41,8 +44,28 @@ pub fn load(arena: Allocator, view: *const GameView) Error!*const geometry.Board
         if (unit.onBattlefield()) try appendBodies(arena, &bodies, view, unit);
     }
     const board = try arena.create(geometry.Board);
-    board.* = .init(&view.map, view.present(), bodies.items);
+    const models: geometry.Board = .init(&view.map, view.present(), bodies.items);
+    board.* = models.withTokens(try tokenBodies(arena, view));
     return board;
+}
+
+/// Tokens are Size 0 terrain (rules 7.3.1); a Force Field or Force Wall also bars small movers.
+fn tokenBodies(arena: Allocator, view: *const GameView) Error![]const geometry.board.TokenBody {
+    if (view.tokens.len > token_file.tokens_max) return error.InvalidToken;
+    const bodies = try arena.alloc(geometry.board.TokenBody, view.tokens.len);
+    for (bodies, view.tokens) |*body, token| {
+        const radius = token.circle.radius;
+        // Token sizes are not in the data yet (D13): the geometry takes any up to a Base's.
+        if (radius < 0 or radius > limits.base_radius_max) return error.InvalidToken;
+        if (!onBattlefield(&view.map, token.circle.centre)) return error.InvalidToken;
+        body.* = .{
+            .id = token.id,
+            .circle = token.circle,
+            .barrier = token.kind == .force_field or token.kind == .force_wall,
+            .displacement = token.displacement,
+        };
+    }
+    return bodies;
 }
 
 /// The Unit `id`, which has Models on the battlefield.
@@ -146,6 +169,41 @@ test "the Board resolves BURROWED and SIEGE MODE into each Body" {
     try std.testing.expect(board.bodies[0].burrowed);
     try std.testing.expectEqual(@as(u8, 3), board.bodies[1].size);
     try std.testing.expect(!board.bodies[1].burrowed);
+}
+
+test "the Board holds the tokens, Force Fields and Walls as barriers" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    var view = testView(&.{}, &.{});
+    const circle: geometry.Circle = .{ .centre = .{ .x = 2000, .y = 1000 }, .radius = 50 };
+    view.tokens = &.{
+        .{ .id = 4, .kind = .creep_tumor, .owner = 0, .from_unit = null, .circle = circle },
+        .{ .id = 5, .kind = .force_field, .owner = 1, .from_unit = null, .circle = circle },
+        .{ .id = 6, .kind = .force_wall, .owner = 1, .from_unit = null, .circle = circle },
+        .{
+            .id = 7,
+            .kind = .shade,
+            .owner = 1,
+            .from_unit = null,
+            .circle = circle,
+            .displacement = true,
+        },
+    };
+    const board = try load(arena.allocator(), &view);
+    try std.testing.expectEqual(4, board.tokens.len);
+    try std.testing.expectEqual(4, board.tokens[0].id);
+    try std.testing.expect(!board.tokens[0].barrier);
+    try std.testing.expect(board.tokens[1].barrier);
+    try std.testing.expect(board.tokens[2].barrier);
+    try std.testing.expect(board.tokens[3].displacement);
+    view.tokens = &.{.{
+        .id = 4,
+        .kind = .creep_tumor,
+        .owner = 0,
+        .from_unit = null,
+        .circle = .{ .centre = circle.centre, .radius = limits.base_radius_max + 1 },
+    }};
+    try std.testing.expectError(error.InvalidToken, load(arena.allocator(), &view));
 }
 
 test "the Board leaves out removed terrain and destroyed Units" {

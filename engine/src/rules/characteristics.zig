@@ -452,7 +452,8 @@ fn addGrantedKeywords(question: *WeaponQuestion, effects: []const effect.Effect)
     }
 }
 
-fn askWith(
+/// `ask` with the abilities' code from `lookup`, so tests can supply their own.
+pub fn askWith(
     comptime lookup: fn (data.AbilityId) abilities.Ability,
     reader: *const Reader,
     subject: ids.UnitId,

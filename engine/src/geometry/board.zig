@@ -43,12 +43,29 @@ pub const Body = struct {
     }
 };
 
+/// A token on the battlefield: Size 0 terrain with its own base, which a move crosses and no
+/// Model ends on (rules 7.3.1).
+pub const TokenBody = struct {
+    id: u16,
+    circle: shapes.Circle,
+    /// Force Field and Force Wall: a mover below `limits.barrier_crossing_size_min` cannot cross
+    /// it, and one that does takes it away.
+    barrier: bool = false,
+    /// DISPLACEMENT: a Leading Model may end overlapping it.
+    displacement: bool = false,
+};
+
+/// One bit per index into `Board.tokens`.
+pub const TokenMask = u64;
+
 pub const Board = struct {
     battlefield: *const Battlefield,
     /// Removed grass has its bit cleared.
     present: TerrainMask,
     /// Every model on the battlefield.
     bodies: []const Body,
+    /// Every token on the battlefield.
+    tokens: []const TokenBody = &.{},
 
     pub fn init(
         battlefield: *const Battlefield,
@@ -60,6 +77,18 @@ pub const Board = struct {
             assert(unitModelCount(bodies, body.unit) <= limits.unit_model_count_max);
         }
         return .{ .battlefield = battlefield, .present = present, .bodies = bodies };
+    }
+
+    /// The board with these tokens on it.
+    pub fn withTokens(board: Board, tokens: []const TokenBody) Board {
+        assert(tokens.len <= @bitSizeOf(TokenMask));
+        for (tokens) |token| {
+            assert(token.circle.radius >= 0);
+            assert(token.circle.radius <= limits.base_radius_max);
+        }
+        var result = board;
+        result.tokens = tokens;
+        return result;
     }
 
     pub fn isPresent(board: *const Board, id: ids.TerrainId) bool {
