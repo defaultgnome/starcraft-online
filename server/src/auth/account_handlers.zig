@@ -94,11 +94,11 @@ pub fn changePassword(app: *App, ex: *Exchange) anyerror!void {
     const user_id = try app.requireUser(ex);
     const request = try ex.body(api.PasswordChange);
     try require(ex, account.checkPassword(request.new_password, "new_password"));
-    const row = try readRow(app, ex, user_id);
     // It checks a password, so a stolen session must not get unlimited guesses.
-    if (!app.rate_limit.allow(.password, row.username, ex.now_s)) {
+    if (!app.rate_limit.allowPasswordChange(user_id, ex.now_s)) {
         return ex.fail(.rate_limited, too_many, null);
     }
+    const row = try readRow(app, ex, user_id);
     if (row.password_hash) |stored| {
         const matches = request.current_password.len <= account.password_len_max and
             try password.verify(ex.arena, app.io, stored, request.current_password);

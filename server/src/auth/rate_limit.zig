@@ -40,6 +40,14 @@ pub const RateLimiter = struct {
         return true;
     }
 
+    /// Keyed on the id: a username can be changed to get a fresh window.
+    pub fn allowPasswordChange(limiter: *RateLimiter, user_id: u32, now_s: u32) bool {
+        var buffer: [10]u8 = undefined;
+        // Ten digits hold any u32.
+        const name = std.fmt.bufPrint(&buffer, "{d}", .{user_id}) catch unreachable;
+        return limiter.allow(.password, name, now_s);
+    }
+
     /// The key's live entry, or a fresh one in the stalest slot.
     fn slot(limiter: *RateLimiter, key: u64, now_s: u32) *Entry {
         var oldest = &limiter.entries[0];
@@ -77,6 +85,13 @@ test "a key gets ten attempts per window" {
     try std.testing.expect(!limiter.allow(.login, "mira", 100 + window_s - 1));
     try std.testing.expect(limiter.allow(.address, "mira", 100));
     try std.testing.expect(limiter.allow(.login, "mira", 100 + window_s));
+}
+
+test "password changes are counted per user id" {
+    var limiter = RateLimiter.init(std.testing.io);
+    for (0..attempts_max) |_| try std.testing.expect(limiter.allowPasswordChange(7, 1));
+    try std.testing.expect(!limiter.allowPasswordChange(7, 1));
+    try std.testing.expect(limiter.allowPasswordChange(8, 1));
 }
 
 test "a full table evicts the oldest key" {
