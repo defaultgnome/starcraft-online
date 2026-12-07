@@ -167,7 +167,7 @@ fn carapaceResolve(ctx: *Ctx, _: abilities.Use) Exec.Error!void {
     try ctx.attackModifiers(.{ .tough = 1 });
 }
 
-/// The card prints it in the Combat Phase. `attack_resolved` reports the primary target alone.
+/// The card prints it in the Combat Phase.
 fn clawsEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
     const attack = occasion.trigger.attack_resolved;
     if (occasion.owner != .unit or occasion.owner.unit != attack.unit) return false;
