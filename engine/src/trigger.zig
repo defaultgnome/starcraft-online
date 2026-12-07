@@ -171,6 +171,8 @@ pub const Trigger = union(TriggerKind) {
         /// The printed name, not a slot: a Model removed in an earlier window moves slots.
         weapon: []const u8,
         target: ids.UnitId,
+        /// `attack_declared`: the Units a Reaction could redirect it to.
+        redirectable: []const ids.UnitId = &.{},
     };
 
     pub const Damage = struct {

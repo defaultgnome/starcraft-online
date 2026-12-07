@@ -13,6 +13,7 @@ const trigger_file = @import("trigger.zig");
 const AbilityResolution = @import("abilities/ctx.zig").AbilityResolution;
 const Ctx = @import("abilities/ctx.zig").Ctx;
 const Exec = @import("exec.zig").Exec;
+const Modifiers = @import("attack/sequence.zig").Modifiers;
 const Question = @import("rules/characteristics.zig").Question;
 const Reader = @import("abilities/reader.zig").Reader;
 const Rejection = @import("rejection.zig").Rejection;
@@ -68,6 +69,16 @@ pub const Ability = struct {
     /// A passive's answers about its owner, and the meaning of any Effect whose `source` is this
     /// ability, on whatever Unit carries it.
     answer: ?*const fn (reader: *const Reader, holder: Holder, question: *Question) void = null,
+    /// A Reaction that redirects a declared Ranged Attack to its Unit; `Trigger.Attack` names
+    /// the Units it could.
+    redirects: bool = false,
+    /// An Effect of this source takes over a declared Ranged Attack: what it changes about the
+    /// attack, or null where `carrier` does not take it (`attack/intercept.zig`).
+    intercept: ?*const fn (
+        reader: *const Reader,
+        carrier: ids.UnitId,
+        attack: Trigger.Attack,
+    ) ?Modifiers = null,
     /// A passive or Effect that also answers about Units other than its own.
     aura: bool = false,
     /// A variable cost: the resources this use pays. Null is the printed cost.

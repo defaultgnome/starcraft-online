@@ -26,6 +26,28 @@ pub const Spent = struct {
         target: ids.UnitId,
     };
 
+    /// `apply`, leaving out the sources spent since the attacker had the Effects `before`.
+    pub fn applyUnspent(
+        spent: Spent,
+        exec: *Exec,
+        before: []const effect.Effect,
+    ) Exec.Error!void {
+        for (spent.spends, 0..) |entry, index| {
+            const source = entry.spend.source;
+            const held = exec.view().findUnit(spent.attacker).?.effects;
+            if (countOf(held, source) != countOf(before, source)) continue;
+            var one = spent;
+            one.spends = spent.spends[index..][0..1];
+            try one.apply(exec);
+        }
+    }
+
+    fn countOf(effects: []const effect.Effect, source: data.AbilityId) usize {
+        var count: usize = 0;
+        for (effects) |held| count += @intFromBool(held.source == source);
+        return count;
+    }
+
     /// Read `kept` first: this takes the grants from the Unit.
     pub fn apply(spent: Spent, exec: *Exec) Exec.Error!void {
         for (spent.spends) |entry| {

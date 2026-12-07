@@ -265,7 +265,9 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   NON-LETHAL DAMAGE (3). (since v2026_12)
 - R-117: How long does Hierarch's Stand redirect? → To the End of the Activation: later Ranged
   Attacks on a friend within 8" where Artanis is a valid target are redirected without another
-  Reaction. (since v2026_12)
+  Reaction. An INSTANT attack cannot be redirected, since no Reaction or taking over answers it,
+  nor can an attack be redirected to a Unit it would be INSTANT against.
+  (since v2026_12)
 - R-118: What is Ancillary Carapace's "first Armour Roll of each Activation"? → Once per Activation
   of either player; outside Activations once per Phase. (since v2026_12)
 - R-119: Which abilities trigger Feedback, "excluding abilities granted by a Tactical or Faction
