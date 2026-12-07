@@ -51,6 +51,8 @@ pub fn useWith(
     if (turnRefusal(view, used.unit)) |refused| return refused;
     const written = lookup(used.ability);
     if (!written.implemented) return .ability_not_implemented;
+    // As above: a path nothing reads is not logged.
+    if (used.path != null and !written.takes_path) return .not_implemented;
     if (targetsRefusal(view, player, used.targets)) |refused| return refused;
     const used_card = switch (used.owner) {
         .card => |index| index,

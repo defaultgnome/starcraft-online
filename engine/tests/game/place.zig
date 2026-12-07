@@ -291,3 +291,34 @@ test "RESPAWN returns no more than the Unit started with" {
     try running.ctx.respawn(brood, 3);
     try expectEqual(12, unitOf(&s, brood).models.len);
 }
+
+test "R-095 a PLACED carrier drops the Marker under its first Model, whichever leads" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const zealots = try put(&s, 0, .zealot, &.{ at(1000, 1000), at(1000, 1150) });
+    try carry(&s, zealots);
+    var running: Running = undefined;
+    running.init(&s);
+    const path: engine.LeaderPath = .{ .leader = 1, .to = at(1500, 1150) };
+    try expectEqual(null, try running.ctx.place(zealots, path, 600, .{}));
+    try expectDroppedAt(&s, zealots, at(1000, 1000));
+}
+
+test "RESPAWN stops when the battlefield holds all the Models it can" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const brood = try zerglings(&s, 7);
+    // 7 and 42 times 12 are 511 of the 512.
+    for (0..42) |unit| {
+        var positions: [12]Point = undefined;
+        for (&positions, 0..) |*position, model| {
+            const index: i32 = @intCast(unit * 12 + model);
+            position.* = at(200 + @mod(index, 40) * 100, 1500 + @divTrunc(index, 40) * 100);
+        }
+        _ = try put(&s, 0, .zergling, &positions);
+    }
+    var running: Running = undefined;
+    running.init(&s);
+    try running.ctx.respawn(brood, 2);
+    try expectEqual(8, unitOf(&s, brood).models.len);
+}

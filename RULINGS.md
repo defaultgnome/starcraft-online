@@ -296,3 +296,6 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   Reaction is used without being named, so a target that needs one is otherwise refused, as is a
   command naming one the Unit cannot use now. An attack that names none leaves the player free to
   react. (since v2026_12)
+- R-133: Where do RESPAWNED Models go, and who chooses? → The engine: each goes in the first
+  legal spot in Base-to-Base contact, trying the Unit's Models in order. The player names none.
+  (since v2026_12)

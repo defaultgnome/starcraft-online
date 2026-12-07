@@ -2,6 +2,8 @@
 //! Effects and Activation, drops a carried Artefact (R-110) and leaves SIEGE MODE (Part 11).
 //! The tokens it made go, unless STAY IN PLAY.
 
+const std = @import("std");
+const assert = std.debug.assert;
 const data = @import("data");
 const artefact_hunt = @import("../missions/artefact_hunt.zig");
 const ids = @import("../ids.zig");
@@ -14,9 +16,12 @@ const Reader = @import("reader.zig").Reader;
 pub fn returnToReserves(ctx: *Ctx, unit: ids.UnitId) Exec.Error!void {
     const found = ctx.exec.view().findUnit(unit) orelse return;
     if (!found.onBattlefield() or isBiologicalStructure(&ctx.reader, unit)) return;
+    assert(found.models.len > 0);
     try artefact_hunt.drop(ctx.exec, unit, found.models[0].position);
     try statuses.remove(ctx.exec, unit, .siege_mode);
     try ctx.exec.emit(.{ .unit_returned_to_reserves = .{ .unit = unit } });
+    const back = ctx.exec.view().findUnit(unit).?;
+    assert(!back.onBattlefield() and back.carrying_marker == null);
     // Each event replaces the slice; the one walked stays as it was.
     for (ctx.exec.view().tokens) |token| {
         if (token.from_unit != unit or token.stay_in_play) continue;

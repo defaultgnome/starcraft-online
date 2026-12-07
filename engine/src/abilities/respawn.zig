@@ -1,7 +1,9 @@
 //! RESPAWN (Part 11): destroyed Models return to their Unit, each in Base-to-Base contact with
 //! one of its Models and outside every enemy's Engagement Range. The engine picks the spot: the
-//! first legal one around the Unit's Models in order.
+//! first legal one around the Unit's Models in order (R-133).
 
+const std = @import("std");
+const assert = std.debug.assert;
 const content = @import("../content.zig");
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
@@ -15,12 +17,15 @@ const contact_spots = geometry.contact_spots;
 const Circle = geometry.Circle;
 const Point = geometry.Point;
 
+const log = std.log.scoped(.abilities);
+
 /// Up to `count` Models return: no more than the Unit started with, none into a higher Supply
 /// bracket, and none that has no legal spot.
 pub fn respawn(ctx: *Ctx, unit: ids.UnitId, count: u8) Exec.Error!void {
     const exec = ctx.exec;
     const found = exec.view().findUnit(unit) orelse return;
     if (!found.onBattlefield()) return;
+    assert(found.models.len > 0);
     const profile = content.unitProfile(exec.view().rules_version, found.profile);
     const supply_max = lists.bracketSupply(profile, @intCast(found.models.len));
     // As `apply` bounds it, for a Unit that names no starting count.
@@ -32,12 +37,16 @@ pub fn respawn(ctx: *Ctx, unit: ids.UnitId, count: u8) Exec.Error!void {
         if (models >= @min(starting, geometry.limits.unit_model_count_max)) return;
         if (lists.bracketSupply(profile, models + 1) > supply_max) return;
         // Soft limit: a full board takes no more.
-        if (modelsOnBoard(exec) >= geometry.limits.board_model_count_max) return;
+        if (modelsOnBoard(exec) >= geometry.limits.board_model_count_max) {
+            log.warn("Unit {d}: no room for a RESPAWNED Model on the battlefield", .{unit});
+            return;
+        }
         const spot = try freeSpot(exec, now) orelse return;
         var model = now.models[0];
         model.position = spot;
         model.damage = 0;
         try exec.emit(.{ .model_returned = .{ .unit = unit, .model = model } });
+        assert(exec.view().findUnit(unit).?.models.len == models + 1);
         try removeGrass(exec, .{ .centre = spot, .radius = model.base.circle.radius });
     }
 }

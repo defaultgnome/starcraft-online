@@ -191,7 +191,8 @@ pub fn placeAll(exec: *Exec, staged: *const Staged, request: Request) Exec.Error
         try emitDeploy(exec, staged, request.path, spots);
     } else {
         if (staged.set_directly) {
-            try artefact_hunt.drop(exec, staged.unit.id, staged.start());
+            // R-095: under its first Model, whichever leads.
+            try artefact_hunt.drop(exec, staged.unit.id, staged.unit.models[0].position);
         }
         try emitMove(exec, staged, request.path, spots);
     }

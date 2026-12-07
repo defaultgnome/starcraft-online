@@ -2,6 +2,7 @@
 //! `todo` marks an ability not written yet.
 
 const std = @import("std");
+const activation = @import("../../flow/activation.zig");
 const data = @import("data");
 const abilities = @import("../../abilities.zig");
 const ids = @import("../../ids.zig");
@@ -61,6 +62,8 @@ pub const field_repair: Ability = .{
 };
 pub const go_go_go: Ability = .{
     .kind = .active,
+    .open_aim = true,
+    .takes_path = true,
     .check = goGoGoCheck,
     .resolve = goGoGoResolve,
 };
@@ -194,7 +197,7 @@ fn goGoGoCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
 }
 
 fn goGoGoResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
-    _ = try ctx.performMove(use.acting_unit.?, use.path.?, go_go_go_distance);
+    try activation.extraMove(ctx, use.acting_unit.?, use.path.?, go_go_go_distance);
 }
 
 fn fieldRepairCheck(reader: *const Reader, use: abilities.Use) ?Rejection {

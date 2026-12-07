@@ -3,6 +3,7 @@
 //! crushed, and BURROWED stays. A carried Artefact is dropped first (R-110).
 
 const std = @import("std");
+const assert = std.debug.assert;
 const Battlefield = @import("../battlefield.zig").Battlefield;
 const command = @import("../command.zig");
 const followers = @import("../actions/followers.zig");
@@ -35,6 +36,7 @@ pub fn place(
 ) Exec.Error!?Rejection {
     if (problem(ctx.exec, unit, path)) |why| return refuse(ctx, why);
     const found = ctx.exec.view().findUnit(unit).?;
+    assert(found.onBattlefield() and path.leader < found.models.len);
     const from = reader_file.circleOf(found.models[path.leader]);
     const to: geometry.Circle = .{ .centre = path.to, .radius = from.radius };
     const reach = std.math.clamp(distance, 0, geometry.limits.distance_query_max);
@@ -66,6 +68,7 @@ pub fn setAtToken(ctx: *Ctx, unit: ids.UnitId, token: u16) Exec.Error!?Rejection
     const staged = try followers.stageSet(ctx.exec, unit, path.leader, token);
     if (try setDown(ctx.exec, &staged, path, spared)) |why| return refuse(ctx, why);
     try ctx.removeToken(token);
+    for (ctx.exec.view().tokens) |held| assert(held.id != token);
     return null;
 }
 
@@ -130,6 +133,7 @@ fn setDown(
     path: command.LeaderPath,
     spared: []const ids.UnitId,
 ) Exec.Error!?Rejection {
+    assert(staged.set_directly and path.waypoints.len == 0);
     const rule: movement_rules.EndRule = if (spared.len > 0) .{ .charge = spared } else .move;
     if (!movement_rules.modelEndpointLegal(&staged.obstacles, rule, path.to)) return .end_illegal;
     const line = try exec.arena.dupe(Point, &.{ staged.start(), path.to });

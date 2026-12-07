@@ -2,6 +2,7 @@
 //! `todo` marks an ability not written yet.
 
 const std = @import("std");
+const activation = @import("../../flow/activation.zig");
 const abilities = @import("../../abilities.zig");
 const geometry = @import("../../geometry.zig");
 const ids = @import("../../ids.zig");
@@ -38,6 +39,8 @@ pub const fury_of_the_nerazim: Ability = .{ .kind = .passive, .answer = furyOfTh
 pub const fury_unyielding: Ability = .{ .kind = .passive, .answer = furyUnyieldingAnswer };
 pub const leg_enhancements: Ability = .{
     .kind = .active,
+    .open_aim = true,
+    .takes_path = true,
     .check = legEnhancementsCheck,
     .resolve = legEnhancementsResolve,
 };
@@ -108,7 +111,7 @@ fn legEnhancementsCheck(_: *const Reader, use: abilities.Use) ?Rejection {
 }
 
 fn legEnhancementsResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
-    _ = try ctx.performMove(use.acting_unit.?, use.path.?, leg_enhancements_distance);
+    try activation.extraMove(ctx, use.acting_unit.?, use.path.?, leg_enhancements_distance);
 }
 
 fn precognitionAnswer(_: *const Reader, holder: abilities.Holder, question: *Question) void {
