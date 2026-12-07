@@ -32,9 +32,9 @@ const actions: Action[] = [
   { label: "Show data", fixed_key: () => (isPhone() ? "Hold" : "Right click") },
   { label: "Open ruler", action: "ruler", pinned: true },
   { label: "Show line of sight", action: "line_of_sight", pinned: true },
-  { label: "Show grid", action: "grid", pinned: true },
+  { label: "Show grid", action: "grid" },
   { label: "Show effects bubble", action: "effects", pinned: false },
-  { label: "Show zones", action: "zones", pinned: true },
+  { label: "Show zones", action: "zones" },
 ];
 
 const columns = [
@@ -114,7 +114,11 @@ function KeyButton(props: { label: string; action: keyof SettingsControls }) {
       type="button"
       class="kbd max-md:!h-11"
       aria-label={`Rebind ${props.label}, now ${key()}`}
-      onClick={() => setListening(true)}
+      onClick={(event) => {
+        // Safari does not focus a clicked button, and the key press needs the focus.
+        event.currentTarget.focus();
+        setListening(true);
+      }}
       onKeyDown={capture}
       onBlur={() => setListening(false)}
     >

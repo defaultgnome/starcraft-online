@@ -24,9 +24,8 @@ export default function Settings() {
   return (
     <>
       <Show when={isPhone()}>
-        {/* The phone design has its own bar in place of the app header. */}
-        <style>{".top:not(.settings-top){display:none!important}"}</style>
-        <header class="top m settings-top !sticky top-0 z-10">
+        {/* The shell leaves its header out here: the phone design has this bar instead. */}
+        <header class="top m !sticky top-0 z-10">
           <IconButton icon="back" label="Back" onClick={() => navigate(paths.profile())} />
           <h1 class="h2 flex-1 text-center">Settings</h1>
           <span class="w-11" />
