@@ -9,6 +9,7 @@ const RulesVersion = @import("rules_version.zig").RulesVersion;
 pub const AbilityLimits = struct {
     reaction: bool = false,
     once_per_game: bool = false,
+    repeatable: bool = false,
 };
 
 pub fn of(version: RulesVersion, id: data.AbilityId) AbilityLimits {
@@ -41,27 +42,35 @@ fn build(version: RulesVersion) [id_count]AbilityLimits {
 }
 
 const once_per_game = "once per game";
+const repeatable = "repeatable";
 
-/// The cards write "Once per Game." first; there is no data field for it yet.
+/// The cards write "Once per Game." and "REPEATABLE." first; there are no data fields for them
+/// yet.
 fn note(limits: *[id_count]AbilityLimits, ability: data.AbilityText) void {
     const entry = &limits[@backingInt(ability.id)];
     if (ability.kind == .reaction) entry.reaction = true;
     // Only ever run at compile time, so this stops the build.
-    if (misplacesOncePerGame(ability.text)) {
+    if (misplaces(ability.text, once_per_game)) {
         @panic("\"Once per Game\" must come first: " ++ @tagName(ability.id));
     }
+    if (misplaces(ability.text, repeatable)) {
+        @panic("\"REPEATABLE\" must come first: " ++ @tagName(ability.id));
+    }
     if (std.ascii.startsWithIgnoreCase(ability.text, once_per_game)) entry.once_per_game = true;
+    if (std.ascii.startsWithIgnoreCase(ability.text, repeatable)) entry.repeatable = true;
 }
 
-fn misplacesOncePerGame(text: []const u8) bool {
-    const at = std.ascii.findIgnoreCase(text, once_per_game) orelse return false;
+fn misplaces(text: []const u8, limit: []const u8) bool {
+    const at = std.ascii.findIgnoreCase(text, limit) orelse return false;
     return at != 0;
 }
 
 test "a limit printed anywhere but first is caught" {
-    try std.testing.expect(!misplacesOncePerGame("Once Per Game. Do it."));
-    try std.testing.expect(!misplacesOncePerGame("Once per Round. Do it."));
-    try std.testing.expect(misplacesOncePerGame("Do it. Once per game."));
+    try std.testing.expect(!misplaces("Once Per Game. Do it.", once_per_game));
+    try std.testing.expect(!misplaces("Once per Round. Do it.", once_per_game));
+    try std.testing.expect(misplaces("Do it. Once per game.", once_per_game));
+    try std.testing.expect(!misplaces("REPEATABLE. Do it.", repeatable));
+    try std.testing.expect(misplaces("Do it. REPEATABLE.", repeatable));
 }
 
 test "limits come from the card text" {
@@ -69,4 +78,6 @@ test "limits come from the card text" {
     try std.testing.expect(of(.current, .concussive_shells).reaction);
     try std.testing.expect(!of(.current, .stimpack).once_per_game);
     try std.testing.expect(!of(.current, .stimpack).reaction);
+    try std.testing.expect(of(.current, .orders).repeatable);
+    try std.testing.expect(!of(.current, .stimpack).repeatable);
 }

@@ -15,7 +15,8 @@ const Reader = @import("reader.zig").Reader;
 const Rejection = @import("../rejection.zig").Rejection;
 const RulesVersion = @import("../rules_version.zig").RulesVersion;
 const State = @import("../state.zig").State;
-const Token = @import("../token.zig").Token;
+const token_file = @import("../token.zig");
+const Token = token_file.Token;
 const Trigger = @import("../trigger.zig").Trigger;
 
 pub const Ctx = struct {
@@ -24,6 +25,8 @@ pub const Ctx = struct {
     /// Whose ability is running, and which.
     player: ids.PlayerId,
     ability: data.AbilityId,
+    /// The use being resolved, for `choose`; null when a trigger runs an ability's `on`.
+    use: ?abilities.Use = null,
 
     pub const Choice = struct {
         player: ids.PlayerId,
@@ -76,32 +79,36 @@ pub const Ctx = struct {
         return ctx.exec.rollD6(count, ctx.player, .ability, null);
     }
 
-    /// "Counts as activated this Phase."
+    /// "Counts as activated this Phase" (R-055).
     pub fn markActivated(ctx: *Ctx, unit: ids.UnitId) Exec.Error!void {
-        _ = ctx;
-        _ = unit;
-        @panic("not written yet");
+        if (ctx.reader.activatedThisPhase(unit)) return;
+        const phase = ctx.exec.view().phase;
+        try ctx.exec.emit(.{ .activation_marked = .{ .unit = unit, .phase = phase } });
     }
 
-    /// "Remove its Activation Marker."
+    /// "Remove its Activation Marker" (R-055).
     pub fn clearActivation(ctx: *Ctx, unit: ids.UnitId) Exec.Error!void {
-        _ = ctx;
-        _ = unit;
-        @panic("not written yet");
+        if (ctx.reader.unit(unit).activated_in == null) return;
+        try ctx.exec.emit(.{ .activation_cleared = .{ .unit = unit } });
     }
 
+    /// Removes no Model; it can end SHIELDED (R-078).
     pub fn nonLethalDamage(ctx: *Ctx, unit: ids.UnitId, amount: u16) Exec.Error!void {
-        _ = ctx;
-        _ = unit;
-        _ = amount;
-        @panic("not written yet");
+        if (amount == 0) return;
+        try ctx.exec.emit(.{ .damage_added = .{
+            .unit = unit,
+            .amount = amount,
+            .non_lethal = true,
+        } });
+        const shield = ctx.reader.profile(unit).shield orelse return;
+        if (ctx.reader.unit(unit).damage > shield) try ctx.removeStatus(unit, .shielded);
     }
 
+    /// HEAL never restores SHIELDED.
     pub fn heal(ctx: *Ctx, unit: ids.UnitId, amount: u16) Exec.Error!void {
-        _ = ctx;
-        _ = unit;
-        _ = amount;
-        @panic("not written yet");
+        const healed = @min(amount, ctx.reader.unit(unit).damage);
+        if (healed == 0) return;
+        try ctx.exec.emit(.{ .damage_removed = .{ .unit = unit, .amount = healed } });
     }
 
     /// Of the attack waiting on this Reaction.
@@ -125,32 +132,47 @@ pub const Ctx = struct {
         @panic("not written yet");
     }
 
-    /// Asks a player; the ability's `resume_` gets the answer.
+    /// Asks a player; the ability's `resume_` gets the answer. Only while an ability is being
+    /// used or resumed, and only a `.generic` Choice: `step` routes the other kinds elsewhere.
     pub fn choose(ctx: *Ctx, asked: Choice) Exec.Error!void {
-        // No compile-time check can see this call, so an ability that cannot be answered stops
-        // the first test that reaches it.
-        std.debug.assert(abilities.ability(ctx.ability).resume_ != null);
-        _ = asked;
-        @panic("not written yet");
+        std.debug.assert(asked.kind == .generic);
+        std.debug.assert(asked.default < asked.option_count);
+        const use = ctx.use.?;
+        try ctx.exec.pushResolution(.{ .ability = .{
+            .player = use.player,
+            .owner = use.owner,
+            .ability = use.ability,
+            .acting_unit = use.acting_unit,
+            .targets = use.targets,
+            .trigger = use.trigger,
+            .stage = asked.stage,
+        } });
+        try ctx.exec.pushDecision(.{ .choice = .{
+            .player = asked.player,
+            .option_count = asked.option_count,
+            .option_default = asked.default,
+            .kind = asked.kind,
+        } });
     }
 
+    /// Once locked, the marker stays where it is until the Phase ends.
     pub fn claimFirstPlayer(ctx: *Ctx, player: ids.PlayerId, locked: bool) Exec.Error!void {
-        _ = ctx;
-        _ = player;
-        _ = locked;
-        @panic("not written yet");
+        if (ctx.exec.view().first_player_locked) return;
+        try ctx.exec.emit(.{ .first_player_set = .{ .player = player, .locked = locked } });
     }
 
+    /// Past the soft limit of tokens in a game none is added, and nothing tells the player. No
+    /// written ability places one; one that does must refuse in its `check` at `tokens_max`.
     pub fn addToken(ctx: *Ctx, token: Token) Exec.Error!void {
-        _ = ctx;
-        _ = token;
-        @panic("not written yet");
+        if (ctx.exec.view().tokens.len >= token_file.tokens_max) return;
+        try ctx.exec.emit(.{ .token_added = token });
     }
 
     pub fn removeToken(ctx: *Ctx, id: u16) Exec.Error!void {
-        _ = ctx;
-        _ = id;
-        @panic("not written yet");
+        for (ctx.exec.view().tokens) |held| {
+            if (held.id != id) continue;
+            return ctx.exec.emit(.{ .token_removed = .{ .id = id } });
+        }
     }
 
     /// A Move Action that is not the Unit's Action (Go! Go! Go!).
@@ -216,6 +238,76 @@ const Fixture = struct {
         };
     }
 };
+
+test "R-055 an Activation Marker is set and cleared, each once" {
+    var fixture: Fixture = undefined;
+    try fixture.init();
+    defer fixture.arena.deinit();
+    var ctx = fixture.ctx();
+    try ctx.markActivated(1);
+    try ctx.markActivated(1);
+    try std.testing.expect(ctx.reader.activatedThisPhase(1));
+    try ctx.clearActivation(1);
+    try ctx.clearActivation(1);
+    try std.testing.expect(!ctx.reader.activatedThisPhase(1));
+    try std.testing.expectEqual(2, fixture.exec.events.items.len);
+}
+
+test "NON-LETHAL DAMAGE past the Shield ends SHIELDED, and HEAL does not restore it" {
+    var fixture: Fixture = undefined;
+    try fixture.init();
+    defer fixture.arena.deinit();
+    fixture.state.public.units = &.{
+        .{ .id = 1, .owner = 1, .profile = .zealot, .deployed = false, .models = &.{} },
+    };
+    var ctx = fixture.ctx();
+    const shield = ctx.reader.profile(1).shield.?;
+    try ctx.addStatus(1, .shielded);
+    try ctx.nonLethalDamage(1, shield);
+    try std.testing.expect(ctx.reader.hasStatus(1, .shielded));
+    try ctx.nonLethalDamage(1, 1);
+    try std.testing.expect(!ctx.reader.hasStatus(1, .shielded));
+    try ctx.heal(1, 200);
+    try std.testing.expectEqual(0, ctx.reader.unit(1).damage);
+    try std.testing.expect(!ctx.reader.hasStatus(1, .shielded));
+    const events = fixture.exec.events.items.len;
+    try ctx.heal(1, 1);
+    try ctx.nonLethalDamage(1, 0);
+    try std.testing.expectEqual(events, fixture.exec.events.items.len);
+}
+
+test "a locked First Player Marker cannot be claimed again" {
+    var fixture: Fixture = undefined;
+    try fixture.init();
+    defer fixture.arena.deinit();
+    var ctx = fixture.ctx();
+    try ctx.claimFirstPlayer(1, true);
+    try ctx.claimFirstPlayer(0, false);
+    try std.testing.expectEqual(1, fixture.state.public.first_player);
+    try std.testing.expect(fixture.state.public.first_player_locked);
+}
+
+test "tokens are added up to the limit and removed once" {
+    var fixture: Fixture = undefined;
+    try fixture.init();
+    defer fixture.arena.deinit();
+    var ctx = fixture.ctx();
+    var token: Token = .{
+        .id = 0,
+        .kind = .faction_indicator,
+        .owner = 1,
+        .from_unit = null,
+        .circle = .{ .centre = .{ .x = 100, .y = 100 }, .radius = 50 },
+    };
+    for (0..token_file.tokens_max + 1) |id| {
+        token.id = @intCast(id);
+        try ctx.addToken(token);
+    }
+    try std.testing.expectEqual(token_file.tokens_max, fixture.state.public.tokens.len);
+    try ctx.removeToken(0);
+    try ctx.removeToken(0);
+    try std.testing.expectEqual(token_file.tokens_max - 1, fixture.state.public.tokens.len);
+}
 
 test "every method of Ctx compiles" {
     std.testing.refAllDecls(Ctx);
