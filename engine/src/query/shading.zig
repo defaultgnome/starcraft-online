@@ -38,7 +38,7 @@ pub const Shading = struct {
 pub fn moveReach(arena: Allocator, view: *const GameView, reach: Reach) movement.Error!Shading {
     const board = try scene.load(arena, view);
     const leader = try movement.leadingModel(arena, view, board, reach.unit, reach.leader);
-    const distance = try movement.distanceOf(leader.unit, reach.distance);
+    const distance = try movement.distanceOf(leader.rules_version, leader.unit, reach.distance);
     if (distance > shading_distance_max) return error.DistanceTooLong;
     const found = try geometry.reach.reachFrom(arena, &leader.obstacles, leader.start, distance);
     const span: i32 = @intCast(distance);

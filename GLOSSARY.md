@@ -102,8 +102,9 @@ Value added to the first Model's HP; lost under the FAQ conditions (SHIELDED Sta
 _Avoid_: barrier
 
 **Damage**:
-What reduces HP; Damage on a Unit is its Total Damage. Zig events say `wound_applied`.
-_Avoid_: wound (only in the event name), harm
+What removes Models. A Unit carries it as one pool, its Total Damage (the Damage Marker). Zig:
+`Unit.damage`, events `damage_added` and `damage_removed`.
+_Avoid_: wound (only in the unused `wound_applied` event), harm
 
 **Weapon**:
 One attack profile on a Unit Card: Phase, Range, Rate of Attack, Hit, Surge, Damage, keywords.
@@ -151,8 +152,9 @@ Zig: `Decision.activation`.
 _Avoid_: turn, go
 
 **Action**:
-What an activated Unit does: Deploy, Move, Disengage, Hold, Run, Ranged Attack, Charge,
-Close Ranks, Close Combat Attack. Zig: `ActionKind`, one `Command` each.
+What an activated Unit does: Deploy, Move, Disengage, Hold, Run, Ranged Attack, Charge, Close
+Combat Attack (Close Ranks is part of it) and the Mission's Sabotage and Gather. Zig:
+`ActionKind`; a Charge takes two Commands (`declare_charge`, `charge_move`).
 _Avoid_: order, move (Move is one specific Action)
 
 **Initiative**:
@@ -316,8 +318,26 @@ Zig: `lists.TableSettings`.
 _Avoid_: game options, rules settings
 
 **Destroyed**:
-A Unit whose last Model is removed; it never returns. Zig: absent models, not a flag.
+A Unit whose last Model is removed; it never returns. Zig: `Unit.destroyed`.
 _Avoid_: dead, killed
+
+**Status**:
+A named condition a Unit has or lacks: BURROWED, HIDDEN, SIEGE MODE, STATIONARY, SHIELDED,
+INFESTATION. Zig: `Statuses`, `StatusKind`.
+_Avoid_: state (that is the server's `State`), condition, flag
+
+**Effect**:
+A lasting change an ability leaves on a Unit, with its source and when it ends; the same source
+replaces. Zig: `Effect`.
+_Avoid_: modifier (one kind of Effect), aura
+
+**Token**:
+A marker an ability sets on the Battlefield, such as a Faction Indicator. Zig: `Token`.
+_Avoid_: marker (that is a Mission Marker), counter
+
+**Trigger**:
+A moment an ability may react to, such as a declared Charge. Zig: `Trigger`, `TriggerKind`.
+_Avoid_: hook, event (that is an `Event`)
 
 ### Engine
 
@@ -378,8 +398,12 @@ The stack of pending Decisions; the top names who acts next. Zig: `Decision`,
 _Avoid_: turn state, queue
 
 **Decision**:
-One of activation, reaction_window, choice (carries a default), draft_pick.
+One of activation, reaction_window, choice, draft_pick, unit_turn, charge_move, casualties.
 _Avoid_: prompt, turn
+
+**Resolution**:
+A half-done sequence or ability waiting on a Decision; server only. Zig: `Resolution`.
+_Avoid_: continuation, pending action
 
 **Choice default**:
 The option the engine pre-selects for a Choice; a timeout resolves to it. Zig: `option_default`.
@@ -495,8 +519,6 @@ _Avoid_: recording
 
 ## Open questions
 
-- **Wound vs Damage.** The rules say Damage (Total Damage on a Unit); `Model.damage` and the
-  event `wound_applied` suggest per-Model wounds. Which is canonical?
 - **Phase vs Scoring & Cleanup.** The rulebook's Phase 4 is "Scoring & Cleanup"; Zig `.scoring`
   covers both. Rename to `.scoring_cleanup`, or keep?
 - **Unit vs Profile in code.** `Unit.profile` holds a `UnitProfileId` (a Unit Card). Settle

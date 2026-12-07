@@ -8,24 +8,16 @@ const ids = @import("ids.zig");
 const Command = @import("command.zig").Command;
 const Decision = @import("decision.zig").Decision;
 const Event = @import("event.zig").Event;
-const game_view = @import("game_view.zig");
-const GameView = game_view.GameView;
+const GameView = @import("game_view.zig").GameView;
+const applying = @import("apply.zig");
 const Rejection = @import("rejection.zig").Rejection;
 const RulesVersion = @import("rules_version.zig").RulesVersion;
 const Setup = @import("setup.zig").Setup;
 const State = @import("state.zig").State;
 
-/// Hard limit for the rules: reactions and choices nest only a few deep. `apply` still checks
-/// it, because in the browser its input comes from JavaScript.
-pub const decision_stack_depth_max = 16;
-
-/// Why `apply` refused an event. Only malformed input reaches these: a server applying its own
-/// events asserts they never happen.
-pub const ApplyError = Allocator.Error || error{
-    RoundOutOfRange,
-    DecisionStackFull,
-    DecisionStackEmpty,
-};
+pub const apply = applying.apply;
+pub const ApplyError = applying.ApplyError;
+pub const decision_stack_depth_max = applying.decision_stack_depth_max;
 
 pub const StepResult = union(enum) {
     accepted: []const Event,
@@ -54,6 +46,7 @@ pub fn newGame(arena: Allocator, setup: Setup, rules_version: RulesVersion, seed
             .map = setup.map,
             .units = setup.units,
             .decisions = decisions,
+            .roster = setup.roster,
         },
     };
 }
@@ -74,32 +67,6 @@ pub fn step(
     const top = state.public.decisionTop() orelse return .{ .rejected = .no_decision_pending };
     if (top.player() != player) return .{ .rejected = .not_your_decision };
     return .{ .rejected = .not_implemented };
-}
-
-/// Server and browser. Applies one event; a grown decision stack is allocated from `arena`.
-/// Validates instead of asserting: the browser passes views and events from JavaScript.
-pub fn apply(arena: Allocator, game: *GameView, event: Event) ApplyError!void {
-    switch (event) {
-        .phase_started => |started| {
-            if (started.round < 1) return error.RoundOutOfRange;
-            if (started.round > game_view.round_count_max) return error.RoundOutOfRange;
-            game.round = started.round;
-            game.phase = started.phase;
-        },
-        .decision_pushed => |decision| {
-            if (game.decisions.len >= decision_stack_depth_max) return error.DecisionStackFull;
-            const decisions = try arena.alloc(Decision, game.decisions.len + 1);
-            @memcpy(decisions[0..game.decisions.len], game.decisions);
-            decisions[game.decisions.len] = decision;
-            game.decisions = decisions;
-        },
-        .decision_resolved => {
-            if (game.decisions.len == 0) return error.DecisionStackEmpty;
-            game.decisions = game.decisions[0 .. game.decisions.len - 1];
-        },
-        // These events change nothing yet.
-        .unit_deployed, .model_moved, .dice_rolled, .wound_applied, .model_removed => {},
-    }
 }
 
 /// What `player` may see. Today the identity seam: nothing is redacted (ADR-0012). The view
@@ -135,40 +102,6 @@ test "step rejects the player who is not on top of the stack" {
     try std.testing.expectEqual(Rejection.not_your_decision, wrong.rejected);
     const right = step(arena.allocator(), &state, 0, command, prng.random());
     try std.testing.expectEqual(Rejection.not_implemented, right.rejected);
-}
-
-test "apply pushes and resolves decisions" {
-    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
-    defer arena.deinit();
-    var state = try newGame(arena.allocator(), test_setup, .current, 42);
-    const window: Decision = .{ .reaction_window = .{ .player = 1, .trigger_unit = 1 } };
-    try apply(arena.allocator(), &state.public, .{ .decision_pushed = window });
-    try std.testing.expectEqual(@as(ids.PlayerId, 1), state.public.decisionTop().?.player());
-    try apply(arena.allocator(), &state.public, .decision_resolved);
-    try std.testing.expectEqual(@as(usize, 1), state.public.decisions.len);
-    const started: Event = .{ .phase_started = .{ .round = 2, .phase = .assault } };
-    try apply(arena.allocator(), &state.public, started);
-    try std.testing.expectEqual(@as(u8, 2), state.public.round);
-}
-
-test "apply rejects events the view cannot take" {
-    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
-    defer arena.deinit();
-    var state = try newGame(arena.allocator(), test_setup, .current, 42);
-    const game = &state.public;
-    const round_zero: Event = .{ .phase_started = .{ .round = 0, .phase = .movement } };
-    try std.testing.expectError(error.RoundOutOfRange, apply(arena.allocator(), game, round_zero));
-    const round_six: Event = .{ .phase_started = .{ .round = 6, .phase = .movement } };
-    try std.testing.expectError(error.RoundOutOfRange, apply(arena.allocator(), game, round_six));
-
-    try apply(arena.allocator(), game, .decision_resolved);
-    const empty = apply(arena.allocator(), game, .decision_resolved);
-    try std.testing.expectError(error.DecisionStackEmpty, empty);
-
-    const push: Event = .{ .decision_pushed = .{ .activation = .{ .player = 0 } } };
-    for (0..decision_stack_depth_max) |_| try apply(arena.allocator(), game, push);
-    try std.testing.expectError(error.DecisionStackFull, apply(arena.allocator(), game, push));
-    try std.testing.expectEqual(@as(usize, decision_stack_depth_max), game.decisions.len);
 }
 
 test "view aliases the state" {
