@@ -47,6 +47,8 @@ pub const GameView = struct {
     next_activation: ?ids.UnitId = null,
     /// No new Unit takes an id below this: the id of a removed Unit is never reused.
     unit_id_next: ids.UnitId = 0,
+    /// No new token takes an id below this: the id of a removed token is never reused.
+    token_id_next: u16 = 0,
 
     pub const Stage = enum { draft, playing, ended };
     pub const Roster = enum { open, closed };

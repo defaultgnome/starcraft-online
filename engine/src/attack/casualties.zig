@@ -10,6 +10,7 @@ const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const reactions = @import("../reactions.zig");
 const supply = @import("../rules/supply.zig");
+const tokens = @import("../abilities/tokens.zig");
 const artefact_hunt = @import("../missions/artefact_hunt.zig");
 const Event = @import("../event.zig").Event;
 const Exec = @import("../exec.zig").Exec;
@@ -416,8 +417,8 @@ fn setDamage(exec: *Exec, id: ids.UnitId, damage: u16) Exec.Error!void {
     }
 }
 
-/// Rules 7.4: everything on a Destroyed Unit ends, and its tokens go unless STAY IN PLAY. What
-/// it put on other Units stays.
+/// Rules 7.4: everything on a Destroyed Unit ends, and its tokens go unless STAY IN PLAY or kept
+/// by their text. What it put on other Units stays.
 fn endAll(exec: *Exec, id: ids.UnitId) Exec.Error!void {
     // Each event replaces the slice a loop walks; the one walked stays as it was.
     for (exec.view().findUnit(id).?.effects) |held| {
@@ -432,7 +433,7 @@ fn endAll(exec: *Exec, id: ids.UnitId) Exec.Error!void {
         try exec.emit(.{ .status_changed = .{ .unit = id, .status = kind, .on = false } });
     }
     for (exec.view().tokens) |token| {
-        if (token.from_unit != id or token.stay_in_play) continue;
+        if (token.from_unit != id or !tokens.removedWithMaker(token)) continue;
         try exec.emit(.{ .token_removed = .{ .id = token.id } });
     }
 }
