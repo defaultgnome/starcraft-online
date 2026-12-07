@@ -8,6 +8,7 @@ const Point = geometry.Point;
 const Mover = geometry.obstacles.Mover;
 const Obstacles = geometry.obstacles.Obstacles;
 const paths = geometry.paths;
+const reach = geometry.reach;
 const traverse = geometry.traverse;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
@@ -117,8 +118,6 @@ test "a Flying path is straight over everything" {
     try expectEqual(600, try shortest(&s, raven, at(1000, 1000), at(1000, 1600), 600));
     try expectEqual(null, try shortest(&s, raven, at(1000, 1000), at(1000, 1600), 599));
 }
-
-const reach = geometry.reach;
 
 test "R-033 P11 a Deploy is measured from the Entry Edge, onto a platform that touches it" {
     var s = Scenario.init(5400, 3600);
@@ -243,6 +242,39 @@ test "on scattered boards every shortest path walks, and reach gives its length"
         }
     }
     try expect(found_count > 100);
+}
+
+/// A passage of the given width between two long walls, entered and left at a slant.
+fn throughPassage(mover: Mover, width: i32) !?u32 {
+    var s = Scenario.init(2000, 2000);
+    _ = s.rectangle(.wall, 2, 0, 600, 800, 1000);
+    _ = s.rectangle(.wall, 2, 800 + width, 600, 2000, 1000);
+    return shortest(&s, mover, at(400, 300), at(1200, 1300), 2000);
+}
+
+test "R-028 a passage just as wide as the Base or the Gap Clearance is found" {
+    for ([_]i32{ 126, 127, 128, 129, 130 }) |width| {
+        try expectLength(1400, 1520, try throughPassage(marine, width));
+    }
+    for ([_]i32{ 100, 101, 102, 103 }) |width| {
+        try expectLength(1400, 1520, try throughPassage(zergling, width));
+    }
+    try expectEqual(null, try throughPassage(marine, 125));
+}
+
+test "a passage as wide as the Base between a wall and the battlefield's side is found" {
+    var s = Scenario.init(2000, 2000);
+    _ = s.rectangle(.wall, 2, 126, 600, 2000, 1000);
+    try expectLength(1460, 1540, try shortest(&s, marine, at(500, 300), at(500, 1300), 3000));
+}
+
+test "an access point just wide enough is found from a slant" {
+    for ([_]i32{ 126, 127, 128, 130 }) |width| {
+        var s = Scenario.init(2000, 2000);
+        const high = s.rectangle(.platform, 3, 600, 200, 1400, 800);
+        s.accessPoint(high, at(900, 800), at(900 + width, 800));
+        try expectLength(860, 950, try shortest(&s, marine, at(600, 1100), at(700, 500), 2000));
+    }
 }
 
 test "TC a board too crowded to search is refused" {

@@ -21,17 +21,6 @@ pub const Reach = struct {
     candidates: []Candidate,
 };
 
-const Candidate = struct {
-    /// The length of the way through the node.
-    length: u32,
-    node: u32,
-
-    fn shorter(_: void, a: Candidate, b: Candidate) bool {
-        if (a.length != b.length) return a.length < b.length;
-        return a.node < b.node;
-    }
-};
-
 /// `obstacles` and its board must outlive the result.
 pub fn reachFrom(
     arena: Allocator,
@@ -68,6 +57,17 @@ pub fn reachDistance(reach: *const Reach, end: Point) ?u32 {
     }
     return null;
 }
+
+const Candidate = struct {
+    /// The length of the way through the node.
+    length: u32,
+    node: u32,
+
+    fn shorter(_: void, a: Candidate, b: Candidate) bool {
+        if (a.length != b.length) return a.length < b.length;
+        return a.node < b.node;
+    }
+};
 
 /// The nodes a last leg to `end` could start from, the shortest way first.
 fn candidatesTo(reach: *const Reach, end: Point) []const Candidate {

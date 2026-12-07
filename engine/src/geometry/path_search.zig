@@ -17,7 +17,8 @@ const Segment = shapes.Segment;
 const Source = path_nodes.Source;
 const Error = path_nodes.Error;
 
-/// Lengths round down leg by leg, so a path within budget may reach this much further.
+/// In 1/100 inch: lengths round down by under 1 a leg, so a path within the budget may reach
+/// this much further. A soft limit on legs: a longer chain only loses ends at the budget's rim.
 const rounding_slack = 64;
 
 pub const unreached = std.math.maxInt(u32);

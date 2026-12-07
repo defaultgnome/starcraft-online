@@ -1,5 +1,5 @@
 //! Where a shortest path may turn: the corners of the solid shapes grown by the Base's radius,
-//! and points along the access points (ADR-0010).
+//! points along and either side of the access points, and the tight spots (ADR-0010).
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -11,14 +11,16 @@ const obstacle_types = @import("obstacles.zig");
 const polygon = @import("polygon.zig");
 const shapes = @import("shapes.zig");
 const terrain_rules = @import("terrain.zig");
+const tight_spots = @import("tight_spots.zig");
 const traverse = @import("traverse.zig");
 const Obstacles = obstacle_types.Obstacles;
 const Point = shapes.Point;
 const Segment = shapes.Segment;
 
-/// The widest spacing of the nodes along an access point, in 1/100 inch.
+/// The widest spacing of the nodes along an access point, in 1/100 inch; wider on one long
+/// enough to need more than `portal_node_count_max`.
 const portal_node_spacing = 100;
-/// Vertices of a wall's or an edge's footprint grown by a circle, and the hull's work stack.
+/// Hard limit, in vertices: a footprint's corners, each grown into a 16-gon.
 const grown_vertex_count_max = 16 * limits.footprint_vertex_count_max;
 
 pub const Error = error{ OutOfMemory, TooComplex };
@@ -72,6 +74,7 @@ pub fn append(
     try collector.edges();
     try collector.models();
     try collector.portals();
+    for (try tight_spots.find(arena, obstacles)) |point| try collector.add(point);
 }
 
 const Collector = struct {
@@ -113,7 +116,8 @@ const Collector = struct {
         }
     }
 
-    /// Points along each usable access point, kept as far from its ends as a centre must be.
+    /// Points along each usable access point, kept as far from its ends as a centre must be,
+    /// and either side of the outermost ones: a slanting leg cannot enter a narrow one.
     fn portals(collector: *Collector) Error!void {
         const mover = collector.obstacles.mover;
         const half_gap = @divTrunc(obstacle_types.gapWidthMin(mover) + 1, 2);
@@ -130,7 +134,10 @@ const Collector = struct {
             var step: i32 = 0;
             while (step <= steps) : (step += 1) {
                 const along = inset + if (steps == 0) 0 else @divTrunc(span * step, steps);
-                try collector.add(between(s, along, length));
+                const point = between(s, along, length);
+                try collector.add(point);
+                if (step != 0 and step != steps) continue;
+                for (tight_spots.doorway(point, s, mover.radius)) |side| try collector.add(side);
             }
         }
     }
