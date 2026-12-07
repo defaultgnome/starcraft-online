@@ -16,6 +16,15 @@ pub const Viewpoint = struct {
     circle: shapes.Circle,
     size: u8,
     flying: bool,
+    /// Set when only this point, not the whole circle, says what it stands on (R-070). Distance
+    /// and sight lines still use the circle.
+    footing: ?shapes.Point = null,
+
+    /// What elevation is read from.
+    pub fn standingCircle(viewpoint: Viewpoint) shapes.Circle {
+        const point = viewpoint.footing orelse return viewpoint.circle;
+        return .{ .centre = point, .radius = 0 };
+    }
 };
 
 pub const Body = struct {

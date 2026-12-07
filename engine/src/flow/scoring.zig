@@ -120,9 +120,8 @@ fn contestsMarker(
     if (!unit.onBattlefield() or !unit.in_coherency or unit.statuses.burrowed) return false;
     if (scene.isFlying(reader.profile(unit.id))) return false;
     const marker = geometry.line_of_sight.markerViewpoint(position);
-    // R-070: what is under the centre alone, however far the disc reaches.
-    const under: geometry.Circle = .{ .centre = position, .radius = 0 };
-    const level = geometry.standing(board, under, false).elevation;
+    // R-070.
+    const level = geometry.standing(board, marker.standingCircle(), false).elevation;
     for (board.bodies) |body| {
         if (body.unit != unit.id) continue;
         const reach = contest_distance_hundredths;
