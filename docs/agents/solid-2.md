@@ -19,7 +19,7 @@ Solid 1. When an API looks unfamiliar, read the package README in `web/node_modu
 - Routes live in `web/src/router.ts`: `createRouter({ routes: [{ path, component }] })`. The
   instance is the provider; render it as `<Router>{(props) => props.children}</Router>`, where the
   render-prop child is the root layout.
-- `export const { paths } = Router` is a typed URL builder: `paths.dev.fixture`.
+- `export const { paths } = Router` is a typed URL builder: `paths.dev.game`.
 - Links are plain anchors: `<a href={paths.login}>`. Modifiers are attributes (`replace`,
   `noscroll`). Active state is CSS: `a[aria-current="page"]`, `a[data-active]`.
 

@@ -1,8 +1,6 @@
 // The design handoff's "UI states" sheet rebuilt from the kit, then the rest of the kit.
 import { For } from "solid-js";
 import { faction, setFaction } from "../theme";
-import { SvgDefs } from "../ui/SvgDefs";
-import { Toaster } from "../ui/Toaster";
 import { FACTION_NAMES, parseFaction } from "../ui/values";
 import { KitSheet } from "./gallery/KitSheet";
 import { StatesSheet } from "./gallery/StatesSheet";
@@ -13,8 +11,6 @@ export default function DevGallery() {
   if (asked !== null) setFaction(parseFaction(asked));
   return (
     <main class="flex flex-col gap-10 p-4 md:px-16 md:py-14">
-      <SvgDefs />
-      <Toaster />
       <header class="flex flex-wrap items-end justify-between gap-10">
         <div class="flex flex-col gap-2.5">
           <div class="eb text-[15px]">Theme language · v3 · {FACTION_NAMES[faction()]}</div>
