@@ -8,6 +8,7 @@ const Allocator = std.mem.Allocator;
 const ids = @import("ids.zig");
 const game = @import("game.zig");
 const query = @import("query.zig");
+const scene = @import("query/scene.zig");
 const lists = @import("lists.zig");
 const RulesVersion = @import("rules_version.zig").RulesVersion;
 const ActionKind = @import("action.zig").ActionKind;
@@ -250,8 +251,9 @@ fn applyInput(arena: Allocator, input: ApplyInput) game.ApplyError!GameView {
 fn legalActionsInput(
     arena: Allocator,
     input: LegalActionsInput,
-) game.ApplyError![]const ActionKind {
-    _ = arena;
+) RunError![]const ActionKind {
+    // `legalActions` expects a view that loads as a board.
+    _ = try scene.load(arena, &input.view);
     return query.legalActions(&input.view, input.unit);
 }
 

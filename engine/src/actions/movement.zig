@@ -11,6 +11,7 @@ const supply = @import("../rules/supply.zig");
 const activation = @import("../flow/activation.zig");
 const reactions = @import("../reactions.zig");
 const followers = @import("followers.zig");
+const casualties = @import("../attack/casualties.zig");
 const Command = @import("../command.zig").Command;
 const Exec = @import("../exec.zig").Exec;
 const Reader = @import("../abilities/reader.zig").Reader;
@@ -77,8 +78,9 @@ pub fn disengage(exec: *Exec, unit: ids.UnitId, path: Command.UnitPath) Exec.Err
     if (stays and !movement_rules.moveEndpointLegal(&staged.obstacles, path.to)) {
         if (try hasLegalEnd(exec, &staged, budget)) return .end_illegal;
         try followers.unburrow(exec, unit);
-        try followers.removeModels(exec, unit, &.{path.leader});
+        // Ended first: a Reaction to the removal may open a window over the Unit Turn.
         try activation.endActivation(exec, unit);
+        try casualties.destroy(exec, unit, &.{path.leader});
         return null;
     }
     if (try reposition(exec, &staged, path, .move, budget)) |rejection| return rejection;

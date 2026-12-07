@@ -100,6 +100,16 @@ const Game = struct {
         return id;
     }
 
+    /// The Unit Turn the activation flow has open while an Action runs.
+    fn activate(game: *Game, id: ids.UnitId) !void {
+        const player = game.unit(id).owner;
+        try game.apply(.{ .unit_activated = .{ .unit = id } });
+        try game.apply(.{ .decision_pushed = .{ .activation = .{ .player = player } } });
+        try game.apply(.{ .decision_pushed = .{
+            .unit_turn = .{ .player = player, .unit = id, .stage = .before_action },
+        } });
+    }
+
     fn unit(game: *Game, id: ids.UnitId) *const Unit {
         return game.state.public.findUnit(id).?;
     }
@@ -387,6 +397,7 @@ test "R-063 only a Leading Model with no way out may Disengage in place, and is 
     try expectRefused(&game, .end_illegal, try movement.disengage(&game.exec, free, stay));
 
     const boxed = try boxIn(&game);
+    try game.activate(boxed);
     const trapped: Command.UnitPath = .{ .unit = boxed, .to = at(63, 63) };
     try expectAccepted(try movement.disengage(&game.exec, boxed, trapped));
     try std.testing.expectEqual(7, game.unit(boxed).models.len);
@@ -414,6 +425,30 @@ test "a Disengaging Follower with no place out of Engagement Range is removed" {
     try std.testing.expectEqual(1, game.unit(marines).models.len);
     try std.testing.expectEqual(3, game.count(.model_removed));
     try std.testing.expectEqual(1, game.count(.supply_reduced));
+}
+
+test "a failed Disengage that destroys the Unit ends what was on it" {
+    var game: Game = undefined;
+    try game.init(.acropolis);
+    defer game.deinit();
+    const marine = try game.place(0, .marine, &.{at(63, 63)});
+    // A lone Marine moves 7 inches: enemies a Base apart close the corner off.
+    var wall: [8]Point = undefined;
+    for (&wall, 0..) |*point, index| {
+        point.* = at(275, 63 + @as(i32, @intCast(index)) * 130);
+    }
+    _ = try game.place(1, .marauder, &wall);
+    try game.apply(.{ .effect_added = .{ .unit = marine, .effect = .{
+        .source = .stimpack,
+        .kind = .{ .buff = .{ .characteristic = .hit_points, .amount = 1 } },
+    } } });
+    try game.activate(marine);
+    const stay: Command.UnitPath = .{ .unit = marine, .to = at(63, 63) };
+    try expectAccepted(try movement.disengage(&game.exec, marine, stay));
+    try std.testing.expect(game.unit(marine).destroyed);
+    try std.testing.expectEqual(0, game.unit(marine).effects.len);
+    try std.testing.expectEqual(.movement, game.unit(marine).activated_in.?);
+    try std.testing.expectEqual(1, game.state.public.decisionTop().?.activation.player);
 }
 
 test "worked example p17: Medics move up behind Marines without overlapping them" {

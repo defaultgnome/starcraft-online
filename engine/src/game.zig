@@ -84,7 +84,7 @@ test "step rejects the player who is not on top of the stack" {
     const wrong = try step(arena.allocator(), &state, 1, command);
     try std.testing.expectEqual(.not_your_decision, wrong.rejected);
     const right = try step(arena.allocator(), &state, 0, command);
-    try std.testing.expectEqual(.not_implemented, right.rejected);
+    try std.testing.expectEqual(.unit_in_reserves, right.rejected);
 }
 
 test "an Open Lists view aliases the state" {

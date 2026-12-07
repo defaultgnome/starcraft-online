@@ -3,15 +3,14 @@
 
 const std = @import("std");
 const assert = std.debug.assert;
+const casualties = @import("../attack/casualties.zig");
 const content = @import("../content.zig");
 const effect = @import("../effect.zig");
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const scene = @import("../query/scene.zig");
-const supply = @import("../rules/supply.zig");
 const Exec = @import("../exec.zig").Exec;
 const GameView = @import("../game_view.zig").GameView;
-const Reader = @import("../abilities/reader.zig").Reader;
 const Rejection = @import("../rejection.zig").Rejection;
 const Model = @import("../unit.zig").Model;
 const Unit = @import("../unit.zig").Unit;
@@ -117,25 +116,6 @@ pub fn placeAll(exec: *Exec, staged: *const Staged, request: Request) Exec.Error
         try emitMove(exec, staged, request.path, spots);
     }
     return .placed;
-}
-
-/// Removes Models of one Unit as casualties; `models` are indices, highest first.
-pub fn removeModels(exec: *Exec, id: ids.UnitId, models: []const ids.ModelIndex) Exec.Error!void {
-    if (models.len == 0) return;
-    const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
-    const supply_before = supply.currentSupply(&reader, id);
-    const owner = reader.owner(id);
-    for (models, 0..) |model, index| {
-        if (index > 0) assert(model < models[index - 1]);
-        // The Shield goes with Model 0 (R-078).
-        if (model == 0 and reader.unit(id).statuses.shielded) {
-            try setStatus(exec, id, .shielded, false);
-        }
-        try exec.emit(.{ .model_removed = .{ .unit = id, .model = model } });
-    }
-    const lost = supply_before -| supply.currentSupply(&reader, id);
-    if (lost == 0) return;
-    try exec.emit(.{ .supply_reduced = .{ .unit = id, .owner = owner, .amount = lost } });
 }
 
 /// Losing BURROWED also loses HIDDEN (Part 11).
@@ -287,17 +267,14 @@ fn emitMove(
         try exec.emit(.{ .model_moved = .{ .unit = id, .model = spot.model, .to = to } });
     }
     try removeGrass(exec, staged, path, spots);
-    // `spots` are by model index, so the removals go from the highest down.
     var lost: [geometry.limits.unit_model_count_max]ids.ModelIndex = undefined;
     var lost_count: usize = 0;
-    var index = spots.len;
-    while (index > 0) {
-        index -= 1;
-        if (spots[index].at != null) continue;
-        lost[lost_count] = spots[index].model;
+    for (spots) |spot| {
+        if (spot.at != null) continue;
+        lost[lost_count] = spot.model;
         lost_count += 1;
     }
-    try removeModels(exec, id, lost[0..lost_count]);
+    try casualties.destroy(exec, id, lost[0..lost_count]);
     try exec.emit(.{ .coherency_set = .{ .unit = id, .in_coherency = in_coherency } });
 }
 

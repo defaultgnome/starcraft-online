@@ -81,6 +81,9 @@ pub const Event = union(enum) {
     game_ended: game_view.GameResult,
     /// A Closed Lists Unit shown without being deployed, as the game ends.
     unit_revealed: Unit,
+    /// An Activation of a Unit that cannot be named yet (Closed Lists): what `unit_activated`
+    /// does, without the Unit.
+    activation_started: PlayerRef,
 
     pub const PhaseStarted = struct {
         round: u8,
