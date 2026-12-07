@@ -128,7 +128,7 @@ pub fn declareFrom(exec: *Exec, declared: Declared) Exec.Error!?Rejection {
     };
     try exec.emit(.{ .charge_declared = charge });
     try exec.pushResolution(.{ .charge = resolution });
-    try reactions.offer(exec, .{ .charge_declared = charge });
+    try notify.fire(exec, .{ .charge_declared = charge });
     return null;
 }
 
