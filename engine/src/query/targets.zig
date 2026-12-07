@@ -19,7 +19,7 @@ pub const TargetOption = targeting.TargetOption;
 /// The highest face of the Charge Roll.
 pub const charge_roll_max_inches = 6;
 /// Soft limit: dice one Charge Roll rolls (2D6 "use the higher", and one more, R-103). More
-/// asked for are not rolled.
+/// asked for are not rolled, and that is reported.
 pub const charge_dice_count_max = 4;
 const units_per_inch = 100;
 /// `unitWithin` takes a Base radius and the distance within `distance_query_max`.
@@ -49,7 +49,7 @@ pub fn chargeDistance(speed_inches: u8, roll: u8) u32 {
 }
 
 /// What the Unit's passives and Effects make of its Charge Roll: the dice, of which the highest
-/// counts, and the inches added to it.
+/// counts, and the inches added to it. The roll itself keeps to `charge_dice_count_max`.
 pub fn chargeRollWith(
     comptime lookup: abilities.Lookup,
     reader: *const Reader,
@@ -57,9 +57,7 @@ pub fn chargeRollWith(
 ) characteristics.ChargeRoll {
     var question: characteristics.Question = .{ .charge_roll = .{ .unit = unit } };
     characteristics.askWith(lookup, reader, unit, &question);
-    var asked = question.charge_roll;
-    asked.dice = std.math.clamp(asked.dice, 1, charge_dice_count_max);
-    return asked;
+    return question.charge_roll;
 }
 
 /// The enemy Units `unit` may declare a Charge against (rules 8.7.7): ground against ground, from

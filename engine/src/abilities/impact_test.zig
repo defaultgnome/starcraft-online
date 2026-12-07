@@ -8,6 +8,7 @@ const characteristics = @import("../rules/characteristics.zig");
 const ids = @import("../ids.zig");
 const impact = @import("impact.zig");
 const sequence = @import("../attack/sequence.zig");
+const Ctx = @import("ctx.zig").Ctx;
 const Effect = @import("../effect.zig").Effect;
 const Exec = @import("../exec.zig").Exec;
 const Reader = @import("reader.zig").Reader;
@@ -15,12 +16,18 @@ const State = @import("../state.zig").State;
 const Unit = @import("../unit.zig").Unit;
 const Model = @import("../unit.zig").Model;
 const expectEqual = std.testing.expectEqual;
+const Question = characteristics.Question;
 
 const charger = 1;
 const target = 2;
 
+/// Test-only stand-in for the Structure special ability, which no rule text defines yet (D15):
+/// an Effect whose carrier may not be targeted by any attack.
+const structure_flag: data.AbilityId = .commander;
+
 /// Three differently named +1 Modifiers to IMPACT Hit Rolls as Effects, My Life for Aiur as the
-/// upgrade, and Biological Structure on the target.
+/// upgrade, Biological Structure on the target, Charge as an Effect making 200 more dice per
+/// Model, and the Structure stand-in.
 fn impacting(id: data.AbilityId) abilities.Ability {
     return switch (id) {
         .adrenal_overload, .extended_claws, .malevolent_matriarch => .{
@@ -29,23 +36,35 @@ fn impacting(id: data.AbilityId) abilities.Ability {
         },
         .my_life_for_aiur => .{ .kind = .passive, .answer = addDie },
         .biological_structure => .{ .kind = .passive, .answer = immune },
+        .charge => .{ .kind = .active, .answer = addManyDice },
+        structure_flag => .{ .kind = .passive, .answer = untargetable },
         else => abilities.ability(id),
     };
 }
 
-fn addHitModifier(_: *const Reader, holder: abilities.Holder, question: *characteristics.Question) void {
+fn addHitModifier(_: *const Reader, holder: abilities.Holder, question: *Question) void {
     if (question.* != .impact or holder != .effect) return;
     if (holder.effect.unit == question.impact.attacker) question.impact.hit.addModifier(1);
 }
 
-fn addDie(_: *const Reader, holder: abilities.Holder, question: *characteristics.Question) void {
+fn addDie(_: *const Reader, holder: abilities.Holder, question: *Question) void {
     if (question.* != .impact or holder != .owner) return;
     if (holder.owner.owner.unit == question.impact.attacker) question.impact.dice_per_model += 1;
 }
 
-fn immune(_: *const Reader, holder: abilities.Holder, question: *characteristics.Question) void {
+fn immune(_: *const Reader, holder: abilities.Holder, question: *Question) void {
     if (question.* != .impact or holder != .owner) return;
     if (holder.owner.owner.unit == question.impact.target) question.impact.immune = true;
+}
+
+fn addManyDice(_: *const Reader, holder: abilities.Holder, question: *Question) void {
+    if (question.* != .impact or holder != .effect) return;
+    if (holder.effect.unit == question.impact.attacker) question.impact.dice_per_model += 200;
+}
+
+fn untargetable(_: *const Reader, holder: abilities.Holder, question: *Question) void {
+    if (question.* != .may_target or holder != .effect) return;
+    if (holder.effect.unit == question.may_target.target) question.may_target.forbidden = true;
 }
 
 const Game = struct {
@@ -112,6 +131,41 @@ const Game = struct {
         };
     }
 
+    /// Gives the target an Effect from `source`.
+    fn flagTarget(game: *Game, source: data.AbilityId) !void {
+        const arena = game.arena.allocator();
+        const units = try arena.dupe(Unit, game.state.public.units);
+        const held: Effect = .{ .source = source, .kind = .{ .ability_defined = .{ 0, 0 } } };
+        units[target - 1].effects = try arena.dupe(Effect, &.{held});
+        game.state.public.units = units;
+    }
+
+    /// `count` enemy Units in Reserves after the target, with their ids.
+    fn reserves(game: *Game, count: usize) ![]const ids.UnitId {
+        const arena = game.arena.allocator();
+        const held = game.state.public.units;
+        const units = try arena.alloc(Unit, held.len + count);
+        @memcpy(units[0..held.len], held);
+        const added = try arena.alloc(ids.UnitId, count);
+        for (units[held.len..], added, held.len..) |*unit_slot, *id, index| {
+            id.* = @intCast(index + 1);
+            unit_slot.* = try game.unit(id.*, 1, .marauder, &.{3000});
+            unit_slot.deployed = false;
+        }
+        game.state.public.units = units;
+        return added;
+    }
+
+    fn ctx(game: *Game) Ctx {
+        return .{
+            .exec = &game.exec,
+            .reader = .{ .view = &game.state.public, .arena = game.arena.allocator() },
+            .player = 0,
+            .ability = .lightning_dash,
+            .resolving_floor = game.state.resolving.len,
+        };
+    }
+
     fn strike(game: *Game) !void {
         try impact.start(impacting, &game.exec, .{ .unit = charger, .targets = &.{target} }, &.{});
     }
@@ -153,6 +207,53 @@ test "a Unit immune to IMPACT receives no dice" {
     defer game.deinit();
     try game.strike();
     try expectEqual(null, game.started());
+}
+
+test "Impact Dice past the most one roll counts are not rolled" {
+    var game: Game = undefined;
+    try game.init(.zealot, &.{}, &.{.charge}, .marauder);
+    defer game.deinit();
+    try game.strike();
+    // IMPACT (3) 4+ and 200 more on each of two Models: 406 dice.
+    const most = sequence.hit_dice_count_max;
+    try expectEqual(sequence.AttackSpec.Impact{ .dice = most, .target_number = 4 }, game.started());
+}
+
+test "FAQ: IMPACT targets no Unit, so a Structure receives it" {
+    var game: Game = undefined;
+    try game.init(.zealot, &.{}, &.{}, .marauder);
+    defer game.deinit();
+    try game.flagTarget(structure_flag);
+    try game.strike();
+    try expectEqual(sequence.AttackSpec.Impact{ .dice = 6, .target_number = 4 }, game.started());
+}
+
+test "a split names every declared target, up to the 8 a Charge may declare" {
+    var game: Game = undefined;
+    try game.init(.zealot, &.{}, &.{}, .marauder);
+    defer game.deinit();
+    const others = try game.reserves(impact.targets_max - 1);
+    var targets: [impact.targets_max + 1]ids.UnitId = undefined;
+    targets[0] = target;
+    @memcpy(targets[1..impact.targets_max], others);
+    targets[impact.targets_max] = target + impact.targets_max;
+    const charged: impact.Charged = .{ .unit = charger, .targets = targets[0..impact.targets_max] };
+    var split: [impact.targets_max]u16 = @splat(0);
+    split[0] = 6;
+    try expectEqual(null, try impact.allocationRefusal(impacting, &game.exec, charged, &split));
+    // Units off the battlefield receive none.
+    split = .{ 5, 1, 0, 0, 0, 0, 0, 0 };
+    const refused = try impact.allocationRefusal(impacting, &game.exec, charged, &split);
+    try expectEqual(.target_illegal, refused);
+    const short = try impact.allocationRefusal(impacting, &game.exec, charged, split[1..]);
+    try expectEqual(.target_illegal, short);
+    var context = game.ctx();
+    const over = try context.declareCharge(.{
+        .unit = charger,
+        .targets = &targets,
+        .ignore_engaged = true,
+    });
+    try expectEqual(.target_illegal, over);
 }
 
 test "a Unit that prints no IMPACT makes no Impact Dice" {

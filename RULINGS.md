@@ -296,3 +296,8 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   Reaction is used without being named, so a target that needs one is otherwise refused, as is a
   command naming one the Unit cannot use now. An attack that names none leaves the player free to
   react. (since v2026_12)
+- R-134: Where may a second Charge (Lightning Dash) end, as it ignores the Engaged restriction?
+  → Like any Charge: Engaged with every target it declares, and not within Engagement Range of an
+  enemy it does not declare, the first Charge's target included unless declared again. It makes
+  no IMPACT. Lightning Dash itself must name a different Enemy Unit than the first Charge's
+  targets (the P5 batch checks it; the engine does not). (since v2026_12)

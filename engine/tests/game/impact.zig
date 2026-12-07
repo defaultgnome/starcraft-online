@@ -150,6 +150,58 @@ test "IMPACT on a HIDDEN target is refused; it receives none" {
     try expectImpactDice(events, &.{4}, 4);
 }
 
+test "a split names every declared target: one destroyed since takes 0, and the rest keep place" {
+    var scenario = GameScenario.init(table);
+    defer scenario.deinit();
+    const fight = try begin(&scenario);
+    try declareBoth(&scenario, fight);
+    // As a Reaction might: the first Marauder is gone before the move.
+    try scenario.apply(.{ .model_removed = .{ .unit = fight.first, .model = 0 } });
+    const supporting: Point = .{ .x = 1374, .y = 1251 };
+    for ([_][]const u16{ &.{ 4, 0 }, &.{4}, &.{ 2, 2 } }) |split| {
+        const result = try scenario.command(0, .{ .charge_move = .{
+            .to = beside_second,
+            .followers = &.{supporting},
+            .impact = split,
+        } });
+        try expectEqual(Rejection.target_illegal, result.rejected);
+    }
+    try scenario.forceDice(&.{ 1, 1, 1, 1 });
+    const events = (try scenario.command(0, .{ .charge_move = .{
+        .to = beside_second,
+        .followers = &.{supporting},
+        .impact = &.{ 0, 4 },
+    } })).accepted;
+    try expectImpactDice(events, &.{4}, 4);
+}
+
+test "a nominated Model is found again after a Model before it is removed" {
+    var scenario = GameScenario.init(table);
+    defer scenario.deinit();
+    try scenario.phase(1, .assault);
+    const roaches = try scenario.unit(0, .roach, 1, &.{});
+    const marauders = try scenario.unit(1, .marauder, 3, &.{});
+    try scenario.place(roaches, &.{start});
+    const near: Point = .{ .x = 1500, .y = 1000 };
+    const middle: Point = .{ .x = 1500, .y = 1150 };
+    const far: Point = .{ .x = 1500, .y = 1300 };
+    try scenario.place(marauders, &.{ near, middle, far });
+    try scenario.decide(.{ .activation = .{ .player = 0 } });
+    try scenario.forceDice(&.{6});
+    _ = (try scenario.command(0, .{ .declare_charge = .{
+        .unit = roaches,
+        .targets = &.{marauders},
+        .nominated = &.{2},
+    } })).accepted;
+    // The far Model is index 1 now.
+    try scenario.apply(.{ .model_removed = .{ .unit = marauders, .model = 0 } });
+    try scenario.forceDice(&.{ 1, 1 });
+    _ = (try scenario.command(0, .timeout)).accepted;
+    const end = scenario.state.public.findUnit(roaches).?.models[0].position;
+    const squared = engine.geometry.int_math.distanceSquared;
+    try expect(squared(end, far) < squared(end, middle));
+}
+
 test "a nominated Model is where the engine's own Charge end heads for" {
     var scenario = GameScenario.init(table);
     defer scenario.deinit();
@@ -210,7 +262,7 @@ fn chargeAgain(ctx: *engine.Ctx, occasion: engine.abilities.Occasion) engine.Exe
     });
 }
 
-test "a second Charge an ability declares while Engaged makes no IMPACT" {
+test "R-134 a second Charge declared while Engaged makes no IMPACT and leaves the first target" {
     engine.notify.test_lookup = &chargingAgain;
     defer engine.notify.test_lookup = null;
     var scenario = GameScenario.init(table);
@@ -235,7 +287,10 @@ test "a second Charge an ability declares while Engaged makes no IMPACT" {
     const events = (try scenario.command(0, .{ .charge_move = .{ .to = contact } })).accepted;
     try expectImpactDice(events, &.{2}, 4);
     try expectEqual(roach, scenario.state.public.decisionTop().?.charge_move.unit);
-    // Out of the first Marauder's Engagement Range: it is not a target of this Charge.
+    // R-134: out of the first Marauder's Engagement Range, as this Charge does not declare it.
+    const both: Point = .{ .x = 1500, .y = 1124 };
+    const staying = try scenario.command(0, .{ .charge_move = .{ .to = both } });
+    try expectEqual(Rejection.end_illegal, staying.rejected);
     const again: Point = .{ .x = 1500, .y = 1250 };
     const dice = try scenario.command(0, .{ .charge_move = .{ .to = again, .impact = &.{1} } });
     try expectEqual(Rejection.target_illegal, dice.rejected);

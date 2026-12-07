@@ -19,7 +19,11 @@ const Exec = @import("../exec.zig").Exec;
 const Reader = @import("reader.zig").Reader;
 const Rejection = @import("../rejection.zig").Rejection;
 
-/// Soft limit: Units one Charge may declare; `charge.declare` refuses more.
+const log = std.log.scoped(.impact);
+
+/// Soft limit: Units one Charge may declare, by the command or an ability; `declare_charge` and
+/// `Ctx.declareCharge` refuse more with `.target_illegal`. A split names one entry per declared
+/// target, so this is also the width of `TargetMask`.
 pub const targets_max = 8;
 /// One bit per declared target, by its index.
 const TargetMask = u8;
@@ -47,6 +51,8 @@ pub const Printed = struct {
 /// A successful Charge: who charged whom.
 pub const Charged = struct {
     unit: ids.UnitId,
+    /// Every declared target, in order, those destroyed since included: a split names one entry
+    /// for each. A target no longer on the battlefield receives no dice, so its entry must be 0.
     targets: []const ids.UnitId,
 };
 
@@ -111,7 +117,8 @@ pub fn allocationRefusal(
 }
 
 /// Starts an IMPACT attack for each target given dice, the first target's on top. A split
-/// that no longer fits the board (a Reaction since removed a Model) gives way to R-102's.
+/// that no longer fits the board (a Reaction since removed a Model or destroyed a target it
+/// gave dice to) gives way to R-102's.
 pub fn start(
     comptime lookup: abilities.Lookup,
     exec: *Exec,
@@ -127,6 +134,14 @@ pub fn start(
     while (index > 0) {
         index -= 1;
         if (dice[index] == 0) continue;
+        // Soft limit: the roll's dice count in a `u8`.
+        if (dice[index] > sequence.hit_dice_count_max) {
+            log.warn("{d} Impact Dice for Unit {d}, only {d} rolled", .{
+                dice[index],
+                charged.targets[index],
+                sequence.hit_dice_count_max,
+            });
+        }
         try sequence.start(exec, .{
             .attacker = charged.unit,
             .weapon = "",

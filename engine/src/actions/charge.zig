@@ -24,21 +24,28 @@ const GameView = @import("../game_view.zig").GameView;
 const Reader = @import("../abilities/reader.zig").Reader;
 const Rejection = @import("../rejection.zig").Rejection;
 const Resolution = @import("../resolution.zig").Resolution;
+const Trigger = @import("../trigger.zig").Trigger;
 const Point = geometry.Point;
 
-/// Soft limit: Units one Charge may declare; more are refused.
 const command_targets_max = impact.targets_max;
 const charge_dice_count_max = target_queries.charge_dice_count_max;
 const chargeRollWith = target_queries.chargeRollWith;
 
+const log = std.log.scoped(.charge);
+
 /// A declared Charge until IMPACT and `charge_succeeded` are done with it.
 pub const ChargeResolution = struct {
     unit: ids.UnitId,
-    /// In the Exec's arena; the first is the one the engine's own end heads for (R-050).
+    /// The declared targets still on the battlefield, in the Exec's arena; the first is the one
+    /// the engine's own end heads for (R-050).
     targets: []const ids.UnitId,
+    /// Every declared target, in order: what `ChargeMove.impact` and `nominated_at` index.
+    declared: []const ids.UnitId,
     leader: ids.ModelIndex,
-    /// The Model of each target the charger nominated; empty for none.
-    nominated: []const ids.ModelIndex = &.{},
+    /// Where the Model of each declared target the charger nominated stood; empty for none.
+    /// A Model is found again by its place, as removing a Model moves later indices down; one
+    /// no longer there (destroyed or moved) leaves the nearest Model to head for.
+    nominated_at: []const Point = &.{},
     /// False for a second Charge (Lightning Dash).
     impact: bool = true,
     stage: Stage = .declared,
@@ -46,7 +53,7 @@ pub const ChargeResolution = struct {
     rolled: []const Event.DieFace = &.{},
     /// Inches added to the highest die.
     bonus: u8 = 0,
-    /// The charger's Impact Dice for each target; empty is R-102's default.
+    /// The charger's Impact Dice for each declared target; empty is R-102's default.
     allocation: []const u16 = &.{},
 
     pub const Stage = enum {
@@ -96,11 +103,13 @@ pub fn declareFrom(exec: *Exec, declared: Declared) Exec.Error!?Rejection {
     if (declared.targets.len > command_targets_max) return .target_illegal;
     if (!targetsLegal(exec, unit.owner, declared.targets)) return .charge_targets_illegal;
     if (nominatedRefusal(exec.view(), declared)) |refused| return refused;
+    const targets = try exec.arena.dupe(ids.UnitId, declared.targets);
     const resolution: ChargeResolution = .{
         .unit = unit.id,
-        .targets = try exec.arena.dupe(ids.UnitId, declared.targets),
+        .targets = targets,
+        .declared = targets,
         .leader = declared.leader,
-        .nominated = try exec.arena.dupe(ids.ModelIndex, declared.nominated),
+        .nominated_at = try nominatedPlaces(exec, declared),
         .impact = declared.impact,
     };
     // R-089: a Charge that even a 6 could not complete is refused before anything is rolled.
@@ -163,6 +172,10 @@ pub fn addDice(exec: *Exec, player: ids.PlayerId, count: u8) Exec.Error!?Rejecti
     const index = waitingRoll(exec) orelse return .not_eligible_now;
     const held = exec.state.resolving[index].kind.charge.rolled;
     const room: u8 = @intCast(charge_dice_count_max -| held.len);
+    if (count > room) log.warn("{d} Charge dice asked for, only {d} rolled", .{
+        held.len + count,
+        charge_dice_count_max,
+    });
     const more = try exec.rollD6(@min(count, room), player, .charge, null);
     // `step` works on a copy of the State, so the slice is copied before it is written.
     const resolving = try exec.arena.dupe(Resolution, exec.state.resolving);
@@ -174,7 +187,8 @@ pub fn addDice(exec: *Exec, player: ids.PlayerId, count: u8) Exec.Error!?Rejecti
 
 pub fn move(exec: *Exec, charge_move: Command.ChargeMove) Exec.Error!?Rejection {
     const asked = exec.view().decisionTop().?.charge_move;
-    const charge = try close(exec);
+    const charge = try standingOf(exec, &try close(exec));
+    if (charge.targets.len == 0) return .target_illegal;
     const command: Command.UnitPath = .{
         .unit = charge.unit,
         .leader = charge.leader,
@@ -205,7 +219,11 @@ pub fn move(exec: *Exec, charge_move: Command.ChargeMove) Exec.Error!?Rejection 
 pub fn moveDefault(exec: *Exec, player: ids.PlayerId) Exec.Error!?Rejection {
     const asked = exec.view().decisionTop().?.charge_move;
     assert(asked.player == player);
-    const charge = try close(exec);
+    const charge = try standingOf(exec, &try close(exec));
+    if (charge.targets.len == 0) {
+        try fail(exec, charge.unit);
+        return null;
+    }
     const staged = try followers.stage(exec, charge.unit, charge.leader, null);
     switch (try findEnd(exec, &staged, &charge, asked.distance)) {
         .path => |path| return arrive(exec, &staged, charge, .{ .path = path }),
@@ -225,18 +243,27 @@ fn roll(
     if (!reader.onBattlefield(resolution.unit)) return;
     var waiting = try standingOf(exec, resolution);
     const asked = chargeRollWith(lookup, &reader, waiting.unit);
+    if (asked.dice > charge_dice_count_max) {
+        log.warn("{d} Charge dice asked for, only {d} rolled", .{
+            asked.dice,
+            charge_dice_count_max,
+        });
+    }
+    const dice = std.math.clamp(asked.dice, 1, charge_dice_count_max);
     const player = reader.owner(waiting.unit);
-    const rolled = try exec.rollD6(asked.dice, player, .charge, null);
+    const rolled = try exec.rollD6(dice, player, .charge, null);
     if (waiting.targets.len == 0) return fail(exec, waiting.unit);
     waiting.stage = .rolled;
     waiting.rolled = rolled;
     waiting.bonus = asked.bonus;
     try exec.pushResolution(.{ .charge = waiting });
-    try notify.fire(exec, .{ .charge_rolled = .{
+    const rolled_trigger: Trigger = .{ .charge_rolled = .{
         .unit = waiting.unit,
         .targets = waiting.targets,
         .results = rolled,
-    } });
+    } };
+    try reactions.offerWith(lookup, exec, rolled_trigger);
+    try notify.notify(exec, rolled_trigger);
 }
 
 /// After the `charge_rolled` windows: the distance, with the Speed as it is now (R-049).
@@ -273,27 +300,31 @@ fn strike(
     if (!resolution.impact) return;
     try impact.start(lookup, exec, .{
         .unit = resolution.unit,
-        .targets = resolution.targets,
+        .targets = resolution.declared,
     }, resolution.allocation);
 }
 
-/// The Charge with the targets still on the battlefield, and their nominated Models; the
-/// Leading Model the first Model if its own is gone.
+/// The Charge with the declared targets still on the battlefield; the Leading Model the first
+/// Model if its own is gone.
 fn standingOf(exec: *Exec, resolution: *const ChargeResolution) Exec.Error!ChargeResolution {
     const reader = readerOf(exec);
     var targets: std.ArrayList(ids.UnitId) = .empty;
-    var nominated: std.ArrayList(ids.ModelIndex) = .empty;
-    for (resolution.targets, 0..) |target, index| {
-        if (!reader.onBattlefield(target)) continue;
-        try targets.append(exec.arena, target);
-        if (resolution.nominated.len == 0) continue;
-        try nominated.append(exec.arena, resolution.nominated[index]);
+    for (resolution.declared) |target| {
+        if (reader.onBattlefield(target)) try targets.append(exec.arena, target);
     }
     var standing = resolution.*;
     standing.targets = targets.items;
-    standing.nominated = nominated.items;
     if (standing.leader >= reader.unit(standing.unit).models.len) standing.leader = 0;
     return standing;
+}
+
+/// Where each nominated Model stands, by declared target; the targets are already checked.
+fn nominatedPlaces(exec: *Exec, declared: Declared) Exec.Error![]const Point {
+    const places = try exec.arena.alloc(Point, declared.nominated.len);
+    for (places, declared.targets[0..places.len], declared.nominated) |*place, target, model| {
+        place.* = exec.view().findUnit(target).?.models[model].position;
+    }
+    return places;
 }
 
 /// Takes the Charge off both stacks. A refused command discards this with the rest.
@@ -348,7 +379,7 @@ fn allocationRefusal(
         for (allocation) |dice| if (dice > 0) return .target_illegal;
         return null;
     }
-    const charged: impact.Charged = .{ .unit = charge.unit, .targets = charge.targets };
+    const charged: impact.Charged = .{ .unit = charge.unit, .targets = charge.declared };
     return impact.allocationRefusal(abilities.ability, exec, charged, allocation);
 }
 
@@ -424,9 +455,14 @@ fn findEnd(
 }
 
 fn preferredEnd(exec: *const Exec, charge: *const ChargeResolution, start: Point) Point {
-    const models = exec.view().findUnit(charge.targets[0]).?.models;
-    if (charge.nominated.len > 0 and charge.nominated[0] < models.len) {
-        return models[charge.nominated[0]].position;
+    const first = charge.targets[0];
+    const models = exec.view().findUnit(first).?.models;
+    if (charge.nominated_at.len > 0) {
+        const index = std.mem.findScalar(ids.UnitId, charge.declared, first).?;
+        const place = charge.nominated_at[index];
+        for (models) |model| {
+            if (std.meta.eql(model.position, place)) return place;
+        }
     }
     var prefer = models[0].position;
     for (models[1..]) |model| {
