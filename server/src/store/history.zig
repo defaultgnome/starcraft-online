@@ -409,6 +409,9 @@ test "the leaderboard ranks by wins, then losses, then id, without deleted users
 }
 
 test "a profile counts at most the newest games_counted_max games" {
+    // The warning is expected.
+    std.testing.log_level = .err;
+    defer std.testing.log_level = .warn;
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     var store = try Store.open(std.testing.io, ":memory:");

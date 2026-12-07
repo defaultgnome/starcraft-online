@@ -13,6 +13,7 @@ const push_delay_ms = 500;
 // The newest value, readable before the signal flushes.
 let newest = readSettings(stored());
 const [current, setCurrent] = createSignal<Settings>(newest);
+paintMotion(newest);
 let push: ((settings: Settings) => void) | null = null;
 let push_timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -67,11 +68,17 @@ export function useSettingsSync(): void {
 function save(next: Settings): void {
   newest = next;
   setCurrent(next);
+  paintMotion(next);
   try {
     localStorage.setItem(storage_key, JSON.stringify(next));
   } catch {
     // Storage blocked or full: the settings still apply to this tab and to the account.
   }
+}
+
+// styles/index.css stops animation under this attribute, as under the system preference.
+function paintMotion(next: Settings): void {
+  document.documentElement.toggleAttribute("data-reduced-motion", next.reduced_motion);
 }
 
 function stored(): string | null {

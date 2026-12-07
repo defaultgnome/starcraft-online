@@ -10,6 +10,7 @@ const password = @import("password.zig");
 const sessions = @import("../store/sessions.zig");
 const users = @import("../store/users.zig");
 const link = @import("link_handlers.zig");
+const hub = @import("../notify/hub.zig");
 
 const wrong_login = "Wrong username or password.";
 const too_many = "Too many attempts. Try again in a few minutes.";
@@ -47,7 +48,11 @@ pub fn login(app: *App, ex: *Exchange) anyerror!void {
 }
 
 pub fn logout(app: *App, ex: *Exchange) anyerror!void {
-    if (ex.cookie(App.session_cookie)) |token| try app.auth.endSession(token);
+    if (ex.cookie(App.session_cookie)) |token| {
+        const session = try app.auth.verify(token, ex.now_s);
+        try app.auth.endSession(token);
+        if (session) |ended| hub.signedOut(app, ex.arena, ended.user_id);
+    }
     try ex.clearCookie(App.session_cookie);
     ex.noContent();
 }
@@ -86,6 +91,7 @@ pub fn deleteMe(app: *App, ex: *Exchange) anyerror!void {
         return ex.fail(.invalid_input, "Type your username to confirm.", "confirm_username");
     }
     try users.deleteAccount(&app.store, user_id, ex.now_s);
+    hub.signedOut(app, ex.arena, user_id);
     try ex.clearCookie(App.session_cookie);
     ex.noContent();
 }
@@ -116,6 +122,8 @@ pub fn changePassword(app: *App, ex: *Exchange) anyerror!void {
         if (keep) |*kept| kept else null,
     );
     if (!changed) return ex.fail(.conflict, "The password just changed. Try again.", null);
+    // The other sessions are gone; this browser's socket reconnects.
+    app.notifier.sockets.closeUser(user_id);
     ex.noContent();
 }
 

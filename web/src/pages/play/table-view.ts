@@ -3,9 +3,9 @@ import type { Table, TableSettings } from "../../gen/api";
 export type TimerChoice = "none" | "long" | "short" | "custom";
 
 export const timer_minutes = { none: null, long: 90, short: 45 } as const;
-/** Bounds of the Custom inputs. The server has the last word. */
-export const clock_range_minutes = [10, 240] as const;
-export const minerals_range = [500, 4000] as const;
+/** Bounds of the Custom inputs: the server's (lobby/Lobby.zig). */
+export const clock_range_minutes = [1, 600] as const;
+export const minerals_range = [1, 100_000] as const;
 
 export const default_settings: TableSettings = {
   scale: "skirmish",

@@ -222,14 +222,38 @@ fn replaceLocked(
     return store.db.changes() == 1;
 }
 
+/// The opponent of each unfinished game wins it.
+// ponytail: plain SQL while no rooms exist; a live room must be told once Pillar B has them.
+fn concedeLocked(store: *Store, id: api.UserId, now_s: u32) sqlite.Error!void {
+    const unfinished =
+        \\SELECT g.id FROM games g JOIN game_players p ON p.game_id = g.id
+        \\WHERE p.user_id = ?1 AND g.status IN ('setup', 'live', 'saved')
+    ;
+    const results = try store.db.prepare(
+        "UPDATE game_players SET result = iif(user_id = ?1, 'loss', 'win') " ++
+            "WHERE game_id IN (" ++ unfinished ++ ")",
+    );
+    defer results.deinit();
+    try results.bind(.{id});
+    _ = try results.step();
+    const ends = try store.db.prepare(
+        "UPDATE games SET status = 'finished', ended_at = ?2, winner_user_id = " ++
+            "(SELECT user_id FROM game_players WHERE game_id = games.id AND user_id <> ?1) " ++
+            "WHERE id IN (" ++ unfinished ++ ")",
+    );
+    defer ends.deinit();
+    try ends.bind(.{ id, now_s });
+    _ = try ends.step();
+}
+
 /// Wipes the account in one transaction (ARCHITECTURE §11). The row and username stay for
-/// finished games, so the name is reserved. No game can be unfinished yet; conceding them
-/// belongs here once rooms exist.
+/// finished games, so the name is reserved. Unfinished and saved games are conceded.
 pub fn deleteAccount(store: *Store, id: api.UserId, now_s: u32) sqlite.Error!void {
     store.lock();
     defer store.unlock();
     try store.db.begin();
     errdefer store.db.rollback();
+    try concedeLocked(store, id, now_s);
     const wipes = [_][]const u8{
         "DELETE FROM sessions WHERE user_id = ?1",
         "DELETE FROM lists WHERE user_id = ?1",
@@ -407,6 +431,33 @@ test "deleting an account wipes its data and keeps the name reserved" {
     const chat = try statement.columnText(arena.allocator(), 1);
     try std.testing.expectEqualStrings("[deleted]", chat);
     try std.testing.expectError(error.Constraint, insert(&store, .{ .username = "mira" }, 8));
+}
+
+test "deleting an account concedes its unfinished games" {
+    var store = try Store.open(std.testing.io, ":memory:");
+    defer store.close();
+    const id = try insert(&store, .{ .username = "Mira" }, 0);
+    const other = try insert(&store, .{ .username = "Vex" }, 0);
+    try std.testing.expectEqual([2]api.UserId{ 1, 2 }, [2]api.UserId{ id, other });
+    try store.db.exec(
+        \\INSERT INTO games (id, status, settings_json, seed, rules_version, ranked, created_at)
+        \\VALUES (1, 'setup', '{}', x'00', 'v', 0, 0), (2, 'abandoned', '{}', x'00', 'v', 0, 0);
+        \\INSERT INTO game_players (game_id, seat, user_id, faction, list_snapshot_json) VALUES
+        \\  (1, 0, 1, 'terran', '{}'), (1, 1, 2, 'zerg', '{}'),
+        \\  (2, 0, 1, 'terran', '{}'), (2, 1, 2, 'zerg', '{}');
+    );
+    try deleteAccount(&store, id, 7);
+    const statement = try store.db.prepare(
+        \\SELECT count(*) FROM games g
+        \\JOIN game_players mine ON mine.game_id = g.id AND mine.user_id = 1
+        \\JOIN game_players theirs ON theirs.game_id = g.id AND theirs.user_id = 2
+        \\WHERE g.id = 1 AND g.status = 'finished' AND g.ended_at = 7 AND g.winner_user_id = 2
+        \\  AND mine.result = 'loss' AND theirs.result = 'win'
+        \\  AND (SELECT status FROM games WHERE id = 2) = 'abandoned'
+    );
+    defer statement.deinit();
+    try std.testing.expect(try statement.step());
+    try std.testing.expectEqual(@as(u32, 1), try statement.columnInt(u32, 0));
 }
 
 test "a deleted account takes no writes" {

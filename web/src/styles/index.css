@@ -62,3 +62,9 @@ body {
     animation: none !important;
   }
 }
+html[data-reduced-motion] *,
+html[data-reduced-motion] *::before,
+html[data-reduced-motion] *::after {
+  transition: none !important;
+  animation: none !important;
+}

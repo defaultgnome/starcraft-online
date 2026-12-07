@@ -81,6 +81,18 @@ pub fn Registry(comptime Socket: type, comptime capacity: u32, comptime per_user
             return null;
         }
 
+        /// Ends the user's sockets; each `closed` event then removes its entry.
+        pub fn closeUser(self: *Self, user_id: api.UserId) void {
+            self.lock();
+            defer self.unlock();
+            for (&self.entries) |*maybe| {
+                const entry = if (maybe.*) |*entry| entry else continue;
+                if (entry.user_id != user_id) continue;
+                entry.lobby_subscribed = false;
+                entry.socket.close();
+            }
+        }
+
         /// Distinct users with at least one socket.
         pub fn onlineCount(self: *Self) u32 {
             self.lock();
@@ -248,4 +260,19 @@ test "the lobby reaches subscribers only; a failed send closes the socket" {
     try std.testing.expectEqual(@as(u32, 1), records[2].sent);
     registry.sendToSocket(.{ .record = &records[2] }, "snapshot");
     try std.testing.expectEqual(@as(u32, 2), records[2].sent);
+}
+
+test "closing a user closes only their sockets and stops lobby sends to them" {
+    var registry: Registry(FakeSocket, 3, 2) = .{ .io = std.testing.io };
+    var presence: FakePresence = .{};
+    var records: [3]FakeSocket.Record = @splat(.{});
+    for (&records, [_]api.UserId{ 1, 1, 2 }) |*record, user_id| {
+        _ = try registry.add(.{ .record = record }, user_id, &presence);
+        _ = registry.subscribeLobby(.{ .record = record });
+    }
+    registry.closeUser(1);
+    try std.testing.expect(records[0].closed and records[1].closed and !records[2].closed);
+    registry.sendToLobby(Everyone{});
+    try std.testing.expectEqual(@as(u32, 0), records[0].sent);
+    try std.testing.expectEqual(@as(u32, 1), records[2].sent);
 }

@@ -7,13 +7,19 @@ const envelope = @import("envelope");
 const App = @import("../App.zig");
 const http = @import("../http.zig");
 const Lobby = @import("../lobby/Lobby.zig");
+const sessions = @import("../store/sessions.zig");
 const Allocator = std.mem.Allocator;
 const log = std.log.scoped(.hub);
 
 var unknown_channel_logged: std.atomic.Value(bool) = .init(false);
 var full_logged: std.atomic.Value(bool) = .init(false);
 
-pub fn opened(app: *App, socket: http.Socket, user_id: api.UserId) void {
+pub fn opened(
+    app: *App,
+    socket: http.Socket,
+    user_id: api.UserId,
+    session: sessions.Hash,
+) void {
     const presence: Presence = .{ .lobby = &app.lobby, .now_s = nowSeconds(app) };
     const came_online = app.notifier.sockets.add(socket, user_id, presence) catch |err| {
         switch (err) {
@@ -24,10 +30,21 @@ pub fn opened(app: *App, socket: http.Socket, user_id: api.UserId) void {
         }
         return socket.close();
     };
+    // Checked again now that `signedOut` can see the socket: the session may have ended
+    // since the upgrade was allowed.
+    if (!sessionLive(app, &session)) return socket.close();
     if (!came_online) return;
     var arena = std.heap.ArenaAllocator.init(app.gpa);
     defer arena.deinit();
     broadcastOnline(app, arena.allocator());
+}
+
+fn sessionLive(app: *App, session: *const sessions.Hash) bool {
+    const found = sessions.verify(&app.store, session, nowSeconds(app)) catch |err| {
+        log.warn("session not rechecked: {t}", .{err});
+        return false;
+    };
+    return found != null;
 }
 
 pub fn received(app: *App, socket: http.Socket, text: []const u8) void {
@@ -92,6 +109,17 @@ pub fn prune(app: *App, arena: Allocator, now_s: u32) !void {
         const change = try app.lobby.pruneOne(arena, now_s) orelse return;
         publish(app, arena, change);
     }
+}
+
+/// For a user whose sessions just ended: closes their sockets and gives up their seat. A
+/// browser still signed in reconnects.
+pub fn signedOut(app: *App, arena: Allocator, user_id: api.UserId) void {
+    app.notifier.sockets.closeUser(user_id);
+    const evicted = app.lobby.evict(arena, user_id) catch |err| {
+        log.warn("user {d} not removed from their table: {t}", .{ user_id, err });
+        return;
+    };
+    if (evicted) |change| publish(app, arena, change);
 }
 
 /// Tells each lobby subscriber what `change` means to them. The change has already happened,

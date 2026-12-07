@@ -178,3 +178,15 @@ test "a player away too long is pruned, one who came back is not" {
     try expectEqual(null, change.table.?.seats[1]);
     try expectEqual(null, try f.lobby.pruneOne(arena, 1000));
 }
+
+test "an evicted player leaves their table, and an evicted host closes it" {
+    var f: Fixture = .init();
+    defer f.deinit();
+    const arena = f.arena.allocator();
+    const id = (try f.create(1, false)).table_id;
+    _ = try f.join(id, 2, null);
+    try expect((try f.lobby.evict(arena, 2)).?.table.?.seats[1] == null);
+    try expectEqual(null, try f.lobby.evict(arena, 2));
+    try expect((try f.lobby.evict(arena, 1)).?.table == null);
+    try expectEqual(null, try f.table(id, 1));
+}

@@ -1,6 +1,7 @@
 import { type QueryClient, useQueryClient } from "@tanstack/solid-query";
 import { createEffect, createMemo, createSignal } from "solid-js";
 import type { LobbyEnvelope, TableStarted } from "../gen/api";
+import { keys } from "./keys";
 import { backoffDelay_ms, parseLobbyMessage, staleKeys } from "./lobby-protocol";
 import { useSession } from "./session";
 
@@ -58,7 +59,12 @@ function openLobby(
     socket.onclose = () => {
       if (stopped) return;
       setConnection("reconnecting");
-      timer = setTimeout(connect, backoffDelay_ms(attempt));
+      timer = setTimeout(() => {
+        // The server drops the sockets of ended sessions: ask whether we are still signed in.
+        // Late on purpose, so that our own Sign out has been answered by now.
+        client.invalidateQueries({ queryKey: keys.me });
+        connect();
+      }, backoffDelay_ms(attempt));
       attempt += 1;
     };
   };

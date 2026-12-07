@@ -130,7 +130,7 @@ function MatchActions() {
       </Button>
       <span class="tl text-sm max-md:text-center">
         Matchmaking opens later
-        <Show when={online_count()}>{(count) => ` · ${count()} online`}</Show>
+        <Show when={online_count()}>{(count) => <> · {count()} online</>}</Show>
       </span>
     </div>
   );
