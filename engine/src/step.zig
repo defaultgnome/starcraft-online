@@ -149,7 +149,7 @@ fn onTurn(exec: *Exec, player: ids.PlayerId, command: Command) Exec.Error!?Rejec
     };
 }
 
-fn choose(exec: *Exec, choice: Decision.Choice, option: u8) Exec.Error!?Rejection {
+pub fn choose(exec: *Exec, choice: Decision.Choice, option: u8) Exec.Error!?Rejection {
     const player = choice.player;
     return switch (choice.kind) {
         .first_activation => phases.handleChoose(exec, player, option),
@@ -182,7 +182,7 @@ test "a rejected command leaves the State as it was, byte for byte" {
     var before: State = undefined;
     @memcpy(std.mem.asBytes(&before), std.mem.asBytes(&state));
     const result = try step(arena.allocator(), &state, 0, .{ .hold = .{ .unit = 1 } });
-    try std.testing.expectEqual(Rejection.not_implemented, result.rejected);
+    try std.testing.expectEqual(Rejection.unit_in_reserves, result.rejected);
     try std.testing.expectEqualSlices(u8, std.mem.asBytes(&before), std.mem.asBytes(&state));
 }
 

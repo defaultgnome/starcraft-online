@@ -28,3 +28,10 @@ pub fn @"resume"(exec: *Exec, resolution: *ChargeResolution) Exec.Error!void {
     _ = exec;
     _ = resolution;
 }
+
+/// A timeout at `charge_move`: the engine's own end of the Charge.
+pub fn moveDefault(exec: *Exec, player: ids.PlayerId) Exec.Error!?Rejection {
+    _ = exec;
+    _ = player;
+    return .not_implemented;
+}
