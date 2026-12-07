@@ -14,13 +14,16 @@ var unknown_channel_logged: std.atomic.Value(bool) = .init(false);
 var full_logged: std.atomic.Value(bool) = .init(false);
 
 pub fn opened(app: *App, socket: http.Socket, user_id: api.UserId) void {
-    const came_online = app.notifier.sockets.add(socket, user_id) catch |err| switch (err) {
-        error.Full => {
-            if (!full_logged.swap(true, .monotonic)) log.warn("socket limit reached", .{});
-            return socket.close();
-        },
+    const presence: Presence = .{ .lobby = &app.lobby, .now_s = nowSeconds(app) };
+    const came_online = app.notifier.sockets.add(socket, user_id, presence) catch |err| {
+        switch (err) {
+            error.Full => if (!full_logged.swap(true, .monotonic)) {
+                log.warn("socket limit reached", .{});
+            },
+            error.TooManyForUser => log.debug("user {d} has too many sockets", .{user_id}),
+        }
+        return socket.close();
     };
-    app.lobby.userBack(user_id);
     if (!came_online) return;
     var arena = std.heap.ArenaAllocator.init(app.gpa);
     defer arena.deinit();
@@ -58,16 +61,29 @@ pub fn received(app: *App, socket: http.Socket, text: []const u8) void {
 
 /// Also called for a socket `opened` never saw: the upgrade can fail in between.
 pub fn closed(app: *App, socket: http.Socket) void {
-    const removed = app.notifier.sockets.remove(socket) orelse return;
+    const now_s = nowSeconds(app);
+    const presence: Presence = .{ .lobby = &app.lobby, .now_s = now_s };
+    const removed = app.notifier.sockets.remove(socket, presence) orelse return;
     var arena = std.heap.ArenaAllocator.init(app.gpa);
     defer arena.deinit();
-    const now_s = nowSeconds(app);
-    if (removed.last) {
-        app.lobby.userGone(removed.user_id, now_s);
-        broadcastOnline(app, arena.allocator());
-    }
+    if (removed.last) broadcastOnline(app, arena.allocator());
     prune(app, arena.allocator(), now_s) catch |err| log.warn("prune failed: {t}", .{err});
 }
+
+/// Marks players back or away. The registry calls it under its lock, so a reconnect cannot
+/// fall between a socket's removal and its user being marked away.
+const Presence = struct {
+    lobby: *Lobby,
+    now_s: u32,
+
+    pub fn back(presence: Presence, user_id: api.UserId) void {
+        presence.lobby.userBack(user_id);
+    }
+
+    pub fn gone(presence: Presence, user_id: api.UserId) void {
+        presence.lobby.userGone(user_id, presence.now_s);
+    }
+};
 
 /// Drops players who have been offline too long, and says so.
 pub fn prune(app: *App, arena: Allocator, now_s: u32) !void {
@@ -152,7 +168,7 @@ fn subscribeLobby(app: *App, arena: Allocator, socket: http.Socket) !void {
         .tables = try app.lobby.listVisible(arena, user_id),
         .online_count = app.notifier.sockets.onlineCount(),
     } });
-    try socket.send(bytes);
+    app.notifier.sockets.sendToSocket(socket, bytes);
 }
 
 fn broadcastOnline(app: *App, arena: Allocator) void {

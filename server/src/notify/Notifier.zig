@@ -8,8 +8,10 @@ const Notifier = @This();
 
 /// Hard cap on open sockets: one more is closed.
 const sockets_max = 1024;
+/// Hard cap on open sockets per user (tabs and devices): one more is closed.
+const sockets_per_user_max = 8;
 
-sockets: registry.Registry(http.Socket, sockets_max),
+sockets: registry.Registry(http.Socket, sockets_max, sockets_per_user_max),
 
 pub fn init(io: std.Io) Notifier {
     return .{ .sockets = .{ .io = io } };

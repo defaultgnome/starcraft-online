@@ -14,6 +14,8 @@ const log = std.log.scoped(.http);
 
 /// Soft limit, bytes: request bodies and WebSocket messages; bigger ones are refused.
 const message_size_max = 64 * 1024;
+/// Hard limit, seconds: one blocking write by httpz to a WebSocket.
+const socket_write_s_max = 1;
 
 pub const Method = enum { GET, POST, PUT, DELETE };
 pub const Handler = *const fn (*App, *Exchange) anyerror!void;
@@ -138,21 +140,101 @@ pub const Exchange = struct {
     }
 };
 
-/// An open WebSocket. `send` is safe from any thread.
+/// An open WebSocket. `send` and `close` are safe from any thread.
+///
+/// They write to the descriptor themselves rather than through `websocket.Conn.write`: httpz
+/// closes the descriptor before the hub hears of it, and `write` does not check, so a write
+/// could reach a closed descriptor or one already reused by another connection. Under
+/// `connection.lock` the descriptor is closed only after `_fd_closed` is set, so it is checked
+/// there. Writes never block past a deadline: a reader too slow to take a message is cut off,
+/// and its client reconnects for a fresh snapshot.
 pub const Socket = struct {
     connection: *websocket.Conn,
 
-    pub fn send(socket: Socket, text: []const u8) !void {
-        try socket.connection.write(text);
+    pub const SendError = error{ Closed, Timeout, BrokenPipe };
+
+    /// `deadline_ms` is on the awake clock.
+    pub fn send(socket: Socket, text: []const u8, deadline_ms: i64) SendError!void {
+        const connection = socket.connection;
+        connection.lock.lockUncancelable(connection.io);
+        defer connection.lock.unlock(connection.io);
+        if (@atomicLoad(bool, &connection._fd_closed, .monotonic)) return error.Closed;
+        const handle = connection.stream.socket.handle;
+        var header_buffer: [10]u8 = undefined;
+        const header = websocket.proto.writeFrameHeader(&header_buffer, .text, text.len, false);
+        var parts: [2]std.posix.iovec_const = .{
+            .{ .base = header.ptr, .len = header.len },
+            .{ .base = text.ptr, .len = text.len },
+        };
+        // httpz's own writes, also under the lock, get the usual bound back.
+        defer setWriteTimeout(handle, socket_write_s_max * std.time.ms_per_s) catch {};
+        writeAll(connection.io, handle, &parts, deadline_ms) catch |err| {
+            // Part of a frame may be out, which leaves the stream unusable.
+            _ = std.c.shutdown(handle, std.c.SHUT.RDWR);
+            return err;
+        };
     }
 
+    /// Ends the connection without a close frame: its reader sees the end and closes it.
     pub fn close(socket: Socket) void {
-        // A failure means the peer is already gone, which is what was asked for.
-        socket.connection.close(.{}) catch |err| log.debug("close: {t}", .{err});
+        const connection = socket.connection;
+        connection.lock.lockUncancelable(connection.io);
+        defer connection.lock.unlock(connection.io);
+        if (@atomicLoad(bool, &connection._fd_closed, .monotonic)) return;
+        _ = std.c.shutdown(connection.stream.socket.handle, std.c.SHUT.RDWR);
     }
 
     pub fn eql(a: Socket, b: Socket) bool {
         return a.connection == b.connection;
+    }
+
+    /// A blocking write under `SO_SNDTIMEO` set to the time left, since macOS ignores
+    /// `MSG_DONTWAIT` on send. Past the deadline each write still gets a millisecond, so a send
+    /// to many sockets is bounded by its deadline plus that per socket.
+    fn writeAll(
+        io: std.Io,
+        handle: std.posix.fd_t,
+        parts: []std.posix.iovec_const,
+        deadline_ms: i64,
+    ) SendError!void {
+        var index: usize = 0;
+        // Bounded by the deadline: each pass sends bytes or fails once it is past.
+        while (index < parts.len) {
+            try setWriteTimeout(handle, deadline_ms - nowMs(io));
+            const result = std.c.writev(handle, parts[index..].ptr, @intCast(parts.len - index));
+            if (result < 0) switch (std.posix.errno(result)) {
+                .INTR => continue,
+                .AGAIN => return error.Timeout,
+                else => return error.BrokenPipe,
+            };
+            var sent: usize = @intCast(result);
+            while (index < parts.len and sent >= parts[index].len) {
+                sent -= parts[index].len;
+                index += 1;
+            }
+            if (index < parts.len) {
+                parts[index].base += sent;
+                parts[index].len -= sent;
+                if (nowMs(io) >= deadline_ms) return error.Timeout;
+            }
+        }
+    }
+
+    fn setWriteTimeout(handle: std.posix.fd_t, duration_ms: i64) SendError!void {
+        const ms = std.math.clamp(duration_ms, 1, socket_write_s_max * std.time.ms_per_s);
+        const timeout = std.mem.toBytes(std.posix.timeval{
+            .sec = @intCast(@divTrunc(ms, std.time.ms_per_s)),
+            .usec = @intCast(@rem(ms, std.time.ms_per_s) * std.time.us_per_ms),
+        });
+        // `std.posix.setsockopt` treats EINVAL as unreachable; macOS returns it once shut down.
+        const level = std.posix.SOL.SOCKET;
+        const option = std.posix.SO.SNDTIMEO;
+        const result = std.c.setsockopt(handle, level, option, &timeout, timeout.len);
+        if (result != 0) return error.BrokenPipe;
+    }
+
+    fn nowMs(io: std.Io) i64 {
+        return std.Io.Clock.awake.now(io).toMilliseconds();
     }
 };
 
@@ -294,6 +376,10 @@ const SocketClient = struct {
     const Context = struct { app: *App, user_id: api.UserId };
 
     pub fn init(connection: *websocket.Conn, context: *const Context) !SocketClient {
+        // httpz's own writes (pongs, close frames) block under `connection.lock`, which
+        // `Socket.send` also takes: this bounds how long they hold it.
+        const handle = connection.stream.socket.handle;
+        try Socket.setWriteTimeout(handle, socket_write_s_max * std.time.ms_per_s);
         return .{
             .app = context.app,
             .user_id = context.user_id,
@@ -469,4 +555,42 @@ fn expectAnswer(
     const answer = try reader.interface.allocRemaining(std.testing.allocator, .limited(4096));
     defer std.testing.allocator.free(answer);
     try std.testing.expect(std.mem.find(u8, answer, message) != null);
+}
+
+test "a socket write stops at its deadline and never touches a closed descriptor" {
+    const io = std.testing.io;
+    var pair: [2]std.c.fd_t = undefined;
+    try std.testing.expectEqual(0, std.c.socketpair(std.c.AF.UNIX, std.c.SOCK.STREAM, 0, &pair));
+    defer _ = std.c.close(pair[0]);
+    defer _ = std.c.close(pair[1]);
+    var connection: websocket.Conn = .{
+        .io = io,
+        ._closed = false,
+        .started = 0,
+        .stream = .{ .socket = .{ .handle = pair[0], .address = undefined } },
+        .address = undefined,
+    };
+    const socket: Socket = .{ .connection = &connection };
+
+    try socket.send("hi", deadlineIn(io, 100));
+    var frame: [4]u8 = undefined;
+    try std.testing.expectEqual(4, std.c.read(pair[1], &frame, frame.len));
+    try std.testing.expectEqualSlices(u8, &.{ 0x81, 2, 'h', 'i' }, &frame);
+
+    // The peer never reads: the buffers fill, then the deadline cuts the socket off.
+    const text: [message_size_max]u8 = @splat('x');
+    const started = std.Io.Clock.awake.now(io).toMilliseconds();
+    const failed: ?Socket.SendError = for (0..1024) |_| {
+        socket.send(&text, deadlineIn(io, 50)) catch |err| break err;
+    } else null;
+    try std.testing.expectEqual(error.Timeout, failed.?);
+    try std.testing.expect(std.Io.Clock.awake.now(io).toMilliseconds() - started < 1000);
+    try std.testing.expectError(error.BrokenPipe, socket.send("hi", deadlineIn(io, 50)));
+
+    connection._fd_closed = true;
+    try std.testing.expectError(error.Closed, socket.send("hi", deadlineIn(io, 50)));
+}
+
+fn deadlineIn(io: std.Io, duration_ms: i64) i64 {
+    return std.Io.Clock.awake.now(io).toMilliseconds() + duration_ms;
 }
