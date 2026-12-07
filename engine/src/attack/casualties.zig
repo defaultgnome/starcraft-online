@@ -113,6 +113,45 @@ pub fn defaultRemoval(
     return defaultOrder(arena, &plan);
 }
 
+/// Destroys Models of one Unit, whatever the cause: they leave, Supply drops, a Destroyed Unit
+/// loses what was on it and, unless `instant`, Reactions hear of it. `order` indexes the Models
+/// as they are now.
+pub fn destroy(
+    exec: *Exec,
+    id: ids.UnitId,
+    order: []const ids.ModelIndex,
+    instant: bool,
+) Exec.Error!void {
+    if (order.len == 0) return;
+    const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
+    const supply_before = supply.currentSupply(&reader, id);
+    // R-078: losing the first Model ends SHIELDED.
+    if (maskOf(order) & bit(0) != 0) try loseShield(exec, id);
+    var gone: Mask = 0;
+    const fallen = try exec.arena.alloc(Trigger.ModelDestroyed, order.len);
+    for (order, fallen) |model, *dead| {
+        // Earlier removals moved the later Models down.
+        const below: u8 = @popCount(gone & (bit(model) - 1));
+        const now = model - below;
+        dead.* = .{ .unit = id, .position = reader.unit(id).models[now].position };
+        try exec.emit(.{ .model_removed = .{ .unit = id, .model = now } });
+        gone |= bit(model);
+    }
+    const supply_after = supply.currentSupply(&reader, id);
+    if (supply_after < supply_before) {
+        try exec.emit(.{ .supply_reduced = .{
+            .unit = id,
+            .owner = reader.owner(id),
+            .amount = supply_before - supply_after,
+        } });
+    }
+    const destroyed = reader.unit(id).destroyed;
+    if (destroyed) try endAll(exec, id);
+    if (instant) return;
+    for (fallen) |dead| try reactions.offer(exec, .{ .model_destroyed = dead });
+    if (destroyed) try reactions.offer(exec, .{ .unit_destroyed = .{ .unit = id } });
+}
+
 /// `handleRemove` takes the Resolution off with its Decision, so nothing resumes it.
 pub fn @"resume"(exec: *Exec, resolution: *CasualtyResolution) Exec.Error!void {
     _ = exec;
@@ -345,43 +384,15 @@ fn isNamed(refs: []const Event.ModelRef, body: geometry.Body) bool {
     return false;
 }
 
-/// Emits what removing `order` does: the Damage Marker, the Models, Supply and destruction.
+/// Emits what removing `order` does: the Damage Marker, then the Models.
 fn remove(
     exec: *Exec,
     spec: CasualtySpec,
     plan: *const Plan,
     order: []const ids.ModelIndex,
 ) Exec.Error!void {
-    const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
-    const removed = maskOf(order);
-    const supply_before = supply.currentSupply(&reader, spec.unit);
-    // R-078: so does losing the first Model.
-    if (removed & plan.shield_carrier != 0) try loseShield(exec, spec.unit);
-    try setDamage(exec, spec.unit, plan.damageKept(removed));
-    var gone: Mask = 0;
-    const fallen = try exec.arena.alloc(Trigger.ModelDestroyed, order.len);
-    for (order, fallen) |model, *dead| {
-        // Earlier removals moved the later Models down.
-        const below: u8 = @popCount(gone & (bit(model) - 1));
-        const now = model - below;
-        const position = reader.unit(spec.unit).models[now].position;
-        dead.* = .{ .unit = spec.unit, .position = position };
-        try exec.emit(.{ .model_removed = .{ .unit = spec.unit, .model = now } });
-        gone |= bit(model);
-    }
-    const supply_after = supply.currentSupply(&reader, spec.unit);
-    if (supply_after < supply_before) {
-        try exec.emit(.{ .supply_reduced = .{
-            .unit = spec.unit,
-            .owner = reader.owner(spec.unit),
-            .amount = supply_before - supply_after,
-        } });
-    }
-    const destroyed = reader.unit(spec.unit).destroyed;
-    if (destroyed) try endAll(exec, spec.unit);
-    if (spec.instant) return;
-    for (fallen) |dead| try reactions.offer(exec, .{ .model_destroyed = dead });
-    if (destroyed) try reactions.offer(exec, .{ .unit_destroyed = .{ .unit = spec.unit } });
+    try setDamage(exec, spec.unit, plan.damageKept(maskOf(order)));
+    try destroy(exec, spec.unit, order, spec.instant);
 }
 
 fn loseShield(exec: *Exec, id: ids.UnitId) Exec.Error!void {
