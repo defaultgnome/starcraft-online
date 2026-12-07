@@ -1,0 +1,5 @@
+//! Random games, a test binary of their own so that they can run in ReleaseSafe.
+
+test {
+    _ = @import("game/fuzz.zig");
+}
