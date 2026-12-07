@@ -1,13 +1,18 @@
 //! Which abilities may be used now.
-//! Reacting is not written yet: `step` refuses it, so no Reaction is listed.
 
 const std = @import("std");
 const data = @import("data");
 const Allocator = std.mem.Allocator;
 const ids = @import("../ids.zig");
 const AbilityOwner = @import("../command.zig").AbilityOwner;
-const GameView = @import("../game_view.zig").GameView;
+const game_view = @import("../game_view.zig");
+const GameView = game_view.GameView;
+const loadout = @import("../rules/loadout.zig");
+const Lookup = @import("../abilities.zig").Lookup;
 const Trigger = @import("../trigger.zig").Trigger;
+const TriggerKind = @import("../trigger.zig").TriggerKind;
+const Reader = @import("../abilities/reader.zig").Reader;
+const owners = @import("../abilities/owner.zig");
 const scene = @import("scene.zig");
 const abilities = @import("../abilities.zig");
 const availability = @import("../abilities/availability.zig");
@@ -20,7 +25,8 @@ pub const AbilityOption = struct {
     ability: data.AbilityId,
 };
 
-pub const Error = scene.Error || error{PlayerOutOfRange};
+pub const Error = scene.Error ||
+    error{ PlayerOutOfRange, UnknownWeapon, RoundOutOfRange, OutsideBattlefield };
 
 /// The Active Abilities `unit` could use in this Phase: written, not used up and affordable.
 /// Targets and whose turn it is are not looked at. A Unit in Reserves has none.
@@ -73,7 +79,8 @@ fn offer(
     try found.append(arena, .{ .owner = owner, .ability = ability });
 }
 
-/// The Reactions `player` could answer `trigger` with.
+/// The Reactions `player` could answer `trigger` with (rules 2.7.3): none once they have reacted
+/// in this Activation, or in this Phase outside one (R-076).
 pub fn eligibleReactions(
     arena: Allocator,
     view: *const GameView,
@@ -82,6 +89,136 @@ pub fn eligibleReactions(
 ) Error![]const AbilityOption {
     _ = try scene.load(arena, view);
     if (player >= ids.player_count) return error.PlayerOutOfRange;
-    _ = trigger;
-    return &.{};
+    try checkTrigger(view, trigger);
+    return reactionsWith(abilities.ability, arena, view, player, trigger);
+}
+
+/// `eligibleReactions` with the abilities' code from `lookup`, so tests can supply their own.
+/// The view must load as a board and the trigger name only Units of it. Units come first, by id,
+/// then cards.
+pub fn reactionsWith(
+    comptime lookup: Lookup,
+    arena: Allocator,
+    view: *const GameView,
+    player: ids.PlayerId,
+    trigger: Trigger,
+) Allocator.Error![]const AbilityOption {
+    std.debug.assert(player < ids.player_count);
+    var found: std.ArrayList(AbilityOption) = .empty;
+    if (view.players[player].reaction_used) return found.items;
+    const asked: Asked = .{ .arena = arena, .view = view, .player = player, .trigger = trigger };
+    for (view.units) |unit| {
+        if (unit.owner != player or !unit.onBattlefield()) continue;
+        const profile = content.unitProfile(view.rules_version, unit.profile);
+        const own: AbilityOwner = .{ .unit = unit.id };
+        for (profile.abilities) |text| try offerReaction(lookup, asked, own, text.id, &found);
+        for (profile.upgrades) |upgrade| {
+            const text = upgrade.ability orelse continue;
+            try offerReaction(lookup, asked, own, text.id, &found);
+        }
+    }
+    for (view.players[player].cards, 0..) |held, index| {
+        const owner: AbilityOwner = .{ .card = @intCast(index) };
+        for (owners.cardAbilities(view.rules_version, held.card)) |text| {
+            try offerReaction(lookup, asked, owner, text.id, &found);
+        }
+    }
+    return found.items;
+}
+
+const Asked = struct {
+    arena: Allocator,
+    view: *const GameView,
+    player: ids.PlayerId,
+    trigger: Trigger,
+};
+
+fn offerReaction(
+    comptime lookup: Lookup,
+    asked: Asked,
+    owner: AbilityOwner,
+    ability: data.AbilityId,
+    found: *std.ArrayList(AbilityOption),
+) Allocator.Error!void {
+    const view = asked.view;
+    const written = lookup(ability);
+    if (!written.implemented or written.kind != .reaction) return;
+    if (std.mem.findScalar(TriggerKind, written.triggers, asked.trigger) == null) return;
+    // Null for an upgrade the Unit did not take.
+    const printed = owners.printed(view, asked.player, owner, ability) orelse return;
+    if (printed.phase != .any) {
+        if (!std.mem.eql(u8, @tagName(printed.phase), @tagName(view.phase))) return;
+    }
+    const used_card = switch (owner) {
+        .unit => |id| blk: {
+            const unit = view.findUnit(id).?;
+            if (availability.usedUp(view, asked.player, unit, owner, printed)) return;
+            break :blk null;
+        },
+        .card => |index| blk: {
+            if (!anyUnitMayUse(view, asked.player, owner, printed)) return;
+            break :blk index;
+        },
+    };
+    if (!payment.affordable(view, asked.player, printed.cost, used_card)) return;
+    const reader: Reader = .{ .view = view, .arena = asked.arena };
+    const occasion: abilities.Occasion = .{
+        .player = asked.player,
+        .owner = owner,
+        .ability = ability,
+        .trigger = asked.trigger,
+    };
+    if (!written.eligible.?(&reader, occasion)) return;
+    try found.append(asked.arena, .{ .owner = owner, .ability = ability });
+}
+
+/// A card's use also counts once per Round against the Unit it is for (rules 10.2), which the
+/// player names only in the answer: one must be left that has not used it.
+fn anyUnitMayUse(
+    view: *const GameView,
+    player: ids.PlayerId,
+    owner: AbilityOwner,
+    printed: data.AbilityText,
+) bool {
+    for (view.units) |*unit| {
+        if (unit.owner != player or !unit.onBattlefield()) continue;
+        if (!availability.usedUp(view, player, unit, owner, printed)) return true;
+    }
+    return false;
+}
+
+/// The trigger comes from the browser, and ability code panics on what is not in the view.
+fn checkTrigger(view: *const GameView, trigger: Trigger) Error!void {
+    const named = trigger.named();
+    for (named.single) |unit| {
+        if (unit) |id| _ = view.findUnit(id) orelse return error.UnknownUnit;
+    }
+    for (named.listed) |id| _ = view.findUnit(id) orelse return error.UnknownUnit;
+    switch (trigger) {
+        .attack_declared => |attack| {
+            const unit = view.findUnit(attack.unit).?;
+            const profile = content.unitProfile(view.rules_version, unit.profile);
+            const model_count: u8 = @intCast(@min(unit.models.len, std.math.maxInt(u8)));
+            const carried = loadout.loadout(profile, unit.upgrades, model_count);
+            if (attack.weapon >= carried.count) return error.UnknownWeapon;
+        },
+        .model_destroyed => |model| {
+            if (!scene.onBattlefield(&view.map, model.position)) return error.OutsideBattlefield;
+        },
+        .round_started, .round_ending => |started| {
+            if (started.round < 1) return error.RoundOutOfRange;
+            if (started.round > game_view.round_count_max) return error.RoundOutOfRange;
+        },
+        // Nothing but Units, and amounts and kinds that any value of is meaningful.
+        .unspecified,
+        .charge_declared,
+        .charge_succeeded,
+        .armour_roll,
+        .damage_total,
+        .unit_destroyed,
+        .unit_deployed,
+        .hidden_lost,
+        .action_resolved,
+        => {},
+    }
 }

@@ -4,6 +4,7 @@ const game = @import("game.zig");
 const ids = @import("ids.zig");
 
 pub const query = @import("query.zig");
+pub const reactions = @import("reactions.zig");
 pub const geometry = @import("geometry.zig");
 pub const lists = @import("lists.zig");
 pub const wasm_abi = @import("wasm_abi.zig");

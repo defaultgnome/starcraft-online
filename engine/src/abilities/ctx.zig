@@ -12,6 +12,7 @@ const ChoiceKind = @import("../decision.zig").ChoiceKind;
 const Event = @import("../event.zig").Event;
 const Exec = @import("../exec.zig").Exec;
 const Reader = @import("reader.zig").Reader;
+const statuses = @import("../statuses.zig");
 const Rejection = @import("../rejection.zig").Rejection;
 const RulesVersion = @import("../rules_version.zig").RulesVersion;
 const State = @import("../state.zig").State;
@@ -68,10 +69,7 @@ pub const Ctx = struct {
 
     /// Losing BURROWED also loses HIDDEN (Part 11).
     pub fn removeStatus(ctx: *Ctx, unit: ids.UnitId, status: effect.StatusKind) Exec.Error!void {
-        if (!ctx.reader.hasStatus(unit, status)) return;
-        try ctx.setStatus(unit, status, false);
-        if (status != .burrowed) return;
-        if (ctx.reader.hasStatus(unit, .hidden)) try ctx.setStatus(unit, .hidden, false);
+        try statuses.remove(ctx.exec, unit, status);
     }
 
     /// Dice the using player rolls; the faces live in the Exec's arena.
