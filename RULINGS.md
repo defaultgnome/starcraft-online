@@ -275,8 +275,9 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
 - R-121: Whose "effect chosen in the previous Game Round" limits Broodmother? → Each Zagara Unit
   remembers its own. (since v2026_12)
 - R-122: Which card do Operational Efficiency, the Bound by the Khala Reaction and Our Duty Is
-  Unending ready? → A Choice among eligible Exhausted non-Unique Tactical Cards (Our Duty Is
-  Unending: its targets), by default the lowest index. (since v2026_12)
+  Unending ready? → A Choice among eligible Exhausted Tactical Cards (Our Duty Is Unending: its
+  targets), by default the lowest index. Only a text that says "non-Unique" leaves out Unique
+  cards; Our Duty Is Unending does not. (since v2026_12)
 - R-123: How does a Lunge "Directly Towards" move? → Full Speed (FAQ) on a path the engine computes,
   with no player input; a Unit Engaged after the attack does not move. (since v2026_12)
 - R-124: Who does Mass Recall take "Within 6" of the indicator"? → A Unit with any Model within 6".
@@ -302,6 +303,10 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
 - R-131: A card Reaction says "That Unit gains" or reduces the Damage a Unit receives: which Unit
   may the answer name? → Only that one (the Unit making the roll or receiving the Damage), and
   the use counts against it (10.2). (since v2026_12)
+- R-132: What counts for "the first Special Ability" and the other cost reductions? → Every
+  ability the Unit resolves, one a card grants too, unless the text excludes those. A "first
+  ability" source is spent by that first ability, even when it has nothing left to take off.
+  (since v2026_12)
 - R-133: Where do RESPAWNED Models go, and who chooses? → The engine: each goes in the first
   legal spot in Base-to-Base contact, trying the Unit's Models in order. The player names none.
   (since v2026_12)

@@ -3,7 +3,8 @@
 
 const Ability = @import("../../abilities.zig").Ability;
 
-pub const consume = Ability.todo(.passive);
+/// `costs.zig` removes the Model and takes the BM off.
+pub const consume: Ability = .{ .kind = .passive };
 pub const creep_removal = Ability.todo(.passive);
 pub const creep_speed = Ability.todo(.passive);
 pub const creep_spread = Ability.todo(.active);

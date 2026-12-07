@@ -36,6 +36,7 @@ pub const validTargets = targets.validTargets;
 pub const chargeTargets = targets.chargeTargets;
 pub const AbilityOption = abilities.AbilityOption;
 pub const usableAbilities = abilities.usableAbilities;
+pub const usableAbilitiesWith = abilities.usableAbilitiesWith;
 pub const eligibleReactions = abilities.eligibleReactions;
 pub const Control = tally.Control;
 pub const markerControl = tally.markerControl;
