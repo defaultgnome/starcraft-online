@@ -7,6 +7,7 @@ const board_types = @import("board.zig");
 const elevation = @import("elevation.zig");
 const int_math = @import("int_math.zig");
 const limits = @import("limits.zig");
+const openings = @import("openings.zig");
 const polygon = @import("polygon.zig");
 const shapes = @import("shapes.zig");
 const terrain_rules = @import("terrain.zig");
@@ -124,7 +125,9 @@ fn shareAccessPoint(board: *const Board, a: Placed, b: Placed) bool {
         for (piece.access_points) |access| {
             if (!nearSegment(a.circle, access)) continue;
             if (!nearSegment(b.circle, access)) continue;
-            if (joins(board, id, access, a.standing.piece, b.standing.piece)) return true;
+            const radius = @min(a.circle.radius, b.circle.radius);
+            const beyond = openings.layerBeyond(board, piece.footprint, access, radius);
+            if (joins(board, id, beyond, a.standing.piece, b.standing.piece)) return true;
         }
     }
     return false;
@@ -135,43 +138,17 @@ fn nearSegment(circle: Circle, segment: Segment) bool {
     return int_math.pointSegmentWithin(circle.centre, segment, distance);
 }
 
-/// The Access Point of `owner` leads between the layers `first` and `second` (null: the ground).
+/// An Access Point from `owner` to `beyond` leads between `first` and `second` (null: the ground).
 fn joins(
     board: *const Board,
     owner: TerrainId,
-    access: Segment,
+    beyond: ?TerrainId,
     first: ?TerrainId,
     second: ?TerrainId,
 ) bool {
-    const beyond = pieceBeyond(board, owner, access);
     if (sameLayer(board, first, owner)) return sameLayer(board, second, beyond);
     if (sameLayer(board, second, owner)) return sameLayer(board, first, beyond);
     return false;
-}
-
-/// The highest platform or ramp on the far side of an Access Point of `owner`; null for the
-/// ground.
-fn pieceBeyond(board: *const Board, owner: TerrainId, access: Segment) ?TerrainId {
-    const terrain = board.battlefield.terrain;
-    const middle: shapes.Point = .{
-        .x = @divTrunc(access.a.x + access.b.x, 2),
-        .y = @divTrunc(access.a.y + access.b.y, 2),
-    };
-    var found: ?TerrainId = null;
-    var found_size: u8 = 0;
-    for (terrain, 0..) |piece, index| {
-        const id: TerrainId = @intCast(index);
-        if (terrain_rules.sameGroup(terrain, owner, id)) continue;
-        if (!terrain_rules.isStandable(piece)) continue;
-        if (!board.isPresent(id)) continue;
-        // The rounded middle of a slanted edge may sit 0.01 inch off it.
-        if (!polygon.pointWithin(piece.footprint, middle, 1)) continue;
-        const size = terrain_rules.effectiveSize(terrain, id);
-        if (found != null and size <= found_size) continue;
-        found = id;
-        found_size = size;
-    }
-    return found;
 }
 
 fn sameLayer(board: *const Board, a: ?TerrainId, b: ?TerrainId) bool {
