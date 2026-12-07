@@ -104,7 +104,6 @@ fn handle(exec: *Exec, player: ids.PlayerId, command: Command) Exec.Error!?Rejec
     const top = view.decisionTop() orelse return .no_decision_pending;
     if (top.player() != player) return .not_your_decision;
     if (command == .timeout) return timeout.handleTimeout(exec, player);
-    if (unwritten(command)) return .not_implemented;
     return switch (top) {
         .activation, .unit_turn => onTurn(exec, player, command),
         .reaction_window => switch (command) {
@@ -132,15 +131,6 @@ fn handle(exec: *Exec, player: ids.PlayerId, command: Command) Exec.Error!?Rejec
             .ability_input => |answer| input.handleInput(exec, player, answer),
             else => .wrong_decision,
         },
-    };
-}
-
-/// A command asking for what no rule reads yet: logged now, it could replay differently later.
-/// `use_ability` refuses its own.
-fn unwritten(command: Command) bool {
-    return switch (command) {
-        .deploy, .move, .run, .disengage => |sent| sent.via != .entry_edge,
-        else => false,
     };
 }
 

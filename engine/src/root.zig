@@ -27,6 +27,7 @@ pub const loadout = @import("rules/loadout.zig");
 pub const characteristics = @import("rules/characteristics.zig");
 pub const supply = @import("rules/supply.zig");
 pub const setup_build = @import("setup_build.zig");
+pub const arrival = @import("abilities/arrival.zig");
 
 pub const PlayerId = ids.PlayerId;
 pub const UnitId = ids.UnitId;
@@ -44,6 +45,7 @@ pub const Player = @import("player.zig").Player;
 pub const CardState = @import("player.zig").CardState;
 pub const CardRef = @import("player.zig").CardRef;
 pub const CardIndex = @import("player.zig").CardIndex;
+pub const EdgeRef = @import("player.zig").EdgeRef;
 pub const Effect = @import("effect.zig").Effect;
 pub const Statuses = @import("effect.zig").Statuses;
 pub const StatusKind = @import("effect.zig").StatusKind;

@@ -84,7 +84,7 @@ test "R-050 a Charge whose roll falls short fails: the Unit stays and its Activa
     try expectEqual(0, scenario.state.resolving.len);
 }
 
-test "another way to arrive is refused for now" {
+test "a Run naming a way to arrive is refused: only a Deploy arrives" {
     var scenario = GameScenario.init(table);
     defer scenario.deinit();
     const fight = try begin(&scenario, 750);
@@ -93,7 +93,7 @@ test "another way to arrive is refused for now" {
         .to = start,
         .via = .{ .faction_indicator = .{ .token = 1 } },
     } };
-    try expectEqual(Rejection.not_implemented, (try scenario.command(0, via)).rejected);
+    try expectEqual(Rejection.not_eligible_now, (try scenario.command(0, via)).rejected);
 }
 
 test "charge_move takes the Leading Model into Engagement and brings the Followers" {

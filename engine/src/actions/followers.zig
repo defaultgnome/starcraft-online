@@ -33,7 +33,9 @@ const Spot = place_followers.Spot;
 pub const Entry = struct {
     /// The Leading Model's centre, its Base touching `edge` from outside (R-033).
     from: Point,
-    edge: geometry.Segment,
+    /// Null where the Unit comes in on the battlefield itself, at `from` (a Unit serving as the
+    /// Entry Edge, or a PLACE from Reserves).
+    edge: ?geometry.Segment,
 };
 
 pub const Rules = scene.MoveRules;
@@ -120,12 +122,6 @@ pub fn stageSet(
     leader: ids.ModelIndex,
     without: ?u16,
 ) Exec.Error!Staged {
-    const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
-    var rules = rulesOf(&reader, id);
-    rules.movement.gap_clearance = 0;
-    rules.movement.ignores_access_points = true;
-    rules.movement.removes_size_max = null;
-    rules.movement.keeps_burrowed = true;
     const view = try exec.arena.create(GameView);
     view.* = exec.view().*;
     var tokens: std.ArrayList(Token) = .empty;
@@ -133,9 +129,38 @@ pub fn stageSet(
         if (token.id != without) try tokens.append(exec.arena, token);
     }
     view.tokens = tokens.items;
+    const rules = setRules(exec, id);
     var staged = try stageOn(exec, view, view.findUnit(id).?.*, leader, null, rules);
     staged.set_directly = true;
     return staged;
+}
+
+/// For a Unit in Reserves set down at `at` (a PLACE from Reserves), as `stageSet` sets one.
+pub fn stageArrival(
+    exec: *Exec,
+    id: ids.UnitId,
+    leader: ids.ModelIndex,
+    at: Point,
+) Exec.Error!Staged {
+    const view = try exec.arena.create(GameView);
+    view.* = exec.view().*;
+    const entry: Entry = .{ .from = at, .edge = null };
+    const unit = view.findUnit(id).?.*;
+    var staged = try stageOn(exec, view, unit, leader, entry, setRules(exec, id));
+    staged.set_directly = true;
+    return staged;
+}
+
+/// Being set down is no move: Gap Clearance and access points do not apply, nothing is crushed
+/// and BURROWED stays.
+fn setRules(exec: *Exec, id: ids.UnitId) Rules {
+    const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
+    var rules = rulesOf(&reader, id);
+    rules.movement.gap_clearance = 0;
+    rules.movement.ignores_access_points = true;
+    rules.movement.removes_size_max = null;
+    rules.movement.keeps_burrowed = true;
+    return rules;
 }
 
 /// `view` is the arena's own copy; `staging` is the Unit as it is repositioned.
@@ -163,8 +188,9 @@ fn stageOn(
     const removable = crushing.removable;
     const body = scene.bodyOf(view.rules_version, &unit, leader);
     const mover = scene.moverOf(body, rules);
-    const obstacles: Obstacles = if (entry) |deploy|
-        try .buildFromEntryEdge(exec.arena, board, mover, deploy.edge)
+    const edge = if (entry) |deploy| deploy.edge else null;
+    const obstacles: Obstacles = if (edge) |crossed|
+        try .buildFromEntryEdge(exec.arena, board, mover, crossed)
     else
         try .build(exec.arena, board, mover, &.{});
     return .{
