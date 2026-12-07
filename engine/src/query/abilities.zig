@@ -104,7 +104,7 @@ fn offer(
             .targets = &.{},
             .option = @intCast(option),
         };
-        if (!costs.affordable(lookup, &reader, use, printed)) continue;
+        if (!costs.affordable(lookup, &reader, use, unit, printed)) continue;
         use.paid = costs.amountOf(written, &reader, use, printed) orelse 1;
         if (!written.open_aim and !accepts(written, &reader, use)) continue;
         return found.append(arena, .{ .owner = owner, .ability = ability });
@@ -210,13 +210,6 @@ fn offerReaction(
     if (printed.phase != .any) {
         if (!std.mem.eql(u8, @tagName(printed.phase), @tagName(view.phase))) return;
     }
-    switch (owner) {
-        .unit => |id| {
-            const unit = view.findUnit(id).?;
-            if (availability.usedUp(view, asked.player, unit, owner, printed)) return;
-        },
-        .card => if (!anyUnitMayUse(view, asked.player, owner, printed)) return,
-    }
     const reader: Reader = .{ .view = view, .arena = asked.arena };
     const use: abilities.Use = .{
         .player = asked.player,
@@ -226,7 +219,14 @@ fn offerReaction(
         .targets = &.{},
         .trigger = asked.trigger,
     };
-    if (!costs.affordable(lookup, &reader, use, printed)) return;
+    switch (owner) {
+        .unit => |id| {
+            const unit = view.findUnit(id).?;
+            if (availability.usedUp(view, asked.player, unit, owner, printed)) return;
+            if (!costs.affordable(lookup, &reader, use, id, printed)) return;
+        },
+        .card => if (!anyUnitMayUse(lookup, &reader, use, printed)) return,
+    }
     const occasion: abilities.Occasion = .{
         .player = asked.player,
         .owner = owner,
@@ -238,16 +238,19 @@ fn offerReaction(
 }
 
 /// A card's use also counts once per Round against the Unit it is for (rules 10.2), which the
-/// player names only in the answer: one must be left that has not used it.
+/// player names only in the answer: one must be left that has not used it and for which it is
+/// affordable.
 fn anyUnitMayUse(
-    view: *const GameView,
-    player: ids.PlayerId,
-    owner: AbilityOwner,
+    comptime lookup: Lookup,
+    reader: *const Reader,
+    use: abilities.Use,
     printed: data.AbilityText,
 ) bool {
+    const view = reader.view;
     for (view.units) |*unit| {
-        if (unit.owner != player or !unit.onBattlefield()) continue;
-        if (!availability.usedUp(view, player, unit, owner, printed)) return true;
+        if (unit.owner != use.player or !unit.onBattlefield()) continue;
+        if (availability.usedUp(view, use.player, unit, use.owner, printed)) continue;
+        if (costs.affordable(lookup, reader, use, unit.id, printed)) return true;
     }
     return false;
 }

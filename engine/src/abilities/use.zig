@@ -16,6 +16,7 @@ const payment = @import("payment.zig");
 const redaction = @import("../view_redaction.zig");
 const scene = @import("../query/scene.zig");
 const CardIndex = @import("../player.zig").CardIndex;
+const Event = @import("../event.zig").Event;
 const Command = command.Command;
 const Exec = @import("../exec.zig").Exec;
 const GameView = @import("../game_view.zig").GameView;
@@ -59,7 +60,16 @@ pub fn useWith(
     };
     var use = try useOf(exec.arena, player, used);
     const reader: Reader = .{ .view = view, .arena = exec.arena };
-    const due = switch (costs.price(lookup, &reader, use, printed, used.payment, used.discounts)) {
+    const priced = costs.price(
+        lookup,
+        &reader,
+        use,
+        used.unit,
+        printed,
+        used.payment,
+        used.discounts,
+    );
+    const due = switch (priced) {
         .refused => |refused| return refused,
         .due => |due| due,
     };
@@ -87,7 +97,13 @@ fn useCards(
         try exec.emit(.{ .ability_used = .{
             .owner = .{ .card = discount.card },
             .player = use.player,
-            .ability = costs.discountAbility(lookup, &reader, use, discount.card),
+            .ability = costs.discountAbility(
+                lookup,
+                &reader,
+                use,
+                use.acting_unit.?,
+                discount.card,
+            ),
             .unit = use.acting_unit,
             .targets = &.{},
         } });
@@ -140,7 +156,7 @@ pub fn payAndResolve(
         .unit = unit,
         .targets = use.targets,
     } });
-    try costs.spend(lookup, exec, use);
+    if (unit) |counted| try costs.spend(lookup, exec, use, counted);
     var ctx: ctx_file.Ctx = .{
         .exec = exec,
         .reader = .{ .view = exec.view(), .arena = exec.arena },
@@ -157,23 +173,35 @@ pub fn payAndResolve(
         },
     };
     const written = lookup(use.ability);
+    const resolving_from = exec.events.items.len;
     try written.resolve.?(&ctx, use);
     // No compile-time check sees `choose`: an ability that asked must be able to hear back.
     if (asked(&ctx)) std.debug.assert(written.resume_ != null or written.resume_input != null);
-    if (ctx.rejected == null) try consume(exec, discounts);
+    if (ctx.rejected == null) try consume(exec, discounts, resolving_from);
     return finish(&ctx);
 }
 
 /// R-105: after the ability, so that the Reactions the loss opens wait on top of whatever the
-/// ability asked or queued.
-fn consume(exec: *Exec, discounts: []const command.Discount) Exec.Error!void {
+/// ability asked or queued. The ability's own removals, its events from `since` on, shift the
+/// named Model's index.
+fn consume(exec: *Exec, discounts: []const command.Discount, since: usize) Exec.Error!void {
     for (discounts) |discount| {
         if (discount != .consume) continue;
-        const model = discount.consume;
-        // The ability may itself have removed Models.
-        if (model.model >= exec.view().findUnit(model.unit).?.models.len) continue;
-        try casualties.destroy(exec, model.unit, &.{model.model}, false);
+        const named = discount.consume;
+        const index = indexNow(exec.events.items[since..], named) orelse continue;
+        try casualties.destroy(exec, named.unit, &.{index}, false);
     }
+}
+
+/// Where `named` is after `events`; null if they removed it.
+fn indexNow(events: []const Event, named: Event.ModelRef) ?ids.ModelIndex {
+    var index = named.model;
+    for (events) |event| {
+        if (event != .model_removed or event.model_removed.unit != named.unit) continue;
+        if (event.model_removed.model == index) return null;
+        if (event.model_removed.model < index) index -= 1;
+    }
+    return index;
 }
 
 /// The Ctx an ability's answer resumes it with.

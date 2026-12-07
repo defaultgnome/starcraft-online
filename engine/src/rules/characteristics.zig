@@ -253,6 +253,8 @@ pub const AbilityCost = struct {
     /// The cost before reductions.
     cost: u8,
     reduction: u8 = 0,
+    /// A card grants the ability: for a text that excludes those (R-132).
+    from_card: bool = false,
     /// What the use is aimed at; null when it is not named yet.
     targets: ?[]const command.Target = null,
     spends_held: [once_count_max]Spend = undefined,

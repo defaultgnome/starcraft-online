@@ -126,7 +126,7 @@ test "a reduction makes a 1 CP ability free once, then full price" {
     try expectEqual(.cost_unpaid, try use(discounting, &s, own(marines, .stimpack)));
 }
 
-test "R-130 nothing reduces a card's ability" {
+test "R-132 an ability a card grants takes the reduction and spends it" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const tank = try put(&s, .siege_tank, at(1000, 1000), &.{});
@@ -135,11 +135,28 @@ test "R-130 nothing reduces a card's ability" {
     try turn(&s, tank, .movement);
     var used = own(tank, .field_repair);
     used.owner = .{ .card = 0 };
-    used.discounts = &.{.{ .card = 0 }};
-    try expectEqual(.payment_illegal, try use(discounting, &s, used));
-    used.discounts = &.{};
     try expectEqual(null, try use(discounting, &s, used));
-    try expectEqual(1, s.state.public.findUnit(tank).?.effects.len);
+    try expectEqual(0, s.state.public.findUnit(tank).?.effects.len);
+}
+
+/// Stimpack costing nothing, with Khala's Gift as an Effect.
+fn costless(id: data.AbilityId) abilities.Ability {
+    if (id == .khalas_gift) return discounting(id);
+    return .{ .kind = .active, .check = allow, .resolve = nothing, .cost = free };
+}
+
+fn free(_: *const engine.Reader, _: abilities.Use) u8 {
+    return 0;
+}
+
+test "R-132 the first ability spends the reduction though it had nothing to take off" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const marines = try put(&s, .marine, at(1000, 1000), &.{});
+    try giveGift(&s, marines);
+    try turn(&s, marines, .movement);
+    try expectEqual(null, try use(costless, &s, own(marines, .stimpack)));
+    try expectEqual(0, s.state.public.findUnit(marines).?.effects.len);
 }
 
 test "R-104 Advanced Training is named with the use and counts as the Reaction" {
@@ -184,8 +201,11 @@ test "R-105 Consume removes a friendly Model near the Defiler as a casualty" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const defiler = try put(&s, .defiler, at(1000, 1000), &.{.plague});
-    const near = try put(&s, .zergling, at(1300, 1000), &.{});
-    const far = try put(&s, .zergling, at(2400, 1000), &.{});
+    const near = try s.unit(0, .zergling, 7, &.{});
+    var spots: [7]Point = undefined;
+    for (&spots, 0..) |*spot, index| spot.* = at(1300 + 100 * @as(i32, @intCast(index)), 1000);
+    try s.place(near, &spots);
+    const far = try put(&s, .zergling, at(2400, 1500), &.{});
     try turn(&s, defiler, .assault);
     var used = own(defiler, .plague);
     used.discounts = &.{.{ .consume = .{ .unit = far, .model = 0 } }};
@@ -193,10 +213,83 @@ test "R-105 Consume removes a friendly Model near the Defiler as a casualty" {
     used.discounts = &.{.{ .consume = .{ .unit = near, .model = 0 } }};
     var exec = execOf(&s);
     try expectEqual(null, try engine.use.useWith(discounting, &exec, used));
-    try expect(s.state.public.findUnit(near).?.destroyed);
+    try expectEqual(6, s.state.public.findUnit(near).?.models.len);
     var removed: usize = 0;
     for (exec.events.items) |event| removed += @intFromBool(event == .model_removed);
     try expectEqual(1, removed);
+    // Seven Zerglings are Supply 1 and six are 0: the opponent scores it.
+    const enemy = try s.unit(1, .marine, 1, &.{});
+    try s.place(enemy, &.{at(4000, 2500)});
+    while (s.state.public.decisions.len > 0) try s.apply(.decision_resolved);
+    try s.phase(1, .combat);
+    try s.decide(.{ .activation = .{ .player = 0 } });
+    try expect(try s.command(0, .pass) == .accepted);
+    try expectEqual(1, s.state.public.players[1].victory_points_supply);
+}
+
+/// Plague removes the first Model of the Unit Consume feeds on, before the payment is taken.
+fn thinning(id: data.AbilityId) abilities.Ability {
+    if (id == .consume) return .{ .kind = .passive };
+    return .{ .kind = .active, .check = allow, .resolve = thin };
+}
+
+fn thin(ctx: *engine.Ctx, used: abilities.Use) engine.Exec.Error!void {
+    const unit = used.targets[0].unit;
+    try ctx.exec.emit(.{ .model_removed = .{ .unit = unit, .model = 0 } });
+}
+
+test "Consume takes the Model that was named, though the ability removed one before it" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const defiler = try put(&s, .defiler, at(1000, 1000), &.{.plague});
+    const lings = try s.unit(0, .zergling, 3, &.{});
+    try s.place(lings, &.{ at(1200, 1000), at(1300, 1000), at(1250, 1100) });
+    try turn(&s, defiler, .assault);
+    var used = own(defiler, .plague);
+    used.targets = &.{.{ .unit = lings }};
+    used.discounts = &.{.{ .consume = .{ .unit = lings, .model = 1 } }};
+    try expectEqual(null, try use(thinning, &s, used));
+    const left = s.state.public.findUnit(lings).?.models;
+    try expectEqual(1, left.len);
+    try expectEqual(at(1250, 1100), left[0].position);
+}
+
+/// Dark Swarm as a Reaction to damage, with Consume and Advanced Training.
+fn swarming(id: data.AbilityId) abilities.Ability {
+    return switch (id) {
+        .consume, .advanced_training => discounting(id),
+        .dark_swarm => .{
+            .kind = .reaction,
+            .triggers = &.{.damage_total},
+            .eligible = always,
+            .resolve = nothing,
+        },
+        else => .todo(abilities.ability(id).kind),
+    };
+}
+
+test "R-105 Consume pays for a Reaction, which takes no card discount" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const defiler = try put(&s, .defiler, at(1000, 1000), &.{});
+    const lings = try put(&s, .zergling, at(1300, 1000), &.{});
+    s.state.public.players[0].cards = &.{.{ .card = academy }};
+    s.state.public.phase = .assault;
+    var exec = execOf(&s);
+    const hurt: engine.Trigger = .{ .damage_total = .{
+        .unit = defiler,
+        .attacker = null,
+        .amount = 1,
+    } };
+    try engine.reactions.offerWith(swarming, &exec, hurt);
+    var react: engine.Command.React = .{ .unit = defiler, .ability = .dark_swarm };
+    react.discounts = &.{.{ .card = 0 }};
+    try expectEqual(.reaction_used, try engine.reactions.reactWith(swarming, &exec, 0, react));
+    react.discounts = &.{};
+    try expectEqual(.cost_unpaid, try engine.reactions.reactWith(swarming, &exec, 0, react));
+    react.discounts = &.{.{ .consume = .{ .unit = lings, .model = 0 } }};
+    try expectEqual(null, try engine.reactions.reactWith(swarming, &exec, 0, react));
+    try expect(s.state.public.findUnit(lings).?.destroyed);
 }
 
 test "Consume is only the Defiler's, and never its last Model" {
@@ -255,20 +348,21 @@ test "a modal ability costs what its option says" {
 
 var last_ready: ?Rejection = null;
 
-/// Readies the card it targets.
+/// Readies the card it targets: with option 1 a Unique one too.
 fn readying(_: data.AbilityId) abilities.Ability {
-    return .{ .kind = .active, .check = allow, .resolve = readyTarget };
+    return .{ .kind = .active, .check = allow, .resolve = readyTarget, .option_count = 2 };
 }
 
 fn readyTarget(ctx: *engine.Ctx, used: abilities.Use) engine.Exec.Error!void {
-    last_ready = try ctx.readyCard(used.player, used.targets[0].card);
+    const card = used.targets[0].card;
+    last_ready = try ctx.readyCard(used.player, card, if (used.option == 1) .any else .non_unique);
 }
 
-test "only an Exhausted Tactical Card that is not Unique is readied" {
+test "R-122 only an Exhausted Tactical Card is readied, non-Unique where the text says so" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     // One user each: a Unit uses an ability once per Round.
-    var users: [5]engine.UnitId = undefined;
+    var users: [6]engine.UnitId = undefined;
     for (&users, 0..) |*user, index| {
         user.* = try put(&s, .marine, at(1000 + 200 * @as(i32, @intCast(index)), 1000), &.{});
     }
@@ -294,6 +388,15 @@ test "only an Exhausted Tactical Card that is not Unique is readied" {
     var used = own(users[4], .stimpack);
     used.targets = &.{.{ .card = 5 }};
     try expectEqual(.target_illegal, try use(readying, &s, used));
+    // Our Duty Is Unending names no such limit: the Unique Academy too.
+    try turn(&s, users[5], .movement);
+    used = own(users[5], .stimpack);
+    used.option = 1;
+    used.payment = &.{4};
+    try s.apply(.{ .card_readied = .{ .player = 0, .card = 4 } });
+    used.targets = &.{.{ .card = 1 }};
+    try expectEqual(null, try use(readying, &s, used));
+    try expectEqual(null, last_ready);
 }
 
 fn listed(

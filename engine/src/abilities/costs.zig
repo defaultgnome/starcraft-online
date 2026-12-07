@@ -1,19 +1,22 @@
 //! What a use of an ability costs: its printed or variable cost, the reductions its Unit's
-//! passives and Effects give, and the discounts the command names.
+//! passives and Effects give, and the discounts the command names. The `unit` of these functions
+//! is the one the use counts against, for an ability a card grants too (R-132).
 
 const std = @import("std");
-const Allocator = std.mem.Allocator;
 const data = @import("data");
 const abilities = @import("../abilities.zig");
 const characteristics = @import("../rules/characteristics.zig");
 const command = @import("../command.zig");
 const expiry = @import("expiry.zig");
+const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const owners = @import("owner.zig");
 const payment = @import("payment.zig");
 const reader_file = @import("reader.zig");
+const Event = @import("../event.zig").Event;
 const Exec = @import("../exec.zig").Exec;
 const GameView = @import("../game_view.zig").GameView;
+const Model = @import("../unit.zig").Model;
 const Reader = reader_file.Reader;
 const Rejection = @import("../rejection.zig").Rejection;
 const CardIndex = @import("../player.zig").CardIndex;
@@ -46,27 +49,33 @@ pub fn amountOf(
     };
 }
 
-/// The reductions the Unit's passives and Effects give a Special Ability it prints. A card's
-/// ability is not the Unit's, so nothing reduces it. `targets` is null when not yet named.
-pub fn reductions(
+/// The reductions `unit`'s passives and Effects give. `targets` is null when not yet named.
+fn reductions(
     comptime lookup: abilities.Lookup,
     reader: *const Reader,
-    owner: command.AbilityOwner,
-    ability: data.AbilityId,
+    unit: ids.UnitId,
+    use: abilities.Use,
     amount: u8,
     targets: ?[]const command.Target,
 ) characteristics.AbilityCost {
-    var question: characteristics.Question = .{ .ability_cost = .{
-        .unit = switch (owner) {
-            .unit => |id| id,
-            .card => null,
-        },
-        .ability = ability,
+    var question = questionOf(unit, use, amount, targets);
+    characteristics.askWith(lookup, reader, unit, &question);
+    return question.ability_cost;
+}
+
+fn questionOf(
+    unit: ids.UnitId,
+    use: abilities.Use,
+    amount: u8,
+    targets: ?[]const command.Target,
+) characteristics.Question {
+    return .{ .ability_cost = .{
+        .unit = unit,
+        .ability = use.ability,
         .cost = amount,
+        .from_card = use.owner == .card,
         .targets = targets,
     } };
-    if (owner == .unit) characteristics.askWith(lookup, reader, owner.unit, &question);
-    return question.ability_cost;
 }
 
 /// The price of `use`, with `paid` the cards and `discounts` what else the command names.
@@ -74,14 +83,14 @@ pub fn price(
     comptime lookup: abilities.Lookup,
     reader: *const Reader,
     use: abilities.Use,
+    unit: ids.UnitId,
     printed: data.AbilityText,
     paid: []const CardIndex,
     discounts: []const command.Discount,
 ) Price {
     const amount = amountOf(lookup(use.ability), reader, use, printed);
     const asked = amount orelse 1;
-    const passive = reductions(lookup, reader, use.owner, use.ability, asked, use.targets);
-    var off: u8 = passive.reduction;
+    var off: u8 = reductions(lookup, reader, unit, use, asked, use.targets).reduction;
     var named: std.EnumSet(std.meta.Tag(command.Discount)) = .empty;
     for (discounts) |discount| {
         // One card, as each is the player's Reaction (R-104), and one Model.
@@ -92,8 +101,8 @@ pub fn price(
         // A discount that would take nothing off is not spent.
         if (amount != null and off >= asked) return .{ .refused = .payment_illegal };
         const refused = switch (discount) {
-            .card => |index| cardRefusal(lookup, reader, use, index, asked, paid),
-            .consume => |model| consumeRefusal(lookup, reader, use, model, printed),
+            .card => |index| cardRefusal(lookup, reader, use, unit, index, asked, paid),
+            .consume => |model| consumeRefusal(lookup, reader, use, unit, model, printed),
         };
         if (refused) |why| return .{ .refused = why };
         off +|= 1;
@@ -116,6 +125,7 @@ pub fn affordable(
     comptime lookup: abilities.Lookup,
     reader: *const Reader,
     use: abilities.Use,
+    unit: ids.UnitId,
     printed: data.AbilityText,
 ) bool {
     const used_card = switch (use.owner) {
@@ -123,22 +133,22 @@ pub fn affordable(
         .unit => null,
     };
     const amount = amountOf(lookup(use.ability), reader, use, printed) orelse 1;
-    const passive = reductions(lookup, reader, use.owner, use.ability, amount, null);
-    var due = amount -| passive.reduction;
-    if (due > 0 and anyConsumable(lookup, reader, use, printed)) due -= 1;
+    var due = amount -| reductions(lookup, reader, unit, use, amount, null).reduction;
+    if (due > 0 and anyConsumable(lookup, reader, use, unit, printed)) due -= 1;
     return payment.affordable(reader.view, use.player, .{ .amount = due }, used_card);
 }
 
-/// Uses up the "first ability" sources that reduced `use`.
+/// Uses up the "first ability" sources `unit` has, whether or not they took anything off
+/// (R-132).
 pub fn spend(
     comptime lookup: abilities.Lookup,
     exec: *Exec,
     use: abilities.Use,
+    unit: ids.UnitId,
 ) Exec.Error!void {
     const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
-    const asked = reductions(lookup, &reader, use.owner, use.ability, use.paid, use.targets);
+    const asked = reductions(lookup, &reader, unit, use, use.paid, use.targets);
     for (asked.spends()) |spent| {
-        const unit = use.owner.unit;
         // Through `expiry`, so that a Status the source granted never outlives it.
         const lasts = spent.lasts orelse {
             try expiry.removeEffect(exec, unit, spent.source);
@@ -158,19 +168,19 @@ fn cardRefusal(
     comptime lookup: abilities.Lookup,
     reader: *const Reader,
     use: abilities.Use,
+    unit: ids.UnitId,
     index: CardIndex,
     amount: u8,
     paid: []const CardIndex,
 ) ?Rejection {
     const view = reader.view;
-    const unit = switch (use.owner) {
-        .unit => |id| id,
-        .card => return .payment_illegal,
-    };
+    // A Reaction is the player's one already.
+    if (lookup(use.ability).kind == .reaction) return .reaction_used;
     const cards = view.players[use.player].cards;
     if (index >= cards.len or std.mem.findScalar(CardIndex, paid, index) != null) {
         return .payment_illegal;
     }
+    if (use.owner == .card and use.owner.card == index) return .payment_illegal;
     // FAQ: an Exhausted card's abilities cannot be used.
     if (cards[index].exhausted) return .payment_illegal;
     const found = discountOn(lookup, reader, use, unit, index, amount) orelse
@@ -194,12 +204,7 @@ fn discountOn(
         const written = lookup(text.id);
         if (text.kind != .reaction or !written.implemented) continue;
         const answer = written.answer orelse continue;
-        var question: characteristics.Question = .{ .ability_cost = .{
-            .unit = unit,
-            .ability = use.ability,
-            .cost = amount,
-            .targets = use.targets,
-        } };
+        var question = questionOf(unit, use, amount, use.targets);
         const owner: command.AbilityOwner = .{ .card = index };
         answer(reader, .{ .owner = .{ .player = use.player, .owner = owner } }, &question);
         if (question.ability_cost.reduction > 0) return text.id;
@@ -212,9 +217,10 @@ pub fn discountAbility(
     comptime lookup: abilities.Lookup,
     reader: *const Reader,
     use: abilities.Use,
+    unit: ids.UnitId,
     index: CardIndex,
 ) data.AbilityId {
-    return discountOn(lookup, reader, use, use.owner.unit, index, @max(use.paid, 1)).?;
+    return discountOn(lookup, reader, use, unit, index, @max(use.paid, 1)).?;
 }
 
 fn usedThisRound(view: *const GameView, player: ids.PlayerId, ability: data.AbilityId) bool {
@@ -230,35 +236,34 @@ fn consumes(
     comptime lookup: abilities.Lookup,
     reader: *const Reader,
     use: abilities.Use,
+    unit: ids.UnitId,
     printed: data.AbilityText,
 ) bool {
-    if (use.owner != .unit or printed.cost == null) return false;
-    if (!lookup(.consume).implemented) return false;
-    return owners.printed(reader.view, use.player, use.owner, .consume) != null;
+    if (printed.cost == null or !lookup(.consume).implemented) return false;
+    return owners.printed(reader.view, use.player, .{ .unit = unit }, .consume) != null;
 }
 
 fn consumeRefusal(
     comptime lookup: abilities.Lookup,
     reader: *const Reader,
     use: abilities.Use,
-    model: @import("../event.zig").Event.ModelRef,
+    user: ids.UnitId,
+    model: Event.ModelRef,
     printed: data.AbilityText,
 ) ?Rejection {
-    if (!consumes(lookup, reader, use, printed)) return .payment_illegal;
+    if (!consumes(lookup, reader, use, user, printed)) return .payment_illegal;
     const unit = reader.view.findUnit(model.unit) orelse return .unit_not_found;
     if (unit.owner != use.player or !unit.onBattlefield()) return .target_illegal;
     if (model.model >= unit.models.len) return .target_illegal;
     // Neither the user nor a Unit the ability is aimed at may be consumed away.
     if (unit.models.len == 1) {
-        if (model.unit == use.owner.unit) return .target_illegal;
+        if (model.unit == user) return .target_illegal;
         for (use.targets) |target| {
             if (target == .unit and target.unit == model.unit) return .target_illegal;
         }
     }
-    if (reader.targetRefusal(use.owner, model.unit, null, .{})) |why| return why;
-    if (!modelNear(reader, use.owner.unit, unit.models[model.model])) {
-        return .target_out_of_range;
-    }
+    if (reader.targetRefusal(.{ .unit = user }, model.unit, null, .{})) |why| return why;
+    if (!modelNear(reader, user, unit.models[model.model])) return .target_out_of_range;
     return null;
 }
 
@@ -266,24 +271,21 @@ fn anyConsumable(
     comptime lookup: abilities.Lookup,
     reader: *const Reader,
     use: abilities.Use,
+    user: ids.UnitId,
     printed: data.AbilityText,
 ) bool {
-    if (!consumes(lookup, reader, use, printed)) return false;
+    if (!consumes(lookup, reader, use, user, printed)) return false;
     for (reader.view.units) |unit| {
         if (!unit.onBattlefield()) continue;
         for (0..unit.models.len) |index| {
-            const model: @import("../event.zig").Event.ModelRef = .{
-                .unit = unit.id,
-                .model = @intCast(index),
-            };
-            if (consumeRefusal(lookup, reader, use, model, printed) == null) return true;
+            const model: Event.ModelRef = .{ .unit = unit.id, .model = @intCast(index) };
+            if (consumeRefusal(lookup, reader, use, user, model, printed) == null) return true;
         }
     }
     return false;
 }
 
-fn modelNear(reader: *const Reader, from: ids.UnitId, model: @import("../unit.zig").Model) bool {
-    const geometry = @import("../geometry.zig");
+fn modelNear(reader: *const Reader, from: ids.UnitId, model: Model) bool {
     const circle = reader_file.circleOf(model);
     for (reader.unit(from).models) |own| {
         const near = reader_file.circleOf(own);

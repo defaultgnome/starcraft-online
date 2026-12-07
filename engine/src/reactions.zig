@@ -110,8 +110,16 @@ pub fn reactWith(
         .trigger = trigger,
     };
     const reader: Reader = .{ .view = view, .arena = exec.arena };
-    // A Reaction names no discount: only the reductions apply.
-    const due = switch (costs.price(lookup, &reader, use, printed, react.payment, &.{})) {
+    const priced = costs.price(
+        lookup,
+        &reader,
+        use,
+        react.unit,
+        printed,
+        react.payment,
+        react.discounts,
+    );
+    const due = switch (priced) {
         .refused => |refused| return refused,
         .due => |due| due,
     };
@@ -124,7 +132,9 @@ pub fn reactWith(
     } else if (use.targets.len > 0) return .target_illegal;
 
     try exec.popDecision();
-    return use_file.payAndResolve(lookup, exec, use, react.unit, react.payment, &.{});
+    // `price` refuses a card discount here, so there is no card to record.
+    const discounts = try exec.arena.dupe(command.Discount, react.discounts);
+    return use_file.payAndResolve(lookup, exec, use, react.unit, react.payment, discounts);
 }
 
 pub fn handleDecline(exec: *Exec, player: ids.PlayerId) Exec.Error!?Rejection {

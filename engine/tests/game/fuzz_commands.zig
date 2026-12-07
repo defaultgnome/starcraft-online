@@ -336,6 +336,7 @@ pub const Guess = struct {
             .unit = unit,
             .ability = chosen.ability,
             .payment = try guess.payment(),
+            .discounts = try guess.discounts(),
         } };
     }
 
