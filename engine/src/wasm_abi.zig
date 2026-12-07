@@ -67,7 +67,7 @@ pub const UnitInput = struct {
 pub const ValidTargetsInput = struct {
     view: GameView,
     unit: ids.UnitId,
-    /// An index into the Unit profile's weapons.
+    /// A slot of the Unit's loadout: the card's weapons, then those upgrades bring.
     weapon: u8,
 };
 

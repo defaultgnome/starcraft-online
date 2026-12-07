@@ -273,6 +273,7 @@ export interface Unit {
   carrying_marker: number | null;
   model_count_starting: number;
   first_model_removed: boolean;
+  weapons_fired: string[];
 }
 
 export type GameViewStage = "draft" | "playing" | "ended";
