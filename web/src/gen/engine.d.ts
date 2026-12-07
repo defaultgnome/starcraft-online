@@ -322,9 +322,9 @@ export type WasmResult<T> = { ok: T } | { failure: string };
 
 /**
  * Exports of engine.wasm. Pointers and lengths are byte offsets and counts in `memory`.
- * `apply` and `legalActions` take a JSON input written into memory from `alloc` and return a
- * result buffer: a little-endian u32 length N, then N bytes of JSON `WasmResult`. Free it
- * with `free(ptr, 4 + N)`. They return 0 when out of memory.
+ * `apply`, `legalActions` and `validateList` take a JSON input written into memory from
+ * `alloc` and return a result buffer: a little-endian u32 length N, then N bytes of JSON
+ * `WasmResult`. Free it with `free(ptr, 4 + N)`. They return 0 when out of memory.
  */
 export interface EngineExports {
   memory: WebAssembly.Memory;
