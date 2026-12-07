@@ -28,6 +28,7 @@ pub fn legalActions(view: *const GameView, unit_id: ids.UnitId) []const action.A
     switch (top) {
         .activation => |activation| if (activation.player != unit.owner) return &.{},
         .reaction_window, .choice, .draft_pick => return &.{},
+        .unit_turn, .charge_move, .casualties => return &.{},
     }
     return action.actionsInPhase(view.phase);
 }

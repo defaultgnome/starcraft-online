@@ -3,6 +3,25 @@
 
 const std = @import("std");
 const ids = @import("ids.zig");
+const TriggerKind = @import("trigger.zig").TriggerKind;
+
+pub const ChoiceKind = enum {
+    generic,
+    first_activation,
+    first_player_marker,
+    effect_order,
+    colour,
+    draft_control,
+    claim_marker,
+};
+
+pub const DraftKind = enum {
+    generic,
+    remove_mission,
+    pick_mission,
+    remove_deployment,
+    pick_deployment,
+};
 
 pub const Decision = union(enum) {
     activation: Activation,
@@ -10,6 +29,9 @@ pub const Decision = union(enum) {
     reaction_window: ReactionWindow,
     choice: Choice,
     draft_pick: DraftPick,
+    unit_turn: UnitTurn,
+    charge_move: ChargeMove,
+    casualties: Casualties,
 
     pub const Activation = struct {
         player: ids.PlayerId,
@@ -19,6 +41,8 @@ pub const Decision = union(enum) {
         player: ids.PlayerId,
         /// The enemy unit whose action opened the window.
         trigger_unit: ids.UnitId,
+        trigger: TriggerKind = .unspecified,
+        targets: []const ids.UnitId = &.{},
     };
 
     pub const Choice = struct {
@@ -26,11 +50,37 @@ pub const Decision = union(enum) {
         option_count: u8,
         /// Pre-selected in the UI; a timeout resolves to it.
         option_default: u8,
+        kind: ChoiceKind = .generic,
     };
 
     pub const DraftPick = struct {
         player: ids.PlayerId,
         option_count: u8,
+        kind: DraftKind = .generic,
+        /// Card ids of `kind`, as integers. Not `u8`: std.json writes a `[]const u8` as a string.
+        options: []const u16 = &.{},
+    };
+
+    pub const UnitTurn = struct {
+        player: ids.PlayerId,
+        unit: ids.UnitId,
+        stage: Stage,
+
+        pub const Stage = enum { before_action, in_action, after_action };
+    };
+
+    pub const ChargeMove = struct {
+        player: ids.PlayerId,
+        unit: ids.UnitId,
+        /// Charge Roll Distance, 1/100 inch.
+        distance: u32,
+    };
+
+    pub const Casualties = struct {
+        player: ids.PlayerId,
+        unit: ids.UnitId,
+        removable_max: u8,
+        default: []const ids.ModelIndex,
     };
 
     pub fn player(decision: Decision) ids.PlayerId {

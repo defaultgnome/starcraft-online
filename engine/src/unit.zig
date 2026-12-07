@@ -3,6 +3,8 @@
 const data = @import("data");
 const ids = @import("ids.zig");
 const geometry = @import("geometry.zig");
+const effect = @import("effect.zig");
+const Phase = @import("phase.zig").Phase;
 
 pub const Unit = struct {
     id: ids.UnitId,
@@ -11,11 +13,30 @@ pub const Unit = struct {
     /// False while the unit waits in Reserves.
     deployed: bool,
     models: []const Model,
+    /// From the list, in list order.
+    upgrades: []const data.UpgradeId = &.{},
+    /// The Damage Marker: damage the Unit carries (rules 8.7.4).
+    damage: u16 = 0,
+    destroyed: bool = false,
+    /// The Phase of this Round's Activation Marker.
+    activated_in: ?Phase = null,
+    statuses: effect.Statuses = .{},
+    effects: []const effect.Effect = &.{},
+    /// Once Per Round (10.2, 10.4).
+    used_round: []const data.AbilityId = &.{},
+    /// Once per Game.
+    used_game: []const data.AbilityId = &.{},
+    /// The result of the last repositioning (4.4).
+    in_coherency: bool = true,
+    /// No Ranged Attack or Charge this Round (8.5.4).
+    disengage_penalty: bool = false,
+    /// The Mission Marker it has claimed.
+    carrying_marker: ?u8 = null,
 };
 
 pub const Model = struct {
     position: geometry.Point,
     base: geometry.Base,
-    /// Damage taken so far; the model is removed when it reaches its Hit Points.
+    /// Never written: Damage is carried by the Unit (`Unit.damage`).
     damage: u8,
 };

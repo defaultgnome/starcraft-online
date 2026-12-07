@@ -22,7 +22,7 @@ pub const Root = struct {
 };
 
 /// Hard limit: distinct types reachable from one file's roots.
-const type_count_max = 128;
+const type_count_max = 256;
 /// Hard limit: nesting of optionals and slices around one field type.
 const wrapper_depth_max = 8;
 
