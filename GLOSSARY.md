@@ -177,6 +177,16 @@ The rule that every Model links to the Unit within a set distance, checked at th
 movement. Zig and UI call the helper "auto-coherency".
 _Avoid_: formation, cohesion
 
+**Follower**:
+A Model of a Unit other than the Leading Model, set (not moved) after it. Zig: `placeFollowers`.
+_Avoid_: trailing model, escort
+
+**Coherency Link**:
+A chain of straight lines, Model to Model within a Unit, joining a Model to the Leading Model;
+terrain, other Units' Models and gaps the Leading Model could not pass break it. Zig:
+`linkClear`.
+_Avoid_: tether, chain
+
 **Line of Sight (LoS)**:
 Whether a Model can see another; the trace may be blocked by terrain. Sampled, not exact
 (ADR-0009).
