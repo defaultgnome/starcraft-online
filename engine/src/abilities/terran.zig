@@ -12,6 +12,8 @@ const Rejection = @import("../rejection.zig").Rejection;
 
 /// How near the spotter a target must be for Coordinated Strike, in 1/100 inch.
 const coordinated_strike_distance = 800;
+/// How near the charged friend must be for Concussive Shells, in 1/100 inch.
+const concussive_shells_distance = 800;
 
 pub const a_13_flash_grenade_launcher = Ability.todo(.passive);
 pub const additional_supply_depots = Ability.todo(.active);
@@ -25,7 +27,12 @@ pub const battle_preparation = Ability.todo(.passive);
 pub const combat_shield = Ability.todo(.active);
 pub const commando_stimpack = Ability.todo(.active);
 pub const comsat_station = Ability.todo(.active);
-pub const concussive_shells = Ability.todo(.reaction);
+pub const concussive_shells: Ability = .{
+    .kind = .reaction,
+    .triggers = &.{.charge_declared},
+    .eligible = concussiveShellsEligible,
+    .resolve = concussiveShellsResolve,
+};
 pub const coordinated_strike: Ability = .{
     .kind = .active,
     .check = coordinatedStrikeCheck,
@@ -86,6 +93,31 @@ pub const terran_tenacity = Ability.todo(.active);
 pub const vehicle_plating = Ability.todo(.reaction);
 pub const vehicle_weapons = Ability.todo(.active);
 pub const veteran_of_tarsonis = Ability.todo(.passive);
+
+/// An enemy charges the Marauders, or a friend Within 8" that they see (FAQ).
+fn concussiveShellsEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
+    const marauders = switch (occasion.owner) {
+        .unit => |id| id,
+        .card => return false,
+    };
+    const charge = occasion.trigger.charge_declared;
+    if (!reader.isEnemy(marauders, charge.unit)) return false;
+    for (charge.targets) |target| {
+        if (target == marauders) return true;
+        if (reader.isEnemy(marauders, target)) continue;
+        if (!reader.unitWithin(marauders, target, concussive_shells_distance)) continue;
+        if (reader.unitVisible(marauders, target)) return true;
+    }
+    return false;
+}
+
+fn concussiveShellsResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+    try ctx.addEffect(use.trigger.?.charge_declared.unit, .{
+        .source = .concussive_shells,
+        .from_unit = use.owner.unit,
+        .kind = .{ .debuff = .{ .characteristic = .speed, .amount = 2 } },
+    });
+}
 
 /// A friendly Unit, not Engaged now (R-057); no range or Line of Sight.
 fn coordinatedStrikeCheck(reader: *const Reader, use: abilities.Use) ?Rejection {

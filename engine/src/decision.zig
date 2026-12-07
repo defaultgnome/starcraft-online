@@ -39,8 +39,9 @@ pub const Decision = union(enum) {
 
     pub const ReactionWindow = struct {
         player: ids.PlayerId,
-        /// The enemy unit whose action opened the window.
-        trigger_unit: ids.UnitId,
+        /// The Unit whose action or loss opened the window; null when no Unit did (a Round
+        /// starting or ending).
+        trigger_unit: ?ids.UnitId = null,
         trigger: TriggerKind = .unspecified,
         targets: []const ids.UnitId = &.{},
     };

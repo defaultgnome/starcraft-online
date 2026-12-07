@@ -556,7 +556,7 @@ export interface DecisionActivation {
 
 export interface DecisionReactionWindow {
   player: number;
-  trigger_unit: number;
+  trigger_unit: number | null;
   trigger: TriggerKind;
   targets: number[];
 }

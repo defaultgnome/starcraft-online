@@ -142,7 +142,7 @@ fn checkDecision(game: *const GameView, decision: Decision) ApplyError!void {
     switch (decision) {
         .activation, .choice, .draft_pick => {},
         .reaction_window => |window| {
-            _ = try existing(game, window.trigger_unit);
+            if (window.trigger_unit) |unit| _ = try existing(game, unit);
             for (window.targets) |target| _ = try existing(game, target);
         },
         .unit_turn => |turn| _ = try existing(game, turn.unit),

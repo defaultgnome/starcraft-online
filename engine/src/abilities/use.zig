@@ -147,7 +147,7 @@ fn turnRefusal(view: *const GameView, unit: ids.UnitId) ?Rejection {
 }
 
 /// Every target names something there is, before any ability code looks at it.
-fn targetsRefusal(
+pub fn targetsRefusal(
     view: *const GameView,
     player: ids.PlayerId,
     targets: []const command.Target,
