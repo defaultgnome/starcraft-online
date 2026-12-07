@@ -201,7 +201,7 @@ const Found = struct {
 };
 
 /// The point of the segment closest to `p`, rounded to the grid.
-fn project(p: Point, s: Segment) Point {
+pub fn project(p: Point, s: Segment) Point {
     const length_squared = int_math.distanceSquared(s.a, s.b);
     const along = int_math.dot(s.a, s.b, p);
     if (along <= 0) return s.a;

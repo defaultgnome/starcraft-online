@@ -27,9 +27,9 @@ pub const waypoint_count_max = 8;
 pub const distance_query_max: i32 = 1 << 13;
 /// Hard limit: line of sight sample points per base.
 pub const sample_count_max = 64;
-/// Hard limit: path nodes per access point. Nothing reads it yet.
+/// Hard limit: path nodes per access point.
 pub const portal_node_count_max = 16;
-/// Soft limit: nodes in one path search. Nothing reads it yet.
+/// Soft limit: nodes in one path search; a move beyond it is refused.
 pub const path_node_count_max = 4096;
 
 /// Rule constant: the widest gap that still counts as base-to-base contact (R-024).

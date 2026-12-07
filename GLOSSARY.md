@@ -333,6 +333,11 @@ _Avoid_: game, world
 Everything one player may see of a game; the browser holds it. Zig: `GameView`.
 _Avoid_: client state, snapshot
 
+**Reach**:
+Everywhere a Leading Model can end a move within a distance, measured along its shortest path
+from where it starts, or from an Entry Edge for a Deploy. Zig: `geometry.reach.Reach`.
+_Avoid_: range (that is a weapon's), movement area
+
 **Battlefield**:
 The board: a rectangle in 1/100 inch plus terrain. Zig `Battlefield`, so the generated TS does
 not shadow JS `Map`; on the wire the `GameView` field is still `map`.
