@@ -468,3 +468,16 @@ test "an extra Move refuses what a client could send, and emits nothing" {
     try std.testing.expectEqual(.path_too_long, backwards.?);
     try std.testing.expectEqual(null, try ctx.performMove(marauder, .{ .to = near }, huge));
 }
+
+test "R-111 a Biological Structure silently gains no BURROWED, by Status or by grant" {
+    var game: Game = undefined;
+    try game.init();
+    defer game.deinit();
+    var units = game.units;
+    units[0].profile = .bile_launcher;
+    game.state.public.units = &units;
+    var ctx = game.ctx();
+    try ctx.addStatus(marauder, .burrowed);
+    try ctx.addEffect(marauder, .{ .source = .burrow, .kind = .{ .status_grant = .burrowed } });
+    try std.testing.expectEqual(0, game.exec.events.items.len);
+}
