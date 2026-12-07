@@ -1,6 +1,8 @@
 //! "The first weapon used gains" (R-099): what a Batch spends as it is declared.
 
 const std = @import("std");
+const assert = std.debug.assert;
+const data = @import("data");
 const abilities = @import("../abilities.zig");
 const characteristics = @import("../rules/characteristics.zig");
 const effect = @import("../effect.zig");
@@ -9,6 +11,9 @@ const ids = @import("../ids.zig");
 const loadout = @import("../rules/loadout.zig");
 const Exec = @import("../exec.zig").Exec;
 const Reader = @import("../abilities/reader.zig").Reader;
+
+/// The second number of a record sharing an Effect that another Unit made.
+const shared_record = std.math.maxInt(u32);
 
 pub const Spent = struct {
     attacker: ids.UnitId,
@@ -21,6 +26,28 @@ pub const Spent = struct {
         target: ids.UnitId,
     };
 
+    /// `apply`, leaving out the sources spent since the attacker had the Effects `before`.
+    pub fn applyUnspent(
+        spent: Spent,
+        exec: *Exec,
+        before: []const effect.Effect,
+    ) Exec.Error!void {
+        for (spent.spends, 0..) |entry, index| {
+            const source = entry.spend.source;
+            const held = exec.view().findUnit(spent.attacker).?.effects;
+            if (countOf(held, source) != countOf(before, source)) continue;
+            var one = spent;
+            one.spends = spent.spends[index..][0..1];
+            try one.apply(exec);
+        }
+    }
+
+    fn countOf(effects: []const effect.Effect, source: data.AbilityId) usize {
+        var count: usize = 0;
+        for (effects) |held| count += @intFromBool(held.source == source);
+        return count;
+    }
+
     /// Read `kept` first: this takes the grants from the Unit.
     pub fn apply(spent: Spent, exec: *Exec) Exec.Error!void {
         for (spent.spends) |entry| {
@@ -30,14 +57,52 @@ pub const Spent = struct {
                 try expiry.removeEffect(exec, spent.attacker, source);
                 continue;
             };
-            try expiry.addEffect(exec, spent.attacker, .{
-                .source = source,
-                .kind = .{ .ability_defined = .{ entry.target, 0 } },
-                .expires = lasts,
-            });
+            const record = recorded(effectOf(exec, spent.attacker, source), entry, lasts);
+            try expiry.addEffect(exec, spent.attacker, record);
         }
     }
+
+    fn effectOf(exec: *Exec, id: ids.UnitId, source: data.AbilityId) ?effect.Effect {
+        for (exec.view().findUnit(id).?.effects) |held| {
+            if (held.source == source) return held;
+        }
+        return null;
+    }
+
+    /// The attacker's Effect once `entry` is spent. The attacker may already carry that
+    /// ability's Effect from another Unit (both sides' Mark for Death): that one stays and
+    /// holds the record until the Activation ends.
+    fn recorded(held: ?effect.Effect, entry: Entry, lasts: effect.Effect.Expiry) effect.Effect {
+        if (held) |other| {
+            if (other.from_unit != null) {
+                assert(lasts == .end_of_activation);
+                assert(other.kind == .ability_defined);
+                var shared = other;
+                shared.kind = .{ .ability_defined = .{ entry.target, shared_record } };
+                return shared;
+            }
+        }
+        return .{
+            .source = entry.spend.source,
+            .kind = .{ .ability_defined = .{ entry.target, 0 } },
+            .expires = lasts,
+        };
+    }
 };
+
+/// Whether the attacker's own Effect of a source says its first weapon is spent.
+pub fn isSpent(held: effect.Effect) bool {
+    if (held.from_unit == null) return true;
+    return held.kind == .ability_defined and held.kind.ability_defined[1] == shared_record;
+}
+
+/// A shared record as it was before it was spent; null where `held` holds none.
+pub fn unspent(held: effect.Effect) ?effect.Effect {
+    if (held.from_unit == null or !isSpent(held)) return null;
+    var restored = held;
+    restored.kind = .{ .ability_defined = .{ 0, 0 } };
+    return restored;
+}
 
 /// What a Batch of `slot` against `targets` spends; taken before the Batch is declared.
 pub fn of(

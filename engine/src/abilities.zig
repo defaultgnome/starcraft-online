@@ -13,6 +13,7 @@ const trigger_file = @import("trigger.zig");
 const AbilityResolution = @import("abilities/ctx.zig").AbilityResolution;
 const Ctx = @import("abilities/ctx.zig").Ctx;
 const Exec = @import("exec.zig").Exec;
+const Modifiers = @import("attack/sequence.zig").Modifiers;
 const Question = @import("rules/characteristics.zig").Question;
 const Reader = @import("abilities/reader.zig").Reader;
 const Rejection = @import("rejection.zig").Rejection;
@@ -61,14 +62,35 @@ pub const Ability = struct {
     /// A reaction is offered on these; otherwise `on` runs on these.
     triggers: []const TriggerKind = &.{},
     eligible: ?*const fn (reader: *const Reader, occasion: Occasion) bool = null,
+    /// A card's Reaction whose text names the Unit it is for ("That Unit gains"): the answer
+    /// must name this one, and the use counts against it (rules 10.2).
+    for_unit: ?*const fn (trigger: Trigger) ids.UnitId = null,
     on: ?*const fn (ctx: *Ctx, occasion: Occasion) Exec.Error!void = null,
     /// A passive's answers about its owner, and the meaning of any Effect whose `source` is this
     /// ability, on whatever Unit carries it.
     answer: ?*const fn (reader: *const Reader, holder: Holder, question: *Question) void = null,
+    /// A Reaction that redirects a declared Ranged Attack to its Unit; `Trigger.Attack` names
+    /// the Units it could.
+    redirects: bool = false,
+    /// An Effect of this source takes over a declared Ranged Attack: what it changes about the
+    /// attack, or null where `carrier` does not take it (`attack/intercept.zig`).
+    intercept: ?*const fn (
+        reader: *const Reader,
+        carrier: ids.UnitId,
+        attack: Trigger.Attack,
+    ) ?Modifiers = null,
     /// A passive or Effect that also answers about Units other than its own.
     aura: bool = false,
     /// A variable cost: the resources this use pays. Null is the printed cost.
     cost: ?*const fn (reader: *const Reader, use: Use) u8 = null,
+    /// How many choices a modal ability has: `Use.option` is below it.
+    option_count: u8 = 1,
+    /// An Active Ability aimed at what cannot be tried out (a point, a path, several things):
+    /// it is listed as usable without asking `check`, which otherwise must accept no target or
+    /// one Unit, Marker or card.
+    open_aim: bool = false,
+    /// It reads `Use.path`; a command giving one to any other ability is refused.
+    takes_path: bool = false,
     /// Called when an `ability_input` Decision the ability pushed is answered.
     resume_input: ?*const fn (
         ctx: *Ctx,
@@ -149,6 +171,8 @@ fn flaw(written: Ability) ?[]const u8 {
     if (written.kind == .active) {
         if (written.check == null) return "has no check";
         if (written.resolve == null) return "has no resolve";
+        // The listing cannot try a path out, so it would never offer the ability.
+        if (written.takes_path and !written.open_aim) return "takes a path without open_aim";
     }
     if (written.triggers.len > 0 and written.on == null) return "has triggers but no on";
     if (written.triggers.len == 0 and written.on != null) return "has on but no triggers";

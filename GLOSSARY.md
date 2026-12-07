@@ -433,7 +433,8 @@ A way of deploying other than from the player's Entry Edge, allowed by an abilit
 _Avoid_: deploy variant (in player-facing text), drop
 
 **Attack Modifiers**:
-What a Reaction changes about the one attack waiting on it. Zig: `Ctx.AttackModifiers`.
+What abilities change about one attack: a Reaction to the attack waiting on it, a passive
+hearing its roll, or an Effect taking it over. Zig: `Ctx.attackModifiers`, `sequence.Modifiers`.
 _Avoid_: attack buff
 
 **Targeting Grant**:

@@ -40,6 +40,8 @@ test "commands recorded before the new fields still parse" {
         ,
         \\{"charge_move":{"to":{"x":1,"y":1}}}
         ,
+        \\{"react":{"unit":1,"ability":"stimpack","targets":[],"payment":[]}}
+        ,
     };
     var parsed: [old.len]Command = undefined;
     for (old, &parsed) |sent, *into| {
@@ -51,6 +53,7 @@ test "commands recorded before the new fields still parse" {
     try std.testing.expect(parsed[1].deploy.via == .entry_edge);
     try std.testing.expectEqual(0, parsed[2].declare_charge.nominated.len);
     try std.testing.expectEqual(0, parsed[3].charge_move.impact.len);
+    try std.testing.expectEqual(0, parsed[4].react.discounts.len);
 }
 
 fn roundTrips(comptime Union: type) !void {

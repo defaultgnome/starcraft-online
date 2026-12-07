@@ -223,6 +223,9 @@ pub const Grant = struct {
     /// Null for HITS with no Unit behind them.
     attacker: ?ids.UnitId,
     granted: bool = false,
+    /// With `granted`: against Damage outside an attack too, which otherwise has no Evade
+    /// Roll (R-108).
+    outside_attack: bool = false,
     /// What is dealing the Damage; null where the asker does not say.
     attack_kind: ?AttackKind = null,
 };
@@ -253,6 +256,23 @@ pub const AbilityCost = struct {
     /// The cost before reductions.
     cost: u8,
     reduction: u8 = 0,
+    /// A card grants the ability: for a text that excludes those (R-132).
+    from_card: bool = false,
+    /// What the use is aimed at; null when it is not named yet.
+    targets: ?[]const command.Target = null,
+    spends_held: [once_count_max]Spend = undefined,
+    spend_count: u8 = 0,
+
+    pub fn spends(asked: *const AbilityCost) []const Spend {
+        return asked.spends_held[0..asked.spend_count];
+    }
+
+    /// A "first ability" source: `spent` happens when a use it answered resolves.
+    pub fn spend(asked: *AbilityCost, spent: Spend) void {
+        assert(asked.spend_count < once_count_max);
+        asked.spends_held[asked.spend_count] = spent;
+        asked.spend_count += 1;
+    }
 };
 
 pub const SupplyBonus = struct {

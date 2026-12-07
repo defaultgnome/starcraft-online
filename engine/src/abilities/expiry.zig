@@ -1,10 +1,11 @@
 //! Effects ending. A `status_grant` Effect takes its Status with it unless another grant on the
-//! Unit still holds it; `until_action` Effects end when their Unit next declares an action
-//! (R-100).
+//! Unit still holds it or the Unit holds it besides any grant (`Unit.statuses_own`);
+//! `until_action` Effects end when their Unit next declares an action (R-100).
 
 const std = @import("std");
 const assert = std.debug.assert;
 const data = @import("data");
+const first_weapon = @import("../attack/first_weapon.zig");
 const ids = @import("../ids.zig");
 const statuses = @import("../statuses.zig");
 const Effect = @import("../effect.zig").Effect;
@@ -47,11 +48,17 @@ pub fn endUntilAction(exec: *Exec, unit: ids.UnitId) Exec.Error!void {
 /// so they end once the next turn is up, the rest before the Activation Marker.
 pub const ActivationPart = enum { plain, grants };
 
-/// The Effects of `part` that end with the Activation, on any Unit.
+/// The Effects of `part` that end with the Activation, on any Unit. The plain part also
+/// takes back the first-weapon records that share another Unit's Effect (R-099).
 pub fn endActivation(exec: *Exec, part: ActivationPart) Exec.Error!void {
     // Events replace the slices, so these stay as they were while they are walked.
     for (exec.view().units) |unit| {
         for (unit.effects) |held| {
+            if (part == .plain) {
+                if (first_weapon.unspent(held)) |restored| {
+                    try addEffect(exec, unit.id, restored);
+                }
+            }
             if (held.expires != .end_of_activation) continue;
             const grant = held.kind == .status_grant;
             if (grant != (part == .grants)) continue;
@@ -82,13 +89,13 @@ fn endWhere(exec: *Exec, unit: ids.UnitId, expiry: Effect.Expiry) Exec.Error!voi
 }
 
 /// The Status that `gone`, an Effect no longer on the Unit, granted ends, unless another grant
-/// on the Unit still holds it.
+/// on the Unit still holds it or the Unit holds it besides.
 fn releaseGrant(exec: *Exec, unit: ids.UnitId, gone: Effect) Exec.Error!void {
     const status = switch (gone.kind) {
         .status_grant => |kind| kind,
         else => return,
     };
-    if (granted(exec, unit, status)) return;
+    if (granted(exec, unit, status) or heldBesides(exec, unit, status)) return;
     try statuses.remove(exec, unit, status);
 }
 
@@ -99,8 +106,15 @@ fn find(exec: *const Exec, unit: ids.UnitId, source: data.AbilityId) ?Effect {
     return null;
 }
 
+pub fn heldBesides(exec: *const Exec, unit: ids.UnitId, status: StatusKind) bool {
+    const own = exec.view().findUnit(unit).?.statuses_own;
+    return switch (status) {
+        inline else => |kind| @field(own, @tagName(kind)),
+    };
+}
+
 /// Whether an Effect still on the Unit grants `status`.
-fn granted(exec: *const Exec, unit: ids.UnitId, status: StatusKind) bool {
+pub fn granted(exec: *const Exec, unit: ids.UnitId, status: StatusKind) bool {
     for (exec.view().findUnit(unit).?.effects) |held| {
         switch (held.kind) {
             .status_grant => |kind| if (kind == status) return true,

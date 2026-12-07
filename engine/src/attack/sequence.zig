@@ -23,6 +23,7 @@ const reactions = @import("../reactions.zig");
 const notify = @import("../abilities/notify.zig");
 const supply = @import("../rules/supply.zig");
 const targeting = @import("targeting.zig");
+const first_weapon = @import("first_weapon.zig");
 const casualties = @import("casualties.zig");
 const reader_file = @import("../abilities/reader.zig");
 const Event = @import("../event.zig").Event;
@@ -70,6 +71,9 @@ pub const AttackSpec = struct {
     keywords: []const effect.WeaponKeyword = &.{},
     /// Weapon BUFFs and DEBUFFs it holds the same way.
     changes: []const characteristics.OnceChange = &.{},
+    /// The attacker's Effects before the Batch spent any, for a redirect to ask again what the
+    /// weapon gains; null reads the Effects it has.
+    effects_before: ?[]const effect.Effect = null,
 
     pub const Split = struct {
         target: ids.UnitId,
@@ -190,6 +194,9 @@ pub fn start(exec: *Exec, spec: AttackSpec) Exec.Error!void {
     kept.pools_for = split;
     kept.keywords = try exec.arena.dupe(effect.WeaponKeyword, spec.keywords);
     kept.changes = try exec.arena.dupe(characteristics.OnceChange, spec.changes);
+    if (spec.effects_before) |held| {
+        kept.effects_before = try exec.arena.dupe(effect.Effect, held);
+    }
     var resolution: AttackResolution = .{ .spec = kept, .keywords_added = kept.keywords };
     resolution.acting_at[0] = try positionsOf(exec, kept.acting_models);
     resolution.rule_at[0] = try positionsOf(exec, namedBy(kept.casualty_rule));
@@ -224,34 +231,84 @@ pub fn addModifiers(exec: *Exec, modifiers: Modifiers) Exec.Error!void {
 }
 
 /// Aims the attack waiting on this Reaction at `unit` instead, if its weapon could have been
-/// aimed there; only a weapon's Ranged Attack, before its roll to hit. Spotters are not asked.
+/// aimed there and is not INSTANT against it; only a weapon's Ranged Attack, before its roll to
+/// hit. Spotters are not asked.
 pub fn redirect(exec: *Exec, unit: ids.UnitId) Exec.Error!?Rejection {
-    const index = topAttack(exec.state.resolving) orelse return .not_eligible_now;
-    const spec = exec.state.resolving[index].kind.attack.spec;
-    if (exec.state.resolving[index].kind.attack.stage != .hit) return .not_eligible_now;
-    if (spec.hits != null or spec.impact != null) return .target_illegal;
-    if (spec.phase != .assault) return .target_illegal;
-    const attacker = spec.attacker.?;
-    const reader: Reader = .{ .view = try unfiredView(exec, spec), .arena = exec.arena };
-    const slot = targeting.loadoutOf(&reader, attacker).slotNamed(spec.weapon) orelse
-        return .not_eligible_now;
-    const added = exec.state.resolving[index].kind.attack.keywords_added;
-    const lookup = abilities.ability;
-    const held: characteristics.Kept = .{ .keywords = added, .changes = spec.changes };
-    const result = try targeting.aimAs(lookup, &reader, attacker, slot, unit, null, held);
-    const aimed = switch (result) {
+    return redirectWith(abilities.ability, exec, unit);
+}
+
+/// `redirect` with the abilities' code from `lookup`, so tests can supply their own.
+pub fn redirectWith(
+    comptime lookup: abilities.Lookup,
+    exec: *Exec,
+    unit: ids.UnitId,
+) Exec.Error!?Rejection {
+    const found = switch (try redirectAim(lookup, exec, unit)) {
         .refused => |why| return why,
-        .aimed => |aimed| aimed,
+        .aimed => |found| found,
     };
     const waiting = try waitingAttack(exec);
     waiting.spec.target = unit;
-    waiting.spec.acting_models = aimed.acting_models;
-    waiting.spec.long_range_models = aimed.long_range_models;
-    waiting.spec.casualty_rule = aimed.casualtyRule();
-    waiting.acting_at[0] = try positionsOf(exec, aimed.acting_models);
+    waiting.spec.acting_models = found.aimed.acting_models;
+    waiting.spec.long_range_models = found.aimed.long_range_models;
+    waiting.spec.casualty_rule = found.aimed.casualtyRule();
+    waiting.spec.keywords = found.spent.kept.keywords;
+    waiting.spec.changes = found.spent.kept.changes;
+    waiting.keywords_added = found.keywords;
+    waiting.acting_at[0] = try positionsOf(exec, found.aimed.acting_models);
     waiting.rule_at[0] = waiting.acting_at[0];
-    waiting.supply_before = supply.currentSupply(&reader, unit);
+    waiting.supply_before = supply.currentSupply(&readerOf(exec), unit);
+    const before = waiting.spec.effects_before;
+    if (before) |held| try found.spent.applyUnspent(exec, held);
     return null;
+}
+
+const Redirection = union(enum) {
+    refused: Rejection,
+    aimed: struct {
+        aimed: targeting.Aim,
+        /// What the first weapon used gains against the new target (R-099).
+        spent: first_weapon.Spent,
+        /// All the attack's keywords: those, then what Reactions added.
+        keywords: []const effect.WeaponKeyword,
+    },
+};
+
+/// What `redirect` would do, changing nothing.
+pub fn redirectAim(
+    comptime lookup: abilities.Lookup,
+    exec: *Exec,
+    unit: ids.UnitId,
+) Exec.Error!Redirection {
+    const index = topAttack(exec.state.resolving) orelse return .{ .refused = .not_eligible_now };
+    const waiting = exec.state.resolving[index].kind.attack;
+    const spec = waiting.spec;
+    if (waiting.stage != .hit) return .{ .refused = .not_eligible_now };
+    if (spec.hits != null or spec.impact != null) return .{ .refused = .target_illegal };
+    if (spec.phase != .assault) return .{ .refused = .target_illegal };
+    const attacker = spec.attacker.?;
+    const reader: Reader = .{ .view = try unfiredView(exec, spec), .arena = exec.arena };
+    const carried = targeting.loadoutOf(&reader, attacker);
+    const slot = carried.slotNamed(spec.weapon) orelse return .{ .refused = .not_eligible_now };
+    const named = &carried.weapons[slot];
+    const spent = try first_weapon.of(lookup, &reader, attacker, named, &.{unit});
+    const keywords_now = try std.mem.concat(exec.arena, effect.WeaponKeyword, &.{
+        spent.kept.keywords,
+        waiting.keywords_added[spec.keywords.len..],
+    });
+    const held: characteristics.Kept = .{ .keywords = keywords_now, .changes = spent.kept.changes };
+    // R-117
+    var moved = spec;
+    moved.target = unit;
+    moved.keywords = keywords_now;
+    moved.changes = spent.kept.changes;
+    if (try isInstant(&reader, moved)) return .{ .refused = .target_illegal };
+    return switch (try targeting.aimAs(lookup, &reader, attacker, slot, unit, null, held)) {
+        .refused => |why| .{ .refused = why },
+        .aimed => |aimed| .{
+            .aimed = .{ .aimed = aimed, .spent = spent, .keywords = keywords_now },
+        },
+    };
 }
 
 /// What `attack_resolved` reports of a weapon's attack; null for IMPACT and HITS.
@@ -309,6 +366,7 @@ pub fn @"resume"(exec: *Exec, resolution: *AttackResolution) Exec.Error!void {
         // A Reaction may have destroyed the pool's target: its pool ends there.
         .armour => {
             if (!targetStands(exec, resolution)) return endPool(exec, resolution);
+            if (try announceReturned(exec, resolution)) return;
             try rollArmour(exec, resolution);
             if (try offerEvade(exec, resolution)) return;
             try rollEvade(exec, resolution);
@@ -569,18 +627,38 @@ fn announce(exec: *Exec, resolution: *AttackResolution) Exec.Error!void {
         resolution.stage = .armour;
         try exec.pushResolution(.{ .attack = resolution.* });
         // R-087: dice that went past it are still part of the Armour Roll to react to.
-        if ((pool.armour > 0 or pool.bypassed > 0) and !pool.instant) {
-            try notify.fire(exec, .{ .armour_roll = .{
+        if (pool.armour > 0 or pool.bypassed > 0) {
+            const rolling: Trigger = .{ .armour_roll = .{
                 .unit = target,
                 .attacker = resolution.spec.attacker,
                 .amount = pool.armour,
-            } });
+            } };
+            // INSTANT denies Reactions, not passives.
+            if (pool.instant) try notify.notify(exec, rolling) else try notify.fire(exec, rolling);
         }
         return;
     }
     // No pool is left: the attack has resolved.
     resolution.stage = .resolved;
     try exec.pushResolution(.{ .attack = resolution.* });
+}
+
+/// A pool with no die for the Armour Roll that DODGE gained since gives some: the passives
+/// hear `armour_roll` again, now with dice, and the roll waits for them.
+fn announceReturned(exec: *Exec, resolution: *AttackResolution) Exec.Error!bool {
+    const pool = &resolution.pools[resolution.pool];
+    if (pool.armour != 0) return false;
+    const target = targetOf(&resolution.spec, resolution.pool);
+    const against = targetKeywordsOf(&readerOf(exec), resolution.spec.attacker, target);
+    try returnDodged(exec, pool, @max(against.dodge, pool.guard.dodge));
+    if (pool.armour == 0) return false;
+    try exec.pushResolution(.{ .attack = resolution.* });
+    try notify.notify(exec, .{ .armour_roll = .{
+        .unit = target,
+        .attacker = resolution.spec.attacker,
+        .amount = pool.armour,
+    } });
+    return true;
 }
 
 /// Armour Rolls with TOUGH (step 3).
@@ -636,15 +714,19 @@ fn evadeTarget(reader: *const Reader, resolution: *const AttackResolution) Exec.
     const pool = resolution.pools[resolution.pool];
     const target = targetOf(spec, resolution.pool);
     if (pool.damage == 0) return null;
-    // R-108: Damage outside an attack allows no Evade Roll.
-    if (spec.hits) |hits| if (!hits.saves) return null;
-    const allowed = pool.guard.evade_granted or evade.granted(reader, .{
+    const attack: evade.Attack = .{
         .attacker = spec.attacker,
         .target = target,
         .kind = kindOf(spec),
         .indirect_fire = pool.indirect_fire,
         .acting_models = (try actorsNow(reader, resolution, resolution.pool)).refs,
-    });
+    };
+    const outside_attack = if (spec.hits) |hits| !hits.saves else false;
+    // R-108: only an ability that says so grants a roll against Damage outside an attack.
+    const allowed = if (outside_attack)
+        evade.grantedOutsideAttack(reader, attack)
+    else
+        pool.guard.evade_granted or evade.granted(reader, attack);
     if (!allowed) return null;
     return evade.targetNumber(reader, .{
         .defender = target,
@@ -659,6 +741,7 @@ fn evadeTarget(reader: *const Reader, resolution: *const AttackResolution) Exec.
 fn returnDodged(exec: *Exec, pool: *AttackResolution.Pool, dodge: u8) Exec.Error!void {
     const returned = @min(dodge -| pool.dodge, pool.bypassed);
     if (returned == 0) return;
+    pool.dodge = dodge;
     pool.bypassed -= returned;
     pool.damage -= returned;
     pool.armour += returned;
@@ -880,6 +963,7 @@ fn unfiredView(exec: *Exec, spec: AttackSpec) Exec.Error!*const GameView {
             if (!std.mem.eql(u8, name, spec.weapon)) try fired.append(exec.arena, name);
         }
         unit.weapons_fired = fired.items;
+        if (spec.effects_before) |held| unit.effects = held;
     }
     view.units = units;
     return view;

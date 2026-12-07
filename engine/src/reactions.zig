@@ -10,6 +10,7 @@ const abilities = @import("abilities.zig");
 const command = @import("command.zig");
 const ids = @import("ids.zig");
 const availability = @import("abilities/availability.zig");
+const costs = @import("abilities/costs.zig");
 const owners = @import("abilities/owner.zig");
 const payment = @import("abilities/payment.zig");
 const use_file = @import("abilities/use.zig");
@@ -93,6 +94,10 @@ pub fn reactWith(
     const options = try listing.reactionsWith(lookup, exec.arena, view, player, trigger);
     const owner = ownerOf(options, react) orelse return .not_eligible_now;
     const printed = owners.printed(view, player, owner, react.ability).?;
+    // R-131
+    if (written.for_unit) |named| {
+        if (react.unit != named(trigger)) return .not_eligible_now;
+    }
     const acting = view.findUnit(react.unit).?;
     if (availability.usedUp(view, player, acting, owner, printed)) return .ability_used_up;
     if (use_file.targetsRefusal(view, player, react.targets)) |refused| return refused;
@@ -100,10 +105,7 @@ pub fn reactWith(
         .card => |index| index,
         .unit => null,
     };
-    if (payment.check(view, player, printed.cost, used_card, react.payment)) |refused| {
-        return refused;
-    }
-    const use: abilities.Use = .{
+    var use: abilities.Use = .{
         .player = player,
         .owner = owner,
         .ability = react.ability,
@@ -112,12 +114,31 @@ pub fn reactWith(
         .trigger = trigger,
     };
     const reader: Reader = .{ .view = view, .arena = exec.arena };
+    const priced = costs.price(
+        lookup,
+        &reader,
+        use,
+        react.unit,
+        printed,
+        react.payment,
+        react.discounts,
+    );
+    const due = switch (priced) {
+        .refused => |refused| return refused,
+        .due => |due| due,
+    };
+    if (payment.check(view, player, due.cost, used_card, react.payment)) |refused| {
+        return refused;
+    }
+    use.paid = due.paid;
     if (written.check) |check| {
         if (check(&reader, use)) |refused| return refused;
     } else if (use.targets.len > 0) return .target_illegal;
 
     try exec.popDecision();
-    return use_file.payAndResolve(lookup, exec, use, react.unit, react.payment);
+    // `price` refuses a card discount here, so there is no card to record.
+    const discounts = try exec.arena.dupe(command.Discount, react.discounts);
+    return use_file.payAndResolve(lookup, exec, use, react.unit, react.payment, discounts);
 }
 
 pub fn handleDecline(exec: *Exec, player: ids.PlayerId) Exec.Error!?Rejection {
@@ -182,6 +203,12 @@ pub fn owned(arena: std.mem.Allocator, trigger: Trigger) Exec.Error!Trigger {
             rolled.targets = try arena.dupe(ids.UnitId, rolled.targets);
             rolled.results = try arena.dupe(@TypeOf(rolled.results[0]), rolled.results);
         },
+        .supply_reduced => |*reduced| {
+            reduced.stood = try arena.dupe(@TypeOf(reduced.stood[0]), reduced.stood);
+        },
+        .attack_declared => |*attack| {
+            attack.redirectable = try arena.dupe(ids.UnitId, attack.redirectable);
+        },
         // Nothing to copy. The slices here, attacks' weapon names, point into static content.
         .activation_started,
         .activation_ending,
@@ -189,7 +216,6 @@ pub fn owned(arena: std.mem.Allocator, trigger: Trigger) Exec.Error!Trigger {
         .attack_resolved,
         .ability_resolved,
         .debuff_received,
-        .supply_reduced,
         .evade_roll,
         .place_resolved,
         .entered_battlefield,
@@ -197,7 +223,6 @@ pub fn owned(arena: std.mem.Allocator, trigger: Trigger) Exec.Error!Trigger {
         .move_ended,
         .ability_cost,
         .unspecified,
-        .attack_declared,
         .armour_roll,
         .damage_total,
         .model_destroyed,

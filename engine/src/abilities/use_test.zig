@@ -180,19 +180,19 @@ test "a cost is paid with cards, the use is recorded, and once per Round" {
     try expectRefused(&table, .ability_used_up, again);
 }
 
-test "an option, path or discount no ability reads yet is refused" {
+test "an option, discount or path the ability does not take is refused" {
     var table: Table = undefined;
     try table.init();
     defer table.deinit();
     try table.turn(marines);
     var used = stim;
     used.option = 1;
-    try expectRefused(&table, .not_implemented, used);
-    used = stim;
-    used.path = .{ .to = .{ .x = 1000, .y = 1000 } };
-    try expectRefused(&table, .not_implemented, used);
+    try expectRefused(&table, .target_illegal, used);
     used = stim;
     used.discounts = &.{.{ .card = 1 }};
+    try expectRefused(&table, .payment_illegal, used);
+    used = stim;
+    used.path = .{ .to = .{ .x = 1000, .y = 1000 } };
     try expectRefused(&table, .not_implemented, used);
 }
 
@@ -315,7 +315,11 @@ test "only the player's own Unit on the battlefield, using what it has" {
     used = stim;
     used.ability = .coordinated_strike;
     try expectRefused(&table, .not_eligible_now, used);
-    try std.testing.expectEqual(.ability_not_implemented, try use.handleUse(&table.exec, stim));
+    // Blocked on the Point Defence Drone's data, so not written.
+    table.state.public.players[0].cards = &.{.{ .card = .{ .faction = .raynors_raiders } }};
+    used = tenacity;
+    used.ability = .rapid_ingress;
+    try std.testing.expectEqual(.ability_not_implemented, try use.handleUse(&table.exec, used));
 }
 
 test "a hidden enemy Unit named as the actor is not found" {
@@ -475,14 +479,16 @@ test "usableAbilities lists what is written, in its Phase, unused" {
     const view = &table.state.public;
     const arena = table.exec.arena;
     const listed = try usable.usableAbilities(arena, view, tank);
-    try std.testing.expectEqual(2, listed.len);
+    // The list does not ask an ability's `check`, which refuses Go! Go! Go! for a tank.
+    try std.testing.expectEqual(3, listed.len);
     try std.testing.expectEqual(.coordinated_strike, listed[0].ability);
     try std.testing.expectEqual(.terran_tenacity, listed[1].ability);
+    try std.testing.expectEqual(.go_go_go, listed[2].ability);
     try table.turn(tank);
     const used = strike(tank, &.{.{ .unit = friend }});
     try std.testing.expectEqual(null, try use.handleUse(&table.exec, used));
     const left = try usable.usableAbilities(arena, view, tank);
-    try std.testing.expectEqual(1, left.len);
+    try std.testing.expectEqual(2, left.len);
     try std.testing.expectEqual(.terran_tenacity, left[0].ability);
 }
 
@@ -528,7 +534,7 @@ test "the option, path and resources paid are still there after a Choice" {
     sent.path = .{ .to = .{ .x = 500, .y = 600 } };
     var used = try use.useOf(table.exec.arena, 0, sent);
     used.paid = 2;
-    const refused = try use.payAndResolve(remembering, &table.exec, used, marines, &.{});
+    const refused = try use.payAndResolve(remembering, &table.exec, used, marines, &.{}, &.{});
     try std.testing.expectEqual(null, refused);
     try std.testing.expectEqual(null, try use.chooseWith(remembering, &table.exec, 0, 0));
     try std.testing.expectEqual(1, resumed_use.?.option);

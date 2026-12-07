@@ -308,6 +308,39 @@ test "an attack is redirected only to a Unit its weapon could be aimed at, befor
     try expectEqual(0, game.get(roaches).damage);
 }
 
+/// Precision for the first weapon used against Zerglings.
+fn againstZerglings(id: data.AbilityId) abilities.Ability {
+    if (id != .stimpack) return abilities.ability(id);
+    return .{ .kind = .passive, .answer = answerAgainstZerglings };
+}
+
+fn answerAgainstZerglings(
+    _: *const Reader,
+    _: abilities.Holder,
+    question: *characteristics.Question,
+) void {
+    if (question.* != .weapon or question.weapon.target != zerglings) return;
+    question.weapon.addKeywordOnce(.{ .precision = 2 }, .{ .source = .stimpack, .lasts = null });
+}
+
+test "a redirected attack takes its first weapon's keywords against the new target" {
+    var game: Game = undefined;
+    try game.init();
+    defer game.deinit();
+    try carry(&game, marines, .stimpack);
+    var spec = try game.shot(marines, "C-14 Rifle", roaches);
+    spec.effects_before = game.get(marines).effects;
+    try sequence.start(&game.exec, spec);
+
+    try expectEqual(null, try sequence.redirectWith(againstZerglings, &game.exec, zerglings));
+    try expectEqual(1, game.waiting().keywords_added.len);
+    try expectEqual(1, game.waiting().spec.keywords.len);
+    try expectEqual(0, game.get(marines).effects.len);
+
+    try expectEqual(null, try sequence.redirectWith(againstZerglings, &game.exec, roaches));
+    try expectEqual(0, game.waiting().keywords_added.len);
+}
+
 test "with no attack waiting, nothing is changed or redirected" {
     var game: Game = undefined;
     try game.init();
@@ -391,6 +424,19 @@ test "R-108 Damage outside an attack takes no Armour or Evade Roll" {
     try expectEqual(0, game.rolled(.evade));
     try expectEqual(2, game.get(roaches).models.len);
     try expectEqual(1, game.get(roaches).damage);
+}
+
+test "FAQ Combat Shield evades Damage outside an attack" {
+    var game: Game = undefined;
+    try game.init();
+    defer game.deinit();
+    try carry(&game, marines, .combat_shield);
+    var ctx = game.ctx(1);
+    try ctx.damage(marines, 1);
+    game.state.forced_dice = &.{6};
+    try game.run();
+    try expectEqual(1, game.rolled(.evade));
+    try expectEqual(0, game.get(marines).damage);
 }
 
 test "Models removed before the roll no longer act, and the others still do" {
@@ -574,4 +620,35 @@ test "a spotter's Models are found again after one of them is removed" {
     try std.testing.expectEqualSlices(Event.ModelRef, seen, removal.rule.visible_to);
     try game.run();
     try expectEqual(2, game.get(roaches).damage);
+}
+
+test "R-130 Combat Shield evades HITS" {
+    var game: Game = undefined;
+    try game.init();
+    defer game.deinit();
+    try carry(&game, marines, .combat_shield);
+    var ctx = game.ctx(1);
+    try ctx.hits(.{ .unit = marines, .count = 1, .damage = 1 });
+    // The Armour Roll fails, the Evade Roll succeeds.
+    game.state.forced_dice = &.{ 1, 6 };
+    try game.run();
+    try expectEqual(1, game.rolled(.evade));
+    try expectEqual(0, game.get(marines).damage);
+}
+
+test "R-130 Combat Shield: IMPACT yes, a Ranged Attack and a friend's Damage no" {
+    var game: Game = undefined;
+    try game.init();
+    defer game.deinit();
+    const reader = game.reader();
+    var attack: evade.Attack = .{ .attacker = roaches, .target = marines, .kind = .impact };
+    try expect(!evade.granted(&reader, attack));
+    try carry(&game, marines, .combat_shield);
+    const shielded = game.reader();
+    try expect(evade.granted(&shielded, attack));
+    attack.kind = .ranged;
+    try expect(!evade.granted(&shielded, attack));
+    attack.kind = .impact;
+    attack.attacker = marauder;
+    try expect(!evade.granted(&shielded, attack));
 }

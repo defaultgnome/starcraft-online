@@ -73,6 +73,12 @@ pub fn pay(exec: *Exec, player: ids.PlayerId, paid: []const CardIndex) Exec.Erro
     }
 }
 
+/// What the player's card at `index` gives; 0 past the end.
+pub fn resourceAt(view: *const GameView, player: ids.PlayerId, index: CardIndex) u32 {
+    const cards = view.players[player].cards;
+    return if (index < cards.len) resourceOf(view, cards[index].card) else 0;
+}
+
 /// Creep Cards print no resource.
 fn resourceOf(view: *const GameView, card: player_file.CardRef) u32 {
     return switch (card) {

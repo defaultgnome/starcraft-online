@@ -279,6 +279,7 @@ export interface Unit {
   destroyed: boolean;
   activated_in: Phase | null;
   statuses: Statuses;
+  statuses_own: Statuses;
   effects: Effect[];
   used_round: AbilityId[];
   used_game: AbilityId[];
@@ -375,6 +376,7 @@ export interface CommandReact {
   ability: AbilityId;
   targets: Target[];
   payment: number[];
+  discounts: Discount[];
 }
 
 export interface CommandPick {
@@ -778,7 +780,7 @@ export type Trigger =
   | { attack_resolved: TriggerAttackResolved }
   | { ability_resolved: TriggerAbility }
   | { debuff_received: TriggerDebuff }
-  | { supply_reduced: EventSupplyReduced }
+  | { supply_reduced: TriggerSupplyReduced }
   | { charge_rolled: TriggerChargeRolled }
   | { evade_roll: TriggerDamage }
   | { place_resolved: EventUnitRef }
@@ -910,6 +912,7 @@ export interface TriggerAttack {
   unit: number;
   weapon: string;
   target: number;
+  redirectable: number[];
 }
 
 export interface TriggerDamage {
@@ -948,6 +951,13 @@ export interface TriggerDebuff {
   unit: number;
   source: AbilityId;
   from_unit: number | null;
+}
+
+export interface TriggerSupplyReduced {
+  unit: number;
+  owner: number;
+  amount: number;
+  stood: Circle[];
 }
 
 export interface TriggerChargeRolled {
