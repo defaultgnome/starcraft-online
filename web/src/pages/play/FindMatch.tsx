@@ -1,0 +1,100 @@
+import { createSignal, Show } from "solid-js";
+import { online_count } from "../../data/ws";
+import { Button } from "../../ui/Button";
+import { Panel } from "../../ui/Panel";
+import { ListPicker, resources } from "./ListPicker";
+import { OptionRow } from "./OptionRow";
+import { PlayTabs } from "./PlayTabs";
+import { useSelectedList } from "./selected-list";
+
+/** Matchmaking and bots are not built: the choices show, the two buttons are off. */
+export function FindMatch() {
+  const picked = useSelectedList();
+  const [picking, setPicking] = createSignal(false);
+  const [timer, setTimer] = createSignal<"none" | "long" | "short">("none");
+  const [mode, setMode] = createSignal<"casual" | "ranked" | "any">("ranked");
+  const [size, setSize] = createSignal<"1k" | "2k">("1k");
+  const name = () => picked.selected()?.name ?? "No list";
+  const cost = () => {
+    const list = picked.selected();
+    return list ? resources(list) : "";
+  };
+  const change = () => setPicking(true);
+  return (
+    <Panel
+      label="Find a match"
+      head={
+        <>
+          <PlayTabs />
+          <div class="flex items-center gap-3 text-[15px] max-md:hidden">
+            <span class="cap td">List</span>
+            <span class="t0 font-bold">{name()}</span>
+            <span class="tl">{cost()}</span>
+            <button
+              type="button"
+              class="lk x cursor-pointer border-0 bg-transparent p-0 text-xs font-bold"
+              onClick={change}
+            >
+              Change ›
+            </button>
+          </div>
+        </>
+      }
+    >
+      <div class="flex flex-col gap-3.5 px-3.5 pt-4 pb-5 md:gap-4 md:px-[26px] md:pt-6 md:pb-9">
+        <div class="fr row !gap-2.5 !pr-1.5 py-1 md:!hidden">
+          <span class="cap td !text-[9px]">List</span>
+          <div class="flex min-w-0 flex-col leading-tight">
+            <span class="rt truncate text-[15px]">{name()}</span>
+            <span class="tl text-[13px]">{cost()}</span>
+          </div>
+          <Button small class="ml-auto" onClick={change}>
+            Change
+          </Button>
+        </div>
+        <OptionRow
+          label="Timer"
+          value={timer()}
+          onChange={setTimer}
+          options={[
+            { value: "none", label: "No limit" },
+            { value: "long", label: "Long" },
+            { value: "short", label: "Short" },
+          ]}
+        />
+        <OptionRow
+          label="Mode"
+          value={mode()}
+          onChange={setMode}
+          options={[
+            { value: "casual", label: "Casual" },
+            { value: "ranked", label: "Ranked" },
+            { value: "any", label: "Any" },
+          ]}
+        />
+        <OptionRow
+          label="Resources"
+          value={size()}
+          onChange={setSize}
+          options={[
+            { value: "1k", label: "1k" },
+            { value: "2k", label: "2k" },
+          ]}
+        />
+        <div class="mt-2 flex flex-col gap-4 md:flex-row md:flex-wrap md:items-center md:gap-5">
+          <Button variant="cta" disabled class="!h-14 !text-[17px] md:min-w-[260px]">
+            Find match
+          </Button>
+          <Button disabled class="max-md:!h-12">
+            Play vs bot
+          </Button>
+          <span class="tl text-sm max-md:text-center">
+            Matchmaking opens later
+            <Show when={online_count()}>{(count) => ` · ${count()} online`}</Show>
+          </span>
+        </div>
+      </div>
+      <ListPicker open={picking()} onClose={() => setPicking(false)} picked={picked} />
+    </Panel>
+  );
+}
