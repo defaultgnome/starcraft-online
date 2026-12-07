@@ -58,6 +58,7 @@ pub const Reader = @import("abilities/reader.zig").Reader;
 pub const Ctx = @import("abilities/ctx.zig").Ctx;
 pub const Setup = @import("setup.zig").Setup;
 pub const State = @import("state.zig").State;
+pub const Exec = @import("exec.zig").Exec;
 pub const Model = @import("unit.zig").Model;
 pub const Unit = @import("unit.zig").Unit;
 
