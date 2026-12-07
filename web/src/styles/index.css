@@ -36,3 +36,29 @@
   --color-neb: var(--neb);
   --color-neb2: var(--neb2);
 }
+
+/* The faction class sits on <html>, whose gradient must show through body (theme.css paints
+   body a fixed Terran colour). */
+html {
+  min-height: 100%;
+}
+body {
+  min-height: 100vh;
+  background: transparent;
+}
+:focus-visible {
+  outline: 1px solid var(--ehi);
+  outline-offset: 2px;
+}
+/* .inp already lights up on focus-within. */
+.inp input:focus-visible {
+  outline: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}
