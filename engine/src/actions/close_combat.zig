@@ -161,12 +161,28 @@ fn declare(exec: *Exec, unit: ids.UnitId, weapon: u8, pools: []const Split) Exec
         .spotter = null,
     } });
     try spent.apply(exec);
-    if (try sequence.isInstant(&reader, spec)) return;
-    try reactions.offer(exec, .{ .attack_declared = .{
-        .unit = unit,
-        .weapon = name,
-        .target = spec.target,
-    } });
+    try offerDeclared(abilities.ability, exec, spec);
+}
+
+/// `attack_declared` for each target the Batch is split between, the primary's first, so the
+/// Reaction Windows are asked in that order. INSTANT is judged against each target, with the
+/// abilities' code from `lookup`, so tests can supply their own.
+fn offerDeclared(
+    comptime lookup: abilities.Lookup,
+    exec: *Exec,
+    spec: sequence.AttackSpec,
+) Exec.Error!void {
+    const reader = readerOf(exec);
+    var against = spec;
+    for (0..spec.pools_for.len + 1) |index| {
+        if (index > 0) against.target = spec.pools_for[index - 1].target;
+        if (try sequence.isInstantWith(lookup, &reader, against)) continue;
+        try reactions.offer(exec, .{ .attack_declared = .{
+            .unit = spec.attacker.?,
+            .weapon = spec.weapon,
+            .target = against.target,
+        } });
+    }
 }
 
 /// The pools whose target an earlier Batch left on the battlefield.
@@ -595,6 +611,66 @@ test "a chosen weapon the Unit cannot strike with gives way to one it can" {
     );
     try std.testing.expectEqual(.assault, carried.weapons[0].weapon.phase);
     try std.testing.expectEqual(1, chosenSlot(&carried, carried.weapons[0].weapon.name, false));
+}
+
+/// INSTANT against Unit 2 alone, which no printed ability gives a Close Combat Weapon.
+fn instantAgainstTwo(id: @import("data").AbilityId) abilities.Ability {
+    if (id != .stimpack) return abilities.ability(id);
+    return .{ .kind = .passive, .answer = answerInstantAgainstTwo };
+}
+
+fn answerInstantAgainstTwo(
+    _: *const Reader,
+    _: abilities.Holder,
+    question: *@import("../rules/characteristics.zig").Question,
+) void {
+    if (question.* != .weapon or question.weapon.target != 2) return;
+    question.weapon.addKeyword(.instant);
+}
+
+test "an attack INSTANT against one target still offers the other its Reaction" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    var units: [3]Unit = undefined;
+    for (&units, 0..) |*unit, index| unit.* = .{
+        .id = @intCast(index + 1),
+        .owner = if (index == 0) 0 else 1,
+        .profile = .marine,
+        .deployed = false,
+        .models = &.{},
+    };
+    var state = try @import("../game.zig").handBuiltGame(arena.allocator(), .{
+        .map = .{ .width = 4400, .height = 3000, .terrain = &.{} },
+        .units = &units,
+    }, .current, 42);
+    state.public.phase = .combat;
+    state.public.players[1].cards = &.{.{ .card = .{ .faction = .zagaras_swarm } }};
+    var exec: Exec = .{ .arena = arena.allocator(), .state = &state };
+    for (&units, [_]i32{ 1000, 850, 1150 }) |*unit, x| {
+        unit.deployed = true;
+        unit.models = try arena.allocator().dupe(Model, &.{testModel(x, 1000)});
+        try exec.emit(.{ .unit_deployed = unit.* });
+    }
+    try exec.emit(.{ .effect_added = .{
+        .unit = 1,
+        .effect = .{ .source = .stimpack, .kind = .{ .ability_defined = .{ 0, 0 } } },
+    } });
+    const carried = loadoutOf(&exec, 1);
+    try offerDeclared(instantAgainstTwo, &exec, .{
+        .attacker = 1,
+        .weapon = carried.weapons[1].weapon.name,
+        .target = 2,
+        .phase = .combat,
+        .acting_models = &.{},
+        .long_range_models = 0,
+        .pools_for = &.{.{ .target = 3, .acting_models = &.{}, .casualty_rule = .engaged }},
+        .casualty_rule = .engaged,
+    });
+    const window = exec.view().decisionTop().?.reaction_window;
+    try std.testing.expectEqual(3, window.trigger.attack_declared.target);
+    // Nothing waits behind it for Unit 2.
+    const offered = state.resolving[state.resolving.len - 1].kind.reaction_offer;
+    try std.testing.expectEqual(1, offered.triggers.len);
 }
 
 test "close combat uses no Reaction named by the command" {

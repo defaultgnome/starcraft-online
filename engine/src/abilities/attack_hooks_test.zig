@@ -375,7 +375,7 @@ test "attack_resolved reports the Damage, the Supply lost and a destroyed target
     try ctx.attackModifiers(.{ .damage_fixed = 4 });
     try game.runTo(.resolved);
     const reader = game.reader();
-    const reported = sequence.resolvedReport(&reader, game.waiting()).?;
+    const reported = sequence.resolvedReport(&reader, game.waiting(), 0).?;
     try expectEqual(marauder, reported.unit);
     try expectEqual(roaches, reported.target);
     try expectEqual(12, reported.damage_dealt);
@@ -392,7 +392,7 @@ test "attack_resolved follows an attack that hit nothing" {
     try game.shoot(roaches);
     try game.runTo(.resolved);
     const reader = game.reader();
-    const reported = sequence.resolvedReport(&reader, game.waiting()).?;
+    const reported = sequence.resolvedReport(&reader, game.waiting(), 0).?;
     try expectEqual(0, reported.damage_dealt);
     try expectEqual(0, reported.supply_reduced);
     try expect(!reported.destroyed);
@@ -572,13 +572,48 @@ test "a target destroyed in a window takes no further rolls and no Damage" {
         try game.runTo(.resolved);
         try expectEqual(armour_rolled, game.rolled(.armour));
         const reader = game.reader();
-        try expectEqual(0, sequence.resolvedReport(&reader, game.waiting()).?.damage_dealt);
+        try expectEqual(0, sequence.resolvedReport(&reader, game.waiting(), 0).?.damage_dealt);
         try game.run();
         try expectEqual(0, game.state.forced_dice.len);
     }
 }
 
-test "attack_resolved counts only the Damage given to the primary target" {
+test "Attack Dice from an attack_declared Reaction go to the pool of the target it names" {
+    var game: Game = undefined;
+    try game.init();
+    defer game.deinit();
+    var spec = try game.shot(marines, "C-14 Rifle", roaches);
+    spec.pools_for = &.{.{
+        .target = zerglings,
+        .acting_models = spec.acting_models,
+        .casualty_rule = .any,
+    }};
+    try sequence.start(&game.exec, spec);
+    var ctx = game.ctx(1);
+    ctx.use = .{
+        .player = 1,
+        .owner = .{ .unit = zerglings },
+        .ability = .stimpack,
+        .acting_unit = null,
+        .targets = &.{},
+        .trigger = .{ .attack_declared = .{
+            .unit = marines,
+            .weapon = "C-14 Rifle",
+            .target = zerglings,
+        } },
+    };
+    try ctx.addAttackDice(2);
+    try game.run();
+    var pools: std.ArrayList(u8) = .empty;
+    for (game.exec.events.items) |event| {
+        if (event != .attack_pools or event.attack_pools.stage != .hit) continue;
+        try pools.append(game.arena.allocator(), event.attack_pools.attack);
+    }
+    // The C-14 Rifle's 2 dice, and 2 more at the Zerglings.
+    try std.testing.expectEqualSlices(u8, &.{ 2, 4 }, pools.items);
+}
+
+test "attack_resolved reports each pool's target its own Damage" {
     var game: Game = undefined;
     try game.init();
     defer game.deinit();
@@ -594,9 +629,13 @@ test "attack_resolved counts only the Damage given to the primary target" {
     try game.runTo(.resolved);
     try expect(game.get(zerglings).destroyed);
     const reader = game.reader();
-    const reported = sequence.resolvedReport(&reader, game.waiting()).?;
+    const reported = sequence.resolvedReport(&reader, game.waiting(), 0).?;
     try expectEqual(0, reported.damage_dealt);
     try expect(!reported.destroyed);
+    const second = sequence.resolvedReport(&reader, game.waiting(), 1).?;
+    try expectEqual(zerglings, second.target);
+    try expectEqual(2, second.damage_dealt);
+    try expect(second.destroyed);
     try game.run();
 }
 

@@ -317,6 +317,10 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   enemy it does not declare, the first Charge's target included unless declared again. It makes
   no IMPACT. Lightning Dash itself must name a different Enemy Unit than the first Charge's
   targets (the P5 batch checks it; the engine does not). (since v2026_12)
+- R-135: Is every Unit a Close Combat Attack is split between a target of it, for abilities? →
+  Yes: each is declared and resolved against in its own right. Reaction Windows are asked target
+  by target, the primary first, under the one Reaction per Activation; INSTANT is judged against
+  each. (since v2026_12)
 - R-136: Which Units does Broodmother reach, and when is their Size read? → The Friendly Units on
   the battlefield when it is used, until the End of the Round. Size is read at each roll, so a
   Unit that changes Size changes what it gets. (since v2026_12)

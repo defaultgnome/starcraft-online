@@ -182,7 +182,7 @@ test "with no attack to change, or its dice already rolled, nothing happens" {
     try game.shoot();
     try game.resumeTop();
     try ctx.addAttackDice(2);
-    try std.testing.expectEqual(0, game.state.resolving[0].kind.attack.dice_added);
+    try std.testing.expectEqual(0, game.state.resolving[0].kind.attack.dice_added[0]);
 }
 
 test "HITS go to the Armour Roll once the ability has returned, in the order queued" {
@@ -388,7 +388,7 @@ test "changing the pending attack passes over the HITS this ability queued" {
     try ctx.addAttackDice(1);
     try ctx.reducePendingDamage(1);
     const waiting = game.state.resolving[0].kind.attack;
-    try std.testing.expectEqual(1, waiting.dice_added);
+    try std.testing.expectEqual(1, waiting.dice_added[0]);
     try std.testing.expectEqual(1, waiting.damage_reduced);
 }
 
