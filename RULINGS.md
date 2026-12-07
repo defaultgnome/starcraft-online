@@ -197,3 +197,6 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
 - R-088: Do Reserves destroyed in the final Round (8.10) still save a player from a wipeout?
   → No: they count as destroyed before the End of Game Check (8.9.3). If both players are
   wiped out, neither gets the 10 Victory Points. (since v2026_12)
+- R-089: May a Charge be declared that no roll could complete? → No: it is refused unless the
+  Leading Model could end Engaged with every declared target at Speed plus 6. Rules 8.7.7 would let
+  a player declare it and waste the Charge. (since v2026_12)

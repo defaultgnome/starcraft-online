@@ -23,6 +23,7 @@ pub const Error = Allocator.Error || error{
     OutsideBattlefield,
     UnknownUnit,
     UnitNotOnBattlefield,
+    PlayerOutOfRange,
 };
 
 /// Every Model on the battlefield and the terrain still on it. The view must outlive the result.
@@ -35,6 +36,8 @@ pub fn load(arena: Allocator, view: *const GameView) Error!*const geometry.Board
         for (view.units[0..index]) |other| {
             if (other.id == unit.id) return error.DuplicateUnit;
         }
+        // The rules index the players by a Unit's owner.
+        if (unit.owner >= ids.player_count) return error.PlayerOutOfRange;
         if (unit.onBattlefield()) try appendBodies(arena, &bodies, view, unit);
     }
     const board = try arena.create(geometry.Board);

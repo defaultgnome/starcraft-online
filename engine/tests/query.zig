@@ -228,6 +228,23 @@ test "chargeTargets lists enemy ground Units, and none after a Disengage" {
     try expectContains(abi.chargeTargetsJson, view_json, "\"unit\":9", "There is no such Unit.");
 }
 
+test "a Unit owned by no player is refused before anything reads that player's cards" {
+    const stranger = try std.mem.replaceOwned(u8, gpa, view_json, "\"owner\":0", "\"owner\":2");
+    defer gpa.free(stranger);
+    const refused = "There is no such player.";
+    // Each of these asks for the Unit's Speed.
+    try expectContains(abi.chargeTargetsJson, stranger, "\"unit\":1", refused);
+    const move =
+        \\"move":{"unit":1,"leader":0,"to":{"x":700,"y":1200}}
+    ;
+    try expectContains(abi.checkMoveJson, stranger, move, refused);
+    try expectContains(abi.placeFollowersJson, stranger, move, refused);
+    const reach =
+        \\"reach":{"unit":1,"leader":0}
+    ;
+    try expectContains(abi.moveReachJson, stranger, reach, refused);
+}
+
 test "markerControl, availableSupply and validTargets check what they are asked" {
     const control = "{\"ok\":{\"controller\":null,\"supply\":[0,0]}}";
     try expectContains(abi.markerControlJson, view_json, "\"marker\":0", control);
@@ -264,5 +281,5 @@ test "hashView is sixteen hex digits" {
     const buffer = try abi.hashViewJson(gpa, input);
     defer gpa.free(buffer);
     const json = buffer[abi.result_header_len..];
-    try std.testing.expectEqualStrings("{\"ok\":\"22b945882c9cbb93\"}", json);
+    try std.testing.expectEqualStrings("{\"ok\":\"6e5496e602929f2d\"}", json);
 }

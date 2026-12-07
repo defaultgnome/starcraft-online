@@ -31,7 +31,6 @@ pub fn usableAbilities(
 ) Error![]const AbilityOption {
     _ = try scene.load(arena, view);
     const acting = view.findUnit(unit) orelse return error.UnknownUnit;
-    if (acting.owner >= ids.player_count) return error.PlayerOutOfRange;
     var found: std.ArrayList(AbilityOption) = .empty;
     const profile = content.unitProfile(view.rules_version, acting.profile);
     const own: AbilityOwner = .{ .unit = unit };
