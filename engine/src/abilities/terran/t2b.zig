@@ -8,6 +8,7 @@ const data = @import("data");
 const abilities = @import("../../abilities.zig");
 const characteristics = @import("../../rules/characteristics.zig");
 const effect = @import("../../effect.zig");
+const first_weapon = @import("../../attack/first_weapon.zig");
 const geometry = @import("../../geometry.zig");
 const ids = @import("../../ids.zig");
 const Ability = abilities.Ability;
@@ -25,6 +26,8 @@ const stimpack_speed = 3;
 const frag_distance = 800;
 /// How near the enemy selected by Optical Flare and Target Lock must be, in 1/100 inch.
 const selection_distance = 1200;
+/// Optical Flare's with the A-13 Flash Grenade Launcher, in 1/100 inch.
+const a_13_distance = 1600;
 /// DEBUFF Range (X) of Optical Flare, in inches.
 const optical_flare_range = 4;
 /// PIERCE Armoured (X) of Magrail Munitions.
@@ -57,7 +60,7 @@ pub const mark_for_death: Ability = .{
 };
 pub const optical_flare: Ability = .{
     .kind = .active,
-    .check = selectionCheck,
+    .check = opticalFlareCheck,
     .resolve = opticalFlareResolve,
     .answer = opticalFlareAnswer,
 };
@@ -106,8 +109,18 @@ fn stationaryMechanical(reader: *const Reader, use: abilities.Use) ?Rejection {
 
 /// One Enemy Unit Within 12".
 fn selectionCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
+    return enemyWithin(reader, use, selection_distance);
+}
+
+fn opticalFlareCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
+    const upgrades = reader.unit(use.acting_unit.?).upgrades;
+    const launcher = std.mem.findScalar(data.UpgradeId, upgrades, .a_13_flash_grenade_launcher);
+    return enemyWithin(reader, use, if (launcher == null) selection_distance else a_13_distance);
+}
+
+fn enemyWithin(reader: *const Reader, use: abilities.Use, distance: i32) ?Rejection {
     if (enemyNamed(reader, use)) |why| return why;
-    return reader.targetRefusal(use.owner, use.targets[0].unit, selection_distance, .{});
+    return reader.targetRefusal(use.owner, use.targets[0].unit, distance, .{});
 }
 
 fn markCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
@@ -217,15 +230,21 @@ fn pointBlankAnswer(reader: *const Reader, holder: abilities.Holder, question: *
 }
 
 fn opticalFlareResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
-    try leave(ctx, use, use.targets[0].unit);
+    try ctx.addEffect(use.targets[0].unit, .{
+        .source = use.ability,
+        .from_unit = use.acting_unit,
+        .kind = .{ .weapon_debuff = .{
+            .weapon = null,
+            .phase = .assault,
+            .change = .{ .characteristic = .range, .amount = optical_flare_range },
+        } },
+    });
 }
 
+/// The DEBUFF is the Effect itself; this is the rest of the card.
 fn opticalFlareAnswer(_: *const Reader, holder: abilities.Holder, question: *Question) void {
-    if (question.* != .weapon or !isOwnEffect(holder)) return;
-    const asked = &question.weapon;
-    if (asked.attacker != holder.effect.unit or asked.phase != .assault) return;
-    asked.range.addDebuff(optical_flare_range);
-    asked.long_range_denied = true;
+    if (question.* != .weapon or holder.effect.effect.kind != .weapon_debuff) return;
+    if (question.weapon.attacker == holder.effect.unit) question.weapon.long_range_denied = true;
 }
 
 fn targetLockResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
@@ -250,15 +269,14 @@ fn markResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
     try leave(ctx, use, use.targets[0].unit);
 }
 
-/// R-099. A Mark names who made it (`from_unit`); the record of an attacker's spent first
-/// weapon does not, unless it shares the attacker's own Mark (`first_weapon.Spent.apply`).
+/// R-099. A Mark names who made it (`from_unit`); an attacker's record of its spent first
+/// weapon may be a bare Effect or share a Mark (`first_weapon.isSpent`).
 fn markAnswer(reader: *const Reader, holder: abilities.Holder, question: *Question) void {
     if (question.* != .weapon or holder.effect.effect.from_unit == null) return;
     const asked = &question.weapon;
     if (asked.target != holder.effect.unit or asked.attacker == holder.effect.unit) return;
     if (reader.findEffect(asked.attacker, .mark_for_death)) |held| {
-        if (held.from_unit == null) return;
-        if (held.kind.ability_defined[1] == @backingInt(reader.view.phase) + 1) return;
+        if (first_weapon.isSpent(held)) return;
     }
     const spent: characteristics.Spend = .{
         .source = .mark_for_death,

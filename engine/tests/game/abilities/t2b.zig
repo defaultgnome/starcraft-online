@@ -233,6 +233,8 @@ test "Optical Flare: DEBUFF Range (4) and no LONG RANGE until the End of the Rou
     const own = try use(&s, medic, .optical_flare, &.{.{ .unit = friend }});
     try expectEqual(.target_illegal, own.rejected);
     try expect(try use(&s, medic, .optical_flare, &.{.{ .unit = enemy }}) == .accepted);
+    // A DEBUFF, for whatever removes or hears of one.
+    try expect(s.reader().findEffect(enemy, .optical_flare).?.kind == .weapon_debuff);
     const flared = try stats(&s, enemy, "C-14 Rifle", medic);
     try expectEqual(printed - 4, flared.range.?);
     try expect(flared.long_range_denied);
@@ -271,6 +273,20 @@ test "Target Lock: friendly Goliaths' Autocannons gain Surge Light, Armoured, D3
     try expect((try stats(&s, goliath, "Autocannon", bystander)).surge_dice != .d3_plus_1);
     const missiles = try stats(&s, goliath, "Hellfire Missiles", enemy);
     try expectEqual(.d3, missiles.surge_dice.?);
+}
+
+test "A-13 Flash Grenade Launcher: Optical Flare reaches 16 inches" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const medic = try s.unit(0, .medic, 1, &.{.a_13_flash_grenade_launcher});
+    try s.place(medic, &.{at(1000, 1000)});
+    // 15 inches between the Bases, then 17.
+    const enemy = try put(&s, 1, .marine, at(2626, 1000));
+    const far = try put(&s, 1, .marine, at(1000, 2826));
+    try turn(&s, medic, .movement, null);
+    const refused = try use(&s, medic, .optical_flare, &.{.{ .unit = far }});
+    try expectEqual(.target_out_of_range, refused.rejected);
+    try expect(try use(&s, medic, .optical_flare, &.{.{ .unit = enemy }}) == .accepted);
 }
 
 fn critical(found: characteristics.WeaponStats) bool {
@@ -380,15 +396,19 @@ test "R-099 Mark for Death: the first weapon of each Attack against the marked U
 test "Mark for Death on both sides: a marked Unit keeps its mark when it uses the other" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const mine = try put(&s, 0, .marine, at(1000, 1000));
-    const theirs = try put(&s, 1, .marine, at(1700, 1000));
+    const mine = try s.unit(0, .marine, 2, &.{.agg_12});
+    try s.place(mine, &.{ at(1000, 1000), at(1000, 1150) });
+    const theirs = try put(&s, 1, .marauder, at(1700, 1000));
     try mark(&s, mine, theirs);
     try mark(&s, theirs, mine);
     try s.phase(1, .assault);
     try openTurn(&s, mine);
     try attackWith(&s, mine, "C-14 Rifle", theirs);
-    try expect(!critical(try stats(&s, mine, "C-14 Rifle", theirs)));
-    try expect(marked(try stats(&s, theirs, "C-14 Rifle", mine)));
-    try s.phase(1, .combat);
+    try expect(!critical(try stats(&s, mine, "AGG-12", theirs)));
+    try expect(marked(try stats(&s, theirs, "Quad K12", mine)));
+    // The last weapon ends the Activation, and the record with it.
+    try attackWith(&s, mine, "AGG-12", theirs);
+    try expect(s.state.public.findUnit(mine).?.activated_in == .assault);
     try expect(marked(try stats(&s, mine, "Strike", theirs)));
+    try expect(marked(try stats(&s, theirs, "Quad K12", mine)));
 }

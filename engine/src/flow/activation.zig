@@ -5,6 +5,7 @@
 
 const std = @import("std");
 const assert = std.debug.assert;
+const first_weapon = @import("../attack/first_weapon.zig");
 const ids = @import("../ids.zig");
 const actions = @import("../action.zig");
 const applying = @import("../apply.zig");
@@ -395,6 +396,9 @@ fn dropActivationEffects(exec: *Exec) Exec.Error!void {
     // Events replace the slices, so these stay as they were while they are walked.
     for (exec.view().units) |unit| {
         for (unit.effects) |held| {
+            if (first_weapon.unspent(held)) |restored| {
+                try exec.emit(.{ .effect_added = .{ .unit = unit.id, .effect = restored } });
+            }
             if (held.expires != .end_of_activation) continue;
             try exec.emit(.{ .effect_removed = .{ .unit = unit.id, .source = held.source } });
         }
