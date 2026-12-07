@@ -78,6 +78,9 @@ pub fn stage(
     unit.statuses.burrowed = false;
     if (entry) |deploy| {
         unit.statuses.hidden = false;
+        // Only a first arrival: a Unit back from Reserves keeps its Models, and a lost Shield.
+        const profile = content.unitProfile(view.rules_version, unit.profile);
+        if (unit.models.len == 0) unit.statuses.shielded = profile.shield != null;
         unit.models = try modelsAt(exec, &unit, deploy.from);
     }
     assert(leader < unit.models.len);

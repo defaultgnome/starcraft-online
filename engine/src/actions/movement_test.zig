@@ -153,6 +153,43 @@ test "R-080 Marines deploy 4 inches from the Entry Edge with their Followers set
     try std.testing.expect(game.exec.events.items[0] == .unit_deployed);
 }
 
+test "a first Deploy raises the Shield, and a later one does not bring back a lost one" {
+    var game: Game = undefined;
+    try game.init(.acropolis);
+    defer game.deinit();
+    const zealots = try game.reserve(0, .zealot, 2);
+    try expectAccepted(try movement.deploy(&game.exec, zealots, deployment(zealots, 900)));
+    try std.testing.expect(game.unit(zealots).statuses.shielded);
+    try game.apply(.{ .status_changed = .{ .unit = zealots, .status = .shielded, .on = false } });
+    try game.apply(.{ .unit_returned_to_reserves = .{ .unit = zealots } });
+    try expectAccepted(try movement.deploy(&game.exec, zealots, deployment(zealots, 900)));
+    try std.testing.expect(!game.unit(zealots).statuses.shielded);
+
+    const marines = try game.reserve(0, .marine, 6);
+    try expectAccepted(try movement.deploy(&game.exec, marines, deployment(marines, 1400)));
+    try std.testing.expect(!game.unit(marines).statuses.shielded);
+}
+
+test "R-080 a Deploy goes round a wall between its start off the battlefield and its end" {
+    var game: Game = undefined;
+    try game.init(.acropolis);
+    defer game.deinit();
+    game.state.public.map.terrain = &.{.{ .kind = .wall, .size = 3, .footprint = &.{
+        at(850, 150), at(950, 150), at(950, 180), at(850, 180),
+    } }};
+    // Straight would be exactly 4 inches, but no way round is within it.
+    const marines = try game.reserve(0, .marine, 6);
+    const short = try movement.deploy(&game.exec, marines, deployment(marines, 900));
+    try expectRefused(&game, .path_blocked, short);
+    // A lone Marine's Speed is 7 inches.
+    const marine = try game.reserve(0, .marine, 1);
+    try expectAccepted(try movement.deploy(&game.exec, marine, deployment(marine, 900)));
+    const path = game.exec.events.items[1].leading_model_moved.path;
+    try std.testing.expect(path.len > 2);
+    try std.testing.expectEqual(at(900, -63), path[0]);
+    try std.testing.expectEqual(at(900, 337), path[path.len - 1]);
+}
+
 test "R-033 a Deploy starts touching its own Entry Edge and goes no farther than Speed" {
     var game: Game = undefined;
     try game.init(.acropolis);

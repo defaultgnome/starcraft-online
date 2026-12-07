@@ -2,7 +2,6 @@
 //! refuses. Whose turn it is, and which Actions the Phase offers, is the caller's.
 
 const std = @import("std");
-const data = @import("data");
 const content = @import("../content.zig");
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
@@ -46,7 +45,8 @@ pub fn deploy(exec: *Exec, unit: ids.UnitId, path: Command.UnitPath) Exec.Error!
     if (pointsProblem(exec, path)) |rejection| return rejection;
     // FAQ: abilities do not work in Reserves, so a Deploy goes by the printed Speed.
     const profile = content.unitProfile(exec.view().rules_version, found.profile);
-    const budget = budgetOf(printedSpeed(profile, model_count) orelse return .not_eligible_now);
+    const budget = budgetOf(characteristics.printedSpeed(profile, model_count) orelse
+        return .not_eligible_now);
     const zones = try enemyZones(exec, found.owner) orelse return .not_eligible_now;
     const entry = entryOf(exec, found, path.from) orelse return .deploy_refused;
     const staged = try followers.stage(exec, unit, path.leader, entry);
@@ -219,13 +219,6 @@ fn budgetOf(speed_inches: u8) u32 {
     return @min(@as(u32, speed_inches) * units_per_inch, limits.distance_query_max);
 }
 
-fn printedSpeed(profile: *const data.UnitProfile, model_count: u8) ?u8 {
-    if (model_count == 1) {
-        if (profile.speed_alone_inches) |alone| return alone;
-    }
-    return profile.speed_inches;
-}
-
 fn boardHasRoom(exec: *const Exec, model_count: u8) bool {
     if (model_count > limits.unit_model_count_max) return false;
     var on_board: usize = model_count;
@@ -259,22 +252,14 @@ fn entryOf(exec: *const Exec, unit: *const Unit, from: ?Point) ?followers.Entry 
     const radius = geometry.baseRadiusFromMillimetres(profile.base_diameter_mm);
     for (card.entry_edges) |edge| {
         if (edge.colour != colour) continue;
-        const near = @as(i32, edge.from_inches) * units_per_inch;
-        const far = @as(i32, edge.to_inches) * units_per_inch;
-        const across = edge.side == .top or edge.side == .bottom;
-        const line: i32 = switch (edge.side) {
-            .top, .left => 0,
-            .bottom => view.map.height,
-            .right => view.map.width,
-        };
+        const stretch = geometry.measure.entryStretch(&view.map, edge);
+        const across = stretch.a.y == stretch.b.y;
+        const line = if (across) stretch.a.y else stretch.a.x;
         const outside: i32 = if (line == 0) -radius else line + radius;
         if ((if (across) point.y else point.x) != outside) continue;
         const along = if (across) point.x else point.y;
-        if (along < near or along > far) continue;
-        const stretch: geometry.Segment = if (across)
-            .{ .a = .{ .x = near, .y = line }, .b = .{ .x = far, .y = line } }
-        else
-            .{ .a = .{ .x = line, .y = near }, .b = .{ .x = line, .y = far } };
+        if (along < if (across) stretch.a.x else stretch.a.y) continue;
+        if (along > if (across) stretch.b.x else stretch.b.y) continue;
         return .{ .from = point, .edge = stretch };
     }
     return null;

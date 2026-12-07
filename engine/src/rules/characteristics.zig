@@ -152,11 +152,18 @@ pub const WeaponStats = struct {
 
 /// In inches; null cannot move.
 pub fn speed(reader: *const Reader, id: ids.UnitId) ?u8 {
-    const profile = reader.profile(id);
     // R-048: Effects change whichever of a split Speed is in use.
-    const alone = if (reader.unit(id).modelCount() == 1) profile.speed_alone_inches else null;
-    const printed = alone orelse profile.speed_inches orelse return null;
+    const printed = printedSpeed(reader.profile(id), reader.unit(id).modelCount()) orelse
+        return null;
     return tallyOf(reader, id, .speed).value(printed);
+}
+
+/// The card's Speed in inches for this many Models, which may be split (rules 5.1).
+pub fn printedSpeed(profile: *const data.UnitProfile, model_count: u8) ?u8 {
+    if (model_count == 1) {
+        if (profile.speed_alone_inches) |alone| return alone;
+    }
+    return profile.speed_inches;
 }
 
 pub fn armour(reader: *const Reader, id: ids.UnitId) u8 {
