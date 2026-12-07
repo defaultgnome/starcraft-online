@@ -8,7 +8,8 @@ const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const lists = @import("../lists.zig");
 const loadout = @import("loadout.zig");
-const GameView = @import("../game_view.zig").GameView;
+const game_view = @import("../game_view.zig");
+const GameView = game_view.GameView;
 const Reader = @import("../abilities/reader.zig").Reader;
 const Unit = @import("../unit.zig").Unit;
 
@@ -30,11 +31,17 @@ pub fn poolSupply(reader: *const Reader, id: ids.UnitId) u8 {
     return carried.pool_supply orelse currentSupply(reader, id);
 }
 
+/// The Mission's last Round; with no Mission, the last any game has.
+pub fn isFinalRound(view: *const GameView) bool {
+    const id = view.mission orelse return view.round >= game_view.round_count_max;
+    return view.round >= content.missionCard(view.rules_version, id).game_length_rounds;
+}
+
 /// Null is unlimited: the final Round, or no Mission yet.
 pub fn supplyPool(view: *const GameView) ?u16 {
     const id = view.mission orelse return null;
     const mission = content.missionCard(view.rules_version, id);
-    if (view.round >= mission.game_length_rounds) return null;
+    if (isFinalRound(view)) return null;
     const later_rounds: u16 = view.round -| 1;
     return mission.starting_supply + later_rounds * mission.supply_escalation;
 }
@@ -154,7 +161,7 @@ test "R-086 Advanced Medic Facilities counts as 0 against the Pool only" {
 test "a Unit that never deployed has the Supply of its starting Models" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
-    const state = try game.newGame(arena.allocator(), .{
+    const state = try game.handBuiltGame(arena.allocator(), .{
         .map = .{ .width = 4400, .height = 3000, .terrain = &.{} },
         .units = &.{.{
             .id = 1,

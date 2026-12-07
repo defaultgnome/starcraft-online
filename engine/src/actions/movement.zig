@@ -28,7 +28,7 @@ const units_per_inch = 100;
 /// The spacing of the ends searched before a Disengage may fail (R-063), in 1/100 inch.
 const search_step_hundredths = 25;
 
-const Route = union(enum) {
+pub const Route = union(enum) {
     /// Start to end, in the Exec's arena.
     path: []const Point,
     rejected: Rejection,
@@ -130,7 +130,7 @@ fn reposition(
     };
 }
 
-fn leaderPath(
+pub fn leaderPath(
     exec: *Exec,
     staged: *const followers.Staged,
     command: Command.UnitPath,
@@ -204,7 +204,7 @@ fn moverProblem(exec: *const Exec, unit: ids.UnitId, path: Command.UnitPath) ?Re
 }
 
 /// The command's points come from a client: the geometry only takes points on the battlefield.
-fn pointsProblem(exec: *const Exec, path: Command.UnitPath) ?Rejection {
+pub fn pointsProblem(exec: *const Exec, path: Command.UnitPath) ?Rejection {
     const map = &exec.view().map;
     if (path.waypoints.len > command_waypoint_count_max) return .waypoints_too_many;
     if (!scene.onBattlefield(map, path.to)) return .end_illegal;

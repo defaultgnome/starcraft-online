@@ -14,11 +14,14 @@ pub const Control = scoring.Control;
 pub const Error = scene.Error || error{ MarkerOutOfRange, PlayerOutOfRange };
 
 /// `marker` is an index into the view's markers: 0 is Mission Marker 1.
-/// No Supply is counted today.
+/// The controller is the one if the Scoring Phase ended now.
 pub fn markerControl(arena: Allocator, view: *const GameView, marker: u8) Error!Control {
     _ = try scene.load(arena, view);
     if (marker >= view.markers.len) return error.MarkerOutOfRange;
-    return scoring.markerControl(view, marker);
+    if (!scene.onBattlefield(&view.map, view.markers[marker].position)) {
+        return error.OutsideBattlefield;
+    }
+    return scoring.markerControl(&.{ .view = view, .arena = arena }, marker);
 }
 
 /// Null is unlimited: the final Round, or a view with no Mission.
