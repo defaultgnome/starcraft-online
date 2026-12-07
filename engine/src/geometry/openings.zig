@@ -29,17 +29,27 @@ pub fn portals(arena: Allocator, board: *const Board, mover: Mover) Allocator.Er
         if (!terrain_rules.isStandable(piece) or !board.isPresent(id)) continue;
         for (piece.access_points) |access| {
             if (listed(found.items, access)) continue;
-            const outside = probe(piece.footprint, access, mover.radius + 1);
             try found.append(arena, .{
                 .piece = id,
                 .segment = access,
                 .inner = id,
-                .outer = obstacle_types.pieceUnder(board, outside),
+                .outer = layerBeyond(board, piece.footprint, access, mover.radius),
                 .usable = int_math.distanceSquared(access.a, access.b) >= gap * gap,
             });
         }
     }
     return found.items;
+}
+
+/// What a Base of `radius` steps onto through the access point on `footprint`'s edge: the highest
+/// platform or ramp there, or null for the ground.
+pub fn layerBeyond(
+    board: *const Board,
+    footprint: []const Point,
+    access: Segment,
+    radius: i32,
+) obstacle_types.Layer {
+    return obstacle_types.pieceUnder(board, probe(footprint, access, radius + 1));
 }
 
 /// Every platform and ramp edge, minus the usable access points, the entry edge and the seams

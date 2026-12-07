@@ -1,1 +1,314 @@
-//! Follower placement and composite endpoint rules.
+//! Follower placement and composite endpoint rules (G0 §6).
+
+const std = @import("std");
+const data = @import("data");
+const engine = @import("engine");
+const geometry = engine.geometry;
+const Scenario = @import("../scenario.zig").Scenario;
+const Point = geometry.Point;
+const Mover = geometry.obstacles.Mover;
+const Obstacles = geometry.obstacles.Obstacles;
+const rules = geometry.movement_rules;
+const coherency = geometry.coherency;
+const followers = geometry.place_followers;
+const expect = std.testing.expect;
+const expectEqual = std.testing.expectEqual;
+
+fn at(x: i32, y: i32) Point {
+    return .{ .x = x, .y = y };
+}
+
+const zergling: Mover = .{ .unit = 1, .owner = 0, .radius = 49, .size = 1, .flying = false };
+const marine: Mover = .{ .unit = 1, .owner = 0, .radius = 63, .size = 2, .flying = false };
+const raven: Mover = .{ .unit = 1, .owner = 0, .radius = 79, .size = 2, .flying = true };
+
+/// A board's obstacles, kept in an arena for the length of one test.
+const Built = struct {
+    arena: std.heap.ArenaAllocator,
+    board: geometry.Board,
+
+    fn init(s: *const Scenario) Built {
+        return .{ .arena = .init(std.testing.allocator), .board = s.board() };
+    }
+
+    fn deinit(built: *Built) void {
+        built.arena.deinit();
+    }
+
+    fn obstacles(built: *Built, mover: Mover, pass_through: []const engine.UnitId) !Obstacles {
+        return .build(built.arena.allocator(), &built.board, mover, pass_through);
+    }
+};
+
+/// Whether a Move may end at `end` beside one enemy model.
+fn besideEnemy(mover: Mover, enemy_flying: bool, enemy_x: i32, end: Point) !bool {
+    var s = Scenario.init(5400, 3600);
+    _ = s.model(2, 1, enemy_x, 1000, 32, 2, enemy_flying);
+    var built = Built.init(&s);
+    defer built.deinit();
+    return rules.moveEndpointLegal(&try built.obstacles(mover, &.{}), end);
+}
+
+test "R-042 N08 N09 a ground Model may not end within 1 inch of an enemy ground Model" {
+    const end = at(1000, 1000);
+    try expect(!try besideEnemy(marine, false, 1226, end));
+    try expect(try besideEnemy(marine, false, 1227, end));
+    try expect(try besideEnemy(marine, true, 1130, end));
+}
+
+test "P06 a Flying Model ends at least 1 inch from enemy fliers only" {
+    const end = at(1000, 1000);
+    try expect(try besideEnemy(raven, false, 1142, end));
+    try expect(!try besideEnemy(raven, true, 1241, end));
+    try expect(try besideEnemy(raven, true, 1242, end));
+}
+
+test "R-032 P06 a Flying Model ends on grass but on no other terrain" {
+    var s = Scenario.init(5400, 3600);
+    _ = s.rectangle(.wall, 2, 1000, 900, 1100, 1100);
+    _ = s.rectangle(.grass, 2, 2000, 900, 2300, 1100);
+    var built = Built.init(&s);
+    defer built.deinit();
+    const obstacles = try built.obstacles(raven, &.{});
+    try expect(!rules.moveEndpointLegal(&obstacles, at(1050, 1000)));
+    try expect(rules.moveEndpointLegal(&obstacles, at(2150, 1000)));
+}
+
+test "P05 the whole Base ends on the battlefield" {
+    var s = Scenario.init(5400, 3600);
+    var built = Built.init(&s);
+    defer built.deinit();
+    const obstacles = try built.obstacles(marine, &.{});
+    try expect(!rules.moveEndpointLegal(&obstacles, at(62, 500)));
+    try expect(rules.moveEndpointLegal(&obstacles, at(63, 500)));
+}
+
+test "E21b no Model ends under another's overhang" {
+    var s = Scenario.init(5400, 3600);
+    _ = s.rectangle(.platform, 3, 1000, 1000, 1200, 1100);
+    _ = s.model(2, 0, 1100, 1050, 32, 2, false);
+    var built = Built.init(&s);
+    defer built.deinit();
+    const obstacles = try built.obstacles(marine, &.{});
+    try expect(!rules.moveEndpointLegal(&obstacles, at(1100, 930)));
+}
+
+test "R-037 N10 a charge ends within Engagement Range of every target and of no other enemy" {
+    var s = Scenario.init(5400, 3600);
+    _ = s.model(2, 1, 1000, 1000, 32, 2, false);
+    _ = s.model(3, 1, 1180, 1000, 32, 2, false);
+    var built = Built.init(&s);
+    defer built.deinit();
+    const end = at(1090, 1150);
+    const obstacles = try built.obstacles(zergling, &.{});
+    try expect(rules.chargeEndpointLegal(&obstacles, end, &.{ 2, 3 }));
+    try expect(!rules.chargeEndpointLegal(&obstacles, end, &.{2}));
+    try expect(!rules.chargeEndpointLegal(&obstacles, at(1000, 1150), &.{ 2, 3 }));
+    // The Charge Roll Distance is compared with the path's length.
+    const path = geometry.traverse.checkPath(&obstacles, at(1000, 2000), &.{}, end);
+    try expectEqual(854, path.ok);
+
+    _ = s.model(4, 1, 1250, 1250, 25, 1, false);
+    var crowded = Built.init(&s);
+    defer crowded.deinit();
+    const with_other = try crowded.obstacles(zergling, &.{});
+    try expect(!rules.chargeEndpointLegal(&with_other, end, &.{ 2, 3 }));
+}
+
+test "P12b a Deploy may not end within the enemy's Zone of Influence" {
+    var s = Scenario.init(5400, 3600);
+    var built = Built.init(&s);
+    defer built.deinit();
+    const obstacles = try built.obstacles(marine, &.{});
+    const edge: data.DeploymentCard.EntryEdge = .{
+        .colour = .blue,
+        .side = .bottom,
+        .from_inches = 0,
+        .to_inches = 54,
+    };
+    const zone = geometry.measure.zoneOfInfluence(built.board.battlefield, edge, 6);
+    try expect(!rules.deployEndpointLegal(&obstacles, at(2000, 2937), zone));
+    try expect(rules.deployEndpointLegal(&obstacles, at(2000, 2936), zone));
+}
+
+/// The p36 diagram: a wall between the Leading Model and the Marine on its left.
+fn behindWall(s: *Scenario, with_go_between: bool) void {
+    _ = s.rectangle(.wall, 2, 880, 800, 920, 1100);
+    _ = s.model(1, 0, 1000, 1000, 32, 2, false);
+    _ = s.model(1, 0, 800, 1000, 32, 2, false);
+    if (with_go_between) _ = s.model(1, 0, 900, 1200, 32, 2, false);
+}
+
+fn inCoherency(s: *const Scenario, pass_through: []const engine.UnitId) !bool {
+    var built = Built.init(s);
+    defer built.deinit();
+    var models: [8]geometry.Circle = undefined;
+    var count: usize = 0;
+    for (built.board.bodies) |body| {
+        if (body.unit != 1) continue;
+        models[count] = body.circle;
+        count += 1;
+    }
+    const obstacles = try built.obstacles(marine, pass_through);
+    return coherency.unitInCoherency(&obstacles, models[0..count], 0);
+}
+
+test "R-030 E07 E08 Coherency needs a chain of links to the Leading Model" {
+    var linked = Scenario.init(5400, 3600);
+    behindWall(&linked, true);
+    try expect(try inCoherency(&linked, &.{}));
+    var cut = Scenario.init(5400, 3600);
+    behindWall(&cut, false);
+    try expect(!try inCoherency(&cut, &.{}));
+}
+
+test "E09c a Model may be set on the far side of an engaged enemy" {
+    var s = Scenario.init(5400, 3600);
+    _ = s.model(1, 0, 1000, 1000, 32, 2, false);
+    _ = s.model(1, 0, 1236, 1000, 32, 2, false);
+    _ = s.model(2, 1, 1112, 1000, 25, 1, false);
+    try expect(try inCoherency(&s, &.{2}));
+    try expect(!try inCoherency(&s, &.{}));
+}
+
+/// Places Unit 1, its first Model leading to `to`, and checks what must hold of any Placement.
+fn place(built: *Built, mover: Mover, rule: rules.EndRule, to: Point) !followers.Placement {
+    const arena = built.arena.allocator();
+    const obstacles = try built.obstacles(mover, &.{});
+    const found = try followers.placeFollowers(arena, &obstacles, rule, 0, to);
+    const leader: geometry.Circle = .{ .centre = to, .radius = mover.radius };
+    for (found.spots, 0..) |spot, index| {
+        const centre = spot.at orelse continue;
+        const base: geometry.Circle = .{ .centre = centre, .radius = mover.radius };
+        try expect(rules.modelEndpointLegal(&obstacles, rule, centre));
+        try expect(!geometry.circlesOverlap(base, leader));
+        const within = coherency.modelInCoherencyRange(leader, base, 300);
+        try expectEqual(within, spot.in_coherency);
+        for (found.spots[index + 1 ..]) |other| {
+            const there = other.at orelse continue;
+            const beside: geometry.Circle = .{ .centre = there, .radius = mover.radius };
+            try expect(!geometry.circlesOverlap(base, beside));
+        }
+    }
+    return found;
+}
+
+/// Unit 1 in rows of five, its Leading Model at (x, y).
+fn marines(s: *Scenario, count: usize, x: i32, y: i32) void {
+    for (0..count) |index| {
+        const column: i32 = @intCast(index % 5);
+        const row: i32 = @intCast(index / 5);
+        _ = s.model(1, 0, x + 130 * column, y + 130 * row, 32, 2, false);
+    }
+}
+
+test "followers keep their offsets where they may" {
+    var s = Scenario.init(5400, 3600);
+    marines(&s, 3, 1000, 1000);
+    var built = Built.init(&s);
+    defer built.deinit();
+    const found = try place(&built, marine, .move, at(2000, 2000));
+    try expectEqual(2, found.spots.len);
+    try expectEqual(1, found.spots[0].model);
+    try expectEqual(at(2130, 2000), found.spots[0].at.?);
+    try expectEqual(at(2260, 2000), found.spots[1].at.?);
+    try expect(found.inCoherency());
+}
+
+test "a follower that cannot keep its offset takes a legal spot nearby" {
+    var s = Scenario.init(5400, 3600);
+    marines(&s, 2, 1000, 1000);
+    _ = s.rectangle(.wall, 1, 2150, 1900, 2300, 2100);
+    var built = Built.init(&s);
+    defer built.deinit();
+    const found = try place(&built, marine, .move, at(2000, 2000));
+    // The wall at x 2150 pushes x down to 2087, which the Leading Model's Base also covers.
+    try expect(!std.meta.eql(at(2130, 2000), found.spots[0].at.?));
+    try expect(found.inCoherency());
+}
+
+test "a follower behind a wall keeps its offset by linking through another" {
+    var s = Scenario.init(5400, 3600);
+    behindWall(&s, true);
+    var built = Built.init(&s);
+    defer built.deinit();
+    const found = try place(&built, marine, .move, at(1000, 1000));
+    try expectEqual(at(800, 1000), found.spots[0].at.?);
+    try expectEqual(at(900, 1200), found.spots[1].at.?);
+}
+
+test "a Deploying Unit, all on one point, is spread around the Leading Model" {
+    var s = Scenario.init(5400, 3600);
+    for (0..10) |_| _ = s.model(1, 0, 2000, 63, 32, 2, false);
+    var built = Built.init(&s);
+    defer built.deinit();
+    const found = try place(&built, marine, .move, at(2000, 600));
+    try expect(found.inCoherency());
+}
+
+test "followers keep more than 1 inch from enemies, except charge targets" {
+    var s = Scenario.init(5400, 3600);
+    marines(&s, 3, 1000, 1000);
+    _ = s.model(2, 1, 2130, 1800, 32, 2, false);
+    var built = Built.init(&s);
+    defer built.deinit();
+    const moved = try place(&built, marine, .move, at(2000, 2000));
+    try expect(!std.meta.eql(at(2130, 2000), moved.spots[0].at.?));
+    const charged = try place(&built, marine, .{ .charge = &.{2} }, at(2000, 2000));
+    try expectEqual(at(2130, 2000), charged.spots[0].at.?);
+}
+
+/// A closed room around y 2000, 1.28 inches high, between x0 and x1.
+fn room(s: *Scenario, x0: i32, x1: i32) void {
+    _ = s.rectangle(.wall, 2, x0 - 50, 1886, x1 + 50, 1936);
+    _ = s.rectangle(.wall, 2, x0 - 50, 2064, x1 + 50, 2114);
+    _ = s.rectangle(.wall, 2, x0 - 50, 1936, x0, 2064);
+    _ = s.rectangle(.wall, 2, x1, 1936, x1 + 50, 2064);
+}
+
+test "R-001 a Model with no linked spot is a casualty, though it would fit elsewhere" {
+    var s = Scenario.init(5400, 3600);
+    marines(&s, 3, 500, 500);
+    room(&s, 1937, 2200);
+    var built = Built.init(&s);
+    defer built.deinit();
+    const found = try place(&built, marine, .move, at(2000, 2000));
+    try expect(found.spots[0].at != null);
+    try expectEqual(null, found.spots[1].at);
+    try expect(!found.spots[1].in_coherency);
+    try expect(!found.inCoherency());
+}
+
+test "a Model with no room within 3 inches is set as close as it can be" {
+    var s = Scenario.init(5400, 3600);
+    marines(&s, 5, 500, 500);
+    room(&s, 1937, 2700);
+    var built = Built.init(&s);
+    defer built.deinit();
+    const found = try place(&built, marine, .move, at(2000, 2000));
+    var beyond: u32 = 0;
+    for (found.spots) |spot| {
+        try expect(spot.at != null);
+        beyond += @intFromBool(!spot.in_coherency);
+    }
+    // Centres up to x 2300 are Wholly Within 3 inches: room for two Models after the leader.
+    try expectEqual(2, beyond);
+}
+
+test "the search for a spot stops 12 inches from the Leading Model" {
+    var s = Scenario.init(5400, 3600);
+    marines(&s, 12, 500, 500);
+    room(&s, 1937, 4000);
+    var built = Built.init(&s);
+    defer built.deinit();
+    const found = try place(&built, marine, .move, at(2000, 2000));
+    var set: u32 = 0;
+    for (found.spots) |spot| {
+        const centre = spot.at orelse continue;
+        try expect(centre.x <= 2000 + followers.search_distance_max);
+        set += 1;
+    }
+    // One every 1.26 inches or a little more.
+    try expect(set >= 8);
+    try expect(set <= 9);
+}

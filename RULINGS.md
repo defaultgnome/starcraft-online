@@ -2,6 +2,9 @@
 
 House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
 
+- R-001: When has a Model "no legal position"? → Judged per Model, given where the other Models
+  stand, not over every arrangement of the Unit. Positions are tried 0.25" apart, up to 12" from
+  the Leading Model. (since v2026_12)
 - R-002: Rulebook 12.10 and 12.11 costs differ from the data; which count? → The data's costs are
   the rules version's costs; the rulebook value stays as a comment. (since v2026_12)
 - R-003: May a Unit marked Unique be taken twice? → No. Uniqueness is per card: a Variant and the
