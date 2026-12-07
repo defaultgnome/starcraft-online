@@ -148,7 +148,7 @@ fn legalActionsInput(
     return query.legalActions(&input.view, input.unit);
 }
 
-/// The one human message of a refused query; other errors keep their name.
+/// The one human message of a refused call.
 fn message(err: RunError) []const u8 {
     return switch (err) {
         error.InvalidMap => "The battlefield is not valid.",
@@ -166,7 +166,10 @@ fn message(err: RunError) []const u8 {
         error.InvalidChargeTarget => "A charge needs enemy Units on the battlefield.",
         error.TooComplex => "This move is too complex to check.",
         error.IllegalMove => "That move is not legal.",
-        else => @errorName(err),
+        error.RoundOutOfRange => "There is no such round.",
+        error.DecisionStackFull => "No more decisions can be pending.",
+        error.DecisionStackEmpty => "No decision is pending.",
+        error.OutOfMemory => "The engine ran out of memory.",
     };
 }
 
@@ -185,8 +188,10 @@ fn call(
         if (input_json.len > input_len_max) {
             break :result .{ .failure = "Input is larger than the engine accepts." };
         }
-        const input = std.json.parseFromSliceLeaky(Input, arena, input_json, .{}) catch |err| {
-            break :result .{ .failure = @errorName(err) };
+        const parsed = std.json.parseFromSliceLeaky(Input, arena, input_json, .{});
+        const input = parsed catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => break :result .{ .failure = "The engine could not read that input." },
         };
         const output = run(arena, input) catch |err| break :result .{ .failure = message(err) };
         break :result .{ .ok = output };
@@ -270,6 +275,8 @@ const test_view_json =
     \\"decisions":[]}
 ;
 
+const unreadable = "{\"failure\":\"The engine could not read that input.\"}";
+
 fn expectResult(expected_json: []const u8, buffer: []const u8) !void {
     const json_len = std.mem.readInt(u32, buffer[0..result_header_len], .little);
     try std.testing.expectEqual(buffer.len - result_header_len, json_len);
@@ -290,10 +297,10 @@ test "applyJson turns refused events and bad JSON into failures" {
     const resolve = "{\"view\":" ++ test_view_json ++ ",\"event\":{\"decision_resolved\":{}}}";
     const refused = try applyJson(gpa, resolve);
     defer gpa.free(refused);
-    try expectResult("{\"failure\":\"DecisionStackEmpty\"}", refused);
+    try expectResult("{\"failure\":\"No decision is pending.\"}", refused);
     const malformed = try applyJson(gpa, "{\"view\":3}");
     defer gpa.free(malformed);
-    try expectResult("{\"failure\":\"UnexpectedToken\"}", malformed);
+    try expectResult(unreadable, malformed);
 }
 
 test "legalActionsJson accepts input up to input_len_max bytes" {
@@ -325,7 +332,7 @@ test "validateListJson reports on a list, and fails on an unknown card" {
     try std.testing.expect(std.mem.startsWith(u8, legal[result_header_len..], prefix));
     const unknown = try validateListJson(gpa, "{\"list\":{\"faction_card\":\"xel_naga\"}}");
     defer gpa.free(unknown);
-    try expectResult("{\"failure\":\"InvalidEnumTag\"}", unknown);
+    try expectResult(unreadable, unknown);
 }
 
 test "EngineExports lists exactly the export fns of wasm.zig" {

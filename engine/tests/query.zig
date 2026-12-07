@@ -177,3 +177,39 @@ test "queries refuse a request out of bounds" {
         \\"reach":{"unit":1,"leader":0,"distance":3001}
     , "That distance is too long to check.");
 }
+
+test "queries accept requests at their limits" {
+    var arena_state: std.heap.ArenaAllocator = .init(gpa);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const eight = try std.mem.concat(arena, u8, &.{
+        "{\"unit\":1,\"leader\":0,\"to\":{\"x\":700,\"y\":1400},\"waypoints\":[",
+        try repeated(arena, "{\"x\":700,\"y\":1100}", 8),
+        "]}",
+    });
+    try expectMove(eight, "\"problem\":null");
+    try expectContains(abi.moveReachJson, view_json,
+        \\"reach":{"unit":1,"leader":0,"distance":3000}
+    , "{\"ok\":{");
+}
+
+test "placeFollowers takes a follower whose offset leaves the largest battlefield" {
+    const view =
+        \\{"rules_version":"v2026_12","round":1,"phase":"movement",
+        \\"map":{"width":8192,"height":8192,"terrain":[]},
+        \\"units":[{"id":1,"owner":0,"profile":"marine","deployed":true,"models":[
+        \\{"position":{"x":100,"y":100},"base":{"circle":{"radius":63}},"damage":0},
+        \\{"position":{"x":8100,"y":100},"base":{"circle":{"radius":63}},"damage":0}]}],
+        \\"decisions":[]}
+    ;
+    // The follower's target is x = 16100, beyond any coordinate the geometry takes.
+    try expectContains(abi.placeFollowersJson, view,
+        \\"move":{"unit":1,"leader":0,"to":{"x":8100,"y":100},"distance":8192}
+    , "{\"ok\":[{\"model\":1,");
+}
+
+test "input the engine cannot read gets one message" {
+    const failure = "{\"failure\":\"The engine could not read that input.\"}";
+    try expectContains(abi.measureJson, view_json, "\"a\":1,\"b\":70000", failure);
+    try expectContains(abi.measureJson, view_json, "\"a\":1", failure);
+}

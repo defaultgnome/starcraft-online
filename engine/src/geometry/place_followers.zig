@@ -263,6 +263,8 @@ fn setAt(search: *const Search, attempt: *Attempt, index: usize, centre: Point) 
 /// A follower can be set at `centre` and stay In Coherency.
 fn takes(search: *const Search, attempt: *const Attempt, centre: Point) bool {
     const set = attempt.set[0..attempt.set_count];
+    // A kept offset can point far off a large battlefield, past what measuring takes.
+    if (!onBattlefield(search, centre)) return false;
     if (!inRange(search, centre) or !isFree(search, set, centre)) return false;
     if (!movement_rules.modelEndpointLegal(search.ends, search.rule, centre)) return false;
     return isLinked(search, set, centre);
@@ -322,6 +324,12 @@ fn buildWide(search: *Search) Allocator.Error!void {
     @memset(search.wide_ends, null);
     search.wide_tried = try search.arena.alloc(u8, search.wide.len);
     @memset(search.wide_tried, 0);
+}
+
+fn onBattlefield(search: *const Search, centre: Point) bool {
+    const battlefield = search.ends.board.battlefield;
+    if (centre.x < 0 or centre.x > battlefield.width) return false;
+    return centre.y >= 0 and centre.y <= battlefield.height;
 }
 
 fn inRange(search: *const Search, centre: Point) bool {
