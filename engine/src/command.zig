@@ -136,6 +136,8 @@ pub const Command = union(enum) {
         close_ranks: ?LeaderPath = null,
         /// Close combat only: preference for Models that could hit several Units (R-064).
         targets: []const ids.UnitId = &.{},
+        /// Ranged only: a Reaction of the Unit's used as the attack is declared (R-129).
+        uses: ?data.AbilityId = null,
     };
 
     pub const Charge = struct {

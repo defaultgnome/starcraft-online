@@ -475,12 +475,15 @@ test "usableAbilities lists what is written, in its Phase, unused" {
     const view = &table.state.public;
     const arena = table.exec.arena;
     const listed = try usable.usableAbilities(arena, view, tank);
-    try std.testing.expectEqual(1, listed.len);
+    try std.testing.expectEqual(2, listed.len);
     try std.testing.expectEqual(.coordinated_strike, listed[0].ability);
+    try std.testing.expectEqual(.terran_tenacity, listed[1].ability);
     try table.turn(tank);
     const used = strike(tank, &.{.{ .unit = friend }});
     try std.testing.expectEqual(null, try use.handleUse(&table.exec, used));
-    try std.testing.expectEqual(0, (try usable.usableAbilities(arena, view, tank)).len);
+    const left = try usable.usableAbilities(arena, view, tank);
+    try std.testing.expectEqual(1, left.len);
+    try std.testing.expectEqual(.terran_tenacity, left[0].ability);
 }
 
 test "a Use owns the option and path of its command" {
