@@ -92,6 +92,40 @@ test "Concussive Shells opens a window for the defender and slows the charger" {
     try expect(c.s.state.public.players[1].cards[0].exhausted);
 }
 
+test "a declared Charge waits for Concussive Shells and rolls with the slowed Speed" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    try s.phase(1, .assault);
+    const roach = try s.unit(0, .roach, 2, &.{});
+    const marauder = try s.unit(1, .marauder, 1, &.{});
+    try s.place(roach, &.{ .{ .x = 1000, .y = 1000 }, .{ .x = 860, .y = 1000 } });
+    // 6.5 inches of travel to Engagement Range: Speed 4 and a 3 would arrive.
+    const x = 1000 + 750 + radius(.roach) + radius(.marauder);
+    try s.place(marauder, &.{.{ .x = x, .y = 1000 }});
+    s.state.public.players[1].cards = &.{.{ .card = .{ .faction = .terran_armed_forces } }};
+    try s.decide(.{ .activation = .{ .player = 0 } });
+    try s.forceDice(&.{3});
+
+    const charge: engine.Command = .{ .declare_charge = .{
+        .unit = roach,
+        .targets = &.{marauder},
+    } };
+    try expect((try s.command(0, charge)) == .accepted);
+    try expectEqual(1, s.state.public.decisionTop().?.reaction_window.player);
+    const answered = try s.command(1, .{ .react = .{
+        .unit = marauder,
+        .ability = .concussive_shells,
+        .payment = &.{0},
+    } });
+    var failed = false;
+    for (answered.accepted) |event| {
+        if (event == .charge_failed) failed = true;
+    }
+    try expect(failed);
+    try expectEqual(1, s.state.public.decisionTop().?.activation.player);
+    try expectEqual(0, s.state.resolving.len);
+}
+
 test "no window when the Reaction cannot be paid" {
     var c = try Charge.init(700);
     defer c.s.deinit();

@@ -64,7 +64,7 @@ const Fixture = struct {
             .map = .{ .width = 4400, .height = 3000, .terrain = &.{} },
             .units = &.{},
         };
-        fixture.state = try @import("game.zig").newGame(arena, setup, .current, 42);
+        fixture.state = try @import("game.zig").handBuiltGame(arena, setup, .current, 42);
         var other = model;
         other.position.x = 2000;
         fixture.state.public.units = try arena.dupe(Unit, &.{
