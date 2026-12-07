@@ -67,7 +67,7 @@ pub const UnitInput = struct {
 pub const ValidTargetsInput = struct {
     view: GameView,
     unit: ids.UnitId,
-    /// An index into the Unit profile's weapons.
+    /// A slot of the Unit's loadout: the card's weapons, then those upgrades bring.
     weapon: u8,
 };
 
@@ -388,8 +388,8 @@ pub const typescript_exports =
     \\  /** Between two Units: JSON `UnitPairInput` in, `WasmResult<Measure>` out. */
     \\  measure(ptr: number, len: number): number;
     \\  /**
-    \\   * JSON `ValidTargetsInput` in, `WasmResult<TargetOption[]>` out. Always empty
-    \\   * today.
+    \\   * JSON `ValidTargetsInput` in, `WasmResult<TargetOption[]>` out: what the weapon may
+    \\   * be aimed at without a spotter. None for a template weapon.
     \\   */
     \\  validTargets(ptr: number, len: number): number;
     \\  /**

@@ -256,3 +256,15 @@ fn randomViewpoint(random: std.Random) Viewpoint {
     const base_mm: u8 = if (random.boolean()) 32 else 50;
     return viewer(x, y, base_mm, size, flying);
 }
+
+test "R-070 a platform clipping a Marker's disc but not its centre is not under the Marker" {
+    const marker = line_of_sight.markerViewpoint(.{ .x = 2700, .y = 1800 });
+    // MID: it stands between the Marker and a Model beyond it, so it blocks.
+    var mid = Scenario.init(5400, 3600);
+    _ = mid.rectangle(.platform, 2, 2740, 1700, 2900, 1900);
+    try expectVisible(&mid, false, marine(3000, 1800), marker);
+    // HIGH GROUND: no Dead Zone for a Model at its foot whose lines miss it.
+    var high = Scenario.init(5400, 3600);
+    _ = high.rectangle(.platform, 3, 2740, 1700, 2900, 1900);
+    try expectVisible(&high, true, marine(2700, 1560), marker);
+}

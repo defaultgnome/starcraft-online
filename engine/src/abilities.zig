@@ -57,6 +57,9 @@ pub const Ability = struct {
     }
 };
 
+/// Where the engine gets an ability's code: `ability`, or a test's own.
+pub const Lookup = fn (data.AbilityId) Ability;
+
 /// A trigger as it reaches one ability.
 pub const Occasion = struct {
     player: ids.PlayerId,

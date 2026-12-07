@@ -14,6 +14,7 @@ const ChoiceKind = @import("../decision.zig").ChoiceKind;
 const Event = @import("../event.zig").Event;
 const Exec = @import("../exec.zig").Exec;
 const Reader = @import("reader.zig").Reader;
+const statuses = @import("../statuses.zig");
 const Rejection = @import("../rejection.zig").Rejection;
 const RulesVersion = @import("../rules_version.zig").RulesVersion;
 const State = @import("../state.zig").State;
@@ -29,6 +30,9 @@ pub const Ctx = struct {
     ability: data.AbilityId,
     /// The use being resolved, for `choose`; null when a trigger runs an ability's `on`.
     use: ?abilities.Use = null,
+    /// The Resolution stack's length when the ability started running, kept across its
+    /// Choices. Its HITS wait above whatever was there already (`hits.zig`).
+    resolving_floor: usize,
     /// Why a Move the ability made was refused: whoever ran the ability returns it for the
     /// command.
     rejected: ?Rejection = null,
@@ -73,10 +77,7 @@ pub const Ctx = struct {
 
     /// Losing BURROWED also loses HIDDEN (Part 11).
     pub fn removeStatus(ctx: *Ctx, unit: ids.UnitId, status: effect.StatusKind) Exec.Error!void {
-        if (!ctx.reader.hasStatus(unit, status)) return;
-        try ctx.setStatus(unit, status, false);
-        if (status != .burrowed) return;
-        if (ctx.reader.hasStatus(unit, .hidden)) try ctx.setStatus(unit, .hidden, false);
+        try statuses.remove(ctx.exec, unit, status);
     }
 
     /// Dice the using player rolls; the faces live in the Exec's arena.
@@ -136,7 +137,7 @@ pub const Ctx = struct {
         if (queued.count == 0) return;
         const target = ctx.exec.view().findUnit(queued.unit) orelse return;
         if (!target.onBattlefield()) return;
-        try hits_queue.queue(ctx.exec, .{
+        try hits_queue.queue(ctx.exec, ctx.resolving_floor, .{
             .source = ctx.sourceUnit(),
             .target = queued.unit,
             .count = queued.count,
@@ -158,6 +159,7 @@ pub const Ctx = struct {
             .targets = use.targets,
             .trigger = use.trigger,
             .stage = asked.stage,
+            .resolving_floor = @intCast(ctx.resolving_floor),
         } });
         try ctx.exec.pushDecision(.{ .choice = .{
             .player = asked.player,
@@ -248,6 +250,8 @@ pub const AbilityResolution = struct {
     trigger: ?Trigger = null,
     /// Which of the ability's own steps comes next.
     stage: u8 = 0,
+    /// `Ctx.resolving_floor` of the run that asked.
+    resolving_floor: u8,
 };
 
 const Fixture = struct {
@@ -274,6 +278,7 @@ const Fixture = struct {
             .reader = .{ .view = &fixture.state.public, .arena = fixture.arena.allocator() },
             .player = 1,
             .ability = .stimpack,
+            .resolving_floor = fixture.state.resolving.len,
         };
     }
 };

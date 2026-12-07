@@ -8,6 +8,7 @@ const Allocator = std.mem.Allocator;
 const ids = @import("ids.zig");
 const Decision = @import("decision.zig").Decision;
 const Event = @import("event.zig").Event;
+const Trigger = @import("trigger.zig").Trigger;
 const GameView = @import("game_view.zig").GameView;
 const Unit = @import("unit.zig").Unit;
 
@@ -101,12 +102,19 @@ fn attackNamesHidden(view: *const GameView, attack: Event.AttackDeclared) bool {
 fn decisionNamesHidden(view: *const GameView, decision: Decision) bool {
     return switch (decision) {
         .activation, .choice, .draft_pick => false,
-        .reaction_window => |window| isHiddenId(view, window.trigger_unit) or
-            anyHidden(view, window.targets),
+        .reaction_window => |window| triggerNamesHidden(view, window.trigger),
         .unit_turn => |turn| isHiddenId(view, turn.unit),
         .charge_move => |move| isHiddenId(view, move.unit),
         .casualties => |casualties| isHiddenId(view, casualties.unit),
     };
+}
+
+fn triggerNamesHidden(view: *const GameView, trigger: Trigger) bool {
+    const named = trigger.named();
+    for (named.single) |id| {
+        if (isHiddenId(view, id)) return true;
+    }
+    return anyHidden(view, named.listed);
 }
 
 fn abilityNamesHidden(view: *const GameView, used: Event.AbilityUsed) bool {

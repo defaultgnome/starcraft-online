@@ -6,6 +6,7 @@ const content = @import("../content.zig");
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const scene = @import("../query/scene.zig");
+const statuses = @import("../statuses.zig");
 const characteristics = @import("../rules/characteristics.zig");
 const supply = @import("../rules/supply.zig");
 const activation = @import("../flow/activation.zig");
@@ -27,7 +28,7 @@ const units_per_inch = 100;
 /// The spacing of the ends searched before a Disengage may fail (R-063), in 1/100 inch.
 const search_step_hundredths = 25;
 
-const Route = union(enum) {
+pub const Route = union(enum) {
     /// Start to end, in the Exec's arena.
     path: []const Point,
     rejected: Rejection,
@@ -87,10 +88,10 @@ pub fn disengage(exec: *Exec, unit: ids.UnitId, path: Command.UnitPath) Exec.Err
     const stays = std.meta.eql(path.to, staged.start());
     if (stays and !movement_rules.moveEndpointLegal(&staged.obstacles, path.to)) {
         if (try hasLegalEnd(exec, &staged, budget)) return .end_illegal;
-        try followers.unburrow(exec, unit);
-        // Ended first: a Reaction to the removal may open a window over the Unit Turn.
-        try activation.endActivation(exec, unit);
+        try statuses.remove(exec, unit, .burrowed);
         try casualties.destroy(exec, unit, &.{path.leader}, false);
+        // Ends once the windows these opened are answered, so it is still this player's turn.
+        try activation.endAfterAction(exec, unit);
         return null;
     }
     if (try reposition(exec, &staged, path, .move, budget)) |rejection| return rejection;
@@ -145,7 +146,7 @@ fn reposition(
     };
 }
 
-fn leaderPath(
+pub fn leaderPath(
     exec: *Exec,
     staged: *const followers.Staged,
     command: Command.UnitPath,
@@ -219,7 +220,7 @@ fn moverProblem(exec: *const Exec, unit: ids.UnitId, path: Command.UnitPath) ?Re
 }
 
 /// The command's points come from a client: the geometry only takes points on the battlefield.
-fn pointsProblem(exec: *const Exec, path: Command.UnitPath) ?Rejection {
+pub fn pointsProblem(exec: *const Exec, path: Command.UnitPath) ?Rejection {
     const map = &exec.view().map;
     if (path.waypoints.len > command_waypoint_count_max) return .waypoints_too_many;
     if (!scene.onBattlefield(map, path.to)) return .end_illegal;

@@ -13,6 +13,7 @@ const Exec = @import("../exec.zig").Exec;
 const LeaderPath = @import("../command.zig").LeaderPath;
 const Point = @import("../geometry.zig").Point;
 const Rejection = @import("../rejection.zig").Rejection;
+const Resolution = @import("../resolution.zig").Resolution;
 const State = @import("../state.zig").State;
 const Unit = @import("../unit.zig").Unit;
 const Model = @import("../unit.zig").Model;
@@ -82,6 +83,7 @@ const Game = struct {
             .reader = .{ .view = &game.state.public, .arena = game.arena.allocator() },
             .player = 0,
             .ability = .stimpack,
+            .resolving_floor = game.state.resolving.len,
         };
     }
 
@@ -262,10 +264,11 @@ test "HITS keep call order across a Choice, asked before or after the first" {
         try std.testing.expect(game.state.resolving[0].kind == .hits);
         try std.testing.expect(game.state.resolving[1].kind == .ability);
         try std.testing.expectEqual(1, game.state.resolving[0].waits_on_depth);
-        // The answer, and `resume_` with a fresh `Ctx`.
+        // The answer, and `resume_` with a fresh `Ctx` standing where the first run stood.
         try game.exec.popDecision();
-        _ = game.exec.popResolution();
+        const waiting = game.exec.popResolution().kind.ability;
         var resumed = game.ctx();
+        resumed.resolving_floor = waiting.resolving_floor;
         used(&resumed);
         try resumed.hits(.{ .unit = marines, .count = 1, .damage = 1 });
         game.state.forced_dice = &.{ 6, 6, 6 };
@@ -293,12 +296,94 @@ test "HITS wait beneath a window opened while the ability was still running" {
     try std.testing.expectEqual(1, game.state.resolving[0].waits_on_depth);
 }
 
-test "changing the pending attack passes over the HITS this ability queued" {
+/// What a test can compare of a Resolution.
+const Below = struct {
+    kind: std.meta.Tag(Resolution.Kind),
+    waits_on_depth: u8,
+
+    fn of(resolution: Resolution) Below {
+        return .{ .kind = resolution.kind, .waits_on_depth = resolution.waits_on_depth };
+    }
+};
+
+test "HITS never go beneath what waited before the ability ran, across a Choice" {
+    for ([_]bool{ false, true }) |attack_waits| {
+        var game: Game = undefined;
+        try game.init();
+        defer game.deinit();
+        // Beneath the ability: its Unit's Activation, at its Unit Turn, or a pending attack.
+        if (attack_waits) {
+            try game.shoot();
+        } else {
+            try game.exec.pushResolution(.{ .activation = .{
+                .unit = marauder,
+                .stage = .after_action,
+            } });
+            try game.exec.pushDecision(.{ .unit_turn = .{
+                .player = 0,
+                .unit = marauder,
+                .stage = .before_action,
+            } });
+        }
+        const below: Below = .of(game.state.resolving[0]);
+        var ctx = game.ctx();
+        used(&ctx);
+        try ctx.hits(.{ .unit = roaches, .count = 2, .damage = 1 });
+        try ctx.choose(.{ .player = 0, .option_count = 2, .default = 0 });
+        try ctx.hits(.{ .unit = roaches, .count = 1, .damage = 1 });
+        try std.testing.expectEqual(below, Below.of(game.state.resolving[0]));
+        try std.testing.expect(game.state.resolving[1].kind == .hits);
+        try std.testing.expect(game.state.resolving[2].kind == .ability);
+        // The answer, and `resume_` with a fresh `Ctx` standing where the first run stood.
+        try game.exec.popDecision();
+        const waiting = game.exec.popResolution().kind.ability;
+        var resumed = game.ctx();
+        resumed.resolving_floor = waiting.resolving_floor;
+        used(&resumed);
+        try resumed.hits(.{ .unit = marines, .count = 1, .damage = 1 });
+        try std.testing.expectEqual(2, game.state.resolving.len);
+        try std.testing.expectEqual(below, Below.of(game.state.resolving[0]));
+        const queued = game.state.resolving[1];
+        // Due at once, so before what lies beneath.
+        try std.testing.expect(queued.waits_on_depth > game.state.public.decisions.len);
+        const targets = [_]ids.UnitId{ roaches, roaches, marines };
+        for (queued.kind.hits.entries, targets) |entry, target| {
+            try std.testing.expectEqual(target, entry.target);
+        }
+    }
+}
+
+test "a window opened while the ability ran stays above its HITS after its Choice" {
     var game: Game = undefined;
     try game.init();
     defer game.deinit();
     var ctx = game.ctx();
+    used(&ctx);
+    // As a Reaction Window opens: its Resolution, then its Decision.
+    try game.exec.pushResolution(.{ .scoring = .{} });
+    try game.exec.pushDecision(.{ .choice = .{
+        .player = 1,
+        .option_count = 1,
+        .option_default = 0,
+    } });
+    try ctx.choose(.{ .player = 0, .option_count = 2, .default = 0 });
+    try game.exec.popDecision();
+    const waiting = game.exec.popResolution().kind.ability;
+    var resumed = game.ctx();
+    resumed.resolving_floor = waiting.resolving_floor;
+    used(&resumed);
+    try resumed.hits(.{ .unit = roaches, .count = 1, .damage = 1 });
+    try std.testing.expect(game.state.resolving[0].kind == .hits);
+    try std.testing.expect(game.state.resolving[1].kind == .scoring);
+    try std.testing.expectEqual(1, game.state.resolving[0].waits_on_depth);
+}
+
+test "changing the pending attack passes over the HITS this ability queued" {
+    var game: Game = undefined;
+    try game.init();
+    defer game.deinit();
     try game.shoot();
+    var ctx = game.ctx();
     try ctx.hits(.{ .unit = marines, .count = 1, .damage = 1 });
     try ctx.addAttackDice(1);
     try ctx.reducePendingDamage(1);
@@ -313,14 +398,30 @@ test "HITS name the Unit they come from, or none" {
     defer game.deinit();
     const queued: Ctx.Hits = .{ .unit = marauder, .count = 1, .damage = 1 };
     var triggered = game.ctx();
-    try triggered.hits(queued);
     // A Unit may hit itself and still be their source.
     var own = game.ctx();
     used(&own);
+    try triggered.hits(queued);
     try own.hits(queued);
     const entries = game.state.resolving[0].kind.hits.entries;
     try std.testing.expectEqual(null, entries[0].source);
     try std.testing.expectEqual(marauder, entries[1].source.?);
+}
+
+test "each ability's HITS queue on their own, the later one's first" {
+    var game: Game = undefined;
+    try game.init();
+    defer game.deinit();
+    var first = game.ctx();
+    try first.hits(.{ .unit = roaches, .count = 2, .damage = 1 });
+    // A Reaction to what the first did runs before its HITS do.
+    var later = game.ctx();
+    try later.hits(.{ .unit = marines, .count = 1, .damage = 1 });
+    try std.testing.expectEqual(2, game.state.resolving.len);
+    game.state.forced_dice = &.{ 6, 6, 6 };
+    try game.run();
+    var rolls: [4]usize = undefined;
+    try std.testing.expectEqualSlices(usize, &.{ 1, 2 }, game.armourRolls(&rolls));
 }
 
 test "an extra Move goes as far as it is given, not as far as the Unit's Speed" {

@@ -6,6 +6,7 @@ const assert = std.debug.assert;
 const ids = @import("../ids.zig");
 const lists = @import("../lists.zig");
 const sequence = @import("../attack/sequence.zig");
+const applying = @import("../apply.zig");
 const Exec = @import("../exec.zig").Exec;
 const Resolution = @import("../resolution.zig").Resolution;
 
@@ -30,26 +31,29 @@ pub const HitsResolution = struct {
     full_reported: bool = false,
 };
 
-/// Appends to the queue waiting here, else starts one. Whatever already waits on a Decision
-/// (a Choice, a Reaction Window) was opened by the ability still running: the queue goes
-/// beneath it.
-pub fn queue(exec: *Exec, entry: Entry) Exec.Error!void {
+/// Appends to the queue of the ability running, else starts one at `floor`: the Resolution
+/// stack's length when the ability (or Reaction, or trigger) started running. What lies below
+/// was there before it and resumes after its HITS; whatever it opened above `floor` (a Choice,
+/// a Reaction Window) resumes before them.
+pub fn queue(exec: *Exec, floor: usize, entry: Entry) Exec.Error!void {
     const held = exec.state.resolving;
-    const depth = exec.view().decisions.len;
-    var index = held.len;
-    var waits_on_depth: u8 = @intCast(depth + 1);
-    while (index > 0) : (index -= 1) {
-        const below = held[index - 1];
-        if (below.kind == .hits) return append(exec, index - 1, entry);
-        if (below.waits_on_depth > depth) break;
-        waits_on_depth = below.waits_on_depth;
-    }
+    assert(floor <= held.len);
+    if (floor < held.len and held[floor].kind == .hits) return append(exec, floor, entry);
+    // Each Decision the ability opened has its Resolution above `floor`: the queue resumes
+    // once the lowest of them has been answered, or at once when it opened none.
+    var waits_on_depth: u8 = @intCast(exec.view().decisions.len + 1);
+    for (held[floor..]) |above| waits_on_depth = @min(waits_on_depth, above.waits_on_depth);
     const entries = try exec.arena.dupe(Entry, &.{entry});
-    try exec.pushResolution(.{ .hits = .{ .entries = entries } });
-    const grown = try exec.arena.dupe(Resolution, exec.state.resolving);
-    grown[grown.len - 1].waits_on_depth = waits_on_depth;
-    std.mem.rotate(Resolution, grown[index..], grown.len - 1 - index);
-    exec.state.resolving = grown;
+    const queued: Resolution = .{
+        .waits_on_depth = waits_on_depth,
+        .kind = .{ .hits = .{ .entries = entries } },
+    };
+    assert(held.len < applying.decision_stack_depth_max);
+    exec.state.resolving = try std.mem.concat(exec.arena, Resolution, &.{
+        held[0..floor],
+        &.{queued},
+        held[floor..],
+    });
 }
 
 /// Starts the first HITS whose target is still there; the rest wait beneath its attack.

@@ -3,7 +3,7 @@
 
 const std = @import("std");
 const ids = @import("ids.zig");
-const TriggerKind = @import("trigger.zig").TriggerKind;
+const Trigger = @import("trigger.zig").Trigger;
 
 pub const ChoiceKind = enum {
     generic,
@@ -39,10 +39,8 @@ pub const Decision = union(enum) {
 
     pub const ReactionWindow = struct {
         player: ids.PlayerId,
-        /// The enemy unit whose action opened the window.
-        trigger_unit: ids.UnitId,
-        trigger: TriggerKind = .unspecified,
-        targets: []const ids.UnitId = &.{},
+        /// What opened the window: what `eligibleReactions` is asked with.
+        trigger: Trigger = .unspecified,
     };
 
     pub const Choice = struct {

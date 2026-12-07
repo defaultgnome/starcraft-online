@@ -32,8 +32,8 @@ pub fn coverBlockers(board: *const Board, a: Viewpoint, b: Viewpoint) TerrainMas
     const terrain = board.battlefield.terrain;
     // One mask bit per piece.
     assert(terrain.len <= limits.terrain_count_max);
-    const standing_a = elevation.standing(board, a.circle, a.flying);
-    const standing_b = elevation.standing(board, b.circle, b.flying);
+    const standing_a = elevation.standing(board, a.standingCircle(), a.flying);
+    const standing_b = elevation.standing(board, b.standingCircle(), b.flying);
     const size_a = elevation.effectiveSizeOf(board, a);
     const size_b = elevation.effectiveSizeOf(board, b);
     var blockers: TerrainMask = 0;
@@ -67,10 +67,11 @@ pub fn inDeadZone(board: *const Board, a: Viewpoint, b: Viewpoint) bool {
     return hiddenBelow(board, a, b) or hiddenBelow(board, b, a);
 }
 
-/// A Mission Marker is a Size 0 viewpoint on a 32 mm base.
+/// A Mission Marker is a Size 0 viewpoint on a 32 mm base, standing on what is under its centre
+/// (R-070).
 pub fn markerViewpoint(centre: Point) Viewpoint {
     const circle: shapes.Circle = .{ .centre = centre, .radius = limits.marker_radius };
-    return .{ .circle = circle, .size = 0, .flying = false };
+    return .{ .circle = circle, .size = 0, .flying = false, .footing = centre };
 }
 
 /// The base is within 1 inch of any present part of `id`'s physical piece (R-022, R-023).
@@ -87,10 +88,10 @@ fn nearPiece(board: *const Board, id: TerrainId, circle: shapes.Circle) bool {
 
 /// `low` is at GROUND LEVEL within 1 inch of the stack `high` stands on (R-039).
 fn hiddenBelow(board: *const Board, high: Viewpoint, low: Viewpoint) bool {
-    const standing_high = elevation.standing(board, high.circle, high.flying);
+    const standing_high = elevation.standing(board, high.standingCircle(), high.flying);
     if (standing_high.elevation != .high) return false;
     // R-019: a Flying model stands at GROUND LEVEL here.
-    const standing_low = elevation.standing(board, low.circle, low.flying);
+    const standing_low = elevation.standing(board, low.standingCircle(), low.flying);
     if (standing_low.elevation != .ground) return false;
     // HIGH GROUND is always a piece, and a Flying model is never on it.
     assert(standing_high.piece != null);

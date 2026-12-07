@@ -11,6 +11,7 @@ const redaction = @import("../view_redaction.zig");
 const GameView = @import("../game_view.zig").GameView;
 const Rejection = @import("../rejection.zig").Rejection;
 const Unit = @import("../unit.zig").Unit;
+const CardIndex = @import("../player.zig").CardIndex;
 
 pub const Availability = union(enum) {
     refused: Rejection,
@@ -45,7 +46,21 @@ pub fn of(
     return .{ .printed = printed };
 }
 
-fn usedUp(
+/// Whether the card's ability cannot be used again for now, whichever Unit asks.
+fn cardSpent(
+    view: *const GameView,
+    player: ids.PlayerId,
+    index: CardIndex,
+    ability: data.AbilityId,
+) bool {
+    const card = view.players[player].cards[index];
+    // FAQ: an Exhausted card's abilities cannot be used.
+    if (card.exhausted) return true;
+    return ability_limits.of(view.rules_version, ability).once_per_game and card.used_game;
+}
+
+/// Whether `acting` has used up this ability of `owner`.
+pub fn usedUp(
     view: *const GameView,
     player: ids.PlayerId,
     acting: *const Unit,
@@ -54,12 +69,7 @@ fn usedUp(
 ) bool {
     const limits = ability_limits.of(view.rules_version, printed.id);
     switch (owner) {
-        // FAQ: an Exhausted card's abilities cannot be used.
-        .card => |index| {
-            const card = view.players[player].cards[index];
-            if (card.exhausted) return true;
-            if (limits.once_per_game and card.used_game) return true;
-        },
+        .card => |index| if (cardSpent(view, player, index, printed.id)) return true,
         .unit => if (std.mem.findScalar(data.AbilityId, acting.used_game, printed.id) != null) {
             return true;
         },
