@@ -1,0 +1,13 @@
+.{
+    .id = .supply_drop,
+    .name = "Supply Drop",
+    .engagement_scale = .standard,
+    .game_length_rounds = 5,
+    .starting_supply = 6,
+    .supply_escalation = 2,
+    .mission_markers_start = .deactivated,
+    .instant_win_lead_vp = 12,
+    .parameters_text = "All Mission Markers are Deactivated.\nStart of the Round (1-4): Randomly determine one Deactivated Mission Marker (1-4) and flip it to its Activated side.\nStart of Round 5: Mission Marker 5 is automatically Activated.",
+    .scoring_text = "Score VPs equal to Enemy Supply destroyed this Round.\nFrom the Start of the first Round: For each activated Controlled Mission Marker, gain VPs equal to the Game Round number in which that Mission Marker was Activated and remove it.",
+    .additional_text = "Special Winning Conditions: The game ends immediately if a Player leads by 12+ VPs.",
+}

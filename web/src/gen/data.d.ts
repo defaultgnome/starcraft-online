@@ -6,6 +6,8 @@ export interface ContentData {
   faction_cards: FactionCard[];
   tactical_cards: TacticalCard[];
   creep_cards: CreepCard[];
+  deployment_cards: DeploymentCard[];
+  mission_cards: MissionCard[];
 }
 
 export interface UnitProfile {
@@ -64,6 +66,31 @@ export interface CreepCard {
   unique: boolean;
   faction_card_required: FactionCardId | null;
   abilities: AbilityText[];
+}
+
+export interface DeploymentCard {
+  id: DeploymentCardId;
+  name: string;
+  engagement_scale: EngagementScale;
+  battlefield_width_inches: number;
+  battlefield_height_inches: number;
+  zone_of_influence_depth_inches: number;
+  entry_edges: DeploymentCardEntryEdge[];
+  mission_markers: DeploymentCardPosition[];
+}
+
+export interface MissionCard {
+  id: MissionCardId;
+  name: string;
+  engagement_scale: EngagementScale;
+  game_length_rounds: number;
+  starting_supply: number;
+  supply_escalation: number;
+  mission_markers_start: MissionCardMissionMarkerState;
+  instant_win_lead_vp: number | null;
+  parameters_text: string;
+  scoring_text: string;
+  additional_text: string;
 }
 
 export type UnitProfileId = "marine" | "marauder" | "medic" | "jim_raynor" | "raynors_raider" | "goliath" | "siege_tank" | "nova_stealth" | "nova_assault" | "spec_ops_marauder" | "raven" | "zergling" | "raptor" | "swarmling" | "kerrigan_swarm_raptor" | "roach" | "vile" | "corpser" | "hydralisk" | "queen" | "kerrigan" | "ravager" | "zagara" | "defiler" | "vileling" | "bile_launcher" | "zealot" | "praetor_guard" | "stalker" | "sentry" | "adept" | "artanis" | "immortal" | "zeratul" | "nerazim_watchers" | "tassadar" | "high_templar" | "twilight_templar";
@@ -129,6 +156,26 @@ export type TacticalCardId = "barracks" | "barracks_tech_lab" | "barracks_proxy"
 
 export type CreepCardId = "accelerating_creep" | "malignant_creep" | "reactive_creep";
 
+export type DeploymentCardId = "acropolis" | "breach" | "gauntlet" | "proving_grounds" | "typhoon" | "one_bridge_too_close" | "meeting_engagement";
+
+export type EngagementScale = "skirmish" | "standard";
+
+export interface DeploymentCardEntryEdge {
+  colour: PlayerColour;
+  side: DeploymentCardSide;
+  from_inches: number;
+  to_inches: number;
+}
+
+export interface DeploymentCardPosition {
+  x_inches: number;
+  y_inches: number;
+}
+
+export type MissionCardId = "artefact_hunt" | "divide_and_conquer" | "supply_drop" | "fire_in_the_sky" | "frontlines" | "gather_the_resources" | "hold_position";
+
+export type MissionCardMissionMarkerState = "activated" | "deactivated";
+
 export type WeaponPhase = "assault" | "combat";
 
 export type WeaponRange =
@@ -181,6 +228,10 @@ export type UpgradeEffect =
   | { set_surge_dice: UpgradeEffectSetSurgeDice }
   | { add_hit_points: number }
   | { set_supply: number };
+
+export type PlayerColour = "red" | "blue";
+
+export type DeploymentCardSide = "top" | "bottom" | "left" | "right";
 
 export interface WeaponKeywordBurstFire {
   range_inches: number;

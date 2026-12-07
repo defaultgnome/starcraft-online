@@ -51,7 +51,7 @@ width_sources() {
 line_width() {
   # shellcheck disable=SC2046
   over=$(awk -v max="$line_columns_max" '
-    FILENAME ~ /\.zon$/ && /^ *\.text = "/ { next }
+    FILENAME ~ /\.zon$/ && /^ *\.([a-z_]+_)?text = "/ { next }
     length($0) > max { print FILENAME ":" FNR ": " length($0) " columns" }' $(width_sources))
   [ -z "$over" ] || { printf '%s\n' "$over" >&2; fail "lines over $line_columns_max columns"; }
 }

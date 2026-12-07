@@ -5,7 +5,9 @@
 const std = @import("std");
 const ability_text = @import("ability_text.zig");
 const creep_card = @import("creep_card.zig");
+const deployment_card = @import("deployment_card.zig");
 const faction_card = @import("faction_card.zig");
+const mission_card = @import("mission_card.zig");
 const tactical_card = @import("tactical_card.zig");
 const unit_profile = @import("unit_profile.zig");
 
@@ -13,8 +15,12 @@ pub const AbilityId = @import("ability_id.zig").AbilityId;
 pub const AbilityText = ability_text.AbilityText;
 pub const CreepCard = creep_card.CreepCard;
 pub const CreepCardId = creep_card.CreepCardId;
+pub const DeploymentCard = deployment_card.DeploymentCard;
+pub const DeploymentCardId = deployment_card.DeploymentCardId;
 pub const FactionCard = faction_card.FactionCard;
 pub const FactionCardId = faction_card.FactionCardId;
+pub const MissionCard = mission_card.MissionCard;
+pub const MissionCardId = mission_card.MissionCardId;
 pub const TacticalCard = tactical_card.TacticalCard;
 pub const TacticalCardId = tactical_card.TacticalCardId;
 pub const UnitProfile = unit_profile.UnitProfile;
@@ -29,6 +35,8 @@ pub const ContentData = struct {
     faction_cards: []const FactionCard,
     tactical_cards: []const TacticalCard,
     creep_cards: []const CreepCard,
+    deployment_cards: []const DeploymentCard,
+    mission_cards: []const MissionCard,
 };
 
 pub const units = [_]UnitProfile{
@@ -130,12 +138,36 @@ pub const creep_cards = [_]CreepCard{
     @import("cards/creep/reactive_creep.zon"),
 };
 
+pub const deployment_cards = [_]DeploymentCard{
+    @import("cards/deployment/acropolis.zon"),
+    @import("cards/deployment/breach.zon"),
+    @import("cards/deployment/gauntlet.zon"),
+    @import("cards/deployment/proving_grounds.zon"),
+    @import("cards/deployment/typhoon.zon"),
+    @import("cards/deployment/one_bridge_too_close.zon"),
+    @import("cards/deployment/meeting_engagement.zon"),
+};
+
+pub const mission_cards = [_]MissionCard{
+    @import("cards/mission/artefact_hunt.zon"),
+    @import("cards/mission/divide_and_conquer.zon"),
+    @import("cards/mission/supply_drop.zon"),
+    @import("cards/mission/fire_in_the_sky.zon"),
+    @import("cards/mission/frontlines.zon"),
+    @import("cards/mission/gather_the_resources.zon"),
+    @import("cards/mission/hold_position.zon"),
+};
+
 comptime {
     @setEvalBranchQuota(1_000_000);
     checkIndexed(UnitProfileId, &units);
     checkIndexed(FactionCardId, &faction_cards);
     checkIndexed(TacticalCardId, &tactical_cards);
     checkIndexed(CreepCardId, &creep_cards);
+    checkIndexed(DeploymentCardId, &deployment_cards);
+    checkIndexed(MissionCardId, &mission_cards);
+    for (deployment_cards) |card| checkDeployment(card);
+    for (mission_cards) |card| checkMission(card);
     for (units) |profile| checkProfile(profile);
     checkAbilityKinds();
 }
@@ -223,6 +255,40 @@ fn noteKind(comptime kinds: []?AbilityText.Kind, comptime ability: AbilityText) 
     }
 }
 
+/// Entry Edges lie along the battlefield's edges and markers lie on it.
+fn checkDeployment(comptime card: DeploymentCard) void {
+    if (card.entry_edges.len == 0) @compileError(card.name ++ ": no Entry Edge");
+    var colours_seen: [2]bool = .{ false, false };
+    for (card.entry_edges) |edge| {
+        colours_seen[@backingInt(edge.colour)] = true;
+        const edge_length = switch (edge.side) {
+            .top, .bottom => card.battlefield_width_inches,
+            .left, .right => card.battlefield_height_inches,
+        };
+        if (edge.from_inches >= edge.to_inches) @compileError(card.name ++ ": empty Entry Edge");
+        if (edge.to_inches > edge_length) @compileError(card.name ++ ": Entry Edge off the edge");
+    }
+    if (!colours_seen[0] or !colours_seen[1]) {
+        @compileError(card.name ++ ": both Colours need an Entry Edge");
+    }
+    for (card.mission_markers) |marker| {
+        if (marker.x_inches > card.battlefield_width_inches) {
+            @compileError(card.name ++ ": Mission Marker off the battlefield");
+        }
+        if (marker.y_inches > card.battlefield_height_inches) {
+            @compileError(card.name ++ ": Mission Marker off the battlefield");
+        }
+    }
+}
+
+fn checkMission(comptime card: MissionCard) void {
+    if (card.game_length_rounds == 0) @compileError(card.name ++ ": Game Length of 0 Rounds");
+    if (card.starting_supply == 0) @compileError(card.name ++ ": Starting Supply of 0");
+    if (card.instant_win_lead_vp) |lead| {
+        if (lead == 0) @compileError(card.name ++ ": instant win at a 0 VP lead");
+    }
+}
+
 fn isTargetNumber(value: u8) bool {
     return value >= 2 and value <= 6;
 }
@@ -234,4 +300,10 @@ test "tables are indexed by id" {
     try std.testing.expectEqualStrings("Marauder", units[@backingInt(UnitProfileId.marauder)].name);
     const barracks = tactical_cards[@backingInt(TacticalCardId.barracks)];
     try std.testing.expectEqualStrings("Barracks", barracks.name);
+    const typhoon = deployment_cards[@backingInt(DeploymentCardId.typhoon)];
+    try std.testing.expectEqual(48, typhoon.mission_markers[2].x_inches);
+    try std.testing.expectEqual(30, typhoon.mission_markers[2].y_inches);
+    const supply_drop = mission_cards[@backingInt(MissionCardId.supply_drop)];
+    try std.testing.expectEqual(12, supply_drop.instant_win_lead_vp.?);
+    try std.testing.expectEqual(.deactivated, supply_drop.mission_markers_start);
 }

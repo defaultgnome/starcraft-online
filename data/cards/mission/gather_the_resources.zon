@@ -1,0 +1,13 @@
+.{
+    .id = .gather_the_resources,
+    .name = "Gather the Resources",
+    .engagement_scale = .standard,
+    .game_length_rounds = 5,
+    .starting_supply = 6,
+    .supply_escalation = 2,
+    .mission_markers_start = .activated,
+    .instant_win_lead_vp = 10,
+    .parameters_text = "All Mission Markers are Activated.",
+    .scoring_text = "Score VPs equal to Enemy Supply destroyed this Round.\nFrom the Start of the Second Round:\nGain 2 VPs for each Controlled Mission Marker associated with the Opponent colour.",
+    .additional_text = "Assault Phase: If an Unengaged Unit is Within 3\" of a Controlled Neutral Mission Marker or associated with the Opponent, this unit may perform the Gather Action instead of a standard action.\nGather Action:\nGain 1 VP.\nSpecial Winning Conditions: The game ends immediately if a Player leads by 10+ VPs.",
+}

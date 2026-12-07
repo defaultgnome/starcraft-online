@@ -204,19 +204,43 @@ Score from missions and from destroyed Supply. The higher total wins after Round
 _Avoid_: score, points
 
 **Mission / Deployment Card**:
-The objective ruleset and the starting-zone layout players agree in the Draft.
+The objective ruleset and the starting-zone layout players agree in the Draft. Zig:
+`MissionCard`, `DeploymentCard`.
 _Avoid_: scenario, map (the map is the Battlefield)
 
 **Mission Marker**:
-An objective on the Battlefield whose control scores VP.
+An objective on the Battlefield whose control scores VP. It is Activated or Deactivated (two
+sides of the marker); the Mission Card says which side each starts on. Zig:
+`MissionCard.MissionMarkerState`.
 _Avoid_: objective, flag
 
+**Supply Escalation**:
+What the Supply Pool grows by at the start of each Round after the first, set by the Mission
+Card with the Starting Supply. Zig: `supply_escalation`, `starting_supply`.
+_Avoid_: supply per round, income
+
+**Game Length**:
+The Rounds a mission lasts, set by the Mission Card (usually 5). Zig: `game_length_rounds`.
+_Avoid_: turn limit
+
+**Instant Win**:
+A Mission Card's Special Winning Condition that ends the game at once when a player leads by a
+set number of VP. Zig: `MissionCard.instant_win_lead_vp`.
+_Avoid_: sudden death, mercy rule
+
 **Entry Edge**:
-The board edge a player deploys from; its Zone of Influence extends 6" from it.
+A stretch of table edge a Colour deploys from, set by the Deployment Card; its Zone of Influence
+extends 6" in from it. Zig: `DeploymentCard.EntryEdge`.
 _Avoid_: spawn, home edge
 
+**Colour (Red / Blue)**:
+The side a player picks in the Draft. It sets their Entry Edges and Mission Marker affinity
+(Markers 1 and 3 Red, 2 and 4 Blue, 5 Neutral); it is not the Seat. Zig: `PlayerColour`.
+_Avoid_: team, side
+
 **Engagement Scale**:
-Game size: Skirmish or Standard in v1 (Grand Offensive is out of scope).
+Game size, printed on Mission and Deployment Cards: Skirmish or Standard in v1 (Grand Offensive
+is out of scope). Zig: `EngagementScale`.
 _Avoid_: game size, mode
 
 **Army List**:

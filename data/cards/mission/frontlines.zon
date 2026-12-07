@@ -1,0 +1,13 @@
+.{
+    .id = .frontlines,
+    .name = "Frontlines",
+    .engagement_scale = .standard,
+    .game_length_rounds = 5,
+    .starting_supply = 6,
+    .supply_escalation = 2,
+    .mission_markers_start = .activated,
+    .instant_win_lead_vp = 10,
+    .parameters_text = "All Mission Markers are Activated.",
+    .scoring_text = "Score VPs equal to Enemy Supply destroyed this Round.\nFrom the Start of the Second Round:\nGain 1 VP for each Controlled Mission Marker.\nGain an additional 2 VPs for a Marker if you gained Control of it from the Opponent this Round.",
+    .additional_text = "Special Winning Conditions: The game ends immediately if a Player leads by 10+ VPs.",
+}

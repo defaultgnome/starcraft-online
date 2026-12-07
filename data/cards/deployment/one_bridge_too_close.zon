@@ -1,0 +1,20 @@
+.{
+    .id = .one_bridge_too_close,
+    .name = "One Bridge Too Close",
+    .engagement_scale = .standard,
+    .battlefield_width_inches = 54,
+    .battlefield_height_inches = 36,
+    .entry_edges = .{
+        .{ .colour = .red, .side = .top, .from_inches = 27, .to_inches = 54 },
+        .{ .colour = .red, .side = .right, .from_inches = 0, .to_inches = 36 },
+        .{ .colour = .blue, .side = .top, .from_inches = 0, .to_inches = 27 },
+        .{ .colour = .blue, .side = .left, .from_inches = 0, .to_inches = 36 },
+    },
+    .mission_markers = .{
+        .{ .x_inches = 36, .y_inches = 9 },
+        .{ .x_inches = 18, .y_inches = 9 },
+        .{ .x_inches = 42, .y_inches = 30 },
+        .{ .x_inches = 12, .y_inches = 30 },
+        .{ .x_inches = 27, .y_inches = 30 },
+    },
+}
