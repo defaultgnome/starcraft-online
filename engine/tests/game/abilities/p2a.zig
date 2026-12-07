@@ -404,26 +404,42 @@ test "Hierarch's Stand is not offered when Artanis is not a valid target" {
     try expectEqual(.not_eligible_now, refused.rejected);
 }
 
-test "an attack redirected to a Unit it is INSTANT against opens no Reaction Window (R-117)" {
+/// A Stalker is to shoot a Zealot beside Artanis, who has activated: its Particle Disruptors
+/// are INSTANT against him and not against the Zealot. `standing` has the Stand already used.
+fn instantAgainstArtanis(standing: bool) !Shot {
     var shot = try Shot.init(.zealot, &.{}, .marine);
-    defer shot.deinit();
+    errdefer shot.deinit();
     const stalker = try put(&shot.s, 1, .stalker, &.{.fury_of_the_nerazim}, &.{at(1800, 800)});
     const artanis = try put(&shot.s, 0, .artanis, &.{}, &.{at(1000, 1400)});
-    _ = try put(&shot.s, 0, .sentry, &.{.hallucination}, &.{at(800, 1200)});
-    try shot.s.apply(.{ .effect_added = .{ .unit = artanis, .effect = .{
+    if (standing) try shot.s.apply(.{ .effect_added = .{ .unit = artanis, .effect = .{
         .source = .hierarchs_stand,
         .from_unit = artanis,
         .kind = .{ .ability_defined = .{ 0, 0 } },
         .expires = .end_of_activation,
     } } });
-    // Particle Disruptors are INSTANT against an enemy that has activated.
     for (@constCast(shot.s.state.public.units)) |*unit| {
         if (unit.id == artanis) unit.activated_in = .assault;
     }
     shot.attacker = stalker;
+    return shot;
+}
+
+test "Hierarch's Stand is not offered against an attack INSTANT against Artanis (R-117)" {
+    var shot = try instantAgainstArtanis(false);
+    defer shot.deinit();
     try shot.fire(0);
-    try expect(shot.window() == null);
-    try expectEqual(0, shot.damageOf(Shot.target));
+    // The window itself opens: the Zealot's own cards may still answer.
+    try expect(shot.window() != null);
+    try expect(!try shot.offered(.hierarchs_stand));
+}
+
+test "a standing Stand leaves an attack INSTANT against Artanis where it was (R-117)" {
+    var shot = try instantAgainstArtanis(true);
+    defer shot.deinit();
+    try shot.fire(0);
+    try shot.declineAll();
+    const zealot = shot.s.state.public.findUnit(Shot.target).?;
+    try expect(zealot.destroyed or zealot.damage > 0);
 }
 
 test "Hierarch's Stand redirects later attacks of the Activation without a Reaction (R-117)" {

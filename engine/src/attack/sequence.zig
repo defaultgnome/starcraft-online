@@ -231,7 +231,8 @@ pub fn addModifiers(exec: *Exec, modifiers: Modifiers) Exec.Error!void {
 }
 
 /// Aims the attack waiting on this Reaction at `unit` instead, if its weapon could have been
-/// aimed there; only a weapon's Ranged Attack, before its roll to hit. Spotters are not asked.
+/// aimed there and is not INSTANT against it; only a weapon's Ranged Attack, before its roll to
+/// hit. Spotters are not asked.
 pub fn redirect(exec: *Exec, unit: ids.UnitId) Exec.Error!?Rejection {
     return redirectWith(abilities.ability, exec, unit);
 }
@@ -296,20 +297,18 @@ pub fn redirectAim(
         waiting.keywords_added[spec.keywords.len..],
     });
     const held: characteristics.Kept = .{ .keywords = keywords_now, .changes = spent.kept.changes };
+    // R-117
+    var moved = spec;
+    moved.target = unit;
+    moved.keywords = keywords_now;
+    moved.changes = spent.kept.changes;
+    if (try isInstant(&reader, moved)) return .{ .refused = .target_illegal };
     return switch (try targeting.aimAs(lookup, &reader, attacker, slot, unit, null, held)) {
         .refused => |why| .{ .refused = why },
         .aimed => |aimed| .{
             .aimed = .{ .aimed = aimed, .spent = spent, .keywords = keywords_now },
         },
     };
-}
-
-/// INSTANT against the target the waiting attack has now.
-pub fn waitingIsInstant(exec: *Exec) Exec.Error!bool {
-    const waiting = try waitingAttack(exec);
-    var spec = waiting.spec;
-    spec.keywords = waiting.keywords_added;
-    return isInstant(&readerOf(exec), spec);
 }
 
 /// What `attack_resolved` reports of a weapon's attack; null for IMPACT and HITS.

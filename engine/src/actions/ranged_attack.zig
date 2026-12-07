@@ -66,8 +66,6 @@ pub fn batchWith(
             .target = attack.target,
         };
         declared.target = try intercept.declared(lookup, exec, declared);
-        // The new target may be one the weapon is INSTANT against.
-        if (try sequence.waitingIsInstant(exec)) return null;
         declared.redirectable = try intercept.redirectable(lookup, exec, declared.target);
         try reactions.offer(exec, .{ .attack_declared = declared });
     }
