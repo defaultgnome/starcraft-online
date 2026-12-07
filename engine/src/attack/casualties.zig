@@ -9,6 +9,7 @@ const characteristics = @import("../rules/characteristics.zig");
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const reactions = @import("../reactions.zig");
+const notify = @import("../abilities/notify.zig");
 const supply = @import("../rules/supply.zig");
 const tokens = @import("../abilities/tokens.zig");
 const artefact_hunt = @import("../missions/artefact_hunt.zig");
@@ -156,7 +157,7 @@ pub fn destroy(
     if (instant) return;
     for (fallen) |dead| try reactions.offer(exec, .{ .model_destroyed = dead });
     if (destroyed) try reactions.offer(exec, .{ .unit_destroyed = .{ .unit = id } });
-    if (reduced.amount > 0) try reactions.offer(exec, .{ .supply_reduced = reduced });
+    if (reduced.amount > 0) try notify.fire(exec, .{ .supply_reduced = reduced });
 }
 
 /// `handleRemove` takes the Resolution off with its Decision, so nothing resumes it.

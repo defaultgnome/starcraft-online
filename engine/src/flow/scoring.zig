@@ -4,6 +4,7 @@ const std = @import("std");
 const assert = std.debug.assert;
 const content = @import("../content.zig");
 const dice = @import("../dice.zig");
+const expiry = @import("../abilities/expiry.zig");
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const missions = @import("../missions.zig");
@@ -12,6 +13,7 @@ const scene = @import("../query/scene.zig");
 const supply = @import("../rules/supply.zig");
 const game_view = @import("../game_view.zig");
 const phases = @import("phases.zig");
+const Effect = @import("../effect.zig").Effect;
 const Exec = @import("../exec.zig").Exec;
 const Reader = @import("../abilities/reader.zig").Reader;
 const Rejection = @import("../rejection.zig").Rejection;
@@ -57,7 +59,7 @@ pub fn @"resume"(exec: *Exec, resolution: *ScoringResolution) Exec.Error!void {
     switch (resolution.next) {
         .nothing => {},
         .effects => try phases.resolveEffects(exec, resolution.effects, .end),
-        .cleanup => try cleanUp(exec),
+        .cleanup => try cleanUpSettled(exec),
     }
 }
 
@@ -65,6 +67,17 @@ pub fn @"resume"(exec: *Exec, resolution: *ScoringResolution) Exec.Error!void {
 pub fn closeEffects(exec: *Exec) Exec.Error!void {
     try exec.pushResolution(.{ .scoring = .{ .next = .cleanup } });
     try reactions.offer(exec, .{ .round_ending = .{ .round = exec.view().round } });
+}
+
+/// Cleanup drops Effects without events, so the Status grants it would drop end first, taking
+/// their Statuses, once the round_ending window is answered. Cleanup waits for what that sets
+/// off (a `hidden_lost` window), then asks again.
+fn cleanUpSettled(exec: *Exec) Exec.Error!void {
+    try exec.pushResolution(.{ .scoring = .{ .next = .cleanup } });
+    const kept = Effect.kept_by_round_cleanup;
+    if (try expiry.endGrantsBeforeCleanup(exec, kept)) return;
+    _ = exec.popResolution();
+    try cleanUp(exec);
 }
 
 /// `step` sends it the marker claim and End of Round order Choices.
@@ -286,6 +299,38 @@ fn cleanUp(exec: *Exec) Exec.Error!void {
         try dice.rollOff(exec, .roll_off);
     try exec.emit(.{ .first_player_set = .{ .player = first } });
     try phases.startRound(exec);
+}
+
+test "an End of the Round Status grant lasts through the round_ending window, then ends" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const setup: @import("../setup.zig").Setup = .{
+        .map = .{ .width = 4400, .height = 3000, .terrain = &.{} },
+        .units = &.{
+            .{ .id = 1, .owner = 0, .profile = .stalker, .deployed = false, .models = &.{} },
+            .{ .id = 2, .owner = 1, .profile = .marine, .deployed = false, .models = &.{} },
+        },
+    };
+    var state = try @import("../game.zig").handBuiltGame(arena.allocator(), setup, .current, 42);
+    var exec: Exec = .{ .arena = arena.allocator(), .state = &state };
+    try exec.popDecision();
+    try exec.emit(.{ .phase_started = .{ .round = 1, .phase = .scoring } });
+    try exec.emit(.{ .effect_added = .{ .unit = 1, .effect = .{
+        .source = .path_of_shadows,
+        .kind = .{ .status_grant = .hidden },
+    } } });
+    try exec.emit(.{ .status_changed = .{ .unit = 1, .status = .hidden, .on = true } });
+    try closeEffects(&exec);
+    // Whatever reacts to the Round ending still sees the Stalker HIDDEN.
+    try std.testing.expect(state.public.findUnit(1).?.statuses.hidden);
+    for (0..4) |_| {
+        if (state.resolving.len == 0) break;
+        var waiting = exec.popResolution().kind.scoring;
+        try @"resume"(&exec, &waiting);
+    }
+    try std.testing.expectEqual(2, state.public.round);
+    try std.testing.expect(!state.public.findUnit(1).?.statuses.hidden);
+    try std.testing.expectEqual(0, state.public.findUnit(1).?.effects.len);
 }
 
 // The effects are listed by hand: no ability acts at the End of the Round yet.

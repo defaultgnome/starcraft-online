@@ -38,7 +38,7 @@ fn onActivation(exec: *Exec, player: ids.PlayerId) Exec.Error!?Rejection {
             const attack = defaultAttack(exec, unit);
             const refused = try activation.handleActivationCommand(exec, player, attack);
             // The clock never sticks: an attack that cannot be made is forfeited.
-            if (refused != null) try activation.endActivation(exec, unit);
+            if (refused != null) try activation.forfeit(exec, unit);
             return null;
         }
     }
@@ -52,9 +52,12 @@ fn onUnitTurn(exec: *Exec, turn: Decision.UnitTurn) Exec.Error!?Rejection {
         if (exec.view().phase == .combat) {
             const attack = defaultAttack(exec, turn.unit);
             const refused = try activation.handleActivationCommand(exec, turn.player, attack);
-            if (refused == null) return null;
-        } else if (try movement.hold(exec, turn.unit)) |refused| {
-            return refused;
+            if (refused != null) try activation.forfeit(exec, turn.unit);
+            return null;
+        } else {
+            // As a command would, so that the Hold is an Action Triggers hear of (FAQ).
+            const hold: Command = .{ .hold = .{ .unit = turn.unit } };
+            return activation.handleActivationCommand(exec, turn.player, hold);
         }
     }
     try activation.endActivation(exec, turn.unit);

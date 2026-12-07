@@ -14,6 +14,7 @@ const attack_hooks = @import("attack_hooks.zig");
 const cards_file = @import("cards.zig");
 const geometry = @import("../geometry.zig");
 const impact_file = @import("impact.zig");
+const expiry = @import("expiry.zig");
 const input_file = @import("input.zig");
 const morph_file = @import("morph.zig");
 const move_file = @import("move_directly.zig");
@@ -43,7 +44,8 @@ pub const Ctx = struct {
     /// Whose ability is running, and which.
     player: ids.PlayerId,
     ability: data.AbilityId,
-    /// The use being resolved, for `choose`; null when a trigger runs an ability's `on`.
+    /// The use being resolved, for `choose`; a trigger running an `on` gives one with no
+    /// targets and no acting Unit.
     use: ?abilities.Use = null,
     /// The Resolution stack's length when the ability started running, kept across its
     /// Choices. Its HITS wait above whatever was there already (`hits.zig`).
@@ -51,6 +53,12 @@ pub const Ctx = struct {
     /// Why a Move the ability made was refused: whoever ran the ability returns it for the
     /// command.
     rejected: ?Rejection = null,
+    /// Where the running code came from, for the Triggers it fires.
+    lookup: *const abilities.Lookup = &abilities.ability,
+    /// How many Triggers deep the running code is (`notify.trigger_depth_max`).
+    depth: u8 = 0,
+    /// The `ability_resolved` Trigger due once the use is over; null for an `on`.
+    resolved: ?Trigger.Ability = null,
 
     pub const Choice = struct {
         player: ids.PlayerId,
@@ -72,14 +80,24 @@ pub const Ctx = struct {
         return ctx.reader.before(version);
     }
 
-    /// An Effect of the same source on the Unit is replaced (R-047).
+    /// An Effect of the same source on the Unit is replaced (R-047), and a Status it granted
+    /// goes with it. A Status grant gives the Status; a DEBUFF is a `debuff_received` Trigger.
     pub fn addEffect(ctx: *Ctx, unit: ids.UnitId, added: effect.Effect) Exec.Error!void {
-        try ctx.exec.emit(.{ .effect_added = .{ .unit = unit, .effect = added } });
+        try expiry.addEffect(ctx.exec, unit, added);
+        switch (added.kind) {
+            .status_grant => |status| try ctx.addStatus(unit, status),
+            .debuff, .weapon_debuff => try notify_file.fireFrom(ctx, .{ .debuff_received = .{
+                .unit = unit,
+                .source = added.source,
+                .from_unit = added.from_unit,
+            } }),
+            else => {},
+        }
     }
 
+    /// A Status grant takes its Status with it, unless another grant holds it.
     pub fn removeEffect(ctx: *Ctx, unit: ids.UnitId, source: data.AbilityId) Exec.Error!void {
-        if (ctx.reader.findEffect(unit, source) == null) return;
-        try ctx.exec.emit(.{ .effect_removed = .{ .unit = unit, .source = source } });
+        try expiry.removeEffect(ctx.exec, unit, source);
     }
 
     /// Gaining BURROWED also gains HIDDEN (Part 11).
@@ -162,7 +180,8 @@ pub const Ctx = struct {
     }
 
     /// Asks a player; the ability's `resume_` gets the answer. Only while an ability is being
-    /// used or resumed, and only a `.generic` Choice: `step` routes the other kinds elsewhere.
+    /// used, resumed or run by a trigger, and only a `.generic` Choice: `step` routes the other
+    /// kinds elsewhere.
     pub fn choose(ctx: *Ctx, asked: Choice) Exec.Error!void {
         std.debug.assert(asked.kind == .generic);
         std.debug.assert(asked.default < asked.option_count);
@@ -179,6 +198,7 @@ pub const Ctx = struct {
             .paid = use.paid,
             .stage = asked.stage,
             .resolving_floor = @intCast(ctx.resolving_floor),
+            .resolved = ctx.resolved,
         } });
         try ctx.exec.pushDecision(.{ .choice = .{
             .player = asked.player,
@@ -227,6 +247,8 @@ pub const Ctx = struct {
         return refused;
     }
 
+    /// What `resume_` and `resume_input` get back.
+    pub const Waiting = AbilityResolution;
     pub const Input = input_file.Input;
     pub const AttackModifiers = attack_hooks.AttackModifiers;
     pub const Charge = impact_file.Charge;
@@ -336,8 +358,8 @@ pub const Ctx = struct {
         return cards_file.readyCard(ctx, player, card);
     }
 
-    /// The Activated Unit, else the one whose ability it is. None for a card's Reaction, nor
-    /// when a trigger runs `on`, whose `Ctx` carries no owner.
+    /// The Activated Unit, else the one whose ability it is (for an Effect's `on`, the Unit that
+    /// made it). None for a card's ability.
     fn sourceUnit(ctx: *const Ctx) ?ids.UnitId {
         const use = ctx.use orelse return null;
         if (use.acting_unit) |unit| return unit;
@@ -384,6 +406,8 @@ pub const AbilityResolution = struct {
     stage: u8 = 0,
     /// `Ctx.resolving_floor` of the run that asked.
     resolving_floor: u8,
+    /// `Ctx.resolved` of the run that asked.
+    resolved: ?Trigger.Ability = null,
 };
 
 const Fixture = struct {
@@ -492,6 +516,7 @@ test {
     _ = @import("arrival.zig");
     _ = cards_file;
     _ = impact_file;
+    _ = expiry;
     _ = input_file;
     _ = morph_file;
     _ = move_file;
@@ -526,6 +551,25 @@ test "effects are added, replaced by source and removed, each as an event" {
     try ctx.removeEffect(1, .stimpack);
     try std.testing.expectEqual(0, ctx.reader.unit(1).effects.len);
     try std.testing.expectEqual(3, fixture.exec.events.items.len);
+}
+
+test "R-047 a Status grant replaced by another Effect of its source takes its Status" {
+    var fixture: Fixture = undefined;
+    try fixture.init();
+    defer fixture.arena.deinit();
+    var ctx = fixture.ctx();
+    const grant: effect.Effect = .{ .source = .stimpack, .kind = .{ .status_grant = .hidden } };
+    try ctx.addEffect(1, grant);
+    try std.testing.expect(ctx.reader.hasStatus(1, .hidden));
+    // Granted again, the Status stays.
+    try ctx.addEffect(1, grant);
+    try std.testing.expect(ctx.reader.hasStatus(1, .hidden));
+    try ctx.addEffect(1, .{
+        .source = .stimpack,
+        .kind = .{ .buff = .{ .characteristic = .speed, .amount = 2 } },
+    });
+    try std.testing.expectEqual(1, ctx.reader.unit(1).effects.len);
+    try std.testing.expect(!ctx.reader.hasStatus(1, .hidden));
 }
 
 test "BURROWED brings HIDDEN and takes it away again" {

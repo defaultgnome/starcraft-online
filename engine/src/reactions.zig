@@ -117,7 +117,7 @@ pub fn reactWith(
     } else if (use.targets.len > 0) return .target_illegal;
 
     try exec.popDecision();
-    return use_file.payAndResolve(written, exec, use, react.unit, react.payment);
+    return use_file.payAndResolve(lookup, exec, use, react.unit, react.payment);
 }
 
 pub fn handleDecline(exec: *Exec, player: ids.PlayerId) Exec.Error!?Rejection {
@@ -171,7 +171,8 @@ fn openOffer(exec: *Exec) Exec.Error!?*OfferResolution {
     return &resolving[resolving.len - 1].kind.reaction_offer;
 }
 
-fn owned(arena: std.mem.Allocator, trigger: Trigger) Exec.Error!Trigger {
+/// The Trigger with its slices copied into `arena`, to be kept past the step.
+pub fn owned(arena: std.mem.Allocator, trigger: Trigger) Exec.Error!Trigger {
     var kept = trigger;
     switch (kept) {
         .charge_declared, .charge_succeeded => |*charge| {
