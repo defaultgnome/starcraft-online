@@ -423,6 +423,85 @@ test "R-035 a Base hangs over an edge from on top all along a leg, never from be
     try expect(traverse.legClear(&obstacles, at(1100, 937), at(1900, 937)));
 }
 
+/// A HIGH GROUND platform with a wall on it that stops `gap` short of its bottom edge.
+fn wallNearEdge(s: *Scenario, gap: i32) void {
+    const high = s.rectangle(.platform, 3, 0, 0, 2000, 2000);
+    s.accessPoint(high, at(0, 500), at(0, 700));
+    _ = s.rectangleOn(high, .wall, 2, 1000, 0, 1050, 2000 - gap);
+}
+
+test "R-028 a centre running along a platform's edge does not slip past a gap" {
+    var s = Scenario.init(5400, 3600);
+    wallNearEdge(&s, 50);
+    var built = Built.init(&s);
+    defer built.deinit();
+    const obstacles = try built.obstacles(zergling, &.{});
+    try expect(!traverse.legClear(&obstacles, at(500, 2000), at(1500, 2000)));
+    const along = [_]Point{ at(900, 2000), at(1150, 2000) };
+    const walked = traverse.checkPath(&obstacles, at(500, 1500), &along, at(1500, 1500));
+    try std.testing.expectEqual(blockedAt(1), walked);
+    // A waypoint at the gap's end on the edge is no stop either.
+    try expect(traverse.positionClear(&obstacles, at(900, 2000)));
+    try expect(!traverse.positionClear(&obstacles, at(1000, 2000)));
+    try expect(!traverse.positionClear(&obstacles, at(1050, 2000)));
+
+    var wide = Scenario.init(5400, 3600);
+    wallNearEdge(&wide, 100);
+    var built_wide = Built.init(&wide);
+    defer built_wide.deinit();
+    const open = try built_wide.obstacles(zergling, &.{});
+    try expect(traverse.legClear(&open, at(500, 2000), at(1500, 2000)));
+}
+
+fn alongEdgePastModel(model_y: i32) !bool {
+    var s = Scenario.init(5400, 3600);
+    _ = s.rectangle(.platform, 3, 1000, 1000, 2000, 2000);
+    _ = s.model(2, 1, 1500, model_y, 32, 2, false);
+    var built = Built.init(&s);
+    defer built.deinit();
+    const obstacles = try built.obstacles(marine, &.{});
+    return traverse.legClear(&obstacles, at(1300, 1000), at(1700, 1000));
+}
+
+test "R-028 a gap between a model and a platform's edge holds on the edge itself" {
+    try expect(!try alongEdgePastModel(1150));
+    try expect(try alongEdgePastModel(1200));
+}
+
+test "R-035 a move ends with the Base wholly on a platform that can hold it" {
+    var s = Scenario.init(5400, 3600);
+    const high = s.rectangle(.platform, 3, 1000, 1000, 2000, 2000);
+    s.accessPoint(high, at(1000, 1300), at(1000, 1700));
+    var built = Built.init(&s);
+    defer built.deinit();
+    const obstacles = try built.obstacles(marine, &.{});
+    try expect(!traverse.endpointFits(&obstacles, at(1500, 1030)));
+    try expect(!traverse.endpointFits(&obstacles, at(1500, 1000)));
+    try expect(traverse.endpointFits(&obstacles, at(1500, 1063)));
+    const hanging = traverse.checkPath(&obstacles, at(1500, 1500), &.{}, at(1900, 1005));
+    try std.testing.expectEqual(blockedAt(0), hanging);
+}
+
+/// A HIGH GROUND platform and a ramp of the given width up to it.
+fn rampEnd(ramp_width: i32, end: Point) !bool {
+    var s = Scenario.init(5400, 3600);
+    _ = s.rectangle(.platform, 3, 0, 0, 1000, 1000);
+    const ramp = s.rectangle(.ramp, 1, 400, 1000, 400 + ramp_width, 1600);
+    s.accessPoint(ramp, at(400, 1000), at(400 + ramp_width, 1000));
+    s.accessPoint(ramp, at(400, 1600), at(400 + ramp_width, 1600));
+    var built = Built.init(&s);
+    defer built.deinit();
+    return traverse.endpointFits(&try built.obstacles(stalker, &.{}), end);
+}
+
+test "R-035 on a ramp the Base hangs over a side only when the ramp is too narrow" {
+    try expect(!try rampEnd(300, at(450, 1300)));
+    try expect(try rampEnd(300, at(498, 1300)));
+    try expect(try rampEnd(190, at(495, 1300)));
+    // Over an access point the Base is not hanging: it stands across both levels.
+    try expect(try rampEnd(300, at(550, 1040)));
+}
+
 test "R-030 a link reaches a centre on a platform's edge from on top" {
     var s = Scenario.init(5400, 3600);
     _ = s.rectangle(.platform, 3, 1000, 1000, 2000, 2000);

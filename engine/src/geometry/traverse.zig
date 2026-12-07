@@ -49,6 +49,7 @@ pub fn legClear(obstacles: *const Obstacles, from: Point, to: Point) bool {
         if (!closures.near(leg, centre, model.radius + radius)) continue;
         if (int_math.pointSegmentCloser(model.centre, leg, model.radius + radius)) return false;
     }
+    if (touchesAny(leg, obstacles.closure_edge_ends)) return false;
     return !crossesAny(leg, obstacles.closures) and !crossesAny(leg, obstacles.guards);
 }
 
@@ -72,6 +73,7 @@ pub fn linkClear(obstacles: *const Obstacles, a: Point, b: Point) bool {
     for (obstacles.models) |model| {
         if (int_math.pointSegmentCloser(model.centre, link, model.radius)) return false;
     }
+    if (touchesAny(link, obstacles.closure_edge_ends)) return false;
     return !crossesAny(link, obstacles.closures);
 }
 
@@ -87,6 +89,7 @@ pub fn positionClear(obstacles: *const Obstacles, point: Point) bool {
         if (!polygon.containsPoint(terrain[edge.piece].footprint, point)) return false;
     }
     if (liesWithin(point, obstacles.closures)) return false;
+    if (touchesAny(.{ .a = point, .b = point }, obstacles.closure_edge_ends)) return false;
     if (liesWithin(point, obstacles.guards)) return false;
     return legClear(obstacles, point, point);
 }
@@ -113,8 +116,9 @@ pub fn checkPath(
 }
 
 /// The mover may end here: whole Base on the battlefield, on no other Unit's model, and over no
-/// terrain except grass and what it stands on. On a platform only the centre needs to be on it
-/// (R-035). The mover's own Unit is ignored: its other models are placed afterwards.
+/// terrain except grass and what it stands on. It hangs over no edge of a platform or ramp that
+/// could hold it; on one too narrow only the centre needs to be on it (R-035). The mover's own
+/// Unit is ignored: its other models are placed afterwards.
 pub fn endpointFits(obstacles: *const Obstacles, end: Point) bool {
     const board = obstacles.board;
     const mover = obstacles.mover;
@@ -129,7 +133,20 @@ pub fn endpointFits(obstacles: *const Obstacles, end: Point) bool {
         if (!on_it and !atJunction(obstacles, base, id)) return false;
         if (!enterable(obstacles, id)) return false;
     }
+    if (hangsOver(obstacles, base)) return false;
     return clearOfTerrain(board, base, stand);
+}
+
+/// The centre is on a platform or ramp that could hold the whole Base, and the Base reaches over
+/// a solid stretch of its edge. Over an access point it stands on both sides instead (R-020).
+fn hangsOver(obstacles: *const Obstacles, base: Circle) bool {
+    const terrain = obstacles.board.battlefield.terrain;
+    for (obstacles.edges) |edge| {
+        if (obstacles.roomy & bit(edge.piece) == 0) continue;
+        if (!int_math.pointSegmentCloser(base.centre, edge.segment, base.radius)) continue;
+        if (polygon.containsPoint(terrain[edge.piece].footprint, base.centre)) return true;
+    }
+    return false;
 }
 
 /// Grass the moving Base passes over (R-031); a Flying mover passes over none.
@@ -286,6 +303,16 @@ fn liesWithin(point: Point, segments: []const Segment) bool {
     for (segments) |s| {
         if (std.meta.eql(point, s.a) or std.meta.eql(point, s.b)) continue;
         if (int_math.pointSegmentWithin(point, s, 0)) return true;
+    }
+    return false;
+}
+
+/// The segment passes within rounding of one of the points: closure ends are rounded to the grid.
+fn touchesAny(segment: Segment, points: []const Point) bool {
+    const rounding = 2;
+    for (points) |p| {
+        if (!closures.near(segment, .{ .a = p, .b = p }, rounding)) continue;
+        if (int_math.pointSegmentCloser(p, segment, rounding)) return true;
     }
     return false;
 }

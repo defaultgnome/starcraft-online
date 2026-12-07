@@ -6,8 +6,10 @@ Growing obstacles by half the clearance, as first decided, was wrong for Size 3:
 
 ## Consequences
 
-- A platform's edge is grown only on its outside. From on top the Base may hang over it (R-035),
-  so inside a platform the centre only has to stay on the footprint.
+- A platform's edge is grown only on its outside. While moving on top the Base may hang over it
+  (R-035), so inside a platform a leg's centre only has to stay on the footprint. Gap closures
+  that end on the edge are also kept off by a centre running along it. A move's end keeps the
+  whole Base on a platform that can hold it.
 - Known ceiling: corner paths can be up to ~4% longer than true arcs. Upgrade path: more offset vertices.
 - The browser's move shading is a 0.25" grid for display only; drop and Confirm use the exact engine query.
 - Only the Leading Model's path is checked; followers are *set* in coherency ([ADR-0011](0011-auto-coherency.md)).

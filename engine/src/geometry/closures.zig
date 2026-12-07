@@ -22,23 +22,35 @@ const Solid = struct {
     /// Null for a model.
     piece: ?TerrainId,
     layers: [2]Layer,
+    /// A platform's or ramp's edge, which a centre on top may run along.
+    edge: bool,
 };
 
-pub fn build(arena: Allocator, obstacles: *const Obstacles) Allocator.Error![]const Segment {
+pub const Closures = struct {
+    segments: []const Segment,
+    /// Where a closure across a gap on top of a platform meets its edge. A centre running along
+    /// the edge only touches the closure there, so it must keep off these points (R-035).
+    edge_ends: []const Point,
+};
+
+pub fn build(arena: Allocator, obstacles: *const Obstacles) Allocator.Error!Closures {
     const solids = try collect(arena, obstacles);
     const gap = obstacle_types.gapWidthMin(obstacles.mover);
-    var result: std.ArrayList(Segment) = .empty;
+    var found: Found = .{ .terrain = obstacles.board.battlefield.terrain };
     for (solids, 0..) |first, index| {
         for (solids[index + 1 ..]) |second| {
             if (!shareLayer(first, second)) continue;
             if (samePiece(obstacles, first, second)) continue;
             const reach = first.radius + second.radius + gap;
             if (!near(first.segment, second.segment, reach)) continue;
-            try appendAcross(arena, &result, first.segment, second.segment, reach);
-            try appendAcross(arena, &result, second.segment, first.segment, reach);
+            try found.across(arena, first, second, reach);
+            try found.across(arena, second, first, reach);
         }
     }
-    return unique(result.items);
+    return .{
+        .segments = unique(found.segments.items),
+        .edge_ends = uniquePoints(found.edge_ends.items),
+    };
 }
 
 /// Cheap rejection: the segments' bounding boxes are under `reach` apart on both axes.
@@ -47,6 +59,22 @@ pub fn near(a: Segment, b: Segment, reach: i32) bool {
     if (@min(b.a.x, b.b.x) - @max(a.a.x, a.b.x) >= reach) return false;
     if (@min(a.a.y, a.b.y) - @max(b.a.y, b.b.y) >= reach) return false;
     return @min(b.a.y, b.b.y) - @max(a.a.y, a.b.y) < reach;
+}
+
+fn uniquePoints(points: []Point) []const Point {
+    if (points.len == 0) return points;
+    std.mem.sort(Point, points, {}, pointLess);
+    var count: usize = 1;
+    for (points[1..]) |p| {
+        if (std.meta.eql(p, points[count - 1])) continue;
+        points[count] = p;
+        count += 1;
+    }
+    return points[0..count];
+}
+
+fn pointLess(_: void, a: Point, b: Point) bool {
+    return order(a, b) == .lt;
 }
 
 /// Sorts and drops repeats, whichever way round: two models give one segment four times.
@@ -91,6 +119,7 @@ fn collect(arena: Allocator, obstacles: *const Obstacles) Allocator.Error![]cons
                 .radius = 0,
                 .piece = id,
                 .layers = .{ piece.on, piece.on },
+                .edge = false,
             });
         }
     }
@@ -100,6 +129,7 @@ fn collect(arena: Allocator, obstacles: *const Obstacles) Allocator.Error![]cons
             .radius = 0,
             .piece = edge.piece,
             .layers = .{ terrain[edge.piece].on, edge.piece },
+            .edge = true,
         });
     }
     for (obstacles.models) |model| {
@@ -109,6 +139,7 @@ fn collect(arena: Allocator, obstacles: *const Obstacles) Allocator.Error![]cons
             .radius = model.radius,
             .piece = null,
             .layers = .{ layer, layer },
+            .edge = false,
         });
     }
     return solids.items;
@@ -144,22 +175,30 @@ fn touching(first: []const Point, second: []const Point) bool {
     return false;
 }
 
-/// From each end of `from` to the closest point of `to`, where that is under `reach`.
-fn appendAcross(
-    arena: Allocator,
-    result: *std.ArrayList(Segment),
-    from: Segment,
-    to: Segment,
-    reach: i32,
-) Allocator.Error!void {
-    for ([_]Point{ from.a, from.b }) |end| {
-        if (!int_math.pointSegmentCloser(end, to, reach)) continue;
-        const closest = project(end, to);
-        // Touching things leave no gap to cross.
-        if (std.meta.eql(end, closest)) continue;
-        try result.append(arena, .{ .a = end, .b = closest });
+const Found = struct {
+    terrain: []const terrain_rules.Terrain,
+    segments: std.ArrayList(Segment) = .empty,
+    edge_ends: std.ArrayList(Point) = .empty,
+
+    /// From each end of `from` to the closest point of `to`, where that is under `reach`.
+    fn across(found: *Found, arena: Allocator, from: Solid, to: Solid, reach: i32) !void {
+        for ([_]Point{ from.segment.a, from.segment.b }) |end| {
+            if (!int_math.pointSegmentCloser(end, to.segment, reach)) continue;
+            const closest = project(end, to.segment);
+            // Touching things leave no gap to cross.
+            if (std.meta.eql(end, closest)) continue;
+            try found.segments.append(arena, .{ .a = end, .b = closest });
+            if (found.onTop(to, end)) try found.edge_ends.append(arena, closest);
+            if (found.onTop(from, closest)) try found.edge_ends.append(arena, end);
+        }
     }
-}
+
+    /// `solid` is an edge and `other`, the closure's far end, is on its piece.
+    fn onTop(found: *const Found, solid: Solid, other: Point) bool {
+        if (!solid.edge) return false;
+        return polygon.containsPoint(found.terrain[solid.piece.?].footprint, other);
+    }
+};
 
 /// The point of the segment closest to `p`, rounded to the grid.
 fn project(p: Point, s: Segment) Point {

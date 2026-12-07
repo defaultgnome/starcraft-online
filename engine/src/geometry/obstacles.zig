@@ -65,6 +65,10 @@ pub const Obstacles = struct {
     models: []const shapes.Circle,
     /// Segments across gaps narrower than `gapWidthMin`: no leg or link crosses one.
     closures: []const Segment,
+    /// Ends of closures on a platform's edge, seen from on top: a centre on the edge keeps off.
+    closure_edge_ends: []const Point,
+    /// Platforms and ramps big enough to hold the mover's whole Base (R-035).
+    roomy: board_types.TerrainMask,
     /// Ends of access points a leg's centre may not cross, where half the gap exceeds the radius.
     guards: []const Segment,
 
@@ -134,6 +138,8 @@ fn assemble(
         .open = 0,
         .models = &.{},
         .closures = &.{},
+        .closure_edge_ends = &.{},
+        .roomy = roomyPieces(board, mover.radius),
         .guards = &.{},
     };
     // A Flying move is point to point: only its end is checked.
@@ -144,8 +150,20 @@ fn assemble(
     result.open = cut.open;
     result.guards = try openings.guards(arena, result.portals, mover);
     result.models = try solidModels(arena, board, mover, pass_through);
-    result.closures = try closures.build(arena, &result);
+    const found = try closures.build(arena, &result);
+    result.closures = found.segments;
+    result.closure_edge_ends = found.edge_ends;
     return result;
+}
+
+fn roomyPieces(board: *const Board, radius: i32) board_types.TerrainMask {
+    var roomy: board_types.TerrainMask = 0;
+    for (board.battlefield.terrain, 0..) |piece, index| {
+        if (!terrain_rules.isStandable(piece)) continue;
+        if (!polygon.holdsCircle(piece.footprint, radius)) continue;
+        roomy |= @as(board_types.TerrainMask, 1) << @intCast(index);
+    }
+    return roomy;
 }
 
 fn solidModels(
