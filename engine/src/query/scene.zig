@@ -5,12 +5,15 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const data = @import("data");
 const RulesVersion = @import("../rules_version.zig").RulesVersion;
+const abilities = @import("../abilities.zig");
 const content = @import("../content.zig");
 const characteristics = @import("../rules/characteristics.zig");
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const Battlefield = @import("../battlefield.zig").Battlefield;
+const Reader = @import("../abilities/reader.zig").Reader;
 const GameView = @import("../game_view.zig").GameView;
+const token_file = @import("../token.zig");
 const Unit = @import("../unit.zig").Unit;
 const limits = geometry.limits;
 
@@ -24,9 +27,11 @@ pub const Error = Allocator.Error || error{
     UnknownUnit,
     UnitNotOnBattlefield,
     PlayerOutOfRange,
+    InvalidToken,
 };
 
-/// Every Model on the battlefield and the terrain still on it. The view must outlive the result.
+/// Every Model and token on the battlefield and the terrain still on it. The view must outlive
+/// the result.
 pub fn load(arena: Allocator, view: *const GameView) Error!*const geometry.Board {
     view.map.validate() catch return error.InvalidMap;
     // Also bounds the search for repeated ids.
@@ -41,8 +46,96 @@ pub fn load(arena: Allocator, view: *const GameView) Error!*const geometry.Board
         if (unit.onBattlefield()) try appendBodies(arena, &bodies, view, unit);
     }
     const board = try arena.create(geometry.Board);
-    board.* = .init(&view.map, view.present(), bodies.items);
+    const models: geometry.Board = .init(&view.map, view.present(), bodies.items);
+    board.* = models.withTokens(try tokenBodies(arena, view));
     return board;
+}
+
+/// Tokens are Size 0 terrain (rules 7.3.1); a Force Field or Force Wall also bars small movers.
+fn tokenBodies(arena: Allocator, view: *const GameView) Error![]const geometry.board.TokenBody {
+    if (view.tokens.len > token_file.tokens_max) return error.InvalidToken;
+    const bodies = try arena.alloc(geometry.board.TokenBody, view.tokens.len);
+    for (bodies, view.tokens) |*body, token| {
+        const radius = token.circle.radius;
+        // As applying a token checks: what comes from JavaScript may not have been applied.
+        if (radius < 1 or radius > limits.token_radius_max) return error.InvalidToken;
+        if (!onBattlefield(&view.map, token.circle.centre)) return error.InvalidToken;
+        body.* = .{
+            .id = token.id,
+            .circle = token.circle,
+            .force_field = token.kind == .force_field or token.kind == .force_wall,
+            .displacement = token.displacement,
+        };
+    }
+    return bodies;
+}
+
+/// How a Unit's abilities change its moves (`Question.movement_rules` and `.coherency`).
+pub const MoveRules = struct {
+    movement: characteristics.MovementRules,
+    /// Horizontal, in 1/100 inch.
+    coherency_distance: i32 = limits.coherency_distance,
+};
+
+/// What the Unit's passives and Effects say of how it moves. The server's moves and the
+/// previews both ask it, so they agree.
+pub fn moveRulesOf(reader: *const Reader, unit: ids.UnitId) MoveRules {
+    return moveRulesWith(abilities.ability, reader, unit);
+}
+
+/// `moveRulesOf` with the abilities' code from `lookup`, so tests can supply their own.
+pub fn moveRulesWith(
+    comptime lookup: abilities.Lookup,
+    reader: *const Reader,
+    unit: ids.UnitId,
+) MoveRules {
+    var movement: characteristics.Question = .{ .movement_rules = .{ .unit = unit } };
+    characteristics.askWith(lookup, reader, unit, &movement);
+    var coherency: characteristics.Question = .{ .coherency = .{ .unit = unit } };
+    characteristics.askWith(lookup, reader, unit, &coherency);
+    const distance = coherency.coherency.distance orelse limits.coherency_distance;
+    return .{
+        .movement = movement.movement_rules,
+        .coherency_distance = std.math.clamp(distance, 0, limits.distance_query_max),
+    };
+}
+
+/// The mover a Model of the Unit is, moving by `rules`.
+pub fn moverOf(body: geometry.Body, rules: MoveRules) geometry.obstacles.Mover {
+    const asked = rules.movement;
+    return .{
+        .unit = body.unit,
+        .owner = body.owner,
+        .radius = body.circle.radius,
+        .size = body.size,
+        .flying = body.flying,
+        .gap_clearance = asked.gap_clearance,
+        .passes_size_max = asked.passes_size_max,
+        .ignores_access_points = asked.ignores_access_points,
+        .through_units = asked.through_units,
+        .coherency_distance = rules.coherency_distance,
+    };
+}
+
+pub const Crushing = struct {
+    /// The board without `removable`: the Unit goes through what it crushes, and may end on it.
+    board: *const geometry.Board,
+    /// Terrain the Unit crushes (Large).
+    removable: geometry.TerrainMask,
+};
+
+pub fn crushingBoard(
+    arena: Allocator,
+    whole: *const geometry.Board,
+    rules: MoveRules,
+) Allocator.Error!Crushing {
+    const size_max = rules.movement.removes_size_max orelse
+        return .{ .board = whole, .removable = 0 };
+    const removable = geometry.movement_rules.removableTerrain(whole, size_max);
+    const board = try arena.create(geometry.Board);
+    board.* = whole.*;
+    board.present &= ~removable;
+    return .{ .board = board, .removable = removable };
 }
 
 /// The Unit `id`, which has Models on the battlefield.
@@ -146,6 +239,41 @@ test "the Board resolves BURROWED and SIEGE MODE into each Body" {
     try std.testing.expect(board.bodies[0].burrowed);
     try std.testing.expectEqual(@as(u8, 3), board.bodies[1].size);
     try std.testing.expect(!board.bodies[1].burrowed);
+}
+
+test "the Board holds the tokens, Force Fields and Walls marked" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    var view = testView(&.{}, &.{});
+    const circle: geometry.Circle = .{ .centre = .{ .x = 2000, .y = 1000 }, .radius = 50 };
+    view.tokens = &.{
+        .{ .id = 4, .kind = .creep_tumor, .owner = 0, .from_unit = null, .circle = circle },
+        .{ .id = 5, .kind = .force_field, .owner = 1, .from_unit = null, .circle = circle },
+        .{ .id = 6, .kind = .force_wall, .owner = 1, .from_unit = null, .circle = circle },
+        .{
+            .id = 7,
+            .kind = .shade,
+            .owner = 1,
+            .from_unit = null,
+            .circle = circle,
+            .displacement = true,
+        },
+    };
+    const board = try load(arena.allocator(), &view);
+    try std.testing.expectEqual(4, board.tokens.len);
+    try std.testing.expectEqual(4, board.tokens[0].id);
+    try std.testing.expect(!board.tokens[0].force_field);
+    try std.testing.expect(board.tokens[1].force_field);
+    try std.testing.expect(board.tokens[2].force_field);
+    try std.testing.expect(board.tokens[3].displacement);
+    view.tokens = &.{.{
+        .id = 4,
+        .kind = .creep_tumor,
+        .owner = 0,
+        .from_unit = null,
+        .circle = .{ .centre = circle.centre, .radius = limits.token_radius_max + 1 },
+    }};
+    try std.testing.expectError(error.InvalidToken, load(arena.allocator(), &view));
 }
 
 test "the Board leaves out removed terrain and destroyed Units" {

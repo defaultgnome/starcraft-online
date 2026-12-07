@@ -24,13 +24,30 @@ pub const Mover = struct {
     radius: i32,
     size: u8,
     flying: bool,
+    /// Its own Gap Clearance (Large); null goes by its Size.
+    gap_clearance: ?i32 = null,
+    /// Walls, platforms and ramps up to this Effective Size are passed through (Raptor Strain).
+    passes_size_max: ?u8 = null,
+    /// Climbs onto and off any platform or ramp with a way in, away from its access points.
+    ignores_access_points: bool = false,
+    /// Moves through other Units' bases (Tunneling Claws).
+    through_units: bool = false,
+    /// Its Unit's Horizontal Coherency (Squadron).
+    coherency_distance: i32 = limits.coherency_distance,
+
+    /// As Coherency Links see it: moving through other Units' bases is for the move only.
+    pub fn linking(mover: Mover) Mover {
+        var links = mover;
+        links.through_units = false;
+        return links;
+    }
 };
 
 /// R-028: the narrowest gap the mover goes through, its Gap Clearance or its Base if wider.
 pub fn gapWidthMin(mover: Mover) i32 {
-    const clearance =
+    const by_size =
         if (mover.size <= 2) limits.gap_clearance_small else limits.gap_clearance_large;
-    return @max(clearance, 2 * mover.radius);
+    return @max(mover.gap_clearance orelse by_size, 2 * mover.radius);
 }
 
 /// The platform or ramp a centre is over; null is GROUND LEVEL.
@@ -69,6 +86,9 @@ pub const Obstacles = struct {
     closure_edge_ends: []const Point,
     /// Platforms and ramps big enough to hold the mover's whole Base (R-035).
     roomy: board_types.TerrainMask,
+    /// Pieces the mover goes through or over as if they were not there; it still cannot end
+    /// inside a wall.
+    passable: board_types.TerrainMask,
     /// Ends of access points a leg's centre may not cross, where half the gap exceeds the radius.
     guards: []const Segment,
 
@@ -141,13 +161,15 @@ fn assemble(
         .closure_edge_ends = &.{},
         .roomy = roomyPieces(board, mover.radius),
         .guards = &.{},
+        .passable = passablePieces(board, mover),
     };
     // A Flying move is point to point: only its end is checked.
     if (mover.flying) return result;
     result.portals = try openings.portals(arena, board, mover);
     const cut = try openings.solidEdges(arena, board, result.portals, entry_edge);
-    result.edges = cut.edges;
-    result.open = cut.open;
+    const climbable = result.passable | climbablePieces(board, mover);
+    result.edges = try edgesOutside(arena, cut.edges, climbable);
+    result.open = cut.open | climbable;
     result.guards = try openings.guards(arena, result.portals, mover);
     result.models = try solidModels(arena, board, mover, pass_through);
     const found = try closures.build(arena, &result);
@@ -166,6 +188,47 @@ fn roomyPieces(board: *const Board, radius: i32) board_types.TerrainMask {
     return roomy;
 }
 
+/// Present pieces up to the mover's `passes_size_max`.
+fn passablePieces(board: *const Board, mover: Mover) board_types.TerrainMask {
+    const size_max = mover.passes_size_max orelse return 0;
+    var passable: board_types.TerrainMask = 0;
+    const terrain = board.battlefield.terrain;
+    for (terrain, 0..) |piece, index| {
+        const id: TerrainId = @intCast(index);
+        if (piece.kind == .grass or !board.isPresent(id)) continue;
+        if (terrain_rules.effectiveSize(terrain, id) > size_max) continue;
+        passable |= @as(board_types.TerrainMask, 1) << @intCast(id);
+    }
+    return passable;
+}
+
+/// With `ignores_access_points`: every platform and ramp that is not IMPASSABLE.
+fn climbablePieces(board: *const Board, mover: Mover) board_types.TerrainMask {
+    if (!mover.ignores_access_points) return 0;
+    var climbable: board_types.TerrainMask = 0;
+    for (board.battlefield.terrain, 0..) |piece, index| {
+        if (!terrain_rules.isStandable(piece)) continue;
+        if (terrain_rules.isImpassable(piece)) continue;
+        climbable |= @as(board_types.TerrainMask, 1) << @intCast(index);
+    }
+    return climbable;
+}
+
+fn edgesOutside(
+    arena: Allocator,
+    edges: []const Edge,
+    pieces: board_types.TerrainMask,
+) Allocator.Error![]const Edge {
+    if (pieces == 0) return edges;
+    var kept: std.ArrayList(Edge) = .empty;
+    for (edges) |edge| {
+        if (pieces & (@as(board_types.TerrainMask, 1) << @intCast(edge.piece)) != 0) continue;
+        try kept.append(arena, edge);
+    }
+    return kept.items;
+}
+
+/// Other Units' ground Models, and the Force Fields and Walls the mover is too small to cross.
 fn solidModels(
     arena: Allocator,
     board: *const Board,
@@ -174,10 +237,15 @@ fn solidModels(
 ) Allocator.Error![]const shapes.Circle {
     var models: std.ArrayList(shapes.Circle) = .empty;
     for (board.bodies) |body| {
+        if (mover.through_units) break;
         if (body.unit == mover.unit) continue;
         if (body.flying or body.burrowed) continue;
         if (std.mem.findScalar(ids.UnitId, pass_through, body.unit) != null) continue;
         try models.append(arena, body.circle);
+    }
+    for (board.tokens) |token| {
+        if (!token.force_field or mover.size >= limits.force_field_crossing_size_min) continue;
+        try models.append(arena, token.circle);
     }
     return models.items;
 }
