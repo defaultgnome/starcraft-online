@@ -566,19 +566,20 @@ test "a Force Field stops Size 2 and smaller; Size 3 crosses it and takes it awa
     defer built.deinit();
     built.board.tokens = &.{
         .{ .id = 3, .circle = .{ .centre = at(1500, 3000), .radius = 100 } },
-        .{ .id = 7, .circle = .{ .centre = at(1500, 1000), .radius = 100 }, .barrier = true },
+        .{ .id = 7, .circle = .{ .centre = at(1500, 1000), .radius = 100 }, .force_field = true },
     };
     const small = try built.obstacles(marine, &.{});
     try expect(!traverse.legClear(&small, at(1000, 1000), at(2000, 1000)));
     const large = try built.obstacles(stalker, &.{});
     try expect(traverse.legClear(&large, at(1000, 1000), at(2000, 1000)));
     const across: []const Point = &.{ at(1000, 1000), at(2000, 1000) };
-    const crossed = movement_rules.barriersCrossed(&built.board, stalker, across);
+    const crossed = movement_rules.forceFieldsCrossed(&built.board, stalker, across);
     try std.testing.expectEqual(0b10, crossed);
     const beside: []const Point = &.{ at(1000, 1300), at(2000, 1300) };
-    try std.testing.expectEqual(0, movement_rules.barriersCrossed(&built.board, stalker, beside));
+    const missed = movement_rules.forceFieldsCrossed(&built.board, stalker, beside);
+    try std.testing.expectEqual(0, missed);
     // A Size 2 mover never gets across, so takes nothing away.
-    try std.testing.expectEqual(0, movement_rules.barriersCrossed(&built.board, marine, across));
+    try std.testing.expectEqual(0, movement_rules.forceFieldsCrossed(&built.board, marine, across));
 }
 
 fn raptorsOver(size: u8) !bool {
@@ -629,7 +630,7 @@ test "Tunneling Claws: through other Units' bases, not onto them nor across a Fo
     var built = Built.init(&s);
     defer built.deinit();
     built.board.tokens = &.{
-        .{ .id = 1, .circle = .{ .centre = at(3000, 1000), .radius = 100 }, .barrier = true },
+        .{ .id = 1, .circle = .{ .centre = at(3000, 1000), .radius = 100 }, .force_field = true },
     };
     var roach = marine;
     roach.through_units = true;

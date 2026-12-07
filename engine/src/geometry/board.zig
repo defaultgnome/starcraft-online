@@ -48,9 +48,9 @@ pub const Body = struct {
 pub const TokenBody = struct {
     id: u16,
     circle: shapes.Circle,
-    /// Force Field and Force Wall: a mover below `limits.barrier_crossing_size_min` cannot cross
-    /// it, and one that does takes it away.
-    barrier: bool = false,
+    /// A Force Field or Force Wall: a mover below `limits.force_field_crossing_size_min` cannot
+    /// cross it, and one that does takes it away.
+    force_field: bool = false,
     /// DISPLACEMENT: a Leading Model may end overlapping it.
     displacement: bool = false,
 };

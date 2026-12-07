@@ -61,7 +61,7 @@ fn tokenBodies(arena: Allocator, view: *const GameView) Error![]const geometry.b
         body.* = .{
             .id = token.id,
             .circle = token.circle,
-            .barrier = token.kind == .force_field or token.kind == .force_wall,
+            .force_field = token.kind == .force_field or token.kind == .force_wall,
             .displacement = token.displacement,
         };
     }
@@ -171,7 +171,7 @@ test "the Board resolves BURROWED and SIEGE MODE into each Body" {
     try std.testing.expect(!board.bodies[1].burrowed);
 }
 
-test "the Board holds the tokens, Force Fields and Walls as barriers" {
+test "the Board holds the tokens, Force Fields and Walls marked" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     var view = testView(&.{}, &.{});
@@ -192,9 +192,9 @@ test "the Board holds the tokens, Force Fields and Walls as barriers" {
     const board = try load(arena.allocator(), &view);
     try std.testing.expectEqual(4, board.tokens.len);
     try std.testing.expectEqual(4, board.tokens[0].id);
-    try std.testing.expect(!board.tokens[0].barrier);
-    try std.testing.expect(board.tokens[1].barrier);
-    try std.testing.expect(board.tokens[2].barrier);
+    try std.testing.expect(!board.tokens[0].force_field);
+    try std.testing.expect(board.tokens[1].force_field);
+    try std.testing.expect(board.tokens[2].force_field);
     try std.testing.expect(board.tokens[3].displacement);
     view.tokens = &.{.{
         .id = 4,

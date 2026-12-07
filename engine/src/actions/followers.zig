@@ -414,7 +414,7 @@ fn removeCrushed(
         }
         try emitTerrainRemoved(exec, &whole, gone);
     }
-    const crossed = movement_rules.barriersCrossed(board, mover, path);
+    const crossed = movement_rules.forceFieldsCrossed(board, mover, path);
     for (board.tokens, 0..) |token, index| {
         if (crossed & (@as(geometry.board.TokenMask, 1) << @intCast(index)) == 0) continue;
         try exec.emit(.{ .token_removed = .{ .id = token.id } });

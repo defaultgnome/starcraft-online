@@ -237,7 +237,7 @@ fn solidModels(
         try models.append(arena, body.circle);
     }
     for (board.tokens) |token| {
-        if (!token.barrier or mover.size >= limits.barrier_crossing_size_min) continue;
+        if (!token.force_field or mover.size >= limits.force_field_crossing_size_min) continue;
         try models.append(arena, token.circle);
     }
     return models.items;

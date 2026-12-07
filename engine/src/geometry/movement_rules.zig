@@ -59,12 +59,12 @@ pub fn followerEndpointLegal(obstacles: *const Obstacles, rule: EndRule, end: Po
 /// The Force Fields and Walls, by index into `board.tokens`, that a mover of Size 3 or more
 /// crosses or ends on along `path`, start to end; they are removed. A smaller or Flying mover
 /// never crosses one.
-pub fn barriersCrossed(board: *const Board, mover: Mover, path: []const Point) TokenMask {
+pub fn forceFieldsCrossed(board: *const Board, mover: Mover, path: []const Point) TokenMask {
     assert(path.len > 0);
     var crossed: TokenMask = 0;
-    if (mover.flying or mover.size < limits.barrier_crossing_size_min) return crossed;
+    if (mover.flying or mover.size < limits.force_field_crossing_size_min) return crossed;
     for (board.tokens, 0..) |token, index| {
-        if (!token.barrier) continue;
+        if (!token.force_field) continue;
         if (!sweepTouches(mover, path, token.circle)) continue;
         crossed |= @as(TokenMask, 1) << @intCast(index);
     }

@@ -261,6 +261,27 @@ The narrowest space a Model may move through, set by its Size; it does not limit
 stops. Zig: `gap_clearance_small`, `gap_clearance_large`.
 _Avoid_: gap width, squeeze
 
+**Movement Rules**:
+What a Unit's abilities change about its moves: its own Gap Clearance and the terrain it crushes
+(Large), terrain it passes and Access Points it ignores (Raptor Strain), other Units' bases it
+passes and BURROWED kept (Tunneling Claws). Zig: `Question.movement_rules`, `followers.Rules`.
+_Avoid_: move modifiers, movement keywords
+
+**Horizontal Coherency**:
+The distance of a Unit's Coherency: 3", or 4" with Squadron. Zig: `Question.coherency`,
+`Mover.coherency_distance`.
+_Avoid_: coherency range, spread
+
+**Directly Towards / Directly Away**:
+A move along the straight line through a target's Model, round what blocks it, the whole
+distance (rules 4.5, R-123). Zig: `moveDirectly`.
+_Avoid_: charge at, flee
+
+**DISPLACEMENT**:
+A token's keyword: a Leading Model may end overlapping it. The rest of the keyword's text is
+missing from the rules (D14). Zig: `Token.displacement`.
+_Avoid_: overlap, push
+
 **Supply**:
 A Unit's Current Supply Value, by its remaining Model count. Dropping it scores the enemy VP.
 Zig: `SupplyBracket`.

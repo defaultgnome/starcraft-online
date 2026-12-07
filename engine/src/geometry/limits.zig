@@ -50,6 +50,6 @@ pub const gap_clearance_small: i32 = 100;
 /// Rule constant: Gap Clearance of Size 3 and above.
 pub const gap_clearance_large: i32 = 300;
 /// Rule constant: the least Size that moves across a Force Field or Force Wall, removing it.
-pub const barrier_crossing_size_min: u8 = 3;
+pub const force_field_crossing_size_min: u8 = 3;
 /// Rule constant: a 32 mm Mission Marker.
 pub const marker_radius: i32 = 63;

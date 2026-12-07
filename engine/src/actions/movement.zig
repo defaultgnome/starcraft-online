@@ -327,4 +327,5 @@ fn entryOf(exec: *const Exec, unit: *const Unit, from: ?Point) ?followers.Entry 
 
 test {
     _ = @import("movement_test.zig");
+    _ = @import("movement_rules_test.zig");
 }
