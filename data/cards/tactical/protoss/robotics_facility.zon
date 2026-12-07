@@ -1,0 +1,18 @@
+.{
+    .id = .robotics_facility,
+    .name = "Robotics Facility",
+    .faction = .protoss,
+    .wave = 2,
+    .cost_gas = 35,
+    .slots = .{ .elite = 2 },
+    .resource = 1,
+    .abilities = .{
+        .{
+            .id = .plasma_shields,
+            .name = "Plasma Shields",
+            .phase = .any,
+            .kind = .reaction,
+            .text = "Use before a Friendly Mechanical Ground Unit makes an Armour Roll. If this Unit has the Shielded Status, it gains TOUGH (1) and DODGE (1) for this roll.",
+        },
+    },
+}

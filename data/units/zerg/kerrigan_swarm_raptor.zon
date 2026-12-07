@@ -1,0 +1,80 @@
+.{
+    .id = .kerrigan_swarm_raptor,
+    .name = "Kerrigan Swarm Raptor",
+    .faction = .zerg,
+    .wave = 1,
+    .slot = .elite,
+    .unique = true,
+    .variant_of = .zergling,
+    .faction_card_required = .kerrigans_swarm,
+    .speed_inches = 5,
+    .speed_alone_inches = 9,
+    .armour = 5,
+    .evade = 4,
+    .hit_points = 2,
+    .size = 1,
+    .base_diameter_mm = 25, // placeholder value, unverified
+    .composition = .{
+        .{ .models = 6, .cost_minerals = 230 }, // rulebook 12.10: 250
+    },
+    .supply = .{
+        .{ .models_min = 1, .supply = 0 },
+        .{ .models_min = 4, .supply = 1 },
+    },
+    .combat_tags = .{ .biological, .light, .ground },
+    .weapons = .{
+        .{
+            .name = "Claws",
+            .phase = .combat,
+            .range = .engagement,
+            .target = .ground,
+            .rate_of_attack = .{ .dice = 2 },
+            .hit = 3,
+            .surge_tags = .{ .light, .armoured },
+            .surge_dice = .d6,
+            .damage = 1,
+            .keywords = .{
+                .instant,
+            },
+        },
+    },
+    .abilities = .{
+        .{
+            .id = .squadron,
+            .name = "Squadron",
+            .phase = .any,
+            .kind = .passive,
+            .text = "This Unit's Horizontal Coherency is 4\".",
+        },
+        .{
+            .id = .raptor_strain,
+            .name = "Raptor Strain",
+            .phase = .any,
+            .kind = .passive,
+            .text = "This Unit can move through IMPASSABLE TERRAIN of Size 4 or less and change elevation without using ACCESS POINTS.",
+        },
+        .{
+            .id = .leap,
+            .name = "Leap",
+            .phase = .assault,
+            .kind = .active,
+            .cost = .{ .amount = 1 },
+            .text = "When determining Charge Distance for this Unit, add 2 to the Charge Distance.",
+        },
+        .{
+            .id = .adrenal_overload,
+            .name = "Adrenal Overload",
+            .phase = .assault,
+            .kind = .active,
+            .cost = .{ .amount = 1 },
+            .text = "This Unit gains a +1 Modifier to all IMPACT Hit Rolls.",
+        },
+        .{
+            .id = .devastating_charge,
+            .name = "Devastating Charge",
+            .phase = .assault,
+            .kind = .passive,
+            .text = "Immediately after this Unit completes a successful Charge, resolve the IMPACT (2) 5+ effect.",
+        },
+    },
+}

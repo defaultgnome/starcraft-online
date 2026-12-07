@@ -1,0 +1,20 @@
+.{
+    .id = .meeting_engagement,
+    .name = "Meeting Engagement",
+    .engagement_scale = .standard,
+    .battlefield_width_inches = 54,
+    .battlefield_height_inches = 36,
+    .entry_edges = .{
+        .{ .colour = .red, .side = .right, .from_inches = 12, .to_inches = 24 },
+        .{ .colour = .red, .side = .bottom, .from_inches = 18, .to_inches = 36 },
+        .{ .colour = .blue, .side = .left, .from_inches = 12, .to_inches = 24 },
+        .{ .colour = .blue, .side = .top, .from_inches = 18, .to_inches = 36 },
+    },
+    .mission_markers = .{
+        .{ .x_inches = 12, .y_inches = 12 },
+        .{ .x_inches = 42, .y_inches = 24 },
+        .{ .x_inches = 42, .y_inches = 12 },
+        .{ .x_inches = 12, .y_inches = 24 },
+        .{ .x_inches = 27, .y_inches = 18 },
+    },
+}

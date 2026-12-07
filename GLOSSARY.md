@@ -25,9 +25,51 @@ The printed card giving a Unit's characteristics, weapons and abilities. Zig: `U
 one ZON file each, id `UnitProfileId`.
 _Avoid_: unit stats, unit definition
 
+**Wave**:
+The release a card came out in (1, 2, 3, …). Zig: `wave`.
+_Avoid_: set, expansion
+
+**Composition Option**:
+A model count and its Mineral cost that a Unit may be fielded at; the army picks exactly one.
+Zig: `Composition`, `UnitProfile.composition`.
+_Avoid_: unit size, squad size
+
+**Upgrade**:
+An optional purchase on the reverse of a Unit Card that adds or replaces (⇄ FOR) a Weapon or
+grants an ability. Costs one price per Composition Option. Zig: `Upgrade`, id `UpgradeId`.
+_Avoid_: wargear, option
+
+**Specialist**:
+An Upgrade only one nominated Model carries. Zig: `Upgrade.specialist`.
+_Avoid_: special weapon
+
+**Variant**:
+A Unit Card that is a named version of another Unit (Raynor's Raider of Marine) and counts as
+that Unit where a card names it. Zig: `UnitProfile.variant_of`.
+_Avoid_: subtype
+
 **Faction**:
 Terran, Zerg or Protoss. A Subfaction (e.g. Terran Armed Forces) is a card-level variant.
 _Avoid_: race (the rulebook uses "Race and Faction" only for army building), side
+
+**Faction Card**:
+The army's Subfaction card: starting Army Slots, a resource and Faction abilities. Units and
+cards may require one. Zig: `FactionCard`, id `FactionCardId`.
+_Avoid_: army card, subfaction card
+
+**Tactical Card**:
+A card bought with Vespene Gas that opens Army Slots and gives abilities and a resource.
+Zig: `TacticalCard`, id `TacticalCardId`.
+_Avoid_: building card, tech card
+
+**Creep Card**:
+A Zerg card bought with Vespene Gas that sets the Creep rules for the game. Zig: `CreepCard`.
+_Avoid_: creep upgrade
+
+**Resource (CP / BM / PE)**:
+What a Faction pays ability costs with: Terran CP, Zerg BM, Protoss PE. Exhausting a Faction or
+Tactical Card gives it. Zig: `resource`, `AbilityText.Cost`.
+_Avoid_: mana, energy
 
 **Army Slot**:
 The category a Unit fills in an army: core, elite, support, air, hero. Zig: `ArmySlot`.
@@ -86,8 +128,8 @@ Zig: `WeaponKeyword`.
 _Avoid_: tag (that is a Combat Tag), perk
 
 **Special Ability**:
-An Active, Passive or Reaction ability on a card. Behaviour is code; the card only names it.
-Zig: `AbilityId`.
+An Active, Passive or Reaction ability on a card. Behaviour is code; the card names it and prints
+its text. Zig: `AbilityId`, printed as `AbilityText`.
 _Avoid_: skill, power, spell
 
 **Reaction**:
@@ -153,24 +195,52 @@ _Avoid_: points (Minerals are the army cost), pop
 The army-building currency; a Unit's cost. Zig: `cost_minerals`.
 _Avoid_: points, cost
 
+**Vespene Gas**:
+The second army-building currency, spent only on Tactical and Creep Cards. Zig: `cost_gas`.
+_Avoid_: gas points
+
 **Victory Points (VP)**:
 Score from missions and from destroyed Supply. The higher total wins after Round 5.
 _Avoid_: score, points
 
 **Mission / Deployment Card**:
-The objective ruleset and the starting-zone layout players agree in the Draft.
+The objective ruleset and the starting-zone layout players agree in the Draft. Zig:
+`MissionCard`, `DeploymentCard`.
 _Avoid_: scenario, map (the map is the Battlefield)
 
 **Mission Marker**:
-An objective on the Battlefield whose control scores VP.
+An objective on the Battlefield whose control scores VP. It is Activated or Deactivated (two
+sides of the marker); the Mission Card says which side each starts on. Zig:
+`MissionCard.MissionMarkerState`.
 _Avoid_: objective, flag
 
+**Supply Escalation**:
+What the Supply Pool grows by at the start of each Round after the first, set by the Mission
+Card with the Starting Supply. Zig: `supply_escalation`, `starting_supply`.
+_Avoid_: supply per round, income
+
+**Game Length**:
+The Rounds a mission lasts, set by the Mission Card (usually 5). Zig: `game_length_rounds`.
+_Avoid_: turn limit
+
+**Instant Win**:
+A Mission Card's Special Winning Condition that ends the game at once when a player leads by a
+set number of VP. Zig: `MissionCard.instant_win_lead_vp`.
+_Avoid_: sudden death, mercy rule
+
 **Entry Edge**:
-The board edge a player deploys from; its Zone of Influence extends 6" from it.
+A stretch of table edge a Colour deploys from, set by the Deployment Card; its Zone of Influence
+extends 6" in from it. Zig: `DeploymentCard.EntryEdge`.
 _Avoid_: spawn, home edge
 
+**Colour (Red / Blue)**:
+The side a player picks in the Draft. It sets their Entry Edges and Mission Marker affinity
+(Markers 1 and 3 Red, 2 and 4 Blue, 5 Neutral); it is not the Seat. Zig: `PlayerColour`.
+_Avoid_: team, side
+
 **Engagement Scale**:
-Game size: Skirmish or Standard in v1 (Grand Offensive is out of scope).
+Game size, printed on Mission and Deployment Cards: Skirmish or Standard in v1 (Grand Offensive
+is out of scope). Zig: `EngagementScale`.
 _Avoid_: game size, mode
 
 **Army List**:

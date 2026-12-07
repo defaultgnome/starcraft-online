@@ -5,10 +5,14 @@ import { settings_default } from "./settings-schema";
 const day_s = 86_400;
 const now_s = Math.floor(Date.now() / 1000);
 
-export const unit_minerals: Record<wire.UnitProfileId, number> = { marine: 50, marauder: 100 };
+// ponytail: the mock prices only the Units its seed uses.
+export const unit_minerals: Partial<Record<wire.UnitProfileId, number>> = {
+  marine: 50,
+  marauder: 100,
+};
 
 export function minerals(units: wire.ListUnit[]): number {
-  return units.reduce((sum, unit) => sum + unit_minerals[unit.profile], 0);
+  return units.reduce((sum, unit) => sum + (unit_minerals[unit.profile] ?? 0), 0);
 }
 
 export function user(id: number, username: string): wire.PublicUser {

@@ -1,0 +1,26 @@
+.{
+    .id = .defiler_mound,
+    .name = "Defiler Mound",
+    .faction = .zerg,
+    .wave = 3,
+    .cost_gas = 35,
+    .unique = true,
+    .slots = .{ .elite = 1, .support = 1 },
+    .resource = 1,
+    .abilities = .{
+        .{
+            .id = .poisonous_essence,
+            .name = "Poisonous Essence",
+            .phase = .movement,
+            .kind = .active,
+            .text = "Set a Faction Indicator on the active Friendly Unit. At the end of the Assault Phase, all Biological Enemy Units Engaged with the marked Unit suffer NON-LETHAL DAMAGE (2).",
+        },
+        .{
+            .id = .tunnel_network,
+            .name = "Tunnel Network",
+            .phase = .movement,
+            .kind = .active,
+            .text = "The active, Unengaged Ground Unit is returned to Reserves instead of performing an action.",
+        },
+    },
+}

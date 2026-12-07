@@ -1,0 +1,26 @@
+.{
+    .id = .warp_gate,
+    .name = "Warp Gate",
+    .faction = .protoss,
+    .wave = 1,
+    .cost_gas = 40,
+    .unique = true,
+    .slots = .{ .core = 2 },
+    .resource = 1,
+    .abilities = .{
+        .{
+            .id = .quick_strikes,
+            .name = "Quick Strikes",
+            .phase = .combat,
+            .kind = .active,
+            .text = "The active Unit's first Close Combat Weapon used gains PRECISION (2).",
+        },
+        .{
+            .id = .warp_in,
+            .name = "Warp In",
+            .phase = .movement,
+            .kind = .active,
+            .text = "The active GROUND Unit Deploys from any table edge that is not a player's Entry Edge. This deployment must end more than 10\" away from any Enemy model. The controlling player cannot use this ability if another Friendly Ground Unit has already Deployed this Round.",
+        },
+    },
+}

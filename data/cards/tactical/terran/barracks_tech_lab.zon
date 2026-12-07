@@ -1,0 +1,26 @@
+.{
+    .id = .barracks_tech_lab,
+    .name = "Barracks (Tech Lab)",
+    .faction = .terran,
+    .wave = 1,
+    .cost_gas = 40, // rulebook 12.11: 45
+    .unique = true,
+    .slots = .{ .core = 1, .elite = 1 },
+    .resource = 2,
+    .abilities = .{
+        .{
+            .id = .go_go_go,
+            .name = "Go! Go! Go!",
+            .phase = .movement,
+            .kind = .active,
+            .text = "The active Biological Unit performs a 2\" Move action. This does not count towards its action limit.",
+        },
+        .{
+            .id = .lets_have_a_blast,
+            .name = "Let's Have a Blast!",
+            .phase = .assault,
+            .kind = .active,
+            .text = "The active Biological Unit's first Ranged Weapon used gains ANTI-EVADE (1).",
+        },
+    },
+}

@@ -1,0 +1,80 @@
+.{
+    .id = .swarmling,
+    .name = "Swarmling",
+    .faction = .zerg,
+    .wave = 1,
+    .slot = .core,
+    .variant_of = .zergling,
+    .speed_inches = 4,
+    .speed_alone_inches = 8,
+    .armour = 6,
+    .evade = 5,
+    .hit_points = 1,
+    .size = 1,
+    .base_diameter_mm = 25, // placeholder value, unverified
+    .composition = .{
+        .{ .models = 18, .cost_minerals = 210 }, // rulebook 12.10: 260
+    },
+    .supply = .{
+        .{ .models_min = 1, .supply = 0 },
+        .{ .models_min = 7, .supply = 1 },
+    },
+    .combat_tags = .{ .biological, .light, .ground },
+    .weapons = .{
+        .{
+            .name = "Claws",
+            .phase = .combat,
+            .range = .engagement,
+            .target = .ground,
+            .rate_of_attack = .{ .dice = 2 },
+            .hit = 5,
+            .damage = 1,
+        },
+    },
+    .abilities = .{
+        .{
+            .id = .squadron,
+            .name = "Squadron",
+            .phase = .any,
+            .kind = .passive,
+            .text = "This Unit's Horizontal Coherency is 4\".",
+        },
+        .{
+            .id = .zergling_reconstitution,
+            .name = "Zergling Reconstitution",
+            .phase = .movement,
+            .kind = .active,
+            .cost = .{ .amount = 1 },
+            .text = "Resolve the RESPAWN (2) effect, or RESPAWN (3) if the Unit is ON CREEP.",
+        },
+        .{
+            .id = .metabolic_boost,
+            .name = "Metabolic Boost",
+            .phase = .assault,
+            .kind = .active,
+            .cost = .{ .amount = 1 },
+            .text = "When determining Charge Distance for this Unit, roll 2D6 instead of D6 and use the higher result to add to the Unit's Speed characteristic.",
+        },
+        .{
+            .id = .devastating_charge,
+            .name = "Devastating Charge",
+            .phase = .assault,
+            .kind = .passive,
+            .text = "Immediately after this Unit completes a successful Charge, resolve the IMPACT (1) 5+ effect.",
+        },
+    },
+    .upgrades = .{
+        .{
+            .id = .burrow_ambush,
+            .name = "Burrow Ambush",
+            .cost_minerals = .{20},
+            .ability = .{
+                .id = .burrow_ambush,
+                .name = "Burrow Ambush",
+                .phase = .movement,
+                .kind = .passive,
+                .text = "When this Unit is nominated to deploy from the Reserves, it may resolve the PLACE (18) effect from the controlling player's Entry Edge. No model may be set Within 10\" of any Enemy model. This Unit's Activation ends.",
+            },
+        },
+    },
+}

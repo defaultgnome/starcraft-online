@@ -1,0 +1,76 @@
+//! Zerg abilities, one declaration per `AbilityId`.
+//! Every resolve is a stub with no effect yet.
+
+const Ability = @import("../abilities.zig").Ability;
+
+pub const adrenal_glands: Ability = .{ .kind = .passive, .resolve = stub };
+pub const adrenal_overload: Ability = .{ .kind = .active, .resolve = stub };
+pub const ancillary_carapace: Ability = .{ .kind = .passive, .resolve = stub };
+pub const biological_structure: Ability = .{ .kind = .passive, .resolve = stub };
+pub const bloated_bile_ducts: Ability = .{ .kind = .passive, .resolve = stub };
+pub const bombard: Ability = .{ .kind = .active, .resolve = stub };
+pub const brood_instinct: Ability = .{ .kind = .reaction, .resolve = stub };
+pub const broodmother: Ability = .{ .kind = .active, .resolve = stub };
+pub const burrow: Ability = .{ .kind = .active, .resolve = stub };
+pub const burrow_ambush: Ability = .{ .kind = .passive, .resolve = stub };
+pub const carapace: Ability = .{ .kind = .reaction, .resolve = stub };
+pub const consume: Ability = .{ .kind = .passive, .resolve = stub };
+pub const corrosive_bile: Ability = .{ .kind = .active, .resolve = stub };
+pub const creep_removal: Ability = .{ .kind = .passive, .resolve = stub };
+pub const creep_speed: Ability = .{ .kind = .passive, .resolve = stub };
+pub const creep_spread: Ability = .{ .kind = .active, .resolve = stub };
+pub const crushing_grip: Ability = .{ .kind = .active, .resolve = stub };
+pub const dark_swarm: Ability = .{ .kind = .reaction, .resolve = stub };
+pub const debilitating_claws: Ability = .{ .kind = .passive, .resolve = stub };
+pub const debilitating_saliva: Ability = .{ .kind = .reaction, .resolve = stub };
+pub const deep_tunnel: Ability = .{ .kind = .active, .resolve = stub };
+pub const domineering_presence: Ability = .{ .kind = .active, .resolve = stub };
+pub const excrete_creep: Ability = .{ .kind = .active, .resolve = stub };
+pub const extended_claws: Ability = .{ .kind = .active, .resolve = stub };
+pub const feral_rage: Ability = .{ .kind = .active, .resolve = stub };
+pub const gestate_dark_swarm: Ability = .{ .kind = .active, .resolve = stub };
+pub const glial_reconstitution: Ability = .{ .kind = .active, .resolve = stub };
+pub const grooved_spines: Ability = .{ .kind = .passive, .resolve = stub };
+pub const hydriodic_bile: Ability = .{ .kind = .passive, .resolve = stub };
+pub const infested_drop: Ability = .{ .kind = .passive, .resolve = stub };
+pub const instinctive_reaction: Ability = .{ .kind = .reaction, .resolve = stub };
+pub const leap: Ability = .{ .kind = .active, .resolve = stub };
+pub const leaping_strike: Ability = .{ .kind = .active, .resolve = stub };
+pub const lie_in_wait: Ability = .{ .kind = .active, .resolve = stub };
+pub const living_glob_of_tissue: Ability = .{ .kind = .passive, .resolve = stub };
+pub const lunge: Ability = .{ .kind = .reaction, .resolve = stub };
+pub const lurking: Ability = .{ .kind = .passive, .resolve = stub };
+pub const malevolent_matriarch: Ability = .{ .kind = .passive, .resolve = stub };
+pub const metabolic_boost: Ability = .{ .kind = .active, .resolve = stub };
+pub const missile_attacks: Ability = .{ .kind = .active, .resolve = stub };
+pub const mutating_carapace: Ability = .{ .kind = .active, .resolve = stub };
+pub const nasty_surprise: Ability = .{ .kind = .active, .resolve = stub };
+pub const omega_network: Ability = .{ .kind = .active, .resolve = stub };
+pub const oversight_mode: Ability = .{ .kind = .active, .resolve = stub };
+pub const plague: Ability = .{ .kind = .active, .resolve = stub };
+pub const pneumatized_carapace: Ability = .{ .kind = .reaction, .resolve = stub };
+pub const poisonous_essence: Ability = .{ .kind = .active, .resolve = stub };
+pub const potent_bile: Ability = .{ .kind = .passive, .resolve = stub };
+pub const predation: Ability = .{ .kind = .active, .resolve = stub };
+pub const psionic_link: Ability = .{ .kind = .passive, .resolve = stub };
+pub const rapid_burrowing: Ability = .{ .kind = .active, .resolve = stub };
+pub const raptor_strain: Ability = .{ .kind = .passive, .resolve = stub };
+pub const ravager_morph: Ability = .{ .kind = .active, .resolve = stub };
+pub const reactive_tissue: Ability = .{ .kind = .passive, .resolve = stub };
+pub const regeneration: Ability = .{ .kind = .passive, .resolve = stub };
+pub const roachling_infestation: Ability = .{ .kind = .active, .resolve = stub };
+pub const scourge_queen: Ability = .{ .kind = .active, .resolve = stub };
+pub const source_of_creep: Ability = .{ .kind = .passive, .resolve = stub };
+pub const spawn_creep_tumor: Ability = .{ .kind = .active, .resolve = stub };
+pub const spawn_larva: Ability = .{ .kind = .active, .resolve = stub };
+pub const speed_on_creep: Ability = .{ .kind = .passive, .resolve = stub };
+pub const timing_push: Ability = .{ .kind = .active, .resolve = stub };
+pub const transfusion: Ability = .{ .kind = .reaction, .resolve = stub };
+pub const tunnel_network: Ability = .{ .kind = .active, .resolve = stub };
+pub const tunneling_claws: Ability = .{ .kind = .passive, .resolve = stub };
+pub const ventral_sacs: Ability = .{ .kind = .active, .resolve = stub };
+pub const wild_mutation: Ability = .{ .kind = .active, .resolve = stub };
+pub const zerg_creep: Ability = .{ .kind = .passive, .resolve = stub };
+pub const zergling_reconstitution: Ability = .{ .kind = .active, .resolve = stub };
+
+fn stub() void {}

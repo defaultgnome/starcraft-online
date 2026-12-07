@@ -1,0 +1,90 @@
+.{
+    .id = .stalker,
+    .name = "Stalker",
+    .faction = .protoss,
+    .wave = 1,
+    .slot = .elite,
+    .speed_inches = 4,
+    .speed_alone_inches = 8,
+    .armour = 4,
+    .evade = 6,
+    .hit_points = 6,
+    .shield = 3,
+    .size = 3,
+    .base_diameter_mm = 50, // placeholder value, unverified
+    .composition = .{
+        .{ .models = 1, .cost_minerals = 160 }, // rulebook 12.10: 170
+        .{ .models = 2, .cost_minerals = 270 },
+    },
+    .supply = .{
+        .{ .models_min = 1, .supply = 1 },
+        .{ .models_min = 2, .supply = 2 },
+    },
+    .combat_tags = .{ .armoured, .mechanical, .ground },
+    .weapons = .{
+        .{
+            .name = "Particle Disruptors",
+            .phase = .assault,
+            .range = .{ .inches = 12 },
+            .target = .all,
+            .rate_of_attack = .{ .dice = 4 },
+            .hit = 3,
+            .surge_tags = .{.armoured},
+            .surge_dice = .d3,
+            .damage = 2,
+        },
+        .{
+            .name = "Stomp",
+            .phase = .combat,
+            .range = .engagement,
+            .target = .ground,
+            .rate_of_attack = .{ .dice = 2 },
+            .hit = 5,
+            .damage = 1,
+        },
+    },
+    .abilities = .{
+        .{
+            .id = .squadron,
+            .name = "Squadron",
+            .phase = .any,
+            .kind = .passive,
+            .text = "This Unit's Horizontal Coherency is 4\".",
+        },
+        .{
+            .id = .blink,
+            .name = "Blink",
+            .phase = .movement,
+            .kind = .active,
+            .cost = .{ .amount = 1 },
+            .text = "Resolve the PLACE (6) effect. Models set by this effect cannot be set up Within the Engagement Range of any Enemy Unit.",
+        },
+    },
+    .upgrades = .{
+        .{
+            .id = .fury_of_the_nerazim,
+            .name = "Fury of the Nerazim",
+            .cost_minerals = .{ 20, 30 },
+            .ability = .{
+                .id = .fury_of_the_nerazim,
+                .name = "Fury of the Nerazim",
+                .phase = .assault,
+                .kind = .passive,
+                .text = "When this Unit attacks an Enemy Unit that has already been Activated during this Phase, its Particle Disruptors gain INSTANT for that attack.",
+            },
+        },
+        .{
+            .id = .path_of_shadows,
+            .name = "Path of Shadows",
+            .cost_minerals = .{ 20, 40 },
+            .ability = .{
+                .id = .path_of_shadows,
+                .name = "Path of Shadows",
+                .phase = .any,
+                .kind = .active,
+                .cost = .{ .amount = 1 },
+                .text = "This Unit gains HIDDEN Status until it performs another action.",
+            },
+        },
+    },
+}

@@ -46,11 +46,14 @@ width_sources() {
     grep -v -e '^web/src/gen/' -e '^web/src/styles/'
 }
 
+# Card text in ZON is exempt: ZON has no string concatenation, and a multiline literal would put
+# line breaks into the text players read.
 line_width() {
   # shellcheck disable=SC2046
-  over=$(awk -v max="$line_columns_max" \
-    'length($0) > max && !/^ *\.url = "/ { print FILENAME ":" FNR ": " length($0) " columns" }' \
-    $(width_sources))
+  over=$(awk -v max="$line_columns_max" '
+    FILENAME ~ /\.zon$/ && /^ *\.([a-z_]+_)?text = "/ { next }
+    /^ *\.url = "/ { next }
+    length($0) > max { print FILENAME ":" FNR ": " length($0) " columns" }' $(width_sources))
   [ -z "$over" ] || { printf '%s\n' "$over" >&2; fail "lines over $line_columns_max columns"; }
 }
 

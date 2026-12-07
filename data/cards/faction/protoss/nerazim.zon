@@ -1,0 +1,24 @@
+.{
+    .id = .nerazim,
+    .name = "Nerazim",
+    .faction = .protoss,
+    .wave = 2,
+    .slots = .{ .core = 2, .elite = 3, .hero = 1 },
+    .resource = 1,
+    .abilities = .{
+        .{
+            .id = .might_of_the_nerazim,
+            .name = "Might of the Nerazim",
+            .phase = .any,
+            .kind = .reaction,
+            .text = "If a Friendly Unit loses the HIDDEN Status, it gains BUFF Speed (2) and its first Weapon used gains CRITICAL HIT (2).",
+        },
+        .{
+            .id = .darkness_descends,
+            .name = "Darkness Descends",
+            .phase = .movement,
+            .kind = .active,
+            .text = "The active Biological Unit gains the HIDDEN Status until the End of the Round.",
+        },
+    },
+}

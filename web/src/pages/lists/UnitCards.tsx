@@ -3,7 +3,7 @@ import type { UnitProfile } from "../../gen/data";
 import { Button } from "../../ui/Button";
 import { Panel } from "../../ui/Panel";
 import { EmptyState } from "../../ui/states";
-import { units_max } from "./list-math";
+import { option, units_max } from "./list-math";
 
 /** The Unit Cards of the faction. `full` is how many Units the list already holds. */
 export function UnitCards(props: {
@@ -23,11 +23,11 @@ export function UnitCards(props: {
               <div class="flex min-w-0 flex-1 flex-col leading-tight">
                 <span class="rt text-base">{profile.name}</span>
                 <span class="tl text-[13px]">
-                  <span class="capitalize">{profile.slot}</span> · {profile.models_min}–
-                  {profile.models_max} models
+                  <span class="capitalize">{profile.slot}</span> ·{" "}
+                  {profile.composition.map((each) => each.models).join(" or ")} models
                 </span>
               </div>
-              <span class="num text-sm">{profile.cost_minerals}</span>
+              <span class="num text-sm">{option(profile, 0).cost_minerals}</span>
               <Button small disabled={props.full >= units_max} onClick={() => props.onAdd(profile)}>
                 Add
               </Button>

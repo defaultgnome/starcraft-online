@@ -1,0 +1,26 @@
+.{
+    .id = .warp_prism,
+    .name = "Warp Prism",
+    .faction = .protoss,
+    .wave = 1,
+    .cost_gas = 35,
+    .unique = true,
+    .slots = .{ .core = 2 },
+    .resource = 1,
+    .abilities = .{
+        .{
+            .id = .phase,
+            .name = "Phase",
+            .phase = .movement,
+            .kind = .active,
+            .text = "The active Unit resolves the PLACE (3) effect.",
+        },
+        .{
+            .id = .warp_conduit,
+            .name = "Warp Conduit",
+            .phase = .movement,
+            .kind = .active,
+            .text = "Set a Faction Indicator anywhere on the battlefield more than 10\" away from any Enemy model. At the End of the Round, you may Deploy one Ground unit from Reserves in base-to-base Contact with this Faction Indicator.",
+        },
+    },
+}

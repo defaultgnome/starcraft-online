@@ -1,0 +1,18 @@
+.{
+    .id = .factory,
+    .name = "Factory",
+    .faction = .terran,
+    .wave = 1,
+    .cost_gas = 35,
+    .slots = .{ .elite = 2 },
+    .resource = 1,
+    .abilities = .{
+        .{
+            .id = .field_repair,
+            .name = "Field Repair",
+            .phase = .movement,
+            .kind = .active,
+            .text = "The active Mechanical Unit resolves the HEAL (2) effect.",
+        },
+    },
+}

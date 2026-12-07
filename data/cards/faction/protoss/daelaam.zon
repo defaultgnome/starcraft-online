@@ -1,0 +1,24 @@
+.{
+    .id = .daelaam,
+    .name = "Daelaam",
+    .faction = .protoss,
+    .wave = 1,
+    .slots = .{ .core = 3, .elite = 1, .support = 1, .air = 1 },
+    .resource = 1,
+    .abilities = .{
+        .{
+            .id = .mass_recall,
+            .name = "Mass Recall",
+            .phase = .movement,
+            .kind = .active,
+            .text = "Once per Game. Set a Faction Indicator anywhere on the battlefield. All Friendly Protoss Units Within 6\" of this Faction Indicator are removed from the battlefield and returned to Reserves.",
+        },
+        .{
+            .id = .daeuhl,
+            .name = "Dae'uhl",
+            .phase = .any,
+            .kind = .reaction,
+            .text = "When a Friendly Unit receives Damage, reduce the Total Damage by 2 (to a minimum of 1).",
+        },
+    },
+}

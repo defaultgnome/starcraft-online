@@ -11,7 +11,7 @@ import { Dialog } from "../../ui/Dialog";
 import { Panel } from "../../ui/Panel";
 import { TextField } from "../../ui/TextField";
 import { faction_labels, scale_labels } from "./labels";
-import { clampModels, listProblem, totals } from "./list-math";
+import { listProblem, option, totals } from "./list-math";
 import { UnitCards } from "./UnitCards";
 import { Units } from "./Units";
 import { useUnsavedGuard } from "./useUnsavedGuard";
@@ -59,7 +59,7 @@ export function Editor(props: { list: ArmyList | undefined; profiles: UnitProfil
     else edit({ faction: value });
   };
   const add = (profile: UnitProfile) => {
-    const unit = { profile: profile.id, models: clampModels(profile, 0) };
+    const unit = { profile: profile.id, models: option(profile, 0).models };
     edit({ units: [...draft().units, unit] });
   };
 

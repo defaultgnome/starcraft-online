@@ -1,0 +1,29 @@
+.{
+    .id = .accelerating_creep,
+    .name = "Accelerating Creep",
+    .cost_gas = 0,
+    .unique = true,
+    .abilities = .{
+        .{
+            .id = .speed_on_creep,
+            .name = "Speed on Creep",
+            .phase = .any,
+            .kind = .passive,
+            .text = "If the active Friendly Zerg Unit is ON CREEP, increase its Speed characteristic by 1.",
+        },
+        .{
+            .id = .living_glob_of_tissue,
+            .name = "Living Glob of Tissue",
+            .phase = .any,
+            .kind = .passive,
+            .text = "Creep Tumor tokens have STAY IN PLAY and DISPLACEMENT.",
+        },
+        .{
+            .id = .creep_removal,
+            .name = "Creep Removal",
+            .phase = .any,
+            .kind = .passive,
+            .text = "If an Enemy Unit ends a Move, Deploy, Run, Charge or Disengage action Within 1\" of a Friendly Creep Tumor token, remove that token from the battlefield.",
+        },
+    },
+}

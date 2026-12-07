@@ -108,15 +108,15 @@ function profileOf(content: ContentData, unit: Unit): UnitProfile {
 
 // A Unit in Reserves lists no Models: it shows at full strength. A deployed Unit with none is
 // destroyed (the engine does not yet apply Model removal). The view carries neither the List's
-// size nor its upgrades: full strength is the profile's.
+// size nor its upgrades: full strength is the profile's largest Composition Option.
 function unitModel(unit: Unit, profile: UnitProfile, triggered: boolean): UnitModel {
   const in_reserves = !unit.deployed && unit.models.length === 0;
-  const alive = in_reserves ? profile.models_max : unit.models.length;
+  const alive = in_reserves ? largest(profile).models : unit.models.length;
   return {
     id: unit.id,
     name: profile.name,
     models_alive: alive,
-    models_max: profile.models_max,
+    models_max: largest(profile).models,
     supply: supplyOf(profile, alive),
     upgrades: [],
     state: alive === 0 ? "off" : triggered ? "active" : "normal",
@@ -128,13 +128,15 @@ function cardModel(profile: UnitProfile): CardModel {
   return {
     id: profile.id,
     name: profile.name,
-    worth: profile.cost_minerals,
-    abilities: profile.abilities.map(words),
+    worth: largest(profile).cost_minerals,
+    abilities: profile.abilities.map((ability) => ability.name),
     status: "ready",
   };
 }
 
-function words(id: string): string {
-  const spaced = id.replaceAll("_", " ");
-  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
+// ponytail: the view does not carry the List's Composition Option, so the largest stands in.
+function largest(profile: UnitProfile) {
+  const option = profile.composition.at(-1);
+  if (!option) throw new Error(`${profile.name} has no Composition Option.`);
+  return option;
 }

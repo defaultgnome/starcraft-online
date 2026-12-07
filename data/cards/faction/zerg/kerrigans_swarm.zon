@@ -1,0 +1,31 @@
+.{
+    .id = .kerrigans_swarm,
+    .name = "Kerrigan's Swarm",
+    .faction = .zerg,
+    .wave = 1,
+    .slots = .{ .core = 3, .elite = 2, .hero = 1 },
+    .resource = 1,
+    .abilities = .{
+        .{
+            .id = .zerg_creep,
+            .name = "Zerg Creep",
+            .phase = .any,
+            .kind = .passive,
+            .text = "During Army Building, select exactly one Creep Card and add it to their Army List, paying its listed cost (if any).",
+        },
+        .{
+            .id = .omega_network,
+            .name = "Omega Network",
+            .phase = .movement,
+            .kind = .active,
+            .text = "If there is no Friendly Omega Worm on the battlefield, set a Friendly Omega Worm Unit anywhere on GROUND LEVEL of the battlefield, more than 10\" away from any Enemy model. This Round, the Omega Worm is not eligible to use its Special Abilities (excluding Structure).",
+        },
+        .{
+            .id = .wild_mutation,
+            .name = "Wild Mutation",
+            .phase = .any,
+            .kind = .active,
+            .text = "If the active unit is ON CREEP, the unit gains BUFF Speed (1) and its first used Weapon gains PRECISION (1).",
+        },
+    },
+}

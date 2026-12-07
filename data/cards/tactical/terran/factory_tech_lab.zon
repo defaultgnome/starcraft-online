@@ -1,0 +1,26 @@
+.{
+    .id = .factory_tech_lab,
+    .name = "Factory (Tech Lab)",
+    .faction = .terran,
+    .wave = 2,
+    .cost_gas = 40,
+    .unique = true,
+    .slots = .{ .elite = 2 },
+    .resource = 1,
+    .abilities = .{
+        .{
+            .id = .pound_em_flat,
+            .name = "Pound 'Em Flat!",
+            .phase = .assault,
+            .kind = .active,
+            .text = "If the active Mechanical Unit has the Stationary Status, its first Ranged Weapon used gains PRECISION (2).",
+        },
+        .{
+            .id = .field_repair,
+            .name = "Field Repair",
+            .phase = .movement,
+            .kind = .active,
+            .text = "The active Mechanical Unit resolves the HEAL (2) effect.",
+        },
+    },
+}

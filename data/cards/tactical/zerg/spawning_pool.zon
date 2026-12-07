@@ -1,0 +1,18 @@
+.{
+    .id = .spawning_pool,
+    .name = "Spawning Pool",
+    .faction = .zerg,
+    .wave = 1,
+    .cost_gas = 25,
+    .slots = .{ .core = 1 },
+    .resource = 1,
+    .abilities = .{
+        .{
+            .id = .feral_rage,
+            .name = "Feral Rage",
+            .phase = .combat,
+            .kind = .active,
+            .text = "The active Unit's first Close Combat Weapon used gains PRECISION (2).",
+        },
+    },
+}

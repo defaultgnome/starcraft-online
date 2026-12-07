@@ -1,0 +1,31 @@
+.{
+    .id = .zagaras_swarm,
+    .name = "Zagara's Swarm",
+    .faction = .zerg,
+    .wave = 3,
+    .slots = .{ .core = 4, .support = 1, .hero = 1 },
+    .resource = 1,
+    .abilities = .{
+        .{
+            .id = .zerg_creep,
+            .name = "Zerg Creep",
+            .phase = .any,
+            .kind = .passive,
+            .text = "During Army Building, select exactly one Creep Card and add it to their Army List, paying its listed cost (if any).",
+        },
+        .{
+            .id = .scourge_queen,
+            .name = "Scourge Queen",
+            .phase = .combat,
+            .kind = .active,
+            .text = "If the active Unit contains more models than the combined number of models in all Engaged Enemy Units, its Close Combat Weapons gain INSTANT and PRECISION (4).",
+        },
+        .{
+            .id = .instinctive_reaction,
+            .name = "Instinctive Reaction",
+            .phase = .any,
+            .kind = .reaction,
+            .text = "Use when an Enemy Unit declares a Close Combat Attack against a Friendly Unit. That Friendly Unit becomes eligible to make an Evade Roll against that attack.",
+        },
+    },
+}

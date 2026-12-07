@@ -1,0 +1,25 @@
+.{
+    .id = .engineering_bay,
+    .name = "Engineering Bay",
+    .faction = .terran,
+    .wave = 1,
+    .cost_gas = 25,
+    .slots = .{ .core = 1 },
+    .resource = 1,
+    .abilities = .{
+        .{
+            .id = .infantry_weapons,
+            .name = "Infantry Weapons",
+            .phase = .assault,
+            .kind = .active,
+            .text = "The active Biological Unit's first Ranged Weapon used gains CRITICAL HIT (1).",
+        },
+        .{
+            .id = .infantry_armor,
+            .name = "Infantry Armor",
+            .phase = .any,
+            .kind = .reaction,
+            .text = "Use before a Friendly Biological Unit makes an Armour Roll. That Unit gains TOUGH (1) for this roll.",
+        },
+    },
+}

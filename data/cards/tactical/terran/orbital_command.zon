@@ -1,0 +1,26 @@
+.{
+    .id = .orbital_command,
+    .name = "Orbital Command",
+    .faction = .terran,
+    .wave = 1,
+    .cost_gas = 25,
+    .unique = true,
+    .slots = .{ .core = 1 },
+    .resource = 1,
+    .abilities = .{
+        .{
+            .id = .comsat_station,
+            .name = "ComSat Station",
+            .phase = .movement,
+            .kind = .active,
+            .text = "Select one table edge that is not a player's Entry Edge. Until the End of the Round, Enemy Units cannot Deploy from that edge.",
+        },
+        .{
+            .id = .scanner_sweep,
+            .name = "Scanner Sweep",
+            .phase = .movement,
+            .kind = .active,
+            .text = "Set a Faction Indicator anywhere on the battlefield. While Enemy Units are Within 6\" of this Faction Indicator, they lose HIDDEN Status.",
+        },
+    },
+}
