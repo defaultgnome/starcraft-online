@@ -38,6 +38,8 @@ pub const Question = union(enum) {
     may_target: TargetRule,
     /// Other Units range and line of sight may be measured from (Coordinated Strike).
     range_origin: RangeOrigin,
+    /// What the defender brings against an attack's dice.
+    defence: Defence,
 };
 
 /// The changes to one Characteristic. Positive is better for its Unit, so a bonus lowers a
@@ -137,6 +139,25 @@ pub const RangeOrigin = struct {
         if (origin.spotter_count == spotter_count_max) return;
         origin.spotters_held[origin.spotter_count] = .{ .unit = unit, .distance = distance };
         origin.spotter_count += 1;
+    }
+};
+
+pub const Defence = struct {
+    defender: ids.UnitId,
+    attacker: ids.UnitId,
+    /// TOUGH (X): failed Armour Rolls turned into successes.
+    tough: u8 = 0,
+    /// DODGE (X): fewer dice moved past the Armour Roll.
+    dodge: u8 = 0,
+    /// Added to the attacker's Attack Dice (Guardian Shield).
+    attack_dice: i8 = 0,
+
+    pub fn addTough(defence: *Defence, amount: u8) void {
+        defence.tough = @max(defence.tough, amount);
+    }
+
+    pub fn addDodge(defence: *Defence, amount: u8) void {
+        defence.dodge = @max(defence.dodge, amount);
     }
 };
 
