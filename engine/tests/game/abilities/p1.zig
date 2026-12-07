@@ -163,12 +163,12 @@ test "Fury Unyielding: CRITICAL HIT (1) when both are within 3 inches of one mar
     // A second marker the far Marine alone is near.
     s.state.public.markers[1].position = at(2600, 1000);
     const gun = "Left Photon Disruptor";
-    const crit = .critical_hit;
-    try expectEqual(1, valueOf(try keywordsOf(&s, immortal, gun, contesting), crit));
-    try expectEqual(null, valueOf(try keywordsOf(&s, immortal, gun, outside), crit));
-    try expectEqual(null, valueOf(try keywordsOf(&s, immortal, "Stomp", contesting), crit));
+    const critical = .critical_hit;
+    try expectEqual(1, valueOf(try keywordsOf(&s, immortal, gun, contesting), critical));
+    try expectEqual(null, valueOf(try keywordsOf(&s, immortal, gun, outside), critical));
+    try expectEqual(null, valueOf(try keywordsOf(&s, immortal, "Stomp", contesting), critical));
     s.state.public.markers[0].on_battlefield = false;
-    try expectEqual(null, valueOf(try keywordsOf(&s, immortal, gun, contesting), crit));
+    try expectEqual(null, valueOf(try keywordsOf(&s, immortal, gun, contesting), critical));
 }
 
 test "We Stand as One: PRECISION (2) against an enemy a friend is also Engaged with" {
@@ -210,6 +210,19 @@ test "Sentenced to Death: Zeratul's close combat gains CRITICAL HIT (2) on the c
     try expect(checked > 0);
 }
 
+test "Sentenced to Death is refused on a HIDDEN enemy beyond 4 inches" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const zeratul = try put(&s, 0, .zeratul, &.{}, &.{at(1000, 1000)});
+    const hidden = try put(&s, 1, .marine, &.{}, &.{at(2000, 1000)});
+    try s.apply(.{ .status_changed = .{ .unit = hidden, .status = .hidden, .on = true } });
+    s.state.public.players[0].cards = protoss_cards;
+    try turn(&s, .movement, 0);
+
+    const refused = try use(&s, zeratul, .sentenced_to_death, &.{.{ .unit = hidden }});
+    try expectEqual(.target_not_visible, refused.rejected);
+}
+
 test "Shadow Strike: every Engaged enemy suffers HITS 4 (1)" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
@@ -225,6 +238,21 @@ test "Shadow Strike: every Engaged enemy suffers HITS 4 (1)" {
     try expectEqual(4, s.state.public.findUnit(left).?.damage);
     try expectEqual(4, s.state.public.findUnit(right).?.damage);
     try expectEqual(0, s.state.public.findUnit(clear).?.damage);
+}
+
+test "Shadow Strike is refused with no enemy Engaged" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const zeratul = try put(&s, 0, .zeratul, &.{}, &.{at(1000, 1000)});
+    _ = try put(&s, 1, .marauder, &.{}, &.{at(2000, 1000)});
+    s.state.public.players[0].cards = protoss_cards;
+    // As after an attack that left nothing Engaged: an unengaged Unit cannot even activate.
+    try s.phase(1, .combat);
+    try s.apply(.{ .unit_activated = .{ .unit = zeratul } });
+    try s.decide(.{ .unit_turn = .{ .player = 0, .unit = zeratul, .stage = .after_action } });
+
+    const refused = try use(&s, zeratul, .shadow_strike, &.{});
+    try expectEqual(.target_illegal, refused.rejected);
 }
 
 test "Zealous Charge: the active Unit gains BUFF Speed (2)" {
@@ -349,4 +377,18 @@ test "Dae'uhl leaves a Total Damage of at least 1" {
     try shot.fire();
     _ = try shot.s.command(0, .{ .react = .{ .unit = Shot.zealot, .ability = .daeuhl } });
     try expectEqual(1, shot.damage());
+}
+
+test "Dae'uhl counts the Damage Marker already on the Unit in the Total Damage" {
+    var shot = try Shot.init(.marine);
+    defer shot.s.deinit();
+    try shot.s.apply(.{ .damage_added = .{
+        .unit = Shot.zealot,
+        .amount = 2,
+        .non_lethal = true,
+    } });
+    try shot.fire();
+    _ = try shot.s.command(0, .{ .react = .{ .unit = Shot.zealot, .ability = .daeuhl } });
+    // 2 on the Marker and 2 from the shot, less the full 2.
+    try expectEqual(2, shot.damage());
 }
