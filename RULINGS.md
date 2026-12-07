@@ -327,6 +327,9 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
 - R-137: Do Summoned Units count against a wipeout (8.9.3) in the final Round? → Yes, on the
   battlefield or in Reserves: a wipeout is not the Final Score, which alone leaves them out
   (9.1.9), so they give no VP as Units still in Reserves. (since v2026_12)
-- R-138: Over what is Corvid Reactor's "first Special Ability" counted? → Each Game Round. The
+- R-139: Over what is Corvid Reactor's "first Special Ability" counted? → Each Game Round. The
   first ability the Raven resolves in the Round spends it, whatever that ability is aimed at
   (R-132). (since v2026_12)
+- R-140: Does Operational Efficiency's "may" ask the player? → No: a card is always readied, as
+  readying costs nothing. Only which card is a Choice, when several are eligible (R-122).
+  (since v2026_12)

@@ -24,7 +24,7 @@ const orders_distance = 800;
 const phase_reactor_distance = 600;
 const ready_for_pickup_distance = 1200;
 const scanner_sweep_distance = 600;
-const seeker_select_distance = 1200;
+const missile_distance = 1200;
 const seeker_strike_distance = 800;
 
 /// Seeker Missile: HITS 4 (2).
@@ -73,11 +73,13 @@ pub const phase_reactor_suit: Ability = .{
     .kind = .active,
     .open_aim = true,
     .takes_path = true,
+    .gate = unengagedGate,
     .check = phaseReactorCheck,
     .resolve = phaseReactorResolve,
 };
 pub const ready_for_pickup: Ability = .{
     .kind = .active,
+    .gate = actionGate,
     .check = pickupCheck,
     .resolve = pickupResolve,
     .takes_path = true,
@@ -158,7 +160,7 @@ fn advancedTrainingAnswer(
     asked.reduction += 1;
 }
 
-/// R-138: the first Special Ability of the Round spends it, whatever it is aimed at.
+/// R-139: the first Special Ability of the Round spends it, whatever it is aimed at.
 fn corvidAnswer(reader: *const Reader, holder: abilities.Holder, question: *Question) void {
     if (holder != .owner or question.* != .ability_cost) return;
     // A Unit's upgrade: no card prints it.
@@ -167,20 +169,29 @@ fn corvidAnswer(reader: *const Reader, holder: abilities.Holder, question: *Ques
     if (asked.unit != raven) return;
     if (reader.findEffect(raven, .corvid_reactor) != null) return;
     asked.spend(.{ .source = .corvid_reactor, .lasts = .end_of_round });
-    const targets = asked.targets orelse {
-        // Not aimed yet: only an ability that selects an Enemy Unit could earn it.
-        const selects = asked.ability == .anti_armour_missile or asked.ability == .seeker_missile;
-        if (selects) asked.reduction += 1;
-        return;
-    };
     // R-120: closest by edge distance from any Raven Model, and every Unit that ties.
     const closest = reader.closestEnemies(raven);
+    const targets = asked.targets orelse {
+        // Not aimed yet: listed at the lower price only if a missile could select one of them.
+        const missile = asked.ability == .anti_armour_missile or asked.ability == .seeker_missile;
+        if (missile and anySelectable(reader, raven, closest)) asked.reduction += 1;
+        return;
+    };
     for (targets) |target| {
         if (target != .unit) continue;
         if (std.mem.findScalar(ids.UnitId, closest, target.unit) == null) continue;
         asked.reduction += 1;
         return;
     }
+}
+
+/// Whether the Raven's missiles, which share a range, could select one of `enemies`.
+fn anySelectable(reader: *const Reader, raven: ids.UnitId, enemies: []const ids.UnitId) bool {
+    for (enemies) |enemy| {
+        const owner: @import("../../command.zig").AbilityOwner = .{ .unit = raven };
+        if (reader.targetRefusal(owner, enemy, missile_distance, .{}) == null) return true;
+    }
+    return false;
 }
 
 fn freedomFightersAnswer(
@@ -217,6 +228,7 @@ fn efficiencyOn(ctx: *Ctx, occasion: abilities.Occasion) Exec.Error!void {
     var count: u8 = 0;
     while (readiable(&ctx.reader, occasion.player, count) != null) count += 1;
     if (count == 0) return;
+    // R-140: the "may" is always taken.
     if (count == 1) return readyNth(ctx, occasion.player, 0);
     // R-122
     try ctx.choose(.{ .player = occasion.player, .option_count = count, .default = 0 });
@@ -286,6 +298,10 @@ fn ordersResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
 
 fn phaseReactorCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     if (use.targets.len != 0 or use.path == null) return .target_illegal;
+    return unengagedGate(reader, use);
+}
+
+fn unengagedGate(reader: *const Reader, use: abilities.Use) ?Rejection {
     return if (reader.engaged(use.acting_unit.?)) .target_illegal else null;
 }
 
@@ -295,9 +311,15 @@ fn phaseReactorResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
 }
 
 fn pickupCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (activation.actionTaken(reader.view, use.acting_unit.?)) return .not_eligible_now;
+    if (actionGate(reader, use)) |why| return why;
     if (use.targets.len != 0 or use.path == null) return .target_illegal;
     return null;
+}
+
+/// "Instead of performing an action" (R-101).
+fn actionGate(reader: *const Reader, use: abilities.Use) ?Rejection {
+    const taken = activation.actionTaken(reader.view, use.acting_unit.?);
+    return if (taken) .not_eligible_now else null;
 }
 
 /// R-101
@@ -343,7 +365,7 @@ fn seekerCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     if (use.targets.len != 1 or use.targets[0] != .unit) return .target_illegal;
     const enemy = use.targets[0].unit;
     if (reader.owner(enemy) == use.player) return .target_illegal;
-    return reader.targetRefusal(use.owner, enemy, seeker_select_distance, .{});
+    return reader.targetRefusal(use.owner, enemy, missile_distance, .{});
 }
 
 fn seekerResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {

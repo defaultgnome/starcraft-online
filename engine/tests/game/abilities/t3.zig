@@ -172,12 +172,6 @@ fn endPhase(s: *GameScenario, phase: engine.Phase) !void {
     try expect(try s.command(0, .pass) == .accepted);
 }
 
-fn armourDice(s: *GameScenario) usize {
-    var count: usize = 0;
-    for (s.state.public.units) |unit| count += unit.damage;
-    return count;
-}
-
 test "Seeker Missile: HITS 4 (2) at the End of the Assault Phase, Within 8\" of the Raven" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
@@ -188,7 +182,7 @@ test "Seeker Missile: HITS 4 (2) at the End of the Assault Phase, Within 8\" of 
     // Every Armour Roll fails: four Hits of 2 Damage.
     try s.forceDice(&.{ 1, 1, 1, 1 });
     try endPhase(&s, .assault);
-    try expectEqual(8, armourDice(&s));
+    try expectEqual(8, unitOf(&s, enemy).damage);
 }
 
 test "Seeker Missile: a far Unit that is not Stationary suffers nothing" {
@@ -275,6 +269,18 @@ test "Operational Efficiency: a Supply reduced by the rifle readies a non-Unique
     try expect(!exhausted(&s, 1));
     // The Academy is Unique.
     try expect(exhausted(&s, 0));
+}
+
+test "R-140 Operational Efficiency: the only eligible card is readied without asking" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const nova = try put(&s, 0, .nova_stealth, &.{}, at(1000, 1000));
+    const enemy = try put(&s, 1, .zergling, &.{}, at(1800, 1000));
+    try deal(&s, 0, &.{spent_barracks});
+    try turn(&s, nova, .assault);
+    try report(&s, nova, enemy, "C-20A Canister Rifle", 1);
+    try expect(!exhausted(&s, 0));
+    try expectEqual(.unit_turn, std.meta.activeTag(s.state.public.decisionTop().?));
 }
 
 test "Operational Efficiency R-122: the player chooses among several cards" {
@@ -466,7 +472,20 @@ test "Corvid Reactor R-120: 1 CP off the first ability, aimed at the closest Ene
     _ = closest;
 }
 
-test "R-138 Corvid Reactor: the first Special Ability of the Round spends it" {
+test "Corvid Reactor: no discount is listed when the closest enemy cannot be selected" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const raven = try put(&s, 0, .raven, &.{.corvid_reactor}, at(1000, 1000));
+    // Beyond the Raven's own Detection, so it stays HIDDEN and cannot be selected.
+    const closest = try put(&s, 1, .zergling, &.{}, at(1800, 1000));
+    _ = try put(&s, 1, .zergling, &.{}, at(1000, 2000));
+    try turn(&s, raven, .movement);
+    try expect(try listed(&s, raven, .anti_armour_missile));
+    try s.apply(.{ .status_changed = .{ .unit = closest, .status = .hidden, .on = true } });
+    try expect(!try listed(&s, raven, .anti_armour_missile));
+}
+
+test "R-139 Corvid Reactor: the first Special Ability of the Round spends it" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const raven = try put(&s, 0, .raven, &.{ .corvid_reactor, .seeker_missile }, at(1000, 1000));
@@ -509,6 +528,7 @@ test "Phase Reactor Suit: refused while Engaged" {
     used.payment = &.{0};
     used.path = .{ .to = at(700, 1000) };
     try expectEqual(engine.Rejection.target_illegal, try refusal(&s, used));
+    try expect(!try listed(&s, nova, .phase_reactor_suit));
 }
 
 test "Ready for Pickup?: PLACE (12) instead of an action, once, not into Engagement Range" {
@@ -532,15 +552,16 @@ test "Ready for Pickup?: PLACE (12) instead of an action, once, not into Engagem
 test "Ready for Pickup?: refused once the Unit has taken its action" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const marine = try put(&s, 0, .marine, &.{}, at(1000, 1000));
+    // A Unit with no ability of its own to hold the Unit Turn open.
+    const goliath = try put(&s, 0, .goliath, &.{}, at(1000, 1000));
     try deal(&s, 0, &.{ raiders, dropship });
-    try turn(&s, marine, .movement);
-    try expect(try listed(&s, marine, .ready_for_pickup));
-    try expect(try s.command(0, .{ .hold = .{ .unit = marine } }) == .accepted);
-    var used = granted(marine, 0, .ready_for_pickup);
-    used.path = .{ .to = at(1500, 1000) };
-    try expectEqual(engine.Rejection.not_eligible_now, try refusal(&s, used));
-    try expect(!try listed(&s, marine, .strap_in));
+    try turn(&s, goliath, .movement);
+    try expect(try listed(&s, goliath, .ready_for_pickup));
+    try expect(try listed(&s, goliath, .strap_in));
+    try expect(try s.command(0, .{ .hold = .{ .unit = goliath } }) == .accepted);
+    // Neither is left to use, so the Hold ended the Activation.
+    try expectEqual(.movement, unitOf(&s, goliath).activated_in.?);
+    try expect(s.state.public.decisionTop().? != .unit_turn);
 }
 
 test "Strap In!: an Unengaged Ground Unit returns to Reserves instead of an action" {
