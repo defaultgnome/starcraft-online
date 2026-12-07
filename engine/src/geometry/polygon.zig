@@ -66,6 +66,57 @@ pub fn containsPointDeflated(footprint: []const Point, p: Point, inset: i32) boo
     return true;
 }
 
+/// Some grid point is inside the footprint and at least `radius` from every edge: a Base of that
+/// radius fits wholly on it.
+pub fn holdsCircle(footprint: []const Point, radius: i32) bool {
+    assertWinding(footprint);
+    assert(radius >= 0);
+    assert(radius <= limits.distance_query_max);
+    if (containsPointDeflated(footprint, middle(footprint), radius)) return true;
+    // Per column, `containsPointDeflated` is a range of y: edge a→b needs
+    // dx·(y - a.y) - dy·(x - a.x) ≥ k, the least integer with k² ≥ radius²·length².
+    const box = boundingBox(footprint);
+    var x = box.min.x;
+    while (x <= box.max.x) : (x += 1) {
+        var low: i64 = box.min.y;
+        var high: i64 = box.max.y;
+        for (0..footprint.len) |index| {
+            const side = edge(footprint, index);
+            const dx: i64 = @as(i64, side.b.x) - side.a.x;
+            const dy: i64 = @as(i64, side.b.y) - side.a.y;
+            const length_squared: u64 = @intCast(int_math.distanceSquared(side.a, side.b));
+            const k = ceilSqrt(@as(u64, @intCast(radius)) * @as(u64, @intCast(radius)) *
+                length_squared);
+            const need = k + dy * (@as(i64, x) - side.a.x);
+            if (dx > 0) low = @max(low, side.a.y + divCeil(need, dx));
+            if (dx < 0) high = @min(high, side.a.y + @divFloor(need, dx));
+            if (dx == 0 and need > 0) low = high + 1;
+        }
+        if (low <= high) return true;
+    }
+    return false;
+}
+
+fn middle(footprint: []const Point) Point {
+    var x: i64 = 0;
+    var y: i64 = 0;
+    for (footprint) |p| {
+        x += p.x;
+        y += p.y;
+    }
+    const count: i64 = @intCast(footprint.len);
+    return .{ .x = @intCast(@divFloor(x, count)), .y = @intCast(@divFloor(y, count)) };
+}
+
+fn ceilSqrt(value: u64) i64 {
+    const root: u64 = int_math.isqrt(value);
+    return @intCast(if (root * root == value) root else root + 1);
+}
+
+fn divCeil(numerator: i64, denominator: i64) i64 {
+    return -@divFloor(-numerator, denominator);
+}
+
 /// `p` is inside the footprint or at most `distance` from it.
 pub fn pointWithin(footprint: []const Point, p: Point, distance: i32) bool {
     assert(distance >= 0);
@@ -250,6 +301,16 @@ test "a footprint contains its edges" {
     try std.testing.expect(containsPointDeflated(&square, at(10, 50), 10));
     try std.testing.expect(!containsPointDeflated(&square, at(9, 50), 10));
     try std.testing.expect(!containsPointDeflated(&square, at(-20, 50), 10));
+}
+
+test "holdsCircle finds room for a whole circle" {
+    try std.testing.expect(holdsCircle(&square, 50));
+    try std.testing.expect(!holdsCircle(&square, 51));
+    // A thin triangle: inradius 47.5, but its vertex average is only 33 from the long side.
+    const sliver = [_]Point{ at(0, 0), at(1000, 0), at(0, 100) };
+    try std.testing.expect(!containsPointDeflated(&sliver, at(333, 33), 40));
+    try std.testing.expect(holdsCircle(&sliver, 47));
+    try std.testing.expect(!holdsCircle(&sliver, 48));
 }
 
 test "points and circles near a footprint" {
