@@ -182,6 +182,26 @@ Whether a Model can see another; the trace may be blocked by terrain. Sampled, n
 (ADR-0009).
 _Avoid_: visibility (the engine's `visible` query returns LoS)
 
+**Full Cover**:
+Terrain at least as tall (Effective Size) as both Models blocks Line of Sight through it. A
+Flying Model never has it.
+_Avoid_: total cover, hard cover
+
+**Direct Cover**:
+Terrain within 1" of a Model and at least as tall as that Model blocks Line of Sight through it,
+whatever the other Model's height.
+_Avoid_: partial cover, soft cover
+
+**Close Quarters**:
+Two Models within 3" of each other, base edge to base edge. It removes the Dead Zone, and Direct
+Cover from terrain both are within 1" of; Full Cover stays.
+_Avoid_: point blank, melee range
+
+**Dead Zone**:
+A Model on HIGH GROUND and one at GROUND LEVEL within 1" of the foot of that stack cannot see
+each other beyond Close Quarters. Zig: `inDeadZone`.
+_Avoid_: blind spot
+
 **Effective Size**:
 A terrain piece's Size plus the Size of any piece it is stacked on.
 _Avoid_: height
@@ -245,6 +265,11 @@ _Avoid_: sudden death, mercy rule
 A stretch of table edge a Colour deploys from, set by the Deployment Card; its Zone of Influence
 extends 6" in from it. Zig: `DeploymentCard.EntryEdge`.
 _Avoid_: spawn, home edge
+
+**Zone of Influence**:
+The rectangle reaching in from an Entry Edge, as deep as the Deployment Card says. Zig:
+`geometry.measure.Zone`.
+_Avoid_: deployment zone, ZoI
 
 **Colour (Red / Blue)**:
 The side a player picks in the Draft. It sets their Entry Edges and Mission Marker affinity
