@@ -8,6 +8,7 @@ const int_math = @import("int_math.zig");
 const obstacle_types = @import("obstacles.zig");
 const path_nodes = @import("path_nodes.zig");
 const path_search = @import("path_search.zig");
+const paths = @import("paths.zig");
 const shapes = @import("shapes.zig");
 const traverse = @import("traverse.zig");
 const Obstacles = obstacle_types.Obstacles;
@@ -54,6 +55,39 @@ pub fn reachDistance(reach: *const Reach, end: Point) ?u32 {
     for (candidatesTo(reach, end)) |candidate| {
         const node = graph.nodes[candidate.node];
         if (traverse.legClear(&graph.obstacles, node, end)) return candidate.length;
+    }
+    return null;
+}
+
+/// The shortest way to end at `end`, from the search already made; only for a Reach from a point.
+pub fn reachPath(
+    arena: Allocator,
+    reach: *const Reach,
+    end: Point,
+) Allocator.Error!?paths.Path {
+    const graph = &reach.graph;
+    assert(graph.source == .point);
+    const start = graph.source.point;
+    const straight = int_math.lengthFloor(start, end);
+    if (straight > graph.budget) return null;
+    if (!traverse.endpointFits(&graph.obstacles, end)) return null;
+    if (traverse.legClear(&graph.obstacles, start, end)) {
+        return .{ .points = try arena.dupe(Point, &.{ start, end }), .length = straight };
+    }
+    for (candidatesTo(reach, end)) |candidate| {
+        if (!traverse.legClear(&graph.obstacles, graph.nodes[candidate.node], end)) continue;
+        var points: std.ArrayList(Point) = .empty;
+        try points.append(arena, end);
+        var index = candidate.node;
+        // A way visits no node twice.
+        for (0..graph.nodes.len) |_| {
+            try points.append(arena, graph.nodes[index]);
+            if (index == 0) break;
+            index = graph.previous[index];
+        }
+        assert(index == 0);
+        std.mem.reverse(Point, points.items);
+        return .{ .points = points.items, .length = candidate.length };
     }
     return null;
 }

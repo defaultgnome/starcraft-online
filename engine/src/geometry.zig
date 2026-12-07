@@ -18,6 +18,7 @@ pub const traverse = @import("geometry/traverse.zig");
 pub const paths = @import("geometry/paths.zig");
 pub const reach = @import("geometry/reach.zig");
 pub const charge_end = @import("geometry/charge_end.zig");
+pub const contact_spots = @import("geometry/contact_spots.zig");
 pub const place_followers = @import("geometry/place_followers.zig");
 pub const movement_rules = @import("geometry/movement_rules.zig");
 
@@ -76,6 +77,7 @@ test {
     _ = paths;
     _ = reach;
     _ = charge_end;
+    _ = contact_spots;
     _ = place_followers;
     _ = movement_rules;
 }
