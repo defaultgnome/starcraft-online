@@ -1,10 +1,9 @@
 # Hidden information through one per-player `view()`
 
-The only secret in the game is the opponent's undeployed roster under Closed Lists (PRODUCT E1, E2). `view(state, player)` replaces it with a count and redacts events that would leak it; `unit_deployed` carries the full unit. Everything else is full state. One narrow filter at the server boundary lets the browser hold the whole (visible) state and run the same wasm as the server.
+The only secret in the game is the opponent's undeployed roster under Closed Lists (PRODUCT E1, E2). `view(state, player)` replaces it with a count. Events are not redacted: the engine never emits one that names a hidden Unit (asserted), except those that reveal it, `unit_deployed` and, as the game ends, `unit_revealed`. Both carry the full unit. Everything else is full state. One narrow filter at the server boundary lets the browser hold the whole (visible) state and run the same wasm as the server.
 
 ## Consequences
 
 - The state hash ([ADR-0006](0006-small-events-and-state-hash.md)) is the hash of the player's view.
 - Browser queries run on the view. Whether an opponent's undeployed unit can react is decided on the server only.
 - Spectators get the view with both rosters hidden; replays show everything after the game.
-- The seam ships first as the identity function; redaction lands before matchmaking.

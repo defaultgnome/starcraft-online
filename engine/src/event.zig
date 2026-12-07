@@ -79,6 +79,8 @@ pub const Event = union(enum) {
     round_cleaned_up,
     phase_cleaned_up,
     game_ended: game_view.GameResult,
+    /// A Closed Lists Unit shown without being deployed, as the game ends.
+    unit_revealed: Unit,
 
     pub const PhaseStarted = struct {
         round: u8,

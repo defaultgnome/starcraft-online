@@ -360,8 +360,13 @@ The full game, held only by the server.
 _Avoid_: game, world
 
 **GameView**:
-Everything one player may see of a game; the browser holds it. Zig: `GameView`.
+Everything one player or a Spectator may see of a game; the browser holds it. Zig: `GameView`.
 _Avoid_: client state, snapshot
+
+**Spectator**:
+Someone watching a game without a seat; under Closed Lists both players' undeployed rosters are
+hidden from them. Zig: a null `PlayerId`.
+_Avoid_: observer
 
 **Reach**:
 Everywhere a Leading Model can end a move within a distance, measured along its shortest path

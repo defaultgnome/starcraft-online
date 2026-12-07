@@ -7,6 +7,7 @@ const Allocator = std.mem.Allocator;
 const ids = @import("ids.zig");
 const dice = @import("dice.zig");
 const applying = @import("apply.zig");
+const redaction = @import("view_redaction.zig");
 const Decision = @import("decision.zig").Decision;
 const Event = @import("event.zig").Event;
 const DicePurpose = @import("event.zig").DicePurpose;
@@ -29,9 +30,24 @@ pub const Exec = struct {
         return &exec.state.public;
     }
 
-    /// The server's own events always apply.
+    /// The server's own events always apply. However a game ends, the hidden Units are
+    /// revealed first, so a redacted view that applies the events ends up seeing them too.
     pub fn emit(exec: *Exec, event: Event) Error!void {
+        if (event == .game_ended) try exec.revealHidden();
+        try exec.record(event);
+    }
+
+    fn revealHidden(exec: *Exec) Error!void {
+        if (exec.view().roster != .closed) return;
+        for (exec.view().units) |unit| {
+            if (redaction.isHidden(&unit)) try exec.record(.{ .unit_revealed = unit });
+        }
+    }
+
+    fn record(exec: *Exec, event: Event) Error!void {
         assert(exec.events.items.len < events_per_command_max);
+        // Events are sent as they are, so none may leak a Closed Lists Unit (ADR-0012).
+        assert(!redaction.namesHidden(exec.view(), event));
         applying.apply(exec.arena, &exec.state.public, event) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             else => unreachable,

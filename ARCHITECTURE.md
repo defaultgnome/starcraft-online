@@ -186,8 +186,7 @@ All rules geometry is integer: positions `i32` in 1/100 inch, distances compared
 
 ### 6.8 Hidden information
 
-The only secret is the opponent's **undeployed roster under Closed Lists**. `view(state, player)` replaces it with a count and redacts leaking events; `unit_deployed` reveals the unit in full. Open Lists: view = full state minus the seed. Spectators get a view with both rosters hidden; replays show everything once the game is over. The `view()` seam exists from day one; the redaction lands before matchmaking.
-
+The only secret is the opponent's **undeployed roster under Closed Lists**. `view(state, player)` replaces it with a count. No event names a hidden unit except those that reveal it in full: `unit_deployed` and, as the game ends, `unit_revealed`. Open Lists: view = full state minus the seed. Spectators get a view with both rosters hidden; replays show everything once the game is over.
 ### 6.9 Engine tests
 
 - **Scenario tests** as Zig `test` blocks with a `Scenario` helper (setup ZON + commands), asserting key facts. Each names its `rules_version`. Sources: rulebook examples and diagrams, FAQ, rulings, the weird cards.
