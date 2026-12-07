@@ -214,6 +214,63 @@ pub fn deleteAccount(store: *Store, id: api.UserId, now_s: u32) sqlite.Error!voi
     try store.db.commit();
 }
 
+/// Marks `email` verified. False when it is no longer the account's address.
+pub fn markEmailVerified(
+    store: *Store,
+    id: api.UserId,
+    email: []const u8,
+    now_s: u32,
+) sqlite.Error!bool {
+    store.lock();
+    defer store.unlock();
+    const statement = try store.db.prepare(
+        \\UPDATE users SET email_verified_at = ?3
+        \\WHERE id = ?1 AND email = ?2 AND deleted_at IS NULL
+    );
+    defer statement.deinit();
+    try statement.bind(.{ id, email, now_s });
+    _ = try statement.step();
+    return store.db.changes() == 1;
+}
+
+/// Deleted accounts have no Discord id left, so they are never found.
+pub fn findIdByDiscord(store: *Store, discord_id: []const u8) sqlite.Error!?api.UserId {
+    store.lock();
+    defer store.unlock();
+    const statement = try store.db.prepare("SELECT id FROM users WHERE discord_id = ?1");
+    defer statement.deinit();
+    try statement.bind(.{discord_id});
+    if (!try statement.step()) return null;
+    return try statement.columnInt(api.UserId, 0);
+}
+
+/// False for a deleted account. `error.Constraint`: another account has this Discord id.
+pub fn linkDiscord(store: *Store, id: api.UserId, discord_id: []const u8) sqlite.Error!bool {
+    store.lock();
+    defer store.unlock();
+    const statement = try store.db.prepare(
+        "UPDATE users SET discord_id = ?2 WHERE id = ?1 AND deleted_at IS NULL",
+    );
+    defer statement.deinit();
+    try statement.bind(.{ id, discord_id });
+    _ = try statement.step();
+    return store.db.changes() == 1;
+}
+
+/// False, and still linked, without a password: Discord is then the only way in.
+pub fn unlinkDiscord(store: *Store, id: api.UserId) sqlite.Error!bool {
+    store.lock();
+    defer store.unlock();
+    const statement = try store.db.prepare(
+        \\UPDATE users SET discord_id = NULL
+        \\WHERE id = ?1 AND password_hash IS NOT NULL AND deleted_at IS NULL
+    );
+    defer statement.deinit();
+    try statement.bind(.{id});
+    _ = try statement.step();
+    return store.db.changes() == 1;
+}
+
 fn readRow(statement: sqlite.Statement, arena: Allocator) !?UserRow {
     if (!try statement.step()) return null;
     return .{
@@ -340,4 +397,25 @@ test "a password changes only from the verified one, ending other sessions" {
     try std.testing.expect(try sessions.verify(&store, &kept, 1) != null);
     const row = (try findById(&store, arena.allocator(), id)).?;
     try std.testing.expectEqualStrings("new", row.password_hash.?);
+}
+
+test "Discord links one account, and unlinks only beside a password" {
+    var store = try Store.open(std.testing.io, ":memory:");
+    defer store.close();
+    const mira = try insert(&store, .{ .username = "Mira", .password_hash = "hash" }, 0);
+    const vex = try insert(&store, .{ .username = "Vex", .discord_id = "7" }, 0);
+    try std.testing.expectError(error.Constraint, linkDiscord(&store, mira, "7"));
+    try std.testing.expect(!try unlinkDiscord(&store, vex));
+    try std.testing.expectEqual(vex, (try findIdByDiscord(&store, "7")).?);
+    try std.testing.expect(try linkDiscord(&store, mira, "8"));
+    try std.testing.expect(try unlinkDiscord(&store, mira));
+    try std.testing.expectEqual(null, try findIdByDiscord(&store, "8"));
+}
+
+test "only the account's current address is marked verified" {
+    var store = try Store.open(std.testing.io, ":memory:");
+    defer store.close();
+    const id = try insert(&store, .{ .username = "Mira", .email = "a@b.co" }, 0);
+    try std.testing.expect(!try markEmailVerified(&store, id, "old@b.co", 1));
+    try std.testing.expect(try markEmailVerified(&store, id, "A@b.co", 1));
 }
