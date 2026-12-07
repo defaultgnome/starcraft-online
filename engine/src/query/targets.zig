@@ -18,7 +18,7 @@ const units_per_inch = 100;
 /// `unitWithin` takes a Base radius and the distance within `distance_query_max`.
 const reach_max = geometry.limits.distance_query_max - geometry.limits.base_radius_max;
 
-pub const Error = scene.Error || error{ UnknownWeapon, PlayerOutOfRange };
+pub const Error = scene.Error || error{UnknownWeapon};
 
 /// What `unit`'s weapon may be aimed at, with the dice it would roll. `weapon` is a slot of the
 /// Unit's loadout: the card's weapons, then those upgrades bring.
@@ -30,9 +30,6 @@ pub fn validTargets(
 ) Error![]const TargetOption {
     _ = try scene.load(arena, view);
     const attacker = try scene.deployedUnit(view, unit);
-    for (view.units) |other| {
-        if (other.owner >= ids.player_count) return error.PlayerOutOfRange;
-    }
     const reader: Reader = .{ .view = view, .arena = arena };
     if (weapon >= targeting.loadoutOf(&reader, attacker.id).count) return error.UnknownWeapon;
     return targeting.validTargets(arena, view, unit, weapon);
