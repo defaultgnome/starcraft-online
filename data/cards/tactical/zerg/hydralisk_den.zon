@@ -1,0 +1,18 @@
+.{
+    .id = .hydralisk_den,
+    .name = "Hydralisk Den",
+    .faction = .zerg,
+    .wave = 1,
+    .cost_gas = 30, // rulebook 12.11: 35
+    .slots = .{ .elite = 2 },
+    .resource = 1,
+    .abilities = .{
+        .{
+            .id = .missile_attacks,
+            .name = "Missile Attacks",
+            .phase = .assault,
+            .kind = .active,
+            .text = "The active Unit's first Ranged Weapon used gains PRECISION (1).",
+        },
+    },
+}

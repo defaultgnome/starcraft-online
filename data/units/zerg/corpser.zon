@@ -1,0 +1,142 @@
+.{
+    .id = .corpser,
+    .name = "Corpser",
+    .faction = .zerg,
+    .wave = 1,
+    .slot = .core,
+    .variant_of = .roach,
+    .speed_inches = 4,
+    .speed_alone_inches = 7,
+    .armour = 3,
+    .evade = 5,
+    .hit_points = 4,
+    .size = 2,
+    .base_diameter_mm = 32, // placeholder value, unverified
+    .composition = .{
+        .{ .models = 3, .cost_minerals = 220 }, // rulebook 12.10: 240
+    },
+    .supply = .{
+        .{ .models_min = 1, .supply = 0 },
+        .{ .models_min = 2, .supply = 1 },
+    },
+    .combat_tags = .{ .armoured, .biological, .ground },
+    .weapons = .{
+        .{
+            .name = "Acid Saliva",
+            .phase = .assault,
+            .range = .{ .inches = 8 },
+            .target = .ground,
+            .rate_of_attack = .{ .dice = 2 },
+            .hit = 3,
+            .damage = 1,
+        },
+        .{
+            .name = "Claws",
+            .phase = .combat,
+            .range = .engagement,
+            .target = .ground,
+            .rate_of_attack = .{ .dice = 3 },
+            .hit = 4,
+            .surge_tags = .{.light},
+            .surge_dice = .d3_plus_1,
+            .damage = 1,
+        },
+    },
+    .abilities = .{
+        .{
+            .id = .burrow,
+            .name = "Burrow",
+            .phase = .any,
+            .kind = .active,
+            .cost = .{ .amount = 2 },
+            .text = "If this Unit is Unengaged, it gains or loses the Burrowed Status.",
+        },
+        .{
+            .id = .roachling_infestation,
+            .name = "Roachling Infestation",
+            .phase = .movement,
+            .kind = .active,
+            .cost = .{ .amount = 2 },
+            .text = "Once per Game. Resolve the SUMMON (Roachling) effect.",
+        },
+        .{
+            .id = .regeneration,
+            .name = "Regeneration",
+            .phase = .assault,
+            .kind = .passive,
+            .text = "When this Unit becomes Activated, if it has the Burrowed Status, resolve the HEAL (2) effect.",
+        },
+        .{
+            .id = .devastating_charge,
+            .name = "Devastating Charge",
+            .phase = .assault,
+            .kind = .passive,
+            .text = "Immediately after this Unit completes a successful Charge, resolve the IMPACT (3) 4+ effect.",
+        },
+    },
+    .upgrades = .{
+        .{
+            .id = .burrow_ambush,
+            .name = "Burrow Ambush",
+            .cost_minerals = .{20},
+            .ability = .{
+                .id = .burrow_ambush,
+                .name = "Burrow Ambush",
+                .phase = .movement,
+                .kind = .passive,
+                .text = "When this Unit is nominated to deploy from the Reserves, it may resolve the PLACE (18) effect from the controlling player's Entry Edge. No model may be set Within 10\" of any Enemy model. This Unit's Activation ends.",
+            },
+        },
+        .{
+            .id = .glial_reconstitution,
+            .name = "Glial Reconstitution",
+            .cost_minerals = .{10}, // rulebook 12.10: 20
+            .ability = .{
+                .id = .glial_reconstitution,
+                .name = "Glial Reconstitution",
+                .phase = .movement,
+                .kind = .active,
+                .cost = .{ .amount = 1 },
+                .text = "This Unit gains BUFF SPEED (1), or BUFF SPEED (2) if the Unit is ON CREEP.",
+            },
+        },
+        .{
+            .id = .hydriodic_bile,
+            .name = "Hydriodic Bile",
+            .cost_minerals = .{10},
+            .ability = .{
+                .id = .hydriodic_bile,
+                .name = "Hydriodic Bile",
+                .phase = .assault,
+                .kind = .passive,
+                .text = "This Unit's Acid Saliva weapon gains Surge Type: Light, and S Dice: D3+1.",
+            },
+            .effects = .{
+                .{
+                    .set_surge_tags = .{
+                        .weapon = "Acid Saliva",
+                        .tags = .{.light},
+                    },
+                },
+                .{
+                    .set_surge_dice = .{
+                        .weapon = "Acid Saliva",
+                        .dice = .d3_plus_1,
+                    },
+                },
+            },
+        },
+        .{
+            .id = .tunneling_claws,
+            .name = "Tunneling Claws",
+            .cost_minerals = .{10},
+            .ability = .{
+                .id = .tunneling_claws,
+                .name = "Tunneling Claws",
+                .phase = .any,
+                .kind = .passive,
+                .text = "While this Unit has the Burrowed Status, it may perform the Move and Run actions without losing that Status. It may also move through other Units' bases.",
+            },
+        },
+    },
+}

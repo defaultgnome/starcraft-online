@@ -1,0 +1,18 @@
+.{
+    .id = .roach_warren,
+    .name = "Roach Warren",
+    .faction = .zerg,
+    .wave = 1,
+    .cost_gas = 25,
+    .slots = .{ .core = 1 },
+    .resource = 1,
+    .abilities = .{
+        .{
+            .id = .nasty_surprise,
+            .name = "Nasty Surprise",
+            .phase = .assault,
+            .kind = .active,
+            .text = "The active Ground Unit loses the Burrowed Status.",
+        },
+    },
+}

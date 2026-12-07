@@ -1,0 +1,26 @@
+.{
+    .id = .twilight_council,
+    .name = "Twilight Council",
+    .faction = .protoss,
+    .wave = 1,
+    .cost_gas = 40, // rulebook 12.11: 45
+    .unique = true,
+    .slots = .{ .elite = 1, .support = 1 },
+    .resource = 1,
+    .abilities = .{
+        .{
+            .id = .weapons_of_the_firstborn,
+            .name = "Weapons of the Firstborn",
+            .phase = .assault,
+            .kind = .active,
+            .text = "The active Ground Unit's first Ranged Weapon used gains BUFF Range (4).",
+        },
+        .{
+            .id = .veil_of_shadows,
+            .name = "Veil of Shadows",
+            .phase = .any,
+            .kind = .reaction,
+            .text = "Use after a Friendly Unit resolves a PLACE effect. That Unit immediately resolves the HEAL (2) effect.",
+        },
+    },
+}

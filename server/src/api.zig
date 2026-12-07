@@ -124,7 +124,7 @@ pub const ArmyList = struct {
     faction: Faction,
     scale: EngagementScale,
     units: []const ListUnit,
-    /// Sum of the units' `cost_minerals` under the current rules version.
+    /// Sum of the units' Composition Option `cost_minerals` under the current rules version.
     minerals: u32,
     updated_at_s: u32,
 };

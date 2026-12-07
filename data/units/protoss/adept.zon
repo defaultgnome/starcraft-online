@@ -1,0 +1,119 @@
+.{
+    .id = .adept,
+    .name = "Adept",
+    .faction = .protoss,
+    .wave = 1,
+    .slot = .core,
+    .speed_inches = 5,
+    .speed_alone_inches = 8,
+    .armour = 5,
+    .evade = 5,
+    .hit_points = 3,
+    .shield = 2,
+    .size = 2,
+    .base_diameter_mm = 32, // placeholder value, unverified
+    .composition = .{
+        .{ .models = 4, .cost_minerals = 160 }, // rulebook 12.10: 150
+    },
+    .supply = .{
+        .{ .models_min = 1, .supply = 0 },
+        .{ .models_min = 3, .supply = 1 },
+    },
+    .combat_tags = .{ .biological, .light, .ground },
+    .weapons = .{
+        .{
+            .name = "Glaive Cannon",
+            .phase = .assault,
+            .range = .{ .inches = 8 },
+            .target = .all,
+            .rate_of_attack = .{ .dice = 2 },
+            .hit = 3,
+            .surge_tags = .{.light},
+            .surge_dice = .d3_plus_1,
+            .damage = 1,
+            .keywords = .{
+                .{ .anti_evade = 1 },
+            },
+        },
+        .{
+            .name = "Strike",
+            .phase = .combat,
+            .range = .engagement,
+            .target = .ground,
+            .rate_of_attack = .{ .dice = 1 },
+            .hit = 4,
+            .damage = 1,
+        },
+    },
+    .abilities = .{
+        .{
+            .id = .psionic_presence,
+            .name = "Psionic Presence",
+            .phase = .any,
+            .kind = .passive,
+            .text = "All Weapons of Friendly Units targeting an Enemy Unit Within 4\" of this Unit's Shade token gain PRECISION (1).",
+        },
+        .{
+            .id = .psionic_transfer,
+            .name = "Psionic Transfer",
+            .phase = .movement,
+            .kind = .active,
+            .cost = .{ .amount = 1 },
+            .text = "Set a Shade token Wholly Within 12\" of any model in this Unit. At the End of the Round, the controlling player may set all models of this Unit In Coherency, treating the Shade token as the Leading Model. The Shade token has DISPLACEMENT.",
+        },
+    },
+    .upgrades = .{
+        .{
+            .id = .glaive_strike,
+            .name = "Glaive Strike",
+            .cost_minerals = .{20},
+            .effects = .{
+                .{
+                    .replace_weapon = .{
+                        .replaced = "Strike",
+                        .weapon = .{
+                            .name = "Glaive Strike",
+                            .phase = .combat,
+                            .range = .engagement,
+                            .target = .ground,
+                            .rate_of_attack = .{ .dice = 1 },
+                            .hit = 4,
+                            .surge_tags = .{.light},
+                            .surge_dice = .d3,
+                            .damage = 1,
+                            .keywords = .{
+                                .{ .pierce = .{ .tag = .light, .damage = 2 } },
+                            },
+                        },
+                    },
+                },
+            },
+        },
+        .{
+            .id = .guidance,
+            .name = "Guidance",
+            .cost_minerals = .{10},
+            .effects = .{
+                .{
+                    .add_weapon_keyword = .{
+                        .weapon = "Glaive Cannon",
+                        .keyword = .{ .anti_evade = 2 },
+                    },
+                },
+            },
+        },
+        .{
+            .id = .resonating_glaives,
+            .name = "Resonating Glaives",
+            .cost_minerals = .{20},
+            .ability = .{
+                .id = .resonating_glaives,
+                .name = "Resonating Glaives",
+                .phase = .assault,
+                .kind = .active,
+                .cost = .{ .amount = 1 },
+                .text = "This Unit's Glaive Cannon gains BUFF RoA (1).",
+            },
+        },
+    },
+}

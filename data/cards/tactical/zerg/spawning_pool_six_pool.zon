@@ -1,0 +1,26 @@
+.{
+    .id = .spawning_pool_six_pool,
+    .name = "Spawning Pool (Six Pool)",
+    .faction = .zerg,
+    .wave = 1,
+    .cost_gas = 35, // rulebook 12.11: 40
+    .unique = true,
+    .slots = .{ .core = 2 },
+    .resource = 2,
+    .abilities = .{
+        .{
+            .id = .feral_rage,
+            .name = "Feral Rage",
+            .phase = .combat,
+            .kind = .active,
+            .text = "The active Unit's first Close Combat Weapon used gains PRECISION (2).",
+        },
+        .{
+            .id = .timing_push,
+            .name = "Timing Push",
+            .phase = .movement,
+            .kind = .active,
+            .text = "The active Zergling Unit Deploys from any table edge that is not a Player's Entry Edge. This action must end more than 10\" away from any Enemy model.",
+        },
+    },
+}

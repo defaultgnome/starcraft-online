@@ -6,16 +6,15 @@ import { formatClock, sidesOf, supplyOf } from "./view-model";
 const marine = {
   id: "marine",
   name: "Marine",
-  models_max: 9,
-  cost_minerals: 50,
-  abilities: ["stimpack"],
+  composition: [{ models: 9, cost_minerals: 50 }],
+  abilities: [{ name: "Stimpack" }],
   supply: [
     { models_min: 1, supply: 0 },
     { models_min: 4, supply: 1 },
     { models_min: 7, supply: 2 },
   ],
-} as UnitProfile;
-const content: ContentData = { rules_version: "test", units: [marine] };
+} as unknown as UnitProfile;
+const content = { rules_version: "test", units: [marine] } as unknown as ContentData;
 
 function unit(id: number, owner: number, models: number, deployed = true): Unit {
   const model = { position: { x: 0, y: 0 }, base: { circle: { radius: 1 } }, damage: 0 };

@@ -1,0 +1,19 @@
+.{
+    .id = .academy,
+    .name = "Academy",
+    .faction = .terran,
+    .wave = 1,
+    .cost_gas = 40, // rulebook 12.11: 35
+    .unique = true,
+    .slots = .{ .support = 2 },
+    .resource = 1,
+    .abilities = .{
+        .{
+            .id = .advanced_training,
+            .name = "Advanced Training",
+            .phase = .any,
+            .kind = .reaction,
+            .text = "Once per Round, when a Friendly Support Unit activates a Special Ability that costs CP, resolve that ability with its CP cost reduced by 1 (to a minimum of 0). Do not Exhaust this card.",
+        },
+    },
+}

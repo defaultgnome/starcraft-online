@@ -1,0 +1,100 @@
+.{
+    .id = .sentry,
+    .name = "Sentry",
+    .faction = .protoss,
+    .wave = 1,
+    .slot = .support,
+    .speed_inches = 4,
+    .speed_alone_inches = 7,
+    .armour = 5,
+    .evade = 6,
+    .hit_points = 4,
+    .shield = 2,
+    .size = 1,
+    .base_diameter_mm = 25, // placeholder value, unverified
+    .composition = .{
+        .{ .models = 2, .cost_minerals = 130 },
+    },
+    .supply = .{
+        .{ .models_min = 1, .supply = 0 },
+        .{ .models_min = 2, .supply = 1 },
+    },
+    .combat_tags = .{ .light, .mechanical, .psionic, .ground },
+    .weapons = .{
+        .{
+            .name = "Disruption Beam",
+            .phase = .assault,
+            .range = .{ .inches = 8 },
+            .target = .all,
+            .rate_of_attack = .{ .dice = 2 },
+            .hit = 2,
+            .damage = 1,
+            .keywords = .{
+                .instant,
+            },
+        },
+        .{
+            .name = "Beam",
+            .phase = .combat,
+            .range = .engagement,
+            .target = .ground,
+            .rate_of_attack = .{ .dice = 2 },
+            .hit = 3,
+            .damage = 1,
+        },
+    },
+    .abilities = .{
+        .{
+            .id = .restoration,
+            .name = "Restoration",
+            .phase = .any,
+            .kind = .reaction,
+            .cost = .{ .amount = 1 },
+            .text = "Use when a Friendly Unit Within 4\" receives a DEBUFF. Remove all DEBUFFS from it.",
+        },
+        .{
+            .id = .force_field,
+            .name = "Force Field",
+            .phase = .movement,
+            .kind = .active,
+            .cost = .{ .amount = 1 },
+            .text = "Set a Force Field token Within 8\" in an unoccupied space. Units of Size 2 or lower cannot move across Force Fields. Models of Size 3 or more can move over it, and it's then removed.",
+        },
+        .{
+            .id = .guardian_shield,
+            .name = "Guardian Shield",
+            .phase = .movement,
+            .kind = .active,
+            .cost = .{ .amount = 1 },
+            .text = "All Ranged Attacks targeting a Friendly Unit Within 4\" (Line of Sight is not required) are made with 1 fewer die in the Attack Pool.",
+        },
+    },
+    .upgrades = .{
+        .{
+            .id = .hallucination,
+            .name = "Hallucination",
+            .cost_minerals = .{20}, // rulebook 12.10: 30
+            .ability = .{
+                .id = .hallucination,
+                .name = "Hallucination",
+                .phase = .assault,
+                .kind = .reaction,
+                .cost = .{ .amount = 0 },
+                .text = "When an Enemy Unit declares a Ranged Attack against a Friendly Unit Within 4\", the targeted Friendly Unit is eligible to make an Evade Roll against that attack.",
+            },
+        },
+        .{
+            .id = .solid_field_projectors,
+            .name = "Solid-Field Projectors",
+            .cost_minerals = .{10}, // rulebook 12.10: 20
+            .ability = .{
+                .id = .solid_field_projectors,
+                .name = "Solid-Field Projectors",
+                .phase = .movement,
+                .kind = .active,
+                .cost = .{ .amount = 1 },
+                .text = "Set a Force Field token Within 8\" in an unoccupied space. Units of Size 2 or lower cannot move across Force Fields. Models of Size 3 or more can move over it, and it's then removed.",
+            },
+        },
+    },
+}

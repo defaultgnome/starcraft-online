@@ -1,0 +1,24 @@
+.{
+    .id = .templar_caste,
+    .name = "Templar Caste",
+    .faction = .protoss,
+    .wave = 3,
+    .slots = .{ .core = 3, .support = 2, .hero = 1 },
+    .resource = 1,
+    .abilities = .{
+        .{
+            .id = .our_duty_is_unending,
+            .name = "Our Duty Is Unending",
+            .phase = .any,
+            .kind = .active,
+            .text = "Once per Game. Select up to two of your Exhausted Tactical Cards. Return them to the Ready state.",
+        },
+        .{
+            .id = .khassar_de_templari,
+            .name = "Khassar de Templari",
+            .phase = .any,
+            .kind = .active,
+            .text = "Instead of performing an action, select one other Friendly Biological Unit that has already been Activated this Phase. That Unit immediately performs one action available in the current Phase, then suffers NON-LETHAL DAMAGE (3).",
+        },
+    },
+}

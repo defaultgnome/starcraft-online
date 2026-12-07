@@ -1,0 +1,26 @@
+.{
+    .id = .overcharged_nexus,
+    .name = "Overcharged Nexus",
+    .faction = .protoss,
+    .wave = 1,
+    .cost_gas = 35,
+    .unique = true,
+    .slots = .{ .core = 1, .elite = 1 },
+    .resource = 1,
+    .abilities = .{
+        .{
+            .id = .strategic_recall,
+            .name = "Strategic Recall",
+            .phase = .movement,
+            .kind = .active,
+            .text = "The active, Unengaged Ground Unit is returned to Reserves instead of performing an action.",
+        },
+        .{
+            .id = .photon_overcharge,
+            .name = "Photon Overcharge",
+            .phase = .any,
+            .kind = .reaction,
+            .text = "Use when an Enemy Unit enters the battlefield from Reserves via a location other than its own Entry Edge. That Unit immediately suffers HITS 3 (1).",
+        },
+    },
+}

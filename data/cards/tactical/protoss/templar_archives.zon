@@ -1,0 +1,19 @@
+.{
+    .id = .templar_archives,
+    .name = "Templar Archives",
+    .faction = .protoss,
+    .wave = 3,
+    .cost_gas = 40,
+    .unique = true,
+    .slots = .{ .support = 2 },
+    .resource = 1,
+    .abilities = .{
+        .{
+            .id = .ancestral_wisdom,
+            .name = "Ancestral Wisdom",
+            .phase = .any,
+            .kind = .reaction,
+            .text = "Once per Round, when a Friendly Support Unit activates a Special Ability that costs PE, resolve that ability with its PE cost reduced by 1 (to a minimum of 0). Do not Exhaust this card.",
+        },
+    },
+}

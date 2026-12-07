@@ -1,0 +1,26 @@
+.{
+    .id = .nexus,
+    .name = "Nexus",
+    .faction = .protoss,
+    .wave = 1,
+    .cost_gas = 40, // rulebook 12.11: 35
+    .unique = true,
+    .slots = .{ .core = 2 },
+    .resource = 1,
+    .abilities = .{
+        .{
+            .id = .strategic_recall,
+            .name = "Strategic Recall",
+            .phase = .movement,
+            .kind = .active,
+            .text = "The active, Unengaged Ground Unit is returned to Reserves instead of performing an action.",
+        },
+        .{
+            .id = .ancient_pride,
+            .name = "Ancient Pride",
+            .phase = .any,
+            .kind = .active,
+            .text = "The active Unit's first Weapon used gains INSTANT.",
+        },
+    },
+}

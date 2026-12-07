@@ -1,0 +1,19 @@
+.{
+    .id = .observer,
+    .name = "Observer",
+    .faction = .protoss,
+    .wave = 1,
+    .cost_gas = 25,
+    .unique = true,
+    .slots = .{ .support = 1 },
+    .resource = 1,
+    .abilities = .{
+        .{
+            .id = .surveillance,
+            .name = "Surveillance",
+            .phase = .movement,
+            .kind = .active,
+            .text = "Set a Faction Indicator anywhere on the battlefield. While Enemy Units are Within 6\" of this Faction Indicator, they lose HIDDEN Status.",
+        },
+    },
+}

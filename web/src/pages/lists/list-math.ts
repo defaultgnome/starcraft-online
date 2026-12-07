@@ -5,8 +5,27 @@ import type { UnitProfile } from "../../gen/data";
 export const name_bytes_max = 40;
 export const units_max = 30;
 
-export function clampModels(profile: UnitProfile, models: number): number {
-  return Math.min(profile.models_max, Math.max(profile.models_min, models));
+/** The Composition Option `by` options away from the one with `models` (rules 9.1.6), held to
+ * the card's options. A count the card lacks steps from its first option. */
+export function stepModels(profile: UnitProfile, models: number, by: number): number {
+  const options = profile.composition;
+  const at = Math.max(
+    0,
+    options.findIndex((each) => each.models === models),
+  );
+  return option(profile, Math.min(options.length - 1, Math.max(0, at + by))).models;
+}
+
+/** The card's Composition Option at `index`; negative counts from the end. */
+export function option(profile: UnitProfile, index: number) {
+  const found = profile.composition.at(index);
+  if (!found) throw new Error(`${profile.name} has no Composition Option ${index}.`);
+  return found;
+}
+
+/** Minerals of the card's Composition Option with `models`, 0 when the card has none. */
+export function costFor(profile: UnitProfile, models: number): number {
+  return profile.composition.find((each) => each.models === models)?.cost_minerals ?? 0;
 }
 
 /** Current Supply of a Unit: the highest bracket its model count reaches. */
@@ -23,7 +42,7 @@ export function totals(units: readonly ListUnit[], profiles: readonly UnitProfil
   for (const unit of units) {
     const profile = profiles.find((candidate) => candidate.id === unit.profile);
     if (!profile) continue;
-    minerals += profile.cost_minerals;
+    minerals += costFor(profile, unit.models);
     supply += supplyFor(profile, unit.models);
   }
   return { minerals, supply };

@@ -1,0 +1,12 @@
+.{
+    .id = .artefact_hunt,
+    .name = "Artefact Hunt",
+    .engagement_scale = .standard,
+    .game_length_rounds = 5,
+    .starting_supply = 6,
+    .supply_escalation = 2,
+    .mission_markers_start = .activated,
+    .parameters_text = "All Mission Markers are Activated.",
+    .scoring_text = "Score VPs equal to Enemy Supply destroyed this Round.\nEnd of Round 5:\nGain 4 VP for each Friendly Unit that CLAIM Mission Marker and its Wholly Within Friendly Zone of Influence.\nGain 2 VP for each Mission Marker associated with your colour that is not currently CLAIM by an Enemy Unit.",
+    .additional_text = "Scoring Phase: From the Start of the Second Round, if a Unit is Within 3\" of a Controlled Mission Marker that is Neutral or associated with the Opponent colour, that Unit may CLAIM it.\nCLAIM: Place the Mission Marker on the Unit Card.\nA Unit carrying a Mission Marker must DROP it if:\nIt resolves a PLACE effect.\nIt has its Current Supply Value reduced.\nIt is Engaged with Enemies having a greater combined Current Supply Value.\nIt is Destroyed, removed from the battlefield, or returned in Reserves.",
+}

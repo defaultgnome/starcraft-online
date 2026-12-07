@@ -1,28 +1,32 @@
 import { describe, expect, it } from "vitest";
 import type { UnitProfile } from "../../gen/data";
-import { clampModels, listProblem, name_bytes_max, totals, units_max } from "./list-math";
+import { listProblem, name_bytes_max, stepModels, totals, units_max } from "./list-math";
 
 const marine = {
   id: "marine",
-  models_min: 3,
-  models_max: 9,
-  cost_minerals: 50,
+  composition: [
+    { models: 3, cost_minerals: 50 },
+    { models: 4, cost_minerals: 60 },
+    { models: 9, cost_minerals: 100 },
+  ],
   supply: [
     { models_min: 1, supply: 0 },
     { models_min: 4, supply: 1 },
     { models_min: 7, supply: 2 },
   ],
-} as UnitProfile;
+} as unknown as UnitProfile;
 
 const unit = (models: number) => ({ profile: "marine" as const, models });
 
 describe("list math", () => {
-  it("clamps the model count to the card", () => {
-    expect([1, 5, 12].map((models) => clampModels(marine, models))).toEqual([3, 5, 9]);
+  it("steps the model count through the card's Composition Options", () => {
+    expect([-1, 1, 2, 5].map((by) => stepModels(marine, 4, by))).toEqual([3, 9, 9, 9]);
+    expect(stepModels(marine, 3, -1)).toBe(3);
+    expect(stepModels(marine, 7, 0)).toBe(3);
   });
 
   it("totals minerals per Unit and Supply by model bracket", () => {
-    expect(totals([unit(3), unit(4), unit(9)], [marine])).toEqual({ minerals: 150, supply: 3 });
+    expect(totals([unit(3), unit(4), unit(9)], [marine])).toEqual({ minerals: 210, supply: 3 });
   });
 
   it("totals nothing for an empty list", () => {

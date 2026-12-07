@@ -1,0 +1,25 @@
+.{
+    .id = .evolution_chamber,
+    .name = "Evolution Chamber",
+    .faction = .zerg,
+    .wave = 1,
+    .cost_gas = 25, // rulebook 12.11: 30
+    .slots = .{ .core = 1 },
+    .resource = 1,
+    .abilities = .{
+        .{
+            .id = .extended_claws,
+            .name = "Extended Claws",
+            .phase = .assault,
+            .kind = .active,
+            .text = "The active Unit gains a +1 Modifier to all IMPACT Hit Rolls.",
+        },
+        .{
+            .id = .carapace,
+            .name = "Carapace",
+            .phase = .any,
+            .kind = .reaction,
+            .text = "Use before a Friendly Unit makes an Armour Roll. That Unit gains TOUGH (1) for this roll.",
+        },
+    },
+}

@@ -5,7 +5,7 @@ import { IconButton } from "../../ui/IconButton";
 import { Panel } from "../../ui/Panel";
 import { EmptyState } from "../../ui/states";
 import { formatMinerals } from "../../ui/values";
-import { clampModels, supplyFor } from "./list-math";
+import { costFor, option, stepModels, supplyFor } from "./list-math";
 
 /** The Units chosen, each with its model count. */
 export function Units(props: {
@@ -37,7 +37,7 @@ export function Units(props: {
                   <div class="flex min-w-0 flex-1 flex-col leading-tight">
                     <span class="rt truncate text-base">{profile().name}</span>
                     <span class="tl text-[13px] max-md:text-[12px]">
-                      {formatMinerals(profile().cost_minerals)} ·{" "}
+                      {formatMinerals(costFor(profile(), unit().models))} ·{" "}
                       {supplyFor(profile(), unit().models)} Supply
                     </span>
                   </div>
@@ -66,7 +66,9 @@ function Stepper(props: {
   models: number;
   onChange: (models: number) => void;
 }) {
-  const step = (by: number) => props.onChange(clampModels(props.profile, props.models + by));
+  const step = (by: number) => props.onChange(stepModels(props.profile, props.models, by));
+  const first = () => option(props.profile, 0).models;
+  const last = () => option(props.profile, -1).models;
   const button = "fr ib text-lg max-md:!size-11";
   return (
     <fieldset
@@ -75,9 +77,9 @@ function Stepper(props: {
     >
       <button
         type="button"
-        class={[button, { "is-off": props.models <= props.profile.models_min }]}
+        class={[button, { "is-off": props.models <= first() }]}
         aria-label="Fewer models"
-        disabled={props.models <= props.profile.models_min}
+        disabled={props.models <= first()}
         onClick={() => step(-1)}
       >
         −
@@ -85,9 +87,9 @@ function Stepper(props: {
       <output class="num w-7 text-center">{props.models}</output>
       <button
         type="button"
-        class={[button, { "is-off": props.models >= props.profile.models_max }]}
+        class={[button, { "is-off": props.models >= last() }]}
         aria-label="More models"
-        disabled={props.models >= props.profile.models_max}
+        disabled={props.models >= last()}
         onClick={() => step(1)}
       >
         +

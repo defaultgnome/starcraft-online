@@ -1,0 +1,26 @@
+.{
+    .id = .overseer,
+    .name = "Overseer",
+    .faction = .zerg,
+    .wave = 1,
+    .cost_gas = 25,
+    .unique = true,
+    .slots = .{ .support = 1 },
+    .resource = 1,
+    .abilities = .{
+        .{
+            .id = .pneumatized_carapace,
+            .name = "Pneumatized Carapace",
+            .phase = .assault,
+            .kind = .reaction,
+            .text = "Use after a Friendly Unit rolls a D6 for Charge Distance. Roll an additional D6 and use the higher result to calculate the total Charge Distance.",
+        },
+        .{
+            .id = .oversight_mode,
+            .name = "Oversight Mode",
+            .phase = .movement,
+            .kind = .active,
+            .text = "Set a Faction Indicator anywhere on the battlefield. While Enemy Units are Within 6\" of this Faction Indicator, they lose HIDDEN Status.",
+        },
+    },
+}

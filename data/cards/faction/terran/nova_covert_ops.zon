@@ -1,0 +1,24 @@
+.{
+    .id = .nova_covert_ops,
+    .name = "Nova Covert Ops",
+    .faction = .terran,
+    .wave = 3,
+    .slots = .{ .core = 3, .elite = 1, .support = 1, .hero = 1 },
+    .resource = 1,
+    .abilities = .{
+        .{
+            .id = .griffin_support,
+            .name = "Griffin Support",
+            .phase = .movement,
+            .kind = .active,
+            .text = "Set a Friendly Sabotage Drone Unit Within 12\" of a Friendly Unit, more than 1\" away from any Enemy model. Remove this Unit at the End of the Round.",
+        },
+        .{
+            .id = .mark_for_death,
+            .name = "Mark for Death",
+            .phase = .movement,
+            .kind = .active,
+            .text = "Target an Enemy Unit on the battlefield. When a Friendly Unit makes an Attack targeting that Unit, its first Melee or Ranged Weapon used gains CRITICAL HIT (1) and PRECISION (1).",
+        },
+    },
+}

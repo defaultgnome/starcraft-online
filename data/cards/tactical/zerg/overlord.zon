@@ -1,0 +1,26 @@
+.{
+    .id = .overlord,
+    .name = "Overlord",
+    .faction = .zerg,
+    .wave = 1,
+    .cost_gas = 35,
+    .unique = true,
+    .slots = .{ .core = 1, .elite = 1, .hero = 1 },
+    .resource = 1,
+    .abilities = .{
+        .{
+            .id = .excrete_creep,
+            .name = "Excrete Creep",
+            .phase = .assault,
+            .kind = .active,
+            .text = "Set a Creep Tumor token on the battlefield Within 6\" (Line of Sight is not required) of either a Friendly Entry Edge or an existing Friendly Creep Tumor token.",
+        },
+        .{
+            .id = .ventral_sacs,
+            .name = "Ventral Sacs",
+            .phase = .movement,
+            .kind = .active,
+            .text = "Set a Faction Indicator anywhere on the battlefield more than 10\" away from any Enemy model. At the End of the Round, the controlling player may Deploy one Ground Unit from Reserves in base-to-base contact with this Faction Indicator.",
+        },
+    },
+}

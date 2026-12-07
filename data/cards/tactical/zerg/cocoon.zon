@@ -1,0 +1,26 @@
+.{
+    .id = .cocoon,
+    .name = "Cocoon",
+    .faction = .zerg,
+    .wave = 2,
+    .cost_gas = 30,
+    .unique = true,
+    .slots = .{ .elite = 1 },
+    .resource = 1, // placeholder value, unverified: missing from the source
+    .abilities = .{
+        .{
+            .id = .spawn_larva,
+            .name = "Spawn Larva",
+            .phase = .movement,
+            .kind = .active,
+            .text = "The active Friendly non-Unique Biological Unit with a Size Characteristic of 1 resolves the RESPAWN (2) effect.",
+        },
+        .{
+            .id = .ravager_morph,
+            .name = "Ravager Morph",
+            .phase = .movement,
+            .kind = .active,
+            .text = "Once per Game. The active Friendly Roach Unit performs MORPH (Ravager) 1.",
+        },
+    },
+}

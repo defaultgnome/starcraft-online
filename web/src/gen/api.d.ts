@@ -269,7 +269,7 @@ export type SettingsEffects = "full" | "subtle" | "off";
 
 export type SettingsHoverData = "full" | "minimal";
 
-export type UnitProfileId = "marine" | "marauder";
+export type UnitProfileId = "marine" | "marauder" | "medic" | "jim_raynor" | "raynors_raider" | "goliath" | "siege_tank" | "nova_stealth" | "nova_assault" | "spec_ops_marauder" | "raven" | "zergling" | "raptor" | "swarmling" | "kerrigan_swarm_raptor" | "roach" | "vile" | "corpser" | "hydralisk" | "queen" | "kerrigan" | "ravager" | "zagara" | "defiler" | "vileling" | "bile_launcher" | "zealot" | "praetor_guard" | "stalker" | "sentry" | "adept" | "artanis" | "immortal" | "zeratul" | "nerazim_watchers" | "tassadar" | "high_templar" | "twilight_templar";
 
 export type GameStatus = "setup" | "live" | "saved" | "finished" | "abandoned";
 

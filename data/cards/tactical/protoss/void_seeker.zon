@@ -1,0 +1,27 @@
+.{
+    .id = .void_seeker,
+    .name = "Void Seeker",
+    .faction = .protoss,
+    .wave = 2,
+    .cost_gas = 40,
+    .unique = true,
+    .faction_card_required = .nerazim,
+    .slots = .{ .core = 1 },
+    .resource = 1,
+    .abilities = .{
+        .{
+            .id = .personal_transport,
+            .name = "Personal Transport",
+            .phase = .movement,
+            .kind = .active,
+            .text = "Instead of performing an action, the active, Unengaged Ground Unit is returned to Reserves. Then, it performs a Deploy action.",
+        },
+        .{
+            .id = .anakh_sun,
+            .name = "Anakh Su'n",
+            .phase = .movement,
+            .kind = .active,
+            .text = "This Unit gains the HIDDEN Status until it performs another action.",
+        },
+    },
+}

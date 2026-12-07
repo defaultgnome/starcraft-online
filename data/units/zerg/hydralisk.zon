@@ -1,0 +1,121 @@
+.{
+    .id = .hydralisk,
+    .name = "Hydralisk",
+    .faction = .zerg,
+    .wave = 1,
+    .slot = .elite,
+    .speed_inches = 4,
+    .speed_alone_inches = 8,
+    .armour = 5,
+    .evade = 5,
+    .hit_points = 4,
+    .size = 2,
+    .base_diameter_mm = 32, // placeholder value, unverified
+    .composition = .{
+        .{ .models = 2, .cost_minerals = 140 },
+        .{ .models = 4, .cost_minerals = 260 },
+    },
+    .supply = .{
+        .{ .models_min = 1, .supply = 1 },
+        .{ .models_min = 2, .supply = 2 },
+        .{ .models_min = 3, .supply = 3 },
+    },
+    .combat_tags = .{ .biological, .light, .ground },
+    .weapons = .{
+        .{
+            .name = "Needle Spines",
+            .phase = .assault,
+            .range = .{ .inches = 12 },
+            .target = .all,
+            .rate_of_attack = .{ .dice = 3 },
+            .hit = 3,
+            .surge_tags = .{ .light, .armoured },
+            .surge_dice = .d3_plus_1,
+            .damage = 2,
+        },
+        .{
+            .name = "Scythe",
+            .phase = .combat,
+            .range = .engagement,
+            .target = .ground,
+            .rate_of_attack = .{ .dice = 2 },
+            .hit = 4,
+            .damage = 1,
+        },
+    },
+    .abilities = .{
+        .{
+            .id = .squadron,
+            .name = "Squadron",
+            .phase = .any,
+            .kind = .passive,
+            .text = "This Unit's Horizontal Coherency is 4\".",
+        },
+        .{
+            .id = .lunge,
+            .name = "Lunge",
+            .phase = .assault,
+            .kind = .reaction,
+            .cost = .{ .amount = 1 },
+            .text = "When another Friendly Unit Within 10\" is the target of a Ranged Attack, after the attack is fully resolved, this Unit, if Unengaged, may perform a Move action Directly Towards the attacking Unit.",
+        },
+    },
+    .upgrades = .{
+        .{
+            .id = .ancillary_carapace,
+            .name = "Ancillary Carapace",
+            .cost_minerals = .{ 20, 30 }, // rulebook 12.10: 20, 40
+            .ability = .{
+                .id = .ancillary_carapace,
+                .name = "Ancillary Carapace",
+                .phase = .any,
+                .kind = .passive,
+                .text = "This Unit gains TOUGH (1) on the first Armour Roll of each Activation.",
+            },
+        },
+        .{
+            .id = .burrow_ambush,
+            .name = "Burrow Ambush",
+            .cost_minerals = .{ 20, 40 },
+            .ability = .{
+                .id = .burrow_ambush,
+                .name = "Burrow Ambush",
+                .phase = .movement,
+                .kind = .passive,
+                .text = "When this Unit is nominated to deploy from the Reserves, it may resolve the PLACE (18) effect from the controlling player's Entry Edge. No model may be set Within 10\" of any Enemy model. This Unit's Activation ends.",
+            },
+        },
+        .{
+            .id = .grooved_spines,
+            .name = "Grooved Spines",
+            .cost_minerals = .{ 20, 30 }, // rulebook 12.10: 20, 40
+            .ability = .{
+                .id = .grooved_spines,
+                .name = "Grooved Spines",
+                .phase = .assault,
+                .kind = .passive,
+                .text = "This Unit's Needle Spines ranged weapon gains LONG RANGE (16\").",
+            },
+            .effects = .{
+                .{
+                    .add_weapon_keyword = .{
+                        .weapon = "Needle Spines",
+                        .keyword = .{ .long_range_inches = 16 },
+                    },
+                },
+            },
+        },
+        .{
+            .id = .lurking,
+            .name = "Lurking",
+            .cost_minerals = .{ 10, 10 }, // rulebook 12.10: 10, 20
+            .ability = .{
+                .id = .lurking,
+                .name = "Lurking",
+                .phase = .any,
+                .kind = .passive,
+                .text = "If this Unit has Stationary Status, it is eligible to make an Evade Roll against the first Ranged Attack targeting it this Round. If this Unit is ON CREEP, it gains +1 Modifier to this Evade Roll.",
+            },
+        },
+    },
+}

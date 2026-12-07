@@ -1,0 +1,112 @@
+.{
+    .id = .defiler,
+    .name = "Defiler",
+    .faction = .zerg,
+    .wave = 3,
+    .slot = .support,
+    .speed_inches = 7,
+    .armour = 5,
+    .evade = 5,
+    .hit_points = 8,
+    .size = 2,
+    .base_diameter_mm = 32, // placeholder value, unverified
+    .composition = .{
+        .{ .models = 1, .cost_minerals = 130 },
+    },
+    .supply = .{
+        .{ .models_min = 1, .supply = 1 },
+    },
+    .combat_tags = .{ .biological, .light, .psionic, .ground },
+    .weapons = .{
+        .{
+            .name = "Claws",
+            .phase = .combat,
+            .range = .engagement,
+            .target = .ground,
+            .rate_of_attack = .{ .dice = 4 },
+            .hit = 3,
+            .damage = 1,
+        },
+    },
+    .abilities = .{
+        .{
+            .id = .consume,
+            .name = "Consume",
+            .phase = .any,
+            .kind = .passive,
+            .text = "When this Unit resolves a Special Ability that costs BM, it can remove one model from a Friendly Unit Within 4\" to generate 1 BM to spend towards that ability's cost.",
+        },
+        .{
+            .id = .gestate_dark_swarm,
+            .name = "Gestate Dark Swarm",
+            .phase = .movement,
+            .kind = .active,
+            .cost = .{ .amount = 0 },
+            .text = "Set a Dark Swarm token in an unoccupied space Within 4\" and Line of Sight of this Unit. The Dark Swarm token has DISPLACEMENT.",
+        },
+        .{
+            .id = .dark_swarm,
+            .name = "Dark Swarm",
+            .phase = .assault,
+            .kind = .reaction,
+            .cost = .{ .amount = 1 },
+            .text = "REPEATABLE. Use when a Friendly Unit Within 4\" of a Friendly Dark Swarm token is selected as the target of an attack. If this Unit is Within 4\" of the same token, the Targeted Friendly Unit is eligible to make an Evade Roll against that attack. If the targeted Unit is a Size 1, it gains a +1 Modifier to this Evade Roll.",
+        },
+        .{
+            .id = .devastating_charge,
+            .name = "Devastating Charge",
+            .phase = .assault,
+            .kind = .passive,
+            .text = "Immediately after this Unit completes a successful Charge, resolve the IMPACT (4) 4+ effect.",
+        },
+    },
+    .upgrades = .{
+        .{
+            .id = .burrow_ambush,
+            .name = "Burrow Ambush",
+            .cost_minerals = .{20},
+            .ability = .{
+                .id = .burrow_ambush,
+                .name = "Burrow Ambush",
+                .phase = .movement,
+                .kind = .passive,
+                .text = "When this Unit is nominated to deploy from the Reserves, it may resolve the PLACE (18) effect from the controlling player's Entry Edge. No model may be set Within 10\" of any Enemy model. This Unit's Activation ends.",
+            },
+        },
+        .{
+            .id = .plague,
+            .name = "Plague",
+            .cost_minerals = .{20},
+            .ability = .{
+                .id = .plague,
+                .name = "Plague",
+                .phase = .assault,
+                .kind = .active,
+                .cost = .variable,
+                .text = "You may spend 1 to 3 BM to activate this ability. Set a Plague Blast Template Wholly Within 10\" and Line of Sight of this Unit. For each Unit that has at least one model whose base is partially covered by the template, roll 2 dice, plus 1 additional die for each model in that Unit whose base is partially covered. That Unit loses its HIDDEN Status, and, depending on the BM spent, it suffers NON-LETHAL DAMAGE (1) for: 1 BM: each result of 5+. 2 BM: each result of 4+. 3 BM: each result of 3+.",
+            },
+        },
+        .{
+            .id = .cancerous_bite,
+            .name = "Cancerous Bite",
+            .cost_minerals = .{20},
+            .effects = .{
+                .{
+                    .add_weapon = .{
+                        .name = "Cancerous Bite",
+                        .phase = .combat,
+                        .range = .engagement,
+                        .target = .ground,
+                        .rate_of_attack = .{ .dice = 2 },
+                        .hit = 3,
+                        .damage = 2,
+                        .keywords = .{
+                            .{ .critical_hit = 1 },
+                            .sidearm,
+                        },
+                    },
+                },
+            },
+        },
+    },
+}

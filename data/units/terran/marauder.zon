@@ -2,35 +2,115 @@
     .id = .marauder,
     .name = "Marauder",
     .faction = .terran,
-    .slot = .elite, // placeholder value, unverified
-    .speed_inches = 5, // placeholder value, unverified
-    .armour = 4, // rules worked example: Armour 4+
-    .evade = null, // placeholder value, unverified
-    .hit_points = 3, // placeholder value, unverified
-    .size = 2, // placeholder value, unverified
+    .wave = 1,
+    .slot = .core,
+    .speed_inches = 4,
+    .speed_alone_inches = 7,
+    .armour = 4,
+    .evade = 6,
+    .hit_points = 5,
+    .size = 2,
     .base_diameter_mm = 32, // placeholder value, unverified
-    .models_min = 2, // rules worked example fields 2 Marauders
-    .models_max = 4, // placeholder value, unverified
-    .cost_minerals = 100, // placeholder value, unverified
-    .supply = .{
-        .{ .models_min = 1, .supply = 1 }, // placeholder value, unverified
-        .{ .models_min = 3, .supply = 2 }, // placeholder value, unverified
+    .composition = .{
+        .{ .models = 2, .cost_minerals = 160 }, // rulebook 12.10: 150
+        .{ .models = 4, .cost_minerals = 290 }, // rulebook 12.10: 280
     },
-    .combat_tags = .{ .armoured, .biological, .ground }, // placeholder value, unverified
+    .supply = .{
+        .{ .models_min = 1, .supply = 0 },
+        .{ .models_min = 2, .supply = 1 },
+        .{ .models_min = 3, .supply = 2 },
+    },
+    .combat_tags = .{ .armoured, .biological, .ground },
     .weapons = .{
         .{
             .name = "Quad K12",
             .phase = .assault,
-            .range = .{ .inches = 10 }, // placeholder value, unverified
-            .target = .ground, // placeholder value, unverified
-            .rate_of_attack = 2, // placeholder value, unverified
-            .hit = 4, // placeholder value, unverified
-            .surge_tag = .armoured, // placeholder value, unverified
-            .surge_dice = .d3, // placeholder value, unverified
-            .damage = 1, // rules worked example
-            // Rules worked example: PIERCE Armoured (2).
-            .keywords = .{.{ .pierce = .{ .tag = .armoured, .damage = 2 } }},
+            .range = .{ .inches = 12 },
+            .target = .ground,
+            .rate_of_attack = .{ .dice = 3 },
+            .hit = 3,
+            .surge_tags = .{.armoured},
+            .surge_dice = .d3,
+            .damage = 1,
+            .keywords = .{
+                .{ .pierce = .{ .tag = .armoured, .damage = 2 } },
+            },
+        },
+        .{
+            .name = "Strike",
+            .phase = .combat,
+            .range = .engagement,
+            .target = .ground,
+            .rate_of_attack = .{ .dice = 2 },
+            .hit = 4,
+            .damage = 1,
         },
     },
-    .abilities = .{.concussive_shells}, // rules worked example
+    .abilities = .{
+        .{
+            .id = .stimpack,
+            .name = "Stimpack",
+            .phase = .movement,
+            .kind = .active,
+            .cost = .{ .amount = 1 },
+            .text = "This Unit suffers NON-LETHAL DAMAGE (2). This Unit gains BUFF Speed (3). Additionally, its Quad K12 and all Close Combat Weapons gain PRECISION (2).",
+        },
+        .{
+            .id = .concussive_shells,
+            .name = "Concussive Shells",
+            .phase = .assault,
+            .kind = .reaction,
+            .cost = .{ .amount = 1 },
+            .text = "When an Enemy declares a Charge against a Friendly Unit Within 8\", that Enemy gains DEBUFF Speed (2).",
+        },
+    },
+    .upgrades = .{
+        .{
+            .id = .kinetic_foam,
+            .name = "Kinetic Foam",
+            .cost_minerals = .{ 20, 40 },
+            .ability = .{
+                .id = .kinetic_foam,
+                .name = "Kinetic Foam",
+                .phase = .any,
+                .kind = .passive,
+                .text = "Increase this Unit's Hit Points characteristic by 1.",
+            },
+            .effects = .{
+                .{ .add_hit_points = 1 },
+            },
+        },
+        .{
+            .id = .laser_targeting_systems,
+            .name = "Laser Targeting Systems",
+            .cost_minerals = .{ 20, 40 },
+            .ability = .{
+                .id = .laser_targeting_systems,
+                .name = "Laser Targeting Systems",
+                .phase = .assault,
+                .kind = .passive,
+                .text = "This Unit's Quad K12 weapon gains LONG RANGE (16\").",
+            },
+            .effects = .{
+                .{
+                    .add_weapon_keyword = .{
+                        .weapon = "Quad K12",
+                        .keyword = .{ .long_range_inches = 16 },
+                    },
+                },
+            },
+        },
+        .{
+            .id = .veteran_of_tarsonis,
+            .name = "Veteran of Tarsonis",
+            .cost_minerals = .{ 20, 40 }, // rulebook 12.10: 20, 30
+            .ability = .{
+                .id = .veteran_of_tarsonis,
+                .name = "Veteran of Tarsonis",
+                .phase = .any,
+                .kind = .passive,
+                .text = "While this Unit is Within 3\" of a Mission Marker, its Armour characteristic is increased by 1.",
+            },
+        },
+    },
 }

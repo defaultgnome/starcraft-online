@@ -31,8 +31,8 @@ pub fn check(input_list: api.ListInput) ?Problem {
         if (card.faction != input_list.faction) {
             return .{ .message = "Every unit must be of the list's faction.", .field = "units" };
         }
-        if (unit.models < card.models_min or unit.models > card.models_max) {
-            return .{ .message = "A unit has too few or too many models.", .field = "units" };
+        if (cost(unit) == null) {
+            return .{ .message = "A unit has a model count its card lacks.", .field = "units" };
         }
     }
     return null;
@@ -40,8 +40,17 @@ pub fn check(input_list: api.ListInput) ?Problem {
 
 pub fn minerals(units: []const api.ListUnit) u32 {
     var sum: u32 = 0;
-    for (units) |unit| sum += data.units[@backingInt(unit.profile)].cost_minerals;
+    for (units) |unit| sum += cost(unit) orelse 0;
     return sum;
+}
+
+/// Minerals of the card's Composition Option with the unit's model count (rules 9.1.6), null
+/// when the card has no such option.
+fn cost(unit: api.ListUnit) ?u16 {
+    for (data.units[@backingInt(unit.profile)].composition) |option| {
+        if (option.models == unit.models) return option.cost_minerals;
+    }
+    return null;
 }
 
 pub fn legality(_: api.ArmyList) api.ListValidation {
@@ -52,12 +61,11 @@ pub fn legality(_: api.ArmyList) api.ListValidation {
 const Case = struct { input: api.ListInput, field: ?[]const u8 };
 
 test "inputs are refused by field" {
-    const min = data.units[0].models_min;
-    const max = data.units[0].models_max;
+    const min = data.units[0].composition[0].models;
     const long: [name_len_max + 1]u8 = @splat('a');
     const one = [_]api.ListUnit{.{ .profile = .marine, .models = min }};
     const few = [_]api.ListUnit{.{ .profile = .marine, .models = min - 1 }};
-    const many = [_]api.ListUnit{.{ .profile = .marine, .models = max + 1 }};
+    const between = [_]api.ListUnit{.{ .profile = .marine, .models = min + 1 }};
     const full: [units_max]api.ListUnit = @splat(one[0]);
     const over: [units_max + 1]api.ListUnit = @splat(one[0]);
     const cases = [_]Case{
@@ -68,7 +76,7 @@ test "inputs are refused by field" {
         .{ .input = input("A", .terran, &.{}), .field = "units" },
         .{ .input = input("A", .terran, &over), .field = "units" },
         .{ .input = input("A", .terran, &few), .field = "units" },
-        .{ .input = input("A", .terran, &many), .field = "units" },
+        .{ .input = input("A", .terran, &between), .field = "units" },
         .{ .input = input("A", .zerg, &one), .field = "units" },
     };
     for (cases) |case| {
@@ -85,9 +93,10 @@ fn input(name: []const u8, faction: api.Faction, units: []const api.ListUnit) ap
 
 test "minerals is the sum of the units' costs" {
     const units = [_]api.ListUnit{
-        .{ .profile = .marine, .models = 6 },
-        .{ .profile = .marauder, .models = 2 },
+        .{ .profile = .marine, .models = data.units[0].composition[0].models },
+        .{ .profile = .marauder, .models = data.units[1].composition[0].models },
     };
-    const expected = @as(u32, data.units[0].cost_minerals) + data.units[1].cost_minerals;
+    const expected = @as(u32, data.units[0].composition[0].cost_minerals) +
+        data.units[1].composition[0].cost_minerals;
     try std.testing.expectEqual(expected, minerals(&units));
 }
