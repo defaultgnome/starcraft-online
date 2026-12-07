@@ -3,3 +3,7 @@ node_modules/
 web/dist/
 .zig-cache/
 zig-out/
+zig-pkg/
+*.db
+*.db-wal
+*.db-shm

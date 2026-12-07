@@ -1,0 +1,149 @@
+//! The `users` table.
+
+const std = @import("std");
+const api = @import("api");
+const sqlite = @import("sqlite.zig");
+const Store = @import("Store.zig");
+const Allocator = std.mem.Allocator;
+
+const deleted_username = "Deleted account";
+
+pub const NewUser = struct {
+    username: []const u8,
+    email: ?[]const u8 = null,
+    password_hash: ?[]const u8 = null,
+    discord_id: ?[]const u8 = null,
+};
+
+/// One row, in column order.
+pub const UserRow = struct {
+    id: api.UserId,
+    username: []const u8,
+    email: ?[]const u8,
+    email_verified_at_s: ?u32,
+    password_hash: ?[]const u8,
+    discord_id: ?[]const u8,
+    icon_id: u16,
+    settings_json: []const u8,
+    flags: u32,
+    created_at_s: u32,
+    last_seen_at_s: ?u32,
+    deleted_at_s: ?u32,
+};
+
+const select_row =
+    \\SELECT id, username, email, email_verified_at, password_hash, discord_id, icon_id,
+    \\  settings_json, flags, created_at, last_seen_at, deleted_at
+    \\FROM users
+;
+
+/// `error.Constraint`: the username, email or Discord id is taken.
+pub fn insert(store: *Store, user: NewUser, now_s: u32) sqlite.Error!api.UserId {
+    store.lock();
+    defer store.unlock();
+    const statement = try store.db.prepare(
+        \\INSERT INTO users (username, email, password_hash, discord_id, created_at)
+        \\VALUES (?1, ?2, ?3, ?4, ?5)
+    );
+    defer statement.deinit();
+    try statement.bind(.{
+        user.username,
+        user.email,
+        user.password_hash,
+        user.discord_id,
+        now_s,
+    });
+    // An INSERT returns no row.
+    _ = try statement.step();
+    return std.math.cast(api.UserId, store.db.lastInsertId()) orelse error.Corrupt;
+}
+
+/// Includes deleted accounts.
+pub fn findById(store: *Store, arena: Allocator, id: api.UserId) !?UserRow {
+    store.lock();
+    defer store.unlock();
+    const statement = try store.db.prepare(select_row ++ " WHERE id = ?1");
+    defer statement.deinit();
+    try statement.bind(.{id});
+    return readRow(statement, arena);
+}
+
+/// `login` is a username or an email, in any case. Deleted accounts cannot sign in.
+pub fn findByLogin(store: *Store, arena: Allocator, login: []const u8) !?UserRow {
+    store.lock();
+    defer store.unlock();
+    const statement = try store.db.prepare(
+        select_row ++ " WHERE (username = ?1 OR email = ?1) AND deleted_at IS NULL",
+    );
+    defer statement.deinit();
+    try statement.bind(.{login});
+    return readRow(statement, arena);
+}
+
+pub fn publicUser(store: *Store, arena: Allocator, id: api.UserId) !api.PublicUser {
+    const row = try findById(store, arena, id) orelse return error.UserNotFound;
+    const deleted = row.deleted_at_s != null;
+    return .{
+        .id = row.id,
+        .username = if (deleted) deleted_username else row.username,
+        .icon_id = row.icon_id,
+        .deleted = deleted,
+    };
+}
+
+fn readRow(statement: sqlite.Statement, arena: Allocator) !?UserRow {
+    if (!try statement.step()) return null;
+    return .{
+        .id = try statement.columnInt(api.UserId, 0),
+        .username = try statement.columnText(arena, 1),
+        .email = try statement.columnOptionalText(arena, 2),
+        .email_verified_at_s = try statement.columnOptionalInt(u32, 3),
+        .password_hash = try statement.columnOptionalText(arena, 4),
+        .discord_id = try statement.columnOptionalText(arena, 5),
+        .icon_id = try statement.columnInt(u16, 6),
+        .settings_json = try statement.columnText(arena, 7),
+        .flags = try statement.columnInt(u32, 8),
+        .created_at_s = try statement.columnInt(u32, 9),
+        .last_seen_at_s = try statement.columnOptionalInt(u32, 10),
+        .deleted_at_s = try statement.columnOptionalInt(u32, 11),
+    };
+}
+
+test "a user is found by id, username and email, ignoring case" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    var store = try Store.open(std.testing.io, ":memory:");
+    defer store.close();
+    const id = try insert(&store, .{ .username = "Mira", .email = "mira@example.com" }, 5);
+    const row = (try findById(&store, arena.allocator(), id)).?;
+    try std.testing.expectEqualStrings("Mira", row.username);
+    try std.testing.expectEqualStrings("{}", row.settings_json);
+    try std.testing.expectEqual(@as(u32, 5), row.created_at_s);
+    try std.testing.expectEqual(null, row.password_hash);
+    for ([_][]const u8{ "mira", "MIRA@example.com" }) |login| {
+        const found = (try findByLogin(&store, arena.allocator(), login)).?;
+        try std.testing.expectEqual(id, found.id);
+    }
+    try std.testing.expectEqual(null, try findByLogin(&store, arena.allocator(), "vex"));
+}
+
+test "a taken username is Constraint" {
+    var store = try Store.open(std.testing.io, ":memory:");
+    defer store.close();
+    const id = try insert(&store, .{ .username = "Mira" }, 0);
+    try std.testing.expect(id > 0);
+    try std.testing.expectError(error.Constraint, insert(&store, .{ .username = "mira" }, 0));
+}
+
+test "a deleted account is anonymous and cannot sign in" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    var store = try Store.open(std.testing.io, ":memory:");
+    defer store.close();
+    const id = try insert(&store, .{ .username = "Mira" }, 0);
+    try store.db.exec("UPDATE users SET deleted_at = 9");
+    const user = try publicUser(&store, arena.allocator(), id);
+    try std.testing.expect(user.deleted);
+    try std.testing.expectEqualStrings("Deleted account", user.username);
+    try std.testing.expectEqual(null, try findByLogin(&store, arena.allocator(), "Mira"));
+}
