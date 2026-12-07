@@ -245,7 +245,7 @@ fn alongEdge(gap: i32) !bool {
     defer built.deinit();
     const obstacles = try built.obstacles(zergling, &.{});
     try expect(!traverse.legClear(&obstacles, at(500, 1000), at(1500, 1000)));
-    // Hanging as far over the edge as it likes, so only the clearance can stop it.
+    // Far enough from the wall and the edge for the Base, so only the clearance can stop it.
     const y = 2000 - gap + 50;
     return traverse.legClear(&obstacles, at(500, y), at(1500, y));
 }
@@ -321,4 +321,98 @@ test "R-031 P09 grass is passed through when the moving Base overlaps it" {
     try std.testing.expectEqual(0, traverse.grassCrossed(&board, raven, &over));
     const end: geometry.Circle = .{ .centre = at(1150, 1000), .radius = 79 };
     try std.testing.expectEqual(only, traverse.grassUnder(&board, end));
+}
+
+fn blockedAt(leg: u8) traverse.PathCheck {
+    return .{ .blocked_leg = leg };
+}
+
+test "R-028 a waypoint on a gap closure does not carry a path through it" {
+    var s = Scenario.init(5400, 3600);
+    _ = s.model(2, 1, 1000, 1000, 32, 2, false);
+    _ = s.model(3, 1, 1224, 1000, 32, 2, false);
+    var built = Built.init(&s);
+    defer built.deinit();
+    const obstacles = try built.obstacles(zergling, &.{});
+    const on_it = [_]Point{at(1112, 1000)};
+    const walked = traverse.checkPath(&obstacles, at(1112, 700), &on_it, at(1112, 1300));
+    try std.testing.expectEqual(blockedAt(0), walked);
+    // The same closure for both models, listed once.
+    try std.testing.expectEqual(1, obstacles.closures.len);
+}
+
+test "R-028 two waypoints do not carry a path between two walls" {
+    var s = Scenario.init(5400, 3600);
+    _ = s.rectangle(.wall, 2, 1000, 1000, 1500, 1100);
+    _ = s.rectangle(.wall, 2, 1599, 1000, 2099, 1100);
+    var built = Built.init(&s);
+    defer built.deinit();
+    const obstacles = try built.obstacles(zergling, &.{});
+    const on_both = [_]Point{ at(1550, 1000), at(1550, 1100) };
+    const walked = traverse.checkPath(&obstacles, at(1550, 800), &on_both, at(1550, 1300));
+    try std.testing.expectEqual(blockedAt(0), walked);
+}
+
+test "a waypoint does not carry a path past the end of an access point" {
+    var s = Scenario.init(5400, 3600);
+    const high = s.rectangle(.platform, 3, 1000, 1000, 2000, 2000);
+    s.accessPoint(high, at(1000, 1300), at(1000, 1700));
+    var built = Built.init(&s);
+    defer built.deinit();
+    const obstacles = try built.obstacles(stalker, &.{});
+    const on_guard = [_]Point{at(1000, 1400)};
+    const walked = traverse.checkPath(&obstacles, at(700, 1400), &on_guard, at(1300, 1400));
+    try std.testing.expectEqual(blockedAt(0), walked);
+    // Where the margin ends is still a way through.
+    const at_margin = [_]Point{at(1000, 1450)};
+    const entered = traverse.checkPath(&obstacles, at(700, 1450), &at_margin, at(1300, 1450));
+    try std.testing.expectEqual(traverse.PathCheck{ .ok = 600 }, entered);
+}
+
+test "R-023 an opening between the parts of one piece needs Gap Clearance" {
+    var s = Scenario.init(5400, 3600);
+    const left = s.rectangle(.wall, 2, 1000, 1000, 1500, 1100);
+    const right = s.rectangle(.wall, 2, 1700, 1000, 2200, 1100);
+    s.group(left, 1);
+    s.group(right, 1);
+    var built = Built.init(&s);
+    defer built.deinit();
+    const obstacles = try built.obstacles(stalker, &.{});
+    try expect(!traverse.legClear(&obstacles, at(1600, 700), at(1600, 1400)));
+}
+
+test "R-035 a model may stop near the top of a ramp" {
+    var s = Scenario.init(5400, 3600);
+    _ = s.rectangle(.platform, 3, 0, 0, 1000, 1000);
+    const ramp = s.rectangle(.ramp, 1, 400, 1000, 700, 1600);
+    s.accessPoint(ramp, at(400, 1000), at(700, 1000));
+    s.accessPoint(ramp, at(400, 1600), at(700, 1600));
+    var built = Built.init(&s);
+    defer built.deinit();
+    const obstacles = try built.obstacles(marine, &.{});
+    const walked = traverse.checkPath(&obstacles, at(550, 1800), &.{}, at(550, 1040));
+    try std.testing.expectEqual(traverse.PathCheck{ .ok = 760 }, walked);
+}
+
+test "R-035 a Base does not hang over an edge all along a leg" {
+    var s = Scenario.init(5400, 3600);
+    _ = s.rectangle(.platform, 3, 1000, 1000, 2000, 2000);
+    var built = Built.init(&s);
+    defer built.deinit();
+    const obstacles = try built.obstacles(marine, &.{});
+    try expect(!traverse.legClear(&obstacles, at(1100, 1005), at(1900, 1005)));
+    // From or to a hanging position it may.
+    try expect(traverse.legClear(&obstacles, at(1100, 1005), at(1500, 1500)));
+    try expect(traverse.legClear(&obstacles, at(1500, 1500), at(1900, 1005)));
+}
+
+test "R-030 a link reaches a centre on a platform's edge from on top" {
+    var s = Scenario.init(5400, 3600);
+    _ = s.rectangle(.platform, 3, 1000, 1000, 2000, 2000);
+    var built = Built.init(&s);
+    defer built.deinit();
+    const obstacles = try built.obstacles(marine, &.{});
+    try expect(traverse.linkClear(&obstacles, at(1500, 1500), at(1500, 2000)));
+    try expect(traverse.linkClear(&obstacles, at(1500, 2000), at(1500, 1500)));
+    try expect(!traverse.linkClear(&obstacles, at(1500, 2000), at(1500, 2200)));
 }

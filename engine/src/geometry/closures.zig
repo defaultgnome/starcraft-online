@@ -7,6 +7,7 @@ const Allocator = std.mem.Allocator;
 const TerrainId = @import("../ids.zig").TerrainId;
 const int_math = @import("int_math.zig");
 const obstacle_types = @import("obstacles.zig");
+const polygon = @import("polygon.zig");
 const shapes = @import("shapes.zig");
 const terrain_rules = @import("terrain.zig");
 const Layer = obstacle_types.Layer;
@@ -37,7 +38,42 @@ pub fn build(arena: Allocator, obstacles: *const Obstacles) Allocator.Error![]co
             try appendAcross(arena, &result, second.segment, first.segment, reach);
         }
     }
-    return result.items;
+    return unique(result.items);
+}
+
+/// Cheap rejection: the segments' bounding boxes are under `reach` apart on both axes.
+pub fn near(a: Segment, b: Segment, reach: i32) bool {
+    if (@min(a.a.x, a.b.x) - @max(b.a.x, b.b.x) >= reach) return false;
+    if (@min(b.a.x, b.b.x) - @max(a.a.x, a.b.x) >= reach) return false;
+    if (@min(a.a.y, a.b.y) - @max(b.a.y, b.b.y) >= reach) return false;
+    return @min(b.a.y, b.b.y) - @max(a.a.y, a.b.y) < reach;
+}
+
+/// Sorts and drops repeats, whichever way round: two models give one segment four times.
+fn unique(segments: []Segment) []const Segment {
+    if (segments.len == 0) return segments;
+    for (segments) |*s| {
+        if (order(s.b, s.a) == .lt) std.mem.swap(Point, &s.a, &s.b);
+    }
+    std.mem.sort(Segment, segments, {}, lessThan);
+    var count: usize = 1;
+    for (segments[1..]) |s| {
+        if (std.meta.eql(s, segments[count - 1])) continue;
+        segments[count] = s;
+        count += 1;
+    }
+    return segments[0..count];
+}
+
+fn lessThan(_: void, first: Segment, second: Segment) bool {
+    const start = order(first.a, second.a);
+    if (start != .eq) return start == .lt;
+    return order(first.b, second.b) == .lt;
+}
+
+fn order(a: Point, b: Point) std.math.Order {
+    if (a.x != b.x) return std.math.order(a.x, b.x);
+    return std.math.order(a.y, b.y);
 }
 
 fn collect(arena: Allocator, obstacles: *const Obstacles) Allocator.Error![]const Solid {
@@ -87,19 +123,25 @@ fn shareLayer(first: Solid, second: Solid) bool {
     return false;
 }
 
-/// One physical piece has no gap in itself.
+/// One physical piece has no gap in itself, nor have two of its parts that touch. Parts that
+/// stand apart leave an opening like any other.
 fn samePiece(obstacles: *const Obstacles, first: Solid, second: Solid) bool {
     const a = first.piece orelse return false;
     const b = second.piece orelse return false;
-    return terrain_rules.sameGroup(obstacles.board.battlefield.terrain, a, b);
+    if (a == b) return true;
+    const terrain = obstacles.board.battlefield.terrain;
+    if (!terrain_rules.sameGroup(terrain, a, b)) return false;
+    return touching(terrain[a].footprint, terrain[b].footprint);
 }
 
-/// Cheap rejection: the bounding boxes are under `reach` apart on both axes.
-fn near(a: Segment, b: Segment, reach: i32) bool {
-    if (@min(a.a.x, a.b.x) - @max(b.a.x, b.b.x) >= reach) return false;
-    if (@min(b.a.x, b.b.x) - @max(a.a.x, a.b.x) >= reach) return false;
-    if (@min(a.a.y, a.b.y) - @max(b.a.y, b.b.y) >= reach) return false;
-    return @min(b.a.y, b.b.y) - @max(a.a.y, a.b.y) < reach;
+fn touching(first: []const Point, second: []const Point) bool {
+    // One inside the other, or an edge of one meeting the other.
+    if (polygon.containsPoint(second, first[0])) return true;
+    for (second, 0..) |a, corner| {
+        const b = second[(corner + 1) % second.len];
+        if (polygon.segmentTouches(first, .{ .a = a, .b = b })) return true;
+    }
+    return false;
 }
 
 /// From each end of `from` to the closest point of `to`, where that is under `reach`.

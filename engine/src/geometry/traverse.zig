@@ -4,6 +4,7 @@ const std = @import("std");
 const assert = std.debug.assert;
 const TerrainId = @import("../ids.zig").TerrainId;
 const board_types = @import("board.zig");
+const closures = @import("closures.zig");
 const elevation = @import("elevation.zig");
 const int_math = @import("int_math.zig");
 const obstacle_types = @import("obstacles.zig");
@@ -35,12 +36,17 @@ pub fn legClear(obstacles: *const Obstacles, from: Point, to: Point) bool {
     const terrain = obstacles.board.battlefield.terrain;
     for (terrain, 0..) |piece, index| {
         if (!isBarrier(obstacles.board, @intCast(index))) continue;
+        const box = polygon.boundingBox(piece.footprint);
+        if (!closures.near(leg, .{ .a = box.min, .b = box.max }, radius)) continue;
         if (!polygon.segmentClearBy(piece.footprint, leg, radius)) return false;
     }
     for (obstacles.edges) |edge| {
+        if (!closures.near(leg, edge.segment, radius)) continue;
         if (!clearOfEdge(terrain[edge.piece].footprint, leg, edge.segment, radius)) return false;
     }
     for (obstacles.models) |model| {
+        const centre: Segment = .{ .a = model.centre, .b = model.centre };
+        if (!closures.near(leg, centre, model.radius + radius)) continue;
         if (int_math.pointSegmentCloser(model.centre, leg, model.radius + radius)) return false;
     }
     return !crossesAny(leg, obstacles.closures) and !crossesAny(leg, obstacles.guards);
@@ -55,8 +61,13 @@ pub fn linkClear(obstacles: *const Obstacles, a: Point, b: Point) bool {
         if (!isBarrier(obstacles.board, @intCast(index))) continue;
         if (polygon.segmentTouches(piece.footprint, link)) return false;
     }
+    const terrain = obstacles.board.battlefield.terrain;
     for (obstacles.edges) |edge| {
-        if (polygon.segmentsIntersect(link, edge.segment)) return false;
+        if (!polygon.segmentsIntersect(link, edge.segment)) continue;
+        // A centre on the edge is on the piece.
+        const footprint = terrain[edge.piece].footprint;
+        if (!polygon.containsPoint(footprint, a)) return false;
+        if (!polygon.containsPoint(footprint, b)) return false;
     }
     for (obstacles.models) |model| {
         if (int_math.pointSegmentCloser(model.centre, link, model.radius)) return false;
@@ -65,12 +76,15 @@ pub fn linkClear(obstacles: *const Obstacles, a: Point, b: Point) bool {
 }
 
 /// The whole Base can be at `point` in the middle of a move: on one side of every platform edge.
+/// Not on a closure or guard either, which two legs meeting there would get past uncrossed.
 pub fn positionClear(obstacles: *const Obstacles, point: Point) bool {
     if (obstacles.mover.flying) return true;
     for (obstacles.edges) |edge| {
         const radius = obstacles.mover.radius;
         if (int_math.pointSegmentCloser(point, edge.segment, radius)) return false;
     }
+    if (liesWithin(point, obstacles.closures)) return false;
+    if (liesWithin(point, obstacles.guards)) return false;
     return legClear(obstacles, point, point);
 }
 
@@ -108,7 +122,8 @@ pub fn endpointFits(obstacles: *const Obstacles, end: Point) bool {
     }
     const stand = elevation.standing(board, base, mover.flying);
     if (stand.piece) |id| {
-        if (!polygon.containsPoint(board.battlefield.terrain[id].footprint, end)) return false;
+        const on_it = polygon.containsPoint(board.battlefield.terrain[id].footprint, end);
+        if (!on_it and !atJunction(obstacles, base, id)) return false;
         if (!enterable(obstacles, id)) return false;
     }
     return clearOfTerrain(board, base, stand);
@@ -178,6 +193,20 @@ fn enterable(obstacles: *const Obstacles, id: TerrainId) bool {
     return false;
 }
 
+/// The centre is on a ramp or platform and the Base reaches over an access point from it to
+/// `higher`, which it then stands on (R-020).
+fn atJunction(obstacles: *const Obstacles, base: Circle, higher: TerrainId) bool {
+    const lower = obstacles.layerAt(base.centre) orelse return false;
+    for (obstacles.portals) |portal| {
+        if (!portal.usable) continue;
+        const up = portal.inner == lower and portal.outer == higher;
+        const down = portal.inner == higher and portal.outer == lower;
+        if (!up and !down) continue;
+        if (int_math.pointSegmentCloser(base.centre, portal.segment, base.radius)) return true;
+    }
+    return false;
+}
+
 /// The Base overlaps no terrain but grass, what it stands on and lower platforms it hangs over.
 fn clearOfTerrain(board: *const Board, base: Circle, stand: elevation.Standing) bool {
     const terrain = board.battlefield.terrain;
@@ -194,11 +223,16 @@ fn clearOfTerrain(board: *const Board, base: Circle, stand: elevation.Standing) 
 }
 
 /// The parts of the leg outside the piece keep the Base's radius from its solid edge. Inside, the
-/// Base may hang over the edge, and a leg cannot leave without a part outside that touches it.
+/// Base may hang over the edge at one end of the leg but not at both, which would be all along it
+/// (R-035); a leg cannot leave without a part outside that touches the edge.
 fn clearOfEdge(footprint: []const Point, leg: Segment, edge: Segment, radius: i32) bool {
     const from_inside = polygon.containsPoint(footprint, leg.a);
     const to_inside = polygon.containsPoint(footprint, leg.b);
-    if (from_inside and to_inside) return true;
+    if (from_inside and to_inside) {
+        if (std.meta.eql(leg.a, leg.b)) return true;
+        if (!int_math.pointSegmentCloser(leg.a, edge, radius)) return true;
+        return !int_math.pointSegmentCloser(leg.b, edge, radius);
+    }
     if (!from_inside and !to_inside and !polygon.segmentTouches(footprint, leg)) {
         return segmentClearOf(leg, edge, radius);
     }
@@ -248,8 +282,18 @@ fn segmentClearOf(a: Segment, b: Segment, distance: i32) bool {
     return !int_math.pointSegmentCloser(b.b, a, distance);
 }
 
+/// `point` is on one of the segments, between its ends.
+fn liesWithin(point: Point, segments: []const Segment) bool {
+    for (segments) |s| {
+        if (std.meta.eql(point, s.a) or std.meta.eql(point, s.b)) continue;
+        if (int_math.pointSegmentWithin(point, s, 0)) return true;
+    }
+    return false;
+}
+
 fn crossesAny(segment: Segment, others: []const Segment) bool {
     for (others) |other| {
+        if (!closures.near(segment, other, 1)) continue;
         if (polygon.segmentsCross(segment, other)) return true;
     }
     return false;
