@@ -105,27 +105,149 @@ test "R-068 PRECISION reaches the primary target's pool first" {
     try expectEqualSlices(u8, &.{ 2, 0 }, pools.items);
 }
 
-test "R-064 a Model that could strike two Units strikes the first one preferred" {
+test "R-064 Models that reach two Units follow the preference, but one stays on the primary" {
+    for ([_]bool{ false, true }) |prefers_other| {
+        var s = GameScenario.init(open_ground);
+        defer s.deinit();
+        const zerglings = try s.unit(0, .zergling, 2, &.{});
+        const marauder = try s.unit(1, .marauder, 1, &.{});
+        const marine = try s.unit(1, .marine, 1, &.{});
+        try s.place(zerglings, &.{ at(1000, 1000), at(1000, 1099) });
+        try s.place(marauder, &.{at(850, 1050)});
+        try s.place(marine, &.{at(1150, 1050)});
+        try fight(&s);
+        const result = try attack(&s, .{
+            .unit = zerglings,
+            .target = marauder,
+            .weapon = 0,
+            .targets = if (prefers_other) &.{marine} else &.{},
+        });
+        const both: []const [2]usize = &.{ .{ 'h', 4 }, .{ 's', 1 } };
+        const split: []const [2]usize = &.{ .{ 'h', 2 }, .{ 's', 1 }, .{ 'h', 2 } };
+        try expectRolls(&s, result, if (prefers_other) split else both);
+    }
+}
+
+test "8.8.1 only a Model that fights nothing itself strikes from the Supporting Rank" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const zergling = try s.unit(0, .zergling, 1, &.{});
+    const zerglings = try s.unit(0, .zergling, 2, &.{});
     const marauder = try s.unit(1, .marauder, 1, &.{});
     const marine = try s.unit(1, .marine, 1, &.{});
-    try s.place(zergling, &.{at(1000, 1000)});
+    try s.place(zerglings, &.{ at(1000, 1000), at(1099, 1000) });
     try s.place(marauder, &.{at(850, 1000)});
-    try s.place(marine, &.{at(1150, 1000)});
+    try s.place(marine, &.{at(1250, 1000)});
     try fight(&s);
     const result = try attack(&s, .{
-        .unit = zergling,
+        .unit = zerglings,
         .target = marauder,
         .weapon = 0,
-        .targets = &.{ marine, marauder },
+        .targets = &.{marine},
     });
-    var declared: ?engine.UnitId = null;
-    for (result.accepted) |event| {
-        if (event == .attack_declared) declared = event.attack_declared.target;
+    try expectRolls(&s, result, &.{ .{ 'h', 2 }, .{ 's', 1 }, .{ 'h', 2 } });
+}
+
+test "Units past the pool limit get no dice" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const zerglings = try s.unit(0, .zergling, 9, &.{});
+    var places: [9]Point = undefined;
+    var first: engine.UnitId = 0;
+    for (&places, 0..) |*place, index| {
+        const x: i32 = 300 + 450 * @as(i32, @intCast(index));
+        place.* = at(x, 1000);
+        const marine = try s.unit(1, .marine, 1, &.{});
+        try s.place(marine, &.{at(x, 1150)});
+        if (index == 0) first = marine;
     }
-    try expectEqual(marine, declared.?);
+    try s.place(zerglings, &places);
+    try fight(&s);
+    const result = try attack(&s, .{ .unit = zerglings, .target = first, .weapon = 0 });
+    var hit_rolls: usize = 0;
+    for (try attackRolls(&s, result.accepted)) |roll| {
+        if (roll[0] == 'h') hit_rolls += 1;
+    }
+    try expectEqual(8, hit_rolls);
+}
+
+/// A lone Unit of player 0 engaging a Marauder.
+fn duel(s: *GameScenario, profile: @FieldType(engine.Unit, "profile")) !Command.Attack {
+    const unit = try s.unit(0, profile, 1, &.{});
+    const enemy = try s.unit(1, .marauder, 1, &.{});
+    try s.place(unit, &.{at(1000, 1250)});
+    try s.place(enemy, &.{at(1000, 1000)});
+    const gap: i32 = s.state.public.findUnit(unit).?.models[0].base.circle.radius + 63 + 50;
+    try s.place(unit, &.{at(1000, 1000 + gap)});
+    try fight(s);
+    return .{ .unit = unit, .target = enemy, .weapon = 0 };
+}
+
+fn expectNoAttack(s: *GameScenario, result: engine.StepResult, unit: engine.UnitId) !void {
+    try expectRolls(s, result, &.{});
+    try expectEqual(engine.Phase.combat, s.state.public.findUnit(unit).?.activated_in.?);
+}
+
+test "a Unit without a Combat weapon activates and makes no attack" {
+    for ([_]bool{ false, true }) |clock| {
+        var s = GameScenario.init(open_ground);
+        defer s.deinit();
+        const sent = try duel(&s, .bile_launcher);
+        const actions = engine.legalActions(&s.state.public, sent.unit);
+        try expect(std.mem.findScalar(@TypeOf(actions[0]), actions, .close_combat_attack) != null);
+        const result = if (clock) try s.command(0, .timeout) else try attack(&s, sent);
+        try expectNoAttack(&s, result, sent.unit);
+    }
+}
+
+test "SIEGE MODE: no Close Ranks and no other weapon, yet the Activation ends" {
+    for ([_]bool{ false, true }) |clock| {
+        var s = GameScenario.init(open_ground);
+        defer s.deinit();
+        var sent = try duel(&s, .siege_tank);
+        try s.apply(.{ .status_changed = .{
+            .unit = sent.unit,
+            .status = .siege_mode,
+            .on = true,
+        } });
+        const here = s.state.public.findUnit(sent.unit).?.models[0].position;
+        sent.close_ranks = .{ .to = at(here.x, here.y - 20) };
+        try expectEqual(engine.Rejection.not_eligible_now, try refused(&s, sent));
+        sent.close_ranks = null;
+        const result = if (clock) try s.command(0, .timeout) else try attack(&s, sent);
+        try expectNoAttack(&s, result, sent.unit);
+    }
+}
+
+test "hand placed followers off the battlefield are refused" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    var sent = try ranks(&s, at(1130, 1200));
+    for ([_]Point{ at(100000, 1000), at(1000, -100000) }) |point| {
+        sent.close_ranks = .{ .to = at(1000, 1127), .followers = &.{point} };
+        try expectEqual(engine.Rejection.end_illegal, try refused(&s, sent));
+    }
+}
+
+test "hand placement cannot Disengage behind a wall" {
+    const wall: []const Point = &.{
+        at(700, 1075), at(1000, 1075), at(1000, 1085), at(700, 1085),
+    };
+    var map = open_ground;
+    map.terrain = &.{.{ .kind = .wall, .size = 3, .footprint = wall }};
+    var s = GameScenario.init(map);
+    defer s.deinit();
+    const zerglings = try s.unit(0, .zergling, 2, &.{});
+    const enemy = try s.unit(1, .marine, 1, &.{});
+    try s.place(enemy, &.{at(900, 1000)});
+    try s.place(zerglings, &.{ at(1100, 1000), at(1199, 1000) });
+    try fight(&s);
+    const sent: Command.Attack = .{
+        .unit = zerglings,
+        .target = enemy,
+        .weapon = 0,
+        .close_ranks = .{ .to = at(900, 1180), .followers = &.{at(800, 1180)} },
+    };
+    try expectEqual(engine.Rejection.end_illegal, try refused(&s, sent));
 }
 
 test "a target or weapon the attack cannot use is refused" {
