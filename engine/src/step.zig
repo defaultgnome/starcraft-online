@@ -173,7 +173,7 @@ const test_setup: @import("setup.zig").Setup = .{
 };
 
 fn testGame(arena: Allocator) !State {
-    return @import("game.zig").newGame(arena, test_setup, .current, 42);
+    return @import("game.zig").handBuiltGame(arena, test_setup, .current, 42);
 }
 
 test "a rejected command leaves the State as it was, byte for byte" {

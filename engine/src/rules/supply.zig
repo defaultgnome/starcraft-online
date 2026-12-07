@@ -161,7 +161,7 @@ test "R-086 Advanced Medic Facilities counts as 0 against the Pool only" {
 test "a Unit that never deployed has the Supply of its starting Models" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
-    const state = try game.newGame(arena.allocator(), .{
+    const state = try game.handBuiltGame(arena.allocator(), .{
         .map = .{ .width = 4400, .height = 3000, .terrain = &.{} },
         .units = &.{.{
             .id = 1,

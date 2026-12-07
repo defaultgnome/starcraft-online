@@ -275,7 +275,7 @@ test "R-061 a player orders their own Start of Round effects, the First Player's
         .map = .{ .width = 4400, .height = 3000, .terrain = &.{} },
         .units = &.{},
     };
-    var state = try @import("../game.zig").newGame(arena.allocator(), setup, .current, 42);
+    var state = try @import("../game.zig").handBuiltGame(arena.allocator(), setup, .current, 42);
     var exec: Exec = .{ .arena = arena.allocator(), .state = &state };
     try exec.popDecision();
     const one: RoundEffect = .{ .player = 1, .owner = .{ .card = 0 }, .ability = .stimpack };
@@ -305,7 +305,7 @@ test "a new Round makes Units Stationary and asks the First Player who starts" {
             .{ .id = 1, .owner = 0, .profile = .marine, .deployed = false, .models = &.{} },
         },
     };
-    var state = try @import("../game.zig").newGame(arena.allocator(), setup, .current, 42);
+    var state = try @import("../game.zig").handBuiltGame(arena.allocator(), setup, .current, 42);
     var exec: Exec = .{ .arena = arena.allocator(), .state = &state };
     try exec.popDecision();
     try startPhase(&exec, .scoring);
