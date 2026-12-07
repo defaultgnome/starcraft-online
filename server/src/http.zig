@@ -1,0 +1,377 @@
+//! The HTTP and WebSocket server. The only file that imports httpz (ADR-0017): handlers see
+//! `Exchange` and `Socket`.
+
+const std = @import("std");
+const httpz = @import("httpz");
+const api = @import("api");
+const App = @import("App.zig");
+const routes = @import("routes.zig");
+const static = @import("static.zig");
+const hub = @import("notify/hub.zig");
+const Allocator = std.mem.Allocator;
+const websocket = httpz.websocket;
+const log = std.log.scoped(.http);
+
+/// Soft limit, bytes: request bodies and WebSocket messages; bigger ones are refused.
+const message_size_max = 64 * 1024;
+
+pub const Method = enum { GET, POST, PUT, DELETE };
+pub const Handler = *const fn (*App, *Exchange) anyerror!void;
+pub const Route = struct { method: Method, path: []const u8, handler: Handler };
+
+/// One request and its response.
+pub const Exchange = struct {
+    /// Freed when the request ends.
+    arena: Allocator,
+    now_s: u32,
+    cookie_secure: bool,
+    pattern: []const u8 = "",
+    request: *httpz.Request,
+    response: *httpz.Response,
+
+    pub fn param(ex: *Exchange, name: []const u8) ?[]const u8 {
+        return pathParam(ex.pattern, ex.request.url.path, name);
+    }
+
+    pub fn paramId(ex: *Exchange, name: []const u8) !u32 {
+        if (ex.param(name)) |text| {
+            if (parseId(text)) |id| return id;
+        }
+        return ex.fail(.not_found, "Not found.", null);
+    }
+
+    pub fn query(ex: *Exchange, name: []const u8) ?[]const u8 {
+        const parameters = ex.request.query() catch |err| {
+            log.warn("unreadable query string: {t}", .{err});
+            return null;
+        };
+        return parameters.get(name);
+    }
+
+    pub fn cookie(ex: *Exchange, name: []const u8) ?[]const u8 {
+        return ex.request.cookies().get(name);
+    }
+
+    /// The peer's IP address, without the port.
+    // ponytail: behind a reverse proxy this is the proxy; read its X-Forwarded-For then.
+    pub fn clientAddress(ex: *Exchange) []const u8 {
+        const full = std.fmt.allocPrint(ex.arena, "{f}", .{ex.request.address}) catch |err| {
+            log.warn("client address lost: {t}", .{err});
+            return "";
+        };
+        const port_at = std.mem.findScalarLast(u8, full, ':') orelse return full;
+        return full[0..port_at];
+    }
+
+    /// Strict: an unknown or missing field fails the request.
+    pub fn body(ex: *Exchange, comptime T: type) !T {
+        const text = ex.request.body() orelse
+            return ex.fail(.invalid_input, "The request has no body.", null);
+        return std.json.parseFromSliceLeaky(T, ex.arena, text, .{}) catch |err| switch (err) {
+            error.OutOfMemory => error.OutOfMemory,
+            else => ex.fail(.invalid_input, "The request body is not valid.", null),
+        };
+    }
+
+    pub fn ok(ex: *Exchange, value: anytype) !void {
+        ex.response.status = 200;
+        try ex.response.json(value, .{});
+    }
+
+    pub fn created(ex: *Exchange, value: anytype) !void {
+        ex.response.status = 201;
+        try ex.response.json(value, .{});
+    }
+
+    pub fn noContent(ex: *Exchange) void {
+        ex.response.status = 204;
+    }
+
+    pub fn redirect(ex: *Exchange, location: []const u8) void {
+        ex.response.status = 302;
+        // Copied: the header is written after the handler returns.
+        ex.response.headerOpts("Location", location, .{ .dupe_value = true }) catch |err| {
+            log.warn("redirect failed: {t}", .{err});
+            ex.response.status = 500;
+        };
+    }
+
+    /// A 200 with raw bytes. All three slices must live as long as `arena`.
+    pub fn file(
+        ex: *Exchange,
+        content_type: []const u8,
+        cache_control: ?[]const u8,
+        bytes: []const u8,
+    ) void {
+        ex.response.status = 200;
+        ex.response.header("Content-Type", content_type);
+        if (cache_control) |value| ex.response.header("Cache-Control", value);
+        ex.response.body = bytes;
+    }
+
+    /// Writes the `Failure` response. Use as `return ex.fail(...)`.
+    pub fn fail(
+        ex: *Exchange,
+        code: api.FailureCode,
+        message: []const u8,
+        field: ?[]const u8,
+    ) error{Handled} {
+        ex.response.status = statusOf(code);
+        const failure: api.Failure = .{ .code = code, .message = message, .field = field };
+        // The status still goes out if the body cannot be written.
+        ex.response.json(failure, .{}) catch |err| log.warn("failure body lost: {t}", .{err});
+        return error.Handled;
+    }
+
+    /// An HttpOnly, SameSite=Lax cookie for the whole site.
+    pub fn setCookie(ex: *Exchange, name: []const u8, value: []const u8, max_age_s: u32) !void {
+        try ex.response.setCookie(name, value, .{
+            .path = "/",
+            .max_age = std.math.cast(i32, max_age_s) orelse std.math.maxInt(i32),
+            .http_only = true,
+            .secure = ex.cookie_secure,
+            .same_site = .lax,
+        });
+    }
+
+    pub fn clearCookie(ex: *Exchange, name: []const u8) !void {
+        try ex.setCookie(name, "", 0);
+    }
+};
+
+/// An open WebSocket. `send` is safe from any thread.
+pub const Socket = struct {
+    connection: *websocket.Conn,
+
+    pub fn send(socket: Socket, text: []const u8) !void {
+        try socket.connection.write(text);
+    }
+
+    pub fn close(socket: Socket) void {
+        // A failure means the peer is already gone, which is what was asked for.
+        socket.connection.close(.{}) catch |err| log.debug("close: {t}", .{err});
+    }
+
+    pub fn eql(a: Socket, b: Socket) bool {
+        return a.connection == b.connection;
+    }
+};
+
+/// The `GET /ws` route: same origin and a session, then the socket goes to `notify/hub.zig`.
+pub fn upgradeSocket(app: *App, ex: *Exchange) anyerror!void {
+    const origin = ex.request.header("origin") orelse "";
+    if (!std.mem.eql(u8, origin, app.config.public_url)) {
+        return ex.fail(.forbidden, "This origin may not connect.", null);
+    }
+    const context: SocketClient.Context = .{ .app = app, .user_id = try app.requireUser(ex) };
+    if (!try httpz.upgradeWebsocket(SocketClient, ex.request, ex.response, &context)) {
+        return ex.fail(.invalid_input, "Expected a WebSocket upgrade.", null);
+    }
+    // httpz has already sent its 101; this is for the request log.
+    ex.response.status = 101;
+}
+
+/// Listens on localhost and blocks until SIGINT or SIGTERM.
+pub fn serve(app: *App) !void {
+    var server = try httpz.Server(Dispatcher).init(app.io, app.gpa, .{
+        .address = .localhost(app.config.port),
+        .request = .{ .max_body_size = message_size_max },
+        .websocket = .{ .max_message_size = message_size_max },
+    }, .{ .app = app });
+    defer server.deinit();
+
+    running = &server;
+    defer running = null;
+    stopOnSignal(.INT);
+    stopOnSignal(.TERM);
+
+    log.info("listening on http://localhost:{d}", .{app.config.port});
+    try server.listen();
+}
+
+/// Set while `serve` runs: a signal handler takes no context.
+var running: ?*httpz.Server(Dispatcher) = null;
+
+fn stopOnSignal(signal: std.posix.SIG) void {
+    std.posix.sigaction(signal, &.{
+        .handler = .{ .handler = stop },
+        .mask = std.posix.sigemptyset(),
+        .flags = 0,
+    }, null);
+}
+
+fn stop(_: std.posix.SIG) callconv(.c) void {
+    const server = running orelse return;
+    running = null;
+    server.stop();
+}
+
+/// httpz calls `handle` for every request, so routing, logging and errors live in one place.
+const Dispatcher = struct {
+    app: *App,
+
+    pub const WebsocketHandler = SocketClient;
+
+    pub fn handle(
+        dispatcher: Dispatcher,
+        request: *httpz.Request,
+        response: *httpz.Response,
+    ) void {
+        const app = dispatcher.app;
+        const started = std.Io.Clock.awake.now(app.io);
+        var ex: Exchange = .{
+            .arena = request.arena,
+            .now_s = @intCast(std.Io.Clock.real.now(app.io).toSeconds()),
+            .cookie_secure = app.config.cookie_secure,
+            .request = request,
+            .response = response,
+        };
+        dispatch(app, &ex) catch |err| switch (err) {
+            error.Handled => {},
+            else => {
+                log.warn("{t} {s}: {t}", .{ request.method, request.url.path, err });
+                response.clearWriter();
+                // `fail` writes the response; its error is only for handlers to return.
+                ex.fail(.internal, "Something went wrong.", null) catch {};
+            },
+        };
+        const elapsed = started.durationTo(std.Io.Clock.awake.now(app.io));
+        // The path only: query strings carry OAuth codes.
+        log.info("{t} {s} {d} {d}ms", .{
+            request.method,
+            request.url.path,
+            response.status,
+            elapsed.toMilliseconds(),
+        });
+    }
+};
+
+fn dispatch(app: *App, ex: *Exchange) anyerror!void {
+    const path = ex.request.url.path;
+    const method: ?Method = switch (ex.request.method) {
+        .GET, .HEAD => .GET,
+        .POST => .POST,
+        .PUT => .PUT,
+        .DELETE => .DELETE,
+        else => null,
+    };
+    const is_api = std.mem.startsWith(u8, path, "/api/");
+    // A cross-site form cannot send this content type: the CSRF guard.
+    if (is_api and method != .GET and !isJson(ex.request.header("content-type"))) {
+        return ex.fail(.invalid_input, "Send Content-Type: application/json.", null);
+    }
+    for (routes.all) |route| {
+        if (method != route.method) continue;
+        if (!pathMatches(route.path, path)) continue;
+        ex.pattern = route.path;
+        return route.handler(app, ex);
+    }
+    if (!is_api and method == .GET) return static.serve(app, ex, path);
+    return ex.fail(.not_found, "Not found.", null);
+}
+
+const SocketClient = struct {
+    app: *App,
+    user_id: api.UserId,
+    socket: Socket,
+
+    const Context = struct { app: *App, user_id: api.UserId };
+
+    pub fn init(connection: *websocket.Conn, context: *const Context) !SocketClient {
+        return .{
+            .app = context.app,
+            .user_id = context.user_id,
+            .socket = .{ .connection = connection },
+        };
+    }
+
+    pub fn afterInit(client: *SocketClient) !void {
+        hub.opened(client.app, client.socket, client.user_id);
+    }
+
+    pub fn clientMessage(client: *SocketClient, text: []const u8) !void {
+        hub.received(client.app, client.socket, text);
+    }
+
+    pub fn close(client: *SocketClient) void {
+        hub.closed(client.app, client.socket);
+    }
+};
+
+fn statusOf(code: api.FailureCode) u16 {
+    return switch (code) {
+        .invalid_input => 400,
+        .unauthorized => 401,
+        .forbidden => 403,
+        .not_found => 404,
+        .conflict => 409,
+        .rate_limited => 429,
+        .unavailable => 503,
+        .internal => 500,
+    };
+}
+
+fn isJson(content_type: ?[]const u8) bool {
+    var parts = std.mem.splitScalar(u8, content_type orelse return false, ';');
+    const media_type = std.mem.trim(u8, parts.first(), " \t");
+    return std.ascii.eqlIgnoreCase(media_type, "application/json");
+}
+
+/// A `:name` segment matches any one non-empty segment.
+fn pathMatches(pattern: []const u8, path: []const u8) bool {
+    var expected = std.mem.splitScalar(u8, pattern, '/');
+    var actual = std.mem.splitScalar(u8, path, '/');
+    while (expected.next()) |want| {
+        const got = actual.next() orelse return false;
+        if (std.mem.startsWith(u8, want, ":")) {
+            if (got.len == 0) return false;
+        } else if (!std.mem.eql(u8, want, got)) return false;
+    }
+    return actual.next() == null;
+}
+
+fn pathParam(pattern: []const u8, path: []const u8, name: []const u8) ?[]const u8 {
+    var expected = std.mem.splitScalar(u8, pattern, '/');
+    var actual = std.mem.splitScalar(u8, path, '/');
+    while (expected.next()) |want| {
+        const got = actual.next() orelse return null;
+        if (!std.mem.startsWith(u8, want, ":")) continue;
+        if (std.mem.eql(u8, want[1..], name)) return got;
+    }
+    return null;
+}
+
+/// Digits only: `parseInt` alone also takes "+1" and "1_0".
+fn parseId(text: []const u8) ?u32 {
+    for (text) |char| {
+        if (!std.ascii.isDigit(char)) return null;
+    }
+    return std.fmt.parseInt(u32, text, 10) catch null;
+}
+
+test "route patterns match whole paths" {
+    try std.testing.expect(pathMatches("/api/lists/:id", "/api/lists/7"));
+    try std.testing.expect(!pathMatches("/api/lists/:id", "/api/lists"));
+    try std.testing.expect(!pathMatches("/api/lists/:id", "/api/lists/"));
+    try std.testing.expect(!pathMatches("/api/lists/:id", "/api/lists/7/validate"));
+    try std.testing.expect(!pathMatches("/api/lists", "/api/tables"));
+}
+
+test "path parameters and ids" {
+    const value = pathParam("/api/users/:id/history", "/api/users/42/history", "id").?;
+    try std.testing.expectEqualStrings("42", value);
+    try std.testing.expectEqual(null, pathParam("/api/lists", "/api/lists", "id"));
+    try std.testing.expectEqual(@as(?u32, 42), parseId("42"));
+    try std.testing.expectEqual(null, parseId("+1"));
+    try std.testing.expectEqual(null, parseId("1_0"));
+    try std.testing.expectEqual(null, parseId(""));
+    try std.testing.expectEqual(null, parseId("4294967296"));
+}
+
+test "only a JSON content type passes the CSRF guard" {
+    try std.testing.expect(isJson("application/json"));
+    try std.testing.expect(isJson("Application/JSON; charset=utf-8"));
+    try std.testing.expect(!isJson("text/plain"));
+    try std.testing.expect(!isJson("application/jsonp"));
+    try std.testing.expect(!isJson(null));
+}
