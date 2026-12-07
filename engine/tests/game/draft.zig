@@ -1,1 +1,254 @@
 //! Game tests: the Draft and setup from lists.
+
+const std = @import("std");
+const engine = @import("engine");
+const data = @import("data");
+const expect = std.testing.expect;
+const expectEqual = std.testing.expectEqual;
+const expectError = std.testing.expectError;
+
+const table: engine.Battlefield = .{ .width = 5400, .height = 3600, .terrain = &.{} };
+
+const terrans: engine.lists.List = .{
+    .faction_card = .raynors_raiders,
+    .tactical_cards = &.{.barracks},
+    .units = &.{
+        .{ .profile = .marine, .models = 6 },
+        .{ .profile = .jim_raynor, .models = 1 },
+    },
+};
+const zerg: engine.lists.List = .{
+    .faction_card = .zerg_swarm,
+    .creep_card = .accelerating_creep,
+    .units = &.{.{ .profile = .zergling, .models = 12 }},
+};
+
+const fixed: engine.Setup.CardChoice = .{
+    .fixed = .{ .mission = .frontlines, .deployment = .breach, .red = 1 },
+};
+/// Both bring Frontlines and Breach.
+const drafted: engine.Setup.CardChoice = .{ .draft = .{
+    .missions = .{ .{ .frontlines, .hold_position }, .{ .frontlines, .supply_drop } },
+    .deployments = .{ .{ .breach, .typhoon }, .{ .breach, .gauntlet } },
+} };
+
+const Game = struct {
+    arena: std.heap.ArenaAllocator = .init(std.testing.allocator),
+    state: engine.State = undefined,
+
+    fn start(game: *Game, cards: engine.Setup.CardChoice, roster: engine.GameView.Roster) !void {
+        const arena = game.arena.allocator();
+        const armies = .{ terrans, zerg };
+        const setup = try engine.setup_build.fromLists(arena, table, armies, cards, roster);
+        game.state = try engine.newGame(arena, setup, .current, 42);
+    }
+
+    fn top(game: *const Game) engine.Decision {
+        return game.state.public.decisionTop().?;
+    }
+
+    fn send(game: *Game, command: engine.Command) !engine.StepResult {
+        const player = game.top().player();
+        return engine.step(game.arena.allocator(), &game.state, player, command);
+    }
+
+    fn accept(game: *Game, command: engine.Command) ![]const engine.Event {
+        const result = try game.send(command);
+        try expect(result == .accepted);
+        return result.accepted;
+    }
+
+    fn choose(game: *Game, option: u8) !void {
+        _ = try game.accept(.{ .choose = .{ .option = option } });
+    }
+
+    fn pick(game: *Game, option: u8) !void {
+        _ = try game.accept(.{ .draft_pick = .{ .option = option } });
+    }
+
+    fn expectOptions(
+        game: *const Game,
+        player: engine.PlayerId,
+        kind: engine.DraftKind,
+        options: anytype,
+    ) !void {
+        const asked = game.top().draft_pick;
+        try expectEqual(player, asked.player);
+        try expectEqual(kind, asked.kind);
+        try expectEqual(options.len, asked.option_count);
+        try expectEqual(options.len, asked.options.len);
+        for (options, asked.options) |card, id| try expectEqual(@backingInt(card), id);
+    }
+};
+
+test "setup from lists puts every Unit in Reserves with no Models, seat 0's first" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const upgraded: engine.lists.List = .{
+        .faction_card = .raynors_raiders,
+        .units = &.{.{ .profile = .marine, .models = 9, .upgrades = &.{ .agg_12, .slugthrower } }},
+    };
+    const setup = try engine.setup_build.fromLists(
+        arena.allocator(),
+        table,
+        .{ upgraded, zerg },
+        fixed,
+        .closed,
+    );
+    try expectEqual(2, setup.units.len);
+    for (setup.units, 1.., 0..) |unit, id, owner| {
+        try expectEqual(id, unit.id);
+        try expectEqual(owner, unit.owner);
+        try expect(!unit.deployed);
+        try expectEqual(0, unit.models.len);
+    }
+    try expectEqual(9, setup.units[0].model_count_starting);
+    try expectEqual(12, setup.units[1].model_count_starting);
+    const kept = upgraded.units[0].upgrades;
+    try std.testing.expectEqualSlices(data.UpgradeId, kept, setup.units[0].upgrades);
+    try expectEqual(.closed, setup.roster);
+}
+
+test "fixed cards start at the First Player roll-off, then Round 1" {
+    var game: Game = .{};
+    defer game.arena.deinit();
+    try game.start(fixed, .open);
+    const view = &game.state.public;
+    try expectEqual(.draft, view.stage);
+    try expectEqual(.frontlines, view.mission.?);
+    try expectEqual(.breach, view.deployment.?);
+    try expectEqual(1800, view.markers[0].position.x);
+    try expectEqual(.blue, view.players[0].colour.?);
+    try expectEqual(.red, view.players[1].colour.?);
+    try expectEqual(.raynors_raiders, view.players[0].faction_card.?);
+    try expectEqual(2, view.players[0].cards.len);
+    try expectEqual(.barracks, view.players[0].cards[1].card.tactical);
+    try expectEqual(.accelerating_creep, view.players[1].cards[1].card.creep);
+
+    const asked = game.top().choice;
+    try expectEqual(.first_player_marker, asked.kind);
+    try expectEqual(2, asked.option_count);
+    try expectEqual(asked.player, asked.option_default);
+    const refused = try game.send(.{ .choose = .{ .option = 2 } });
+    try expectEqual(.wrong_decision, refused.rejected);
+
+    // The winner may hand the Marker over.
+    const other = 1 - asked.player;
+    try game.choose(other);
+    try expectEqual(.playing, view.stage);
+    try expectEqual(other, view.first_player);
+    try expectEqual(1, view.round);
+    try expectEqual(.movement, view.phase);
+    try expectEqual(.first_activation, game.top().choice.kind);
+    try expectEqual(other, game.top().player());
+}
+
+test "the Draft: Colour, Draft control, then two removals and a pick, twice" {
+    var game: Game = .{};
+    defer game.arena.deinit();
+    try game.start(drafted, .open);
+    const view = &game.state.public;
+    const winner = game.top().player();
+    const other = 1 - winner;
+    try expectEqual(.draft, view.stage);
+    try expectEqual(.colour, game.top().choice.kind);
+    try game.choose(1);
+    try expectEqual(.blue, view.players[winner].colour.?);
+    try expectEqual(.red, view.players[other].colour.?);
+    try expectEqual(.draft_control, game.top().choice.kind);
+    try expectEqual(winner, game.top().player());
+    // The winner takes the Deployment Draft, so removes from the Mission Draft.
+    try game.choose(1);
+
+    const Mission = data.MissionCardId;
+    const missions = [_]Mission{ .frontlines, .hold_position, .frontlines, .supply_drop };
+    try game.expectOptions(winner, .remove_mission, &missions);
+    const refused = try game.send(.{ .draft_pick = .{ .option = 4 } });
+    try expectEqual(.wrong_decision, refused.rejected);
+    // FAQ: removing one of two identical cards leaves the other.
+    try game.pick(0);
+    try game.expectOptions(winner, .remove_mission, missions[1..]);
+    try game.pick(0);
+    try game.expectOptions(other, .pick_mission, &[_]Mission{ .frontlines, .supply_drop });
+    try game.pick(0);
+    try expectEqual(.frontlines, view.mission.?);
+
+    const Deployment = data.DeploymentCardId;
+    const deployments = [_]Deployment{ .breach, .typhoon, .breach, .gauntlet };
+    try game.expectOptions(other, .remove_deployment, &deployments);
+    try game.pick(1);
+    try game.pick(2);
+    try game.expectOptions(winner, .pick_deployment, &[_]Deployment{ .breach, .breach });
+    try game.pick(1);
+    try expectEqual(.breach, view.deployment.?);
+    try expectEqual(.first_player_marker, game.top().choice.kind);
+
+    game.state.forced_dice = &.{};
+    try game.choose(game.top().choice.option_default);
+    try expectEqual(.playing, view.stage);
+    try expectEqual(0, game.state.resolving.len);
+}
+
+test "timeouts finish the Draft, and the events rebuild a Closed Lists view" {
+    var game: Game = .{};
+    defer game.arena.deinit();
+    try game.start(drafted, .closed);
+    const arena = game.arena.allocator();
+    var seen = try engine.view(arena, &game.state, 0);
+    for (0..16) |_| {
+        if (game.state.public.stage == .playing) break;
+        const events = try game.accept(.timeout);
+        for (events) |event| try engine.apply(arena, &seen, event);
+    }
+    try expectEqual(.playing, game.state.public.stage);
+    const now = try engine.view(arena, &game.state, 0);
+    try expectEqual(engine.view_hash.hashView(now), engine.view_hash.hashView(seen));
+}
+
+fn refusal(setup: engine.Setup, wanted: anyerror) !void {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    try expectError(wanted, engine.newGame(arena.allocator(), setup, .current, 42));
+}
+
+test "newGame refuses a list, cards or a map the game cannot be played with" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const build = engine.setup_build.fromLists;
+    const a = arena.allocator();
+    const good = try build(a, table, .{ terrans, zerg }, fixed, .open);
+
+    const empty: engine.lists.List = .{ .faction_card = .zerg_swarm };
+    try refusal(try build(a, table, .{ terrans, empty }, fixed, .open), error.ListIllegal);
+    var poor = good;
+    poor.minerals_max = 100;
+    try refusal(poor, error.ListIllegal);
+
+    var small = good;
+    small.map.width = 4400;
+    try refusal(small, error.MapSizeMismatch);
+
+    var no_such_seat = good;
+    no_such_seat.cards.fixed.red = 2;
+    try refusal(no_such_seat, error.PlayerOutOfRange);
+
+    var repeated = good;
+    repeated.cards = drafted;
+    repeated.cards.draft.missions[1] = .{ .frontlines, .frontlines };
+    try refusal(repeated, error.CardRepeated);
+}
+
+test "R-074 a map with IMPASSABLE terrain under a Mission Marker is refused" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    // Breach prints Marker 1 at 18", 6"; the block reaches half an inch into it.
+    const block: []const engine.geometry.Point = &.{
+        .{ .x = 1850, .y = 500 }, .{ .x = 2000, .y = 500 },
+        .{ .x = 2000, .y = 700 }, .{ .x = 1850, .y = 700 },
+    };
+    var map = table;
+    map.terrain = &.{.{ .kind = .platform, .size = 2, .footprint = block }};
+    const armies = .{ terrans, zerg };
+    const setup = try engine.setup_build.fromLists(arena.allocator(), map, armies, fixed, .open);
+    try refusal(setup, error.MarkerOnImpassable);
+}

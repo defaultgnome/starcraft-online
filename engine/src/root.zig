@@ -66,6 +66,7 @@ pub const StepResult = game.StepResult;
 pub const decision_stack_depth_max = game.decision_stack_depth_max;
 pub const ApplyError = game.ApplyError;
 pub const newGame = game.newGame;
+pub const NewGameError = game.NewGameError;
 pub const step = game.step;
 pub const apply = game.apply;
 pub const view = game.view;
@@ -113,6 +114,7 @@ test {
     _ = @import("rules/supply.zig");
     _ = @import("rules_version.zig");
     _ = @import("setup_build.zig");
+    _ = @import("setup_check.zig");
     _ = @import("step.zig");
     _ = @import("view_hash.zig");
     _ = @import("view_redaction.zig");
