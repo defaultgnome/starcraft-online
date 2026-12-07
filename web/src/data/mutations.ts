@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/solid-query";
 import type * as wire from "../gen/api";
 import { api, type Method } from "./client";
 import { keys } from "./keys";
+import { signOutMark } from "./session";
 
 // Account forms show failures next to their fields, so their mutations are silent (no toast).
 
@@ -102,6 +103,7 @@ function useSignOut<Variables = void>(write: (variables: Variables) => Promise<v
   return useMutation(() => ({
     mutationFn: write,
     onSuccess: () => {
+      signOutMark.set(true);
       client.setQueryData(keys.me, null);
       client.removeQueries({ predicate: (query) => query.queryKey[0] !== keys.me[0] });
     },
