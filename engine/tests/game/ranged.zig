@@ -74,7 +74,7 @@ fn check(
     attacker: engine.UnitId,
     weapon: u8,
     target: engine.UnitId,
-) ?engine.Rejection {
+) !?engine.Rejection {
     const reader = s.reader();
     return targeting.checkTarget(&reader, attacker, weapon, target, null);
 }
@@ -157,13 +157,13 @@ test "a weapon is refused out of its Phase, out of Range, unseen or against the 
     const tank = try put(&s, 0, .siege_tank, &.{at(1000, 2000)});
     const friend = try put(&s, 0, .marine, &.{at(1000, 1500)});
     try assault(&s);
-    try expectEqual(.weapon_wrong_phase, check(&s, marines, strike, far));
-    try expectEqual(.target_out_of_range, check(&s, marines, c14, far));
-    try expectEqual(.target_illegal, check(&s, tank, 0, raven));
-    try expectEqual(null, check(&s, marines, c14, raven));
-    try expectEqual(.target_illegal, check(&s, marines, c14, friend));
-    try expectEqual(.target_illegal, check(&s, marines, c14, 99));
-    try expectEqual(.not_eligible_now, check(&s, marines, 7, far));
+    try expectEqual(.weapon_wrong_phase, try check(&s, marines, strike, far));
+    try expectEqual(.target_out_of_range, try check(&s, marines, c14, far));
+    try expectEqual(.target_illegal, try check(&s, tank, 0, raven));
+    try expectEqual(null, try check(&s, marines, c14, raven));
+    try expectEqual(.target_illegal, try check(&s, marines, c14, friend));
+    try expectEqual(.target_illegal, try check(&s, marines, c14, 99));
+    try expectEqual(.not_eligible_now, try check(&s, marines, 7, far));
     const refused = try fire(&s, marines, c14, far);
     try expectEqual(.target_out_of_range, refused.rejected);
 }
@@ -175,7 +175,7 @@ test "LONG RANGE Models roll apart, with their own Target Number" {
     try s.place(squad, &.{ at(1000, 1000), at(1000, 1200) });
     const target = try put(&s, 1, .marauder, &.{at(2700, 1200)});
     try assault(&s);
-    try expectEqual(.target_out_of_range, check(&s, squad, c14, target));
+    try expectEqual(.target_out_of_range, try check(&s, squad, c14, target));
     try expectEqual(Dice{ .long_range = 2 }, try batch(&s, squad, 2, target));
 }
 
@@ -188,8 +188,8 @@ test "HIDDEN Roaches are untargetable 5 inches away and targetable at 4" {
     try status(&s, near, .hidden);
     try status(&s, far, .hidden);
     try assault(&s);
-    try expectEqual(null, check(&s, marines, c14, near));
-    try expectEqual(.target_not_visible, check(&s, marines, c14, far));
+    try expectEqual(null, try check(&s, marines, c14, near));
+    try expectEqual(.target_not_visible, try check(&s, marines, c14, far));
 }
 
 test "engaged Marines only target the Zerglings they engage, PINPOINT or not" {
@@ -200,9 +200,9 @@ test "engaged Marines only target the Zerglings they engage, PINPOINT or not" {
     const other = try put(&s, 1, .zergling, &.{at(1000, 1800)});
     const shooters = try put(&s, 0, .marine, &.{at(1600, 1000)});
     try assault(&s);
-    try expectEqual(null, check(&s, marines, c14, engaged));
-    try expectEqual(.target_illegal, check(&s, marines, c14, other));
-    try expectEqual(.target_illegal, check(&s, shooters, c14, engaged));
+    try expectEqual(null, try check(&s, marines, c14, engaged));
+    try expectEqual(.target_illegal, try check(&s, marines, c14, other));
+    try expectEqual(.target_illegal, try check(&s, shooters, c14, engaged));
     for ([_]engine.UnitId{ marines, shooters }) |unit| {
         try s.apply(.{ .effect_added = .{ .unit = unit, .effect = .{
             .source = .stimpack,
@@ -210,8 +210,8 @@ test "engaged Marines only target the Zerglings they engage, PINPOINT or not" {
         } } });
     }
     // R-084: PINPOINT shoots into combat, not out of it.
-    try expectEqual(null, check(&s, shooters, c14, engaged));
-    try expectEqual(.target_illegal, check(&s, marines, c14, other));
+    try expectEqual(null, try check(&s, shooters, c14, engaged));
+    try expectEqual(.target_illegal, try check(&s, marines, c14, other));
 }
 
 test "R-084 against an Engaged target only the Models in Range of a seen Model roll" {
@@ -234,8 +234,8 @@ test "BULKY is refused while Engaged" {
     const raynor = try put(&s, 0, .jim_raynor, &.{at(1000, 1000)});
     const engaged = try put(&s, 1, .zergling, &.{at(1150, 1000)});
     try assault(&s);
-    try expectEqual(.unit_engaged, check(&s, raynor, 0, engaged));
-    try expectEqual(null, check(&s, raynor, 1, engaged));
+    try expectEqual(.unit_engaged, try check(&s, raynor, 0, engaged));
+    try expectEqual(null, try check(&s, raynor, 1, engaged));
 }
 
 test "R-082 a Model that fired a weapon without SIDEARM fires no other such weapon" {
@@ -245,7 +245,7 @@ test "R-082 a Model that fired a weapon without SIDEARM fires no other such weap
     const ground = try put(&s, 1, .marauder, &.{at(1400, 1000)});
     const flyer = try put(&s, 1, .raven, &.{at(1000, 1500)});
     try assault(&s);
-    try expectEqual(null, check(&s, queen, 1, flyer));
+    try expectEqual(null, try check(&s, queen, 1, flyer));
     var exec: engine.Exec = .{ .arena = s.arena.allocator(), .state = &s.state };
     try exec.emit(.{ .attack_declared = .{
         .unit = queen,
@@ -253,7 +253,7 @@ test "R-082 a Model that fired a weapon without SIDEARM fires no other such weap
         .target = ground,
         .spotter = null,
     } });
-    try expectEqual(.weapon_already_fired, check(&s, queen, 1, flyer));
+    try expectEqual(.weapon_already_fired, try check(&s, queen, 1, flyer));
 }
 
 test "the Disengage penalty and BURROWED forbid a Ranged Attack" {
@@ -265,8 +265,8 @@ test "the Disengage penalty and BURROWED forbid a Ranged Attack" {
     try s.apply(.{ .disengaged = .{ .unit = marines, .penalty = true } });
     try status(&s, roaches, .burrowed);
     try assault(&s);
-    try expectEqual(.not_eligible_now, check(&s, marines, c14, target));
-    try expectEqual(.not_eligible_now, check(&s, roaches, 0, target));
+    try expectEqual(.not_eligible_now, try check(&s, marines, c14, target));
+    try expectEqual(.not_eligible_now, try check(&s, roaches, 0, target));
 }
 
 const twin_cannon = 0;
@@ -278,11 +278,11 @@ test "SIEGE MODE swaps which Siege Tank cannon may be used" {
     const tank = try put(&s, 0, .siege_tank, &.{at(1000, 1000)});
     const target = try put(&s, 1, .marauder, &.{at(1800, 1000)});
     try assault(&s);
-    try expectEqual(null, check(&s, tank, twin_cannon, target));
-    try expectEqual(.weapon_needs_siege_mode, check(&s, tank, shock_cannon, target));
+    try expectEqual(null, try check(&s, tank, twin_cannon, target));
+    try expectEqual(.weapon_needs_siege_mode, try check(&s, tank, shock_cannon, target));
     try status(&s, tank, .siege_mode);
-    try expectEqual(.not_eligible_now, check(&s, tank, twin_cannon, target));
-    try expectEqual(null, check(&s, tank, shock_cannon, target));
+    try expectEqual(.not_eligible_now, try check(&s, tank, twin_cannon, target));
+    try expectEqual(null, try check(&s, tank, shock_cannon, target));
     const refused = try fire(&s, tank, shock_cannon, target);
     try expectEqual(.template_not_supported, refused.rejected);
 }
@@ -297,23 +297,36 @@ test "R-058 Coordinated Strike: Range, sight and casualties are measured from th
     try assault(&s);
     const spotter: engine.Event.ModelRef = .{ .unit = spotters, .model = 1 };
     const reader = s.reader();
-    const unmarked = targeting.checkTarget(&reader, tank, shock_cannon, target, spotter);
+    const unmarked = try targeting.checkTarget(&reader, tank, shock_cannon, target, spotter);
     try expectEqual(.target_illegal, unmarked);
     try s.apply(.{ .effect_added = .{ .unit = spotters, .effect = .{
         .source = .coordinated_strike,
         .from_unit = tank,
         .kind = .{ .ability_defined = .{ 0, 0 } },
     } } });
-    try expectEqual(.target_out_of_range, check(&s, tank, shock_cannon, target));
+    try expectEqual(.target_out_of_range, try check(&s, tank, shock_cannon, target));
     const aimed = try targeting.aim(&reader, tank, shock_cannon, target, spotter);
     try expect(std.meta.eql(aimed.aimed.acting_models[0], spotter));
     try expectEqual(1, aimed.aimed.acting_models.len);
+    // Casualties are seen from the spotter alone, not from the tank.
+    const attack: engine.Command.Attack = .{
+        .unit = tank,
+        .weapon = shock_cannon,
+        .target = target,
+        .spotter = spotter,
+    };
+    const resolution: engine.sequence.AttackResolution = .{
+        .spec = engine.ranged_attack.specOf(attack, aimed.aimed),
+    };
+    const removal = (try engine.sequence.casualtySpec(&reader, &resolution)).?;
+    try expectEqual(1, removal.rule.visible_to.len);
+    try expect(std.meta.eql(removal.rule.visible_to[0], spotter));
     // The other Model of the spotting Unit is too far from the target.
     const other: engine.Event.ModelRef = .{ .unit = spotters, .model = 0 };
-    const away = targeting.checkTarget(&reader, tank, shock_cannon, target, other);
+    const away = try targeting.checkTarget(&reader, tank, shock_cannon, target, other);
     try expectEqual(.target_out_of_range, away);
     const absent: engine.Event.ModelRef = .{ .unit = spotters, .model = 9 };
-    const none = targeting.checkTarget(&reader, tank, shock_cannon, target, absent);
+    const none = try targeting.checkTarget(&reader, tank, shock_cannon, target, absent);
     try expectEqual(.target_illegal, none);
 }
 

@@ -955,8 +955,8 @@ export interface EngineExports {
   /** Between two Units: JSON `UnitPairInput` in, `WasmResult<Measure>` out. */
   measure(ptr: number, len: number): number;
   /**
-   * JSON `ValidTargetsInput` in, `WasmResult<TargetOption[]>` out. Always empty
-   * today.
+   * JSON `ValidTargetsInput` in, `WasmResult<TargetOption[]>` out: what the weapon may
+   * be aimed at without a spotter. None for a template weapon.
    */
   validTargets(ptr: number, len: number): number;
   /**

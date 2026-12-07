@@ -31,16 +31,7 @@ pub fn batch(exec: *Exec, attack: Command.Attack) Exec.Error!?Rejection {
     };
     const carried = targeting.loadoutOf(&reader, attack.unit);
     if (targeting.isTemplate(&carried.weapons[attack.weapon])) return .template_not_supported;
-    const spec: sequence.AttackSpec = .{
-        .attacker = attack.unit,
-        .weapon = attack.weapon,
-        .target = attack.target,
-        .phase = .assault,
-        .acting_models = aim.acting_models,
-        .long_range_models = aim.long_range_models,
-        // The attack sequence widens this to every Model of the attacker (FAQ).
-        .casualty_rule = .{ .visible_to = aim.acting_models },
-    };
+    const spec = specOf(attack, aim);
     try exec.emit(.{ .attack_declared = .{
         .unit = attack.unit,
         .weapon = attack.weapon,
@@ -57,6 +48,20 @@ pub fn batch(exec: *Exec, attack: Command.Attack) Exec.Error!?Rejection {
         } });
     }
     return null;
+}
+
+/// The Batch as the attack sequence takes it.
+pub fn specOf(attack: Command.Attack, aim: targeting.Aim) sequence.AttackSpec {
+    return .{
+        .attacker = attack.unit,
+        .weapon = attack.weapon,
+        .target = attack.target,
+        .phase = .assault,
+        .acting_models = aim.acting_models,
+        .long_range_models = aim.long_range_models,
+        // The attack sequence widens this to every Model of the attacker (FAQ).
+        .casualty_rule = .{ .visible_to = aim.acting_models },
+    };
 }
 
 /// R-060: with nothing left to fire at, the Action is over.

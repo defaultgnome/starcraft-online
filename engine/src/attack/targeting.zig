@@ -3,11 +3,13 @@
 //! checked here.
 
 const std = @import("std");
+const assert = std.debug.assert;
 const Allocator = std.mem.Allocator;
 const characteristics = @import("../rules/characteristics.zig");
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const keywords = @import("keywords.zig");
+const limits = geometry.limits;
 const loadout = @import("../rules/loadout.zig");
 const sequence = @import("sequence.zig");
 const Event = @import("../event.zig").Event;
@@ -16,8 +18,8 @@ const Reader = @import("../abilities/reader.zig").Reader;
 const Rejection = @import("../rejection.zig").Rejection;
 const Unit = @import("../unit.zig").Unit;
 
-/// In the view's unit of length, 1/100 inch.
-const inch = 100;
+/// The view measures in 1/100 inch.
+const hundredths_per_inch = 100;
 
 pub const TargetOption = struct {
     unit: ids.UnitId,
@@ -37,18 +39,6 @@ pub const Result = union(enum) {
     aimed: Aim,
 };
 
-const Reach = struct {
-    range: i32,
-    range_long: i32,
-    indirect: bool,
-};
-
-const Sight = struct {
-    seen: bool = false,
-    /// The nearer of the Ranges some seen target Model is within.
-    nearest: ?enum { normal, long } = null,
-};
-
 /// `weapon` is a slot of the attacker's loadout. A template weapon is judged like any other;
 /// the Batch refuses to resolve it.
 pub fn checkTarget(
@@ -57,11 +47,8 @@ pub fn checkTarget(
     weapon: u8,
     target: ids.UnitId,
     spotter: ?Event.ModelRef,
-) ?Rejection {
-    // A Reader that cannot allocate panics already.
-    const result = aim(reader, attacker, weapon, target, spotter) catch
-        @panic("targeting: out of memory");
-    return switch (result) {
+) Allocator.Error!?Rejection {
+    return switch (try aim(reader, attacker, weapon, target, spotter)) {
         .refused => |why| why,
         .aimed => null,
     };
@@ -88,14 +75,14 @@ pub fn aim(
     }
     if (spotter) |ref| return spot(reader, attacker, slot, models, target, ref);
     const range: i32 = switch (slot.weapon.range) {
-        .inches => |inches| @as(i32, inches) * inch,
+        .inches => |inches| @as(i32, inches) * hundredths_per_inch,
         .flamer_template => return .{ .refused = .template_not_supported },
         .engagement => return .{ .refused = .weapon_wrong_phase },
     };
     const long = keywords.value(stats.keywords, .long_range_inches) orelse 0;
     return measure(reader, attacker, models, target, .{
         .range = range,
-        .range_long = @max(range, @as(i32, long) * inch),
+        .range_long = @max(range, @as(i32, long) * hundredths_per_inch),
         .indirect = keywords.has(stats.keywords, .indirect_fire),
     });
 }
@@ -142,6 +129,18 @@ pub fn loadoutOf(reader: *const Reader, id: ids.UnitId) loadout.Loadout {
     const model_count: u8 = @intCast(@min(unit.models.len, std.math.maxInt(u8)));
     return loadout.loadout(reader.profile(id), unit.upgrades, model_count);
 }
+
+const WeaponRange = struct {
+    range: i32,
+    range_long: i32,
+    indirect: bool,
+};
+
+const Sight = struct {
+    seen: bool = false,
+    /// The nearer of the Ranges some seen target Model is within.
+    nearest: ?enum { normal, long } = null,
+};
 
 /// What forbids the weapon whatever it is aimed at.
 fn weaponRefusal(unit: *const Unit, slot: *const loadout.WeaponSlot) ?Rejection {
@@ -228,8 +227,10 @@ fn measure(
     attacker: ids.UnitId,
     models: u32,
     target: ids.UnitId,
-    reach: Reach,
+    reach: WeaponRange,
 ) Allocator.Error!Result {
+    // `models` and the Long Range mask hold one bit per Model.
+    assert(reader.unit(attacker).models.len <= limits.unit_model_count_max);
     const board = reader.loadBoard();
     var acting: std.ArrayList(Event.ModelRef) = .empty;
     var long_range: u32 = 0;
@@ -253,7 +254,7 @@ fn look(
     board: *const geometry.Board,
     eye: geometry.Body,
     target: ids.UnitId,
-    reach: Reach,
+    reach: WeaponRange,
 ) Sight {
     var sight: Sight = .{};
     // Part 11, HIDDEN, holds for INDIRECT FIRE too.
@@ -292,11 +293,13 @@ fn spot(
     const distance = for (question.range_origin.spotters()) |allowed| {
         if (allowed.unit == spotter.unit) break allowed.distance;
     } else return .{ .refused = .target_illegal };
+    // `models` holds one bit per Model, so its count fits the acting list.
+    assert(reader.unit(attacker).models.len <= limits.unit_model_count_max);
     const board = reader.loadBoard();
     const eye = for (board.bodies) |body| {
         if (body.unit == spotter.unit and body.model == spotter.model) break body;
     } else return .{ .refused = .target_illegal };
-    const reach: Reach = .{ .range = distance, .range_long = distance, .indirect = false };
+    const reach: WeaponRange = .{ .range = distance, .range_long = distance, .indirect = false };
     const sight = look(reader, board, eye, target, reach);
     if (!sight.seen) return .{ .refused = .target_not_visible };
     if (sight.nearest == null) return .{ .refused = .target_out_of_range };
