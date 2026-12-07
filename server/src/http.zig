@@ -14,11 +14,6 @@ const log = std.log.scoped(.http);
 
 /// Soft limit, bytes: request bodies and WebSocket messages; bigger ones are refused.
 const message_size_max = 64 * 1024;
-/// Soft limit, bytes: a refused body up to this is read and dropped, so the client gets the
-/// answer; a bigger one closes the connection.
-const drain_size_max = 1024 * 1024;
-/// Soft limit, milliseconds: how long a refused body may stall before the request errors.
-const drain_timeout_ms = 2000;
 
 pub const Method = enum { GET, POST, PUT, DELETE };
 pub const Handler = *const fn (*App, *Exchange) anyerror!void;
@@ -272,7 +267,9 @@ fn dispatch(app: *App, ex: *Exchange) anyerror!void {
         else => null,
     };
     if (ex.request.body_len > message_size_max) {
-        try discardBody(ex);
+        // Never read it: a slow sender would hold a worker thread. `.close` also stops
+        // httpz draining it, at the price that a client still sending may miss the answer.
+        ex.response.conn.handover = .close;
         return ex.fail(.invalid_input, "The request is too big.", null);
     }
     const is_api = std.mem.startsWith(u8, path, "/api/");
@@ -288,18 +285,6 @@ fn dispatch(app: *App, ex: *Exchange) anyerror!void {
     }
     if (!is_api and method == .GET) return static.serve(app, ex, path);
     return ex.fail(.not_found, "Not found.", null);
-}
-
-/// Closing with bytes unread resets the connection before the client reads the answer.
-fn discardBody(ex: *Exchange) !void {
-    if (ex.request.body_len > drain_size_max) {
-        ex.response.conn.handover = .close;
-        return;
-    }
-    var reader = try ex.request.reader(drain_timeout_ms);
-    var chunk: [4096]u8 = undefined;
-    // Ends: the reader stops at the declared length, itself at most `drain_size_max`.
-    while (try reader.read(&chunk) > 0) {}
 }
 
 const SocketClient = struct {
@@ -436,11 +421,17 @@ test "a body over the limit is answered with a Failure" {
     defer thread.join();
     defer server.stop();
 
-    try expectAnswer(path, message_size_max, "Not found.");
-    try expectAnswer(path, message_size_max + 1, "The request is too big.");
+    try expectAnswer(path, message_size_max, message_size_max, "Not found.");
+    // No body sent: the answer must not wait for it.
+    try expectAnswer(path, message_size_max + 1, 0, "The request is too big.");
 }
 
-fn expectAnswer(socket_path: []const u8, body_len: u32, message: []const u8) !void {
+fn expectAnswer(
+    socket_path: []const u8,
+    declared_len: u32,
+    sent_len: u32,
+    message: []const u8,
+) !void {
     const io = std.testing.io;
     const address = try std.Io.net.UnixAddress.init(socket_path);
     const stream = try address.connect(io);
@@ -450,8 +441,8 @@ fn expectAnswer(socket_path: []const u8, body_len: u32, message: []const u8) !vo
     var writer = stream.writer(io, &write_buffer);
     try writer.interface.print("POST /api/limit HTTP/1.1\r\nHost: test\r\n" ++
         "Content-Type: application/json\r\nConnection: close\r\n" ++
-        "Content-Length: {d}\r\n\r\n", .{body_len});
-    try writer.interface.splatByteAll(' ', body_len);
+        "Content-Length: {d}\r\n\r\n", .{declared_len});
+    try writer.interface.splatByteAll(' ', sent_len);
     try writer.interface.flush();
 
     var read_buffer: [1024]u8 = undefined;
