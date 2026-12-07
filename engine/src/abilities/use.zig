@@ -1,9 +1,11 @@
 //! Using an Active Ability: its limits and cost, then its own check and resolution.
 
 const std = @import("std");
+const Allocator = std.mem.Allocator;
 const data = @import("data");
 const abilities = @import("../abilities.zig");
 const command = @import("../command.zig");
+const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const availability = @import("availability.zig");
 const ctx_file = @import("ctx.zig");
@@ -56,18 +58,34 @@ pub fn useWith(
     if (payment.check(view, player, printed.cost, used_card, used.payment)) |refused| {
         return refused;
     }
-    // The command's slices live only for this step; events and Resolutions keep them.
-    const use: abilities.Use = .{
-        .player = player,
-        .owner = used.owner,
-        .ability = used.ability,
-        .acting_unit = used.unit,
-        .targets = try exec.arena.dupe(command.Target, used.targets),
-    };
+    const use = try useOf(exec.arena, player, used);
     const reader: Reader = .{ .view = view, .arena = exec.arena };
     if (written.check.?(&reader, use)) |refused| return refused;
 
     return payAndResolve(written, exec, use, use.acting_unit, used.payment);
+}
+
+/// The command as ability code sees it. The command's slices live only for this step, and
+/// events and Resolutions keep a Use's, so they are copied into `arena`.
+pub fn useOf(
+    arena: Allocator,
+    player: ids.PlayerId,
+    used: Command.UseAbility,
+) Allocator.Error!abilities.Use {
+    var path = used.path;
+    if (path) |*owned| {
+        owned.waypoints = try arena.dupe(geometry.Point, owned.waypoints);
+        owned.followers = try arena.dupe(geometry.Point, owned.followers);
+    }
+    return .{
+        .player = player,
+        .owner = used.owner,
+        .ability = used.ability,
+        .acting_unit = used.unit,
+        .targets = try arena.dupe(command.Target, used.targets),
+        .option = used.option,
+        .path = path,
+    };
 }
 
 /// Pays for a use that passed every check, records it and runs the ability. `unit` is the one
@@ -138,6 +156,9 @@ pub fn chooseWith(
             .acting_unit = waiting.acting_unit,
             .targets = waiting.targets,
             .trigger = waiting.trigger,
+            .option = waiting.option,
+            .path = waiting.path,
+            .paid = waiting.paid,
         },
         .resolving_floor = waiting.resolving_floor,
     };

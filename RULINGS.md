@@ -221,8 +221,8 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   action, Hold included (FAQ), after the ability resolved, in this Activation or a later one.
   Passing is not an action (FAQ). (since v2026_12)
 - R-101: What does "instead of performing an action" cost? → It is the Unit's action for this
-  Activation: action triggers fire and no other action follows; after-action abilities are still
-  allowed (FAQ Khassar de Templari). (since v2026_12)
+  Activation: `action_resolved` fires and no other action follows; after-action abilities are
+  still allowed (FAQ Khassar de Templari). (since v2026_12)
 - R-102: How are IMPACT dice allocated by default? → The charger names dice per target in the
   Charge move; by default all go to the first declared target that can receive them. HIDDEN and
   immune Units receive none. (since v2026_12)

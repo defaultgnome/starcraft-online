@@ -117,6 +117,10 @@ pub const Use = struct {
     trigger: ?Trigger = null,
     /// Resources paid for a variable cost.
     paid: u8 = 0,
+    /// Which of a modal ability's choices.
+    option: u8 = 0,
+    /// Where the ability sets Models, when the command says.
+    path: ?command.LeaderPath = null,
 };
 
 pub fn ability(id: data.AbilityId) Ability {

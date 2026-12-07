@@ -4,6 +4,8 @@ const std = @import("std");
 const ids = @import("../ids.zig");
 const Reader = @import("../abilities/reader.zig").Reader;
 
+/// `legalActions` asks with a Reader that cannot allocate, so the answer must not need the
+/// Board.
 pub fn disengagePenalty(reader: *const Reader, unit: ids.UnitId) bool {
     return reader.unit(unit).disengage_penalty;
 }

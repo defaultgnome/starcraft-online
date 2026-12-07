@@ -174,6 +174,9 @@ pub const Ctx = struct {
             .acting_unit = use.acting_unit,
             .targets = use.targets,
             .trigger = use.trigger,
+            .option = use.option,
+            .path = use.path,
+            .paid = use.paid,
             .stage = asked.stage,
             .resolving_floor = @intCast(ctx.resolving_floor),
         } });
@@ -373,6 +376,10 @@ pub const AbilityResolution = struct {
     acting_unit: ?ids.UnitId,
     targets: []const command.Target,
     trigger: ?Trigger = null,
+    /// As in the `Use` that asked.
+    option: u8 = 0,
+    path: ?command.LeaderPath = null,
+    paid: u8 = 0,
     /// Which of the ability's own steps comes next.
     stage: u8 = 0,
     /// `Ctx.resolving_floor` of the run that asked.
