@@ -99,7 +99,10 @@ pub fn aimUsing(
     const spotter = attack.spotter;
     const ability = attack.uses orelse
         return aimAs(lookup, reader, attacker, weapon, target, spotter, .{});
-    for (try grants.available(lookup, reader, attacker, weapon, target)) |grant| {
+    // ADR-0012: a Unit in Reserves answers like a missing one, before any ability is asked.
+    const aimed_at = reader.view.findUnit(target) orelse return .{ .refused = .target_illegal };
+    if (!aimed_at.onBattlefield()) return .{ .refused = .target_illegal };
+    for(try grants.available(lookup, reader, attacker, weapon, target)) |grant| {
         if (grant.ability != ability) continue;
         const kept: characteristics.Kept = .{ .keywords = grant.keywords };
         var found = try aimAs(lookup, reader, attacker, weapon, target, spotter, kept);

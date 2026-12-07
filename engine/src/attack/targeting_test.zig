@@ -195,6 +195,22 @@ test "R-129 a target past the Range needs the command to name Smart Shells" {
     try expectEqual(1, fixture.attack().spec.long_range_models);
 }
 
+test "naming a Reaction does not tell a Unit in Reserves from a missing one" {
+    var fixture: Fixture = undefined;
+    try fixture.init(800);
+    defer fixture.deinit();
+    for ([_]u16{ second_enemy, 99 }) |target| {
+        const sent: Attack = .{
+            .unit = marine,
+            .target = target,
+            .weapon = c14,
+            .uses = .smart_shells,
+        };
+        const why = try ranged_attack.batchWith(standIns, &fixture.exec, sent);
+        try expectEqual(.target_illegal, why.?);
+    }
+}
+
 test "a spent Reaction cannot be named" {
     var fixture: Fixture = undefined;
     try fixture.init(800);
