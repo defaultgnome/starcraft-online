@@ -2,6 +2,7 @@
 
 const std = @import("std");
 const data = @import("data");
+const characteristics = @import("characteristics.zig");
 const content = @import("../content.zig");
 const game = @import("../game.zig");
 const geometry = @import("../geometry.zig");
@@ -68,10 +69,27 @@ pub fn tacticalMass(reader: *const Reader, id: ids.UnitId) bool {
     return disengageSupply(reader, id) > engaged_supply;
 }
 
+/// The Supply a Unit contests Mission Markers and completes objectives with. `mission_bonus`
+/// is what the Mission itself adds; the floor comes after every addition (R-112).
+pub fn objectiveSupply(reader: *const Reader, id: ids.UnitId, mission_bonus: u8) u16 {
+    var question: characteristics.Question = .{ .objective_supply = .{ .unit = id } };
+    characteristics.ask(reader, id, &question);
+    var asked = question.objective_supply;
+    asked.bonus +|= mission_bonus;
+    return withBonus(currentSupply(reader, id), asked);
+}
+
 /// Part 11: BURROWED counts as Supply 0 for Disengage checks.
-fn disengageSupply(reader: *const Reader, id: ids.UnitId) u8 {
+fn disengageSupply(reader: *const Reader, id: ids.UnitId) u16 {
     if (reader.unit(id).statuses.burrowed) return 0;
-    return currentSupply(reader, id);
+    var question: characteristics.Question = .{ .disengage_supply = .{ .unit = id } };
+    characteristics.ask(reader, id, &question);
+    return withBonus(currentSupply(reader, id), question.disengage_supply);
+}
+
+fn withBonus(printed: u8, asked: characteristics.SupplyBonus) u16 {
+    const changed = @max(@as(i32, printed) + asked.bonus, asked.floor);
+    return @intCast(std.math.clamp(changed, 0, std.math.maxInt(u16)));
 }
 
 const Fixture = struct {

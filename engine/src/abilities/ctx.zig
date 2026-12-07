@@ -402,9 +402,10 @@ pub const Ctx = struct {
         return null;
     }
 
-    /// A Status a grant alone holds is, once gained again, held besides it.
+    /// Gained while a grant is on the Unit, even one whose Status was lost (R-109), it is held
+    /// besides the grant.
     fn gainStatus(ctx: *Ctx, unit: ids.UnitId, status: effect.StatusKind) Exec.Error!void {
-        if (!ctx.reader.hasStatus(unit, status)) return ctx.setStatus(unit, status, true);
+        if (!ctx.reader.hasStatus(unit, status)) try ctx.setStatus(unit, status, true);
         if (expiry.granted(ctx.exec, unit, status)) try ctx.keepStatus(unit, status);
     }
 
