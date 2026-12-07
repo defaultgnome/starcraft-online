@@ -1,0 +1,467 @@
+//! What abilities change about one attack, through `Ctx`, at the moments its Reaction Windows
+//! would be open. Here because the HITS queue is not part of the engine's public interface.
+
+const std = @import("std");
+const data = @import("data");
+const ids = @import("../ids.zig");
+const sequence = @import("../attack/sequence.zig");
+const casualties = @import("../attack/casualties.zig");
+const hits_file = @import("hits.zig");
+const reactions = @import("../reactions.zig");
+const abilities = @import("../abilities.zig");
+const attack_hooks = @import("attack_hooks.zig");
+const characteristics = @import("../rules/characteristics.zig");
+const evade = @import("../attack/evade.zig");
+const Ctx = @import("ctx.zig").Ctx;
+const Reader = @import("reader.zig").Reader;
+const DicePurpose = @import("../event.zig").DicePurpose;
+const Event = @import("../event.zig").Event;
+const Exec = @import("../exec.zig").Exec;
+const State = @import("../state.zig").State;
+const Unit = @import("../unit.zig").Unit;
+const Model = @import("../unit.zig").Model;
+const expect = std.testing.expect;
+const expectEqual = std.testing.expectEqual;
+
+const marines = 1;
+const roaches = 2;
+const zerglings = 3;
+const marauder = 4;
+
+const Game = struct {
+    arena: std.heap.ArenaAllocator,
+    state: State,
+    exec: Exec,
+
+    /// One Marine and a Marauder of player 0 against three Roaches and two Zerglings, none
+    /// engaged. The Marine has declared its C-14 Rifle.
+    fn init(game: *Game) !void {
+        game.arena = .init(std.testing.allocator);
+        const arena = game.arena.allocator();
+        var units = [_]Unit{
+            try game.unit(marines, 0, .marine, 1, 1000),
+            try game.unit(roaches, 1, .roach, 3, 1800),
+            try game.unit(zerglings, 1, .zergling, 2, 2000),
+            try game.unit(marauder, 0, .marauder, 1, 1200),
+        };
+        units[marines - 1].weapons_fired = &.{"C-14 Rifle"};
+        game.state = .{ .seed = 0, .prng = .init(0), .public = .{
+            .rules_version = .current,
+            .round = 1,
+            .phase = .assault,
+            .map = .{ .width = 4400, .height = 3000, .terrain = &.{} },
+            .units = try arena.dupe(Unit, &units),
+            .decisions = &.{},
+        } };
+        game.exec = .{ .arena = arena, .state = &game.state };
+    }
+
+    fn deinit(game: *Game) void {
+        game.arena.deinit();
+    }
+
+    /// A column of Models 1.5" apart.
+    fn unit(
+        game: *Game,
+        id: ids.UnitId,
+        owner: ids.PlayerId,
+        profile: data.UnitProfileId,
+        model_count: u8,
+        x: i32,
+    ) !Unit {
+        const models = try game.arena.allocator().alloc(Model, model_count);
+        for (models, 0..) |*model, index| model.* = .{
+            .position = .{ .x = x, .y = 1000 + @as(i32, @intCast(index)) * 150 },
+            .base = .{ .circle = .{ .radius = 63 } },
+            .damage = 0,
+        };
+        return .{
+            .id = id,
+            .owner = owner,
+            .profile = profile,
+            .deployed = true,
+            .models = models,
+            .model_count_starting = model_count,
+        };
+    }
+
+    /// The ability of `player` that is answering a window.
+    fn ctx(game: *Game, player: ids.PlayerId) Ctx {
+        return .{
+            .exec = &game.exec,
+            .reader = .{ .view = &game.state.public, .arena = game.arena.allocator() },
+            .player = player,
+            .ability = .stimpack,
+            .resolving_floor = game.state.resolving.len,
+        };
+    }
+
+    /// The Marine's C-14 Rifle at `target`, waiting to roll.
+    fn shoot(game: *Game, target: ids.UnitId) !void {
+        try game.shootWith(marines, "C-14 Rifle", target);
+    }
+
+    /// A Ranged Attack by every Model of `attacker`, waiting to roll.
+    fn shootWith(game: *Game, attacker: ids.UnitId, weapon: []const u8, target: ids.UnitId) !void {
+        const count = game.get(attacker).models.len;
+        const actors = try game.arena.allocator().alloc(Event.ModelRef, count);
+        for (actors, 0..) |*actor, index| actor.* = .{ .unit = attacker, .model = @intCast(index) };
+        try sequence.start(&game.exec, .{
+            .attacker = attacker,
+            .weapon = weapon,
+            .target = target,
+            .phase = .assault,
+            .acting_models = actors,
+            .long_range_models = 0,
+            .casualty_rule = .any,
+        });
+    }
+
+    /// The topmost attack, for what it would report or remove.
+    fn waiting(game: *Game) *const sequence.AttackResolution {
+        return &game.state.resolving[game.state.resolving.len - 1].kind.attack;
+    }
+
+    fn reader(game: *Game) Reader {
+        return .{ .view = &game.state.public, .arena = game.arena.allocator() };
+    }
+
+    /// The Target Number of the last Evade Roll.
+    fn evadeTargetNumber(game: *Game) ?u4 {
+        var found: ?u4 = null;
+        for (game.exec.events.items) |event| {
+            if (event != .dice_rolled or event.dice_rolled.purpose != .evade) continue;
+            found = event.dice_rolled.target_number;
+        }
+        return found;
+    }
+
+    /// Resumes until the topmost attack has reached `stage`: the moment its window opens.
+    fn runTo(game: *Game, stage: sequence.AttackResolution.Stage) !void {
+        for (0..1024) |_| {
+            const resolving = game.state.resolving;
+            if (resolving.len == 0) return error.NeverReached;
+            const top = resolving[resolving.len - 1].kind;
+            if (top == .attack and top.attack.stage == stage) return;
+            try game.resumeOne();
+        }
+        return error.NeverReached;
+    }
+
+    /// Everything waiting, as `step` would, taking the default casualties.
+    fn run(game: *Game) !void {
+        for (0..1024) |_| {
+            if (game.state.resolving.len == 0) return;
+            try game.resumeOne();
+        }
+        return error.NeverEnded;
+    }
+
+    fn resumeOne(game: *Game) !void {
+        const top = game.state.resolving[game.state.resolving.len - 1];
+        if (top.kind == .casualties) {
+            const asked = game.state.public.decisionTop().?.casualties;
+            const refused = try casualties.handleRemove(&game.exec, asked.player, asked.default);
+            return expectEqual(null, refused);
+        }
+        var resolution = game.exec.popResolution();
+        switch (resolution.kind) {
+            .attack => |*attack| try sequence.@"resume"(&game.exec, attack),
+            .hits => |*queued| try hits_file.@"resume"(&game.exec, queued),
+            .reaction_offer => |*offer| try reactions.@"resume"(&game.exec, offer),
+            else => return error.Unexpected,
+        }
+    }
+
+    fn rolled(game: *Game, purpose: DicePurpose) usize {
+        var count: usize = 0;
+        for (game.exec.events.items) |event| {
+            if (event != .dice_rolled or event.dice_rolled.purpose != purpose) continue;
+            count += event.dice_rolled.results.len;
+        }
+        return count;
+    }
+
+    fn get(game: *Game, id: ids.UnitId) *const Unit {
+        return game.state.public.findUnit(id).?;
+    }
+};
+
+test "TOUGH from an armour_roll Reaction applies to that roll only" {
+    var game: Game = undefined;
+    try game.init();
+    defer game.deinit();
+    var ctx = game.ctx(1);
+    // Two hits, the Surge Die, two failed saves.
+    game.state.forced_dice = &.{ 6, 6, 1, 1, 1 };
+    try game.shoot(roaches);
+    try game.runTo(.armour);
+    try ctx.attackModifiers(.{ .tough = 1 });
+    try game.run();
+    try expectEqual(1, game.get(roaches).damage);
+    // The next attack fails both saves in full.
+    game.state.forced_dice = &.{ 6, 6, 1, 1, 1 };
+    try game.shoot(roaches);
+    try game.run();
+    try expectEqual(3, game.get(roaches).damage);
+}
+
+test "R-087 DODGE gained after Surge takes surged dice back into the Armour Roll" {
+    var game: Game = undefined;
+    try game.init();
+    defer game.deinit();
+    // Three hits, a Surge of 3 past the Armour Roll, then the two dice DODGE sends back fail.
+    game.state.forced_dice = &.{ 6, 6, 6, 6, 1, 1 };
+    try game.shootWith(marauder, "Quad K12", roaches);
+    try game.runTo(.armour);
+    var ctx = game.ctx(1);
+    try ctx.attackModifiers(.{ .dodge = 2 });
+    try game.run();
+    try expectEqual(2, game.rolled(.armour));
+    // Three dice of 2 Damage: one Roach of 4 Hit Points, and 2 on the marker.
+    try expectEqual(2, game.get(roaches).models.len);
+    try expectEqual(2, game.get(roaches).damage);
+}
+
+test "a fixed Evade of 4+ ignores ANTI-EVADE; without it ANTI-EVADE counts" {
+    var game: Game = undefined;
+    try game.init();
+    defer game.deinit();
+    var attacker = game.ctx(0);
+    var defender = game.ctx(1);
+    // Two hits, the Surge Die, two failed saves, then one Evade die of the two passes.
+    game.state.forced_dice = &.{ 6, 6, 1, 1, 1, 4, 3 };
+    try game.shoot(roaches);
+    try attacker.attackModifiers(.{ .keywords = &.{.{ .anti_evade = 2 }} });
+    try defender.attackModifiers(.{ .evade_granted = true, .evade_fixed = 4 });
+    try game.run();
+    try expectEqual(4, game.evadeTargetNumber().?);
+    try expectEqual(1, game.get(roaches).damage);
+    // The Roaches' Evade 5+ worsened by 2 stops at 6+.
+    game.state.forced_dice = &.{ 6, 6, 1, 1, 1, 6, 5 };
+    try game.shoot(roaches);
+    try attacker.attackModifiers(.{ .keywords = &.{.{ .anti_evade = 2 }} });
+    try defender.attackModifiers(.{ .evade_granted = true });
+    try game.run();
+    try expectEqual(6, game.evadeTargetNumber().?);
+    try expectEqual(2, game.get(roaches).damage);
+}
+
+test "an evade_roll Reaction's +1 changes the Evade Roll it answers" {
+    var game: Game = undefined;
+    try game.init();
+    defer game.deinit();
+    var ctx = game.ctx(1);
+    game.state.forced_dice = &.{ 6, 6, 1, 1, 1, 4, 4 };
+    try game.shoot(roaches);
+    try ctx.attackModifiers(.{ .evade_granted = true });
+    try game.runTo(.evade);
+    try ctx.attackModifiers(.{ .evade_modifier = 1 });
+    try game.run();
+    try expectEqual(4, game.evadeTargetNumber().?);
+    try expectEqual(0, game.get(roaches).damage);
+}
+
+test "no evade_roll window opens when no Evade Roll is made" {
+    var game: Game = undefined;
+    try game.init();
+    defer game.deinit();
+    game.state.forced_dice = &.{ 6, 6, 1, 1, 1 };
+    try game.shoot(roaches);
+    try std.testing.expectError(error.NeverReached, game.runTo(.evade));
+    try expectEqual(0, game.rolled(.evade));
+}
+
+test "an attack is redirected only to a Unit its weapon could be aimed at, before the roll" {
+    var game: Game = undefined;
+    try game.init();
+    defer game.deinit();
+    var ctx = game.ctx(1);
+    try game.shoot(roaches);
+    try expectEqual(.target_illegal, (try ctx.redirectAttack(marauder)).?);
+    try expectEqual(roaches, game.waiting().spec.target);
+    try expectEqual(null, try ctx.redirectAttack(zerglings));
+    // Two hits, and a Surge of 3 against Light sends both past the Armour Roll.
+    game.state.forced_dice = &.{ 6, 6, 6 };
+    try game.runTo(.armour);
+    try expectEqual(.not_eligible_now, (try ctx.redirectAttack(roaches)).?);
+    try game.run();
+    try expect(game.get(zerglings).destroyed);
+    try expectEqual(0, game.get(roaches).damage);
+}
+
+test "with no attack waiting, nothing is changed or redirected" {
+    var game: Game = undefined;
+    try game.init();
+    defer game.deinit();
+    var ctx = game.ctx(1);
+    try ctx.attackModifiers(.{ .tough = 2 });
+    try expectEqual(.not_eligible_now, (try ctx.redirectAttack(roaches)).?);
+    try expectEqual(0, game.state.resolving.len);
+}
+
+test "Damage max 1 caps each die of a weapon that deals more" {
+    var game: Game = undefined;
+    try game.init();
+    defer game.deinit();
+    var ctx = game.ctx(1);
+    // Three hits, a Surge of 1, two saves: one die of PIERCE 2 Damage.
+    game.state.forced_dice = &.{ 6, 6, 6, 1, 6, 6 };
+    try game.shootWith(marauder, "Quad K12", roaches);
+    try ctx.attackModifiers(.{ .damage_max = 1 });
+    try game.run();
+    try expectEqual(1, game.get(roaches).damage);
+}
+
+test "attack_resolved reports the Damage, the Supply lost and a destroyed target" {
+    var game: Game = undefined;
+    try game.init();
+    defer game.deinit();
+    var ctx = game.ctx(0);
+    // Three hits all surged past the Armour Roll, 4 Damage each: every Roach.
+    game.state.forced_dice = &.{ 6, 6, 6, 6 };
+    try game.shootWith(marauder, "Quad K12", roaches);
+    try ctx.attackModifiers(.{ .damage_fixed = 4 });
+    try game.runTo(.resolved);
+    const reader = game.reader();
+    const reported = sequence.resolvedReport(&reader, game.waiting()).?;
+    try expectEqual(marauder, reported.unit);
+    try expectEqual(roaches, reported.target);
+    try expectEqual(12, reported.damage_dealt);
+    try expectEqual(1, reported.supply_reduced);
+    try expect(reported.destroyed);
+    try game.run();
+}
+
+test "attack_resolved follows an attack that hit nothing" {
+    var game: Game = undefined;
+    try game.init();
+    defer game.deinit();
+    game.state.forced_dice = &.{ 1, 1 };
+    try game.shoot(roaches);
+    try game.runTo(.resolved);
+    const reader = game.reader();
+    const reported = sequence.resolvedReport(&reader, game.waiting()).?;
+    try expectEqual(0, reported.damage_dealt);
+    try expectEqual(0, reported.supply_reduced);
+    try expect(!reported.destroyed);
+}
+
+test "an INSTANT attack's casualties offer no Reactions" {
+    var game: Game = undefined;
+    try game.init();
+    defer game.deinit();
+    var ctx = game.ctx(0);
+    game.state.forced_dice = &.{ 6, 6, 1, 1, 1 };
+    try game.shoot(roaches);
+    try ctx.attackModifiers(.{ .keywords = &.{.instant} });
+    try game.runTo(.damage);
+    const reader = game.reader();
+    try expect((try sequence.casualtySpec(&reader, game.waiting())).?.instant);
+    try game.run();
+}
+
+test "R-108 Damage outside an attack takes no Armour or Evade Roll" {
+    var game: Game = undefined;
+    try game.init();
+    defer game.deinit();
+    var ctx = game.ctx(0);
+    try ctx.damage(roaches, 5);
+    try ctx.damage(roaches, 0);
+    try game.run();
+    try expectEqual(0, game.rolled(.armour));
+    try expectEqual(0, game.rolled(.evade));
+    try expectEqual(2, game.get(roaches).models.len);
+    try expectEqual(1, game.get(roaches).damage);
+}
+
+test "Models removed before the roll no longer act, and the others still do" {
+    var game: Game = undefined;
+    try game.init();
+    defer game.deinit();
+    try game.shootWith(roaches, "Acid Saliva", marines);
+    try game.exec.emit(.{ .model_removed = .{ .unit = roaches, .model = 0 } });
+    // Two Roaches of 3 dice each, all misses.
+    game.state.forced_dice = &.{ 1, 1, 1, 1, 1, 1 };
+    try game.run();
+    try expectEqual(6, game.rolled(.hit));
+    try expectEqual(0, game.state.forced_dice.len);
+}
+
+fn testAbility(id: data.AbilityId) abilities.Ability {
+    return switch (id) {
+        .combat_shield, .mutating_carapace => .{ .kind = .passive, .answer = testAnswer },
+        else => abilities.ability(id),
+    };
+}
+
+/// Combat Shield grants Evade against abilities; Mutating Carapace gives +2 against Marines.
+fn testAnswer(
+    _: *const Reader,
+    holder: abilities.Holder,
+    question: *characteristics.Question,
+) void {
+    const source = switch (holder) {
+        .effect => |held| held.effect.source,
+        .owner => return,
+    };
+    switch (question.*) {
+        .evade_granted => |*grant| {
+            if (source == .combat_shield and grant.attack_kind == .ability) grant.granted = true;
+        },
+        .evade_roll => |*roll| {
+            if (source == .mutating_carapace and roll.attacker == marines) {
+                roll.tally.addModifier(2);
+            }
+        },
+        else => {},
+    }
+}
+
+fn carry(game: *Game, unit: ids.UnitId, source: data.AbilityId) !void {
+    try game.exec.emit(.{ .effect_added = .{ .unit = unit, .effect = .{
+        .source = source,
+        .kind = .{ .ability_defined = .{ 0, 0 } },
+    } } });
+}
+
+test "R-107 an enemy's NON-LETHAL DAMAGE is evaded die by die when Evade is granted" {
+    var game: Game = undefined;
+    try game.init();
+    defer game.deinit();
+    var ctx = game.ctx(0);
+    // Not granted: no roll.
+    try attack_hooks.nonLethalDamageFromWith(testAbility, &ctx, marines, roaches, 1);
+    try expectEqual(1, game.get(roaches).damage);
+    try carry(&game, roaches, .combat_shield);
+    // FAQ Combat Shield: Evade 5+, one die per point.
+    game.state.forced_dice = &.{ 6, 1 };
+    try attack_hooks.nonLethalDamageFromWith(testAbility, &ctx, marines, roaches, 2);
+    try expectEqual(2, game.get(roaches).damage);
+    try expectEqual(5, game.evadeTargetNumber().?);
+    // From a friend, or from no Unit: no roll.
+    try attack_hooks.nonLethalDamageFromWith(testAbility, &ctx, zerglings, roaches, 1);
+    try attack_hooks.nonLethalDamageFromWith(testAbility, &ctx, null, roaches, 1);
+    try expectEqual(4, game.get(roaches).damage);
+    try expectEqual(2, game.rolled(.evade));
+    try expectEqual(0, game.state.forced_dice.len);
+}
+
+fn evadeAgainst(reader: *const Reader, attacker: ids.UnitId, fixed: ?u8) ?u8 {
+    return evade.targetNumberWith(testAbility, reader, .{
+        .defender = roaches,
+        .attacker = attacker,
+        .fixed = fixed,
+    });
+}
+
+test "the Evade Roll asks about its attacker, and a fixed Target Number takes no modifier" {
+    var game: Game = undefined;
+    try game.init();
+    defer game.deinit();
+    try carry(&game, roaches, .mutating_carapace);
+    const reader = game.reader();
+    try expectEqual(3, evadeAgainst(&reader, marines, null).?);
+    try expectEqual(5, evadeAgainst(&reader, marauder, null).?);
+    try expectEqual(4, evadeAgainst(&reader, marines, 4).?);
+}

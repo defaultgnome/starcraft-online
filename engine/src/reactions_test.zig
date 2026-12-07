@@ -186,10 +186,11 @@ test "a window opened mid-removal lets the removal finish and queues what follow
     try expectEqual(1, fixture.state.public.decisions.len);
     try expectEqual(1, fixture.state.resolving.len);
     const queued = fixture.state.resolving[0].kind.reaction_offer.triggers;
-    try expectEqual(4, queued.len);
+    try expectEqual(5, queued.len);
     try expectEqual(.model_destroyed, @as(TriggerKind, queued[1]));
     try expectEqual(.model_destroyed, @as(TriggerKind, queued[2]));
     try expectEqual(.unit_destroyed, @as(TriggerKind, queued[3]));
+    try expectEqual(.supply_reduced, @as(TriggerKind, queued[4]));
     // The open window is still the first one, the Active Player's.
     try expectEqual(0, fixture.reactor().?);
     try fixture.decline();
