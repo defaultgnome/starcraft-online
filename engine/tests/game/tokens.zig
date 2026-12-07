@@ -40,6 +40,8 @@ test "the 65th token is refused, and a removed token's id is never used again" {
     // Force Wall sets two at once.
     try expectEqual(engine.Rejection.too_many_tokens, tokens.refusal(&s.state.public, 2));
     try expectEqual(engine.tokens.tokens_max, tokens.nextId(&s.state.public));
+    const reused = s.apply(.{ .token_added = token(5, spot(1000, 1000)) });
+    try std.testing.expectError(error.TokenIdReused, reused);
 }
 
 fn entry(y_from: i32, y_to: i32) tokens.Anchor {
