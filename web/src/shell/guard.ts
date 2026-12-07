@@ -50,7 +50,8 @@ export function nextPath(search: string): string {
   if (!next?.startsWith("/")) return home;
   const url = new URL(next, anywhere);
   const local = url.origin === anywhere && !url.pathname.startsWith("//");
-  if (!local || signed_out_only.includes(url.pathname)) return home;
+  // `/` redirects by way of this function: sending someone back there would never settle.
+  if (!local || url.pathname === "/" || signed_out_only.includes(url.pathname)) return home;
   return url.pathname + url.search + url.hash;
 }
 
