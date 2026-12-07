@@ -89,7 +89,8 @@ export type Event =
   | { round_cleaned_up: Record<string, never> }
   | { phase_cleaned_up: Record<string, never> }
   | { game_ended: GameResult }
-  | { unit_revealed: Unit };
+  | { unit_revealed: Unit }
+  | { activation_started: EventPlayerRef };
 
 export type Decision =
   | { activation: DecisionActivation }

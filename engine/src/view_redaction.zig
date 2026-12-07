@@ -71,6 +71,7 @@ pub fn namesHidden(view: *const GameView, event: Event) bool {
         .first_player_set, .round_started, .player_passed, .terrain_removed => false,
         .attack_pools, .card_exhausted, .token_removed, .marker_changed => false,
         .victory_points_scored, .round_cleaned_up, .phase_cleaned_up, .game_ended => false,
+        .activation_started => false,
     };
 }
 
