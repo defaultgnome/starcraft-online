@@ -12,6 +12,7 @@ const hits_queue = @import("hits.zig");
 const movement = @import("../actions/movement.zig");
 const attack_hooks = @import("attack_hooks.zig");
 const cards_file = @import("cards.zig");
+const charge_file = @import("../actions/charge.zig");
 const geometry = @import("../geometry.zig");
 const impact_file = @import("impact.zig");
 const expiry = @import("expiry.zig");
@@ -291,6 +292,14 @@ pub const Ctx = struct {
 
     pub fn declareCharge(ctx: *Ctx, charge: Charge) Exec.Error!?Rejection {
         return impact_file.declareCharge(ctx, charge);
+    }
+
+    /// Rolls `count` more dice into the Charge Roll a `charge_rolled` Reaction answers; the
+    /// highest counts (R-103).
+    pub fn addChargeDice(ctx: *Ctx, count: u8) Exec.Error!?Rejection {
+        const refused = try charge_file.addDice(ctx.exec, ctx.player, count);
+        if (refused) |why| ctx.rejected = why;
+        return refused;
     }
 
     pub fn moveDirectly(ctx: *Ctx, move: DirectMove) Exec.Error!void {

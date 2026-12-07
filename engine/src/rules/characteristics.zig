@@ -122,7 +122,7 @@ pub const Tally = struct {
         return @intCast(std.math.clamp(changed, 0, std.math.maxInt(u8)));
     }
 
-    fn targetNumber(tally: Tally, printed: u8) u8 {
+    pub fn targetNumber(tally: Tally, printed: u8) u8 {
         return clampTargetNumber(tally.unclamped(printed));
     }
 

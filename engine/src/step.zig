@@ -140,8 +140,6 @@ fn handle(exec: *Exec, player: ids.PlayerId, command: Command) Exec.Error!?Rejec
 fn unwritten(command: Command) bool {
     return switch (command) {
         .deploy, .move, .run, .disengage => |sent| sent.via != .entry_edge,
-        .declare_charge => |declared| declared.nominated.len > 0,
-        .charge_move => |move| move.impact.len > 0,
         else => false,
     };
 }
