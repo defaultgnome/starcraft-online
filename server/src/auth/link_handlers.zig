@@ -9,6 +9,7 @@ const account_handlers = @import("account_handlers.zig");
 const Auth = @import("Auth.zig");
 const discord = @import("discord.zig");
 const email_out = @import("email.zig");
+const hub = @import("../notify/hub.zig");
 const password = @import("password.zig");
 const email_tokens = @import("../store/email_tokens.zig");
 const users = @import("../store/users.zig");
@@ -71,12 +72,13 @@ pub fn confirmReset(app: *App, ex: *Exchange) anyerror!void {
     }
     const reset = try resetPassword(app, ex.arena, request, ex.now_s) orelse
         return ex.fail(.invalid_input, bad_link, "token");
+    hub.signedOut(app, ex.arena, reset.user_id);
     try account_handlers.startSession(app, ex, reset.user_id, reset.password_hash);
     try ex.ok(try account_handlers.readMe(app, ex, reset.user_id));
 }
 
 pub fn discordStart(app: *App, ex: *Exchange) anyerror!void {
-    const config = app.config.discord orelse return unavailable(ex);
+    const config = app.config.discord orelse return redirectUnavailable(app, ex);
     const intent = std.meta.stringToEnum(Intent, ex.query("intent") orelse "") orelse
         return ex.fail(.invalid_input, "Unknown intent.", "intent");
     if (intent == .link) _ = try app.requireUser(ex);
@@ -89,7 +91,7 @@ pub fn discordStart(app: *App, ex: *Exchange) anyerror!void {
 
 /// A browser navigation, so every outcome is a redirect.
 pub fn discordCallback(app: *App, ex: *Exchange) anyerror!void {
-    const config = app.config.discord orelse return unavailable(ex);
+    const config = app.config.discord orelse return redirectUnavailable(app, ex);
     const cookie = ex.cookie(state_cookie);
     // One try per state.
     try ex.clearCookie(state_cookie);
@@ -128,8 +130,9 @@ pub fn sendVerification(
     email_out.sendEmail(email, "Verify your email", link);
 }
 
-fn unavailable(ex: *Exchange) error{Handled} {
-    return ex.fail(.unavailable, "Discord sign-in is not set up.", null);
+/// Both Discord routes are browser navigations: a JSON failure would be all the player sees.
+fn redirectUnavailable(app: *App, ex: *Exchange) !void {
+    try redirectFailure(ex, try sessionUser(app, ex) != null, .unavailable);
 }
 
 /// A new single-use token, stored hashed, as the link to email.

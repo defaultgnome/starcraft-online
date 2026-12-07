@@ -94,6 +94,17 @@ pub fn prune(app: *App, arena: Allocator, now_s: u32) !void {
     }
 }
 
+/// For a user whose sessions just ended: closes their sockets and gives up their seat. A
+/// browser still signed in reconnects.
+pub fn signedOut(app: *App, arena: Allocator, user_id: api.UserId) void {
+    app.notifier.sockets.closeUser(user_id);
+    const evicted = app.lobby.evict(arena, user_id) catch |err| {
+        log.warn("user {d} not removed from their table: {t}", .{ user_id, err });
+        return;
+    };
+    if (evicted) |change| publish(app, arena, change);
+}
+
 /// Tells each lobby subscriber what `change` means to them. The change has already happened,
 /// so a failure is logged rather than returned.
 // ponytail: two changes at once may arrive out of order; the web refetches, so it settles.

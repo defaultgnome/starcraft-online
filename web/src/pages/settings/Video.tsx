@@ -1,6 +1,7 @@
 import { settings, updateSettings } from "../../data/settings";
 import { settings_default } from "../../data/settings-schema";
 import { isPhone } from "../../media";
+import { Checkbox } from "../../ui/Checkbox";
 import { ChipGroup } from "../../ui/ChipGroup";
 import { Row, SliderRow } from "./rows";
 
@@ -40,6 +41,13 @@ export default function Video() {
           ]}
           value={video().effects}
           onChange={(effects) => updateSettings({ video: { effects } })}
+        />
+      </Row>
+      <Row title="Reduced motion" description="Stop animations and transitions.">
+        <Checkbox
+          label="Reduced motion"
+          checked={settings().reduced_motion}
+          onChange={(reduced_motion) => updateSettings({ reduced_motion })}
         />
       </Row>
       <Row

@@ -92,6 +92,9 @@ fn acquireThenFlag(io: std.Io, entered: *std.atomic.Value(bool)) void {
 }
 
 test "one hash over the limit waits for a turn and is reported" {
+    // The warning is expected.
+    std.testing.log_level = .err;
+    defer std.testing.log_level = .warn;
     const io = std.testing.io;
     for (0..concurrent_max) |_| acquire(io);
     var entered: std.atomic.Value(bool) = .init(false);

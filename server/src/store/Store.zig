@@ -86,6 +86,9 @@ test "migrating again is a no-op" {
 }
 
 test "a newer database is refused" {
+    // The warning is expected.
+    std.testing.log_level = .err;
+    defer std.testing.log_level = .warn;
     var store = try Store.open(std.testing.io, ":memory:");
     defer store.close();
     try store.db.exec("PRAGMA user_version = 99");

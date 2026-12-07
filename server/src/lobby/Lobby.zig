@@ -155,6 +155,16 @@ pub fn leave(
     return lobby.vacate(arena, table, index);
 }
 
+/// Takes the user out of whatever table they sit at; null when there is none. A table whose
+/// game is being written is left alone.
+pub fn evict(lobby: *Lobby, arena: Allocator, user_id: api.UserId) !?Change {
+    lobby.lock();
+    defer lobby.unlock();
+    const table = lobby.seatedAt(user_id) orelse return null;
+    if (table.started) return null;
+    return try lobby.vacate(arena, table, table.seatOf(user_id).?);
+}
+
 /// A different list takes back that player's `ready` (F11).
 pub fn setSeat(
     lobby: *Lobby,
