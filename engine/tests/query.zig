@@ -213,3 +213,51 @@ test "input the engine cannot read gets one message" {
     try expectContains(abi.measureJson, view_json, "\"a\":1,\"b\":70000", failure);
     try expectContains(abi.measureJson, view_json, "\"a\":1", failure);
 }
+
+test "chargeTargets lists enemy ground Units, and none after a Disengage" {
+    try expectContains(abi.chargeTargetsJson, view_json, "\"unit\":1", "{\"ok\":[2]}");
+    const penalised = try std.mem.replaceOwned(
+        u8,
+        gpa,
+        view_json,
+        "\"id\":1,",
+        "\"id\":1,\"disengage_penalty\":true,",
+    );
+    defer gpa.free(penalised);
+    try expectContains(abi.chargeTargetsJson, penalised, "\"unit\":1", "{\"ok\":[]}");
+    try expectContains(abi.chargeTargetsJson, view_json, "\"unit\":9", "There is no such Unit.");
+}
+
+test "markerControl, availableSupply and validTargets check what they are asked" {
+    const control = "{\"ok\":{\"controller\":null,\"supply\":[0,0]}}";
+    try expectContains(abi.markerControlJson, view_json, "\"marker\":0", control);
+    try expectContains(abi.markerControlJson, view_json, "\"marker\":5", "no such Mission Marker");
+    try expectContains(abi.availableSupplyJson, view_json, "\"player\":1", "{\"ok\":null}");
+    try expectContains(abi.availableSupplyJson, view_json, "\"player\":2", "no such player");
+    const weapon = "\"unit\":1,\"weapon\":0";
+    try expectContains(abi.validTargetsJson, view_json, weapon, "{\"ok\":[]}");
+    const unknown = "\"unit\":9,\"weapon\":0";
+    try expectContains(abi.validTargetsJson, view_json, unknown, "There is no such Unit.");
+}
+
+test "usableAbilities and eligibleReactions list nothing yet" {
+    try expectContains(abi.usableAbilitiesJson, view_json, "\"unit\":1", "{\"ok\":[]}");
+    try expectContains(abi.usableAbilitiesJson, view_json, "\"unit\":9", "no such Unit");
+    const charge =
+        \\"player":1,"trigger":{"charge_declared":{"unit":1,"targets":[2]}}
+    ;
+    try expectContains(abi.eligibleReactionsJson, view_json, charge, "{\"ok\":[]}");
+    const nobody =
+        \\"player":2,"trigger":{"unspecified":{}}
+    ;
+    try expectContains(abi.eligibleReactionsJson, view_json, nobody, "no such player");
+}
+
+test "hashView is sixteen hex digits" {
+    const input = try std.mem.concat(gpa, u8, &.{ "{\"view\":", view_json, "}" });
+    defer gpa.free(input);
+    const buffer = try abi.hashViewJson(gpa, input);
+    defer gpa.free(buffer);
+    const json = buffer[abi.result_header_len..];
+    try std.testing.expectEqualStrings("{\"ok\":\"0000000000000000\"}", json);
+}

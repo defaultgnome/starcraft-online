@@ -196,6 +196,52 @@ export interface Measure {
   engaged: boolean;
 }
 
+export interface UnitInput {
+  view: GameView;
+  unit: number;
+}
+
+export interface ValidTargetsInput {
+  view: GameView;
+  unit: number;
+  weapon: number;
+}
+
+export interface TargetOption {
+  unit: number;
+  dice: number;
+}
+
+export interface EligibleReactionsInput {
+  view: GameView;
+  player: number;
+  trigger: Trigger;
+}
+
+export interface AbilityOption {
+  owner: AbilityOwner;
+  ability: AbilityId;
+}
+
+export interface MarkerControlInput {
+  view: GameView;
+  marker: number;
+}
+
+export interface Control {
+  controller: number | null;
+  supply: number[];
+}
+
+export interface AvailableSupplyInput {
+  view: GameView;
+  player: number;
+}
+
+export interface HashViewInput {
+  view: GameView;
+}
+
 export type RulesVersion = "v2026_12";
 
 export type Phase = "movement" | "assault" | "combat" | "scoring";
@@ -635,6 +681,27 @@ export interface Reach {
   distance: number | null;
 }
 
+export type Trigger =
+  | { unspecified: Record<string, never> }
+  | { charge_declared: EventChargeDeclared }
+  | { attack_declared: TriggerAttack }
+  | { armour_roll: TriggerDamage }
+  | { damage_total: TriggerDamage }
+  | { model_destroyed: EventModelRef }
+  | { unit_destroyed: EventUnitRef }
+  | { unit_deployed: EventUnitRef }
+  | { hidden_lost: EventUnitRef }
+  | { round_started: EventRoundStarted }
+  | { round_ending: EventRoundStarted }
+  | { charge_succeeded: EventChargeDeclared }
+  | { action_resolved: TriggerAction };
+
+export type AbilityOwner =
+  | { unit: number }
+  | { card: number };
+
+export type AbilityId = "a_13_flash_grenade_launcher" | "additional_supply_depots" | "adrenal_glands" | "adrenal_overload" | "advanced_medic_facilities" | "advanced_training" | "aftershock_rounds" | "anakh_sun" | "ancestral_wisdom" | "ancient_pride" | "ancillary_carapace" | "anti_armour_missile" | "ares_class_targeting_system" | "armed_and_ready" | "battle_preparation" | "biological_structure" | "blink" | "bloated_bile_ducts" | "bombard" | "bound_by_the_khala" | "bound_by_the_khala_reaction" | "brood_instinct" | "broodmother" | "burrow" | "burrow_ambush" | "carapace" | "charge" | "combat_shield" | "commander" | "commando_stimpack" | "comsat_station" | "concussive_shells" | "consume" | "coordinated_strike" | "corrosive_bile" | "corvid_reactor" | "creep_removal" | "creep_speed" | "creep_spread" | "crushing_grip" | "crystalline_alloy" | "daeuhl" | "dark_swarm" | "darkness_descends" | "debilitating_claws" | "debilitating_saliva" | "deep_tunnel" | "deploy_auto_turret" | "detection" | "devastating_charge" | "domineering_presence" | "excrete_creep" | "executors_will" | "explosive_shrapnel_shells" | "extended_claws" | "farsight" | "feedback" | "feral_rage" | "field_repair" | "for_the_ancients" | "force_field" | "force_wall" | "freedom_fighters" | "fury_of_the_nerazim" | "fury_unyielding" | "gestate_dark_swarm" | "ghost_visor" | "glial_reconstitution" | "go_go_go" | "grenades_frag" | "griffin_support" | "grooved_spines" | "ground_armor" | "ground_weapons" | "guardian_shell" | "guardian_shield" | "hallucination" | "head_shot" | "heavy_plating" | "hierarchs_stand" | "holo_decoy" | "hydriodic_bile" | "improved_barrier" | "indomitable" | "infantry_armor" | "infantry_weapons" | "infested_drop" | "instinctive_reaction" | "internal_tech_module" | "khalas_gift" | "khassar_de_templari" | "kinetic_foam" | "large" | "laser_targeting_systems" | "leap" | "leaping_strike" | "leg_enhancements" | "lets_have_a_blast" | "lie_in_wait" | "life_support" | "lightning_dash" | "living_glob_of_tissue" | "lunge" | "lurking" | "magrail_munitions" | "malevolent_matriarch" | "mark_for_death" | "mass_recall" | "medpack" | "metabolic_boost" | "might_of_the_nerazim" | "missile_attacks" | "mode_transformation" | "mutating_carapace" | "my_life_for_aiur" | "nasty_surprise" | "nerazim_farsight" | "omega_network" | "one_with_the_shadows" | "operational_efficiency" | "optical_flare" | "orders" | "our_duty_is_unending" | "our_minds_as_one" | "oversight_mode" | "path_of_shadows" | "personal_transport" | "phase" | "phase_prism" | "phase_reactor_suit" | "photon_overcharge" | "plague" | "plasma_shields" | "pneumatized_carapace" | "point_blank" | "poisonous_essence" | "potent_bile" | "pound_em_flat" | "precognition" | "predation" | "prophetic_vision" | "psi_lightning" | "psionic_gale" | "psionic_link" | "psionic_presence" | "psionic_storm" | "psionic_transfer" | "pylon_warp_in" | "quick_strikes" | "raiders_roll" | "rapid_burrowing" | "rapid_ingress" | "rapid_reinforcements" | "raptor_strain" | "ravager_morph" | "reactive_tissue" | "ready_for_dust_off" | "ready_for_pickup" | "regeneration" | "resonating_glaives" | "restoration" | "roachling_infestation" | "scanner_sweep" | "scourge_queen" | "seeker_missile" | "sentenced_to_death" | "shadow_strike" | "shaped_blast" | "shield_overcharge" | "shield_overcharge_reaction" | "slugthrower" | "smart_shells" | "solid_field_projectors" | "source_of_creep" | "spawn_creep_tumor" | "spawn_larva" | "spec_ops_armour" | "speed_on_creep" | "squadron" | "stabilizer_medpacks" | "stimpack" | "strap_in" | "strategic_recall" | "super_stimpack" | "suppression_shells" | "surveillance" | "tactical_retreat" | "tactical_stealth_suit" | "target_lock" | "telekinetic_push" | "terran_tenacity" | "timing_push" | "titan_killers" | "transfusion" | "tunnel_network" | "tunneling_claws" | "vehicle_plating" | "vehicle_weapons" | "veil_of_shadows" | "ventral_sacs" | "veteran_of_tarsonis" | "void_blink" | "void_prison" | "warp_conduit" | "warp_in" | "we_stand_as_one" | "weapons_of_the_firstborn" | "wild_mutation" | "zealous_charge" | "zealous_round" | "zerg_creep" | "zergling_reconstitution";
+
 export interface Terrain {
   footprint: Point[];
   size: number;
@@ -670,8 +737,6 @@ export interface Effect {
   expires: EffectExpiry;
 }
 
-export type AbilityId = "a_13_flash_grenade_launcher" | "additional_supply_depots" | "adrenal_glands" | "adrenal_overload" | "advanced_medic_facilities" | "advanced_training" | "aftershock_rounds" | "anakh_sun" | "ancestral_wisdom" | "ancient_pride" | "ancillary_carapace" | "anti_armour_missile" | "ares_class_targeting_system" | "armed_and_ready" | "battle_preparation" | "biological_structure" | "blink" | "bloated_bile_ducts" | "bombard" | "bound_by_the_khala" | "bound_by_the_khala_reaction" | "brood_instinct" | "broodmother" | "burrow" | "burrow_ambush" | "carapace" | "charge" | "combat_shield" | "commander" | "commando_stimpack" | "comsat_station" | "concussive_shells" | "consume" | "coordinated_strike" | "corrosive_bile" | "corvid_reactor" | "creep_removal" | "creep_speed" | "creep_spread" | "crushing_grip" | "crystalline_alloy" | "daeuhl" | "dark_swarm" | "darkness_descends" | "debilitating_claws" | "debilitating_saliva" | "deep_tunnel" | "deploy_auto_turret" | "detection" | "devastating_charge" | "domineering_presence" | "excrete_creep" | "executors_will" | "explosive_shrapnel_shells" | "extended_claws" | "farsight" | "feedback" | "feral_rage" | "field_repair" | "for_the_ancients" | "force_field" | "force_wall" | "freedom_fighters" | "fury_of_the_nerazim" | "fury_unyielding" | "gestate_dark_swarm" | "ghost_visor" | "glial_reconstitution" | "go_go_go" | "grenades_frag" | "griffin_support" | "grooved_spines" | "ground_armor" | "ground_weapons" | "guardian_shell" | "guardian_shield" | "hallucination" | "head_shot" | "heavy_plating" | "hierarchs_stand" | "holo_decoy" | "hydriodic_bile" | "improved_barrier" | "indomitable" | "infantry_armor" | "infantry_weapons" | "infested_drop" | "instinctive_reaction" | "internal_tech_module" | "khalas_gift" | "khassar_de_templari" | "kinetic_foam" | "large" | "laser_targeting_systems" | "leap" | "leaping_strike" | "leg_enhancements" | "lets_have_a_blast" | "lie_in_wait" | "life_support" | "lightning_dash" | "living_glob_of_tissue" | "lunge" | "lurking" | "magrail_munitions" | "malevolent_matriarch" | "mark_for_death" | "mass_recall" | "medpack" | "metabolic_boost" | "might_of_the_nerazim" | "missile_attacks" | "mode_transformation" | "mutating_carapace" | "my_life_for_aiur" | "nasty_surprise" | "nerazim_farsight" | "omega_network" | "one_with_the_shadows" | "operational_efficiency" | "optical_flare" | "orders" | "our_duty_is_unending" | "our_minds_as_one" | "oversight_mode" | "path_of_shadows" | "personal_transport" | "phase" | "phase_prism" | "phase_reactor_suit" | "photon_overcharge" | "plague" | "plasma_shields" | "pneumatized_carapace" | "point_blank" | "poisonous_essence" | "potent_bile" | "pound_em_flat" | "precognition" | "predation" | "prophetic_vision" | "psi_lightning" | "psionic_gale" | "psionic_link" | "psionic_presence" | "psionic_storm" | "psionic_transfer" | "pylon_warp_in" | "quick_strikes" | "raiders_roll" | "rapid_burrowing" | "rapid_ingress" | "rapid_reinforcements" | "raptor_strain" | "ravager_morph" | "reactive_tissue" | "ready_for_dust_off" | "ready_for_pickup" | "regeneration" | "resonating_glaives" | "restoration" | "roachling_infestation" | "scanner_sweep" | "scourge_queen" | "seeker_missile" | "sentenced_to_death" | "shadow_strike" | "shaped_blast" | "shield_overcharge" | "shield_overcharge_reaction" | "slugthrower" | "smart_shells" | "solid_field_projectors" | "source_of_creep" | "spawn_creep_tumor" | "spawn_larva" | "spec_ops_armour" | "speed_on_creep" | "squadron" | "stabilizer_medpacks" | "stimpack" | "strap_in" | "strategic_recall" | "super_stimpack" | "suppression_shells" | "surveillance" | "tactical_retreat" | "tactical_stealth_suit" | "target_lock" | "telekinetic_push" | "terran_tenacity" | "timing_push" | "titan_killers" | "transfusion" | "tunnel_network" | "tunneling_claws" | "vehicle_plating" | "vehicle_weapons" | "veil_of_shadows" | "ventral_sacs" | "veteran_of_tarsonis" | "void_blink" | "void_prison" | "warp_conduit" | "warp_in" | "we_stand_as_one" | "weapons_of_the_firstborn" | "wild_mutation" | "zealous_charge" | "zealous_round" | "zerg_creep" | "zergling_reconstitution";
-
 export type PlayerColour = "red" | "blue";
 
 export interface CardState {
@@ -702,10 +767,6 @@ export type Target =
   | { point: Point }
   | { marker: number };
 
-export type AbilityOwner =
-  | { unit: number }
-  | { card: number };
-
 export type CommandMissionActionKind = "sabotage_up" | "sabotage_down" | "gather";
 
 export type DicePurpose = "unspecified" | "roll_off" | "charge" | "hit" | "surge" | "armour" | "evade" | "impact" | "long_range_hit" | "marker" | "ability";
@@ -732,6 +793,23 @@ export type ListLocation =
   | { unit: number }
   | { upgrade: ListLocationUpgradeAt }
   | { slot: ArmySlot };
+
+export interface TriggerAttack {
+  unit: number;
+  weapon: number;
+  target: number;
+}
+
+export interface TriggerDamage {
+  unit: number;
+  attacker: number | null;
+  amount: number;
+}
+
+export interface TriggerAction {
+  unit: number;
+  action: ActionKind;
+}
 
 export type TerrainKind = "wall" | "platform" | "ramp" | "grass";
 
@@ -824,7 +902,8 @@ export type WasmResult<T> = { ok: T } | { failure: string };
  *
  * Coordinates and lengths are in 1/100 inch, x right and y down; a Model is named by its
  * index in its Unit's `models`. A refused query is a `failure` with a message to show.
- * The queries see all terrain as present and only Units with `deployed` true.
+ * The queries see the terrain not in `removed_terrain`, only Units with `deployed` true and
+ * `destroyed` false, and BURROWED or SIEGE MODE in a Unit's Size.
  */
 export interface EngineExports {
   memory: WebAssembly.Memory;
@@ -863,4 +942,24 @@ export interface EngineExports {
   visibleModels(ptr: number, len: number): number;
   /** Between two Units: JSON `UnitPairInput` in, `WasmResult<Measure>` out. */
   measure(ptr: number, len: number): number;
+  /**
+   * JSON `ValidTargetsInput` in, `WasmResult<TargetOption[]>` out. Empty until ranged
+   * attacks are written.
+   */
+  validTargets(ptr: number, len: number): number;
+  /**
+   * JSON `UnitInput` in, `WasmResult<number[]>` out: the enemy Units a Charge may name.
+   * Distance is not considered.
+   */
+  chargeTargets(ptr: number, len: number): number;
+  /** JSON `UnitInput` in, `WasmResult<AbilityOption[]>` out. Empty for now. */
+  usableAbilities(ptr: number, len: number): number;
+  /** JSON `EligibleReactionsInput` in, `WasmResult<AbilityOption[]>` out. Empty for now. */
+  eligibleReactions(ptr: number, len: number): number;
+  /** JSON `MarkerControlInput` in, `WasmResult<Control>` out. No Supply is counted yet. */
+  markerControl(ptr: number, len: number): number;
+  /** JSON `AvailableSupplyInput` in, `WasmResult<number | null>` out; null is unlimited. */
+  availableSupply(ptr: number, len: number): number;
+  /** JSON `HashViewInput` in, `WasmResult<string>` out: 16 hex digits. */
+  hashView(ptr: number, len: number): number;
 }
