@@ -84,6 +84,9 @@ pub const Ctx = struct {
     /// An Effect of the same source on the Unit is replaced (R-047), and a Status it granted
     /// goes with it. A Status grant gives the Status; a DEBUFF is a `debuff_received` Trigger.
     pub fn addEffect(ctx: *Ctx, unit: ids.UnitId, added: effect.Effect) Exec.Error!void {
+        if (added.kind == .status_grant) {
+            if (ctx.statusRefused(unit, added.kind.status_grant)) return;
+        }
         // A Status held before its first grant is recorded as held besides it.
         if (added.kind == .status_grant) {
             const status = added.kind.status_grant;
@@ -112,6 +115,7 @@ pub const Ctx = struct {
 
     /// Gaining BURROWED also gains HIDDEN (Part 11).
     pub fn addStatus(ctx: *Ctx, unit: ids.UnitId, status: effect.StatusKind) Exec.Error!void {
+        if (ctx.statusRefused(unit, status)) return;
         const had = ctx.reader.hasStatus(unit, status);
         try ctx.gainStatus(unit, status);
         if (status == .burrowed and !had) try ctx.gainStatus(unit, .hidden);
@@ -398,6 +402,11 @@ pub const Ctx = struct {
             if (resolving[index].kind == .attack) return resolving[index].kind.attack.stage;
         }
         return null;
+    }
+
+    /// R-111: a Biological Structure silently gains no BURROWED.
+    fn statusRefused(ctx: *const Ctx, unit: ids.UnitId, status: effect.StatusKind) bool {
+        return status == .burrowed and reserves_file.isBiologicalStructure(&ctx.reader, unit);
     }
 
     /// A Status a grant alone holds is, once gained again, held besides it.
