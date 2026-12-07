@@ -3,6 +3,7 @@
 
 const std = @import("std");
 const assert = std.debug.assert;
+const data = @import("data");
 const ids = @import("../ids.zig");
 const lists = @import("../lists.zig");
 const sequence = @import("../attack/sequence.zig");
@@ -19,6 +20,8 @@ pub const hits_queued_max = ids.player_count * lists.list_units_max;
 pub const Entry = struct {
     /// The Unit they come from; null when no Unit is behind them.
     source: ?ids.UnitId,
+    /// The ability that queued them.
+    ability: data.AbilityId,
     target: ids.UnitId,
     count: u8,
     damage: u8,

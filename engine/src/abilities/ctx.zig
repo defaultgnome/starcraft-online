@@ -10,6 +10,21 @@ const ids = @import("../ids.zig");
 const sequence = @import("../attack/sequence.zig");
 const hits_queue = @import("hits.zig");
 const movement = @import("../actions/movement.zig");
+const attack_hooks = @import("attack_hooks.zig");
+const cards_file = @import("cards.zig");
+const geometry = @import("../geometry.zig");
+const impact_file = @import("impact.zig");
+const input_file = @import("input.zig");
+const morph_file = @import("morph.zig");
+const move_file = @import("move_directly.zig");
+const notify_file = @import("notify.zig");
+const order_file = @import("activation_order.zig");
+const place_file = @import("place.zig");
+const reserves_file = @import("reserves.zig");
+const respawn_file = @import("respawn.zig");
+const summon_file = @import("summon.zig");
+const tokens_file = @import("tokens.zig");
+const CardIndex = @import("../player.zig").CardIndex;
 const ChoiceKind = @import("../decision.zig").ChoiceKind;
 const Event = @import("../event.zig").Event;
 const Exec = @import("../exec.zig").Exec;
@@ -139,6 +154,7 @@ pub const Ctx = struct {
         if (!target.onBattlefield()) return;
         try hits_queue.queue(ctx.exec, ctx.resolving_floor, .{
             .source = ctx.sourceUnit(),
+            .ability = ctx.ability,
             .target = queued.unit,
             .count = queued.count,
             .damage = queued.damage,
@@ -206,6 +222,115 @@ pub const Ctx = struct {
         }, @intCast(@max(distance_max, 0)));
         if (refused) |why| ctx.rejected = why;
         return refused;
+    }
+
+    pub const Input = input_file.Input;
+    pub const AttackModifiers = attack_hooks.AttackModifiers;
+    pub const Charge = impact_file.Charge;
+    pub const DirectMove = move_file.Move;
+    pub const PlaceRule = place_file.Rule;
+    pub const SetRule = summon_file.Rule;
+    pub const Morph = morph_file.Morph;
+
+    /// Asks for targets or a position; the ability's `resume_input` gets the answer.
+    pub fn askInput(ctx: *Ctx, asked: Input) Exec.Error!void {
+        return input_file.ask(ctx, asked);
+    }
+
+    pub fn consumeAction(ctx: *Ctx) Exec.Error!void {
+        return notify_file.consumeAction(ctx);
+    }
+
+    pub fn attackModifiers(ctx: *Ctx, modifiers: AttackModifiers) Exec.Error!void {
+        return attack_hooks.attackModifiers(ctx, modifiers);
+    }
+
+    pub fn redirectAttack(ctx: *Ctx, unit: ids.UnitId) Exec.Error!?Rejection {
+        return attack_hooks.redirectAttack(ctx, unit);
+    }
+
+    /// Damage outside an attack.
+    pub fn damage(ctx: *Ctx, unit: ids.UnitId, amount: u16) Exec.Error!void {
+        return attack_hooks.damage(ctx, unit, amount);
+    }
+
+    /// NON-LETHAL DAMAGE the target may roll Evade against when `source` is an enemy.
+    pub fn nonLethalDamageFrom(
+        ctx: *Ctx,
+        source: ?ids.UnitId,
+        unit: ids.UnitId,
+        amount: u16,
+    ) Exec.Error!void {
+        return attack_hooks.nonLethalDamageFrom(ctx, source, unit, amount);
+    }
+
+    pub fn declareCharge(ctx: *Ctx, charge: Charge) Exec.Error!?Rejection {
+        return impact_file.declareCharge(ctx, charge);
+    }
+
+    pub fn moveDirectly(ctx: *Ctx, move: DirectMove) Exec.Error!void {
+        return move_file.moveDirectly(ctx, move);
+    }
+
+    pub fn moveToken(ctx: *Ctx, id: u16, to: geometry.Circle) Exec.Error!void {
+        return tokens_file.moveToken(ctx, id, to);
+    }
+
+    /// PLACE (X); `distance` in 1/100 inch.
+    pub fn place(
+        ctx: *Ctx,
+        unit: ids.UnitId,
+        path: command.LeaderPath,
+        distance: i32,
+        rule: PlaceRule,
+    ) Exec.Error!?Rejection {
+        return place_file.place(ctx, unit, path, distance, rule);
+    }
+
+    pub fn setAtToken(ctx: *Ctx, unit: ids.UnitId, token: u16) Exec.Error!?Rejection {
+        return place_file.setAtToken(ctx, unit, token);
+    }
+
+    pub fn returnToReserves(ctx: *Ctx, unit: ids.UnitId) Exec.Error!void {
+        return reserves_file.returnToReserves(ctx, unit);
+    }
+
+    pub fn respawn(ctx: *Ctx, unit: ids.UnitId, count: u8) Exec.Error!void {
+        return respawn_file.respawn(ctx, unit, count);
+    }
+
+    pub fn summon(
+        ctx: *Ctx,
+        profile: data.UnitProfileId,
+        parent: ids.UnitId,
+        at: command.LeaderPath,
+    ) Exec.Error!?Rejection {
+        return summon_file.summon(ctx, profile, parent, at);
+    }
+
+    pub fn setUnit(
+        ctx: *Ctx,
+        profile: data.UnitProfileId,
+        at: command.LeaderPath,
+        rule: SetRule,
+    ) Exec.Error!?Rejection {
+        return summon_file.setUnit(ctx, profile, at, rule);
+    }
+
+    pub fn morph(ctx: *Ctx, morphed: Morph) Exec.Error!?Rejection {
+        return morph_file.morph(ctx, morphed);
+    }
+
+    pub fn forceNextActivation(ctx: *Ctx, unit: ids.UnitId) Exec.Error!void {
+        return order_file.forceNextActivation(ctx, unit);
+    }
+
+    pub fn borrowAction(ctx: *Ctx, unit: ids.UnitId) Exec.Error!void {
+        return order_file.borrowAction(ctx, unit);
+    }
+
+    pub fn readyCard(ctx: *Ctx, player: ids.PlayerId, card: CardIndex) Exec.Error!?Rejection {
+        return cards_file.readyCard(ctx, player, card);
     }
 
     /// The Activated Unit, else the one whose ability it is. None for a card's Reaction, nor
@@ -355,6 +480,21 @@ test "tokens are added up to the limit and removed once" {
 
 test {
     _ = @import("ctx_test.zig");
+    // The hook files, so their tests run.
+    _ = attack_hooks;
+    _ = @import("arrival.zig");
+    _ = cards_file;
+    _ = impact_file;
+    _ = input_file;
+    _ = morph_file;
+    _ = move_file;
+    _ = notify_file;
+    _ = order_file;
+    _ = place_file;
+    _ = reserves_file;
+    _ = respawn_file;
+    _ = summon_file;
+    _ = tokens_file;
 }
 
 test "every method of Ctx compiles" {

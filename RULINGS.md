@@ -210,3 +210,81 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   enemy Supply than its own (it would drop the marker at once). (since v2026_12)
 - R-097: When is a carrier found Engaged with greater enemy Supply? → After each command and as
   the Scoring Phase starts. (since v2026_12)
+- R-098: In what order do simultaneous passive triggers other than Start and End of Round resolve
+  (10.3 lets the controller choose)? → No Choice: the Active Player's first (outside Activations,
+  the First Player Marker holder's), then cards in card order, then Units by id. R-061's Choice
+  stays for Start and End of Round only. (since v2026_12)
+- R-099: What spends "the first weapon used gains …"? → The next Batch the Unit declares in a Phase
+  the text names, hit or miss; unused it expires at the End of the Round. Mark for Death applies to
+  the first Batch of each Attack action against the marked Unit. (since v2026_12)
+- R-100: When does "HIDDEN until it performs another action" end? → When the Unit next declares an
+  action, Hold included (FAQ), after the ability resolved, in this Activation or a later one.
+  Passing is not an action (FAQ). (since v2026_12)
+- R-101: What does "instead of performing an action" cost? → It is the Unit's action for this
+  Activation: action triggers fire and no other action follows; after-action abilities are still
+  allowed (FAQ Khassar de Templari). (since v2026_12)
+- R-102: How are IMPACT dice allocated by default? → The charger names dice per target in the
+  Charge move; by default all go to the first declared target that can receive them. HIDDEN and
+  immune Units receive none. (since v2026_12)
+- R-103: What does Pneumatized Carapace add to a 2D6 "use the higher" Charge? → One die to those
+  rolled; the highest counts, and Leap's +2 comes after. (since v2026_12)
+- R-104: When are Advanced Training and Ancestral Wisdom used (Reactions with no trigger)? → Named
+  as a discount in the use command. Each counts as the player's one Reaction for that Activation,
+  works once per Round and does not Exhaust the card. (since v2026_12)
+- R-105: Does the opponent score the Supply lost when Consume removes a friendly Model? → Yes (FAQ:
+  any Current Supply reduction scores); the Model is removed as a casualty, so destroyed triggers
+  fire. (since v2026_12)
+- R-106: How is a Unit set "treating the token as the Leading Model"? → The Leading Model's centre
+  on the token's centre, followers In Coherency, Engagement Range allowed (FAQ). It is not a PLACE,
+  and the token is removed after. (since v2026_12)
+- R-107: How is Evade rolled against NON-LETHAL DAMAGE from an enemy ability? → When granted, one
+  die per point; each success removes one point. (since v2026_12)
+- R-108: What is "suffers 1 Damage" outside an attack? → Damage added to Total Damage, casualties
+  free of restriction, no Armour or Evade Roll; Shield and damage-total Reactions apply. (since
+  v2026_12)
+- R-109: When is "lose HIDDEN while within" checked? → At the start and end of every action and
+  ability (FAQ), and after BURROWED Units gain HIDDEN at Round start. The loss lasts until a new
+  source grants HIDDEN; BURROWED stays. (since v2026_12)
+- R-110: May a Unit carrying an Artefact be teleported? → Yes, and it drops the marker first:
+  PLACE, being set at a token and returning to Reserves all do. (since v2026_12)
+- R-111: What does a Biological Structure that "cannot gain BURROWED / be returned to Reserves" do
+  when an ability would? → Neither happens, silently; an ability that would do nothing else is
+  refused. (since v2026_12)
+- R-112: In what order do Freedom Fighters' floor and +1 effects apply? → Every +1 first (different
+  named sources stack), then the floor of 1. (since v2026_12)
+- R-113: What is "any table edge that is not a player's Entry Edge"? → Any stretch of the
+  battlefield edge outside every Entry Edge on the Deployment Card. (since v2026_12)
+- R-114: When is a Summoned Unit "activated immediately after its Parent"? → It is the forced next
+  Activation when the parent's ends, if eligible; if the parent never activates that Phase, it is
+  marked when its player passes. (since v2026_12)
+- R-115: When is Bound by the Khala's target chosen, and when does it activate? → Named at use
+  (R-054); it activates when the active Unit's Activation ends if still eligible, else nothing
+  happens. (since v2026_12)
+- R-116: What may Khassar de Templari's selected Unit do? → One action of the Phase. It is not an
+  activated Unit (FAQ): no Active Abilities and its marker is unchanged; action triggers apply, then
+  NON-LETHAL DAMAGE (3). (since v2026_12)
+- R-117: How long does Hierarch's Stand redirect? → To the End of the Activation: later Ranged
+  Attacks on a friend within 8" where Artanis is a valid target are redirected without another
+  Reaction. (since v2026_12)
+- R-118: What is Ancillary Carapace's "first Armour Roll of each Activation"? → Once per Activation
+  of either player; outside Activations once per Phase. (since v2026_12)
+- R-119: Which abilities trigger Feedback, "excluding abilities granted by a Tactical or Faction
+  Card"? → Active and Reaction abilities printed on the Unit or its upgrades only. (since v2026_12)
+- R-120: What is Corvid Reactor's "closest Enemy Unit"? → Closest by edge distance from any Raven
+  Model; all that tie count. (since v2026_12)
+- R-121: Whose "effect chosen in the previous Game Round" limits Broodmother? → Each Zagara Unit
+  remembers its own. (since v2026_12)
+- R-122: Which card do Operational Efficiency, the Bound by the Khala Reaction and Our Duty Is
+  Unending ready? → A Choice among eligible Exhausted non-Unique Tactical Cards (Our Duty Is
+  Unending: its targets), by default the lowest index. (since v2026_12)
+- R-123: How does a Lunge "Directly Towards" move? → Full Speed (FAQ) on a path the engine computes,
+  with no player input; a Unit Engaged after the attack does not move. (since v2026_12)
+- R-124: Who does Mass Recall take "Within 6" of the indicator"? → A Unit with any Model within 6".
+  Activated Units stay Activated, and a Biological Structure stays. (since v2026_12)
+- R-125: One ability id, Warp In, has two texts; which applies? → By the owner: the Twilight
+  Templar's PLACE, or the Warp Gate card's deploy. (since v2026_12)
+- R-126: Is a HIDDEN friend protected from a targeted friendly ability? → Yes (10.1, Part 11): one
+  that needs Line of Sight also needs 4". Untargeted and card abilities do not. (since v2026_12)
+- R-127: Are Units a card sets without SUMMON (Rapid Ingress, Griffin, Auto-Turret, Pylon, Omega
+  Worm) Summoned Units? → Yes (9.1.9), with an Activation Marker this Phase, but they do not
+  "activate after their parent". (since v2026_12)

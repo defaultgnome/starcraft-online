@@ -359,11 +359,64 @@ _Avoid_: state (that is the server's `State`), condition, flag
 **Effect**:
 A lasting change an ability leaves on a Unit, with its source and when it ends; the same source
 replaces. Zig: `Effect`.
-_Avoid_: modifier (one kind of Effect), aura
+_Avoid_: modifier (one kind of Effect), aura (that is an ability's reach, below)
+
+**Aura**:
+A passive or Effect that changes Units other than its own while they are near. Zig:
+`Ability.aura`.
+_Avoid_: field, zone
 
 **Token**:
-A marker an ability sets on the Battlefield, such as a Faction Indicator. Zig: `Token`.
+A marker an ability sets on the Battlefield. Zig: `Token`, `Token.Kind`: Faction Indicator, Creep
+Tumor, Shade, Corrosive Bile, Force Field, Force Wall, Dark Swarm, Psionic Storm, Bile Bomb and
+Ravager Burrow.
 _Avoid_: marker (that is a Mission Marker), counter
+
+**ON CREEP**:
+A Ground Zerg Unit, of either player, within 6" of a Creep Tumor or a Source of Creep. Zig:
+`Reader.onCreep`.
+_Avoid_: creeped
+
+**PLACE**:
+Setting a Unit wholly within a distance of where it was, with no path; it is not a move.
+_Avoid_: teleport, blink
+
+**SUMMON / Summoned Unit**:
+A Unit an ability brings into the game, not from the Army List; SUMMON also has it activate right
+after its parent. Zig: `Unit.summoned_by`.
+_Avoid_: spawned unit
+
+**MORPH**:
+Models of one Unit leaving play to become a new Unit of another Unit Card.
+_Avoid_: transform (Mode Transformation changes a Status), evolve
+
+**RESPAWN**:
+Returning destroyed Models to their Unit.
+_Avoid_: revive, heal (HEAL removes Damage)
+
+**Discount**:
+Something a player names to lower an ability's cost: a card, or a Model removed (Consume). Zig:
+`Command.Discount`.
+_Avoid_: rebate
+
+**Arrival**:
+A way of deploying other than from the player's Entry Edge, allowed by an ability. Zig:
+`DeployVia`.
+_Avoid_: deploy variant (in player-facing text), drop
+
+**Attack Modifiers**:
+What a Reaction changes about the one attack waiting on it. Zig: `Ctx.AttackModifiers`.
+_Avoid_: attack buff
+
+**Borrowed Action**:
+One action a Unit performs through another's ability without being activated (Khassar de
+Templari).
+_Avoid_: extra activation
+
+**Ability Input**:
+The Decision in which an ability asks for targets or a position. Zig: `Decision.ability_input`,
+`Command.ability_input`.
+_Avoid_: prompt, Choice (that picks one numbered option)
 
 **Trigger**:
 A moment an ability may react to, such as a declared Charge. Zig: `Trigger`, `TriggerKind`.
@@ -433,7 +486,8 @@ The stack of pending Decisions; the top names who acts next. Zig: `Decision`,
 _Avoid_: turn state, queue
 
 **Decision**:
-One of activation, reaction_window, choice, draft_pick, unit_turn, charge_move, casualties.
+One of activation, reaction_window, choice, draft_pick, unit_turn, charge_move, casualties,
+ability_input.
 _Avoid_: prompt, turn
 
 **Resolution**:

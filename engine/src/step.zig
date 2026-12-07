@@ -19,6 +19,7 @@ const casualties = @import("attack/casualties.zig");
 const reactions = @import("reactions.zig");
 const use = @import("abilities/use.zig");
 const hits = @import("abilities/hits.zig");
+const input = @import("abilities/input.zig");
 const Command = @import("command.zig").Command;
 const Decision = @import("decision.zig").Decision;
 const Event = @import("event.zig").Event;
@@ -127,8 +128,10 @@ fn handle(exec: *Exec, player: ids.PlayerId, command: Command) Exec.Error!?Rejec
             .remove_casualties => |removal| casualties.handleRemove(exec, player, removal.models),
             else => .wrong_decision,
         },
-        // Nothing pushes this Decision, so nothing takes its answer.
-        .ability_input => .not_implemented,
+        .ability_input => switch (command) {
+            .ability_input => |answer| input.handleInput(exec, player, answer),
+            else => .wrong_decision,
+        },
     };
 }
 
