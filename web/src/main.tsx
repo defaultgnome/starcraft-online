@@ -1,7 +1,6 @@
 import { render } from "@solidjs/web";
 import { QueryClientProvider } from "@tanstack/solid-query";
-import { Loading } from "solid-js";
-import { Spinner } from "./ui/states";
+import { Shell } from "./shell/Shell";
 import { toast } from "./ui/toast";
 import "./styles/index.css";
 import { createQueryClient } from "./data/query-client";
@@ -16,7 +15,7 @@ if (root === null) throw new Error("index.html has no #root element");
 render(
   () => (
     <QueryClientProvider client={query_client}>
-      <Router>{(props) => <Loading fallback={<Spinner />}>{props.children}</Loading>}</Router>
+      <Router>{(props) => <Shell>{props.children}</Shell>}</Router>
     </QueryClientProvider>
   ),
   root,
