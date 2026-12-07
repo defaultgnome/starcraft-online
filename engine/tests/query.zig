@@ -1,0 +1,179 @@
+//! The query exports of engine.wasm, through their JSON boundary.
+
+const std = @import("std");
+const engine = @import("engine");
+const abi = engine.wasm_abi;
+
+const gpa = std.testing.allocator;
+
+/// A marine Unit of two and an enemy marine, a wall between the near marine and the enemy.
+const view_json =
+    \\{"rules_version":"v2026_12","round":1,"phase":"movement",
+    \\"map":{"width":4400,"height":3000,"terrain":[{"kind":"wall","size":2,"footprint":
+    \\[{"x":1000,"y":800},{"x":1100,"y":800},{"x":1100,"y":1200},{"x":1000,"y":1200}]}]},
+    \\"units":[{"id":1,"owner":0,"profile":"marine","deployed":true,"models":[
+    \\{"position":{"x":700,"y":1000},"base":{"circle":{"radius":63}},"damage":0},
+    \\{"position":{"x":560,"y":1000},"base":{"circle":{"radius":63}},"damage":0}]},
+    \\{"id":2,"owner":1,"profile":"marine","deployed":true,"models":[
+    \\{"position":{"x":1500,"y":1000},"base":{"circle":{"radius":63}},"damage":0}]}],
+    \\"decisions":[]}
+;
+
+const Call = *const fn (std.mem.Allocator, []const u8) std.mem.Allocator.Error![]u8;
+
+/// Calls with `{"view":view,rest}` and looks for `expected` in the result's JSON.
+fn expectContains(call: Call, view: []const u8, rest: []const u8, expected: []const u8) !void {
+    const input = try std.mem.concat(gpa, u8, &.{ "{\"view\":", view, ",", rest, "}" });
+    defer gpa.free(input);
+    const buffer = try call(gpa, input);
+    defer gpa.free(buffer);
+    const json = buffer[abi.result_header_len..];
+    std.testing.expect(std.mem.indexOf(u8, json, expected) != null) catch |err| {
+        std.debug.print("expected {s} in {s}\n", .{ expected, json });
+        return err;
+    };
+}
+
+fn expectMove(move: []const u8, expected: []const u8) !void {
+    const rest = try std.mem.concat(gpa, u8, &.{ "\"move\":", move });
+    defer gpa.free(rest);
+    try expectContains(abi.checkMoveJson, view_json, rest, expected);
+}
+
+test "checkMove takes the default path within the Unit's Speed" {
+    // A marine's Speed is 6 inches.
+    try expectMove(
+        \\{"unit":1,"leader":0,"to":{"x":700,"y":1400}}
+    , "{\"ok\":{\"problem\":null,\"path\":[{\"x\":700,\"y\":1000},{\"x\":700,\"y\":1400}]," ++
+        "\"length\":400}}");
+    try expectMove(
+        \\{"unit":1,"leader":0,"to":{"x":700,"y":2000}}
+    , "\"problem\":\"no_way\"");
+}
+
+test "checkMove judges drawn waypoints, the end and a charge" {
+    try expectMove(
+        \\{"unit":1,"leader":0,"to":{"x":1450,"y":1000},"waypoints":[]}
+    , "\"problem\":\"end_illegal\"");
+    try expectMove(
+        \\{"unit":1,"leader":0,"to":{"x":900,"y":1400},"waypoints":[{"x":1050,"y":1000}]}
+    , "\"problem\":\"blocked\"");
+    try expectMove(
+        \\{"unit":1,"leader":0,"to":{"x":700,"y":1200},"waypoints":[],"distance":199}
+    , "\"problem\":\"too_far\"");
+    try expectMove(
+        \\{"unit":1,"leader":0,"to":{"x":700,"y":1200},"charge_targets":[2]}
+    , "\"problem\":\"target_not_engaged\"");
+    try expectMove(
+        \\{"unit":1,"leader":0,"to":{"x":1370,"y":1000},"distance":1200,"charge_targets":[2]}
+    , "\"problem\":null");
+}
+
+test "moveReach shades the cells the Leading Model may end in" {
+    // Half an inch round (700, 1000): the Unit's other Model does not stand in the way.
+    try expectContains(abi.moveReachJson, view_json,
+        \\"reach":{"unit":1,"leader":0,"distance":50}
+    , "{\"ok\":{\"first\":{\"x\":650,\"y\":950},\"step\":25,\"columns\":5,\"rows\":5," ++
+        "\"cells\":\"..#...###.#####.###...#..\"}}");
+}
+
+test "placeFollowers sets the rest of the Unit, or refuses an illegal move" {
+    try expectContains(abi.placeFollowersJson, view_json,
+        \\"move":{"unit":1,"leader":0,"to":{"x":700,"y":1400}}
+    , "{\"ok\":[{\"model\":1,\"at\":{\"x\":560,\"y\":1400},\"in_coherency\":true}]}");
+    try expectContains(abi.placeFollowersJson, view_json,
+        \\"move":{"unit":1,"leader":0,"to":{"x":700,"y":2000}}
+    , "{\"failure\":\"That move is not legal.\"}");
+}
+
+test "visibleModels lists what each observer sees" {
+    // The wall hides the enemy from both marines of Unit 1, which see each other.
+    try expectContains(abi.visibleModelsJson, view_json,
+        \\"a":1,"b":2
+    , "{\"ok\":[[],[]]}");
+    try expectContains(abi.visibleModelsJson, view_json,
+        \\"a":1,"b":1
+    , "{\"ok\":[[0,1],[0,1]]}");
+}
+
+test "measure gives the closest Models of two Units" {
+    try expectContains(abi.measureJson, view_json,
+        \\"a":1,"b":2
+    , "{\"ok\":{\"distance\":674,\"model_a\":0,\"model_b\":0,\"engaged\":false}}");
+}
+
+/// `view_json` with every `from` replaced is refused with `failure`.
+fn expectRefused(from: []const u8, to: []const u8, failure: []const u8) !void {
+    const view = try std.mem.replaceOwned(u8, gpa, view_json, from, to);
+    defer gpa.free(view);
+    try std.testing.expect(!std.mem.eql(u8, view, view_json));
+    try expectContains(abi.measureJson, view, "\"a\":1,\"b\":2", failure);
+}
+
+test "queries refuse a view the geometry would assert on" {
+    try expectRefused("\"width\":4400", "\"width\":100000", "The battlefield is not valid.");
+    try expectRefused(
+        "{\"x\":1000,\"y\":800}",
+        "{\"x\":2000000000,\"y\":800}",
+        "The battlefield is not valid.",
+    );
+    try expectRefused("\"x\":700,", "\"x\":-2147483648,", "That is outside the battlefield.");
+    try expectRefused("\"radius\":63", "\"radius\":0", "A Base size is not valid.");
+    try expectRefused("\"radius\":63", "\"radius\":251", "A Base size is not valid.");
+    try expectRefused(
+        "560,\"y\":1000},\"base\":{\"circle\":{\"radius\":63",
+        "560,\"y\":1000},\"base\":{\"circle\":{\"radius\":49",
+        "A Base size is not valid.",
+    );
+    try expectRefused("\"id\":2", "\"id\":1", "Two Units have the same id.");
+    try expectRefused("\"deployed\":true", "\"deployed\":false", "not on the battlefield.");
+}
+
+/// `item` `count` times, comma-separated.
+fn repeated(arena: std.mem.Allocator, item: []const u8, count: usize) ![]const u8 {
+    const items = try arena.alloc([]const u8, count);
+    @memset(items, item);
+    return std.mem.join(arena, ",", items);
+}
+
+test "queries refuse too many Models or waypoints" {
+    var arena_state: std.heap.ArenaAllocator = .init(gpa);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const model = "{\"position\":{\"x\":560,\"y\":1000},\"base\":{\"circle\":{\"radius\":63}}," ++
+        "\"damage\":0}";
+    try expectRefused(model, try repeated(arena, model, 32), "There are too many Models.");
+    const nine = try std.mem.concat(arena, u8, &.{
+        "{\"unit\":1,\"leader\":0,\"to\":{\"x\":700,\"y\":1400},\"waypoints\":[",
+        try repeated(arena, "{\"x\":700,\"y\":1100}", 9),
+        "]}",
+    });
+    try expectMove(nine, "That move has too many waypoints.");
+}
+
+test "queries refuse a request out of bounds" {
+    try expectMove(
+        \\{"unit":9,"leader":0,"to":{"x":1,"y":1}}
+    , "There is no such Unit.");
+    try expectMove(
+        \\{"unit":1,"leader":2,"to":{"x":1,"y":1}}
+    , "There is no such Model.");
+    try expectMove(
+        \\{"unit":1,"leader":0,"to":{"x":-1,"y":1}}
+    , "outside the battlefield.");
+    try expectMove(
+        \\{"unit":1,"leader":0,"to":{"x":700,"y":1400},"waypoints":[{"x":99999999,"y":1}]}
+    , "outside the battlefield.");
+    try expectMove(
+        \\{"unit":1,"leader":0,"to":{"x":700,"y":1400},"distance":8193}
+    , "That distance is too long to check.");
+    try expectMove(
+        \\{"unit":1,"leader":0,"to":{"x":700,"y":1400},"distance":8192}
+    , "\"problem\":null");
+    try expectMove(
+        \\{"unit":1,"leader":0,"to":{"x":700,"y":1400},"charge_targets":[1]}
+    , "A charge needs enemy Units");
+    try expectContains(abi.moveReachJson, view_json,
+        \\"reach":{"unit":1,"leader":0,"distance":3001}
+    , "That distance is too long to check.");
+}

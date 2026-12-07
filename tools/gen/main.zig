@@ -24,6 +24,13 @@ const engine_typescript = header ++ typescript.generate(&.{
     .{ .name = "TableSettings", .type = engine.lists.TableSettings },
     .{ .name = "ListReport", .type = engine.lists.ListReport },
     .{ .name = "ValidateListInput", .type = engine.wasm_abi.ValidateListInput },
+    .{ .name = "MoveInput", .type = engine.wasm_abi.MoveInput },
+    .{ .name = "MoveCheck", .type = engine.query.MoveCheck },
+    .{ .name = "Spot", .type = engine.query.Follower },
+    .{ .name = "MoveReachInput", .type = engine.wasm_abi.MoveReachInput },
+    .{ .name = "Shading", .type = engine.query.Shading },
+    .{ .name = "UnitPairInput", .type = engine.wasm_abi.UnitPairInput },
+    .{ .name = "Measure", .type = engine.query.Measure },
 }) ++ engine.wasm_abi.typescript_exports;
 
 const data_declarations = typescript.generate(&.{

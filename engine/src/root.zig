@@ -1,9 +1,9 @@
 //! The rules engine: pure Zig, no I/O, caller-provided allocator (ARCHITECTURE §6).
 
 const game = @import("game.zig");
-const query = @import("query.zig");
 const ids = @import("ids.zig");
 
+pub const query = @import("query.zig");
 pub const geometry = @import("geometry.zig");
 pub const lists = @import("lists.zig");
 pub const wasm_abi = @import("wasm_abi.zig");

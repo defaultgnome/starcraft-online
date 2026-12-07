@@ -31,3 +31,28 @@ export fn validateList(ptr: [*]const u8, len: u32) ?[*]u8 {
     const result = abi.validateListJson(gpa, ptr[0..len]) catch return null;
     return result.ptr;
 }
+
+export fn checkMove(ptr: [*]const u8, len: u32) ?[*]u8 {
+    const result = abi.checkMoveJson(gpa, ptr[0..len]) catch return null;
+    return result.ptr;
+}
+
+export fn placeFollowers(ptr: [*]const u8, len: u32) ?[*]u8 {
+    const result = abi.placeFollowersJson(gpa, ptr[0..len]) catch return null;
+    return result.ptr;
+}
+
+export fn moveReach(ptr: [*]const u8, len: u32) ?[*]u8 {
+    const result = abi.moveReachJson(gpa, ptr[0..len]) catch return null;
+    return result.ptr;
+}
+
+export fn visibleModels(ptr: [*]const u8, len: u32) ?[*]u8 {
+    const result = abi.visibleModelsJson(gpa, ptr[0..len]) catch return null;
+    return result.ptr;
+}
+
+export fn measure(ptr: [*]const u8, len: u32) ?[*]u8 {
+    const result = abi.measureJson(gpa, ptr[0..len]) catch return null;
+    return result.ptr;
+}

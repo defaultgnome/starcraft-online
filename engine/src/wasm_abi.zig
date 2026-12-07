@@ -18,6 +18,8 @@ const GameView = @import("game_view.zig").GameView;
 /// kilobytes; larger input is refused with a `failure` result.
 pub const input_len_max = 1 << 20;
 
+const RunError = game.ApplyError || query.Error;
+
 /// Bytes before the JSON in a result buffer: the JSON's length.
 pub const result_header_len = 4;
 
@@ -35,6 +37,23 @@ pub const ValidateListInput = struct {
     list: lists.List,
     rules_version: RulesVersion,
     table_settings: lists.TableSettings,
+};
+
+pub const MoveInput = struct {
+    view: GameView,
+    move: query.Move,
+};
+
+pub const MoveReachInput = struct {
+    view: GameView,
+    reach: query.Reach,
+};
+
+/// Two Units: `visibleModels` asks what `a` sees of `b`.
+pub const UnitPairInput = struct {
+    view: GameView,
+    a: ids.UnitId,
+    b: ids.UnitId,
 };
 
 pub fn WasmResult(comptime T: type) type {
@@ -59,6 +78,55 @@ pub fn validateListJson(gpa: Allocator, input_json: []const u8) Allocator.Error!
     return call(gpa, ValidateListInput, lists.ListReport, validateListInput, input_json);
 }
 
+/// Result buffer for `MoveInput` JSON; the caller frees it with `gpa`.
+pub fn checkMoveJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
+    return call(gpa, MoveInput, query.MoveCheck, checkMoveInput, input_json);
+}
+
+fn checkMoveInput(arena: Allocator, input: MoveInput) RunError!query.MoveCheck {
+    return query.checkMove(arena, &input.view, input.move);
+}
+
+/// Result buffer for `MoveInput` JSON; the caller frees it with `gpa`.
+pub fn placeFollowersJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
+    return call(gpa, MoveInput, []const query.Follower, placeFollowersInput, input_json);
+}
+
+/// Result buffer for `MoveReachInput` JSON; the caller frees it with `gpa`.
+pub fn moveReachJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
+    return call(gpa, MoveReachInput, query.Shading, moveReachInput, input_json);
+}
+
+/// Result buffer for `UnitPairInput` JSON; the caller frees it with `gpa`.
+pub fn visibleModelsJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
+    const Seen = []const []const ids.ModelIndex;
+    return call(gpa, UnitPairInput, Seen, visibleModelsInput, input_json);
+}
+
+/// Result buffer for `UnitPairInput` JSON; the caller frees it with `gpa`.
+pub fn measureJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
+    return call(gpa, UnitPairInput, query.Measure, measureInput, input_json);
+}
+
+fn placeFollowersInput(arena: Allocator, input: MoveInput) RunError![]const query.Follower {
+    return query.placeFollowers(arena, &input.view, input.move);
+}
+
+fn moveReachInput(arena: Allocator, input: MoveReachInput) RunError!query.Shading {
+    return query.moveReach(arena, &input.view, input.reach);
+}
+
+fn visibleModelsInput(
+    arena: Allocator,
+    input: UnitPairInput,
+) RunError![]const []const ids.ModelIndex {
+    return query.visibleModels(arena, &input.view, input.a, input.b);
+}
+
+fn measureInput(arena: Allocator, input: UnitPairInput) RunError!query.Measure {
+    return query.measure(arena, &input.view, input.a, input.b);
+}
+
 fn validateListInput(
     arena: Allocator,
     input: ValidateListInput,
@@ -80,12 +148,34 @@ fn legalActionsInput(
     return query.legalActions(&input.view, input.unit);
 }
 
+/// The one human message of a refused query; other errors keep their name.
+fn message(err: RunError) []const u8 {
+    return switch (err) {
+        error.InvalidMap => "The battlefield is not valid.",
+        error.TooManyUnits => "There are too many Units.",
+        error.DuplicateUnit => "Two Units have the same id.",
+        error.TooManyModels => "There are too many Models.",
+        error.InvalidBase => "A Base size is not valid.",
+        error.OutsideBattlefield => "That is outside the battlefield.",
+        error.UnknownUnit => "There is no such Unit.",
+        error.UnitNotOnBattlefield => "That Unit is not on the battlefield.",
+        error.UnknownModel => "There is no such Model.",
+        error.UnitCannotMove => "That Unit cannot move.",
+        error.DistanceTooLong => "That distance is too long to check.",
+        error.TooManyWaypoints => "That move has too many waypoints.",
+        error.InvalidChargeTarget => "A charge needs enemy Units on the battlefield.",
+        error.TooComplex => "This move is too complex to check.",
+        error.IllegalMove => "That move is not legal.",
+        else => @errorName(err),
+    };
+}
+
 /// One arena per call: parse, run, then encode into a buffer from `gpa`.
 fn call(
     gpa: Allocator,
     comptime Input: type,
     comptime Output: type,
-    comptime run: fn (Allocator, Input) game.ApplyError!Output,
+    comptime run: fn (Allocator, Input) RunError!Output,
     input_json: []const u8,
 ) Allocator.Error![]u8 {
     var arena_state: std.heap.ArenaAllocator = .init(gpa);
@@ -98,7 +188,7 @@ fn call(
         const input = std.json.parseFromSliceLeaky(Input, arena, input_json, .{}) catch |err| {
             break :result .{ .failure = @errorName(err) };
         };
-        const output = run(arena, input) catch |err| break :result .{ .failure = @errorName(err) };
+        const output = run(arena, input) catch |err| break :result .{ .failure = message(err) };
         break :result .{ .ok = output };
     };
     return encode(gpa, result);
@@ -124,9 +214,13 @@ pub const typescript_exports =
     \\
     \\/**
     \\ * Exports of engine.wasm. Pointers and lengths are byte offsets and counts in `memory`.
-    \\ * `apply`, `legalActions` and `validateList` take a JSON input written into memory from
-    \\ * `alloc` and return a result buffer: a little-endian u32 length N, then N bytes of JSON
+    \\ * Every export but `alloc` and `free` takes a JSON input written into memory from
+    \\ * `alloc` and returns a result buffer: a little-endian u32 length N, then N bytes of JSON
     \\ * `WasmResult`. Free it with `free(ptr, 4 + N)`. They return 0 when out of memory.
+    \\ *
+    \\ * Coordinates and lengths are in 1/100 inch, x right and y down; a Model is named by its
+    \\ * index in its Unit's `models`. A refused query is a `failure` with a message to show.
+    \\ * The queries see all terrain as present and only Units with `deployed` true.
     \\ */
     \\export interface EngineExports {
     \\  memory: WebAssembly.Memory;
@@ -139,6 +233,32 @@ pub const typescript_exports =
     \\  legalActions(ptr: number, len: number): number;
     \\  /** JSON `ValidateListInput` in, `WasmResult<ListReport>` out. */
     \\  validateList(ptr: number, len: number): number;
+    \\  /**
+    \\   * Is this move of the Leading Model legal, and by which way. JSON `MoveInput` in,
+    \\   * `WasmResult<MoveCheck>` out. `move.waypoints` (at most 8) null takes the shortest way,
+    \\   * `move.distance` (at most 8192) null is the card's Speed, `move.charge_targets` empty is
+    \\   * a Move, Run or Disengage. Not for a Deploy.
+    \\   */
+    \\  checkMove(ptr: number, len: number): number;
+    \\  /**
+    \\   * Where the rest of the Unit goes after a legal move: JSON `MoveInput` in,
+    \\   * `WasmResult<Spot[]>` out. A Spot with `at` null has no legal place (a casualty).
+    \\   */
+    \\  placeFollowers(ptr: number, len: number): number;
+    \\  /**
+    \\   * The shading of a Move, Run or Disengage: JSON `MoveReachInput` in,
+    \\   * `WasmResult<Shading>` out. `cells` holds `rows` rows of `columns` characters, '#' where
+    \\   * the Leading Model's centre may end; cell (column, row) is centred on
+    \\   * `first + step * (column, row)`. `reach.distance` is at most 3000, null the card's Speed.
+    \\   */
+    \\  moveReach(ptr: number, len: number): number;
+    \\  /**
+    \\   * Line of sight: JSON `UnitPairInput` in, `WasmResult<number[][]>` out. Entry i lists the
+    \\   * Models of Unit `b` that Model i of Unit `a` sees. Range is not considered.
+    \\   */
+    \\  visibleModels(ptr: number, len: number): number;
+    \\  /** Between two Units: JSON `UnitPairInput` in, `WasmResult<Measure>` out. */
+    \\  measure(ptr: number, len: number): number;
     \\}
     \\
 ;
