@@ -1,1 +1,5 @@
 .DS_Store
+node_modules/
+web/dist/
+.zig-cache/
+zig-out/

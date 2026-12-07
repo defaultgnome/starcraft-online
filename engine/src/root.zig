@@ -1,0 +1,51 @@
+//! The rules engine: pure Zig, no I/O, caller-provided allocator (ARCHITECTURE §6).
+
+const game = @import("game.zig");
+const query = @import("query.zig");
+const ids = @import("ids.zig");
+
+pub const geometry = @import("geometry.zig");
+pub const wasm_abi = @import("wasm_abi.zig");
+pub const abilities = @import("abilities.zig");
+
+pub const PlayerId = ids.PlayerId;
+pub const UnitId = ids.UnitId;
+pub const ModelIndex = ids.ModelIndex;
+pub const TerrainId = ids.TerrainId;
+pub const player_count = ids.player_count;
+
+pub const ActionKind = @import("action.zig").ActionKind;
+pub const Command = @import("command.zig").Command;
+pub const Decision = @import("decision.zig").Decision;
+pub const Event = @import("event.zig").Event;
+pub const GameView = @import("game_view.zig").GameView;
+pub const Battlefield = @import("battlefield.zig").Battlefield;
+pub const Phase = @import("phase.zig").Phase;
+pub const Rejection = @import("rejection.zig").Rejection;
+pub const RulesVersion = @import("rules_version.zig").RulesVersion;
+pub const Setup = @import("setup.zig").Setup;
+pub const State = @import("state.zig").State;
+pub const Model = @import("unit.zig").Model;
+pub const Unit = @import("unit.zig").Unit;
+
+pub const StepResult = game.StepResult;
+pub const decision_stack_depth_max = game.decision_stack_depth_max;
+pub const ApplyError = game.ApplyError;
+pub const newGame = game.newGame;
+pub const step = game.step;
+pub const apply = game.apply;
+pub const view = game.view;
+pub const legalActions = query.legalActions;
+
+test {
+    _ = @import("abilities.zig");
+    _ = @import("action.zig");
+    _ = @import("decision.zig");
+    _ = @import("game.zig");
+    _ = @import("game_view.zig");
+    _ = @import("geometry.zig");
+    _ = @import("query.zig");
+    _ = @import("rejection.zig");
+    _ = @import("rules_version.zig");
+    _ = @import("wasm_abi.zig");
+}

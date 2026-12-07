@@ -1,0 +1,28 @@
+//! Root of `engine.wasm`: exports only. The behaviour and the result-buffer format live in
+//! `wasm_abi.zig`. The caller writes a JSON input into memory from `alloc`, calls an export with
+//! (pointer, length), reads the length-prefixed result at the returned pointer, then hands both
+//! buffers back with `free`. A null return means out of memory.
+
+const std = @import("std");
+const abi = @import("engine").wasm_abi;
+
+const gpa = std.heap.wasm_allocator;
+
+export fn alloc(len: u32) ?[*]u8 {
+    const bytes = gpa.alloc(u8, len) catch return null;
+    return bytes.ptr;
+}
+
+export fn free(ptr: [*]u8, len: u32) void {
+    gpa.free(ptr[0..len]);
+}
+
+export fn apply(ptr: [*]const u8, len: u32) ?[*]u8 {
+    const result = abi.applyJson(gpa, ptr[0..len]) catch return null;
+    return result.ptr;
+}
+
+export fn legalActions(ptr: [*]const u8, len: u32) ?[*]u8 {
+    const result = abi.legalActionsJson(gpa, ptr[0..len]) catch return null;
+    return result.ptr;
+}

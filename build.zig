@@ -1,0 +1,151 @@
+//! One build for the whole repo: engine library, server binary, `engine.wasm`, and the
+//! generated TypeScript types and content JSON for `web/`.
+//!
+//! - `zig build`: everything into `zig-out/` (generated files under `zig-out/gen/`).
+//! - `zig build test`: data, engine, server and generator tests.
+//! - `zig build gen`: writes the generated files into the source tree.
+//! - `zig build run`: runs the server.
+
+const std = @import("std");
+const RulesVersion = @import("engine/src/rules_version.zig").RulesVersion;
+
+const data_json_path = "web/public/data/data-" ++ RulesVersion.current.label() ++ ".json";
+
+const Modules = struct {
+    data: *std.Build.Module,
+    engine: *std.Build.Module,
+    envelope: *std.Build.Module,
+};
+
+pub fn build(b: *std.Build) void {
+    const target = b.standardTargetOptions(.{});
+    const optimize = b.standardOptimizeOption(.{});
+    const modules = addModules(b, target, optimize);
+
+    const engine_lib = b.addLibrary(.{ .name = "engine", .root_module = modules.engine });
+    b.installArtifact(engine_lib);
+
+    const server = b.addExecutable(.{
+        .name = "server",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("server/src/main.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{
+                .{ .name = "engine", .module = modules.engine },
+                .{ .name = "envelope", .module = modules.envelope },
+            },
+        }),
+    });
+    b.installArtifact(server);
+    b.installArtifact(addWasm(b, optimize));
+
+    const run_server = b.addRunArtifact(server);
+    run_server.addPassthruArgs();
+    b.step("run", "Run the server").dependOn(&run_server.step);
+
+    addGen(b);
+
+    const test_step = b.step("test", "Run data, engine, server and generator tests");
+    const gen_module = genModule(b, modules, target, optimize);
+    const tested = [_]*std.Build.Module{
+        modules.data,
+        modules.engine,
+        modules.envelope,
+        server.root_module,
+        gen_module,
+    };
+    for (tested) |module| {
+        const tests = b.addTest(.{ .root_module = module });
+        test_step.dependOn(&b.addRunArtifact(tests).step);
+    }
+}
+
+/// One module set per target: the build target, wasm32 and the gen host.
+fn addModules(
+    b: *std.Build,
+    target: std.Build.ResolvedTarget,
+    optimize: std.builtin.OptimizeMode,
+) Modules {
+    const data = b.createModule(.{
+        .root_source_file = b.path("data/data.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    const engine = b.createModule(.{
+        .root_source_file = b.path("engine/src/root.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "data", .module = data }},
+    });
+    engine.addAnonymousImport("game_view_fixture", .{
+        .root_source_file = b.path("web/src/fixtures/game_view.json"),
+    });
+    const envelope = b.createModule(.{
+        .root_source_file = b.path("server/src/envelope.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "engine", .module = engine }},
+    });
+    return .{ .data = data, .engine = engine, .envelope = envelope };
+}
+
+fn addWasm(b: *std.Build, optimize: std.builtin.OptimizeMode) *std.Build.Step.Compile {
+    const wasm_target = b.resolveTargetQuery(.{ .cpu_arch = .wasm32, .os_tag = .freestanding });
+    const modules = addModules(b, wasm_target, optimize);
+    const wasm = b.addExecutable(.{
+        .name = "engine",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("engine/src/wasm.zig"),
+            .target = wasm_target,
+            .optimize = optimize,
+            .imports = &.{.{ .name = "engine", .module = modules.engine }},
+        }),
+    });
+    wasm.entry = .disabled;
+    wasm.rdynamic = true;
+    return wasm;
+}
+
+fn genModule(
+    b: *std.Build,
+    modules: Modules,
+    target: std.Build.ResolvedTarget,
+    optimize: std.builtin.OptimizeMode,
+) *std.Build.Module {
+    return b.createModule(.{
+        .root_source_file = b.path("tools/gen/main.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "data", .module = modules.data },
+            .{ .name = "engine", .module = modules.engine },
+            .{ .name = "envelope", .module = modules.envelope },
+        },
+    });
+}
+
+/// The generator always runs on the build host, whatever `-Dtarget` says.
+fn addGen(b: *std.Build) void {
+    const host = b.graph.host;
+    const gen = b.addExecutable(.{
+        .name = "gen",
+        .root_module = genModule(b, addModules(b, host, .Debug), host, .Debug),
+    });
+    const outputs = [_]struct { arg: []const u8, path: []const u8 }{
+        .{ .arg = "engine", .path = "web/src/gen/engine.d.ts" },
+        .{ .arg = "data", .path = "web/src/gen/data.d.ts" },
+        .{ .arg = "json", .path = data_json_path },
+    };
+    const update = b.addUpdateSourceFiles();
+    for (outputs) |output| {
+        const run = b.addRunArtifact(gen);
+        run.addArg(output.arg);
+        const generated = run.captureStdOut(.{ .basename = std.fs.path.basename(output.path) });
+        update.addCopyFileToSource(generated, output.path);
+        const install_path = b.fmt("gen/{s}", .{std.fs.path.basename(output.path)});
+        const install = b.addInstallFileWithDir(generated, .prefix, install_path);
+        b.getInstallStep().dependOn(&install.step);
+    }
+    b.step("gen", "Write generated TypeScript and content JSON into web/").dependOn(&update.step);
+}

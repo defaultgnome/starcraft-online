@@ -1,0 +1,47 @@
+//! A pending decision. Game flow is a stack of them (ADR-0005): the top names the player who
+//! acts next, and only that player's commands are legal.
+
+const std = @import("std");
+const ids = @import("ids.zig");
+
+pub const Decision = union(enum) {
+    activation: Activation,
+    /// Pushed only when some reaction is eligible and affordable.
+    reaction_window: ReactionWindow,
+    choice: Choice,
+    draft_pick: DraftPick,
+
+    pub const Activation = struct {
+        player: ids.PlayerId,
+    };
+
+    pub const ReactionWindow = struct {
+        player: ids.PlayerId,
+        /// The enemy unit whose action opened the window.
+        trigger_unit: ids.UnitId,
+    };
+
+    pub const Choice = struct {
+        player: ids.PlayerId,
+        option_count: u8,
+        /// Pre-selected in the UI; a timeout resolves to it.
+        option_default: u8,
+    };
+
+    pub const DraftPick = struct {
+        player: ids.PlayerId,
+        option_count: u8,
+    };
+
+    pub fn player(decision: Decision) ids.PlayerId {
+        return switch (decision) {
+            inline else => |payload| payload.player,
+        };
+    }
+};
+
+test "player names who acts" {
+    const choice: Decision.Choice = .{ .player = 1, .option_count = 3, .option_default = 0 };
+    const decision: Decision = .{ .choice = choice };
+    try std.testing.expectEqual(@as(ids.PlayerId, 1), decision.player());
+}

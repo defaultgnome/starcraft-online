@@ -1,0 +1,118 @@
+{
+  "rules_version": "2026.12.0",
+  "units": [
+    {
+      "id": "marine",
+      "name": "Marine",
+      "faction": "terran",
+      "slot": "core",
+      "speed_inches": 6,
+      "speed_alone_inches": null,
+      "armour": 5,
+      "evade": null,
+      "hit_points": 1,
+      "shield": null,
+      "size": 1,
+      "base_diameter_mm": 25,
+      "models_min": 3,
+      "models_max": 9,
+      "cost_minerals": 50,
+      "supply": [
+        {
+          "models_min": 1,
+          "supply": 0
+        },
+        {
+          "models_min": 4,
+          "supply": 1
+        },
+        {
+          "models_min": 7,
+          "supply": 2
+        }
+      ],
+      "combat_tags": [
+        "biological",
+        "light",
+        "ground"
+      ],
+      "weapons": [
+        {
+          "name": "C-14 Rifle",
+          "phase": "assault",
+          "range": {
+            "inches": 8
+          },
+          "target": "all",
+          "rate_of_attack": 2,
+          "hit": 3,
+          "surge_tag": "light",
+          "surge_dice": "d6",
+          "damage": 1,
+          "keywords": []
+        }
+      ],
+      "abilities": [
+        "stimpack"
+      ]
+    },
+    {
+      "id": "marauder",
+      "name": "Marauder",
+      "faction": "terran",
+      "slot": "elite",
+      "speed_inches": 5,
+      "speed_alone_inches": null,
+      "armour": 4,
+      "evade": null,
+      "hit_points": 3,
+      "shield": null,
+      "size": 2,
+      "base_diameter_mm": 32,
+      "models_min": 2,
+      "models_max": 4,
+      "cost_minerals": 100,
+      "supply": [
+        {
+          "models_min": 1,
+          "supply": 1
+        },
+        {
+          "models_min": 3,
+          "supply": 2
+        }
+      ],
+      "combat_tags": [
+        "armoured",
+        "biological",
+        "ground"
+      ],
+      "weapons": [
+        {
+          "name": "Quad K12",
+          "phase": "assault",
+          "range": {
+            "inches": 10
+          },
+          "target": "ground",
+          "rate_of_attack": 2,
+          "hit": 4,
+          "surge_tag": "armoured",
+          "surge_dice": "d3",
+          "damage": 1,
+          "keywords": [
+            {
+              "pierce": {
+                "tag": "armoured",
+                "damage": 2
+              }
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        "concussive_shells"
+      ]
+    }
+  ]
+}

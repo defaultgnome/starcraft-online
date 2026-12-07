@@ -1,0 +1,171 @@
+//! What `engine.wasm`'s exports do, kept here so it is testable natively; `wasm.zig` only
+//! exports it. Each call reads one JSON input document and returns a result buffer: a
+//! little-endian `u32` byte length, then that many bytes of JSON `WasmResult`.
+
+const std = @import("std");
+const assert = std.debug.assert;
+const Allocator = std.mem.Allocator;
+const ids = @import("ids.zig");
+const game = @import("game.zig");
+const query = @import("query.zig");
+const ActionKind = @import("action.zig").ActionKind;
+const Event = @import("event.zig").Event;
+const GameView = @import("game_view.zig").GameView;
+
+/// Soft limit, bytes: the largest JSON input a call accepts. A full game view is a few tens of
+/// kilobytes; larger input is refused with a `failure` result.
+pub const input_len_max = 1 << 20;
+
+/// Bytes before the JSON in a result buffer: the JSON's length.
+pub const result_header_len = 4;
+
+pub const ApplyInput = struct {
+    view: GameView,
+    event: Event,
+};
+
+pub const LegalActionsInput = struct {
+    view: GameView,
+    unit: ids.UnitId,
+};
+
+pub fn WasmResult(comptime T: type) type {
+    return union(enum) {
+        ok: T,
+        failure: []const u8,
+    };
+}
+
+/// Result buffer for `ApplyInput` JSON; the caller frees it with `gpa`.
+pub fn applyJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
+    return call(gpa, ApplyInput, GameView, applyInput, input_json);
+}
+
+/// Result buffer for `LegalActionsInput` JSON; the caller frees it with `gpa`.
+pub fn legalActionsJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
+    return call(gpa, LegalActionsInput, []const ActionKind, legalActionsInput, input_json);
+}
+
+fn applyInput(arena: Allocator, input: ApplyInput) game.ApplyError!GameView {
+    var view = input.view;
+    try game.apply(arena, &view, input.event);
+    return view;
+}
+
+fn legalActionsInput(
+    arena: Allocator,
+    input: LegalActionsInput,
+) game.ApplyError![]const ActionKind {
+    _ = arena;
+    return query.legalActions(&input.view, input.unit);
+}
+
+/// One arena per call: parse, run, then encode into a buffer from `gpa`.
+fn call(
+    gpa: Allocator,
+    comptime Input: type,
+    comptime Output: type,
+    comptime run: fn (Allocator, Input) game.ApplyError!Output,
+    input_json: []const u8,
+) Allocator.Error![]u8 {
+    var arena_state: std.heap.ArenaAllocator = .init(gpa);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const result: WasmResult(Output) = result: {
+        if (input_json.len > input_len_max) {
+            break :result .{ .failure = "Input is larger than the engine accepts." };
+        }
+        const input = std.json.parseFromSliceLeaky(Input, arena, input_json, .{}) catch |err| {
+            break :result .{ .failure = @errorName(err) };
+        };
+        const output = run(arena, input) catch |err| break :result .{ .failure = @errorName(err) };
+        break :result .{ .ok = output };
+    };
+    return encode(gpa, result);
+}
+
+fn encode(gpa: Allocator, result: anytype) Allocator.Error![]u8 {
+    var buffer: std.Io.Writer.Allocating = .init(gpa);
+    errdefer buffer.deinit();
+    const writer = &buffer.writer;
+    // An allocating writer fails only when out of memory.
+    writer.splatByteAll(0, result_header_len) catch return error.OutOfMemory;
+    std.json.Stringify.value(result, .{}, writer) catch return error.OutOfMemory;
+    const bytes = try buffer.toOwnedSlice();
+    assert(bytes.len >= result_header_len);
+    const json_len: u32 = @intCast(bytes.len - result_header_len);
+    std.mem.writeInt(u32, bytes[0..result_header_len], json_len, .little);
+    return bytes;
+}
+
+/// The exports of `engine.wasm` (see `wasm.zig`), appended to the generated `engine.d.ts`.
+pub const typescript_exports =
+    \\export type WasmResult<T> = { ok: T } | { failure: string };
+    \\
+    \\/**
+    \\ * Exports of engine.wasm. Pointers and lengths are byte offsets and counts in `memory`.
+    \\ * `apply` and `legalActions` take a JSON input written into memory from `alloc` and return a
+    \\ * result buffer: a little-endian u32 length N, then N bytes of JSON `WasmResult`. Free it
+    \\ * with `free(ptr, 4 + N)`. They return 0 when out of memory.
+    \\ */
+    \\export interface EngineExports {
+    \\  memory: WebAssembly.Memory;
+    \\  /** Returns 0 when out of memory. */
+    \\  alloc(len: number): number;
+    \\  free(ptr: number, len: number): void;
+    \\  /** JSON `ApplyInput` in, `WasmResult<GameView>` out. */
+    \\  apply(ptr: number, len: number): number;
+    \\  /** JSON `LegalActionsInput` in, `WasmResult<ActionKind[]>` out. */
+    \\  legalActions(ptr: number, len: number): number;
+    \\}
+    \\
+;
+
+const test_view_json =
+    \\{"rules_version":"v2026_12","round":1,"phase":"movement",
+    \\"map":{"width":4400,"height":3000,"terrain":[]},
+    \\"units":[{"id":1,"owner":0,"profile":"marine","deployed":false,"models":[]}],
+    \\"decisions":[]}
+;
+
+fn expectResult(expected_json: []const u8, buffer: []const u8) !void {
+    const json_len = std.mem.readInt(u32, buffer[0..result_header_len], .little);
+    try std.testing.expectEqual(buffer.len - result_header_len, json_len);
+    try std.testing.expectEqualStrings(expected_json, buffer[result_header_len..]);
+}
+
+test "applyJson returns the applied view" {
+    const gpa = std.testing.allocator;
+    const input = "{\"view\":" ++ test_view_json ++
+        ",\"event\":{\"decision_pushed\":{\"activation\":{\"player\":1}}}}";
+    const buffer = try applyJson(gpa, input);
+    defer gpa.free(buffer);
+    try std.testing.expect(std.mem.indexOf(u8, buffer, "\"decisions\":[{\"activation\"") != null);
+}
+
+test "applyJson turns refused events and bad JSON into failures" {
+    const gpa = std.testing.allocator;
+    const resolve = "{\"view\":" ++ test_view_json ++ ",\"event\":{\"decision_resolved\":{}}}";
+    const refused = try applyJson(gpa, resolve);
+    defer gpa.free(refused);
+    try expectResult("{\"failure\":\"DecisionStackEmpty\"}", refused);
+    const malformed = try applyJson(gpa, "{\"view\":3}");
+    defer gpa.free(malformed);
+    try expectResult("{\"failure\":\"UnexpectedToken\"}", malformed);
+}
+
+test "legalActionsJson accepts input up to input_len_max bytes" {
+    const gpa = std.testing.allocator;
+    const input = try gpa.alloc(u8, input_len_max + 1);
+    defer gpa.free(input);
+    const json = "{\"view\":" ++ test_view_json ++ ",\"unit\":1}";
+    @memset(input, ' ');
+    @memcpy(input[0..json.len], json);
+
+    const at_limit = try legalActionsJson(gpa, input[0..input_len_max]);
+    defer gpa.free(at_limit);
+    try expectResult("{\"ok\":[]}", at_limit);
+    const over_limit = try legalActionsJson(gpa, input);
+    defer gpa.free(over_limit);
+    try expectResult("{\"failure\":\"Input is larger than the engine accepts.\"}", over_limit);
+}

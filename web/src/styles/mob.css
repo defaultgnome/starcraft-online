@@ -1,0 +1,13 @@
+.phone{position:relative;width:390px;box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden}
+.top.m{height:56px;padding:0 16px;gap:12px;justify-content:space-between;flex:none}
+.tbar{position:sticky;bottom:0;z-index:5;flex:none;height:78px;padding-bottom:14px;box-sizing:border-box;display:flex;background:linear-gradient(180deg,color-mix(in srgb,var(--bg1) 94%,transparent),var(--bg0));box-shadow:0 -12px 30px rgba(0,0,0,.65)}
+.tbar::before{content:"";position:absolute;left:0;right:0;top:0;height:1px;background:linear-gradient(90deg,transparent,var(--e2) 10%,var(--e3) 50%,var(--e2) 90%,transparent);box-shadow:0 0 10px var(--glow)}
+.tbar a{flex:1;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:var(--t2);text-decoration:none;font-weight:700;font-size:10px;font-stretch:125%;text-transform:uppercase;letter-spacing:.04em}
+.tbar a svg{width:22px;height:22px}
+.tbar a.on{color:var(--t0);text-shadow:0 0 10px var(--glow);background:radial-gradient(ellipse 60% 80% at 50% 0%,var(--glow2),transparent 70%)}
+.tbar a.on svg{filter:drop-shadow(0 0 6px var(--glow))}
+.tbar a.on::before{content:"";position:absolute;top:0;left:24%;right:24%;height:3px;background:linear-gradient(90deg,transparent,var(--ehi),transparent);box-shadow:0 0 10px var(--glow)}
+.tile.m{width:auto;flex:1;height:100px;gap:8px;padding-bottom:10px}
+.tile.m svg{width:42px;height:42px}
+.tabs.full{width:100%}.tabs.full .tab{flex:1}.tabs.full .tab>span{padding:0 10px;text-align:center}
+.chip.m{flex:1;padding:0 8px;height:44px}

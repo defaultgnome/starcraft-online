@@ -1,0 +1,36 @@
+.{
+    .id = .marauder,
+    .name = "Marauder",
+    .faction = .terran,
+    .slot = .elite, // placeholder value, unverified
+    .speed_inches = 5, // placeholder value, unverified
+    .armour = 4, // rules worked example: Armour 4+
+    .evade = null, // placeholder value, unverified
+    .hit_points = 3, // placeholder value, unverified
+    .size = 2, // placeholder value, unverified
+    .base_diameter_mm = 32, // placeholder value, unverified
+    .models_min = 2, // rules worked example fields 2 Marauders
+    .models_max = 4, // placeholder value, unverified
+    .cost_minerals = 100, // placeholder value, unverified
+    .supply = .{
+        .{ .models_min = 1, .supply = 1 }, // placeholder value, unverified
+        .{ .models_min = 3, .supply = 2 }, // placeholder value, unverified
+    },
+    .combat_tags = .{ .armoured, .biological, .ground }, // placeholder value, unverified
+    .weapons = .{
+        .{
+            .name = "Quad K12",
+            .phase = .assault,
+            .range = .{ .inches = 10 }, // placeholder value, unverified
+            .target = .ground, // placeholder value, unverified
+            .rate_of_attack = 2, // placeholder value, unverified
+            .hit = 4, // placeholder value, unverified
+            .surge_tag = .armoured, // placeholder value, unverified
+            .surge_dice = .d3, // placeholder value, unverified
+            .damage = 1, // rules worked example
+            // Rules worked example: PIERCE Armoured (2).
+            .keywords = .{.{ .pierce = .{ .tag = .armoured, .damage = 2 } }},
+        },
+    },
+    .abilities = .{.concussive_shells}, // rules worked example
+}

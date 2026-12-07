@@ -1,0 +1,38 @@
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/preflight.css" layer(base);
+@import "./theme.css" layer(components);
+@import "./mob.css" layer(components);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+/* Tokens are defined per faction class in theme.css; `inline` keeps utilities
+   pointing at var(--x) so a class swap re-themes them. */
+@theme inline {
+  --color-bg0: var(--bg0);
+  --color-bg1: var(--bg1);
+  --color-bg2: var(--bg2);
+  --color-e0: var(--e0);
+  --color-e1: var(--e1);
+  --color-e2: var(--e2);
+  --color-e3: var(--e3);
+  --color-ehi: var(--ehi);
+  --color-glow: var(--glow);
+  --color-glow2: var(--glow2);
+  --color-t0: var(--t0);
+  --color-t1: var(--t1);
+  --color-t2: var(--t2);
+  --color-tl: var(--tl);
+  --color-td: var(--td);
+  --color-ok: var(--ok);
+  --color-own: var(--own);
+  --color-eq: var(--eq);
+  --color-ce: var(--ce);
+  --color-chi: var(--chi);
+  --color-cg: var(--cg);
+  --color-cg2: var(--cg2);
+  --color-cf0: var(--cf0);
+  --color-cf1: var(--cf1);
+  --color-ct: var(--ct);
+  --color-neb: var(--neb);
+  --color-neb2: var(--neb2);
+}

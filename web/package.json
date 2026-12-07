@@ -1,0 +1,25 @@
+{
+  "name": "starcraft-online-web",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@solidjs/router": "2.0.1",
+    "@solidjs/web": "2.0.5",
+    "@tanstack/solid-query": "6.0.0-rc.6",
+    "solid-js": "2.0.5"
+  },
+  "devDependencies": {
+    "@solidjs/vite-plugin": "3.0.1",
+    "@tailwindcss/vite": "4.3.5",
+    "tailwindcss": "4.3.5",
+    "typescript": "7.0.2",
+    "vite": "8.4.1"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "lint:colors": "sh scripts/check-colors.sh"
+  },
+  "packageManager": "pnpm@10.6.2"
+}

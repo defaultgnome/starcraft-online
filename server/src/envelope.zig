@@ -1,0 +1,244 @@
+//! The WebSocket envelope (ARCHITECTURE §8). Every message on `/ws` is
+//! `{ channel, seq, type, payload }`, where `type` names the message kind and `payload` is its
+//! body.
+
+const std = @import("std");
+const assert = std.debug.assert;
+const engine = @import("engine");
+const Allocator = std.mem.Allocator;
+const json = std.json;
+
+/// Soft limit, bytes: the longest id after "game:" or "chat:"; longer channels are refused.
+pub const channel_id_len_max = 64;
+
+/// A channel is "lobby", "game:<id>" or "chat:<id>", where the id is 1 to
+/// `channel_id_len_max` ASCII letters, digits, '-' or '_'.
+pub fn isChannelValid(channel: []const u8) bool {
+    if (std.mem.eql(u8, channel, "lobby")) return true;
+    const id = if (std.mem.startsWith(u8, channel, "game:"))
+        channel["game:".len..]
+    else if (std.mem.startsWith(u8, channel, "chat:"))
+        channel["chat:".len..]
+    else
+        return false;
+    if (id.len == 0) return false;
+    if (id.len > channel_id_len_max) return false;
+    for (id) |char| {
+        if (!std.ascii.isAlphanumeric(char) and char != '-' and char != '_') return false;
+    }
+    return true;
+}
+
+/// A parsed envelope's `channel`, and any string in its payload, borrow the parse arena.
+pub fn Envelope(comptime Message: type) type {
+    return struct {
+        channel: []const u8,
+        seq: u32,
+        message: Message,
+
+        const Self = @This();
+        /// Read by the TypeScript generator, which emits one envelope shape per message kind.
+        pub const EnvelopeMessage = Message;
+
+        pub fn jsonStringify(self: Self, writer: *json.Stringify) json.Stringify.Error!void {
+            assert(isChannelValid(self.channel));
+            try writer.beginObject();
+            try writer.objectField("channel");
+            try writer.write(self.channel);
+            try writer.objectField("seq");
+            try writer.write(self.seq);
+            try writer.objectField("type");
+            try writer.write(@tagName(self.message));
+            try writer.objectField("payload");
+            switch (self.message) {
+                inline else => |payload| try writer.write(payload),
+            }
+            try writer.endObject();
+        }
+
+        pub fn jsonParse(
+            allocator: Allocator,
+            source: anytype,
+            options: json.ParseOptions,
+        ) json.ParseError(@TypeOf(source.*))!Self {
+            const value = try json.innerParse(json.Value, allocator, source, options);
+            return jsonParseFromValue(allocator, value, options);
+        }
+
+        pub fn jsonParseFromValue(
+            allocator: Allocator,
+            source: json.Value,
+            options: json.ParseOptions,
+        ) json.ParseFromValueError!Self {
+            if (source != .object) return error.UnexpectedToken;
+            const object = source.object;
+            const channel = object.get("channel") orelse return error.MissingField;
+            const seq = object.get("seq") orelse return error.MissingField;
+            const kind = object.get("type") orelse return error.MissingField;
+            const payload = object.get("payload") orelse return error.MissingField;
+            // All four keys are present, so any further key is unknown.
+            if (object.count() != 4) return error.UnknownField;
+            if (channel != .string) return error.UnexpectedToken;
+            // std.json's error set is closed; InvalidEnumTag is its "not one of the allowed
+            // values" error.
+            if (!isChannelValid(channel.string)) return error.InvalidEnumTag;
+            if (kind != .string) return error.UnexpectedToken;
+            const tag = std.meta.stringToEnum(std.meta.Tag(Message), kind.string) orelse
+                return error.InvalidEnumTag;
+            return .{
+                .channel = channel.string,
+                .seq = try json.innerParseFromValue(u32, allocator, seq, options),
+                .message = try parseMessage(allocator, tag, payload, options),
+            };
+        }
+
+        fn parseMessage(
+            allocator: Allocator,
+            tag: std.meta.Tag(Message),
+            payload: json.Value,
+            options: json.ParseOptions,
+        ) json.ParseFromValueError!Message {
+            switch (tag) {
+                inline else => |known| {
+                    const Payload = @FieldType(Message, @tagName(known));
+                    const body = try json.innerParseFromValue(Payload, allocator, payload, options);
+                    return @unionInit(Message, @tagName(known), body);
+                },
+            }
+        }
+    };
+}
+
+pub const ClientEnvelope = Envelope(ClientMessage);
+pub const ServerEnvelope = Envelope(ServerMessage);
+
+pub const ClientMessage = union(enum) {
+    subscribe: Subscribe,
+    command: CommandMessage,
+
+    /// Catch up on the envelope's channel from `last_seq`.
+    pub const Subscribe = struct {
+        last_seq: u32,
+    };
+
+    pub const CommandMessage = struct {
+        /// Chosen by the tab; echoed back in `events.ack` or `reject.client_id`.
+        client_id: u32,
+        command: engine.Command,
+    };
+};
+
+pub const ServerMessage = union(enum) {
+    /// Sent when `last_seq` is too old to catch up by events.
+    view: View,
+    events: Events,
+    reject: Reject,
+    waiting: Waiting,
+    presence: Presence,
+
+    pub const View = struct {
+        view: engine.GameView,
+    };
+
+    pub const Events = struct {
+        events: []const engine.Event,
+        /// Hash of the receiving player's view after these events (ADR-0006).
+        hash: u32,
+        /// The `client_id` of the command that caused these events, for its sender.
+        ack: ?u32 = null,
+    };
+
+    pub const Reject = struct {
+        client_id: u32,
+        reason: engine.Rejection,
+    };
+
+    pub const Waiting = struct {
+        player: engine.PlayerId,
+        decision: engine.Decision,
+        clock_remaining_ms: u32,
+    };
+
+    pub const Presence = struct {
+        player: engine.PlayerId,
+        connected: bool,
+    };
+};
+
+test "envelope encodes as channel, seq, type, payload" {
+    const envelope: ServerEnvelope = .{
+        .channel = "game:7",
+        .seq = 12,
+        .message = .{ .presence = .{ .player = 1, .connected = true } },
+    };
+    const encoded = try json.Stringify.valueAlloc(std.testing.allocator, envelope, .{});
+    defer std.testing.allocator.free(encoded);
+    try std.testing.expectEqualStrings(
+        \\{"channel":"game:7","seq":12,"type":"presence","payload":{"player":1,"connected":true}}
+    , encoded);
+}
+
+test "envelope parses in any field order and round-trips" {
+    const text =
+        \\{"payload":{"client_id":3,"command":{"hold":{"unit":5}}},"type":"command",
+        \\ "seq":0,"channel":"game:7"}
+    ;
+    const parsed = try json.parseFromSlice(ClientEnvelope, std.testing.allocator, text, .{});
+    defer parsed.deinit();
+    try std.testing.expectEqualStrings("game:7", parsed.value.channel);
+    const command = parsed.value.message.command;
+    try std.testing.expectEqual(@as(u32, 3), command.client_id);
+    try std.testing.expectEqual(@as(engine.UnitId, 5), command.command.hold.unit);
+}
+
+test "envelope rejects an unknown type and extra fields" {
+    const unknown =
+        \\{"channel":"lobby","seq":0,"type":"shout","payload":{}}
+    ;
+    const extra =
+        \\{"channel":"lobby","seq":0,"type":"subscribe","payload":{"last_seq":0},"x":1}
+    ;
+    const allocator = std.testing.allocator;
+    try std.testing.expectError(
+        error.InvalidEnumTag,
+        json.parseFromSlice(ClientEnvelope, allocator, unknown, .{}),
+    );
+    try std.testing.expectError(
+        error.UnknownField,
+        json.parseFromSlice(ClientEnvelope, allocator, extra, .{}),
+    );
+}
+
+test "envelope reports a missing key as MissingField" {
+    const text =
+        \\{"channel":"lobby","seq":0,"type":"subscribe","extra":{}}
+    ;
+    try std.testing.expectError(
+        error.MissingField,
+        json.parseFromSlice(ClientEnvelope, std.testing.allocator, text, .{}),
+    );
+}
+
+test "envelope rejects a malformed channel" {
+    const text =
+        \\{"channel":"game:","seq":0,"type":"subscribe","payload":{"last_seq":0}}
+    ;
+    try std.testing.expectError(
+        error.InvalidEnumTag,
+        json.parseFromSlice(ClientEnvelope, std.testing.allocator, text, .{}),
+    );
+}
+
+test "isChannelValid" {
+    try std.testing.expect(isChannelValid("lobby"));
+    try std.testing.expect(isChannelValid("game:42"));
+    try std.testing.expect(isChannelValid("chat:table-7_b"));
+    try std.testing.expect(!isChannelValid("lobby:1"));
+    try std.testing.expect(!isChannelValid("game:"));
+    try std.testing.expect(!isChannelValid("chat:a b"));
+    try std.testing.expect(!isChannelValid("room:1"));
+    const id_longest: [channel_id_len_max]u8 = @splat('x');
+    const longest = "game:" ++ id_longest;
+    try std.testing.expect(isChannelValid(longest));
+    try std.testing.expect(!isChannelValid(longest ++ "x"));
+}

@@ -1,0 +1,45 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  zig:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+      - name: Format
+        run: zig fmt --check build.zig build.zig.zon engine server data tools
+      - name: Build (engine, server, wasm)
+        run: zig build
+      - name: Test
+        run: zig build test
+      - name: Generated files are current
+        run: |
+          zig build gen
+          git add --intent-to-add web/src/gen web/public/data
+          git diff --exit-code -- web/src/gen web/public/data
+
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint:colors
+      - run: pnpm build

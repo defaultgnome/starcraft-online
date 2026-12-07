@@ -1,0 +1,72 @@
+{
+  "rules_version": "v2026_12",
+  "round": 1,
+  "phase": "movement",
+  "map": {
+    "width": 4400,
+    "height": 3000,
+    "terrain": [
+      {
+        "footprint": [
+          { "x": 1800, "y": 1200 },
+          { "x": 2600, "y": 1200 },
+          { "x": 2600, "y": 1800 },
+          { "x": 1800, "y": 1800 }
+        ],
+        "size": 2,
+        "kind": "platform",
+        "on": null,
+        "access_points": [
+          { "a": { "x": 1800, "y": 1400 }, "b": { "x": 1800, "y": 1600 } }
+        ]
+      },
+      {
+        "footprint": [
+          { "x": 800, "y": 600 },
+          { "x": 1400, "y": 500 },
+          { "x": 1500, "y": 900 },
+          { "x": 900, "y": 1000 }
+        ],
+        "size": 3,
+        "kind": "wall",
+        "on": null,
+        "access_points": []
+      },
+      {
+        "footprint": [
+          { "x": 3000, "y": 2000 },
+          { "x": 3600, "y": 2200 },
+          { "x": 3200, "y": 2600 }
+        ],
+        "size": 1,
+        "kind": "grass",
+        "on": null,
+        "access_points": []
+      }
+    ]
+  },
+  "units": [
+    {
+      "id": 1,
+      "owner": 0,
+      "profile": "marine",
+      "deployed": true,
+      "models": [
+        { "position": { "x": 600, "y": 1500 }, "base": { "circle": { "radius": 49 } }, "damage": 0 },
+        { "position": { "x": 720, "y": 1450 }, "base": { "circle": { "radius": 49 } }, "damage": 0 },
+        { "position": { "x": 720, "y": 1560 }, "base": { "circle": { "radius": 49 } }, "damage": 0 }
+      ]
+    },
+    {
+      "id": 2,
+      "owner": 1,
+      "profile": "marauder",
+      "deployed": true,
+      "models": [
+        { "position": { "x": 3800, "y": 1400 }, "base": { "circle": { "radius": 63 } }, "damage": 0 },
+        { "position": { "x": 3800, "y": 1560 }, "base": { "circle": { "radius": 63 } }, "damage": 1 }
+      ]
+    }
+  ],
+  "decisions": [{ "activation": { "player": 0 } }]
+}
