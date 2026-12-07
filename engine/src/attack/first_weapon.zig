@@ -4,6 +4,7 @@ const std = @import("std");
 const abilities = @import("../abilities.zig");
 const characteristics = @import("../rules/characteristics.zig");
 const effect = @import("../effect.zig");
+const expiry = @import("../abilities/expiry.zig");
 const ids = @import("../ids.zig");
 const loadout = @import("../rules/loadout.zig");
 const Exec = @import("../exec.zig").Exec;
@@ -24,15 +25,16 @@ pub const Spent = struct {
     pub fn apply(spent: Spent, exec: *Exec) Exec.Error!void {
         for (spent.spends) |entry| {
             const source = entry.spend.source;
+            // Through `expiry`, so that a Status the source granted never outlives it.
             const lasts = entry.spend.lasts orelse {
-                try exec.emit(.{ .effect_removed = .{ .unit = spent.attacker, .source = source } });
+                try expiry.removeEffect(exec, spent.attacker, source);
                 continue;
             };
-            try exec.emit(.{ .effect_added = .{ .unit = spent.attacker, .effect = .{
+            try expiry.addEffect(exec, spent.attacker, .{
                 .source = source,
                 .kind = .{ .ability_defined = .{ entry.target, 0 } },
                 .expires = lasts,
-            } } });
+            });
         }
     }
 };
