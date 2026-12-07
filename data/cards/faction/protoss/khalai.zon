@@ -1,0 +1,24 @@
+.{
+    .id = .khalai,
+    .name = "Khalai",
+    .faction = .protoss,
+    .wave = 1,
+    .slots = .{ .core = 3, .elite = 2, .hero = 1 },
+    .resource = 1,
+    .abilities = .{
+        .{
+            .id = .pylon_warp_in,
+            .name = "Pylon Warp-In",
+            .phase = .movement,
+            .kind = .active,
+            .text = "If there is no Friendly Pylon on the battlefield, set a Friendly Pylon Unit anywhere on the GROUND LEVEL of the battlefield more than 10\" away from any Enemy model. This Round, the Pylon is not eligible to use its Special Abilities (excluding Structure).",
+        },
+        .{
+            .id = .bound_by_the_khala,
+            .name = "Bound by the Khala",
+            .phase = .movement,
+            .kind = .active,
+            .text = "At the end of the active Unit's Activation, select one other Friendly Unit eligible to Activate in the current Phase. Immediately Activate that Unit.",
+        },
+    },
+}

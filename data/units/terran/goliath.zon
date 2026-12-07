@@ -1,0 +1,181 @@
+.{
+    .id = .goliath,
+    .name = "Goliath",
+    .faction = .terran,
+    .wave = 1,
+    .slot = .elite,
+    .speed_inches = 7,
+    .armour = 4,
+    .evade = null,
+    .hit_points = 10,
+    .size = 3,
+    .base_diameter_mm = 50, // placeholder value, unverified
+    .composition = .{
+        .{ .models = 1, .cost_minerals = 180 }, // rulebook 12.10: 190
+    },
+    .supply = .{
+        .{ .models_min = 1, .supply = 2 },
+    },
+    .combat_tags = .{ .armoured, .mechanical, .ground },
+    .weapons = .{
+        .{
+            .name = "Autocannon",
+            .phase = .assault,
+            .range = .{ .inches = 12 },
+            .target = .ground,
+            .rate_of_attack = .{ .dice = 9 },
+            .hit = 4,
+            .damage = 1,
+            .keywords = .{
+                .{ .long_range_inches = 18 },
+            },
+        },
+        .{
+            .name = "Underbelly Machine Gun",
+            .phase = .assault,
+            .range = .{ .inches = 8 },
+            .target = .ground,
+            .rate_of_attack = .{ .dice = 6 },
+            .hit = 3,
+            .surge_tags = .{.light},
+            .surge_dice = .d3,
+            .damage = 1,
+            .keywords = .{
+                .pinpoint,
+                .sidearm,
+            },
+        },
+        .{
+            .name = "Hellfire Missiles",
+            .phase = .assault,
+            .range = .{ .inches = 16 },
+            .target = .flying,
+            .rate_of_attack = .{ .dice = 6 },
+            .hit = 3,
+            .surge_tags = .{.light},
+            .surge_dice = .d3,
+            .damage = 1,
+            .keywords = .{
+                .{ .anti_evade = 1 },
+                .sidearm,
+            },
+        },
+        .{
+            .name = "Stomp",
+            .phase = .combat,
+            .range = .engagement,
+            .target = .ground,
+            .rate_of_attack = .{ .dice = 4 },
+            .hit = 5,
+            .damage = 1,
+        },
+    },
+    .abilities = .{
+        .{
+            .id = .target_lock,
+            .name = "Target Lock",
+            .phase = .movement,
+            .kind = .active,
+            .cost = .{ .amount = 1 },
+            .text = "Select one Enemy Unit Within 12\". Whenever a Friendly Goliath Unit targets that enemy with an Autocannon, that weapon gains Surge Type: Light, Armoured, and S Dice: D3+1.",
+        },
+        .{
+            .id = .indomitable,
+            .name = "Indomitable",
+            .phase = .assault,
+            .kind = .passive,
+            .text = "While Engaged, this Unit may target and be targeted by Unengaged Enemy Units. In both cases, the defending Unit gains an Evade Roll against those attacks.",
+        },
+        .{
+            .id = .devastating_charge,
+            .name = "Devastating Charge",
+            .phase = .assault,
+            .kind = .passive,
+            .text = "Immediately after this Unit completes a successful Charge, resolve the IMPACT (4) 3+ effect.",
+        },
+    },
+    .upgrades = .{
+        .{
+            .id = .ares_class_targeting_system,
+            .name = "Ares-Class Targeting System",
+            .cost_minerals = .{20},
+            .ability = .{
+                .id = .ares_class_targeting_system,
+                .name = "Ares-Class Targeting System",
+                .phase = .any,
+                .kind = .passive,
+                .text = "This Unit's Autocannon and Underbelly Machine Gun weapons gain PRECISION (1).",
+            },
+            .effects = .{
+                .{
+                    .add_weapon_keyword = .{
+                        .weapon = "Autocannon",
+                        .keyword = .{ .precision = 1 },
+                    },
+                },
+                .{
+                    .add_weapon_keyword = .{
+                        .weapon = "Underbelly Machine Gun",
+                        .keyword = .{ .precision = 1 },
+                    },
+                },
+            },
+        },
+        .{
+            .id = .haywire_missiles,
+            .name = "Haywire Missiles",
+            .cost_minerals = .{40},
+            .effects = .{
+                .{
+                    .replace_weapon = .{
+                        .replaced = "Hellfire Missiles",
+                        .weapon = .{
+                            .name = "Haywire Missiles",
+                            .phase = .assault,
+                            .range = .{ .inches = 12 },
+                            .target = .ground,
+                            .rate_of_attack = .{ .dice = 3 },
+                            .hit = 3,
+                            .surge_tags = .{.armoured},
+                            .surge_dice = .d3,
+                            .damage = 1,
+                            .keywords = .{
+                                .{ .pierce = .{ .tag = .armoured, .damage = 3 } },
+                                .sidearm,
+                            },
+                        },
+                    },
+                },
+            },
+        },
+        .{
+            .id = .scatter_missiles,
+            .name = "Scatter Missiles",
+            .cost_minerals = .{30},
+            .effects = .{
+                .{
+                    .replace_weapon = .{
+                        .replaced = "Hellfire Missiles",
+                        .weapon = .{
+                            .name = "Scatter Missiles",
+                            .phase = .assault,
+                            .range = .{ .inches = 18 },
+                            .target = .ground,
+                            .rate_of_attack = .{ .dice = 6 },
+                            .hit = 5,
+                            .surge_tags = .{.light},
+                            .surge_dice = .d3,
+                            .damage = 1,
+                            .keywords = .{
+                                .indirect_fire,
+                                .{ .locked_in = 6 },
+                                .{ .long_range_inches = 24 },
+                                .sidearm,
+                            },
+                        },
+                    },
+                },
+            },
+        },
+    },
+}

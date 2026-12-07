@@ -2,36 +2,168 @@
     .id = .marine,
     .name = "Marine",
     .faction = .terran,
-    .slot = .core, // placeholder value, unverified
-    .speed_inches = 6, // placeholder value, unverified
-    .armour = 5, // placeholder value, unverified
-    .evade = null, // placeholder value, unverified
-    .hit_points = 1, // placeholder value, unverified
-    .size = 1, // placeholder value, unverified
-    .base_diameter_mm = 25, // placeholder value, unverified
-    .models_min = 3, // placeholder value, unverified
-    .models_max = 9, // rules 6.1 example: a squad of 9 Marines
-    .cost_minerals = 50, // placeholder value, unverified
-    // Rules 6.1 example: 9 models = 2, 6 models = 1, 3 models = 0. Bracket edges between those
-    // counts are placeholder values, unverified.
+    .wave = 1,
+    .slot = .core,
+    .speed_inches = 4,
+    .speed_alone_inches = 7,
+    .armour = 5,
+    .evade = 5,
+    .hit_points = 2,
+    .size = 2,
+    .base_diameter_mm = 32, // placeholder value, unverified
+    .composition = .{
+        .{ .models = 6, .cost_minerals = 170 }, // rulebook 12.10: 160
+        .{ .models = 9, .cost_minerals = 220 }, // rulebook 12.10: 210
+    },
     .supply = .{
         .{ .models_min = 1, .supply = 0 },
         .{ .models_min = 4, .supply = 1 },
         .{ .models_min = 7, .supply = 2 },
     },
-    .combat_tags = .{ .biological, .light, .ground }, // placeholder value, unverified
+    .combat_tags = .{ .biological, .light, .ground },
     .weapons = .{
         .{
             .name = "C-14 Rifle",
             .phase = .assault,
-            .range = .{ .inches = 8 }, // placeholder value, unverified
-            .target = .all, // placeholder value, unverified
-            .rate_of_attack = 2, // rules worked example
-            .hit = 3, // rules worked example
-            .surge_tag = .light, // placeholder value, unverified
-            .surge_dice = .d6, // placeholder value, unverified
-            .damage = 1, // placeholder value, unverified
+            .range = .{ .inches = 12 },
+            .target = .all,
+            .rate_of_attack = .{ .dice = 2 },
+            .hit = 3,
+            .surge_tags = .{.light},
+            .surge_dice = .d3,
+            .damage = 1,
+        },
+        .{
+            .name = "Strike",
+            .phase = .combat,
+            .range = .engagement,
+            .target = .ground,
+            .rate_of_attack = .{ .dice = 1 },
+            .hit = 5,
+            .damage = 1,
         },
     },
-    .abilities = .{.stimpack}, // rules worked example
+    .abilities = .{
+        .{
+            .id = .stimpack,
+            .name = "Stimpack",
+            .phase = .movement,
+            .kind = .active,
+            .cost = .{ .amount = 1 },
+            .text = "This Unit suffers NON-LETHAL DAMAGE (2). This Unit gains BUFF Speed (3). Additionally, its C-14 Rifle and all Close Combat Weapons gain PRECISION (3).",
+        },
+    },
+    .upgrades = .{
+        .{
+            .id = .agg_12,
+            .name = "AGG-12",
+            .cost_minerals = .{ 10, 10 },
+            .specialist = true,
+            .effects = .{
+                .{
+                    .replace_weapon = .{
+                        .replaced = "C-14 Rifle",
+                        .weapon = .{
+                            .name = "AGG-12",
+                            .phase = .assault,
+                            .range = .{ .inches = 12 },
+                            .target = .ground,
+                            .rate_of_attack = .{ .dice = 2 },
+                            .hit = 3,
+                            .surge_tags = .{.armoured},
+                            .surge_dice = .d3,
+                            .damage = 1,
+                            .keywords = .{
+                                .{ .long_range_inches = 18 },
+                                .specialist,
+                            },
+                        },
+                    },
+                },
+            },
+        },
+        .{
+            .id = .bayonet,
+            .name = "Bayonet",
+            .cost_minerals = .{ 20, 30 },
+            .effects = .{
+                .{
+                    .replace_weapon = .{
+                        .replaced = "Strike",
+                        .weapon = .{
+                            .name = "Bayonet",
+                            .phase = .combat,
+                            .range = .engagement,
+                            .target = .ground,
+                            .rate_of_attack = .{ .dice = 2 },
+                            .hit = 5,
+                            .damage = 1,
+                        },
+                    },
+                },
+            },
+        },
+        .{
+            .id = .combat_shield,
+            .name = "Combat Shield",
+            .cost_minerals = .{ 20, 30 },
+            .ability = .{
+                .id = .combat_shield,
+                .name = "Combat Shield",
+                .phase = .movement,
+                .kind = .active,
+                .cost = .{ .amount = 1 },
+                .text = "This Unit is always eligible to make an Evade Roll against any Close Combat Attack targeting it and any Damage from an Enemy Special Ability.",
+            },
+        },
+        .{
+            .id = .grenades_frag,
+            .name = "Grenades – Frag",
+            .cost_minerals = .{ 10, 10 },
+            .ability = .{
+                .id = .grenades_frag,
+                .name = "Grenades – Frag",
+                .phase = .assault,
+                .kind = .passive,
+                .text = "When this Unit makes a Ranged Attack with a C-14 Rifle and the target is Within 8\", that weapon's S Dice is replaced by D6.",
+            },
+        },
+        .{
+            .id = .rocket_launcher,
+            .name = "Rocket Launcher",
+            .cost_minerals = .{ 40, 40 },
+            .specialist = true,
+            .effects = .{
+                .{
+                    .add_weapon = .{
+                        .name = "Rocket Launcher",
+                        .phase = .assault,
+                        .range = .{ .inches = 12 },
+                        .target = .ground,
+                        .rate_of_attack = .{ .dice = 4 },
+                        .hit = 3,
+                        .damage = 1,
+                        .keywords = .{
+                            .indirect_fire,
+                            .{ .long_range_inches = 18 },
+                            .sidearm,
+                            .specialist,
+                        },
+                    },
+                },
+            },
+        },
+        .{
+            .id = .slugthrower,
+            .name = "Slugthrower",
+            .cost_minerals = .{ 10, 20 },
+            .ability = .{
+                .id = .slugthrower,
+                .name = "Slugthrower",
+                .phase = .assault,
+                .kind = .passive,
+                .text = "When this Unit makes a Ranged Attack with a C-14 Rifle and the target is Within 8\", that weapon gains ANTI-EVADE (1).",
+            },
+        },
+    },
 }

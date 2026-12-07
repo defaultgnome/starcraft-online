@@ -1,0 +1,105 @@
+.{
+    .id = .zealot,
+    .name = "Zealot",
+    .faction = .protoss,
+    .wave = 1,
+    .slot = .core,
+    .speed_inches = 4,
+    .speed_alone_inches = 7,
+    .armour = 5,
+    .evade = 5,
+    .hit_points = 4,
+    .shield = 3,
+    .size = 2,
+    .base_diameter_mm = 32, // placeholder value, unverified
+    .composition = .{
+        .{ .models = 3, .cost_minerals = 170 }, // rulebook 12.10: 160
+    },
+    .supply = .{
+        .{ .models_min = 1, .supply = 1 },
+        .{ .models_min = 2, .supply = 2 },
+    },
+    .combat_tags = .{ .biological, .light, .ground },
+    .weapons = .{
+        .{
+            .name = "Psi Blades",
+            .phase = .combat,
+            .range = .engagement,
+            .target = .ground,
+            .rate_of_attack = .{ .dice = 4 },
+            .hit = 3,
+            .surge_tags = .{.light},
+            .surge_dice = .d3,
+            .damage = 1,
+        },
+    },
+    .abilities = .{
+        .{
+            .id = .charge,
+            .name = "Charge",
+            .phase = .assault,
+            .kind = .active,
+            .cost = .{ .amount = 1 },
+            .text = "When determining Charge Distance for this Unit, roll 2D6 instead of D6 and use the higher result to add to the Unit's Speed characteristic.",
+        },
+        .{
+            .id = .devastating_charge,
+            .name = "Devastating Charge",
+            .phase = .assault,
+            .kind = .passive,
+            .text = "Immediately after this Unit completes a successful Charge, resolve the IMPACT (3) 4+ effect.",
+        },
+    },
+    .upgrades = .{
+        .{
+            .id = .leg_enhancements,
+            .name = "Leg Enhancements",
+            .cost_minerals = .{20},
+            .ability = .{
+                .id = .leg_enhancements,
+                .name = "Leg Enhancements",
+                .phase = .movement,
+                .kind = .active,
+                .cost = .{ .amount = 1 },
+                .text = "This Unit performs a 2\" Move action. This does not count towards its action limit.",
+            },
+        },
+        .{
+            .id = .my_life_for_aiur,
+            .name = "My Life for Aiur",
+            .cost_minerals = .{10},
+            .ability = .{
+                .id = .my_life_for_aiur,
+                .name = "My Life for Aiur",
+                .phase = .any,
+                .kind = .passive,
+                .text = "When this Unit resolves IMPACT, each eligible model generates 1 additional IMPACT die.",
+            },
+        },
+        .{
+            .id = .we_stand_as_one,
+            .name = "We Stand as One",
+            .cost_minerals = .{20},
+            .ability = .{
+                .id = .we_stand_as_one,
+                .name = "We Stand as One",
+                .phase = .combat,
+                .kind = .passive,
+                .text = "When this Unit makes a Close Combat Attack, if the target is Engaged with at least 1 other Friendly Unit, this Unit's Close Combat Weapon gains PRECISION (2).",
+            },
+        },
+        .{
+            .id = .zealous_round,
+            .name = "Zealous Round",
+            .cost_minerals = .{10},
+            .ability = .{
+                .id = .zealous_round,
+                .name = "Zealous Round",
+                .phase = .assault,
+                .kind = .reaction,
+                .cost = .{ .amount = 0 },
+                .text = "When this Unit is not Activated and receives Damage, the controlling player may count this Unit as Activated in this Phase (flip its Activation Marker) to reduce the Total Damage by 2.",
+            },
+        },
+    },
+}

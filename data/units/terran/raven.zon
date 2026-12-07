@@ -1,0 +1,107 @@
+.{
+    .id = .raven,
+    .name = "Raven",
+    .faction = .terran,
+    .wave = 3,
+    .slot = .support,
+    .speed_inches = 7,
+    .armour = 5,
+    .evade = 6,
+    .hit_points = 8,
+    .size = null,
+    .base_diameter_mm = 40, // placeholder value, unverified
+    .composition = .{
+        .{ .models = 1, .cost_minerals = 170 },
+    },
+    .supply = .{
+        .{ .models_min = 1, .supply = 1 },
+    },
+    .combat_tags = .{ .light, .mechanical, .flying },
+    .weapons = .{
+        .{
+            .name = "Railguns",
+            .phase = .assault,
+            .range = .{ .inches = 12 },
+            .target = .ground,
+            .rate_of_attack = .{ .dice = 4 },
+            .hit = 3,
+            .damage = 1,
+        },
+    },
+    .abilities = .{
+        .{
+            .id = .detection,
+            .name = "Detection",
+            .phase = .any,
+            .kind = .passive,
+            .text = "While Enemy Units are Within 6\" of this Unit, they lose the HIDDEN Status.",
+        },
+        .{
+            .id = .deploy_auto_turret,
+            .name = "Deploy Auto-Turret",
+            .phase = .movement,
+            .kind = .active,
+            .cost = .{ .amount = 1 },
+            .text = "Set a Friendly Auto-Turret Unit Within 6\", and not Within the Engagement Range of any Enemy Unit.",
+        },
+        .{
+            .id = .anti_armour_missile,
+            .name = "Anti-Armour Missile",
+            .phase = .movement,
+            .kind = .active,
+            .cost = .{ .amount = 1 },
+            .text = "Select one Enemy Unit Within 12\". Apply DEBUFF Armour (1).",
+        },
+    },
+    .upgrades = .{
+        .{
+            .id = .corvid_reactor,
+            .name = "Corvid Reactor",
+            .cost_minerals = .{30},
+            .ability = .{
+                .id = .corvid_reactor,
+                .name = "Corvid Reactor",
+                .phase = .any,
+                .kind = .passive,
+                .text = "This Unit may resolve its first Special Ability with the CP cost reduced by 1 if it targets the closest Enemy Unit.",
+            },
+        },
+        .{
+            .id = .internal_tech_module,
+            .name = "Internal Tech Module",
+            .cost_minerals = .{20},
+            .ability = .{
+                .id = .internal_tech_module,
+                .name = "Internal Tech Module",
+                .phase = .movement,
+                .kind = .passive,
+                .text = "When this Unit is nominated to deploy from Reserves, it may Deploy from any table edge that is not a player's Entry Edge. This Unit cannot be set Within 8\" of any Enemy model.",
+            },
+        },
+        .{
+            .id = .seeker_missile,
+            .name = "Seeker Missile",
+            .cost_minerals = .{20},
+            .ability = .{
+                .id = .seeker_missile,
+                .name = "Seeker Missile",
+                .phase = .movement,
+                .kind = .active,
+                .cost = .{ .amount = 1 },
+                .text = "Select one Enemy Unit Within 12\". At the End of the Assault Phase, if that Enemy Unit has the Stationary Status or it is Within 8\" of this Unit, it suffers HITS 4 (2). If that Unit is Engaged, it is eligible to make an Evade Roll against these hits.",
+            },
+        },
+        .{
+            .id = .explosive_shrapnel_shells,
+            .name = "Explosive Shrapnel Shells",
+            .cost_minerals = .{10},
+            .ability = .{
+                .id = .explosive_shrapnel_shells,
+                .name = "Explosive Shrapnel Shells",
+                .phase = .assault,
+                .kind = .passive,
+                .text = "The Gauss Cannon of the Auto-Turret set by this Unit gains Surge Type: Light and S-Dice: D3+1.",
+            },
+        },
+    },
+}

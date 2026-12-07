@@ -1,0 +1,24 @@
+.{
+    .id = .raynors_raiders,
+    .name = "Raynor's Raiders",
+    .faction = .terran,
+    .wave = 1,
+    .slots = .{ .core = 3, .support = 1, .hero = 1, .air = 1 },
+    .resource = 1,
+    .abilities = .{
+        .{
+            .id = .rapid_ingress,
+            .name = "Rapid Ingress",
+            .phase = .movement,
+            .kind = .active,
+            .text = "Set a Friendly Point Defence Drone Unit anywhere on the battlefield, more than 1\" away from any Enemy model. Remove this Unit at the End of the Round.",
+        },
+        .{
+            .id = .ready_for_pickup,
+            .name = "Ready for Pickup?",
+            .phase = .movement,
+            .kind = .active,
+            .text = "Once Per Game. The active Unit resolves the PLACE (12) effect. Models set by this effect cannot be set up Within the Engagement Range of any Enemy Unit. This resolves instead of performing a standard action.",
+        },
+    },
+}

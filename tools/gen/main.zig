@@ -53,6 +53,9 @@ fn writeContentData(writer: *std.Io.Writer) !void {
     const content: data.ContentData = .{
         .rules_version = engine.RulesVersion.current.label(),
         .units = &data.units,
+        .faction_cards = &data.faction_cards,
+        .tactical_cards = &data.tactical_cards,
+        .creep_cards = &data.creep_cards,
     };
     try std.json.Stringify.value(content, .{ .whitespace = .indent_2 }, writer);
     try writer.writeByte('\n');

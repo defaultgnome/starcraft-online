@@ -1,0 +1,24 @@
+.{
+    .id = .terran_armed_forces,
+    .name = "Terran Armed Forces",
+    .faction = .terran,
+    .wave = 1,
+    .slots = .{ .core = 3, .elite = 1, .support = 1, .air = 1 },
+    .resource = 1,
+    .abilities = .{
+        .{
+            .id = .tactical_retreat,
+            .name = "Tactical Retreat",
+            .phase = .movement,
+            .kind = .active,
+            .text = "The active Unit ignores the Disengage penalty for the remainder of the Round.",
+        },
+        .{
+            .id = .terran_tenacity,
+            .name = "Terran Tenacity",
+            .phase = .movement,
+            .kind = .active,
+            .text = "Once per Game. Immediately claim the First Player Marker. No other player may claim the First Player Marker for the remainder of this Phase.",
+        },
+    },
+}

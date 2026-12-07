@@ -1,0 +1,31 @@
+.{
+    .id = .zerg_swarm,
+    .name = "Zerg Swarm",
+    .faction = .zerg,
+    .wave = 1,
+    .slots = .{ .core = 3, .elite = 1, .support = 1, .air = 1 },
+    .resource = 1,
+    .abilities = .{
+        .{
+            .id = .zerg_creep,
+            .name = "Zerg Creep",
+            .phase = .any,
+            .kind = .passive,
+            .text = "During Army Building, select exactly one Creep Card and add it to their Army List, paying its listed cost (if any).",
+        },
+        .{
+            .id = .rapid_burrowing,
+            .name = "Rapid Burrowing",
+            .phase = .movement,
+            .kind = .active,
+            .text = "Select one Friendly, Unengaged Ground Zerg Unit on the battlefield. That Unit gains the Burrowed Status, even if it has already been Activated this Round.",
+        },
+        .{
+            .id = .brood_instinct,
+            .name = "Brood Instinct",
+            .phase = .any,
+            .kind = .reaction,
+            .text = "Use before a Friendly Unit makes an Evade Roll. Apply a +1 Modifier to that roll.",
+        },
+    },
+}

@@ -1,0 +1,25 @@
+.{
+    .id = .hatchery,
+    .name = "Hatchery",
+    .faction = .zerg,
+    .wave = 1,
+    .cost_gas = 30,
+    .slots = .{ .support = 1 },
+    .resource = 1,
+    .abilities = .{
+        .{
+            .id = .lie_in_wait,
+            .name = "Lie in Wait",
+            .phase = .movement,
+            .kind = .active,
+            .text = "The active, Unengaged Ground Unit gains the Burrowed Status.",
+        },
+        .{
+            .id = .creep_spread,
+            .name = "Creep Spread",
+            .phase = .movement,
+            .kind = .active,
+            .text = "Set a Creep Tumor token on the battlefield Within 6\" (Line of Sight is not required) of either a Friendly Entry Edge or an existing Friendly Creep Tumor token.",
+        },
+    },
+}

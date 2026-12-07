@@ -1,0 +1,18 @@
+.{
+    .id = .barracks,
+    .name = "Barracks",
+    .faction = .terran,
+    .wave = 1,
+    .cost_gas = 30, // rulebook 12.11: 25
+    .slots = .{ .core = 1 },
+    .resource = 1,
+    .abilities = .{
+        .{
+            .id = .go_go_go,
+            .name = "Go! Go! Go!",
+            .phase = .movement,
+            .kind = .active,
+            .text = "The active Biological Unit performs a 2\" Move action. This does not count towards its action limit.",
+        },
+    },
+}

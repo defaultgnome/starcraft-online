@@ -1,0 +1,18 @@
+.{
+    .id = .gateway,
+    .name = "Gateway",
+    .faction = .protoss,
+    .wave = 1,
+    .cost_gas = 25,
+    .slots = .{ .core = 1 },
+    .resource = 1,
+    .abilities = .{
+        .{
+            .id = .quick_strikes,
+            .name = "Quick Strikes",
+            .phase = .combat,
+            .kind = .active,
+            .text = "The active Unit's first Close Combat Weapon used gains PRECISION (2).",
+        },
+    },
+}

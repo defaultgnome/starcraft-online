@@ -1,0 +1,83 @@
+.{
+    .id = .bile_launcher,
+    .name = "Bile Launcher",
+    .faction = .zerg,
+    .wave = 3,
+    .slot = .support,
+    .unique = true,
+    .speed_inches = null,
+    .armour = 4,
+    .evade = null,
+    .hit_points = 10,
+    .size = 3,
+    .base_diameter_mm = 50, // placeholder value, unverified
+    .composition = .{
+        .{ .models = 1, .cost_minerals = 150 },
+    },
+    .supply = .{
+        .{ .models_min = 1, .supply = 1 },
+    },
+    .combat_tags = .{ .armoured, .biological, .ground },
+    .weapons = .{
+        .{
+            .name = "Bile Bomb",
+            .phase = .assault,
+            .range = .{ .inches = 12 },
+            .target = .ground,
+            .rate_of_attack = .{ .dice = 6 },
+            .hit = 3,
+            .surge_tags = .{ .light, .armoured },
+            .surge_dice = .d3,
+            .damage = 1,
+            .keywords = .{
+                .{ .pierce = .{ .tag = .armoured, .damage = 2 } },
+                .pinpoint,
+            },
+        },
+    },
+    .abilities = .{
+        .{
+            .id = .biological_structure,
+            .name = "Biological Structure",
+            .phase = .any,
+            .kind = .passive,
+            .text = "This Unit cannot gain the BURROWED Status, cannot be returned to Reserves, and is immune to the IMPACT keyword.",
+        },
+        .{
+            .id = .source_of_creep,
+            .name = "Source of Creep",
+            .phase = .any,
+            .kind = .passive,
+            .text = "A Friendly or Enemy Ground Zerg Unit Within 6\" of this Unit, counts as being ON CREEP.",
+        },
+        .{
+            .id = .detection,
+            .name = "Detection",
+            .phase = .any,
+            .kind = .passive,
+            .text = "While Enemy Units are Within 6\" of this Unit, they lose HIDDEN Status.",
+        },
+        .{
+            .id = .burrow_ambush,
+            .name = "Burrow Ambush",
+            .phase = .movement,
+            .kind = .passive,
+            .text = "When this Unit is nominated to deploy from the Reserves, it may resolve the PLACE (18) effect from the controlling player's Entry Edge. No model may be set Within 10\" of any Enemy model. This Unit's Activation ends.",
+        },
+        .{
+            .id = .bombard,
+            .name = "Bombard",
+            .phase = .movement,
+            .kind = .active,
+            .cost = .{ .amount = 1 },
+            .text = "Set a Bile Bomb token on the battlefield Within 24\" of this Unit. When this Unit resolves a Ranged Attack using the Bile Bomb weapon profile this Round, it may choose to ignore the weapon's standard Range characteristic. If it does, it may target an Enemy Unit that is Within 3\" of that token (Line of Sight is not required), ignoring the HIDDEN Status. After the attack is fully resolved, remove the Bile Bomb token from the battlefield. When the Bile Bomb token is about to be removed, set a Creep Tumor token in base-to-base contact with it. The Bile Bomb token has DISPLACEMENT.",
+        },
+        .{
+            .id = .indomitable,
+            .name = "Indomitable",
+            .phase = .assault,
+            .kind = .passive,
+            .text = "While Engaged, this Unit may target and be targeted by Unengaged Enemy Units. In both cases, the defending Unit gains an Evade Roll against those attacks.",
+        },
+    },
+}

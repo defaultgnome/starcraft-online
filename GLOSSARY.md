@@ -25,9 +25,51 @@ The printed card giving a Unit's characteristics, weapons and abilities. Zig: `U
 one ZON file each, id `UnitProfileId`.
 _Avoid_: unit stats, unit definition
 
+**Wave**:
+The release a card came out in (1, 2, 3, …). Zig: `wave`.
+_Avoid_: set, expansion
+
+**Composition Option**:
+A model count and its Mineral cost that a Unit may be fielded at; the army picks exactly one.
+Zig: `Composition`, `UnitProfile.composition`.
+_Avoid_: unit size, squad size
+
+**Upgrade**:
+An optional purchase on the reverse of a Unit Card that adds or replaces (⇄ FOR) a Weapon or
+grants an ability. Costs one price per Composition Option. Zig: `Upgrade`, id `UpgradeId`.
+_Avoid_: wargear, option
+
+**Specialist**:
+An Upgrade only one nominated Model carries. Zig: `Upgrade.specialist`.
+_Avoid_: special weapon
+
+**Variant**:
+A Unit Card that is a named version of another Unit (Raynor's Raider of Marine) and counts as
+that Unit where a card names it. Zig: `UnitProfile.variant_of`.
+_Avoid_: subtype
+
 **Faction**:
 Terran, Zerg or Protoss. A Subfaction (e.g. Terran Armed Forces) is a card-level variant.
 _Avoid_: race (the rulebook uses "Race and Faction" only for army building), side
+
+**Faction Card**:
+The army's Subfaction card: starting Army Slots, a resource and Faction abilities. Units and
+cards may require one. Zig: `FactionCard`, id `FactionCardId`.
+_Avoid_: army card, subfaction card
+
+**Tactical Card**:
+A card bought with Vespene Gas that opens Army Slots and gives abilities and a resource.
+Zig: `TacticalCard`, id `TacticalCardId`.
+_Avoid_: building card, tech card
+
+**Creep Card**:
+A Zerg card bought with Vespene Gas that sets the Creep rules for the game. Zig: `CreepCard`.
+_Avoid_: creep upgrade
+
+**Resource (CP / BM / PE)**:
+What a Faction pays ability costs with: Terran CP, Zerg BM, Protoss PE. Exhausting a Faction or
+Tactical Card gives it. Zig: `resource`, `AbilityText.Cost`.
+_Avoid_: mana, energy
 
 **Army Slot**:
 The category a Unit fills in an army: core, elite, support, air, hero. Zig: `ArmySlot`.
@@ -86,8 +128,8 @@ Zig: `WeaponKeyword`.
 _Avoid_: tag (that is a Combat Tag), perk
 
 **Special Ability**:
-An Active, Passive or Reaction ability on a card. Behaviour is code; the card only names it.
-Zig: `AbilityId`.
+An Active, Passive or Reaction ability on a card. Behaviour is code; the card names it and prints
+its text. Zig: `AbilityId`, printed as `AbilityText`.
 _Avoid_: skill, power, spell
 
 **Reaction**:
@@ -152,6 +194,10 @@ _Avoid_: points (Minerals are the army cost), pop
 **Minerals**:
 The army-building currency; a Unit's cost. Zig: `cost_minerals`.
 _Avoid_: points, cost
+
+**Vespene Gas**:
+The second army-building currency, spent only on Tactical and Creep Cards. Zig: `cost_gas`.
+_Avoid_: gas points
 
 **Victory Points (VP)**:
 Score from missions and from destroyed Supply. The higher total wins after Round 5.

@@ -1,0 +1,140 @@
+.{
+    .id = .raptor,
+    .name = "Raptor",
+    .faction = .zerg,
+    .wave = 1,
+    .slot = .elite,
+    .variant_of = .zergling,
+    .speed_inches = 5,
+    .speed_alone_inches = 9,
+    .armour = 6,
+    .evade = 4,
+    .hit_points = 1,
+    .size = 1,
+    .base_diameter_mm = 25, // placeholder value, unverified
+    .composition = .{
+        .{ .models = 12, .cost_minerals = 210 }, // rulebook 12.10: 240
+        .{ .models = 18, .cost_minerals = 260 }, // rulebook 12.10: 300
+    },
+    .supply = .{
+        .{ .models_min = 1, .supply = 0 },
+        .{ .models_min = 7, .supply = 1 },
+        .{ .models_min = 13, .supply = 2 },
+    },
+    .combat_tags = .{ .biological, .light, .ground },
+    .weapons = .{
+        .{
+            .name = "Claws",
+            .phase = .combat,
+            .range = .engagement,
+            .target = .ground,
+            .rate_of_attack = .{ .dice = 2 },
+            .hit = 4,
+            .surge_tags = .{.light},
+            .surge_dice = .d3,
+            .damage = 1,
+        },
+    },
+    .abilities = .{
+        .{
+            .id = .squadron,
+            .name = "Squadron",
+            .phase = .any,
+            .kind = .passive,
+            .text = "This Unit's Horizontal Coherency is 4\".",
+        },
+        .{
+            .id = .raptor_strain,
+            .name = "Raptor Strain",
+            .phase = .any,
+            .kind = .passive,
+            .text = "This Unit can move through IMPASSABLE TERRAIN of Size 4 or less and change elevation without using ACCESS POINTS.",
+        },
+        .{
+            .id = .adrenal_overload,
+            .name = "Adrenal Overload",
+            .phase = .assault,
+            .kind = .active,
+            .cost = .{ .amount = 1 },
+            .text = "This Unit gains a +1 Modifier to all IMPACT Hit Rolls.",
+        },
+        .{
+            .id = .metabolic_boost,
+            .name = "Metabolic Boost",
+            .phase = .assault,
+            .kind = .active,
+            .cost = .{ .amount = 1 },
+            .text = "When determining Charge Distance for this Unit, roll 2D6 instead of D6 and use the higher result to add to the Unit's Speed characteristic.",
+        },
+        .{
+            .id = .devastating_charge,
+            .name = "Devastating Charge",
+            .phase = .assault,
+            .kind = .passive,
+            .text = "Immediately after this Unit completes a successful Charge, resolve the IMPACT (1) 5+ effect.",
+        },
+    },
+    .upgrades = .{
+        .{
+            .id = .adrenal_glands,
+            .name = "Adrenal Glands",
+            .cost_minerals = .{ 20, 20 },
+            .ability = .{
+                .id = .adrenal_glands,
+                .name = "Adrenal Glands",
+                .phase = .combat,
+                .kind = .passive,
+                .text = "This Unit's Claws and Shredding Claws weapons gain PRECISION (2).",
+            },
+            .effects = .{
+                .{
+                    .add_weapon_keyword = .{
+                        .weapon = "Claws",
+                        .keyword = .{ .precision = 2 },
+                    },
+                },
+                .{
+                    .add_weapon_keyword = .{
+                        .weapon = "Shredding Claws",
+                        .keyword = .{ .precision = 2 },
+                    },
+                },
+            },
+        },
+        .{
+            .id = .burrow_ambush,
+            .name = "Burrow Ambush",
+            .cost_minerals = .{ 20, 30 },
+            .ability = .{
+                .id = .burrow_ambush,
+                .name = "Burrow Ambush",
+                .phase = .movement,
+                .kind = .passive,
+                .text = "When this Unit is nominated to deploy from the Reserves, it may resolve the PLACE (18) effect from the controlling player's Entry Edge. No model may be set Within 10\" of any Enemy model. This Unit's Activation ends.",
+            },
+        },
+        .{
+            .id = .shredding_claws,
+            .name = "Shredding Claws",
+            .cost_minerals = .{ 10, 10 },
+            .effects = .{
+                .{
+                    .replace_weapon = .{
+                        .replaced = "Claws",
+                        .weapon = .{
+                            .name = "Shredding Claws",
+                            .phase = .combat,
+                            .range = .engagement,
+                            .target = .ground,
+                            .rate_of_attack = .{ .dice = 2 },
+                            .hit = 4,
+                            .surge_tags = .{ .light, .armoured },
+                            .surge_dice = .d3,
+                            .damage = 1,
+                        },
+                    },
+                },
+            },
+        },
+    },
+}

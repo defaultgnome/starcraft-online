@@ -1,0 +1,26 @@
+.{
+    .id = .dropship,
+    .name = "Dropship",
+    .faction = .terran,
+    .wave = 1,
+    .cost_gas = 35, // rulebook 12.11: 40
+    .unique = true,
+    .slots = .{ .core = 1, .support = 1 },
+    .resource = 1,
+    .abilities = .{
+        .{
+            .id = .strap_in,
+            .name = "Strap In!",
+            .phase = .movement,
+            .kind = .active,
+            .text = "The active, Unengaged Ground Unit is returned to Reserves instead of performing an action.",
+        },
+        .{
+            .id = .ready_for_dust_off,
+            .name = "Ready for Dust-Off",
+            .phase = .movement,
+            .kind = .active,
+            .text = "Set a Faction Indicator anywhere on the battlefield more than 10\" away from any Enemy model. At the End of the Round, the controlling player may Deploy one Ground Unit from Reserves in base-to-base contact with this Faction Indicator.",
+        },
+    },
+}

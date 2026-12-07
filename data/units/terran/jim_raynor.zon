@@ -1,0 +1,116 @@
+.{
+    .id = .jim_raynor,
+    .name = "Jim Raynor",
+    .faction = .terran,
+    .wave = 1,
+    .slot = .hero,
+    .unique = true,
+    .faction_card_required = .raynors_raiders,
+    .speed_inches = 7,
+    .armour = 4,
+    .evade = 5,
+    .hit_points = 8,
+    .size = 2,
+    .base_diameter_mm = 32, // placeholder value, unverified
+    .composition = .{
+        .{ .models = 1, .cost_minerals = 280 }, // rulebook 12.10: 250
+    },
+    .supply = .{
+        .{ .models_min = 1, .supply = 1 },
+    },
+    .combat_tags = .{ .biological, .ground },
+    .weapons = .{
+        .{
+            .name = "Commando Rifle",
+            .phase = .assault,
+            .range = .{ .inches = 18 },
+            .target = .all,
+            .rate_of_attack = .{ .dice = 3 },
+            .hit = 3,
+            .surge_tags = .{.armoured},
+            .surge_dice = .d3,
+            .damage = 1,
+            .keywords = .{
+                .bulky,
+                .{ .pierce = .{ .tag = .armoured, .damage = 3 } },
+            },
+        },
+        .{
+            .name = "\"Justice\" Revolver",
+            .phase = .assault,
+            .range = .{ .inches = 6 },
+            .target = .ground,
+            .rate_of_attack = .{ .dice = 2 },
+            .hit = 3,
+            .damage = 2,
+            .keywords = .{
+                .{ .anti_evade = 2 },
+                .sidearm,
+                .pinpoint,
+            },
+        },
+        .{
+            .name = "Bayonet",
+            .phase = .combat,
+            .range = .engagement,
+            .target = .ground,
+            .rate_of_attack = .{ .dice = 2 },
+            .hit = 4,
+            .surge_tags = .{.light},
+            .surge_dice = .d3,
+            .damage = 1,
+        },
+    },
+    .abilities = .{
+        .{
+            .id = .commander,
+            .name = "Commander",
+            .phase = .any,
+            .kind = .passive,
+            .text = "Treat this Unit's Supply characteristic as increased by 1 for Controlling and Contesting Mission Markers, completing objectives, and resolving Disengage checks.",
+        },
+        .{
+            .id = .freedom_fighters,
+            .name = "Freedom Fighters",
+            .phase = .any,
+            .kind = .passive,
+            .text = "The Supply Value of all Friendly Units Within 8\" of this Unit cannot be reduced below 1 for Contesting Mission Markers and completing objectives.",
+        },
+        .{
+            .id = .orders,
+            .name = "Orders",
+            .phase = .movement,
+            .kind = .active,
+            .cost = .variable,
+            .text = "REPEATABLE. Select another Friendly Biological Unit Within 8\", spend CP and apply one of the following effects: 1 CP: That Unit's first used weapon gains the CRITICAL HIT (2). 1 CP: That Unit ignores the Disengage penalty for the remainder of the Round. 2 CP: Remove the Activation Marker from that Unit.",
+        },
+    },
+    .upgrades = .{
+        .{
+            .id = .c_14_rifle,
+            .name = "C-14 Rifle",
+            .cost_minerals = .{0},
+            .effects = .{
+                .{
+                    .replace_weapon = .{
+                        .replaced = "Commando Rifle",
+                        .weapon = .{
+                            .name = "C-14 Rifle",
+                            .phase = .assault,
+                            .range = .{ .inches = 12 },
+                            .target = .all,
+                            .rate_of_attack = .{ .dice = 6 },
+                            .hit = 3,
+                            .surge_tags = .{.light},
+                            .surge_dice = .d3_plus_1,
+                            .damage = 1,
+                            .keywords = .{
+                                .{ .burst_fire = .{ .range_inches = 8, .rate_of_attack = 3 } },
+                            },
+                        },
+                    },
+                },
+            },
+        },
+    },
+}

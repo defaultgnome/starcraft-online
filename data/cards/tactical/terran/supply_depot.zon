@@ -1,0 +1,19 @@
+.{
+    .id = .supply_depot,
+    .name = "Supply Depot",
+    .faction = .terran,
+    .wave = 1,
+    .cost_gas = 40,
+    .unique = true,
+    .slots = .{ .core = 1, .elite = 1, .hero = 1 },
+    .resource = 1,
+    .abilities = .{
+        .{
+            .id = .additional_supply_depots,
+            .name = "Additional Supply Depots",
+            .phase = .movement,
+            .kind = .active,
+            .text = "The active Unit's Supply Value is improved by 1 for Controlling and Contesting Mission Markers and completing objectives.",
+        },
+    },
+}

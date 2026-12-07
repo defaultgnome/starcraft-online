@@ -1,44 +1,190 @@
 //! Content data of the newest rules version, embedded at build time with comptime `@import`.
 //! Older versions will resolve through `overrides/<version>/` once a second version exists.
+//! Each table is indexed by its id: `units[@backingInt(id)].id == id`.
 
 const std = @import("std");
+const ability_text = @import("ability_text.zig");
+const creep_card = @import("creep_card.zig");
+const faction_card = @import("faction_card.zig");
+const tactical_card = @import("tactical_card.zig");
 const unit_profile = @import("unit_profile.zig");
 
 pub const AbilityId = @import("ability_id.zig").AbilityId;
-pub const UnitProfileId = unit_profile.UnitProfileId;
+pub const AbilityText = ability_text.AbilityText;
+pub const CreepCard = creep_card.CreepCard;
+pub const CreepCardId = creep_card.CreepCardId;
+pub const FactionCard = faction_card.FactionCard;
+pub const FactionCardId = faction_card.FactionCardId;
+pub const TacticalCard = tactical_card.TacticalCard;
+pub const TacticalCardId = tactical_card.TacticalCardId;
 pub const UnitProfile = unit_profile.UnitProfile;
+pub const UnitProfileId = unit_profile.UnitProfileId;
+pub const UpgradeId = @import("upgrade.zig").UpgradeId;
 
 /// What the browser loads as `data-<rules_version>.json`.
 pub const ContentData = struct {
     /// Label of the rules version, e.g. "2026.12.0".
     rules_version: []const u8,
     units: []const UnitProfile,
+    faction_cards: []const FactionCard,
+    tactical_cards: []const TacticalCard,
+    creep_cards: []const CreepCard,
 };
 
-/// Indexed by `UnitProfileId`: `units[@backingInt(id)].id == id`.
 pub const units = [_]UnitProfile{
     @import("units/terran/marine.zon"),
     @import("units/terran/marauder.zon"),
+    @import("units/terran/medic.zon"),
+    @import("units/terran/jim_raynor.zon"),
+    @import("units/terran/raynors_raider.zon"),
+    @import("units/terran/goliath.zon"),
+    @import("units/terran/siege_tank.zon"),
+    @import("units/terran/nova_stealth.zon"),
+    @import("units/terran/nova_assault.zon"),
+    @import("units/terran/spec_ops_marauder.zon"),
+    @import("units/terran/raven.zon"),
+    @import("units/zerg/zergling.zon"),
+    @import("units/zerg/raptor.zon"),
+    @import("units/zerg/swarmling.zon"),
+    @import("units/zerg/kerrigan_swarm_raptor.zon"),
+    @import("units/zerg/roach.zon"),
+    @import("units/zerg/vile.zon"),
+    @import("units/zerg/corpser.zon"),
+    @import("units/zerg/hydralisk.zon"),
+    @import("units/zerg/queen.zon"),
+    @import("units/zerg/kerrigan.zon"),
+    @import("units/zerg/ravager.zon"),
+    @import("units/zerg/zagara.zon"),
+    @import("units/zerg/defiler.zon"),
+    @import("units/zerg/vileling.zon"),
+    @import("units/zerg/bile_launcher.zon"),
+    @import("units/protoss/zealot.zon"),
+    @import("units/protoss/praetor_guard.zon"),
+    @import("units/protoss/stalker.zon"),
+    @import("units/protoss/sentry.zon"),
+    @import("units/protoss/adept.zon"),
+    @import("units/protoss/artanis.zon"),
+    @import("units/protoss/immortal.zon"),
+    @import("units/protoss/zeratul.zon"),
+    @import("units/protoss/nerazim_watchers.zon"),
+    @import("units/protoss/tassadar.zon"),
+    @import("units/protoss/high_templar.zon"),
+    @import("units/protoss/twilight_templar.zon"),
+};
+
+pub const faction_cards = [_]FactionCard{
+    @import("cards/faction/terran/terran_armed_forces.zon"),
+    @import("cards/faction/terran/raynors_raiders.zon"),
+    @import("cards/faction/terran/nova_covert_ops.zon"),
+    @import("cards/faction/zerg/zerg_swarm.zon"),
+    @import("cards/faction/zerg/kerrigans_swarm.zon"),
+    @import("cards/faction/zerg/zagaras_swarm.zon"),
+    @import("cards/faction/protoss/khalai.zon"),
+    @import("cards/faction/protoss/daelaam.zon"),
+    @import("cards/faction/protoss/nerazim.zon"),
+    @import("cards/faction/protoss/templar_caste.zon"),
+};
+
+pub const tactical_cards = [_]TacticalCard{
+    @import("cards/tactical/terran/barracks.zon"),
+    @import("cards/tactical/terran/barracks_tech_lab.zon"),
+    @import("cards/tactical/terran/barracks_proxy.zon"),
+    @import("cards/tactical/terran/academy.zon"),
+    @import("cards/tactical/terran/engineering_bay.zon"),
+    @import("cards/tactical/terran/supply_depot.zon"),
+    @import("cards/tactical/terran/dropship.zon"),
+    @import("cards/tactical/terran/orbital_command.zon"),
+    @import("cards/tactical/terran/factory.zon"),
+    @import("cards/tactical/terran/armory.zon"),
+    @import("cards/tactical/terran/factory_tech_lab.zon"),
+    @import("cards/tactical/terran/vanadium_plating.zon"),
+    @import("cards/tactical/zerg/spawning_pool.zon"),
+    @import("cards/tactical/zerg/spawning_pool_six_pool.zon"),
+    @import("cards/tactical/zerg/roach_warren.zon"),
+    @import("cards/tactical/zerg/hydralisk_den.zon"),
+    @import("cards/tactical/zerg/evolution_chamber.zon"),
+    @import("cards/tactical/zerg/hatchery.zon"),
+    @import("cards/tactical/zerg/lair.zon"),
+    @import("cards/tactical/zerg/overseer.zon"),
+    @import("cards/tactical/zerg/overlord.zon"),
+    @import("cards/tactical/zerg/cocoon.zon"),
+    @import("cards/tactical/zerg/defiler_mound.zon"),
+    @import("cards/tactical/protoss/gateway.zon"),
+    @import("cards/tactical/protoss/gate_chronoboosted.zon"),
+    @import("cards/tactical/protoss/warp_gate.zon"),
+    @import("cards/tactical/protoss/warp_prism.zon"),
+    @import("cards/tactical/protoss/nexus.zon"),
+    @import("cards/tactical/protoss/overcharged_nexus.zon"),
+    @import("cards/tactical/protoss/forge.zon"),
+    @import("cards/tactical/protoss/observer.zon"),
+    @import("cards/tactical/protoss/power_field.zon"),
+    @import("cards/tactical/protoss/twilight_council.zon"),
+    @import("cards/tactical/protoss/robotics_facility.zon"),
+    @import("cards/tactical/protoss/void_seeker.zon"),
+    @import("cards/tactical/protoss/templar_archives.zon"),
+};
+
+pub const creep_cards = [_]CreepCard{
+    @import("cards/creep/accelerating_creep.zon"),
+    @import("cards/creep/malignant_creep.zon"),
+    @import("cards/creep/reactive_creep.zon"),
 };
 
 comptime {
-    const id_count = @typeInfo(UnitProfileId).@"enum".field_names.len;
-    if (units.len != id_count) @compileError("every UnitProfileId needs exactly one unit file");
-    for (units, 0..) |profile, index| checkProfile(profile, index);
+    @setEvalBranchQuota(1_000_000);
+    checkIndexed(UnitProfileId, &units);
+    checkIndexed(FactionCardId, &faction_cards);
+    checkIndexed(TacticalCardId, &tactical_cards);
+    checkIndexed(CreepCardId, &creep_cards);
+    for (units) |profile| checkProfile(profile);
+    checkAbilityKinds();
 }
 
-fn checkProfile(comptime profile: UnitProfile, comptime index: usize) void {
-    if (@backingInt(profile.id) != index) {
-        @compileError(profile.name ++ ": `units` must be ordered like UnitProfileId");
+/// Every id has exactly one entry, at the index of its id.
+fn checkIndexed(comptime Id: type, comptime table: anytype) void {
+    const id_count = @typeInfo(Id).@"enum".field_names.len;
+    if (table.len != id_count) @compileError("every " ++ @typeName(Id) ++ " needs one file");
+    for (table, 0..) |entry, index| {
+        if (@backingInt(entry.id) != index) {
+            @compileError(entry.name ++ ": table must be ordered like " ++ @typeName(Id));
+        }
     }
-    if (profile.models_min == 0) @compileError(profile.name ++ ": models_min is 0");
-    if (profile.models_min > profile.models_max) {
-        @compileError(profile.name ++ ": models_min exceeds models_max");
-    }
+}
+
+fn checkProfile(comptime profile: UnitProfile) void {
     if (!isTargetNumber(profile.armour)) @compileError(profile.name ++ ": armour not 2..6");
     if (profile.evade) |evade| {
         if (!isTargetNumber(evade)) @compileError(profile.name ++ ": evade not 2..6");
     }
+    checkComposition(profile);
+    checkSupply(profile);
+    for (profile.weapons) |weapon| checkWeapon(profile.name, weapon);
+    for (profile.upgrades) |upgrade| {
+        if (upgrade.cost_minerals.len != profile.composition.len) {
+            @compileError(profile.name ++ ": " ++ upgrade.name ++ " needs one cost per option");
+        }
+        for (upgrade.effects) |effect| switch (effect) {
+            .replace_weapon => |replace| checkWeapon(profile.name, replace.weapon),
+            .add_weapon => |weapon| checkWeapon(profile.name, weapon),
+            else => {},
+        };
+    }
+}
+
+fn checkComposition(comptime profile: UnitProfile) void {
+    if (profile.composition.len == 0) @compileError(profile.name ++ ": no Composition Option");
+    if (profile.composition[0].models == 0) @compileError(profile.name ++ ": option of 0 models");
+    for (profile.composition[1..], profile.composition[0 .. profile.composition.len - 1]) |
+        option,
+        previous,
+    | {
+        if (option.models <= previous.models) {
+            @compileError(profile.name ++ ": Composition Options must ascend by models");
+        }
+    }
+}
+
+fn checkSupply(comptime profile: UnitProfile) void {
     if (profile.supply.len == 0) @compileError(profile.name ++ ": supply profile is empty");
     if (profile.supply[0].models_min != 1) {
         @compileError(profile.name ++ ": supply profile must start at 1 model");
@@ -48,8 +194,32 @@ fn checkProfile(comptime profile: UnitProfile, comptime index: usize) void {
             @compileError(profile.name ++ ": supply brackets must ascend by models_min");
         }
     }
-    for (profile.weapons) |weapon| {
-        if (!isTargetNumber(weapon.hit)) @compileError(profile.name ++ ": weapon hit not 2..6");
+}
+
+fn checkWeapon(comptime unit_name: []const u8, comptime weapon: unit_profile.Weapon) void {
+    if (!isTargetNumber(weapon.hit)) @compileError(unit_name ++ ": " ++ weapon.name ++ " hit");
+}
+
+/// Cards sharing an ability id print the same kind, which the engine's implementation has.
+fn checkAbilityKinds() void {
+    var kinds: [@typeInfo(AbilityId).@"enum".field_names.len]?AbilityText.Kind = @splat(null);
+    for (units) |profile| {
+        for (profile.abilities) |ability| noteKind(&kinds, ability);
+        for (profile.upgrades) |upgrade| {
+            if (upgrade.ability) |ability| noteKind(&kinds, ability);
+        }
+    }
+    for (faction_cards) |card| for (card.abilities) |ability| noteKind(&kinds, ability);
+    for (tactical_cards) |card| for (card.abilities) |ability| noteKind(&kinds, ability);
+    for (creep_cards) |card| for (card.abilities) |ability| noteKind(&kinds, ability);
+}
+
+fn noteKind(comptime kinds: []?AbilityText.Kind, comptime ability: AbilityText) void {
+    const index = @backingInt(ability.id);
+    if (kinds[index]) |kind| {
+        if (kind != ability.kind) @compileError(ability.name ++ ": printed with two kinds");
+    } else {
+        kinds[index] = ability.kind;
     }
 }
 
@@ -57,9 +227,11 @@ fn isTargetNumber(value: u8) bool {
     return value >= 2 and value <= 6;
 }
 
-test "units are indexed by id" {
+test "tables are indexed by id" {
     for (units, 0..) |profile, index| {
         try std.testing.expectEqual(index, @backingInt(profile.id));
     }
     try std.testing.expectEqualStrings("Marauder", units[@backingInt(UnitProfileId.marauder)].name);
+    const barracks = tactical_cards[@backingInt(TacticalCardId.barracks)];
+    try std.testing.expectEqualStrings("Barracks", barracks.name);
 }

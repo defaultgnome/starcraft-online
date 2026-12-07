@@ -1,0 +1,25 @@
+.{
+    .id = .armory,
+    .name = "Armory",
+    .faction = .terran,
+    .wave = 1,
+    .cost_gas = 30,
+    .slots = .{ .elite = 1 },
+    .resource = 1,
+    .abilities = .{
+        .{
+            .id = .vehicle_weapons,
+            .name = "Vehicle Weapons",
+            .phase = .assault,
+            .kind = .active,
+            .text = "The active Mechanical Unit's first Ranged Weapon used gain CRITICAL HIT (1).",
+        },
+        .{
+            .id = .vehicle_plating,
+            .name = "Vehicle Plating",
+            .phase = .any,
+            .kind = .reaction,
+            .text = "Use before a Friendly Mechanical Unit makes an Armour Roll. That Unit gains TOUGH (1) for this roll.",
+        },
+    },
+}
