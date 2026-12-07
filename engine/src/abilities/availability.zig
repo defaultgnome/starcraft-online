@@ -47,7 +47,7 @@ pub fn of(
 }
 
 /// Whether the card's ability cannot be used again for now, whichever Unit asks.
-pub fn cardSpent(
+fn cardSpent(
     view: *const GameView,
     player: ids.PlayerId,
     index: CardIndex,

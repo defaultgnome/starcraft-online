@@ -6,6 +6,7 @@ const content = @import("../content.zig");
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const scene = @import("../query/scene.zig");
+const statuses = @import("../statuses.zig");
 const characteristics = @import("../rules/characteristics.zig");
 const supply = @import("../rules/supply.zig");
 const activation = @import("../flow/activation.zig");
@@ -77,10 +78,10 @@ pub fn disengage(exec: *Exec, unit: ids.UnitId, path: Command.UnitPath) Exec.Err
     const stays = std.meta.eql(path.to, staged.start());
     if (stays and !movement_rules.moveEndpointLegal(&staged.obstacles, path.to)) {
         if (try hasLegalEnd(exec, &staged, budget)) return .end_illegal;
-        try followers.unburrow(exec, unit);
-        // Ended first: a Reaction to the removal may open a window over the Unit Turn.
-        try activation.endActivation(exec, unit);
+        try statuses.remove(exec, unit, .burrowed);
         try casualties.destroy(exec, unit, &.{path.leader}, false);
+        // Ends once the windows these opened are answered, so it is still this player's turn.
+        try activation.endAfterAction(exec, unit);
         return null;
     }
     if (try reposition(exec, &staged, path, .move, budget)) |rejection| return rejection;

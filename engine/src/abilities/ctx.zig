@@ -12,7 +12,7 @@ const ChoiceKind = @import("../decision.zig").ChoiceKind;
 const Event = @import("../event.zig").Event;
 const Exec = @import("../exec.zig").Exec;
 const Reader = @import("reader.zig").Reader;
-const reactions = @import("../reactions.zig");
+const statuses = @import("../statuses.zig");
 const Rejection = @import("../rejection.zig").Rejection;
 const RulesVersion = @import("../rules_version.zig").RulesVersion;
 const State = @import("../state.zig").State;
@@ -69,13 +69,7 @@ pub const Ctx = struct {
 
     /// Losing BURROWED also loses HIDDEN (Part 11).
     pub fn removeStatus(ctx: *Ctx, unit: ids.UnitId, status: effect.StatusKind) Exec.Error!void {
-        if (!ctx.reader.hasStatus(unit, status)) return;
-        try ctx.setStatus(unit, status, false);
-        if (status == .hidden) return ctx.offerHiddenLost(unit);
-        if (status != .burrowed) return;
-        if (!ctx.reader.hasStatus(unit, .hidden)) return;
-        try ctx.setStatus(unit, .hidden, false);
-        try ctx.offerHiddenLost(unit);
+        try statuses.remove(ctx.exec, unit, status);
     }
 
     /// Dice the using player rolls; the faces live in the Exec's arena.
@@ -191,10 +185,6 @@ pub const Ctx = struct {
         _ = path;
         _ = distance_max;
         @panic("not written yet");
-    }
-
-    fn offerHiddenLost(ctx: *Ctx, unit: ids.UnitId) Exec.Error!void {
-        try reactions.offer(ctx.exec, .{ .hidden_lost = .{ .unit = unit } });
     }
 
     fn setStatus(

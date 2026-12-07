@@ -69,9 +69,18 @@ test "Concussive Shells opens a window for the defender and slows the charger" {
     try c.declare(&.{Charge.charged});
     const window = c.window().?;
     try expectEqual(1, window.player);
-    try expectEqual(Charge.charger, window.trigger_unit.?);
-    try expectEqual(.charge_declared, window.trigger);
-    try std.testing.expectEqualSlices(engine.UnitId, &.{Charge.charged}, window.targets);
+    const charge = window.trigger.charge_declared;
+    try expectEqual(Charge.charger, charge.unit);
+    try std.testing.expectEqualSlices(engine.UnitId, &.{Charge.charged}, charge.targets);
+    // The view alone gives the client the server's list.
+    const listed = try engine.query.eligibleReactions(
+        c.s.arena.allocator(),
+        &c.s.state.public,
+        window.player,
+        window.trigger,
+    );
+    try expectEqual(1, listed.len);
+    try expectEqual(.concussive_shells, listed[0].ability);
 
     const speed_before = engine.characteristics.speed(&c.s.reader(), Charge.charger).?;
     const result = try c.s.command(1, shells);
@@ -162,7 +171,7 @@ test "triggers that arrive while a window is open wait their turn in one queue" 
     // The turn and one window.
     try expectEqual(2, c.s.state.public.decisions.len);
     try expectEqual(1, c.s.state.resolving.len);
-    try std.testing.expectEqualSlices(engine.UnitId, &.{Charge.charged}, c.window().?.targets);
+    try expectEqual(Charge.charged, c.window().?.trigger.charge_declared.targets[0]);
     try expect((try c.s.command(1, .decline_reaction)) == .accepted);
-    try std.testing.expectEqualSlices(engine.UnitId, &.{Charge.marauders}, c.window().?.targets);
+    try expectEqual(Charge.marauders, c.window().?.trigger.charge_declared.targets[0]);
 }

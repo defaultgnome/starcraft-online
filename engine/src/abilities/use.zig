@@ -10,6 +10,7 @@ const ctx_file = @import("ctx.zig");
 const payment = @import("payment.zig");
 const redaction = @import("../view_redaction.zig");
 const scene = @import("../query/scene.zig");
+const CardIndex = @import("../player.zig").CardIndex;
 const Command = command.Command;
 const Exec = @import("../exec.zig").Exec;
 const GameView = @import("../game_view.zig").GameView;
@@ -19,7 +20,7 @@ const Rejection = @import("../rejection.zig").Rejection;
 /// Soft limit: targets one command may name.
 pub const command_targets_max = 8;
 
-const Lookup = fn (data.AbilityId) abilities.Ability;
+const Lookup = abilities.Lookup;
 
 /// The player is the one the top Decision names. Everything is checked before the first event
 /// (R-054).
@@ -62,19 +63,35 @@ pub fn useWith(
     const reader: Reader = .{ .view = view, .arena = exec.arena };
     if (written.check.?(&reader, use)) |refused| return refused;
 
-    if (used_card) |card| try payment.pay(exec, player, &.{card});
-    try payment.pay(exec, player, used.payment);
+    try payAndResolve(written, exec, use, use.acting_unit, used.payment);
+    return null;
+}
+
+/// Pays for a use that passed every check, records it and runs the ability. `unit` is the one
+/// the use counts against.
+pub fn payAndResolve(
+    written: abilities.Ability,
+    exec: *Exec,
+    use: abilities.Use,
+    unit: ?ids.UnitId,
+    paid: []const CardIndex,
+) Exec.Error!void {
+    switch (use.owner) {
+        .card => |card| try payment.pay(exec, use.player, &.{card}),
+        .unit => {},
+    }
+    try payment.pay(exec, use.player, paid);
     try exec.emit(.{ .ability_used = .{
         .owner = use.owner,
-        .player = player,
+        .player = use.player,
         .ability = use.ability,
-        .unit = use.acting_unit,
+        .unit = unit,
         .targets = use.targets,
     } });
     var ctx: ctx_file.Ctx = .{
         .exec = exec,
-        .reader = reader,
-        .player = player,
+        .reader = .{ .view = exec.view(), .arena = exec.arena },
+        .player = use.player,
         .ability = use.ability,
         .use = use,
     };
@@ -85,7 +102,6 @@ pub fn useWith(
     if (resolving.len > waiting_count and resolving[resolving.len - 1].kind == .ability) {
         std.debug.assert(written.resume_ != null);
     }
-    return null;
 }
 
 /// `step` sends it a Choice an ability asked for.

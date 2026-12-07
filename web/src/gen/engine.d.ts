@@ -556,9 +556,7 @@ export interface DecisionActivation {
 
 export interface DecisionReactionWindow {
   player: number;
-  trigger_unit: number | null;
-  trigger: TriggerKind;
-  targets: number[];
+  trigger: Trigger;
 }
 
 export interface DecisionChoice {
@@ -780,8 +778,6 @@ export type DraftKind = "generic" | "remove_mission" | "pick_mission" | "remove_
 export type AttackStage = "hit" | "surge" | "armour" | "evade" | "damage";
 
 export type EventStatusChangedStatus = "burrowed" | "hidden" | "siege_mode" | "stationary" | "shielded" | "infestation";
-
-export type TriggerKind = "unspecified" | "charge_declared" | "attack_declared" | "armour_roll" | "damage_total" | "model_destroyed" | "unit_destroyed" | "unit_deployed" | "hidden_lost" | "round_started" | "round_ending" | "charge_succeeded" | "action_resolved";
 
 export type ChoiceKind = "generic" | "first_activation" | "first_player_marker" | "effect_order" | "colour" | "draft_control" | "claim_marker";
 

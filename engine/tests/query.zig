@@ -258,6 +258,18 @@ test "usableAbilities and eligibleReactions check what they are asked" {
         \\"player":1,"trigger":{"charge_declared":{"unit":9,"targets":[]}}
     ;
     try expectContains(abi.eligibleReactionsJson, view_json, stranger, "no such Unit");
+    const unarmed =
+        \\"player":1,"trigger":{"attack_declared":{"unit":1,"weapon":200,"target":2}}
+    ;
+    try expectContains(abi.eligibleReactionsJson, view_json, unarmed, "no such weapon");
+    const late =
+        \\"player":1,"trigger":{"round_ending":{"round":99}}
+    ;
+    try expectContains(abi.eligibleReactionsJson, view_json, late, "no such round");
+    const nowhere =
+        \\"player":1,"trigger":{"model_destroyed":{"unit":1,"position":{"x":-9000,"y":0}}}
+    ;
+    try expectContains(abi.eligibleReactionsJson, view_json, nowhere, "outside the battlefield");
 }
 
 // A fixed value, so a change to the hash or to the view's JSON shows. Only the native build of

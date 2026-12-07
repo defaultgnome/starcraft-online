@@ -134,6 +134,20 @@ pub fn endActivation(exec: *Exec, unit: ids.UnitId) Exec.Error!void {
     try exec.pushDecision(.{ .activation = .{ .player = next } });
 }
 
+/// `endActivation` for an Action that may have left Reaction Windows open: the Activation ends
+/// when the command's Resolution resumes, so the Active Player stays who it was until then.
+/// Without such a Resolution it ends at once.
+pub fn endAfterAction(exec: *Exec, unit: ids.UnitId) Exec.Error!void {
+    for (exec.state.resolving, 0..) |resolution, index| {
+        if (resolution.kind != .activation) continue;
+        var waiting = resolution.kind.activation;
+        assert(waiting.unit == unit);
+        waiting.ends = true;
+        return setPending(exec, index, waiting);
+    }
+    try endActivation(exec, unit);
+}
+
 /// The Action of the Unit Turn on top is fully resolved. With nothing left for the player to
 /// do, the Activation ends (R-053).
 pub fn finishAction(exec: *Exec) Exec.Error!void {

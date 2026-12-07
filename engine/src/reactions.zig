@@ -10,7 +10,6 @@ const abilities = @import("abilities.zig");
 const command = @import("command.zig");
 const ids = @import("ids.zig");
 const availability = @import("abilities/availability.zig");
-const ctx_file = @import("abilities/ctx.zig");
 const owners = @import("abilities/owner.zig");
 const payment = @import("abilities/payment.zig");
 const use_file = @import("abilities/use.zig");
@@ -28,7 +27,7 @@ const Trigger = @import("trigger.zig").Trigger;
 /// Models and the Unit.
 const queued_triggers_max = 64;
 
-const Lookup = fn (data.AbilityId) abilities.Ability;
+const Lookup = abilities.Lookup;
 
 pub const OfferResolution = struct {
     /// Asked about one after another.
@@ -48,6 +47,11 @@ pub fn offer(exec: *Exec, trigger: Trigger) Exec.Error!void {
 
 /// `offer` with the abilities' code from `lookup`, so tests can supply their own.
 pub fn offerWith(comptime lookup: Lookup, exec: *Exec, trigger: Trigger) Exec.Error!void {
+    const named = trigger.named();
+    for (named.single) |unit| {
+        if (unit) |id| assert(exec.view().findUnit(id) != null);
+    }
+    for (named.listed) |id| assert(exec.view().findUnit(id) != null);
     // The caller's slices live only for this step; the Resolution keeps them.
     const kept = try owned(exec.arena, trigger);
     if (try openOffer(exec)) |open| {
@@ -113,23 +117,7 @@ pub fn reactWith(
     } else if (use.targets.len > 0) return .target_illegal;
 
     try exec.popDecision();
-    if (used_card) |card| try payment.pay(exec, player, &.{card});
-    try payment.pay(exec, player, react.payment);
-    try exec.emit(.{ .ability_used = .{
-        .owner = owner,
-        .player = player,
-        .ability = react.ability,
-        .unit = react.unit,
-        .targets = use.targets,
-    } });
-    var ctx: ctx_file.Ctx = .{
-        .exec = exec,
-        .reader = reader,
-        .player = player,
-        .ability = react.ability,
-        .use = use,
-    };
-    try written.resolve.?(&ctx, use);
+    try use_file.payAndResolve(written, exec, use, react.unit, react.payment);
     return null;
 }
 
@@ -150,6 +138,9 @@ pub fn resumeWith(
     exec: *Exec,
     resolution: *OfferResolution,
 ) Exec.Error!void {
+    assert(resolution.first < ids.player_count);
+    assert(resolution.asked <= ids.player_count);
+    assert(resolution.trigger_index < resolution.triggers.len);
     var next = resolution.*;
     while (next.trigger_index < next.triggers.len) {
         const trigger = next.triggers[next.trigger_index];
@@ -160,7 +151,8 @@ pub fn resumeWith(
             const options = try listing.reactionsWith(lookup, exec.arena, view, player, trigger);
             if (options.len == 0) continue;
             try exec.pushResolution(.{ .reaction_offer = next });
-            return exec.pushDecision(.{ .reaction_window = window(player, &next) });
+            const window: Decision.ReactionWindow = .{ .player = player, .trigger = trigger };
+            return exec.pushDecision(.{ .reaction_window = window });
         }
         next.trigger_index += 1;
         next.asked = 0;
@@ -180,35 +172,25 @@ fn openOffer(exec: *Exec) Exec.Error!?*OfferResolution {
     return &resolving[resolving.len - 1].kind.reaction_offer;
 }
 
-fn window(player: ids.PlayerId, offered: *const OfferResolution) Decision.ReactionWindow {
-    const trigger = &offered.triggers[offered.trigger_index];
-    var shown: Decision.ReactionWindow = .{ .player = player, .trigger = trigger.* };
-    switch (trigger.*) {
-        .unspecified, .round_started, .round_ending => {},
-        .charge_declared, .charge_succeeded => |charge| {
-            shown.trigger_unit = charge.unit;
-            shown.targets = charge.targets;
-        },
-        // By pointer: the slice points into the Resolution's triggers, not at a local.
-        .attack_declared => |*attack| {
-            shown.trigger_unit = attack.unit;
-            shown.targets = (&attack.target)[0..1];
-        },
-        .armour_roll, .damage_total => |damage| shown.trigger_unit = damage.attacker,
-        .model_destroyed => |model| shown.trigger_unit = model.unit,
-        .unit_destroyed, .unit_deployed, .hidden_lost => |ref| shown.trigger_unit = ref.unit,
-        .action_resolved => |action| shown.trigger_unit = action.unit,
-    }
-    return shown;
-}
-
 fn owned(arena: std.mem.Allocator, trigger: Trigger) Exec.Error!Trigger {
     var kept = trigger;
     switch (kept) {
         .charge_declared, .charge_succeeded => |*charge| {
             charge.targets = try arena.dupe(ids.UnitId, charge.targets);
         },
-        else => {},
+        // These hold no slice.
+        .unspecified,
+        .attack_declared,
+        .armour_roll,
+        .damage_total,
+        .model_destroyed,
+        .unit_destroyed,
+        .unit_deployed,
+        .hidden_lost,
+        .round_started,
+        .round_ending,
+        .action_resolved,
+        => {},
     }
     return kept;
 }

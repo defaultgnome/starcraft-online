@@ -37,6 +37,31 @@ pub const Trigger = union(TriggerKind) {
     charge_succeeded: Event.ChargeDeclared,
     action_resolved: Action,
 
+    /// The Units a Trigger names.
+    pub const Named = struct {
+        single: [2]?ids.UnitId = .{ null, null },
+        listed: []const ids.UnitId = &.{},
+    };
+
+    pub fn named(trigger: Trigger) Named {
+        return switch (trigger) {
+            .unspecified, .round_started, .round_ending => .{},
+            .charge_declared, .charge_succeeded => |charge| .{
+                .single = .{ charge.unit, null },
+                .listed = charge.targets,
+            },
+            .attack_declared => |attack| .{ .single = .{ attack.unit, attack.target } },
+            .armour_roll, .damage_total => |damage| .{
+                .single = .{ damage.unit, damage.attacker },
+            },
+            .model_destroyed => |model| .{ .single = .{ model.unit, null } },
+            .unit_destroyed, .unit_deployed, .hidden_lost => |ref| .{
+                .single = .{ ref.unit, null },
+            },
+            .action_resolved => |action| .{ .single = .{ action.unit, null } },
+        };
+    }
+
     /// A removed Model has no index any more: later ones move down. This is where it stood.
     pub const ModelDestroyed = struct {
         unit: ids.UnitId,
