@@ -355,7 +355,7 @@ fn effectIndex(effects: []const effect.Effect, source: data.AbilityId) ?usize {
     return null;
 }
 
-/// A card's once-per-Round use is its exhaustion; only "Once per Game" is recorded on it.
+/// A card keeps only its "Once per Game" use: once per Round is its exhaustion.
 fn recordUse(arena: Allocator, game: *GameView, used: Event.AbilityUsed) ApplyError!void {
     const player = try playerOf(game, used.player);
     const limits = ability_limits.of(game.rules_version, used.ability);
@@ -363,16 +363,28 @@ fn recordUse(arena: Allocator, game: *GameView, used: Event.AbilityUsed) ApplyEr
         .card => |index| {
             const card = try cardOf(arena, game, used.player, index);
             if (limits.once_per_game) card.used_game = true;
+            // Rules 10.2: once per Round for the acting Unit, whichever copy of the card.
+            if (used.unit) |unit_id| {
+                const unit = try unitOf(arena, game, unit_id);
+                try recordOnce(arena, &unit.used_round, used.ability);
+            }
         },
         .unit => |unit_id| {
             const unit = try unitOf(arena, game, unit_id);
             const list = if (limits.once_per_game) &unit.used_game else &unit.used_round;
-            if (std.mem.findScalar(data.AbilityId, list.*, used.ability) == null) {
-                list.* = try appended(data.AbilityId, arena, list.*, used.ability);
-            }
+            try recordOnce(arena, list, used.ability);
         },
     }
     if (limits.reaction) player.reaction_used = true;
+}
+
+fn recordOnce(
+    arena: Allocator,
+    list: *[]const data.AbilityId,
+    ability: data.AbilityId,
+) ApplyError!void {
+    if (std.mem.findScalar(data.AbilityId, list.*, ability) != null) return;
+    list.* = try appended(data.AbilityId, arena, list.*, ability);
 }
 
 fn addToken(arena: Allocator, game: *GameView, token: Token) ApplyError!void {

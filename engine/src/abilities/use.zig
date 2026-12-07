@@ -1,27 +1,175 @@
 //! Using an Active Ability: its limits and cost, then its own check and resolution.
-//! Not written yet: every use is refused.
 
+const std = @import("std");
+const data = @import("data");
+const abilities = @import("../abilities.zig");
+const command = @import("../command.zig");
 const ids = @import("../ids.zig");
-const ctx = @import("ctx.zig");
-const Command = @import("../command.zig").Command;
+const availability = @import("availability.zig");
+const ctx_file = @import("ctx.zig");
+const payment = @import("payment.zig");
+const redaction = @import("../view_redaction.zig");
+const scene = @import("../query/scene.zig");
+const Command = command.Command;
 const Exec = @import("../exec.zig").Exec;
+const GameView = @import("../game_view.zig").GameView;
+const Reader = @import("reader.zig").Reader;
 const Rejection = @import("../rejection.zig").Rejection;
 
+/// Soft limit: targets one command may name.
+pub const command_targets_max = 8;
+
+const Lookup = fn (data.AbilityId) abilities.Ability;
+
+/// The player is the one the top Decision names. Everything is checked before the first event
+/// (R-054).
 pub fn handleUse(exec: *Exec, used: Command.UseAbility) Exec.Error!?Rejection {
-    _ = exec;
-    _ = used;
-    return .not_implemented;
+    return useWith(abilities.ability, exec, used);
+}
+
+/// `handleUse` with the abilities' code from `lookup`, so tests can supply their own.
+pub fn useWith(
+    comptime lookup: Lookup,
+    exec: *Exec,
+    used: Command.UseAbility,
+) Exec.Error!?Rejection {
+    const view = exec.view();
+    const top = view.decisionTop() orelse return .no_decision_pending;
+    const player = top.player();
+    const printed = switch (availability.of(view, player, used.unit, used.owner, used.ability)) {
+        .refused => |refused| return refused,
+        .printed => |printed| printed,
+    };
+    if (turnRefusal(view, used.unit)) |refused| return refused;
+    const written = lookup(used.ability);
+    if (!written.implemented) return .ability_not_implemented;
+    if (targetsRefusal(view, player, used.targets)) |refused| return refused;
+    const used_card = switch (used.owner) {
+        .card => |index| index,
+        .unit => null,
+    };
+    if (payment.check(view, player, printed.cost, used_card, used.payment)) |refused| {
+        return refused;
+    }
+    // The command's slices live only for this step; events and Resolutions keep them.
+    const use: abilities.Use = .{
+        .player = player,
+        .owner = used.owner,
+        .ability = used.ability,
+        .acting_unit = used.unit,
+        .targets = try exec.arena.dupe(command.Target, used.targets),
+    };
+    const reader: Reader = .{ .view = view, .arena = exec.arena };
+    if (written.check.?(&reader, use)) |refused| return refused;
+
+    if (used_card) |card| try payment.pay(exec, player, &.{card});
+    try payment.pay(exec, player, used.payment);
+    try exec.emit(.{ .ability_used = .{
+        .owner = use.owner,
+        .player = player,
+        .ability = use.ability,
+        .unit = use.acting_unit,
+        .targets = use.targets,
+    } });
+    var ctx: ctx_file.Ctx = .{
+        .exec = exec,
+        .reader = reader,
+        .player = player,
+        .ability = use.ability,
+        .use = use,
+    };
+    try written.resolve.?(&ctx, use);
+    return null;
 }
 
 /// `step` sends it a Choice an ability asked for.
 pub fn handleChoose(exec: *Exec, player: ids.PlayerId, option: u8) Exec.Error!?Rejection {
-    _ = exec;
-    _ = player;
-    _ = option;
-    return .not_implemented;
+    return chooseWith(abilities.ability, exec, player, option);
 }
 
-pub fn @"resume"(exec: *Exec, resolution: *ctx.AbilityResolution) Exec.Error!void {
+pub fn chooseWith(
+    comptime lookup: Lookup,
+    exec: *Exec,
+    player: ids.PlayerId,
+    option: u8,
+) Exec.Error!?Rejection {
+    const top = exec.view().decisionTop() orelse return .no_decision_pending;
+    if (top != .choice or top.choice.player != player) return .wrong_decision;
+    if (option >= top.choice.option_count) return .wrong_decision;
+    const resolving = exec.state.resolving;
+    if (resolving.len == 0 or resolving[resolving.len - 1].kind != .ability) return .wrong_decision;
+    try exec.popDecision();
+    const waiting = exec.popResolution().kind.ability;
+    var ctx: ctx_file.Ctx = .{
+        .exec = exec,
+        .reader = .{ .view = exec.view(), .arena = exec.arena },
+        .player = waiting.player,
+        .ability = waiting.ability,
+        .use = .{
+            .player = waiting.player,
+            .owner = waiting.owner,
+            .ability = waiting.ability,
+            .acting_unit = waiting.acting_unit,
+            .targets = waiting.targets,
+            .trigger = waiting.trigger,
+        },
+    };
+    try lookup(waiting.ability).resume_.?(&ctx, waiting, option);
+    return null;
+}
+
+/// An ability's Resolution leaves with the answer to its Choice, in `handleChoose`, so `step`
+/// never finds one to resume.
+pub fn @"resume"(exec: *Exec, resolution: *ctx_file.AbilityResolution) Exec.Error!void {
     _ = exec;
     _ = resolution;
+    unreachable;
+}
+
+/// Rules 10.2: before or after the Unit's action, or as it activates.
+fn turnRefusal(view: *const GameView, unit: ids.UnitId) ?Rejection {
+    switch (view.decisionTop().?) {
+        .unit_turn => |turn| {
+            if (turn.unit != unit or turn.stage == .in_action) return .not_eligible_now;
+        },
+        .activation => {
+            if (view.findUnit(unit).?.activated_in == view.phase) return .already_activated;
+        },
+        else => return .wrong_decision,
+    }
+    return null;
+}
+
+/// Every target names something there is, before any ability code looks at it.
+fn targetsRefusal(
+    view: *const GameView,
+    player: ids.PlayerId,
+    targets: []const command.Target,
+) ?Rejection {
+    if (targets.len > command_targets_max) return .target_illegal;
+    for (targets) |target| {
+        const named = switch (target) {
+            .unit => |id| id,
+            .model => |model| model.unit,
+            .marker => |marker| {
+                if (marker >= view.markers.len) return .target_illegal;
+                continue;
+            },
+            .point => |point| {
+                if (!scene.onBattlefield(&view.map, point)) return .target_illegal;
+                continue;
+            },
+        };
+        const unit = view.findUnit(named) orelse return .unit_not_found;
+        // An event naming a hidden Unit would give it away (ADR-0012).
+        if (view.roster == .closed and redaction.isHidden(unit)) {
+            return if (unit.owner == player) .unit_in_reserves else .unit_not_found;
+        }
+        if (target == .model and target.model.model >= unit.models.len) return .target_illegal;
+    }
+    return null;
+}
+
+test {
+    _ = @import("use_test.zig");
 }

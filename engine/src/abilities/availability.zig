@@ -1,0 +1,65 @@
+//! Whether a Unit may use a named Active Ability now, apart from its targets and cost
+//! (rules 10.2). It reads only the view, so the browser runs it too.
+
+const std = @import("std");
+const data = @import("data");
+const ability_limits = @import("../ability_limits.zig");
+const command = @import("../command.zig");
+const ids = @import("../ids.zig");
+const owner_file = @import("owner.zig");
+const GameView = @import("../game_view.zig").GameView;
+const Rejection = @import("../rejection.zig").Rejection;
+const Unit = @import("../unit.zig").Unit;
+
+pub const Availability = union(enum) {
+    refused: Rejection,
+    /// What the Unit or card prints.
+    printed: data.AbilityText,
+};
+
+/// `unit` is the one acting, `owner` the Unit or card that prints the ability.
+pub fn of(
+    view: *const GameView,
+    player: ids.PlayerId,
+    unit: ids.UnitId,
+    owner: command.AbilityOwner,
+    ability: data.AbilityId,
+) Availability {
+    const acting = view.findUnit(unit) orelse return .{ .refused = .unit_not_found };
+    if (acting.owner != player) return .{ .refused = .unit_not_yours };
+    if (!acting.onBattlefield()) return .{ .refused = .unit_in_reserves };
+    // A Unit's own ability is used by that Unit.
+    if (owner == .unit and owner.unit != unit) return .{ .refused = .not_eligible_now };
+    const printed = owner_file.printed(view, player, owner, ability) orelse
+        return .{ .refused = .not_eligible_now };
+    if (printed.kind != .active) return .{ .refused = .not_eligible_now };
+    if (printed.phase != .any and !std.mem.eql(u8, @tagName(printed.phase), @tagName(view.phase))) {
+        return .{ .refused = .ability_wrong_phase };
+    }
+    if (usedUp(view, player, acting, owner, printed)) return .{ .refused = .ability_used_up };
+    return .{ .printed = printed };
+}
+
+fn usedUp(
+    view: *const GameView,
+    player: ids.PlayerId,
+    acting: *const Unit,
+    owner: command.AbilityOwner,
+    printed: data.AbilityText,
+) bool {
+    switch (owner) {
+        // FAQ: an Exhausted card's abilities cannot be used.
+        .card => |index| {
+            const card = view.players[player].cards[index];
+            if (card.exhausted) return true;
+            const limits = ability_limits.of(view.rules_version, printed.id);
+            if (limits.once_per_game and card.used_game) return true;
+        },
+        .unit => if (std.mem.findScalar(data.AbilityId, acting.used_game, printed.id) != null) {
+            return true;
+        },
+    }
+    // The cards write the keyword first.
+    if (std.mem.startsWith(u8, printed.text, "REPEATABLE")) return false;
+    return std.mem.findScalar(data.AbilityId, acting.used_round, printed.id) != null;
+}
