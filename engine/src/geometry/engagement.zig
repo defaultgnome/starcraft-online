@@ -20,10 +20,12 @@ const UnitId = ids.UnitId;
 /// Terrain of this Size or more between two models keeps them from Engaging (R-025).
 const separating_size_min = 2;
 
-/// A model's base and what it stands on.
+/// A model's base and what is under it.
 const Placed = struct {
     circle: Circle,
     standing: elevation.Standing,
+    /// Every piece the base stands on, not only the highest, which `standing` names.
+    underfoot: board_types.TerrainMask,
 };
 
 /// Distance only; `modelsEngaged` adds what else Engagement needs.
@@ -73,18 +75,42 @@ pub fn engagedEnemyUnits(board: *const Board, unit: UnitId, out: []UnitId) []con
 }
 
 fn place(board: *const Board, circle: Circle) Placed {
-    return .{ .circle = circle, .standing = elevation.standing(board, circle, false) };
+    return .{
+        .circle = circle,
+        .standing = elevation.standing(board, circle, false),
+        .underfoot = underfootMask(board, circle),
+    };
 }
 
-/// R-025: the centre line touches a separating piece that neither model stands on.
+/// Each platform or ramp the base overlaps, with the pieces `supports` counts along with it.
+fn underfootMask(board: *const Board, circle: Circle) board_types.TerrainMask {
+    const count = board.battlefield.terrain.len;
+    var mask: board_types.TerrainMask = 0;
+    for (0..count) |index| {
+        var alone = board.*;
+        alone.present &= bit(@intCast(index));
+        const stand = elevation.standing(&alone, circle, false);
+        if (stand.piece == null) continue;
+        for (0..count) |other| {
+            const id: TerrainId = @intCast(other);
+            if (elevation.supports(board, stand, id)) mask |= bit(id);
+        }
+    }
+    return mask;
+}
+
+fn bit(id: TerrainId) board_types.TerrainMask {
+    return @as(board_types.TerrainMask, 1) << @intCast(id);
+}
+
+/// R-025: the centre line touches a separating piece that is under neither model.
 fn terrainBetween(board: *const Board, a: Placed, b: Placed) bool {
     const line: Segment = .{ .a = a.circle.centre, .b = b.circle.centre };
     for (board.battlefield.terrain, 0..) |piece, index| {
         const id: TerrainId = @intCast(index);
         if (piece.size < separating_size_min) continue;
         if (!board.isPresent(id)) continue;
-        if (elevation.supports(board, a.standing, id)) continue;
-        if (elevation.supports(board, b.standing, id)) continue;
+        if ((a.underfoot | b.underfoot) & bit(id) != 0) continue;
         if (polygon.segmentTouches(piece.footprint, line)) return true;
     }
     return false;
@@ -123,22 +149,29 @@ fn joins(
     return false;
 }
 
-/// The platform or ramp on the far side of an Access Point of `owner`; null for the ground.
+/// The highest platform or ramp on the far side of an Access Point of `owner`; null for the
+/// ground.
 fn pieceBeyond(board: *const Board, owner: TerrainId, access: Segment) ?TerrainId {
     const terrain = board.battlefield.terrain;
     const middle: shapes.Point = .{
         .x = @divTrunc(access.a.x + access.b.x, 2),
         .y = @divTrunc(access.a.y + access.b.y, 2),
     };
+    var found: ?TerrainId = null;
+    var found_size: u8 = 0;
     for (terrain, 0..) |piece, index| {
         const id: TerrainId = @intCast(index);
         if (terrain_rules.sameGroup(terrain, owner, id)) continue;
         if (!terrain_rules.isStandable(piece)) continue;
         if (!board.isPresent(id)) continue;
         // The rounded middle of a slanted edge may sit 0.01 inch off it.
-        if (polygon.pointWithin(piece.footprint, middle, 1)) return id;
+        if (!polygon.pointWithin(piece.footprint, middle, 1)) continue;
+        const size = terrain_rules.effectiveSize(terrain, id);
+        if (found != null and size <= found_size) continue;
+        found = id;
+        found_size = size;
     }
-    return null;
+    return found;
 }
 
 fn sameLayer(board: *const Board, a: ?TerrainId, b: ?TerrainId) bool {

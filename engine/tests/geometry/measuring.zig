@@ -223,6 +223,31 @@ test "R-026 MID Engages only where the Access Point leads" {
     try expect(!engaged(&board, ramp_top, beside));
 }
 
+test "R-025 no surface under either base is terrain between them" {
+    var s = Scenario.init(5400, 3600);
+    _ = s.rectangle(.platform, 2, 0, 0, 1000, 1000);
+    _ = s.rectangle(.platform, 2, 1000, 0, 2000, 1000);
+    const left = zergling(&s, 1, 0, 930, 500);
+    // On the right platform and still over the left one.
+    const straddling = marine(&s, 2, 1, 1050, 500);
+    const board = s.board();
+    try expect(engaged(&board, left, straddling));
+    try expect(engaged(&board, straddling, left));
+}
+
+test "R-026 an Access Point of a stack leads to the highest piece under it" {
+    var s = Scenario.init(5400, 3600);
+    const bottom = s.rectangle(.platform, 1, 0, 0, 2000, 1000);
+    const middle = s.rectangleOn(bottom, .platform, 1, 0, 0, 1000, 1000);
+    const top = s.rectangleOn(middle, .platform, 1, 0, 0, 500, 1000);
+    s.accessPoint(top, .{ .x = 500, .y = 400 }, .{ .x = 500, .y = 600 });
+    const above = marine(&s, 1, 0, 437, 500);
+    const below = zergling(&s, 2, 1, 560, 500);
+    const board = s.board();
+    try expect(engaged(&board, above, below));
+    try expect(engaged(&board, below, above));
+}
+
 test "R-027 unconnected platforms of one level Engage" {
     var s = Scenario.init(5400, 3600);
     _ = s.rectangle(.platform, 3, 0, 0, 1000, 1000);

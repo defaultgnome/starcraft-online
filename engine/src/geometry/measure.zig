@@ -79,6 +79,10 @@ pub fn zoneOfInfluence(battlefield: *const Battlefield, edge: EntryEdge, depth_i
     const depth = @as(i32, depth_inches) * units_per_inch;
     const width = battlefield.width;
     const height = battlefield.height;
+    const along_x = edge.side == .top or edge.side == .bottom;
+    assert(to <= if (along_x) width else height);
+    assert(depth > 0);
+    assert(depth <= if (along_x) height else width);
     return .{ .box = switch (edge.side) {
         .top => box(from, 0, to, depth),
         .bottom => box(from, height - depth, to, height),
