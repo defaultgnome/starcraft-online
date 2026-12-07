@@ -194,3 +194,6 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   Dice that Surge and CRITICAL HIT moved go back to the Armour Pool, as many as the new DODGE
   takes, before the roll. The Reaction is offered even when every hit was moved. (since
   v2026_12)
+- R-089: May a Charge be declared that no roll could complete? → No: it is refused unless the
+  Leading Model could end Engaged with every declared target at Speed plus 6. Rules 8.7.7 would let
+  a player declare it and waste the Charge. (since v2026_12)
