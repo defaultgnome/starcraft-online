@@ -302,3 +302,6 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
 - R-131: A card Reaction says "That Unit gains" or reduces the Damage a Unit receives: which Unit
   may the answer name? → Only that one (the Unit making the roll or receiving the Damage), and
   the use counts against it (10.2). (since v2026_12)
+- R-133: Where do RESPAWNED Models go, and who chooses? → The engine: each goes in the first
+  legal spot in Base-to-Base contact, trying the Unit's Models in order. The player names none.
+  (since v2026_12)

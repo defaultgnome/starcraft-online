@@ -41,7 +41,7 @@ pub fn useWith(
     const top = view.decisionTop() orelse return .no_decision_pending;
     const player = top.player();
     // Nothing reads these yet: logged now, they could replay differently later.
-    if (used.option != 0 or used.path != null or used.discounts.len > 0) {
+    if (used.option != 0 or used.discounts.len > 0) {
         return .not_implemented;
     }
     const printed = switch (availability.of(view, player, used.unit, used.owner, used.ability)) {
@@ -51,6 +51,8 @@ pub fn useWith(
     if (turnRefusal(view, used.unit)) |refused| return refused;
     const written = lookup(used.ability);
     if (!written.implemented) return .ability_not_implemented;
+    // As above: a path nothing reads is not logged.
+    if (used.path != null and !written.takes_path) return .not_implemented;
     if (targetsRefusal(view, player, used.targets)) |refused| return refused;
     const used_card = switch (used.owner) {
         .card => |index| index,

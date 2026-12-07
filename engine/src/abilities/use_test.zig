@@ -180,7 +180,7 @@ test "a cost is paid with cards, the use is recorded, and once per Round" {
     try expectRefused(&table, .ability_used_up, again);
 }
 
-test "an option, path or discount no ability reads yet is refused" {
+test "an option, discount or path the ability does not take is refused" {
     var table: Table = undefined;
     try table.init();
     defer table.deinit();
@@ -479,14 +479,16 @@ test "usableAbilities lists what is written, in its Phase, unused" {
     const view = &table.state.public;
     const arena = table.exec.arena;
     const listed = try usable.usableAbilities(arena, view, tank);
-    try std.testing.expectEqual(2, listed.len);
+    // The list does not ask an ability's `check`, which refuses Go! Go! Go! for a tank.
+    try std.testing.expectEqual(3, listed.len);
     try std.testing.expectEqual(.coordinated_strike, listed[0].ability);
     try std.testing.expectEqual(.terran_tenacity, listed[1].ability);
+    try std.testing.expectEqual(.go_go_go, listed[2].ability);
     try table.turn(tank);
     const used = strike(tank, &.{.{ .unit = friend }});
     try std.testing.expectEqual(null, try use.handleUse(&table.exec, used));
     const left = try usable.usableAbilities(arena, view, tank);
-    try std.testing.expectEqual(1, left.len);
+    try std.testing.expectEqual(2, left.len);
     try std.testing.expectEqual(.terran_tenacity, left[0].ability);
 }
 

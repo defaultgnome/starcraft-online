@@ -72,6 +72,12 @@ pub const Ability = struct {
     aura: bool = false,
     /// A variable cost: the resources this use pays. Null is the printed cost.
     cost: ?*const fn (reader: *const Reader, use: Use) u8 = null,
+    /// An Active Ability aimed at what cannot be tried out (a point, a path, several things):
+    /// it is listed as usable without asking `check`, which otherwise must accept no target or
+    /// one Unit, Marker or card.
+    open_aim: bool = false,
+    /// It reads `Use.path`; a command giving one to any other ability is refused.
+    takes_path: bool = false,
     /// Called when an `ability_input` Decision the ability pushed is answered.
     resume_input: ?*const fn (
         ctx: *Ctx,
