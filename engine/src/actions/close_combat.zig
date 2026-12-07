@@ -6,6 +6,8 @@
 
 const std = @import("std");
 const assert = std.debug.assert;
+const abilities = @import("../abilities.zig");
+const first_weapon = @import("../attack/first_weapon.zig");
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const loadout = @import("../rules/loadout.zig");
@@ -132,6 +134,11 @@ fn declare(exec: *Exec, unit: ids.UnitId, weapon: u8, pools: []const Split) Exec
     const carried = loadoutOf(exec, unit);
     assert(weapon < carried.count);
     const name = carried.weapons[weapon].weapon.name;
+    const targets = try exec.arena.alloc(ids.UnitId, pools.len);
+    for (pools, targets) |pool, *target| target.* = pool.target;
+    const reader = readerOf(exec);
+    const slot = &carried.weapons[weapon];
+    const spent = try first_weapon.of(abilities.ability, &reader, unit, slot, targets);
     const spec: sequence.AttackSpec = .{
         .attacker = unit,
         .weapon = name,
@@ -141,6 +148,7 @@ fn declare(exec: *Exec, unit: ids.UnitId, weapon: u8, pools: []const Split) Exec
         .long_range_models = 0,
         .pools_for = pools[1..],
         .casualty_rule = .engaged,
+        .keywords = spent.keywords,
     };
     try sequence.start(exec, spec);
     try exec.emit(.{ .attack_declared = .{
@@ -149,7 +157,7 @@ fn declare(exec: *Exec, unit: ids.UnitId, weapon: u8, pools: []const Split) Exec
         .target = spec.target,
         .spotter = null,
     } });
-    const reader = readerOf(exec);
+    try spent.apply(exec);
     if (try sequence.isInstant(&reader, spec)) return;
     try reactions.offer(exec, .{ .attack_declared = .{
         .unit = unit,
@@ -176,8 +184,9 @@ fn declareAttackers(
     const engaged = try engagedEnemies(exec, resolution.unit);
     const order = try preference(exec, resolution, engaged);
     const carried = loadoutOf(exec, resolution.unit);
+    const sieged = readerOf(exec).unit(resolution.unit).statuses.siege_mode;
     // A chosen weapon lost with its Specialist: each Model falls back on its first.
-    const chosen = carried.slotNamed(resolution.weapon) orelse 0;
+    const chosen = chosenSlot(&carried, resolution.weapon, sieged);
     assert(chosen < carried.count);
     var batches: std.ArrayList(CloseCombatResolution.Batch) = .empty;
     // The chosen weapon's Batch first, then the others by slot.
@@ -191,6 +200,18 @@ fn declareAttackers(
         try batches.append(exec.arena, .{ .weapon = name, .pools = pools });
     }
     return batches.items;
+}
+
+/// The named weapon where the Unit may strike with it, else its first that it may. One it may
+/// strike with must exist.
+fn chosenSlot(carried: *const loadout.Loadout, name: []const u8, sieged: bool) u8 {
+    if (carried.slotNamed(name)) |slot| {
+        if (usable(&carried.weapons[slot], sieged)) return slot;
+    }
+    for (carried.weapons[0..carried.count], 0..) |*slot, index| {
+        if (slot.carriers != 0 and usable(slot, sieged)) return @intCast(index);
+    }
+    unreachable;
 }
 
 /// The Models that strike with this slot.

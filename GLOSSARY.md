@@ -413,6 +413,11 @@ _Avoid_: deploy variant (in player-facing text), drop
 What a Reaction changes about the one attack waiting on it. Zig: `Ctx.AttackModifiers`.
 _Avoid_: attack buff
 
+**Targeting Grant**:
+A keyword a Reaction would give a weapon that changes what it may be aimed at. Zig:
+`Question.targeting_grant`.
+_Avoid_: preview keyword
+
 **Borrowed Action**:
 One action a Unit performs through another's ability without being activated (Khassar de
 Templari).

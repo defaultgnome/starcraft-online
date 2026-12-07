@@ -80,6 +80,8 @@ pub const Effect = struct {
         /// Null is weapons of either Phase.
         phase: ?WeaponPhase = null,
         change: Change,
+        /// For the next weapon used only.
+        first_only: bool = false,
     };
 
     pub const Change = struct {
