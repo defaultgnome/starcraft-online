@@ -23,6 +23,8 @@ const suppression_shells_debuff = 3;
 /// In 1/100 inch.
 const anti_armour_missile_range = 1200;
 const field_repair_heal = 2;
+/// In 1/100 inch.
+const go_go_go_distance = 200;
 /// How near Medics must be for Medpack and Life Support, in 1/100 inch.
 const medic_distance = 400;
 /// In 1/100 inch.
@@ -57,8 +59,11 @@ pub const field_repair: Ability = .{
     .check = fieldRepairCheck,
     .resolve = fieldRepairResolve,
 };
-/// Not written: its Move needs `UseAbility.path`, which `use.zig` still refuses.
-pub const go_go_go = Ability.todo(.active);
+pub const go_go_go: Ability = .{
+    .kind = .active,
+    .check = goGoGoCheck,
+    .resolve = goGoGoResolve,
+};
 pub const heavy_plating: Ability = .{ .kind = .passive, .answer = heavyPlatingAnswer };
 pub const kinetic_foam: Ability = .{ .kind = .passive };
 pub const laser_targeting_systems: Ability = .{ .kind = .passive };
@@ -179,6 +184,17 @@ fn antiArmourMissileResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
 
 fn noTargetsCheck(_: *const Reader, use: abilities.Use) ?Rejection {
     return if (use.targets.len == 0) null else .target_illegal;
+}
+
+/// The Move itself is judged as it is made: a refused one refuses the command.
+fn goGoGoCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
+    if (!reader.hasTag(use.acting_unit.?, .biological)) return .target_illegal;
+    if (use.path == null) return .end_illegal;
+    return noTargetsCheck(reader, use);
+}
+
+fn goGoGoResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+    _ = try ctx.performMove(use.acting_unit.?, use.path.?, go_go_go_distance);
 }
 
 fn fieldRepairCheck(reader: *const Reader, use: abilities.Use) ?Rejection {

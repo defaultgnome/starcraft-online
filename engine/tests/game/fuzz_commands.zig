@@ -301,13 +301,24 @@ pub const Guess = struct {
         const usable = try engine.query.usableAbilities(guess.arena, guess.view, unit);
         if (usable.len == 0) return .end_activation;
         const chosen = guess.pick(engine.query.AbilityOption, usable);
+        // Only for these, so that other games guess as they did.
+        const moves = chosen.ability == .go_go_go or chosen.ability == .leg_enhancements;
+        const way: ?engine.LeaderPath = if (moves) try guess.shortMove(unit) else null;
         return .{ .use_ability = .{
+            .path = way,
             .unit = unit,
             .owner = chosen.owner,
             .ability = chosen.ability,
             .targets = try guess.targets(),
             .payment = try guess.payment(),
         } };
+    }
+
+    /// Of at most the 2 inches an ability's Move gives.
+    fn shortMove(guess: *const Guess, id: UnitId) !engine.LeaderPath {
+        const start = guess.view.findUnit(id).?.models[0].position;
+        const goal = guess.enemyPosition(guess.view.findUnit(id).?.owner) orelse guess.anywhere();
+        return .{ .to = guess.towards(start, goal, guess.random.intRangeAtMost(i32, 50, 200)) };
     }
 
     fn reaction(guess: *const Guess, player: engine.PlayerId, trigger: engine.Trigger) !Command {

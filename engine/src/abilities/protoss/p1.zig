@@ -19,6 +19,7 @@ const WeaponPhase = @import("../../effect.zig").WeaponPhase;
 const farsight_distance = 1200;
 const for_the_ancients_distance = 800;
 const fury_unyielding_distance = 300;
+const leg_enhancements_distance = 200;
 
 pub const daeuhl: Ability = .{
     .kind = .reaction,
@@ -35,8 +36,11 @@ pub const farsight: Ability = .{
 pub const for_the_ancients: Ability = .{ .kind = .passive, .answer = forTheAncientsAnswer };
 pub const fury_of_the_nerazim: Ability = .{ .kind = .passive, .answer = furyOfTheNerazimAnswer };
 pub const fury_unyielding: Ability = .{ .kind = .passive, .answer = furyUnyieldingAnswer };
-// Needs the Move's path in the command, which `use.zig` still refuses.
-pub const leg_enhancements = Ability.todo(.active);
+pub const leg_enhancements: Ability = .{
+    .kind = .active,
+    .check = legEnhancementsCheck,
+    .resolve = legEnhancementsResolve,
+};
 pub const precognition: Ability = .{ .kind = .passive, .answer = precognitionAnswer };
 pub const sentenced_to_death: Ability = .{
     .kind = .active,
@@ -95,6 +99,16 @@ fn farsightAnswer(_: *const Reader, holder: abilities.Holder, question: *Questio
     if (holder != .effect or question.* != .evade_granted) return;
     if (question.evade_granted.defender != holder.effect.unit) return;
     question.evade_granted.granted = true;
+}
+
+/// The Move itself is judged as it is made: a refused one refuses the command.
+fn legEnhancementsCheck(_: *const Reader, use: abilities.Use) ?Rejection {
+    if (use.targets.len != 0) return .target_illegal;
+    return if (use.path == null) .end_illegal else null;
+}
+
+fn legEnhancementsResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+    _ = try ctx.performMove(use.acting_unit.?, use.path.?, leg_enhancements_distance);
 }
 
 fn precognitionAnswer(_: *const Reader, holder: abilities.Holder, question: *Question) void {

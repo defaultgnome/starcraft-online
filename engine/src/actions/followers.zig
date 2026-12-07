@@ -4,6 +4,7 @@
 const std = @import("std");
 const assert = std.debug.assert;
 const abilities = @import("../abilities.zig");
+const artefact_hunt = @import("../missions/artefact_hunt.zig");
 const casualties = @import("../attack/casualties.zig");
 const characteristics = @import("../rules/characteristics.zig");
 const content = @import("../content.zig");
@@ -17,6 +18,7 @@ const Exec = @import("../exec.zig").Exec;
 const Reader = @import("../abilities/reader.zig").Reader;
 const GameView = @import("../game_view.zig").GameView;
 const Rejection = @import("../rejection.zig").Rejection;
+const Token = @import("../token.zig").Token;
 const Model = @import("../unit.zig").Model;
 const Unit = @import("../unit.zig").Unit;
 const place_followers = geometry.place_followers;
@@ -51,6 +53,9 @@ pub const Staged = struct {
     removable: geometry.TerrainMask = 0,
     /// A Move or Run leaves the Unit BURROWED (Tunneling Claws).
     keeps_burrowed: bool = false,
+    /// The Unit is set down, not moved: only where it ends counts, and a carried Artefact is
+    /// dropped first.
+    set_directly: bool = false,
 
     pub fn start(staged: *const Staged) Point {
         return staged.unit.models[staged.leader].position;
@@ -104,6 +109,45 @@ pub fn stageRuled(
     view.* = exec.view().*;
     var unit = view.findUnit(id).?.*;
     unit.statuses.burrowed = false;
+    return stageOn(exec, view, unit, leader, entry, rules);
+}
+
+/// For a Unit set down rather than moved (PLACE): Gap Clearance and access points do not apply,
+/// nothing is crushed and BURROWED stays. `without` is a token it is set on, which is to go.
+pub fn stageSet(
+    exec: *Exec,
+    id: ids.UnitId,
+    leader: ids.ModelIndex,
+    without: ?u16,
+) Exec.Error!Staged {
+    const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
+    var rules = rulesOf(&reader, id);
+    rules.movement.gap_clearance = 0;
+    rules.movement.ignores_access_points = true;
+    rules.movement.removes_size_max = null;
+    rules.movement.keeps_burrowed = true;
+    const view = try exec.arena.create(GameView);
+    view.* = exec.view().*;
+    var tokens: std.ArrayList(Token) = .empty;
+    for (view.tokens) |token| {
+        if (token.id != without) try tokens.append(exec.arena, token);
+    }
+    view.tokens = tokens.items;
+    var staged = try stageOn(exec, view, view.findUnit(id).?.*, leader, null, rules);
+    staged.set_directly = true;
+    return staged;
+}
+
+/// `view` is the arena's own copy; `staging` is the Unit as it is repositioned.
+fn stageOn(
+    exec: *Exec,
+    view: *GameView,
+    staging: Unit,
+    leader: ids.ModelIndex,
+    entry: ?Entry,
+    rules: Rules,
+) Exec.Error!Staged {
+    var unit = staging;
     if (entry) |deploy| {
         unit.statuses.hidden = false;
         // Only a first arrival: a Unit back from Reserves keeps its Models, and a lost Shield.
@@ -146,6 +190,9 @@ pub fn placeAll(exec: *Exec, staged: *const Staged, request: Request) Exec.Error
     if (staged.deploying) {
         try emitDeploy(exec, staged, request.path, spots);
     } else {
+        if (staged.set_directly) {
+            try artefact_hunt.drop(exec, staged.unit.id, staged.start());
+        }
         try emitMove(exec, staged, request.path, spots);
     }
     // The other Actions' callers say when their move has ended.
@@ -310,15 +357,17 @@ fn emitMove(
 ) Exec.Error!void {
     const id = staged.unit.id;
     if (!staged.keeps_burrowed) try statuses.remove(exec, id, .burrowed);
-    try emitLeader(exec, staged, path);
+    // A Model set down passes over nothing.
+    const travelled = if (staged.set_directly) path[path.len - 1 ..] else path;
+    try emitLeader(exec, staged, travelled);
     var in_coherency = true;
     for (spots) |spot| {
         const to = spot.at orelse continue;
         if (!spot.in_coherency) in_coherency = false;
         try exec.emit(.{ .model_moved = .{ .unit = id, .model = spot.model, .to = to } });
     }
-    try removeGrass(exec, staged, path, spots);
-    try removeCrushed(exec, staged, path, spots);
+    try removeGrass(exec, staged, travelled, spots);
+    try removeCrushed(exec, staged, travelled, spots);
     var lost: [geometry.limits.unit_model_count_max]ids.ModelIndex = undefined;
     var lost_count: usize = 0;
     for (spots) |spot| {
