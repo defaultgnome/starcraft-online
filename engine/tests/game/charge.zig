@@ -1,1 +1,222 @@
-//! Game tests: the Charge Action.
+//! Game tests: the Charge Action, from `declare_charge` to the end of the move through `step`.
+
+const std = @import("std");
+const engine = @import("engine");
+const GameScenario = @import("../game_scenario.zig").GameScenario;
+const expect = std.testing.expect;
+const expectEqual = std.testing.expectEqual;
+const Point = engine.geometry.Point;
+const Rejection = engine.Rejection;
+
+const table: engine.Battlefield = .{ .width = 5400, .height = 3600, .terrain = &.{} };
+
+/// The Base radius of Roaches and Marauders.
+const radius = 63;
+/// Where the charging Leading Model stands.
+const start: Point = .{ .x = 1000, .y = 1000 };
+
+const Fight = struct {
+    roaches: engine.UnitId,
+    marauders: engine.UnitId,
+};
+
+/// Two Roaches (Speed 4) of player 0 facing one Marauder whose Base is `gap` away, in
+/// player 0's turn of the Assault Phase.
+fn begin(scenario: *GameScenario, gap: i32) !Fight {
+    try scenario.phase(1, .assault);
+    const roaches = try scenario.unit(0, .roach, 2, &.{});
+    const marauders = try scenario.unit(1, .marauder, 1, &.{});
+    try scenario.place(roaches, &.{ start, .{ .x = start.x - 140, .y = start.y } });
+    const x = start.x + 2 * radius + gap;
+    try scenario.place(marauders, &.{.{ .x = x, .y = start.y }});
+    try scenario.decide(.{ .activation = .{ .player = 0 } });
+    return .{ .roaches = roaches, .marauders = marauders };
+}
+
+fn declare(
+    scenario: *GameScenario,
+    unit: engine.UnitId,
+    targets: []const engine.UnitId,
+) !engine.StepResult {
+    return scenario.command(0, .{ .declare_charge = .{ .unit = unit, .targets = targets } });
+}
+
+fn leaderOf(scenario: *const GameScenario, unit: engine.UnitId) Point {
+    return scenario.state.public.findUnit(unit).?.models[0].position;
+}
+
+fn engaged(scenario: *GameScenario, unit: engine.UnitId) bool {
+    return scenario.reader().engaged(unit);
+}
+
+test "R-049 a declared Charge rolls a D6 onto Speed and asks the charger for the move" {
+    var scenario = GameScenario.init(table);
+    defer scenario.deinit();
+    // Engagement Range is 1": 6.5" of travel is needed.
+    const fight = try begin(&scenario, 750);
+    try scenario.forceDice(&.{3});
+    const events = (try declare(&scenario, fight.roaches, &.{fight.marauders})).accepted;
+
+    try expectEqual(fight.roaches, events[0].unit_activated.unit);
+    try expectEqual(fight.marauders, events[2].charge_declared.targets[0]);
+    const asked = scenario.state.public.decisionTop().?.charge_move;
+    try expectEqual(0, asked.player);
+    try expectEqual(fight.roaches, asked.unit);
+    try expectEqual(700, asked.distance);
+}
+
+test "R-050 a Charge whose roll falls short fails: the Unit stays and its Activation ends" {
+    var scenario = GameScenario.init(table);
+    defer scenario.deinit();
+    const fight = try begin(&scenario, 750);
+    try scenario.forceDice(&.{2});
+    const events = (try declare(&scenario, fight.roaches, &.{fight.marauders})).accepted;
+
+    var failed = false;
+    for (events) |event| {
+        if (event == .charge_failed) failed = true;
+    }
+    try expect(failed);
+    try expectEqual(start, leaderOf(&scenario, fight.roaches));
+    try expectEqual(.assault, scenario.state.public.findUnit(fight.roaches).?.activated_in.?);
+    try expectEqual(1, scenario.state.public.decisions.len);
+    try expectEqual(1, scenario.state.public.decisionTop().?.activation.player);
+    try expectEqual(0, scenario.state.resolving.len);
+}
+
+test "charge_move takes the Leading Model into Engagement and brings the Followers" {
+    var scenario = GameScenario.init(table);
+    defer scenario.deinit();
+    const fight = try begin(&scenario, 750);
+    try scenario.forceDice(&.{3});
+    _ = try declare(&scenario, fight.roaches, &.{fight.marauders});
+    const to: Point = .{ .x = start.x + 700, .y = start.y };
+    _ = (try scenario.command(0, .{ .charge_move = .{ .to = to } })).accepted;
+
+    try expectEqual(to, leaderOf(&scenario, fight.roaches));
+    try expect(engaged(&scenario, fight.roaches));
+    const follower = scenario.state.public.findUnit(fight.roaches).?.models[1].position;
+    try expect(follower.x > start.x);
+    try expectEqual(.assault, scenario.state.public.findUnit(fight.roaches).?.activated_in.?);
+    try expectEqual(0, scenario.state.resolving.len);
+}
+
+test "charge_move is refused beyond the rolled distance, short of a target or off the table" {
+    var scenario = GameScenario.init(table);
+    defer scenario.deinit();
+    const fight = try begin(&scenario, 750);
+    try scenario.forceDice(&.{3});
+    _ = try declare(&scenario, fight.roaches, &.{fight.marauders});
+    const cases = [_]struct { to: Point, why: Rejection }{
+        .{ .to = .{ .x = start.x + 701, .y = start.y }, .why = .path_too_long },
+        .{ .to = .{ .x = start.x + 600, .y = start.y }, .why = .end_illegal },
+        .{ .to = .{ .x = -5, .y = start.y }, .why = .end_illegal },
+    };
+    for (cases) |case| {
+        const result = try scenario.command(0, .{ .charge_move = .{ .to = case.to } });
+        try expectEqual(case.why, result.rejected);
+    }
+    try expectEqual(700, scenario.state.public.decisionTop().?.charge_move.distance);
+}
+
+test "charge_move may not end within Engagement Range of an undeclared enemy" {
+    var scenario = GameScenario.init(table);
+    defer scenario.deinit();
+    const fight = try begin(&scenario, 750);
+    const bystander = try scenario.unit(1, .marauder, 1, &.{});
+    try scenario.place(bystander, &.{.{ .x = start.x + 700, .y = start.y + 200 }});
+    try scenario.forceDice(&.{3});
+    _ = try declare(&scenario, fight.roaches, &.{fight.marauders});
+    const to: Point = .{ .x = start.x + 700, .y = start.y };
+    const result = try scenario.command(0, .{ .charge_move = .{ .to = to } });
+    try expectEqual(Rejection.end_illegal, result.rejected);
+}
+
+test "a timeout at charge_move makes the engine's own Charge move" {
+    var scenario = GameScenario.init(table);
+    defer scenario.deinit();
+    const fight = try begin(&scenario, 750);
+    try scenario.forceDice(&.{3});
+    _ = try declare(&scenario, fight.roaches, &.{fight.marauders});
+    _ = (try scenario.command(0, .timeout)).accepted;
+
+    try expect(engaged(&scenario, fight.roaches));
+    try expectEqual(1, scenario.state.public.decisions.len);
+    try expectEqual(0, scenario.state.resolving.len);
+}
+
+test "a multi-Charge needs the Leading Model Engaged with every target" {
+    var scenario = GameScenario.init(table);
+    defer scenario.deinit();
+    const fight = try begin(&scenario, 500);
+    const second = try scenario.unit(1, .marauder, 1, &.{});
+    try scenario.place(second, &.{.{ .x = start.x + 626, .y = start.y + 250 }});
+    try scenario.forceDice(&.{6});
+    _ = (try declare(&scenario, fight.roaches, &.{ fight.marauders, second })).accepted;
+    const one_only: Point = .{ .x = start.x + 500, .y = start.y - 100 };
+    const short = try scenario.command(0, .{ .charge_move = .{ .to = one_only } });
+    try expectEqual(Rejection.end_illegal, short.rejected);
+    const both: Point = .{ .x = start.x + 500, .y = start.y + 125 };
+    _ = (try scenario.command(0, .{ .charge_move = .{ .to = both } })).accepted;
+    try expect(engaged(&scenario, second));
+    try expect(engaged(&scenario, fight.marauders));
+}
+
+test "a Charge against a target out of reach even on a 6 is refused" {
+    var scenario = GameScenario.init(table);
+    defer scenario.deinit();
+    // Speed 4 + 6 and 1" of Engagement Range reach 11".
+    const fight = try begin(&scenario, 1150);
+    const result = try declare(&scenario, fight.roaches, &.{fight.marauders});
+    try expectEqual(Rejection.charge_targets_illegal, result.rejected);
+}
+
+test "a Charge names enemy ground Units on the battlefield, each once" {
+    var scenario = GameScenario.init(table);
+    defer scenario.deinit();
+    const fight = try begin(&scenario, 500);
+    const flier = try scenario.unit(1, .raven, 1, &.{});
+    try scenario.place(flier, &.{.{ .x = start.x, .y = start.y + 500 }});
+    const reserves = try scenario.unit(1, .marauder, 1, &.{});
+    const cases = [_][]const engine.UnitId{
+        &.{},
+        &.{flier},
+        &.{reserves},
+        &.{fight.roaches},
+        &.{99},
+        &.{ fight.marauders, fight.marauders },
+    };
+    for (cases) |targets| {
+        const result = try declare(&scenario, fight.roaches, targets);
+        try expectEqual(Rejection.charge_targets_illegal, result.rejected);
+    }
+}
+
+test "a Flying Unit cannot Charge" {
+    var scenario = GameScenario.init(table);
+    defer scenario.deinit();
+    const fight = try begin(&scenario, 500);
+    const flier = try scenario.unit(0, .raven, 1, &.{});
+    try scenario.place(flier, &.{.{ .x = start.x, .y = start.y + 500 }});
+    const result = try declare(&scenario, flier, &.{fight.marauders});
+    try expectEqual(Rejection.not_eligible_now, result.rejected);
+}
+
+test "an Engaged Unit cannot Charge" {
+    var scenario = GameScenario.init(table);
+    defer scenario.deinit();
+    const fight = try begin(&scenario, 50);
+    const result = try declare(&scenario, fight.roaches, &.{fight.marauders});
+    try expectEqual(Rejection.unit_engaged, result.rejected);
+}
+
+test "chargeTargets leaves out Units no roll could reach" {
+    var scenario = GameScenario.init(table);
+    defer scenario.deinit();
+    const fight = try begin(&scenario, 1050);
+    const far = try scenario.unit(1, .marauder, 1, &.{});
+    try scenario.place(far, &.{.{ .x = start.x + 2500, .y = start.y }});
+    const arena = scenario.arena.allocator();
+    const found = try engine.query.chargeTargets(arena, &scenario.state.public, fight.roaches);
+    try std.testing.expectEqualSlices(engine.UnitId, &.{fight.marauders}, found);
+}
