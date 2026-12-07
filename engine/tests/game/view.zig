@@ -115,6 +115,23 @@ test "every viewer who applies a deployment equals the redacted state after it" 
     }
 }
 
+test "a Summoned Unit takes nothing off the opponent's count of hidden Reserves" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    var summoned = units[2];
+    summoned.id = 4;
+    summoned.summoned_by = 3;
+    const event: engine.Event = .{ .unit_deployed = summoned };
+    var full = closed;
+    try engine.apply(allocator, &full, event);
+    for (viewers) |viewer| {
+        var seen = try redact(allocator, closed, viewer);
+        try engine.apply(allocator, &seen, event);
+        try testing.expectEqualDeep(try redact(allocator, full, viewer), seen);
+    }
+}
+
 test "every viewer who applies a game's end sees what the server then shows" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
@@ -147,6 +164,23 @@ test "only a revealing event may name a hidden Unit" {
     var open = closed;
     open.roster = .open;
     try testing.expect(!namesHidden(&open, .{ .unit_activated = .{ .unit = 2 } }));
+}
+
+test "the events and the Decision of abilities name no hidden Unit unnoticed" {
+    const named = [_]engine.Event{
+        .{ .model_returned = .{ .unit = 2, .model = marine_models[0] } },
+        .{ .unit_removed = .{ .unit = 2 } },
+        .{ .next_activation_set = .{ .unit = 2 } },
+        .{ .decision_pushed = .{ .ability_input = .{
+            .player = 1,
+            .owner = .{ .unit = 2 },
+            .ability = .stimpack,
+            .kind = .generic,
+        } } },
+    };
+    for (named) |event| try testing.expect(namesHidden(&closed, event));
+    try testing.expect(!namesHidden(&closed, .{ .next_activation_set = .{ .unit = null } }));
+    try testing.expect(!namesHidden(&closed, .{ .card_readied = .{ .player = 1, .card = 0 } }));
 }
 
 test "view redacts the State for one player" {

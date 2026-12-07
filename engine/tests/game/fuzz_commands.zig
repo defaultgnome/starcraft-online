@@ -42,6 +42,8 @@ pub const Guess = struct {
             },
             .charge_move => |move| guess.chargeMove(move.unit, move.distance),
             .casualties => |casualties| guess.removal(casualties),
+            // Nothing pushes it yet.
+            .ability_input => .timeout,
         };
     }
 

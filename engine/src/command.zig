@@ -6,6 +6,7 @@ const ids = @import("ids.zig");
 const geometry = @import("geometry.zig");
 const Event = @import("event.zig").Event;
 const CardIndex = @import("player.zig").CardIndex;
+const EdgeRef = @import("player.zig").EdgeRef;
 
 /// What an ability is aimed at.
 pub const Target = union(enum) {
@@ -13,6 +14,47 @@ pub const Target = union(enum) {
     model: Event.ModelRef,
     point: geometry.Point,
     marker: u8,
+    /// A card of the user's.
+    card: CardIndex,
+    token: u16,
+    edge: EdgeRef,
+};
+
+/// Something named to lower an ability's cost.
+pub const Discount = union(enum) {
+    card: CardIndex,
+    /// A friendly Model removed to pay (Consume).
+    consume: Event.ModelRef,
+};
+
+/// How a Unit arrives from Reserves. `enabler` is whose card prints the ability that allows it.
+pub const DeployVia = union(enum) {
+    entry_edge,
+    table_edge: TableEdge,
+    /// PLACE from a Unit.
+    place_from: FromUnit,
+    place_from_entry_edge: Enabled,
+    /// A Unit serves as the Entry Edge.
+    entry_unit: FromUnit,
+    faction_indicator: Indicator,
+
+    pub const TableEdge = struct {
+        edge: EdgeRef,
+        enabler: AbilityOwner,
+    };
+
+    pub const FromUnit = struct {
+        unit: ids.UnitId,
+        enabler: AbilityOwner,
+    };
+
+    pub const Enabled = struct {
+        enabler: AbilityOwner,
+    };
+
+    pub const Indicator = struct {
+        token: u16,
+    };
 };
 
 /// Whose card prints the ability being used.
@@ -57,6 +99,14 @@ pub const Command = union(enum) {
     mission_action: MissionAction,
     /// Either player, at any time.
     concede,
+    /// The answer to an `ability_input` Decision.
+    ability_input: AbilityInput,
+
+    pub const AbilityInput = struct {
+        targets: []const Target = &.{},
+        path: ?LeaderPath = null,
+        decline: bool = false,
+    };
 
     pub const UnitOnly = struct {
         unit: ids.UnitId,
@@ -72,6 +122,8 @@ pub const Command = union(enum) {
         from: ?geometry.Point = null,
         /// By follower order; empty places them automatically (R-001).
         followers: []const geometry.Point = &.{},
+        /// Deploy only.
+        via: DeployVia = .entry_edge,
     };
 
     pub const Attack = struct {
@@ -112,18 +164,27 @@ pub const Command = union(enum) {
         targets: []const Target,
         /// Cards exhausted to pay the cost.
         payment: []const CardIndex,
+        /// Which of a modal ability's choices.
+        option: u8 = 0,
+        path: ?LeaderPath = null,
+        discounts: []const Discount = &.{},
     };
 
     pub const DeclareCharge = struct {
         unit: ids.UnitId,
         targets: []const ids.UnitId,
         leader: ids.ModelIndex = 0,
+        /// The charger's nominated Model for each target.
+        nominated: []const ids.ModelIndex = &.{},
     };
 
     pub const ChargeMove = struct {
         to: geometry.Point,
         waypoints: []const geometry.Point = &.{},
         followers: []const geometry.Point = &.{},
+        /// IMPACT dice for each declared target. Not `u8`: std.json writes a `[]const u8` as a
+        /// string.
+        impact: []const u16 = &.{},
     };
 
     pub const RemoveCasualties = struct {

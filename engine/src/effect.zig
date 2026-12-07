@@ -6,6 +6,7 @@ const ids = @import("ids.zig");
 
 const Weapon = @import("content.zig").Weapon;
 pub const WeaponKeyword = @typeInfo(@FieldType(Weapon, "keywords")).pointer.child;
+pub const WeaponPhase = @FieldType(Weapon, "phase");
 
 /// Hard limit: effects on one Unit. The same source replaces, so only a bug piles up this many.
 pub const effects_per_unit_max = 32;
@@ -30,7 +31,16 @@ pub const Effect = struct {
     kind: Kind,
     expires: Expiry = .end_of_round,
 
-    pub const Expiry = enum { end_of_round, end_of_phase, end_of_activation, stay_in_play };
+    pub const Expiry = enum {
+        end_of_round,
+        end_of_phase,
+        end_of_activation,
+        stay_in_play,
+        end_of_attack,
+        end_of_game,
+        /// Until its Unit next declares an action.
+        until_action,
+    };
 
     pub const Kind = union(enum) {
         /// Keywords: the highest of each applies (R-046).
@@ -45,6 +55,11 @@ pub const Effect = struct {
         tough: u8,
         /// DODGE (X) on the Unit carrying it.
         dodge: u8,
+        /// A Status the Unit has while it carries this.
+        status_grant: StatusKind,
+        /// BUFF and DEBUFF on weapons rather than on the Unit.
+        weapon_buff: WeaponChange,
+        weapon_debuff: WeaponChange,
     };
 
     pub const Characteristic = enum {
@@ -56,6 +71,15 @@ pub const Effect = struct {
         damage,
         size,
         hit_points,
+        range,
+    };
+
+    pub const WeaponChange = struct {
+        /// The weapon's printed name; null is every weapon.
+        weapon: ?[]const u8,
+        /// Null is weapons of either Phase.
+        phase: ?WeaponPhase = null,
+        change: Change,
     };
 
     pub const Change = struct {
@@ -72,5 +96,9 @@ pub const Effect = struct {
         /// The weapon's printed name; null grants it to every weapon.
         weapon: ?[]const u8,
         keyword: WeaponKeyword,
+        /// Null is weapons of either Phase.
+        phase: ?WeaponPhase = null,
+        /// For the next weapon used only.
+        first_only: bool = false,
     };
 };

@@ -57,6 +57,7 @@ pub fn legalActions(view: *const GameView, unit_id: ids.UnitId) []const action.A
             }
         },
         .reaction_window, .choice, .draft_pick, .charge_move, .casualties => return &.{},
+        .ability_input => return &.{},
     }
     // In the Movement Phase a Unit in Reserves only Deploys, and no other Unit does.
     if (view.phase == .movement) {

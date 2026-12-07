@@ -291,6 +291,10 @@ fn message(err: RunError) []const u8 {
         error.PathEmpty => "A move needs a path.",
         error.InvalidToken => "A token's size is not valid.",
         error.DuplicateToken => "Two tokens have the same id.",
+        error.UnitDestroyed => "That Unit is destroyed.",
+        error.InvalidEdge => "That is not a stretch of table edge.",
+        error.EdgesFull => "No more table edge can be denied.",
+        error.UnitIdReused => "That Unit id has been used.",
         error.OutOfMemory => "The engine ran out of memory.",
     };
 }

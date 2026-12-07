@@ -26,7 +26,15 @@ pub const AbilityOption = struct {
 };
 
 pub const Error = scene.Error ||
-    error{ PlayerOutOfRange, UnknownWeapon, RoundOutOfRange, OutsideBattlefield };
+    error{
+        PlayerOutOfRange,
+        UnknownWeapon,
+        RoundOutOfRange,
+        OutsideBattlefield,
+        CardOutOfRange,
+        TokenNotFound,
+        InvalidEdge,
+    };
 
 /// The Active Abilities `unit` could use in this Phase: written, not used up and affordable.
 /// Targets and whose turn it is are not looked at. A Unit in Reserves has none.
@@ -204,10 +212,16 @@ fn checkTrigger(view: *const GameView, trigger: Trigger) Error!void {
         .model_destroyed => |model| {
             if (!scene.onBattlefield(&view.map, model.position)) return error.OutsideBattlefield;
         },
-        .round_started, .round_ending => |started| {
-            if (started.round < 1) return error.RoundOutOfRange;
-            if (started.round > game_view.round_count_max) return error.RoundOutOfRange;
+        .attack_resolved => |attack| {
+            const unit = view.findUnit(attack.unit).?;
+            const profile = content.unitProfile(view.rules_version, unit.profile);
+            if (!loadout.prints(profile, attack.weapon)) return error.UnknownWeapon;
         },
+        .round_started, .round_ending => |started| try checkRound(started.round),
+        .phase_ending => |ending| try checkRound(ending.round),
+        .ability_resolved, .ability_cost => |used| try checkSeat(used.player),
+        .supply_reduced => |reduced| try checkSeat(reduced.owner),
+        .entered_battlefield => |entered| try checkEntry(view, entered),
         // Nothing but Units, and amounts and kinds that any value of is meaningful.
         .unspecified,
         .charge_declared,
@@ -218,6 +232,46 @@ fn checkTrigger(view: *const GameView, trigger: Trigger) Error!void {
         .unit_deployed,
         .hidden_lost,
         .action_resolved,
+        .activation_started,
+        .activation_ending,
+        .action_started,
+        .debuff_received,
+        .charge_rolled,
+        .evade_roll,
+        .place_resolved,
+        .move_ended,
         => {},
     }
+}
+
+fn checkSeat(player: ids.PlayerId) Error!void {
+    if (player >= ids.player_count) return error.PlayerOutOfRange;
+}
+
+/// The Units of `entered` are already known to be in the view.
+fn checkEntry(view: *const GameView, entered: Trigger.Entered) Error!void {
+    const enabler: ?AbilityOwner = switch (entered.via) {
+        .entry_edge => null,
+        .table_edge => |via| blk: {
+            if (!via.edge.fits(&view.map)) return error.InvalidEdge;
+            break :blk via.enabler;
+        },
+        .place_from, .entry_unit => |via| via.enabler,
+        .place_from_entry_edge => |via| via.enabler,
+        .faction_indicator => |via| for (view.tokens) |token| {
+            if (token.id == via.token) break null;
+        } else return error.TokenNotFound,
+    };
+    const owner = view.findUnit(entered.unit).?.owner;
+    switch (enabler orelse return) {
+        .unit => {},
+        .card => |index| {
+            if (index >= view.players[owner].cards.len) return error.CardOutOfRange;
+        },
+    }
+}
+
+fn checkRound(round: u8) Error!void {
+    if (round < 1) return error.RoundOutOfRange;
+    if (round > game_view.round_count_max) return error.RoundOutOfRange;
 }

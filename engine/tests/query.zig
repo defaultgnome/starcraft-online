@@ -294,6 +294,60 @@ test "usableAbilities and eligibleReactions check what they are asked" {
     try expectContains(abi.eligibleReactionsJson, view_json, nowhere, "outside the battlefield");
 }
 
+test "eligibleReactions refuses what an ability's trigger names and the view lacks" {
+    const resolved =
+        \\"player":1,"trigger":{"attack_resolved":{"unit":1,"weapon":"Gauss Cannon","target":2,
+        \\"damage_dealt":1,"supply_reduced":0,"destroyed":false}}
+    ;
+    try expectContains(abi.eligibleReactionsJson, view_json, resolved, "no such weapon");
+    const cases = [_]struct { []const u8, []const u8 }{
+        .{
+            \\{"ability_cost":{"player":2,"unit":1,"ability":"stimpack","from_card":false}}
+            ,
+            "no such player",
+        },
+        .{
+            \\{"supply_reduced":{"unit":1,"owner":2,"amount":1}}
+            ,
+            "no such player",
+        },
+        .{
+            \\{"entered_battlefield":{"unit":1,"via":{"entry_unit":{"unit":9,
+            \\"enabler":{"unit":1}}}}}
+            ,
+            "no such Unit",
+        },
+        .{
+            \\{"entered_battlefield":{"unit":1,"via":{"place_from_entry_edge":{
+            \\"enabler":{"unit":9}}}}}
+            ,
+            "no such Unit",
+        },
+        .{
+            \\{"entered_battlefield":{"unit":1,"via":{"place_from_entry_edge":{
+            \\"enabler":{"card":99}}}}}
+            ,
+            "no such card",
+        },
+        .{
+            \\{"entered_battlefield":{"unit":1,"via":{"faction_indicator":{"token":9}}}}
+            ,
+            "no such token",
+        },
+        .{
+            \\{"entered_battlefield":{"unit":1,"via":{"table_edge":{
+            \\"edge":{"side":"top","from":5,"to":5},"enabler":{"unit":1}}}}}
+            ,
+            "not a stretch of table edge",
+        },
+    };
+    for (cases) |case| {
+        const asked = try std.mem.concat(gpa, u8, &.{ "\"player\":1,\"trigger\":", case[0] });
+        defer gpa.free(asked);
+        try expectContains(abi.eligibleReactionsJson, view_json, asked, case[1]);
+    }
+}
+
 // A fixed value, so a change to the hash or to the view's JSON shows. Only the native build of
 // the export is tested; no test runs `engine.wasm`.
 test "hashView is sixteen hex digits" {
@@ -302,5 +356,5 @@ test "hashView is sixteen hex digits" {
     const buffer = try abi.hashViewJson(gpa, input);
     defer gpa.free(buffer);
     const json = buffer[abi.result_header_len..];
-    try std.testing.expectEqualStrings("{\"ok\":\"6e5496e602929f2d\"}", json);
+    try std.testing.expectEqualStrings("{\"ok\":\"a6b7b3ebed801414\"}", json);
 }

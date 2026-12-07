@@ -66,6 +66,10 @@ pub const Occasion = struct {
     owner: command.AbilityOwner,
     ability: data.AbilityId,
     trigger: Trigger,
+    /// The Unit carrying `effect`.
+    carrier: ?ids.UnitId = null,
+    /// The Effect whose source is asked, when it is not a card or Unit that is.
+    effect: ?effect.Effect = null,
 };
 
 /// Who is asked a Question.
@@ -84,6 +88,8 @@ pub const Use = struct {
     acting_unit: ?ids.UnitId,
     targets: []const command.Target,
     trigger: ?Trigger = null,
+    /// Resources paid for a variable cost.
+    paid: u8 = 0,
 };
 
 pub fn ability(id: data.AbilityId) Ability {

@@ -37,6 +37,10 @@ pub fn useWith(
     const view = exec.view();
     const top = view.decisionTop() orelse return .no_decision_pending;
     const player = top.player();
+    // Nothing reads these yet: logged now, they could replay differently later.
+    if (used.option != 0 or used.path != null or used.discounts.len > 0) {
+        return .not_implemented;
+    }
     const printed = switch (availability.of(view, player, used.unit, used.owner, used.ability)) {
         .refused => |refused| return refused,
         .printed => |printed| printed,
@@ -172,6 +176,8 @@ pub fn targetsRefusal(
     if (targets.len > command_targets_max) return .target_illegal;
     for (targets) |target| {
         const named = switch (target) {
+            // No written ability aims at one of these.
+            .card, .token, .edge => return .target_illegal,
             .unit => |id| id,
             .model => |model| model.unit,
             .marker => |marker| {

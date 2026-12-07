@@ -1,6 +1,7 @@
 //! What the table knows about one player: cards, Victory Points and per-Phase flags.
 
 const data = @import("data");
+const Battlefield = @import("battlefield.zig").Battlefield;
 
 /// `data` does not export it by name.
 pub const PlayerColour = @FieldType(data.DeploymentCard.EntryEdge, "colour");
@@ -25,6 +26,28 @@ pub const Player = struct {
     reaction_used: bool = false,
     /// Closed Lists, the opponent's view only: undeployed Units replaced by this count.
     reserves_hidden: ?u16 = null,
+    /// Table edge this player may not deploy from this Round.
+    edges_denied: []const EdgeRef = &.{},
+};
+
+/// Hard limit: denied stretches of edge in one Round; only a few cards deny one, once each.
+pub const edges_denied_max = 8;
+
+/// A stretch of one table edge.
+pub const EdgeRef = struct {
+    side: data.DeploymentCard.Side,
+    /// Along the edge, in 1/100 inch: x for top and bottom, y for left and right. `from` < `to`.
+    from: i32,
+    to: i32,
+
+    /// Whether this is a stretch of one of the map's edges.
+    pub fn fits(edge: EdgeRef, map: *const Battlefield) bool {
+        const side_length = switch (edge.side) {
+            .top, .bottom => map.width,
+            .left, .right => map.height,
+        };
+        return edge.from >= 0 and edge.from < edge.to and edge.to <= side_length;
+    }
 };
 
 pub const CardState = struct {

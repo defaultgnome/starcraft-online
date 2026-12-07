@@ -40,6 +40,8 @@ pub const Rejection = enum {
     waypoints_too_many,
     pass_not_allowed,
     game_over,
+    too_many_tokens,
+    board_full,
 
     pub fn message(rejection: Rejection) []const u8 {
         return messages.get(rejection);
@@ -84,6 +86,8 @@ const messages: std.enums.EnumArray(Rejection, []const u8) = .init(.{
     .waypoints_too_many = "That path has too many waypoints.",
     .pass_not_allowed = "You cannot Pass now.",
     .game_over = "The game is over.",
+    .too_many_tokens = "There is no room for another token.",
+    .board_full = "There is no room for more Models.",
 });
 
 test "every rejection has a message" {

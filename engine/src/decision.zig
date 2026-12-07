@@ -2,7 +2,9 @@
 //! acts next, and only that player's commands are legal.
 
 const std = @import("std");
+const data = @import("data");
 const ids = @import("ids.zig");
+const AbilityOwner = @import("command.zig").AbilityOwner;
 const Trigger = @import("trigger.zig").Trigger;
 
 pub const ChoiceKind = enum {
@@ -32,6 +34,22 @@ pub const Decision = union(enum) {
     unit_turn: UnitTurn,
     charge_move: ChargeMove,
     casualties: Casualties,
+    /// An ability waits for targets or a position.
+    ability_input: AbilityInput,
+
+    pub const AbilityInput = struct {
+        player: ids.PlayerId,
+        owner: AbilityOwner,
+        ability: data.AbilityId,
+        kind: InputKind,
+    };
+
+    pub const InputKind = enum {
+        generic,
+        targets,
+        /// Where Models are set: the command's `path`.
+        path,
+    };
 
     pub const Activation = struct {
         player: ids.PlayerId,

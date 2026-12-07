@@ -19,7 +19,9 @@ const Decision = @import("decision.zig").Decision;
 const Event = @import("event.zig").Event;
 const GameView = game_view.GameView;
 const MissionMarker = marker_file.MissionMarker;
-const Player = @import("player.zig").Player;
+const player_file = @import("player.zig");
+const Player = player_file.Player;
+const EdgeRef = player_file.EdgeRef;
 const CardState = @import("player.zig").CardState;
 const Token = token_file.Token;
 const Unit = @import("unit.zig").Unit;
@@ -55,6 +57,11 @@ pub const ApplyError = Allocator.Error || error{
     InvalidToken,
     DuplicateToken,
     UnknownWeapon,
+    UnitDestroyed,
+    InvalidEdge,
+    EdgesFull,
+    UnitIdReused,
+    UnitNotOnBattlefield,
 };
 
 /// Applies one event. On an error the view means what it meant before.
@@ -63,7 +70,10 @@ pub fn apply(arena: Allocator, game: *GameView, event: Event) ApplyError!void {
         .phase_started => |started| try startPhase(game, started),
         .decision_pushed => |decision| try pushDecision(arena, game, decision),
         .decision_resolved => try popDecision(game),
-        .unit_deployed, .unit_revealed => |unit| try deployUnit(arena, game, unit),
+        .unit_deployed => |unit| try deployUnit(arena, game, deployedNow(unit, game.round)),
+        .unit_revealed => |unit| try deployUnit(arena, game, unit),
+        .model_returned => |returned| try returnModel(arena, game, returned),
+        .unit_removed => |removed| try removeUnit(arena, game, removed.unit),
         .model_moved => |moved| _ = try moveModel(arena, game, moved.unit, moved.model, moved.to),
         .model_removed => |removed| try removeModel(arena, game, removed),
         .stage_changed => |stage| game.stage = stage,
@@ -74,11 +84,7 @@ pub fn apply(arena: Allocator, game: *GameView, event: Event) ApplyError!void {
         .round_started => |started| try startRound(arena, game, started.round),
         .unit_activated => |activated| try activateUnit(game, activated.unit),
         .activation_started => |started| try startActivation(game, started.player),
-        .activation_marked => |marked| {
-            const unit = try unitOf(arena, game, marked.unit);
-            unit.activated_in = marked.phase;
-            unit.weapons_fired = &.{};
-        },
+        .activation_marked => |marked| try markActivation(arena, game, marked),
         .activation_cleared => |cleared| {
             (try unitOf(arena, game, cleared.unit)).activated_in = null;
         },
@@ -105,11 +111,13 @@ pub fn apply(arena: Allocator, game: *GameView, event: Event) ApplyError!void {
         .effect_added => |added| try addEffect(arena, game, added),
         .effect_removed => |removed| try removeEffect(arena, game, removed),
         .ability_used => |used| try recordUse(arena, game, used),
-        .card_exhausted => |exhausted| {
-            (try cardOf(arena, game, exhausted.player, exhausted.card)).exhausted = true;
-        },
+        .card_exhausted => |held| try setExhausted(arena, game, held.player, held.card, true),
         .token_added => |token| try addToken(arena, game, token),
         .token_removed => |removed| try removeToken(arena, game, removed.id),
+        .token_moved => |moved| try moveToken(arena, game, moved),
+        .card_readied => |held| try setExhausted(arena, game, held.player, held.card, false),
+        .edge_denied => |denied| try denyEdge(arena, game, denied),
+        .next_activation_set => |set| try setNextActivation(game, set.unit),
         .marker_changed => |changed| try setMarker(game, changed.marker, changed.value),
         .marker_carried => |held| try carryMarker(arena, game, held),
         .victory_points_scored => |scored| try score(game, scored),
@@ -121,6 +129,37 @@ pub fn apply(arena: Allocator, game: *GameView, event: Event) ApplyError!void {
         .charge_failed, .attack_pools => {},
         .attack_declared => |declared| try recordWeapon(arena, game, declared),
     }
+}
+
+fn deployedNow(unit: Unit, round: u8) Unit {
+    var deployed = unit;
+    deployed.deployed_round = round;
+    return deployed;
+}
+
+fn markActivation(
+    arena: Allocator,
+    game: *GameView,
+    marked: Event.ActivationMarked,
+) ApplyError!void {
+    const unit = try unitOf(arena, game, marked.unit);
+    unit.activated_in = marked.phase;
+    unit.weapons_fired = &.{};
+}
+
+fn setExhausted(
+    arena: Allocator,
+    game: *GameView,
+    player: ids.PlayerId,
+    card: u16,
+    exhausted: bool,
+) ApplyError!void {
+    (try cardOf(arena, game, player, card)).exhausted = exhausted;
+}
+
+fn setNextActivation(game: *GameView, next: ?ids.UnitId) ApplyError!void {
+    if (next) |id| _ = try existing(game, id);
+    game.next_activation = next;
 }
 
 /// A name, not a slot: an upgrade lost with its Model moves later slots down.
@@ -171,6 +210,13 @@ fn checkDecision(game: *const GameView, decision: Decision) ApplyError!void {
         },
         .unit_turn => |turn| _ = try existing(game, turn.unit),
         .charge_move => |move| _ = try existing(game, move.unit),
+        .ability_input => |input| switch (input.owner) {
+            .unit => |id| _ = try existing(game, id),
+            .card => |index| {
+                const cards = game.players[input.player].cards;
+                if (index >= cards.len) return error.CardOutOfRange;
+            },
+        },
         .casualties => |casualties| {
             const unit = try existing(game, casualties.unit);
             for (casualties.default) |model| {
@@ -198,6 +244,8 @@ fn deployUnit(arena: Allocator, game: *GameView, deployed: Unit) ApplyError!void
         return;
     }
     if (game.units.len >= unit_count_max) return error.TooManyUnits;
+    const summoned = deployed.summoned_by != null;
+    if (summoned and deployed.id < game.unit_id_next) return error.UnitIdReused;
     var at: usize = 0;
     while (at < game.units.len and game.units[at].id < deployed.id) at += 1;
     const units = try arena.alloc(Unit, game.units.len + 1);
@@ -205,8 +253,14 @@ fn deployUnit(arena: Allocator, game: *GameView, deployed: Unit) ApplyError!void
     units[at] = deployed;
     @memcpy(units[at + 1 ..], game.units[at..]);
     game.units = units;
+    // A Summoned Unit was never in Reserves, and its id is new to every viewer.
+    if (summoned) return retireId(game, deployed.id);
     const owner = &game.players[deployed.owner];
     if (owner.reserves_hidden) |hidden| owner.reserves_hidden = hidden -| 1;
+}
+
+fn retireId(game: *GameView, id: ids.UnitId) void {
+    game.unit_id_next = @max(game.unit_id_next, id +| 1);
 }
 
 /// What the geometry only asserts about a Unit's Models.
@@ -255,6 +309,52 @@ fn moveLeadingModel(
     const to = moved.path[moved.path.len - 1];
     const unit = try moveModel(arena, game, moved.unit, moved.model, to);
     unit.statuses.stationary = false;
+}
+
+/// The Models carrying Specialist weapons are the last ones (R-045), so the returned Model goes
+/// in before them and takes none of their weapons.
+fn returnModel(arena: Allocator, game: *GameView, returned: Event.ModelReturned) ApplyError!void {
+    const unit = try existing(game, returned.unit);
+    if (unit.destroyed) return error.UnitDestroyed;
+    if (!unit.onBattlefield()) return error.UnitNotOnBattlefield;
+    const model_count = std.math.cast(u8, unit.models.len) orelse return error.TooManyModels;
+    const profile = content.unitProfile(game.rules_version, unit.profile);
+    // Composition Options are ascending, for a Unit that names none.
+    const largest = profile.composition[profile.composition.len - 1].models;
+    const starting = unit.model_count_starting;
+    if (model_count >= if (starting > 0) starting else largest) return error.TooManyModels;
+    var at: u8 = model_count;
+    while (at > 0) : (at -= 1) {
+        if (loadout.specialistOf(profile, unit.upgrades, model_count, at - 1) == null) break;
+    }
+    const models = try arena.alloc(Model, unit.models.len + 1);
+    @memcpy(models[0..at], unit.models[0..at]);
+    models[at] = returned.model;
+    @memcpy(models[at + 1 ..], unit.models[at..]);
+    var changed = unit.*;
+    changed.models = models;
+    try checkModels(game, changed);
+    (try unitOf(arena, game, returned.unit)).* = changed;
+}
+
+/// A carried Mission Marker stays on the battlefield (R-095).
+fn removeUnit(arena: Allocator, game: *GameView, id: ids.UnitId) ApplyError!void {
+    try returnToReserves(arena, game, id);
+    for (game.units, 0..) |unit, index| {
+        if (unit.id != id) continue;
+        game.units = try without(Unit, arena, game.units, index);
+        break;
+    }
+    if (game.next_activation == id) game.next_activation = null;
+    retireId(game, id);
+}
+
+fn denyEdge(arena: Allocator, game: *GameView, denied: Event.EdgeDenied) ApplyError!void {
+    const player = try playerOf(game, denied.player);
+    if (player.edges_denied.len >= player_file.edges_denied_max) return error.EdgesFull;
+    const edge: EdgeRef = .{ .side = denied.side, .from = denied.from, .to = denied.to };
+    if (!edge.fits(&game.map)) return error.InvalidEdge;
+    player.edges_denied = try appended(EdgeRef, arena, player.edges_denied, edge);
 }
 
 fn removeModel(arena: Allocator, game: *GameView, removed: Event.ModelRef) ApplyError!void {
@@ -419,10 +519,26 @@ fn addToken(arena: Allocator, game: *GameView, token: Token) ApplyError!void {
     for (game.tokens) |held| {
         if (held.id == token.id) return error.DuplicateToken;
     }
-    const radius = token.circle.radius;
-    if (radius < 1 or radius > geometry.limits.distance_query_max) return error.InvalidToken;
-    try checkOnBattlefield(game, token.circle.centre);
+    try checkTokenCircle(game, token.circle);
     game.tokens = try appended(Token, arena, game.tokens, token);
+}
+
+fn checkTokenCircle(game: *const GameView, circle: geometry.Circle) ApplyError!void {
+    const radius = circle.radius;
+    if (radius < 1 or radius > geometry.limits.distance_query_max) return error.InvalidToken;
+    try checkOnBattlefield(game, circle.centre);
+}
+
+fn moveToken(arena: Allocator, game: *GameView, moved: Event.TokenMoved) ApplyError!void {
+    for (game.tokens, 0..) |token, index| {
+        if (token.id != moved.id) continue;
+        try checkTokenCircle(game, moved.circle);
+        const tokens = try arena.dupe(Token, game.tokens);
+        tokens[index].circle = moved.circle;
+        game.tokens = tokens;
+        return;
+    }
+    return error.TokenNotFound;
 }
 
 fn removeToken(arena: Allocator, game: *GameView, id: u16) ApplyError!void {
@@ -472,7 +588,11 @@ fn score(game: *GameView, scored: Event.VictoryPointsScored) ApplyError!void {
 fn cleanUpRound(arena: Allocator, game: *GameView) ApplyError!void {
     const units = try arena.dupe(Unit, game.units);
     for (units) |*unit| {
-        unit.effects = try lasting(arena, unit.effects, &.{.stay_in_play});
+        unit.effects = try lasting(arena, unit.effects, &.{
+            .stay_in_play,
+            .end_of_game,
+            .until_action,
+        });
         unit.activated_in = null;
         unit.used_round = &.{};
         unit.disengage_penalty = false;
@@ -483,6 +603,7 @@ fn cleanUpRound(arena: Allocator, game: *GameView) ApplyError!void {
         for (cards) |*card| card.exhausted = false;
         player.cards = cards;
         player.supply_lost_round = 0;
+        player.edges_denied = &.{};
     }
     var tokens: std.ArrayList(Token) = .empty;
     for (game.tokens) |token| {
@@ -497,7 +618,12 @@ fn cleanUpPhase(arena: Allocator, game: *GameView) ApplyError!void {
     const units = try arena.dupe(Unit, game.units);
     for (units) |*unit| {
         // No Activation outlasts its Phase.
-        unit.effects = try lasting(arena, unit.effects, &.{ .end_of_round, .stay_in_play });
+        unit.effects = try lasting(arena, unit.effects, &.{
+            .end_of_round,
+            .stay_in_play,
+            .end_of_game,
+            .until_action,
+        });
     }
     game.units = units;
     for (&game.players) |*player| {

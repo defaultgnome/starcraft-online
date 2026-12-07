@@ -179,6 +179,22 @@ test "a cost is paid with cards, the use is recorded, and once per Round" {
     try expectRefused(&table, .ability_used_up, again);
 }
 
+test "an option, path or discount no ability reads yet is refused" {
+    var table: Table = undefined;
+    try table.init();
+    defer table.deinit();
+    try table.turn(marines);
+    var used = stim;
+    used.option = 1;
+    try expectRefused(&table, .not_implemented, used);
+    used = stim;
+    used.path = .{ .to = .{ .x = 1000, .y = 1000 } };
+    try expectRefused(&table, .not_implemented, used);
+    used = stim;
+    used.discounts = &.{.{ .card = 1 }};
+    try expectRefused(&table, .not_implemented, used);
+}
+
 test "payment must cover the cost with no card to spare" {
     var table: Table = undefined;
     try table.init();

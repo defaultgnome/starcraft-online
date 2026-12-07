@@ -19,6 +19,8 @@ export interface GameView {
   markers: MissionMarker[];
   tokens: Token[];
   result: GameResult | null;
+  next_activation: number | null;
+  unit_id_next: number;
 }
 
 export type Command =
@@ -43,7 +45,8 @@ export type Command =
   | { end_activation: Record<string, never> }
   | { remove_casualties: CommandRemoveCasualties }
   | { mission_action: CommandMissionAction }
-  | { concede: Record<string, never> };
+  | { concede: Record<string, never> }
+  | { ability_input: CommandAbilityInput };
 
 export type Event =
   | { phase_started: EventPhaseStarted }
@@ -91,7 +94,13 @@ export type Event =
   | { phase_cleaned_up: Record<string, never> }
   | { game_ended: GameResult }
   | { unit_revealed: Unit }
-  | { activation_started: EventPlayerRef };
+  | { activation_started: EventPlayerRef }
+  | { card_readied: EventCardReadied }
+  | { token_moved: EventTokenMoved }
+  | { model_returned: EventModelReturned }
+  | { unit_removed: EventUnitRef }
+  | { edge_denied: EventEdgeDenied }
+  | { next_activation_set: EventNextActivation };
 
 export type Decision =
   | { activation: DecisionActivation }
@@ -100,9 +109,10 @@ export type Decision =
   | { draft_pick: DecisionDraftPick }
   | { unit_turn: DecisionUnitTurn }
   | { charge_move: DecisionChargeMove }
-  | { casualties: DecisionCasualties };
+  | { casualties: DecisionCasualties }
+  | { ability_input: DecisionAbilityInput };
 
-export type Rejection = "no_decision_pending" | "not_your_decision" | "not_implemented" | "command_retired" | "wrong_decision" | "unit_not_found" | "unit_not_yours" | "already_activated" | "not_eligible_now" | "unit_in_reserves" | "unit_engaged" | "unit_not_engaged" | "not_enough_supply" | "path_blocked" | "path_too_long" | "end_illegal" | "not_in_coherency" | "deploy_refused" | "in_zone_of_influence" | "target_illegal" | "target_out_of_range" | "target_not_visible" | "weapon_wrong_phase" | "weapon_already_fired" | "weapon_needs_siege_mode" | "template_not_supported" | "charge_targets_illegal" | "ability_wrong_phase" | "ability_used_up" | "ability_not_implemented" | "cost_unpaid" | "payment_illegal" | "reaction_used" | "casualty_illegal" | "waypoints_too_many" | "pass_not_allowed" | "game_over";
+export type Rejection = "no_decision_pending" | "not_your_decision" | "not_implemented" | "command_retired" | "wrong_decision" | "unit_not_found" | "unit_not_yours" | "already_activated" | "not_eligible_now" | "unit_in_reserves" | "unit_engaged" | "unit_not_engaged" | "not_enough_supply" | "path_blocked" | "path_too_long" | "end_illegal" | "not_in_coherency" | "deploy_refused" | "in_zone_of_influence" | "target_illegal" | "target_out_of_range" | "target_not_visible" | "weapon_wrong_phase" | "weapon_already_fired" | "weapon_needs_siege_mode" | "template_not_supported" | "charge_targets_illegal" | "ability_wrong_phase" | "ability_used_up" | "ability_not_implemented" | "cost_unpaid" | "payment_illegal" | "reaction_used" | "casualty_illegal" | "waypoints_too_many" | "pass_not_allowed" | "game_over" | "too_many_tokens" | "board_full";
 
 export type ActionKind = "deploy" | "move" | "disengage" | "hold" | "run" | "ranged_attack" | "charge" | "close_ranks" | "close_combat_attack" | "sabotage" | "gather";
 
@@ -275,6 +285,8 @@ export interface Unit {
   model_count_starting: number;
   first_model_removed: boolean;
   weapons_fired: string[];
+  deployed_round: number;
+  summoned_by: number | null;
 }
 
 export type GameViewStage = "draft" | "playing" | "ended";
@@ -295,6 +307,7 @@ export interface Player {
   passed: boolean;
   reaction_used: boolean;
   reserves_hidden: number | null;
+  edges_denied: EdgeRef[];
 }
 
 export interface MissionMarker {
@@ -314,6 +327,8 @@ export interface Token {
   from_unit: number | null;
   circle: Circle;
   stay_in_play: boolean;
+  displacement: boolean;
+  survives_destruction: boolean;
 }
 
 export interface GameResult {
@@ -328,6 +343,7 @@ export interface CommandUnitPath {
   leader: number;
   from: Point | null;
   followers: Point[];
+  via: DeployVia;
 }
 
 export interface CommandUnitOnly {
@@ -367,18 +383,23 @@ export interface CommandUseAbility {
   ability: AbilityId;
   targets: Target[];
   payment: number[];
+  option: number;
+  path: LeaderPath | null;
+  discounts: Discount[];
 }
 
 export interface CommandDeclareCharge {
   unit: number;
   targets: number[];
   leader: number;
+  nominated: number[];
 }
 
 export interface CommandChargeMove {
   to: Point;
   waypoints: Point[];
   followers: Point[];
+  impact: number[];
 }
 
 export interface CommandRemoveCasualties {
@@ -389,6 +410,12 @@ export interface CommandMissionAction {
   unit: number;
   marker: number;
   kind: CommandMissionActionKind;
+}
+
+export interface CommandAbilityInput {
+  targets: Target[];
+  path: LeaderPath | null;
+  decline: boolean;
 }
 
 export interface EventPhaseStarted {
@@ -557,6 +584,32 @@ export interface EventVictoryPointsScored {
   supply: boolean;
 }
 
+export interface EventCardReadied {
+  player: number;
+  card: number;
+}
+
+export interface EventTokenMoved {
+  id: number;
+  circle: Circle;
+}
+
+export interface EventModelReturned {
+  unit: number;
+  model: Model;
+}
+
+export interface EventEdgeDenied {
+  player: number;
+  side: DeploymentCardSide;
+  from: number;
+  to: number;
+}
+
+export interface EventNextActivation {
+  unit: number | null;
+}
+
 export interface DecisionActivation {
   player: number;
 }
@@ -599,6 +652,13 @@ export interface DecisionCasualties {
   unit: number;
   removable_max: number;
   default: number[];
+}
+
+export interface DecisionAbilityInput {
+  player: number;
+  owner: AbilityOwner;
+  ability: AbilityId;
+  kind: DecisionInputKind;
 }
 
 export interface ClientMessageSubscribe {
@@ -705,7 +765,21 @@ export type Trigger =
   | { round_started: EventRoundStarted }
   | { round_ending: EventRoundStarted }
   | { charge_succeeded: EventChargeDeclared }
-  | { action_resolved: TriggerAction };
+  | { action_resolved: TriggerAction }
+  | { activation_started: EventUnitRef }
+  | { activation_ending: EventUnitRef }
+  | { action_started: TriggerAction }
+  | { attack_resolved: TriggerAttackResolved }
+  | { ability_resolved: TriggerAbility }
+  | { debuff_received: TriggerDebuff }
+  | { supply_reduced: EventSupplyReduced }
+  | { charge_rolled: TriggerChargeRolled }
+  | { evade_roll: TriggerDamage }
+  | { place_resolved: EventUnitRef }
+  | { entered_battlefield: TriggerEntered }
+  | { phase_ending: EventPhaseStarted }
+  | { move_ended: TriggerAction }
+  | { ability_cost: TriggerAbility };
 
 export type AbilityOwner =
   | { unit: number }
@@ -756,7 +830,13 @@ export interface CardState {
   used_game: boolean;
 }
 
-export type TokenKind = "faction_indicator";
+export interface EdgeRef {
+  side: DeploymentCardSide;
+  from: number;
+  to: number;
+}
+
+export type TokenKind = "faction_indicator" | "creep_tumor" | "shade" | "corrosive_bile" | "force_field" | "force_wall" | "dark_swarm" | "psionic_storm" | "bile_bomb" | "ravager_burrow";
 
 export interface Circle {
   centre: Point;
@@ -764,6 +844,14 @@ export interface Circle {
 }
 
 export type EndReason = "concede" | "instant_win" | "final_score";
+
+export type DeployVia =
+  | { entry_edge: Record<string, never> }
+  | { table_edge: DeployViaTableEdge }
+  | { place_from: DeployViaFromUnit }
+  | { place_from_entry_edge: DeployViaEnabled }
+  | { entry_unit: DeployViaFromUnit }
+  | { faction_indicator: DeployViaIndicator };
 
 export interface LeaderPath {
   leader: number;
@@ -776,7 +864,14 @@ export type Target =
   | { unit: number }
   | { model: EventModelRef }
   | { point: Point }
-  | { marker: number };
+  | { marker: number }
+  | { card: number }
+  | { token: number }
+  | { edge: EdgeRef };
+
+export type Discount =
+  | { card: number }
+  | { consume: EventModelRef };
 
 export type CommandMissionActionKind = "sabotage_up" | "sabotage_down" | "gather";
 
@@ -788,9 +883,13 @@ export type AttackStage = "hit" | "surge" | "armour" | "evade" | "damage";
 
 export type EventStatusChangedStatus = "burrowed" | "hidden" | "siege_mode" | "stationary" | "shielded" | "infestation";
 
+export type DeploymentCardSide = "top" | "bottom" | "left" | "right";
+
 export type ChoiceKind = "generic" | "first_activation" | "first_player_marker" | "effect_order" | "colour" | "draft_control" | "claim_marker";
 
 export type DecisionUnitTurnStage = "before_action" | "in_action" | "after_action";
+
+export type DecisionInputKind = "generic" | "targets" | "path";
 
 export type ListRule = "too_many_units" | "too_many_tactical_cards" | "no_units" | "tactical_card_wrong_faction" | "tactical_card_needs_faction_card" | "tactical_card_unique_repeated" | "creep_card_missing" | "creep_card_not_allowed" | "creep_card_needs_faction_card" | "unit_wrong_faction" | "unit_needs_faction_card" | "unit_unique_repeated" | "unit_exclusive" | "composition_invalid" | "too_many_upgrades" | "upgrade_not_on_card" | "upgrade_repeated" | "specialists_exceed_models" | "upgrades_replace_same_weapon" | "slots_exceeded" | "minerals_exceeded" | "gas_exceeded";
 
@@ -825,6 +924,39 @@ export interface TriggerAction {
   action: ActionKind;
 }
 
+export interface TriggerAttackResolved {
+  unit: number;
+  weapon: string;
+  target: number;
+  damage_dealt: number;
+  supply_reduced: number;
+  destroyed: boolean;
+}
+
+export interface TriggerAbility {
+  player: number;
+  unit: number | null;
+  ability: AbilityId;
+  from_card: boolean;
+}
+
+export interface TriggerDebuff {
+  unit: number;
+  source: AbilityId;
+  from_unit: number | null;
+}
+
+export interface TriggerChargeRolled {
+  unit: number;
+  targets: number[];
+  results: number[];
+}
+
+export interface TriggerEntered {
+  unit: number;
+  via: DeployVia;
+}
+
 export type TerrainKind = "wall" | "platform" | "ramp" | "grass";
 
 export interface Segment {
@@ -842,14 +974,35 @@ export type EffectKind =
   | { weapon_keyword: EffectKeywordGrant }
   | { ability_defined: number[] }
   | { tough: number }
-  | { dodge: number };
+  | { dodge: number }
+  | { status_grant: EventStatusChangedStatus }
+  | { weapon_buff: EffectWeaponChange }
+  | { weapon_debuff: EffectWeaponChange };
 
-export type EffectExpiry = "end_of_round" | "end_of_phase" | "end_of_activation" | "stay_in_play";
+export type EffectExpiry = "end_of_round" | "end_of_phase" | "end_of_activation" | "stay_in_play" | "end_of_attack" | "end_of_game" | "until_action";
 
 export type CardRef =
   | { faction: FactionCardId }
   | { tactical: TacticalCardId }
   | { creep: CreepCardId };
+
+export interface DeployViaTableEdge {
+  edge: EdgeRef;
+  enabler: AbilityOwner;
+}
+
+export interface DeployViaFromUnit {
+  unit: number;
+  enabler: AbilityOwner;
+}
+
+export interface DeployViaEnabled {
+  enabler: AbilityOwner;
+}
+
+export interface DeployViaIndicator {
+  token: number;
+}
 
 export interface ListLocationUpgradeAt {
   unit: number;
@@ -875,9 +1028,17 @@ export interface EffectSignedChange {
 export interface EffectKeywordGrant {
   weapon: string | null;
   keyword: WeaponKeyword;
+  phase: WeaponPhase | null;
+  first_only: boolean;
 }
 
-export type EffectCharacteristic = "speed" | "armour" | "evade" | "hit" | "rate_of_attack" | "damage" | "size" | "hit_points";
+export interface EffectWeaponChange {
+  weapon: string | null;
+  phase: WeaponPhase | null;
+  change: EffectChange;
+}
+
+export type EffectCharacteristic = "speed" | "armour" | "evade" | "hit" | "rate_of_attack" | "damage" | "size" | "hit_points" | "range";
 
 export type WeaponKeyword =
   | { anti_evade: number }
@@ -895,6 +1056,8 @@ export type WeaponKeyword =
   | { sidearm: Record<string, never> }
   | { siege_mode: Record<string, never> }
   | { specialist: Record<string, never> };
+
+export type WeaponPhase = "assault" | "combat";
 
 export interface WeaponKeywordBurstFire {
   range_inches: number;
