@@ -89,7 +89,7 @@ pub fn @"resume"(exec: *Exec, resolution: *CloseCombatResolution) Exec.Error!voi
     const carried = loadoutOf(exec, resolution.unit);
     for (batches, 1..) |batch, next| {
         // A weapon lost with its Specialist makes no Batch.
-        const slot = slotNamed(&carried, batch.weapon) orelse continue;
+        const slot = carried.slotNamed(batch.weapon) orelse continue;
         const pools = try standing(exec, batch.pools);
         if (pools.len == 0) continue;
         var rest = resolution.*;
@@ -126,19 +126,15 @@ fn nameOf(carried: *const loadout.Loadout, slot: u8) []const u8 {
     return if (slot < carried.count) carried.weapons[slot].weapon.name else "";
 }
 
-fn slotNamed(carried: *const loadout.Loadout, name: []const u8) ?u8 {
-    for (carried.weapons[0..carried.count], 0..) |*slot, index| {
-        if (std.mem.eql(u8, slot.weapon.name, name)) return @intCast(index);
-    }
-    return null;
-}
-
 fn declare(exec: *Exec, unit: ids.UnitId, weapon: u8, pools: []const Split) Exec.Error!void {
     assert(pools.len > 0);
     assert(pools.len <= sequence.pool_count_max);
+    const carried = loadoutOf(exec, unit);
+    assert(weapon < carried.count);
+    const name = carried.weapons[weapon].weapon.name;
     const spec: sequence.AttackSpec = .{
         .attacker = unit,
-        .weapon = nameOf(&loadoutOf(exec, unit), weapon),
+        .weapon = name,
         .target = pools[0].target,
         .phase = .combat,
         .acting_models = pools[0].acting_models,
@@ -157,7 +153,7 @@ fn declare(exec: *Exec, unit: ids.UnitId, weapon: u8, pools: []const Split) Exec
     if (try sequence.isInstant(&reader, spec)) return;
     try reactions.offer(exec, .{ .attack_declared = .{
         .unit = unit,
-        .weapon = weapon,
+        .weapon = name,
         .target = spec.target,
     } });
 }
@@ -181,7 +177,7 @@ fn declareAttackers(
     const order = try preference(exec, resolution, engaged);
     const carried = loadoutOf(exec, resolution.unit);
     // A chosen weapon lost with its Specialist: each Model falls back on its first.
-    const chosen = slotNamed(&carried, resolution.weapon) orelse 0;
+    const chosen = carried.slotNamed(resolution.weapon) orelse 0;
     assert(chosen < carried.count);
     var batches: std.ArrayList(CloseCombatResolution.Batch) = .empty;
     // The chosen weapon's Batch first, then the others by slot.

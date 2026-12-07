@@ -37,7 +37,7 @@ fn always(_: *const Reader, _: abilities.Occasion) bool {
 
 fn nothing(_: *@import("abilities/ctx.zig").Ctx, _: abilities.Use) Exec.Error!void {}
 
-const attack: Trigger = .{ .attack_declared = .{ .unit = 1, .weapon = 0, .target = 2 } };
+const attack: Trigger = .{ .attack_declared = .{ .unit = 1, .weapon = "C-14 Rifle", .target = 2 } };
 
 const model: Model = .{
     .position = .{ .x = 1000, .y = 1000 },

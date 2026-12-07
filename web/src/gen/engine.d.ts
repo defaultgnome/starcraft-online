@@ -797,7 +797,7 @@ export type ListLocation =
 
 export interface TriggerAttack {
   unit: number;
-  weapon: number;
+  weapon: string;
   target: number;
 }
 

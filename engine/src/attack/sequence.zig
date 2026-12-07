@@ -565,10 +565,8 @@ fn slotOf(reader: *const Reader, spec: AttackSpec) ?loadout.WeaponSlot {
     const unit = reader.unit(spec.attacker);
     const model_count: u8 = @intCast(@min(unit.models.len, std.math.maxInt(u8)));
     const carried = loadout.loadout(reader.profile(spec.attacker), unit.upgrades, model_count);
-    for (carried.weapons[0..carried.count]) |slot| {
-        if (std.mem.eql(u8, slot.weapon.name, spec.weapon)) return slot;
-    }
-    return null;
+    const index = carried.slotNamed(spec.weapon) orelse return null;
+    return carried.weapons[index];
 }
 
 fn modelWithin(

@@ -31,7 +31,8 @@ pub fn batch(exec: *Exec, attack: Command.Attack) Exec.Error!?Rejection {
     };
     const carried = targeting.loadoutOf(&reader, attack.unit);
     if (targeting.isTemplate(&carried.weapons[attack.weapon])) return .template_not_supported;
-    const spec = specOf(attack, carried.weapons[attack.weapon].weapon.name, aim);
+    const weapon = carried.weapons[attack.weapon].weapon.name;
+    const spec = specOf(attack, weapon, aim);
     try exec.emit(.{ .attack_declared = .{
         .unit = attack.unit,
         .weapon = attack.weapon,
@@ -43,7 +44,7 @@ pub fn batch(exec: *Exec, attack: Command.Attack) Exec.Error!?Rejection {
     if (!try sequence.isInstant(&reader, spec)) {
         try reactions.offer(exec, .{ .attack_declared = .{
             .unit = attack.unit,
-            .weapon = attack.weapon,
+            .weapon = weapon,
             .target = attack.target,
         } });
     }
