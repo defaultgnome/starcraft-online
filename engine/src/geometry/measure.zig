@@ -71,24 +71,37 @@ pub fn partlyOnHighGround(board: *const Board, body: board_types.Body) bool {
     return false;
 }
 
-/// The stretch of `edge` reaching `depth_inches` into the battlefield.
-pub fn zoneOfInfluence(battlefield: *const Battlefield, edge: EntryEdge, depth_inches: u8) Zone {
+/// Where `edge` runs on its side of the battlefield, from its lower coordinate to its higher.
+pub fn entryStretch(battlefield: *const Battlefield, edge: EntryEdge) shapes.Segment {
     assert(edge.from_inches < edge.to_inches);
     const from = @as(i32, edge.from_inches) * units_per_inch;
     const to = @as(i32, edge.to_inches) * units_per_inch;
-    const depth = @as(i32, depth_inches) * units_per_inch;
     const width = battlefield.width;
     const height = battlefield.height;
-    const along_x = edge.side == .top or edge.side == .bottom;
-    assert(to <= if (along_x) width else height);
+    assert(to <= if (edge.side == .top or edge.side == .bottom) width else height);
+    return switch (edge.side) {
+        .top => .{ .a = .{ .x = from, .y = 0 }, .b = .{ .x = to, .y = 0 } },
+        .bottom => .{ .a = .{ .x = from, .y = height }, .b = .{ .x = to, .y = height } },
+        .left => .{ .a = .{ .x = 0, .y = from }, .b = .{ .x = 0, .y = to } },
+        .right => .{ .a = .{ .x = width, .y = from }, .b = .{ .x = width, .y = to } },
+    };
+}
+
+/// The stretch of `edge` reaching `depth_inches` into the battlefield.
+pub fn zoneOfInfluence(battlefield: *const Battlefield, edge: EntryEdge, depth_inches: u8) Zone {
+    const stretch = entryStretch(battlefield, edge);
+    const depth = @as(i32, depth_inches) * units_per_inch;
+    const across = edge.side == .top or edge.side == .bottom;
     assert(depth > 0);
-    assert(depth <= if (along_x) height else width);
-    return .{ .box = switch (edge.side) {
-        .top => box(from, 0, to, depth),
-        .bottom => box(from, height - depth, to, height),
-        .left => box(0, from, depth, to),
-        .right => box(width - depth, from, width, to),
-    } };
+    assert(depth <= if (across) battlefield.height else battlefield.width);
+    var zone: shapes.Box = .{ .min = stretch.a, .max = stretch.b };
+    switch (edge.side) {
+        .top => zone.max.y += depth,
+        .bottom => zone.min.y -= depth,
+        .left => zone.max.x += depth,
+        .right => zone.min.x -= depth,
+    }
+    return .{ .box = zone };
 }
 
 /// Any part of the base is inside the zone; touching counts.
@@ -99,8 +112,4 @@ pub fn withinZone(zone: Zone, circle: Circle) bool {
         min, .{ .x = max.x, .y = min.y }, max, .{ .x = min.x, .y = max.y },
     };
     return polygon.circleWithin(&corners, circle, 0);
-}
-
-fn box(x0: i32, y0: i32, x1: i32, y1: i32) shapes.Box {
-    return .{ .min = .{ .x = x0, .y = y0 }, .max = .{ .x = x1, .y = y1 } };
 }
