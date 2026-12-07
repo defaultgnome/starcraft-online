@@ -1,6 +1,5 @@
 //! How ability code changes a game: every method emits events. Append-only (ADR-0001): never
-//! change what a method means, add `name_v2` instead. A method that panics is declared for
-//! ability code to be written against and is not written yet.
+//! change what a method means, add `name_v2` instead.
 
 const std = @import("std");
 const data = @import("data");
@@ -8,6 +7,9 @@ const abilities = @import("../abilities.zig");
 const command = @import("../command.zig");
 const effect = @import("../effect.zig");
 const ids = @import("../ids.zig");
+const sequence = @import("../attack/sequence.zig");
+const hits_queue = @import("hits.zig");
+const movement = @import("../actions/movement.zig");
 const ChoiceKind = @import("../decision.zig").ChoiceKind;
 const Event = @import("../event.zig").Event;
 const Exec = @import("../exec.zig").Exec;
@@ -28,6 +30,12 @@ pub const Ctx = struct {
     ability: data.AbilityId,
     /// The use being resolved, for `choose`; null when a trigger runs an ability's `on`.
     use: ?abilities.Use = null,
+    /// The Resolution stack's length when the ability started running, kept across its
+    /// Choices. Its HITS wait above whatever was there already (`hits.zig`).
+    resolving_floor: usize,
+    /// Why a Move the ability made was refused: whoever ran the ability returns it for the
+    /// command.
+    rejected: ?Rejection = null,
 
     pub const Choice = struct {
         player: ids.PlayerId,
@@ -109,25 +117,32 @@ pub const Ctx = struct {
         try ctx.exec.emit(.{ .damage_removed = .{ .unit = unit, .amount = healed } });
     }
 
-    /// Of the attack waiting on this Reaction.
+    /// Of the attack waiting on this Reaction; nothing when none has Damage still to total.
     pub fn reducePendingDamage(ctx: *Ctx, amount: u16) Exec.Error!void {
-        _ = ctx;
-        _ = amount;
-        @panic("not written yet");
+        const stage = ctx.waitingStage() orelse return;
+        // Between two pools nothing is pending: the next one is yet to be announced.
+        if (stage == .announce) return;
+        try sequence.reducePendingDamage(ctx.exec, amount);
     }
 
-    /// To the attack waiting on this Reaction, before it rolls.
+    /// To the attack waiting on this Reaction; nothing when none has yet to roll.
     pub fn addAttackDice(ctx: *Ctx, amount: i8) Exec.Error!void {
-        _ = ctx;
-        _ = amount;
-        @panic("not written yet");
+        if (ctx.waitingStage() != .hit) return;
+        try sequence.addAttackDice(ctx.exec, amount);
     }
 
-    /// Queued: runs after `resolve` returns.
+    /// Queued: runs after `resolve` returns, in call order, with no roll to hit. Nothing
+    /// happens to a Unit that is not on the battlefield.
     pub fn hits(ctx: *Ctx, queued: Hits) Exec.Error!void {
-        _ = ctx;
-        _ = queued;
-        @panic("not written yet");
+        if (queued.count == 0) return;
+        const target = ctx.exec.view().findUnit(queued.unit) orelse return;
+        if (!target.onBattlefield()) return;
+        try hits_queue.queue(ctx.exec, ctx.resolving_floor, .{
+            .source = ctx.sourceUnit(),
+            .target = queued.unit,
+            .count = queued.count,
+            .damage = queued.damage,
+        });
     }
 
     /// Asks a player; the ability's `resume_` gets the answer. Only while an ability is being
@@ -144,6 +159,7 @@ pub const Ctx = struct {
             .targets = use.targets,
             .trigger = use.trigger,
             .stage = asked.stage,
+            .resolving_floor = @intCast(ctx.resolving_floor),
         } });
         try ctx.exec.pushDecision(.{ .choice = .{
             .player = asked.player,
@@ -173,18 +189,45 @@ pub const Ctx = struct {
         }
     }
 
-    /// A Move Action that is not the Unit's Action (Go! Go! Go!).
+    /// A Move Action that is not the Unit's Action (Go! Go! Go!), of at most `distance_max`
+    /// (1/100 inch). A refused one emits nothing and refuses the whole command (`rejected`).
     pub fn performMove(
         ctx: *Ctx,
         unit: ids.UnitId,
         path: command.LeaderPath,
         distance_max: i32,
     ) Exec.Error!?Rejection {
-        _ = ctx;
-        _ = unit;
-        _ = path;
-        _ = distance_max;
-        @panic("not written yet");
+        const refused = try movement.moveWithin(ctx.exec, unit, .{
+            .unit = unit,
+            .leader = path.leader,
+            .to = path.to,
+            .waypoints = path.waypoints,
+            .followers = path.followers,
+        }, @intCast(@max(distance_max, 0)));
+        if (refused) |why| ctx.rejected = why;
+        return refused;
+    }
+
+    /// The Activated Unit, else the one whose ability it is. None for a card's Reaction, nor
+    /// when a trigger runs `on`, whose `Ctx` carries no owner.
+    fn sourceUnit(ctx: *const Ctx) ?ids.UnitId {
+        const use = ctx.use orelse return null;
+        if (use.acting_unit) |unit| return unit;
+        return switch (use.owner) {
+            .unit => |unit| unit,
+            .card => null,
+        };
+    }
+
+    /// Where the topmost attack on the Resolution stack has got to.
+    fn waitingStage(ctx: *const Ctx) ?sequence.AttackResolution.Stage {
+        const resolving = ctx.exec.state.resolving;
+        var index = resolving.len;
+        while (index > 0) {
+            index -= 1;
+            if (resolving[index].kind == .attack) return resolving[index].kind.attack.stage;
+        }
+        return null;
     }
 
     fn setStatus(
@@ -207,6 +250,8 @@ pub const AbilityResolution = struct {
     trigger: ?Trigger = null,
     /// Which of the ability's own steps comes next.
     stage: u8 = 0,
+    /// `Ctx.resolving_floor` of the run that asked.
+    resolving_floor: u8,
 };
 
 const Fixture = struct {
@@ -233,6 +278,7 @@ const Fixture = struct {
             .reader = .{ .view = &fixture.state.public, .arena = fixture.arena.allocator() },
             .player = 1,
             .ability = .stimpack,
+            .resolving_floor = fixture.state.resolving.len,
         };
     }
 };
@@ -305,6 +351,10 @@ test "tokens are added up to the limit and removed once" {
     try ctx.removeToken(0);
     try ctx.removeToken(0);
     try std.testing.expectEqual(token_file.tokens_max - 1, fixture.state.public.tokens.len);
+}
+
+test {
+    _ = @import("ctx_test.zig");
 }
 
 test "every method of Ctx compiles" {

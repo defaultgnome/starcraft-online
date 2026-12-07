@@ -23,7 +23,7 @@ pub const command_targets_max = 8;
 const Lookup = abilities.Lookup;
 
 /// The player is the one the top Decision names. Everything is checked before the first event
-/// (R-054).
+/// (R-054), except a Move the ability makes: its refusal comes after, and `step` drops the lot.
 pub fn handleUse(exec: *Exec, used: Command.UseAbility) Exec.Error!?Rejection {
     return useWith(abilities.ability, exec, used);
 }
@@ -63,19 +63,18 @@ pub fn useWith(
     const reader: Reader = .{ .view = view, .arena = exec.arena };
     if (written.check.?(&reader, use)) |refused| return refused;
 
-    try payAndResolve(written, exec, use, use.acting_unit, used.payment);
-    return null;
+    return payAndResolve(written, exec, use, use.acting_unit, used.payment);
 }
 
 /// Pays for a use that passed every check, records it and runs the ability. `unit` is the one
-/// the use counts against.
+/// the use counts against. Returns why a Move the ability made was refused, for the command.
 pub fn payAndResolve(
     written: abilities.Ability,
     exec: *Exec,
     use: abilities.Use,
     unit: ?ids.UnitId,
     paid: []const CardIndex,
-) Exec.Error!void {
+) Exec.Error!?Rejection {
     switch (use.owner) {
         .card => |card| try payment.pay(exec, use.player, &.{card}),
         .unit => {},
@@ -94,14 +93,15 @@ pub fn payAndResolve(
         .player = use.player,
         .ability = use.ability,
         .use = use,
+        .resolving_floor = exec.state.resolving.len,
     };
-    const waiting_count = exec.state.resolving.len;
     try written.resolve.?(&ctx, use);
     // No compile-time check sees `choose`: an ability that asked must be able to hear back.
     const resolving = exec.state.resolving;
-    if (resolving.len > waiting_count and resolving[resolving.len - 1].kind == .ability) {
+    if (resolving.len > ctx.resolving_floor and resolving[resolving.len - 1].kind == .ability) {
         std.debug.assert(written.resume_ != null);
     }
+    return ctx.rejected;
 }
 
 /// `step` sends it a Choice an ability asked for.
@@ -135,9 +135,10 @@ pub fn chooseWith(
             .targets = waiting.targets,
             .trigger = waiting.trigger,
         },
+        .resolving_floor = waiting.resolving_floor,
     };
     try lookup(waiting.ability).resume_.?(&ctx, waiting, option);
-    return null;
+    return ctx.rejected;
 }
 
 /// An ability's Resolution leaves with the answer to its Choice, in `handleChoose`, so `step`

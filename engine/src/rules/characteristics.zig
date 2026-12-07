@@ -105,7 +105,8 @@ pub const WeaponQuestion = struct {
 
 pub const Grant = struct {
     defender: ids.UnitId,
-    attacker: ids.UnitId,
+    /// Null for HITS with no Unit behind them.
+    attacker: ?ids.UnitId,
     granted: bool = false,
 };
 
@@ -147,7 +148,8 @@ pub const RangeOrigin = struct {
 
 pub const TargetKeywords = struct {
     defender: ids.UnitId,
-    attacker: ids.UnitId,
+    /// Null for HITS with no Unit behind them.
+    attacker: ?ids.UnitId,
     /// TOUGH (X): failed Armour Rolls turned into successes.
     tough: u8 = 0,
     /// DODGE (X): fewer dice moved past the Armour Roll.

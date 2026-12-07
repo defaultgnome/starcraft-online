@@ -10,6 +10,9 @@ const TriggerKind = @import("trigger.zig").TriggerKind;
 const CardState = @import("player.zig").CardState;
 const Command = @import("command.zig").Command;
 const Exec = @import("exec.zig").Exec;
+const Ctx = @import("abilities/ctx.zig").Ctx;
+const AbilityResolution = @import("abilities/ctx.zig").AbilityResolution;
+const use = @import("abilities/use.zig");
 const Model = @import("unit.zig").Model;
 const Reader = @import("abilities/reader.zig").Reader;
 const State = @import("state.zig").State;
@@ -31,11 +34,45 @@ fn testLookup(id: data.AbilityId) abilities.Ability {
     };
 }
 
+/// Infantry Armor hits Unit 1, asks, and hits it again; Life Support moves Unit 2 further than
+/// it may.
+fn hittingLookup(id: data.AbilityId) abilities.Ability {
+    return switch (id) {
+        .infantry_armor => .{
+            .kind = .reaction,
+            .triggers = &.{.attack_declared},
+            .eligible = always,
+            .resolve = hitAndAsk,
+            .resume_ = hitAgain,
+        },
+        .life_support => .{
+            .kind = .reaction,
+            .triggers = &.{.attack_declared},
+            .eligible = always,
+            .resolve = overreach,
+        },
+        else => abilities.Ability.todo(.passive),
+    };
+}
+
+fn hitAndAsk(ctx: *Ctx, used: abilities.Use) Exec.Error!void {
+    try ctx.hits(.{ .unit = 1, .count = 2, .damage = 1 });
+    try ctx.choose(.{ .player = used.player, .option_count = 2, .default = 0 });
+}
+
+fn hitAgain(ctx: *Ctx, _: AbilityResolution, _: u8) Exec.Error!void {
+    try ctx.hits(.{ .unit = 1, .count = 1, .damage = 1 });
+}
+
+fn overreach(ctx: *Ctx, _: abilities.Use) Exec.Error!void {
+    _ = try ctx.performMove(2, .{ .to = .{ .x = 2000, .y = 1500 } }, 200);
+}
+
 fn always(_: *const Reader, _: abilities.Occasion) bool {
     return true;
 }
 
-fn nothing(_: *@import("abilities/ctx.zig").Ctx, _: abilities.Use) Exec.Error!void {}
+fn nothing(_: *Ctx, _: abilities.Use) Exec.Error!void {}
 
 const attack: Trigger = .{ .attack_declared = .{ .unit = 1, .weapon = 0, .target = 2 } };
 
@@ -214,4 +251,43 @@ test "a REPEATABLE Reaction is still one per Activation, and comes back in the n
     try fixture.exec.emit(.{ .unit_activated = .{ .unit = 1 } });
     try fixture.offer();
     try expectEqual(1, fixture.reactor().?);
+}
+
+test "a Reaction's HITS wait above the window and the attack, in call order across its Choice" {
+    var fixture: Fixture = undefined;
+    try fixture.init(.marine, .marine);
+    defer fixture.arena.deinit();
+    fixture.state.public.players[0].cards = &.{};
+    // The attack's owner pushes its own Resolution before offering.
+    try fixture.exec.pushResolution(.{ .scoring = .{} });
+    try reactions.offerWith(hittingLookup, &fixture.exec, attack);
+    const armor: Command.React = .{ .unit = 2, .ability = .infantry_armor };
+    try expectEqual(null, try reactions.reactWith(hittingLookup, &fixture.exec, 1, armor));
+    const asked = fixture.state.resolving;
+    try std.testing.expect(asked[0].kind == .scoring);
+    try std.testing.expect(asked[1].kind == .reaction_offer);
+    try std.testing.expect(asked[2].kind == .hits);
+    try std.testing.expect(asked[3].kind == .ability);
+    try expectEqual(null, try use.chooseWith(hittingLookup, &fixture.exec, 1, 1));
+    const answered = fixture.state.resolving;
+    try expectEqual(3, answered.len);
+    try std.testing.expect(answered[1].kind == .reaction_offer);
+    const entries = answered[2].kind.hits.entries;
+    try expectEqual(2, entries.len);
+    try expectEqual(2, entries[0].count);
+    try expectEqual(1, entries[1].count);
+    // A card's Reaction has no source Unit; the HITS are due before the window goes on.
+    try expectEqual(null, entries[0].source);
+    try std.testing.expect(answered[2].waits_on_depth > fixture.state.public.decisions.len);
+}
+
+test "a Move a Reaction cannot make refuses the React command" {
+    var fixture: Fixture = undefined;
+    try fixture.init(.marine, .medic);
+    defer fixture.arena.deinit();
+    fixture.state.public.players[0].cards = &.{};
+    try reactions.offerWith(hittingLookup, &fixture.exec, attack);
+    const support: Command.React = .{ .unit = 2, .ability = .life_support, .payment = &.{1} };
+    const refused = try reactions.reactWith(hittingLookup, &fixture.exec, 1, support);
+    try expectEqual(.path_too_long, refused.?);
 }
