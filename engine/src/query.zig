@@ -3,9 +3,16 @@
 const std = @import("std");
 const ids = @import("ids.zig");
 const action = @import("action.zig");
+const activating = @import("flow/activation.zig");
+const Decision = @import("decision.zig").Decision;
 const GameView = @import("game_view.zig").GameView;
+const Phase = @import("phase.zig").Phase;
+const Unit = @import("unit.zig").Unit;
+const abilities = @import("query/abilities.zig");
 const moving = @import("query/movement.zig");
 const shading = @import("query/shading.zig");
+const tally = @import("query/tally.zig");
+const targets = @import("query/targets.zig");
 const units = @import("query/units.zig");
 
 pub const Error = moving.Error;
@@ -20,33 +27,79 @@ pub const moveReach = shading.moveReach;
 pub const Measure = units.Measure;
 pub const measure = units.measure;
 pub const visibleModels = units.visibleModels;
+pub const TargetOption = targets.TargetOption;
+pub const validTargets = targets.validTargets;
+pub const chargeTargets = targets.chargeTargets;
+pub const AbilityOption = abilities.AbilityOption;
+pub const usableAbilities = abilities.usableAbilities;
+pub const eligibleReactions = abilities.eligibleReactions;
+pub const Control = tally.Control;
+pub const markerControl = tally.markerControl;
+pub const availableSupply = tally.availableSupply;
+pub const hashView = tally.hashView;
 
-/// Actions `unit_id` may take now: none unless its owner is the one activating.
+/// Actions `unit_id` may take now: none unless its owner is the one activating it. A Mission's
+/// Actions are not listed.
 pub fn legalActions(view: *const GameView, unit_id: ids.UnitId) []const action.ActionKind {
     const unit = view.findUnit(unit_id) orelse return &.{};
     const top = view.decisionTop() orelse return &.{};
+    if (unit.destroyed or top.player() != unit.owner) return &.{};
     switch (top) {
-        .activation => |activation| if (activation.player != unit.owner) return &.{},
-        .reaction_window, .choice, .draft_pick => return &.{},
-        .unit_turn, .charge_move, .casualties => return &.{},
+        .activation => if (!activating.unitMayActivate(view, unit_id)) return &.{},
+        .unit_turn => |turn| {
+            if (turn.unit != unit_id) return &.{};
+            switch (turn.stage) {
+                .before_action => {},
+                // Only a Ranged Attack takes several commands.
+                .in_action => return batchActions(view.phase, unit.disengage_penalty),
+                .after_action => return &.{},
+            }
+        },
+        .reaction_window, .choice, .draft_pick, .charge_move, .casualties => return &.{},
     }
+    // A Disengage takes Ranged Attack and Charge for the Round (rules 8.5.4).
+    if (unit.disengage_penalty and view.phase == .assault) return &.{ .run, .hold };
     return action.actionsInPhase(view.phase);
 }
 
-test "legalActions follows the activating player and the phase" {
+fn batchActions(phase: Phase, disengage_penalty: bool) []const action.ActionKind {
+    if (phase != .assault or disengage_penalty) return &.{};
+    return &.{.ranged_attack};
+}
+
+test "legalActions follows the Unit Turn, its stage and the Disengage penalty" {
+    var roster = [_]Unit{
+        .{ .id = 1, .owner = 0, .profile = .marine, .deployed = false, .models = &.{} },
+        .{ .id = 2, .owner = 1, .profile = .marauder, .deployed = false, .models = &.{} },
+    };
+    var turn = [_]Decision{.{ .unit_turn = .{ .player = 0, .unit = 1, .stage = .before_action } }};
     const view: GameView = .{
         .rules_version = .current,
         .round = 1,
-        .phase = .movement,
+        .phase = .assault,
         .map = .{ .width = 4400, .height = 3000, .terrain = &.{} },
-        .units = &.{
-            .{ .id = 1, .owner = 0, .profile = .marine, .deployed = false, .models = &.{} },
-            .{ .id = 2, .owner = 1, .profile = .marauder, .deployed = false, .models = &.{} },
-        },
-        .decisions = &.{.{ .activation = .{ .player = 0 } }},
+        .units = &roster,
+        .decisions = &turn,
     };
-    const movement = action.actionsInPhase(.movement);
-    try std.testing.expectEqualSlices(action.ActionKind, movement, legalActions(&view, 1));
-    try std.testing.expectEqual(@as(usize, 0), legalActions(&view, 2).len);
-    try std.testing.expectEqual(@as(usize, 0), legalActions(&view, 99).len);
+    try expectActions(&.{ .run, .hold, .ranged_attack, .charge }, &view, 1);
+    try expectActions(&.{}, &view, 2);
+    try expectActions(&.{}, &view, 99);
+    roster[0].disengage_penalty = true;
+    try expectActions(&.{ .run, .hold }, &view, 1);
+    turn[0].unit_turn.stage = .in_action;
+    try expectActions(&.{}, &view, 1);
+    roster[0].disengage_penalty = false;
+    try expectActions(&.{.ranged_attack}, &view, 1);
+    turn[0].unit_turn.stage = .after_action;
+    try expectActions(&.{}, &view, 1);
+    turn[0] = .{ .activation = .{ .player = 1 } };
+    try expectActions(&.{}, &view, 1);
+}
+
+fn expectActions(
+    expected: []const action.ActionKind,
+    view: *const GameView,
+    unit: ids.UnitId,
+) !void {
+    try std.testing.expectEqualSlices(action.ActionKind, expected, legalActions(view, unit));
 }

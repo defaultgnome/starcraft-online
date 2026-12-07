@@ -13,12 +13,13 @@ const RulesVersion = @import("rules_version.zig").RulesVersion;
 const ActionKind = @import("action.zig").ActionKind;
 const Event = @import("event.zig").Event;
 const GameView = @import("game_view.zig").GameView;
+const Trigger = @import("trigger.zig").Trigger;
 
 /// Soft limit, bytes: the largest JSON input a call accepts. A full game view is a few tens of
 /// kilobytes; larger input is refused with a `failure` result.
 pub const input_len_max = 1 << 20;
 
-const RunError = game.ApplyError || query.Error;
+const RunError = game.ApplyError || query.Error || error{UnknownWeapon};
 
 /// Bytes before the JSON in a result buffer: the JSON's length.
 pub const result_header_len = 4;
@@ -54,6 +55,40 @@ pub const UnitPairInput = struct {
     view: GameView,
     a: ids.UnitId,
     b: ids.UnitId,
+};
+
+/// One Unit: `chargeTargets` and `usableAbilities`.
+pub const UnitInput = struct {
+    view: GameView,
+    unit: ids.UnitId,
+};
+
+pub const ValidTargetsInput = struct {
+    view: GameView,
+    unit: ids.UnitId,
+    /// An index into the Unit profile's weapons.
+    weapon: u8,
+};
+
+pub const EligibleReactionsInput = struct {
+    view: GameView,
+    player: ids.PlayerId,
+    trigger: Trigger,
+};
+
+pub const MarkerControlInput = struct {
+    view: GameView,
+    /// 0 is Mission Marker 1.
+    marker: u8,
+};
+
+pub const AvailableSupplyInput = struct {
+    view: GameView,
+    player: ids.PlayerId,
+};
+
+pub const HashViewInput = struct {
+    view: GameView,
 };
 
 pub fn WasmResult(comptime T: type) type {
@@ -108,6 +143,78 @@ pub fn measureJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 
     return call(gpa, UnitPairInput, query.Measure, measureInput, input_json);
 }
 
+/// Result buffer for `ValidTargetsInput` JSON; the caller frees it with `gpa`.
+pub fn validTargetsJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
+    const Options = []const query.TargetOption;
+    return call(gpa, ValidTargetsInput, Options, validTargetsInput, input_json);
+}
+
+/// Result buffer for `UnitInput` JSON; the caller frees it with `gpa`.
+pub fn chargeTargetsJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
+    return call(gpa, UnitInput, []const ids.UnitId, chargeTargetsInput, input_json);
+}
+
+/// Result buffer for `UnitInput` JSON; the caller frees it with `gpa`.
+pub fn usableAbilitiesJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
+    const Options = []const query.AbilityOption;
+    return call(gpa, UnitInput, Options, usableAbilitiesInput, input_json);
+}
+
+/// Result buffer for `EligibleReactionsInput` JSON; the caller frees it with `gpa`.
+pub fn eligibleReactionsJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
+    const Options = []const query.AbilityOption;
+    return call(gpa, EligibleReactionsInput, Options, eligibleReactionsInput, input_json);
+}
+
+/// Result buffer for `MarkerControlInput` JSON; the caller frees it with `gpa`.
+pub fn markerControlJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
+    return call(gpa, MarkerControlInput, query.Control, markerControlInput, input_json);
+}
+
+/// Result buffer for `AvailableSupplyInput` JSON; the caller frees it with `gpa`.
+pub fn availableSupplyJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
+    return call(gpa, AvailableSupplyInput, ?i32, availableSupplyInput, input_json);
+}
+
+/// Result buffer for `HashViewInput` JSON; the caller frees it with `gpa`.
+pub fn hashViewJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
+    return call(gpa, HashViewInput, []const u8, hashViewInput, input_json);
+}
+
+fn validTargetsInput(
+    arena: Allocator,
+    input: ValidTargetsInput,
+) RunError![]const query.TargetOption {
+    return query.validTargets(arena, &input.view, input.unit, input.weapon);
+}
+
+fn chargeTargetsInput(arena: Allocator, input: UnitInput) RunError![]const ids.UnitId {
+    return query.chargeTargets(arena, &input.view, input.unit);
+}
+
+fn usableAbilitiesInput(arena: Allocator, input: UnitInput) RunError![]const query.AbilityOption {
+    return query.usableAbilities(arena, &input.view, input.unit);
+}
+
+fn eligibleReactionsInput(
+    arena: Allocator,
+    input: EligibleReactionsInput,
+) RunError![]const query.AbilityOption {
+    return query.eligibleReactions(arena, &input.view, input.player, input.trigger);
+}
+
+fn markerControlInput(arena: Allocator, input: MarkerControlInput) RunError!query.Control {
+    return query.markerControl(arena, &input.view, input.marker);
+}
+
+fn availableSupplyInput(arena: Allocator, input: AvailableSupplyInput) RunError!?i32 {
+    return query.availableSupply(arena, &input.view, input.player);
+}
+
+fn hashViewInput(arena: Allocator, input: HashViewInput) RunError![]const u8 {
+    return query.hashView(arena, &input.view);
+}
+
 fn placeFollowersInput(arena: Allocator, input: MoveInput) RunError![]const query.Follower {
     return query.placeFollowers(arena, &input.view, input.move);
 }
@@ -160,6 +267,7 @@ fn message(err: RunError) []const u8 {
         error.UnknownUnit => "There is no such Unit.",
         error.UnitNotOnBattlefield => "That Unit is not on the battlefield.",
         error.UnknownModel => "There is no such Model.",
+        error.UnknownWeapon => "There is no such weapon.",
         error.UnitCannotMove => "That Unit cannot move.",
         error.DistanceTooLong => "That distance is too long to check.",
         error.TooManyWaypoints => "That move has too many waypoints.",
@@ -237,7 +345,8 @@ pub const typescript_exports =
     \\ *
     \\ * Coordinates and lengths are in 1/100 inch, x right and y down; a Model is named by its
     \\ * index in its Unit's `models`. A refused query is a `failure` with a message to show.
-    \\ * The queries see all terrain as present and only Units with `deployed` true.
+    \\ * The queries see the terrain not in `removed_terrain`, only Units with `deployed` true and
+    \\ * `destroyed` false, and BURROWED or SIEGE MODE in a Unit's Size.
     \\ */
     \\export interface EngineExports {
     \\  memory: WebAssembly.Memory;
@@ -276,6 +385,26 @@ pub const typescript_exports =
     \\  visibleModels(ptr: number, len: number): number;
     \\  /** Between two Units: JSON `UnitPairInput` in, `WasmResult<Measure>` out. */
     \\  measure(ptr: number, len: number): number;
+    \\  /**
+    \\   * JSON `ValidTargetsInput` in, `WasmResult<TargetOption[]>` out. Always empty
+    \\   * today.
+    \\   */
+    \\  validTargets(ptr: number, len: number): number;
+    \\  /**
+    \\   * JSON `UnitInput` in, `WasmResult<number[]>` out: the enemy Units a Charge may name.
+    \\   * Distance is not considered.
+    \\   */
+    \\  chargeTargets(ptr: number, len: number): number;
+    \\  /** JSON `UnitInput` in, `WasmResult<AbilityOption[]>` out. Always empty today. */
+    \\  usableAbilities(ptr: number, len: number): number;
+    \\  /** JSON `EligibleReactionsInput` in, `WasmResult<AbilityOption[]>` out. Empty today. */
+    \\  eligibleReactions(ptr: number, len: number): number;
+    \\  /** JSON `MarkerControlInput` in, `WasmResult<Control>` out. `supply` is all zeros today. */
+    \\  markerControl(ptr: number, len: number): number;
+    \\  /** JSON `AvailableSupplyInput` in, `WasmResult<number | null>` out. Always null today. */
+    \\  availableSupply(ptr: number, len: number): number;
+    \\  /** JSON `HashViewInput` in, `WasmResult<string>` out. Always 16 zeros today. */
+    \\  hashView(ptr: number, len: number): number;
     \\}
     \\
 ;

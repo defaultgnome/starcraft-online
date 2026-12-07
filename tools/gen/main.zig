@@ -31,6 +31,15 @@ const engine_typescript = header ++ typescript.generate(&.{
     .{ .name = "Shading", .type = engine.query.Shading },
     .{ .name = "UnitPairInput", .type = engine.wasm_abi.UnitPairInput },
     .{ .name = "Measure", .type = engine.query.Measure },
+    .{ .name = "UnitInput", .type = engine.wasm_abi.UnitInput },
+    .{ .name = "ValidTargetsInput", .type = engine.wasm_abi.ValidTargetsInput },
+    .{ .name = "TargetOption", .type = engine.query.TargetOption },
+    .{ .name = "EligibleReactionsInput", .type = engine.wasm_abi.EligibleReactionsInput },
+    .{ .name = "AbilityOption", .type = engine.query.AbilityOption },
+    .{ .name = "MarkerControlInput", .type = engine.wasm_abi.MarkerControlInput },
+    .{ .name = "Control", .type = engine.query.Control },
+    .{ .name = "AvailableSupplyInput", .type = engine.wasm_abi.AvailableSupplyInput },
+    .{ .name = "HashViewInput", .type = engine.wasm_abi.HashViewInput },
 }) ++ engine.wasm_abi.typescript_exports;
 
 const data_declarations = typescript.generate(&.{
