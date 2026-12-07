@@ -245,14 +245,14 @@ fn apart(s: *GameScenario, unit: engine.UnitId, inches: u8) i32 {
     return @as(i32, inches) * 100 + 2 * @as(i32, radius);
 }
 
-test "Optical Flare: DEBUFF Range (4) shortens the reach and LONG RANGE is ignored" {
+test "DEBUFF Range (4) shortens the reach, and LONG RANGE can be denied" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const marine = try put(&s, 0, .marine, &.{at(500, 1000)});
     const target = try put(&s, 1, .marine, &.{at(1000, 1000)});
     const printed = (try stats(&s, marine, c14, target)).range.?;
     try s.place(target, &.{at(500 + apart(&s, marine, printed - 4), 1000)});
-    try effectOn(&s, marine, .optical_flare, .{ .weapon_debuff = .{
+    try effectOn(&s, marine, .resonating_glaives, .{ .weapon_debuff = .{
         .weapon = null,
         .phase = .assault,
         .change = .{ .characteristic = .range, .amount = 4 },

@@ -152,6 +152,7 @@ pub const Command = union(enum) {
         ability: data.AbilityId,
         targets: []const Target = &.{},
         payment: []const CardIndex = &.{},
+        discounts: []const Discount = &.{},
     };
 
     pub const Pick = struct {

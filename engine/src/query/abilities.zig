@@ -17,7 +17,9 @@ const scene = @import("scene.zig");
 const abilities = @import("../abilities.zig");
 const availability = @import("../abilities/availability.zig");
 const content = @import("../content.zig");
-const payment = @import("../abilities/payment.zig");
+const command = @import("../command.zig");
+const costs = @import("../abilities/costs.zig");
+const use_file = @import("../abilities/use.zig");
 
 /// An ability and the Unit or card that prints it.
 pub const AbilityOption = struct {
@@ -36,9 +38,20 @@ pub const Error = scene.Error ||
         InvalidEdge,
     };
 
-/// The Active Abilities `unit` could use in this Phase: written, not used up and affordable.
-/// Targets and whose turn it is are not looked at. A Unit in Reserves has none.
+/// The Active Abilities `unit` could use in this Phase: written, not used up, affordable and
+/// with something its `check` accepts (see `Ability.open_aim`). Whose turn it is is not looked
+/// at. A Unit in Reserves has none.
 pub fn usableAbilities(
+    arena: Allocator,
+    view: *const GameView,
+    unit: ids.UnitId,
+) Error![]const AbilityOption {
+    return usableAbilitiesWith(abilities.ability, arena, view, unit);
+}
+
+/// `usableAbilities` with the abilities' code from `lookup`, so tests can supply their own.
+pub fn usableAbilitiesWith(
+    comptime lookup: Lookup,
     arena: Allocator,
     view: *const GameView,
     unit: ids.UnitId,
@@ -48,10 +61,10 @@ pub fn usableAbilities(
     var found: std.ArrayList(AbilityOption) = .empty;
     const profile = content.unitProfile(view.rules_version, acting.profile);
     const own: AbilityOwner = .{ .unit = unit };
-    for (profile.abilities) |text| try offer(arena, view, unit, own, text.id, &found);
+    for (profile.abilities) |text| try offer(lookup, arena, view, unit, own, text.id, &found);
     for (profile.upgrades) |upgrade| {
         const text = upgrade.ability orelse continue;
-        try offer(arena, view, unit, own, text.id, &found);
+        try offer(lookup, arena, view, unit, own, text.id, &found);
     }
     for (view.players[acting.owner].cards, 0..) |held, index| {
         const texts = switch (held.card) {
@@ -60,12 +73,13 @@ pub fn usableAbilities(
             .creep => |id| content.creepCard(view.rules_version, id).abilities,
         };
         const owner: AbilityOwner = .{ .card = @intCast(index) };
-        for (texts) |text| try offer(arena, view, unit, owner, text.id, &found);
+        for (texts) |text| try offer(lookup, arena, view, unit, owner, text.id, &found);
     }
     return found.items;
 }
 
 fn offer(
+    comptime lookup: Lookup,
     arena: Allocator,
     view: *const GameView,
     unit: ids.UnitId,
@@ -73,18 +87,57 @@ fn offer(
     ability: data.AbilityId,
     found: *std.ArrayList(AbilityOption),
 ) Allocator.Error!void {
-    if (!abilities.ability(ability).implemented) return;
+    const written = lookup(ability);
+    if (!written.implemented) return;
     const player = view.findUnit(unit).?.owner;
     const printed = switch (availability.of(view, player, unit, owner, ability)) {
         .refused => return,
         .printed => |printed| printed,
     };
-    const used_card = switch (owner) {
-        .card => |index| index,
-        .unit => null,
-    };
-    if (!payment.affordable(view, player, printed.cost, used_card)) return;
-    try found.append(arena, .{ .owner = owner, .ability = ability });
+    const reader: Reader = .{ .view = view, .arena = arena };
+    for (0..written.option_count) |option| {
+        var use: abilities.Use = .{
+            .player = player,
+            .owner = owner,
+            .ability = ability,
+            .acting_unit = unit,
+            .targets = &.{},
+            .option = @intCast(option),
+        };
+        if (!costs.affordable(lookup, &reader, use, unit, printed)) continue;
+        use.paid = costs.amountOf(written, &reader, use, printed) orelse 1;
+        if (!written.open_aim and !accepts(written, &reader, use)) continue;
+        return found.append(arena, .{ .owner = owner, .ability = ability });
+    }
+}
+
+/// Whether the ability's `check` accepts no target, or one Unit, Marker or card.
+fn accepts(written: abilities.Ability, reader: *const Reader, use: abilities.Use) bool {
+    if (written.check.?(reader, use) == null) return true;
+    const view = reader.view;
+    for (view.units) |unit| {
+        if (acceptsOne(written, reader, use, .{ .unit = unit.id })) return true;
+    }
+    for (0..view.markers.len) |marker| {
+        if (acceptsOne(written, reader, use, .{ .marker = @intCast(marker) })) return true;
+    }
+    for (0..view.players[use.player].cards.len) |card| {
+        if (acceptsOne(written, reader, use, .{ .card = @intCast(card) })) return true;
+    }
+    return false;
+}
+
+fn acceptsOne(
+    written: abilities.Ability,
+    reader: *const Reader,
+    use: abilities.Use,
+    target: command.Target,
+) bool {
+    const targets: [1]command.Target = .{target};
+    if (use_file.targetsRefusal(reader.view, use.player, &targets) != null) return false;
+    var aimed = use;
+    aimed.targets = &targets;
+    return written.check.?(reader, aimed) == null;
 }
 
 /// The Reactions `player` could answer `trigger` with (rules 2.7.3): none once they have reacted
@@ -157,23 +210,28 @@ fn offerReaction(
     if (printed.phase != .any) {
         if (!std.mem.eql(u8, @tagName(printed.phase), @tagName(view.phase))) return;
     }
-    const used_card = switch (owner) {
-        .unit => |id| blk: {
+    const reader: Reader = .{ .view = view, .arena = asked.arena };
+    const use: abilities.Use = .{
+        .player = asked.player,
+        .owner = owner,
+        .ability = ability,
+        .acting_unit = null,
+        .targets = &.{},
+        .trigger = asked.trigger,
+    };
+    switch (owner) {
+        .unit => |id| {
             const unit = view.findUnit(id).?;
             if (availability.usedUp(view, asked.player, unit, owner, printed)) return;
-            break :blk null;
+            if (!costs.affordable(lookup, &reader, use, id, printed)) return;
         },
-        .card => |index| blk: {
-            // R-131
-            if (written.for_unit) |named| {
-                const unit = view.findUnit(named(asked.trigger)).?;
-                if (availability.usedUp(view, asked.player, unit, owner, printed)) return;
-            } else if (!anyUnitMayUse(view, asked.player, owner, printed)) return;
-            break :blk index;
-        },
-    };
-    if (!payment.affordable(view, asked.player, printed.cost, used_card)) return;
-    const reader: Reader = .{ .view = view, .arena = asked.arena };
+        // R-131
+        .card => if (written.for_unit) |named| {
+            const unit = view.findUnit(named(asked.trigger)).?;
+            if (availability.usedUp(view, asked.player, unit, owner, printed)) return;
+            if (!costs.affordable(lookup, &reader, use, unit.id, printed)) return;
+        } else if (!anyUnitMayUse(lookup, &reader, use, printed)) return,
+    }
     const occasion: abilities.Occasion = .{
         .player = asked.player,
         .owner = owner,
@@ -185,16 +243,19 @@ fn offerReaction(
 }
 
 /// A card's use also counts once per Round against the Unit it is for (rules 10.2), which the
-/// player names only in the answer when the card does not: one must be left that has not used it.
+/// player names only in the answer when the card does not: one must be left that has not used it
+/// and for which it is affordable.
 fn anyUnitMayUse(
-    view: *const GameView,
-    player: ids.PlayerId,
-    owner: AbilityOwner,
+    comptime lookup: Lookup,
+    reader: *const Reader,
+    use: abilities.Use,
     printed: data.AbilityText,
 ) bool {
+    const view = reader.view;
     for (view.units) |*unit| {
-        if (unit.owner != player or !unit.onBattlefield()) continue;
-        if (!availability.usedUp(view, player, unit, owner, printed)) return true;
+        if (unit.owner != use.player or !unit.onBattlefield()) continue;
+        if (availability.usedUp(view, use.player, unit, use.owner, printed)) continue;
+        if (costs.affordable(lookup, reader, use, unit.id, printed)) return true;
     }
     return false;
 }

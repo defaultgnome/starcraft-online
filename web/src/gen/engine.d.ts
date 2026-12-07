@@ -375,6 +375,7 @@ export interface CommandReact {
   ability: AbilityId;
   targets: Target[];
   payment: number[];
+  discounts: Discount[];
 }
 
 export interface CommandPick {

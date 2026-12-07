@@ -1,25 +1,149 @@
-//! Setting a Unit somewhere without a path: PLACE (X), and being set at a token. Not written
-//! yet.
+//! Setting a Unit somewhere without a path: PLACE (X), and being set at a token (R-106). Neither
+//! is a move: Gap Clearance and access points do not apply, nothing in between is crossed or
+//! crushed, and BURROWED stays. A carried Artefact is dropped first (R-110).
 
+const std = @import("std");
+const assert = std.debug.assert;
+const Battlefield = @import("../battlefield.zig").Battlefield;
 const command = @import("../command.zig");
+const followers = @import("../actions/followers.zig");
+const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
+const movement = @import("../actions/movement.zig");
+const notify = @import("notify.zig");
+const reader_file = @import("reader.zig");
 const Ctx = @import("ctx.zig").Ctx;
 const Exec = @import("../exec.zig").Exec;
 const Rejection = @import("../rejection.zig").Rejection;
+const Unit = @import("../unit.zig").Unit;
+const movement_rules = geometry.movement_rules;
+const Point = geometry.Point;
 
 /// What a card's text changes about an ordinary PLACE. A field added here needs a default.
-pub const Rule = struct {};
+pub const Rule = struct {
+    /// "Cannot be set up Within the Engagement Range of any Enemy Unit", even in Assault.
+    keeps_out_of_engagement: bool = false,
+};
 
+/// The Leading Model is set Wholly Within `distance` (1/100 inch) of where it stands, and the
+/// others around it. A refused PLACE emits nothing and refuses the whole command (`rejected`).
 pub fn place(
-    _: *Ctx,
-    _: ids.UnitId,
-    _: command.LeaderPath,
-    _: i32,
-    _: Rule,
+    ctx: *Ctx,
+    unit: ids.UnitId,
+    path: command.LeaderPath,
+    distance: i32,
+    rule: Rule,
 ) Exec.Error!?Rejection {
-    @panic("M3-X5b");
+    if (problem(ctx.exec, unit, path)) |why| return refuse(ctx, why);
+    const found = ctx.exec.view().findUnit(unit).?;
+    assert(found.onBattlefield() and path.leader < found.models.len);
+    const from = reader_file.circleOf(found.models[path.leader]);
+    const to: geometry.Circle = .{ .centre = path.to, .radius = from.radius };
+    const reach = std.math.clamp(distance, 0, geometry.limits.distance_query_max);
+    if (!geometry.circleWhollyWithin(to, from, reach)) return refuse(ctx, .target_out_of_range);
+    // Part 11: only in the Assault Phase may a PLACE engage.
+    const may_engage = ctx.exec.view().phase == .assault and !rule.keeps_out_of_engagement;
+    const spared: []const ids.UnitId = if (may_engage)
+        try engageable(ctx.exec, found.owner, path)
+    else
+        &.{};
+    const staged = try followers.stageSet(ctx.exec, unit, path.leader, null);
+    if (try setDown(ctx.exec, &staged, path, spared)) |why| return refuse(ctx, why);
+    // A Model with no position may have been the last.
+    if (!ctx.exec.view().findUnit(unit).?.onBattlefield()) return null;
+    try notify.fireFrom(ctx, .{ .place_resolved = .{ .unit = unit } });
+    return null;
 }
 
-pub fn setAtToken(_: *Ctx, _: ids.UnitId, _: u16) Exec.Error!?Rejection {
-    @panic("M3-X5b");
+/// R-106: the first Model's centre goes on the token's, the others around it, Engagement Range
+/// allowed (FAQ). The token is removed. It is not a PLACE.
+pub fn setAtToken(ctx: *Ctx, unit: ids.UnitId, token: u16) Exec.Error!?Rejection {
+    const centre = for (ctx.exec.view().tokens) |held| {
+        if (held.id == token) break held.circle.centre;
+    } else return refuse(ctx, .target_illegal);
+    const path: command.LeaderPath = .{ .to = centre };
+    if (problem(ctx.exec, unit, path)) |why| return refuse(ctx, why);
+    const owner = ctx.exec.view().findUnit(unit).?.owner;
+    const spared = try engageable(ctx.exec, owner, path);
+    const staged = try followers.stageSet(ctx.exec, unit, path.leader, token);
+    if (try setDown(ctx.exec, &staged, path, spared)) |why| return refuse(ctx, why);
+    try ctx.removeToken(token);
+    for (ctx.exec.view().tokens) |held| assert(held.id != token);
+    return null;
+}
+
+fn refuse(ctx: *Ctx, why: Rejection) ?Rejection {
+    ctx.rejected = why;
+    return why;
+}
+
+/// What the command's points must be before the geometry looks at them.
+fn problem(exec: *const Exec, unit: ids.UnitId, path: command.LeaderPath) ?Rejection {
+    const found = exec.view().findUnit(unit) orelse return .unit_not_found;
+    if (!found.onBattlefield()) return .unit_in_reserves;
+    if (path.leader >= found.models.len) return .end_illegal;
+    // The Leading Model is set, not moved: there is no way to name.
+    if (path.waypoints.len > 0) return .end_illegal;
+    return movement.pointsProblem(exec, .{ .unit = unit, .leader = path.leader, .to = path.to });
+}
+
+/// The enemy Units a Model may be set within Engagement Range of: with Followers named, those
+/// near a named position, so that no Coherency Link crosses any other.
+fn engageable(
+    exec: *Exec,
+    owner: ids.PlayerId,
+    path: command.LeaderPath,
+) Exec.Error![]const ids.UnitId {
+    var found: std.ArrayList(ids.UnitId) = .empty;
+    for (exec.view().units) |*other| {
+        if (other.owner == owner or !other.onBattlefield()) continue;
+        if (path.followers.len > 0 and !nearNamed(&exec.view().map, other, path)) continue;
+        try found.append(exec.arena, other.id);
+    }
+    return found.items;
+}
+
+fn nearNamed(
+    map: *const Battlefield,
+    enemy: *const Unit,
+    path: command.LeaderPath,
+) bool {
+    // No Base is wider than this, so every enemy a Model there could engage is found.
+    const reach = geometry.limits.engagement_range + geometry.limits.base_radius_max;
+    for (enemy.models) |model| {
+        const circle = reader_file.circleOf(model);
+        if (nearPoint(circle, path.to, reach)) return true;
+        for (path.followers) |point| {
+            // `placeAll` refuses a Follower off the battlefield.
+            if (point.x < 0 or point.x > map.width) continue;
+            if (point.y < 0 or point.y > map.height) continue;
+            if (nearPoint(circle, point, reach)) return true;
+        }
+    }
+    return false;
+}
+
+fn nearPoint(circle: geometry.Circle, point: Point, reach: i32) bool {
+    return geometry.circlesWithin(circle, .{ .centre = point, .radius = 0 }, reach);
+}
+
+fn setDown(
+    exec: *Exec,
+    staged: *const followers.Staged,
+    path: command.LeaderPath,
+    spared: []const ids.UnitId,
+) Exec.Error!?Rejection {
+    assert(staged.set_directly and path.waypoints.len == 0);
+    const rule: movement_rules.EndRule = if (spared.len > 0) .{ .charge = spared } else .move;
+    if (!movement_rules.modelEndpointLegal(&staged.obstacles, rule, path.to)) return .end_illegal;
+    const line = try exec.arena.dupe(Point, &.{ staged.start(), path.to });
+    const outcome = try followers.placeAll(exec, staged, .{
+        .path = line,
+        .rule = rule,
+        .manual = path.followers,
+    });
+    return switch (outcome) {
+        .placed => null,
+        .rejected => |why| why,
+    };
 }

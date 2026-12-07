@@ -110,8 +110,8 @@ fn dropOutmassed(exec: *Exec) Exec.Error!void {
 }
 
 /// The Unit, if it carries a Marker, puts it down at `at` (R-095). To be called when a Unit's
-/// Current Supply is reduced, when it is PLACED and when it is Destroyed. `apply` does it for a
-/// Unit returned to Reserves.
+/// Current Supply is reduced, when it is set down (PLACE, at a token), returned to Reserves or
+/// Destroyed. `apply` also does it for a Unit returned to Reserves, if no caller did.
 pub fn drop(exec: *Exec, unit: ids.UnitId, at: geometry.Point) Exec.Error!void {
     const index = exec.view().findUnit(unit).?.carrying_marker orelse return;
     assert(index < exec.view().markers.len);

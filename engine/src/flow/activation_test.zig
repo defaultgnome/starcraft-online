@@ -425,3 +425,40 @@ test "R-101 an ability used instead of an action starts and resolves the Action"
     const expected = [_]TriggerKind{ .action_started, .action_resolved, .activation_ending };
     try expectEqualSlices(TriggerKind, &expected, heard());
 }
+
+test "R-100 the Move an ability gives is an Action besides the Unit's own" {
+    for ([_]data.AbilityId{ .go_go_go, .leg_enhancements }) |ability| {
+        var fixture: Fixture = undefined;
+        try fixture.init(.movement);
+        defer fixture.arena.deinit();
+        try fixture.exec.emit(.{ .effect_added = .{ .unit = 1, .effect = .{
+            .source = .path_of_shadows,
+            .kind = .{ .ability_defined = .{ 0, 0 } },
+            .expires = .until_action,
+        } } });
+        try fixture.turn(.before_action);
+        const used: abilities.Use = .{
+            .player = 0,
+            .owner = .{ .unit = 1 },
+            .ability = ability,
+            .acting_unit = 1,
+            .targets = &.{},
+            .path = .{ .to = .{ .x = start.x + 200, .y = start.y } },
+        };
+        var ctx: Ctx = .{
+            .exec = &fixture.exec,
+            .reader = .{ .view = &fixture.state.public, .arena = fixture.exec.arena },
+            .player = 0,
+            .ability = ability,
+            .use = used,
+            .resolving_floor = fixture.state.resolving.len,
+            .lookup = &listening,
+        };
+        try abilities.ability(ability).resolve.?(&ctx, used);
+        try expectEqual(start.x + 200, fixture.leader().x);
+        try expectEqual(0, fixture.state.public.findUnit(1).?.effects.len);
+        const expected = [_]TriggerKind{ .action_started, .action_resolved };
+        try expectEqualSlices(TriggerKind, &expected, heard());
+        try std.testing.expect(!activation.actionTaken(&fixture.state.public, 1));
+    }
+}

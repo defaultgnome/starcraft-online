@@ -354,8 +354,13 @@ pub const Ctx = struct {
         return order_file.borrowAction(ctx, unit);
     }
 
-    pub fn readyCard(ctx: *Ctx, player: ids.PlayerId, card: CardIndex) Exec.Error!?Rejection {
-        return cards_file.readyCard(ctx, player, card);
+    pub fn readyCard(
+        ctx: *Ctx,
+        player: ids.PlayerId,
+        card: CardIndex,
+        which: cards_file.Which,
+    ) Exec.Error!?Rejection {
+        return cards_file.readyCard(ctx, player, card, which);
     }
 
     /// The Activated Unit, else the one whose ability it is (for an Effect's `on`, the Unit that

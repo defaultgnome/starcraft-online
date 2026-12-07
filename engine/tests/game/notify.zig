@@ -205,11 +205,25 @@ test "an Effect's source hears its carrier resolve an ability, not a card's" {
         .acting_unit = marines,
         .targets = &.{},
     };
-    try expectEqual(null, try engine.use.payAndResolve(feedingBack, &exec, use, marines, &.{}));
+    try expectEqual(null, try engine.use.payAndResolve(
+        feedingBack,
+        &exec,
+        use,
+        marines,
+        &.{},
+        &.{},
+    ));
     try expectEqual(1, s.state.public.findUnit(marines).?.damage);
     use.owner = .{ .card = 0 };
     use.ability = .infantry_armor;
-    try expectEqual(null, try engine.use.payAndResolve(feedingBack, &exec, use, marines, &.{}));
+    try expectEqual(null, try engine.use.payAndResolve(
+        feedingBack,
+        &exec,
+        use,
+        marines,
+        &.{},
+        &.{},
+    ));
     try expectEqual(1, s.state.public.findUnit(marines).?.damage);
 }
 
@@ -335,7 +349,14 @@ fn askForTargets(s: *GameScenario, exec: *engine.Exec, marines: engine.UnitId) !
         .acting_unit = marines,
         .targets = &.{},
     };
-    try expectEqual(null, try engine.use.payAndResolve(inputting, exec, use, marines, &.{}));
+    try expectEqual(null, try engine.use.payAndResolve(
+        inputting,
+        exec,
+        use,
+        marines,
+        &.{},
+        &.{},
+    ));
     const asked = s.state.public.decisionTop().?.ability_input;
     try expectEqual(.targets, asked.kind);
     try expectEqual(.stimpack, asked.ability);
@@ -402,7 +423,14 @@ test "an ability resolves once its Choice is answered, not before" {
         .acting_unit = marines,
         .targets = &.{},
     };
-    try expectEqual(null, try engine.use.payAndResolve(feedingBackLate, &exec, use, marines, &.{}));
+    try expectEqual(null, try engine.use.payAndResolve(
+        feedingBackLate,
+        &exec,
+        use,
+        marines,
+        &.{},
+        &.{},
+    ));
     try expectEqual(0, s.state.public.findUnit(marines).?.damage);
     try expectEqual(null, try engine.use.chooseWith(feedingBackLate, &exec, 1, 1));
     try expectEqual(1, s.state.public.findUnit(marines).?.damage);
@@ -448,7 +476,14 @@ test "an ability whose Choice waits beneath a Reaction Window resolves once, whe
         .targets = &.{},
     };
     const lookup = feedingBackBeneath;
-    try expectEqual(null, try engine.use.payAndResolve(lookup, &exec, use, marines, &.{}));
+    try expectEqual(null, try engine.use.payAndResolve(
+        lookup,
+        &exec,
+        use,
+        marines,
+        &.{},
+        &.{},
+    ));
     try expectEqual(0, s.state.public.findUnit(marines).?.damage);
     // The window is declined and its offer has nothing more to ask.
     try exec.popDecision();
@@ -500,7 +535,14 @@ test "an ability resolves though a passive it set off is still asking" {
         .targets = &.{},
     };
     const lookup = feedingBackPastAChoice;
-    try expectEqual(null, try engine.use.payAndResolve(lookup, &exec, use, marines, &.{}));
+    try expectEqual(null, try engine.use.payAndResolve(
+        lookup,
+        &exec,
+        use,
+        marines,
+        &.{},
+        &.{},
+    ));
     try expectEqual(3, s.state.public.decisionTop().?.choice.option_count);
     try expectEqual(1, s.state.public.findUnit(marines).?.damage);
     try expectEqual(null, try engine.use.chooseWith(lookup, &exec, 0, 0));

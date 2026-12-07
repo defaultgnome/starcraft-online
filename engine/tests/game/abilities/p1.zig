@@ -392,3 +392,37 @@ test "Dae'uhl counts the Damage Marker already on the Unit in the Total Damage" 
     // 2 on the Marker and 2 from the shot, less the full 2.
     try expectEqual(2, shot.damage());
 }
+
+test "Leg Enhancements: this Unit performs a 2 inch Move action" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const zealot = try put(&s, 0, .zealot, &.{.leg_enhancements}, &.{at(1000, 1000)});
+    _ = try put(&s, 1, .marine, &.{}, &.{at(3000, 1000)});
+    s.state.public.players[0].cards = try s.arena.allocator().dupe(
+        engine.CardState,
+        protoss_cards,
+    );
+    try turn(&s, .movement, 0);
+
+    var sent: engine.Command = .{ .use_ability = .{
+        .unit = zealot,
+        .owner = .{ .unit = zealot },
+        .ability = .leg_enhancements,
+        .targets = &.{},
+        .payment = &.{0},
+    } };
+    try expectEqual(.end_illegal, (try s.command(0, sent)).rejected);
+    sent.use_ability.path = .{ .to = at(1201, 1000) };
+    try expectEqual(.path_too_long, (try s.command(0, sent)).rejected);
+    sent.use_ability.path = .{ .to = at(1200, 1000) };
+    try expect(try s.command(0, sent) == .accepted);
+    try expectEqual(at(1200, 1000), s.state.public.findUnit(zealot).?.models[0].position);
+}
+
+test "R-131 Dae'uhl is answered only with the Unit receiving the Damage" {
+    var shot = try Shot.init(.marauder);
+    defer shot.s.deinit();
+    try shot.fire();
+    const other: engine.Command = .{ .react = .{ .unit = 3, .ability = .daeuhl } };
+    try expectEqual(.not_eligible_now, (try shot.s.command(0, other)).rejected);
+}

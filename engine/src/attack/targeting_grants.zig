@@ -87,7 +87,7 @@ pub fn use(
     const held = useOf(unit.owner, attack.unit, ability, trigger);
     const written = lookup(ability);
     assert(written.kind == .reaction);
-    return use_file.payAndResolve(lookup, exec, held, attack.unit, &.{});
+    return use_file.payAndResolve(lookup, exec, held, attack.unit, &.{}, &.{});
 }
 
 fn triggerOf(attacker: ids.UnitId, weapon: []const u8, target: ids.UnitId) Trigger {
