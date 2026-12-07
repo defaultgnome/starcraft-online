@@ -5,8 +5,8 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const TerrainId = @import("../ids.zig").TerrainId;
+const board_types = @import("board.zig");
 const int_math = @import("int_math.zig");
-const limits = @import("limits.zig");
 const obstacle_types = @import("obstacles.zig");
 const polygon = @import("polygon.zig");
 const shapes = @import("shapes.zig");
@@ -27,11 +27,13 @@ pub const LinkScreen = struct {
         var models: std.ArrayList(shapes.Circle) = .empty;
         // A Flying Unit's links are never blocked.
         if (links.mover.flying) return .{ .walls = walls.items, .models = models.items };
-        const around: shapes.Circle = .{ .centre = leader, .radius = limits.coherency_distance };
+        const distance = links.mover.coherency_distance;
+        const around: shapes.Circle = .{ .centre = leader, .radius = distance };
         for (links.board.battlefield.terrain, 0..) |piece, index| {
             const id: TerrainId = @intCast(index);
             if (piece.kind != .wall or !terrain_rules.blocksPassage(piece)) continue;
             if (!links.board.isPresent(id)) continue;
+            if (links.passable & (@as(board_types.TerrainMask, 1) << @intCast(id)) != 0) continue;
             if (!polygon.circleOverlaps(piece.footprint, around)) continue;
             try walls.append(arena, piece.footprint);
         }

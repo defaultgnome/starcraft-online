@@ -291,3 +291,8 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
 - R-128: Does Life Support need Line of Sight to the damaged Unit? → Yes, as the FAQ reads
   Concussive Shells: the friendly Unit Within range is the subject of the range and visibility
   check. (since v2026_12)
+- R-129: May a Reaction to a declared Ranged Attack (Smart Shells, Shaped Blast) make its target
+  legal? → Yes, when the attack command names it: it is used as the attack is declared. No
+  Reaction is used without being named, so a target that needs one is otherwise refused, as is a
+  command naming one the Unit cannot use now. An attack that names none leaves the player free to
+  react. (since v2026_12)

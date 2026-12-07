@@ -1,6 +1,8 @@
 //! Whether a target may make an Evade Roll against an attack (rules 8.7.4 step 4, 7.1.3,
-//! Part 11). However many reasons grant one, it is rolled once.
+//! Part 11), and the Target Number it rolls. However many reasons grant one, it is rolled once.
 
+const data = @import("data");
+const abilities = @import("../abilities.zig");
 const characteristics = @import("../rules/characteristics.zig");
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
@@ -9,21 +11,42 @@ const unit_file = @import("../unit.zig");
 const Event = @import("../event.zig").Event;
 const Reader = reader_file.Reader;
 
+const Lookup = fn (data.AbilityId) abilities.Ability;
+
 pub const Attack = struct {
     attacker: ?ids.UnitId,
     target: ids.UnitId,
-    /// Not a close combat attack, IMPACT or HITS.
-    ranged: bool,
-    indirect_fire: bool,
+    kind: characteristics.AttackKind,
+    indirect_fire: bool = false,
     /// Where the attack comes from (R-058).
-    acting_models: []const Event.ModelRef,
+    acting_models: []const Event.ModelRef = &.{},
+};
+
+/// One Evade Roll's changes that are not the defender's own.
+pub const Roll = struct {
+    defender: ids.UnitId,
+    /// Null for HITS with no Unit behind them.
+    attacker: ?ids.UnitId,
+    /// ANTI-EVADE (X).
+    anti_evade: u8 = 0,
+    /// From abilities answering this attack's windows.
+    modifier: i8 = 0,
+    fixed: ?u8 = null,
 };
 
 pub fn granted(reader: *const Reader, attack: Attack) bool {
+    return grantedWith(abilities.ability, reader, attack);
+}
+
+/// `granted` with the abilities' code from `lookup`, so tests can supply their own.
+pub fn grantedWith(comptime lookup: Lookup, reader: *const Reader, attack: Attack) bool {
     const target = attack.target;
-    if (reader.hasStatus(target, .hidden)) return true;
-    if (reader.hasStatus(target, .burrowed)) return true;
-    if (attack.ranged) {
+    // R-107: the statuses grant Evade against attacks; Damage from an ability is not one.
+    if (attack.kind != .ability) {
+        if (reader.hasStatus(target, .hidden)) return true;
+        if (reader.hasStatus(target, .burrowed)) return true;
+    }
+    if (attack.kind == .ranged) {
         if (reader.engaged(target)) return true;
         if (highGroundCover(reader, attack)) return true;
         if (attack.indirect_fire and !anySees(reader, attack)) return true;
@@ -31,9 +54,37 @@ pub fn granted(reader: *const Reader, attack: Attack) bool {
     var question: characteristics.Question = .{ .evade_granted = .{
         .defender = target,
         .attacker = attack.attacker,
+        .attack_kind = attack.kind,
     } };
-    characteristics.ask(reader, target, &question);
+    characteristics.askWith(lookup, reader, target, &question);
     return question.evade_granted.granted;
+}
+
+/// Null: no Evade to roll. A fixed Target Number ignores every modifier and ANTI-EVADE; of
+/// two, the better one counts.
+pub fn targetNumber(reader: *const Reader, roll: Roll) ?u8 {
+    return targetNumberWith(abilities.ability, reader, roll);
+}
+
+/// `targetNumber` with the abilities' code from `lookup`, so tests can supply their own.
+pub fn targetNumberWith(comptime lookup: Lookup, reader: *const Reader, roll: Roll) ?u8 {
+    var question: characteristics.Question = .{ .evade_roll = .{
+        .defender = roll.defender,
+        .attacker = roll.attacker,
+    } };
+    characteristics.askWith(lookup, reader, roll.defender, &question);
+    const asked = question.evade_roll;
+    if (better(roll.fixed, asked.fixed)) |fixed| return characteristics.clampTargetNumber(fixed);
+    var tally = asked.tally;
+    tally.addModifier(roll.modifier);
+    tally.modifier -|= roll.anti_evade;
+    return characteristics.evadeAgainst(reader, roll.defender, tally);
+}
+
+fn better(a: ?u8, b: ?u8) ?u8 {
+    const first = a orelse return b;
+    const second = b orelse return first;
+    return @min(first, second);
 }
 
 /// Every target Model is on HIGH GROUND (R-038) and some acting Model is not. Flying Units

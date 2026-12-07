@@ -19,6 +19,9 @@ pub const access_point_count_max = 4;
 pub const terrain_stack_depth_max = 4;
 /// Hard limit: a 127 mm base. The data's largest is 50 mm.
 pub const base_radius_max: i32 = 250;
+/// Hard limit, checked when a token is added: a token's radius, as large as the largest Base.
+/// Token sizes are not in the data yet; each must fit within this.
+pub const token_radius_max: i32 = base_radius_max;
 /// Hard limit: the data's largest Unit has 18 Models.
 pub const unit_model_count_max = 32;
 /// Hard limit: Models on the battlefield. `newGame` refuses armies that could pass it; two
@@ -49,5 +52,7 @@ pub const cover_distance: i32 = 100;
 pub const gap_clearance_small: i32 = 100;
 /// Rule constant: Gap Clearance of Size 3 and above.
 pub const gap_clearance_large: i32 = 300;
+/// Rule constant: the least Size that moves across a Force Field or Force Wall, removing it.
+pub const force_field_crossing_size_min: u8 = 3;
 /// Rule constant: a 32 mm Mission Marker.
 pub const marker_radius: i32 = 63;

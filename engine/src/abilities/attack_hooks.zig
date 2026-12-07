@@ -1,38 +1,105 @@
-//! What an ability changes about one attack, and Damage dealt outside one. Not written yet.
+//! What an ability changes about one attack, and Damage dealt outside one.
 
-const effect = @import("../effect.zig");
+const std = @import("std");
+const abilities = @import("../abilities.zig");
+const dice = @import("../dice.zig");
+const evade = @import("../attack/evade.zig");
+const hits_queue = @import("hits.zig");
 const ids = @import("../ids.zig");
+const sequence = @import("../attack/sequence.zig");
 const Ctx = @import("ctx.zig").Ctx;
 const Exec = @import("../exec.zig").Exec;
 const Rejection = @import("../rejection.zig").Rejection;
 
 /// Changes that last as long as the attack waiting on a Reaction.
-pub const AttackModifiers = struct {
-    /// TOUGH (X) and DODGE (X) of the defender.
-    tough: u8 = 0,
-    dodge: u8 = 0,
-    evade_granted: bool = false,
-    evade_modifier: i8 = 0,
-    /// An Evade Target Number no modifier changes.
-    evade_fixed: ?u8 = null,
-    damage_max: ?u8 = null,
-    damage_fixed: ?u8 = null,
-    /// Keywords the attacker's weapon gains.
-    keywords: []const effect.WeaponKeyword = &.{},
-};
+pub const AttackModifiers = sequence.Modifiers;
 
-pub fn attackModifiers(_: *Ctx, _: AttackModifiers) Exec.Error!void {
-    @panic("M3-X2a");
+/// Onto the attack waiting on this Reaction, read when its stage comes; nothing when no attack
+/// waits. TOUGH, DODGE, Evade and Damage go to the pool being resolved: before the roll to hit,
+/// the primary target's.
+pub fn attackModifiers(ctx: *Ctx, modifiers: AttackModifiers) Exec.Error!void {
+    if (sequence.waitingStage(ctx.exec) == null) return;
+    try sequence.addModifiers(ctx.exec, modifiers);
 }
 
-pub fn redirectAttack(_: *Ctx, _: ids.UnitId) Exec.Error!?Rejection {
-    @panic("M3-X2a");
+/// Only at `attack_declared`: the new target must be one the weapon could have been aimed at.
+pub fn redirectAttack(ctx: *Ctx, unit: ids.UnitId) Exec.Error!?Rejection {
+    return sequence.redirect(ctx.exec, unit);
 }
 
-pub fn damage(_: *Ctx, _: ids.UnitId, _: u16) Exec.Error!void {
-    @panic("M3-X2a");
+/// R-108: Damage outside an attack, queued as HITS are, with no Armour or Evade Roll. It is
+/// removed by casualty rule `.any`; Shield rules and `damage_total` Reactions apply.
+pub fn damage(ctx: *Ctx, unit: ids.UnitId, amount: u16) Exec.Error!void {
+    if (amount == 0) return;
+    // Hard limit: no ability deals this much at once.
+    std.debug.assert(amount <= std.math.maxInt(u8));
+    const target = ctx.exec.view().findUnit(unit) orelse return;
+    if (!target.onBattlefield()) return;
+    try hits_queue.queue(ctx.exec, ctx.resolving_floor, .{
+        .source = sourceUnit(ctx),
+        .ability = ctx.ability,
+        .target = unit,
+        .count = @intCast(amount),
+        .damage = 1,
+        .direct = true,
+    });
 }
 
-pub fn nonLethalDamageFrom(_: *Ctx, _: ?ids.UnitId, _: ids.UnitId, _: u16) Exec.Error!void {
-    @panic("M3-X2a");
+pub fn nonLethalDamageFrom(
+    ctx: *Ctx,
+    source: ?ids.UnitId,
+    unit: ids.UnitId,
+    amount: u16,
+) Exec.Error!void {
+    return nonLethalDamageFromWith(abilities.ability, ctx, source, unit, amount);
+}
+
+/// R-107: against an enemy's NON-LETHAL DAMAGE a Unit granted Evade rolls one die per point,
+/// and each success removes one. `lookup` answers the questions, so tests can supply their own.
+pub fn nonLethalDamageFromWith(
+    comptime lookup: abilities.Lookup,
+    ctx: *Ctx,
+    source: ?ids.UnitId,
+    unit: ids.UnitId,
+    amount: u16,
+) Exec.Error!void {
+    const saved = try evaded(lookup, ctx, source, unit, amount);
+    try ctx.nonLethalDamage(unit, amount - saved);
+}
+
+fn evaded(
+    comptime lookup: abilities.Lookup,
+    ctx: *Ctx,
+    source: ?ids.UnitId,
+    unit: ids.UnitId,
+    amount: u16,
+) Exec.Error!u16 {
+    const from = source orelse return 0;
+    if (amount == 0 or !ctx.reader.isEnemy(from, unit)) return 0;
+    const attack: evade.Attack = .{ .attacker = from, .target = unit, .kind = .ability };
+    if (!evade.grantedWith(lookup, &ctx.reader, attack)) return 0;
+    const roll: evade.Roll = .{ .defender = unit, .attacker = from };
+    const target_number = evade.targetNumberWith(lookup, &ctx.reader, roll) orelse return 0;
+    const count: u8 = @intCast(@min(amount, std.math.maxInt(u8)));
+    const player = ctx.reader.owner(unit);
+    const faces = try ctx.exec.rollD6(count, player, .evade, @intCast(target_number));
+    var saved: u16 = 0;
+    for (faces) |face| {
+        if (dice.passes(face, target_number)) saved += 1;
+    }
+    return saved;
+}
+
+/// As `Ctx` names the Unit behind HITS: the Activated Unit, else the one whose ability it is.
+fn sourceUnit(ctx: *const Ctx) ?ids.UnitId {
+    const use = ctx.use orelse return null;
+    if (use.acting_unit) |unit| return unit;
+    return switch (use.owner) {
+        .unit => |unit| unit,
+        .card => null,
+    };
+}
+
+test {
+    _ = @import("attack_hooks_test.zig");
 }

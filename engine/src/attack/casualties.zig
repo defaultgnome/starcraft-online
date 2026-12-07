@@ -10,6 +10,7 @@ const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const reactions = @import("../reactions.zig");
 const supply = @import("../rules/supply.zig");
+const tokens = @import("../abilities/tokens.zig");
 const artefact_hunt = @import("../missions/artefact_hunt.zig");
 const Event = @import("../event.zig").Event;
 const Exec = @import("../exec.zig").Exec;
@@ -139,13 +140,12 @@ pub fn destroy(
         gone |= bit(model);
     }
     const supply_after = supply.currentSupply(&reader, id);
-    if (supply_after < supply_before) {
-        try exec.emit(.{ .supply_reduced = .{
-            .unit = id,
-            .owner = reader.owner(id),
-            .amount = supply_before - supply_after,
-        } });
-    }
+    const reduced: Event.SupplyReduced = .{
+        .unit = id,
+        .owner = reader.owner(id),
+        .amount = supply_before -| supply_after,
+    };
+    if (reduced.amount > 0) try exec.emit(.{ .supply_reduced = reduced });
     const destroyed = reader.unit(id).destroyed;
     if (destroyed or supply_after < supply_before) {
         const last = fallen[fallen.len - 1].position;
@@ -156,6 +156,7 @@ pub fn destroy(
     if (instant) return;
     for (fallen) |dead| try reactions.offer(exec, .{ .model_destroyed = dead });
     if (destroyed) try reactions.offer(exec, .{ .unit_destroyed = .{ .unit = id } });
+    if (reduced.amount > 0) try reactions.offer(exec, .{ .supply_reduced = reduced });
 }
 
 /// `handleRemove` takes the Resolution off with its Decision, so nothing resumes it.
@@ -416,8 +417,8 @@ fn setDamage(exec: *Exec, id: ids.UnitId, damage: u16) Exec.Error!void {
     }
 }
 
-/// Rules 7.4: everything on a Destroyed Unit ends, and its tokens go unless STAY IN PLAY. What
-/// it put on other Units stays.
+/// Rules 7.4: everything on a Destroyed Unit ends, and its tokens go unless STAY IN PLAY or kept
+/// by their text. What it put on other Units stays.
 fn endAll(exec: *Exec, id: ids.UnitId) Exec.Error!void {
     // Each event replaces the slice a loop walks; the one walked stays as it was.
     for (exec.view().findUnit(id).?.effects) |held| {
@@ -432,7 +433,7 @@ fn endAll(exec: *Exec, id: ids.UnitId) Exec.Error!void {
         try exec.emit(.{ .status_changed = .{ .unit = id, .status = kind, .on = false } });
     }
     for (exec.view().tokens) |token| {
-        if (token.from_unit != id or token.stay_in_play) continue;
+        if (token.from_unit != id or !tokens.removedWithMaker(token)) continue;
         try exec.emit(.{ .token_removed = .{ .id = token.id } });
     }
 }

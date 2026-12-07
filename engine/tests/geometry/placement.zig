@@ -652,3 +652,24 @@ test "8.8.1 Close Ranks keeps the one follower where it holds both enemies" {
     try expect(geometry.engagement.modelsEngaged(&built.board, there, built.board.bodies[2]));
     try expect(geometry.engagement.modelsEngaged(&built.board, there, built.board.bodies[3]));
 }
+
+test "Squadron: Models set 4 inches apart are In Coherency" {
+    var s = Scenario.init(5400, 3600);
+    _ = s.model(1, 0, 1000, 1000, 25, 1, false);
+    // Wholly Within 3.5 inches of the Leading Model.
+    _ = s.model(1, 0, 1350, 1000, 25, 1, false);
+    var built = Built.init(&s);
+    defer built.deinit();
+    const models = [_]geometry.Circle{ built.board.bodies[0].circle, built.board.bodies[1].circle };
+    try expect(!coherency.unitInCoherency(&try built.obstacles(zergling, &.{}), &models, 0));
+    var squadron = zergling;
+    squadron.coherency_distance = 400;
+    try expect(coherency.unitInCoherency(&try built.obstacles(squadron, &.{}), &models, 0));
+    // The follower keeps its place 3.5 inches behind the Leading Model.
+    const obstacles = try built.obstacles(squadron, &.{});
+    const path: []const Point = &.{ at(1000, 1000), at(1000, 2000) };
+    const arena = built.arena.allocator();
+    const found = try followers.placeFollowers(arena, &obstacles, .move, .keep_shape, 0, path);
+    try expectEqual(at(1350, 2000), found.spots[0].at.?);
+    try expect(found.spots[0].in_coherency);
+}
