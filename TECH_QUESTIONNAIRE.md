@@ -50,7 +50,7 @@ _Write each card and how the data would describe it. Any that can't be described
 ☐ A small internal web editor
 ☐ Parsed from the rulebook / card PDFs, then corrected by hand
 
-**Answer:** _In progress, see `TECH_GRILL_LOG.md`._
+**Answer:** Extraction script into draft ZON if the cards turn up as PDFs or images, otherwise by hand. The source is unknown for now. See `TECH_GRILL_LOG.md`.
 
 ### T1.5 How is a content change versioned?
 
@@ -60,7 +60,7 @@ _ARCHITECTURE.md already stores `data_version` per game and list._
 ☐ A version per faction / file
 ☐ Content-hash of the data bundle
 
-**Answer:**
+**Answer:** One date-based `rules_version` for engine and data together, stored on each game and replay. Lists are checked against the current version. See `TECH_GRILL_LOG.md`.
 
 ### T1.6 Does the engine embed the data at build time or load it at runtime?
 
@@ -68,7 +68,7 @@ _ARCHITECTURE.md already stores `data_version` per game and list._
 ☐ ★ Loaded at runtime, with several data versions available at once (old games keep their version)
 ☐ Embedded in the server, fetched by the browser
 
-**Answer:**
+**Answer:** One engine binary (native + wasm) supports every live `rules_version`. Base data = newest; whole-file override ZON per older version, resolved backwards. Ability code branches with `ctx.before(.vX)` (a compile error once dead). Retire a version only when no unfinished game uses it. Events are append-only. See `TECH_GRILL_LOG.md`.
 
 ### T1.7 How is the data checked against the printed cards? ⇄ PRODUCT B7
 
@@ -76,7 +76,7 @@ _ARCHITECTURE.md already stores `data_version` per game and list._
 ☐ Spot checks by playing
 ☐ Unit tests per card
 
-**Answer:**
+**Answer:** A `/dev/cards` preview page reusing the side-panel card component (source images beside it if extracted), reviewed by the product lead, plus a "report a data error" link on in-game cards. See `TECH_GRILL_LOG.md`.
 
 ---
 
@@ -88,7 +88,7 @@ _ARCHITECTURE.md already stores `data_version` per game and list._
 ☐ A flat phase/step enum + flags
 ☐ An explicit state-machine table
 
-**Answer:**
+**Answer:** A stack of pending decisions (activation, reaction window, choice with default, draft pick). Reaction windows are pushed only when usable; no tentative state in the engine. See `TECH_GRILL_LOG.md`.
 
 ### T2.2 How are undo and manual overrides implemented? ⇄ PRODUCT C1, C2
 
@@ -97,7 +97,7 @@ _ARCHITECTURE.md already stores `data_version` per game and list._
 ☐ Snapshots of state after each command; undo restores a snapshot
 ☐ Both: snapshots every N commands + log replay
 
-**Answer:**
+**Answer:** None: the engine is final, no take-backs after Confirm, no overrides (PRODUCT C1 = a, C2 = a).
 
 ### T2.3 How fine-grained are events?
 
@@ -107,7 +107,7 @@ _Why this matters: events drive client animation, replays and the hidden-info fi
 ☐ One big "state diff" per command
 ☐ Small events plus a periodic state hash, to detect client desync
 
-**Answer:**
+**Answer:** Small concrete events (append-only) plus a state hash after each command; on a mismatch the browser re-fetches state and logs a desync. See `TECH_GRILL_LOG.md`.
 
 ### T2.4 How are house rulings recorded? ⇄ PRODUCT C3
 
@@ -115,7 +115,7 @@ _Why this matters: events drive client animation, replays and the hidden-info fi
 ☐ Comments in the code
 ☐ Shown in-game, from data
 
-**Answer:**
+**Answer:** `RULINGS.md` with ids; each ruling has a named scenario test and a code comment; the product lead reviews; a change bumps `rules_version`. See `TECH_GRILL_LOG.md`.
 
 ### T2.5 What is the engine test strategy?
 
@@ -123,7 +123,7 @@ _Why this matters: events drive client animation, replays and the hidden-info fi
 ☐ Unit tests per function only
 ☐ Property / fuzz tests on top of scenarios (e.g. random legal commands never crash, replay = same state)
 
-**Answer:**
+**Answer:** Zig scenario tests (setup + commands, asserting key facts, each naming its `rules_version`) plus one fuzz property test. DST later if needed. See `TECH_GRILL_LOG.md`.
 
 ### T2.6 How do old engine versions run for old games and replays?
 
@@ -131,7 +131,7 @@ _Why this matters: events drive client animation, replays and the hidden-info fi
 ☐ Keep old engine builds loadable side by side
 ☐ Migrate old logs to the new engine version
 
-**Answer:**
+**Answer:** Settled by T1.6: one binary supports every live `rules_version`; a restart rebuilds rooms from commands.
 
 ### T2.7 How are dice rolled?
 
@@ -139,7 +139,7 @@ _Why this matters: events drive client animation, replays and the hidden-info fi
 ☐ A PRNG per player
 ☐ Fresh secure random per roll (no replay from seed)
 
-**Answer:**
+**Answer:** One seeded PRNG per game from Zig std (algorithm named explicitly), seed stored. A golden test on `rollD6()` output; if a Zig upgrade changes it, copy the old std code in. See `TECH_GRILL_LOG.md`.
 
 ---
 
@@ -153,7 +153,7 @@ _The core interaction of the game. ⇄ check against PRODUCT C5 (defaults vs ask
 ☐ Drag each model, then "put in coherency" for the rest (as in the site doc)
 ☐ Both, chosen in settings
 
-**Answer:**
+**Answer:** Drag the Leading Model, formation follows, auto-coherency fixes illegal followers, any model adjustable, one `move` command with all final positions checked by the engine. See `TECH_GRILL_LOG.md`.
 
 ### T3.2 How precise is placement?
 
@@ -161,7 +161,7 @@ _The core interaction of the game. ⇄ check against PRODUCT C5 (defaults vs ask
 ☐ Free, with a snap to the nearest legal spot when dropped on an illegal one
 ☐ A coarse grid
 
-**Answer:**
+**Answer:** Free placement, `i32` positions in 1/100 inch, squared `i64` distances, no floats in rules; an out-of-range leader drop clamps to the nearest reachable point. See `TECH_GRILL_LOG.md`.
 
 ### T3.3 Is the move-range highlight exact or a guide?
 
@@ -169,7 +169,7 @@ _The core interaction of the game. ⇄ check against PRODUCT C5 (defaults vs ask
 ☐ ★ Exact for the Leading Model (reachable area with gap/size rules); the engine validates the final placement of the rest
 ☐ A guide only; the engine validates the final move
 
-**Answer:**
+**Answer:** Exact legal area for the Leading Model (same wasm function as the engine), a green/red outline per follower, computed once per drag. See `TECH_GRILL_LOG.md`.
 
 ### T3.4 What shapes do bases and terrain have?
 
@@ -177,7 +177,7 @@ _The core interaction of the game. ⇄ check against PRODUCT C5 (defaults vs ask
 ☐ Circles only
 ☐ Everything as polygons
 
-**Answer:**
+**Answer:** Circle bases only (add oval if a card needs it); terrain = convex polygons, checked at load. See `TECH_GRILL_LOG.md`.
 
 ### T3.5 What does a terrain piece contain in the map file? ⇄ PRODUCT D2
 
@@ -189,7 +189,7 @@ Tick all that apply:
 ☐ Art reference (image + transform)
 ☐ Other:
 
-**Answer:**
+**Answer:** Convex footprint, Size, kind (wall/platform/ramp/grass), `on` for stacking, access points, optional art. IMPASSABLE derived; no special-rules field yet. See `TECH_GRILL_LOG.md`.
 
 ### T3.6 How is line of sight computed?
 
@@ -199,7 +199,7 @@ _Rulebook: a straight line from any part of one base to any part of the other, b
 ☐ Sample N points on each base and test segments (simpler, approximate)
 ☐ A raster/grid approximation
 
-**Answer:**
+**Answer:** Exact per-piece blocker filter (cover, flying, close quarters, dead zone), then sampled base-edge segments (~0.25") tested exactly against blockers in integer maths. See `TECH_GRILL_LOG.md`.
 
 ### T3.7 How is reachable area / pathing computed?
 
@@ -207,7 +207,7 @@ _Rulebook: a straight line from any part of one base to any part of the other, b
 ☐ Grid-based flood fill at a fine resolution
 ☐ No pathing: only straight-line distance + "path exists" check
 
-**Answer:**
+**Answer:** Visibility graph per elevation over obstacles grown by gap clearance/2 (integer polygons), Dijkstra with integer `isqrt` lengths; command = endpoint + optional waypoints; browser shades a 0.25" grid for display. See `TECH_GRILL_LOG.md`.
 
 ### T3.8 How does auto-coherency place models?
 
@@ -215,7 +215,7 @@ _Rulebook: a straight line from any part of one base to any part of the other, b
 ☐ Search for a placement that keeps models closest to where they were (optimisation)
 ☐ Fixed formations (line, blob, spread), the player picks one
 
-**Answer:**
+**Answer:** One `placeFollowers()` shared by the helper and the engine: greedy ring search per model, 3 orders tried; casualty only if the engine's run also finds no spot. Ruling R-001. See `TECH_GRILL_LOG.md`.
 
 ### T3.9 What does the engine geometry milestone have to pass before moving on?
 
@@ -225,7 +225,7 @@ _ARCHITECTURE §15 says geometry first, tested against rulebook diagrams._
 ☐ A playable demo page, tests later
 ☐ Both
 
-**Answer:**
+**Answer:** All ~20 rulebook geometry diagrams as passing tests, plus the wasm demo page signed off by both leads, plus <50ms shading/LoS for a 10-model unit. See `TECH_GRILL_LOG.md`.
 
 ---
 
@@ -239,7 +239,7 @@ _Conflict found: ARCHITECTURE §7 says the client applies the same events to a f
 ☐ ★ The server sends each player a filtered view: events are redacted per player (e.g. "a unit was deployed from reserve" without its identity for Closed Lists; HIDDEN models still shown if the rules say position is public)
 ☐ The client gets the full state but the UI hides things (insecure, easy to cheat)
 
-**Answer:**
+**Answer:** A narrow `view(state, player)`: only the opponent's undeployed roster is hidden (Closed Lists), revealed on deploy; the hash is per view; the seam goes in now, redaction later. See `TECH_GRILL_LOG.md`.
 
 ### T4.2 How do browser queries (`query.*` in wasm) work with a partial state?
 
@@ -247,7 +247,7 @@ _Conflict found: ARCHITECTURE §7 says the client applies the same events to a f
 ☐ Some queries become server round-trips
 ☐ Not an issue (nothing is secret)
 
-**Answer:**
+**Answer:** Settled by T4.1: queries run on the player's view; the opponent's undeployed-unit reactions are decided on the server only.
 
 ### T4.3 How are dice made verifiable? ⇄ PRODUCT E3
 
@@ -255,7 +255,7 @@ _Conflict found: ARCHITECTURE §7 says the client applies the same events to a f
 ☐ ★ Publish a hash of the seed at game start, reveal the seed at the end; a replay check proves every roll
 ☐ Show every roll's raw random number
 
-**Answer:**
+**Answer:** Not done; trust the server. The seed and PRNG state never leave the server (`view()` strips them). See `TECH_GRILL_LOG.md`.
 
 ### T4.4 What does a spectator stream contain? ⇄ PRODUCT E4
 
@@ -263,7 +263,7 @@ _Conflict found: ARCHITECTURE §7 says the client applies the same events to a f
 ☐ The public view only
 ☐ The full view, delayed by N minutes
 
-**Answer:**
+**Answer:** Settled by T4.1 + PRODUCT E4: public view.
 
 ---
 
@@ -274,7 +274,7 @@ _Conflict found: ARCHITECTURE §7 says the client applies the same events to a f
 ☐ ★ In the room on the server, using the injected clock; the client only displays it
 ☐ The client reports its own time
 
-**Answer:**
+**Answer:** The server room owns the clock (runs for the top-of-stack player); command timestamps let it be rebuilt; after the extra 30s a logged `timeout` command auto-resolves. Default lengths are open with product. See `TECH_GRILL_LOG.md`.
 
 ### T5.2 How does a paused or interrupted game come back? ⇄ PRODUCT F6, F7
 
@@ -284,7 +284,7 @@ _Rooms live in memory; a server restart or a game paused for days must survive._
 ☐ Keep every room in memory until it ends
 ☐ Snapshot state to the DB periodically
 
-**Answer:**
+**Answer:** Rebuild rooms from `game_commands`, unload after 30 min idle; disconnect timers in the room; a saved game resumes as a child game (parent id + seq, same version, unranked). The ranked-save rule is open with product. See `TECH_GRILL_LOG.md`.
 
 ### T5.3 How do lobby notifications reach the browser?
 
@@ -292,7 +292,7 @@ _Rooms live in memory; a server restart or a game paused for days must survive._
 ☐ Server-Sent Events
 ☐ Polling
 
-**Answer:**
+**Answer:** One WebSocket per tab (`/ws`) with channels (lobby, game, chat); resync by seq on reconnect. See `TECH_GRILL_LOG.md`.
 
 ### T5.4 Which HTTP/WebSocket library does the server use?
 
@@ -300,11 +300,11 @@ _Rooms live in memory; a server restart or a game paused for days must survive._
 ☐ Zig std only
 ☐ Decide after a spike with the pinned Zig version
 
-**Answer:**
+**Answer:** http.zig + websocket.zig pinned by hash behind a thin `server/src/http.zig` wrapper; Caddy in front for TLS and static files. See `TECH_GRILL_LOG.md`.
 
 ### T5.5 Which Zig version is pinned?
 
-**Answer:**
+**Answer:** 0.17.1, pinned in `build.zig.zon` and CI; upgrades on a branch gated by the dice golden test, replay corpus, ZON parsing and scenario tests. See `TECH_GRILL_LOG.md`.
 
 ---
 
@@ -316,13 +316,13 @@ _Rooms live in memory; a server restart or a game paused for days must survive._
 ☐ Desktop + tablet (touch)
 ☐ Desktop + tablet + phone
 
-**Answer:**
+**Answer:** Everything on every device, game included. Touch first (Pointer Events, nothing hover/keyboard-only), bottom sheets on phone, perf gate measured on a mid-range phone; the mobile game screen needs design. Styling: Tailwind v4 (build-time only) for layout; the handoff `theme.css` component classes kept as-is; tokens mapped with `@theme inline` so the root-class theme swap works. See `TECH_GRILL_LOG.md`.
 
 ### T6.2 What does one activation look like on screen?
 
 _Write the steps. Suggested: select unit → available actions appear around it → pick action → preview (reach, targets, dice counts) → confirm → animated result → defender choices if any._
 
-**Answer:**
+**Answer:** Engineering default, product reviews (`PRODUCT_OPEN_DECISIONS.md` #5). See `TECH_GRILL_LOG.md`.
 
 ### T6.3 How does the player confirm an action?
 
@@ -330,7 +330,7 @@ _Write the steps. Suggested: select unit → available actions appear around it 
 ☐ Immediate on drop / click
 ☐ A setting
 
-**Answer:**
+**Answer:** Engineering default, product reviews (`PRODUCT_OPEN_DECISIONS.md` #5). See `TECH_GRILL_LOG.md`.
 
 ### T6.4 How are dice shown?
 
@@ -338,7 +338,7 @@ _Write the steps. Suggested: select unit → available actions appear around it 
 ☐ Animated roll
 ☐ ★ Quick animation, skippable, with a setting for instant
 
-**Answer:**
+**Answer:** Engineering default, product reviews (`PRODUCT_OPEN_DECISIONS.md` #5). See `TECH_GRILL_LOG.md`.
 
 ### T6.5 How are the player side panels built?
 
@@ -348,7 +348,7 @@ _Site doc: left column = player 1, right = player 2, toggle between units and ca
 ☐ Drawn on the canvas
 ☐ Mix
 
-**Answer:**
+**Answer:** DOM for everything except the board; canvas only for the map. See `TECH_GRILL_LOG.md`.
 
 ### T6.6 Which board tools exist in v1?
 
@@ -361,7 +361,7 @@ Tick all that apply:
 ☐ Engagement-range rings
 ☐ Other:
 
-**Answer:**
+**Answer:** Engineering default, product reviews (`PRODUCT_OPEN_DECISIONS.md` #5). See `TECH_GRILL_LOG.md`.
 
 ### T6.7 How are pan and zoom handled?
 
@@ -369,14 +369,14 @@ Tick all that apply:
 ☐ Fixed view, no zoom
 ☐ Mini-map plus zoom
 
-**Answer:**
+**Answer:** Pinch/wheel zoom, two-finger or empty-board drag pans, drag on a unit moves, fit button; no mini-map; the camera is local. See `TECH_GRILL_LOG.md`.
 
 ### T6.8 Keyboard shortcuts?
 
 ☐ ★ Yes: pass, confirm, cancel, cycle units, toggle tools
 ☐ No, mouse only in v1
 
-**Answer:**
+**Answer:** Engineering default, product reviews (`PRODUCT_OPEN_DECISIONS.md` #5). See `TECH_GRILL_LOG.md`.
 
 ### T6.9 What controls does a replay viewer have?
 
@@ -387,7 +387,7 @@ Tick all that apply:
 ☐ Speed control
 ☐ Switch viewpoint (player 1 / player 2 / full)
 
-**Answer:**
+**Answer:** Engineering default, product reviews (`PRODUCT_OPEN_DECISIONS.md` #5). See `TECH_GRILL_LOG.md`.
 
 ### T6.10 Board art: what is drawn?
 
@@ -395,7 +395,7 @@ Tick all that apply:
 ☐ Top-down images of the miniatures
 ☐ Map background art, with terrain outlines on top
 
-**Answer:**
+**Answer:** Engineering default, product reviews (`PRODUCT_OPEN_DECISIONS.md` #5). See `TECH_GRILL_LOG.md`.
 
 ### T6.11 How do players know whose turn it is when the tab is in the background?
 
@@ -403,7 +403,7 @@ Tick all that apply:
 ☐ Browser notifications
 ☐ Nothing
 
-**Answer:**
+**Answer:** Engineering default, product reviews (`PRODUCT_OPEN_DECISIONS.md` #5). See `TECH_GRILL_LOG.md`.
 
 ---
 
@@ -417,7 +417,7 @@ _Conflict found: the site doc says ".json files", ARCHITECTURE §10 says a `game
 ☐ JSON files on disk
 ☐ DB rows only, forever
 
-**Answer:**
+**Answer:** `game_commands` rows forever (command + events per row), JSON export on request, all reads through `loadReplay()`. Written cost-cut plan: zstd archive per finished game → object storage → drop commands of retired versions. See `TECH_GRILL_LOG.md`.
 
 ### T7.2 Does the users table keep an email? ⇄ PRODUCT G1, G2
 
@@ -425,7 +425,7 @@ _Conflict found: the site doc says ".json files", ARCHITECTURE §10 says a `game
 ☐ ★ Optional, used only for password reset
 ☐ No email
 
-**Answer:**
+**Answer:** Required and unique for password accounts (verification doesn't block play); none for Discord accounts (`identify` scope); Discord can be connected to a password account. See `TECH_GRILL_LOG.md`.
 
 ### T7.3 If email is used, how is it sent?
 
@@ -433,7 +433,7 @@ _Conflict found: the site doc says ".json files", ARCHITECTURE §10 says a `game
 ☐ Our own SMTP
 ☐ No email in v1
 
-**Answer:**
+**Answer:** A free-tier transactional email API behind one `sendEmail()` function; SPF/DKIM; reset requests rate-limited. See `TECH_GRILL_LOG.md`.
 
 ### T7.4 Which password hash?
 
@@ -441,7 +441,7 @@ _Conflict found: the site doc says ".json files", ARCHITECTURE §10 says a `game
 ☐ bcrypt
 ☐ scrypt
 
-**Answer:**
+**Answer:** Argon2id (std, m=19MiB t=2 p=1, PHC string), capped concurrency, rate limits; sessions = random cookie token, sha256 stored, 30-day sliding. See `TECH_GRILL_LOG.md`.
 
 ### T7.5 How does account deletion work? ⇄ PRODUCT G6
 
@@ -449,7 +449,7 @@ _Conflict found: the site doc says ".json files", ARCHITECTURE §10 says a `game
 ☐ Hard delete including games
 ☐ Not in v1
 
-**Answer:**
+**Answer:** Soft delete: personal data, sessions, lists and chat text wiped; user row and username kept on finished games (reserved forever); unfinished games conceded. See `TECH_GRILL_LOG.md`.
 
 ---
 
@@ -466,7 +466,7 @@ _Why this matters: the engine must be Zig (one implementation, native + wasm). T
 ☐ Zig engine as wasm/native addon, server in TypeScript (Bun/Node)
 ☐ Decide after a server spike in Zig (auth + one WS room)
 
-**Answer:**
+**Answer:** Zig for both; the server calls the native engine directly. A TS server running `engine.wasm` was weighed and rejected. See `TECH_GRILL_LOG.md`.
 
 ### T8.2 Is the wasm boundary JSON?
 
@@ -474,7 +474,7 @@ _Why this matters: the engine must be Zig (one implementation, native + wasm). T
 ☐ A compact binary format from day one
 ☐ Shared memory with fixed structs
 
-**Answer:**
+**Answer:** JSON via `std.json` from the Zig structs at browser↔wasm, WS and DB; the server calls the engine natively; TS types generated; binary only after profiling. See `TECH_GRILL_LOG.md`.
 
 ### T8.3 Is blue/green worth it at friends-and-community scale?
 
@@ -482,7 +482,7 @@ _Why this matters: the engine must be Zig (one implementation, native + wasm). T
 ☐ ★ Not at first: deploy between game nights; add blue/green when games are running around the clock
 ☐ Only "finish running games, then restart"
 
-**Answer:**
+**Answer:** No blue/green: restart at any time; rooms rebuild and clients resync; `clock_pause`/`clock_resume` rows around graceful shutdowns. See `TECH_GRILL_LOG.md`.
 
 ### T8.4 Is the first host Tailscale on a dev machine, or straight to the VM?
 
@@ -490,7 +490,7 @@ _Why this matters: the engine must be Zig (one implementation, native + wasm). T
 ☐ Straight to the VM
 ☐ Both from day one
 
-**Answer:**
+**Answer:** Host machine + `tailscale serve` HTTPS for the playtest phase (server serves static files, email links logged); VM + domain + Caddy + nightly SQLite backups once stable. Auth in-house, no Clerk. See `TECH_GRILL_LOG.md`.
 
 ### T8.5 Is Solid still the frontend choice?
 
@@ -498,14 +498,14 @@ _Why this matters: the engine must be Zig (one implementation, native + wasm). T
 ☐ Another framework (React / Svelte / Vue)
 ☐ Plain TS + canvas, minimal DOM
 
-**Answer:**
+**Answer:** Solid, with `@tanstack/solid-query` for HTTP data; game state in Solid stores fed by the WS. See `TECH_GRILL_LOG.md`.
 
 ### T8.6 Does the build order in ARCHITECTURE §15 still hold, given the first playtest target? ⇄ PRODUCT A1
 
 ☐ ★ Yes: engine geometry → wasm demo → game loop → server → lists/lobby → playtest
 ☐ Change it (write the new order):
 
-**Answer:**
+**Answer:** Changed: step 0 skeleton (monorepo, build, CI, stubbed engine types with generated TS, fixture GameView, draft faction ZON, WS envelope), then two parallel pillars: A = shell (web + ordinary server parts + game-screen DOM against the fixture), B = game (engine → T3.9 gate → game loop → canvas → room). Merge when the room is real, then playtest. See `TECH_GRILL_LOG.md`.
 
 ### T8.7 What does CI run?
 
@@ -517,7 +517,7 @@ Tick all that apply:
 ☐ Data schema validation
 ☐ A replay test (old game logs must still replay)
 
-**Answer:**
+**Answer:** All of it: engine tests, bounded fuzz, replay corpus, data checks, builds + generated-TS diff, server tests, web typecheck/build + colour grep. See `TECH_GRILL_LOG.md`.
 
 ---
 
@@ -525,4 +525,4 @@ Tick all that apply:
 
 Decisions not covered above, open risks, spikes to run before committing.
 
-**Answer:**
+**Answer:** Deferred items and pending product answers are listed in `TECH_GRILL_LOG.md` ("Deferred") and `PRODUCT_OPEN_DECISIONS.md`.
