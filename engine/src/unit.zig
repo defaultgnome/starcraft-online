@@ -22,6 +22,8 @@ pub const Unit = struct {
     /// The Phase of this Round's Activation Marker.
     activated_in: ?Phase = null,
     statuses: effect.Statuses = .{},
+    /// Those of `statuses` held besides an Effect's grant: the grant ending leaves them.
+    statuses_own: effect.Statuses = .{},
     effects: []const effect.Effect = &.{},
     /// Once Per Round (10.2, 10.4).
     used_round: []const data.AbilityId = &.{},

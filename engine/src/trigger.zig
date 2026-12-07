@@ -58,7 +58,7 @@ pub const Trigger = union(TriggerKind) {
     attack_resolved: AttackResolved,
     ability_resolved: Ability,
     debuff_received: Debuff,
-    supply_reduced: Event.SupplyReduced,
+    supply_reduced: SupplyReduced,
     charge_rolled: ChargeRolled,
     evade_roll: Damage,
     place_resolved: Event.UnitRef,
@@ -133,6 +133,15 @@ pub const Trigger = union(TriggerKind) {
         damage_dealt: u16,
         supply_reduced: u8,
         destroyed: bool,
+    };
+
+    pub const SupplyReduced = struct {
+        unit: ids.UnitId,
+        owner: ids.PlayerId,
+        amount: u8,
+        /// The Unit's Models as they stood before the removal: a Destroyed Unit has none left
+        /// to measure to.
+        stood: []const geometry.Circle,
     };
 
     /// An ability, as it resolves or is priced.
