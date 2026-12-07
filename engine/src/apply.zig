@@ -71,6 +71,7 @@ pub fn apply(arena: Allocator, game: *GameView, event: Event) ApplyError!void {
         .first_player_set => |set| try setFirstPlayer(game, set),
         .round_started => |started| try startRound(arena, game, started.round),
         .unit_activated => |activated| try activateUnit(game, activated.unit),
+        .activation_started => |started| try startActivation(game, started.player),
         .activation_marked => |marked| {
             (try unitOf(arena, game, marked.unit)).activated_in = marked.phase;
         },
@@ -301,8 +302,12 @@ fn startRound(arena: Allocator, game: *GameView, round: u8) ApplyError!void {
 
 fn activateUnit(game: *GameView, unit_id: ids.UnitId) ApplyError!void {
     const unit = game.findUnit(unit_id) orelse return error.UnitNotFound;
-    if (unit.owner >= ids.player_count) return error.PlayerOutOfRange;
-    game.active_player = unit.owner;
+    try startActivation(game, unit.owner);
+}
+
+fn startActivation(game: *GameView, player_id: ids.PlayerId) ApplyError!void {
+    if (player_id >= ids.player_count) return error.PlayerOutOfRange;
+    game.active_player = player_id;
     for (&game.players) |*player| player.reaction_used = false;
 }
 

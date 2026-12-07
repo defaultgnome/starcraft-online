@@ -22,10 +22,11 @@ pub fn run(exec: *Exec, unit: ids.UnitId, path: Command.UnitPath) Exec.Error!?Re
     return notYet(exec, unit, path);
 }
 
+/// 8.5.1: the Unit does nothing.
 pub fn hold(exec: *Exec, unit: ids.UnitId) Exec.Error!?Rejection {
     _ = exec;
     _ = unit;
-    return .not_implemented;
+    return null;
 }
 
 fn notYet(exec: *Exec, unit: ids.UnitId, path: Command.UnitPath) ?Rejection {

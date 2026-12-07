@@ -7,6 +7,8 @@ const content = @import("../content.zig");
 const ids = @import("../ids.zig");
 const GameView = @import("../game_view.zig").GameView;
 const Unit = @import("../unit.zig").Unit;
+const CardRef = @import("../player.zig").CardRef;
+const RulesVersion = @import("../rules_version.zig").RulesVersion;
 
 /// What `owner` prints for `ability`, or null: not `player`'s Unit or card, or it does not have
 /// the ability. A Unit has its card's abilities and those of the upgrades it took.
@@ -26,13 +28,18 @@ pub fn printed(
         .card => |index| {
             const cards = view.players[player].cards;
             if (index >= cards.len) return null;
-            return find(switch (cards[index].card) {
-                .faction => |id| content.factionCard(version, id).abilities,
-                .tactical => |id| content.tacticalCard(version, id).abilities,
-                .creep => |id| content.creepCard(version, id).abilities,
-            }, ability);
+            return find(cardAbilities(version, cards[index].card), ability);
         },
     }
+}
+
+/// What a Faction, Tactical or Creep Card prints.
+pub fn cardAbilities(version: RulesVersion, card: CardRef) []const data.AbilityText {
+    return switch (card) {
+        .faction => |id| content.factionCard(version, id).abilities,
+        .tactical => |id| content.tacticalCard(version, id).abilities,
+        .creep => |id| content.creepCard(version, id).abilities,
+    };
 }
 
 fn onUnit(

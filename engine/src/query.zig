@@ -57,6 +57,10 @@ pub fn legalActions(view: *const GameView, unit_id: ids.UnitId) []const action.A
         },
         .reaction_window, .choice, .draft_pick, .charge_move, .casualties => return &.{},
     }
+    // In the Movement Phase a Unit in Reserves only Deploys, and no other Unit does.
+    if (view.phase == .movement) {
+        return if (unit.deployed) &.{ .move, .disengage, .hold } else &.{.deploy};
+    }
     // A Disengage takes Ranged Attack and Charge for the Round (rules 8.5.4).
     if (unit.disengage_penalty and view.phase == .assault) return &.{ .run, .hold };
     return action.actionsInPhase(view.phase);
