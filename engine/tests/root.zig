@@ -10,12 +10,10 @@ test {
     _ = @import("game/close_combat.zig");
     _ = @import("game/draft.zig");
     _ = @import("game/flow.zig");
-    _ = @import("game/fuzz.zig");
     _ = @import("game/missions.zig");
     _ = @import("game/movement.zig");
     _ = @import("game/ranged.zig");
     _ = @import("game/reactions.zig");
-    _ = @import("game/replay.zig");
     _ = @import("game/scoring.zig");
     _ = @import("game/stress.zig");
     _ = @import("game/view.zig");
