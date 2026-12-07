@@ -372,6 +372,11 @@ Tumor, Shade, Corrosive Bile, Force Field, Force Wall, Dark Swarm, Psionic Storm
 Ravager Burrow.
 _Avoid_: marker (that is a Mission Marker), counter
 
+**Anchor**:
+What the distance in an ability's text is measured from when it sets a Token: a Unit, one of its
+Models, a Token or a stretch of table edge. Zig: `tokens.Anchor`.
+_Avoid_: origin, reference point
+
 **ON CREEP**:
 A Ground Zerg Unit, of either player, within 6" of a Creep Tumor or a Source of Creep. Zig:
 `Reader.onCreep`.
