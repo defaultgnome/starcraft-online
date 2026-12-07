@@ -1,5 +1,6 @@
 //! A Mission Marker on the battlefield (rules 8.9.1).
 
+const data = @import("data");
 const ids = @import("ids.zig");
 const geometry = @import("geometry.zig");
 
@@ -18,3 +19,11 @@ pub const MissionMarker = struct {
     /// Fire in the Sky.
     sabotage_level: u8 = 1,
 };
+
+/// Where a Deployment Card prints a marker.
+pub fn printedPosition(printed: data.DeploymentCard.Position) geometry.Point {
+    return .{
+        .x = @as(i32, printed.x_inches) * geometry.limits.units_per_inch,
+        .y = @as(i32, printed.y_inches) * geometry.limits.units_per_inch,
+    };
+}
