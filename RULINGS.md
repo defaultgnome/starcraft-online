@@ -327,6 +327,9 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
 - R-137: Do Summoned Units count against a wipeout (8.9.3) in the final Round? → Yes, on the
   battlefield or in Reserves: a wipeout is not the Final Score, which alone leaves them out
   (9.1.9), so they give no VP as Units still in Reserves. (since v2026_12)
+- R-138: Does Restoration need Line of Sight to the debuffed Unit? → Yes, as R-128 reads Life
+  Support: the friendly Unit Within range is the subject of the range and visibility check. (since
+  v2026_12)
 - R-146: What is "the first Ranged Attack" targeting a Unit this Round (Lurking)? → Every Batch of
   the attack of the first Unit to resolve a Ranged Attack on it in the Assault Phase, counted
   whether or not it had Stationary Status then. (since v2026_12)
