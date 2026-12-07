@@ -1,0 +1,55 @@
+//! What the geometry looks at: the battlefield, the terrain still on it and every model. The
+//! caller builds it, resolving Statuses into each `Body`.
+
+const std = @import("std");
+const assert = std.debug.assert;
+const Battlefield = @import("../battlefield.zig").Battlefield;
+const ids = @import("../ids.zig");
+const limits = @import("limits.zig");
+const shapes = @import("shapes.zig");
+
+/// One bit per `TerrainId`.
+pub const TerrainMask = u64;
+
+/// What a line of sight starts or ends at.
+pub const Viewpoint = struct {
+    circle: shapes.Circle,
+    size: u8,
+    flying: bool,
+};
+
+pub const Body = struct {
+    unit: ids.UnitId,
+    owner: ids.PlayerId,
+    model: ids.ModelIndex,
+    circle: shapes.Circle,
+    /// 0 when BURROWED. A card without a Size is only legal on a Flying Unit.
+    size: u8,
+    flying: bool,
+    /// Other models may move through it.
+    burrowed: bool = false,
+
+    pub fn viewpoint(body: Body) Viewpoint {
+        return .{ .circle = body.circle, .size = body.size, .flying = body.flying };
+    }
+};
+
+pub const Board = struct {
+    battlefield: *const Battlefield,
+    /// Removed grass has its bit cleared.
+    present: TerrainMask,
+    /// Every model on the battlefield.
+    bodies: []const Body,
+
+    pub fn isPresent(board: *const Board, id: ids.TerrainId) bool {
+        assert(id < board.battlefield.terrain.len);
+        return board.present & (@as(TerrainMask, 1) << @intCast(id)) != 0;
+    }
+};
+
+pub fn allPresent(terrain_count: usize) TerrainMask {
+    assert(terrain_count <= limits.terrain_count_max);
+    if (terrain_count == 0) return 0;
+    return @as(TerrainMask, std.math.maxInt(TerrainMask)) >>
+        @intCast(@bitSizeOf(TerrainMask) - terrain_count);
+}

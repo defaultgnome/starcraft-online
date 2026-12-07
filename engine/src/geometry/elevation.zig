@@ -1,0 +1,67 @@
+//! Where a base stands. Elevation is derived from the position, never stored.
+
+const TerrainId = @import("../ids.zig").TerrainId;
+const board_types = @import("board.zig");
+const limits = @import("limits.zig");
+const polygon = @import("polygon.zig");
+const shapes = @import("shapes.zig");
+const terrain_rules = @import("terrain.zig");
+const Board = board_types.Board;
+
+/// An Effective Size from which a platform is HIGH GROUND rather than MID.
+const high_ground_size_min = 3;
+
+pub const Elevation = enum { ground, mid, high };
+
+pub const Standing = struct {
+    /// Null at GROUND LEVEL.
+    piece: ?TerrainId,
+    elevation: Elevation,
+    /// The Effective Size of `piece`.
+    height: u8,
+};
+
+pub const EffectiveSize = union(enum) {
+    finite: u16,
+    /// Above every piece.
+    flying,
+};
+
+/// The highest present platform or ramp the base overlaps; ties go to the lowest id (R-020).
+/// A Flying model is never elevated (R-019).
+pub fn standing(board: *const Board, circle: shapes.Circle, flying: bool) Standing {
+    var found: Standing = .{ .piece = null, .elevation = .ground, .height = 0 };
+    if (flying) return found;
+    const terrain = board.battlefield.terrain;
+    for (terrain, 0..) |piece, index| {
+        const id: TerrainId = @intCast(index);
+        if (!terrain_rules.isStandable(piece)) continue;
+        if (!board.isPresent(id)) continue;
+        if (!polygon.circleOverlaps(piece.footprint, circle)) continue;
+        const height = terrain_rules.effectiveSize(terrain, id);
+        if (found.piece != null and height <= found.height) continue;
+        const high = piece.kind == .platform and height >= high_ground_size_min;
+        found = .{ .piece = id, .elevation = if (high) .high else .mid, .height = height };
+    }
+    return found;
+}
+
+/// The model's Size plus the height it stands at.
+pub fn effectiveSizeOf(board: *const Board, viewpoint: board_types.Viewpoint) EffectiveSize {
+    if (viewpoint.flying) return .flying;
+    const height = standing(board, viewpoint.circle, false).height;
+    return .{ .finite = @as(u16, viewpoint.size) + height };
+}
+
+/// `id` is the piece stood on, one under it, or part of the same group as one of those.
+pub fn supports(board: *const Board, stand: Standing, id: TerrainId) bool {
+    const terrain = board.battlefield.terrain;
+    var current = stand.piece;
+    // A loaded stack ends within the limit.
+    for (0..limits.terrain_stack_depth_max) |_| {
+        const piece = current orelse return false;
+        if (terrain_rules.sameGroup(terrain, piece, id)) return true;
+        current = terrain[piece].on;
+    }
+    return false;
+}
