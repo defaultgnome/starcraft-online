@@ -301,3 +301,16 @@ test "a hidden enemy Unit is refused like one that does not exist" {
     scenario.state.public.roster = .closed;
     try refuse(&scenario, 0, hold(hidden), .unit_not_found);
 }
+
+test "R-053 an Activation waits after the Action while an ability is usable" {
+    var scenario = GameScenario.init(open_ground);
+    defer scenario.deinit();
+    const tank = try scenario.unit(0, .siege_tank, 1, &.{.coordinated_strike});
+    try scenario.place(tank, &.{.{ .x = 500, .y = 500 }});
+    _ = try marine(&scenario, 1, 3000, 500);
+    try begin(&scenario, .movement, 0);
+    try accept(&scenario, 0, hold(tank));
+    try expectEqual(.after_action, top(&scenario).unit_turn.stage);
+    try accept(&scenario, 0, .end_activation);
+    try expectEqual(1, top(&scenario).activation.player);
+}

@@ -59,7 +59,8 @@ pub fn handleActivationCommand(
         .activation => {
             if (refusal(view, unit, command)) |why| return why;
             // No event may name a Closed Lists Unit before the command itself has shown it.
-            if (redaction.isHidden(unit)) return activateHidden(exec, id, command);
+            const secret = view.roster == .closed and redaction.isHidden(unit);
+            if (secret) return activateHidden(exec, id, command);
             try openTurn(exec, id);
             try exec.pushResolution(.{ .activation = .{
                 .unit = id,
@@ -422,6 +423,26 @@ const revealed: Unit = .{
 
 fn hiddenGame(arena: std.mem.Allocator) !@import("../state.zig").State {
     return @import("../game.zig").newGame(arena, hidden_setup, .current, 42);
+}
+
+test "only under Closed Lists does a first Deploy activate without naming the Unit" {
+    for ([_]GameView.Roster{ .open, .closed }) |roster| {
+        var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+        defer arena.deinit();
+        var setup = hidden_setup;
+        setup.roster = roster;
+        var state = try @import("../game.zig").newGame(arena.allocator(), setup, .current, 42);
+        var exec: Exec = .{ .arena = arena.allocator(), .state = &state };
+        const deploy: Command = .{ .deploy = .{ .unit = 1, .to = .{ .x = 500, .y = 500 } } };
+        // Whatever the Deploy itself answers, the Activation has started by then.
+        _ = try handleActivationCommand(&exec, 0, deploy);
+        const started = exec.events.items[0];
+        if (roster == .open) {
+            try std.testing.expectEqual(1, started.unit_activated.unit);
+        } else {
+            try std.testing.expectEqual(0, started.activation_started.player);
+        }
+    }
 }
 
 test "R-076 a hidden Unit's Activation resets Reactions before its Action, not after" {
