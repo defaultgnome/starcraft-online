@@ -23,8 +23,8 @@
     "typecheck": "tsc --noEmit",
     "format": "biome format --write",
     "format:check": "biome format",
-    "lint:colors": "sh scripts/check-colors.sh",
-    "test": "vitest run"
+    "test": "vitest run",
+    "lint:colors": "sh scripts/check-colors.sh"
   },
   "packageManager": "pnpm@10.6.2"
 }

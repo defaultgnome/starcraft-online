@@ -69,5 +69,7 @@ function openLobby(
     stopped = true;
     clearTimeout(timer);
     socket.close();
+    setConnection("connecting");
+    setOnlineCount(null);
   };
 }

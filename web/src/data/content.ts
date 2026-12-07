@@ -16,11 +16,19 @@ export function useContentData() {
         queryKey: keys.health,
         queryFn: () => api<Health>("GET", "/api/health"),
       });
-      const response = await fetch(`/data/data-${health.rules_version}.json`);
-      if (!response.ok) {
-        throw new ApiError(response.status, "not_found", "Can't load the unit data.");
-      }
-      return (await response.json()) as ContentData;
+      return fetchContent(health.rules_version);
     },
   }));
+}
+
+export async function fetchContent(rules_version: string): Promise<ContentData> {
+  const failed = "Can't load the unit data.";
+  let response: Response;
+  try {
+    response = await fetch(`/data/data-${rules_version}.json`);
+  } catch {
+    throw new ApiError(0, "unavailable", failed);
+  }
+  if (!response.ok) throw new ApiError(response.status, "not_found", failed);
+  return (await response.json()) as ContentData;
 }

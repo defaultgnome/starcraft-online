@@ -1,5 +1,6 @@
 import type { JSX } from "@solidjs/web";
 import { Match, Switch } from "solid-js";
+import { ErrorState, Spinner } from "../ui/states";
 
 interface AsyncQuery<T> {
   readonly data: T | undefined;
@@ -17,19 +18,16 @@ export function Async<T>(props: {
   children: (data: () => T) => JSX.Element;
 }) {
   const data = () => props.query.data as T;
-  // Loading and failure are plain markup until the UI kit's Spinner and ErrorState replace them.
   return (
     <Switch fallback={props.children(data)}>
       <Match when={props.query.isLoadingError}>
-        <div role="alert">
-          <p>{props.query.error?.message}</p>
-          <button type="button" onClick={() => props.query.refetch()}>
-            Retry
-          </button>
-        </div>
+        <ErrorState
+          message={props.query.error?.message ?? ""}
+          onRetry={() => props.query.refetch()}
+        />
       </Match>
       <Match when={props.query.isPending}>
-        <p role="status">Loading…</p>
+        <Spinner />
       </Match>
       <Match when={props.empty?.(data())}>{props.emptyView}</Match>
     </Switch>

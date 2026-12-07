@@ -80,8 +80,8 @@ function_length() {
 web_checks() {
   web_install
   (cd web && pnpm format:check)
-  (cd web && pnpm test)
   (cd web && sh scripts/check-colors.sh --self-test && pnpm lint:colors)
+  (cd web && pnpm test)
 }
 
 step "zig fmt";            zig_format

@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/solid-query";
 import { createEffect, createSignal, deep, onSettled } from "solid-js";
-import type { Faction, Me, MeUpdate, Settings } from "../gen/api";
+import type { Me, MeUpdate, Settings } from "../gen/api";
+import { setFaction } from "../theme";
 import { keys } from "./keys";
 import { useUpdateMe } from "./mutations";
 import { mergeSettings, readSettings, type SettingsPatch } from "./settings-schema";
@@ -20,6 +21,7 @@ export const settings = current;
 /** The only writer: stored locally at once, sent to the server shortly after. */
 export function updateSettings(patch: SettingsPatch): void {
   save(mergeSettings(newest, patch));
+  if (patch.theme) setFaction(patch.theme);
   clearTimeout(push_timer);
   push_timer = setTimeout(() => {
     push_timer = undefined;
@@ -29,9 +31,9 @@ export function updateSettings(patch: SettingsPatch): void {
 
 /**
  * Call once, in the app shell. Server settings win when `me` loads; local changes are sent back
- * while signed in. `applyTheme` follows the theme setting.
+ * while signed in. Signed out, the faction picked in theme.ts is left alone.
  */
-export function useSettingsSync(applyTheme: (theme: Faction) => void): void {
+export function useSettingsSync(): void {
   const session = useSession();
   const client = useQueryClient();
   const update_me = useUpdateMe();
@@ -55,10 +57,11 @@ export function useSettingsSync(applyTheme: (theme: Faction) => void): void {
     },
     (server) => {
       // An unsent local change is newer than what the server holds.
-      if (server && push_timer === undefined) save(server);
+      if (!server || push_timer !== undefined) return;
+      save(server);
+      setFaction(server.theme);
     },
   );
-  createEffect(() => current().theme, applyTheme);
 }
 
 function save(next: Settings): void {
