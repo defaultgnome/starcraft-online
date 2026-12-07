@@ -1,10 +1,57 @@
-//! The open tables. Owned by task S5.
+//! The open tables: a state machine with no I/O. Time and randomness are passed in. Each public
+//! function takes the one lock and copies its result into the caller's arena; the caller tells
+//! the sockets afterwards, so this lock is never held while sending.
 
 const std = @import("std");
+const api = @import("api");
+const invite = @import("invite.zig");
+const slot = @import("slot.zig");
+const Allocator = std.mem.Allocator;
+const assert = std.debug.assert;
+const Slot = slot.Slot;
 
 const Lobby = @This();
 
+/// Soft limit, tables open at once.
+pub const tables_max = 256;
+/// Soft limit, minerals.
+pub const minerals_limit_max = 100_000;
+/// Soft limit, minutes per player.
+pub const clock_minutes_max = 600;
+/// A seated player with no socket for longer than this leaves the table, seconds.
+pub const away_s_max = 60;
+
+pub const Error = error{
+    LobbyFull,
+    AlreadySeated,
+    TableNotFound,
+    TableFull,
+    NotHost,
+    NotSeated,
+    Started,
+    WrongCode,
+    ListMissing,
+    NotReady,
+    NameInvalid,
+    MineralsInvalid,
+    ClockInvalid,
+};
+
+/// What happened to one table, and who knew it before.
+pub const Change = slot.Change;
+
+/// A table whose game is being written; it is frozen until `finishStart` or `abortStart`.
+pub const Starting = struct {
+    settings: api.TableSettings,
+    players: [2]struct { user_id: api.UserId, list_id: api.ListId },
+};
+
+// ponytail: open tables live in memory and are lost on restart; persist them if playtesters
+// complain. A seated player who never opened a socket is never pruned.
 io: std.Io,
+mutex: std.Io.Mutex = .init,
+slots: [tables_max]?Slot = @splat(null),
+id_last: api.TableId = 0,
 
 pub fn init(io: std.Io) Lobby {
     return .{ .io = io };
@@ -12,4 +59,286 @@ pub fn init(io: std.Io) Lobby {
 
 pub fn deinit(lobby: *Lobby) void {
     lobby.* = undefined;
+}
+
+pub fn create(
+    lobby: *Lobby,
+    arena: Allocator,
+    host: api.PublicUser,
+    request: api.TableCreate,
+    random: [invite.random_len]u8,
+    now_s: u32,
+) !Change {
+    try check(request);
+    const seat: slot.Seat = .{ .user = try .init(host) };
+    const name: slot.Name = try .init(request.name);
+    lobby.lock();
+    defer lobby.unlock();
+    if (lobby.seatedAt(host.id) != null) return error.AlreadySeated;
+    const free = for (&lobby.slots) |*maybe| {
+        if (maybe.* == null) break maybe;
+    } else return error.LobbyFull;
+    lobby.id_last += 1;
+    free.* = .{
+        .id = lobby.id_last,
+        .name = name,
+        .settings = request.settings,
+        .invite_code = invite.code(random),
+        .created_at_s = now_s,
+        .seats = .{ seat, null },
+    };
+    const table = &free.*.?;
+    return .{
+        .table_id = table.id,
+        .table = try table.view(arena, host.id),
+        .seated_before = .{ null, null },
+        .public_before = false,
+    };
+}
+
+/// Host only. Both players must confirm again.
+pub fn update(
+    lobby: *Lobby,
+    arena: Allocator,
+    table_id: api.TableId,
+    user_id: api.UserId,
+    request: api.TableCreate,
+) !Change {
+    try check(request);
+    const name: slot.Name = try .init(request.name);
+    lobby.lock();
+    defer lobby.unlock();
+    const table = try lobby.open(table_id);
+    if (table.hostId() != user_id) return error.NotHost;
+    const before = table.before();
+    table.name = name;
+    table.settings = request.settings;
+    for (&table.seats) |*maybe| {
+        if (maybe.*) |*seat| seat.ready = false;
+    }
+    return before.after(arena, table);
+}
+
+pub fn join(
+    lobby: *Lobby,
+    arena: Allocator,
+    table_id: api.TableId,
+    user: api.PublicUser,
+    code: ?[]const u8,
+) !Change {
+    const seat: slot.Seat = .{ .user = try .init(user) };
+    lobby.lock();
+    defer lobby.unlock();
+    if (lobby.seatedAt(user.id) != null) return error.AlreadySeated;
+    const table = try lobby.open(table_id);
+    if (table.settings.private) {
+        const given = code orelse return error.WrongCode;
+        if (!std.ascii.eqlIgnoreCase(given, &table.invite_code)) return error.WrongCode;
+    }
+    if (table.seats[1] != null) return error.TableFull;
+    const before = table.before();
+    table.seats[1] = seat;
+    return before.after(arena, table);
+}
+
+/// The host leaving closes the table.
+pub fn leave(
+    lobby: *Lobby,
+    arena: Allocator,
+    table_id: api.TableId,
+    user_id: api.UserId,
+) !Change {
+    lobby.lock();
+    defer lobby.unlock();
+    const table = try lobby.open(table_id);
+    const index = table.seatOf(user_id) orelse return error.NotSeated;
+    return lobby.vacate(arena, table, index);
+}
+
+/// A different list takes back that player's `ready` (F11).
+pub fn setSeat(
+    lobby: *Lobby,
+    arena: Allocator,
+    table_id: api.TableId,
+    user_id: api.UserId,
+    list: ?api.ListSummary,
+    ready: bool,
+) !Change {
+    const chosen: ?slot.List = if (list) |summary| try .init(summary) else null;
+    lobby.lock();
+    defer lobby.unlock();
+    const table = try lobby.open(table_id);
+    const index = table.seatOf(user_id) orelse return error.NotSeated;
+    if (ready and chosen == null) return error.ListMissing;
+    const seat = &table.seats[index].?;
+    const old_id: ?api.ListId = if (seat.list) |old| old.id else null;
+    const new_id: ?api.ListId = if (chosen) |new| new.id else null;
+    const before = table.before();
+    seat.list = chosen;
+    seat.ready = ready and old_id == new_id;
+    return before.after(arena, table);
+}
+
+/// Host only, both seats ready. Freezes the table while the caller writes the game.
+pub fn beginStart(lobby: *Lobby, table_id: api.TableId, user_id: api.UserId) Error!Starting {
+    lobby.lock();
+    defer lobby.unlock();
+    const table = try lobby.open(table_id);
+    if (table.hostId() != user_id) return error.NotHost;
+    if (table.status() != .ready) return error.NotReady;
+    table.started = true;
+    var starting: Starting = .{ .settings = table.settings, .players = undefined };
+    for (&starting.players, table.seats) |*player, seat| {
+        player.* = .{ .user_id = seat.?.user.id, .list_id = seat.?.list.?.id };
+    }
+    return starting;
+}
+
+pub fn abortStart(lobby: *Lobby, table_id: api.TableId) void {
+    lobby.lock();
+    defer lobby.unlock();
+    // Nothing else can remove a started table.
+    const table = lobby.find(table_id).?;
+    assert(table.started);
+    table.started = false;
+}
+
+pub fn finishStart(lobby: *Lobby, table_id: api.TableId) Change {
+    lobby.lock();
+    defer lobby.unlock();
+    const table = lobby.find(table_id).?;
+    assert(table.started);
+    const before = table.before();
+    lobby.remove(table_id);
+    return before.removed();
+}
+
+/// Null when there is no such table, or it is private and `viewer` is not at it.
+pub fn get(
+    lobby: *Lobby,
+    arena: Allocator,
+    table_id: api.TableId,
+    viewer: api.UserId,
+) !?api.Table {
+    lobby.lock();
+    defer lobby.unlock();
+    const table = lobby.find(table_id) orelse return null;
+    if (!table.visibleTo(viewer)) return null;
+    return try table.view(arena, viewer);
+}
+
+/// The public tables and the one `viewer` sits at, oldest first.
+pub fn listVisible(lobby: *Lobby, arena: Allocator, viewer: api.UserId) ![]const api.Table {
+    lobby.lock();
+    defer lobby.unlock();
+    var tables: std.ArrayList(api.Table) = .empty;
+    for (&lobby.slots) |*maybe| {
+        const table = if (maybe.*) |*table| table else continue;
+        if (!table.visibleTo(viewer)) continue;
+        try tables.append(arena, try table.view(arena, viewer));
+    }
+    std.mem.sort(api.Table, tables.items, {}, olderThan);
+    return tables.items;
+}
+
+/// The user's last socket closed.
+pub fn userGone(lobby: *Lobby, user_id: api.UserId, now_s: u32) void {
+    lobby.setAway(user_id, now_s);
+}
+
+pub fn userBack(lobby: *Lobby, user_id: api.UserId) void {
+    lobby.setAway(user_id, null);
+}
+
+/// Removes one player who has been away too long; call until null.
+pub fn pruneOne(lobby: *Lobby, arena: Allocator, now_s: u32) !?Change {
+    lobby.lock();
+    defer lobby.unlock();
+    for (&lobby.slots) |*maybe| {
+        const table = if (maybe.*) |*table| table else continue;
+        if (table.started) continue;
+        for (table.seats, 0..) |seat, index| {
+            const present = seat orelse continue;
+            const since_s = present.away_since_s orelse continue;
+            if (now_s -| since_s <= away_s_max) continue;
+            return try lobby.vacate(arena, table, index);
+        }
+    }
+    return null;
+}
+
+fn vacate(lobby: *Lobby, arena: Allocator, table: *Slot, index: usize) !Change {
+    const before = table.before();
+    if (index == 0) {
+        lobby.remove(table.id);
+        return before.removed();
+    }
+    table.seats[index] = null;
+    return before.after(arena, table);
+}
+
+fn setAway(lobby: *Lobby, user_id: api.UserId, since_s: ?u32) void {
+    lobby.lock();
+    defer lobby.unlock();
+    const table = lobby.seatedAt(user_id) orelse return;
+    table.seats[table.seatOf(user_id).?].?.away_since_s = since_s;
+}
+
+fn lock(lobby: *Lobby) void {
+    lobby.mutex.lockUncancelable(lobby.io);
+}
+
+fn unlock(lobby: *Lobby) void {
+    lobby.mutex.unlock(lobby.io);
+}
+
+fn find(lobby: *Lobby, table_id: api.TableId) ?*Slot {
+    for (&lobby.slots) |*maybe| {
+        const table = if (maybe.*) |*table| table else continue;
+        if (table.id == table_id) return table;
+    }
+    return null;
+}
+
+/// A table that may still change.
+fn open(lobby: *Lobby, table_id: api.TableId) Error!*Slot {
+    const table = lobby.find(table_id) orelse return error.TableNotFound;
+    if (table.started) return error.Started;
+    return table;
+}
+
+/// A user sits at one table at most.
+fn seatedAt(lobby: *Lobby, user_id: api.UserId) ?*Slot {
+    for (&lobby.slots) |*maybe| {
+        const table = if (maybe.*) |*table| table else continue;
+        if (table.seatOf(user_id) != null) return table;
+    }
+    return null;
+}
+
+fn remove(lobby: *Lobby, table_id: api.TableId) void {
+    for (&lobby.slots) |*maybe| {
+        const table = maybe.* orelse continue;
+        if (table.id == table_id) maybe.* = null;
+    }
+}
+
+fn check(request: api.TableCreate) Error!void {
+    const settings = request.settings;
+    if (std.mem.trim(u8, request.name, " ").len == 0) return error.NameInvalid;
+    if (settings.minerals_limit == 0) return error.MineralsInvalid;
+    if (settings.minerals_limit > minerals_limit_max) return error.MineralsInvalid;
+    if (settings.clock_minutes) |minutes| {
+        if (minutes == 0) return error.ClockInvalid;
+        if (minutes > clock_minutes_max) return error.ClockInvalid;
+    }
+}
+
+fn olderThan(_: void, a: api.Table, b: api.Table) bool {
+    return a.id < b.id;
+}
+
+test {
+    _ = @import("lobby_test.zig");
+    _ = invite;
 }

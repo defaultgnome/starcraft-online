@@ -1,0 +1,251 @@
+//! The registry of open sockets. Sending happens under its lock, so a socket cannot be freed
+//! while it is written to: `remove` waits.
+
+const std = @import("std");
+const api = @import("api");
+
+/// Hard limit, ms: how long one send to many sockets may wait on slow readers. Past it, a
+/// reader that cannot take its message at once is cut off.
+pub const send_ms_max = 250;
+
+/// Generic over the socket so tests need no network. `Socket.send(bytes, deadline_ms)` must not
+/// block past the deadline, so the lock is held at most `send_ms_max` per send.
+pub fn Registry(comptime Socket: type, comptime capacity: u32, comptime per_user_max: u32) type {
+    return struct {
+        io: std.Io,
+        mutex: std.Io.Mutex = .init,
+        entries: [capacity]?Entry = @splat(null),
+        /// The `seq` of the last lobby envelope.
+        lobby_seq: u32 = 0,
+
+        const Self = @This();
+        const Entry = struct {
+            socket: Socket,
+            user_id: api.UserId,
+            lobby_subscribed: bool = false,
+        };
+
+        pub const Removed = struct {
+            user_id: api.UserId,
+            /// The user has no other socket: they are offline.
+            last: bool,
+        };
+
+        /// True when this brought the user online. `presence.back(user_id)` runs under the
+        /// lock, so it cannot cross a `remove` of the same user's last socket.
+        pub fn add(
+            self: *Self,
+            socket: Socket,
+            user_id: api.UserId,
+            presence: anytype,
+        ) error{ Full, TooManyForUser }!bool {
+            self.lock();
+            defer self.unlock();
+            const count = self.socketsOf(user_id);
+            if (count >= per_user_max) return error.TooManyForUser;
+            for (&self.entries) |*entry| {
+                if (entry.* != null) continue;
+                entry.* = .{ .socket = socket, .user_id = user_id };
+                presence.back(user_id);
+                return count == 0;
+            }
+            return error.Full;
+        }
+
+        /// Null for a socket that was never added. `presence.gone(user_id)` runs under the lock
+        /// when this was the user's last socket.
+        pub fn remove(self: *Self, socket: Socket, presence: anytype) ?Removed {
+            self.lock();
+            defer self.unlock();
+            for (&self.entries) |*entry| {
+                const present = entry.* orelse continue;
+                if (!present.socket.eql(socket)) continue;
+                entry.* = null;
+                const last = self.socketsOf(present.user_id) == 0;
+                if (last) presence.gone(present.user_id);
+                return .{ .user_id = present.user_id, .last = last };
+            }
+            return null;
+        }
+
+        /// The socket's user, or null for an unknown socket.
+        pub fn subscribeLobby(self: *Self, socket: Socket) ?api.UserId {
+            self.lock();
+            defer self.unlock();
+            for (&self.entries) |*maybe| {
+                const entry = if (maybe.*) |*entry| entry else continue;
+                if (!entry.socket.eql(socket)) continue;
+                entry.lobby_subscribed = true;
+                return entry.user_id;
+            }
+            return null;
+        }
+
+        /// Distinct users with at least one socket.
+        pub fn onlineCount(self: *Self) u32 {
+            self.lock();
+            defer self.unlock();
+            var count: u32 = 0;
+            for (self.entries, 0..) |maybe, index| {
+                const entry = maybe orelse continue;
+                const counted = for (self.entries[0..index]) |earlier| {
+                    const other = earlier orelse continue;
+                    if (other.user_id == entry.user_id) break true;
+                } else false;
+                if (!counted) count += 1;
+            }
+            return count;
+        }
+
+        pub fn nextSeq(self: *Self) u32 {
+            self.lock();
+            defer self.unlock();
+            self.lobby_seq +%= 1;
+            return self.lobby_seq;
+        }
+
+        /// `context.bytesFor(user_id)` picks what each lobby subscriber gets, if anything.
+        pub fn sendToLobby(self: *Self, context: anytype) void {
+            self.lock();
+            defer self.unlock();
+            const deadline_ms = self.deadline();
+            for (self.entries) |maybe| {
+                const entry = maybe orelse continue;
+                if (!entry.lobby_subscribed) continue;
+                const bytes = context.bytesFor(entry.user_id) orelse continue;
+                send(entry.socket, bytes, deadline_ms);
+            }
+        }
+
+        pub fn sendToUser(self: *Self, user_id: api.UserId, bytes: []const u8) void {
+            self.lock();
+            defer self.unlock();
+            const deadline_ms = self.deadline();
+            for (self.entries) |maybe| {
+                const entry = maybe orelse continue;
+                if (entry.user_id == user_id) send(entry.socket, bytes, deadline_ms);
+            }
+        }
+
+        /// Under the lock like the others, so writes to one socket never wait on each other.
+        pub fn sendToSocket(self: *Self, socket: Socket, bytes: []const u8) void {
+            self.lock();
+            defer self.unlock();
+            send(socket, bytes, self.deadline());
+        }
+
+        /// A socket that cannot be written to is closed; its `closed` event removes it.
+        fn send(socket: Socket, bytes: []const u8, deadline_ms: i64) void {
+            socket.send(bytes, deadline_ms) catch |err| {
+                std.log.scoped(.notify).debug("send failed, closing: {t}", .{err});
+                socket.close();
+            };
+        }
+
+        fn deadline(self: *Self) i64 {
+            return std.Io.Clock.awake.now(self.io).toMilliseconds() + send_ms_max;
+        }
+
+        fn socketsOf(self: *const Self, user_id: api.UserId) u32 {
+            var count: u32 = 0;
+            for (self.entries) |maybe| {
+                const entry = maybe orelse continue;
+                if (entry.user_id == user_id) count += 1;
+            }
+            return count;
+        }
+
+        fn lock(self: *Self) void {
+            self.mutex.lockUncancelable(self.io);
+        }
+
+        fn unlock(self: *Self) void {
+            self.mutex.unlock(self.io);
+        }
+    };
+}
+
+const FakeSocket = struct {
+    record: *Record,
+
+    const Record = struct { sent: u32 = 0, closed: bool = false, broken: bool = false };
+
+    fn send(socket: FakeSocket, _: []const u8, _: i64) !void {
+        if (socket.record.broken) return error.BrokenPipe;
+        socket.record.sent += 1;
+    }
+
+    fn close(socket: FakeSocket) void {
+        socket.record.closed = true;
+    }
+
+    fn eql(a: FakeSocket, b: FakeSocket) bool {
+        return a.record == b.record;
+    }
+};
+
+const FakePresence = struct {
+    back_count: u32 = 0,
+    gone_count: u32 = 0,
+
+    fn back(presence: *FakePresence, _: api.UserId) void {
+        presence.back_count += 1;
+    }
+
+    fn gone(presence: *FakePresence, _: api.UserId) void {
+        presence.gone_count += 1;
+    }
+};
+
+const Everyone = struct {
+    fn bytesFor(_: Everyone, _: api.UserId) ?[]const u8 {
+        return "hello";
+    }
+};
+
+test "users are counted once and go offline with their last socket" {
+    var registry: Registry(FakeSocket, 3, 2) = .{ .io = std.testing.io };
+    var presence: FakePresence = .{};
+    var records: [4]FakeSocket.Record = @splat(.{});
+    try std.testing.expect(try registry.add(.{ .record = &records[0] }, 1, &presence));
+    try std.testing.expect(!try registry.add(.{ .record = &records[1] }, 1, &presence));
+    try std.testing.expect(try registry.add(.{ .record = &records[2] }, 2, &presence));
+    try std.testing.expectError(error.Full, registry.add(.{ .record = &records[3] }, 3, &presence));
+    try std.testing.expectEqual(@as(u32, 3), presence.back_count);
+    try std.testing.expectEqual(@as(u32, 2), registry.onlineCount());
+    try std.testing.expect(!registry.remove(.{ .record = &records[0] }, &presence).?.last);
+    try std.testing.expectEqual(@as(u32, 0), presence.gone_count);
+    try std.testing.expect(registry.remove(.{ .record = &records[1] }, &presence).?.last);
+    try std.testing.expectEqual(@as(u32, 1), presence.gone_count);
+    try std.testing.expectEqual(null, registry.remove(.{ .record = &records[3] }, &presence));
+}
+
+test "one user may hold only so many sockets" {
+    var registry: Registry(FakeSocket, 4, 2) = .{ .io = std.testing.io };
+    var presence: FakePresence = .{};
+    var records: [4]FakeSocket.Record = @splat(.{});
+    _ = try registry.add(.{ .record = &records[0] }, 1, &presence);
+    _ = try registry.add(.{ .record = &records[1] }, 1, &presence);
+    const refused = registry.add(.{ .record = &records[2] }, 1, &presence);
+    try std.testing.expectError(error.TooManyForUser, refused);
+    try std.testing.expect(try registry.add(.{ .record = &records[3] }, 2, &presence));
+}
+
+test "the lobby reaches subscribers only; a failed send closes the socket" {
+    var registry: Registry(FakeSocket, 3, 1) = .{ .io = std.testing.io };
+    var presence: FakePresence = .{};
+    var records: [3]FakeSocket.Record = .{ .{}, .{ .broken = true }, .{} };
+    for (&records, 1..) |*record, user_id| {
+        _ = try registry.add(.{ .record = record }, @intCast(user_id), &presence);
+    }
+    _ = registry.subscribeLobby(.{ .record = &records[0] });
+    _ = registry.subscribeLobby(.{ .record = &records[1] });
+    registry.sendToLobby(Everyone{});
+    try std.testing.expectEqual(@as(u32, 1), records[0].sent);
+    try std.testing.expectEqual(@as(u32, 0), records[2].sent);
+    try std.testing.expect(records[1].closed);
+    registry.sendToUser(3, "start");
+    try std.testing.expectEqual(@as(u32, 1), records[2].sent);
+    registry.sendToSocket(.{ .record = &records[2] }, "snapshot");
+    try std.testing.expectEqual(@as(u32, 2), records[2].sent);
+}

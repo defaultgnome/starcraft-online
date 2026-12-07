@@ -1,0 +1,180 @@
+//! Tests for `Lobby.zig`.
+
+const std = @import("std");
+const api = @import("api");
+const Lobby = @import("Lobby.zig");
+const expect = std.testing.expect;
+const expectEqual = std.testing.expectEqual;
+const expectError = std.testing.expectError;
+
+const code = "2345-6789";
+const random: [8]u8 = .{ 0, 1, 2, 3, 4, 5, 6, 7 };
+
+const Fixture = struct {
+    lobby: Lobby,
+    arena: std.heap.ArenaAllocator,
+
+    fn init() Fixture {
+        return .{ .lobby = .init(std.testing.io), .arena = .init(std.testing.allocator) };
+    }
+
+    fn deinit(f: *Fixture) void {
+        f.arena.deinit();
+    }
+
+    fn create(f: *Fixture, host: api.UserId, private: bool) !Lobby.Change {
+        const arena = f.arena.allocator();
+        return f.lobby.create(arena, user(host), request(private), random, 100);
+    }
+
+    fn join(f: *Fixture, id: api.TableId, guest: api.UserId, given: ?[]const u8) !Lobby.Change {
+        return f.lobby.join(f.arena.allocator(), id, user(guest), given);
+    }
+
+    fn ready(f: *Fixture, id: api.TableId, who: api.UserId, list_id: api.ListId) !void {
+        const arena = f.arena.allocator();
+        _ = try f.lobby.setSeat(arena, id, who, summary(list_id), false);
+        _ = try f.lobby.setSeat(arena, id, who, summary(list_id), true);
+    }
+
+    fn table(f: *Fixture, id: api.TableId, viewer: api.UserId) !?api.Table {
+        return f.lobby.get(f.arena.allocator(), id, viewer);
+    }
+};
+
+fn user(id: api.UserId) api.PublicUser {
+    return .{ .id = id, .username = "Mira", .icon_id = 0, .deleted = false };
+}
+
+fn summary(id: api.ListId) api.ListSummary {
+    return .{ .id = id, .name = "Rush", .faction = .terran, .scale = .skirmish, .minerals = 90 };
+}
+
+fn request(private: bool) api.TableCreate {
+    return .{ .name = "Ashfall", .settings = .{
+        .scale = .skirmish,
+        .minerals_limit = 1000,
+        .clock_minutes = null,
+        .ranked = false,
+        .map = .ashfall_ruins,
+        .private = private,
+    } };
+}
+
+test "a table is ready once both players are, and starts for the host" {
+    var f: Fixture = .init();
+    defer f.deinit();
+    const id = (try f.create(1, false)).table_id;
+    _ = try f.join(id, 2, null);
+    try f.ready(id, 1, 10);
+    try expectError(error.NotReady, f.lobby.beginStart(id, 1));
+    try f.ready(id, 2, 20);
+    try expectEqual(.ready, (try f.table(id, 1)).?.status);
+    try expectError(error.NotHost, f.lobby.beginStart(id, 2));
+    const starting = try f.lobby.beginStart(id, 1);
+    try expectEqual(@as(api.ListId, 20), starting.players[1].list_id);
+    // Frozen while the game is written.
+    try expectError(error.Started, f.lobby.leave(f.arena.allocator(), id, 2));
+    f.lobby.abortStart(id);
+    _ = try f.lobby.beginStart(id, 1);
+    const change = f.lobby.finishStart(id);
+    try expectEqual(null, change.table);
+    try expectEqual(null, try f.table(id, 1));
+}
+
+test "changing the list or the settings takes back ready" {
+    var f: Fixture = .init();
+    defer f.deinit();
+    const arena = f.arena.allocator();
+    const id = (try f.create(1, false)).table_id;
+    try expectError(error.ListMissing, f.lobby.setSeat(arena, id, 1, null, true));
+    try f.ready(id, 1, 10);
+    const changed = try f.lobby.setSeat(arena, id, 1, summary(11), true);
+    try expect(!changed.table.?.seats[0].?.ready);
+    try f.ready(id, 1, 11);
+    const updated = try f.lobby.update(arena, id, 1, request(false));
+    try expect(!updated.table.?.seats[0].?.ready);
+}
+
+test "the refusals" {
+    var f: Fixture = .init();
+    defer f.deinit();
+    const arena = f.arena.allocator();
+    const id = (try f.create(1, true)).table_id;
+    try expectError(error.AlreadySeated, f.create(1, false));
+    try expectError(error.TableNotFound, f.join(99, 2, null));
+    try expectError(error.WrongCode, f.join(id, 2, null));
+    try expectError(error.WrongCode, f.join(id, 2, "AAAA-AAAA"));
+    _ = try f.join(id, 2, code);
+    try expectError(error.AlreadySeated, f.join(id, 2, code));
+    try expectError(error.TableFull, f.join(id, 3, code));
+    try expectError(error.NotHost, f.lobby.update(arena, id, 2, request(false)));
+    try expectError(error.NotSeated, f.lobby.leave(arena, id, 3));
+    try expectError(error.NotSeated, f.lobby.setSeat(arena, id, 3, null, false));
+    var bad = request(false);
+    bad.name = "   ";
+    try expectError(error.NameInvalid, f.lobby.update(arena, id, 1, bad));
+    bad = request(false);
+    bad.settings.minerals_limit = 0;
+    try expectError(error.MineralsInvalid, f.lobby.update(arena, id, 1, bad));
+    bad = request(false);
+    bad.settings.clock_minutes = Lobby.clock_minutes_max + 1;
+    try expectError(error.ClockInvalid, f.lobby.update(arena, id, 1, bad));
+}
+
+test "the lobby is full at its bound" {
+    var f: Fixture = .init();
+    defer f.deinit();
+    for (1..Lobby.tables_max + 1) |host| _ = try f.create(@intCast(host), false);
+    try expectError(error.LobbyFull, f.create(Lobby.tables_max + 1, false));
+}
+
+test "a private table and its code are only for its seated players" {
+    var f: Fixture = .init();
+    defer f.deinit();
+    const arena = f.arena.allocator();
+    const created = try f.create(1, true);
+    try expectEqual(.seated, created.audienceOf(1));
+    try expectEqual(.nothing, created.audienceOf(3));
+    try expectEqual(@as(usize, 0), (try f.lobby.listVisible(arena, 3)).len);
+    try expectEqual(null, try f.table(created.table_id, 3));
+    const own = try f.lobby.listVisible(arena, 1);
+    try std.testing.expectEqualStrings(code, own[0].invite_code.?);
+
+    const opened = try f.lobby.update(arena, created.table_id, 1, request(false));
+    try expectEqual(.public, opened.audienceOf(3));
+    try expectEqual(null, (try f.table(created.table_id, 3)).?.invite_code);
+
+    const hidden = try f.lobby.update(arena, created.table_id, 1, request(true));
+    try expectEqual(.removed, hidden.audienceOf(3));
+}
+
+test "leaving frees the seat; the host leaving closes the table" {
+    var f: Fixture = .init();
+    defer f.deinit();
+    const arena = f.arena.allocator();
+    const id = (try f.create(1, true)).table_id;
+    _ = try f.join(id, 2, code);
+    const left = try f.lobby.leave(arena, id, 2);
+    try expectEqual(.removed, left.audienceOf(2));
+    try expectEqual(.seated, left.audienceOf(1));
+    const closed = try f.lobby.leave(arena, id, 1);
+    try expectEqual(null, closed.table);
+    try expectEqual(.removed, closed.audienceOf(1));
+    try expectEqual(.nothing, closed.audienceOf(2));
+}
+
+test "a player away too long is pruned, one who came back is not" {
+    var f: Fixture = .init();
+    defer f.deinit();
+    const arena = f.arena.allocator();
+    const id = (try f.create(1, false)).table_id;
+    _ = try f.join(id, 2, null);
+    f.lobby.userGone(1, 100);
+    f.lobby.userGone(2, 100);
+    f.lobby.userBack(1);
+    try expectEqual(null, try f.lobby.pruneOne(arena, 100 + Lobby.away_s_max));
+    const change = (try f.lobby.pruneOne(arena, 101 + Lobby.away_s_max)).?;
+    try expectEqual(null, change.table.?.seats[1]);
+    try expectEqual(null, try f.lobby.pruneOne(arena, 1000));
+}
