@@ -14,6 +14,11 @@ const log = std.log.scoped(.http);
 
 /// Soft limit, bytes: request bodies and WebSocket messages; bigger ones are refused.
 const message_size_max = 64 * 1024;
+/// Soft limit, bytes: a refused body up to this is read and dropped, so the client gets the
+/// answer; a bigger one closes the connection.
+const drain_size_max = 1024 * 1024;
+/// Soft limit, milliseconds: how long a refused body may stall before the request errors.
+const drain_timeout_ms = 2000;
 
 pub const Method = enum { GET, POST, PUT, DELETE };
 pub const Handler = *const fn (*App, *Exchange) anyerror!void;
@@ -173,11 +178,8 @@ pub fn upgradeSocket(app: *App, ex: *Exchange) anyerror!void {
 
 /// Listens on localhost and blocks until SIGINT or SIGTERM.
 pub fn serve(app: *App) !void {
-    var server = try httpz.Server(Dispatcher).init(app.io, app.gpa, .{
-        .address = .localhost(app.config.port),
-        .request = .{ .max_body_size = message_size_max },
-        .websocket = .{ .max_message_size = message_size_max },
-    }, .{ .app = app });
+    const options = serverOptions(.localhost(app.config.port));
+    var server = try httpz.Server(Dispatcher).init(app.io, app.gpa, options, .{ .app = app });
     defer server.deinit();
 
     running = &server;
@@ -187,6 +189,20 @@ pub fn serve(app: *App) !void {
 
     log.info("listening on http://localhost:{d}", .{app.config.port});
     try server.listen();
+}
+
+fn serverOptions(address: httpz.Config.Address) httpz.Config {
+    return .{
+        .address = address,
+        // `lazy_read_size` hands a too big body to `dispatch` unread; without it httpz
+        // answers a plain-text 413 itself. A chunked body still gets that 413: httpz has no
+        // hook there, and browsers send a Content-Length.
+        .request = .{
+            .max_body_size = message_size_max,
+            .lazy_read_size = message_size_max + 1,
+        },
+        .websocket = .{ .max_message_size = message_size_max },
+    };
 }
 
 /// Set while `serve` runs: a signal handler takes no context.
@@ -255,6 +271,10 @@ fn dispatch(app: *App, ex: *Exchange) anyerror!void {
         .DELETE => .DELETE,
         else => null,
     };
+    if (ex.request.body_len > message_size_max) {
+        try discardBody(ex);
+        return ex.fail(.invalid_input, "The request is too big.", null);
+    }
     const is_api = std.mem.startsWith(u8, path, "/api/");
     // A cross-site form cannot send this content type: the CSRF guard.
     if (is_api and method != .GET and !isJson(ex.request.header("content-type"))) {
@@ -268,6 +288,18 @@ fn dispatch(app: *App, ex: *Exchange) anyerror!void {
     }
     if (!is_api and method == .GET) return static.serve(app, ex, path);
     return ex.fail(.not_found, "Not found.", null);
+}
+
+/// Closing with bytes unread resets the connection before the client reads the answer.
+fn discardBody(ex: *Exchange) !void {
+    if (ex.request.body_len > drain_size_max) {
+        ex.response.conn.handover = .close;
+        return;
+    }
+    var reader = try ex.request.reader(drain_timeout_ms);
+    var chunk: [4096]u8 = undefined;
+    // Ends: the reader stops at the declared length, itself at most `drain_size_max`.
+    while (try reader.read(&chunk) > 0) {}
 }
 
 const SocketClient = struct {
@@ -374,4 +406,57 @@ test "only a JSON content type passes the CSRF guard" {
     try std.testing.expect(!isJson("text/plain"));
     try std.testing.expect(!isJson("application/jsonp"));
     try std.testing.expect(!isJson(null));
+}
+
+test "a body over the limit is answered with a Failure" {
+    const io = std.testing.io;
+    const gpa = std.testing.allocator;
+    var app: App = undefined;
+    try app.init(io, gpa, .{
+        .port = 0,
+        .database_path = ":memory:",
+        .static_dir = "web/dist",
+        .public_url = "http://localhost",
+        .cookie_secure = false,
+        .discord = null,
+    });
+    defer app.deinit();
+
+    // A Unix socket: no port to collide with. Its path must be absolute and short.
+    var random: u64 = undefined;
+    io.random(std.mem.asBytes(&random));
+    var buffer: [64]u8 = undefined;
+    const path = try std.fmt.bufPrint(&buffer, "/tmp/sc-{x}.sock", .{random});
+    defer std.Io.Dir.deleteFileAbsolute(io, path) catch {};
+
+    const options = serverOptions(.{ .unix = path });
+    var server = try httpz.Server(Dispatcher).init(io, gpa, options, .{ .app = &app });
+    defer server.deinit();
+    const thread = try server.listenInNewThread();
+    defer thread.join();
+    defer server.stop();
+
+    try expectAnswer(path, message_size_max, "Not found.");
+    try expectAnswer(path, message_size_max + 1, "The request is too big.");
+}
+
+fn expectAnswer(socket_path: []const u8, body_len: u32, message: []const u8) !void {
+    const io = std.testing.io;
+    const address = try std.Io.net.UnixAddress.init(socket_path);
+    const stream = try address.connect(io);
+    defer stream.close(io);
+
+    var write_buffer: [1024]u8 = undefined;
+    var writer = stream.writer(io, &write_buffer);
+    try writer.interface.print("POST /api/limit HTTP/1.1\r\nHost: test\r\n" ++
+        "Content-Type: application/json\r\nConnection: close\r\n" ++
+        "Content-Length: {d}\r\n\r\n", .{body_len});
+    try writer.interface.splatByteAll(' ', body_len);
+    try writer.interface.flush();
+
+    var read_buffer: [1024]u8 = undefined;
+    var reader = stream.reader(io, &read_buffer);
+    const answer = try reader.interface.allocRemaining(std.testing.allocator, .limited(4096));
+    defer std.testing.allocator.free(answer);
+    try std.testing.expect(std.mem.find(u8, answer, message) != null);
 }
