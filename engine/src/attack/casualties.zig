@@ -445,6 +445,6 @@ fn endAll(exec: *Exec, id: ids.UnitId) Exec.Error!void {
     }
     for (exec.view().tokens) |token| {
         if (token.from_unit != id or !tokens.removedWithMaker(token)) continue;
-        try exec.emit(.{ .token_removed = .{ .id = token.id } });
+        try tokens.remove(exec, token);
     }
 }

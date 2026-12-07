@@ -11,6 +11,7 @@ const missions = @import("../missions.zig");
 const reactions = @import("../reactions.zig");
 const scene = @import("../query/scene.zig");
 const supply = @import("../rules/supply.zig");
+const tokens = @import("../abilities/tokens.zig");
 const game_view = @import("../game_view.zig");
 const phases = @import("phases.zig");
 const Effect = @import("../effect.zig").Effect;
@@ -296,6 +297,10 @@ fn leading(view: *const GameView) ?ids.PlayerId {
 
 /// 8.9.5 and 8.9.6, then the next Round: fewer Victory Points takes the First Player Marker.
 fn cleanUp(exec: *Exec) Exec.Error!void {
+    // Cleanup drops tokens without events; a Bile Bomb leaves its Creep Tumor first.
+    for (exec.view().tokens) |token| {
+        if (token.kind == .bile_bomb and !token.stay_in_play) try tokens.remove(exec, token);
+    }
     try exec.emit(.round_cleaned_up);
     try missions.beforeInitiative(exec, exec.view().round + 1);
     const first = if (leading(exec.view())) |leader|

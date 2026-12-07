@@ -88,7 +88,7 @@ pub const ready_for_pickup: Ability = .{
 pub const scanner_sweep: Ability = .{
     .kind = .active,
     // A point cannot be tried out; while the token has no size every point is refused.
-    .open_aim = tokens.radius(.faction_indicator) != null,
+    .open_aim = tokens.dataRadius(.faction_indicator) != null,
     .check = scannerCheck,
     .resolve = scannerResolve,
     .aura = true,

@@ -29,7 +29,7 @@ const psionic_link_models_min = 7;
 const unspent_slot = 1;
 
 /// While the data gives a tumor no size none can be set, so none of these is offered.
-const tumor_has_size = tokens.radius(.creep_tumor) != null;
+const tumor_has_size = tokens.dataRadius(.creep_tumor) != null;
 
 /// `costs.zig` removes the Model and takes the BM off.
 pub const consume: Ability = .{ .kind = .passive };
