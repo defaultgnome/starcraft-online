@@ -1,3 +1,115 @@
-//! Everywhere a mover can get within a distance.
+//! Everywhere a mover can end within a distance: one search, then a cheap question per point, which
+//! is what shades a move.
 
-test {}
+const std = @import("std");
+const assert = std.debug.assert;
+const Allocator = std.mem.Allocator;
+const int_math = @import("int_math.zig");
+const obstacle_types = @import("obstacles.zig");
+const path_nodes = @import("path_nodes.zig");
+const path_search = @import("path_search.zig");
+const shapes = @import("shapes.zig");
+const traverse = @import("traverse.zig");
+const Obstacles = obstacle_types.Obstacles;
+const Point = shapes.Point;
+const Segment = shapes.Segment;
+const PathError = path_nodes.Error;
+
+pub const Reach = struct {
+    graph: path_search.Graph,
+    /// Scratch for `reachDistance`, so asking allocates nothing; one question at a time.
+    candidates: []Candidate,
+};
+
+const Candidate = struct {
+    /// The length of the way through the node.
+    length: u32,
+    node: u32,
+
+    fn shorter(_: void, a: Candidate, b: Candidate) bool {
+        if (a.length != b.length) return a.length < b.length;
+        return a.node < b.node;
+    }
+};
+
+/// `obstacles` and its board must outlive the result.
+pub fn reachFrom(
+    arena: Allocator,
+    obstacles: *const Obstacles,
+    start: Point,
+    budget: u32,
+) PathError!Reach {
+    return search(arena, obstacles, .{ .point = start }, budget);
+}
+
+/// A Deploy (R-033): measured from the Leading Model touching the Entry Edge from outside.
+/// `obstacles` come from `Obstacles.buildFromEntryEdge`.
+pub fn reachFromEntryEdge(
+    arena: Allocator,
+    obstacles: *const Obstacles,
+    budget: u32,
+) PathError!Reach {
+    const line = outside(obstacles, obstacles.entry_edge.?);
+    return search(arena, obstacles, .{ .line = line }, budget);
+}
+
+/// The length of the shortest way to end at `end`; null when there is none within the budget.
+pub fn reachDistance(reach: *const Reach, end: Point) ?u32 {
+    const graph = &reach.graph;
+    const origin = graph.source.origin(end);
+    const straight = int_math.lengthFloor(origin, end);
+    // No way round is shorter than the straight line.
+    if (straight > graph.budget) return null;
+    if (!traverse.endpointFits(&graph.obstacles, end)) return null;
+    if (traverse.legClear(&graph.obstacles, origin, end)) return straight;
+    for (candidatesTo(reach, end)) |candidate| {
+        const node = graph.nodes[candidate.node];
+        if (traverse.legClear(&graph.obstacles, node, end)) return candidate.length;
+    }
+    return null;
+}
+
+/// The nodes a last leg to `end` could start from, the shortest way first.
+fn candidatesTo(reach: *const Reach, end: Point) []const Candidate {
+    const graph = &reach.graph;
+    var count: usize = 0;
+    for (graph.nodes, graph.distances, 0..) |node, distance, index| {
+        if (distance > graph.budget) continue;
+        const length = distance + int_math.lengthFloor(node, end);
+        if (length > graph.budget) continue;
+        reach.candidates[count] = .{ .length = length, .node = @intCast(index) };
+        count += 1;
+    }
+    std.mem.sort(Candidate, reach.candidates[0..count], {}, Candidate.shorter);
+    return reach.candidates[0..count];
+}
+
+fn search(
+    arena: Allocator,
+    obstacles: *const Obstacles,
+    source: path_nodes.Source,
+    budget: u32,
+) PathError!Reach {
+    var graph = try path_search.Graph.init(arena, obstacles, source, &.{}, budget);
+    try graph.search(arena, null);
+    const candidates = try arena.alloc(Candidate, graph.nodes.len);
+    return .{ .graph = graph, .candidates = candidates };
+}
+
+/// The entry edge, a side of the battlefield, moved outwards by the mover's radius.
+fn outside(obstacles: *const Obstacles, edge: Segment) Segment {
+    const battlefield = obstacles.board.battlefield;
+    const radius = obstacles.mover.radius;
+    var line = edge;
+    if (edge.a.y == edge.b.y) {
+        assert(edge.a.y == 0 or edge.a.y == battlefield.height);
+        line.a.y += if (edge.a.y == 0) -radius else radius;
+        line.b.y = line.a.y;
+    } else {
+        assert(edge.a.x == edge.b.x);
+        assert(edge.a.x == 0 or edge.a.x == battlefield.width);
+        line.a.x += if (edge.a.x == 0) -radius else radius;
+        line.b.x = line.a.x;
+    }
+    return line;
+}
