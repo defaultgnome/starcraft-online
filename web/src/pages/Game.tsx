@@ -1,13 +1,23 @@
+import { paths } from "../router";
 import { useTitle } from "../shell/title";
-import { Panel } from "../ui/Panel";
+import { Button } from "../ui/Button";
+import { EmptyState } from "../ui/states";
+
+// The game pillar wires the live feed to this.
+export { GameScreen } from "../game/GameScreen";
 
 export default function Game() {
   useTitle("Game");
   return (
-    <main class="mx-auto w-full max-w-[1320px] flex-1 p-4 md:p-8">
-      <Panel head={<h1 class="h2">Game</h1>}>
-        <p class="tl p-6">Lands in W8.</p>
-      </Panel>
+    <main class="flex flex-1 items-center justify-center">
+      <EmptyState
+        title="Game feed lands with the game pillar"
+        action={
+          <Button small href={paths.play()}>
+            Back to Play
+          </Button>
+        }
+      />
     </main>
   );
 }

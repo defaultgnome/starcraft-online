@@ -1,0 +1,115 @@
+// The DOM half of the game screen. Desktop: match bar over panel | board | panel. Phone: the
+// board fills, and each side opens as a bottom sheet.
+import type { JSX } from "@solidjs/web";
+import { createMemo, createSignal, Show } from "solid-js";
+import type { ContentData } from "../gen/data";
+import type { GameView } from "../gen/engine";
+import { Button } from "../ui/Button";
+import { BoardSlot } from "./BoardSlot";
+import { MatchBar } from "./MatchBar";
+import { Sheet } from "./Sheet";
+import { SideContent, SidePanel, type SideTab, Supply, SwapButton } from "./SidePanel";
+import { type PlayerInfo, sidesOf } from "./view-model";
+
+type Seat = 0 | 1;
+
+export interface GameScreenProps {
+  view: GameView;
+  content: ContentData;
+  /** In seat order: seat 0 is the left side and, on a phone, "You". */
+  players: [PlayerInfo, PlayerInfo];
+  supply_max: number | null;
+  /** The board canvas. */
+  board?: JSX.Element;
+}
+
+export function GameScreen(props: GameScreenProps) {
+  const sides = createMemo(() => sidesOf(props.view, props.content, props.supply_max));
+  const [tabs, setTabs] = createSignal<readonly [SideTab, SideTab]>(["cards", "cards"]);
+  const [sheet, setSheet] = createSignal<Seat | null>(null);
+  const swap = (seat: Seat, tab: SideTab) =>
+    setTabs(([first, second]) => (seat === 0 ? [tab, second] : [first, tab]));
+
+  const panel = (seat: Seat) => (
+    <SidePanel
+      class="hidden w-60 flex-none md:flex lg:w-75"
+      player={props.players[seat]}
+      side={sides()[seat]}
+      tab={tabs()[seat]}
+    />
+  );
+  const swapButton = (seat: Seat) => (
+    <SwapButton
+      tab={tabs()[seat]}
+      player={props.players[seat].name}
+      onSwap={(tab) => swap(seat, tab)}
+    />
+  );
+
+  return (
+    <main
+      class={[
+        "flex h-dvh w-full flex-col gap-3.5 px-4 pt-3.5 pb-4 max-md:gap-2 max-md:p-2",
+        "md:h-[calc(100dvh-72px)] md:min-h-172",
+      ]}
+    >
+      <h1 class="sr-only">Game</h1>
+      <MatchBar
+        view={props.view}
+        players={props.players}
+        active={[sides()[0].active, sides()[1].active]}
+        supply_max={props.supply_max}
+      />
+      <div class="flex min-h-0 flex-1 gap-4">
+        {panel(0)}
+        <div class="flex min-w-0 flex-1 flex-col gap-3">
+          <BoardSlot>{props.board}</BoardSlot>
+          <div class="hidden flex-none justify-between gap-4 md:flex">
+            {swapButton(0)}
+            {swapButton(1)}
+          </div>
+        </div>
+        {panel(1)}
+      </div>
+      <div class="grid flex-none grid-cols-2 gap-2 pb-[env(safe-area-inset-bottom)] md:hidden">
+        <SheetButton
+          label="You"
+          open={sheet() === 0}
+          onClick={() => setSheet(toggled(sheet(), 0))}
+        />
+        <SheetButton
+          label="Opponent"
+          open={sheet() === 1}
+          onClick={() => setSheet(toggled(sheet(), 1))}
+        />
+      </div>
+      <Show when={sheet() !== null}>
+        <Sheet
+          title={`${props.players[sheet() ?? 0].name} · ${props.players[sheet() ?? 0].list}`}
+          onClose={() => setSheet(null)}
+        >
+          <Supply side={sides()[sheet() ?? 0]} />
+          <div class="flex justify-end">{swapButton(sheet() ?? 0)}</div>
+          <SideContent side={sides()[sheet() ?? 0]} tab={tabs()[sheet() ?? 0]} />
+        </Sheet>
+      </Show>
+    </main>
+  );
+}
+
+function SheetButton(props: { label: string; open: boolean; onClick(): void }) {
+  return (
+    <Button
+      small
+      class={["!h-11", props.open ? "ring-ehi ring-1" : ""].join(" ")}
+      onClick={props.onClick}
+    >
+      {props.label}
+      <span class="sr-only">{props.open ? " (open)" : ""}</span>
+    </Button>
+  );
+}
+
+function toggled(open: Seat | null, seat: Seat): Seat | null {
+  return open === seat ? null : seat;
+}
