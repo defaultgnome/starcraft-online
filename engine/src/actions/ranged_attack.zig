@@ -5,6 +5,7 @@ const abilities = @import("../abilities.zig");
 const ids = @import("../ids.zig");
 const first_weapon = @import("../attack/first_weapon.zig");
 const grants = @import("../attack/targeting_grants.zig");
+const intercept = @import("../attack/intercept.zig");
 const activation = @import("../flow/activation.zig");
 const reactions = @import("../reactions.zig");
 const sequence = @import("../attack/sequence.zig");
@@ -13,6 +14,7 @@ const Command = @import("../command.zig").Command;
 const Exec = @import("../exec.zig").Exec;
 const Reader = @import("../abilities/reader.zig").Reader;
 const Rejection = @import("../rejection.zig").Rejection;
+const Trigger = @import("../trigger.zig").Trigger;
 
 /// Waits for a Batch to resolve.
 pub const RangedAttackResolution = struct {
@@ -57,11 +59,13 @@ pub fn batchWith(
         if (try grants.use(lookup, exec, ability, attack, weapon)) |why| return why;
     }
     if (!try sequence.isInstant(&reader, spec)) {
-        try reactions.offer(exec, .{ .attack_declared = .{
+        var declared: Trigger.Attack = .{
             .unit = attack.unit,
             .weapon = weapon,
             .target = attack.target,
-        } });
+        };
+        declared.target = try intercept.declared(lookup, exec, declared);
+        try reactions.offer(exec, .{ .attack_declared = declared });
     }
     return null;
 }

@@ -13,6 +13,7 @@ const trigger_file = @import("trigger.zig");
 const AbilityResolution = @import("abilities/ctx.zig").AbilityResolution;
 const Ctx = @import("abilities/ctx.zig").Ctx;
 const Exec = @import("exec.zig").Exec;
+const Modifiers = @import("attack/sequence.zig").Modifiers;
 const Question = @import("rules/characteristics.zig").Question;
 const Reader = @import("abilities/reader.zig").Reader;
 const Rejection = @import("rejection.zig").Rejection;
@@ -61,10 +62,20 @@ pub const Ability = struct {
     /// A reaction is offered on these; otherwise `on` runs on these.
     triggers: []const TriggerKind = &.{},
     eligible: ?*const fn (reader: *const Reader, occasion: Occasion) bool = null,
+    /// A card's Reaction whose text names the Unit it is for ("That Unit gains"): the answer
+    /// must name this one, and the use counts against it (rules 10.2).
+    for_unit: ?*const fn (trigger: Trigger) ids.UnitId = null,
     on: ?*const fn (ctx: *Ctx, occasion: Occasion) Exec.Error!void = null,
     /// A passive's answers about its owner, and the meaning of any Effect whose `source` is this
     /// ability, on whatever Unit carries it.
     answer: ?*const fn (reader: *const Reader, holder: Holder, question: *Question) void = null,
+    /// An Effect of this source takes over a declared Ranged Attack: what it changes about the
+    /// attack, or null where `carrier` does not take it (`attack/intercept.zig`).
+    intercept: ?*const fn (
+        reader: *const Reader,
+        carrier: ids.UnitId,
+        attack: Trigger.Attack,
+    ) ?Modifiers = null,
     /// A passive or Effect that also answers about Units other than its own.
     aura: bool = false,
     /// A variable cost: the resources this use pays. Null is the printed cost.

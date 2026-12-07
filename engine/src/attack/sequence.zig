@@ -569,12 +569,15 @@ fn announce(exec: *Exec, resolution: *AttackResolution) Exec.Error!void {
         resolution.stage = .armour;
         try exec.pushResolution(.{ .attack = resolution.* });
         // R-087: dice that went past it are still part of the Armour Roll to react to.
-        if ((pool.armour > 0 or pool.bypassed > 0) and !pool.instant) {
-            try notify.fire(exec, .{ .armour_roll = .{
+        if (pool.armour > 0 or pool.bypassed > 0) {
+            const roll: Trigger = .{ .armour_roll = .{
                 .unit = target,
                 .attacker = resolution.spec.attacker,
                 .amount = pool.armour,
-            } });
+            } };
+            // INSTANT stops Reactions only; passives still answer.
+            if (!pool.instant) try reactions.offer(exec, roll);
+            try notify.notify(exec, roll);
         }
         return;
     }

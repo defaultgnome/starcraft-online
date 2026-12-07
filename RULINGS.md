@@ -296,3 +296,6 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   Reaction is used without being named, so a target that needs one is otherwise refused, as is a
   command naming one the Unit cannot use now. An attack that names none leaves the player free to
   react. (since v2026_12)
+- R-131: A card Reaction says "That Unit gains" or reduces the Damage a Unit receives: which Unit
+  may the answer name? → Only that one (the Unit making the roll or receiving the Damage), and
+  the use counts against it (10.2). (since v2026_12)
