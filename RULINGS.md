@@ -144,7 +144,9 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   legal end exists within Speed may the Unit Disengage in place, which fails and removes the Leading
   Model. (since v2026_12)
 - R-064: Which Unit does a Model that could hit several hit in close combat? → The first it can in
-  the order the player names; by default the primary target first, then by id. (since v2026_12)
+  the order the player names; by default the primary target first, then by id. If that order would
+  leave the primary target no Model, one that can strike it does, so it keeps the Surge Die; a
+  weapon that cannot reach it gives the die to its first Unit struck. (since v2026_12)
 - R-065: In what order are casualties removed by default? → The legal priority tier first; within it
   the Model farthest from the nearest attacking Model, ties by highest index; Model 0 (the Shield)
   last. (since v2026_12)

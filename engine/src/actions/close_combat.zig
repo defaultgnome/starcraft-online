@@ -1,22 +1,526 @@
-//! The Close Combat Attack Action, with Close Ranks (rules 8.8).
-//! Not written yet: every attack is refused.
+//! The Close Combat Attack Action, with Close Ranks (rules 8.8.1).
+//!
+//! `attack` checks the command and makes the optional Close Ranks. The attackers are declared
+//! only when the Resolution resumes, from where the Models then stand: one Batch per weapon,
+//! split into a pool per enemy Unit.
 
+const std = @import("std");
+const assert = std.debug.assert;
+const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
-const Command = @import("../command.zig").Command;
+const loadout = @import("../rules/loadout.zig");
+const reactions = @import("../reactions.zig");
+const sequence = @import("../attack/sequence.zig");
+const followers = @import("followers.zig");
+const movement = @import("movement.zig");
+const scene = @import("../query/scene.zig");
+const command_file = @import("../command.zig");
+const Command = command_file.Command;
+const Event = @import("../event.zig").Event;
 const Exec = @import("../exec.zig").Exec;
+const Reader = @import("../abilities/reader.zig").Reader;
 const Rejection = @import("../rejection.zig").Rejection;
+const Board = geometry.Board;
+const Body = geometry.Body;
+const Circle = geometry.Circle;
+const Point = geometry.Point;
+const Split = sequence.AttackSpec.Split;
+
+const log = std.log.scoped(.close_combat);
+
+/// Rules 8.8.1: how far the Leading Model may go in a Close Ranks, in 1/100 inch.
+const close_ranks_distance_max = 300;
 
 pub const CloseCombatResolution = struct {
     unit: ids.UnitId,
+    /// The chosen weapon's printed name, not its slot: an upgrade lost with its Model moves
+    /// later slots down. Empty when the command named none the Unit has.
+    weapon: []const u8,
+    /// The primary target: first pool, and the Surge Die.
+    target: ids.UnitId,
+    /// R-064: what a Model that could strike several Units strikes first.
+    preferred: []const ids.UnitId,
+    /// The Batches not yet declared; null until the attackers are.
+    batches: ?[]const Batch = null,
+
+    pub const Batch = struct {
+        weapon: []const u8,
+        pools: []const Split,
+    };
 };
 
 pub fn attack(exec: *Exec, command: Command.Attack) Exec.Error!?Rejection {
-    _ = exec;
-    _ = command;
-    return .not_implemented;
+    const unit = exec.view().findUnit(command.unit) orelse return .unit_not_found;
+    if (!unit.onBattlefield()) return .unit_in_reserves;
+    const engaged = try engagedEnemies(exec, command.unit);
+    if (engaged.len == 0) return .unit_not_engaged;
+    const carried = loadoutOf(exec, command.unit);
+    const sieged = unit.statuses.siege_mode;
+    // A Unit with nothing to strike with still Activates: it only may Close Ranks.
+    if (canStrike(&carried, sieged)) {
+        if (weaponProblem(&carried, command.weapon, sieged)) |rejection| return rejection;
+    }
+    // Part 11, SIEGE MODE.
+    if (sieged and command.close_ranks != null) return .not_eligible_now;
+    if (command.targets.len > sequence.pool_count_max) return .target_illegal;
+    if (!contains(engaged, command.target)) return .target_illegal;
+    for (command.targets) |target| {
+        if (!contains(engaged, target)) return .target_illegal;
+    }
+    // Pushed before the Close Ranks, so that anything it opens is answered first.
+    try exec.pushResolution(.{ .close_combat = .{
+        .unit = command.unit,
+        .weapon = nameOf(&carried, command.weapon),
+        .target = command.target,
+        .preferred = try exec.arena.dupe(ids.UnitId, command.targets),
+    } });
+    const path = command.close_ranks orelse return null;
+    return closeRanks(exec, command.unit, path, engaged);
 }
 
 pub fn @"resume"(exec: *Exec, resolution: *CloseCombatResolution) Exec.Error!void {
-    _ = exec;
-    _ = resolution;
+    const reader = readerOf(exec);
+    if (!reader.onBattlefield(resolution.unit)) return;
+    // Part 11: a Unit still BURROWED does not attack.
+    if (reader.hasStatus(resolution.unit, .burrowed)) return;
+    const sieged = reader.unit(resolution.unit).statuses.siege_mode;
+    if (!canStrike(&loadoutOf(exec, resolution.unit), sieged)) return;
+    const batches = resolution.batches orelse try declareAttackers(exec, resolution);
+    const carried = loadoutOf(exec, resolution.unit);
+    for (batches, 1..) |batch, next| {
+        // A weapon lost with its Specialist makes no Batch.
+        const slot = slotNamed(&carried, batch.weapon) orelse continue;
+        const pools = try standing(exec, batch.pools);
+        if (pools.len == 0) continue;
+        var rest = resolution.*;
+        rest.batches = batches[next..];
+        if (next < batches.len) try exec.pushResolution(.{ .close_combat = rest });
+        return declare(exec, resolution.unit, slot, pools);
+    }
+}
+
+/// A Combat weapon the Unit may use now: in SIEGE MODE only Siege weapons, otherwise none.
+fn usable(slot: *const loadout.WeaponSlot, sieged: bool) bool {
+    if (slot.weapon.phase != .combat) return false;
+    for (slot.weapon.keywords) |keyword| {
+        if (keyword == .siege_mode) return sieged;
+    }
+    return !sieged;
+}
+
+fn canStrike(carried: *const loadout.Loadout, sieged: bool) bool {
+    for (carried.weapons[0..carried.count]) |*slot| {
+        if (slot.carriers != 0 and usable(slot, sieged)) return true;
+    }
+    return false;
+}
+
+fn weaponProblem(carried: *const loadout.Loadout, weapon: u8, sieged: bool) ?Rejection {
+    if (weapon >= carried.count) return .weapon_wrong_phase;
+    const slot = &carried.weapons[weapon];
+    if (slot.weapon.phase != .combat) return .weapon_wrong_phase;
+    return if (usable(slot, sieged)) null else .weapon_needs_siege_mode;
+}
+
+fn nameOf(carried: *const loadout.Loadout, slot: u8) []const u8 {
+    return if (slot < carried.count) carried.weapons[slot].weapon.name else "";
+}
+
+fn slotNamed(carried: *const loadout.Loadout, name: []const u8) ?u8 {
+    for (carried.weapons[0..carried.count], 0..) |*slot, index| {
+        if (std.mem.eql(u8, slot.weapon.name, name)) return @intCast(index);
+    }
+    return null;
+}
+
+fn declare(exec: *Exec, unit: ids.UnitId, weapon: u8, pools: []const Split) Exec.Error!void {
+    assert(pools.len > 0);
+    assert(pools.len <= sequence.pool_count_max);
+    const spec: sequence.AttackSpec = .{
+        .attacker = unit,
+        .weapon = weapon,
+        .target = pools[0].target,
+        .phase = .combat,
+        .acting_models = pools[0].acting_models,
+        .long_range_models = 0,
+        .pools_for = pools[1..],
+        .casualty_rule = .engaged,
+    };
+    try sequence.start(exec, spec);
+    try exec.emit(.{ .attack_declared = .{
+        .unit = unit,
+        .weapon = weapon,
+        .target = spec.target,
+        .spotter = null,
+    } });
+    const reader = readerOf(exec);
+    if (try sequence.isInstant(&reader, spec)) return;
+    try reactions.offer(exec, .{ .attack_declared = .{
+        .unit = unit,
+        .weapon = weapon,
+        .target = spec.target,
+    } });
+}
+
+/// The pools whose target an earlier Batch left on the battlefield.
+fn standing(exec: *Exec, pools: []const Split) Exec.Error![]const Split {
+    var left: std.ArrayList(Split) = .empty;
+    for (pools) |pool| {
+        if (readerOf(exec).onBattlefield(pool.target)) try left.append(exec.arena, pool);
+    }
+    return left.items;
+}
+
+/// One Combat weapon per Model, the chosen one where it has it, and its SIDEARMs besides.
+fn declareAttackers(
+    exec: *Exec,
+    resolution: *const CloseCombatResolution,
+) Exec.Error![]const CloseCombatResolution.Batch {
+    const board = readerOf(exec).loadBoard();
+    const engaged = try engagedEnemies(exec, resolution.unit);
+    const order = try preference(exec, resolution, engaged);
+    const carried = loadoutOf(exec, resolution.unit);
+    // A chosen weapon lost with its Specialist: each Model falls back on its first.
+    const chosen = slotNamed(&carried, resolution.weapon) orelse 0;
+    assert(chosen < carried.count);
+    var batches: std.ArrayList(CloseCombatResolution.Batch) = .empty;
+    // The chosen weapon's Batch first, then the others by slot.
+    for (0..@as(usize, carried.count) + 1) |turn| {
+        const slot: u8 = if (turn == 0) chosen else @intCast(turn - 1);
+        if (turn > 0 and slot == chosen) continue;
+        const strikers = try strikersWith(exec, resolution.unit, &carried, slot, chosen, board);
+        const pools = try poolsOf(exec, resolution, board, order, strikers);
+        if (pools.len == 0) continue;
+        const name = nameOf(&carried, slot);
+        try batches.append(exec.arena, .{ .weapon = name, .pools = pools });
+    }
+    return batches.items;
+}
+
+/// The Models that strike with this slot.
+fn strikersWith(
+    exec: *Exec,
+    unit: ids.UnitId,
+    carried: *const loadout.Loadout,
+    slot: u8,
+    chosen: u8,
+    board: *const Board,
+) Exec.Error![]const Body {
+    const sieged = readerOf(exec).unit(unit).statuses.siege_mode;
+    var found: std.ArrayList(Body) = .empty;
+    for (board.bodies) |body| {
+        if (body.unit != unit) continue;
+        if (!strikesWith(carried, body.model, slot, chosen, sieged)) continue;
+        try found.append(exec.arena, body);
+    }
+    return found.items;
+}
+
+/// Each Model strikes the first Unit in `order` it can (R-064), except that one goes to the
+/// primary target where the ordering would leave it none, so that it keeps the Surge Die
+/// (rules 8.8.1 step 4). A weapon whose Models cannot reach the primary target at all gives the
+/// die to its first pool.
+fn poolsOf(
+    exec: *Exec,
+    resolution: *const CloseCombatResolution,
+    board: *const Board,
+    order: []const ids.UnitId,
+    strikers: []const Body,
+) Exec.Error![]const Split {
+    const chosen = try exec.arena.alloc(?ids.UnitId, strikers.len);
+    var primary_struck = false;
+    for (strikers, chosen) |body, *target| {
+        target.* = for (order) |enemy| {
+            if (inRanks(board, body, enemy)) break enemy;
+        } else null;
+        if (target.* == resolution.target) primary_struck = true;
+    }
+    if (!primary_struck) {
+        for (strikers, chosen) |body, *target| {
+            if (!inRanks(board, body, resolution.target)) continue;
+            target.* = resolution.target;
+            break;
+        }
+    }
+    var pools: std.ArrayList(Split) = .empty;
+    for (order) |enemy| {
+        var actors: std.ArrayList(Event.ModelRef) = .empty;
+        for (strikers, chosen) |body, target| {
+            if (target != enemy) continue;
+            try actors.append(exec.arena, .{ .unit = resolution.unit, .model = body.model });
+        }
+        if (actors.items.len == 0) continue;
+        // R-068: the primary target's pool is the first.
+        const place = if (enemy == resolution.target) 0 else pools.items.len;
+        try pools.insert(exec.arena, place, .{
+            .target = enemy,
+            .acting_models = actors.items,
+            .casualty_rule = .engaged,
+        });
+    }
+    if (pools.items.len <= sequence.pool_count_max) return pools.items;
+    // Soft limit: further Units get no dice.
+    log.warn("{d} Units struck, only {d} pools", .{ pools.items.len, sequence.pool_count_max });
+    return pools.items[0..sequence.pool_count_max];
+}
+
+fn strikesWith(
+    carried: *const loadout.Loadout,
+    model: ids.ModelIndex,
+    slot: u8,
+    chosen: u8,
+    sieged: bool,
+) bool {
+    const held = &carried.weapons[slot];
+    if (!usable(held, sieged) or !hasModel(held, model)) return false;
+    if (held.sidearm) return true;
+    const wanted = &carried.weapons[chosen];
+    if (!wanted.sidearm and hasModel(wanted, model)) return slot == chosen;
+    // Without the chosen one: its first Combat weapon.
+    for (carried.weapons[0..slot]) |*earlier| {
+        if (!usable(earlier, sieged) or earlier.sidearm) continue;
+        if (hasModel(earlier, model)) return false;
+    }
+    return true;
+}
+
+fn hasModel(slot: *const loadout.WeaponSlot, model: ids.ModelIndex) bool {
+    return slot.carriers >> @intCast(model) & 1 == 1;
+}
+
+/// R-064: the command's `targets`, then the primary target, then the rest by id.
+fn preference(
+    exec: *Exec,
+    resolution: *const CloseCombatResolution,
+    engaged: []const ids.UnitId,
+) Exec.Error![]const ids.UnitId {
+    var order: std.ArrayList(ids.UnitId) = .empty;
+    const primary: []const ids.UnitId = &.{resolution.target};
+    for ([_][]const ids.UnitId{ resolution.preferred, primary, engaged }) |list| {
+        for (list) |target| {
+            if (!contains(engaged, target) or contains(order.items, target)) continue;
+            try order.append(exec.arena, target);
+        }
+    }
+    return order.items;
+}
+
+/// Fighting Rank, or for a Model that fights nothing itself, Supporting Rank behind a friend.
+fn inRanks(board: *const Board, body: Body, target: ids.UnitId) bool {
+    if (fighting(board, body, target)) return true;
+    for (board.bodies) |enemy| {
+        if (enemy.owner == body.owner) continue;
+        if (geometry.engagement.modelsEngaged(board, body, enemy)) return false;
+    }
+    for (board.bodies) |friend| {
+        if (friend.unit != body.unit or friend.model == body.model) continue;
+        if (!geometry.inBaseContact(body.circle, friend.circle)) continue;
+        if (fighting(board, friend, target)) return true;
+    }
+    return false;
+}
+
+fn fighting(board: *const Board, body: Body, target: ids.UnitId) bool {
+    for (board.bodies) |enemy| {
+        if (enemy.unit != target) continue;
+        if (geometry.engagement.modelsEngaged(board, body, enemy)) return true;
+    }
+    return false;
+}
+
+/// The 3 inch move of step 1: no new Engagement, none lost, and Models in contact stay.
+fn closeRanks(
+    exec: *Exec,
+    unit: ids.UnitId,
+    path: command_file.LeaderPath,
+    engaged: []const ids.UnitId,
+) Exec.Error!?Rejection {
+    assert(engaged.len > 0);
+    const command: Command.UnitPath = .{
+        .unit = unit,
+        .to = path.to,
+        .waypoints = path.waypoints,
+        .leader = path.leader,
+        .followers = path.followers,
+    };
+    if (path.leader >= exec.view().findUnit(unit).?.models.len) return .end_illegal;
+    if (movement.pointsProblem(exec, command)) |rejection| return rejection;
+    // Before any distance is taken: the geometry only takes points on the battlefield.
+    for (path.followers) |point| {
+        if (!scene.onBattlefield(&exec.view().map, point)) return .end_illegal;
+    }
+    const staged = try followers.stage(exec, unit, path.leader, null);
+    const board = staged.obstacles.board;
+    var pinned: std.ArrayList(ids.ModelIndex) = .empty;
+    for (board.bodies) |body| {
+        if (body.unit != unit or !inContact(board, body.circle, engaged)) continue;
+        // FAQ: a Model in contact is pinned, so it cannot lead.
+        if (body.model == path.leader) return .end_illegal;
+        try pinned.append(exec.arena, body.model);
+    }
+    // R-085.
+    const radius = staged.obstacles.mover.radius;
+    const before = gapTo(board, .{ .centre = staged.start(), .radius = radius }, engaged);
+    const after = gapTo(board, .{ .centre = path.to, .radius = radius }, engaged);
+    if (after >= before) return .end_illegal;
+    const rule: geometry.movement_rules.EndRule = .{ .charge = engaged };
+    const budget = close_ranks_distance_max;
+    const route = switch (try movement.leaderPath(exec, &staged, command, rule, budget)) {
+        .path => |route| route,
+        .rejected => |rejection| return rejection,
+    };
+    if (path.followers.len > 0) {
+        const holds = handPlacementHolds(&staged, route, command, pinned.items, engaged);
+        if (!holds) return .end_illegal;
+    }
+    const outcome = try followers.placeAll(exec, &staged, .{
+        .path = route,
+        .rule = rule,
+        .goal = .{ .close_ranks = .{ .engaged = engaged, .pinned = pinned.items } },
+        .manual = path.followers,
+    });
+    return switch (outcome) {
+        .placed => null,
+        .rejected => |rejection| rejection,
+    };
+}
+
+/// What `followers.placeAll` does not ask of hand placement: pinned Models stay where they are,
+/// and every enemy Unit stays Engaged on the board the Leading Model's path leaves.
+fn handPlacementHolds(
+    staged: *const followers.Staged,
+    route: []const Point,
+    command: Command.UnitPath,
+    pinned: []const ids.ModelIndex,
+    engaged: []const ids.UnitId,
+) bool {
+    const models = staged.unit.models;
+    if (command.followers.len != models.len - 1) return false;
+    for (pinned) |model| {
+        assert(model != command.leader);
+        const order = if (model < command.leader) model else model - 1;
+        if (!std.meta.eql(command.followers[order], models[model].position)) return false;
+    }
+    const mover = staged.obstacles.mover;
+    const after = geometry.movement_rules.boardAfterPath(staged.obstacles.board, mover, route);
+    for (engaged) |enemy| {
+        var held = endEngages(&after, mover, command.to, enemy);
+        for (command.followers) |point| {
+            if (endEngages(&after, mover, point, enemy)) held = true;
+        }
+        if (!held) return false;
+    }
+    return true;
+}
+
+/// Whether a Model of the moving Unit set at `end` is Engaged with `enemy`.
+fn endEngages(
+    board: *const Board,
+    mover: geometry.obstacles.Mover,
+    end: Point,
+    enemy: ids.UnitId,
+) bool {
+    return fighting(board, .{
+        .unit = mover.unit,
+        .owner = mover.owner,
+        // Engagement does not ask which Model.
+        .model = 0,
+        .circle = .{ .centre = end, .radius = mover.radius },
+        .size = mover.size,
+        .flying = mover.flying,
+    }, enemy);
+}
+
+fn inContact(board: *const Board, base: Circle, enemies: []const ids.UnitId) bool {
+    for (board.bodies) |body| {
+        if (!contains(enemies, body.unit)) continue;
+        if (geometry.inBaseContact(base, body.circle)) return true;
+    }
+    return false;
+}
+
+/// From the Base's edge to the nearest enemy Model's, in 1/100 inch.
+fn gapTo(board: *const Board, base: Circle, enemies: []const ids.UnitId) i64 {
+    var nearest: i64 = std.math.maxInt(i64);
+    for (board.bodies) |body| {
+        if (!contains(enemies, body.unit)) continue;
+        const centres: Point = body.circle.centre;
+        const between: i64 = geometry.int_math.lengthFloor(base.centre, centres);
+        nearest = @min(nearest, between - base.radius - body.circle.radius);
+    }
+    return nearest;
+}
+
+/// Ascending by id.
+fn engagedEnemies(exec: *Exec, unit: ids.UnitId) Exec.Error![]const ids.UnitId {
+    const board = readerOf(exec).loadBoard();
+    var found: [geometry.limits.board_model_count_max]ids.UnitId = undefined;
+    const enemies = geometry.engagement.engagedEnemyUnits(board, unit, &found);
+    const kept = try exec.arena.dupe(ids.UnitId, enemies);
+    std.mem.sort(ids.UnitId, kept, {}, std.sort.asc(ids.UnitId));
+    return kept;
+}
+
+fn loadoutOf(exec: *Exec, id: ids.UnitId) loadout.Loadout {
+    const reader = readerOf(exec);
+    const unit = reader.unit(id);
+    return loadout.loadout(reader.profile(id), unit.upgrades, unit.modelCount());
+}
+
+fn contains(list: []const ids.UnitId, unit: ids.UnitId) bool {
+    return std.mem.findScalar(ids.UnitId, list, unit) != null;
+}
+
+fn readerOf(exec: *Exec) Reader {
+    return .{ .view = exec.view(), .arena = exec.arena };
+}
+
+const Unit = @import("../unit.zig").Unit;
+const Model = @import("../unit.zig").Model;
+
+fn testModel(x: i32, y: i32) Model {
+    return .{
+        .position = .{ .x = x, .y = y },
+        .base = .{ .circle = .{ .radius = 63 } },
+        .damage = 0,
+    };
+}
+
+test "the chosen weapon survives a Specialist being lost before the attackers are declared" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    var marines: Unit = .{
+        .id = 1,
+        .owner = 0,
+        .profile = .marine,
+        .deployed = false,
+        .models = &.{},
+        .upgrades = &.{ .agg_12, .bayonet },
+    };
+    var enemy: Unit = .{
+        .id = 2,
+        .owner = 1,
+        .profile = .marine,
+        .deployed = false,
+        .models = &.{},
+    };
+    var state = try @import("../game.zig").handBuiltGame(arena.allocator(), .{
+        .map = .{ .width = 4400, .height = 3000, .terrain = &.{} },
+        .units = &.{ marines, enemy },
+    }, .current, 42);
+    var exec: Exec = .{ .arena = arena.allocator(), .state = &state };
+    marines.deployed = true;
+    marines.models = &.{ testModel(1000, 1000), testModel(1130, 1000) };
+    enemy.deployed = true;
+    enemy.models = &.{testModel(1000, 1150)};
+    try exec.emit(.{ .unit_deployed = marines });
+    try exec.emit(.{ .unit_deployed = enemy });
+    // Slot 3 is the Bayonet while the AGG-12 holds slot 2.
+    const sent: Command.Attack = .{ .unit = 1, .target = 2, .weapon = 3 };
+    try std.testing.expectEqual(null, try attack(&exec, sent));
+    try exec.emit(.{ .model_removed = .{ .unit = 1, .model = 1 } });
+    var waiting = exec.popResolution().kind.close_combat;
+    try @"resume"(&exec, &waiting);
+    const declared = exec.events.items[exec.events.items.len - 1].attack_declared;
+    try std.testing.expectEqual(2, declared.weapon);
 }
