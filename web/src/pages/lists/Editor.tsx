@@ -1,5 +1,5 @@
 import { useNavigate } from "@solidjs/router";
-import { createSignal, flush, Show, untrack } from "solid-js";
+import { createSignal, flush, onSettled, Show, untrack } from "solid-js";
 import { useCreateList, useUpdateList, useValidateList } from "../../data/mutations";
 import type { ArmyList, Faction, ListInput, ListValidation } from "../../gen/api";
 import type { UnitProfile } from "../../gen/data";
@@ -12,7 +12,7 @@ import { Panel } from "../../ui/Panel";
 import { TextField } from "../../ui/TextField";
 import { faction_labels, scale_labels } from "./labels";
 import { clampModels, listProblem, totals } from "./list-math";
-import { Roster } from "./Roster";
+import { UnitCards } from "./UnitCards";
 import { Units } from "./Units";
 import { useUnsavedGuard } from "./useUnsavedGuard";
 
@@ -38,7 +38,17 @@ export function Editor(props: { list: ArmyList | undefined; profiles: UnitProfil
   const create = useCreateList();
   const update = useUpdateList();
   const validate = useValidateList();
-  const guard = useUnsavedGuard(() => JSON.stringify(draft()) !== saved());
+  // The first save moves "new" to its own id: that is not leaving, even with later edits.
+  const guard = useUnsavedGuard((to) => {
+    const list_id = id();
+    if (list_id !== undefined && to === paths.lists(String(list_id))()) return false;
+    return JSON.stringify(draft()) !== saved();
+  });
+  // A save can land after the player discarded and left.
+  let mounted = true;
+  onSettled(() => () => {
+    mounted = false;
+  });
 
   const edit = (patch: Partial<ListInput>) => {
     setDraft((current) => ({ ...current, ...patch }));
@@ -54,12 +64,16 @@ export function Editor(props: { list: ArmyList | undefined; profiles: UnitProfil
   };
 
   const afterSave = (list: ArmyList, sent: ListInput) => {
+    if (!mounted) return;
     const was_new = id() === undefined;
     setId(list.id);
     setSaved(JSON.stringify(sent));
     flush(); // the leave guard must see the draft as saved before we navigate
     if (was_new) navigate(paths.lists(String(list.id))(), { replace: true });
-    validate.mutate(list.id).then(setValidation, reported);
+    validate.mutate(list.id).then((result) => {
+      // An answer about an older draft says nothing about this one.
+      if (JSON.stringify(draft()) === JSON.stringify(sent)) setValidation(result);
+    }, reported);
   };
   const save = () => {
     const input = draft();
@@ -105,7 +119,7 @@ export function Editor(props: { list: ArmyList | undefined; profiles: UnitProfil
       </Panel>
 
       <div class="grid items-start gap-6 md:grid-cols-2">
-        <Roster
+        <UnitCards
           profiles={props.profiles.filter((profile) => profile.faction === draft().faction)}
           full={draft().units.length}
           onAdd={add}

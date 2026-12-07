@@ -6,7 +6,7 @@ import { EmptyState } from "../../ui/states";
 import { units_max } from "./list-math";
 
 /** The Unit Cards of the faction. `full` is how many Units the list already holds. */
-export function Roster(props: {
+export function UnitCards(props: {
   profiles: UnitProfile[];
   full: number;
   onAdd: (profile: UnitProfile) => void;
