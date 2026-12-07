@@ -56,6 +56,11 @@ export function chromeFor(pathname: string, phone: boolean): boolean {
   return !(game && phone);
 }
 
+/** The app header: part of the chrome, unless a phone screen brings its own bar. */
+export function headerFor(pathname: string, phone: boolean): boolean {
+  return chromeFor(pathname, phone) && !(phone && pathname.startsWith("/settings"));
+}
+
 export function sectionOf(pathname: string): Section | null {
   if (pathname === "/dev/game") return "play";
   return sections[pathname.split("/")[1] ?? ""] ?? null;
