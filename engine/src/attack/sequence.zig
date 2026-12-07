@@ -19,6 +19,7 @@ const ids = @import("../ids.zig");
 const keywords = @import("keywords.zig");
 const loadout = @import("../rules/loadout.zig");
 const reactions = @import("../reactions.zig");
+const notify = @import("../abilities/notify.zig");
 const supply = @import("../rules/supply.zig");
 const targeting = @import("targeting.zig");
 const casualties = @import("casualties.zig");
@@ -314,7 +315,7 @@ pub fn @"resume"(exec: *Exec, resolution: *AttackResolution) Exec.Error!void {
         },
         .resolved => {
             const reported = resolvedReport(&readerOf(exec), resolution) orelse return;
-            try reactions.offer(exec, .{ .attack_resolved = reported });
+            try notify.fire(exec, .{ .attack_resolved = reported });
         },
     }
 }
@@ -561,7 +562,7 @@ fn announce(exec: *Exec, resolution: *AttackResolution) Exec.Error!void {
         try exec.pushResolution(.{ .attack = resolution.* });
         // R-087: dice that went past it are still part of the Armour Roll to react to.
         if ((pool.armour > 0 or pool.bypassed > 0) and !pool.instant) {
-            try reactions.offer(exec, .{ .armour_roll = .{
+            try notify.fire(exec, .{ .armour_roll = .{
                 .unit = target,
                 .attacker = resolution.spec.attacker,
                 .amount = pool.armour,
@@ -600,7 +601,7 @@ fn offerEvade(exec: *Exec, resolution: *AttackResolution) Exec.Error!bool {
     if (try evadeTarget(&readerOf(exec), resolution) == null) return false;
     resolution.stage = .evade;
     try exec.pushResolution(.{ .attack = resolution.* });
-    try reactions.offer(exec, .{ .evade_roll = .{
+    try notify.fire(exec, .{ .evade_roll = .{
         .unit = targetOf(&resolution.spec, resolution.pool),
         .attacker = resolution.spec.attacker,
         .amount = pool.damage,

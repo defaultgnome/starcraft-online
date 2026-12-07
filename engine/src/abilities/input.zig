@@ -41,6 +41,7 @@ pub fn ask(ctx: *Ctx, asked: Input) Exec.Error!void {
         .paid = use.paid,
         .stage = asked.stage,
         .resolving_floor = @intCast(ctx.resolving_floor),
+        .resolved = ctx.resolved,
     } });
     try ctx.exec.pushDecision(.{ .ability_input = .{
         .player = asked.player,
@@ -104,26 +105,9 @@ fn resumeWith(
 ) Exec.Error!?Rejection {
     try exec.popDecision();
     const waiting = exec.popResolution().kind.ability;
-    var ctx: Ctx = .{
-        .exec = exec,
-        .reader = .{ .view = exec.view(), .arena = exec.arena },
-        .player = waiting.player,
-        .ability = waiting.ability,
-        .use = .{
-            .player = waiting.player,
-            .owner = waiting.owner,
-            .ability = waiting.ability,
-            .acting_unit = waiting.acting_unit,
-            .targets = waiting.targets,
-            .trigger = waiting.trigger,
-            .option = waiting.option,
-            .path = waiting.path,
-            .paid = waiting.paid,
-        },
-        .resolving_floor = waiting.resolving_floor,
-    };
+    var ctx = use_file.resumed(&lookup, exec, waiting);
     try lookup(waiting.ability).resume_input.?(&ctx, waiting, answer);
-    return ctx.rejected;
+    return use_file.finish(&ctx);
 }
 
 /// The command's slices live only for this step.

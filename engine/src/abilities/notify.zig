@@ -2,9 +2,11 @@
 //! ability does to its Unit's turn.
 //!
 //! A Trigger that Reactions answer is offered first (`reactions.offer` queues its windows),
-//! then notified here. Start and End of the Round keep R-061's Choice (`flow/phases.zig`).
+//! then notified here. Start and End of the Round keep R-061's Choice (`flow/phases.zig`), and
+//! run each `on` through `runOn`.
 
 const std = @import("std");
+const builtin = @import("builtin");
 const assert = std.debug.assert;
 const abilities = @import("../abilities.zig");
 const content = @import("../content.zig");
@@ -23,59 +25,149 @@ const Unit = @import("../unit.zig").Unit;
 
 const log = std.log.scoped(.abilities);
 
+/// Soft limit: Triggers fired from inside `on` code, one inside another (a DEBUFF whose
+/// `debuff_received` passive gives another DEBUFF). Card text can chain them; at this depth the
+/// Trigger is not notified, and that is reported.
+pub const trigger_depth_max = 4;
+
 const Lookup = abilities.Lookup;
 const Occasion = abilities.Occasion;
 
+/// Where a dispatch's HITS wait, and how deep inside other `on` code it runs.
+pub const Nesting = struct {
+    /// `hits.zig`: the Resolution stack's length they wait at. Null is its length now.
+    floor: ?usize = null,
+    depth: u8 = 0,
+};
+
+/// Tests only: the code `notify` and `fire` run in place of the engine's own abilities, so a
+/// test hears the Triggers flow fires deep inside an attack or an Activation.
+pub var test_lookup: if (builtin.is_test) ?*const Lookup else void =
+    if (builtin.is_test) null else {};
+
 /// Runs every written passive and Effect `on` for `trigger` (R-098).
 pub fn notify(exec: *Exec, trigger: Trigger) Exec.Error!void {
-    return notifyWith(abilities.ability, exec, trigger);
+    return notifyFrom(engineLookup(), exec, trigger, .{});
 }
 
 /// `notify` with the abilities' code from `lookup`, so tests can supply their own.
 pub fn notifyWith(comptime lookup: Lookup, exec: *Exec, trigger: Trigger) Exec.Error!void {
-    return notifyAbove(lookup, exec, trigger, exec.state.resolving.len);
+    return notifyFrom(&lookup, exec, trigger, .{});
 }
 
-/// `notifyWith` whose HITS wait at `floor`, beneath what lay above it (`hits.zig`). A Choice an
-/// `on` asks is answered after the other listeners of the Trigger have run.
+/// `notifyWith` whose HITS wait at `floor`, beneath what lay above it.
 pub fn notifyAbove(
     comptime lookup: Lookup,
     exec: *Exec,
     trigger: Trigger,
     floor: usize,
 ) Exec.Error!void {
+    return notifyFrom(&lookup, exec, trigger, .{ .floor = floor });
+}
+
+/// A Choice an `on` asks is answered after the other listeners of the Trigger have run.
+pub fn notifyFrom(
+    lookup: *const Lookup,
+    exec: *Exec,
+    trigger: Trigger,
+    nesting: Nesting,
+) Exec.Error!void {
     assert(trigger != .round_started);
     assert(trigger != .round_ending);
+    assert(nesting.depth <= trigger_depth_max);
+    const floor = nesting.floor orelse exec.state.resolving.len;
     assert(floor <= exec.state.resolving.len);
+    if (nesting.depth == trigger_depth_max) {
+        log.warn("{t} not notified: {d} Triggers deep", .{
+            @as(TriggerKind, trigger),
+            trigger_depth_max,
+        });
+        return;
+    }
     // A Choice keeps the Trigger in a Resolution: its slices must outlive the command.
     const kept = try reactions.owned(exec.arena, trigger);
     const heard = try listeners(lookup, exec, kept);
     for (heard) |occasion| {
         if (!stillThere(exec, occasion)) continue;
-        try run(lookup, exec, occasion, floor);
+        try runOn(lookup, exec, occasion, .{ .floor = floor, .depth = nesting.depth });
     }
 }
 
-/// `offer` then `notify`: a Trigger Reactions answer, from inside ability code.
+/// `offer` then `notify`: a Trigger that Reactions and passives both answer.
 pub fn fire(exec: *Exec, trigger: Trigger) Exec.Error!void {
     try reactions.offer(exec, trigger);
     try notify(exec, trigger);
 }
 
+/// `fire` from inside ability code: one Trigger deeper, with the running code's lookup.
+/// Reactions are offered with the engine's own abilities.
+pub fn fireFrom(ctx: *const Ctx, trigger: Trigger) Exec.Error!void {
+    try reactions.offer(ctx.exec, trigger);
+    try notifyFrom(ctx.lookup, ctx.exec, trigger, .{ .depth = ctx.depth + 1 });
+}
+
 /// "Instead of performing an action": the ability is the Unit's action, and nothing else
-/// follows; abilities used after an action still may (R-101).
+/// follows; abilities used after an action still may (R-101). The ability's `check` refuses
+/// once the Action is spent (`activation.actionTaken`).
 pub fn consumeAction(ctx: *Ctx) Exec.Error!void {
     const use = ctx.use.?;
-    try activation.consumeAction(ctx.exec, use.acting_unit.?);
+    try activation.consumeAction(ctx.lookup, ctx.exec, use.acting_unit.?);
+}
+
+/// Runs one passive's `on`, giving it a Use so that it may `choose` or `askInput` like a
+/// resolving ability.
+pub fn runOn(
+    lookup: *const Lookup,
+    exec: *Exec,
+    occasion: Occasion,
+    nesting: Nesting,
+) Exec.Error!void {
+    const written = lookup(occasion.ability);
+    // Only passives with `on` are listed; a test may list one without.
+    const on = written.on orelse return;
+    var ctx: Ctx = .{
+        .exec = exec,
+        .reader = .{ .view = exec.view(), .arena = exec.arena },
+        .player = occasion.player,
+        .ability = occasion.ability,
+        .use = .{
+            .player = occasion.player,
+            .owner = occasion.owner,
+            .ability = occasion.ability,
+            .acting_unit = null,
+            .targets = &.{},
+            .trigger = occasion.trigger,
+        },
+        .resolving_floor = nesting.floor orelse exec.state.resolving.len,
+        .lookup = lookup,
+        .depth = nesting.depth,
+    };
+    try on(&ctx, occasion);
+    // No compile-time check sees `choose`: an `on` that asked must be able to hear back.
+    const resolving = exec.state.resolving;
+    if (resolving.len > 0 and resolving[resolving.len - 1].kind == .ability) {
+        if (resolving[resolving.len - 1].kind.ability.ability == occasion.ability) {
+            assert(written.resume_ != null or written.resume_input != null);
+        }
+    }
+    // Nothing waits on an `on` to refuse: the command that triggered it stands.
+    if (ctx.rejected) |why| log.warn("{t} on {t} refused: {t}", .{
+        occasion.ability,
+        @as(TriggerKind, occasion.trigger),
+        why,
+    });
+}
+
+fn engineLookup() *const Lookup {
+    if (builtin.is_test) {
+        if (test_lookup) |lookup| return lookup;
+    }
+    return &abilities.ability;
 }
 
 /// R-098: the Active Player's first, else the First Player Marker holder's; each player's cards
 /// in card order, then their Units by id, then the Effects they made, by carrier.
-fn listeners(
-    comptime lookup: Lookup,
-    exec: *Exec,
-    trigger: Trigger,
-) Exec.Error![]const Occasion {
+fn listeners(lookup: *const Lookup, exec: *Exec, trigger: Trigger) Exec.Error![]const Occasion {
     var found: std.ArrayList(Occasion) = .empty;
     const view = exec.view();
     const first = view.active_player orelse view.first_player;
@@ -94,7 +186,7 @@ fn listeners(
 }
 
 fn addCards(
-    comptime lookup: Lookup,
+    lookup: *const Lookup,
     exec: *Exec,
     found: *std.ArrayList(Occasion),
     player: ids.PlayerId,
@@ -114,7 +206,7 @@ fn addCards(
 }
 
 fn addUnit(
-    comptime lookup: Lookup,
+    lookup: *const Lookup,
     exec: *Exec,
     found: *std.ArrayList(Occasion),
     unit: *const Unit,
@@ -144,7 +236,7 @@ fn addUnit(
 
 /// The Effects on `carrier` that `player` made: its source answers for them (`Holder.effect`).
 fn addEffects(
-    comptime lookup: Lookup,
+    lookup: *const Lookup,
     exec: *Exec,
     found: *std.ArrayList(Occasion),
     player: ids.PlayerId,
@@ -173,7 +265,7 @@ fn makerOf(exec: *const Exec, carrier: *const Unit, held: Effect) *const Unit {
 
 /// Keeps a written passive with `on` for this kind whose `eligible`, if any, agrees.
 fn add(
-    comptime lookup: Lookup,
+    lookup: *const Lookup,
     exec: *Exec,
     found: *std.ArrayList(Occasion),
     occasion: Occasion,
@@ -204,38 +296,4 @@ fn stillThere(exec: *const Exec, occasion: Occasion) bool {
         .unit => |id| (view.findUnit(id) orelse return false).onBattlefield(),
         .card => true,
     };
-}
-
-/// The `on` gets a Use, so that it may `choose` like a resolving ability.
-fn run(comptime lookup: Lookup, exec: *Exec, occasion: Occasion, floor: usize) Exec.Error!void {
-    const written = lookup(occasion.ability);
-    var ctx: Ctx = .{
-        .exec = exec,
-        .reader = .{ .view = exec.view(), .arena = exec.arena },
-        .player = occasion.player,
-        .ability = occasion.ability,
-        .use = .{
-            .player = occasion.player,
-            .owner = occasion.owner,
-            .ability = occasion.ability,
-            .acting_unit = null,
-            .targets = &.{},
-            .trigger = occasion.trigger,
-        },
-        .resolving_floor = floor,
-    };
-    try written.on.?(&ctx, occasion);
-    // No compile-time check sees `choose`: an `on` that asked must be able to hear back.
-    const resolving = exec.state.resolving;
-    if (resolving.len > 0 and resolving[resolving.len - 1].kind == .ability) {
-        if (resolving[resolving.len - 1].kind.ability.ability == occasion.ability) {
-            assert(written.resume_ != null or written.resume_input != null);
-        }
-    }
-    // Nothing waits on an `on` to refuse: the command that triggered it stands.
-    if (ctx.rejected) |why| log.warn("{t} on {t} refused: {t}", .{
-        occasion.ability,
-        @as(TriggerKind, occasion.trigger),
-        why,
-    });
 }

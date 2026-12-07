@@ -7,7 +7,7 @@ const abilities = @import("../abilities.zig");
 const content = @import("../content.zig");
 const ids = @import("../ids.zig");
 const owners = @import("../abilities/owner.zig");
-const expiry = @import("../abilities/expiry.zig");
+const notify = @import("../abilities/notify.zig");
 const reactions = @import("../reactions.zig");
 const activation = @import("activation.zig");
 const scoring = @import("scoring.zig");
@@ -39,8 +39,6 @@ pub fn advance(exec: *Exec) Exec.Error!bool {
         try exec.pushDecision(.{ .activation = .{ .player = 1 - player } });
         return true;
     }
-    // Cleanup drops Effects without events; a Status grant must take its Status with it.
-    try expiry.endGrants(exec, &.{ .end_of_round, .stay_in_play, .end_of_game, .until_action });
     try exec.emit(.phase_cleaned_up);
     try startPhase(exec, switch (exec.view().phase) {
         .movement => .assault,
@@ -248,21 +246,22 @@ fn addEffect(
 }
 
 fn resolveEffect(exec: *Exec, effect: RoundEffect, trigger: Trigger) Exec.Error!void {
-    // Only passives with `on` are listed; a test may list one without.
-    const on = abilities.ability(effect.ability).on orelse return;
-    var ctx: Ctx = .{
-        .exec = exec,
-        .reader = .{ .view = exec.view(), .arena = exec.arena },
-        .player = effect.player,
-        .ability = effect.ability,
-        .resolving_floor = exec.state.resolving.len,
-    };
-    try on(&ctx, .{
+    return resolveEffectWith(&abilities.ability, exec, effect, trigger);
+}
+
+/// The `on` gets a Use, so that it may ask (Deep Tunnel, Ventral Sacs at End of Round).
+fn resolveEffectWith(
+    lookup: *const abilities.Lookup,
+    exec: *Exec,
+    effect: RoundEffect,
+    trigger: Trigger,
+) Exec.Error!void {
+    try notify.runOn(lookup, exec, .{
         .player = effect.player,
         .owner = effect.owner,
         .ability = effect.ability,
         .trigger = trigger,
-    });
+    }, .{});
 }
 
 test "R-061 a player orders their own Start of Round effects, the First Player's first" {
@@ -313,4 +312,43 @@ test "a new Round makes Units Stationary and asks the First Player who starts" {
     try std.testing.expectEqual(.movement, state.public.phase);
     const choice = state.public.decisionTop().?.choice;
     try std.testing.expectEqual(.first_activation, choice.kind);
+}
+
+fn askAtRoundEnd(ctx: *Ctx, occasion: abilities.Occasion) Exec.Error!void {
+    try ctx.askInput(.{ .player = occasion.player, .kind = .path });
+}
+
+fn ignoreInput(
+    _: *Ctx,
+    _: Ctx.Waiting,
+    _: @import("../command.zig").Command.AbilityInput,
+) Exec.Error!void {}
+
+fn askingLookup(id: data.AbilityId) abilities.Ability {
+    return .{
+        .kind = .passive,
+        .triggers = &.{.round_ending},
+        .on = askAtRoundEnd,
+        .resume_input = ignoreInput,
+        .implemented = id == .stimpack,
+    };
+}
+
+test "an End of the Round effect may ask for input" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const setup: @import("../setup.zig").Setup = .{
+        .map = .{ .width = 4400, .height = 3000, .terrain = &.{} },
+        .units = &.{},
+    };
+    var state = try @import("../game.zig").handBuiltGame(arena.allocator(), setup, .current, 42);
+    var exec: Exec = .{ .arena = arena.allocator(), .state = &state };
+    state.public.players[1].cards = &.{.{ .card = .{ .tactical = .engineering_bay } }};
+    const effect: RoundEffect = .{ .player = 1, .owner = .{ .card = 0 }, .ability = .stimpack };
+    try resolveEffectWith(&askingLookup, &exec, effect, .{ .round_ending = .{ .round = 1 } });
+    const asked = state.public.decisionTop().?.ability_input;
+    try std.testing.expectEqual(1, asked.player);
+    try std.testing.expectEqual(.path, asked.kind);
+    const waiting = state.resolving[state.resolving.len - 1].kind.ability;
+    try std.testing.expectEqual(.stimpack, waiting.ability);
 }

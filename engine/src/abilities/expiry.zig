@@ -29,10 +29,21 @@ pub fn endUntilAction(exec: *Exec, unit: ids.UnitId) Exec.Error!void {
     try endWhere(exec, unit, .until_action);
 }
 
-/// Every Effect that ends with the Activation, on any Unit.
-pub fn endActivation(exec: *Exec) Exec.Error!void {
+/// Which Effects that end with the Activation: Status grants may open a `hidden_lost` window,
+/// so they end once the next turn is up, the rest before the Activation Marker.
+pub const ActivationPart = enum { plain, grants };
+
+/// The Effects of `part` that end with the Activation, on any Unit.
+pub fn endActivation(exec: *Exec, part: ActivationPart) Exec.Error!void {
     // Events replace the slices, so these stay as they were while they are walked.
-    for (exec.view().units) |unit| try endWhere(exec, unit.id, .end_of_activation);
+    for (exec.view().units) |unit| {
+        for (unit.effects) |held| {
+            if (held.expires != .end_of_activation) continue;
+            const grant = held.kind == .status_grant;
+            if (grant != (part == .grants)) continue;
+            try removeEffect(exec, unit.id, held.source);
+        }
+    }
 }
 
 /// The Status grants a cleanup is about to drop: cleanup drops Effects without events, so these

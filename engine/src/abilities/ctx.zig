@@ -53,6 +53,12 @@ pub const Ctx = struct {
     /// Why a Move the ability made was refused: whoever ran the ability returns it for the
     /// command.
     rejected: ?Rejection = null,
+    /// Where the running code came from, for the Triggers it fires.
+    lookup: *const abilities.Lookup = &abilities.ability,
+    /// How many Triggers deep the running code is (`notify.trigger_depth_max`).
+    depth: u8 = 0,
+    /// The `ability_resolved` Trigger due once the use is over; null for an `on`.
+    resolved: ?Trigger.Ability = null,
 
     pub const Choice = struct {
         player: ids.PlayerId,
@@ -80,7 +86,7 @@ pub const Ctx = struct {
         try ctx.exec.emit(.{ .effect_added = .{ .unit = unit, .effect = added } });
         switch (added.kind) {
             .status_grant => |status| try ctx.addStatus(unit, status),
-            .debuff, .weapon_debuff => try notify_file.fire(ctx.exec, .{ .debuff_received = .{
+            .debuff, .weapon_debuff => try notify_file.fireFrom(ctx, .{ .debuff_received = .{
                 .unit = unit,
                 .source = added.source,
                 .from_unit = added.from_unit,
@@ -192,6 +198,7 @@ pub const Ctx = struct {
             .paid = use.paid,
             .stage = asked.stage,
             .resolving_floor = @intCast(ctx.resolving_floor),
+            .resolved = ctx.resolved,
         } });
         try ctx.exec.pushDecision(.{ .choice = .{
             .player = asked.player,
@@ -399,6 +406,8 @@ pub const AbilityResolution = struct {
     stage: u8 = 0,
     /// `Ctx.resolving_floor` of the run that asked.
     resolving_floor: u8,
+    /// `Ctx.resolved` of the run that asked.
+    resolved: ?Trigger.Ability = null,
 };
 
 const Fixture = struct {

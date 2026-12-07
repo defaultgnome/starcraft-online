@@ -66,6 +66,9 @@ pub fn @"resume"(exec: *Exec, resolution: *ScoringResolution) Exec.Error!void {
 pub fn closeEffects(exec: *Exec) Exec.Error!void {
     try exec.pushResolution(.{ .scoring = .{ .next = .cleanup } });
     try reactions.offer(exec, .{ .round_ending = .{ .round = exec.view().round } });
+    // Cleanup drops Effects without events, so a Status grant ends first, taking its Status;
+    // a `hidden_lost` window this opens is answered before cleanup.
+    try expiry.endGrants(exec, &.{ .stay_in_play, .end_of_game, .until_action });
 }
 
 /// `step` sends it the marker claim and End of Round order Choices.
@@ -279,8 +282,6 @@ fn leading(view: *const GameView) ?ids.PlayerId {
 
 /// 8.9.5 and 8.9.6, then the next Round: fewer Victory Points takes the First Player Marker.
 fn cleanUp(exec: *Exec) Exec.Error!void {
-    // Cleanup drops Effects without events; a Status grant must take its Status with it.
-    try expiry.endGrants(exec, &.{ .stay_in_play, .end_of_game, .until_action });
     try exec.emit(.round_cleaned_up);
     try missions.beforeInitiative(exec, exec.view().round + 1);
     const first = if (leading(exec.view())) |leader|
