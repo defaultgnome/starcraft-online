@@ -8,6 +8,22 @@ const abi = @import("engine").wasm_abi;
 
 const gpa = std.heap.wasm_allocator;
 
+/// The browser has no log sink, and the default one does not build for wasm. The engine's
+/// warnings report limits reached while resolving commands, which only the server does.
+pub const std_options: std.Options = .{ .logFn = discardLog };
+
+fn discardLog(
+    comptime level: std.log.Level,
+    comptime scope: @EnumLiteral(),
+    comptime format: []const u8,
+    args: anytype,
+) void {
+    _ = level;
+    _ = scope;
+    _ = format;
+    _ = args;
+}
+
 export fn alloc(len: u32) ?[*]u8 {
     const bytes = gpa.alloc(u8, len) catch return null;
     return bytes.ptr;

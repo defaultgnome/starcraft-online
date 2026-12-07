@@ -6,7 +6,6 @@ const data = @import("data");
 const abilities = @import("../abilities.zig");
 const content = @import("../content.zig");
 const ids = @import("../ids.zig");
-const missions = @import("../missions.zig");
 const owners = @import("../abilities/owner.zig");
 const reactions = @import("../reactions.zig");
 const activation = @import("activation.zig");
@@ -69,12 +68,6 @@ pub fn startRound(exec: *Exec) Exec.Error!void {
     const round = if (view.phase == .scoring) view.round + 1 else view.round;
     try exec.emit(.{ .round_started = .{ .round = round } });
     try exec.emit(.{ .phase_started = .{ .round = round, .phase = .movement } });
-    if (exec.view().mission) |id| {
-        if (missions.mission(id).round_started) |hook| {
-            var mission_ctx: missions.MissionCtx = .{ .exec = exec };
-            try hook(&mission_ctx);
-        }
-    }
     try resolveEffects(exec, try roundEffects(exec, .round_started), .start);
 }
 

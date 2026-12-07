@@ -202,3 +202,11 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
 - R-089: May a Charge be declared that no roll could complete? → No: it is refused unless the
   Leading Model could end Engaged with every declared target at Speed plus 6. Rules 8.7.7 would let
   a player declare it and waste the Charge. (since v2026_12)
+- R-095: Where does a dropped Artefact Hunt marker go? → Under the carrier's first remaining
+  Model (no Leading Model is kept between moves); for a Destroyed carrier, where its last Model
+  stood. It keeps its controller. (since v2026_12)
+- R-096: Which Units may CLAIM? → One on the battlefield carrying nothing, Within 3" of a marker
+  its player controls that is Neutral or of the Opponent's colour, and not Engaged with more
+  enemy Supply than its own (it would drop the marker at once). (since v2026_12)
+- R-097: When is a carrier found Engaged with greater enemy Supply? → After each command and as
+  the Scoring Phase starts. (since v2026_12)

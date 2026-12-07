@@ -2,6 +2,7 @@
 
 const std = @import("std");
 const data = @import("data");
+const geometry = @import("geometry.zig");
 const ids = @import("ids.zig");
 const PlayerColour = @import("player.zig").PlayerColour;
 const Command = @import("command.zig").Command;
@@ -12,13 +13,50 @@ const Reader = @import("abilities/reader.zig").Reader;
 pub const Mission = struct {
     /// Victory Points `player` scores from the Mission in `round`.
     score: *const fn (reader: *const Reader, player: ids.PlayerId, round: u8) u16,
-    round_started: ?*const fn (ctx: *MissionCtx) Exec.Error!void = null,
+    /// Runs before the Roll-Off for the initiative of `round` (FAQ).
+    before_initiative: ?*const fn (exec: *Exec, round: u8) Exec.Error!void = null,
+    /// Runs once both players' Victory Points of the Round are added.
+    after_scoring: ?*const fn (exec: *Exec) Exec.Error!void = null,
+    /// Whether the Scoring Phase asks the Unit's player about this claim.
+    claimable: ?*const fn (reader: *const Reader, claim: Claim) bool = null,
+    /// Puts right what the Mission demands at once, after a command and before scoring.
+    settle: ?*const fn (exec: *Exec) Exec.Error!void = null,
     actions: []const Command.MissionAction.Kind = &.{},
 };
 
-pub const MissionCtx = struct {
-    exec: *Exec,
+/// A Unit taking a Mission Marker with it; `marker` is an index.
+pub const Claim = struct {
+    unit: ids.UnitId,
+    marker: u8,
 };
+
+pub fn settle(exec: *Exec) Exec.Error!void {
+    const found = current(exec.view()) orelse return;
+    if (found.settle) |hook| try hook(exec);
+}
+
+/// The game's Mission; null in a hand-built game without one.
+pub fn current(view: *const GameView) ?Mission {
+    return mission(view.mission orelse return null);
+}
+
+pub fn beforeInitiative(exec: *Exec, round: u8) Exec.Error!void {
+    const found = current(exec.view()) orelse return;
+    if (found.before_initiative) |hook| try hook(exec, round);
+}
+
+/// "Within 3"" of a Mission Marker, in 1/100 inch.
+const marker_reach_hundredths = 300;
+
+/// Any Model of `unit` Within 3" of a Marker at `position`.
+pub fn nearMarker(board: *const geometry.Board, unit: ids.UnitId, position: geometry.Point) bool {
+    const circle = geometry.line_of_sight.markerViewpoint(position).circle;
+    for (board.bodies) |body| {
+        if (body.unit != unit) continue;
+        if (geometry.circlesWithin(body.circle, circle, marker_reach_hundredths)) return true;
+    }
+    return false;
+}
 
 /// "From the Start of the Second Round".
 const marker_scoring_round_min = 2;

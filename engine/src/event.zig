@@ -75,6 +75,8 @@ pub const Event = union(enum) {
     token_added: Token,
     token_removed: TokenRef,
     marker_changed: MarkerChanged,
+    /// A Unit takes a Mission Marker with it, or with null no longer does.
+    marker_carried: MarkerCarried,
     victory_points_scored: VictoryPointsScored,
     round_cleaned_up,
     phase_cleaned_up,
@@ -245,6 +247,11 @@ pub const Event = union(enum) {
     pub const MarkerChanged = struct {
         marker: u8,
         value: MissionMarker,
+    };
+
+    pub const MarkerCarried = struct {
+        unit: ids.UnitId,
+        marker: ?u8,
     };
 
     pub const VictoryPointsScored = struct {
