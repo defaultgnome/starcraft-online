@@ -7,3 +7,5 @@ zig-pkg/
 *.db
 *.db-wal
 *.db-shm
+
+.claude/worktrees/
