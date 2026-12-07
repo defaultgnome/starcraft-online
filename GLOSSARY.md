@@ -418,6 +418,20 @@ How ability code changes a game; each method emits events and keeps its meaning 
 Zig: `Ctx`.
 _Avoid_: ability API, context
 
+**Use**:
+One use of an Active Ability or Reaction: who, which ability, the acting Unit and the targets.
+Zig: `Use`.
+_Avoid_: activation (that is a Unit's turn), cast
+
+**Occasion**:
+A Trigger as it reaches one ability: whose it is and what happened. Zig: `Occasion`.
+_Avoid_: event (that is an `Event`), notification
+
+**Holder**:
+Who is asked about a Characteristic: a passive's Unit or card, or the Unit carrying an Effect.
+Zig: `Holder`.
+_Avoid_: owner (that is `AbilityOwner`), subject
+
 **Reaction Window**:
 The Decision that lets a player use a Reaction or decline. Zig: `Decision.reaction_window`.
 _Avoid_: interrupt, prompt

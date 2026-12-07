@@ -1,6 +1,7 @@
 //! Tests of the engine through its public interface, on hand-built battlefields.
 
 test {
+    _ = @import("game_scenario.zig");
     _ = @import("scenario.zig");
     _ = @import("game/abilities.zig");
     _ = @import("game/attack.zig");
