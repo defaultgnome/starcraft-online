@@ -271,6 +271,7 @@ export interface Unit {
   disengage_penalty: boolean;
   carrying_marker: number | null;
   model_count_starting: number;
+  first_model_removed: boolean;
 }
 
 export type GameViewStage = "draft" | "playing" | "ended";
@@ -689,7 +690,7 @@ export type Trigger =
   | { attack_declared: TriggerAttack }
   | { armour_roll: TriggerDamage }
   | { damage_total: TriggerDamage }
-  | { model_destroyed: EventModelRef }
+  | { model_destroyed: TriggerModelDestroyed }
   | { unit_destroyed: EventUnitRef }
   | { unit_deployed: EventUnitRef }
   | { hidden_lost: EventUnitRef }
@@ -806,6 +807,11 @@ export interface TriggerDamage {
   unit: number;
   attacker: number | null;
   amount: number;
+}
+
+export interface TriggerModelDestroyed {
+  unit: number;
+  position: Point;
 }
 
 export interface TriggerAction {

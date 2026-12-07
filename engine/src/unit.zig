@@ -35,6 +35,8 @@ pub const Unit = struct {
     carrying_marker: ?u8 = null,
     /// The Composition Option's Models. A Unit that never deployed has no `models` yet.
     model_count_starting: u8 = 0,
+    /// Its first Model, the one a Shield belongs to, has been removed.
+    first_model_removed: bool = false,
 
     /// The Models it has, or would deploy with; 0 once destroyed.
     pub fn modelCount(unit: *const Unit) u8 {
