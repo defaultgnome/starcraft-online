@@ -1,13 +1,36 @@
+import { useParams } from "@solidjs/router";
+import { Async } from "../data/Async";
+import { useProfile } from "../data/queries";
+import { useSession } from "../data/session";
 import { useTitle } from "../shell/title";
-import { Panel } from "../ui/Panel";
+import { Achievements } from "./profile/Achievements";
+import { Hero } from "./profile/Hero";
+import { Season } from "./profile/Season";
 
+/** `/profile` is your own; `/users/:id` is anyone's, read-only. */
 export default function Profile() {
-  useTitle("Profile");
+  const params = useParams();
+  const session = useSession();
+  const my_id = () => session.user()?.id ?? 0;
+  const id = () => (params.id === undefined ? my_id() : Number(params.id));
+  const profile = useProfile(id);
+  useTitle(() => (profile.isSuccess ? profile.data.user.username : "Profile"));
   return (
-    <main class="mx-auto w-full max-w-[1320px] flex-1 p-4 md:p-8">
-      <Panel head={<h1 class="h2">Profile</h1>}>
-        <p class="tl p-6">Lands in W6.</p>
-      </Panel>
+    <main
+      class={[
+        "mx-auto flex w-full max-w-[1320px] flex-1 flex-col",
+        "gap-4.5 p-4 md:gap-5.5 md:px-8 md:pt-7 md:pb-11",
+      ]}
+    >
+      <Async query={profile}>
+        {(data) => (
+          <>
+            <Hero profile={data()} mine={data().user.id === my_id()} />
+            <Season profile={data()} />
+            <Achievements />
+          </>
+        )}
+      </Async>
     </main>
   );
 }
