@@ -1,5 +1,5 @@
 //! Schema of one Deployment Card (rules 5.6, 9.2.1): Engagement Scale, battlefield size, each
-//! Colour's Entry Edges and the five Mission Marker positions. Each
+//! Colour's Entry Edges and the Mission Marker positions. Each
 //! `cards/deployment/<card>.zon` file is typed by `DeploymentCard`. Positions are whole inches
 //! from the battlefield's top-left corner, x to the right and y down, as the cards print them.
 
@@ -17,8 +17,9 @@ pub const DeploymentCard = struct {
     /// Depth of the Zone of Influence in from each Entry Edge.
     zone_of_influence_depth_inches: u8 = 6,
     entry_edges: []const EntryEdge,
-    /// Index 0 is Mission Marker 1.
-    mission_markers: [mission_marker_count]Position,
+    /// Index 0 is Mission Marker 1. Null where the card has no such marker: Skirmish cards
+    /// have only Markers 1, 2 and 5.
+    mission_markers: [mission_marker_count]?Position,
 
     pub const mission_marker_count = 5;
 

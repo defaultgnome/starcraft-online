@@ -1,0 +1,20 @@
+.{
+    .id = .frontier,
+    .name = "Frontier",
+    .engagement_scale = .skirmish,
+    .battlefield_width_inches = 36,
+    .battlefield_height_inches = 36,
+    .entry_edges = .{
+        .{ .colour = .red, .side = .top, .from_inches = 12, .to_inches = 24 },
+        .{ .colour = .red, .side = .bottom, .from_inches = 12, .to_inches = 24 },
+        .{ .colour = .blue, .side = .left, .from_inches = 12, .to_inches = 24 },
+        .{ .colour = .blue, .side = .right, .from_inches = 12, .to_inches = 24 },
+    },
+    .mission_markers = .{
+        .{ .x_inches = 6, .y_inches = 30 },
+        .{ .x_inches = 30, .y_inches = 6 },
+        null,
+        null,
+        .{ .x_inches = 18, .y_inches = 18 },
+    },
+}

@@ -8175,6 +8175,318 @@
           "y_inches": 18
         }
       ]
+    },
+    {
+      "id": "abandoned_camp",
+      "name": "Abandoned Camp",
+      "engagement_scale": "skirmish",
+      "battlefield_width_inches": 36,
+      "battlefield_height_inches": 36,
+      "zone_of_influence_depth_inches": 6,
+      "entry_edges": [
+        {
+          "colour": "blue",
+          "side": "top",
+          "from_inches": 0,
+          "to_inches": 36
+        },
+        {
+          "colour": "red",
+          "side": "bottom",
+          "from_inches": 0,
+          "to_inches": 36
+        }
+      ],
+      "mission_markers": [
+        {
+          "x_inches": 6,
+          "y_inches": 18
+        },
+        {
+          "x_inches": 30,
+          "y_inches": 18
+        },
+        null,
+        null,
+        {
+          "x_inches": 18,
+          "y_inches": 18
+        }
+      ]
+    },
+    {
+      "id": "agria_valley",
+      "name": "Agria Valley",
+      "engagement_scale": "skirmish",
+      "battlefield_width_inches": 36,
+      "battlefield_height_inches": 36,
+      "zone_of_influence_depth_inches": 6,
+      "entry_edges": [
+        {
+          "colour": "red",
+          "side": "top",
+          "from_inches": 0,
+          "to_inches": 12
+        },
+        {
+          "colour": "red",
+          "side": "left",
+          "from_inches": 0,
+          "to_inches": 12
+        },
+        {
+          "colour": "blue",
+          "side": "bottom",
+          "from_inches": 24,
+          "to_inches": 36
+        },
+        {
+          "colour": "blue",
+          "side": "right",
+          "from_inches": 24,
+          "to_inches": 36
+        }
+      ],
+      "mission_markers": [
+        {
+          "x_inches": 6,
+          "y_inches": 30
+        },
+        {
+          "x_inches": 30,
+          "y_inches": 6
+        },
+        null,
+        null,
+        {
+          "x_inches": 18,
+          "y_inches": 18
+        }
+      ]
+    },
+    {
+      "id": "char_plains",
+      "name": "Char Plains",
+      "engagement_scale": "skirmish",
+      "battlefield_width_inches": 36,
+      "battlefield_height_inches": 36,
+      "zone_of_influence_depth_inches": 6,
+      "entry_edges": [
+        {
+          "colour": "red",
+          "side": "bottom",
+          "from_inches": 18,
+          "to_inches": 36
+        },
+        {
+          "colour": "red",
+          "side": "right",
+          "from_inches": 30,
+          "to_inches": 36
+        },
+        {
+          "colour": "blue",
+          "side": "top",
+          "from_inches": 18,
+          "to_inches": 36
+        },
+        {
+          "colour": "blue",
+          "side": "right",
+          "from_inches": 0,
+          "to_inches": 6
+        }
+      ],
+      "mission_markers": [
+        {
+          "x_inches": 6,
+          "y_inches": 30
+        },
+        {
+          "x_inches": 6,
+          "y_inches": 6
+        },
+        null,
+        null,
+        {
+          "x_inches": 24,
+          "y_inches": 18
+        }
+      ]
+    },
+    {
+      "id": "dirt_side",
+      "name": "Dirt Side",
+      "engagement_scale": "skirmish",
+      "battlefield_width_inches": 36,
+      "battlefield_height_inches": 36,
+      "zone_of_influence_depth_inches": 6,
+      "entry_edges": [
+        {
+          "colour": "red",
+          "side": "top",
+          "from_inches": 0,
+          "to_inches": 12
+        },
+        {
+          "colour": "red",
+          "side": "left",
+          "from_inches": 0,
+          "to_inches": 12
+        },
+        {
+          "colour": "red",
+          "side": "bottom",
+          "from_inches": 24,
+          "to_inches": 36
+        },
+        {
+          "colour": "red",
+          "side": "right",
+          "from_inches": 24,
+          "to_inches": 36
+        },
+        {
+          "colour": "blue",
+          "side": "top",
+          "from_inches": 24,
+          "to_inches": 36
+        },
+        {
+          "colour": "blue",
+          "side": "right",
+          "from_inches": 0,
+          "to_inches": 12
+        },
+        {
+          "colour": "blue",
+          "side": "bottom",
+          "from_inches": 0,
+          "to_inches": 12
+        },
+        {
+          "colour": "blue",
+          "side": "left",
+          "from_inches": 24,
+          "to_inches": 36
+        }
+      ],
+      "mission_markers": [
+        {
+          "x_inches": 6,
+          "y_inches": 18
+        },
+        {
+          "x_inches": 30,
+          "y_inches": 18
+        },
+        null,
+        null,
+        {
+          "x_inches": 18,
+          "y_inches": 18
+        }
+      ]
+    },
+    {
+      "id": "frontier",
+      "name": "Frontier",
+      "engagement_scale": "skirmish",
+      "battlefield_width_inches": 36,
+      "battlefield_height_inches": 36,
+      "zone_of_influence_depth_inches": 6,
+      "entry_edges": [
+        {
+          "colour": "red",
+          "side": "top",
+          "from_inches": 12,
+          "to_inches": 24
+        },
+        {
+          "colour": "red",
+          "side": "bottom",
+          "from_inches": 12,
+          "to_inches": 24
+        },
+        {
+          "colour": "blue",
+          "side": "left",
+          "from_inches": 12,
+          "to_inches": 24
+        },
+        {
+          "colour": "blue",
+          "side": "right",
+          "from_inches": 12,
+          "to_inches": 24
+        }
+      ],
+      "mission_markers": [
+        {
+          "x_inches": 6,
+          "y_inches": 30
+        },
+        {
+          "x_inches": 30,
+          "y_inches": 6
+        },
+        null,
+        null,
+        {
+          "x_inches": 18,
+          "y_inches": 18
+        }
+      ]
+    },
+    {
+      "id": "power_lines",
+      "name": "Power Lines",
+      "engagement_scale": "skirmish",
+      "battlefield_width_inches": 36,
+      "battlefield_height_inches": 36,
+      "zone_of_influence_depth_inches": 6,
+      "entry_edges": [
+        {
+          "colour": "red",
+          "side": "top",
+          "from_inches": 18,
+          "to_inches": 36
+        },
+        {
+          "colour": "red",
+          "side": "right",
+          "from_inches": 0,
+          "to_inches": 36
+        },
+        {
+          "colour": "blue",
+          "side": "top",
+          "from_inches": 0,
+          "to_inches": 18
+        },
+        {
+          "colour": "blue",
+          "side": "left",
+          "from_inches": 0,
+          "to_inches": 36
+        }
+      ],
+      "mission_markers": [
+        {
+          "x_inches": 24,
+          "y_inches": 15
+        },
+        {
+          "x_inches": 12,
+          "y_inches": 15
+        },
+        null,
+        null,
+        {
+          "x_inches": 18,
+          "y_inches": 30
+        }
+      ]
     }
   ],
   "mission_cards": [
@@ -8268,6 +8580,97 @@
       "parameters_text": "All Mission Markers are Activated.",
       "scoring_text": "Score VPs equal to Enemy Supply destroyed this Round.\nFrom the Start of the Second Round:\nGain 1 VP for each Controlled Mission Marker that is Neutral or associated with your colour.\nGain 2 VPs for each Controlled Mission Marker associated with the Opponent colour.",
       "additional_text": "Special Winning Conditions: The game ends immediately if a Player leads by 10+ VPs."
+    },
+    {
+      "id": "artefact_hunt_skirmish",
+      "name": "Artefact Hunt",
+      "engagement_scale": "skirmish",
+      "game_length_rounds": 5,
+      "starting_supply": 3,
+      "supply_escalation": 1,
+      "mission_markers_start": "activated",
+      "instant_win_lead_vp": null,
+      "parameters_text": "All Mission Markers are Activated.",
+      "scoring_text": "Score VPs equal to Enemy Supply destroyed this Round.\nEnd of Round 5:\nGain 3 VP for each Friendly Unit that CLAIM Mission Marker and its Wholly Within Friendly Zone of Influence.\nGain 1 VP for each Mission Marker associated with your colour that is not currently CLAIM by an Enemy Unit.",
+      "additional_text": "Scoring Phase: From the Start of the Second Round, if a Unit is Within 3\" of a Controlled Mission Marker that is Neutral or associated with the Opponent colour, that Unit may CLAIM it.\nCLAIM: Place the Mission Marker on the Unit Card.\nA Unit carrying a Mission Marker must DROP it if:\nIt resolves a PLACE effect.\nIt has its Current Supply Value reduced.\nIt is Engaged with Enemies having a greater combined Current Supply Value.\nIt is Destroyed, removed from the battlefield, or returned in Reserves."
+    },
+    {
+      "id": "divide_and_conquer_skirmish",
+      "name": "Divide and Conquer",
+      "engagement_scale": "skirmish",
+      "game_length_rounds": 4,
+      "starting_supply": 4,
+      "supply_escalation": 1,
+      "mission_markers_start": "activated",
+      "instant_win_lead_vp": 8,
+      "parameters_text": "All Mission Markers are Activated.\nSplit the battlefield into four Quarters as shown on the Deployment Card.",
+      "scoring_text": "Score VPs equal to Enemy Supply destroyed this Round.\nFrom the Start of the First Round:\nCalculate the Total Current Supply in each battlefield Quarter.\nGain 1 VP for each Quarter where your Total Current Supply is higher than the Opponent's.\nOnly Units Wholly Within a Quarter contribute their Supply to this check.\nIf a Unit controls a Mission Marker, that Unit is worth 1 extra Supply for controlling Quarters.\nGain 2 VP for Controlling Mission Marker 5.",
+      "additional_text": "Special Winning Conditions: The game ends immediately if a Player leads by 8+ VPs."
+    },
+    {
+      "id": "supply_drop_skirmish",
+      "name": "Supply Drop",
+      "engagement_scale": "skirmish",
+      "game_length_rounds": 4,
+      "starting_supply": 4,
+      "supply_escalation": 1,
+      "mission_markers_start": "deactivated",
+      "instant_win_lead_vp": 8,
+      "parameters_text": "All Mission Markers are Deactivated.\nStart of the Round (2-4): Randomly determine one Deactivated Mission Marker (1,2,5) and flip it to its Activated side.",
+      "scoring_text": "Score VPs equal to Enemy Supply destroyed this Round.\nFrom the Start of the Second Round: For each activated Controlled Mission Marker, gain VPs equal to the Game Round number in which that Mission Marker was Activated and remove it.",
+      "additional_text": "Special Winning Conditions: The game ends immediately if a Player leads by 8+ VPs."
+    },
+    {
+      "id": "fire_in_the_sky_skirmish",
+      "name": "Fire in the Sky",
+      "engagement_scale": "skirmish",
+      "game_length_rounds": 5,
+      "starting_supply": 3,
+      "supply_escalation": 2,
+      "mission_markers_start": "activated",
+      "instant_win_lead_vp": 8,
+      "parameters_text": "All Mission Markers are Activated.\nDuring battlefield setup, place a D6 next to each Mission Marker to track its Sabotage Level. Set the starting Sabotage Level of each Mission Marker to 1.",
+      "scoring_text": "Score VPs equal to Enemy Supply destroyed this Round.\nFrom the Start of the Second Round:\nGain VP for each Controlled Mission Marker that is Neutral or associated with the Opponent colour. The VP gained is equal to the Sabotage Level on the marker.\nSabotage Level 3 = 3 VP\nSabotage Level 2 = 2 VP\nSabotage Level 1 = 1 VP",
+      "additional_text": "Assault Phase: If an Unengaged Unit is Within 3\" of a Controlled Mission Marker, this unit may perform Sabotage Action instead of a Standard action.\nSabotage Action: Decrease or Increase that Mission Marker's Sabotage Level by 1 (to a minimum of 1 or maximum of 3).\nSpecial Winning Conditions: The game ends immediately if a Player leads by 8+ VPs."
+    },
+    {
+      "id": "frontlines_skirmish",
+      "name": "Frontlines",
+      "engagement_scale": "skirmish",
+      "game_length_rounds": 5,
+      "starting_supply": 3,
+      "supply_escalation": 1,
+      "mission_markers_start": "activated",
+      "instant_win_lead_vp": 8,
+      "parameters_text": "All Mission Markers are Activated.",
+      "scoring_text": "Score VPs equal to Enemy Supply destroyed this Round.\nFrom the Start of the Second Round:\nGain 1 VP for each Controlled Mission Marker.\nGain an additional 2 VPs for a Marker if you gained Control of it from the Opponent this Round.",
+      "additional_text": "Special Winning Conditions: The game ends immediately if a Player leads by 8+ VPs."
+    },
+    {
+      "id": "gather_the_resources_skirmish",
+      "name": "Gather the Resources",
+      "engagement_scale": "skirmish",
+      "game_length_rounds": 5,
+      "starting_supply": 3,
+      "supply_escalation": 1,
+      "mission_markers_start": "activated",
+      "instant_win_lead_vp": 10,
+      "parameters_text": "All Mission Markers are Activated.",
+      "scoring_text": "Score VPs equal to Enemy Supply destroyed this Round.\nFrom the Start of the Second Round:\nGain 2 VPs for each Controlled Mission Marker associated with the Opponent colour.",
+      "additional_text": "Assault Phase: If an Unengaged Unit is Within 3\" of a Controlled Neutral Mission Marker or associated with the Opponent, this unit may perform the Gather Action instead of a standard action.\nGather Action:\nGain 1 VP.\nSpecial Winning Conditions: The game ends immediately if a Player leads by 10+ VPs."
+    },
+    {
+      "id": "hold_position_skirmish",
+      "name": "Hold Position",
+      "engagement_scale": "skirmish",
+      "game_length_rounds": 5,
+      "starting_supply": 3,
+      "supply_escalation": 1,
+      "mission_markers_start": "activated",
+      "instant_win_lead_vp": 8,
+      "parameters_text": "All Mission Markers are Activated.",
+      "scoring_text": "Score VPs equal to Enemy Supply destroyed this Round.\nFrom the Start of the Second Round:\nGain 1 VP for each Controlled Mission Marker that is Neutral or associated with your colour.\nGain 2 VPs for each Controlled Mission Marker associated with the Opponent colour.",
+      "additional_text": "Special Winning Conditions: The game ends immediately if a Player leads by 8+ VPs."
     }
   ]
 }

@@ -76,7 +76,7 @@ export interface DeploymentCard {
   battlefield_height_inches: number;
   zone_of_influence_depth_inches: number;
   entry_edges: DeploymentCardEntryEdge[];
-  mission_markers: DeploymentCardPosition[];
+  mission_markers: (DeploymentCardPosition | null)[];
 }
 
 export interface MissionCard {
@@ -156,7 +156,7 @@ export type TacticalCardId = "barracks" | "barracks_tech_lab" | "barracks_proxy"
 
 export type CreepCardId = "accelerating_creep" | "malignant_creep" | "reactive_creep";
 
-export type DeploymentCardId = "acropolis" | "breach" | "gauntlet" | "proving_grounds" | "typhoon" | "one_bridge_too_close" | "meeting_engagement";
+export type DeploymentCardId = "acropolis" | "breach" | "gauntlet" | "proving_grounds" | "typhoon" | "one_bridge_too_close" | "meeting_engagement" | "abandoned_camp" | "agria_valley" | "char_plains" | "dirt_side" | "frontier" | "power_lines";
 
 export type EngagementScale = "skirmish" | "standard";
 
@@ -172,7 +172,7 @@ export interface DeploymentCardPosition {
   y_inches: number;
 }
 
-export type MissionCardId = "artefact_hunt" | "divide_and_conquer" | "supply_drop" | "fire_in_the_sky" | "frontlines" | "gather_the_resources" | "hold_position";
+export type MissionCardId = "artefact_hunt" | "divide_and_conquer" | "supply_drop" | "fire_in_the_sky" | "frontlines" | "gather_the_resources" | "hold_position" | "artefact_hunt_skirmish" | "divide_and_conquer_skirmish" | "supply_drop_skirmish" | "fire_in_the_sky_skirmish" | "frontlines_skirmish" | "gather_the_resources_skirmish" | "hold_position_skirmish";
 
 export type MissionCardMissionMarkerState = "activated" | "deactivated";
 

@@ -1,0 +1,20 @@
+.{
+    .id = .power_lines,
+    .name = "Power Lines",
+    .engagement_scale = .skirmish,
+    .battlefield_width_inches = 36,
+    .battlefield_height_inches = 36,
+    .entry_edges = .{
+        .{ .colour = .red, .side = .top, .from_inches = 18, .to_inches = 36 },
+        .{ .colour = .red, .side = .right, .from_inches = 0, .to_inches = 36 },
+        .{ .colour = .blue, .side = .top, .from_inches = 0, .to_inches = 18 },
+        .{ .colour = .blue, .side = .left, .from_inches = 0, .to_inches = 36 },
+    },
+    .mission_markers = .{
+        .{ .x_inches = 24, .y_inches = 15 },
+        .{ .x_inches = 12, .y_inches = 15 },
+        null,
+        null,
+        .{ .x_inches = 18, .y_inches = 30 },
+    },
+}

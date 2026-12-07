@@ -210,7 +210,8 @@ _Avoid_: scenario, map (the map is the Battlefield)
 
 **Mission Marker**:
 An objective on the Battlefield whose control scores VP. It is Activated or Deactivated (two
-sides of the marker); the Mission Card says which side each starts on. Zig:
+sides of the marker); the Mission Card says which side each starts on. Standard Deployment
+Cards place Markers 1 to 5, Skirmish cards only 1, 2 and 5. Zig:
 `MissionCard.MissionMarkerState`.
 _Avoid_: objective, flag
 

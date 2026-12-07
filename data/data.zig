@@ -146,6 +146,12 @@ pub const deployment_cards = [_]DeploymentCard{
     @import("cards/deployment/typhoon.zon"),
     @import("cards/deployment/one_bridge_too_close.zon"),
     @import("cards/deployment/meeting_engagement.zon"),
+    @import("cards/deployment/abandoned_camp.zon"),
+    @import("cards/deployment/agria_valley.zon"),
+    @import("cards/deployment/char_plains.zon"),
+    @import("cards/deployment/dirt_side.zon"),
+    @import("cards/deployment/frontier.zon"),
+    @import("cards/deployment/power_lines.zon"),
 };
 
 pub const mission_cards = [_]MissionCard{
@@ -156,6 +162,13 @@ pub const mission_cards = [_]MissionCard{
     @import("cards/mission/frontlines.zon"),
     @import("cards/mission/gather_the_resources.zon"),
     @import("cards/mission/hold_position.zon"),
+    @import("cards/mission/artefact_hunt_skirmish.zon"),
+    @import("cards/mission/divide_and_conquer_skirmish.zon"),
+    @import("cards/mission/supply_drop_skirmish.zon"),
+    @import("cards/mission/fire_in_the_sky_skirmish.zon"),
+    @import("cards/mission/frontlines_skirmish.zon"),
+    @import("cards/mission/gather_the_resources_skirmish.zon"),
+    @import("cards/mission/hold_position_skirmish.zon"),
 };
 
 comptime {
@@ -255,7 +268,8 @@ fn noteKind(comptime kinds: []?AbilityText.Kind, comptime ability: AbilityText) 
     }
 }
 
-/// Entry Edges lie along the battlefield's edges and markers lie on it.
+/// Entry Edges lie along the battlefield's edges and markers lie on it. Standard cards place all
+/// five Mission Markers, Skirmish cards only Markers 1, 2 and 5.
 fn checkDeployment(comptime card: DeploymentCard) void {
     if (card.entry_edges.len == 0) @compileError(card.name ++ ": no Entry Edge");
     var colours_seen: [2]bool = .{ false, false };
@@ -271,7 +285,15 @@ fn checkDeployment(comptime card: DeploymentCard) void {
     if (!colours_seen[0] or !colours_seen[1]) {
         @compileError(card.name ++ ": both Colours need an Entry Edge");
     }
-    for (card.mission_markers) |marker| {
+    for (card.mission_markers, 1..) |maybe_marker, number| {
+        const placed = switch (card.engagement_scale) {
+            .standard => true,
+            .skirmish => number != 3 and number != 4,
+        };
+        if ((maybe_marker != null) != placed) {
+            @compileError(card.name ++ ": wrong Mission Markers for its Engagement Scale");
+        }
+        const marker = maybe_marker orelse continue;
         if (marker.x_inches > card.battlefield_width_inches) {
             @compileError(card.name ++ ": Mission Marker off the battlefield");
         }
@@ -301,8 +323,11 @@ test "tables are indexed by id" {
     const barracks = tactical_cards[@backingInt(TacticalCardId.barracks)];
     try std.testing.expectEqualStrings("Barracks", barracks.name);
     const typhoon = deployment_cards[@backingInt(DeploymentCardId.typhoon)];
-    try std.testing.expectEqual(48, typhoon.mission_markers[2].x_inches);
-    try std.testing.expectEqual(30, typhoon.mission_markers[2].y_inches);
+    try std.testing.expectEqual(48, typhoon.mission_markers[2].?.x_inches);
+    try std.testing.expectEqual(30, typhoon.mission_markers[2].?.y_inches);
+    const power_lines = deployment_cards[@backingInt(DeploymentCardId.power_lines)];
+    try std.testing.expectEqual(null, power_lines.mission_markers[3]);
+    try std.testing.expectEqual(30, power_lines.mission_markers[4].?.y_inches);
     const supply_drop = mission_cards[@backingInt(MissionCardId.supply_drop)];
     try std.testing.expectEqual(12, supply_drop.instant_win_lead_vp.?);
     try std.testing.expectEqual(.deactivated, supply_drop.mission_markers_start);

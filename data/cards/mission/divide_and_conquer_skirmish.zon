@@ -1,0 +1,13 @@
+.{
+    .id = .divide_and_conquer_skirmish,
+    .name = "Divide and Conquer",
+    .engagement_scale = .skirmish,
+    .game_length_rounds = 4,
+    .starting_supply = 4,
+    .supply_escalation = 1,
+    .mission_markers_start = .activated,
+    .instant_win_lead_vp = 8,
+    .parameters_text = "All Mission Markers are Activated.\nSplit the battlefield into four Quarters as shown on the Deployment Card.",
+    .scoring_text = "Score VPs equal to Enemy Supply destroyed this Round.\nFrom the Start of the First Round:\nCalculate the Total Current Supply in each battlefield Quarter.\nGain 1 VP for each Quarter where your Total Current Supply is higher than the Opponent's.\nOnly Units Wholly Within a Quarter contribute their Supply to this check.\nIf a Unit controls a Mission Marker, that Unit is worth 1 extra Supply for controlling Quarters.\nGain 2 VP for Controlling Mission Marker 5.",
+    .additional_text = "Special Winning Conditions: The game ends immediately if a Player leads by 8+ VPs.",
+}

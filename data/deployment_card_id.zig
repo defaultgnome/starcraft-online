@@ -8,4 +8,10 @@ pub const DeploymentCardId = enum {
     typhoon,
     one_bridge_too_close,
     meeting_engagement,
+    abandoned_camp,
+    agria_valley,
+    char_plains,
+    dirt_side,
+    frontier,
+    power_lines,
 };

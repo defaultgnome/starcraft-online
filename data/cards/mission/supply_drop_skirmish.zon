@@ -1,0 +1,13 @@
+.{
+    .id = .supply_drop_skirmish,
+    .name = "Supply Drop",
+    .engagement_scale = .skirmish,
+    .game_length_rounds = 4,
+    .starting_supply = 4,
+    .supply_escalation = 1,
+    .mission_markers_start = .deactivated,
+    .instant_win_lead_vp = 8,
+    .parameters_text = "All Mission Markers are Deactivated.\nStart of the Round (2-4): Randomly determine one Deactivated Mission Marker (1,2,5) and flip it to its Activated side.",
+    .scoring_text = "Score VPs equal to Enemy Supply destroyed this Round.\nFrom the Start of the Second Round: For each activated Controlled Mission Marker, gain VPs equal to the Game Round number in which that Mission Marker was Activated and remove it.",
+    .additional_text = "Special Winning Conditions: The game ends immediately if a Player leads by 8+ VPs.",
+}

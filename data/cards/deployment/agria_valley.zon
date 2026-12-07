@@ -1,0 +1,20 @@
+.{
+    .id = .agria_valley,
+    .name = "Agria Valley",
+    .engagement_scale = .skirmish,
+    .battlefield_width_inches = 36,
+    .battlefield_height_inches = 36,
+    .entry_edges = .{
+        .{ .colour = .red, .side = .top, .from_inches = 0, .to_inches = 12 },
+        .{ .colour = .red, .side = .left, .from_inches = 0, .to_inches = 12 },
+        .{ .colour = .blue, .side = .bottom, .from_inches = 24, .to_inches = 36 },
+        .{ .colour = .blue, .side = .right, .from_inches = 24, .to_inches = 36 },
+    },
+    .mission_markers = .{
+        .{ .x_inches = 6, .y_inches = 30 },
+        .{ .x_inches = 30, .y_inches = 6 },
+        null,
+        null,
+        .{ .x_inches = 18, .y_inches = 18 },
+    },
+}
