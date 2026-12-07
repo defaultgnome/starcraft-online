@@ -10,6 +10,7 @@ const characteristics = @import("../rules/characteristics.zig");
 const content = @import("../content.zig");
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
+const notify = @import("../abilities/notify.zig");
 const scene = @import("../query/scene.zig");
 const reactions = @import("../reactions.zig");
 const statuses = @import("../statuses.zig");
@@ -19,6 +20,7 @@ const Reader = @import("../abilities/reader.zig").Reader;
 const GameView = @import("../game_view.zig").GameView;
 const Rejection = @import("../rejection.zig").Rejection;
 const Token = @import("../token.zig").Token;
+const Trigger = @import("../trigger.zig").Trigger;
 const Model = @import("../unit.zig").Model;
 const Unit = @import("../unit.zig").Unit;
 const place_followers = geometry.place_followers;
@@ -240,7 +242,9 @@ pub fn moveEndedWith(
 ) Exec.Error!void {
     // A Model lost on the way may have Destroyed the Unit.
     if (!exec.view().findUnit(unit).?.onBattlefield()) return;
-    try reactions.offerWith(lookup, exec, .{ .move_ended = .{ .unit = unit, .action = action } });
+    const ended: Trigger = .{ .move_ended = .{ .unit = unit, .action = action } };
+    try reactions.offerWith(lookup, exec, ended);
+    try notify.notifyWith(lookup, exec, ended);
 }
 
 fn modelsAt(exec: *Exec, unit: *const Unit, from: Point) Exec.Error![]const Model {

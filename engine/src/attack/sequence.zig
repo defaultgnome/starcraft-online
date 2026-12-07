@@ -3,7 +3,8 @@
 //! `start` only puts the attack on the Resolution stack, so a caller may offer `attack_declared`
 //! Reactions (unless `isInstant`) on top of it. Every roll to hit comes first; then each pool in
 //! turn: `armour_roll` Reactions, Armour, `evade_roll` Reactions, Evade, `damage_total`
-//! Reactions, casualties. Once the last pool is done, `attack_resolved`.
+//! Reactions, casualties. Once the last pool is done, `attack_resolved`,
+//! one per pool's target.
 
 const std = @import("std");
 const assert = std.debug.assert;
@@ -119,8 +120,8 @@ pub const AttackResolution = struct {
     stage: Stage = .hit,
     pool: u8 = 0,
     pools: [pool_count_max]Pool = @splat(.{}),
-    /// Reactions add or remove Attack Dice before the roll.
-    dice_added: i16 = 0,
+    /// Reactions add or remove each pool's Attack Dice before the roll.
+    dice_added: [pool_count_max]i16 = @splat(0),
     /// Reactions to `damage_total` take this from the Total Damage of the pool being resolved.
     damage_reduced: u16 = 0,
     /// Keywords abilities gave the weapon for this attack.
@@ -129,10 +130,10 @@ pub const AttackResolution = struct {
     acting_at: [pool_count_max][]const geometry.Point = @splat(&.{}),
     /// Where the Models each pool's `visible_to` casualty rule names stood then.
     rule_at: [pool_count_max][]const geometry.Point = @splat(&.{}),
-    /// The primary target's Current Supply when the attack started.
-    supply_before: u8 = 0,
-    /// Total Damage the primary target's pool gave casualty removal, after reductions.
-    damage_dealt: u16 = 0,
+    /// Each pool's target's Current Supply when the attack started.
+    supply_before: [pool_count_max]u8 = @splat(0),
+    /// Total Damage each pool gave casualty removal, after reductions.
+    damage_dealt: [pool_count_max]u16 = @splat(0),
 
     pub const Stage = enum { hit, announce, armour, evade, damage, resolved };
 
@@ -204,7 +205,10 @@ pub fn start(exec: *Exec, spec: AttackSpec) Exec.Error!void {
         resolution.acting_at[index] = try positionsOf(exec, pool.acting_models);
         resolution.rule_at[index] = try positionsOf(exec, namedBy(pool.casualty_rule));
     }
-    resolution.supply_before = supply.currentSupply(&readerOf(exec), spec.target);
+    for (0..split.len + 1) |index| {
+        const target = targetOf(&kept, @intCast(index));
+        resolution.supply_before[index] = supply.currentSupply(&readerOf(exec), target);
+    }
     try exec.pushResolution(.{ .attack = resolution });
 }
 
@@ -214,9 +218,14 @@ pub fn waitingStage(exec: *const Exec) ?AttackResolution.Stage {
     return exec.state.resolving[index].kind.attack.stage;
 }
 
-/// Changes the attack waiting on this Reaction. Between two pools the defender's changes have
-/// no pool to go to, and once the last is done nothing is left to change.
-pub fn addModifiers(exec: *Exec, modifiers: Modifiers) Exec.Error!void {
+/// Changes the attack waiting on this Reaction. Before the roll to hit, the defender's changes
+/// go to the pool of `defender`, or the first when no pool is its. Between two pools they have no
+/// pool to go to, and once the last is done nothing is left to change.
+pub fn addModifiers(
+    exec: *Exec,
+    modifiers: Modifiers,
+    defender: ?ids.UnitId,
+) Exec.Error!void {
     const waiting = try waitingAttack(exec);
     if (waiting.stage == .resolved) return;
     if (modifiers.keywords.len > 0) {
@@ -226,7 +235,8 @@ pub fn addModifiers(exec: *Exec, modifiers: Modifiers) Exec.Error!void {
         });
     }
     if (waiting.stage == .announce) return;
-    const index = if (waiting.stage == .hit) 0 else waiting.pool;
+    var index = waiting.pool;
+    if (waiting.stage == .hit) index = poolOf(&waiting.spec, defender) orelse 0;
     waiting.pools[index].guard.add(modifiers);
 }
 
@@ -257,7 +267,7 @@ pub fn redirectWith(
     waiting.keywords_added = found.keywords;
     waiting.acting_at[0] = try positionsOf(exec, found.aimed.acting_models);
     waiting.rule_at[0] = waiting.acting_at[0];
-    waiting.supply_before = supply.currentSupply(&readerOf(exec), unit);
+    waiting.supply_before[0] = supply.currentSupply(&readerOf(exec), unit);
     const before = waiting.spec.effects_before;
     if (before) |held| try found.spent.applyUnspent(exec, held);
     return null;
@@ -311,35 +321,48 @@ pub fn redirectAim(
     };
 }
 
-/// What `attack_resolved` reports of a weapon's attack; null for IMPACT and HITS.
+/// What `attack_resolved` reports of one pool of a weapon's attack; null for IMPACT and HITS.
 pub fn resolvedReport(
     reader: *const Reader,
     resolution: *const AttackResolution,
+    index: u8,
 ) ?Trigger.AttackResolved {
     const spec = &resolution.spec;
+    assert(index <= spec.pools_for.len);
     if (spec.hits != null or spec.impact != null) return null;
+    const target = targetOf(spec, index);
+    const supply_now = supply.currentSupply(reader, target);
     return .{
         .unit = spec.attacker.?,
         .weapon = spec.weapon,
-        .target = spec.target,
-        .damage_dealt = resolution.damage_dealt,
-        .supply_reduced = resolution.supply_before -| supply.currentSupply(reader, spec.target),
-        .destroyed = reader.unit(spec.target).destroyed,
+        .target = target,
+        .damage_dealt = resolution.damage_dealt[index],
+        .supply_reduced = resolution.supply_before[index] -| supply_now,
+        .destroyed = reader.unit(target).destroyed,
     };
 }
 
-/// INSTANT against the primary target: no `attack_declared` Reaction answers.
+/// INSTANT against `spec.target`: no `attack_declared` Reaction answers for it.
 pub fn isInstant(reader: *const Reader, spec: AttackSpec) Exec.Error!bool {
+    return isInstantWith(abilities.ability, reader, spec);
+}
+
+/// `isInstant` with the abilities' code from `lookup`, so tests can supply their own.
+pub fn isInstantWith(
+    comptime lookup: abilities.Lookup,
+    reader: *const Reader,
+    spec: AttackSpec,
+) Exec.Error!bool {
     if (spec.impact != null or spec.hits != null) return false;
     const slot = slotOf(reader, spec) orelse return false;
-    const stats = try declaredStats(reader, spec, &slot);
+    const stats = try declaredStats(lookup, reader, spec, &slot);
     return keywords.has(stats.keywords, .instant);
 }
 
 /// The Attack Dice the primary pool of a weapon's attack would roll now, for previews.
 pub fn attackDice(reader: *const Reader, spec: AttackSpec) Exec.Error!u16 {
     const slot = slotOf(reader, spec) orelse return 0;
-    const stats = try declaredStats(reader, spec, &slot);
+    const stats = try declaredStats(abilities.ability, reader, spec, &slot);
     const actors: Actors = .{
         .refs = spec.acting_models,
         .long_range_models = spec.long_range_models,
@@ -381,18 +404,30 @@ pub fn @"resume"(exec: *Exec, resolution: *AttackResolution) Exec.Error!void {
             if (!targetStands(exec, resolution)) return endPool(exec, resolution);
             try applyDamage(exec, resolution);
         },
-        .resolved => {
-            const reported = resolvedReport(&readerOf(exec), resolution) orelse return;
-            try notify.fire(exec, .{ .attack_resolved = reported });
-        },
+        .resolved => try reportResolved(exec, resolution),
     }
 }
 
-/// Changes the Attack Dice of the attack waiting on this Reaction, before it rolls.
-pub fn addAttackDice(exec: *Exec, amount: i8) Exec.Error!void {
+/// `attack_resolved` for each target, in pool order. Every report is taken and every Reaction
+/// offered before a passive changes anything.
+fn reportResolved(exec: *Exec, resolution: *const AttackResolution) Exec.Error!void {
+    var reports: [pool_count_max]Trigger = undefined;
+    const count = resolution.spec.pools_for.len + 1;
+    for (reports[0..count], 0..) |*trigger, index| {
+        const reader = readerOf(exec);
+        const report = resolvedReport(&reader, resolution, @intCast(index)) orelse return;
+        trigger.* = .{ .attack_resolved = report };
+    }
+    for (reports[0..count]) |trigger| try reactions.offer(exec, trigger);
+    for (reports[0..count]) |trigger| try notify.notify(exec, trigger);
+}
+
+/// Changes the Attack Dice of the attack waiting on this Reaction, before it rolls: the pool of
+/// `defender`, or the first when no pool is its.
+pub fn addAttackDice(exec: *Exec, amount: i8, defender: ?ids.UnitId) Exec.Error!void {
     const waiting = try waitingAttack(exec);
     assert(waiting.stage == .hit);
-    waiting.dice_added +|= amount;
+    waiting.dice_added[poolOf(&waiting.spec, defender) orelse 0] +|= amount;
 }
 
 /// Takes from the Total Damage of the attack waiting on this Reaction.
@@ -490,8 +525,7 @@ fn rollPool(
     const against = targetKeywordsOf(&reader, spec.attacker, target);
     const actors = try actorsNow(&reader, resolution, index);
     var rolled = hitDice(&reader, spec, index, actors, stats);
-    const added: i16 = if (index == 0) resolution.dice_added else 0;
-    changeDice(&rolled, added +| against.attack_dice);
+    changeDice(&rolled, resolution.dice_added[index] +| against.attack_dice);
     const player = reader.owner(spec.attacker.?);
     const total = try rollHits(exec, player, rolled, stats);
     const precision = keywords.value(stats.keywords, .precision) orelse 0;
@@ -734,6 +768,7 @@ fn evadeTarget(reader: *const Reader, resolution: *const AttackResolution) Exec.
         .anti_evade = pool.anti_evade,
         .modifier = pool.guard.evade_modifier,
         .fixed = pool.guard.evade_fixed,
+        .kind = attack.kind,
     });
 }
 
@@ -769,9 +804,8 @@ fn applyDamage(exec: *Exec, resolution: *AttackResolution) Exec.Error!void {
     // With no dice left in the Damage Pool, the step is ignored.
     const amount = @as(u16, pool.damage) * damagePerDie(pool);
     const removal = if (amount > 0) try casualtySpec(&reader, resolution) else null;
-    // `attack_resolved` reports on the primary target alone.
-    if (removal != null and resolution.pool == 0) {
-        resolution.damage_dealt +|= amount -| resolution.damage_reduced;
+    if (removal != null) {
+        resolution.damage_dealt[resolution.pool] +|= amount -| resolution.damage_reduced;
     }
     try endPool(exec, resolution);
     if (removal) |spec| try casualties.start(exec, spec);
@@ -834,28 +868,31 @@ fn statsOf(
 ) Exec.Error!characteristics.WeaponStats {
     const attacker = resolution.spec.attacker.?;
     const changes = resolution.spec.changes;
-    const stats = try carriedStats(reader, attacker, slot, target, changes);
+    const lookup = abilities.ability;
+    const stats = try carriedStats(lookup, reader, attacker, slot, target, changes);
     return withKeywords(reader, stats, resolution.keywords_added);
 }
 
 /// `statsOf` for an attack not yet on the Resolution stack.
 fn declaredStats(
+    comptime lookup: abilities.Lookup,
     reader: *const Reader,
     spec: AttackSpec,
     slot: *const loadout.WeaponSlot,
 ) Exec.Error!characteristics.WeaponStats {
-    const stats = try carriedStats(reader, spec.attacker.?, slot, spec.target, spec.changes);
+    const attacker = spec.attacker.?;
+    const stats = try carriedStats(lookup, reader, attacker, slot, spec.target, spec.changes);
     return withKeywords(reader, stats, spec.keywords);
 }
 
 fn carriedStats(
+    comptime lookup: abilities.Lookup,
     reader: *const Reader,
     attacker: ids.UnitId,
     slot: *const loadout.WeaponSlot,
     target: ids.UnitId,
     changes: []const characteristics.OnceChange,
 ) Exec.Error!characteristics.WeaponStats {
-    const lookup = abilities.ability;
     return characteristics.weaponCarrying(lookup, reader, attacker, slot, target, changes);
 }
 
@@ -1054,6 +1091,14 @@ fn modelWithin(
 
 fn targetOf(spec: *const AttackSpec, index: u8) ids.UnitId {
     return if (index == 0) spec.target else spec.pools_for[index - 1].target;
+}
+
+fn poolOf(spec: *const AttackSpec, unit: ?ids.UnitId) ?u8 {
+    const wanted = unit orelse return null;
+    for (0..spec.pools_for.len + 1) |index| {
+        if (targetOf(spec, @intCast(index)) == wanted) return @intCast(index);
+    }
+    return null;
 }
 
 fn actorsOf(spec: *const AttackSpec, index: u8) []const Event.ModelRef {

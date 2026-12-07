@@ -156,7 +156,7 @@ pub fn markerControl(reader: *const Reader, marker: u8) Control {
         if (unit.owner >= ids.player_count) continue;
         if (!contestsMarker(reader, board, unit, held.position)) continue;
         contests[unit.owner] = true;
-        found.supply[unit.owner] +|= reader.currentSupply(unit.id);
+        found.supply[unit.owner] +|= supply.objectiveSupply(reader, unit.id, 0);
     }
     // 8.9.1: Supply 0 controls an uncontested Marker; a tie changes nothing.
     if (contests[0] != contests[1]) {
@@ -245,11 +245,13 @@ fn award(exec: *Exec, player: ids.PlayerId, amount: u16, from_supply: bool) Exec
 }
 
 /// R-088, 8.10: in the final Scoring Phase, Units still in Reserves are Destroyed. No event
-/// names them: under Closed Lists the opponent has never seen them.
+/// names them: under Closed Lists the opponent has never seen them. Summoned Units are not used
+/// for the Final Score (9.1.9).
 fn reservesSupply(reader: *const Reader, owner: ids.PlayerId) u16 {
     var total: u16 = 0;
     for (reader.view.units) |unit| {
         if (unit.owner != owner or unit.deployed or unit.destroyed) continue;
+        if (unit.summoned_by != null) continue;
         total +|= reader.currentSupply(unit.id);
     }
     return total;
@@ -277,7 +279,10 @@ fn hasForces(view: *const GameView, player: ids.PlayerId) bool {
     for (view.units) |unit| {
         if (unit.owner != player or unit.destroyed) continue;
         if (unit.onBattlefield()) return true;
-        if (!unit.deployed and !supply.isFinalRound(view)) return true;
+        // R-137: a Summoned Unit in Reserves is not Destroyed by the final Round either.
+        if (!unit.deployed and (unit.summoned_by != null or !supply.isFinalRound(view))) {
+            return true;
+        }
     }
     return false;
 }

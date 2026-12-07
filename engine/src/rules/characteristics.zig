@@ -12,6 +12,7 @@ const effect = @import("../effect.zig");
 const ids = @import("../ids.zig");
 const keyword_math = @import("../attack/keywords.zig");
 const loadout = @import("loadout.zig");
+const notify = @import("../abilities/notify.zig");
 const RulesVersion = @import("../rules_version.zig").RulesVersion;
 const Reader = @import("../abilities/reader.zig").Reader;
 const Unit = @import("../unit.zig").Unit;
@@ -64,6 +65,13 @@ pub const Question = union(enum) {
     /// What a Reaction to `attack_declared` would give the weapon that decides what it may be
     /// aimed at. Asked only of the attacker's Reactions it could use now.
     targeting_grant: TargetingGrant,
+    /// Does a "while within, lose HIDDEN" source reach this HIDDEN Unit (`statuses.zig`)?
+    detection: Detection,
+};
+
+pub const Detection = struct {
+    unit: ids.UnitId,
+    detected: bool = false,
 };
 
 /// A Reaction that answers must give the same keywords when it resolves (`Ctx.attackModifiers`):
@@ -101,6 +109,8 @@ pub const Kept = struct {
 /// The changes to one Characteristic. Positive is better for its Unit, so a bonus lowers a
 /// Target Number and raises a value.
 pub const Tally = struct {
+    /// Whose Characteristic is asked, for a card's passive; null for a weapon's or a roll's.
+    unit: ?ids.UnitId = null,
     modifier: i16 = 0,
     buff: u8 = 0,
     debuff: u8 = 0,
@@ -244,6 +254,8 @@ pub const EvadeRoll = struct {
     defender: ids.UnitId,
     /// Null for HITS with no Unit behind them.
     attacker: ?ids.UnitId,
+    /// What is dealing the Damage; null where the asker does not say.
+    attack_kind: ?AttackKind = null,
     tally: Tally = .{},
     /// A Target Number no modifier changes.
     fixed: ?u8 = null,
@@ -281,6 +293,15 @@ pub const SupplyBonus = struct {
     bonus: i16 = 0,
     /// The least it counts after `bonus`.
     floor: u8 = 0,
+    /// The abilities `addOnce` has counted.
+    counted: std.EnumSet(data.AbilityId) = .empty,
+
+    /// For an aura, which every holder is asked: one name adds once (rules 10.1).
+    pub fn addOnce(asked: *SupplyBonus, source: data.AbilityId, amount: i16) void {
+        if (asked.counted.contains(source)) return;
+        asked.counted.insert(source);
+        asked.bonus +|= amount;
+    }
 };
 
 pub const DisengagePenalty = struct {
@@ -404,6 +425,15 @@ pub const TargetKeywords = struct {
     dodge: u8 = 0,
     /// Added to the attacker's Attack Dice (Guardian Shield).
     attack_dice: i8 = 0,
+    /// The abilities whose dice `addAttackDiceOnce` has counted.
+    dice_counted: std.EnumSet(data.AbilityId) = .empty,
+
+    /// For an aura: several Units may hold it, and one named ability counts once (rules 10.1).
+    pub fn addAttackDiceOnce(held: *TargetKeywords, source: data.AbilityId, amount: i8) void {
+        if (held.dice_counted.contains(source)) return;
+        held.dice_counted.insert(source);
+        held.attack_dice +|= amount;
+    }
 
     pub fn addTough(held: *TargetKeywords, amount: u8) void {
         held.tough = @max(held.tough, amount);
@@ -608,9 +638,10 @@ fn statsOf(
     };
 }
 
-/// Puts the question to `subject`'s passives, its owner's cards and the Effects that can answer.
+/// Puts the question to `subject`'s passives, its owner's cards, the Effects that can answer and
+/// every other Unit's auras.
 pub fn ask(reader: *const Reader, subject: ids.UnitId, question: *Question) void {
-    askWith(abilities.ability, reader, subject, question);
+    askFrom(notify.engineLookup(), reader, subject, question);
 }
 
 fn tallyOf(
@@ -618,7 +649,7 @@ fn tallyOf(
     id: ids.UnitId,
     comptime asked: std.meta.Tag(Question),
 ) Tally {
-    var tally: Tally = .{};
+    var tally: Tally = .{ .unit = id };
     const characteristic = @field(effect.Effect.Characteristic, @tagName(asked));
     addEffects(&tally, reader.unit(id).effects, characteristic);
     var question = @unionInit(Question, @tagName(asked), tally);
@@ -701,7 +732,27 @@ fn names(question: *const WeaponQuestion, name: ?[]const u8, phase: ?effect.Weap
 
 /// `ask` with the abilities' code from `lookup`, so tests can supply their own.
 pub fn askWith(
-    comptime lookup: fn (data.AbilityId) abilities.Ability,
+    comptime lookup: abilities.Lookup,
+    reader: *const Reader,
+    subject: ids.UnitId,
+    question: *Question,
+) void {
+    askFrom(&lookup, reader, subject, question);
+}
+
+/// `askWith` for a lookup known only as the game runs. Nothing here allocates.
+pub fn askFrom(
+    lookup: *const abilities.Lookup,
+    reader: *const Reader,
+    subject: ids.UnitId,
+    question: *Question,
+) void {
+    askSubject(lookup, reader, subject, question);
+    askAuras(lookup, reader, subject, question);
+}
+
+fn askSubject(
+    lookup: *const abilities.Lookup,
     reader: *const Reader,
     subject: ids.UnitId,
     question: *Question,
@@ -711,18 +762,7 @@ pub fn askWith(
     // Rules 10.1: the same named ability counts once, however many cards print it.
     var asked: std.EnumSet(data.AbilityId) = .empty;
     // A Unit's own abilities are inactive in Reserves.
-    if (unit.onBattlefield()) {
-        const profile = reader.profile(subject);
-        const holder: abilities.Holder = .{
-            .owner = .{ .player = unit.owner, .owner = .{ .unit = subject } },
-        };
-        askPassives(lookup, reader, holder, profile.abilities, &asked, question);
-        for (profile.upgrades) |upgrade| {
-            const text = upgrade.ability orelse continue;
-            if (std.mem.findScalar(data.UpgradeId, unit.upgrades, upgrade.id) == null) continue;
-            askPassives(lookup, reader, holder, &.{text}, &asked, question);
-        }
-    }
+    if (unit.onBattlefield()) askUnit(lookup, reader, unit, .all, &asked, question);
     for (reader.view.players[unit.owner].cards, 0..) |held, index| {
         const owner: command.AbilityOwner = .{ .card = @intCast(index) };
         const holder: abilities.Holder = .{ .owner = .{ .player = unit.owner, .owner = owner } };
@@ -731,44 +771,112 @@ pub fn askWith(
             .tactical => |id| content.tacticalCard(version, id).abilities,
             .creep => |id| content.creepCard(version, id).abilities,
         };
-        askPassives(lookup, reader, holder, texts, &asked, question);
+        askPassives(lookup, reader, holder, texts, .all, &asked, question);
     }
     // A spotter carries the Effect that another Unit's attack reads, and a target the Effect
     // that an attack on it reads: such an answer checks which Unit holds it.
     if (question.* == .range_origin) {
         for (reader.view.units) |*carrier| {
-            if (!carrier.destroyed) askEffects(lookup, reader, carrier, question);
+            if (!carrier.destroyed) askEffects(lookup, reader, carrier, .all, question);
         }
-    } else askEffects(lookup, reader, unit, question);
-    if (question.* != .weapon) return;
-    const target = question.weapon.target orelse return;
-    if (target != subject) askEffects(lookup, reader, reader.unit(target), question);
+    } else askEffects(lookup, reader, unit, .all, question);
+    if (targetOf(question, subject)) |target| {
+        askEffects(lookup, reader, reader.unit(target), .all, question);
+    }
+}
+
+/// The passives and Effects flagged `aura` on every other Unit on the battlefield, and the
+/// tokens of such abilities. Every holder is asked, because only the answer knows whether it
+/// reaches the subject: so an aura takes the highest, or adds with a method that counts its name
+/// once. An aura's answer must return on any other kind of question before it asks the Reader
+/// anything: what the Reader answers may itself ask the auras, without end.
+fn askAuras(
+    lookup: *const abilities.Lookup,
+    reader: *const Reader,
+    subject: ids.UnitId,
+    question: *Question,
+) void {
+    const target = targetOf(question, subject);
+    for (reader.view.units) |*other| {
+        if (other.id == subject or !other.onBattlefield()) continue;
+        var asked: std.EnumSet(data.AbilityId) = .empty;
+        askUnit(lookup, reader, other, .auras, &asked, question);
+        // Their Effects have been asked already.
+        if (question.* == .range_origin or other.id == target) continue;
+        askEffects(lookup, reader, other, .auras, question);
+    }
+    askTokens(lookup, reader, question);
+}
+
+fn askTokens(lookup: *const abilities.Lookup, reader: *const Reader, question: *Question) void {
+    for (reader.view.tokens) |token| {
+        const written = lookup(token.ability orelse continue);
+        if (!written.aura) continue;
+        const answer = written.answer orelse continue;
+        answer(reader, .{ .token = token }, question);
+    }
+}
+
+/// The other Unit a weapon question names, whose Effects are asked too.
+fn targetOf(question: *const Question, subject: ids.UnitId) ?ids.UnitId {
+    if (question.* != .weapon) return null;
+    const target = question.weapon.target orelse return null;
+    return if (target == subject) null else target;
+}
+
+const Which = enum { all, auras };
+
+/// The passives of the Unit's card and of the upgrades it took.
+fn askUnit(
+    lookup: *const abilities.Lookup,
+    reader: *const Reader,
+    unit: *const Unit,
+    which: Which,
+    asked: *std.EnumSet(data.AbilityId),
+    question: *Question,
+) void {
+    const profile = reader.profile(unit.id);
+    const holder: abilities.Holder = .{
+        .owner = .{ .player = unit.owner, .owner = .{ .unit = unit.id } },
+    };
+    askPassives(lookup, reader, holder, profile.abilities, which, asked, question);
+    for (profile.upgrades) |upgrade| {
+        const text = upgrade.ability orelse continue;
+        if (std.mem.findScalar(data.UpgradeId, unit.upgrades, upgrade.id) == null) continue;
+        askPassives(lookup, reader, holder, &.{text}, which, asked, question);
+    }
 }
 
 fn askPassives(
-    comptime lookup: fn (data.AbilityId) abilities.Ability,
+    lookup: *const abilities.Lookup,
     reader: *const Reader,
     holder: abilities.Holder,
     texts: []const data.AbilityText,
+    which: Which,
     asked: *std.EnumSet(data.AbilityId),
     question: *Question,
 ) void {
     for (texts) |text| {
         if (text.kind != .passive or asked.contains(text.id)) continue;
         asked.insert(text.id);
-        const answer = lookup(text.id).answer orelse continue;
+        const written = lookup(text.id);
+        if (which == .auras and !written.aura) continue;
+        const answer = written.answer orelse continue;
         answer(reader, holder, question);
     }
 }
 
 fn askEffects(
-    comptime lookup: fn (data.AbilityId) abilities.Ability,
+    lookup: *const abilities.Lookup,
     reader: *const Reader,
     carrier: *const Unit,
+    which: Which,
     question: *Question,
 ) void {
     for (carrier.effects) |held| {
-        const answer = lookup(held.source).answer orelse continue;
+        const written = lookup(held.source);
+        if (which == .auras and !written.aura) continue;
+        const answer = written.answer orelse continue;
         answer(reader, .{ .effect = .{ .unit = carrier.id, .effect = held } }, question);
     }
 }
@@ -922,7 +1030,7 @@ fn countAnswer(_: *const Reader, holder: abilities.Holder, question: *Question) 
         .speed => |*tally| tally.addModifier(1),
         .range_origin => |*origin| switch (holder) {
             .effect => |held| origin.allowSpotter(held.unit, 800),
-            .owner => {},
+            .owner, .token => {},
         },
         else => {},
     }

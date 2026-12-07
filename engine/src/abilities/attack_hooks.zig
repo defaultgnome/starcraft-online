@@ -16,10 +16,17 @@ pub const AttackModifiers = sequence.Modifiers;
 
 /// Onto the attack waiting on this Reaction, read when its stage comes; nothing when no attack
 /// waits. TOUGH, DODGE, Evade and Damage go to the pool being resolved: before the roll to hit,
-/// the primary target's.
+/// that of the target the `attack_declared` being answered names, else the primary target's.
 pub fn attackModifiers(ctx: *Ctx, modifiers: AttackModifiers) Exec.Error!void {
     if (sequence.waitingStage(ctx.exec) == null) return;
-    try sequence.addModifiers(ctx.exec, modifiers);
+    try sequence.addModifiers(ctx.exec, modifiers, declaredTarget(ctx));
+}
+
+/// To the attack waiting on this Reaction, in the pool `attackModifiers` would change; nothing
+/// when none has yet to roll.
+pub fn addAttackDice(ctx: *Ctx, amount: i8) Exec.Error!void {
+    if (sequence.waitingStage(ctx.exec) != .hit) return;
+    try sequence.addAttackDice(ctx.exec, amount, declaredTarget(ctx));
 }
 
 /// Only at `attack_declared`: the new target must be one the weapon could have been aimed at.
@@ -78,7 +85,7 @@ fn evaded(
     if (amount == 0 or !ctx.reader.isEnemy(from, unit)) return 0;
     const attack: evade.Attack = .{ .attacker = from, .target = unit, .kind = .ability };
     if (!evade.grantedWith(lookup, &ctx.reader, attack)) return 0;
-    const roll: evade.Roll = .{ .defender = unit, .attacker = from };
+    const roll: evade.Roll = .{ .defender = unit, .attacker = from, .kind = .ability };
     const target_number = evade.targetNumberWith(lookup, &ctx.reader, roll) orelse return 0;
     const count: u8 = @intCast(@min(amount, std.math.maxInt(u8)));
     const player = ctx.reader.owner(unit);
@@ -98,6 +105,12 @@ fn sourceUnit(ctx: *const Ctx) ?ids.UnitId {
         .unit => |unit| unit,
         .card => null,
     };
+}
+
+fn declaredTarget(ctx: *const Ctx) ?ids.UnitId {
+    const use = ctx.use orelse return null;
+    const trigger = use.trigger orelse return null;
+    return if (trigger == .attack_declared) trigger.attack_declared.target else null;
 }
 
 test {

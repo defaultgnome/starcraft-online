@@ -124,6 +124,7 @@ pub const Trigger = union(TriggerKind) {
         };
     }
 
+    /// One per target of a Batch, the primary target's first.
     pub const AttackResolved = struct {
         unit: ids.UnitId,
         /// The printed name.
@@ -175,6 +176,7 @@ pub const Trigger = union(TriggerKind) {
         position: geometry.Point,
     };
 
+    /// `attack_declared` comes once per target of a Batch, the primary target's first.
     pub const Attack = struct {
         unit: ids.UnitId,
         /// The printed name, not a slot: a Model removed in an earlier window moves slots.

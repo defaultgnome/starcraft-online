@@ -10,6 +10,7 @@ const owners = @import("../abilities/owner.zig");
 const notify = @import("../abilities/notify.zig");
 const expiry = @import("../abilities/expiry.zig");
 const reactions = @import("../reactions.zig");
+const statuses = @import("../statuses.zig");
 const activation = @import("activation.zig");
 const scoring = @import("scoring.zig");
 const AbilityOwner = @import("../command.zig").AbilityOwner;
@@ -187,8 +188,10 @@ fn wait(exec: *Exec, effects: []const RoundEffect, moment: RoundMoment) Exec.Err
 
 fn openRound(exec: *Exec) Exec.Error!void {
     try askFirstActivation(exec);
-    // Last, so that its window is answered before anyone activates.
+    // After the activation is asked, so that a window is answered before anyone activates.
     try reactions.offer(exec, .{ .round_started = .{ .round = exec.view().round } });
+    // R-109: BURROWED Units have gained HIDDEN. A loss's window is answered first of all.
+    try statuses.revealDetected(notify.engineLookup(), exec);
 }
 
 fn addCardEffects(

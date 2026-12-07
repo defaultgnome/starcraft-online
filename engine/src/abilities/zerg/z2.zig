@@ -167,7 +167,7 @@ fn carapaceResolve(ctx: *Ctx, _: abilities.Use) Exec.Error!void {
     try ctx.attackModifiers(.{ .tough = 1 });
 }
 
-/// The card prints it in the Combat Phase. `attack_resolved` reports the primary target alone.
+/// The card prints it in the Combat Phase.
 fn clawsEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
     const attack = occasion.trigger.attack_resolved;
     if (occasion.owner != .unit or occasion.owner.unit != attack.unit) return false;
@@ -289,7 +289,7 @@ fn mutatingCarapaceAnswer(
 ) void {
     const held = switch (holder) {
         .effect => |held| held,
-        .owner => return,
+        .owner, .token => return,
     };
     const selected: ids.UnitId = @intCast(held.effect.kind.ability_defined[0]);
     switch (question.*) {
@@ -340,7 +340,7 @@ fn scourgeQueenResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
 fn scourgeQueenAnswer(_: *const Reader, holder: abilities.Holder, question: *Question) void {
     const held = switch (holder) {
         .effect => |held| held,
-        .owner => return,
+        .owner, .token => return,
     };
     if (question.* != .weapon or question.weapon.phase != .combat) return;
     // A weapon asks its target's Effects too.

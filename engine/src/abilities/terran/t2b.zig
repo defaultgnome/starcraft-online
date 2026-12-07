@@ -206,7 +206,7 @@ fn fragAnswer(reader: *const Reader, holder: abilities.Holder, question: *Questi
 fn magrailAnswer(reader: *const Reader, holder: abilities.Holder, question: *Question) void {
     const bearer = switch (holder) {
         .owner => |held| held.owner.unit,
-        .effect => return,
+        .effect, .token => return,
     };
     if (question.* != .weapon or question.weapon.attacker != bearer) return;
     if (!std.mem.eql(u8, question.weapon.name, "Quad K12")) return;
@@ -241,9 +241,10 @@ fn opticalFlareResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
     });
 }
 
-/// The DEBUFF is the Effect itself; this is the rest of the card.
+/// The DEBUFF is the Effect itself; this is the rest of the card, which stays when Restoration
+/// takes the DEBUFF.
 fn opticalFlareAnswer(_: *const Reader, holder: abilities.Holder, question: *Question) void {
-    if (question.* != .weapon or holder.effect.effect.kind != .weapon_debuff) return;
+    if (question.* != .weapon or holder != .effect) return;
     if (question.weapon.attacker == holder.effect.unit) question.weapon.long_range_denied = true;
 }
 

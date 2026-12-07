@@ -197,7 +197,7 @@ fn sentencedToDeathAnswer(
 ) void {
     const held = switch (holder) {
         .effect => |held| held,
-        .owner => return,
+        .owner, .token => return,
     };
     if (question.* != .weapon) return;
     const weapon = &question.weapon;
@@ -252,7 +252,7 @@ fn zealousRoundResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
 fn unitOf(holder: abilities.Holder) ?ids.UnitId {
     const held = switch (holder) {
         .owner => |held| held,
-        .effect => return null,
+        .effect, .token => return null,
     };
     return switch (held.owner) {
         .unit => |id| id,

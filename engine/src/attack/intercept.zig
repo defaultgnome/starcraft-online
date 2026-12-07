@@ -26,7 +26,7 @@ pub fn declared(
             const intercepts = lookup(held.source).intercept orelse continue;
             const modifiers = intercepts(&reader, unit.id, attack) orelse continue;
             if (try sequence.redirect(exec, unit.id) != null) continue;
-            try sequence.addModifiers(exec, modifiers);
+            try sequence.addModifiers(exec, modifiers, unit.id);
             return unit.id;
         }
     }

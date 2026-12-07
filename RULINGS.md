@@ -317,3 +317,23 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   enemy it does not declare, the first Charge's target included unless declared again. It makes
   no IMPACT. Lightning Dash itself must name a different Enemy Unit than the first Charge's
   targets (the P5 batch checks it; the engine does not). (since v2026_12)
+- R-135: Is every Unit a Close Combat Attack is split between a target of it, for abilities? →
+  Yes: each is declared and resolved against in its own right. Reaction Windows are asked target
+  by target, the primary first, under the one Reaction per Activation; INSTANT is judged against
+  each. (since v2026_12)
+- R-136: Which Units does Broodmother reach, and when is their Size read? → The Friendly Units on
+  the battlefield when it is used, until the End of the Round. Size is read at each roll, so a
+  Unit that changes Size changes what it gets. (since v2026_12)
+- R-137: Do Summoned Units count against a wipeout (8.9.3) in the final Round? → Yes, on the
+  battlefield or in Reserves: a wipeout is not the Final Score, which alone leaves them out
+  (9.1.9), so they give no VP as Units still in Reserves. (since v2026_12)
+- R-138: Does Restoration need Line of Sight to the debuffed Unit? → Yes, as R-128 reads Life
+  Support: the friendly Unit Within range is the subject of the range and visibility check. (since
+  v2026_12)
+- R-146: What is "the first Ranged Attack" targeting a Unit this Round (Lurking)? → Every Batch of
+  the attack of the first Unit to resolve a Ranged Attack on it in the Assault Phase, counted
+  whether or not it had Stationary Status then. (since v2026_12)
+- R-147: Who gets Speed on Creep, which names the "active" Unit? → A Friendly Zerg Unit ON CREEP,
+  except while another Unit is taking its turn. (since v2026_12)
+- R-148: Whose Creep Tumor tokens does Living Glob of Tissue cover? → Those of the player holding
+  the Creep Card that prints it, from when each is set. (since v2026_12)

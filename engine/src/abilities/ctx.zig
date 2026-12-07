@@ -84,6 +84,9 @@ pub const Ctx = struct {
     /// An Effect of the same source on the Unit is replaced (R-047), and a Status it granted
     /// goes with it. A Status grant gives the Status; a DEBUFF is a `debuff_received` Trigger.
     pub fn addEffect(ctx: *Ctx, unit: ids.UnitId, added: effect.Effect) Exec.Error!void {
+        if (added.kind == .status_grant) {
+            if (ctx.statusRefused(unit, added.kind.status_grant)) return;
+        }
         // A Status held before its first grant is recorded as held besides it.
         if (added.kind == .status_grant) {
             const status = added.kind.status_grant;
@@ -112,6 +115,7 @@ pub const Ctx = struct {
 
     /// Gaining BURROWED also gains HIDDEN (Part 11).
     pub fn addStatus(ctx: *Ctx, unit: ids.UnitId, status: effect.StatusKind) Exec.Error!void {
+        if (ctx.statusRefused(unit, status)) return;
         const had = ctx.reader.hasStatus(unit, status);
         try ctx.gainStatus(unit, status);
         if (status == .burrowed and !had) try ctx.gainStatus(unit, .hidden);
@@ -167,10 +171,8 @@ pub const Ctx = struct {
         try sequence.reducePendingDamage(ctx.exec, amount);
     }
 
-    /// To the attack waiting on this Reaction; nothing when none has yet to roll.
     pub fn addAttackDice(ctx: *Ctx, amount: i8) Exec.Error!void {
-        if (ctx.waitingStage() != .hit) return;
-        try sequence.addAttackDice(ctx.exec, amount);
+        return attack_hooks.addAttackDice(ctx, amount);
     }
 
     /// Queued: runs after `resolve` returns, in call order, with no roll to hit. Nothing
@@ -227,7 +229,10 @@ pub const Ctx = struct {
     /// written ability places one; one that does must refuse in its `check` at `tokens_max`.
     pub fn addToken(ctx: *Ctx, token: Token) Exec.Error!void {
         if (ctx.exec.view().tokens.len >= token_file.tokens_max) return;
-        try ctx.exec.emit(.{ .token_added = token });
+        // R-148
+        var placed = tokens_file.underCardRules(ctx.exec.view(), token);
+        placed.ability = ctx.ability;
+        try ctx.exec.emit(.{ .token_added = placed });
     }
 
     pub fn removeToken(ctx: *Ctx, id: u16) Exec.Error!void {
@@ -402,9 +407,15 @@ pub const Ctx = struct {
         return null;
     }
 
-    /// A Status a grant alone holds is, once gained again, held besides it.
+    /// R-111: a Biological Structure silently gains no BURROWED.
+    fn statusRefused(ctx: *const Ctx, unit: ids.UnitId, status: effect.StatusKind) bool {
+        return status == .burrowed and reserves_file.isBiologicalStructure(&ctx.reader, unit);
+    }
+
+    /// Gained while a grant is on the Unit, even one whose Status was lost (R-109), it is held
+    /// besides the grant.
     fn gainStatus(ctx: *Ctx, unit: ids.UnitId, status: effect.StatusKind) Exec.Error!void {
-        if (!ctx.reader.hasStatus(unit, status)) return ctx.setStatus(unit, status, true);
+        if (!ctx.reader.hasStatus(unit, status)) try ctx.setStatus(unit, status, true);
         if (expiry.granted(ctx.exec, unit, status)) try ctx.keepStatus(unit, status);
     }
 

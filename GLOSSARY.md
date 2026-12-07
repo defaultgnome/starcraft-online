@@ -286,7 +286,8 @@ _Avoid_: overlap, push
 
 **Supply**:
 A Unit's Current Supply Value, by its remaining Model count. Dropping it scores the enemy VP.
-Zig: `SupplyBracket`.
+Zig: `SupplyBracket`. Its objective Supply is what it counts as to contest Mission Markers and
+complete objectives, bonuses added before any floor; Zig: `supply.objectiveSupply`.
 _Avoid_: points (Minerals are the army cost), pop
 
 **Minerals**:
@@ -388,6 +389,11 @@ _Avoid_: modifier (one kind of Effect), aura (that is an ability's reach, below)
 A passive or Effect that changes Units other than its own while they are near. Zig:
 `Ability.aura`.
 _Avoid_: field, zone
+
+**Detection**:
+Taking HIDDEN from an enemy Unit while it is near a source, checked as Actions start and end,
+as abilities end and at Round start. Zig: `Question.detection`, `statuses.revealDetected`.
+_Avoid_: reveal (that shows a Reserves Unit)
 
 **Token**:
 A marker an ability sets on the Battlefield. Zig: `Token`, `Token.Kind`: Faction Indicator, Creep
