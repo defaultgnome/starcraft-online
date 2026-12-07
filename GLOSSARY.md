@@ -183,6 +183,16 @@ _Avoid_: formation, cohesion
 A Model of a Unit other than the Leading Model, set (not moved) after it. Zig: `placeFollowers`.
 _Avoid_: trailing model, escort
 
+**Base-to-Base contact**:
+Two Bases touching, with a gap of at most 0.02" (R-024). A Charge and Close Ranks set Models in it
+where they can. Zig: `inBaseContact`.
+_Avoid_: touching, b2b
+
+**Pinned**:
+A Model already in Base-to-Base contact when Close Ranks starts, which is not moved. Zig:
+`CloseRanks.pinned`.
+_Avoid_: locked, stuck
+
 **Coherency Link**:
 A chain of straight lines, Model to Model within a Unit, joining a Model to the Leading Model;
 terrain, other Units' Models and gaps the Leading Model could not pass break it. Zig:

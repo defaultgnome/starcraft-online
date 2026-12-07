@@ -186,7 +186,7 @@ fn placeAlong(
 ) !followers.Placement {
     const arena = built.arena.allocator();
     const obstacles = try built.obstacles(mover, &.{});
-    const found = try followers.placeFollowers(arena, &obstacles, rule, 0, path);
+    const found = try followers.placeFollowers(arena, &obstacles, rule, .keep_shape, 0, path);
     const to = path[path.len - 1];
     const leader: geometry.Circle = .{ .centre = to, .radius = mover.radius };
     for (found.spots, 0..) |spot, index| {
@@ -402,4 +402,253 @@ test "8.5.3 a follower links through an enemy the Leading Model engages once Gra
     defer built.deinit();
     const found = try place(&built, marine, .{ .charge = &.{2} }, at(1000, 1000));
     try expectEqual(at(1236, 1000), found.spots[0].at.?);
+}
+
+/// Places Unit 1 for a goal, its Leading Model going straight to `to`; Unit 2 may be engaged.
+fn placeFor(built: *Built, mover: Mover, goal: followers.Goal, to: Point) !followers.Placement {
+    const arena = built.arena.allocator();
+    const obstacles = try built.obstacles(mover, &.{});
+    const path = [_]Point{ built.board.bodies[0].circle.centre, to };
+    const rule: rules.EndRule = .{ .charge = &.{2} };
+    return followers.placeFollowers(arena, &obstacles, rule, goal, 0, &path);
+}
+
+fn baseAt(centre: Point, mover: Mover) geometry.Circle {
+    return .{ .centre = centre, .radius = mover.radius };
+}
+
+/// Whether a Base at `centre` touches an enemy Model, and whether it is within 1 inch of one.
+fn touches(board: *const geometry.Board, mover: Mover, centre: Point) struct { bool, bool } {
+    var contact = false;
+    var near = false;
+    for (board.bodies) |body| {
+        if (body.owner == mover.owner) continue;
+        contact = contact or geometry.inBaseContact(baseAt(centre, mover), body.circle);
+        near = near or geometry.circlesWithin(baseAt(centre, mover), body.circle, 100);
+    }
+    return .{ contact, near };
+}
+
+/// `count` Models of Unit 1 in a line at y 1700.
+fn zerglings(s: *Scenario, count: usize) void {
+    for (0..count) |index| {
+        const x = 1000 + 110 * @as(i32, @intCast(index));
+        _ = s.model(1, 0, x, 1700, 25, 1, false);
+    }
+}
+
+test "8.7.7 charging followers take Base-to-Base contact with the targets" {
+    var s = Scenario.init(5400, 3600);
+    zerglings(&s, 3);
+    for ([_]i32{ 1000, 1130, 1260 }) |x| _ = s.model(2, 1, x, 1000, 32, 2, false);
+    var built = Built.init(&s);
+    defer built.deinit();
+    const found = try placeFor(&built, zergling, .{ .charge = &.{2} }, at(1130, 1113));
+    try expect(found.inCoherency());
+    for (found.spots) |spot| {
+        const contact, _ = touches(&built.board, zergling, spot.at.?);
+        try expect(contact);
+    }
+}
+
+test "8.7.7 followers with no room for contact end within 1 inch of the targets" {
+    var s = Scenario.init(5400, 3600);
+    zerglings(&s, 10);
+    _ = s.model(2, 1, 1000, 1000, 32, 2, false);
+    var built = Built.init(&s);
+    defer built.deinit();
+    const found = try placeFor(&built, zergling, .{ .charge = &.{2} }, at(1000, 1112));
+    try expect(found.inCoherency());
+    var in_contact: u32 = 0;
+    for (found.spots) |spot| {
+        const contact, const near = touches(&built.board, zergling, spot.at.?);
+        in_contact += @intFromBool(contact);
+        try expect(near);
+    }
+    // Seven 25 mm Bases fit round a 32 mm one, the Leading Model's among them.
+    try expect(in_contact >= 5);
+    try expect(in_contact <= 6);
+}
+
+/// Walls round three sides of an enemy at (1000, 1000), with a Unit of two below it.
+fn pocket(s: *Scenario) void {
+    zerglings(s, 2);
+    _ = s.model(2, 1, 1000, 1000, 32, 2, false);
+    _ = s.rectangle(.wall, 2, 900, 800, 936, 1150);
+    _ = s.rectangle(.wall, 2, 1064, 800, 1100, 1150);
+    _ = s.rectangle(.wall, 2, 936, 900, 1064, 936);
+}
+
+test "8.7.7 a follower walled off from the targets stays close to the Leading Model" {
+    var s = Scenario.init(5400, 3600);
+    pocket(&s);
+    var built = Built.init(&s);
+    defer built.deinit();
+    const found = try placeFor(&built, zergling, .{ .charge = &.{2} }, at(1000, 1200));
+    const centre = found.spots[0].at.?;
+    var there = built.board.bodies[1];
+    there.circle.centre = centre;
+    try expect(!geometry.engagement.modelsEngaged(&built.board, there, built.board.bodies[2]));
+    try expect(found.inCoherency());
+    const leader = baseAt(at(1000, 1200), zergling);
+    try expect(geometry.circlesWithin(baseAt(centre, zergling), leader, 25));
+}
+
+test "8.8.1 Close Ranks leaves a pinned Model and puts the others in contact" {
+    var s = Scenario.init(5400, 3600);
+    _ = s.model(1, 0, 1000, 1300, 32, 2, false);
+    // In Base-to-Base contact with the second enemy.
+    _ = s.model(1, 0, 1130, 1126, 32, 2, false);
+    _ = s.model(1, 0, 1000, 1450, 32, 2, false);
+    _ = s.model(2, 1, 1000, 1000, 32, 2, false);
+    _ = s.model(2, 1, 1130, 1000, 32, 2, false);
+    var built = Built.init(&s);
+    defer built.deinit();
+    const goal: followers.Goal = .{ .close_ranks = .{ .engaged = &.{2}, .pinned = &.{1} } };
+    const found = try placeFor(&built, marine, goal, at(1000, 1126));
+    try expectEqual(at(1130, 1126), found.spots[0].at.?);
+    const contact, _ = touches(&built.board, marine, found.spots[1].at.?);
+    try expect(contact);
+    try expect(found.inCoherency());
+}
+
+test "8.8.1 Close Ranks falls back to contact with a fighting friend" {
+    var s = Scenario.init(5400, 3600);
+    pocket(&s);
+    var built = Built.init(&s);
+    defer built.deinit();
+    const goal: followers.Goal = .{ .close_ranks = .{ .engaged = &.{2}, .pinned = &.{} } };
+    const found = try placeFor(&built, zergling, goal, at(1000, 1112));
+    const base = baseAt(found.spots[0].at.?, zergling);
+    try expect(geometry.inBaseContact(base, baseAt(at(1000, 1112), zergling)));
+}
+
+/// A Marine at (1000, 1000) charging Unit 2.
+fn chargeFrom(built: *Built, distance: u32, prefer: Point) !?geometry.paths.Path {
+    const arena = built.arena.allocator();
+    const obstacles = try built.obstacles(marine, &.{});
+    const start = at(1000, 1000);
+    const find = geometry.charge_end.findChargeEnd;
+    return find(arena, &obstacles, start, distance, &.{2}, prefer);
+}
+
+test "R-050 a Charge succeeds at exactly the distance needed, and not below" {
+    var s = Scenario.init(5400, 3600);
+    _ = s.model(1, 0, 1000, 1000, 32, 2, false);
+    _ = s.model(2, 1, 1926, 1000, 32, 2, false);
+    var built = Built.init(&s);
+    defer built.deinit();
+    const found = (try chargeFrom(&built, 700, at(1926, 1000))).?;
+    try expectEqual(at(1700, 1000), found.points[found.points.len - 1]);
+    try expectEqual(700, found.length);
+    try expectEqual(null, try chargeFrom(&built, 699, at(1926, 1000)));
+}
+
+test "R-050 the engine's Charge end is on the nominated model's side" {
+    var s = Scenario.init(5400, 3600);
+    _ = s.model(1, 0, 1000, 1000, 32, 2, false);
+    _ = s.model(2, 1, 1500, 700, 32, 2, false);
+    _ = s.model(2, 1, 1500, 1300, 32, 2, false);
+    var built = Built.init(&s);
+    defer built.deinit();
+    const upper = (try chargeFrom(&built, 900, at(1500, 700))).?;
+    try expect(upper.points[upper.points.len - 1].y < 1000);
+    const lower = (try chargeFrom(&built, 900, at(1500, 1300))).?;
+    try expect(lower.points[lower.points.len - 1].y > 1000);
+}
+
+test "R-037 R-050 the Charge path goes round a wall and is measured along it" {
+    var s = Scenario.init(5400, 3600);
+    _ = s.model(1, 0, 1000, 1000, 32, 2, false);
+    _ = s.model(2, 1, 1600, 1000, 32, 2, false);
+    _ = s.rectangle(.wall, 2, 1250, 800, 1300, 1200);
+    var built = Built.init(&s);
+    defer built.deinit();
+    // 374 in a straight line, but the way round the wall is longer.
+    try expectEqual(null, try chargeFrom(&built, 450, at(1600, 1000)));
+    const found = (try chargeFrom(&built, 900, at(1600, 1000))).?;
+    try expect(found.points.len > 2);
+    const obstacles = try built.obstacles(marine, &.{});
+    try expect(rules.chargeEndpointLegal(&obstacles, found.points, &.{2}));
+}
+
+test "8.8.1 Close Ranks does not Disengage the Unit from any enemy" {
+    var s = Scenario.init(5400, 3600);
+    _ = s.model(1, 0, 1000, 1200, 32, 2, false);
+    _ = s.model(1, 0, 1180, 1300, 32, 2, false);
+    _ = s.model(2, 1, 1000, 1000, 32, 2, false);
+    _ = s.model(3, 1, 1360, 1300, 32, 2, false);
+    var built = Built.init(&s);
+    defer built.deinit();
+    const arena = built.arena.allocator();
+    const obstacles = try built.obstacles(marine, &.{});
+    const goal: followers.Goal = .{ .close_ranks = .{ .engaged = &.{ 2, 3 }, .pinned = &.{} } };
+    const rule: rules.EndRule = .{ .charge = &.{ 2, 3 } };
+    const path = [_]Point{ at(1000, 1200), at(1000, 1126) };
+    const found = try followers.placeFollowers(arena, &obstacles, rule, goal, 0, &path);
+    var there = built.board.bodies[1];
+    there.circle.centre = found.spots[0].at.?;
+    try expect(geometry.engagement.modelsEngaged(&built.board, there, built.board.bodies[3]));
+    try expect(found.engagement_kept);
+}
+
+test "8.8.1 a Close Ranks that cannot stay Engaged says so" {
+    var s = Scenario.init(5400, 3600);
+    _ = s.model(1, 0, 1000, 1200, 32, 2, false);
+    _ = s.model(1, 0, 1130, 1200, 32, 2, false);
+    _ = s.model(2, 1, 1000, 1000, 32, 2, false);
+    _ = s.model(3, 1, 3000, 3000, 32, 2, false);
+    var built = Built.init(&s);
+    defer built.deinit();
+    const arena = built.arena.allocator();
+    const obstacles = try built.obstacles(marine, &.{});
+    const goal: followers.Goal = .{ .close_ranks = .{ .engaged = &.{ 2, 3 }, .pinned = &.{} } };
+    const rule: rules.EndRule = .{ .charge = &.{ 2, 3 } };
+    const path = [_]Point{ at(1000, 1200), at(1000, 1126) };
+    const found = try followers.placeFollowers(arena, &obstacles, rule, goal, 0, &path);
+    try expect(!found.engagement_kept);
+}
+
+test "8.7.7 five followers close the ring round one target" {
+    var s = Scenario.init(5400, 3600);
+    marines(&s, 6, 700, 1500);
+    _ = s.model(2, 1, 1000, 1000, 32, 2, false);
+    var built = Built.init(&s);
+    defer built.deinit();
+    const found = try placeFor(&built, marine, .{ .charge = &.{2} }, at(1000, 1127));
+    for (found.spots) |spot| {
+        const contact, _ = touches(&built.board, marine, spot.at.?);
+        try expect(contact);
+    }
+}
+
+test "8.7.7 the engine's Charge end is in Base-to-Base contact when it can be" {
+    var s = Scenario.init(5400, 3600);
+    _ = s.model(1, 0, 1000, 1000, 32, 2, false);
+    _ = s.model(2, 1, 1910, 1000, 32, 2, false);
+    var built = Built.init(&s);
+    defer built.deinit();
+    const found = (try chargeFrom(&built, 900, at(1910, 1000))).?;
+    try expectEqual(at(1783, 1000), found.points[found.points.len - 1]);
+}
+
+test "8.8.1 Close Ranks keeps the one follower where it holds both enemies" {
+    var s = Scenario.init(5400, 3600);
+    _ = s.model(1, 0, 1000, 1300, 32, 2, false);
+    _ = s.model(1, 0, 1000, 1000, 32, 2, false);
+    _ = s.model(2, 1, 800, 1000, 32, 2, false);
+    _ = s.model(3, 1, 1200, 1000, 32, 2, false);
+    var built = Built.init(&s);
+    defer built.deinit();
+    const arena = built.arena.allocator();
+    const obstacles = try built.obstacles(marine, &.{});
+    const goal: followers.Goal = .{ .close_ranks = .{ .engaged = &.{ 2, 3 }, .pinned = &.{} } };
+    const rule: rules.EndRule = .{ .charge = &.{ 2, 3 } };
+    const path = [_]Point{ at(1000, 1300), at(1000, 1200) };
+    const found = try followers.placeFollowers(arena, &obstacles, rule, goal, 0, &path);
+    try expect(found.engagement_kept);
+    var there = built.board.bodies[1];
+    there.circle.centre = found.spots[0].at.?;
+    try expect(geometry.engagement.modelsEngaged(&built.board, there, built.board.bodies[2]));
+    try expect(geometry.engagement.modelsEngaged(&built.board, there, built.board.bodies[3]));
 }

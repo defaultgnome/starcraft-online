@@ -3,6 +3,8 @@
 //! nearest that offset and Wholly Within the Coherency distance, else the one nearest the Leading
 //! Model, however far (rules 4.4). A spot is legal when the Model may end there, touches no other
 //! and can trace a Coherency Link. A Deploy sets every Model In Coherency or is refused.
+//! A Charge and Close Ranks instead fill their priority spots first (rules 8.7.7, 8.8.1), unless
+//! that would leave more Models out of Coherency.
 
 const std = @import("std");
 const assert = std.debug.assert;
@@ -10,6 +12,7 @@ const Allocator = std.mem.Allocator;
 const ids = @import("../ids.zig");
 const board_types = @import("board.zig");
 const coherency = @import("coherency.zig");
+const contact_spots = @import("contact_spots.zig");
 const engagement = @import("engagement.zig");
 const int_math = @import("int_math.zig");
 const limits = @import("limits.zig");
@@ -29,10 +32,27 @@ const search_step_hundredths: i32 = 25;
 const follower_count_max = limits.unit_model_count_max - 1;
 /// Marks a spot that can take no Model for the rest of an attempt.
 const spot_dead = std.math.maxInt(u8);
-
 pub const PlaceError = Allocator.Error || error{
     /// Not every Model of a Deploying Unit can be set In Coherency here (rules 8.5.5).
     DeployRefused,
+};
+
+/// What the followers are set to achieve.
+pub const Goal = union(enum) {
+    keep_shape,
+    /// The declared targets: Base-to-Base with them, else within Engagement Range of them, else
+    /// close to the Leading Model (rules 8.7.7).
+    charge: []const ids.UnitId,
+    /// Base-to-Base with the enemy, else with a fighting Model of the Unit (rules 8.8.1). The
+    /// `EndRule` is then `.charge` with the same Units as `engaged`.
+    close_ranks: CloseRanks,
+};
+
+pub const CloseRanks = struct {
+    /// The enemy Units the Unit is Engaged with.
+    engaged: []const ids.UnitId,
+    /// Followers already in Base-to-Base contact, which are not moved.
+    pinned: []const ids.ModelIndex,
 };
 
 pub const Spot = struct {
@@ -46,6 +66,8 @@ pub const Spot = struct {
 pub const Placement = struct {
     /// The followers, by model index.
     spots: []const Spot,
+    /// False when a Close Ranks would Disengage the Unit from an enemy: the caller refuses it.
+    engagement_kept: bool = true,
 
     /// Every Model of the Unit is set and In Coherency.
     pub fn inCoherency(placement: Placement) bool {
@@ -65,6 +87,7 @@ const Follower = struct {
 };
 
 const Order = struct {
+    priority: bool = false,
     keep_offsets: bool,
     farthest_first: bool,
 };
@@ -75,6 +98,9 @@ const orders = [_]Order{
     .{ .keep_offsets = true, .farthest_first = true },
     .{ .keep_offsets = false, .farthest_first = false },
 };
+
+/// A Charge or Close Ranks tries its priorities before `orders`.
+const priority_order: Order = .{ .priority = true, .keep_offsets = false, .farthest_first = false };
 
 /// What every attempt shares.
 const Search = struct {
@@ -87,6 +113,15 @@ const Search = struct {
     screen: screen_types.LinkScreen,
     rule: movement_rules.EndRule,
     leader: Circle,
+    goal: Goal,
+    /// The board once the Leading Model has moved: Engagement is judged on it.
+    after: board_types.Board,
+    /// Where pinned Models stand, by follower order.
+    pinned: []const Circle = &.{},
+    /// Spots in contact with an enemy the goal names, nearest the Leading Model first.
+    contacts: []const Point = &.{},
+    /// Spots within Engagement Range of an enemy the goal names, nearest the Leading Model first.
+    in_reach: []const Point = &.{},
     /// Offsets of the spots around a follower's target, nearest first.
     near: []const Point,
     /// Offsets from the Leading Model of every spot on the battlefield, nearest first; built when
@@ -104,6 +139,10 @@ const Attempt = struct {
     set_count: usize = 0,
     /// By follower.
     spots: [follower_count_max]?Point = @splat(null),
+    /// By follower: pinned Models no link has reached yet.
+    unlinked: [follower_count_max]bool = @splat(false),
+    /// Enemy Units a Close Ranks could keep no Model Engaged with.
+    disengaged_count: u32 = 0,
 };
 
 /// `obstacles` are the Leading Model's, as its path was checked; `rule` is the Action's. `leader`
@@ -115,40 +154,182 @@ pub fn placeFollowers(
     arena: Allocator,
     obstacles: *const Obstacles,
     rule: movement_rules.EndRule,
+    goal: Goal,
     leader: ids.ModelIndex,
     leader_path: []const Point,
 ) PlaceError!Placement {
-    const mover = obstacles.mover;
-    const from = findModel(obstacles.board, mover.unit, leader);
+    assertGoal(rule, goal, leader);
+    const from = findModel(obstacles.board, obstacles.mover.unit, leader);
     assert(std.meta.eql(leader_path[0], from.circle.centre));
     const leader_to = leader_path[leader_path.len - 1];
     var followers: [follower_count_max]Follower = undefined;
     const count = gatherFollowers(obstacles, from, leader_to, &followers);
+    var search = try buildSearch(arena, obstacles, rule, goal, from, leader_path);
+    try prepareGoal(&search, followers[0..count]);
+    var best: Attempt = .{};
+    var best_cost: u32 = std.math.maxInt(u32);
+    if (goal != .keep_shape) {
+        best = try runAttempt(&search, followers[0..count], priority_order);
+        best_cost = attemptCost(&search, &best, count);
+    }
+    for (orders) |order| {
+        if (best_cost == 0) break;
+        const attempt = try runAttempt(&search, followers[0..count], order);
+        const cost = attemptCost(&search, &attempt, count);
+        if (cost < best_cost) {
+            best = attempt;
+            best_cost = cost;
+        }
+    }
+    if (rule == .deploy and best_cost > 0) return error.DeployRefused;
+    return placementOf(arena, &search, followers[0..count], &best);
+}
+
+fn assertGoal(rule: movement_rules.EndRule, goal: Goal, leader: ids.ModelIndex) void {
+    switch (goal) {
+        .keep_shape => {},
+        .charge => |targets| {
+            assert(rule == .charge);
+            assert(targets.len > 0);
+        },
+        .close_ranks => |close| {
+            assert(rule == .charge);
+            assert(close.engaged.len > 0);
+            // The Leading Model moves: it is never pinned.
+            assert(std.mem.findScalar(ids.ModelIndex, close.pinned, leader) == null);
+        },
+    }
+}
+
+fn buildSearch(
+    arena: Allocator,
+    obstacles: *const Obstacles,
+    rule: movement_rules.EndRule,
+    goal: Goal,
+    from: Body,
+    leader_path: []const Point,
+) Allocator.Error!Search {
+    const mover = obstacles.mover;
+    const leader_to = leader_path[leader_path.len - 1];
     const after = movement_rules.boardAfterPath(obstacles.board, mover, leader_path);
-    const engaged = try engagedAt(arena, &after, from, leader_to);
-    const links: Obstacles = try .build(arena, obstacles.board, mover, engaged);
-    var search: Search = .{
+    // Close Ranks links through every enemy the Unit is Engaged with, not only the leader's.
+    const through = switch (goal) {
+        .close_ranks => |close| close.engaged,
+        .keep_shape, .charge => try engagedAt(arena, &after, from, leader_to),
+    };
+    const links: Obstacles = try .build(arena, obstacles.board, mover, through);
+    return .{
         .arena = arena,
         .ends = obstacles,
         .links = links,
         .screen = try .build(arena, &links, leader_to),
         .rule = rule,
         .leader = .{ .centre = leader_to, .radius = mover.radius },
+        .goal = goal,
+        .after = after,
         .near = try offsetsNear(arena, limits.coherency_distance),
     };
-    var best: Attempt = .{};
-    var best_cost: u32 = std.math.maxInt(u32);
-    for (orders) |order| {
-        const attempt = try runAttempt(&search, followers[0..count], order);
-        const cost = attemptCost(&search, attempt.spots[0..count]);
-        if (cost < best_cost) {
-            best = attempt;
-            best_cost = cost;
-        }
-        if (best_cost == 0) break;
+}
+
+/// Finds what no attempt changes: the pinned Models and the priority spots.
+fn prepareGoal(search: *Search, followers: []const Follower) Allocator.Error!void {
+    switch (search.goal) {
+        .keep_shape => {},
+        .charge => |targets| {
+            search.contacts = try contactSpots(search, targets);
+            search.in_reach = try engagedSpots(search, targets);
+        },
+        .close_ranks => |close| {
+            // Pinned first: contact spots must keep clear of them.
+            search.pinned = try pinnedBases(search, followers);
+            assert(search.pinned.len == close.pinned.len);
+            search.contacts = try contactSpots(search, close.engaged);
+            search.in_reach = try engagedSpots(search, close.engaged);
+        },
     }
-    if (rule == .deploy and best_cost > 0) return error.DeployRefused;
-    return placementOf(arena, &search, followers[0..count], best.spots[0..count]);
+}
+
+fn pinnedBases(search: *const Search, followers: []const Follower) Allocator.Error![]const Circle {
+    var found: std.ArrayList(Circle) = .empty;
+    for (followers) |follower| {
+        if (!isPinned(search, follower.model)) continue;
+        const body = findModel(search.ends.board, search.ends.mover.unit, follower.model);
+        try found.append(search.arena, body.circle);
+    }
+    return found.items;
+}
+
+fn isPinned(search: *const Search, model: ids.ModelIndex) bool {
+    return switch (search.goal) {
+        .close_ranks => |close| std.mem.findScalar(ids.ModelIndex, close.pinned, model) != null,
+        .keep_shape, .charge => false,
+    };
+}
+
+/// Where a Model may be set In Coherency range, touching a Model of `units` and Engaged with it.
+fn contactSpots(search: *const Search, units: []const ids.UnitId) Allocator.Error![]const Point {
+    var found: std.ArrayList(Point) = .empty;
+    for (search.ends.board.bodies) |body| {
+        if (std.mem.findScalar(ids.UnitId, units, body.unit) == null) continue;
+        for (0..contact_spots.direction_count) |index| {
+            const centre = contact_spots.touching(
+                body.circle,
+                search.leader.radius,
+                @intCast(index),
+            );
+            const base: Circle = .{ .centre = centre, .radius = search.leader.radius };
+            if (!onBattlefield(search, centre) or !inRange(search, centre)) continue;
+            if (!shapes.inBaseContact(base, body.circle)) continue;
+            if (!engages(search, centre, body) or !mayEnd(search, centre)) continue;
+            try found.append(search.arena, centre);
+        }
+    }
+    std.mem.sort(Point, found.items, search.leader.centre, nearerTo);
+    return found.items;
+}
+
+/// The grid's spots In Coherency range and Engaged with a Model of `units`.
+fn engagedSpots(search: *const Search, units: []const ids.UnitId) Allocator.Error![]const Point {
+    var found: std.ArrayList(Point) = .empty;
+    const middle = search.leader.centre;
+    for (search.near) |offset| {
+        const centre: Point = .{ .x = middle.x + offset.x, .y = middle.y + offset.y };
+        if (!onBattlefield(search, centre) or !inRange(search, centre)) continue;
+        if (!engagesAny(search, centre, units) or !mayEnd(search, centre)) continue;
+        try found.append(search.arena, centre);
+    }
+    return found.items;
+}
+
+fn engagesAny(search: *const Search, centre: Point, units: []const ids.UnitId) bool {
+    for (search.after.bodies) |body| {
+        if (std.mem.findScalar(ids.UnitId, units, body.unit) == null) continue;
+        if (engages(search, centre, body)) return true;
+    }
+    return false;
+}
+
+/// A Model of the mover's Unit at `centre` would be Engaged with `enemy`.
+fn engages(search: *const Search, centre: Point, enemy: Body) bool {
+    const mover = search.ends.mover;
+    const there: Body = .{
+        .unit = mover.unit,
+        .owner = mover.owner,
+        // Engagement does not ask which Model.
+        .model = 0,
+        .circle = .{ .centre = centre, .radius = mover.radius },
+        .size = mover.size,
+        .flying = mover.flying,
+    };
+    return engagement.modelsEngaged(&search.after, there, enemy);
+}
+
+fn nearerTo(middle: Point, a: Point, b: Point) bool {
+    const first = int_math.distanceSquared(middle, a);
+    const second = int_math.distanceSquared(middle, b);
+    if (first != second) return first < second;
+    if (a.y != b.y) return a.y < b.y;
+    return a.x < b.x;
 }
 
 fn findModel(board: *const board_types.Board, unit: ids.UnitId, model: ids.ModelIndex) Body {
@@ -215,6 +396,9 @@ fn runAttempt(search: *Search, followers: []const Follower, order: Order) Alloca
     var attempt: Attempt = .{};
     attempt.set[0] = search.leader;
     attempt.set_count = 1;
+    setPinned(search, &attempt, followers);
+    holdEngagement(search, &attempt, followers);
+    if (order.priority) setByPriority(search, &attempt, followers.len);
     if (order.keep_offsets) keepOffsets(search, &attempt, followers, order);
     @memset(search.wide_tried, 0);
     // A Model left over may link through one set after it, so go round while any gets a spot.
@@ -223,13 +407,225 @@ fn runAttempt(search: *Search, followers: []const Follower, order: Order) Alloca
         for (0..followers.len) |turn| {
             const index = indexInOrder(order, turn, followers.len);
             if (attempt.spots[index] != null) continue;
-            const spot = nearTarget(search, &attempt, followers[index].target) orelse
-                try nearLeader(search, &attempt);
-            if (spot) |centre| setAt(search, &attempt, index, centre);
+            // A priority attempt has no shape to keep: close to the Leading Model comes next.
+            const kept = if (order.priority)
+                null
+            else
+                nearTarget(search, &attempt, followers[index].target);
+            const spot = kept orelse try nearLeader(search, &attempt);
+            if (spot) |centre| setAt(search, &attempt, followers.len, index, centre);
         }
         if (attempt.set_count == before) break;
     }
     return attempt;
+}
+
+/// Pinned Models stay where they are, and carry links once one reaches them.
+fn setPinned(search: *const Search, attempt: *Attempt, followers: []const Follower) void {
+    var next: usize = 0;
+    for (followers, 0..) |follower, index| {
+        if (!isPinned(search, follower.model)) continue;
+        attempt.spots[index] = search.pinned[next].centre;
+        attempt.unlinked[index] = true;
+        next += 1;
+    }
+    linkPinned(search, attempt, followers.len);
+}
+
+fn linkPinned(search: *const Search, attempt: *Attempt, count: usize) void {
+    for (0..count) |_| {
+        const before = attempt.set_count;
+        for (attempt.spots[0..count], attempt.unlinked[0..count]) |spot, *unlinked| {
+            if (!unlinked.*) continue;
+            if (!isLinked(search, attempt.set[0..attempt.set_count], spot.?)) continue;
+            unlinked.* = false;
+            attempt.set[attempt.set_count] = .{ .centre = spot.?, .radius = search.leader.radius };
+            attempt.set_count += 1;
+        }
+        if (attempt.set_count == before) break;
+    }
+}
+
+/// A position that keeps the Unit Engaged, and the follower that takes it.
+const Hold = struct {
+    index: usize,
+    centre: Point,
+    /// The enemy Units it holds that nothing held before.
+    held_count: u32 = 0,
+};
+
+/// Close Ranks may not Disengage (rules 8.8.1): while an enemy Unit has no Model Engaged with it,
+/// a follower takes the position that holds the most such Units, before any other is set.
+fn holdEngagement(search: *const Search, attempt: *Attempt, followers: []const Follower) void {
+    const engaged = switch (search.goal) {
+        .close_ranks => |close| close.engaged,
+        .keep_shape, .charge => return,
+    };
+    // Each turn holds at least one more Unit.
+    for (0..engaged.len) |_| {
+        const hold = bestHold(search, attempt, followers, engaged) orelse break;
+        setAt(search, attempt, followers.len, hold.index, hold.centre);
+    }
+    for (engaged) |*unit| {
+        if (!isHeld(search, attempt, followers.len, unit[0..1])) attempt.disengaged_count += 1;
+    }
+}
+
+/// Of equals, a contact spot comes before one in Engagement Range, and that before staying put.
+fn bestHold(
+    search: *const Search,
+    attempt: *const Attempt,
+    followers: []const Follower,
+    engaged: []const ids.UnitId,
+) ?Hold {
+    const free = firstUnset(attempt.spots[0..followers.len]) orelse return null;
+    var best: Hold = .{ .index = free, .centre = search.leader.centre };
+    for (engaged) |*unit| {
+        if (isHeld(search, attempt, followers.len, unit[0..1])) continue;
+        const centre = firstContact(search, attempt, unit[0..1]) orelse continue;
+        const count = newlyHeld(search, attempt, followers.len, engaged, centre);
+        if (count > best.held_count) {
+            best = .{ .index = free, .centre = centre, .held_count = count };
+        }
+    }
+    for ([_][]const Point{ search.contacts, search.in_reach }) |spots| {
+        for (spots) |centre| {
+            const count = newlyHeld(search, attempt, followers.len, engaged, centre);
+            if (count <= best.held_count or !takes(search, attempt, centre)) continue;
+            best = .{ .index = free, .centre = centre, .held_count = count };
+        }
+    }
+    // A follower may stay where it stands, even beyond the Coherency distance.
+    const set = attempt.set[0..attempt.set_count];
+    for (followers, 0..) |follower, index| {
+        if (attempt.spots[index] != null) continue;
+        const body = findModel(search.ends.board, search.ends.mover.unit, follower.model);
+        const centre = body.circle.centre;
+        const count = newlyHeld(search, attempt, followers.len, engaged, centre);
+        if (count <= best.held_count or !mayEnd(search, centre)) continue;
+        if (!isFree(search, set, centre) or !isLinked(search, set, centre)) continue;
+        best = .{ .index = index, .centre = centre, .held_count = count };
+    }
+    return if (best.held_count == 0) null else best;
+}
+
+fn newlyHeld(
+    search: *const Search,
+    attempt: *const Attempt,
+    count: usize,
+    engaged: []const ids.UnitId,
+    centre: Point,
+) u32 {
+    var held: u32 = 0;
+    for (engaged) |*unit| {
+        if (!engagesAny(search, centre, unit[0..1])) continue;
+        if (!isHeld(search, attempt, count, unit[0..1])) held += 1;
+    }
+    return held;
+}
+
+fn firstUnset(spots: []const ?Point) ?usize {
+    for (spots, 0..) |spot, index| {
+        if (spot == null) return index;
+    }
+    return null;
+}
+
+fn isHeld(
+    search: *const Search,
+    attempt: *const Attempt,
+    count: usize,
+    enemy: []const ids.UnitId,
+) bool {
+    if (engagesAny(search, search.leader.centre, enemy)) return true;
+    for (attempt.spots[0..count]) |spot| {
+        const centre = spot orelse continue;
+        if (engagesAny(search, centre, enemy)) return true;
+    }
+    return false;
+}
+
+/// The free contact spot nearest the Leading Model: round an enemy, or touching an enemy and a
+/// Model already set.
+fn firstContact(search: *const Search, attempt: *const Attempt, units: []const ids.UnitId) ?Point {
+    var best: ?Point = null;
+    for (search.contacts) |centre| {
+        if (!engagesAny(search, centre, units) or !takes(search, attempt, centre)) continue;
+        best = centre;
+        break;
+    }
+    var crossings: [contact_spots.crossing_count]Point = undefined;
+    for (search.ends.board.bodies) |body| {
+        if (std.mem.findScalar(ids.UnitId, units, body.unit) == null) continue;
+        for (attempt.set[0..attempt.set_count]) |beside| {
+            const radius = search.leader.radius;
+            const found = contact_spots.touchingBoth(body.circle, beside, radius, &crossings);
+            for (found) |centre| {
+                if (best) |nearest| {
+                    if (!nearerTo(search.leader.centre, centre, nearest)) continue;
+                }
+                const base: Circle = .{ .centre = centre, .radius = radius };
+                if (!onBattlefield(search, centre)) continue;
+                if (!shapes.inBaseContact(base, body.circle)) continue;
+                if (engages(search, centre, body) and takes(search, attempt, centre)) best = centre;
+            }
+        }
+    }
+    return best;
+}
+
+/// Every Model that can take a spot of the first priority does, then of the second.
+fn setByPriority(search: *const Search, attempt: *Attempt, count: usize) void {
+    for (0..count) |index| {
+        if (attempt.spots[index] != null) continue;
+        const units = switch (search.goal) {
+            .keep_shape => unreachable,
+            .charge => |targets| targets,
+            .close_ranks => |close| close.engaged,
+        };
+        const centre = firstContact(search, attempt, units) orelse break;
+        setAt(search, attempt, count, index, centre);
+    }
+    for (0..count) |index| {
+        if (attempt.spots[index] != null) continue;
+        const spot = switch (search.goal) {
+            .keep_shape => unreachable,
+            .charge => firstFree(search, attempt, search.in_reach),
+            .close_ranks => |close| besideFighter(search, attempt, close.engaged),
+        };
+        setAt(search, attempt, count, index, spot orelse break);
+    }
+}
+
+fn firstFree(search: *const Search, attempt: *const Attempt, spots: []const Point) ?Point {
+    const set = attempt.set[0..attempt.set_count];
+    for (spots) |centre| {
+        if (isFree(search, set, centre) and isLinked(search, set, centre)) return centre;
+    }
+    return null;
+}
+
+/// The spot nearest the Leading Model that touches a set Model within Engagement Range.
+fn besideFighter(
+    search: *const Search,
+    attempt: *const Attempt,
+    enemies: []const ids.UnitId,
+) ?Point {
+    var best: ?Point = null;
+    for (attempt.set[0..attempt.set_count]) |friend| {
+        if (!engagesAny(search, friend.centre, enemies)) continue;
+        for (0..contact_spots.direction_count) |index| {
+            const radius = search.leader.radius;
+            const centre = contact_spots.touching(friend, radius, @intCast(index));
+            if (best) |found| {
+                if (!nearerTo(search.leader.centre, centre, found)) continue;
+            }
+            const base: Circle = .{ .centre = centre, .radius = search.leader.radius };
+            if (!shapes.inBaseContact(base, friend)) continue;
+            if (takes(search, attempt, centre)) best = centre;
+        }
+    }
+    return best;
 }
 
 fn keepOffsets(
@@ -244,7 +640,9 @@ fn keepOffsets(
             const index = indexInOrder(order, turn, followers.len);
             if (attempt.spots[index] != null) continue;
             const target = followers[index].target;
-            if (takes(search, attempt, target)) setAt(search, attempt, index, target);
+            if (takes(search, attempt, target)) {
+                setAt(search, attempt, followers.len, index, target);
+            }
         }
         if (attempt.set_count == before) break;
     }
@@ -254,10 +652,17 @@ fn indexInOrder(order: Order, turn: usize, count: usize) usize {
     return if (order.farthest_first) count - 1 - turn else turn;
 }
 
-fn setAt(search: *const Search, attempt: *Attempt, index: usize, centre: Point) void {
+fn setAt(
+    search: *const Search,
+    attempt: *Attempt,
+    count: usize,
+    index: usize,
+    centre: Point,
+) void {
     attempt.spots[index] = centre;
     attempt.set[attempt.set_count] = .{ .centre = centre, .radius = search.leader.radius };
     attempt.set_count += 1;
+    linkPinned(search, attempt, count);
 }
 
 /// A follower can be set at `centre` and stay In Coherency.
@@ -266,8 +671,14 @@ fn takes(search: *const Search, attempt: *const Attempt, centre: Point) bool {
     // A kept offset can point far off a large battlefield, past what measuring takes.
     if (!onBattlefield(search, centre)) return false;
     if (!inRange(search, centre) or !isFree(search, set, centre)) return false;
-    if (!movement_rules.modelEndpointLegal(search.ends, search.rule, centre)) return false;
+    if (!mayEnd(search, centre)) return false;
     return isLinked(search, set, centre);
+}
+
+/// The Action lets a Model end here, and no pinned Model is in the way.
+fn mayEnd(search: *const Search, centre: Point) bool {
+    if (!isFree(search, search.pinned, centre)) return false;
+    return movement_rules.modelEndpointLegal(search.ends, search.rule, centre);
 }
 
 /// The legal spot nearest `target` among those In Coherency.
@@ -291,8 +702,7 @@ fn nearLeader(search: *Search, attempt: *const Attempt) Allocator.Error!?Point {
         if (tried.* == spot_dead or tried.* == attempt.set_count) continue;
         // Models are only added, so only those set since the last look can change the answer.
         const added = attempt.set[tried.*..attempt.set_count];
-        const legal = ends.* orelse
-            movement_rules.modelEndpointLegal(search.ends, search.rule, centre);
+        const legal = ends.* orelse mayEnd(search, centre);
         ends.* = legal;
         if (!legal or !isFree(search, added, centre)) {
             tried.* = spot_dead;
@@ -356,14 +766,16 @@ fn isLinked(search: *const Search, set: []const Circle, centre: Point) bool {
 }
 
 /// Lower is better: a casualty counts for more than any number of Models beyond range.
-fn attemptCost(search: *const Search, spots: []const ?Point) u32 {
-    var cost: u32 = 0;
-    for (spots) |spot| {
+fn attemptCost(search: *const Search, attempt: *const Attempt, count: usize) u32 {
+    // Disengaging counts for more than any number of casualties.
+    const disengage_cost = limits.unit_model_count_max * limits.unit_model_count_max;
+    var cost: u32 = attempt.disengaged_count * disengage_cost;
+    for (attempt.spots[0..count], attempt.unlinked[0..count]) |spot, unlinked| {
         const centre = spot orelse {
             cost += limits.unit_model_count_max;
             continue;
         };
-        if (!inRange(search, centre)) cost += 1;
+        if (unlinked or !inRange(search, centre)) cost += 1;
     }
     return cost;
 }
@@ -372,18 +784,20 @@ fn placementOf(
     arena: Allocator,
     search: *const Search,
     followers: []const Follower,
-    spots: []const ?Point,
+    attempt: *const Attempt,
 ) Allocator.Error!Placement {
     const out = try arena.alloc(Spot, followers.len);
-    for (out, followers, spots) |*result, follower, spot| {
+    for (out, followers, 0..) |*result, follower, index| {
+        const spot = attempt.spots[index];
+        const linked = !attempt.unlinked[index];
         result.* = .{
             .model = follower.model,
             .at = spot,
-            .in_coherency = if (spot) |centre| inRange(search, centre) else false,
+            .in_coherency = if (spot) |centre| linked and inRange(search, centre) else false,
         };
     }
     std.mem.sort(Spot, out, {}, byModel);
-    return .{ .spots = out };
+    return .{ .spots = out, .engagement_kept = attempt.disengaged_count == 0 };
 }
 
 fn byModel(_: void, a: Spot, b: Spot) bool {
