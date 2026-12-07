@@ -1,0 +1,11 @@
+#add { display: none }
+a:hover #add {
+<a href="#add">jump</a>
+<use href="#fff" />
+.x { background: url(#abc); }
+.x { color: var(--color-accent); }
+.x { color: transparent; border-color: currentColor; background: inherit; }
+<div class="bg-surface text-[var(--x)] w-[3rem]">
+const label = getColor("a");
+.x { color-mix: 1; background: color-mix(in oklab, var(--a), var(--b)); }
+.x { grid-template-areas: "red blue"; }

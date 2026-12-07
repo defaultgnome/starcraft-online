@@ -169,3 +169,39 @@ test "legalActionsJson accepts input up to input_len_max bytes" {
     defer gpa.free(over_limit);
     try expectResult("{\"failure\":\"Input is larger than the engine accepts.\"}", over_limit);
 }
+
+test "EngineExports lists exactly the export fns of wasm.zig" {
+    const wasm_source = @embedFile("wasm.zig");
+    const marker = "interface EngineExports";
+    const interface_start = std.mem.indexOf(u8, typescript_exports, marker) orelse
+        return error.InterfaceMissing;
+    const interface = typescript_exports[interface_start..];
+
+    var exported: u32 = 0;
+    var from: usize = 0;
+    while (std.mem.indexOfPos(u8, wasm_source, from, "export fn ")) |at| {
+        const name_start = at + "export fn ".len;
+        const name_end = std.mem.indexOfScalarPos(u8, wasm_source, name_start, '(').?;
+        const needle = try std.fmt.allocPrint(
+            std.testing.allocator,
+            "\n  {s}(",
+            .{wasm_source[name_start..name_end]},
+        );
+        defer std.testing.allocator.free(needle);
+        std.testing.expect(std.mem.indexOf(u8, interface, needle) != null) catch |err| {
+            std.debug.print("wasm.zig exports {s}, EngineExports lacks it\n", .{needle[3..]});
+            return err;
+        };
+        exported += 1;
+        from = name_end;
+    }
+
+    var declared: u32 = 0;
+    var lines = std.mem.splitScalar(u8, interface, '\n');
+    while (lines.next()) |line| {
+        const is_method = std.mem.startsWith(u8, line, "  ") and
+            std.mem.indexOfScalar(u8, line, '(') != null and line[2] != ' ' and line[2] != '/';
+        if (is_method) declared += 1;
+    }
+    try std.testing.expectEqual(exported, declared);
+}

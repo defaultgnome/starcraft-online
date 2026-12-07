@@ -1,0 +1,362 @@
+# StarCraft TMG Online
+
+A web app where two players build army lists and play *StarCraft: Tabletop Miniature Game*,
+with one rules engine (Zig, native and wasm) enforcing the rules. Game-rules terms keep the
+rulebook's spelling and capitals; code names that differ are noted per entry.
+
+## Language
+
+### Game rules
+
+**Unit**:
+A group of Models that activates, moves and fights together. Built from one Unit Card.
+_Avoid_: squad, group, army piece
+
+**Model**:
+One miniature in a Unit, standing on a Base. Zig: `Model`.
+_Avoid_: figure, miniature, soldier
+
+**Base**:
+The circular footprint a Model stands on; sized by `base_diameter_mm` on the card. Zig: `Base`.
+_Avoid_: footprint, token
+
+**Unit Card**:
+The printed card giving a Unit's characteristics, weapons and abilities. Zig: `UnitProfile`,
+one ZON file each, id `UnitProfileId`.
+_Avoid_: unit stats, unit definition
+
+**Faction**:
+Terran, Zerg or Protoss. A Subfaction (e.g. Terran Armed Forces) is a card-level variant.
+_Avoid_: race (the rulebook uses "Race and Faction" only for army building), side
+
+**Army Slot**:
+The category a Unit fills in an army: core, elite, support, air, hero. Zig: `ArmySlot`.
+_Avoid_: unit type, role
+
+**Combat Tag**:
+A type tag on a Unit (Armoured, Biological, Light, Mechanical, Psionic, Flying, Ground) that
+Surge and targeting rules read. Zig: `CombatTag`.
+_Avoid_: unit class, trait
+
+**Speed**:
+Inches a Unit may move; a split value (4"/7") switches to the second once one Model remains.
+Zig: `speed_inches`, `speed_alone_inches`; `null` means the Unit cannot move.
+_Avoid_: movement, move rate
+
+**Armour**:
+Target number on a D6 for the Armour Roll; 4 means 4+. Always 2 to 6.
+_Avoid_: defence, save
+
+**Evade**:
+Target number for the Evade Roll, made against the Damage Pool; `null` means none.
+_Avoid_: dodge (Dodge(X) is a separate keyword)
+
+**Hit Points (HP)**:
+Damage a Model can take before it is removed. Zig: `hit_points`.
+_Avoid_: health, wounds
+
+**Shield**:
+Value added to the first Model's HP; lost under the FAQ conditions (SHIELDED Status).
+_Avoid_: barrier
+
+**Damage**:
+What reduces HP; Damage on a Unit is its Total Damage. Zig events say `wound_applied`.
+_Avoid_: wound (only in the event name), harm
+
+**Weapon**:
+One attack profile on a Unit Card: Phase, Range, Rate of Attack, Hit, Surge, Damage, keywords.
+_Avoid_: attack profile, gun
+
+**Rate of Attack (RoA)**:
+Dice rolled to hit per Model with the Weapon. Zig: `rate_of_attack`.
+_Avoid_: shots, attacks count
+
+**Surge**:
+A Weapon's Surge Dice (D3 or D6) moving successful hits straight to the Damage Pool against
+Units with the Surge Combat Tag. Zig: `surge_tag`, `surge_dice`.
+_Avoid_: crit, bonus hits
+
+**Damage Pool**:
+Dice that will deal Damage after Armour and Evade Rolls. Evade is rolled against it.
+_Avoid_: wound pool
+
+**Keyword**:
+A reusable rule word on a Weapon or ability (PIERCE, IMPACT, PRECISION, HIDDEN).
+Zig: `WeaponKeyword`.
+_Avoid_: tag (that is a Combat Tag), perk
+
+**Special Ability**:
+An Active, Passive or Reaction ability on a card. Behaviour is code; the card only names it.
+Zig: `AbilityId`.
+_Avoid_: skill, power, spell
+
+**Reaction**:
+A Special Ability used in response to a trigger, at most one per Activation; Concussive Shells
+is the Marauder's. Zig: `Decision.reaction_window`, `Command.react`.
+_Avoid_: interrupt, counter
+
+**Round**:
+One of up to 5 turns of four Phases. Zig: `round_count_max`.
+_Avoid_: turn
+
+**Phase**:
+Movement, Assault, Combat or Scoring (and Cleanup). Zig: `Phase` (`.scoring` covers both).
+_Avoid_: step, stage
+
+**Activation**:
+A Unit's single turn in a Phase, alternating between players; ends with an Action or a Pass.
+Zig: `Decision.activation`.
+_Avoid_: turn, go
+
+**Action**:
+What an activated Unit does: Deploy, Move, Disengage, Hold, Run, Ranged Attack, Charge,
+Close Ranks, Close Combat Attack. Zig: `ActionKind`, one `Command` each.
+_Avoid_: order, move (Move is one specific Action)
+
+**Initiative**:
+Who is the First Player for a Phase; the First Player Marker records it.
+_Avoid_: priority (the rulebook's Priority is casualty removal order)
+
+**Reserves**:
+Where a Unit waits, undeployed, until a Deploy Action. Zig: `Unit.deployed == false`.
+_Avoid_: bench, hand
+
+**Engaged / Engagement Range**:
+A Unit within Engagement Range of an enemy is Engaged and may only target what it is engaged
+with. "E" on a card.
+_Avoid_: in melee, locked
+
+**Leading Model**:
+The one Model that measures and moves; all others are set in Coherency.
+_Avoid_: lead model, leader
+
+**Coherency**:
+The rule that every Model links to the Unit within a set distance, checked at the end of a
+movement. Zig and UI call the helper "auto-coherency".
+_Avoid_: formation, cohesion
+
+**Line of Sight (LoS)**:
+Whether a Model can see another; the trace may be blocked by terrain. Sampled, not exact
+(ADR-0009).
+_Avoid_: visibility (the engine's `visible` query returns LoS)
+
+**Effective Size**:
+A terrain piece's Size plus the Size of any piece it is stacked on.
+_Avoid_: height
+
+**Supply**:
+A Unit's Current Supply Value, by its remaining Model count. Dropping it scores the enemy VP.
+Zig: `SupplyBracket`.
+_Avoid_: points (Minerals are the army cost), pop
+
+**Minerals**:
+The army-building currency; a Unit's cost. Zig: `cost_minerals`.
+_Avoid_: points, cost
+
+**Victory Points (VP)**:
+Score from missions and from destroyed Supply. The higher total wins after Round 5.
+_Avoid_: score, points
+
+**Mission / Deployment Card**:
+The objective ruleset and the starting-zone layout players agree in the Draft.
+_Avoid_: scenario, map (the map is the Battlefield)
+
+**Mission Marker**:
+An objective on the Battlefield whose control scores VP.
+_Avoid_: objective, flag
+
+**Entry Edge**:
+The board edge a player deploys from; its Zone of Influence extends 6" from it.
+_Avoid_: spawn, home edge
+
+**Engagement Scale**:
+Game size: Skirmish or Standard in v1 (Grand Offensive is out of scope).
+_Avoid_: game size, mode
+
+**Army List**:
+A player's chosen Units, upgrades and cards, checked for legality. "Open Lists" show it; "Closed
+Lists" hide the undeployed roster.
+_Avoid_: roster (only for the hidden part), deck
+
+**Destroyed**:
+A Unit whose last Model is removed; it never returns. Zig: absent models, not a flag.
+_Avoid_: dead, killed
+
+### Engine
+
+**Engine**:
+The pure Zig rules library: no I/O, clock or global RNG. Built native (server) and wasm
+(browser).
+_Avoid_: rules server, game logic
+
+**Rules Version**:
+A date-based label (e.g. 2026.12.0) covering engine code and data; a game finishes under the
+one it started with. Zig: `RulesVersion` (`.v2026_12`).
+_Avoid_: patch, edition, build number
+
+**Content Data**:
+ZON files for units, cards, missions, maps, typed by Zig structs. Zig: `ContentData`.
+_Avoid_: config, database
+
+**State**:
+The full game, held only by the server.
+_Avoid_: game, world
+
+**GameView**:
+Everything one player may see of a game; the browser holds it. Zig: `GameView`.
+_Avoid_: client state, snapshot
+
+**Battlefield**:
+The board: a rectangle in 1/100 inch plus terrain. Zig `Battlefield`, so the generated TS does
+not shadow JS `Map`; on the wire the `GameView` field is still `map`.
+_Avoid_: map (in Zig names), board (UI word)
+
+**Terrain**:
+A convex polygon with a Size; stacked pieces add Effective Size. Zig: `geometry.Terrain`.
+_Avoid_: scenery, obstacle
+
+**Command**:
+What a player asks for; never names its player, the server attaches the sender. Zig: `Command`.
+_Avoid_: action (that is a rules word), request, input
+
+**Event**:
+A small, concrete, append-only fact the engine emits and `apply` folds into a view.
+Zig: `Event`.
+_Avoid_: update, delta, message
+
+**Decision stack**:
+The stack of pending Decisions; the top names who acts next. Zig: `Decision`,
+`decision_stack_depth_max`.
+_Avoid_: turn state, queue
+
+**Decision**:
+One of activation, reaction_window, choice (carries a default), draft_pick.
+_Avoid_: prompt, turn
+
+**Choice default**:
+The option the engine pre-selects for a Choice; a timeout resolves to it. Zig: `option_default`.
+_Avoid_: suggestion
+
+**Rejection**:
+Why the engine refused a Command, with one human message. Zig: `Rejection`. The player-facing
+form is a Failure.
+_Avoid_: error
+
+**Step / Apply / View**:
+`step` validates a Command and rolls dice (server only); `apply` folds an Event in (pure,
+shared); `view` redacts State for a player.
+_Avoid_: update, reduce
+
+**Legal actions**:
+The Actions a Unit may take now; a read-only query shared by browser and server.
+Zig: `legalActions`.
+_Avoid_: valid moves
+
+**Ruling**:
+A house decision where the rules and FAQ are silent, recorded as R-001... in `RULINGS.md`.
+_Avoid_: errata, house rule
+
+**State hash**:
+A hash of a player's view sent with events so the browser can detect a desync.
+_Avoid_: checksum
+
+**Seed**:
+The per-game PRNG seed; it and the PRNG state never leave the server.
+_Avoid_: random state
+
+**Position (units)**:
+All geometry is integer `i32` in 1/100 inch. Never floats in rules decisions.
+_Avoid_: pixel, point (as a unit)
+
+### Server & protocol
+
+**Room**:
+A live game in server memory, owning its state, command log and clock. Rebuilt from the
+command log. Reached only through `RoomHost`.
+_Avoid_: lobby, session, match
+
+**Command log**:
+Append-only `game_commands` rows; the source of truth for a game.
+_Avoid_: save file, history
+
+**Channel**:
+A named WebSocket stream: `lobby`, `game:<id>`, `chat:<id>`.
+_Avoid_: room (the in-memory game), topic
+
+**Envelope**:
+Every `/ws` message: `{ channel, seq, type, payload }`. Zig: `Envelope`.
+_Avoid_: packet, frame
+
+**Seq**:
+A channel's message counter; a reconnecting tab resubscribes with `last_seq`.
+_Avoid_: version, sequence number
+
+**Server message kinds**:
+`view` (catch-up), `events`, `reject`, `waiting`, `presence`. Client kinds: `subscribe`,
+`command`. Zig: `ServerMessage`, `ClientMessage`.
+_Avoid_: packet types
+
+**Client id**:
+A tab-chosen number on a command, echoed in `events.ack` or `reject.client_id`.
+_Avoid_: request id
+
+**Clock**:
+Each player's chess clock, owned by the room; after it runs out each decision gets 30 s.
+_Avoid_: timer
+
+**Timeout command**:
+Logged by the room when a decision runs out: Hold, decline, default or first option.
+Zig: `Command.timeout`.
+_Avoid_: auto-pass
+
+**Seat**:
+A player's place at a table, 0 or 1. Zig: `PlayerId`.
+_Avoid_: slot (that is Army Slot), side
+
+### Product
+
+**Table**:
+A game being set up in the lobby; an Open Table is joinable and sets options.
+_Avoid_: room, match, lobby game
+
+**Failure**:
+What the player asked for and did not get, shown as one human message.
+_Avoid_: error, exception
+
+**Confirm**:
+The explicit step after previewing an Action; nothing reaches the engine before it, and it
+cannot be undone. The engine is final.
+_Avoid_: submit, undo
+
+**Draft**:
+The rulebook's Mission and Deployment selection between players.
+_Avoid_: vote
+
+**Save and resume**:
+Saving marks a game saved; resuming starts a child game (always unranked) with the same
+Rules Version.
+_Avoid_: pause, load
+
+**Ranked / Casual**:
+Ranked games count for rating and achievements; resumed games are always Casual.
+_Avoid_: competitive
+
+**Replay**:
+A finished game replayed from its events by the current wasm `apply`.
+_Avoid_: recording
+
+## Open questions
+
+- **Wound vs Damage.** The rules say Damage (Total Damage on a Unit); `Model.damage` and the
+  event `wound_applied` suggest per-Model wounds. Which is canonical?
+- **Phase vs Scoring & Cleanup.** The rulebook's Phase 4 is "Scoring & Cleanup"; Zig `.scoring`
+  covers both. Rename to `.scoring_cleanup`, or keep?
+- **Unit vs Profile in code.** `Unit.profile` holds a `UnitProfileId` (a Unit Card). Settle
+  whether to say "card" or "profile" in UI and TS.
+- **Visibility.** The `visible` query means LoS, but FAQ and rules use "visible" for
+  casualty removal. Same word, one meaning?
+- **Seat vs Side.** `game_players.side` and `PlayerId` seat 0/1 name the same thing.
+- **Supply cost words.** The rules call a Unit's army cost Minerals, but also "points"
+  (12.10 Units and Upgrade Points). Use only Minerals?
+- **Room vs Table.** A Table (lobby) becomes a Room (live game): confirm the hand-off word and
+  who owns the settings.

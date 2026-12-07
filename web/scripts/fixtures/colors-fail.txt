@@ -1,0 +1,16 @@
+.x { color: #fff; }
+.x { border: 1px solid #aabbcc; }
+.x { box-shadow: 0 0 2px #0008; }
+<div style={{ color: "#abc" }} />
+<div class="bg-[#ff0000] text-[oklch(0.5 0.1 20)]">
+.x { background: rgb(0 0 0); }
+.x { background: rgba(0, 0, 0, .5); }
+.x { color: hsl(10 20% 30%); }
+.x { color: oklab(0.5 0 0); }
+.x { color: lab(50 0 0); }
+.x { color: lch(50 0 0); }
+.x { color: color(srgb 1 0 0); }
+.x { color: red; }
+.x { border: 1px solid white; }
+<div style={{ background: "black" }} />
+.x { fill: Blue }

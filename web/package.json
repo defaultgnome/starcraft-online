@@ -9,6 +9,7 @@
     "solid-js": "2.0.5"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.10",
     "@solidjs/vite-plugin": "3.0.1",
     "@tailwindcss/vite": "4.3.5",
     "tailwindcss": "4.3.5",
@@ -19,6 +20,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
+    "format": "biome format --write",
+    "format:check": "biome format",
     "lint:colors": "sh scripts/check-colors.sh"
   },
   "packageManager": "pnpm@10.6.2"
