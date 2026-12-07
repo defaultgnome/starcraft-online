@@ -284,6 +284,12 @@ test "ability_used records once per Round, once per Game and the Reaction" {
 
     used.owner = .{ .card = 2 };
     try table.refuses(error.CardOutOfRange, .{ .ability_used = used });
+
+    // An unknown acting Unit leaves the card as it was.
+    table.view.players[0].cards = &.{.{ .card = .{ .faction = .terran_armed_forces } }};
+    used.owner = .{ .card = 0 };
+    used.unit = 99;
+    try table.refuses(error.UnitNotFound, .{ .ability_used = used });
 }
 
 test "cards are exhausted; Victory Points and the first player are recorded" {
