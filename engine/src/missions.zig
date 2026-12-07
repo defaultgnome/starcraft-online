@@ -3,6 +3,7 @@
 const std = @import("std");
 const data = @import("data");
 const ids = @import("ids.zig");
+const PlayerColour = @import("player.zig").PlayerColour;
 const Command = @import("command.zig").Command;
 const Exec = @import("exec.zig").Exec;
 const Reader = @import("abilities/reader.zig").Reader;
@@ -17,6 +18,19 @@ pub const Mission = struct {
 pub const MissionCtx = struct {
     exec: *Exec,
 };
+
+/// "From the Start of the Second Round".
+pub const marker_scoring_round_min = 2;
+
+/// Rules 9.2 step 4: Markers 1 and 3 are Red's, 2 and 4 Blue's, 5 Neutral (null). `marker` is
+/// an index, so 0 is Mission Marker 1.
+pub fn affinity(marker: usize) ?PlayerColour {
+    return switch (marker) {
+        0, 2 => .red,
+        1, 3 => .blue,
+        else => null,
+    };
+}
 
 pub fn mission(id: data.MissionCardId) Mission {
     return switch (id) {

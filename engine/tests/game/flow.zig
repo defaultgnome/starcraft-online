@@ -137,9 +137,9 @@ test "the Assault Phase activates only Units on the battlefield" {
     try begin(&scenario, .assault, 0);
     try refuse(&scenario, 0, hold(reserves), .unit_in_reserves);
     try accept(&scenario, 0, hold(mover));
-    // Neither side has anything left, so the game moves through Combat into Scoring.
-    try expectEqual(.scoring, scenario.state.public.phase);
-    try expectEqual(0, scenario.state.public.decisions.len);
+    // Neither side has anything left, so the game moves through Combat and Scoring.
+    try expectEqual(2, scenario.state.public.round);
+    try expectEqual(.movement, scenario.state.public.phase);
 }
 
 test "a Disengage takes the Ranged Attack and the Charge" {

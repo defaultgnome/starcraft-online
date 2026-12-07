@@ -16,6 +16,7 @@ const Ctx = @import("../abilities/ctx.zig").Ctx;
 const Exec = @import("../exec.zig").Exec;
 const Phase = @import("../phase.zig").Phase;
 const Rejection = @import("../rejection.zig").Rejection;
+const Trigger = @import("../trigger.zig").Trigger;
 const TriggerKind = @import("../trigger.zig").TriggerKind;
 
 /// Moves the turn on when the player at `activation` has passed or must, and the Phase on when
@@ -70,7 +71,7 @@ pub fn startRound(exec: *Exec) Exec.Error!void {
             try hook(&mission_ctx);
         }
     }
-    try resolveEffects(exec, try startOfRoundEffects(exec));
+    try resolveEffects(exec, try roundEffects(exec, .round_started));
 }
 
 pub fn @"resume"(exec: *Exec, resolution: *RoundStartResolution) Exec.Error!void {
@@ -116,13 +117,14 @@ fn askFirstActivation(exec: *Exec) Exec.Error!void {
     } });
 }
 
-/// The First Player's first; within a player, cards then Units by id.
-fn startOfRoundEffects(exec: *Exec) Exec.Error![]const RoundStartEffect {
+/// What acts on `kind`, the start or the end of a Round, in R-061's default order: the First
+/// Player's first; within a player, cards then Units by id.
+pub fn roundEffects(exec: *Exec, kind: TriggerKind) Exec.Error![]const RoundStartEffect {
     var found: std.ArrayList(RoundStartEffect) = .empty;
     const holder = exec.view().first_player;
     for ([_]ids.PlayerId{ holder, 1 - holder }) |player| {
-        try addCardEffects(exec, &found, player);
-        try addUnitEffects(exec, &found, player);
+        try addCardEffects(exec, &found, player, kind);
+        try addUnitEffects(exec, &found, player, kind);
     }
     return found.items;
 }
@@ -149,7 +151,8 @@ fn resolveOne(exec: *Exec, effects: []const RoundStartEffect, index: usize) Exec
         effects[index + 1 ..],
     });
     try exec.pushResolution(.{ .round_start = .{ .effects = rest } });
-    try resolveEffect(exec, effects[index]);
+    const round = exec.view().round;
+    try resolveEffect(exec, effects[index], .{ .round_started = .{ .round = round } });
 }
 
 fn openRound(exec: *Exec) Exec.Error!void {
@@ -162,12 +165,17 @@ fn addCardEffects(
     exec: *Exec,
     found: *std.ArrayList(RoundStartEffect),
     player: ids.PlayerId,
+    kind: TriggerKind,
 ) Exec.Error!void {
     const view = exec.view();
     for (view.players[player].cards, 0..) |held, index| {
         const owner: AbilityOwner = .{ .card = @intCast(index) };
         for (owners.cardAbilities(view.rules_version, held.card)) |text| {
-            try addEffect(exec, found, .{ .player = player, .owner = owner, .ability = text.id });
+            try addEffect(exec, found, kind, .{
+                .player = player,
+                .owner = owner,
+                .ability = text.id,
+            });
         }
     }
 }
@@ -176,6 +184,7 @@ fn addUnitEffects(
     exec: *Exec,
     found: *std.ArrayList(RoundStartEffect),
     player: ids.PlayerId,
+    kind: TriggerKind,
 ) Exec.Error!void {
     const view = exec.view();
     for (view.units) |unit| {
@@ -183,30 +192,43 @@ fn addUnitEffects(
         const profile = content.unitProfile(view.rules_version, unit.profile);
         const owner: AbilityOwner = .{ .unit = unit.id };
         for (profile.abilities) |text| {
-            try addEffect(exec, found, .{ .player = player, .owner = owner, .ability = text.id });
+            try addEffect(exec, found, kind, .{
+                .player = player,
+                .owner = owner,
+                .ability = text.id,
+            });
         }
         for (profile.upgrades) |upgrade| {
             const text = upgrade.ability orelse continue;
             // `printed` knows whether the Unit took the upgrade.
             if (owners.printed(view, player, owner, text.id) == null) continue;
-            try addEffect(exec, found, .{ .player = player, .owner = owner, .ability = text.id });
+            try addEffect(exec, found, kind, .{
+                .player = player,
+                .owner = owner,
+                .ability = text.id,
+            });
         }
     }
 }
 
-/// Keeps only what acts at the Start of the Round.
+/// Keeps only what acts on `kind`.
 fn addEffect(
     exec: *Exec,
     found: *std.ArrayList(RoundStartEffect),
+    kind: TriggerKind,
     effect: RoundStartEffect,
 ) Exec.Error!void {
     const written = abilities.ability(effect.ability);
     if (written.on == null) return;
-    if (std.mem.findScalar(TriggerKind, written.triggers, .round_started) == null) return;
+    if (std.mem.findScalar(TriggerKind, written.triggers, kind) == null) return;
     try found.append(exec.arena, effect);
 }
 
-fn resolveEffect(exec: *Exec, effect: RoundStartEffect) Exec.Error!void {
+pub fn resolveEffect(
+    exec: *Exec,
+    effect: RoundStartEffect,
+    trigger: Trigger,
+) Exec.Error!void {
     // Only passives with `on` are listed; a test may list one without.
     const on = abilities.ability(effect.ability).on orelse return;
     var ctx: Ctx = .{
@@ -219,7 +241,7 @@ fn resolveEffect(exec: *Exec, effect: RoundStartEffect) Exec.Error!void {
         .player = effect.player,
         .owner = effect.owner,
         .ability = effect.ability,
-        .trigger = .{ .round_started = .{ .round = exec.view().round } },
+        .trigger = trigger,
     });
 }
 
