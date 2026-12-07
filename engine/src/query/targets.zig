@@ -20,8 +20,8 @@ const reach_max = geometry.limits.distance_query_max - geometry.limits.base_radi
 
 pub const Error = scene.Error || error{UnknownWeapon};
 
-/// What `unit`'s weapon may be aimed at, with the dice it would roll. `weapon` indexes the card's
-/// weapons. Today the list is always empty.
+/// What `unit`'s weapon may be aimed at, with the dice it would roll. `weapon` is a slot of the
+/// Unit's loadout: the card's weapons, then those upgrades bring.
 pub fn validTargets(
     arena: Allocator,
     view: *const GameView,
@@ -30,8 +30,8 @@ pub fn validTargets(
 ) Error![]const TargetOption {
     _ = try scene.load(arena, view);
     const attacker = try scene.deployedUnit(view, unit);
-    const profile = scene.profileOf(view.rules_version, attacker);
-    if (weapon >= profile.weapons.len) return error.UnknownWeapon;
+    const reader: Reader = .{ .view = view, .arena = arena };
+    if (weapon >= targeting.loadoutOf(&reader, attacker.id).count) return error.UnknownWeapon;
     return targeting.validTargets(arena, view, unit, weapon);
 }
 

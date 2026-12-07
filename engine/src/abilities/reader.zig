@@ -151,14 +151,23 @@ pub const Reader = struct {
         };
     }
 
+    /// Part 11, HIDDEN: near any Model of a HIDDEN Unit, the whole Unit may be seen.
+    pub fn revealed(
+        reader: *const Reader,
+        board: *const geometry.Board,
+        eye: geometry.Body,
+        target: ids.UnitId,
+    ) bool {
+        return !reader.hasStatus(target, .hidden) or nearAny(board, eye, target);
+    }
+
     fn sees(
         reader: *const Reader,
         board: *const geometry.Board,
         eye: geometry.Body,
         target: ids.UnitId,
     ) bool {
-        // Part 11: near any Model of a HIDDEN Unit, the whole Unit may be seen.
-        if (reader.hasStatus(target, .hidden) and !nearAny(board, eye, target)) return false;
+        if (!reader.revealed(board, eye, target)) return false;
         for (board.bodies) |body| {
             if (body.unit != target) continue;
             const there = body.viewpoint();

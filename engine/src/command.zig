@@ -77,7 +77,7 @@ pub const Command = union(enum) {
     pub const Attack = struct {
         unit: ids.UnitId,
         target: ids.UnitId,
-        /// Index into the unit profile's `weapons`.
+        /// A slot of the Unit's loadout: the card's weapons, then those upgrades bring.
         weapon: u8,
         spotter: ?Event.ModelRef = null,
         /// Close combat only: a move made before attacking.
