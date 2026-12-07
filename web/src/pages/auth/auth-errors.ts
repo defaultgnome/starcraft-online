@@ -14,6 +14,15 @@ export function formError(error: Error | null, fields: readonly string[]): strin
   return error.message;
 }
 
+/** A signed-in player's Discord failure comes back to the account settings. */
+export function linkFailure(search: string): string | null {
+  const code = new URLSearchParams(search).get("failure");
+  if (code === null) return null;
+  if (code === "conflict") return "That Discord account is linked to another player.";
+  if (code === "unavailable") return "Discord is not available.";
+  return "Linking Discord failed. Try again.";
+}
+
 /** The Discord callback returns here with `?failure=<FailureCode>`. */
 export function discordFailure(search: string): string | null {
   const code = new URLSearchParams(search).get("failure");
