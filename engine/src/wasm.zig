@@ -26,3 +26,8 @@ export fn legalActions(ptr: [*]const u8, len: u32) ?[*]u8 {
     const result = abi.legalActionsJson(gpa, ptr[0..len]) catch return null;
     return result.ptr;
 }
+
+export fn validateList(ptr: [*]const u8, len: u32) ?[*]u8 {
+    const result = abi.validateListJson(gpa, ptr[0..len]) catch return null;
+    return result.ptr;
+}

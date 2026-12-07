@@ -67,6 +67,35 @@ export type ServerEnvelope =
   | { channel: string; seq: number; type: "waiting"; payload: ServerMessageWaiting }
   | { channel: string; seq: number; type: "presence"; payload: ServerMessagePresence };
 
+export interface List {
+  faction_card: FactionCardId;
+  tactical_cards: TacticalCardId[];
+  creep_card: CreepCardId | null;
+  units: ListUnit[];
+}
+
+export interface TableSettings {
+  engagement_scale: EngagementScale;
+  minerals_max: number | null;
+}
+
+export interface ListReport {
+  violations: ListViolation[];
+  minerals_spent: number;
+  minerals_max: number;
+  gas_spent: number;
+  gas_max: number;
+  slots_used: ArmySlotCounts;
+  slots_open: ArmySlotCounts;
+  units: ListUnitLine[];
+}
+
+export interface ValidateListInput {
+  list: List;
+  rules_version: RulesVersion;
+  table_settings: TableSettings;
+}
+
 export type RulesVersion = "v2026_12";
 
 export type Phase = "movement" | "assault" | "combat" | "scoring";
@@ -198,6 +227,40 @@ export interface ServerMessagePresence {
   connected: boolean;
 }
 
+export type FactionCardId = "terran_armed_forces" | "raynors_raiders" | "nova_covert_ops" | "zerg_swarm" | "kerrigans_swarm" | "zagaras_swarm" | "khalai" | "daelaam" | "nerazim" | "templar_caste";
+
+export type TacticalCardId = "barracks" | "barracks_tech_lab" | "barracks_proxy" | "academy" | "engineering_bay" | "supply_depot" | "dropship" | "orbital_command" | "factory" | "armory" | "factory_tech_lab" | "vanadium_plating" | "spawning_pool" | "spawning_pool_six_pool" | "roach_warren" | "hydralisk_den" | "evolution_chamber" | "hatchery" | "lair" | "overseer" | "overlord" | "cocoon" | "defiler_mound" | "gateway" | "gate_chronoboosted" | "warp_gate" | "warp_prism" | "nexus" | "overcharged_nexus" | "forge" | "observer" | "power_field" | "twilight_council" | "robotics_facility" | "void_seeker" | "templar_archives";
+
+export type CreepCardId = "accelerating_creep" | "malignant_creep" | "reactive_creep";
+
+export interface ListUnit {
+  profile: UnitProfileId;
+  models: number;
+  upgrades: UpgradeId[];
+}
+
+export type EngagementScale = "skirmish" | "standard";
+
+export interface ListViolation {
+  rule: ListRule;
+  at: ListLocation;
+  value: number;
+  limit: number;
+}
+
+export interface ArmySlotCounts {
+  core: number;
+  elite: number;
+  support: number;
+  air: number;
+  hero: number;
+}
+
+export interface ListUnitLine {
+  minerals: number;
+  slots: number;
+}
+
 export interface Terrain {
   footprint: Point[];
   size: number;
@@ -221,6 +284,19 @@ export interface Point {
 
 export type AbilityId = "a_13_flash_grenade_launcher" | "additional_supply_depots" | "adrenal_glands" | "adrenal_overload" | "advanced_medic_facilities" | "advanced_training" | "aftershock_rounds" | "anakh_sun" | "ancestral_wisdom" | "ancient_pride" | "ancillary_carapace" | "anti_armour_missile" | "ares_class_targeting_system" | "armed_and_ready" | "battle_preparation" | "biological_structure" | "blink" | "bloated_bile_ducts" | "bombard" | "bound_by_the_khala" | "bound_by_the_khala_reaction" | "brood_instinct" | "broodmother" | "burrow" | "burrow_ambush" | "carapace" | "charge" | "combat_shield" | "commander" | "commando_stimpack" | "comsat_station" | "concussive_shells" | "consume" | "coordinated_strike" | "corrosive_bile" | "corvid_reactor" | "creep_removal" | "creep_speed" | "creep_spread" | "crushing_grip" | "crystalline_alloy" | "daeuhl" | "dark_swarm" | "darkness_descends" | "debilitating_claws" | "debilitating_saliva" | "deep_tunnel" | "deploy_auto_turret" | "detection" | "devastating_charge" | "domineering_presence" | "excrete_creep" | "executors_will" | "explosive_shrapnel_shells" | "extended_claws" | "farsight" | "feedback" | "feral_rage" | "field_repair" | "for_the_ancients" | "force_field" | "force_wall" | "freedom_fighters" | "fury_of_the_nerazim" | "fury_unyielding" | "gestate_dark_swarm" | "ghost_visor" | "glial_reconstitution" | "go_go_go" | "grenades_frag" | "griffin_support" | "grooved_spines" | "ground_armor" | "ground_weapons" | "guardian_shell" | "guardian_shield" | "hallucination" | "head_shot" | "heavy_plating" | "hierarchs_stand" | "holo_decoy" | "hydriodic_bile" | "improved_barrier" | "indomitable" | "infantry_armor" | "infantry_weapons" | "infested_drop" | "instinctive_reaction" | "internal_tech_module" | "khalas_gift" | "khassar_de_templari" | "kinetic_foam" | "large" | "laser_targeting_systems" | "leap" | "leaping_strike" | "leg_enhancements" | "lets_have_a_blast" | "lie_in_wait" | "life_support" | "lightning_dash" | "living_glob_of_tissue" | "lunge" | "lurking" | "magrail_munitions" | "malevolent_matriarch" | "mark_for_death" | "mass_recall" | "medpack" | "metabolic_boost" | "might_of_the_nerazim" | "missile_attacks" | "mode_transformation" | "mutating_carapace" | "my_life_for_aiur" | "nasty_surprise" | "nerazim_farsight" | "omega_network" | "one_with_the_shadows" | "operational_efficiency" | "optical_flare" | "orders" | "our_duty_is_unending" | "our_minds_as_one" | "oversight_mode" | "path_of_shadows" | "personal_transport" | "phase" | "phase_prism" | "phase_reactor_suit" | "photon_overcharge" | "plague" | "plasma_shields" | "pneumatized_carapace" | "point_blank" | "poisonous_essence" | "potent_bile" | "pound_em_flat" | "precognition" | "predation" | "prophetic_vision" | "psi_lightning" | "psionic_gale" | "psionic_link" | "psionic_presence" | "psionic_storm" | "psionic_transfer" | "pylon_warp_in" | "quick_strikes" | "raiders_roll" | "rapid_burrowing" | "rapid_ingress" | "rapid_reinforcements" | "raptor_strain" | "ravager_morph" | "reactive_tissue" | "ready_for_dust_off" | "ready_for_pickup" | "regeneration" | "resonating_glaives" | "restoration" | "roachling_infestation" | "scanner_sweep" | "scourge_queen" | "seeker_missile" | "sentenced_to_death" | "shadow_strike" | "shaped_blast" | "shield_overcharge" | "shield_overcharge_reaction" | "slugthrower" | "smart_shells" | "solid_field_projectors" | "source_of_creep" | "spawn_creep_tumor" | "spawn_larva" | "spec_ops_armour" | "speed_on_creep" | "squadron" | "stabilizer_medpacks" | "stimpack" | "strap_in" | "strategic_recall" | "super_stimpack" | "suppression_shells" | "surveillance" | "tactical_retreat" | "tactical_stealth_suit" | "target_lock" | "telekinetic_push" | "terran_tenacity" | "timing_push" | "titan_killers" | "transfusion" | "tunnel_network" | "tunneling_claws" | "vehicle_plating" | "vehicle_weapons" | "veil_of_shadows" | "ventral_sacs" | "veteran_of_tarsonis" | "void_blink" | "void_prison" | "warp_conduit" | "warp_in" | "we_stand_as_one" | "weapons_of_the_firstborn" | "wild_mutation" | "zealous_charge" | "zealous_round" | "zerg_creep" | "zergling_reconstitution";
 
+export type UpgradeId = "a_13_flash_grenade_launcher" | "adrenal_glands" | "advanced_medic_facilities" | "agg_12" | "ancillary_carapace" | "ares_class_targeting_system" | "bayonet" | "bloated_bile_ducts" | "burrow_ambush" | "c_14_rifle" | "cancerous_bite" | "combat_shield" | "coordinated_strike" | "corvid_reactor" | "creep_speed" | "domineering_presence" | "explosive_shrapnel_shells" | "farsight" | "for_the_ancients" | "fury_of_the_nerazim" | "fury_unyielding" | "glaive_strike" | "glial_reconstitution" | "grenades_frag" | "grooved_spines" | "guidance" | "hallucination" | "haywire_missiles" | "hydriodic_bile" | "internal_tech_module" | "kinetic_foam" | "laser_targeting_systems" | "left_phase_disruptor" | "leg_enhancements" | "lurking" | "mode_transformation" | "my_life_for_aiur" | "path_of_shadows" | "plague" | "potent_bile" | "psionic_storm" | "resonating_glaives" | "right_phase_disruptor" | "rocket_launcher" | "scatter_missiles" | "seeker_missile" | "shaped_blast" | "shield_overcharge" | "shredding_claws" | "slugthrower" | "smart_shells" | "solid_field_projectors" | "stabilizer_medpacks" | "tunneling_claws" | "veteran_of_tarsonis" | "we_stand_as_one" | "zealous_round";
+
+export type ListRule = "too_many_units" | "too_many_tactical_cards" | "no_units" | "tactical_card_wrong_faction" | "tactical_card_needs_faction_card" | "tactical_card_unique_repeated" | "creep_card_missing" | "creep_card_not_allowed" | "creep_card_needs_faction_card" | "unit_wrong_faction" | "unit_needs_faction_card" | "unit_unique_repeated" | "unit_exclusive" | "composition_invalid" | "too_many_upgrades" | "upgrade_not_on_card" | "upgrade_repeated" | "specialists_exceed_models" | "upgrades_replace_same_weapon" | "slots_exceeded" | "minerals_exceeded" | "gas_exceeded";
+
+export type ListLocation =
+  | { list: Record<string, never> }
+  | { faction_card: Record<string, never> }
+  | { creep_card: Record<string, never> }
+  | { tactical_card: number }
+  | { unit: number }
+  | { upgrade: ListLocationUpgradeAt }
+  | { slot: ArmySlot };
+
 export type TerrainKind = "wall" | "platform" | "ramp" | "grass";
 
 export interface Segment {
@@ -231,6 +307,13 @@ export interface Segment {
 export type Base =
   | { circle: BaseCircle };
 
+export interface ListLocationUpgradeAt {
+  unit: number;
+  upgrade: number;
+}
+
+export type ArmySlot = "core" | "elite" | "support" | "air" | "hero";
+
 export interface BaseCircle {
   radius: number;
 }
@@ -239,9 +322,9 @@ export type WasmResult<T> = { ok: T } | { failure: string };
 
 /**
  * Exports of engine.wasm. Pointers and lengths are byte offsets and counts in `memory`.
- * `apply` and `legalActions` take a JSON input written into memory from `alloc` and return a
- * result buffer: a little-endian u32 length N, then N bytes of JSON `WasmResult`. Free it
- * with `free(ptr, 4 + N)`. They return 0 when out of memory.
+ * `apply`, `legalActions` and `validateList` take a JSON input written into memory from
+ * `alloc` and return a result buffer: a little-endian u32 length N, then N bytes of JSON
+ * `WasmResult`. Free it with `free(ptr, 4 + N)`. They return 0 when out of memory.
  */
 export interface EngineExports {
   memory: WebAssembly.Memory;
@@ -252,4 +335,6 @@ export interface EngineExports {
   apply(ptr: number, len: number): number;
   /** JSON `LegalActionsInput` in, `WasmResult<ActionKind[]>` out. */
   legalActions(ptr: number, len: number): number;
+  /** JSON `ValidateListInput` in, `WasmResult<ListReport>` out. */
+  validateList(ptr: number, len: number): number;
 }

@@ -248,6 +248,15 @@ A player's chosen Units, upgrades and cards, checked for legality. "Open Lists" 
 Lists" hide the undeployed roster.
 _Avoid_: roster (only for the hidden part), deck
 
+**Violation**:
+A broken army building rule in an Army List, with what to highlight. Zig: `lists.ListViolation`.
+_Avoid_: error, Rejection (that refuses a Command)
+
+**Table Settings**:
+What a table checks Army Lists against: the Engagement Scale and any custom Mineral limit.
+Zig: `lists.TableSettings`.
+_Avoid_: game options, rules settings
+
 **Destroyed**:
 A Unit whose last Model is removed; it never returns. Zig: absent models, not a flag.
 _Avoid_: dead, killed
