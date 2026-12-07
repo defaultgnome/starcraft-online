@@ -471,6 +471,16 @@ Speed plus the D6 of a Charge: how far the Leading Model may go. Zig:
 `Decision.ChargeMove.distance`.
 _Avoid_: charge range
 
+**Draft**:
+The steps before Round 1 in which the players choose Colours, the Mission Card and the
+Deployment Card from those each brought. Zig: `flow/draft.zig`, `GameView.Stage.draft`.
+_Avoid_: setup (that is `Setup`, what a game starts from)
+
+**Draft control**:
+The Roll-Off winner's choice to pick either the Mission or the Deployment; the opponent picks the
+other, and each removes two of the other's four cards first. Zig: `ChoiceKind.draft_control`.
+_Avoid_: draft priority
+
 **Roll-Off**:
 Both players roll 2D6; the higher total wins and ties are rolled again. Zig: `dice.rollOff`.
 _Avoid_: initiative roll (one use of it)

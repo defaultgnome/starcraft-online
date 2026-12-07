@@ -106,12 +106,14 @@ pub fn @"resume"(exec: *Exec, resolution: *DraftResolution) Exec.Error!void {
 }
 
 fn setColours(exec: *Exec, player: ids.PlayerId, colour: PlayerColour) Exec.Error!void {
+    assert(player < ids.player_count);
     const other: PlayerColour = if (colour == .red) .blue else .red;
     try exec.emit(.{ .colour_set = .{ .player = player, .colour = colour } });
     try exec.emit(.{ .colour_set = .{ .player = 1 - player, .colour = other } });
 }
 
 fn askMissionRemoval(exec: *Exec, mission_control: ids.PlayerId) Exec.Error!void {
+    assert(mission_control < ids.player_count);
     var draft = exec.popResolution().kind.draft;
     draft.mission_control = mission_control;
     try exec.pushResolution(.{ .draft = draft });
@@ -144,6 +146,8 @@ fn askPick(
     kind: DraftKind,
     options: []const u16,
 ) Exec.Error!void {
+    assert(player < ids.player_count);
+    assert(options.len >= 2);
     try exec.pushDecision(.{ .draft_pick = .{
         .player = player,
         .option_count = @intCast(options.len),
@@ -166,12 +170,14 @@ fn cardOptions(
             at += 1;
         }
     }
+    assert(at == options.len);
     return options;
 }
 
 /// A Roll-Off whose winner gives the Marker to either player, by default themself.
 fn askFirstPlayer(exec: *Exec) Exec.Error!void {
     const winner = try dice.rollOff(exec, .roll_off);
+    assert(winner < ids.player_count);
     try exec.pushDecision(.{ .choice = .{
         .player = winner,
         .option_count = ids.player_count,

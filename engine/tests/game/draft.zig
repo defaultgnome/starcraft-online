@@ -35,12 +35,15 @@ const drafted: engine.Setup.CardChoice = .{ .draft = .{
 const Game = struct {
     arena: std.heap.ArenaAllocator = .init(std.testing.allocator),
     state: engine.State = undefined,
+    opening: []const engine.Event = &.{},
 
     fn start(game: *Game, cards: engine.Setup.CardChoice, roster: engine.GameView.Roster) !void {
         const arena = game.arena.allocator();
         const armies = .{ terrans, zerg };
         const setup = try engine.setup_build.fromLists(arena, table, armies, cards, roster);
-        game.state = try engine.newGame(arena, setup, .current, 42);
+        const started = try engine.newGame(arena, setup, .current, 42);
+        game.state = started.state;
+        game.opening = started.events;
     }
 
     fn top(game: *const Game) engine.Decision {
@@ -205,7 +208,7 @@ test "timeouts finish the Draft, and the events rebuild a Closed Lists view" {
     try expectEqual(engine.view_hash.hashView(now), engine.view_hash.hashView(seen));
 }
 
-fn refusal(setup: engine.Setup, wanted: anyerror) !void {
+fn expectRefused(setup: engine.Setup, wanted: anyerror) !void {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     try expectError(wanted, engine.newGame(arena.allocator(), setup, .current, 42));
@@ -215,27 +218,28 @@ test "newGame refuses a list, cards or a map the game cannot be played with" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     const build = engine.setup_build.fromLists;
-    const a = arena.allocator();
-    const good = try build(a, table, .{ terrans, zerg }, fixed, .open);
+    const memory = arena.allocator();
+    const good = try build(memory, table, .{ terrans, zerg }, fixed, .open);
 
     const empty: engine.lists.List = .{ .faction_card = .zerg_swarm };
-    try refusal(try build(a, table, .{ terrans, empty }, fixed, .open), error.ListIllegal);
+    const no_units = try build(memory, table, .{ terrans, empty }, fixed, .open);
+    try expectRefused(no_units, error.ListIllegal);
     var poor = good;
     poor.minerals_max = 100;
-    try refusal(poor, error.ListIllegal);
+    try expectRefused(poor, error.ListIllegal);
 
     var small = good;
     small.map.width = 4400;
-    try refusal(small, error.MapSizeMismatch);
+    try expectRefused(small, error.MapSizeMismatch);
 
     var no_such_seat = good;
     no_such_seat.cards.fixed.red = 2;
-    try refusal(no_such_seat, error.PlayerOutOfRange);
+    try expectRefused(no_such_seat, error.PlayerOutOfRange);
 
     var repeated = good;
     repeated.cards = drafted;
     repeated.cards.draft.missions[1] = .{ .frontlines, .frontlines };
-    try refusal(repeated, error.CardRepeated);
+    try expectRefused(repeated, error.CardRepeated);
 }
 
 test "R-074 a map with IMPASSABLE terrain under a Mission Marker is refused" {
@@ -249,6 +253,92 @@ test "R-074 a map with IMPASSABLE terrain under a Mission Marker is refused" {
     var map = table;
     map.terrain = &.{.{ .kind = .platform, .size = 2, .footprint = block }};
     const armies = .{ terrans, zerg };
-    const setup = try engine.setup_build.fromLists(arena.allocator(), map, armies, fixed, .open);
-    try refusal(setup, error.MarkerOnImpassable);
+    const memory = arena.allocator();
+    const setup = try engine.setup_build.fromLists(memory, map, armies, fixed, .open);
+    try expectRefused(setup, error.MarkerOnImpassable);
+}
+
+test "newGame returns the events that led to the first Decision" {
+    var game: Game = .{};
+    defer game.arena.deinit();
+    try game.start(fixed, .open);
+    var rolls: usize = 0;
+    for (game.opening) |event| {
+        if (event == .dice_rolled) rolls += 1;
+    }
+    try expect(rolls >= 2);
+    try expectEqual(.colour_set, std.meta.activeTag(game.opening[0]));
+    const last = game.opening[game.opening.len - 1];
+    try expectEqual(.first_player_marker, last.decision_pushed.choice.kind);
+}
+
+test "newGame refuses Units that are not the lists'" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const memory = arena.allocator();
+    const armies = .{ terrans, zerg };
+    const good = try engine.setup_build.fromLists(memory, table, armies, fixed, .open);
+
+    var short = good;
+    short.units = good.units[0 .. good.units.len - 1];
+    try expectRefused(short, error.UnitsNotFromLists);
+
+    var bigger = good;
+    const units = try memory.dupe(engine.Unit, good.units);
+    units[0].model_count_starting = 30;
+    bigger.units = units;
+    try expectRefused(bigger, error.UnitsNotFromLists);
+
+    units[0] = good.units[0];
+    units[1].id = units[0].id;
+    try expectRefused(bigger, error.UnitsNotFromLists);
+}
+
+/// `count` Units of 18 Swarmlings, with the cards that open their Army Slots.
+fn swarm(arena: std.mem.Allocator, count: usize) !engine.lists.List {
+    const units = try arena.alloc(engine.lists.ListUnit, count);
+    @memset(units, .{ .profile = .swarmling, .models = 18 });
+    const cards = try arena.alloc(data.TacticalCardId, count - 3);
+    @memset(cards, .spawning_pool);
+    return .{
+        .faction_card = .zerg_swarm,
+        .creep_card = .accelerating_creep,
+        .tactical_cards = cards,
+        .units = units,
+    };
+}
+
+test "every Unit of a legal mirror of swarms fits on the battlefield" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const memory = arena.allocator();
+    const army = try swarm(memory, 9);
+    const armies = .{ army, army };
+    const setup = try engine.setup_build.fromLists(memory, table, armies, fixed, .open);
+    var view = (try engine.newGame(memory, setup, .current, 42)).state.public;
+    const models = try memory.alloc(engine.Model, 18);
+    @memset(models, .{
+        .position = .{ .x = 100, .y = 100 },
+        .base = .{ .circle = .{ .radius = 50 } },
+        .damage = 0,
+    });
+    // 324 Models.
+    for (setup.units) |unit| {
+        var deployed = unit;
+        deployed.deployed = true;
+        deployed.models = models;
+        try engine.apply(memory, &view, .{ .unit_deployed = deployed });
+    }
+}
+
+test "newGame refuses armies with more Models than the battlefield holds" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const memory = arena.allocator();
+    // 15 Units each is 540 Models.
+    const army = try swarm(memory, 15);
+    const armies = .{ army, army };
+    var setup = try engine.setup_build.fromLists(memory, table, armies, fixed, .open);
+    setup.minerals_max = 10_000;
+    try expectRefused(setup, error.TooManyModels);
 }

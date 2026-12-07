@@ -7,6 +7,7 @@ const Allocator = std.mem.Allocator;
 const ids = @import("ids.zig");
 const Command = @import("command.zig").Command;
 const Decision = @import("decision.zig").Decision;
+const Event = @import("event.zig").Event;
 const GameView = @import("game_view.zig").GameView;
 const applying = @import("apply.zig");
 const stepping = @import("step.zig");
@@ -29,8 +30,15 @@ pub const step = stepping.step;
 
 pub const NewGameError = setup_check.SetupError;
 
-/// A game at its first Decision: the Draft, or with agreed cards the First Player Marker. What
-/// happens before that is in the first view, not in events. The state borrows `setup`'s slices,
+pub const NewGame = struct {
+    state: State,
+    /// What happened on the way to the first Decision (the Roll-Off, agreed cards), to show and
+    /// to store. `state` already holds their effect: do not apply them to it again.
+    events: []const Event,
+};
+
+/// A game at its first Decision: the Draft, or with agreed cards the First Player Marker. The
+/// state borrows `setup`'s slices,
 /// so `setup` must outlive it. Memory the game grows into comes from `arena`. `setup.units` are
 /// in Reserves with no Models, in ascending id order: a redacted view puts a Unit it learns of
 /// back at its id (ADR-0012).
@@ -39,9 +47,9 @@ pub fn newGame(
     setup: Setup,
     rules_version: RulesVersion,
     seed: u64,
-) NewGameError!State {
+) NewGameError!NewGame {
     try setup_check.check(arena, &setup, rules_version);
-    var state = initial(setup, rules_version, seed);
+    var state = reservesState(setup, rules_version, seed);
     state.public.stage = .draft;
     for (&state.public.players, setup.players) |*player, brought| {
         player.faction_card = brought.list.faction_card;
@@ -49,7 +57,7 @@ pub fn newGame(
     }
     var exec: Exec = .{ .arena = arena, .state = &state };
     try draft.start(&exec, setup.cards);
-    return state;
+    return .{ .state = state, .events = exec.events.items };
 }
 
 /// For tests of single rules: nothing is checked or drafted, and player 0 is to activate in
@@ -60,7 +68,7 @@ pub fn handBuiltGame(
     rules_version: RulesVersion,
     seed: u64,
 ) Allocator.Error!State {
-    var state = initial(setup, rules_version, seed);
+    var state = reservesState(setup, rules_version, seed);
     state.public.decisions = try arena.dupe(Decision, &.{.{ .activation = .{ .player = 0 } }});
     return state;
 }
@@ -72,7 +80,8 @@ pub fn view(arena: Allocator, state: *const State, player: ?ids.PlayerId) Alloca
     return redaction.redact(arena, state.public, player);
 }
 
-fn initial(setup: Setup, rules_version: RulesVersion, seed: u64) State {
+/// Round 1 with every Unit in Reserves and no Decision yet.
+fn reservesState(setup: Setup, rules_version: RulesVersion, seed: u64) State {
     assert(@backingInt(rules_version) >= @backingInt(RulesVersion.oldest_supported));
     assert(@backingInt(rules_version) <= @backingInt(RulesVersion.current));
     for (setup.units, 0..) |unit, index| {

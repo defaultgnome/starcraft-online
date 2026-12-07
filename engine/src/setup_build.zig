@@ -9,6 +9,11 @@ const GameView = @import("game_view.zig").GameView;
 const Setup = @import("setup.zig").Setup;
 const Unit = @import("unit.zig").Unit;
 
+pub const BuildError = Allocator.Error || error{
+    /// More Units than there are Unit ids.
+    TooManyUnits,
+};
+
 /// Every Unit starts in Reserves with no Models. Ids count up from 1, seat 0's first. The Setup
 /// borrows the lists' slices.
 pub fn fromLists(
@@ -17,13 +22,13 @@ pub fn fromLists(
     armies: [ids.player_count]lists.List,
     cards: Setup.CardChoice,
     roster: GameView.Roster,
-) Allocator.Error!Setup {
+) BuildError!Setup {
     var units: std.ArrayList(Unit) = .empty;
     for (armies, 0..) |army, owner| {
         for (army.units) |listed| {
             try units.append(arena, .{
-                // Wraps only for a list far past the legal size, which `newGame` refuses.
-                .id = @truncate(units.items.len + 1),
+                .id = std.math.cast(ids.UnitId, units.items.len + 1) orelse
+                    return error.TooManyUnits,
                 .owner = @intCast(owner),
                 .profile = listed.profile,
                 .deployed = false,
