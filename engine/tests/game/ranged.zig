@@ -316,7 +316,7 @@ test "R-058 Coordinated Strike: Range, sight and casualties are measured from th
         .spotter = spotter,
     };
     const resolution: engine.sequence.AttackResolution = .{
-        .spec = engine.ranged_attack.specOf(attack, aimed.aimed),
+        .spec = engine.ranged_attack.specOf(attack, "Shock Cannon", aimed.aimed),
     };
     const removal = (try engine.sequence.casualtySpec(&reader, &resolution)).?;
     try expectEqual(1, removal.rule.visible_to.len);

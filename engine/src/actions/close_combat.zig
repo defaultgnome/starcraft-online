@@ -138,7 +138,7 @@ fn declare(exec: *Exec, unit: ids.UnitId, weapon: u8, pools: []const Split) Exec
     assert(pools.len <= sequence.pool_count_max);
     const spec: sequence.AttackSpec = .{
         .attacker = unit,
-        .weapon = weapon,
+        .weapon = nameOf(&loadoutOf(exec, unit), weapon),
         .target = pools[0].target,
         .phase = .combat,
         .acting_models = pools[0].acting_models,
@@ -275,7 +275,8 @@ fn strikesWith(
     if (!usable(held, sieged) or !hasModel(held, model)) return false;
     if (held.sidearm) return true;
     const wanted = &carried.weapons[chosen];
-    if (!wanted.sidearm and hasModel(wanted, model)) return slot == chosen;
+    const preferred = usable(wanted, sieged) and !wanted.sidearm and hasModel(wanted, model);
+    if (preferred) return slot == chosen;
     // Without the chosen one: its first Combat weapon.
     for (carried.weapons[0..slot]) |*earlier| {
         if (!usable(earlier, sieged) or earlier.sidearm) continue;
@@ -523,4 +524,43 @@ test "the chosen weapon survives a Specialist being lost before the attackers ar
     try @"resume"(&exec, &waiting);
     const declared = exec.events.items[exec.events.items.len - 1].attack_declared;
     try std.testing.expectEqual(2, declared.weapon);
+}
+
+test "Models strike with their Combat weapon when the chosen one is gone" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    var marine: Unit = .{
+        .id = 1,
+        .owner = 0,
+        .profile = .marine,
+        .deployed = false,
+        .models = &.{},
+    };
+    var enemy: Unit = .{
+        .id = 2,
+        .owner = 1,
+        .profile = .marine,
+        .deployed = false,
+        .models = &.{},
+    };
+    var state = try @import("../game.zig").handBuiltGame(arena.allocator(), .{
+        .map = .{ .width = 4400, .height = 3000, .terrain = &.{} },
+        .units = &.{ marine, enemy },
+    }, .current, 42);
+    var exec: Exec = .{ .arena = arena.allocator(), .state = &state };
+    marine.deployed = true;
+    marine.models = &.{testModel(1000, 1000)};
+    enemy.deployed = true;
+    enemy.models = &.{testModel(1000, 1150)};
+    try exec.emit(.{ .unit_deployed = marine });
+    try exec.emit(.{ .unit_deployed = enemy });
+    const sent: Command.Attack = .{ .unit = 1, .target = 2, .weapon = 1 };
+    try std.testing.expectEqual(null, try attack(&exec, sent));
+    var waiting = exec.popResolution().kind.close_combat;
+    // A weapon the Unit no longer has; its first slot is an Assault weapon.
+    waiting.weapon = "Gone";
+    try @"resume"(&exec, &waiting);
+    const declared = exec.events.items[exec.events.items.len - 1];
+    try std.testing.expect(declared == .attack_declared);
+    try std.testing.expectEqual(1, declared.attack_declared.weapon);
 }

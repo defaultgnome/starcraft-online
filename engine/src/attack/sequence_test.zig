@@ -3,6 +3,7 @@
 
 const std = @import("std");
 const data = @import("data");
+const content = @import("../content.zig");
 const effect = @import("../effect.zig");
 const ids = @import("../ids.zig");
 const sequence = @import("sequence.zig");
@@ -89,11 +90,17 @@ const Game = struct {
         return refs;
     }
 
+    /// A weapon printed on the Unit's card.
+    fn weaponName(game: *Game, id: ids.UnitId, index: u8) []const u8 {
+        const profile = content.unitProfile(.current, game.change(id).profile);
+        return profile.weapons[index].name;
+    }
+
     /// A Ranged Attack with the first weapon by every Model.
     fn shot(game: *Game, attacker: ids.UnitId, target: ids.UnitId) !sequence.AttackSpec {
         return .{
             .attacker = attacker,
-            .weapon = 0,
+            .weapon = game.weaponName(attacker, 0),
             .target = target,
             .phase = .assault,
             .acting_models = try game.actors(attacker),
@@ -300,7 +307,7 @@ test "R-068 a split Batch shares PRECISION between its pools" {
     game.change(marauders).effects = &.{grant(.stimpack, .{ .precision = 3 })};
     const both = try game.actors(marauders);
     var spec = try game.shot(marauders, first);
-    spec.weapon = 1;
+    spec.weapon = game.weaponName(marauders, 1);
     spec.phase = .combat;
     spec.acting_models = both[0..1];
     spec.pools_for = &.{
@@ -488,7 +495,7 @@ test "CONCENTRATED FIRE caps the removals of every pool of a split Batch" {
     const second = try game.unit(1, .roach, 3, .{ .x = 1200, .y = 1600 });
     const both = try game.actors(marauders);
     var spec = try game.shot(marauders, first);
-    spec.weapon = 1;
+    spec.weapon = game.weaponName(marauders, 1);
     spec.phase = .combat;
     spec.acting_models = both[0..1];
     spec.pools_for = &.{
@@ -550,4 +557,39 @@ test "R-087 DODGE gained in the Armour Roll window takes moved dice back" {
     try game.expectRolls(.armour, &.{2});
     // Both saved: the one die still moved deals 2.
     try std.testing.expectEqual(2, game.removals.items[0].total_damage);
+}
+
+test "an attack whose weapon was lost with its Specialist rolls nothing" {
+    var game: Game = undefined;
+    game.init();
+    defer game.deinit();
+    const marines = try game.unit(0, .marine, 2, .{ .x = 1000, .y = 1000 });
+    const roaches = try game.unit(1, .roach, 3, .{ .x = 1800, .y = 1000 });
+    game.change(marines).upgrades = &.{ .agg_12, .bayonet };
+    var spec = try game.shot(marines, roaches);
+    // The AGG-12; the Bayonet moves into its slot when the last Model is removed.
+    spec.weapon = "AGG-12";
+    try sequence.start(&game.exec, spec);
+    try game.exec.emit(.{ .model_removed = .{ .unit = marines, .model = 1 } });
+    try game.run();
+    try game.expectRolls(.hit, &.{});
+}
+
+test "an attack keeps its weapon when a lost Specialist moves it to an earlier slot" {
+    var game: Game = undefined;
+    game.init();
+    defer game.deinit();
+    const marines = try game.unit(0, .marine, 2, .{ .x = 1000, .y = 1000 });
+    const roaches = try game.unit(1, .roach, 3, .{ .x = 1200, .y = 1000 });
+    game.change(marines).upgrades = &.{ .agg_12, .bayonet };
+    var spec = try game.shot(marines, roaches);
+    spec.weapon = "Bayonet";
+    spec.phase = .combat;
+    spec.acting_models = spec.acting_models[0..1];
+    const misses: [8]Event.DieFace = @splat(1);
+    game.state.forced_dice = &misses;
+    try sequence.start(&game.exec, spec);
+    try game.exec.emit(.{ .model_removed = .{ .unit = marines, .model = 1 } });
+    try game.run();
+    try std.testing.expect(game.state.forced_dice.len < misses.len);
 }
