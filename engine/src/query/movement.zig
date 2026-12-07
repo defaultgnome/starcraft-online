@@ -85,6 +85,7 @@ pub fn placeFollowers(
         arena,
         &leader.obstacles,
         ruleOf(move),
+        .keep_shape,
         move.leader,
         checked.path,
     ) catch |err| switch (err) {
