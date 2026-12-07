@@ -475,12 +475,15 @@ test "usableAbilities lists what is written, in its Phase, unused" {
     const view = &table.state.public;
     const arena = table.exec.arena;
     const listed = try usable.usableAbilities(arena, view, tank);
-    try std.testing.expectEqual(1, listed.len);
+    try std.testing.expectEqual(2, listed.len);
     try std.testing.expectEqual(.coordinated_strike, listed[0].ability);
+    try std.testing.expectEqual(.terran_tenacity, listed[1].ability);
     try table.turn(tank);
     const used = strike(tank, &.{.{ .unit = friend }});
     try std.testing.expectEqual(null, try use.handleUse(&table.exec, used));
-    try std.testing.expectEqual(0, (try usable.usableAbilities(arena, view, tank)).len);
+    const left = try usable.usableAbilities(arena, view, tank);
+    try std.testing.expectEqual(1, left.len);
+    try std.testing.expectEqual(.terran_tenacity, left[0].ability);
 }
 
 test "a Use owns the option and path of its command" {
@@ -525,7 +528,7 @@ test "the option, path and resources paid are still there after a Choice" {
     sent.path = .{ .to = .{ .x = 500, .y = 600 } };
     var used = try use.useOf(table.exec.arena, 0, sent);
     used.paid = 2;
-    const refused = try use.payAndResolve(remembering(.stimpack), &table.exec, used, marines, &.{});
+    const refused = try use.payAndResolve(remembering, &table.exec, used, marines, &.{});
     try std.testing.expectEqual(null, refused);
     try std.testing.expectEqual(null, try use.chooseWith(remembering, &table.exec, 0, 0));
     try std.testing.expectEqual(1, resumed_use.?.option);

@@ -174,7 +174,9 @@ _Avoid_: turn, go
 **Action**:
 What an activated Unit does: Deploy, Move, Disengage, Hold, Run, Ranged Attack, Charge, Close
 Combat Attack (Close Ranks is part of it) and the Mission's Sabotage and Gather. Zig:
-`ActionKind`; a Charge takes two Commands (`declare_charge`, `charge_move`).
+`ActionKind`; a Charge takes two Commands (`declare_charge`, `charge_move`). An ability used
+"instead of performing an action" is the Unit's Action too (R-101): `ActionKind.ability`, which
+`legalActions` never lists.
 _Avoid_: order, move (Move is one specific Action)
 
 **Initiative**:

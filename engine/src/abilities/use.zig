@@ -9,6 +9,7 @@ const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const availability = @import("availability.zig");
 const ctx_file = @import("ctx.zig");
+const notify = @import("notify.zig");
 const payment = @import("payment.zig");
 const redaction = @import("../view_redaction.zig");
 const scene = @import("../query/scene.zig");
@@ -62,7 +63,7 @@ pub fn useWith(
     const reader: Reader = .{ .view = view, .arena = exec.arena };
     if (written.check.?(&reader, use)) |refused| return refused;
 
-    return payAndResolve(written, exec, use, use.acting_unit, used.payment);
+    return payAndResolve(lookup, exec, use, use.acting_unit, used.payment);
 }
 
 /// The command as ability code sees it. The command's slices live only for this step, and
@@ -88,10 +89,11 @@ pub fn useOf(
     };
 }
 
-/// Pays for a use that passed every check, records it and runs the ability. `unit` is the one
-/// the use counts against. Returns why a Move the ability made was refused, for the command.
+/// Pays for a use that passed every check, records it and runs the ability; once it is over,
+/// `ability_resolved`. `unit` is the one the use counts against. Returns why a Move the ability
+/// made was refused, for the command.
 pub fn payAndResolve(
-    written: abilities.Ability,
+    comptime lookup: Lookup,
     exec: *Exec,
     use: abilities.Use,
     unit: ?ids.UnitId,
@@ -116,14 +118,72 @@ pub fn payAndResolve(
         .ability = use.ability,
         .use = use,
         .resolving_floor = exec.state.resolving.len,
+        .lookup = &lookup,
+        .resolved = .{
+            .player = use.player,
+            .unit = unit,
+            .ability = use.ability,
+            .from_card = use.owner == .card,
+        },
     };
+    const written = lookup(use.ability);
     try written.resolve.?(&ctx, use);
     // No compile-time check sees `choose`: an ability that asked must be able to hear back.
-    const resolving = exec.state.resolving;
-    if (resolving.len > ctx.resolving_floor and resolving[resolving.len - 1].kind == .ability) {
-        std.debug.assert(written.resume_ != null);
+    if (asked(&ctx)) std.debug.assert(written.resume_ != null or written.resume_input != null);
+    return finish(&ctx);
+}
+
+/// The Ctx an ability's answer resumes it with.
+pub fn resumed(
+    lookup: *const Lookup,
+    exec: *Exec,
+    waiting: ctx_file.AbilityResolution,
+) ctx_file.Ctx {
+    return .{
+        .exec = exec,
+        .reader = .{ .view = exec.view(), .arena = exec.arena },
+        .player = waiting.player,
+        .ability = waiting.ability,
+        .use = .{
+            .player = waiting.player,
+            .owner = waiting.owner,
+            .ability = waiting.ability,
+            .acting_unit = waiting.acting_unit,
+            .targets = waiting.targets,
+            .trigger = waiting.trigger,
+            .option = waiting.option,
+            .path = waiting.path,
+            .paid = waiting.paid,
+        },
+        .resolving_floor = waiting.resolving_floor,
+        .lookup = lookup,
+        .resolved = waiting.resolved,
+    };
+}
+
+/// A run of an ability is over: unless it asked again, so is the use, and `ability_resolved`
+/// fires. Returns why a Move it made was refused; a refused command drops the Trigger too.
+pub fn finish(ctx: *const ctx_file.Ctx) Exec.Error!?Rejection {
+    if (ctx.rejected) |why| return why;
+    const resolved = ctx.resolved orelse return null;
+    if (asked(ctx)) return null;
+    try notify.notifyFrom(ctx.lookup, ctx.exec, .{ .ability_resolved = resolved }, .{});
+    return null;
+}
+
+/// Whether the run left a Decision of its own waiting, under whatever else it opened (a
+/// Reaction Window) or not. An `on` the run set off asks for its own ability, with no
+/// `ability_resolved` due.
+fn asked(ctx: *const ctx_file.Ctx) bool {
+    const resolving = ctx.exec.state.resolving;
+    if (resolving.len <= ctx.resolving_floor) return false;
+    for (resolving[ctx.resolving_floor..]) |resolution| {
+        if (resolution.kind != .ability) continue;
+        const waiting = resolution.kind.ability;
+        if (waiting.resolving_floor != ctx.resolving_floor) continue;
+        if (waiting.ability == ctx.ability and waiting.resolved != null) return true;
     }
-    return ctx.rejected;
+    return false;
 }
 
 /// `step` sends it a Choice an ability asked for.
@@ -144,26 +204,9 @@ pub fn chooseWith(
     if (resolving.len == 0 or resolving[resolving.len - 1].kind != .ability) return .wrong_decision;
     try exec.popDecision();
     const waiting = exec.popResolution().kind.ability;
-    var ctx: ctx_file.Ctx = .{
-        .exec = exec,
-        .reader = .{ .view = exec.view(), .arena = exec.arena },
-        .player = waiting.player,
-        .ability = waiting.ability,
-        .use = .{
-            .player = waiting.player,
-            .owner = waiting.owner,
-            .ability = waiting.ability,
-            .acting_unit = waiting.acting_unit,
-            .targets = waiting.targets,
-            .trigger = waiting.trigger,
-            .option = waiting.option,
-            .path = waiting.path,
-            .paid = waiting.paid,
-        },
-        .resolving_floor = waiting.resolving_floor,
-    };
+    var ctx = resumed(&lookup, exec, waiting);
     try lookup(waiting.ability).resume_.?(&ctx, waiting, option);
-    return ctx.rejected;
+    return finish(&ctx);
 }
 
 /// An ability's Resolution leaves with the answer to its Choice, in `handleChoose`, so `step`
