@@ -5,4 +5,4 @@ Game flow is a stack of `Decision`s: `activation`, `reaction_window`, `choice` (
 ## Consequences
 
 - A `reaction_window` is pushed only if a reaction is eligible and affordable (PRODUCT C4), so there are no pointless prompts.
-- Every `choice` carries a default that the UI pre-selects (C5), and timeouts resolve to it.
+- Every `choice` carries a default that the UI pre-selects (C5).

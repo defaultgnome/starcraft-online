@@ -1,6 +1,6 @@
 # PRODUCT.md — StarCraft TMG Online
 
-Status: **agreed v1 product baseline** (2026-12-07). This file says what the product must do and how the game behaves online. How it's built: [`ARCHITECTURE.md`](../../ARCHITECTURE.md). Why it's built that way: [`docs/adr/`](../adr/).
+Status: **agreed v1 product baseline** (2026-12-07, updated 2026-12-08). This file says what the product must do and how the game behaves online. How it's built: [`ARCHITECTURE.md`](../../ARCHITECTURE.md). Why it's built that way: [`docs/adr/`](../adr/).
 
 The ids (A1, C2, …) are stable: `ARCHITECTURE.md` and the ADRs cite them. Change a statement here when the product lead changes their mind.
 
@@ -18,6 +18,7 @@ The ids (A1, C2, …) are stable: `ARCHITECTURE.md` and the ADRs cite them. Chan
 ## A. Scope and the first playtest
 
 - **A1.** First playtest: a few friends, real accounts and the list builder, open tables only (no matchmaking). Desktop.
+- **A6.** First playtest content, wave 1 units only: Terran **Raynor's Raiders** against Protoss **Khalai**.
 - **A5.** If v1 runs late, cut in this order (first cut → kept longest): Discord login, replays, achievements, player icons, Closed Lists, game helpers, matchmaking. Not cuttable: building lists and checking their legality.
 
 ## B. Game content
@@ -37,10 +38,11 @@ The ids (A1, C2, …) are stable: `ARCHITECTURE.md` and the ADRs cite them. Chan
 
 - **C1.** The engine is final. If it gets a rule wrong in a live game, players report the bug and play on. The point is rules enforcement without players fighting over it; the occasional error is the accepted price.
 - **C2.** Every action needs Confirm. Before Confirm a player can back out and choose another action; after Confirm it's done.
-- **C3.** When a rule is ambiguous and the FAQ doesn't cover it, the engineer picks the simplest ruling and the product lead reviews it. Rulings are recorded in `RULINGS.md`.
+- **C3.** When a rule is ambiguous and the FAQ doesn't cover it, the engineer picks the simplest ruling and the product lead reviews it. Rulings are recorded in `RULINGS.md`. Reviewed and accepted: R-001 (a model's "no legal position" is judged one model at a time, given where the others stand; auto-coherency tries three placement orders, and players can always place by hand).
 - **C4.** An optional reaction is offered only when one can actually be triggered and paid for. No asking every time: there's no bluffing in an open-information game.
 - **C5.** When a player must choose (e.g. casualties), the engine picks a default by the rules, and the defending player confirms it or picks another eligible option.
 - **C6.** A game finishes under the rules version it started with, even after an FAQ update.
+- **C7.** Losing models to coherency is rarely on purpose, so every time a move would remove models that way, a pop-up says so before it happens. That includes auto-coherency failing to place every model after its three tries.
 
 ## D. The board and maps
 
@@ -62,10 +64,10 @@ The ids (A1, C2, …) are stable: `ARCHITECTURE.md` and the ADRs cite them. Chan
 - **F1.** "Find a match" lets a player choose: Engagement Scale, clock length, casual or ranked.
 - **F2.** An Open Table can also set: a specific map, a specific mission and deployment (skipping the draft), a custom points limit, a password or invite only, no clock or a custom clock, saving and continuing later, and special units (e.g. Tauren Marine). Any custom rule makes the game unranked.
 - **F3.** Mission and deployment: the rulebook Draft in matchmaking games; any method (draft, random, creator picks) in custom tables.
-- **F4.** Chess clock: total time per player.
-- **F5.** When a player's clock runs out, they get 30 extra seconds per activation.
+- **F4.** Chess clock: total time per player. Default: **45 min** for Skirmish, **90 min** for Standard; custom tables can change it (F2).
+- **F5.** A player whose clock runs out loses. There is no extra time. If both players then agree, they may play the game on; that does not change the result.
 - **F6.** Disconnect in matchmaking: wait 3 minutes if the game is under 5 minutes old, 5 minutes if under 20, otherwise 8. Then the opponent chooses: claim the win or keep waiting.
-- **F7.** Any player can save the current game. Later, a lobby opens starting from that state, with the same opponent or another player. A resumed game is always unranked.
+- **F7.** Any player can save the current game. Later, a lobby opens starting from that state, with the same opponent or another player. A resumed game is always unranked. Saving a ranked game needs both players to agree, and the ranked game then ends with no result.
 - **F8.** A player can concede at any time; it counts as a loss.
 - **F9.** A player's record shows wins/losses, wins/losses per faction, and a rating for matchmaking games only.
 - **F10.** Free-text chat with report and mute buttons.
@@ -88,61 +90,13 @@ The ids (A1, C2, …) are stable: `ARCHITECTURE.md` and the ADRs cite them. Chan
 
 ---
 
-## Open questions
+## H. The game screen
 
-For the product lead. Each has the default the engineer builds if there's no answer. Write the answer under it.
-
-### 1. Default clock length per Engagement Scale
-
-From F4. Custom tables can still change it (F2).
-Default: **Skirmish 45 min per player, Standard 90 min per player.**
-
-**Answer:**
-
-### 2. What happens when the extra 30 seconds run out?
-
-From F5. Default: the game decides for them and play continues. Their activation: **Hold** (pass). An optional reaction: **declined**. A choice such as casualties: **the suggested default** (C5). A draft pick: **the first option**.
-
-**Answer:**
-
-### 3. Review ruling R-001 (auto-coherency casualties)
-
-From C3. When a unit moves, any model that "cannot find a legal position" is removed as a casualty. The game checks this **one model at a time, given where the other models already stand**; it doesn't try every arrangement of the whole unit. It tries three placement orders before giving up, and players can always place models by hand.
-
-**Answer (ok / change):**
-
-### 4. Saving a ranked (matchmaking) game
-
-From F7. The risk: a player who is losing a ranked game saves it, then resumes it with a friend who lets them win. Already decided: a resumed game is always unranked. What happens to the original ranked game?
-
-- **a)** Saving isn't allowed in ranked games (only concede or play on)
-- **b)** Saving is allowed, but the player who saves takes a ranked loss
-- **c)** Saving needs both players to agree, and the ranked game ends with no result
-- **d)** Other
-
-Default: **c**.
-
-**Answer:**
-
-### 5. Screen flow and game-screen behaviour (review)
-
-The defaults below are the simplest that fit the answers above. Mark any to change.
-
-| # | Topic | Default |
-|---|---|---|
-| 5a | One activation | Tap a unit → action bar with its legal actions → preview (reach, targets, dice counts) → **Confirm** or Cancel → result animates → opponent prompt if they must decide (default pre-selected) |
-| 5b | Confirming | Explicit Confirm button (Enter on desktop); nothing happens before it (C2) |
-| 5c | Dice | Quick roll animation, tap to skip, setting for instant |
-| 5d | Board tools | The design's five: Ruler, Line of sight, Grid, Effect bubbles, Starting zone of influence. Always shown |
-| 5e | Keyboard (desktop) | Ruler Tab, LoS S, Grid G, Effects E, Zones Z; Enter confirm, Esc cancel, Space pass, Q/E cycle units. Every key also has a button |
-| 5f | Replay controls | Play/pause, step one action back/forward, jump to round, speed. No viewpoint switch |
-| 5g | Board art | Flat top-down: coloured bases with unit icon and name, textured terrain polygons, ramps drawn as ramps (D5) |
-| 5h | Your turn in a background tab | Tab title and favicon change, optional sound |
-
-**Answer (ok / list changes):**
-
-### 6. Which factions for the first playtest?
-
-From A1. Every unit and card is entered and checked by hand, so doing every faction before the first playtest could take longer than the code. Default: **the two factions the first testers play.** Please name them (and subfactions if it matters).
-
-**Answer:**
+- **H1.** One activation: tap a unit → action bar with its legal actions → preview (reach, targets, dice counts) → **Confirm** or Cancel → result animates → opponent prompt if they must decide (default pre-selected).
+- **H2.** Nothing happens before the explicit Confirm button (Enter on desktop) (C2).
+- **H3.** Dice: quick roll animation, tap to skip, setting for instant.
+- **H4.** Five board tools, always shown: Ruler, Line of sight, Grid, Effect bubbles, Starting zone of influence.
+- **H5.** Desktop keys: Ruler Tab, Line of sight S, Grid G, Effects E, Zones Z; Enter confirm, Esc cancel, Space pass, Q/R cycle units. Every key also has a button.
+- **H6.** Replay controls: step one action back or forward, jump to round, play/pause (auto-play advances one action every second), adjustable auto-play speed. No viewpoint switch.
+- **H7.** Board art: flat top-down, coloured bases with unit icon and name, textured terrain polygons, ramps drawn as ramps (D5).
+- **H8.** Your turn in a background tab: tab title and favicon change, optional sound.

@@ -305,7 +305,7 @@ One of activation, reaction_window, choice (carries a default), draft_pick.
 _Avoid_: prompt, turn
 
 **Choice default**:
-The option the engine pre-selects for a Choice; a timeout resolves to it. Zig: `option_default`.
+The option the engine pre-selects for a Choice. Zig: `option_default`.
 _Avoid_: suggestion
 
 **Rejection**:
@@ -372,13 +372,8 @@ A tab-chosen number on a command, echoed in `events.ack` or `reject.client_id`.
 _Avoid_: request id
 
 **Clock**:
-Each player's chess clock, owned by the room; after it runs out each decision gets 30 s.
+Each player's chess clock, owned by the room; a player whose Clock runs out loses.
 _Avoid_: timer
-
-**Timeout command**:
-Logged by the room when a decision runs out: Hold, decline, default or first option.
-Zig: `Command.timeout`.
-_Avoid_: auto-pass
 
 **Seat**:
 A player's place at a table, 0 or 1. Zig: `PlayerId`.

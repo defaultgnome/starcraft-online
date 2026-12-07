@@ -2,7 +2,7 @@
 
 Status: **agreed baseline, v0.2** (2026-12-07). Change this file when a decision changes.
 
-- Why each decision was made (and what was rejected): [`docs/adr/`](docs/adr/). What the product must do, with ids (A1, C2, …) cited below: [`docs/product/PRODUCT.md`](docs/product/PRODUCT.md). Open product questions: [PRODUCT.md § Open questions](docs/product/PRODUCT.md#open-questions).
+- Why each decision was made (and what was rejected): [`docs/adr/`](docs/adr/). What the product must do, with ids (A1, C2, …) cited below: [`docs/product/PRODUCT.md`](docs/product/PRODUCT.md).
 - Game rules: [`docs/rules/`](docs/rules/).
 - Whiteboard: https://claude.ai/artifact/HLvkM8Nuk4ob61RfHH9Yj2
 - UI design: `docs/design/ui-handoff/` (`DESIGN.md`, `theme.css`, screens).
@@ -241,9 +241,9 @@ server → client   presence   { player, connected }
 ```
 
 - **Reconnect** resubscribes each channel with `last_seq` and catches up.
-- **Clock** (chess clock per player, F4): the room owns it, using the injected clock and command timestamps; the browser only displays it. It runs for the player on top of the decision stack. After the main clock runs out, each decision gets 30s (F5); when that runs out the room logs a **`timeout` command**, which the engine resolves deterministically (activation → Hold, reaction → decline, choice → default, draft → first option). Default lengths per scale: open with product (placeholder 45 / 90 min).
+- **Clock** (chess clock per player, F4): the room owns it, using the injected clock and command timestamps; the browser only displays it. It runs for the player on top of the decision stack. When it reaches zero that player loses (F5); the room records the result and the engine is not told. If both players agree, the game plays on untimed from the same state, without changing the result. Default lengths: Skirmish 45 min, Standard 90 min per player (F4).
 - **Disconnect** (F6): the room waits 3 / 5 / 8 min depending on how long the game has run, then offers the opponent "claim win / keep waiting".
-- **Save and resume** (F7): saving marks the game `saved`. Resuming creates a child game (`parent_game_id`, `parent_seq`) with the same `rules_version` and locked lists, rebuilt by re-running the parent's commands up to `parent_seq`. Any player can take over a side. Resumed games are always unranked; what saving does to a ranked game is open with product.
+- **Save and resume** (F7): saving marks the game `saved`. Resuming creates a child game (`parent_game_id`, `parent_seq`) with the same `rules_version` and locked lists, rebuilt by re-running the parent's commands up to `parent_seq`. Any player can take over a side. Resumed games are always unranked. Saving a ranked game needs both players, and ends it with no result.
 - **Restart:** rooms rebuild from `game_commands` when someone reconnects; idle rooms unload after 30 min. On SIGTERM each loaded room logs `clock_pause`, and `clock_resume` on rebuild, so downtime isn't charged to anyone.
 - **Spectators** subscribe read-only to a public view.
 - **Wire format** is JSON from `std.json` on the same Zig structs; `engine.d.ts` is generated, so browser types can't drift. Binary encoding only if profiling says so.
@@ -254,7 +254,7 @@ server → client   presence   { player, connected }
 - **Canvas for the board, DOM for everything else** (match bar, side panels, action bar, prompts, dice tray, chat).
 - **Touch first.** All input through Pointer Events. Nothing is hover-only or keyboard-only; every shortcut has a visible button. Drag offset + zoom lens for precise placement. On phones the side panels become bottom sheets. One responsive app, no separate mobile app.
 - **Gestures:** pinch / wheel zoom around the pointer; two-finger drag or a drag on empty board pans; a drag starting on a unit moves it; fit-table button (`F`). The camera is local state, never sent.
-- **One activation:** tap a unit → action bar from wasm `legalActions()` → preview (reach, targets, dice counts) → Confirm or Cancel → events animate → opponent prompt with the default pre-selected. (Screen-behaviour defaults are under product review: PRODUCT.md open question #5.)
+- **One activation:** tap a unit → action bar from wasm `legalActions()` → preview (reach, targets, dice counts) → Confirm or Cancel → events animate → opponent prompt with the default pre-selected. (Screen behaviour: PRODUCT H1–H8.)
 - **Board tools** (from the design): Ruler (Tab), Line of sight (S), Grid (G), Effect bubbles (E), Starting zone of influence (Z).
 - **Styling:** `theme.css` + `mob.css` from the handoff are the source of truth. Component classes are imported unchanged into `@layer components`; tokens are mapped with `@theme inline { --color-bg0: var(--bg0); … }` so Tailwind utilities follow the faction theme swap (root class `sc terran|protoss|zerg`). Utilities are for layout. Colours only through theme tokens: no arbitrary values, `dark:`-style variants only for real exceptions, and a CI grep for stray hex/rgb.
 - The phone game screen needs a design pass before game-screen work; the handoff covers phone screens for everything else.
@@ -372,13 +372,12 @@ Then two pillars in parallel (separate branches or worktrees):
 2. The wasm demo page (one map, drag a unit, move shading, auto-coherency, LoS toggle, ruler) is tried by both leads for 10 minutes with nothing wrong.
 3. Shading and LoS toggle under ~50 ms for a 10-model unit **on a mid-range phone**.
 
-**Merge** when Pillar B's room is real: swap the fixture for the live channel → **first playtest** over Tailscale (desktop; friends, real accounts, list builder, open tables). Pillar B is the long pole and sets the date; Pillar A's spare time goes to data entry, then mobile layouts. Playtest factions: open with product (#6).
+**Merge** when Pillar B's room is real: swap the fixture for the live channel → **first playtest** over Tailscale (desktop; friends, real accounts, list builder, open tables). Pillar B is the long pole and sets the date; Pillar A's spare time goes to data entry, then mobile layouts. Playtest content: wave 1, Raynor's Raiders vs Khalai (A6).
 
 **After the playtest**, in the product's cut order (last listed is cut first): mobile game screen → matchmaking + ratings → helper polish → Closed Lists redaction → icons → achievements → replays UI. VM + domain + backups before inviting beyond friends.
 
 ## 17. Open questions and risks
 
-- **Product decisions pending** ([PRODUCT.md § Open questions](docs/product/PRODUCT.md#open-questions)): clock lengths, what happens after the extra 30s, R-001 review, saving ranked games, screen-behaviour defaults, playtest factions.
 - **Deferred design:** the exact `Ctx` shape; list legality rules; after the playtest: matchmaking algorithm, rating system (ranked only), achievements computed from events (ranked only), chat report/mute storage.
 - **Card data source** unknown: decides extraction script vs typing by hand. Data entry may take longer than code.
 - **Phone game screen** not designed yet.

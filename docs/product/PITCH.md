@@ -101,7 +101,7 @@ A big map in the middle, with:
 
 **Units are grouped by where they are:** Deployed (on the board), Reserves, Destroyed. Each unit shows: name, model count (current/maximum, e.g. 8/9), supply, and upgrade names. Hovering an upgrade shows its description; right-clicking the unit opens its full stat card.
 
-→ The game screen must also work on phones and tablets, touch first, so hover and right-click each get a tap equivalent (ADR-0025). Toolbar and keys: PRODUCT open question #5.
+→ The game screen must also work on phones and tablets, touch first, so hover and right-click each get a tap equivalent (ADR-0025). Toolbar and keys: PRODUCT H4, H5.
 
 ## Game data
 
