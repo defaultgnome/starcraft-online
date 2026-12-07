@@ -328,7 +328,7 @@ test "Reactions change the dice before the roll and the Total Damage after it" {
     const roaches = try game.unit(1, .roach, 3, .{ .x = 1800, .y = 1000 });
     game.state.forced_dice = &.{ 6, 6, 1, 1 };
     try sequence.start(&game.exec, try game.shot(marauder, roaches));
-    try sequence.addAttackDice(&game.exec, -1);
+    try sequence.addAttackDice(&game.exec, -1, null);
     // To the `damage_total` window: roll to hit, then Armour.
     try game.resumeTop();
     try game.resumeTop();
@@ -366,7 +366,7 @@ test "R-083 dice removed before the roll are the Long Range ones first" {
     spec.long_range_models = 0b10;
     game.state.forced_dice = &.{ 1, 1, 1, 1, 1 };
     try sequence.start(&game.exec, spec);
-    try sequence.addAttackDice(&game.exec, -2);
+    try sequence.addAttackDice(&game.exec, -2, null);
     try game.run();
     try game.expectRolls(.hit, &.{3});
     try game.expectRolls(.long_range_hit, &.{1});
