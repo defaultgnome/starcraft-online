@@ -67,7 +67,7 @@ pub fn @"resume"(exec: *Exec, resolution: *HitsResolution) Exec.Error!void {
         }
         return sequence.start(exec, .{
             .attacker = entry.source,
-            .weapon = 0,
+            .weapon = "",
             .target = entry.target,
             .phase = .assault,
             .acting_models = &.{},

@@ -177,7 +177,8 @@ fn owned(arena: std.mem.Allocator, trigger: Trigger) Exec.Error!Trigger {
         .charge_declared, .charge_succeeded => |*charge| {
             charge.targets = try arena.dupe(ids.UnitId, charge.targets);
         },
-        // These hold no slice.
+        // Nothing to copy. The one slice here, `attack_declared`'s weapon name, points into
+        // static content.
         .unspecified,
         .attack_declared,
         .armour_roll,

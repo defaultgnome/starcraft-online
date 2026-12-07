@@ -27,6 +27,14 @@ pub const Loadout = struct {
     pub fn slots(carried: *const Loadout) []const WeaponSlot {
         return carried.weapons[0..carried.count];
     }
+
+    /// A slot's index holds only until an upgrade is lost; a weapon is kept by its name.
+    pub fn slotNamed(carried: *const Loadout, name: []const u8) ?u8 {
+        for (carried.slots(), 0..) |*slot, index| {
+            if (std.mem.eql(u8, slot.weapon.name, name)) return @intCast(index);
+        }
+        return null;
+    }
 };
 
 pub const WeaponSlot = struct {
@@ -38,6 +46,25 @@ pub const WeaponSlot = struct {
     sidearm: bool,
     upgrade: ?data.UpgradeId,
 };
+
+/// Whether the card prints the weapon, on the Unit or on any upgrade it lists.
+pub fn prints(profile: *const data.UnitProfile, name: []const u8) bool {
+    for (profile.weapons) |weapon| {
+        if (std.mem.eql(u8, weapon.name, name)) return true;
+    }
+    for (profile.upgrades) |upgrade| {
+        for (upgrade.effects) |change| {
+            const brought = switch (change) {
+                .add_weapon => |weapon| weapon.name,
+                .replace_weapon => |replace| replace.weapon.name,
+                .add_hit_points, .set_supply => continue,
+                .add_weapon_keyword, .set_surge_tags, .set_surge_dice => continue,
+            };
+            if (std.mem.eql(u8, brought, name)) return true;
+        }
+    }
+    return false;
+}
 
 /// `upgrades` in list order; one the card does not list, or named twice, counts for nothing.
 pub fn loadout(

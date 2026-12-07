@@ -276,9 +276,14 @@ test "usableAbilities and eligibleReactions check what they are asked" {
     ;
     try expectContains(abi.eligibleReactionsJson, view_json, stranger, "no such Unit");
     const unarmed =
-        \\"player":1,"trigger":{"attack_declared":{"unit":1,"weapon":200,"target":2}}
+        \\"player":1,"trigger":{"attack_declared":{"unit":1,"weapon":"Gauss Cannon","target":2}}
     ;
     try expectContains(abi.eligibleReactionsJson, view_json, unarmed, "no such weapon");
+    // The Specialist that had it may have been removed since the attack was declared.
+    const lost =
+        \\"player":1,"trigger":{"attack_declared":{"unit":1,"weapon":"AGG-12","target":2}}
+    ;
+    try expectContains(abi.eligibleReactionsJson, view_json, lost, "{\"ok\":[]}");
     const late =
         \\"player":1,"trigger":{"round_ending":{"round":99}}
     ;

@@ -37,8 +37,9 @@ pub const hit_dice_count_max = std.math.maxInt(u8);
 pub const AttackSpec = struct {
     /// Null only for HITS with no Unit behind them.
     attacker: ?ids.UnitId,
-    /// A slot of the attacker's loadout; unread for IMPACT and HITS.
-    weapon: u8,
+    /// The weapon's printed name, not its slot: an upgrade lost with its Model moves later
+    /// slots down. Unread for IMPACT and HITS.
+    weapon: []const u8,
     target: ids.UnitId,
     phase: WeaponPhase,
     /// Models in Range with a Visible target Model, or the spotter (R-058).
@@ -117,14 +118,14 @@ pub fn start(exec: *Exec, spec: AttackSpec) Exec.Error!void {
 /// INSTANT against the primary target: no `attack_declared` Reaction answers.
 pub fn isInstant(reader: *const Reader, spec: AttackSpec) Exec.Error!bool {
     if (spec.impact != null or spec.hits != null) return false;
-    const slot = slotOf(reader, spec);
+    const slot = slotOf(reader, spec) orelse return false;
     const stats = try characteristics.weapon(reader, spec.attacker.?, &slot, spec.target);
     return keywords.has(stats.keywords, .instant);
 }
 
 /// The Attack Dice the primary pool of a weapon's attack would roll now, for previews.
 pub fn attackDice(reader: *const Reader, spec: AttackSpec) Exec.Error!u16 {
-    const slot = slotOf(reader, spec);
+    const slot = slotOf(reader, spec) orelse return 0;
     const stats = try characteristics.weapon(reader, spec.attacker.?, &slot, spec.target);
     var rolled = hitDice(reader, &spec, 0, stats);
     changeDice(&rolled, targetKeywordsOf(reader, spec.attacker, spec.target).attack_dice);
@@ -134,9 +135,13 @@ pub fn attackDice(reader: *const Reader, spec: AttackSpec) Exec.Error!u16 {
 pub fn @"resume"(exec: *Exec, resolution: *AttackResolution) Exec.Error!void {
     switch (resolution.stage) {
         .hit => {
-            // A Reaction may have destroyed the attacker before it rolled.
-            const weapon_attack = resolution.spec.hits == null and resolution.spec.impact == null;
-            if (weapon_attack and !readerOf(exec).onBattlefield(resolution.spec.attacker.?)) return;
+            // A Reaction may have destroyed the attacker, or the weapon's Specialist, before
+            // the roll.
+            if (resolution.spec.hits == null and resolution.spec.impact == null) {
+                const reader = readerOf(exec);
+                if (!reader.onBattlefield(resolution.spec.attacker.?)) return;
+                if (slotOf(&reader, resolution.spec) == null) return;
+            }
             try rollToHit(exec, resolution);
             try announce(exec, resolution);
         },
@@ -237,7 +242,7 @@ fn rollPool(
     const spec = &resolution.spec;
     const reader = readerOf(exec);
     const target = targetOf(spec, index);
-    const slot = slotOf(&reader, spec.*);
+    const slot = slotOf(&reader, spec.*).?;
     const stats = try characteristics.weapon(&reader, spec.attacker.?, &slot, target);
     const against = targetKeywordsOf(&reader, spec.attacker, target);
     var rolled = hitDice(&reader, spec, index, stats);
@@ -558,13 +563,14 @@ fn targetKeywordsOf(
     return question.target_keywords;
 }
 
-fn slotOf(reader: *const Reader, spec: AttackSpec) loadout.WeaponSlot {
+/// Null when the attacker no longer has the weapon.
+fn slotOf(reader: *const Reader, spec: AttackSpec) ?loadout.WeaponSlot {
     const unit = reader.unit(spec.attacker.?);
     const model_count: u8 = @intCast(@min(unit.models.len, std.math.maxInt(u8)));
     const profile = reader.profile(spec.attacker.?);
     const carried = loadout.loadout(profile, unit.upgrades, model_count);
-    assert(spec.weapon < carried.count);
-    return carried.weapons[spec.weapon];
+    const index = carried.slotNamed(spec.weapon) orelse return null;
+    return carried.weapons[index];
 }
 
 fn modelWithin(
