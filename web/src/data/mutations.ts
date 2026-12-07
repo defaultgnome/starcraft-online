@@ -16,9 +16,17 @@ export const useDeleteMe = () =>
 
 export const useUpdateMe = () =>
   useMeWrite((body: wire.MeUpdate) => api<wire.Me>("PUT", "/api/me", body));
-export const useVerifyEmail = () =>
-  useMeWrite((body: wire.EmailToken) => api<wire.Me>("POST", "/api/auth/verify-email", body));
 export const useUnlinkDiscord = () => useMeWrite(() => api<wire.Me>("DELETE", "/api/me/discord"));
+
+/** The link signs nobody in, so the answered `Me` is not the session: ask again who this is. */
+export function useVerifyEmail() {
+  const client = useQueryClient();
+  return useMutation(() => ({
+    mutationFn: (body: wire.EmailToken) => api<wire.Me>("POST", "/api/auth/verify-email", body),
+    meta: { silent: true },
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.me }),
+  }));
+}
 
 export function useChangePassword() {
   return useMutation(() => ({

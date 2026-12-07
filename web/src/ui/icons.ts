@@ -20,6 +20,7 @@ export const ICONS = {
   search: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-5-5"/>',
   filter: '<path d="M3 5h18l-7 8v6l-4 2v-8z"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  pencil: '<path d="M4 20h4L19 9l-4-4L4 16z"/>',
   bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
   timer: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/>',
   "game-menu": '<path d="M5 21V4M5 4h12l-2 4 2 4H5"/>',
