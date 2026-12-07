@@ -2,6 +2,7 @@
 
 const std = @import("std");
 const data = @import("data");
+const geometry = @import("../geometry.zig");
 const Allocator = std.mem.Allocator;
 const ids = @import("../ids.zig");
 const AbilityOwner = @import("../command.zig").AbilityOwner;
@@ -285,7 +286,7 @@ fn checkTrigger(view: *const GameView, trigger: Trigger) Error!void {
         .round_started, .round_ending => |started| try checkRound(started.round),
         .phase_ending => |ending| try checkRound(ending.round),
         .ability_resolved, .ability_cost => |used| try checkSeat(used.player),
-        .supply_reduced => |reduced| try checkSeat(reduced.owner),
+        .supply_reduced => |reduced| try checkSupplyReduced(view, reduced),
         .entered_battlefield => |entered| try checkEntry(view, entered),
         // Nothing but Units, and amounts and kinds that any value of is meaningful.
         .unspecified,
@@ -311,6 +312,16 @@ fn checkTrigger(view: *const GameView, trigger: Trigger) Error!void {
 
 fn checkSeat(player: ids.PlayerId) Error!void {
     if (player >= ids.player_count) return error.PlayerOutOfRange;
+}
+
+fn checkSupplyReduced(view: *const GameView, reduced: Trigger.SupplyReduced) Error!void {
+    try checkSeat(reduced.owner);
+    if (reduced.stood.len > geometry.limits.unit_model_count_max) return error.TooManyModels;
+    for (reduced.stood) |circle| {
+        if (!scene.onBattlefield(&view.map, circle.centre)) return error.OutsideBattlefield;
+        if (circle.radius < 0) return error.OutsideBattlefield;
+        if (circle.radius > geometry.limits.base_radius_max) return error.OutsideBattlefield;
+    }
 }
 
 /// The Units of `entered` are already known to be in the view.

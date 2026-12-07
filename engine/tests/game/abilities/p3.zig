@@ -409,3 +409,72 @@ test "Veil of Shadows: the Unit that resolved a PLACE heals 2" {
     try expect((try s.command(0, heal)) == .accepted);
     try expectEqual(1, unitOf(&s, stalker).damage);
 }
+
+/// The one Model of player 0's Zealots, `distance` from the Twilight Templar, is removed.
+fn destroyZealot(s: *GameScenario, distance: i32) !void {
+    _ = try put(s, 0, .twilight_templar, &.{}, &.{at(1000, 1000)});
+    const zealot = try put(s, 0, .zealot, &.{}, &.{at(1000 + distance, 1000)});
+    _ = try put(s, 1, .marine, &.{}, &.{at(3500, 1000)});
+    try deal(s, 0, &.{spentCard(gateway)});
+    try turn(s, .movement, 1);
+    var exec: engine.Exec = .{ .arena = s.arena.allocator(), .state = &s.state };
+    try engine.casualties.destroy(&exec, zealot, &.{0}, false);
+    try expect(unitOf(s, zealot).destroyed);
+}
+
+test "Bound by the Khala: a Destroyed Unit is measured from where it stood" {
+    var near = GameScenario.init(open_ground);
+    defer near.deinit();
+    try destroyZealot(&near, 600);
+    try expect((try near.command(0, react_khala)) == .accepted);
+    try expect(!exhausted(&near, 0, 0));
+
+    var far = GameScenario.init(open_ground);
+    defer far.deinit();
+    try destroyZealot(&far, 1200);
+    try expectEqual(null, window(&far));
+}
+
+/// Zeratul under Darkness Descends, which comes before or after his Hold makes him HIDDEN.
+fn zeratulInDarkness(darkness_first: bool) !void {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const zeratul = try put(&s, 0, .zeratul, &.{}, &.{at(1000, 1000)});
+    _ = try put(&s, 1, .marine, &.{}, &.{at(3000, 1000)});
+    try deal(&s, 0, &.{nerazim});
+    try turn(&s, .movement, 0);
+    const darkness: engine.Command = .{
+        .use_ability = granted(zeratul, 0, .darkness_descends),
+    };
+    const hold: engine.Command = .{ .hold = .{ .unit = zeratul } };
+    const order: [2]engine.Command =
+        if (darkness_first) .{ darkness, hold } else .{ hold, darkness };
+    for (order) |sent| try expect((try s.command(0, sent)) == .accepted);
+
+    var exec: engine.Exec = .{ .arena = s.arena.allocator(), .state = &s.state };
+    try engine.expiry.endGrants(&exec, engine.Effect.kept_by_round_cleanup);
+    try expectEqual(0, unitOf(&s, zeratul).effects.len);
+    try expect(unitOf(&s, zeratul).statuses.hidden);
+}
+
+test "HIDDEN from One With the Shadows outlasts Darkness Descends, in either order" {
+    try zeratulInDarkness(true);
+    try zeratulInDarkness(false);
+}
+
+test "R-100 Anakh Su'n leaves HIDDEN the Unit already held" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const zealot = try put(&s, 0, .zealot, &.{}, &.{at(1000, 1000)});
+    _ = try put(&s, 1, .marine, &.{}, &.{at(3000, 1000)});
+    try deal(&s, 0, &.{void_seeker});
+    try s.apply(.{ .status_changed = .{ .unit = zealot, .status = .hidden, .on = true } });
+    try turn(&s, .movement, 0);
+
+    try expect((try send(&s, 0, granted(zealot, 0, .anakh_sun))) == .accepted);
+    try expect((try s.command(0, .{ .hold = .{ .unit = zealot } })) == .accepted);
+    try expect(unitOf(&s, zealot).statuses.hidden);
+    // Once taken away, nothing of it is left to hold on to.
+    try s.apply(.{ .status_changed = .{ .unit = zealot, .status = .hidden, .on = false } });
+    try expect(!unitOf(&s, zealot).statuses_own.hidden);
+}

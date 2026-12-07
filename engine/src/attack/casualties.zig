@@ -16,7 +16,8 @@ const artefact_hunt = @import("../missions/artefact_hunt.zig");
 const Event = @import("../event.zig").Event;
 const Exec = @import("../exec.zig").Exec;
 const GameView = @import("../game_view.zig").GameView;
-const Reader = @import("../abilities/reader.zig").Reader;
+const reader_file = @import("../abilities/reader.zig");
+const Reader = reader_file.Reader;
 const Rejection = @import("../rejection.zig").Rejection;
 const StatusKind = @import("../effect.zig").StatusKind;
 const Trigger = @import("../trigger.zig").Trigger;
@@ -130,6 +131,9 @@ pub fn destroy(
     const supply_before = supply.currentSupply(&reader, id);
     // R-078: losing the first Model ends SHIELDED.
     if (maskOf(order) & bit(0) != 0) try loseShield(exec, id);
+    const models = reader.unit(id).models;
+    const stood = try exec.arena.alloc(geometry.Circle, models.len);
+    for (models, stood) |model, *circle| circle.* = reader_file.circleOf(model);
     var gone: Mask = 0;
     const fallen = try exec.arena.alloc(Trigger.ModelDestroyed, order.len);
     for (order, fallen) |model, *dead| {
@@ -157,7 +161,13 @@ pub fn destroy(
     if (instant) return;
     for (fallen) |dead| try reactions.offer(exec, .{ .model_destroyed = dead });
     if (destroyed) try reactions.offer(exec, .{ .unit_destroyed = .{ .unit = id } });
-    if (reduced.amount > 0) try notify.fire(exec, .{ .supply_reduced = reduced });
+    if (reduced.amount == 0) return;
+    try notify.fire(exec, .{ .supply_reduced = .{
+        .unit = reduced.unit,
+        .owner = reduced.owner,
+        .amount = reduced.amount,
+        .stood = stood,
+    } });
 }
 
 /// `handleRemove` takes the Resolution off with its Decision, so nothing resumes it.

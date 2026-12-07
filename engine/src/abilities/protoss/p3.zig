@@ -3,13 +3,15 @@
 const assert = @import("std").debug.assert;
 const abilities = @import("../../abilities.zig");
 const cards = @import("../cards.zig");
+const geometry = @import("../../geometry.zig");
 const ids = @import("../../ids.zig");
 const Ability = abilities.Ability;
 const CardIndex = @import("../../player.zig").CardIndex;
 const Ctx = @import("../ctx.zig").Ctx;
 const Exec = @import("../../exec.zig").Exec;
 const Question = @import("../../rules/characteristics.zig").Question;
-const Reader = @import("../reader.zig").Reader;
+const reader_file = @import("../reader.zig");
+const Reader = reader_file.Reader;
 const Rejection = @import("../../rejection.zig").Rejection;
 const Trigger = @import("../../trigger.zig").Trigger;
 
@@ -118,7 +120,6 @@ fn ancestralWisdomAnswer(
     asked.reduction += 1;
 }
 
-/// A Destroyed Unit has no Models left to measure to, so its loss is never Within range.
 fn khalaEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
     const templar = switch (occasion.owner) {
         .unit => |id| id,
@@ -126,8 +127,19 @@ fn khalaEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
     };
     const reduced = occasion.trigger.supply_reduced;
     if (reduced.unit == templar or reduced.owner != occasion.player) return false;
-    if (!reader.unitWithin(templar, reduced.unit, bound_by_the_khala_distance)) return false;
+    if (!stoodWithin(reader, templar, reduced.stood)) return false;
     return readiable(reader, occasion.player, 0) != null;
+}
+
+/// Range to the Unit as it stood before the loss, which may have Destroyed it.
+fn stoodWithin(reader: *const Reader, templar: ids.UnitId, stood: []const geometry.Circle) bool {
+    for (reader.unit(templar).models) |model| {
+        const from = reader_file.circleOf(model);
+        for (stood) |circle| {
+            if (geometry.circlesWithin(from, circle, bound_by_the_khala_distance)) return true;
+        }
+    }
+    return false;
 }
 
 /// R-122: the player picks among the cards when there is more than one.

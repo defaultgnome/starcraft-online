@@ -1,6 +1,6 @@
 //! Effects ending. A `status_grant` Effect takes its Status with it unless another grant on the
-//! Unit still holds it; `until_action` Effects end when their Unit next declares an action
-//! (R-100).
+//! Unit still holds it or the Unit holds it besides any grant (`Unit.statuses_own`);
+//! `until_action` Effects end when their Unit next declares an action (R-100).
 
 const std = @import("std");
 const assert = std.debug.assert;
@@ -89,13 +89,13 @@ fn endWhere(exec: *Exec, unit: ids.UnitId, expiry: Effect.Expiry) Exec.Error!voi
 }
 
 /// The Status that `gone`, an Effect no longer on the Unit, granted ends, unless another grant
-/// on the Unit still holds it.
+/// on the Unit still holds it or the Unit holds it besides.
 fn releaseGrant(exec: *Exec, unit: ids.UnitId, gone: Effect) Exec.Error!void {
     const status = switch (gone.kind) {
         .status_grant => |kind| kind,
         else => return,
     };
-    if (granted(exec, unit, status)) return;
+    if (granted(exec, unit, status) or heldBesides(exec, unit, status)) return;
     try statuses.remove(exec, unit, status);
 }
 
@@ -106,8 +106,15 @@ fn find(exec: *const Exec, unit: ids.UnitId, source: data.AbilityId) ?Effect {
     return null;
 }
 
+pub fn heldBesides(exec: *const Exec, unit: ids.UnitId, status: StatusKind) bool {
+    const own = exec.view().findUnit(unit).?.statuses_own;
+    return switch (status) {
+        inline else => |kind| @field(own, @tagName(kind)),
+    };
+}
+
 /// Whether an Effect still on the Unit grants `status`.
-fn granted(exec: *const Exec, unit: ids.UnitId, status: StatusKind) bool {
+pub fn granted(exec: *const Exec, unit: ids.UnitId, status: StatusKind) bool {
     for (exec.view().findUnit(unit).?.effects) |held| {
         switch (held.kind) {
             .status_grant => |kind| if (kind == status) return true,
