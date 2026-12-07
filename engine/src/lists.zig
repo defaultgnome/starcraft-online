@@ -5,6 +5,7 @@ const std = @import("std");
 const assert = std.debug.assert;
 const Allocator = std.mem.Allocator;
 const data = @import("data");
+const content = @import("content.zig");
 const RulesVersion = @import("rules_version.zig").RulesVersion;
 
 const Upgrade = std.meta.Elem(@FieldType(data.UnitProfile, "upgrades"));
@@ -155,6 +156,7 @@ pub const ListRule = enum {
     }
 };
 
+/// R-002: the data's costs are the rules version's costs. R-015: every Wave is allowed.
 /// The report lives in `arena`. R-016: nothing is kept between calls, so a list edited at a
 /// table is simply validated again.
 pub fn validate(
@@ -163,40 +165,21 @@ pub fn validate(
     rules_version: RulesVersion,
     table_settings: TableSettings,
 ) Allocator.Error!ListReport {
-    return validateContent(arena, contentFor(rules_version), list, table_settings);
+    return validateContent(arena, content.tables(rules_version).*, list, table_settings);
 }
 
-/// The tables a list is checked against; tests pass small ones.
-const Content = struct {
-    units: []const data.UnitProfile,
-    faction_cards: []const data.FactionCard,
-    tactical_cards: []const data.TacticalCard,
-    creep_cards: []const data.CreepCard,
-};
-
-/// R-002: the data's costs are the rules version's costs. R-015: every Wave is allowed.
-fn contentFor(rules_version: RulesVersion) Content {
-    return switch (rules_version) {
-        .v2026_12 => .{
-            .units = &data.units,
-            .faction_cards = &data.faction_cards,
-            .tactical_cards = &data.tactical_cards,
-            .creep_cards = &data.creep_cards,
-        },
-    };
-}
-
+/// `tables` is the rules version's content; tests pass small ones.
 /// Rules 9.1. Not checked because the types allow nothing else: one Faction Card (5.4), at most
 /// one Creep Card, and no Grand Offensive. Summoned Units (9.1.9) have no card in the data.
 fn validateContent(
     arena: Allocator,
-    content: Content,
+    tables: content.Tables,
     list: List,
     table_settings: TableSettings,
 ) Allocator.Error!ListReport {
     var check: Check = .{
-        .content = content,
-        .faction_card = find(content.faction_cards, list.faction_card),
+        .tables = tables,
+        .faction_card = find(tables.faction_cards, list.faction_card),
         .creep_card = list.creep_card,
         .tactical_cards = list.tactical_cards[0..@min(
             list.tactical_cards.len,
@@ -214,19 +197,19 @@ fn validateContent(
     var minerals_spent: u32 = 0;
     var slots_used: ArmySlotCounts = .{};
     for (check.units, lines[0..check.units.len], 0..) |unit, *line, index| {
-        const profile = find(content.units, unit.profile);
+        const profile = find(tables.units, unit.profile);
         check.unit(profile, @intCast(index));
         check.upgrades(profile, @intCast(index));
         line.* = unitLine(profile, unit);
         minerals_spent += line.minerals;
         addSlots(&slots_used, profile.slot, line.slots);
     }
-    const slots_open = slotsOpen(content, check.faction_card, check.tactical_cards);
+    const slots_open = slotsOpen(tables, check.faction_card, check.tactical_cards);
     const minerals_max: u32 = table_settings.minerals_max orelse
         data.engagement_scale.mineralsMax(table_settings.engagement_scale);
     // R-010
     const gas_max = minerals_max * data.engagement_scale.gas_percent / 100;
-    const gas_spent = gasSpent(content, check.tactical_cards, list.creep_card);
+    const gas_spent = gasSpent(tables, check.tactical_cards, list.creep_card);
     check.slots(slots_used, slots_open);
     check.limit(.minerals_exceeded, .list, minerals_spent, minerals_max);
     check.limit(.gas_exceeded, .list, gas_spent, gas_max);
@@ -252,7 +235,7 @@ fn ruleBefore(_: void, a: ListViolation, b: ListViolation) bool {
 
 /// The list being checked, cut to the soft limits, and what is wrong with it so far.
 const Check = struct {
-    content: Content,
+    tables: content.Tables,
     faction_card: *const data.FactionCard,
     creep_card: ?data.CreepCardId,
     tactical_cards: []const data.TacticalCardId,
@@ -289,7 +272,7 @@ const Check = struct {
 
     fn tacticalCards(check: *Check) void {
         for (check.tactical_cards, 0..) |id, index| {
-            const card = find(check.content.tactical_cards, id);
+            const card = find(check.tables.tactical_cards, id);
             const at: ListLocation = .{ .tactical_card = @intCast(index) };
             if (card.faction != check.faction_card.faction) {
                 check.report(.tactical_card_wrong_faction, at);
@@ -320,7 +303,7 @@ const Check = struct {
             return;
         };
         if (!wanted) check.report(.creep_card_not_allowed, .creep_card);
-        const card = find(check.content.creep_cards, id);
+        const card = find(check.tables.creep_cards, id);
         if (!check.allows(card.faction_card_required)) {
             check.report(.creep_card_needs_faction_card, .creep_card);
         }
@@ -338,7 +321,7 @@ const Check = struct {
         for (check.units[0..index]) |earlier| {
             if (earlier.profile == profile.id) repeated = true;
             // R-004: either card may name the other.
-            const other = find(check.content.units, earlier.profile);
+            const other = find(check.tables.units, earlier.profile);
             if (profile.exclusive_with == other.id) excluded = true;
             if (other.exclusive_with == profile.id) excluded = true;
         }
@@ -480,7 +463,7 @@ fn slotCount(counts: ArmySlotCounts, slot: data.ArmySlot) u16 {
 }
 
 fn slotsOpen(
-    content: Content,
+    tables: content.Tables,
     faction_card: *const data.FactionCard,
     tactical_cards: []const data.TacticalCardId,
 ) ArmySlotCounts {
@@ -488,20 +471,20 @@ fn slotsOpen(
     inline for (@typeInfo(ArmySlotCounts).@"struct".field_names) |name| {
         @field(open, name) = @field(faction_card.slots, name);
         for (tactical_cards) |id| {
-            @field(open, name) += @field(find(content.tactical_cards, id).slots, name);
+            @field(open, name) += @field(find(tables.tactical_cards, id).slots, name);
         }
     }
     return open;
 }
 
 fn gasSpent(
-    content: Content,
+    tables: content.Tables,
     tactical_cards: []const data.TacticalCardId,
     creep_card: ?data.CreepCardId,
 ) u32 {
     var gas: u32 = 0;
-    for (tactical_cards) |id| gas += find(content.tactical_cards, id).cost_gas;
-    if (creep_card) |id| gas += find(content.creep_cards, id).cost_gas;
+    for (tactical_cards) |id| gas += find(tables.tactical_cards, id).cost_gas;
+    if (creep_card) |id| gas += find(tables.creep_cards, id).cost_gas;
     return gas;
 }
 
@@ -741,12 +724,12 @@ test "R-008 a Unit of starting Supply 0 needs no open Army Slot" {
     // Terran Armed Forces opens no hero slot.
     profile.slot = .hero;
     profile.supply = &.{.{ .models_min = 1, .supply = 0 }};
-    var content = contentFor(.current);
-    content.units = &.{profile};
+    var tables = content.tables(.current).*;
+    tables.units = &.{profile};
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
     const list: List = .{ .faction_card = .terran_armed_forces, .units = marines };
-    const report = try validateContent(arena.allocator(), content, list, standard);
+    const report = try validateContent(arena.allocator(), tables, list, standard);
     try testing.expectEqual(0, report.violations.len);
     try testing.expectEqual(0, report.units[0].slots);
     try testing.expectEqual(0, report.slots_used.hero);
@@ -759,13 +742,13 @@ test "R-015 cards of any Wave are allowed" {
     profile.wave = 255;
     faction_card.wave = 255;
     tactical_card.wave = 255;
-    var content = contentFor(.current);
-    content.units = &.{profile};
-    content.faction_cards = &.{faction_card};
-    content.tactical_cards = &.{tactical_card};
+    var tables = content.tables(.current).*;
+    tables.units = &.{profile};
+    tables.faction_cards = &.{faction_card};
+    tables.tactical_cards = &.{tactical_card};
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
-    const report = try validateContent(arena.allocator(), content, .{
+    const report = try validateContent(arena.allocator(), tables, .{
         .faction_card = .terran_armed_forces,
         .tactical_cards = &.{.barracks},
         .units = marines,
@@ -894,11 +877,11 @@ fn expectFixtureViolations(expected: []const ListViolation, specialist: [2]bool)
     }
     profile.composition = &.{.{ .models = 1, .cost_minerals = 10 }};
     profile.upgrades = &upgrades;
-    var content = contentFor(.current);
-    content.units = &.{profile};
+    var tables = content.tables(.current).*;
+    tables.units = &.{profile};
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
-    const report = try validateContent(arena.allocator(), content, .{
+    const report = try validateContent(arena.allocator(), tables, .{
         .faction_card = .terran_armed_forces,
         .units = &.{.{ .profile = .marine, .models = 1, .upgrades = &ids }},
     }, standard);
