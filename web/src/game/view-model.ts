@@ -83,8 +83,8 @@ function sideOf(
     if (unit.owner !== player) continue;
     const profile = profileOf(content, unit);
     const model = unitModel(unit, profile, unit.id === trigger);
-    if (model.models_alive === 0) groups.destroyed.push(model);
-    else if (!unit.deployed) groups.reserved.push(model);
+    if (!unit.deployed) groups.reserved.push(model);
+    else if (model.models_alive === 0) groups.destroyed.push(model);
     else {
       groups.deployed.push(model);
       fielded_supply += model.supply;
@@ -106,10 +106,12 @@ function profileOf(content: ContentData, unit: Unit): UnitProfile {
   return profile;
 }
 
-// The engine drops a removed Model from its Unit, so the Models listed are the live ones.
-// The view carries neither the List's size nor its upgrades: full strength is the profile's.
+// A Unit in Reserves lists no Models: it shows at full strength. A deployed Unit with none is
+// destroyed (the engine does not yet apply Model removal). The view carries neither the List's
+// size nor its upgrades: full strength is the profile's.
 function unitModel(unit: Unit, profile: UnitProfile, triggered: boolean): UnitModel {
-  const alive = unit.models.length;
+  const in_reserves = !unit.deployed && unit.models.length === 0;
+  const alive = in_reserves ? profile.models_max : unit.models.length;
   return {
     id: unit.id,
     name: profile.name,

@@ -47,6 +47,13 @@ describe("sidesOf", () => {
     expect(enemy.fielded_supply).toBe(1);
   });
 
+  it("keeps a Unit in Reserves, which has no Models yet, at the profile's full strength", () => {
+    const [own] = sidesOf(view([unit(5, 0, 0, false)]), content, 6);
+    expect(own.groups.destroyed).toEqual([]);
+    expect(own.groups.reserved[0]).toMatchObject({ models_alive: 9, supply: 2, state: "normal" });
+    expect(own.fielded_supply).toBe(0);
+  });
+
   it("leaves available supply unknown without a maximum", () => {
     expect(sidesOf(view(units), content, null)[0].available_supply).toBeNull();
   });
