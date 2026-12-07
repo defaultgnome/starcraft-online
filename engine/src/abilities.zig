@@ -90,6 +90,11 @@ pub const Ability = struct {
     /// it is listed as usable without asking `check`, which otherwise must accept no target or
     /// one Unit, Marker or card.
     open_aim: bool = false,
+    /// The part of `check` that no target, point or path changes (the action still to take, the
+    /// Unit Unengaged). Listing asks it, `open_aim` or not, and offers nothing it refuses: an
+    /// ability listed after the action keeps the Unit Turn open. It must not read `Use.targets`
+    /// or `Use.path`. Using the ability asks only `check`, so `check` must call it too.
+    gate: ?*const fn (reader: *const Reader, use: Use) ?Rejection = null,
     /// It reads `Use.path`; a command giving one to any other ability is refused.
     takes_path: bool = false,
     /// Called when an `ability_input` Decision the ability pushed is answered.

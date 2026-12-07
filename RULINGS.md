@@ -330,6 +330,12 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
 - R-138: Does Restoration need Line of Sight to the debuffed Unit? → Yes, as R-128 reads Life
   Support: the friendly Unit Within range is the subject of the range and visibility check. (since
   v2026_12)
+- R-139: Over what is Corvid Reactor's "first Special Ability" counted? → Each Game Round. The
+  first ability the Raven resolves in the Round spends it, whatever that ability is aimed at
+  (R-132). (since v2026_12)
+- R-140: Does Operational Efficiency's "may" ask the player? → No: a card is always readied, as
+  readying costs nothing. Only which card is a Choice, when several are eligible (R-122).
+  (since v2026_12)
 - R-146: What is "the first Ranged Attack" targeting a Unit this Round (Lurking)? → Every Batch of
   the attack of the first Unit to resolve a Ranged Attack on it in the Assault Phase, counted
   whether or not it had Stationary Status then. (since v2026_12)
