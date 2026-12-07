@@ -107,21 +107,25 @@ const Attempt = struct {
 };
 
 /// `obstacles` are the Leading Model's, as its path was checked; `rule` is the Action's. `leader`
-/// names the Leading Model, `leader_to` where it ends, which the caller has checked. The board
-/// holds the Unit where it started; a Deploying Unit has all its Models on one point.
+/// names the Leading Model, `leader_path` the way it went, from where it stands on the board to
+/// an end the caller has checked. The board holds the Unit where it started; a Deploying Unit has
+/// all its Models on one point.
 /// `error.DeployRefused` comes only under the `.deploy` rule.
 pub fn placeFollowers(
     arena: Allocator,
     obstacles: *const Obstacles,
     rule: movement_rules.EndRule,
     leader: ids.ModelIndex,
-    leader_to: Point,
+    leader_path: []const Point,
 ) PlaceError!Placement {
     const mover = obstacles.mover;
     const from = findModel(obstacles.board, mover.unit, leader);
+    assert(std.meta.eql(leader_path[0], from.circle.centre));
+    const leader_to = leader_path[leader_path.len - 1];
     var followers: [follower_count_max]Follower = undefined;
     const count = gatherFollowers(obstacles, from, leader_to, &followers);
-    const engaged = try engagedAt(arena, obstacles.board, from, leader_to);
+    const after = movement_rules.boardAfterPath(obstacles.board, mover, leader_path);
+    const engaged = try engagedAt(arena, &after, from, leader_to);
     const links: Obstacles = try .build(arena, obstacles.board, mover, engaged);
     var search: Search = .{
         .arena = arena,
@@ -188,7 +192,7 @@ fn nearerFirst(_: void, a: Follower, b: Follower) bool {
     return a.model < b.model;
 }
 
-/// The enemy Units the Leading Model engages where it ends.
+/// The enemy Units the Leading Model engages where it ends, on the board as its move left it.
 fn engagedAt(
     arena: Allocator,
     board: *const board_types.Board,

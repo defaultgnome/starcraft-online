@@ -101,9 +101,9 @@ test "R-037 N10 a charge ends within Engagement Range of every target and of no 
     defer built.deinit();
     const end = at(1090, 1150);
     const obstacles = try built.obstacles(zergling, &.{});
-    try expect(rules.chargeEndpointLegal(&obstacles, end, &.{ 2, 3 }));
-    try expect(!rules.chargeEndpointLegal(&obstacles, end, &.{2}));
-    try expect(!rules.chargeEndpointLegal(&obstacles, at(1000, 1150), &.{ 2, 3 }));
+    try expect(rules.chargeEndpointLegal(&obstacles, &.{end}, &.{ 2, 3 }));
+    try expect(!rules.chargeEndpointLegal(&obstacles, &.{end}, &.{2}));
+    try expect(!rules.chargeEndpointLegal(&obstacles, &.{at(1000, 1150)}, &.{ 2, 3 }));
     // The Charge Roll Distance is compared with the path's length.
     const path = geometry.traverse.checkPath(&obstacles, at(1000, 2000), &.{}, end);
     try expectEqual(854, path.ok);
@@ -112,7 +112,7 @@ test "R-037 N10 a charge ends within Engagement Range of every target and of no 
     var crowded = Built.init(&s);
     defer crowded.deinit();
     const with_other = try crowded.obstacles(zergling, &.{});
-    try expect(!rules.chargeEndpointLegal(&with_other, end, &.{ 2, 3 }));
+    try expect(!rules.chargeEndpointLegal(&with_other, &.{end}, &.{ 2, 3 }));
 }
 
 test "P12b a Deploy may not end within the enemy's Zone of Influence" {
@@ -173,9 +173,21 @@ test "E09c a Model may be set on the far side of an engaged enemy" {
 
 /// Places Unit 1, its first Model leading to `to`, and checks what must hold of any Placement.
 fn place(built: *Built, mover: Mover, rule: rules.EndRule, to: Point) !followers.Placement {
+    const from = built.board.bodies[0].circle.centre;
+    return placeAlong(built, mover, rule, &.{ from, to });
+}
+
+/// As `place`, the Leading Model going along `path`.
+fn placeAlong(
+    built: *Built,
+    mover: Mover,
+    rule: rules.EndRule,
+    path: []const Point,
+) !followers.Placement {
     const arena = built.arena.allocator();
     const obstacles = try built.obstacles(mover, &.{});
-    const found = try followers.placeFollowers(arena, &obstacles, rule, 0, to);
+    const found = try followers.placeFollowers(arena, &obstacles, rule, 0, path);
+    const to = path[path.len - 1];
     const leader: geometry.Circle = .{ .centre = to, .radius = mover.radius };
     for (found.spots, 0..) |spot, index| {
         const centre = spot.at orelse continue;
@@ -345,7 +357,7 @@ test "R-044 a charge must Engage its target, not only come within 1 inch of it" 
     var behind = Built.init(&walled);
     defer behind.deinit();
     const blocked = try behind.obstacles(zergling, &.{});
-    try expect(!rules.chargeEndpointLegal(&blocked, at(1000, 1000), &.{2}));
+    try expect(!rules.chargeEndpointLegal(&blocked, &.{at(1000, 1000)}, &.{2}));
 
     var raised = Scenario.init(5400, 3600);
     _ = raised.rectangle(.platform, 3, 0, 0, 1000, 2000);
@@ -353,5 +365,41 @@ test "R-044 a charge must Engage its target, not only come within 1 inch of it" 
     var below = Built.init(&raised);
     defer below.deinit();
     const ground = try below.obstacles(zergling, &.{});
-    try expect(!rules.chargeEndpointLegal(&ground, at(1060, 1000), &.{2}));
+    try expect(!rules.chargeEndpointLegal(&ground, &.{at(1060, 1000)}, &.{2}));
+}
+
+test "8.5.3 Grass the charger ends on is gone before Engagement is checked" {
+    var s = Scenario.init(5400, 3600);
+    _ = s.rectangle(.grass, 2, 1000, 900, 1200, 1100);
+    _ = s.model(2, 1, 1180, 1000, 32, 2, false);
+    var built = Built.init(&s);
+    defer built.deinit();
+    const obstacles = try built.obstacles(zergling, &.{});
+    try expect(rules.chargeEndpointLegal(&obstacles, &.{at(1060, 1000)}, &.{2}));
+}
+
+test "8.5.3 Grass the charger's path crosses is gone before Engagement is checked" {
+    var s = Scenario.init(5400, 3600);
+    _ = s.rectangle(.grass, 2, 1095, 800, 1110, 1200);
+    _ = s.model(2, 1, 1180, 1000, 32, 2, false);
+    var built = Built.init(&s);
+    defer built.deinit();
+    const obstacles = try built.obstacles(zergling, &.{});
+    const end = at(1040, 1000);
+    // The Base clips the top of the Grass, then goes round it.
+    const through = [_]Point{ at(1102, 600), at(1102, 780), at(1040, 780), end };
+    try expect(rules.chargeEndpointLegal(&obstacles, &through, &.{2}));
+    try expect(!rules.chargeEndpointLegal(&obstacles, &.{ at(1040, 600), end }, &.{2}));
+}
+
+test "8.5.3 a follower links through an enemy the Leading Model engages once Grass is gone" {
+    var s = Scenario.init(5400, 3600);
+    _ = s.rectangle(.grass, 2, 980, 900, 1050, 1100);
+    _ = s.model(1, 0, 1000, 1500, 32, 2, false);
+    _ = s.model(1, 0, 1236, 1500, 32, 2, false);
+    _ = s.model(2, 1, 1112, 1000, 25, 1, false);
+    var built = Built.init(&s);
+    defer built.deinit();
+    const found = try place(&built, marine, .{ .charge = &.{2} }, at(1000, 1000));
+    try expectEqual(at(1236, 1000), found.spots[0].at.?);
 }
