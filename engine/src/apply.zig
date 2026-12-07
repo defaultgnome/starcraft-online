@@ -6,6 +6,7 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const data = @import("data");
 const ability_limits = @import("ability_limits.zig");
+const content = @import("content.zig");
 const ids = @import("ids.zig");
 const geometry = @import("geometry.zig");
 const effect = @import("effect.zig");
@@ -170,10 +171,10 @@ fn removeModel(arena: Allocator, game: *GameView, removed: Event.ModelRef) Apply
 fn setDeployment(game: *GameView, id: data.DeploymentCardId) void {
     game.deployment = id;
     const activated = if (game.mission) |mission|
-        data.mission_cards[@backingInt(mission)].mission_markers_start == .activated
+        content.missionCard(game.rules_version, mission).mission_markers_start == .activated
     else
         true;
-    const printed = data.deployment_cards[@backingInt(id)].mission_markers;
+    const printed = content.deploymentCard(game.rules_version, id).mission_markers;
     for (&game.markers, printed) |*marker, position| {
         marker.* = .{
             .position = .{
@@ -268,7 +269,7 @@ fn effectIndex(effects: []const effect.Effect, source: data.AbilityId) ?usize {
 /// A card's once-per-Round use is its exhaustion; only "Once per Game" is recorded on it.
 fn recordUse(arena: Allocator, game: *GameView, used: Event.AbilityUsed) ApplyError!void {
     const player = try playerOf(game, used.player);
-    const limits = ability_limits.of(used.ability);
+    const limits = ability_limits.of(game.rules_version, used.ability);
     switch (used.owner) {
         .card => |index| {
             const card = try cardOf(arena, game, used.player, index);

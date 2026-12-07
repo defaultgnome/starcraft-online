@@ -62,6 +62,7 @@ test {
     _ = @import("ability_limits.zig");
     _ = @import("action.zig");
     _ = @import("apply.zig");
+    _ = @import("content.zig");
     _ = @import("decision.zig");
     _ = @import("game.zig");
     _ = @import("game_view.zig");
