@@ -286,7 +286,8 @@ _Avoid_: overlap, push
 
 **Supply**:
 A Unit's Current Supply Value, by its remaining Model count. Dropping it scores the enemy VP.
-Zig: `SupplyBracket`.
+Zig: `SupplyBracket`. Its objective Supply is what it counts as to contest Mission Markers and
+complete objectives, bonuses added before any floor; Zig: `supply.objectiveSupply`.
 _Avoid_: points (Minerals are the army cost), pop
 
 **Minerals**:

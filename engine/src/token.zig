@@ -1,5 +1,6 @@
 //! A token set on the battlefield by an ability.
 
+const data = @import("data");
 const ids = @import("ids.zig");
 const geometry = @import("geometry.zig");
 
@@ -17,6 +18,8 @@ pub const Token = struct {
     displacement: bool = false,
     /// Stays when the Unit that made it is Destroyed.
     survives_destruction: bool = false,
+    /// The ability that placed it. Its aura is asked of the token while it lies there.
+    ability: ?data.AbilityId = null,
 
     pub const Kind = enum {
         faction_indicator,

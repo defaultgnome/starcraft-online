@@ -148,7 +148,7 @@ fn mightResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
 fn mightAnswer(_: *const Reader, holder: abilities.Holder, question: *Question) void {
     const held = switch (holder) {
         .effect => |held| held,
-        .owner => return,
+        .owner, .token => return,
     };
     switch (question.*) {
         // Only the subject's own Effects are asked about its Speed.
@@ -170,7 +170,7 @@ fn mightAnswer(_: *const Reader, holder: abilities.Holder, question: *Question) 
 fn titanKillersAnswer(reader: *const Reader, holder: abilities.Holder, question: *Question) void {
     const held = switch (holder) {
         .owner => |held| held,
-        .effect => return,
+        .effect, .token => return,
     };
     if (question.* != .weapon or question.weapon.phase != .combat) return;
     // A Unit's passive: no card prints it.

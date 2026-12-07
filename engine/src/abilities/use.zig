@@ -15,6 +15,7 @@ const notify = @import("notify.zig");
 const payment = @import("payment.zig");
 const redaction = @import("../view_redaction.zig");
 const scene = @import("../query/scene.zig");
+const statuses = @import("../statuses.zig");
 const CardIndex = @import("../player.zig").CardIndex;
 const Event = @import("../event.zig").Event;
 const Command = command.Command;
@@ -157,6 +158,9 @@ pub fn payAndResolve(
         .targets = use.targets,
     } });
     if (unit) |counted| try costs.spend(lookup, exec, use, counted);
+    // R-109: the start of an ability. Before the Ctx, so that a window it opens is not taken
+    // for a Decision the ability asked.
+    try statuses.revealDetected(&lookup, exec);
     var ctx: ctx_file.Ctx = .{
         .exec = exec,
         .reader = .{ .view = exec.view(), .arena = exec.arena },

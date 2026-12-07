@@ -289,6 +289,15 @@ pub const SupplyBonus = struct {
     bonus: i16 = 0,
     /// The least it counts after `bonus`.
     floor: u8 = 0,
+    /// The abilities `addOnce` has counted.
+    counted: std.EnumSet(data.AbilityId) = .empty,
+
+    /// For an aura, which every holder is asked: one name adds once (rules 10.1).
+    pub fn addOnce(asked: *SupplyBonus, source: data.AbilityId, amount: i16) void {
+        if (asked.counted.contains(source)) return;
+        asked.counted.insert(source);
+        asked.bonus +|= amount;
+    }
 };
 
 pub const DisengagePenalty = struct {
@@ -772,9 +781,11 @@ fn askSubject(
     }
 }
 
-/// The passives and Effects flagged `aura` on every other Unit on the battlefield. Every holder
-/// is asked, because only the answer knows whether it reaches the subject: so an aura takes the
-/// highest, or adds with a method that counts its name once.
+/// The passives and Effects flagged `aura` on every other Unit on the battlefield, and the
+/// tokens of such abilities. Every holder is asked, because only the answer knows whether it
+/// reaches the subject: so an aura takes the highest, or adds with a method that counts its name
+/// once. An aura's answer must return on any other kind of question before it asks the Reader
+/// anything: what the Reader answers may itself ask the auras, without end.
 fn askAuras(
     lookup: *const abilities.Lookup,
     reader: *const Reader,
@@ -789,6 +800,16 @@ fn askAuras(
         // Their Effects have been asked already.
         if (question.* == .range_origin or other.id == target) continue;
         askEffects(lookup, reader, other, .auras, question);
+    }
+    askTokens(lookup, reader, question);
+}
+
+fn askTokens(lookup: *const abilities.Lookup, reader: *const Reader, question: *Question) void {
+    for (reader.view.tokens) |token| {
+        const written = lookup(token.ability orelse continue);
+        if (!written.aura) continue;
+        const answer = written.answer orelse continue;
+        answer(reader, .{ .token = token }, question);
     }
 }
 
@@ -1005,7 +1026,7 @@ fn countAnswer(_: *const Reader, holder: abilities.Holder, question: *Question) 
         .speed => |*tally| tally.addModifier(1),
         .range_origin => |*origin| switch (holder) {
             .effect => |held| origin.allowSpotter(held.unit, 800),
-            .owner => {},
+            .owner, .token => {},
         },
         else => {},
     }

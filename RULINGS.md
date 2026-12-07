@@ -321,3 +321,6 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   Yes: each is declared and resolved against in its own right. Reaction Windows are asked target
   by target, the primary first, under the one Reaction per Activation; INSTANT is judged against
   each. (since v2026_12)
+- R-137: Do Summoned Units count against a wipeout (8.9.3) in the final Round? → Yes, on the
+  battlefield or in Reserves: a wipeout is not the Final Score, which alone leaves them out
+  (9.1.9), so they give no VP as Units still in Reserves. (since v2026_12)

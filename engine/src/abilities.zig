@@ -17,6 +17,7 @@ const Modifiers = @import("attack/sequence.zig").Modifiers;
 const Question = @import("rules/characteristics.zig").Question;
 const Reader = @import("abilities/reader.zig").Reader;
 const Rejection = @import("rejection.zig").Rejection;
+const Token = @import("token.zig").Token;
 const Trigger = trigger_file.Trigger;
 const TriggerKind = trigger_file.TriggerKind;
 
@@ -126,6 +127,8 @@ pub const Holder = union(enum) {
     /// A passive on its Unit or card.
     owner: struct { player: ids.PlayerId, owner: command.AbilityOwner },
     effect: struct { unit: ids.UnitId, effect: effect.Effect },
+    /// An aura on a token the ability placed.
+    token: Token,
 };
 
 /// One use of an Active Ability or Reaction.

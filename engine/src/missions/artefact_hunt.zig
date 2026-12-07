@@ -87,15 +87,15 @@ fn claimable(reader: *const Reader, claim: missions.Claim) bool {
     return missions.nearMarker(board, unit.id, marker.position);
 }
 
-/// Engaged with enemies of a greater combined Supply, counted as for completing objectives.
+/// Engaged with enemies of a greater combined Current Supply.
 fn outmassed(reader: *const Reader, board: *const geometry.Board, unit: *const Unit) bool {
     var engaged_supply: u32 = 0;
     for (reader.view.units) |other| {
         if (other.owner == unit.owner) continue;
         if (!geometry.engagement.unitsEngaged(board, unit.id, other.id)) continue;
-        engaged_supply += supply.objectiveSupply(reader, other.id, 0);
+        engaged_supply += reader.currentSupply(other.id);
     }
-    return engaged_supply > supply.objectiveSupply(reader, unit.id, 0);
+    return engaged_supply > reader.currentSupply(unit.id);
 }
 
 /// R-097.

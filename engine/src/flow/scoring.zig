@@ -274,15 +274,15 @@ fn endGameCheck(exec: *Exec) Exec.Error!bool {
     return true;
 }
 
-/// A Model on the battlefield, or a Unit in Reserves that is not yet considered Destroyed. At
-/// the Final Score Summoned Units are not used (9.1.9).
+/// A Model on the battlefield, or a Unit in Reserves that is not yet considered Destroyed.
 fn hasForces(view: *const GameView, player: ids.PlayerId) bool {
-    const final = supply.isFinalRound(view);
     for (view.units) |unit| {
         if (unit.owner != player or unit.destroyed) continue;
-        const summoned = unit.summoned_by != null;
-        if (unit.onBattlefield() and !(final and summoned)) return true;
-        if (!unit.deployed and !final and !summoned) return true;
+        if (unit.onBattlefield()) return true;
+        // R-137: a Summoned Unit in Reserves is not Destroyed by the final Round either.
+        if (!unit.deployed and (unit.summoned_by != null or !supply.isFinalRound(view))) {
+            return true;
+        }
     }
     return false;
 }
