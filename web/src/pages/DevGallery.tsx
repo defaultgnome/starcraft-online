@@ -39,7 +39,7 @@ export default function DevGallery() {
           </For>
         </div>
       </header>
-      <div class="flex flex-wrap items-start gap-12 xl:flex-nowrap">
+      <div class="flex flex-wrap items-start gap-12">
         <StatesSheet />
       </div>
       <KitSheet />

@@ -10,6 +10,8 @@ export function Dialog(props: {
 }) {
   let dialog: HTMLDialogElement | undefined;
   const title_id = createUniqueId();
+  // A drag that starts in the panel and ends on the backdrop must not close the dialog.
+  let pressed_backdrop = false;
   createEffect(
     () => props.open,
     (open) => {
@@ -26,7 +28,12 @@ export function Dialog(props: {
       aria-labelledby={title_id}
       onClose={() => props.open && props.onClose()}
       // The panel fills the dialog, so a click on the dialog itself is a backdrop click.
-      onClick={(event) => event.target === event.currentTarget && props.onClose()}
+      onPointerDown={(event) => {
+        pressed_backdrop = event.target === event.currentTarget;
+      }}
+      onClick={(event) => {
+        if (pressed_backdrop && event.target === event.currentTarget) props.onClose();
+      }}
     >
       <div class="panel bg-bg1">
         <div class="head">

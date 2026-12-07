@@ -22,7 +22,7 @@ export function Button(props: {
       aria-disabled={props.disabled ? "true" : undefined}
       class={[
         props.variant ?? "btn",
-        { sm: props.small, danger: props.danger, "is-off": props.disabled },
+        { "sm max-md:h-11": props.small, danger: props.danger, "is-off": props.disabled },
         props.class,
       ]}
       onClick={() => props.disabled || props.onClick?.()}

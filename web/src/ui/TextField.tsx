@@ -45,7 +45,10 @@ export function TextField(props: {
         <Show when={props.type === "password"}>
           <button
             type="button"
-            class="lk -mr-3 flex size-10 flex-none cursor-pointer items-center justify-center"
+            class={[
+              "lk -mr-3 flex size-10 flex-none cursor-pointer items-center justify-center",
+              "max-md:size-11",
+            ]}
             aria-label={revealed() ? "Hide password" : "Show password"}
             onClick={() => setRevealed((shown) => !shown)}
           >
