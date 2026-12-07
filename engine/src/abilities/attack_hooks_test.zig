@@ -103,18 +103,36 @@ const Game = struct {
 
     /// A Ranged Attack by every Model of `attacker`, waiting to roll.
     fn shootWith(game: *Game, attacker: ids.UnitId, weapon: []const u8, target: ids.UnitId) !void {
-        const count = game.get(attacker).models.len;
-        const actors = try game.arena.allocator().alloc(Event.ModelRef, count);
-        for (actors, 0..) |*actor, index| actor.* = .{ .unit = attacker, .model = @intCast(index) };
-        try sequence.start(&game.exec, .{
+        try sequence.start(&game.exec, try game.shot(attacker, weapon, target));
+    }
+
+    fn shot(
+        game: *Game,
+        attacker: ids.UnitId,
+        weapon: []const u8,
+        target: ids.UnitId,
+    ) !sequence.AttackSpec {
+        return .{
             .attacker = attacker,
             .weapon = weapon,
             .target = target,
             .phase = .assault,
-            .acting_models = actors,
+            .acting_models = try game.everyModel(attacker),
             .long_range_models = 0,
             .casualty_rule = .any,
-        });
+        };
+    }
+
+    fn everyModel(game: *Game, id: ids.UnitId) ![]const Event.ModelRef {
+        const count = game.get(id).models.len;
+        const refs = try game.arena.allocator().alloc(Event.ModelRef, count);
+        for (refs, 0..) |*ref, index| ref.* = .{ .unit = id, .model = @intCast(index) };
+        return refs;
+    }
+
+    /// Removes the first Model of `id` as a Reaction might, moving the others down.
+    fn removeFirst(game: *Game, id: ids.UnitId) !void {
+        try game.exec.emit(.{ .model_removed = .{ .unit = id, .model = 0 } });
     }
 
     /// The topmost attack, for what it would report or remove.
@@ -464,4 +482,96 @@ test "the Evade Roll asks about its attacker, and a fixed Target Number takes no
     try expectEqual(3, evadeAgainst(&reader, marines, null).?);
     try expectEqual(5, evadeAgainst(&reader, marauder, null).?);
     try expectEqual(4, evadeAgainst(&reader, marines, 4).?);
+}
+
+test "a Model at Long Range stays at Long Range when an earlier Model is removed" {
+    var game: Game = undefined;
+    try game.init();
+    defer game.deinit();
+    var spec = try game.shot(roaches, "Acid Saliva", marines);
+    // The third Roach is at Long Range.
+    spec.long_range_models = 0b100;
+    try sequence.start(&game.exec, spec);
+    try game.removeFirst(roaches);
+    game.state.forced_dice = &.{ 1, 1, 1, 1, 1, 1 };
+    try game.run();
+    try expectEqual(3, game.rolled(.hit));
+    try expectEqual(3, game.rolled(.long_range_hit));
+}
+
+test "a redirected attack removes casualties seen by the Models aimed anew" {
+    var game: Game = undefined;
+    try game.init();
+    defer game.deinit();
+    var ctx = game.ctx(1);
+    var spec = try game.shot(marines, "C-14 Rifle", roaches);
+    spec.casualty_rule = .{ .visible_to = &.{.{ .unit = marauder, .model = 0 }} };
+    try sequence.start(&game.exec, spec);
+    try expectEqual(null, try ctx.redirectAttack(zerglings));
+    const rule = game.waiting().spec.casualty_rule.visible_to;
+    try std.testing.expectEqualSlices(Event.ModelRef, &.{.{ .unit = marines, .model = 0 }}, rule);
+}
+
+test "a target destroyed in a window takes no further rolls and no Damage" {
+    for ([_]sequence.AttackResolution.Stage{ .armour, .damage }) |stage| {
+        var game: Game = undefined;
+        try game.init();
+        defer game.deinit();
+        // Two hits, the Surge Die, and for the later window two failed saves.
+        game.state.forced_dice = if (stage == .armour) &.{ 6, 6, 1 } else &.{ 6, 6, 1, 1, 1 };
+        try game.shoot(roaches);
+        try game.runTo(stage);
+        const armour_rolled = game.rolled(.armour);
+        try casualties.destroy(&game.exec, roaches, &.{ 0, 1, 2 }, false);
+        try game.runTo(.resolved);
+        try expectEqual(armour_rolled, game.rolled(.armour));
+        const reader = game.reader();
+        try expectEqual(0, sequence.resolvedReport(&reader, game.waiting()).?.damage_dealt);
+        try game.run();
+        try expectEqual(0, game.state.forced_dice.len);
+    }
+}
+
+test "attack_resolved counts only the Damage given to the primary target" {
+    var game: Game = undefined;
+    try game.init();
+    defer game.deinit();
+    var spec = try game.shot(marines, "C-14 Rifle", roaches);
+    spec.pools_for = &.{.{
+        .target = zerglings,
+        .acting_models = spec.acting_models,
+        .casualty_rule = .any,
+    }};
+    try sequence.start(&game.exec, spec);
+    // The Roaches' pool misses; the Zerglings' hits twice and both saves fail.
+    game.state.forced_dice = &.{ 1, 1, 1, 6, 6, 1, 1 };
+    try game.runTo(.resolved);
+    try expect(game.get(zerglings).destroyed);
+    const reader = game.reader();
+    const reported = sequence.resolvedReport(&reader, game.waiting()).?;
+    try expectEqual(0, reported.damage_dealt);
+    try expect(!reported.destroyed);
+    try game.run();
+}
+
+test "a spotter's Models are found again after one of them is removed" {
+    var game: Game = undefined;
+    try game.init();
+    defer game.deinit();
+    const units = try game.arena.allocator().dupe(Unit, game.state.public.units);
+    units[marauder - 1] = try game.unit(marauder, 0, .marauder, 2, 1200);
+    game.state.public.units = units;
+    var spec = try game.shot(marines, "C-14 Rifle", roaches);
+    spec.casualty_rule = .{ .visible_to = &.{.{ .unit = marauder, .model = 1 }} };
+    try sequence.start(&game.exec, spec);
+    try game.removeFirst(marauder);
+    // Two hits, the Surge Die, two failed saves.
+    game.state.forced_dice = &.{ 6, 6, 1, 1, 1 };
+    try game.runTo(.damage);
+    const reader = game.reader();
+    const removal = (try sequence.casualtySpec(&reader, game.waiting())).?;
+    const seen = &[_]Event.ModelRef{.{ .unit = marauder, .model = 0 }};
+    try std.testing.expectEqualSlices(Event.ModelRef, seen, removal.rule.visible_to);
+    try game.run();
+    try expectEqual(2, game.get(roaches).damage);
 }
