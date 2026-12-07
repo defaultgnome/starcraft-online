@@ -271,6 +271,7 @@ export interface Unit {
   disengage_penalty: boolean;
   carrying_marker: number | null;
   model_count_starting: number;
+  first_model_removed: boolean;
 }
 
 export type GameViewStage = "draft" | "playing" | "ended";

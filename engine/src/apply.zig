@@ -237,6 +237,7 @@ fn removeModel(arena: Allocator, game: *GameView, removed: Event.ModelRef) Apply
     if (removed.model >= unit.models.len) return error.ModelOutOfRange;
     try loseSpecialist(arena, game, unit, removed.model);
     unit.models = try without(Model, arena, unit.models, removed.model);
+    if (removed.model == 0) unit.first_model_removed = true;
     if (unit.models.len == 0) unit.destroyed = true;
 }
 
