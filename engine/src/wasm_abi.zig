@@ -169,6 +169,16 @@ fn message(err: RunError) []const u8 {
         error.RoundOutOfRange => "There is no such round.",
         error.DecisionStackFull => "No more decisions can be pending.",
         error.DecisionStackEmpty => "No decision is pending.",
+        error.UnitNotFound => "There is no such Unit.",
+        error.ModelOutOfRange => "There is no such Model.",
+        error.PlayerOutOfRange => "There is no such player.",
+        error.MarkerOutOfRange => "There is no such Mission Marker.",
+        error.CardOutOfRange => "There is no such card.",
+        error.TerrainOutOfRange => "There is no such terrain.",
+        error.TokenNotFound => "There is no such token.",
+        error.TokensFull => "There is no room for another token.",
+        error.EffectsFull => "That Unit cannot take another effect.",
+        error.PathEmpty => "A move needs a path.",
         error.OutOfMemory => "The engine ran out of memory.",
     };
 }

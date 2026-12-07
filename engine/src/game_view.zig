@@ -2,12 +2,19 @@
 //! `apply` and queries on it as the server.
 
 const std = @import("std");
+const data = @import("data");
+const geometry = @import("geometry.zig");
 const ids = @import("ids.zig");
 const Battlefield = @import("battlefield.zig").Battlefield;
 const Decision = @import("decision.zig").Decision;
+const MissionMarker = @import("marker.zig").MissionMarker;
 const Phase = @import("phase.zig").Phase;
+const Player = @import("player.zig").Player;
 const RulesVersion = @import("rules_version.zig").RulesVersion;
+const Token = @import("token.zig").Token;
 const Unit = @import("unit.zig").Unit;
+
+const marker_count = data.DeploymentCard.mission_marker_count;
 
 pub const GameView = struct {
     rules_version: RulesVersion,
@@ -18,6 +25,38 @@ pub const GameView = struct {
     units: []const Unit,
     /// Bottom first: the last entry is the top, who acts next.
     decisions: []const Decision,
+    stage: Stage = .playing,
+    mission: ?data.MissionCardId = null,
+    deployment: ?data.DeploymentCardId = null,
+    roster: Roster = .open,
+    players: [ids.player_count]Player = @splat(.{}),
+    /// Holder of the First Player Marker.
+    first_player: ids.PlayerId = 0,
+    /// No one else may claim the marker this Phase.
+    first_player_locked: bool = false,
+    /// Whose Activation is running (2.5).
+    active_player: ?ids.PlayerId = null,
+    /// Terrain taken off the battlefield (Grass). A list, because a 64-bit mask is more than a
+    /// JavaScript number holds.
+    removed_terrain: []const ids.TerrainId = &.{},
+    /// Index 0 is Mission Marker 1.
+    markers: [marker_count]MissionMarker = @splat(.{}),
+    tokens: []const Token = &.{},
+    result: ?GameResult = null,
+
+    pub const Stage = enum { draft, playing, ended };
+    pub const Roster = enum { open, closed };
+
+    /// The map's terrain still on the battlefield, one bit per piece.
+    pub fn present(view: *const GameView) geometry.TerrainMask {
+        const terrain_count = @min(view.map.terrain.len, geometry.limits.terrain_count_max);
+        var mask = geometry.allPresent(terrain_count);
+        for (view.removed_terrain) |id| {
+            if (id >= terrain_count) continue;
+            mask &= ~(@as(geometry.TerrainMask, 1) << @intCast(id));
+        }
+        return mask;
+    }
 
     pub fn decisionTop(view: *const GameView) ?Decision {
         if (view.decisions.len == 0) return null;
@@ -31,6 +70,14 @@ pub const GameView = struct {
         return null;
     }
 };
+
+pub const GameResult = struct {
+    /// Null is a draw.
+    winner: ?ids.PlayerId,
+    reason: EndReason,
+};
+
+pub const EndReason = enum { concede, instant_win, final_score };
 
 /// Hard limit: a game lasts up to 5 rounds (rules 8.1).
 pub const round_count_max = 5;

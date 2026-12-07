@@ -13,13 +13,17 @@ pub const ActionKind = enum {
     charge,
     close_ranks,
     close_combat_attack,
+    /// Mission actions: offered by the Mission, not by the Phase alone.
+    sabotage,
+    gather,
 };
 
 pub fn actionsInPhase(phase: Phase) []const ActionKind {
     return switch (phase) {
         .movement => &.{ .deploy, .move, .disengage, .hold },
         .assault => &.{ .run, .hold, .ranged_attack, .charge },
-        .combat => &.{ .close_ranks, .close_combat_attack },
+        // Close Ranks is part of the Close Combat Attack.
+        .combat => &.{.close_combat_attack},
         .scoring => &.{},
     };
 }

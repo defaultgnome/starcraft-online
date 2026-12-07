@@ -7,6 +7,18 @@ export interface GameView {
   map: Battlefield;
   units: Unit[];
   decisions: Decision[];
+  stage: GameViewStage;
+  mission: MissionCardId | null;
+  deployment: DeploymentCardId | null;
+  roster: GameViewRoster;
+  players: Player[];
+  first_player: number;
+  first_player_locked: boolean;
+  active_player: number | null;
+  removed_terrain: number[];
+  markers: MissionMarker[];
+  tokens: Token[];
+  result: GameResult | null;
 }
 
 export type Command =
@@ -24,7 +36,14 @@ export type Command =
   | { decline_reaction: Record<string, never> }
   | { choose: CommandPick }
   | { draft_pick: CommandPick }
-  | { timeout: Record<string, never> };
+  | { timeout: Record<string, never> }
+  | { use_ability: CommandUseAbility }
+  | { declare_charge: CommandDeclareCharge }
+  | { charge_move: CommandChargeMove }
+  | { end_activation: Record<string, never> }
+  | { remove_casualties: CommandRemoveCasualties }
+  | { mission_action: CommandMissionAction }
+  | { concede: Record<string, never> };
 
 export type Event =
   | { phase_started: EventPhaseStarted }
@@ -34,17 +53,55 @@ export type Event =
   | { model_moved: EventModelMoved }
   | { dice_rolled: EventDiceRolled }
   | { wound_applied: EventWoundApplied }
-  | { model_removed: EventModelRef };
+  | { model_removed: EventModelRef }
+  | { stage_changed: GameViewStage }
+  | { colour_set: EventColourSet }
+  | { card_drafted: EventCardDrafted }
+  | { mission_set: MissionCardId }
+  | { deployment_set: DeploymentCardId }
+  | { first_player_set: EventFirstPlayerSet }
+  | { round_started: EventRoundStarted }
+  | { unit_activated: EventUnitRef }
+  | { activation_marked: EventActivationMarked }
+  | { activation_cleared: EventUnitRef }
+  | { player_passed: EventPlayerRef }
+  | { leading_model_moved: EventLeadingModelMoved }
+  | { terrain_removed: EventTerrainRemoved }
+  | { coherency_set: EventCoherencySet }
+  | { disengaged: EventDisengaged }
+  | { charge_declared: EventChargeDeclared }
+  | { charge_failed: EventUnitRef }
+  | { attack_declared: EventAttackDeclared }
+  | { attack_pools: EventAttackPools }
+  | { damage_added: EventDamageAdded }
+  | { damage_removed: EventDamageRemoved }
+  | { supply_reduced: EventSupplyReduced }
+  | { unit_returned_to_reserves: EventUnitRef }
+  | { status_changed: EventStatusChanged }
+  | { effect_added: EventEffectAdded }
+  | { effect_removed: EventEffectRemoved }
+  | { ability_used: EventAbilityUsed }
+  | { card_exhausted: EventCardExhausted }
+  | { token_added: Token }
+  | { token_removed: EventTokenRef }
+  | { marker_changed: EventMarkerChanged }
+  | { victory_points_scored: EventVictoryPointsScored }
+  | { round_cleaned_up: Record<string, never> }
+  | { phase_cleaned_up: Record<string, never> }
+  | { game_ended: GameResult };
 
 export type Decision =
   | { activation: DecisionActivation }
   | { reaction_window: DecisionReactionWindow }
   | { choice: DecisionChoice }
-  | { draft_pick: DecisionDraftPick };
+  | { draft_pick: DecisionDraftPick }
+  | { unit_turn: DecisionUnitTurn }
+  | { charge_move: DecisionChargeMove }
+  | { casualties: DecisionCasualties };
 
-export type Rejection = "no_decision_pending" | "not_your_decision" | "not_implemented";
+export type Rejection = "no_decision_pending" | "not_your_decision" | "not_implemented" | "command_retired" | "wrong_decision" | "unit_not_found" | "unit_not_yours" | "already_activated" | "not_eligible_now" | "unit_in_reserves" | "unit_engaged" | "unit_not_engaged" | "not_enough_supply" | "path_blocked" | "path_too_long" | "end_illegal" | "not_in_coherency" | "deploy_refused" | "in_zone_of_influence" | "target_illegal" | "target_out_of_range" | "target_not_visible" | "weapon_wrong_phase" | "weapon_already_fired" | "weapon_needs_siege_mode" | "template_not_supported" | "charge_targets_illegal" | "ability_wrong_phase" | "ability_used_up" | "ability_not_implemented" | "cost_unpaid" | "payment_illegal" | "reaction_used" | "casualty_illegal" | "waypoints_too_many" | "pass_not_allowed" | "game_over";
 
-export type ActionKind = "deploy" | "move" | "disengage" | "hold" | "run" | "ranged_attack" | "charge" | "close_ranks" | "close_combat_attack";
+export type ActionKind = "deploy" | "move" | "disengage" | "hold" | "run" | "ranged_attack" | "charge" | "close_ranks" | "close_combat_attack" | "sabotage" | "gather";
 
 export interface ApplyInput {
   view: GameView;
@@ -155,12 +212,70 @@ export interface Unit {
   profile: UnitProfileId;
   deployed: boolean;
   models: Model[];
+  upgrades: UpgradeId[];
+  damage: number;
+  destroyed: boolean;
+  activated_in: Phase | null;
+  statuses: Statuses;
+  effects: Effect[];
+  used_round: AbilityId[];
+  used_game: AbilityId[];
+  in_coherency: boolean;
+  disengage_penalty: boolean;
+  carrying_marker: number | null;
+}
+
+export type GameViewStage = "draft" | "playing" | "ended";
+
+export type MissionCardId = "artefact_hunt" | "divide_and_conquer" | "supply_drop" | "fire_in_the_sky" | "frontlines" | "gather_the_resources" | "hold_position";
+
+export type DeploymentCardId = "acropolis" | "breach" | "gauntlet" | "proving_grounds" | "typhoon" | "one_bridge_too_close" | "meeting_engagement";
+
+export type GameViewRoster = "open" | "closed";
+
+export interface Player {
+  colour: PlayerColour | null;
+  faction_card: FactionCardId | null;
+  cards: CardState[];
+  victory_points: number;
+  victory_points_supply: number;
+  supply_lost_round: number;
+  passed: boolean;
+  reaction_used: boolean;
+  reserves_hidden: number | null;
+}
+
+export interface MissionMarker {
+  position: Point;
+  on_battlefield: boolean;
+  activated: boolean;
+  controller: number | null;
+  controller_round_start: number | null;
+  activated_round: number;
+  sabotage_level: number;
+}
+
+export interface Token {
+  id: number;
+  kind: TokenKind;
+  owner: number;
+  from_unit: number | null;
+  circle: Circle;
+  stay_in_play: boolean;
+}
+
+export interface GameResult {
+  winner: number | null;
+  reason: EndReason;
 }
 
 export interface CommandUnitPath {
   unit: number;
   to: Point;
   waypoints: Point[];
+  leader: number;
+  from: Point | null;
+  followers: Point[];
 }
 
 export interface CommandUnitOnly {
@@ -171,6 +286,9 @@ export interface CommandAttack {
   unit: number;
   target: number;
   weapon: number;
+  spotter: EventModelRef | null;
+  close_ranks: LeaderPath | null;
+  targets: number[];
 }
 
 export interface CommandCharge {
@@ -183,10 +301,42 @@ export interface CommandCharge {
 export interface CommandReact {
   unit: number;
   ability: AbilityId;
+  targets: Target[];
+  payment: number[];
 }
 
 export interface CommandPick {
   option: number;
+}
+
+export interface CommandUseAbility {
+  unit: number;
+  owner: AbilityOwner;
+  ability: AbilityId;
+  targets: Target[];
+  payment: number[];
+}
+
+export interface CommandDeclareCharge {
+  unit: number;
+  targets: number[];
+  leader: number;
+}
+
+export interface CommandChargeMove {
+  to: Point;
+  waypoints: Point[];
+  followers: Point[];
+}
+
+export interface CommandRemoveCasualties {
+  models: number[];
+}
+
+export interface CommandMissionAction {
+  unit: number;
+  marker: number;
+  kind: CommandMissionActionKind;
 }
 
 export interface EventPhaseStarted {
@@ -202,6 +352,9 @@ export interface EventModelMoved {
 
 export interface EventDiceRolled {
   results: number[];
+  player: number | null;
+  purpose: DicePurpose;
+  target_number: number | null;
 }
 
 export interface EventWoundApplied {
@@ -215,6 +368,138 @@ export interface EventModelRef {
   model: number;
 }
 
+export interface EventColourSet {
+  player: number;
+  colour: PlayerColour;
+}
+
+export interface EventCardDrafted {
+  kind: DraftKind;
+  index: number;
+}
+
+export interface EventFirstPlayerSet {
+  player: number;
+  locked: boolean;
+}
+
+export interface EventRoundStarted {
+  round: number;
+}
+
+export interface EventUnitRef {
+  unit: number;
+}
+
+export interface EventActivationMarked {
+  unit: number;
+  phase: Phase;
+}
+
+export interface EventPlayerRef {
+  player: number;
+}
+
+export interface EventLeadingModelMoved {
+  unit: number;
+  model: number;
+  path: Point[];
+}
+
+export interface EventTerrainRemoved {
+  terrain: number;
+}
+
+export interface EventCoherencySet {
+  unit: number;
+  in_coherency: boolean;
+}
+
+export interface EventDisengaged {
+  unit: number;
+  penalty: boolean;
+}
+
+export interface EventChargeDeclared {
+  unit: number;
+  targets: number[];
+}
+
+export interface EventAttackDeclared {
+  unit: number;
+  weapon: number;
+  target: number;
+  spotter: EventModelRef | null;
+}
+
+export interface EventAttackPools {
+  stage: AttackStage;
+  attack: number;
+  armour: number;
+  damage: number;
+}
+
+export interface EventDamageAdded {
+  unit: number;
+  amount: number;
+  non_lethal: boolean;
+}
+
+export interface EventDamageRemoved {
+  unit: number;
+  amount: number;
+}
+
+export interface EventSupplyReduced {
+  unit: number;
+  owner: number;
+  amount: number;
+}
+
+export interface EventStatusChanged {
+  unit: number;
+  status: EventStatusChangedStatus;
+  on: boolean;
+}
+
+export interface EventEffectAdded {
+  unit: number;
+  effect: Effect;
+}
+
+export interface EventEffectRemoved {
+  unit: number;
+  source: AbilityId;
+}
+
+export interface EventAbilityUsed {
+  owner: AbilityOwner;
+  player: number;
+  ability: AbilityId;
+  unit: number | null;
+  targets: Target[];
+}
+
+export interface EventCardExhausted {
+  player: number;
+  card: number;
+}
+
+export interface EventTokenRef {
+  id: number;
+}
+
+export interface EventMarkerChanged {
+  marker: number;
+  value: MissionMarker;
+}
+
+export interface EventVictoryPointsScored {
+  player: number;
+  amount: number;
+  supply: boolean;
+}
+
 export interface DecisionActivation {
   player: number;
 }
@@ -222,17 +507,41 @@ export interface DecisionActivation {
 export interface DecisionReactionWindow {
   player: number;
   trigger_unit: number;
+  trigger: TriggerKind;
+  targets: number[];
 }
 
 export interface DecisionChoice {
   player: number;
   option_count: number;
   option_default: number;
+  kind: ChoiceKind;
 }
 
 export interface DecisionDraftPick {
   player: number;
   option_count: number;
+  kind: DraftKind;
+  options: number[];
+}
+
+export interface DecisionUnitTurn {
+  player: number;
+  unit: number;
+  stage: DecisionUnitTurnStage;
+}
+
+export interface DecisionChargeMove {
+  player: number;
+  unit: number;
+  distance: number;
+}
+
+export interface DecisionCasualties {
+  player: number;
+  unit: number;
+  removable_max: number;
+  default: number[];
 }
 
 export interface ClientMessageSubscribe {
@@ -343,9 +652,75 @@ export interface Model {
   damage: number;
 }
 
+export type UpgradeId = "a_13_flash_grenade_launcher" | "adrenal_glands" | "advanced_medic_facilities" | "agg_12" | "ancillary_carapace" | "ares_class_targeting_system" | "bayonet" | "bloated_bile_ducts" | "burrow_ambush" | "c_14_rifle" | "cancerous_bite" | "combat_shield" | "coordinated_strike" | "corvid_reactor" | "creep_speed" | "domineering_presence" | "explosive_shrapnel_shells" | "farsight" | "for_the_ancients" | "fury_of_the_nerazim" | "fury_unyielding" | "glaive_strike" | "glial_reconstitution" | "grenades_frag" | "grooved_spines" | "guidance" | "hallucination" | "haywire_missiles" | "hydriodic_bile" | "internal_tech_module" | "kinetic_foam" | "laser_targeting_systems" | "left_phase_disruptor" | "leg_enhancements" | "lurking" | "mode_transformation" | "my_life_for_aiur" | "path_of_shadows" | "plague" | "potent_bile" | "psionic_storm" | "resonating_glaives" | "right_phase_disruptor" | "rocket_launcher" | "scatter_missiles" | "seeker_missile" | "shaped_blast" | "shield_overcharge" | "shredding_claws" | "slugthrower" | "smart_shells" | "solid_field_projectors" | "stabilizer_medpacks" | "tunneling_claws" | "veteran_of_tarsonis" | "we_stand_as_one" | "zealous_round";
+
+export interface Statuses {
+  burrowed: boolean;
+  hidden: boolean;
+  siege_mode: boolean;
+  stationary: boolean;
+  shielded: boolean;
+  infestation: boolean;
+}
+
+export interface Effect {
+  source: AbilityId;
+  from_unit: number | null;
+  kind: EffectKind;
+  expires: EffectExpiry;
+}
+
 export type AbilityId = "a_13_flash_grenade_launcher" | "additional_supply_depots" | "adrenal_glands" | "adrenal_overload" | "advanced_medic_facilities" | "advanced_training" | "aftershock_rounds" | "anakh_sun" | "ancestral_wisdom" | "ancient_pride" | "ancillary_carapace" | "anti_armour_missile" | "ares_class_targeting_system" | "armed_and_ready" | "battle_preparation" | "biological_structure" | "blink" | "bloated_bile_ducts" | "bombard" | "bound_by_the_khala" | "bound_by_the_khala_reaction" | "brood_instinct" | "broodmother" | "burrow" | "burrow_ambush" | "carapace" | "charge" | "combat_shield" | "commander" | "commando_stimpack" | "comsat_station" | "concussive_shells" | "consume" | "coordinated_strike" | "corrosive_bile" | "corvid_reactor" | "creep_removal" | "creep_speed" | "creep_spread" | "crushing_grip" | "crystalline_alloy" | "daeuhl" | "dark_swarm" | "darkness_descends" | "debilitating_claws" | "debilitating_saliva" | "deep_tunnel" | "deploy_auto_turret" | "detection" | "devastating_charge" | "domineering_presence" | "excrete_creep" | "executors_will" | "explosive_shrapnel_shells" | "extended_claws" | "farsight" | "feedback" | "feral_rage" | "field_repair" | "for_the_ancients" | "force_field" | "force_wall" | "freedom_fighters" | "fury_of_the_nerazim" | "fury_unyielding" | "gestate_dark_swarm" | "ghost_visor" | "glial_reconstitution" | "go_go_go" | "grenades_frag" | "griffin_support" | "grooved_spines" | "ground_armor" | "ground_weapons" | "guardian_shell" | "guardian_shield" | "hallucination" | "head_shot" | "heavy_plating" | "hierarchs_stand" | "holo_decoy" | "hydriodic_bile" | "improved_barrier" | "indomitable" | "infantry_armor" | "infantry_weapons" | "infested_drop" | "instinctive_reaction" | "internal_tech_module" | "khalas_gift" | "khassar_de_templari" | "kinetic_foam" | "large" | "laser_targeting_systems" | "leap" | "leaping_strike" | "leg_enhancements" | "lets_have_a_blast" | "lie_in_wait" | "life_support" | "lightning_dash" | "living_glob_of_tissue" | "lunge" | "lurking" | "magrail_munitions" | "malevolent_matriarch" | "mark_for_death" | "mass_recall" | "medpack" | "metabolic_boost" | "might_of_the_nerazim" | "missile_attacks" | "mode_transformation" | "mutating_carapace" | "my_life_for_aiur" | "nasty_surprise" | "nerazim_farsight" | "omega_network" | "one_with_the_shadows" | "operational_efficiency" | "optical_flare" | "orders" | "our_duty_is_unending" | "our_minds_as_one" | "oversight_mode" | "path_of_shadows" | "personal_transport" | "phase" | "phase_prism" | "phase_reactor_suit" | "photon_overcharge" | "plague" | "plasma_shields" | "pneumatized_carapace" | "point_blank" | "poisonous_essence" | "potent_bile" | "pound_em_flat" | "precognition" | "predation" | "prophetic_vision" | "psi_lightning" | "psionic_gale" | "psionic_link" | "psionic_presence" | "psionic_storm" | "psionic_transfer" | "pylon_warp_in" | "quick_strikes" | "raiders_roll" | "rapid_burrowing" | "rapid_ingress" | "rapid_reinforcements" | "raptor_strain" | "ravager_morph" | "reactive_tissue" | "ready_for_dust_off" | "ready_for_pickup" | "regeneration" | "resonating_glaives" | "restoration" | "roachling_infestation" | "scanner_sweep" | "scourge_queen" | "seeker_missile" | "sentenced_to_death" | "shadow_strike" | "shaped_blast" | "shield_overcharge" | "shield_overcharge_reaction" | "slugthrower" | "smart_shells" | "solid_field_projectors" | "source_of_creep" | "spawn_creep_tumor" | "spawn_larva" | "spec_ops_armour" | "speed_on_creep" | "squadron" | "stabilizer_medpacks" | "stimpack" | "strap_in" | "strategic_recall" | "super_stimpack" | "suppression_shells" | "surveillance" | "tactical_retreat" | "tactical_stealth_suit" | "target_lock" | "telekinetic_push" | "terran_tenacity" | "timing_push" | "titan_killers" | "transfusion" | "tunnel_network" | "tunneling_claws" | "vehicle_plating" | "vehicle_weapons" | "veil_of_shadows" | "ventral_sacs" | "veteran_of_tarsonis" | "void_blink" | "void_prison" | "warp_conduit" | "warp_in" | "we_stand_as_one" | "weapons_of_the_firstborn" | "wild_mutation" | "zealous_charge" | "zealous_round" | "zerg_creep" | "zergling_reconstitution";
 
-export type UpgradeId = "a_13_flash_grenade_launcher" | "adrenal_glands" | "advanced_medic_facilities" | "agg_12" | "ancillary_carapace" | "ares_class_targeting_system" | "bayonet" | "bloated_bile_ducts" | "burrow_ambush" | "c_14_rifle" | "cancerous_bite" | "combat_shield" | "coordinated_strike" | "corvid_reactor" | "creep_speed" | "domineering_presence" | "explosive_shrapnel_shells" | "farsight" | "for_the_ancients" | "fury_of_the_nerazim" | "fury_unyielding" | "glaive_strike" | "glial_reconstitution" | "grenades_frag" | "grooved_spines" | "guidance" | "hallucination" | "haywire_missiles" | "hydriodic_bile" | "internal_tech_module" | "kinetic_foam" | "laser_targeting_systems" | "left_phase_disruptor" | "leg_enhancements" | "lurking" | "mode_transformation" | "my_life_for_aiur" | "path_of_shadows" | "plague" | "potent_bile" | "psionic_storm" | "resonating_glaives" | "right_phase_disruptor" | "rocket_launcher" | "scatter_missiles" | "seeker_missile" | "shaped_blast" | "shield_overcharge" | "shredding_claws" | "slugthrower" | "smart_shells" | "solid_field_projectors" | "stabilizer_medpacks" | "tunneling_claws" | "veteran_of_tarsonis" | "we_stand_as_one" | "zealous_round";
+export type PlayerColour = "red" | "blue";
+
+export interface CardState {
+  card: CardRef;
+  exhausted: boolean;
+  used_game: boolean;
+}
+
+export type TokenKind = "faction_indicator";
+
+export interface Circle {
+  centre: Point;
+  radius: number;
+}
+
+export type EndReason = "concede" | "instant_win" | "final_score";
+
+export interface LeaderPath {
+  leader: number;
+  to: Point;
+  waypoints: Point[];
+  followers: Point[];
+}
+
+export type Target =
+  | { unit: number }
+  | { model: EventModelRef }
+  | { point: Point }
+  | { marker: number };
+
+export type AbilityOwner =
+  | { unit: number }
+  | { card: number };
+
+export type CommandMissionActionKind = "sabotage_up" | "sabotage_down" | "gather";
+
+export type DicePurpose = "unspecified" | "roll_off" | "charge" | "hit" | "surge" | "armour" | "evade" | "impact" | "long_range_hit" | "marker" | "ability";
+
+export type DraftKind = "generic" | "remove_mission" | "pick_mission" | "remove_deployment" | "pick_deployment";
+
+export type AttackStage = "hit" | "surge" | "armour" | "evade" | "damage";
+
+export type EventStatusChangedStatus = "burrowed" | "hidden" | "siege_mode" | "stationary" | "shielded" | "infestation";
+
+export type TriggerKind = "unspecified" | "charge_declared" | "attack_declared" | "armour_roll" | "damage_total" | "model_destroyed" | "unit_destroyed" | "unit_deployed" | "hidden_lost" | "round_started" | "round_ending" | "charge_succeeded" | "action_resolved";
+
+export type ChoiceKind = "generic" | "first_activation" | "first_player_marker" | "effect_order" | "colour" | "draft_control" | "claim_marker";
+
+export type DecisionUnitTurnStage = "before_action" | "in_action" | "after_action";
 
 export type ListRule = "too_many_units" | "too_many_tactical_cards" | "no_units" | "tactical_card_wrong_faction" | "tactical_card_needs_faction_card" | "tactical_card_unique_repeated" | "creep_card_missing" | "creep_card_not_allowed" | "creep_card_needs_faction_card" | "unit_wrong_faction" | "unit_needs_faction_card" | "unit_unique_repeated" | "unit_exclusive" | "composition_invalid" | "too_many_upgrades" | "upgrade_not_on_card" | "upgrade_repeated" | "specialists_exceed_models" | "upgrades_replace_same_weapon" | "slots_exceeded" | "minerals_exceeded" | "gas_exceeded";
 
@@ -368,6 +743,20 @@ export interface Segment {
 export type Base =
   | { circle: BaseCircle };
 
+export type EffectKind =
+  | { buff: EffectChange }
+  | { debuff: EffectChange }
+  | { modifier: EffectSignedChange }
+  | { weapon_keyword: EffectKeywordGrant }
+  | { ability_defined: number[] };
+
+export type EffectExpiry = "end_of_round" | "end_of_phase" | "end_of_activation" | "stay_in_play";
+
+export type CardRef =
+  | { faction: FactionCardId }
+  | { tactical: TacticalCardId }
+  | { creep: CreepCardId };
+
 export interface ListLocationUpgradeAt {
   unit: number;
   upgrade: number;
@@ -378,6 +767,52 @@ export type ArmySlot = "core" | "elite" | "support" | "air" | "hero";
 export interface BaseCircle {
   radius: number;
 }
+
+export interface EffectChange {
+  characteristic: EffectCharacteristic;
+  amount: number;
+}
+
+export interface EffectSignedChange {
+  characteristic: EffectCharacteristic;
+  amount: number;
+}
+
+export interface EffectKeywordGrant {
+  weapon: string | null;
+  keyword: WeaponKeyword;
+}
+
+export type EffectCharacteristic = "speed" | "armour" | "evade" | "hit" | "rate_of_attack" | "damage" | "size" | "hit_points";
+
+export type WeaponKeyword =
+  | { anti_evade: number }
+  | { bulky: Record<string, never> }
+  | { burst_fire: WeaponKeywordBurstFire }
+  | { concentrated_fire: number }
+  | { critical_hit: number }
+  | { indirect_fire: Record<string, never> }
+  | { instant: Record<string, never> }
+  | { locked_in: number }
+  | { long_range_inches: number }
+  | { pierce: WeaponKeywordPierce }
+  | { pinpoint: Record<string, never> }
+  | { precision: number }
+  | { sidearm: Record<string, never> }
+  | { siege_mode: Record<string, never> }
+  | { specialist: Record<string, never> };
+
+export interface WeaponKeywordBurstFire {
+  range_inches: number;
+  rate_of_attack: number;
+}
+
+export interface WeaponKeywordPierce {
+  tag: CombatTag;
+  damage: number;
+}
+
+export type CombatTag = "armoured" | "biological" | "light" | "mechanical" | "psionic" | "flying" | "ground";
 
 export type WasmResult<T> = { ok: T } | { failure: string };
 
