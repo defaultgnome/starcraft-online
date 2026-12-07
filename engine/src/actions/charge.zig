@@ -11,18 +11,15 @@ const followers = @import("followers.zig");
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const movement = @import("movement.zig");
-const owners = @import("../abilities/owner.zig");
+const notify = @import("../abilities/notify.zig");
 const reactions = @import("../reactions.zig");
 const scene = @import("../query/scene.zig");
 const target_queries = @import("../query/targets.zig");
 const Command = @import("../command.zig").Command;
-const AbilityOwner = @import("../command.zig").AbilityOwner;
-const Ctx = @import("../abilities/ctx.zig").Ctx;
 const Event = @import("../event.zig").Event;
 const Exec = @import("../exec.zig").Exec;
 const Reader = @import("../abilities/reader.zig").Reader;
 const Rejection = @import("../rejection.zig").Rejection;
-const TriggerKind = @import("../trigger.zig").TriggerKind;
 const Point = geometry.Point;
 
 /// Soft limit: Units one Charge may declare; more are refused.
@@ -168,46 +165,10 @@ fn arrive(
     return null;
 }
 
-/// The passives of the charger that act on a successful Charge, such as IMPACT.
+/// What acts on a successful Charge, such as IMPACT: passives of Units and cards, and Effects.
 fn succeed(exec: *Exec, charge: ChargeResolution, floor: usize) Exec.Error!void {
-    const view = exec.view();
-    const unit = view.findUnit(charge.unit).?;
-    const player = unit.owner;
-    const profile = content.unitProfile(view.rules_version, unit.profile);
-    const owner: AbilityOwner = .{ .unit = charge.unit };
-    for (profile.abilities) |text| try notify(exec, player, owner, text.id, charge, floor);
-    for (profile.upgrades) |upgrade| {
-        const text = upgrade.ability orelse continue;
-        // `printed` knows whether the Unit took the upgrade.
-        if (owners.printed(exec.view(), player, owner, text.id) == null) continue;
-        try notify(exec, player, owner, text.id, charge, floor);
-    }
-}
-
-fn notify(
-    exec: *Exec,
-    player: ids.PlayerId,
-    owner: AbilityOwner,
-    id: @FieldType(abilities.Occasion, "ability"),
-    charge: ChargeResolution,
-    floor: usize,
-) Exec.Error!void {
-    const written = abilities.ability(id);
-    const on = written.on orelse return;
-    if (std.mem.findScalar(TriggerKind, written.triggers, .charge_succeeded) == null) return;
-    var ctx: Ctx = .{
-        .exec = exec,
-        .reader = readerOf(exec),
-        .player = player,
-        .ability = id,
-        .resolving_floor = floor,
-    };
-    try on(&ctx, .{
-        .player = player,
-        .owner = owner,
-        .ability = id,
-        .trigger = .{ .charge_succeeded = .{ .unit = charge.unit, .targets = charge.targets } },
-    });
+    const succeeded: Event.ChargeDeclared = .{ .unit = charge.unit, .targets = charge.targets };
+    try notify.notifyAbove(abilities.ability, exec, .{ .charge_succeeded = succeeded }, floor);
 }
 
 fn fail(exec: *Exec, unit: ids.UnitId) Exec.Error!void {

@@ -9,6 +9,7 @@ const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const availability = @import("availability.zig");
 const ctx_file = @import("ctx.zig");
+const notify = @import("notify.zig");
 const payment = @import("payment.zig");
 const redaction = @import("../view_redaction.zig");
 const scene = @import("../query/scene.zig");
@@ -62,7 +63,7 @@ pub fn useWith(
     const reader: Reader = .{ .view = view, .arena = exec.arena };
     if (written.check.?(&reader, use)) |refused| return refused;
 
-    return payAndResolve(written, exec, use, use.acting_unit, used.payment);
+    return payAndResolve(lookup, exec, use, use.acting_unit, used.payment);
 }
 
 /// The command as ability code sees it. The command's slices live only for this step, and
@@ -88,10 +89,11 @@ pub fn useOf(
     };
 }
 
-/// Pays for a use that passed every check, records it and runs the ability. `unit` is the one
-/// the use counts against. Returns why a Move the ability made was refused, for the command.
+/// Pays for a use that passed every check, records it and runs the ability, then notifies
+/// `ability_resolved`. `unit` is the one the use counts against. Returns why a Move the ability
+/// made was refused, for the command.
 pub fn payAndResolve(
-    written: abilities.Ability,
+    comptime lookup: Lookup,
     exec: *Exec,
     use: abilities.Use,
     unit: ?ids.UnitId,
@@ -117,13 +119,22 @@ pub fn payAndResolve(
         .use = use,
         .resolving_floor = exec.state.resolving.len,
     };
+    const written = lookup(use.ability);
     try written.resolve.?(&ctx, use);
     // No compile-time check sees `choose`: an ability that asked must be able to hear back.
     const resolving = exec.state.resolving;
     if (resolving.len > ctx.resolving_floor and resolving[resolving.len - 1].kind == .ability) {
-        std.debug.assert(written.resume_ != null);
+        std.debug.assert(written.resume_ != null or written.resume_input != null);
     }
-    return ctx.rejected;
+    // A refused Move drops the command, Trigger and all.
+    if (ctx.rejected) |why| return why;
+    try notify.notifyWith(lookup, exec, .{ .ability_resolved = .{
+        .player = use.player,
+        .unit = unit,
+        .ability = use.ability,
+        .from_card = use.owner == .card,
+    } });
+    return null;
 }
 
 /// `step` sends it a Choice an ability asked for.

@@ -127,6 +127,8 @@ pub const Guess = struct {
             .run => .{ .run = try guess.path(unit) },
             .disengage => .{ .disengage = try guess.path(unit) },
             .hold, .close_ranks => .{ .hold = .{ .unit = id } },
+            // `legalActions` never lists it: it is an ability's, not the Phase's.
+            .ability => unreachable,
             .ranged_attack => guess.rangedAttack(id),
             .charge => guess.declareCharge(unit),
             .close_combat_attack => guess.closeCombat(unit),

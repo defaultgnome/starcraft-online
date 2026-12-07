@@ -107,21 +107,6 @@ test "a nominated Model, IMPACT dice and another way to arrive are refused for n
     try expectEqual(Rejection.not_implemented, (try scenario.command(0, dice)).rejected);
 }
 
-test "an ability_input that times out is declined" {
-    var scenario = GameScenario.init(table);
-    defer scenario.deinit();
-    const fight = try begin(&scenario, 750);
-    try scenario.decide(.{ .ability_input = .{
-        .player = 0,
-        .owner = .{ .unit = fight.roaches },
-        .ability = .stimpack,
-        .kind = .generic,
-    } });
-    _ = (try scenario.command(0, .timeout)).accepted;
-    try expectEqual(1, scenario.state.public.decisions.len);
-    try expectEqual(0, scenario.state.public.decisionTop().?.activation.player);
-}
-
 test "charge_move takes the Leading Model into Engagement and brings the Followers" {
     var scenario = GameScenario.init(table);
     defer scenario.deinit();

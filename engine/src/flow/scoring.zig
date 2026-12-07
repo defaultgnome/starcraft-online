@@ -4,6 +4,7 @@ const std = @import("std");
 const assert = std.debug.assert;
 const content = @import("../content.zig");
 const dice = @import("../dice.zig");
+const expiry = @import("../abilities/expiry.zig");
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const missions = @import("../missions.zig");
@@ -278,6 +279,8 @@ fn leading(view: *const GameView) ?ids.PlayerId {
 
 /// 8.9.5 and 8.9.6, then the next Round: fewer Victory Points takes the First Player Marker.
 fn cleanUp(exec: *Exec) Exec.Error!void {
+    // Cleanup drops Effects without events; a Status grant must take its Status with it.
+    try expiry.endGrants(exec, &.{ .stay_in_play, .end_of_game, .until_action });
     try exec.emit(.round_cleaned_up);
     try missions.beforeInitiative(exec, exec.view().round + 1);
     const first = if (leading(exec.view())) |leader|

@@ -7,6 +7,7 @@ const abilities = @import("../abilities.zig");
 const content = @import("../content.zig");
 const ids = @import("../ids.zig");
 const owners = @import("../abilities/owner.zig");
+const expiry = @import("../abilities/expiry.zig");
 const reactions = @import("../reactions.zig");
 const activation = @import("activation.zig");
 const scoring = @import("scoring.zig");
@@ -38,6 +39,8 @@ pub fn advance(exec: *Exec) Exec.Error!bool {
         try exec.pushDecision(.{ .activation = .{ .player = 1 - player } });
         return true;
     }
+    // Cleanup drops Effects without events; a Status grant must take its Status with it.
+    try expiry.endGrants(exec, &.{ .end_of_round, .stay_in_play, .end_of_game, .until_action });
     try exec.emit(.phase_cleaned_up);
     try startPhase(exec, switch (exec.view().phase) {
         .movement => .assault,

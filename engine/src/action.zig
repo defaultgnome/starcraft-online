@@ -16,6 +16,8 @@ pub const ActionKind = enum {
     /// Mission actions: offered by the Mission, not by the Phase alone.
     sabotage,
     gather,
+    /// An ability used "instead of performing an action" (R-101).
+    ability,
 };
 
 pub fn actionsInPhase(phase: Phase) []const ActionKind {
