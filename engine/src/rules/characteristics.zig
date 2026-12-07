@@ -2,6 +2,7 @@
 //! printed, upgrades, the sum of modifiers, the highest BUFF, the highest DEBUFF, the clamp.
 
 const std = @import("std");
+const assert = std.debug.assert;
 const Allocator = std.mem.Allocator;
 const data = @import("data");
 const abilities = @import("../abilities.zig");
@@ -9,6 +10,7 @@ const command = @import("../command.zig");
 const content = @import("../content.zig");
 const effect = @import("../effect.zig");
 const ids = @import("../ids.zig");
+const keyword_math = @import("../attack/keywords.zig");
 const loadout = @import("loadout.zig");
 const RulesVersion = @import("../rules_version.zig").RulesVersion;
 const Reader = @import("../abilities/reader.zig").Reader;
@@ -26,6 +28,10 @@ pub const weapon_keyword_count_max = @typeInfo(effect.WeaponKeyword).@"union".fi
     @typeInfo(data.CombatTag).@"enum".field_names.len;
 /// Soft limit: Spotters of one attack; further ones are not offered.
 pub const spotter_count_max = 32;
+/// Hard limit: grants for one Batch alone that one weapon takes at once.
+pub const once_count_max = 8;
+
+const log = std.log.scoped(.characteristics);
 
 /// What passives and effects are asked. Answers add to the question; they never overwrite.
 pub const Question = union(enum) {
@@ -55,6 +61,41 @@ pub const Question = union(enum) {
     movement_rules: MovementRules,
     coherency: Coherency,
     usable_in_reserves: UsableInReserves,
+    /// What a Reaction to `attack_declared` would give the weapon that decides what it may be
+    /// aimed at. Asked only of the attacker's Reactions it could use now.
+    targeting_grant: TargetingGrant,
+};
+
+/// A Reaction that answers must give the same keywords when it resolves (`Ctx.attackModifiers`):
+/// a Batch whose command names it uses it as the Batch is declared.
+pub const TargetingGrant = struct {
+    attacker: ids.UnitId,
+    target: ids.UnitId,
+    weapon_name: []const u8,
+    indirect_fire: bool = false,
+    pinpoint: bool = false,
+    /// LONG RANGE (X); 0 grants none.
+    long_range_inches: u8 = 0,
+};
+
+/// A grant spent by the next Batch (R-099). `lasts` null: the Effect `source` on the attacker
+/// is removed. Otherwise the attacker gains an Effect `source` that lasts so long, its
+/// `ability_defined` naming the target, which the source's answer reads to grant no more.
+pub const Spend = struct {
+    source: data.AbilityId,
+    lasts: ?effect.Effect.Expiry,
+};
+
+/// A weapon BUFF or DEBUFF for one Batch alone.
+pub const OnceChange = struct {
+    change: effect.Effect.Change,
+    buff: bool,
+};
+
+/// What an attack holds for its weapon beyond what the Unit has.
+pub const Kept = struct {
+    keywords: []const effect.WeaponKeyword = &.{},
+    changes: []const OnceChange = &.{},
 };
 
 /// The changes to one Characteristic. Positive is better for its Unit, so a bonus lowers a
@@ -95,6 +136,13 @@ pub const WeaponQuestion = struct {
     target: ?ids.UnitId,
     /// The printed name.
     name: []const u8,
+    phase: effect.WeaponPhase = .assault,
+    once_keywords_held: [once_count_max]effect.WeaponKeyword = undefined,
+    once_keyword_count: u8 = 0,
+    spends_held: [once_count_max]Spend = undefined,
+    spend_count: u8 = 0,
+    once_changes_held: [once_count_max]OnceChange = undefined,
+    once_change_count: u8 = 0,
     rate_of_attack: Tally = .{},
     hit: Tally = .{},
     damage: Tally = .{},
@@ -123,6 +171,50 @@ pub const WeaponQuestion = struct {
         std.debug.assert(question.keyword_count < weapon_keyword_count_max);
         question.keywords_held[question.keyword_count] = keyword;
         question.keyword_count += 1;
+    }
+
+    /// A keyword for one Batch alone: the attack keeps it, and `spent.source` is spent.
+    pub fn addKeywordOnce(
+        question: *WeaponQuestion,
+        keyword: effect.WeaponKeyword,
+        spent: Spend,
+    ) void {
+        question.addKeyword(keyword);
+        assert(question.once_keyword_count < once_count_max);
+        question.once_keywords_held[question.once_keyword_count] = keyword;
+        question.once_keyword_count += 1;
+        question.spend(spent);
+    }
+
+    pub fn change(question: *WeaponQuestion, added: OnceChange) void {
+        const tally = switch (added.change.characteristic) {
+            .rate_of_attack => &question.rate_of_attack,
+            .hit => &question.hit,
+            .damage => &question.damage,
+            .range => &question.range,
+            // Not a weapon's.
+            .speed, .armour, .evade, .size, .hit_points => return,
+        };
+        const amount = added.change.amount;
+        if (added.buff) tally.addBuff(amount) else tally.addDebuff(amount);
+    }
+
+    /// A change for one Batch alone: the attack keeps it, and `spent.source` is spent.
+    pub fn changeOnce(question: *WeaponQuestion, added: OnceChange, spent: Spend) void {
+        std.debug.assert(question.once_change_count < once_count_max);
+        question.once_changes_held[question.once_change_count] = added;
+        question.once_change_count += 1;
+        question.change(added);
+        question.spend(spent);
+    }
+
+    fn spend(question: *WeaponQuestion, spent: Spend) void {
+        for (question.spends_held[0..question.spend_count]) |held| {
+            if (held.source == spent.source) return;
+        }
+        assert(question.spend_count < once_count_max);
+        question.spends_held[question.spend_count] = spent;
+        question.spend_count += 1;
     }
 };
 
@@ -225,6 +317,7 @@ pub const RangeOrigin = struct {
     spotter_count: u8 = 0,
     token_spotters_held: [spotter_count_max]TokenSpotter = undefined,
     token_spotter_count: u8 = 0,
+    token_spotters_dropped: bool = false,
     line_of_sight_waived: bool = false,
     ignores_hidden: bool = false,
 
@@ -242,6 +335,30 @@ pub const RangeOrigin = struct {
 
     pub fn spotters(origin: *const RangeOrigin) []const Spotter {
         return origin.spotters_held[0..origin.spotter_count];
+    }
+
+    pub fn tokenSpotters(origin: *const RangeOrigin) []const TokenSpotter {
+        return origin.token_spotters_held[0..origin.token_spotter_count];
+    }
+
+    /// A token allowed twice keeps the longer distance. Soft limit: more tokens than
+    /// `spotter_count_max` are left out, and reported once.
+    pub fn allowTokenSpotter(origin: *RangeOrigin, token: u16, distance: i32) void {
+        for (origin.token_spotters_held[0..origin.token_spotter_count]) |*held| {
+            if (held.token != token) continue;
+            held.distance = @max(held.distance, distance);
+            return;
+        }
+        if (origin.token_spotter_count == spotter_count_max) {
+            if (!origin.token_spotters_dropped) {
+                log.warn("only {d} token spotters are held", .{spotter_count_max});
+            }
+            origin.token_spotters_dropped = true;
+            return;
+        }
+        const added: TokenSpotter = .{ .token = token, .distance = distance };
+        origin.token_spotters_held[origin.token_spotter_count] = added;
+        origin.token_spotter_count += 1;
     }
 
     /// A Unit allowed twice keeps the longer distance.
@@ -285,8 +402,32 @@ pub const WeaponStats = struct {
     hit: u8,
     /// `hit` before the clamp, for modifiers that come later (rules 3.4).
     hit_unclamped: i32,
+    /// Before PIERCE and the fixed and maximum Damage: read `damagePerDie`.
     damage: u8,
     keywords: []const effect.WeaponKeyword,
+    /// In inches; null for a weapon with no Range in inches.
+    range: ?u8 = null,
+    damage_fixed: ?u8 = null,
+    damage_max: ?u8 = null,
+    surge_tags: []const data.CombatTag = &.{},
+    surge_dice: ?SurgeDice = null,
+    long_range_denied: bool = false,
+    /// What a Batch declared now keeps after spending `spends`.
+    once_keywords: []const effect.WeaponKeyword = &.{},
+    once_changes: []const OnceChange = &.{},
+    spends: []const Spend = &.{},
+
+    /// PIERCE, then a fixed Damage, then a maximum.
+    pub fn damagePerDie(
+        stats: WeaponStats,
+        printed: u8,
+        target_tags: []const data.CombatTag,
+    ) u8 {
+        var per_die = stats.damage_fixed orelse
+            keyword_math.damagePerDie(stats.keywords, printed, stats.damage, target_tags);
+        if (stats.damage_max) |most| per_die = @min(per_die, most);
+        return per_die;
+    }
 };
 
 pub fn clampTargetNumber(value: i32) u8 {
@@ -360,11 +501,35 @@ pub fn weapon(
     slot: *const loadout.WeaponSlot,
     target: ?ids.UnitId,
 ) Allocator.Error!WeaponStats {
+    return weaponWith(abilities.ability, reader, attacker, slot, target);
+}
+
+/// `weapon` with the abilities' code from `lookup`, so tests can supply their own.
+pub fn weaponWith(
+    comptime lookup: abilities.Lookup,
+    reader: *const Reader,
+    attacker: ids.UnitId,
+    slot: *const loadout.WeaponSlot,
+    target: ?ids.UnitId,
+) Allocator.Error!WeaponStats {
+    return weaponCarrying(lookup, reader, attacker, slot, target, &.{});
+}
+
+/// `weaponWith` for an attack that kept `changes` after spending their sources.
+pub fn weaponCarrying(
+    comptime lookup: abilities.Lookup,
+    reader: *const Reader,
+    attacker: ids.UnitId,
+    slot: *const loadout.WeaponSlot,
+    target: ?ids.UnitId,
+    changes: []const OnceChange,
+) Allocator.Error!WeaponStats {
     const printed = &slot.weapon;
     var question: Question = .{ .weapon = .{
         .attacker = attacker,
         .target = target,
         .name = printed.name,
+        .phase = printed.phase,
     } };
     const asked = &question.weapon;
     for (printed.keywords) |keyword| asked.addKeyword(keyword);
@@ -373,18 +538,53 @@ pub fn weapon(
     addEffects(&asked.rate_of_attack, effects, .rate_of_attack);
     addEffects(&asked.hit, effects, .hit);
     addEffects(&asked.damage, effects, .damage);
+    addEffects(&asked.range, effects, .range);
     addGrantedKeywords(asked, effects);
-    ask(reader, attacker, &question);
+    addWeaponChanges(asked, effects);
+    for (changes) |held| asked.change(held);
+    askWith(lookup, reader, attacker, &question);
+    return statsOf(reader.arena, printed, asked);
+}
+
+fn statsOf(
+    arena: Allocator,
+    printed: *const content.Weapon,
+    asked: *const WeaponQuestion,
+) Allocator.Error!WeaponStats {
     const rate = switch (printed.rate_of_attack) {
         .dice => |dice| dice,
         .blast_template_plus => |plus| plus,
     };
+    var tags: std.ArrayList(data.CombatTag) = .empty;
+    try tags.appendSlice(arena, printed.surge_tags);
+    var added = asked.surge_tags_added;
+    var iterator = added.iterator();
+    while (iterator.next()) |tag| {
+        if (std.mem.findScalar(data.CombatTag, tags.items, tag) != null) continue;
+        try tags.append(arena, tag);
+    }
+    const once = asked.once_keywords_held[0..asked.once_keyword_count];
     return .{
         .rate_of_attack = asked.rate_of_attack.value(rate),
         .hit = asked.hit.targetNumber(printed.hit),
         .hit_unclamped = asked.hit.unclamped(printed.hit),
         .damage = asked.damage.value(printed.damage),
-        .keywords = try reader.arena.dupe(effect.WeaponKeyword, asked.keywords()),
+        .keywords = try arena.dupe(effect.WeaponKeyword, asked.keywords()),
+        .range = switch (printed.range) {
+            .inches => |inches| asked.range.value(inches),
+            .flamer_template, .engagement => null,
+        },
+        .damage_fixed = asked.damage_fixed,
+        .damage_max = asked.damage_max,
+        .surge_tags = tags.items,
+        .surge_dice = asked.surge_dice orelse printed.surge_dice,
+        .long_range_denied = asked.long_range_denied,
+        .once_keywords = try arena.dupe(effect.WeaponKeyword, once),
+        .once_changes = try arena.dupe(
+            OnceChange,
+            asked.once_changes_held[0..asked.once_change_count],
+        ),
+        .spends = try arena.dupe(Spend, asked.spends_held[0..asked.spend_count]),
     };
 }
 
@@ -448,11 +648,35 @@ fn addGrantedKeywords(question: *WeaponQuestion, effects: []const effect.Effect)
             .weapon_keyword => |grant| grant,
             else => continue,
         };
-        if (grant.weapon) |name| {
-            if (!std.mem.eql(u8, name, question.name)) continue;
-        }
-        question.addKeyword(grant.keyword);
+        if (!names(question, grant.weapon, grant.phase)) continue;
+        if (grant.first_only) {
+            question.addKeywordOnce(grant.keyword, .{ .source = held.source, .lasts = null });
+        } else question.addKeyword(grant.keyword);
     }
+}
+
+fn addWeaponChanges(question: *WeaponQuestion, effects: []const effect.Effect) void {
+    for (effects) |held| {
+        const changed, const buff = switch (held.kind) {
+            .weapon_buff => |changed| .{ changed, true },
+            .weapon_debuff => |changed| .{ changed, false },
+            else => continue,
+        };
+        if (!names(question, changed.weapon, changed.phase)) continue;
+        const added: OnceChange = .{ .change = changed.change, .buff = buff };
+        if (changed.first_only) {
+            question.changeOnce(added, .{ .source = held.source, .lasts = null });
+        } else question.change(added);
+    }
+}
+
+/// Whether a grant for this weapon name and Phase is for the weapon asked about.
+fn names(question: *const WeaponQuestion, name: ?[]const u8, phase: ?effect.WeaponPhase) bool {
+    if (phase) |wanted| {
+        if (wanted != question.phase) return false;
+    }
+    const wanted = name orelse return true;
+    return std.mem.eql(u8, wanted, question.name);
 }
 
 /// `ask` with the abilities' code from `lookup`, so tests can supply their own.
@@ -489,12 +713,16 @@ pub fn askWith(
         };
         askPassives(lookup, reader, holder, texts, &asked, question);
     }
-    // A spotter carries the Effect that another Unit's attack reads.
+    // A spotter carries the Effect that another Unit's attack reads, and a target the Effect
+    // that an attack on it reads: such an answer checks which Unit holds it.
     if (question.* == .range_origin) {
         for (reader.view.units) |*carrier| {
             if (!carrier.destroyed) askEffects(lookup, reader, carrier, question);
         }
     } else askEffects(lookup, reader, unit, question);
+    if (question.* != .weapon) return;
+    const target = question.weapon.target orelse return;
+    if (target != subject) askEffects(lookup, reader, reader.unit(target), question);
 }
 
 fn askPassives(
@@ -757,4 +985,13 @@ test "keywords do not stack: the highest value of each is kept" {
     question.addKeyword(.{ .pierce = .{ .tag = .armoured, .damage = 2 } });
     try std.testing.expectEqual(4, question.keywords().len);
     try std.testing.expectEqual(3, question.keywords()[0].precision);
+}
+
+test "token spotters past the limit are left out" {
+    var origin: RangeOrigin = .{ .attacker = 1, .weapon_name = "" };
+    for (0..spotter_count_max + 2) |token| origin.allowTokenSpotter(@intCast(token), 100);
+    origin.allowTokenSpotter(0, 200);
+    try std.testing.expectEqual(spotter_count_max, origin.tokenSpotters().len);
+    try std.testing.expectEqual(200, origin.tokenSpotters()[0].distance);
+    try std.testing.expect(origin.token_spotters_dropped);
 }

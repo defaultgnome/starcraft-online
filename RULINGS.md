@@ -288,3 +288,8 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
 - R-127: Are Units a card sets without SUMMON (Rapid Ingress, Griffin, Auto-Turret, Pylon, Omega
   Worm) Summoned Units? → Yes (9.1.9), with an Activation Marker this Phase, but they do not
   "activate after their parent". (since v2026_12)
+- R-129: May a Reaction to a declared Ranged Attack (Smart Shells, Shaped Blast) make its target
+  legal? → Yes, when the attack command names it: it is used as the attack is declared. No
+  Reaction is used without being named, so a target that needs one is otherwise refused, as is a
+  command naming one the Unit cannot use now. An attack that names none leaves the player free to
+  react. (since v2026_12)
