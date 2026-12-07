@@ -25,6 +25,8 @@ pub const Entry = struct {
     target: ids.UnitId,
     count: u8,
     damage: u8,
+    /// `count` Damage outside an attack, with no Armour Roll (R-108).
+    direct: bool = false,
 };
 
 pub const HitsResolution = struct {
@@ -75,7 +77,12 @@ pub fn @"resume"(exec: *Exec, resolution: *HitsResolution) Exec.Error!void {
             .phase = .assault,
             .acting_models = &.{},
             .long_range_models = 0,
-            .hits = .{ .count = entry.count, .damage = entry.damage },
+            .hits = .{
+                .count = entry.count,
+                .damage = entry.damage,
+                .ability = entry.ability,
+                .saves = !entry.direct,
+            },
             .casualty_rule = .any,
         });
     }

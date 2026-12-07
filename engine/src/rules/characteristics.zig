@@ -319,11 +319,14 @@ pub fn evade(reader: *const Reader, id: ids.UnitId) ?u8 {
     return tallyOf(reader, id, .evade).targetNumber(printed);
 }
 
-/// The Evade Target Number with a further modifier of -`penalty` (ANTI-EVADE).
-pub fn evadeAgainst(reader: *const Reader, id: ids.UnitId, penalty: u8) ?u8 {
+/// The Evade Target Number with the changes of one attack (ANTI-EVADE, `Question.evade_roll`)
+/// added before the clamp.
+pub fn evadeAgainst(reader: *const Reader, id: ids.UnitId, attack: Tally) ?u8 {
     const printed = reader.profile(id).evade orelse return null;
     var tally = tallyOf(reader, id, .evade);
-    tally.modifier -|= penalty;
+    tally.modifier +|= attack.modifier;
+    tally.addBuff(attack.buff);
+    tally.addDebuff(attack.debuff);
     return tally.targetNumber(printed);
 }
 
