@@ -43,8 +43,6 @@ pub fn useWith(
     const view = exec.view();
     const top = view.decisionTop() orelse return .no_decision_pending;
     const player = top.player();
-    // Nothing reads it yet: logged now, it could replay differently later.
-    if (used.path != null) return .not_implemented;
     const printed = switch (availability.of(view, player, used.unit, used.owner, used.ability)) {
         .refused => |refused| return refused,
         .printed => |printed| printed,
@@ -52,6 +50,8 @@ pub fn useWith(
     if (turnRefusal(view, used.unit)) |refused| return refused;
     const written = lookup(used.ability);
     if (!written.implemented) return .ability_not_implemented;
+    // Logged now, a path nothing reads could replay differently later.
+    if (used.path != null and !written.takes_path) return .not_implemented;
     if (targetsRefusal(view, player, used.targets)) |refused| return refused;
     if (used.option >= written.option_count) return .target_illegal;
     const used_card = switch (used.owner) {

@@ -225,7 +225,12 @@ fn offerReaction(
             if (availability.usedUp(view, asked.player, unit, owner, printed)) return;
             if (!costs.affordable(lookup, &reader, use, id, printed)) return;
         },
-        .card => if (!anyUnitMayUse(lookup, &reader, use, printed)) return,
+        // R-131
+        .card => if (written.for_unit) |named| {
+            const unit = view.findUnit(named(asked.trigger)).?;
+            if (availability.usedUp(view, asked.player, unit, owner, printed)) return;
+            if (!costs.affordable(lookup, &reader, use, unit.id, printed)) return;
+        } else if (!anyUnitMayUse(lookup, &reader, use, printed)) return,
     }
     const occasion: abilities.Occasion = .{
         .player = asked.player,
@@ -238,8 +243,8 @@ fn offerReaction(
 }
 
 /// A card's use also counts once per Round against the Unit it is for (rules 10.2), which the
-/// player names only in the answer: one must be left that has not used it and for which it is
-/// affordable.
+/// player names only in the answer when the card does not: one must be left that has not used it
+/// and for which it is affordable.
 fn anyUnitMayUse(
     comptime lookup: Lookup,
     reader: *const Reader,

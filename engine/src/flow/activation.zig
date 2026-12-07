@@ -25,6 +25,8 @@ const kept_command = @import("kept_command.zig");
 const abilities = @import("../abilities.zig");
 const disengagePenalty = @import("../rules/penalty.zig").disengagePenalty;
 const ActionKind = actions.ActionKind;
+const Ctx = @import("../abilities/ctx.zig").Ctx;
+const LeaderPath = @import("../command.zig").LeaderPath;
 const Command = @import("../command.zig").Command;
 const Decision = @import("../decision.zig").Decision;
 const Event = @import("../event.zig").Event;
@@ -450,6 +452,20 @@ fn performDeferred(exec: *Exec, unit: ids.UnitId, command: Command) Exec.Error!v
     var waiting = exec.state.resolving[index].kind.activation;
     waiting.action = null;
     try setPending(exec, index, waiting);
+}
+
+/// A Move Action a card gives besides the Unit's own (Go! Go! Go!), of at most `distance_max`
+/// (1/100 inch): it starts and resolves like any Action (R-100), and the Unit Turn stays where
+/// it was. A refused Move refuses the command (`ctx.rejected`).
+pub fn extraMove(
+    ctx: *Ctx,
+    unit: ids.UnitId,
+    path: LeaderPath,
+    distance_max: i32,
+) Exec.Error!void {
+    try startAction(ctx.lookup, ctx.exec, unit, .move);
+    if (try ctx.performMove(unit, path, distance_max) != null) return;
+    try resolveAction(ctx.lookup, ctx.exec, unit, .move);
 }
 
 /// R-100: declaring an Action ends the Unit's `until_action` Effects. A hidden Unit's Action

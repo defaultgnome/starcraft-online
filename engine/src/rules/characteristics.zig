@@ -223,6 +223,9 @@ pub const Grant = struct {
     /// Null for HITS with no Unit behind them.
     attacker: ?ids.UnitId,
     granted: bool = false,
+    /// With `granted`: against Damage outside an attack too, which otherwise has no Evade
+    /// Roll (R-108).
+    outside_attack: bool = false,
     /// What is dealing the Damage; null where the asker does not say.
     attack_kind: ?AttackKind = null,
 };

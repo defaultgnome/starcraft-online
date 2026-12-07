@@ -354,3 +354,41 @@ test "Veteran of Tarsonis: Armour is 1 better within 3 inches of a Mission Marke
     try expectEqual(without - 1, engine.characteristics.armour(&s.reader(), near));
     try expectEqual(without, engine.characteristics.armour(&s.reader(), far));
 }
+
+fn moveAbility(
+    unit: engine.UnitId,
+    card: engine.CardIndex,
+    to: ?Point,
+) engine.Command {
+    return .{ .use_ability = .{
+        .unit = unit,
+        .owner = .{ .card = card },
+        .ability = .go_go_go,
+        .targets = &.{},
+        .payment = &.{},
+        .path = if (to) |end| .{ .to = end } else null,
+    } };
+}
+
+test "Go! Go! Go!: the active Biological Unit performs a 2 inch Move action" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const marines = try put(&s, 0, .marine, &.{at(1000, 1000)}, &.{});
+    const raven = try put(&s, 0, .raven, &.{at(1000, 2000)}, &.{});
+    _ = try put(&s, 1, .marauder, &.{at(3000, 1000)}, &.{});
+    try deal(&s, 0, .barracks);
+    try movementTurn(&s, 0);
+
+    const machine = try s.command(0, moveAbility(raven, 1, at(1100, 2000)));
+    try expectEqual(.target_illegal, machine.rejected);
+    const nowhere = try s.command(0, moveAbility(marines, 1, null));
+    try expectEqual(.end_illegal, nowhere.rejected);
+    const far = try s.command(0, moveAbility(marines, 1, at(1201, 1000)));
+    try expectEqual(.path_too_long, far.rejected);
+    try expect(!s.state.public.players[0].cards[1].exhausted);
+
+    const moved = try s.command(0, moveAbility(marines, 1, at(1200, 1000)));
+    try expect(moved == .accepted);
+    try expectEqual(at(1200, 1000), s.state.public.findUnit(marines).?.models[0].position);
+    try expectEqual(null, s.state.public.findUnit(marines).?.activated_in);
+}

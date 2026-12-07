@@ -7,6 +7,7 @@ const Ability = abilities.Ability;
 const Ctx = @import("../ctx.zig").Ctx;
 const Exec = @import("../../exec.zig").Exec;
 const Reader = @import("../reader.zig").Reader;
+const reserves = @import("../reserves.zig");
 const Rejection = @import("../../rejection.zig").Rejection;
 
 /// How near the Enemy Unit must be for Crushing Grip, in 1/100 inch.
@@ -95,9 +96,7 @@ fn rapidBurrowingResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
 fn burrowRefusal(reader: *const Reader, unit: ids.UnitId) ?Rejection {
     if (!reader.hasTag(unit, .ground) or reader.engaged(unit)) return .target_illegal;
     // R-111: a Biological Structure cannot gain BURROWED, and that is all the card does.
-    for (reader.profile(unit).abilities) |printed| {
-        if (printed.id == data.AbilityId.biological_structure) return .target_illegal;
-    }
+    if (reserves.isBiologicalStructure(reader, unit)) return .target_illegal;
     return null;
 }
 

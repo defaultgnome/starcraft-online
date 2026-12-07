@@ -61,6 +61,9 @@ pub const Ability = struct {
     /// A reaction is offered on these; otherwise `on` runs on these.
     triggers: []const TriggerKind = &.{},
     eligible: ?*const fn (reader: *const Reader, occasion: Occasion) bool = null,
+    /// A card's Reaction whose text names the Unit it is for ("That Unit gains"): the answer
+    /// must name this one, and the use counts against it (rules 10.2).
+    for_unit: ?*const fn (trigger: Trigger) ids.UnitId = null,
     on: ?*const fn (ctx: *Ctx, occasion: Occasion) Exec.Error!void = null,
     /// A passive's answers about its owner, and the meaning of any Effect whose `source` is this
     /// ability, on whatever Unit carries it.
@@ -75,6 +78,8 @@ pub const Ability = struct {
     /// it is listed as usable without asking `check`, which otherwise must accept no target or
     /// one Unit, Marker or card.
     open_aim: bool = false,
+    /// It reads `Use.path`; a command giving one to any other ability is refused.
+    takes_path: bool = false,
     /// Called when an `ability_input` Decision the ability pushed is answered.
     resume_input: ?*const fn (
         ctx: *Ctx,
@@ -155,6 +160,8 @@ fn flaw(written: Ability) ?[]const u8 {
     if (written.kind == .active) {
         if (written.check == null) return "has no check";
         if (written.resolve == null) return "has no resolve";
+        // The listing cannot try a path out, so it would never offer the ability.
+        if (written.takes_path and !written.open_aim) return "takes a path without open_aim";
     }
     if (written.triggers.len > 0 and written.on == null) return "has triggers but no on";
     if (written.triggers.len == 0 and written.on != null) return "has on but no triggers";
