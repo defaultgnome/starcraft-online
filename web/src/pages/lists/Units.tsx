@@ -4,6 +4,7 @@ import type { UnitProfile } from "../../gen/data";
 import { IconButton } from "../../ui/IconButton";
 import { Panel } from "../../ui/Panel";
 import { EmptyState } from "../../ui/states";
+import { formatMinerals } from "../../ui/values";
 import { costFor, option, stepModels, supplyFor } from "./list-math";
 
 /** The Units chosen, each with its model count. */
@@ -36,7 +37,7 @@ export function Units(props: {
                   <div class="flex min-w-0 flex-1 flex-col leading-tight">
                     <span class="rt truncate text-base">{profile().name}</span>
                     <span class="tl text-[13px] max-md:text-[12px]">
-                      {costFor(profile(), unit().models)} min ·{" "}
+                      {formatMinerals(costFor(profile(), unit().models))} ·{" "}
                       {supplyFor(profile(), unit().models)} Supply
                     </span>
                   </div>

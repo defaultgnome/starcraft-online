@@ -10,7 +10,7 @@ const sessions = @import("store/sessions.zig");
 const Auth = @import("auth/Auth.zig");
 const RateLimiter = @import("auth/rate_limit.zig").RateLimiter;
 const Lobby = @import("lobby/Lobby.zig");
-const Notifier = @import("notify/Notifier.zig");
+const registry = @import("notify/registry.zig");
 
 const App = @This();
 
@@ -22,7 +22,7 @@ config: Config,
 store: Store,
 auth: Auth,
 lobby: Lobby,
-notifier: Notifier,
+sockets: registry.Sockets,
 rate_limit: RateLimiter,
 
 /// In place: `auth` keeps a pointer to `store`.
@@ -36,26 +36,46 @@ pub fn init(app: *App, io: std.Io, gpa: std.mem.Allocator, config: Config) !void
         .store = try Store.open(io, path),
         .auth = .init(io, &app.store),
         .lobby = .init(io),
-        .notifier = .init(io),
+        .sockets = .{ .io = io },
         .rate_limit = .init(io),
     };
 }
 
 pub fn deinit(app: *App) void {
     app.rate_limit.deinit();
-    app.notifier.deinit();
     app.lobby.deinit();
     app.auth.deinit();
     app.store.close();
 }
 
-/// The signed-in user, or a 401 response.
+pub const Session = struct { user_id: api.UserId, hash: sessions.Hash };
+
+/// Who the request's cookie signs in, sliding the cookie's expiry along with the session's.
+pub fn optionalUser(app: *App, ex: *http.Exchange) !?Session {
+    const token = ex.cookie(session_cookie) orelse return null;
+    const verified = try app.auth.verify(token, ex.now_s) orelse return null;
+    if (verified.slid) try ex.setCookie(session_cookie, token, sessions.lifetime_s);
+    // `verify` accepted the token, so it is well formed.
+    return .{ .user_id = verified.user_id, .hash = Auth.tokenHash(token).? };
+}
+
+/// `optionalUser`, or a 401 response.
+pub fn requireSession(app: *App, ex: *http.Exchange) !Session {
+    return try app.optionalUser(ex) orelse ex.fail(.unauthorized, "Sign in first.", null);
+}
+
 pub fn requireUser(app: *App, ex: *http.Exchange) !api.UserId {
-    if (ex.cookie(session_cookie)) |token| {
-        if (try app.auth.verify(token, ex.now_s)) |session| {
-            if (session.slid) try ex.setCookie(session_cookie, token, sessions.lifetime_s);
-            return session.user_id;
-        }
-    }
-    return ex.fail(.unauthorized, "Sign in first.", null);
+    return (try app.requireSession(ex)).user_id;
+}
+
+/// An in-memory server for tests.
+pub fn initForTest(app: *App) !void {
+    try app.init(std.testing.io, std.testing.allocator, .{
+        .port = 0,
+        .database_path = ":memory:",
+        .static_dir = "web/dist",
+        .public_url = "http://localhost",
+        .cookie_secure = false,
+        .discord = null,
+    });
 }

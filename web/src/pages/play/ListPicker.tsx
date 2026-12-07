@@ -4,11 +4,9 @@ import { paths } from "../../router";
 import { Button } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
 import { FactionMark } from "../../ui/FactionMark";
+import { formatMinerals } from "../../ui/values";
 import { EmptyState } from "../../ui/states";
 import type { useSelectedList } from "./selected-list";
-
-export const resources = (list: { minerals: number }) =>
-  `${list.minerals.toLocaleString("en-US")} res`;
 
 export function ListPicker(props: {
   open: boolean;
@@ -49,7 +47,7 @@ export function ListPicker(props: {
                   >
                     <FactionMark faction={list.faction} size={28} />
                     <span class="rt flex-1">{list.name}</span>
-                    <span class="tl text-[13px]">{resources(list)}</span>
+                    <span class="tl text-[13px]">{formatMinerals(list.minerals)}</span>
                   </button>
                 </li>
               )}

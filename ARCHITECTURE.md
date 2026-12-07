@@ -207,7 +207,7 @@ Each module exposes a small Zig interface and is constructed in `main.zig`. Modu
 | `lobby` | Open tables, matchmaking queue, list submission, draft, chat | `Lobby.*`; calls `RoomHost.create` | Becomes the matchmaker service |
 | `rooms` | Live games: state, command log, clock, disconnect timers | `RoomHost` | **Dedicated game servers** |
 | `store` | All SQL | `UserStore`, `ListStore`, `GameStore`, … | **Swap SQLite for Postgres** |
-| `notify` | Push to a user or channel | `Notifier.send(target, msg)` | Cross-node pub/sub |
+| `notify` | Push to a user or channel | `Sockets.sendToUser(user, bytes)` | Cross-node pub/sub |
 
 ### The seams that matter for scaling
 
@@ -354,7 +354,7 @@ Each stage is triggered by a measured problem, not by anticipation.
 | 1 | CPU or RAM saturated | Bigger VM | — |
 | 2 | Several app nodes, SQLite write contention, or HA | `store` → **Postgres** (new `PostgresStore`, data migrated once) | Only `store` knows SQL |
 | 3 | Games dominate load, or game updates without touching the API | **Dedicated game servers**: `RemoteRoomHost` spawns rooms elsewhere; the API returns that host's WS endpoint; a room registry maps `game_id → host` | `RoomHost`, actor rooms, endpoint from API, command log |
-| 4 | API needs more than one node | **Parallel API servers** behind Caddy / a load balancer; `notify` gets a cross-node backend (Postgres `LISTEN/NOTIFY` first) | DB sessions, `Notifier` |
+| 4 | API needs more than one node | **Parallel API servers** behind Caddy / a load balancer; `notify` gets a cross-node backend (Postgres `LISTEN/NOTIFY` first) | DB sessions, `notify` |
 
 Recovery at every stage uses the same rule: a room can be rebuilt on any host from its command log.
 

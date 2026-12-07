@@ -3,7 +3,7 @@ import { useLeaveTable } from "../../data/mutations";
 import type { Me, Table } from "../../gen/api";
 import { paths } from "../../router";
 import { toast } from "../../ui/toast";
-import { resources } from "./ListPicker";
+import { formatMinerals } from "../../ui/values";
 import { OpenSeat, TakenSeat } from "./Seats";
 import { inviteQuery } from "./table-view";
 import type { useOpenTable } from "./use-open-table";
@@ -46,7 +46,7 @@ function MySeat(props: Props) {
   const list = () => (props.table ? props.state.mySeat()?.list : props.state.picked.selected());
   const line = () => {
     const found = list();
-    return found ? `${found.name} · ${resources(found)}` : "No list chosen";
+    return found ? `${found.name} · ${formatMinerals(found.minerals)}` : "No list chosen";
   };
   const seat = () => ({
     user: { ...props.me, deleted: false },

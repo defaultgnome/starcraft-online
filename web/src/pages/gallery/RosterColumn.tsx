@@ -5,7 +5,7 @@ import { initials } from "../../ui/values";
 const LOCKED = { title: "Assault Squad", sub: "Locked", tone: "st-lock", lock: true, flag: false };
 const WALKER = {
   title: "Siege Walker",
-  sub: "120 res · All factions",
+  sub: "120 minerals · All factions",
   tone: "st-ok",
   lock: false,
   flag: false,

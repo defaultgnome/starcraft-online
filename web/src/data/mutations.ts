@@ -29,9 +29,12 @@ export function useVerifyEmail() {
 }
 
 export function useChangePassword() {
+  const client = useQueryClient();
   return useMutation(() => ({
     mutationFn: (body: wire.PasswordChange) => api<void>("POST", "/api/me/password", body),
     meta: { silent: true },
+    // A first password changes `has_password`.
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.me }),
   }));
 }
 

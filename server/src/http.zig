@@ -248,10 +248,12 @@ pub fn upgradeSocket(app: *App, ex: *Exchange) anyerror!void {
     if (!std.mem.eql(u8, origin, app.config.public_url)) {
         return ex.fail(.forbidden, "This origin may not connect.", null);
     }
-    const user_id = try app.requireUser(ex);
-    // `requireUser` accepted this cookie, so it is there and well formed.
-    const session = Auth.tokenHash(ex.cookie(App.session_cookie).?).?;
-    const context: SocketClient.Context = .{ .app = app, .user_id = user_id, .session = session };
+    const session = try app.requireSession(ex);
+    const context: SocketClient.Context = .{
+        .app = app,
+        .user_id = session.user_id,
+        .session = session.hash,
+    };
     if (!try httpz.upgradeWebsocket(SocketClient, ex.request, ex.response, &context)) {
         return ex.fail(.invalid_input, "Expected a WebSocket upgrade.", null);
     }

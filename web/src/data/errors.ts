@@ -16,3 +16,17 @@ export class ApiError extends Error {
     this.field = field;
   }
 }
+
+// Mutation errors are typed `Error`; only an `ApiError` can name a field.
+const fieldOf = (error: Error | null) => (error instanceof ApiError ? error.field : null);
+
+export function fieldError(error: Error | null, field: string): string | undefined {
+  return fieldOf(error) === field ? error?.message : undefined;
+}
+
+/** What no field of the form shows, or `null`. */
+export function formError(error: Error | null, fields: readonly string[]): string | null {
+  const field = fieldOf(error);
+  if (!error || (field !== null && fields.includes(field))) return null;
+  return error.message;
+}

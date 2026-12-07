@@ -6,12 +6,12 @@ const invite = @import("invite.zig");
 const Allocator = std.mem.Allocator;
 
 /// Soft limit, bytes.
-const table_name_len_max = 40;
+pub const name_len_max = 40;
 /// Soft limit, bytes: wider than the limits on usernames and list names, which their owners
 /// enforce.
 const label_len_max = 64;
 
-pub const Name = Text(table_name_len_max);
+pub const Name = Text(name_len_max);
 const Label = Text(label_len_max);
 
 /// What happened to one table, and who knew it before.

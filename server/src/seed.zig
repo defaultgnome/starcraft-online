@@ -8,6 +8,7 @@ const password = @import("auth/password.zig");
 const Store = @import("store/Store.zig");
 const users = @import("store/users.zig");
 const lists = @import("store/lists.zig");
+const games = @import("store/games.zig");
 const history = @import("store/history.zig");
 const validate = @import("lists/validate.zig");
 const Allocator = std.mem.Allocator;
@@ -66,7 +67,7 @@ pub fn run(app: *App) !void {
 
 /// Refuses a database that already has users.
 fn fill(store: *Store, arena: Allocator, io: std.Io, now_s: u32) !void {
-    if (try history.hasUsers(store)) return error.DatabaseNotEmpty;
+    if (try users.hasUsers(store)) return error.DatabaseNotEmpty;
     const joined_at_s: u32 = now_s - @as(u32, matches.len + 1) * day_s;
     var ids: [players.len]api.UserId = undefined;
     for (players, &ids) |player, *id| {
@@ -77,13 +78,13 @@ fn fill(store: *Store, arena: Allocator, io: std.Io, now_s: u32) !void {
         }, joined_at_s);
         for (army_lists) |list| {
             std.debug.assert(validate.check(list) == null);
-            const saved = try lists.insert(store, arena, id.*, list, now_s);
+            const saved = try lists.insert(store, arena, id.*, list, now_s, validate.minerals);
             std.debug.assert(saved.id > 0);
         }
     }
     for (matches, 0..) |match, index| {
         const days_ago: u32 = @intCast(matches.len - index);
-        try history.insertFinished(store, try finishedGame(arena, io, match, ids, now_s -
+        try games.insertFinished(store, try finishedGame(arena, io, match, ids, now_s -
             days_ago * day_s));
     }
 }
@@ -94,7 +95,7 @@ fn finishedGame(
     match: Match,
     ids: [players.len]api.UserId,
     ended_at_s: u32,
-) !history.FinishedGame {
+) !games.FinishedGame {
     const list = army_lists[0];
     const settings: api.TableSettings = .{
         .scale = list.scale,
@@ -104,7 +105,7 @@ fn finishedGame(
         .map = .ashfall_ruins,
         .private = false,
     };
-    var game: history.FinishedGame = .{
+    var game: games.FinishedGame = .{
         .settings_json = try std.json.Stringify.valueAlloc(arena, settings, .{}),
         .rules_version = engine.RulesVersion.current.label(),
         .seed = undefined,
@@ -143,7 +144,8 @@ test "a seeded database has users, lists, games and refuses a second seed" {
     try std.testing.expectEqual(@as(usize, players.len), board.len);
     const id = board[0].user.id;
     try std.testing.expectEqualStrings("Commander Mira", board[0].user.username);
-    try std.testing.expectEqual(army_lists.len, (try lists.allOwned(&store, arena, id)).len);
+    const saved = try lists.allOwned(&store, arena, id, validate.minerals);
+    try std.testing.expectEqual(army_lists.len, saved.len);
     const page = try history.page(&store, arena, id, null, history.page_len_max);
     try std.testing.expect(page.entries.len > 0);
     try std.testing.expectError(

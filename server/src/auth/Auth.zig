@@ -58,6 +58,15 @@ pub fn endOtherSessions(auth: *Auth, user_id: api.UserId, keep_token: ?[]const u
     try sessions.deleteOthers(auth.store, user_id, if (keep) |*hash| hash else null);
 }
 
+/// 32 random bytes in the shape of a session token, so `tokenHash` reads it.
+pub fn newToken(io: std.Io) !Token {
+    var secret: [secret_len]u8 = undefined;
+    try io.randomSecure(&secret);
+    var token: Token = undefined;
+    _ = base64.Encoder.encode(&token, &secret);
+    return token;
+}
+
 /// Null for a cookie that cannot be one of our tokens.
 pub fn tokenHash(token: []const u8) ?sessions.Hash {
     if (token.len != token_len) return null;

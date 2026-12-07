@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { chromeFor, headerFor, isPublic, nextPath, redirectFor, sectionOf } from "./guard";
+import {
+  chromeFor,
+  headerFor,
+  isPublic,
+  next_key,
+  nextPath,
+  redirectFor,
+  rememberNext,
+  sectionOf,
+} from "./guard";
 
 describe("nextPath", () => {
   it("returns a local path with its query", () => {
@@ -13,7 +22,28 @@ describe("nextPath", () => {
   });
 });
 
+describe("rememberNext", () => {
+  it("keeps the page across Discord, and through a failed try", () => {
+    const items = new Map<string, string>();
+    const storage = {
+      setItem: (key: string, value: string) => items.set(key, value),
+      removeItem: (key: string) => items.delete(key),
+    } as unknown as Storage;
+    rememberNext(storage, "?next=%2Flists");
+    rememberNext(storage, "?failure=forbidden");
+    expect(items.get(next_key)).toBe("/lists");
+    rememberNext(storage, "");
+    expect(items.has(next_key)).toBe(false);
+  });
+});
+
 describe("redirectFor", () => {
+  it("returns a signed-in player at the root to the remembered local page", () => {
+    expect(redirectFor("/", "", true, false, "/lists/3")).toBe("/lists/3");
+    expect(redirectFor("/", "", true, false, "//evil.test")).toBe("/play");
+    expect(redirectFor("/", "", false, false, "/lists/3")).toBe("/play");
+  });
+
   it("sends the root to play, keeping the query", () => {
     expect(redirectFor("/", "?signedout", false, false)).toBe("/play?signedout");
   });

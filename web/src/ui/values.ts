@@ -1,4 +1,5 @@
 // Pure helpers behind the kit, kept free of the DOM so they test in node.
+import type { EngagementScale } from "../gen/api";
 import type { Faction } from "../gen/data";
 
 export type FactionChoice = Faction | "random";
@@ -11,6 +12,14 @@ export const FACTION_NAMES: Record<FactionChoice, string> = {
   protoss: "Protoss",
   random: "Random",
 };
+
+export const SCALE_NAMES: Record<EngagementScale, string> = {
+  skirmish: "Skirmish",
+  standard: "Standard",
+};
+
+export const formatMinerals = (minerals: number): string =>
+  `${minerals.toLocaleString("en-US")} minerals`;
 
 export function parseFaction(stored: string | null): Faction {
   return FACTIONS.find((faction) => faction === stored) ?? "terran";

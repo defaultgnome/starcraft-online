@@ -1,11 +1,11 @@
 import { useLocation, useNavigate } from "@solidjs/router";
 import { createSignal, Show } from "solid-js";
+import { fieldError, formError } from "../data/errors";
 import { useConfirmReset, useRequestReset } from "../data/mutations";
 import { paths } from "../router";
 import { useTitle } from "../shell/title";
 import { TextField } from "../ui/TextField";
 import { AuthLayout } from "./auth/AuthLayout";
-import { fieldError, formError } from "./auth/auth-errors";
 import { AuthForm, FormError, SignInFooter, SubmitButton } from "./auth/parts";
 
 /** Without a token: ask for the email link. With one (from that link): set the new password. */

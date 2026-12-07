@@ -1,18 +1,34 @@
 //! `/api/tables`: sign-in, lookups in the store, one lobby call, then tell the sockets.
 
+const std = @import("std");
 const api = @import("api");
 const App = @import("../App.zig");
 const Exchange = @import("../http.zig").Exchange;
 const Lobby = @import("Lobby.zig");
 const invite = @import("invite.zig");
-const hub = @import("../notify/hub.zig");
+const slot = @import("slot.zig");
+const rules = @import("../lists/validate.zig");
+const channel = @import("channel.zig");
 const users = @import("../store/users.zig");
 const lists = @import("../store/lists.zig");
 const games = @import("../store/games.zig");
 
+const name_message = std.fmt.comptimePrint(
+    "Use a name of 1 to {d} characters.",
+    .{slot.name_len_max},
+);
+const minerals_message = std.fmt.comptimePrint(
+    "Set a Minerals limit from 1 to {d}.",
+    .{Lobby.minerals_limit_max},
+);
+const clock_message = std.fmt.comptimePrint(
+    "Set a clock from 1 to {d} minutes, or none.",
+    .{Lobby.clock_minutes_max},
+);
+
 pub fn all(app: *App, ex: *Exchange) anyerror!void {
     const user_id = try app.requireUser(ex);
-    try hub.prune(app, ex.arena, ex.now_s);
+    try channel.prune(app, ex.arena, ex.now_s);
     try ex.ok(try app.lobby.listVisible(ex.arena, user_id));
 }
 
@@ -24,7 +40,7 @@ pub fn create(app: *App, ex: *Exchange) anyerror!void {
     try app.io.randomSecure(&random);
     const change = app.lobby.create(ex.arena, host, request, random, ex.now_s) catch |err|
         return refuse(ex, err);
-    hub.publish(app, ex.arena, change);
+    channel.publish(app, ex.arena, change);
     try ex.created(change.table.?);
 }
 
@@ -60,7 +76,7 @@ pub fn leave(app: *App, ex: *Exchange) anyerror!void {
     const table_id = try ex.paramId("id");
     const change = app.lobby.leave(ex.arena, table_id, user_id) catch |err|
         return refuse(ex, err);
-    hub.publish(app, ex.arena, change);
+    channel.publish(app, ex.arena, change);
     ex.noContent();
 }
 
@@ -70,15 +86,10 @@ pub fn seat(app: *App, ex: *Exchange) anyerror!void {
     const request = try ex.body(api.SeatUpdate);
     var summary: ?api.ListSummary = null;
     if (request.list_id) |list_id| {
-        const list = try lists.findOwned(&app.store, ex.arena, user_id, list_id) orelse
+        const found = lists.findOwned(&app.store, ex.arena, user_id, list_id, rules.minerals);
+        const list = try found orelse
             return ex.fail(.not_found, "That list no longer exists.", "list_id");
-        summary = .{
-            .id = list.id,
-            .name = list.name,
-            .faction = list.faction,
-            .scale = list.scale,
-            .minerals = list.minerals,
-        };
+        summary = lists.summary(list);
     }
     const lobby = &app.lobby;
     const change = lobby.setSeat(ex.arena, table_id, user_id, summary, request.ready) catch |err|
@@ -96,9 +107,9 @@ pub fn start(app: *App, ex: *Exchange) anyerror!void {
         if (err != error.PlayerDeleted) return err;
         return ex.fail(.conflict, "A player's account was deleted.", null);
     };
-    hub.publish(app, ex.arena, app.lobby.finishStart(table_id));
+    channel.publish(app, ex.arena, app.lobby.finishStart(table_id));
     const started: api.TableStarted = .{ .table_id = table_id, .game_id = game_id };
-    for (starting.players) |player| hub.tableStarted(app, ex.arena, player.user_id, started);
+    for (starting.players) |player| channel.tableStarted(app, ex.arena, player.user_id, started);
     try ex.ok(started);
 }
 
@@ -106,7 +117,13 @@ pub fn start(app: *App, ex: *Exchange) anyerror!void {
 fn createGame(app: *App, ex: *Exchange, starting: Lobby.Starting) !api.GameId {
     var players: [2]games.Player = undefined;
     for (&players, starting.players) |*player, seated| {
-        const found = try lists.findOwned(&app.store, ex.arena, seated.user_id, seated.list_id);
+        const found = try lists.findOwned(
+            &app.store,
+            ex.arena,
+            seated.user_id,
+            seated.list_id,
+            rules.minerals,
+        );
         const list = found orelse
             return ex.fail(.conflict, "A chosen list was deleted. Choose another one.", null);
         player.* = .{ .user_id = seated.user_id, .list = list };
@@ -122,7 +139,7 @@ fn createGame(app: *App, ex: *Exchange, starting: Lobby.Starting) !api.GameId {
 
 /// For callers who are still seated: the invite code in the table is theirs to see.
 fn answer(app: *App, ex: *Exchange, change: Lobby.Change) !void {
-    hub.publish(app, ex.arena, change);
+    channel.publish(app, ex.arena, change);
     try ex.ok(change.table.?);
 }
 
@@ -139,15 +156,15 @@ fn refuse(ex: *Exchange, err: anyerror) anyerror {
         error.WrongCode => ex.fail(.forbidden, "Wrong invite code.", "invite_code"),
         error.ListMissing => ex.fail(.invalid_input, "Choose a list first.", "list_id"),
         error.NotReady => ex.fail(.conflict, "Both players must be ready.", null),
-        error.NameInvalid => ex.fail(.invalid_input, "Use a name of 1 to 40 characters.", "name"),
+        error.NameInvalid => ex.fail(.invalid_input, name_message, "name"),
         error.MineralsInvalid => ex.fail(
             .invalid_input,
-            "Set a Minerals limit from 1 to 100000.",
+            minerals_message,
             "minerals_limit",
         ),
         error.ClockInvalid => ex.fail(
             .invalid_input,
-            "Set a clock from 1 to 600 minutes, or none.",
+            clock_message,
             "clock_minutes",
         ),
         else => err,

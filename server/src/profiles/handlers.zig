@@ -8,6 +8,7 @@ const users = @import("../store/users.zig");
 
 const page_len_default = 20;
 const no_user_message = "No such user.";
+const limit_message = std.fmt.comptimePrint("limit is 1 to {d}.", .{history_store.page_len_max});
 
 pub fn profile(app: *App, ex: *Exchange) anyerror!void {
     const id = try ex.paramId("id");
@@ -21,7 +22,7 @@ pub fn history(app: *App, ex: *Exchange) anyerror!void {
     const before = try queryNumber(ex, "before");
     const limit = try queryNumber(ex, "limit") orelse page_len_default;
     if (limit < 1 or limit > history_store.page_len_max) {
-        return ex.fail(.invalid_input, "limit is 1 to 50.", "limit");
+        return ex.fail(.invalid_input, limit_message, "limit");
     }
     // An unknown user has no history to page through: say so.
     if (try users.findById(&app.store, ex.arena, id) == null) {

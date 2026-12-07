@@ -5,15 +5,14 @@ const api = @import("api");
 const App = @import("../App.zig");
 const Exchange = @import("../http.zig").Exchange;
 const account = @import("account.zig");
-const Auth = @import("Auth.zig");
 const password = @import("password.zig");
+const rate_limit = @import("rate_limit.zig");
 const sessions = @import("../store/sessions.zig");
 const users = @import("../store/users.zig");
-const link = @import("link_handlers.zig");
-const hub = @import("../notify/hub.zig");
+const verify = @import("verify_handlers.zig");
+const channel = @import("../lobby/channel.zig");
 
 const wrong_login = "Wrong username or password.";
-const too_many = "Too many attempts. Try again in a few minutes.";
 
 pub fn register(app: *App, ex: *Exchange) anyerror!void {
     const request = try ex.body(api.RegisterRequest);
@@ -30,7 +29,7 @@ pub fn register(app: *App, ex: *Exchange) anyerror!void {
         error.Constraint => return taken(app, ex, request.email),
         else => return err,
     };
-    try link.sendVerification(app, ex, user_id, request.email);
+    try verify.sendVerification(app, ex, user_id, request.email);
     try startSession(app, ex, user_id, null);
     try ex.created(try readMe(app, ex, user_id));
 }
@@ -48,10 +47,9 @@ pub fn login(app: *App, ex: *Exchange) anyerror!void {
 }
 
 pub fn logout(app: *App, ex: *Exchange) anyerror!void {
-    if (ex.cookie(App.session_cookie)) |token| {
-        const session = try app.auth.verify(token, ex.now_s);
-        try app.auth.endSession(token);
-        if (session) |ended| hub.signedOut(app, ex.arena, ended.user_id);
+    if (try app.optionalUser(ex)) |session| {
+        try sessions.delete(&app.store, &session.hash);
+        try channel.sessionEnded(app, ex.arena, session.user_id, &session.hash, ex.now_s);
     }
     try ex.clearCookie(App.session_cookie);
     ex.noContent();
@@ -91,18 +89,19 @@ pub fn deleteMe(app: *App, ex: *Exchange) anyerror!void {
         return ex.fail(.invalid_input, "Type your username to confirm.", "confirm_username");
     }
     try users.deleteAccount(&app.store, user_id, ex.now_s);
-    hub.signedOut(app, ex.arena, user_id);
+    channel.signedOut(app, ex.arena, user_id);
     try ex.clearCookie(App.session_cookie);
     ex.noContent();
 }
 
 pub fn changePassword(app: *App, ex: *Exchange) anyerror!void {
-    const user_id = try app.requireUser(ex);
+    const session = try app.requireSession(ex);
+    const user_id = session.user_id;
     const request = try ex.body(api.PasswordChange);
     try require(ex, account.checkPassword(request.new_password, "new_password"));
     // It checks a password, so a stolen session must not get unlimited guesses.
     if (!app.rate_limit.allowPasswordChange(user_id, ex.now_s)) {
-        return ex.fail(.rate_limited, too_many, null);
+        return ex.fail(.rate_limited, rate_limit.refusal, null);
     }
     const row = try readRow(app, ex, user_id);
     if (row.password_hash) |stored| {
@@ -113,17 +112,16 @@ pub fn changePassword(app: *App, ex: *Exchange) anyerror!void {
         }
     }
     const hash = try password.hash(ex.arena, app.io, request.new_password);
-    const keep = Auth.tokenHash(ex.cookie(App.session_cookie) orelse "");
     const changed = try users.changePassword(
         &app.store,
         user_id,
         row.password_hash,
         hash,
-        if (keep) |*kept| kept else null,
+        &session.hash,
     );
     if (!changed) return ex.fail(.conflict, "The password just changed. Try again.", null);
     // The other sessions are gone; this browser's socket reconnects.
-    app.notifier.sockets.closeUser(user_id);
+    app.sockets.closeUser(user_id);
     ex.noContent();
 }
 
@@ -192,9 +190,8 @@ fn require(ex: *Exchange, problem: ?account.Problem) !void {
 
 /// Counts one attempt against the client's address and against the name.
 fn limit(app: *App, ex: *Exchange, name: []const u8) !void {
-    const by_address = app.rate_limit.allow(.address, ex.clientAddress(), ex.now_s);
-    if (by_address and app.rate_limit.allow(.login, name, ex.now_s)) return;
-    return ex.fail(.rate_limited, too_many, null);
+    if (app.rate_limit.allowFrom(ex.clientAddress(), .login, name, ex.now_s)) return;
+    return ex.fail(.rate_limited, rate_limit.refusal, null);
 }
 
 /// Which of a new account's two unique values is in use.

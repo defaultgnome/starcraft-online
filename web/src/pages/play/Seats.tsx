@@ -10,7 +10,7 @@ export function TakenSeat(props: {
   seat: Seat;
   host: boolean;
   mine: boolean;
-  /** The List line, e.g. "Iron Vanguard · 1,000 res". */
+  /** The List line, e.g. "Iron Vanguard · 1,000 minerals". */
   list: string;
   onChangeList: () => void;
   /** Absent before the table is open, and on the other player's seat. */

@@ -31,8 +31,13 @@ export function redirectFor(
   search: string,
   signed_in: boolean,
   signed_out_on_purpose: boolean,
+  remembered: string | null = null,
 ): string | null {
-  if (pathname === "/") return home + search;
+  // `/` is where Discord sign-in lands, so the page it left from is picked up here.
+  if (pathname === "/") {
+    if (!signed_in || remembered === null) return home + search;
+    return nextPath(`?next=${encodeURIComponent(remembered)}`);
+  }
   if (signed_in) return signed_out_only.includes(pathname) ? nextPath(search) : null;
   if (isPublic(pathname)) return null;
   if (signed_out_on_purpose) return "/sign-in";
@@ -47,6 +52,16 @@ export function nextPath(search: string): string {
   const local = url.origin === anywhere && !url.pathname.startsWith("//");
   if (!local || signed_out_only.includes(url.pathname)) return home;
   return url.pathname + url.search + url.hash;
+}
+
+/** Where `?next=` waits while the browser is away at Discord (`sessionStorage`). */
+export const next_key = "sc_next";
+
+/** Called on the way out. A failed try comes back without `?next=`: that keeps the old one. */
+export function rememberNext(storage: Storage, search: string): void {
+  const query = new URLSearchParams(search);
+  if (query.has("next")) storage.setItem(next_key, nextPath(search));
+  else if (!query.has("failure")) storage.removeItem(next_key);
 }
 
 /** Whether the header (and on a phone the tab bar) surrounds the page. */

@@ -41,7 +41,9 @@ test {
     _ = @import("auth/rate_limit.zig");
     _ = @import("auth/account.zig");
     _ = @import("auth/account_handlers.zig");
-    _ = @import("auth/link_handlers.zig");
+    _ = @import("auth/verify_handlers.zig");
+    _ = @import("auth/reset_handlers.zig");
+    _ = @import("auth/discord_handlers.zig");
     _ = @import("auth/discord.zig");
     _ = @import("auth/email.zig");
     _ = @import("lists/handlers.zig");
@@ -49,7 +51,8 @@ test {
     _ = @import("profiles/handlers.zig");
     _ = @import("lobby/Lobby.zig");
     _ = @import("lobby/handlers.zig");
-    _ = @import("notify/Notifier.zig");
+    _ = @import("notify/registry.zig");
+    _ = @import("lobby/channel.zig");
     _ = @import("notify/hub.zig");
     _ = @import("store/Store.zig");
     _ = @import("store/sqlite.zig");

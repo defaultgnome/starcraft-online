@@ -6,7 +6,7 @@ const api = @import("api");
 
 /// Soft limits, bytes unless named otherwise: a value outside them is refused.
 const username_len_min = 3;
-const username_len_max = 24;
+pub const username_len_max = 24;
 const email_len_min = 3;
 const email_len_max = 254;
 pub const password_len_min = 8;
@@ -17,10 +17,26 @@ const game_speed_percent_min = 25;
 const game_speed_percent_max = 400;
 const hover_delay_ms_max = 2000;
 
+const print = std.fmt.comptimePrint;
+const username_length_message = print(
+    "Use {d} to {d} characters.",
+    .{ username_len_min, username_len_max },
+);
+const password_length_message = print(
+    "Use {d} to {d} characters.",
+    .{ password_len_min, password_len_max },
+);
+const volume_message = print("Volumes go from 0 to {d}.", .{percent_max});
+const speed_message = print("Game speed goes from {d}x to {d}x.", .{
+    @as(f32, game_speed_percent_min) / 100,
+    @as(f32, game_speed_percent_max) / 100,
+});
+const hover_message = print("Hover delay is at most {d} ms.", .{hover_delay_ms_max});
+
 pub const Problem = struct { field: []const u8, message: []const u8 };
 
 pub fn checkUsername(username: []const u8) ?Problem {
-    const length: Problem = .{ .field = "username", .message = "Use 3 to 24 characters." };
+    const length: Problem = .{ .field = "username", .message = username_length_message };
     if (username.len < username_len_min) return length;
     if (username.len > username_len_max) return length;
     for (username) |char| {
@@ -50,7 +66,7 @@ pub fn checkEmail(email: []const u8) ?Problem {
 }
 
 pub fn checkPassword(password: []const u8, field: []const u8) ?Problem {
-    const problem: Problem = .{ .field = field, .message = "Use 8 to 128 characters." };
+    const problem: Problem = .{ .field = field, .message = password_length_message };
     if (password.len < password_len_min) return problem;
     if (password.len > password_len_max) return problem;
     return null;
@@ -59,15 +75,15 @@ pub fn checkPassword(password: []const u8, field: []const u8) ?Problem {
 pub fn checkSettings(settings: api.Settings) ?Problem {
     inline for (@typeInfo(api.Settings.Audio).@"struct".field_names) |name| {
         if (@field(settings.audio, name) > percent_max) {
-            return .{ .field = "settings.audio", .message = "Volumes go from 0 to 100." };
+            return .{ .field = "settings.audio", .message = volume_message };
         }
     }
     const speed = settings.video.game_speed_percent;
     if (speed < game_speed_percent_min or speed > game_speed_percent_max) {
-        return .{ .field = "settings.video", .message = "Game speed goes from 0.25x to 4x." };
+        return .{ .field = "settings.video", .message = speed_message };
     }
     if (settings.video.hover_delay_ms > hover_delay_ms_max) {
-        return .{ .field = "settings.video", .message = "Hover delay is at most 2000 ms." };
+        return .{ .field = "settings.video", .message = hover_message };
     }
     inline for (@typeInfo(api.Settings.Controls).@"struct".field_names) |name| {
         if (!isKeyCode(@field(settings.controls, name))) {

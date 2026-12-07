@@ -3,10 +3,20 @@
 
 const std = @import("std");
 const api = @import("api");
+const http = @import("../http.zig");
+const sessions = @import("../store/sessions.zig");
 
 /// Hard limit, ms: how long one send to many sockets may wait on slow readers. Past it, a
 /// reader that cannot take its message at once is cut off.
 pub const send_ms_max = 250;
+
+/// Hard cap on open sockets: one more is closed.
+const sockets_max = 1024;
+/// Hard cap on open sockets per user (tabs and devices): one more is closed.
+const sockets_per_user_max = 8;
+
+/// The server's open sockets.
+pub const Sockets = Registry(http.Socket, sockets_max, sockets_per_user_max);
 
 /// Generic over the socket so tests need no network. `Socket.send(bytes, deadline_ms)` must not
 /// block past the deadline, so the lock is held at most `send_ms_max` per send.
@@ -22,6 +32,8 @@ pub fn Registry(comptime Socket: type, comptime capacity: u32, comptime per_user
         const Entry = struct {
             socket: Socket,
             user_id: api.UserId,
+            /// The session that opened it: signing that one out closes it.
+            session: sessions.Hash,
             lobby_subscribed: bool = false,
         };
 
@@ -37,6 +49,7 @@ pub fn Registry(comptime Socket: type, comptime capacity: u32, comptime per_user
             self: *Self,
             socket: Socket,
             user_id: api.UserId,
+            session: sessions.Hash,
             presence: anytype,
         ) error{ Full, TooManyForUser }!bool {
             self.lock();
@@ -45,7 +58,7 @@ pub fn Registry(comptime Socket: type, comptime capacity: u32, comptime per_user
             if (count >= per_user_max) return error.TooManyForUser;
             for (&self.entries) |*entry| {
                 if (entry.* != null) continue;
-                entry.* = .{ .socket = socket, .user_id = user_id };
+                entry.* = .{ .socket = socket, .user_id = user_id, .session = session };
                 presence.back(user_id);
                 return count == 0;
             }
@@ -88,6 +101,18 @@ pub fn Registry(comptime Socket: type, comptime capacity: u32, comptime per_user
             for (&self.entries) |*maybe| {
                 const entry = if (maybe.*) |*entry| entry else continue;
                 if (entry.user_id != user_id) continue;
+                entry.lobby_subscribed = false;
+                entry.socket.close();
+            }
+        }
+
+        /// Like `closeUser`, for the sockets of one session only.
+        pub fn closeSession(self: *Self, session: *const sessions.Hash) void {
+            self.lock();
+            defer self.unlock();
+            for (&self.entries) |*maybe| {
+                const entry = if (maybe.*) |*entry| entry else continue;
+                if (!std.mem.eql(u8, &entry.session, session)) continue;
                 entry.lobby_subscribed = false;
                 entry.socket.close();
             }
@@ -177,6 +202,8 @@ pub fn Registry(comptime Socket: type, comptime capacity: u32, comptime per_user
     };
 }
 
+const one: sessions.Hash = @splat(1);
+
 const FakeSocket = struct {
     record: *Record,
 
@@ -219,10 +246,11 @@ test "users are counted once and go offline with their last socket" {
     var registry: Registry(FakeSocket, 3, 2) = .{ .io = std.testing.io };
     var presence: FakePresence = .{};
     var records: [4]FakeSocket.Record = @splat(.{});
-    try std.testing.expect(try registry.add(.{ .record = &records[0] }, 1, &presence));
-    try std.testing.expect(!try registry.add(.{ .record = &records[1] }, 1, &presence));
-    try std.testing.expect(try registry.add(.{ .record = &records[2] }, 2, &presence));
-    try std.testing.expectError(error.Full, registry.add(.{ .record = &records[3] }, 3, &presence));
+    try std.testing.expect(try registry.add(.{ .record = &records[0] }, 1, one, &presence));
+    try std.testing.expect(!try registry.add(.{ .record = &records[1] }, 1, one, &presence));
+    try std.testing.expect(try registry.add(.{ .record = &records[2] }, 2, one, &presence));
+    const full = registry.add(.{ .record = &records[3] }, 3, one, &presence);
+    try std.testing.expectError(error.Full, full);
     try std.testing.expectEqual(@as(u32, 3), presence.back_count);
     try std.testing.expectEqual(@as(u32, 2), registry.onlineCount());
     try std.testing.expect(!registry.remove(.{ .record = &records[0] }, &presence).?.last);
@@ -236,11 +264,11 @@ test "one user may hold only so many sockets" {
     var registry: Registry(FakeSocket, 4, 2) = .{ .io = std.testing.io };
     var presence: FakePresence = .{};
     var records: [4]FakeSocket.Record = @splat(.{});
-    _ = try registry.add(.{ .record = &records[0] }, 1, &presence);
-    _ = try registry.add(.{ .record = &records[1] }, 1, &presence);
-    const refused = registry.add(.{ .record = &records[2] }, 1, &presence);
+    _ = try registry.add(.{ .record = &records[0] }, 1, one, &presence);
+    _ = try registry.add(.{ .record = &records[1] }, 1, one, &presence);
+    const refused = registry.add(.{ .record = &records[2] }, 1, one, &presence);
     try std.testing.expectError(error.TooManyForUser, refused);
-    try std.testing.expect(try registry.add(.{ .record = &records[3] }, 2, &presence));
+    try std.testing.expect(try registry.add(.{ .record = &records[3] }, 2, one, &presence));
 }
 
 test "the lobby reaches subscribers only; a failed send closes the socket" {
@@ -248,7 +276,7 @@ test "the lobby reaches subscribers only; a failed send closes the socket" {
     var presence: FakePresence = .{};
     var records: [3]FakeSocket.Record = .{ .{}, .{ .broken = true }, .{} };
     for (&records, 1..) |*record, user_id| {
-        _ = try registry.add(.{ .record = record }, @intCast(user_id), &presence);
+        _ = try registry.add(.{ .record = record }, @intCast(user_id), one, &presence);
     }
     _ = registry.subscribeLobby(.{ .record = &records[0] });
     _ = registry.subscribeLobby(.{ .record = &records[1] });
@@ -267,7 +295,7 @@ test "closing a user closes only their sockets and stops lobby sends to them" {
     var presence: FakePresence = .{};
     var records: [3]FakeSocket.Record = @splat(.{});
     for (&records, [_]api.UserId{ 1, 1, 2 }) |*record, user_id| {
-        _ = try registry.add(.{ .record = record }, user_id, &presence);
+        _ = try registry.add(.{ .record = record }, user_id, one, &presence);
         _ = registry.subscribeLobby(.{ .record = record });
     }
     registry.closeUser(1);
@@ -275,4 +303,16 @@ test "closing a user closes only their sockets and stops lobby sends to them" {
     registry.sendToLobby(Everyone{});
     try std.testing.expectEqual(@as(u32, 0), records[0].sent);
     try std.testing.expectEqual(@as(u32, 1), records[2].sent);
+}
+
+test "closing a session leaves the user's other sockets open" {
+    var registry: Registry(FakeSocket, 2, 2) = .{ .io = std.testing.io };
+    var presence: FakePresence = .{};
+    var records: [2]FakeSocket.Record = @splat(.{});
+    const other: sessions.Hash = @splat(2);
+    _ = try registry.add(.{ .record = &records[0] }, 1, one, &presence);
+    _ = try registry.add(.{ .record = &records[1] }, 1, other, &presence);
+    registry.closeSession(&one);
+    try std.testing.expect(records[0].closed);
+    try std.testing.expect(!records[1].closed);
 }
