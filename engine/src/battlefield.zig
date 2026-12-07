@@ -47,8 +47,8 @@ fn validateSide(side: i32) Battlefield.ValidateError!void {
 }
 
 fn validatePoint(p: geometry.Point) Battlefield.ValidateError!void {
-    if (@abs(p.x) > limits.coordinate_abs_max) return error.CoordinateOutOfRange;
-    if (@abs(p.y) > limits.coordinate_abs_max) return error.CoordinateOutOfRange;
+    if (@abs(p.x) > limits.terrain_coordinate_abs_max) return error.CoordinateOutOfRange;
+    if (@abs(p.y) > limits.terrain_coordinate_abs_max) return error.CoordinateOutOfRange;
 }
 
 fn validateFootprint(footprint: []const geometry.Point) Battlefield.ValidateError!void {

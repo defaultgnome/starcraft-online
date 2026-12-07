@@ -48,7 +48,10 @@ test "footprints are convex, positively wound, small and in range" {
     try expectLoad(error.NotConvex, &.{piece});
     piece.footprint = &.{ square[3], square[2], square[1], square[0] };
     try expectLoad(error.WrongWinding, &.{piece});
-    const far = geometry.limits.coordinate_abs_max + 1;
+    const edge_of_range = geometry.limits.terrain_coordinate_abs_max;
+    piece.footprint = &.{ square[0], square[1], .{ .x = 0, .y = edge_of_range } };
+    try expectLoad({}, &.{piece});
+    const far = geometry.limits.terrain_coordinate_abs_max + 1;
     piece.footprint = &.{ square[0], square[1], .{ .x = 0, .y = far } };
     try expectLoad(error.CoordinateOutOfRange, &.{piece});
 }
@@ -70,7 +73,7 @@ test "access points lie along one footprint edge" {
         @splat(.{ .a = square[0], .b = square[1] });
     piece.access_points = &five;
     try expectLoad(error.TooManyAccessPoints, &.{piece});
-    const far = geometry.limits.coordinate_abs_max + 1;
+    const far = geometry.limits.terrain_coordinate_abs_max + 1;
     piece.access_points = &.{.{ .a = square[0], .b = .{ .x = far, .y = 0 } }};
     try expectLoad(error.CoordinateOutOfRange, &.{piece});
 }

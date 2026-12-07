@@ -17,8 +17,8 @@ pub const Standing = struct {
     /// Null at GROUND LEVEL.
     piece: ?TerrainId,
     elevation: Elevation,
-    /// The Effective Size of `piece`.
-    height: u8,
+    /// Of `piece`; 0 at GROUND LEVEL.
+    effective_size: u8,
 };
 
 pub const EffectiveSize = union(enum) {
@@ -30,7 +30,7 @@ pub const EffectiveSize = union(enum) {
 /// The highest present platform or ramp the base overlaps; ties go to the lowest id (R-020).
 /// A Flying model is never elevated (R-019).
 pub fn standing(board: *const Board, circle: shapes.Circle, flying: bool) Standing {
-    var found: Standing = .{ .piece = null, .elevation = .ground, .height = 0 };
+    var found: Standing = .{ .piece = null, .elevation = .ground, .effective_size = 0 };
     if (flying) return found;
     const terrain = board.battlefield.terrain;
     for (terrain, 0..) |piece, index| {
@@ -38,19 +38,20 @@ pub fn standing(board: *const Board, circle: shapes.Circle, flying: bool) Standi
         if (!terrain_rules.isStandable(piece)) continue;
         if (!board.isPresent(id)) continue;
         if (!polygon.circleOverlaps(piece.footprint, circle)) continue;
-        const height = terrain_rules.effectiveSize(terrain, id);
-        if (found.piece != null and height <= found.height) continue;
-        const high = piece.kind == .platform and height >= high_ground_size_min;
-        found = .{ .piece = id, .elevation = if (high) .high else .mid, .height = height };
+        const size = terrain_rules.effectiveSize(terrain, id);
+        if (found.piece != null and size <= found.effective_size) continue;
+        const high = piece.kind == .platform and size >= high_ground_size_min;
+        const level: Elevation = if (high) .high else .mid;
+        found = .{ .piece = id, .elevation = level, .effective_size = size };
     }
     return found;
 }
 
-/// The model's Size plus the height it stands at.
+/// The model's Size plus the Effective Size of the piece it stands on.
 pub fn effectiveSizeOf(board: *const Board, viewpoint: board_types.Viewpoint) EffectiveSize {
     if (viewpoint.flying) return .flying;
-    const height = standing(board, viewpoint.circle, false).height;
-    return .{ .finite = @as(u16, viewpoint.size) + height };
+    const under = standing(board, viewpoint.circle, false).effective_size;
+    return .{ .finite = @as(u16, viewpoint.size) + under };
 }
 
 /// `id` is the piece stood on, one under it, or part of the same group as one of those.

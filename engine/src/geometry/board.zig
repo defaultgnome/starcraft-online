@@ -41,6 +41,18 @@ pub const Board = struct {
     /// Every model on the battlefield.
     bodies: []const Body,
 
+    pub fn init(
+        battlefield: *const Battlefield,
+        present: TerrainMask,
+        bodies: []const Body,
+    ) Board {
+        assert(bodies.len <= limits.board_model_count_max);
+        for (bodies) |body| {
+            assert(unitModelCount(bodies, body.unit) <= limits.unit_model_count_max);
+        }
+        return .{ .battlefield = battlefield, .present = present, .bodies = bodies };
+    }
+
     pub fn isPresent(board: *const Board, id: ids.TerrainId) bool {
         assert(id < board.battlefield.terrain.len);
         return board.present & (@as(TerrainMask, 1) << @intCast(id)) != 0;
@@ -52,4 +64,12 @@ pub fn allPresent(terrain_count: usize) TerrainMask {
     if (terrain_count == 0) return 0;
     return @as(TerrainMask, std.math.maxInt(TerrainMask)) >>
         @intCast(@bitSizeOf(TerrainMask) - terrain_count);
+}
+
+fn unitModelCount(bodies: []const Body, unit: ids.UnitId) u32 {
+    var count: u32 = 0;
+    for (bodies) |body| {
+        if (body.unit == unit) count += 1;
+    }
+    return count;
 }

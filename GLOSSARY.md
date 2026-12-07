@@ -194,6 +194,11 @@ _Avoid_: altitude, floor
 A stretch of a platform's or ramp's edge where elevation changes. Zig: `Terrain.access_points`.
 _Avoid_: door, entrance
 
+**Gap Clearance**:
+The narrowest space a Model may move through, set by its Size; it does not limit where a Model
+stops. Zig: `gap_clearance_small`, `gap_clearance_large`.
+_Avoid_: gap width, squeeze
+
 **Supply**:
 A Unit's Current Supply Value, by its remaining Model count. Dropping it scores the enemy VP.
 Zig: `SupplyBracket`.

@@ -80,7 +80,7 @@ test "R-020 a base stands on the highest piece it overlaps" {
     const on_both = geometry.standing(&board, marineAt(540, 250), false);
     try std.testing.expectEqual(high, on_both.piece.?);
     try std.testing.expectEqual(.high, on_both.elevation);
-    try std.testing.expectEqual(3, on_both.height);
+    try std.testing.expectEqual(3, on_both.effective_size);
 
     const on_mid = geometry.standing(&board, marineAt(563, 250), false);
     try std.testing.expectEqual(mid, on_mid.piece.?);
@@ -93,7 +93,7 @@ test "R-020 a base stands on the highest piece it overlaps" {
     const on_ground = geometry.standing(&board, marineAt(1063, 250), false);
     try std.testing.expectEqual(null, on_ground.piece);
     try std.testing.expectEqual(.ground, on_ground.elevation);
-    try std.testing.expectEqual(0, on_ground.height);
+    try std.testing.expectEqual(0, on_ground.effective_size);
 }
 
 test "R-020 equally high pieces: the lowest id" {

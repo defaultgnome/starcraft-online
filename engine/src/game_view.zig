@@ -36,7 +36,6 @@ pub const GameView = struct {
 pub const round_count_max = 5;
 
 test "the web fixture parses as a GameView" {
-    const geometry = @import("geometry.zig");
     const fixture = @embedFile("game_view_fixture");
     const parsed = try std.json.parseFromSlice(GameView, std.testing.allocator, fixture, .{});
     defer parsed.deinit();
@@ -44,9 +43,7 @@ test "the web fixture parses as a GameView" {
 
     try std.testing.expectEqual(@as(usize, 2), view.units.len);
     try std.testing.expect(view.map.terrain.len >= 2);
-    for (view.map.terrain) |terrain| {
-        try std.testing.expect(geometry.isConvex(terrain.footprint));
-    }
+    try view.map.validate();
     try std.testing.expect(view.round >= 1);
     try std.testing.expect(view.round <= round_count_max);
     try std.testing.expect(view.decisionTop() != null);

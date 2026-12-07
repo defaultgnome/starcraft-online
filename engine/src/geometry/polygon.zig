@@ -4,6 +4,7 @@
 const std = @import("std");
 const assert = std.debug.assert;
 const int_math = @import("int_math.zig");
+const limits = @import("limits.zig");
 const shapes = @import("shapes.zig");
 const Point = shapes.Point;
 const Segment = shapes.Segment;
@@ -52,6 +53,7 @@ pub fn containsPoint(footprint: []const Point, p: Point) bool {
 pub fn containsPointDeflated(footprint: []const Point, p: Point, inset: i32) bool {
     assertWinding(footprint);
     assert(inset >= 0);
+    assert(inset <= limits.distance_query_max);
     const inset_squared = @as(i64, inset) * inset;
     for (0..footprint.len) |index| {
         const side = edge(footprint, index);
@@ -66,6 +68,8 @@ pub fn containsPointDeflated(footprint: []const Point, p: Point, inset: i32) boo
 
 /// `p` is inside the footprint or at most `distance` from it.
 pub fn pointWithin(footprint: []const Point, p: Point, distance: i32) bool {
+    assert(distance >= 0);
+    assert(distance <= limits.distance_query_max);
     if (containsPoint(footprint, p)) return true;
     for (0..footprint.len) |index| {
         if (int_math.pointSegmentWithin(p, edge(footprint, index), distance)) return true;
@@ -82,7 +86,8 @@ pub fn circleOverlaps(footprint: []const Point, c: Circle) bool {
     return false;
 }
 
-/// The gap between the base's edge and the footprint is at most `distance`.
+/// The gap between the base's edge and the footprint is at most `distance`, which with the
+/// radius stays within `distance_query_max`.
 pub fn circleWithin(footprint: []const Point, c: Circle, distance: i32) bool {
     assert(distance >= 0);
     return pointWithin(footprint, c.centre, c.radius + distance);
@@ -274,6 +279,9 @@ test "segmentClearBy keeps a distance from every part" {
     try std.testing.expect(segmentClearBy(&square, segment(106, 200, 106, -200), 6));
     try std.testing.expect(!segmentClearBy(&square, segment(106, 200, 106, -200), 7));
     try std.testing.expect(!segmentClearBy(&square, segment(-50, 50, 150, 50), 0));
+    // Only an end of the segment comes near.
+    try std.testing.expect(segmentClearBy(&square, segment(50, -80, 50, -49), 49));
+    try std.testing.expect(!segmentClearBy(&square, segment(50, -80, 50, -48), 49));
 }
 
 test "segments cross properly or merely intersect" {

@@ -99,11 +99,8 @@ pub const Scenario = struct {
     /// All terrain present. Panics on a battlefield that would not load.
     pub fn board(s: *const Scenario) geometry.Board {
         s.battlefield.validate() catch |failure| std.debug.panic("scenario: {t}", .{failure});
-        return .{
-            .battlefield = &s.battlefield,
-            .present = geometry.allPresent(s.battlefield.terrain.len),
-            .bodies = s.bodies[0..s.body_count],
-        };
+        const present = geometry.allPresent(s.battlefield.terrain.len);
+        return .init(&s.battlefield, present, s.bodies[0..s.body_count]);
     }
 };
 

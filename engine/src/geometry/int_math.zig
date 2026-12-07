@@ -16,11 +16,11 @@ pub fn turn(a: Point, b: Point, c: Point) i64 {
     assertInRange(a);
     assertInRange(b);
     assertInRange(c);
-    const ab_x: i64 = @as(i64, b.x) - a.x;
-    const ab_y: i64 = @as(i64, b.y) - a.y;
-    const bc_x: i64 = @as(i64, c.x) - b.x;
-    const bc_y: i64 = @as(i64, c.y) - b.y;
-    return ab_x * bc_y - ab_y * bc_x;
+    const first_x: i64 = @as(i64, b.x) - a.x;
+    const first_y: i64 = @as(i64, b.y) - a.y;
+    const second_x: i64 = @as(i64, c.x) - b.x;
+    const second_y: i64 = @as(i64, c.y) - b.y;
+    return first_x * second_y - first_y * second_x;
 }
 
 /// Z component of (a - origin) × (b - origin).
@@ -28,11 +28,11 @@ pub fn cross(origin: Point, a: Point, b: Point) i64 {
     assertInRange(origin);
     assertInRange(a);
     assertInRange(b);
-    const a_x: i64 = @as(i64, a.x) - origin.x;
-    const a_y: i64 = @as(i64, a.y) - origin.y;
-    const b_x: i64 = @as(i64, b.x) - origin.x;
-    const b_y: i64 = @as(i64, b.y) - origin.y;
-    return a_x * b_y - a_y * b_x;
+    const to_a_x: i64 = @as(i64, a.x) - origin.x;
+    const to_a_y: i64 = @as(i64, a.y) - origin.y;
+    const to_b_x: i64 = @as(i64, b.x) - origin.x;
+    const to_b_y: i64 = @as(i64, b.y) - origin.y;
+    return to_a_x * to_b_y - to_a_y * to_b_x;
 }
 
 /// (a - origin) · (b - origin).
@@ -40,11 +40,11 @@ pub fn dot(origin: Point, a: Point, b: Point) i64 {
     assertInRange(origin);
     assertInRange(a);
     assertInRange(b);
-    const a_x: i64 = @as(i64, a.x) - origin.x;
-    const a_y: i64 = @as(i64, a.y) - origin.y;
-    const b_x: i64 = @as(i64, b.x) - origin.x;
-    const b_y: i64 = @as(i64, b.y) - origin.y;
-    return a_x * b_x + a_y * b_y;
+    const to_a_x: i64 = @as(i64, a.x) - origin.x;
+    const to_a_y: i64 = @as(i64, a.y) - origin.y;
+    const to_b_x: i64 = @as(i64, b.x) - origin.x;
+    const to_b_y: i64 = @as(i64, b.y) - origin.y;
+    return to_a_x * to_b_x + to_a_y * to_b_y;
 }
 
 pub fn distanceSquared(a: Point, b: Point) i64 {
@@ -55,34 +55,39 @@ pub fn lengthFloor(a: Point, b: Point) u32 {
     return isqrt(@intCast(distanceSquared(a, b)));
 }
 
-/// `num_a / den_a < num_b / den_b`, for positive denominators.
-pub fn fractionLess(num_a: i64, den_a: i64, num_b: i64, den_b: i64) bool {
-    assert(den_a > 0);
-    assert(den_b > 0);
-    return num_a * den_b < num_b * den_a;
+/// `numerator_a / denominator_a < numerator_b / denominator_b`, for positive denominators.
+pub fn fractionLess(
+    numerator_a: i64,
+    denominator_a: i64,
+    numerator_b: i64,
+    denominator_b: i64,
+) bool {
+    assert(denominator_a > 0);
+    assert(denominator_b > 0);
+    return numerator_a * denominator_b < numerator_b * denominator_a;
 }
 
-/// Distance from `p` to the segment is at most `distance`.
-pub fn pointSegmentWithin(p: Point, s: Segment, distance: i32) bool {
-    return pointSegmentOrder(p, s, distance) != .gt;
+/// Distance from `point` to the segment is at most `distance`.
+pub fn pointSegmentWithin(point: Point, segment: Segment, distance: i32) bool {
+    return pointSegmentOrder(point, segment, distance) != .gt;
 }
 
-/// Distance from `p` to the segment is under `distance`.
-pub fn pointSegmentCloser(p: Point, s: Segment, distance: i32) bool {
-    return pointSegmentOrder(p, s, distance) == .lt;
+/// Distance from `point` to the segment is under `distance`.
+pub fn pointSegmentCloser(point: Point, segment: Segment, distance: i32) bool {
+    return pointSegmentOrder(point, segment, distance) == .lt;
 }
 
-/// How the distance from `p` to the segment compares with `distance`, without a square root.
-fn pointSegmentOrder(p: Point, s: Segment, distance: i32) std.math.Order {
+/// How the distance from `point` to the segment compares with `distance`, without a square root.
+fn pointSegmentOrder(point: Point, segment: Segment, distance: i32) std.math.Order {
     assert(distance >= 0);
-    // Query distances plus base radii: far below what would overflow the product below.
-    assert(distance <= limits.coordinate_abs_max);
+    // Also keeps the product below inside `i64`.
+    assert(distance <= limits.distance_query_max);
     const squared = @as(i64, distance) * distance;
-    const length_squared = distanceSquared(s.a, s.b);
-    const along = dot(s.a, s.b, p);
-    if (along <= 0) return std.math.order(distanceSquared(s.a, p), squared);
-    if (along >= length_squared) return std.math.order(distanceSquared(s.b, p), squared);
-    const across = cross(s.a, s.b, p);
+    const length_squared = distanceSquared(segment.a, segment.b);
+    const along = dot(segment.a, segment.b, point);
+    if (along <= 0) return std.math.order(distanceSquared(segment.a, point), squared);
+    if (along >= length_squared) return std.math.order(distanceSquared(segment.b, point), squared);
+    const across = cross(segment.a, segment.b, point);
     return std.math.order(across * across, squared * length_squared);
 }
 
