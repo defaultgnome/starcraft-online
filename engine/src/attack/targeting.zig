@@ -107,7 +107,7 @@ pub fn validTargets(
         };
         const dice = try sequence.attackDice(&reader, .{
             .attacker = unit,
-            .weapon = weapon,
+            .weapon = carried.weapons[weapon].weapon.name,
             .target = other.id,
             .phase = .assault,
             .acting_models = aimed.acting_models,

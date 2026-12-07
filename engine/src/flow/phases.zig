@@ -252,6 +252,7 @@ fn resolveEffect(exec: *Exec, effect: RoundEffect, trigger: Trigger) Exec.Error!
         .reader = .{ .view = exec.view(), .arena = exec.arena },
         .player = effect.player,
         .ability = effect.ability,
+        .resolving_floor = exec.state.resolving.len,
     };
     try on(&ctx, .{
         .player = effect.player,

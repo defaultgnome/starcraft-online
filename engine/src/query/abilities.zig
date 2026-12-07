@@ -198,9 +198,8 @@ fn checkTrigger(view: *const GameView, trigger: Trigger) Error!void {
         .attack_declared => |attack| {
             const unit = view.findUnit(attack.unit).?;
             const profile = content.unitProfile(view.rules_version, unit.profile);
-            const model_count: u8 = @intCast(@min(unit.models.len, std.math.maxInt(u8)));
-            const carried = loadout.loadout(profile, unit.upgrades, model_count);
-            if (attack.weapon >= carried.count) return error.UnknownWeapon;
+            // Not the loadout: the weapon's Specialist may be gone since the declaration.
+            if (!loadout.prints(profile, attack.weapon)) return error.UnknownWeapon;
         },
         .model_destroyed => |model| {
             if (!scene.onBattlefield(&view.map, model.position)) return error.OutsideBattlefield;

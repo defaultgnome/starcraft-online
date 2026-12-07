@@ -35,9 +35,11 @@ pub const pool_count_max = 8;
 pub const hit_dice_count_max = std.math.maxInt(u8);
 
 pub const AttackSpec = struct {
-    attacker: ids.UnitId,
-    /// A slot of the attacker's loadout; unread for IMPACT and HITS.
-    weapon: u8,
+    /// Null only for HITS with no Unit behind them.
+    attacker: ?ids.UnitId,
+    /// The weapon's printed name, not its slot: an upgrade lost with its Model moves later
+    /// slots down. Unread for IMPACT and HITS.
+    weapon: []const u8,
     target: ids.UnitId,
     phase: WeaponPhase,
     /// Models in Range with a Visible target Model, or the spotter (R-058).
@@ -116,15 +118,15 @@ pub fn start(exec: *Exec, spec: AttackSpec) Exec.Error!void {
 /// INSTANT against the primary target: no `attack_declared` Reaction answers.
 pub fn isInstant(reader: *const Reader, spec: AttackSpec) Exec.Error!bool {
     if (spec.impact != null or spec.hits != null) return false;
-    const slot = slotOf(reader, spec);
-    const stats = try characteristics.weapon(reader, spec.attacker, &slot, spec.target);
+    const slot = slotOf(reader, spec) orelse return false;
+    const stats = try characteristics.weapon(reader, spec.attacker.?, &slot, spec.target);
     return keywords.has(stats.keywords, .instant);
 }
 
-/// The Attack Dice the primary pool would roll now, for previews.
+/// The Attack Dice the primary pool of a weapon's attack would roll now, for previews.
 pub fn attackDice(reader: *const Reader, spec: AttackSpec) Exec.Error!u16 {
-    const slot = slotOf(reader, spec);
-    const stats = try characteristics.weapon(reader, spec.attacker, &slot, spec.target);
+    const slot = slotOf(reader, spec) orelse return 0;
+    const stats = try characteristics.weapon(reader, spec.attacker.?, &slot, spec.target);
     var rolled = hitDice(reader, &spec, 0, stats);
     changeDice(&rolled, targetKeywordsOf(reader, spec.attacker, spec.target).attack_dice);
     return @min(rolled.normal +| rolled.long_range, hit_dice_count_max);
@@ -133,9 +135,13 @@ pub fn attackDice(reader: *const Reader, spec: AttackSpec) Exec.Error!u16 {
 pub fn @"resume"(exec: *Exec, resolution: *AttackResolution) Exec.Error!void {
     switch (resolution.stage) {
         .hit => {
-            // A Reaction may have destroyed the attacker before it rolled.
-            const weapon_attack = resolution.spec.hits == null and resolution.spec.impact == null;
-            if (weapon_attack and !readerOf(exec).onBattlefield(resolution.spec.attacker)) return;
+            // A Reaction may have destroyed the attacker, or the weapon's Specialist, before
+            // the roll.
+            if (resolution.spec.hits == null and resolution.spec.impact == null) {
+                const reader = readerOf(exec);
+                if (!reader.onBattlefield(resolution.spec.attacker.?)) return;
+                if (slotOf(&reader, resolution.spec) == null) return;
+            }
             try rollToHit(exec, resolution);
             try announce(exec, resolution);
         },
@@ -217,7 +223,7 @@ fn rollImpact(
 ) Exec.Error!void {
     // Part 11: a HIDDEN Unit is immune to IMPACT.
     if (readerOf(exec).hasStatus(resolution.spec.target, .hidden)) return;
-    const player = readerOf(exec).owner(resolution.spec.attacker);
+    const player = readerOf(exec).owner(resolution.spec.attacker.?);
     const hit = try rollPassing(exec, impact.dice, player, .{
         .purpose = .impact,
         .target_number = impact.target_number,
@@ -236,13 +242,13 @@ fn rollPool(
     const spec = &resolution.spec;
     const reader = readerOf(exec);
     const target = targetOf(spec, index);
-    const slot = slotOf(&reader, spec.*);
-    const stats = try characteristics.weapon(&reader, spec.attacker, &slot, target);
+    const slot = slotOf(&reader, spec.*).?;
+    const stats = try characteristics.weapon(&reader, spec.attacker.?, &slot, target);
     const against = targetKeywordsOf(&reader, spec.attacker, target);
     var rolled = hitDice(&reader, spec, index, stats);
     const added: i16 = if (index == 0) resolution.dice_added else 0;
     changeDice(&rolled, added +| against.attack_dice);
-    const player = reader.owner(spec.attacker);
+    const player = reader.owner(spec.attacker.?);
     const total = try rollHits(exec, player, rolled, stats);
     const precision = keywords.value(stats.keywords, .precision) orelse 0;
     const precise = @min(precision -| spent.precision, total.rolled - total.hit);
@@ -479,18 +485,20 @@ fn removalRule(
         spec.pools_for[resolution.pool - 1].casualty_rule;
     if (resolution.pools[resolution.pool].indirect_fire) return .any;
     if (rule != .visible_to) return rule;
+    // Only a weapon attack asks who sees: HITS remove `.any`.
+    const attacker = spec.attacker.?;
     var seen: std.ArrayList(Event.ModelRef) = .empty;
     const named = rule.visible_to;
-    if (named.len > 0 and named[0].unit != spec.attacker) {
+    if (named.len > 0 and named[0].unit != attacker) {
         for (named) |ref| {
             const spotter = reader.unit(ref.unit);
             if (spotter.onBattlefield() and ref.model < spotter.models.len) {
                 try seen.append(reader.arena, ref);
             }
         }
-    } else if (reader.onBattlefield(spec.attacker)) {
-        for (0..reader.unit(spec.attacker).models.len) |model| {
-            const ref: Event.ModelRef = .{ .unit = spec.attacker, .model = @intCast(model) };
+    } else if (reader.onBattlefield(attacker)) {
+        for (0..reader.unit(attacker).models.len) |model| {
+            const ref: Event.ModelRef = .{ .unit = attacker, .model = @intCast(model) };
             try seen.append(reader.arena, ref);
         }
     }
@@ -538,7 +546,7 @@ fn emitPools(
 
 fn targetKeywordsOf(
     reader: *const Reader,
-    attacker: ids.UnitId,
+    attacker: ?ids.UnitId,
     target: ids.UnitId,
 ) characteristics.TargetKeywords {
     var question: characteristics.Question = .{ .target_keywords = .{
@@ -555,12 +563,14 @@ fn targetKeywordsOf(
     return question.target_keywords;
 }
 
-fn slotOf(reader: *const Reader, spec: AttackSpec) loadout.WeaponSlot {
-    const unit = reader.unit(spec.attacker);
+/// Null when the attacker no longer has the weapon.
+fn slotOf(reader: *const Reader, spec: AttackSpec) ?loadout.WeaponSlot {
+    const unit = reader.unit(spec.attacker.?);
     const model_count: u8 = @intCast(@min(unit.models.len, std.math.maxInt(u8)));
-    const carried = loadout.loadout(reader.profile(spec.attacker), unit.upgrades, model_count);
-    assert(spec.weapon < carried.count);
-    return carried.weapons[spec.weapon];
+    const profile = reader.profile(spec.attacker.?);
+    const carried = loadout.loadout(profile, unit.upgrades, model_count);
+    const index = carried.slotNamed(spec.weapon) orelse return null;
+    return carried.weapons[index];
 }
 
 fn modelWithin(

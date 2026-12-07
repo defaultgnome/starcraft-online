@@ -420,6 +420,37 @@ fn expectSpotters(table: *Table, attacker: ids.UnitId, weapon: []const u8, count
     }
 }
 
+/// Moves its Unit 5" with 2" to go, which cannot be.
+fn overreaching(_: data.AbilityId) abilities.Ability {
+    return .{ .kind = .active, .check = allow, .resolve = overreach, .resume_ = overreached };
+}
+
+fn overreach(ctx: *Ctx, used: abilities.Use) Exec.Error!void {
+    const unit = used.acting_unit.?;
+    _ = try ctx.performMove(unit, .{ .to = .{ .x = 1000, .y = 1500 } }, 200);
+}
+
+fn overreached(ctx: *Ctx, waiting: @import("ctx.zig").AbilityResolution, _: u8) Exec.Error!void {
+    _ = try ctx.performMove(waiting.acting_unit.?, .{ .to = .{ .x = 1000, .y = 1500 } }, 200);
+}
+
+test "a Move an ability cannot make refuses the command, used or answered" {
+    var table: Table = undefined;
+    try table.init();
+    defer table.deinit();
+    try table.turn(marines);
+    const refused = try use.useWith(overreaching, &table.exec, stim);
+    try std.testing.expectEqual(.path_too_long, refused.?);
+    // `step` runs on a copy of the State, so what was paid is dropped with the refusal.
+    var again: Table = undefined;
+    try again.init();
+    defer again.deinit();
+    try again.turn(marines);
+    try std.testing.expectEqual(null, try use.useWith(asking, &again.exec, stim));
+    const answer = try use.chooseWith(overreaching, &again.exec, 0, 0);
+    try std.testing.expectEqual(.path_too_long, answer.?);
+}
+
 test "usableAbilities lists what is written, in its Phase, unused" {
     var table: Table = undefined;
     try table.init();

@@ -70,7 +70,8 @@ pub const Trigger = union(TriggerKind) {
 
     pub const Attack = struct {
         unit: ids.UnitId,
-        weapon: u8,
+        /// The printed name, not a slot: a Model removed in an earlier window moves slots.
+        weapon: []const u8,
         target: ids.UnitId,
     };
 

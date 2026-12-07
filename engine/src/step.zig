@@ -18,6 +18,7 @@ const sequence = @import("attack/sequence.zig");
 const casualties = @import("attack/casualties.zig");
 const reactions = @import("reactions.zig");
 const use = @import("abilities/use.zig");
+const hits = @import("abilities/hits.zig");
 const Command = @import("command.zig").Command;
 const Decision = @import("decision.zig").Decision;
 const Event = @import("event.zig").Event;
@@ -87,6 +88,7 @@ fn resumeTop(exec: *Exec) Exec.Error!void {
         .close_combat => |*payload| try close_combat.@"resume"(exec, payload),
         .ranged_attack => |*payload| try ranged_attack.@"resume"(exec, payload),
         .round_start => |*payload| try phases.@"resume"(exec, payload),
+        .hits => |*payload| try hits.@"resume"(exec, payload),
     }
 }
 
