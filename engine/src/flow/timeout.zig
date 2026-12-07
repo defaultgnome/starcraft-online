@@ -1,5 +1,6 @@
 //! What the pending Decision resolves to when its clock runs out (ADR-0013).
 
+const std = @import("std");
 const content = @import("../content.zig");
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
@@ -78,10 +79,9 @@ fn defaultAttack(exec: *Exec, id: ids.UnitId) Command {
 fn engagedEnemy(exec: *Exec, id: ids.UnitId) ids.UnitId {
     const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
     const board = reader.loadBoard();
-    for (exec.view().units) |other| {
-        if (!reader.isEnemy(id, other.id)) continue;
-        if (geometry.engagement.unitsEngaged(board, id, other.id)) return other.id;
-    }
+    var found: [geometry.limits.board_model_count_max]ids.UnitId = undefined;
+    const enemies = geometry.engagement.engagedEnemyUnits(board, id, &found);
     // No enemy left to engage: the attack refuses itself, and the turn ends.
+    if (enemies.len > 0) return std.mem.min(ids.UnitId, enemies);
     return id;
 }

@@ -47,6 +47,17 @@ pub fn advance(exec: *Exec) Exec.Error!bool {
     return true;
 }
 
+/// "Start of the Round" effects still to resolve, in R-061's default order.
+pub const RoundStartResolution = struct {
+    effects: []const RoundStartEffect,
+};
+
+pub const RoundStartEffect = struct {
+    player: ids.PlayerId,
+    owner: AbilityOwner,
+    ability: data.AbilityId,
+};
+
 /// The next Round after Scoring; before that, the game's first.
 pub fn startRound(exec: *Exec) Exec.Error!void {
     const view = exec.view();
@@ -59,10 +70,11 @@ pub fn startRound(exec: *Exec) Exec.Error!void {
             try hook(&mission_ctx);
         }
     }
-    try resolveStartOfRound(exec);
-    try askFirstActivation(exec);
-    // Last, so that its window is answered before anyone activates.
-    try reactions.offer(exec, .{ .round_started = .{ .round = round } });
+    try resolveEffects(exec, try startOfRoundEffects(exec));
+}
+
+pub fn @"resume"(exec: *Exec, resolution: *RoundStartResolution) Exec.Error!void {
+    try resolveEffects(exec, resolution.effects);
 }
 
 /// No Decision may be pending from the Phase before.
@@ -77,10 +89,13 @@ pub fn startPhase(exec: *Exec, phase: Phase) Exec.Error!void {
 pub fn handleChoose(exec: *Exec, player: ids.PlayerId, option: u8) Exec.Error!?Rejection {
     const choice = exec.view().decisionTop().?.choice;
     assert(choice.player == player);
-    // No Start of Round order is asked: the default order resolves.
-    if (choice.kind != .first_activation) return .not_implemented;
-    if (option >= ids.player_count) return .wrong_decision;
+    if (option >= choice.option_count) return .wrong_decision;
     try exec.popDecision();
+    if (choice.kind == .effect_order) {
+        const waiting = exec.popResolution().kind.round_start;
+        try resolveOne(exec, waiting.effects, option);
+        return null;
+    }
     try exec.pushDecision(.{ .activation = .{ .player = @intCast(option) } });
     return null;
 }
@@ -101,64 +116,139 @@ fn askFirstActivation(exec: *Exec) Exec.Error!void {
     } });
 }
 
-/// R-061 in its default order: the First Player's first; cards, then Units by id.
-fn resolveStartOfRound(exec: *Exec) Exec.Error!void {
-    const first = exec.view().first_player;
-    for ([_]ids.PlayerId{ first, 1 - first }) |player| {
-        try resolveCards(exec, player);
-        try resolveUnits(exec, player);
+/// The First Player's first; within a player, cards then Units by id.
+fn startOfRoundEffects(exec: *Exec) Exec.Error![]const RoundStartEffect {
+    var found: std.ArrayList(RoundStartEffect) = .empty;
+    const holder = exec.view().first_player;
+    for ([_]ids.PlayerId{ holder, 1 - holder }) |player| {
+        try addCardEffects(exec, &found, player);
+        try addUnitEffects(exec, &found, player);
     }
+    return found.items;
 }
 
-fn resolveCards(exec: *Exec, player: ids.PlayerId) Exec.Error!void {
-    const version = exec.view().rules_version;
-    // Events replace the slices, so this stays as it was while it is walked.
-    for (exec.view().players[player].cards, 0..) |held, index| {
-        const texts = switch (held.card) {
-            .faction => |id| content.factionCard(version, id).abilities,
-            .tactical => |id| content.tacticalCard(version, id).abilities,
-            .creep => |id| content.creepCard(version, id).abilities,
-        };
-        for (texts) |text| try heard(exec, player, .{ .card = @intCast(index) }, text.id);
-    }
+/// A player with several effects left chooses which resolves next (R-061).
+fn resolveEffects(exec: *Exec, effects: []const RoundStartEffect) Exec.Error!void {
+    if (effects.len == 0) return openRound(exec);
+    var count: u8 = 1;
+    while (count < effects.len and effects[count].player == effects[0].player) count += 1;
+    if (count == 1) return resolveOne(exec, effects, 0);
+    try exec.pushResolution(.{ .round_start = .{ .effects = effects } });
+    try exec.pushDecision(.{ .choice = .{
+        .player = effects[0].player,
+        .option_count = count,
+        .option_default = 0,
+        .kind = .effect_order,
+    } });
 }
 
-fn resolveUnits(exec: *Exec, player: ids.PlayerId) Exec.Error!void {
-    for (exec.view().units) |unit| {
-        if (unit.owner != player or !unit.onBattlefield()) continue;
-        const profile = content.unitProfile(exec.view().rules_version, unit.profile);
-        const owner: AbilityOwner = .{ .unit = unit.id };
-        for (profile.abilities) |text| try heard(exec, player, owner, text.id);
-        for (profile.upgrades) |upgrade| {
-            const text = upgrade.ability orelse continue;
-            // `printed` knows whether the Unit took the upgrade.
-            if (owners.printed(exec.view(), player, owner, text.id) == null) continue;
-            try heard(exec, player, owner, text.id);
+/// The rest waits beneath whatever this effect asks.
+fn resolveOne(exec: *Exec, effects: []const RoundStartEffect, index: usize) Exec.Error!void {
+    const rest = try std.mem.concat(exec.arena, RoundStartEffect, &.{
+        effects[0..index],
+        effects[index + 1 ..],
+    });
+    try exec.pushResolution(.{ .round_start = .{ .effects = rest } });
+    try resolveEffect(exec, effects[index]);
+}
+
+fn openRound(exec: *Exec) Exec.Error!void {
+    try askFirstActivation(exec);
+    // Last, so that its window is answered before anyone activates.
+    try reactions.offer(exec, .{ .round_started = .{ .round = exec.view().round } });
+}
+
+fn addCardEffects(
+    exec: *Exec,
+    found: *std.ArrayList(RoundStartEffect),
+    player: ids.PlayerId,
+) Exec.Error!void {
+    const view = exec.view();
+    for (view.players[player].cards, 0..) |held, index| {
+        const owner: AbilityOwner = .{ .card = @intCast(index) };
+        for (owners.cardAbilities(view.rules_version, held.card)) |text| {
+            try addEffect(exec, found, .{ .player = player, .owner = owner, .ability = text.id });
         }
     }
 }
 
-fn heard(
+fn addUnitEffects(
     exec: *Exec,
+    found: *std.ArrayList(RoundStartEffect),
     player: ids.PlayerId,
-    owner: AbilityOwner,
-    id: data.AbilityId,
 ) Exec.Error!void {
-    const written = abilities.ability(id);
-    const on = written.on orelse return;
+    const view = exec.view();
+    for (view.units) |unit| {
+        if (unit.owner != player or !unit.onBattlefield()) continue;
+        const profile = content.unitProfile(view.rules_version, unit.profile);
+        const owner: AbilityOwner = .{ .unit = unit.id };
+        for (profile.abilities) |text| {
+            try addEffect(exec, found, .{ .player = player, .owner = owner, .ability = text.id });
+        }
+        for (profile.upgrades) |upgrade| {
+            const text = upgrade.ability orelse continue;
+            // `printed` knows whether the Unit took the upgrade.
+            if (owners.printed(view, player, owner, text.id) == null) continue;
+            try addEffect(exec, found, .{ .player = player, .owner = owner, .ability = text.id });
+        }
+    }
+}
+
+/// Keeps only what acts at the Start of the Round.
+fn addEffect(
+    exec: *Exec,
+    found: *std.ArrayList(RoundStartEffect),
+    effect: RoundStartEffect,
+) Exec.Error!void {
+    const written = abilities.ability(effect.ability);
+    if (written.on == null) return;
     if (std.mem.findScalar(TriggerKind, written.triggers, .round_started) == null) return;
+    try found.append(exec.arena, effect);
+}
+
+fn resolveEffect(exec: *Exec, effect: RoundStartEffect) Exec.Error!void {
+    // Only passives with `on` are listed; a test may list one without.
+    const on = abilities.ability(effect.ability).on orelse return;
     var ctx: Ctx = .{
         .exec = exec,
         .reader = .{ .view = exec.view(), .arena = exec.arena },
-        .player = player,
-        .ability = id,
+        .player = effect.player,
+        .ability = effect.ability,
     };
     try on(&ctx, .{
-        .player = player,
-        .owner = owner,
-        .ability = id,
+        .player = effect.player,
+        .owner = effect.owner,
+        .ability = effect.ability,
         .trigger = .{ .round_started = .{ .round = exec.view().round } },
     });
+}
+
+test "R-061 a player orders their own Start of Round effects, the First Player's first" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const setup: @import("../setup.zig").Setup = .{
+        .map = .{ .width = 4400, .height = 3000, .terrain = &.{} },
+        .units = &.{},
+    };
+    var state = try @import("../game.zig").newGame(arena.allocator(), setup, .current, 42);
+    var exec: Exec = .{ .arena = arena.allocator(), .state = &state };
+    try exec.popDecision();
+    const one: RoundStartEffect = .{ .player = 1, .owner = .{ .card = 0 }, .ability = .stimpack };
+    var two = one;
+    two.ability = .medpack;
+    var theirs = one;
+    theirs.player = 0;
+    try resolveEffects(&exec, &.{ one, two, theirs });
+    const asked = state.public.decisionTop().?.choice;
+    try std.testing.expectEqual(.effect_order, asked.kind);
+    try std.testing.expectEqual(1, asked.player);
+    try std.testing.expectEqual(2, asked.option_count);
+    try std.testing.expectEqual(0, asked.option_default);
+    try std.testing.expectEqual(.wrong_decision, (try handleChoose(&exec, 1, 2)).?);
+    try std.testing.expectEqual(null, try handleChoose(&exec, 1, 1));
+    const rest = state.resolving[0].kind.round_start.effects;
+    try std.testing.expectEqual(2, rest.len);
+    try std.testing.expectEqual(.stimpack, rest[0].ability);
 }
 
 test "a new Round makes Units Stationary and asks the First Player who starts" {

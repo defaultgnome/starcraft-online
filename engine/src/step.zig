@@ -84,6 +84,7 @@ fn resumeTop(exec: *Exec) Exec.Error!void {
         .draft => |*payload| try draft.@"resume"(exec, payload),
         .close_combat => |*payload| try close_combat.@"resume"(exec, payload),
         .ranged_attack => |*payload| try ranged_attack.@"resume"(exec, payload),
+        .round_start => |*payload| try phases.@"resume"(exec, payload),
     }
 }
 
