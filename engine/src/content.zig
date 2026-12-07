@@ -5,6 +5,9 @@ const std = @import("std");
 const data = @import("data");
 const RulesVersion = @import("rules_version.zig").RulesVersion;
 
+/// `data` does not export it by name.
+pub const Weapon = @typeInfo(@FieldType(data.UnitProfile, "weapons")).pointer.child;
+
 /// Each table is indexed by its id.
 pub const Tables = struct {
     units: []const data.UnitProfile,

@@ -4,8 +4,7 @@ const std = @import("std");
 const data = @import("data");
 const ids = @import("ids.zig");
 
-/// `data` does not export it by name.
-const Weapon = @typeInfo(@FieldType(data.UnitProfile, "weapons")).pointer.child;
+const Weapon = @import("content.zig").Weapon;
 pub const WeaponKeyword = @typeInfo(@FieldType(Weapon, "keywords")).pointer.child;
 
 /// Hard limit: effects on one Unit. The same source replaces, so only a bug piles up this many.

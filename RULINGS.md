@@ -99,3 +99,90 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
 - R-044: Is a Charge target within 1" but not Engaged (terrain between, elevation) reached? → No:
   the Leading Model must be Engaged with every declared target. The ban on other enemies is by
   distance alone. (since v2026_12)
+- R-045: Which Model carries a Specialist upgrade? → Specialist upgrades go to the last Models, in
+  list order (the first upgrade to the last Model); Model 0 carries none unless it is the only one.
+  (since v2026_12)
+- R-046: How do BUFFs and DEBUFFs on one Characteristic combine? → The highest BUFF and the highest
+  DEBUFF both apply; flat modifiers from different named sources add; the same named source on one
+  Unit never stacks (the latest replaces). Speed floors at 0 and Target Numbers clamp to 2 to 6.
+  (since v2026_12)
+- R-047: A same-named effect is applied to a Unit again? → It replaces the earlier one, whoever made
+  it. (since v2026_12)
+- R-048: Which value does a debuff change on a split Speed? → The one in use. (since v2026_12)
+- R-049: When is a Charge distance computed? → After the Reaction Windows on the declared Charge:
+  Speed as it is then (floored at 0) plus the D6. (since v2026_12)
+- R-050: When does a Charge fail? → When a search of ends 0.25" apart, closest to the first target's
+  nominated Model first, finds no legal end within the distance. Otherwise the charger chooses any
+  legal end. (since v2026_12)
+- R-051: May the Charge search miss a legal end? → Yes, one narrower than its 0.25" grid. (since
+  v2026_12)
+- R-052: How is a Move or Run of 0" resolved? → A Move or Run whose Leading Model ends where it
+  started is a Hold. (since v2026_12)
+- R-053: When does an Activation end? → When the player ends it, or at once after the Action when no
+  Active Ability of the Unit or of the player's cards is usable and affordable. (since v2026_12)
+- R-054: When are the targets of an ability with several chosen? → All are named and checked before
+  anything resolves, unless a die roll comes between. (since v2026_12)
+- R-055: What do "counts as activated" and "remove its Activation Marker" do? → They set and clear
+  the Unit's marker for the current Phase; a cleared Unit may activate again this Phase;
+  once-per-Round uses stay used. (since v2026_12)
+- R-056: Admiral of the Infested: Line of Sight to which friendly Unit pick? → A pick is a target
+  (FAQ): Line of Sight from the ability's user, and the 8" from the enemy. (since v2026_12)
+- R-057: Must a Coordinated Strike spotter stay Non-Engaged? → No: it is checked only when the
+  ability is used. (since v2026_12)
+- R-058: What does Coordinated Strike's "acting model" decide? → The spotter is used for range, Line
+  of Sight, Long Range, Burst Fire, High Ground origin, Close Quarters and casualty visibility; the
+  tank's own Models are not. (since v2026_12)
+- R-059: Who activates first by default? → The holder of the First Player Marker. (since v2026_12)
+- R-060: When does a Ranged Attack of several Batches end? → When the player ends it or no unfired
+  weapon has a legal target. (since v2026_12)
+- R-061: In what order do simultaneous Start or End of Round effects resolve? → The First Player's
+  first; within a player they choose, by default Faction Card, Tactical Cards, then Units by id.
+  (since v2026_12)
+- R-062: What does a timeout do at an activation? → Pass. In the Combat Phase, which has no Pass,
+  the eligible Unit with the lowest id attacks with the defaults. (since v2026_12)
+- R-063: A Leading Model cannot Disengage? → A Disengage to an illegal end is refused. Only when no
+  legal end exists within Speed may the Unit Disengage in place, which fails and removes the Leading
+  Model. (since v2026_12)
+- R-064: Which Unit does a Model that could hit several hit in close combat? → The first it can in
+  the order the player names; by default the primary target first, then by id. (since v2026_12)
+- R-065: In what order are casualties removed by default? → The legal priority tier first; within it
+  the Model farthest from the nearest attacking Model, ties by highest index; Model 0 (the Shield)
+  last. (since v2026_12)
+- R-066: When is the defender asked to pick casualties? → Only when legal orders differ in which
+  Models die. (since v2026_12)
+- R-067: What happens to Damage left when the next Visible Model cannot die? → It stays on the
+  Damage Marker only if a Model the rule allows remains; otherwise it is discarded. (since v2026_12)
+- R-068: How are PRECISION and CRITICAL HIT split over close combat pools? → The primary target's
+  pool first, the rest to the next. (since v2026_12)
+- R-069: Must one Model meet every condition to contest a Mission Marker? → Yes: the same Model is
+  within 3", sees the marker and stands on its elevation level. (since v2026_12)
+- R-070: What elevation is a Mission Marker on? → That of the highest present platform or ramp under
+  its centre. (since v2026_12)
+- R-071: When is an Instant Win checked? → After every Victory Point change. (since v2026_12)
+- R-072: What are Divide and Conquer's quarters? → The battlefield split by its two centre lines.
+  (since v2026_12)
+- R-073: Artefact Hunt "may CLAIM": who decides, and when? → A Choice for each eligible Unit in
+  scoring, First Player first; by default it claims. (since v2026_12)
+- R-074: May a Mission Marker be on IMPASSABLE terrain? → No: a map that puts one there is refused.
+  (since v2026_12)
+- R-075: How is Supply Drop's random marker chosen? → Uniformly among Deactivated markers 1 to 4, as
+  a D6 rolled again until it names one. (since v2026_12)
+- R-076: How often may a player react outside an Activation? → Once per Phase. (since v2026_12)
+- R-077: Who must control the marker for Gather and Sabotage? → The acting player. (since v2026_12)
+- R-078: When is SHIELDED lost? → When the Unit's Total Damage in one resolution, after reductions,
+  exceeds Shield, or when Model 0 is removed. (since v2026_12)
+- R-079: When is a wipeout checked? → Only at the End of Game Check, in the Scoring Phase. (since
+  v2026_12)
+- R-080: Where does a Deploy path start when no waypoints are given? → The command names a point
+  touching the Entry Edge from outside, and the shortest path from it is used. (since v2026_12)
+- R-081: May Followers be placed by hand? → Yes: each position must be a legal end, Wholly Within 3"
+  and linked; with none named they are placed automatically (R-001). (since v2026_12)
+- R-082: May a Model fire several weapons in one Ranged Attack? → One that fired a weapon without
+  SIDEARM fires no other such weapon in that Action. (since v2026_12)
+- R-083: Which dice are removed from a Batch? → Before rolling, Long Range dice first; after
+  rolling, the ability's controller removes those that hurt the other side most (successes when the
+  defender removes). (since v2026_12)
+- R-084: Which Models' dice count against an Engaged target (Indomitable, PINPOINT)? → As for any
+  attack: Models within Range of a Visible target Model. (since v2026_12)
+- R-085: When does a Close Ranks move "end closer"? → When the edge distance from the Leading Model
+  to the nearest Model of the Units it engages gets smaller. (since v2026_12)

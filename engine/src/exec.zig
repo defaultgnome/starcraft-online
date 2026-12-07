@@ -1,0 +1,98 @@
+//! The working copy one `step` changes. Every change to the view is an event, applied with the
+//! same `apply` the browser runs, so both see the same game.
+
+const std = @import("std");
+const assert = std.debug.assert;
+const Allocator = std.mem.Allocator;
+const ids = @import("ids.zig");
+const dice = @import("dice.zig");
+const applying = @import("apply.zig");
+const Decision = @import("decision.zig").Decision;
+const Event = @import("event.zig").Event;
+const DicePurpose = @import("event.zig").DicePurpose;
+const GameView = @import("game_view.zig").GameView;
+const Resolution = @import("resolution.zig").Resolution;
+const State = @import("state.zig").State;
+
+/// Hard limit: no command resolves into this many events.
+const events_per_command_max = 4096;
+
+pub const Exec = struct {
+    /// Outlives the State: what a command adds to the State is allocated here.
+    arena: Allocator,
+    state: *State,
+    events: std.ArrayList(Event) = .empty,
+
+    pub const Error = Allocator.Error;
+
+    pub fn view(exec: *const Exec) *const GameView {
+        return &exec.state.public;
+    }
+
+    /// The server's own events always apply.
+    pub fn emit(exec: *Exec, event: Event) Error!void {
+        assert(exec.events.items.len < events_per_command_max);
+        applying.apply(exec.arena, &exec.state.public, event) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => unreachable,
+        };
+        try exec.events.append(exec.arena, event);
+    }
+
+    /// The returned faces live in `arena`.
+    pub fn rollD6(
+        exec: *Exec,
+        count: u8,
+        player: ?ids.PlayerId,
+        purpose: DicePurpose,
+        target_number: ?u4,
+    ) Error![]const Event.DieFace {
+        const faces = try exec.arena.alloc(Event.DieFace, count);
+        for (faces) |*face| face.* = exec.nextFace();
+        try exec.emit(.{ .dice_rolled = .{
+            .results = faces,
+            .player = player,
+            .purpose = purpose,
+            .target_number = target_number,
+        } });
+        return faces;
+    }
+
+    pub fn pushDecision(exec: *Exec, decision: Decision) Error!void {
+        try exec.emit(.{ .decision_pushed = decision });
+    }
+
+    pub fn popDecision(exec: *Exec) Error!void {
+        try exec.emit(.decision_resolved);
+    }
+
+    /// Push a Resolution before the Decision it waits for. It resumes once no Decision is left
+    /// above the stack as it is now: at once if none was pushed.
+    pub fn pushResolution(exec: *Exec, kind: Resolution.Kind) Error!void {
+        const held = exec.state.resolving;
+        assert(held.len < applying.decision_stack_depth_max);
+        const resolving = try exec.arena.alloc(Resolution, held.len + 1);
+        @memcpy(resolving[0..held.len], held);
+        resolving[held.len] = .{
+            .waits_on_depth = @intCast(exec.view().decisions.len + 1),
+            .kind = kind,
+        };
+        exec.state.resolving = resolving;
+    }
+
+    pub fn popResolution(exec: *Exec) Resolution {
+        const held = exec.state.resolving;
+        assert(held.len > 0);
+        exec.state.resolving = held[0 .. held.len - 1];
+        return held[held.len - 1];
+    }
+
+    fn nextFace(exec: *Exec) Event.DieFace {
+        const forced = exec.state.forced_dice;
+        if (forced.len == 0) return dice.rollD6(exec.state.prng.random());
+        assert(forced[0] >= 1);
+        assert(forced[0] <= 6);
+        exec.state.forced_dice = forced[1..];
+        return forced[0];
+    }
+};

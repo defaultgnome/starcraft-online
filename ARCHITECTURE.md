@@ -137,7 +137,7 @@ Pure Zig, no I/O, caller-provided allocator.
 
 ```
 newGame(setup, rules_version, seed) -> State
-step(state, command, rng) -> Result(events, Rejection)   // server only; validates, rolls dice
+step(state, player, command) -> events or Rejection      // server only; validates, rolls dice
 apply(state, event) -> State                              // server and browser; pure
 view(state, player) -> GameView                           // per-player redaction (§6.8)
 query.*(view, …)                                          // browser and server; read-only
@@ -154,7 +154,7 @@ lists.validate(list, rules_version, table_settings)
 
 ### 6.5 Dice
 
-- One PRNG per game, from Zig std with the algorithm named explicitly (e.g. `std.Random.Xoshiro256`), injected into `step`. Seed from `std.crypto.random`, stored with the game. PRNG state is part of the state and its hash.
+- One PRNG per game, from Zig std with the algorithm named explicitly (e.g. `std.Random.Xoshiro256`); `step` draws from `state.prng`, and no rng is passed in. Seed from `std.crypto.random`, stored with the game. PRNG state is part of the state, not of the view or its hash.
 - A golden test pins the first N results of our `rollD6()`. If a Zig upgrade breaks it, the old std code gets copied into the engine.
 - **The seed and PRNG state never leave the server** (`view()` strips them). No commit/reveal: players trust the server.
 

@@ -1,5 +1,5 @@
 //! The engine API (ARCHITECTURE §6.4). No I/O, no clock, no global RNG: the caller provides
-//! memory and randomness.
+//! memory and the seed.
 
 const std = @import("std");
 const assert = std.debug.assert;
@@ -7,10 +7,9 @@ const Allocator = std.mem.Allocator;
 const ids = @import("ids.zig");
 const Command = @import("command.zig").Command;
 const Decision = @import("decision.zig").Decision;
-const Event = @import("event.zig").Event;
 const GameView = @import("game_view.zig").GameView;
 const applying = @import("apply.zig");
-const Rejection = @import("rejection.zig").Rejection;
+const stepping = @import("step.zig");
 const RulesVersion = @import("rules_version.zig").RulesVersion;
 const Setup = @import("setup.zig").Setup;
 const State = @import("state.zig").State;
@@ -19,10 +18,8 @@ pub const apply = applying.apply;
 pub const ApplyError = applying.ApplyError;
 pub const decision_stack_depth_max = applying.decision_stack_depth_max;
 
-pub const StepResult = union(enum) {
-    accepted: []const Event,
-    rejected: Rejection,
-};
+pub const StepResult = stepping.StepResult;
+pub const step = stepping.step;
 
 /// The state borrows `setup`'s slices, so `setup` must outlive it. Memory the game grows into
 /// comes from `arena`.
@@ -51,24 +48,6 @@ pub fn newGame(arena: Allocator, setup: Setup, rules_version: RulesVersion, seed
     };
 }
 
-/// Server only: validates `command` from `player` and rolls any dice with `rng`. Event slices
-/// are allocated from `arena`.
-pub fn step(
-    arena: Allocator,
-    state: *const State,
-    player: ids.PlayerId,
-    command: Command,
-    rng: std.Random,
-) StepResult {
-    assert(player < ids.player_count);
-    _ = arena;
-    _ = command;
-    _ = rng;
-    const top = state.public.decisionTop() orelse return .{ .rejected = .no_decision_pending };
-    if (top.player() != player) return .{ .rejected = .not_your_decision };
-    return .{ .rejected = .not_implemented };
-}
-
 /// What `player` may see. Today the identity seam: nothing is redacted (ADR-0012). The view
 /// aliases the state's slices, so it is valid only until the state next changes.
 pub fn view(state: *const State, player: ids.PlayerId) GameView {
@@ -95,13 +74,12 @@ test "newGame starts round 1 with player 0 to activate" {
 test "step rejects the player who is not on top of the stack" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
-    const state = try newGame(arena.allocator(), test_setup, .current, 42);
-    var prng: std.Random.Xoshiro256 = .init(7);
+    var state = try newGame(arena.allocator(), test_setup, .current, 42);
     const command: Command = .{ .hold = .{ .unit = 1 } };
-    const wrong = step(arena.allocator(), &state, 1, command, prng.random());
-    try std.testing.expectEqual(Rejection.not_your_decision, wrong.rejected);
-    const right = step(arena.allocator(), &state, 0, command, prng.random());
-    try std.testing.expectEqual(Rejection.not_implemented, right.rejected);
+    const wrong = try step(arena.allocator(), &state, 1, command);
+    try std.testing.expectEqual(.not_your_decision, wrong.rejected);
+    const right = try step(arena.allocator(), &state, 0, command);
+    try std.testing.expectEqual(.not_implemented, right.rejected);
 }
 
 test "view aliases the state" {
