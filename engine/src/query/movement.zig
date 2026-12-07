@@ -5,8 +5,9 @@ const Allocator = std.mem.Allocator;
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const GameView = @import("../game_view.zig").GameView;
-const RulesVersion = @import("../rules_version.zig").RulesVersion;
+const Reader = @import("../abilities/reader.zig").Reader;
 const Unit = @import("../unit.zig").Unit;
+const characteristics = @import("../rules/characteristics.zig");
 const scene = @import("scene.zig");
 const limits = geometry.limits;
 const movement_rules = geometry.movement_rules;
@@ -61,7 +62,7 @@ pub const MoveCheck = struct {
 
 /// The Leading Model, ready to move.
 pub const Leader = struct {
-    rules_version: RulesVersion,
+    view: *const GameView,
     unit: *const Unit,
     start: Point,
     obstacles: geometry.obstacles.Obstacles,
@@ -117,22 +118,22 @@ pub fn leadingModel(
     };
     return .{
         .unit = unit,
-        .rules_version = view.rules_version,
+        .view = view,
         .start = body.circle.centre,
         .obstacles = try .build(arena, board, mover, &.{}),
     };
 }
 
-/// `asked`, or the card's Speed.
-pub fn distanceOf(version: RulesVersion, unit: *const Unit, asked: ?u32) Error!u32 {
+/// `asked`, or the Unit's Speed as it is now.
+pub fn distanceOf(arena: Allocator, leader: *const Leader, asked: ?u32) Error!u32 {
     if (asked) |distance| {
         if (distance > limits.distance_query_max) return error.DistanceTooLong;
         return distance;
     }
-    const profile = scene.profileOf(version, unit);
-    const alone = if (unit.models.len == 1) profile.speed_alone_inches else null;
-    const inches = alone orelse profile.speed_inches orelse return error.UnitCannotMove;
-    return @as(u32, inches) * units_per_inch;
+    const reader: Reader = .{ .view = leader.view, .arena = arena };
+    const inches = characteristics.speed(&reader, leader.unit.id) orelse
+        return error.UnitCannotMove;
+    return @min(@as(u32, inches) * units_per_inch, limits.distance_query_max);
 }
 
 fn ruleOf(move: Move) movement_rules.EndRule {
@@ -141,7 +142,7 @@ fn ruleOf(move: Move) movement_rules.EndRule {
 }
 
 fn judge(arena: Allocator, leader: *const Leader, move: Move) Error!MoveCheck {
-    const distance = try distanceOf(leader.rules_version, leader.unit, move.distance);
+    const distance = try distanceOf(arena, leader, move.distance);
     const obstacles = &leader.obstacles;
     if (!scene.onBattlefield(obstacles.board.battlefield, move.to)) {
         return error.OutsideBattlefield;
@@ -213,4 +214,38 @@ fn drawnPath(
         .ok => if (length > distance) .too_far else null,
     };
     return .{ .problem = problem, .path = points, .length = length };
+}
+
+test "a preview goes as far as the Unit's Speed is now" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    var units = [_]Unit{.{
+        .id = 1,
+        .owner = 0,
+        .profile = .marauder,
+        .deployed = true,
+        .models = &.{.{
+            .position = .{ .x = 500, .y = 500 },
+            .base = .{ .circle = .{ .radius = 63 } },
+            .damage = 0,
+        }},
+    }};
+    const view: GameView = .{
+        .rules_version = .current,
+        .round = 1,
+        .phase = .movement,
+        .map = .{ .width = 4400, .height = 3000, .terrain = &.{} },
+        .units = &units,
+        .decisions = &.{},
+    };
+    // 8 inches: past the lone Marauder's 7, within it with BUFF Speed (3).
+    const move: Move = .{ .unit = 1, .leader = 0, .to = .{ .x = 1300, .y = 500 } };
+    const short = try checkMove(arena.allocator(), &view, move);
+    try std.testing.expectEqual(.no_way, short.problem.?);
+    units[0].effects = &.{.{
+        .source = .stimpack,
+        .kind = .{ .buff = .{ .characteristic = .speed, .amount = 3 } },
+    }};
+    const buffed = try checkMove(arena.allocator(), &view, move);
+    try std.testing.expectEqual(null, buffed.problem);
 }

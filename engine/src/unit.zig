@@ -1,5 +1,6 @@
 //! A unit in play: which card it is, who owns it and where its models stand.
 
+const std = @import("std");
 const data = @import("data");
 const ids = @import("ids.zig");
 const geometry = @import("geometry.zig");
@@ -13,7 +14,7 @@ pub const Unit = struct {
     /// False while the unit waits in Reserves.
     deployed: bool,
     models: []const Model,
-    /// From the list, in list order.
+    /// Those still held, in list order: a Specialist upgrade leaves with its Model.
     upgrades: []const data.UpgradeId = &.{},
     /// The Damage Marker: damage the Unit carries (rules 8.7.4).
     damage: u16 = 0,
@@ -32,6 +33,15 @@ pub const Unit = struct {
     disengage_penalty: bool = false,
     /// The Mission Marker it has claimed.
     carrying_marker: ?u8 = null,
+    /// The Composition Option's Models. A Unit that never deployed has no `models` yet.
+    model_count_starting: u8 = 0,
+
+    /// The Models it has, or would deploy with; 0 once destroyed.
+    pub fn modelCount(unit: *const Unit) u8 {
+        if (unit.destroyed) return 0;
+        if (unit.models.len == 0 and !unit.deployed) return unit.model_count_starting;
+        return @intCast(@min(unit.models.len, std.math.maxInt(u8)));
+    }
 
     /// Deployed, not destroyed, and with at least one Model.
     pub fn onBattlefield(unit: *const Unit) bool {

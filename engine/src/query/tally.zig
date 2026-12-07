@@ -21,7 +21,7 @@ pub fn markerControl(arena: Allocator, view: *const GameView, marker: u8) Error!
     return scoring.markerControl(view, marker);
 }
 
-/// Null is unlimited. Always null today.
+/// Null is unlimited: the final Round, or a view with no Mission.
 pub fn availableSupply(arena: Allocator, view: *const GameView, player: ids.PlayerId) Error!?i32 {
     _ = try scene.load(arena, view);
     if (player >= ids.player_count) return error.PlayerOutOfRange;

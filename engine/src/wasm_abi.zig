@@ -401,7 +401,7 @@ pub const typescript_exports =
     \\  eligibleReactions(ptr: number, len: number): number;
     \\  /** JSON `MarkerControlInput` in, `WasmResult<Control>` out. `supply` is all zeros today. */
     \\  markerControl(ptr: number, len: number): number;
-    \\  /** JSON `AvailableSupplyInput` in, `WasmResult<number | null>` out. Always null today. */
+    \\  /** JSON `AvailableSupplyInput` in, `WasmResult<number | null>` out. Null is unlimited. */
     \\  availableSupply(ptr: number, len: number): number;
     \\  /** JSON `HashViewInput` in, `WasmResult<string>` out: 16 hex digits. */
     \\  hashView(ptr: number, len: number): number;

@@ -26,7 +26,8 @@ pub const UpgradeEffect = union(enum) {
     set_surge_tags: SetSurgeTags,
     set_surge_dice: SetSurgeDice,
     add_hit_points: u8,
-    /// The Unit's Supply Value becomes this, whatever its model count.
+    /// The Unit counts as this much against the Supply Pool, whatever its model count; its
+    /// Current Supply Value is unchanged.
     set_supply: u8,
 
     pub const ReplaceWeapon = struct {

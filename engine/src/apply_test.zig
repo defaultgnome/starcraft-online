@@ -14,6 +14,7 @@ const Effect = @import("effect.zig").Effect;
 const effects_per_unit_max = @import("effect.zig").effects_per_unit_max;
 const Token = @import("token.zig").Token;
 const tokens_max = @import("token.zig").tokens_max;
+const UpgradeId = @import("data").UpgradeId;
 
 const model: Model = .{
     .position = .{ .x = 100, .y = 100 },
@@ -172,6 +173,22 @@ test "model_removed takes the Model, and the last one destroys the Unit" {
     try testing.expect(table.unit(1).destroyed);
     const again: Event = .{ .model_removed = .{ .unit = 1, .model = 0 } };
     try table.refuses(error.ModelOutOfRange, again);
+}
+
+test "a Specialist upgrade is lost with the Model that carries it" {
+    var table: Table = .init();
+    defer table.deinit();
+    var marines = start.units[0];
+    marines.models = &.{ model, model, model, model };
+    marines.upgrades = &.{ .agg_12, .bayonet, .rocket_launcher };
+    try table.run(.{ .unit_deployed = marines });
+    // Neither carrier: both stay, on the last two Models.
+    try table.run(.{ .model_removed = .{ .unit = 1, .model = 0 } });
+    try testing.expectEqualSlices(UpgradeId, marines.upgrades, table.unit(1).upgrades);
+    // The Rocket Launcher's carrier, one before the AGG-12's.
+    try table.run(.{ .model_removed = .{ .unit = 1, .model = 1 } });
+    const left: []const UpgradeId = &.{ .agg_12, .bayonet };
+    try testing.expectEqualSlices(UpgradeId, left, table.unit(1).upgrades);
 }
 
 test "unit_deployed upserts in id order and counts down hidden Reserves" {

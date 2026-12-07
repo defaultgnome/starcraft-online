@@ -6,6 +6,7 @@ const Allocator = std.mem.Allocator;
 const data = @import("data");
 const RulesVersion = @import("../rules_version.zig").RulesVersion;
 const content = @import("../content.zig");
+const characteristics = @import("../rules/characteristics.zig");
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const Battlefield = @import("../battlefield.zig").Battlefield;
@@ -23,9 +24,6 @@ pub const Error = Allocator.Error || error{
     UnknownUnit,
     UnitNotOnBattlefield,
 };
-
-/// Rules: the Size of a Unit with the SIEGE MODE Status (Mode Transformation).
-const siege_mode_size = 3;
 
 /// Every Model on the battlefield and the terrain still on it. The view must outlive the result.
 pub fn load(arena: Allocator, view: *const GameView) Error!*const geometry.Board {
@@ -76,18 +74,10 @@ pub fn bodyOf(version: RulesVersion, unit: *const Unit, model: ids.ModelIndex) g
             .centre = unit.models[model].position,
             .radius = unit.models[model].base.circle.radius,
         },
-        .size = sizeOf(profile, unit),
+        .size = characteristics.sizeOf(version, unit),
         .flying = isFlying(profile),
         .burrowed = unit.statuses.burrowed,
     };
-}
-
-/// The printed Size as the Unit's Statuses change it.
-fn sizeOf(profile: *const data.UnitProfile, unit: *const Unit) u8 {
-    if (unit.statuses.burrowed) return 0;
-    if (unit.statuses.siege_mode) return siege_mode_size;
-    // Only a Flying card has no Size.
-    return profile.size orelse 0;
 }
 
 fn appendBodies(

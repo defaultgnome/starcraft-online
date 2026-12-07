@@ -10,6 +10,7 @@ const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const rules_version = @import("../rules_version.zig");
 const scene = @import("../query/scene.zig");
+const supply = @import("../rules/supply.zig");
 const unit_file = @import("../unit.zig");
 const Event = @import("../event.zig").Event;
 const GameView = @import("../game_view.zig").GameView;
@@ -134,21 +135,16 @@ pub const Reader = struct {
         return null;
     }
 
-    /// The card's bracket for the Models left.
     pub fn currentSupply(reader: *const Reader, id: ids.UnitId) u8 {
-        const model_count = reader.unit(id).models.len;
-        var supply: u8 = 0;
-        for (reader.profile(id).supply) |bracket| {
-            if (model_count >= bracket.models_min) supply = bracket.supply;
-        }
-        return supply;
+        return supply.currentSupply(reader, id);
     }
 
     pub fn activatedThisPhase(reader: *const Reader, id: ids.UnitId) bool {
         return reader.unit(id).activated_in == reader.view.phase;
     }
 
-    fn loadBoard(reader: *const Reader) *const geometry.Board {
+    /// The view as a Board, built anew in the arena.
+    pub fn loadBoard(reader: *const Reader) *const geometry.Board {
         return scene.load(reader.arena, reader.view) catch |failure| switch (failure) {
             error.OutOfMemory => @panic("reader: out of memory"),
             else => @panic("reader: the view does not load as a board"),

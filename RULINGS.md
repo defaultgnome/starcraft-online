@@ -186,3 +186,7 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   attack: Models within Range of a Visible target Model. (since v2026_12)
 - R-085: When does a Close Ranks move "end closer"? → When the edge distance from the Leading Model
   to the nearest Model of the Units it engages gets smaller. (since v2026_12)
+- R-086: Does a Supply Value that counts as 0 "when calculating the Supply Pool" (Advanced
+  Medic Facilities) also count as 0 to deploy that Unit? → Yes: it takes 0 from the Pool, both
+  to deploy and on the battlefield; its Current Supply Value is unchanged elsewhere. (since
+  v2026_12)
