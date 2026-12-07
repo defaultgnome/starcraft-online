@@ -5,6 +5,7 @@ const query = @import("query.zig");
 const ids = @import("ids.zig");
 
 pub const geometry = @import("geometry.zig");
+pub const lists = @import("lists.zig");
 pub const wasm_abi = @import("wasm_abi.zig");
 pub const abilities = @import("abilities.zig");
 
@@ -44,6 +45,7 @@ test {
     _ = @import("game.zig");
     _ = @import("game_view.zig");
     _ = @import("geometry.zig");
+    _ = @import("lists.zig");
     _ = @import("query.zig");
     _ = @import("rejection.zig");
     _ = @import("rules_version.zig");

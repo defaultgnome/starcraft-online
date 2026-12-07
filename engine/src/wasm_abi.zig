@@ -8,6 +8,8 @@ const Allocator = std.mem.Allocator;
 const ids = @import("ids.zig");
 const game = @import("game.zig");
 const query = @import("query.zig");
+const lists = @import("lists.zig");
+const RulesVersion = @import("rules_version.zig").RulesVersion;
 const ActionKind = @import("action.zig").ActionKind;
 const Event = @import("event.zig").Event;
 const GameView = @import("game_view.zig").GameView;
@@ -29,6 +31,12 @@ pub const LegalActionsInput = struct {
     unit: ids.UnitId,
 };
 
+pub const ValidateListInput = struct {
+    list: lists.List,
+    rules_version: RulesVersion,
+    table_settings: lists.TableSettings,
+};
+
 pub fn WasmResult(comptime T: type) type {
     return union(enum) {
         ok: T,
@@ -44,6 +52,18 @@ pub fn applyJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
 /// Result buffer for `LegalActionsInput` JSON; the caller frees it with `gpa`.
 pub fn legalActionsJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
     return call(gpa, LegalActionsInput, []const ActionKind, legalActionsInput, input_json);
+}
+
+/// Result buffer for `ValidateListInput` JSON; the caller frees it with `gpa`.
+pub fn validateListJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
+    return call(gpa, ValidateListInput, lists.ListReport, validateListInput, input_json);
+}
+
+fn validateListInput(
+    arena: Allocator,
+    input: ValidateListInput,
+) game.ApplyError!lists.ListReport {
+    return lists.validate(arena, input.list, input.rules_version, input.table_settings);
 }
 
 fn applyInput(arena: Allocator, input: ApplyInput) game.ApplyError!GameView {
@@ -117,6 +137,8 @@ pub const typescript_exports =
     \\  apply(ptr: number, len: number): number;
     \\  /** JSON `LegalActionsInput` in, `WasmResult<ActionKind[]>` out. */
     \\  legalActions(ptr: number, len: number): number;
+    \\  /** JSON `ValidateListInput` in, `WasmResult<ListReport>` out. */
+    \\  validateList(ptr: number, len: number): number;
     \\}
     \\
 ;
@@ -168,6 +190,22 @@ test "legalActionsJson accepts input up to input_len_max bytes" {
     const over_limit = try legalActionsJson(gpa, input);
     defer gpa.free(over_limit);
     try expectResult("{\"failure\":\"Input is larger than the engine accepts.\"}", over_limit);
+}
+
+test "validateListJson reports on a list, and fails on an unknown card" {
+    const gpa = std.testing.allocator;
+    const input =
+        \\{"list":{"faction_card":"terran_armed_forces",
+        \\"units":[{"profile":"marine","models":6}]},
+        \\"rules_version":"v2026_12","table_settings":{"engagement_scale":"standard"}}
+    ;
+    const legal = try validateListJson(gpa, input);
+    defer gpa.free(legal);
+    const prefix = "{\"ok\":{\"violations\":[],\"minerals_spent\":170,";
+    try std.testing.expect(std.mem.startsWith(u8, legal[result_header_len..], prefix));
+    const unknown = try validateListJson(gpa, "{\"list\":{\"faction_card\":\"xel_naga\"}}");
+    defer gpa.free(unknown);
+    try expectResult("{\"failure\":\"InvalidEnumTag\"}", unknown);
 }
 
 test "EngineExports lists exactly the export fns of wasm.zig" {

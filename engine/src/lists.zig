@@ -1,0 +1,962 @@
+//! Army List legality (rules 9.1): the server and the web list builder ask the same question.
+//! Every broken rule is reported, so the builder can show them all.
+
+const std = @import("std");
+const assert = std.debug.assert;
+const Allocator = std.mem.Allocator;
+const data = @import("data");
+const RulesVersion = @import("rules_version.zig").RulesVersion;
+
+const Upgrade = std.meta.Elem(@FieldType(data.UnitProfile, "upgrades"));
+
+/// Soft limit: Units in a list (2000 Minerals buys about 20).
+const list_units_max = 40;
+/// Soft limit: Tactical Cards in a list.
+const list_tactical_cards_max = 24;
+/// Soft limit: upgrades on one Unit (most Unit Cards list 3 to 6).
+const unit_upgrades_max = 16;
+
+/// Hard limit: violations one report can hold. Per list: the three sizes and `no_units`, three
+/// Creep Card rules, each Army Slot, Minerals and Vespene Gas. Per card: three rules. Per unit:
+/// six rules, and three for each of its upgrades.
+const violations_count_max = 3 + 3 + std.enums.values(data.ArmySlot).len + 2 +
+    list_tactical_cards_max * 3 + list_units_max * (6 + unit_upgrades_max * 3);
+
+/// A player's Army List as the builder edits it and the server stores it. The name, owner and
+/// Engagement Scale the list was built for stay in the server's row. LR-10: the Mission and
+/// Deployment Cards a player brings to the Draft are not part of it.
+pub const List = struct {
+    faction_card: data.FactionCardId,
+    /// Repeats allowed unless the card is Unique.
+    tactical_cards: []const data.TacticalCardId = &.{},
+    /// Required for a Faction Card with the Zerg Creep ability; otherwise null.
+    creep_card: ?data.CreepCardId = null,
+    units: []const ListUnit = &.{},
+};
+
+pub const ListUnit = struct {
+    profile: data.UnitProfileId,
+    /// Model count of the chosen Composition Option (not its index: stable across versions).
+    models: u8,
+    /// Each a different entry on this Unit's card. Order is kept.
+    upgrades: []const data.UpgradeId = &.{},
+};
+
+/// What a list is checked against.
+pub const TableSettings = struct {
+    engagement_scale: data.EngagementScale,
+    /// Custom points limit. Null: the scale's Mineral limit.
+    minerals_max: ?u16 = null,
+};
+
+pub const ListReport = struct {
+    /// Empty means legal. Ordered by `ListRule`, then by position in the list.
+    violations: []const ListViolation,
+    minerals_spent: u32,
+    minerals_max: u32,
+    gas_spent: u32,
+    gas_max: u32,
+    /// Army Slots filled by units, and opened by the Faction Card plus Tactical Cards.
+    slots_used: ArmySlotCounts,
+    slots_open: ArmySlotCounts,
+    /// One per `List.units`, same order.
+    units: []const ListUnitLine,
+};
+
+/// Mineral cost (option plus upgrades) and Army Slots taken; both 0 when the unit's
+/// composition is invalid.
+pub const ListUnitLine = struct { minerals: u32, slots: u8 };
+
+/// `data.ArmySlots` holds u8; sums over many repeated cards pass 255.
+pub const ArmySlotCounts = struct {
+    core: u16 = 0,
+    elite: u16 = 0,
+    support: u16 = 0,
+    air: u16 = 0,
+    hero: u16 = 0,
+};
+
+pub const ListViolation = struct {
+    rule: ListRule,
+    /// What the UI highlights.
+    at: ListLocation = .list,
+    /// "value / limit" for rules that count something; both 0 otherwise.
+    value: u32 = 0,
+    limit: u32 = 0,
+};
+
+pub const ListLocation = union(enum) {
+    list,
+    faction_card,
+    creep_card,
+    /// Index into `List.tactical_cards`.
+    tactical_card: u16,
+    /// Index into `List.units`.
+    unit: u16,
+    upgrade: UpgradeAt,
+    slot: data.ArmySlot,
+
+    /// Indexes into the list.
+    pub const UpgradeAt = struct { unit: u16, upgrade: u16 };
+};
+
+/// Declared in check order, which is the order of violations in a report.
+pub const ListRule = enum {
+    too_many_units,
+    too_many_tactical_cards,
+    no_units,
+    tactical_card_wrong_faction,
+    tactical_card_needs_faction_card,
+    tactical_card_unique_repeated,
+    creep_card_missing,
+    creep_card_not_allowed,
+    creep_card_needs_faction_card,
+    unit_wrong_faction,
+    unit_needs_faction_card,
+    unit_unique_repeated,
+    unit_exclusive,
+    composition_invalid,
+    too_many_upgrades,
+    upgrade_not_on_card,
+    upgrade_repeated,
+    specialists_exceed_models,
+    upgrades_replace_same_weapon,
+    slots_exceeded,
+    minerals_exceeded,
+    gas_exceeded,
+
+    pub fn message(rule: ListRule) []const u8 {
+        return switch (rule) {
+            .too_many_units => "The list has more Units than the limit.",
+            .too_many_tactical_cards => "The list has more Tactical Cards than the limit.",
+            .no_units => "The list needs at least one Unit.",
+            .tactical_card_wrong_faction => "This Tactical Card belongs to another Faction.",
+            .tactical_card_needs_faction_card => "This Tactical Card needs a different " ++
+                "Faction Card.",
+            .tactical_card_unique_repeated => "Only one copy of this Unique Tactical " ++
+                "Card is allowed.",
+            .creep_card_missing => "This Faction Card needs a Creep Card.",
+            .creep_card_not_allowed => "This Faction Card cannot take a Creep Card.",
+            .creep_card_needs_faction_card => "This Creep Card needs a different Faction Card.",
+            .unit_wrong_faction => "This Unit belongs to another Faction.",
+            .unit_needs_faction_card => "This Unit needs a different Faction Card.",
+            .unit_unique_repeated => "Only one of this Unique Unit is allowed.",
+            .unit_exclusive => "This Unit cannot be in the same army as another Unit in the list.",
+            .composition_invalid => "This Unit cannot be fielded with that many models.",
+            .too_many_upgrades => "This Unit has more upgrades than the limit.",
+            .upgrade_not_on_card => "This upgrade is not on the Unit Card.",
+            .upgrade_repeated => "This Unit already has this upgrade.",
+            .specialists_exceed_models => "Each Specialist upgrade needs its own model.",
+            .upgrades_replace_same_weapon => "Another upgrade already replaces this weapon.",
+            .slots_exceeded => "Units fill more Army Slots than the cards open.",
+            .minerals_exceeded => "Units and upgrades cost more Minerals than the limit.",
+            .gas_exceeded => "Cards cost more Vespene Gas than the limit.",
+        };
+    }
+};
+
+/// The report lives in `arena`.
+pub fn validate(
+    arena: Allocator,
+    list: List,
+    rules_version: RulesVersion,
+    table_settings: TableSettings,
+) Allocator.Error!ListReport {
+    return validateContent(arena, contentFor(rules_version), list, table_settings);
+}
+
+/// The tables a list is checked against; tests pass small ones.
+const Content = struct {
+    units: []const data.UnitProfile,
+    faction_cards: []const data.FactionCard,
+    tactical_cards: []const data.TacticalCard,
+    creep_cards: []const data.CreepCard,
+};
+
+/// LR-1: the data's costs are the rules version's costs. LR-14: every Wave is allowed.
+fn contentFor(rules_version: RulesVersion) Content {
+    return switch (rules_version) {
+        .v2026_12 => .{
+            .units = &data.units,
+            .faction_cards = &data.faction_cards,
+            .tactical_cards = &data.tactical_cards,
+            .creep_cards = &data.creep_cards,
+        },
+    };
+}
+
+/// Rules 9.1. Not checked because the types allow nothing else: one Faction Card (5.4), at most
+/// one Creep Card, and no Grand Offensive. Summoned Units (9.1.9) have no card in the data.
+fn validateContent(
+    arena: Allocator,
+    content: Content,
+    list: List,
+    table_settings: TableSettings,
+) Allocator.Error!ListReport {
+    var check: Check = .{
+        .content = content,
+        .faction_card = find(content.faction_cards, list.faction_card),
+        .creep_card = list.creep_card,
+        .tactical_cards = list.tactical_cards[0..@min(
+            list.tactical_cards.len,
+            list_tactical_cards_max,
+        )],
+        .units = list.units[0..@min(list.units.len, list_units_max)],
+        .violations = try .initCapacity(arena, violations_count_max),
+    };
+    const lines = try arena.alloc(ListUnitLine, list.units.len);
+    @memset(lines, .{ .minerals = 0, .slots = 0 });
+
+    check.size(list);
+    check.tacticalCards();
+    check.creepCard();
+    var minerals_spent: u32 = 0;
+    var slots_used: ArmySlotCounts = .{};
+    for (check.units, lines[0..check.units.len], 0..) |unit, *line, index| {
+        const profile = find(content.units, unit.profile);
+        check.unit(profile, @intCast(index));
+        check.upgrades(profile, @intCast(index));
+        line.* = unitLine(profile, unit);
+        minerals_spent += line.minerals;
+        addSlots(&slots_used, profile.slot, line.slots);
+    }
+    const slots_open = slotsOpen(content, check.faction_card, check.tactical_cards);
+    const minerals_max: u32 = table_settings.minerals_max orelse
+        data.engagement_scale.mineralsMax(table_settings.engagement_scale);
+    // LR-9
+    const gas_max = minerals_max * data.engagement_scale.gas_percent / 100;
+    const gas_spent = gasSpent(content, check.tactical_cards, list.creep_card);
+    check.slots(slots_used, slots_open);
+    check.limit(.minerals_exceeded, .list, minerals_spent, minerals_max);
+    check.limit(.gas_exceeded, .list, gas_spent, gas_max);
+
+    assert(lines.len == list.units.len);
+    // Stable, so violations of one rule stay in list order.
+    std.sort.block(ListViolation, check.violations.items, {}, ruleBefore);
+    return .{
+        .violations = check.violations.items,
+        .minerals_spent = minerals_spent,
+        .minerals_max = minerals_max,
+        .gas_spent = gas_spent,
+        .gas_max = gas_max,
+        .slots_used = slots_used,
+        .slots_open = slots_open,
+        .units = lines,
+    };
+}
+
+fn ruleBefore(_: void, a: ListViolation, b: ListViolation) bool {
+    return @backingInt(a.rule) < @backingInt(b.rule);
+}
+
+/// The list being checked, cut to the soft limits, and what is wrong with it so far.
+const Check = struct {
+    content: Content,
+    faction_card: *const data.FactionCard,
+    creep_card: ?data.CreepCardId,
+    tactical_cards: []const data.TacticalCardId,
+    units: []const ListUnit,
+    violations: std.ArrayList(ListViolation),
+
+    fn add(check: *Check, violation: ListViolation) void {
+        check.violations.appendAssumeCapacity(violation);
+    }
+
+    fn report(check: *Check, rule: ListRule, at: ListLocation) void {
+        check.add(.{ .rule = rule, .at = at });
+    }
+
+    /// Reports `rule` when `value` is over `value_max`.
+    fn limit(
+        check: *Check,
+        rule: ListRule,
+        at: ListLocation,
+        value: usize,
+        value_max: u32,
+    ) void {
+        if (value <= value_max) return;
+        check.add(.{ .rule = rule, .at = at, .value = @intCast(value), .limit = value_max });
+    }
+
+    fn size(check: *Check, list: List) void {
+        check.limit(.too_many_units, .list, list.units.len, list_units_max);
+        const cards_count = list.tactical_cards.len;
+        check.limit(.too_many_tactical_cards, .list, cards_count, list_tactical_cards_max);
+        // LR-8
+        if (list.units.len == 0) check.report(.no_units, .list);
+    }
+
+    fn tacticalCards(check: *Check) void {
+        for (check.tactical_cards, 0..) |id, index| {
+            const card = find(check.content.tactical_cards, id);
+            const at: ListLocation = .{ .tactical_card = @intCast(index) };
+            if (card.faction != check.faction_card.faction) {
+                check.report(.tactical_card_wrong_faction, at);
+            }
+            if (!check.allows(card.faction_card_required)) {
+                check.report(.tactical_card_needs_faction_card, at);
+            }
+            // LR-12
+            const earlier = check.tactical_cards[0..index];
+            if (card.unique and std.mem.indexOfScalar(data.TacticalCardId, earlier, id) != null) {
+                check.report(.tactical_card_unique_repeated, at);
+            }
+        }
+    }
+
+    fn allows(check: *const Check, required: ?data.FactionCardId) bool {
+        const id = required orelse return true;
+        return id == check.faction_card.id;
+    }
+
+    fn creepCard(check: *Check) void {
+        // LR-11: the card's ability asks for a Creep Card, not its Faction.
+        const wanted = for (check.faction_card.abilities) |ability| {
+            if (ability.id == .zerg_creep) break true;
+        } else false;
+        const id = check.creep_card orelse {
+            if (wanted) check.report(.creep_card_missing, .creep_card);
+            return;
+        };
+        if (!wanted) check.report(.creep_card_not_allowed, .creep_card);
+        const card = find(check.content.creep_cards, id);
+        if (!check.allows(card.faction_card_required)) {
+            check.report(.creep_card_needs_faction_card, .creep_card);
+        }
+    }
+
+    /// LR-13: a unit failing these still counts toward Army Slots and Minerals.
+    fn unit(check: *Check, profile: *const data.UnitProfile, index: u16) void {
+        const at: ListLocation = .{ .unit = index };
+        if (profile.faction != check.faction_card.faction) check.report(.unit_wrong_faction, at);
+        if (!check.allows(profile.faction_card_required)) {
+            check.report(.unit_needs_faction_card, at);
+        }
+        var repeated = false;
+        var excluded = false;
+        for (check.units[0..index]) |earlier| {
+            if (earlier.profile == profile.id) repeated = true;
+            // LR-3: either card may name the other.
+            const other = find(check.content.units, earlier.profile);
+            if (profile.exclusive_with == other.id) excluded = true;
+            if (other.exclusive_with == profile.id) excluded = true;
+        }
+        // LR-2
+        if (profile.unique and repeated) check.report(.unit_unique_repeated, at);
+        if (excluded) check.report(.unit_exclusive, at);
+        const models = check.units[index].models;
+        if (compositionIndex(profile, models) == null) {
+            check.add(.{ .rule = .composition_invalid, .at = at, .value = models });
+        }
+    }
+
+    fn upgrades(check: *Check, profile: *const data.UnitProfile, unit_index: u16) void {
+        const listed = check.units[unit_index];
+        const at_unit: ListLocation = .{ .unit = unit_index };
+        check.limit(.too_many_upgrades, at_unit, listed.upgrades.len, unit_upgrades_max);
+        const checked = listed.upgrades[0..@min(listed.upgrades.len, unit_upgrades_max)];
+        var specialists_count: u32 = 0;
+        var specialist_over: ?ListLocation = null;
+        for (checked, 0..) |id, index| {
+            const at: ListLocation = .{
+                .upgrade = .{ .unit = unit_index, .upgrade = @intCast(index) },
+            };
+            const upgrade = findUpgrade(profile, id) orelse {
+                check.report(.upgrade_not_on_card, at);
+                continue;
+            };
+            const earlier = checked[0..index];
+            if (std.mem.indexOfScalar(data.UpgradeId, earlier, id) != null) {
+                check.report(.upgrade_repeated, at);
+                continue;
+            }
+            if (upgrade.specialist) {
+                specialists_count += 1;
+                if (specialists_count == @as(u32, listed.models) + 1) specialist_over = at;
+            }
+            if (replacesTakenWeapon(profile, upgrade, earlier)) {
+                check.report(.upgrades_replace_same_weapon, at);
+            }
+        }
+        if (specialist_over) |at| {
+            check.limit(.specialists_exceed_models, at, specialists_count, listed.models);
+        }
+    }
+
+    fn slots(check: *Check, used: ArmySlotCounts, open: ArmySlotCounts) void {
+        for (std.enums.values(data.ArmySlot)) |slot| {
+            const at: ListLocation = .{ .slot = slot };
+            check.limit(.slots_exceeded, at, slotCount(used, slot), slotCount(open, slot));
+        }
+    }
+};
+
+/// LR-4, LR-5: an upgrade without SPECIALIST takes the weapon from every model, so no other
+/// upgrade can replace it. Specialist upgrades may share one: each goes on its own model.
+fn replacesTakenWeapon(
+    profile: *const data.UnitProfile,
+    upgrade: *const Upgrade,
+    earlier: []const data.UpgradeId,
+) bool {
+    for (upgrade.effects) |effect| {
+        if (effect != .replace_weapon) continue;
+        for (earlier) |id| {
+            const other = findUpgrade(profile, id) orelse continue;
+            if (upgrade.specialist and other.specialist) continue;
+            if (replaces(other, effect.replace_weapon.replaced)) return true;
+        }
+    }
+    return false;
+}
+
+fn replaces(upgrade: *const Upgrade, weapon_name: []const u8) bool {
+    for (upgrade.effects) |effect| {
+        if (effect != .replace_weapon) continue;
+        if (std.mem.eql(u8, effect.replace_weapon.replaced, weapon_name)) return true;
+    }
+    return false;
+}
+
+/// Every id of the rules version has a card: `data` checks it at compile time.
+fn find(table: anytype, id: anytype) *const std.meta.Elem(@TypeOf(table)) {
+    for (table) |*entry| {
+        if (entry.id == id) return entry;
+    }
+    unreachable;
+}
+
+fn unitLine(profile: *const data.UnitProfile, unit: ListUnit) ListUnitLine {
+    const option = compositionIndex(profile, unit.models) orelse
+        return .{ .minerals = 0, .slots = 0 };
+    var minerals: u32 = profile.composition[option].cost_minerals;
+    const checked = unit.upgrades[0..@min(unit.upgrades.len, unit_upgrades_max)];
+    for (checked, 0..) |id, index| {
+        if (std.mem.indexOfScalar(data.UpgradeId, checked[0..index], id) != null) continue;
+        const upgrade = findUpgrade(profile, id) orelse continue;
+        assert(upgrade.cost_minerals.len == profile.composition.len);
+        minerals += upgrade.cost_minerals[option];
+    }
+    return .{ .minerals = minerals, .slots = startingSupply(profile, unit.models) };
+}
+
+fn compositionIndex(profile: *const data.UnitProfile, models: u8) ?usize {
+    for (profile.composition, 0..) |option, index| {
+        if (option.models == models) return index;
+    }
+    return null;
+}
+
+fn findUpgrade(profile: *const data.UnitProfile, id: data.UpgradeId) ?*const Upgrade {
+    for (profile.upgrades) |*upgrade| {
+        if (upgrade.id == id) return upgrade;
+    }
+    return null;
+}
+
+/// Rules 9.1.6: a Unit takes as many Army Slots as its Supply Value at its starting models.
+/// LR-6: upgrades that change Supply do not count here. LR-7: Supply 0 takes no slot.
+fn startingSupply(profile: *const data.UnitProfile, models: u8) u8 {
+    var supply: u8 = 0;
+    for (profile.supply) |bracket| {
+        if (bracket.models_min <= models) supply = bracket.supply;
+    }
+    return supply;
+}
+
+fn addSlots(counts: *ArmySlotCounts, slot: data.ArmySlot, amount: u16) void {
+    switch (slot) {
+        inline else => |tag| @field(counts, @tagName(tag)) += amount,
+    }
+}
+
+fn slotCount(counts: ArmySlotCounts, slot: data.ArmySlot) u16 {
+    return switch (slot) {
+        inline else => |tag| @field(counts, @tagName(tag)),
+    };
+}
+
+fn slotsOpen(
+    content: Content,
+    faction_card: *const data.FactionCard,
+    tactical_cards: []const data.TacticalCardId,
+) ArmySlotCounts {
+    var open: ArmySlotCounts = .{};
+    inline for (@typeInfo(ArmySlotCounts).@"struct".field_names) |name| {
+        @field(open, name) = @field(faction_card.slots, name);
+        for (tactical_cards) |id| {
+            @field(open, name) += @field(find(content.tactical_cards, id).slots, name);
+        }
+    }
+    return open;
+}
+
+fn gasSpent(
+    content: Content,
+    tactical_cards: []const data.TacticalCardId,
+    creep_card: ?data.CreepCardId,
+) u32 {
+    var gas: u32 = 0;
+    for (tactical_cards) |id| gas += find(content.tactical_cards, id).cost_gas;
+    if (creep_card) |id| gas += find(content.creep_cards, id).cost_gas;
+    return gas;
+}
+
+const testing = std.testing;
+const standard: TableSettings = .{ .engagement_scale = .standard };
+
+fn testReport(arena: Allocator, list: List) !ListReport {
+    return validate(arena, list, .current, standard);
+}
+
+test "rulebook 9.1 Army Building Example is legal" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const report = try testReport(arena.allocator(), .{
+        .faction_card = .raynors_raiders,
+        .tactical_cards = &.{
+            .barracks,        .barracks_proxy, .factory,
+            .orbital_command, .academy,        .engineering_bay,
+        },
+        .units = &.{
+            .{ .profile = .marine, .models = 9 },
+            .{ .profile = .marine, .models = 9 },
+            .{ .profile = .marine, .models = 6 },
+            .{ .profile = .marauder, .models = 4 },
+            .{ .profile = .marauder, .models = 2 },
+            .{ .profile = .jim_raynor, .models = 1 },
+            .{ .profile = .medic, .models = 3 },
+            .{ .profile = .medic, .models = 3 },
+            .{ .profile = .goliath, .models = 1 },
+        },
+    });
+    try testing.expectEqualSlices(ListViolation, &.{}, report.violations);
+    try testing.expectEqual(195, report.gas_spent);
+    try testing.expectEqual(200, report.gas_max);
+    try testing.expectEqual(1760, report.minerals_spent);
+    try testing.expectEqual(2000, report.minerals_max);
+    try testing.expectEqual(ArmySlotCounts{
+        .core = 8,
+        .elite = 2,
+        .support = 3,
+        .air = 1,
+        .hero = 1,
+    }, report.slots_open);
+    try testing.expectEqual(ArmySlotCounts{
+        .core = 8,
+        .elite = 2,
+        .support = 2,
+        .hero = 1,
+    }, report.slots_used);
+}
+
+/// Violations of a list checked with `settings`, compared exactly and in order.
+fn expectViolations(
+    expected: []const ListViolation,
+    list: List,
+    settings: TableSettings,
+) !void {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const report = try validate(arena.allocator(), list, .current, settings);
+    try testing.expectEqualDeep(expected, report.violations);
+}
+
+fn expectLegal(list: List) !void {
+    try expectViolations(&.{}, list, standard);
+}
+
+fn atUnit(rule: ListRule, unit: u16) ListViolation {
+    return .{ .rule = rule, .at = .{ .unit = unit } };
+}
+
+fn atCard(rule: ListRule, card: u16) ListViolation {
+    return .{ .rule = rule, .at = .{ .tactical_card = card } };
+}
+
+fn atCreep(rule: ListRule) ListViolation {
+    return .{ .rule = rule, .at = .creep_card };
+}
+
+fn atUpgrade(rule: ListRule, unit: u16, upgrade: u16) ListViolation {
+    return .{ .rule = rule, .at = .{ .upgrade = .{ .unit = unit, .upgrade = upgrade } } };
+}
+
+fn slotsExceeded(slot: data.ArmySlot, value: u32, limit: u32) ListViolation {
+    return .{ .rule = .slots_exceeded, .at = .{ .slot = slot }, .value = value, .limit = limit };
+}
+
+const marines: []const ListUnit = &.{.{ .profile = .marine, .models = 6 }};
+const zerglings: []const ListUnit = &.{.{ .profile = .zergling, .models = 12 }};
+
+test "rulebook 9.1.2 example: Faction Card requirement" {
+    var list: List = .{
+        .faction_card = .zerg_swarm,
+        .creep_card = .accelerating_creep,
+        .units = &.{.{ .profile = .kerrigan_swarm_raptor, .models = 6 }},
+    };
+    try expectViolations(&.{atUnit(.unit_needs_faction_card, 0)}, list, standard);
+    list.units = zerglings;
+    try expectLegal(list);
+}
+
+test "rulebook 9.1.6 example: Army Slots by starting Supply Value" {
+    var list: List = .{
+        .faction_card = .kerrigans_swarm,
+        .creep_card = .accelerating_creep,
+        .units = &.{.{ .profile = .hydralisk, .models = 2 }},
+    };
+    try expectLegal(list);
+    list.units = &.{.{ .profile = .hydralisk, .models = 4 }};
+    try expectViolations(&.{slotsExceeded(.elite, 3, 2)}, list, standard);
+    list.tactical_cards = &.{.hydralisk_den};
+    try expectLegal(list);
+}
+
+test "unit of another Faction, or needing another Faction Card" {
+    try expectViolations(&.{atUnit(.unit_wrong_faction, 0)}, .{
+        .faction_card = .zerg_swarm,
+        .creep_card = .accelerating_creep,
+        .units = marines,
+    }, standard);
+    try expectViolations(&.{
+        atUnit(.unit_needs_faction_card, 0),
+        slotsExceeded(.hero, 1, 0),
+    }, .{
+        .faction_card = .terran_armed_forces,
+        .units = &.{.{ .profile = .jim_raynor, .models = 1 }},
+    }, standard);
+}
+
+test "Tactical Card of another Faction, or needing another Faction Card" {
+    try expectViolations(&.{atCard(.tactical_card_wrong_faction, 0)}, .{
+        .faction_card = .terran_armed_forces,
+        .tactical_cards = &.{.spawning_pool},
+        .units = marines,
+    }, standard);
+    try expectViolations(&.{atCard(.tactical_card_needs_faction_card, 0)}, .{
+        .faction_card = .khalai,
+        .tactical_cards = &.{.void_seeker},
+        .units = &.{.{ .profile = .zealot, .models = 3 }},
+    }, standard);
+}
+
+test "LR-12 only Unique Tactical Cards may not repeat" {
+    try expectViolations(&.{atCard(.tactical_card_unique_repeated, 1)}, .{
+        .faction_card = .terran_armed_forces,
+        .tactical_cards = &.{ .academy, .academy },
+        .units = marines,
+    }, standard);
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const report = try testReport(arena.allocator(), .{
+        .faction_card = .terran_armed_forces,
+        .tactical_cards = &.{ .barracks, .barracks, .barracks },
+        .units = marines,
+    });
+    try testing.expectEqual(0, report.violations.len);
+    try testing.expectEqual(6, report.slots_open.core);
+}
+
+test "LR-11 Creep Card: required by Zerg Creep, priced in Vespene Gas" {
+    try expectViolations(&.{atCreep(.creep_card_missing)}, .{
+        .faction_card = .zerg_swarm,
+        .units = zerglings,
+    }, standard);
+    try expectViolations(&.{atCreep(.creep_card_not_allowed)}, .{
+        .faction_card = .terran_armed_forces,
+        .creep_card = .accelerating_creep,
+        .units = marines,
+    }, standard);
+    try expectViolations(&.{atCreep(.creep_card_needs_faction_card)}, .{
+        .faction_card = .kerrigans_swarm,
+        .creep_card = .reactive_creep,
+        .units = zerglings,
+    }, standard);
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const report = try testReport(arena.allocator(), .{
+        .faction_card = .kerrigans_swarm,
+        .creep_card = .malignant_creep,
+        .units = zerglings,
+    });
+    try testing.expectEqual(0, report.violations.len);
+    try testing.expectEqual(10, report.gas_spent);
+}
+
+test "LR-2 Unique unit may not repeat" {
+    const raynor: ListUnit = .{ .profile = .jim_raynor, .models = 1 };
+    try expectViolations(&.{
+        atUnit(.unit_unique_repeated, 1),
+        slotsExceeded(.hero, 2, 1),
+    }, .{ .faction_card = .raynors_raiders, .units = &.{ raynor, raynor } }, standard);
+}
+
+test "LR-3 exclusive units are reported once, on the later one" {
+    const stealth: ListUnit = .{ .profile = .nova_stealth, .models = 1 };
+    const assault: ListUnit = .{ .profile = .nova_assault, .models = 1 };
+    for ([_][2]ListUnit{ .{ stealth, assault }, .{ assault, stealth } }) |units| {
+        try expectViolations(&.{atUnit(.unit_exclusive, 1)}, .{
+            .faction_card = .nova_covert_ops,
+            .tactical_cards = &.{.supply_depot},
+            .units = &units,
+        }, standard);
+    }
+}
+
+test "LR-13 invalid composition counts for nothing" {
+    const list: List = .{
+        .faction_card = .terran_armed_forces,
+        .units = &.{.{ .profile = .marine, .models = 7, .upgrades = &.{.bayonet} }},
+    };
+    var expected = atUnit(.composition_invalid, 0);
+    expected.value = 7;
+    try expectViolations(&.{expected}, list, standard);
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const report = try testReport(arena.allocator(), list);
+    try testing.expectEqualDeep(ListUnitLine{ .minerals = 0, .slots = 0 }, report.units[0]);
+    try testing.expectEqual(0, report.minerals_spent);
+    try testing.expectEqual(0, report.slots_used.core);
+}
+
+test "LR-6 an upgrade that changes Supply keeps the Army Slots" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const report = try testReport(arena.allocator(), .{
+        .faction_card = .terran_armed_forces,
+        .units = &.{
+            .{ .profile = .medic, .models = 3, .upgrades = &.{.advanced_medic_facilities} },
+        },
+    });
+    try testing.expectEqual(1, report.units[0].slots);
+    try testing.expectEqual(1, report.slots_used.support);
+}
+
+test "LR-1 upgrades are priced by Composition Option, from the data" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const report = try testReport(arena.allocator(), .{
+        .faction_card = .terran_armed_forces,
+        .units = &.{
+            .{ .profile = .marine, .models = 9, .upgrades = &.{.bayonet} },
+            .{ .profile = .marine, .models = 6, .upgrades = &.{.bayonet} },
+        },
+    });
+    try testing.expectEqual(250, report.units[0].minerals);
+    try testing.expectEqual(190, report.units[1].minerals);
+}
+
+test "upgrade not on the card, or repeated, costs nothing" {
+    try expectViolations(&.{atUpgrade(.upgrade_not_on_card, 0, 0)}, .{
+        .faction_card = .terran_armed_forces,
+        .units = &.{.{ .profile = .marine, .models = 6, .upgrades = &.{.burrow_ambush} }},
+    }, standard);
+    const list: List = .{
+        .faction_card = .terran_armed_forces,
+        .units = &.{.{ .profile = .marine, .models = 6, .upgrades = &.{ .agg_12, .agg_12 } }},
+    };
+    try expectViolations(&.{atUpgrade(.upgrade_repeated, 0, 1)}, list, standard);
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const report = try testReport(arena.allocator(), list);
+    try testing.expectEqual(180, report.minerals_spent);
+}
+
+test "LR-4 two upgrades replacing the same weapon" {
+    const upgrades = [_]data.UpgradeId{ .haywire_missiles, .scatter_missiles };
+    var units = [_]ListUnit{.{ .profile = .goliath, .models = 1, .upgrades = &upgrades }};
+    const list: List = .{
+        .faction_card = .terran_armed_forces,
+        .tactical_cards = &.{.factory},
+        .units = &units,
+    };
+    try expectViolations(&.{atUpgrade(.upgrades_replace_same_weapon, 0, 1)}, list, standard);
+    for (0..upgrades.len) |index| {
+        units[0].upgrades = upgrades[index..][0..1];
+        try expectLegal(list);
+    }
+}
+
+test "two Specialist upgrades go on different models" {
+    try expectLegal(.{
+        .faction_card = .terran_armed_forces,
+        .units = &.{
+            .{ .profile = .marine, .models = 6, .upgrades = &.{ .agg_12, .rocket_launcher } },
+        },
+    });
+}
+
+/// Checks a one-model unit whose two upgrades both replace its "Rifle".
+fn expectFixtureViolations(expected: []const ListViolation, specialist: [2]bool) !void {
+    var profile = data.units[@backingInt(data.UnitProfileId.marine)];
+    const replace_rifle: []const std.meta.Elem(@FieldType(Upgrade, "effects")) = &.{
+        .{ .replace_weapon = .{ .replaced = "Rifle", .weapon = profile.weapons[0] } },
+    };
+    const ids = [_]data.UpgradeId{ .agg_12, .rocket_launcher };
+    var upgrades: [2]Upgrade = undefined;
+    for (&upgrades, ids, specialist) |*upgrade, id, is_specialist| {
+        upgrade.* = .{
+            .id = id,
+            .name = "Fixture",
+            .cost_minerals = &.{0},
+            .specialist = is_specialist,
+            .effects = replace_rifle,
+        };
+    }
+    profile.composition = &.{.{ .models = 1, .cost_minerals = 10 }};
+    profile.upgrades = &upgrades;
+    var content = contentFor(.current);
+    content.units = &.{profile};
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const report = try validateContent(arena.allocator(), content, .{
+        .faction_card = .terran_armed_forces,
+        .units = &.{.{ .profile = .marine, .models = 1, .upgrades = &ids }},
+    }, standard);
+    try testing.expectEqualDeep(expected, report.violations);
+}
+
+test "more Specialist upgrades than models" {
+    var expected = atUpgrade(.specialists_exceed_models, 0, 1);
+    expected.value = 2;
+    expected.limit = 1;
+    try expectFixtureViolations(&.{expected}, .{ true, true });
+}
+
+test "LR-5 Specialist replacing a weapon every model loses" {
+    const expected = &.{atUpgrade(.upgrades_replace_same_weapon, 0, 1)};
+    try expectFixtureViolations(expected, .{ false, true });
+    try expectFixtureViolations(expected, .{ true, false });
+}
+
+test "Mineral limit: custom, and by Engagement Scale" {
+    const list: List = .{
+        .faction_card = .raynors_raiders,
+        .units = &.{
+            .{ .profile = .jim_raynor, .models = 1 },
+            .{ .profile = .marine, .models = 9 },
+        },
+    };
+    var settings: TableSettings = .{ .engagement_scale = .standard, .minerals_max = 499 };
+    try expectViolations(&.{
+        .{ .rule = .minerals_exceeded, .value = 500, .limit = 499 },
+    }, list, settings);
+    settings.minerals_max = 500;
+    try expectViolations(&.{}, list, settings);
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const skirmish: TableSettings = .{ .engagement_scale = .skirmish };
+    const report = try validate(arena.allocator(), list, .current, skirmish);
+    try testing.expectEqual(1000, report.minerals_max);
+    try testing.expectEqual(100, report.gas_max);
+}
+
+test "LR-9 Vespene Gas limit is a tenth of the Mineral limit, rounded down" {
+    const barracks: [7]data.TacticalCardId = @splat(.barracks);
+    var list: List = .{
+        .faction_card = .terran_armed_forces,
+        .tactical_cards = &barracks,
+        .units = marines,
+    };
+    try expectViolations(&.{
+        .{ .rule = .gas_exceeded, .value = 210, .limit = 200 },
+    }, list, standard);
+    list.tactical_cards = barracks[0..6];
+    try expectLegal(list);
+    try expectViolations(&.{
+        .{ .rule = .gas_exceeded, .value = 180, .limit = 150 },
+    }, list, .{ .engagement_scale = .standard, .minerals_max = 1509 });
+}
+
+test "LR-8 a list needs a unit" {
+    try expectViolations(&.{.{ .rule = .no_units }}, .{
+        .faction_card = .terran_armed_forces,
+    }, standard);
+}
+
+/// How many violations of `rule` the list has; fails on any at index `unchecked` or later.
+fn countRule(list: List, rule: ListRule, unchecked: u16) !u32 {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const report = try testReport(arena.allocator(), list);
+    var count: u32 = 0;
+    for (report.violations) |violation| {
+        if (violation.rule == rule) count += 1;
+        switch (violation.at) {
+            .unit => |index| try testing.expect(index < unchecked),
+            .tactical_card => |index| try testing.expect(index < unchecked),
+            .upgrade => |at| try testing.expect(at.upgrade < unchecked),
+            else => {},
+        }
+    }
+    return count;
+}
+
+test "soft limit: units" {
+    // Wrong Faction, so every checked unit has a violation of its own.
+    const units: [list_units_max + 1]ListUnit = @splat(.{ .profile = .marine, .models = 6 });
+    var list: List = .{ .faction_card = .zerg_swarm, .units = units[0..list_units_max] };
+    try testing.expectEqual(0, try countRule(list, .too_many_units, list_units_max));
+    list.units = &units;
+    try testing.expectEqual(1, try countRule(list, .too_many_units, list_units_max));
+}
+
+test "soft limit: Tactical Cards" {
+    const max = list_tactical_cards_max;
+    // Wrong Faction, so every checked card has a violation of its own.
+    const cards: [max + 1]data.TacticalCardId = @splat(.spawning_pool);
+    var list: List = .{ .faction_card = .terran_armed_forces, .tactical_cards = cards[0..max] };
+    try testing.expectEqual(0, try countRule(list, .too_many_tactical_cards, max));
+    list.tactical_cards = &cards;
+    try testing.expectEqual(1, try countRule(list, .too_many_tactical_cards, max));
+}
+
+test "soft limit: upgrades on a unit" {
+    const max = unit_upgrades_max;
+    const upgrades: [max + 1]data.UpgradeId = @splat(.agg_12);
+    var units = [_]ListUnit{.{ .profile = .marine, .models = 6, .upgrades = upgrades[0..max] }};
+    const list: List = .{ .faction_card = .terran_armed_forces, .units = &units };
+    try testing.expectEqual(0, try countRule(list, .too_many_upgrades, max));
+    units[0].upgrades = &upgrades;
+    try testing.expectEqual(1, try countRule(list, .too_many_upgrades, max));
+}
+
+test "violations come in rule order" {
+    try expectViolations(&.{
+        atUnit(.unit_wrong_faction, 1),
+        .{ .rule = .composition_invalid, .at = .{ .unit = 0 }, .value = 5 },
+        slotsExceeded(.core, 4, 3),
+        .{ .rule = .minerals_exceeded, .value = 430, .limit = 100 },
+    }, .{
+        .faction_card = .terran_armed_forces,
+        .units = &.{
+            .{ .profile = .marine, .models = 5 },
+            .{ .profile = .zergling, .models = 18 },
+            .{ .profile = .marine, .models = 9 },
+        },
+    }, .{ .engagement_scale = .standard, .minerals_max = 100 });
+}
+
+test "every ListRule has a message" {
+    inline for (@typeInfo(ListRule).@"enum".field_names) |name| {
+        try testing.expect(@field(ListRule, name).message().len > 0);
+    }
+}
+
+test "a List parses from the JSON the web sends" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const full = try std.json.parseFromSliceLeaky(List, arena.allocator(),
+        \\{"faction_card":"raynors_raiders","tactical_cards":["barracks"],"creep_card":null,
+        \\"units":[{"profile":"marine","models":9,"upgrades":["agg_12"]}]}
+    , .{});
+    try testing.expectEqual(.agg_12, full.units[0].upgrades[0]);
+    const bare = try std.json.parseFromSliceLeaky(
+        List,
+        arena.allocator(),
+        "{\"faction_card\":\"khalai\"}",
+        .{},
+    );
+    try testing.expectEqual(0, bare.units.len);
+    try testing.expectEqual(null, bare.creep_card);
+}
