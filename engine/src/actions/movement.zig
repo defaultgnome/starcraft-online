@@ -109,7 +109,7 @@ fn unengagedMove(
     exec: *Exec,
     unit: ids.UnitId,
     path: Command.UnitPath,
-    granted: ?u32,
+    distance_override: ?u32,
 ) Exec.Error!?Rejection {
     if (moverProblem(exec, unit, path)) |rejection| return rejection;
     const reader = readerOf(exec);
@@ -119,7 +119,7 @@ fn unengagedMove(
     // A Unit with no Speed cannot Move, whatever distance it is given.
     const speed = characteristics.speed(&reader, unit) orelse return .not_eligible_now;
     const staged = try followers.stage(exec, unit, path.leader, null);
-    return reposition(exec, &staged, path, .move, granted orelse budgetOf(speed));
+    return reposition(exec, &staged, path, .move, distance_override orelse budgetOf(speed));
 }
 
 /// The Leading Model's way, then everything that follows from it.

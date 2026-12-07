@@ -8,25 +8,18 @@ const command = @import("../command.zig");
 const effect = @import("../effect.zig");
 const ids = @import("../ids.zig");
 const sequence = @import("../attack/sequence.zig");
+const hits_queue = @import("hits.zig");
 const movement = @import("../actions/movement.zig");
 const ChoiceKind = @import("../decision.zig").ChoiceKind;
 const Event = @import("../event.zig").Event;
 const Exec = @import("../exec.zig").Exec;
 const Reader = @import("reader.zig").Reader;
 const Rejection = @import("../rejection.zig").Rejection;
-const Resolution = @import("../resolution.zig").Resolution;
 const RulesVersion = @import("../rules_version.zig").RulesVersion;
 const State = @import("../state.zig").State;
 const token_file = @import("../token.zig");
 const Token = token_file.Token;
 const Trigger = @import("../trigger.zig").Trigger;
-
-const log = std.log.scoped(.abilities);
-const decision_stack_depth_max = @import("../apply.zig").decision_stack_depth_max;
-
-/// Soft limit: work waiting on the Resolution stack at which no more HITS are queued, which
-/// leaves the rest of the stack to resolving them. One ability hitting many Units can reach it.
-pub const hits_waiting_max = decision_stack_depth_max / 2;
 
 pub const Ctx = struct {
     exec: *Exec,
@@ -36,16 +29,9 @@ pub const Ctx = struct {
     ability: data.AbilityId,
     /// The use being resolved, for `choose`; null when a trigger runs an ability's `on`.
     use: ?abilities.Use = null,
-    /// Set by the first work this `Ctx` leaves waiting: queued HITS go beneath all of it.
-    base: ?Base = null,
     /// Why a Move the ability made was refused: whoever ran the ability returns it for the
     /// command.
     rejected: ?Rejection = null,
-
-    const Base = struct {
-        index: usize,
-        waits_on_depth: u8,
-    };
 
     pub const Choice = struct {
         player: ids.PlayerId,
@@ -150,22 +136,12 @@ pub const Ctx = struct {
         if (queued.count == 0) return;
         const target = ctx.exec.view().findUnit(queued.unit) orelse return;
         if (!target.onBattlefield()) return;
-        if (ctx.exec.state.resolving.len >= hits_waiting_max) {
-            log.warn("{d} HITS on Unit {d} dropped", .{ queued.count, queued.unit });
-            return;
-        }
-        const base = ctx.markBase();
-        try sequence.start(ctx.exec, .{
-            .attacker = ctx.hitsSource(queued.unit),
-            .weapon = 0,
+        try hits_queue.queue(ctx.exec, .{
+            .source = ctx.sourceUnit(),
             .target = queued.unit,
-            .phase = .assault,
-            .acting_models = &.{},
-            .long_range_models = 0,
-            .hits = .{ .count = queued.count, .damage = queued.damage },
-            .casualty_rule = .any,
+            .count = queued.count,
+            .damage = queued.damage,
         });
-        try ctx.sink(base);
     }
 
     /// Asks a player; the ability's `resume_` gets the answer. Only while an ability is being
@@ -174,7 +150,6 @@ pub const Ctx = struct {
         std.debug.assert(asked.kind == .generic);
         std.debug.assert(asked.default < asked.option_count);
         const use = ctx.use.?;
-        _ = ctx.markBase();
         try ctx.exec.pushResolution(.{ .ability = .{
             .player = use.player,
             .owner = use.owner,
@@ -231,31 +206,14 @@ pub const Ctx = struct {
         return refused;
     }
 
-    fn markBase(ctx: *Ctx) Base {
-        if (ctx.base == null) ctx.base = .{
-            .index = ctx.exec.state.resolving.len,
-            .waits_on_depth = @intCast(ctx.exec.view().decisions.len + 1),
-        };
-        return ctx.base.?;
-    }
-
-    /// Moves the Resolution just pushed down to `base`, so that it resumes last.
-    fn sink(ctx: *Ctx, base: Base) Exec.Error!void {
-        const held = try ctx.exec.arena.dupe(Resolution, ctx.exec.state.resolving);
-        held[held.len - 1].waits_on_depth = base.waits_on_depth;
-        std.mem.rotate(Resolution, held[base.index..], held.len - 1 - base.index);
-        ctx.exec.state.resolving = held;
-    }
-
-    /// The Unit the HITS come from: the Activated one, else the one whose ability it is. A
-    /// card's ability with neither has none, which the attack sequence is told by naming the
-    /// target itself.
-    fn hitsSource(ctx: *const Ctx, target: ids.UnitId) ids.UnitId {
-        const use = ctx.use orelse return target;
+    /// The Activated Unit, else the one whose ability it is. None for a card's Reaction, nor
+    /// when a trigger runs `on`, whose `Ctx` carries no owner.
+    fn sourceUnit(ctx: *const Ctx) ?ids.UnitId {
+        const use = ctx.use orelse return null;
         if (use.acting_unit) |unit| return unit;
         return switch (use.owner) {
             .unit => |unit| unit,
-            .card => target,
+            .card => null,
         };
     }
 
