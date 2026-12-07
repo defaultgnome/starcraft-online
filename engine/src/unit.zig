@@ -39,6 +39,10 @@ pub const Unit = struct {
     first_model_removed: bool = false,
     /// Printed names of the weapons used since the last Activation Marker (R-082).
     weapons_fired: []const []const u8 = &.{},
+    /// The Round it last Deployed in; 0 for never.
+    deployed_round: u8 = 0,
+    /// The Parent of a Summoned Unit.
+    summoned_by: ?ids.UnitId = null,
 
     /// The Models it has, or would deploy with; 0 once destroyed.
     pub fn modelCount(unit: *const Unit) u8 {

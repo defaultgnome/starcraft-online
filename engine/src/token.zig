@@ -13,6 +13,21 @@ pub const Token = struct {
     from_unit: ?ids.UnitId,
     circle: geometry.Circle,
     stay_in_play: bool = false,
+    /// DISPLACEMENT: a move may end overlapping it.
+    displacement: bool = false,
+    /// Stays when the Unit that made it is Destroyed.
+    survives_destruction: bool = false,
 
-    pub const Kind = enum { faction_indicator };
+    pub const Kind = enum {
+        faction_indicator,
+        creep_tumor,
+        shade,
+        corrosive_bile,
+        force_field,
+        force_wall,
+        dark_swarm,
+        psionic_storm,
+        bile_bomb,
+        ravager_burrow,
+    };
 };

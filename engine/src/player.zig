@@ -25,6 +25,19 @@ pub const Player = struct {
     reaction_used: bool = false,
     /// Closed Lists, the opponent's view only: undeployed Units replaced by this count.
     reserves_hidden: ?u16 = null,
+    /// Table edge this player may not deploy from this Round.
+    edges_denied: []const EdgeRef = &.{},
+};
+
+/// Hard limit: denied stretches of edge in one Round; only a few cards deny one, once each.
+pub const edges_denied_max = 8;
+
+/// A stretch of one table edge.
+pub const EdgeRef = struct {
+    side: data.DeploymentCard.Side,
+    /// Along the edge, in 1/100 inch: x for top and bottom, y for left and right. `from` < `to`.
+    from: i32,
+    to: i32,
 };
 
 pub const CardState = struct {

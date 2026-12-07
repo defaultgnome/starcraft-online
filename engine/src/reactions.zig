@@ -177,8 +177,24 @@ fn owned(arena: std.mem.Allocator, trigger: Trigger) Exec.Error!Trigger {
         .charge_declared, .charge_succeeded => |*charge| {
             charge.targets = try arena.dupe(ids.UnitId, charge.targets);
         },
-        // Nothing to copy. The one slice here, `attack_declared`'s weapon name, points into
-        // static content.
+        .charge_rolled => |*rolled| {
+            rolled.targets = try arena.dupe(ids.UnitId, rolled.targets);
+            rolled.results = try arena.dupe(@TypeOf(rolled.results[0]), rolled.results);
+        },
+        // Nothing to copy. The slices here, attacks' weapon names, point into static content.
+        .activation_started,
+        .activation_ending,
+        .action_started,
+        .attack_resolved,
+        .ability_resolved,
+        .debuff_received,
+        .supply_reduced,
+        .evade_roll,
+        .place_resolved,
+        .entered_battlefield,
+        .phase_ending,
+        .move_ended,
+        .ability_cost,
         .unspecified,
         .attack_declared,
         .armour_roll,

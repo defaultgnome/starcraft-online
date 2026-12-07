@@ -126,6 +126,8 @@ fn handle(exec: *Exec, player: ids.PlayerId, command: Command) Exec.Error!?Rejec
             .remove_casualties => |removal| casualties.handleRemove(exec, player, removal.models),
             else => .wrong_decision,
         },
+        // Nothing pushes this Decision, so nothing takes its answer.
+        .ability_input => .not_implemented,
     };
 }
 

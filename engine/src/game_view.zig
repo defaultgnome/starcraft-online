@@ -43,6 +43,8 @@ pub const GameView = struct {
     markers: [marker_count]MissionMarker = @splat(.{}),
     tokens: []const Token = &.{},
     result: ?GameResult = null,
+    /// The Unit that must activate next.
+    next_activation: ?ids.UnitId = null,
 
     pub const Stage = enum { draft, playing, ended };
     pub const Roster = enum { open, closed };

@@ -172,6 +172,8 @@ pub fn targetsRefusal(
     if (targets.len > command_targets_max) return .target_illegal;
     for (targets) |target| {
         const named = switch (target) {
+            // No written ability aims at one of these.
+            .card, .token, .edge => return .target_illegal,
             .unit => |id| id,
             .model => |model| model.unit,
             .marker => |marker| {

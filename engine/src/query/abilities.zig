@@ -204,10 +204,13 @@ fn checkTrigger(view: *const GameView, trigger: Trigger) Error!void {
         .model_destroyed => |model| {
             if (!scene.onBattlefield(&view.map, model.position)) return error.OutsideBattlefield;
         },
-        .round_started, .round_ending => |started| {
-            if (started.round < 1) return error.RoundOutOfRange;
-            if (started.round > game_view.round_count_max) return error.RoundOutOfRange;
+        .attack_resolved => |attack| {
+            const unit = view.findUnit(attack.unit).?;
+            const profile = content.unitProfile(view.rules_version, unit.profile);
+            if (!loadout.prints(profile, attack.weapon)) return error.UnknownWeapon;
         },
+        .round_started, .round_ending => |started| try checkRound(started.round),
+        .phase_ending => |ending| try checkRound(ending.round),
         // Nothing but Units, and amounts and kinds that any value of is meaningful.
         .unspecified,
         .charge_declared,
@@ -218,6 +221,23 @@ fn checkTrigger(view: *const GameView, trigger: Trigger) Error!void {
         .unit_deployed,
         .hidden_lost,
         .action_resolved,
+        .activation_started,
+        .activation_ending,
+        .action_started,
+        .ability_resolved,
+        .debuff_received,
+        .supply_reduced,
+        .charge_rolled,
+        .evade_roll,
+        .place_resolved,
+        .entered_battlefield,
+        .move_ended,
+        .ability_cost,
         => {},
     }
+}
+
+fn checkRound(round: u8) Error!void {
+    if (round < 1) return error.RoundOutOfRange;
+    if (round > game_view.round_count_max) return error.RoundOutOfRange;
 }

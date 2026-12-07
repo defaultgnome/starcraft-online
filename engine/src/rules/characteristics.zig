@@ -14,6 +14,8 @@ const RulesVersion = @import("../rules_version.zig").RulesVersion;
 const Reader = @import("../abilities/reader.zig").Reader;
 const Unit = @import("../unit.zig").Unit;
 
+const SurgeDice = @typeInfo(@FieldType(content.Weapon, "surge_dice")).optional.child;
+
 /// Rules 3.4: no Target Number goes below 2+ or above 6+.
 const target_number_min = 2;
 const target_number_max = 6;
@@ -40,6 +42,19 @@ pub const Question = union(enum) {
     range_origin: RangeOrigin,
     /// What the target brings against an attack's dice.
     target_keywords: TargetKeywords,
+    /// The Evade Roll against one attacker.
+    evade_roll: EvadeRoll,
+    ability_cost: AbilityCost,
+    /// The Supply a Unit contests a Mission Marker with.
+    objective_supply: SupplyBonus,
+    /// The Supply a Unit counts for the Disengage check.
+    disengage_supply: SupplyBonus,
+    disengage_penalty: DisengagePenalty,
+    charge_roll: ChargeRoll,
+    impact: Impact,
+    movement_rules: MovementRules,
+    coherency: Coherency,
+    usable_in_reserves: UsableInReserves,
 };
 
 /// The changes to one Characteristic. Positive is better for its Unit, so a bonus lowers a
@@ -85,6 +100,14 @@ pub const WeaponQuestion = struct {
     damage: Tally = .{},
     keywords_held: [weapon_keyword_count_max]effect.WeaponKeyword = undefined,
     keyword_count: u8 = 0,
+    /// The Damage is this, then at most `damage_max`.
+    damage_fixed: ?u8 = null,
+    damage_max: ?u8 = null,
+    surge_tags_added: std.EnumSet(data.CombatTag) = .empty,
+    surge_dice: ?SurgeDice = null,
+    /// Changes to the Range, in inches.
+    range: Tally = .{},
+    long_range_denied: bool = false,
 
     pub fn keywords(question: *const WeaponQuestion) []const effect.WeaponKeyword {
         return question.keywords_held[0..question.keyword_count];
@@ -108,12 +131,90 @@ pub const Grant = struct {
     /// Null for HITS with no Unit behind them.
     attacker: ?ids.UnitId,
     granted: bool = false,
+    /// What is dealing the Damage; null where the asker does not say.
+    attack_kind: ?AttackKind = null,
 };
+
+pub const AttackKind = enum { ranged, close_combat, impact, hits, ability };
 
 pub const TargetRule = struct {
     attacker: ids.UnitId,
     target: ids.UnitId,
     weapon_name: []const u8,
+    allowed: bool = false,
+    forbidden: bool = false,
+};
+
+pub const EvadeRoll = struct {
+    defender: ids.UnitId,
+    /// Null for HITS with no Unit behind them.
+    attacker: ?ids.UnitId,
+    tally: Tally = .{},
+    /// A Target Number no modifier changes.
+    fixed: ?u8 = null,
+};
+
+pub const AbilityCost = struct {
+    /// The acting Unit.
+    unit: ?ids.UnitId,
+    ability: data.AbilityId,
+    /// The cost before reductions.
+    cost: u8,
+    reduction: u8 = 0,
+};
+
+pub const SupplyBonus = struct {
+    unit: ids.UnitId,
+    /// Added to the Unit's Supply.
+    bonus: i16 = 0,
+    /// The least it counts after `bonus`.
+    floor: u8 = 0,
+};
+
+pub const DisengagePenalty = struct {
+    unit: ids.UnitId,
+    ignored: bool = false,
+};
+
+pub const ChargeRoll = struct {
+    unit: ids.UnitId,
+    /// Dice rolled; the highest counts.
+    dice: u8 = 1,
+    bonus: u8 = 0,
+};
+
+pub const Impact = struct {
+    attacker: ids.UnitId,
+    target: ids.UnitId,
+    dice_per_model: u8 = 0,
+    hit: Tally = .{},
+    immune: bool = false,
+};
+
+/// How a Unit's move differs from the ordinary rules.
+pub const MovementRules = struct {
+    unit: ids.UnitId,
+    /// The gap it needs in 1/100 inch; null is its Base's width.
+    gap_clearance: ?i32 = null,
+    /// IMPASSABLE terrain up to this Size is removed when crossed or ended on.
+    removes_size_max: ?u8 = null,
+    /// IMPASSABLE terrain up to this Size is passed over.
+    passes_size_max: ?u8 = null,
+    ignores_access_points: bool = false,
+    through_units: bool = false,
+    /// Move and Run keep BURROWED.
+    keeps_burrowed: bool = false,
+};
+
+pub const Coherency = struct {
+    unit: ids.UnitId,
+    /// Horizontal, in 1/100 inch; null is the ordinary distance.
+    distance: ?i32 = null,
+};
+
+pub const UsableInReserves = struct {
+    unit: ids.UnitId,
+    ability: data.AbilityId,
     allowed: bool = false,
 };
 
@@ -122,6 +223,16 @@ pub const RangeOrigin = struct {
     weapon_name: []const u8,
     spotters_held: [spotter_count_max]Spotter = undefined,
     spotter_count: u8 = 0,
+    token_spotters_held: [spotter_count_max]TokenSpotter = undefined,
+    token_spotter_count: u8 = 0,
+    line_of_sight_waived: bool = false,
+    ignores_hidden: bool = false,
+
+    pub const TokenSpotter = struct {
+        token: u16,
+        /// How close to the token the target must be, in 1/100 inch.
+        distance: i32,
+    };
 
     pub const Spotter = struct {
         unit: ids.UnitId,
@@ -308,6 +419,7 @@ fn addEffects(
             if (change.characteristic == characteristic) tally.addModifier(change.amount);
         },
         .weapon_keyword, .ability_defined, .tough, .dodge => {},
+        .status_grant, .weapon_buff, .weapon_debuff => {},
     };
 }
 

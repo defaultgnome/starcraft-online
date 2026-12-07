@@ -558,6 +558,7 @@ fn targetKeywordsOf(
         .tough => |amount| asked.addTough(amount),
         .dodge => |amount| asked.addDodge(amount),
         .buff, .debuff, .modifier, .weapon_keyword, .ability_defined => {},
+        .status_grant, .weapon_buff, .weapon_debuff => {},
     };
     characteristics.ask(reader, target, &question);
     return question.target_keywords;

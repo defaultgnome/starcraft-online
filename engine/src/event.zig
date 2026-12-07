@@ -15,6 +15,8 @@ const CardIndex = @import("player.zig").CardIndex;
 const PlayerColour = @import("player.zig").PlayerColour;
 const Token = @import("token.zig").Token;
 const Unit = @import("unit.zig").Unit;
+const Model = @import("unit.zig").Model;
+const Side = data.DeploymentCard.Side;
 
 pub const DicePurpose = enum {
     unspecified,
@@ -86,6 +88,43 @@ pub const Event = union(enum) {
     /// An Activation of a Unit that cannot be named yet (Closed Lists): what `unit_activated`
     /// does, without the Unit.
     activation_started: PlayerRef,
+    card_readied: CardReadied,
+    token_moved: TokenMoved,
+    /// A Model comes back to its Unit (RESPAWN).
+    model_returned: ModelReturned,
+    /// The Unit leaves play without being Destroyed: no one scores it.
+    unit_removed: UnitRef,
+    /// A stretch of table edge `player` may not deploy from until the End of the Round.
+    edge_denied: EdgeDenied,
+    /// The Unit that must activate next, or null for no such Unit.
+    next_activation_set: NextActivation,
+
+    pub const CardReadied = struct {
+        player: ids.PlayerId,
+        card: CardIndex,
+    };
+
+    pub const TokenMoved = struct {
+        id: u16,
+        circle: geometry.Circle,
+    };
+
+    pub const ModelReturned = struct {
+        unit: ids.UnitId,
+        model: Model,
+    };
+
+    pub const EdgeDenied = struct {
+        player: ids.PlayerId,
+        side: Side,
+        /// Along the edge, in 1/100 inch: x for top and bottom, y for left and right.
+        from: i32,
+        to: i32,
+    };
+
+    pub const NextActivation = struct {
+        unit: ?ids.UnitId,
+    };
 
     pub const PhaseStarted = struct {
         round: u8,

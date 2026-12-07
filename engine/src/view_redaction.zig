@@ -74,6 +74,10 @@ pub fn namesHidden(view: *const GameView, event: Event) bool {
         .attack_pools, .card_exhausted, .token_removed, .marker_changed => false,
         .victory_points_scored, .round_cleaned_up, .phase_cleaned_up, .game_ended => false,
         .activation_started => false,
+        .model_returned => |returned| isHiddenId(view, returned.unit),
+        .unit_removed => |ref| isHiddenId(view, ref.unit),
+        .next_activation_set => |set| isHiddenId(view, set.unit),
+        .card_readied, .token_moved, .edge_denied => false,
     };
 }
 
@@ -107,6 +111,10 @@ fn decisionNamesHidden(view: *const GameView, decision: Decision) bool {
         .unit_turn => |turn| isHiddenId(view, turn.unit),
         .charge_move => |move| isHiddenId(view, move.unit),
         .casualties => |casualties| isHiddenId(view, casualties.unit),
+        .ability_input => |input| switch (input.owner) {
+            .unit => |id| isHiddenId(view, id),
+            .card => false,
+        },
     };
 }
 
@@ -127,7 +135,7 @@ fn abilityNamesHidden(view: *const GameView, used: Event.AbilityUsed) bool {
         const named: ?ids.UnitId = switch (target) {
             .unit => |id| id,
             .model => |model| model.unit,
-            .point, .marker => null,
+            .point, .marker, .card, .token, .edge => null,
         };
         if (isHiddenId(view, named)) return true;
     }
