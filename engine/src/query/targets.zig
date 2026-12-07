@@ -10,15 +10,20 @@ const scene = @import("scene.zig");
 
 pub const TargetOption = targeting.TargetOption;
 
-/// What `unit`'s weapon may be aimed at, with the dice it would roll.
+pub const Error = scene.Error || error{UnknownWeapon};
+
+/// What `unit`'s weapon may be aimed at, with the dice it would roll. `weapon` indexes the card's
+/// weapons. Today the list is always empty.
 pub fn validTargets(
     arena: Allocator,
     view: *const GameView,
     unit: ids.UnitId,
     weapon: u8,
-) scene.Error![]const TargetOption {
+) Error![]const TargetOption {
     _ = try scene.load(arena, view);
-    _ = try scene.deployedUnit(view, unit);
+    const attacker = try scene.deployedUnit(view, unit);
+    const profile = scene.profileOf(view.rules_version, attacker);
+    if (weapon >= profile.weapons.len) return error.UnknownWeapon;
     return targeting.validTargets(arena, view, unit, weapon);
 }
 
@@ -35,7 +40,7 @@ pub fn chargeTargets(
     if (scene.isFlying(scene.profileOf(view.rules_version, unit))) return &.{};
     var found: std.ArrayList(ids.UnitId) = .empty;
     for (view.units) |*other| {
-        if (!other.deployed or other.destroyed or other.models.len == 0) continue;
+        if (!other.onBattlefield()) continue;
         if (other.owner == unit.owner) continue;
         if (geometry.engagement.unitsEngaged(board, unit.id, other.id)) return &.{};
         if (scene.isFlying(scene.profileOf(view.rules_version, other))) continue;

@@ -32,6 +32,11 @@ pub const Unit = struct {
     disengage_penalty: bool = false,
     /// The Mission Marker it has claimed.
     carrying_marker: ?u8 = null,
+
+    /// Deployed, not destroyed, and with at least one Model.
+    pub fn onBattlefield(unit: *const Unit) bool {
+        return unit.deployed and !unit.destroyed and unit.models.len > 0;
+    }
 };
 
 pub const Model = struct {

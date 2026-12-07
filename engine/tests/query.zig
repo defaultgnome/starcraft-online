@@ -238,6 +238,9 @@ test "markerControl, availableSupply and validTargets check what they are asked"
     try expectContains(abi.validTargetsJson, view_json, weapon, "{\"ok\":[]}");
     const unknown = "\"unit\":9,\"weapon\":0";
     try expectContains(abi.validTargetsJson, view_json, unknown, "There is no such Unit.");
+    // A marine's card prints fewer than 200 weapons.
+    const unprinted = "\"unit\":1,\"weapon\":200";
+    try expectContains(abi.validTargetsJson, view_json, unprinted, "There is no such weapon.");
 }
 
 test "usableAbilities and eligibleReactions list nothing yet" {

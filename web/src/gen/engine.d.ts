@@ -943,8 +943,8 @@ export interface EngineExports {
   /** Between two Units: JSON `UnitPairInput` in, `WasmResult<Measure>` out. */
   measure(ptr: number, len: number): number;
   /**
-   * JSON `ValidTargetsInput` in, `WasmResult<TargetOption[]>` out. Empty until ranged
-   * attacks are written.
+   * JSON `ValidTargetsInput` in, `WasmResult<TargetOption[]>` out. Always empty
+   * today.
    */
   validTargets(ptr: number, len: number): number;
   /**
@@ -952,14 +952,14 @@ export interface EngineExports {
    * Distance is not considered.
    */
   chargeTargets(ptr: number, len: number): number;
-  /** JSON `UnitInput` in, `WasmResult<AbilityOption[]>` out. Empty for now. */
+  /** JSON `UnitInput` in, `WasmResult<AbilityOption[]>` out. Always empty today. */
   usableAbilities(ptr: number, len: number): number;
-  /** JSON `EligibleReactionsInput` in, `WasmResult<AbilityOption[]>` out. Empty for now. */
+  /** JSON `EligibleReactionsInput` in, `WasmResult<AbilityOption[]>` out. Empty today. */
   eligibleReactions(ptr: number, len: number): number;
-  /** JSON `MarkerControlInput` in, `WasmResult<Control>` out. No Supply is counted yet. */
+  /** JSON `MarkerControlInput` in, `WasmResult<Control>` out. `supply` is all zeros today. */
   markerControl(ptr: number, len: number): number;
-  /** JSON `AvailableSupplyInput` in, `WasmResult<number | null>` out; null is unlimited. */
+  /** JSON `AvailableSupplyInput` in, `WasmResult<number | null>` out. Always null today. */
   availableSupply(ptr: number, len: number): number;
-  /** JSON `HashViewInput` in, `WasmResult<string>` out: 16 hex digits. */
+  /** JSON `HashViewInput` in, `WasmResult<string>` out. Always 16 zeros today. */
   hashView(ptr: number, len: number): number;
 }

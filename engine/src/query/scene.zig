@@ -24,7 +24,7 @@ pub const Error = Allocator.Error || error{
     UnitNotOnBattlefield,
 };
 
-/// Hard limit, rules: the Size of a Unit with the SIEGE MODE Status (Mode Transformation).
+/// Rules: the Size of a Unit with the SIEGE MODE Status (Mode Transformation).
 const siege_mode_size = 3;
 
 /// Every Model on the battlefield and the terrain still on it. The view must outlive the result.
@@ -37,7 +37,7 @@ pub fn load(arena: Allocator, view: *const GameView) Error!*const geometry.Board
         for (view.units[0..index]) |other| {
             if (other.id == unit.id) return error.DuplicateUnit;
         }
-        if (unit.deployed and !unit.destroyed) try appendBodies(arena, &bodies, view, unit);
+        if (unit.onBattlefield()) try appendBodies(arena, &bodies, view, unit);
     }
     const board = try arena.create(geometry.Board);
     board.* = .init(&view.map, view.present(), bodies.items);
@@ -47,8 +47,7 @@ pub fn load(arena: Allocator, view: *const GameView) Error!*const geometry.Board
 /// The Unit `id`, which has Models on the battlefield.
 pub fn deployedUnit(view: *const GameView, id: ids.UnitId) Error!*const Unit {
     const unit = view.findUnit(id) orelse return error.UnknownUnit;
-    if (!unit.deployed or unit.destroyed) return error.UnitNotOnBattlefield;
-    if (unit.models.len == 0) return error.UnitNotOnBattlefield;
+    if (!unit.onBattlefield()) return error.UnitNotOnBattlefield;
     return unit;
 }
 

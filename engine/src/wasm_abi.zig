@@ -19,7 +19,7 @@ const Trigger = @import("trigger.zig").Trigger;
 /// kilobytes; larger input is refused with a `failure` result.
 pub const input_len_max = 1 << 20;
 
-const RunError = game.ApplyError || query.Error;
+const RunError = game.ApplyError || query.Error || error{UnknownWeapon};
 
 /// Bytes before the JSON in a result buffer: the JSON's length.
 pub const result_header_len = 4;
@@ -267,6 +267,7 @@ fn message(err: RunError) []const u8 {
         error.UnknownUnit => "There is no such Unit.",
         error.UnitNotOnBattlefield => "That Unit is not on the battlefield.",
         error.UnknownModel => "There is no such Model.",
+        error.UnknownWeapon => "There is no such weapon.",
         error.UnitCannotMove => "That Unit cannot move.",
         error.DistanceTooLong => "That distance is too long to check.",
         error.TooManyWaypoints => "That move has too many waypoints.",
@@ -385,8 +386,8 @@ pub const typescript_exports =
     \\  /** Between two Units: JSON `UnitPairInput` in, `WasmResult<Measure>` out. */
     \\  measure(ptr: number, len: number): number;
     \\  /**
-    \\   * JSON `ValidTargetsInput` in, `WasmResult<TargetOption[]>` out. Empty until ranged
-    \\   * attacks are written.
+    \\   * JSON `ValidTargetsInput` in, `WasmResult<TargetOption[]>` out. Always empty
+    \\   * today.
     \\   */
     \\  validTargets(ptr: number, len: number): number;
     \\  /**
@@ -394,15 +395,15 @@ pub const typescript_exports =
     \\   * Distance is not considered.
     \\   */
     \\  chargeTargets(ptr: number, len: number): number;
-    \\  /** JSON `UnitInput` in, `WasmResult<AbilityOption[]>` out. Empty for now. */
+    \\  /** JSON `UnitInput` in, `WasmResult<AbilityOption[]>` out. Always empty today. */
     \\  usableAbilities(ptr: number, len: number): number;
-    \\  /** JSON `EligibleReactionsInput` in, `WasmResult<AbilityOption[]>` out. Empty for now. */
+    \\  /** JSON `EligibleReactionsInput` in, `WasmResult<AbilityOption[]>` out. Empty today. */
     \\  eligibleReactions(ptr: number, len: number): number;
-    \\  /** JSON `MarkerControlInput` in, `WasmResult<Control>` out. No Supply is counted yet. */
+    \\  /** JSON `MarkerControlInput` in, `WasmResult<Control>` out. `supply` is all zeros today. */
     \\  markerControl(ptr: number, len: number): number;
-    \\  /** JSON `AvailableSupplyInput` in, `WasmResult<number | null>` out; null is unlimited. */
+    \\  /** JSON `AvailableSupplyInput` in, `WasmResult<number | null>` out. Always null today. */
     \\  availableSupply(ptr: number, len: number): number;
-    \\  /** JSON `HashViewInput` in, `WasmResult<string>` out: 16 hex digits. */
+    \\  /** JSON `HashViewInput` in, `WasmResult<string>` out. Always 16 zeros today. */
     \\  hashView(ptr: number, len: number): number;
     \\}
     \\
