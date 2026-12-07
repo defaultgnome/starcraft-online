@@ -197,28 +197,55 @@ test "coverBlockers names the pieces whose cover applies" {
 }
 
 test "L16 Line of Sight is mutual" {
-    var s = Scenario.init(2400, 2400);
-    const platform = s.rectangle(.platform, 3, 200, 200, 900, 900);
-    _ = s.rectangleOn(platform, .wall, 2, 700, 300, 750, 800);
-    _ = s.rectangle(.platform, 1, 1500, 1400, 2100, 2000);
-    _ = s.rectangle(.wall, 2, 1200, 400, 1250, 1600);
-    _ = s.rectangle(.wall, 1, 400, 1400, 1000, 1450);
-    _ = s.rectangle(.grass, 2, 1600, 400, 1900, 700);
-    const board = s.board();
     var prng = std.Random.DefaultPrng.init(0x105);
     const random = prng.random();
+    const board_count = 8;
+    const pair_count = 200;
     var seen_count: u32 = 0;
-    const pair_count = 1000;
-    for (0..pair_count) |_| {
-        const a = randomViewpoint(random);
-        const b = randomViewpoint(random);
-        const seen = line_of_sight.visible(&board, a, b);
-        try std.testing.expectEqual(seen, line_of_sight.visible(&board, b, a));
-        seen_count += @intFromBool(seen);
+    for (0..board_count) |_| {
+        var s = Scenario.init(2400, 2400);
+        const removed = randomPieces(&s, random);
+        var board = s.board();
+        board.present &= ~(@as(geometry.TerrainMask, 1) << @intCast(removed));
+        for (0..pair_count) |_| {
+            const a = randomViewpoint(random);
+            const b = randomViewpoint(random);
+            const seen = line_of_sight.visible(&board, a, b);
+            try std.testing.expectEqual(seen, line_of_sight.visible(&board, b, a));
+            seen_count += @intFromBool(seen);
+        }
     }
     // Both answers occur, so the comparison above means something.
     try std.testing.expect(seen_count > 0);
-    try std.testing.expect(seen_count < pair_count);
+    try std.testing.expect(seen_count < board_count * pair_count);
+}
+
+/// A platform with a wall on it, a ramp, an L-shaped group, a low wall and two patches of grass.
+/// Returns the patch the caller removes.
+fn randomPieces(s: *Scenario, random: std.Random) engine.TerrainId {
+    const high = randomCorner(random);
+    const platform = s.rectangle(.platform, 3, high.x, high.y, high.x + 700, high.y + 700);
+    _ = s.rectangleOn(platform, .wall, 2, high.x + 500, high.y + 100, high.x + 550, high.y + 600);
+    const slope = randomCorner(random);
+    _ = s.rectangle(.ramp, 1, slope.x, slope.y, slope.x + 300, slope.y + 600);
+    const bend = randomCorner(random);
+    const upright = s.rectangle(.wall, 2, bend.x, bend.y, bend.x + 50, bend.y + 600);
+    const foot = s.rectangle(.wall, 2, bend.x + 50, bend.y + 550, bend.x + 600, bend.y + 600);
+    s.group(upright, 1);
+    s.group(foot, 1);
+    const low = randomCorner(random);
+    _ = s.rectangle(.wall, 1, low.x, low.y, low.x + 600, low.y + 50);
+    const kept = randomCorner(random);
+    _ = s.rectangle(.grass, 2, kept.x, kept.y, kept.x + 300, kept.y + 300);
+    const removed = randomCorner(random);
+    return s.rectangle(.grass, 2, removed.x, removed.y, removed.x + 300, removed.y + 300);
+}
+
+fn randomCorner(random: std.Random) geometry.Point {
+    return .{
+        .x = random.intRangeAtMost(i32, 100, 1600),
+        .y = random.intRangeAtMost(i32, 100, 1600),
+    };
 }
 
 fn randomViewpoint(random: std.Random) Viewpoint {

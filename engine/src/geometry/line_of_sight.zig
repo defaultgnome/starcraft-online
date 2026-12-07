@@ -1,6 +1,8 @@
 //! Whether one Model sees another (ADR-0009): cover rules pick the terrain that can block this
 //! pair, then lines between points of the two bases are tried against it. Models never block.
 
+const std = @import("std");
+const assert = std.debug.assert;
 const TerrainId = @import("../ids.zig").TerrainId;
 const board_types = @import("board.zig");
 const directions = @import("directions.zig");
@@ -28,8 +30,10 @@ pub fn visible(board: *const Board, a: Viewpoint, b: Viewpoint) bool {
 /// The present pieces whose cover applies between the two: a line through one of them is blocked.
 pub fn coverBlockers(board: *const Board, a: Viewpoint, b: Viewpoint) TerrainMask {
     const terrain = board.battlefield.terrain;
-    const stand_a = elevation.standing(board, a.circle, a.flying);
-    const stand_b = elevation.standing(board, b.circle, b.flying);
+    // One mask bit per piece.
+    assert(terrain.len <= limits.terrain_count_max);
+    const standing_a = elevation.standing(board, a.circle, a.flying);
+    const standing_b = elevation.standing(board, b.circle, b.flying);
     const size_a = elevation.effectiveSizeOf(board, a);
     const size_b = elevation.effectiveSizeOf(board, b);
     var blockers: TerrainMask = 0;
@@ -37,8 +41,8 @@ pub fn coverBlockers(board: *const Board, a: Viewpoint, b: Viewpoint) TerrainMas
         const id: TerrainId = @intCast(index);
         if (!board.isPresent(id)) continue;
         // R-018: what either model stands on never blocks this pair.
-        if (elevation.supports(board, stand_a, id)) continue;
-        if (elevation.supports(board, stand_b, id)) continue;
+        if (elevation.supports(board, standing_a, id)) continue;
+        if (elevation.supports(board, standing_b, id)) continue;
         const size = terrain_rules.effectiveSize(terrain, id);
         if (size == 0) continue;
         const full = covers(size, size_a) and covers(size, size_b);
@@ -52,6 +56,7 @@ pub fn coverBlockers(board: *const Board, a: Viewpoint, b: Viewpoint) TerrainMas
         const direct = (direct_a or direct_b) and !close;
         if (full or direct) blockers |= @as(TerrainMask, 1) << @intCast(id);
     }
+    assert(blockers & ~board.present == 0);
     return blockers;
 }
 
@@ -82,12 +87,15 @@ fn nearPiece(board: *const Board, id: TerrainId, circle: shapes.Circle) bool {
 
 /// `low` is at GROUND LEVEL within 1 inch of the stack `high` stands on (R-039).
 fn hiddenBelow(board: *const Board, high: Viewpoint, low: Viewpoint) bool {
-    const stand_high = elevation.standing(board, high.circle, high.flying);
-    if (stand_high.elevation != .high) return false;
+    const standing_high = elevation.standing(board, high.circle, high.flying);
+    if (standing_high.elevation != .high) return false;
     // R-019: a Flying model stands at GROUND LEVEL here.
-    const stand_low = elevation.standing(board, low.circle, low.flying);
-    if (stand_low.elevation != .ground) return false;
-    const root = terrain_rules.stackRoot(board.battlefield.terrain, stand_high.piece.?);
+    const standing_low = elevation.standing(board, low.circle, low.flying);
+    if (standing_low.elevation != .ground) return false;
+    // HIGH GROUND is always a piece, and a Flying model is never on it.
+    assert(standing_high.piece != null);
+    assert(!high.flying);
+    const root = terrain_rules.stackRoot(board.battlefield.terrain, standing_high.piece.?);
     return nearPiece(board, root, low.circle);
 }
 
@@ -107,6 +115,8 @@ fn anyLineClear(
     a: shapes.Circle,
     b: shapes.Circle,
 ) bool {
+    assert(blockers != 0);
+    assert(board.battlefield.terrain.len <= limits.terrain_count_max);
     var boxes: [limits.terrain_count_max]shapes.Box = undefined;
     for (board.battlefield.terrain, 0..) |piece, index| {
         boxes[index] = polygon.boundingBox(piece.footprint);
@@ -123,9 +133,9 @@ fn anyLineClear(
     return false;
 }
 
-fn viewPoints(c: shapes.Circle, out: *[point_count_max]Point) []const Point {
-    out[0] = c.centre;
-    const samples = directions.circleSamples(c, out[1..]);
+fn viewPoints(circle: shapes.Circle, out: *[point_count_max]Point) []const Point {
+    out[0] = circle.centre;
+    const samples = directions.circleSamples(circle, out[1..]);
     return out[0 .. samples.len + 1];
 }
 
