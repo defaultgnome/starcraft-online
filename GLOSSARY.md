@@ -266,6 +266,11 @@ A stretch of table edge a Colour deploys from, set by the Deployment Card; its Z
 extends 6" in from it. Zig: `DeploymentCard.EntryEdge`.
 _Avoid_: spawn, home edge
 
+**Zone of Influence**:
+The rectangle reaching in from an Entry Edge, as deep as the Deployment Card says. Zig:
+`geometry.measure.Zone`.
+_Avoid_: deployment zone, ZoI
+
 **Colour (Red / Blue)**:
 The side a player picks in the Draft. It sets their Entry Edges and Mission Marker affinity
 (Markers 1 and 3 Red, 2 and 4 Blue, 5 Neutral); it is not the Seat. Zig: `PlayerColour`.
