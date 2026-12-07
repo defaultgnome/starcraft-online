@@ -1,0 +1,42 @@
+import type { JSX } from "@solidjs/web";
+import { createEffect, createUniqueId } from "solid-js";
+import { IconButton } from "./IconButton";
+
+export function Dialog(props: {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  children: JSX.Element;
+}) {
+  let dialog: HTMLDialogElement | undefined;
+  const title_id = createUniqueId();
+  createEffect(
+    () => props.open,
+    (open) => {
+      if (open && !dialog?.open) dialog?.showModal();
+      if (!open && dialog?.open) dialog.close();
+    },
+  );
+  return (
+    <dialog
+      ref={(element) => {
+        dialog = element;
+      }}
+      class="text-t2 backdrop:bg-bg0/80 m-auto w-[min(480px,calc(100vw-32px))] bg-transparent p-1"
+      aria-labelledby={title_id}
+      onClose={() => props.open && props.onClose()}
+      // The panel fills the dialog, so a click on the dialog itself is a backdrop click.
+      onClick={(event) => event.target === event.currentTarget && props.onClose()}
+    >
+      <div class="panel bg-bg1">
+        <div class="head">
+          <h2 id={title_id} class="h2">
+            {props.title}
+          </h2>
+          <IconButton icon="close" label="Close" onClick={() => props.onClose()} />
+        </div>
+        <div class="p-6">{props.children}</div>
+      </div>
+    </dialog>
+  );
+}
