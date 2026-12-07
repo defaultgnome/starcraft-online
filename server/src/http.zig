@@ -2,6 +2,7 @@
 //! `Exchange` and `Socket`.
 
 const std = @import("std");
+const builtin = @import("builtin");
 const httpz = @import("httpz");
 const api = @import("api");
 const App = @import("App.zig");
@@ -14,6 +15,7 @@ const registry = @import("notify/registry.zig");
 const Allocator = std.mem.Allocator;
 const websocket = httpz.websocket;
 const log = std.log.scoped(.http);
+const is_windows = builtin.os.tag == .windows;
 
 /// Soft limit, bytes: request bodies and WebSocket messages; bigger ones are refused.
 const message_size_max = 64 * 1024;
@@ -174,7 +176,7 @@ pub const Socket = struct {
         defer setWriteTimeout(handle, socket_write_ms_max) catch {};
         writeAll(connection.io, handle, &parts, deadline_ms) catch |err| {
             // Part of a frame may be out, which leaves the stream unusable.
-            _ = std.c.shutdown(handle, std.c.SHUT.RDWR);
+            shutdownSocket(handle);
             return err;
         };
     }
@@ -185,7 +187,7 @@ pub const Socket = struct {
         connection.lock.lockUncancelable(connection.io);
         defer connection.lock.unlock(connection.io);
         if (@atomicLoad(bool, &connection._fd_closed, .monotonic)) return;
-        _ = std.c.shutdown(connection.stream.socket.handle, std.c.SHUT.RDWR);
+        shutdownSocket(connection.stream.socket.handle);
     }
 
     pub fn eql(a: Socket, b: Socket) bool {
@@ -205,13 +207,7 @@ pub const Socket = struct {
         // Bounded by the deadline: each pass sends bytes or fails once it is past.
         while (index < parts.len) {
             try setWriteTimeout(handle, deadline_ms - nowMs(io));
-            const result = std.c.writev(handle, parts[index..].ptr, @intCast(parts.len - index));
-            if (result < 0) switch (std.posix.errno(result)) {
-                .INTR => continue,
-                .AGAIN => return error.Timeout,
-                else => return error.BrokenPipe,
-            };
-            var sent: usize = @intCast(result);
+            var sent = try writeVec(handle, parts[index..]) orelse continue;
             while (index < parts.len and sent >= parts[index].len) {
                 sent -= parts[index].len;
                 index += 1;
@@ -224,8 +220,47 @@ pub const Socket = struct {
         }
     }
 
+    /// One gathered write: the bytes sent, or null when interrupted before any were.
+    fn writeVec(handle: std.posix.fd_t, parts: []const std.posix.iovec_const) SendError!?usize {
+        if (is_windows) {
+            var buffers: [2]winsock.WSABUF = undefined;
+            std.debug.assert(parts.len <= buffers.len);
+            for (parts, buffers[0..parts.len]) |part, *buffer| {
+                buffer.* = .{ .len = @intCast(part.len), .buf = part.base };
+            }
+            var sent: u32 = 0;
+            const count: u32 = @intCast(parts.len);
+            if (winsock.WSASend(handle, &buffers, count, &sent, 0, null, null) == 0) return sent;
+            return switch (winsock.WSAGetLastError()) {
+                winsock.WSAEINTR => null,
+                winsock.WSAEWOULDBLOCK, winsock.WSAETIMEDOUT => error.Timeout,
+                else => error.BrokenPipe,
+            };
+        }
+        const result = std.c.writev(handle, parts.ptr, @intCast(parts.len));
+        if (result < 0) return switch (std.posix.errno(result)) {
+            .INTR => null,
+            .AGAIN => error.Timeout,
+            else => error.BrokenPipe,
+        };
+        return @intCast(result);
+    }
+
     fn setWriteTimeout(handle: std.posix.fd_t, duration_ms: i64) SendError!void {
         const ms = std.math.clamp(duration_ms, 1, socket_write_ms_max);
+        if (is_windows) {
+            // Winsock takes the timeout as a DWORD of milliseconds.
+            const timeout = std.mem.toBytes(@as(u32, @intCast(ms)));
+            const result = winsock.setsockopt(
+                handle,
+                winsock.SOL_SOCKET,
+                winsock.SO_SNDTIMEO,
+                &timeout,
+                timeout.len,
+            );
+            if (result != 0) return error.BrokenPipe;
+            return;
+        }
         const timeout = std.mem.toBytes(std.posix.timeval{
             .sec = @intCast(@divTrunc(ms, std.time.ms_per_s)),
             .usec = @intCast(@rem(ms, std.time.ms_per_s) * std.time.us_per_ms),
@@ -294,6 +329,11 @@ fn serverOptions(address: httpz.Config.Address) httpz.Config {
 var running: ?*httpz.Server(Dispatcher) = null;
 
 fn stopOnSignal(signal: std.posix.SIG) void {
+    if (is_windows) {
+        // Windows has no SIGTERM; one console handler covers Ctrl+C, Ctrl+Break and close.
+        if (signal == .INT) _ = winsock.SetConsoleCtrlHandler(stopOnConsoleEvent, 1);
+        return;
+    }
     std.posix.sigaction(signal, &.{
         .handler = .{ .handler = stop },
         .mask = std.posix.sigemptyset(),
@@ -306,6 +346,56 @@ fn stop(_: std.posix.SIG) callconv(.c) void {
     running = null;
     server.stop();
 }
+
+fn stopOnConsoleEvent(_: u32) callconv(.winapi) i32 {
+    stop(.INT);
+    return 1;
+}
+
+/// Ends both directions of a socket; errors are ignored, as the socket is being given up.
+fn shutdownSocket(handle: std.posix.fd_t) void {
+    if (is_windows) {
+        _ = winsock.shutdown(handle, winsock.SD_BOTH);
+    } else {
+        _ = std.c.shutdown(handle, std.c.SHUT.RDWR);
+    }
+}
+
+/// The few Windows calls the socket code needs. httpz opens its sockets with Winsock, so its
+/// handles are Winsock sockets; Zig's std no longer declares these.
+const winsock = struct {
+    const SOL_SOCKET = 0xffff;
+    const SO_SNDTIMEO = 0x1005;
+    const SD_BOTH = 2;
+    const WSAEINTR = 10004;
+    const WSAEWOULDBLOCK = 10035;
+    const WSAETIMEDOUT = 10060;
+
+    const WSABUF = extern struct { len: u32, buf: [*]const u8 };
+
+    extern "ws2_32" fn WSASend(
+        socket: std.posix.fd_t,
+        buffers: [*]const WSABUF,
+        buffer_count: u32,
+        sent: *u32,
+        flags: u32,
+        overlapped: ?*anyopaque,
+        completion: ?*anyopaque,
+    ) callconv(.winapi) i32;
+    extern "ws2_32" fn WSAGetLastError() callconv(.winapi) i32;
+    extern "ws2_32" fn setsockopt(
+        socket: std.posix.fd_t,
+        level: i32,
+        name: i32,
+        value: [*]const u8,
+        length: i32,
+    ) callconv(.winapi) i32;
+    extern "ws2_32" fn shutdown(socket: std.posix.fd_t, how: i32) callconv(.winapi) i32;
+    extern "kernel32" fn SetConsoleCtrlHandler(
+        handler: *const fn (u32) callconv(.winapi) i32,
+        add: i32,
+    ) callconv(.winapi) i32;
+};
 
 /// httpz calls `handle` for every request, so routing, logging and errors live in one place.
 const Dispatcher = struct {
@@ -510,6 +600,8 @@ test "only a JSON content type passes the CSRF guard" {
 }
 
 test "a body over the limit is answered with a Failure" {
+    // httpz cannot listen on a Unix socket on Windows.
+    if (is_windows) return error.SkipZigTest;
     const io = std.testing.io;
     const gpa = std.testing.allocator;
     var app: App = undefined;
@@ -569,6 +661,8 @@ fn expectAnswer(
 }
 
 test "a socket write stops at its deadline and never touches a closed descriptor" {
+    // Needs a Unix socket pair.
+    if (is_windows) return error.SkipZigTest;
     const io = std.testing.io;
     var pair: [2]std.c.fd_t = undefined;
     try std.testing.expectEqual(0, std.c.socketpair(std.c.AF.UNIX, std.c.SOCK.STREAM, 0, &pair));
@@ -603,6 +697,8 @@ test "a socket write stops at its deadline and never touches a closed descriptor
 }
 
 test "a socket whose session ended during the upgrade is closed once added" {
+    // Needs a Unix socket pair.
+    if (is_windows) return error.SkipZigTest;
     const io = std.testing.io;
     var app: App = undefined;
     try app.init(io, std.testing.allocator, .{
