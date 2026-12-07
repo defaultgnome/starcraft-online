@@ -13,6 +13,13 @@ export const FACTION_NAMES: Record<FactionChoice, string> = {
   random: "Random",
 };
 
+/** What each Faction pays abilities with (rules 10.5.1). */
+export const RESOURCE_NAMES: Record<Faction, string> = {
+  terran: "CP",
+  zerg: "BM",
+  protoss: "PE",
+};
+
 export const SCALE_NAMES: Record<EngagementScale, string> = {
   skirmish: "Skirmish",
   standard: "Standard",

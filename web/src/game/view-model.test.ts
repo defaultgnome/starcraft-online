@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ContentData, UnitProfile } from "../gen/data";
 import type { GameView, Unit } from "../gen/engine";
-import { formatClock, sidesOf, supplyOf } from "./view-model";
+import { formatClock, type SideCards, sidesOf, supplyOf } from "./view-model";
 
 const marine = {
   id: "marine",
@@ -14,7 +14,22 @@ const marine = {
     { models_min: 7, supply: 2 },
   ],
 } as unknown as UnitProfile;
-const content = { rules_version: "test", units: [marine] } as unknown as ContentData;
+const card = (id: string, faction: string, resource: number) =>
+  ({ id, name: id, faction, resource, abilities: [{ name: `${id} ability` }] }) as const;
+const content = {
+  rules_version: "test",
+  units: [marine],
+  faction_cards: [card("raynors_raiders", "terran", 2)],
+  tactical_cards: [card("barracks", "terran", 1)],
+  creep_cards: [{ id: "malignant_creep", name: "Malignant Creep", abilities: [] }],
+} as unknown as ContentData;
+const cards: SideCards = {
+  faction_card: "raynors_raiders",
+  tactical_cards: ["barracks", "barracks"],
+  creep_card: "malignant_creep",
+};
+const none: SideCards = { faction_card: null, tactical_cards: [], creep_card: null };
+const sides = (shown: GameView, max: number | null) => sidesOf(shown, content, max, [cards, none]);
 
 function unit(id: number, owner: number, models: number, deployed = true): Unit {
   const model = { position: { x: 0, y: 0 }, base: { circle: { radius: 1 } }, damage: 0 };
@@ -36,7 +51,7 @@ describe("sidesOf", () => {
   const units = [unit(1, 0, 7), unit(2, 0, 4, false), unit(3, 0, 0), unit(4, 1, 4)];
 
   it("groups units and counts supply per owner", () => {
-    const [own, enemy] = sidesOf(view(units), content, 6);
+    const [own, enemy] = sides(view(units), 6);
     expect(own.groups.deployed.map((u) => u.id)).toEqual([1]);
     expect(own.groups.reserved.map((u) => u.id)).toEqual([2]);
     expect(own.groups.destroyed.map((u) => u.id)).toEqual([3]);
@@ -47,21 +62,26 @@ describe("sidesOf", () => {
   });
 
   it("keeps a Unit in Reserves, which has no Models yet, at the profile's full strength", () => {
-    const [own] = sidesOf(view([unit(5, 0, 0, false)]), content, 6);
+    const [own] = sides(view([unit(5, 0, 0, false)]), 6);
     expect(own.groups.destroyed).toEqual([]);
     expect(own.groups.reserved[0]).toMatchObject({ models_alive: 9, supply: 2, state: "normal" });
     expect(own.fielded_supply).toBe(0);
   });
 
   it("leaves available supply unknown without a maximum", () => {
-    expect(sidesOf(view(units), content, null)[0].available_supply).toBeNull();
+    expect(sides(view(units), null)[0].available_supply).toBeNull();
   });
 
-  it("gives one card per unit profile", () => {
-    const [own] = sidesOf(view(units), content, 6);
-    expect(own.cards).toEqual([
-      { id: "marine", name: "Marine", worth: 50, abilities: ["Stimpack"], status: "ready" },
+  it("shows the list's Faction, Tactical and Creep Cards with the resource each gives", () => {
+    const [own, enemy] = sides(view(units), 6);
+    expect(own.cards.map((each) => [each.name, each.worth])).toEqual([
+      ["raynors_raiders", "2 CP"],
+      ["barracks", "1 CP"],
+      ["barracks", "1 CP"],
+      ["Malignant Creep", null],
     ]);
+    expect(own.cards[0]?.abilities).toEqual(["raynors_raiders ability"]);
+    expect(enemy.cards).toEqual([]);
   });
 
   it("marks the player of the top decision active, and the unit that triggered a reaction", () => {
@@ -69,14 +89,14 @@ describe("sidesOf", () => {
       { activation: { player: 0 } },
       { reaction_window: { player: 1, trigger_unit: 1 } },
     ];
-    const [own, enemy] = sidesOf(view(units, decisions), content, 6);
+    const [own, enemy] = sides(view(units, decisions), 6);
     expect([own.active, enemy.active]).toEqual([false, true]);
     expect(own.groups.deployed[0]?.state).toBe("active");
   });
 
   it("refuses a unit the content does not know", () => {
     const stray: Unit = { ...unit(9, 0, 1), profile: "marauder" };
-    expect(() => sidesOf(view([stray]), content, 6)).toThrow("marauder");
+    expect(() => sides(view([stray]), 6)).toThrow("marauder");
   });
 });
 

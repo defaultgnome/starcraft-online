@@ -160,6 +160,9 @@ fn armyList(
         .faction = input.faction,
         .scale = input.scale,
         .units = input.units,
+        .faction_card = input.faction_card,
+        .tactical_cards = input.tactical_cards,
+        .creep_card = input.creep_card,
         .minerals = minerals(input.units),
         .updated_at_s = updated_at_s,
     };

@@ -1,5 +1,4 @@
 import { For, Show } from "solid-js";
-import { formatMinerals } from "../ui/values";
 import { GroupHead } from "./GroupHead";
 import type { CardModel } from "./view-model";
 
@@ -24,7 +23,7 @@ export function CardsView(props: { cards: CardModel[] }) {
             <div class="flex items-start gap-2">
               <div class="flex min-w-0 flex-1 flex-col leading-tight">
                 <span class="rt x text-xs">{card.name}</span>
-                <span class="tl text-[11px]">{formatMinerals(card.worth)}</span>
+                <span class="tl text-[11px]">{card.worth}</span>
               </div>
               <span class={["pill", statuses[card.status].pill]}>
                 {statuses[card.status].label}

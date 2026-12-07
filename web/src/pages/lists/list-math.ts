@@ -1,9 +1,10 @@
-import type { ListUnit } from "../../gen/api";
-import type { UnitProfile } from "../../gen/data";
+import type { ListInput, ListUnit } from "../../gen/api";
+import type { ArmySlots, ContentData, UnitProfile } from "../../gen/data";
 
 // Soft limits, the server's own (lists/validate.zig): checked here to say so before saving.
 export const name_bytes_max = 40;
 export const units_max = 30;
+export const tactical_cards_max = 20;
 
 /** The Composition Option `by` options away from the one with `models` (rules 9.1.6), held to
  * the card's options. A count the card lacks steps from its first option. */
@@ -28,6 +29,43 @@ export function costFor(profile: UnitProfile, models: number): number {
   return profile.composition.find((each) => each.models === models)?.cost_minerals ?? 0;
 }
 
+/** Minerals of one upgrade for the Composition Option with `models` (rules 9.1.7). */
+export function upgradeCost(profile: UnitProfile, models: number, id: string): number {
+  const at = profile.composition.findIndex((each) => each.models === models);
+  return profile.upgrades.find((each) => each.id === id)?.cost_minerals[at] ?? 0;
+}
+
+/** Minerals of a Unit: its Composition Option and its upgrades. */
+export function unitCost(profile: UnitProfile, unit: ListUnit): number {
+  return unit.upgrades.reduce(
+    (sum, id) => sum + upgradeCost(profile, unit.models, id),
+    costFor(profile, unit.models),
+  );
+}
+
+/** Vespene Gas the list's Tactical and Creep Cards cost. */
+export function gasFor(
+  list: Pick<ListInput, "tactical_cards" | "creep_card">,
+  content: ContentData,
+): number {
+  const creep = content.creep_cards.find((card) => card.id === list.creep_card);
+  return list.tactical_cards.reduce(
+    (sum, id) => sum + (content.tactical_cards.find((card) => card.id === id)?.cost_gas ?? 0),
+    creep?.cost_gas ?? 0,
+  );
+}
+
+export function slotsLine(slots: ArmySlots): string {
+  return Object.entries(slots)
+    .filter(([, count]) => count > 0)
+    .map(([slot, count]) => `${count} ${slot}`)
+    .join(" · ");
+}
+
+export function toggled<T>(items: readonly T[], item: T): T[] {
+  return items.includes(item) ? items.filter((each) => each !== item) : [...items, item];
+}
+
 /** Current Supply of a Unit: the highest bracket its model count reaches. */
 export function supplyFor(profile: UnitProfile, models: number): number {
   return profile.supply.reduce(
@@ -42,7 +80,7 @@ export function totals(units: readonly ListUnit[], profiles: readonly UnitProfil
   for (const unit of units) {
     const profile = profiles.find((candidate) => candidate.id === unit.profile);
     if (!profile) continue;
-    minerals += costFor(profile, unit.models);
+    minerals += unitCost(profile, unit);
     supply += supplyFor(profile, unit.models);
   }
   return { minerals, supply };

@@ -18,6 +18,7 @@ describe("nextPath", () => {
   it("falls back to play for anything that could leave the site or loop", () => {
     const bad = ["", "?next=https://evil.test", "?next=//evil.test", "?next=/%5Cevil.test"];
     bad.push("?next=/%09/evil.test", "?next=/..//evil.test", "?next=lists", "?next=/sign-in");
+    bad.push("?next=/", "?next=/%3Fx");
     for (const search of bad) expect(nextPath(search)).toBe("/play");
   });
 });
@@ -42,6 +43,10 @@ describe("redirectFor", () => {
     expect(redirectFor("/", "", true, false, "/lists/3")).toBe("/lists/3");
     expect(redirectFor("/", "", true, false, "//evil.test")).toBe("/play");
     expect(redirectFor("/", "", false, false, "/lists/3")).toBe("/play");
+  });
+
+  it("never sends the root back to itself", () => {
+    for (const next of ["/", "/?x"]) expect(redirectFor("/", "", true, false, next)).toBe("/play");
   });
 
   it("sends the root to play, keeping the query", () => {

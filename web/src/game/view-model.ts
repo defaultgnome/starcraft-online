@@ -1,6 +1,8 @@
 // What the side panels show, derived from the Game View and the Content Data.
-import type { ContentData, UnitProfile } from "../gen/data";
+import type { ListInput } from "../gen/api";
+import type { AbilityText, ContentData, UnitProfile } from "../gen/data";
 import type { GameView, Phase, Unit } from "../gen/engine";
+import { RESOURCE_NAMES } from "../ui/values";
 
 /** What the match bar knows about a player that the Game View does not carry. */
 export interface PlayerInfo {
@@ -8,12 +10,17 @@ export interface PlayerInfo {
   list: string;
   vp: number | null;
   timer_ms: number | null;
+  cards: SideCards;
 }
+
+/** The cards of a player's List: what the Cards view shows. */
+export type SideCards = Pick<ListInput, "faction_card" | "tactical_cards" | "creep_card">;
 
 export interface CardModel {
   id: string;
   name: string;
-  worth: number;
+  /** The resource the card gives when Exhausted, e.g. "2 CP". */
+  worth: string | null;
   abilities: string[];
   status: "ready" | "active" | "spent";
 }
@@ -48,8 +55,13 @@ export function sidesOf(
   view: GameView,
   content: ContentData,
   supply_max: number | null,
+  cards: [SideCards, SideCards],
 ): [SideModel, SideModel] {
-  return [sideOf(view, content, 0, supply_max), sideOf(view, content, 1, supply_max)];
+  const side = (seat: 0 | 1) => ({
+    ...sideOf(view, content, seat, supply_max),
+    cards: cardModels(content, cards[seat]),
+  });
+  return [side(0), side(1)];
 }
 
 /** The Current Supply Value of a Unit with `models_alive` Models left. */
@@ -72,12 +84,11 @@ function sideOf(
   content: ContentData,
   player: number,
   supply_max: number | null,
-): SideModel {
+): Omit<SideModel, "cards"> {
   const decision = view.decisions.at(-1);
   const body = decision && Object.values(decision)[0];
   const trigger = body && "trigger_unit" in body ? body.trigger_unit : null;
   const groups: SideModel["groups"] = { deployed: [], reserved: [], destroyed: [] };
-  const cards = new Map<string, CardModel>();
   let fielded_supply = 0;
   for (const unit of view.units) {
     if (unit.owner !== player) continue;
@@ -89,13 +100,11 @@ function sideOf(
       groups.deployed.push(model);
       fielded_supply += model.supply;
     }
-    cards.set(profile.id, cardModel(profile));
   }
   return {
     active: body?.player === player,
     fielded_supply,
     available_supply: supply_max === null ? null : Math.max(supply_max - fielded_supply, 0),
-    cards: [...cards.values()],
     groups,
   };
 }
@@ -123,15 +132,29 @@ function unitModel(unit: Unit, profile: UnitProfile, triggered: boolean): UnitMo
   };
 }
 
-// Every card reads "ready": the Game View does not expose activation state.
-function cardModel(profile: UnitProfile): CardModel {
-  return {
-    id: profile.id,
-    name: profile.name,
-    worth: largest(profile).cost_minerals,
-    abilities: profile.abilities.map((ability) => ability.name),
+// Every card reads "ready": the Game View does not expose which are Exhausted.
+function cardModels(content: ContentData, cards: SideCards): CardModel[] {
+  const faction = content.faction_cards.filter((card) => card.id === cards.faction_card);
+  const tactical = cards.tactical_cards.flatMap((id) =>
+    content.tactical_cards.filter((card) => card.id === id),
+  );
+  const creep = content.creep_cards.filter((card) => card.id === cards.creep_card);
+  const model = (
+    card: { id: string; name: string; abilities: AbilityText[] },
+    worth: string | null,
+  ): CardModel => ({
+    id: card.id,
+    name: card.name,
+    worth,
+    abilities: card.abilities.map((ability) => ability.name),
     status: "ready",
-  };
+  });
+  return [
+    ...[...faction, ...tactical].map((card) =>
+      model(card, `${card.resource} ${RESOURCE_NAMES[card.faction]}`),
+    ),
+    ...creep.map((card) => model(card, null)),
+  ];
 }
 
 // ponytail: the view does not carry the List's Composition Option, so the largest stands in.

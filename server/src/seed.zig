@@ -25,17 +25,45 @@ const players = [_]Player{
     .{ .username = "Ari Tamsin", .email = "ari@example.com" },
 };
 
-/// Only terran units exist in `data/` so far.
+/// One per faction, in `players` order: each player brings their own to the seeded games.
 const army_lists = [_]api.ListInput{
-    .{ .name = "Raider Vanguard", .faction = .terran, .scale = .skirmish, .units = &.{
-        .{ .profile = .marine, .models = 6 },
-        .{ .profile = .marauder, .models = 2 },
-    } },
-    .{ .name = "Iron Line", .faction = .terran, .scale = .standard, .units = &.{
-        .{ .profile = .marine, .models = 6 },
-        .{ .profile = .marine, .models = 6 },
-        .{ .profile = .marauder, .models = 2 },
-    } },
+    .{
+        .name = "Raider Vanguard",
+        .faction = .terran,
+        .scale = .skirmish,
+        .faction_card = .raynors_raiders,
+        .tactical_cards = &.{ .barracks, .academy },
+        .units = &.{
+            .{ .profile = .jim_raynor, .models = 1 },
+            .{ .profile = .raynors_raider, .models = 6 },
+            .{ .profile = .marauder, .models = 2 },
+        },
+    },
+    .{
+        .name = "Hungering Swarm",
+        .faction = .zerg,
+        .scale = .skirmish,
+        .faction_card = .zerg_swarm,
+        .tactical_cards = &.{ .spawning_pool, .roach_warren },
+        .creep_card = .accelerating_creep,
+        .units = &.{
+            .{ .profile = .zergling, .models = 12, .upgrades = &.{.adrenal_glands} },
+            .{ .profile = .roach, .models = 3 },
+            .{ .profile = .queen, .models = 1 },
+        },
+    },
+    .{
+        .name = "Daelaam Phalanx",
+        .faction = .protoss,
+        .scale = .standard,
+        .faction_card = .daelaam,
+        .tactical_cards = &.{ .gateway, .nexus },
+        .units = &.{
+            .{ .profile = .artanis, .models = 1 },
+            .{ .profile = .zealot, .models = 3 },
+            .{ .profile = .stalker, .models = 2 },
+        },
+    },
 };
 
 /// Oldest first. Seats index into `players`; a null winner is a draw.
@@ -96,9 +124,8 @@ fn finishedGame(
     ids: [players.len]api.UserId,
     ended_at_s: u32,
 ) !games.FinishedGame {
-    const list = army_lists[0];
     const settings: api.TableSettings = .{
-        .scale = list.scale,
+        .scale = army_lists[match.seats[0]].scale,
         .minerals_limit = 1000,
         .clock_minutes = null,
         .ranked = true,
@@ -115,12 +142,13 @@ fn finishedGame(
         .players = undefined,
     };
     try io.randomSecure(&game.seed);
-    const snapshot = try std.json.Stringify.valueAlloc(arena, list, .{});
     for (&game.players, match.seats, match.vp, 0..) |*player, who, vp, seat| {
         const result: api.GameResult = if (match.winner) |winner|
             if (winner == seat) .win else .loss
         else
             .draw;
+        const list = army_lists[who];
+        const snapshot = try std.json.Stringify.valueAlloc(arena, list, .{});
         player.* = .{
             .user_id = ids[who],
             .faction = list.faction,
@@ -146,6 +174,11 @@ test "a seeded database has users, lists, games and refuses a second seed" {
     try std.testing.expectEqualStrings("Commander Mira", board[0].user.username);
     const saved = try lists.allOwned(&store, arena, id, validate.minerals);
     try std.testing.expectEqual(army_lists.len, saved.len);
+    for (std.enums.values(api.Faction)) |faction| {
+        for (saved) |list| {
+            if (list.faction == faction) break;
+        } else return error.FactionNotSeeded;
+    }
     const page = try history.page(&store, arena, id, null, history.page_len_max);
     try std.testing.expect(page.entries.len > 0);
     try std.testing.expectError(
