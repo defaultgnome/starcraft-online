@@ -1,0 +1,124 @@
+import { createSignal, For, Show } from "solid-js";
+import { settings, updateSettings } from "../../data/settings";
+import { settings_default } from "../../data/settings-schema";
+import type { SettingsControls } from "../../gen/api";
+import { isPhone } from "../../media";
+import { Button } from "../../ui/Button";
+import { Checkbox } from "../../ui/Checkbox";
+import { toast } from "../../ui/toast";
+import { keyLabel, rebind } from "./key-binding";
+import { Label } from "./rows";
+
+interface Action {
+  label: string;
+  description?: string;
+  /** Rebindable actions only. */
+  action?: keyof SettingsControls;
+  fixed_key?: () => string;
+  pinned?: boolean;
+}
+
+const actions: Action[] = [
+  {
+    label: "Pass / Confirm",
+    description: "Passes priority, or confirms whatever the game is asking.",
+    fixed_key: () => "Space",
+  },
+  {
+    label: "Cancel / Close",
+    description: "Cancels a prompt, closes menus and previews.",
+    fixed_key: () => "Esc",
+  },
+  { label: "Show data", fixed_key: () => (isPhone() ? "Hold" : "Right click") },
+  { label: "Open ruler", action: "ruler", pinned: true },
+  { label: "Show line of sight", action: "line_of_sight", pinned: true },
+  { label: "Show grid", action: "grid", pinned: true },
+  { label: "Show effects bubble", action: "effects", pinned: false },
+  { label: "Show zones", action: "zones", pinned: true },
+];
+
+const columns = [
+  "!grid grid-cols-[minmax(0,1fr)_76px_44px] items-center !gap-3",
+  "md:grid-cols-[minmax(0,1fr)_170px_130px] md:!gap-4",
+];
+
+export default function Controls() {
+  return (
+    <>
+      <div class={["cap td pt-4 pb-2.5 !text-[10px]", columns]}>
+        <span>Action</span>
+        <span>Key</span>
+        <span class="text-center">{isPhone() ? "Pin" : "Pin to taskbar"}</span>
+      </div>
+      <For each={actions}>{(item) => <ActionRow item={item} />}</For>
+      <div class="flex flex-col items-center gap-4 pt-4 md:flex-row md:justify-between">
+        <span class="tl text-[13px]">{isPhone() ? "Tap" : "Click"} a key to rebind it.</span>
+        <Button
+          small
+          class="max-md:w-full"
+          onClick={() => updateSettings({ controls: settings_default.controls })}
+        >
+          Reset to defaults
+        </Button>
+      </div>
+    </>
+  );
+}
+
+function ActionRow(props: { item: Action }) {
+  return (
+    <div class={["srow !py-3.5", columns]}>
+      <Label title={props.item.label} description={props.item.description} />
+      <div>
+        <Show
+          when={props.item.action}
+          fallback={<span class="kbd !cursor-default">{props.item.fixed_key?.()}</span>}
+        >
+          {(action) => <KeyButton label={props.item.label} action={action()} />}
+        </Show>
+      </div>
+      <div class="flex justify-center">
+        <Show when={props.item.pinned !== undefined} fallback={<span class="td">—</span>}>
+          {/* Disabled: the settings have nowhere to keep pins. */}
+          <Checkbox
+            label={`Pin ${props.item.label}`}
+            checked={props.item.pinned === true}
+            onChange={() => {}}
+            disabled
+          />
+        </Show>
+      </div>
+    </div>
+  );
+}
+
+/** Click, then press the new key. Escape or leaving cancels. */
+function KeyButton(props: { label: string; action: keyof SettingsControls }) {
+  const [listening, setListening] = createSignal(false);
+  const key = () => keyLabel(settings().controls[props.action]);
+
+  function capture(event: KeyboardEvent): void {
+    if (!listening()) return;
+    // Tab and Escape belong to the rebind while it listens.
+    event.preventDefault();
+    event.stopPropagation();
+    setListening(false);
+    if (event.code === "Escape") return;
+    const next = rebind(settings().controls, props.action, event.code);
+    if (next) updateSettings({ controls: next });
+    else toast("That key is reserved.", "error");
+  }
+
+  return (
+    <button
+      type="button"
+      class="kbd max-md:!h-11"
+      aria-label={`Rebind ${props.label}, now ${key()}`}
+      onClick={() => setListening(true)}
+      onKeyDown={capture}
+      onBlur={() => setListening(false)}
+    >
+      {listening() ? "…" : key()}
+    </button>
+  );
+}
