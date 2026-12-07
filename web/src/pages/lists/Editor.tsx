@@ -1,0 +1,197 @@
+import { useNavigate } from "@solidjs/router";
+import { createSignal, flush, Show, untrack } from "solid-js";
+import { useCreateList, useUpdateList, useValidateList } from "../../data/mutations";
+import type { ArmyList, Faction, ListInput, ListValidation } from "../../gen/api";
+import type { UnitProfile } from "../../gen/data";
+import { paths } from "../../router";
+import { faction } from "../../theme";
+import { Button } from "../../ui/Button";
+import { ChipGroup } from "../../ui/ChipGroup";
+import { Dialog } from "../../ui/Dialog";
+import { Panel } from "../../ui/Panel";
+import { TextField } from "../../ui/TextField";
+import { faction_labels, scale_labels } from "./labels";
+import { clampModels, listProblem, totals } from "./list-math";
+import { Roster } from "./Roster";
+import { Units } from "./Units";
+import { useUnsavedGuard } from "./useUnsavedGuard";
+
+// The query client already toasts a failed write.
+const reported = () => {};
+
+const options = <T extends string>(labels: Record<T, string>) =>
+  (Object.keys(labels) as T[]).map((value) => ({ value, label: labels[value] }));
+
+/** The draft of one list; `list` is absent for a new one. */
+export function Editor(props: { list: ArmyList | undefined; profiles: UnitProfile[] }) {
+  const initial = untrack((): ListInput => {
+    const list = props.list;
+    if (!list) return { name: "", faction: faction(), scale: "standard", units: [] };
+    return { name: list.name, faction: list.faction, scale: list.scale, units: list.units };
+  });
+  const [draft, setDraft] = createSignal(initial);
+  const [saved, setSaved] = createSignal(JSON.stringify(initial));
+  const [id, setId] = createSignal(untrack(() => props.list?.id));
+  const [validation, setValidation] = createSignal<ListValidation | null>(null);
+  const [next_faction, setNextFaction] = createSignal<Faction | null>(null);
+  const navigate = useNavigate();
+  const create = useCreateList();
+  const update = useUpdateList();
+  const validate = useValidateList();
+  const guard = useUnsavedGuard(() => JSON.stringify(draft()) !== saved());
+
+  const edit = (patch: Partial<ListInput>) => {
+    setDraft((current) => ({ ...current, ...patch }));
+    setValidation(null);
+  };
+  const changeFaction = (value: Faction) => {
+    if (draft().units.length > 0) setNextFaction(value);
+    else edit({ faction: value });
+  };
+  const add = (profile: UnitProfile) => {
+    const unit = { profile: profile.id, models: clampModels(profile, 0) };
+    edit({ units: [...draft().units, unit] });
+  };
+
+  const afterSave = (list: ArmyList, sent: ListInput) => {
+    const was_new = id() === undefined;
+    setId(list.id);
+    setSaved(JSON.stringify(sent));
+    flush(); // the leave guard must see the draft as saved before we navigate
+    if (was_new) navigate(paths.lists(String(list.id))(), { replace: true });
+    validate.mutate(list.id).then(setValidation, reported);
+  };
+  const save = () => {
+    const input = draft();
+    const list_id = id();
+    const write =
+      list_id === undefined ? create.mutate(input) : update.mutate({ id: list_id, input });
+    write.then((list) => afterSave(list, input), reported);
+  };
+
+  const sum = () => totals(draft().units, props.profiles);
+  const problem = () => listProblem(draft().name, draft().units);
+  const busy = () => create.isPending || update.isPending;
+
+  return (
+    <>
+      <Panel
+        head={
+          <>
+            <h1 class="h2 text-lg">{id() === undefined ? "New list" : "Edit list"}</h1>
+            <Button small href={paths.lists()}>
+              All lists
+            </Button>
+          </>
+        }
+      >
+        <div class="flex flex-col gap-5 p-4 md:flex-row md:flex-wrap md:items-end md:px-6.5">
+          <div class="md:w-80">
+            <TextField label="Name" value={draft().name} onInput={(name) => edit({ name })} />
+          </div>
+          <ChipGroup
+            label="Faction"
+            options={options(faction_labels)}
+            value={draft().faction}
+            onChange={changeFaction}
+          />
+          <ChipGroup
+            label="Scale"
+            options={options(scale_labels)}
+            value={draft().scale}
+            onChange={(scale) => edit({ scale })}
+          />
+        </div>
+      </Panel>
+
+      <div class="grid items-start gap-6 md:grid-cols-2">
+        <Roster
+          profiles={props.profiles.filter((profile) => profile.faction === draft().faction)}
+          full={draft().units.length}
+          onAdd={add}
+        />
+        <Units
+          units={draft().units}
+          profiles={props.profiles}
+          onChange={(units) => edit({ units })}
+        />
+      </div>
+
+      <Panel label="Totals" class="bg-bg1 sticky bottom-[78px] z-[4] md:bottom-4">
+        <div class="flex flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 md:px-6.5">
+          <span class="num text-lg">{sum().minerals.toLocaleString("en")} minerals</span>
+          <span class="num text-lg">{sum().supply} Supply</span>
+          <Status validation={validation()} problem={problem()} />
+          <Button
+            variant="cta"
+            class="ml-auto max-md:w-full"
+            disabled={problem() !== null || busy()}
+            onClick={save}
+          >
+            {busy() ? "Saving" : "Save list"}
+          </Button>
+        </div>
+      </Panel>
+
+      <Dialog
+        open={next_faction() !== null}
+        onClose={() => setNextFaction(null)}
+        title="Change faction"
+      >
+        <Confirm
+          body="Changing faction removes every Unit from this list."
+          action="Remove Units"
+          onCancel={() => setNextFaction(null)}
+          onConfirm={() => {
+            const value = next_faction();
+            if (value) edit({ faction: value, units: [] });
+            setNextFaction(null);
+          }}
+        />
+      </Dialog>
+      <Dialog open={guard.asking()} onClose={guard.stay} title="Unsaved changes">
+        <Confirm
+          body="Leave without saving? Your changes will be lost."
+          action="Discard"
+          onCancel={guard.stay}
+          onConfirm={guard.leave}
+        />
+      </Dialog>
+    </>
+  );
+}
+
+function Status(props: { validation: ListValidation | null; problem: string | null }) {
+  return (
+    <span class="text-sm" role="status">
+      <Show when={props.validation} fallback={<span class="tl">{props.problem}</span>}>
+        {(result) => (
+          <span class={result().legal ? "st-ok" : "st-eq"}>
+            {result().legal ? "Saved · legal list" : result().problems.join(" ")}
+          </span>
+        )}
+      </Show>
+    </span>
+  );
+}
+
+function Confirm(props: {
+  body: string;
+  action: string;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <>
+      <p class="t1 mb-6">{props.body}</p>
+      <div class="flex justify-end gap-3">
+        <Button small onClick={() => props.onCancel()}>
+          Cancel
+        </Button>
+        <Button small danger onClick={() => props.onConfirm()}>
+          {props.action}
+        </Button>
+      </div>
+    </>
+  );
+}

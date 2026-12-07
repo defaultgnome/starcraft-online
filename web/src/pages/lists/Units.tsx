@@ -1,0 +1,95 @@
+import { For, Show } from "solid-js";
+import type { ListUnit } from "../../gen/api";
+import type { UnitProfile } from "../../gen/data";
+import { IconButton } from "../../ui/IconButton";
+import { Panel } from "../../ui/Panel";
+import { EmptyState } from "../../ui/states";
+import { clampModels, supplyFor } from "./list-math";
+
+/** The Units chosen, each with its model count. */
+export function Units(props: {
+  units: ListUnit[];
+  profiles: UnitProfile[];
+  onChange: (units: ListUnit[]) => void;
+}) {
+  const setModels = (index: number, models: number) =>
+    props.onChange(props.units.map((unit, at) => (at === index ? { ...unit, models } : unit)));
+  const remove = (index: number) => props.onChange(props.units.filter((_, at) => at !== index));
+  return (
+    <Panel
+      head={
+        <h2 class="h2 text-lg">
+          Your list <span class="tl text-sm">· {props.units.length}</span>
+        </h2>
+      }
+    >
+      <div class="flex flex-col gap-2.5 p-4 md:px-6.5 md:py-5">
+        <For
+          each={props.units}
+          keyed={false}
+          fallback={<EmptyState title="No Units" body="Add Units from the cards." />}
+        >
+          {(unit, index) => (
+            <Show when={props.profiles.find((profile) => profile.id === unit().profile)}>
+              {(profile) => (
+                <div class="fr row !gap-2.5 py-2 max-md:!gap-1.5 max-md:!px-2.5">
+                  <div class="flex min-w-0 flex-1 flex-col leading-tight">
+                    <span class="rt truncate text-base">{profile().name}</span>
+                    <span class="tl text-[13px] max-md:text-[12px]">
+                      {profile().cost_minerals} min · {supplyFor(profile(), unit().models)} Supply
+                    </span>
+                  </div>
+                  <Stepper
+                    profile={profile()}
+                    models={unit().models}
+                    onChange={(models) => setModels(index, models)}
+                  />
+                  <IconButton
+                    icon="close"
+                    label={`Remove ${profile().name}`}
+                    onClick={() => remove(index)}
+                  />
+                </div>
+              )}
+            </Show>
+          )}
+        </For>
+      </div>
+    </Panel>
+  );
+}
+
+function Stepper(props: {
+  profile: UnitProfile;
+  models: number;
+  onChange: (models: number) => void;
+}) {
+  const step = (by: number) => props.onChange(clampModels(props.profile, props.models + by));
+  const button = "fr ib text-lg max-md:!size-11";
+  return (
+    <fieldset
+      class="flex items-center gap-1 max-md:gap-0.5"
+      aria-label={`${props.profile.name} models`}
+    >
+      <button
+        type="button"
+        class={[button, { "is-off": props.models <= props.profile.models_min }]}
+        aria-label="Fewer models"
+        disabled={props.models <= props.profile.models_min}
+        onClick={() => step(-1)}
+      >
+        −
+      </button>
+      <output class="num w-7 text-center">{props.models}</output>
+      <button
+        type="button"
+        class={[button, { "is-off": props.models >= props.profile.models_max }]}
+        aria-label="More models"
+        disabled={props.models >= props.profile.models_max}
+        onClick={() => step(1)}
+      >
+        +
+      </button>
+    </fieldset>
+  );
+}
