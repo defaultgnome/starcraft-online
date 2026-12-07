@@ -41,6 +41,8 @@ pub const CasualtySpec = struct {
     removable_max: ?u8,
     /// R-065 measures from its Models; with none, the default order goes by index alone.
     attacker: ?ids.UnitId,
+    /// INSTANT: no Reaction answers what the removal destroys.
+    instant: bool = false,
 };
 
 pub const CasualtyResolution = struct {
@@ -49,7 +51,9 @@ pub const CasualtyResolution = struct {
 
 pub fn start(exec: *Exec, spec: CasualtySpec) Exec.Error!void {
     const unit = exec.view().findUnit(spec.unit).?;
-    if (spec.total_damage == 0 or !unit.onBattlefield()) return;
+    if (!unit.onBattlefield()) return;
+    // Reductions count against the carried Damage too (8.7.4 step 5).
+    if (spec.total_damage == 0) return setDamage(exec, spec.unit, 0);
     const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
     const plan = makePlan(&reader, spec);
     const order = try defaultOrder(exec.arena, &plan);
@@ -375,6 +379,7 @@ fn remove(
     }
     const destroyed = reader.unit(spec.unit).destroyed;
     if (destroyed) try endAll(exec, spec.unit);
+    if (spec.instant) return;
     for (fallen) |dead| try reactions.offer(exec, .{ .model_destroyed = dead });
     if (destroyed) try reactions.offer(exec, .{ .unit_destroyed = .{ .unit = spec.unit } });
 }
