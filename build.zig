@@ -32,13 +32,16 @@ pub fn build(b: *std.Build) void {
             .root_source_file = b.path("server/src/main.zig"),
             .target = target,
             .optimize = optimize,
+            .link_libc = true,
             .imports = &.{
+                .{ .name = "data", .module = modules.data },
                 .{ .name = "engine", .module = modules.engine },
                 .{ .name = "envelope", .module = modules.envelope },
                 .{ .name = "api", .module = modules.api },
             },
         }),
     });
+    addServerDependencies(b, server.root_module, target, optimize);
     b.installArtifact(server);
     b.installArtifact(addWasm(b, optimize));
 
@@ -100,6 +103,37 @@ fn addModules(
         },
     });
     return .{ .data = data, .engine = engine, .envelope = envelope, .api = api };
+}
+
+/// HTTP, SQLite and the migrations: the server only, never wasm or the generator.
+fn addServerDependencies(
+    b: *std.Build,
+    server: *std.Build.Module,
+    target: std.Build.ResolvedTarget,
+    optimize: std.builtin.OptimizeMode,
+) void {
+    const httpz = b.dependency("httpz", .{ .target = target, .optimize = optimize });
+    server.addImport("httpz", httpz.module("httpz"));
+
+    // The official amalgamation (ADR-0027).
+    const sqlite = b.dependency("sqlite", .{});
+    const sqlite_c = b.addTranslateC(.{
+        .root_source_file = sqlite.path("sqlite3.h"),
+        .target = target,
+        .optimize = optimize,
+    });
+    server.addImport("sqlite_c", sqlite_c.createModule());
+    server.addCSourceFile(.{ .file = sqlite.path("sqlite3.c"), .flags = &.{
+        "-DSQLITE_DQS=0",
+        "-DSQLITE_THREADSAFE=1",
+        "-DSQLITE_OMIT_LOAD_EXTENSION",
+        "-DSQLITE_DEFAULT_FOREIGN_KEYS=1",
+    } });
+    server.addIncludePath(sqlite.path(""));
+
+    server.addAnonymousImport("migrations", .{
+        .root_source_file = b.path("migrations/migrations.zig"),
+    });
 }
 
 fn addWasm(b: *std.Build, optimize: std.builtin.OptimizeMode) *std.Build.Step.Compile {

@@ -3,12 +3,22 @@
     .version = "0.0.0",
     .fingerprint = 0x67e68f367fac4ce5, // Changing this has security and trust implications.
     .minimum_zig_version = "0.17.1",
-    .dependencies = .{},
+    .dependencies = .{
+        .httpz = .{
+            .url = "git+https://github.com/karlseguin/http.zig#69946f089d6f6231ff074c0f6eb0d3e74988235f",
+            .hash = "httpz-0.0.0-PNVzrLXgCQAAvxaNsplcycPKXahjVFJH1T9Mkxf814v0",
+        },
+        .sqlite = .{
+            .url = "https://sqlite.org/2026/sqlite-amalgamation-3540100.zip",
+            .hash = "N-V-__8AAETTsABEodUZZFAyfdAm9hEyqBXuLw9pRSO0vFh9",
+        },
+    },
     .paths = .{
         "build.zig",
         "build.zig.zon",
         "data",
         "engine",
+        "migrations",
         "server",
         "tools",
     },

@@ -63,7 +63,7 @@ Browser (desktop / tablet / phone)       Host: dev machine (playtest) → one VM
 | HTTP / WebSocket | `http.zig` + `websocket.zig`, pinned by commit, behind `server/src/http.zig` | Both track Zig 0.17; a swap touches one file. Fallback: std `http.Server` + own WS framing |
 | Auth | In-house: Argon2id (std), DB sessions, Discord OAuth (~100 lines via `std.http.Client`) | No Clerk: JS-first SDKs, no public Zig std RSA verify, split user data, per-user billing |
 | Email | Free-tier transactional API (Resend / Postmark / SES), behind `sendEmail()` | Only verification and reset links. Dev mode prints links to the log |
-| Database | SQLite (WAL), compiled in via `@cImport` | No DB server; plenty for this scale |
+| Database | SQLite (WAL): amalgamation package, translated with `addTranslateC` (`@cImport` is gone in 0.17) | No DB server; plenty for this scale |
 | Backups | Nightly `sqlite3 .backup` to object storage, 14 days | Litestream later if a day of loss ever matters |
 | TLS, static files | Caddy (VM only) | Automatic certificates. On the playtest host, `tailscale serve` gives HTTPS and the Zig server serves static files |
 | Frontend | Solid + Vite + Solid Router, TypeScript, static build | Fine-grained updates (clock, events, drag), small bundle for phones |
@@ -92,7 +92,7 @@ Browser (desktop / tablet / phone)       Host: dev machine (playtest) → one VM
   /public/data     data-<rules_version>.json (generated, one per version, kept forever)
 /data              ZON content: units/, cards/, missions/, maps/ (base = newest version)
   /overrides/<ver>/ whole-file copies for older rules versions (§6.2)
-/migrations        0001_init.sql, … (embedded into the server binary)
+/migrations        migrations.zig, 0001_init.sql, … (embedded into the server binary)
 /deploy            Caddyfile, systemd unit, deploy.sh
 RULINGS.md         house rulings R-001… (§6.6)
 ```
@@ -289,7 +289,7 @@ achievements(user_id, achievement_id, rank, progress, unlocked_at)
 lists(id, user_id, name, faction, scale, payload_json, updated_at)
 games(id, status, settings_json, map_id, mission_id, deployment_id, seed, rules_version,
       ranked, parent_game_id, parent_seq, created_at, ended_at, winner_user_id)
-game_players(game_id, user_id, side, list_snapshot_json, vp, result)
+game_players(game_id, user_id, seat, list_snapshot_json, vp, result)
 game_commands(game_id, seq, user_id, ts, command_json, events_json)   PK(game_id, seq)
 chat_messages(id, channel, user_id, text, ts)
 ```

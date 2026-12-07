@@ -21,7 +21,7 @@ fail() {
 }
 
 zig_format() {
-  zig fmt --check build.zig build.zig.zon engine server data tools
+  zig fmt --check build.zig build.zig.zon engine server data tools migrations
 }
 
 # Generated files must equal what `zig build gen` writes, and no stale data-*.json may remain.
@@ -49,7 +49,8 @@ width_sources() {
 line_width() {
   # shellcheck disable=SC2046
   over=$(awk -v max="$line_columns_max" \
-    'length($0) > max { print FILENAME ":" FNR ": " length($0) " columns" }' $(width_sources))
+    'length($0) > max && !/^ *\.url = "/ { print FILENAME ":" FNR ": " length($0) " columns" }' \
+    $(width_sources))
   [ -z "$over" ] || { printf '%s\n' "$over" >&2; fail "lines over $line_columns_max columns"; }
 }
 
