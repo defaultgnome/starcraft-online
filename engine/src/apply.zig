@@ -97,7 +97,7 @@ pub fn apply(arena: Allocator, game: *GameView, event: Event) ApplyError!void {
             (try playerOf(game, reduced.owner)).supply_lost_round +|= reduced.amount;
         },
         .unit_returned_to_reserves => |returned| {
-            (try unitOf(arena, game, returned.unit)).deployed = false;
+            try returnToReserves(arena, game, returned.unit);
         },
         .status_changed => |changed| {
             setStatus(try unitOf(arena, game, changed.unit), changed.status, changed.on);
@@ -441,6 +441,18 @@ fn setMarker(game: *GameView, index: u8, value: MissionMarker) ApplyError!void {
     }
     try checkOnBattlefield(game, value.position);
     game.markers[index] = value;
+}
+
+/// A carried Mission Marker never leaves the battlefield with its Unit (R-095).
+fn returnToReserves(arena: Allocator, game: *GameView, id: ids.UnitId) ApplyError!void {
+    const unit = try unitOf(arena, game, id);
+    unit.deployed = false;
+    const index = unit.carrying_marker orelse return;
+    if (index >= game.markers.len) return error.MarkerOutOfRange;
+    const marker = &game.markers[index];
+    marker.on_battlefield = true;
+    if (unit.models.len > 0) marker.position = unit.models[0].position;
+    unit.carrying_marker = null;
 }
 
 fn carryMarker(arena: Allocator, game: *GameView, held: Event.MarkerCarried) ApplyError!void {

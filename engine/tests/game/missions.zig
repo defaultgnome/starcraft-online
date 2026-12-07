@@ -353,7 +353,7 @@ test "a carrier drops the Marker when its Current Supply is reduced" {
     const unit = try carrier(&s, 6);
     try destroy(&s, unit, &.{ 0, 1, 2 });
     try expectDropped(&s, unit);
-    // R-095: where the Leading Model stands.
+    // R-095: where its first remaining Model stands.
     const first = s.state.public.findUnit(unit).?.models[0].position;
     try expectEqual(first, s.state.public.markers[1].position);
 }
@@ -398,4 +398,26 @@ test "Artefact Hunt scores claimed and unclaimed Markers at the end of Round 5" 
     // Red: 4 for the claim at home and 2 for Marker 1; Marker 3 is claimed by Blue. Blue: 2
     // for Marker 4; Marker 2 is claimed by Red, and its own claim is not at home.
     try expectEqual([2]u16{ 6, 2 }, points(&s));
+}
+
+test "a carrier returned to Reserves drops the Marker where it stood" {
+    var s = try hunt(2, .combat);
+    defer s.deinit();
+    const unit = try carrier(&s, 3);
+    try s.apply(.{ .unit_returned_to_reserves = .{ .unit = unit } });
+    try expectDropped(&s, unit);
+    try expectEqual(spot, s.state.public.markers[1].position);
+}
+
+test "R-075 after 64 faces that name nothing, Supply Drop takes the first Marker left" {
+    var s = try drop(1);
+    defer s.deinit();
+    try marker(&s, 0, .{ .position = centre, .on_battlefield = false, .activated = true });
+    // 64 sixes, then the Roll-Off.
+    const faces: [68]engine.Event.DieFace = @as([64]engine.Event.DieFace, @splat(6)) ++
+        [4]engine.Event.DieFace{ 6, 6, 1, 1 };
+    try s.forceDice(&faces);
+    try score(&s);
+    try expect(s.state.public.markers[1].activated);
+    try expectEqual(0, s.state.forced_dice.len);
 }

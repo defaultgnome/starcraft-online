@@ -289,6 +289,16 @@ sides of the marker); the Mission Card says which side each starts on. Zig:
 `MissionCard.MissionMarkerState`.
 _Avoid_: objective, flag
 
+**Claim**:
+A Unit taking a Controlled Mission Marker with it (Artefact Hunt), asked in the Scoring Phase.
+Zig: `missions.Claim`, `ChoiceKind.claim_marker`.
+_Avoid_: capture, pick up
+
+**Carried Marker**:
+A claimed Mission Marker, off the Battlefield with its carrier until the carrier must drop it.
+Zig: `Unit.carrying_marker`, event `marker_carried`.
+_Avoid_: held marker, artefact
+
 **Supply Escalation**:
 What the Supply Pool grows by at the start of each Round after the first, set by the Mission
 Card with the Starting Supply. Zig: `supply_escalation`, `starting_supply`.

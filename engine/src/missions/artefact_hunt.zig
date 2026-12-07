@@ -68,9 +68,9 @@ fn atHome(view: *const GameView, unit: *const Unit) bool {
 
 fn holds(min: geometry.Point, max: geometry.Point, circle: geometry.Circle) bool {
     const centre = circle.centre;
-    const r = circle.radius;
-    return centre.x - r >= min.x and centre.x + r <= max.x and
-        centre.y - r >= min.y and centre.y + r <= max.y;
+    const radius = circle.radius;
+    return centre.x - radius >= min.x and centre.x + radius <= max.x and
+        centre.y - radius >= min.y and centre.y + radius <= max.y;
 }
 
 /// R-096. FAQ: Flying and BURROWED Units claim too.
@@ -110,7 +110,8 @@ fn dropOutmassed(exec: *Exec) Exec.Error!void {
 }
 
 /// The Unit, if it carries a Marker, puts it down at `at` (R-095). To be called when a Unit's
-/// Current Supply is reduced, when it is PLACED and when it leaves the battlefield.
+/// Current Supply is reduced, when it is PLACED and when it is Destroyed. `apply` does it for a
+/// Unit returned to Reserves.
 pub fn drop(exec: *Exec, unit: ids.UnitId, at: geometry.Point) Exec.Error!void {
     const index = exec.view().findUnit(unit).?.carrying_marker orelse return;
     assert(index < exec.view().markers.len);

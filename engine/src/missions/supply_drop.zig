@@ -15,6 +15,7 @@ const last_marker = 4;
 const last_marker_round = 5;
 /// Soft limit (R-075): after this many faces naming nothing, the first candidate is taken.
 const rolls_max = 64;
+const log = std.log.scoped(.missions);
 
 pub const mission: Mission = .{
     .score = score,
@@ -72,5 +73,6 @@ fn draw(exec: *Exec) Exec.Error!?u8 {
         const marker = exec.view().markers[face - 1];
         if (!marker.activated and marker.on_battlefield) return face - 1;
     }
+    log.warn("no Marker named in {d} rolls; the first one left is taken", .{rolls_max});
     return first;
 }

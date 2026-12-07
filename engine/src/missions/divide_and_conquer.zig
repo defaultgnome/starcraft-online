@@ -6,6 +6,7 @@ const ids = @import("../ids.zig");
 const scoring = @import("../flow/scoring.zig");
 const Mission = @import("../missions.zig").Mission;
 const Reader = @import("../abilities/reader.zig").Reader;
+const circleOf = @import("../abilities/reader.zig").circleOf;
 const Unit = @import("../unit.zig").Unit;
 
 const quarter_count = 4;
@@ -46,7 +47,7 @@ fn quarterOf(reader: *const Reader, unit: *const Unit) ?usize {
     const half_y = @divTrunc(reader.view.map.height, 2);
     var found: ?usize = null;
     for (unit.models) |model| {
-        const circle = @import("../abilities/reader.zig").circleOf(model);
+        const circle = circleOf(model);
         const column = side(circle.centre.x, circle.radius, half_x) orelse return null;
         const row = side(circle.centre.y, circle.radius, half_y) orelse return null;
         const quarter = row * 2 + column;

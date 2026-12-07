@@ -12,6 +12,7 @@ const ActionKind = @import("../action.zig").ActionKind;
 const Command = @import("../command.zig").Command;
 const Exec = @import("../exec.zig").Exec;
 const GameView = @import("../game_view.zig").GameView;
+const Reader = @import("../abilities/reader.zig").Reader;
 const Rejection = @import("../rejection.zig").Rejection;
 const Kind = Command.MissionAction.Kind;
 
@@ -56,13 +57,16 @@ pub fn offered(view: *const GameView, unit: ids.UnitId) ?ActionKind {
     const id = view.mission orelse return null;
     const kinds = missions.mission(id).actions;
     if (kinds.len == 0) return null;
-    // `legalActions` has no allocator to take: the Board is built on the stack. Hard limit: a
-    // full Board, with room for the list of Bodies to grow.
-    const board_bytes_max = 4 * geometry.limits.board_model_count_max * @sizeOf(geometry.Body);
+    // `legalActions` has no allocator to take: the Board is built on the stack. Hard limit,
+    // bytes: a full Board, with room for the list of Bodies to grow.
+    const body_bytes_max = 4 * geometry.limits.board_model_count_max * @sizeOf(geometry.Body);
+    const board_bytes_max = body_bytes_max + @sizeOf(geometry.Board);
     var buffer: [board_bytes_max]u8 align(@alignOf(geometry.Body)) = undefined;
     var fixed: std.heap.FixedBufferAllocator = .init(&buffer);
-    // A view that does not load offers nothing.
-    const board = scene.load(fixed.allocator(), view) catch return null;
+    // The caller's view loads (`wasm_abi` checks the browser's), so a failure here is a bug and
+    // `loadBoard` panics.
+    const reader: Reader = .{ .view = view, .arena = fixed.allocator() };
+    const board = reader.loadBoard();
     for (kinds) |kind| {
         for (0..view.markers.len) |index| {
             const action: Command.MissionAction = .{
