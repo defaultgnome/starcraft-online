@@ -9,6 +9,7 @@ const ids = @import("../ids.zig");
 const missions = @import("../missions.zig");
 const reactions = @import("../reactions.zig");
 const scene = @import("../query/scene.zig");
+const supply = @import("../rules/supply.zig");
 const game_view = @import("../game_view.zig");
 const phases = @import("phases.zig");
 const Exec = @import("../exec.zig").Exec;
@@ -18,14 +19,14 @@ const Unit = @import("../unit.zig").Unit;
 const GameView = game_view.GameView;
 
 /// Rules 8.9.1: a Unit contests from this close to a Marker, in 1/100 inch.
-const contest_distance = 300;
+const contest_distance_hundredths = 300;
 /// Rules 8.9.3: what the survivor of a wipeout gains.
 const wipeout_victory_points = 10;
 
 pub const ScoringResolution = struct {
     next: Next = .nothing,
     /// "End of the Round" effects still to resolve, in R-061's default order.
-    effects: []const phases.RoundStartEffect = &.{},
+    effects: []const phases.RoundEffect = &.{},
 
     pub const Next = enum { nothing, effects, cleanup };
 };
@@ -41,15 +42,21 @@ pub fn run(exec: *Exec) Exec.Error!void {
     try determineControl(exec);
     try scoreVictoryPoints(exec);
     if (try endGameCheck(exec)) return;
-    try resolveEffects(exec, try phases.roundEffects(exec, .round_ending));
+    try phases.resolveEffects(exec, try phases.roundEffects(exec, .round_ending), .end);
 }
 
 pub fn @"resume"(exec: *Exec, resolution: *ScoringResolution) Exec.Error!void {
     switch (resolution.next) {
         .nothing => {},
-        .effects => try resolveEffects(exec, resolution.effects),
+        .effects => try phases.resolveEffects(exec, resolution.effects, .end),
         .cleanup => try cleanUp(exec),
     }
+}
+
+/// The "End of the Round" effects are done: their Reaction Window, then cleanup.
+pub fn closeEffects(exec: *Exec) Exec.Error!void {
+    try exec.pushResolution(.{ .scoring = .{ .next = .cleanup } });
+    try reactions.offer(exec, .{ .round_ending = .{ .round = exec.view().round } });
 }
 
 /// `step` sends it the marker claim and End of Round order Choices.
@@ -60,13 +67,14 @@ pub fn handleChoose(exec: *Exec, player: ids.PlayerId, option: u8) Exec.Error!?R
     if (option >= choice.option_count) return .wrong_decision;
     try exec.popDecision();
     const waiting = exec.popResolution().kind.scoring;
-    try resolveOne(exec, waiting.effects, option);
+    try phases.resolveOne(exec, waiting.effects, option, .end);
     return null;
 }
 
 /// Who controls the Marker if the Scoring Phase ended now, and the Supply contesting it.
 /// `marker` is an index into the view's markers, and the view must load as a board.
 pub fn markerControl(reader: *const Reader, marker: u8) Control {
+    assert(marker < reader.view.markers.len);
     const held = reader.view.markers[marker];
     var found: Control = .{ .controller = held.controller, .supply = @splat(0) };
     if (!held.on_battlefield) return found;
@@ -112,11 +120,13 @@ fn contestsMarker(
     if (!unit.onBattlefield() or !unit.in_coherency or unit.statuses.burrowed) return false;
     if (scene.isFlying(reader.profile(unit.id))) return false;
     const marker = geometry.line_of_sight.markerViewpoint(position);
-    // R-070.
-    const level = geometry.standing(board, marker.circle, false).elevation;
+    // R-070: what is under the centre alone, however far the disc reaches.
+    const under: geometry.Circle = .{ .centre = position, .radius = 0 };
+    const level = geometry.standing(board, under, false).elevation;
     for (board.bodies) |body| {
         if (body.unit != unit.id) continue;
-        if (!geometry.circlesWithin(body.circle, marker.circle, contest_distance)) continue;
+        const reach = contest_distance_hundredths;
+        if (!geometry.circlesWithin(body.circle, marker.circle, reach)) continue;
         if (geometry.standing(board, body.circle, false).elevation != level) continue;
         if (geometry.line_of_sight.visible(board, body.viewpoint(), marker)) return true;
     }
@@ -143,7 +153,7 @@ fn scoreVictoryPoints(exec: *Exec) Exec.Error!void {
     for (0..ids.player_count) |index| {
         const player: ids.PlayerId = @intCast(index);
         destroyed[index] = view.players[1 - player].supply_lost_round;
-        if (isFinalRound(view)) destroyed[index] +|= reservesSupply(&reader, 1 - player);
+        if (supply.isFinalRound(view)) destroyed[index] +|= reservesSupply(&reader, 1 - player);
         const id = view.mission orelse continue;
         scored[index] = missions.mission(id).score(&reader, player, view.round);
     }
@@ -162,7 +172,7 @@ fn award(exec: *Exec, player: ids.PlayerId, amount: u16, from_supply: bool) Exec
     } });
 }
 
-/// 8.10: in the final Scoring Phase, Units still in Reserves are considered Destroyed. No event
+/// R-088, 8.10: in the final Scoring Phase, Units still in Reserves are Destroyed. No event
 /// names them: under Closed Lists the opponent has never seen them.
 fn reservesSupply(reader: *const Reader, owner: ids.PlayerId) u16 {
     var total: u16 = 0;
@@ -176,10 +186,10 @@ fn reservesSupply(reader: *const Reader, owner: ids.PlayerId) u16 {
 /// 8.9.3. True if the game is over.
 fn endGameCheck(exec: *Exec) Exec.Error!bool {
     if (try checkInstantWin(exec)) return true;
-    // R-079.
+    // R-079; R-088: nobody gets the bonus if both are wiped out.
     const alive = [ids.player_count]bool{ hasForces(exec.view(), 0), hasForces(exec.view(), 1) };
     const wiped = !alive[0] or !alive[1];
-    if (!wiped and !isFinalRound(exec.view())) return false;
+    if (!wiped and !supply.isFinalRound(exec.view())) return false;
     if (alive[0] != alive[1]) {
         const survivor: ids.PlayerId = if (alive[0]) 0 else 1;
         try award(exec, survivor, wipeout_victory_points, false);
@@ -195,7 +205,7 @@ fn hasForces(view: *const GameView, player: ids.PlayerId) bool {
     for (view.units) |unit| {
         if (unit.owner != player or unit.destroyed) continue;
         if (unit.onBattlefield()) return true;
-        if (!unit.deployed and !isFinalRound(view)) return true;
+        if (!unit.deployed and !supply.isFinalRound(view)) return true;
     }
     return false;
 }
@@ -205,44 +215,6 @@ fn leading(view: *const GameView) ?ids.PlayerId {
     const second = view.players[1].victory_points;
     if (first == second) return null;
     return if (first > second) 0 else 1;
-}
-
-fn isFinalRound(view: *const GameView) bool {
-    const id = view.mission orelse return view.round >= game_view.round_count_max;
-    return view.round >= content.missionCard(view.rules_version, id).game_length_rounds;
-}
-
-/// A player with several effects left chooses which resolves next (R-061).
-fn resolveEffects(exec: *Exec, effects: []const phases.RoundStartEffect) Exec.Error!void {
-    if (effects.len == 0) {
-        try exec.pushResolution(.{ .scoring = .{ .next = .cleanup } });
-        return reactions.offer(exec, .{ .round_ending = .{ .round = exec.view().round } });
-    }
-    var count: u8 = 1;
-    while (count < effects.len and effects[count].player == effects[0].player) count += 1;
-    if (count == 1) return resolveOne(exec, effects, 0);
-    try exec.pushResolution(.{ .scoring = .{ .next = .effects, .effects = effects } });
-    try exec.pushDecision(.{ .choice = .{
-        .player = effects[0].player,
-        .option_count = count,
-        .option_default = 0,
-        .kind = .effect_order,
-    } });
-}
-
-/// The rest waits beneath whatever this effect asks.
-fn resolveOne(
-    exec: *Exec,
-    effects: []const phases.RoundStartEffect,
-    index: usize,
-) Exec.Error!void {
-    const rest = try std.mem.concat(exec.arena, phases.RoundStartEffect, &.{
-        effects[0..index],
-        effects[index + 1 ..],
-    });
-    try exec.pushResolution(.{ .scoring = .{ .next = .effects, .effects = rest } });
-    const round = exec.view().round;
-    try phases.resolveEffect(exec, effects[index], .{ .round_ending = .{ .round = round } });
 }
 
 /// 8.9.5 and 8.9.6, then the next Round: fewer Victory Points takes the First Player Marker.
@@ -267,11 +239,11 @@ test "R-061 a player orders their own End of Round effects" {
     var exec: Exec = .{ .arena = arena.allocator(), .state = &state };
     try exec.popDecision();
     try exec.emit(.{ .phase_started = .{ .round = 1, .phase = .scoring } });
-    const one: phases.RoundStartEffect =
+    const one: phases.RoundEffect =
         .{ .player = 0, .owner = .{ .card = 0 }, .ability = .stimpack };
     var two = one;
     two.ability = .medpack;
-    try resolveEffects(&exec, &.{ one, two });
+    try phases.resolveEffects(&exec, &.{ one, two }, .end);
     const asked = state.public.decisionTop().?.choice;
     try std.testing.expectEqual(.effect_order, asked.kind);
     try std.testing.expectEqual(2, asked.option_count);

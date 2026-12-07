@@ -6,6 +6,7 @@ const ids = @import("ids.zig");
 const PlayerColour = @import("player.zig").PlayerColour;
 const Command = @import("command.zig").Command;
 const Exec = @import("exec.zig").Exec;
+const GameView = @import("game_view.zig").GameView;
 const Reader = @import("abilities/reader.zig").Reader;
 
 pub const Mission = struct {
@@ -20,7 +21,26 @@ pub const MissionCtx = struct {
 };
 
 /// "From the Start of the Second Round".
-pub const marker_scoring_round_min = 2;
+const marker_scoring_round_min = 2;
+
+/// What one Controlled Mission Marker is worth to `player`; `index` is its place in the view.
+pub const MarkerWorth = fn (view: *const GameView, player: ids.PlayerId, index: usize) u16;
+
+/// The sum over the Markers `player` Controls, for Missions that score them from Round 2.
+pub fn controlledMarkerPoints(
+    reader: *const Reader,
+    player: ids.PlayerId,
+    round: u8,
+    comptime worth: MarkerWorth,
+) u16 {
+    if (round < marker_scoring_round_min) return 0;
+    var total: u16 = 0;
+    for (reader.view.markers, 0..) |marker, index| {
+        if (!marker.on_battlefield or marker.controller != player) continue;
+        total +|= worth(reader.view, player, index);
+    }
+    return total;
+}
 
 /// Rules 9.2 step 4: Markers 1 and 3 are Red's, 2 and 4 Blue's, 5 Neutral (null). `marker` is
 /// an index, so 0 is Mission Marker 1.

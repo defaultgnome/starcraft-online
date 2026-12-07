@@ -2,17 +2,16 @@
 
 const ids = @import("../ids.zig");
 const missions = @import("../missions.zig");
+const GameView = @import("../game_view.zig").GameView;
 const Reader = @import("../abilities/reader.zig").Reader;
 
 pub const mission: missions.Mission = .{ .score = score };
 
 fn score(reader: *const Reader, player: ids.PlayerId, round: u8) u16 {
-    if (round < missions.marker_scoring_round_min) return 0;
-    var total: u16 = 0;
-    for (reader.view.markers) |marker| {
-        if (!marker.on_battlefield or marker.controller != player) continue;
-        total += 1;
-        if (marker.controller_round_start == 1 - player) total += 2;
-    }
-    return total;
+    return missions.controlledMarkerPoints(reader, player, round, worth);
+}
+
+fn worth(view: *const GameView, player: ids.PlayerId, index: usize) u16 {
+    const taken = view.markers[index].controller_round_start == 1 - player;
+    return if (taken) 3 else 1;
 }

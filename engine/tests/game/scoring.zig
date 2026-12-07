@@ -248,3 +248,78 @@ test "equal Victory Points after the last Round are a draw" {
     try expectEqual(null, s.state.public.result.?.winner);
     try expectEqual(5, s.state.public.round);
 }
+
+test "R-070 a platform that clips the Marker's disc but not its centre leaves it on the ground" {
+    const footprint: []const Point = &.{
+        .{ .x = 2740, .y = 1700 }, .{ .x = 2900, .y = 1700 },
+        .{ .x = 2900, .y = 1900 }, .{ .x = 2740, .y = 1900 },
+    };
+    // A MID platform, then HIGH GROUND.
+    for ([_]u8{ 2, 3 }) |size| {
+        var map = open_ground;
+        map.terrain = &.{.{ .kind = .platform, .size = size, .footprint = footprint }};
+        var s = try begin(map, .frontlines, 1);
+        defer s.deinit();
+        try marker(&s, 0, .{ .position = centre });
+        _ = try deployed(&s, 0, .marine, 6, .{ .x = 2400, .y = 1800 });
+        try expectEqual(0, control(&s).controller);
+    }
+}
+
+/// A Unit of 6 Marines (Supply 1) that never left Reserves.
+fn reserve(s: *GameScenario, owner: engine.PlayerId) !engine.UnitId {
+    return s.unit(owner, .marine, 6, &.{});
+}
+
+test "a side with only Reserves survives a Round that is not the last" {
+    var s = try begin(open_ground, .frontlines, 4);
+    defer s.deinit();
+    _ = try deployed(&s, 0, .marine, 1, .{ .x = 200, .y = 200 });
+    _ = try reserve(&s, 1);
+    try score(&s);
+    try expectEqual(.playing, s.state.public.stage);
+    try expectEqual([2]u16{ 0, 0 }, points(&s));
+    try expectEqual(5, s.state.public.round);
+}
+
+test "R-088 in the last Round a side with only Reserves is wiped out" {
+    var s = try begin(open_ground, .frontlines, 5);
+    defer s.deinit();
+    _ = try deployed(&s, 0, .marine, 1, .{ .x = 200, .y = 200 });
+    _ = try reserve(&s, 1);
+    try score(&s);
+    // 1 for the destroyed Supply and 10 for the wipeout.
+    try expectEqual([2]u16{ 11, 0 }, points(&s));
+    try expectEqual(.final_score, s.state.public.result.?.reason);
+}
+
+test "R-088 neither side gets the bonus when both are wiped out" {
+    var s = try begin(open_ground, .frontlines, 5);
+    defer s.deinit();
+    _ = try reserve(&s, 0);
+    _ = try reserve(&s, 1);
+    try score(&s);
+    try expectEqual([2]u16{ 1, 1 }, points(&s));
+    try expectEqual(null, s.state.public.result.?.winner);
+}
+
+test "a wiped out player leading by 10 wins before the wipeout is looked at" {
+    var s = try begin(open_ground, .frontlines, 2);
+    defer s.deinit();
+    _ = try deployed(&s, 0, .marine, 1, .{ .x = 200, .y = 200 });
+    try s.apply(.{ .victory_points_scored = .{ .player = 1, .amount = 10, .supply = false } });
+    try score(&s);
+    try expectEqual([2]u16{ 0, 10 }, points(&s));
+    try expectEqual(1, s.state.public.result.?.winner.?);
+    try expectEqual(.instant_win, s.state.public.result.?.reason);
+}
+
+test "a Unit returned to Reserves counts as destroyed at the end" {
+    var s = try begin(open_ground, .frontlines, 5);
+    defer s.deinit();
+    try bystanders(&s);
+    const back = try deployed(&s, 1, .marine, 6, .{ .x = 3000, .y = 1800 });
+    try s.apply(.{ .unit_returned_to_reserves = .{ .unit = back } });
+    try score(&s);
+    try expectEqual([2]u16{ 1, 0 }, points(&s));
+}
