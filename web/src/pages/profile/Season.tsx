@@ -11,7 +11,7 @@ const ladders: { scale: EngagementScale; label: string }[] = [
 ];
 
 /** ponytail: the API has no ladders yet, so every ranked figure is "—". Wire when it does. */
-export function Season(props: { profile: Profile }) {
+export function Season(props: { profile: Profile; mine: boolean }) {
   const [ladder, setLadder] = createSignal<EngagementScale>("standard");
   return (
     <Panel
@@ -23,7 +23,7 @@ export function Season(props: { profile: Profile }) {
               {(item) => (
                 <button
                   type="button"
-                  class={["tab", { "is-sel": ladder() === item.scale }]}
+                  class={["tab max-md:!h-11", { "is-sel": ladder() === item.scale }]}
                   aria-pressed={ladder() === item.scale ? "true" : "false"}
                   onClick={() => setLadder(item.scale)}
                 >
@@ -50,7 +50,8 @@ export function Season(props: { profile: Profile }) {
         </div>
         <div class="flex flex-col gap-2.5 md:flex-1 md:basis-85">
           <p class="tl m-0 text-[17px]">
-            Your {ladder()} rating: <span class="num text-[17px]">—</span>
+            {props.mine ? "Your" : "Their"} {ladder()} rating:{" "}
+            <span class="num text-[17px]">—</span>
           </p>
           <h3 class="h2 mt-3 text-[13px] md:text-[15px]">This season</h3>
           <div class="stats">
@@ -60,8 +61,8 @@ export function Season(props: { profile: Profile }) {
           </div>
         </div>
         <div class="flex flex-col gap-3.5 md:flex-1 md:basis-90">
-          <h3 class="h2 text-[13px] md:text-[15px]">All time</h3>
-          <div class="stats">
+          <h3 class="h2 text-[15px] max-md:hidden">All time</h3>
+          <div class="stats max-md:hidden">
             <Stat label="Total matches" value={props.profile.record.games} />
             <Stat label="Best win streak" value={props.profile.win_streak_best} />
           </div>

@@ -17,6 +17,7 @@ describe("profile format", () => {
   it("says how long ago someone was seen, in the largest whole unit", () => {
     expect(lastSeen(null, now_s)).toBe("—");
     expect(lastSeen(now_s - 60, now_s)).toBe("today");
+    expect(lastSeen(now_s + 2 * day_s, now_s)).toBe("today");
     expect(lastSeen(now_s - day_s, now_s)).toBe("yesterday");
     expect(lastSeen(now_s - 7 * day_s, now_s)).toBe("last week");
     expect(lastSeen(now_s - 65 * day_s, now_s)).toBe("2 months ago");

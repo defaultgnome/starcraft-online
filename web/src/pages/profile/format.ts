@@ -19,7 +19,7 @@ const units = [
 
 export function lastSeen(at_s: number | null, now_s: number): string {
   if (at_s === null) return "—";
-  const days = Math.floor((now_s - at_s) / 86_400);
+  const days = Math.max(0, Math.floor((now_s - at_s) / 86_400));
   const [unit, size] = units.find(([, length]) => days >= length) ?? (["day", 1] as const);
   return ago.format(-Math.floor(days / size), unit);
 }

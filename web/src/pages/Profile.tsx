@@ -26,7 +26,7 @@ export default function Profile() {
         {(data) => (
           <>
             <Hero profile={data()} mine={data().user.id === my_id()} />
-            <Season profile={data()} />
+            <Season profile={data()} mine={data().user.id === my_id()} />
             <Achievements />
           </>
         )}

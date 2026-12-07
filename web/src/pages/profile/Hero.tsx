@@ -1,5 +1,6 @@
 import { Show } from "solid-js";
 import type { Profile } from "../../gen/api";
+import { isPhone } from "../../media";
 import { paths } from "../../router";
 import { Avatar } from "../../ui/Avatar";
 import { HexPattern } from "../../ui/HexPattern";
@@ -39,11 +40,22 @@ export function Hero(props: { profile: Profile; mine: boolean }) {
       </div>
       <dl class="relative m-0 grid grid-cols-3 gap-2 md:flex md:gap-10">
         <Figure label="Matches" value={record().games} />
-        <Figure
-          label="Win rate"
-          value={winRate(record())}
-          note={`${record().wins}W ${record().losses}L`}
-        />
+        <Show
+          when={isPhone()}
+          fallback={
+            <Figure
+              label="Record · Win rate"
+              value={`${record().wins}–${record().losses}`}
+              note={winRate(record())}
+            />
+          }
+        >
+          <Figure
+            label="Win rate"
+            value={winRate(record())}
+            note={`${record().wins}W ${record().losses}L`}
+          />
+        </Show>
         <Figure
           label="Win streak"
           value={props.profile.win_streak}
