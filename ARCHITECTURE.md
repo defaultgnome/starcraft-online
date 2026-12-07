@@ -136,7 +136,7 @@ Pure Zig, no I/O, caller-provided allocator.
 ### 6.4 API shape
 
 ```
-newGame(setup, rules_version, seed) -> State
+newGame(setup, rules_version, seed) -> State and opening events
 step(state, player, command) -> events or Rejection      // server only; validates, rolls dice
 apply(state, event) -> State                              // server and browser; pure
 view(state, player) -> GameView                           // per-player redaction (§6.8)
