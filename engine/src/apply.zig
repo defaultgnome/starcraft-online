@@ -56,6 +56,7 @@ pub const ApplyError = Allocator.Error || error{
     InvalidBase,
     InvalidToken,
     DuplicateToken,
+    TokenIdReused,
     UnknownWeapon,
     UnitDestroyed,
     InvalidEdge,
@@ -519,8 +520,10 @@ fn addToken(arena: Allocator, game: *GameView, token: Token) ApplyError!void {
     for (game.tokens) |held| {
         if (held.id == token.id) return error.DuplicateToken;
     }
+    if (token.id < game.token_id_next) return error.TokenIdReused;
     try checkTokenCircle(game, token.circle);
     game.tokens = try appended(Token, arena, game.tokens, token);
+    game.token_id_next = @max(game.token_id_next, token.id +| 1);
 }
 
 fn checkTokenCircle(game: *const GameView, circle: geometry.Circle) ApplyError!void {

@@ -8,6 +8,7 @@ pub const reactions = @import("reactions.zig");
 pub const use = @import("abilities/use.zig");
 pub const notify = @import("abilities/notify.zig");
 pub const ability_input = @import("abilities/input.zig");
+pub const tokens = @import("abilities/tokens.zig");
 pub const geometry = @import("geometry.zig");
 pub const lists = @import("lists.zig");
 pub const wasm_abi = @import("wasm_abi.zig");

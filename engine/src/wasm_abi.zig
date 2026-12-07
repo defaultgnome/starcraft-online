@@ -295,6 +295,7 @@ fn message(err: RunError) []const u8 {
         error.InvalidEdge => "That is not a stretch of table edge.",
         error.EdgesFull => "No more table edge can be denied.",
         error.UnitIdReused => "That Unit id has been used.",
+        error.TokenIdReused => "That token id has been used.",
         error.OutOfMemory => "The engine ran out of memory.",
     };
 }
