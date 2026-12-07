@@ -479,17 +479,16 @@ test "usableAbilities lists what is written, in its Phase, unused" {
     const view = &table.state.public;
     const arena = table.exec.arena;
     const listed = try usable.usableAbilities(arena, view, tank);
-    // The list does not ask an ability's `check`, which refuses Go! Go! Go! for a tank.
-    try std.testing.expectEqual(4, listed.len);
+    // Go! Go! Go! is not among them: its `gate` refuses a tank.
+    try std.testing.expectEqual(3, listed.len);
     try std.testing.expectEqual(.coordinated_strike, listed[0].ability);
     try std.testing.expectEqual(.tactical_retreat, listed[1].ability);
     try std.testing.expectEqual(.terran_tenacity, listed[2].ability);
-    try std.testing.expectEqual(.go_go_go, listed[3].ability);
     try table.turn(tank);
     const used = strike(tank, &.{.{ .unit = friend }});
     try std.testing.expectEqual(null, try use.handleUse(&table.exec, used));
     const left = try usable.usableAbilities(arena, view, tank);
-    try std.testing.expectEqual(3, left.len);
+    try std.testing.expectEqual(2, left.len);
     try std.testing.expectEqual(.tactical_retreat, left[0].ability);
 }
 

@@ -85,7 +85,7 @@ fn evaded(
     if (amount == 0 or !ctx.reader.isEnemy(from, unit)) return 0;
     const attack: evade.Attack = .{ .attacker = from, .target = unit, .kind = .ability };
     if (!evade.grantedWith(lookup, &ctx.reader, attack)) return 0;
-    const roll: evade.Roll = .{ .defender = unit, .attacker = from };
+    const roll: evade.Roll = .{ .defender = unit, .attacker = from, .kind = .ability };
     const target_number = evade.targetNumberWith(lookup, &ctx.reader, roll) orelse return 0;
     const count: u8 = @intCast(@min(amount, std.math.maxInt(u8)));
     const player = ctx.reader.owner(unit);

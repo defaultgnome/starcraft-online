@@ -385,7 +385,8 @@ test "Freedom Fighters: friends Within 8\" never count below Supply 1" {
     try expectEqual(1, engine.supply.objectiveSupply(&reader, near, 0));
     try expectEqual(0, engine.supply.objectiveSupply(&reader, far, 0));
     try expectEqual(0, engine.supply.objectiveSupply(&reader, enemy, 0));
-    try expectEqual(1, engine.supply.objectiveSupply(&reader, raynor, 0));
+    // His own Supply 1, with Commander's 1 on top.
+    try expectEqual(2, engine.supply.objectiveSupply(&reader, raynor, 0));
 }
 
 fn hiddenAfterHold(profile: data.UnitProfileId, distance: i32) !bool {

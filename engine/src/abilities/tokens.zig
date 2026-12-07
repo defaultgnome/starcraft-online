@@ -3,6 +3,7 @@
 const std = @import("std");
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
+const owners = @import("owner.zig");
 const token_file = @import("../token.zig");
 const reader_file = @import("reader.zig");
 const Ctx = @import("ctx.zig").Ctx;
@@ -64,6 +65,21 @@ pub fn placeable(reader: *const Reader, circle: geometry.Circle, rule: Rule) ?Re
         if (!sees(reader, unit, circle)) return .target_not_visible;
     }
     return null;
+}
+
+/// `token` with what its owner's cards give it. Living Glob of Tissue: "Creep Tumor tokens
+/// have STAY IN PLAY and DISPLACEMENT" (R-148).
+pub fn underCardRules(view: *const GameView, token: Token) Token {
+    var ruled = token;
+    if (token.kind != .creep_tumor) return ruled;
+    for (view.players[token.owner].cards) |held| {
+        for (owners.cardAbilities(view.rules_version, held.card)) |text| {
+            if (text.id != .living_glob_of_tissue) continue;
+            ruled.stay_in_play = true;
+            ruled.displacement = true;
+        }
+    }
+    return ruled;
 }
 
 /// An id no token of this game has had: a Command may still name a removed one.
