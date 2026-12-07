@@ -11,7 +11,7 @@ const RulesVersion = @import("rules_version.zig").RulesVersion;
 const Upgrade = std.meta.Elem(@FieldType(data.UnitProfile, "upgrades"));
 
 /// Soft limit: Units in a list (2000 Minerals buys about 20).
-const list_units_max = 40;
+pub const list_units_max = 40;
 /// Soft limit: Tactical Cards in a list.
 const list_tactical_cards_max = 24;
 /// Soft limit: upgrades on one Unit (most Unit Cards list 3 to 6).

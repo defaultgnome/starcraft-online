@@ -151,6 +151,9 @@ fn arrive(
     path: []const Point,
     manual: []const Point,
 ) Exec.Error!?Rejection {
+    // The Charge is off the stacks: whatever the move opens (a Reaction Window to a Model
+    // destroyed) lies above this, and resumes before the passives' HITS.
+    const floor = exec.state.resolving.len;
     const outcome = try followers.placeAll(exec, staged, .{
         .path = path,
         .rule = .{ .charge = charge.targets },
@@ -161,23 +164,23 @@ fn arrive(
         .placed => {},
         .rejected => |rejection| return rejection,
     }
-    try succeed(exec, charge);
+    try succeed(exec, charge, floor);
     return null;
 }
 
 /// The passives of the charger that act on a successful Charge, such as IMPACT.
-fn succeed(exec: *Exec, charge: ChargeResolution) Exec.Error!void {
+fn succeed(exec: *Exec, charge: ChargeResolution, floor: usize) Exec.Error!void {
     const view = exec.view();
     const unit = view.findUnit(charge.unit).?;
     const player = unit.owner;
     const profile = content.unitProfile(view.rules_version, unit.profile);
     const owner: AbilityOwner = .{ .unit = charge.unit };
-    for (profile.abilities) |text| try notify(exec, player, owner, text.id, charge);
+    for (profile.abilities) |text| try notify(exec, player, owner, text.id, charge, floor);
     for (profile.upgrades) |upgrade| {
         const text = upgrade.ability orelse continue;
         // `printed` knows whether the Unit took the upgrade.
         if (owners.printed(exec.view(), player, owner, text.id) == null) continue;
-        try notify(exec, player, owner, text.id, charge);
+        try notify(exec, player, owner, text.id, charge, floor);
     }
 }
 
@@ -187,11 +190,18 @@ fn notify(
     owner: AbilityOwner,
     id: @FieldType(abilities.Occasion, "ability"),
     charge: ChargeResolution,
+    floor: usize,
 ) Exec.Error!void {
     const written = abilities.ability(id);
     const on = written.on orelse return;
     if (std.mem.findScalar(TriggerKind, written.triggers, .charge_succeeded) == null) return;
-    var ctx: Ctx = .{ .exec = exec, .reader = readerOf(exec), .player = player, .ability = id };
+    var ctx: Ctx = .{
+        .exec = exec,
+        .reader = readerOf(exec),
+        .player = player,
+        .ability = id,
+        .resolving_floor = floor,
+    };
     try on(&ctx, .{
         .player = player,
         .owner = owner,

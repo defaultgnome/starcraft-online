@@ -10,7 +10,7 @@ const Event = @import("../event.zig").Event;
 const Reader = reader_file.Reader;
 
 pub const Attack = struct {
-    attacker: ids.UnitId,
+    attacker: ?ids.UnitId,
     target: ids.UnitId,
     /// Not a close combat attack, IMPACT or HITS.
     ranged: bool,

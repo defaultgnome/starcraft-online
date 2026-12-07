@@ -12,6 +12,7 @@ const draft = @import("flow/draft.zig");
 const close_combat = @import("actions/close_combat.zig");
 const ranged_attack = @import("actions/ranged_attack.zig");
 const phases = @import("flow/phases.zig");
+const hits = @import("abilities/hits.zig");
 
 pub const Resolution = struct {
     /// The decision stack length at which it waits; below that, it resumes.
@@ -30,5 +31,6 @@ pub const Resolution = struct {
         close_combat: close_combat.CloseCombatResolution,
         ranged_attack: ranged_attack.RangedAttackResolution,
         round_start: phases.RoundStartResolution,
+        hits: hits.HitsResolution,
     };
 };

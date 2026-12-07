@@ -72,7 +72,7 @@ pub fn handleReact(exec: *Exec, player: ids.PlayerId, react: Command.React) Exec
 }
 
 /// The player is the one the open window names. Everything is checked before the first event
-/// (R-054).
+/// (R-054), except a Move the Reaction makes: its refusal comes after, and `step` drops the lot.
 pub fn reactWith(
     comptime lookup: Lookup,
     exec: *Exec,
@@ -117,8 +117,7 @@ pub fn reactWith(
     } else if (use.targets.len > 0) return .target_illegal;
 
     try exec.popDecision();
-    try use_file.payAndResolve(written, exec, use, react.unit, react.payment);
-    return null;
+    return use_file.payAndResolve(written, exec, use, react.unit, react.payment);
 }
 
 pub fn handleDecline(exec: *Exec, player: ids.PlayerId) Exec.Error!?Rejection {
@@ -178,7 +177,8 @@ fn owned(arena: std.mem.Allocator, trigger: Trigger) Exec.Error!Trigger {
         .charge_declared, .charge_succeeded => |*charge| {
             charge.targets = try arena.dupe(ids.UnitId, charge.targets);
         },
-        // These hold no slice.
+        // Nothing to copy. The one slice here, `attack_declared`'s weapon name, points into
+        // static content.
         .unspecified,
         .attack_declared,
         .armour_roll,

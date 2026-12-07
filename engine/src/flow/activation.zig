@@ -500,3 +500,31 @@ test "an Action may end or finish a hidden Unit's Activation before its Unit Tur
         try std.testing.expectEqual(1, state.public.decisionTop().?.activation.player);
     }
 }
+
+test "HITS a hidden Unit's ability queues beneath a window it opened stay above the Activation" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    var state = try hiddenGame(arena.allocator());
+    var exec: Exec = .{ .arena = arena.allocator(), .state = &state };
+    const mark = try beginHidden(&exec, 1, .after_action);
+    try exec.emit(.{ .unit_deployed = revealed });
+    // The ability starts running above the Activation, opens a window, then queues HITS.
+    var ctx: @import("../abilities/ctx.zig").Ctx = .{
+        .exec = &exec,
+        .reader = .{ .view = exec.view(), .arena = exec.arena },
+        .player = 0,
+        .ability = .stimpack,
+        .resolving_floor = state.resolving.len,
+    };
+    try exec.pushResolution(.{ .scoring = .{} });
+    try exec.pushDecision(.{ .choice = .{ .player = 1, .option_count = 1, .option_default = 0 } });
+    try ctx.hits(.{ .unit = 1, .count = 1, .damage = 1 });
+    try openHidden(&exec, mark);
+    const resolving = state.resolving;
+    try std.testing.expect(resolving[0].kind == .activation);
+    try std.testing.expect(resolving[1].kind == .hits);
+    try std.testing.expect(resolving[2].kind == .scoring);
+    // Due once the window is answered and the Unit Turn is on top.
+    try std.testing.expectEqual(3, resolving[1].waits_on_depth);
+    try std.testing.expectEqual(3, exec.view().decisions.len);
+}

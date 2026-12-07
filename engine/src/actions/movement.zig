@@ -59,11 +59,21 @@ pub fn deploy(exec: *Exec, unit: ids.UnitId, path: Command.UnitPath) Exec.Error!
 }
 
 pub fn move(exec: *Exec, unit: ids.UnitId, path: Command.UnitPath) Exec.Error!?Rejection {
-    return unengagedMove(exec, unit, path);
+    return unengagedMove(exec, unit, path, null);
 }
 
 pub fn run(exec: *Exec, unit: ids.UnitId, path: Command.UnitPath) Exec.Error!?Rejection {
-    return unengagedMove(exec, unit, path);
+    return unengagedMove(exec, unit, path, null);
+}
+
+/// A Move of at most `distance_max` (1/100 inch) in place of the Unit's Speed.
+pub fn moveWithin(
+    exec: *Exec,
+    unit: ids.UnitId,
+    path: Command.UnitPath,
+    distance_max: u32,
+) Exec.Error!?Rejection {
+    return unengagedMove(exec, unit, path, @min(distance_max, limits.distance_query_max));
 }
 
 /// A failed Disengage (R-063) removes the Leading Model and ends the Activation.
@@ -96,15 +106,21 @@ pub fn hold(exec: *Exec, unit: ids.UnitId) Exec.Error!?Rejection {
     return null;
 }
 
-fn unengagedMove(exec: *Exec, unit: ids.UnitId, path: Command.UnitPath) Exec.Error!?Rejection {
+fn unengagedMove(
+    exec: *Exec,
+    unit: ids.UnitId,
+    path: Command.UnitPath,
+    distance_override: ?u32,
+) Exec.Error!?Rejection {
     if (moverProblem(exec, unit, path)) |rejection| return rejection;
     const reader = readerOf(exec);
     if (reader.engaged(unit)) return .unit_engaged;
     // R-052: going nowhere is a Hold.
     if (std.meta.eql(path.to, reader.unit(unit).models[path.leader].position)) return null;
-    const budget = budgetOf(characteristics.speed(&reader, unit) orelse return .not_eligible_now);
+    // A Unit with no Speed cannot Move, whatever distance it is given.
+    const speed = characteristics.speed(&reader, unit) orelse return .not_eligible_now;
     const staged = try followers.stage(exec, unit, path.leader, null);
-    return reposition(exec, &staged, path, .move, budget);
+    return reposition(exec, &staged, path, .move, distance_override orelse budgetOf(speed));
 }
 
 /// The Leading Model's way, then everything that follows from it.
