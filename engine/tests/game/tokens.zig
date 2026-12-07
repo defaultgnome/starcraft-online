@@ -25,10 +25,10 @@ fn token(id: u16, circle: Circle) engine.Token {
     return .{ .id = id, .kind = .creep_tumor, .owner = 0, .from_unit = null, .circle = circle };
 }
 
-test "the 65th token is refused, and a freed id is used again" {
+test "the 65th token is refused, and a removed token's id is never used again" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    for (0..64) |index| {
+    for (0..engine.tokens.tokens_max) |index| {
         try expectEqual(null, tokens.refusal(&s.state.public, 1));
         const id = tokens.nextId(&s.state.public);
         try expectEqual(index, id);
@@ -39,7 +39,7 @@ test "the 65th token is refused, and a freed id is used again" {
     try expectEqual(null, tokens.refusal(&s.state.public, 1));
     // Force Wall sets two at once.
     try expectEqual(engine.Rejection.too_many_tokens, tokens.refusal(&s.state.public, 2));
-    try expectEqual(5, tokens.nextId(&s.state.public));
+    try expectEqual(engine.tokens.tokens_max, tokens.nextId(&s.state.public));
 }
 
 fn entry(y_from: i32, y_to: i32) tokens.Anchor {
@@ -54,7 +54,7 @@ test "Creep Spread: within 6 inches of the Entry Edge or of a tumor, at any elev
     defer s.deinit();
     var rule: tokens.Rule = .{
         .anchors = &.{entry(0, 3000)},
-        .reach = .{ .within = 600 },
+        .proximity = .{ .within = 600 },
     };
     const reader = s.reader();
     // The near side of the token exactly 6 inches from the edge, then 1/100 inch farther.
@@ -117,18 +117,18 @@ test "Within and Wholly Within a Unit or one of its Models, and in base contact"
     const first: []const tokens.Anchor = &.{.{ .model = .{ .unit = marines, .model = 0 } }};
     const out = engine.Rejection.target_out_of_range;
 
-    const within: tokens.Rule = .{ .anchors = unit, .reach = .{ .within = 800 } };
+    const within: tokens.Rule = .{ .anchors = unit, .proximity = .{ .within = 800 } };
     // 8 inches past the second Model: 1500 + 63 + 800 + 50.
     try expectEqual(null, tokens.placeable(&reader, spot(1000, 2413), within));
     try expectEqual(out, tokens.placeable(&reader, spot(1000, 2414), within));
-    const of_first: tokens.Rule = .{ .anchors = first, .reach = .{ .within = 800 } };
+    const of_first: tokens.Rule = .{ .anchors = first, .proximity = .{ .within = 800 } };
     try expectEqual(out, tokens.placeable(&reader, spot(1000, 2413), of_first));
 
-    const wholly: tokens.Rule = .{ .anchors = unit, .reach = .{ .wholly_within = 800 } };
+    const wholly: tokens.Rule = .{ .anchors = unit, .proximity = .{ .wholly_within = 800 } };
     try expectEqual(null, tokens.placeable(&reader, spot(1000, 2313), wholly));
     try expectEqual(out, tokens.placeable(&reader, spot(1000, 2314), wholly));
 
-    const touching: tokens.Rule = .{ .anchors = unit, .reach = .base_contact };
+    const touching: tokens.Rule = .{ .anchors = unit, .proximity = .base_contact };
     try expectEqual(null, tokens.placeable(&reader, spot(1113, 1000), touching));
     try expectEqual(out, tokens.placeable(&reader, spot(1116, 1000), touching));
     try expectEqual(out, tokens.placeable(&reader, spot(1112, 1000), touching));
@@ -139,7 +139,7 @@ test "Within and Wholly Within a Unit or one of its Models, and in base contact"
         .{ .model = .{ .unit = marines, .model = 2 } },
         .{ .token = 9 },
     }) |missing| {
-        const rule: tokens.Rule = .{ .anchors = &.{missing}, .reach = .{ .within = 800 } };
+        const rule: tokens.Rule = .{ .anchors = &.{missing}, .proximity = .{ .within = 800 } };
         try expectEqual(out, tokens.placeable(&reader, spot(1000, 1200), rule));
     }
 }
@@ -153,14 +153,14 @@ test "Wholly Within a distance of a token and of a table edge" {
     // Force Wall: "Wholly Within 6" of its current position".
     const own: tokens.Rule = .{
         .anchors = &.{.{ .token = 0 }},
-        .reach = .{ .wholly_within = 600 },
+        .proximity = .{ .wholly_within = 600 },
         .moving = 0,
     };
     try expectEqual(null, tokens.placeable(&reader, spot(1600, 1000), own));
     try expectEqual(out, tokens.placeable(&reader, spot(1601, 1000), own));
     const edge: tokens.Rule = .{
         .anchors = &.{entry(0, 3000)},
-        .reach = .{ .wholly_within = 600 },
+        .proximity = .{ .wholly_within = 600 },
     };
     try expectEqual(null, tokens.placeable(&reader, spot(550, 1000), edge));
     try expectEqual(out, tokens.placeable(&reader, spot(551, 1000), edge));
@@ -175,7 +175,10 @@ test "Line of Sight is needed only where the text says (rules 10.1)" {
     const marine = try s.unit(0, .marine, 1, &.{});
     try s.place(marine, &.{at(1000, 1000)});
     const reader = s.reader();
-    var rule: tokens.Rule = .{ .anchors = &.{.{ .unit = marine }}, .reach = .{ .within = 800 } };
+    var rule: tokens.Rule = .{
+        .anchors = &.{.{ .unit = marine }},
+        .proximity = .{ .within = 800 },
+    };
     try expectEqual(null, tokens.placeable(&reader, spot(1500, 1000), rule));
     rule.seen_by = marine;
     const behind = tokens.placeable(&reader, spot(1500, 1000), rule);

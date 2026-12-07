@@ -14,6 +14,8 @@ const Rejection = @import("../rejection.zig").Rejection;
 const Token = token_file.Token;
 const circleOf = reader_file.circleOf;
 
+pub const tokens_max = token_file.tokens_max;
+
 /// The radius of each kind's token in 1/100 inch; null while the data does not give it, so no
 /// ability can set that kind yet.
 const radii: std.enums.EnumArray(Token.Kind, ?i32) = .initFill(null);
@@ -28,8 +30,8 @@ pub const Anchor = union(enum) {
     edge: geometry.Segment,
 };
 
-/// Distances in 1/100 inch, edge to edge.
-pub const Reach = union(enum) {
+/// How close to an Anchor. Distances in 1/100 inch, edge to edge.
+pub const Proximity = union(enum) {
     within: i32,
     wholly_within: i32,
     /// Not for an `edge` anchor.
@@ -40,9 +42,9 @@ pub const Reach = union(enum) {
 pub const Rule = struct {
     /// "In an unoccupied space": no Model, token or IMPASSABLE terrain under it.
     unoccupied: bool = false,
-    /// `reach` of any one of these is enough; with none, anywhere on the battlefield.
+    /// `proximity` to any one of these is enough; with none, anywhere on the battlefield.
     anchors: []const Anchor = &.{},
-    reach: Reach = .{ .within = 0 },
+    proximity: Proximity = .{ .within = 0 },
     /// A Unit that needs Line of Sight to the spot, where the text asks for it (rules 10.1).
     seen_by: ?ids.UnitId = null,
     /// The token being moved, which does not occupy its own space.
@@ -64,13 +66,9 @@ pub fn placeable(reader: *const Reader, circle: geometry.Circle, rule: Rule) ?Re
     return null;
 }
 
-/// The lowest id no token in play has, so a removed token's id is used again. Only after
-/// `refusal` found room.
+/// An id no token of this game has had: a Command may still name a removed one.
 pub fn nextId(view: *const GameView) u16 {
-    for (0..token_file.tokens_max) |id| {
-        if (find(view, @intCast(id)) == null) return @intCast(id);
-    }
-    unreachable;
+    return view.token_id_next;
 }
 
 /// Why `added` more tokens cannot be set, or null. An ability that sets tokens asks this in its
@@ -124,49 +122,54 @@ fn occupied(reader: *const Reader, circle: geometry.Circle, moving: ?u16) bool {
 fn anchored(reader: *const Reader, circle: geometry.Circle, rule: Rule) bool {
     for (rule.anchors) |anchor| {
         const reached = switch (anchor) {
-            .unit => |id| reachesUnit(reader, circle, id, rule.reach),
-            .model => |ref| reachesModel(reader, circle, ref, rule.reach),
+            .unit => |id| nearUnit(reader, circle, id, rule.proximity),
+            .model => |ref| nearModel(reader, circle, ref, rule.proximity),
             .token => |id| if (find(reader.view, id)) |held|
-                reaches(circle, held.circle, rule.reach)
+                near(circle, held.circle, rule.proximity)
             else
                 false,
-            .edge => |stretch| reachesEdge(circle, stretch, rule.reach),
+            .edge => |stretch| nearEdge(circle, stretch, rule.proximity),
         };
         if (reached) return true;
     }
     return rule.anchors.len == 0;
 }
 
-fn reachesUnit(reader: *const Reader, circle: geometry.Circle, id: ids.UnitId, reach: Reach) bool {
+fn nearUnit(
+    reader: *const Reader,
+    circle: geometry.Circle,
+    id: ids.UnitId,
+    proximity: Proximity,
+) bool {
     const unit = reader.view.findUnit(id) orelse return false;
     if (!unit.onBattlefield()) return false;
     for (unit.models) |model| {
-        if (reaches(circle, circleOf(model), reach)) return true;
+        if (near(circle, circleOf(model), proximity)) return true;
     }
     return false;
 }
 
-fn reachesModel(
+fn nearModel(
     reader: *const Reader,
     circle: geometry.Circle,
     ref: Event.ModelRef,
-    reach: Reach,
+    proximity: Proximity,
 ) bool {
     const unit = reader.view.findUnit(ref.unit) orelse return false;
     if (!unit.onBattlefield() or ref.model >= unit.models.len) return false;
-    return reaches(circle, circleOf(unit.models[ref.model]), reach);
+    return near(circle, circleOf(unit.models[ref.model]), proximity);
 }
 
-fn reaches(circle: geometry.Circle, from: geometry.Circle, reach: Reach) bool {
-    return switch (reach) {
+fn near(circle: geometry.Circle, from: geometry.Circle, proximity: Proximity) bool {
+    return switch (proximity) {
         .within => |distance| geometry.circlesWithin(circle, from, distance),
         .wholly_within => |distance| geometry.circleWhollyWithin(circle, from, distance),
         .base_contact => geometry.inBaseContact(circle, from),
     };
 }
 
-fn reachesEdge(circle: geometry.Circle, stretch: geometry.Segment, reach: Reach) bool {
-    const centre_distance_max = switch (reach) {
+fn nearEdge(circle: geometry.Circle, stretch: geometry.Segment, proximity: Proximity) bool {
+    const centre_distance_max = switch (proximity) {
         .within => |distance| distance + circle.radius,
         .wholly_within => |distance| distance - circle.radius,
         .base_contact => unreachable,

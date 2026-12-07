@@ -521,6 +521,7 @@ fn addToken(arena: Allocator, game: *GameView, token: Token) ApplyError!void {
     }
     try checkTokenCircle(game, token.circle);
     game.tokens = try appended(Token, arena, game.tokens, token);
+    game.token_id_next = @max(game.token_id_next, token.id +| 1);
 }
 
 fn checkTokenCircle(game: *const GameView, circle: geometry.Circle) ApplyError!void {
