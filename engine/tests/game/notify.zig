@@ -408,6 +408,157 @@ test "an ability resolves once its Choice is answered, not before" {
     try expectEqual(1, s.state.public.findUnit(marines).?.damage);
 }
 
+/// Asks a Choice, then opens a Reaction Window above it, as an ability that deals Damage after
+/// asking would.
+fn stimAskAndOpen(ctx: *engine.Ctx, use: abilities.Use) engine.Exec.Error!void {
+    try ctx.choose(.{ .player = use.player, .option_count = 2, .default = 0 });
+    try ctx.exec.pushResolution(.{ .scoring = .{} });
+    try ctx.exec.pushDecision(.{ .reaction_window = .{ .player = 0, .trigger = .unspecified } });
+}
+
+fn feedingBackBeneath(id: data.AbilityId) abilities.Ability {
+    return switch (id) {
+        .feedback => .{ .kind = .passive, .triggers = &.{.ability_resolved}, .on = feedBack },
+        .stimpack => .{
+            .kind = .active,
+            .check = allow,
+            .resolve = stimAskAndOpen,
+            .resume_ = stimAnswered,
+        },
+        else => abilities.ability(id),
+    };
+}
+
+test "an ability whose Choice waits beneath a Reaction Window resolves once, when answered" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const templar = try put(&s, 0, .high_templar, at(1000, 1000));
+    const marines = try put(&s, 1, .marine, at(2000, 1000));
+    try s.apply(.{ .effect_added = .{ .unit = marines, .effect = .{
+        .source = .feedback,
+        .from_unit = templar,
+        .kind = .{ .ability_defined = .{ 0, 0 } },
+    } } });
+    var exec = execOf(&s);
+    const use: abilities.Use = .{
+        .player = 1,
+        .owner = .{ .unit = marines },
+        .ability = .stimpack,
+        .acting_unit = marines,
+        .targets = &.{},
+    };
+    const lookup = feedingBackBeneath;
+    try expectEqual(null, try engine.use.payAndResolve(lookup, &exec, use, marines, &.{}));
+    try expectEqual(0, s.state.public.findUnit(marines).?.damage);
+    // The window is declined and its offer has nothing more to ask.
+    try exec.popDecision();
+    _ = exec.popResolution();
+    try expectEqual(0, s.state.public.findUnit(marines).?.damage);
+    try expectEqual(null, try engine.use.chooseWith(lookup, &exec, 1, 1));
+    try expectEqual(1, s.state.public.findUnit(marines).?.damage);
+}
+
+/// Gives its own Unit a DEBUFF, which a passive elsewhere answers with a Choice.
+fn stimAndDebuff(ctx: *engine.Ctx, use: abilities.Use) engine.Exec.Error!void {
+    try ctx.addEffect(use.acting_unit.?, .{
+        .source = .stimpack,
+        .kind = .{ .debuff = .{ .characteristic = .speed, .amount = 1 } },
+    });
+}
+
+fn feedingBackPastAChoice(id: data.AbilityId) abilities.Ability {
+    return switch (id) {
+        .feedback => .{ .kind = .passive, .triggers = &.{.ability_resolved}, .on = feedBack },
+        .stimpack => .{ .kind = .active, .check = allow, .resolve = stimAndDebuff },
+        .regeneration => .{
+            .kind = .passive,
+            .triggers = &.{.debuff_received},
+            .on = askHowMuch,
+            .resume_ = healPicked,
+        },
+        else => abilities.ability(id),
+    };
+}
+
+test "an ability resolves though a passive it set off is still asking" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const templar = try put(&s, 0, .high_templar, at(1000, 1000));
+    const marines = try put(&s, 1, .marine, at(2000, 1000));
+    _ = try put(&s, 0, .roach, at(1000, 2000));
+    try s.apply(.{ .effect_added = .{ .unit = marines, .effect = .{
+        .source = .feedback,
+        .from_unit = templar,
+        .kind = .{ .ability_defined = .{ 0, 0 } },
+    } } });
+    var exec = execOf(&s);
+    const use: abilities.Use = .{
+        .player = 1,
+        .owner = .{ .unit = marines },
+        .ability = .stimpack,
+        .acting_unit = marines,
+        .targets = &.{},
+    };
+    const lookup = feedingBackPastAChoice;
+    try expectEqual(null, try engine.use.payAndResolve(lookup, &exec, use, marines, &.{}));
+    try expectEqual(3, s.state.public.decisionTop().?.choice.option_count);
+    try expectEqual(1, s.state.public.findUnit(marines).?.damage);
+    try expectEqual(null, try engine.use.chooseWith(lookup, &exec, 0, 0));
+    try expectEqual(1, s.state.public.findUnit(marines).?.damage);
+}
+
+// How often a Unit's Action is reported resolved.
+
+var resolved_count: u8 = 0;
+
+fn countResolved(_: *engine.Ctx, occasion: abilities.Occasion) engine.Exec.Error!void {
+    if (occasion.trigger.action_resolved.unit != occasion.owner.unit) return;
+    resolved_count += 1;
+}
+
+fn countingResolved(id: data.AbilityId) abilities.Ability {
+    if (id != .stimpack) return abilities.ability(id);
+    return .{ .kind = .passive, .triggers = &.{.action_resolved}, .on = countResolved };
+}
+
+test "a Ranged Attack of several Batches resolves once, after its last" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    // Rules p19: an AGG-12 (last Model) and a Rocket Launcher (the one before).
+    const squad = try s.unit(0, .marine, 6, &.{ .agg_12, .rocket_launcher });
+    try s.place(squad, &.{
+        at(200, 1000),  at(1000, 1150), at(1000, 1300),
+        at(1000, 1450), at(1000, 1600), at(1000, 1750),
+    });
+    const queen = try put(&s, 1, .queen, at(1800, 2000));
+    try s.phase(1, .assault);
+    try s.decide(.{ .activation = .{ .player = 0 } });
+    // Every Attack Die misses, so the Queen is there for every Batch.
+    const misses: [20]engine.Event.DieFace = @splat(1);
+    try s.forceDice(&misses);
+    resolved_count = 0;
+    engine.notify.test_lookup = &countingResolved;
+    defer engine.notify.test_lookup = null;
+    // The AGG-12, the Rocket Launcher, then the C-14 Rifles; whatever is asked, the clock answers.
+    for ([_]u8{ 2, 3, 0 }) |weapon| {
+        const shot: engine.Command = .{ .ranged_attack = .{
+            .unit = squad,
+            .target = queen,
+            .weapon = weapon,
+        } };
+        _ = (try s.command(0, shot)).accepted;
+        for (0..8) |_| {
+            const top = s.state.public.decisionTop() orelse break;
+            if (top == .activation or top == .unit_turn) break;
+            _ = (try s.command(top.player(), .timeout)).accepted;
+        }
+        if (s.state.public.decisionTop().? == .activation) break;
+        try expectEqual(0, resolved_count);
+    }
+    try expectEqual(.assault, s.state.public.findUnit(squad).?.activated_in.?);
+    try expectEqual(1, resolved_count);
+}
+
 // A DEBUFF whose `debuff_received` passive gives another DEBUFF: the chain stops.
 
 var debuffs_heard: u8 = 0;

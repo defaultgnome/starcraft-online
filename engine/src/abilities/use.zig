@@ -171,11 +171,19 @@ pub fn finish(ctx: *const ctx_file.Ctx) Exec.Error!?Rejection {
     return null;
 }
 
-/// Whether the run left a Decision of its own waiting.
+/// Whether the run left a Decision of its own waiting, under whatever else it opened (a
+/// Reaction Window) or not. An `on` the run set off asks for its own ability, with no
+/// `ability_resolved` due.
 fn asked(ctx: *const ctx_file.Ctx) bool {
     const resolving = ctx.exec.state.resolving;
     if (resolving.len <= ctx.resolving_floor) return false;
-    return resolving[resolving.len - 1].kind == .ability;
+    for (resolving[ctx.resolving_floor..]) |resolution| {
+        if (resolution.kind != .ability) continue;
+        const waiting = resolution.kind.ability;
+        if (waiting.resolving_floor != ctx.resolving_floor) continue;
+        if (waiting.ability == ctx.ability and waiting.resolved != null) return true;
+    }
+    return false;
 }
 
 /// `step` sends it a Choice an ability asked for.

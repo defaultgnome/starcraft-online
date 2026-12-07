@@ -8,11 +8,13 @@ const content = @import("../content.zig");
 const ids = @import("../ids.zig");
 const owners = @import("../abilities/owner.zig");
 const notify = @import("../abilities/notify.zig");
+const expiry = @import("../abilities/expiry.zig");
 const reactions = @import("../reactions.zig");
 const activation = @import("activation.zig");
 const scoring = @import("scoring.zig");
 const AbilityOwner = @import("../command.zig").AbilityOwner;
 const Ctx = @import("../abilities/ctx.zig").Ctx;
+const Effect = @import("../effect.zig").Effect;
 const Event = @import("../event.zig").Event;
 const Exec = @import("../exec.zig").Exec;
 const Phase = @import("../phase.zig").Phase;
@@ -32,6 +34,13 @@ pub fn advance(exec: *Exec) Exec.Error!bool {
         if (activation.eligibleUnit(view, player) != null) return false;
         // 8.2.1: a player with no eligible Unit must Pass.
         try activation.pass(exec, player);
+        return true;
+    }
+    // Once the phase_ending Triggers are answered, cleanup drops Effects without events, so the
+    // Status grants it would drop end first, taking their Statuses. A `hidden_lost` window this
+    // opens is answered before the Phase changes.
+    const ending = view.players[1 - player].passed;
+    if (ending and try expiry.endGrantsBeforeCleanup(exec, Effect.kept_by_phase_cleanup)) {
         return true;
     }
     try exec.popDecision();

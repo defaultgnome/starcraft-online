@@ -591,11 +591,7 @@ fn score(game: *GameView, scored: Event.VictoryPointsScored) ApplyError!void {
 fn cleanUpRound(arena: Allocator, game: *GameView) ApplyError!void {
     const units = try arena.dupe(Unit, game.units);
     for (units) |*unit| {
-        unit.effects = try lasting(arena, unit.effects, &.{
-            .stay_in_play,
-            .end_of_game,
-            .until_action,
-        });
+        unit.effects = try lasting(arena, unit.effects, effect.Effect.kept_by_round_cleanup);
         unit.activated_in = null;
         unit.used_round = &.{};
         unit.disengage_penalty = false;
@@ -621,12 +617,7 @@ fn cleanUpPhase(arena: Allocator, game: *GameView) ApplyError!void {
     const units = try arena.dupe(Unit, game.units);
     for (units) |*unit| {
         // No Activation outlasts its Phase.
-        unit.effects = try lasting(arena, unit.effects, &.{
-            .end_of_round,
-            .stay_in_play,
-            .end_of_game,
-            .until_action,
-        });
+        unit.effects = try lasting(arena, unit.effects, effect.Effect.kept_by_phase_cleanup);
     }
     game.units = units;
     for (&game.players) |*player| {

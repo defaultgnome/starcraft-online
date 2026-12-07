@@ -42,6 +42,20 @@ pub const Effect = struct {
         until_action,
     };
 
+    /// What `phase_cleaned_up` keeps; it drops every other Effect without an event.
+    pub const kept_by_phase_cleanup: []const Expiry = &.{
+        .end_of_round,
+        .stay_in_play,
+        .end_of_game,
+        .until_action,
+    };
+    /// What `round_cleaned_up` keeps; it drops every other Effect without an event.
+    pub const kept_by_round_cleanup: []const Expiry = &.{
+        .stay_in_play,
+        .end_of_game,
+        .until_action,
+    };
+
     pub const Kind = union(enum) {
         /// Keywords: the highest of each applies (R-046).
         buff: Change,

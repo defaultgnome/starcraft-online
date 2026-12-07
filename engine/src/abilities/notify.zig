@@ -158,7 +158,8 @@ pub fn runOn(
     });
 }
 
-fn engineLookup() *const Lookup {
+/// The engine's own abilities, else in tests `test_lookup`.
+pub fn engineLookup() *const Lookup {
     if (builtin.is_test) {
         if (test_lookup) |lookup| return lookup;
     }

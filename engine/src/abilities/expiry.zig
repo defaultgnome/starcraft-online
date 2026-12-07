@@ -16,12 +16,26 @@ const effects_per_unit_max = @import("../effect.zig").effects_per_unit_max;
 pub fn removeEffect(exec: *Exec, unit: ids.UnitId, source: data.AbilityId) Exec.Error!void {
     const removed = find(exec, unit, source) orelse return;
     try exec.emit(.{ .effect_removed = .{ .unit = unit, .source = source } });
-    const status = switch (removed.kind) {
-        .status_grant => |kind| kind,
-        else => return,
-    };
-    if (granted(exec, unit, status)) return;
-    try statuses.remove(exec, unit, status);
+    try releaseGrant(exec, unit, removed);
+}
+
+/// R-047: `added` replaces the Unit's Effect of the same source, whose Status grant, if it was
+/// one, goes with it.
+pub fn addEffect(exec: *Exec, unit: ids.UnitId, added: Effect) Exec.Error!void {
+    const replaced = find(exec, unit, added.source);
+    try exec.emit(.{ .effect_added = .{ .unit = unit, .effect = added } });
+    if (replaced) |held| try releaseGrant(exec, unit, held);
+}
+
+/// The Status grants a cleanup is about to drop (`kept` are the expiries it keeps), ending as
+/// `endGrants` ends them. True if what that set off (a `hidden_lost` window) is still to be
+/// answered: the cleanup waits for it, then asks again.
+pub fn endGrantsBeforeCleanup(exec: *Exec, kept: []const Effect.Expiry) Exec.Error!bool {
+    const decision_count = exec.view().decisions.len;
+    const resolution_count = exec.state.resolving.len;
+    try endGrants(exec, kept);
+    if (exec.view().decisions.len != decision_count) return true;
+    return exec.state.resolving.len != resolution_count;
 }
 
 /// R-100: the Unit is declaring an action.
@@ -65,6 +79,17 @@ fn endWhere(exec: *Exec, unit: ids.UnitId, expiry: Effect.Expiry) Exec.Error!voi
         if (held.expires != expiry) continue;
         try removeEffect(exec, unit, held.source);
     }
+}
+
+/// The Status that `gone`, an Effect no longer on the Unit, granted ends, unless another grant
+/// on the Unit still holds it.
+fn releaseGrant(exec: *Exec, unit: ids.UnitId, gone: Effect) Exec.Error!void {
+    const status = switch (gone.kind) {
+        .status_grant => |kind| kind,
+        else => return,
+    };
+    if (granted(exec, unit, status)) return;
+    try statuses.remove(exec, unit, status);
 }
 
 fn find(exec: *const Exec, unit: ids.UnitId, source: data.AbilityId) ?Effect {

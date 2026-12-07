@@ -80,10 +80,10 @@ pub const Ctx = struct {
         return ctx.reader.before(version);
     }
 
-    /// An Effect of the same source on the Unit is replaced (R-047). A Status grant gives the
-    /// Status; a DEBUFF is a `debuff_received` Trigger.
+    /// An Effect of the same source on the Unit is replaced (R-047), and a Status it granted
+    /// goes with it. A Status grant gives the Status; a DEBUFF is a `debuff_received` Trigger.
     pub fn addEffect(ctx: *Ctx, unit: ids.UnitId, added: effect.Effect) Exec.Error!void {
-        try ctx.exec.emit(.{ .effect_added = .{ .unit = unit, .effect = added } });
+        try expiry.addEffect(ctx.exec, unit, added);
         switch (added.kind) {
             .status_grant => |status| try ctx.addStatus(unit, status),
             .debuff, .weapon_debuff => try notify_file.fireFrom(ctx, .{ .debuff_received = .{
@@ -551,6 +551,25 @@ test "effects are added, replaced by source and removed, each as an event" {
     try ctx.removeEffect(1, .stimpack);
     try std.testing.expectEqual(0, ctx.reader.unit(1).effects.len);
     try std.testing.expectEqual(3, fixture.exec.events.items.len);
+}
+
+test "R-047 a Status grant replaced by another Effect of its source takes its Status" {
+    var fixture: Fixture = undefined;
+    try fixture.init();
+    defer fixture.arena.deinit();
+    var ctx = fixture.ctx();
+    const grant: effect.Effect = .{ .source = .stimpack, .kind = .{ .status_grant = .hidden } };
+    try ctx.addEffect(1, grant);
+    try std.testing.expect(ctx.reader.hasStatus(1, .hidden));
+    // Granted again, the Status stays.
+    try ctx.addEffect(1, grant);
+    try std.testing.expect(ctx.reader.hasStatus(1, .hidden));
+    try ctx.addEffect(1, .{
+        .source = .stimpack,
+        .kind = .{ .buff = .{ .characteristic = .speed, .amount = 2 } },
+    });
+    try std.testing.expectEqual(1, ctx.reader.unit(1).effects.len);
+    try std.testing.expect(!ctx.reader.hasStatus(1, .hidden));
 }
 
 test "BURROWED brings HIDDEN and takes it away again" {
