@@ -92,7 +92,9 @@ pub fn start(app: *App, ex: *Exchange) anyerror!void {
     const starting = app.lobby.beginStart(table_id, user_id) catch |err| return refuse(ex, err);
     const game_id = createGame(app, ex, starting) catch |err| {
         app.lobby.abortStart(table_id);
-        return err;
+        // The deleted player's seat is pruned like any absent player's.
+        if (err != error.PlayerDeleted) return err;
+        return ex.fail(.conflict, "A player's account was deleted.", null);
     };
     hub.publish(app, ex.arena, app.lobby.finishStart(table_id));
     const started: api.TableStarted = .{ .table_id = table_id, .game_id = game_id };

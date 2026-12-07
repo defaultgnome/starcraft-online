@@ -5,6 +5,8 @@ const std = @import("std");
 const httpz = @import("httpz");
 const api = @import("api");
 const App = @import("App.zig");
+const Auth = @import("auth/Auth.zig");
+const sessions = @import("store/sessions.zig");
 const routes = @import("routes.zig");
 const static = @import("static.zig");
 const hub = @import("notify/hub.zig");
@@ -246,7 +248,10 @@ pub fn upgradeSocket(app: *App, ex: *Exchange) anyerror!void {
     if (!std.mem.eql(u8, origin, app.config.public_url)) {
         return ex.fail(.forbidden, "This origin may not connect.", null);
     }
-    const context: SocketClient.Context = .{ .app = app, .user_id = try app.requireUser(ex) };
+    const user_id = try app.requireUser(ex);
+    // `requireUser` accepted this cookie, so it is there and well formed.
+    const session = Auth.tokenHash(ex.cookie(App.session_cookie).?).?;
+    const context: SocketClient.Context = .{ .app = app, .user_id = user_id, .session = session };
     if (!try httpz.upgradeWebsocket(SocketClient, ex.request, ex.response, &context)) {
         return ex.fail(.invalid_input, "Expected a WebSocket upgrade.", null);
     }
@@ -374,8 +379,9 @@ const SocketClient = struct {
     app: *App,
     user_id: api.UserId,
     socket: Socket,
+    session: sessions.Hash,
 
-    const Context = struct { app: *App, user_id: api.UserId };
+    const Context = struct { app: *App, user_id: api.UserId, session: sessions.Hash };
 
     pub fn init(connection: *websocket.Conn, context: *const Context) !SocketClient {
         // httpz's own writes (pongs, close frames) block under `connection.lock`, which
@@ -386,11 +392,12 @@ const SocketClient = struct {
             .app = context.app,
             .user_id = context.user_id,
             .socket = .{ .connection = connection },
+            .session = context.session,
         };
     }
 
     pub fn afterInit(client: *SocketClient) !void {
-        hub.opened(client.app, client.socket, client.user_id);
+        hub.opened(client.app, client.socket, client.user_id, client.session);
     }
 
     pub fn clientMessage(client: *SocketClient, text: []const u8) !void {
@@ -591,6 +598,37 @@ test "a socket write stops at its deadline and never touches a closed descriptor
 
     connection._fd_closed = true;
     try std.testing.expectError(error.Closed, socket.send("hi", deadlineIn(io, 50)));
+}
+
+test "a socket whose session ended during the upgrade is closed once added" {
+    const io = std.testing.io;
+    var app: App = undefined;
+    try app.init(io, std.testing.allocator, .{
+        .port = 0,
+        .database_path = ":memory:",
+        .static_dir = "web/dist",
+        .public_url = "http://localhost",
+        .cookie_secure = false,
+        .discord = null,
+    });
+    defer app.deinit();
+    var pair: [2]std.c.fd_t = undefined;
+    try std.testing.expectEqual(0, std.c.socketpair(std.c.AF.UNIX, std.c.SOCK.STREAM, 0, &pair));
+    defer _ = std.c.close(pair[0]);
+    defer _ = std.c.close(pair[1]);
+    var connection: websocket.Conn = .{
+        .io = io,
+        ._closed = false,
+        .started = 0,
+        .stream = .{ .socket = .{ .handle = pair[0], .address = undefined } },
+        .address = undefined,
+    };
+    const socket: Socket = .{ .connection = &connection };
+    // No such session: it was revoked between `requireUser` and now.
+    hub.opened(&app, socket, 1, @splat(9));
+    var byte: [1]u8 = undefined;
+    try std.testing.expectEqual(0, std.c.recv(pair[1], &byte, 1, std.c.MSG.DONTWAIT));
+    hub.closed(&app, socket);
 }
 
 fn deadlineIn(io: std.Io, duration_ms: i64) i64 {
