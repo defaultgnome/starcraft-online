@@ -1,1 +1,136 @@
-//! Validation of usernames, emails, passwords and settings. Owned by task S2.
+//! Validation of usernames, emails, passwords and settings: what the browser sends is checked
+//! here before it is stored. Each check returns null or what is wrong.
+
+const std = @import("std");
+const api = @import("api");
+
+/// Soft limits, bytes unless named otherwise: a value outside them is refused.
+const username_len_min = 3;
+const username_len_max = 24;
+const email_len_min = 3;
+const email_len_max = 254;
+pub const password_len_min = 8;
+pub const password_len_max = 128;
+const key_code_len_max = 24;
+const percent_max = 100;
+const game_speed_percent_min = 25;
+const game_speed_percent_max = 400;
+const hover_delay_ms_max = 2000;
+
+pub const Problem = struct { field: []const u8, message: []const u8 };
+
+pub fn checkUsername(username: []const u8) ?Problem {
+    const length: Problem = .{ .field = "username", .message = "Use 3 to 24 characters." };
+    if (username.len < username_len_min) return length;
+    if (username.len > username_len_max) return length;
+    for (username) |char| {
+        if (std.ascii.isAlphanumeric(char)) continue;
+        if (char == ' ' or char == '-' or char == '_') continue;
+        return .{ .field = "username", .message = "Use letters, digits, spaces, - and _." };
+    }
+    const spaces: Problem = .{ .field = "username", .message = "Remove the extra spaces." };
+    if (username[0] == ' ' or username[username.len - 1] == ' ') return spaces;
+    if (std.mem.find(u8, username, "  ") != null) return spaces;
+    return null;
+}
+
+pub fn checkEmail(email: []const u8) ?Problem {
+    const problem: Problem = .{ .field = "email", .message = "Enter a valid email address." };
+    if (email.len < email_len_min or email.len > email_len_max) return problem;
+    // No spaces or control bytes: the address ends up in logs and mail headers.
+    for (email) |char| {
+        if (char <= ' ' or char == 0x7f) return problem;
+    }
+    const at = std.mem.findScalar(u8, email, '@') orelse return problem;
+    const domain = email[at + 1 ..];
+    if (at == 0 or std.mem.findScalar(u8, domain, '@') != null) return problem;
+    const dot = std.mem.findScalarLast(u8, domain, '.') orelse return problem;
+    if (dot == 0 or dot == domain.len - 1) return problem;
+    return null;
+}
+
+pub fn checkPassword(password: []const u8, field: []const u8) ?Problem {
+    const problem: Problem = .{ .field = field, .message = "Use 8 to 128 characters." };
+    if (password.len < password_len_min) return problem;
+    if (password.len > password_len_max) return problem;
+    return null;
+}
+
+pub fn checkSettings(settings: api.Settings) ?Problem {
+    inline for (@typeInfo(api.Settings.Audio).@"struct".field_names) |name| {
+        if (@field(settings.audio, name) > percent_max) {
+            return .{ .field = "settings.audio", .message = "Volumes go from 0 to 100." };
+        }
+    }
+    const speed = settings.video.game_speed_percent;
+    if (speed < game_speed_percent_min or speed > game_speed_percent_max) {
+        return .{ .field = "settings.video", .message = "Game speed goes from 0.25x to 4x." };
+    }
+    if (settings.video.hover_delay_ms > hover_delay_ms_max) {
+        return .{ .field = "settings.video", .message = "Hover delay is at most 2000 ms." };
+    }
+    inline for (@typeInfo(api.Settings.Controls).@"struct".field_names) |name| {
+        if (!isKeyCode(@field(settings.controls, name))) {
+            return .{ .field = "settings.controls", .message = "That key cannot be bound." };
+        }
+    }
+    return null;
+}
+
+fn isKeyCode(code: []const u8) bool {
+    if (code.len > key_code_len_max) return false;
+    for (code) |char| {
+        if (!std.ascii.isAscii(char)) return false;
+    }
+    return true;
+}
+
+test "usernames" {
+    const longest: [24]u8 = @splat('a');
+    for ([_][]const u8{ "abc", "Commander Mira", "a_b-9", &longest }) |name| {
+        try std.testing.expectEqual(null, checkUsername(name));
+    }
+    const too_long: [25]u8 = @splat('a');
+    const bad = [_][]const u8{ "ab", &too_long, " abc", "abc ", "a  b", "a.b", "é-e" };
+    for (bad) |name| try std.testing.expectEqualStrings("username", checkUsername(name).?.field);
+}
+
+test "emails" {
+    try std.testing.expectEqual(null, checkEmail("a@b.co"));
+    const local: [250]u8 = @splat('a');
+    const bad = [_][]const u8{
+        "",        "a@b",      "ab.co", "@b.co", "a@@b.co",
+        "a@b.co@", "a b@c.de", "a@.co", "a@b.",  local ++ "@b.co",
+    };
+    for (bad) |email| try std.testing.expectEqualStrings("email", checkEmail(email).?.field);
+}
+
+test "passwords are 8 to 128 bytes, reported on the given field" {
+    try std.testing.expectEqual(null, checkPassword("12345678", "password"));
+    try std.testing.expect(checkPassword("1234567", "password") != null);
+    const long: [129]u8 = @splat('x');
+    try std.testing.expectEqual(null, checkPassword(long[0..128], "password"));
+    const problem = checkPassword(&long, "new_password").?;
+    try std.testing.expectEqualStrings("new_password", problem.field);
+}
+
+test "settings stay in range" {
+    try std.testing.expectEqual(null, checkSettings(.{}));
+    var settings: api.Settings = .{};
+    settings.audio.music_percent = 101;
+    try std.testing.expectEqualStrings("settings.audio", checkSettings(settings).?.field);
+    settings = .{};
+    for ([_]u16{ 24, 401 }) |speed| {
+        settings.video.game_speed_percent = speed;
+        try std.testing.expect(checkSettings(settings) != null);
+    }
+    settings = .{};
+    settings.video.hover_delay_ms = 2001;
+    try std.testing.expect(checkSettings(settings) != null);
+    const long: [25]u8 = @splat('K');
+    for ([_][]const u8{ &long, "Ké" }) |code| {
+        settings = .{};
+        settings.controls.grid = code;
+        try std.testing.expectEqualStrings("settings.controls", checkSettings(settings).?.field);
+    }
+}

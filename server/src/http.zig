@@ -52,15 +52,14 @@ pub const Exchange = struct {
         return ex.request.cookies().get(name);
     }
 
-    /// The peer's IP address, without the port.
-    // ponytail: behind a reverse proxy this is the proxy; read its X-Forwarded-For then.
+    /// The client's IP address: the peer's, or what our proxy on this host says it is.
     pub fn clientAddress(ex: *Exchange) []const u8 {
         const full = std.fmt.allocPrint(ex.arena, "{f}", .{ex.request.address}) catch |err| {
             log.warn("client address lost: {t}", .{err});
             return "";
         };
-        const port_at = std.mem.findScalarLast(u8, full, ':') orelse return full;
-        return full[0..port_at];
+        const port_at = std.mem.findScalarLast(u8, full, ':') orelse full.len;
+        return forwardedAddress(full[0..port_at], ex.request.header("x-forwarded-for"));
     }
 
     /// Strict: an unknown or missing field fails the request.
@@ -315,6 +314,17 @@ const SocketClient = struct {
     }
 };
 
+/// A proxy appends the address it saw, so only the last entry is trustworthy, and only from
+/// a proxy on this host: anyone else can write the header.
+fn forwardedAddress(peer: []const u8, forwarded: ?[]const u8) []const u8 {
+    const loopback = std.mem.startsWith(u8, peer, "127.") or std.mem.eql(u8, peer, "[::1]");
+    if (!loopback) return peer;
+    const list = forwarded orelse return peer;
+    const comma = std.mem.findScalarLast(u8, list, ',');
+    const last = std.mem.trim(u8, if (comma) |at| list[at + 1 ..] else list, " \t");
+    return if (last.len == 0) peer else last;
+}
+
 fn statusOf(code: api.FailureCode) u16 {
     return switch (code) {
         .invalid_input => 400,
@@ -383,6 +393,15 @@ test "path parameters and ids" {
     try std.testing.expectEqual(null, parseId("1_0"));
     try std.testing.expectEqual(null, parseId(""));
     try std.testing.expectEqual(null, parseId("4294967296"));
+}
+
+test "only a local proxy's last forwarded address is believed" {
+    const expect = std.testing.expectEqualStrings;
+    try expect("2.2.2.2", forwardedAddress("127.0.0.1", "1.1.1.1, 2.2.2.2"));
+    try expect("2.2.2.2", forwardedAddress("[::1]", "2.2.2.2"));
+    try expect("127.0.0.1", forwardedAddress("127.0.0.1", null));
+    try expect("127.0.0.1", forwardedAddress("127.0.0.1", "1.1.1.1, "));
+    try expect("9.9.9.9", forwardedAddress("9.9.9.9", "1.1.1.1"));
 }
 
 test "only a JSON content type passes the CSRF guard" {
