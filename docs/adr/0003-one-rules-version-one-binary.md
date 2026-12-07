@@ -1,0 +1,21 @@
+# One `rules_version`; one binary runs every live version
+
+Engine code and data share one date-based `rules_version` (e.g. `2026.12.0`), bumped on any rules change (ability code, stats, points) and tagged in git. Each game stores its version and finishes on it, including saved games resumed weeks later (PRODUCT C6, F7). Content changes every 2–3 months and must ship within days (B3, B4), so instead of keeping old builds running, one server binary and one wasm hold every live version.
+
+How it works:
+
+- **Code** branches with `ctx.before(.vX)`, keyed on the version that made the change. `RulesVersion` is an ordered enum and `before()` is a `@compileError` once X is no longer supported, so retiring a version = raise `oldest_supported` and delete the dead branches the compiler points at. Ability code never uses `==` on versions.
+- **Data:** base = newest. Older versions get whole-file override copies under `data/overrides/<ver>/`, resolved by walking back from base. No partial-merge code.
+- **Events** are append-only: new kinds, or new fields with defaults; never rename, re-mean or remove (`wound_applied_v2`). Every replay plays with the current wasm `apply`.
+- **Retiring** a version happens only when no unfinished game uses it; saved games idle for more than 6 months are marked abandoned. Every `data-<ver>.json` is kept forever so old replays still render.
+
+## Considered options
+
+- **Separate `ENGINE_VERSION` + `data_version`.** Two numbers to keep consistent for no gain.
+- **Per-version workers or old builds kept running.** Ops cost, and rules out plain-restart deploys ([ADR-0015](0015-plain-restart-deploys.md)).
+- **Migrating running games to the new rules.** Breaks C6.
+
+## Consequences
+
+- Lists store no version; a list is checked against the current version when it joins a table.
+- CI runs the replay corpus: re-run `step` for each live version and compare events, and `apply` every replay (retired versions included) to the end.
