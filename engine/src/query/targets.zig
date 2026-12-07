@@ -7,6 +7,7 @@ const geometry = @import("../geometry.zig");
 const targeting = @import("../attack/targeting.zig");
 const characteristics = @import("../rules/characteristics.zig");
 const Reader = @import("../abilities/reader.zig").Reader;
+const disengagePenalty = @import("../rules/penalty.zig").disengagePenalty;
 const GameView = @import("../game_view.zig").GameView;
 const scene = @import("scene.zig");
 
@@ -51,9 +52,9 @@ pub fn chargeTargets(
 ) scene.Error![]const ids.UnitId {
     const board = try scene.load(arena, view);
     const unit = try scene.deployedUnit(view, unit_id);
-    if (unit.disengage_penalty or unit.statuses.burrowed) return &.{};
-    if (scene.isFlying(scene.profileOf(view.rules_version, unit))) return &.{};
     const reader: Reader = .{ .view = view, .arena = arena };
+    if (disengagePenalty(&reader, unit_id) or unit.statuses.burrowed) return &.{};
+    if (scene.isFlying(scene.profileOf(view.rules_version, unit))) return &.{};
     const speed = characteristics.speed(&reader, unit_id) orelse return &.{};
     const furthest: i32 = @intCast(chargeDistance(speed, charge_roll_max_inches));
     const reach = @min(furthest + geometry.limits.engagement_range, reach_max);

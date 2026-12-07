@@ -18,6 +18,7 @@ const ranged_attack = @import("../actions/ranged_attack.zig");
 const close_combat = @import("../actions/close_combat.zig");
 const mission_action = @import("../actions/mission_action.zig");
 const use = @import("../abilities/use.zig");
+const disengagePenalty = @import("../rules/penalty.zig").disengagePenalty;
 const ActionKind = actions.ActionKind;
 const Command = @import("../command.zig").Command;
 const Decision = @import("../decision.zig").Decision;
@@ -55,9 +56,10 @@ pub fn handleActivationCommand(
         const secret = view.roster == .closed and redaction.isHidden(unit);
         return if (secret) .unit_not_found else .unit_not_yours;
     }
+    const reader: Reader = .{ .view = view, .arena = exec.arena };
     switch (view.decisionTop().?) {
         .activation => {
-            if (refusal(view, unit, command)) |why| return why;
+            if (refusal(&reader, unit, command)) |why| return why;
             // No event may name a Closed Lists Unit before the command itself has shown it.
             const secret = view.roster == .closed and redaction.isHidden(unit);
             if (secret) return activateHidden(exec, id, command);
@@ -69,7 +71,7 @@ pub fn handleActivationCommand(
         },
         .unit_turn => |turn| {
             if (turn.unit != id) return .not_eligible_now;
-            if (turnRefusal(view, unit, turn.stage, command)) |why| return why;
+            if (turnRefusal(&reader, unit, turn.stage, command)) |why| return why;
             try exec.pushResolution(.{ .activation = .{
                 .unit = id,
                 .stage = stageAfter(command, turn.stage),
@@ -288,7 +290,8 @@ fn setPending(exec: *Exec, index: usize, waiting: ActivationResolution) Exec.Err
 }
 
 /// Why `unit` cannot be Activated by `command`, or null.
-fn refusal(view: *const GameView, unit: *const Unit, command: Command) ?Rejection {
+fn refusal(reader: *const Reader, unit: *const Unit, command: Command) ?Rejection {
+    const view = reader.view;
     if (unit.activated_in == view.phase) return .already_activated;
     if (!unit.deployed and view.phase != .movement) return .unit_in_reserves;
     if (!unitMayActivate(view, unit.id)) {
@@ -296,11 +299,11 @@ fn refusal(view: *const GameView, unit: *const Unit, command: Command) ?Rejectio
         if (!unit.deployed and !unit.destroyed) return .not_enough_supply;
         return .not_eligible_now;
     }
-    return actionRefusal(view, unit, command);
+    return actionRefusal(reader, unit, command);
 }
 
 fn turnRefusal(
-    view: *const GameView,
+    reader: *const Reader,
     unit: *const Unit,
     stage: Stage,
     command: Command,
@@ -309,10 +312,11 @@ fn turnRefusal(
     if (command == .use_ability) return null;
     const another_batch = stage == .in_action and command == .ranged_attack;
     if (stage != .before_action and !another_batch) return .not_eligible_now;
-    return actionRefusal(view, unit, command);
+    return actionRefusal(reader, unit, command);
 }
 
-fn actionRefusal(view: *const GameView, unit: *const Unit, command: Command) ?Rejection {
+fn actionRefusal(reader: *const Reader, unit: *const Unit, command: Command) ?Rejection {
+    const view = reader.view;
     const kind = kindOf(command) orelse return null;
     // A Mission's Actions are Assault Actions in place of a standard one.
     if (command == .mission_action) {
@@ -324,7 +328,7 @@ fn actionRefusal(view: *const GameView, unit: *const Unit, command: Command) ?Re
     if (!unit.deployed) return .unit_in_reserves;
     // 8.5.4.
     const barred = kind == .ranged_attack or kind == .charge;
-    if (barred and unit.disengage_penalty) return .not_eligible_now;
+    if (barred and disengagePenalty(reader, unit.id)) return .not_eligible_now;
     return null;
 }
 

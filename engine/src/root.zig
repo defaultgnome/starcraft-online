@@ -116,6 +116,7 @@ test {
     _ = @import("rejection.zig");
     _ = @import("rules/characteristics.zig");
     _ = @import("rules/loadout.zig");
+    _ = @import("rules/penalty.zig");
     _ = @import("rules/supply.zig");
     _ = @import("rules_version.zig");
     _ = @import("setup_build.zig");
