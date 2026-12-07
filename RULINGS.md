@@ -327,8 +327,15 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
 - R-137: Do Summoned Units count against a wipeout (8.9.3) in the final Round? → Yes, on the
   battlefield or in Reserves: a wipeout is not the Final Score, which alone leaves them out
   (9.1.9), so they give no VP as Units still in Reserves. (since v2026_12)
-- R-138: When is Lunge's 10" measured, as the targeted Unit may be gone once the attack has
+- R-142: When is Lunge's 10" measured, as the targeted Unit may be gone once the attack has
   resolved? → Once it has resolved, so a Destroyed target gives no Lunge. (since v2026_12)
-- R-139: When has a Bile Launcher used its Bile Bomb token? → When it declares a Bile Bomb attack
+- R-143: When has a Bile Launcher used its Bile Bomb token? → When it declares a Bile Bomb attack
   at an Enemy Unit Within 3" of the token, even one in standard Range; the token is removed once
   that attack has resolved. (since v2026_12)
+- R-144: Where does the Creep Tumor go that a Bile Bomb token leaves, and what if it fits
+  nowhere? → The engine takes the first spot in Base contact that is wholly on the battlefield;
+  with none, no Creep Tumor is set. (since v2026_12)
+- R-145: How are the Models set when Deep Tunnel's token is the Leading Model? → One Model, which
+  the player may name, is set on the token and the others where the player names them in
+  Coherency with it; naming nothing takes the first Model and places the rest automatically.
+  (since v2026_12)

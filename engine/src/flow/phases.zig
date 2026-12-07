@@ -255,22 +255,25 @@ fn addEffect(
     const written = abilities.ability(effect.ability);
     if (written.on == null) return;
     if (std.mem.findScalar(TriggerKind, written.triggers, kind) == null) return;
-    // One with nothing to do takes no place in the order a player is asked for.
+    // One with nothing to do must not make the player order it (R-061).
     if (written.eligible) |eligible| {
         const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
-        const round: Event.RoundStarted = .{ .round = exec.view().round };
         if (!eligible(&reader, .{
             .player = effect.player,
             .owner = effect.owner,
             .ability = effect.ability,
-            .trigger = switch (kind) {
-                .round_started => .{ .round_started = round },
-                .round_ending => .{ .round_ending = round },
-                else => unreachable,
-            },
+            .trigger = roundTrigger(exec, kind),
         })) return;
     }
     try found.append(exec.arena, effect);
+}
+
+/// `kind` is the start or the end of the Round.
+fn roundTrigger(exec: *const Exec, kind: TriggerKind) Trigger {
+    const round: Event.RoundStarted = .{ .round = exec.state.public.round };
+    if (kind == .round_started) return .{ .round_started = round };
+    assert(kind == .round_ending);
+    return .{ .round_ending = round };
 }
 
 fn resolveEffect(exec: *Exec, effect: RoundEffect, trigger: Trigger) Exec.Error!void {

@@ -164,17 +164,13 @@ test "Bloated Bile Ducts: 2 inches; Potent Bile: DEBUFF Armour (1) for the enemy
     try expectEqual(printed, engine.characteristics.armour(&s.reader(), enemy));
 }
 
-test "Corrosive Bile past the HITS a queue holds drops the rest" {
-    const level = std.testing.log_level;
-    std.testing.log_level = .err;
-    defer std.testing.log_level = level;
+test "Corrosive Bile: both of a Ravager Unit's tokens hit every Unit, none dropped" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const ravager = try put(&s, 0, .ravager, &.{}, &.{at(500, 500)});
-    _ = try put(&s, 1, .bile_launcher, &.{}, &.{at(2000, 1000)});
-    _ = try put(&s, 1, .bile_launcher, &.{}, &.{at(2200, 1000)});
-    // Each token reaches both: 2 x 41 HITS, 2 more than wait.
-    for (0..41) |_| {
+    const ravager = try put(&s, 0, .ravager, &.{}, &.{ at(500, 500), at(700, 500) });
+    // 41 Units reached by both tokens: 82 HITS, more than one for each Unit of two lists.
+    for (0..41) |_| _ = try put(&s, 1, .bile_launcher, &.{}, &.{at(2100, 1000)});
+    for (0..2) |_| {
         _ = try setToken(&s, .corrosive_bile, .corrosive_bile, 0, ravager, at(2100, 1000));
     }
     try turn(&s, .assault, 0);
@@ -183,9 +179,7 @@ test "Corrosive Bile past the HITS a queue holds drops the rest" {
     for (events) |event| {
         if (event == .dice_rolled and event.dice_rolled.purpose == .armour) attacks += 1;
     }
-    try expect(attacks <= 80);
-    try expect(attacks > 0);
-    try expectEqual(0, s.state.public.tokens.len);
+    try expectEqual(82, attacks);
 }
 
 const Swarmed = struct {
@@ -258,7 +252,60 @@ fn consuming(id: data.AbilityId) engine.abilities.Ability {
     };
 }
 
-test "R-139 Bombard: Bile Bomb reaches past its Range to the token, which is then removed" {
+fn expectTumorAlone(s: *GameScenario) !void {
+    try expectEqual(1, s.state.public.tokens.len);
+    const tumor = s.state.public.tokens[0];
+    try expectEqual(.creep_tumor, tumor.kind);
+    try expect(tumor.stay_in_play and tumor.displacement);
+    // Nothing of the Bile Bomb goes with it.
+    try expectEqual(null, tumor.from_unit);
+    try expectEqual(null, tumor.ability);
+}
+
+test "Bombard: a Bile Bomb removed with its Launcher leaves a Creep Tumor" {
+    engine.tokens.test_radius = token_radius;
+    defer engine.tokens.test_radius = null;
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const launcher = try put(&s, 0, .bile_launcher, &.{}, &.{at(500, 1000)});
+    _ = try setToken(&s, .bile_bomb, .bombard, 0, launcher, at(2500, 1200));
+    var exec: engine.Exec = .{ .arena = s.arena.allocator(), .state = &s.state };
+    try engine.casualties.destroy(&exec, launcher, &.{0}, false);
+    try expectTumorAlone(&s);
+}
+
+test "Bombard: a Bile Bomb removed at the end of the Round leaves a Creep Tumor" {
+    engine.tokens.test_radius = token_radius;
+    defer engine.tokens.test_radius = null;
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const launcher = try put(&s, 0, .bile_launcher, &.{}, &.{at(500, 1000)});
+    _ = try put(&s, 1, .marine, &.{}, &.{at(3000, 2000)});
+    _ = try setToken(&s, .bile_bomb, .bombard, 0, launcher, at(2500, 1200));
+    try turn(&s, .combat, 0);
+    try expect((try s.command(0, .pass)) == .accepted);
+    try expectEqual(2, s.state.public.round);
+    try expectTumorAlone(&s);
+}
+
+test "R-144 a Creep Tumor with no spot beside its Bile Bomb is not set" {
+    engine.tokens.test_radius = token_radius;
+    defer engine.tokens.test_radius = null;
+    const level = std.testing.log_level;
+    std.testing.log_level = .err;
+    defer std.testing.log_level = level;
+    // The Bile Bomb fills the whole battlefield.
+    var s = GameScenario.init(.{ .width = 100, .height = 100, .terrain = &.{} });
+    defer s.deinit();
+    _ = try setToken(&s, .bile_bomb, .bombard, 0, null, at(50, 50));
+    var exec: engine.Exec = .{ .arena = s.arena.allocator(), .state = &s.state };
+    try engine.tokens.remove(&exec, s.state.public.tokens[0]);
+    try expectEqual(0, s.state.public.tokens.len);
+}
+
+test "R-143 Bombard: Bile Bomb reaches past its Range to the token, which is then removed" {
+    engine.tokens.test_radius = token_radius;
+    defer engine.tokens.test_radius = null;
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const launcher = try put(&s, 0, .bile_launcher, &.{}, &.{at(500, 1000)});
@@ -272,8 +319,43 @@ test "R-139 Bombard: Bile Bomb reaches past its Range to the token, which is the
     try expectEqual(.target_out_of_range, (try s.command(0, shot)).rejected);
     _ = try setToken(&s, .bile_bomb, .bombard, 0, launcher, at(2500, 1200));
     try expect((try s.command(0, shot)) == .accepted);
-    try expectEqual(0, s.state.public.tokens.len);
+    try expectTumorAlone(&s);
     try expectEqual(null, s.reader().findEffect(launcher, .bombard));
+}
+
+test "Bombard: the Creep Tumor is no Bile Bomb, so a later shot has the weapon's Range" {
+    engine.tokens.test_radius = token_radius;
+    defer engine.tokens.test_radius = null;
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const launcher = try put(&s, 0, .bile_launcher, &.{}, &.{at(500, 1000)});
+    const far = try put(&s, 1, .ravager, &.{}, &.{at(2500, 1000)});
+    _ = try setToken(&s, .bile_bomb, .bombard, 0, launcher, at(2500, 1200));
+    var exec: engine.Exec = .{ .arena = s.arena.allocator(), .state = &s.state };
+    try engine.tokens.remove(&exec, s.state.public.tokens[0]);
+    try turn(&s, .assault, 0);
+    const shot: engine.Command = .{ .ranged_attack = .{
+        .unit = launcher,
+        .target = far,
+        .weapon = 0,
+    } };
+    try expectEqual(.target_out_of_range, (try s.command(0, shot)).rejected);
+}
+
+test "Oversight Mode: its Faction Indicator is a marker, which a Model may end on" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const kerrigan = try put(&s, 0, .kerrigan, &.{}, &.{at(1000, 1000)});
+    _ = try put(&s, 1, .marine, &.{}, &.{at(3000, 1000)});
+    _ = try setToken(&s, .faction_indicator, .oversight_mode, 0, null, at(1500, 1000));
+    // A token a Model may not end on, for comparison.
+    _ = try setToken(&s, .creep_tumor, .spawn_creep_tumor, 0, null, at(1000, 1500));
+    try turn(&s, .assault, 0);
+    const owner: engine.AbilityOwner = .{ .unit = kerrigan };
+    const blocked = try use(&s, kerrigan, owner, .leaping_strike, .{ .to = at(1000, 1500) });
+    try expectEqual(.end_illegal, blocked.rejected);
+    const onto = try use(&s, kerrigan, owner, .leaping_strike, .{ .to = at(1500, 1000) });
+    try expect(onto == .accepted);
 }
 
 test "Oversight Mode: an enemy within 6 inches of the indicator is detected" {
@@ -306,6 +388,53 @@ test "Deep Tunnel: at the End of the Round the Unit may come up at its token" {
     try expect(answered == .accepted);
     try expectEqual(at(1500, 500), unitOf(&s, ravager).models[0].position);
     try expectEqual(0, s.state.public.tokens.len);
+}
+
+/// Two Ravagers asked whether they come up at their token at (1500, 500).
+fn tunnelling(s: *GameScenario) !engine.UnitId {
+    const ravager = try put(s, 0, .ravager, &.{}, &.{ at(500, 500), at(500, 800) });
+    _ = try put(s, 1, .marine, &.{}, &.{at(3000, 2000)});
+    _ = try setToken(s, .ravager_burrow, .deep_tunnel, 0, ravager, at(1500, 500));
+    try turn(s, .combat, 0);
+    try expect((try s.command(0, .pass)) == .accepted);
+    return ravager;
+}
+
+fn answer(s: *GameScenario, input: engine.Command.AbilityInput) !engine.StepResult {
+    return s.command(0, .{ .ability_input = input });
+}
+
+test "R-145 Deep Tunnel: the player sets the Models, one of them on the token" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const ravager = try tunnelling(&s);
+    const centre = at(1500, 500);
+    const placed = try answer(&s, .{ .path = .{
+        .leader = 1,
+        .to = centre,
+        .followers = &.{at(1500, 800)},
+    } });
+    try expect(placed == .accepted);
+    try expectEqual(centre, unitOf(&s, ravager).models[1].position);
+    try expectEqual(at(1500, 800), unitOf(&s, ravager).models[0].position);
+}
+
+test "R-145 Deep Tunnel refuses an answer it would not read" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const ravager = try tunnelling(&s);
+    const centre = at(1500, 500);
+    const aimed = try answer(&s, .{ .targets = &.{.{ .unit = ravager }} });
+    try expectEqual(.target_illegal, aimed.rejected);
+    const elsewhere = try answer(&s, .{ .path = .{ .to = at(1600, 500) } });
+    try expectEqual(.end_illegal, elsewhere.rejected);
+    const walked = try answer(&s, .{ .path = .{ .to = centre, .waypoints = &.{centre} } });
+    try expectEqual(.end_illegal, walked.rejected);
+    const both = try answer(&s, .{ .decline = true, .path = .{ .to = centre } });
+    try expectEqual(.end_illegal, both.rejected);
+    // Declining leaves the Unit and its token as they were.
+    try expect((try answer(&s, .{ .decline = true })) == .accepted);
+    try expectEqual(at(500, 500), unitOf(&s, ravager).models[0].position);
 }
 
 test "Leaping Strike: an Unengaged Kerrigan is PLACED within 6 inches" {
@@ -397,7 +526,7 @@ test "Spawn Larva: a non-Unique Size 1 Unit resolves RESPAWN (2)" {
     try expectEqual(4, unitOf(&s, lings).models.len);
 }
 
-test "R-123 R-138 Lunge: after a shot at a friend within 10 inches, Move Towards" {
+test "R-123 R-142 Lunge: after a shot at a friend within 10 inches, Move Towards" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const hydralisk = try put(&s, 0, .hydralisk, &.{}, &.{at(1000, 1500)});

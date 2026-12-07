@@ -240,7 +240,7 @@ pub const Ctx = struct {
     pub fn removeToken(ctx: *Ctx, id: u16) Exec.Error!void {
         for (ctx.exec.view().tokens) |held| {
             if (held.id != id) continue;
-            return ctx.exec.emit(.{ .token_removed = .{ .id = id } });
+            return tokens_file.remove(ctx.exec, held);
         }
     }
 
@@ -338,6 +338,16 @@ pub const Ctx = struct {
 
     pub fn setAtToken(ctx: *Ctx, unit: ids.UnitId, token: u16) Exec.Error!?Rejection {
         return place_file.setAtToken(ctx, unit, token);
+    }
+
+    /// `setAtToken` with the Models where the player named them; `to` is the token's centre.
+    pub fn setAtTokenAs(
+        ctx: *Ctx,
+        unit: ids.UnitId,
+        token: u16,
+        named: ?command.LeaderPath,
+    ) Exec.Error!?Rejection {
+        return place_file.setAtTokenAs(ctx, unit, token, named);
     }
 
     pub fn returnToReserves(ctx: *Ctx, unit: ids.UnitId) Exec.Error!void {

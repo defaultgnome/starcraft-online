@@ -48,7 +48,7 @@ const bombard_weapon = "Bile Bomb";
 pub const bloated_bile_ducts: Ability = .{ .kind = .passive };
 pub const bombard: Ability = .{
     .kind = .active,
-    .open_aim = tokens.radius(.bile_bomb) != null,
+    .open_aim = tokens.dataRadius(.bile_bomb) != null,
     .check = bombardCheck,
     .resolve = bombardResolve,
     .triggers = &.{.attack_resolved},
@@ -59,7 +59,7 @@ pub const bombard: Ability = .{
 };
 pub const corrosive_bile: Ability = .{
     .kind = .active,
-    .open_aim = tokens.radius(.corrosive_bile) != null,
+    .open_aim = tokens.dataRadius(.corrosive_bile) != null,
     .check = corrosiveBileCheck,
     .resolve = corrosiveBileResolve,
     // The tokens outlast their Ravager, so they are what listens.
@@ -76,7 +76,7 @@ pub const dark_swarm: Ability = .{
 };
 pub const deep_tunnel: Ability = .{
     .kind = .active,
-    .open_aim = tokens.radius(.ravager_burrow) != null,
+    .open_aim = tokens.dataRadius(.ravager_burrow) != null,
     .check = deepTunnelCheck,
     .resolve = deepTunnelResolve,
     .triggers = &.{.round_ending},
@@ -86,7 +86,7 @@ pub const deep_tunnel: Ability = .{
 };
 pub const gestate_dark_swarm: Ability = .{
     .kind = .active,
-    .open_aim = tokens.radius(.dark_swarm) != null,
+    .open_aim = tokens.dataRadius(.dark_swarm) != null,
     .check = gestateCheck,
     .resolve = gestateResolve,
 };
@@ -105,7 +105,7 @@ pub const lunge: Ability = .{
 };
 pub const oversight_mode: Ability = .{
     .kind = .active,
-    .open_aim = tokens.radius(.faction_indicator) != null,
+    .open_aim = tokens.dataRadius(.faction_indicator) != null,
     .check = oversightCheck,
     .resolve = oversightResolve,
     .aura = true,
@@ -198,12 +198,13 @@ fn bombardResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
 }
 
 /// A Bile Bomb attack near the token may ignore Range, Line of Sight and HIDDEN. Declaring one
-/// marks the Bile Launcher (R-139).
+/// marks the Bile Launcher (R-143).
 fn bombardAnswer(reader: *const Reader, holder: abilities.Holder, question: *Question) void {
     const token = switch (holder) {
         .token => |token| token,
         .owner, .effect => return,
     };
+    if (token.kind != .bile_bomb) return;
     switch (question.*) {
         .range_origin => |*origin| {
             if (token.from_unit != origin.attacker) return;
@@ -236,31 +237,10 @@ fn bombardResolved(ctx: *Ctx, occasion: abilities.Occasion) Exec.Error!void {
     if (ctx.reader.findEffect(unit, .bombard) == null) return;
     // Each event replaces the slice; the one walked stays as it was.
     for (ctx.exec.view().tokens) |token| {
-        if (token.kind != .bile_bomb or token.from_unit != unit) continue;
-        try setTumorBeside(ctx, token);
-        try ctx.removeToken(token.id);
+        // Removing it leaves the Creep Tumor.
+        if (token.kind == .bile_bomb and token.from_unit == unit) try ctx.removeToken(token.id);
     }
     try ctx.removeEffect(unit, .bombard);
-}
-
-/// The engine picks the first spot in Base contact that is on the battlefield.
-fn setTumorBeside(ctx: *Ctx, bomb: Token) Exec.Error!void {
-    const radius = tokens.radius(.creep_tumor) orelse return;
-    if (tokens.refusal(ctx.exec.view(), 1) != null) return;
-    const contact = geometry.contact_spots;
-    for (0..contact.direction_count) |index| {
-        const centre = contact.touching(bomb.circle, radius, @intCast(index));
-        const circle: geometry.Circle = .{ .centre = centre, .radius = radius };
-        const reader: Reader = .{ .view = ctx.exec.view(), .arena = ctx.exec.arena };
-        if (tokens.placeable(&reader, circle, .{}) != null) continue;
-        var tumor = bomb;
-        tumor.id = tokens.nextId(ctx.exec.view());
-        tumor.kind = .creep_tumor;
-        tumor.circle = circle;
-        tumor.stay_in_play = true;
-        tumor.displacement = true;
-        return ctx.addToken(tumor);
-    }
 }
 
 /// One point for each Model, within range of that Model, in Model order.
@@ -392,11 +372,19 @@ fn deepTunnelEmerge(
     waiting: Ctx.Waiting,
     answer: command.Command.AbilityInput,
 ) Exec.Error!void {
-    if (answer.decline) return;
+    // Nothing reads targets, or a path beside declining.
+    if (answer.targets.len != 0) {
+        ctx.rejected = .target_illegal;
+        return;
+    }
+    if (answer.decline) {
+        if (answer.path != null) ctx.rejected = .end_illegal;
+        return;
+    }
     const unit = waiting.owner.unit;
     const token = burrowOf(&ctx.reader, unit) orelse return;
-    // A refusal is left in `ctx.rejected` for the command.
-    _ = try ctx.setAtToken(unit, token);
+    // R-145. A refusal is left in `ctx.rejected` for the command.
+    _ = try ctx.setAtTokenAs(unit, token, answer.path);
 }
 
 fn oversightCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
@@ -438,7 +426,7 @@ fn isRangedWeapon(reader: *const Reader, attacker: ids.UnitId, name: []const u8)
     return carried.weapons[slot].weapon.phase == .assault;
 }
 
-/// R-138: measured once the attack has resolved.
+/// R-142: measured once the attack has resolved.
 fn lungeEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
     const hydralisk = switch (occasion.owner) {
         .unit => |unit| unit,
