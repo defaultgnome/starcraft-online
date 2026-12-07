@@ -67,6 +67,13 @@ pub const Question = union(enum) {
     targeting_grant: TargetingGrant,
     /// Does a "while within, lose HIDDEN" source reach this HIDDEN Unit (`statuses.zig`)?
     detection: Detection,
+    /// `speed` again, naming the Unit: asked only of tokens, whose answers reach by distance.
+    token_speed: TokenSpeed,
+};
+
+pub const TokenSpeed = struct {
+    unit: ids.UnitId,
+    tally: Tally,
 };
 
 pub const Detection = struct {
@@ -415,6 +422,8 @@ pub const TargetKeywords = struct {
     defender: ids.UnitId,
     /// Null for HITS with no Unit behind them.
     attacker: ?ids.UnitId,
+    /// What is dealing the Damage; null where the asker does not say.
+    attack_kind: ?AttackKind = null,
     /// TOUGH (X): failed Armour Rolls turned into successes.
     tough: u8 = 0,
     /// DODGE (X): fewer dice moved past the Armour Roll.
@@ -485,7 +494,12 @@ pub fn speed(reader: *const Reader, id: ids.UnitId) ?u8 {
     // R-048: Effects change whichever of a split Speed is in use.
     const printed = printedSpeed(reader.profile(id), reader.unit(id).modelCount()) orelse
         return null;
-    return tallyOf(reader, id, .speed).value(printed);
+    var question: Question = .{ .token_speed = .{
+        .unit = id,
+        .tally = tallyOf(reader, id, .speed),
+    } };
+    askTokens(notify.engineLookup(), reader, &question);
+    return question.token_speed.tally.value(printed);
 }
 
 /// The card's Speed in inches for this many Models, which may be split (rules 5.1).

@@ -1,6 +1,7 @@
 //! The tokens abilities set and move (rules 7.3.1).
 
 const std = @import("std");
+const builtin = @import("builtin");
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const token_file = @import("../token.zig");
@@ -51,7 +52,20 @@ pub const Rule = struct {
     moving: ?u16 = null,
 };
 
+/// Tests only: every kind's radius, so the abilities that set tokens run before the data gives
+/// their sizes.
+pub var test_radius: if (builtin.is_test) ?i32 else void =
+    if (builtin.is_test) null else {};
+
 pub fn radius(kind: Token.Kind) ?i32 {
+    if (builtin.is_test) {
+        if (test_radius) |sized| return sized;
+    }
+    return dataRadius(kind);
+}
+
+/// `radius` as the data has it, which can be asked at compile time.
+pub fn dataRadius(kind: Token.Kind) ?i32 {
     return radii.get(kind);
 }
 

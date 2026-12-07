@@ -327,3 +327,6 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
 - R-137: Do Summoned Units count against a wipeout (8.9.3) in the final Round? → Yes, on the
   battlefield or in Reserves: a wipeout is not the Final Score, which alone leaves them out
   (9.1.9), so they give no VP as Units still in Reserves. (since v2026_12)
+- R-138: May Telekinetic Push set a Force Wall anywhere in reach? → Not onto a Model, another
+  token or IMPASSABLE terrain: the unoccupied space Force Wall asks for. A wall still to be moved
+  counts where it stands. (since v2026_12)

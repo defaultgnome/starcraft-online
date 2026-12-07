@@ -368,7 +368,7 @@ pub fn attackDice(reader: *const Reader, spec: AttackSpec) Exec.Error!u16 {
         .long_range_models = spec.long_range_models,
     };
     var rolled = hitDice(reader, &spec, 0, actors, stats);
-    changeDice(&rolled, targetKeywordsOf(reader, spec.attacker, spec.target).attack_dice);
+    changeDice(&rolled, targetKeywordsOf(reader, &spec, spec.target).attack_dice);
     return @min(rolled.normal +| rolled.long_range, hit_dice_count_max);
 }
 
@@ -522,7 +522,7 @@ fn rollPool(
     const target = targetOf(spec, index);
     const slot = slotOf(&reader, spec.*).?;
     const stats = try statsOf(&reader, resolution, &slot, target);
-    const against = targetKeywordsOf(&reader, spec.attacker, target);
+    const against = targetKeywordsOf(&reader, spec, target);
     const actors = try actorsNow(&reader, resolution, index);
     var rolled = hitDice(&reader, spec, index, actors, stats);
     changeDice(&rolled, resolution.dice_added[index] +| against.attack_dice);
@@ -683,7 +683,7 @@ fn announceReturned(exec: *Exec, resolution: *AttackResolution) Exec.Error!bool 
     const pool = &resolution.pools[resolution.pool];
     if (pool.armour != 0) return false;
     const target = targetOf(&resolution.spec, resolution.pool);
-    const against = targetKeywordsOf(&readerOf(exec), resolution.spec.attacker, target);
+    const against = targetKeywordsOf(&readerOf(exec), &resolution.spec, target);
     try returnDodged(exec, pool, @max(against.dodge, pool.guard.dodge));
     if (pool.armour == 0) return false;
     try exec.pushResolution(.{ .attack = resolution.* });
@@ -701,7 +701,7 @@ fn rollArmour(exec: *Exec, resolution: *AttackResolution) Exec.Error!void {
     const reader = readerOf(exec);
     const target = targetOf(spec, resolution.pool);
     const pool = &resolution.pools[resolution.pool];
-    const against = targetKeywordsOf(&reader, spec.attacker, target);
+    const against = targetKeywordsOf(&reader, spec, target);
     try returnDodged(exec, pool, @max(against.dodge, pool.guard.dodge));
     if (pool.armour == 0) return;
     const saved = try rollPassing(exec, pool.armour, reader.owner(target), .{
@@ -1045,12 +1045,13 @@ fn emitPools(
 
 fn targetKeywordsOf(
     reader: *const Reader,
-    attacker: ?ids.UnitId,
+    spec: *const AttackSpec,
     target: ids.UnitId,
 ) characteristics.TargetKeywords {
     var question: characteristics.Question = .{ .target_keywords = .{
         .defender = target,
-        .attacker = attacker,
+        .attacker = spec.attacker,
+        .attack_kind = kindOf(spec),
     } };
     const asked = &question.target_keywords;
     for (reader.unit(target).effects) |held| switch (held.kind) {
