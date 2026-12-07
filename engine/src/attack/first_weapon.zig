@@ -1,11 +1,13 @@
 //! "The first weapon used gains" (R-099): what a Batch spends as it is declared.
 
 const std = @import("std");
+const data = @import("data");
 const abilities = @import("../abilities.zig");
 const characteristics = @import("../rules/characteristics.zig");
 const effect = @import("../effect.zig");
 const ids = @import("../ids.zig");
 const loadout = @import("../rules/loadout.zig");
+const Event = @import("../event.zig").Event;
 const Exec = @import("../exec.zig").Exec;
 const Reader = @import("../abilities/reader.zig").Reader;
 
@@ -28,12 +30,28 @@ pub const Spent = struct {
                 try exec.emit(.{ .effect_removed = .{ .unit = spent.attacker, .source = source } });
                 continue;
             };
-            try exec.emit(.{ .effect_added = .{ .unit = spent.attacker, .effect = .{
+            var record: effect.Effect = .{
                 .source = source,
                 .kind = .{ .ability_defined = .{ entry.target, 0 } },
                 .expires = lasts,
-            } } });
+            };
+            // The attacker may itself carry this ability's Effect from another Unit (both sides'
+            // Mark for Death). That one stays, and notes the Phase it was spent in.
+            if (madeByAnother(exec, spent.attacker, source)) |held| {
+                const phase = @as(u32, @backingInt(exec.view().phase)) + 1;
+                record = held;
+                record.kind = .{ .ability_defined = .{ entry.target, phase } };
+            }
+            const added: Event.EffectAdded = .{ .unit = spent.attacker, .effect = record };
+            try exec.emit(.{ .effect_added = added });
         }
+    }
+
+    fn madeByAnother(exec: *Exec, id: ids.UnitId, source: data.AbilityId) ?effect.Effect {
+        for (exec.view().findUnit(id).?.effects) |held| {
+            if (held.source == source and held.from_unit != null) return held;
+        }
+        return null;
     }
 };
 
