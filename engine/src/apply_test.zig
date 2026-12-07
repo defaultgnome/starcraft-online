@@ -449,11 +449,13 @@ test "decision_pushed refuses players, Units and Models the view does not have" 
     const Refused = struct { anyerror, Decision };
     const cases = [_]Refused{
         .{ error.PlayerOutOfRange, .{ .activation = .{ .player = 2 } } },
-        .{ error.UnitNotFound, .{ .reaction_window = .{ .player = 0, .trigger_unit = 9 } } },
         .{ error.UnitNotFound, .{ .reaction_window = .{
             .player = 0,
-            .trigger_unit = 1,
-            .targets = &.{ 3, 9 },
+            .trigger = .{ .hidden_lost = .{ .unit = 9 } },
+        } } },
+        .{ error.UnitNotFound, .{ .reaction_window = .{
+            .player = 0,
+            .trigger = .{ .charge_declared = .{ .unit = 1, .targets = &.{ 3, 9 } } },
         } } },
         .{ error.UnitNotFound, .{ .unit_turn = .{
             .player = 0,

@@ -5,10 +5,10 @@ const std = @import("std");
 const assert = std.debug.assert;
 const casualties = @import("../attack/casualties.zig");
 const content = @import("../content.zig");
-const effect = @import("../effect.zig");
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const scene = @import("../query/scene.zig");
+const statuses = @import("../statuses.zig");
 const Exec = @import("../exec.zig").Exec;
 const GameView = @import("../game_view.zig").GameView;
 const Rejection = @import("../rejection.zig").Rejection;
@@ -116,18 +116,6 @@ pub fn placeAll(exec: *Exec, staged: *const Staged, request: Request) Exec.Error
         try emitMove(exec, staged, request.path, spots);
     }
     return .placed;
-}
-
-/// Losing BURROWED also loses HIDDEN (Part 11).
-pub fn unburrow(exec: *Exec, id: ids.UnitId) Exec.Error!void {
-    const statuses = exec.view().findUnit(id).?.statuses;
-    if (!statuses.burrowed) return;
-    try setStatus(exec, id, .burrowed, false);
-    if (statuses.hidden) try setStatus(exec, id, .hidden, false);
-}
-
-fn setStatus(exec: *Exec, id: ids.UnitId, status: effect.StatusKind, on: bool) Exec.Error!void {
-    try exec.emit(.{ .status_changed = .{ .unit = id, .status = status, .on = on } });
 }
 
 fn modelsAt(exec: *Exec, unit: *const Unit, from: Point) Exec.Error![]const Model {
@@ -258,7 +246,7 @@ fn emitMove(
     spots: []const Spot,
 ) Exec.Error!void {
     const id = staged.unit.id;
-    try unburrow(exec, id);
+    try statuses.remove(exec, id, .burrowed);
     try emitLeader(exec, staged, path);
     var in_coherency = true;
     for (spots) |spot| {

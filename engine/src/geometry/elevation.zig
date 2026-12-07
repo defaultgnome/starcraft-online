@@ -50,7 +50,7 @@ pub fn standing(board: *const Board, circle: shapes.Circle, flying: bool) Standi
 /// The model's Size plus the Effective Size of the piece it stands on.
 pub fn effectiveSizeOf(board: *const Board, viewpoint: board_types.Viewpoint) EffectiveSize {
     if (viewpoint.flying) return .flying;
-    const under = standing(board, viewpoint.circle, false).effective_size;
+    const under = standing(board, viewpoint.standingCircle(), false).effective_size;
     return .{ .finite = @as(u16, viewpoint.size) + under };
 }
 

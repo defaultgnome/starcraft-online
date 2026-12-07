@@ -25,6 +25,37 @@ fn begin(scenario: *GameScenario, model_count: u8) !engine.UnitId {
     return reserves;
 }
 
+test "a failed Disengage removes the Model while it is still the Active Player's turn" {
+    var scenario = GameScenario.init(table);
+    defer scenario.deinit();
+    const marine = try scenario.unit(0, .marine, 1, &.{});
+    try scenario.place(marine, &.{.{ .x = 63, .y = 63 }});
+    // Enemies close enough that no end within the Marine's Speed is out of Engagement Range.
+    for ([_]Point{
+        .{ .x = 220, .y = 63 },  .{ .x = 220, .y = 220 }, .{ .x = 63, .y = 220 },
+        .{ .x = 377, .y = 63 },  .{ .x = 377, .y = 220 }, .{ .x = 377, .y = 377 },
+        .{ .x = 220, .y = 377 }, .{ .x = 63, .y = 377 },
+    }) |position| {
+        const enemy = try scenario.unit(1, .marine, 1, &.{});
+        try scenario.place(enemy, &.{position});
+    }
+    try scenario.decide(.{ .activation = .{ .player = 0 } });
+    const result = try scenario.command(0, .{ .disengage = .{
+        .unit = marine,
+        .to = .{ .x = 63, .y = 63 },
+    } });
+    var removed_at: ?usize = null;
+    var handed_over_at: ?usize = null;
+    for (result.accepted, 0..) |event, index| {
+        if (event == .model_removed) removed_at = index;
+        if (event == .decision_pushed and event.decision_pushed == .activation) {
+            handed_over_at = index;
+        }
+    }
+    try expect(removed_at.? < handed_over_at.?);
+    try expectEqual(1, scenario.state.public.decisionTop().?.activation.player);
+}
+
 test "a Deploy through step activates the Unit and hands the turn over" {
     for ([_]engine.GameView.Roster{ .open, .closed }) |roster| {
         var scenario = GameScenario.init(table);

@@ -154,8 +154,8 @@ its text. Zig: `AbilityId`, printed as `AbilityText`.
 _Avoid_: skill, power, spell
 
 **Reaction**:
-A Special Ability used in response to a trigger, at most one per Activation; Concussive Shells
-is the Marauder's. Zig: `Decision.reaction_window`, `Command.react`.
+A Special Ability used in response to a trigger, at most one per player per Activation, or per
+Phase outside one (R-076); Concussive Shells is the Marauder's. Zig: `Decision.reaction_window`, `Command.react`.
 _Avoid_: interrupt, counter
 
 **Round**:

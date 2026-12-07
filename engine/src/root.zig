@@ -4,6 +4,7 @@ const game = @import("game.zig");
 const ids = @import("ids.zig");
 
 pub const query = @import("query.zig");
+pub const reactions = @import("reactions.zig");
 pub const geometry = @import("geometry.zig");
 pub const lists = @import("lists.zig");
 pub const wasm_abi = @import("wasm_abi.zig");
@@ -11,6 +12,8 @@ pub const abilities = @import("abilities.zig");
 pub const dice = @import("dice.zig");
 pub const missions = @import("missions.zig");
 pub const targeting = @import("attack/targeting.zig");
+pub const sequence = @import("attack/sequence.zig");
+pub const ranged_attack = @import("actions/ranged_attack.zig");
 pub const casualties = @import("attack/casualties.zig");
 pub const scoring = @import("flow/scoring.zig");
 pub const view_redaction = @import("view_redaction.zig");

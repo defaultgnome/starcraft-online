@@ -54,6 +54,7 @@ pub const ApplyError = Allocator.Error || error{
     InvalidBase,
     InvalidToken,
     DuplicateToken,
+    UnknownWeapon,
 };
 
 /// Applies one event. On an error the view means what it meant before.
@@ -74,7 +75,9 @@ pub fn apply(arena: Allocator, game: *GameView, event: Event) ApplyError!void {
         .unit_activated => |activated| try activateUnit(game, activated.unit),
         .activation_started => |started| try startActivation(game, started.player),
         .activation_marked => |marked| {
-            (try unitOf(arena, game, marked.unit)).activated_in = marked.phase;
+            const unit = try unitOf(arena, game, marked.unit);
+            unit.activated_in = marked.phase;
+            unit.weapons_fired = &.{};
         },
         .activation_cleared => |cleared| {
             (try unitOf(arena, game, cleared.unit)).activated_in = null;
@@ -114,8 +117,24 @@ pub fn apply(arena: Allocator, game: *GameView, event: Event) ApplyError!void {
         .game_ended => |result| try endGame(game, result),
         // For the log and the animation only; `wound_applied` is never emitted.
         .dice_rolled, .wound_applied, .card_drafted, .charge_declared => {},
-        .charge_failed, .attack_declared, .attack_pools => {},
+        .charge_failed, .attack_pools => {},
+        .attack_declared => |declared| try recordWeapon(arena, game, declared),
     }
+}
+
+/// A name, not a slot: an upgrade lost with its Model moves later slots down.
+fn recordWeapon(arena: Allocator, game: *GameView, declared: anytype) ApplyError!void {
+    const unit = try unitOf(arena, game, declared.unit);
+    const model_count: u8 = @intCast(@min(unit.models.len, std.math.maxInt(u8)));
+    const profile = content.unitProfile(game.rules_version, unit.profile);
+    const carried = loadout.loadout(profile, unit.upgrades, model_count);
+    if (declared.weapon >= carried.count) return error.UnknownWeapon;
+    const name = carried.weapons[declared.weapon].weapon.name;
+    for (unit.weapons_fired) |fired| {
+        if (std.mem.eql(u8, fired, name)) return;
+    }
+    const added: []const []const u8 = &.{name};
+    unit.weapons_fired = try std.mem.concat(arena, []const u8, &.{ unit.weapons_fired, added });
 }
 
 fn startPhase(game: *GameView, started: Event.PhaseStarted) ApplyError!void {
@@ -143,8 +162,11 @@ fn checkDecision(game: *const GameView, decision: Decision) ApplyError!void {
     switch (decision) {
         .activation, .choice, .draft_pick => {},
         .reaction_window => |window| {
-            _ = try existing(game, window.trigger_unit);
-            for (window.targets) |target| _ = try existing(game, target);
+            const named = window.trigger.named();
+            for (named.single) |unit| {
+                if (unit) |id| _ = try existing(game, id);
+            }
+            for (named.listed) |id| _ = try existing(game, id);
         },
         .unit_turn => |turn| _ = try existing(game, turn.unit),
         .charge_move => |move| _ = try existing(game, move.unit),

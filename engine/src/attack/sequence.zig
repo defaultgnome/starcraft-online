@@ -121,6 +121,15 @@ pub fn isInstant(reader: *const Reader, spec: AttackSpec) Exec.Error!bool {
     return keywords.has(stats.keywords, .instant);
 }
 
+/// The Attack Dice the primary pool would roll now, for previews.
+pub fn attackDice(reader: *const Reader, spec: AttackSpec) Exec.Error!u16 {
+    const slot = slotOf(reader, spec);
+    const stats = try characteristics.weapon(reader, spec.attacker, &slot, spec.target);
+    var rolled = hitDice(reader, &spec, 0, stats);
+    changeDice(&rolled, targetKeywordsOf(reader, spec.attacker, spec.target).attack_dice);
+    return @min(rolled.normal +| rolled.long_range, hit_dice_count_max);
+}
+
 pub fn @"resume"(exec: *Exec, resolution: *AttackResolution) Exec.Error!void {
     switch (resolution.stage) {
         .hit => {
