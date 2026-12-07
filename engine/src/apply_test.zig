@@ -646,6 +646,35 @@ test "unit_removed takes the Unit out of play and scores nothing" {
     try table.refuses(error.UnitNotFound, .{ .unit_removed = .{ .unit = 1 } });
 }
 
+test "the id of a Unit that left play is never taken by a new one" {
+    var table: Table = .init();
+    defer table.deinit();
+    var summoned = table.unit(3);
+    summoned.summoned_by = 3;
+    summoned.id = 4;
+    try table.run(.{ .unit_deployed = summoned });
+    try testing.expectEqual(5, table.view.unit_id_next);
+    try table.run(.{ .unit_removed = .{ .unit = 4 } });
+    try testing.expectEqual(5, table.view.unit_id_next);
+    try table.refuses(error.UnitIdReused, .{ .unit_deployed = summoned });
+    summoned.id = 5;
+    try table.run(.{ .unit_deployed = summoned });
+    // Removing a lower id never takes the floor down.
+    try table.run(.{ .unit_removed = .{ .unit = 1 } });
+    try testing.expectEqual(6, table.view.unit_id_next);
+}
+
+test "model_returned needs a Unit on the battlefield with room on its card" {
+    var table: Table = .init();
+    defer table.deinit();
+    const returned: Event = .{ .model_returned = .{ .unit = 1, .model = model } };
+    // The Marine card's largest Composition Option is 9 Models.
+    for (2..9) |_| try table.run(returned);
+    try table.refuses(error.TooManyModels, returned);
+    try table.run(.{ .unit_returned_to_reserves = .{ .unit = 1 } });
+    try table.refuses(error.UnitNotOnBattlefield, returned);
+}
+
 test "next_activation_set names a Unit in play, or none" {
     var table: Table = .init();
     defer table.deinit();

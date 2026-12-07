@@ -37,6 +37,10 @@ pub fn useWith(
     const view = exec.view();
     const top = view.decisionTop() orelse return .no_decision_pending;
     const player = top.player();
+    // Nothing reads these yet: logged now, they could replay differently later.
+    if (used.option != 0 or used.path != null or used.discounts.len > 0) {
+        return .not_implemented;
+    }
     const printed = switch (availability.of(view, player, used.unit, used.owner, used.ability)) {
         .refused => |refused| return refused,
         .printed => |printed| printed,

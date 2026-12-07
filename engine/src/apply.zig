@@ -60,6 +60,8 @@ pub const ApplyError = Allocator.Error || error{
     UnitDestroyed,
     InvalidEdge,
     EdgesFull,
+    UnitIdReused,
+    UnitNotOnBattlefield,
 };
 
 /// Applies one event. On an error the view means what it meant before.
@@ -242,6 +244,8 @@ fn deployUnit(arena: Allocator, game: *GameView, deployed: Unit) ApplyError!void
         return;
     }
     if (game.units.len >= unit_count_max) return error.TooManyUnits;
+    const summoned = deployed.summoned_by != null;
+    if (summoned and deployed.id < game.unit_id_next) return error.UnitIdReused;
     var at: usize = 0;
     while (at < game.units.len and game.units[at].id < deployed.id) at += 1;
     const units = try arena.alloc(Unit, game.units.len + 1);
@@ -249,8 +253,14 @@ fn deployUnit(arena: Allocator, game: *GameView, deployed: Unit) ApplyError!void
     units[at] = deployed;
     @memcpy(units[at + 1 ..], game.units[at..]);
     game.units = units;
+    // A Summoned Unit was never in Reserves, and its id is new to every viewer.
+    if (summoned) return retireId(game, deployed.id);
     const owner = &game.players[deployed.owner];
     if (owner.reserves_hidden) |hidden| owner.reserves_hidden = hidden -| 1;
+}
+
+fn retireId(game: *GameView, id: ids.UnitId) void {
+    game.unit_id_next = @max(game.unit_id_next, id +| 1);
 }
 
 /// What the geometry only asserts about a Unit's Models.
@@ -306,8 +316,13 @@ fn moveLeadingModel(
 fn returnModel(arena: Allocator, game: *GameView, returned: Event.ModelReturned) ApplyError!void {
     const unit = try existing(game, returned.unit);
     if (unit.destroyed) return error.UnitDestroyed;
+    if (!unit.onBattlefield()) return error.UnitNotOnBattlefield;
     const model_count = std.math.cast(u8, unit.models.len) orelse return error.TooManyModels;
     const profile = content.unitProfile(game.rules_version, unit.profile);
+    // Composition Options are ascending, for a Unit that names none.
+    const largest = profile.composition[profile.composition.len - 1].models;
+    const starting = unit.model_count_starting;
+    if (model_count >= if (starting > 0) starting else largest) return error.TooManyModels;
     var at: u8 = model_count;
     while (at > 0) : (at -= 1) {
         if (loadout.specialistOf(profile, unit.upgrades, model_count, at - 1) == null) break;
@@ -331,18 +346,14 @@ fn removeUnit(arena: Allocator, game: *GameView, id: ids.UnitId) ApplyError!void
         break;
     }
     if (game.next_activation == id) game.next_activation = null;
+    retireId(game, id);
 }
 
 fn denyEdge(arena: Allocator, game: *GameView, denied: Event.EdgeDenied) ApplyError!void {
     const player = try playerOf(game, denied.player);
-    const side_length = switch (denied.side) {
-        .top, .bottom => game.map.width,
-        .left, .right => game.map.height,
-    };
-    if (denied.from < 0 or denied.to > side_length) return error.InvalidEdge;
-    if (denied.from >= denied.to) return error.InvalidEdge;
     if (player.edges_denied.len >= player_file.edges_denied_max) return error.EdgesFull;
     const edge: EdgeRef = .{ .side = denied.side, .from = denied.from, .to = denied.to };
+    if (!edge.fits(&game.map)) return error.InvalidEdge;
     player.edges_denied = try appended(EdgeRef, arena, player.edges_denied, edge);
 }
 

@@ -1,6 +1,7 @@
 //! What the table knows about one player: cards, Victory Points and per-Phase flags.
 
 const data = @import("data");
+const Battlefield = @import("battlefield.zig").Battlefield;
 
 /// `data` does not export it by name.
 pub const PlayerColour = @FieldType(data.DeploymentCard.EntryEdge, "colour");
@@ -38,6 +39,15 @@ pub const EdgeRef = struct {
     /// Along the edge, in 1/100 inch: x for top and bottom, y for left and right. `from` < `to`.
     from: i32,
     to: i32,
+
+    /// Whether this is a stretch of one of the map's edges.
+    pub fn fits(edge: EdgeRef, map: *const Battlefield) bool {
+        const side_length = switch (edge.side) {
+            .top, .bottom => map.width,
+            .left, .right => map.height,
+        };
+        return edge.from >= 0 and edge.from < edge.to and edge.to <= side_length;
+    }
 };
 
 pub const CardState = struct {

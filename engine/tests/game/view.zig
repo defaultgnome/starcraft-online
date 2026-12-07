@@ -115,6 +115,23 @@ test "every viewer who applies a deployment equals the redacted state after it" 
     }
 }
 
+test "a Summoned Unit takes nothing off the opponent's count of hidden Reserves" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    var summoned = units[2];
+    summoned.id = 4;
+    summoned.summoned_by = 3;
+    const event: engine.Event = .{ .unit_deployed = summoned };
+    var full = closed;
+    try engine.apply(allocator, &full, event);
+    for (viewers) |viewer| {
+        var seen = try redact(allocator, closed, viewer);
+        try engine.apply(allocator, &seen, event);
+        try testing.expectEqualDeep(try redact(allocator, full, viewer), seen);
+    }
+}
+
 test "every viewer who applies a game's end sees what the server then shows" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();

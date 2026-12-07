@@ -84,6 +84,44 @@ test "R-050 a Charge whose roll falls short fails: the Unit stays and its Activa
     try expectEqual(0, scenario.state.resolving.len);
 }
 
+test "a nominated Model, IMPACT dice and another way to arrive are refused for now" {
+    var scenario = GameScenario.init(table);
+    defer scenario.deinit();
+    const fight = try begin(&scenario, 750);
+    const nominating = try scenario.command(0, .{ .declare_charge = .{
+        .unit = fight.roaches,
+        .targets = &.{fight.marauders},
+        .nominated = &.{0},
+    } });
+    try expectEqual(Rejection.not_implemented, nominating.rejected);
+    const to: Point = .{ .x = start.x + 700, .y = start.y };
+    const via: engine.Command = .{ .run = .{
+        .unit = fight.roaches,
+        .to = start,
+        .via = .{ .faction_indicator = .{ .token = 1 } },
+    } };
+    try expectEqual(Rejection.not_implemented, (try scenario.command(0, via)).rejected);
+    try scenario.forceDice(&.{3});
+    _ = try declare(&scenario, fight.roaches, &.{fight.marauders});
+    const dice: engine.Command = .{ .charge_move = .{ .to = to, .impact = &.{1} } };
+    try expectEqual(Rejection.not_implemented, (try scenario.command(0, dice)).rejected);
+}
+
+test "an ability_input that times out is declined" {
+    var scenario = GameScenario.init(table);
+    defer scenario.deinit();
+    const fight = try begin(&scenario, 750);
+    try scenario.decide(.{ .ability_input = .{
+        .player = 0,
+        .owner = .{ .unit = fight.roaches },
+        .ability = .stimpack,
+        .kind = .generic,
+    } });
+    _ = (try scenario.command(0, .timeout)).accepted;
+    try expectEqual(1, scenario.state.public.decisions.len);
+    try expectEqual(0, scenario.state.public.decisionTop().?.activation.player);
+}
+
 test "charge_move takes the Leading Model into Engagement and brings the Followers" {
     var scenario = GameScenario.init(table);
     defer scenario.deinit();

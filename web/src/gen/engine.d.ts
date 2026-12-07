@@ -20,6 +20,7 @@ export interface GameView {
   tokens: Token[];
   result: GameResult | null;
   next_activation: number | null;
+  unit_id_next: number;
 }
 
 export type Command =
