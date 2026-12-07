@@ -7,11 +7,15 @@ const abilities = @import("../abilities.zig");
 const characteristics = @import("../rules/characteristics.zig");
 const game = @import("../game.zig");
 const ranged_attack = @import("../actions/ranged_attack.zig");
+const sequence = @import("sequence.zig");
 const targeting = @import("targeting.zig");
+const Attack = @import("../command.zig").Command.Attack;
 const Ctx = @import("../abilities/ctx.zig").Ctx;
 const Event = @import("../event.zig").Event;
 const Exec = @import("../exec.zig").Exec;
+const Model = @import("../unit.zig").Model;
 const Reader = @import("../abilities/reader.zig").Reader;
+const Rejection = @import("../rejection.zig").Rejection;
 const State = @import("../state.zig").State;
 const Unit = @import("../unit.zig").Unit;
 const expect = std.testing.expect;
@@ -19,6 +23,8 @@ const expectEqual = std.testing.expectEqual;
 
 const marine = 1;
 const enemy = 2;
+const friend = 3;
+const second_enemy = 4;
 const c14 = 0;
 
 /// Smart Shells and Mark for Death as their cards read, on abilities the Marine can be given.
@@ -32,6 +38,7 @@ fn standIns(id: data.AbilityId) abilities.Ability {
             .resolve = smartShells,
         },
         .mark_for_death => .{ .kind = .active, .answer = markForDeath },
+        .coordinated_strike => .{ .kind = .active, .answer = spotting },
         else => abilities.ability(id),
     };
 }
@@ -69,6 +76,12 @@ fn markForDeath(
     });
 }
 
+/// The Effect's carrier spots for the attacker.
+fn spotting(_: *const Reader, holder: abilities.Holder, question: *characteristics.Question) void {
+    if (question.* != .range_origin) return;
+    question.range_origin.allowSpotter(holder.effect.unit, 800);
+}
+
 const Fixture = struct {
     arena: std.heap.ArenaAllocator,
     state: State,
@@ -76,43 +89,53 @@ const Fixture = struct {
 
     /// A Siege Tank (it prints Smart Shells as an upgrade) and an enemy `gap` away.
     fn init(fixture: *Fixture, gap: i32) !void {
+        try fixture.initWith(.siege_tank, &.{.smart_shells}, gap);
+    }
+
+    fn initWith(
+        fixture: *Fixture,
+        profile: data.UnitProfileId,
+        upgrades: []const data.UpgradeId,
+        gap: i32,
+    ) !void {
         fixture.arena = .init(std.testing.allocator);
         const arena = fixture.arena.allocator();
-        var tank: Unit = .{
-            .id = marine,
-            .owner = 0,
-            .profile = .siege_tank,
-            .deployed = false,
-            .models = &.{},
-            .upgrades = &.{.smart_shells},
+        var units = [_]Unit{
+            reserve(marine, 0, profile),
+            reserve(enemy, 1, .marine),
+            reserve(friend, 0, .marine),
+            reserve(second_enemy, 1, .marine),
         };
-        var other: Unit = .{
-            .id = enemy,
-            .owner = 1,
-            .profile = .marine,
-            .deployed = false,
-            .models = &.{},
-        };
+        units[0].upgrades = upgrades;
         fixture.state = try game.handBuiltGame(arena, .{
             .map = .{ .width = 4400, .height = 3000, .terrain = &.{} },
-            .units = &.{ tank, other },
+            .units = &units,
         }, .current, 42);
         fixture.exec = .{ .arena = arena, .state = &fixture.state };
-        tank.deployed = true;
-        tank.models = try fixture.model(500);
-        other.deployed = true;
-        other.models = try fixture.model(500 + gap);
-        try fixture.exec.emit(.{ .unit_deployed = tank });
-        try fixture.exec.emit(.{ .unit_deployed = other });
+        try fixture.deploy(units[0], 500, 1000);
+        try fixture.deploy(units[1], 500 + gap, 1000);
         try fixture.exec.emit(.{ .phase_started = .{ .round = 1, .phase = .assault } });
     }
 
-    fn model(fixture: *Fixture, x: i32) ![]const @import("../unit.zig").Model {
-        return fixture.arena.allocator().dupe(@import("../unit.zig").Model, &.{.{
-            .position = .{ .x = x, .y = 1000 },
+    fn reserve(id: u16, owner: u1, profile: data.UnitProfileId) Unit {
+        return .{
+            .id = id,
+            .owner = owner,
+            .profile = profile,
+            .deployed = false,
+            .models = &.{},
+        };
+    }
+
+    fn deploy(fixture: *Fixture, unit: Unit, x: i32, y: i32) !void {
+        var placed = unit;
+        placed.deployed = true;
+        placed.models = try fixture.arena.allocator().dupe(Model, &.{.{
+            .position = .{ .x = x, .y = y },
             .base = .{ .circle = .{ .radius = 63 } },
             .damage = 0,
         }});
+        try fixture.exec.emit(.{ .unit_deployed = placed });
     }
 
     fn deinit(fixture: *Fixture) void {
@@ -123,10 +146,25 @@ const Fixture = struct {
         return .{ .view = fixture.exec.view(), .arena = fixture.arena.allocator() };
     }
 
-    fn fire(fixture: *Fixture) !?@import("../rejection.zig").Rejection {
-        const Attack = @import("../command.zig").Command.Attack;
-        const sent: Attack = .{ .unit = marine, .target = enemy, .weapon = c14 };
+    fn fire(fixture: *Fixture, weapon: u8, uses: ?data.AbilityId) !?Rejection {
+        const sent: Attack = .{ .unit = marine, .target = enemy, .weapon = weapon, .uses = uses };
         return ranged_attack.batchWith(standIns, &fixture.exec, sent);
+    }
+
+    fn attack(fixture: *Fixture) sequence.AttackResolution {
+        return fixture.state.resolving[fixture.state.resolving.len - 1].kind.attack;
+    }
+
+    fn effectOn(
+        fixture: *Fixture,
+        unit: u16,
+        source: data.AbilityId,
+        kind: @import("../effect.zig").Effect.Kind,
+    ) !void {
+        try fixture.exec.emit(.{ .effect_added = .{
+            .unit = unit,
+            .effect = .{ .source = source, .kind = kind },
+        } });
     }
 
     fn used(fixture: *Fixture) bool {
@@ -137,7 +175,7 @@ const Fixture = struct {
     }
 };
 
-test "Smart Shells: a target past the Range is listed, and declaring it uses the Reaction" {
+test "R-129 a target past the Range needs the command to name Smart Shells" {
     var fixture: Fixture = undefined;
     // The Twin Cannon reaches 12 inches.
     try fixture.init(2000);
@@ -147,33 +185,76 @@ test "Smart Shells: a target past the Range is listed, and declaring it uses the
     const found = try targeting.validTargetsWith(standIns, arena, view, marine, c14);
     try expectEqual(1, found.len);
     try expectEqual(.smart_shells, found[0].uses.?);
-    const reader = fixture.reader();
-    const result = try targeting.aimWith(standIns, &reader, marine, c14, enemy, null);
-    try expectEqual(1, result.aimed.long_range_models);
-    try expectEqual(null, try fixture.fire());
+    try expectEqual(.target_out_of_range, (try fixture.fire(c14, null)).?);
+    try expectEqual(.not_eligible_now, (try fixture.fire(c14, .stimpack)).?);
+    try expect(!fixture.used());
+    try expectEqual(null, try fixture.fire(c14, .smart_shells));
     try expect(fixture.used());
     try expect(fixture.exec.view().players[0].reaction_used);
-    const attack = fixture.state.resolving[fixture.state.resolving.len - 1].kind.attack;
-    try expectEqual(2, attack.keywords_added.len);
+    try expectEqual(2, fixture.attack().keywords_added.len);
+    try expectEqual(1, fixture.attack().spec.long_range_models);
 }
 
-test "a target in Range uses no Reaction, and a spent one grants nothing" {
+test "a spent Reaction cannot be named" {
     var fixture: Fixture = undefined;
     try fixture.init(800);
     defer fixture.deinit();
-    try expectEqual(null, try fixture.fire());
-    try expect(!fixture.used());
-    var far: Fixture = undefined;
-    try far.init(2000);
-    defer far.deinit();
-    try far.exec.emit(.{ .ability_used = .{
+    try fixture.exec.emit(.{ .ability_used = .{
         .owner = .{ .unit = marine },
         .player = 0,
         .ability = .smart_shells,
         .unit = marine,
         .targets = &.{},
     } });
-    try expectEqual(.target_out_of_range, (try far.fire()).?);
+    try expectEqual(.not_eligible_now, (try fixture.fire(c14, .smart_shells)).?);
+    try expectEqual(null, try fixture.fire(c14, null));
+}
+
+test "validTargets prefers a spotter to spending a Reaction" {
+    var fixture: Fixture = undefined;
+    try fixture.init(2000);
+    defer fixture.deinit();
+    try fixture.deploy(Fixture.reserve(friend, 0, .marine), 2500, 1300);
+    try fixture.effectOn(friend, .coordinated_strike, .{ .ability_defined = .{ 0, 0 } });
+    const arena = fixture.arena.allocator();
+    const view = fixture.exec.view();
+    const found = try targeting.validTargetsWith(standIns, arena, view, marine, c14);
+    try expectEqual(friend, found[0].spotter.?.unit);
+    try expectEqual(null, found[0].uses);
+}
+
+test "a redirected attack keeps the first-weapon Range it spent" {
+    var fixture: Fixture = undefined;
+    try fixture.init(1500);
+    defer fixture.deinit();
+    try fixture.deploy(Fixture.reserve(second_enemy, 1, .marine), 2000, 1300);
+    try fixture.effectOn(marine, .weapons_of_the_firstborn, .{ .weapon_buff = .{
+        .weapon = null,
+        .change = .{ .characteristic = .range, .amount = 4 },
+        .first_only = true,
+    } });
+    try expectEqual(null, try fixture.fire(c14, null));
+    try expectEqual(0, fixture.exec.view().findUnit(marine).?.effects.len);
+    try expectEqual(null, try sequence.redirect(&fixture.exec, second_enemy));
+}
+
+test "R-099 the second Batch is plain" {
+    var fixture: Fixture = undefined;
+    try fixture.initWith(.marine, &.{}, 800);
+    defer fixture.deinit();
+    try fixture.effectOn(marine, .infantry_weapons, .{ .weapon_keyword = .{
+        .weapon = null,
+        .keyword = .{ .critical_hit = 1 },
+        .first_only = true,
+    } });
+    try expectEqual(null, try fixture.fire(c14, null));
+    try expectEqual(1, fixture.attack().keywords_added.len);
+    _ = fixture.exec.popResolution();
+    _ = fixture.exec.popResolution();
+    // The same weapon again, as if it had not fired.
+    try fixture.exec.emit(.{ .activation_marked = .{ .unit = marine, .phase = .assault } });
+    try expectEqual(null, try fixture.fire(c14, null));
+    try expectEqual(0, fixture.attack().keywords_added.len);
 }
 
 test "R-099 Mark for Death is kept by the first Batch against the Unit and marked spent" {
@@ -184,9 +265,8 @@ test "R-099 Mark for Death is kept by the first Batch against the Unit and marke
         .source = .mark_for_death,
         .kind = .{ .ability_defined = .{ 0, 0 } },
     } } });
-    try expectEqual(null, try fixture.fire());
-    const attack = fixture.state.resolving[fixture.state.resolving.len - 1].kind.attack;
-    try expectEqual(1, attack.keywords_added[0].critical_hit);
+    try expectEqual(null, try fixture.fire(c14, null));
+    try expectEqual(1, fixture.attack().keywords_added[0].critical_hit);
     const spent = fixture.exec.view().findUnit(marine).?.effects;
     try expectEqual(1, spent.len);
     try expectEqual(enemy, spent[0].kind.ability_defined[0]);

@@ -360,6 +360,7 @@ export interface CommandAttack {
   spotter: EventModelRef | null;
   close_ranks: LeaderPath | null;
   targets: number[];
+  uses: AbilityId | null;
 }
 
 export interface CommandCharge {

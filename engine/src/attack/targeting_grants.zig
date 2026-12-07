@@ -1,6 +1,6 @@
 //! Reactions to `attack_declared` that change what a Ranged Attack may be aimed at (Smart
 //! Shells, Shaped Blast). Targeting runs before any window opens, so it asks them here, and a
-//! Batch that is legal only with one uses it as it is declared.
+//! Batch whose command names one uses it as it is declared.
 
 const std = @import("std");
 const assert = std.debug.assert;

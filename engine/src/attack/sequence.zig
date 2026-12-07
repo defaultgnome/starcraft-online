@@ -67,6 +67,8 @@ pub const AttackSpec = struct {
     casualty_rule: casualties.Rule,
     /// Keywords the weapon holds for this attack from the start (R-099).
     keywords: []const effect.WeaponKeyword = &.{},
+    /// Weapon BUFFs and DEBUFFs it holds the same way.
+    changes: []const characteristics.OnceChange = &.{},
 
     pub const Split = struct {
         target: ids.UnitId,
@@ -186,6 +188,7 @@ pub fn start(exec: *Exec, spec: AttackSpec) Exec.Error!void {
     }
     kept.pools_for = split;
     kept.keywords = try exec.arena.dupe(effect.WeaponKeyword, spec.keywords);
+    kept.changes = try exec.arena.dupe(characteristics.OnceChange, spec.changes);
     var resolution: AttackResolution = .{ .spec = kept, .keywords_added = kept.keywords };
     resolution.acting_at[0] = try positionsOf(exec, kept.acting_models);
     resolution.rule_at[0] = try positionsOf(exec, namedBy(kept.casualty_rule));
@@ -233,7 +236,8 @@ pub fn redirect(exec: *Exec, unit: ids.UnitId) Exec.Error!?Rejection {
         return .not_eligible_now;
     const added = exec.state.resolving[index].kind.attack.keywords_added;
     const lookup = abilities.ability;
-    const result = try targeting.aimAs(lookup, &reader, attacker, slot, unit, null, added);
+    const held: characteristics.Kept = .{ .keywords = added, .changes = spec.changes };
+    const result = try targeting.aimAs(lookup, &reader, attacker, slot, unit, null, held);
     const aimed = switch (result) {
         .refused => |why| return why,
         .aimed => |aimed| aimed,
@@ -745,7 +749,8 @@ fn statsOf(
     target: ids.UnitId,
 ) Exec.Error!characteristics.WeaponStats {
     const attacker = resolution.spec.attacker.?;
-    const stats = try characteristics.weapon(reader, attacker, slot, target);
+    const changes = resolution.spec.changes;
+    const stats = try carriedStats(reader, attacker, slot, target, changes);
     return withKeywords(reader, stats, resolution.keywords_added);
 }
 
@@ -755,8 +760,19 @@ fn declaredStats(
     spec: AttackSpec,
     slot: *const loadout.WeaponSlot,
 ) Exec.Error!characteristics.WeaponStats {
-    const stats = try characteristics.weapon(reader, spec.attacker.?, slot, spec.target);
+    const stats = try carriedStats(reader, spec.attacker.?, slot, spec.target, spec.changes);
     return withKeywords(reader, stats, spec.keywords);
+}
+
+fn carriedStats(
+    reader: *const Reader,
+    attacker: ids.UnitId,
+    slot: *const loadout.WeaponSlot,
+    target: ids.UnitId,
+    changes: []const characteristics.OnceChange,
+) Exec.Error!characteristics.WeaponStats {
+    const lookup = abilities.ability;
+    return characteristics.weaponCarrying(lookup, reader, attacker, slot, target, changes);
 }
 
 fn withKeywords(

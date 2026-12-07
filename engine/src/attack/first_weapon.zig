@@ -12,7 +12,7 @@ const Reader = @import("../abilities/reader.zig").Reader;
 pub const Spent = struct {
     attacker: ids.UnitId,
     /// What the attack keeps once the sources are spent.
-    keywords: []const effect.WeaponKeyword,
+    kept: characteristics.Kept,
     spends: []const Entry,
 
     const Entry = struct {
@@ -20,7 +20,7 @@ pub const Spent = struct {
         target: ids.UnitId,
     };
 
-    /// Read `keywords` first: this takes the grants from the Unit.
+    /// Read `kept` first: this takes the grants from the Unit.
     pub fn apply(spent: Spent, exec: *Exec) Exec.Error!void {
         for (spent.spends) |entry| {
             const source = entry.spend.source;
@@ -46,10 +46,12 @@ pub fn of(
     targets: []const ids.UnitId,
 ) Exec.Error!Spent {
     var keywords: std.ArrayList(effect.WeaponKeyword) = .empty;
+    var changes: std.ArrayList(characteristics.OnceChange) = .empty;
     var spends: std.ArrayList(Spent.Entry) = .empty;
     for (targets) |target| {
         const stats = try characteristics.weaponWith(lookup, reader, attacker, slot, target);
         try keywords.appendSlice(reader.arena, stats.once_keywords);
+        try changes.appendSlice(reader.arena, stats.once_changes);
         next: for (stats.spends) |spend| {
             for (spends.items) |held| {
                 if (held.spend.source == spend.source) continue :next;
@@ -57,5 +59,6 @@ pub fn of(
             try spends.append(reader.arena, .{ .spend = spend, .target = target });
         }
     }
-    return .{ .attacker = attacker, .keywords = keywords.items, .spends = spends.items };
+    const kept: characteristics.Kept = .{ .keywords = keywords.items, .changes = changes.items };
+    return .{ .attacker = attacker, .kept = kept, .spends = spends.items };
 }

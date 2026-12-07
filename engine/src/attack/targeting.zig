@@ -20,6 +20,7 @@ const sequence = @import("sequence.zig");
 const disengagePenalty = @import("../rules/penalty.zig").disengagePenalty;
 const Event = @import("../event.zig").Event;
 const GameView = @import("../game_view.zig").GameView;
+const Command = @import("../command.zig").Command;
 const Reader = @import("../abilities/reader.zig").Reader;
 const Rejection = @import("../rejection.zig").Rejection;
 const Unit = @import("../unit.zig").Unit;
@@ -33,7 +34,7 @@ pub const TargetOption = struct {
     dice: u16,
     /// The spotter Model the command must name; null needs none.
     spotter: ?Event.ModelRef = null,
-    /// The Reaction that declaring this Batch uses, which makes the target legal.
+    /// The Reaction the command must name, which makes the target legal; null needs none.
     uses: ?data.AbilityId = null,
 };
 
@@ -44,7 +45,7 @@ pub const Aim = struct {
     long_range_models: u32,
     /// Aimed by a token, with no Line of Sight (Bombard): any Model may die.
     unseen: bool = false,
-    /// The Reaction the Batch must use to be legal, and what it gives the weapon.
+    /// The Reaction the Batch uses as it is declared, and what it gives the weapon.
     granted_by: ?data.AbilityId = null,
     keywords: []const effect.WeaponKeyword = &.{},
 
@@ -82,34 +83,36 @@ pub fn aim(
     target: ids.UnitId,
     spotter: ?Event.ModelRef,
 ) Allocator.Error!Result {
-    return aimWith(abilities.ability, reader, attacker, weapon, target, spotter);
+    return aimAs(abilities.ability, reader, attacker, weapon, target, spotter, .{});
 }
 
-/// `aim` with the abilities' code from `lookup`, so tests can supply their own. A target the
-/// weapon cannot reach as it is may be reached with a Reaction the Batch then uses
-/// (`Aim.granted_by`).
-pub fn aimWith(
+/// The Batch a command asks for, with the Reaction it names (R-129). The abilities' code comes
+/// from `lookup`, so tests can supply their own.
+pub fn aimUsing(
     comptime lookup: abilities.Lookup,
     reader: *const Reader,
-    attacker: ids.UnitId,
-    weapon: u8,
-    target: ids.UnitId,
-    spotter: ?Event.ModelRef,
+    attack: Command.Attack,
 ) Allocator.Error!Result {
-    const plain = try aimAs(lookup, reader, attacker, weapon, target, spotter, &.{});
-    if (plain == .aimed or spotter != null) return plain;
+    const attacker = attack.unit;
+    const weapon = attack.weapon;
+    const target = attack.target;
+    const spotter = attack.spotter;
+    const ability = attack.uses orelse
+        return aimAs(lookup, reader, attacker, weapon, target, spotter, .{});
     for (try grants.available(lookup, reader, attacker, weapon, target)) |grant| {
-        const keywords_held = grant.keywords;
-        var found = try aimAs(lookup, reader, attacker, weapon, target, null, keywords_held);
-        if (found != .aimed) continue;
-        found.aimed.granted_by = grant.ability;
-        found.aimed.keywords = keywords_held;
+        if (grant.ability != ability) continue;
+        const kept: characteristics.Kept = .{ .keywords = grant.keywords };
+        var found = try aimAs(lookup, reader, attacker, weapon, target, spotter, kept);
+        if (found == .aimed) {
+            found.aimed.granted_by = ability;
+            found.aimed.keywords = grant.keywords;
+        }
         return found;
     }
-    return plain;
+    return .{ .refused = .not_eligible_now };
 }
 
-/// The weapon as it is, with `added` keywords an ability already gave this attack.
+/// The weapon as it is, with what `kept` already gave this attack.
 pub fn aimAs(
     comptime lookup: abilities.Lookup,
     reader: *const Reader,
@@ -117,7 +120,7 @@ pub fn aimAs(
     weapon: u8,
     target: ids.UnitId,
     spotter: ?Event.ModelRef,
-    added: []const effect.WeaponKeyword,
+    kept: characteristics.Kept,
 ) Allocator.Error!Result {
     const carried = loadoutOf(reader, attacker);
     if (weapon >= carried.count) return .{ .refused = .not_eligible_now };
@@ -126,10 +129,11 @@ pub fn aimAs(
     const models = unfiredModels(reader.unit(attacker), &carried, slot);
     if (models == 0) return .{ .refused = .weapon_already_fired };
     if (!targetable(reader, attacker, slot, target)) return .{ .refused = .target_illegal };
-    var stats = try characteristics.weaponWith(lookup, reader, attacker, slot, target);
+    const changes = kept.changes;
+    var stats = try characteristics.weaponCarrying(lookup, reader, attacker, slot, target, changes);
     stats.keywords = try std.mem.concat(reader.arena, effect.WeaponKeyword, &.{
         stats.keywords,
-        added,
+        kept.keywords,
     });
     if (engagementRefusal(lookup, reader, attacker, slot, stats, target)) |why| {
         return .{ .refused = why };
@@ -145,9 +149,12 @@ pub fn aimAs(
         .range_long = @max(range, longRange(stats)),
         .indirect = keywords.has(stats.keywords, .indirect_fire),
     });
-    if (measured == .aimed) return measured;
-    const token = try spotByToken(lookup, reader, attacker, slot, models, target);
-    return token orelse measured;
+    const token = try spotByToken(lookup, reader, attacker, slot, models, target) orelse
+        return measured;
+    if (measured != .aimed) return token;
+    // The token also frees the casualties of a target the weapon reaches by itself.
+    const fewer = token.aimed.acting_models.len < measured.aimed.acting_models.len;
+    return if (fewer) measured else token;
 }
 
 /// LONG RANGE (X) in 1/100 inch, the highest of those held; 0 where it is denied or absent.
@@ -184,14 +191,9 @@ pub fn validTargetsWith(
     if (isTemplate(&carried.weapons[weapon])) return &.{};
     var found: std.ArrayList(TargetOption) = .empty;
     for (view.units) |other| {
-        var spotter: ?Event.ModelRef = null;
-        var result = try aimWith(lookup, &reader, unit, weapon, other.id, null);
-        if (result == .refused) {
-            spotter = try spotterFor(lookup, &reader, unit, weapon, other.id);
-            const named = spotter orelse continue;
-            result = try aimWith(lookup, &reader, unit, weapon, other.id, named);
-        }
-        const aimed = result.aimed;
+        const route = try routeTo(lookup, &reader, unit, weapon, other.id) orelse continue;
+        const aimed = route.aimed;
+        const spotter = route.spotter;
         const dice = try sequence.attackDice(&reader, .{
             .attacker = unit,
             .weapon = carried.weapons[weapon].weapon.name,
@@ -212,6 +214,38 @@ pub fn validTargetsWith(
     return found.items;
 }
 
+const Route = struct {
+    aimed: Aim,
+    spotter: ?Event.ModelRef = null,
+};
+
+/// How `target` may be shot, free ways first: as the weapon is, through a spotter, and only
+/// then with a Reaction.
+fn routeTo(
+    comptime lookup: abilities.Lookup,
+    reader: *const Reader,
+    attacker: ids.UnitId,
+    weapon: u8,
+    target: ids.UnitId,
+) Allocator.Error!?Route {
+    const plain = try aimAs(lookup, reader, attacker, weapon, target, null, .{});
+    if (plain == .aimed) return .{ .aimed = plain.aimed };
+    if (try spotterFor(lookup, reader, attacker, weapon, target)) |ref| {
+        const spotted = try aimAs(lookup, reader, attacker, weapon, target, ref, .{});
+        return .{ .aimed = spotted.aimed, .spotter = ref };
+    }
+    for (try grants.available(lookup, reader, attacker, weapon, target)) |grant| {
+        const used = try aimUsing(lookup, reader, .{
+            .unit = attacker,
+            .weapon = weapon,
+            .target = target,
+            .uses = grant.ability,
+        });
+        if (used == .aimed) return .{ .aimed = used.aimed };
+    }
+    return null;
+}
+
 /// The first spotter Model that reaches `target`, by the order abilities allow them.
 fn spotterFor(
     comptime lookup: abilities.Lookup,
@@ -226,7 +260,7 @@ fn spotterFor(
         const spotting = reader.view.findUnit(allowed.unit) orelse continue;
         for (0..spotting.models.len) |model| {
             const ref: Event.ModelRef = .{ .unit = allowed.unit, .model = @intCast(model) };
-            const result = try aimAs(lookup, reader, attacker, weapon, target, ref, &.{});
+            const result = try aimAs(lookup, reader, attacker, weapon, target, ref, .{});
             if (result == .aimed) return ref;
         }
     }

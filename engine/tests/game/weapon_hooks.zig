@@ -9,9 +9,11 @@ const Question = characteristics.Question;
 const Holder = engine.abilities.Holder;
 const Reader = engine.Reader;
 const Point = engine.geometry.Point;
+const targeting = engine.targeting;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 
+const c14 = 0;
 const open_ground: engine.Battlefield = .{ .width = 4400, .height = 3000, .terrain = &.{} };
 
 fn at(x: i32, y: i32) Point {
@@ -126,6 +128,9 @@ test "Aftershock Rounds: Damage is the target's Size, at least 1" {
     try s.apply(.{ .status_changed = .{ .unit = burrowed, .status = .burrowed, .on = true } });
     try expectEqual(2, (try stats(&s, tank, 0, marauder)).damagePerDie(1, &.{}));
     try expectEqual(1, (try stats(&s, tank, 0, burrowed)).damagePerDie(1, &.{}));
+    const sieged = try put(&s, 1, .siege_tank, &.{at(1800, 2000)});
+    try s.apply(.{ .status_changed = .{ .unit = sieged, .status = .siege_mode, .on = true } });
+    try expectEqual(3, (try stats(&s, tank, 0, sieged)).damagePerDie(1, &.{}));
 }
 
 test "a maximum Damage holds after a fixed one" {
@@ -217,9 +222,6 @@ fn hasKeyword(
     return false;
 }
 
-const targeting = engine.targeting;
-const c14 = 0;
-
 fn aimed(
     s: *GameScenario,
     attacker: engine.UnitId,
@@ -227,7 +229,7 @@ fn aimed(
     target: engine.UnitId,
 ) !targeting.Result {
     const reader = s.reader();
-    return targeting.aimWith(standIns, &reader, attacker, weapon, target, null);
+    return targeting.aimAs(standIns, &reader, attacker, weapon, target, null, .{});
 }
 
 fn refusal(result: targeting.Result) ?engine.Rejection {
@@ -346,4 +348,71 @@ test "R-099 a first-weapon keyword goes with the first Batch, hit or miss" {
     try expect(removed);
     try expectEqual(0, s.state.public.findUnit(squad).?.effects.len);
     try expect(!hasKeyword(try stats(&s, squad, 2, target), .critical_hit));
+}
+
+fn bileBomb(s: *GameScenario, attacker: engine.UnitId, centre: Point) !void {
+    try s.apply(.{ .token_added = .{
+        .id = 7,
+        .kind = .bile_bomb,
+        .owner = 0,
+        .from_unit = attacker,
+        .circle = .{ .centre = centre, .radius = 50 },
+    } });
+    try effectOn(s, attacker, .bombard, .{ .ability_defined = .{ 7, 0 } });
+}
+
+test "Bombard needs no Line of Sight past blocking terrain" {
+    const wall: []const Point = &.{
+        at(1130, 500), at(1170, 500), at(1170, 1500), at(1130, 1500),
+    };
+    var map = open_ground;
+    map.terrain = &.{.{ .kind = .wall, .size = 3, .footprint = wall }};
+    var s = GameScenario.init(map);
+    defer s.deinit();
+    const marine = try put(&s, 0, .marine, &.{at(800, 1000)});
+    const target = try put(&s, 1, .marine, &.{at(1500, 1000)});
+    try expectEqual(.target_not_visible, refusal(try aimed(&s, marine, c14, target)));
+    try bileBomb(&s, marine, at(1500, 1200));
+    try expect((try aimed(&s, marine, c14, target)).aimed.casualtyRule() == .any);
+}
+
+test "Bombard frees casualties of a target already in Range and sight" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const marine = try put(&s, 0, .marine, &.{at(800, 1000)});
+    const target = try put(&s, 1, .marine, &.{at(1500, 1000)});
+    try expect((try aimed(&s, marine, c14, target)).aimed.casualtyRule() == .visible_to);
+    try bileBomb(&s, marine, at(1500, 1200));
+    try expect((try aimed(&s, marine, c14, target)).aimed.casualtyRule() == .any);
+}
+
+fn hitDice(s: *GameScenario, unit: engine.UnitId, target: engine.UnitId) !usize {
+    const result = try s.command(0, .{ .ranged_attack = .{
+        .unit = unit,
+        .weapon = c14,
+        .target = target,
+    } });
+    var rolled: usize = 0;
+    for (result.accepted) |event| {
+        if (event != .dice_rolled or event.dice_rolled.purpose != .hit) continue;
+        rolled += event.dice_rolled.results.len;
+    }
+    return rolled;
+}
+
+test "R-099 a first-weapon BUFF is in the dice of the Batch that spends it" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const marine = try put(&s, 0, .marine, &.{at(1000, 1000)});
+    const target = try put(&s, 1, .marauder, &.{at(1700, 1000)});
+    try s.phase(1, .assault);
+    try s.decide(.{ .activation = .{ .player = 0 } });
+    const printed = (try stats(&s, marine, c14, target)).rate_of_attack;
+    try effectOn(&s, marine, .resonating_glaives, .{ .weapon_buff = .{
+        .weapon = null,
+        .change = .{ .characteristic = .rate_of_attack, .amount = 2 },
+        .first_only = true,
+    } });
+    try expectEqual(@as(usize, printed) + 2, try hitDice(&s, marine, target));
+    try expectEqual(0, s.state.public.findUnit(marine).?.effects.len);
 }

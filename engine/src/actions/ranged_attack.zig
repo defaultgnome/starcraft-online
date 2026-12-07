@@ -30,14 +30,7 @@ pub fn batchWith(
     attack: Command.Attack,
 ) Exec.Error!?Rejection {
     const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
-    const result = try targeting.aimWith(
-        lookup,
-        &reader,
-        attack.unit,
-        attack.weapon,
-        attack.target,
-        attack.spotter,
-    );
+    const result = try targeting.aimUsing(lookup, &reader, attack);
     const aim = switch (result) {
         .refused => |why| return why,
         .aimed => |aim| aim,
@@ -48,7 +41,8 @@ pub fn batchWith(
     var spec = specOf(attack, weapon, aim);
     const slot = &carried.weapons[attack.weapon];
     const spent = try first_weapon.of(lookup, &reader, attack.unit, slot, &.{attack.target});
-    spec.keywords = spent.keywords;
+    spec.keywords = spent.kept.keywords;
+    spec.changes = spent.kept.changes;
     try exec.emit(.{ .attack_declared = .{
         .unit = attack.unit,
         .weapon = attack.weapon,

@@ -52,6 +52,8 @@ pub const CloseCombatResolution = struct {
 };
 
 pub fn attack(exec: *Exec, command: Command.Attack) Exec.Error!?Rejection {
+    // R-129: only a Ranged Attack is declared with a Reaction.
+    if (command.uses != null) return .not_eligible_now;
     const unit = exec.view().findUnit(command.unit) orelse return .unit_not_found;
     if (!unit.onBattlefield()) return .unit_in_reserves;
     const engaged = try engagedEnemies(exec, command.unit);
@@ -148,7 +150,8 @@ fn declare(exec: *Exec, unit: ids.UnitId, weapon: u8, pools: []const Split) Exec
         .long_range_models = 0,
         .pools_for = pools[1..],
         .casualty_rule = .engaged,
-        .keywords = spent.keywords,
+        .keywords = spent.kept.keywords,
+        .changes = spent.kept.changes,
     };
     try sequence.start(exec, spec);
     try exec.emit(.{ .attack_declared = .{
@@ -580,4 +583,28 @@ test "Models strike with their Combat weapon when the chosen one is gone" {
     const declared = exec.events.items[exec.events.items.len - 1];
     try std.testing.expect(declared == .attack_declared);
     try std.testing.expectEqual(1, declared.attack_declared.weapon);
+}
+
+test "a chosen weapon the Unit cannot strike with gives way to one it can" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const carried = loadout.loadout(
+        @import("../content.zig").unitProfile(.current, .marine),
+        &.{},
+        1,
+    );
+    try std.testing.expectEqual(.assault, carried.weapons[0].weapon.phase);
+    try std.testing.expectEqual(1, chosenSlot(&carried, carried.weapons[0].weapon.name, false));
+}
+
+test "close combat uses no Reaction named by the command" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    var state = try @import("../game.zig").handBuiltGame(arena.allocator(), .{
+        .map = .{ .width = 4400, .height = 3000, .terrain = &.{} },
+        .units = &.{},
+    }, .current, 42);
+    var exec: Exec = .{ .arena = arena.allocator(), .state = &state };
+    const sent: Command.Attack = .{ .unit = 1, .target = 2, .weapon = 1, .uses = .smart_shells };
+    try std.testing.expectEqual(.not_eligible_now, (try attack(&exec, sent)).?);
 }
