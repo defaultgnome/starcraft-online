@@ -6,9 +6,9 @@ const data = @import("data");
 const abilities = @import("../abilities.zig");
 const characteristics = @import("../rules/characteristics.zig");
 const effect = @import("../effect.zig");
+const expiry = @import("../abilities/expiry.zig");
 const ids = @import("../ids.zig");
 const loadout = @import("../rules/loadout.zig");
-const Event = @import("../event.zig").Event;
 const Exec = @import("../exec.zig").Exec;
 const Reader = @import("../abilities/reader.zig").Reader;
 
@@ -30,15 +30,13 @@ pub const Spent = struct {
     pub fn apply(spent: Spent, exec: *Exec) Exec.Error!void {
         for (spent.spends) |entry| {
             const source = entry.spend.source;
+            // Through `expiry`, so that a Status the source granted never outlives it.
             const lasts = entry.spend.lasts orelse {
-                try exec.emit(.{ .effect_removed = .{ .unit = spent.attacker, .source = source } });
+                try expiry.removeEffect(exec, spent.attacker, source);
                 continue;
             };
-            const added: Event.EffectAdded = .{
-                .unit = spent.attacker,
-                .effect = recorded(effectOf(exec, spent.attacker, source), entry, lasts),
-            };
-            try exec.emit(.{ .effect_added = added });
+            const record = recorded(effectOf(exec, spent.attacker, source), entry, lasts);
+            try expiry.addEffect(exec, spent.attacker, record);
         }
     }
 

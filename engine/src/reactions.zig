@@ -93,6 +93,10 @@ pub fn reactWith(
     const options = try listing.reactionsWith(lookup, exec.arena, view, player, trigger);
     const owner = ownerOf(options, react) orelse return .not_eligible_now;
     const printed = owners.printed(view, player, owner, react.ability).?;
+    // R-131
+    if (written.for_unit) |named| {
+        if (react.unit != named(trigger)) return .not_eligible_now;
+    }
     const acting = view.findUnit(react.unit).?;
     if (availability.usedUp(view, player, acting, owner, printed)) return .ability_used_up;
     if (use_file.targetsRefusal(view, player, react.targets)) |refused| return refused;
@@ -117,7 +121,7 @@ pub fn reactWith(
     } else if (use.targets.len > 0) return .target_illegal;
 
     try exec.popDecision();
-    return use_file.payAndResolve(written, exec, use, react.unit, react.payment);
+    return use_file.payAndResolve(lookup, exec, use, react.unit, react.payment);
 }
 
 pub fn handleDecline(exec: *Exec, player: ids.PlayerId) Exec.Error!?Rejection {
@@ -171,7 +175,8 @@ fn openOffer(exec: *Exec) Exec.Error!?*OfferResolution {
     return &resolving[resolving.len - 1].kind.reaction_offer;
 }
 
-fn owned(arena: std.mem.Allocator, trigger: Trigger) Exec.Error!Trigger {
+/// The Trigger with its slices copied into `arena`, to be kept past the step.
+pub fn owned(arena: std.mem.Allocator, trigger: Trigger) Exec.Error!Trigger {
     var kept = trigger;
     switch (kept) {
         .charge_declared, .charge_succeeded => |*charge| {

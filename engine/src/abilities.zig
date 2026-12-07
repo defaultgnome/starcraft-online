@@ -61,6 +61,9 @@ pub const Ability = struct {
     /// A reaction is offered on these; otherwise `on` runs on these.
     triggers: []const TriggerKind = &.{},
     eligible: ?*const fn (reader: *const Reader, occasion: Occasion) bool = null,
+    /// A card's Reaction whose text names the Unit it is for ("That Unit gains"): the answer
+    /// must name this one, and the use counts against it (rules 10.2).
+    for_unit: ?*const fn (trigger: Trigger) ids.UnitId = null,
     on: ?*const fn (ctx: *Ctx, occasion: Occasion) Exec.Error!void = null,
     /// A passive's answers about its owner, and the meaning of any Effect whose `source` is this
     /// ability, on whatever Unit carries it.

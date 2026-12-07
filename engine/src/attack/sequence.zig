@@ -20,6 +20,7 @@ const ids = @import("../ids.zig");
 const keywords = @import("keywords.zig");
 const loadout = @import("../rules/loadout.zig");
 const reactions = @import("../reactions.zig");
+const notify = @import("../abilities/notify.zig");
 const supply = @import("../rules/supply.zig");
 const targeting = @import("targeting.zig");
 const casualties = @import("casualties.zig");
@@ -324,7 +325,7 @@ pub fn @"resume"(exec: *Exec, resolution: *AttackResolution) Exec.Error!void {
         },
         .resolved => {
             const reported = resolvedReport(&readerOf(exec), resolution) orelse return;
-            try reactions.offer(exec, .{ .attack_resolved = reported });
+            try notify.fire(exec, .{ .attack_resolved = reported });
         },
     }
 }
@@ -569,7 +570,7 @@ fn announce(exec: *Exec, resolution: *AttackResolution) Exec.Error!void {
         try exec.pushResolution(.{ .attack = resolution.* });
         // R-087: dice that went past it are still part of the Armour Roll to react to.
         if ((pool.armour > 0 or pool.bypassed > 0) and !pool.instant) {
-            try reactions.offer(exec, .{ .armour_roll = .{
+            try notify.fire(exec, .{ .armour_roll = .{
                 .unit = target,
                 .attacker = resolution.spec.attacker,
                 .amount = pool.armour,
@@ -608,7 +609,7 @@ fn offerEvade(exec: *Exec, resolution: *AttackResolution) Exec.Error!bool {
     if (try evadeTarget(&readerOf(exec), resolution) == null) return false;
     resolution.stage = .evade;
     try exec.pushResolution(.{ .attack = resolution.* });
-    try reactions.offer(exec, .{ .evade_roll = .{
+    try notify.fire(exec, .{ .evade_roll = .{
         .unit = targetOf(&resolution.spec, resolution.pool),
         .attacker = resolution.spec.attacker,
         .amount = pool.damage,
@@ -635,15 +636,19 @@ fn evadeTarget(reader: *const Reader, resolution: *const AttackResolution) Exec.
     const pool = resolution.pools[resolution.pool];
     const target = targetOf(spec, resolution.pool);
     if (pool.damage == 0) return null;
-    // R-108: Damage outside an attack allows no Evade Roll.
-    if (spec.hits) |hits| if (!hits.saves) return null;
-    const allowed = pool.guard.evade_granted or evade.granted(reader, .{
+    const attack: evade.Attack = .{
         .attacker = spec.attacker,
         .target = target,
         .kind = kindOf(spec),
         .indirect_fire = pool.indirect_fire,
         .acting_models = (try actorsNow(reader, resolution, resolution.pool)).refs,
-    });
+    };
+    const outside_attack = if (spec.hits) |hits| !hits.saves else false;
+    // R-108: only an ability that says so grants a roll against Damage outside an attack.
+    const allowed = if (outside_attack)
+        evade.grantedOutsideAttack(reader, attack)
+    else
+        pool.guard.evade_granted or evade.granted(reader, attack);
     if (!allowed) return null;
     return evade.targetNumber(reader, .{
         .defender = target,
