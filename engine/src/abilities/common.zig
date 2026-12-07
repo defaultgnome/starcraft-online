@@ -4,6 +4,7 @@ const abilities = @import("../abilities.zig");
 const ids = @import("../ids.zig");
 const Ability = abilities.Ability;
 const Ctx = @import("ctx.zig").Ctx;
+const Effect = @import("../effect.zig").Effect;
 const Exec = @import("../exec.zig").Exec;
 const Question = @import("../rules/characteristics.zig").Question;
 const Reader = @import("reader.zig").Reader;
@@ -90,9 +91,18 @@ fn restorationResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
     const debuffed = use.trigger.?.debuff_received.unit;
     // Removals replace the slice, so this one stays as it was while it is walked.
     for (ctx.reader.unit(debuffed).effects) |held| switch (held.kind) {
-        .debuff, .weapon_debuff => try ctx.removeEffect(debuffed, held.source),
+        .debuff, .weapon_debuff => try removeDebuff(ctx, debuffed, held),
         else => {},
     };
+}
+
+/// Only the DEBUFF goes. Optical Flare also denies LONG RANGE, so its Effect stays without one.
+fn removeDebuff(ctx: *Ctx, unit: ids.UnitId, held: Effect) Exec.Error!void {
+    if (held.source != .optical_flare) return ctx.removeEffect(unit, held.source);
+    var rest = held;
+    rest.kind = .{ .ability_defined = .{ 0, 0 } };
+    // The same source replaces (R-047).
+    try ctx.addEffect(unit, rest);
 }
 
 fn squadronAnswer(_: *const Reader, holder: abilities.Holder, question: *Question) void {

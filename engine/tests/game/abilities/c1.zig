@@ -143,6 +143,27 @@ test "Indomitable: while Engaged it is targeted by Unengaged enemies" {
     try expectEqual(null, try aimRefusal(&s, shooter, goliath));
 }
 
+test "Indomitable: it gains an Evade Roll against an Unengaged enemy's shot" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const zagara = try put(&s, 0, .zagara, &.{at(1000, 1000)});
+    _ = try beside(&s, 1, .marine, zagara, 50);
+    const shooter = try put(&s, 1, .marine, &.{at(1000, 1600)});
+    try turn(&s, 1, .assault);
+    // Every die to hit succeeds, and every Armour Roll fails.
+    try s.forceDice(&.{ 6, 6, 1, 1 });
+    const shot = try s.command(1, .{ .ranged_attack = .{
+        .unit = shooter,
+        .weapon = 0,
+        .target = zagara,
+    } });
+    var evaded = false;
+    for (shot.accepted) |event| {
+        if (event == .dice_rolled and event.dice_rolled.purpose == .evade) evaded = true;
+    }
+    try expect(evaded);
+}
+
 test "Indomitable: no targeting into a different engagement (FAQ)" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
@@ -201,6 +222,32 @@ test "Restoration: a Friendly Unit within 4 inches loses all its DEBUFFS" {
     const effects = unitOf(&s, found.marine).effects;
     try expectEqual(1, effects.len);
     try expectEqual(.stimpack, effects[0].source);
+}
+
+test "Restoration: Optical Flare's denial of LONG RANGE stays, its Range DEBUFF goes" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const found = try debuffNearMedic(&s, 400);
+    const reader = s.reader();
+    const rifle = &engine.targeting.loadoutOf(&reader, found.marine).weapons[0];
+    const printed = try engine.characteristics.weapon(&reader, found.marine, rifle, null);
+    try s.apply(.{ .effect_added = .{ .unit = found.marine, .effect = .{
+        .source = .optical_flare,
+        .kind = .{ .weapon_debuff = .{
+            .weapon = null,
+            .phase = .assault,
+            .change = .{ .characteristic = .range, .amount = 4 },
+        } },
+    } } });
+    const answered = try s.command(1, .{ .react = .{
+        .unit = found.medic,
+        .ability = .restoration,
+        .payment = &.{0},
+    } });
+    try expect(answered == .accepted);
+    const after = try engine.characteristics.weapon(&s.reader(), found.marine, rifle, null);
+    try expectEqual(printed.range, after.range);
+    try expect(after.long_range_denied);
 }
 
 test "R-138 Restoration is not offered past a wall that blocks Line of Sight" {
