@@ -93,18 +93,22 @@ pub fn discordCallback(app: *App, ex: *Exchange) anyerror!void {
     const cookie = ex.cookie(state_cookie);
     // One try per state.
     try ex.clearCookie(state_cookie);
+    const session_user = try sessionUser(app, ex);
+    const signed_in = session_user != null;
     const intent = checkState(cookie, ex.query("state")) orelse
-        return redirectFailure(ex, .forbidden);
+        return redirectFailure(ex, signed_in, .forbidden);
     // Absent when the player pressed Cancel on Discord.
-    const code = ex.query("code") orelse return redirectFailure(ex, .forbidden);
+    const code = ex.query("code") orelse return redirectFailure(ex, signed_in, .forbidden);
+    if (!allowExchange(app, ex.clientAddress(), ex.now_s)) {
+        return redirectFailure(ex, signed_in, .rate_limited);
+    }
     const redirect_uri = try redirectUri(app, ex.arena);
     const identity = discord.identify(ex.arena, app.io, config, redirect_uri, code) catch |err| {
         log.warn("Discord exchange failed: {t}", .{err});
-        return redirectFailure(ex, .unavailable);
+        return redirectFailure(ex, signed_in, .unavailable);
     };
-    const session_user = try sessionUser(app, ex);
     switch (try resolveIdentity(app, ex.arena, intent, identity, session_user, ex.now_s)) {
-        .failure => |failure| try redirectFailure(ex, failure),
+        .failure => |failure| try redirectFailure(ex, signed_in, failure),
         .linked => ex.redirect("/settings/account?discord=linked"),
         .signed_in => |user_id| {
             try account_handlers.startSession(app, ex, user_id, null);
@@ -169,14 +173,10 @@ fn resetPassword(app: *App, arena: Allocator, request: api.ResetConfirm, now_s: 
     const token_hash = Auth.tokenHash(request.token) orelse return null;
     const used = try email_tokens.consume(&app.store, arena, &token_hash, .reset, now_s) orelse
         return null;
-    const row = try users.findById(&app.store, arena, used.user_id) orelse return null;
     const hash = try password.hash(arena, app.io, request.password);
-    const changed = try users.changePassword(&app.store, row.id, row.password_hash, hash, null);
+    const changed = try users.resetPassword(&app.store, used.user_id, used.email, hash, now_s);
     if (!changed) return null;
-    // The link arrived, so the address is theirs. False only if the account just went away,
-    // and then no session is created either.
-    _ = try users.markEmailVerified(&app.store, row.id, used.email, now_s);
-    return .{ .user_id = row.id, .password_hash = hash };
+    return .{ .user_id = used.user_id, .password_hash = hash };
 }
 
 /// The CSRF check: the state Discord sent back is the one this browser was given.
@@ -279,8 +279,19 @@ fn redirectUri(app: *App, arena: Allocator) ![]const u8 {
     return std.mem.concat(arena, u8, &.{ app.config.public_url, callback_path });
 }
 
-fn redirectFailure(ex: *Exchange, code: api.FailureCode) !void {
-    ex.redirect(try std.fmt.allocPrint(ex.arena, "/sign-in?failure={t}", .{code}));
+fn redirectFailure(ex: *Exchange, signed_in: bool, code: api.FailureCode) !void {
+    ex.redirect(try failurePath(ex.arena, signed_in, code));
+}
+
+/// The web app bounces a signed-in player off `/sign-in`, so they hear of it in settings.
+fn failurePath(arena: Allocator, signed_in: bool, code: api.FailureCode) ![]const u8 {
+    const page = if (signed_in) "/settings/account" else "/sign-in";
+    return std.fmt.allocPrint(arena, "{s}?failure={t}", .{ page, code });
+}
+
+/// Each callback past the state check calls Discord, so one address gets only so many.
+fn allowExchange(app: *App, address: []const u8, now_s: u32) bool {
+    return app.rate_limit.allow(.address, address, now_s);
 }
 
 const Fixture = struct {
@@ -401,4 +412,23 @@ test "Discord names become valid usernames, up to the last suffix" {
     defer std.testing.log_level = level;
     const extra: discord.Identity = .{ .id = "last", .username = "Mira" };
     try std.testing.expectEqual(null, try createFromDiscord(&fixture.app, a, extra, 0));
+}
+
+test "a signed-in player's failure lands in settings" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const inside = try failurePath(a, true, .conflict);
+    try std.testing.expectEqualStrings("/settings/account?failure=conflict", inside);
+    const outside = try failurePath(a, false, .forbidden);
+    try std.testing.expectEqualStrings("/sign-in?failure=forbidden", outside);
+}
+
+test "an address runs out of Discord exchanges" {
+    var fixture: Fixture = undefined;
+    try fixture.init();
+    defer fixture.deinit();
+    var allowed: u32 = 0;
+    for (0..100) |_| allowed += @intFromBool(allowExchange(&fixture.app, "1.2.3.4", 0));
+    try std.testing.expectEqual(@as(u32, 10), allowed);
 }

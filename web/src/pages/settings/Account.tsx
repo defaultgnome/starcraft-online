@@ -1,8 +1,11 @@
+import { useLocation } from "@solidjs/router";
 import { createSignal, Show } from "solid-js";
 import { useUnlinkDiscord } from "../../data/mutations";
 import type { Me } from "../../gen/api";
 import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
+import { linkFailure } from "../auth/auth-errors";
+import { FormError } from "../auth/parts";
 import { DeleteAccount } from "./DeleteAccount";
 import { Identity } from "./Identity";
 import { PasswordForm } from "./PasswordForm";
@@ -13,6 +16,7 @@ const action_class = "!h-11 w-[104px] flex-none md:!h-10 md:w-[130px]";
 export default function Account(props: { me: Me }) {
   const [changing_password, setChangingPassword] = createSignal(false);
   const [deleting, setDeleting] = createSignal(false);
+  const location = useLocation();
   return (
     <>
       <Identity me={props.me} />
@@ -42,6 +46,7 @@ export default function Account(props: { me: Me }) {
       >
         <DiscordButton me={props.me} />
       </Row>
+      <FormError message={linkFailure(location.search)} />
       <Row
         title="Delete account"
         titleClass="p2 !text-[var(--tl)]"
@@ -67,7 +72,11 @@ function DiscordButton(props: { me: Me }) {
       when={props.me.discord_linked}
       fallback={
         // `target` makes it a full page load: the server redirects to Discord.
-        <a class={["btn sm gap-2", action_class]} href="/api/auth/discord/start" target="_self">
+        <a
+          class={["btn sm gap-2", action_class]}
+          href="/api/auth/discord/start?intent=link"
+          target="_self"
+        >
           <Icon name="discord" size={16} />
           Link
         </a>

@@ -140,7 +140,8 @@ pub fn replacePasswordHash(
     return replaceLocked(store, id, old_hash, new_hash);
 }
 
-/// `replacePasswordHash` plus signing out every session but `keep`, in one transaction.
+/// `replacePasswordHash` plus signing out every session but `keep` and voiding reset links,
+/// in one transaction.
 pub fn changePassword(
     store: *Store,
     id: api.UserId,
@@ -153,17 +154,57 @@ pub fn changePassword(
     try store.db.begin();
     errdefer store.db.rollback();
     const replaced = try replaceLocked(store, id, old_hash, new_hash);
-    if (replaced) {
-        const statement = try store.db.prepare(
-            "DELETE FROM sessions WHERE user_id = ?1 AND token_hash IS NOT ?2",
-        );
-        defer statement.deinit();
-        const kept: ?sqlite.Blob = if (keep) |hash| .{ .bytes = hash } else null;
-        try statement.bind(.{ id, kept });
-        _ = try statement.step();
-    }
+    if (replaced) try revokeLocked(store, id, keep);
     try store.db.commit();
     return replaced;
+}
+
+/// The emailed-link password change: `email` proved to be theirs, so it is marked verified,
+/// and every session and reset link ends. An address never verified before may belong to
+/// someone else than whoever made the account, so its Discord link goes too. False, and
+/// nothing written, when `email` is not the account's or the account is deleted.
+pub fn resetPassword(
+    store: *Store,
+    id: api.UserId,
+    email: []const u8,
+    new_hash: []const u8,
+    now_s: u32,
+) sqlite.Error!bool {
+    store.lock();
+    defer store.unlock();
+    try store.db.begin();
+    errdefer store.db.rollback();
+    // SET reads the row as it was, so the CASE sees the old `email_verified_at`.
+    const statement = try store.db.prepare(
+        \\UPDATE users SET password_hash = ?3,
+        \\  discord_id = CASE WHEN email_verified_at IS NULL THEN NULL ELSE discord_id END,
+        \\  email_verified_at = coalesce(email_verified_at, ?4)
+        \\WHERE id = ?1 AND email = ?2 AND deleted_at IS NULL
+    );
+    defer statement.deinit();
+    try statement.bind(.{ id, email, new_hash, now_s });
+    _ = try statement.step();
+    const replaced = store.db.changes() == 1;
+    if (replaced) try revokeLocked(store, id, null);
+    try store.db.commit();
+    return replaced;
+}
+
+/// What a password change ends.
+fn revokeLocked(store: *Store, id: api.UserId, keep: ?*const sessions.Hash) sqlite.Error!void {
+    const signed_out = try store.db.prepare(
+        "DELETE FROM sessions WHERE user_id = ?1 AND token_hash IS NOT ?2",
+    );
+    defer signed_out.deinit();
+    const kept: ?sqlite.Blob = if (keep) |hash| .{ .bytes = hash } else null;
+    try signed_out.bind(.{ id, kept });
+    _ = try signed_out.step();
+    const voided = try store.db.prepare(
+        "DELETE FROM email_tokens WHERE user_id = ?1 AND kind = 'reset'",
+    );
+    defer voided.deinit();
+    try voided.bind(.{id});
+    _ = try voided.step();
 }
 
 fn replaceLocked(
@@ -418,4 +459,40 @@ test "only the account's current address is marked verified" {
     const id = try insert(&store, .{ .username = "Mira", .email = "a@b.co" }, 0);
     try std.testing.expect(!try markEmailVerified(&store, id, "old@b.co", 1));
     try std.testing.expect(try markEmailVerified(&store, id, "A@b.co", 1));
+}
+
+test "a reset drops the Discord link only if the address was never verified" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    var store = try Store.open(std.testing.io, ":memory:");
+    defer store.close();
+    const id = try insert(&store, .{ .username = "Mira", .email = "a@b.co" }, 0);
+    try std.testing.expect(try linkDiscord(&store, id, "7"));
+    try std.testing.expect(!try resetPassword(&store, id, "other@b.co", "x", 1));
+    try std.testing.expectEqual(id, (try findIdByDiscord(&store, "7")).?);
+    try std.testing.expect(try resetPassword(&store, id, "a@b.co", "new", 1));
+    try std.testing.expectEqual(null, try findIdByDiscord(&store, "7"));
+    const row = (try findById(&store, arena.allocator(), id)).?;
+    try std.testing.expectEqual(@as(?u32, 1), row.email_verified_at_s);
+    try std.testing.expect(try linkDiscord(&store, id, "8"));
+    try std.testing.expect(try resetPassword(&store, id, "a@b.co", "newer", 2));
+    try std.testing.expectEqual(id, (try findIdByDiscord(&store, "8")).?);
+}
+
+test "changing the password voids reset links" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    var store = try Store.open(std.testing.io, ":memory:");
+    defer store.close();
+    const id = try insert(&store, .{ .username = "Mira", .password_hash = "old" }, 0);
+    try store.db.exec(
+        \\INSERT INTO email_tokens VALUES (x'01', 1, 'reset', 'a@b.co', 9, NULL);
+        \\INSERT INTO email_tokens VALUES (x'02', 1, 'verify', 'a@b.co', 9, NULL);
+    );
+    try std.testing.expect(try changePassword(&store, id, "old", "new", null));
+    const statement = try store.db.prepare("SELECT group_concat(kind) FROM email_tokens");
+    defer statement.deinit();
+    try std.testing.expect(try statement.step());
+    const kinds = try statement.columnText(arena.allocator(), 0);
+    try std.testing.expectEqualStrings("verify", kinds);
 }
