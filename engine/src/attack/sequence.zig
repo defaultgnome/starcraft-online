@@ -89,6 +89,9 @@ pub const AttackResolution = struct {
         damage: u8 = 0,
         damage_per_die: u8 = 0,
         anti_evade: u8 = 0,
+        /// Dice Surge and CRITICAL HIT moved, and the DODGE already taken off them.
+        bypassed: u8 = 0,
+        dodge: u8 = 0,
         concentrated_fire: ?u8 = null,
         instant: bool = false,
         indirect_fire: bool = false,
@@ -257,6 +260,8 @@ fn rollPool(
     spent.critical += moved.critical_used;
     pool.armour -= moved.moved;
     pool.damage += moved.moved;
+    pool.bypassed = moved.moved;
+    pool.dodge = against.dodge;
     try emitPools(exec, .surge, 0, pool.*);
 }
 
@@ -362,7 +367,8 @@ fn announce(exec: *Exec, resolution: *AttackResolution) Exec.Error!void {
         resolution.pool = @intCast(index);
         resolution.stage = .armour;
         try exec.pushResolution(.{ .attack = resolution.* });
-        if (pool.armour > 0 and !pool.instant) {
+        // R-087: dice that went past it are still part of the Armour Roll to react to.
+        if ((pool.armour > 0 or pool.bypassed > 0) and !pool.instant) {
             try reactions.offer(exec, .{ .armour_roll = .{
                 .unit = target,
                 .attacker = resolution.spec.attacker,
@@ -380,6 +386,7 @@ fn rollArmourAndEvade(exec: *Exec, resolution: *AttackResolution) Exec.Error!voi
     const target = targetOf(spec, resolution.pool);
     const pool = &resolution.pools[resolution.pool];
     const player = reader.owner(target);
+    try returnDodged(exec, pool, targetKeywordsOf(&reader, spec.attacker, target).dodge);
     if (pool.armour > 0) {
         const saved = try rollPassing(exec, pool.armour, player, .{
             .purpose = .armour,
@@ -406,6 +413,16 @@ fn rollArmourAndEvade(exec: *Exec, resolution: *AttackResolution) Exec.Error!voi
         .target_number = target_number,
     });
     try emitPools(exec, .evade, 0, pool.*);
+}
+
+/// DODGE gained since Surge was resolved takes dice back into the Armour Pool (R-087).
+fn returnDodged(exec: *Exec, pool: *AttackResolution.Pool, dodge: u8) Exec.Error!void {
+    const returned = @min(dodge -| pool.dodge, pool.bypassed);
+    if (returned == 0) return;
+    pool.bypassed -= returned;
+    pool.damage -= returned;
+    pool.armour += returned;
+    try emitPools(exec, .surge, 0, pool.*);
 }
 
 fn offerDamage(exec: *Exec, resolution: *AttackResolution) Exec.Error!void {

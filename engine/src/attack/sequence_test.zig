@@ -517,3 +517,37 @@ test "dice past the limit of one roll are not rolled" {
     try game.resumeTop();
     try game.expectRolls(.hit, &.{sequence.hit_dice_count_max});
 }
+
+test "reductions take the Damage Marker down with the new Damage" {
+    var game: Game = undefined;
+    game.init();
+    defer game.deinit();
+    const marine = try game.unit(0, .marine, 1, .{ .x = 1000, .y = 1000 });
+    const roaches = try game.unit(1, .roach, 3, .{ .x = 1800, .y = 1000 });
+    game.change(roaches).damage = 3;
+    var spec = try game.shot(marine, roaches);
+    spec.hits = .{ .count = 1, .damage = 1 };
+    game.state.forced_dice = &.{1};
+    try sequence.start(&game.exec, spec);
+    try sequence.reducePendingDamage(&game.exec, 4);
+    try game.run();
+    try std.testing.expectEqual(0, game.removals.items[0].total_damage);
+    try std.testing.expectEqual(0, game.change(roaches).damage);
+}
+
+test "R-087 DODGE gained in the Armour Roll window takes moved dice back" {
+    var game: Game = undefined;
+    game.init();
+    defer game.deinit();
+    const marauder = try game.unit(0, .marauder, 1, .{ .x = 1000, .y = 1000 });
+    const roaches = try game.unit(1, .roach, 3, .{ .x = 1800, .y = 1000 });
+    // 3 hits, all surged past the Armour Roll.
+    game.state.forced_dice = &.{ 6, 6, 6, 6, 6, 6 };
+    try sequence.start(&game.exec, try game.shot(marauder, roaches));
+    try game.resumeTop();
+    game.change(roaches).effects = &.{.{ .source = .stimpack, .kind = .{ .dodge = 2 } }};
+    try game.run();
+    try game.expectRolls(.armour, &.{2});
+    // Both saved: the one die still moved deals 2.
+    try std.testing.expectEqual(2, game.removals.items[0].total_damage);
+}

@@ -51,7 +51,9 @@ pub const CasualtyResolution = struct {
 
 pub fn start(exec: *Exec, spec: CasualtySpec) Exec.Error!void {
     const unit = exec.view().findUnit(spec.unit).?;
-    if (spec.total_damage == 0 or !unit.onBattlefield()) return;
+    if (!unit.onBattlefield()) return;
+    // Reductions count against the carried Damage too (8.7.4 step 5).
+    if (spec.total_damage == 0) return setDamage(exec, spec.unit, 0);
     const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
     const plan = makePlan(&reader, spec);
     const order = try defaultOrder(exec.arena, &plan);
