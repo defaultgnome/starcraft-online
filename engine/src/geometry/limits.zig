@@ -1,5 +1,7 @@
 //! Named limits and rule distances of the geometry. Lengths are in 1/100 inch.
 
+/// Lengths printed in inches, as the engine counts them.
+pub const units_per_inch = 100;
 /// Hard limit: 163.84 inches. Keeps every product of the geometry in `i64`.
 pub const coordinate_abs_max: i32 = 1 << 14;
 /// Hard limit on terrain coordinates, checked at load: leaves room to grow a footprint by two
@@ -19,8 +21,9 @@ pub const terrain_stack_depth_max = 4;
 pub const base_radius_max: i32 = 250;
 /// Hard limit: the data's largest Unit has 18 Models.
 pub const unit_model_count_max = 32;
-/// Hard limit: Models on the battlefield.
-pub const board_model_count_max = 256;
+/// Hard limit: Models on the battlefield. `newGame` refuses armies that could pass it; two
+/// 2000 Mineral lists field at most about 400.
+pub const board_model_count_max = 512;
 /// Soft limit: waypoints a player draws in one move; more are refused.
 pub const waypoint_count_max = 8;
 /// Hard limit on a distance asked of a query.

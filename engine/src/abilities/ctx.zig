@@ -225,7 +225,7 @@ const Fixture = struct {
                 .{ .id = 1, .owner = 1, .profile = .marine, .deployed = false, .models = &.{} },
             },
         };
-        fixture.state = try @import("../game.zig").newGame(arena, setup, .current, 42);
+        fixture.state = try @import("../game.zig").handBuiltGame(arena, setup, .current, 42);
         fixture.exec = .{ .arena = arena, .state = &fixture.state };
     }
 
