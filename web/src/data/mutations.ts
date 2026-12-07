@@ -1,0 +1,109 @@
+import { useMutation, useQueryClient } from "@tanstack/solid-query";
+import type * as wire from "../gen/api";
+import { api, type Method } from "./client";
+import { keys } from "./keys";
+
+// Account forms show failures next to their fields, so their mutations are silent (no toast).
+
+export const useLogin = () => useSignIn<wire.LoginRequest>("/api/auth/login");
+export const useRegister = () => useSignIn<wire.RegisterRequest>("/api/auth/register");
+export const useConfirmReset = () => useSignIn<wire.ResetConfirm>("/api/auth/reset/confirm");
+
+export const useLogout = () => useSignOut(() => api<void>("POST", "/api/auth/logout"));
+export const useDeleteMe = () =>
+  useSignOut((body: wire.AccountDelete) => api<void>("DELETE", "/api/me", body));
+
+export const useUpdateMe = () =>
+  useMeWrite((body: wire.MeUpdate) => api<wire.Me>("PUT", "/api/me", body));
+export const useVerifyEmail = () =>
+  useMeWrite((body: wire.EmailToken) => api<wire.Me>("POST", "/api/auth/verify-email", body));
+export const useUnlinkDiscord = () => useMeWrite(() => api<wire.Me>("DELETE", "/api/me/discord"));
+
+export function useChangePassword() {
+  return useMutation(() => ({
+    mutationFn: (body: wire.PasswordChange) => api<void>("POST", "/api/me/password", body),
+    meta: { silent: true },
+  }));
+}
+
+export function useRequestReset() {
+  return useMutation(() => ({
+    mutationFn: (body: wire.ResetRequest) => api<void>("POST", "/api/auth/reset/request", body),
+    meta: { silent: true },
+  }));
+}
+
+export const useCreateList = () =>
+  useWrite(keys.lists, (body: wire.ListInput) => api<wire.ArmyList>("POST", "/api/lists", body));
+export const useUpdateList = () =>
+  useWrite(keys.lists, (list: { id: number; input: wire.ListInput }) =>
+    api<wire.ArmyList>("PUT", `/api/lists/${list.id}`, list.input),
+  );
+export const useDeleteList = () =>
+  useWrite(keys.lists, (id: number) => api<void>("DELETE", `/api/lists/${id}`));
+
+export function useValidateList() {
+  return useMutation(() => ({
+    mutationFn: (id: number) => api<wire.ListValidation>("POST", `/api/lists/${id}/validate`),
+  }));
+}
+
+export const useCreateTable = () =>
+  useWrite(keys.tables, (body: wire.TableCreate) => api<wire.Table>("POST", "/api/tables", body));
+export const useUpdateTable = () => useTableWrite<wire.TableCreate, wire.Table>("PUT", "");
+export const useJoinTable = () => useTableWrite<wire.TableJoin, wire.Table>("POST", "/join");
+export const useSetSeat = () => useTableWrite<wire.SeatUpdate, wire.Table>("PUT", "/seat");
+export const useLeaveTable = () => useTableWrite<undefined, void>("POST", "/leave");
+export const useStartTable = () => useTableWrite<undefined, wire.TableStarted>("POST", "/start");
+
+function useTableWrite<Body, Result>(method: Method, suffix: string) {
+  return useWrite(keys.tables, (table: { id: number; body: Body }) =>
+    api<Result>(method, `/api/tables/${table.id}${suffix}`, table.body),
+  );
+}
+
+/** A write that makes everything under `key` stale. */
+function useWrite<Variables, Result>(
+  key: readonly unknown[],
+  write: (variables: Variables) => Promise<Result>,
+) {
+  const client = useQueryClient();
+  return useMutation(() => ({
+    mutationFn: write,
+    onSuccess: () => client.invalidateQueries({ queryKey: key }),
+  }));
+}
+
+/** A write that answers with the new `Me`. */
+function useMeWrite<Variables>(write: (variables: Variables) => Promise<wire.Me>) {
+  const client = useQueryClient();
+  return useMutation(() => ({
+    mutationFn: write,
+    onSuccess: (me: wire.Me) => {
+      client.setQueryData(keys.me, me);
+    },
+  }));
+}
+
+function useSignIn<Body>(path: string) {
+  const client = useQueryClient();
+  return useMutation(() => ({
+    mutationFn: (body: Body) => api<wire.Me>("POST", path, body),
+    meta: { silent: true },
+    onSuccess: (me: wire.Me) => {
+      client.setQueryData(keys.me, me);
+    },
+  }));
+}
+
+/** Signing out forgets everything read as that user. */
+function useSignOut<Variables = void>(write: (variables: Variables) => Promise<void>) {
+  const client = useQueryClient();
+  return useMutation(() => ({
+    mutationFn: write,
+    onSuccess: () => {
+      client.setQueryData(keys.me, null);
+      client.removeQueries({ predicate: (query) => query.queryKey[0] !== keys.me[0] });
+    },
+  }));
+}
