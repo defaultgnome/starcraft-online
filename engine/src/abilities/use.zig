@@ -8,6 +8,8 @@ const command = @import("../command.zig");
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const availability = @import("availability.zig");
+const casualties = @import("../attack/casualties.zig");
+const costs = @import("costs.zig");
 const ctx_file = @import("ctx.zig");
 const notify = @import("notify.zig");
 const payment = @import("payment.zig");
@@ -40,10 +42,8 @@ pub fn useWith(
     const view = exec.view();
     const top = view.decisionTop() orelse return .no_decision_pending;
     const player = top.player();
-    // Nothing reads these yet: logged now, they could replay differently later.
-    if (used.option != 0 or used.path != null or used.discounts.len > 0) {
-        return .not_implemented;
-    }
+    // Nothing reads it yet: logged now, it could replay differently later.
+    if (used.path != null) return .not_implemented;
     const printed = switch (availability.of(view, player, used.unit, used.owner, used.ability)) {
         .refused => |refused| return refused,
         .printed => |printed| printed,
@@ -52,18 +52,46 @@ pub fn useWith(
     const written = lookup(used.ability);
     if (!written.implemented) return .ability_not_implemented;
     if (targetsRefusal(view, player, used.targets)) |refused| return refused;
+    if (used.option >= written.option_count) return .target_illegal;
     const used_card = switch (used.owner) {
         .card => |index| index,
         .unit => null,
     };
-    if (payment.check(view, player, printed.cost, used_card, used.payment)) |refused| {
+    var use = try useOf(exec.arena, player, used);
+    const reader: Reader = .{ .view = view, .arena = exec.arena };
+    const due = switch (costs.price(lookup, &reader, use, printed, used.payment, used.discounts)) {
+        .refused => |refused| return refused,
+        .due => |due| due,
+    };
+    if (payment.check(view, player, due.cost, used_card, used.payment)) |refused| {
         return refused;
     }
-    const use = try useOf(exec.arena, player, used);
-    const reader: Reader = .{ .view = view, .arena = exec.arena };
+    use.paid = due.paid;
     if (written.check.?(&reader, use)) |refused| return refused;
 
-    return payAndResolve(lookup, exec, use, use.acting_unit, used.payment);
+    const discounts = try exec.arena.dupe(command.Discount, used.discounts);
+    try useCards(lookup, exec, use, discounts);
+    return payAndResolve(lookup, exec, use, use.acting_unit, used.payment, discounts);
+}
+
+/// R-104: each card discount is the player's Reaction, and the card stays Ready.
+fn useCards(
+    comptime lookup: Lookup,
+    exec: *Exec,
+    use: abilities.Use,
+    discounts: []const command.Discount,
+) Exec.Error!void {
+    for (discounts) |discount| {
+        if (discount != .card) continue;
+        const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
+        try exec.emit(.{ .ability_used = .{
+            .owner = .{ .card = discount.card },
+            .player = use.player,
+            .ability = costs.discountAbility(lookup, &reader, use, discount.card),
+            .unit = use.acting_unit,
+            .targets = &.{},
+        } });
+    }
 }
 
 /// The command as ability code sees it. The command's slices live only for this step, and
@@ -98,6 +126,7 @@ pub fn payAndResolve(
     use: abilities.Use,
     unit: ?ids.UnitId,
     paid: []const CardIndex,
+    discounts: []const command.Discount,
 ) Exec.Error!?Rejection {
     switch (use.owner) {
         .card => |card| try payment.pay(exec, use.player, &.{card}),
@@ -111,6 +140,7 @@ pub fn payAndResolve(
         .unit = unit,
         .targets = use.targets,
     } });
+    try costs.spend(lookup, exec, use);
     var ctx: ctx_file.Ctx = .{
         .exec = exec,
         .reader = .{ .view = exec.view(), .arena = exec.arena },
@@ -130,7 +160,20 @@ pub fn payAndResolve(
     try written.resolve.?(&ctx, use);
     // No compile-time check sees `choose`: an ability that asked must be able to hear back.
     if (asked(&ctx)) std.debug.assert(written.resume_ != null or written.resume_input != null);
+    if (ctx.rejected == null) try consume(exec, discounts);
     return finish(&ctx);
+}
+
+/// R-105: after the ability, so that the Reactions the loss opens wait on top of whatever the
+/// ability asked or queued.
+fn consume(exec: *Exec, discounts: []const command.Discount) Exec.Error!void {
+    for (discounts) |discount| {
+        if (discount != .consume) continue;
+        const model = discount.consume;
+        // The ability may itself have removed Models.
+        if (model.model >= exec.view().findUnit(model.unit).?.models.len) continue;
+        try casualties.destroy(exec, model.unit, &.{model.model}, false);
+    }
 }
 
 /// The Ctx an ability's answer resumes it with.
@@ -241,7 +284,11 @@ pub fn targetsRefusal(
     for (targets) |target| {
         const named = switch (target) {
             // No written ability aims at one of these.
-            .card, .token, .edge => return .target_illegal,
+            .token, .edge => return .target_illegal,
+            .card => |index| {
+                if (index >= view.players[player].cards.len) return .target_illegal;
+                continue;
+            },
             .unit => |id| id,
             .model => |model| model.unit,
             .marker => |marker| {

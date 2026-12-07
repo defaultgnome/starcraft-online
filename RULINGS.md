@@ -296,3 +296,5 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   Reaction is used without being named, so a target that needs one is otherwise refused, as is a
   command naming one the Unit cannot use now. An attack that names none leaves the player free to
   react. (since v2026_12)
+- R-130: Do cost reductions apply to an ability a card prints? → No: only to an ability a Unit
+  prints. (since v2026_12)

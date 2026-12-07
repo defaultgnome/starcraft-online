@@ -180,19 +180,13 @@ test "a cost is paid with cards, the use is recorded, and once per Round" {
     try expectRefused(&table, .ability_used_up, again);
 }
 
-test "an option, path or discount no ability reads yet is refused" {
+test "a path no ability reads yet is refused" {
     var table: Table = undefined;
     try table.init();
     defer table.deinit();
     try table.turn(marines);
     var used = stim;
-    used.option = 1;
-    try expectRefused(&table, .not_implemented, used);
-    used = stim;
     used.path = .{ .to = .{ .x = 1000, .y = 1000 } };
-    try expectRefused(&table, .not_implemented, used);
-    used = stim;
-    used.discounts = &.{.{ .card = 1 }};
     try expectRefused(&table, .not_implemented, used);
 }
 
@@ -528,7 +522,7 @@ test "the option, path and resources paid are still there after a Choice" {
     sent.path = .{ .to = .{ .x = 500, .y = 600 } };
     var used = try use.useOf(table.exec.arena, 0, sent);
     used.paid = 2;
-    const refused = try use.payAndResolve(remembering, &table.exec, used, marines, &.{});
+    const refused = try use.payAndResolve(remembering, &table.exec, used, marines, &.{}, &.{});
     try std.testing.expectEqual(null, refused);
     try std.testing.expectEqual(null, try use.chooseWith(remembering, &table.exec, 0, 0));
     try std.testing.expectEqual(1, resumed_use.?.option);

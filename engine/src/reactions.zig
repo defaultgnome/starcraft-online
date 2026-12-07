@@ -10,6 +10,7 @@ const abilities = @import("abilities.zig");
 const command = @import("command.zig");
 const ids = @import("ids.zig");
 const availability = @import("abilities/availability.zig");
+const costs = @import("abilities/costs.zig");
 const owners = @import("abilities/owner.zig");
 const payment = @import("abilities/payment.zig");
 const use_file = @import("abilities/use.zig");
@@ -100,10 +101,7 @@ pub fn reactWith(
         .card => |index| index,
         .unit => null,
     };
-    if (payment.check(view, player, printed.cost, used_card, react.payment)) |refused| {
-        return refused;
-    }
-    const use: abilities.Use = .{
+    var use: abilities.Use = .{
         .player = player,
         .owner = owner,
         .ability = react.ability,
@@ -112,12 +110,21 @@ pub fn reactWith(
         .trigger = trigger,
     };
     const reader: Reader = .{ .view = view, .arena = exec.arena };
+    // A Reaction names no discount: only the reductions apply.
+    const due = switch (costs.price(lookup, &reader, use, printed, react.payment, &.{})) {
+        .refused => |refused| return refused,
+        .due => |due| due,
+    };
+    if (payment.check(view, player, due.cost, used_card, react.payment)) |refused| {
+        return refused;
+    }
+    use.paid = due.paid;
     if (written.check) |check| {
         if (check(&reader, use)) |refused| return refused;
     } else if (use.targets.len > 0) return .target_illegal;
 
     try exec.popDecision();
-    return use_file.payAndResolve(lookup, exec, use, react.unit, react.payment);
+    return use_file.payAndResolve(lookup, exec, use, react.unit, react.payment, &.{});
 }
 
 pub fn handleDecline(exec: *Exec, player: ids.PlayerId) Exec.Error!?Rejection {
