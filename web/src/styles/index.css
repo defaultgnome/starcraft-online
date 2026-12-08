@@ -24,6 +24,7 @@
   --color-tl: var(--tl);
   --color-td: var(--td);
   --color-ok: var(--ok);
+  --color-bad: var(--bad);
   --color-own: var(--own);
   --color-eq: var(--eq);
   --color-ce: var(--ce);
