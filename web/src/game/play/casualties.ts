@@ -15,9 +15,9 @@ export function casualtyMenu(
   const models = view.units.find((unit) => unit.id === decision.unit)?.models ?? [];
   const entries = models.map((model, index) => {
     const order = picked.indexOf(index);
-    const removed = order < 0 ? "" : ` (removed ${ordinals[order] ?? `${order + 1}th`})`;
+    const removed = order < 0 ? "" : ` (${ordinals[order] ?? `${order + 1}th`})`;
     return {
-      label: `Model ${index + 1}: ${model.damage} damage${removed}`,
+      label: `Model ${index + 1}${hurt(model.damage)}${removed}`,
       selected: order >= 0,
       choose: () => {
         const next = toggled(picked, index, decision.removable_max);
@@ -27,6 +27,11 @@ export function casualtyMenu(
   });
   const note = `Remove up to ${decision.removable_max}: ${picked.length} picked.`;
   return { rows: [entries], note };
+}
+
+// Short unless a Model is hurt: a full Unit must fit the strip without scrolling the default away.
+function hurt(damage: number): string {
+  return damage > 0 ? `, ${damage} damage` : "";
 }
 
 function toggled(picked: number[], model: number, max: number): number[] {

@@ -220,11 +220,11 @@ describe("casualties", () => {
       casualties: { player: 0, unit: 1, removable_max: 1, default: [1] },
     });
     expect(play.staged()).toEqual({ kind: "remove_casualties", models: [1] });
-    expect(labels()).toEqual(["Model 1: 0 damage", "Model 2: 0 damage (removed 1st)"]);
-    choose("Model 1: 0 damage");
+    expect(labels()).toEqual(["Model 1", "Model 2 (1st)"]);
+    choose("Model 1");
     expect(play.staged()).toEqual({ kind: "remove_casualties", models: [1] });
-    choose("Model 2: 0 damage (removed 1st)");
-    choose("Model 1: 0 damage");
+    choose("Model 2 (1st)");
+    choose("Model 1");
     expect(play.staged()).toEqual({ kind: "remove_casualties", models: [0] });
     dispose();
   });

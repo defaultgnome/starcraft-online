@@ -6,7 +6,7 @@ export function PickMenu(props: { menu: Menu | null }) {
   return (
     <Show when={props.menu}>
       {(menu) => (
-        <div class="flex min-w-0 flex-col gap-1.5">
+        <div class="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-1.5">
           <For each={menu().rows.filter((row) => row.length > 0)} keyed={false}>
             {(row) => (
               <div class="flex max-h-24 flex-wrap gap-2.5 overflow-y-auto p-0.5">
@@ -26,7 +26,7 @@ export function PickMenu(props: { menu: Menu | null }) {
               </div>
             )}
           </For>
-          <p class="tl text-xs empty:hidden">{menu().note}</p>
+          <p class="tl basis-full text-xs empty:hidden">{menu().note}</p>
         </div>
       )}
     </Show>
