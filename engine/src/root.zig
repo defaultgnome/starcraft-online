@@ -105,6 +105,7 @@ test {
     _ = @import("abilities/reader.zig");
     _ = @import("abilities/use.zig");
     _ = @import("abilities/notify_test.zig");
+    _ = @import("abilities/tokens_test.zig");
     _ = @import("compact.zig");
     _ = @import("query/Scratch.zig");
     _ = @import("query/eligibility.zig");
@@ -120,6 +121,7 @@ test {
     _ = @import("attack/casualties.zig");
     _ = @import("attack/keywords.zig");
     _ = @import("attack/sequence.zig");
+    _ = @import("attack/spotter_test.zig");
     _ = @import("attack/targeting.zig");
     _ = @import("content.zig");
     _ = @import("decision.zig");

@@ -18,6 +18,7 @@ const notify_file = @import("abilities/notify.zig");
 const player_file = @import("player.zig");
 const reactions = @import("reactions.zig");
 const tokens = @import("abilities/tokens.zig");
+const targeting = @import("attack/targeting.zig");
 const use_file = @import("abilities/use.zig");
 const Battlefield = @import("battlefield.zig").Battlefield;
 const Command = command_file.Command;
@@ -357,6 +358,71 @@ pub fn destroy(
     instant: bool,
 ) !void {
     try casualties.destroy(s.freshExec(), id, models, instant);
+}
+
+pub const CasualtySpec = casualties.CasualtySpec;
+
+/// Starts the removal of casualties a Unit's Damage calls for.
+pub fn startCasualties(s: *GameScenario, spec: CasualtySpec) !void {
+    try casualties.start(s.freshExec(), spec);
+}
+
+pub const Aim = targeting.Result;
+
+/// What the weapon may do to the target, from `spotter`'s Model if there is one.
+pub fn aim(
+    s: *GameScenario,
+    attacker: ids.UnitId,
+    weapon: u8,
+    target: ids.UnitId,
+    spotter: ?Event.ModelRef,
+) !Aim {
+    const reader_of = s.reader();
+    return targeting.aim(&reader_of, attacker, weapon, target, spotter);
+}
+
+/// Why the weapon may not be aimed at the target, or null.
+pub fn checkTarget(
+    s: *GameScenario,
+    attacker: ids.UnitId,
+    weapon: u8,
+    target: ids.UnitId,
+    spotter: ?Event.ModelRef,
+) !?Rejection {
+    const reader_of = s.reader();
+    return targeting.checkTarget(&reader_of, attacker, weapon, target, spotter);
+}
+
+/// What may be shot with the weapon, and the dice the Batch would roll.
+pub fn validTargets(s: *GameScenario, id: ids.UnitId, weapon: u8) ![]const targeting.TargetOption {
+    const reader_of = s.reader();
+    return targeting.validTargets(&reader_of, id, weapon);
+}
+
+pub const queued_triggers_max = reactions.queued_triggers_max;
+
+/// What `command` does with a scratch of the caller's: for a test that fails its allocations.
+pub fn commandUsing(
+    s: *GameScenario,
+    scratch: *std.heap.ArenaAllocator,
+    player: ids.PlayerId,
+    sent: Command,
+) !game.StepResult {
+    s.scratch.forget();
+    return game.step(s.arena.allocator(), scratch, &s.state, player, sent);
+}
+
+/// The State as it stands, to compare with `expectUnchanged` once something failed.
+pub fn snapshot(s: *const GameScenario) State {
+    return s.state;
+}
+
+pub fn expectUnchanged(s: *const GameScenario, before: State) !void {
+    try std.testing.expectEqualSlices(
+        u8,
+        std.mem.asBytes(&before),
+        std.mem.asBytes(&s.state),
+    );
 }
 
 /// A Ctx as the ability being resolved for `player` has one, over a fresh Exec.
