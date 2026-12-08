@@ -134,8 +134,8 @@ describe("errors", () => {
   const ok_item = ".footprint = .{}, .size = 1, .kind = .wall";
 
   it("accepts CRLF and free field order", () => {
-    const text =
-      '.{\r\n    .terrain = .{},\r\n    .height = 2,\r\n    .width = 1,\r\n    .name = "n",\r\n}\r\n';
+    const lines = [".{", "    .terrain = .{},", "    .height = 2,", "    .width = 1,"];
+    const text = `${[...lines, '    .name = "n",', "}"].join("\r\n")}\r\n`;
     expect(parseOk(text).map).toEqual({ name: "n", width: 1, height: 2, terrain: [] });
   });
 
