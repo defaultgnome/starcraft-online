@@ -2,7 +2,7 @@
 import type { Model, Point, Shading, Unit } from "../../gen/engine";
 import { toScreen, type Viewport } from "../../maps/page/viewport";
 import type { BoardPalette } from "./board-palette";
-import type { Arrival, MovePreview, RulerReading, Sight } from "./board-state";
+import type { DeployPick, MovePreview, RulerReading, Sight } from "./board-state";
 import { circlePath, label, linePath, radiusPx } from "./draw-shapes";
 import { inchLabel } from "./ruler";
 import { shadingCanvas } from "./shading-mask";
@@ -57,11 +57,11 @@ export function drawPreview(
   }
 }
 
-export function drawArrival(
+export function drawDeployPick(
   ctx: CanvasRenderingContext2D,
   camera: Viewport,
   palette: BoardPalette,
-  { edges, ghost: spot }: Arrival,
+  { edges, ghost: spot }: DeployPick,
 ): void {
   ctx.strokeStyle = palette.ok;
   ctx.lineWidth = edge_px;

@@ -30,11 +30,11 @@ export function createEntryPick(options: EntryPickOptions) {
   return {
     start(unit: number) {
       picked = unit;
-      options.board.setArrival({ edges: edges(), ghost: null });
+      options.board.setDeployPick({ edges: edges(), ghost: null });
     },
     drop() {
       picked = null;
-      options.board.setArrival(null);
+      options.board.setDeployPick(null);
     },
     /** A tap on empty board says where the Leading Model goes, when a Deploy is being picked. */
     tapEnd(world: Point): boolean {
@@ -44,7 +44,7 @@ export function createEntryPick(options: EntryPickOptions) {
       const radius = radiusOf(picked);
       const from = radius === null ? null : deployFrom(stretches, radius, to);
       const ghost = from === null || radius === null ? null : { at: to, from, radius };
-      options.board.setArrival({ edges: stretches, ghost });
+      options.board.setDeployPick({ edges: stretches, ghost });
       options.stage({ kind: "deploy", unit: picked, leader: 0, from, to });
       return true;
     },

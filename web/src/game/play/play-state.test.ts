@@ -16,7 +16,7 @@ function setup(first: GameView, seat: number | null = 0) {
     select: vi.fn(),
     setReach: vi.fn(),
     setDraft: vi.fn(),
-    setArrival: vi.fn(),
+    setDeployPick: vi.fn(),
   };
   const sent: Command[] = [];
   const state = { connected: true, open: true };
@@ -82,7 +82,7 @@ describe("createPlay", () => {
           selected: () => null,
           setReach: vi.fn(),
           setDraft: vi.fn(),
-          setArrival: vi.fn(),
+          setDeployPick: vi.fn(),
         } as unknown as BoardModel,
       });
       return { play, publish, dispose };

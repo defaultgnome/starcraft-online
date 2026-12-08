@@ -57,7 +57,7 @@ export interface BoardOptions {
 }
 
 /** A Deploy being picked: where it may come over, and the spot it goes to. */
-export interface Arrival {
+export interface DeployPick {
   edges: Segment[];
   ghost: { at: Point; from: Point; radius: number } | null;
 }
@@ -94,7 +94,7 @@ export function createBoard(options: BoardOptions) {
     name: options.name,
     tools: tools(),
     selected: picks.selected(),
-    arrival: picks.arrival(),
+    deployPick: picks.deployPick(),
     sight_target: picks.sightTarget(),
     shading: queries.shading(),
     preview: queries.preview(),
@@ -121,7 +121,7 @@ function createPicks(options: BoardOptions) {
   const [reach_raw, setReach] = createSignal<Reach | null>(null);
   const [draft_raw, setDraft] = createSignal<Move | null>(null);
   const [target_raw, setSightTarget] = createSignal<number | null>(null);
-  const [arrival, setArrival] = createSignal<Arrival | null>(null);
+  const [deployPick, setDeployPick] = createSignal<DeployPick | null>(null);
   createEffect(
     () => tools().line_of_sight,
     () => void setSightTarget(null),
@@ -143,8 +143,8 @@ function createPicks(options: BoardOptions) {
     }),
     /** The selected Unit when it is on the board. */
     observer: createMemo(() => unitId(selected_raw())),
-    arrival,
-    setArrival: (next: Arrival | null) => void setArrival(next),
+    deployPick,
+    setDeployPick: (next: DeployPick | null) => void setDeployPick(next),
     select: (id: number | null) => {
       select(id);
       setSightTarget(null);

@@ -1,8 +1,7 @@
 // Where a Deploy comes in: the player's own Entry Edges and the spot just outside them.
 import type { ContentData } from "../../gen/data";
 import type { GameView, Point, Segment } from "../../gen/engine";
-
-const units_per_inch = 100;
+import { units_per_inch } from "../../maps/limits";
 
 /** The seat's Entry Edge stretches, as the engine's `entryStretch` lays them. */
 export function ownEntryStretches(view: GameView, content: ContentData, seat: number): Segment[] {

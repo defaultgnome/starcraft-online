@@ -62,7 +62,7 @@ function setup(options: Setup = {}) {
       select: vi.fn((unit: number | null) => void setSelected(unit)),
       observer: () => null,
       setReach: vi.fn(),
-      setArrival: vi.fn(),
+      setDeployPick: vi.fn(),
       setDraft: vi.fn((move: Move | null) => void setDraft(move)),
       preview: () => {
         const move = draft();
@@ -269,16 +269,16 @@ describe("Deploy", () => {
     act(() => play.cycle(1));
     expect(board.selected()).toBe(4);
     expect(play.action()).toBe("deploy");
-    expect(board.setArrival).toHaveBeenLastCalledWith({ edges: [edge], ghost: null });
+    expect(board.setDeployPick).toHaveBeenLastCalledWith({ edges: [edge], ghost: null });
     act(() => play.tap(null, to));
     expect(play.staged()).toEqual({ kind: "deploy", unit: 4, leader: 0, from, to });
     const ghost = { at: to, from, radius: 63 };
-    expect(board.setArrival).toHaveBeenLastCalledWith({ edges: [edge], ghost });
+    expect(board.setDeployPick).toHaveBeenLastCalledWith({ edges: [edge], ghost });
     expect(play.preview().lines).toEqual(["The engine checks the Deploy on Confirm."]);
     act(play.confirm);
     expect(sent).toMatchObject([{ deploy: { unit: 4, from, to } }]);
     act(play.cancel);
-    expect(board.setArrival).toHaveBeenLastCalledWith(null);
+    expect(board.setDeployPick).toHaveBeenLastCalledWith(null);
     dispose();
   });
 
