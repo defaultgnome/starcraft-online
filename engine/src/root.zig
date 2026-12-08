@@ -1,5 +1,6 @@
 //! The rules engine: pure Zig, no I/O, caller-provided allocator (ARCHITECTURE §6).
 
+const builtin = @import("builtin");
 const game = @import("game.zig");
 const ids = @import("ids.zig");
 
@@ -75,6 +76,8 @@ pub const Ctx = @import("abilities/ctx.zig").Ctx;
 pub const Setup = @import("setup.zig").Setup;
 pub const State = @import("state.zig").State;
 pub const Exec = @import("exec.zig").Exec;
+/// Tests only: a game set up by hand (`GameScenario.zig`).
+pub const GameScenario = if (builtin.is_test) @import("GameScenario.zig") else void;
 pub const stack = @import("decision_stack.zig");
 pub const Model = @import("unit.zig").Model;
 pub const Unit = @import("unit.zig").Unit;
@@ -131,6 +134,7 @@ test {
     _ = @import("flow/scoring.zig");
     _ = @import("flow/timeout.zig");
     _ = @import("game.zig");
+    _ = @import("GameScenario.zig");
     _ = @import("game_view.zig");
     _ = @import("geometry.zig");
     _ = @import("lists.zig");

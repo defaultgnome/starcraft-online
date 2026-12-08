@@ -2,7 +2,7 @@
 
 const std = @import("std");
 const engine = @import("engine");
-const GameScenario = @import("../game_scenario.zig").GameScenario;
+const GameScenario = engine.GameScenario;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const tokens = engine.tokens;
