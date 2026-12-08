@@ -148,11 +148,11 @@ Pure Zig, no I/O, caller-provided allocator.
 
 - One function per ability in `engine/src/abilities/<faction>/<content>.zig`, registered under an `AbilityId` enum, so a missing implementation is a compile error.
 - Ability code never gets `*Game`, only a `Ctx`:
-  - **Reads** are free (`self()`, `target()`, `within()`, `visible()`, `onCreep()`). These are the same `query.*` functions the browser uses.
-  - **Changes** go only through event-emitting building blocks (`modify()`, `applyStatus()`, `addDice()`, `pushDecision()`, `placeTemplate()`). They are **append-only**: never change what one means; add `addDice_v2` instead.
+  - **Reads** are free, through the `Reader` on the `Ctx` (`unit()`, `owner()`, `unitWithin()`, `unitVisible()`, `onCreep()` and so on). These are the same `query.*` functions the browser uses.
+  - **Changes** go only through event-emitting `Ctx` methods (`addEffect`, `addStatus`, `addAttackDice`, `place`, `summon`, `choose`, and the rest in `engine/src/abilities/ctx.zig`). They are **append-only**: never change what one means; add a new method instead.
 - **Ability file rule:** ability files cannot reach `Exec`. There is one refusal channel, `ctx.refuse`. Targeting checks that several abilities share live in `abilities/aim.zig`. An ability that asks a player something needs a continuation (what to do with the answer).
-- Ability kinds: `Passive` (listens to triggers), `Reaction` (window + cost + `eligible` + `resolve`), `Action`.
-- The exact shape of `Ctx` is decided when engine work starts. The product lead's weirdest cards (Concussive Shells, Admiral of the Infested, Coordinated Strike) are its stress tests.
+- Ability kinds (`Ability.Kind`): `.active` (`check` + `resolve`), `.passive` (`answer` and `on`, listening to triggers) and `.reaction` (`triggers` + `eligible` + `resolve`). An ability not written yet is `Ability.todo(kind)`, which is refused when used and never offered; `Ability.sizedBy` makes one `todo` until the data gives its tokens a size (#22).
+- The shape of `Ctx` is in `engine/src/abilities/ctx.zig`. The product lead's weirdest cards (Concussive Shells, Admiral of the Infested, Coordinated Strike) are its stress tests.
 
 ### 6.4 API shape
 
@@ -168,7 +168,7 @@ lists.validate(list, rules_version, table_settings)
 ```
 
 - `step` runs only on the server. The browser sends commands and gets events with concrete results (dice, removed models, final positions).
-- **Who acts next is a stack of pending decisions:** `activation`, `reaction_window`, `choice` (carries the engine's `default`), `draft_pick`. The top names the acting player; only their commands are legal. A `reaction_window` is pushed only if some reaction passes `eligible()` and is affordable. Abilities push with `ctx.pushDecision()`.
+- **Who acts next is a stack of pending decisions:** `activation`, `reaction_window`, `choice` (carries the engine's `default`), `draft_pick`. The top names the acting player; only their commands are legal. A `reaction_window` is pushed only if some reaction passes `eligible()` and is affordable. Abilities push with `ctx.choose()` (or `ctx.askInput()`).
 - Previews run in the browser; nothing reaches the engine before Confirm, so the engine has no tentative state.
 - **Events are small and concrete** (`model_moved`, `dice_rolled{results}`, `wound_applied`, `model_removed`, `decision_pushed`, …) and **append-only**: new kinds or new fields with defaults; never rename, remove or change meaning (`wound_applied_v2`). Replays play with the current wasm `apply`.
 - The server sends `hash(view)` with each command's events. On a mismatch the browser re-fetches its view and logs a desync bug.

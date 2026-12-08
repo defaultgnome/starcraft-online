@@ -10,6 +10,6 @@ Each unit or card ability is a Zig function registered under an `AbilityId` enum
 
 ## Consequences
 
-- `Ctx` change methods are append-only: never change what one means, add `addDice_v2` instead. This keeps old replays and the per-player `view()` ([ADR-0012](0012-hidden-info-per-player-view.md)) sound.
+- `Ctx` change methods are append-only: never change what one means, add a new method instead. This keeps old replays and the per-player `view()` ([ADR-0012](0012-hidden-info-per-player-view.md)) sound.
 - Errata to an ability = a `ctx.before(.vX)` branch inside its function ([ADR-0003](0003-one-rules-version-one-binary.md)).
 - The exact `Ctx` shape is deferred; the product lead's weirdest cards (PRODUCT B2) are its stress test.
