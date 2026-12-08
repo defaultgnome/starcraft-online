@@ -23,8 +23,7 @@ const pool = 0;
 const overlord = 1;
 
 fn radiusOf(profile: data.UnitProfileId) i32 {
-    const millimetres = data.units[@backingInt(profile)].base_diameter_mm;
-    return engine.geometry.baseRadiusFromMillimetres(millimetres);
+    return engine.base_size.fixtureRadius(profile);
 }
 
 /// Player 0 on Red holding the two cards.

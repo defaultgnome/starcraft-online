@@ -120,7 +120,7 @@ test "queries refuse a view the geometry would assert on" {
     );
     try expectRefused("\"x\":700,", "\"x\":-2147483648,", "That is outside the battlefield.");
     try expectRefused("\"radius\":63", "\"radius\":0", "A Base size is not valid.");
-    try expectRefused("\"radius\":63", "\"radius\":251", "A Base size is not valid.");
+    try expectRefused("\"radius\":63", "\"radius\":301", "A Base size is not valid.");
     try expectRefused(
         "560,\"y\":1000},\"base\":{\"circle\":{\"radius\":63",
         "560,\"y\":1000},\"base\":{\"circle\":{\"radius\":49",

@@ -303,7 +303,7 @@
       "hit_points": 5,
       "shield": null,
       "size": 2,
-      "base_diameter_mm": 32,
+      "base_diameter_mm": 50,
       "composition": [
         {
           "models": 2,
@@ -669,7 +669,7 @@
       "hit_points": 8,
       "shield": null,
       "size": 2,
-      "base_diameter_mm": 32,
+      "base_diameter_mm": 40,
       "composition": [
         {
           "models": 1,
@@ -988,7 +988,7 @@
       "hit_points": 10,
       "shield": null,
       "size": 3,
-      "base_diameter_mm": 50,
+      "base_diameter_mm": 80,
       "composition": [
         {
           "models": 1,
@@ -1284,7 +1284,7 @@
       "hit_points": 14,
       "shield": null,
       "size": 2,
-      "base_diameter_mm": 32,
+      "base_diameter_mm": 150,
       "composition": [
         {
           "models": 1,
@@ -1540,7 +1540,7 @@
       "hit_points": 8,
       "shield": null,
       "size": 2,
-      "base_diameter_mm": 32,
+      "base_diameter_mm": 40,
       "composition": [
         {
           "models": 1,
@@ -1698,7 +1698,7 @@
       "hit_points": 8,
       "shield": null,
       "size": 2,
-      "base_diameter_mm": 32,
+      "base_diameter_mm": 40,
       "composition": [
         {
           "models": 1,
@@ -1857,7 +1857,7 @@
       "hit_points": 5,
       "shield": null,
       "size": 2,
-      "base_diameter_mm": 32,
+      "base_diameter_mm": 50,
       "composition": [
         {
           "models": 2,
@@ -2165,7 +2165,7 @@
       "hit_points": 1,
       "shield": null,
       "size": 1,
-      "base_diameter_mm": 25,
+      "base_diameter_mm": 32,
       "composition": [
         {
           "models": 12,
@@ -2367,7 +2367,7 @@
       "hit_points": 1,
       "shield": null,
       "size": 1,
-      "base_diameter_mm": 25,
+      "base_diameter_mm": 32,
       "composition": [
         {
           "models": 12,
@@ -2591,7 +2591,7 @@
       "hit_points": 1,
       "shield": null,
       "size": 1,
-      "base_diameter_mm": 25,
+      "base_diameter_mm": 32,
       "composition": [
         {
           "models": 18,
@@ -2720,7 +2720,7 @@
       "hit_points": 2,
       "shield": null,
       "size": 1,
-      "base_diameter_mm": 25,
+      "base_diameter_mm": 32,
       "composition": [
         {
           "models": 6,
@@ -2846,7 +2846,7 @@
       "hit_points": 4,
       "shield": null,
       "size": 2,
-      "base_diameter_mm": 32,
+      "base_diameter_mm": 50,
       "composition": [
         {
           "models": 3,
@@ -3274,7 +3274,7 @@
       "hit_points": 4,
       "shield": null,
       "size": 2,
-      "base_diameter_mm": 32,
+      "base_diameter_mm": 50,
       "composition": [
         {
           "models": 3,
@@ -3698,7 +3698,7 @@
       "hit_points": 9,
       "shield": null,
       "size": 3,
-      "base_diameter_mm": 50,
+      "base_diameter_mm": 80,
       "composition": [
         {
           "models": 1,
@@ -3896,7 +3896,7 @@
       "hit_points": 9,
       "shield": null,
       "size": 2,
-      "base_diameter_mm": 32,
+      "base_diameter_mm": 40,
       "composition": [
         {
           "models": 1,
@@ -4037,7 +4037,7 @@
       "hit_points": 9,
       "shield": null,
       "size": 3,
-      "base_diameter_mm": 50,
+      "base_diameter_mm": 80,
       "composition": [
         {
           "models": 1,
@@ -4230,7 +4230,7 @@
       "hit_points": 10,
       "shield": null,
       "size": 3,
-      "base_diameter_mm": 50,
+      "base_diameter_mm": 100,
       "composition": [
         {
           "models": 1,
@@ -4405,7 +4405,7 @@
       "hit_points": 8,
       "shield": null,
       "size": 2,
-      "base_diameter_mm": 32,
+      "base_diameter_mm": 40,
       "composition": [
         {
           "models": 1,
@@ -4589,7 +4589,7 @@
       "hit_points": 1,
       "shield": null,
       "size": 1,
-      "base_diameter_mm": 25,
+      "base_diameter_mm": 32,
       "composition": [
         {
           "models": 18,
@@ -4718,7 +4718,7 @@
       "hit_points": 10,
       "shield": null,
       "size": 3,
-      "base_diameter_mm": 50,
+      "base_diameter_mm": 100,
       "composition": [
         {
           "models": 1,
@@ -4851,7 +4851,7 @@
       "hit_points": 4,
       "shield": 3,
       "size": 2,
-      "base_diameter_mm": 32,
+      "base_diameter_mm": 40,
       "composition": [
         {
           "models": 3,
@@ -5021,7 +5021,7 @@
       "hit_points": 4,
       "shield": 3,
       "size": 2,
-      "base_diameter_mm": 32,
+      "base_diameter_mm": 40,
       "composition": [
         {
           "models": 3,
@@ -5152,7 +5152,7 @@
       "hit_points": 6,
       "shield": 3,
       "size": 3,
-      "base_diameter_mm": 50,
+      "base_diameter_mm": 80,
       "composition": [
         {
           "models": 1,
@@ -5302,7 +5302,7 @@
       "hit_points": 4,
       "shield": 2,
       "size": 1,
-      "base_diameter_mm": 25,
+      "base_diameter_mm": 50,
       "composition": [
         {
           "models": 2,
@@ -5465,7 +5465,7 @@
       "hit_points": 3,
       "shield": 2,
       "size": 2,
-      "base_diameter_mm": 32,
+      "base_diameter_mm": 40,
       "composition": [
         {
           "models": 4,
@@ -5655,7 +5655,7 @@
       "hit_points": 8,
       "shield": 4,
       "size": 2,
-      "base_diameter_mm": 32,
+      "base_diameter_mm": 40,
       "composition": [
         {
           "models": 1,
@@ -5791,7 +5791,7 @@
       "hit_points": 8,
       "shield": 6,
       "size": 3,
-      "base_diameter_mm": 50,
+      "base_diameter_mm": 100,
       "composition": [
         {
           "models": 1,
@@ -6086,7 +6086,7 @@
       "hit_points": 5,
       "shield": 3,
       "size": 2,
-      "base_diameter_mm": 32,
+      "base_diameter_mm": 40,
       "composition": [
         {
           "models": 1,
@@ -6234,7 +6234,7 @@
       "hit_points": 3,
       "shield": 2,
       "size": 2,
-      "base_diameter_mm": 32,
+      "base_diameter_mm": 40,
       "composition": [
         {
           "models": 4,
@@ -6356,7 +6356,7 @@
       "hit_points": 6,
       "shield": 3,
       "size": 2,
-      "base_diameter_mm": 32,
+      "base_diameter_mm": 40,
       "composition": [
         {
           "models": 1,
@@ -6507,7 +6507,7 @@
       "hit_points": 3,
       "shield": 3,
       "size": 2,
-      "base_diameter_mm": 32,
+      "base_diameter_mm": 40,
       "composition": [
         {
           "models": 2,
@@ -6668,7 +6668,7 @@
       "hit_points": 3,
       "shield": 3,
       "size": 2,
-      "base_diameter_mm": 32,
+      "base_diameter_mm": 40,
       "composition": [
         {
           "models": 2,

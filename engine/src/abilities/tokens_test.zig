@@ -185,10 +185,13 @@ test "Line of Sight is needed only where the text says (rules 10.1)" {
     try expectEqual(null, tokens.placeable(&reader, spot(1000, 1500), rule));
 }
 
-test "no token size is known yet" {
-    for (std.enums.values(engine.Token.Kind)) |kind| {
-        try expectEqual(null, tokens.radius(kind));
-    }
+test "the data sizes the tokens it knows, half the diameter" {
+    try expectEqual(55, tokens.radius(.creep_tumor));
+    try expectEqual(79, tokens.radius(.shade));
+    try expectEqual(157, tokens.radius(.force_field));
+    try expectEqual(157, tokens.radius(.psionic_storm));
+    try expectEqual(null, tokens.radius(.force_wall));
+    try expectEqual(null, tokens.radius(.faction_indicator));
 }
 
 test "a token is moved once as an event; one that is gone is left alone" {

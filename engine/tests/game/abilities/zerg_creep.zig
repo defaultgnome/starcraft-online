@@ -316,40 +316,6 @@ test "R-148 Living Glob of Tissue: only the card holder's Creep Tumors get it" {
     try expect(!placed[1].displacement);
 }
 
-test "Spawn Creep Tumor, Creep Spread and Excrete Creep wait for the token's size" {
-    var s = GameScenario.init(open_ground);
-    defer s.deinit();
-    const queen = try s.put(0, .queen, .{ .at = &.{at(1000, 1000)} });
-    const spot: []const engine.Target = &.{.{ .point = at(1113, 1000) }};
-    try beginTurn(&s, .movement);
-    const own: engine.AbilityOwner = .{ .unit = queen };
-    const spawned = try s.use(.{
-        .unit = queen,
-        .owner = own,
-        .ability = .spawn_creep_tumor,
-        .targets = spot,
-        .payment = &.{swarm},
-    });
-    try expectEqual(.ability_not_implemented, spawned.rejected);
-    const card: engine.AbilityOwner = .{ .card = hatchery };
-    const spread = try s.use(.{
-        .unit = queen,
-        .owner = card,
-        .ability = .creep_spread,
-        .targets = spot,
-    });
-    try expectEqual(.ability_not_implemented, spread.rejected);
-    try beginTurn(&s, .assault);
-    const sac: engine.AbilityOwner = .{ .card = overlord };
-    const excreted = try s.use(.{
-        .unit = queen,
-        .owner = sac,
-        .ability = .excrete_creep,
-        .targets = spot,
-    });
-    try expectEqual(.ability_not_implemented, excreted.rejected);
-}
-
 fn lurkingEvade(s: *GameScenario, defender: engine.UnitId, attacker: engine.UnitId) struct {
     granted: bool,
     modifier: i16,

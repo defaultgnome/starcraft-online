@@ -445,20 +445,11 @@ test "the registry lists no ability that waits on a token size" {
     var waiting: usize = 0;
     inline for (std.enums.values(data.AbilityId)) |id| {
         if (comptime writtenImplementation(@tagName(id)) != null) {
-            waiting += 1;
-            try std.testing.expect(!ability(id).implemented);
+            const unsized = !ability(id).implemented;
+            if (unsized) waiting += 1;
         }
     }
     try std.testing.expect(waiting > 0);
-}
-
-test "no kind of token has a size in the data yet" {
-    // When a radius lands in the data, the abilities of that kind become written for real: delete
-    // this test (or the kinds it still lacks), drop `sizeTokensForTest` from their tests and test
-    // the radii themselves.
-    for (std.enums.values(Token.Kind)) |kind| {
-        try std.testing.expectEqual(null, tokens.dataRadius(kind));
-    }
 }
 
 fn ignoreCheck(_: *const Reader, _: Use) ?Rejection {

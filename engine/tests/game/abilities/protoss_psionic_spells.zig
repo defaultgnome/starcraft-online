@@ -106,20 +106,6 @@ fn tokensOf(s: *const GameScenario) []const engine.Token {
     return s.view().tokens;
 }
 
-test "Force Field: refused while the data gives the token no size" {
-    var s = GameScenario.init(open_ground);
-    defer s.deinit();
-    const sentry = try s.put(0, .sentry, .{ .at = &.{at(1000, 1000)} });
-    try s.deal(0, &.{templar_caste});
-    try s.activation(.movement, 0);
-    const used = try aimed(&s, .{
-        .unit = sentry,
-        .ability = .force_field,
-        .payment = &.{0},
-    }, &.{at(1500, 1000)});
-    try expectEqual(.ability_not_implemented, (try s.use(used)).rejected);
-}
-
 test "Force Field: one token Within 8\" in an unoccupied space" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
