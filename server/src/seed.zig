@@ -86,7 +86,7 @@ pub fn run(app: *App) !void {
     var arena = std.heap.ArenaAllocator.init(app.gpa);
     defer arena.deinit();
     const now_s: u32 = @intCast(std.Io.Clock.real.now(app.io).toSeconds());
-    fill(&app.store, arena.allocator(), app.io, now_s) catch |err| {
+    fill(&app.store, &app.hasher, arena.allocator(), app.io, now_s) catch |err| {
         if (err == error.DatabaseNotEmpty) log.warn("the database already has users", .{});
         return err;
     };
@@ -94,7 +94,7 @@ pub fn run(app: *App) !void {
 }
 
 /// Refuses a database that already has users.
-fn fill(store: *Store, arena: Allocator, io: std.Io, now_s: u32) !void {
+fn fill(store: *Store, hasher: *password.Hasher, arena: Allocator, io: std.Io, now_s: u32) !void {
     if (try users.hasUsers(store)) return error.DatabaseNotEmpty;
     const joined_at_s: u32 = now_s - @as(u32, matches.len + 1) * day_s;
     var ids: [players.len]api.UserId = undefined;
@@ -102,7 +102,7 @@ fn fill(store: *Store, arena: Allocator, io: std.Io, now_s: u32) !void {
         id.* = try users.insert(store, .{
             .username = player.username,
             .email = player.email,
-            .password_hash = try password.hash(arena, io, dev_password),
+            .password_hash = try hasher.hash(arena, dev_password),
         }, joined_at_s);
         for (army_lists) |list| {
             std.debug.assert(validate.check(list) == null);
@@ -166,7 +166,8 @@ test "a seeded database has users, lists, games and refuses a second seed" {
     const arena = arena_state.allocator();
     var store = try Store.open(std.testing.io, ":memory:");
     defer store.close();
-    try fill(&store, arena, std.testing.io, 2_000_000_000);
+    var hasher: password.Hasher = .init(std.testing.io);
+    try fill(&store, &hasher, arena, std.testing.io, 2_000_000_000);
 
     const board = try history.leaderboard(&store, arena);
     try std.testing.expectEqual(@as(usize, players.len), board.len);
@@ -183,6 +184,6 @@ test "a seeded database has users, lists, games and refuses a second seed" {
     try std.testing.expect(page.entries.len > 0);
     try std.testing.expectError(
         error.DatabaseNotEmpty,
-        fill(&store, arena, std.testing.io, 2_000_000_000),
+        fill(&store, &hasher, arena, std.testing.io, 2_000_000_000),
     );
 }

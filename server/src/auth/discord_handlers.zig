@@ -57,7 +57,14 @@ pub fn discordCallback(app: *App, ex: *Exchange) anyerror!void {
         return redirectFailure(ex, signed_in, .rate_limited);
     }
     const redirect_uri = try redirectUri(app, ex.arena);
-    const identity = discord.identify(ex.arena, app.io, config, redirect_uri, code) catch |err| {
+    const identity = discord.identify(
+        &app.discord_gate,
+        ex.arena,
+        app.io,
+        config,
+        redirect_uri,
+        code,
+    ) catch |err| {
         log.warn("Discord exchange failed: {t}", .{err});
         return redirectFailure(ex, signed_in, .unavailable);
     };

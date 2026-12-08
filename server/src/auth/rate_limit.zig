@@ -163,9 +163,22 @@ fn prefix64(buffer: []u8, address: []const u8) ?[]const u8 {
     if (tail_at == null and count != groups.len) return null;
     if (count + tail_count > groups.len) return null;
     for (tail[0..tail_count], 0..) |group, index| groups[groups.len - tail_count + index] = group;
+    if (mappedIpv4(&groups)) |v4| {
+        return std.fmt.bufPrint(buffer, "{d}.{d}.{d}.{d}", .{ v4[0], v4[1], v4[2], v4[3] }) catch
+            null;
+    }
     return std.fmt.bufPrint(buffer, "{x}:{x}:{x}:{x}", .{
         groups[0], groups[1], groups[2], groups[3],
     }) catch null;
+}
+
+/// "::ffff:a.b.c.d" in hex groups: a client on IPv4, whatever the text form.
+fn mappedIpv4(groups: *const [8]u16) ?[4]u8 {
+    for (groups[0..5]) |group| if (group != 0) return null;
+    if (groups[5] != 0xffff) return null;
+    const high: [2]u8 = @bitCast(std.mem.nativeToBig(u16, groups[6]));
+    const low: [2]u8 = @bitCast(std.mem.nativeToBig(u16, groups[7]));
+    return high ++ low;
 }
 
 test "an IPv6 address counts by its /64" {
@@ -179,6 +192,14 @@ test "an IPv6 address counts by its /64" {
     const same_a = hashKey(.login, "2001:db8:1:2::1");
     try std.testing.expectEqual(same_a, hashKey(.login, "2001:db8:1:2::9"));
     try std.testing.expect(same_a != hashKey(.login, "2001:db8:1:3::1"));
+}
+
+test "an IPv4-mapped IPv6 address counts as its IPv4 address, not as one /64" {
+    // std prints these dotted, but a proxy may write the hex form.
+    const first = hashKey(.login, "::ffff:102:304");
+    try std.testing.expect(first != hashKey(.login, "::ffff:506:708"));
+    try std.testing.expectEqual(hashKey(.login, "1.2.3.4"), first);
+    try std.testing.expect(hashKey(.login, "::ffff:1.2.3.4") != hashKey(.login, "::ffff:5.6.7.8"));
 }
 
 test "a key gets ten attempts per window" {
