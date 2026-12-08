@@ -110,6 +110,7 @@ test {
     _ = @import("attack/targeting.zig");
     _ = @import("content.zig");
     _ = @import("decision.zig");
+    _ = @import("decision_stack.zig");
     _ = @import("dice.zig");
     _ = @import("exec.zig");
     _ = @import("flow/activation.zig");
