@@ -38,7 +38,7 @@ pub fn batchWith(
         .refused => |why| return why,
         .aimed => |aim| aim,
     };
-    const carried = targeting.loadoutOf(&reader, attack.unit);
+    const carried = reader.loadout(attack.unit);
     if (targeting.isTemplate(&carried.weapons[attack.weapon])) return .template_not_supported;
     const weapon = carried.weapons[attack.weapon].weapon.name;
     var spec = specOf(attack, weapon, aim);
@@ -102,7 +102,7 @@ pub fn @"resume"(exec: *Exec, resolution: *RangedAttackResolution) Exec.Error!vo
 fn hasTarget(exec: *Exec, id: ids.UnitId) Exec.Error!bool {
     if (!exec.view().findUnit(id).?.onBattlefield()) return false;
     const reader = exec.reader();
-    const count = targeting.loadoutOf(&reader, id).count;
+    const count = reader.loadout(id).count;
     for (0..count) |weapon| {
         const found = try targeting.validTargets(&reader, id, @intCast(weapon));
         if (found.len > 0) return true;

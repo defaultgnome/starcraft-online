@@ -13,7 +13,7 @@ const Arrival = abilities.Arrival;
 const Ctx = @import("../ctx.zig").Ctx;
 const Exec = @import("../../exec.zig").Exec;
 const Permit = abilities.Permit;
-const Question = @import("../../rules/characteristics.zig").Question;
+const Question = @import("../../rules/question.zig").Question;
 const Reader = reader_file.Reader;
 const Rejection = @import("../../rejection.zig").Rejection;
 

@@ -11,7 +11,7 @@ const hits_file = @import("hits.zig");
 const reactions = @import("../reactions.zig");
 const abilities = @import("../abilities.zig");
 const attack_hooks = @import("attack_hooks.zig");
-const characteristics = @import("../rules/characteristics.zig");
+const questions = @import("../rules/question.zig");
 const evade = @import("../attack/evade.zig");
 const Ctx = @import("ctx.zig").Ctx;
 const Reader = @import("reader.zig").Reader;
@@ -318,7 +318,7 @@ fn againstZerglings(id: data.AbilityId) abilities.Ability {
 fn answerAgainstZerglings(
     _: *const Reader,
     _: abilities.Holder,
-    question: *characteristics.Question,
+    question: *questions.Question,
 ) void {
     if (question.* != .weapon or question.weapon.target != zerglings) return;
     question.weapon.addKeywordOnce(.{ .precision = 2 }, .{ .source = .stimpack, .lasts = null });
@@ -464,7 +464,7 @@ fn testAbility(id: data.AbilityId) abilities.Ability {
 fn testAnswer(
     _: *const Reader,
     holder: abilities.Holder,
-    question: *characteristics.Question,
+    question: *questions.Question,
 ) void {
     const source = switch (holder) {
         .effect => |held| held.effect.source,

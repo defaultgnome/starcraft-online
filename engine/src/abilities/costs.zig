@@ -5,7 +5,9 @@
 const std = @import("std");
 const data = @import("data");
 const abilities = @import("../abilities.zig");
-const characteristics = @import("../rules/characteristics.zig");
+const ask = @import("../rules/ask.zig");
+const questions = @import("../rules/question.zig");
+const asking = @import("../rules/ask.zig");
 const command = @import("../command.zig");
 const expiry = @import("expiry.zig");
 const geometry = @import("../geometry.zig");
@@ -58,13 +60,13 @@ fn reductions(
     use: abilities.Use,
     amount: u8,
     targets: ?[]const command.Target,
-) characteristics.AbilityCost {
+) questions.AbilityCost {
     var question = questionOf(unit, use, amount, targets);
-    characteristics.askWith(lookup, reader, unit, &question);
+    asking.askWith(lookup, reader, unit, &question);
     // `askWith` leaves out a Unit's own passives in Reserves, but one that lets it use the
     // ability there may price it too (Raiders Roll). Asked as `arrival.usableInReserves` asks.
     if (!reader.unit(unit).onBattlefield()) {
-        characteristics.askOwn(notify.engineLookup(), reader, unit, &question);
+        asking.askOwn(notify.engineLookup(), reader, unit, &question);
     }
     return question.ability_cost;
 }
@@ -74,7 +76,7 @@ fn questionOf(
     use: abilities.Use,
     amount: u8,
     targets: ?[]const command.Target,
-) characteristics.Question {
+) questions.Question {
     return .{ .ability_cost = .{
         .unit = unit,
         .ability = use.ability,
@@ -212,7 +214,12 @@ fn discountOn(
         const answer = written.answer orelse continue;
         var question = questionOf(unit, use, amount, use.targets);
         const owner: command.AbilityOwner = .{ .card = index };
-        answer(reader, .{ .owner = .{ .player = use.player, .owner = owner } }, &question);
+        ask.answerAt(
+            answer,
+            reader,
+            .{ .owner = .{ .player = use.player, .owner = owner } },
+            &question,
+        );
         if (question.ability_cost.reduction > 0) return text.id;
     }
     return null;

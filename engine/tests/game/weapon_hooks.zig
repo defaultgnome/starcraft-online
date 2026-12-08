@@ -5,7 +5,8 @@ const engine = @import("engine");
 const data = @import("data");
 const GameScenario = @import("../game_scenario.zig").GameScenario;
 const characteristics = engine.characteristics;
-const Question = characteristics.Question;
+const questions = engine.questions;
+const Question = questions.Question;
 const Holder = engine.abilities.Holder;
 const Reader = engine.Reader;
 const Point = engine.geometry.Point;
@@ -104,7 +105,7 @@ fn stats(
     target: engine.UnitId,
 ) !characteristics.WeaponStats {
     const reader = s.reader();
-    const carried = engine.targeting.loadoutOf(&reader, attacker);
+    const carried = reader.loadout(attacker);
     const slot = &carried.weapons[weapon];
     return characteristics.weaponWith(standIns, &reader, attacker, slot, target);
 }
@@ -155,7 +156,7 @@ test "Titan Killers changes Close Combat Damage only" {
     // Size 3.
     try s.apply(.{ .status_changed = .{ .unit = tank, .status = .siege_mode, .on = true } });
     const reader = s.reader();
-    const carried = engine.targeting.loadoutOf(&reader, praetor);
+    const carried = reader.loadout(praetor);
     for (carried.slots(), 0..) |slot, index| {
         const found = try stats(&s, praetor, @intCast(index), tank);
         const expected: ?u8 = if (slot.weapon.phase == .combat) 2 else null;

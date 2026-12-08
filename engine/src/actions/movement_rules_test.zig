@@ -5,7 +5,7 @@ const std = @import("std");
 const data = @import("data");
 const abilities = @import("../abilities.zig");
 const applying = @import("../apply.zig");
-const characteristics = @import("../rules/characteristics.zig");
+const questions = @import("../rules/question.zig");
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const move_directly = @import("../abilities/move_directly.zig");
@@ -41,7 +41,7 @@ fn withoutLarge(id: data.AbilityId) abilities.Ability {
     return if (id == .large) .{ .kind = .passive } else abilities.ability(id);
 }
 
-fn largeAnswer(_: *const Reader, _: abilities.Holder, question: *characteristics.Question) void {
+fn largeAnswer(_: *const Reader, _: abilities.Holder, question: *questions.Question) void {
     switch (question.*) {
         .movement_rules => |*rules| {
             rules.gap_clearance = 300;
@@ -54,7 +54,7 @@ fn largeAnswer(_: *const Reader, _: abilities.Holder, question: *characteristics
 fn raptorStrainAnswer(
     _: *const Reader,
     _: abilities.Holder,
-    question: *characteristics.Question,
+    question: *questions.Question,
 ) void {
     switch (question.*) {
         .movement_rules => |*rules| {
@@ -68,7 +68,7 @@ fn raptorStrainAnswer(
 fn tunnelingClawsAnswer(
     reader: *const Reader,
     _: abilities.Holder,
-    question: *characteristics.Question,
+    question: *questions.Question,
 ) void {
     switch (question.*) {
         .movement_rules => |*rules| {
@@ -80,7 +80,7 @@ fn tunnelingClawsAnswer(
     }
 }
 
-fn squadronAnswer(_: *const Reader, _: abilities.Holder, question: *characteristics.Question) void {
+fn squadronAnswer(_: *const Reader, _: abilities.Holder, question: *questions.Question) void {
     switch (question.*) {
         .coherency => |*coherency| coherency.distance = 400,
         else => {},

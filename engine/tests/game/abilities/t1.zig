@@ -327,11 +327,11 @@ test "Suppression Shells: DEBUFF Speed (3) on an Enemy charging a friend within 
 }
 
 fn toughOf(s: *GameScenario, unit: engine.UnitId) u8 {
-    var question: engine.characteristics.Question = .{ .target_keywords = .{
+    var question: engine.questions.Question = .{ .target_keywords = .{
         .defender = unit,
         .attacker = null,
     } };
-    engine.characteristics.ask(&s.reader(), unit, &question);
+    engine.asking.ask(&s.reader(), unit, &question);
     return question.target_keywords.tough;
 }
 

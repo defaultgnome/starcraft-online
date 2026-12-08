@@ -7,7 +7,8 @@ const std = @import("std");
 const assert = std.debug.assert;
 const data = @import("data");
 const abilities = @import("../abilities.zig");
-const characteristics = @import("../rules/characteristics.zig");
+const questions = @import("../rules/question.zig");
+const asking = @import("../rules/ask.zig");
 const charge = @import("../actions/charge.zig");
 const close_combat = @import("../actions/close_combat.zig");
 const content = @import("../content.zig");
@@ -215,16 +216,16 @@ fn askImpact(
     card: ?Printed,
 ) Asked {
     const base = card orelse Printed{ .dice_per_model = 0, .target_number = 6 };
-    var question: characteristics.Question = .{ .impact = .{
+    var question: questions.Question = .{ .impact = .{
         .attacker = unit,
         .target = target,
         .dice_per_model = base.dice_per_model,
     } };
-    characteristics.askWith(lookup, reader, unit, &question);
-    var immunity: characteristics.Question = .{ .impact = .{ .attacker = unit, .target = target } };
+    asking.askWith(lookup, reader, unit, &question);
+    var immunity: questions.Question = .{ .impact = .{ .attacker = unit, .target = target } };
     var receives = reader.onBattlefield(target);
     if (receives) {
-        characteristics.askWith(lookup, reader, target, &immunity);
+        asking.askWith(lookup, reader, target, &immunity);
         // Part 11: a HIDDEN Unit is immune to IMPACT.
         receives = !immunity.impact.immune and !reader.hasStatus(target, .hidden);
     }

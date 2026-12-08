@@ -84,7 +84,7 @@ fn stats(
     target: engine.UnitId,
 ) !characteristics.WeaponStats {
     const reader = s.reader();
-    const carried = targeting.loadoutOf(&reader, attacker);
+    const carried = reader.loadout(attacker);
     const slot = &carried.weapons[carried.slotNamed(name).?];
     return characteristics.weapon(&reader, attacker, slot, target);
 }
@@ -164,7 +164,7 @@ test "Point Blank: in SIEGE MODE no Engaged enemy may be targeted, others may" {
     const tank = try put(&s, 0, .siege_tank, at(1000, 1000));
     const enemy = try put(&s, 1, .marine, at(1200, 1000));
     const reader = s.reader();
-    const carried = targeting.loadoutOf(&reader, tank);
+    const carried = reader.loadout(tank);
     const cannon = carried.slotNamed("Shock Cannon").?;
     try expectEqual(null, try targeting.checkTarget(&reader, tank, 0, enemy, null));
     try s.apply(.{ .status_changed = .{ .unit = tank, .status = .siege_mode, .on = true } });
@@ -193,7 +193,7 @@ fn attackWith(
     target: engine.UnitId,
 ) !void {
     const reader = s.reader();
-    const carried = targeting.loadoutOf(&reader, attacker);
+    const carried = reader.loadout(attacker);
     // Every die misses.
     try s.forceDice(&@as([16]engine.Event.DieFace, @splat(1)));
     const result = try s.command(reader.owner(attacker), .{ .ranged_attack = .{
