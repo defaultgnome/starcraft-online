@@ -21,6 +21,7 @@ const minerals_message = std.fmt.comptimePrint(
     "Set a Minerals limit from 1 to {d}.",
     .{Lobby.minerals_limit_max},
 );
+const list_mismatch_message = "A chosen list does not fit this table's scale or Minerals limit.";
 const clock_message = std.fmt.comptimePrint(
     "Set a clock from 1 to {d} minutes, or none.",
     .{Lobby.clock_minutes_max},
@@ -126,6 +127,9 @@ fn createGame(app: *App, ex: *Exchange, starting: Lobby.Starting) !api.GameId {
         );
         const list = found orelse
             return ex.fail(.conflict, "A chosen list was deleted. Choose another one.", null);
+        if (!Lobby.fits(starting.settings, list.scale, list.minerals)) {
+            return ex.fail(.conflict, list_mismatch_message, null);
+        }
         player.* = .{ .user_id = seated.user_id, .list = list };
     }
     var game_seed: [32]u8 = undefined;
@@ -156,6 +160,7 @@ fn refuse(ex: *Exchange, err: anyerror) anyerror {
         error.WrongCode => ex.fail(.forbidden, "Wrong invite code.", "invite_code"),
         error.ListMissing => ex.fail(.invalid_input, "Choose a list first.", "list_id"),
         error.NotReady => ex.fail(.conflict, "Both players must be ready.", null),
+        error.ListMismatch => ex.fail(.conflict, list_mismatch_message, null),
         error.NameInvalid => ex.fail(.invalid_input, name_message, "name"),
         error.MineralsInvalid => ex.fail(
             .invalid_input,

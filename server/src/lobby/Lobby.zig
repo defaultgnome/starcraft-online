@@ -32,6 +32,7 @@ pub const Error = error{
     WrongCode,
     ListMissing,
     NotReady,
+    ListMismatch,
     NameInvalid,
     MineralsInvalid,
     ClockInvalid,
@@ -189,6 +190,35 @@ pub fn setSeat(
     return before.after(arena, table);
 }
 
+/// A user's list was edited, or deleted (`summary` null). If it is the one chosen at their table
+/// the seat takes the new summary and loses `ready`; null when it is not chosen there.
+pub fn listChanged(
+    lobby: *Lobby,
+    arena: Allocator,
+    user_id: api.UserId,
+    list_id: api.ListId,
+    summary: ?api.ListSummary,
+) !?Change {
+    const chosen: ?slot.List = if (summary) |new| try .init(new) else null;
+    lobby.lock();
+    defer lobby.unlock();
+    const table = lobby.seatedAt(user_id) orelse return null;
+    if (table.started) return null;
+    const seat = &table.seats[table.seatOf(user_id).?].?;
+    const old = seat.list orelse return null;
+    if (old.id != list_id) return null;
+    const before = table.before();
+    seat.list = chosen;
+    seat.ready = false;
+    return try before.after(arena, table);
+}
+
+/// A list may be played at a table when its scale is the table's and its Minerals are within
+/// the table's limit.
+pub fn fits(settings: api.TableSettings, scale: api.EngagementScale, minerals: u32) bool {
+    return scale == settings.scale and minerals <= settings.minerals_limit;
+}
+
 /// Host only, both seats ready. Freezes the table while the caller writes the game.
 pub fn beginStart(lobby: *Lobby, table_id: api.TableId, user_id: api.UserId) Error!Starting {
     lobby.lock();
@@ -196,6 +226,10 @@ pub fn beginStart(lobby: *Lobby, table_id: api.TableId, user_id: api.UserId) Err
     const table = try lobby.open(table_id);
     if (table.hostId() != user_id) return error.NotHost;
     if (table.status() != .ready) return error.NotReady;
+    for (table.seats) |seat| {
+        const list = seat.?.list.?;
+        if (!fits(table.settings, list.scale, list.minerals)) return error.ListMismatch;
+    }
     table.started = true;
     var starting: Starting = .{ .settings = table.settings, .players = undefined };
     for (&starting.players, table.seats) |*player, seat| {

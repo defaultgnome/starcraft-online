@@ -6,6 +6,7 @@ const App = @import("../App.zig");
 const Exchange = @import("../http.zig").Exchange;
 const lists = @import("../store/lists.zig");
 const rules = @import("validate.zig");
+const channel = @import("../lobby/channel.zig");
 
 const not_found_message = "No such list.";
 const too_many_lists = std.fmt.comptimePrint(
@@ -39,6 +40,7 @@ pub fn update(app: *App, ex: *Exchange) anyerror!void {
     const cost = rules.minerals;
     const list = try lists.update(store, ex.arena, user_id, id, input, ex.now_s, cost) orelse
         return ex.fail(.not_found, not_found_message, null);
+    channel.listChanged(app, ex.arena, user_id, id, lists.summary(list));
     try ex.ok(list);
 }
 
@@ -48,6 +50,7 @@ pub fn delete(app: *App, ex: *Exchange) anyerror!void {
     if (!try lists.delete(&app.store, user_id, id)) {
         return ex.fail(.not_found, not_found_message, null);
     }
+    channel.listChanged(app, ex.arena, user_id, id, null);
     ex.noContent();
 }
 

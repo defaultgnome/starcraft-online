@@ -190,3 +190,48 @@ test "an evicted player leaves their table, and an evicted host closes it" {
     try expect((try f.lobby.evict(arena, 1)).?.table == null);
     try expectEqual(null, try f.table(id, 1));
 }
+
+test "editing or deleting a chosen list takes back ready and updates the seat" {
+    var f: Fixture = .init();
+    defer f.deinit();
+    const arena = f.arena.allocator();
+    const id = (try f.create(1, false)).table_id;
+    _ = try f.join(id, 2, null);
+    try f.ready(id, 1, 10);
+    try f.ready(id, 2, 20);
+    // A list not chosen at the table changes nothing.
+    try expectEqual(null, try f.lobby.listChanged(arena, 1, 99, null));
+    var edited = summary(10);
+    edited.name = "Rush two";
+    const change = (try f.lobby.listChanged(arena, 1, 10, edited)).?;
+    try expectEqual(id, change.table_id);
+    const seats = change.table.?.seats;
+    try expect(!seats[0].?.ready);
+    try expect(seats[1].?.ready);
+    try expect(std.mem.eql(u8, "Rush two", seats[0].?.list.?.name));
+    try expectError(error.NotReady, f.lobby.beginStart(id, 1));
+    const deleted = (try f.lobby.listChanged(arena, 2, 20, null)).?;
+    try expectEqual(null, deleted.table.?.seats[1].?.list);
+    try expect(!deleted.table.?.seats[1].?.ready);
+}
+
+test "a list that does not fit the table does not start" {
+    var f: Fixture = .init();
+    defer f.deinit();
+    const arena = f.arena.allocator();
+    const id = (try f.create(1, false)).table_id;
+    _ = try f.join(id, 2, null);
+    try f.ready(id, 2, 20);
+    // The same list id keeps ready, so the mismatch is caught at start.
+    try f.ready(id, 1, 10);
+    var big = summary(10);
+    big.minerals = 1001;
+    _ = try f.lobby.setSeat(arena, id, 1, big, true);
+    try expectError(error.ListMismatch, f.lobby.beginStart(id, 1));
+    var other = summary(10);
+    other.scale = .standard;
+    _ = try f.lobby.setSeat(arena, id, 1, other, true);
+    try expectError(error.ListMismatch, f.lobby.beginStart(id, 1));
+    _ = try f.lobby.setSeat(arena, id, 1, summary(10), true);
+    _ = try f.lobby.beginStart(id, 1);
+}
