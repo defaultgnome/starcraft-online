@@ -382,6 +382,8 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
 - R-164: Does Executor's Will name the two Friendly Units it lets activate consecutively? → No:
   the player's next two Activations follow one another, each Unit chosen as it activates. What
   is left of them ends with the Phase. (since v2026_12)
+- R-165: Which Units are a "Roach Unit" (Ravager Morph)? → The Roach and every Unit that is a
+  variant of it: Corpser and Vile (as R-153 reads "Zergling Unit"). (since v2026_12)
 - R-168: Does Executor's Will's "you may Activate two Friendly Units consecutively" ask the
   player? → No: the player is owed the two Activations (R-164), as taking them costs nothing. A
   Pass before the first is an ordinary Pass. A Pass (or the clock running out) on the second
