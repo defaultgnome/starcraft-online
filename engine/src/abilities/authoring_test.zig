@@ -62,8 +62,11 @@ fn named(text: []const u8, word: []const u8) bool {
         const start = from + offset;
         const end = start + word.len;
         from = start + 1;
+        // A word that starts with a dot is a field access: whatever stands before it is fine.
         const before_ok = start == 0 or !isName(text[start - 1]) or word[0] == '.';
-        const after_ok = end == text.len or !isName(text[end]) or word[word.len - 1] == 'g';
+        // A file name ends in its extension, so what follows it does not matter either.
+        const is_file = std.mem.endsWith(u8, word, ".zig");
+        const after_ok = end == text.len or !isName(text[end]) or is_file;
         if (before_ok and after_ok) return true;
     }
     return false;

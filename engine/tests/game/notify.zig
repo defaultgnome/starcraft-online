@@ -699,6 +699,7 @@ test "passives hear an attack's Armour and Evade Rolls, its end and the Supply i
 
 fn healThenRefuse(ctx: *engine.Ctx, occasion: abilities.Occasion) engine.Ctx.Error!void {
     try ctx.heal(occasion.trigger.activation_started.unit, 2);
+    _ = try ctx.exec.rollD6(2, null, .unspecified, null);
     return ctx.refuse(.path_blocked);
 }
 
@@ -722,11 +723,22 @@ test "R-171 a passive that refuses leaves nothing behind, and the others still r
     s.state.public.active_player = 0;
     heard_count = 0;
     var exec = execOf(&s);
+    const dice_before = s.state.prng;
+    const resolving_before = s.state.resolving;
     const started: engine.Trigger = .{ .activation_started = .{ .unit = activated } };
+    // The refusal is the `on`'s alone: notifying still succeeds, so the command that fired the
+    // Trigger goes on.
     try engine.notify.notifyWith(refusingFirst, &exec, started);
-    // The card's `on` healed the Roach and then refused: no heal, no event.
+    // The card's `on` healed the Roach, rolled dice and then refused: no heal, no event, and
+    // the dice are as they were.
     try expectEqual(3, s.state.public.findUnit(activated).?.damage);
     try expectEqual(0, exec.events.items.len);
+    try std.testing.expectEqualSlices(
+        u8,
+        std.mem.asBytes(&dice_before),
+        std.mem.asBytes(&s.state.prng),
+    );
+    try expectEqual(resolving_before.len, s.state.resolving.len);
     try expectHeard(&.{
         .{ .ability = .regeneration, .owner = .{ .unit = activated }, .carrier = null },
     });

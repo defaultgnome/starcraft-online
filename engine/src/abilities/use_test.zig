@@ -379,6 +379,40 @@ test "an ability's Choice is answered by the same ability" {
     try std.testing.expect(table.get(marines).activated_in != null);
 }
 
+fn askInput(ctx: *Ctx, used: abilities.Use) Ctx.Error!void {
+    try ctx.askInput(.{ .player = used.player, .kind = .generic }, noInput);
+}
+
+fn noInput(_: *Ctx, _: @import("ctx.zig").AbilityResolution, _: @import("../command.zig").Command.AbilityInput) Ctx.Error!void {}
+
+fn askingInput(_: data.AbilityId) abilities.Ability {
+    return .{ .kind = .active, .check = allow, .resolve = askInput };
+}
+
+test "a Choice is not answered into an input continuation, nor an input into a Choice" {
+    var table: Table = undefined;
+    try table.init();
+    defer table.deinit();
+    try table.turn(marines);
+    try std.testing.expectEqual(null, try use.useWith(askingInput, &table.exec, stim));
+    try std.testing.expect(table.state.public.decisionTop().? == .ability_input);
+    // The wrong kind of Decision is refused before anything is taken.
+    try std.testing.expectEqual(.wrong_decision, try use.chooseWith(askingInput, &table.exec, 0, 0));
+    try std.testing.expectEqual(1, table.state.resolving.len);
+}
+
+test "a Choice whose Resolution holds an input continuation is refused" {
+    var table: Table = undefined;
+    try table.init();
+    defer table.deinit();
+    try table.turn(marines);
+    try std.testing.expectEqual(null, try use.useWith(asking, &table.exec, stim));
+    const held = try @import("../decision_stack.zig").writable(&table.exec);
+    held[held.len - 1].kind.ability.then = .{ .input = noInput };
+    try std.testing.expectEqual(.wrong_decision, try use.chooseWith(asking, &table.exec, 0, 0));
+    try std.testing.expectEqual(1, table.state.resolving.len);
+}
+
 test "R-057 Coordinated Strike picks a friendly Unit that is not Engaged now" {
     var table: Table = undefined;
     try table.init();

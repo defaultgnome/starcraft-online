@@ -111,6 +111,43 @@ test "a compacted State equals the State and is stepped after the old arena is g
     try std.testing.expectEqual(.unit_in_reserves, result.rejected);
 }
 
+fn heardNothing(
+    _: *@import("abilities/ctx.zig").Ctx,
+    _: @import("abilities/ctx.zig").AbilityResolution,
+    _: u8,
+) @import("abilities/ctx.zig").Ctx.Error!void {}
+
+test "a State waiting on an ability keeps the function that hears the answer" {
+    const game = @import("game.zig");
+    const setup: @import("setup.zig").Setup = .{
+        .map = .{ .width = 4400, .height = 3000, .terrain = &.{} },
+        .units = &.{},
+    };
+    var old: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    var state = try game.handBuiltGame(old.allocator(), setup, .current, 42);
+    const waiting: []const @import("resolution.zig").Resolution = &.{.{
+        .waits_on_depth = 1,
+        .kind = .{ .ability = .{
+            .player = 0,
+            .owner = .{ .unit = 1 },
+            .ability = .stimpack,
+            .acting_unit = 1,
+            .targets = &.{},
+            .resolving_floor = 0,
+            .then = .{ .choice = heardNothing },
+        } },
+    }};
+    state.resolving = waiting;
+    var fresh: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer fresh.deinit();
+    const copy = try compact(fresh.allocator(), &state);
+    old.deinit();
+    try std.testing.expectEqual(1, copy.resolving.len);
+    const then = copy.resolving[0].kind.ability.then;
+    try std.testing.expect(then == .choice);
+    try std.testing.expect(then.choice == &heardNothing);
+}
+
 test "a failing allocator is an error, not a half-copied State" {
     var failing: std.testing.FailingAllocator = .init(std.testing.allocator, .{ .fail_index = 0 });
     var arena: std.heap.ArenaAllocator = .init(failing.allocator());
