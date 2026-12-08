@@ -20,7 +20,7 @@ export function Dialog(props: {
     },
   );
   return (
-    // biome-ignore lint/a11y/useKeyWithClickEvents: the click is a backdrop shortcut; Escape closes natively
+    // biome-ignore lint/a11y/useKeyWithClickEvents: backdrop click; Escape closes natively
     <dialog
       ref={(element) => {
         dialog = element;
