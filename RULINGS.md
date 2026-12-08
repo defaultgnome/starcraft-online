@@ -358,3 +358,5 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
 - R-149: May Telekinetic Push set a Force Wall anywhere in reach? → Not onto a Model, another
   token or IMPASSABLE terrain: the unoccupied space Force Wall asks for. A wall still to be moved
   counts where it stands. (since v2026_12)
+- R-153: Which Units are a "Zergling Unit" (Timing Push)? → The Zergling and every Unit that is a
+  variant of it: Raptor, Swarmling, Vileling and Kerrigan Swarm Raptor. (since v2026_12)
