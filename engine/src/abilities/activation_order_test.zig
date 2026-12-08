@@ -2,6 +2,7 @@
 //! Templari.
 
 const std = @import("std");
+const stack = @import("../decision_stack.zig");
 const data = @import("data");
 const abilities = @import("../abilities.zig");
 const activation = @import("../flow/activation.zig");
@@ -199,14 +200,16 @@ test "a Unit may borrow an action while it could take one, beside another's Unit
     try expect(!activation.canBorrow(view, 2));
     var exec = Exec.init(lent.arena.allocator(), &lent.state);
     try exec.emit(.{ .unit_activated = .{ .unit = 1 } });
-    try exec.pushDecision(.{ .unit_turn = .{ .player = 0, .unit = 1, .stage = .before_action } });
+    const turn1: Decision = .{ .unit_turn = .{ .player = 0, .unit = 1, .stage = .before_action } };
+    try stack.ask(&exec, turn1, .nothing);
     try expect(activation.canBorrow(view, 2));
     try expect(!activation.canBorrow(view, 99));
     // Not the active Unit itself, and not while a Borrowed Action is under way.
     try expect(!activation.canBorrow(view, 1));
-    try exec.pushDecision(.{ .unit_turn = .{ .player = 0, .unit = 2, .stage = .before_action } });
+    const turn2: Decision = .{ .unit_turn = .{ .player = 0, .unit = 2, .stage = .before_action } };
+    try stack.ask(&exec, turn2, .nothing);
     try expect(!activation.canBorrow(view, 4));
-    try exec.popDecision();
+    try stack.dismiss(&exec);
     // In the Combat Phase only an Engaged Unit has an action to take.
     lent.state.public.phase = .combat;
     try expect(!activation.canBorrow(view, 2));

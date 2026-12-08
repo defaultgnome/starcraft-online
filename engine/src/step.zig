@@ -268,11 +268,11 @@ test "a Resolution resumes once its Decision is popped" {
     defer arena.deinit();
     var state = try testGame(arena.allocator());
     var exec = Exec.init(arena.allocator(), &state);
-    try exec.pushResolution(.{ .scoring = .{} });
-    try exec.pushDecision(.{ .activation = .{ .player = 1 } });
+    try stack.wait(&exec, .{ .scoring = .{} });
+    try stack.ask(&exec, .{ .activation = .{ .player = 1 } }, .nothing);
     try drive(&exec);
     try std.testing.expectEqual(@as(usize, 1), state.resolving.len);
-    try exec.popDecision();
+    try stack.dismiss(&exec);
     try drive(&exec);
     try std.testing.expectEqual(@as(usize, 0), state.resolving.len);
 }

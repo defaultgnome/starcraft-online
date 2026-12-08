@@ -306,7 +306,7 @@ test "R-061 a player orders their own Start of Round effects, the First Player's
     };
     var state = try @import("../game.zig").handBuiltGame(arena.allocator(), setup, .current, 42);
     var exec = Exec.init(arena.allocator(), &state);
-    try exec.popDecision();
+    try stack.dismiss(&exec);
     const one: RoundEffect = .{ .player = 1, .owner = .{ .card = 0 }, .ability = .stimpack };
     var two = one;
     two.ability = .medpack;
@@ -338,7 +338,7 @@ test "a new Round makes Units Stationary and asks the First Player who starts" {
     };
     var state = try @import("../game.zig").handBuiltGame(arena.allocator(), setup, .current, 42);
     var exec = Exec.init(arena.allocator(), &state);
-    try exec.popDecision();
+    try stack.dismiss(&exec);
     try startPhase(&exec, .scoring);
     try startRound(&exec);
     try std.testing.expectEqual(2, state.public.round);

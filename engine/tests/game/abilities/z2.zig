@@ -446,7 +446,7 @@ test "R-118 Ancillary Carapace: once per Activation, once per Phase outside one"
     try engine.notify.notify(&exec, .{ .activation_started = .{ .unit = hydra } });
     try expectEqual(1, try armourRoll(&exec, hydra));
     // Outside again, in the same Phase: already used there.
-    try exec.pushDecision(.{ .activation = .{ .player = 0 } });
+    try engine.stack.ask(&exec, .{ .activation = .{ .player = 0 } }, .nothing);
     try expectEqual(0, try armourRoll(&exec, hydra));
 }
 

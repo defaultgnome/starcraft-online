@@ -8,13 +8,11 @@ const ids = @import("ids.zig");
 const dice = @import("dice.zig");
 const applying = @import("apply.zig");
 const redaction = @import("view_redaction.zig");
-const Decision = @import("decision.zig").Decision;
 const Event = @import("event.zig").Event;
 const DicePurpose = @import("event.zig").DicePurpose;
 const GameView = @import("game_view.zig").GameView;
 const Reader = @import("abilities/reader.zig").Reader;
 const Scratch = @import("query/Scratch.zig");
-const Resolution = @import("resolution.zig").Resolution;
 const State = @import("state.zig").State;
 
 /// Hard limit: no command resolves into this many events.
@@ -92,35 +90,6 @@ pub const Exec = struct {
             .target_number = target_number,
         } });
         return faces;
-    }
-
-    pub fn pushDecision(exec: *Exec, decision: Decision) Error!void {
-        try exec.emit(.{ .decision_pushed = decision });
-    }
-
-    pub fn popDecision(exec: *Exec) Error!void {
-        try exec.emit(.decision_resolved);
-    }
-
-    /// Push a Resolution before the Decision it waits for. It resumes once no Decision is left
-    /// above the stack as it is now: at once if none was pushed.
-    pub fn pushResolution(exec: *Exec, kind: Resolution.Kind) Error!void {
-        const held = exec.state.resolving;
-        assert(held.len < applying.decision_stack_depth_max);
-        const resolving = try exec.arena.alloc(Resolution, held.len + 1);
-        @memcpy(resolving[0..held.len], held);
-        resolving[held.len] = .{
-            .waits_on_depth = @intCast(exec.view().decisions.len + 1),
-            .kind = kind,
-        };
-        exec.state.resolving = resolving;
-    }
-
-    pub fn popResolution(exec: *Exec) Resolution {
-        const held = exec.state.resolving;
-        assert(held.len > 0);
-        exec.state.resolving = held[0 .. held.len - 1];
-        return held[held.len - 1];
     }
 
     fn nextFace(exec: *Exec) Event.DieFace {

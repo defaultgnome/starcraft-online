@@ -621,7 +621,7 @@ test "the chosen weapon survives a Specialist being lost before the attackers ar
     const sent: Command.Attack = .{ .unit = 1, .target = 2, .weapon = 3 };
     try std.testing.expectEqual(null, try attack(&exec, sent));
     try exec.emit(.{ .model_removed = .{ .unit = 1, .model = 1 } });
-    var waiting = exec.popResolution().kind.close_combat;
+    var waiting = stack.next(&exec).?.kind.close_combat;
     try @"resume"(&exec, &waiting);
     const declared = exec.events.items[exec.events.items.len - 1].attack_declared;
     try std.testing.expectEqual(2, declared.weapon);
@@ -657,7 +657,7 @@ test "Models strike with their Combat weapon when the chosen one is gone" {
     try exec.emit(.{ .unit_deployed = enemy });
     const sent: Command.Attack = .{ .unit = 1, .target = 2, .weapon = 1 };
     try std.testing.expectEqual(null, try attack(&exec, sent));
-    var waiting = exec.popResolution().kind.close_combat;
+    var waiting = stack.next(&exec).?.kind.close_combat;
     // A weapon the Unit no longer has; its first slot is an Assault weapon.
     waiting.weapon = "Gone";
     try @"resume"(&exec, &waiting);

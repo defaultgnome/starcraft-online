@@ -89,5 +89,4 @@ fn append(exec: *Exec, index: usize, entry: Entry) Exec.Error!void {
         log.warn("{d} HITS already wait; any more are dropped", .{hits_queued_max});
         waiting.full_reported = true;
     }
-    exec.state.resolving = resolving;
 }

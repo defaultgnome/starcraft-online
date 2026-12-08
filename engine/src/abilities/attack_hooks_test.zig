@@ -2,6 +2,7 @@
 //! would be open. Here because the HITS queue is not part of the engine's public interface.
 
 const std = @import("std");
+const stack = @import("../decision_stack.zig");
 const data = @import("data");
 const ids = @import("../ids.zig");
 const sequence = @import("../attack/sequence.zig");
@@ -182,7 +183,7 @@ const Game = struct {
             const refused = try casualties.handleRemove(&game.exec, asked.player, asked.default);
             return expectEqual(null, refused);
         }
-        var resolution = game.exec.popResolution();
+        var resolution = stack.next(&game.exec).?;
         switch (resolution.kind) {
             .attack => |*attack| try sequence.@"resume"(&game.exec, attack),
             .hits => |*queued| try hits_file.@"resume"(&game.exec, queued),

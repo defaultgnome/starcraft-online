@@ -2,6 +2,7 @@
 //! a weapon may be aimed at, and grants spent by one Batch.
 
 const std = @import("std");
+const stack = @import("../decision_stack.zig");
 const data = @import("data");
 const abilities = @import("../abilities.zig");
 const characteristics = @import("../rules/characteristics.zig");
@@ -265,8 +266,8 @@ test "R-099 the second Batch is plain" {
     } });
     try expectEqual(null, try fixture.fire(c14, null));
     try expectEqual(1, fixture.attack().keywords_added.len);
-    _ = fixture.exec.popResolution();
-    _ = fixture.exec.popResolution();
+    _ = stack.next(&fixture.exec).?;
+    _ = stack.next(&fixture.exec).?;
     // The same weapon again, as if it had not fired.
     try fixture.exec.emit(.{ .activation_marked = .{ .unit = marine, .phase = .assault } });
     try expectEqual(null, try fixture.fire(c14, null));

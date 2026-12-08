@@ -290,7 +290,11 @@ test "a Decision slipped beneath the others resumes after them, and its wait bef
     _ = try take(&exec, at.resolution_count, .ranged_attack);
     try askBeneath(&exec, at, choice(0, 9), ranged(1));
     try expectEvents(&exec, &.{
-        .decision_resolved, .decision_resolved, .decision_pushed, .decision_pushed, .decision_pushed,
+        .decision_resolved,
+        .decision_resolved,
+        .decision_pushed,
+        .decision_pushed,
+        .decision_pushed,
     });
     const decisions = exec.view().decisions;
     try std.testing.expectEqual(9, decisions[depth].choice.option_count);

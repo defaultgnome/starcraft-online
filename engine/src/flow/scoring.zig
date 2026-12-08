@@ -324,7 +324,7 @@ test "an End of the Round Status grant lasts through the round_ending window, th
     };
     var state = try @import("../game.zig").handBuiltGame(arena.allocator(), setup, .current, 42);
     var exec = Exec.init(arena.allocator(), &state);
-    try exec.popDecision();
+    try stack.dismiss(&exec);
     try exec.emit(.{ .phase_started = .{ .round = 1, .phase = .scoring } });
     try exec.emit(.{ .effect_added = .{ .unit = 1, .effect = .{
         .source = .path_of_shadows,
@@ -336,7 +336,7 @@ test "an End of the Round Status grant lasts through the round_ending window, th
     try std.testing.expect(state.public.findUnit(1).?.statuses.hidden);
     for (0..4) |_| {
         if (state.resolving.len == 0) break;
-        var waiting = exec.popResolution().kind.scoring;
+        var waiting = stack.next(&exec).?.kind.scoring;
         try @"resume"(&exec, &waiting);
     }
     try std.testing.expectEqual(2, state.public.round);
@@ -354,7 +354,7 @@ test "R-061 a player orders their own End of Round effects" {
     };
     var state = try @import("../game.zig").handBuiltGame(arena.allocator(), setup, .current, 42);
     var exec = Exec.init(arena.allocator(), &state);
-    try exec.popDecision();
+    try stack.dismiss(&exec);
     try exec.emit(.{ .phase_started = .{ .round = 1, .phase = .scoring } });
     const one: phases.RoundEffect =
         .{ .player = 0, .owner = .{ .card = 0 }, .ability = .stimpack };
