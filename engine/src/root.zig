@@ -66,6 +66,7 @@ pub const Phase = @import("phase.zig").Phase;
 pub const Rejection = @import("rejection.zig").Rejection;
 pub const RulesVersion = @import("rules_version.zig").RulesVersion;
 pub const Reader = @import("abilities/reader.zig").Reader;
+pub const Scratch = @import("query/Scratch.zig");
 pub const Ctx = @import("abilities/ctx.zig").Ctx;
 pub const Setup = @import("setup.zig").Setup;
 pub const State = @import("state.zig").State;
@@ -91,6 +92,7 @@ test {
     _ = @import("abilities/payment.zig");
     _ = @import("abilities/reader.zig");
     _ = @import("abilities/use.zig");
+    _ = @import("query/Scratch.zig");
     _ = @import("ability_limits.zig");
     _ = @import("action.zig");
     _ = @import("actions/charge.zig");
