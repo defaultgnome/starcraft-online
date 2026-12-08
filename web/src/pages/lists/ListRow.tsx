@@ -6,13 +6,13 @@ import { paths } from "../../router";
 import { Button } from "../../ui/Button";
 import { FactionMark } from "../../ui/FactionMark";
 import { FACTION_NAMES, formatMinerals, limitsLabel } from "../../ui/values";
-import { counted, listIssues } from "./list-issues";
+import { counted, knownIssues } from "./list-issues";
 import { inputOf, listCheck, listTotals } from "./list-math";
 
 /** A saved list on the Lists page: what it spends, and how many issues the editor would show. */
 export function ListRow(props: { list: ArmyList; onDelete: (list: ArmyList) => void }) {
   const content = useContentData();
-  const { engine } = useEngine();
+  const { engine, error: engine_error } = useEngine();
   // An unplayable list may name content the engine no longer has.
   const sums = createMemo(() => {
     const data = content.data;
@@ -20,9 +20,11 @@ export function ListRow(props: { list: ArmyList; onDelete: (list: ArmyList) => v
     if (!data || !loaded || !props.list.playable) return null;
     const draft = inputOf(props.list);
     const totals = listTotals(loaded, draft, data.rules_version);
-    const { check } = listCheck(loaded, draft, data.rules_version);
-    return { totals, issues: listIssues(draft, check, totals, data).length };
+    const checked = listCheck(loaded, draft, data.rules_version);
+    const issues = knownIssues(draft, checked, totals, data)?.length;
+    return { totals, issues, failure: checked.failure };
   });
+  const failure = () => engine_error() ?? sums()?.failure;
   const card = () =>
     content.data?.faction_cards.find((each) => each.id === props.list.faction_card)?.name ??
     "No faction card";
@@ -51,6 +53,7 @@ export function ListRow(props: { list: ArmyList; onDelete: (list: ArmyList) => v
         >
           <span class="num">{spent()}</span>
           <Show when={sums()?.issues}>{(issues) => <IssueMark count={issues()} />}</Show>
+          <Show when={failure()}>{(text) => <span class="text-bad">{text()}</span>}</Show>
         </Show>
       </div>
       <div class="flex gap-2.5 max-md:basis-full">

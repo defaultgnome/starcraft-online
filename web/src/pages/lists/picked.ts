@@ -4,6 +4,8 @@ import type { ContentData } from "../../gen/data";
 import type { Step } from "./list-issues";
 
 export interface Picked {
+  /** Stable across edits of the draft, so a row keeps its element and the focus. */
+  id: string;
   name: string;
   line: string;
   /** The change that takes it out of the list. */
@@ -24,11 +26,13 @@ export function heldIn(step: Step, draft: ListInput, content: ContentData): numb
 
 function draftCards(draft: ListInput, content: ContentData): Picked[] {
   const missions = draft.mission_cards.map((id) => ({
+    id,
     name: content.mission_cards.find((card) => card.id === id)?.name ?? id,
     line: "Mission",
     without: { mission_cards: draft.mission_cards.filter((each) => each !== id) },
   }));
   const deployments = draft.deployment_cards.map((id) => ({
+    id,
     name: content.deployment_cards.find((card) => card.id === id)?.name ?? id,
     line: "Deployment",
     without: { deployment_cards: draft.deployment_cards.filter((each) => each !== id) },
@@ -43,11 +47,16 @@ function factionCards(draft: ListInput, content: ContentData): Picked[] {
     const name = content.faction_cards.find((card) => card.id === faction_card)?.name;
     // A Creep Card goes with the Faction Card that took it.
     const without = { faction_card: null, creep_card: null };
-    picked.push({ name: name ?? faction_card, line: "Faction", without });
+    picked.push({ id: faction_card, name: name ?? faction_card, line: "Faction", without });
   }
   if (creep_card) {
     const name = content.creep_cards.find((card) => card.id === creep_card)?.name;
-    picked.push({ name: name ?? creep_card, line: "Creep", without: { creep_card: null } });
+    picked.push({
+      id: creep_card,
+      name: name ?? creep_card,
+      line: "Creep",
+      without: { creep_card: null },
+    });
   }
   return picked;
 }
@@ -57,6 +66,7 @@ function tacticalCards(draft: ListInput, content: ContentData): Picked[] {
     const card = content.tactical_cards.find((each) => each.id === id);
     const copies = draft.tactical_cards.filter((each) => each === id).length;
     return {
+      id,
       name: `${card?.name ?? id} ×${copies}`,
       line: `${(card?.cost_gas ?? 0) * copies} gas`,
       without: { tactical_cards: draft.tactical_cards.filter((each) => each !== id) },

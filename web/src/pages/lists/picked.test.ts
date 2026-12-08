@@ -23,15 +23,25 @@ const draft = {
 describe("what the list holds of a step", () => {
   it("lists each pick with the draft left once it is taken out", () => {
     expect(pickedIn("pregame", draft, content)).toEqual([
-      { name: "Frontlines", line: "Mission", without: { mission_cards: [] } },
-      { name: "Breach", line: "Deployment", without: { deployment_cards: [] } },
+      { id: "frontlines", name: "Frontlines", line: "Mission", without: { mission_cards: [] } },
+      { id: "breach", name: "Breach", line: "Deployment", without: { deployment_cards: [] } },
     ]);
     expect(pickedIn("tactical", draft, content)).toEqual([
-      { name: "Lair ×2", line: "50 gas", without: { tactical_cards: [] } },
+      { id: "lair", name: "Lair ×2", line: "50 gas", without: { tactical_cards: [] } },
     ]);
     expect(pickedIn("faction", draft, content)).toEqual([
-      { name: "Zerg Swarm", line: "Faction", without: { faction_card: null, creep_card: null } },
-      { name: "Reactive Creep", line: "Creep", without: { creep_card: null } },
+      {
+        id: "zerg_swarm",
+        name: "Zerg Swarm",
+        line: "Faction",
+        without: { faction_card: null, creep_card: null },
+      },
+      {
+        id: "reactive_creep",
+        name: "Reactive Creep",
+        line: "Creep",
+        without: { creep_card: null },
+      },
     ]);
   });
 

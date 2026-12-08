@@ -29,42 +29,45 @@ export function Units(props: {
     >
       {(unit, index) => (
         <Show when={props.profiles.find((profile) => profile.id === unit().profile)}>
-          {(profile) => (
-            <div
-              {...longPress(() => props.onShow(profile()))}
-              class={[
-                "fr row flex-wrap !gap-2.5 py-2 max-md:!gap-1.5 max-md:!px-2.5",
-                "[-webkit-touch-callout:none] pointer-coarse:select-none",
-              ]}
-            >
-              <div class="flex min-w-0 flex-1 flex-col leading-tight">
-                <span class="rt truncate text-base">{profile().name}</span>
-                <span class="tl text-[13px] max-md:text-[12px]">
-                  {lineText(props.lines?.[index])}
-                </span>
+          {(profile) => {
+            const press = longPress(() => props.onShow(profile()));
+            return (
+              <div
+                {...press}
+                class={[
+                  "fr row flex-wrap !gap-2.5 py-2 max-md:!gap-1.5 max-md:!px-2.5",
+                  "[-webkit-touch-callout:none] pointer-coarse:select-none",
+                ]}
+              >
+                <div class="flex min-w-0 flex-1 flex-col leading-tight">
+                  <span class="rt truncate text-base">{profile().name}</span>
+                  <span class="tl text-[13px] max-md:text-[12px]">
+                    {lineText(props.lines?.[index])}
+                  </span>
+                </div>
+                <Models
+                  profile={profile()}
+                  models={unit().models}
+                  onChange={(models) => set(index, { models })}
+                />
+                <IconButton
+                  icon="info"
+                  label={`${profile().name} card`}
+                  onClick={() => props.onShow(profile())}
+                />
+                <IconButton
+                  icon="close"
+                  label={`Remove ${profile().name}`}
+                  onClick={() => remove(index)}
+                />
+                <Upgrades
+                  profile={profile()}
+                  unit={unit()}
+                  onChange={(upgrades) => set(index, { upgrades })}
+                />
               </div>
-              <Models
-                profile={profile()}
-                models={unit().models}
-                onChange={(models) => set(index, { models })}
-              />
-              <IconButton
-                icon="info"
-                label={`${profile().name} card`}
-                onClick={() => props.onShow(profile())}
-              />
-              <IconButton
-                icon="close"
-                label={`Remove ${profile().name}`}
-                onClick={() => remove(index)}
-              />
-              <Upgrades
-                profile={profile()}
-                unit={unit()}
-                onChange={(upgrades) => set(index, { upgrades })}
-              />
-            </div>
-          )}
+            );
+          }}
         </Show>
       )}
     </For>

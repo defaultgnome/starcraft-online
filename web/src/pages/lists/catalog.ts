@@ -1,15 +1,19 @@
 // Which cards a step shows. Pure, so it tests in node. Legality is the engine's answer.
 import type { ArmySlot, Faction, FactionCardId, UnitProfile } from "../../gen/data";
 
+/** Whether a card locked to a Faction Card, if it is, may go with the chosen one. */
+export function unlocked(
+  card: { faction_card_required: FactionCardId | null },
+  faction_card: FactionCardId | null,
+): boolean {
+  return card.faction_card_required === null || card.faction_card_required === faction_card;
+}
+
 /** The faction's cards, less those locked to a Faction Card that is not the chosen one. */
 export function offered<
   Card extends { faction: Faction; faction_card_required: FactionCardId | null },
 >(cards: readonly Card[], faction: Faction, faction_card: FactionCardId | null): Card[] {
-  return cards.filter(
-    (card) =>
-      card.faction === faction &&
-      (card.faction_card_required === null || card.faction_card_required === faction_card),
-  );
+  return cards.filter((card) => card.faction === faction && unlocked(card, faction_card));
 }
 
 export function matches(name: string, search: string): boolean {

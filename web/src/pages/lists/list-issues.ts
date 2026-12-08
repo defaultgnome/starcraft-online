@@ -56,6 +56,16 @@ export function listIssues(
   return issues.filter((issue, at) => issues.findIndex((each) => each.text === issue.text) === at);
 }
 
+/** The issues, or null when the engine's check failed: "no issues" would then be a guess. */
+export function knownIssues(
+  draft: ListInput,
+  checked: { check: ListCheck | null; failure: string | null },
+  totals: Totals | null,
+  content: ContentData,
+): Issue[] | null {
+  return checked.failure ? null : listIssues(draft, checked.check, totals, content);
+}
+
 /** Only worth saying when there are no issues. */
 export function unspent(totals: Totals | null): string[] {
   if (!totals) return [];

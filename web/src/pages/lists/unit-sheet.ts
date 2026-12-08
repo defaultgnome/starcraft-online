@@ -1,5 +1,5 @@
 // The words of a Unit Card's data. Pure, so it tests in node.
-import type { AbilityText, Weapon, WeaponKeyword } from "../../gen/data";
+import type { AbilityText, Upgrade, UpgradeEffect, Weapon, WeaponKeyword } from "../../gen/data";
 
 export function rangeText(range: Weapon["range"]): string {
   if ("inches" in range) return `${range.inches}"`;
@@ -47,4 +47,39 @@ export function abilityGroups(
   }));
   const groups = [{ title: "Passive", abilities: passive }, ...timed];
   return groups.filter((group) => group.abilities.length > 0);
+}
+
+/** The weapons Upgrades give, each with the Upgrade that gives it. */
+export function upgradeWeapons(upgrades: readonly Upgrade[]): { weapon: Weapon; from: string }[] {
+  return upgrades.flatMap((upgrade) =>
+    upgrade.effects.flatMap((effect) => {
+      if ("add_weapon" in effect) return [{ weapon: effect.add_weapon, from: upgrade.name }];
+      if ("replace_weapon" in effect) {
+        return [{ weapon: effect.replace_weapon.weapon, from: upgrade.name }];
+      }
+      return [];
+    }),
+  );
+}
+
+export function effectText(effect: UpgradeEffect): string {
+  if ("add_weapon" in effect) return `Adds ${effect.add_weapon.name}`;
+  if ("replace_weapon" in effect) {
+    const { replaced, weapon } = effect.replace_weapon;
+    return `${weapon.name} replaces ${replaced}`;
+  }
+  if ("add_weapon_keyword" in effect) {
+    const { weapon, keyword } = effect.add_weapon_keyword;
+    return `${weapon} gains ${keywordText(keyword)}`;
+  }
+  if ("set_surge_tags" in effect) {
+    const { weapon, tags } = effect.set_surge_tags;
+    return `${weapon} Surge against ${tags.map(words).join(", ")}`;
+  }
+  if ("set_surge_dice" in effect) {
+    const { weapon, dice } = effect.set_surge_dice;
+    return `${weapon} Surge dice ${words(dice)}`;
+  }
+  if ("add_hit_points" in effect) return `+${effect.add_hit_points} HP`;
+  return `Supply ${effect.set_supply}`;
 }

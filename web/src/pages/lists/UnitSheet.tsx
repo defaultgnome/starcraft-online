@@ -1,9 +1,17 @@
 import { For, Show } from "solid-js";
-import type { AbilityText, UnitProfile, Upgrade } from "../../gen/data";
+import type { AbilityText, UnitProfile, Upgrade, Weapon } from "../../gen/data";
 import { DataErrorLink } from "../../ui/DataErrorLink";
 import { RESOURCE_NAMES } from "../../ui/values";
 import { counted } from "./list-issues";
-import { abilityGroups, keywordText, rangeText, rateText, words } from "./unit-sheet";
+import {
+  abilityGroups,
+  effectText,
+  keywordText,
+  rangeText,
+  rateText,
+  upgradeWeapons,
+  words,
+} from "./unit-sheet";
 
 /** Everything a Unit Card prints. */
 export function UnitSheet(props: { profile: UnitProfile }) {
@@ -82,10 +90,25 @@ function Facts(props: { profile: UnitProfile }) {
   );
 }
 
+interface Row {
+  weapon: Weapon;
+  /** The Upgrade that gives it; null for a printed weapon. */
+  from: string | null;
+}
+
+function note({ weapon, from }: Row): string {
+  const upgrade = from ? [`Upgrade: ${from}`] : [];
+  return [...upgrade, ...weapon.keywords.map(keywordText)].join(", ");
+}
+
 function Weapons(props: { profile: UnitProfile }) {
   const headings = ["Weapon", "Phase", "Range", "Target", "RoA", "Hit", "Damage", "Surge"];
+  const rows = (): Row[] => [
+    ...props.profile.weapons.map((weapon) => ({ weapon, from: null })),
+    ...upgradeWeapons(props.profile.upgrades),
+  ];
   return (
-    <Show when={props.profile.weapons.length > 0}>
+    <Show when={rows().length > 0}>
       <section class="overflow-x-auto">
         <table class="w-full text-left whitespace-nowrap">
           <thead>
@@ -94,8 +117,8 @@ function Weapons(props: { profile: UnitProfile }) {
             </tr>
           </thead>
           <tbody>
-            <For each={props.profile.weapons}>
-              {(weapon) => (
+            <For each={rows()}>
+              {({ weapon, from }) => (
                 <>
                   <tr>
                     <th class="t0 pr-3 font-semibold">{weapon.name}</th>
@@ -111,10 +134,10 @@ function Weapons(props: { profile: UnitProfile }) {
                         : "—"}
                     </td>
                   </tr>
-                  <Show when={weapon.keywords.length > 0}>
+                  <Show when={note({ weapon, from })}>
                     <tr>
                       <td colspan={headings.length} class="tl pb-1 text-xs">
-                        {weapon.keywords.map(keywordText).join(", ")}
+                        {note({ weapon, from })}
                       </td>
                     </tr>
                   </Show>
@@ -155,11 +178,18 @@ function UpgradeLine(props: { upgrade: Upgrade; profile: UnitProfile }) {
       .map((minerals, at) => `${minerals} (${props.profile.composition[at]?.models ?? "?"})`)
       .join(" / ");
   return (
-    <p class="mb-1.5">
-      <span class="t0 font-semibold">{props.upgrade.name}</span>
-      <span class="tl"> · {cost()} minerals</span>
-      <br />
-      {props.upgrade.ability?.text}
-    </p>
+    <div class="mb-1.5">
+      <p>
+        <span class="t0 font-semibold">{props.upgrade.name}</span>
+        <span class="tl">
+          {" "}
+          · {cost()} minerals{props.upgrade.specialist ? " · Specialist" : ""}
+        </span>
+      </p>
+      <For each={props.upgrade.effects}>{(effect) => <p>{effectText(effect)}</p>}</For>
+      <Show when={props.upgrade.ability}>
+        {(ability) => <Ability ability={ability()} profile={props.profile} />}
+      </Show>
+    </div>
   );
 }

@@ -5,7 +5,7 @@ import type { ContentData, FactionCardId } from "../../gen/data";
 import { RESOURCE_NAMES } from "../../ui/values";
 import { Abilities } from "./Abilities";
 import { CatalogPanel, SectionHead } from "./CatalogPanel";
-import { matches } from "./catalog";
+import { matches, unlocked } from "./catalog";
 import { wantsCreep } from "./list-issues";
 import { slotsLine } from "./list-math";
 
@@ -21,11 +21,7 @@ export function FactionStep(props: {
   const factions = () =>
     props.content.faction_cards.filter((card) => card.faction === props.draft.faction);
   const creeps = () =>
-    props.content.creep_cards.filter(
-      (card) =>
-        card.faction_card_required === null ||
-        card.faction_card_required === props.draft.faction_card,
-    );
+    props.content.creep_cards.filter((card) => unlocked(card, props.draft.faction_card));
   return (
     <CatalogPanel title="Faction">
       {(search) => (

@@ -1,3 +1,4 @@
+import { createRoot } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { long_press_ms, longPress } from "./long-press";
 
@@ -49,5 +50,37 @@ describe("a long press", () => {
     expect(open).not.toHaveBeenCalled();
     press.onContextMenu(menu());
     expect(open).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a long press and its surroundings", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("leaves a right click on a control to that control", () => {
+    class Control {
+      closest() {
+        return this;
+      }
+    }
+    vi.stubGlobal("Element", Control);
+    const open = vi.fn();
+    const event = { target: new Control(), preventDefault: vi.fn() };
+    longPress(open).onContextMenu(event as unknown as MouseEvent);
+    expect(open).not.toHaveBeenCalled();
+    expect(event.preventDefault).not.toHaveBeenCalled();
+  });
+
+  it("is dropped when its element goes", () => {
+    vi.useFakeTimers();
+    const open = vi.fn();
+    createRoot((dispose) => {
+      longPress(open).onPointerDown(touch());
+      dispose();
+    });
+    vi.advanceTimersByTime(long_press_ms);
+    expect(open).not.toHaveBeenCalled();
   });
 });

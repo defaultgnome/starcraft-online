@@ -3,7 +3,7 @@ import type { ListInput } from "../../gen/api";
 import type { ContentData } from "../../gen/data";
 import type { ListCheck, ListViolation, Totals } from "../../gen/engine";
 import { list_name_bytes_max, saved_list_units_max } from "../../gen/limits";
-import { listIssues, statusLine, stepNote, unspent } from "./list-issues";
+import { knownIssues, listIssues, statusLine, stepNote, unspent } from "./list-issues";
 
 const content = {
   units: [{ id: "spec_ops_marauder", name: "Spec Ops Marauder" }],
@@ -163,5 +163,13 @@ describe("a step's note", () => {
     expect(note("tactical")).toBe("1 card · 25 gas");
     expect(note("units")).toBe("1 unit · 4 supply");
     expect(stepNote("units", { ...draft, units: [] }, null, content)).toBe("0 units · — supply");
+  });
+});
+
+describe("a failed check", () => {
+  it("leaves the issues unknown, not empty", () => {
+    const draft = { name: "", units: [], mission_cards: [], deployment_cards: [] };
+    const failed = { check: null, failure: "The engine refused the list." };
+    expect(knownIssues(draft as unknown as ListInput, failed, null, content)).toBeNull();
   });
 });

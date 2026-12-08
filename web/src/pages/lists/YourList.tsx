@@ -44,17 +44,18 @@ export function YourList(props: {
           <For
             each={pickedIn(props.step, props.draft, props.content)}
             fallback={<EmptyState title="Nothing picked in this step" />}
+            keyed={(item) => item.id}
           >
             {(item) => (
               <div class="fr row py-2">
                 <div class="flex min-w-0 flex-1 flex-col leading-tight">
-                  <span class="rt text-base">{item.name}</span>
-                  <span class="tl text-[13px]">{item.line}</span>
+                  <span class="rt text-base">{item().name}</span>
+                  <span class="tl text-[13px]">{item().line}</span>
                 </div>
                 <IconButton
                   icon="close"
-                  label={`Remove ${item.name}`}
-                  onClick={() => props.onChange(item.without)}
+                  label={`Remove ${item().name}`}
+                  onClick={() => props.onChange(item().without)}
                 />
               </div>
             )}

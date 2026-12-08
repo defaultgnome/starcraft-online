@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
-import type { AbilityText, Weapon } from "../../gen/data";
-import { abilityGroups, keywordText, rangeText, rateText } from "./unit-sheet";
+import type { AbilityText, Upgrade, Weapon } from "../../gen/data";
+import {
+  abilityGroups,
+  effectText,
+  keywordText,
+  rangeText,
+  rateText,
+  upgradeWeapons,
+} from "./unit-sheet";
 
 const ability = (name: string, kind: AbilityText["kind"], phase: AbilityText["phase"]) =>
   ({ name, kind, phase }) as AbilityText;
@@ -32,5 +39,32 @@ describe("a Unit's full data", () => {
       ["Combat", ["c"]],
       ["Any phase", ["a"]],
     ]);
+  });
+});
+
+describe("what Upgrades change", () => {
+  const rifle = { name: "Rifle" } as Weapon;
+  const rocket = { name: "Rocket Launcher" } as Weapon;
+  const upgrades = [
+    { name: "AGG-12", effects: [{ replace_weapon: { replaced: "Strike", weapon: rifle } }] },
+    { name: "Rocket", effects: [{ add_weapon: rocket }, { set_supply: 2 }] },
+  ] as unknown as Upgrade[];
+
+  it("lists the weapons they give, each with its Upgrade", () => {
+    expect(upgradeWeapons(upgrades)).toEqual([
+      { weapon: rifle, from: "AGG-12" },
+      { weapon: rocket, from: "Rocket" },
+    ]);
+  });
+
+  it("words their effects", () => {
+    expect(upgrades.flatMap((upgrade) => upgrade.effects).map(effectText)).toEqual([
+      "Rifle replaces Strike",
+      "Adds Rocket Launcher",
+      "Supply 2",
+    ]);
+    expect(effectText({ add_hit_points: 1 })).toBe("+1 HP");
+    const keyword = { weapon: "Rifle", keyword: { anti_evade: 1 } };
+    expect(effectText({ add_weapon_keyword: keyword })).toBe("Rifle gains Anti evade 1");
   });
 });
