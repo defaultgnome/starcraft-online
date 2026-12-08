@@ -417,3 +417,22 @@ test "Marauders deploy with the Follower set clear of the data's 50 mm Base" {
     );
     try expect(!apart);
 }
+
+test "R-172 two Stalkers or two Ravagers deploy with Squadron's 4\" Coherency" {
+    for ([_]data.UnitProfileId{ .stalker, .ravager }) |profile| {
+        var s = GameScenario.init(table);
+        defer s.deinit();
+        s.dataBaseSizes();
+        try begin(&s, 0);
+        const unit = try s.unit(0, profile, 2, &.{});
+        // 80 mm Bases: a radius of 157.
+        const deploy: engine.Command = .{ .deploy = .{
+            .unit = unit,
+            .from = at(900, -157),
+            .to = at(900, 157),
+        } };
+        try expect(try s.command(0, deploy) == .accepted);
+        try expect(s.unitOf(unit).in_coherency);
+        try expectEqual(2, s.unitOf(unit).models.len);
+    }
+}

@@ -125,6 +125,8 @@ pub fn moveRulesOf(
     asking.ask(reader, unit, &movement);
     var coherency: questions.Question = .{ .coherency = .{ .unit = unit } };
     asking.ask(reader, unit, &coherency);
+    // R-172: `ask` leaves out the own passives of a Unit in Reserves.
+    if (!reader.unit(unit).onBattlefield()) asking.askOwn(reader, unit, &coherency);
     const distance = coherency.coherency.distance orelse limits.coherency_distance;
     return .{
         .movement = movement.movement_rules,
