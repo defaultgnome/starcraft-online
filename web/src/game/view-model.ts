@@ -1,6 +1,6 @@
 // What the side panels show, derived from the Game View and the Content Data.
 import type { ListInput } from "../gen/api";
-import type { AbilityText, ContentData, UnitProfile } from "../gen/data";
+import type { AbilityText, ContentData, Faction, UnitProfile } from "../gen/data";
 import type { GameView, Phase, Trigger, Unit } from "../gen/engine";
 import { RESOURCE_NAMES } from "../ui/values";
 
@@ -28,6 +28,7 @@ export interface CardModel {
 export interface UnitModel {
   id: number;
   name: string;
+  faction: Faction;
   models_alive: number;
   models_max: number;
   supply: number;
@@ -133,6 +134,7 @@ function unitModel(unit: Unit, profile: UnitProfile, triggered: boolean): UnitMo
   return {
     id: unit.id,
     name: profile.name,
+    faction: profile.faction,
     models_alive: alive,
     models_max: largest(profile).models,
     supply: supplyOf(profile, alive),

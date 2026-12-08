@@ -1,6 +1,7 @@
 import { For, Show } from "solid-js";
 import type { FactionCard, UnitProfile } from "../../gen/data";
 import { Button } from "../../ui/Button";
+import { DataErrorLink } from "../../ui/DataErrorLink";
 import { Panel } from "../../ui/Panel";
 import { EmptyState } from "../../ui/states";
 import { Abilities } from "./Abilities";
@@ -35,6 +36,7 @@ export function UnitCards(props: {
                   </Show>
                 </span>
                 <Abilities abilities={profile.abilities} faction={profile.faction} />
+                <DataErrorLink faction={profile.faction} unit_name={profile.name} />
               </div>
               <span class="num text-sm">{option(profile, 0).cost_minerals}</span>
               <Button
