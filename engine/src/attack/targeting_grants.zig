@@ -30,7 +30,7 @@ pub const Grant = struct {
 /// The attacker's own free Reactions it could use on this Batch that would give its weapon
 /// something. An INSTANT weapon takes none.
 pub fn available(
-    comptime lookup: abilities.Lookup,
+    lookup: *const abilities.Lookup,
     reader: *const Reader,
     attacker: ids.UnitId,
     weapon: u8,
@@ -77,7 +77,7 @@ pub fn available(
 
 /// Uses the Reaction on the attack just started, as picking it in the window would.
 pub fn use(
-    comptime lookup: abilities.Lookup,
+    lookup: *const abilities.Lookup,
     exec: *Exec,
     ability: data.AbilityId,
     attack: Command.Attack,

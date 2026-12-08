@@ -58,13 +58,13 @@ pub fn nonLethalDamageFrom(
     unit: ids.UnitId,
     amount: u16,
 ) Exec.Error!void {
-    return nonLethalDamageFromWith(abilities.ability, ctx, source, unit, amount);
+    return nonLethalDamageFromWith(&abilities.ability, ctx, source, unit, amount);
 }
 
 /// R-107: against an enemy's NON-LETHAL DAMAGE a Unit granted Evade rolls one die per point,
 /// and each success removes one. `lookup` answers the questions, so tests can supply their own.
 pub fn nonLethalDamageFromWith(
-    comptime lookup: abilities.Lookup,
+    lookup: *const abilities.Lookup,
     ctx: *Ctx,
     source: ?ids.UnitId,
     unit: ids.UnitId,
@@ -75,7 +75,7 @@ pub fn nonLethalDamageFromWith(
 }
 
 fn evaded(
-    comptime lookup: abilities.Lookup,
+    lookup: *const abilities.Lookup,
     ctx: *Ctx,
     source: ?ids.UnitId,
     unit: ids.UnitId,

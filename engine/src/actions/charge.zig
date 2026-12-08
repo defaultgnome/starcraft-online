@@ -114,7 +114,7 @@ pub fn declareFrom(exec: *Exec, declared: Declared) Exec.Error!?Rejection {
         .impact = declared.impact,
     };
     // R-089: a Charge that even a 6 could not complete is refused before anything is rolled.
-    const bonus = chargeRollWith(abilities.ability, &reader, unit.id).bonus;
+    const bonus = chargeRollWith(&abilities.ability, &reader, unit.id).bonus;
     const staged = try followers.stage(exec, resolution.unit, resolution.leader, null);
     const best = target_queries.charge_roll_max_inches +| bonus;
     const furthest = target_queries.chargeDistance(speed, best);
@@ -134,12 +134,12 @@ pub fn declareFrom(exec: *Exec, declared: Declared) Exec.Error!?Rejection {
 }
 
 pub fn @"resume"(exec: *Exec, resolution: *ChargeResolution) Exec.Error!void {
-    return resumeWith(abilities.ability, exec, resolution);
+    return resumeWith(&abilities.ability, exec, resolution);
 }
 
 /// `resume` with the abilities' code from `lookup`, so tests can supply their own.
 pub fn resumeWith(
-    comptime lookup: abilities.Lookup,
+    lookup: *const abilities.Lookup,
     exec: *Exec,
     resolution: *ChargeResolution,
 ) Exec.Error!void {
@@ -233,7 +233,7 @@ pub fn moveDefault(exec: *Exec, player: ids.PlayerId) Exec.Error!?Rejection {
 
 /// Rolls the Charge Roll and offers `charge_rolled`.
 fn roll(
-    comptime lookup: abilities.Lookup,
+    lookup: *const abilities.Lookup,
     exec: *Exec,
     resolution: *const ChargeResolution,
 ) Exec.Error!void {
@@ -287,7 +287,7 @@ fn measure(exec: *Exec, resolution: *const ChargeResolution) Exec.Error!void {
 
 /// IMPACT, the first target's on top, with `charge_succeeded` waiting beneath.
 fn strike(
-    comptime lookup: abilities.Lookup,
+    lookup: *const abilities.Lookup,
     exec: *Exec,
     resolution: *const ChargeResolution,
 ) Exec.Error!void {
@@ -377,7 +377,7 @@ fn allocationRefusal(
         return null;
     }
     const charged: impact.Charged = .{ .unit = charge.unit, .targets = charge.declared };
-    return impact.allocationRefusal(abilities.ability, exec, charged, allocation);
+    return impact.allocationRefusal(&abilities.ability, exec, charged, allocation);
 }
 
 fn fail(exec: *Exec, unit: ids.UnitId) Exec.Error!void {

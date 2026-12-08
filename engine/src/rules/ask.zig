@@ -58,12 +58,12 @@ pub fn askOwn(
 
 /// `ask` with the abilities' code from `lookup`, so tests can supply their own.
 pub fn askWith(
-    comptime lookup: abilities.Lookup,
+    lookup: *const abilities.Lookup,
     reader: *const Reader,
     subject: ids.UnitId,
     question: *Question,
 ) void {
-    askFrom(&lookup, reader, subject, question);
+    askFrom(lookup, reader, subject, question);
 }
 
 /// `askWith` for a lookup known only as the game runs. Nothing here allocates.

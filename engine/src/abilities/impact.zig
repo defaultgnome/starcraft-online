@@ -89,7 +89,7 @@ pub fn printed(profile: *const data.UnitProfile) ?Printed {
 
 /// Why the charger's split of its Impact Dice cannot be, or null. Empty is R-102's default.
 pub fn allocationRefusal(
-    comptime lookup: abilities.Lookup,
+    lookup: *const abilities.Lookup,
     exec: *Exec,
     charged: Charged,
     allocation: []const u16,
@@ -104,7 +104,7 @@ pub fn allocationRefusal(
 /// that no longer fits the board (a Reaction since removed a Model or destroyed a target it
 /// gave dice to) gives way to R-102's.
 pub fn start(
-    comptime lookup: abilities.Lookup,
+    lookup: *const abilities.Lookup,
     exec: *Exec,
     charged: Charged,
     allocation: []const u16,
@@ -143,7 +143,7 @@ pub fn start(
 }
 
 /// The Impact Dice and who may receive them, from the board as it is now.
-fn planOf(comptime lookup: abilities.Lookup, exec: *Exec, charged: Charged) Exec.Error!Plan {
+fn planOf(lookup: *const abilities.Lookup, exec: *Exec, charged: Charged) Exec.Error!Plan {
     assert(charged.targets.len > 0);
     assert(charged.targets.len <= targets_max);
     const reader = exec.reader();
@@ -192,7 +192,7 @@ const Asked = struct {
 
 /// `Question.impact` to the charger for its dice and Hit Roll, to the target for immunity.
 fn askImpact(
-    comptime lookup: abilities.Lookup,
+    lookup: *const abilities.Lookup,
     reader: *const Reader,
     unit: ids.UnitId,
     target: ids.UnitId,

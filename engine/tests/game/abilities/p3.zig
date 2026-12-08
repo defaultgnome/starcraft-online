@@ -321,7 +321,7 @@ fn blinking(_: data.AbilityId) abilities.Ability {
 }
 
 fn useWith(
-    comptime lookup: abilities.Lookup,
+    lookup: *const abilities.Lookup,
     s: *GameScenario,
     used: engine.Command.UseAbility,
 ) !?engine.Rejection {

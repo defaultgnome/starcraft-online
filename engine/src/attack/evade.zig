@@ -40,11 +40,11 @@ pub const Roll = struct {
 };
 
 pub fn granted(reader: *const Reader, attack: Attack) bool {
-    return grantedWith(abilities.ability, reader, attack);
+    return grantedWith(&abilities.ability, reader, attack);
 }
 
 /// `granted` with the abilities' code from `lookup`, so tests can supply their own.
-pub fn grantedWith(comptime lookup: Lookup, reader: *const Reader, attack: Attack) bool {
+pub fn grantedWith(lookup: *const Lookup, reader: *const Reader, attack: Attack) bool {
     const target = attack.target;
     // R-107: the statuses grant Evade against attacks; Damage from an ability is not one.
     if (attack.kind != .ability) {
@@ -61,11 +61,11 @@ pub fn grantedWith(comptime lookup: Lookup, reader: *const Reader, attack: Attac
 
 /// Whether an Evade Roll is allowed against Damage dealt outside an attack.
 pub fn grantedOutsideAttack(reader: *const Reader, attack: Attack) bool {
-    return askAbilities(abilities.ability, reader, attack).outside_attack;
+    return askAbilities(&abilities.ability, reader, attack).outside_attack;
 }
 
 fn askAbilities(
-    comptime lookup: Lookup,
+    lookup: *const Lookup,
     reader: *const Reader,
     attack: Attack,
 ) questions.Grant {
@@ -84,11 +84,11 @@ fn askAbilities(
 /// Null: no Evade to roll. A fixed Target Number ignores every modifier and ANTI-EVADE; of
 /// two, the better one counts.
 pub fn targetNumber(reader: *const Reader, roll: Roll) ?u8 {
-    return targetNumberWith(abilities.ability, reader, roll);
+    return targetNumberWith(&abilities.ability, reader, roll);
 }
 
 /// `targetNumber` with the abilities' code from `lookup`, so tests can supply their own.
-pub fn targetNumberWith(comptime lookup: Lookup, reader: *const Reader, roll: Roll) ?u8 {
+pub fn targetNumberWith(lookup: *const Lookup, reader: *const Reader, roll: Roll) ?u8 {
     var question: questions.Question = .{ .evade_roll = .{
         .defender = roll.defender,
         .attacker = roll.attacker,

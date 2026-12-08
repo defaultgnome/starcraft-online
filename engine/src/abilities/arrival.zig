@@ -79,7 +79,7 @@ pub const Permit = union(enum) {
 /// passed. The Deploy itself is refused or made before the ability is paid for: a refusal after
 /// it leaves the events to `step` to drop.
 pub fn arrive(
-    comptime lookup_moves: Lookup,
+    lookup_moves: *const Lookup,
     exec: *Exec,
     unit: ids.UnitId,
     path: UnitPath,
@@ -415,7 +415,7 @@ fn supplyThrough(reader: *const Reader, through: ids.UnitId, ability: data.Abili
 
 /// Sets the Unit down or moves it in as `via` and the terms say.
 fn comeIn(
-    comptime lookup: Lookup,
+    lookup: *const Lookup,
     exec: *Exec,
     unit: ids.UnitId,
     path: UnitPath,
@@ -448,7 +448,7 @@ fn comeIn(
 /// PLACE (X) from a Model of `from`; with no PLACE, a Deploy move starting in Base-to-Base
 /// contact with one (the Unit's Base as the Entry Edge).
 fn fromUnit(
-    comptime lookup: Lookup,
+    lookup: *const Lookup,
     exec: *Exec,
     unit: ids.UnitId,
     path: UnitPath,

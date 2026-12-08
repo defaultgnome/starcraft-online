@@ -36,12 +36,12 @@ const Lookup = abilities.Lookup;
 /// The player is the one the top Decision names. Everything is checked before the first event
 /// (R-054), except a Move the ability makes: its refusal comes after, and `step` drops the lot.
 pub fn handleUse(exec: *Exec, used: Command.UseAbility) Exec.Error!?Rejection {
-    return useWith(abilities.ability, exec, used);
+    return useWith(&abilities.ability, exec, used);
 }
 
 /// `handleUse` with the abilities' code from `lookup`, so tests can supply their own.
 pub fn useWith(
-    comptime lookup: Lookup,
+    lookup: *const Lookup,
     exec: *Exec,
     used: Command.UseAbility,
 ) Exec.Error!?Rejection {
@@ -99,7 +99,7 @@ pub fn useWith(
 
 /// R-104: each card discount is the player's Reaction, and the card stays Ready.
 fn useCards(
-    comptime lookup: Lookup,
+    lookup: *const Lookup,
     exec: *Exec,
     use: abilities.Use,
     discounts: []const command.Discount,
@@ -150,7 +150,7 @@ pub fn useOf(
 /// `ability_resolved`. `unit` is the one the use counts against. Returns why a Move the ability
 /// made was refused, for the command.
 pub fn payAndResolve(
-    comptime lookup: Lookup,
+    lookup: *const Lookup,
     exec: *Exec,
     use: abilities.Use,
     unit: ?ids.UnitId,
@@ -172,7 +172,7 @@ pub fn payAndResolve(
     if (unit) |counted| try costs.spend(lookup, exec, use, counted);
     // R-109: the start of an ability. Before the Ctx, so that a window it opens is not taken
     // for a Decision the ability asked.
-    try statuses.revealDetected(&lookup, exec);
+    try statuses.revealDetected(lookup, exec);
     var ctx: ctx_file.Ctx = .{
         .exec = exec,
         .reader = exec.reader(),
@@ -180,7 +180,7 @@ pub fn payAndResolve(
         .ability = use.ability,
         .use = use,
         .resolving_floor = @intCast(exec.state.resolving.len),
-        .lookup = &lookup,
+        .lookup = lookup,
         .resolved = .{
             .player = use.player,
             .unit = unit,
@@ -282,11 +282,11 @@ fn asked(ctx: *const ctx_file.Ctx) bool {
 
 /// `step` sends it a Choice an ability asked for.
 pub fn handleChoose(exec: *Exec, player: ids.PlayerId, option: u8) Exec.Error!?Rejection {
-    return chooseWith(abilities.ability, exec, player, option);
+    return chooseWith(&abilities.ability, exec, player, option);
 }
 
 pub fn chooseWith(
-    comptime lookup: Lookup,
+    lookup: *const Lookup,
     exec: *Exec,
     player: ids.PlayerId,
     option: u8,
@@ -298,7 +298,7 @@ pub fn chooseWith(
     if (!stack.pairedWith(exec, .ability)) return .wrong_decision;
     if (stack.peek(exec, .ability).then != .choice) return .wrong_decision;
     const waiting = try stack.answer(exec, .ability);
-    var ctx = resumed(&lookup, exec, waiting);
+    var ctx = resumed(lookup, exec, waiting);
     const answered = waiting.then.choice(&ctx, waiting, option);
     if (try run(&ctx, answered)) |why| return why;
     return finish(&ctx);

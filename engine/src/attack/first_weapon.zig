@@ -107,7 +107,7 @@ pub fn unspent(held: effect.Effect) ?effect.Effect {
 
 /// What a Batch of `slot` against `targets` spends; taken before the Batch is declared.
 pub fn of(
-    comptime lookup: abilities.Lookup,
+    lookup: *const abilities.Lookup,
     reader: *const Reader,
     attacker: ids.UnitId,
     slot: *const loadout.WeaponSlot,

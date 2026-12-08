@@ -249,12 +249,12 @@ pub fn addModifiers(
 /// aimed there and is not INSTANT against it; only a weapon's Ranged Attack, before its roll to
 /// hit. Spotters are not asked.
 pub fn redirect(exec: *Exec, unit: ids.UnitId) Exec.Error!?Rejection {
-    return redirectWith(abilities.ability, exec, unit);
+    return redirectWith(&abilities.ability, exec, unit);
 }
 
 /// `redirect` with the abilities' code from `lookup`, so tests can supply their own.
 pub fn redirectWith(
-    comptime lookup: abilities.Lookup,
+    lookup: *const abilities.Lookup,
     exec: *Exec,
     unit: ids.UnitId,
 ) Exec.Error!?Rejection {
@@ -291,7 +291,7 @@ const Redirection = union(enum) {
 
 /// What `redirect` would do, changing nothing.
 pub fn redirectAim(
-    comptime lookup: abilities.Lookup,
+    lookup: *const abilities.Lookup,
     exec: *Exec,
     unit: ids.UnitId,
 ) Exec.Error!Redirection {
@@ -349,12 +349,12 @@ pub fn resolvedReport(
 
 /// INSTANT against `spec.target`: no `attack_declared` Reaction answers for it.
 pub fn isInstant(reader: *const Reader, spec: AttackSpec) Exec.Error!bool {
-    return isInstantWith(abilities.ability, reader, spec);
+    return isInstantWith(&abilities.ability, reader, spec);
 }
 
 /// `isInstant` with the abilities' code from `lookup`, so tests can supply their own.
 pub fn isInstantWith(
-    comptime lookup: abilities.Lookup,
+    lookup: *const abilities.Lookup,
     reader: *const Reader,
     spec: AttackSpec,
 ) Exec.Error!bool {
@@ -367,7 +367,7 @@ pub fn isInstantWith(
 /// The Attack Dice the primary pool of a weapon's attack would roll now, for previews.
 pub fn attackDice(reader: *const Reader, spec: AttackSpec) Exec.Error!u16 {
     const slot = slotOf(reader, spec) orelse return 0;
-    const stats = try declaredStats(abilities.ability, reader, spec, &slot);
+    const stats = try declaredStats(&abilities.ability, reader, spec, &slot);
     const actors: Actors = .{
         .refs = spec.acting_models,
         .long_range_models = spec.long_range_models,
@@ -883,7 +883,7 @@ fn statsOf(
 
 /// `statsOf` for an attack not yet on the Resolution stack.
 fn declaredStats(
-    comptime lookup: abilities.Lookup,
+    lookup: *const abilities.Lookup,
     reader: *const Reader,
     spec: AttackSpec,
     slot: *const loadout.WeaponSlot,
@@ -894,7 +894,7 @@ fn declaredStats(
 }
 
 fn carriedStats(
-    comptime lookup: abilities.Lookup,
+    lookup: *const abilities.Lookup,
     reader: *const Reader,
     attacker: ids.UnitId,
     slot: *const loadout.WeaponSlot,

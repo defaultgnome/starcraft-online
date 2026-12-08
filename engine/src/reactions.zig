@@ -46,11 +46,11 @@ pub const OfferResolution = struct {
 /// Opens a window if somebody can react to `trigger`. While one is open, `trigger` waits behind
 /// it instead.
 pub fn offer(exec: *Exec, trigger: Trigger) Exec.Error!void {
-    return offerWith(abilities.ability, exec, trigger);
+    return offerWith(&abilities.ability, exec, trigger);
 }
 
 /// `offer` with the abilities' code from `lookup`, so tests can supply their own.
-pub fn offerWith(comptime lookup: Lookup, exec: *Exec, trigger: Trigger) Exec.Error!void {
+pub fn offerWith(lookup: *const Lookup, exec: *Exec, trigger: Trigger) Exec.Error!void {
     const named = trigger.named();
     for (named.single) |unit| {
         if (unit) |id| assert(exec.view().findUnit(id) != null);
@@ -75,13 +75,13 @@ pub fn offerWith(comptime lookup: Lookup, exec: *Exec, trigger: Trigger) Exec.Er
 }
 
 pub fn handleReact(exec: *Exec, player: ids.PlayerId, react: Command.React) Exec.Error!?Rejection {
-    return reactWith(abilities.ability, exec, player, react);
+    return reactWith(&abilities.ability, exec, player, react);
 }
 
 /// The player is the one the open window names. Everything is checked before the first event
 /// (R-054), except a Move the Reaction makes: its refusal comes after, and `step` drops the lot.
 pub fn reactWith(
-    comptime lookup: Lookup,
+    lookup: *const Lookup,
     exec: *Exec,
     player: ids.PlayerId,
     react: Command.React,
@@ -156,12 +156,12 @@ pub fn handleDecline(exec: *Exec, player: ids.PlayerId) Exec.Error!?Rejection {
 }
 
 pub fn @"resume"(exec: *Exec, resolution: *OfferResolution) Exec.Error!void {
-    return resumeWith(abilities.ability, exec, resolution);
+    return resumeWith(&abilities.ability, exec, resolution);
 }
 
 /// Opens the next window anyone is eligible for, if there is one.
 pub fn resumeWith(
-    comptime lookup: Lookup,
+    lookup: *const Lookup,
     exec: *Exec,
     resolution: *OfferResolution,
 ) Exec.Error!void {

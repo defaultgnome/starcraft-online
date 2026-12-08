@@ -48,12 +48,12 @@ pub fn usableAbilities(
     view: *const GameView,
     unit: ids.UnitId,
 ) Error![]const AbilityOption {
-    return usableAbilitiesWith(abilities.ability, arena, view, unit);
+    return usableAbilitiesWith(&abilities.ability, arena, view, unit);
 }
 
 /// `usableAbilities` with the abilities' code from `lookup`, so tests can supply their own.
 pub fn usableAbilitiesWith(
-    comptime lookup: Lookup,
+    lookup: *const Lookup,
     arena: Allocator,
     view: *const GameView,
     unit: ids.UnitId,
@@ -80,7 +80,7 @@ pub fn usableAbilitiesWith(
 }
 
 fn offer(
-    comptime lookup: Lookup,
+    lookup: *const Lookup,
     reader: *const Reader,
     unit: ids.UnitId,
     owner: AbilityOwner,
@@ -159,7 +159,7 @@ pub fn eligibleReactions(
     if (player >= ids.player_count) return error.PlayerOutOfRange;
     try checkTrigger(view, trigger);
     const reader: Reader = .{ .view = view, .arena = arena, .scratch = &scratch };
-    const found = try reactionsWith(abilities.ability, &reader, player, trigger);
+    const found = try reactionsWith(&abilities.ability, &reader, player, trigger);
     try scratch.check();
     return found;
 }
@@ -168,7 +168,7 @@ pub fn eligibleReactions(
 /// The view must load as a board and the trigger name only Units of it. Units come first, by id,
 /// then cards.
 pub fn reactionsWith(
-    comptime lookup: Lookup,
+    lookup: *const Lookup,
     reader: *const Reader,
     player: ids.PlayerId,
     trigger: Trigger,
@@ -204,7 +204,7 @@ const Asked = struct {
 };
 
 fn offerReaction(
-    comptime lookup: Lookup,
+    lookup: *const Lookup,
     asked: Asked,
     owner: AbilityOwner,
     ability: data.AbilityId,
@@ -255,7 +255,7 @@ fn offerReaction(
 /// player names only in the answer when the card does not: one must be left that has not used it
 /// and for which it is affordable.
 fn anyUnitMayUse(
-    comptime lookup: Lookup,
+    lookup: *const Lookup,
     reader: *const Reader,
     use: abilities.Use,
     printed: data.AbilityText,

@@ -57,8 +57,8 @@ pub fn notify(exec: *Exec, trigger: Trigger) Exec.Error!void {
 }
 
 /// `notify` with the abilities' code from `lookup`, so tests can supply their own.
-pub fn notifyWith(comptime lookup: Lookup, exec: *Exec, trigger: Trigger) Exec.Error!void {
-    return notifyFrom(&lookup, exec, trigger, .{});
+pub fn notifyWith(lookup: *const Lookup, exec: *Exec, trigger: Trigger) Exec.Error!void {
+    return notifyFrom(lookup, exec, trigger, .{});
 }
 
 /// A Choice an `on` asks is answered after the other listeners of the Trigger have run.

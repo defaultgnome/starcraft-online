@@ -38,12 +38,12 @@ pub const Route = union(enum) {
 };
 
 pub fn deploy(exec: *Exec, unit: ids.UnitId, path: Command.UnitPath) Exec.Error!?Rejection {
-    return deployWith(abilities.ability, exec, unit, path);
+    return deployWith(&abilities.ability, exec, unit, path);
 }
 
 /// `deploy` with the abilities' code from `lookup`, so tests can supply their own.
 pub fn deployWith(
-    comptime lookup: Lookup,
+    lookup: *const Lookup,
     exec: *Exec,
     unit: ids.UnitId,
     path: Command.UnitPath,
@@ -60,7 +60,7 @@ pub fn deployWith(
 /// A Deploy move from `entry`, refused when null: up to the Unit's Speed, outside the enemy's
 /// Zones of Influence. Then the Reactions to the Deploy are offered.
 pub fn deployMove(
-    comptime lookup: Lookup,
+    lookup: *const Lookup,
     exec: *Exec,
     unit: ids.UnitId,
     path: Command.UnitPath,
@@ -122,12 +122,12 @@ pub fn deployProblem(exec: *Exec, unit: ids.UnitId, path: Command.UnitPath) ?Rej
 }
 
 pub fn move(exec: *Exec, unit: ids.UnitId, path: Command.UnitPath) Exec.Error!?Rejection {
-    return moveWith(abilities.ability, exec, unit, path);
+    return moveWith(&abilities.ability, exec, unit, path);
 }
 
 /// `move` with the abilities' code from `lookup`, so tests can supply their own.
 pub fn moveWith(
-    comptime lookup: Lookup,
+    lookup: *const Lookup,
     exec: *Exec,
     unit: ids.UnitId,
     path: Command.UnitPath,
@@ -136,7 +136,7 @@ pub fn moveWith(
 }
 
 pub fn run(exec: *Exec, unit: ids.UnitId, path: Command.UnitPath) Exec.Error!?Rejection {
-    return unengagedMove(abilities.ability, exec, unit, path, .{ .action = .run });
+    return unengagedMove(&abilities.ability, exec, unit, path, .{ .action = .run });
 }
 
 /// A Move of at most `distance_max` (1/100 inch) in place of the Unit's Speed.
@@ -146,7 +146,7 @@ pub fn moveWithin(
     path: Command.UnitPath,
     distance_max: u32,
 ) Exec.Error!?Rejection {
-    return unengagedMove(abilities.ability, exec, unit, path, .{
+    return unengagedMove(&abilities.ability, exec, unit, path, .{
         .action = .move,
         .distance = @min(distance_max, limits.distance_query_max),
     });
@@ -190,7 +190,7 @@ const Unengaged = struct {
 };
 
 fn unengagedMove(
-    comptime lookup: Lookup,
+    lookup: *const Lookup,
     exec: *Exec,
     unit: ids.UnitId,
     path: Command.UnitPath,

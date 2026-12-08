@@ -57,13 +57,13 @@ pub fn handleInput(
     player: ids.PlayerId,
     answer: Command.AbilityInput,
 ) Exec.Error!?Rejection {
-    return inputWith(abilities.ability, exec, player, answer);
+    return inputWith(&abilities.ability, exec, player, answer);
 }
 
 /// `handleInput` with the abilities' code from `lookup`, so tests can supply their own. The
 /// targets must name what there is; the ability's own code judges the rest.
 pub fn inputWith(
-    comptime lookup: Lookup,
+    lookup: *const Lookup,
     exec: *Exec,
     player: ids.PlayerId,
     answer: Command.AbilityInput,
@@ -83,11 +83,11 @@ pub fn inputWith(
 }
 
 pub fn handleTimeout(exec: *Exec) Exec.Error!?Rejection {
-    return timeoutWith(abilities.ability, exec);
+    return timeoutWith(&abilities.ability, exec);
 }
 
 /// The clock declines. A decline is never refused: the clock never sticks.
-pub fn timeoutWith(comptime lookup: Lookup, exec: *Exec) Exec.Error!?Rejection {
+pub fn timeoutWith(lookup: *const Lookup, exec: *Exec) Exec.Error!?Rejection {
     const refused = try resumeWith(lookup, exec, .{ .decline = true });
     assert(refused == null);
     return null;
@@ -103,12 +103,12 @@ fn wanted(kind: Decision.InputKind, answer: Command.AbilityInput) ?Rejection {
 }
 
 fn resumeWith(
-    comptime lookup: Lookup,
+    lookup: *const Lookup,
     exec: *Exec,
     answer: Command.AbilityInput,
 ) Exec.Error!?Rejection {
     const waiting = try stack.answer(exec, .ability);
-    var ctx = use_file.resumed(&lookup, exec, waiting);
+    var ctx = use_file.resumed(lookup, exec, waiting);
     const resumed = waiting.then.input(&ctx, waiting, answer);
     if (try use_file.run(&ctx, resumed)) |why| return why;
     return use_file.finish(&ctx);

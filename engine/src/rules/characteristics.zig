@@ -157,12 +157,12 @@ pub fn weapon(
     slot: *const loadout.WeaponSlot,
     target: ?ids.UnitId,
 ) Allocator.Error!WeaponStats {
-    return weaponWith(abilities.ability, reader, attacker, slot, target);
+    return weaponWith(&abilities.ability, reader, attacker, slot, target);
 }
 
 /// `weapon` with the abilities' code from `lookup`, so tests can supply their own.
 pub fn weaponWith(
-    comptime lookup: abilities.Lookup,
+    lookup: *const abilities.Lookup,
     reader: *const Reader,
     attacker: ids.UnitId,
     slot: *const loadout.WeaponSlot,
@@ -173,7 +173,7 @@ pub fn weaponWith(
 
 /// `weaponWith` for an attack that kept `changes` after spending their sources.
 pub fn weaponCarrying(
-    comptime lookup: abilities.Lookup,
+    lookup: *const abilities.Lookup,
     reader: *const Reader,
     attacker: ids.UnitId,
     slot: *const loadout.WeaponSlot,

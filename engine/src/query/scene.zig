@@ -118,12 +118,12 @@ pub const MoveRules = struct {
 /// What the Unit's passives and Effects say of how it moves. The server's moves and the
 /// previews both ask it, so they agree.
 pub fn moveRulesOf(reader: *const Reader, unit: ids.UnitId) MoveRules {
-    return moveRulesWith(abilities.ability, reader, unit);
+    return moveRulesWith(&abilities.ability, reader, unit);
 }
 
 /// `moveRulesOf` with the abilities' code from `lookup`, so tests can supply their own.
 pub fn moveRulesWith(
-    comptime lookup: abilities.Lookup,
+    lookup: *const abilities.Lookup,
     reader: *const Reader,
     unit: ids.UnitId,
 ) MoveRules {

@@ -49,7 +49,7 @@ fn execOf(s: *GameScenario) engine.Exec {
     return engine.Exec.init(s.arena.allocator(), &s.state);
 }
 
-fn use(comptime lookup: abilities.Lookup, s: *GameScenario, used: UseAbility) !?Rejection {
+fn use(lookup: *const abilities.Lookup, s: *GameScenario, used: UseAbility) !?Rejection {
     var exec = execOf(s);
     return engine.use.useWith(lookup, &exec, used);
 }
@@ -404,7 +404,7 @@ test "R-122 only an Exhausted Tactical Card is readied, non-Unique where the tex
 }
 
 fn listed(
-    comptime lookup: abilities.Lookup,
+    lookup: *const abilities.Lookup,
     s: *GameScenario,
     unit: engine.UnitId,
     ability: data.AbilityId,
@@ -424,8 +424,8 @@ test "an ability its own check could never accept is not listed" {
     const tank = try put(&s, .siege_tank, at(1600, 1000), &.{});
     s.state.public.players[0].cards = &.{.{ .card = .{ .tactical = .factory } }};
     s.state.public.phase = .movement;
-    try expect(!try listed(abilities.ability, &s, marines, .field_repair));
-    try expect(try listed(abilities.ability, &s, tank, .field_repair));
+    try expect(!try listed(&abilities.ability, &s, marines, .field_repair));
+    try expect(try listed(&abilities.ability, &s, tank, .field_repair));
 }
 
 fn refuseAll(_: *const engine.Reader, _: abilities.Use) ?Rejection {

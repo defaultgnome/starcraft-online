@@ -40,11 +40,11 @@ pub const Move = struct {
 /// Does nothing when the Unit is not on the battlefield, is Engaged (R-123), or has no legal
 /// end along the line.
 pub fn moveDirectly(ctx: *Ctx, move: Move) Exec.Error!void {
-    return moveDirectlyWith(abilities.ability, ctx, move);
+    return moveDirectlyWith(&abilities.ability, ctx, move);
 }
 
 /// `moveDirectly` with the abilities' code from `lookup`, so tests can supply their own.
-pub fn moveDirectlyWith(comptime lookup: abilities.Lookup, ctx: *Ctx, move: Move) Exec.Error!void {
+pub fn moveDirectlyWith(lookup: *const abilities.Lookup, ctx: *Ctx, move: Move) Exec.Error!void {
     const exec = ctx.exec;
     const reader = exec.reader();
     const unit = exec.view().findUnit(move.unit) orelse return;

@@ -121,7 +121,7 @@ fn ownChargeSucceeded(reader: *const Reader, occasion: abilities.Occasion) bool 
 /// the charger goes, and Engagement Range.
 fn secondTargetNear(reader: *const Reader, charged: Event.ChargeDeclared) bool {
     const speed = characteristics.speed(reader, charged.unit) orelse return false;
-    const bonus = target_queries.chargeRollWith(abilities.ability, reader, charged.unit).bonus;
+    const bonus = target_queries.chargeRollWith(&abilities.ability, reader, charged.unit).bonus;
     const roll = target_queries.charge_roll_max_inches +| bonus;
     const furthest: i32 = @intCast(target_queries.chargeDistance(speed, roll));
     const reach = @min(

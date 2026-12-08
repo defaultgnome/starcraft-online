@@ -54,7 +54,7 @@ pub fn amountOf(
 
 /// The reductions `unit`'s passives and Effects give. `targets` is null when not yet named.
 fn reductions(
-    comptime lookup: abilities.Lookup,
+    lookup: *const abilities.Lookup,
     reader: *const Reader,
     unit: ids.UnitId,
     use: abilities.Use,
@@ -66,7 +66,7 @@ fn reductions(
     // `askWith` leaves out a Unit's own passives in Reserves, but one that lets it use the
     // ability there may price it too (Raiders Roll). Asked as `arrival.usableInReserves` asks.
     if (!reader.unit(unit).onBattlefield()) {
-        asking.askOwn(&lookup, reader, unit, &question);
+        asking.askOwn(lookup, reader, unit, &question);
     }
     return question.ability_cost;
 }
@@ -88,7 +88,7 @@ fn questionOf(
 
 /// The price of `use`, with `paid` the cards and `discounts` what else the command names.
 pub fn price(
-    comptime lookup: abilities.Lookup,
+    lookup: *const abilities.Lookup,
     reader: *const Reader,
     use: abilities.Use,
     unit: ids.UnitId,
@@ -130,7 +130,7 @@ pub fn price(
 /// Whether the player's Ready cards cover the cost after the reductions and a Consume. A named
 /// card discount is left out: the card takes off 1 and would otherwise pay at least 1.
 pub fn affordable(
-    comptime lookup: abilities.Lookup,
+    lookup: *const abilities.Lookup,
     reader: *const Reader,
     use: abilities.Use,
     unit: ids.UnitId,
@@ -149,7 +149,7 @@ pub fn affordable(
 /// Uses up the "first ability" sources `unit` has, whether or not they took anything off
 /// (R-132).
 pub fn spend(
-    comptime lookup: abilities.Lookup,
+    lookup: *const abilities.Lookup,
     exec: *Exec,
     use: abilities.Use,
     unit: ids.UnitId,
@@ -173,7 +173,7 @@ pub fn spend(
 
 /// R-104: a card that discounts is a Reaction named with the use, once per Round, not Exhausted.
 fn cardRefusal(
-    comptime lookup: abilities.Lookup,
+    lookup: *const abilities.Lookup,
     reader: *const Reader,
     use: abilities.Use,
     unit: ids.UnitId,
@@ -200,7 +200,7 @@ fn cardRefusal(
 
 /// The Reaction of the card that would take something off this use.
 fn discountOn(
-    comptime lookup: abilities.Lookup,
+    lookup: *const abilities.Lookup,
     reader: *const Reader,
     use: abilities.Use,
     unit: ids.UnitId,
@@ -227,7 +227,7 @@ fn discountOn(
 
 /// The card ability whose discount `index` names; `price` has accepted it.
 pub fn discountAbility(
-    comptime lookup: abilities.Lookup,
+    lookup: *const abilities.Lookup,
     reader: *const Reader,
     use: abilities.Use,
     unit: ids.UnitId,
@@ -246,7 +246,7 @@ fn usedThisRound(view: *const GameView, player: ids.PlayerId, ability: data.Abil
 
 /// Consume: "When this Unit resolves a Special Ability that costs BM".
 fn consumes(
-    comptime lookup: abilities.Lookup,
+    lookup: *const abilities.Lookup,
     reader: *const Reader,
     use: abilities.Use,
     unit: ids.UnitId,
@@ -257,7 +257,7 @@ fn consumes(
 }
 
 fn consumeRefusal(
-    comptime lookup: abilities.Lookup,
+    lookup: *const abilities.Lookup,
     reader: *const Reader,
     use: abilities.Use,
     user: ids.UnitId,
@@ -281,7 +281,7 @@ fn consumeRefusal(
 }
 
 fn anyConsumable(
-    comptime lookup: abilities.Lookup,
+    lookup: *const abilities.Lookup,
     reader: *const Reader,
     use: abilities.Use,
     user: ids.UnitId,

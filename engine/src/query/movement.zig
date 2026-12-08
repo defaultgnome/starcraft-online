@@ -71,12 +71,12 @@ pub const Leader = struct {
 };
 
 pub fn checkMove(arena: Allocator, view: *const GameView, move: Move) Error!MoveCheck {
-    return checkMoveWith(abilities.ability, arena, view, move);
+    return checkMoveWith(&abilities.ability, arena, view, move);
 }
 
 /// `checkMove` with the abilities' code from `lookup`, so tests can supply their own.
 pub fn checkMoveWith(
-    comptime lookup: abilities.Lookup,
+    lookup: *const abilities.Lookup,
     arena: Allocator,
     view: *const GameView,
     move: Move,
@@ -125,11 +125,11 @@ pub fn leadingModel(
     unit_id: ids.UnitId,
     model: ids.ModelIndex,
 ) Error!Leader {
-    return leadingModelWith(abilities.ability, reader, board, unit_id, model);
+    return leadingModelWith(&abilities.ability, reader, board, unit_id, model);
 }
 
 pub fn leadingModelWith(
-    comptime lookup: abilities.Lookup,
+    lookup: *const abilities.Lookup,
     reader: *const Reader,
     board: *const geometry.Board,
     unit_id: ids.UnitId,

@@ -86,13 +86,13 @@ pub fn aim(
     target: ids.UnitId,
     spotter: ?Event.ModelRef,
 ) Allocator.Error!Result {
-    return aimAs(abilities.ability, reader, attacker, weapon, target, spotter, .{});
+    return aimAs(&abilities.ability, reader, attacker, weapon, target, spotter, .{});
 }
 
 /// The Batch a command asks for, with the Reaction it names (R-129). The abilities' code comes
 /// from `lookup`, so tests can supply their own.
 pub fn aimUsing(
-    comptime lookup: abilities.Lookup,
+    lookup: *const abilities.Lookup,
     reader: *const Reader,
     attack: Command.Attack,
 ) Allocator.Error!Result {
@@ -120,7 +120,7 @@ pub fn aimUsing(
 
 /// The weapon as it is, with what `kept` already gave this attack.
 pub fn aimAs(
-    comptime lookup: abilities.Lookup,
+    lookup: *const abilities.Lookup,
     reader: *const Reader,
     attacker: ids.UnitId,
     weapon: u8,
@@ -180,13 +180,13 @@ pub fn validTargets(
     unit: ids.UnitId,
     weapon: u8,
 ) Allocator.Error![]const TargetOption {
-    return validTargetsOf(abilities.ability, reader, unit, weapon);
+    return validTargetsOf(&abilities.ability, reader, unit, weapon);
 }
 
 /// `validTargets` with the abilities' code from `lookup`, so tests can supply their own, and the
 /// Board built in `arena`.
 pub fn validTargetsWith(
-    comptime lookup: abilities.Lookup,
+    lookup: *const abilities.Lookup,
     arena: Allocator,
     view: *const GameView,
     unit: ids.UnitId,
@@ -200,7 +200,7 @@ pub fn validTargetsWith(
 }
 
 fn validTargetsOf(
-    comptime lookup: abilities.Lookup,
+    lookup: *const abilities.Lookup,
     reader: *const Reader,
     unit: ids.UnitId,
     weapon: u8,
@@ -242,7 +242,7 @@ const Route = struct {
 /// How `target` may be shot, free ways first: as the weapon is, through a spotter, and only
 /// then with a Reaction.
 fn routeTo(
-    comptime lookup: abilities.Lookup,
+    lookup: *const abilities.Lookup,
     reader: *const Reader,
     attacker: ids.UnitId,
     weapon: u8,
@@ -268,7 +268,7 @@ fn routeTo(
 
 /// The first spotter Model that reaches `target`, by the order abilities allow them.
 fn spotterFor(
-    comptime lookup: abilities.Lookup,
+    lookup: *const abilities.Lookup,
     reader: *const Reader,
     attacker: ids.UnitId,
     weapon: u8,
@@ -364,7 +364,7 @@ fn targetable(
 
 /// R-084: PINPOINT shoots into combat, never out of it. A passive of either side may allow both.
 fn engagementRefusal(
-    comptime lookup: abilities.Lookup,
+    lookup: *const abilities.Lookup,
     reader: *const Reader,
     attacker: ids.UnitId,
     slot: *const loadout.WeaponSlot,
@@ -445,7 +445,7 @@ fn look(
 }
 
 fn originOf(
-    comptime lookup: abilities.Lookup,
+    lookup: *const abilities.Lookup,
     reader: *const Reader,
     attacker: ids.UnitId,
     slot: *const loadout.WeaponSlot,
@@ -460,7 +460,7 @@ fn originOf(
 
 /// The weapon's Range ignored for a target close to an allowed token: every unfired Model acts.
 fn spotByToken(
-    comptime lookup: abilities.Lookup,
+    lookup: *const abilities.Lookup,
     reader: *const Reader,
     attacker: ids.UnitId,
     slot: *const loadout.WeaponSlot,
@@ -491,7 +491,7 @@ fn spotByToken(
 
 /// R-058: with a spotter, its Model alone is the one Range and sight are measured from.
 fn spot(
-    comptime lookup: abilities.Lookup,
+    lookup: *const abilities.Lookup,
     reader: *const Reader,
     attacker: ids.UnitId,
     slot: *const loadout.WeaponSlot,
