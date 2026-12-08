@@ -6,13 +6,12 @@ import {
   listAdvice,
   listProblem,
   listTotals,
-  name_bytes_max,
   slotsLine,
   stepModels,
   toggled,
-  units_max,
   upgradeCost,
 } from "./list-math";
+import { list_name_bytes_max, saved_list_units_max } from "../../gen/limits";
 
 const marine = {
   id: "marine",
@@ -80,12 +79,14 @@ describe("list math", () => {
   });
 
   it("says why a list cannot be saved, up to the server's bounds", () => {
-    const full = Array.from({ length: units_max }, () => unit(3));
-    expect(listProblem("a".repeat(name_bytes_max), full)).toBeNull();
+    const full = Array.from({ length: saved_list_units_max }, () => unit(3));
+    expect(listProblem("a".repeat(list_name_bytes_max), full)).toBeNull();
     expect(listProblem(" ", full)).toBe("Name the list.");
-    expect(listProblem("é".repeat(name_bytes_max), full)).toBe("That name is too long.");
+    expect(listProblem("é".repeat(list_name_bytes_max), full)).toBe("That name is too long.");
     expect(listProblem("a", [])).toBe("Add a Unit.");
-    expect(listProblem("a", [...full, unit(3)])).toBe(`A list holds ${units_max} Units at most.`);
+    expect(listProblem("a", [...full, unit(3)])).toBe(
+      `A list holds ${saved_list_units_max} Units at most.`,
+    );
   });
 });
 

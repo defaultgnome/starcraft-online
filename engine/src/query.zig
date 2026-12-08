@@ -2,6 +2,7 @@
 
 const std = @import("std");
 const assert = std.debug.assert;
+const geometry = @import("geometry.zig");
 const ids = @import("ids.zig");
 const action = @import("action.zig");
 const eligibility = @import("query/eligibility.zig");
@@ -12,6 +13,8 @@ const Phase = @import("phase.zig").Phase;
 const Unit = @import("unit.zig").Unit;
 const abilities = @import("query/abilities.zig");
 const hash = @import("query/hash.zig");
+const scene = @import("query/scene.zig");
+const Scratch = @import("query/Scratch.zig");
 const markers = @import("query/markers.zig");
 const moving = @import("query/movement.zig");
 const shading = @import("query/shading.zig");
@@ -47,16 +50,29 @@ pub const SupplyReport = supply.SupplyReport;
 pub const supplyReport = supply.supplyReport;
 pub const hashView = hash.hashView;
 
-/// Actions `unit_id` may take now: none unless its owner is the one activating it.
+/// Actions `unit_id` may take now: none unless its owner is the one activating it. The view must
+/// load as a board.
 pub fn legalActions(view: *const GameView, unit_id: ids.UnitId) []const action.ActionKind {
+    // There is no allocator to take: the Board is built on the stack.
+    var buffer: [scene.board_bytes_max]u8 align(@alignOf(geometry.Body)) = undefined;
+    var fixed: std.heap.FixedBufferAllocator = .init(&buffer);
+    var scratch: Scratch = .{ .arena = fixed.allocator() };
+    const reader: Reader = .{ .view = view, .scratch = &scratch };
+    const actions = legalActionsOf(&reader, unit_id);
+    // The buffer holds the fullest Board that loads.
+    assert(scratch.failure == null);
+    return actions;
+}
+
+/// `legalActions` for a caller that has a Reader with a `scratch`, whose Board is then reused.
+pub fn legalActionsOf(reader: *const Reader, unit_id: ids.UnitId) []const action.ActionKind {
+    const view = reader.view;
     const unit = view.findUnit(unit_id) orelse return &.{};
     const top = view.decisionTop() orelse return &.{};
     if (unit.destroyed or top.player() != unit.owner) return &.{};
-    // The penalty is read from the Unit and its Effects; nothing is allocated.
-    const reader: Reader = .{ .view = view };
-    const penalised = disengagePenalty(&reader, unit_id);
+    const penalised = disengagePenalty(reader, unit_id);
     switch (top) {
-        .activation => if (!eligibility.unitMayActivate(view, unit_id)) return &.{},
+        .activation => if (!eligibility.unitMayActivate(reader, unit_id)) return &.{},
         .unit_turn => |turn| {
             if (turn.unit != unit_id) return &.{};
             switch (turn.stage) {
@@ -74,7 +90,7 @@ pub fn legalActions(view: *const GameView, unit_id: ids.UnitId) []const action.A
         return if (unit.deployed) &.{ .move, .disengage, .hold } else &.{.deploy};
     }
     if (view.phase != .assault) return action.actionsInPhase(view.phase);
-    const extra = if (unit.onBattlefield()) mission_action.offered(&reader, unit_id) else null;
+    const extra = if (unit.onBattlefield()) mission_action.offered(reader, unit_id) else null;
     return assaultActions(penalised, extra);
 }
 

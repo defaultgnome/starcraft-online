@@ -95,6 +95,7 @@ export function createEditorPage() {
       access_selected: pruneAccessSelection(present(), access_selected()),
       gesture: gesture(),
       problems: problems(),
+      grid: grid(),
       refused: result !== null && !result.ok,
     };
   });

@@ -36,7 +36,8 @@ pub fn advance(exec: *Exec) Exec.Error!bool {
     if (top != .activation) return false;
     const player = top.player();
     if (!view.players[player].passed) {
-        if (eligibility.eligibleUnit(view, player) != null) return false;
+        const reader = exec.reader();
+        if (eligibility.eligibleUnit(&reader, player) != null) return false;
         // 8.2.1: a player with no eligible Unit must Pass.
         try activation_order.pass(exec, player);
         return true;
@@ -119,8 +120,9 @@ pub fn handleChoose(exec: *Exec, player: ids.PlayerId, option: u8) Exec.Error!?R
 fn askFirstActivation(exec: *Exec) Exec.Error!void {
     const view = exec.view();
     const holder = view.first_player;
-    const anyone = eligibility.eligibleUnit(view, 0) != null or
-        eligibility.eligibleUnit(view, 1) != null;
+    const reader = exec.reader();
+    const anyone = eligibility.eligibleUnit(&reader, 0) != null or
+        eligibility.eligibleUnit(&reader, 1) != null;
     if (!anyone) return stack.ask(exec, .{ .activation = .{ .player = holder } }, .nothing);
     try stack.ask(exec, .{ .choice = .{
         .player = holder,
@@ -255,7 +257,7 @@ fn addEffect(
     kind: TriggerKind,
     effect: RoundEffect,
 ) Exec.Error!void {
-    const written = abilities.ability(effect.ability);
+    const written = exec.state.lookup(effect.ability);
     if (written.on == null) return;
     if (std.mem.findScalar(TriggerKind, written.triggers, kind) == null) return;
     // One with nothing to do must not make the player order it (R-061).
@@ -379,4 +381,36 @@ test "an End of the Round effect may ask for input" {
     try std.testing.expectEqual(.path, asked.kind);
     const waiting = state.resolving[state.resolving.len - 1].kind.ability;
     try std.testing.expectEqual(.stimpack, waiting.ability);
+}
+
+/// Collecting the Round's effects only asks that there is a handler; none is run.
+fn unrunAtRoundStart(_: *Ctx, _: abilities.Occasion) Exec.Error!void {
+    unreachable;
+}
+
+fn roundStartLookup(_: data.AbilityId) abilities.Ability {
+    return .{
+        .kind = .passive,
+        .triggers = &.{.round_started},
+        .on = unrunAtRoundStart,
+        .implemented = true,
+    };
+}
+
+test "the Round's effects are read from the State's abilities" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const setup: @import("../setup.zig").Setup = .{
+        .map = .{ .width = 4400, .height = 3000, .terrain = &.{} },
+        .units = &.{},
+    };
+    var state = try @import("../game.zig").handBuiltGame(arena.allocator(), setup, .current, 42);
+    var exec = Exec.init(arena.allocator(), &state);
+    state.public.players[1].cards = &.{.{ .card = .{ .tactical = .engineering_bay } }};
+    // The engine's own Engineering Bay acts at no Start of the Round; the stand-in does.
+    try std.testing.expectEqual(0, (try roundEffects(&exec, .round_started)).len);
+    state.lookup = &roundStartLookup;
+    const found = try roundEffects(&exec, .round_started);
+    try std.testing.expect(found.len > 0);
+    try std.testing.expectEqual(1, found[0].player);
 }

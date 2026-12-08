@@ -6,8 +6,8 @@ const asking = @import("ask.zig");
 const ids = @import("../ids.zig");
 const Reader = @import("../abilities/reader.zig").Reader;
 
-/// `legalActions` asks with a Reader that cannot allocate, so no answer to
-/// `Question.disengage_penalty` may use the arena or need the Board.
+/// `legalActions` asks with a Reader whose `arena` fails, so no answer to
+/// `Question.disengage_penalty` may use it.
 pub fn disengagePenalty(reader: *const Reader, unit: ids.UnitId) bool {
     const held = reader.unit(unit);
     if (!held.disengage_penalty) return false;

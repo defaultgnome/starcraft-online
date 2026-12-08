@@ -7,16 +7,11 @@ const engine = @import("engine");
 const game_setup = @import("../rooms/setup.zig");
 const Allocator = std.mem.Allocator;
 
-/// Soft limit, bytes.
-pub const name_bytes_max = 40;
-/// Soft limit.
-pub const units_max = 30;
-/// Soft limit.
-pub const tactical_cards_max = 20;
-/// Soft limit, Minerals of a Custom list or table. Engine `TableSettings.Custom` holds a `u16`.
-pub const minerals_limit_max = 50_000;
-/// Soft limit, Vespene Gas of a Custom list or table.
-pub const gas_limit_max = 10_000;
+pub const name_bytes_max = api.list_name_bytes_max;
+pub const units_max = api.saved_list_units_max;
+pub const tactical_cards_max = api.saved_list_tactical_cards_max;
+pub const minerals_limit_max = api.list_minerals_max;
+pub const gas_limit_max = api.list_gas_max;
 
 comptime {
     std.debug.assert(minerals_limit_max <= std.math.maxInt(u16));

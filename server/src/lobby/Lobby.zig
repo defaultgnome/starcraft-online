@@ -16,8 +16,7 @@ const Lobby = @This();
 
 /// Soft limit, tables open at once.
 pub const tables_max = 256;
-/// Soft limit, minutes per player.
-pub const clock_minutes_max = 600;
+pub const clock_minutes_max = api.table_clock_minutes_max;
 /// A seated player with no socket for longer than this leaves the table, seconds.
 pub const away_s_max = 60;
 /// A table that started is remembered for its players this long, seconds, so a tab that
