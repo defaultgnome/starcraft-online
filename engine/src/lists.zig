@@ -655,6 +655,7 @@ fn gasSpent(
 }
 
 const testing = std.testing;
+const no_line: ListUnitLine = .{ .minerals = 0, .slots = 0, .supply = 0 };
 const standard: TableSettings = .{ .scale = .standard };
 
 fn testReport(arena: Allocator, list: List) !ListReport {
@@ -757,14 +758,16 @@ test "totals prices the rulebook example with no Faction Card, and sums Supply" 
     try testing.expectEqual(total.units[0].slots, total.units[0].supply);
     // A composition the card does not offer counts for nothing, as in `validate`.
     const invalid = try totals(arena.allocator(), .current, .{ .units = units[9..] }, standard);
-    try testing.expectEqualDeep(ListUnitLine{ .minerals = 0, .slots = 0, .supply = 0 }, invalid.units[0]);
+    try testing.expectEqualDeep(no_line, invalid.units[0]);
     try testing.expectEqual(0, invalid.supply);
 }
 
 test "limitsOf: a scale's Gas is a tenth of its Minerals, Custom sets each" {
-    try testing.expectEqualDeep(TableLimits{ .minerals_max = 2000, .gas_max = 200 }, limitsOf(standard));
+    const scale: TableLimits = .{ .minerals_max = 2000, .gas_max = 200 };
+    try testing.expectEqualDeep(scale, limitsOf(standard));
     const custom: TableSettings = .{ .custom = .{ .minerals_max = 3000, .gas_max = 40 } };
-    try testing.expectEqualDeep(TableLimits{ .minerals_max = 3000, .gas_max = 40 }, limitsOf(custom));
+    const own: TableLimits = .{ .minerals_max = 3000, .gas_max = 40 };
+    try testing.expectEqualDeep(own, limitsOf(custom));
 }
 
 /// Violations of a list checked with `settings`, compared exactly and in order.
@@ -933,7 +936,7 @@ test "R-014 invalid composition counts for nothing" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
     const report = try testReport(arena.allocator(), list);
-    try testing.expectEqualDeep(ListUnitLine{ .minerals = 0, .slots = 0, .supply = 0 }, report.units[0]);
+    try testing.expectEqualDeep(no_line, report.units[0]);
     try testing.expectEqual(0, report.minerals_spent);
     try testing.expectEqual(0, report.slots_used.core);
 }
