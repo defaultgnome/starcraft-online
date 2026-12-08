@@ -24,11 +24,11 @@ const Fixture = struct {
 
     fn create(f: *Fixture, host: api.UserId, private: bool) !Lobby.Change {
         const arena = f.arena.allocator();
-        return f.lobby.create(arena, user(host), request(private), random, 100);
+        return f.lobby.create(arena, user(host), request(private), random, 100, true);
     }
 
     fn join(f: *Fixture, id: api.TableId, guest: api.UserId, given: ?[]const u8) !Lobby.Change {
-        return f.lobby.join(f.arena.allocator(), id, user(guest), given);
+        return f.lobby.join(f.arena.allocator(), id, user(guest), given, 100, true);
     }
 
     fn ready(f: *Fixture, id: api.TableId, who: api.UserId, list_id: api.ListId) !void {
@@ -176,6 +176,19 @@ test "a player away too long is pruned, one who came back is not" {
     try expectEqual(null, try f.lobby.pruneOne(arena, 100 + Lobby.away_s_max));
     const change = (try f.lobby.pruneOne(arena, 101 + Lobby.away_s_max)).?;
     try expectEqual(null, change.table.?.seats[1]);
+    try expectEqual(null, try f.lobby.pruneOne(arena, 1000));
+}
+
+test "a player who sits with no socket is pruned without ever connecting" {
+    var f: Fixture = .init();
+    defer f.deinit();
+    const arena = f.arena.allocator();
+    const created = try f.lobby.create(arena, user(1), request(false), random, 100, false);
+    _ = try f.lobby.join(arena, created.table_id, user(2), null, 100, false);
+    f.lobby.userBack(2);
+    try expectEqual(null, try f.lobby.pruneOne(arena, 100 + Lobby.away_s_max));
+    const change = (try f.lobby.pruneOne(arena, 101 + Lobby.away_s_max)).?;
+    try expectEqual(null, change.table);
     try expectEqual(null, try f.lobby.pruneOne(arena, 1000));
 }
 
