@@ -173,6 +173,12 @@ pub fn Registry(comptime Socket: type, comptime capacity: u32, comptime per_user
             self.entries[index].?.unsubscribe(&name);
         }
 
+        /// Sends to one socket outside any channel (a notice). Only from that socket's own
+        /// reader, which `remove` has not yet cleared, so it is not freed meanwhile.
+        pub fn sendTo(self: *Self, socket: Socket, bytes: []const u8) void {
+            send(socket, bytes, self.deadline());
+        }
+
         /// Gives the next `seq` of `name` to what `step.run(arena, seq)` returns, and sends it to
         /// the subscribers `fanout.bytesFor(user_id)` picks. A step that returns null or an
         /// error consumes no seq. The step runs under the channel lock, so the state change it

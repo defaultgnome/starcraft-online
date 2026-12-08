@@ -1,5 +1,5 @@
 //! What happens on `/ws`. `http.zig` calls `opened`, `received` and `closed` for each socket.
-//! A new channel gets its own file and a branch in `received`.
+//! A new channel gets its own file, opened in `App.init`, and a branch in `route`.
 
 const std = @import("std");
 const api = @import("api");
@@ -8,6 +8,7 @@ const App = @import("../App.zig");
 const http = @import("../http.zig");
 const channel = @import("../lobby/channel.zig");
 const sessions = @import("../store/sessions.zig");
+const Allocator = std.mem.Allocator;
 const log = std.log.scoped(.hub);
 
 var unknown_channel_logged: std.atomic.Value(bool) = .init(false);
@@ -69,29 +70,61 @@ pub fn received(app: *App, socket: http.Socket, text: []const u8) void {
         log.debug("malformed message: {t}", .{err});
         return socket.close();
     };
+    route(app, arena.allocator(), socket, parsed);
+}
+
+/// A subscribe to the lobby gets its snapshot. A channel nobody opened, a command on the lobby
+/// and a socket that follows too many channels are refused; the socket stays open.
+fn route(app: *App, arena: Allocator, socket: http.Socket, parsed: envelope.ClientEnvelope) void {
     const is_lobby = std.mem.eql(u8, parsed.channel, channel.name);
     switch (parsed.message) {
         .subscribe => |subscribe| {
-            if (!is_lobby) return ignoreUnknown(parsed.channel);
-            channel.subscribe(
-                app,
-                arena.allocator(),
-                socket,
-                subscribe.last_seq,
-                nowSeconds(app),
-            ) catch |err| {
+            if (!is_lobby) return refuse(app, arena, socket, parsed.channel, .unknown_channel);
+            channel.subscribe(app, arena, socket, subscribe.last_seq, nowSeconds(app)) catch |err| {
+                if (err == error.TooManySubscriptions) {
+                    return refuse(app, arena, socket, parsed.channel, .too_many_subscriptions);
+                }
                 // Closing makes the client reconnect and subscribe again.
                 log.warn("snapshot failed: {t}", .{err});
                 socket.close();
             };
         },
-        // The lobby takes no commands.
-        .command => if (is_lobby) socket.close() else ignoreUnknown(parsed.channel),
+        .unsubscribe => app.sockets.unsubscribe(parsed.channel, socket),
+        .command => {
+            const reason: envelope.Notice.Reason = if (is_lobby) .no_commands else .unknown_channel;
+            refuse(app, arena, socket, parsed.channel, reason);
+        },
     }
 }
 
-fn ignoreUnknown(name: []const u8) void {
-    if (!unknown_channel_logged.swap(true, .monotonic)) log.info("ignoring channel {s}", .{name});
+fn refuse(
+    app: *App,
+    arena: Allocator,
+    socket: http.Socket,
+    channel_name: []const u8,
+    reason: envelope.Notice.Reason,
+) void {
+    if (reason == .unknown_channel and !unknown_channel_logged.swap(true, .monotonic)) {
+        log.info("refusing channel {s}", .{channel_name});
+    }
+    const bytes = refusalBytes(arena, channel_name, reason) catch |err| {
+        log.warn("refusal not encoded: {t}", .{err});
+        return;
+    };
+    app.sockets.sendTo(socket, bytes);
+}
+
+fn refusalBytes(
+    arena: Allocator,
+    channel_name: []const u8,
+    reason: envelope.Notice.Reason,
+) ![]const u8 {
+    const notice: envelope.NoticeEnvelope = .{
+        .channel = channel_name,
+        .seq = 0,
+        .message = .{ .refused = .{ .reason = reason } },
+    };
+    return std.json.Stringify.valueAlloc(arena, notice, .{});
 }
 
 /// Also called for a socket `opened` never saw: the upgrade can fail in between.
@@ -107,4 +140,13 @@ pub fn closed(app: *App, socket: http.Socket) void {
 
 fn nowSeconds(app: *App) u32 {
     return @intCast(std.Io.Clock.real.now(app.io).toSeconds());
+}
+
+test "a refusal is a notice at seq 0 on the refused channel" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const bytes = try refusalBytes(arena.allocator(), "game:7", .unknown_channel);
+    try std.testing.expectEqualStrings(
+        \\{"channel":"game:7","seq":0,"type":"refused","payload":{"reason":"unknown_channel"}}
+    , bytes);
 }

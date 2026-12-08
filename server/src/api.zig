@@ -216,8 +216,10 @@ pub const TableJoin = struct { invite_code: ?[]const u8 };
 pub const SeatUpdate = struct { list_id: ?ListId, ready: bool };
 pub const TableStarted = struct { table_id: TableId, game_id: GameId };
 
-/// Server -> client messages on the "lobby" channel. Clients send only ClientEnvelope
-/// `subscribe` (envelope.zig); every subscribe is answered with a fresh `snapshot`.
+/// Server -> client messages on the "lobby" channel. Clients send `subscribe` and `unsubscribe`
+/// (ClientEnvelope, envelope.zig); every subscribe is answered with a fresh `snapshot` at the
+/// channel's current `seq`. A snapshot resets the client's last seq, even downward (a server
+/// restart restarts it); later messages rise, with gaps for changes not addressed to the client.
 pub const LobbyMessage = union(enum) {
     snapshot: Snapshot,
     table_upserted: TableUpserted,

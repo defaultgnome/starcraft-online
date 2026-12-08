@@ -112,19 +112,42 @@ pub fn Envelope(comptime Message: type) type {
 pub const ClientEnvelope = Envelope(ClientMessage);
 pub const ServerEnvelope = Envelope(ServerMessage);
 
+pub const NoticeEnvelope = Envelope(Notice);
+
 pub const ClientMessage = union(enum) {
     subscribe: Subscribe,
+    /// Stop following the envelope's channel. No reply; closing the socket does it for all.
+    unsubscribe: Unsubscribe,
     command: CommandMessage,
 
-    /// Catch up on the envelope's channel from `last_seq`.
+    /// Follow the envelope's channel. `last_seq` is the highest `seq` seen on it, 0 if none.
     pub const Subscribe = struct {
         last_seq: u32,
     };
+
+    pub const Unsubscribe = struct {};
 
     pub const CommandMessage = struct {
         /// Chosen by the tab; echoed back in `events.ack` or `reject.client_id`.
         client_id: u32,
         command: engine.Command,
+    };
+};
+
+/// What the server says about a client message on the envelope's channel, at `seq` 0. The socket
+/// stays open.
+pub const Notice = union(enum) {
+    refused: Refused,
+
+    pub const Refused = struct { reason: Reason };
+
+    pub const Reason = enum {
+        /// Nobody opened that channel.
+        unknown_channel,
+        /// The socket follows as many channels as it may.
+        too_many_subscriptions,
+        /// The channel takes no commands.
+        no_commands,
     };
 };
 
@@ -214,6 +237,28 @@ test "envelope parses in any field order and round-trips" {
     const command = parsed.value.message.command;
     try std.testing.expectEqual(@as(u32, 3), command.client_id);
     try std.testing.expectEqual(@as(engine.UnitId, 5), command.command.hold.unit);
+}
+
+test "unsubscribe has an empty payload; a refusal round-trips" {
+    const text =
+        \\{"channel":"game:7","seq":0,"type":"unsubscribe","payload":{}}
+    ;
+    const parsed = try json.parseFromSlice(ClientEnvelope, std.testing.allocator, text, .{});
+    defer parsed.deinit();
+    try std.testing.expect(parsed.value.message == .unsubscribe);
+    const notice: NoticeEnvelope = .{
+        .channel = "game:7",
+        .seq = 0,
+        .message = .{ .refused = .{ .reason = .no_commands } },
+    };
+    const encoded = try json.Stringify.valueAlloc(std.testing.allocator, notice, .{});
+    defer std.testing.allocator.free(encoded);
+    try std.testing.expectEqualStrings(
+        \\{"channel":"game:7","seq":0,"type":"refused","payload":{"reason":"no_commands"}}
+    , encoded);
+    const back = try json.parseFromSlice(NoticeEnvelope, std.testing.allocator, encoded, .{});
+    defer back.deinit();
+    try std.testing.expectEqual(Notice.Reason.no_commands, back.value.message.refused.reason);
 }
 
 test "envelope rejects an unknown type and extra fields" {

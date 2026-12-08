@@ -22,6 +22,7 @@ const engine_typescript = header ++ typescript.generate(&.{
     .{ .name = "LegalActionsInput", .type = engine.wasm_abi.LegalActionsInput },
     .{ .name = "ClientEnvelope", .type = envelope.ClientEnvelope },
     .{ .name = "ServerEnvelope", .type = envelope.ServerEnvelope },
+    .{ .name = "NoticeEnvelope", .type = envelope.NoticeEnvelope },
     .{ .name = "List", .type = engine.lists.List },
     .{ .name = "TableSettings", .type = engine.lists.TableSettings },
     .{ .name = "ListReport", .type = engine.lists.ListReport },

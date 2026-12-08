@@ -132,6 +132,7 @@ export interface LegalActionsInput {
 
 export type ClientEnvelope =
   | { channel: string; seq: number; type: "subscribe"; payload: ClientMessageSubscribe }
+  | { channel: string; seq: number; type: "unsubscribe"; payload: ClientMessageUnsubscribe }
   | { channel: string; seq: number; type: "command"; payload: ClientMessageCommandMessage };
 
 export type ServerEnvelope =
@@ -140,6 +141,9 @@ export type ServerEnvelope =
   | { channel: string; seq: number; type: "reject"; payload: ServerMessageReject }
   | { channel: string; seq: number; type: "waiting"; payload: ServerMessageWaiting }
   | { channel: string; seq: number; type: "presence"; payload: ServerMessagePresence };
+
+export type NoticeEnvelope =
+  | { channel: string; seq: number; type: "refused"; payload: NoticeRefused };
 
 export interface List {
   faction_card: FactionCardId;
@@ -687,6 +691,9 @@ export interface ClientMessageSubscribe {
   last_seq: number;
 }
 
+export interface ClientMessageUnsubscribe {
+}
+
 export interface ClientMessageCommandMessage {
   client_id: number;
   command: Command;
@@ -716,6 +723,10 @@ export interface ServerMessageWaiting {
 export interface ServerMessagePresence {
   player: number;
   connected: boolean;
+}
+
+export interface NoticeRefused {
+  reason: NoticeReason;
 }
 
 export type FactionCardId = "terran_armed_forces" | "raynors_raiders" | "nova_covert_ops" | "zerg_swarm" | "kerrigans_swarm" | "zagaras_swarm" | "khalai" | "daelaam" | "nerazim" | "templar_caste";
@@ -912,6 +923,8 @@ export type ChoiceKind = "generic" | "first_activation" | "first_player_marker" 
 export type DecisionUnitTurnStage = "before_action" | "in_action" | "after_action";
 
 export type DecisionInputKind = "generic" | "targets" | "path";
+
+export type NoticeReason = "unknown_channel" | "too_many_subscriptions" | "no_commands";
 
 export type ListRule = "too_many_units" | "too_many_tactical_cards" | "no_units" | "tactical_card_wrong_faction" | "tactical_card_needs_faction_card" | "tactical_card_unique_repeated" | "creep_card_missing" | "creep_card_not_allowed" | "creep_card_needs_faction_card" | "unit_wrong_faction" | "unit_needs_faction_card" | "unit_unique_repeated" | "unit_exclusive" | "composition_invalid" | "too_many_upgrades" | "upgrade_not_on_card" | "upgrade_repeated" | "specialists_exceed_models" | "upgrades_replace_same_weapon" | "slots_exceeded" | "minerals_exceeded" | "gas_exceeded";
 
