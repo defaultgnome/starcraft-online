@@ -1,4 +1,4 @@
-//! A started table as an engine game: both lists, their Draft cards, a map and the seed.
+//! A started table as an engine game: both lists, their Draft cards, the table's map and the seed.
 
 const std = @import("std");
 const api = @import("api");
@@ -10,16 +10,17 @@ const Allocator = std.mem.Allocator;
 pub const BuildError = engine.NewGameError || error{
     /// A list lacks its Faction Card or its 2 Mission and 2 Deployment Cards.
     ListIncomplete,
-    /// No shipped map suits every Deployment Card the Draft could pick.
-    NoMapFits,
+    /// The map does not suit every Deployment Card the Draft could pick.
+    MapDoesNotFit,
 };
 
-/// The Setup of a game between `players`, in seat order, that `engine.newGame` accepts. The
-/// first shipped map it accepts is the game's. The Setup borrows the lists' slices.
+/// The Setup of a game between `players`, in seat order, on `map_id`, that `engine.newGame`
+/// accepts. The Setup borrows the lists' slices.
 pub fn build(
     arena: Allocator,
     players: [2]api.ArmyList,
     limits: api.Limits,
+    map_id: api.MapId,
     seed: u64,
 ) BuildError!engine.Setup {
     var armies: [2]engine.lists.List = undefined;
@@ -27,23 +28,21 @@ pub fn build(
         army.* = try engineList(arena, list) orelse return error.ListIncomplete;
     }
     const cards = cardsOf(armies) orelse return error.ListIncomplete;
-    for (data.maps) |map| {
-        const battlefield = try engine.Battlefield.fromMap(arena, map);
-        var setup = try engine.setup_build.fromLists(arena, battlefield, armies, cards, .open);
-        switch (rules.toEngine(limits)) {
-            .scale => {},
-            .custom => |custom| {
-                setup.minerals_max = custom.minerals_max;
-                setup.gas_max = custom.gas_max;
-            },
-        }
-        _ = engine.newGame(arena, setup, .current, seed) catch |err| switch (err) {
-            error.MapSizeMismatch, error.MarkerOnImpassable => continue,
-            else => return err,
-        };
-        return setup;
+    const map = data.maps[@backingInt(map_id)];
+    const battlefield = try engine.Battlefield.fromMap(arena, map);
+    var setup = try engine.setup_build.fromLists(arena, battlefield, armies, cards, .open);
+    switch (rules.toEngine(limits)) {
+        .scale => {},
+        .custom => |custom| {
+            setup.minerals_max = custom.minerals_max;
+            setup.gas_max = custom.gas_max;
+        },
     }
-    return error.NoMapFits;
+    _ = engine.newGame(arena, setup, .current, seed) catch |err| switch (err) {
+        error.MapSizeMismatch, error.MarkerOnImpassable => return error.MapDoesNotFit,
+        else => return err,
+    };
+    return setup;
 }
 
 /// The engine's list for a stored one; null without a Faction Card.
@@ -127,7 +126,13 @@ test "two Standard lists build a Setup with each seat's Draft cards" {
         &.{ .frontlines, .hold_position },
         &.{ .gauntlet, .breach },
     );
-    const setup = try build(arena.allocator(), .{ first, second }, .{ .scale = .standard }, 1);
+    const setup = try build(
+        arena.allocator(),
+        .{ first, second },
+        .{ .scale = .standard },
+        .seed,
+        1,
+    );
     const draft = setup.cards.draft;
     try std.testing.expectEqualSlices(data.MissionCardId, first.mission_cards, &draft.missions[0]);
     try std.testing.expectEqualSlices(
@@ -139,7 +144,43 @@ test "two Standard lists build a Setup with each seat's Draft cards" {
     try std.testing.expectEqual(null, setup.minerals_max);
 }
 
-test "Skirmish cards fit no shipped map; a list short of cards cannot start" {
+test "every Standard Deployment Card fits every shipped map" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    for (data.deployment_cards) |card| {
+        if (card.engagement_scale != .standard) continue;
+        const list = testList(
+            .khalai,
+            &test_units,
+            &.{ .supply_drop, .frontlines },
+            &.{ card.id, if (card.id == .typhoon) .gauntlet else .typhoon },
+        );
+        for (std.enums.values(api.MapId)) |map_id| {
+            const limits: api.Limits = .{ .scale = .standard };
+            _ = try build(arena.allocator(), .{ list, list }, limits, map_id, 1);
+        }
+    }
+}
+
+test "the game is played on the table's map" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const list = testList(
+        .khalai,
+        &test_units,
+        &.{ .supply_drop, .frontlines },
+        &.{ .typhoon, .gauntlet },
+    );
+    const limits: api.Limits = .{ .scale = .standard };
+    // Hollowmere Divide and the seed map are told apart by their first wall.
+    const chosen = [_]struct { api.MapId, i32 }{ .{ .hollowmere_divide, 1500 }, .{ .seed, 2400 } };
+    for (chosen) |case| {
+        const setup = try build(arena.allocator(), .{ list, list }, limits, case[0], 1);
+        try std.testing.expectEqual(case[1], setup.map.terrain[0].footprint[0].x);
+    }
+}
+
+test "Skirmish cards do not fit a Standard map; a list short of cards cannot start" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     const skirmish = testList(
@@ -149,11 +190,11 @@ test "Skirmish cards fit no shipped map; a list short of cards cannot start" {
         &.{ .frontier, .power_lines },
     );
     const limits: api.Limits = .{ .scale = .skirmish };
-    const refused = build(arena.allocator(), .{ skirmish, skirmish }, limits, 1);
-    try std.testing.expectError(error.NoMapFits, refused);
+    const refused = build(arena.allocator(), .{ skirmish, skirmish }, limits, .seed, 1);
+    try std.testing.expectError(error.MapDoesNotFit, refused);
     var short = skirmish;
     short.mission_cards = &.{};
-    const incomplete = build(arena.allocator(), .{ short, skirmish }, limits, 1);
+    const incomplete = build(arena.allocator(), .{ short, skirmish }, limits, .seed, 1);
     try std.testing.expectError(error.ListIncomplete, incomplete);
 }
 

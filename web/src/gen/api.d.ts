@@ -367,4 +367,4 @@ export interface HistorySide {
 
 export type GameResult = "win" | "loss" | "draw";
 
-export type MapId = "ashfall_ruins";
+export type MapId = "hollowmere_divide" | "seed";

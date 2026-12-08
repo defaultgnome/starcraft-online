@@ -45,7 +45,7 @@ test "others keeps the session and the seat; everywhere gives up the seat" {
         .limits = .{ .scale = .skirmish },
         .clock_minutes = null,
         .ranked = false,
-        .map = .ashfall_ruins,
+        .map = .hollowmere_divide,
         .private = false,
     } };
     _ = try app.lobby.create(a, host, request, @splat(0), 0, true);

@@ -25,6 +25,7 @@ const content = {
   creep_cards: [],
   deployment_cards: [],
   mission_cards: [],
+  maps: [],
 };
 
 test("a page set up before the server's version is known gets the content later", async () => {

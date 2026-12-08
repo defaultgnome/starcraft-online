@@ -44,7 +44,7 @@ const table_request: api.TableCreate = .{ .name = "Ashfall", .settings = .{
     .limits = .{ .scale = .standard },
     .clock_minutes = null,
     .ranked = false,
-    .map = .ashfall_ruins,
+    .map = .hollowmere_divide,
     .private = false,
 } };
 
@@ -179,7 +179,7 @@ test "a started table is a live game with its Setup" {
     try std.testing.expect(setup.cards == .draft);
 }
 
-test "lists whose cards fit no map do not start, and no game is made" {
+test "lists whose cards do not fit the map do not start, and no game is made" {
     var fixture: Fixture = undefined;
     try fixture.init();
     defer fixture.deinit();
@@ -199,7 +199,7 @@ test "lists whose cards fit no map do not start, and no game is made" {
     const answer = try fixture.start(&fixture.host);
     try expectEqual(409, answer.status);
     try std.testing.expectEqualStrings(
-        "No map fits these lists' Deployment Cards.",
+        "The chosen map does not fit these lists' Deployment Cards.",
         try answer.message(arena),
     );
     try expectEqual(null, try games.loadForRoom(store, arena, 1));

@@ -167,6 +167,10 @@ fn seatedUsers(db: sqlite.Db, game_id: api.GameId) sqlite.Error![2]api.UserId {
     return seated;
 }
 
+/// What is read back from `games.settings_json`. Not all of `api.TableSettings`: a stored game
+/// may name a map id that no longer ships, and its Setup already holds the Battlefield.
+pub const StoredSettings = struct { ranked: bool, clock_minutes: ?u32 };
+
 /// The game as `user_id` may look it up; null when there is none.
 pub fn info(
     store: *Store,
@@ -176,7 +180,7 @@ pub fn info(
 ) !?api.GameInfo {
     const stored = try loadForRoom(store, arena, game_id) orelse return null;
     const settings = std.json.parseFromSliceLeaky(
-        api.TableSettings,
+        StoredSettings,
         arena,
         stored.settings_json,
         .{ .ignore_unknown_fields = true },
@@ -475,7 +479,7 @@ test "a table becomes a live game with both players and its Setup" {
             .limits = .{ .scale = .skirmish },
             .clock_minutes = 60,
             .ranked = true,
-            .map = .ashfall_ruins,
+            .map = .hollowmere_divide,
             .private = false,
         },
         .players = .{ .{ .user_id = 1, .list = list }, .{ .user_id = 2, .list = list } },
@@ -523,7 +527,7 @@ test "no game for a player whose account is gone" {
             .limits = .{ .scale = .skirmish },
             .clock_minutes = null,
             .ranked = false,
-            .map = .ashfall_ruins,
+            .map = .hollowmere_divide,
             .private = false,
         },
         .players = .{ .{ .user_id = 1, .list = list }, .{ .user_id = 2, .list = list } },

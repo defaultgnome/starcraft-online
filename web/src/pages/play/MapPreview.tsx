@@ -1,28 +1,57 @@
-// Placeholder art until maps are Content Data.
-export function MapPreview() {
+// A map from above: its terrain and size. Mission Markers come with the Deployment Card, which
+// the Draft picks after the game starts.
+import { For } from "solid-js";
+import { terrainInDrawOrder } from "../../game/board/battlefield";
+import type { ContentMap, Point, TerrainKind } from "../../gen/data";
+import { sizeLabel } from "./map-choice";
+
+/** The board's terrain colours (`board-palette.ts`). */
+const kind_classes: Record<TerrainKind, string> = {
+  wall: "fill-t2/30 stroke-t2",
+  platform: "fill-e3/30 stroke-e3",
+  ramp: "fill-eq/30 stroke-eq",
+  grass: "fill-ok/15 stroke-ok",
+};
+
+const points = (footprint: readonly Point[]) =>
+  footprint.map((point) => `${point.x},${point.y}`).join(" ");
+
+export function MapPreview(props: { map: ContentMap }) {
   return (
-    <div class="fr h-[150px] flex-none overflow-hidden">
+    <div class="fr h-[190px] flex-none overflow-hidden">
       <svg
-        viewBox="0 0 320 180"
-        preserveAspectRatio="xMidYMid slice"
-        aria-hidden="true"
-        class="absolute inset-0 size-full"
+        viewBox={`0 0 ${props.map.width} ${props.map.height}`}
+        role="img"
+        aria-label={`Terrain of ${props.map.name}`}
+        class="absolute inset-0 size-full p-2"
       >
-        <rect width="320" height="180" fill="url(#gd)" />
-        <rect width="320" height="180" fill="url(#hexp)" opacity=".12" />
-        <rect width="320" height="34" class="fill-glow2" />
-        <rect y="146" width="320" height="34" class="fill-cg2" />
-        <path d="M0 34H320" class="stroke-e3" stroke-dasharray="4 4" />
-        <path d="M0 146H320" class="stroke-chi" stroke-dasharray="4 4" />
-        <g class="fill-e1 stroke-e2" opacity=".85">
-          <path d="M40 70l30-14 26 10 6 26-22 16-34-6z" />
-          <path d="M210 96l34-12 30 14-4 26-36 8-26-12z" />
-        </g>
-        <path d="M140 52h40l10 18-10 18h-40l-10-18z" class="fill-e0 stroke-e2" />
-        <path d="M120 118l24-6 16 14-8 16-26 2-12-12z" class="fill-e0 stroke-e1" />
-        <path d="M160 66l6 6-6 6-6-6zM70 120l6 6-6 6-6-6zM252 60l6 6-6 6-6-6z" class="fill-chi" />
+        <rect width={props.map.width} height={props.map.height} class="fill-bg1 stroke-e2" />
+        <For each={terrainInDrawOrder(props.map.terrain, [])}>
+          {(placed) => (
+            <>
+              <polygon
+                points={points(placed.terrain.footprint)}
+                class={kind_classes[placed.terrain.kind]}
+                vector-effect="non-scaling-stroke"
+              />
+              <For each={placed.terrain.access_points}>
+                {(access) => (
+                  <line
+                    x1={access.a.x}
+                    y1={access.a.y}
+                    x2={access.b.x}
+                    y2={access.b.y}
+                    class="stroke-ce"
+                    stroke-width="3"
+                    vector-effect="non-scaling-stroke"
+                  />
+                )}
+              </For>
+            </>
+          )}
+        </For>
       </svg>
-      <span class="cap t1 absolute bottom-2 left-2.5">44″ × 30″ · 3 objectives</span>
+      <span class="cap t1 absolute bottom-2 left-2.5">{sizeLabel(props.map)}</span>
     </div>
   );
 }

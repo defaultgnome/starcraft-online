@@ -90,6 +90,7 @@ const content_arrays = [
   "creep_cards",
   "deployment_cards",
   "mission_cards",
+  "maps",
 ] as const;
 
 /**

@@ -109,7 +109,7 @@ test "a signed-in user reads a game and finds their own live one" {
     var ari = try Client.signUp(app, arena, "Ari");
     const settings =
         \\'{"limits":{"scale":"standard"},"clock_minutes":90,"ranked":true,
-        \\"map":"ashfall_ruins","private":false}'
+        \\"map":"hollowmere_divide","private":false}'
     ;
     try insertGame(app, "live", "7");
     try insertGame(app, "live", "8");
