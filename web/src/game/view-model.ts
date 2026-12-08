@@ -1,7 +1,7 @@
 // What the side panels show, derived from the Game View and the Content Data.
 import type { ListInput } from "../gen/api";
 import type { AbilityText, ContentData, UnitProfile } from "../gen/data";
-import type { GameView, Phase, Unit } from "../gen/engine";
+import type { GameView, Phase, Trigger, Unit } from "../gen/engine";
 import { RESOURCE_NAMES } from "../ui/values";
 
 /** What the match bar knows about a player that the Game View does not carry. */
@@ -87,7 +87,10 @@ function sideOf(
 ): Omit<SideModel, "cards"> {
   const decision = view.decisions.at(-1);
   const body = decision && Object.values(decision)[0];
-  const trigger = body && "trigger_unit" in body ? body.trigger_unit : null;
+  const trigger =
+    decision && "reaction_window" in decision
+      ? triggerUnit(decision.reaction_window.trigger)
+      : null;
   const groups: SideModel["groups"] = { deployed: [], reserved: [], destroyed: [] };
   let fielded_supply = 0;
   for (const unit of view.units) {
@@ -107,6 +110,12 @@ function sideOf(
     available_supply: supply_max === null ? null : Math.max(supply_max - fielded_supply, 0),
     groups,
   };
+}
+
+// The Unit a Trigger is about; a Round or Phase Trigger names none.
+function triggerUnit(trigger: Trigger): number | null {
+  const what = Object.values(trigger)[0];
+  return what && "unit" in what ? what.unit : null;
 }
 
 function profileOf(content: ContentData, unit: Unit): UnitProfile {

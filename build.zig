@@ -2,7 +2,10 @@
 //! generated TypeScript types and content JSON for `web/`.
 //!
 //! - `zig build`: everything into `zig-out/` (generated files under `zig-out/gen/`).
+//!   `engine.wasm` is ReleaseFast unless `-Doptimize` or `--release` says otherwise.
 //! - `zig build test`: data, engine, server and generator tests.
+//! - `zig build fuzz`: random games for `-Dseconds=N` (60), or one with `-Dseed=N`;
+//!   `-Drecord=N` stores game N in the replay corpus.
 //! - `zig build gen`: writes the generated files into the source tree.
 //! - `zig build run`: runs the server.
 
@@ -43,7 +46,9 @@ pub fn build(b: *std.Build) void {
     });
     addServerDependencies(b, server.root_module, target, optimize);
     b.installArtifact(server);
-    b.installArtifact(addWasm(b, optimize));
+    // The browser ships the wasm and Debug is some thirty times slower, so only asking gets Debug.
+    const asked = b.user_input_options.contains("optimize") or b.graph.release_mode != .off;
+    b.installArtifact(addWasm(b, if (asked) optimize else .ReleaseFast));
 
     const run_server = b.addRunArtifact(server);
     run_server.addPassthruArgs();
@@ -60,11 +65,52 @@ pub fn build(b: *std.Build) void {
         modules.api,
         server.root_module,
         gen_module,
+        engineTestsModule(b, modules, "root.zig", target, optimize),
     };
     for (tested) |module| {
         const tests = b.addTest(.{ .root_module = module });
         test_step.dependOn(&b.addRunArtifact(tests).step);
     }
+    addFuzz(b, target, test_step);
+}
+
+/// The random games run in ReleaseSafe whatever `-Doptimize` says: asserts stay on, and Debug
+/// would make the 20 games of `zig build test` take minutes.
+fn addFuzz(b: *std.Build, target: std.Build.ResolvedTarget, test_step: *std.Build.Step) void {
+    const modules = addModules(b, target, .ReleaseSafe);
+    const tests = b.addTest(.{
+        .root_module = engineTestsModule(b, modules, "fuzz_root.zig", target, .ReleaseSafe),
+    });
+    const run_tests = b.addRunArtifact(tests);
+    // The replay corpus is listed and read as the tests run, so a cached pass would miss new files.
+    run_tests.setCwd(b.path("."));
+    run_tests.has_side_effects = true;
+    test_step.dependOn(&run_tests.step);
+
+    const fuzzer = b.addExecutable(.{
+        .name = "fuzz",
+        .root_module = engineTestsModule(b, modules, "fuzz_main.zig", target, .ReleaseSafe),
+    });
+    const run = b.addRunArtifact(fuzzer);
+    const fuzz_step = b.step("fuzz", "Play random games");
+    if (b.option(u64, "record", "fuzz: store this game in the replay corpus")) |game| {
+        run.addArgs(&.{ "record", b.fmt("{d}", .{game}) });
+        const name = b.fmt("seed_{d}.json", .{game});
+        const update = b.addUpdateSourceFiles();
+        const stored = run.captureStdOut(.{ .basename = name });
+        update.addCopyFileToSource(stored, b.fmt("engine/tests/replays/{t}/{s}", .{
+            RulesVersion.current,
+            name,
+        }));
+        fuzz_step.dependOn(&update.step);
+        return;
+    }
+    const seed = b.option(u64, "seed", "fuzz: play this game alone");
+    const seconds = b.option(u64, "seconds", "fuzz: how long to play") orelse 60;
+    run.addArg(if (seed != null) "seed" else "seconds");
+    run.addArg(b.fmt("{d}", .{seed orelse seconds}));
+    run.has_side_effects = true;
+    fuzz_step.dependOn(&run.step);
 }
 
 /// One module set per target: the build target, wasm32 and the gen host.
@@ -168,6 +214,25 @@ fn genModule(
             .{ .name = "engine", .module = modules.engine },
             .{ .name = "envelope", .module = modules.envelope },
             .{ .name = "api", .module = modules.api },
+        },
+    });
+}
+
+/// Tests that reach the engine only through its public interface.
+fn engineTestsModule(
+    b: *std.Build,
+    modules: Modules,
+    root: []const u8,
+    target: std.Build.ResolvedTarget,
+    optimize: std.builtin.OptimizeMode,
+) *std.Build.Module {
+    return b.createModule(.{
+        .root_source_file = b.path(b.fmt("engine/tests/{s}", .{root})),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "data", .module = modules.data },
+            .{ .name = "engine", .module = modules.engine },
         },
     });
 }

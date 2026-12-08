@@ -38,7 +38,7 @@
           { "x": 3600, "y": 2200 },
           { "x": 3200, "y": 2600 }
         ],
-        "size": 1,
+        "size": 2,
         "kind": "grass",
         "on": null,
         "access_points": []

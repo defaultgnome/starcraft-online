@@ -43,6 +43,17 @@ _Avoid_: wargear, option
 An Upgrade only one nominated Model carries. Zig: `Upgrade.specialist`.
 _Avoid_: special weapon
 
+**Loadout**:
+What a Unit's Models carry once its Upgrades are applied: weapons, which Models have each, Hit
+Points and any fixed Pool Supply (the Supply Value counted against the Supply Pool, R-086). Zig:
+`Loadout`.
+_Avoid_: equipment, kit
+
+**Spotter**:
+A friendly Unit another Unit's attack measures range and Line of Sight from (Coordinated Strike).
+Zig: `RangeOrigin.Spotter`.
+_Avoid_: observer
+
 **Variant**:
 A Unit Card that is a named version of another Unit (Raynor's Raider of Marine) and counts as
 that Unit where a card names it. Zig: `UnitProfile.variant_of`.
@@ -102,8 +113,9 @@ Value added to the first Model's HP; lost under the FAQ conditions (SHIELDED Sta
 _Avoid_: barrier
 
 **Damage**:
-What reduces HP; Damage on a Unit is its Total Damage. Zig events say `wound_applied`.
-_Avoid_: wound (only in the event name), harm
+What removes Models. A Unit carries it as one pool, its Total Damage (the Damage Marker). Zig:
+`Unit.damage`, events `damage_added` and `damage_removed`.
+_Avoid_: wound (only in the unused `wound_applied` event), harm
 
 **Weapon**:
 One attack profile on a Unit Card: Phase, Range, Rate of Attack, Hit, Surge, Damage, keywords.
@@ -117,6 +129,16 @@ _Avoid_: shots, attacks count
 A Weapon's Surge Dice (D3 or D6) moving successful hits straight to the Damage Pool against
 Units with the Surge Combat Tag. Zig: `surge_tag`, `surge_dice`.
 _Avoid_: crit, bonus hits
+
+**Batch**:
+The attacks of one Weapon Profile resolved together, possibly split into pools against several
+Units in close combat. Zig: one `AttackSpec`.
+_Avoid_: volley, salvo
+
+**Armour Pool**:
+Successful hits waiting for the Armour Roll. Surge and CRITICAL HIT move dice out of it past
+the roll.
+_Avoid_: hit pool, save pool
 
 **Damage Pool**:
 Dice that will deal Damage after Armour and Evade Rolls. Evade is rolled against it.
@@ -133,8 +155,8 @@ its text. Zig: `AbilityId`, printed as `AbilityText`.
 _Avoid_: skill, power, spell
 
 **Reaction**:
-A Special Ability used in response to a trigger, at most one per Activation; Concussive Shells
-is the Marauder's. Zig: `Decision.reaction_window`, `Command.react`.
+A Special Ability used in response to a trigger, at most one per player per Activation, or per
+Phase outside one (R-076); Concussive Shells is the Marauder's. Zig: `Decision.reaction_window`, `Command.react`.
 _Avoid_: interrupt, counter
 
 **Round**:
@@ -151,8 +173,11 @@ Zig: `Decision.activation`.
 _Avoid_: turn, go
 
 **Action**:
-What an activated Unit does: Deploy, Move, Disengage, Hold, Run, Ranged Attack, Charge,
-Close Ranks, Close Combat Attack. Zig: `ActionKind`, one `Command` each.
+What an activated Unit does: Deploy, Move, Disengage, Hold, Run, Ranged Attack, Charge, Close
+Combat Attack (Close Ranks is part of it) and the Mission's Sabotage and Gather. Zig:
+`ActionKind`; a Charge takes two Commands (`declare_charge`, `charge_move`). An ability used
+"instead of performing an action" is the Unit's Action too (R-101): `ActionKind.ability`, which
+`legalActions` never lists.
 _Avoid_: order, move (Move is one specific Action)
 
 **Initiative**:
@@ -177,18 +202,93 @@ The rule that every Model links to the Unit within a set distance, checked at th
 movement. Zig and UI call the helper "auto-coherency".
 _Avoid_: formation, cohesion
 
+**Follower**:
+A Model of a Unit other than the Leading Model, set (not moved) after it. Zig: `placeFollowers`.
+_Avoid_: trailing model, escort
+
+**Base-to-Base contact**:
+Two Bases touching, with a gap of at most 0.02" (R-024). A Charge and Close Ranks set Models in it
+where they can. Zig: `inBaseContact`.
+_Avoid_: touching, b2b
+
+**Pinned**:
+A Model already in Base-to-Base contact when Close Ranks starts, which is not moved. Zig:
+`CloseRanks.pinned`.
+_Avoid_: locked, stuck
+
+**Coherency Link**:
+A chain of straight lines, Model to Model within a Unit, joining a Model to the Leading Model;
+terrain, other Units' Models and gaps the Leading Model could not pass break it. Zig:
+`linkClear`.
+_Avoid_: tether, chain
+
 **Line of Sight (LoS)**:
 Whether a Model can see another; the trace may be blocked by terrain. Sampled, not exact
 (ADR-0009).
 _Avoid_: visibility (the engine's `visible` query returns LoS)
 
+**Full Cover**:
+Terrain at least as tall (Effective Size) as both Models blocks Line of Sight through it. A
+Flying Model never has it.
+_Avoid_: total cover, hard cover
+
+**Direct Cover**:
+Terrain within 1" of a Model and at least as tall as that Model blocks Line of Sight through it,
+whatever the other Model's height.
+_Avoid_: partial cover, soft cover
+
+**Close Quarters**:
+Two Models within 3" of each other, base edge to base edge. It removes the Dead Zone, and Direct
+Cover from terrain both are within 1" of; Full Cover stays.
+_Avoid_: point blank, melee range
+
+**Dead Zone**:
+A Model on HIGH GROUND and one at GROUND LEVEL within 1" of the foot of that stack cannot see
+each other beyond Close Quarters. Zig: `inDeadZone`.
+_Avoid_: blind spot
+
 **Effective Size**:
 A terrain piece's Size plus the Size of any piece it is stacked on.
 _Avoid_: height
 
+**Elevation (GROUND LEVEL / MID / HIGH GROUND)**:
+The level a Model stands at, derived from its position. Zig: `Elevation`, `standing`.
+_Avoid_: altitude, floor
+
+**Access Point**:
+A stretch of a platform's or ramp's edge where elevation changes. Zig: `Terrain.access_points`.
+_Avoid_: door, entrance
+
+**Gap Clearance**:
+The narrowest space a Model may move through, set by its Size; it does not limit where a Model
+stops. Zig: `gap_clearance_small`, `gap_clearance_large`.
+_Avoid_: gap width, squeeze
+
+**Movement Rules**:
+What a Unit's abilities change about its moves: its own Gap Clearance and the terrain it crushes
+(Large), terrain it passes and Access Points it ignores (Raptor Strain), other Units' bases it
+passes and BURROWED kept (Tunneling Claws). Zig: `Question.movement_rules`, `followers.Rules`.
+_Avoid_: move modifiers, movement keywords
+
+**Horizontal Coherency**:
+The distance of a Unit's Coherency: 3", or 4" with Squadron. Zig: `Question.coherency`,
+`Mover.coherency_distance`.
+_Avoid_: coherency range, spread
+
+**Directly Towards / Directly Away**:
+A move along the straight line through a target's Model, round what blocks it, the whole
+distance (rules 4.5, R-123). Zig: `moveDirectly`.
+_Avoid_: charge at, flee
+
+**DISPLACEMENT**:
+A token's keyword: a Leading Model may end overlapping it. The rest of the keyword's text is
+missing from the rules. Zig: `Token.displacement`.
+_Avoid_: overlap, push
+
 **Supply**:
 A Unit's Current Supply Value, by its remaining Model count. Dropping it scores the enemy VP.
-Zig: `SupplyBracket`.
+Zig: `SupplyBracket`. Its objective Supply is what it counts as to contest Mission Markers and
+complete objectives, bonuses added before any floor; Zig: `supply.objectiveSupply`.
 _Avoid_: points (Minerals are the army cost), pop
 
 **Minerals**:
@@ -215,6 +315,16 @@ Cards place Markers 1 to 5, Skirmish cards only 1, 2 and 5. Zig:
 `MissionCard.MissionMarkerState`.
 _Avoid_: objective, flag
 
+**Claim**:
+A Unit taking a Controlled Mission Marker with it (Artefact Hunt), asked in the Scoring Phase.
+Zig: `missions.Claim`, `ChoiceKind.claim_marker`.
+_Avoid_: capture, pick up
+
+**Carried Marker**:
+A claimed Mission Marker, off the Battlefield with its carrier until the carrier must drop it.
+Zig: `Unit.carrying_marker`, event `marker_carried`.
+_Avoid_: held marker, artefact
+
 **Supply Escalation**:
 What the Supply Pool grows by at the start of each Round after the first, set by the Mission
 Card with the Starting Supply. Zig: `supply_escalation`, `starting_supply`.
@@ -234,6 +344,11 @@ A stretch of table edge a Colour deploys from, set by the Deployment Card; its Z
 extends 6" in from it. Zig: `DeploymentCard.EntryEdge`.
 _Avoid_: spawn, home edge
 
+**Zone of Influence**:
+The rectangle reaching in from an Entry Edge, as deep as the Deployment Card says. Zig:
+`geometry.measure.Zone`.
+_Avoid_: deployment zone, ZoI
+
 **Colour (Red / Blue)**:
 The side a player picks in the Draft. It sets their Entry Edges and Mission Marker affinity
 (Markers 1 and 3 Red, 2 and 4 Blue, 5 Neutral); it is not the Seat. Zig: `PlayerColour`.
@@ -249,9 +364,115 @@ A player's chosen Units, upgrades and cards, checked for legality. "Open Lists" 
 Lists" hide the undeployed roster.
 _Avoid_: roster (only for the hidden part), deck
 
+**Violation**:
+A broken army building rule in an Army List, with what to highlight. Zig: `lists.ListViolation`.
+_Avoid_: error, Rejection (that refuses a Command)
+
+**Table Settings**:
+What a table checks Army Lists against: the Engagement Scale and any custom Mineral limit.
+Zig: `lists.TableSettings`.
+_Avoid_: game options, rules settings
+
 **Destroyed**:
-A Unit whose last Model is removed; it never returns. Zig: absent models, not a flag.
+A Unit whose last Model is removed; it never returns. Zig: `Unit.destroyed`.
 _Avoid_: dead, killed
+
+**Status**:
+A named condition a Unit has or lacks: BURROWED, HIDDEN, SIEGE MODE, STATIONARY, SHIELDED,
+INFESTATION. Zig: `Statuses`, `StatusKind`.
+_Avoid_: state (that is the server's `State`), condition, flag
+
+**Effect**:
+A lasting change an ability leaves on a Unit, with its source and when it ends; the same source
+replaces. Zig: `Effect`.
+_Avoid_: modifier (one kind of Effect), aura (that is an ability's reach, below)
+
+**Aura**:
+A passive or Effect that changes Units other than its own while they are near. Zig:
+`Ability.aura`.
+_Avoid_: field, zone
+
+**Detection**:
+Taking HIDDEN from an enemy Unit while it is near a source, checked as Actions start and end,
+as abilities end and at Round start. Zig: `Question.detection`, `statuses.revealDetected`.
+_Avoid_: reveal (that shows a Reserves Unit)
+
+**Token**:
+A marker an ability sets on the Battlefield. Zig: `Token`, `Token.Kind`: Faction Indicator, Creep
+Tumor, Shade, Corrosive Bile, Force Field, Force Wall, Dark Swarm, Psionic Storm, Bile Bomb and
+Ravager Burrow.
+_Avoid_: marker (that is a Mission Marker), counter
+
+**Anchor**:
+What the distance in an ability's text is measured from when it sets a Token: a Unit, one of its
+Models, a Token or a stretch of table edge. Zig: `tokens.Anchor`.
+_Avoid_: origin, reference point
+
+**ON CREEP**:
+A Ground Zerg Unit, of either player, within 6" of a Creep Tumor or a Source of Creep. Zig:
+`Reader.onCreep`.
+_Avoid_: creeped
+
+**PLACE**:
+Setting a Unit wholly within a distance of where it was, with no path; it is not a move.
+_Avoid_: teleport, blink
+
+**SUMMON / Summoned Unit**:
+A Unit an ability brings into the game, not from the Army List; SUMMON also has it activate right
+after its parent. Zig: `Unit.summoned_by` (the parent, or the Unit itself when it has none),
+`abilities/summon.zig`. A Unit MORPH makes is new to the game too, but no Summoned Unit: it
+scores as any other (`Unit.morphed`).
+_Avoid_: spawned unit
+
+**MORPH**:
+Models of one Unit leaving play to become a new Unit of another Unit Card.
+_Avoid_: transform (Mode Transformation changes a Status), evolve
+
+**RESPAWN**:
+Returning destroyed Models to their Unit.
+_Avoid_: revive, heal (HEAL removes Damage)
+
+**Discount**:
+Something a player names to lower an ability's cost: a card, or a Model removed (Consume). Zig:
+`Command.Discount`.
+_Avoid_: rebate
+
+**Arrival**:
+A way of deploying other than from the player's Entry Edge, allowed by an ability. Zig:
+`DeployVia` (which way), `abilities.Arrival` (one, as the allowing ability is asked about it with
+`Ability.arrive`).
+_Avoid_: deploy variant (in player-facing text), drop
+
+**Attack Modifiers**:
+What abilities change about one attack: a Reaction to the attack waiting on it, a passive
+hearing its roll, or an Effect taking it over. Zig: `Ctx.attackModifiers`, `sequence.Modifiers`.
+_Avoid_: attack buff
+
+**Targeting Grant**:
+A keyword a Reaction would give a weapon that changes what it may be aimed at. Zig:
+`Question.targeting_grant`.
+_Avoid_: preview keyword
+
+**Borrowed Action**:
+One action a Unit performs through another's ability without being activated (Khassar de
+Templari). Zig: `activation.borrow`, `Ctx.borrowAction`.
+_Avoid_: extra activation
+
+**Forced Activation**:
+The Unit that must be Activated next, before the opponent's turn: a Summoned Unit after its
+parent, or a Unit an ability names (Bound by the Khala). Zig: `GameView.next_activation`,
+`activation.forcedNext`. Executor's Will instead owes a player Activations in a row:
+`GameView.activations_owed`.
+_Avoid_: bonus activation
+
+**Ability Input**:
+The Decision in which an ability asks for targets or a position. Zig: `Decision.ability_input`,
+`Command.ability_input`.
+_Avoid_: prompt, Choice (that picks one numbered option)
+
+**Trigger**:
+A moment an ability may react to, such as a declared Charge. Zig: `Trigger`, `TriggerKind`.
+_Avoid_: hook, event (that is an `Event`)
 
 ### Engine
 
@@ -274,8 +495,18 @@ The full game, held only by the server.
 _Avoid_: game, world
 
 **GameView**:
-Everything one player may see of a game; the browser holds it. Zig: `GameView`.
+Everything one player or a Spectator may see of a game; the browser holds it. Zig: `GameView`.
 _Avoid_: client state, snapshot
+
+**Spectator**:
+Someone watching a game without a seat; under Closed Lists both players' undeployed rosters are
+hidden from them. Zig: a null `PlayerId`.
+_Avoid_: observer
+
+**Reach**:
+Everywhere a Leading Model can end a move within a distance, measured along its shortest path
+from where it starts, or from an Entry Edge for a Deploy. Zig: `geometry.reach.Reach`.
+_Avoid_: range (that is a weapon's), movement area
 
 **Battlefield**:
 The board: a rectangle in 1/100 inch plus terrain. Zig `Battlefield`, so the generated TS does
@@ -283,8 +514,14 @@ not shadow JS `Map`; on the wire the `GameView` field is still `map`.
 _Avoid_: map (in Zig names), board (UI word)
 
 **Terrain**:
-A convex polygon with a Size; stacked pieces add Effective Size. Zig: `geometry.Terrain`.
+A convex polygon with a Size; stacked pieces add Effective Size. Zig: `geometry.Terrain`. The
+convex parts of one physical piece share a `group`.
 _Avoid_: scenery, obstacle
+
+**Geometry Board / Body**:
+What a geometry query looks at (the Battlefield, the terrain still present, every Model) and one
+Model in it with its Statuses resolved. Zig: `geometry.Board`, `geometry.Body`.
+_Avoid_: Board alone in player-facing text (UI word for the Battlefield)
 
 **Command**:
 What a player asks for; never names its player, the server attaches the sender. Zig: `Command`.
@@ -301,8 +538,81 @@ The stack of pending Decisions; the top names who acts next. Zig: `Decision`,
 _Avoid_: turn state, queue
 
 **Decision**:
-One of activation, reaction_window, choice (carries a default), draft_pick.
+One of activation, reaction_window, choice, draft_pick, unit_turn, charge_move, casualties,
+ability_input.
 _Avoid_: prompt, turn
+
+**Resolution**:
+A half-done sequence or ability waiting on a Decision; server only. Zig: `Resolution`.
+_Avoid_: continuation, pending action
+
+**Exec**:
+The working copy one `step` changes, by emitting events. Zig: `Exec`.
+_Avoid_: context, transaction
+
+**Reader**:
+How ability code and previews look at a GameView without changing it. Zig: `Reader`.
+_Avoid_: query context
+
+**Ctx**:
+How ability code changes a game; each method emits events and keeps its meaning forever.
+Zig: `Ctx`.
+_Avoid_: ability API, context
+
+**Use**:
+One use of an Active Ability or Reaction: who, which ability, the acting Unit and the targets.
+Zig: `Use`.
+_Avoid_: activation (that is a Unit's turn), cast
+
+**Occasion**:
+A Trigger as it reaches one ability: whose it is and what happened. Zig: `Occasion`.
+_Avoid_: event (that is an `Event`), notification
+
+**Holder**:
+Who is asked about a Characteristic: a passive's Unit or card, or the Unit carrying an Effect.
+Zig: `Holder`.
+_Avoid_: owner (that is `AbilityOwner`), subject
+
+**Reaction Window**:
+The Decision that lets a player use a Reaction or decline. Zig: `Decision.reaction_window`.
+_Avoid_: interrupt, prompt
+
+**Unit Turn**:
+The Decision during a Unit's Activation: before, in or after its Action. Zig:
+`Decision.unit_turn`.
+_Avoid_: activation (that Decision picks the Unit)
+
+**Charge Roll Distance**:
+Speed plus the highest die of the Charge Roll (a D6, or more dice where an ability says "use the
+higher") plus any bonus an ability adds (R-103): how far the Leading Model may go. Zig:
+`Decision.ChargeMove.distance`, `Question.charge_roll`.
+_Avoid_: charge range
+
+**Impact Dice**:
+The dice IMPACT (X) Y makes after a successful Charge: X for each Model in the Fighting or
+Supporting Rank, split by the charger between the declared targets that Model is in the ranks of,
+each hitting on Y. Zig: `Command.ChargeMove.impact` (one entry per declared target),
+`AttackSpec.Impact`, `abilities/impact.zig`.
+_Avoid_: impact hits (those are the dice that passed)
+
+**Nominated Model (Charge)**:
+The Model of each Charge target the charger names for the engine's own Charge end to head for
+(R-050). Zig: `Command.DeclareCharge.nominated`.
+_Avoid_: preferred model
+
+**Draft**:
+The steps before Round 1 in which the players choose Colours, the Mission Card and the
+Deployment Card from those each brought. Zig: `flow/draft.zig`, `GameView.Stage.draft`.
+_Avoid_: setup (that is `Setup`, what a game starts from)
+
+**Draft control**:
+The Roll-Off winner's choice to pick either the Mission or the Deployment; the opponent picks the
+other, and each removes two of the other's four cards first. Zig: `ChoiceKind.draft_control`.
+_Avoid_: draft priority
+
+**Roll-Off**:
+Both players roll 2D6; the higher total wins and ties are rolled again. Zig: `dice.rollOff`.
+_Avoid_: initiative roll (one use of it)
 
 **Choice default**:
 The option the engine pre-selects for a Choice. Zig: `option_default`.
@@ -420,8 +730,6 @@ _Avoid_: recording
 
 ## Open questions
 
-- **Wound vs Damage.** The rules say Damage (Total Damage on a Unit); `Model.damage` and the
-  event `wound_applied` suggest per-Model wounds. Which is canonical?
 - **Phase vs Scoring & Cleanup.** The rulebook's Phase 4 is "Scoring & Cleanup"; Zig `.scoring`
   covers both. Rename to `.scoring_cleanup`, or keep?
 - **Unit vs Profile in code.** `Unit.profile` holds a `UnitProfileId` (a Unit Card). Settle

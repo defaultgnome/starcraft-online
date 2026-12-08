@@ -136,8 +136,8 @@ Pure Zig, no I/O, caller-provided allocator.
 ### 6.4 API shape
 
 ```
-newGame(setup, rules_version, seed) -> State
-step(state, command, rng) -> Result(events, Rejection)   // server only; validates, rolls dice
+newGame(setup, rules_version, seed) -> State and opening events
+step(state, player, command) -> events or Rejection      // server only; validates, rolls dice
 apply(state, event) -> State                              // server and browser; pure
 view(state, player) -> GameView                           // per-player redaction (§6.8)
 query.*(view, …)                                          // browser and server; read-only
@@ -154,7 +154,7 @@ lists.validate(list, rules_version, table_settings)
 
 ### 6.5 Dice
 
-- One PRNG per game, from Zig std with the algorithm named explicitly (e.g. `std.Random.Xoshiro256`), injected into `step`. Seed from `std.crypto.random`, stored with the game. PRNG state is part of the state and its hash.
+- One PRNG per game, from Zig std with the algorithm named explicitly (e.g. `std.Random.Xoshiro256`); `step` draws from `state.prng`, and no rng is passed in. Seed from `std.crypto.random`, stored with the game. PRNG state is part of the state, not of the view or its hash.
 - A golden test pins the first N results of our `rollD6()`. If a Zig upgrade breaks it, the old std code gets copied into the engine.
 - **The seed and PRNG state never leave the server** (`view()` strips them). No commit/reveal: players trust the server.
 
@@ -182,11 +182,11 @@ All rules geometry is integer: positions `i32` in 1/100 inch, distances compared
 - **Line of sight:** (1) exact per-piece blocker filter for the pair (Full Cover, Direct Cover, Flying, Close Quarters, Elevation Dead Zone); (2) points every ~0.25" around each base edge (comptime integer offset table); visible if any segment avoids every blocker (exact integer segment-vs-convex-polygon test). Ceiling: may miss gaps thinner than ~0.25".
 - **Movement:** only the Leading Model moves along a path (≤ Speed; Charge: Speed + D6); the others are *set* in coherency. Paths use a visibility graph per elevation layer over obstacles grown by gap clearance/2 (Size ≤ 2 → 1", 3+ → 3") as integer polygons with flat-cut corners; access points link layers; Dijkstra. The command holds the endpoint plus optional waypoints (to route around grass). Ceiling: corner paths up to ~4% long.
 - **Reachable-area highlight:** exact for the leader (Dijkstra once per drag, a 0.25" display grid); a green/red outline per follower. An out-of-range drop clamps to the nearest reachable point.
-- **Auto-coherency:** one `placeFollowers()` shared by the browser helper and the engine. Greedy, closest to the leader first, target = old position + the leader's move, exhaustive ring search (0.25" steps out to 3"), retried in 2 other orders. A model is a casualty only if the engine's run also finds no spot (ruling **R-001**: judged per model, given the others' positions).
+- **Auto-coherency:** one `placeFollowers()` shared by the browser helper and the engine. Greedy, closest to the leader first, target = old position + the leader's move, exhaustive grid search (0.25" steps, within 3" first, then outwards), retried in 2 other orders; a Deploy not In Coherency is refused. A model is a casualty only if the engine's run also finds no spot (ruling **R-001**: judged per model, given the others' positions).
 
 ### 6.8 Hidden information
 
-The only secret is the opponent's **undeployed roster under Closed Lists**. `view(state, player)` replaces it with a count and redacts leaking events; `unit_deployed` reveals the unit in full. Open Lists: view = full state minus the seed. Spectators get a view with both rosters hidden; replays show everything once the game is over. The `view()` seam exists from day one; the redaction lands before matchmaking.
+The only secret is the opponent's **undeployed roster under Closed Lists**. `view(state, player)` replaces it with a count. No event names a hidden unit except those that reveal it in full: `unit_deployed` and `unit_revealed`. A hidden unit is revealed when it is deployed, named as a target, named to activate next (R-170), or uses an ability from Reserves, and at the latest as the game ends. Open Lists: view = full state minus the seed. Spectators get a view with both rosters hidden; replays show everything once the game is over.
 
 ### 6.9 Engine tests
 

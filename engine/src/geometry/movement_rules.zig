@@ -1,0 +1,233 @@
+//! Where each movement Action may end.
+
+const std = @import("std");
+const assert = std.debug.assert;
+const ids = @import("../ids.zig");
+const board_types = @import("board.zig");
+const engagement = @import("engagement.zig");
+const int_math = @import("int_math.zig");
+const limits = @import("limits.zig");
+const measure = @import("measure.zig");
+const obstacle_types = @import("obstacles.zig");
+const polygon = @import("polygon.zig");
+const shapes = @import("shapes.zig");
+const terrain_rules = @import("terrain.zig");
+const traverse = @import("traverse.zig");
+const Board = board_types.Board;
+const TerrainMask = board_types.TerrainMask;
+const TokenMask = board_types.TokenMask;
+const Mover = obstacle_types.Mover;
+const Obstacles = obstacle_types.Obstacles;
+const Circle = shapes.Circle;
+const Point = shapes.Point;
+const UnitId = ids.UnitId;
+
+/// What the Action being resolved adds to where any Model of the Unit may end.
+pub const EndRule = union(enum) {
+    /// Move, Run and Disengage.
+    move,
+    /// The declared targets, which alone may be within Engagement Range.
+    charge: []const UnitId,
+    /// The enemy's Zones of Influence, one per Entry Edge.
+    deploy: []const measure.Zone,
+};
+
+/// Any Model of the mover's Unit may end here: the Leading Model, whose charge also needs every
+/// target, and each Model set around it.
+pub fn modelEndpointLegal(obstacles: *const Obstacles, rule: EndRule, end: Point) bool {
+    if (!traverse.endpointFits(obstacles, end)) return false;
+    const base: Circle = .{ .centre = end, .radius = obstacles.mover.radius };
+    const spared: []const UnitId = switch (rule) {
+        .charge => |targets| targets,
+        .move, .deploy => &.{},
+    };
+    if (nearEnemy(obstacles, base, spared)) return false;
+    return switch (rule) {
+        .deploy => |zones| !withinAnyZone(zones, base),
+        .move, .charge => true,
+    };
+}
+
+/// A Model set around the Leading Model: as `modelEndpointLegal`, and on no token at all, since
+/// DISPLACEMENT lets only the Leading Model end on one (the rest of its text is lost).
+pub fn followerEndpointLegal(obstacles: *const Obstacles, rule: EndRule, end: Point) bool {
+    const base: Circle = .{ .centre = end, .radius = obstacles.mover.radius };
+    if (traverse.onAnyToken(obstacles.board, base)) return false;
+    return modelEndpointLegal(obstacles, rule, end);
+}
+
+/// The Force Fields and Walls, by index into `board.tokens`, that a mover of Size 3 or more
+/// crosses or ends on along `path`, start to end; they are removed. A smaller or Flying mover
+/// never crosses one.
+pub fn forceFieldsCrossed(board: *const Board, mover: Mover, path: []const Point) TokenMask {
+    assert(path.len > 0);
+    var crossed: TokenMask = 0;
+    if (mover.flying or mover.size < limits.force_field_crossing_size_min) return crossed;
+    for (board.tokens, 0..) |token, index| {
+        if (!token.force_field) continue;
+        if (!sweepTouches(mover, path, token.circle)) continue;
+        crossed |= @as(TokenMask, 1) << @intCast(index);
+    }
+    return crossed;
+}
+
+/// Large: walls and IMPASSABLE platforms of Effective Size `size_max` or less, with nothing
+/// stacked on them. Tokens are not terrain pieces, so are never among them.
+pub fn removableTerrain(board: *const Board, size_max: u8) TerrainMask {
+    const terrain = board.battlefield.terrain;
+    var removable: TerrainMask = 0;
+    for (terrain, 0..) |piece, index| {
+        const id: ids.TerrainId = @intCast(index);
+        if (!board.isPresent(id)) continue;
+        if (piece.kind != .wall and !terrain_rules.isImpassable(piece)) continue;
+        if (terrain_rules.effectiveSize(terrain, id) > size_max) continue;
+        if (carriesPiece(board, id)) continue;
+        removable |= bitOf(id);
+    }
+    return removable;
+}
+
+/// The pieces of `mask` that the moving Base passes through along `path`, start to end.
+pub fn piecesCrossed(
+    board: *const Board,
+    mover: Mover,
+    mask: TerrainMask,
+    path: []const Point,
+) TerrainMask {
+    assert(path.len > 0);
+    var crossed: TerrainMask = 0;
+    for (board.battlefield.terrain, 0..) |piece, index| {
+        const id: ids.TerrainId = @intCast(index);
+        if (mask & bitOf(id) == 0) continue;
+        for (path[0 .. path.len - 1], path[1..]) |a, b| {
+            const leg: shapes.Segment = .{ .a = a, .b = b };
+            if (polygon.segmentClearBy(piece.footprint, leg, mover.radius)) continue;
+            crossed |= bitOf(id);
+        }
+    }
+    return crossed;
+}
+
+/// The pieces of `mask` that a Base overlaps where it is.
+pub fn piecesUnder(board: *const Board, mask: TerrainMask, base: Circle) TerrainMask {
+    var under: TerrainMask = 0;
+    for (board.battlefield.terrain, 0..) |piece, index| {
+        const id: ids.TerrainId = @intCast(index);
+        if (mask & bitOf(id) == 0) continue;
+        if (polygon.circleOverlaps(piece.footprint, base)) under |= bitOf(id);
+    }
+    return under;
+}
+
+/// The Leading Model's end of a Move or Run. R-042: Disengage asks exactly the same.
+pub fn moveEndpointLegal(obstacles: *const Obstacles, end: Point) bool {
+    return modelEndpointLegal(obstacles, .move, end);
+}
+
+/// Engaged with every target (R-044), once the Grass `path` takes away is gone, and within
+/// Engagement Range of no other enemy. `path` is the Leading Model's, start to end; checking it,
+/// and the Charge Roll Distance that limits it (R-037), is the caller's.
+pub fn chargeEndpointLegal(
+    obstacles: *const Obstacles,
+    path: []const Point,
+    targets: []const UnitId,
+) bool {
+    assert(targets.len > 0);
+    const end = path[path.len - 1];
+    if (!modelEndpointLegal(obstacles, .{ .charge = targets }, end)) return false;
+    const after = boardAfterPath(obstacles.board, obstacles.mover, path);
+    for (targets) |target| {
+        if (!engagesUnit(&after, obstacles.mover, end, target)) return false;
+    }
+    return true;
+}
+
+/// The board once the Leading Model has gone along `path`, start to end: the Grass its Base
+/// passed over or ends on is removed at once (rules 8.5.3). Its Unit is still where it started.
+pub fn boardAfterPath(board: *const Board, mover: Mover, path: []const Point) Board {
+    assert(path.len > 0);
+    const end: Circle = .{ .centre = path[path.len - 1], .radius = mover.radius };
+    const removed = traverse.grassCrossed(board, mover, path) | traverse.grassUnder(board, end);
+    var after = board.*;
+    after.present &= ~removed;
+    return after;
+}
+
+pub fn deployEndpointLegal(
+    obstacles: *const Obstacles,
+    end: Point,
+    enemy_zones: []const measure.Zone,
+) bool {
+    return modelEndpointLegal(obstacles, .{ .deploy = enemy_zones }, end);
+}
+
+fn bitOf(id: ids.TerrainId) TerrainMask {
+    return @as(TerrainMask, 1) << @intCast(id);
+}
+
+/// Another present piece stands on `id`.
+fn carriesPiece(board: *const Board, id: ids.TerrainId) bool {
+    for (board.battlefield.terrain, 0..) |piece, index| {
+        if (piece.on != id) continue;
+        if (board.isPresent(@intCast(index))) return true;
+    }
+    return false;
+}
+
+/// The Base going along `path` overlaps `circle` somewhere.
+fn sweepTouches(mover: Mover, path: []const Point, circle: Circle) bool {
+    const reach = circle.radius + mover.radius;
+    if (path.len == 1) return int_math.pointSegmentCloser(circle.centre, .{
+        .a = path[0],
+        .b = path[0],
+    }, reach);
+    for (path[0 .. path.len - 1], path[1..]) |a, b| {
+        if (int_math.pointSegmentCloser(circle.centre, .{ .a = a, .b = b }, reach)) return true;
+    }
+    return false;
+}
+
+fn withinAnyZone(zones: []const measure.Zone, base: Circle) bool {
+    for (zones) |zone| {
+        if (measure.withinZone(zone, base)) return true;
+    }
+    return false;
+}
+
+/// Ground Models keep more than 1 inch from enemy ground Models, Flying ones at least 1 inch from
+/// enemy fliers; neither minds the other kind.
+fn nearEnemy(obstacles: *const Obstacles, base: Circle, spared: []const UnitId) bool {
+    const mover = obstacles.mover;
+    for (obstacles.board.bodies) |body| {
+        if (body.owner == mover.owner or body.flying != mover.flying) continue;
+        if (std.mem.findScalar(UnitId, spared, body.unit) != null) continue;
+        if (!mover.flying) {
+            if (shapes.circlesWithin(base, body.circle, limits.engagement_range)) return true;
+            continue;
+        }
+        const grown: Circle = .{
+            .centre = base.centre,
+            .radius = base.radius + limits.engagement_range,
+        };
+        if (shapes.circlesOverlap(grown, body.circle)) return true;
+    }
+    return false;
+}
+
+/// The mover, at `end`, would be Engaged with a Model of `unit`.
+fn engagesUnit(board: *const Board, mover: Mover, end: Point, unit: UnitId) bool {
+    const there: board_types.Body = .{
+        .unit = mover.unit,
+        .owner = mover.owner,
+        // Engagement does not ask which Model.
+        .model = 0,
+        .circle = .{ .centre = end, .radius = mover.radius },
+        .size = mover.size,
+        .flying = mover.flying,
+    };
+    for (board.bodies) |body| {
+        if (body.unit != unit) continue;
+        if (engagement.modelsEngaged(board, there, body)) return true;
+    }
+    return false;
+}

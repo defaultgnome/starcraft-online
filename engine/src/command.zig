@@ -1,9 +1,76 @@
 //! What a player asks the engine to do. The server attaches who sent it; the command itself
-//! never names its player, so a client cannot act for the other seat.
+//! never names its player, so a client cannot act for the other seat. Append-only, like events.
 
 const data = @import("data");
 const ids = @import("ids.zig");
 const geometry = @import("geometry.zig");
+const Event = @import("event.zig").Event;
+const CardIndex = @import("player.zig").CardIndex;
+const EdgeRef = @import("player.zig").EdgeRef;
+
+/// What an ability is aimed at.
+pub const Target = union(enum) {
+    unit: ids.UnitId,
+    model: Event.ModelRef,
+    point: geometry.Point,
+    marker: u8,
+    /// A card of the user's.
+    card: CardIndex,
+    token: u16,
+    edge: EdgeRef,
+};
+
+/// Something named to lower an ability's cost.
+pub const Discount = union(enum) {
+    card: CardIndex,
+    /// A friendly Model removed to pay (Consume).
+    consume: Event.ModelRef,
+};
+
+/// How a Unit arrives from Reserves. `enabler` is whose card prints the ability that allows it.
+pub const DeployVia = union(enum) {
+    entry_edge,
+    table_edge: TableEdge,
+    /// PLACE from a Unit.
+    place_from: FromUnit,
+    place_from_entry_edge: Enabled,
+    /// A Unit serves as the Entry Edge.
+    entry_unit: FromUnit,
+    faction_indicator: Indicator,
+
+    pub const TableEdge = struct {
+        edge: EdgeRef,
+        enabler: AbilityOwner,
+    };
+
+    pub const FromUnit = struct {
+        unit: ids.UnitId,
+        enabler: AbilityOwner,
+    };
+
+    pub const Enabled = struct {
+        enabler: AbilityOwner,
+    };
+
+    pub const Indicator = struct {
+        token: u16,
+    };
+};
+
+/// Whose card prints the ability being used.
+pub const AbilityOwner = union(enum) {
+    unit: ids.UnitId,
+    card: CardIndex,
+};
+
+/// The Leading Model's move, with optional hand placement of the others.
+pub const LeaderPath = struct {
+    leader: ids.ModelIndex = 0,
+    to: geometry.Point,
+    waypoints: []const geometry.Point = &.{},
+    /// By follower order; empty places them automatically (R-001).
+    followers: []const geometry.Point = &.{},
+};
 
 pub const Command = union(enum) {
     deploy: UnitPath,
@@ -12,7 +79,9 @@ pub const Command = union(enum) {
     hold: UnitOnly,
     run: UnitPath,
     ranged_attack: Attack,
+    /// Retired: a Charge is `declare_charge` then `charge_move`.
     charge: Charge,
+    /// Retired: Close Ranks is part of `close_combat_attack`.
     close_ranks: UnitOnly,
     close_combat_attack: Attack,
     pass,
@@ -22,6 +91,22 @@ pub const Command = union(enum) {
     draft_pick: Pick,
     /// Logged by the room when the decision clock runs out; resolves to the decision's default.
     timeout,
+    use_ability: UseAbility,
+    declare_charge: DeclareCharge,
+    charge_move: ChargeMove,
+    end_activation,
+    remove_casualties: RemoveCasualties,
+    mission_action: MissionAction,
+    /// Either player, at any time.
+    concede,
+    /// The answer to an `ability_input` Decision.
+    ability_input: AbilityInput,
+
+    pub const AbilityInput = struct {
+        targets: []const Target = &.{},
+        path: ?LeaderPath = null,
+        decline: bool = false,
+    };
 
     pub const UnitOnly = struct {
         unit: ids.UnitId,
@@ -32,13 +117,27 @@ pub const Command = union(enum) {
         unit: ids.UnitId,
         to: geometry.Point,
         waypoints: []const geometry.Point = &.{},
+        leader: ids.ModelIndex = 0,
+        /// Deploy only: where the path starts, outside the Entry Edge.
+        from: ?geometry.Point = null,
+        /// By follower order; empty places them automatically (R-001).
+        followers: []const geometry.Point = &.{},
+        /// Deploy only.
+        via: DeployVia = .entry_edge,
     };
 
     pub const Attack = struct {
         unit: ids.UnitId,
         target: ids.UnitId,
-        /// Index into the unit profile's `weapons`.
+        /// A slot of the Unit's loadout: the card's weapons, then those upgrades bring.
         weapon: u8,
+        spotter: ?Event.ModelRef = null,
+        /// Close combat only: a move made before attacking.
+        close_ranks: ?LeaderPath = null,
+        /// Close combat only: preference for Models that could hit several Units (R-064).
+        targets: []const ids.UnitId = &.{},
+        /// Ranged only: a Reaction of the Unit's used as the attack is declared (R-129).
+        uses: ?data.AbilityId = null,
     };
 
     pub const Charge = struct {
@@ -51,9 +150,57 @@ pub const Command = union(enum) {
     pub const React = struct {
         unit: ids.UnitId,
         ability: data.AbilityId,
+        targets: []const Target = &.{},
+        payment: []const CardIndex = &.{},
+        discounts: []const Discount = &.{},
     };
 
     pub const Pick = struct {
         option: u8,
+    };
+
+    pub const UseAbility = struct {
+        /// The acting Unit.
+        unit: ids.UnitId,
+        owner: AbilityOwner,
+        ability: data.AbilityId,
+        targets: []const Target,
+        /// Cards exhausted to pay the cost.
+        payment: []const CardIndex,
+        /// Which of a modal ability's choices.
+        option: u8 = 0,
+        path: ?LeaderPath = null,
+        discounts: []const Discount = &.{},
+    };
+
+    pub const DeclareCharge = struct {
+        unit: ids.UnitId,
+        targets: []const ids.UnitId,
+        leader: ids.ModelIndex = 0,
+        /// The charger's nominated Model for each target.
+        nominated: []const ids.ModelIndex = &.{},
+    };
+
+    pub const ChargeMove = struct {
+        to: geometry.Point,
+        waypoints: []const geometry.Point = &.{},
+        followers: []const geometry.Point = &.{},
+        /// IMPACT dice for each declared target, in declared order, 0 for one no longer on the
+        /// battlefield; empty is the default split (R-102). Not `u8`: std.json writes a
+        /// `[]const u8` as a string.
+        impact: []const u16 = &.{},
+    };
+
+    pub const RemoveCasualties = struct {
+        /// In removal order.
+        models: []const ids.ModelIndex,
+    };
+
+    pub const MissionAction = struct {
+        unit: ids.UnitId,
+        marker: u8,
+        kind: Kind,
+
+        pub const Kind = enum { sabotage_up, sabotage_down, gather };
     };
 };

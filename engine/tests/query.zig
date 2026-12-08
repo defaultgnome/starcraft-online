@@ -1,0 +1,360 @@
+//! The query exports of engine.wasm, through their JSON boundary.
+
+const std = @import("std");
+const engine = @import("engine");
+const abi = engine.wasm_abi;
+
+const gpa = std.testing.allocator;
+
+/// A marine Unit of two and an enemy marine, a wall between the near marine and the enemy.
+const view_json =
+    \\{"rules_version":"v2026_12","round":1,"phase":"movement",
+    \\"map":{"width":4400,"height":3000,"terrain":[{"kind":"wall","size":2,"footprint":
+    \\[{"x":1000,"y":800},{"x":1100,"y":800},{"x":1100,"y":1200},{"x":1000,"y":1200}]}]},
+    \\"units":[{"id":1,"owner":0,"profile":"marine","deployed":true,"models":[
+    \\{"position":{"x":700,"y":1000},"base":{"circle":{"radius":63}},"damage":0},
+    \\{"position":{"x":560,"y":1000},"base":{"circle":{"radius":63}},"damage":0}]},
+    \\{"id":2,"owner":1,"profile":"marine","deployed":true,"models":[
+    \\{"position":{"x":1500,"y":1000},"base":{"circle":{"radius":63}},"damage":0}]}],
+    \\"decisions":[]}
+;
+
+const Call = *const fn (std.mem.Allocator, []const u8) std.mem.Allocator.Error![]u8;
+
+/// Calls with `{"view":view,rest}` and looks for `expected` in the result's JSON.
+fn expectContains(call: Call, view: []const u8, rest: []const u8, expected: []const u8) !void {
+    const input = try std.mem.concat(gpa, u8, &.{ "{\"view\":", view, ",", rest, "}" });
+    defer gpa.free(input);
+    const buffer = try call(gpa, input);
+    defer gpa.free(buffer);
+    const json = buffer[abi.result_header_len..];
+    std.testing.expect(std.mem.indexOf(u8, json, expected) != null) catch |err| {
+        std.debug.print("expected {s} in {s}\n", .{ expected, json });
+        return err;
+    };
+}
+
+fn expectMove(move: []const u8, expected: []const u8) !void {
+    const rest = try std.mem.concat(gpa, u8, &.{ "\"move\":", move });
+    defer gpa.free(rest);
+    try expectContains(abi.checkMoveJson, view_json, rest, expected);
+}
+
+test "checkMove takes the default path within the Unit's Speed" {
+    // A marine's Speed is 6 inches.
+    try expectMove(
+        \\{"unit":1,"leader":0,"to":{"x":700,"y":1400}}
+    , "{\"ok\":{\"problem\":null,\"path\":[{\"x\":700,\"y\":1000},{\"x\":700,\"y\":1400}]," ++
+        "\"length\":400}}");
+    try expectMove(
+        \\{"unit":1,"leader":0,"to":{"x":700,"y":2000}}
+    , "\"problem\":\"no_way\"");
+}
+
+test "checkMove judges drawn waypoints, the end and a charge" {
+    try expectMove(
+        \\{"unit":1,"leader":0,"to":{"x":1450,"y":1000},"waypoints":[]}
+    , "\"problem\":\"end_illegal\"");
+    try expectMove(
+        \\{"unit":1,"leader":0,"to":{"x":900,"y":1400},"waypoints":[{"x":1050,"y":1000}]}
+    , "\"problem\":\"blocked\"");
+    try expectMove(
+        \\{"unit":1,"leader":0,"to":{"x":700,"y":1200},"waypoints":[],"distance":199}
+    , "\"problem\":\"too_far\"");
+    try expectMove(
+        \\{"unit":1,"leader":0,"to":{"x":700,"y":1200},"charge_targets":[2]}
+    , "\"problem\":\"target_not_engaged\"");
+    try expectMove(
+        \\{"unit":1,"leader":0,"to":{"x":1370,"y":1000},"distance":1200,"charge_targets":[2]}
+    , "\"problem\":null");
+}
+
+test "moveReach shades the cells the Leading Model may end in" {
+    // Half an inch round (700, 1000): the Unit's other Model does not stand in the way.
+    try expectContains(abi.moveReachJson, view_json,
+        \\"reach":{"unit":1,"leader":0,"distance":50}
+    , "{\"ok\":{\"first\":{\"x\":650,\"y\":950},\"step\":25,\"columns\":5,\"rows\":5," ++
+        "\"cells\":\"..#...###.#####.###...#..\"}}");
+}
+
+test "placeFollowers sets the rest of the Unit, or refuses an illegal move" {
+    try expectContains(abi.placeFollowersJson, view_json,
+        \\"move":{"unit":1,"leader":0,"to":{"x":700,"y":1400}}
+    , "{\"ok\":[{\"model\":1,\"at\":{\"x\":560,\"y\":1400},\"in_coherency\":true}]}");
+    try expectContains(abi.placeFollowersJson, view_json,
+        \\"move":{"unit":1,"leader":0,"to":{"x":700,"y":2000}}
+    , "{\"failure\":\"That move is not legal.\"}");
+}
+
+test "visibleModels lists what each observer sees" {
+    // The wall hides the enemy from both marines of Unit 1, which see each other.
+    try expectContains(abi.visibleModelsJson, view_json,
+        \\"a":1,"b":2
+    , "{\"ok\":[[],[]]}");
+    try expectContains(abi.visibleModelsJson, view_json,
+        \\"a":1,"b":1
+    , "{\"ok\":[[0,1],[0,1]]}");
+}
+
+test "measure gives the closest Models of two Units" {
+    try expectContains(abi.measureJson, view_json,
+        \\"a":1,"b":2
+    , "{\"ok\":{\"distance\":674,\"model_a\":0,\"model_b\":0,\"engaged\":false}}");
+}
+
+/// `view_json` with every `from` replaced is refused with `failure`.
+fn expectRefused(from: []const u8, to: []const u8, failure: []const u8) !void {
+    const view = try std.mem.replaceOwned(u8, gpa, view_json, from, to);
+    defer gpa.free(view);
+    try std.testing.expect(!std.mem.eql(u8, view, view_json));
+    try expectContains(abi.measureJson, view, "\"a\":1,\"b\":2", failure);
+}
+
+test "queries refuse a view the geometry would assert on" {
+    try expectRefused("\"width\":4400", "\"width\":100000", "The battlefield is not valid.");
+    try expectRefused(
+        "{\"x\":1000,\"y\":800}",
+        "{\"x\":2000000000,\"y\":800}",
+        "The battlefield is not valid.",
+    );
+    try expectRefused("\"x\":700,", "\"x\":-2147483648,", "That is outside the battlefield.");
+    try expectRefused("\"radius\":63", "\"radius\":0", "A Base size is not valid.");
+    try expectRefused("\"radius\":63", "\"radius\":251", "A Base size is not valid.");
+    try expectRefused(
+        "560,\"y\":1000},\"base\":{\"circle\":{\"radius\":63",
+        "560,\"y\":1000},\"base\":{\"circle\":{\"radius\":49",
+        "A Base size is not valid.",
+    );
+    try expectRefused("\"id\":2", "\"id\":1", "Two Units have the same id.");
+    try expectRefused("\"deployed\":true", "\"deployed\":false", "not on the battlefield.");
+}
+
+/// `item` `count` times, comma-separated.
+fn repeated(arena: std.mem.Allocator, item: []const u8, count: usize) ![]const u8 {
+    const items = try arena.alloc([]const u8, count);
+    @memset(items, item);
+    return std.mem.join(arena, ",", items);
+}
+
+test "queries refuse too many Models or waypoints" {
+    var arena_state: std.heap.ArenaAllocator = .init(gpa);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const model = "{\"position\":{\"x\":560,\"y\":1000},\"base\":{\"circle\":{\"radius\":63}}," ++
+        "\"damage\":0}";
+    try expectRefused(model, try repeated(arena, model, 32), "There are too many Models.");
+    const nine = try std.mem.concat(arena, u8, &.{
+        "{\"unit\":1,\"leader\":0,\"to\":{\"x\":700,\"y\":1400},\"waypoints\":[",
+        try repeated(arena, "{\"x\":700,\"y\":1100}", 9),
+        "]}",
+    });
+    try expectMove(nine, "That move has too many waypoints.");
+}
+
+test "queries refuse a request out of bounds" {
+    try expectMove(
+        \\{"unit":9,"leader":0,"to":{"x":1,"y":1}}
+    , "There is no such Unit.");
+    try expectMove(
+        \\{"unit":1,"leader":2,"to":{"x":1,"y":1}}
+    , "There is no such Model.");
+    try expectMove(
+        \\{"unit":1,"leader":0,"to":{"x":-1,"y":1}}
+    , "outside the battlefield.");
+    try expectMove(
+        \\{"unit":1,"leader":0,"to":{"x":700,"y":1400},"waypoints":[{"x":99999999,"y":1}]}
+    , "outside the battlefield.");
+    try expectMove(
+        \\{"unit":1,"leader":0,"to":{"x":700,"y":1400},"distance":8193}
+    , "That distance is too long to check.");
+    try expectMove(
+        \\{"unit":1,"leader":0,"to":{"x":700,"y":1400},"distance":8192}
+    , "\"problem\":null");
+    try expectMove(
+        \\{"unit":1,"leader":0,"to":{"x":700,"y":1400},"charge_targets":[1]}
+    , "A charge needs enemy Units");
+    try expectContains(abi.moveReachJson, view_json,
+        \\"reach":{"unit":1,"leader":0,"distance":3001}
+    , "That distance is too long to check.");
+}
+
+test "queries accept requests at their limits" {
+    var arena_state: std.heap.ArenaAllocator = .init(gpa);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const eight = try std.mem.concat(arena, u8, &.{
+        "{\"unit\":1,\"leader\":0,\"to\":{\"x\":700,\"y\":1400},\"waypoints\":[",
+        try repeated(arena, "{\"x\":700,\"y\":1100}", 8),
+        "]}",
+    });
+    try expectMove(eight, "\"problem\":null");
+    try expectContains(abi.moveReachJson, view_json,
+        \\"reach":{"unit":1,"leader":0,"distance":3000}
+    , "{\"ok\":{");
+}
+
+test "placeFollowers takes a follower whose offset leaves the largest battlefield" {
+    const view =
+        \\{"rules_version":"v2026_12","round":1,"phase":"movement",
+        \\"map":{"width":8192,"height":8192,"terrain":[]},
+        \\"units":[{"id":1,"owner":0,"profile":"marine","deployed":true,"models":[
+        \\{"position":{"x":100,"y":100},"base":{"circle":{"radius":63}},"damage":0},
+        \\{"position":{"x":8100,"y":100},"base":{"circle":{"radius":63}},"damage":0}]}],
+        \\"decisions":[]}
+    ;
+    // The follower's target is x = 16100, beyond any coordinate the geometry takes.
+    try expectContains(abi.placeFollowersJson, view,
+        \\"move":{"unit":1,"leader":0,"to":{"x":8100,"y":100},"distance":8192}
+    , "{\"ok\":[{\"model\":1,");
+}
+
+test "input the engine cannot read gets one message" {
+    const failure = "{\"failure\":\"The engine could not read that input.\"}";
+    try expectContains(abi.measureJson, view_json, "\"a\":1,\"b\":70000", failure);
+    try expectContains(abi.measureJson, view_json, "\"a\":1", failure);
+}
+
+test "chargeTargets lists enemy ground Units, and none after a Disengage" {
+    try expectContains(abi.chargeTargetsJson, view_json, "\"unit\":1", "{\"ok\":[2]}");
+    const penalised = try std.mem.replaceOwned(
+        u8,
+        gpa,
+        view_json,
+        "\"id\":1,",
+        "\"id\":1,\"disengage_penalty\":true,",
+    );
+    defer gpa.free(penalised);
+    try expectContains(abi.chargeTargetsJson, penalised, "\"unit\":1", "{\"ok\":[]}");
+    try expectContains(abi.chargeTargetsJson, view_json, "\"unit\":9", "There is no such Unit.");
+}
+
+test "a Unit owned by no player is refused before anything reads that player's cards" {
+    const stranger = try std.mem.replaceOwned(u8, gpa, view_json, "\"owner\":0", "\"owner\":2");
+    defer gpa.free(stranger);
+    const refused = "There is no such player.";
+    // Each of these asks for the Unit's Speed.
+    try expectContains(abi.chargeTargetsJson, stranger, "\"unit\":1", refused);
+    const move =
+        \\"move":{"unit":1,"leader":0,"to":{"x":700,"y":1200}}
+    ;
+    try expectContains(abi.checkMoveJson, stranger, move, refused);
+    try expectContains(abi.placeFollowersJson, stranger, move, refused);
+    const reach =
+        \\"reach":{"unit":1,"leader":0}
+    ;
+    try expectContains(abi.moveReachJson, stranger, reach, refused);
+}
+
+test "markerControl, availableSupply and validTargets check what they are asked" {
+    const control = "{\"ok\":{\"controller\":null,\"supply\":[0,0]}}";
+    try expectContains(abi.markerControlJson, view_json, "\"marker\":0", control);
+    try expectContains(abi.markerControlJson, view_json, "\"marker\":5", "no such Mission Marker");
+    try expectContains(abi.availableSupplyJson, view_json, "\"player\":1", "{\"ok\":null}");
+    try expectContains(abi.availableSupplyJson, view_json, "\"player\":2", "no such player");
+    const weapon = "\"unit\":1,\"weapon\":0";
+    try expectContains(abi.validTargetsJson, view_json, weapon, "{\"ok\":[]}");
+    const unknown = "\"unit\":9,\"weapon\":0";
+    try expectContains(abi.validTargetsJson, view_json, unknown, "There is no such Unit.");
+    // A marine's card prints fewer than 200 weapons.
+    const unprinted = "\"unit\":1,\"weapon\":200";
+    try expectContains(abi.validTargetsJson, view_json, unprinted, "There is no such weapon.");
+}
+
+test "usableAbilities and eligibleReactions check what they are asked" {
+    try expectContains(abi.usableAbilitiesJson, view_json, "\"unit\":1", "{\"ok\":[]}");
+    try expectContains(abi.usableAbilitiesJson, view_json, "\"unit\":9", "no such Unit");
+    const charge =
+        \\"player":1,"trigger":{"charge_declared":{"unit":1,"targets":[2]}}
+    ;
+    try expectContains(abi.eligibleReactionsJson, view_json, charge, "{\"ok\":[]}");
+    const nobody =
+        \\"player":2,"trigger":{"unspecified":{}}
+    ;
+    try expectContains(abi.eligibleReactionsJson, view_json, nobody, "no such player");
+    const stranger =
+        \\"player":1,"trigger":{"charge_declared":{"unit":9,"targets":[]}}
+    ;
+    try expectContains(abi.eligibleReactionsJson, view_json, stranger, "no such Unit");
+    const unarmed =
+        \\"player":1,"trigger":{"attack_declared":{"unit":1,"weapon":"Gauss Cannon","target":2}}
+    ;
+    try expectContains(abi.eligibleReactionsJson, view_json, unarmed, "no such weapon");
+    // The Specialist that had it may have been removed since the attack was declared.
+    const lost =
+        \\"player":1,"trigger":{"attack_declared":{"unit":1,"weapon":"AGG-12","target":2}}
+    ;
+    try expectContains(abi.eligibleReactionsJson, view_json, lost, "{\"ok\":[]}");
+    const late =
+        \\"player":1,"trigger":{"round_ending":{"round":99}}
+    ;
+    try expectContains(abi.eligibleReactionsJson, view_json, late, "no such round");
+    const nowhere =
+        \\"player":1,"trigger":{"model_destroyed":{"unit":1,"position":{"x":-9000,"y":0}}}
+    ;
+    try expectContains(abi.eligibleReactionsJson, view_json, nowhere, "outside the battlefield");
+}
+
+test "eligibleReactions refuses what an ability's trigger names and the view lacks" {
+    const resolved =
+        \\"player":1,"trigger":{"attack_resolved":{"unit":1,"weapon":"Gauss Cannon","target":2,
+        \\"damage_dealt":1,"supply_reduced":0,"destroyed":false}}
+    ;
+    try expectContains(abi.eligibleReactionsJson, view_json, resolved, "no such weapon");
+    const cases = [_]struct { []const u8, []const u8 }{
+        .{
+            \\{"ability_cost":{"player":2,"unit":1,"ability":"stimpack","from_card":false}}
+            ,
+            "no such player",
+        },
+        .{
+            \\{"supply_reduced":{"unit":1,"owner":2,"amount":1,"stood":[]}}
+            ,
+            "no such player",
+        },
+        .{
+            \\{"entered_battlefield":{"unit":1,"via":{"entry_unit":{"unit":9,
+            \\"enabler":{"unit":1}}}}}
+            ,
+            "no such Unit",
+        },
+        .{
+            \\{"entered_battlefield":{"unit":1,"via":{"place_from_entry_edge":{
+            \\"enabler":{"unit":9}}}}}
+            ,
+            "no such Unit",
+        },
+        .{
+            \\{"entered_battlefield":{"unit":1,"via":{"place_from_entry_edge":{
+            \\"enabler":{"card":99}}}}}
+            ,
+            "no such card",
+        },
+        .{
+            \\{"entered_battlefield":{"unit":1,"via":{"faction_indicator":{"token":9}}}}
+            ,
+            "no such token",
+        },
+        .{
+            \\{"entered_battlefield":{"unit":1,"via":{"table_edge":{
+            \\"edge":{"side":"top","from":5,"to":5},"enabler":{"unit":1}}}}}
+            ,
+            "not a stretch of table edge",
+        },
+    };
+    for (cases) |case| {
+        const asked = try std.mem.concat(gpa, u8, &.{ "\"player\":1,\"trigger\":", case[0] });
+        defer gpa.free(asked);
+        try expectContains(abi.eligibleReactionsJson, view_json, asked, case[1]);
+    }
+}
+
+// A fixed value, so a change to the hash or to the view's JSON shows. Only the native build of
+// the export is tested; no test runs `engine.wasm`.
+test "hashView is sixteen hex digits" {
+    const input = try std.mem.concat(gpa, u8, &.{ "{\"view\":", view_json, "}" });
+    defer gpa.free(input);
+    const buffer = try abi.hashViewJson(gpa, input);
+    defer gpa.free(buffer);
+    const json = buffer[abi.result_header_len..];
+    try std.testing.expectEqualStrings("{\"ok\":\"79939ab417947efd\"}", json);
+}

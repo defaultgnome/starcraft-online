@@ -1,0 +1,132 @@
+//! Which Units an attack or a Charge may name.
+
+const std = @import("std");
+const Allocator = std.mem.Allocator;
+const abilities = @import("../abilities.zig");
+const ids = @import("../ids.zig");
+const geometry = @import("../geometry.zig");
+const targeting = @import("../attack/targeting.zig");
+const characteristics = @import("../rules/characteristics.zig");
+const Reader = @import("../abilities/reader.zig").Reader;
+const disengagePenalty = @import("../rules/penalty.zig").disengagePenalty;
+const GameView = @import("../game_view.zig").GameView;
+const Unit = @import("../unit.zig").Unit;
+const Obstacles = geometry.obstacles.Obstacles;
+const scene = @import("scene.zig");
+
+pub const TargetOption = targeting.TargetOption;
+
+/// The highest face of the Charge Roll.
+pub const charge_roll_max_inches = 6;
+/// Soft limit: dice one Charge Roll rolls (2D6 "use the higher", and one more, R-103). More
+/// asked for are not rolled, and that is reported.
+pub const charge_dice_count_max = 4;
+const units_per_inch = 100;
+/// `unitWithin` takes a Base radius and the distance within `distance_query_max`.
+const reach_max = geometry.limits.distance_query_max - geometry.limits.base_radius_max;
+
+pub const Error = scene.Error || error{UnknownWeapon};
+
+/// What `unit`'s weapon may be aimed at, with the dice it would roll. `weapon` is a slot of the
+/// Unit's loadout: the card's weapons, then those upgrades bring.
+pub fn validTargets(
+    arena: Allocator,
+    view: *const GameView,
+    unit: ids.UnitId,
+    weapon: u8,
+) Error![]const TargetOption {
+    _ = try scene.load(arena, view);
+    const attacker = try scene.deployedUnit(view, unit);
+    const reader: Reader = .{ .view = view, .arena = arena };
+    if (weapon >= targeting.loadoutOf(&reader, attacker.id).count) return error.UnknownWeapon;
+    return targeting.validTargets(arena, view, unit, weapon);
+}
+
+/// The Charge Roll Distance in 1/100 inch.
+pub fn chargeDistance(speed_inches: u8, roll: u8) u32 {
+    const inches = @as(u32, speed_inches) + roll;
+    return @min(inches * units_per_inch, geometry.limits.distance_query_max);
+}
+
+/// What the Unit's passives and Effects make of its Charge Roll: the dice, of which the highest
+/// counts, and the inches added to it. The roll itself keeps to `charge_dice_count_max`.
+pub fn chargeRollWith(
+    comptime lookup: abilities.Lookup,
+    reader: *const Reader,
+    unit: ids.UnitId,
+) characteristics.ChargeRoll {
+    var question: characteristics.Question = .{ .charge_roll = .{ .unit = unit } };
+    characteristics.askWith(lookup, reader, unit, &question);
+    return question.charge_roll;
+}
+
+/// The enemy Units `unit` may declare a Charge against (rules 8.7.7): ground against ground, from
+/// an Unengaged Unit without BURROWED or the Disengage penalty, that the best roll takes some
+/// Leading Model into Engagement with, round terrain and Models. A search too complex to finish
+/// keeps the Unit in, so `declare_charge` may still refuse it.
+pub fn chargeTargets(
+    arena: Allocator,
+    view: *const GameView,
+    unit_id: ids.UnitId,
+) scene.Error![]const ids.UnitId {
+    const board = try scene.load(arena, view);
+    const unit = try scene.deployedUnit(view, unit_id);
+    const reader: Reader = .{ .view = view, .arena = arena };
+    if (disengagePenalty(&reader, unit_id) or unit.statuses.burrowed) return &.{};
+    if (scene.isFlying(scene.profileOf(view.rules_version, unit))) return &.{};
+    const speed = characteristics.speed(&reader, unit_id) orelse return &.{};
+    const bonus = chargeRollWith(abilities.ability, &reader, unit_id).bonus;
+    const furthest = chargeDistance(speed, charge_roll_max_inches +| bonus);
+    const reach = @min(@as(i32, @intCast(furthest)) + geometry.limits.engagement_range, reach_max);
+    var found: std.ArrayList(ids.UnitId) = .empty;
+    for (view.units) |*other| {
+        if (!other.onBattlefield()) continue;
+        if (other.owner == unit.owner) continue;
+        if (geometry.engagement.unitsEngaged(board, unit.id, other.id)) return &.{};
+        if (scene.isFlying(scene.profileOf(view.rules_version, other))) continue;
+        if (!reader.unitWithin(unit.id, other.id, reach)) continue;
+        if (!try chargeable(&reader, board, unit, other.id, furthest)) continue;
+        try found.append(arena, other.id);
+    }
+    return found.items;
+}
+
+/// Whether some Model of `unit` leading a Charge of `distance` ends Engaged with `target`.
+fn chargeable(
+    reader: *const Reader,
+    board: *const geometry.Board,
+    unit: *const Unit,
+    target: ids.UnitId,
+    distance: u32,
+) Allocator.Error!bool {
+    const arena = reader.arena;
+    const version = reader.view.rules_version;
+    const rules = scene.moveRulesOf(reader, unit.id);
+    const crushing = try scene.crushingBoard(arena, board, rules);
+    const aimed = reader.view.findUnit(target).?.models;
+    for (0..unit.models.len) |leader| {
+        const body = scene.bodyOf(version, unit, @intCast(leader));
+        const mover = scene.moverOf(body, rules);
+        const obstacles: Obstacles = try .build(arena, crushing.board, mover, &.{});
+        const start = body.circle.centre;
+        var prefer = aimed[0].position;
+        for (aimed[1..]) |model| {
+            const squared = geometry.int_math.distanceSquared(start, model.position);
+            if (squared < geometry.int_math.distanceSquared(start, prefer)) prefer = model.position;
+        }
+        const targets: []const ids.UnitId = &.{target};
+        const found = geometry.charge_end.findChargeEnd(
+            arena,
+            &obstacles,
+            start,
+            distance,
+            targets,
+            prefer,
+        ) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.TooComplex => return true,
+        };
+        if (found != null) return true;
+    }
+    return false;
+}

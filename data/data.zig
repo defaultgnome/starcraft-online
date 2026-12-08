@@ -13,10 +13,14 @@ const unit_profile = @import("unit_profile.zig");
 
 pub const AbilityId = @import("ability_id.zig").AbilityId;
 pub const AbilityText = ability_text.AbilityText;
+pub const ArmySlot = @import("army_slots.zig").ArmySlot;
+pub const CombatTag = unit_profile.CombatTag;
 pub const CreepCard = creep_card.CreepCard;
 pub const CreepCardId = creep_card.CreepCardId;
 pub const DeploymentCard = deployment_card.DeploymentCard;
 pub const DeploymentCardId = deployment_card.DeploymentCardId;
+pub const engagement_scale = @import("engagement_scale.zig");
+pub const EngagementScale = engagement_scale.EngagementScale;
 pub const FactionCard = faction_card.FactionCard;
 pub const FactionCardId = faction_card.FactionCardId;
 pub const MissionCard = mission_card.MissionCard;

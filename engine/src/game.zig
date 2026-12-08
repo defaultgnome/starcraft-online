@@ -1,5 +1,5 @@
 //! The engine API (ARCHITECTURE §6.4). No I/O, no clock, no global RNG: the caller provides
-//! memory and randomness.
+//! memory and the seed.
 
 const std = @import("std");
 const assert = std.debug.assert;
@@ -8,42 +8,89 @@ const ids = @import("ids.zig");
 const Command = @import("command.zig").Command;
 const Decision = @import("decision.zig").Decision;
 const Event = @import("event.zig").Event;
-const game_view = @import("game_view.zig");
-const GameView = game_view.GameView;
-const Rejection = @import("rejection.zig").Rejection;
+const GameView = @import("game_view.zig").GameView;
+const applying = @import("apply.zig");
+const stepping = @import("step.zig");
+const redaction = @import("view_redaction.zig");
+const setup_check = @import("setup_check.zig");
+const draft = @import("flow/draft.zig");
+const lists = @import("lists.zig");
+const CardState = @import("player.zig").CardState;
+const Exec = @import("exec.zig").Exec;
 const RulesVersion = @import("rules_version.zig").RulesVersion;
 const Setup = @import("setup.zig").Setup;
 const State = @import("state.zig").State;
 
-/// Hard limit for the rules: reactions and choices nest only a few deep. `apply` still checks
-/// it, because in the browser its input comes from JavaScript.
-pub const decision_stack_depth_max = 16;
+pub const apply = applying.apply;
+pub const ApplyError = applying.ApplyError;
+pub const decision_stack_depth_max = applying.decision_stack_depth_max;
 
-/// Why `apply` refused an event. Only malformed input reaches these: a server applying its own
-/// events asserts they never happen.
-pub const ApplyError = Allocator.Error || error{
-    RoundOutOfRange,
-    DecisionStackFull,
-    DecisionStackEmpty,
+pub const StepResult = stepping.StepResult;
+pub const step = stepping.step;
+
+pub const NewGameError = setup_check.SetupError;
+
+pub const NewGame = struct {
+    state: State,
+    /// What happened on the way to the first Decision (the Roll-Off, agreed cards), to show and
+    /// to store. `state` already holds their effect: do not apply them to it again.
+    events: []const Event,
 };
 
-pub const StepResult = union(enum) {
-    accepted: []const Event,
-    rejected: Rejection,
-};
+/// A game at its first Decision: the Draft, or with agreed cards the First Player Marker. The
+/// state borrows `setup`'s slices,
+/// so `setup` must outlive it. Memory the game grows into comes from `arena`. `setup.units` are
+/// in Reserves with no Models, in ascending id order: a redacted view puts a Unit it learns of
+/// back at its id (ADR-0012).
+pub fn newGame(
+    arena: Allocator,
+    setup: Setup,
+    rules_version: RulesVersion,
+    seed: u64,
+) NewGameError!NewGame {
+    try setup_check.check(arena, &setup, rules_version);
+    var state = reservesState(setup, rules_version, seed);
+    state.public.stage = .draft;
+    for (&state.public.players, setup.players) |*player, brought| {
+        player.faction_card = brought.list.faction_card;
+        player.cards = try cardsOf(arena, brought.list);
+    }
+    var exec: Exec = .{ .arena = arena, .state = &state };
+    try draft.start(&exec, setup.cards);
+    return .{ .state = state, .events = exec.events.items };
+}
 
-/// The state borrows `setup`'s slices, so `setup` must outlive it. Memory the game grows into
-/// comes from `arena`.
-pub fn newGame(arena: Allocator, setup: Setup, rules_version: RulesVersion, seed: u64) !State {
+/// For tests of single rules: nothing is checked or drafted, and player 0 is to activate in
+/// Round 1.
+pub fn handBuiltGame(
+    arena: Allocator,
+    setup: Setup,
+    rules_version: RulesVersion,
+    seed: u64,
+) Allocator.Error!State {
+    var state = reservesState(setup, rules_version, seed);
+    state.public.decisions = try arena.dupe(Decision, &.{.{ .activation = .{ .player = 0 } }});
+    return state;
+}
+
+/// What `player`, or a spectator (null), may see (ADR-0012). The view aliases the state's
+/// slices, so it is valid only until the state next changes.
+pub fn view(arena: Allocator, state: *const State, player: ?ids.PlayerId) Allocator.Error!GameView {
+    if (player) |id| assert(id < ids.player_count);
+    return redaction.redact(arena, state.public, player);
+}
+
+/// Round 1 with every Unit in Reserves and no Decision yet.
+fn reservesState(setup: Setup, rules_version: RulesVersion, seed: u64) State {
     assert(@backingInt(rules_version) >= @backingInt(RulesVersion.oldest_supported));
     assert(@backingInt(rules_version) <= @backingInt(RulesVersion.current));
-    for (setup.units) |unit| {
+    for (setup.units, 0..) |unit, index| {
         assert(unit.owner < ids.player_count);
         assert(!unit.deployed);
+        assert(!unit.destroyed);
+        assert(unit.models.len == 0);
+        if (index > 0) assert(setup.units[index - 1].id < unit.id);
     }
-    const decisions = try arena.alloc(Decision, 1);
-    // ponytail: player 0 always activates first; the initiative roll is not modelled yet.
-    decisions[0] = .{ .activation = .{ .player = 0 } };
     return .{
         .seed = seed,
         .prng = .init(seed),
@@ -53,60 +100,19 @@ pub fn newGame(arena: Allocator, setup: Setup, rules_version: RulesVersion, seed
             .phase = .movement,
             .map = setup.map,
             .units = setup.units,
-            .decisions = decisions,
+            .decisions = &.{},
+            .roster = setup.roster,
         },
     };
 }
 
-/// Server only: validates `command` from `player` and rolls any dice with `rng`. Event slices
-/// are allocated from `arena`.
-pub fn step(
-    arena: Allocator,
-    state: *const State,
-    player: ids.PlayerId,
-    command: Command,
-    rng: std.Random,
-) StepResult {
-    assert(player < ids.player_count);
-    _ = arena;
-    _ = command;
-    _ = rng;
-    const top = state.public.decisionTop() orelse return .{ .rejected = .no_decision_pending };
-    if (top.player() != player) return .{ .rejected = .not_your_decision };
-    return .{ .rejected = .not_implemented };
-}
-
-/// Server and browser. Applies one event; a grown decision stack is allocated from `arena`.
-/// Validates instead of asserting: the browser passes views and events from JavaScript.
-pub fn apply(arena: Allocator, game: *GameView, event: Event) ApplyError!void {
-    switch (event) {
-        .phase_started => |started| {
-            if (started.round < 1) return error.RoundOutOfRange;
-            if (started.round > game_view.round_count_max) return error.RoundOutOfRange;
-            game.round = started.round;
-            game.phase = started.phase;
-        },
-        .decision_pushed => |decision| {
-            if (game.decisions.len >= decision_stack_depth_max) return error.DecisionStackFull;
-            const decisions = try arena.alloc(Decision, game.decisions.len + 1);
-            @memcpy(decisions[0..game.decisions.len], game.decisions);
-            decisions[game.decisions.len] = decision;
-            game.decisions = decisions;
-        },
-        .decision_resolved => {
-            if (game.decisions.len == 0) return error.DecisionStackEmpty;
-            game.decisions = game.decisions[0 .. game.decisions.len - 1];
-        },
-        // These events change nothing yet.
-        .unit_deployed, .model_moved, .dice_rolled, .wound_applied, .model_removed => {},
-    }
-}
-
-/// What `player` may see. Today the identity seam: nothing is redacted (ADR-0012). The view
-/// aliases the state's slices, so it is valid only until the state next changes.
-pub fn view(state: *const State, player: ids.PlayerId) GameView {
-    assert(player < ids.player_count);
-    return state.public;
+/// The Faction Card, then the Tactical Cards in list order, then the Creep Card.
+fn cardsOf(arena: Allocator, list: lists.List) Allocator.Error![]const CardState {
+    var cards: std.ArrayList(CardState) = .empty;
+    try cards.append(arena, .{ .card = .{ .faction = list.faction_card } });
+    for (list.tactical_cards) |id| try cards.append(arena, .{ .card = .{ .tactical = id } });
+    if (list.creep_card) |id| try cards.append(arena, .{ .card = .{ .creep = id } });
+    return cards.items;
 }
 
 const test_setup: Setup = .{
@@ -117,10 +123,10 @@ const test_setup: Setup = .{
     },
 };
 
-test "newGame starts round 1 with player 0 to activate" {
+test "a hand-built game starts round 1 with player 0 to activate" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
-    const state = try newGame(arena.allocator(), test_setup, .current, 42);
+    const state = try handBuiltGame(arena.allocator(), test_setup, .current, 42);
     try std.testing.expectEqual(@as(u8, 1), state.public.round);
     try std.testing.expectEqual(@as(ids.PlayerId, 0), state.public.decisionTop().?.player());
 }
@@ -128,54 +134,19 @@ test "newGame starts round 1 with player 0 to activate" {
 test "step rejects the player who is not on top of the stack" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
-    const state = try newGame(arena.allocator(), test_setup, .current, 42);
-    var prng: std.Random.Xoshiro256 = .init(7);
+    var state = try handBuiltGame(arena.allocator(), test_setup, .current, 42);
     const command: Command = .{ .hold = .{ .unit = 1 } };
-    const wrong = step(arena.allocator(), &state, 1, command, prng.random());
-    try std.testing.expectEqual(Rejection.not_your_decision, wrong.rejected);
-    const right = step(arena.allocator(), &state, 0, command, prng.random());
-    try std.testing.expectEqual(Rejection.not_implemented, right.rejected);
+    const wrong = try step(arena.allocator(), &state, 1, command);
+    try std.testing.expectEqual(.not_your_decision, wrong.rejected);
+    const right = try step(arena.allocator(), &state, 0, command);
+    try std.testing.expectEqual(.unit_in_reserves, right.rejected);
 }
 
-test "apply pushes and resolves decisions" {
+test "an Open Lists view aliases the state" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
-    var state = try newGame(arena.allocator(), test_setup, .current, 42);
-    const window: Decision = .{ .reaction_window = .{ .player = 1, .trigger_unit = 1 } };
-    try apply(arena.allocator(), &state.public, .{ .decision_pushed = window });
-    try std.testing.expectEqual(@as(ids.PlayerId, 1), state.public.decisionTop().?.player());
-    try apply(arena.allocator(), &state.public, .decision_resolved);
-    try std.testing.expectEqual(@as(usize, 1), state.public.decisions.len);
-    const started: Event = .{ .phase_started = .{ .round = 2, .phase = .assault } };
-    try apply(arena.allocator(), &state.public, started);
-    try std.testing.expectEqual(@as(u8, 2), state.public.round);
-}
-
-test "apply rejects events the view cannot take" {
-    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
-    defer arena.deinit();
-    var state = try newGame(arena.allocator(), test_setup, .current, 42);
-    const game = &state.public;
-    const round_zero: Event = .{ .phase_started = .{ .round = 0, .phase = .movement } };
-    try std.testing.expectError(error.RoundOutOfRange, apply(arena.allocator(), game, round_zero));
-    const round_six: Event = .{ .phase_started = .{ .round = 6, .phase = .movement } };
-    try std.testing.expectError(error.RoundOutOfRange, apply(arena.allocator(), game, round_six));
-
-    try apply(arena.allocator(), game, .decision_resolved);
-    const empty = apply(arena.allocator(), game, .decision_resolved);
-    try std.testing.expectError(error.DecisionStackEmpty, empty);
-
-    const push: Event = .{ .decision_pushed = .{ .activation = .{ .player = 0 } } };
-    for (0..decision_stack_depth_max) |_| try apply(arena.allocator(), game, push);
-    try std.testing.expectError(error.DecisionStackFull, apply(arena.allocator(), game, push));
-    try std.testing.expectEqual(@as(usize, decision_stack_depth_max), game.decisions.len);
-}
-
-test "view aliases the state" {
-    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
-    defer arena.deinit();
-    const state = try newGame(arena.allocator(), test_setup, .current, 42);
-    const seen = view(&state, 1);
+    const state = try handBuiltGame(arena.allocator(), test_setup, .current, 42);
+    const seen = try view(arena.allocator(), &state, 1);
     try std.testing.expectEqual(state.public.units.ptr, seen.units.ptr);
     try std.testing.expectEqual(state.public.decisions.ptr, seen.decisions.ptr);
 }

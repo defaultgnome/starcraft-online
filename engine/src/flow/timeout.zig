@@ -1,0 +1,109 @@
+//! What the pending Decision resolves to when its clock runs out (ADR-0013).
+
+const std = @import("std");
+const content = @import("../content.zig");
+const geometry = @import("../geometry.zig");
+const ids = @import("../ids.zig");
+const stepping = @import("../step.zig");
+const activation = @import("activation.zig");
+const draft = @import("draft.zig");
+const movement = @import("../actions/movement.zig");
+const charge = @import("../actions/charge.zig");
+const casualties = @import("../attack/casualties.zig");
+const reactions = @import("../reactions.zig");
+const input = @import("../abilities/input.zig");
+const Command = @import("../command.zig").Command;
+const Decision = @import("../decision.zig").Decision;
+const Exec = @import("../exec.zig").Exec;
+const Reader = @import("../abilities/reader.zig").Reader;
+const Rejection = @import("../rejection.zig").Rejection;
+
+pub fn handleTimeout(exec: *Exec, player: ids.PlayerId) Exec.Error!?Rejection {
+    return switch (exec.view().decisionTop().?) {
+        .activation => onActivation(exec, player),
+        .unit_turn => |turn| onUnitTurn(exec, turn),
+        .reaction_window => reactions.handleDecline(exec, player),
+        .choice => |choice| stepping.choose(exec, choice, choice.option_default),
+        .draft_pick => draft.handlePick(exec, player, 0),
+        .charge_move => charge.moveDefault(exec, player),
+        .casualties => |asked| casualties.handleRemove(exec, player, asked.default),
+        .ability_input => input.handleTimeout(exec),
+    };
+}
+
+/// R-062: Pass, or in the Combat Phase the eligible Unit with the lowest id attacks.
+fn onActivation(exec: *Exec, player: ids.PlayerId) Exec.Error!?Rejection {
+    if (activation.forcedNext(exec.view())) |unit| return onForced(exec, player, unit);
+    if (exec.view().phase == .combat) {
+        if (activation.eligibleUnit(exec.view(), player)) |unit| {
+            const attack = defaultAttack(exec, unit);
+            const refused = try activation.handleActivationCommand(exec, player, attack);
+            // The clock never sticks: an attack that cannot be made is forfeited.
+            if (refused != null) try activation.forfeit(exec, unit);
+            return null;
+        }
+    }
+    return activation.handlePass(exec, player);
+}
+
+/// The Unit forced to come next (R-114, R-115) is Activated and Holds, or in the Combat Phase
+/// attacks. One in Reserves, which cannot Hold, is let go, and the player Passes.
+fn onForced(exec: *Exec, player: ids.PlayerId, unit: ids.UnitId) Exec.Error!?Rejection {
+    const view = exec.view();
+    if (!view.findUnit(unit).?.onBattlefield()) {
+        try activation.clearForced(exec);
+        return activation.handlePass(exec, player);
+    }
+    const held: Command = .{ .hold = .{ .unit = unit } };
+    const command = if (view.phase == .combat) defaultAttack(exec, unit) else held;
+    const refused = try activation.handleActivationCommand(exec, player, command);
+    // The clock never sticks: an attack that cannot be made is forfeited.
+    if (refused != null) try activation.forfeit(exec, unit);
+    return null;
+}
+
+/// Before the Action: Hold, or in the Combat Phase the attack. Otherwise the turn just ends.
+fn onUnitTurn(exec: *Exec, turn: Decision.UnitTurn) Exec.Error!?Rejection {
+    const unit = exec.view().findUnit(turn.unit).?;
+    if (turn.stage == .before_action and unit.onBattlefield()) {
+        if (exec.view().phase == .combat) {
+            const attack = defaultAttack(exec, turn.unit);
+            const refused = try activation.handleActivationCommand(exec, turn.player, attack);
+            if (refused != null) try activation.forfeit(exec, turn.unit);
+            return null;
+        } else {
+            // As a command would, so that the Hold is an Action Triggers hear of (FAQ).
+            const hold: Command = .{ .hold = .{ .unit = turn.unit } };
+            return activation.handleActivationCommand(exec, turn.player, hold);
+        }
+    }
+    try activation.endActivation(exec, turn.unit);
+    return null;
+}
+
+/// The first Combat weapon, at the Engaged enemy with the lowest id.
+fn defaultAttack(exec: *Exec, id: ids.UnitId) Command {
+    const view = exec.view();
+    const profile = content.unitProfile(view.rules_version, view.findUnit(id).?.profile);
+    var weapon: u8 = 0;
+    for (profile.weapons, 0..) |held, index| {
+        if (held.phase != .combat) continue;
+        weapon = @intCast(index);
+        break;
+    }
+    return .{ .close_combat_attack = .{
+        .unit = id,
+        .target = engagedEnemy(exec, id),
+        .weapon = weapon,
+    } };
+}
+
+fn engagedEnemy(exec: *Exec, id: ids.UnitId) ids.UnitId {
+    const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
+    const board = reader.loadBoard();
+    var found: [geometry.limits.board_model_count_max]ids.UnitId = undefined;
+    const enemies = geometry.engagement.engagedEnemyUnits(board, id, &found);
+    // No enemy left to engage: the attack refuses itself, and the turn ends.
+    if (enemies.len > 0) return std.mem.min(ids.UnitId, enemies);
+    return id;
+}

@@ -1,0 +1,503 @@
+//! Repositioning a Unit (rules 8.5.3): the Leading Model goes along its path, the Followers are
+//! set around it, and what that costs (Grass, Models with no position, BURROWED) follows.
+
+const std = @import("std");
+const assert = std.debug.assert;
+const abilities = @import("../abilities.zig");
+const artefact_hunt = @import("../missions/artefact_hunt.zig");
+const casualties = @import("../attack/casualties.zig");
+const characteristics = @import("../rules/characteristics.zig");
+const content = @import("../content.zig");
+const geometry = @import("../geometry.zig");
+const ids = @import("../ids.zig");
+const notify = @import("../abilities/notify.zig");
+const scene = @import("../query/scene.zig");
+const reactions = @import("../reactions.zig");
+const statuses = @import("../statuses.zig");
+const ActionKind = @import("../action.zig").ActionKind;
+const Exec = @import("../exec.zig").Exec;
+const Reader = @import("../abilities/reader.zig").Reader;
+const GameView = @import("../game_view.zig").GameView;
+const Rejection = @import("../rejection.zig").Rejection;
+const Token = @import("../token.zig").Token;
+const Trigger = @import("../trigger.zig").Trigger;
+const Model = @import("../unit.zig").Model;
+const Unit = @import("../unit.zig").Unit;
+const place_followers = geometry.place_followers;
+const movement_rules = geometry.movement_rules;
+const Board = geometry.Board;
+const Circle = geometry.Circle;
+const Obstacles = geometry.obstacles.Obstacles;
+const Point = geometry.Point;
+const Spot = place_followers.Spot;
+
+/// Where a Deploying Unit comes in.
+pub const Entry = struct {
+    /// The Leading Model's centre, its Base touching `edge` from outside (R-033).
+    from: Point,
+    /// Null where the Unit comes in on the battlefield itself, at `from` (a Unit serving as the
+    /// Entry Edge, or a PLACE from Reserves).
+    edge: ?geometry.Segment,
+};
+
+pub const Rules = scene.MoveRules;
+pub const rulesOf = scene.moveRulesOf;
+pub const rulesWith = scene.moveRulesWith;
+
+/// A Unit about to be repositioned: nothing has been emitted yet.
+pub const Staged = struct {
+    /// As it moves: without BURROWED; a Deploying one has every Model on `Entry.from`.
+    unit: Unit,
+    leader: ids.ModelIndex,
+    /// The Leading Model's. Its board leaves out `removable`.
+    obstacles: Obstacles,
+    deploying: bool,
+    /// Terrain the Unit crushes (Large): gone once the Leading Model passes through it or any
+    /// Model ends on it.
+    removable: geometry.TerrainMask = 0,
+    /// A Move or Run leaves the Unit BURROWED (Tunneling Claws).
+    keeps_burrowed: bool = false,
+    /// The Unit is set down, not moved: only where it ends counts, and a carried Artefact is
+    /// dropped first.
+    set_directly: bool = false,
+
+    pub fn start(staged: *const Staged) Point {
+        return staged.unit.models[staged.leader].position;
+    }
+};
+
+pub const Request = struct {
+    /// The Leading Model's, start to end, already checked; allocated in the Exec's arena.
+    path: []const Point,
+    rule: movement_rules.EndRule,
+    goal: place_followers.Goal = .keep_shape,
+    /// Positions by follower order; empty places them automatically (R-001).
+    manual: []const Point = &.{},
+};
+
+pub const PlaceOutcome = union(enum) {
+    placed,
+    /// Nothing was emitted.
+    rejected: Rejection,
+};
+
+const Checked = union(enum) {
+    spots: []const Spot,
+    rejected: Rejection,
+};
+
+/// `leader` names one of the Unit's Models. A Deploy gives `entry`; the caller has checked that
+/// the board has room for its Models.
+pub fn stage(
+    exec: *Exec,
+    id: ids.UnitId,
+    leader: ids.ModelIndex,
+    entry: ?Entry,
+) Exec.Error!Staged {
+    const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
+    var rules = rulesOf(&reader, id);
+    // Only a Move or Run keeps BURROWED, and their callers stage with `stageRuled`.
+    rules.movement.keeps_burrowed = false;
+    return stageRuled(exec, id, leader, entry, rules);
+}
+
+/// `stage`, moving by `rules`.
+pub fn stageRuled(
+    exec: *Exec,
+    id: ids.UnitId,
+    leader: ids.ModelIndex,
+    entry: ?Entry,
+    rules: Rules,
+) Exec.Error!Staged {
+    const view = try exec.arena.create(GameView);
+    view.* = exec.view().*;
+    var unit = view.findUnit(id).?.*;
+    unit.statuses.burrowed = false;
+    return stageOn(exec, view, unit, leader, entry, rules);
+}
+
+/// For a Unit set down rather than moved (PLACE): Gap Clearance and access points do not apply,
+/// nothing is crushed and BURROWED stays. `without` is a token it is set on, which is to go.
+pub fn stageSet(
+    exec: *Exec,
+    id: ids.UnitId,
+    leader: ids.ModelIndex,
+    without: ?u16,
+) Exec.Error!Staged {
+    const view = try exec.arena.create(GameView);
+    view.* = exec.view().*;
+    var tokens: std.ArrayList(Token) = .empty;
+    for (view.tokens) |token| {
+        if (token.id != without) try tokens.append(exec.arena, token);
+    }
+    view.tokens = tokens.items;
+    const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
+    const rules = setRules(&reader, id);
+    var staged = try stageOn(exec, view, view.findUnit(id).?.*, leader, null, rules);
+    staged.set_directly = true;
+    return staged;
+}
+
+/// For a Unit in Reserves set down at `at` (a PLACE from Reserves), as `stageSet` sets one.
+pub fn stageArrival(
+    exec: *Exec,
+    id: ids.UnitId,
+    leader: ids.ModelIndex,
+    at: Point,
+) Exec.Error!Staged {
+    const view = try exec.arena.create(GameView);
+    view.* = exec.view().*;
+    const entry: Entry = .{ .from = at, .edge = null };
+    const unit = view.findUnit(id).?.*;
+    const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
+    var staged = try stageOn(exec, view, unit, leader, entry, setRules(&reader, id));
+    staged.set_directly = true;
+    return staged;
+}
+
+/// For a Unit not in the game yet (SUMMON, MORPH), with no Models, set down at `at` as
+/// `stageArrival` sets one from Reserves.
+pub fn stageNew(
+    exec: *Exec,
+    unit: Unit,
+    leader: ids.ModelIndex,
+    at: Point,
+) Exec.Error!Staged {
+    assert(exec.view().findUnit(unit.id) == null);
+    assert(unit.models.len == 0);
+    const view = try exec.arena.create(GameView);
+    view.* = exec.view().*;
+    // Units ascend by id, and a new one has the highest.
+    if (view.units.len > 0) assert(view.units[view.units.len - 1].id < unit.id);
+    var units: std.ArrayList(Unit) = .empty;
+    try units.appendSlice(exec.arena, view.units);
+    try units.append(exec.arena, unit);
+    view.units = units.items;
+    const entry: Entry = .{ .from = at, .edge = null };
+    const reader: Reader = .{ .view = view, .arena = exec.arena };
+    var staged = try stageOn(exec, view, unit, leader, entry, setRules(&reader, unit.id));
+    staged.set_directly = true;
+    return staged;
+}
+
+/// Being set down is no move: Gap Clearance and access points do not apply, nothing is crushed
+/// and BURROWED stays.
+fn setRules(reader: *const Reader, id: ids.UnitId) Rules {
+    var rules = rulesOf(reader, id);
+    rules.movement.gap_clearance = 0;
+    rules.movement.ignores_access_points = true;
+    rules.movement.removes_size_max = null;
+    rules.movement.keeps_burrowed = true;
+    return rules;
+}
+
+/// `view` is the arena's own copy; `staging` is the Unit as it is repositioned.
+fn stageOn(
+    exec: *Exec,
+    view: *GameView,
+    staging: Unit,
+    leader: ids.ModelIndex,
+    entry: ?Entry,
+    rules: Rules,
+) Exec.Error!Staged {
+    var unit = staging;
+    if (entry) |deploy| {
+        unit.statuses.hidden = false;
+        // Only a first arrival: a Unit back from Reserves keeps its Models, and a lost Shield.
+        const profile = content.unitProfile(view.rules_version, unit.profile);
+        if (unit.models.len == 0) unit.statuses.shielded = profile.shield != null;
+        unit.models = try modelsAt(exec, &unit, deploy.from);
+    }
+    assert(leader < unit.models.len);
+    view.units = try replaced(exec, view.units, unit);
+    const whole = try boardOf(exec, view, if (entry != null) &unit else null);
+    const crushing = try scene.crushingBoard(exec.arena, whole, rules);
+    const board = crushing.board;
+    const removable = crushing.removable;
+    const body = scene.bodyOf(view.rules_version, &unit, leader);
+    const mover = scene.moverOf(body, rules);
+    const edge = if (entry) |deploy| deploy.edge else null;
+    const obstacles: Obstacles = if (edge) |crossed|
+        try .buildFromEntryEdge(exec.arena, board, mover, crossed)
+    else
+        try .build(exec.arena, board, mover, &.{});
+    return .{
+        .unit = unit,
+        .leader = leader,
+        .obstacles = obstacles,
+        .deploying = entry != null,
+        .removable = removable,
+        .keeps_burrowed = rules.movement.keeps_burrowed,
+    };
+}
+
+/// Sets the Followers and emits the whole repositioning, or refuses and emits nothing.
+pub fn placeAll(exec: *Exec, staged: *const Staged, request: Request) Exec.Error!PlaceOutcome {
+    const checked = if (request.manual.len > 0)
+        try checkManual(exec, staged, request)
+    else
+        try placeAutomatically(exec, staged, request);
+    const spots = switch (checked) {
+        .spots => |spots| spots,
+        .rejected => |rejection| return .{ .rejected = rejection },
+    };
+    if (staged.deploying) {
+        try emitDeploy(exec, staged, request.path, spots);
+    } else {
+        if (staged.set_directly) {
+            // R-095: under its first Model, whichever leads.
+            try artefact_hunt.drop(exec, staged.unit.id, staged.unit.models[0].position);
+        }
+        try emitMove(exec, staged, request.path, spots);
+    }
+    // The other Actions' callers say when their move has ended.
+    if (request.goal == .close_ranks) try moveEnded(exec, staged.unit.id, .close_ranks);
+    return .placed;
+}
+
+/// The move has ended: Reactions and passives that wait on it are offered.
+pub fn moveEnded(exec: *Exec, unit: ids.UnitId, action: ActionKind) Exec.Error!void {
+    return moveEndedWith(abilities.ability, exec, unit, action);
+}
+
+pub fn moveEndedWith(
+    comptime lookup: abilities.Lookup,
+    exec: *Exec,
+    unit: ids.UnitId,
+    action: ActionKind,
+) Exec.Error!void {
+    // A Model lost on the way may have Destroyed the Unit.
+    if (!exec.view().findUnit(unit).?.onBattlefield()) return;
+    const ended: Trigger = .{ .move_ended = .{ .unit = unit, .action = action } };
+    try reactions.offerWith(lookup, exec, ended);
+    try notify.notifyWith(lookup, exec, ended);
+}
+
+fn modelsAt(exec: *Exec, unit: *const Unit, from: Point) Exec.Error![]const Model {
+    const profile = content.unitProfile(exec.view().rules_version, unit.profile);
+    const radius = geometry.baseRadiusFromMillimetres(profile.base_diameter_mm);
+    const models = try exec.arena.alloc(Model, unit.modelCount());
+    @memset(models, .{
+        .position = from,
+        .base = .{ .circle = .{ .radius = radius } },
+        .damage = 0,
+    });
+    return models;
+}
+
+fn replaced(exec: *Exec, units: []const Unit, unit: Unit) Exec.Error![]const Unit {
+    const copy = try exec.arena.dupe(Unit, units);
+    for (copy) |*held| {
+        if (held.id == unit.id) held.* = unit;
+    }
+    return copy;
+}
+
+/// The view's board, with the Models of a Deploying Unit, which is not on it yet.
+fn boardOf(exec: *Exec, view: *const GameView, arriving: ?*const Unit) Exec.Error!*const Board {
+    const board = scene.load(exec.arena, view) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        // The server's own view always loads.
+        else => unreachable,
+    };
+    const unit = arriving orelse return board;
+    const bodies = try exec.arena.alloc(geometry.Body, board.bodies.len + unit.models.len);
+    @memcpy(bodies[0..board.bodies.len], board.bodies);
+    for (bodies[board.bodies.len..], 0..) |*body, index| {
+        body.* = scene.bodyOf(view.rules_version, unit, @intCast(index));
+    }
+    const whole = try exec.arena.create(Board);
+    const models: Board = .init(board.battlefield, board.present, bodies);
+    whole.* = models.withTokens(board.tokens);
+    return whole;
+}
+
+fn placeAutomatically(exec: *Exec, staged: *const Staged, request: Request) Exec.Error!Checked {
+    const placement = place_followers.placeFollowers(
+        exec.arena,
+        &staged.obstacles,
+        request.rule,
+        request.goal,
+        staged.leader,
+        request.path,
+    ) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        error.DeployRefused => return .{ .rejected = .deploy_refused },
+    };
+    // Close Ranks may not Disengage (rules 8.8.1).
+    if (!placement.engagement_kept) return .{ .rejected = .end_illegal };
+    return .{ .spots = placement.spots };
+}
+
+/// R-081: each position is a legal end, and the Unit is In Coherency there.
+fn checkManual(exec: *Exec, staged: *const Staged, request: Request) Exec.Error!Checked {
+    const count = staged.unit.models.len;
+    if (request.manual.len != count - 1) return .{ .rejected = .end_illegal };
+    const obstacles = &staged.obstacles;
+    const radius = obstacles.mover.radius;
+    const circles = try exec.arena.alloc(Circle, count);
+    const spots = try exec.arena.alloc(Spot, count - 1);
+    circles[staged.leader] = .{ .centre = request.path[request.path.len - 1], .radius = radius };
+    var next: usize = 0;
+    for (circles, 0..) |*circle, model| {
+        if (model == staged.leader) continue;
+        const to = request.manual[next];
+        if (!scene.onBattlefield(obstacles.board.battlefield, to)) {
+            return .{ .rejected = .end_illegal };
+        }
+        // A pinned Model is not moved: where it stands needs no new check (rules 8.8.1).
+        const stays = isPinned(request.goal, @intCast(model)) and
+            std.meta.eql(to, staged.unit.models[model].position);
+        if (!stays and !movement_rules.followerEndpointLegal(obstacles, request.rule, to)) {
+            return .{ .rejected = .end_illegal };
+        }
+        circle.* = .{ .centre = to, .radius = radius };
+        spots[next] = .{ .model = @intCast(model), .at = to, .in_coherency = true };
+        next += 1;
+    }
+    if (anyOverlap(circles)) return .{ .rejected = .end_illegal };
+    const after = try exec.arena.create(Board);
+    after.* = movement_rules.boardAfterPath(obstacles.board, obstacles.mover, request.path);
+    const through: []const ids.UnitId = switch (request.rule) {
+        .charge => |targets| targets,
+        .move, .deploy => &.{},
+    };
+    const links: Obstacles = try .build(exec.arena, after, obstacles.mover.linking(), through);
+    if (!geometry.coherency.unitInCoherency(&links, circles, @intCast(staged.leader))) {
+        return .{ .rejected = .not_in_coherency };
+    }
+    return .{ .spots = spots };
+}
+
+fn isPinned(goal: place_followers.Goal, model: ids.ModelIndex) bool {
+    return switch (goal) {
+        .close_ranks => |close| std.mem.findScalar(ids.ModelIndex, close.pinned, model) != null,
+        .keep_shape, .charge, .directly => false,
+    };
+}
+
+fn anyOverlap(circles: []const Circle) bool {
+    for (circles, 0..) |circle, index| {
+        for (circles[0..index]) |other| {
+            if (geometry.circlesOverlap(circle, other)) return true;
+        }
+    }
+    return false;
+}
+
+/// `unit_deployed` comes first: until it, a Closed Lists Unit may not be named (ADR-0012).
+fn emitDeploy(
+    exec: *Exec,
+    staged: *const Staged,
+    path: []const Point,
+    spots: []const Spot,
+) Exec.Error!void {
+    var unit = staged.unit;
+    const models = try exec.arena.dupe(Model, unit.models);
+    models[staged.leader].position = path[path.len - 1];
+    // A Deploy sets every Model or is refused.
+    for (spots) |spot| models[spot.model].position = spot.at.?;
+    unit.models = models;
+    unit.deployed = true;
+    unit.in_coherency = true;
+    try exec.emit(.{ .unit_deployed = unit });
+    try emitLeader(exec, staged, path);
+    try removeGrass(exec, staged, path, spots);
+    try removeCrushed(exec, staged, path, spots);
+}
+
+fn emitMove(
+    exec: *Exec,
+    staged: *const Staged,
+    path: []const Point,
+    spots: []const Spot,
+) Exec.Error!void {
+    const id = staged.unit.id;
+    if (!staged.keeps_burrowed) try statuses.remove(exec, id, .burrowed);
+    // A Model set down passes over nothing.
+    const travelled = if (staged.set_directly) path[path.len - 1 ..] else path;
+    try emitLeader(exec, staged, travelled);
+    var in_coherency = true;
+    for (spots) |spot| {
+        const to = spot.at orelse continue;
+        if (!spot.in_coherency) in_coherency = false;
+        try exec.emit(.{ .model_moved = .{ .unit = id, .model = spot.model, .to = to } });
+    }
+    try removeGrass(exec, staged, travelled, spots);
+    try removeCrushed(exec, staged, travelled, spots);
+    var lost: [geometry.limits.unit_model_count_max]ids.ModelIndex = undefined;
+    var lost_count: usize = 0;
+    for (spots) |spot| {
+        if (spot.at != null) continue;
+        lost[lost_count] = spot.model;
+        lost_count += 1;
+    }
+    try casualties.destroy(exec, id, lost[0..lost_count], false);
+    try exec.emit(.{ .coherency_set = .{ .unit = id, .in_coherency = in_coherency } });
+}
+
+fn emitLeader(exec: *Exec, staged: *const Staged, path: []const Point) Exec.Error!void {
+    try exec.emit(.{ .leading_model_moved = .{
+        .unit = staged.unit.id,
+        .model = staged.leader,
+        .path = path,
+    } });
+}
+
+/// Grass the Leading Model passed over or any Model ends on is gone (rules 8.5.3).
+fn removeGrass(
+    exec: *Exec,
+    staged: *const Staged,
+    path: []const Point,
+    spots: []const Spot,
+) Exec.Error!void {
+    const board = staged.obstacles.board;
+    const mover = staged.obstacles.mover;
+    var gone = board.present & ~movement_rules.boardAfterPath(board, mover, path).present;
+    for (spots) |spot| {
+        const centre = spot.at orelse continue;
+        gone |= geometry.traverse.grassUnder(board, .{ .centre = centre, .radius = mover.radius });
+    }
+    try emitTerrainRemoved(exec, board, gone);
+}
+
+/// What the Unit crushed (Large) and the Force Fields and Walls the Leading Model went over.
+fn removeCrushed(
+    exec: *Exec,
+    staged: *const Staged,
+    path: []const Point,
+    spots: []const Spot,
+) Exec.Error!void {
+    const board = staged.obstacles.board;
+    const mover = staged.obstacles.mover;
+    if (staged.removable != 0) {
+        var whole = board.*;
+        whole.present |= staged.removable;
+        const removable = staged.removable;
+        var gone = movement_rules.piecesCrossed(&whole, mover, removable, path);
+        const end: Circle = .{ .centre = path[path.len - 1], .radius = mover.radius };
+        gone |= movement_rules.piecesUnder(&whole, removable, end);
+        for (spots) |spot| {
+            const centre = spot.at orelse continue;
+            const base: Circle = .{ .centre = centre, .radius = mover.radius };
+            gone |= movement_rules.piecesUnder(&whole, removable, base);
+        }
+        try emitTerrainRemoved(exec, &whole, gone);
+    }
+    const crossed = movement_rules.forceFieldsCrossed(board, mover, path);
+    for (board.tokens, 0..) |token, index| {
+        if (crossed & (@as(geometry.board.TokenMask, 1) << @intCast(index)) == 0) continue;
+        try exec.emit(.{ .token_removed = .{ .id = token.id } });
+    }
+}
+
+fn emitTerrainRemoved(
+    exec: *Exec,
+    board: *const Board,
+    gone: geometry.TerrainMask,
+) Exec.Error!void {
+    for (0..board.battlefield.terrain.len) |id| {
+        if (gone & (@as(geometry.TerrainMask, 1) << @intCast(id)) == 0) continue;
+        try exec.emit(.{ .terrain_removed = .{ .terrain = @intCast(id) } });
+    }
+}

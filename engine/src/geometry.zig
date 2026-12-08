@@ -1,108 +1,83 @@
-//! Rules geometry primitives (ARCHITECTURE §6.7, ADR-0008). Every coordinate and length is an
-//! `i32` in 1/100 inch; nothing here uses floats.
+//! Rules geometry (ARCHITECTURE §6.7, ADR-0008). Every coordinate and length is an `i32` in
+//! 1/100 inch, x right and y down; no rules decision uses floats. This file only re-exports.
 
-const std = @import("std");
-const assert = std.debug.assert;
-const TerrainId = @import("ids.zig").TerrainId;
+pub const limits = @import("geometry/limits.zig");
+pub const int_math = @import("geometry/int_math.zig");
+pub const shapes = @import("geometry/shapes.zig");
+pub const polygon = @import("geometry/polygon.zig");
+pub const directions = @import("geometry/directions.zig");
+pub const terrain = @import("geometry/terrain.zig");
+pub const board = @import("geometry/board.zig");
+pub const elevation = @import("geometry/elevation.zig");
+pub const measure = @import("geometry/measure.zig");
+pub const engagement = @import("geometry/engagement.zig");
+pub const coherency = @import("geometry/coherency.zig");
+pub const line_of_sight = @import("geometry/line_of_sight.zig");
+pub const obstacles = @import("geometry/obstacles.zig");
+pub const traverse = @import("geometry/traverse.zig");
+pub const paths = @import("geometry/paths.zig");
+pub const reach = @import("geometry/reach.zig");
+pub const charge_end = @import("geometry/charge_end.zig");
+pub const contact_spots = @import("geometry/contact_spots.zig");
+pub const place_followers = @import("geometry/place_followers.zig");
+pub const movement_rules = @import("geometry/movement_rules.zig");
 
-/// Hard limit, 1/100 inch: about 85 feet, far beyond any table. Keeps squared distances and
-/// cross products inside `i64`.
-pub const coordinate_abs_max: i32 = 1 << 20;
+pub const coordinate_abs_max = limits.coordinate_abs_max;
 
-pub const Point = struct {
-    x: i32,
-    y: i32,
-};
+pub const Point = shapes.Point;
+pub const Segment = shapes.Segment;
+pub const Base = shapes.Base;
+pub const Circle = shapes.Circle;
+pub const Box = shapes.Box;
+pub const baseRadiusFromMillimetres = shapes.baseRadiusFromMillimetres;
+pub const circlesOverlap = shapes.circlesOverlap;
+pub const circlesWithin = shapes.circlesWithin;
+pub const circleWhollyWithin = shapes.circleWhollyWithin;
+pub const edgeDistanceFloor = shapes.edgeDistanceFloor;
+pub const inBaseContact = shapes.inBaseContact;
 
-pub const Segment = struct {
-    a: Point,
-    b: Point,
-};
+pub const isConvex = polygon.isConvex;
 
-pub const Base = union(enum) {
-    circle: Circle,
+pub const Terrain = terrain.Terrain;
+pub const effectiveSize = terrain.effectiveSize;
+pub const stackRoot = terrain.stackRoot;
+pub const isStandable = terrain.isStandable;
+pub const isImpassable = terrain.isImpassable;
+pub const blocksPassage = terrain.blocksPassage;
+pub const sameGroup = terrain.sameGroup;
 
-    pub const Circle = struct {
-        radius: i32,
-    };
-};
+pub const TerrainMask = board.TerrainMask;
+pub const Viewpoint = board.Viewpoint;
+pub const Body = board.Body;
+pub const Board = board.Board;
+pub const allPresent = board.allPresent;
 
-pub const Terrain = struct {
-    /// Convex polygon, vertices in order.
-    footprint: []const Point,
-    size: u8,
-    kind: Kind,
-    /// Stacked on another piece: Effective Size adds the parent's.
-    on: ?TerrainId = null,
-    /// Where elevation changes. A platform without any is IMPASSABLE.
-    access_points: []const Segment = &.{},
+pub const Elevation = elevation.Elevation;
+pub const Standing = elevation.Standing;
+pub const EffectiveSize = elevation.EffectiveSize;
+pub const standing = elevation.standing;
+pub const effectiveSizeOf = elevation.effectiveSizeOf;
+pub const supports = elevation.supports;
 
-    pub const Kind = enum { wall, platform, ramp, grass };
-};
-
-/// Load check for terrain footprints: strictly convex and simple (winds exactly once).
-pub fn isConvex(footprint: []const Point) bool {
-    if (footprint.len < 3) return false;
-    var turn_sign: i64 = 0;
-    var x_direction: i64 = 0;
-    var x_direction_flips: u32 = 0;
-    for (footprint, 0..) |a, index| {
-        const b = footprint[(index + 1) % footprint.len];
-        const c = footprint[(index + 2) % footprint.len];
-        const turn = std.math.sign(cross(a, b, c));
-        if (turn == 0) return false;
-        if (turn_sign == 0) turn_sign = turn;
-        if (turn != turn_sign) return false;
-        const step = std.math.sign(@as(i64, b.x) - a.x);
-        if (step != 0) {
-            if (x_direction != 0 and step != x_direction) x_direction_flips += 1;
-            x_direction = step;
-        }
-    }
-    // The flip between the last and first x step is not counted above, hence 2 not 3.
-    return x_direction_flips <= 2;
-}
-
-/// Z component of (b - a) × (c - b).
-fn cross(a: Point, b: Point, c: Point) i64 {
-    assertInRange(a);
-    assertInRange(b);
-    assertInRange(c);
-    const ab_x: i64 = @as(i64, b.x) - a.x;
-    const ab_y: i64 = @as(i64, b.y) - a.y;
-    const bc_x: i64 = @as(i64, c.x) - b.x;
-    const bc_y: i64 = @as(i64, c.y) - b.y;
-    return ab_x * bc_y - ab_y * bc_x;
-}
-
-fn assertInRange(point: Point) void {
-    assert(@abs(point.x) <= coordinate_abs_max);
-    assert(@abs(point.y) <= coordinate_abs_max);
-}
-
-test "isConvex accepts convex polygons in either winding" {
-    const square = [_]Point{
-        .{ .x = 0, .y = 0 },     .{ .x = 100, .y = 0 },
-        .{ .x = 100, .y = 100 }, .{ .x = 0, .y = 100 },
-    };
-    try std.testing.expect(isConvex(&square));
-    const reversed = [_]Point{ square[3], square[2], square[1], square[0] };
-    try std.testing.expect(isConvex(&reversed));
-}
-
-test "isConvex rejects concave, degenerate and self-intersecting polygons" {
-    const l_shape = [_]Point{
-        .{ .x = 0, .y = 0 },     .{ .x = 200, .y = 0 },   .{ .x = 200, .y = 100 },
-        .{ .x = 100, .y = 100 }, .{ .x = 100, .y = 200 }, .{ .x = 0, .y = 200 },
-    };
-    try std.testing.expect(!isConvex(&l_shape));
-    const line = [_]Point{ .{ .x = 0, .y = 0 }, .{ .x = 50, .y = 0 }, .{ .x = 100, .y = 0 } };
-    try std.testing.expect(!isConvex(&line));
-    try std.testing.expect(!isConvex(line[0..2]));
-    // Regular pentagon visited every second vertex: a pentagram, turns all one way.
-    const pentagram = [_]Point{
-        .{ .x = 0, .y = 100 }, .{ .x = 59, .y = -81 },  .{ .x = -95, .y = 31 },
-        .{ .x = 95, .y = 31 }, .{ .x = -59, .y = -81 },
-    };
-    try std.testing.expect(!isConvex(&pentagram));
+test {
+    _ = limits;
+    _ = int_math;
+    _ = shapes;
+    _ = polygon;
+    _ = directions;
+    _ = terrain;
+    _ = board;
+    _ = elevation;
+    _ = measure;
+    _ = engagement;
+    _ = coherency;
+    _ = line_of_sight;
+    _ = obstacles;
+    _ = traverse;
+    _ = paths;
+    _ = reach;
+    _ = charge_end;
+    _ = contact_spots;
+    _ = place_followers;
+    _ = movement_rules;
 }

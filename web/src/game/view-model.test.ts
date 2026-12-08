@@ -33,12 +33,14 @@ const sides = (shown: GameView, max: number | null) => sidesOf(shown, content, m
 
 function unit(id: number, owner: number, models: number, deployed = true): Unit {
   const model = { position: { x: 0, y: 0 }, base: { circle: { radius: 1 } }, damage: 0 };
-  return { id, owner, profile: "marine", deployed, models: Array(models).fill(model) };
+  const shown = { id, owner, profile: "marine", deployed, models: Array(models).fill(model) };
+  return shown as unknown as Unit;
 }
 
 function view(units: Unit[], decisions: GameView["decisions"] = []): GameView {
   const map = { width: 1, height: 1, terrain: [] };
-  return { rules_version: "v2026_12", round: 1, phase: "movement", map, units, decisions };
+  const shown = { rules_version: "v2026_12", round: 1, phase: "movement", map, units, decisions };
+  return shown as unknown as GameView;
 }
 
 describe("supplyOf", () => {
@@ -87,7 +89,7 @@ describe("sidesOf", () => {
   it("marks the player of the top decision active, and the unit that triggered a reaction", () => {
     const decisions: GameView["decisions"] = [
       { activation: { player: 0 } },
-      { reaction_window: { player: 1, trigger_unit: 1 } },
+      { reaction_window: { player: 1, trigger: { unit_deployed: { unit: 1 } } } },
     ];
     const [own, enemy] = sides(view(units, decisions), 6);
     expect([own.active, enemy.active]).toEqual([false, true]);
