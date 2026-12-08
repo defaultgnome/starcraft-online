@@ -8,6 +8,7 @@ const data = @import("data");
 const abilities = @import("../abilities.zig");
 const charge = @import("charge.zig");
 const characteristics = @import("../rules/characteristics.zig");
+const questions = @import("../rules/question.zig");
 const ids = @import("../ids.zig");
 const reactions = @import("../reactions.zig");
 const target_queries = @import("../query/targets.zig");
@@ -20,7 +21,7 @@ const State = @import("../state.zig").State;
 const Unit = @import("../unit.zig").Unit;
 const Model = @import("../unit.zig").Model;
 const expectEqual = std.testing.expectEqual;
-const Question = characteristics.Question;
+const Question = questions.Question;
 
 const zealots = 1;
 const marauder = 2;

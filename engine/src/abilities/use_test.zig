@@ -425,8 +425,9 @@ test "R-047 a second tank's Coordinated Strike replaces the first, and ends with
 }
 
 fn expectSpotters(table: *Table, attacker: ids.UnitId, weapon: []const u8, count: usize) !void {
-    const characteristics = @import("../rules/characteristics.zig");
-    var question: characteristics.Question = .{ .range_origin = .{
+    const ask_rules = @import("../rules/ask.zig");
+    const questions = @import("../rules/question.zig");
+    var question: questions.Question = .{ .range_origin = .{
         .attacker = attacker,
         .weapon_name = weapon,
     } };
@@ -434,7 +435,7 @@ fn expectSpotters(table: *Table, attacker: ids.UnitId, weapon: []const u8, count
         .view = &table.state.public,
         .arena = table.exec.arena,
     };
-    characteristics.ask(&reader, attacker, &question);
+    ask_rules.ask(&reader, attacker, &question);
     try std.testing.expectEqual(count, question.range_origin.spotters().len);
     if (count == 1) {
         try std.testing.expectEqual(friend, question.range_origin.spotters()[0].unit);

@@ -7,7 +7,9 @@ const assert = std.debug.assert;
 const Allocator = std.mem.Allocator;
 const data = @import("data");
 const abilities = @import("../abilities.zig");
+const ask = @import("../rules/ask.zig");
 const characteristics = @import("../rules/characteristics.zig");
+const questions = @import("../rules/question.zig");
 const effect = @import("../effect.zig");
 const ids = @import("../ids.zig");
 const loadout = @import("../rules/loadout.zig");
@@ -35,8 +37,7 @@ pub fn available(
     target: ids.UnitId,
 ) Allocator.Error![]const Grant {
     const unit = reader.unit(attacker);
-    const model_count: u8 = @intCast(@min(unit.models.len, std.math.maxInt(u8)));
-    const carried = loadout.loadout(reader.profile(attacker), unit.upgrades, model_count);
+    const carried = reader.loadout(attacker);
     if (weapon >= carried.count or reader.view.findUnit(target) == null) return &.{};
     const slot = &carried.weapons[weapon];
     const name = slot.weapon.name;
@@ -55,7 +56,7 @@ pub fn available(
         if (written.check) |check| {
             if (check(reader, useOf(player, attacker, option.ability, trigger)) != null) continue;
         }
-        var question: characteristics.Question = .{ .targeting_grant = .{
+        var question: questions.Question = .{ .targeting_grant = .{
             .attacker = attacker,
             .target = target,
             .weapon_name = name,
@@ -63,7 +64,7 @@ pub fn available(
         const holder: abilities.Holder = .{
             .owner = .{ .player = player, .owner = option.owner },
         };
-        answer(reader, holder, &question);
+        ask.answerAt(answer, reader, holder, &question);
         const keywords = try keywordsOf(reader.arena, question.targeting_grant);
         if (keywords.len == 0) continue;
         try found.append(reader.arena, .{ .ability = option.ability, .keywords = keywords });
@@ -112,7 +113,7 @@ fn useOf(
 
 fn keywordsOf(
     arena: Allocator,
-    grant: characteristics.TargetingGrant,
+    grant: questions.TargetingGrant,
 ) Allocator.Error![]const effect.WeaponKeyword {
     var keywords: std.ArrayList(effect.WeaponKeyword) = .empty;
     if (grant.indirect_fire) try keywords.append(arena, .indirect_fire);

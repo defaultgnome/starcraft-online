@@ -9,6 +9,8 @@ const RulesVersion = @import("../rules_version.zig").RulesVersion;
 const abilities = @import("../abilities.zig");
 const content = @import("../content.zig");
 const characteristics = @import("../rules/characteristics.zig");
+const questions = @import("../rules/question.zig");
+const asking = @import("../rules/ask.zig");
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const Battlefield = @import("../battlefield.zig").Battlefield;
@@ -108,7 +110,7 @@ fn tokenBodies(arena: Allocator, view: *const GameView) Error![]const geometry.b
 
 /// How a Unit's abilities change its moves (`Question.movement_rules` and `.coherency`).
 pub const MoveRules = struct {
-    movement: characteristics.MovementRules,
+    movement: questions.MovementRules,
     /// Horizontal, in 1/100 inch.
     coherency_distance: i32 = limits.coherency_distance,
 };
@@ -125,10 +127,10 @@ pub fn moveRulesWith(
     reader: *const Reader,
     unit: ids.UnitId,
 ) MoveRules {
-    var movement: characteristics.Question = .{ .movement_rules = .{ .unit = unit } };
-    characteristics.askWith(lookup, reader, unit, &movement);
-    var coherency: characteristics.Question = .{ .coherency = .{ .unit = unit } };
-    characteristics.askWith(lookup, reader, unit, &coherency);
+    var movement: questions.Question = .{ .movement_rules = .{ .unit = unit } };
+    asking.askWith(lookup, reader, unit, &movement);
+    var coherency: questions.Question = .{ .coherency = .{ .unit = unit } };
+    asking.askWith(lookup, reader, unit, &coherency);
     const distance = coherency.coherency.distance orelse limits.coherency_distance;
     return .{
         .movement = movement.movement_rules,

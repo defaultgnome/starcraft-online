@@ -5,7 +5,7 @@ const engine = @import("engine");
 const data = @import("data");
 const GameScenario = @import("../../game_scenario.zig").GameScenario;
 const Point = engine.geometry.Point;
-const Question = engine.characteristics.Question;
+const Question = engine.questions.Question;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 
@@ -101,7 +101,7 @@ fn impactModifier(s: *GameScenario, charge: Charge) i16 {
         .attacker = charge.charger,
         .target = charge.target,
     } };
-    engine.characteristics.ask(&reader, charge.charger, &question);
+    engine.asking.ask(&reader, charge.charger, &question);
     return question.impact.hit.modifier;
 }
 
@@ -172,10 +172,10 @@ test "Extended Claws is refused for a Unit without IMPACT" {
     try expectEqual(.target_illegal, refused.rejected);
 }
 
-fn moveRules(s: *GameScenario, unit: engine.UnitId) engine.characteristics.MovementRules {
+fn moveRules(s: *GameScenario, unit: engine.UnitId) engine.questions.MovementRules {
     const reader = s.reader();
     var question: Question = .{ .movement_rules = .{ .unit = unit } };
-    engine.characteristics.ask(&reader, unit, &question);
+    engine.asking.ask(&reader, unit, &question);
     return question.movement_rules;
 }
 
@@ -255,7 +255,7 @@ test "Biological Structure: immune to IMPACT" {
     const launcher = try put(&s, 1, .bile_launcher, &.{at(1500, 1000)});
     const reader = s.reader();
     var question: Question = .{ .impact = .{ .attacker = roach, .target = launcher } };
-    engine.characteristics.ask(&reader, launcher, &question);
+    engine.asking.ask(&reader, launcher, &question);
     try expect(question.impact.immune);
 }
 
@@ -281,13 +281,13 @@ fn tough(s: *GameScenario, defender: engine.UnitId, attacker: engine.UnitId) u8 
         .defender = defender,
         .attacker = attacker,
     } };
-    engine.characteristics.ask(&reader, defender, &question);
+    engine.asking.ask(&reader, defender, &question);
     return question.target_keywords.tough;
 }
 
 fn hasCritical(s: *GameScenario, attacker: engine.UnitId, target: engine.UnitId) !bool {
     const reader = s.reader();
-    const carried = engine.targeting.loadoutOf(&reader, attacker);
+    const carried = reader.loadout(attacker);
     const stats = try engine.characteristics.weapon(&reader, attacker, &carried.slots()[0], target);
     for (stats.keywords) |keyword| {
         if (keyword == .critical_hit) return keyword.critical_hit == 1;

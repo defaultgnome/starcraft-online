@@ -11,6 +11,8 @@ const casualties = @import("casualties.zig");
 const effect = @import("../effect.zig");
 const grants = @import("targeting_grants.zig");
 const characteristics = @import("../rules/characteristics.zig");
+const questions = @import("../rules/question.zig");
+const asking = @import("../rules/ask.zig");
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const keywords = @import("keywords.zig");
@@ -105,7 +107,7 @@ pub fn aimUsing(
     if (!aimed_at.onBattlefield()) return .{ .refused = .target_illegal };
     for (try grants.available(lookup, reader, attacker, weapon, target)) |grant| {
         if (grant.ability != ability) continue;
-        const kept: characteristics.Kept = .{ .keywords = grant.keywords };
+        const kept: questions.Kept = .{ .keywords = grant.keywords };
         var found = try aimAs(lookup, reader, attacker, weapon, target, spotter, kept);
         if (found == .aimed) {
             found.aimed.granted_by = ability;
@@ -124,9 +126,9 @@ pub fn aimAs(
     weapon: u8,
     target: ids.UnitId,
     spotter: ?Event.ModelRef,
-    kept: characteristics.Kept,
+    kept: questions.Kept,
 ) Allocator.Error!Result {
-    const carried = loadoutOf(reader, attacker);
+    const carried = reader.loadout(attacker);
     if (weapon >= carried.count) return .{ .refused = .not_eligible_now };
     const slot = &carried.weapons[weapon];
     if (weaponRefusal(reader, attacker, slot)) |why| return .{ .refused = why };
@@ -204,7 +206,7 @@ fn validTargetsOf(
     weapon: u8,
 ) Allocator.Error![]const TargetOption {
     const view = reader.view;
-    const carried = loadoutOf(reader, unit);
+    const carried = reader.loadout(unit);
     if (weapon >= carried.count) return &.{};
     if (isTemplate(&carried.weapons[weapon])) return &.{};
     var found: std.ArrayList(TargetOption) = .empty;
@@ -272,7 +274,7 @@ fn spotterFor(
     weapon: u8,
     target: ids.UnitId,
 ) Allocator.Error!?Event.ModelRef {
-    const slot = &loadoutOf(reader, attacker).weapons[weapon];
+    const slot = &reader.loadout(attacker).weapons[weapon];
     const origin = originOf(lookup, reader, attacker, slot);
     for (origin.spotters()) |allowed| {
         const spotting = reader.view.findUnit(allowed.unit) orelse continue;
@@ -288,12 +290,6 @@ fn spotterFor(
 pub fn isTemplate(slot: *const loadout.WeaponSlot) bool {
     return slot.weapon.range == .flamer_template or
         slot.weapon.rate_of_attack == .blast_template_plus;
-}
-
-pub fn loadoutOf(reader: *const Reader, id: ids.UnitId) loadout.Loadout {
-    const unit = reader.unit(id);
-    const model_count: u8 = @intCast(@min(unit.models.len, std.math.maxInt(u8)));
-    return loadout.loadout(reader.profile(id), unit.upgrades, model_count);
 }
 
 const WeaponRange = struct {
@@ -381,13 +377,13 @@ fn engagementRefusal(
         geometry.engagement.unitsEngaged(reader.loadBoard(), attacker, target)
     else
         !reader.engaged(target) or keywords.has(stats.keywords, .pinpoint);
-    var question: characteristics.Question = .{ .may_target = .{
+    var question: questions.Question = .{ .may_target = .{
         .attacker = attacker,
         .target = target,
         .weapon_name = slot.weapon.name,
     } };
-    characteristics.askWith(lookup, reader, attacker, &question);
-    characteristics.askWith(lookup, reader, target, &question);
+    asking.askWith(lookup, reader, attacker, &question);
+    asking.askWith(lookup, reader, target, &question);
     // A restriction wins over every permission (Point Blank).
     if (question.may_target.forbidden) return .target_illegal;
     return if (allowed or question.may_target.allowed) null else .target_illegal;
@@ -453,12 +449,12 @@ fn originOf(
     reader: *const Reader,
     attacker: ids.UnitId,
     slot: *const loadout.WeaponSlot,
-) characteristics.RangeOrigin {
-    var question: characteristics.Question = .{ .range_origin = .{
+) questions.RangeOrigin {
+    var question: questions.Question = .{ .range_origin = .{
         .attacker = attacker,
         .weapon_name = slot.weapon.name,
     } };
-    characteristics.askWith(lookup, reader, attacker, &question);
+    asking.askWith(lookup, reader, attacker, &question);
     return question.range_origin;
 }
 
