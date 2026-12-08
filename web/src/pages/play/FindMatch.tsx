@@ -74,7 +74,7 @@ function ListRow(props: ListChoice) {
         <span class="rt truncate text-[15px]">{props.name}</span>
         <span class="tl text-[13px]">{props.cost}</span>
       </div>
-      <Button small class="ml-auto" onClick={() => props.onChange()}>
+      <Button size="small" class="ml-auto" onClick={() => props.onChange()}>
         Change
       </Button>
     </div>
@@ -123,10 +123,10 @@ function MatchOptions() {
 function MatchActions() {
   return (
     <div class="mt-2 flex flex-col gap-4 md:flex-row md:flex-wrap md:items-center md:gap-5">
-      <Button variant="cta" disabled class="!h-14 !text-[17px] md:min-w-[260px]">
+      <Button variant="cta" color="secondary" disabled class="!h-14 !text-[17px] md:min-w-[260px]">
         Find match
       </Button>
-      <Button disabled class="max-md:!h-12">
+      <Button variant="cta" disabled class="max-md:!h-12">
         Play vs bot
       </Button>
       <span class="tl text-sm max-md:text-center">

@@ -42,7 +42,11 @@ export default function History() {
               <EmptyState
                 title="No games yet"
                 body="Finished games show up here."
-                action={<Button href={paths.play()}>Play</Button>}
+                action={
+                  <Button variant="cta" href={paths.play()}>
+                    Play
+                  </Button>
+                }
               />
             }
           >
@@ -91,7 +95,7 @@ function Row(props: { entry: HistoryEntry }) {
       <span class="t1 w-28 text-sm max-md:hidden">
         {date_format.format(props.entry.created_at_s * 1000)}
       </span>
-      <Button small disabled class="max-md:!px-3">
+      <Button size="small" disabled class="max-md:!px-3">
         Replay
       </Button>
     </div>

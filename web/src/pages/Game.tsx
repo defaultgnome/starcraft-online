@@ -13,7 +13,7 @@ export default function Game() {
       <EmptyState
         title="Game feed lands with the game pillar"
         action={
-          <Button small href={paths.play()}>
+          <Button size="small" href={paths.play()}>
             Back to Play
           </Button>
         }

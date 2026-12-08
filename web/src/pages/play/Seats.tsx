@@ -33,13 +33,13 @@ export function TakenSeat(props: {
       </div>
       <Show when={props.mine}>
         <div class="flex gap-2.5 max-md:w-full max-md:[&>*]:flex-1">
-          <Button small onClick={props.onChangeList}>
+          <Button size="small" onClick={props.onChangeList}>
             Change list
           </Button>
           <Show when={props.onReady}>
             <Button
-              small
-              variant={props.seat.ready ? "btn" : "cta"}
+              size="small"
+              color={props.seat.ready ? "primary" : "secondary"}
               onClick={() => props.onReady?.(!props.seat.ready)}
             >
               {props.seat.ready ? "Not ready" : "Ready"}
@@ -64,10 +64,10 @@ export function OpenSeat(props: { onInvite?: () => void }) {
         <span class="text-t2 text-sm">Waiting for an opponent…</span>
       </div>
       <div class="flex gap-2.5 max-md:w-full max-md:[&>*]:flex-1">
-        <Button small disabled={!props.onInvite} onClick={props.onInvite}>
+        <Button size="small" disabled={!props.onInvite} onClick={props.onInvite}>
           Invite friend
         </Button>
-        <Button small disabled>
+        <Button size="small" disabled>
           Add a bot
         </Button>
       </div>

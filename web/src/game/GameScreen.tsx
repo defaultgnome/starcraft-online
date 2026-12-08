@@ -103,7 +103,7 @@ export function GameScreen(props: GameScreenProps) {
 function SheetButton(props: { label: string; open: boolean; onClick(): void }) {
   return (
     <Button
-      small
+      size="small"
       class={["!h-11", props.open ? "ring-ehi ring-1" : ""].join(" ")}
       onClick={props.onClick}
     >

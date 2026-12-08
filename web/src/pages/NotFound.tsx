@@ -12,7 +12,11 @@ export default function NotFound() {
         <EmptyState
           title="Page not found"
           body="Nothing is at this address."
-          action={<Button href={paths.play()}>Back to Play</Button>}
+          action={
+            <Button variant="cta" href={paths.play()}>
+              Back to Play
+            </Button>
+          }
         />
       </Panel>
     </main>

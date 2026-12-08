@@ -61,7 +61,7 @@ function NoTables() {
       title="No open tables"
       body="Open one and invite an opponent."
       action={
-        <Button small href={paths.play.table()}>
+        <Button size="small" href={paths.play.table()}>
           Open table
         </Button>
       }
@@ -129,7 +129,7 @@ function Row(props: { table: Table; mine: boolean; blocked: boolean; onEnter: ()
       <span class={["w-[150px] text-sm max-md:hidden", full() ? "td" : "st-ok"]}>{status()}</span>
       <span class="num w-10 text-sm max-md:hidden">{seated()}/2</span>
       <Button
-        small
+        size="small"
         class="w-[84px] self-center"
         disabled={!props.mine && (full() || props.blocked)}
         onClick={props.onEnter}

@@ -34,6 +34,7 @@ export function SubmitButton(props: { pending: boolean; children: string }) {
   return (
     <Button
       variant="cta"
+      color="secondary"
       type="submit"
       disabled={props.pending}
       class="mt-2.5 mb-2.5 !h-[54px] w-full !text-base max-md:mt-1.5"

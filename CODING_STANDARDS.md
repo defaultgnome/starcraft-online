@@ -47,6 +47,14 @@ Rules marked **(checked)** are enforced by `scripts/check.sh`; the reviewer appl
 - No abbreviations. Units and qualifiers last (`latency_ms_max`, not `max_latency_ms`).
 - Domain words come from `GLOSSARY.md`. A new domain word gets a glossary entry in the same change.
 
+## UI components
+
+- A reused component picks its look through these props, not through boolean flags or CSS class
+  names at the call site:
+  - `variant`: shape (`Button`: `default`, `cta`).
+  - `color`: meaning (`primary`, `secondary`, `danger`), drawn by the faction theme.
+  - `size`: `small`, `medium`, `large`. A component offers only the values a screen needs.
+
 ## Tests
 
 - Logic gets a unit test. The sim stays deterministic so it is tested without a network or a clock.
@@ -63,3 +71,4 @@ Rules marked **(checked)** are enforced by `scripts/check.sh`; the reviewer appl
 
 - Take a dependency only when it earns its place (TanStack Query does; a left-pad does not).
 - Record non-obvious picks in an ADR.
+- No deprecated functions or components unless there is no other choice; then a comment says why.

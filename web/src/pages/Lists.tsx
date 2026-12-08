@@ -28,7 +28,7 @@ export default function Lists() {
     setDoomed(null);
   };
   const newList = () => (
-    <Button variant="cta" small href={paths.lists("new")()}>
+    <Button color="secondary" size="small" href={paths.lists("new")()}>
       New list
     </Button>
   );
@@ -67,10 +67,10 @@ export default function Lists() {
       <Dialog open={doomed() !== null} onClose={() => setDoomed(null)} title="Delete list">
         <p class="t1 mb-6">Delete {doomed()?.name}? This cannot be undone.</p>
         <div class="flex justify-end gap-3">
-          <Button small onClick={() => setDoomed(null)}>
+          <Button size="small" onClick={() => setDoomed(null)}>
             Keep it
           </Button>
-          <Button small danger onClick={confirmDelete}>
+          <Button color="danger" size="small" onClick={confirmDelete}>
             Delete
           </Button>
         </div>
@@ -101,10 +101,10 @@ function Row(props: { list: ArmyList; onDelete: (list: ArmyList) => void }) {
         </span>
       </div>
       <div class="flex gap-2.5 max-md:basis-full">
-        <Button small class="max-md:flex-1" href={paths.lists(String(props.list.id))()}>
+        <Button size="small" class="max-md:flex-1" href={paths.lists(String(props.list.id))()}>
           Edit
         </Button>
-        <Button small class="max-md:flex-1" onClick={() => props.onDelete(props.list)}>
+        <Button size="small" class="max-md:flex-1" onClick={() => props.onDelete(props.list)}>
           Delete
         </Button>
       </div>

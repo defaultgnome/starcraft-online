@@ -36,12 +36,12 @@ export function DeleteAccount(props: { username: string; onCancel: () => void })
             onInput={(event) => setTyped(event.currentTarget.value)}
           />
         </label>
-        <Button small class="max-md:flex-1" onClick={() => props.onCancel()}>
+        <Button size="small" class="max-md:flex-1" onClick={() => props.onCancel()}>
           Cancel
         </Button>
         <Button
-          small
-          danger
+          color="danger"
+          size="small"
           type="submit"
           class="max-md:flex-1"
           disabled={!confirmed() || remove.isPending}

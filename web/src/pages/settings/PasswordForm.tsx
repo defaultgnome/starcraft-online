@@ -46,10 +46,10 @@ export function PasswordForm(props: { hasPassword: boolean; onDone: () => void }
         error={formError(change.error, ["current_password"]) ?? undefined}
       />
       <div class="flex gap-3">
-        <Button small type="submit" disabled={incomplete() || change.isPending}>
+        <Button size="small" type="submit" disabled={incomplete() || change.isPending}>
           Save password
         </Button>
-        <Button small onClick={() => props.onDone()}>
+        <Button size="small" onClick={() => props.onDone()}>
           Cancel
         </Button>
       </div>

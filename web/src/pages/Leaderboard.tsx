@@ -48,7 +48,7 @@ function Row(props: { entry: LeaderboardEntry; mine: boolean }) {
   return (
     <div class={["fr row py-2", { "is-sel": props.mine }]}>
       <span class="idx !min-w-0 w-8 md:w-12">{props.entry.rank}</span>
-      <Avatar name={user().username} size="sm" />
+      <Avatar name={user().username} size="small" />
       <Show
         when={!user().deleted}
         fallback={<span class="td flex-1 truncate">{user().username}</span>}

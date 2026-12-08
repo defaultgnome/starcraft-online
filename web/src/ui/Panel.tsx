@@ -1,4 +1,4 @@
-import { Dynamic, type JSX } from "@solidjs/web";
+import { dynamic, type JSX } from "@solidjs/web";
 import { Show } from "solid-js";
 
 export function Panel(props: {
@@ -8,16 +8,13 @@ export function Panel(props: {
   label?: string;
   children: JSX.Element;
 }) {
+  const Root = dynamic(() => props.as ?? "section");
   return (
-    <Dynamic
-      component={props.as ?? "section"}
-      class={["panel", props.class]}
-      aria-label={props.label}
-    >
+    <Root class={["panel", props.class]} aria-label={props.label}>
       <Show when={props.head}>
         <div class="head">{props.head}</div>
       </Show>
       {props.children}
-    </Dynamic>
+    </Root>
   );
 }

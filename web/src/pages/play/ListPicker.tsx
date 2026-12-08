@@ -27,7 +27,11 @@ export function ListPicker(props: {
         emptyView={
           <EmptyState
             title="No lists yet"
-            action={<Button href={paths.lists()}>Build a list</Button>}
+            action={
+              <Button variant="cta" href={paths.lists()}>
+                Build a list
+              </Button>
+            }
           />
         }
       >

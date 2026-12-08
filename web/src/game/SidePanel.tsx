@@ -64,7 +64,7 @@ export function SideContent(props: { side: SideModel; tab: SideTab }) {
 export function SwapButton(props: { tab: SideTab; player: string; onSwap(next: SideTab): void }) {
   const next = (): SideTab => (props.tab === "cards" ? "units" : "cards");
   return (
-    <Button small class="!h-11 min-w-42 gap-2.5" onClick={() => props.onSwap(next())}>
+    <Button size="small" class="!h-11 min-w-42 gap-2.5" onClick={() => props.onSwap(next())}>
       <Icon name={next() === "units" ? "models" : "cards"} size={18} />
       {next() === "units" ? "Units" : "Cards"}
       <span class="sr-only"> for {props.player}</span>

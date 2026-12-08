@@ -1,36 +1,42 @@
-import { Dynamic, type JSX } from "@solidjs/web";
+import { dynamic, type JSX } from "@solidjs/web";
 import { Show } from "solid-js";
 
 export function Button(props: {
-  variant?: "cta" | "btn";
-  small?: boolean;
-  danger?: boolean;
+  /** `cta` has the triangle at the bottom. */
+  variant?: "default" | "cta";
+  /** `primary` and `secondary` follow the faction theme; `danger` is red in all of them. */
+  color?: "primary" | "secondary" | "danger";
+  size?: "small" | "medium";
   href?: string;
+  target?: "_self";
   type?: "button" | "submit";
   disabled?: boolean;
   onClick?: () => void;
-  class?: string;
+  class?: JSX.HTMLAttributes<HTMLElement>["class"];
   children: JSX.Element;
 }) {
   const is_link = () => props.href !== undefined;
+  const is_small = () => props.size === "small";
+  const Root = dynamic(() => (is_link() ? "a" : "button"));
   return (
-    <Dynamic
-      component={is_link() ? "a" : "button"}
+    <Root
       href={props.disabled ? undefined : props.href}
+      target={props.target}
       type={is_link() ? undefined : (props.type ?? "button")}
       disabled={is_link() ? undefined : props.disabled}
       aria-disabled={props.disabled ? "true" : undefined}
       class={[
-        props.variant ?? "btn",
-        { "sm max-md:h-11": props.small, danger: props.danger, "is-off": props.disabled },
+        "btn",
+        props.color ?? "primary",
+        { tri: props.variant === "cta", "sm max-md:h-11": is_small(), "is-off": props.disabled },
         props.class,
       ]}
       onClick={() => props.disabled || props.onClick?.()}
     >
       {props.children}
-      <Show when={!props.small}>
+      <Show when={!is_small()}>
         <i />
       </Show>
-    </Dynamic>
+    </Root>
   );
 }

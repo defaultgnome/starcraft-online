@@ -61,6 +61,7 @@ export default function SignIn() {
         <FormError message={failure()} />
         <SubmitButton pending={login.isPending}>Sign in</SubmitButton>
         <Button
+          variant="cta"
           class="w-full gap-3 !text-[13px]"
           // A full page load: this URL belongs to the server, not the router.
           onClick={() => {

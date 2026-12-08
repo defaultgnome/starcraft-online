@@ -80,10 +80,10 @@ export function Calls() {
         <For each={CALL_STATES}>
           {(state) => (
             <>
-              <Button variant="cta" class={state} disabled={state === "is-off"}>
+              <Button variant="cta" color="secondary" class={state} disabled={state === "is-off"}>
                 Play ranked
               </Button>
-              <Button class={state} disabled={state === "is-off"}>
+              <Button variant="cta" class={state} disabled={state === "is-off"}>
                 Play casual
               </Button>
             </>

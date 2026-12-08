@@ -70,12 +70,16 @@ function Controls() {
           onReset={() => setVolume(70)}
         />
         <div class="flex flex-wrap gap-4">
-          <Button small>Small</Button>
-          <Button small danger>
+          <Button size="small">Small</Button>
+          <Button color="danger" size="small">
             Danger
           </Button>
-          <Button danger>Delete account</Button>
-          <Button href="/dev/gallery">Link</Button>
+          <Button variant="cta" color="danger">
+            Delete account
+          </Button>
+          <Button variant="cta" href="/dev/gallery">
+            Link
+          </Button>
         </div>
       </div>
     </Panel>
@@ -97,13 +101,13 @@ function Fields() {
           error="At least 8 characters."
         />
         <div class="flex flex-wrap gap-4">
-          <Button small onClick={() => setOpen(true)}>
+          <Button size="small" onClick={() => setOpen(true)}>
             Open dialog
           </Button>
-          <Button small onClick={() => toast("Saved.")}>
+          <Button size="small" onClick={() => toast("Saved.")}>
             Toast
           </Button>
-          <Button small onClick={() => toast("Can't reach the server.", "error")}>
+          <Button size="small" onClick={() => toast("Can't reach the server.", "error")}>
             Error toast
           </Button>
         </div>
@@ -126,9 +130,9 @@ function Identity() {
         <Logo variant="header" />
         <Logo variant="emblem" />
         <div class="flex items-end gap-4">
-          <Avatar name="Commander Mira" size="sm" />
+          <Avatar name="Commander Mira" size="small" />
           <Avatar name="Commander Mira" />
-          <Avatar name="Commander Mira" size="lg" />
+          <Avatar name="Commander Mira" size="large" />
         </div>
         <div class="flex w-full gap-2">
           <For each={FACTIONS}>

@@ -82,13 +82,13 @@ function TacticalCards(props: Props) {
             abilities={<Abilities abilities={card.abilities} faction={card.faction} />}
           >
             <Show when={copies(card.id) > 0}>
-              <Button small onClick={() => removeOne(card.id)}>
+              <Button size="small" onClick={() => removeOne(card.id)}>
                 Remove
                 <span class="sr-only"> {card.name}</span>
               </Button>
             </Show>
             <Button
-              small
+              size="small"
               disabled={chosen().length >= tactical_cards_max}
               onClick={() => props.onChange({ tactical_cards: [...chosen(), card.id] })}
             >
@@ -163,7 +163,7 @@ function CardRow(props: {
 
 function Choice(props: { name: string; chosen: boolean; onToggle: (chosen: boolean) => void }) {
   return (
-    <Button small onClick={() => props.onToggle(!props.chosen)}>
+    <Button size="small" onClick={() => props.onToggle(!props.chosen)}>
       {props.chosen ? "Remove" : "Choose"}
       <span class="sr-only"> {props.name}</span>
     </Button>

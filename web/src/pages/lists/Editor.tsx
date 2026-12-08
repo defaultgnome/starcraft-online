@@ -102,7 +102,7 @@ export function Editor(props: { list: ArmyList | undefined; content: ContentData
         head={
           <>
             <h1 class="h2 text-lg">{id() === undefined ? "New list" : "Edit list"}</h1>
-            <Button small href={paths.lists()}>
+            <Button size="small" href={paths.lists()}>
               All lists
             </Button>
           </>
@@ -151,6 +151,7 @@ export function Editor(props: { list: ArmyList | undefined; content: ContentData
           <Status validation={validation()} problem={problem()} />
           <Button
             variant="cta"
+            color="secondary"
             class="ml-auto max-md:w-full"
             disabled={problem() !== null || busy()}
             onClick={save}
@@ -212,10 +213,10 @@ function Confirm(props: {
     <>
       <p class="t1 mb-6">{props.body}</p>
       <div class="flex justify-end gap-3">
-        <Button small onClick={() => props.onCancel()}>
+        <Button size="small" onClick={() => props.onCancel()}>
           Cancel
         </Button>
-        <Button small danger onClick={() => props.onConfirm()}>
+        <Button color="danger" size="small" onClick={() => props.onConfirm()}>
           {props.action}
         </Button>
       </div>

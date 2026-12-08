@@ -28,7 +28,7 @@ export function Identity(props: { me: Me }) {
 
   return (
     <div class="srow max-md:!flex-col max-md:!gap-4">
-      <Avatar name={props.me.username} size="lg" />
+      <Avatar name={props.me.username} size="large" />
       <Show
         when={draft() !== null}
         fallback={
@@ -67,16 +67,16 @@ export function Identity(props: { me: Me }) {
               onInput={setDraft}
             />
           </div>
-          <Button small type="submit" disabled={update.isPending}>
+          <Button size="small" type="submit" disabled={update.isPending}>
             Save
           </Button>
-          <Button small onClick={() => setDraft(null)}>
+          <Button size="small" onClick={() => setDraft(null)}>
             Cancel
           </Button>
         </form>
       </Show>
       {/* Disabled: there are no pictures to choose from. */}
-      <Button small class="!h-11 flex-none max-md:self-stretch md:!h-10" disabled>
+      <Button size="small" class="!h-11 flex-none max-md:self-stretch md:!h-10" disabled>
         Change picture
       </Button>
     </div>

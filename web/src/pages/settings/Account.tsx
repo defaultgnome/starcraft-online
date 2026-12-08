@@ -39,7 +39,11 @@ export default function Account(props: { me: Me }) {
             : "You sign in with Discord. Set one to sign in without it."
         }
       >
-        <Button small class={action_class} onClick={() => setChangingPassword((open) => !open)}>
+        <Button
+          size="small"
+          class={action_class}
+          onClick={() => setChangingPassword((open) => !open)}
+        >
           Change
         </Button>
       </Row>
@@ -62,7 +66,12 @@ export default function Account(props: { me: Me }) {
           "Removes your account for good. " + "Other players keep their match history with you."
         }
       >
-        <Button small danger class={action_class} onClick={() => setDeleting((open) => !open)}>
+        <Button
+          color="danger"
+          size="small"
+          class={action_class}
+          onClick={() => setDeleting((open) => !open)}
+        >
           Delete
         </Button>
       </Row>
@@ -80,19 +89,20 @@ function DiscordButton(props: { me: Me }) {
       when={props.me.discord_linked}
       fallback={
         // `target` makes it a full page load: the server redirects to Discord.
-        <a
-          class={["btn sm gap-2", action_class]}
+        <Button
+          size="small"
+          class={["gap-2", action_class]}
           href="/api/auth/discord/start?intent=link"
           target="_self"
         >
           <Icon name="discord" size={16} />
           Link
-        </a>
+        </Button>
       }
     >
       {/* Without a password, unlinking would lock the account out. */}
       <Button
-        small
+        size="small"
         class={action_class}
         disabled={!props.me.has_password || unlink.isPending}
         onClick={() => unlink.mutate()}

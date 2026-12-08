@@ -54,7 +54,7 @@ export default function Controls() {
       <div class="flex flex-col items-center gap-4 pt-4 md:flex-row md:justify-between">
         <span class="tl text-[13px]">{isPhone() ? "Tap" : "Click"} a key to rebind it.</span>
         <Button
-          small
+          size="small"
           class="max-md:w-full"
           onClick={() => updateSettings({ controls: settings_default.controls })}
         >

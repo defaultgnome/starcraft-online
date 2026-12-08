@@ -37,7 +37,11 @@ export default function VerifyEmail() {
             </p>
           </Match>
         </Switch>
-        <Button variant="cta" href={session.user() ? paths.play() : paths["sign-in"]()}>
+        <Button
+          variant="cta"
+          color="secondary"
+          href={session.user() ? paths.play() : paths["sign-in"]()}
+        >
           Continue
         </Button>
       </div>

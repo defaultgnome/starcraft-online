@@ -37,7 +37,11 @@ export function UnitCards(props: {
                 <Abilities abilities={profile.abilities} faction={profile.faction} />
               </div>
               <span class="num text-sm">{option(profile, 0).cost_minerals}</span>
-              <Button small disabled={props.full >= units_max} onClick={() => props.onAdd(profile)}>
+              <Button
+                size="small"
+                disabled={props.full >= units_max}
+                onClick={() => props.onAdd(profile)}
+              >
                 Add
               </Button>
             </div>

@@ -29,7 +29,11 @@ export default function ListEditor() {
                 fallback={
                   <EmptyState
                     title="No such list"
-                    action={<Button href={paths.lists()}>Back to lists</Button>}
+                    action={
+                      <Button variant="cta" href={paths.lists()}>
+                        Back to lists
+                      </Button>
+                    }
                   />
                 }
               >

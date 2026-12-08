@@ -27,7 +27,13 @@ export function StartSection(props: {
         when={props.table}
         fallback={
           <>
-            <Button variant="cta" class={CTA} disabled={props.opening} onClick={props.onOpen}>
+            <Button
+              variant="cta"
+              color="secondary"
+              class={CTA}
+              disabled={props.opening}
+              onClick={props.onOpen}
+            >
               Open table
             </Button>
             <span class="tl text-[13px]">Opening lists your table in the lobby</span>
@@ -38,6 +44,7 @@ export function StartSection(props: {
           <>
             <Button
               variant="cta"
+              color="secondary"
               class={CTA}
               disabled={!props.hosting || table().status !== "ready" || start.isPending}
               onClick={() => enterGame(table().id)}

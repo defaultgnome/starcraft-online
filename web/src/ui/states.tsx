@@ -29,7 +29,7 @@ export function ErrorState(props: { message: string; onRetry?: () => void }) {
     <div class={BOX} role="alert">
       <p class="st-eq">{props.message}</p>
       <Show when={props.onRetry}>
-        <Button small onClick={() => props.onRetry?.()}>
+        <Button size="small" onClick={() => props.onRetry?.()}>
           Try again
         </Button>
       </Show>

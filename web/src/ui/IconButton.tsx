@@ -1,4 +1,4 @@
-import { Dynamic } from "@solidjs/web";
+import { dynamic } from "@solidjs/web";
 import { Icon } from "./Icon";
 import type { IconName } from "./icons";
 
@@ -12,9 +12,9 @@ export function IconButton(props: {
   class?: string;
 }) {
   const is_link = () => props.href !== undefined && !props.disabled;
+  const Root = dynamic(() => (is_link() ? "a" : "button"));
   return (
-    <Dynamic
-      component={is_link() ? "a" : "button"}
+    <Root
       href={is_link() ? props.href : undefined}
       type={is_link() ? undefined : "button"}
       disabled={is_link() ? undefined : props.disabled}
@@ -24,6 +24,6 @@ export function IconButton(props: {
       onClick={() => props.onClick?.()}
     >
       <Icon name={props.icon} size={props.size ?? 16} />
-    </Dynamic>
+    </Root>
   );
 }
