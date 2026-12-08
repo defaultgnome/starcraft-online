@@ -311,9 +311,10 @@ rules_version + events (via `loadReplay()`).
 Built so far (`server/src/routes.zig`): `/api/health`, register, login, logout, `/api/me` (GET, PUT,
 DELETE), `/api/me/password`, `DELETE /api/me/discord`, verify-email, reset request and confirm,
 Discord start and callback, lists (CRUD and validate), `/api/users/:id`, `/api/users/:id/history`,
-`/api/leaderboard`, tables (list, create, get, update, join, leave, seat, start), `export.json`,
-`/ws`. Matchmaking and the game room are not built. A Custom table sets its own Minerals and Gas
-limits, checked against the engine's maxima. The web also has `/dev/game`, `/dev/gallery`,
+`/api/leaderboard`, tables (list, create, get, update, join, leave, seat, start),
+`/api/games/:id`, `/api/me/game`, `export.json`, `/ws` with the lobby and game rooms. Matchmaking
+is not built. A Custom table sets its own Minerals and Gas limits, checked against the engine's
+maxima. The web also has `/dev/game`, `/dev/gallery`,
 `/dev/cards?v=<ver>` (card preview of one version's data) and `/dev/maps` (the map builder).
 
 ## 11. Data

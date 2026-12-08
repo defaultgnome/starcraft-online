@@ -6,6 +6,7 @@ const api = @import("api");
 const engine = @import("engine");
 const sqlite = @import("sqlite.zig");
 const Store = @import("Store.zig");
+const users = @import("users.zig");
 const Allocator = std.mem.Allocator;
 const log = std.log.scoped(.games);
 
@@ -157,13 +158,77 @@ fn seatedUsers(db: sqlite.Db, game_id: api.GameId) sqlite.Error![2]api.UserId {
     );
     defer statement.deinit();
     try statement.bind(.{game_id});
-    var users: [2]api.UserId = undefined;
-    for (&users, 0..) |*user, seat| {
+    var seated: [2]api.UserId = undefined;
+    for (&seated, 0..) |*user, seat| {
         if (!try statement.step()) return error.Corrupt;
         if (try statement.columnInt(u32, 0) != seat) return error.Corrupt;
         user.* = try statement.columnInt(api.UserId, 1);
     }
-    return users;
+    return seated;
+}
+
+/// The game as `user_id` may look it up; null when there is none.
+pub fn info(
+    store: *Store,
+    arena: Allocator,
+    game_id: api.GameId,
+    user_id: api.UserId,
+) !?api.GameInfo {
+    const stored = try loadForRoom(store, arena, game_id) orelse return null;
+    const settings = std.json.parseFromSliceLeaky(
+        api.TableSettings,
+        arena,
+        stored.settings_json,
+        .{ .ignore_unknown_fields = true },
+    ) catch return error.Corrupt;
+    const factions = try seatedFactions(store, arena, game_id);
+    var result: api.GameInfo = .{
+        .game_id = game_id,
+        .status = stored.status,
+        .rules_version = stored.rules_version,
+        .ranked = settings.ranked,
+        .channel = try std.fmt.allocPrint(arena, "game:{d}", .{game_id}),
+        .ws = "/ws",
+        .players = undefined,
+        .seat = null,
+        .clock_minutes = settings.clock_minutes,
+    };
+    for (&result.players, stored.players, factions, 0..) |*player, id, faction, seat| {
+        player.* = .{ .user = try users.publicUser(store, arena, id), .faction = faction };
+        if (id == user_id) result.seat = @intCast(seat);
+    }
+    return result;
+}
+
+/// The user's newest `live` game; one in play-on is `live`.
+pub fn activeGameOf(store: *Store, user_id: api.UserId) sqlite.Error!?api.GameId {
+    store.lock();
+    defer store.unlock();
+    const statement = try store.db.prepare(
+        \\SELECT g.id FROM games g JOIN game_players p ON p.game_id = g.id
+        \\WHERE p.user_id = ?1 AND g.status = 'live' ORDER BY g.id DESC LIMIT 1
+    );
+    defer statement.deinit();
+    try statement.bind(.{user_id});
+    if (!try statement.step()) return null;
+    return try statement.columnInt(api.GameId, 0);
+}
+
+fn seatedFactions(store: *Store, arena: Allocator, game_id: api.GameId) ![2]api.Faction {
+    store.lock();
+    defer store.unlock();
+    const statement = try store.db.prepare(
+        "SELECT faction FROM game_players WHERE game_id = ?1 ORDER BY seat",
+    );
+    defer statement.deinit();
+    try statement.bind(.{game_id});
+    var factions: [2]api.Faction = undefined;
+    for (&factions) |*faction| {
+        if (!try statement.step()) return error.Corrupt;
+        const text = try statement.columnText(arena, 0);
+        faction.* = std.meta.stringToEnum(api.Faction, text) orelse return error.Corrupt;
+    }
+    return factions;
 }
 
 pub fn insertFinished(store: *Store, game: FinishedGame) sqlite.Error!void {
@@ -242,8 +307,8 @@ fn checkCommandCount(store: *Store, game_id: api.GameId, commands_max: u32) !voi
 /// Null unless the game exists and is finished.
 fn exportHeader(store: *Store, arena: Allocator, game_id: api.GameId) !?api.GameExport {
     const statement = try store.db.prepare(
-        \\SELECT status, rules_version, ranked, created_at, ended_at, settings_json, seed
-        \\FROM games WHERE id = ?1
+        \\SELECT status, rules_version, ranked, created_at, ended_at, settings_json, seed,
+        \\  setup_json FROM games WHERE id = ?1
     );
     defer statement.deinit();
     try statement.bind(.{game_id});
@@ -263,6 +328,7 @@ fn exportHeader(store: *Store, arena: Allocator, game_id: api.GameId) !?api.Game
         .ended_at_s = try statement.columnOptionalInt(u32, 4),
         .settings_json = try statement.columnText(arena, 5),
         .seed = try std.fmt.allocPrint(arena, "{x}", .{try statement.columnBlob(arena, 6)}),
+        .setup_json = try statement.columnOptionalText(arena, 7),
         .players = &.{},
         .commands = &.{},
     };

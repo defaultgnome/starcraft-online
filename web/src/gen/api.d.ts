@@ -143,8 +143,25 @@ export interface GameExport {
   ended_at_s: number | null;
   settings_json: string;
   seed: string;
+  setup_json: string | null;
   players: GameExportPlayer[];
   commands: GameExportCommand[];
+}
+
+export interface GameInfo {
+  game_id: number;
+  status: GameStatus;
+  rules_version: string;
+  ranked: boolean;
+  channel: string;
+  ws: string;
+  players: GameInfoPlayer[];
+  seat: number | null;
+  clock_minutes: number | null;
+}
+
+export interface ActiveGame {
+  game_id: number | null;
 }
 
 export interface LeaderboardEntry {
@@ -285,6 +302,11 @@ export interface GameExportCommand {
   ts_s: number;
   command_json: string;
   events_json: string;
+}
+
+export interface GameInfoPlayer {
+  user: PublicUser;
+  faction: Faction;
 }
 
 export interface Seat {
