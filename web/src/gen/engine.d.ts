@@ -1128,9 +1128,9 @@ export interface EngineExports {
   validateList(ptr: number, len: number): number;
   /**
    * Is this move of the Leading Model legal, and by which way. JSON `MoveInput` in,
-   * `WasmResult<MoveCheck>` out. `move.waypoints` (at most 8) null takes the shortest way,
-   * `move.distance` (at most 8192) null is the card's Speed, `move.charge_targets` empty is
-   * a Move, Run or Disengage. Not for a Deploy.
+   * `WasmResult<MoveCheck>` out. `move.waypoints` (up to 32)
+   * null takes the shortest way, `move.distance` (at most 8192) null is the card's Speed,
+   * `move.charge_targets` empty is a Move, Run or Disengage. Not for a Deploy.
    */
   checkMove(ptr: number, len: number): number;
   /**

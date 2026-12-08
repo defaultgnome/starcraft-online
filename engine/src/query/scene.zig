@@ -35,7 +35,7 @@ pub const Error = Allocator.Error || error{
 pub fn load(arena: Allocator, view: *const GameView) Error!*const geometry.Board {
     view.map.validate() catch return error.InvalidMap;
     // Also bounds the search for repeated ids.
-    if (view.units.len > limits.board_model_count_max) return error.TooManyUnits;
+    if (view.units.len > limits.unit_count_max) return error.TooManyUnits;
     var bodies: std.ArrayList(geometry.Body) = .empty;
     for (view.units, 0..) |unit, index| {
         for (view.units[0..index]) |other| {

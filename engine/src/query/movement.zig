@@ -33,7 +33,7 @@ pub const Move = struct {
     leader: ids.ModelIndex,
     /// Where its centre ends.
     to: Point,
-    /// Turning points on the way, at most 8; null takes the shortest way.
+    /// Turning points on the way, up to `limits.waypoint_count_max`; null takes the shortest way.
     waypoints: ?[]const Point = null,
     /// How far it may go, at most 8192; null is the card's Speed.
     distance: ?u32 = null,

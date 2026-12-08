@@ -522,23 +522,33 @@ fn gapTo(board: *const Board, base: Circle, enemies: []const ids.UnitId) Gap {
 }
 
 test "gaps are compared exactly, not by floored roots" {
-    // Centres 100.4 and 100.6 apart both floor to 100 but the second is farther (R-085).
-    const near: Gap = .{ .centres_squared = 10080, .radii = 0 };
-    const far: Gap = .{ .centres_squared = 10120, .radii = 0 };
-    try std.testing.expect(near.closerThan(far));
-    try std.testing.expect(!far.closerThan(near));
-    try std.testing.expect(!near.closerThan(near));
-    // A larger radius shrinks the gap.
-    const wide: Gap = .{ .centres_squared = 10120, .radii = 1 };
-    try std.testing.expect(wide.closerThan(far));
-    try std.testing.expect(!far.closerThan(wide));
-    try std.testing.expect(wide.closerThan(near) == (@sqrt(10120.0) - 1.0 < @sqrt(10080.0)));
+    const Case = struct { a: Gap, b: Gap, a_closer: bool, b_closer: bool };
+    const cases = [_]Case{
+        // Roots 100.4 and 100.6 both floor to 100 (R-085).
+        .{ .a = gapOf(10080, 0), .b = gapOf(10120, 0), .a_closer = true, .b_closer = false },
+        // Equal distances and radii: neither is closer.
+        .{ .a = gapOf(10000, 5), .b = gapOf(10000, 5), .a_closer = false, .b_closer = false },
+        // Larger radius, same centres: a smaller gap.
+        .{ .a = gapOf(10120, 1), .b = gapOf(10120, 0), .a_closer = true, .b_closer = false },
+        // Exactly equal gaps, 100 - 0 and 110 - 10: neither is closer.
+        .{ .a = gapOf(10000, 0), .b = gapOf(12100, 10), .a_closer = false, .b_closer = false },
+        // 120 - 30 against 100 - 0, shift > 0 one way and < 0 the other.
+        .{ .a = gapOf(14400, 30), .b = gapOf(10000, 0), .a_closer = true, .b_closer = false },
+    };
+    for (cases) |case| {
+        try std.testing.expectEqual(case.a_closer, case.a.closerThan(case.b));
+        try std.testing.expectEqual(case.b_closer, case.b.closerThan(case.a));
+    }
+}
+
+fn gapOf(centres_squared: i64, radii: i64) Gap {
+    return .{ .centres_squared = centres_squared, .radii = radii };
 }
 
 /// Ascending by id.
 fn engagedEnemies(exec: *Exec, unit: ids.UnitId) Exec.Error![]const ids.UnitId {
     const board = readerOf(exec).loadBoard();
-    var found: [geometry.limits.board_model_count_max]ids.UnitId = undefined;
+    var found: [geometry.limits.unit_count_max]ids.UnitId = undefined;
     const enemies = geometry.engagement.engagedEnemyUnits(board, unit, &found);
     const kept = try exec.arena.dupe(ids.UnitId, enemies);
     std.mem.sort(ids.UnitId, kept, {}, std.sort.asc(ids.UnitId));

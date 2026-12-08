@@ -101,7 +101,7 @@ fn defaultAttack(exec: *Exec, id: ids.UnitId) Command {
 fn engagedEnemy(exec: *Exec, id: ids.UnitId) ids.UnitId {
     const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
     const board = reader.loadBoard();
-    var found: [geometry.limits.board_model_count_max]ids.UnitId = undefined;
+    var found: [geometry.limits.unit_count_max]ids.UnitId = undefined;
     const enemies = geometry.engagement.engagedEnemyUnits(board, id, &found);
     // No enemy left to engage: the attack refuses itself, and the turn ends.
     if (enemies.len > 0) return std.mem.min(ids.UnitId, enemies);

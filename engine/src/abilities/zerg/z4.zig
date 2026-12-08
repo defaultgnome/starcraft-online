@@ -468,7 +468,7 @@ fn lungeResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
         .unit = unit,
         .target = .{ .unit = use.trigger.?.attack_resolved.unit },
         .direction = .towards,
-        .distance = @as(i32, speed) * 100,
+        .distance = @as(i32, speed) * geometry.limits.units_per_inch,
     });
 }
 
