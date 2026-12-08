@@ -4,6 +4,7 @@ import { must, piece, rect, seedState, stateWith } from "../editor/test-helpers"
 import { type EditorState, piece_props_default } from "../editor/state";
 import {
   actionForKey,
+  keyPolicy,
   cancelGesture,
   closePolygon,
   type Context,
@@ -404,5 +405,45 @@ describe("refusals never alter the input state", () => {
     );
     expect(up.commit).toBeUndefined();
     expect(ctx.state).toBe(state);
+  });
+});
+
+describe("keyPolicy", () => {
+  const base = {
+    key: "Delete",
+    ctrl: false,
+    shift: false,
+    alt: false,
+    meta: false,
+    repeat: false,
+    in_input: false,
+    on_board: true,
+    dialog_open: false,
+  };
+  it("runs a plain key on the board", () => {
+    expect(keyPolicy(base)).toBe("delete");
+  });
+  it("yields to open dialogs and Alt or Meta chords", () => {
+    expect(keyPolicy({ ...base, dialog_open: true })).toBeNull();
+    expect(keyPolicy({ ...base, alt: true })).toBeNull();
+    expect(keyPolicy({ ...base, meta: true })).toBeNull();
+  });
+  it("keeps plain keys for a focused control but lets save, undo and redo through", () => {
+    expect(keyPolicy({ ...base, on_board: false })).toBeNull();
+    expect(keyPolicy({ ...base, key: "z", ctrl: true, on_board: false })).toBe("undo");
+    expect(keyPolicy({ ...base, key: "y", ctrl: true, on_board: false })).toBe("redo");
+    expect(
+      keyPolicy({
+        ...base,
+        key: "s",
+        ctrl: true,
+        on_board: false,
+        in_input: true,
+      }),
+    ).toBe("save");
+  });
+  it("blocks repeats of destructive actions", () => {
+    expect(keyPolicy({ ...base, repeat: true })).toBeNull();
+    expect(keyPolicy({ ...base, key: "z", ctrl: true, repeat: true })).toBeNull();
   });
 });

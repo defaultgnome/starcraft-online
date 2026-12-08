@@ -23,7 +23,7 @@ import { toast } from "../../ui/toast";
 import type { CanvasOverlay, Scene } from "./draw";
 import {
   type AccessRef,
-  actionForKey,
+  keyPolicy,
   cancelGesture,
   closePolygon,
   type Context,
@@ -56,16 +56,6 @@ const tool_for_action: Partial<Record<KeyAction, Tool>> = {
   tool_rotate: "rotate",
   tool_access: "access",
 };
-
-const repeat_blocked = new Set<KeyAction>([
-  "delete",
-  "remove_last_vertex",
-  "rotate_cw",
-  "rotate_ccw",
-  "undo",
-  "redo",
-  "save",
-]);
 
 export type EditorPage = ReturnType<typeof createEditorPage>;
 
@@ -239,27 +229,21 @@ export function createEditorPage() {
   };
 
   const onKey = (event: KeyboardEvent, save: () => void) => {
-    // Dialogs own the keyboard while open; Alt and Meta chords belong to the browser and the OS.
-    if (document.querySelector("dialog[open]") !== null) return;
-    if (event.altKey || event.metaKey) return;
     const target = event.target instanceof HTMLElement ? event.target : null;
-    const in_input =
-      target !== null &&
-      (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
-    const action = actionForKey({
+    const action = keyPolicy({
       key: event.key,
       ctrl: event.ctrlKey,
       shift: event.shiftKey,
-      in_input,
+      alt: event.altKey,
+      meta: event.metaKey,
+      repeat: event.repeat,
+      in_input:
+        target !== null &&
+        (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)),
+      on_board: target === null || target === document.body || target.tagName === "CANVAS",
+      dialog_open: document.querySelector("dialog[open]") !== null,
     });
     if (action === null) return;
-    // Anywhere but the board (a focused button, a field) the keys keep their own meaning;
-    // Ctrl+S, Ctrl+Z and Ctrl+Y work from a focused button too (not from text fields).
-    const on_board = target === null || target === document.body || target.tagName === "CANVAS";
-    const anywhere = action === "save" || action === "undo" || action === "redo";
-    if (!on_board && !anywhere) return;
-    // Holding a key must not delete or turn again and again.
-    if (event.repeat && repeat_blocked.has(action)) return;
     if (runAction(action, save)) event.preventDefault();
   };
 

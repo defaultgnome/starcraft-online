@@ -5,6 +5,7 @@ import { fromMapFile, toMapFile, type EditorState } from "../editor/state";
 import { isMapFileName, listMapFiles, MapFilesError, readMapFile, writeMapFile } from "../files";
 import { parseMapZon } from "../zon-parse";
 import { serializeMapZon } from "../zon-serialize";
+import { readsBack, savedMessage, writeFailureAction } from "./file-logic";
 import type { EditorPage } from "./page-state";
 
 export interface OpenFile {
@@ -154,8 +155,9 @@ export function createFileState(page: EditorPage) {
   };
 
   const handleWriteFailure = async (cause: unknown, name: string) => {
-    if (cause instanceof MapFilesError && cause.status === 409) setConflict(name);
-    else if (cause instanceof MapFilesError && cause.status === 412) await overwriteExisting(name);
+    const action = writeFailureAction(cause instanceof MapFilesError ? cause.status : null);
+    if (action === "conflict") setConflict(name);
+    else if (action === "confirm_overwrite") await overwriteExisting(name);
     else toast(`Cannot save: ${describe(cause)}`, "error");
   };
 
@@ -233,28 +235,11 @@ function renderText(state: EditorState): string | null {
     }
     throw cause;
   }
-  const again = parseMapZon(text);
-  const same = again.ok && sameValue(again.value.map, map);
-  if (!same) {
+  if (!readsBack(text, map)) {
     toast("Cannot save: the file text does not read back as this map (a bug)", "error");
     return null;
   }
   return text;
-}
-
-/** Structural equality of plain data, whatever order the keys were built in. */
-function sameValue(left: unknown, right: unknown): boolean {
-  const sorted = (_key: string, value: unknown): unknown => {
-    if (typeof value !== "object" || value === null || Array.isArray(value)) return value;
-    return Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)));
-  };
-  return JSON.stringify(left, sorted) === JSON.stringify(right, sorted);
-}
-
-function savedMessage(name: string, problem_count: number): string {
-  if (problem_count === 0) return `Saved ${name}.zon`;
-  const plural = problem_count === 1 ? "problem" : "problems";
-  return `Saved ${name}.zon with ${problem_count} ${plural}: zig build test fails if registered`;
 }
 
 function describe(cause: unknown): string {
