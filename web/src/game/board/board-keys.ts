@@ -1,14 +1,21 @@
-// The board's keys: Esc, Space to pan and F to fit.
+// The board's keys: Esc, Space (held to pan, tapped on its own) and F to fit.
 
 /** Settings has no binding for fit. */
 const fit_key = "KeyF";
 
-export function createBoardKeys(actions: { abort: () => void; fit: () => void }) {
+export function createBoardKeys(actions: {
+  abort: () => void;
+  fit: () => void;
+  /** Space pressed and released with no pointer press in between. */
+  spaceTap?: () => void;
+}) {
   let space_held = false;
+  let panned = false;
   const down = (event: KeyboardEvent) => {
     if (event.code === "Escape") return actions.abort();
     if (!onBoard(event)) return;
     if (event.code === "Space") {
+      if (!space_held) panned = false;
       space_held = true;
       event.preventDefault();
     }
@@ -18,7 +25,9 @@ export function createBoardKeys(actions: { abort: () => void; fit: () => void })
     if (event.code !== "Space") return;
     // Some browsers click a focused button on release.
     if (space_held) event.preventDefault();
+    const tapped = space_held && !panned && onBoard(event);
     space_held = false;
+    if (tapped) actions.spaceTap?.();
   };
   // A key released while the window had no focus never reaches keyup.
   const blur = () => {
@@ -34,7 +43,10 @@ export function createBoardKeys(actions: { abort: () => void; fit: () => void })
       window.removeEventListener("blur", blur);
     };
   };
-  return { listen, spaceHeld: () => space_held };
+  const notePointer = () => {
+    panned = true;
+  };
+  return { listen, spaceHeld: () => space_held, notePointer };
 }
 
 /**

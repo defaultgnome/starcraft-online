@@ -43,6 +43,8 @@ export interface BoardOptions {
   onLeadingModelDrag?: (drag: LeadingModelDrag) => void;
   /** Which Units a drag may move; others are panned over. Default: none. */
   draggable?: (unit: Unit) => boolean;
+  /** Space tapped on the board; held, it pans. */
+  onSpaceTap?: () => void;
 }
 
 export interface RulerReading {
@@ -92,6 +94,7 @@ export function createBoard(options: BoardOptions) {
     gesture: input.gesture,
     failure,
     scene,
+    spaceTap: () => options.onSpaceTap?.(),
   };
 }
 

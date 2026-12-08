@@ -2,17 +2,20 @@
 import { createEffect, createMemo, createSignal, Match, Show, Switch } from "solid-js";
 import { Async } from "../data/Async";
 import { useContentData } from "../data/content";
-import { type HeldView, useGameChannel } from "../data/game-channel";
+import { type GameChannelListeners, type HeldView, useGameChannel } from "../data/game-channel";
 import type { Engine } from "../engine/engine";
 import { useEngine } from "../engine/use-engine";
 import { connection } from "../data/ws";
 import type { GameInfo } from "../gen/api";
 import type { ContentData } from "../gen/data";
+import type { Command } from "../gen/engine";
 import { ErrorState, Spinner } from "../ui/states";
 import { toast } from "../ui/toast";
 import { Board } from "./board/Board";
 import { createBoard } from "./board/board-state";
 import { GameScreen } from "./GameScreen";
+import { PlayControls } from "./play/PlayControls";
+import { createPlay } from "./play/play-state";
 import { RoomNotice } from "./RoomNotice";
 import { clockAt, rejectionMessage } from "./room-status";
 import { playersOf } from "./view-model";
@@ -26,13 +29,23 @@ interface LiveScreenProps {
   held: HeldView;
   engine: () => Engine | null;
   onPlayOn(): void;
+  /** The feed is live: commands can be answered. */
+  live: boolean;
+  send(command: Command): number | null;
+  /** Set by the screen, so the channel's answers reach its controller. */
+  listeners: GameChannelListeners;
 }
 
 export function LiveGame(props: { info: GameInfo }) {
   const content = useContentData(() => props.info.rules_version);
   const { engine, error } = useEngine();
+  const relay: GameChannelListeners = {};
   const game = useGameChannel(() => props.info.game_id, engine, {
-    onReject: (_, reason) => toast(rejectionMessage(reason), "error"),
+    onEvents: (events, ack) => relay.onEvents?.(events, ack),
+    onReject: (client_id, reason) => {
+      toast(rejectionMessage(reason), "error");
+      relay.onReject?.(client_id, reason);
+    },
   });
   const playOn = () => {
     if (!game.playOn()) toast("Not connected. Try again in a moment.", "error");
@@ -59,6 +72,9 @@ export function LiveGame(props: { info: GameInfo }) {
                 held={held()}
                 engine={engine}
                 onPlayOn={playOn}
+                live={game.feed() === "live"}
+                send={game.send}
+                listeners={relay}
               />
             )}
           </Async>
@@ -77,13 +93,23 @@ function LiveScreen(props: LiveScreenProps) {
     return [first?.user.username ?? "", second?.user.username ?? ""];
   };
   const players = createMemo(() => playersOf(props.held.view, props.content, names(), clocks));
-  // Picking and the tools only: sending moves is not built yet.
   const board = createBoard({
     view: () => props.held.view,
     engine: () => props.engine(),
     name: (unit) =>
       props.content.units.find((profile) => profile.id === unit.profile)?.name ?? unit.profile,
+    onTap: (unit) => play.tap(unit),
+    onSpaceTap: () => play.pass(),
   });
+  const play = createPlay({
+    view: () => props.held.view,
+    seat: () => props.info.seat,
+    open: () => props.live && (props.held.room.result === null || props.held.room.untimed),
+    send: (command) => props.send(command),
+    board,
+  });
+  props.listeners.onEvents = play.received;
+  props.listeners.onReject = play.rejected;
   return (
     <GameScreen
       view={props.held.view}
@@ -91,6 +117,15 @@ function LiveScreen(props: LiveScreenProps) {
       players={players()}
       you={props.info.seat}
       board={<Board board={board} />}
+      controls={
+        <PlayControls
+          play={play}
+          view={props.held.view}
+          content={props.content}
+          names={names()}
+          seat={props.info.seat}
+        />
+      }
       notice={
         <Show when={props.held.room.result}>
           <RoomNotice

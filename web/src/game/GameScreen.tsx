@@ -29,6 +29,8 @@ export interface GameScreenProps {
   you?: number | null;
   /** A line under the match bar: the result, the play-on offer. */
   notice?: JSX.Element;
+  /** Under the board: prompts and the play buttons. */
+  controls?: JSX.Element;
 }
 
 export function GameScreen(props: GameScreenProps) {
@@ -88,6 +90,7 @@ export function GameScreen(props: GameScreenProps) {
         {panel(0)}
         <div class="flex min-w-0 flex-1 flex-col gap-3">
           <BoardSlot>{props.board}</BoardSlot>
+          {props.controls}
           <div class="hidden flex-none justify-between gap-4 md:flex">
             {swapButton(0)}
             {swapButton(1)}

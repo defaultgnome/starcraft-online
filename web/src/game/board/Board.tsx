@@ -17,6 +17,7 @@ export function Board(props: { board: BoardModel }) {
       props.board.gesture({ kind: "abort" });
     },
     fit: () => props.board.fit(),
+    spaceTap: () => props.board.spaceTap(),
   });
 
   onSettled(() => {
@@ -60,6 +61,7 @@ export function Board(props: { board: BoardModel }) {
         aria-label="Battlefield board"
         onPointerDown={(event) => {
           event.currentTarget.setPointerCapture(event.pointerId);
+          keys.notePointer();
           surface.flushMoves();
           props.board.gesture({ kind: "down", pointer: pointerOf(event) });
         }}

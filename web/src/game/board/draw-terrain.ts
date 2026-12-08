@@ -2,7 +2,7 @@
 import type { GameView, Point, Terrain } from "../../gen/engine";
 import { terrain_coordinate_abs_max, units_per_inch } from "../../maps/limits";
 import { scale_max, toScreen, type Viewport } from "../../maps/page/viewport";
-import { terrainInDrawOrder } from "./battlefield";
+import { markersShown, terrainInDrawOrder } from "./battlefield";
 import { type BoardPalette, ownerColours } from "./board-palette";
 import { circlePath, linePath, radiusPx } from "./draw-shapes";
 
@@ -51,8 +51,7 @@ export function drawMarkers(
 ): void {
   const seatEdge = (owner: number) => ownerColours(palette, view, owner).edge;
   ctx.lineWidth = 2;
-  for (const marker of view.markers ?? []) {
-    if (!marker.on_battlefield) continue;
+  for (const marker of markersShown(view)) {
     const colour = marker.controller === null ? palette.hint : seatEdge(marker.controller);
     circlePath(ctx, camera, marker.position, radiusPx(camera, marker_radius));
     if (marker.activated) {
