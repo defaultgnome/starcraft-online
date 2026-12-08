@@ -14,8 +14,8 @@ const lists = @import("../store/lists.zig");
 const games = @import("../store/games.zig");
 
 const name_message = std.fmt.comptimePrint(
-    "Use a name of 1 to {d} characters.",
-    .{slot.name_len_max},
+    "Use a name of 1 to {d} bytes.",
+    .{slot.name_bytes_max},
 );
 const minerals_message = std.fmt.comptimePrint(
     "Set a Minerals limit from 1 to {d}.",

@@ -1,8 +1,6 @@
 import { createSignal, Show } from "solid-js";
 import { IconButton } from "../../ui/IconButton";
-
-// Mirrors no server constant yet: long enough for any commander's table.
-const name_length_max = 40;
+import { nameFits } from "./table-view";
 
 export function TableName(props: {
   name: string;
@@ -10,6 +8,9 @@ export function TableName(props: {
   onRename: (name: string) => void;
 }) {
   const [editing, setEditing] = createSignal(false);
+  // The server bounds a name in UTF-8 bytes, which `maxlength` (UTF-16 units) cannot count, so
+  // typing that would pass the bound is undone.
+  let accepted = "";
   const commit = (text: string) => {
     if (!editing()) return;
     setEditing(false);
@@ -24,10 +25,17 @@ export function TableName(props: {
       >
         <div class="inp min-w-0 !h-11">
           <input
-            ref={(input) => queueMicrotask(() => input.select())}
             aria-label="Table name"
-            maxlength={name_length_max}
+            ref={(input) => {
+              accepted = props.name;
+              queueMicrotask(() => input.select());
+            }}
             value={props.name}
+            onInput={(event) => {
+              const input = event.currentTarget;
+              if (nameFits(input.value)) accepted = input.value;
+              else input.value = accepted;
+            }}
             onBlur={(event) => commit(event.currentTarget.value)}
             onKeyDown={(event) => {
               if (event.key === "Enter") commit(event.currentTarget.value);

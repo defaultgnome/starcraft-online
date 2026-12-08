@@ -5,6 +5,8 @@ import {
   inviteQuery,
   limitsFor,
   matchTables,
+  name_bytes_max,
+  nameFits,
   parseInvite,
   parseWhole,
   resourcesLabel,
@@ -88,5 +90,13 @@ describe("table view", () => {
     const ready: Table = { ...table(1, "a", 7), status: "ready" };
     expect(startHint(ready, false)).toBe("Waiting for the host to start");
     expect(startHint(ready, true)).toBe("Both players are ready");
+  });
+
+  it("counts a table name in UTF-8 bytes, as the server does", () => {
+    expect(nameFits("a".repeat(name_bytes_max))).toBe(true);
+    expect(nameFits("a".repeat(name_bytes_max + 1))).toBe(false);
+    // 20 two-byte letters fit exactly; 21 are 42 bytes though only 21 characters.
+    expect(nameFits("é".repeat(name_bytes_max / 2))).toBe(true);
+    expect(nameFits("é".repeat(name_bytes_max / 2 + 1))).toBe(false);
   });
 });

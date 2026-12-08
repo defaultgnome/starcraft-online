@@ -10,6 +10,14 @@ export const clock_range_minutes = [1, 600] as const;
 export const minerals_range = [1, 50_000] as const;
 export const gas_range = [0, 10_000] as const;
 
+/** The longest table name, in UTF-8 bytes: the server's (lobby/slot.zig `name_bytes_max`). */
+export const name_bytes_max = 40;
+
+/** Whether a table name is within the server's bound, which counts bytes, not characters. */
+export function nameFits(name: string): boolean {
+  return new TextEncoder().encode(name).length <= name_bytes_max;
+}
+
 export const default_settings: TableSettings = {
   limits: { scale: "skirmish" },
   clock_minutes: timer_minutes.short,
