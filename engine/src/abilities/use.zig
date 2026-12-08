@@ -55,7 +55,7 @@ pub fn useWith(
     const written = lookup(used.ability);
     if (!written.implemented) return .ability_not_implemented;
     // Logged now, a path nothing reads could replay differently later.
-    if (used.path != null and !written.takes_path) return .not_implemented;
+    if (used.path != null and !written.takes_path) return .end_illegal;
     const hiding = ownHiddenFor(written);
     if (targetsRefusalHiding(view, player, used.targets, hiding)) |refused| return refused;
     if (used.option >= written.option_count) return .target_illegal;

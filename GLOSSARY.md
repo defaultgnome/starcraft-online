@@ -45,7 +45,8 @@ _Avoid_: special weapon
 
 **Loadout**:
 What a Unit's Models carry once its Upgrades are applied: weapons, which Models have each, Hit
-Points and any fixed Supply Value. Zig: `Loadout`.
+Points and any fixed Pool Supply (the Supply Value counted against the Supply Pool, R-086). Zig:
+`Loadout`.
 _Avoid_: equipment, kit
 
 **Spotter**:

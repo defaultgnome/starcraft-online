@@ -305,6 +305,9 @@ test "R-095 a PLACED carrier drops the Marker under its first Model, whichever l
 }
 
 test "RESPAWN stops when the battlefield holds all the Models it can" {
+    const level = std.testing.log_level;
+    std.testing.log_level = .err;
+    defer std.testing.log_level = level;
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const brood = try zerglings(&s, 7);

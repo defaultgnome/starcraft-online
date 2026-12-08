@@ -402,11 +402,11 @@ pub const typescript_exports =
     \\   * Distance is not considered.
     \\   */
     \\  chargeTargets(ptr: number, len: number): number;
-    \\  /** JSON `UnitInput` in, `WasmResult<AbilityOption[]>` out. Always empty today. */
+    \\  /** JSON `UnitInput` in, `WasmResult<AbilityOption[]>` out. */
     \\  usableAbilities(ptr: number, len: number): number;
-    \\  /** JSON `EligibleReactionsInput` in, `WasmResult<AbilityOption[]>` out. Empty today. */
+    \\  /** JSON `EligibleReactionsInput` in, `WasmResult<AbilityOption[]>` out. */
     \\  eligibleReactions(ptr: number, len: number): number;
-    \\  /** JSON `MarkerControlInput` in, `WasmResult<Control>` out. `supply` is all zeros today. */
+    \\  /** JSON `MarkerControlInput` in, `WasmResult<Control>` out. */
     \\  markerControl(ptr: number, len: number): number;
     \\  /** JSON `AvailableSupplyInput` in, `WasmResult<number | null>` out. Null is unlimited. */
     \\  availableSupply(ptr: number, len: number): number;

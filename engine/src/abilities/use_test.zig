@@ -193,7 +193,7 @@ test "an option, discount or path the ability does not take is refused" {
     try expectRefused(&table, .payment_illegal, used);
     used = stim;
     used.path = .{ .to = .{ .x = 1000, .y = 1000 } };
-    try expectRefused(&table, .not_implemented, used);
+    try expectRefused(&table, .end_illegal, used);
 }
 
 test "payment must cover the cost with no card to spare" {

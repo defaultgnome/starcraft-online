@@ -104,7 +104,7 @@ test "Burrow: refused while Engaged, and with a target" {
         try use(&s, roach, .{ .unit = roach }, .burrow, aimed, &.{ 0, 1 }),
     );
     try expectEqual(
-        .target_illegal,
+        .unit_engaged,
         try use(&s, roach, .{ .unit = roach }, .burrow, &.{}, &.{ 0, 1 }),
     );
     try expect(!statuses(&s, roach).burrowed);
@@ -126,10 +126,10 @@ test "Lie in Wait: refused for an Engaged Unit and for a Flying one" {
     _ = try put(&s, 1, .marine, at(1000 + radius(.roach) + radius(.marine), 1000));
     const flyer = try put(&s, 0, .raven, at(2000, 2000));
     try turn(&s, .movement, .roach_warren);
-    for ([_]engine.UnitId{ roach, flyer }) |unit| {
-        const refused = try use(&s, unit, .{ .card = 2 }, .lie_in_wait, &.{}, &.{});
-        try expectEqual(.target_illegal, refused);
-    }
+    const engaged = try use(&s, roach, .{ .card = 2 }, .lie_in_wait, &.{}, &.{});
+    try expectEqual(.unit_engaged, engaged);
+    const flying = try use(&s, flyer, .{ .card = 2 }, .lie_in_wait, &.{}, &.{});
+    try expectEqual(.target_illegal, flying);
 }
 
 test "R-111 Lie in Wait is refused for a Biological Structure" {

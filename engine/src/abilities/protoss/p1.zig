@@ -1,13 +1,11 @@
 //! Protoss abilities, batch P1, one declaration per `AbilityId`.
-//! `todo` marks an ability not written yet.
-
 const std = @import("std");
 const activation = @import("../../flow/activation.zig");
 const abilities = @import("../../abilities.zig");
 const geometry = @import("../../geometry.zig");
 const ids = @import("../../ids.zig");
-const loadout = @import("../../rules/loadout.zig");
 const reader_file = @import("../reader.zig");
+const targeting = @import("../../attack/targeting.zig");
 const Ability = abilities.Ability;
 const Ctx = @import("../ctx.zig").Ctx;
 const Exec = @import("../../exec.zig").Exec;
@@ -210,7 +208,7 @@ fn sentencedToDeathAnswer(
 
 fn shadowStrikeCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     if (use.targets.len != 0) return .target_illegal;
-    if (!reader.engaged(use.acting_unit.?)) return .target_illegal;
+    if (!reader.engaged(use.acting_unit.?)) return .unit_not_engaged;
     return null;
 }
 
@@ -274,9 +272,7 @@ fn attackOf(holder: abilities.Holder, question: *Question) ?Attack {
 }
 
 fn hasWeapon(reader: *const Reader, id: ids.UnitId, name: []const u8, phase: WeaponPhase) bool {
-    const unit = reader.unit(id);
-    const model_count: u8 = @intCast(unit.models.len);
-    const carried = loadout.loadout(reader.profile(id), unit.upgrades, model_count);
+    const carried = targeting.loadoutOf(reader, id);
     for (carried.slots()) |slot| {
         if (slot.weapon.phase == phase and std.mem.eql(u8, slot.weapon.name, name)) return true;
     }

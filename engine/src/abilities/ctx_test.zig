@@ -223,6 +223,9 @@ test "HITS on no Unit that is there, or of no dice, queue nothing" {
 }
 
 test "HITS on every Unit two lists can field all wait as one, and all roll" {
+    const level = std.testing.log_level;
+    std.testing.log_level = .err;
+    defer std.testing.log_level = level;
     var game: Game = undefined;
     try game.init();
     defer game.deinit();

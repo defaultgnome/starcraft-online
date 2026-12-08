@@ -41,7 +41,7 @@ pub const Error = scene.Error ||
 
 /// The Active Abilities `unit` could use in this Phase: written, not used up, affordable and
 /// with something its `check` accepts (see `Ability.open_aim`). Whose turn it is is not looked
-/// at. A Unit in Reserves has none.
+/// at. A Unit in Reserves has only what says it works there.
 pub fn usableAbilities(
     arena: Allocator,
     view: *const GameView,

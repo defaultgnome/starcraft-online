@@ -1,6 +1,4 @@
 //! Protoss abilities, batch P2B, one declaration per `AbilityId`.
-//! `todo` marks an ability not written yet.
-
 const data = @import("data");
 const abilities = @import("../../abilities.zig");
 const characteristics = @import("../../rules/characteristics.zig");

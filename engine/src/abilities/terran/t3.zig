@@ -302,7 +302,7 @@ fn phaseReactorCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
 }
 
 fn unengagedGate(reader: *const Reader, use: abilities.Use) ?Rejection {
-    return if (reader.engaged(use.acting_unit.?)) .target_illegal else null;
+    return if (reader.engaged(use.acting_unit.?)) .unit_engaged else null;
 }
 
 fn phaseReactorResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
@@ -410,7 +410,7 @@ fn strapCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     const unit = use.acting_unit.?;
     if (activation.actionTaken(reader.view, unit)) return .not_eligible_now;
     if (use.targets.len != 0 or reader.hasTag(unit, .flying)) return .target_illegal;
-    return if (reader.engaged(unit)) .target_illegal else null;
+    return if (reader.engaged(unit)) .unit_engaged else null;
 }
 
 /// R-101

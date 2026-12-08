@@ -277,6 +277,9 @@ fn useRefusingLate(exec: *Exec, used: Command.UseAbility) Exec.Error!?Rejection 
 }
 
 test "a waiting use_ability refused after paying is forfeited with nothing paid or used" {
+    const level = std.testing.log_level;
+    std.testing.log_level = .err;
+    defer std.testing.log_level = level;
     var fixture: Fixture = undefined;
     try fixture.init(.movement);
     defer fixture.arena.deinit();
@@ -330,6 +333,9 @@ fn askingStarted(id: data.AbilityId) abilities.Ability {
 }
 
 test "the clock's attack, refused after its Triggers asked, is forfeited once they are answered" {
+    const level = std.testing.log_level;
+    std.testing.log_level = .err;
+    defer std.testing.log_level = level;
     var fixture: Fixture = undefined;
     try fixture.init(.combat);
     defer fixture.arena.deinit();

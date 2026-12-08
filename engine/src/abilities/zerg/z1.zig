@@ -50,7 +50,7 @@ pub const zerg_creep: Ability = .{ .kind = .passive };
 
 fn burrowCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     if (use.targets.len != 0) return .target_illegal;
-    if (reader.engaged(use.acting_unit.?)) return .target_illegal;
+    if (reader.engaged(use.acting_unit.?)) return .unit_engaged;
     return null;
 }
 
@@ -62,6 +62,7 @@ fn burrowResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
 
 fn lieInWaitCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     if (use.targets.len != 0) return .target_illegal;
+    if (reader.engaged(use.acting_unit.?)) return .unit_engaged;
     return burrowRefusal(reader, use.acting_unit.?);
 }
 

@@ -2,7 +2,6 @@
 //! each an Assault Action in place of a standard one.
 
 const std = @import("std");
-const assert = std.debug.assert;
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const missions = @import("../missions.zig");
@@ -89,9 +88,10 @@ fn refusal(
     const id = view.mission orelse return .not_eligible_now;
     const kinds = missions.mission(id).actions;
     if (std.mem.findScalar(Kind, kinds, action.kind) == null) return .not_eligible_now;
-    if (action.marker >= view.markers.len) return .target_illegal;
     const unit = view.findUnit(action.unit).?;
-    assert(unit.onBattlefield());
+    // A command deferred past a Reaction Window may find its Unit gone.
+    if (!unit.onBattlefield()) return .unit_in_reserves;
+    if (action.marker >= view.markers.len) return .target_illegal;
     const marker = view.markers[action.marker];
     // R-077.
     if (!marker.on_battlefield or marker.controller != unit.owner) return .target_illegal;
@@ -106,4 +106,20 @@ fn refusal(
     }
     if (!missions.nearMarker(board, unit.id, marker.position)) return .target_out_of_range;
     return null;
+}
+
+test "a Mission Action of a Unit no longer on the battlefield is refused" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const setup: @import("../setup.zig").Setup = .{
+        .map = .{ .width = 4400, .height = 3000, .terrain = &.{} },
+        .units = &.{
+            .{ .id = 1, .owner = 0, .profile = .marine, .deployed = false, .models = &.{} },
+        },
+    };
+    var state = try @import("../game.zig").handBuiltGame(arena.allocator(), setup, .current, 42);
+    var exec: Exec = .{ .arena = arena.allocator(), .state = &state };
+    try exec.emit(.{ .mission_set = .fire_in_the_sky });
+    const action: Command.MissionAction = .{ .unit = 1, .marker = 0, .kind = .sabotage_up };
+    try std.testing.expectEqual(.unit_in_reserves, try handle(&exec, action));
 }
