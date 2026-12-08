@@ -2,7 +2,7 @@
 import type { Model, Point, Shading, Unit } from "../../gen/engine";
 import { toScreen, type Viewport } from "../../maps/page/viewport";
 import type { BoardPalette } from "./board-palette";
-import type { BoardScene, MovePreview, RulerReading, Sight } from "./board-state";
+import type { MovePreview, RulerReading, Sight } from "./board-state";
 import { circlePath, label, linePath, radiusPx } from "./draw-shapes";
 import { inchLabel } from "./ruler";
 import { shadingCanvas } from "./shading-mask";

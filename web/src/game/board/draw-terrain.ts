@@ -1,18 +1,18 @@
 // The Battlefield under the Units: field, grid, terrain, Mission Markers and tokens.
 import type { GameView, Point, Terrain } from "../../gen/engine";
-import { toScreen, type Viewport } from "../../maps/page/viewport";
+import { terrain_coordinate_abs_max, units_per_inch } from "../../maps/limits";
+import { scale_max, toScreen, type Viewport } from "../../maps/page/viewport";
 import { terrainInDrawOrder } from "./battlefield";
-import { type BoardPalette, seatOf } from "./board-palette";
+import { type BoardPalette, ownerColours } from "./board-palette";
 import { circlePath, linePath, radiusPx } from "./draw-shapes";
 
-const inch = 100;
 /** Soft limit: grid lines closer than this are not drawn. */
 const grid_gap_px_min = 6;
 const hatch_gap_px = 10;
-/** Hard limit: a canvas is never this many hatch gaps across. */
-const hatch_lines_max = 4096;
+/** Hard limit: the largest footprint's width plus height at the closest zoom. */
+const hatch_lines_max = Math.ceil((4 * terrain_coordinate_abs_max * scale_max) / hatch_gap_px) + 1;
 /** World units: a Mission Marker is drawn as a ring of one inch radius. */
-const marker_radius = 100;
+const marker_radius = units_per_inch;
 
 export function drawField(
   ctx: CanvasRenderingContext2D,
@@ -49,8 +49,7 @@ export function drawMarkers(
   palette: BoardPalette,
   view: GameView,
 ): void {
-  const seatEdge = (owner: number) =>
-    palette.seat[seatOf(view.players?.[owner]?.colour ?? null, owner)].edge;
+  const seatEdge = (owner: number) => ownerColours(palette, view, owner).edge;
   ctx.lineWidth = 2;
   for (const marker of view.markers ?? []) {
     if (!marker.on_battlefield) continue;
@@ -79,9 +78,9 @@ function drawGrid(
   palette: BoardPalette,
   map: GameView["map"],
 ): void {
-  if (inch * camera.scale < grid_gap_px_min) return;
-  const half = inch / 2;
-  const step = half * camera.scale >= grid_gap_px_min ? half : inch;
+  if (units_per_inch * camera.scale < grid_gap_px_min) return;
+  const half = units_per_inch / 2;
+  const step = half * camera.scale >= grid_gap_px_min ? half : units_per_inch;
   ctx.lineWidth = 1;
   const line = (a: Point, b: Point, on_inch: boolean) => {
     ctx.strokeStyle = on_inch ? palette.grid_inch : palette.grid;
@@ -89,10 +88,10 @@ function drawGrid(
     ctx.stroke();
   };
   for (let x = 0; x <= map.width; x += step) {
-    line({ x, y: 0 }, { x, y: map.height }, x % inch === 0);
+    line({ x, y: 0 }, { x, y: map.height }, x % units_per_inch === 0);
   }
   for (let y = 0; y <= map.height; y += step) {
-    line({ x: 0, y }, { x: map.width, y }, y % inch === 0);
+    line({ x: 0, y }, { x: map.width, y }, y % units_per_inch === 0);
   }
 }
 
@@ -134,7 +133,8 @@ function hatch(ctx: CanvasRenderingContext2D, camera: Viewport, footprint: Point
   ctx.clip();
   ctx.lineWidth = 1;
   ctx.beginPath();
-  const count = Math.min(Math.ceil((right - left + height) / hatch_gap_px), hatch_lines_max);
+  const count = Math.ceil((right - left + height) / hatch_gap_px);
+  if (count > hatch_lines_max) throw new Error(`${count} hatch lines: camera out of range`);
   for (let line = 0; line < count; line++) {
     const x = left + line * hatch_gap_px;
     ctx.moveTo(x, top);

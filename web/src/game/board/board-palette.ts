@@ -1,5 +1,5 @@
 // Board colours from the theme's CSS variables (ADR-0024): no literals here.
-import type { PlayerColour, TerrainKind } from "../../gen/engine";
+import type { GameView, PlayerColour, TerrainKind } from "../../gen/engine";
 
 export type Seat = "own" | "red";
 
@@ -29,6 +29,10 @@ export function seatOf(colour: PlayerColour | null, owner: number): Seat {
   if (colour === "red") return "red";
   if (colour === "blue") return "own";
   return owner === 1 ? "red" : "own";
+}
+
+export function ownerColours(palette: BoardPalette, view: GameView, owner: number): SeatColours {
+  return palette.seat[seatOf(view.players?.[owner]?.colour ?? null, owner)];
 }
 
 /** `red_probe` is an element of class `p2`, the theme's red. */

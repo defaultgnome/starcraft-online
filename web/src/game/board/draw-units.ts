@@ -2,7 +2,7 @@
 import type { Model, Unit } from "../../gen/engine";
 import type { Viewport } from "../../maps/page/viewport";
 import { deployedUnits } from "./battlefield";
-import { type BoardPalette, seatOf } from "./board-palette";
+import { type BoardPalette, ownerColours } from "./board-palette";
 import type { BoardScene } from "./board-state";
 import { circlePath, label, radiusPx } from "./draw-shapes";
 
@@ -39,8 +39,7 @@ function drawModel(
   unit: Unit,
   model: Model,
 ): void {
-  const colour = scene.view.players?.[unit.owner]?.colour ?? null;
-  const seat = palette.seat[seatOf(colour, unit.owner)];
+  const seat = ownerColours(palette, scene.view, unit.owner);
   const radius = radiusPx(camera, model.base.circle.radius);
   circlePath(ctx, camera, model.position, radius);
   ctx.fillStyle = seat.fill;

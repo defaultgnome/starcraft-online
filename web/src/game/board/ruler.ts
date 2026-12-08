@@ -1,7 +1,6 @@
 // The plain ruler: integer world units, as the engine measures.
 import type { Point } from "../../gen/engine";
-
-const units_per_inch = 100;
+import { units_per_inch } from "../../maps/limits";
 
 /** The straight line between two integer points, rounded down. */
 export function rulerLength(a: Point, b: Point): number {

@@ -2,6 +2,7 @@ import { createRoot, createSignal, flush } from "solid-js";
 import { expect, test } from "vitest";
 import type { Engine } from "../../engine/engine";
 import type { GameView } from "../../gen/engine";
+import { toggleTool } from "../tools";
 import { createBoard } from "./board-state";
 import { unitAt } from "./test-units";
 
@@ -45,5 +46,24 @@ test("the shading follows the reach, and a refusal is the board's failure", () =
   board.setReach({ unit: 2, leader: 0, distance: null });
   flush();
   expect(board.failure()).toBe("No such reach.");
+  dispose();
+});
+
+test("the sight target is cleared by a new selection and by the line of sight tool", () => {
+  const { board, dispose } = setup();
+  board.select(1);
+  board.setSightTarget(2);
+  flush();
+  expect(board.sightTarget()).toBe(2);
+  board.select(2);
+  flush();
+  expect(board.sightTarget()).toBeNull();
+  for (const _turn of ["on", "off"]) {
+    board.setSightTarget(1);
+    flush();
+    toggleTool("line_of_sight");
+    flush();
+    expect(board.sightTarget()).toBeNull();
+  }
   dispose();
 });

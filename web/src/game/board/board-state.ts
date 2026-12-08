@@ -20,17 +20,17 @@ import {
   type GestureEvent,
   gestureStep,
   idle,
-  type LeaderDrag,
+  type LeadingModelDrag,
   type RulerEnds,
 } from "./gestures";
 import { modelAt } from "./hit";
 import { rulerLength } from "./ruler";
 
 export type { MovePreview, Sight } from "./board-queries";
-export type { LeaderDrag } from "./gestures";
+export type { LeadingModelDrag } from "./gestures";
 
 export interface BoardOptions {
-  /** The fixture now; the live channel's view later. Read reactively. */
+  /** Read reactively. */
   view: () => GameView;
   engine: () => Engine | null;
   /** Why the engine did not load. */
@@ -40,7 +40,7 @@ export interface BoardOptions {
   /** A tap on the board: the Unit under it, or null for empty board. Default: select it. */
   onTap?: (unit: number | null, world: Point) => void;
   /** A drag that started on a Model of a Unit `draggable` allows. `to` is integer, clamped. */
-  onLeaderDrag?: (drag: LeaderDrag) => void;
+  onLeadingModelDrag?: (drag: LeadingModelDrag) => void;
   /** Which Units a drag may move; others are panned over. Default: none. */
   draggable?: (unit: Unit) => boolean;
 }
@@ -101,6 +101,11 @@ function createPicks(options: BoardOptions) {
   const [reach_raw, setReach] = createSignal<Reach | null>(null);
   const [draft_raw, setDraft] = createSignal<Move | null>(null);
   const [target_raw, setSightTarget] = createSignal<number | null>(null);
+  createEffect(
+    () => tools().line_of_sight,
+    () => void setSightTarget(null),
+    { defer: true },
+  );
   const on_board = createMemo(
     () => new Set(deployedUnits(options.view().units).map((unit) => unit.id)),
   );
@@ -109,7 +114,10 @@ function createPicks(options: BoardOptions) {
     pick !== null && on_board().has(pick.unit) ? pick : null;
   return {
     selected: createMemo(() => unitId(selected_raw())),
-    select: (id: number | null) => void select(id),
+    select: (id: number | null) => {
+      select(id);
+      setSightTarget(null);
+    },
     reach: createMemo(() => ofUnit(reach_raw())),
     setReach: (reach: Reach | null) => void setReach(reach),
     draft: createMemo(() => ofUnit(draft_raw())),
@@ -192,7 +200,7 @@ function createInput(options: BoardOptions, camera: ReturnType<typeof createCame
         return;
       case "drag":
         setDragging(effect.drag.phase === "move" ? effect.drag.unit : null);
-        options.onLeaderDrag?.(effect.drag);
+        options.onLeadingModelDrag?.(effect.drag);
         return;
     }
   };

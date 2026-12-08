@@ -73,14 +73,21 @@ function Table(props: { content: ContentData }) {
       board.setDraft(null);
     },
     draggable: (unit) => unit.id === board.selected(),
-    onLeaderDrag: ({ phase, unit, leader, to }) => {
+    onLeadingModelDrag: ({ phase, unit, leading_model, to }) => {
       if (phase === "cancel") return board.setDraft(null);
       // Only on a change: each new reach reruns the shading, too slow for every drag frame.
       const reach = board.reach();
-      if (reach?.unit !== unit || reach.leader !== leader) {
-        board.setReach({ unit, leader, distance: null });
+      if (reach?.unit !== unit || reach.leader !== leading_model) {
+        board.setReach({ unit, leader: leading_model, distance: null });
       }
-      const move = { unit, leader, to, waypoints: null, distance: null, charge_targets: [] };
+      const move = {
+        unit,
+        leader: leading_model,
+        to,
+        waypoints: null,
+        distance: null,
+        charge_targets: [],
+      };
       board.setDraft(move);
     },
   });

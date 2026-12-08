@@ -85,7 +85,7 @@ test("the right button does nothing", () => {
 
 test("a drag from a draggable Unit moves its Leading Model", () => {
   const { effects } = run([down(50, 0), move(70, 0), up(80, 0)]);
-  const drag = { unit: 1, leader: 2 };
+  const drag = { unit: 1, leading_model: 2 };
   expect(effects).toEqual([
     { kind: "drag", drag: { ...drag, phase: "move", to: { x: 70, y: 0 } } },
     { kind: "drag", drag: { ...drag, phase: "end", to: { x: 80, y: 0 } } },
@@ -119,7 +119,7 @@ test("a second finger cancels the drag and pinches; a third is ignored", () => {
     move(270, 0, second),
   ]);
   expect(effects.slice(1)).toEqual([
-    { kind: "drag", drag: { phase: "cancel", unit: 1, leader: 2, to: { x: 70, y: 0 } } },
+    { kind: "drag", drag: { phase: "cancel", unit: 1, leading_model: 2, to: { x: 70, y: 0 } } },
     { kind: "pinch", at: { x: 170, y: 0 }, factor: 2, dx: 50, dy: 0 },
   ]);
   expect(state.pointers).toHaveLength(2);
@@ -148,4 +148,22 @@ test("the ruler follows the pointer and stays after release", () => {
 
 test("hover moves are ignored", () => {
   expect(run([move(10, 10)]).effects).toEqual([]);
+});
+
+test("a second finger gives back the reading the ruler had before the first", () => {
+  const ruling = { ...context, ruler_on: true };
+  const second = { id: 2 };
+  const before = run([down(50, 0), up(300, 0)], ruling).state.ruler;
+  const events = [down(50, 0), up(300, 0), down(120, 0), move(130, 0), down(170, 0, second)];
+  expect(run(events, ruling).state.ruler).toEqual(before);
+  expect(run([down(120, 0), down(170, 0, second)], ruling).state.ruler).toBeNull();
+});
+
+test("a tap's point is rounded and clamped like every point sent to the engine", () => {
+  const clamping: GestureContext = {
+    ...context,
+    clamp: (world) => ({ x: Math.max(Math.round(world.x), 0), y: Math.round(world.y) }),
+  };
+  const { effects } = run([down(-3.4, 0.2), up(-3.4, 0.2)], clamping);
+  expect(effects).toMatchObject([{ kind: "tap", world: { x: 0, y: 0 } }]);
 });
