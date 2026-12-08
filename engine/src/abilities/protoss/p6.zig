@@ -145,11 +145,11 @@ fn willHeard(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
     if (markRemains(&ctx.reader, occasion.player, ending)) {
         try activation_order.activateConsecutively(ctx, occasion.player, will_activations);
     }
-    for (ctx.exec.view().tokens) |token| {
+    for (ctx.reader.view.tokens) |token| {
         if (token.ability != .executors_will or token.owner != occasion.player) continue;
         try ctx.removeToken(token.id);
     }
-    for (ctx.exec.view().units) |unit| {
+    for (ctx.reader.view.units) |unit| {
         if (markOf(&ctx.reader, occasion.player, unit.id) == null) continue;
         try ctx.removeEffect(unit.id, .executors_will);
     }

@@ -1,6 +1,5 @@
 //! Terran abilities, batch T1, one declaration per `AbilityId`.
 const std = @import("std");
-const activation = @import("../../flow/activation.zig");
 const data = @import("data");
 const abilities = @import("../../abilities.zig");
 const aim = @import("../aim.zig");
@@ -198,7 +197,7 @@ fn goGoGoGate(reader: *const Reader, use: abilities.Use) ?Rejection {
 }
 
 fn goGoGoResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
-    try activation.extraMove(ctx, use.acting_unit.?, use.path.?, go_go_go_distance);
+    try ctx.extraMove(use.acting_unit.?, use.path.?, go_go_go_distance);
 }
 
 fn fieldRepairCheck(reader: *const Reader, use: abilities.Use) ?Rejection {

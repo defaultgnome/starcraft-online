@@ -1,5 +1,4 @@
 //! Protoss abilities, batch P1, one declaration per `AbilityId`.
-const activation = @import("../../flow/activation.zig");
 const abilities = @import("../../abilities.zig");
 const aim = @import("../aim.zig");
 const content = @import("../../content.zig");
@@ -112,7 +111,7 @@ fn legEnhancementsCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
 }
 
 fn legEnhancementsResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
-    try activation.extraMove(ctx, use.acting_unit.?, use.path.?, leg_enhancements_distance);
+    try ctx.extraMove(use.acting_unit.?, use.path.?, leg_enhancements_distance);
 }
 
 fn precognitionAnswer(_: *const Reader, holder: abilities.Holder, question: *Question) void {
@@ -208,7 +207,7 @@ fn shadowStrikeCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
 
 fn shadowStrikeResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     const board = ctx.reader.loadBoard();
-    for (ctx.exec.view().units) |other| {
+    for (ctx.reader.view.units) |other| {
         if (other.owner == use.player) continue;
         if (!geometry.engagement.unitsEngaged(board, use.acting_unit.?, other.id)) continue;
         try ctx.hits(.{ .unit = other.id, .count = 4, .damage = 1 });

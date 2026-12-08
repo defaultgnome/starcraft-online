@@ -10,6 +10,7 @@ const ids = @import("../ids.zig");
 const sequence = @import("../attack/sequence.zig");
 const hits_queue = @import("hits.zig");
 const movement = @import("../actions/movement.zig");
+const activation = @import("../flow/activation.zig");
 const attack_hooks = @import("attack_hooks.zig");
 const cards_file = @import("cards.zig");
 const charge_file = @import("../actions/charge.zig");
@@ -45,6 +46,8 @@ pub const Ctx = struct {
     /// said why the command cannot be (`rejected`). A refused command is dropped whole.
     pub const Error = Exec.Error || error{Refused};
 
+    /// For the hook files of `abilities/`. Ability files never touch it: they use the methods
+    /// here and `reader`, and `authoring_test.zig` keeps them off it.
     exec: *Exec,
     reader: Reader,
     /// Whose ability is running, and which.
@@ -300,6 +303,17 @@ pub const Ctx = struct {
         return input_file.ask(ctx, asked, then);
     }
 
+    /// A Move Action a card gives besides the Unit's own (Go! Go! Go!): it starts and resolves
+    /// like any Action (R-100), and the Unit Turn stays where it was.
+    pub fn extraMove(
+        ctx: *Ctx,
+        unit: ids.UnitId,
+        path: command.LeaderPath,
+        distance_max: i32,
+    ) Error!void {
+        return activation.extraMove(ctx, unit, path, distance_max);
+    }
+
     pub fn consumeAction(ctx: *Ctx) Exec.Error!void {
         return notify_file.consumeAction(ctx);
     }
@@ -509,40 +523,21 @@ pub const AbilityResolution = struct {
     then: Continuation,
 };
 
-const Fixture = struct {
-    arena: std.heap.ArenaAllocator,
-    state: State,
-    exec: Exec,
+const Fixture = @import("fixture.zig").Fixture;
 
-    fn init(fixture: *Fixture) !void {
-        fixture.arena = .init(std.testing.allocator);
-        const arena = fixture.arena.allocator();
-        const setup: @import("../setup.zig").Setup = .{
-            .map = .{ .width = 4400, .height = 3000, .terrain = &.{} },
-            .units = &.{
-                .{ .id = 1, .owner = 1, .profile = .marine, .deployed = false, .models = &.{} },
-            },
-        };
-        fixture.state = try @import("../game.zig").handBuiltGame(arena, setup, .current, 42);
-        fixture.exec = Exec.init(arena, &fixture.state);
-    }
-
-    fn ctx(fixture: *Fixture) Ctx {
-        return .{
-            .exec = &fixture.exec,
-            .reader = fixture.exec.reader(),
-            .player = 1,
-            .ability = .stimpack,
-            .resolving_floor = fixture.state.resolving.len,
-        };
-    }
+/// One Marine of player 1, in Reserves.
+const marine_setup: @import("../setup.zig").Setup = .{
+    .map = .{ .width = 4400, .height = 3000, .terrain = &.{} },
+    .units = &.{
+        .{ .id = 1, .owner = 1, .profile = .marine, .deployed = false, .models = &.{} },
+    },
 };
 
 test "R-055 an Activation Marker is set and cleared, each once" {
     var fixture: Fixture = undefined;
-    try fixture.init();
+    try fixture.init(marine_setup);
     defer fixture.arena.deinit();
-    var ctx = fixture.ctx();
+    var ctx = fixture.ctxOf(1, .stimpack);
     try ctx.markActivated(1);
     try ctx.markActivated(1);
     try std.testing.expect(ctx.reader.activatedThisPhase(1));
@@ -554,12 +549,12 @@ test "R-055 an Activation Marker is set and cleared, each once" {
 
 test "NON-LETHAL DAMAGE past the Shield ends SHIELDED, and HEAL does not restore it" {
     var fixture: Fixture = undefined;
-    try fixture.init();
+    try fixture.init(marine_setup);
     defer fixture.arena.deinit();
     fixture.state.public.units = &.{
         .{ .id = 1, .owner = 1, .profile = .zealot, .deployed = false, .models = &.{} },
     };
-    var ctx = fixture.ctx();
+    var ctx = fixture.ctxOf(1, .stimpack);
     const shield = ctx.reader.profile(1).shield.?;
     try ctx.addStatus(1, .shielded);
     try ctx.nonLethalDamage(1, shield);
@@ -577,9 +572,9 @@ test "NON-LETHAL DAMAGE past the Shield ends SHIELDED, and HEAL does not restore
 
 test "a locked First Player Marker cannot be claimed again" {
     var fixture: Fixture = undefined;
-    try fixture.init();
+    try fixture.init(marine_setup);
     defer fixture.arena.deinit();
-    var ctx = fixture.ctx();
+    var ctx = fixture.ctxOf(1, .stimpack);
     try ctx.claimFirstPlayer(1, true);
     try ctx.claimFirstPlayer(0, false);
     try std.testing.expectEqual(1, fixture.state.public.first_player);
@@ -588,9 +583,9 @@ test "a locked First Player Marker cannot be claimed again" {
 
 test "tokens are added up to the limit and removed once" {
     var fixture: Fixture = undefined;
-    try fixture.init();
+    try fixture.init(marine_setup);
     defer fixture.arena.deinit();
-    var ctx = fixture.ctx();
+    var ctx = fixture.ctxOf(1, .stimpack);
     const token: Token.New = .{
         .kind = .faction_indicator,
         .owner = 1,
@@ -633,9 +628,9 @@ test "every method of Ctx compiles" {
 
 test "effects are added, replaced by source and removed, each as an event" {
     var fixture: Fixture = undefined;
-    try fixture.init();
+    try fixture.init(marine_setup);
     defer fixture.arena.deinit();
-    var ctx = fixture.ctx();
+    var ctx = fixture.ctxOf(1, .stimpack);
     var buff: effect.Effect = .{
         .source = .stimpack,
         .kind = .{ .buff = .{ .characteristic = .speed, .amount = 2 } },
@@ -653,9 +648,9 @@ test "effects are added, replaced by source and removed, each as an event" {
 
 test "R-047 a Status grant replaced by another Effect of its source takes its Status" {
     var fixture: Fixture = undefined;
-    try fixture.init();
+    try fixture.init(marine_setup);
     defer fixture.arena.deinit();
-    var ctx = fixture.ctx();
+    var ctx = fixture.ctxOf(1, .stimpack);
     const grant: effect.Effect = .{ .source = .stimpack, .kind = .{ .status_grant = .hidden } };
     try ctx.addEffect(1, grant);
     try std.testing.expect(ctx.reader.hasStatus(1, .hidden));
@@ -672,9 +667,9 @@ test "R-047 a Status grant replaced by another Effect of its source takes its St
 
 test "BURROWED brings HIDDEN and takes it away again" {
     var fixture: Fixture = undefined;
-    try fixture.init();
+    try fixture.init(marine_setup);
     defer fixture.arena.deinit();
-    var ctx = fixture.ctx();
+    var ctx = fixture.ctxOf(1, .stimpack);
     try ctx.addStatus(1, .burrowed);
     try std.testing.expect(ctx.reader.hasStatus(1, .burrowed));
     try std.testing.expect(ctx.reader.hasStatus(1, .hidden));
@@ -687,9 +682,9 @@ test "BURROWED brings HIDDEN and takes it away again" {
 
 test "HIDDEN from elsewhere stays when a Unit that is not BURROWED loses BURROWED" {
     var fixture: Fixture = undefined;
-    try fixture.init();
+    try fixture.init(marine_setup);
     defer fixture.arena.deinit();
-    var ctx = fixture.ctx();
+    var ctx = fixture.ctxOf(1, .stimpack);
     try ctx.addStatus(1, .hidden);
     try ctx.removeStatus(1, .burrowed);
     try std.testing.expect(ctx.reader.hasStatus(1, .hidden));
@@ -698,9 +693,9 @@ test "HIDDEN from elsewhere stays when a Unit that is not BURROWED loses BURROWE
 
 test "an ability's dice are rolled by the player using it" {
     var fixture: Fixture = undefined;
-    try fixture.init();
+    try fixture.init(marine_setup);
     defer fixture.arena.deinit();
-    var ctx = fixture.ctx();
+    var ctx = fixture.ctxOf(1, .stimpack);
     fixture.state.forced_dice = &.{ 5, 2 };
     try std.testing.expectEqualSlices(Event.DieFace, &.{ 5, 2 }, try ctx.rollD6(2));
     const rolled = fixture.exec.events.items[0].dice_rolled;

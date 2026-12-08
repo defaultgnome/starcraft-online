@@ -24,7 +24,7 @@ const tokens = @import("abilities/tokens.zig");
 const Trigger = trigger_file.Trigger;
 const TriggerKind = trigger_file.TriggerKind;
 
-const ability_files = .{
+pub const ability_files = .{
     @import("abilities/common.zig"),
     @import("abilities/terran/t1.zig"),
     @import("abilities/terran/t2a.zig"),

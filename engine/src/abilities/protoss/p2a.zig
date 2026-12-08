@@ -191,7 +191,7 @@ fn psiLightningCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
 }
 
 fn psiLightningResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
-    for (ctx.exec.view().units) |unit| {
+    for (ctx.reader.view.units) |unit| {
         if (nearForceWall(&ctx.reader, use.player, unit.id)) try ctx.damage(unit.id, 1);
     }
 }

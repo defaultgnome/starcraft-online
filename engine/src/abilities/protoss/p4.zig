@@ -370,7 +370,7 @@ fn voidPrisonAnswer(reader: *const Reader, holder: abilities.Holder, question: *
 fn massRecallResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     const indicator = try setTokens(ctx, use, .faction_indicator, null);
     // Each event replaces the slice; the one walked stays as it was.
-    for (ctx.exec.view().units) |unit| {
+    for (ctx.reader.view.units) |unit| {
         if (unit.owner != use.player or !unit.onBattlefield()) continue;
         if (ctx.reader.profile(unit.id).faction != .protoss) continue;
         if (!ctx.reader.tokenWithin(unit.id, indicator, mass_recall_distance)) continue;

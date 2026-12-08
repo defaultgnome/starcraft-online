@@ -237,7 +237,7 @@ fn bombardResolved(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
     if (attack.unit != unit or !ctx.reader.weaponNamed(attack.weapon, .bile_bomb)) return;
     if (ctx.reader.findEffect(unit, .bombard) == null) return;
     // Each event replaces the slice; the one walked stays as it was.
-    for (ctx.exec.view().tokens) |token| {
+    for (ctx.reader.view.tokens) |token| {
         // Removing it leaves the Creep Tumor.
         if (token.kind == .bile_bomb and token.from_unit == unit) try ctx.removeToken(token.id);
     }
@@ -290,9 +290,9 @@ fn corrosiveBileBursts(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
     const potent = std.mem.findScalar(data.UpgradeId, maker.upgrades, .potent_bile) != null;
     const area: i32 = if (bloated != null) bile_area_bloated else bile_area;
     // Each event replaces the slice; the one walked stays as it was.
-    for (ctx.exec.view().tokens) |token| {
+    for (ctx.reader.view.tokens) |token| {
         if (token.kind != .corrosive_bile or token.from_unit != from) continue;
-        for (ctx.exec.view().units) |unit| {
+        for (ctx.reader.view.units) |unit| {
             if (!ctx.reader.tokenWithin(unit.id, token.id, area)) continue;
             const debuffed = potent and unit.owner != occasion.player;
             try ctx.hits(.{
@@ -488,7 +488,7 @@ fn poisonDue(_: *const Reader, occasion: abilities.Occasion) bool {
 fn poisonSpreads(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
     const marked = occasion.carrier.?;
     // Each event replaces the slice; the one walked stays as it was.
-    for (ctx.exec.view().units) |unit| {
+    for (ctx.reader.view.units) |unit| {
         if (unit.owner == occasion.player or !unit.onBattlefield()) continue;
         if (!ctx.reader.hasTag(unit.id, .biological)) continue;
         const board = ctx.reader.loadBoard();
