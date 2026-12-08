@@ -163,7 +163,11 @@ fn endTurn(exec: *Exec, unit: ids.UnitId, reached: Stage) Exec.Error!void {
 /// The caller's check asks `canBorrow`.
 pub fn borrow(exec: *Exec, unit: ids.UnitId, borrowed: Borrowed) Exec.Error!void {
     const view = exec.view();
-    assert(eligibility.canBorrow(view, unit));
+    const reader = exec.reader();
+    const may = eligibility.canBorrow(&reader, unit);
+    // Out of memory the Board is empty, so the answer is checked before it is trusted.
+    try exec.scratch.check();
+    assert(may);
     assert(resolution_file.borrowing(exec.state) == null);
     const found = view.findUnit(unit).?;
     var held = borrowed;
@@ -551,11 +555,11 @@ fn openHidden(exec: *Exec, mark: stack.Mark) Exec.Error!void {
 fn refusal(reader: *const Reader, unit: *const Unit, command: ActivationCommand) ?Rejection {
     const view = reader.view;
     if (unit.activated_in == view.phase) return .already_activated;
-    if (eligibility.forcedNext(view)) |forced| {
+    if (eligibility.forcedNext(reader)) |forced| {
         if (forced != unit.id) return .not_eligible_now;
     }
     if (!unit.deployed and view.phase != .movement) return .unit_in_reserves;
-    if (!eligibility.unitMayActivate(view, unit.id)) {
+    if (!eligibility.unitMayActivate(reader, unit.id)) {
         if (view.phase == .combat) return .unit_not_engaged;
         if (!unit.deployed and !unit.destroyed) return .not_enough_supply;
         return .not_eligible_now;
