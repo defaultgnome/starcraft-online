@@ -191,6 +191,7 @@ fn addWasm(b: *std.Build, optimize: std.builtin.OptimizeMode) *std.Build.Step.Co
             .root_source_file = b.path("engine/src/wasm.zig"),
             .target = wasm_target,
             .optimize = optimize,
+            .strip = optimize != .debug,
             .imports = &.{.{ .name = "engine", .module = modules.engine }},
         }),
     });
