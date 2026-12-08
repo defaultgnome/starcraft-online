@@ -37,6 +37,7 @@ describe("table view", () => {
     expect(tableOf(tables, 7)?.id).toBe(2);
     expect(tableOf(tables, 10)?.id).toBe(1);
     expect(tableOf(tables, 99)).toBeNull();
+    expect(tableOf(tables, null)).toBeNull();
   });
 
   it("searches table names without case", () => {

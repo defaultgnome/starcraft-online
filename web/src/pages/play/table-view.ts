@@ -40,7 +40,8 @@ export function parseWhole(text: string, [min, max]: readonly [number, number]):
   return Number.isInteger(value) && value >= min && value <= max ? value : null;
 }
 
-export function tableOf(tables: readonly Table[], user_id: number): Table | null {
+export function tableOf(tables: readonly Table[], user_id: number | null): Table | null {
+  if (user_id === null) return null;
   return tables.find((table) => table.seats.some((seat) => seat?.user.id === user_id)) ?? null;
 }
 

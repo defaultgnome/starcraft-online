@@ -30,7 +30,7 @@ const date_format = new Intl.DateTimeFormat("en", { dateStyle: "medium" });
 export default function History() {
   useTitle("History");
   const session = useSession();
-  const history = useHistory(() => session.user()?.id ?? 0);
+  const history = useHistory(() => session.user()?.id ?? null);
   return (
     <main class="mx-auto w-full max-w-[1320px] flex-1 p-4 md:p-8">
       <Panel head={<h1 class="h2 text-lg">History</h1>}>
