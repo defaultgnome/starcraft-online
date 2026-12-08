@@ -40,6 +40,23 @@ pub fn signedOut(app: *App, arena: Allocator, user_id: api.UserId) void {
     evict(app, arena, user_id);
 }
 
+/// A user's list was edited (`summary` null: deleted): a table that had it chosen changes.
+pub fn listChanged(
+    app: *App,
+    arena: Allocator,
+    user_id: api.UserId,
+    list_id: api.ListId,
+    summary: ?api.ListSummary,
+    fingerprint: u64,
+) void {
+    const lobby = &app.lobby;
+    const changed = lobby.listChanged(arena, user_id, list_id, summary, fingerprint) catch |err| {
+        log.warn("list {d} not updated at its table: {t}", .{ list_id, err });
+        return;
+    };
+    if (changed) |change| publish(app, arena, change);
+}
+
 fn evict(app: *App, arena: Allocator, user_id: api.UserId) void {
     const evicted = app.lobby.evict(arena, user_id) catch |err| {
         log.warn("user {d} not removed from their table: {t}", .{ user_id, err });

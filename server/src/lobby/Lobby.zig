@@ -32,6 +32,7 @@ pub const Error = error{
     WrongCode,
     ListMissing,
     NotReady,
+    ListMismatch,
     NameInvalid,
     MineralsInvalid,
     ClockInvalid,
@@ -43,7 +44,7 @@ pub const Change = slot.Change;
 /// A table whose game is being written; it is frozen until `finishStart` or `abortStart`.
 pub const Starting = struct {
     settings: api.TableSettings,
-    players: [2]struct { user_id: api.UserId, list_id: api.ListId },
+    players: [2]struct { user_id: api.UserId, list_id: api.ListId, fingerprint: u64 },
 };
 
 // ponytail: open tables live in memory and are lost on restart; persist them if playtesters
@@ -182,14 +183,18 @@ pub fn setSeat(
     table_id: api.TableId,
     user_id: api.UserId,
     list: ?api.ListSummary,
+    fingerprint: u64,
     ready: bool,
 ) !Change {
-    const chosen: ?slot.List = if (list) |summary| try .init(summary) else null;
+    const chosen: ?slot.List = if (list) |summary| try .init(summary, fingerprint) else null;
     lobby.lock();
     defer lobby.unlock();
     const table = try lobby.open(table_id);
     const index = table.seatOf(user_id) orelse return error.NotSeated;
     if (ready and chosen == null) return error.ListMissing;
+    if (chosen) |new| {
+        if (!fits(table.settings, new.scale, new.minerals)) return error.ListMismatch;
+    }
     const seat = &table.seats[index].?;
     const old_id: ?api.ListId = if (seat.list) |old| old.id else null;
     const new_id: ?api.ListId = if (chosen) |new| new.id else null;
@@ -199,6 +204,36 @@ pub fn setSeat(
     return before.after(arena, table);
 }
 
+/// A user's list was edited, or deleted (`summary` null). If it is the one chosen at their table
+/// the seat takes the new summary and loses `ready`; null when it is not chosen there.
+pub fn listChanged(
+    lobby: *Lobby,
+    arena: Allocator,
+    user_id: api.UserId,
+    list_id: api.ListId,
+    summary: ?api.ListSummary,
+    fingerprint: u64,
+) !?Change {
+    const chosen: ?slot.List = if (summary) |new| try .init(new, fingerprint) else null;
+    lobby.lock();
+    defer lobby.unlock();
+    const table = lobby.seatedAt(user_id) orelse return null;
+    // Also at a frozen table: `abortStart` then leaves the seat as the edit made it.
+    const seat = &table.seats[table.seatOf(user_id).?].?;
+    const old = seat.list orelse return null;
+    if (old.id != list_id) return null;
+    const before = table.before();
+    seat.list = chosen;
+    seat.ready = false;
+    return try before.after(arena, table);
+}
+
+/// A list may be played at a table when its scale is the table's and its Minerals are within
+/// the table's limit.
+pub fn fits(settings: api.TableSettings, scale: api.EngagementScale, minerals: u32) bool {
+    return scale == settings.scale and minerals <= settings.minerals_limit;
+}
+
 /// Host only, both seats ready. Freezes the table while the caller writes the game.
 pub fn beginStart(lobby: *Lobby, table_id: api.TableId, user_id: api.UserId) Error!Starting {
     lobby.lock();
@@ -206,10 +241,18 @@ pub fn beginStart(lobby: *Lobby, table_id: api.TableId, user_id: api.UserId) Err
     const table = try lobby.open(table_id);
     if (table.hostId() != user_id) return error.NotHost;
     if (table.status() != .ready) return error.NotReady;
+    for (table.seats) |seat| {
+        const list = seat.?.list.?;
+        if (!fits(table.settings, list.scale, list.minerals)) return error.ListMismatch;
+    }
     table.started = true;
     var starting: Starting = .{ .settings = table.settings, .players = undefined };
     for (&starting.players, table.seats) |*player, seat| {
-        player.* = .{ .user_id = seat.?.user.id, .list_id = seat.?.list.?.id };
+        player.* = .{
+            .user_id = seat.?.user.id,
+            .list_id = seat.?.list.?.id,
+            .fingerprint = seat.?.list.?.fingerprint,
+        };
     }
     return starting;
 }

@@ -62,6 +62,12 @@ pub fn findOwned(
     };
 }
 
+/// Identifies the list's content and edit time: it differs after any edit.
+pub fn fingerprint(arena: Allocator, list: api.ArmyList) !u64 {
+    const json = try std.json.Stringify.valueAlloc(arena, list, .{});
+    return std.hash.Wyhash.hash(0, json);
+}
+
 pub fn summary(list: api.ArmyList) api.ListSummary {
     return .{
         .id = list.id,
@@ -325,4 +331,23 @@ test "the list after the last allowed one is refused" {
         try std.testing.expect(list.id > 0);
     }
     try std.testing.expectError(error.TooManyLists, insert(&store, arena, mira, sample, 0, flat));
+}
+
+test "any edit changes the fingerprint, an unchanged list does not" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var store = try Store.open(std.testing.io, ":memory:");
+    defer store.close();
+    const mira = try users.insert(&store, .{ .username = "Mira" }, 0);
+    const made = try insert(&store, arena, mira, sample, 1, flat);
+    const frozen = try fingerprint(arena, (try findOwned(&store, arena, mira, made.id, flat)).?);
+    const same = try fingerprint(arena, (try findOwned(&store, arena, mira, made.id, flat)).?);
+    try std.testing.expectEqual(frozen, same);
+    // Same scale and Minerals, same second: only the name differs.
+    var renamed = sample;
+    renamed.name = "Sneaky";
+    _ = try update(&store, arena, mira, made.id, renamed, 1, flat);
+    const after = try fingerprint(arena, (try findOwned(&store, arena, mira, made.id, flat)).?);
+    try std.testing.expect(frozen != after);
 }

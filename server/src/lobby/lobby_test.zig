@@ -33,8 +33,8 @@ const Fixture = struct {
 
     fn ready(f: *Fixture, id: api.TableId, who: api.UserId, list_id: api.ListId) !void {
         const arena = f.arena.allocator();
-        _ = try f.lobby.setSeat(arena, id, who, summary(list_id), false);
-        _ = try f.lobby.setSeat(arena, id, who, summary(list_id), true);
+        _ = try f.lobby.setSeat(arena, id, who, summary(list_id), 0, false);
+        _ = try f.lobby.setSeat(arena, id, who, summary(list_id), 0, true);
     }
 
     fn table(f: *Fixture, id: api.TableId, viewer: api.UserId) !?api.Table {
@@ -87,9 +87,9 @@ test "changing the list or the settings takes back ready" {
     defer f.deinit();
     const arena = f.arena.allocator();
     const id = (try f.create(1, false)).table_id;
-    try expectError(error.ListMissing, f.lobby.setSeat(arena, id, 1, null, true));
+    try expectError(error.ListMissing, f.lobby.setSeat(arena, id, 1, null, 0, true));
     try f.ready(id, 1, 10);
-    const changed = try f.lobby.setSeat(arena, id, 1, summary(11), true);
+    const changed = try f.lobby.setSeat(arena, id, 1, summary(11), 0, true);
     try expect(!changed.table.?.seats[0].?.ready);
     try f.ready(id, 1, 11);
     const updated = try f.lobby.update(arena, id, 1, request(false));
@@ -110,7 +110,7 @@ test "the refusals" {
     try expectError(error.TableFull, f.join(id, 3, code));
     try expectError(error.NotHost, f.lobby.update(arena, id, 2, request(false)));
     try expectError(error.NotSeated, f.lobby.leave(arena, id, 3));
-    try expectError(error.NotSeated, f.lobby.setSeat(arena, id, 3, null, false));
+    try expectError(error.NotSeated, f.lobby.setSeat(arena, id, 3, null, 0, false));
     var bad = request(false);
     bad.name = "   ";
     try expectError(error.NameInvalid, f.lobby.update(arena, id, 1, bad));
@@ -202,4 +202,63 @@ test "an evicted player leaves their table, and an evicted host closes it" {
     try expectEqual(null, try f.lobby.evict(arena, 2));
     try expect((try f.lobby.evict(arena, 1)).?.table == null);
     try expectEqual(null, try f.table(id, 1));
+}
+
+test "editing or deleting a chosen list takes back ready and updates the seat" {
+    var f: Fixture = .init();
+    defer f.deinit();
+    const arena = f.arena.allocator();
+    const id = (try f.create(1, false)).table_id;
+    _ = try f.join(id, 2, null);
+    try f.ready(id, 1, 10);
+    try f.ready(id, 2, 20);
+    // A list not chosen at the table changes nothing.
+    try expectEqual(null, try f.lobby.listChanged(arena, 1, 99, null, 0));
+    var edited = summary(10);
+    edited.name = "Rush two";
+    const change = (try f.lobby.listChanged(arena, 1, 10, edited, 1)).?;
+    try expectEqual(id, change.table_id);
+    const seats = change.table.?.seats;
+    try expect(!seats[0].?.ready);
+    try expect(seats[1].?.ready);
+    try expect(std.mem.eql(u8, "Rush two", seats[0].?.list.?.name));
+    try expectError(error.NotReady, f.lobby.beginStart(id, 1));
+    const deleted = (try f.lobby.listChanged(arena, 2, 20, null, 0)).?;
+    try expectEqual(null, deleted.table.?.seats[1].?.list);
+    try expect(!deleted.table.?.seats[1].?.ready);
+}
+
+test "a list that does not fit the table is refused" {
+    var f: Fixture = .init();
+    defer f.deinit();
+    const arena = f.arena.allocator();
+    const id = (try f.create(1, false)).table_id;
+    var big = summary(10);
+    big.minerals = 1001;
+    try expectError(error.ListMismatch, f.lobby.setSeat(arena, id, 1, big, 0, true));
+    var other = summary(10);
+    other.scale = .standard;
+    try expectError(error.ListMismatch, f.lobby.setSeat(arena, id, 1, other, 0, false));
+    _ = try f.lobby.setSeat(arena, id, 1, summary(10), 0, true);
+}
+
+test "an edit at a frozen table is kept, so an abort leaves the seat unready" {
+    var f: Fixture = .init();
+    defer f.deinit();
+    const arena = f.arena.allocator();
+    const id = (try f.create(1, false)).table_id;
+    _ = try f.join(id, 2, null);
+    try f.ready(id, 1, 10);
+    try f.ready(id, 2, 20);
+    const starting = try f.lobby.beginStart(id, 1);
+    try expectEqual(@as(u64, 0), starting.players[0].fingerprint);
+    // Same scale, within the limit: only the fingerprint tells it from the frozen list.
+    var edited = summary(10);
+    edited.name = "Sneaky";
+    _ = (try f.lobby.listChanged(arena, 1, 10, edited, 7)).?;
+    f.lobby.abortStart(id);
+    const table = (try f.table(id, 1)).?;
+    try expect(!table.seats[0].?.ready);
+    try expect(std.mem.eql(u8, "Sneaky", table.seats[0].?.list.?.name));
+    try expectError(error.NotReady, f.lobby.beginStart(id, 1));
 }
