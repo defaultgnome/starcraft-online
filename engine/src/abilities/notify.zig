@@ -140,7 +140,15 @@ pub fn runOn(
         .lookup = lookup,
         .depth = nesting.depth,
     };
-    try on(&ctx, occasion);
+    on(&ctx, occasion) catch |err| switch (err) {
+        // Nothing waits on an `on` to refuse: the command that triggered it stands.
+        error.Refused => return log.warn("{t} on {t} refused: {t}", .{
+            occasion.ability,
+            @as(TriggerKind, occasion.trigger),
+            ctx.rejected.?,
+        }),
+        else => |rest| return rest,
+    };
     // No compile-time check sees `choose`: an `on` that asked must be able to hear back.
     const resolving = exec.state.resolving;
     if (resolving.len > 0 and resolving[resolving.len - 1].kind == .ability) {
@@ -148,12 +156,6 @@ pub fn runOn(
             assert(written.resume_ != null or written.resume_input != null);
         }
     }
-    // Nothing waits on an `on` to refuse: the command that triggered it stands.
-    if (ctx.rejected) |why| log.warn("{t} on {t} refused: {t}", .{
-        occasion.ability,
-        @as(TriggerKind, occasion.trigger),
-        why,
-    });
 }
 
 /// The engine's own abilities, else in tests `test_lookup`.

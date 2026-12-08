@@ -27,7 +27,7 @@ fn heard() []const Heard {
     return heard_buffer[0..heard_count];
 }
 
-fn record(_: *engine.Ctx, occasion: abilities.Occasion) engine.Exec.Error!void {
+fn record(_: *engine.Ctx, occasion: abilities.Occasion) engine.Ctx.Error!void {
     heard_buffer[heard_count] = .{
         .ability = occasion.ability,
         .owner = occasion.owner,
@@ -135,7 +135,7 @@ test "a card passive hears a successful Charge" {
 // Regeneration: "When this Unit becomes Activated, if it has the Burrowed Status, resolve the
 // HEAL (2) effect."
 
-fn regenerate(ctx: *engine.Ctx, occasion: abilities.Occasion) engine.Exec.Error!void {
+fn regenerate(ctx: *engine.Ctx, occasion: abilities.Occasion) engine.Ctx.Error!void {
     const unit = occasion.owner.unit;
     if (occasion.trigger.activation_started.unit != unit) return;
     if (!ctx.reader.hasStatus(unit, .burrowed)) return;
@@ -166,7 +166,7 @@ test "a Regeneration-style passive heals its Unit as it is Activated" {
 // Feedback-style: an Effect a High Templar leaves on an enemy deals NON-LETHAL DAMAGE (1)
 // whenever the carrier resolves an ability, except one a card grants (R-119).
 
-fn feedBack(ctx: *engine.Ctx, occasion: abilities.Occasion) engine.Exec.Error!void {
+fn feedBack(ctx: *engine.Ctx, occasion: abilities.Occasion) engine.Ctx.Error!void {
     const resolved = occasion.trigger.ability_resolved;
     if (resolved.from_card or resolved.unit != occasion.carrier) return;
     try ctx.nonLethalDamage(occasion.carrier.?, 1);
@@ -176,7 +176,7 @@ fn allow(_: *const engine.Reader, _: abilities.Use) ?engine.Rejection {
     return null;
 }
 
-fn nothing(_: *engine.Ctx, _: abilities.Use) engine.Exec.Error!void {}
+fn nothing(_: *engine.Ctx, _: abilities.Use) engine.Ctx.Error!void {}
 
 fn feedingBack(id: data.AbilityId) abilities.Ability {
     return switch (id) {
@@ -229,12 +229,12 @@ test "an Effect's source hears its carrier resolve an ability, not a card's" {
 
 // An `on` that asks: Regeneration heals by the option picked.
 
-fn askHowMuch(ctx: *engine.Ctx, occasion: abilities.Occasion) engine.Exec.Error!void {
+fn askHowMuch(ctx: *engine.Ctx, occasion: abilities.Occasion) engine.Ctx.Error!void {
     try ctx.choose(.{ .player = occasion.player, .option_count = 3, .default = 0 });
 }
 
 /// Heals only if the Trigger came back with the answer.
-fn healPicked(ctx: *engine.Ctx, waiting: engine.Ctx.Waiting, option: u8) engine.Exec.Error!void {
+fn healPicked(ctx: *engine.Ctx, waiting: engine.Ctx.Waiting, option: u8) engine.Ctx.Error!void {
     if (waiting.trigger.? != .activation_started) return;
     try ctx.heal(waiting.owner.unit, option);
 }
@@ -319,7 +319,7 @@ test "a Status grant that ends with the Phase takes its Status, one to the Round
 
 var answered: ?engine.Command.AbilityInput = null;
 
-fn askTargets(ctx: *engine.Ctx, use: abilities.Use) engine.Exec.Error!void {
+fn askTargets(ctx: *engine.Ctx, use: abilities.Use) engine.Ctx.Error!void {
     try ctx.askInput(.{ .player = use.player, .kind = .targets });
 }
 
@@ -327,7 +327,7 @@ fn rememberAnswer(
     _: *engine.Ctx,
     _: engine.Ctx.Waiting,
     answer: engine.Command.AbilityInput,
-) engine.Exec.Error!void {
+) engine.Ctx.Error!void {
     answered = answer;
 }
 
@@ -386,11 +386,11 @@ test "an ability_input is answered with targets, and declined when it times out"
 
 // Feedback-style, with an ability that asks a Choice before it is over.
 
-fn stimAndAsk(ctx: *engine.Ctx, use: abilities.Use) engine.Exec.Error!void {
+fn stimAndAsk(ctx: *engine.Ctx, use: abilities.Use) engine.Ctx.Error!void {
     try ctx.choose(.{ .player = use.player, .option_count = 2, .default = 0 });
 }
 
-fn stimAnswered(_: *engine.Ctx, _: engine.Ctx.Waiting, _: u8) engine.Exec.Error!void {}
+fn stimAnswered(_: *engine.Ctx, _: engine.Ctx.Waiting, _: u8) engine.Ctx.Error!void {}
 
 fn feedingBackLate(id: data.AbilityId) abilities.Ability {
     return switch (id) {
@@ -438,7 +438,7 @@ test "an ability resolves once its Choice is answered, not before" {
 
 /// Asks a Choice, then opens a Reaction Window above it, as an ability that deals Damage after
 /// asking would.
-fn stimAskAndOpen(ctx: *engine.Ctx, use: abilities.Use) engine.Exec.Error!void {
+fn stimAskAndOpen(ctx: *engine.Ctx, use: abilities.Use) engine.Ctx.Error!void {
     try ctx.choose(.{ .player = use.player, .option_count = 2, .default = 0 });
     try ctx.exec.pushResolution(.{ .scoring = .{} });
     try ctx.exec.pushDecision(.{ .reaction_window = .{ .player = 0, .trigger = .unspecified } });
@@ -494,7 +494,7 @@ test "an ability whose Choice waits beneath a Reaction Window resolves once, whe
 }
 
 /// Gives its own Unit a DEBUFF, which a passive elsewhere answers with a Choice.
-fn stimAndDebuff(ctx: *engine.Ctx, use: abilities.Use) engine.Exec.Error!void {
+fn stimAndDebuff(ctx: *engine.Ctx, use: abilities.Use) engine.Ctx.Error!void {
     try ctx.addEffect(use.acting_unit.?, .{
         .source = .stimpack,
         .kind = .{ .debuff = .{ .characteristic = .speed, .amount = 1 } },
@@ -553,7 +553,7 @@ test "an ability resolves though a passive it set off is still asking" {
 
 var resolved_count: u8 = 0;
 
-fn countResolved(_: *engine.Ctx, occasion: abilities.Occasion) engine.Exec.Error!void {
+fn countResolved(_: *engine.Ctx, occasion: abilities.Occasion) engine.Ctx.Error!void {
     if (occasion.trigger.action_resolved.unit != occasion.owner.unit) return;
     resolved_count += 1;
 }
@@ -605,7 +605,7 @@ test "a Ranged Attack of several Batches resolves once, after its last" {
 
 var debuffs_heard: u8 = 0;
 
-fn debuffAgain(ctx: *engine.Ctx, occasion: abilities.Occasion) engine.Exec.Error!void {
+fn debuffAgain(ctx: *engine.Ctx, occasion: abilities.Occasion) engine.Ctx.Error!void {
     debuffs_heard += 1;
     const unit = occasion.trigger.debuff_received.unit;
     try ctx.addEffect(unit, .{
@@ -642,7 +642,7 @@ test "Triggers fired from inside `on` code stop at the depth limit" {
 var attack_heard: [16]engine.TriggerKind = undefined;
 var attack_heard_count: usize = 0;
 
-fn recordKind(_: *engine.Ctx, occasion: abilities.Occasion) engine.Exec.Error!void {
+fn recordKind(_: *engine.Ctx, occasion: abilities.Occasion) engine.Ctx.Error!void {
     if (attack_heard_count == attack_heard.len) return;
     attack_heard[attack_heard_count] = occasion.trigger;
     attack_heard_count += 1;

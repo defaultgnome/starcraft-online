@@ -679,9 +679,9 @@ pub fn extraMove(
     unit: ids.UnitId,
     path: LeaderPath,
     distance_max: i32,
-) Exec.Error!void {
+) Ctx.Error!void {
     try startAction(ctx.lookup, ctx.exec, unit, .move);
-    if (try ctx.performMove(unit, path, distance_max) != null) return;
+    try ctx.performMove(unit, path, distance_max);
     try resolveAction(ctx.lookup, ctx.exec, unit, .move);
 }
 

@@ -17,7 +17,6 @@ const targeting = @import("../../attack/targeting.zig");
 const tokens = @import("../tokens.zig");
 const Ability = abilities.Ability;
 const Ctx = @import("../ctx.zig").Ctx;
-const Exec = @import("../../exec.zig").Exec;
 const Question = characteristics.Question;
 const Reader = @import("../reader.zig").Reader;
 const Rejection = @import("../../rejection.zig").Rejection;
@@ -172,7 +171,7 @@ fn oneTokenRefusal(
     return tokens.placeable(reader, circle, rule);
 }
 
-fn setToken(ctx: *Ctx, use: abilities.Use, token: Token) Exec.Error!void {
+fn setToken(ctx: *Ctx, use: abilities.Use, token: Token) Ctx.Error!void {
     var set = token;
     set.id = tokens.nextId(ctx.exec.view());
     set.owner = use.player;
@@ -197,7 +196,7 @@ fn bombardCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     });
 }
 
-fn bombardResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn bombardResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     var token = tokenAt(use, 0, .bile_bomb);
     token.displacement = true;
     try setToken(ctx, use, token);
@@ -235,7 +234,7 @@ fn bombardAnswer(reader: *const Reader, holder: abilities.Holder, question: *Que
 }
 
 /// The attack that used the token is over: a Creep Tumor takes its place.
-fn bombardResolved(ctx: *Ctx, occasion: abilities.Occasion) Exec.Error!void {
+fn bombardResolved(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
     if (occasion.effect != null) return;
     const attack = occasion.trigger.attack_resolved;
     const unit = occasion.owner.unit;
@@ -274,7 +273,7 @@ fn corrosiveBileCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     return null;
 }
 
-fn corrosiveBileResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn corrosiveBileResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     for (0..use.targets.len) |index| {
         var token = tokenAt(use, index, .corrosive_bile);
         token.survives_destruction = true;
@@ -288,7 +287,7 @@ fn corrosiveBileDue(_: *const Reader, occasion: abilities.Occasion) bool {
 
 /// HITS for each of this Unit's tokens each Unit is within reach of, friend or foe; then the
 /// tokens go.
-fn corrosiveBileBursts(ctx: *Ctx, occasion: abilities.Occasion) Exec.Error!void {
+fn corrosiveBileBursts(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
     const from = occasion.owner.unit;
     const maker = ctx.reader.unit(from);
     const bloated = std.mem.findScalar(data.UpgradeId, maker.upgrades, .bloated_bile_ducts);
@@ -320,7 +319,7 @@ fn gestateCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     });
 }
 
-fn gestateResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn gestateResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     var token = tokenAt(use, 0, .dark_swarm);
     token.displacement = true;
     try setToken(ctx, use, token);
@@ -342,7 +341,7 @@ fn darkSwarmEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
     return false;
 }
 
-fn darkSwarmResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn darkSwarmResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     const target = use.trigger.?.attack_declared.target;
     const small = characteristics.size(&ctx.reader, target) == 1;
     try ctx.attackModifiers(.{ .evade_granted = true, .evade_modifier = @intFromBool(small) });
@@ -355,7 +354,7 @@ fn deepTunnelCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     });
 }
 
-fn deepTunnelResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn deepTunnelResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     var token = tokenAt(use, 0, .ravager_burrow);
     token.displacement = true;
     try setToken(ctx, use, token);
@@ -375,7 +374,7 @@ fn deepTunnelDue(reader: *const Reader, occasion: abilities.Occasion) bool {
     };
 }
 
-fn deepTunnelAsk(ctx: *Ctx, occasion: abilities.Occasion) Exec.Error!void {
+fn deepTunnelAsk(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
     try ctx.askInput(.{ .player = occasion.player, .kind = .generic });
 }
 
@@ -383,27 +382,24 @@ fn deepTunnelEmerge(
     ctx: *Ctx,
     waiting: Ctx.Waiting,
     answer: command.Command.AbilityInput,
-) Exec.Error!void {
+) Ctx.Error!void {
     // Nothing reads targets, or a path beside declining.
-    if (answer.targets.len != 0) {
-        ctx.rejected = .target_illegal;
-        return;
-    }
+    if (answer.targets.len != 0) return ctx.refuse(.target_illegal);
     if (answer.decline) {
-        if (answer.path != null) ctx.rejected = .end_illegal;
+        if (answer.path != null) return ctx.refuse(.end_illegal);
         return;
     }
     const unit = waiting.owner.unit;
     const token = burrowOf(&ctx.reader, unit) orelse return;
-    // R-145. A refusal is left in `ctx.rejected` for the command.
-    _ = try ctx.setAtTokenAs(unit, token, answer.path);
+    // R-145.
+    try ctx.setAtTokenAs(unit, token, answer.path);
 }
 
 fn oversightCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     return oneTokenRefusal(reader, use, .faction_indicator, .{});
 }
 
-fn oversightResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn oversightResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     var token = tokenAt(use, 0, .faction_indicator);
     // The card's token: no Unit takes it with it.
     token.from_unit = null;
@@ -427,9 +423,8 @@ fn leapingStrikeCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     return aim.unengaged(reader, use);
 }
 
-fn leapingStrikeResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
-    // A refusal is left in `ctx.rejected` for the command.
-    _ = try ctx.place(use.acting_unit.?, use.path.?, leaping_strike_distance, .{});
+fn leapingStrikeResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
+    try ctx.place(use.acting_unit.?, use.path.?, leaping_strike_distance, .{});
 }
 
 fn isRangedWeapon(reader: *const Reader, attacker: ids.UnitId, name: []const u8) bool {
@@ -453,7 +448,7 @@ fn lungeEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
 }
 
 /// R-123: a Move of its full Speed Directly Towards the attacker.
-fn lungeResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn lungeResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     const unit = use.owner.unit;
     const speed = characteristics.speed(&ctx.reader, unit) orelse return;
     try ctx.moveDirectly(.{
@@ -474,14 +469,14 @@ fn tunnelNetworkCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     return aim.unengaged(reader, use);
 }
 
-fn tunnelNetworkResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn tunnelNetworkResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try ctx.consumeAction();
     try ctx.returnToReserves(use.acting_unit.?);
 }
 
 // Poison and RESPAWN.
 
-fn poisonResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn poisonResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try ctx.addEffect(use.acting_unit.?, .{
         .source = .poisonous_essence,
         .from_unit = use.acting_unit,
@@ -494,7 +489,7 @@ fn poisonDue(_: *const Reader, occasion: abilities.Occasion) bool {
     return occasion.effect != null and occasion.trigger.phase_ending.phase == .assault;
 }
 
-fn poisonSpreads(ctx: *Ctx, occasion: abilities.Occasion) Exec.Error!void {
+fn poisonSpreads(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
     const marked = occasion.carrier.?;
     // Each event replaces the slice; the one walked stays as it was.
     for (ctx.exec.view().units) |unit| {
@@ -520,7 +515,7 @@ fn spawnLarvaCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     return if (missingModels(reader, unit)) null else .not_eligible_now;
 }
 
-fn spawnLarvaResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn spawnLarvaResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try ctx.respawn(use.acting_unit.?, larva_models);
 }
 
@@ -529,7 +524,7 @@ fn reconstitutionCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     return if (missingModels(reader, use.acting_unit.?)) null else .not_eligible_now;
 }
 
-fn reconstitutionResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn reconstitutionResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     const unit = use.acting_unit.?;
     const count: u8 = if (ctx.reader.onCreep(unit))
         reconstitution_models_on_creep

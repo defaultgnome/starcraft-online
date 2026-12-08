@@ -259,8 +259,8 @@ test "an action_resolved listener may ask as a failed Charge ends the Activation
 /// Whether `refuseLate` refuses, after its use is paid for and recorded.
 var refusing = false;
 
-fn refuseLate(ctx: *Ctx, _: abilities.Use) Exec.Error!void {
-    if (refusing) ctx.rejected = .path_blocked;
+fn refuseLate(ctx: *Ctx, _: abilities.Use) Ctx.Error!void {
+    if (refusing) return ctx.refuse(.path_blocked);
 }
 
 fn allow(_: *const @import("../abilities/reader.zig").Reader, _: abilities.Use) ?Rejection {

@@ -9,7 +9,6 @@ const ids = @import("../../ids.zig");
 const Ability = abilities.Ability;
 const CardIndex = @import("../../player.zig").CardIndex;
 const Ctx = @import("../ctx.zig").Ctx;
-const Exec = @import("../../exec.zig").Exec;
 const Question = @import("../../rules/characteristics.zig").Question;
 const reader_file = @import("../reader.zig");
 const Reader = reader_file.Reader;
@@ -89,7 +88,7 @@ pub const veil_of_shadows: Ability = .{
 };
 
 /// HIDDEN until the Unit performs another action (R-100).
-fn shadowsResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn shadowsResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try ctx.addEffect(use.acting_unit.?, .{
         .source = use.ability,
         .kind = .{ .status_grant = .hidden },
@@ -134,7 +133,7 @@ fn stoodWithin(reader: *const Reader, templar: ids.UnitId, stood: []const geomet
 }
 
 /// R-122: the player picks among the cards when there is more than one.
-fn khalaResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn khalaResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     var count: u8 = 0;
     while (readiable(&ctx.reader, use.player, count) != null) count += 1;
     assert(count > 0);
@@ -142,14 +141,13 @@ fn khalaResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
     try ctx.choose(.{ .player = use.player, .option_count = count, .default = 0 });
 }
 
-fn khalaResume(ctx: *Ctx, waiting: Ctx.Waiting, option: u8) Exec.Error!void {
+fn khalaResume(ctx: *Ctx, waiting: Ctx.Waiting, option: u8) Ctx.Error!void {
     try readyNth(ctx, waiting.player, option);
 }
 
-fn readyNth(ctx: *Ctx, player: ids.PlayerId, nth: u8) Exec.Error!void {
+fn readyNth(ctx: *Ctx, player: ids.PlayerId, nth: u8) Ctx.Error!void {
     const card = readiable(&ctx.reader, player, nth).?;
-    const refused = try ctx.readyCard(player, card, .non_unique);
-    assert(refused == null);
+    try ctx.readyCard(player, card, .non_unique);
 }
 
 /// The `nth` of the player's Exhausted non-Unique Tactical Cards, in card order.
@@ -169,7 +167,7 @@ fn darknessCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     return if (reader.hasTag(use.acting_unit.?, .biological)) null else .target_illegal;
 }
 
-fn darknessResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn darknessResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try ctx.addEffect(use.acting_unit.?, .{
         .source = .darkness_descends,
         .kind = .{ .status_grant = .hidden },
@@ -186,7 +184,7 @@ fn feedbackCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     return reader.targetRefusal(use.owner, enemy, feedback_distance, .{});
 }
 
-fn feedbackResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn feedbackResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try ctx.addEffect(use.targets[0].unit, .{
         .source = .feedback,
         .from_unit = use.acting_unit,
@@ -195,7 +193,7 @@ fn feedbackResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
 }
 
 /// Heard for the Effect on its carrier; a Unit that only prints Feedback has none. R-119.
-fn feedbackOn(ctx: *Ctx, occasion: abilities.Occasion) Exec.Error!void {
+fn feedbackOn(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
     const carrier = occasion.carrier orelse return;
     const resolved = occasion.trigger.ability_resolved;
     if (resolved.from_card or resolved.unit != carrier) return;
@@ -210,7 +208,7 @@ fn khalasGiftCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     });
 }
 
-fn khalasGiftResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn khalasGiftResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try ctx.addEffect(use.targets[0].unit, .{
         .source = .khalas_gift,
         .from_unit = use.acting_unit,
@@ -225,7 +223,7 @@ fn khalasGiftAnswer(_: *const Reader, holder: abilities.Holder, question: *Quest
     question.ability_cost.spend(.{ .source = .khalas_gift, .lasts = null });
 }
 
-fn oneWithTheShadowsOn(ctx: *Ctx, occasion: abilities.Occasion) Exec.Error!void {
+fn oneWithTheShadowsOn(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
     const zeratul = switch (occasion.owner) {
         .unit => |id| id,
         .card => return,
@@ -246,10 +244,9 @@ fn ourDutyCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     return null;
 }
 
-fn ourDutyResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn ourDutyResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     for (use.targets) |target| {
-        const refused = try ctx.readyCard(use.player, target.card, .any);
-        assert(refused == null);
+        try ctx.readyCard(use.player, target.card, .any);
     }
 }
 
@@ -275,6 +272,6 @@ fn placed(trigger: Trigger) ids.UnitId {
     return trigger.place_resolved.unit;
 }
 
-fn veilResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn veilResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try ctx.heal(use.trigger.?.place_resolved.unit, 2);
 }

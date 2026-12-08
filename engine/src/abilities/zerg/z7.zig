@@ -9,7 +9,6 @@ const lists = @import("../../lists.zig");
 const supply = @import("../../rules/supply.zig");
 const Ability = abilities.Ability;
 const Ctx = @import("../ctx.zig").Ctx;
-const Exec = @import("../../exec.zig").Exec;
 const Reader = @import("../reader.zig").Reader;
 const Rejection = @import("../../rejection.zig").Rejection;
 
@@ -49,9 +48,8 @@ fn morphCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     return if (removedModel(use) == null) .target_illegal else null;
 }
 
-fn morphResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
-    // A refusal drops the whole command (`Ctx.rejected`).
-    _ = try ctx.morph(.{
+fn morphResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
+    try ctx.morph(.{
         .unit = use.acting_unit.?,
         .profile = data.UnitProfileId.ravager,
         .removed = &.{removedModel(use).?},

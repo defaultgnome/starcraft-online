@@ -40,6 +40,10 @@ const Token = token_file.Token;
 const Trigger = @import("../trigger.zig").Trigger;
 
 pub const Ctx = struct {
+    /// What ability code can fail with: the game's own errors, and `Refused` once `refuse` has
+    /// said why the command cannot be (`rejected`). A refused command is dropped whole.
+    pub const Error = Exec.Error || error{Refused};
+
     exec: *Exec,
     reader: Reader,
     /// Whose ability is running, and which.
@@ -51,8 +55,8 @@ pub const Ctx = struct {
     /// The Resolution stack's length when the ability started running, kept across its
     /// Choices. Its HITS wait above whatever was there already (`hits.zig`).
     resolving_floor: usize,
-    /// Why a Move the ability made was refused: whoever ran the ability returns it for the
-    /// command.
+    /// Why the ability was refused; written only by `refuse`. Whoever ran the ability
+    /// (`use.run`) returns it as the command's answer.
     rejected: ?Rejection = null,
     /// Where the running code came from, for the Triggers it fires.
     lookup: *const abilities.Lookup = &abilities.ability,
@@ -60,6 +64,12 @@ pub const Ctx = struct {
     depth: u8 = 0,
     /// The `ability_resolved` Trigger due once the use is over; null for an `on`.
     resolved: ?Trigger.Ability = null,
+
+    /// Refuses the command: the ability stops at the first refusal.
+    pub fn refuse(ctx: *Ctx, why: Rejection) error{Refused} {
+        ctx.rejected = why;
+        return error.Refused;
+    }
 
     pub const Choice = struct {
         player: ids.PlayerId,
@@ -252,7 +262,7 @@ pub const Ctx = struct {
         unit: ids.UnitId,
         path: command.LeaderPath,
         distance_max: i32,
-    ) Exec.Error!?Rejection {
+    ) Error!void {
         const refused = try movement.moveWithin(ctx.exec, unit, .{
             .unit = unit,
             .leader = path.leader,
@@ -260,8 +270,7 @@ pub const Ctx = struct {
             .waypoints = path.waypoints,
             .followers = path.followers,
         }, @intCast(@max(distance_max, 0)));
-        if (refused) |why| ctx.rejected = why;
-        return refused;
+        if (refused) |why| return ctx.refuse(why);
     }
 
     /// What `resume_` and `resume_input` get back.
@@ -287,7 +296,7 @@ pub const Ctx = struct {
         return attack_hooks.attackModifiers(ctx, modifiers);
     }
 
-    pub fn redirectAttack(ctx: *Ctx, unit: ids.UnitId) Exec.Error!?Rejection {
+    pub fn redirectAttack(ctx: *Ctx, unit: ids.UnitId) Error!void {
         return attack_hooks.redirectAttack(ctx, unit);
     }
 
@@ -306,16 +315,15 @@ pub const Ctx = struct {
         return attack_hooks.nonLethalDamageFrom(ctx, source, unit, amount);
     }
 
-    pub fn declareCharge(ctx: *Ctx, charge: Charge) Exec.Error!?Rejection {
+    pub fn declareCharge(ctx: *Ctx, charge: Charge) Error!void {
         return impact_file.declareCharge(ctx, charge);
     }
 
     /// Rolls `count` more dice into the Charge Roll a `charge_rolled` Reaction answers; the
     /// highest counts (R-103).
-    pub fn addChargeDice(ctx: *Ctx, count: u8) Exec.Error!?Rejection {
+    pub fn addChargeDice(ctx: *Ctx, count: u8) Error!void {
         const refused = try charge_file.addDice(ctx.exec, ctx.player, count);
-        if (refused) |why| ctx.rejected = why;
-        return refused;
+        if (refused) |why| return ctx.refuse(why);
     }
 
     pub fn moveDirectly(ctx: *Ctx, move: DirectMove) Exec.Error!void {
@@ -333,11 +341,11 @@ pub const Ctx = struct {
         path: command.LeaderPath,
         distance: i32,
         rule: PlaceRule,
-    ) Exec.Error!?Rejection {
+    ) Error!void {
         return place_file.place(ctx, unit, path, distance, rule);
     }
 
-    pub fn setAtToken(ctx: *Ctx, unit: ids.UnitId, token: u16) Exec.Error!?Rejection {
+    pub fn setAtToken(ctx: *Ctx, unit: ids.UnitId, token: u16) Error!void {
         return place_file.setAtToken(ctx, unit, token);
     }
 
@@ -347,7 +355,7 @@ pub const Ctx = struct {
         unit: ids.UnitId,
         token: u16,
         named: ?command.LeaderPath,
-    ) Exec.Error!?Rejection {
+    ) Error!void {
         return place_file.setAtTokenAs(ctx, unit, token, named);
     }
 
@@ -364,7 +372,7 @@ pub const Ctx = struct {
         profile: data.UnitProfileId,
         parent: ids.UnitId,
         at: command.LeaderPath,
-    ) Exec.Error!?Rejection {
+    ) Error!void {
         return summon_file.summon(ctx, profile, parent, at);
     }
 
@@ -373,11 +381,11 @@ pub const Ctx = struct {
         profile: data.UnitProfileId,
         at: command.LeaderPath,
         rule: SetRule,
-    ) Exec.Error!?Rejection {
+    ) Error!void {
         return summon_file.setUnit(ctx, profile, at, rule);
     }
 
-    pub fn morph(ctx: *Ctx, morphed: Morph) Exec.Error!?Rejection {
+    pub fn morph(ctx: *Ctx, morphed: Morph) Error!void {
         return morph_file.morph(ctx, morphed);
     }
 
@@ -394,7 +402,7 @@ pub const Ctx = struct {
         player: ids.PlayerId,
         card: CardIndex,
         which: cards_file.Which,
-    ) Exec.Error!?Rejection {
+    ) Error!void {
         return cards_file.readyCard(ctx, player, card, which);
     }
 

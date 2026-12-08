@@ -4,7 +4,6 @@ const aim = @import("../aim.zig");
 const data = @import("data");
 const Ability = abilities.Ability;
 const Ctx = @import("../ctx.zig").Ctx;
-const Exec = @import("../../exec.zig").Exec;
 const Question = @import("../../rules/characteristics.zig").Question;
 const Reader = @import("../reader.zig").Reader;
 const Rejection = @import("../../rejection.zig").Rejection;
@@ -60,7 +59,7 @@ pub const vehicle_plating: Ability = .{
     .resolve = toughResolve,
 };
 
-fn combatShieldResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn combatShieldResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try ctx.addEffect(use.acting_unit.?, .{
         .source = .combat_shield,
         .from_unit = use.acting_unit,
@@ -101,11 +100,11 @@ fn friendWithTag(reader: *const Reader, occasion: abilities.Occasion, tag: data.
     return reader.hasTag(defender, tag);
 }
 
-fn toughResolve(ctx: *Ctx, _: abilities.Use) Exec.Error!void {
+fn toughResolve(ctx: *Ctx, _: abilities.Use) Ctx.Error!void {
     try ctx.attackModifiers(.{ .tough = 1 });
 }
 
-fn crystallineAlloyResolve(ctx: *Ctx, _: abilities.Use) Exec.Error!void {
+fn crystallineAlloyResolve(ctx: *Ctx, _: abilities.Use) Ctx.Error!void {
     try ctx.attackModifiers(.{ .dodge = 2 });
 }
 
@@ -115,7 +114,7 @@ fn headShotEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
     return reader.hasStatus(attack.unit, .stationary) and !reader.engaged(attack.unit);
 }
 
-fn headShotResolve(ctx: *Ctx, _: abilities.Use) Exec.Error!void {
+fn headShotResolve(ctx: *Ctx, _: abilities.Use) Ctx.Error!void {
     try ctx.attackModifiers(.{
         .damage_fixed = 3,
         .keywords = &.{.{ .concentrated_fire = 1 }},
@@ -139,7 +138,7 @@ fn shapedBlastAnswer(_: *const Reader, holder: abilities.Holder, question: *Ques
     question.targeting_grant.pinpoint = true;
 }
 
-fn shapedBlastResolve(ctx: *Ctx, _: abilities.Use) Exec.Error!void {
+fn shapedBlastResolve(ctx: *Ctx, _: abilities.Use) Ctx.Error!void {
     try ctx.attackModifiers(.{ .keywords = &.{ .pinpoint, .{ .locked_in = 4 } } });
 }
 
@@ -149,7 +148,7 @@ fn smartShellsAnswer(_: *const Reader, holder: abilities.Holder, question: *Ques
     question.targeting_grant.long_range_inches = smart_shells_long_range_inches;
 }
 
-fn smartShellsResolve(ctx: *Ctx, _: abilities.Use) Exec.Error!void {
+fn smartShellsResolve(ctx: *Ctx, _: abilities.Use) Ctx.Error!void {
     try ctx.attackModifiers(.{ .keywords = &.{
         .indirect_fire,
         .{ .long_range_inches = smart_shells_long_range_inches },

@@ -14,7 +14,6 @@ const geometry = @import("../../geometry.zig");
 const ids = @import("../../ids.zig");
 const Ability = abilities.Ability;
 const Ctx = @import("../ctx.zig").Ctx;
-const Exec = @import("../../exec.zig").Exec;
 const Question = characteristics.Question;
 const Reader = @import("../reader.zig").Reader;
 const Rejection = @import("../../rejection.zig").Rejection;
@@ -123,11 +122,11 @@ fn markCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
 }
 
 /// Leaves an Effect on the acting Unit whose meaning is the ability's `answer`.
-fn remember(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn remember(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try leave(ctx, use, use.acting_unit.?);
 }
 
-fn leave(ctx: *Ctx, use: abilities.Use, carrier: ids.UnitId) Exec.Error!void {
+fn leave(ctx: *Ctx, use: abilities.Use, carrier: ids.UnitId) Ctx.Error!void {
     try ctx.addEffect(carrier, .{
         .source = use.ability,
         .from_unit = use.acting_unit,
@@ -141,7 +140,7 @@ fn isOwnEffect(holder: abilities.Holder) bool {
     return held.kind == .ability_defined;
 }
 
-fn stimpackResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn stimpackResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try ctx.nonLethalDamage(use.acting_unit.?, stimpack_damage);
     try remember(ctx, use);
 }
@@ -216,7 +215,7 @@ fn pointBlankAnswer(reader: *const Reader, holder: abilities.Holder, question: *
     }
 }
 
-fn opticalFlareResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn opticalFlareResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try ctx.addEffect(use.targets[0].unit, .{
         .source = use.ability,
         .from_unit = use.acting_unit,
@@ -235,7 +234,7 @@ fn opticalFlareAnswer(_: *const Reader, holder: abilities.Holder, question: *Que
     if (question.weapon.attacker == holder.effect.unit) question.weapon.long_range_denied = true;
 }
 
-fn targetLockResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn targetLockResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try leave(ctx, use, use.targets[0].unit);
 }
 
@@ -253,7 +252,7 @@ fn targetLockAnswer(reader: *const Reader, holder: abilities.Holder, question: *
     asked.surge_dice = .d3_plus_1;
 }
 
-fn markResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn markResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try leave(ctx, use, use.targets[0].unit);
 }
 
@@ -281,7 +280,7 @@ fn grantFirstRanged(
     ctx: *Ctx,
     use: abilities.Use,
     keyword: effect.WeaponKeyword,
-) Exec.Error!void {
+) Ctx.Error!void {
     try ctx.addEffect(use.acting_unit.?, .{
         .source = use.ability,
         .kind = .{ .weapon_keyword = .{
@@ -293,18 +292,18 @@ fn grantFirstRanged(
     });
 }
 
-fn infantryWeaponsResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn infantryWeaponsResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try grantFirstRanged(ctx, use, .{ .critical_hit = 1 });
 }
 
-fn vehicleWeaponsResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn vehicleWeaponsResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try grantFirstRanged(ctx, use, .{ .critical_hit = 1 });
 }
 
-fn blastResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn blastResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try grantFirstRanged(ctx, use, .{ .anti_evade = 1 });
 }
 
-fn poundResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn poundResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try grantFirstRanged(ctx, use, .{ .precision = 2 });
 }

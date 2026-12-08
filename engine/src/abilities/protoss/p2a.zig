@@ -7,7 +7,6 @@ const ids = @import("../../ids.zig");
 const sequence = @import("../../attack/sequence.zig");
 const Ability = abilities.Ability;
 const Ctx = @import("../ctx.zig").Ctx;
-const Exec = @import("../../exec.zig").Exec;
 const Reader = @import("../reader.zig").Reader;
 const Rejection = @import("../../rejection.zig").Rejection;
 const Trigger = @import("../../trigger.zig").Trigger;
@@ -95,15 +94,15 @@ fn plasmaShieldsEligible(reader: *const Reader, occasion: abilities.Occasion) bo
     return reader.hasTag(defender, .mechanical) and reader.hasStatus(defender, .shielded);
 }
 
-fn groundArmorResolve(ctx: *Ctx, _: abilities.Use) Exec.Error!void {
+fn groundArmorResolve(ctx: *Ctx, _: abilities.Use) Ctx.Error!void {
     try ctx.attackModifiers(.{ .tough = 1 });
 }
 
-fn guardianShellResolve(ctx: *Ctx, _: abilities.Use) Exec.Error!void {
+fn guardianShellResolve(ctx: *Ctx, _: abilities.Use) Ctx.Error!void {
     try ctx.attackModifiers(.{ .dodge = 2 });
 }
 
-fn plasmaShieldsResolve(ctx: *Ctx, _: abilities.Use) Exec.Error!void {
+fn plasmaShieldsResolve(ctx: *Ctx, _: abilities.Use) Ctx.Error!void {
     try ctx.attackModifiers(.{ .tough = 1, .dodge = 1 });
 }
 
@@ -118,11 +117,11 @@ fn improvedBarrierEligible(reader: *const Reader, occasion: abilities.Occasion) 
     return reader.hasStatus(occasion.owner.unit, .shielded);
 }
 
-fn improvedBarrierResolve(ctx: *Ctx, _: abilities.Use) Exec.Error!void {
+fn improvedBarrierResolve(ctx: *Ctx, _: abilities.Use) Ctx.Error!void {
     try ctx.attackModifiers(.{ .damage_max = 1 });
 }
 
-fn propheticVisionResolve(ctx: *Ctx, _: abilities.Use) Exec.Error!void {
+fn propheticVisionResolve(ctx: *Ctx, _: abilities.Use) Ctx.Error!void {
     try ctx.attackModifiers(.{ .evade_fixed = 4 });
 }
 
@@ -133,7 +132,7 @@ fn hallucinationEligible(reader: *const Reader, occasion: abilities.Occasion) bo
     return coversFriend(reader, sentry, attack, hallucination_distance);
 }
 
-fn hallucinationResolve(ctx: *Ctx, _: abilities.Use) Exec.Error!void {
+fn hallucinationResolve(ctx: *Ctx, _: abilities.Use) Ctx.Error!void {
     try ctx.attackModifiers(.{ .evade_granted = true });
 }
 
@@ -145,13 +144,10 @@ fn hierarchsStandEligible(reader: *const Reader, occasion: abilities.Occasion) b
     return coversFriend(reader, artanis, attack, hierarchs_stand_distance);
 }
 
-fn hierarchsStandResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn hierarchsStandResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     const artanis = use.owner.unit;
     // Refused here, the whole command is: nothing is paid.
-    if (try ctx.redirectAttack(artanis)) |why| {
-        ctx.rejected = why;
-        return;
-    }
+    try ctx.redirectAttack(artanis);
     try ctx.attackModifiers(.{ .evade_granted = true });
     try ctx.addEffect(artanis, .{
         .source = .hierarchs_stand,
@@ -194,7 +190,7 @@ fn psiLightningCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     return .target_illegal;
 }
 
-fn psiLightningResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn psiLightningResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     for (ctx.exec.view().units) |unit| {
         if (nearForceWall(&ctx.reader, use.player, unit.id)) try ctx.damage(unit.id, 1);
     }
@@ -218,7 +214,7 @@ fn shieldOverchargeEligible(reader: *const Reader, occasion: abilities.Occasion)
     return reader.findEffect(guard, .shield_overcharge) == null;
 }
 
-fn shieldOverchargeOn(ctx: *Ctx, occasion: abilities.Occasion) Exec.Error!void {
+fn shieldOverchargeOn(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
     try ctx.addEffect(occasion.owner.unit, .{
         .source = .shield_overcharge,
         .kind = .{ .ability_defined = .{ 0, 0 } },
@@ -232,7 +228,7 @@ fn overchargeReactionEligible(reader: *const Reader, occasion: abilities.Occasio
     return reader.hasStatus(immortal, .shielded);
 }
 
-fn overchargeReactionResolve(ctx: *Ctx, _: abilities.Use) Exec.Error!void {
+fn overchargeReactionResolve(ctx: *Ctx, _: abilities.Use) Ctx.Error!void {
     try ctx.attackModifiers(.{ .tough = 2 });
 }
 

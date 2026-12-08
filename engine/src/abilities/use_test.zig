@@ -36,14 +36,14 @@ fn allow(_: *const @import("reader.zig").Reader, _: abilities.Use) ?Rejection {
     return null;
 }
 
-fn nothing(_: *Ctx, _: abilities.Use) Exec.Error!void {}
+fn nothing(_: *Ctx, _: abilities.Use) Ctx.Error!void {}
 
 /// Asks its user to choose, then marks its Unit activated if they took option 1.
 fn asking(_: data.AbilityId) abilities.Ability {
     return .{ .kind = .active, .check = allow, .resolve = ask, .resume_ = answered };
 }
 
-fn ask(ctx: *Ctx, used: abilities.Use) Exec.Error!void {
+fn ask(ctx: *Ctx, used: abilities.Use) Ctx.Error!void {
     try ctx.choose(.{ .player = used.player, .option_count = 2, .default = 0 });
 }
 
@@ -446,13 +446,13 @@ fn overreaching(_: data.AbilityId) abilities.Ability {
     return .{ .kind = .active, .check = allow, .resolve = overreach, .resume_ = overreached };
 }
 
-fn overreach(ctx: *Ctx, used: abilities.Use) Exec.Error!void {
+fn overreach(ctx: *Ctx, used: abilities.Use) Ctx.Error!void {
     const unit = used.acting_unit.?;
-    _ = try ctx.performMove(unit, .{ .to = .{ .x = 1000, .y = 1500 } }, 200);
+    try ctx.performMove(unit, .{ .to = .{ .x = 1000, .y = 1500 } }, 200);
 }
 
-fn overreached(ctx: *Ctx, waiting: @import("ctx.zig").AbilityResolution, _: u8) Exec.Error!void {
-    _ = try ctx.performMove(waiting.acting_unit.?, .{ .to = .{ .x = 1000, .y = 1500 } }, 200);
+fn overreached(ctx: *Ctx, waiting: @import("ctx.zig").AbilityResolution, _: u8) Ctx.Error!void {
+    try ctx.performMove(waiting.acting_unit.?, .{ .to = .{ .x = 1000, .y = 1500 } }, 200);
 }
 
 test "a Move an ability cannot make refuses the command, used or answered" {
@@ -520,7 +520,7 @@ fn remembering(_: data.AbilityId) abilities.Ability {
     return .{ .kind = .active, .check = allow, .resolve = ask, .resume_ = remembered };
 }
 
-fn remembered(ctx: *Ctx, _: @import("ctx.zig").AbilityResolution, _: u8) Exec.Error!void {
+fn remembered(ctx: *Ctx, _: @import("ctx.zig").AbilityResolution, _: u8) Ctx.Error!void {
     resumed_use = ctx.use;
 }
 

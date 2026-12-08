@@ -9,7 +9,6 @@ const reader_file = @import("../reader.zig");
 const targeting = @import("../../attack/targeting.zig");
 const Ability = abilities.Ability;
 const Ctx = @import("../ctx.zig").Ctx;
-const Exec = @import("../../exec.zig").Exec;
 const Question = @import("../../rules/characteristics.zig").Question;
 const Reader = reader_file.Reader;
 const Rejection = @import("../../rejection.zig").Rejection;
@@ -82,7 +81,7 @@ fn damaged(trigger: Trigger) ids.UnitId {
 }
 
 /// The Total Damage includes what the Unit already has (FAQ), and stays at least 1.
-fn daeuhlResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn daeuhlResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     const damage = use.trigger.?.damage_total;
     const total = ctx.reader.unit(damage.unit).damage +| damage.amount;
     try ctx.reducePendingDamage(@min(2, total - 1));
@@ -92,7 +91,7 @@ fn farsightCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     return aim.oneUnitRefusal(reader, use, .{ .side = .friend, .range = farsight_distance });
 }
 
-fn farsightResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn farsightResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try ctx.addEffect(use.targets[0].unit, .{
         .source = .farsight,
         .from_unit = use.acting_unit,
@@ -112,7 +111,7 @@ fn legEnhancementsCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     return if (use.path == null) .end_illegal else null;
 }
 
-fn legEnhancementsResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn legEnhancementsResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try activation.extraMove(ctx, use.acting_unit.?, use.path.?, leg_enhancements_distance);
 }
 
@@ -175,7 +174,7 @@ fn sentencedToDeathCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
 }
 
 /// Carried by Zeratul, since a weapon asks only its attacker's Effects.
-fn sentencedToDeathResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn sentencedToDeathResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try ctx.addEffect(use.acting_unit.?, .{
         .source = .sentenced_to_death,
         .from_unit = use.acting_unit,
@@ -207,7 +206,7 @@ fn shadowStrikeCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     return null;
 }
 
-fn shadowStrikeResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn shadowStrikeResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     const board = ctx.reader.loadBoard();
     for (ctx.exec.view().units) |other| {
         if (other.owner == use.player) continue;
@@ -216,7 +215,7 @@ fn shadowStrikeResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
     }
 }
 
-fn zealousChargeResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn zealousChargeResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try ctx.addEffect(use.acting_unit.?, .{
         .source = .zealous_charge,
         .kind = .{ .buff = .{ .characteristic = .speed, .amount = 2 } },
@@ -232,7 +231,7 @@ fn zealousRoundEligible(reader: *const Reader, occasion: abilities.Occasion) boo
     return !reader.activatedThisPhase(zealots);
 }
 
-fn zealousRoundResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn zealousRoundResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try ctx.markActivated(use.owner.unit);
     try ctx.reducePendingDamage(2);
 }

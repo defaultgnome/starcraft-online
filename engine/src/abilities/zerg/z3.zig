@@ -102,7 +102,7 @@ fn removalEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
     };
 }
 
-fn removalOn(ctx: *Ctx, occasion: abilities.Occasion) Exec.Error!void {
+fn removalOn(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
     const unit = occasion.trigger.move_ended.unit;
     // Events replace the slice, so this one stays as it was while it is walked.
     for (ctx.exec.view().tokens) |token| {
@@ -160,7 +160,7 @@ fn spawnRefusal(reader: *const Reader, use: abilities.Use, radius: i32) ?Rejecti
     });
 }
 
-fn spawnResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn spawnResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try setTumor(ctx, use, tokens.radius(.creep_tumor).?, use.acting_unit);
 }
 
@@ -199,7 +199,7 @@ fn spreadAnchors(reader: *const Reader, player: ids.PlayerId) ![]const tokens.An
     return anchors.items;
 }
 
-fn spreadResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn spreadResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     // A card's token goes with no Unit.
     try setTumor(ctx, use, tokens.radius(.creep_tumor).?, null);
 }
@@ -217,7 +217,7 @@ fn spotRefusal(
     return tokens.placeable(reader, circle, rule);
 }
 
-fn setTumor(ctx: *Ctx, use: abilities.Use, radius: i32, maker: ?ids.UnitId) Exec.Error!void {
+fn setTumor(ctx: *Ctx, use: abilities.Use, radius: i32, maker: ?ids.UnitId) Ctx.Error!void {
     try ctx.addToken(.{
         .id = tokens.nextId(ctx.exec.view()),
         .kind = .creep_tumor,
@@ -237,7 +237,7 @@ fn domineeringCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
 }
 
 /// An Effect on the selected Unit whose source answers for it.
-fn markResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn markResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try ctx.addEffect(use.targets[0].unit, .{
         .source = use.ability,
         .from_unit = use.acting_unit,
@@ -251,7 +251,7 @@ fn domineeringAnswer(_: *const Reader, holder: abilities.Holder, question: *Ques
     question.objective_supply.addOnce(.domineering_presence, 1);
 }
 
-fn glialResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn glialResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     const unit = use.acting_unit.?;
     const inches: u8 = if (ctx.reader.onCreep(unit)) 2 else 1;
     try ctx.addEffect(unit, .{
@@ -266,7 +266,7 @@ fn wildMutationCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
 }
 
 /// One Effect for both, since a second of the same source would replace it (R-047).
-fn wildMutationResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn wildMutationResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try ctx.addEffect(use.acting_unit.?, .{
         .source = .wild_mutation,
         .kind = .{ .ability_defined = .{ 0, unspent_slot } },
@@ -328,7 +328,7 @@ fn lurkingEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
     return reader.findEffect(attack.target, .lurking) == null;
 }
 
-fn lurkingOn(ctx: *Ctx, occasion: abilities.Occasion) Exec.Error!void {
+fn lurkingOn(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
     const attack = occasion.trigger.attack_resolved;
     try ctx.addEffect(attack.target, .{
         .source = .lurking,

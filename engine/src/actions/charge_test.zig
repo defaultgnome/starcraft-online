@@ -56,8 +56,8 @@ fn afterOwnRoll(reader: *const Reader, occasion: abilities.Occasion) bool {
     return reader.owner(occasion.trigger.charge_rolled.unit) == occasion.player;
 }
 
-fn addDie(ctx: *Ctx, _: abilities.Use) Exec.Error!void {
-    _ = try ctx.addChargeDice(1);
+fn addDie(ctx: *Ctx, _: abilities.Use) Ctx.Error!void {
+    try ctx.addChargeDice(1);
 }
 
 const Game = struct {

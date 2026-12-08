@@ -12,7 +12,6 @@ const reserves = @import("../reserves.zig");
 const tokens = @import("../tokens.zig");
 const Ability = abilities.Ability;
 const Ctx = @import("../ctx.zig").Ctx;
-const Exec = @import("../../exec.zig").Exec;
 const Question = @import("../../rules/characteristics.zig").Question;
 const Reader = @import("../reader.zig").Reader;
 const Rejection = @import("../../rejection.zig").Rejection;
@@ -176,18 +175,17 @@ fn telekineticPushGate(reader: *const Reader, use: abilities.Use) ?Rejection {
     return if (walls.len == 0) .target_illegal else null;
 }
 
-fn blinkResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn blinkResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     const rule: Ctx.PlaceRule = .{ .keeps_out_of_engagement = true };
-    // A refusal refuses the command (`Ctx.rejected`).
-    _ = try ctx.place(use.acting_unit.?, use.path.?, blink_distance, rule);
+    try ctx.place(use.acting_unit.?, use.path.?, blink_distance, rule);
 }
 
-fn phaseResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
-    _ = try ctx.place(use.acting_unit.?, use.path.?, phase_distance, .{});
+fn phaseResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
+    try ctx.place(use.acting_unit.?, use.path.?, phase_distance, .{});
 }
 
-fn voidBlinkResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
-    _ = try ctx.place(use.acting_unit.?, use.path.?, blink_distance, .{});
+fn voidBlinkResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
+    try ctx.place(use.acting_unit.?, use.path.?, blink_distance, .{});
 }
 
 /// Why the use's `count` points cannot each take a token of `kind` as `rule` asks, none on
@@ -222,7 +220,7 @@ fn setTokens(
     use: abilities.Use,
     kind: Token.Kind,
     from_unit: ?ids.UnitId,
-) Exec.Error!void {
+) Ctx.Error!void {
     const size = tokens.radius(kind).?;
     for (use.targets) |target| {
         try ctx.addToken(.{
@@ -244,7 +242,7 @@ fn forceFieldCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     });
 }
 
-fn forceFieldResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn forceFieldResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try setTokens(ctx, use, .force_field, use.acting_unit);
 }
 
@@ -256,7 +254,7 @@ fn forceWallCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     });
 }
 
-fn forceWallResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn forceWallResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try setTokens(ctx, use, .force_wall, use.acting_unit);
 }
 
@@ -300,7 +298,7 @@ fn telekineticPushCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     return null;
 }
 
-fn telekineticPushResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn telekineticPushResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     var held: [force_walls_max]Token = undefined;
     const walls = wallsOf(&ctx.reader, use.player, &held);
     assert(walls.len == use.targets.len);
@@ -309,7 +307,7 @@ fn telekineticPushResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
     }
 }
 
-fn guardianShieldResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn guardianShieldResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try ctx.addEffect(use.acting_unit.?, .{
         .source = .guardian_shield,
         .from_unit = use.acting_unit,
@@ -333,7 +331,7 @@ fn indicatorCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
 }
 
 /// A card's indicator belongs to no Unit.
-fn indicatorResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn indicatorResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     const from_unit = switch (use.owner) {
         .unit => |id| id,
         .card => null,
@@ -369,7 +367,7 @@ fn voidPrisonAnswer(reader: *const Reader, holder: abilities.Holder, question: *
 
 /// R-124: a Unit with any Model within reach; its Activation Marker stays, and a Biological
 /// Structure does too (`Ctx.returnToReserves`).
-fn massRecallResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn massRecallResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try setTokens(ctx, use, .faction_indicator, null);
     const indicator = ctx.exec.view().tokens[ctx.exec.view().tokens.len - 1];
     // Each event replaces the slice; the one walked stays as it was.
@@ -391,7 +389,7 @@ fn strategicRecallCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     return aim.beforeAction(reader, use);
 }
 
-fn strategicRecallResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn strategicRecallResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try ctx.consumeAction();
     try ctx.returnToReserves(use.acting_unit.?);
 }
@@ -404,7 +402,7 @@ fn psionicTransferCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     });
 }
 
-fn psionicTransferResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn psionicTransferResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try setTokens(ctx, use, .shade, use.acting_unit);
 }
 
@@ -423,7 +421,7 @@ fn hasShade(reader: *const Reader, occasion: abilities.Occasion) bool {
 }
 
 /// "May": the answer takes the Transfer or declines it.
-fn psionicTransferOn(ctx: *Ctx, occasion: abilities.Occasion) Exec.Error!void {
+fn psionicTransferOn(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
     if (!hasShade(&ctx.reader, occasion)) return;
     try ctx.askInput(.{ .player = occasion.player, .kind = .generic });
 }
@@ -432,20 +430,17 @@ fn psionicTransferInput(
     ctx: *Ctx,
     waiting: Ctx.Waiting,
     answer: command.Command.AbilityInput,
-) Exec.Error!void {
+) Ctx.Error!void {
     // Nothing reads targets, or a path beside declining.
-    if (answer.targets.len != 0) {
-        ctx.rejected = .target_illegal;
-        return;
-    }
+    if (answer.targets.len != 0) return ctx.refuse(.target_illegal);
     if (answer.decline) {
-        if (answer.path != null) ctx.rejected = .end_illegal;
+        if (answer.path != null) return ctx.refuse(.end_illegal);
         return;
     }
     const unit = waiting.owner.unit;
     const shade = shadeOf(&ctx.reader, unit) orelse return;
     // A refusal refuses the answer, and the player may still decline.
-    _ = try ctx.setAtTokenAs(unit, shade, answer.path);
+    try ctx.setAtTokenAs(unit, shade, answer.path);
 }
 
 /// Whether `holder` is a Unit's passive, and that Unit's Shade is within `distance` of `unit`.

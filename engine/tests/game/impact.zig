@@ -250,11 +250,11 @@ fn chargingAgain(id: data.AbilityId) engine.abilities.Ability {
     };
 }
 
-fn chargeAgain(ctx: *engine.Ctx, occasion: engine.abilities.Occasion) engine.Exec.Error!void {
+fn chargeAgain(ctx: *engine.Ctx, occasion: engine.abilities.Occasion) engine.Ctx.Error!void {
     const charged = occasion.trigger.charge_succeeded;
     if (std.mem.findScalar(engine.UnitId, charged.targets, second_target) != null) return;
     // A refusal leaves no `charge_move` Decision, which the test looks for.
-    _ = try ctx.declareCharge(.{
+    try ctx.declareCharge(.{
         .unit = charged.unit,
         .targets = &.{second_target},
         .ignore_engaged = true,

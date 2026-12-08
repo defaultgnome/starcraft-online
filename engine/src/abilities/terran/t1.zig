@@ -8,7 +8,6 @@ const ids = @import("../../ids.zig");
 const missions = @import("../../missions.zig");
 const Ability = abilities.Ability;
 const Ctx = @import("../ctx.zig").Ctx;
-const Exec = @import("../../exec.zig").Exec;
 const Question = @import("../../rules/characteristics.zig").Question;
 const Reader = @import("../reader.zig").Reader;
 const Rejection = @import("../../rejection.zig").Rejection;
@@ -122,15 +121,15 @@ fn shellsEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
     return false;
 }
 
-fn concussiveShellsResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn concussiveShellsResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try slowCharger(ctx, use, concussive_shells_debuff);
 }
 
-fn suppressionShellsResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn suppressionShellsResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try slowCharger(ctx, use, suppression_shells_debuff);
 }
 
-fn slowCharger(ctx: *Ctx, use: abilities.Use, inches: u8) Exec.Error!void {
+fn slowCharger(ctx: *Ctx, use: abilities.Use, inches: u8) Ctx.Error!void {
     try ctx.addEffect(use.trigger.?.charge_declared.unit, .{
         .source = use.ability,
         .from_unit = use.owner.unit,
@@ -147,7 +146,7 @@ fn coordinatedStrikeCheck(reader: *const Reader, use: abilities.Use) ?Rejection 
     return null;
 }
 
-fn coordinatedStrikeResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn coordinatedStrikeResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try ctx.addEffect(use.targets[0].unit, .{
         .source = .coordinated_strike,
         .from_unit = use.acting_unit,
@@ -179,7 +178,7 @@ fn antiArmourMissileCheck(reader: *const Reader, use: abilities.Use) ?Rejection 
     });
 }
 
-fn antiArmourMissileResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn antiArmourMissileResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try ctx.addEffect(use.targets[0].unit, .{
         .source = .anti_armour_missile,
         .from_unit = use.acting_unit,
@@ -198,7 +197,7 @@ fn goGoGoGate(reader: *const Reader, use: abilities.Use) ?Rejection {
     return if (reader.hasTag(use.acting_unit.?, .biological)) null else .target_illegal;
 }
 
-fn goGoGoResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn goGoGoResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try activation.extraMove(ctx, use.acting_unit.?, use.path.?, go_go_go_distance);
 }
 
@@ -207,7 +206,7 @@ fn fieldRepairCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     return aim.noTarget(reader, use);
 }
 
-fn fieldRepairResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn fieldRepairResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try ctx.heal(use.acting_unit.?, field_repair_heal);
 }
 
@@ -220,7 +219,7 @@ fn medpackCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     });
 }
 
-fn medpackResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn medpackResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     const friend = use.targets[0].unit;
     try ctx.heal(friend, medicCount(&ctx.reader, use.owner.unit, friend));
 }
@@ -240,7 +239,7 @@ fn lifeSupportEligible(reader: *const Reader, occasion: abilities.Occasion) bool
 }
 
 /// FAQ: it comes off the Total Damage, so Damage the Unit already had can go too.
-fn lifeSupportResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn lifeSupportResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     const hurt = use.trigger.?.damage_total.unit;
     try ctx.reducePendingDamage(medicCount(&ctx.reader, use.owner.unit, hurt));
 }
@@ -253,7 +252,7 @@ fn medicCount(reader: *const Reader, medics: ids.UnitId, friend: ids.UnitId) u8 
     return near + @intFromBool(stabilized);
 }
 
-fn modeTransformationResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn modeTransformationResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     const tank = use.acting_unit.?;
     if (ctx.reader.hasStatus(tank, .siege_mode)) {
         try ctx.removeStatus(tank, .siege_mode);
@@ -263,7 +262,7 @@ fn modeTransformationResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
 }
 
 /// One Effect for both halves: a second of the same source would replace the first (R-047).
-fn superStimpackResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn superStimpackResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try ctx.addEffect(use.acting_unit.?, .{
         .source = .super_stimpack,
         .from_unit = use.acting_unit,
@@ -285,7 +284,7 @@ fn terranTenacityCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     return aim.noTarget(reader, use);
 }
 
-fn terranTenacityResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn terranTenacityResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try ctx.claimFirstPlayer(use.player, true);
 }
 

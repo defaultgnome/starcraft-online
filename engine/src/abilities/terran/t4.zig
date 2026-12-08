@@ -12,7 +12,6 @@ const tokens = @import("../tokens.zig");
 const Ability = abilities.Ability;
 const Arrival = abilities.Arrival;
 const Ctx = @import("../ctx.zig").Ctx;
-const Exec = @import("../../exec.zig").Exec;
 const Permit = abilities.Permit;
 const Question = @import("../../rules/characteristics.zig").Question;
 const Reader = reader_file.Reader;
@@ -80,9 +79,8 @@ fn comsatCheck(_: *const Reader, use: abilities.Use) ?Rejection {
     return null;
 }
 
-fn comsatResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
-    // A refusal (an Entry Edge) refuses the command (`Ctx.rejected`).
-    _ = try arrival_file.denyEdge(ctx, 1 - use.player, use.targets[0].edge);
+fn comsatResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
+    try arrival_file.denyEdge(ctx, 1 - use.player, use.targets[0].edge);
 }
 
 fn internalTechArrive(_: *const Reader, arrival: Arrival) Permit {
@@ -138,7 +136,7 @@ fn dustOffCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     return if (near) .end_illegal else null;
 }
 
-fn dustOffResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn dustOffResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try ctx.addToken(.{
         .id = tokens.nextId(ctx.exec.view()),
         .kind = .faction_indicator,
@@ -171,7 +169,7 @@ fn mayDustOff(reader: *const Reader, occasion: abilities.Occasion) bool {
     return false;
 }
 
-fn dustOffOn(ctx: *Ctx, occasion: abilities.Occasion) Exec.Error!void {
+fn dustOffOn(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
     if (!mayDustOff(&ctx.reader, occasion)) return;
     try ctx.askInput(.{ .player = occasion.player, .kind = .generic });
 }
@@ -182,23 +180,16 @@ fn dustOffInput(
     ctx: *Ctx,
     waiting: Ctx.Waiting,
     answer: command.Command.AbilityInput,
-) Exec.Error!void {
+) Ctx.Error!void {
     if (answer.decline) return;
-    if (answer.targets.len != 1 or answer.targets[0] != .unit) {
-        ctx.rejected = .target_illegal;
-        return;
-    }
+    if (answer.targets.len != 1 or answer.targets[0] != .unit) return ctx.refuse(.target_illegal);
     const unit = answer.targets[0].unit;
     // Another player's is `deployAtIndicator`'s to refuse.
-    if (ctx.reader.owner(unit) == waiting.player and !ctx.reader.hasTag(unit, .ground)) {
-        ctx.rejected = .target_illegal;
-        return;
-    }
-    const path = answer.path orelse {
-        ctx.rejected = .end_illegal;
-        return;
-    };
+    const own_and_flying = ctx.reader.owner(unit) == waiting.player and
+        !ctx.reader.hasTag(unit, .ground);
+    if (own_and_flying) return ctx.refuse(.target_illegal);
+    const path = answer.path orelse return ctx.refuse(.end_illegal);
     // Only an indicator's owner is asked, and only Cleanup, after the answer, removes it.
     const token = indicatorOf(&ctx.reader, waiting.player).?;
-    _ = try arrival_file.deployAtIndicator(ctx, unit, token, path);
+    try arrival_file.deployAtIndicator(ctx, unit, token, path);
 }

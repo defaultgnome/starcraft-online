@@ -108,7 +108,8 @@ fn resumeWith(
     try exec.popDecision();
     const waiting = exec.popResolution().kind.ability;
     var ctx = use_file.resumed(&lookup, exec, waiting);
-    try lookup(waiting.ability).resume_input.?(&ctx, waiting, answer);
+    const resumed = lookup(waiting.ability).resume_input.?(&ctx, waiting, answer);
+    if (try use_file.run(&ctx, resumed)) |why| return why;
     return use_file.finish(&ctx);
 }
 

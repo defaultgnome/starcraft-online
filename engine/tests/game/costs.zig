@@ -3,6 +3,7 @@
 
 const std = @import("std");
 const engine = @import("engine");
+const run = engine.use.run;
 const data = @import("data");
 const GameScenario = @import("../game_scenario.zig").GameScenario;
 const Point = engine.geometry.Point;
@@ -74,7 +75,7 @@ fn allow(_: *const engine.Reader, _: abilities.Use) ?Rejection {
     return null;
 }
 
-fn nothing(_: *engine.Ctx, _: abilities.Use) engine.Exec.Error!void {}
+fn nothing(_: *engine.Ctx, _: abilities.Use) engine.Ctx.Error!void {}
 
 fn never(_: *const engine.Reader, _: abilities.Occasion) bool {
     return false;
@@ -233,7 +234,7 @@ fn thinning(id: data.AbilityId) abilities.Ability {
     return .{ .kind = .active, .check = allow, .resolve = thin };
 }
 
-fn thin(ctx: *engine.Ctx, used: abilities.Use) engine.Exec.Error!void {
+fn thin(ctx: *engine.Ctx, used: abilities.Use) engine.Ctx.Error!void {
     const unit = used.targets[0].unit;
     try ctx.exec.emit(.{ .model_removed = .{ .unit = unit, .model = 0 } });
 }
@@ -325,7 +326,7 @@ fn ordersCost(_: *const engine.Reader, used: abilities.Use) u8 {
     return if (used.option == 2) 2 else 1;
 }
 
-fn remember(_: *engine.Ctx, used: abilities.Use) engine.Exec.Error!void {
+fn remember(_: *engine.Ctx, used: abilities.Use) engine.Ctx.Error!void {
     seen_paid = used.paid;
 }
 
@@ -353,9 +354,12 @@ fn readying(_: data.AbilityId) abilities.Ability {
     return .{ .kind = .active, .check = allow, .resolve = readyTarget, .option_count = 2 };
 }
 
-fn readyTarget(ctx: *engine.Ctx, used: abilities.Use) engine.Exec.Error!void {
+fn readyTarget(ctx: *engine.Ctx, used: abilities.Use) engine.Ctx.Error!void {
     const card = used.targets[0].card;
-    last_ready = try ctx.readyCard(used.player, card, if (used.option == 1) .any else .non_unique);
+    last_ready = try run(
+        ctx,
+        ctx.readyCard(used.player, card, if (used.option == 1) .any else .non_unique),
+    );
 }
 
 test "R-122 only an Exhausted Tactical Card is readied, non-Unique where the text says so" {

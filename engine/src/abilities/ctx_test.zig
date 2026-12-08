@@ -2,6 +2,7 @@
 //! `Exec` is not part of the engine's public interface.
 
 const std = @import("std");
+const run = @import("use.zig").run;
 const data = @import("data");
 const ids = @import("../ids.zig");
 const sequence = @import("../attack/sequence.zig");
@@ -432,13 +433,13 @@ test "an extra Move goes as far as it is given, not as far as the Unit's Speed" 
     try game.init();
     defer game.deinit();
     var ctx = game.ctx();
-    const far = try ctx.performMove(marauder, .{ .to = .{ .x = 1201, .y = 1000 } }, 200);
+    const far = try run(&ctx, ctx.performMove(marauder, .{ .to = .{ .x = 1201, .y = 1000 } }, 200));
     try std.testing.expectEqual(.path_too_long, far.?);
     try std.testing.expectEqual(.path_too_long, ctx.rejected.?);
     try std.testing.expectEqual(0, game.exec.events.items.len);
     ctx.rejected = null;
     const to: Point = .{ .x = 1200, .y = 1000 };
-    try std.testing.expectEqual(null, try ctx.performMove(marauder, .{ .to = to }, 200));
+    try std.testing.expectEqual(null, try run(&ctx, ctx.performMove(marauder, .{ .to = to }, 200)));
     try std.testing.expectEqual(to, game.get(marauder).models[0].position);
     try std.testing.expectEqual(null, ctx.rejected);
 }
@@ -463,13 +464,16 @@ test "an extra Move refuses what a client could send, and emits nothing" {
         .{ .unit = marauder, .path = .{ .to = near, .followers = &.{near} }, .why = .end_illegal },
     };
     for (cases) |case| {
-        const why = try ctx.performMove(case.unit, case.path, 200);
+        const why = try run(&ctx, ctx.performMove(case.unit, case.path, 200));
         try std.testing.expectEqual(case.why, why.?);
     }
     const huge = std.math.maxInt(i32);
-    const backwards = try ctx.performMove(marauder, .{ .to = near }, -huge);
+    const backwards = try run(&ctx, ctx.performMove(marauder, .{ .to = near }, -huge));
     try std.testing.expectEqual(.path_too_long, backwards.?);
-    try std.testing.expectEqual(null, try ctx.performMove(marauder, .{ .to = near }, huge));
+    try std.testing.expectEqual(null, try run(
+        &ctx,
+        ctx.performMove(marauder, .{ .to = near }, huge),
+    ));
 }
 
 test "R-111 a Biological Structure silently gains no BURROWED, by Status or by grant" {

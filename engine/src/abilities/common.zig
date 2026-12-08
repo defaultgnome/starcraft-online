@@ -5,7 +5,6 @@ const ids = @import("../ids.zig");
 const Ability = abilities.Ability;
 const Ctx = @import("ctx.zig").Ctx;
 const Effect = @import("../effect.zig").Effect;
-const Exec = @import("../exec.zig").Exec;
 const Question = @import("../rules/characteristics.zig").Question;
 const Reader = @import("reader.zig").Reader;
 
@@ -87,7 +86,7 @@ fn restorationEligible(reader: *const Reader, occasion: abilities.Occasion) bool
     return reader.unitVisible(healer, debuffed);
 }
 
-fn restorationResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn restorationResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     const debuffed = use.trigger.?.debuff_received.unit;
     // Removals replace the slice, so this one stays as it was while it is walked.
     for (ctx.reader.unit(debuffed).effects) |held| switch (held.kind) {
@@ -97,7 +96,7 @@ fn restorationResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
 }
 
 /// Only the DEBUFF goes. Optical Flare also denies LONG RANGE, so its Effect stays without one.
-fn removeDebuff(ctx: *Ctx, unit: ids.UnitId, held: Effect) Exec.Error!void {
+fn removeDebuff(ctx: *Ctx, unit: ids.UnitId, held: Effect) Ctx.Error!void {
     if (held.source != .optical_flare) return ctx.removeEffect(unit, held.source);
     var rest = held;
     rest.kind = .{ .ability_defined = .{ 0, 0 } };

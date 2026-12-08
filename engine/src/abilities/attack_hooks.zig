@@ -30,8 +30,8 @@ pub fn addAttackDice(ctx: *Ctx, amount: i8) Exec.Error!void {
 }
 
 /// Only at `attack_declared`: the new target must be one the weapon could have been aimed at.
-pub fn redirectAttack(ctx: *Ctx, unit: ids.UnitId) Exec.Error!?Rejection {
-    return sequence.redirect(ctx.exec, unit);
+pub fn redirectAttack(ctx: *Ctx, unit: ids.UnitId) Ctx.Error!void {
+    if (try sequence.redirect(ctx.exec, unit)) |why| return ctx.refuse(why);
 }
 
 /// R-108: Damage outside an attack, queued as HITS are, with no Armour or Evade Roll. It is

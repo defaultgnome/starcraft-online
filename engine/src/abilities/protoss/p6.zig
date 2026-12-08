@@ -14,7 +14,6 @@ const reader_file = @import("../reader.zig");
 const tokens = @import("../tokens.zig");
 const Ability = abilities.Ability;
 const Ctx = @import("../ctx.zig").Ctx;
-const Exec = @import("../../exec.zig").Exec;
 const GameView = @import("../../game_view.zig").GameView;
 const Reader = reader_file.Reader;
 const Rejection = @import("../../rejection.zig").Rejection;
@@ -62,7 +61,7 @@ fn boundCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     return if (activation.unitMayActivate(reader.view, target)) null else .target_illegal;
 }
 
-fn boundResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn boundResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try ctx.forceNextActivation(use.targets[0].unit);
 }
 
@@ -101,7 +100,7 @@ fn willCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
 
 /// Each indicator is Tassadar's token, so it goes if he does (rules 7.4). The Effect on its
 /// Unit names it and hears the Unit's Activation end.
-fn willResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn willResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     const size = tokens.radius(.faction_indicator).?;
     for (use.targets) |target| {
         const id = tokens.nextId(ctx.exec.view());
@@ -143,7 +142,7 @@ fn enemyEndsAssaultActivation(reader: *const Reader, occasion: abilities.Occasio
 /// The first mark to hear it does all: if the Unit ending its Activation is marked and its
 /// indicator remains, the player's next two Activations follow one another (R-164, R-168);
 /// either way both indicators and marks go, which the other mark's Effect then finds gone.
-fn willHeard(ctx: *Ctx, occasion: abilities.Occasion) Exec.Error!void {
+fn willHeard(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
     const ending = occasion.trigger.activation_ending.unit;
     if (markRemains(&ctx.reader, occasion.player, ending)) {
         try activation_order.activateConsecutively(ctx, occasion.player, will_activations);
@@ -204,7 +203,7 @@ fn mayBorrow(view: *const GameView, acting: ids.UnitId, target: ids.UnitId) bool
 /// The Borrowed Action opens first, so that a window the active Unit's Action starting opens
 /// (a HIDDEN lost) is answered before it, not after; and it opens while `canBorrow` still holds,
 /// as the check found it.
-fn khassarResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn khassarResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try activation_order.borrowActionThen(ctx, use.targets[0].unit, .{
         .non_lethal = khassar_non_lethal,
     });

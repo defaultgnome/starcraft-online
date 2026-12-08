@@ -7,7 +7,6 @@ const ids = @import("../../ids.zig");
 const impact = @import("../impact.zig");
 const Ability = abilities.Ability;
 const Ctx = @import("../ctx.zig").Ctx;
-const Exec = @import("../../exec.zig").Exec;
 const Question = characteristics.Question;
 const Reader = @import("../reader.zig").Reader;
 const Rejection = @import("../../rejection.zig").Rejection;
@@ -82,7 +81,7 @@ fn impactCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
 }
 
 /// An Effect on the active Unit that the ability's `answer` reads.
-fn markResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn markResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try ctx.addEffect(use.acting_unit.?, .{
         .source = use.ability,
         .kind = .{ .ability_defined = .{ 0, 0 } },
@@ -144,7 +143,7 @@ fn matriarchEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
     return reader.owner(unit) == occasion.player and reader.onCreep(unit);
 }
 
-fn matriarchOn(ctx: *Ctx, occasion: abilities.Occasion) Exec.Error!void {
+fn matriarchOn(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
     try ctx.addEffect(occasion.trigger.charge_declared.unit, .{
         .source = .malevolent_matriarch,
         .kind = .{ .ability_defined = .{ 0, 0 } },
@@ -160,9 +159,8 @@ fn charger(trigger: Trigger) ids.UnitId {
     return trigger.charge_rolled.unit;
 }
 
-fn pneumatizedResolve(ctx: *Ctx, _: abilities.Use) Exec.Error!void {
-    // A refusal is left in `ctx.rejected` for the command.
-    _ = try ctx.addChargeDice(1);
+fn pneumatizedResolve(ctx: *Ctx, _: abilities.Use) Ctx.Error!void {
+    try ctx.addChargeDice(1);
 }
 
 /// R-121: not the effect this Zagara chose in the previous Round.
@@ -176,7 +174,7 @@ fn broodmotherCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
 
 /// R-136: to every friendly Unit on the battlefield now. Zagara's own Effect lasts the game, as
 /// what R-121 remembers.
-fn broodmotherResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn broodmotherResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     const zagara = use.acting_unit.?;
     const chosen: [2]u32 = .{ use.option, ctx.reader.view.round };
     // Each event replaces the slice; the one walked stays as it was.

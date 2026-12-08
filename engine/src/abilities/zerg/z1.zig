@@ -5,7 +5,6 @@ const aim = @import("../aim.zig");
 const ids = @import("../../ids.zig");
 const Ability = abilities.Ability;
 const Ctx = @import("../ctx.zig").Ctx;
-const Exec = @import("../../exec.zig").Exec;
 const Reader = @import("../reader.zig").Reader;
 const reserves = @import("../reserves.zig");
 const Rejection = @import("../../rejection.zig").Rejection;
@@ -54,7 +53,7 @@ fn burrowCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     return null;
 }
 
-fn burrowResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn burrowResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     const unit = use.acting_unit.?;
     if (ctx.reader.hasStatus(unit, .burrowed)) return ctx.removeStatus(unit, .burrowed);
     try ctx.addStatus(unit, .burrowed);
@@ -66,7 +65,7 @@ fn lieInWaitCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     return burrowRefusal(reader, use.acting_unit.?);
 }
 
-fn lieInWaitResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn lieInWaitResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try ctx.addStatus(use.acting_unit.?, .burrowed);
 }
 
@@ -76,7 +75,7 @@ fn nastySurpriseCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     return null;
 }
 
-fn nastySurpriseResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn nastySurpriseResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try ctx.removeStatus(use.acting_unit.?, .burrowed);
 }
 
@@ -89,7 +88,7 @@ fn rapidBurrowingCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     return burrowRefusal(reader, friend);
 }
 
-fn rapidBurrowingResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn rapidBurrowingResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try ctx.addStatus(use.targets[0].unit, .burrowed);
 }
 
@@ -109,7 +108,7 @@ fn crushingGripCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     });
 }
 
-fn crushingGripResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn crushingGripResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try ctx.markActivated(use.targets[0].unit);
 }
 
@@ -126,6 +125,6 @@ fn transfusionEligible(reader: *const Reader, occasion: abilities.Occasion) bool
     return reader.targetRefusal(occasion.owner, hurt, transfusion_distance, .{}) == null;
 }
 
-fn transfusionResolve(ctx: *Ctx, _: abilities.Use) Exec.Error!void {
+fn transfusionResolve(ctx: *Ctx, _: abilities.Use) Ctx.Error!void {
     try ctx.reducePendingDamage(transfusion_reduction);
 }

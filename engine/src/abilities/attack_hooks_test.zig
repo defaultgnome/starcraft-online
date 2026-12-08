@@ -2,6 +2,7 @@
 //! would be open. Here because the HITS queue is not part of the engine's public interface.
 
 const std = @import("std");
+const run = @import("use.zig").run;
 const data = @import("data");
 const ids = @import("../ids.zig");
 const sequence = @import("../attack/sequence.zig");
@@ -296,13 +297,13 @@ test "an attack is redirected only to a Unit its weapon could be aimed at, befor
     defer game.deinit();
     var ctx = game.ctx(1);
     try game.shoot(roaches);
-    try expectEqual(.target_illegal, (try ctx.redirectAttack(marauder)).?);
+    try expectEqual(.target_illegal, (try run(&ctx, ctx.redirectAttack(marauder))).?);
     try expectEqual(roaches, game.waiting().spec.target);
-    try expectEqual(null, try ctx.redirectAttack(zerglings));
+    try expectEqual(null, try run(&ctx, ctx.redirectAttack(zerglings)));
     // Two hits, and a Surge of 3 against Light sends both past the Armour Roll.
     game.state.forced_dice = &.{ 6, 6, 6 };
     try game.runTo(.armour);
-    try expectEqual(.not_eligible_now, (try ctx.redirectAttack(roaches)).?);
+    try expectEqual(.not_eligible_now, (try run(&ctx, ctx.redirectAttack(roaches))).?);
     try game.run();
     try expect(game.get(zerglings).destroyed);
     try expectEqual(0, game.get(roaches).damage);
@@ -347,7 +348,7 @@ test "with no attack waiting, nothing is changed or redirected" {
     defer game.deinit();
     var ctx = game.ctx(1);
     try ctx.attackModifiers(.{ .tough = 2 });
-    try expectEqual(.not_eligible_now, (try ctx.redirectAttack(roaches)).?);
+    try expectEqual(.not_eligible_now, (try run(&ctx, ctx.redirectAttack(roaches))).?);
     try expectEqual(0, game.state.resolving.len);
 }
 
@@ -553,7 +554,7 @@ test "a redirected attack removes casualties seen by the Models aimed anew" {
     var spec = try game.shot(marines, "C-14 Rifle", roaches);
     spec.casualty_rule = .{ .visible_to = &.{.{ .unit = marauder, .model = 0 }} };
     try sequence.start(&game.exec, spec);
-    try expectEqual(null, try ctx.redirectAttack(zerglings));
+    try expectEqual(null, try run(&ctx, ctx.redirectAttack(zerglings)));
     const rule = game.waiting().spec.casualty_rule.visible_to;
     try std.testing.expectEqualSlices(Event.ModelRef, &.{.{ .unit = marines, .model = 0 }}, rule);
 }

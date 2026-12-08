@@ -189,10 +189,10 @@ pub fn payAndResolve(
     };
     const written = lookup(use.ability);
     const resolving_from = exec.events.items.len;
-    try written.resolve.?(&ctx, use);
+    if (try run(&ctx, written.resolve.?(&ctx, use))) |why| return why;
     // No compile-time check sees `choose`: an ability that asked must be able to hear back.
     if (asked(&ctx)) std.debug.assert(written.resume_ != null or written.resume_input != null);
-    if (ctx.rejected == null) try consume(exec, discounts, resolving_from);
+    try consume(exec, discounts, resolving_from);
     return finish(&ctx);
 }
 
@@ -247,10 +247,19 @@ pub fn resumed(
     };
 }
 
+/// The command's answer to what ability code did: why it was refused, or null. A refused
+/// command is dropped whole, so stopping at the first refusal is unobservable.
+pub fn run(ctx: *const ctx_file.Ctx, result: ctx_file.Ctx.Error!void) Exec.Error!?Rejection {
+    result catch |err| switch (err) {
+        error.Refused => return ctx.rejected.?,
+        else => |rest| return rest,
+    };
+    return null;
+}
+
 /// A run of an ability is over: unless it asked again, so is the use, and `ability_resolved`
-/// fires. Returns why a Move it made was refused; a refused command drops the Trigger too.
+/// fires.
 pub fn finish(ctx: *const ctx_file.Ctx) Exec.Error!?Rejection {
-    if (ctx.rejected) |why| return why;
     const resolved = ctx.resolved orelse return null;
     if (asked(ctx)) return null;
     try notify.notifyFrom(ctx.lookup, ctx.exec, .{ .ability_resolved = resolved }, .{});
@@ -291,7 +300,8 @@ pub fn chooseWith(
     try exec.popDecision();
     const waiting = exec.popResolution().kind.ability;
     var ctx = resumed(&lookup, exec, waiting);
-    try lookup(waiting.ability).resume_.?(&ctx, waiting, option);
+    const answered = lookup(waiting.ability).resume_.?(&ctx, waiting, option);
+    if (try run(&ctx, answered)) |why| return why;
     return finish(&ctx);
 }
 

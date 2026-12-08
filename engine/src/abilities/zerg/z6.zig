@@ -16,7 +16,6 @@ const tokens = @import("../tokens.zig");
 const Ability = abilities.Ability;
 const Arrival = abilities.Arrival;
 const Ctx = @import("../ctx.zig").Ctx;
-const Exec = @import("../../exec.zig").Exec;
 const Permit = abilities.Permit;
 const Reader = reader_file.Reader;
 const Rejection = @import("../../rejection.zig").Rejection;
@@ -109,7 +108,7 @@ fn sacsCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     return if (near) .end_illegal else null;
 }
 
-fn sacsResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn sacsResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     const radius = tokens.radius(.faction_indicator).?;
     // The card's token: no Unit takes it with it.
     try ctx.addToken(.{
@@ -133,7 +132,7 @@ fn sacsDue(reader: *const Reader, occasion: abilities.Occasion) bool {
     return indicatorOf(reader, occasion.player) != null;
 }
 
-fn sacsAsk(ctx: *Ctx, occasion: abilities.Occasion) Exec.Error!void {
+fn sacsAsk(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
     try ctx.askInput(.{ .player = occasion.player, .kind = .generic });
 }
 
@@ -142,26 +141,16 @@ fn sacsDeploy(
     ctx: *Ctx,
     _: Ctx.Waiting,
     answer: command.Command.AbilityInput,
-) Exec.Error!void {
+) Ctx.Error!void {
     if (answer.decline) {
-        if (answer.targets.len != 0) ctx.rejected = .target_illegal;
-        if (answer.path != null) ctx.rejected = .end_illegal;
+        if (answer.path != null) return ctx.refuse(.end_illegal);
+        if (answer.targets.len != 0) return ctx.refuse(.target_illegal);
         return;
     }
-    if (answer.targets.len != 1 or answer.targets[0] != .unit) {
-        ctx.rejected = .target_illegal;
-        return;
-    }
+    if (answer.targets.len != 1 or answer.targets[0] != .unit) return ctx.refuse(.target_illegal);
     const unit = answer.targets[0].unit;
-    if (!ctx.reader.hasTag(unit, .ground)) {
-        ctx.rejected = .target_illegal;
-        return;
-    }
-    const path = answer.path orelse {
-        ctx.rejected = .end_illegal;
-        return;
-    };
+    if (!ctx.reader.hasTag(unit, .ground)) return ctx.refuse(.target_illegal);
+    const path = answer.path orelse return ctx.refuse(.end_illegal);
     const token = indicatorOf(&ctx.reader, ctx.player) orelse return;
-    // A refusal is left in `ctx.rejected` for the command.
-    _ = try arrival_file.deployAtIndicator(ctx, unit, token, path);
+    try arrival_file.deployAtIndicator(ctx, unit, token, path);
 }

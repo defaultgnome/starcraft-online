@@ -68,15 +68,14 @@ const Plan = struct {
     }
 };
 
-pub fn declareCharge(ctx: *Ctx, declared: Charge) Exec.Error!?Rejection {
+pub fn declareCharge(ctx: *Ctx, declared: Charge) Ctx.Error!void {
     const refused = try charge.declareFrom(ctx.exec, .{
         .unit = declared.unit,
         .targets = declared.targets,
         .ignore_engaged = declared.ignore_engaged,
         .impact = declared.impact,
     });
-    if (refused) |why| ctx.rejected = why;
-    return refused;
+    if (refused) |why| return ctx.refuse(why);
 }
 
 /// The Devastating Charge `profile` prints, if it prints one.

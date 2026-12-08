@@ -19,7 +19,7 @@ fn allow(_: *const Reader, _: abilities.Use) ?engine.Rejection {
     return null;
 }
 
-fn nothing(_: *engine.Ctx, _: abilities.Use) engine.Exec.Error!void {}
+fn nothing(_: *engine.Ctx, _: abilities.Use) engine.Ctx.Error!void {}
 
 fn ctxOf(s: *GameScenario, exec: *engine.Exec, ability: data.AbilityId) engine.Ctx {
     return .{
@@ -459,7 +459,7 @@ fn detected(s: *GameScenario, unit: engine.UnitId) bool {
 var hidden_as_resolving: ?bool = null;
 var watched_unit: engine.UnitId = 0;
 
-fn looking(ctx: *engine.Ctx, _: abilities.Use) engine.Exec.Error!void {
+fn looking(ctx: *engine.Ctx, _: abilities.Use) engine.Ctx.Error!void {
     hidden_as_resolving = ctx.reader.hasStatus(watched_unit, .hidden);
 }
 

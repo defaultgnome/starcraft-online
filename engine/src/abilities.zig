@@ -56,20 +56,20 @@ pub const Ability = struct {
     /// Active and reaction: the ability's own conditions on the named targets (range, line of
     /// sight, statuses). Phase, cost, how often, Reserves and activation are the engine's.
     check: ?*const fn (reader: *const Reader, use: Use) ?Rejection = null,
-    resolve: ?*const fn (ctx: *Ctx, use: Use) Exec.Error!void = null,
+    resolve: ?*const fn (ctx: *Ctx, use: Use) Ctx.Error!void = null,
     /// Called when a Decision the ability pushed is answered.
     resume_: ?*const fn (
         ctx: *Ctx,
         waiting: AbilityResolution,
         option: u8,
-    ) Exec.Error!void = null,
+    ) Ctx.Error!void = null,
     /// A reaction is offered on these; otherwise `on` runs on these.
     triggers: []const TriggerKind = &.{},
     eligible: ?*const fn (reader: *const Reader, occasion: Occasion) bool = null,
     /// A card's Reaction whose text names the Unit it is for ("That Unit gains"): the answer
     /// must name this one, and the use counts against it (rules 10.2).
     for_unit: ?*const fn (trigger: Trigger) ids.UnitId = null,
-    on: ?*const fn (ctx: *Ctx, occasion: Occasion) Exec.Error!void = null,
+    on: ?*const fn (ctx: *Ctx, occasion: Occasion) Ctx.Error!void = null,
     /// A passive's answers about its owner, and the meaning of any Effect whose `source` is this
     /// ability, on whatever Unit carries it.
     answer: ?*const fn (reader: *const Reader, holder: Holder, question: *Question) void = null,
@@ -111,7 +111,7 @@ pub const Ability = struct {
         ctx: *Ctx,
         waiting: AbilityResolution,
         answer: command.Command.AbilityInput,
-    ) Exec.Error!void = null,
+    ) Ctx.Error!void = null,
     /// It lets a Unit arrive other than from its own Entry Edge: whether this arrival may be
     /// made, and on what terms (`abilities/arrival.zig`). Asked of a Unit in Reserves too.
     arrive: ?*const fn (reader: *const Reader, arrival: Arrival) Permit = null,
@@ -129,7 +129,7 @@ pub const Ability = struct {
     }
 
     /// A `resolve` that does nothing: its use only counts and pays.
-    pub fn nothing(_: *Ctx, _: Use) Exec.Error!void {}
+    pub fn nothing(_: *Ctx, _: Use) Ctx.Error!void {}
 
     /// An ability written, but that sets tokens of `kinds` while the data gives one of them no
     /// size (#22): `todo` until it does, in tests too. Its code stays in the file's
@@ -422,7 +422,7 @@ test "a passive has triggers exactly when it has on" {
     try std.testing.expectEqual(null, flaw(heard));
 }
 
-fn ignore(_: *Ctx, _: Occasion) Exec.Error!void {}
+fn ignore(_: *Ctx, _: Occasion) Ctx.Error!void {}
 
 test "an ability that sets a token the data gives no size is not implemented (#22)" {
     const reader: Reader = .{ .view = undefined, .arena = std.testing.allocator };
@@ -467,4 +467,4 @@ fn ignoreCheck(_: *const Reader, _: Use) ?Rejection {
     return null;
 }
 
-fn ignoreResolve(_: *Ctx, _: Use) Exec.Error!void {}
+fn ignoreResolve(_: *Ctx, _: Use) Ctx.Error!void {}
