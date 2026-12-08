@@ -14,7 +14,7 @@ const limits = geometry.limits;
 const movement_rules = geometry.movement_rules;
 const Point = geometry.Point;
 
-const units_per_inch = 100;
+const units_per_inch = limits.units_per_inch;
 
 pub const Error = scene.Error || error{
     UnknownModel,

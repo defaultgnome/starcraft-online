@@ -8,6 +8,7 @@ const Battlefield = @import("../battlefield.zig").Battlefield;
 const TerrainId = @import("../ids.zig").TerrainId;
 const board_types = @import("board.zig");
 const elevation = @import("elevation.zig");
+const limits = @import("limits.zig");
 const polygon = @import("polygon.zig");
 const shapes = @import("shapes.zig");
 const terrain_rules = @import("terrain.zig");
@@ -15,7 +16,7 @@ const Board = board_types.Board;
 const Circle = shapes.Circle;
 const EntryEdge = data.DeploymentCard.EntryEdge;
 
-const units_per_inch = 100;
+const units_per_inch = limits.units_per_inch;
 
 /// A Zone of Influence: a closed rectangle.
 pub const Zone = struct {

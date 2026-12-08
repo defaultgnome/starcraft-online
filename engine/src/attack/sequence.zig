@@ -602,7 +602,7 @@ fn hitDice(
                 rate += keywords.value(stats.keywords, .locked_in) orelse 0;
             }
             if (keywords.burstFire(stats.keywords)) |burst| {
-                const distance = @as(i32, burst.range_inches) * 100;
+                const distance = @as(i32, burst.range_inches) * geometry.limits.units_per_inch;
                 if (modelWithin(reader, actor, target, distance)) rate += burst.rate_of_attack;
             }
         }

@@ -27,8 +27,12 @@ pub const unit_model_count_max = 32;
 /// Hard limit: Models on the battlefield. `newGame` refuses armies that could pass it; two
 /// 2000 Mineral lists field at most about 400.
 pub const board_model_count_max = 512;
+/// Hard limit: Units in a game; no Unit is without a Model, so the Model limit bounds it.
+pub const unit_count_max = board_model_count_max;
 /// Soft limit: waypoints a player draws in one move; more are refused.
-pub const waypoint_count_max = 8;
+pub const waypoint_count_max = 32;
+/// Rule constant: the step of every grid search for a legal spot, 0.25 inch.
+pub const grid_step_hundredths: i32 = 25;
 /// Hard limit on a distance asked of a query.
 pub const distance_query_max: i32 = 1 << 13;
 /// Hard limit: line of sight sample points per base.

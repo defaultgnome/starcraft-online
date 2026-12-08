@@ -399,7 +399,7 @@ fn closeRanks(
     const radius = staged.obstacles.mover.radius;
     const before = gapTo(board, .{ .centre = staged.start(), .radius = radius }, engaged);
     const after = gapTo(board, .{ .centre = path.to, .radius = radius }, engaged);
-    if (after >= before) return .end_illegal;
+    if (!after.closerThan(before)) return .end_illegal;
     const rule: geometry.movement_rules.EndRule = .{ .charge = engaged };
     const budget = close_ranks_distance_max;
     const route = switch (try movement.leaderPath(exec, &staged, command, rule, budget)) {
@@ -476,16 +476,63 @@ fn inContact(board: *const Board, base: Circle, enemies: []const ids.UnitId) boo
     return false;
 }
 
-/// From the Base's edge to the nearest enemy Model's, in 1/100 inch.
-fn gapTo(board: *const Board, base: Circle, enemies: []const ids.UnitId) i64 {
-    var nearest: i64 = std.math.maxInt(i64);
+/// The gap from a Base's edge to an enemy Model's: the squared distance between centres, less
+/// both radii. Two gaps are compared by squares, not by floored roots (R-085).
+const Gap = struct {
+    centres_squared: i64,
+    radii: i64,
+
+    const none: Gap = .{ .centres_squared = std.math.maxInt(i64), .radii = 0 };
+
+    /// sqrt(a) - r_a < sqrt(b) - r_b, exactly.
+    fn closerThan(gap: Gap, other: Gap) bool {
+        return rootLess(gap.centres_squared, other.centres_squared, gap.radii - other.radii);
+    }
+};
+
+/// Whether sqrt(a) - sqrt(b) < shift, by squares alone.
+fn rootLess(a: i64, b: i64, shift: i64) bool {
+    const wide_a: i128 = a;
+    const wide_b: i128 = b;
+    if (shift > 0) {
+        // sqrt(a) < sqrt(b) + shift: the right side is positive.
+        const left = wide_a - wide_b - @as(i128, shift) * shift;
+        if (left < 0) return true;
+        return left * left < 4 * @as(i128, shift) * shift * wide_b;
+    }
+    // sqrt(a) + s < sqrt(b), s >= 0.
+    const s: i128 = -@as(i128, shift);
+    const left = wide_b - wide_a - s * s;
+    if (left < 0) return false;
+    return left * left > 4 * s * s * wide_a;
+}
+
+/// The gap from the Base to the nearest enemy Model.
+fn gapTo(board: *const Board, base: Circle, enemies: []const ids.UnitId) Gap {
+    var nearest: Gap = .none;
     for (board.bodies) |body| {
         if (!contains(enemies, body.unit)) continue;
-        const centres: Point = body.circle.centre;
-        const between: i64 = geometry.int_math.lengthFloor(base.centre, centres);
-        nearest = @min(nearest, between - base.radius - body.circle.radius);
+        const gap: Gap = .{
+            .centres_squared = geometry.int_math.distanceSquared(base.centre, body.circle.centre),
+            .radii = @as(i64, base.radius) + body.circle.radius,
+        };
+        if (gap.closerThan(nearest)) nearest = gap;
     }
     return nearest;
+}
+
+test "gaps are compared exactly, not by floored roots" {
+    // Centres 100.4 and 100.6 apart both floor to 100 but the second is farther (R-085).
+    const near: Gap = .{ .centres_squared = 10080, .radii = 0 };
+    const far: Gap = .{ .centres_squared = 10120, .radii = 0 };
+    try std.testing.expect(near.closerThan(far));
+    try std.testing.expect(!far.closerThan(near));
+    try std.testing.expect(!near.closerThan(near));
+    // A larger radius shrinks the gap.
+    const wide: Gap = .{ .centres_squared = 10120, .radii = 1 };
+    try std.testing.expect(wide.closerThan(far));
+    try std.testing.expect(!far.closerThan(wide));
+    try std.testing.expect(wide.closerThan(near) == (@sqrt(10120.0) - 1.0 < @sqrt(10080.0)));
 }
 
 /// Ascending by id.
