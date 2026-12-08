@@ -21,6 +21,7 @@ const ids = @import("../ids.zig");
 const keywords = @import("keywords.zig");
 const loadout = @import("../rules/loadout.zig");
 const reactions = @import("../reactions.zig");
+const stack = @import("../decision_stack.zig");
 const notify = @import("../abilities/notify.zig");
 const supply = @import("../rules/supply.zig");
 const targeting = @import("targeting.zig");
@@ -211,7 +212,7 @@ pub fn start(exec: *Exec, spec: AttackSpec) Exec.Error!void {
         const target = targetOf(&kept, @intCast(index));
         resolution.supply_before[index] = supply.currentSupply(&exec.reader(), target);
     }
-    try exec.pushResolution(.{ .attack = resolution });
+    try stack.wait(exec, .{ .attack = resolution });
 }
 
 /// Where the topmost attack on the Resolution stack has got to; null when there is none.
@@ -661,7 +662,7 @@ fn announce(exec: *Exec, resolution: *AttackResolution) Exec.Error!void {
         }
         resolution.pool = @intCast(index);
         resolution.stage = .armour;
-        try exec.pushResolution(.{ .attack = resolution.* });
+        try stack.wait(exec, .{ .attack = resolution.* });
         // R-087: dice that went past it are still part of the Armour Roll to react to.
         if (pool.armour > 0 or pool.bypassed > 0) {
             const rolling: Trigger = .{ .armour_roll = .{
@@ -676,7 +677,7 @@ fn announce(exec: *Exec, resolution: *AttackResolution) Exec.Error!void {
     }
     // No pool is left: the attack has resolved.
     resolution.stage = .resolved;
-    try exec.pushResolution(.{ .attack = resolution.* });
+    try stack.wait(exec, .{ .attack = resolution.* });
 }
 
 /// A pool with no die for the Armour Roll that DODGE gained since gives some: the passives
@@ -688,7 +689,7 @@ fn announceReturned(exec: *Exec, resolution: *AttackResolution) Exec.Error!bool 
     const against = targetKeywordsOf(&exec.reader(), &resolution.spec, target);
     try returnDodged(exec, pool, @max(against.dodge, pool.guard.dodge));
     if (pool.armour == 0) return false;
-    try exec.pushResolution(.{ .attack = resolution.* });
+    try stack.wait(exec, .{ .attack = resolution.* });
     try notify.notify(exec, .{ .armour_roll = .{
         .unit = target,
         .attacker = resolution.spec.attacker,
@@ -726,7 +727,7 @@ fn offerEvade(exec: *Exec, resolution: *AttackResolution) Exec.Error!bool {
     if (pool.instant) return false;
     if (try evadeTarget(&exec.reader(), resolution) == null) return false;
     resolution.stage = .evade;
-    try exec.pushResolution(.{ .attack = resolution.* });
+    try stack.wait(exec, .{ .attack = resolution.* });
     try notify.fire(exec, .{ .evade_roll = .{
         .unit = targetOf(&resolution.spec, resolution.pool),
         .attacker = resolution.spec.attacker,
@@ -793,7 +794,7 @@ fn offerDamage(exec: *Exec, resolution: *AttackResolution) Exec.Error!void {
     const pool = resolution.pools[resolution.pool];
     try emitPools(exec, .damage, 0, pool);
     resolution.stage = .damage;
-    try exec.pushResolution(.{ .attack = resolution.* });
+    try stack.wait(exec, .{ .attack = resolution.* });
     const amount = @as(u16, pool.damage) * damagePerDie(pool);
     if (amount == 0 or pool.instant) return;
     try reactions.offer(exec, .{ .damage_total = .{
@@ -851,8 +852,7 @@ fn removalRule(
 
 /// The topmost attack on the stack, in a copy of the stack so it may be changed.
 fn waitingAttack(exec: *Exec) Exec.Error!*AttackResolution {
-    const held = try exec.arena.dupe(Resolution, exec.state.resolving);
-    exec.state.resolving = held;
+    const held = try stack.writable(exec);
     return &held[topAttack(held).?].kind.attack;
 }
 
@@ -977,7 +977,7 @@ fn endPool(exec: *Exec, resolution: *const AttackResolution) Exec.Error!void {
         next.pool += 1;
         next.stage = .announce;
     } else next.stage = .resolved;
-    try exec.pushResolution(.{ .attack = next });
+    try stack.wait(exec, .{ .attack = next });
 }
 
 fn targetStands(exec: *const Exec, resolution: *const AttackResolution) bool {

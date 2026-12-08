@@ -17,6 +17,7 @@ const payment = @import("abilities/payment.zig");
 const use_file = @import("abilities/use.zig");
 const listing = @import("query/abilities.zig");
 const redaction = @import("view_redaction.zig");
+const stack = @import("decision_stack.zig");
 const Command = command.Command;
 const Decision = @import("decision.zig").Decision;
 const Exec = @import("exec.zig").Exec;
@@ -57,7 +58,7 @@ pub fn offerWith(comptime lookup: Lookup, exec: *Exec, trigger: Trigger) Exec.Er
     for (named.listed) |id| assert(exec.view().findUnit(id) != null);
     // The caller's slices live only for this step; the Resolution keeps them.
     const kept = try owned(exec.arena, trigger);
-    if (try openOffer(exec)) |open| {
+    if (try stack.paired(exec, .reaction_offer)) |open| {
         assert(open.triggers.len < queued_triggers_max);
         // The arena grows the last allocation in place, so a long queue is not copied per append.
         const grown = try exec.arena.realloc(@constCast(open.triggers), open.triggers.len + 1);
@@ -141,7 +142,7 @@ pub fn reactWith(
         if (check(&reader, use)) |refused| return refused;
     } else if (use.targets.len > 0) return .target_illegal;
 
-    try exec.popDecision();
+    try stack.dismiss(exec);
     // `price` refuses a card discount here, so there is no card to record.
     const discounts = try exec.arena.dupe(command.Discount, react.discounts);
     return use_file.payAndResolve(lookup, exec, use, react.unit, react.payment, discounts);
@@ -150,7 +151,7 @@ pub fn reactWith(
 pub fn handleDecline(exec: *Exec, player: ids.PlayerId) Exec.Error!?Rejection {
     const top = exec.view().decisionTop() orelse return .no_decision_pending;
     if (top != .reaction_window or top.reaction_window.player != player) return .wrong_decision;
-    try exec.popDecision();
+    try stack.dismiss(exec);
     return null;
 }
 
@@ -177,26 +178,14 @@ pub fn resumeWith(
             const reader = exec.readerOf(view);
             const options = try listing.reactionsWith(lookup, &reader, player, trigger);
             if (options.len == 0) continue;
-            try exec.pushResolution(.{ .reaction_offer = next });
             const window: Decision.ReactionWindow = .{ .player = player, .trigger = trigger };
-            return exec.pushDecision(.{ .reaction_window = window });
+            return stack.ask(exec, .{ .reaction_window = window }, .{
+                .@"resume" = .{ .reaction_offer = next },
+            });
         }
         next.trigger_index += 1;
         next.asked = 0;
     }
-}
-
-/// The offer whose window is the top Decision, to be changed in place.
-fn openOffer(exec: *Exec) Exec.Error!?*OfferResolution {
-    const held = exec.state.resolving;
-    if (held.len == 0) return null;
-    // Equal only while its window is unanswered.
-    if (held[held.len - 1].waits_on_depth != exec.view().decisions.len) return null;
-    if (held[held.len - 1].kind != .reaction_offer) return null;
-    // `step` works on a copy of the State, so the slice is copied before it is written.
-    const resolving = try exec.arena.dupe(@TypeOf(held[0]), held);
-    exec.state.resolving = resolving;
-    return &resolving[resolving.len - 1].kind.reaction_offer;
 }
 
 /// The Trigger with its slices copied into `arena`, to be kept past the step.

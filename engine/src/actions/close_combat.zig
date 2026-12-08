@@ -12,6 +12,7 @@ const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const loadout = @import("../rules/loadout.zig");
 const reactions = @import("../reactions.zig");
+const stack = @import("../decision_stack.zig");
 const sequence = @import("../attack/sequence.zig");
 const followers = @import("followers.zig");
 const movement = @import("movement.zig");
@@ -72,7 +73,7 @@ pub fn attack(exec: *Exec, command: Command.Attack) Exec.Error!?Rejection {
         if (!contains(engaged, target)) return .target_illegal;
     }
     // Pushed before the Close Ranks, so that anything it opens is answered first.
-    try exec.pushResolution(.{ .close_combat = .{
+    try stack.wait(exec, .{ .close_combat = .{
         .unit = command.unit,
         .weapon = nameOf(&carried, command.weapon),
         .target = command.target,
@@ -98,7 +99,7 @@ pub fn @"resume"(exec: *Exec, resolution: *CloseCombatResolution) Exec.Error!voi
         if (pools.len == 0) continue;
         var rest = resolution.*;
         rest.batches = batches[next..];
-        if (next < batches.len) try exec.pushResolution(.{ .close_combat = rest });
+        if (next < batches.len) try stack.wait(exec, .{ .close_combat = rest });
         return declare(exec, resolution.unit, slot, pools);
     }
 }
