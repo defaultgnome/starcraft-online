@@ -13,15 +13,16 @@ const log = std.log.scoped(.rooms);
 
 const RoomHost = @This();
 
-/// Soft limit, games in memory: one more evicts the finished game idle the longest, and with
-/// none to evict is refused.
+/// Soft limit, games in memory: one more evicts the finished game idle the longest that nobody
+/// watches, and with none to evict is refused.
 pub const rooms_max = 256;
 
 io: std.Io,
 gpa: Allocator,
 store: *Store,
 mutex: std.Io.Mutex = .init,
-/// One load at a time: loading may append to the log.
+/// One load or unload at a time: loading may append to the log, and a room and its channel
+/// come and go together.
 load_mutex: std.Io.Mutex = .init,
 rooms: [rooms_max]?*Room = @splat(null),
 full_reported: bool = false,
@@ -89,19 +90,27 @@ pub fn locate(host: *RoomHost, game_id: api.GameId) ?*Room {
 
 /// Closes the game's channel and frees its room. Not from inside a step.
 pub fn unload(host: *RoomHost, sockets: anytype, game_id: api.GameId) void {
-    const room = host.take(game_id) orelse return;
+    host.load_mutex.lockUncancelable(host.io);
+    defer host.load_mutex.unlock(host.io);
     const name: ChannelName = .of(game_id);
     sockets.closeChannel(name.slice());
-    room.destroy();
+    if (host.take(game_id)) |room| room.destroy();
+}
+
+/// `unload`, unless a socket follows the game.
+pub fn unloadUnwatched(host: *RoomHost, sockets: anytype, game_id: api.GameId) void {
+    host.load_mutex.lockUncancelable(host.io);
+    defer host.load_mutex.unlock(host.io);
+    _ = host.evict(sockets, game_id);
 }
 
 /// Whether one more game fits, with eviction.
-pub fn hasSpace(host: *RoomHost) bool {
-    host.lock();
-    defer host.unlock();
-    for (host.rooms) |slot| {
-        const room = slot orelse return true;
-        if (room.over_since_s.load(.monotonic) != 0) return true;
+pub fn hasSpace(host: *RoomHost, sockets: anytype) bool {
+    var buffer: [rooms_max]Over = undefined;
+    const over = host.finished(&buffer) orelse return true;
+    for (over) |candidate| {
+        const name: ChannelName = .of(candidate.game_id);
+        if (!sockets.hasSubscribers(name.slice())) return true;
     }
     return false;
 }
@@ -118,28 +127,49 @@ pub fn loadedIds(host: *RoomHost, buffer: *[rooms_max]api.GameId) []const api.Ga
     return buffer[0..count];
 }
 
+/// Needs `load_mutex`.
 fn makeSpace(host: *RoomHost, sockets: anytype) error{RoomsFull}!void {
-    const oldest = host.oldestOver() orelse return;
-    if (oldest != 0) return host.unload(sockets, oldest);
-    if (!host.full_reported) log.warn("all {d} rooms hold running games", .{rooms_max});
+    var buffer: [rooms_max]Over = undefined;
+    const over = host.finished(&buffer) orelse return;
+    for (over) |candidate| {
+        if (host.evict(sockets, candidate.game_id)) return;
+    }
+    if (!host.full_reported) log.warn("all {d} rooms are in use", .{rooms_max});
     host.full_reported = true;
     return error.RoomsFull;
 }
 
-/// Null when a slot is free; else the finished game to evict, or 0 for none.
-fn oldestOver(host: *RoomHost) ?api.GameId {
+/// Needs `load_mutex`. False when somebody follows the game.
+fn evict(host: *RoomHost, sockets: anytype, game_id: api.GameId) bool {
+    const name: ChannelName = .of(game_id);
+    if (!sockets.closeChannelIfEmpty(name.slice())) return false;
+    if (host.take(game_id)) |room| room.destroy();
+    return true;
+}
+
+const Over = struct {
+    game_id: api.GameId,
+    since_s: u32,
+
+    fn older(_: void, a: Over, b: Over) bool {
+        return a.since_s < b.since_s;
+    }
+};
+
+/// Null when a slot is free; else the finished games, the longest idle first.
+fn finished(host: *RoomHost, buffer: *[rooms_max]Over) ?[]const Over {
     host.lock();
     defer host.unlock();
-    var oldest: api.GameId = 0;
-    var since_s: u32 = std.math.maxInt(u32);
+    var count: usize = 0;
     for (host.rooms) |slot| {
         const room = slot orelse return null;
-        const over_s = room.over_since_s.load(.monotonic);
-        if (over_s == 0 or over_s >= since_s) continue;
-        since_s = over_s;
-        oldest = room.game_id;
+        const since_s = room.over_since_s.load(.monotonic);
+        if (since_s == 0) continue;
+        buffer[count] = .{ .game_id = room.game_id, .since_s = since_s };
+        count += 1;
     }
-    return oldest;
+    std.mem.sort(Over, buffer[0..count], {}, Over.older);
+    return buffer[0..count];
 }
 
 fn take(host: *RoomHost, game_id: api.GameId) ?*Room {

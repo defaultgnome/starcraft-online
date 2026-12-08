@@ -235,11 +235,12 @@ pub const GameExport = struct {
     created_at_s: u32,
     ended_at_s: ?u32,
     settings_json: []const u8,
-    /// The game's PRNG seed as lowercase hex, so the game can be replayed and checked.
-    seed: []const u8,
-    /// In seat order.
+    /// The game's PRNG seed as lowercase hex, so the game can be replayed and checked. Null
+    /// after a loss on time that may still be played on (ADR-0029).
+    seed: ?[]const u8,
     /// The engine Setup the game began with; null for a game stored before rooms.
     setup_json: ?[]const u8,
+    /// In seat order.
     players: []const GameExportPlayer,
     /// In `seq` order; empty while no room has logged any.
     commands: []const GameExportCommand,

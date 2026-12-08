@@ -32,7 +32,12 @@ pub fn subscribe(
     try app.rooms.ensure(&app.sockets, game_id, seconds(now_ms));
     const name: RoomHost.ChannelName = .of(game_id);
     const snapshot: Snapshot = .{ .rooms = &app.rooms, .game_id = game_id, .now_ms = now_ms };
-    try app.sockets.subscribe(name.slice(), socket, last_seq, arena, snapshot);
+    app.sockets.subscribe(name.slice(), socket, last_seq, arena, snapshot) catch |err| {
+        if (err != error.UnknownChannel) return err;
+        // Unloaded as idle in between: it loads again, once.
+        try app.rooms.ensure(&app.sockets, game_id, seconds(now_ms));
+        try app.sockets.subscribe(name.slice(), socket, last_seq, arena, snapshot);
+    };
 }
 
 /// A player's command. A refusal goes to its socket alone, at `seq` 0.
@@ -90,7 +95,7 @@ pub fn tick(app: anytype, arena: Allocator, now_ms: i64) void {
             .now_s = seconds(now_ms),
             .idle = &idle,
         });
-        if (idle) app.rooms.unload(&app.sockets, game_id);
+        if (idle) app.rooms.unloadUnwatched(&app.sockets, game_id);
     }
 }
 
@@ -175,19 +180,12 @@ fn publish(app: anytype, arena: Allocator, game_id: api.GameId, step: anytype) v
     };
 }
 
-/// A room that may be ahead of its log or of its players: dropped, and its players' sockets
-/// closed, so they reconnect to a room rebuilt from the log.
+/// A room that may be ahead of its log or of its subscribers: they are disconnected, players
+/// and spectators alike, so they reconnect to a room rebuilt from the log.
 fn drop(app: anytype, game_id: api.GameId) void {
     const name: RoomHost.ChannelName = .of(game_id);
-    var players: ?[2]api.UserId = null;
-    var arena: std.heap.ArenaAllocator = .init(app.gpa);
-    defer arena.deinit();
-    const reader: PlayersStep = .{ .rooms = &app.rooms, .game_id = game_id, .out = &players };
-    app.sockets.publish(name.slice(), arena.allocator(), reader) catch |err| {
-        log.warn("game {d}: players not read: {t}", .{ game_id, err });
-    };
+    app.sockets.closeSubscribers(name.slice());
     app.rooms.unload(&app.sockets, game_id);
-    for (players orelse return) |user_id| app.sockets.closeUser(user_id);
 }
 
 fn reject(
@@ -240,6 +238,7 @@ const Snapshot = struct {
         seq: u32,
     ) ![]const u8 {
         const room = snapshot.rooms.locate(snapshot.game_id) orelse return error.RoomGone;
+        if (room.dead) return error.RoomGone;
         return encode(arena, snapshot.game_id, seq, .{ .view = .{
             .view = try room.viewFor(arena, room.seatOf(user_id)),
             .room = room.status(snapshot.now_ms),
@@ -328,6 +327,8 @@ const CommandStep = struct {
                 return null;
             },
             .accepted => |events| return Events.init(arena, room, seq, events, step) catch |err| {
+                // Logged, but nobody will hear of it.
+                room.dead = true;
                 return step.fail(err);
             },
         }
@@ -407,18 +408,6 @@ const PauseStep = struct {
         room.pause(step.now_s) catch |err| {
             log.warn("game {d}: its clock did not pause: {t}", .{ step.game_id, err });
         };
-        return null;
-    }
-};
-
-const PlayersStep = struct {
-    rooms: *RoomHost,
-    game_id: api.GameId,
-    out: *?[2]api.UserId,
-
-    pub fn run(step: PlayersStep, _: Allocator, _: u32) !?Same {
-        const room = step.rooms.locate(step.game_id) orelse return null;
-        step.out.* = room.players;
         return null;
     }
 };

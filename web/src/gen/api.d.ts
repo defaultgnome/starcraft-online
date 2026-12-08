@@ -142,7 +142,7 @@ export interface GameExport {
   created_at_s: number;
   ended_at_s: number | null;
   settings_json: string;
-  seed: string;
+  seed: string | null;
   setup_json: string | null;
   players: GameExportPlayer[];
   commands: GameExportCommand[];

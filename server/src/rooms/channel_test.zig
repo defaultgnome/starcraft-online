@@ -152,6 +152,10 @@ test "a clock that runs out is announced; both play on; a finished room leaves m
     try expect(table.server.rooms.locate(1) != null);
     channel.concedeUser(&table.server, arena, 1, 100_000_000);
     try expect((try table.records[1].last()).message == .events);
+    // Idle, but still watched.
+    channel.tick(&table.server, arena, 200_000_000);
+    try expect(table.server.rooms.locate(1) != null);
+    for (0..3) |index| table.server.sockets.unsubscribe("game:1", table.socket(index));
     channel.tick(&table.server, arena, 200_000_000);
     try expectEqual(null, table.server.rooms.locate(1));
 }
@@ -177,17 +181,47 @@ test "rooms are a soft limit: running games stay, a finished one makes way" {
     // Channels for these are not needed: only the rooms are counted.
     var channels: Channels = .{};
     for (1..RoomHost.rooms_max + 1) |id| try rooms.ensure(&channels, @intCast(id), 100);
-    try expect(!rooms.hasSpace());
+    try expect(!rooms.hasSpace(&channels));
     const one_more = RoomHost.rooms_max + 1;
     try std.testing.expectError(error.RoomsFull, rooms.ensure(&channels, one_more, 100));
     const arena = table.game.arena.allocator();
     _ = try rooms.locate(3).?.command(arena, 101, 1, .concede);
-    try expect(rooms.hasSpace());
+    channels.watched = true;
+    try expect(!rooms.hasSpace(&channels));
+    try std.testing.expectError(error.RoomsFull, rooms.ensure(&channels, one_more, 102));
+    channels.watched = false;
+    try expect(rooms.hasSpace(&channels));
     try rooms.ensure(&channels, one_more, 102);
     try expectEqual(null, rooms.locate(3));
 }
 
 const Channels = struct {
+    watched: bool = false,
+
+    pub fn hasSubscribers(channels: *Channels, _: []const u8) bool {
+        return channels.watched;
+    }
+    pub fn closeChannelIfEmpty(channels: *Channels, _: []const u8) bool {
+        return !channels.watched;
+    }
     pub fn openChannel(_: *Channels, _: []const u8) !void {}
     pub fn closeChannel(_: *Channels, _: []const u8) void {}
 };
+
+test "a room that lost a write is dropped, and everyone watching it is disconnected" {
+    std.testing.log_level = .err;
+    defer std.testing.log_level = .warn;
+    var table: Table = undefined;
+    try table.init(null);
+    defer table.deinit();
+    const arena = table.game.arena.allocator();
+    try table.subscribeAll();
+    try table.game.store.db.exec(
+        \\INSERT INTO game_commands (game_id, seq, user_id, ts, command_json, events_json)
+        \\VALUES (1, 1, NULL, 100, '"clock_pause"', '[]')
+    );
+    try channel.command(&table.server, arena, table.socket(0), 1, 5, .concede, 101_000);
+    try expectEqual(.unavailable, (try table.records[0].last()).message.reject.reason.room);
+    for (&table.records) |*record| try expect(record.closed);
+    try expectEqual(null, table.server.rooms.locate(1));
+}

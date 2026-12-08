@@ -24,6 +24,8 @@ const Room = @This();
 /// Soft limit, bytes: a game's memory past which the State is copied into a fresh arena. Each
 /// command leaves garbage behind.
 const room_arena_bytes_compact = 8 * 1024 * 1024;
+/// Log rows kept free for what may follow the last timed command: the flag and both play-ons.
+const rows_after_flag_max = 3;
 
 gpa: Allocator,
 store: *Store,
@@ -41,6 +43,9 @@ play_on: [2]bool = .{ false, false },
 untimed: bool = false,
 /// The database ended the game without a log row (a player's account was deleted).
 closed: bool = false,
+/// A change did not reach the log, so the State may be ahead of it: the room takes nothing
+/// more and is to be dropped.
+dead: bool = false,
 next_seq: u32 = 1,
 /// When the game, if over, was last used; 0 while it is on. Read by `RoomHost` from any thread.
 over_since_s: std.atomic.Value(u32) = .init(0),
@@ -112,14 +117,16 @@ pub fn command(
     user_id: api.UserId,
     asked: engine.Command,
 ) !Outcome {
+    if (room.dead) return refused(.unavailable);
     const seat = room.seatOf(user_id) orelse return refused(.not_seated);
     // The default of a Decision is the engine's own tool: a clock that runs out is a loss.
     if (asked == .timeout) return refused(.not_allowed);
     if (room.isOver()) return refused(.result_recorded);
     // Out of time, though `tick` has not written it yet: no grace.
     if (room.clock.outOfTime(milliseconds(now_s)) != null) return refused(.result_recorded);
-    if (room.next_seq > games.export_commands_max) return refused(.game_too_long);
+    if (room.next_seq > room.commandSeqMax()) return refused(.game_too_long);
     try room.compactWhenLarge();
+    errdefer room.dead = true;
     const stepped = try engine.step(
         room.game_arena.allocator(),
         &room.scratch,
@@ -147,7 +154,7 @@ pub fn command(
 
 /// True when a clock just ran out: its player has lost.
 pub fn tick(room: *Room, now_ms: i64, now_s: u32) !bool {
-    if (room.isOver()) return false;
+    if (room.dead or room.isOver()) return false;
     const player = room.clock.outOfTime(now_ms) orelse return false;
     const result: envelope.Result = .{ .winner = 1 - player, .reason = .time };
     const entry: RoomEntry = .{ .flag = .{ .player = player } };
@@ -158,6 +165,7 @@ pub fn tick(room: *Room, now_ms: i64, now_s: u32) !bool {
 
 /// This seat agrees to play on after a loss on time; null when taken.
 pub fn playOn(room: *Room, now_s: u32, user_id: api.UserId) !?Reason {
+    if (room.dead) return .{ .room = .unavailable };
     const seat = room.seatOf(user_id) orelse return .{ .room = .not_seated };
     const result = room.result orelse return .{ .room = .not_allowed };
     if (result.reason != .time or room.untimed or room.closed) {
@@ -174,8 +182,10 @@ pub fn playOn(room: *Room, now_s: u32, user_id: api.UserId) !?Reason {
 
 /// The server is stopping: the time until the room is loaded again is nobody's.
 pub fn pause(room: *Room, now_s: u32) !void {
-    if (room.clock.total_ms == null or room.clock.running == null) return;
+    if (room.dead or room.clock.total_ms == null or room.clock.running == null) return;
     if (room.clock.paused) return;
+    // The pause and its resume must both fit; at the very end of a log the downtime is charged.
+    if (room.next_seq + 1 > room.commandSeqMax()) return;
     try room.writeEntry(now_s, .clock_pause, null);
 }
 
@@ -203,6 +213,12 @@ pub fn viewFor(room: *const Room, arena: Allocator, seat: ?engine.PlayerId) !eng
 pub fn hashFor(room: *const Room, arena: Allocator, seat: ?engine.PlayerId) ![]const u8 {
     const seen = try room.viewFor(arena, seat);
     return engine.query.hashView(arena, &seen);
+}
+
+/// The last `seq` a command or a pause may take: a log past `export_commands_max` never loads.
+fn commandSeqMax(room: *const Room) u32 {
+    if (room.untimed or room.clock.total_ms == null) return games.export_commands_max;
+    return games.export_commands_max - rows_after_flag_max;
 }
 
 fn refused(reason: envelope.RoomRefusal) Outcome {
@@ -277,6 +293,10 @@ fn replay(room: *Room, row: game_log.Row) !void {
     const user_id = row.user_id orelse {
         const entry = std.json.parseFromSliceLeaky(RoomEntry, arena, row.command_json, .{}) catch
             return error.Corrupt;
+        switch (entry) {
+            .flag, .play_on => |seat| if (seat.player > 1) return error.Corrupt,
+            .clock_pause, .clock_resume => {},
+        }
         room.apply(entry, row.ts_s);
         room.next_seq += 1;
         return;
@@ -345,6 +365,7 @@ fn writeEntry(room: *Room, now_s: u32, entry: RoomEntry, ending: ?game_log.Endin
     var writer: std.Io.Writer = .fixed(&buffer);
     // The longest entry is far shorter than the buffer.
     std.json.Stringify.value(entry, .{}, &writer) catch unreachable;
+    errdefer room.dead = true;
     try room.append(.{
         .seq = room.next_seq,
         .user_id = null,

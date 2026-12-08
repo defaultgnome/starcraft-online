@@ -308,7 +308,12 @@ fn checkCommandCount(store: *Store, game_id: api.GameId, commands_max: u32) !voi
 fn exportHeader(store: *Store, arena: Allocator, game_id: api.GameId) !?api.GameExport {
     const statement = try store.db.prepare(
         \\SELECT status, rules_version, ranked, created_at, ended_at, settings_json, seed,
-        \\  setup_json FROM games WHERE id = ?1
+        \\  setup_json,
+        \\  NOT EXISTS (SELECT 1 FROM game_commands c WHERE c.game_id = games.id
+        \\    AND c.user_id IS NULL AND c.command_json LIKE '{"flag":%')
+        \\  OR (SELECT count(*) FROM game_commands c WHERE c.game_id = games.id
+        \\    AND c.user_id IS NULL AND c.command_json LIKE '{"play_on":%') >= 2
+        \\FROM games WHERE id = ?1
     );
     defer statement.deinit();
     try statement.bind(.{game_id});
@@ -327,7 +332,11 @@ fn exportHeader(store: *Store, arena: Allocator, game_id: api.GameId) !?api.Game
         .created_at_s = try statement.columnInt(u32, 3),
         .ended_at_s = try statement.columnOptionalInt(u32, 4),
         .settings_json = try statement.columnText(arena, 5),
-        .seed = try std.fmt.allocPrint(arena, "{x}", .{try statement.columnBlob(arena, 6)}),
+        // Play-on after a loss on time rolls more dice from this seed.
+        .seed = if (try statement.columnInt(u8, 8) == 0)
+            null
+        else
+            try std.fmt.allocPrint(arena, "{x}", .{try statement.columnBlob(arena, 6)}),
         .setup_json = try statement.columnOptionalText(arena, 7),
         .players = &.{},
         .commands = &.{},
@@ -562,7 +571,7 @@ test "only a finished game exports, to anyone, with its seed" {
     const found = (try exportFinished(&store, arena.allocator(), 7)).?;
     try std.testing.expectEqual(api.GameStatus.finished, found.status);
     try std.testing.expectEqualStrings("r1", found.rules_version);
-    try std.testing.expectEqualStrings("0102ff", found.seed);
+    try std.testing.expectEqualStrings("0102ff", found.seed.?);
     try std.testing.expectEqualStrings("{\"scale\":\"gone\"}", found.settings_json);
     try std.testing.expectEqual(@as(usize, 2), found.players.len);
     try std.testing.expectEqualStrings("terran", found.players[0].faction);

@@ -306,7 +306,7 @@ GET    /api/tables                POST /api/tables
 GET    /api/tables/:id            PUT /api/tables/:id
 POST   /api/tables/:id/join | /api/tables/:id/leave | /api/tables/:id/start
 PUT    /api/tables/:id/seat
-GET    /api/games/:id/export.json → setup + seed + game_commands; finished games only (the seed leaves the server only here, ADR-0029); rate-limited per address
+GET    /api/games/:id/export.json → setup + seed + game_commands; finished games only (the seed leaves the server only here; withheld after a loss on time that may be played on, ADR-0029); rate-limited per address
 GET    /ws
 ```
 

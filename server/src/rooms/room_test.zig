@@ -120,6 +120,10 @@ pub const Fixture = struct {
         return found.?.status;
     }
 
+    fn exported(fixture: *Fixture) !api.GameExport {
+        return (try games.exportFinished(&fixture.store, fixture.arena.allocator(), 1)).?;
+    }
+
     fn rows(fixture: *Fixture) !usize {
         return (try game_log.load(&fixture.store, fixture.arena.allocator(), 1)).len;
     }
@@ -158,6 +162,16 @@ test "a stored game goes through a room, and its rebuild agrees" {
     try statement.bind(.{room.state.public.players[0].victory_points});
     try expect(try statement.step());
     try expectEqual(@as(u32, 1), try statement.columnInt(u32, 0));
+    const players = room.state.public.players;
+    const winner = room.status(0).result.?.winner;
+    const stored = try games.loadForRoom(&fixture.store, arena, 1);
+    try expectEqual(winner, stored.?.winner);
+    const second = try fixture.store.db.prepare(
+        "SELECT vp FROM game_players WHERE game_id = 1 AND seat = 1",
+    );
+    defer second.deinit();
+    try expect(try second.step());
+    try expectEqual(players[1].victory_points, try second.columnInt(u32, 0));
 }
 
 test "a log whose events are not what its commands give does not rebuild" {
@@ -218,6 +232,7 @@ test "a clock at zero is a loss; both may play on untimed and the result stays" 
     try expectEqual(.time, room.status(0).result.?.reason);
     try expectEqual(@as(?engine.PlayerId, 1 - loser), room.status(0).result.?.winner);
     try expectEqual(.result_recorded, (try fixture.play(room, 200, 0)).rejected.room);
+    try expectEqual(null, (try fixture.exported()).seed);
 
     try expectEqual(null, try room.playOn(200, 1));
     try expectEqual(null, try room.playOn(200, 1));
@@ -238,6 +253,7 @@ test "a clock at zero is a loss; both may play on untimed and the result stays" 
     try expect(try fixture.send(rebuilt, 1001, conceder, .concede) == .accepted);
     try expectEqual(api.GameStatus.finished, try fixture.status());
     try expectEqual(.time, rebuilt.status(0).result.?.reason);
+    try expect((try fixture.exported()).seed != null);
 }
 
 test "the time a server was stopped is nobody's" {
@@ -289,4 +305,52 @@ test "a game grown past its memory limit is compacted and goes on" {
     try expect(try fixture.play(room, 101, 0) == .accepted);
     try expect(room.game_arena.queryCapacity() < garbage.len);
     try expect(try fixture.play(room, 102, 1) == .accepted);
+}
+
+test "a room whose append failed takes nothing more" {
+    var fixture: Fixture = undefined;
+    try fixture.init(1);
+    defer fixture.deinit();
+    const room = try fixture.load(100);
+    defer room.destroy();
+    // The room's next `seq` is taken, so its append fails.
+    try fixture.store.db.exec(
+        \\INSERT INTO game_commands (game_id, seq, user_id, ts, command_json, events_json)
+        \\VALUES (1, 1, NULL, 100, '"clock_pause"', '[]')
+    );
+    try std.testing.expectError(error.Constraint, fixture.play(room, 101, 0));
+    try fixture.store.db.exec("DELETE FROM game_commands");
+    try expectEqual(.unavailable, (try fixture.play(room, 102, 0)).rejected.room);
+    try expectEqual(.unavailable, (try room.playOn(102, 1)).?.room);
+    try expect(!try room.tick(900_000, 900));
+    try room.pause(103);
+    try expectEqual(@as(usize, 0), try fixture.rows());
+}
+
+test "a stored room entry for a seat that does not exist is corrupt" {
+    var fixture: Fixture = undefined;
+    try fixture.init(null);
+    defer fixture.deinit();
+    try fixture.store.db.exec(
+        \\INSERT INTO game_commands (game_id, seq, user_id, ts, command_json, events_json)
+        \\VALUES (1, 1, NULL, 100, '{"flag":{"player":2}}', '[]')
+    );
+    try std.testing.expectError(error.Corrupt, fixture.load(101));
+}
+
+test "the end of a log is kept for the flag and the play-ons" {
+    var fixture: Fixture = undefined;
+    try fixture.init(1);
+    defer fixture.deinit();
+    const room = try fixture.load(100);
+    defer room.destroy();
+    room.next_seq = games.export_commands_max - 3;
+    try room.pause(101);
+    try expectEqual(@as(usize, 0), try fixture.rows());
+    room.next_seq = games.export_commands_max - 2;
+    try expectEqual(.game_too_long, (try fixture.play(room, 101, 0)).rejected.room);
+    try expect(try room.tick(160_000, 160));
+    try expectEqual(null, try room.playOn(161, 1));
+    try expectEqual(null, try room.playOn(161, 2));
+    try expectEqual(games.export_commands_max + 1, room.next_seq);
 }

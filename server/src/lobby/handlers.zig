@@ -204,7 +204,7 @@ fn createGame(app: *App, ex: *Exchange, starting: Lobby.Starting) !api.GameId {
         }
         player.* = .{ .user_id = seated.user_id, .list = list };
     }
-    if (!app.rooms.hasSpace()) {
+    if (!app.rooms.hasSpace(&app.sockets)) {
         return ex.fail(.unavailable, "The server has too many games running.", null);
     }
     var game_seed: [32]u8 = undefined;

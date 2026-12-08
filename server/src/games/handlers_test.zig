@@ -37,7 +37,7 @@ test "a finished game exports with its commands and its seed" {
     try std.testing.expectEqual(1, found.commands.len);
     try std.testing.expectEqual(null, found.setup_json);
     // The stored seed, x'0102ff', as hex.
-    try std.testing.expectEqualStrings("0102ff", found.seed);
+    try std.testing.expectEqualStrings("0102ff", found.seed.?);
 }
 
 test "anyone may export a finished game, signed in or not" {
