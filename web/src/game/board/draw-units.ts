@@ -5,6 +5,7 @@ import { deployedUnits } from "./battlefield";
 import { type BoardPalette, ownerColours } from "./board-palette";
 import type { BoardScene } from "./board-state";
 import { circlePath, label, radiusPx } from "./draw-shapes";
+import { glidedPosition } from "./glide";
 
 const ring_gap_px = 3;
 const name_lift_px = 10;
@@ -15,8 +16,15 @@ export function drawUnits(
   camera: Viewport,
   palette: BoardPalette,
   scene: BoardScene,
+  now_ms: number,
 ): void {
-  const units = deployedUnits(scene.view.units);
+  const units = deployedUnits(scene.view.units).map((unit) => ({
+    ...unit,
+    models: unit.models.map((model, index) => ({
+      ...model,
+      position: glidedPosition(scene.glide, unit.id, index, model.position, now_ms),
+    })),
+  }));
   for (const unit of units) {
     ctx.globalAlpha = scene.dragging === unit.id ? 0.5 : 1;
     for (const model of unit.models) drawModel(ctx, camera, palette, scene, unit, model);

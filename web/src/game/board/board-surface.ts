@@ -5,6 +5,7 @@ import { type BoardPalette, readBoardPalette } from "./board-palette";
 import type { BoardModel } from "./board-state";
 import { drawBoard } from "./draw-board";
 import type { Pointer } from "./gestures";
+import { glideRunning } from "./glide";
 
 export function createBoardSurface(board: () => BoardModel) {
   let canvas: HTMLCanvasElement | undefined;
@@ -25,9 +26,13 @@ export function createBoardSurface(board: () => BoardModel) {
     palette ??= readBoardPalette(document.documentElement, probe);
     const ratio = window.devicePixelRatio;
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
-    drawBoard(context, board().camera(), palette, board().scene(), size);
+    const scene = board().scene();
+    const now_ms = performance.now();
+    drawBoard(context, board().camera(), palette, scene, size, now_ms);
+    if (glideRunning(scene.glide, now_ms)) requestDraw();
   };
-  const requestDraw = () => {
+  // A declaration: `paint` asks for the next frame of a glide.
+  function requestDraw() {
     if (frame !== 0) return;
     frame = requestAnimationFrame(() => {
       frame = 0;
@@ -35,7 +40,7 @@ export function createBoardSurface(board: () => BoardModel) {
       flushMoves();
       paint();
     });
-  };
+  }
   createEffect(
     () => [board().scene(), board().camera()],
     () => requestDraw(),

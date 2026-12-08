@@ -12,6 +12,7 @@ export function drawBoard(
   palette: BoardPalette,
   scene: BoardScene,
   size: { width: number; height: number },
+  now_ms: number,
 ): void {
   // Transparent around the field: the slot's pattern and corner brackets show through.
   ctx.clearRect(0, 0, size.width, size.height);
@@ -19,7 +20,7 @@ export function drawBoard(
   drawTerrain(ctx, camera, palette, scene.view);
   drawMarkers(ctx, camera, palette, scene.view);
   if (scene.shading.kind === "ok") drawShading(ctx, camera, palette, scene.shading.value);
-  drawUnits(ctx, camera, palette, scene);
+  drawUnits(ctx, camera, palette, scene, now_ms);
   if (scene.deployPick !== null) drawDeployPick(ctx, camera, palette, scene.deployPick);
   if (scene.preview.kind === "ok") {
     const preview = scene.preview.value;

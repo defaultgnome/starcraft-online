@@ -6,6 +6,7 @@ import { useContentData } from "../data/content";
 import { type GameChannelListeners, type HeldView, useGameChannel } from "../data/game-channel";
 import type { Engine } from "../engine/engine";
 import { useEngine } from "../engine/use-engine";
+import { settings } from "../data/settings";
 import { connection } from "../data/ws";
 import type { GameInfo } from "../gen/api";
 import type { ContentData } from "../gen/data";
@@ -15,8 +16,11 @@ import { toast } from "../ui/toast";
 import { Board } from "./board/Board";
 import { createBoard } from "./board/board-state";
 import { GameScreen } from "./GameScreen";
+import { DiceTray } from "./play/DiceTray";
+import { createFeedback } from "./play/feedback";
 import { PlayControls } from "./play/PlayControls";
 import { createPlay } from "./play/play-state";
+import { useTurnAlert } from "./play/use-turn-alert";
 import { RoomNotice } from "./RoomNotice";
 import { clockAt, rejectionMessage } from "./room-status";
 import { playersOf } from "./view-model";
@@ -94,6 +98,13 @@ function LiveScreen(props: LiveScreenProps) {
     return [first?.user.username ?? "", second?.user.username ?? ""];
   };
   const players = createMemo(() => playersOf(props.held.view, props.content, names(), clocks));
+  const feedback = createFeedback({
+    view: () => props.held.view,
+    content: () => props.content,
+    names,
+    settings,
+    now_ms: () => performance.now(),
+  });
   const board = createBoard({
     view: () => props.held.view,
     engine: () => props.engine(),
@@ -102,18 +113,25 @@ function LiveScreen(props: LiveScreenProps) {
     onLeadingModelDrag: (drag) => play.drag(drag),
     draggable: (unit) => play.draggable(unit),
     onSpaceTap: () => play.pass(),
+    glide: () => feedback.glide(),
   });
+  const open = () => props.held.room.result === null || props.held.room.untimed;
   const play = createPlay({
     view: () => props.held.view,
     seat: () => props.info.seat,
     engine: () => props.engine(),
     content: () => props.content,
-    open: () => props.live && (props.held.room.result === null || props.held.room.untimed),
+    open: () => props.live && open(),
     send: (command) => props.send(command),
     board,
   });
-  props.listeners.onEvents = play.received;
+  props.listeners.onEvents = (events, ack) => {
+    play.received(events, ack);
+    feedback.received(events);
+  };
   props.listeners.onReject = play.rejected;
+  // Not tied to the feed: a reconnect must not announce the same turn again.
+  useTurnAlert(() => play.yours() && open());
   return (
     <GameScreen
       view={props.held.view}
@@ -121,6 +139,11 @@ function LiveScreen(props: LiveScreenProps) {
       players={players()}
       you={props.info.seat}
       board={<Board board={board} />}
+      overlay={
+        <Show when={settings().gameplay.show_dice_rolls}>
+          <DiceTray feedback={feedback} names={names()} />
+        </Show>
+      }
       selected={board.selected()}
       onUnit={play.select}
       controls={
@@ -131,6 +154,7 @@ function LiveScreen(props: LiveScreenProps) {
           names={names()}
           seat={props.info.seat}
           selected={board.selected()}
+          news={feedback.line()}
         />
       }
       notice={
