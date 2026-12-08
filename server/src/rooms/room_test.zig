@@ -12,7 +12,7 @@ const Allocator = std.mem.Allocator;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 
-const stored_game = @embedFile("replay_seed_6");
+const stored_game = @embedFile("replay_seed_14");
 
 const Replay = struct {
     setup: engine.Setup,
