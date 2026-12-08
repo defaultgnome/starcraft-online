@@ -2,6 +2,7 @@
 
 const AbilityText = @import("ability_text.zig").AbilityText;
 const weapon = @import("weapon.zig");
+const WeaponId = @import("weapon_id.zig").WeaponId;
 
 pub const UpgradeId = @import("upgrade_id.zig").UpgradeId;
 
@@ -17,7 +18,7 @@ pub const Upgrade = struct {
     effects: []const UpgradeEffect = &.{},
 };
 
-/// What an upgrade changes on the Unit's profile. Weapons are named as printed.
+/// What an upgrade changes on the Unit's profile. Weapons are named by id.
 pub const UpgradeEffect = union(enum) {
     /// "⇄ FOR <weapon>": the new weapon replaces the named one.
     replace_weapon: ReplaceWeapon,
@@ -31,19 +32,19 @@ pub const UpgradeEffect = union(enum) {
     set_supply: u8,
 
     pub const ReplaceWeapon = struct {
-        replaced: []const u8,
+        replaced: WeaponId,
         weapon: weapon.Weapon,
     };
     pub const AddWeaponKeyword = struct {
-        weapon: []const u8,
+        weapon: WeaponId,
         keyword: weapon.WeaponKeyword,
     };
     pub const SetSurgeTags = struct {
-        weapon: []const u8,
+        weapon: WeaponId,
         tags: []const weapon.CombatTag,
     };
     pub const SetSurgeDice = struct {
-        weapon: []const u8,
+        weapon: WeaponId,
         dice: weapon.Weapon.SurgeDice,
     };
 };

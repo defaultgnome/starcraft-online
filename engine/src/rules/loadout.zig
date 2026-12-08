@@ -30,10 +30,10 @@ pub const Loadout = struct {
         return carried.weapons[0..carried.count];
     }
 
-    /// A slot's index holds only until an upgrade is lost; a weapon is kept by its name.
-    pub fn slotNamed(carried: *const Loadout, name: []const u8) ?u8 {
+    /// A slot's index holds only until an upgrade is lost; a weapon is kept by its id.
+    pub fn slotOf(carried: *const Loadout, id: data.WeaponId) ?u8 {
         for (carried.slots(), 0..) |*slot, index| {
-            if (std.mem.eql(u8, slot.weapon.name, name)) return @intCast(index);
+            if (slot.weapon.id == id) return @intCast(index);
         }
         return null;
     }
@@ -50,19 +50,19 @@ pub const WeaponSlot = struct {
 };
 
 /// Whether the card prints the weapon, on the Unit or on any upgrade it lists.
-pub fn prints(profile: *const data.UnitProfile, name: []const u8) bool {
+pub fn prints(profile: *const data.UnitProfile, id: data.WeaponId) bool {
     for (profile.weapons) |weapon| {
-        if (std.mem.eql(u8, weapon.name, name)) return true;
+        if (weapon.id == id) return true;
     }
     for (profile.upgrades) |upgrade| {
         for (upgrade.effects) |change| {
             const brought = switch (change) {
-                .add_weapon => |weapon| weapon.name,
-                .replace_weapon => |replace| replace.weapon.name,
+                .add_weapon => |weapon| weapon.id,
+                .replace_weapon => |replace| replace.weapon.id,
                 .add_hit_points, .set_supply => continue,
                 .add_weapon_keyword, .set_surge_tags, .set_surge_dice => continue,
             };
-            if (std.mem.eql(u8, brought, name)) return true;
+            if (brought == id) return true;
         }
     }
     return false;
@@ -158,7 +158,7 @@ fn applyWeapons(carried: *Loadout, upgrade: *const Upgrade, mask: u32) void {
             // Only the Models that had the named weapon trade it.
             var traded: u32 = 0;
             for (carried.weapons[0..carried.count]) |*slot| {
-                if (!std.mem.eql(u8, slot.weapon.name, replace.replaced)) continue;
+                if (slot.weapon.id != replace.replaced) continue;
                 traded |= slot.carriers & mask;
                 slot.carriers &= ~mask;
             }
@@ -174,19 +174,19 @@ fn applyChanges(carried: *Loadout, upgrade: *const Upgrade) void {
     for (upgrade.effects) |change| switch (change) {
         .add_weapon_keyword => |added| {
             for (carried.weapons[0..carried.count]) |*slot| {
-                if (!std.mem.eql(u8, slot.weapon.name, added.weapon)) continue;
+                if (slot.weapon.id != added.weapon) continue;
                 addKeyword(slot, added.keyword);
             }
         },
         .set_surge_tags => |set| {
             for (carried.weapons[0..carried.count]) |*slot| {
-                if (!std.mem.eql(u8, slot.weapon.name, set.weapon)) continue;
+                if (slot.weapon.id != set.weapon) continue;
                 slot.weapon.surge_tags = set.tags;
             }
         },
         .set_surge_dice => |set| {
             for (carried.weapons[0..carried.count]) |*slot| {
-                if (!std.mem.eql(u8, slot.weapon.name, set.weapon)) continue;
+                if (slot.weapon.id != set.weapon) continue;
                 slot.weapon.surge_dice = set.dice;
             }
         },
@@ -222,17 +222,17 @@ fn card(id: data.UnitProfileId) *const data.UnitProfile {
     return content.unitProfile(.current, id);
 }
 
-fn expectCarriers(carried: Loadout, name: []const u8, mask: u32) !void {
+fn expectCarriers(carried: Loadout, id: data.WeaponId, mask: u32) !void {
     for (carried.slots()) |slot| {
-        if (!std.mem.eql(u8, slot.weapon.name, name)) continue;
+        if (slot.weapon.id != id) continue;
         return std.testing.expectEqual(mask, slot.carriers);
     }
     return error.NoSuchWeapon;
 }
 
-fn expectNamed(carried: Loadout, name: []const u8) !void {
+fn expectNamed(carried: Loadout, id: data.WeaponId) !void {
     for (carried.slots()) |slot| {
-        if (std.mem.eql(u8, slot.weapon.name, name)) return;
+        if (slot.weapon.id == id) return;
     }
     return error.NoSuchWeapon;
 }
@@ -240,10 +240,10 @@ fn expectNamed(carried: Loadout, name: []const u8) !void {
 test "R-045 Specialist upgrades go to the last Models, the first listed to the last" {
     const carried = loadout(card(.marine), &.{ .agg_12, .rocket_launcher }, 6);
     // The AGG-12 carrier gives up its rifle; the Rocket Launcher's keeps it.
-    try expectCarriers(carried, "C-14 Rifle", 0b011111);
-    try expectCarriers(carried, "AGG-12", 0b100000);
-    try expectCarriers(carried, "Rocket Launcher", 0b010000);
-    try expectCarriers(carried, "Strike", 0b111111);
+    try expectCarriers(carried, .c_14_rifle, 0b011111);
+    try expectCarriers(carried, .agg_12, 0b100000);
+    try expectCarriers(carried, .rocket_launcher, 0b010000);
+    try expectCarriers(carried, .strike, 0b111111);
     // The card's weapons keep their indices; upgrade weapons follow.
     try std.testing.expectEqualStrings("C-14 Rifle", carried.weapons[0].weapon.name);
     try std.testing.expectEqualStrings("Strike", carried.weapons[1].weapon.name);
@@ -275,13 +275,13 @@ test "a Unit that never deployed carries the Specialist upgrades of its starting
     for (waiting.slots(), deployed.slots()) |held, wanted| {
         try std.testing.expectEqual(wanted.carriers, held.carriers);
     }
-    try expectCarriers(waiting, "AGG-12", 0b100000);
+    try expectCarriers(waiting, .agg_12, 0b100000);
 }
 
 test "an upgrade for every Model replaces the weapon on all of them" {
     const carried = loadout(card(.marine), &.{.bayonet}, 9);
-    try expectCarriers(carried, "Strike", 0);
-    try expectCarriers(carried, "Bayonet", 0b111111111);
+    try expectCarriers(carried, .strike, 0);
+    try expectCarriers(carried, .bayonet, 0b111111111);
 }
 
 test "upgrades raise Hit Points and add weapon keywords" {

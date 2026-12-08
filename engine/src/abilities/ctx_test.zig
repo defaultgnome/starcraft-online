@@ -93,7 +93,7 @@ const Game = struct {
     fn shoot(game: *Game) !void {
         try sequence.start(&game.exec, .{
             .attacker = marauder,
-            .weapon = "Quad K12",
+            .weapon = .quad_k12,
             .target = roaches,
             .phase = .assault,
             .acting_models = &.{.{ .unit = marauder, .model = 0 }},

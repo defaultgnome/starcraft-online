@@ -75,13 +75,13 @@
             .effects = .{
                 .{
                     .add_weapon_keyword = .{
-                        .weapon = "Claws",
+                        .weapon = .claws,
                         .keyword = .{ .precision = 2 },
                     },
                 },
                 .{
                     .add_weapon_keyword = .{
-                        .weapon = "Shredding Claws",
+                        .weapon = .shredding_claws,
                         .keyword = .{ .precision = 2 },
                     },
                 },
@@ -106,7 +106,7 @@
             .effects = .{
                 .{
                     .replace_weapon = .{
-                        .replaced = "Claws",
+                        .replaced = .claws,
                         .weapon = .{
                             .id = .shredding_claws,
                             .name = "Shredding Claws",

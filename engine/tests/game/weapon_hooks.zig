@@ -169,7 +169,7 @@ test "BUFF and DEBUFF on weapons apply to the named weapon and Phase" {
     const target = try s.put(1, .zergling, .{ .at = &.{at(1800, 1000)} });
     const printed = try stats(&s, marauder, 0, target);
     try effectOn(&s, marauder, .resonating_glaives, .{ .weapon_buff = .{
-        .weapon = "Quad K12",
+        .weapon = .quad_k12,
         .change = .{ .characteristic = .rate_of_attack, .amount = 1 },
     } });
     try effectOn(&s, marauder, .optical_flare, .{ .weapon_debuff = .{

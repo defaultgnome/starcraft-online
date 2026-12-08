@@ -316,11 +316,11 @@ test "Transfusion: not offered past 4 inches, for the Queen herself, or a non-Bi
 fn carried(
     profile: data.UnitProfileId,
     upgrade: data.UpgradeId,
-    name: []const u8,
+    name: data.WeaponId,
 ) engine.rules.loadout.WeaponSlot {
     const card = &data.units[@backingInt(profile)];
     const held = engine.rules.loadout.loadout(card, &.{upgrade}, 1);
-    return held.slots()[held.slotNamed(name).?];
+    return held.slots()[held.slotOf(name).?];
 }
 
 fn added(slot: engine.rules.loadout.WeaponSlot) []const @TypeOf(slot.keywords_added[0]) {
@@ -328,19 +328,19 @@ fn added(slot: engine.rules.loadout.WeaponSlot) []const @TypeOf(slot.keywords_ad
 }
 
 test "Hydriodic Bile: Acid Saliva gains Surge Type Light and S Dice D3+1" {
-    const slot = carried(.roach, .hydriodic_bile, "Acid Saliva");
+    const slot = carried(.roach, .hydriodic_bile, .acid_saliva);
     try std.testing.expectEqualSlices(data.CombatTag, &.{.light}, slot.weapon.surge_tags);
     try expectEqual(.d3_plus_1, slot.weapon.surge_dice.?);
 }
 
 test "Grooved Spines: Needle Spines gains LONG RANGE (16 inches)" {
-    const slot = carried(.hydralisk, .grooved_spines, "Needle Spines");
+    const slot = carried(.hydralisk, .grooved_spines, .needle_spines);
     try expectEqual(1, added(slot).len);
     try expectEqual(16, added(slot)[0].long_range_inches);
 }
 
 test "Adrenal Glands: Claws and Shredding Claws gain PRECISION (2)" {
-    const claws = carried(.zergling, .adrenal_glands, "Claws");
+    const claws = carried(.zergling, .adrenal_glands, .claws);
     try expectEqual(1, added(claws).len);
     try expectEqual(2, added(claws)[0].precision);
 }

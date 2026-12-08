@@ -53,9 +53,9 @@ pub const hit_dice_count_max = std.math.maxInt(u8);
 pub const AttackSpec = struct {
     /// Null only for HITS with no Unit behind them.
     attacker: ?ids.UnitId,
-    /// The weapon's printed name, not its slot: an upgrade lost with its Model moves later
-    /// slots down. Unread for IMPACT and HITS.
-    weapon: []const u8,
+    /// The id, not its slot: an upgrade lost with its Model moves later slots down. Null for
+    /// IMPACT and HITS.
+    weapon: ?data.WeaponId,
     target: ids.UnitId,
     phase: WeaponPhase,
     /// Models in Range with a Visible target Model, or the spotter (R-058).
@@ -297,7 +297,7 @@ pub fn redirectAim(
     const attacker = spec.attacker.?;
     const reader = exec.readerOf(try unfiredView(exec, spec));
     const carried = reader.loadout(attacker);
-    const slot = carried.slotNamed(spec.weapon) orelse return .{ .refused = .not_eligible_now };
+    const slot = carried.slotOf(spec.weapon.?) orelse return .{ .refused = .not_eligible_now };
     const named = &carried.weapons[slot];
     const spent = try first_weapon.of(&reader, attacker, named, &.{unit});
     const keywords_now = try std.mem.concat(exec.arena, effect.WeaponKeyword, &.{
@@ -332,7 +332,7 @@ pub fn resolvedReport(
     const supply_now = supply.currentSupply(reader, target);
     return .{
         .unit = spec.attacker.?,
-        .weapon = spec.weapon,
+        .weapon = spec.weapon.?,
         .target = target,
         .damage_dealt = resolution.damage_dealt[index],
         .supply_reduced = resolution.supply_before[index] -| supply_now,
@@ -895,7 +895,7 @@ fn withKeywords(
 ) Exec.Error!characteristics.WeaponStats {
     if (added.len == 0) return stats;
     // Only the keyword list is used, to merge them by rules 2.6.1.
-    var merged: questions.WeaponQuestion = .{ .attacker = 0, .target = null, .name = "" };
+    var merged: questions.WeaponQuestion = .{ .attacker = 0, .target = null, .id = undefined };
     for (stats.keywords) |keyword| merged.addKeyword(keyword);
     for (added) |keyword| merged.addKeyword(keyword);
     var changed = stats;
@@ -988,9 +988,9 @@ fn unfiredView(exec: *Exec, spec: AttackSpec) Exec.Error!*const GameView {
     const units = try exec.arena.dupe(Unit, view.units);
     for (units) |*unit| {
         if (unit.id != spec.attacker.?) continue;
-        var fired: std.ArrayList([]const u8) = .empty;
-        for (unit.weapons_fired) |name| {
-            if (!std.mem.eql(u8, name, spec.weapon)) try fired.append(exec.arena, name);
+        var fired: std.ArrayList(data.WeaponId) = .empty;
+        for (unit.weapons_fired) |id| {
+            if (id != spec.weapon) try fired.append(exec.arena, id);
         }
         unit.weapons_fired = fired.items;
         if (spec.effects_before) |held| unit.effects = held;
@@ -1052,7 +1052,7 @@ fn targetKeywordsOf(
 /// Null when the attacker no longer has the weapon.
 fn slotOf(reader: *const Reader, spec: AttackSpec) ?loadout.WeaponSlot {
     const carried = reader.loadout(spec.attacker.?);
-    const index = carried.slotNamed(spec.weapon) orelse return null;
+    const index = carried.slotOf(spec.weapon.?) orelse return null;
     return carried.weapons[index];
 }
 

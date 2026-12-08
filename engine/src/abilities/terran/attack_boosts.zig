@@ -167,7 +167,7 @@ fn stimpackAnswer(reader: *const Reader, holder: abilities.Holder, question: *Qu
         .weapon => |*asked| {
             if (asked.attacker != carrier) return;
             const gained = stimmed(reader.unit(carrier).profile);
-            const named = reader.weaponNamed(asked.name, gained.weapon);
+            const named = asked.id == gained.weapon;
             if (!named and asked.phase != .combat) return;
             asked.addKeyword(.{ .precision = gained.precision });
         },
@@ -188,7 +188,7 @@ fn fragAnswer(reader: *const Reader, holder: abilities.Holder, question: *Questi
     if (question.* != .weapon) return;
     const asked = &question.weapon;
     if (asked.attacker != holder.ownerUnit() orelse return) return;
-    if (asked.phase != .assault or !reader.weaponNamed(asked.name, .c_14_rifle)) return;
+    if (asked.phase != .assault or asked.id != .c_14_rifle) return;
     const target = asked.target orelse return;
     if (reader.unitWithin(asked.attacker, target, frag_distance)) asked.surge_dice = .d6;
 }
@@ -197,7 +197,7 @@ fn fragAnswer(reader: *const Reader, holder: abilities.Holder, question: *Questi
 fn magrailAnswer(reader: *const Reader, holder: abilities.Holder, question: *Question) void {
     const bearer = holder.ownerUnit() orelse return;
     if (question.* != .weapon or question.weapon.attacker != bearer) return;
-    if (!reader.weaponNamed(question.weapon.name, .quad_k12)) return;
+    if (question.weapon.id != .quad_k12) return;
     if (reader.findEffect(bearer, .magrail_munitions) != null) return;
     question.weapon.addKeywordOnce(
         .{ .pierce = .{ .tag = .armoured, .damage = magrail_damage } },
@@ -248,7 +248,7 @@ fn targetLockAnswer(reader: *const Reader, holder: abilities.Holder, question: *
     const selector = (holder.heldEffect() orelse return).from_unit.?;
     if (reader.isEnemy(selector, asked.attacker)) return;
     if (reader.unit(asked.attacker).profile != .goliath) return;
-    if (!reader.weaponNamed(asked.name, .autocannon)) return;
+    if (asked.id != .autocannon) return;
     asked.surge_tags_added.insert(.light);
     asked.surge_tags_added.insert(.armoured);
     asked.surge_dice = .d3_plus_1;

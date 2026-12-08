@@ -127,8 +127,7 @@ pub const Trigger = union(TriggerKind) {
     /// One per target of a Batch, the primary target's first.
     pub const AttackResolved = struct {
         unit: ids.UnitId,
-        /// The printed name.
-        weapon: []const u8,
+        weapon: data.WeaponId,
         target: ids.UnitId,
         damage_dealt: u16,
         supply_reduced: u8,
@@ -179,8 +178,8 @@ pub const Trigger = union(TriggerKind) {
     /// `attack_declared` comes once per target of a Batch, the primary target's first.
     pub const Attack = struct {
         unit: ids.UnitId,
-        /// The printed name, not a slot: a Model removed in an earlier window moves slots.
-        weapon: []const u8,
+        /// The weapon's id, not a slot: a Model removed in an earlier window moves slots.
+        weapon: data.WeaponId,
         target: ids.UnitId,
         /// `attack_declared`: the Units a Reaction could redirect it to.
         redirectable: []const ids.UnitId = &.{},

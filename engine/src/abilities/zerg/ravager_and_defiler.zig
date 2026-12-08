@@ -210,14 +210,14 @@ fn bombardAnswer(reader: *const Reader, holder: abilities.Holder, question: *Que
     switch (question.*) {
         .range_origin => |*origin| {
             if (token.from_unit != origin.attacker) return;
-            if (!reader.weaponNamed(origin.weapon_name, .bile_bomb)) return;
+            if (origin.weapon != .bile_bomb) return;
             origin.allowTokenSpotter(token.id, bombard_spot_distance);
             origin.line_of_sight_waived = true;
             origin.ignores_hidden = true;
         },
         .weapon => |*asked| {
             if (token.from_unit != asked.attacker) return;
-            if (!reader.weaponNamed(asked.name, .bile_bomb)) return;
+            if (asked.id != .bile_bomb) return;
             const target = asked.target orelse return;
             if (!reader.tokenWithin(target, token.id, bombard_spot_distance)) return;
             // Changes nothing: it only records that the Batch used the token.
@@ -235,7 +235,7 @@ fn bombardResolved(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
     if (occasion.effect != null) return;
     const attack = occasion.trigger.attack_resolved;
     const unit = occasion.owner.unit;
-    if (attack.unit != unit or !ctx.reader.weaponNamed(attack.weapon, .bile_bomb)) return;
+    if (attack.unit != unit or attack.weapon != .bile_bomb) return;
     if (ctx.reader.findEffect(unit, .bombard) == null) return;
     // Each event replaces the slice; the one walked stays as it was.
     for (ctx.reader.view.tokens) |token| {
@@ -424,9 +424,9 @@ fn leapingStrikeResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try ctx.place(use.acting_unit.?, use.path.?, leaping_strike_distance, .{});
 }
 
-fn isRangedWeapon(reader: *const Reader, attacker: ids.UnitId, name: []const u8) bool {
+fn isRangedWeapon(reader: *const Reader, attacker: ids.UnitId, id: data.WeaponId) bool {
     const carried = reader.loadout(attacker);
-    const slot = carried.slotNamed(name) orelse return false;
+    const slot = carried.slotOf(id) orelse return false;
     return carried.weapons[slot].weapon.phase == .assault;
 }
 

@@ -74,7 +74,7 @@ fn always(_: *const Reader, _: abilities.Occasion) bool {
 
 fn nothing(_: *Ctx, _: abilities.Use) Ctx.Error!void {}
 
-const attack: Trigger = .{ .attack_declared = .{ .unit = 1, .weapon = "C-14 Rifle", .target = 2 } };
+const attack: Trigger = .{ .attack_declared = .{ .unit = 1, .weapon = .c_14_rifle, .target = 2 } };
 
 const model: Model = .{
     .position = .{ .x = 1000, .y = 1000 },

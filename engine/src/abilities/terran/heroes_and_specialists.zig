@@ -193,7 +193,7 @@ fn efficiencyOn(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
     };
     const attack = occasion.trigger.attack_resolved;
     if (attack.unit != nova) return;
-    if (!ctx.reader.weaponNamed(attack.weapon, .c_20a_canister_rifle)) return;
+    if (attack.weapon != .c_20a_canister_rifle) return;
     if (!attack.destroyed and attack.supply_reduced == 0) return;
     var count: u8 = 0;
     while (readiable(&ctx.reader, occasion.player, count) != null) count += 1;

@@ -64,7 +64,7 @@
             .effects = .{
                 .{
                     .replace_weapon = .{
-                        .replaced = "C-14 Rifle",
+                        .replaced = .c_14_rifle,
                         .weapon = .{
                             .id = .agg_12,
                             .name = "AGG-12",
@@ -92,7 +92,7 @@
             .effects = .{
                 .{
                     .replace_weapon = .{
-                        .replaced = "Strike",
+                        .replaced = .strike,
                         .weapon = .{
                             .id = .bayonet,
                             .name = "Bayonet",

@@ -60,26 +60,11 @@ pub fn missionCard(version: RulesVersion, id: data.MissionCardId) *const data.Mi
     return &tables(version).mission_cards[@backingInt(id)];
 }
 
-/// The name `version` prints for `id`. Every id has exactly one (checked below).
-pub fn weaponName(version: RulesVersion, id: data.WeaponId) []const u8 {
-    return switch (version) {
-        inline else => |running| weaponNames(running)[@backingInt(id)],
-    };
-}
-
-/// The id of the weapon `version` prints as `name`, if any.
-pub fn weaponIdNamed(version: RulesVersion, name: []const u8) ?data.WeaponId {
-    for (std.enums.values(data.WeaponId)) |id| {
-        if (std.mem.eql(u8, weaponName(version, id), name)) return id;
-    }
-    return null;
-}
-
 const weapon_id_count = @typeInfo(data.WeaponId).@"enum".field_names.len;
 
-fn weaponNames(comptime version: RulesVersion) *const [weapon_id_count][]const u8 {
-    const built = comptime buildWeaponNames(version);
-    return &built;
+// Every weapon id has exactly one name, in every version.
+comptime {
+    for (std.enums.values(RulesVersion)) |version| _ = buildWeaponNames(version);
 }
 
 /// Stops the build when one id has two names or one name two ids, or an id is unused.
@@ -123,11 +108,6 @@ test "the current version holds the newest data" {
     const current = tables(.current);
     try std.testing.expectEqual(data.units.len, current.units.len);
     try std.testing.expectEqualStrings("Marauder", unitProfile(.current, .marauder).name);
-}
-
-test "a weapon id names the weapon it tags" {
-    try std.testing.expectEqualStrings("C-14 Rifle", weaponName(.current, .c_14_rifle));
-    try std.testing.expectEqualStrings("Quad K12", weaponName(.current, .quad_k12));
 }
 
 test "every lookup returns the id asked for, in every live version" {

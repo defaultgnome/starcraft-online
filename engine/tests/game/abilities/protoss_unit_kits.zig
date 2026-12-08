@@ -23,7 +23,7 @@ const protoss_cards: []const engine.CardState = &.{
 fn keywordsOf(
     s: *GameScenario,
     attacker: engine.UnitId,
-    name: []const u8,
+    name: data.WeaponId,
     target: engine.UnitId,
 ) ![]const WeaponKeyword {
     const reader = s.reader();
@@ -34,7 +34,7 @@ fn keywordsOf(
         @intCast(unit.models.len),
     );
     for (carried.slots()) |*slot| {
-        if (!std.mem.eql(u8, slot.weapon.name, name)) continue;
+        if (slot.weapon.id != name) continue;
         const stats = try engine.rules.characteristics.weapon(&reader, attacker, slot, target);
         return stats.keywords;
     }
@@ -120,11 +120,11 @@ test "Fury of the Nerazim: INSTANT against an enemy already Activated this Phase
     });
     const enemy = try s.put(1, .marine, .{ .at = &.{at(1800, 1000)} });
     try s.phase(1, .assault);
-    const name = "Particle Disruptors";
+    const name = .particle_disruptors;
     try expectEqual(null, valueOf(try keywordsOf(&s, stalker, name, enemy), .instant));
     try s.apply(.{ .activation_marked = .{ .unit = enemy, .phase = .assault } });
     try expectEqual(0, valueOf(try keywordsOf(&s, stalker, name, enemy), .instant));
-    try expectEqual(null, valueOf(try keywordsOf(&s, stalker, "Stomp", enemy), .instant));
+    try expectEqual(null, valueOf(try keywordsOf(&s, stalker, .stomp, enemy), .instant));
 }
 
 test "For the Ancients: PRECISION (1) at targets more than 8 inches away" {
@@ -136,10 +136,10 @@ test "For the Ancients: PRECISION (1) at targets more than 8 inches away" {
     });
     const near = try s.put(1, .marine, .{ .at = &.{at(1600, 1000)} });
     const far = try s.put(1, .marine, .{ .at = &.{at(2200, 1000)} });
-    const gun = "Left Photon Disruptor";
+    const gun = .left_photon_disruptor;
     try expectEqual(null, valueOf(try keywordsOf(&s, immortal, gun, near), .precision));
     try expectEqual(1, valueOf(try keywordsOf(&s, immortal, gun, far), .precision));
-    try expectEqual(null, valueOf(try keywordsOf(&s, immortal, "Stomp", far), .precision));
+    try expectEqual(null, valueOf(try keywordsOf(&s, immortal, .stomp, far), .precision));
 }
 
 test "Fury Unyielding: CRITICAL HIT (1) when both are within 3 inches of one marker" {
@@ -157,11 +157,11 @@ test "Fury Unyielding: CRITICAL HIT (1) when both are within 3 inches of one mar
     s.marker(0, .{ .position = at(1300, 1000) });
     // A second marker the far Marine alone is near.
     s.marker(1, .{ .position = at(2600, 1000) });
-    const gun = "Left Photon Disruptor";
+    const gun = .left_photon_disruptor;
     const critical = .critical_hit;
     try expectEqual(1, valueOf(try keywordsOf(&s, immortal, gun, contesting), critical));
     try expectEqual(null, valueOf(try keywordsOf(&s, immortal, gun, outside), critical));
-    try expectEqual(null, valueOf(try keywordsOf(&s, immortal, "Stomp", contesting), critical));
+    try expectEqual(null, valueOf(try keywordsOf(&s, immortal, .stomp, contesting), critical));
     s.marker(0, .{ .position = at(1300, 1000), .on_battlefield = false });
     try expectEqual(null, valueOf(try keywordsOf(&s, immortal, gun, contesting), critical));
 }
@@ -174,7 +174,7 @@ test "We Stand as One: PRECISION (2) against an enemy a friend is also Engaged w
         .upgrades = &.{.we_stand_as_one},
     });
     const enemy = try s.put(1, .marine, .{ .at = &.{at(1150, 1000)} });
-    const blades = "Psi Blades";
+    const blades = .psi_blades;
     try expectEqual(null, valueOf(try keywordsOf(&s, zealot, blades, enemy), .precision));
     _ = try s.put(0, .zealot, .{ .at = &.{at(1300, 1000)} });
     try expectEqual(2, valueOf(try keywordsOf(&s, zealot, blades, enemy), .precision));
@@ -208,8 +208,8 @@ test "Sentenced to Death: Zeratul's close combat gains CRITICAL HIT (2) on the c
     const blade = data.units[@backingInt(data.UnitProfileId.zeratul)].weapons;
     var checked: u8 = 0;
     for (blade) |weapon| {
-        const against = valueOf(try keywordsOf(&s, zeratul, weapon.name, sentenced), .critical_hit);
-        const other = valueOf(try keywordsOf(&s, zeratul, weapon.name, spared), .critical_hit);
+        const against = valueOf(try keywordsOf(&s, zeratul, weapon.id, sentenced), .critical_hit);
+        const other = valueOf(try keywordsOf(&s, zeratul, weapon.id, spared), .critical_hit);
         if (weapon.phase != .combat) continue;
         checked += 1;
         try expectEqual(2, against);

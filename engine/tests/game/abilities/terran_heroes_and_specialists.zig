@@ -64,12 +64,12 @@ fn penalised(s: *GameScenario, unit: engine.UnitId) bool {
 fn criticalHit(
     s: *GameScenario,
     attacker: engine.UnitId,
-    name: []const u8,
+    name: data.WeaponId,
     target: engine.UnitId,
 ) !u8 {
     const reader = s.reader();
     const carried = reader.loadout(attacker);
-    const slot = &carried.weapons[carried.slotNamed(name).?];
+    const slot = &carried.weapons[carried.slotOf(name).?];
     const stats = try characteristics.weapon(&reader, attacker, slot, target);
     for (stats.keywords) |held| {
         if (held == .critical_hit) return held.critical_hit;
@@ -200,7 +200,7 @@ fn report(
     s: *GameScenario,
     nova: engine.UnitId,
     enemy: engine.UnitId,
-    weapon: []const u8,
+    weapon: data.WeaponId,
     supply_reduced: u8,
 ) !void {
     try s.notify(.{ .attack_resolved = .{
@@ -224,10 +224,10 @@ test "Operational Efficiency: a Supply reduced by the rifle readies a non-Unique
     const enemy = try s.put(1, .zergling, .{ .at = &.{at(1800, 1000)} });
     try s.deal(0, &.{ spent_academy, spent_barracks });
     try beginTurn(&s, nova, .assault);
-    try report(&s, nova, enemy, "C-20A Canister Rifle", 0);
-    try report(&s, nova, enemy, "Combat Knife", 1);
+    try report(&s, nova, enemy, .c_20a_canister_rifle, 0);
+    try report(&s, nova, enemy, .combat_knife, 1);
     try expect(exhausted(&s, 1));
-    try report(&s, nova, enemy, "C-20A Canister Rifle", 1);
+    try report(&s, nova, enemy, .c_20a_canister_rifle, 1);
     try expect(!exhausted(&s, 1));
     // The Academy is Unique.
     try expect(exhausted(&s, 0));
@@ -240,7 +240,7 @@ test "R-140 Operational Efficiency: the only eligible card is readied without as
     const enemy = try s.put(1, .zergling, .{ .at = &.{at(1800, 1000)} });
     try s.deal(0, &.{spent_barracks});
     try beginTurn(&s, nova, .assault);
-    try report(&s, nova, enemy, "C-20A Canister Rifle", 1);
+    try report(&s, nova, enemy, .c_20a_canister_rifle, 1);
     try expect(!exhausted(&s, 0));
     try expectEqual(.unit_turn, std.meta.activeTag(s.view().decisionTop().?));
 }
@@ -252,7 +252,7 @@ test "Operational Efficiency R-122: the player chooses among several cards" {
     const enemy = try s.put(1, .zergling, .{ .at = &.{at(1800, 1000)} });
     try s.deal(0, &.{ spent_barracks, spent_barracks });
     try beginTurn(&s, nova, .assault);
-    try report(&s, nova, enemy, "C-20A Canister Rifle", 1);
+    try report(&s, nova, enemy, .c_20a_canister_rifle, 1);
     const asked = s.view().decisionTop().?.choice;
     try expectEqual(2, asked.option_count);
     try expectEqual(0, asked.option_default);
@@ -281,14 +281,14 @@ test "Orders: CRITICAL HIT (2), no Disengage penalty, or the Activation Marker r
     const friend: [1]engine.Target = .{.{ .unit = marine }};
 
     try accept(&s, order(raynor, 0, &friend));
-    try expectEqual(2, try criticalHit(&s, marine, "C-14 Rifle", enemy));
+    try expectEqual(2, try criticalHit(&s, marine, .c_14_rifle, enemy));
 
     var second = order(raynor, 1, &friend);
     second.payment = &.{1};
     try accept(&s, second);
     try expect(!penalised(&s, marine));
     // Both stand, as they are different effects.
-    try expectEqual(2, try criticalHit(&s, marine, "C-14 Rifle", enemy));
+    try expectEqual(2, try criticalHit(&s, marine, .c_14_rifle, enemy));
 
     // The marker option costs 2 CP and needs an activated Unit.
     var third = order(raynor, 2, &friend);

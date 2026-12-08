@@ -39,8 +39,8 @@ pub const Unit = struct {
     model_count_starting: u8 = 0,
     /// Its first Model, the one a Shield belongs to, has been removed.
     first_model_removed: bool = false,
-    /// Printed names of the weapons used since the last Activation Marker (R-082).
-    weapons_fired: []const []const u8 = &.{},
+    /// The weapons used since the last Activation Marker (R-082).
+    weapons_fired: []const data.WeaponId = &.{},
     /// The Round it last Deployed in; 0 for never.
     deployed_round: u8 = 0,
     /// The Parent of a Summoned Unit; its own id for one with no parent (R-127).

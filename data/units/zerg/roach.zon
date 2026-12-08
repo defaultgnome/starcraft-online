@@ -106,13 +106,13 @@
             .effects = .{
                 .{
                     .set_surge_tags = .{
-                        .weapon = "Acid Saliva",
+                        .weapon = .acid_saliva,
                         .tags = .{.light},
                     },
                 },
                 .{
                     .set_surge_dice = .{
-                        .weapon = "Acid Saliva",
+                        .weapon = .acid_saliva,
                         .dice = .d3_plus_1,
                     },
                 },

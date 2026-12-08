@@ -109,7 +109,7 @@ fn quickStrikesResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
 
 fn resonatingGlaivesResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try grant(ctx, use, .{ .weapon_buff = .{
-        .weapon = "Glaive Cannon",
+        .weapon = .glaive_cannon,
         .change = .{ .characteristic = .rate_of_attack, .amount = 1 },
     } });
 }

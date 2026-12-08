@@ -2,6 +2,7 @@
 //! Templar): add a new Protoss Unit's own ability here.
 const abilities = @import("../../abilities.zig");
 const aim = @import("../aim.zig");
+const data = @import("data");
 const content = @import("../../content.zig");
 const geometry = @import("../../geometry.zig");
 const ids = @import("../../ids.zig");
@@ -129,7 +130,7 @@ fn furyOfTheNerazimAnswer(
     question: *Question,
 ) void {
     const attack = attackOf(holder, question) orelse return;
-    if (!reader.weaponNamed(attack.weapon.name, .particle_disruptors)) return;
+    if (attack.weapon.id != .particle_disruptors) return;
     if (!reader.isEnemy(attack.weapon.attacker, attack.target)) return;
     if (!reader.activatedThisPhase(attack.target)) return;
     attack.weapon.addKeyword(.instant);
@@ -138,7 +139,7 @@ fn furyOfTheNerazimAnswer(
 fn forTheAncientsAnswer(reader: *const Reader, holder: abilities.Holder, question: *Question) void {
     const attack = attackOf(holder, question) orelse return;
     const attacker = attack.weapon.attacker;
-    if (!hasWeapon(reader, attacker, attack.weapon.name, .assault)) return;
+    if (!hasWeapon(reader, attacker, attack.weapon.id, .assault)) return;
     if (reader.unitWithin(attacker, attack.target, for_the_ancients_distance)) return;
     attack.weapon.addKeyword(.{ .precision = 1 });
 }
@@ -146,7 +147,7 @@ fn forTheAncientsAnswer(reader: *const Reader, holder: abilities.Holder, questio
 fn furyUnyieldingAnswer(reader: *const Reader, holder: abilities.Holder, question: *Question) void {
     const attack = attackOf(holder, question) orelse return;
     const attacker = attack.weapon.attacker;
-    if (!hasWeapon(reader, attacker, attack.weapon.name, .assault)) return;
+    if (!hasWeapon(reader, attacker, attack.weapon.id, .assault)) return;
     if (!reader.isEnemy(attacker, attack.target)) return;
     for (reader.view.markers) |marker| {
         if (!marker.on_battlefield) continue;
@@ -160,7 +161,7 @@ fn furyUnyieldingAnswer(reader: *const Reader, holder: abilities.Holder, questio
 fn weStandAsOneAnswer(reader: *const Reader, holder: abilities.Holder, question: *Question) void {
     const attack = attackOf(holder, question) orelse return;
     const attacker = attack.weapon.attacker;
-    if (!hasWeapon(reader, attacker, attack.weapon.name, .combat)) return;
+    if (!hasWeapon(reader, attacker, attack.weapon.id, .combat)) return;
     const board = reader.loadBoard();
     for (reader.view.units) |friend| {
         if (friend.id == attacker or friend.owner != reader.owner(attacker)) continue;
@@ -198,7 +199,7 @@ fn sentencedToDeathAnswer(
     if (weapon.attacker != held.unit) return;
     const target = weapon.target orelse return;
     if (target != held.effect.kind.ability_defined[0]) return;
-    if (!hasWeapon(reader, held.unit, weapon.name, .combat)) return;
+    if (!hasWeapon(reader, held.unit, weapon.id, .combat)) return;
     weapon.addKeyword(.{ .critical_hit = 2 });
 }
 
@@ -263,11 +264,10 @@ fn attackOf(holder: abilities.Holder, question: *Question) ?Attack {
     return .{ .weapon = &question.weapon, .target = target };
 }
 
-fn hasWeapon(reader: *const Reader, id: ids.UnitId, name: []const u8, phase: WeaponPhase) bool {
-    const named = content.weaponIdNamed(reader.view.rules_version, name) orelse return false;
+fn hasWeapon(reader: *const Reader, id: ids.UnitId, gun: data.WeaponId, phase: WeaponPhase) bool {
     const carried = reader.loadout(id);
     for (carried.slots()) |slot| {
-        if (slot.weapon.phase == phase and slot.weapon.id == named) return true;
+        if (slot.weapon.phase == phase and slot.weapon.id == gun) return true;
     }
     return false;
 }

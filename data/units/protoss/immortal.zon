@@ -109,7 +109,7 @@
             .effects = .{
                 .{
                     .replace_weapon = .{
-                        .replaced = "Left Photon Disruptor",
+                        .replaced = .left_photon_disruptor,
                         .weapon = .{
                             .id = .left_phase_disruptor,
                             .name = "Left Phase Disruptor",
@@ -136,7 +136,7 @@
             .effects = .{
                 .{
                     .replace_weapon = .{
-                        .replaced = "Right Photon Disruptor",
+                        .replaced = .right_photon_disruptor,
                         .weapon = .{
                             .id = .right_phase_disruptor,
                             .name = "Right Phase Disruptor",

@@ -159,7 +159,7 @@ test "Crystalline Alloy: DODGE (2) takes two CRITICAL HIT dice back for this rol
 
 /// Nova's four dice come up two CRITICAL HITs and two misses.
 const two_hits: [4]engine.Event.DieFace = .{ 6, 6, 1, 1 };
-const rifle = "C-20A Canister Rifle";
+const rifle = .c_20a_canister_rifle;
 
 /// Nova (Stealth), Stationary, 8 inches from `profile`.
 const Shot = struct {
@@ -236,7 +236,7 @@ test "Head Shot needs Nova Unengaged" {
     try expect(!eligible(&shot.s, .head_shot, shot.nova, rifle, shot.target));
 }
 
-fn declared(unit: engine.UnitId, weapon: []const u8, target: engine.UnitId) engine.Trigger {
+fn declared(unit: engine.UnitId, weapon: data.WeaponId, target: engine.UnitId) engine.Trigger {
     return .{ .attack_declared = .{ .unit = unit, .weapon = weapon, .target = target } };
 }
 
@@ -245,7 +245,7 @@ fn eligible(
     s: *GameScenario,
     ability: data.AbilityId,
     unit: engine.UnitId,
-    weapon: []const u8,
+    weapon: data.WeaponId,
     target: engine.UnitId,
 ) bool {
     const reader = s.reader();

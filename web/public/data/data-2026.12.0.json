@@ -113,7 +113,7 @@
           "effects": [
             {
               "replace_weapon": {
-                "replaced": "C-14 Rifle",
+                "replaced": "c_14_rifle",
                 "weapon": {
                   "id": "agg_12",
                   "name": "AGG-12",
@@ -156,7 +156,7 @@
           "effects": [
             {
               "replace_weapon": {
-                "replaced": "Strike",
+                "replaced": "strike",
                 "weapon": {
                   "id": "bayonet",
                   "name": "Bayonet",
@@ -450,7 +450,7 @@
           "effects": [
             {
               "add_weapon_keyword": {
-                "weapon": "Quad K12",
+                "weapon": "quad_k12",
                 "keyword": {
                   "long_range_inches": 16
                 }
@@ -809,7 +809,7 @@
           "effects": [
             {
               "replace_weapon": {
-                "replaced": "Commando Rifle",
+                "replaced": "commando_rifle",
                 "weapon": {
                   "id": "c_14_rifle",
                   "name": "C-14 Rifle",
@@ -1156,7 +1156,7 @@
           "effects": [
             {
               "add_weapon_keyword": {
-                "weapon": "Autocannon",
+                "weapon": "autocannon",
                 "keyword": {
                   "precision": 1
                 }
@@ -1164,7 +1164,7 @@
             },
             {
               "add_weapon_keyword": {
-                "weapon": "Underbelly Machine Gun",
+                "weapon": "underbelly_machine_gun",
                 "keyword": {
                   "precision": 1
                 }
@@ -1183,7 +1183,7 @@
           "effects": [
             {
               "replace_weapon": {
-                "replaced": "Hellfire Missiles",
+                "replaced": "hellfire_missiles",
                 "weapon": {
                   "id": "haywire_missiles",
                   "name": "Haywire Missiles",
@@ -1228,7 +1228,7 @@
           "effects": [
             {
               "replace_weapon": {
-                "replaced": "Hellfire Missiles",
+                "replaced": "hellfire_missiles",
                 "weapon": {
                   "id": "scatter_missiles",
                   "name": "Scatter Missiles",
@@ -2275,7 +2275,7 @@
           "effects": [
             {
               "add_weapon_keyword": {
-                "weapon": "Claws",
+                "weapon": "claws",
                 "keyword": {
                   "precision": 2
                 }
@@ -2283,7 +2283,7 @@
             },
             {
               "add_weapon_keyword": {
-                "weapon": "Shredding Claws",
+                "weapon": "shredding_claws",
                 "keyword": {
                   "precision": 2
                 }
@@ -2323,7 +2323,7 @@
           "effects": [
             {
               "replace_weapon": {
-                "replaced": "Claws",
+                "replaced": "claws",
                 "weapon": {
                   "id": "shredding_claws",
                   "name": "Shredding Claws",
@@ -2499,7 +2499,7 @@
           "effects": [
             {
               "add_weapon_keyword": {
-                "weapon": "Claws",
+                "weapon": "claws",
                 "keyword": {
                   "precision": 2
                 }
@@ -2507,7 +2507,7 @@
             },
             {
               "add_weapon_keyword": {
-                "weapon": "Shredding Claws",
+                "weapon": "shredding_claws",
                 "keyword": {
                   "precision": 2
                 }
@@ -2547,7 +2547,7 @@
           "effects": [
             {
               "replace_weapon": {
-                "replaced": "Claws",
+                "replaced": "claws",
                 "weapon": {
                   "id": "shredding_claws",
                   "name": "Shredding Claws",
@@ -3002,7 +3002,7 @@
           "effects": [
             {
               "set_surge_tags": {
-                "weapon": "Acid Saliva",
+                "weapon": "acid_saliva",
                 "tags": [
                   "light"
                 ]
@@ -3010,7 +3010,7 @@
             },
             {
               "set_surge_dice": {
-                "weapon": "Acid Saliva",
+                "weapon": "acid_saliva",
                 "dice": "d3_plus_1"
               }
             }
@@ -3222,7 +3222,7 @@
           "effects": [
             {
               "set_surge_tags": {
-                "weapon": "Acid Saliva",
+                "weapon": "acid_saliva",
                 "tags": [
                   "light"
                 ]
@@ -3230,7 +3230,7 @@
             },
             {
               "set_surge_dice": {
-                "weapon": "Acid Saliva",
+                "weapon": "acid_saliva",
                 "dice": "d3_plus_1"
               }
             }
@@ -3444,7 +3444,7 @@
           "effects": [
             {
               "set_surge_tags": {
-                "weapon": "Acid Saliva",
+                "weapon": "acid_saliva",
                 "tags": [
                   "light"
                 ]
@@ -3452,7 +3452,7 @@
             },
             {
               "set_surge_dice": {
-                "weapon": "Acid Saliva",
+                "weapon": "acid_saliva",
                 "dice": "d3_plus_1"
               }
             }
@@ -3651,7 +3651,7 @@
           "effects": [
             {
               "add_weapon_keyword": {
-                "weapon": "Needle Spines",
+                "weapon": "needle_spines",
                 "keyword": {
                   "long_range_inches": 16
                 }
@@ -5565,7 +5565,7 @@
           "effects": [
             {
               "replace_weapon": {
-                "replaced": "Strike",
+                "replaced": "strike",
                 "weapon": {
                   "id": "glaive_strike",
                   "name": "Glaive Strike",
@@ -5607,7 +5607,7 @@
           "effects": [
             {
               "add_weapon_keyword": {
-                "weapon": "Glaive Cannon",
+                "weapon": "glaive_cannon",
                 "keyword": {
                   "anti_evade": 2
                 }
@@ -5953,7 +5953,7 @@
           "effects": [
             {
               "replace_weapon": {
-                "replaced": "Left Photon Disruptor",
+                "replaced": "left_photon_disruptor",
                 "weapon": {
                   "id": "left_phase_disruptor",
                   "name": "Left Phase Disruptor",
@@ -5995,7 +5995,7 @@
           "effects": [
             {
               "replace_weapon": {
-                "replaced": "Right Photon Disruptor",
+                "replaced": "right_photon_disruptor",
                 "weapon": {
                   "id": "right_phase_disruptor",
                   "name": "Right Phase Disruptor",
