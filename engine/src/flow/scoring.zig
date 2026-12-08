@@ -104,7 +104,7 @@ fn listClaims(exec: *Exec) Exec.Error![]const missions.Claim {
     const view = exec.view();
     const found = missions.current(view) orelse return &.{};
     const claimable = found.claimable orelse return &.{};
-    const reader: Reader = .{ .view = view, .arena = exec.arena };
+    const reader = exec.readerOf(view);
     var claims: std.ArrayList(missions.Claim) = .empty;
     for ([_]ids.PlayerId{ view.first_player, 1 - view.first_player }) |player| {
         for (view.units) |unit| {
@@ -121,7 +121,7 @@ fn listClaims(exec: *Exec) Exec.Error![]const missions.Claim {
 /// Asks about the first claim still possible; with none, scoring goes on.
 fn askClaims(exec: *Exec, claims: []const missions.Claim) Exec.Error!void {
     for (claims, 0..) |wanted, index| {
-        const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
+        const reader = exec.reader();
         // An earlier claim may have taken the Marker, or given this Unit one.
         if (!missions.current(exec.view()).?.claimable.?(&reader, wanted)) continue;
         try exec.pushResolution(.{ .scoring = .{ .claims = claims[index..] } });
@@ -207,7 +207,7 @@ pub fn contestsMarker(
 
 fn determineControl(exec: *Exec) Exec.Error!void {
     for (0..exec.view().markers.len) |index| {
-        const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
+        const reader = exec.reader();
         const found = markerControl(&reader, @intCast(index));
         var marker = exec.view().markers[index];
         if (marker.controller == found.controller) continue;
@@ -219,7 +219,7 @@ fn determineControl(exec: *Exec) Exec.Error!void {
 /// Both players tally before either's Victory Points are added (8.9.2).
 fn scoreVictoryPoints(exec: *Exec) Exec.Error!void {
     const view = exec.view();
-    const reader: Reader = .{ .view = view, .arena = exec.arena };
+    const reader = exec.readerOf(view);
     var destroyed: [ids.player_count]u16 = undefined;
     var scored: [ids.player_count]u16 = @splat(0);
     for (0..ids.player_count) |index| {
@@ -324,7 +324,7 @@ test "an End of the Round Status grant lasts through the round_ending window, th
         },
     };
     var state = try @import("../game.zig").handBuiltGame(arena.allocator(), setup, .current, 42);
-    var exec: Exec = .{ .arena = arena.allocator(), .state = &state };
+    var exec = Exec.init(arena.allocator(), &state);
     try exec.popDecision();
     try exec.emit(.{ .phase_started = .{ .round = 1, .phase = .scoring } });
     try exec.emit(.{ .effect_added = .{ .unit = 1, .effect = .{
@@ -354,7 +354,7 @@ test "R-061 a player orders their own End of Round effects" {
         .units = &.{},
     };
     var state = try @import("../game.zig").handBuiltGame(arena.allocator(), setup, .current, 42);
-    var exec: Exec = .{ .arena = arena.allocator(), .state = &state };
+    var exec = Exec.init(arena.allocator(), &state);
     try exec.popDecision();
     try exec.emit(.{ .phase_started = .{ .round = 1, .phase = .scoring } });
     const one: phases.RoundEffect =

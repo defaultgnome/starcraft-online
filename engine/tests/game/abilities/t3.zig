@@ -204,7 +204,7 @@ test "Seeker Missile FAQ: a Stationary Unit is hit after the Raven is destroyed"
     const enemy = try put(&s, 1, .goliath, &.{}, at(2100, 1000));
     try seek(&s, raven, enemy);
     try s.apply(.{ .status_changed = .{ .unit = enemy, .status = .stationary, .on = true } });
-    var exec: engine.Exec = .{ .arena = s.arena.allocator(), .state = &s.state };
+    var exec = engine.Exec.init(s.arena.allocator(), &s.state);
     try engine.casualties.destroy(&exec, raven, &.{0}, false);
     s.state.public.decisions = &.{};
     try s.forceDice(&.{ 1, 1, 1, 1 });
@@ -240,7 +240,7 @@ fn report(
     weapon: []const u8,
     supply_reduced: u8,
 ) !void {
-    var exec: engine.Exec = .{ .arena = s.arena.allocator(), .state = &s.state };
+    var exec = engine.Exec.init(s.arena.allocator(), &s.state);
     try engine.notify.notify(&exec, .{ .attack_resolved = .{
         .unit = nova,
         .weapon = weapon,

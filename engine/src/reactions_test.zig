@@ -125,7 +125,7 @@ const Fixture = struct {
         fixture.state.public.phase = .assault;
         fixture.state.public.active_player = 0;
         for (&fixture.state.public.players) |*player| player.cards = &cards;
-        fixture.exec = .{ .arena = arena, .state = &fixture.state };
+        fixture.exec = Exec.init(arena, &fixture.state);
     }
 
     fn reactor(fixture: *const Fixture) ?ids.PlayerId {

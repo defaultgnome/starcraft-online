@@ -10,13 +10,14 @@ const effect = @import("../effect.zig");
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const rules_version = @import("../rules_version.zig");
-const scene = @import("../query/scene.zig");
 const supply = @import("../rules/supply.zig");
 const unit_file = @import("../unit.zig");
 const Event = @import("../event.zig").Event;
 const GameView = @import("../game_view.zig").GameView;
+const Scratch = @import("../query/Scratch.zig");
 const Rejection = @import("../rejection.zig").Rejection;
 const Unit = unit_file.Unit;
+const limits = geometry.limits;
 
 /// Part 11, HIDDEN: seen only from this close, in 1/100 inch.
 const hidden_sight_distance = 400;
@@ -25,8 +26,10 @@ const creep_distance = 600;
 
 pub const Reader = struct {
     view: *const GameView,
-    /// Scratch memory for geometry.
-    arena: std.mem.Allocator,
+    /// Memory for results the caller may keep. A Reader that builds none leaves it failing.
+    arena: std.mem.Allocator = .failing,
+    /// Where the Board of the view is built and kept. Null: this Reader never builds one.
+    scratch: ?*Scratch = null,
 
     pub const FoundEffect = struct {
         unit: ids.UnitId,
@@ -163,19 +166,24 @@ pub const Reader = struct {
     }
 
     /// The enemy Units on the battlefield nearest any Model of `from`, all that tie, by id
-    /// order. In the Reader's arena.
-    pub fn closestEnemies(reader: *const Reader, from: ids.UnitId) []const ids.UnitId {
-        var found: std.ArrayList(ids.UnitId) = .empty;
+    /// order: a prefix of `found`.
+    pub fn closestEnemies(
+        reader: *const Reader,
+        from: ids.UnitId,
+        found: *[limits.board_model_count_max]ids.UnitId,
+    ) []const ids.UnitId {
+        var count: usize = 0;
         var nearest: u32 = std.math.maxInt(u32);
         for (reader.view.units) |other| {
             if (!other.onBattlefield() or !reader.isEnemy(from, other.id)) continue;
             const distance = reader.distanceBetween(from, other.id) orelse continue;
             if (distance > nearest) continue;
-            if (distance < nearest) found.clearRetainingCapacity();
+            if (distance < nearest) count = 0;
             nearest = distance;
-            found.append(reader.arena, other.id) catch @panic("reader: out of memory");
+            found[count] = other.id;
+            count += 1;
         }
-        return found.items;
+        return found[0..count];
     }
 
     /// How many Models of `id` are within `distance` (1/100 inch) of any Model of `other`.
@@ -244,12 +252,11 @@ pub const Reader = struct {
         return null;
     }
 
-    /// The view as a Board, built anew in the arena.
+    /// The view as a Board, built when first asked and kept while the view stays as it is. Like
+    /// `unit`, it is the view as it is now: ask again after a change. Running out of memory is
+    /// the Scratch's `failure`.
     pub fn loadBoard(reader: *const Reader) *const geometry.Board {
-        return scene.load(reader.arena, reader.view) catch |failure| switch (failure) {
-            error.OutOfMemory => @panic("reader: out of memory"),
-            else => @panic("reader: the view does not load as a board"),
-        };
+        return reader.scratch.?.board(reader.view);
     }
 
     /// Part 11, HIDDEN: near any Model of a HIDDEN Unit, the whole Unit may be seen.

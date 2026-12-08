@@ -67,7 +67,7 @@ pub fn deployMove(
     entry: ?followers.Entry,
 ) Exec.Error!?Rejection {
     const found = exec.view().findUnit(unit).?;
-    const reader = readerOf(exec);
+    const reader = exec.reader();
     const budget = budgetOf(arrival.speedInReserves(&reader, unit) orelse
         return .not_eligible_now);
     const zones = try enemyZones(exec, found.owner) orelse return .not_eligible_now;
@@ -114,7 +114,7 @@ pub fn deployProblem(exec: *Exec, unit: ids.UnitId, path: Command.UnitPath) ?Rej
     const model_count = found.modelCount();
     if (path.leader >= model_count) return .end_illegal;
     if (!boardHasRoom(exec, model_count)) return .deploy_refused;
-    const reader = readerOf(exec);
+    const reader = exec.reader();
     if (supply.availableSupply(&reader, found.owner)) |available| {
         if (supply.poolSupply(&reader, unit) > available) return .not_enough_supply;
     }
@@ -155,7 +155,7 @@ pub fn moveWithin(
 /// A failed Disengage (R-063) removes the Leading Model and ends the Activation.
 pub fn disengage(exec: *Exec, unit: ids.UnitId, path: Command.UnitPath) Exec.Error!?Rejection {
     if (moverProblem(exec, unit, path)) |rejection| return rejection;
-    const reader = readerOf(exec);
+    const reader = exec.reader();
     if (!reader.engaged(unit)) return .unit_not_engaged;
     // Judged where the Unit stands now (rules 8.5.4).
     const penalty = !supply.tacticalMass(&reader, unit);
@@ -197,7 +197,7 @@ fn unengagedMove(
     how: Unengaged,
 ) Exec.Error!?Rejection {
     if (moverProblem(exec, unit, path)) |rejection| return rejection;
-    const reader = readerOf(exec);
+    const reader = exec.reader();
     if (reader.engaged(unit)) return .unit_engaged;
     // R-052: going nowhere is a Hold.
     if (std.meta.eql(path.to, reader.unit(unit).models[path.leader].position)) return null;
@@ -321,10 +321,6 @@ pub fn pointsProblem(exec: *const Exec, path: Command.UnitPath) ?Rejection {
         if (!scene.onBattlefield(map, point)) return .path_blocked;
     }
     return null;
-}
-
-fn readerOf(exec: *Exec) Reader {
-    return .{ .view = exec.view(), .arena = exec.arena };
 }
 
 fn budgetOf(speed_inches: u8) u32 {

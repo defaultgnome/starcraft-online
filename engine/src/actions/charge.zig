@@ -94,7 +94,7 @@ pub fn declareFrom(exec: *Exec, declared: Declared) Exec.Error!?Rejection {
     const unit = exec.view().findUnit(declared.unit) orelse return .unit_not_found;
     if (!unit.onBattlefield()) return .unit_in_reserves;
     if (declared.leader >= unit.models.len) return .end_illegal;
-    const reader = readerOf(exec);
+    const reader = exec.reader();
     if (scene.isFlying(reader.profile(unit.id))) return .not_eligible_now;
     // Part 11: BURROWED comes off first, by an ability, or there is no Charge.
     if (unit.statuses.burrowed) return .not_eligible_now;
@@ -149,7 +149,7 @@ pub fn resumeWith(
         .moving => unreachable,
         .arrived => try strike(lookup, exec, resolution),
         .succeeded => {
-            if (!readerOf(exec).onBattlefield(resolution.unit)) return;
+            if (!exec.reader().onBattlefield(resolution.unit)) return;
             const standing = try standingOf(exec, resolution);
             try notify.fire(exec, .{ .charge_succeeded = .{
                 .unit = standing.unit,
@@ -238,7 +238,7 @@ fn roll(
     exec: *Exec,
     resolution: *const ChargeResolution,
 ) Exec.Error!void {
-    const reader = readerOf(exec);
+    const reader = exec.reader();
     // A Reaction may have destroyed the charger or a target.
     if (!reader.onBattlefield(resolution.unit)) return;
     var waiting = try standingOf(exec, resolution);
@@ -268,7 +268,7 @@ fn roll(
 
 /// After the `charge_rolled` windows: the distance, with the Speed as it is now (R-049).
 fn measure(exec: *Exec, resolution: *const ChargeResolution) Exec.Error!void {
-    const reader = readerOf(exec);
+    const reader = exec.reader();
     if (!reader.onBattlefield(resolution.unit)) return;
     var waiting = try standingOf(exec, resolution);
     if (waiting.targets.len == 0) return fail(exec, waiting.unit);
@@ -293,7 +293,7 @@ fn strike(
     exec: *Exec,
     resolution: *const ChargeResolution,
 ) Exec.Error!void {
-    if (!readerOf(exec).onBattlefield(resolution.unit)) return;
+    if (!exec.reader().onBattlefield(resolution.unit)) return;
     var succeeded = resolution.*;
     succeeded.stage = .succeeded;
     try exec.pushResolution(.{ .charge = succeeded });
@@ -307,7 +307,7 @@ fn strike(
 /// The Charge with the declared targets still on the battlefield; the Leading Model the first
 /// Model if its own is gone.
 fn standingOf(exec: *Exec, resolution: *const ChargeResolution) Exec.Error!ChargeResolution {
-    const reader = readerOf(exec);
+    const reader = exec.reader();
     var targets: std.ArrayList(ids.UnitId) = .empty;
     for (resolution.declared) |target| {
         if (reader.onBattlefield(target)) try targets.append(exec.arena, target);
@@ -470,10 +470,6 @@ fn preferredEnd(exec: *const Exec, charge: *const ChargeResolution, start: Point
         if (squared < geometry.int_math.distanceSquared(start, prefer)) prefer = model.position;
     }
     return prefer;
-}
-
-fn readerOf(exec: *Exec) Reader {
-    return .{ .view = exec.view(), .arena = exec.arena };
 }
 
 test {

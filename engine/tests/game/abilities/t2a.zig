@@ -315,7 +315,7 @@ const Tank = struct {
 
     /// The keywords the attack waiting on the Reaction has once it resolves.
     fn resolved(t: *Tank, ability: data.AbilityId) ![]const WeaponKeyword {
-        var exec: engine.Exec = .{ .arena = t.s.arena.allocator(), .state = &t.s.state };
+        var exec = engine.Exec.init(t.s.arena.allocator(), &t.s.state);
         try engine.sequence.start(&exec, .{
             .attacker = t.tank,
             .weapon = cannon,

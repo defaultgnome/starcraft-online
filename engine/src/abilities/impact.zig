@@ -162,7 +162,7 @@ pub fn start(
 fn planOf(comptime lookup: abilities.Lookup, exec: *Exec, charged: Charged) Exec.Error!Plan {
     assert(charged.targets.len > 0);
     assert(charged.targets.len <= targets_max);
-    const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
+    const reader = exec.reader();
     const target_numbers = try exec.arena.alloc(u8, charged.targets.len);
     var receiving: TargetMask = 0;
     var dice_per_model: u8 = 0;

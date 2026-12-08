@@ -45,7 +45,7 @@ const Charge = struct {
     }
 
     fn declare(c: *Charge, targets: []const engine.UnitId) !void {
-        var exec: engine.Exec = .{ .arena = c.s.arena.allocator(), .state = &c.s.state };
+        var exec = engine.Exec.init(c.s.arena.allocator(), &c.s.state);
         try engine.reactions.offer(&exec, .{
             .charge_declared = .{ .unit = charger, .targets = targets },
         });

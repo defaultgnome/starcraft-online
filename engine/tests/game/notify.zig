@@ -65,7 +65,7 @@ fn put(
 }
 
 fn execOf(s: *GameScenario) engine.Exec {
-    return .{ .arena = s.arena.allocator(), .state = &s.state };
+    return engine.Exec.init(s.arena.allocator(), &s.state);
 }
 
 fn expectHeard(expected: []const Heard) !void {

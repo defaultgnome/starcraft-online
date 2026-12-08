@@ -12,6 +12,8 @@ const Decision = @import("decision.zig").Decision;
 const Event = @import("event.zig").Event;
 const DicePurpose = @import("event.zig").DicePurpose;
 const GameView = @import("game_view.zig").GameView;
+const Reader = @import("abilities/reader.zig").Reader;
+const Scratch = @import("query/Scratch.zig");
 const Resolution = @import("resolution.zig").Resolution;
 const State = @import("state.zig").State;
 
@@ -23,11 +25,28 @@ pub const Exec = struct {
     arena: Allocator,
     state: *State,
     events: std.ArrayList(Event) = .empty,
+    /// The Boards of the views read while the command runs.
+    scratch: Scratch,
 
     pub const Error = Allocator.Error;
 
+    /// The Scratch shares `arena` here; `step` gives it memory of its own, reset per command.
+    pub fn init(arena: Allocator, state: *State) Exec {
+        return .{ .arena = arena, .state = state, .scratch = .{ .arena = arena } };
+    }
+
     pub fn view(exec: *const Exec) *const GameView {
         return &exec.state.public;
+    }
+
+    /// A Reader of the view as it is now. Keep `exec` where it is while the Reader is in use.
+    pub fn reader(exec: *Exec) Reader {
+        return exec.readerOf(exec.view());
+    }
+
+    /// A Reader of another view, such as one with a part of the State undone.
+    pub fn readerOf(exec: *Exec, view_read: *const GameView) Reader {
+        return .{ .view = view_read, .arena = exec.arena, .scratch = &exec.scratch };
     }
 
     /// The server's own events always apply. However a game ends, the hidden Units are
@@ -52,6 +71,7 @@ pub const Exec = struct {
             error.OutOfMemory => return error.OutOfMemory,
             else => unreachable,
         };
+        exec.scratch.forget();
         try exec.events.append(exec.arena, event);
     }
 

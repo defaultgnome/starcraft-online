@@ -84,7 +84,7 @@ test "rollOff rolls a tie again" {
     }, .current, 42);
     // 6 against 6, then 2 against 11.
     state.forced_dice = &.{ 3, 3, 4, 2, 1, 1, 6, 5 };
-    var exec: Exec = .{ .arena = arena.allocator(), .state = &state };
+    var exec = Exec.init(arena.allocator(), &state);
     try std.testing.expectEqual(@as(ids.PlayerId, 1), try rollOff(&exec, .roll_off));
     try std.testing.expectEqual(@as(usize, 4), exec.events.items.len);
     const last = exec.events.items[3].dice_rolled;

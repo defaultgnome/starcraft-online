@@ -152,7 +152,7 @@ pub fn spend(
     use: abilities.Use,
     unit: ids.UnitId,
 ) Exec.Error!void {
-    const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
+    const reader = exec.reader();
     const asked = reductions(lookup, &reader, unit, use, use.paid, use.targets);
     for (asked.spends()) |spent| {
         // Through `expiry`, so that a Status the source granted never outlives it.

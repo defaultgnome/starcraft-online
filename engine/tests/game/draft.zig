@@ -52,7 +52,9 @@ const Game = struct {
 
     fn send(game: *Game, command: engine.Command) !engine.StepResult {
         const player = game.top().player();
-        return engine.step(game.arena.allocator(), &game.state, player, command);
+        var scratch: std.heap.ArenaAllocator = .init(game.arena.allocator());
+        defer scratch.deinit();
+        return engine.step(game.arena.allocator(), &scratch, &game.state, player, command);
     }
 
     fn accept(game: *Game, command: engine.Command) ![]const engine.Event {

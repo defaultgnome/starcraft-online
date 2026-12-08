@@ -52,7 +52,7 @@ pub fn respawn(ctx: *Ctx, unit: ids.UnitId, count: u8) Exec.Error!void {
 }
 
 fn freeSpot(exec: *Exec, unit: *const Unit) Exec.Error!?Point {
-    const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
+    const reader = exec.reader();
     const body = scene.bodyOf(exec.view().rules_version, unit, 0);
     const mover = scene.moverOf(body, scene.moveRulesOf(&reader, unit.id));
     const board = reader.loadBoard();
@@ -91,7 +91,7 @@ fn modelsOnBoard(exec: *const Exec) usize {
 
 /// Grass a Model is set on is gone (rules 8.5.3).
 fn removeGrass(exec: *Exec, base: Circle) Exec.Error!void {
-    const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
+    const reader = exec.reader();
     const gone = geometry.traverse.grassUnder(reader.loadBoard(), base);
     for (0..exec.view().map.terrain.len) |id| {
         if (gone & (@as(geometry.TerrainMask, 1) << @intCast(id)) == 0) continue;

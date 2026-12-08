@@ -142,7 +142,7 @@ test "Corrosive Bile: HITS 5 (1) within 1 inch at the End of the Assault Phase" 
     _ = try put(&s, 1, .marine, &.{}, &.{at(2000, 1214 + 1)});
     _ = try setToken(&s, .corrosive_bile, .corrosive_bile, 0, ravager, at(2000, 1000));
     // The tokens outlast their Ravager.
-    var exec: engine.Exec = .{ .arena = s.arena.allocator(), .state = &s.state };
+    var exec = engine.Exec.init(s.arena.allocator(), &s.state);
     try engine.casualties.destroy(&exec, ravager, &.{0}, false);
     _ = try put(&s, 0, .roach, &.{}, &.{at(500, 2000)});
     try turn(&s, .assault, 0);
@@ -239,7 +239,7 @@ test "R-105 Consume may remove the attacked Unit, and the attack ends with no ta
     defer s.deinit();
     var react: engine.Command.React = .{ .unit = swarmed.defiler, .ability = .dark_swarm };
     react.discounts = &.{.{ .consume = .{ .unit = swarmed.target, .model = 0 } }};
-    var exec: engine.Exec = .{ .arena = s.arena.allocator(), .state = &s.state };
+    var exec = engine.Exec.init(s.arena.allocator(), &s.state);
     try expectEqual(null, try engine.reactions.reactWith(consuming, &exec, 0, react));
     try expect(unitOf(s, swarmed.target).destroyed);
     // Whatever the removal asks is declined, and the attack runs out.
@@ -278,7 +278,7 @@ test "Bombard: a Bile Bomb removed with its Launcher leaves a Creep Tumor" {
     const launcher = try put(&s, 0, .bile_launcher, &.{}, &.{at(500, 1000)});
     _ = try setToken(&s, .bile_bomb, .bombard, 0, launcher, at(2500, 1200));
     s.state.public.players[0].cards = zerg_cards;
-    var exec: engine.Exec = .{ .arena = s.arena.allocator(), .state = &s.state };
+    var exec = engine.Exec.init(s.arena.allocator(), &s.state);
     try engine.casualties.destroy(&exec, launcher, &.{0}, false);
     try expectTumorAlone(&s);
 }
@@ -307,7 +307,7 @@ test "R-144 a Creep Tumor with no spot beside its Bile Bomb is not set" {
     var s = GameScenario.init(.{ .width = 100, .height = 100, .terrain = &.{} });
     defer s.deinit();
     _ = try setToken(&s, .bile_bomb, .bombard, 0, null, at(50, 50));
-    var exec: engine.Exec = .{ .arena = s.arena.allocator(), .state = &s.state };
+    var exec = engine.Exec.init(s.arena.allocator(), &s.state);
     try engine.tokens.remove(&exec, s.state.public.tokens[0]);
     try expectEqual(0, s.state.public.tokens.len);
 }
@@ -341,7 +341,7 @@ test "Bombard: the Creep Tumor is no Bile Bomb, so a later shot has the weapon's
     const far = try put(&s, 1, .ravager, &.{}, &.{at(2500, 1000)});
     _ = try setToken(&s, .bile_bomb, .bombard, 0, launcher, at(2500, 1200));
     s.state.public.players[0].cards = zerg_cards;
-    var exec: engine.Exec = .{ .arena = s.arena.allocator(), .state = &s.state };
+    var exec = engine.Exec.init(s.arena.allocator(), &s.state);
     try engine.tokens.remove(&exec, s.state.public.tokens[0]);
     try turn(&s, .assault, 0);
     const shot: engine.Command = .{ .ranged_attack = .{
@@ -520,7 +520,7 @@ test "Poisonous Essence: Engaged Biological enemies suffer 2 at the End of Assau
     const used = try use(&s, roach, .{ .card = mound }, .poisonous_essence, null);
     try expect(used == .accepted);
     try s.apply(.{ .phase_started = .{ .round = 1, .phase = .assault } });
-    var exec: engine.Exec = .{ .arena = s.arena.allocator(), .state = &s.state };
+    var exec = engine.Exec.init(s.arena.allocator(), &s.state);
     try engine.notify.notify(&exec, .{ .phase_ending = .{ .round = 1, .phase = .assault } });
     try expectEqual(2, unitOf(&s, engaged).damage);
     try expectEqual(0, unitOf(&s, apart).damage);

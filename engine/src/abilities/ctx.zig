@@ -482,13 +482,13 @@ const Fixture = struct {
             },
         };
         fixture.state = try @import("../game.zig").handBuiltGame(arena, setup, .current, 42);
-        fixture.exec = .{ .arena = arena, .state = &fixture.state };
+        fixture.exec = Exec.init(arena, &fixture.state);
     }
 
     fn ctx(fixture: *Fixture) Ctx {
         return .{
             .exec = &fixture.exec,
-            .reader = .{ .view = &fixture.state.public, .arena = fixture.arena.allocator() },
+            .reader = fixture.exec.reader(),
             .player = 1,
             .ability = .stimpack,
             .resolving_floor = fixture.state.resolving.len,

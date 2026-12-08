@@ -80,7 +80,7 @@ const Fixture = struct {
             },
         };
         fixture.state = try @import("../game.zig").handBuiltGame(arena, setup, .current, 42);
-        fixture.exec = .{ .arena = arena, .state = &fixture.state };
+        fixture.exec = Exec.init(arena, &fixture.state);
         try fixture.deploy(1, start);
         try fixture.deploy(2, .{ .x = 3500, .y = 2500 });
         try fixture.exec.emit(.{ .phase_started = .{ .round = 1, .phase = phase } });
@@ -453,7 +453,7 @@ test "R-100 the Move an ability gives is an Action besides the Unit's own" {
         };
         var ctx: Ctx = .{
             .exec = &fixture.exec,
-            .reader = .{ .view = &fixture.state.public, .arena = fixture.exec.arena },
+            .reader = fixture.exec.reader(),
             .player = 0,
             .ability = ability,
             .use = used,

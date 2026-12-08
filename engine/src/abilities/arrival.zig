@@ -83,7 +83,7 @@ pub fn arrive(
     path: UnitPath,
 ) Exec.Error!?Rejection {
     const lookup = notify.engineLookup();
-    const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
+    const reader = exec.reader();
     const arriving = reader.unit(unit);
     const enabled = switch (enablerOf(lookup, &reader, arriving, path.via)) {
         .refused => |why| return why,
@@ -233,7 +233,7 @@ pub fn speedInReserves(reader: *const Reader, id: ids.UnitId) ?u8 {
 /// `ability`; the Unit's own passives say so.
 pub fn usableInReserves(view: *const GameView, unit: *const Unit, ability: data.AbilityId) bool {
     // Answers read the view alone; nothing is allocated.
-    const reader: Reader = .{ .view = view, .arena = .failing };
+    const reader: Reader = .{ .view = view };
     var question: characteristics.Question = .{ .usable_in_reserves = .{
         .unit = unit.id,
         .ability = ability,
@@ -472,12 +472,12 @@ fn fromUnit(
 /// FAQ: "Units may not deploy onto a different elevation level than the Unit they are deploying
 /// from": the entering Base stands as high as a Model of `anchor` it touches.
 fn levelWith(exec: *Exec, anchor: *const Unit, entering: Circle) Exec.Error!bool {
-    const board = scene.load(exec.arena, exec.view()) catch |err| switch (err) {
+    const board = exec.scratch.boardOf(exec.view()) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         // The server's own view always loads.
         else => unreachable,
     };
-    const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
+    const reader = exec.reader();
     const flying = reader.hasTag(anchor.id, .flying);
     const height = geometry.elevation.standing(board, entering, false).effective_size;
     for (anchor.models) |model| {
@@ -610,7 +610,7 @@ fn settle(
     if (enabled.terms.returns_from_unit) {
         var ctx: Ctx = .{
             .exec = exec,
-            .reader = .{ .view = exec.view(), .arena = exec.arena },
+            .reader = exec.reader(),
             .player = player,
             .ability = enabled.ability,
             .resolving_floor = exec.state.resolving.len,
@@ -627,7 +627,7 @@ fn settle(
 }
 
 fn recordThrough(exec: *Exec, unit: ids.UnitId, via: DeployVia, enabled: Enabled) Exec.Error!void {
-    const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
+    const reader = exec.reader();
     const through = viaUnit(via).?;
     const already = supplyThrough(&reader, through, enabled.ability);
     const total = already + supply.poolSupply(&reader, unit);
