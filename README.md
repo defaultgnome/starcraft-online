@@ -31,6 +31,8 @@ password are in `server/src/seed.zig`).
 One process, as deployed: `pnpm --dir web build`, then run the server with
 `SC_PUBLIC_URL=http://localhost:8080`.
 
+To host a playtest for friends from your machine, see [TAILSCALE.md](TAILSCALE.md).
+
 ## Map builder
 
 Dev tool for the battlefield maps in `data/maps/*.zon`. Start the web dev server
