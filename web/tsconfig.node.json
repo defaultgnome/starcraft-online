@@ -1,0 +1,7 @@
+{
+  // Dev tooling that runs in Node: vite.config.ts and the dev map-file plugin. The browser
+  // project (tsconfig.json) does not see Node globals.
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "types": ["vite/client", "node"] },
+  "include": ["vite", "vite.config.ts"]
+}
