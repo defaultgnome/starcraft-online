@@ -290,8 +290,8 @@ fn setIndicator(s: *GameScenario) !void {
 }
 
 test "FAQ Ready for Dust-Off: the opponent moves onto it; it stays to the End of the Round" {
-    engine.tokens.test_radius = token_radius;
-    defer engine.tokens.test_radius = null;
+    engine.abilities.sizeTokensForTest(token_radius);
+    defer engine.abilities.sizeTokensForTest(null);
     var s = GameScenario.init(table);
     defer s.deinit();
     const marine = try s.unit(0, .marine, 1, &.{});
@@ -315,8 +315,8 @@ test "FAQ Ready for Dust-Off: the opponent moves onto it; it stays to the End of
 }
 
 test "Ready for Dust-Off: the indicator is set more than 10\" from every Enemy Model" {
-    engine.tokens.test_radius = token_radius;
-    defer engine.tokens.test_radius = null;
+    engine.abilities.sizeTokensForTest(token_radius);
+    defer engine.abilities.sizeTokensForTest(null);
     var s = GameScenario.init(table);
     defer s.deinit();
     try begin(&s, 0);
@@ -333,8 +333,8 @@ test "Ready for Dust-Off: the indicator is set more than 10\" from every Enemy M
 }
 
 test "Ready for Dust-Off: at the End of the Round a Ground Unit Deploys at the indicator" {
-    engine.tokens.test_radius = token_radius;
-    defer engine.tokens.test_radius = null;
+    engine.abilities.sizeTokensForTest(token_radius);
+    defer engine.abilities.sizeTokensForTest(null);
     var s = GameScenario.init(table);
     defer s.deinit();
     const marine = try s.unit(0, .marine, 1, &.{});
@@ -359,8 +359,8 @@ test "Ready for Dust-Off: at the End of the Round a Ground Unit Deploys at the i
 }
 
 test "Ready for Dust-Off: the player may decline" {
-    engine.tokens.test_radius = token_radius;
-    defer engine.tokens.test_radius = null;
+    engine.abilities.sizeTokensForTest(token_radius);
+    defer engine.abilities.sizeTokensForTest(null);
     var s = GameScenario.init(table);
     defer s.deinit();
     const marine = try s.unit(0, .marine, 1, &.{});

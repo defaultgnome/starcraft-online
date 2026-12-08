@@ -46,9 +46,9 @@ const reconstitution_models_on_creep = 3;
 const bombard_weapon = "Bile Bomb";
 
 pub const bloated_bile_ducts: Ability = .{ .kind = .passive };
-pub const bombard = Ability.sizedBy(&.{.bile_bomb}, .{
+pub const bombard_written: Ability = .{
     .kind = .active,
-    .open_aim = tokens.dataRadius(.bile_bomb) != null,
+    .open_aim = true,
     .gate = oneTokenGate,
     .check = bombardCheck,
     .resolve = bombardResolve,
@@ -57,10 +57,11 @@ pub const bombard = Ability.sizedBy(&.{.bile_bomb}, .{
     // The Bile Bomb token answers for the Unit that set it.
     .aura = true,
     .answer = bombardAnswer,
-});
-pub const corrosive_bile = Ability.sizedBy(&.{.corrosive_bile}, .{
+};
+pub const bombard = Ability.sizedBy(&.{.bile_bomb}, bombard_written);
+pub const corrosive_bile_written: Ability = .{
     .kind = .active,
-    .open_aim = tokens.dataRadius(.corrosive_bile) != null,
+    .open_aim = true,
     .gate = corrosiveBileGate,
     .check = corrosiveBileCheck,
     .resolve = corrosiveBileResolve,
@@ -69,16 +70,17 @@ pub const corrosive_bile = Ability.sizedBy(&.{.corrosive_bile}, .{
     .listens_from_token = true,
     .eligible = corrosiveBileDue,
     .on = corrosiveBileBursts,
-});
+};
+pub const corrosive_bile = Ability.sizedBy(&.{.corrosive_bile}, corrosive_bile_written);
 pub const dark_swarm: Ability = .{
     .kind = .reaction,
     .triggers = &.{.attack_declared},
     .eligible = darkSwarmEligible,
     .resolve = darkSwarmResolve,
 };
-pub const deep_tunnel = Ability.sizedBy(&.{.ravager_burrow}, .{
+pub const deep_tunnel_written: Ability = .{
     .kind = .active,
-    .open_aim = tokens.dataRadius(.ravager_burrow) != null,
+    .open_aim = true,
     .gate = oneTokenGate,
     .check = deepTunnelCheck,
     .resolve = deepTunnelResolve,
@@ -86,14 +88,16 @@ pub const deep_tunnel = Ability.sizedBy(&.{.ravager_burrow}, .{
     .eligible = deepTunnelDue,
     .on = deepTunnelAsk,
     .resume_input = deepTunnelEmerge,
-});
-pub const gestate_dark_swarm = Ability.sizedBy(&.{.dark_swarm}, .{
+};
+pub const deep_tunnel = Ability.sizedBy(&.{.ravager_burrow}, deep_tunnel_written);
+pub const gestate_dark_swarm_written: Ability = .{
     .kind = .active,
-    .open_aim = tokens.dataRadius(.dark_swarm) != null,
+    .open_aim = true,
     .gate = oneTokenGate,
     .check = gestateCheck,
     .resolve = gestateResolve,
-});
+};
+pub const gestate_dark_swarm = Ability.sizedBy(&.{.dark_swarm}, gestate_dark_swarm_written);
 pub const leaping_strike: Ability = .{
     .kind = .active,
     .open_aim = true,
@@ -108,15 +112,16 @@ pub const lunge: Ability = .{
     .eligible = lungeEligible,
     .resolve = lungeResolve,
 };
-pub const oversight_mode = Ability.sizedBy(&.{.faction_indicator}, .{
+pub const oversight_mode_written: Ability = .{
     .kind = .active,
-    .open_aim = tokens.dataRadius(.faction_indicator) != null,
+    .open_aim = true,
     .gate = oneTokenGate,
     .check = oversightCheck,
     .resolve = oversightResolve,
     .aura = true,
     .answer = oversightAnswer,
-});
+};
+pub const oversight_mode = Ability.sizedBy(&.{.faction_indicator}, oversight_mode_written);
 // Blocked: no Template sizes in the data (D2).
 pub const plague = Ability.todo(.active);
 pub const poisonous_essence: Ability = .{
