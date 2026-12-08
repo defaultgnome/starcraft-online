@@ -1,3 +1,6 @@
+import { useParams } from "@solidjs/router";
+import { useGameChannel } from "../data/game-channel";
+import { parseId } from "../data/ids";
 import { paths } from "../router";
 import { useTitle } from "../shell/title";
 import { Button } from "../ui/Button";
@@ -8,6 +11,8 @@ export { GameScreen } from "../game/GameScreen";
 
 export default function Game() {
   useTitle("Game");
+  const params = useParams<{ id: string }>();
+  useGameChannel(() => parseId(params.id));
   return (
     <main class="flex flex-1 items-center justify-center">
       <EmptyState
