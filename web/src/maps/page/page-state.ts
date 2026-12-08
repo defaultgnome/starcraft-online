@@ -82,6 +82,7 @@ export function createEditorPage() {
   const [overlays, setOverlays] = createSignal<readonly CanvasOverlay[]>([]);
   const [redraw_token, setRedrawToken] = createSignal(0);
   let world_pointer: WorldPointerHandler | null = null;
+  let world_cancel: (() => void) | null = null;
   let fit_pending = true;
 
   const present = () => edits().present;
@@ -197,6 +198,7 @@ export function createEditorPage() {
   const redoEdit = () => travel(redo);
   /** The pointer was lost mid-drag (cancel, capture taken away): drop the drag, keep a polygon. */
   const abortDrag = () => {
+    world_cancel?.();
     const g = gesture();
     if (g.kind !== "idle" && g.kind !== "polygon") applyStep(cancelGesture(g));
   };
@@ -284,8 +286,13 @@ export function createEditorPage() {
     redraw_token,
     /** T5: call after changing what an overlay draws. */
     redraw: () => setRedrawToken((token) => token + 1),
-    setWorldPointer: (handler: WorldPointerHandler | null) => {
+    /** `onCancel` runs when the pointer is lost mid-drag. */
+    setWorldPointer: (
+      handler: WorldPointerHandler | null,
+      onCancel: (() => void) | null = null,
+    ) => {
       world_pointer = handler;
+      world_cancel = onCancel;
     },
     pointer,
     abortDrag,

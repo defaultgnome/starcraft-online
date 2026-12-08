@@ -10,6 +10,7 @@ export interface Palette {
   text: string;
   selection: string;
   access: string;
+  ok: string;
   bad: string;
   /** Split lines and other hints. */
   hint: string;
@@ -28,6 +29,7 @@ export function readPalette(element: Element): Palette {
     text: token("--t1"),
     selection: token("--ehi"),
     access: token("--ce"),
+    ok: token("--ok"),
     bad: token("--bad"),
     hint: token("--eq"),
     kind: {
