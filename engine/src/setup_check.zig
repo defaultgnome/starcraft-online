@@ -26,6 +26,8 @@ pub const SetupError = setup_build.BuildError || Battlefield.ValidateError || er
     TooManyModels,
     /// `Setup.units` are not the ones `setup_build.fromLists` makes of the lists.
     UnitsNotFromLists,
+    /// In a Draft, a list names Mission or Deployment Cards other than the seat's.
+    DraftCardsNotFromLists,
 };
 
 /// Every Deployment Card the game may end up with must fit the map.
@@ -81,14 +83,44 @@ fn checkLists(arena: Allocator, setup: *const Setup, rules_version: RulesVersion
         .fixed => |fixed| fixed.deployment,
         .draft => |draft| draft.deployments[0][0],
     };
-    const settings: lists.TableSettings = .{
-        .engagement_scale = content.deploymentCard(rules_version, deployment).engagement_scale,
-        .minerals_max = setup.minerals_max,
-    };
-    for (setup.players) |player| {
+    const settings: lists.TableSettings = if (setup.minerals_max) |minerals_max| .{ .custom = .{
+        .minerals_max = minerals_max,
+        .gas_max = setup.gas_max orelse minerals_max / 10,
+    } } else .{ .scale = content.deploymentCard(rules_version, deployment).engagement_scale };
+    for (setup.players, 0..) |player, seat| {
         const report = try lists.validate(arena, player.list, rules_version, settings);
-        if (report.violations.len > 0) return error.ListIllegal;
+        // The game's cards are `Setup.cards`, which `check` already checks.
+        for (report.violations) |violation| {
+            if (!violation.rule.isDraftCard()) return error.ListIllegal;
+        }
+        try checkDraftCards(setup, player.list, seat);
     }
+}
+
+/// In a Draft, the cards a list names are the cards its player brings. A list that names none
+/// (a Setup stored before lists held them) is not compared.
+fn checkDraftCards(setup: *const Setup, list: lists.List, seat: usize) SetupError!void {
+    const draft = switch (setup.cards) {
+        .draft => |draft| draft,
+        .fixed => return,
+    };
+    if (list.mission_cards.len > 0 and !sameCards(list.mission_cards, &draft.missions[seat])) {
+        return error.DraftCardsNotFromLists;
+    }
+    if (list.deployment_cards.len > 0 and
+        !sameCards(list.deployment_cards, &draft.deployments[seat]))
+    {
+        return error.DraftCardsNotFromLists;
+    }
+}
+
+/// Whether `listed` holds the same cards as `brought`, in any order.
+fn sameCards(listed: anytype, brought: anytype) bool {
+    if (listed.len != brought.len) return false;
+    for (brought) |card| {
+        if (std.mem.indexOfScalar(@TypeOf(card), listed, card) == null) return false;
+    }
+    return true;
 }
 
 /// So that no Deploy can ever find the battlefield full. Call after `checkLists`, which bounds
