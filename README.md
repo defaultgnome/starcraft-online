@@ -31,6 +31,29 @@ password are in `server/src/seed.zig`).
 One process, as deployed: `pnpm --dir web build`, then run the server with
 `SC_PUBLIC_URL=http://localhost:8080`.
 
+## Map builder
+
+Dev tool for the battlefield maps in `data/maps/*.zon`. Start the web dev server
+(`pnpm --dir web dev`) and open `http://localhost:5173/dev/maps`; `?map=<name>` opens that file.
+Saving only works under the Vite dev server, not in a production build.
+
+- **Load:** pick a file in the Map file list.
+- **New:** Standard 54x36, Skirmish 36x36 or a custom size.
+- **Save** (Ctrl+S) and **Save as** (names use a-z, 0-9, `_`) write straight to
+  `data/maps/<name>.zon`. If the file changed on disk meanwhile, choose Reload or Overwrite.
+- **Preview panel:** the engine's own load check, a line of sight toggle (drag the two points)
+  and gap clearance at 1" or 3".
+- **New file:** add it by hand to `maps` in `data/data.zig`, so `zig build` loads and checks it
+  (the "every shipped map loads" test).
+
+| Key | Action |
+|-----|--------|
+| V, P, B, O, A | Select, polygon, rectangle, rotate, access tool |
+| R, Shift+R | Rotate 90 degrees clockwise, counter-clockwise |
+| Del | Delete the selection |
+| Enter, Esc | Finish, cancel a polygon (Backspace drops its last point) |
+| Ctrl+Z, Ctrl+Y | Undo, redo |
+
 ## Checks
 
 `scripts/check.sh` runs every gate.
