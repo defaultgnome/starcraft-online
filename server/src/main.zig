@@ -50,6 +50,7 @@ test {
     _ = @import("lists/validate.zig");
     _ = @import("profiles/handlers.zig");
     _ = @import("lobby/Lobby.zig");
+    _ = @import("lobby/invite.zig");
     _ = @import("lobby/handlers.zig");
     _ = @import("notify/registry.zig");
     _ = @import("lobby/channel.zig");
