@@ -364,3 +364,21 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   a Deploy action": which is its Action? → The Deploy. The return is not an Action, so the Unit
   must use it before its Action; back in Reserves it must Deploy (any Deploy it may make) before
   its Activation ends. (since v2026_12)
+- R-159: When an Activation ends, which comes first: a Unit an ability named (Bound by the Khala,
+  R-115) or the parent's Summoned Unit (R-114)? → The named Unit, as the ability was used for it.
+  The Summoned Unit, its parent activated, misses its turn that Phase. (since v2026_12)
+- R-160: Does MORPH need Available Supply for the new Unit before or after its Models leave, and
+  are they destroyed? → Before: the Models MORPH removes still count. They leave without being
+  destroyed, so no Reaction hears of it, but the Supply they take with them scores as any Supply
+  lost (FAQ). (since v2026_12)
+- R-161: Is a Unit SUMMON, MORPH or a set Summoned Unit brings in Deployed, for abilities that
+  answer a Deploy? → No: it is set on the battlefield, not Deployed, and no Reaction to a Deploy
+  or a move is asked for. (since v2026_12)
+- R-162: Who takes the turn when an ability forces the opponent's Unit to activate next? → Its
+  owner, at once; turns then alternate from that player as usual. (since v2026_12)
+- R-163: Do the weapons a Unit fires in a Borrowed Action count as fired in its own Activation
+  (R-082)? → No: they are forgotten once the Borrowed Action is over. Those it fired before it
+  still count. (since v2026_12)
+- R-164: Does Executor's Will name the two Friendly Units it lets activate consecutively? → No:
+  the player's next two Activations follow one another, each Unit chosen as it activates. What
+  is left of them ends with the Phase. (since v2026_12)

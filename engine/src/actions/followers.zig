@@ -131,7 +131,8 @@ pub fn stageSet(
         if (token.id != without) try tokens.append(exec.arena, token);
     }
     view.tokens = tokens.items;
-    const rules = setRules(exec, id);
+    const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
+    const rules = setRules(&reader, id);
     var staged = try stageOn(exec, view, view.findUnit(id).?.*, leader, null, rules);
     staged.set_directly = true;
     return staged;
@@ -148,16 +149,41 @@ pub fn stageArrival(
     view.* = exec.view().*;
     const entry: Entry = .{ .from = at, .edge = null };
     const unit = view.findUnit(id).?.*;
-    var staged = try stageOn(exec, view, unit, leader, entry, setRules(exec, id));
+    const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
+    var staged = try stageOn(exec, view, unit, leader, entry, setRules(&reader, id));
+    staged.set_directly = true;
+    return staged;
+}
+
+/// For a Unit not in the game yet (SUMMON, MORPH), with no Models, set down at `at` as
+/// `stageArrival` sets one from Reserves.
+pub fn stageNew(
+    exec: *Exec,
+    unit: Unit,
+    leader: ids.ModelIndex,
+    at: Point,
+) Exec.Error!Staged {
+    assert(exec.view().findUnit(unit.id) == null);
+    assert(unit.models.len == 0);
+    const view = try exec.arena.create(GameView);
+    view.* = exec.view().*;
+    // Units ascend by id, and a new one has the highest.
+    if (view.units.len > 0) assert(view.units[view.units.len - 1].id < unit.id);
+    var units: std.ArrayList(Unit) = .empty;
+    try units.appendSlice(exec.arena, view.units);
+    try units.append(exec.arena, unit);
+    view.units = units.items;
+    const entry: Entry = .{ .from = at, .edge = null };
+    const reader: Reader = .{ .view = view, .arena = exec.arena };
+    var staged = try stageOn(exec, view, unit, leader, entry, setRules(&reader, unit.id));
     staged.set_directly = true;
     return staged;
 }
 
 /// Being set down is no move: Gap Clearance and access points do not apply, nothing is crushed
 /// and BURROWED stays.
-fn setRules(exec: *Exec, id: ids.UnitId) Rules {
-    const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
-    var rules = rulesOf(&reader, id);
+fn setRules(reader: *const Reader, id: ids.UnitId) Rules {
+    var rules = rulesOf(reader, id);
     rules.movement.gap_clearance = 0;
     rules.movement.ignores_access_points = true;
     rules.movement.removes_size_max = null;

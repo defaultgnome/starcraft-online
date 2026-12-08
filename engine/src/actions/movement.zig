@@ -339,7 +339,7 @@ fn boardHasRoom(exec: *const Exec, model_count: u8) bool {
 }
 
 /// The Zones of Influence of the other player's Entry Edges; null before the cards are set.
-fn enemyZones(exec: *Exec, owner: ids.PlayerId) Exec.Error!?[]const geometry.measure.Zone {
+pub fn enemyZones(exec: *Exec, owner: ids.PlayerId) Exec.Error!?[]const geometry.measure.Zone {
     const view = exec.view();
     const card = content.deploymentCard(view.rules_version, view.deployment orelse return null);
     const colour = view.players[1 - owner].colour orelse return null;

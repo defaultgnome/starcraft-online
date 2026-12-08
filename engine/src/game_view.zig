@@ -45,6 +45,9 @@ pub const GameView = struct {
     result: ?GameResult = null,
     /// The Unit that must activate next.
     next_activation: ?ids.UnitId = null,
+    /// For each player, the Activations it takes in a row from its next turn (Executor's Will).
+    /// Not `u8`: the generated TypeScript would take `[2]u8` for a string.
+    activations_owed: [ids.player_count]u16 = @splat(0),
     /// No new Unit takes an id below this: the id of a removed Unit is never reused.
     unit_id_next: ids.UnitId = 0,
     /// No new token takes an id below this: the id of a removed token is never reused.

@@ -119,6 +119,11 @@ pub fn apply(arena: Allocator, game: *GameView, event: Event) ApplyError!void {
         .card_readied => |held| try setExhausted(arena, game, held.player, held.card, false),
         .edge_denied => |denied| try denyEdge(arena, game, denied),
         .next_activation_set => |set| try setNextActivation(game, set.unit),
+        .activations_owed_set => |owed| {
+            if (owed.player >= ids.player_count) return error.PlayerOutOfRange;
+            game.activations_owed[owed.player] = owed.count;
+        },
+        .weapons_fired_cut => |cut| try cutWeapons(arena, game, cut),
         .marker_changed => |changed| try setMarker(game, changed.marker, changed.value),
         .marker_carried => |held| try carryMarker(arena, game, held),
         .victory_points_scored => |scored| try score(game, scored),
@@ -161,6 +166,12 @@ fn setExhausted(
 fn setNextActivation(game: *GameView, next: ?ids.UnitId) ApplyError!void {
     if (next) |id| _ = try existing(game, id);
     game.next_activation = next;
+}
+
+fn cutWeapons(arena: Allocator, game: *GameView, cut: Event.WeaponsFiredCut) ApplyError!void {
+    const unit = try unitOf(arena, game, cut.unit);
+    if (cut.count > unit.weapons_fired.len) return error.UnknownWeapon;
+    unit.weapons_fired = unit.weapons_fired[0..cut.count];
 }
 
 /// A name, not a slot: an upgrade lost with its Model moves later slots down.
@@ -245,7 +256,8 @@ fn deployUnit(arena: Allocator, game: *GameView, deployed: Unit) ApplyError!void
         return;
     }
     if (game.units.len >= unit_count_max) return error.TooManyUnits;
-    const summoned = deployed.summoned_by != null;
+    // A Summoned or MORPHED Unit is new to the game.
+    const summoned = deployed.summoned_by != null or deployed.morphed;
     if (summoned and deployed.id < game.unit_id_next) return error.UnitIdReused;
     var at: usize = 0;
     while (at < game.units.len and game.units[at].id < deployed.id) at += 1;

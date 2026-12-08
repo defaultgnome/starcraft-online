@@ -50,6 +50,7 @@ pub fn advance(exec: *Exec) Exec.Error!bool {
         try exec.pushDecision(.{ .activation = .{ .player = 1 - player } });
         return true;
     }
+    try activation.clearOrder(exec);
     try exec.emit(.phase_cleaned_up);
     try startPhase(exec, switch (exec.view().phase) {
         .movement => .assault,
