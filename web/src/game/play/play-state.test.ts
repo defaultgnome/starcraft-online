@@ -56,6 +56,34 @@ describe("createPlay", () => {
     dispose();
   });
 
+  it("keeps the pick and the flight when the same view is published again", () => {
+    const view = viewOf(choice("colour"));
+    const sent: Command[] = [];
+    const { play, publish, dispose } = createRoot((dispose) => {
+      const [held, publish] = createSignal({ view });
+      const play = createPlay({
+        view: () => held().view,
+        seat: () => 0,
+        open: () => true,
+        send: (command) => sent.push(command),
+        board: { setReach: vi.fn(), setDraft: vi.fn() } as unknown as BoardModel,
+      });
+      return { play, publish, dispose };
+    });
+    flush();
+    play.stage({ kind: "choose", option: 1 });
+    flush();
+    play.confirm();
+    flush();
+    publish({ view });
+    flush();
+    play.confirm();
+    expect(play.staged()).toEqual({ kind: "choose", option: 1 });
+    expect(play.pending()).toBe(true);
+    expect(sent).toHaveLength(1);
+    dispose();
+  });
+
   it("clears pending on its own ack, and only its own", () => {
     const { play, act, dispose } = setup(viewOf(choice("colour")));
     act(play.confirm);

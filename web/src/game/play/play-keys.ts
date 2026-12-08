@@ -1,5 +1,5 @@
-// The play keys (H5): Enter confirm, Esc cancel, Q/R cycle Units. Space (pass) is the board's,
-// where holding it already pans.
+// The play keys (H5): Enter confirm, Esc cancel. Q/R are recognised, but cycling Units is not
+// built yet. Space (pass) is the board's, where holding it already pans.
 import { onSettled } from "solid-js";
 
 export interface KeyPress {

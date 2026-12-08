@@ -45,9 +45,10 @@ export function createPlay(options: PlayOptions) {
     const own = asked !== null && isYours(asked, options.seat());
     setStaged(own ? defaultStaged(asked) : null);
   };
-  // By reference: a `room` message publishes the same view again, and changes nothing here.
+  // A memo, because a `room` message publishes the same view again: that must change nothing here.
+  const shown = createMemo(() => options.view());
   createEffect(
-    () => options.view(),
+    () => shown(),
     (view) => {
       flight.land();
       options.board.setReach(null);
