@@ -22,7 +22,8 @@ pub fn returnToReserves(ctx: *Ctx, unit: ids.UnitId) Exec.Error!void {
     try statuses.remove(ctx.exec, unit, .siege_mode);
     try ctx.exec.emit(.{ .unit_returned_to_reserves = .{ .unit = unit } });
     const back = ctx.exec.view().findUnit(unit).?;
-    assert(!back.onBattlefield() and back.carrying_marker == null);
+    assert(!back.onBattlefield());
+    assert(back.carrying_marker == null);
     // Each event replaces the slice; the one walked stays as it was.
     for (ctx.exec.view().tokens) |token| {
         if (token.from_unit != unit or token.stay_in_play) continue;

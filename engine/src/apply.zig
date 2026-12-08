@@ -32,7 +32,7 @@ const Model = @import("unit.zig").Model;
 pub const decision_stack_depth_max = 16;
 
 /// Hard limit: every Unit has a Model on the board, so there are no more Units than Models.
-const unit_count_max = geometry.limits.board_model_count_max;
+const unit_count_max = geometry.limits.unit_count_max;
 
 /// Why `apply` refused an event. Only malformed input reaches these: a server applying its own
 /// events asserts they never happen.

@@ -36,7 +36,8 @@ pub fn place(
 ) Exec.Error!?Rejection {
     if (problem(ctx.exec, unit, path)) |why| return refuse(ctx, why);
     const found = ctx.exec.view().findUnit(unit).?;
-    assert(found.onBattlefield() and path.leader < found.models.len);
+    assert(found.onBattlefield());
+    assert(path.leader < found.models.len);
     const from = reader_file.circleOf(found.models[path.leader]);
     const to: geometry.Circle = .{ .centre = path.to, .radius = from.radius };
     const reach = std.math.clamp(distance, 0, geometry.limits.distance_query_max);
@@ -145,7 +146,8 @@ fn setDown(
     path: command.LeaderPath,
     spared: []const ids.UnitId,
 ) Exec.Error!?Rejection {
-    assert(staged.set_directly and path.waypoints.len == 0);
+    assert(staged.set_directly);
+    assert(path.waypoints.len == 0);
     const rule: movement_rules.EndRule = if (spared.len > 0) .{ .charge = spared } else .move;
     if (!movement_rules.modelEndpointLegal(&staged.obstacles, rule, path.to)) return .end_illegal;
     const line = try exec.arena.dupe(Point, &.{ staged.start(), path.to });
