@@ -90,6 +90,8 @@ Browser (desktop / tablet / phone)       Host: dev machine (playtest) → one VM
 /web               Solid + Vite + TS
   /src/gen         engine.d.ts, data.d.ts (generated, committed, checked in CI)
   /src/engine      wasm loader; engine.wasm is a Vite asset from zig-out/bin (not committed)
+  /src/maps        map builder: ZON read/write, editor core, page, preview
+  /vite            dev-only Vite plugins (not shipped)
   /public/data     data-<rules_version>.json (generated, one per version, kept forever)
 /data              ZON content: units/, cards/, missions/, maps/ (base = newest version)
   /overrides/<ver>/ whole-file copies for older rules versions (§6.2)

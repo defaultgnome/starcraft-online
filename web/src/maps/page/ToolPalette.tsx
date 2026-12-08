@@ -67,6 +67,7 @@ export function ToolPalette(props: { page: EditorPage }) {
           label="New piece size"
           value={page.props().size}
           min={0}
+          max={effective_size_max}
           step={1}
           disabled={page.props().kind === "grass"}
           onCommit={(size) => {

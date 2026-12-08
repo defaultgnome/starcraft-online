@@ -9,7 +9,7 @@ pub const Map = struct {
     /// 1/100 inch, e.g. 5400 for a 54" Standard battlefield.
     width: i32,
     height: i32,
-    /// A piece's `on` and `group` refer to indices into this list.
+    /// A piece's `on` is an index into this list.
     terrain: []const Terrain,
 };
 
@@ -23,7 +23,8 @@ pub const Terrain = struct {
     on: ?u16 = null,
     /// Segments along one footprint edge where elevation changes.
     access_points: []const Segment = &.{},
-    /// Shared by the convex parts of one physical piece (R-023).
+    /// Equality label, not an index: pieces with the same value are the convex parts of one
+    /// physical piece (R-023).
     group: ?u16 = null,
     /// Names the artwork to draw; the engine ignores it.
     art: ?[]const u8 = null,

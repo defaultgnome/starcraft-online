@@ -23,9 +23,21 @@ export type Gesture =
   | { kind: "idle" }
   | { kind: "polygon"; points: Point[]; hover: Point | null }
   | { kind: "rectangle"; from: Point; to: Point }
-  | { kind: "move"; ids: PieceId[]; from: Loose; delta: Point; narrow: PieceId[] | null }
+  | {
+      kind: "move";
+      ids: PieceId[];
+      from: Loose;
+      delta: Point;
+      narrow: PieceId[] | null;
+    }
   | { kind: "vertex"; id: PieceId; index: number; to: Point }
-  | { kind: "rotate"; ids: PieceId[]; center: Point; start_deg: number; degrees: number }
+  | {
+      kind: "rotate";
+      ids: PieceId[];
+      center: Point;
+      start_deg: number;
+      degrees: number;
+    }
   | { kind: "access"; id: PieceId; edge: number; from: Loose; to: Loose }
   | { kind: "pan"; last_x: number; last_y: number };
 
@@ -241,6 +253,42 @@ export function actionForKey(press: {
   if (press.in_input) return null;
   if (key === "r" && press.shift) return "rotate_ccw";
   return plain_keys[key] ?? null;
+}
+
+/** Actions a held key must not repeat (delete, turn, undo, save). */
+const repeat_blocked = new Set<KeyAction>([
+  "delete",
+  "remove_last_vertex",
+  "rotate_cw",
+  "rotate_ccw",
+  "undo",
+  "redo",
+  "save",
+]);
+
+/**
+ * Whether a key press runs an editor action, and which. DOM facts arrive as plain values.
+ * Dialogs own the keyboard while open; Alt and Meta chords belong to the browser; away from the
+ * board (a focused button or field) only save, undo and redo still apply.
+ */
+export function keyPolicy(press: {
+  key: string;
+  ctrl: boolean;
+  shift: boolean;
+  alt: boolean;
+  meta: boolean;
+  repeat: boolean;
+  in_input: boolean;
+  on_board: boolean;
+  dialog_open: boolean;
+}): KeyAction | null {
+  if (press.dialog_open || press.alt || press.meta) return null;
+  const action = actionForKey(press);
+  if (action === null) return null;
+  const anywhere = action === "save" || action === "undo" || action === "redo";
+  if (!press.on_board && !anywhere) return null;
+  if (press.repeat && repeat_blocked.has(action)) return null;
+  return action;
 }
 
 // --- select -------------------------------------------------------------------------------

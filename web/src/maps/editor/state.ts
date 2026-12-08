@@ -5,6 +5,11 @@ import { assert } from "./assert";
 
 export type PieceId = number; // stable for the session, never written
 
+/** The number a player sees for a piece: its place in the list, as in problems and file text. */
+export function pieceNumber(state: EditorState, id: PieceId): number {
+  return state.pieces.findIndex((piece) => piece.id === id);
+}
+
 export interface Piece {
   id: PieceId;
   /** Always whole numbers; positive winding once committed. */
