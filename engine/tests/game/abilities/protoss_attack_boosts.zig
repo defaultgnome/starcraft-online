@@ -6,7 +6,7 @@ const data = @import("data");
 const GameScenario = engine.GameScenario;
 const Point = engine.geometry.Point;
 const at = GameScenario.at;
-const WeaponStats = engine.characteristics.WeaponStats;
+const WeaponStats = engine.rules.characteristics.WeaponStats;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 
@@ -40,7 +40,7 @@ fn statsOf(
     const carried = reader.loadout(attacker);
     for (carried.slots()) |*slot| {
         if (!std.mem.eql(u8, slot.weapon.name, name)) continue;
-        return engine.characteristics.weapon(&reader, attacker, slot, target);
+        return engine.rules.characteristics.weapon(&reader, attacker, slot, target);
     }
     return error.NoSuchWeapon;
 }
@@ -248,10 +248,10 @@ test "Might of the Nerazim: BUFF Speed (2) and CRITICAL HIT (2) on the first wea
     const enemy = try s.put(1, .marauder, .{ .at = &.{at(1800, 1000)} });
     _ = try s.put(0, .zealot, .{ .at = &.{at(1000, 2500)} });
     try beginTurn(&s, .movement, 0);
-    const speed = engine.characteristics.speed(&s.reader(), stalker).?;
+    const speed = engine.rules.characteristics.speed(&s.reader(), stalker).?;
 
     try revealStalker(&s, stalker);
-    try expectEqual(speed + 2, engine.characteristics.speed(&s.reader(), stalker).?);
+    try expectEqual(speed + 2, engine.rules.characteristics.speed(&s.reader(), stalker).?);
     const gun = "Particle Disruptors";
     try expectEqual(2, keyword(try statsOf(&s, stalker, gun, enemy), .critical_hit));
     try expectEqual(2, keyword(try statsOf(&s, stalker, "Stomp", enemy), .critical_hit));
@@ -262,5 +262,5 @@ test "Might of the Nerazim: BUFF Speed (2) and CRITICAL HIT (2) on the first wea
     try s.activation(.assault, 0);
     try expect((try shoot(&s, stalker, enemy)) == .accepted);
     try expectEqual(null, keyword(try statsOf(&s, stalker, gun, enemy), .critical_hit));
-    try expectEqual(speed + 2, engine.characteristics.speed(&s.reader(), stalker).?);
+    try expectEqual(speed + 2, engine.rules.characteristics.speed(&s.reader(), stalker).?);
 }

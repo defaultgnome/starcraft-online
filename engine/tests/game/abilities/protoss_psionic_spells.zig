@@ -217,7 +217,7 @@ test "Void Prison: Enemy Units Within 2\" of the indicator suffer DEBUFF Speed (
     try s.deal(0, &.{templar_caste});
     try s.activation(.movement, 0);
     const reader = s.reader();
-    const speed = engine.characteristics.speed;
+    const speed = engine.rules.characteristics.speed;
     const printed = speed(&reader, near).?;
     const friendly = speed(&reader, friend).?;
     const used = try aimed(&s, .{
@@ -234,16 +234,10 @@ test "Void Prison: Enemy Units Within 2\" of the indicator suffer DEBUFF Speed (
 
 /// The Attack Dice one Marine's rifle would roll against `target`.
 fn rangedDice(s: *GameScenario, attacker: engine.UnitId, target: engine.UnitId) !u16 {
-    const reader = s.reader();
-    return engine.sequence.attackDice(&reader, .{
-        .attacker = attacker,
-        .weapon = "C-14 Rifle",
-        .target = target,
-        .phase = .assault,
-        .acting_models = &.{.{ .unit = attacker, .model = 0 }},
-        .long_range_models = 0,
-        .casualty_rule = .any,
-    });
+    for (try s.validTargets(attacker, 0)) |option| {
+        if (option.unit == target) return option.dice;
+    }
+    return error.NotATarget;
 }
 
 test "Guardian Shield: one die fewer against a Friendly Unit Within 4\"" {
@@ -475,8 +469,8 @@ test "Blink, Phase and Void Blink: listed by what no path changes" {
 
 fn precisionOf(s: *GameScenario, attacker: engine.UnitId, target: engine.UnitId) !?u8 {
     const reader = s.reader();
-    const carried = engine.loadout.loadout(reader.profile(attacker), &.{}, 1);
-    const stats = try engine.characteristics.weapon(
+    const carried = engine.rules.loadout.loadout(reader.profile(attacker), &.{}, 1);
+    const stats = try engine.rules.characteristics.weapon(
         &reader,
         attacker,
         &carried.weapons[0],

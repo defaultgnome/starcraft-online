@@ -8,7 +8,7 @@ const data = @import("data");
 const GameScenario = engine.GameScenario;
 const at = GameScenario.at;
 const Point = engine.geometry.Point;
-const Question = engine.questions.Question;
+const Question = engine.rules.question.Question;
 const abilities = engine.abilities;
 const Rejection = engine.Rejection;
 const UseAbility = engine.Command.UseAbility;
@@ -43,27 +43,27 @@ fn giveGift(s: *GameScenario, unit: engine.UnitId) !void {
     } } });
 }
 
-fn allow(_: *const engine.Reader, _: abilities.Use) ?Rejection {
+fn allow(_: *const engine.rules.Reader, _: abilities.Use) ?Rejection {
     return null;
 }
 
 fn nothing(_: *engine.Ctx, _: abilities.Use) engine.Ctx.Error!void {}
 
-fn never(_: *const engine.Reader, _: abilities.Occasion) bool {
+fn never(_: *const engine.rules.Reader, _: abilities.Occasion) bool {
     return false;
 }
 
 const plain: abilities.Ability = .{ .kind = .active, .check = allow, .resolve = nothing };
 
 /// Khala's Gift as an Effect: the next ability its carrier resolves costs 1 less.
-fn gift(_: *const engine.Reader, holder: abilities.Holder, question: *Question) void {
+fn gift(_: *const engine.rules.Reader, holder: abilities.Holder, question: *Question) void {
     if (holder != .effect or question.* != .ability_cost) return;
     question.ability_cost.reduction += 1;
     question.ability_cost.spend(.{ .source = .khalas_gift, .lasts = null });
 }
 
 /// Advanced Training: a Support Unit's ability that costs something costs 1 less.
-fn training(reader: *const engine.Reader, _: abilities.Holder, question: *Question) void {
+fn training(reader: *const engine.rules.Reader, _: abilities.Holder, question: *Question) void {
     if (question.* != .ability_cost) return;
     const asked = &question.ability_cost;
     if (asked.cost == 0 or reader.profile(asked.unit.?).slot != .support) return;
@@ -120,7 +120,7 @@ fn costless(id: data.AbilityId) abilities.Ability {
     return .{ .kind = .active, .check = allow, .resolve = nothing, .cost = free };
 }
 
-fn free(_: *const engine.Reader, _: abilities.Use) u8 {
+fn free(_: *const engine.rules.Reader, _: abilities.Use) u8 {
     return 0;
 }
 
@@ -300,7 +300,7 @@ fn ordering(_: data.AbilityId) abilities.Ability {
     };
 }
 
-fn ordersCost(_: *const engine.Reader, used: abilities.Use) u8 {
+fn ordersCost(_: *const engine.rules.Reader, used: abilities.Use) u8 {
     return if (used.option == 2) 2 else 1;
 }
 
@@ -410,7 +410,7 @@ test "an ability its own check could never accept is not listed" {
     try expect(try listed(&abilities.ability, &s, tank, .field_repair));
 }
 
-fn refuseAll(_: *const engine.Reader, _: abilities.Use) ?Rejection {
+fn refuseAll(_: *const engine.rules.Reader, _: abilities.Use) ?Rejection {
     return .target_illegal;
 }
 
@@ -457,7 +457,7 @@ fn reacting(id: data.AbilityId) abilities.Ability {
     };
 }
 
-fn always(_: *const engine.Reader, _: abilities.Occasion) bool {
+fn always(_: *const engine.rules.Reader, _: abilities.Occasion) bool {
     return true;
 }
 

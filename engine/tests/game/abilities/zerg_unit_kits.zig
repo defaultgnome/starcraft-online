@@ -317,13 +317,13 @@ fn carried(
     profile: data.UnitProfileId,
     upgrade: data.UpgradeId,
     name: []const u8,
-) engine.loadout.WeaponSlot {
+) engine.rules.loadout.WeaponSlot {
     const card = &data.units[@backingInt(profile)];
-    const held = engine.loadout.loadout(card, &.{upgrade}, 1);
+    const held = engine.rules.loadout.loadout(card, &.{upgrade}, 1);
     return held.slots()[held.slotNamed(name).?];
 }
 
-fn added(slot: engine.loadout.WeaponSlot) []const @TypeOf(slot.keywords_added[0]) {
+fn added(slot: engine.rules.loadout.WeaponSlot) []const @TypeOf(slot.keywords_added[0]) {
     return slot.keywords_added[0..slot.keywords_added_count];
 }
 

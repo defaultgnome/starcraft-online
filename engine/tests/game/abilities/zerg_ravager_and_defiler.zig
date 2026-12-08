@@ -127,7 +127,7 @@ test "Bloated Bile Ducts: 2 inches; Potent Bile: DEBUFF Armour (1) for the enemy
     try expectEqual(5, rolls(events, .armour).dice);
     try expectEqual(printed + 1, rolls(events, .armour).target_number.?);
     // The DEBUFF is of those Armour Rolls alone.
-    try expectEqual(printed, engine.characteristics.armour(&s.reader(), enemy));
+    try expectEqual(printed, engine.rules.characteristics.armour(&s.reader(), enemy));
 }
 
 test "Corrosive Bile: both of a Ravager Unit's tokens hit every Unit, none dropped" {
@@ -312,8 +312,8 @@ test "Oversight Mode: an enemy within 6 inches of the indicator is detected" {
 }
 
 fn detected(s: *GameScenario, unit: engine.UnitId) bool {
-    var question: engine.questions.Question = .{ .detection = .{ .unit = unit } };
-    engine.asking.ask(&s.reader(), unit, &question);
+    var question: engine.rules.question.Question = .{ .detection = .{ .unit = unit } };
+    engine.rules.ask.ask(&s.reader(), unit, &question);
     return question.detection.detected;
 }
 

@@ -63,9 +63,9 @@ fn lookup(id: data.AbilityId) Ability {
 const raiders_roll: Ability = .{ .kind = .passive, .answer = raidersAnswer };
 
 fn raidersAnswer(
-    reader: *const engine.Reader,
+    reader: *const engine.rules.Reader,
     holder: engine.abilities.Holder,
-    question: *engine.questions.Question,
+    question: *engine.rules.question.Question,
 ) void {
     const own = holder.owner.owner.unit;
     if (reader.onBattlefield(own)) return;
@@ -120,7 +120,7 @@ const indicator_deploy: Ability = .{
 
 var indicator_token: u16 = 0;
 
-fn allowUse(_: *const engine.Reader, _: engine.abilities.Use) ?engine.Rejection {
+fn allowUse(_: *const engine.rules.Reader, _: engine.abilities.Use) ?engine.Rejection {
     return null;
 }
 
@@ -140,7 +140,7 @@ fn deployWhich(
 /// Infested Drop: Zagara's Base counts as an Entry Edge for a combined Supply of 1 each Round.
 const infested_drop: Ability = .{ .kind = .passive, .arrive = dropArrive };
 
-fn dropArrive(_: *const engine.Reader, arrival: Arrival) Permit {
+fn dropArrive(_: *const engine.rules.Reader, arrival: Arrival) Permit {
     if (arrival.via != .entry_unit) return .{ .refused = .not_eligible_now };
     return .{ .allowed = .{ .supply_per_round_max = 1 } };
 }
@@ -149,7 +149,7 @@ fn dropArrive(_: *const engine.Reader, arrival: Arrival) Permit {
 /// Activation ends.
 const phase_prism: Ability = .{ .kind = .passive, .arrive = prismArrive };
 
-fn prismArrive(_: *const engine.Reader, arrival: Arrival) Permit {
+fn prismArrive(_: *const engine.rules.Reader, arrival: Arrival) Permit {
     if (arrival.via != .place_from) return .{ .refused = .not_eligible_now };
     return .{ .allowed = .{ .place = 0, .returns_from_unit = true, .ends_activation = true } };
 }
@@ -157,7 +157,7 @@ fn prismArrive(_: *const engine.Reader, arrival: Arrival) Permit {
 /// Rapid Reinforcements: PLACE (10) from another friendly Unit, not within 8 inches of enemies.
 const rapid_reinforcements: Ability = .{ .kind = .passive, .arrive = reinforcementsArrive };
 
-fn reinforcementsArrive(_: *const engine.Reader, arrival: Arrival) Permit {
+fn reinforcementsArrive(_: *const engine.rules.Reader, arrival: Arrival) Permit {
     if (arrival.via != .place_from) return .{ .refused = .not_eligible_now };
     return .{ .allowed = .{
         .place = 1000,
@@ -170,7 +170,7 @@ fn reinforcementsArrive(_: *const engine.Reader, arrival: Arrival) Permit {
 /// Zagara), more than 10 inches from enemies; the Activation ends.
 const burrow_ambush: Ability = .{ .kind = .passive, .arrive = burrowArrive };
 
-fn burrowArrive(_: *const engine.Reader, arrival: Arrival) Permit {
+fn burrowArrive(_: *const engine.rules.Reader, arrival: Arrival) Permit {
     // The engine asks the Unit `entry_unit` names whether it serves as an Entry Edge.
     switch (arrival.via) {
         .place_from_entry_edge, .entry_unit => {},
@@ -192,7 +192,7 @@ const armed_and_ready: Ability = .{
     .arrive = armedArrive,
 };
 
-fn armedArrive(reader: *const engine.Reader, arrival: Arrival) Permit {
+fn armedArrive(reader: *const engine.rules.Reader, arrival: Arrival) Permit {
     if (arrival.via != .table_edge) return .{ .refused = .not_eligible_now };
     if (!reader.hasTag(arrival.unit, .biological)) return .{ .refused = .target_illegal };
     if (arrival_file.anotherDeployedThisRound(reader, arrival.unit, .biological)) {
@@ -201,7 +201,7 @@ fn armedArrive(reader: *const engine.Reader, arrival: Arrival) Permit {
     return .{ .allowed = .{ .enemy_distance_more_than = 1000 } };
 }
 
-fn refuseUse(_: *const engine.Reader, _: engine.abilities.Use) ?engine.Rejection {
+fn refuseUse(_: *const engine.rules.Reader, _: engine.abilities.Use) ?engine.Rejection {
     return .not_eligible_now;
 }
 

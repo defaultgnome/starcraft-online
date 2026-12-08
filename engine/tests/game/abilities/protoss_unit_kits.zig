@@ -6,7 +6,8 @@ const data = @import("data");
 const GameScenario = engine.GameScenario;
 const Point = engine.geometry.Point;
 const at = GameScenario.at;
-const WeaponKeyword = std.meta.Child(@FieldType(engine.characteristics.WeaponStats, "keywords"));
+const WeaponStats = engine.rules.characteristics.WeaponStats;
+const WeaponKeyword = std.meta.Child(@FieldType(WeaponStats, "keywords"));
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 
@@ -27,14 +28,14 @@ fn keywordsOf(
 ) ![]const WeaponKeyword {
     const reader = s.reader();
     const unit = reader.unit(attacker);
-    const carried = engine.loadout.loadout(
+    const carried = engine.rules.loadout.loadout(
         reader.profile(attacker),
         unit.upgrades,
         @intCast(unit.models.len),
     );
     for (carried.slots()) |*slot| {
         if (!std.mem.eql(u8, slot.weapon.name, name)) continue;
-        const stats = try engine.characteristics.weapon(&reader, attacker, slot, target);
+        const stats = try engine.rules.characteristics.weapon(&reader, attacker, slot, target);
         return stats.keywords;
     }
     return error.NoSuchWeapon;
@@ -54,11 +55,11 @@ fn valueOf(keywords: []const WeaponKeyword, tag: std.meta.Tag(WeaponKeyword)) ?u
 
 fn evadeGranted(s: *GameScenario, defender: engine.UnitId, attacker: engine.UnitId) bool {
     const reader = s.reader();
-    var question: engine.questions.Question = .{ .evade_granted = .{
+    var question: engine.rules.question.Question = .{ .evade_granted = .{
         .defender = defender,
         .attacker = attacker,
     } };
-    engine.asking.ask(&reader, defender, &question);
+    engine.rules.ask.ask(&reader, defender, &question);
     return question.evade_granted.granted;
 }
 
@@ -279,7 +280,7 @@ test "Zealous Charge: the active Unit gains BUFF Speed (2)" {
     try s.deal(0, protoss_cards);
     try s.activation(.movement, 0);
 
-    const before = engine.characteristics.speed(&s.reader(), zealots).?;
+    const before = engine.rules.characteristics.speed(&s.reader(), zealots).?;
     const result = try s.command(0, .{ .use_ability = .{
         .unit = zealots,
         .owner = .{ .card = 1 },
@@ -288,7 +289,7 @@ test "Zealous Charge: the active Unit gains BUFF Speed (2)" {
         .payment = &.{},
     } });
     try expect(result == .accepted);
-    try expectEqual(before + 2, engine.characteristics.speed(&s.reader(), zealots).?);
+    try expectEqual(before + 2, engine.rules.characteristics.speed(&s.reader(), zealots).?);
 }
 
 /// Player 1 shoots player 0's Zealot; every die hits and none is saved. A second Zealot keeps

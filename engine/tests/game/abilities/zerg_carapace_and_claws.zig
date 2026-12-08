@@ -6,7 +6,7 @@ const data = @import("data");
 const GameScenario = engine.GameScenario;
 const Point = engine.geometry.Point;
 const at = GameScenario.at;
-const WeaponStats = engine.characteristics.WeaponStats;
+const WeaponStats = engine.rules.characteristics.WeaponStats;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 
@@ -44,7 +44,7 @@ fn statsOf(
     const carried = reader.loadout(attacker);
     for (carried.slots()) |*slot| {
         if (!std.mem.eql(u8, @tagName(slot.weapon.phase), @tagName(phase))) continue;
-        return engine.characteristics.weapon(&reader, attacker, slot, target);
+        return engine.rules.characteristics.weapon(&reader, attacker, slot, target);
     }
     return error.NoSuchWeapon;
 }
@@ -150,22 +150,22 @@ test "Scourge Queen is refused without more models than the Engaged enemies" {
 
 fn evadeGranted(s: *GameScenario, defender: engine.UnitId, attacker: engine.UnitId) bool {
     const reader = s.reader();
-    var question: engine.questions.Question = .{ .evade_granted = .{
+    var question: engine.rules.question.Question = .{ .evade_granted = .{
         .defender = defender,
         .attacker = attacker,
         .attack_kind = .ranged,
     } };
-    engine.asking.ask(&reader, defender, &question);
+    engine.rules.ask.ask(&reader, defender, &question);
     return question.evade_granted.granted;
 }
 
 fn evadeModifier(s: *GameScenario, defender: engine.UnitId, attacker: engine.UnitId) i16 {
     const reader = s.reader();
-    var question: engine.questions.Question = .{ .evade_roll = .{
+    var question: engine.rules.question.Question = .{ .evade_roll = .{
         .defender = defender,
         .attacker = attacker,
     } };
-    engine.asking.ask(&reader, defender, &question);
+    engine.rules.ask.ask(&reader, defender, &question);
     return question.evade_roll.tally.modifier;
 }
 

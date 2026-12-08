@@ -64,8 +64,8 @@ const Tank = struct {
         return .{ .s = s, .tank = tank, .target = target };
     }
 
-    fn grant(t: *Tank, ability: data.AbilityId) engine.questions.TargetingGrant {
-        var question: engine.questions.Question = .{ .targeting_grant = .{
+    fn grant(t: *Tank, ability: data.AbilityId) engine.rules.question.TargetingGrant {
+        var question: engine.rules.question.Question = .{ .targeting_grant = .{
             .attacker = t.tank,
             .target = t.target,
             .weapon_name = cannon,

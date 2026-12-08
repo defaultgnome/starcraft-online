@@ -34,8 +34,9 @@ test "Commander: Supply counts 1 higher for Mission Markers" {
         .marker = 0,
         .value = .{ .on_battlefield = true, .position = at(2150, 1500) },
     } });
-    const current = engine.supply.currentSupply(&s.reader(), raynor);
-    try expectEqual(current + 1, engine.marker_control.markerControl(&s.reader(), 0).supply[0]);
+    const current = engine.rules.supply.currentSupply(&s.reader(), raynor);
+    const control = engine.rules.marker_control.markerControl(&s.reader(), 0);
+    try expectEqual(current + 1, control.supply[0]);
 }
 
 test "Commander: Supply counts 1 higher for the Disengage check" {
@@ -43,9 +44,9 @@ test "Commander: Supply counts 1 higher for the Disengage check" {
     defer s.deinit();
     const kerrigan = try s.put(0, .kerrigan, .{ .at = &.{at(2000, 1500)} });
     const enemy = try beside(&s, 1, .hydralisk, kerrigan, 50);
-    const mine = engine.supply.currentSupply(&s.reader(), kerrigan);
-    try expectEqual(mine, engine.supply.currentSupply(&s.reader(), enemy));
-    try expect(engine.supply.tacticalMass(&s.reader(), kerrigan));
+    const mine = engine.rules.supply.currentSupply(&s.reader(), kerrigan);
+    try expectEqual(mine, engine.rules.supply.currentSupply(&s.reader(), enemy));
+    try expect(engine.rules.supply.tacticalMass(&s.reader(), kerrigan));
 }
 
 test "Squadron: this Unit's Horizontal Coherency is 4 inches" {
@@ -79,21 +80,19 @@ test "Detection: Enemy Units within 6 inches lose HIDDEN, not at 6.01" {
 
 /// The refusal of `attacker`'s first weapon aimed at `target`, or null.
 fn aimRefusal(s: *GameScenario, attacker: engine.UnitId, target: engine.UnitId) !?engine.Rejection {
-    const reader = s.reader();
-    const result = try engine.targeting.aimAs(&reader, attacker, 0, target, null, .{});
-    return switch (result) {
+    return switch (try s.aim(attacker, 0, target, null)) {
         .refused => |why| why,
         .aimed => null,
     };
 }
 
 fn evadeGranted(s: *GameScenario, attacker: engine.UnitId, defender: engine.UnitId) bool {
-    var question: engine.questions.Question = .{ .evade_granted = .{
+    var question: engine.rules.question.Question = .{ .evade_granted = .{
         .defender = defender,
         .attacker = attacker,
         .attack_kind = .ranged,
     } };
-    engine.asking.ask(&s.reader(), defender, &question);
+    engine.rules.ask.ask(&s.reader(), defender, &question);
     return question.evade_granted.granted;
 }
 
@@ -206,7 +205,7 @@ test "Restoration: Optical Flare's denial of LONG RANGE stays, its Range DEBUFF 
     const found = try debuffNearMedic(&s, 400);
     const reader = s.reader();
     const rifle = &reader.loadout(found.marine).weapons[0];
-    const printed = try engine.characteristics.weapon(&reader, found.marine, rifle, null);
+    const printed = try engine.rules.characteristics.weapon(&reader, found.marine, rifle, null);
     try s.apply(.{ .effect_added = .{ .unit = found.marine, .effect = .{
         .source = .optical_flare,
         .kind = .{ .weapon_debuff = .{
@@ -221,7 +220,7 @@ test "Restoration: Optical Flare's denial of LONG RANGE stays, its Range DEBUFF 
         .payment = &.{0},
     } });
     try expect(answered == .accepted);
-    const after = try engine.characteristics.weapon(&s.reader(), found.marine, rifle, null);
+    const after = try engine.rules.characteristics.weapon(&s.reader(), found.marine, rifle, null);
     try expectEqual(printed.range, after.range);
     try expect(after.long_range_denied);
 }

@@ -6,7 +6,7 @@ const data = @import("data");
 const GameScenario = engine.GameScenario;
 const Point = engine.geometry.Point;
 const at = GameScenario.at;
-const Question = engine.questions.Question;
+const Question = engine.rules.question.Question;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 
@@ -44,7 +44,7 @@ fn tumor(s: *GameScenario, owner: engine.PlayerId, x: i32, y: i32) !void {
 
 fn speed(s: *GameScenario, unit: engine.UnitId) ?u8 {
     const reader = s.reader();
-    return engine.characteristics.speed(&reader, unit);
+    return engine.rules.characteristics.speed(&reader, unit);
 }
 
 test "Source of Creep: a Ground Zerg Unit within 6 inches of the Bile Launcher is ON CREEP" {
@@ -95,7 +95,7 @@ test "Creep Speed: +2 Speed while the Queen is ON CREEP, with Speed on Creep (FA
 fn dodge(s: *GameScenario, defender: engine.UnitId) u8 {
     const reader = s.reader();
     var question: Question = .{ .target_keywords = .{ .defender = defender, .attacker = null } };
-    engine.asking.ask(&reader, defender, &question);
+    engine.rules.ask.ask(&reader, defender, &question);
     return question.target_keywords.dodge;
 }
 
@@ -140,12 +140,12 @@ fn statsOf(
     attacker: engine.UnitId,
     phase: engine.Phase,
     target: engine.UnitId,
-) !engine.characteristics.WeaponStats {
+) !engine.rules.characteristics.WeaponStats {
     const reader = s.reader();
     const carried = reader.loadout(attacker);
     for (carried.slots()) |*slot| {
         if (!std.mem.eql(u8, @tagName(slot.weapon.phase), @tagName(phase))) continue;
-        return engine.characteristics.weapon(&reader, attacker, slot, target);
+        return engine.rules.characteristics.weapon(&reader, attacker, slot, target);
     }
     return error.NoSuchWeapon;
 }
@@ -205,7 +205,7 @@ test "Domineering Presence: another Friendly Unit within 6 inches counts 1 more 
         try expect(refused == .rejected);
     }
     const reader = s.reader();
-    const before = engine.supply.objectiveSupply(&reader, roach, 0);
+    const before = engine.rules.supply.objectiveSupply(&reader, roach, 0);
     const targets: []const engine.Target = &.{.{ .unit = roach }};
     const done = try s.use(.{
         .unit = queen,
@@ -215,7 +215,7 @@ test "Domineering Presence: another Friendly Unit within 6 inches counts 1 more 
         .payment = &.{swarm},
     });
     try expect(done == .accepted);
-    try expectEqual(before + 1, engine.supply.objectiveSupply(&s.reader(), roach, 0));
+    try expectEqual(before + 1, engine.rules.supply.objectiveSupply(&s.reader(), roach, 0));
 }
 
 fn linkReduction(s: *GameScenario, queen: engine.UnitId, cost: u8) u8 {
@@ -225,7 +225,7 @@ fn linkReduction(s: *GameScenario, queen: engine.UnitId, cost: u8) u8 {
         .ability = .spawn_creep_tumor,
         .cost = cost,
     } };
-    engine.asking.ask(&reader, queen, &question);
+    engine.rules.ask.ask(&reader, queen, &question);
     return question.ability_cost.reduction;
 }
 
@@ -360,13 +360,13 @@ fn lurkingEvade(s: *GameScenario, defender: engine.UnitId, attacker: engine.Unit
         .attacker = attacker,
         .attack_kind = .ranged,
     } };
-    engine.asking.ask(&reader, defender, &grant);
+    engine.rules.ask.ask(&reader, defender, &grant);
     var roll: Question = .{ .evade_roll = .{
         .defender = defender,
         .attacker = attacker,
         .attack_kind = .ranged,
     } };
-    engine.asking.ask(&reader, defender, &roll);
+    engine.rules.ask.ask(&reader, defender, &roll);
     return .{
         .granted = grant.evade_granted.granted,
         .modifier = roll.evade_roll.tally.modifier,

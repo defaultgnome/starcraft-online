@@ -4,8 +4,7 @@ const std = @import("std");
 const engine = @import("engine");
 const data = @import("data");
 const GameScenario = engine.GameScenario;
-const characteristics = engine.characteristics;
-const targeting = engine.targeting;
+const characteristics = engine.rules.characteristics;
 const Point = engine.geometry.Point;
 const at = GameScenario.at;
 const expect = std.testing.expect;
@@ -133,9 +132,9 @@ test "Point Blank: in SIEGE MODE no Engaged enemy may be targeted, others may" {
     const reader = s.reader();
     const carried = reader.loadout(tank);
     const cannon = carried.slotNamed("Shock Cannon").?;
-    try expectEqual(null, try targeting.checkTarget(&reader, tank, 0, enemy, null));
+    try expectEqual(null, try s.checkTarget(tank, 0, enemy, null));
     try s.apply(.{ .status_changed = .{ .unit = tank, .status = .siege_mode, .on = true } });
-    const refused = try targeting.checkTarget(&s.reader(), tank, cannon, enemy, null);
+    const refused = try s.checkTarget(tank, cannon, enemy, null);
     try expectEqual(.target_illegal, refused.?);
 }
 

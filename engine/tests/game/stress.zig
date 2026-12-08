@@ -27,7 +27,7 @@ fn accept(s: *GameScenario, player: engine.PlayerId, sent: engine.Command) !void
 // for the id of a Siege Tank upgrade. The `infested` Combat Tag does not exist either: the
 // friendly pick is only required not to be Unique.
 
-fn admiralCheck(reader: *const engine.Reader, use: engine.abilities.Use) ?engine.Rejection {
+fn admiralCheck(reader: *const engine.rules.Reader, use: engine.abilities.Use) ?engine.Rejection {
     const stukov = use.acting_unit.?;
     if (use.targets.len == 0 or use.targets.len > 2) return .target_illegal;
     for (use.targets) |target| {

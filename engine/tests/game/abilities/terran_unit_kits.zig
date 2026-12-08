@@ -55,7 +55,7 @@ test "Anti-Armour Missile: DEBUFF Armour (1) on one Enemy Unit within 12 inches"
     });
     try expectEqual(.target_illegal, own.rejected);
 
-    const before = engine.characteristics.armour(&s.reader(), near);
+    const before = engine.rules.characteristics.armour(&s.reader(), near);
     const hit = try s.use(.{
         .unit = raven,
         .ability = .anti_armour_missile,
@@ -63,7 +63,7 @@ test "Anti-Armour Missile: DEBUFF Armour (1) on one Enemy Unit within 12 inches"
         .payment = &.{0},
     });
     try expect(hit == .accepted);
-    try expectEqual(before + 1, engine.characteristics.armour(&s.reader(), near));
+    try expectEqual(before + 1, engine.rules.characteristics.armour(&s.reader(), near));
 }
 
 test "Field Repair: the active Mechanical Unit resolves HEAL (2)" {
@@ -255,7 +255,7 @@ test "Mode Transformation: gains SIEGE MODE and Size 3, later loses it" {
         .payment = &.{0},
     })) == .accepted);
     try expect(s.reader().hasStatus(tank, .siege_mode));
-    try expectEqual(3, engine.characteristics.size(&s.reader(), tank));
+    try expectEqual(3, engine.rules.characteristics.size(&s.reader(), tank));
 
     try s.apply(.round_cleaned_up);
     try s.phase(2, .movement);
@@ -274,19 +274,19 @@ test "Super Stimpack: BUFF Speed (2) and PRECISION (2) on every weapon" {
     const nova = try s.put(0, .nova_assault, .{ .at = &.{at(1000, 1000)} });
     try seat(&s, 0, .factory);
     try movementTurn(&s, 0);
-    const before = engine.characteristics.speed(&s.reader(), nova).?;
+    const before = engine.rules.characteristics.speed(&s.reader(), nova).?;
 
     try expect((try s.use(.{
         .unit = nova,
         .ability = .super_stimpack,
         .payment = &.{0},
     })) == .accepted);
-    try expectEqual(before + 2, engine.characteristics.speed(&s.reader(), nova).?);
+    try expectEqual(before + 2, engine.rules.characteristics.speed(&s.reader(), nova).?);
     const reader = s.reader();
-    const carried = engine.loadout.loadout(reader.profile(nova), &.{}, 1);
+    const carried = engine.rules.loadout.loadout(reader.profile(nova), &.{}, 1);
     try expect(carried.count > 0);
     for (carried.slots()) |*slot| {
-        const stats = try engine.characteristics.weapon(&reader, nova, slot, null);
+        const stats = try engine.rules.characteristics.weapon(&reader, nova, slot, null);
         try expectEqual(2, precisionOf(stats.keywords));
     }
 }
@@ -301,9 +301,9 @@ fn precisionOf(keywords: anytype) u8 {
 fn antiEvadeOf(s: *GameScenario, marines: engine.UnitId, slot: u8, target: engine.UnitId) !u8 {
     const reader = s.reader();
     const upgrades = reader.unit(marines).upgrades;
-    const carried = engine.loadout.loadout(reader.profile(marines), upgrades, 1);
+    const carried = engine.rules.loadout.loadout(reader.profile(marines), upgrades, 1);
     const held = &carried.weapons[slot];
-    const stats = try engine.characteristics.weapon(&reader, marines, held, target);
+    const stats = try engine.rules.characteristics.weapon(&reader, marines, held, target);
     for (stats.keywords) |keyword| {
         if (keyword == .anti_evade) return keyword.anti_evade;
     }
@@ -340,7 +340,7 @@ test "Suppression Shells: DEBUFF Speed (3) on an Enemy charging a friend within 
     try s.offer(.{
         .charge_declared = .{ .unit = charger, .targets = &.{charged} },
     });
-    const before = engine.characteristics.speed(&s.reader(), charger).?;
+    const before = engine.rules.characteristics.speed(&s.reader(), charger).?;
 
     const answered = try s.command(1, .{ .react = .{
         .unit = marauders,
@@ -348,15 +348,15 @@ test "Suppression Shells: DEBUFF Speed (3) on an Enemy charging a friend within 
         .payment = &.{0},
     } });
     try expect(answered == .accepted);
-    try expectEqual(before - 3, engine.characteristics.speed(&s.reader(), charger).?);
+    try expectEqual(before - 3, engine.rules.characteristics.speed(&s.reader(), charger).?);
 }
 
 fn toughOf(s: *GameScenario, unit: engine.UnitId) u8 {
-    var question: engine.questions.Question = .{ .target_keywords = .{
+    var question: engine.rules.question.Question = .{ .target_keywords = .{
         .defender = unit,
         .attacker = null,
     } };
-    engine.asking.ask(&s.reader(), unit, &question);
+    engine.rules.ask.ask(&s.reader(), unit, &question);
     return question.target_keywords.tough;
 }
 
@@ -380,10 +380,10 @@ test "Veteran of Tarsonis: Armour is 1 better within 3 inches of a Mission Marke
         .at = &.{at(2400, 1000)},
         .upgrades = &.{.veteran_of_tarsonis},
     });
-    const without = engine.characteristics.armour(&s.reader(), near);
+    const without = engine.rules.characteristics.armour(&s.reader(), near);
     s.marker(0, .{ .position = at(1000, 1000) });
-    try expectEqual(without - 1, engine.characteristics.armour(&s.reader(), near));
-    try expectEqual(without, engine.characteristics.armour(&s.reader(), far));
+    try expectEqual(without - 1, engine.rules.characteristics.armour(&s.reader(), near));
+    try expectEqual(without, engine.rules.characteristics.armour(&s.reader(), far));
 }
 
 fn moveAbility(

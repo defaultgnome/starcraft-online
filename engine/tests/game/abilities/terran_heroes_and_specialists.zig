@@ -4,10 +4,9 @@ const std = @import("std");
 const engine = @import("engine");
 const data = @import("data");
 const GameScenario = engine.GameScenario;
-const characteristics = engine.characteristics;
-const asking = engine.asking;
-const questions = engine.questions;
-const targeting = engine.targeting;
+const characteristics = engine.rules.characteristics;
+const asking = engine.rules.ask;
+const questions = engine.rules.question;
 const Point = engine.geometry.Point;
 const at = GameScenario.at;
 const expect = std.testing.expect;
@@ -333,11 +332,11 @@ test "Additional Supply Depots: +1 Supply for Mission Markers and objectives" {
     const marine = try s.put(0, .marine, .{ .at = &.{at(1000, 1000)} });
     try s.deal(0, &.{depot});
     try beginTurn(&s, marine, .movement);
-    const before = engine.supply.objectiveSupply(&s.reader(), marine, 0);
+    const before = engine.rules.supply.objectiveSupply(&s.reader(), marine, 0);
     try accept(&s, .{ .unit = marine, .ability = .additional_supply_depots, .owner = .{
         .card = 0,
     } });
-    try expectEqual(before + 1, engine.supply.objectiveSupply(&s.reader(), marine, 0));
+    try expectEqual(before + 1, engine.rules.supply.objectiveSupply(&s.reader(), marine, 0));
 }
 
 test "Freedom Fighters: friends Within 8\" never count below Supply 1" {
@@ -349,11 +348,11 @@ test "Freedom Fighters: friends Within 8\" never count below Supply 1" {
     const far = try s.put(0, .marine, .{ .at = &.{at(3000, 1000)} });
     const enemy = try s.put(1, .marine, .{ .at = &.{at(1000, 1500)} });
     const reader = s.reader();
-    try expectEqual(1, engine.supply.objectiveSupply(&reader, near, 0));
-    try expectEqual(0, engine.supply.objectiveSupply(&reader, far, 0));
-    try expectEqual(0, engine.supply.objectiveSupply(&reader, enemy, 0));
+    try expectEqual(1, engine.rules.supply.objectiveSupply(&reader, near, 0));
+    try expectEqual(0, engine.rules.supply.objectiveSupply(&reader, far, 0));
+    try expectEqual(0, engine.rules.supply.objectiveSupply(&reader, enemy, 0));
     // His own Supply 1, with Commander's 1 on top.
-    try expectEqual(2, engine.supply.objectiveSupply(&reader, raynor, 0));
+    try expectEqual(2, engine.rules.supply.objectiveSupply(&reader, raynor, 0));
 }
 
 fn hiddenAfterHold(profile: data.UnitProfileId, distance: i32) !bool {

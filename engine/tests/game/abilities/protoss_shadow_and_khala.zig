@@ -277,7 +277,7 @@ test "R-122 Our Duty Is Unending: up to two Exhausted Tactical Cards, once per G
     try expect(s.view().players[0].cards[0].used_game);
 }
 
-fn allow(_: *const engine.Reader, _: abilities.Use) ?engine.Rejection {
+fn allow(_: *const engine.rules.Reader, _: abilities.Use) ?engine.Rejection {
     return null;
 }
 

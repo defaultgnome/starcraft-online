@@ -158,7 +158,7 @@ fn feedBack(ctx: *engine.Ctx, occasion: abilities.Occasion) engine.Ctx.Error!voi
     try ctx.nonLethalDamage(occasion.carrier.?, 1);
 }
 
-fn allow(_: *const engine.Reader, _: abilities.Use) ?engine.Rejection {
+fn allow(_: *const engine.rules.Reader, _: abilities.Use) ?engine.Rejection {
     return null;
 }
 
