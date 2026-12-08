@@ -49,11 +49,35 @@ test("a blocked sight draws red between the centres and outlines the blockers", 
     blockers: [0],
     line: null,
   });
-  expect(shapes[0]?.role).toBe("blocker");
-  expect(shapes[1]).toEqual({ kind: "line", role: "sight_blocked", a: p(0, 0), b: p(500, 0) });
+  expect(shapes.map((shape) => shape.role)).toEqual([
+    "cover",
+    "blocker",
+    "sight_blocked",
+    "viewpoint",
+    "viewpoint",
+  ]);
+  expect(shapes[2]).toEqual({ kind: "line", role: "sight_blocked", a: p(0, 0), b: p(500, 0) });
 });
 
-test("only blockers on the centre line are outlined", () => {
+test("a visible sight draws cover neutrally and nothing red", () => {
+  const state = stateWith([piece(0, rect(200, 400, 300, 500), { kind: "wall" })]);
+  const sight = { a: p(0, 0), b: p(500, 0), radius: 1, size: 1, flying: false };
+  const line = { a: p(0, 0), b: p(500, 0) };
+  const shapes = sightShapes(state, sight, {
+    visible: true,
+    dead_zone: false,
+    blockers: [0],
+    line,
+  });
+  expect(shapes.map((shape) => shape.role)).toEqual([
+    "cover",
+    "sight_clear",
+    "viewpoint",
+    "viewpoint",
+  ]);
+});
+
+test("only blockers on the centre line are red", () => {
   const state = stateWith([
     piece(0, rect(200, -50, 300, 50), { kind: "wall" }),
     piece(1, rect(200, 400, 300, 500), { kind: "wall" }),
@@ -66,4 +90,5 @@ test("only blockers on the centre line are outlined", () => {
     line: null,
   });
   expect(shapes.filter((shape) => shape.role === "blocker")).toHaveLength(1);
+  expect(shapes.filter((shape) => shape.role === "cover")).toHaveLength(2);
 });

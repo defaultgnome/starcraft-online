@@ -58,14 +58,14 @@ export function loadFailure(state: EditorState, problem: BattlefieldProblem): Lo
   return { piece: piece?.id ?? null, message: fault_messages[problem.fault] + where };
 }
 
-export function lineOfSightInput(state: EditorState, sight: Sight): LineOfSightInput {
+export function lineOfSightInput(map: Battlefield, sight: Sight): LineOfSightInput {
   const viewpoint = (centre: Point): Viewpoint => ({
     circle: { centre, radius: sight.radius },
     size: sight.size,
     flying: sight.flying,
     footing: null,
   });
-  return { map: battlefieldFrom(state), a: viewpoint(sight.a), b: viewpoint(sight.b) };
+  return { map, a: viewpoint(sight.a), b: viewpoint(sight.b) };
 }
 
 /** A viewpoint dragged to `world`: whole units, kept on the battlefield. */

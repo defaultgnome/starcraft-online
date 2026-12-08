@@ -5,7 +5,8 @@ import { createEffect, createMemo, createSignal, onSettled } from "solid-js";
 import { loadEngine, type Engine } from "../../engine/engine";
 import { engine_wasm_url } from "../../engine/engine-url";
 import type { ClearanceObstacles, LineOfSight, WasmResult } from "../../gen/engine";
-import type { EditorPage, WorldPointerHandler } from "../page/page-state";
+import type { EditorPage } from "../page/page-state";
+import { createGrabber } from "./grabber";
 import { shapesOverlay } from "./draw-shapes";
 import {
   battlefieldFrom,
@@ -15,7 +16,6 @@ import {
   type LoadFailure,
   type Sight,
   sightStart,
-  viewpointAt,
 } from "./model";
 import { type ClearanceSize, clearanceShapes, sightShapes } from "./shapes";
 
@@ -63,9 +63,9 @@ export function createPreview(page: EditorPage) {
     };
   });
 
-  const check = createMemo(() =>
-    ask(engine(), (e) => e.checkBattlefield(battlefieldFrom(page.present()))),
-  );
+  // One conversion per committed state: a viewpoint drag does not re-serialise the map.
+  const battlefield = createMemo(() => battlefieldFrom(page.present()));
+  const check = createMemo(() => ask(engine(), (e) => e.checkBattlefield(battlefield())));
   const failure = (): LoadFailure | null => {
     const answer = check();
     const problem = answer.kind === "ok" ? answer.value.problem : null;
@@ -78,18 +78,26 @@ export function createPreview(page: EditorPage) {
 
   const line_of_sight = createMemo((): Answer<LineOfSight> => {
     if (!los_on() || !loads()) return waiting;
-    return ask(engine(), (e) => e.lineOfSight(lineOfSightInput(page.present(), sight())));
+    return ask(engine(), (e) => e.lineOfSight(lineOfSightInput(battlefield(), sight())));
   });
   const clearance = createMemo((): Answer<ClearanceObstacles> => {
     if (clearance_mode() === "off" || !loads()) return waiting;
-    return ask(engine(), (e) => e.clearanceObstacles(battlefieldFrom(page.present())));
+    return ask(engine(), (e) => e.clearanceObstacles(battlefield()));
   });
 
-  const grab = viewpointGrabber(page, sight, setSight);
+  const grabber = createGrabber({
+    sight,
+    reach: () => grab_px / page.view().scale,
+    place: (world) => clampToBattlefield(page.present(), world),
+    move: (which, to) => setSight((current) => ({ ...current, [which]: to })),
+  });
+  // Only while the points are drawn and listed: hidden ones must not swallow clicks.
   createEffect(
-    () => los_on(),
-    (on) => {
-      page.setWorldPointer(on ? grab : null);
+    () => los_on() && loads(),
+    (shown) => {
+      grabber.cancel();
+      if (shown) page.setWorldPointer(grabber.handle, grabber.cancel);
+      else page.setWorldPointer(null);
     },
   );
   createEffect(
@@ -152,26 +160,4 @@ function ask<T>(engine: Engine | null, call: (engine: Engine) => WasmResult<T>):
   } catch (error) {
     return { kind: "failed", message: error instanceof Error ? error.message : load_failure };
   }
-}
-
-/** Pointer hook: a press near a viewpoint drags it; every other event goes to the editor. */
-function viewpointGrabber(
-  page: EditorPage,
-  sight: () => Sight,
-  setSight: (update: (sight: Sight) => Sight) => void,
-): WorldPointerHandler {
-  let grabbed: "a" | "b" | null = null;
-  return (phase, input) => {
-    if (input.button !== 0) return false;
-    if (phase === "down") {
-      grabbed = viewpointAt(sight(), input.world, grab_px / page.view().scale);
-      return grabbed !== null;
-    }
-    if (grabbed === null) return false;
-    const which = grabbed;
-    const to = clampToBattlefield(page.present(), input.world);
-    setSight((current) => ({ ...current, [which]: to }));
-    if (phase === "up") grabbed = null;
-    return true;
-  };
 }

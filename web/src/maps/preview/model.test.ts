@@ -39,7 +39,7 @@ test("a stale piece index selects nothing", () => {
 
 test("lineOfSightInput builds two viewpoints with no footing", () => {
   const sight = { a: { x: 1, y: 2 }, b: { x: 3, y: 4 }, radius: 49, size: 2, flying: true };
-  const input = lineOfSightInput(stateWith([]), sight);
+  const input = lineOfSightInput(battlefieldFrom(stateWith([])), sight);
   expect(input.a).toEqual({
     circle: { centre: { x: 1, y: 2 }, radius: 49 },
     size: 2,

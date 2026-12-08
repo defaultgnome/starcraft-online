@@ -31,6 +31,7 @@ function colourOf(palette: Palette, role: ShapeRole): string {
     case "edge":
       return palette.text;
     case "wall":
+    case "cover":
       return palette.hint;
     case "viewpoint":
       return palette.selection;

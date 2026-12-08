@@ -14,6 +14,7 @@ export type ShapeRole =
   | "wall"
   | "sight_clear"
   | "sight_blocked"
+  | "cover"
   | "blocker"
   | "viewpoint";
 
@@ -44,11 +45,14 @@ export function clearanceShapes(
   return shapes;
 }
 
-/** The blocking pieces, the sight line (green clear, red blocked) and the two viewpoints. */
+/** Cover pieces (neutral), the ones the line crosses when blocked (red), the line, both points. */
 export function sightShapes(state: EditorState, sight: Sight, result: LineOfSight): Shape[] {
   const shapes: Shape[] = [];
-  for (const index of onLine(state, sight, result.blockers)) {
-    shapes.push(outlineOf(state, index, "blocker"));
+  for (const index of result.blockers) shapes.push(outlineOf(state, index, "cover"));
+  if (!result.visible) {
+    for (const index of onLine(state, sight, result.blockers)) {
+      shapes.push(outlineOf(state, index, "blocker"));
+    }
   }
   const line = result.line ?? { a: sight.a, b: sight.b };
   const role = result.visible ? "sight_clear" : "sight_blocked";
