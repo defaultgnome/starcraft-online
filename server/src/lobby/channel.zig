@@ -1,22 +1,85 @@
-//! The `lobby` channel on `/ws`: what lobby changes mean to each socket. Lock order is the
-//! registry's, then the lobby's: `Presence` is the only place both are held.
+//! The `lobby` channel on `/ws`: what lobby changes mean to each socket. Every edit of the lobby
+//! goes through `apply`, which runs it as a step of the registry's channel, under the channel
+//! lock: the change and its `seq` are ordered the same way. Lock order is the registry's
+//! (channel, registry, lobby). So a lobby edit made over HTTP may wait behind a slow lobby
+//! publish, at most `registry.send_ms_max`.
 
 const std = @import("std");
 const api = @import("api");
 const App = @import("../App.zig");
 const Auth = @import("../auth/Auth.zig");
 const http = @import("../http.zig");
+const invite = @import("invite.zig");
 const Lobby = @import("Lobby.zig");
+const registry = @import("../notify/registry.zig");
 const sessions = @import("../store/sessions.zig");
 const Allocator = std.mem.Allocator;
 const log = std.log.scoped(.lobby);
+
+/// The registry's name for this channel; `App.init` opens it.
+pub const name = "lobby";
+
+/// One mutating call of `Lobby`, with its arguments.
+pub const Edit = union(enum) {
+    create: struct {
+        host: api.PublicUser,
+        request: api.TableCreate,
+        random: [invite.random_len]u8,
+        now_s: u32,
+        host_online: bool,
+    },
+    update: struct { table_id: api.TableId, user_id: api.UserId, request: api.TableCreate },
+    join: struct {
+        table_id: api.TableId,
+        user: api.PublicUser,
+        code: ?[]const u8,
+        now_s: u32,
+        user_online: bool,
+    },
+    leave: struct { table_id: api.TableId, user_id: api.UserId },
+    set_seat: struct {
+        table_id: api.TableId,
+        user_id: api.UserId,
+        list: ?api.ListSummary,
+        fingerprint: u64,
+        ready: bool,
+    },
+    list_changed: struct {
+        user_id: api.UserId,
+        list_id: api.ListId,
+        summary: ?api.ListSummary,
+        fingerprint: u64,
+    },
+    evict: api.UserId,
+    /// With the time, in seconds.
+    prune_one: u32,
+    finish_start: struct { table_id: api.TableId, game_id: api.GameId, now_s: u32 },
+};
+
+/// Runs `edit` and tells the subscribers what it means to each. Null when nothing changed
+/// (`evict` of an unseated user, `prune_one` with nobody to prune). A refusal such as
+/// `error.TableFull` passes through, and sends nothing and consumes no `seq`.
+pub fn apply(app: *App, arena: Allocator, edit: Edit) !?Lobby.Change {
+    var changed: ?Lobby.Change = null;
+    const step: Step = .{ .lobby = &app.lobby, .edit = edit, .out = &changed };
+    app.sockets.publish(name, arena, step) catch |err| {
+        // The edit happened, but the announcement failed: the caller still answers with it.
+        if (changed == null) return err;
+        log.warn("lobby change not announced: {t}", .{err});
+    };
+    return changed;
+}
+
+/// `apply` for an edit that always changes something.
+pub fn applied(app: *App, arena: Allocator, edit: Edit) !Lobby.Change {
+    return try apply(app, arena, edit) orelse unreachable;
+}
 
 /// Drops players who have been offline too long, and says so.
 pub fn prune(app: *App, arena: Allocator, now_s: u32) !void {
     // Bounded: each pass empties a seat.
     for (0..2 * Lobby.tables_max) |_| {
-        const change = try app.lobby.pruneOne(arena, now_s) orelse return;
-        publish(app, arena, change);
+        _ = try apply(app, arena, .{ .prune_one = now_s }) orelse return;
     }
 }
 
@@ -49,71 +112,58 @@ pub fn listChanged(
     summary: ?api.ListSummary,
     fingerprint: u64,
 ) void {
-    const lobby = &app.lobby;
-    const changed = lobby.listChanged(arena, user_id, list_id, summary, fingerprint) catch |err| {
+    const edit: Edit = .{ .list_changed = .{
+        .user_id = user_id,
+        .list_id = list_id,
+        .summary = summary,
+        .fingerprint = fingerprint,
+    } };
+    _ = apply(app, arena, edit) catch |err| {
         log.warn("list {d} not updated at its table: {t}", .{ list_id, err });
-        return;
     };
-    if (changed) |change| publish(app, arena, change);
 }
 
 fn evict(app: *App, arena: Allocator, user_id: api.UserId) void {
-    const evicted = app.lobby.evict(arena, user_id) catch |err| {
+    _ = apply(app, arena, .{ .evict = user_id }) catch |err| {
         log.warn("user {d} not removed from their table: {t}", .{ user_id, err });
-        return;
     };
-    if (evicted) |change| publish(app, arena, change);
 }
 
-/// Tells each lobby subscriber what `change` means to them. The change has already happened,
-/// so a failure is logged rather than returned.
-// ponytail: two changes at once may arrive out of order; the web refetches, so it settles.
-pub fn publish(app: *App, arena: Allocator, change: Lobby.Change) void {
-    const seq = app.sockets.nextSeq();
-    const messages = Messages.init(arena, seq, change) catch |err| {
-        log.warn("table {d} not announced: {t}", .{ change.table_id, err });
-        return;
-    };
-    app.sockets.sendToLobby(messages);
-}
-
+/// Tells the two players of a table that its game exists; nobody else hears it.
 pub fn tableStarted(
     app: *App,
     arena: Allocator,
-    user_id: api.UserId,
     started: api.TableStarted,
+    players: [2]api.UserId,
 ) void {
-    const seq = app.sockets.nextSeq();
-    const bytes = encode(arena, seq, .{ .table_started = started }) catch |err| {
+    const step: StartedStep = .{ .started = started, .players = players };
+    app.sockets.publish(name, arena, step) catch |err| {
         log.warn("game {d} not announced: {t}", .{ started.game_id, err });
-        return;
     };
-    app.sockets.sendToUser(user_id, bytes);
 }
 
-pub fn subscribe(app: *App, arena: Allocator, socket: http.Socket, now_s: u32) !void {
-    // Subscribed before the snapshot is built, so no change falls between the two.
-    const user_id = app.sockets.subscribeLobby(socket) orelse return;
+/// A socket that subscribes gets a snapshot at the channel's current `seq`. The lobby keeps no
+/// history, so `last_seq` is not needed.
+pub fn subscribe(
+    app: *App,
+    arena: Allocator,
+    socket: http.Socket,
+    last_seq: u32,
+    now_s: u32,
+) !void {
     try prune(app, arena, now_s);
-    const bytes = try encode(arena, app.sockets.nextSeq(), .{ .snapshot = .{
-        .tables = try app.lobby.listVisible(arena, user_id),
-        .online_count = app.sockets.onlineCount(),
-    } });
-    app.sockets.sendToSocket(socket, bytes);
+    const snapshot: Snapshot = .{ .app = app, .now_s = now_s };
+    try app.sockets.subscribe(name, socket, last_seq, arena, snapshot);
 }
 
 pub fn broadcastOnline(app: *App, arena: Allocator) void {
-    const seq = app.sockets.nextSeq();
-    const count = app.sockets.onlineCount();
-    const bytes = encode(arena, seq, .{ .online = .{ .count = count } }) catch |err| {
+    app.sockets.publish(name, arena, OnlineStep{ .sockets = &app.sockets }) catch |err| {
         log.warn("online count not announced: {t}", .{err});
-        return;
     };
-    app.sockets.sendToLobby(Everyone{ .bytes = bytes });
 }
 
 fn encode(arena: Allocator, seq: u32, message: api.LobbyMessage) ![]const u8 {
-    const wrapped: api.LobbyEnvelope = .{ .channel = "lobby", .seq = seq, .message = message };
+    const wrapped: api.LobbyEnvelope = .{ .channel = name, .seq = seq, .message = message };
     return std.json.Stringify.valueAlloc(arena, wrapped, .{});
 }
 
@@ -129,6 +179,107 @@ pub const Presence = struct {
 
     pub fn gone(presence: Presence, user_id: api.UserId) void {
         presence.lobby.userGone(user_id, presence.now_s);
+    }
+};
+
+/// One `Edit` as a publish step: one `Lobby` call, then the encoding.
+const Step = struct {
+    lobby: *Lobby,
+    edit: Edit,
+    /// The change, for the caller to answer with.
+    out: *?Lobby.Change,
+
+    pub fn run(step: Step, arena: Allocator, seq: u32) !?Messages {
+        const change = try step.call(arena) orelse return null;
+        step.out.* = change;
+        return Messages.init(arena, seq, change) catch |err| {
+            // The change stands; only its announcement is lost, and the web refetches.
+            log.warn("table {d} not announced: {t}", .{ change.table_id, err });
+            return null;
+        };
+    }
+
+    fn call(step: Step, arena: Allocator) !?Lobby.Change {
+        const lobby = step.lobby;
+        return switch (step.edit) {
+            .create => |a| try lobby.create(
+                arena,
+                a.host,
+                a.request,
+                a.random,
+                a.now_s,
+                a.host_online,
+            ),
+            .update => |a| try lobby.update(arena, a.table_id, a.user_id, a.request),
+            .join => |a| try lobby.join(
+                arena,
+                a.table_id,
+                a.user,
+                a.code,
+                a.now_s,
+                a.user_online,
+            ),
+            .leave => |a| try lobby.leave(arena, a.table_id, a.user_id),
+            .set_seat => |a| try lobby.setSeat(
+                arena,
+                a.table_id,
+                a.user_id,
+                a.list,
+                a.fingerprint,
+                a.ready,
+            ),
+            .list_changed => |a| try lobby.listChanged(
+                arena,
+                a.user_id,
+                a.list_id,
+                a.summary,
+                a.fingerprint,
+            ),
+            .evict => |user_id| try lobby.evict(arena, user_id),
+            .prune_one => |now_s| try lobby.pruneOne(arena, now_s),
+            .finish_start => |a| lobby.finishStart(a.table_id, a.game_id, a.now_s),
+        };
+    }
+};
+
+/// The online count, read inside the step: channel lock, then registry lock.
+const OnlineStep = struct {
+    sockets: *registry.Sockets,
+
+    pub fn run(step: OnlineStep, arena: Allocator, seq: u32) !?Everyone {
+        const count = step.sockets.onlineCount();
+        return .{ .bytes = try encode(arena, seq, .{ .online = .{ .count = count } }) };
+    }
+};
+
+const StartedStep = struct {
+    started: api.TableStarted,
+    players: [2]api.UserId,
+
+    pub fn run(step: StartedStep, arena: Allocator, seq: u32) !?Players {
+        const bytes = try encode(arena, seq, .{ .table_started = step.started });
+        return .{ .bytes = bytes, .players = step.players };
+    }
+};
+
+/// What a subscriber is sent: the lobby as the viewer sees it, at the channel's `seq`.
+const Snapshot = struct {
+    app: *App,
+    now_s: u32,
+
+    pub fn catchUp(
+        snapshot: Snapshot,
+        arena: Allocator,
+        user_id: api.UserId,
+        _: u32,
+        seq: u32,
+    ) ![]const u8 {
+        const app = snapshot.app;
+        return encode(arena, seq, .{ .snapshot = .{
+            .tables = try app.lobby.listVisible(arena, user_id),
+            .online_count = app.sockets.onlineCount(),
+            .started = app.lobby.startedFor(user_id, snapshot.now_s),
+        } });
     }
 };
 
@@ -172,30 +323,165 @@ const Everyone = struct {
     }
 };
 
+/// For the two players of one table only.
+const Players = struct {
+    bytes: []const u8,
+    players: [2]api.UserId,
+
+    pub fn bytesFor(players: Players, user_id: api.UserId) ?[]const u8 {
+        for (players.players) |player| {
+            if (player == user_id) return players.bytes;
+        }
+        return null;
+    }
+};
+
+const test_request: api.TableCreate = .{ .name = "Table", .settings = .{
+    .scale = .skirmish,
+    .minerals_limit = 1000,
+    .clock_minutes = null,
+    .private = false,
+    .ranked = false,
+    .map = .ashfall_ruins,
+} };
+
+fn testUser(id: api.UserId) api.PublicUser {
+    return .{ .id = id, .username = "Mira", .icon_id = 0, .deleted = false };
+}
+
+fn lobbySeq(app: *App) u32 {
+    for (app.sockets.channels) |channel| {
+        const held = channel.name orelse continue;
+        if (std.mem.eql(u8, held.slice(), name)) return channel.seq;
+    }
+    unreachable;
+}
+
+test "an edit consumes a seq; a refused edit or no change does not" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const app = try App.createForTest();
+    defer app.destroyForTest();
+    const create: Edit = .{ .create = .{
+        .host = testUser(1),
+        .request = test_request,
+        .random = @splat(0),
+        .now_s = 0,
+        .host_online = true,
+    } };
+    const table_id = (try applied(app, arena.allocator(), create)).table_id;
+    try std.testing.expectEqual(@as(u32, 1), lobbySeq(app));
+    const again = apply(app, arena.allocator(), create);
+    try std.testing.expectError(error.AlreadySeated, again);
+    const join: Edit = .{ .join = .{
+        .table_id = table_id,
+        .user = testUser(2),
+        .code = null,
+        .now_s = 0,
+        .user_online = true,
+    } };
+    _ = try applied(app, arena.allocator(), join);
+    const third = apply(app, arena.allocator(), .{ .join = .{
+        .table_id = table_id,
+        .user = testUser(3),
+        .code = null,
+        .now_s = 0,
+        .user_online = true,
+    } });
+    try std.testing.expectError(error.TableFull, third);
+    try std.testing.expectEqual(@as(?Lobby.Change, null), try apply(app, arena.allocator(), .{
+        .evict = 9,
+    }));
+    try std.testing.expectEqual(@as(u32, 2), lobbySeq(app));
+}
+
+test "a subscriber's snapshot carries the channel's seq and the tables it may see" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const app = try App.createForTest();
+    defer app.destroyForTest();
+    _ = try applied(app, arena.allocator(), .{ .create = .{
+        .host = testUser(1),
+        .request = test_request,
+        .random = @splat(0),
+        .now_s = 0,
+        .host_online = true,
+    } });
+    const snapshot: Snapshot = .{ .app = app, .now_s = 0 };
+    const bytes = try snapshot.catchUp(arena.allocator(), 5, 0, lobbySeq(app));
+    const parsed = try std.json.parseFromSliceLeaky(
+        std.json.Value,
+        arena.allocator(),
+        bytes,
+        .{},
+    );
+    try std.testing.expectEqualStrings("snapshot", parsed.object.get("type").?.string);
+    try std.testing.expectEqual(@as(i64, 1), parsed.object.get("seq").?.integer);
+    const tables = parsed.object.get("payload").?.object.get("tables").?.array;
+    try std.testing.expectEqual(@as(usize, 1), tables.items.len);
+}
+
+test "a snapshot carries the viewer's table that started lately, then forgets it" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const app = try App.createForTest();
+    defer app.destroyForTest();
+    const allocator = arena.allocator();
+    const table = try app.lobby.create(allocator, testUser(1), test_request, @splat(0), 0, true);
+    _ = try app.lobby.join(arena.allocator(), table.table_id, testUser(2), null, 0, true);
+    for ([_]api.UserId{ 1, 2 }) |user_id| {
+        const list: api.ListSummary = .{
+            .id = user_id,
+            .name = "Rush",
+            .faction = .terran,
+            .scale = .skirmish,
+            .minerals = 90,
+        };
+        _ = try app.lobby.setSeat(arena.allocator(), table.table_id, user_id, list, 0, false);
+        _ = try app.lobby.setSeat(arena.allocator(), table.table_id, user_id, list, 0, true);
+    }
+    _ = try app.lobby.beginStart(table.table_id, 1);
+    _ = try applied(app, arena.allocator(), .{ .finish_start = .{
+        .table_id = table.table_id,
+        .game_id = 9,
+        .now_s = 100,
+    } });
+    const kept = [_]u32{ 100, 100 + Lobby.start_kept_s };
+    for (kept) |now_s| {
+        const snapshot: Snapshot = .{ .app = app, .now_s = now_s };
+        const bytes = try snapshot.catchUp(arena.allocator(), 2, 0, 0);
+        const parsed = try std.json.parseFromSliceLeaky(std.json.Value, allocator, bytes, .{});
+        const started = parsed.object.get("payload").?.object.get("started").?.object;
+        try std.testing.expectEqual(@as(i64, 9), started.get("game_id").?.integer);
+    }
+    const late: Snapshot = .{ .app = app, .now_s = 101 + Lobby.start_kept_s };
+    const bytes = try late.catchUp(arena.allocator(), 2, 0, 0);
+    const parsed = try std.json.parseFromSliceLeaky(std.json.Value, arena.allocator(), bytes, .{});
+    try std.testing.expect(parsed.object.get("payload").?.object.get("started").? == .null);
+}
+
+test "a started table is announced to its two players only" {
+    const players: Players = .{ .bytes = "started", .players = .{ 4, 7 } };
+    try std.testing.expectEqualStrings("started", players.bytesFor(4).?);
+    try std.testing.expectEqualStrings("started", players.bytesFor(7).?);
+    try std.testing.expectEqual(@as(?[]const u8, null), players.bytesFor(5));
+}
+
 test "logging out one of two sessions keeps the seat; the last one gives it up" {
     const users = @import("../store/users.zig");
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    var app: App = undefined;
-    try app.initForTest();
-    defer app.deinit();
+    const app = try App.createForTest();
+    defer app.destroyForTest();
     const id = try users.insert(&app.store, .{ .username = "Mira" }, 0);
     const first = (try app.auth.createSession(id, null, 0)).?;
     const second = (try app.auth.createSession(id, null, 0)).?;
     const host = try users.publicUser(&app.store, arena.allocator(), id);
-    const request: api.TableCreate = .{ .name = "Table", .settings = .{
-        .scale = .skirmish,
-        .minerals_limit = 1000,
-        .clock_minutes = null,
-        .private = false,
-        .ranked = false,
-        .map = .ashfall_ruins,
-    } };
-    _ = try app.lobby.create(arena.allocator(), host, request, @splat(0), 0, true);
+    _ = try app.lobby.create(arena.allocator(), host, test_request, @splat(0), 0, true);
     for ([_]Auth.Token{ first, second }, [_]usize{ 1, 0 }) |token, tables_left| {
         try app.auth.endSession(&token);
         const hash = Auth.tokenHash(&token).?;
-        try sessionEnded(&app, arena.allocator(), id, &hash, 1);
+        try sessionEnded(app, arena.allocator(), id, &hash, 1);
         const tables = try app.lobby.listVisible(arena.allocator(), id);
         try std.testing.expectEqual(tables_left, tables.len);
     }

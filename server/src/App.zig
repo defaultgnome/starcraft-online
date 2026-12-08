@@ -11,6 +11,7 @@ const Auth = @import("auth/Auth.zig");
 const RateLimiter = @import("auth/rate_limit.zig").RateLimiter;
 const Lobby = @import("lobby/Lobby.zig");
 const registry = @import("notify/registry.zig");
+const lobby_channel = @import("lobby/channel.zig");
 
 const App = @This();
 
@@ -42,6 +43,7 @@ pub fn init(app: *App, io: std.Io, gpa: std.mem.Allocator, config: Config) !void
         .rate_limit = .init(io),
         .forwarding_reported = .init(false),
     };
+    try app.sockets.openChannel(lobby_channel.name);
 }
 
 pub fn deinit(app: *App) void {
@@ -69,6 +71,19 @@ pub fn requireSession(app: *App, ex: *http.Exchange) !Session {
 
 pub fn requireUser(app: *App, ex: *http.Exchange) !api.UserId {
     return (try app.requireSession(ex)).user_id;
+}
+
+/// `initForTest` on the heap: `App` holds the socket registry, too large for a small stack.
+pub fn createForTest() !*App {
+    const app = try std.testing.allocator.create(App);
+    errdefer std.testing.allocator.destroy(app);
+    try app.initForTest();
+    return app;
+}
+
+pub fn destroyForTest(app: *App) void {
+    app.deinit();
+    std.testing.allocator.destroy(app);
 }
 
 /// An in-memory server for tests.

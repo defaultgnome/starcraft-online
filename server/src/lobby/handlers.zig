@@ -41,12 +41,16 @@ pub fn create(app: *App, ex: *Exchange) anyerror!void {
     var random: [invite.random_len]u8 = undefined;
     try app.io.randomSecure(&random);
     const online = app.sockets.isOnline(user_id);
-    const change = app.lobby.create(ex.arena, host, request, random, ex.now_s, online) catch |err|
-        return refuse(ex, err);
+    const change = channel.applied(app, ex.arena, .{ .create = .{
+        .host = host,
+        .request = request,
+        .random = random,
+        .now_s = ex.now_s,
+        .host_online = online,
+    } }) catch |err| return refuse(ex, err);
     // A socket may have opened since `online` was read: the seat starts away, so say so.
     const presence: channel.Presence = .{ .lobby = &app.lobby, .now_s = ex.now_s };
     app.sockets.markBackIfOnline(user_id, presence);
-    channel.publish(app, ex.arena, change);
     try ex.created(change.table.?);
 }
 
@@ -62,9 +66,12 @@ pub fn update(app: *App, ex: *Exchange) anyerror!void {
     const user_id = try app.requireUser(ex);
     const table_id = try ex.paramId("id");
     const request = try ex.body(api.TableCreate);
-    const change = app.lobby.update(ex.arena, table_id, user_id, request) catch |err|
-        return refuse(ex, err);
-    try answer(app, ex, change);
+    const change = channel.applied(app, ex.arena, .{ .update = .{
+        .table_id = table_id,
+        .user_id = user_id,
+        .request = request,
+    } }) catch |err| return refuse(ex, err);
+    try ex.ok(change.table.?);
 }
 
 pub fn join(app: *App, ex: *Exchange) anyerror!void {
@@ -73,20 +80,25 @@ pub fn join(app: *App, ex: *Exchange) anyerror!void {
     const request = try ex.body(api.TableJoin);
     const user = try users.publicUser(&app.store, ex.arena, user_id);
     const online = app.sockets.isOnline(user_id);
-    const code = request.invite_code;
-    const change = app.lobby.join(ex.arena, table_id, user, code, ex.now_s, online) catch |err|
-        return refuse(ex, err);
+    const change = channel.applied(app, ex.arena, .{ .join = .{
+        .table_id = table_id,
+        .user = user,
+        .code = request.invite_code,
+        .now_s = ex.now_s,
+        .user_online = online,
+    } }) catch |err| return refuse(ex, err);
     const presence: channel.Presence = .{ .lobby = &app.lobby, .now_s = ex.now_s };
     app.sockets.markBackIfOnline(user_id, presence);
-    try answer(app, ex, change);
+    try ex.ok(change.table.?);
 }
 
 pub fn leave(app: *App, ex: *Exchange) anyerror!void {
     const user_id = try app.requireUser(ex);
     const table_id = try ex.paramId("id");
-    const change = app.lobby.leave(ex.arena, table_id, user_id) catch |err|
-        return refuse(ex, err);
-    channel.publish(app, ex.arena, change);
+    _ = channel.applied(app, ex.arena, .{ .leave = .{
+        .table_id = table_id,
+        .user_id = user_id,
+    } }) catch |err| return refuse(ex, err);
     ex.noContent();
 }
 
@@ -106,16 +118,14 @@ pub fn seat(app: *App, ex: *Exchange) anyerror!void {
         summary = lists.summary(list);
         print = try lists.fingerprint(ex.arena, list);
     }
-    const lobby = &app.lobby;
-    const change = lobby.setSeat(
-        ex.arena,
-        table_id,
-        user_id,
-        summary,
-        print,
-        request.ready,
-    ) catch |err| return refuse(ex, err);
-    try answer(app, ex, change);
+    const change = channel.applied(app, ex.arena, .{ .set_seat = .{
+        .table_id = table_id,
+        .user_id = user_id,
+        .list = summary,
+        .fingerprint = print,
+        .ready = request.ready,
+    } }) catch |err| return refuse(ex, err);
+    try ex.ok(change.table.?);
 }
 
 pub fn start(app: *App, ex: *Exchange) anyerror!void {
@@ -128,9 +138,14 @@ pub fn start(app: *App, ex: *Exchange) anyerror!void {
         if (err != error.PlayerDeleted) return err;
         return ex.fail(.conflict, "A player's account was deleted.", null);
     };
-    channel.publish(app, ex.arena, app.lobby.finishStart(table_id));
+    _ = try channel.applied(app, ex.arena, .{ .finish_start = .{
+        .table_id = table_id,
+        .game_id = game_id,
+        .now_s = ex.now_s,
+    } });
     const started: api.TableStarted = .{ .table_id = table_id, .game_id = game_id };
-    for (starting.players) |player| channel.tableStarted(app, ex.arena, player.user_id, started);
+    const players = [2]api.UserId{ starting.players[0].user_id, starting.players[1].user_id };
+    channel.tableStarted(app, ex.arena, started, players);
     try ex.ok(started);
 }
 
@@ -161,12 +176,6 @@ fn createGame(app: *App, ex: *Exchange, starting: Lobby.Starting) !api.GameId {
         .players = players,
         .seed = game_seed,
     }, ex.now_s);
-}
-
-/// For callers who are still seated: the invite code in the table is theirs to see.
-fn answer(app: *App, ex: *Exchange, change: Lobby.Change) !void {
-    channel.publish(app, ex.arena, change);
-    try ex.ok(change.table.?);
 }
 
 /// The `Failure` for a lobby refusal; any other error passes through.

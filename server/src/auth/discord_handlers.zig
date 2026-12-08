@@ -200,10 +200,9 @@ test "only this browser's state passes" {
 test "a Discord identity signs in its account, creating it once" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    var app_state: App = undefined;
-    try app_state.initForTest();
-    defer app_state.deinit();
-    const app = &app_state;
+    const app_state = try App.createForTest();
+    defer app_state.destroyForTest();
+    const app = app_state;
     const a = arena.allocator();
     const taken = try users.insert(&app.store, .{ .username = "mi_ra" }, 0);
     const identity: discord.Identity = .{ .id = "7", .username = "mi.ra" };
@@ -225,9 +224,8 @@ test "a Discord identity signs in its account, creating it once" {
 test "Discord names become valid usernames, up to the last suffix" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    var app_state: App = undefined;
-    try app_state.initForTest();
-    defer app_state.deinit();
+    const app_state = try App.createForTest();
+    defer app_state.destroyForTest();
     const a = arena.allocator();
     for ([_][]const u8{ "", "ab", "  é  ", "a   b c", "abcdefghijklmnopqrstuvw xyz" }) |name| {
         const username = try usernameFrom(a, name);
@@ -240,14 +238,14 @@ test "Discord names become valid usernames, up to the last suffix" {
             .id = try std.fmt.allocPrint(a, "{d}", .{index}),
             .username = "Mira",
         };
-        try std.testing.expect(try createFromDiscord(&app_state, a, identity, 0) != null);
+        try std.testing.expect(try createFromDiscord(app_state, a, identity, 0) != null);
     }
     // Quiet: the limit's warning is expected here.
     const level = std.testing.log_level;
     std.testing.log_level = .err;
     defer std.testing.log_level = level;
     const extra: discord.Identity = .{ .id = "last", .username = "Mira" };
-    try std.testing.expectEqual(null, try createFromDiscord(&app_state, a, extra, 0));
+    try std.testing.expectEqual(null, try createFromDiscord(app_state, a, extra, 0));
 }
 
 test "a signed-in player's failure lands in settings" {
@@ -263,10 +261,9 @@ test "a signed-in player's failure lands in settings" {
 test "an address runs out of Discord exchanges" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    var app_state: App = undefined;
-    try app_state.initForTest();
-    defer app_state.deinit();
+    const app_state = try App.createForTest();
+    defer app_state.destroyForTest();
     var allowed: u32 = 0;
-    for (0..100) |_| allowed += @intFromBool(allowExchange(&app_state, "1.2.3.4", 0));
+    for (0..100) |_| allowed += @intFromBool(allowExchange(app_state, "1.2.3.4", 0));
     try std.testing.expectEqual(@as(u32, 10), allowed);
 }

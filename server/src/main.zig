@@ -20,12 +20,14 @@ pub fn main(init: std.process.Init) !void {
         std.process.exit(2);
     };
 
-    var app: App = undefined;
+    // On the heap: `App` holds the socket registry, too large for the main thread's stack.
+    const app = try init.gpa.create(App);
+    defer init.gpa.destroy(app);
     try app.init(init.io, init.gpa, config);
     defer app.deinit();
 
-    if (seeding) return seed.run(&app);
-    try http.serve(&app);
+    if (seeding) return seed.run(app);
+    try http.serve(app);
 }
 
 test {
@@ -53,6 +55,7 @@ test {
     _ = @import("lobby/invite.zig");
     _ = @import("lobby/handlers.zig");
     _ = @import("notify/registry.zig");
+    _ = @import("notify/channel_name.zig");
     _ = @import("lobby/channel.zig");
     _ = @import("notify/hub.zig");
     _ = @import("store/Store.zig");

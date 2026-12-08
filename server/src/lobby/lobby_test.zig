@@ -77,9 +77,44 @@ test "a table is ready once both players are, and starts for the host" {
     try expectError(error.Started, f.lobby.leave(f.arena.allocator(), id, 2));
     f.lobby.abortStart(id);
     _ = try f.lobby.beginStart(id, 1);
-    const change = f.lobby.finishStart(id);
+    const change = f.lobby.finishStart(id, 77, 1000);
     try expectEqual(null, change.table);
     try expectEqual(null, try f.table(id, 1));
+}
+
+test "a started table is remembered for its two players for a while" {
+    var f: Fixture = .init();
+    defer f.deinit();
+    const id = (try f.create(1, false)).table_id;
+    _ = try f.join(id, 2, null);
+    try f.ready(id, 1, 10);
+    try f.ready(id, 2, 20);
+    _ = try f.lobby.beginStart(id, 1);
+    _ = f.lobby.finishStart(id, 77, 1000);
+    const started = f.lobby.startedFor(2, 1000 + Lobby.start_kept_s).?;
+    try expectEqual(@as(api.GameId, 77), started.game_id);
+    try expectEqual(id, started.table_id);
+    try expect(f.lobby.startedFor(1, 1000) != null);
+    try expectEqual(null, f.lobby.startedFor(3, 1000));
+    try expectEqual(null, f.lobby.startedFor(2, 1001 + Lobby.start_kept_s));
+}
+
+test "when the memory of starts is full the oldest is overwritten" {
+    var f: Fixture = .init();
+    defer f.deinit();
+    for (0..Lobby.tables_max + 1) |index| {
+        const host: api.UserId = @intCast(2 * index + 1);
+        const guest = host + 1;
+        const id = (try f.create(host, false)).table_id;
+        _ = try f.join(id, guest, null);
+        try f.ready(id, host, 10);
+        try f.ready(id, guest, 20);
+        _ = try f.lobby.beginStart(id, host);
+        _ = f.lobby.finishStart(id, id, @intCast(100 + index));
+    }
+    try expectEqual(null, f.lobby.startedFor(1, 100));
+    try expect(f.lobby.startedFor(3, 100) != null);
+    try expect(f.lobby.startedFor(2 * Lobby.tables_max + 1, 100) != null);
 }
 
 test "changing the list or the settings takes back ready" {
