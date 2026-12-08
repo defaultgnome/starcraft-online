@@ -6,7 +6,7 @@ const Ability = abilities.Ability;
 const Ctx = @import("ctx.zig").Ctx;
 const Effect = @import("../effect.zig").Effect;
 const Exec = @import("../exec.zig").Exec;
-const Question = @import("../rules/characteristics.zig").Question;
+const Question = @import("../rules/question.zig").Question;
 const Reader = @import("reader.zig").Reader;
 
 /// Added to the Unit's Supply.

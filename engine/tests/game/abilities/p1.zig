@@ -89,11 +89,11 @@ fn valueOf(keywords: []const WeaponKeyword, tag: std.meta.Tag(WeaponKeyword)) ?u
 
 fn evadeGranted(s: *GameScenario, defender: engine.UnitId, attacker: engine.UnitId) bool {
     const reader = s.reader();
-    var question: engine.characteristics.Question = .{ .evade_granted = .{
+    var question: engine.questions.Question = .{ .evade_granted = .{
         .defender = defender,
         .attacker = attacker,
     } };
-    engine.characteristics.ask(&reader, defender, &question);
+    engine.asking.ask(&reader, defender, &question);
     return question.evade_granted.granted;
 }
 

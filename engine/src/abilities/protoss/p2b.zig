@@ -2,11 +2,12 @@
 const data = @import("data");
 const abilities = @import("../../abilities.zig");
 const characteristics = @import("../../rules/characteristics.zig");
+const questions = @import("../../rules/question.zig");
 const Ability = abilities.Ability;
 const Ctx = @import("../ctx.zig").Ctx;
 const Effect = @import("../../effect.zig").Effect;
 const Exec = @import("../../exec.zig").Exec;
-const Question = characteristics.Question;
+const Question = questions.Question;
 const Reader = @import("../reader.zig").Reader;
 const Rejection = @import("../../rejection.zig").Rejection;
 const targeting = @import("../../attack/targeting.zig");
@@ -16,7 +17,7 @@ const WeaponPhase = @import("../../effect.zig").WeaponPhase;
 const titan_size_min = 3;
 
 // Might of the Nerazim's `ability_defined`: whether its first-weapon grant is still to spend.
-// Spending leaves the marker `characteristics.Spend.lasts` describes, whose second value is 0.
+// Spending leaves the marker `questions.Spend.lasts` describes, whose second value is 0.
 const unspent = 1;
 
 pub const ancient_pride: Ability = .{

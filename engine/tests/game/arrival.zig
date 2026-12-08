@@ -70,7 +70,7 @@ const raiders_roll: Ability = .{ .kind = .passive, .answer = raidersAnswer };
 fn raidersAnswer(
     reader: *const engine.Reader,
     holder: engine.abilities.Holder,
-    question: *engine.characteristics.Question,
+    question: *engine.questions.Question,
 ) void {
     const own = holder.owner.owner.unit;
     if (reader.onBattlefield(own)) return;

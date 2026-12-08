@@ -5,6 +5,8 @@ const engine = @import("engine");
 const data = @import("data");
 const GameScenario = @import("../../game_scenario.zig").GameScenario;
 const characteristics = engine.characteristics;
+const asking = engine.asking;
+const questions = engine.questions;
 const targeting = engine.targeting;
 const Point = engine.geometry.Point;
 const expect = std.testing.expect;
@@ -104,8 +106,8 @@ fn listed(s: *GameScenario, unit: engine.UnitId, ability: data.AbilityId) !bool 
 /// Whether nothing the Unit holds ignores its Disengage penalty.
 fn penalised(s: *GameScenario, unit: engine.UnitId) bool {
     const reader = s.reader();
-    var question: characteristics.Question = .{ .disengage_penalty = .{ .unit = unit } };
-    characteristics.ask(&reader, unit, &question);
+    var question: questions.Question = .{ .disengage_penalty = .{ .unit = unit } };
+    asking.ask(&reader, unit, &question);
     return !question.disengage_penalty.ignored;
 }
 
@@ -219,16 +221,16 @@ test "Seeker Missile: an Engaged target may roll Evade against the Hits" {
     const enemy = try put(&s, 1, .goliath, &.{}, at(1700, 1000));
     try seek(&s, raven, enemy);
     const reader = s.reader();
-    var question: characteristics.Question = .{ .evade_granted = .{
+    var question: questions.Question = .{ .evade_granted = .{
         .defender = enemy,
         .attacker = raven,
         .attack_kind = .hits,
     } };
-    characteristics.ask(&reader, enemy, &question);
+    asking.ask(&reader, enemy, &question);
     try expect(!question.evade_granted.granted);
     _ = try put(&s, 0, .marine, &.{}, at(1880, 1000));
     const engaged = s.reader();
-    characteristics.ask(&engaged, enemy, &question);
+    asking.ask(&engaged, enemy, &question);
     try expect(question.evade_granted.granted);
 }
 

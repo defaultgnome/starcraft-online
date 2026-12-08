@@ -9,6 +9,7 @@ const data = @import("data");
 const abilities = @import("../abilities.zig");
 const ask = @import("../rules/ask.zig");
 const characteristics = @import("../rules/characteristics.zig");
+const questions = @import("../rules/question.zig");
 const effect = @import("../effect.zig");
 const ids = @import("../ids.zig");
 const loadout = @import("../rules/loadout.zig");
@@ -55,7 +56,7 @@ pub fn available(
         if (written.check) |check| {
             if (check(reader, useOf(player, attacker, option.ability, trigger)) != null) continue;
         }
-        var question: characteristics.Question = .{ .targeting_grant = .{
+        var question: questions.Question = .{ .targeting_grant = .{
             .attacker = attacker,
             .target = target,
             .weapon_name = name,
@@ -112,7 +113,7 @@ fn useOf(
 
 fn keywordsOf(
     arena: Allocator,
-    grant: characteristics.TargetingGrant,
+    grant: questions.TargetingGrant,
 ) Allocator.Error![]const effect.WeaponKeyword {
     var keywords: std.ArrayList(effect.WeaponKeyword) = .empty;
     if (grant.indirect_fire) try keywords.append(arena, .indirect_fire);

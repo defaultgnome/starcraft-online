@@ -680,7 +680,7 @@ fn instantAgainstTwo(id: @import("data").AbilityId) abilities.Ability {
 fn answerInstantAgainstTwo(
     _: *const Reader,
     _: abilities.Holder,
-    question: *@import("../rules/characteristics.zig").Question,
+    question: *@import("../rules/question.zig").Question,
 ) void {
     if (question.* != .weapon or question.weapon.target != 2) return;
     question.weapon.addKeyword(.instant);

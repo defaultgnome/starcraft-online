@@ -7,6 +7,7 @@ const std = @import("std");
 const data = @import("data");
 const abilities = @import("../../abilities.zig");
 const characteristics = @import("../../rules/characteristics.zig");
+const questions = @import("../../rules/question.zig");
 const effect = @import("../../effect.zig");
 const first_weapon = @import("../../attack/first_weapon.zig");
 const geometry = @import("../../geometry.zig");
@@ -14,7 +15,7 @@ const ids = @import("../../ids.zig");
 const Ability = abilities.Ability;
 const Ctx = @import("../ctx.zig").Ctx;
 const Exec = @import("../../exec.zig").Exec;
-const Question = characteristics.Question;
+const Question = questions.Question;
 const Reader = @import("../reader.zig").Reader;
 const Rejection = @import("../../rejection.zig").Rejection;
 
@@ -279,7 +280,7 @@ fn markAnswer(reader: *const Reader, holder: abilities.Holder, question: *Questi
     if (reader.findEffect(asked.attacker, .mark_for_death)) |held| {
         if (first_weapon.isSpent(held)) return;
     }
-    const spent: characteristics.Spend = .{
+    const spent: questions.Spend = .{
         .source = .mark_for_death,
         .lasts = .end_of_activation,
     };

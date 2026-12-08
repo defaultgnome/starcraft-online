@@ -381,8 +381,8 @@ test "Oversight Mode: an enemy within 6 inches of the indicator is detected" {
 }
 
 fn detected(s: *GameScenario, unit: engine.UnitId) bool {
-    var question: engine.characteristics.Question = .{ .detection = .{ .unit = unit } };
-    engine.characteristics.ask(&s.reader(), unit, &question);
+    var question: engine.questions.Question = .{ .detection = .{ .unit = unit } };
+    engine.asking.ask(&s.reader(), unit, &question);
     return question.detection.detected;
 }
 

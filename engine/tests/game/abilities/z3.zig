@@ -5,7 +5,7 @@ const engine = @import("engine");
 const data = @import("data");
 const GameScenario = @import("../../game_scenario.zig").GameScenario;
 const Point = engine.geometry.Point;
-const Question = engine.characteristics.Question;
+const Question = engine.questions.Question;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 
@@ -128,7 +128,7 @@ test "Creep Speed: +2 Speed while the Queen is ON CREEP, with Speed on Creep (FA
 fn dodge(s: *GameScenario, defender: engine.UnitId) u8 {
     const reader = s.reader();
     var question: Question = .{ .target_keywords = .{ .defender = defender, .attacker = null } };
-    engine.characteristics.ask(&reader, defender, &question);
+    engine.asking.ask(&reader, defender, &question);
     return question.target_keywords.dodge;
 }
 
@@ -239,7 +239,7 @@ fn linkReduction(s: *GameScenario, queen: engine.UnitId, cost: u8) u8 {
         .ability = .spawn_creep_tumor,
         .cost = cost,
     } };
-    engine.characteristics.ask(&reader, queen, &question);
+    engine.asking.ask(&reader, queen, &question);
     return question.ability_cost.reduction;
 }
 
@@ -358,13 +358,13 @@ fn lurkingEvade(s: *GameScenario, defender: engine.UnitId, attacker: engine.Unit
         .attacker = attacker,
         .attack_kind = .ranged,
     } };
-    engine.characteristics.ask(&reader, defender, &grant);
+    engine.asking.ask(&reader, defender, &grant);
     var roll: Question = .{ .evade_roll = .{
         .defender = defender,
         .attacker = attacker,
         .attack_kind = .ranged,
     } };
-    engine.characteristics.ask(&reader, defender, &roll);
+    engine.asking.ask(&reader, defender, &roll);
     return .{
         .granted = grant.evade_granted.granted,
         .modifier = roll.evade_roll.tally.modifier,

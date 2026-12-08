@@ -112,12 +112,12 @@ fn aimRefusal(s: *GameScenario, attacker: engine.UnitId, target: engine.UnitId) 
 }
 
 fn evadeGranted(s: *GameScenario, attacker: engine.UnitId, defender: engine.UnitId) bool {
-    var question: engine.characteristics.Question = .{ .evade_granted = .{
+    var question: engine.questions.Question = .{ .evade_granted = .{
         .defender = defender,
         .attacker = attacker,
         .attack_kind = .ranged,
     } };
-    engine.characteristics.ask(&s.reader(), defender, &question);
+    engine.asking.ask(&s.reader(), defender, &question);
     return question.evade_granted.granted;
 }
 

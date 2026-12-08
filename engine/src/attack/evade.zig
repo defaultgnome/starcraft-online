@@ -5,6 +5,9 @@ const std = @import("std");
 const data = @import("data");
 const abilities = @import("../abilities.zig");
 const characteristics = @import("../rules/characteristics.zig");
+const questions = @import("../rules/question.zig");
+const asking = @import("../rules/ask.zig");
+const tallies = @import("../rules/tally.zig");
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const reader_file = @import("../abilities/reader.zig");
@@ -17,7 +20,7 @@ const Lookup = fn (data.AbilityId) abilities.Ability;
 pub const Attack = struct {
     attacker: ?ids.UnitId,
     target: ids.UnitId,
-    kind: characteristics.AttackKind,
+    kind: questions.AttackKind,
     indirect_fire: bool = false,
     /// Where the attack comes from (R-058).
     acting_models: []const Event.ModelRef = &.{},
@@ -33,7 +36,7 @@ pub const Roll = struct {
     /// From abilities answering this attack's windows.
     modifier: i8 = 0,
     fixed: ?u8 = null,
-    kind: ?characteristics.AttackKind = null,
+    kind: ?questions.AttackKind = null,
 };
 
 pub fn granted(reader: *const Reader, attack: Attack) bool {
@@ -65,13 +68,13 @@ fn askAbilities(
     comptime lookup: Lookup,
     reader: *const Reader,
     attack: Attack,
-) characteristics.Grant {
-    var question: characteristics.Question = .{ .evade_granted = .{
+) questions.Grant {
+    var question: questions.Question = .{ .evade_granted = .{
         .defender = attack.target,
         .attacker = attack.attacker,
         .attack_kind = attack.kind,
     } };
-    characteristics.askWith(lookup, reader, attack.target, &question);
+    asking.askWith(lookup, reader, attack.target, &question);
     const grant = question.evade_granted;
     // Outside an attack is only ever asked of a granted Evade.
     if (grant.outside_attack) std.debug.assert(grant.granted);
@@ -86,14 +89,14 @@ pub fn targetNumber(reader: *const Reader, roll: Roll) ?u8 {
 
 /// `targetNumber` with the abilities' code from `lookup`, so tests can supply their own.
 pub fn targetNumberWith(comptime lookup: Lookup, reader: *const Reader, roll: Roll) ?u8 {
-    var question: characteristics.Question = .{ .evade_roll = .{
+    var question: questions.Question = .{ .evade_roll = .{
         .defender = roll.defender,
         .attacker = roll.attacker,
         .attack_kind = roll.kind,
     } };
-    characteristics.askWith(lookup, reader, roll.defender, &question);
+    asking.askWith(lookup, reader, roll.defender, &question);
     const asked = question.evade_roll;
-    if (better(roll.fixed, asked.fixed)) |fixed| return characteristics.clampTargetNumber(fixed);
+    if (better(roll.fixed, asked.fixed)) |fixed| return tallies.clampTargetNumber(fixed);
     var tally = asked.tally;
     tally.addModifier(roll.modifier);
     tally.modifier -|= roll.anti_evade;

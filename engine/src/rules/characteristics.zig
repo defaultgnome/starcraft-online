@@ -17,47 +17,20 @@ const tally_file = @import("tally.zig");
 const RulesVersion = @import("../rules_version.zig").RulesVersion;
 const Reader = @import("../abilities/reader.zig").Reader;
 const Unit = @import("../unit.zig").Unit;
-pub const ask = ask_file.ask;
+const ask = ask_file.ask;
 const askEffects = ask_file.askEffects;
 const askTokens = ask_file.askTokens;
+const Question = question_file.Question;
+const WeaponQuestion = question_file.WeaponQuestion;
+const OnceChange = question_file.OnceChange;
+const Spend = question_file.Spend;
+const TargetKeywords = question_file.TargetKeywords;
+const Tally = tally_file.Tally;
 
 const SurgeDice = @typeInfo(@FieldType(content.Weapon, "surge_dice")).optional.child;
 
 /// The Size of a Unit with the SIEGE MODE Status (Mode Transformation).
 const siege_mode_size = 3;
-
-// Until the callers import `question`, `ask` and `tally` themselves.
-pub const AbilityCost = question_file.AbilityCost;
-pub const AttackKind = question_file.AttackKind;
-pub const ChargeRoll = question_file.ChargeRoll;
-pub const Coherency = question_file.Coherency;
-pub const Detection = question_file.Detection;
-pub const DisengagePenalty = question_file.DisengagePenalty;
-pub const EvadeRoll = question_file.EvadeRoll;
-pub const Grant = question_file.Grant;
-pub const Impact = question_file.Impact;
-pub const Kept = question_file.Kept;
-pub const MovementRules = question_file.MovementRules;
-pub const OnceChange = question_file.OnceChange;
-pub const Question = question_file.Question;
-pub const RangeOrigin = question_file.RangeOrigin;
-pub const Spend = question_file.Spend;
-pub const SupplyBonus = question_file.SupplyBonus;
-pub const TargetKeywords = question_file.TargetKeywords;
-pub const TargetRule = question_file.TargetRule;
-pub const TargetingGrant = question_file.TargetingGrant;
-pub const TokenSpeed = question_file.TokenSpeed;
-pub const UsableInReserves = question_file.UsableInReserves;
-pub const WeaponQuestion = question_file.WeaponQuestion;
-pub const once_change_count_max = question_file.once_change_count_max;
-pub const spend_count_max = question_file.spend_count_max;
-pub const spotter_count_max = question_file.spotter_count_max;
-pub const weapon_keyword_count_max = question_file.weapon_keyword_count_max;
-pub const Tally = tally_file.Tally;
-pub const clampTargetNumber = tally_file.clampTargetNumber;
-pub const askWith = ask_file.askWith;
-pub const askFrom = ask_file.askFrom;
-pub const askOwn = ask_file.askOwn;
 
 /// A weapon as it attacks now.
 pub const WeaponStats = struct {
@@ -225,7 +198,7 @@ pub fn weaponCarrying(
     addGrantedKeywords(asked, effects);
     addWeaponChanges(asked, effects);
     for (changes) |held| asked.change(held);
-    askWith(lookup, reader, attacker, &question);
+    ask_file.askWith(lookup, reader, attacker, &question);
     return statsOf(reader.arena, printed, asked);
 }
 

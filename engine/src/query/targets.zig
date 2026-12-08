@@ -7,6 +7,8 @@ const ids = @import("../ids.zig");
 const geometry = @import("../geometry.zig");
 const targeting = @import("../attack/targeting.zig");
 const characteristics = @import("../rules/characteristics.zig");
+const questions = @import("../rules/question.zig");
+const asking = @import("../rules/ask.zig");
 const Reader = @import("../abilities/reader.zig").Reader;
 const Scratch = @import("Scratch.zig");
 const disengagePenalty = @import("../rules/penalty.zig").disengagePenalty;
@@ -58,9 +60,9 @@ pub fn chargeRollWith(
     comptime lookup: abilities.Lookup,
     reader: *const Reader,
     unit: ids.UnitId,
-) characteristics.ChargeRoll {
-    var question: characteristics.Question = .{ .charge_roll = .{ .unit = unit } };
-    characteristics.askWith(lookup, reader, unit, &question);
+) questions.ChargeRoll {
+    var question: questions.Question = .{ .charge_roll = .{ .unit = unit } };
+    asking.askWith(lookup, reader, unit, &question);
     return question.charge_roll;
 }
 

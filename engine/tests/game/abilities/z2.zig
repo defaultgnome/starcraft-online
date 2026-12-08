@@ -161,22 +161,22 @@ test "Scourge Queen is refused without more models than the Engaged enemies" {
 
 fn evadeGranted(s: *GameScenario, defender: engine.UnitId, attacker: engine.UnitId) bool {
     const reader = s.reader();
-    var question: engine.characteristics.Question = .{ .evade_granted = .{
+    var question: engine.questions.Question = .{ .evade_granted = .{
         .defender = defender,
         .attacker = attacker,
         .attack_kind = .ranged,
     } };
-    engine.characteristics.ask(&reader, defender, &question);
+    engine.asking.ask(&reader, defender, &question);
     return question.evade_granted.granted;
 }
 
 fn evadeModifier(s: *GameScenario, defender: engine.UnitId, attacker: engine.UnitId) i16 {
     const reader = s.reader();
-    var question: engine.characteristics.Question = .{ .evade_roll = .{
+    var question: engine.questions.Question = .{ .evade_roll = .{
         .defender = defender,
         .attacker = attacker,
     } };
-    engine.characteristics.ask(&reader, defender, &question);
+    engine.asking.ask(&reader, defender, &question);
     return question.evade_roll.tally.modifier;
 }
 

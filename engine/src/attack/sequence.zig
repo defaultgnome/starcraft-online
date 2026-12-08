@@ -11,6 +11,8 @@ const assert = std.debug.assert;
 const data = @import("data");
 const abilities = @import("../abilities.zig");
 const characteristics = @import("../rules/characteristics.zig");
+const questions = @import("../rules/question.zig");
+const tallies = @import("../rules/tally.zig");
 const content = @import("../content.zig");
 const dice = @import("../dice.zig");
 const effect = @import("../effect.zig");
@@ -71,7 +73,7 @@ pub const AttackSpec = struct {
     /// Keywords the weapon holds for this attack from the start (R-099).
     keywords: []const effect.WeaponKeyword = &.{},
     /// Weapon BUFFs and DEBUFFs it holds the same way.
-    changes: []const characteristics.OnceChange = &.{},
+    changes: []const questions.OnceChange = &.{},
     /// The attacker's Effects before the Batch spent any, for a redirect to ask again what the
     /// weapon gains; null reads the Effects it has.
     effects_before: ?[]const effect.Effect = null,
@@ -196,7 +198,7 @@ pub fn start(exec: *Exec, spec: AttackSpec) Exec.Error!void {
     }
     kept.pools_for = split;
     kept.keywords = try exec.arena.dupe(effect.WeaponKeyword, spec.keywords);
-    kept.changes = try exec.arena.dupe(characteristics.OnceChange, spec.changes);
+    kept.changes = try exec.arena.dupe(questions.OnceChange, spec.changes);
     if (spec.effects_before) |held| {
         kept.effects_before = try exec.arena.dupe(effect.Effect, held);
     }
@@ -308,7 +310,7 @@ pub fn redirectAim(
         spent.kept.keywords,
         waiting.keywords_added[spec.keywords.len..],
     });
-    const held: characteristics.Kept = .{ .keywords = keywords_now, .changes = spent.kept.changes };
+    const held: questions.Kept = .{ .keywords = keywords_now, .changes = spent.kept.changes };
     // R-117
     var moved = spec;
     moved.target = unit;
@@ -579,7 +581,7 @@ fn rollHits(
     });
     passed += try rollPassing(exec, long, player, .{
         .purpose = .long_range_hit,
-        .target_number = characteristics.clampTargetNumber(stats.hit_unclamped + 1),
+        .target_number = tallies.clampTargetNumber(stats.hit_unclamped + 1),
     });
     return .{ .rolled = normal + long, .hit = passed };
 }
@@ -897,7 +899,7 @@ fn carriedStats(
     attacker: ids.UnitId,
     slot: *const loadout.WeaponSlot,
     target: ids.UnitId,
-    changes: []const characteristics.OnceChange,
+    changes: []const questions.OnceChange,
 ) Exec.Error!characteristics.WeaponStats {
     return characteristics.weaponCarrying(lookup, reader, attacker, slot, target, changes);
 }
@@ -909,7 +911,7 @@ fn withKeywords(
 ) Exec.Error!characteristics.WeaponStats {
     if (added.len == 0) return stats;
     // Only the keyword list is used, to merge them by rules 2.6.1.
-    var merged: characteristics.WeaponQuestion = .{ .attacker = 0, .target = null, .name = "" };
+    var merged: questions.WeaponQuestion = .{ .attacker = 0, .target = null, .name = "" };
     for (stats.keywords) |keyword| merged.addKeyword(keyword);
     for (added) |keyword| merged.addKeyword(keyword);
     var changed = stats;
@@ -1020,7 +1022,7 @@ fn damagePerDie(pool: AttackResolution.Pool) u8 {
     return per_die;
 }
 
-fn kindOf(spec: *const AttackSpec) characteristics.AttackKind {
+fn kindOf(spec: *const AttackSpec) questions.AttackKind {
     if (spec.hits) |hits| return if (hits.saves) .hits else .ability;
     if (spec.impact != null) return .impact;
     return if (spec.phase == .assault) .ranged else .close_combat;
@@ -1055,7 +1057,7 @@ fn targetKeywordsOf(
     reader: *const Reader,
     spec: *const AttackSpec,
     target: ids.UnitId,
-) characteristics.TargetKeywords {
+) questions.TargetKeywords {
     return characteristics.targetKeywords(reader, .{
         .defender = target,
         .attacker = spec.attacker,
