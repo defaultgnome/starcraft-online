@@ -20,6 +20,8 @@ export function PlayControls(props: {
   seat: number | null;
   /** The board's selected Unit. */
   selected: number | null;
+  /** What happened last. */
+  news?: string | null;
 }) {
   usePlayKeys(props.play);
   return (
@@ -66,6 +68,9 @@ export function PlayControls(props: {
                 </Show>
               </Show>
             </Show>
+            <p role="status" class="td text-xs empty:hidden">
+              {props.news}
+            </p>
             <div role="status" class="tl text-xs empty:hidden">
               <For each={props.play.preview().lines}>{(line) => <p>{line}</p>}</For>
             </div>

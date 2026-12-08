@@ -15,6 +15,7 @@ import type {
 import { fitViewport, pan, toWorld, type Viewport, zoomAt } from "../../maps/page/viewport";
 import { tools } from "../tools";
 import { deployedUnits, selectableUnits } from "./battlefield";
+import type { Glide } from "./glide";
 import {
   type MovePreview,
   measureOf,
@@ -54,6 +55,8 @@ export interface BoardOptions {
   draggable?: (unit: Unit) => boolean;
   /** Space tapped on the board; held, it pans. */
   onSpaceTap?: () => void;
+  /** The slide from the view before, drawn while it runs. */
+  glide?: () => Glide | null;
 }
 
 /** A Deploy being picked: where it may come over, and the spot it goes to. */
@@ -101,6 +104,7 @@ export function createBoard(options: BoardOptions) {
     sight: queries.sight(),
     ruler: ruler.reading(),
     dragging: input.dragging(),
+    glide: options.glide?.() ?? null,
   }));
   return {
     ...picks,

@@ -26,6 +26,8 @@ export interface GameScreenProps {
   players: [PlayerInfo, PlayerInfo];
   /** The board canvas. */
   board?: JSX.Element;
+  /** Over the board: the dice tray. */
+  overlay?: JSX.Element;
   /** The viewer's seat, `null` for a spectator. Default: seat 0. */
   you?: number | null;
   /** A line under the match bar: the result, the play-on offer. */
@@ -96,7 +98,7 @@ export function GameScreen(props: GameScreenProps) {
       <div class="flex min-h-0 flex-1 gap-4">
         {panel(0)}
         <div class="flex min-w-0 flex-1 flex-col gap-3">
-          <BoardSlot>{props.board}</BoardSlot>
+          <BoardSlot overlay={props.overlay}>{props.board}</BoardSlot>
           {props.controls}
           <div class="hidden flex-none justify-between gap-4 md:flex">
             {swapButton(0)}
