@@ -40,7 +40,7 @@ pub fn validTargets(
     _ = try scratch.boardOf(view);
     const attacker = try scene.deployedUnit(view, unit);
     const reader: Reader = .{ .view = view, .arena = arena, .scratch = &scratch };
-    if (weapon >= targeting.loadoutOf(&reader, attacker.id).count) return error.UnknownWeapon;
+    if (weapon >= reader.loadout(attacker.id).count) return error.UnknownWeapon;
     const found = try targeting.validTargets(&reader, unit, weapon);
     try scratch.check();
     return found;

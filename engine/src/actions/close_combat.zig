@@ -58,7 +58,7 @@ pub fn attack(exec: *Exec, command: Command.Attack) Exec.Error!?Rejection {
     if (!unit.onBattlefield()) return .unit_in_reserves;
     const engaged = try engagedEnemies(exec, command.unit);
     if (engaged.len == 0) return .unit_not_engaged;
-    const carried = loadoutOf(exec, command.unit);
+    const carried = exec.reader().loadout(command.unit);
     const sieged = unit.statuses.siege_mode;
     // A Unit with nothing to strike with still Activates: it only may Close Ranks.
     if (canStrike(&carried, sieged)) {
@@ -88,9 +88,9 @@ pub fn @"resume"(exec: *Exec, resolution: *CloseCombatResolution) Exec.Error!voi
     // Part 11: a Unit still BURROWED does not attack.
     if (reader.hasStatus(resolution.unit, .burrowed)) return;
     const sieged = reader.unit(resolution.unit).statuses.siege_mode;
-    if (!canStrike(&loadoutOf(exec, resolution.unit), sieged)) return;
+    if (!canStrike(&exec.reader().loadout(resolution.unit), sieged)) return;
     const batches = resolution.batches orelse try declareAttackers(exec, resolution);
-    const carried = loadoutOf(exec, resolution.unit);
+    const carried = exec.reader().loadout(resolution.unit);
     for (batches, 1..) |batch, next| {
         // A weapon lost with its Specialist makes no Batch.
         const slot = carried.slotNamed(batch.weapon) orelse continue;
@@ -122,7 +122,7 @@ fn canStrike(carried: *const loadout.Loadout, sieged: bool) bool {
 /// The first weapon the rules accept for an attack now, else 0 (a Unit that cannot strike
 /// attacks only to Close Ranks, and the weapon index is ignored).
 pub fn firstUsableWeapon(exec: *Exec, id: ids.UnitId) u8 {
-    const carried = loadoutOf(exec, id);
+    const carried = exec.reader().loadout(id);
     const sieged = exec.view().findUnit(id).?.statuses.siege_mode;
     for (0..carried.count) |index| {
         if (weaponProblem(&carried, @intCast(index), sieged) == null) return @intCast(index);
@@ -144,7 +144,7 @@ fn nameOf(carried: *const loadout.Loadout, slot: u8) []const u8 {
 fn declare(exec: *Exec, unit: ids.UnitId, weapon: u8, pools: []const Split) Exec.Error!void {
     assert(pools.len > 0);
     assert(pools.len <= sequence.pool_count_max);
-    const carried = loadoutOf(exec, unit);
+    const carried = exec.reader().loadout(unit);
     assert(weapon < carried.count);
     const name = carried.weapons[weapon].weapon.name;
     const targets = try exec.arena.alloc(ids.UnitId, pools.len);
@@ -213,7 +213,7 @@ fn declareAttackers(
     const board = exec.reader().loadBoard();
     const engaged = try engagedEnemies(exec, resolution.unit);
     const order = try preference(exec, resolution, engaged);
-    const carried = loadoutOf(exec, resolution.unit);
+    const carried = exec.reader().loadout(resolution.unit);
     const sieged = exec.reader().unit(resolution.unit).statuses.siege_mode;
     // A chosen weapon lost with its Specialist: each Model falls back on its first.
     const chosen = chosenSlot(&carried, resolution.weapon, sieged);
@@ -566,12 +566,6 @@ fn engagedEnemies(exec: *Exec, unit: ids.UnitId) Exec.Error![]const ids.UnitId {
     return kept;
 }
 
-fn loadoutOf(exec: *Exec, id: ids.UnitId) loadout.Loadout {
-    const reader = exec.reader();
-    const unit = reader.unit(id);
-    return loadout.loadout(reader.profile(id), unit.upgrades, unit.modelCount());
-}
-
 fn contains(list: []const ids.UnitId, unit: ids.UnitId) bool {
     return std.mem.findScalar(ids.UnitId, list, unit) != null;
 }
@@ -719,7 +713,7 @@ test "an attack INSTANT against one target still offers the other its Reaction" 
         .unit = 1,
         .effect = .{ .source = .stimpack, .kind = .{ .ability_defined = .{ 0, 0 } } },
     } });
-    const carried = loadoutOf(&exec, 1);
+    const carried = exec.reader().loadout(1);
     try offerDeclared(instantAgainstTwo, &exec, .{
         .attacker = 1,
         .weapon = carried.weapons[1].weapon.name,

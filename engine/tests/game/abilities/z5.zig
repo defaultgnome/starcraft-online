@@ -287,7 +287,7 @@ fn tough(s: *GameScenario, defender: engine.UnitId, attacker: engine.UnitId) u8 
 
 fn hasCritical(s: *GameScenario, attacker: engine.UnitId, target: engine.UnitId) !bool {
     const reader = s.reader();
-    const carried = engine.targeting.loadoutOf(&reader, attacker);
+    const carried = reader.loadout(attacker);
     const stats = try engine.characteristics.weapon(&reader, attacker, &carried.slots()[0], target);
     for (stats.keywords) |keyword| {
         if (keyword == .critical_hit) return keyword.critical_hit == 1;

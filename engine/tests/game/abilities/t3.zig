@@ -116,7 +116,7 @@ fn criticalHit(
     target: engine.UnitId,
 ) !u8 {
     const reader = s.reader();
-    const carried = targeting.loadoutOf(&reader, attacker);
+    const carried = reader.loadout(attacker);
     const slot = &carried.weapons[carried.slotNamed(name).?];
     const stats = try characteristics.weapon(&reader, attacker, slot, target);
     for (stats.keywords) |held| {

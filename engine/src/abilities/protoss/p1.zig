@@ -272,7 +272,7 @@ fn attackOf(holder: abilities.Holder, question: *Question) ?Attack {
 }
 
 fn hasWeapon(reader: *const Reader, id: ids.UnitId, name: []const u8, phase: WeaponPhase) bool {
-    const carried = targeting.loadoutOf(reader, id);
+    const carried = reader.loadout(id);
     for (carried.slots()) |slot| {
         if (slot.weapon.phase == phase and std.mem.eql(u8, slot.weapon.name, name)) return true;
     }

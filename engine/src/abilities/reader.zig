@@ -10,6 +10,7 @@ const effect = @import("../effect.zig");
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const rules_version = @import("../rules_version.zig");
+const loadout_file = @import("../rules/loadout.zig");
 const supply = @import("../rules/supply.zig");
 const unit_file = @import("../unit.zig");
 const Event = @import("../event.zig").Event;
@@ -48,6 +49,11 @@ pub const Reader = struct {
 
     pub fn profile(reader: *const Reader, id: ids.UnitId) *const data.UnitProfile {
         return content.unitProfile(reader.view.rules_version, reader.unit(id).profile);
+    }
+
+    /// What the Unit carries now (rules 9.1.7).
+    pub fn loadout(reader: *const Reader, id: ids.UnitId) loadout_file.Loadout {
+        return loadout_file.ofUnit(reader.view.rules_version, reader.unit(id));
     }
 
     pub fn owner(reader: *const Reader, id: ids.UnitId) ids.PlayerId {

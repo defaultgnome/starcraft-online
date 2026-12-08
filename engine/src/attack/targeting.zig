@@ -126,7 +126,7 @@ pub fn aimAs(
     spotter: ?Event.ModelRef,
     kept: characteristics.Kept,
 ) Allocator.Error!Result {
-    const carried = loadoutOf(reader, attacker);
+    const carried = reader.loadout(attacker);
     if (weapon >= carried.count) return .{ .refused = .not_eligible_now };
     const slot = &carried.weapons[weapon];
     if (weaponRefusal(reader, attacker, slot)) |why| return .{ .refused = why };
@@ -204,7 +204,7 @@ fn validTargetsOf(
     weapon: u8,
 ) Allocator.Error![]const TargetOption {
     const view = reader.view;
-    const carried = loadoutOf(reader, unit);
+    const carried = reader.loadout(unit);
     if (weapon >= carried.count) return &.{};
     if (isTemplate(&carried.weapons[weapon])) return &.{};
     var found: std.ArrayList(TargetOption) = .empty;
@@ -272,7 +272,7 @@ fn spotterFor(
     weapon: u8,
     target: ids.UnitId,
 ) Allocator.Error!?Event.ModelRef {
-    const slot = &loadoutOf(reader, attacker).weapons[weapon];
+    const slot = &reader.loadout(attacker).weapons[weapon];
     const origin = originOf(lookup, reader, attacker, slot);
     for (origin.spotters()) |allowed| {
         const spotting = reader.view.findUnit(allowed.unit) orelse continue;
@@ -288,12 +288,6 @@ fn spotterFor(
 pub fn isTemplate(slot: *const loadout.WeaponSlot) bool {
     return slot.weapon.range == .flamer_template or
         slot.weapon.rate_of_attack == .blast_template_plus;
-}
-
-pub fn loadoutOf(reader: *const Reader, id: ids.UnitId) loadout.Loadout {
-    const unit = reader.unit(id);
-    const model_count: u8 = @intCast(@min(unit.models.len, std.math.maxInt(u8)));
-    return loadout.loadout(reader.profile(id), unit.upgrades, model_count);
 }
 
 const WeaponRange = struct {

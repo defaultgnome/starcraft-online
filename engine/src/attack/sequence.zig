@@ -300,7 +300,7 @@ pub fn redirectAim(
     if (spec.phase != .assault) return .{ .refused = .target_illegal };
     const attacker = spec.attacker.?;
     const reader = exec.readerOf(try unfiredView(exec, spec));
-    const carried = targeting.loadoutOf(&reader, attacker);
+    const carried = reader.loadout(attacker);
     const slot = carried.slotNamed(spec.weapon) orelse return .{ .refused = .not_eligible_now };
     const named = &carried.weapons[slot];
     const spent = try first_weapon.of(lookup, &reader, attacker, named, &.{unit});
@@ -1074,10 +1074,7 @@ fn targetKeywordsOf(
 
 /// Null when the attacker no longer has the weapon.
 fn slotOf(reader: *const Reader, spec: AttackSpec) ?loadout.WeaponSlot {
-    const unit = reader.unit(spec.attacker.?);
-    const model_count: u8 = @intCast(@min(unit.models.len, std.math.maxInt(u8)));
-    const profile = reader.profile(spec.attacker.?);
-    const carried = loadout.loadout(profile, unit.upgrades, model_count);
+    const carried = reader.loadout(spec.attacker.?);
     const index = carried.slotNamed(spec.weapon) orelse return null;
     return carried.weapons[index];
 }

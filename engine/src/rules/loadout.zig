@@ -7,6 +7,8 @@ const content = @import("../content.zig");
 const effect = @import("../effect.zig");
 const limits = @import("../geometry.zig").limits;
 const lists = @import("../lists.zig");
+const RulesVersion = @import("../rules_version.zig").RulesVersion;
+const Unit = @import("../unit.zig").Unit;
 
 /// Hard limit: weapon slots of one Unit; a card with all its upgrades needs fewer.
 pub const weapon_slot_count_max = 8;
@@ -64,6 +66,13 @@ pub fn prints(profile: *const data.UnitProfile, name: []const u8) bool {
         }
     }
     return false;
+}
+
+/// What the Unit carries now. A Unit in Reserves retains its equipment (rules 8.5.5), so the
+/// count is the Models it has or would deploy with. This is the one place a Unit's loadout is
+/// derived; `loadout` is the list-time primitive.
+pub fn ofUnit(version: RulesVersion, unit: *const Unit) Loadout {
+    return loadout(content.unitProfile(version, unit.profile), unit.upgrades, unit.modelCount());
 }
 
 /// `upgrades` in list order; one the card does not list, or named twice, counts for nothing.
@@ -248,6 +257,25 @@ test "R-045 the Model carrying each Specialist upgrade is known" {
     try std.testing.expectEqual(.rocket_launcher, specialistOf(card(.marine), upgrades, 6, 4));
     try std.testing.expectEqual(null, specialistOf(card(.marine), upgrades, 6, 0));
     try std.testing.expectEqual(null, specialistOf(card(.marine), upgrades, 6, 6));
+}
+
+test "a Unit that never deployed carries the Specialist upgrades of its starting Models" {
+    var unit: Unit = .{
+        .id = 1,
+        .owner = 0,
+        .profile = .marine,
+        .deployed = false,
+        .models = &.{},
+        .upgrades = &.{.agg_12},
+        .model_count_starting = 6,
+    };
+    const waiting = ofUnit(.current, &unit);
+    const deployed = loadout(card(.marine), &.{.agg_12}, 6);
+    try std.testing.expectEqual(deployed.count, waiting.count);
+    for (waiting.slots(), deployed.slots()) |held, wanted| {
+        try std.testing.expectEqual(wanted.carriers, held.carriers);
+    }
+    try expectCarriers(waiting, "AGG-12", 0b100000);
 }
 
 test "an upgrade for every Model replaces the weapon on all of them" {

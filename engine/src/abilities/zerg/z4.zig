@@ -446,7 +446,7 @@ fn leapingStrikeResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
 }
 
 fn isRangedWeapon(reader: *const Reader, attacker: ids.UnitId, name: []const u8) bool {
-    const carried = targeting.loadoutOf(reader, attacker);
+    const carried = reader.loadout(attacker);
     const slot = carried.slotNamed(name) orelse return false;
     return carried.weapons[slot].weapon.phase == .assault;
 }

@@ -28,7 +28,7 @@ pub fn poolSupply(reader: *const Reader, id: ids.UnitId) u8 {
     const unit = reader.unit(id);
     const model_count = unit.modelCount();
     if (model_count == 0) return 0;
-    const carried = loadout.loadout(reader.profile(id), unit.upgrades, model_count);
+    const carried = reader.loadout(id);
     return carried.pool_supply orelse currentSupply(reader, id);
 }
 

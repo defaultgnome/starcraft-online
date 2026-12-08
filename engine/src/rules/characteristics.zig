@@ -588,9 +588,7 @@ pub fn evadeAgainst(reader: *const Reader, id: ids.UnitId, attack: Tally) ?u8 {
 }
 
 pub fn hitPoints(reader: *const Reader, id: ids.UnitId) u8 {
-    const unit = reader.unit(id);
-    const model_count: u8 = @intCast(@min(unit.models.len, std.math.maxInt(u8)));
-    const carried = loadout.loadout(reader.profile(id), unit.upgrades, model_count);
+    const carried = reader.loadout(id);
     return @max(1, tallyOf(reader, id, .hit_points).value(carried.hit_points));
 }
 

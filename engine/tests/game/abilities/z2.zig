@@ -72,7 +72,7 @@ fn statsOf(
     target: engine.UnitId,
 ) !WeaponStats {
     const reader = s.reader();
-    const carried = engine.targeting.loadoutOf(&reader, attacker);
+    const carried = reader.loadout(attacker);
     for (carried.slots()) |*slot| {
         if (!std.mem.eql(u8, @tagName(slot.weapon.phase), @tagName(phase))) continue;
         return engine.characteristics.weapon(&reader, attacker, slot, target);

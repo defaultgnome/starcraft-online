@@ -35,8 +35,7 @@ pub fn available(
     target: ids.UnitId,
 ) Allocator.Error![]const Grant {
     const unit = reader.unit(attacker);
-    const model_count: u8 = @intCast(@min(unit.models.len, std.math.maxInt(u8)));
-    const carried = loadout.loadout(reader.profile(attacker), unit.upgrades, model_count);
+    const carried = reader.loadout(attacker);
     if (weapon >= carried.count or reader.view.findUnit(target) == null) return &.{};
     const slot = &carried.weapons[weapon];
     const name = slot.weapon.name;

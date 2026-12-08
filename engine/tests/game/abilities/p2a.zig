@@ -86,7 +86,7 @@ const Shot = struct {
         var faces: [32]engine.Event.DieFace = @splat(1);
         const unit = shot.s.state.public.findUnit(shot.attacker).?;
         const reader = shot.s.reader();
-        const carried = engine.targeting.loadoutOf(&reader, shot.attacker);
+        const carried = reader.loadout(shot.attacker);
         const rate = carried.weapons[weapon].weapon.rate_of_attack.dice;
         const hits = rate * unit.models.len;
         @memset(faces[0..hits], 6);
