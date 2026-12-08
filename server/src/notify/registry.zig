@@ -89,10 +89,9 @@ pub fn Registry(comptime Socket: type, comptime capacity: u32, comptime per_user
 
         /// False when `socket` has sent more than `messages_per_window_max` in the current
         /// window (or is unknown): the caller closes it.
-        pub fn admit(self: *Self, socket: Socket) bool {
+        pub fn admit(self: *Self, socket: Socket, now_ms: i64) bool {
             self.lock();
             defer self.unlock();
-            const now_ms = std.Io.Clock.awake.now(self.io).toMilliseconds();
             for (&self.entries) |*maybe| {
                 const entry = if (maybe.*) |*entry| entry else continue;
                 if (!entry.socket.eql(socket)) continue;
@@ -328,11 +327,10 @@ test "a socket past its message rate is refused until the window passes" {
     var records: [2]FakeSocket.Record = @splat(.{});
     _ = try registry.add(.{ .record = &records[0] }, 1, one, &presence);
     const socket: FakeSocket = .{ .record = &records[0] };
-    for (0..messages_per_window_max) |_| try std.testing.expect(registry.admit(socket));
-    try std.testing.expect(!registry.admit(socket));
-    try std.testing.expect(!registry.admit(.{ .record = &records[1] }));
-    registry.entries[0].?.window_start_ms -= message_window_ms;
-    try std.testing.expect(registry.admit(socket));
+    for (0..messages_per_window_max) |_| try std.testing.expect(registry.admit(socket, 5000));
+    try std.testing.expect(!registry.admit(socket, 5999));
+    try std.testing.expect(!registry.admit(.{ .record = &records[1] }, 5000));
+    try std.testing.expect(registry.admit(socket, 5000 + message_window_ms));
     try std.testing.expect(registry.isOnline(1));
     try std.testing.expect(!registry.isOnline(2));
 }

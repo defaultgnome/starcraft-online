@@ -51,8 +51,11 @@ fn sessionLive(app: *App, session: *const sessions.Hash) bool {
 }
 
 pub fn received(app: *App, socket: http.Socket, text: []const u8) void {
-    if (!app.sockets.admit(socket)) {
-        if (!rate_logged.swap(true, .monotonic)) log.warn("socket too fast", .{});
+    const now_ms = std.Io.Clock.awake.now(app.io).toMilliseconds();
+    if (!app.sockets.admit(socket, now_ms)) {
+        if (!rate_logged.swap(true, .monotonic)) {
+            log.warn("socket past messages_per_window_max, closing it", .{});
+        }
         return socket.close();
     }
     var arena = std.heap.ArenaAllocator.init(app.gpa);

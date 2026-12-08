@@ -41,6 +41,8 @@ pub fn create(app: *App, ex: *Exchange) anyerror!void {
     const online = app.sockets.isOnline(user_id);
     const change = app.lobby.create(ex.arena, host, request, random, ex.now_s, online) catch |err|
         return refuse(ex, err);
+    // A socket may have opened since `online` was read: the seat starts away, so say so.
+    if (app.sockets.isOnline(user_id)) app.lobby.userBack(user_id);
     channel.publish(app, ex.arena, change);
     try ex.created(change.table.?);
 }
@@ -71,6 +73,7 @@ pub fn join(app: *App, ex: *Exchange) anyerror!void {
     const code = request.invite_code;
     const change = app.lobby.join(ex.arena, table_id, user, code, ex.now_s, online) catch |err|
         return refuse(ex, err);
+    if (app.sockets.isOnline(user_id)) app.lobby.userBack(user_id);
     try answer(app, ex, change);
 }
 
