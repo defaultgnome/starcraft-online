@@ -14,6 +14,7 @@ import {
   pointerUp,
   previewResult,
   previewState,
+  pruneSelection,
   removeLastVertex,
   type Step,
   type Tool,
@@ -34,7 +35,15 @@ function input(x: number, y: number, extra: Partial<PointerInput> = {}): Pointer
 }
 
 function context(tool: Tool, state: EditorState, selection: number[] = []): Context {
-  return { state, selection, tool, grid: 50, props: piece_props_default, units_per_px: 10 };
+  return {
+    state,
+    selection,
+    tool,
+    grid: 50,
+    props: piece_props_default,
+    units_per_px: 10,
+    access_selected: null,
+  };
 }
 
 /** Plays a drag and returns the last step. */
@@ -69,14 +78,18 @@ describe("polygon tool", () => {
     expect(step.gesture).toEqual(idle);
   });
 
-  it("closes by clicking the first vertex", () => {
+  it("closes by clicking the first vertex, on release and not on press", () => {
     const gesture = clickPolygon(ctx, [
       [1000, 1000],
       [2000, 1000],
       [2000, 2000],
     ]);
-    const step = pointerDown(ctx, gesture, input(1020, 1010));
-    expect(step.commit?.pieces).toHaveLength(1);
+    const down = pointerDown(ctx, gesture, input(1020, 1010));
+    expect(down.commit).toBeUndefined();
+    expect(down.gesture).toEqual(gesture);
+    const up = pointerUp(ctx, down.gesture, input(1020, 1010));
+    expect(up.commit?.pieces).toHaveLength(1);
+    expect(up.selection).toEqual([0]);
   });
 
   it("an L makes two pieces in one group", () => {
@@ -176,6 +189,29 @@ describe("select tool", () => {
     expect(off.gesture).toEqual(idle);
     const on = pointerDown(context("select", grouped, [0]), idle, input(750, 250, { shift: true }));
     expect(on.selection).toEqual([0, 1]);
+  });
+
+  it("releasing without a drag narrows a multi-selection to the pressed piece", () => {
+    const two = stateWith([piece(0, rect(0, 0, 500, 500)), piece(1, rect(1000, 0, 1500, 500))]);
+    const ctx = context("select", two, [0, 1]);
+    const down = pointerDown(ctx, idle, input(250, 250));
+    expect(down.selection).toEqual([0, 1]);
+    const up = pointerUp(ctx, down.gesture, input(250, 250));
+    expect(up.selection).toEqual([0]);
+    expect(up.commit).toBeUndefined();
+    // A real drag keeps the whole selection.
+    const moved = pointerMove(ctx, down.gesture, input(450, 250));
+    expect(pointerUp(ctx, moved.gesture, input(450, 250)).selection).toBeUndefined();
+  });
+
+  it("Shift-click on empty space keeps the selection", () => {
+    const step = pointerDown(
+      context("select", state, [0]),
+      idle,
+      input(4500, 3000, { shift: true }),
+    );
+    expect(step.selection).toBeUndefined();
+    expect(step.gesture).toEqual(idle);
   });
 
   it("a click without movement commits nothing", () => {
@@ -282,6 +318,18 @@ describe("access tool", () => {
       expect(accessPointEdge(step.commit?.pieces[1]?.footprint ?? [], added)).not.toBeNull();
   });
 
+  it("a click on an existing access point selects it", () => {
+    const step = pointerDown(context("access", state, [1]), idle, input(600, 1050));
+    expect(step.access_selected).toEqual({ id: 1, index: 0 });
+    expect(step.gesture).toEqual(idle);
+    expect(step.refused).toBeUndefined();
+  });
+
+  it("a press elsewhere clears the selected access point", () => {
+    const step = pointerDown(context("access", state, [1]), idle, input(1200, 1000));
+    expect(step.access_selected).toBeNull();
+  });
+
   it("refuses a wall and a missing selection", () => {
     expect(
       pointerDown(context("access", state, [0]), idle, input(2400, 1800)).refused,
@@ -324,6 +372,12 @@ describe("actionForKey", () => {
     expect(press("z", { ctrl: true, in_input: true })).toBeNull();
     expect(press("q")).toBeNull();
     expect(press("r", { ctrl: true })).toBeNull();
+  });
+});
+
+describe("pruneSelection", () => {
+  it("drops ids that name no piece", () => {
+    expect(pruneSelection(seedState(), [0, 7, 2])).toEqual([0, 2]);
   });
 });
 

@@ -1,4 +1,5 @@
 // Dev-only map builder (`/dev/maps`): draws battlefield terrain and saves `data/maps/*.zon`.
+import { useBeforeLeave } from "@solidjs/router";
 import { onSettled } from "solid-js";
 import { ConflictDialog, SaveAsDialog } from "../maps/page/FileDialogs";
 import { createFileState } from "../maps/page/file-state";
@@ -16,6 +17,12 @@ export default function DevMaps() {
   useTitle("Map builder");
   const page = createEditorPage();
   const files = createFileState(page);
+  // In-app navigation: hold it while edits are unsaved and ask first.
+  useBeforeLeave((event) => {
+    if (event.defaultPrevented || !files.dirty()) return;
+    event.preventDefault();
+    if (files.confirmDiscard()) event.retry(true);
+  });
 
   onSettled(() => {
     const onKey = (event: KeyboardEvent) => page.onKey(event, files.save);
@@ -49,6 +56,7 @@ export default function DevMaps() {
             onView={page.setView}
             onPointer={page.pointer}
             onDoubleClick={page.closeOutline}
+            onCancel={page.abortDrag}
             onResize={page.resize}
             overlays={page.overlays}
             redraw_token={page.redraw_token}

@@ -3,7 +3,7 @@
 import { constrainAccessPoint } from "../editor/access";
 import { at } from "../editor/assert";
 import { boundingBox, clampToRect, snapToGrid, type Loose } from "../editor/geometry";
-import { edgeAt, nearestVertex, pieceAt, vertexAt } from "../editor/hit";
+import { accessPointAt, edgeAt, nearestVertex, pieceAt, vertexAt } from "../editor/hit";
 import {
   addAccessPoint,
   addPolygon,
@@ -23,11 +23,17 @@ export type Gesture =
   | { kind: "idle" }
   | { kind: "polygon"; points: Point[]; hover: Point | null }
   | { kind: "rectangle"; from: Point; to: Point }
-  | { kind: "move"; ids: PieceId[]; from: Loose; delta: Point }
+  | { kind: "move"; ids: PieceId[]; from: Loose; delta: Point; narrow: PieceId[] | null }
   | { kind: "vertex"; id: PieceId; index: number; to: Point }
   | { kind: "rotate"; ids: PieceId[]; center: Point; start_deg: number; degrees: number }
   | { kind: "access"; id: PieceId; edge: number; from: Loose; to: Loose }
   | { kind: "pan"; last_x: number; last_y: number };
+
+/** One access point of one piece, picked on the canvas for Delete. */
+export interface AccessRef {
+  id: PieceId;
+  index: number;
+}
 
 export interface Context {
   state: EditorState;
@@ -38,6 +44,7 @@ export interface Context {
   props: PieceProps;
   /** World units per CSS pixel: converts the pixel hit radii. */
   units_per_px: number;
+  access_selected: AccessRef | null;
 }
 
 export interface PointerInput {
@@ -53,6 +60,7 @@ export interface Step {
   gesture: Gesture;
   commit?: EditorState;
   selection?: PieceId[];
+  access_selected?: AccessRef | null;
   /** One human sentence for a toast. */
   refused?: string;
   /** Screen pixels the view moved by during a pan. */
@@ -126,7 +134,7 @@ export function pointerUp(ctx: Context, g: Gesture, input: PointerInput): Step {
     case "access":
       return finishAccess(ctx, g);
     case "polygon":
-      return { gesture: g };
+      return onFirstVertex(ctx, g, input.world) ? closePolygon(ctx, g) : { gesture: g };
     case "pan":
     case "idle":
       return { gesture: idle };
@@ -173,6 +181,11 @@ export function previewResult(ctx: Context, g: Gesture): OpResult | null {
 export function previewState(ctx: Context, g: Gesture): EditorState {
   const result = previewResult(ctx, g);
   return result?.ok ? result.state : ctx.state;
+}
+
+/** `ids` that still name a piece of `state`. */
+export function pruneSelection(state: EditorState, ids: readonly PieceId[]): PieceId[] {
+  return ids.filter((id) => state.pieces.some((piece) => piece.id === id));
 }
 
 export type KeyAction =
@@ -234,11 +247,19 @@ function selectDown(ctx: Context, input: PointerInput): Step {
     return { gesture: { kind: "vertex", id, index, to: { x: corner.x, y: corner.y } } };
   }
   const hit = pieceAt(ctx.state, input.world);
-  if (hit === null) return { gesture: idle, selection: [] };
+  if (hit === null) return input.shift ? { gesture: idle } : { gesture: idle, selection: [] };
   const members = input.alt ? [hit] : groupMembers(ctx.state, hit);
   const selection = nextSelection(ctx.selection, hit, members, input);
+  // Pressing inside a bigger selection keeps it for a drag; a plain click then narrows it.
+  const narrows = !input.shift && !input.alt && ctx.selection.includes(hit);
   const gesture: Gesture = selection.includes(hit)
-    ? { kind: "move", ids: selection, from: input.world, delta: { x: 0, y: 0 } }
+    ? {
+        kind: "move",
+        ids: selection,
+        from: input.world,
+        delta: { x: 0, y: 0 },
+        narrow: narrows ? [...members] : null,
+      }
     : idle;
   return { gesture, selection };
 }
@@ -259,6 +280,9 @@ function nextSelection(
 }
 
 function finishPreview(ctx: Context, g: Gesture): Step {
+  if (g.kind === "move" && g.delta.x === 0 && g.delta.y === 0 && g.narrow !== null) {
+    return { gesture: idle, selection: g.narrow };
+  }
   const result = previewResult(ctx, g);
   if (result === null) return { gesture: idle };
   if (!result.ok) return { gesture: idle, refused: result.reason };
@@ -270,18 +294,20 @@ function finishPreview(ctx: Context, g: Gesture): Step {
 function polygonDown(ctx: Context, g: Gesture, input: PointerInput): Step {
   const point = snap(ctx, input.world, []);
   const points = g.kind === "polygon" ? g.points : [];
-  const first = points[0];
-  const radius = hit_radius_px * ctx.units_per_px;
-  const on_first =
-    first !== undefined &&
-    points.length >= 3 &&
-    Math.hypot(first.x - input.world.x, first.y - input.world.y) <= radius;
-  if (on_first) return closePolygon(ctx, g);
+  // Pressing the first corner adds nothing: the release closes the outline.
+  if (onFirstVertex(ctx, g, input.world)) return { gesture: g };
   const last = points.at(-1);
   if (last !== undefined && last.x === point.x && last.y === point.y) {
     return { gesture: { kind: "polygon", points, hover: point } };
   }
   return { gesture: { kind: "polygon", points: [...points, point], hover: point } };
+}
+
+/** Three or more corners drawn and `world` within reach of the first. */
+function onFirstVertex(ctx: Context, g: Gesture, world: Loose): boolean {
+  if (g.kind !== "polygon" || g.points.length < 3) return false;
+  const first = at(g.points, 0);
+  return Math.hypot(first.x - world.x, first.y - world.y) <= hit_radius_px * ctx.units_per_px;
 }
 
 function finishRectangle(
@@ -340,9 +366,16 @@ function accessDown(ctx: Context, input: PointerInput): Step {
     return { gesture: idle, refused: "Select one platform or ramp first" };
   }
   const radius = hit_radius_px * ctx.units_per_px;
+  const existing = accessPointAt(target, input.world, radius);
+  if (existing !== null) {
+    return { gesture: idle, access_selected: { id: target.id, index: existing } };
+  }
   const edge = edgeAt(target, input.world, radius);
-  if (edge === null) return { gesture: idle };
-  return { gesture: { kind: "access", id: target.id, edge, from: input.world, to: input.world } };
+  if (edge === null) return { gesture: idle, access_selected: null };
+  return {
+    gesture: { kind: "access", id: target.id, edge, from: input.world, to: input.world },
+    access_selected: null,
+  };
 }
 
 function finishAccess(ctx: Context, g: Extract<Gesture, { kind: "access" }>): Step {

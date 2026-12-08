@@ -10,7 +10,7 @@ import {
   startHistory,
   undo,
 } from "../editor/history";
-import { type OpResult, deletePieces, rotatePieces } from "../editor/ops";
+import { type OpResult, deletePieces, removeAccessPoint, rotatePieces } from "../editor/ops";
 import {
   emptyState,
   type EditorState,
@@ -22,6 +22,7 @@ import { validateState } from "../editor/validate";
 import { toast } from "../../ui/toast";
 import type { CanvasOverlay, Scene } from "./draw";
 import {
+  type AccessRef,
   actionForKey,
   cancelGesture,
   closePolygon,
@@ -33,6 +34,7 @@ import {
   pointerMove,
   pointerUp,
   previewResult,
+  pruneSelection,
   removeLastVertex,
   type Step,
   type Tool,
@@ -54,6 +56,16 @@ const tool_for_action: Partial<Record<KeyAction, Tool>> = {
   tool_access: "access",
 };
 
+const repeat_blocked = new Set<KeyAction>([
+  "delete",
+  "remove_last_vertex",
+  "rotate_cw",
+  "rotate_ccw",
+  "undo",
+  "redo",
+  "save",
+]);
+
 export type EditorPage = ReturnType<typeof createEditorPage>;
 
 export function createEditorPage() {
@@ -63,6 +75,7 @@ export function createEditorPage() {
   const [grid, setGrid] = createSignal(grid_default);
   const [props, setProps] = createSignal<PieceProps>(piece_props_default);
   const [gesture, setGesture] = createSignal<Gesture>({ kind: "idle" });
+  const [access_selected, setAccessSelected] = createSignal<AccessRef | null>(null);
   const [view, setView] = createSignal<Viewport>({ scale: 0.1, offset_x: 0, offset_y: 0 });
   const [canvas_size, setCanvasSize] = createSignal({ width: 0, height: 0 });
   const [overlays, setOverlays] = createSignal<readonly CanvasOverlay[]>([]);
@@ -74,7 +87,9 @@ export function createEditorPage() {
   const problems = createMemo(() => validateState(present()));
   const context = (): Context => ({
     state: present(),
-    selection: selection(),
+    // A stale id would trip the reducer's piece lookups, so only live ids go in.
+    selection: pruneSelection(present(), selection()),
+    access_selected: access_selected(),
     tool: tool(),
     grid: grid(),
     props: props(),
@@ -84,7 +99,8 @@ export function createEditorPage() {
     const result = previewResult(context(), gesture());
     return {
       state: result?.ok ? result.state : present(),
-      selection: selection(),
+      selection: pruneSelection(present(), selection()),
+      access_selected: access_selected(),
       gesture: gesture(),
       problems: problems(),
       refused: result !== null && !result.ok,
@@ -103,6 +119,7 @@ export function createEditorPage() {
   const load = (state: EditorState) => {
     setEdits(startHistory(state));
     setSelection([]);
+    setAccessSelected(null);
     setGesture({ kind: "idle" });
     fit_pending = true;
     flush();
@@ -119,7 +136,11 @@ export function createEditorPage() {
     setGesture(step.gesture);
     if (step.commit !== undefined)
       setEdits((history) => commit(history, step.commit as EditorState));
-    if (step.selection !== undefined) setSelection(step.selection);
+    if (step.selection !== undefined) {
+      setSelection(step.selection);
+      setAccessSelected(null);
+    }
+    if (step.access_selected !== undefined) setAccessSelected(step.access_selected);
     if (step.refused !== undefined) toast(step.refused, "error");
     if (step.pan !== undefined) setView((v) => pan(v, step.pan?.dx ?? 0, step.pan?.dy ?? 0));
     flush();
@@ -147,6 +168,12 @@ export function createEditorPage() {
   };
 
   const deleteSelection = () => {
+    const access = access_selected();
+    if (access !== null) {
+      setAccessSelected(null);
+      applyOp(removeAccessPoint(present(), access.id, access.index));
+      return;
+    }
     const ids = selection();
     if (ids.length === 0) return;
     if (applyOp(deletePieces(present(), ids))) setSelection([]);
@@ -154,19 +181,25 @@ export function createEditorPage() {
   const rotateSelection = (quarters: number) => {
     applyOp(rotatePieces(present(), selection(), { quarters }, grid()));
   };
-  const undoEdit = () => {
-    setEdits(undo);
-    setSelection((ids) => ids.filter((id) => present().pieces.some((piece) => piece.id === id)));
+  /** Undo or redo. The new present is computed here: a signal read still shows the old one. */
+  const travel = (step: (history: History) => History) => {
+    const next = step(edits());
+    setEdits(next);
+    setSelection((ids) => pruneSelection(next.present, ids));
+    setAccessSelected(null);
     setGesture({ kind: "idle" });
     flush();
   };
-  const redoEdit = () => {
-    setEdits(redo);
-    setGesture({ kind: "idle" });
-    flush();
+  const undoEdit = () => travel(undo);
+  const redoEdit = () => travel(redo);
+  /** The pointer was lost mid-drag (cancel, capture taken away): drop the drag, keep a polygon. */
+  const abortDrag = () => {
+    const g = gesture();
+    if (g.kind !== "idle" && g.kind !== "polygon") applyStep(cancelGesture(g));
   };
   const selectTool = (next: Tool) => {
     setTool(next);
+    setAccessSelected(null);
     setGesture({ kind: "idle" });
     flush();
   };
@@ -201,19 +234,26 @@ export function createEditorPage() {
   };
 
   const onKey = (event: KeyboardEvent, save: () => void) => {
+    // Dialogs own the keyboard while open; Alt and Meta chords belong to the browser and the OS.
+    if (document.querySelector("dialog[open]") !== null) return;
+    if (event.altKey || event.metaKey) return;
     const target = event.target instanceof HTMLElement ? event.target : null;
     const in_input =
       target !== null &&
       (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
     const action = actionForKey({
       key: event.key,
-      ctrl: event.ctrlKey || event.metaKey,
+      ctrl: event.ctrlKey,
       shift: event.shiftKey,
       in_input,
     });
     if (action === null) return;
-    // A focused button keeps Enter and Delete for itself.
-    if (target?.tagName === "BUTTON" && (action === "close_polygon" || action === "delete")) return;
+    // Anywhere but the board (a focused button, a field) the keys keep their own meaning;
+    // only Ctrl+S saves from everywhere.
+    const on_board = target === null || target === document.body || target.tagName === "CANVAS";
+    if (!on_board && action !== "save") return;
+    // Holding a key must not delete or turn again and again.
+    if (event.repeat && repeat_blocked.has(action)) return;
     if (runAction(action, save)) event.preventDefault();
   };
 
@@ -244,6 +284,7 @@ export function createEditorPage() {
       world_pointer = handler;
     },
     pointer,
+    abortDrag,
     closeOutline: () => applyStep(closePolygon(context(), gesture())),
     applyOp,
     deleteSelection,

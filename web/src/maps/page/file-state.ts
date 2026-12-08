@@ -26,10 +26,13 @@ export function createFileState(page: EditorPage) {
   const [file, setFile] = createSignal<OpenFile>({
     name: null,
     etag: null,
-    saved: null,
+    saved: page.present(),
     dropped_comments: 0,
     fresh: false,
   });
+  // One file operation at a time: a second save would resend a stale etag, and a read finishing
+  // after a save would show the wrong file.
+  let working = false;
   const [conflict, setConflict] = createSignal<string | null>(null);
   const [save_as_open, setSaveAsOpen] = createSignal(false);
   const [new_open, setNewOpen] = createSignal(false);
@@ -48,8 +51,23 @@ export function createFileState(page: EditorPage) {
     }
   };
 
+  const busyToast = (): boolean => {
+    if (working) toast("Wait for the running save or open to finish", "error");
+    return working;
+  };
+
   /** Reads, parses and shows a file. Parse errors read `name.zon:line:col message`. */
   const open = async (name: string): Promise<boolean> => {
+    if (busyToast()) return false;
+    working = true;
+    try {
+      return await load(name);
+    } finally {
+      working = false;
+    }
+  };
+
+  const load = async (name: string): Promise<boolean> => {
     let text: string;
     let etag: string;
     try {
@@ -79,13 +97,20 @@ export function createFileState(page: EditorPage) {
   };
 
   const openChecked = async (name: string) => {
-    if (name === file().name || !confirmDiscard()) return;
+    if (name === file().name || working || !confirmDiscard()) return;
     await open(name);
   };
 
   const startNew = (state: EditorState) => {
+    if (busyToast()) return;
     page.load(state);
-    setFile({ name: null, etag: null, saved: null, dropped_comments: 0, fresh: false });
+    setFile({
+      name: null,
+      etag: null,
+      saved: page.present(),
+      dropped_comments: 0,
+      fresh: false,
+    });
     window.history.replaceState(null, "", window.location.pathname);
     setNewOpen(false);
   };
@@ -97,19 +122,20 @@ export function createFileState(page: EditorPage) {
     else void write(name, file().etag);
   };
 
+  /** Writes a new file; the dialog stays open on a bad name (it shows the reason itself). */
   const saveAs = (name: string) => {
+    if (!isMapFileName(name)) return;
     setSaveAsOpen(false);
-    if (!isMapFileName(name)) {
-      toast("File names use a to z, 0 to 9 and _ (at most 64)", "error");
-      return;
-    }
     void write(name, null);
   };
 
   const write = async (name: string, etag: string | null) => {
+    if (working) return;
     const text = renderText(page.present());
     if (text === null) return;
     const at_save = page.present();
+    working = true;
+    let failure: unknown = null;
     try {
       const written = await writeMapFile(name, text, etag);
       const was_new = etag === null;
@@ -118,8 +144,12 @@ export function createFileState(page: EditorPage) {
       toast(savedMessage(name, page.problems().length), "ok");
       if (was_new) void refreshList();
     } catch (cause) {
-      await handleWriteFailure(cause, name);
+      failure = cause;
+    } finally {
+      working = false;
     }
+    // Handled after the release: the 412 path starts another write.
+    if (failure !== null) await handleWriteFailure(failure, name);
     flush();
   };
 

@@ -16,6 +16,8 @@ export function MapCanvas(props: {
   onView: (view: Viewport) => void;
   onPointer: (phase: PointerPhase, input: PointerInput) => void;
   onDoubleClick: () => void;
+  /** The pointer was cancelled or its capture taken away: drop any drag. */
+  onCancel: () => void;
   onResize: (width: number, height: number) => void;
   overlays: () => readonly CanvasOverlay[];
   /** Changes whenever an overlay needs repainting. */
@@ -83,13 +85,31 @@ export function MapCanvas(props: {
     const onKeyUp = (event: KeyboardEvent) => {
       if (event.code === "Space") space_held = false;
     };
+    // A key released while the window had no focus never reaches keyup.
+    const onBlur = () => {
+      space_held = false;
+    };
+    // A zoom or a move to another screen changes the pixel ratio: resize the backing store.
+    let ratio_query: MediaQueryList | null = null;
+    const onRatioChange = () => {
+      resize(size.width, size.height);
+      watchRatio();
+    };
+    const watchRatio = () => {
+      ratio_query = matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+      ratio_query.addEventListener("change", onRatioChange, { once: true });
+    };
+    watchRatio();
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", onBlur);
     return () => {
       observer.disconnect();
       element.removeEventListener("wheel", onWheel);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", onBlur);
+      ratio_query?.removeEventListener("change", onRatioChange);
       cancelAnimationFrame(frame);
     };
   });
@@ -124,10 +144,12 @@ export function MapCanvas(props: {
       }}
       onPointerMove={(event) => props.onPointer("move", inputOf(event))}
       onPointerUp={(event) => {
-        event.currentTarget.releasePointerCapture(event.pointerId);
         props.onPointer("up", inputOf(event));
+        event.currentTarget.releasePointerCapture(event.pointerId);
       }}
       onContextMenu={(event) => event.preventDefault()}
+      onPointerCancel={() => props.onCancel()}
+      onLostPointerCapture={() => props.onCancel()}
       onDblClick={() => props.onDoubleClick()}
     />
   );

@@ -7,7 +7,7 @@ import { effectiveSize } from "../editor/stack";
 import type { EditorState, Piece, PieceId } from "../editor/state";
 import type { Problem } from "../editor/validate";
 import type { Point, Segment } from "../schema";
-import type { Gesture } from "./interaction";
+import type { AccessRef, Gesture } from "./interaction";
 import type { Palette } from "./palette";
 import { edgeRuns } from "./shared-edges";
 import { toScreen, type Viewport } from "./viewport";
@@ -22,6 +22,7 @@ export interface Scene {
   /** The state to draw: the preview while a drag is running. */
   state: EditorState;
   selection: readonly PieceId[];
+  access_selected: AccessRef | null;
   gesture: Gesture;
   problems: readonly Problem[];
   /** The running drag would be refused: draw it in the problem colour. */
@@ -50,7 +51,9 @@ export function drawMap(
   );
   for (const piece of ordered) drawPiece(ctx, view, palette, scene.state, piece);
   for (const piece of ordered) drawLabel(ctx, view, palette, scene.state, piece);
-  for (const piece of scene.state.pieces) drawAccessPoints(ctx, view, palette, piece);
+  for (const piece of scene.state.pieces) {
+    drawAccessPoints(ctx, view, palette, piece, scene.access_selected);
+  }
   drawProblems(ctx, view, palette, scene);
   for (const overlay of overlays) overlay.draw(ctx, view, palette);
   drawSelection(ctx, view, palette, scene);
@@ -197,19 +200,21 @@ function drawAccessPoints(
   view: Viewport,
   palette: Palette,
   piece: Piece,
+  picked: AccessRef | null,
 ): void {
-  ctx.strokeStyle = palette.access;
   ctx.lineWidth = 4;
   ctx.lineCap = "butt";
   ctx.setLineDash([]);
-  for (const access of piece.access_points) {
+  piece.access_points.forEach((access, index) => {
+    const is_picked = picked?.id === piece.id && picked.index === index;
+    ctx.strokeStyle = is_picked ? palette.selection : palette.access;
     const a = toScreen(view, access.a);
     const b = toScreen(view, access.b);
     ctx.beginPath();
     ctx.moveTo(a.x, a.y);
     ctx.lineTo(b.x, b.y);
     ctx.stroke();
-  }
+  });
 }
 
 function drawProblems(

@@ -50,10 +50,12 @@ export function NewMapDialog(props: {
           </div>
         </Show>
         <div class="flex justify-end gap-3">
-          <Button color="secondary" onClick={props.onClose}>
+          <Button size="small" color="secondary" onClick={props.onClose}>
             Cancel
           </Button>
-          <Button onClick={create}>Create</Button>
+          <Button size="small" onClick={create}>
+            Create
+          </Button>
         </div>
       </div>
     </Dialog>
