@@ -358,3 +358,13 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
 - R-149: May Telekinetic Push set a Force Wall anywhere in reach? → Not onto a Model, another
   token or IMPASSABLE terrain: the unoccupied space Force Wall asks for. A wall still to be moved
   counts where it stands. (since v2026_12)
+- R-159: When an Activation ends, which comes first: a Unit an ability named (Bound by the Khala,
+  R-115) or the parent's Summoned Unit (R-114)? → The named Unit, as the ability was used for it.
+  The Summoned Unit, its parent activated, misses its turn that Phase. (since v2026_12)
+- R-160: Does MORPH need Available Supply for the new Unit before or after its Models leave, and
+  are they destroyed? → Before: the Models MORPH removes still count. They leave without being
+  destroyed, so no Reaction hears of it, but the Supply they take with them scores as any Supply
+  lost (FAQ). (since v2026_12)
+- R-161: Is a Unit SUMMON, MORPH or a set Summoned Unit brings in Deployed, for abilities that
+  answer a Deploy? → No: it is set on the battlefield, not Deployed, and no Reaction to a Deploy
+  or a move is asked for. (since v2026_12)

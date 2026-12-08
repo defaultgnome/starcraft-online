@@ -417,7 +417,8 @@ _Avoid_: teleport, blink
 
 **SUMMON / Summoned Unit**:
 A Unit an ability brings into the game, not from the Army List; SUMMON also has it activate right
-after its parent. Zig: `Unit.summoned_by`.
+after its parent. Zig: `Unit.summoned_by` (the parent, or the Unit itself when it has none),
+`abilities/summon.zig`.
 _Avoid_: spawned unit
 
 **MORPH**:
@@ -451,8 +452,14 @@ _Avoid_: preview keyword
 
 **Borrowed Action**:
 One action a Unit performs through another's ability without being activated (Khassar de
-Templari).
+Templari). Zig: `activation.borrow`, `Ctx.borrowAction`.
 _Avoid_: extra activation
+
+**Forced Activation**:
+The Unit that must be Activated next, before the opponent's turn: a Summoned Unit after its
+parent, or a Unit an ability names (Bound by the Khala). Zig: `GameView.next_activation`,
+`activation.forcedNext`.
+_Avoid_: bonus activation
 
 **Ability Input**:
 The Decision in which an ability asks for targets or a position. Zig: `Decision.ability_input`,

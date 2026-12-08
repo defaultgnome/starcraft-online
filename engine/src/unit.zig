@@ -43,7 +43,7 @@ pub const Unit = struct {
     weapons_fired: []const []const u8 = &.{},
     /// The Round it last Deployed in; 0 for never.
     deployed_round: u8 = 0,
-    /// The Parent of a Summoned Unit.
+    /// The Parent of a Summoned Unit; its own id for one with no parent (R-127, MORPH).
     summoned_by: ?ids.UnitId = null,
     /// Closed Lists: shown to the opponent while still in Reserves, by using an ability there
     /// (FAQ Raiders Roll, ADR-0012).

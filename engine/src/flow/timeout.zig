@@ -33,6 +33,7 @@ pub fn handleTimeout(exec: *Exec, player: ids.PlayerId) Exec.Error!?Rejection {
 
 /// R-062: Pass, or in the Combat Phase the eligible Unit with the lowest id attacks.
 fn onActivation(exec: *Exec, player: ids.PlayerId) Exec.Error!?Rejection {
+    if (activation.forcedNext(exec.view())) |unit| return onForced(exec, player, unit);
     if (exec.view().phase == .combat) {
         if (activation.eligibleUnit(exec.view(), player)) |unit| {
             const attack = defaultAttack(exec, unit);
@@ -43,6 +44,22 @@ fn onActivation(exec: *Exec, player: ids.PlayerId) Exec.Error!?Rejection {
         }
     }
     return activation.handlePass(exec, player);
+}
+
+/// The Unit forced to come next (R-114, R-115) is Activated and Holds, or in the Combat Phase
+/// attacks. One in Reserves, which cannot Hold, is let go, and the player Passes.
+fn onForced(exec: *Exec, player: ids.PlayerId, unit: ids.UnitId) Exec.Error!?Rejection {
+    const view = exec.view();
+    if (!view.findUnit(unit).?.onBattlefield()) {
+        try activation.clearForced(exec);
+        return activation.handlePass(exec, player);
+    }
+    const held: Command = .{ .hold = .{ .unit = unit } };
+    const command = if (view.phase == .combat) defaultAttack(exec, unit) else held;
+    const refused = try activation.handleActivationCommand(exec, player, command);
+    // The clock never sticks: an attack that cannot be made is forfeited.
+    if (refused != null) try activation.forfeit(exec, unit);
+    return null;
 }
 
 /// Before the Action: Hold, or in the Combat Phase the attack. Otherwise the turn just ends.

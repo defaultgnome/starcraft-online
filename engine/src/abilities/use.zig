@@ -4,6 +4,7 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const data = @import("data");
 const abilities = @import("../abilities.zig");
+const activation = @import("../flow/activation.zig");
 const arrival = @import("arrival.zig");
 const command = @import("../command.zig");
 const geometry = @import("../geometry.zig");
@@ -24,6 +25,7 @@ const Exec = @import("../exec.zig").Exec;
 const GameView = @import("../game_view.zig").GameView;
 const Reader = @import("reader.zig").Reader;
 const Rejection = @import("../rejection.zig").Rejection;
+const State = @import("../state.zig").State;
 
 /// Soft limit: targets one command may name.
 pub const command_targets_max = 8;
@@ -49,7 +51,7 @@ pub fn useWith(
         .refused => |refused| return refused,
         .printed => |printed| printed,
     };
-    if (turnRefusal(view, used.unit)) |refused| return refused;
+    if (turnRefusal(exec.state, used.unit)) |refused| return refused;
     const written = lookup(used.ability);
     if (!written.implemented) return .ability_not_implemented;
     // Logged now, a path nothing reads could replay differently later.
@@ -296,10 +298,13 @@ pub fn @"resume"(exec: *Exec, resolution: *ctx_file.AbilityResolution) Exec.Erro
 }
 
 /// Rules 10.2: before or after the Unit's action, or as it activates.
-fn turnRefusal(view: *const GameView, unit: ids.UnitId) ?Rejection {
+fn turnRefusal(state: *const State, unit: ids.UnitId) ?Rejection {
+    const view = &state.public;
     switch (view.decisionTop().?) {
         .unit_turn => |turn| {
             if (turn.unit != unit or turn.stage == .in_action) return .not_eligible_now;
+            // R-116 (FAQ): a Unit taking a Borrowed Action is not the activated Unit.
+            if (activation.borrowing(state) == unit) return .not_eligible_now;
         },
         .activation => {
             if (view.findUnit(unit).?.activated_in == view.phase) return .already_activated;

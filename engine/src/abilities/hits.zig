@@ -16,6 +16,8 @@ const log = std.log.scoped(.abilities);
 /// Soft limit: HITS waiting in one queue, which holds what one run of an ability queued. The most
 /// a card gives is Corrosive Bile: one for each Unit for each token, and a Ravager Unit sets one
 /// token for each of its two Models. So this is every Unit two lists can field, twice over.
+/// Summoned Units come on top of the lists: with enough of them, the HITS past it are dropped and
+/// reported once.
 pub const hits_queued_max = 2 * ids.player_count * lists.list_units_max;
 
 pub const Entry = struct {

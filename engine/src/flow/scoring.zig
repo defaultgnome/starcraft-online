@@ -7,6 +7,7 @@ const dice = @import("../dice.zig");
 const expiry = @import("../abilities/expiry.zig");
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
+const activation = @import("activation.zig");
 const missions = @import("../missions.zig");
 const reactions = @import("../reactions.zig");
 const scene = @import("../query/scene.zig");
@@ -301,6 +302,7 @@ fn cleanUp(exec: *Exec) Exec.Error!void {
     for (exec.view().tokens) |token| {
         if (token.kind == .bile_bomb and !token.stay_in_play) try tokens.remove(exec, token);
     }
+    try activation.clearForced(exec);
     try exec.emit(.round_cleaned_up);
     try missions.beforeInitiative(exec, exec.view().round + 1);
     const first = if (leading(exec.view())) |leader|
