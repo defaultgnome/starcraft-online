@@ -7,6 +7,7 @@ const ability_text = @import("ability_text.zig");
 const creep_card = @import("creep_card.zig");
 const deployment_card = @import("deployment_card.zig");
 const faction_card = @import("faction_card.zig");
+const map = @import("map.zig");
 const mission_card = @import("mission_card.zig");
 const tactical_card = @import("tactical_card.zig");
 const unit_profile = @import("unit_profile.zig");
@@ -23,6 +24,7 @@ pub const engagement_scale = @import("engagement_scale.zig");
 pub const EngagementScale = engagement_scale.EngagementScale;
 pub const FactionCard = faction_card.FactionCard;
 pub const FactionCardId = faction_card.FactionCardId;
+pub const Map = map.Map;
 pub const MissionCard = mission_card.MissionCard;
 pub const MissionCardId = mission_card.MissionCardId;
 pub const TacticalCard = tactical_card.TacticalCard;
@@ -173,6 +175,11 @@ pub const mission_cards = [_]MissionCard{
     @import("cards/mission/frontlines_skirmish.zon"),
     @import("cards/mission/gather_the_resources_skirmish.zon"),
     @import("cards/mission/hold_position_skirmish.zon"),
+};
+
+/// Battlefield maps (`maps/*.zon`). Not in `ContentData` yet: the lobby does not load them.
+pub const maps = [_]Map{
+    @import("maps/seed.zon"),
 };
 
 comptime {
