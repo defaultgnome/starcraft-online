@@ -67,6 +67,13 @@ pub const Question = union(enum) {
     targeting_grant: TargetingGrant,
     /// Does a "while within, lose HIDDEN" source reach this HIDDEN Unit (`statuses.zig`)?
     detection: Detection,
+    /// `speed` again, naming the Unit: asked only of tokens, whose answers reach by distance.
+    token_speed: TokenSpeed,
+};
+
+pub const TokenSpeed = struct {
+    unit: ids.UnitId,
+    tally: Tally,
 };
 
 pub const Detection = struct {
@@ -419,6 +426,8 @@ pub const TargetKeywords = struct {
     defender: ids.UnitId,
     /// Null for HITS with no Unit behind them.
     attacker: ?ids.UnitId,
+    /// What is dealing the Damage; null where the asker does not say.
+    attack_kind: ?AttackKind = null,
     /// TOUGH (X): failed Armour Rolls turned into successes.
     tough: u8 = 0,
     /// DODGE (X): fewer dice moved past the Armour Roll.
@@ -489,7 +498,12 @@ pub fn speed(reader: *const Reader, id: ids.UnitId) ?u8 {
     // R-048: Effects change whichever of a split Speed is in use.
     const printed = printedSpeed(reader.profile(id), reader.unit(id).modelCount()) orelse
         return null;
-    return tallyOf(reader, id, .speed).value(printed);
+    var question: Question = .{ .token_speed = .{
+        .unit = id,
+        .tally = tallyOf(reader, id, .speed),
+    } };
+    askTokens(notify.engineLookup(), reader, &question);
+    return question.token_speed.tally.value(printed);
 }
 
 /// FAQ: abilities do not work in Reserves, so a Deploy goes by the printed Speed changed only by
@@ -526,6 +540,13 @@ pub fn printedSpeed(profile: *const data.UnitProfile, model_count: u8) ?u8 {
 
 pub fn armour(reader: *const Reader, id: ids.UnitId) u8 {
     return tallyOf(reader, id, .armour).targetNumber(reader.profile(id).armour);
+}
+
+/// `armour` with a DEBUFF of one attack beside the Unit's own: the higher counts (R-046).
+pub fn armourDebuffed(reader: *const Reader, id: ids.UnitId, debuff: u8) u8 {
+    var tally = tallyOf(reader, id, .armour);
+    tally.addDebuff(debuff);
+    return tally.targetNumber(reader.profile(id).armour);
 }
 
 /// Null: the card has no Evade; `Question.evade_granted` may still allow a roll.

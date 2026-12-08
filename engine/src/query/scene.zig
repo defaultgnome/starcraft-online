@@ -52,22 +52,26 @@ pub fn load(arena: Allocator, view: *const GameView) Error!*const geometry.Board
 }
 
 /// Tokens are Size 0 terrain (rules 7.3.1); a Force Field or Force Wall also bars small movers.
+/// A Faction Indicator is a marker (rules 7.3.2): it blocks nothing and is not on the Board.
 fn tokenBodies(arena: Allocator, view: *const GameView) Error![]const geometry.board.TokenBody {
     if (view.tokens.len > token_file.tokens_max) return error.InvalidToken;
     const bodies = try arena.alloc(geometry.board.TokenBody, view.tokens.len);
-    for (bodies, view.tokens) |*body, token| {
+    var count: usize = 0;
+    for (view.tokens) |token| {
         const radius = token.circle.radius;
         // As applying a token checks: what comes from JavaScript may not have been applied.
         if (radius < 1 or radius > limits.token_radius_max) return error.InvalidToken;
         if (!onBattlefield(&view.map, token.circle.centre)) return error.InvalidToken;
-        body.* = .{
+        if (token.kind == .faction_indicator) continue;
+        bodies[count] = .{
             .id = token.id,
             .circle = token.circle,
             .force_field = token.kind == .force_field or token.kind == .force_wall,
             .displacement = token.displacement,
         };
+        count += 1;
     }
-    return bodies;
+    return bodies[0..count];
 }
 
 /// How a Unit's abilities change its moves (`Question.movement_rules` and `.coherency`).

@@ -1,6 +1,7 @@
 //! The tokens abilities set and move (rules 7.3.1).
 
 const std = @import("std");
+const builtin = @import("builtin");
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const owners = @import("owner.zig");
@@ -14,6 +15,7 @@ const Reader = reader_file.Reader;
 const Rejection = @import("../rejection.zig").Rejection;
 const Token = token_file.Token;
 const circleOf = reader_file.circleOf;
+const log = std.log.scoped(.abilities);
 
 pub const tokens_max = token_file.tokens_max;
 
@@ -52,7 +54,20 @@ pub const Rule = struct {
     moving: ?u16 = null,
 };
 
+/// Tests only: every kind's radius, so the abilities that set tokens run before the data gives
+/// their sizes.
+pub var test_radius: if (builtin.is_test) ?i32 else void =
+    if (builtin.is_test) null else {};
+
 pub fn radius(kind: Token.Kind) ?i32 {
+    if (builtin.is_test) {
+        if (test_radius) |sized| return sized;
+    }
+    return dataRadius(kind);
+}
+
+/// `radius` as the data has it, which can be asked at compile time.
+pub fn dataRadius(kind: Token.Kind) ?i32 {
     return radii.get(kind);
 }
 
@@ -102,6 +117,44 @@ pub fn moveToken(ctx: *Ctx, id: u16, to: geometry.Circle) Exec.Error!void {
     try ctx.exec.emit(.{ .token_moved = .{ .id = id, .circle = to } });
 }
 
+/// Takes a token off, with what its text leaves behind. Every removal that may meet a Bile Bomb
+/// goes through here.
+pub fn remove(exec: *Exec, token: Token) Exec.Error!void {
+    try exec.emit(.{ .token_removed = .{ .id = token.id } });
+    // Bombard: "When the Bile Bomb token is about to be removed".
+    if (token.kind == .bile_bomb) try leaveTumor(exec, token);
+}
+
+/// The Creep Tumor in Base contact with where a Bile Bomb was. The bomb is off already, so the
+/// limit of tokens in a game has room.
+fn leaveTumor(exec: *Exec, bomb: Token) Exec.Error!void {
+    std.debug.assert(exec.view().tokens.len < token_file.tokens_max);
+    const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
+    // R-144
+    const circle = tumorSpot(&reader, bomb.circle) orelse {
+        log.warn("no Creep Tumor fits beside Bile Bomb token {d}", .{bomb.id});
+        return;
+    };
+    try exec.emit(.{ .token_added = underCardRules(exec.view(), .{
+        .id = nextId(exec.view()),
+        .kind = .creep_tumor,
+        .owner = bomb.owner,
+        .from_unit = null,
+        .circle = circle,
+    }) });
+}
+
+fn tumorSpot(reader: *const Reader, bomb: geometry.Circle) ?geometry.Circle {
+    const size = radius(.creep_tumor) orelse return null;
+    const contact = geometry.contact_spots;
+    for (0..contact.direction_count) |index| {
+        const centre = contact.touching(bomb, size, @intCast(index));
+        const circle: geometry.Circle = .{ .centre = centre, .radius = size };
+        if (placeable(reader, circle, .{}) == null) return circle;
+    }
+    return null;
+}
+
 /// Rules 7.4: a Destroyed Unit's tokens go with it, unless STAY IN PLAY or its text keeps them.
 pub fn removedWithMaker(token: Token) bool {
     return !token.stay_in_play and !token.survives_destruction;
@@ -126,6 +179,8 @@ fn occupied(reader: *const Reader, circle: geometry.Circle, moving: ?u16) bool {
         if (geometry.circlesOverlap(circle, body.circle)) return true;
     }
     for (reader.view.tokens) |held| {
+        // Rules 7.3.2: a Faction Indicator is a marker, which occupies nothing.
+        if (held.kind == .faction_indicator) continue;
         if (held.id != moving and geometry.circlesOverlap(circle, held.circle)) return true;
     }
     for (reader.view.map.terrain, 0..) |piece, id| {

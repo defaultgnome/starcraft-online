@@ -19,6 +19,7 @@ const Effect = @import("../effect.zig").Effect;
 const Event = @import("../event.zig").Event;
 const Exec = @import("../exec.zig").Exec;
 const Phase = @import("../phase.zig").Phase;
+const Reader = @import("../abilities/reader.zig").Reader;
 const Rejection = @import("../rejection.zig").Rejection;
 const Trigger = @import("../trigger.zig").Trigger;
 const TriggerKind = @import("../trigger.zig").TriggerKind;
@@ -254,7 +255,25 @@ fn addEffect(
     const written = abilities.ability(effect.ability);
     if (written.on == null) return;
     if (std.mem.findScalar(TriggerKind, written.triggers, kind) == null) return;
+    // One with nothing to do must not make the player order it (R-061).
+    if (written.eligible) |eligible| {
+        const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
+        if (!eligible(&reader, .{
+            .player = effect.player,
+            .owner = effect.owner,
+            .ability = effect.ability,
+            .trigger = roundTrigger(exec, kind),
+        })) return;
+    }
     try found.append(exec.arena, effect);
+}
+
+/// `kind` is the start or the end of the Round.
+fn roundTrigger(exec: *const Exec, kind: TriggerKind) Trigger {
+    const round: Event.RoundStarted = .{ .round = exec.state.public.round };
+    if (kind == .round_started) return .{ .round_started = round };
+    assert(kind == .round_ending);
+    return .{ .round_ending = round };
 }
 
 fn resolveEffect(exec: *Exec, effect: RoundEffect, trigger: Trigger) Exec.Error!void {

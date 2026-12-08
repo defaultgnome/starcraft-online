@@ -346,18 +346,25 @@ fn advanceTurn(
 ) Exec.Error!void {
     assert(@backingInt(stage) >= @backingInt(turn.stage));
     const gone = exec.view().findUnit(turn.unit).?.destroyed;
-    if (gone or (stage == .after_action and !try hasAbility(exec, turn.unit))) {
+    var next = turn;
+    next.stage = stage;
+    if (gone or (stage == .after_action and !try hasAbility(exec, next))) {
         return endTurn(lookup, exec, turn.unit, stage);
     }
     if (stage == turn.stage) return;
-    var next = turn;
-    next.stage = stage;
     try exec.popDecision();
     try exec.pushDecision(.{ .unit_turn = next });
 }
 
-fn hasAbility(exec: *Exec, unit: ids.UnitId) Exec.Error!bool {
-    const usable = ability_queries.usableAbilities(exec.arena, exec.view(), unit) catch |err| {
+/// `turn` as it is about to stand: the Decision on the stack may not show the action taken yet,
+/// and an ability that comes instead of it must not hold the Unit Turn open.
+fn hasAbility(exec: *Exec, turn: Decision.UnitTurn) Exec.Error!bool {
+    var view = exec.view().*;
+    const decisions = try exec.arena.dupe(Decision, view.decisions);
+    assert(decisions[decisions.len - 1].unit_turn.unit == turn.unit);
+    decisions[decisions.len - 1] = .{ .unit_turn = turn };
+    view.decisions = decisions;
+    const usable = ability_queries.usableAbilities(exec.arena, &view, turn.unit) catch |err| {
         // The server's own view loads and holds the Unit.
         if (err == error.OutOfMemory) return error.OutOfMemory;
         unreachable;

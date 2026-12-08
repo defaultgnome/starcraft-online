@@ -64,6 +64,7 @@ pub const go_go_go: Ability = .{
     .kind = .active,
     .open_aim = true,
     .takes_path = true,
+    .gate = goGoGoGate,
     .check = goGoGoCheck,
     .resolve = goGoGoResolve,
 };
@@ -191,9 +192,13 @@ fn noTargetsCheck(_: *const Reader, use: abilities.Use) ?Rejection {
 
 /// The Move itself is judged as it is made: a refused one refuses the command.
 fn goGoGoCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (!reader.hasTag(use.acting_unit.?, .biological)) return .target_illegal;
+    if (goGoGoGate(reader, use)) |why| return why;
     if (use.path == null) return .end_illegal;
     return noTargetsCheck(reader, use);
+}
+
+fn goGoGoGate(reader: *const Reader, use: abilities.Use) ?Rejection {
+    return if (reader.hasTag(use.acting_unit.?, .biological)) null else .target_illegal;
 }
 
 fn goGoGoResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {

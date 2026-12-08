@@ -330,6 +330,24 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
 - R-138: Does Restoration need Line of Sight to the debuffed Unit? → Yes, as R-128 reads Life
   Support: the friendly Unit Within range is the subject of the range and visibility check. (since
   v2026_12)
+- R-139: Over what is Corvid Reactor's "first Special Ability" counted? → Each Game Round. The
+  first ability the Raven resolves in the Round spends it, whatever that ability is aimed at
+  (R-132). (since v2026_12)
+- R-140: Does Operational Efficiency's "may" ask the player? → No: a card is always readied, as
+  readying costs nothing. Only which card is a Choice, when several are eligible (R-122).
+  (since v2026_12)
+- R-142: When is Lunge's 10" measured, as the targeted Unit may be gone once the attack has
+  resolved? → Once it has resolved, so a Destroyed target gives no Lunge. (since v2026_12)
+- R-143: When has a Bile Launcher used its Bile Bomb token? → When it declares a Bile Bomb attack
+  at an Enemy Unit Within 3" of the token, even one in standard Range; the token is removed once
+  that attack has resolved. (since v2026_12)
+- R-144: Where does the Creep Tumor go that a Bile Bomb token leaves, and what if it fits
+  nowhere? → The engine takes the first spot in Base contact that is wholly on the battlefield;
+  with none, no Creep Tumor is set. (since v2026_12)
+- R-145: How are the Models set when Deep Tunnel's token is the Leading Model? → One Model, which
+  the player may name, is set on the token and the others where the player names them in
+  Coherency with it; naming nothing takes the first Model and places the rest automatically.
+  (since v2026_12)
 - R-146: What is "the first Ranged Attack" targeting a Unit this Round (Lurking)? → Every Batch of
   the attack of the first Unit to resolve a Ranged Attack on it in the Assault Phase, counted
   whether or not it had Stationary Status then. (since v2026_12)
@@ -337,3 +355,6 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   except while another Unit is taking its turn. (since v2026_12)
 - R-148: Whose Creep Tumor tokens does Living Glob of Tissue cover? → Those of the player holding
   the Creep Card that prints it, from when each is set. (since v2026_12)
+- R-149: May Telekinetic Push set a Force Wall anywhere in reach? → Not onto a Model, another
+  token or IMPASSABLE terrain: the unoccupied space Force Wall asks for. A wall still to be moved
+  counts where it stands. (since v2026_12)

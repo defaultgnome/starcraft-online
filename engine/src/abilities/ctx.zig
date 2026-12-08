@@ -75,6 +75,8 @@ pub const Ctx = struct {
         unit: ids.UnitId,
         count: u8,
         damage: u8,
+        /// DEBUFF Armour (X) while the Armour Rolls against these HITS are made.
+        armour_debuff: u8 = 0,
     };
 
     pub fn before(ctx: *const Ctx, comptime version: RulesVersion) bool {
@@ -187,6 +189,7 @@ pub const Ctx = struct {
             .target = queued.unit,
             .count = queued.count,
             .damage = queued.damage,
+            .armour_debuff = queued.armour_debuff,
         });
     }
 
@@ -225,8 +228,8 @@ pub const Ctx = struct {
         try ctx.exec.emit(.{ .first_player_set = .{ .player = player, .locked = locked } });
     }
 
-    /// Past the soft limit of tokens in a game none is added, and nothing tells the player. No
-    /// written ability places one; one that does must refuse in its `check` at `tokens_max`.
+    /// Past the soft limit of tokens in a game none is added, and nothing tells the player: an
+    /// ability that places one refuses first, with `tokens.refusal`.
     pub fn addToken(ctx: *Ctx, token: Token) Exec.Error!void {
         if (ctx.exec.view().tokens.len >= token_file.tokens_max) return;
         // R-148
@@ -238,7 +241,7 @@ pub const Ctx = struct {
     pub fn removeToken(ctx: *Ctx, id: u16) Exec.Error!void {
         for (ctx.exec.view().tokens) |held| {
             if (held.id != id) continue;
-            return ctx.exec.emit(.{ .token_removed = .{ .id = id } });
+            return tokens_file.remove(ctx.exec, held);
         }
     }
 
@@ -336,6 +339,16 @@ pub const Ctx = struct {
 
     pub fn setAtToken(ctx: *Ctx, unit: ids.UnitId, token: u16) Exec.Error!?Rejection {
         return place_file.setAtToken(ctx, unit, token);
+    }
+
+    /// `setAtToken` with the Models where the player named them; `to` is the token's centre.
+    pub fn setAtTokenAs(
+        ctx: *Ctx,
+        unit: ids.UnitId,
+        token: u16,
+        named: ?command.LeaderPath,
+    ) Exec.Error!?Rejection {
+        return place_file.setAtTokenAs(ctx, unit, token, named);
     }
 
     pub fn returnToReserves(ctx: *Ctx, unit: ids.UnitId) Exec.Error!void {

@@ -107,6 +107,9 @@ fn offer(
         };
         if (!costs.affordable(lookup, &reader, use, unit, printed)) continue;
         use.paid = costs.amountOf(written, &reader, use, printed) orelse 1;
+        if (written.gate) |gate| {
+            if (gate(&reader, use) != null) continue;
+        }
         if (!written.open_aim and !accepts(written, &reader, use)) continue;
         return found.append(arena, .{ .owner = owner, .ability = ability });
     }
