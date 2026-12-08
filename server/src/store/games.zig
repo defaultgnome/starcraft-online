@@ -109,12 +109,37 @@ pub const export_commands_max = 100_000;
 /// seed is never exported (6.5). Stored text that no longer parses is passed on as text, so this
 /// never fails on old content.
 pub fn exportFinished(store: *Store, arena: Allocator, game_id: api.GameId) !?api.GameExport {
+    return exportFinishedWithin(store, arena, game_id, export_commands_max);
+}
+
+fn exportFinishedWithin(
+    store: *Store,
+    arena: Allocator,
+    game_id: api.GameId,
+    commands_max: u32,
+) !?api.GameExport {
     store.lock();
     defer store.unlock();
     var result = try exportHeader(store, arena, game_id) orelse return null;
     result.players = try exportPlayers(store, arena, game_id);
+    try checkCommandCount(store, game_id, commands_max);
     result.commands = try exportCommands(store, arena, game_id);
     return result;
+}
+
+/// Counted before any row is copied, so a huge log costs nothing.
+fn checkCommandCount(store: *Store, game_id: api.GameId, commands_max: u32) !void {
+    const statement = try store.db.prepare(
+        "SELECT COUNT(*) FROM game_commands WHERE game_id = ?1",
+    );
+    defer statement.deinit();
+    try statement.bind(.{game_id});
+    // COUNT always returns one row.
+    _ = try statement.step();
+    if (try statement.columnInt(u64, 0) > commands_max) {
+        log.warn("game {d}: more than {d} commands, not exported", .{ game_id, commands_max });
+        return error.ExportTooLarge;
+    }
 }
 
 /// Null unless the game exists and is finished.
@@ -190,13 +215,6 @@ fn exportCommands(
     try statement.bind(.{game_id});
     var commands: std.ArrayList(api.GameExportCommand) = .empty;
     while (try statement.step()) {
-        if (commands.items.len == export_commands_max) {
-            log.warn("game {d}: more than {d} commands, not exported", .{
-                game_id,
-                export_commands_max,
-            });
-            return error.ExportTooLarge;
-        }
         try commands.append(arena, .{
             .seq = try statement.columnInt(u32, 0),
             .user_id = try statement.columnOptionalInt(api.UserId, 1),
@@ -400,16 +418,16 @@ test "a log beyond the bound is refused, not cut short" {
     var store = try Store.open(std.testing.io, ":memory:");
     defer store.close();
     try exportFixture(&store, "finished");
-    // `export_commands_max` rows pass; one more is refused.
+    // With a limit of 3, three rows pass; a fourth is refused.
     try store.db.exec(
-        \\WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 100000)
-        \\INSERT INTO game_commands SELECT 7, i, NULL, 0, '{}', '[]' FROM n
+        \\INSERT INTO game_commands VALUES (7, 1, NULL, 0, '{}', '[]'),
+        \\  (7, 2, NULL, 0, '{}', '[]'), (7, 3, NULL, 0, '{}', '[]')
     );
-    const full = (try exportFinished(&store, arena.allocator(), 7)).?;
-    try std.testing.expectEqual(@as(usize, export_commands_max), full.commands.len);
-    try store.db.exec("INSERT INTO game_commands VALUES (7, 100001, NULL, 0, '{}', '[]')");
+    const full = (try exportFinishedWithin(&store, arena.allocator(), 7, 3)).?;
+    try std.testing.expectEqual(@as(usize, 3), full.commands.len);
+    try store.db.exec("INSERT INTO game_commands VALUES (7, 4, NULL, 0, '{}', '[]')");
     try std.testing.expectError(
         error.ExportTooLarge,
-        exportFinished(&store, arena.allocator(), 7),
+        exportFinishedWithin(&store, arena.allocator(), 7, 3),
     );
 }
