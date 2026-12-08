@@ -360,3 +360,7 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   counts where it stands. (since v2026_12)
 - R-153: Which Units are a "Zergling Unit" (Timing Push)? → The Zergling and every Unit that is a
   variant of it: Raptor, Swarmling, Vileling and Kerrigan Swarm Raptor. (since v2026_12)
+- R-156: Personal Transport returns the Unit "instead of performing an action", then "it performs
+  a Deploy action": which is its Action? → The Deploy. The return is not an Action, so the Unit
+  must use it before its Action; back in Reserves it must Deploy (any Deploy it may make) before
+  its Activation ends. (since v2026_12)
