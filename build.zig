@@ -52,6 +52,8 @@ pub fn build(b: *std.Build) void {
 
     const run_server = b.addRunArtifact(server);
     run_server.addPassthruArgs();
+    // The web dev server imports engine.wasm from zig-out, so running installs it first.
+    run_server.step.dependOn(b.getInstallStep());
     b.step("run", "Run the server").dependOn(&run_server.step);
 
     addGen(b);
