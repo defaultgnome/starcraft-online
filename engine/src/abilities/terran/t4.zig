@@ -217,6 +217,7 @@ fn dustOffInput(
         ctx.rejected = .end_illegal;
         return;
     };
-    const token = indicatorOf(&ctx.reader, waiting.player) orelse return;
+    // Only an indicator's owner is asked, and only Cleanup, after the answer, removes it.
+    const token = indicatorOf(&ctx.reader, waiting.player).?;
     _ = try arrival_file.deployAtIndicator(ctx, unit, token, path);
 }

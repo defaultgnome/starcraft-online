@@ -181,6 +181,16 @@ test "Rapid Reinforcements is for the Raiders alone: no other Unit PLACEs from t
     try expectEqual(.not_eligible_now, result.rejected);
 }
 
+test "FAQ Rapid Reinforcements: never PLACE from a Structure" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    try begin(&s, 0);
+    const structure = try put(&s, 0, .bile_launcher, at(1500, 1500));
+    const raiders = try s.unit(0, .raynors_raider, 1, &.{});
+    const result = try s.command(0, placedFrom(raiders, structure, raiders, at(1500, 1000)));
+    try expectEqual(.target_illegal, result.rejected);
+}
+
 test "Raiders Roll: Stimpack in Reserves for 1 CP less, then the Deploy" {
     var s = GameScenario.init(table);
     defer s.deinit();
@@ -263,6 +273,12 @@ fn passToRoundEnd(s: *GameScenario) !void {
 
 /// Player 0 sets the Dropship's indicator at (1500, 1500) and passes to the End of the Round.
 fn awaitDustOff(s: *GameScenario) !void {
+    try setIndicator(s);
+    try passToRoundEnd(s);
+}
+
+/// Player 0 sets the Dropship's indicator at (1500, 1500) and ends its Activation.
+fn setIndicator(s: *GameScenario) !void {
     try begin(s, 0);
     try deal(s, 0, &.{dropship});
     const holder = try put(s, 0, .marine, at(900, 300));
@@ -271,7 +287,31 @@ fn awaitDustOff(s: *GameScenario) !void {
     const point: [1]engine.Target = .{.{ .point = at(1500, 1500) }};
     try expect(try s.command(0, dustOff(holder, &point)) == .accepted);
     try expect(try s.command(0, .{ .hold = .{ .unit = holder } }) == .accepted);
-    try passToRoundEnd(s);
+}
+
+test "FAQ Ready for Dust-Off: the opponent moves onto it; it stays to the End of the Round" {
+    engine.tokens.test_radius = token_radius;
+    defer engine.tokens.test_radius = null;
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    const marine = try s.unit(0, .marine, 1, &.{});
+    try setIndicator(&s);
+    const blocker = try put(&s, 1, .marine, at(1900, 1500));
+    try s.decide(.{ .unit_turn = .{ .player = 1, .unit = blocker, .stage = .before_action } });
+    const onto: engine.Command = .{ .move = .{ .unit = blocker, .to = at(1500, 1500) } };
+    try expect(try s.command(1, onto) == .accepted);
+    try passToRoundEnd(&s);
+    try expectEqual(1, s.state.public.tokens.len);
+    const wasted: engine.Command = .{ .ability_input = .{
+        .targets = &.{.{ .unit = marine }},
+        .path = .{ .to = at(1500 + token_radius + radius, 1500) },
+    } };
+    try expect(try s.command(0, wasted) == .rejected);
+    const declined: engine.Command = .{ .ability_input = .{ .decline = true } };
+    try expect(try s.command(0, declined) == .accepted);
+    try expectEqual(2, s.state.public.round);
+    try expectEqual(0, s.state.public.tokens.len);
+    try expect(!unitOf(&s, marine).onBattlefield());
 }
 
 test "Ready for Dust-Off: the indicator is set more than 10\" from every Enemy Model" {
