@@ -2,7 +2,7 @@
 
 const std = @import("std");
 const engine = @import("engine");
-const GameScenario = @import("../game_scenario.zig").GameScenario;
+const GameScenario = engine.GameScenario;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const Point = engine.geometry.Point;
@@ -42,7 +42,7 @@ fn declare(
 }
 
 fn leaderOf(scenario: *const GameScenario, unit: engine.UnitId) Point {
-    return scenario.state.public.findUnit(unit).?.models[0].position;
+    return scenario.unitOf(unit).models[0].position;
 }
 
 fn engaged(scenario: *GameScenario, unit: engine.UnitId) bool {
@@ -59,7 +59,7 @@ test "R-049 a declared Charge rolls a D6 onto Speed and asks the charger for the
 
     try expectEqual(fight.roaches, events[0].unit_activated.unit);
     try expectEqual(fight.marauders, events[2].charge_declared.targets[0]);
-    const asked = scenario.state.public.decisionTop().?.charge_move;
+    const asked = scenario.view().decisionTop().?.charge_move;
     try expectEqual(0, asked.player);
     try expectEqual(fight.roaches, asked.unit);
     try expectEqual(700, asked.distance);
@@ -78,10 +78,10 @@ test "R-050 a Charge whose roll falls short fails: the Unit stays and its Activa
     }
     try expect(failed);
     try expectEqual(start, leaderOf(&scenario, fight.roaches));
-    try expectEqual(.assault, scenario.state.public.findUnit(fight.roaches).?.activated_in.?);
-    try expectEqual(1, scenario.state.public.decisions.len);
-    try expectEqual(1, scenario.state.public.decisionTop().?.activation.player);
-    try expectEqual(0, scenario.state.resolving.len);
+    try expectEqual(.assault, scenario.unitOf(fight.roaches).activated_in.?);
+    try expectEqual(1, scenario.view().decisions.len);
+    try expectEqual(1, scenario.view().decisionTop().?.activation.player);
+    try expectEqual(0, scenario.resolvingCount());
 }
 
 test "a Run naming a way to arrive is refused: only a Deploy arrives" {
@@ -107,10 +107,10 @@ test "charge_move takes the Leading Model into Engagement and brings the Followe
 
     try expectEqual(to, leaderOf(&scenario, fight.roaches));
     try expect(engaged(&scenario, fight.roaches));
-    const follower = scenario.state.public.findUnit(fight.roaches).?.models[1].position;
+    const follower = scenario.unitOf(fight.roaches).models[1].position;
     try expect(follower.x > start.x);
-    try expectEqual(.assault, scenario.state.public.findUnit(fight.roaches).?.activated_in.?);
-    try expectEqual(0, scenario.state.resolving.len);
+    try expectEqual(.assault, scenario.unitOf(fight.roaches).activated_in.?);
+    try expectEqual(0, scenario.resolvingCount());
 }
 
 test "charge_move is refused beyond the rolled distance, short of a target or off the table" {
@@ -128,7 +128,7 @@ test "charge_move is refused beyond the rolled distance, short of a target or of
         const result = try scenario.command(0, .{ .charge_move = .{ .to = case.to } });
         try expectEqual(case.why, result.rejected);
     }
-    try expectEqual(700, scenario.state.public.decisionTop().?.charge_move.distance);
+    try expectEqual(700, scenario.view().decisionTop().?.charge_move.distance);
 }
 
 test "charge_move may not end within Engagement Range of an undeclared enemy" {
@@ -153,8 +153,8 @@ test "a timeout at charge_move makes the engine's own Charge move" {
     _ = (try scenario.command(0, .timeout)).accepted;
 
     try expect(engaged(&scenario, fight.roaches));
-    try expectEqual(1, scenario.state.public.decisions.len);
-    try expectEqual(0, scenario.state.resolving.len);
+    try expectEqual(1, scenario.view().decisions.len);
+    try expectEqual(0, scenario.resolvingCount());
 }
 
 test "a multi-Charge needs the Leading Model Engaged with every target" {
@@ -221,7 +221,7 @@ test "a BURROWED Unit cannot Charge and has no Charge targets" {
     const result = try declare(&scenario, roaches, &.{fight.marauders});
     try expectEqual(Rejection.not_eligible_now, result.rejected);
     const arena = scenario.arena.allocator();
-    const found = try engine.query.chargeTargets(arena, &scenario.state.public, roaches);
+    const found = try engine.query.chargeTargets(arena, scenario.view(), roaches);
     try expectEqual(0, found.len);
 }
 
@@ -271,6 +271,6 @@ test "chargeTargets leaves out Units no roll could reach" {
     const far = try scenario.unit(1, .marauder, 1, &.{});
     try scenario.place(far, &.{.{ .x = start.x + 2500, .y = start.y }});
     const arena = scenario.arena.allocator();
-    const found = try engine.query.chargeTargets(arena, &scenario.state.public, fight.roaches);
+    const found = try engine.query.chargeTargets(arena, scenario.view(), fight.roaches);
     try std.testing.expectEqualSlices(engine.UnitId, &.{fight.marauders}, found);
 }

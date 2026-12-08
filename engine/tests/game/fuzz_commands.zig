@@ -292,17 +292,26 @@ pub const Guess = struct {
         return found;
     }
 
+    /// Any Model of one within the reach of Close Combat of any Model of the other; none of a Unit
+    /// that is not on the battlefield, as `Reader.unitWithin` has it.
+    fn withinReach(a: *const Unit, b: Unit) bool {
+        if (!a.onBattlefield() or !b.onBattlefield()) return false;
+        for (a.models) |from| for (b.models) |to| {
+            const near = engine.geometry.circlesWithin(
+                .{ .centre = from.position, .radius = from.base.circle.radius },
+                .{ .centre = to.position, .radius = to.base.circle.radius },
+                close_combat_reach,
+            );
+            if (near) return true;
+        };
+        return false;
+    }
+
     fn closeCombat(guess: *const Guess, unit: *const Unit) !Command {
         var enemies: std.ArrayList(UnitId) = .empty;
-        var scratch: engine.Scratch = .{ .arena = guess.arena };
-        const reader: engine.Reader = .{
-            .view = guess.view,
-            .arena = guess.arena,
-            .scratch = &scratch,
-        };
         for (guess.view.units) |other| {
             if (other.owner == unit.owner or !other.onBattlefield()) continue;
-            if (!reader.unitWithin(unit.id, other.id, close_combat_reach)) continue;
+            if (!withinReach(unit, other)) continue;
             try enemies.append(guess.arena, other.id);
         }
         if (enemies.items.len == 0) return .{ .hold = .{ .unit = unit.id } };

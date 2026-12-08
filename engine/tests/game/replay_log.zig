@@ -46,6 +46,14 @@ pub fn verify(arena: Allocator, replay: Replay, failed_at: *usize) !engine.GameV
     return state.public;
 }
 
+/// The hash of a view as sixteen hex digits, in a buffer on the stack: nothing is left behind.
+pub fn hashOf(seen: *const engine.GameView) [16]u8 {
+    var buffer: [1024]u8 = undefined;
+    var fixed: std.heap.FixedBufferAllocator = .init(&buffer);
+    const digits = engine.query.hashView(fixed.allocator(), seen) catch unreachable;
+    return digits[0..16].*;
+}
+
 /// Applying `events` to `applied` must give the view the server holds.
 pub fn expectRebuilt(
     arena: Allocator,
@@ -54,7 +62,7 @@ pub fn expectRebuilt(
     held: engine.GameView,
 ) !void {
     for (events) |event| try engine.apply(arena, applied, event);
-    if (engine.view_hash.hashView(applied.*) != engine.view_hash.hashView(held)) {
+    if (!std.mem.eql(u8, &hashOf(applied), &hashOf(&held))) {
         return error.ReplayDesync;
     }
 }

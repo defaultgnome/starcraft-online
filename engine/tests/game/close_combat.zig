@@ -3,7 +3,8 @@
 const std = @import("std");
 const engine = @import("engine");
 const data = @import("data");
-const GameScenario = @import("../game_scenario.zig").GameScenario;
+const GameScenario = engine.GameScenario;
+const at = GameScenario.at;
 const Point = engine.geometry.Point;
 const Command = engine.Command;
 const expect = std.testing.expect;
@@ -11,10 +12,6 @@ const expectEqual = std.testing.expectEqual;
 const expectEqualSlices = std.testing.expectEqualSlices;
 
 const open_ground: engine.Battlefield = .{ .width = 4400, .height = 3000, .terrain = &.{} };
-
-fn at(x: i32, y: i32) Point {
-    return .{ .x = x, .y = y };
-}
 
 /// The Combat Phase, player 0 to activate.
 fn fight(s: *GameScenario) !void {
@@ -180,7 +177,7 @@ fn duel(s: *GameScenario, profile: @FieldType(engine.Unit, "profile")) !Command.
     const enemy = try s.unit(1, .marauder, 1, &.{});
     try s.place(unit, &.{at(1000, 1250)});
     try s.place(enemy, &.{at(1000, 1000)});
-    const gap: i32 = s.state.public.findUnit(unit).?.models[0].base.circle.radius + 63 + 50;
+    const gap: i32 = s.unitOf(unit).models[0].base.circle.radius + 63 + 50;
     try s.place(unit, &.{at(1000, 1000 + gap)});
     try fight(s);
     return .{ .unit = unit, .target = enemy, .weapon = 0 };
@@ -188,7 +185,7 @@ fn duel(s: *GameScenario, profile: @FieldType(engine.Unit, "profile")) !Command.
 
 fn expectNoAttack(s: *GameScenario, result: engine.StepResult, unit: engine.UnitId) !void {
     try expectRolls(s, result, &.{});
-    try expectEqual(engine.Phase.combat, s.state.public.findUnit(unit).?.activated_in.?);
+    try expectEqual(engine.Phase.combat, s.unitOf(unit).activated_in.?);
 }
 
 test "a Unit without a Combat weapon activates and makes no attack" {
@@ -196,7 +193,7 @@ test "a Unit without a Combat weapon activates and makes no attack" {
         var s = GameScenario.init(open_ground);
         defer s.deinit();
         const sent = try duel(&s, .bile_launcher);
-        const actions = engine.legalActions(&s.state.public, sent.unit);
+        const actions = engine.legalActions(s.view(), sent.unit);
         try expect(std.mem.findScalar(@TypeOf(actions[0]), actions, .close_combat_attack) != null);
         const result = if (clock) try s.command(0, .timeout) else try attack(&s, sent);
         try expectNoAttack(&s, result, sent.unit);
@@ -213,7 +210,7 @@ test "SIEGE MODE: no Close Ranks and no other weapon, yet the Activation ends" {
             .status = .siege_mode,
             .on = true,
         } });
-        const here = s.state.public.findUnit(sent.unit).?.models[0].position;
+        const here = s.unitOf(sent.unit).models[0].position;
         sent.close_ranks = .{ .to = at(here.x, here.y - 20) };
         try expectEqual(engine.Rejection.not_eligible_now, try refused(&s, sent));
         sent.close_ranks = null;
@@ -305,7 +302,7 @@ fn ranks(s: *GameScenario, second: Point) !Command.Attack {
 }
 
 fn positions(s: *GameScenario, id: engine.UnitId) []const engine.Model {
-    return s.state.public.findUnit(id).?.models;
+    return s.unitOf(id).models;
 }
 
 test "8.8.1 Close Ranks brings Models into contact before the attackers are declared" {
@@ -384,7 +381,7 @@ test "a BURROWED Unit attacks only after Close Ranks removes the status" {
         if (closes) sent.close_ranks = .{ .to = at(1000, 1127) };
         const result = try attack(&s, sent);
         try expectEqual(closes, (try attackRolls(&s, result.accepted)).len > 0);
-        const unit = s.state.public.findUnit(sent.unit).?;
+        const unit = s.unitOf(sent.unit);
         try expectEqual(!closes, unit.statuses.burrowed);
         try expectEqual(engine.Phase.combat, unit.activated_in.?);
     }
@@ -401,8 +398,8 @@ test "a Unit freed by casualties before activating does not activate" {
     // Both Bayonet dice hit and the Armour Roll fails.
     try s.forceDice(&.{ 6, 6, 1, 1 });
     _ = (try attack(&s, .{ .unit = marines, .target = zergling, .weapon = 1 })).accepted;
-    try expect(s.state.public.findUnit(zergling).?.destroyed);
-    try expect(s.state.public.phase != .combat);
+    try expect(s.unitOf(zergling).destroyed);
+    try expect(s.view().phase != .combat);
 }
 
 test "the clock attacks with the first Combat weapon" {
@@ -411,7 +408,7 @@ test "the clock attacks with the first Combat weapon" {
     const sent = try ranks(&s, at(1130, 1200));
     const result = try s.command(0, .timeout);
     try expectRolls(&s, result, &.{.{ 'h', 1 }});
-    try expectEqual(engine.Phase.combat, s.state.public.findUnit(sent.unit).?.activated_in.?);
+    try expectEqual(engine.Phase.combat, s.unitOf(sent.unit).activated_in.?);
 }
 
 /// Player 0's Unit of two Models, each striking its own Unit of player 1: the primary to the
@@ -445,7 +442,7 @@ const Split = struct {
 };
 
 fn debuffed(s: *const GameScenario, unit: engine.UnitId) bool {
-    for (s.state.public.findUnit(unit).?.effects) |held| {
+    for (s.unitOf(unit).effects) |held| {
         if (held.source == .debilitating_claws) return true;
     }
     return false;
@@ -458,13 +455,13 @@ test "Debilitating Claws: a damaged secondary target is debuffed, an unhurt prim
     // The primary's two dice miss; the secondary's two hit, unsaved.
     try s.forceDice(&.{ 1, 1, 6, 6, 1, 1 });
     try split.strike(&s, 0);
-    try expect(s.state.public.findUnit(split.secondary).?.damage > 0);
+    try expect(s.unitOf(split.secondary).damage > 0);
     try expect(debuffed(&s, split.secondary));
     try expect(!debuffed(&s, split.primary));
 }
 
 fn window(s: *const GameScenario) ?engine.Decision.ReactionWindow {
-    const top = s.state.public.decisionTop() orelse return null;
+    const top = s.view().decisionTop() orelse return null;
     return if (top == .reaction_window) top.reaction_window else null;
 }
 
@@ -495,7 +492,7 @@ const zagaras: []const engine.CardState = &.{.{ .card = .{ .faction = .zagaras_s
 test "R-135 Instinctive Reaction: each target is offered in turn, the secondary gets the Evade" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    s.state.public.players[1].cards = zagaras;
+    try s.deal(1, zagaras);
     const split = try Split.init(&s, .marine, .zergling);
     // Both Marines hit and both saves fail; the Evade Roll succeeds.
     try s.forceDice(&.{ 6, 6, 1, 1, 6 });
@@ -506,15 +503,15 @@ test "R-135 Instinctive Reaction: each target is offered in turn, the secondary 
 
     const result = try react(&s, split.secondary, .instinctive_reaction);
     try expectEqual(1, evadeRolls(result.accepted));
-    try expectEqual(0, s.state.public.findUnit(split.secondary).?.damage);
-    try expect(s.state.public.findUnit(split.primary).?.damage > 0 or
-        s.state.public.findUnit(split.primary).?.destroyed);
+    try expectEqual(0, s.unitOf(split.secondary).damage);
+    try expect(s.unitOf(split.primary).damage > 0 or
+        s.unitOf(split.primary).destroyed);
 }
 
 test "one Reaction per Activation: used for the primary, none is offered for the secondary" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    s.state.public.players[1].cards = zagaras;
+    try s.deal(1, zagaras);
     const split = try Split.init(&s, .marine, .zergling);
     try s.forceDice(&.{ 6, 6, 1, 6, 1 });
     try split.strike(&s, 1);
@@ -538,5 +535,5 @@ test "Improved Barrier: a secondary target's maximum Damage is its own pool's" {
 
     try expect((try react(&s, split.secondary, .improved_barrier)) == .accepted);
     // Two dice of Damage 2, each counted as 1.
-    try expectEqual(2, s.state.public.findUnit(split.secondary).?.damage);
+    try expectEqual(2, s.unitOf(split.secondary).damage);
 }

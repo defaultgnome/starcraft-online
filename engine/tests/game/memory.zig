@@ -53,10 +53,12 @@ const Side = struct {
         errdefer fresh.deinit();
         const copy = try engine.compact(fresh.allocator(), &side.state);
         try std.testing.expectEqualDeep(side.state, copy);
-        try std.testing.expectEqual(
-            engine.view_hash.hashView(side.state.public),
-            engine.view_hash.hashView(copy.public),
-        );
+        // Hashed in a scratch arena of its own: this one's size is what the test measures.
+        var hashing: std.heap.ArenaAllocator = .init(side.gpa);
+        defer hashing.deinit();
+        const before = try engine.query.hashView(hashing.allocator(), &side.state.public);
+        const after = try engine.query.hashView(hashing.allocator(), &copy.public);
+        try std.testing.expectEqualStrings(before, after);
         side.arena.deinit();
         side.arena = fresh;
         side.state = copy;

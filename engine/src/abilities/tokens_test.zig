@@ -1,21 +1,18 @@
-//! Game tests: the tokens abilities set.
+//! The tokens abilities set. White-box: it asks `tokens` itself what is placeable.
 
 const std = @import("std");
-const engine = @import("engine");
-const GameScenario = @import("../game_scenario.zig").GameScenario;
+const engine = @import("../root.zig");
+const GameScenario = engine.GameScenario;
+const at = GameScenario.at;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
-const tokens = engine.tokens;
+const tokens = @import("tokens.zig");
 const Point = engine.geometry.Point;
 const Circle = engine.geometry.Circle;
 
 const open_ground: engine.Battlefield = .{ .width = 4400, .height = 3000, .terrain = &.{} };
 /// Any size: the cards' token sizes are not in the data.
 const token_radius = 50;
-
-fn at(x: i32, y: i32) Point {
-    return .{ .x = x, .y = y };
-}
 
 fn spot(x: i32, y: i32) Circle {
     return .{ .centre = at(x, y), .radius = token_radius };
@@ -28,18 +25,18 @@ fn token(id: u16, circle: Circle) engine.Token {
 test "the 65th token is refused, and a removed token's id is never used again" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    for (0..engine.tokens.tokens_max) |index| {
-        try expectEqual(null, tokens.refusal(&s.state.public, 1));
-        const id = tokens.nextId(&s.state.public);
+    for (0..tokens.tokens_max) |index| {
+        try expectEqual(null, tokens.refusal(s.view(), 1));
+        const id = tokens.nextId(s.view());
         try expectEqual(index, id);
         try s.apply(.{ .token_added = token(id, spot(1000, 1000)) });
     }
-    try expectEqual(engine.Rejection.too_many_tokens, tokens.refusal(&s.state.public, 1));
+    try expectEqual(engine.Rejection.too_many_tokens, tokens.refusal(s.view(), 1));
     try s.apply(.{ .token_removed = .{ .id = 5 } });
-    try expectEqual(null, tokens.refusal(&s.state.public, 1));
+    try expectEqual(null, tokens.refusal(s.view(), 1));
     // Force Wall sets two at once.
-    try expectEqual(engine.Rejection.too_many_tokens, tokens.refusal(&s.state.public, 2));
-    try expectEqual(engine.tokens.tokens_max, tokens.nextId(&s.state.public));
+    try expectEqual(engine.Rejection.too_many_tokens, tokens.refusal(s.view(), 2));
+    try expectEqual(tokens.tokens_max, tokens.nextId(s.view()));
     const reused = s.apply(.{ .token_added = token(5, spot(1000, 1000)) });
     try std.testing.expectError(error.TokenIdReused, reused);
 }
@@ -198,18 +195,11 @@ test "a token is moved once as an event; one that is gone is left alone" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     try s.apply(.{ .token_added = token(0, spot(1000, 1000)) });
-    var exec = engine.Exec.init(s.arena.allocator(), &s.state);
-    var ctx: engine.Ctx = .{
-        .exec = &exec,
-        .reader = s.reader(),
-        .player = 0,
-        .ability = .force_wall,
-        .resolving_floor = 0,
-    };
+    var ctx = s.ctx(0, .force_wall);
     try ctx.moveToken(0, spot(1600, 1000));
     try ctx.moveToken(9, spot(1600, 1000));
-    try expectEqual(1600, s.state.public.tokens[0].circle.centre.x);
-    try expectEqual(1, exec.events.items.len);
+    try expectEqual(1600, s.view().tokens[0].circle.centre.x);
+    try expectEqual(1, s.emitted().len);
 }
 
 test "a destroyed maker takes its tokens, save STAY IN PLAY and those its text keeps" {
@@ -232,15 +222,14 @@ test "a destroyed maker takes its tokens, save STAY IN PLAY and those its text k
     set.stay_in_play = true;
     try s.apply(.{ .token_added = set });
 
-    var exec = engine.Exec.init(s.arena.allocator(), &s.state);
-    try engine.casualties.destroy(&exec, ravager, &.{0}, false);
-    try expect(s.state.public.findUnit(ravager).?.destroyed);
-    try expectEqual(2, s.state.public.tokens.len);
-    try expectEqual(1, s.state.public.tokens[0].id);
-    try expectEqual(2, s.state.public.tokens[1].id);
+    try s.destroy(ravager, &.{0}, false);
+    try expect(s.unitOf(ravager).destroyed);
+    try expectEqual(2, s.view().tokens.len);
+    try expectEqual(1, s.view().tokens[0].id);
+    try expectEqual(2, s.view().tokens[1].id);
 
     // Only STAY IN PLAY outlasts the Round (8.9.5).
     try s.apply(.round_cleaned_up);
-    try expectEqual(1, s.state.public.tokens.len);
-    try expectEqual(2, s.state.public.tokens[0].id);
+    try expectEqual(1, s.view().tokens.len);
+    try expectEqual(2, s.view().tokens[0].id);
 }

@@ -1,12 +1,12 @@
-//! Game tests: redaction and the State hash.
+//! Redaction and the State hash.
 
 const std = @import("std");
-const engine = @import("engine");
+const engine = @import("root.zig");
 const testing = std.testing;
 
-const redact = engine.view_redaction.redact;
-const namesHidden = engine.view_redaction.namesHidden;
-const hashView = engine.view_hash.hashView;
+const redact = @import("view_redaction.zig").redact;
+const namesHidden = @import("view_redaction.zig").namesHidden;
+const hashView = @import("view_hash.zig").hashView;
 
 const base: engine.geometry.Base = .{ .circle = .{ .radius = 63 } };
 const marine_models = [_]engine.Model{

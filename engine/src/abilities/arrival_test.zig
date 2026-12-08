@@ -1,11 +1,15 @@
-//! Game tests: the ways a Unit arrives from Reserves other than from its own Entry Edge. The
+//! The ways a Unit arrives from Reserves other than from its own Entry Edge. The
 //! abilities here are the tests' own, standing in for the cards'.
 
 const std = @import("std");
-const engine = @import("engine");
-const run = engine.use.run;
+const engine = @import("../root.zig");
+const arrival_file = @import("arrival.zig");
+const game = @import("../game.zig");
+const tokens = @import("tokens.zig");
+const run = GameScenario.refusal;
 const data = @import("data");
-const GameScenario = @import("../game_scenario.zig").GameScenario;
+const GameScenario = engine.GameScenario;
+const at = GameScenario.at;
 const Ability = engine.abilities.Ability;
 const Arrival = engine.abilities.Arrival;
 const Permit = engine.abilities.Permit;
@@ -19,25 +23,15 @@ const table: engine.Battlefield = .{ .width = 5400, .height = 3600, .terrain = &
 /// A 32 mm Base.
 const radius = 63;
 
-fn at(x: i32, y: i32) Point {
-    return .{ .x = x, .y = y };
-}
-
 /// Player 0 on Red holding Barracks (Proxy), and an enemy Marine far from the left edge.
 fn begin(s: *GameScenario) !engine.UnitId {
     try s.apply(.{ .deployment_set = .acropolis });
     try s.apply(.{ .colour_set = .{ .player = 0, .colour = .red } });
     try s.apply(.{ .colour_set = .{ .player = 1, .colour = .blue } });
-    s.state.public.players[0].cards = &.{.{ .card = .{ .tactical = .barracks_proxy } }};
+    try s.deal(0, &.{.{ .card = .{ .tactical = .barracks_proxy } }});
     const enemy = try s.unit(1, .marine, 1, &.{});
     try s.place(enemy, &.{at(3000, 2000)});
     return enemy;
-}
-
-fn put(s: *GameScenario, owner: engine.PlayerId, positions: []const Point) !engine.UnitId {
-    const id = try s.unit(owner, .marine, @intCast(positions.len), &.{});
-    try s.place(id, positions);
-    return id;
 }
 
 const left_edge: engine.EdgeRef = .{ .side = .left, .from = 1000, .to = 2000 };
@@ -103,7 +97,7 @@ fn hearArrival(_: *engine.Ctx, occasion: engine.abilities.Occasion) engine.Ctx.E
     switch (occasion.trigger) {
         .entered_battlefield => |entered| {
             heard_via = entered.via;
-            if (engine.arrival.otherThanOwnEdge(entered.via)) overcharged += 1;
+            if (arrival_file.otherThanOwnEdge(entered.via)) overcharged += 1;
         },
         .place_resolved => places_heard += 1,
         .move_ended => moves_heard += 1,
@@ -140,7 +134,7 @@ fn deployWhich(
     answer: engine.Command.AbilityInput,
 ) engine.Ctx.Error!void {
     const unit = answer.targets[0].unit;
-    try engine.arrival.deployAtIndicator(ctx, unit, indicator_token, answer.path.?);
+    try arrival_file.deployAtIndicator(ctx, unit, indicator_token, answer.path.?);
 }
 
 /// Infested Drop: Zagara's Base counts as an Entry Edge for a combined Supply of 1 each Round.
@@ -201,7 +195,7 @@ const armed_and_ready: Ability = .{
 fn armedArrive(reader: *const engine.Reader, arrival: Arrival) Permit {
     if (arrival.via != .table_edge) return .{ .refused = .not_eligible_now };
     if (!reader.hasTag(arrival.unit, .biological)) return .{ .refused = .target_illegal };
-    if (engine.arrival.anotherDeployedThisRound(reader, arrival.unit, .biological)) {
+    if (arrival_file.anotherDeployedThisRound(reader, arrival.unit, .biological)) {
         return .{ .refused = .ability_used_up };
     }
     return .{ .allowed = .{ .enemy_distance_more_than = 1000 } };
@@ -231,17 +225,17 @@ test "Armed and Ready deploys from a side edge, exhausting the card" {
     const used = usedEvent(result.accepted).?;
     try expectEqual(.armed_and_ready, used.ability);
     try expectEqual(marines, used.unit.?);
-    const deployed = s.state.public.findUnit(marines).?;
+    const deployed = s.unitOf(marines);
     try expect(deployed.onBattlefield());
     try expectEqual(at(300, 1500), deployed.models[0].position);
-    try expect(s.state.public.players[0].cards[0].exhausted);
+    try expect(s.view().players[0].cards[0].exhausted);
 }
 
 test "Armed and Ready is refused after another Biological Unit deployed this Round" {
     var s = GameScenario.init(table);
     defer s.deinit();
     _ = try begin(&s);
-    _ = try put(&s, 0, &.{at(900, 300)});
+    _ = try s.put(0, .marine, .{ .at = &.{at(900, 300)} });
     const marines = try s.unit(0, .marine, 4, &.{});
     try s.decide(.{ .activation = .{ .player = 0 } });
     s.useAbilities(&lookup);
@@ -276,16 +270,9 @@ test "R-113 a table edge Deploy is refused where it overlaps any player's Entry 
 }
 
 /// A Ctx as player 1's ComSat Station has one.
-fn comsat(s: *GameScenario, exec: *engine.Exec) engine.Ctx {
-    exec.* = engine.Exec.init(s.arena.allocator(), &s.state);
+fn comsat(s: *GameScenario) engine.Ctx {
     s.useAbilities(&lookup);
-    return .{
-        .exec = exec,
-        .reader = s.reader(),
-        .player = 1,
-        .ability = .comsat_station,
-        .resolving_floor = @intCast(s.state.resolving.len),
-    };
+    return s.ctx(1, .comsat_station);
 }
 
 test "ComSat Station denies an edge to the enemy until the End of the Round" {
@@ -295,13 +282,12 @@ test "ComSat Station denies an edge to the enemy until the End of the Round" {
     const marines = try s.unit(0, .marine, 4, &.{});
     try s.decide(.{ .activation = .{ .player = 0 } });
     s.useAbilities(&lookup);
-    var exec: engine.Exec = undefined;
-    var ctx = comsat(&s, &exec);
+    var ctx = comsat(&s);
     // An Entry Edge cannot be selected.
     const entry: engine.EdgeRef = .{ .side = .top, .from = 0, .to = 900 };
-    try expectEqual(.target_illegal, (try run(&ctx, engine.arrival.denyEdge(&ctx, 0, entry))).?);
+    try expectEqual(.target_illegal, (try run(&ctx, arrival_file.denyEdge(&ctx, 0, entry))).?);
     const whole_left: engine.EdgeRef = .{ .side = .left, .from = 0, .to = 3600 };
-    try expectEqual(null, try run(&ctx, engine.arrival.denyEdge(&ctx, 0, whole_left)));
+    try expectEqual(null, try run(&ctx, arrival_file.denyEdge(&ctx, 0, whole_left)));
     const denied = try s.command(0, fromLeft(marines, at(300, 1500), left_edge));
     try expectEqual(.deploy_refused, denied.rejected);
     try s.apply(.round_cleaned_up);
@@ -330,18 +316,18 @@ test "Burrow Ambush sets the Unit Wholly Within 18 inches of its Entry Edge" {
     try expectEqual(.not_eligible_now, (try s.command(0, ambush(plain, at(900, 900)))).rejected);
     const result = try s.command(0, ambush(roaches, at(900, 1800 - radius)));
     try expectEqual(.burrow_ambush, usedEvent(result.accepted).?.ability);
-    const deployed = s.state.public.findUnit(roaches).?;
+    const deployed = s.unitOf(roaches);
     try expectEqual(at(900, 1800 - radius), deployed.models[0].position);
     try expect(deployed.in_coherency);
     try expectEqual(.movement, deployed.activated_in.?);
-    try expectEqual(1, s.state.public.decisionTop().?.activation.player);
+    try expectEqual(1, s.view().decisionTop().?.activation.player);
 }
 
 test "Burrow Ambush sets no Model within 10 inches of an enemy Model" {
     var s = GameScenario.init(table);
     defer s.deinit();
     _ = try begin(&s);
-    _ = try put(&s, 1, &.{at(900 + 1000 + 2 * radius, 900)});
+    _ = try s.put(1, .marine, .{ .at = &.{at(900 + 1000 + 2 * radius, 900)} });
     const roach = try s.unit(0, .roach, 1, &.{.burrow_ambush});
     try s.decide(.{ .activation = .{ .player = 0 } });
     s.useAbilities(&lookup);
@@ -375,7 +361,7 @@ test "FAQ Burrow Ambush from Zagara's Base, which counts as an Entry Edge" {
     try expectEqual(.target_illegal, queen_refused.rejected);
     const result = try s.command(0, through.command(roach, zagara, to));
     try expectEqual(.burrow_ambush, usedEvent(result.accepted).?.ability);
-    try expectEqual(to, s.state.public.findUnit(roach).?.models[0].position);
+    try expectEqual(to, s.unitOf(roach).models[0].position);
 }
 
 fn placedFrom(unit: engine.UnitId, from: engine.UnitId, to: Point) engine.Command {
@@ -395,7 +381,7 @@ test "FAQ Phase Prism sets Artanis in Base-to-Base contact and returns the other
     var s = GameScenario.init(table);
     defer s.deinit();
     _ = try begin(&s);
-    s.state.public.players[1].cards = &.{.{ .card = .{ .tactical = .overcharged_nexus } }};
+    try s.deal(1, &.{.{ .card = .{ .tactical = .overcharged_nexus } }});
     const zealots = try s.unit(0, .zealot, 2, &.{});
     try s.place(zealots, &.{ at(2000, 1200), at(2000, 1400) });
     const artanis = try s.unit(0, .artanis, 1, &.{});
@@ -407,11 +393,11 @@ test "FAQ Phase Prism sets Artanis in Base-to-Base contact and returns the other
     try expectEqual(.target_out_of_range, apart.rejected);
     const result = try s.command(0, placedFrom(artanis, zealots, at(touching, 1200)));
     try expectEqual(.phase_prism, usedEvent(result.accepted).?.ability);
-    try expectEqual(at(touching, 1200), s.state.public.findUnit(artanis).?.models[0].position);
-    const returned = s.state.public.findUnit(zealots).?;
+    try expectEqual(at(touching, 1200), s.unitOf(artanis).models[0].position);
+    const returned = s.unitOf(zealots);
     try expect(!returned.onBattlefield());
     // Photon Overcharge is the passive stand-in, so no Reaction window waits for player 1.
-    try expectEqual(1, s.state.public.decisionTop().?.activation.player);
+    try expectEqual(1, s.view().decisionTop().?.activation.player);
     // Veil of Shadows hears a PLACE.
     try expectEqual(1, places_heard);
 }
@@ -426,7 +412,7 @@ test "FAQ Phase Prism opens the enemy's Photon Overcharge window, which it may d
     var s = GameScenario.init(table);
     defer s.deinit();
     _ = try begin(&s);
-    s.state.public.players[1].cards = &.{.{ .card = .{ .tactical = .overcharged_nexus } }};
+    try s.deal(1, &.{.{ .card = .{ .tactical = .overcharged_nexus } }});
     const zealots = try s.unit(0, .zealot, 2, &.{});
     try s.place(zealots, &.{ at(2000, 1200), at(2000, 1400) });
     const artanis = try s.unit(0, .artanis, 1, &.{});
@@ -437,26 +423,26 @@ test "FAQ Phase Prism opens the enemy's Photon Overcharge window, which it may d
     try expectEqual(.phase_prism, usedEvent(result.accepted).?.ability);
     // Player 1 declines Photon Overcharge, the engine's own Reaction.
     _ = (try s.command(1, .decline_reaction)).accepted;
-    try expectEqual(1, s.state.public.decisionTop().?.activation.player);
+    try expectEqual(1, s.view().decisionTop().?.activation.player);
 }
 
 test "Rapid Reinforcements: PLACE (10) from another Unit, never within 8 inches of an enemy" {
     var s = GameScenario.init(table);
     defer s.deinit();
     _ = try begin(&s);
-    const marines = try put(&s, 0, &.{at(1500, 1500)});
+    const marines = try s.put(0, .marine, .{ .at = &.{at(1500, 1500)} });
     const raiders = try s.unit(0, .raynors_raider, 1, &.{});
     try s.decide(.{ .activation = .{ .player = 0 } });
     s.useAbilities(&lookup);
     const beyond = try s.command(0, placedFrom(raiders, marines, at(1500, 499)));
     try expectEqual(.target_out_of_range, beyond.rejected);
     // 8 inches from the Base's edge at (1500, 2500).
-    const near = try put(&s, 1, &.{at(1500 + 800 + 2 * radius, 2500)});
+    const near = try s.put(1, .marine, .{ .at = &.{at(1500 + 800 + 2 * radius, 2500)} });
     const close = try s.command(0, placedFrom(raiders, marines, at(1500, 2500)));
     try expectEqual(.deploy_refused, close.rejected);
     _ = near;
     _ = (try s.command(0, placedFrom(raiders, marines, at(1500, 500)))).accepted;
-    try expect(s.state.public.findUnit(raiders).?.onBattlefield());
+    try expect(s.unitOf(raiders).onBattlefield());
 }
 
 test "FAQ Rapid Reinforcements never PLACE from a Structure" {
@@ -499,7 +485,7 @@ test "Infested Drop: a Deploy from Zagara's Base, a combined Supply of 1 each Ro
     try expectEqual(.path_too_long, (try s.command(0, too_far)).rejected);
     const result = try s.command(0, dropped(first, zagara, at(contact, 1500), at(1900, 1500)));
     try expectEqual(.infested_drop, usedEvent(result.accepted).?.ability);
-    try expect(s.state.public.findUnit(first).?.onBattlefield());
+    try expect(s.unitOf(first).onBattlefield());
     try s.decide(.{ .activation = .{ .player = 0 } });
     const again = dropped(second, zagara, at(contact, 1500), at(1900, 1250));
     try expectEqual(.not_enough_supply, (try s.command(0, again)).rejected);
@@ -508,20 +494,13 @@ test "Infested Drop: a Deploy from Zagara's Base, a combined Supply of 1 each Ro
 }
 
 /// A Ctx as player 0's indicator ability has one at the End of the Round.
-fn indicatorUser(s: *GameScenario, exec: *engine.Exec) engine.Ctx {
-    exec.* = engine.Exec.init(s.arena.allocator(), &s.state);
+fn indicatorUser(s: *GameScenario) engine.Ctx {
     s.useAbilities(&lookup);
-    return .{
-        .exec = exec,
-        .reader = s.reader(),
-        .player = 0,
-        .ability = .ventral_sacs,
-        .resolving_floor = @intCast(s.state.resolving.len),
-    };
+    return s.ctx(0, .ventral_sacs);
 }
 
 fn indicator(s: *GameScenario, centre: Point) !u16 {
-    const id = engine.tokens.nextId(&s.state.public);
+    const id = tokens.nextId(s.view());
     try s.apply(.{ .token_added = .{
         .id = id,
         .kind = .faction_indicator,
@@ -536,17 +515,16 @@ test "FAQ a Faction Indicator deploy: the Leading Model in Base-to-Base contact 
     var s = GameScenario.init(table);
     defer s.deinit();
     _ = try begin(&s);
-    s.state.public.players[1].cards = &.{.{ .card = .{ .tactical = .overcharged_nexus } }};
+    try s.deal(1, &.{.{ .card = .{ .tactical = .overcharged_nexus } }});
     const token = try indicator(&s, at(1500, 1500));
     const marines = try s.unit(0, .marine, 4, &.{});
-    var exec: engine.Exec = undefined;
-    var ctx = indicatorUser(&s, &exec);
-    const apart = try run(&ctx, engine.arrival.deployAtIndicator(&ctx, marines, token, .{
+    var ctx = indicatorUser(&s);
+    const apart = try run(&ctx, arrival_file.deployAtIndicator(&ctx, marines, token, .{
         .to = at(1500 + 50 + radius + 3, 1500),
     }));
     try expectEqual(.end_illegal, apart.?);
     try expectEqual(.end_illegal, ctx.rejected.?);
-    try expectEqual(0, exec.events.items.len);
+    try expectEqual(0, s.emitted().len);
     ctx.rejected = null;
     heard_via = null;
     moves_heard = 0;
@@ -554,10 +532,10 @@ test "FAQ a Faction Indicator deploy: the Leading Model in Base-to-Base contact 
     const to = at(1500 + 50 + radius, 1500);
     const touching = try run(
         &ctx,
-        engine.arrival.deployAtIndicator(&ctx, marines, token, .{ .to = to }),
+        arrival_file.deployAtIndicator(&ctx, marines, token, .{ .to = to }),
     );
     try expectEqual(null, touching);
-    const deployed = s.state.public.findUnit(marines).?;
+    const deployed = s.unitOf(marines);
     try expectEqual(to, deployed.models[0].position);
     try expect(deployed.in_coherency);
     try expectEqual(token, heard_via.?.faction_indicator.token);
@@ -572,26 +550,25 @@ test "FAQ an indicator an enemy blocks wastes the deploy" {
     _ = try begin(&s);
     const token = try indicator(&s, at(1500, 1500));
     // Within an inch of every spot touching the indicator.
-    _ = try put(&s, 1, &.{at(1500, 1500 - 50 - radius)});
-    _ = try put(&s, 1, &.{at(1500, 1500 + 50 + radius)});
-    _ = try put(&s, 1, &.{at(1500 - 50 - radius, 1500)});
-    _ = try put(&s, 1, &.{at(1500 + 50 + radius, 1500)});
+    _ = try s.put(1, .marine, .{ .at = &.{at(1500, 1500 - 50 - radius)} });
+    _ = try s.put(1, .marine, .{ .at = &.{at(1500, 1500 + 50 + radius)} });
+    _ = try s.put(1, .marine, .{ .at = &.{at(1500 - 50 - radius, 1500)} });
+    _ = try s.put(1, .marine, .{ .at = &.{at(1500 + 50 + radius, 1500)} });
     const marines = try s.unit(0, .marine, 4, &.{});
-    var exec: engine.Exec = undefined;
-    var ctx = indicatorUser(&s, &exec);
+    var ctx = indicatorUser(&s);
     const diagonal = 50 + radius;
-    const blocked = try run(&ctx, engine.arrival.deployAtIndicator(&ctx, marines, token, .{
+    const blocked = try run(&ctx, arrival_file.deployAtIndicator(&ctx, marines, token, .{
         .to = at(1500 + diagonal * 7 / 10, 1500 + diagonal * 7 / 10 + 1),
     }));
     try expectEqual(.end_illegal, blocked.?);
-    try expect(!s.state.public.findUnit(marines).?.onBattlefield());
+    try expect(!s.unitOf(marines).onBattlefield());
 }
 
 test "entered_battlefield names how the Unit came in" {
     var s = GameScenario.init(table);
     defer s.deinit();
     _ = try begin(&s);
-    s.state.public.players[1].cards = &.{.{ .card = .{ .tactical = .overcharged_nexus } }};
+    try s.deal(1, &.{.{ .card = .{ .tactical = .overcharged_nexus } }});
     const marines = try s.unit(0, .marine, 4, &.{});
     const others = try s.unit(0, .marine, 4, &.{});
     try s.decide(.{ .activation = .{ .player = 0 } });
@@ -633,7 +610,7 @@ test "Raiders Roll: Stimpack in Reserves at 0 CP, then the Unit must Deploy, and
     try expectEqual(.unit_in_reserves, (try s.command(0, stimpack(marines))).rejected);
     const used = try s.command(0, stimpack(raiders));
     try expectEqual(.stimpack, usedEvent(used.accepted).?.ability);
-    try expectEqual(2, s.state.public.findUnit(raiders).?.damage);
+    try expectEqual(2, s.unitOf(raiders).damage);
     try expectEqual(.not_eligible_now, (try s.command(0, .end_activation)).rejected);
     // The printed 4 inches and Stimpack's BUFF Speed (3).
     const deploy: engine.Command = .{ .deploy = .{
@@ -642,14 +619,14 @@ test "Raiders Roll: Stimpack in Reserves at 0 CP, then the Unit must Deploy, and
         .to = at(900, 700 - radius),
     } };
     _ = (try s.command(0, deploy)).accepted;
-    try expect(s.state.public.findUnit(raiders).?.onBattlefield());
+    try expect(s.unitOf(raiders).onBattlefield());
 }
 
 test "FAQ Photon Overcharge is not offered for a Deploy from Zagara, an own Entry Edge" {
     var s = GameScenario.init(table);
     defer s.deinit();
     _ = try begin(&s);
-    s.state.public.players[1].cards = &.{.{ .card = .{ .tactical = .overcharged_nexus } }};
+    try s.deal(1, &.{.{ .card = .{ .tactical = .overcharged_nexus } }});
     const zagara = try s.unit(0, .zagara, 1, &.{});
     try s.place(zagara, &.{at(1500, 1500)});
     const roaches = try s.unit(0, .roach, 2, &.{});
@@ -674,7 +651,7 @@ test "a table edge Deploy ends more than 10 inches from every enemy Model" {
     defer s.deinit();
     _ = try begin(&s);
     // 10 inches from the Base's edge at (300, 1500), less the two Base radii.
-    _ = try put(&s, 1, &.{at(300 + 1000 + 2 * radius, 1500)});
+    _ = try s.put(1, .marine, .{ .at = &.{at(300 + 1000 + 2 * radius, 1500)} });
     const marines = try s.unit(0, .marine, 1, &.{});
     try s.decide(.{ .activation = .{ .player = 0 } });
     s.useAbilities(&lookup);
@@ -710,7 +687,7 @@ test "a Unit Deployed this Round and back in Reserves still counts as having Dep
     var s = GameScenario.init(table);
     defer s.deinit();
     _ = try begin(&s);
-    const first = try put(&s, 0, &.{at(900, 300)});
+    const first = try s.put(0, .marine, .{ .at = &.{at(900, 300)} });
     try s.apply(.{ .unit_returned_to_reserves = .{ .unit = first } });
     const marines = try s.unit(0, .marine, 4, &.{});
     try s.decide(.{ .activation = .{ .player = 0 } });
@@ -756,13 +733,10 @@ test "FAQ a Unit deploys from Zagara's Base only at her own elevation" {
 /// A Unit that has never been on the battlefield: no Models yet, so Closed Lists hide it.
 fn hiddenUnit(s: *GameScenario, profile: data.UnitProfileId, count: u8) !engine.UnitId {
     const id = try s.unit(0, profile, count, &.{});
-    const units = try s.arena.allocator().dupe(engine.Unit, s.state.public.units);
-    for (units) |*unit| {
-        if (unit.id != id) continue;
-        unit.models = &.{};
-        unit.model_count_starting = count;
-    }
-    s.state.public.units = units;
+    var unit = s.unitOf(id).*;
+    unit.models = &.{};
+    unit.model_count_starting = count;
+    try s.replaceUnit(unit);
     return id;
 }
 
@@ -770,11 +744,11 @@ test "Raiders Roll under Closed Lists reveals the Unit before its Stimpack" {
     var s = GameScenario.init(table);
     defer s.deinit();
     _ = try begin(&s);
-    s.state.public.roster = .closed;
+    s.roster(.closed);
     const raiders = try hiddenUnit(&s, .raynors_raider, 1);
     try s.decide(.{ .activation = .{ .player = 0 } });
     s.useAbilities(&lookup);
-    const hidden = try engine.view(s.arena.allocator(), &s.state, 1);
+    const hidden = try game.view(s.arena.allocator(), &s.state, 1);
     try expectEqual(null, hidden.findUnit(raiders));
     const events = (try s.command(0, stimpack(raiders))).accepted;
     var revealed: ?usize = null;
@@ -787,7 +761,7 @@ test "Raiders Roll under Closed Lists reveals the Unit before its Stimpack" {
         else => {},
     };
     try expect(revealed.? < used.?);
-    const seen = try engine.view(s.arena.allocator(), &s.state, 1);
+    const seen = try game.view(s.arena.allocator(), &s.state, 1);
     try expect(seen.findUnit(raiders) != null);
     try expect(!seen.findUnit(raiders).?.onBattlefield());
     const deploy: engine.Command = .{ .deploy = .{
@@ -802,29 +776,26 @@ test "Closed Lists: an indicator Deploy names the player's own Unit hidden in Re
     var s = GameScenario.init(table);
     defer s.deinit();
     _ = try begin(&s);
-    s.state.public.roster = .closed;
-    s.state.public.players[0].cards = &.{.{ .card = .{ .tactical = .overlord } }};
-    const acting = try put(&s, 0, &.{at(900, 300)});
+    s.roster(.closed);
+    try s.deal(0, &.{.{ .card = .{ .tactical = .overlord } }});
+    const acting = try s.put(0, .marine, .{ .at = &.{at(900, 300)} });
     indicator_token = try indicator(&s, at(1500, 1500));
     const hidden = try hiddenUnit(&s, .marine, 4);
     try s.decide(.{ .activation = .{ .player = 0 } });
-    var exec = engine.Exec.init(s.arena.allocator(), &s.state);
-    exec.state.lookup = &lookup;
-    try expectEqual(null, try engine.use.handleUse(&exec, .{
+    s.useAbilities(&lookup);
+    try expectEqual(null, try s.useNow(.{
         .unit = acting,
         .owner = .{ .card = 0 },
         .ability = .ventral_sacs,
         .targets = &.{},
         .payment = &.{},
     }));
-    var answering = engine.Exec.init(s.arena.allocator(), &s.state);
     const answer: engine.Command.AbilityInput = .{
         .targets = &.{.{ .unit = hidden }},
         .path = .{ .to = at(1500 + 50 + radius, 1500) },
     };
-    answering.state.lookup = &lookup;
-    try expectEqual(null, try engine.ability_input.handleInput(&answering, 0, answer));
-    try expect(s.state.public.findUnit(hidden).?.onBattlefield());
+    try expectEqual(null, try s.input(0, answer));
+    try expect(s.unitOf(hidden).onBattlefield());
 }
 
 test "ComSat denials stop at the most one Round holds" {
@@ -834,14 +805,13 @@ test "ComSat denials stop at the most one Round holds" {
     var s = GameScenario.init(table);
     defer s.deinit();
     _ = try begin(&s);
-    var exec: engine.Exec = undefined;
-    var ctx = comsat(&s, &exec);
+    var ctx = comsat(&s);
     for (0..engine.edges_denied_max) |index| {
         const from: i32 = @intCast(index * 400);
         const edge: engine.EdgeRef = .{ .side = .left, .from = from, .to = from + 300 };
-        try expectEqual(null, try run(&ctx, engine.arrival.denyEdge(&ctx, 0, edge)));
+        try expectEqual(null, try run(&ctx, arrival_file.denyEdge(&ctx, 0, edge)));
     }
     const more: engine.EdgeRef = .{ .side = .right, .from = 0, .to = 300 };
-    try expectEqual(.target_illegal, (try run(&ctx, engine.arrival.denyEdge(&ctx, 0, more))).?);
-    try expectEqual(engine.edges_denied_max, s.state.public.players[0].edges_denied.len);
+    try expectEqual(.target_illegal, (try run(&ctx, arrival_file.denyEdge(&ctx, 0, more))).?);
+    try expectEqual(engine.edges_denied_max, s.view().players[0].edges_denied.len);
 }

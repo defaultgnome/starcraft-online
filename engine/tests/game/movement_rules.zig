@@ -4,16 +4,13 @@
 const std = @import("std");
 const data = @import("data");
 const engine = @import("engine");
-const GameScenario = @import("../game_scenario.zig").GameScenario;
+const GameScenario = engine.GameScenario;
+const at = GameScenario.at;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const Point = engine.geometry.Point;
 
 const table: engine.Battlefield = .{ .width = 5400, .height = 3600, .terrain = &.{} };
-
-fn at(x: i32, y: i32) Point {
-    return .{ .x = x, .y = y };
-}
 
 /// One Unit of player 0 at (1000, 1000) facing a token at (1500, 1000), player 0 to act.
 fn begin(
@@ -48,7 +45,7 @@ test "7.3.1 a Move crosses a token but does not end on it" {
     try expectEqual(engine.Rejection.end_illegal, onto.rejected);
     const result = try moveTo(&scenario, marine, at(1700, 1000));
     try expect(result == .accepted);
-    try expectEqual(1, scenario.state.public.tokens.len);
+    try expectEqual(1, scenario.view().tokens.len);
 }
 
 test "a Force Field stops a Size 2 Move straight across it" {
@@ -58,7 +55,7 @@ test "a Force Field stops a Size 2 Move straight across it" {
     // The way round it is longer than the lone Marine's 7 inches.
     const result = try moveTo(&scenario, marine, at(1690, 1000));
     try expectEqual(engine.Rejection.path_blocked, result.rejected);
-    try expectEqual(1, scenario.state.public.tokens.len);
+    try expectEqual(1, scenario.view().tokens.len);
 }
 
 test "a Size 3 Move across a Force Wall removes it" {
@@ -72,5 +69,5 @@ test "a Size 3 Move across a Force Wall removes it" {
         if (event == .token_removed) removed = event.token_removed.id == 9;
     }
     try expect(removed);
-    try expectEqual(0, scenario.state.public.tokens.len);
+    try expectEqual(0, scenario.view().tokens.len);
 }

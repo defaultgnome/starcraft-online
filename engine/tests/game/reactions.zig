@@ -3,7 +3,7 @@
 const std = @import("std");
 const engine = @import("engine");
 const data = @import("data");
-const GameScenario = @import("../game_scenario.zig").GameScenario;
+const GameScenario = engine.GameScenario;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 
@@ -35,9 +35,9 @@ const Charge = struct {
         const x = 2000 - gap - radius(.marine) - radius(.marauder);
         try s.place(marauders, &.{.{ .x = x, .y = 1000 }});
         // Resource 1.
-        s.state.public.players[1].cards = &.{
+        try s.deal(1, &.{
             .{ .card = .{ .faction = .terran_armed_forces } },
-        };
+        });
         try s.phase(1, .assault);
         try s.apply(.{ .unit_activated = .{ .unit = charger } });
         try s.decide(.{ .unit_turn = .{ .player = 0, .unit = charger, .stage = .in_action } });
@@ -45,17 +45,19 @@ const Charge = struct {
     }
 
     fn declare(c: *Charge, targets: []const engine.UnitId) !void {
-        var exec = engine.Exec.init(c.s.arena.allocator(), &c.s.state);
-        try engine.reactions.offer(&exec, .{
+        try c.s.offer(.{
             .charge_declared = .{ .unit = charger, .targets = targets },
         });
     }
 
     fn window(c: *const Charge) ?engine.Decision.ReactionWindow {
-        const top = c.s.state.public.decisionTop() orelse return null;
+        const top = c.s.view().decisionTop() orelse return null;
         return if (top == .reaction_window) top.reaction_window else null;
     }
 };
+
+/// `reactions.queued_triggers_max`: two Triggers for every Model the board can hold.
+const queued_triggers_max = 2 * engine.geometry.limits.board_model_count_max;
 
 const shells: engine.Command = .{ .react = .{
     .unit = Charge.marauders,
@@ -75,7 +77,7 @@ test "Concussive Shells opens a window for the defender and slows the charger" {
     // The view alone gives the client the server's list.
     const listed = try engine.query.eligibleReactions(
         c.s.arena.allocator(),
-        &c.s.state.public,
+        c.s.view(),
         window.player,
         window.trigger,
     );
@@ -88,8 +90,8 @@ test "Concussive Shells opens a window for the defender and slows the charger" {
     try expectEqual(null, c.window());
     const speed_after = engine.characteristics.speed(&c.s.reader(), Charge.charger).?;
     try expectEqual(speed_before - 2, speed_after);
-    try expect(c.s.state.public.players[1].reaction_used);
-    try expect(c.s.state.public.players[1].cards[0].exhausted);
+    try expect(c.s.view().players[1].reaction_used);
+    try expect(c.s.view().players[1].cards[0].exhausted);
 }
 
 test "a declared Charge waits for Concussive Shells and rolls with the slowed Speed" {
@@ -102,7 +104,7 @@ test "a declared Charge waits for Concussive Shells and rolls with the slowed Sp
     // 6.5 inches of travel to Engagement Range: Speed 4 and a 3 would arrive.
     const x = 1000 + 750 + radius(.roach) + radius(.marauder);
     try s.place(marauder, &.{.{ .x = x, .y = 1000 }});
-    s.state.public.players[1].cards = &.{.{ .card = .{ .faction = .terran_armed_forces } }};
+    try s.deal(1, &.{.{ .card = .{ .faction = .terran_armed_forces } }});
     try s.decide(.{ .activation = .{ .player = 0 } });
     try s.forceDice(&.{3});
 
@@ -111,7 +113,7 @@ test "a declared Charge waits for Concussive Shells and rolls with the slowed Sp
         .targets = &.{marauder},
     } };
     try expect((try s.command(0, charge)) == .accepted);
-    try expectEqual(1, s.state.public.decisionTop().?.reaction_window.player);
+    try expectEqual(1, s.view().decisionTop().?.reaction_window.player);
     const answered = try s.command(1, .{ .react = .{
         .unit = marauder,
         .ability = .concussive_shells,
@@ -122,19 +124,19 @@ test "a declared Charge waits for Concussive Shells and rolls with the slowed Sp
         if (event == .charge_failed) failed = true;
     }
     try expect(failed);
-    try expectEqual(1, s.state.public.decisionTop().?.activation.player);
-    try expectEqual(0, s.state.resolving.len);
+    try expectEqual(1, s.view().decisionTop().?.activation.player);
+    try expectEqual(0, s.resolvingCount());
 }
 
 test "no window when the Reaction cannot be paid" {
     var c = try Charge.init(700);
     defer c.s.deinit();
-    c.s.state.public.players[1].cards = &.{
+    try c.s.deal(1, &.{
         .{ .card = .{ .faction = .terran_armed_forces }, .exhausted = true },
-    };
+    });
     try c.declare(&.{Charge.charged});
     try expectEqual(null, c.window());
-    try expectEqual(0, c.s.state.resolving.len);
+    try expectEqual(0, c.s.resolvingCount());
 }
 
 test "Concussive Shells reaches a charged friend at 8 inches and no further" {
@@ -171,8 +173,8 @@ test "a refused Reaction changes nothing, and declining closes the window" {
 
     try expect((try c.s.command(1, .decline_reaction)) == .accepted);
     try expectEqual(null, c.window());
-    try expectEqual(0, c.s.state.resolving.len);
-    try expect(!c.s.state.public.players[1].reaction_used);
+    try expectEqual(0, c.s.resolvingCount());
+    try expect(!c.s.view().players[1].reaction_used);
 }
 
 test "a timeout declines the window" {
@@ -189,10 +191,10 @@ test "a named Reaction is used once per Round by a Unit, across Phases" {
     try c.declare(&.{Charge.charged});
     try expect((try c.s.command(1, shells)) == .accepted);
     try c.s.apply(.phase_cleaned_up);
-    c.s.state.public.players[1].cards = &.{
+    try c.s.deal(1, &.{
         .{ .card = .{ .faction = .terran_armed_forces } },
-    };
-    try expect(!c.s.state.public.players[1].reaction_used);
+    });
+    try expect(!c.s.view().players[1].reaction_used);
     try c.declare(&.{Charge.charged});
     try expectEqual(null, c.window());
 }
@@ -203,8 +205,8 @@ test "triggers that arrive while a window is open wait their turn in one queue" 
     try c.declare(&.{Charge.charged});
     try c.declare(&.{Charge.marauders});
     // The turn and one window.
-    try expectEqual(2, c.s.state.public.decisions.len);
-    try expectEqual(1, c.s.state.resolving.len);
+    try expectEqual(2, c.s.view().decisions.len);
+    try expectEqual(1, c.s.resolvingCount());
     try expectEqual(Charge.charged, c.window().?.trigger.charge_declared.targets[0]);
     try expect((try c.s.command(1, .decline_reaction)) == .accepted);
     try expectEqual(Charge.marauders, c.window().?.trigger.charge_declared.targets[0]);
@@ -215,7 +217,7 @@ test "the queue behind an open window holds as many Triggers as the board can de
     defer c.s.deinit();
     try c.declare(&.{Charge.charged});
     // Past the old limit of 64, up to the named one.
-    for (1..engine.reactions.queued_triggers_max) |_| try c.declare(&.{Charge.charged});
+    for (1..queued_triggers_max) |_| try c.declare(&.{Charge.charged});
     try expect(c.window() != null);
-    try expectEqual(1, c.s.state.resolving.len);
+    try expectEqual(1, c.s.resolvingCount());
 }

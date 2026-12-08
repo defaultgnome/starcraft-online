@@ -1,7 +1,6 @@
 //! Tests of the engine through its public interface, on hand-built battlefields.
 
 test {
-    _ = @import("game_scenario.zig");
     _ = @import("scenario.zig");
     _ = @import("game/abilities.zig");
     _ = @import("game/abilities/common.zig");
@@ -25,7 +24,6 @@ test {
     _ = @import("game/abilities/zerg_raptor_and_speed.zig");
     _ = @import("game/abilities/zerg_arrival.zig");
     _ = @import("game/abilities/zerg_morph_and_summon.zig");
-    _ = @import("game/arrival.zig");
     _ = @import("game/attack.zig");
     _ = @import("game/attack_hooks.zig");
     _ = @import("game/auras.zig");
@@ -46,8 +44,6 @@ test {
     _ = @import("game/scoring.zig");
     _ = @import("game/stress.zig");
     _ = @import("game/summon.zig");
-    _ = @import("game/tokens.zig");
-    _ = @import("game/view.zig");
     _ = @import("game/weapon_hooks.zig");
     _ = @import("geometry/battlefield.zig");
     _ = @import("geometry/elevation.zig");

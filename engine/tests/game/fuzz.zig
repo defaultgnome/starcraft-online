@@ -179,7 +179,7 @@ const Game = struct {
     /// Whether `command` was accepted. A command outlives the call: the replay keeps it.
     fn send(game: *Game, player: engine.PlayerId, command: engine.Command) !bool {
         const kept = try copyCommand(game.arena, command);
-        const before = engine.view_hash.hashView(game.state.public);
+        const before = replay_log.hashOf(&game.state.public);
         // A copy of each Resolution, so that a change in place shows too.
         const Held = std.meta.Child(@TypeOf(game.state.resolving));
         const resolving = try game.arena.dupe(Held, game.state.resolving);
@@ -187,7 +187,7 @@ const Game = struct {
         const result = try engine.step(game.arena, &game.step_scratch, &game.state, player, kept);
         switch (result) {
             .rejected => {
-                if (engine.view_hash.hashView(game.state.public) != before) {
+                if (!std.mem.eql(u8, &replay_log.hashOf(&game.state.public), &before)) {
                     return error.RefusalChangedView;
                 }
                 if (!resolvingSame(resolving, game.state.resolving)) {
@@ -209,7 +209,7 @@ const Game = struct {
         for (viewers, &game.seen) |viewer, *seen| {
             for (events) |event| try engine.apply(game.arena, seen, event);
             const held = try engine.view(game.arena, &game.state, viewer);
-            if (engine.view_hash.hashView(held) == engine.view_hash.hashView(seen.*)) continue;
+            if (std.mem.eql(u8, &replay_log.hashOf(&held), &replay_log.hashOf(seen))) continue;
             const server = try std.json.Stringify.valueAlloc(game.arena, held, .{});
             const client = try std.json.Stringify.valueAlloc(game.arena, seen.*, .{});
             const at = std.mem.findDiff(u8, server, client) orelse 0;
