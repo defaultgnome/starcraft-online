@@ -41,6 +41,54 @@ pub fn availableSupply(arena: Allocator, view: *const GameView, player: ids.Play
     return available;
 }
 
+/// What the side panels show of Supply, from the engine's own rules (R-086).
+pub const SupplyReport = struct {
+    /// The Supply Pool; null is unlimited.
+    pool: ?u16,
+    /// By seat.
+    players: [ids.player_count]PlayerSupply,
+    /// One per Unit in the view, in its order.
+    units: []const UnitSupply,
+
+    pub const PlayerSupply = struct {
+        /// What the player's Units on the battlefield take from the Pool.
+        fielded: u16,
+        /// The Pool less `fielded`, so it may be negative; null is unlimited.
+        available: ?i32,
+    };
+
+    pub const UnitSupply = struct {
+        unit: ids.UnitId,
+        /// The Current Supply Value: a Unit in Reserves counts its starting Models.
+        current: u8,
+    };
+};
+
+pub fn supplyReport(arena: Allocator, view: *const GameView) Error!SupplyReport {
+    var scratch: Scratch = .{ .arena = arena };
+    _ = try scratch.boardOf(view);
+    const reader: Reader = .{ .view = view, .arena = arena, .scratch = &scratch };
+    const units = try arena.alloc(SupplyReport.UnitSupply, view.units.len);
+    var players: [ids.player_count]SupplyReport.PlayerSupply = undefined;
+    for (&players, 0..) |*entry, seat| {
+        const player: ids.PlayerId = @intCast(seat);
+        var fielded: u16 = 0;
+        for (view.units) |unit| {
+            if (unit.owner != player or !unit.onBattlefield()) continue;
+            fielded += supply.poolSupply(&reader, unit.id);
+        }
+        entry.* = .{
+            .fielded = fielded,
+            .available = supply.availableSupply(&reader, player),
+        };
+    }
+    for (view.units, units) |unit, *entry| {
+        entry.* = .{ .unit = unit.id, .current = supply.currentSupply(&reader, unit.id) };
+    }
+    try scratch.check();
+    return .{ .pool = supply.supplyPool(view), .players = players, .units = units };
+}
+
 /// The State hash as 16 hex digits: a JavaScript number cannot hold it.
 pub fn hashView(arena: Allocator, view: *const GameView) Allocator.Error![]const u8 {
     return std.fmt.allocPrint(arena, "{x:0>16}", .{view_hash.hashView(view.*)});

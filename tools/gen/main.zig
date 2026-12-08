@@ -27,6 +27,10 @@ const engine_typescript = header ++ typescript.generate(&.{
     .{ .name = "TableSettings", .type = engine.lists.TableSettings },
     .{ .name = "ListReport", .type = engine.lists.ListReport },
     .{ .name = "ValidateListInput", .type = engine.wasm_abi.ValidateListInput },
+    .{ .name = "ListCheck", .type = engine.wasm_abi.ListCheck },
+    .{ .name = "ListTotalsInput", .type = engine.wasm_abi.ListTotalsInput },
+    .{ .name = "Totals", .type = engine.lists.Totals },
+    .{ .name = "TableLimits", .type = engine.lists.TableLimits },
     .{ .name = "MoveInput", .type = engine.wasm_abi.MoveInput },
     .{ .name = "MoveCheck", .type = engine.query.MoveCheck },
     .{ .name = "Spot", .type = engine.query.Follower },
@@ -43,6 +47,7 @@ const engine_typescript = header ++ typescript.generate(&.{
     .{ .name = "Control", .type = engine.query.Control },
     .{ .name = "AvailableSupplyInput", .type = engine.wasm_abi.AvailableSupplyInput },
     .{ .name = "HashViewInput", .type = engine.wasm_abi.HashViewInput },
+    .{ .name = "SupplyReport", .type = engine.query.SupplyReport },
 }) ++ engine.wasm_abi.typescript_exports;
 
 const data_declarations = typescript.generate(&.{

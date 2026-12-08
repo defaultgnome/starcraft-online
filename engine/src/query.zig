@@ -41,6 +41,8 @@ pub const eligibleReactions = abilities.eligibleReactions;
 pub const Control = tally.Control;
 pub const markerControl = tally.markerControl;
 pub const availableSupply = tally.availableSupply;
+pub const SupplyReport = tally.SupplyReport;
+pub const supplyReport = tally.supplyReport;
 pub const hashView = tally.hashView;
 
 /// Actions `unit_id` may take now: none unless its owner is the one activating it.
