@@ -3,6 +3,7 @@
 
 const std = @import("std");
 const engine = @import("engine");
+const run = engine.use.run;
 const data = @import("data");
 const GameScenario = @import("../game_scenario.zig").GameScenario;
 const Point = engine.geometry.Point;
@@ -49,7 +50,7 @@ const Running = struct {
             .reader = s.reader(),
             .player = player,
             .ability = .roachling_infestation,
-            .resolving_floor = s.state.resolving.len,
+            .resolving_floor = @intCast(s.state.resolving.len),
         };
     }
 };
@@ -73,7 +74,10 @@ test "R-161 SUMMON is no Deploy: no Reaction Window opens for it" {
     var running: Running = undefined;
     running.init(&s, 0);
     const touching = at(2700 + 2 * radius, 1800);
-    try expectEqual(null, try running.ctx.summon(.roach, parent, .{ .to = touching }));
+    try expectEqual(null, try run(
+        &running.ctx,
+        running.ctx.summon(.roach, parent, .{ .to = touching }),
+    ));
     for (running.exec.events.items) |event| try expect(event != .decision_pushed);
     try expectEqual(null, s.state.public.decisionTop());
 }
@@ -87,7 +91,10 @@ test "SUMMON sets the Leading Model in Base contact with the parent, under a new
     var running: Running = undefined;
     running.init(&s, 0);
     const touching = at(2700 + 2 * radius, 1800);
-    try expectEqual(null, try running.ctx.summon(.roach, parent, .{ .to = touching }));
+    try expectEqual(null, try run(
+        &running.ctx,
+        running.ctx.summon(.roach, parent, .{ .to = touching }),
+    ));
     const summoned = newest(&s);
     try expectEqual(3, summoned.id);
     try expectEqual(parent, summoned.summoned_by.?);
@@ -122,7 +129,10 @@ fn summonBeside(s: *GameScenario) !engine.UnitId {
     var running: Running = undefined;
     running.init(s, 0);
     const beside = at(2700 + 2 * radius, 1800);
-    try expectEqual(null, try running.ctx.summon(.roach, parent, .{ .to = beside }));
+    try expectEqual(null, try run(
+        &running.ctx,
+        running.ctx.summon(.roach, parent, .{ .to = beside }),
+    ));
     return newest(s).id;
 }
 
@@ -186,7 +196,10 @@ test "R-127 a Unit set by a card's text has no parent, and activates on its own 
     _ = try put(&s, 1, .marine, &.{at(2700, 3000)});
     var running: Running = undefined;
     running.init(&s, 0);
-    try expectEqual(null, try running.ctx.setUnit(.roach, .{ .to = at(1500, 1800) }, .{}));
+    try expectEqual(null, try run(
+        &running.ctx,
+        running.ctx.setUnit(.roach, .{ .to = at(1500, 1800) }, .{}),
+    ));
     const set = newest(&s);
     try expectEqual(set.id, set.summoned_by.?);
     try expectEqual(engine.Phase.movement, set.activated_in.?);
@@ -206,12 +219,18 @@ test "a set Unit kept more than 10 inches from enemies is refused nearer, emitti
     // The Leading Model 10.5" off, and another Roach 1.3" nearer.
     const leader = at(2700, 1800 - 1050 - 2 * radius);
     const nearer: []const Point = &.{ at(2700, leader.y + 130), at(2700 + 130, leader.y) };
-    const near = try running.ctx.setUnit(.roach, .{ .to = leader, .followers = nearer }, rule);
+    const near = try run(
+        &running.ctx,
+        running.ctx.setUnit(.roach, .{ .to = leader, .followers = nearer }, rule),
+    );
     try expectEqual(.end_illegal, near.?);
     try expectEqual(0, running.exec.events.items.len);
     try expectEqual(1, s.state.public.units.len);
     const farther: []const Point = &.{ at(2700, leader.y - 130), at(2700 + 130, leader.y) };
-    const far = try running.ctx.setUnit(.roach, .{ .to = leader, .followers = farther }, rule);
+    const far = try run(
+        &running.ctx,
+        running.ctx.setUnit(.roach, .{ .to = leader, .followers = farther }, rule),
+    );
     try expectEqual(null, far);
 }
 
@@ -298,12 +317,12 @@ test "MORPH scores the Supply the Roaches lose, and the Ravager waits out the Ro
     var running: Running = undefined;
     running.init(&s, 0);
     const beside = at(2700 - radius - ravager_radius, 1800);
-    try expectEqual(null, try running.ctx.morph(.{
+    try expectEqual(null, try run(&running.ctx, running.ctx.morph(.{
         .unit = roaches,
         .profile = .ravager,
         .removed = &.{1},
         .at = .{ .to = beside },
-    }));
+    })));
     try expectEqual(1, unitOf(&s, roaches).models.len);
     try expectEqual(1, s.state.public.players[0].supply_lost_round);
     // R-160: nothing was destroyed, so no Reaction Window opened.
@@ -338,7 +357,7 @@ test "R-160 MORPH is refused within 1 inch of an enemy and past the Available Su
         .removed = &.{1},
         .at = .{ .to = beside },
     };
-    try expectEqual(.end_illegal, (try running.ctx.morph(morphed)).?);
+    try expectEqual(.end_illegal, (try run(&running.ctx, running.ctx.morph(morphed))).?);
     morphed.at.to = at(2700 + radius + ravager_radius, 1800);
     // Fire in the Sky's 5 Supply, all taken: the Roaches 1, two Units of seven Marines 4. The
     // Roach the MORPH removes still counts (R-160).
@@ -348,7 +367,7 @@ test "R-160 MORPH is refused within 1 inch of an enemy and past the Available Su
     _ = try put(&s, 0, .marine, &column);
     for (&column) |*point| point.x += 300;
     _ = try put(&s, 0, .marine, &column);
-    try expectEqual(.not_enough_supply, (try running.ctx.morph(morphed)).?);
+    try expectEqual(.not_enough_supply, (try run(&running.ctx, running.ctx.morph(morphed))).?);
     try expectEqual(0, running.exec.events.items.len);
 }
 
@@ -371,7 +390,10 @@ test "SUMMON is refused away from the parent, near an enemy and in the enemy's Z
         .{ .parent = watcher, .to = at(4500 + 2 * radius, 200), .refused = .in_zone_of_influence },
     };
     for (cases) |case| {
-        const refused = try running.ctx.summon(.roach, case.parent, .{ .to = case.to });
+        const refused = try run(
+            &running.ctx,
+            running.ctx.summon(.roach, case.parent, .{ .to = case.to }),
+        );
         try expectEqual(case.refused, refused.?);
         try expectEqual(case.refused, running.ctx.rejected.?);
     }
@@ -394,7 +416,7 @@ test "SUMMON is refused past the Available Supply" {
     var running: Running = undefined;
     running.init(&s, 0);
     const beside = at(1000 - 2 * radius, 1000);
-    const refused = try running.ctx.summon(.roach, parent, .{ .to = beside });
+    const refused = try run(&running.ctx, running.ctx.summon(.roach, parent, .{ .to = beside }));
     try expectEqual(.not_enough_supply, refused.?);
     try expectEqual(0, running.exec.events.items.len);
 }
@@ -408,14 +430,17 @@ test "SUMMON and MORPH refuse a point off the battlefield before measuring to it
     var running: Running = undefined;
     running.init(&s, 0);
     const far = at(std.math.maxInt(i32), std.math.minInt(i32));
-    try expectEqual(.end_illegal, (try running.ctx.summon(.roach, parent, .{ .to = far })).?);
+    try expectEqual(.end_illegal, (try run(
+        &running.ctx,
+        running.ctx.summon(.roach, parent, .{ .to = far }),
+    )).?);
     const morphed: engine.Ctx.Morph = .{
         .unit = parent,
         .profile = .ravager,
         .removed = &.{1},
         .at = .{ .to = far },
     };
-    try expectEqual(.end_illegal, (try running.ctx.morph(morphed)).?);
+    try expectEqual(.end_illegal, (try run(&running.ctx, running.ctx.morph(morphed))).?);
     try expectEqual(0, running.exec.events.items.len);
 }
 
@@ -432,7 +457,7 @@ test "SUMMON is refused once the game holds as many Units as it may" {
     var running: Running = undefined;
     running.init(&s, 0);
     const beside = at(2700 + 2 * radius, 1800);
-    const refused = try running.ctx.summon(.roach, parent, .{ .to = beside });
+    const refused = try run(&running.ctx, running.ctx.summon(.roach, parent, .{ .to = beside }));
     try expectEqual(.board_full, refused.?);
     try expectEqual(0, running.exec.events.items.len);
 }
@@ -459,12 +484,12 @@ test "a MORPHED Unit in Reserves scores at the end as any other Unit, not as a S
     var running: Running = undefined;
     running.init(&s, 0);
     const beside = at(2700 - radius - ravager_radius, 1800);
-    try expectEqual(null, try running.ctx.morph(.{
+    try expectEqual(null, try run(&running.ctx, running.ctx.morph(.{
         .unit = roaches,
         .profile = .ravager,
         .removed = &.{1},
         .at = .{ .to = beside },
-    }));
+    })));
     const ravager = newest(&s);
     try expectEqual(null, ravager.summoned_by);
     try expect(ravager.morphed);
@@ -482,7 +507,7 @@ test "SUMMON is refused once the board holds as many Models as it may" {
     var running: Running = undefined;
     running.init(&s, 0);
     const beside = at(2700 + 2 * radius, 1800);
-    const refused = try running.ctx.summon(.roach, parent, .{ .to = beside });
+    const refused = try run(&running.ctx, running.ctx.summon(.roach, parent, .{ .to = beside }));
     try expectEqual(.board_full, refused.?);
     try expectEqual(0, running.exec.events.items.len);
 }

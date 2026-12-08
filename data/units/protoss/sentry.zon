@@ -22,6 +22,7 @@
     .combat_tags = .{ .light, .mechanical, .psionic, .ground },
     .weapons = .{
         .{
+            .id = .disruption_beam,
             .name = "Disruption Beam",
             .phase = .assault,
             .range = .{ .inches = 8 },
@@ -34,6 +35,7 @@
             },
         },
         .{
+            .id = .beam,
             .name = "Beam",
             .phase = .combat,
             .range = .engagement,

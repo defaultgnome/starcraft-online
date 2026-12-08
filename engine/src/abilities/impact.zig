@@ -44,10 +44,7 @@ pub const Charge = struct {
 };
 
 /// IMPACT (X) Y as the Unit's card prints it in Devastating Charge (D16).
-pub const Printed = struct {
-    dice_per_model: u8,
-    target_number: u8,
-};
+pub const Printed = data.AbilityText.Impact;
 
 /// A successful Charge: who charged whom.
 pub const Charged = struct {
@@ -72,36 +69,22 @@ const Plan = struct {
     }
 };
 
-pub fn declareCharge(ctx: *Ctx, declared: Charge) Exec.Error!?Rejection {
+pub fn declareCharge(ctx: *Ctx, declared: Charge) Ctx.Error!void {
     const refused = try charge.declareFrom(ctx.exec, .{
         .unit = declared.unit,
         .targets = declared.targets,
         .ignore_engaged = declared.ignore_engaged,
         .impact = declared.impact,
     });
-    if (refused) |why| ctx.rejected = why;
-    return refused;
+    if (refused) |why| return ctx.refuse(why);
 }
 
 /// The Devastating Charge `profile` prints, if it prints one.
 pub fn printed(profile: *const data.UnitProfile) ?Printed {
     for (profile.abilities) |text| {
-        if (text.id == .devastating_charge) return parse(text.text).?;
+        if (text.id == .devastating_charge) return text.impact.?;
     }
     return null;
-}
-
-/// "IMPACT (X) Y+" in an ability's text.
-pub fn parse(text: []const u8) ?Printed {
-    const opening = "IMPACT (";
-    const at = std.mem.find(u8, text, opening) orelse return null;
-    var rest: []const u8 = text[at + opening.len ..];
-    const close = std.mem.findScalar(u8, rest, ')') orelse return null;
-    const dice = std.fmt.parseInt(u8, rest[0..close], 10) catch return null;
-    rest = rest[close + 1 ..];
-    if (rest.len < 3 or rest[0] != ' ' or rest[2] != '+') return null;
-    if (rest[1] < '2' or rest[1] > '6') return null;
-    return .{ .dice_per_model = dice, .target_number = rest[1] - '0' };
 }
 
 /// Why the charger's split of its Impact Dice cannot be, or null. Empty is R-102's default.
@@ -279,20 +262,11 @@ comptime {
     for (content.tables(.current).units) |profile| {
         for (profile.abilities) |text| {
             if (text.id != .devastating_charge) continue;
-            if (parse(text.text) == null) {
+            if (text.impact == null) {
                 @compileError("no IMPACT (X) Y+ in Devastating Charge of " ++ profile.name);
             }
         }
     }
-}
-
-test "IMPACT (X) Y+ is read from the ability's text" {
-    const text = "Immediately after this Unit completes a successful Charge, resolve the " ++
-        "IMPACT (6) 4+ effect.";
-    try std.testing.expectEqual(Printed{ .dice_per_model = 6, .target_number = 4 }, parse(text));
-    try std.testing.expectEqual(null, parse("IMPACT (x) 4+"));
-    try std.testing.expectEqual(null, parse("IMPACT (2) 7+"));
-    try std.testing.expectEqual(null, parse("no keyword here"));
 }
 
 test {

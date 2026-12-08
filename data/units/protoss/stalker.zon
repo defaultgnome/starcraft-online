@@ -23,6 +23,7 @@
     .combat_tags = .{ .armoured, .mechanical, .ground },
     .weapons = .{
         .{
+            .id = .particle_disruptors,
             .name = "Particle Disruptors",
             .phase = .assault,
             .range = .{ .inches = 12 },
@@ -34,6 +35,7 @@
             .damage = 2,
         },
         .{
+            .id = .stomp,
             .name = "Stomp",
             .phase = .combat,
             .range = .engagement,

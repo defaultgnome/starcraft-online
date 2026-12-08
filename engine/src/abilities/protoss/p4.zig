@@ -4,15 +4,14 @@
 const std = @import("std");
 const assert = std.debug.assert;
 const abilities = @import("../../abilities.zig");
+const aim = @import("../aim.zig");
 const command = @import("../../command.zig");
-const eligibility = @import("../../query/eligibility.zig");
 const geometry = @import("../../geometry.zig");
 const ids = @import("../../ids.zig");
 const reserves = @import("../reserves.zig");
 const tokens = @import("../tokens.zig");
 const Ability = abilities.Ability;
 const Ctx = @import("../ctx.zig").Ctx;
-const Exec = @import("../../exec.zig").Exec;
 const Question = @import("../../rules/question.zig").Question;
 const Reader = @import("../reader.zig").Reader;
 const Rejection = @import("../../rejection.zig").Rejection;
@@ -46,7 +45,7 @@ pub const blink: Ability = .{
 pub const force_field_written: Ability = .{
     .kind = .active,
     .open_aim = true,
-    .gate = oneTokenGate,
+    .gate = aim.oneToken,
     .check = forceFieldCheck,
     .resolve = forceFieldResolve,
 };
@@ -61,7 +60,7 @@ pub const force_wall_written: Ability = .{
 pub const force_wall = Ability.sizedBy(&.{.force_wall}, force_wall_written);
 pub const guardian_shield: Ability = .{
     .kind = .active,
-    .check = noTargetCheck,
+    .check = aim.noTarget,
     .resolve = guardianShieldResolve,
     .aura = true,
     .answer = guardianShieldAnswer,
@@ -69,7 +68,7 @@ pub const guardian_shield: Ability = .{
 pub const mass_recall_written: Ability = .{
     .kind = .active,
     .open_aim = true,
-    .gate = oneTokenGate,
+    .gate = aim.oneToken,
     .check = indicatorCheck,
     .resolve = massRecallResolve,
 };
@@ -98,13 +97,12 @@ pub const psionic_storm = Ability.todo(.active);
 pub const psionic_transfer_written: Ability = .{
     .kind = .active,
     .open_aim = true,
-    .gate = oneTokenGate,
+    .gate = aim.oneToken,
     .check = psionicTransferCheck,
     .resolve = psionicTransferResolve,
     .triggers = &.{.round_ending},
     .eligible = hasShade,
     .on = psionicTransferOn,
-    .resume_input = psionicTransferInput,
 };
 pub const psionic_transfer = Ability.sizedBy(&.{.shade}, psionic_transfer_written);
 pub const solid_field_projectors_written = force_field_written;
@@ -117,7 +115,7 @@ pub const strategic_recall: Ability = .{
 pub const surveillance_written: Ability = .{
     .kind = .active,
     .open_aim = true,
-    .gate = oneTokenGate,
+    .gate = aim.oneToken,
     .check = indicatorCheck,
     .resolve = indicatorResolve,
     .aura = true,
@@ -136,14 +134,14 @@ pub const void_blink: Ability = .{
     .kind = .active,
     .open_aim = true,
     .takes_path = true,
-    .gate = unengagedGate,
+    .gate = aim.unengaged,
     .check = voidBlinkCheck,
     .resolve = voidBlinkResolve,
 };
 pub const void_prison_written: Ability = .{
     .kind = .active,
     .open_aim = true,
-    .gate = oneTokenGate,
+    .gate = aim.oneToken,
     .check = voidPrisonCheck,
     .resolve = indicatorResolve,
     .aura = true,
@@ -151,27 +149,15 @@ pub const void_prison_written: Ability = .{
 };
 pub const void_prison = Ability.sizedBy(&.{.faction_indicator}, void_prison_written);
 
-fn noTargetCheck(_: *const Reader, use: abilities.Use) ?Rejection {
-    return if (use.targets.len == 0) null else .target_illegal;
-}
-
 /// Where the Leading Model goes is judged by the PLACE itself.
 fn pathCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (noTargetCheck(reader, use)) |why| return why;
+    if (aim.noTarget(reader, use)) |why| return why;
     return if (use.path == null) .end_illegal else null;
 }
 
-fn unengagedGate(reader: *const Reader, use: abilities.Use) ?Rejection {
-    return if (reader.engaged(use.acting_unit.?)) .unit_engaged else null;
-}
-
 fn voidBlinkCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (unengagedGate(reader, use)) |why| return why;
+    if (aim.unengaged(reader, use)) |why| return why;
     return pathCheck(reader, use);
-}
-
-fn oneTokenGate(reader: *const Reader, _: abilities.Use) ?Rejection {
-    return tokens.refusal(reader.view, 1);
 }
 
 /// One pair at a time: Cleanup removes a Round's walls before Force Wall can be used again.
@@ -188,18 +174,17 @@ fn telekineticPushGate(reader: *const Reader, use: abilities.Use) ?Rejection {
     return if (walls.len == 0) .target_illegal else null;
 }
 
-fn blinkResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn blinkResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     const rule: Ctx.PlaceRule = .{ .keeps_out_of_engagement = true };
-    // A refusal refuses the command (`Ctx.rejected`).
-    _ = try ctx.place(use.acting_unit.?, use.path.?, blink_distance, rule);
+    try ctx.place(use.acting_unit.?, use.path.?, blink_distance, rule);
 }
 
-fn phaseResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
-    _ = try ctx.place(use.acting_unit.?, use.path.?, phase_distance, .{});
+fn phaseResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
+    try ctx.place(use.acting_unit.?, use.path.?, phase_distance, .{});
 }
 
-fn voidBlinkResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
-    _ = try ctx.place(use.acting_unit.?, use.path.?, blink_distance, .{});
+fn voidBlinkResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
+    try ctx.place(use.acting_unit.?, use.path.?, blink_distance, .{});
 }
 
 /// Why the use's `count` points cannot each take a token of `kind` as `rule` asks, none on
@@ -234,11 +219,11 @@ fn setTokens(
     use: abilities.Use,
     kind: Token.Kind,
     from_unit: ?ids.UnitId,
-) Exec.Error!void {
+) Ctx.Error!u16 {
     const size = tokens.radius(kind).?;
+    var last: u16 = undefined;
     for (use.targets) |target| {
-        try ctx.addToken(.{
-            .id = tokens.nextId(ctx.exec.view()),
+        last = try ctx.addToken(.{
             .kind = kind,
             .owner = use.player,
             .from_unit = from_unit,
@@ -246,6 +231,7 @@ fn setTokens(
             .displacement = kind == .shade,
         });
     }
+    return last;
 }
 
 fn forceFieldCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
@@ -256,8 +242,8 @@ fn forceFieldCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     });
 }
 
-fn forceFieldResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
-    try setTokens(ctx, use, .force_field, use.acting_unit);
+fn forceFieldResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
+    _ = try setTokens(ctx, use, .force_field, use.acting_unit);
 }
 
 fn forceWallCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
@@ -268,8 +254,8 @@ fn forceWallCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     });
 }
 
-fn forceWallResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
-    try setTokens(ctx, use, .force_wall, use.acting_unit);
+fn forceWallResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
+    _ = try setTokens(ctx, use, .force_wall, use.acting_unit);
 }
 
 /// The player's Force Walls by id, in `found`.
@@ -312,7 +298,7 @@ fn telekineticPushCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     return null;
 }
 
-fn telekineticPushResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn telekineticPushResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     var held: [force_walls_max]Token = undefined;
     const walls = wallsOf(&ctx.reader, use.player, &held);
     assert(walls.len == use.targets.len);
@@ -321,7 +307,7 @@ fn telekineticPushResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
     }
 }
 
-fn guardianShieldResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn guardianShieldResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try ctx.addEffect(use.acting_unit.?, .{
         .source = .guardian_shield,
         .from_unit = use.acting_unit,
@@ -345,12 +331,12 @@ fn indicatorCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
 }
 
 /// A card's indicator belongs to no Unit.
-fn indicatorResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn indicatorResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     const from_unit = switch (use.owner) {
         .unit => |id| id,
         .card => null,
     };
-    try setTokens(ctx, use, .faction_indicator, from_unit);
+    _ = try setTokens(ctx, use, .faction_indicator, from_unit);
 }
 
 fn surveillanceAnswer(reader: *const Reader, holder: abilities.Holder, question: *Question) void {
@@ -381,29 +367,28 @@ fn voidPrisonAnswer(reader: *const Reader, holder: abilities.Holder, question: *
 
 /// R-124: a Unit with any Model within reach; its Activation Marker stays, and a Biological
 /// Structure does too (`Ctx.returnToReserves`).
-fn massRecallResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
-    try setTokens(ctx, use, .faction_indicator, null);
-    const indicator = ctx.exec.view().tokens[ctx.exec.view().tokens.len - 1];
+fn massRecallResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
+    const indicator = try setTokens(ctx, use, .faction_indicator, null);
     // Each event replaces the slice; the one walked stays as it was.
-    for (ctx.exec.view().units) |unit| {
+    for (ctx.reader.view.units) |unit| {
         if (unit.owner != use.player or !unit.onBattlefield()) continue;
         if (ctx.reader.profile(unit.id).faction != .protoss) continue;
-        if (!ctx.reader.tokenWithin(unit.id, indicator.id, mass_recall_distance)) continue;
+        if (!ctx.reader.tokenWithin(unit.id, indicator, mass_recall_distance)) continue;
         try ctx.returnToReserves(unit.id);
     }
 }
 
 fn strategicRecallCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (noTargetCheck(reader, use)) |why| return why;
+    if (aim.noTarget(reader, use)) |why| return why;
     const unit = use.acting_unit.?;
     if (!reader.hasTag(unit, .ground)) return .target_illegal;
     // R-111: returning it is the ability's only effect.
     if (reserves.isBiologicalStructure(reader, unit)) return .target_illegal;
-    if (reader.engaged(unit)) return .unit_engaged;
-    return if (eligibility.actionTaken(reader.view, unit)) .not_eligible_now else null;
+    if (aim.unengaged(reader, use)) |why| return why;
+    return aim.beforeAction(reader, use);
 }
 
-fn strategicRecallResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn strategicRecallResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try ctx.consumeAction();
     try ctx.returnToReserves(use.acting_unit.?);
 }
@@ -416,8 +401,8 @@ fn psionicTransferCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     });
 }
 
-fn psionicTransferResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
-    try setTokens(ctx, use, .shade, use.acting_unit);
+fn psionicTransferResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
+    _ = try setTokens(ctx, use, .shade, use.acting_unit);
 }
 
 fn shadeOf(reader: *const Reader, unit: ids.UnitId) ?u16 {
@@ -435,29 +420,26 @@ fn hasShade(reader: *const Reader, occasion: abilities.Occasion) bool {
 }
 
 /// "May": the answer takes the Transfer or declines it.
-fn psionicTransferOn(ctx: *Ctx, occasion: abilities.Occasion) Exec.Error!void {
+fn psionicTransferOn(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
     if (!hasShade(&ctx.reader, occasion)) return;
-    try ctx.askInput(.{ .player = occasion.player, .kind = .generic });
+    try ctx.askInput(.{ .player = occasion.player, .kind = .generic }, psionicTransferInput);
 }
 
 fn psionicTransferInput(
     ctx: *Ctx,
     waiting: Ctx.Waiting,
     answer: command.Command.AbilityInput,
-) Exec.Error!void {
+) Ctx.Error!void {
     // Nothing reads targets, or a path beside declining.
-    if (answer.targets.len != 0) {
-        ctx.rejected = .target_illegal;
-        return;
-    }
+    if (answer.targets.len != 0) return ctx.refuse(.target_illegal);
     if (answer.decline) {
-        if (answer.path != null) ctx.rejected = .end_illegal;
+        if (answer.path != null) return ctx.refuse(.end_illegal);
         return;
     }
     const unit = waiting.owner.unit;
     const shade = shadeOf(&ctx.reader, unit) orelse return;
     // A refusal refuses the answer, and the player may still decline.
-    _ = try ctx.setAtTokenAs(unit, shade, answer.path);
+    try ctx.setAtTokenAs(unit, shade, answer.path);
 }
 
 /// Whether `holder` is a Unit's passive, and that Unit's Shade is within `distance` of `unit`.

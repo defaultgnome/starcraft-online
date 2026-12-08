@@ -162,7 +162,7 @@ const Game = struct {
             .reader = game.exec.reader(),
             .player = 0,
             .ability = .lightning_dash,
-            .resolving_floor = game.state.resolving.len,
+            .resolving_floor = @intCast(game.state.resolving.len),
         };
     }
 
@@ -251,12 +251,12 @@ test "a split names every declared target, up to the 8 a Charge may declare" {
     const short = try impact.allocationRefusal(impacting, &game.exec, charged, split[1..]);
     try expectEqual(.target_illegal, short);
     var context = game.ctx();
-    const over = try context.declareCharge(.{
+    try std.testing.expectError(error.Refused, context.declareCharge(.{
         .unit = charger,
         .targets = &targets,
         .ignore_engaged = true,
-    });
-    try expectEqual(.target_illegal, over);
+    }));
+    try expectEqual(.target_illegal, context.rejected.?);
 }
 
 test "a Unit that prints no IMPACT makes no Impact Dice" {

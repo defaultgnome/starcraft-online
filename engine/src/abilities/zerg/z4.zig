@@ -7,18 +7,17 @@
 const std = @import("std");
 const data = @import("data");
 const abilities = @import("../../abilities.zig");
+const aim = @import("../aim.zig");
 const characteristics = @import("../../rules/characteristics.zig");
 const questions = @import("../../rules/question.zig");
 const command = @import("../../command.zig");
 const geometry = @import("../../geometry.zig");
 const ids = @import("../../ids.zig");
-const eligibility = @import("../../query/eligibility.zig");
 const reserves = @import("../reserves.zig");
 const targeting = @import("../../attack/targeting.zig");
 const tokens = @import("../tokens.zig");
 const Ability = abilities.Ability;
 const Ctx = @import("../ctx.zig").Ctx;
-const Exec = @import("../../exec.zig").Exec;
 const Question = questions.Question;
 const Reader = @import("../reader.zig").Reader;
 const Rejection = @import("../../rejection.zig").Rejection;
@@ -44,13 +43,12 @@ const poison_damage = 2;
 const larva_models = 2;
 const reconstitution_models = 2;
 const reconstitution_models_on_creep = 3;
-const bombard_weapon = "Bile Bomb";
 
 pub const bloated_bile_ducts: Ability = .{ .kind = .passive };
 pub const bombard_written: Ability = .{
     .kind = .active,
     .open_aim = true,
-    .gate = oneTokenGate,
+    .gate = aim.oneToken,
     .check = bombardCheck,
     .resolve = bombardResolve,
     .triggers = &.{.attack_resolved},
@@ -82,19 +80,18 @@ pub const dark_swarm: Ability = .{
 pub const deep_tunnel_written: Ability = .{
     .kind = .active,
     .open_aim = true,
-    .gate = oneTokenGate,
+    .gate = aim.oneToken,
     .check = deepTunnelCheck,
     .resolve = deepTunnelResolve,
     .triggers = &.{.round_ending},
     .eligible = deepTunnelDue,
     .on = deepTunnelAsk,
-    .resume_input = deepTunnelEmerge,
 };
 pub const deep_tunnel = Ability.sizedBy(&.{.ravager_burrow}, deep_tunnel_written);
 pub const gestate_dark_swarm_written: Ability = .{
     .kind = .active,
     .open_aim = true,
-    .gate = oneTokenGate,
+    .gate = aim.oneToken,
     .check = gestateCheck,
     .resolve = gestateResolve,
 };
@@ -103,7 +100,7 @@ pub const leaping_strike: Ability = .{
     .kind = .active,
     .open_aim = true,
     .takes_path = true,
-    .gate = unengagedGate,
+    .gate = aim.unengaged,
     .check = leapingStrikeCheck,
     .resolve = leapingStrikeResolve,
 };
@@ -116,7 +113,7 @@ pub const lunge: Ability = .{
 pub const oversight_mode_written: Ability = .{
     .kind = .active,
     .open_aim = true,
-    .gate = oneTokenGate,
+    .gate = aim.oneToken,
     .check = oversightCheck,
     .resolve = oversightResolve,
     .aura = true,
@@ -127,7 +124,7 @@ pub const oversight_mode = Ability.sizedBy(&.{.faction_indicator}, oversight_mod
 pub const plague = Ability.todo(.active);
 pub const poisonous_essence: Ability = .{
     .kind = .active,
-    .check = noTargetCheck,
+    .check = aim.noTarget,
     .resolve = poisonResolve,
     .triggers = &.{.phase_ending},
     .eligible = poisonDue,
@@ -150,14 +147,6 @@ pub const zergling_reconstitution: Ability = .{
     .resolve = reconstitutionResolve,
 };
 
-fn unengagedGate(reader: *const Reader, use: abilities.Use) ?Rejection {
-    return if (reader.engaged(use.acting_unit.?)) .unit_engaged else null;
-}
-
-fn noTargetCheck(_: *const Reader, use: abilities.Use) ?Rejection {
-    return if (use.targets.len == 0) null else .target_illegal;
-}
-
 // Tokens.
 
 /// The one point the use names, as a token of `kind` there.
@@ -166,10 +155,6 @@ fn namedSpot(use: abilities.Use, index: usize, radius: i32) ?geometry.Circle {
         .point => |point| .{ .centre = point, .radius = radius },
         else => null,
     };
-}
-
-fn oneTokenGate(reader: *const Reader, _: abilities.Use) ?Rejection {
-    return tokens.refusal(reader.view, 1);
 }
 
 /// Why one token of `kind` cannot be set at the point named, or null.
@@ -181,22 +166,18 @@ fn oneTokenRefusal(
 ) ?Rejection {
     const radius = tokens.radius(kind) orelse return .ability_not_implemented;
     if (use.targets.len != 1) return .target_illegal;
-    if (tokens.refusal(reader.view, 1)) |why| return why;
+    if (aim.oneToken(reader, use)) |why| return why;
     const circle = namedSpot(use, 0, radius) orelse return .target_illegal;
     return tokens.placeable(reader, circle, rule);
 }
 
-fn setToken(ctx: *Ctx, use: abilities.Use, token: Token) Exec.Error!void {
-    var set = token;
-    set.id = tokens.nextId(ctx.exec.view());
-    set.owner = use.player;
-    try ctx.addToken(set);
+fn setToken(ctx: *Ctx, token: Token.New) Ctx.Error!void {
+    _ = try ctx.addToken(token);
 }
 
 /// A token of `kind` at the point named by target `index`, made by the acting Unit if any.
-fn tokenAt(use: abilities.Use, index: usize, kind: Token.Kind) Token {
+fn tokenAt(use: abilities.Use, index: usize, kind: Token.Kind) Token.New {
     return .{
-        .id = 0,
         .kind = kind,
         .owner = use.player,
         .from_unit = use.acting_unit,
@@ -211,10 +192,10 @@ fn bombardCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     });
 }
 
-fn bombardResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn bombardResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     var token = tokenAt(use, 0, .bile_bomb);
     token.displacement = true;
-    try setToken(ctx, use, token);
+    try setToken(ctx, token);
 }
 
 /// A Bile Bomb attack near the token may ignore Range, Line of Sight and HIDDEN. Declaring one
@@ -228,14 +209,14 @@ fn bombardAnswer(reader: *const Reader, holder: abilities.Holder, question: *Que
     switch (question.*) {
         .range_origin => |*origin| {
             if (token.from_unit != origin.attacker) return;
-            if (!std.mem.eql(u8, origin.weapon_name, bombard_weapon)) return;
+            if (!reader.weaponNamed(origin.weapon_name, .bile_bomb)) return;
             origin.allowTokenSpotter(token.id, bombard_spot_distance);
             origin.line_of_sight_waived = true;
             origin.ignores_hidden = true;
         },
         .weapon => |*asked| {
             if (token.from_unit != asked.attacker) return;
-            if (!std.mem.eql(u8, asked.name, bombard_weapon)) return;
+            if (!reader.weaponNamed(asked.name, .bile_bomb)) return;
             const target = asked.target orelse return;
             if (!reader.tokenWithin(target, token.id, bombard_spot_distance)) return;
             // Changes nothing: it only records that the Batch used the token.
@@ -249,14 +230,14 @@ fn bombardAnswer(reader: *const Reader, holder: abilities.Holder, question: *Que
 }
 
 /// The attack that used the token is over: a Creep Tumor takes its place.
-fn bombardResolved(ctx: *Ctx, occasion: abilities.Occasion) Exec.Error!void {
+fn bombardResolved(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
     if (occasion.effect != null) return;
     const attack = occasion.trigger.attack_resolved;
     const unit = occasion.owner.unit;
-    if (attack.unit != unit or !std.mem.eql(u8, attack.weapon, bombard_weapon)) return;
+    if (attack.unit != unit or !ctx.reader.weaponNamed(attack.weapon, .bile_bomb)) return;
     if (ctx.reader.findEffect(unit, .bombard) == null) return;
     // Each event replaces the slice; the one walked stays as it was.
-    for (ctx.exec.view().tokens) |token| {
+    for (ctx.reader.view.tokens) |token| {
         // Removing it leaves the Creep Tumor.
         if (token.kind == .bile_bomb and token.from_unit == unit) try ctx.removeToken(token.id);
     }
@@ -288,11 +269,11 @@ fn corrosiveBileCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     return null;
 }
 
-fn corrosiveBileResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn corrosiveBileResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     for (0..use.targets.len) |index| {
         var token = tokenAt(use, index, .corrosive_bile);
         token.survives_destruction = true;
-        try setToken(ctx, use, token);
+        try setToken(ctx, token);
     }
 }
 
@@ -302,16 +283,16 @@ fn corrosiveBileDue(_: *const Reader, occasion: abilities.Occasion) bool {
 
 /// HITS for each of this Unit's tokens each Unit is within reach of, friend or foe; then the
 /// tokens go.
-fn corrosiveBileBursts(ctx: *Ctx, occasion: abilities.Occasion) Exec.Error!void {
+fn corrosiveBileBursts(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
     const from = occasion.owner.unit;
     const maker = ctx.reader.unit(from);
     const bloated = std.mem.findScalar(data.UpgradeId, maker.upgrades, .bloated_bile_ducts);
     const potent = std.mem.findScalar(data.UpgradeId, maker.upgrades, .potent_bile) != null;
     const area: i32 = if (bloated != null) bile_area_bloated else bile_area;
     // Each event replaces the slice; the one walked stays as it was.
-    for (ctx.exec.view().tokens) |token| {
+    for (ctx.reader.view.tokens) |token| {
         if (token.kind != .corrosive_bile or token.from_unit != from) continue;
-        for (ctx.exec.view().units) |unit| {
+        for (ctx.reader.view.units) |unit| {
             if (!ctx.reader.tokenWithin(unit.id, token.id, area)) continue;
             const debuffed = potent and unit.owner != occasion.player;
             try ctx.hits(.{
@@ -334,10 +315,10 @@ fn gestateCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     });
 }
 
-fn gestateResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn gestateResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     var token = tokenAt(use, 0, .dark_swarm);
     token.displacement = true;
-    try setToken(ctx, use, token);
+    try setToken(ctx, token);
 }
 
 /// A friendly target and this Defiler both near the same friendly Dark Swarm token.
@@ -356,7 +337,7 @@ fn darkSwarmEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
     return false;
 }
 
-fn darkSwarmResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn darkSwarmResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     const target = use.trigger.?.attack_declared.target;
     const small = characteristics.size(&ctx.reader, target) == 1;
     try ctx.attackModifiers(.{ .evade_granted = true, .evade_modifier = @intFromBool(small) });
@@ -369,10 +350,10 @@ fn deepTunnelCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     });
 }
 
-fn deepTunnelResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn deepTunnelResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     var token = tokenAt(use, 0, .ravager_burrow);
     token.displacement = true;
-    try setToken(ctx, use, token);
+    try setToken(ctx, token);
 }
 
 fn burrowOf(reader: *const Reader, unit: ids.UnitId) ?u16 {
@@ -389,39 +370,36 @@ fn deepTunnelDue(reader: *const Reader, occasion: abilities.Occasion) bool {
     };
 }
 
-fn deepTunnelAsk(ctx: *Ctx, occasion: abilities.Occasion) Exec.Error!void {
-    try ctx.askInput(.{ .player = occasion.player, .kind = .generic });
+fn deepTunnelAsk(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
+    try ctx.askInput(.{ .player = occasion.player, .kind = .generic }, deepTunnelEmerge);
 }
 
 fn deepTunnelEmerge(
     ctx: *Ctx,
     waiting: Ctx.Waiting,
     answer: command.Command.AbilityInput,
-) Exec.Error!void {
+) Ctx.Error!void {
     // Nothing reads targets, or a path beside declining.
-    if (answer.targets.len != 0) {
-        ctx.rejected = .target_illegal;
-        return;
-    }
+    if (answer.targets.len != 0) return ctx.refuse(.target_illegal);
     if (answer.decline) {
-        if (answer.path != null) ctx.rejected = .end_illegal;
+        if (answer.path != null) return ctx.refuse(.end_illegal);
         return;
     }
     const unit = waiting.owner.unit;
     const token = burrowOf(&ctx.reader, unit) orelse return;
-    // R-145. A refusal is left in `ctx.rejected` for the command.
-    _ = try ctx.setAtTokenAs(unit, token, answer.path);
+    // R-145.
+    try ctx.setAtTokenAs(unit, token, answer.path);
 }
 
 fn oversightCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     return oneTokenRefusal(reader, use, .faction_indicator, .{});
 }
 
-fn oversightResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn oversightResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     var token = tokenAt(use, 0, .faction_indicator);
     // The card's token: no Unit takes it with it.
     token.from_unit = null;
-    try setToken(ctx, use, token);
+    try setToken(ctx, token);
 }
 
 fn oversightAnswer(reader: *const Reader, holder: abilities.Holder, question: *Question) void {
@@ -436,14 +414,13 @@ fn oversightAnswer(reader: *const Reader, holder: abilities.Holder, question: *Q
 // Moves.
 
 fn leapingStrikeCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (use.targets.len != 0) return .target_illegal;
+    if (aim.noTarget(reader, use)) |why| return why;
     if (use.path == null) return .end_illegal;
-    return unengagedGate(reader, use);
+    return aim.unengaged(reader, use);
 }
 
-fn leapingStrikeResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
-    // A refusal is left in `ctx.rejected` for the command.
-    _ = try ctx.place(use.acting_unit.?, use.path.?, leaping_strike_distance, .{});
+fn leapingStrikeResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
+    try ctx.place(use.acting_unit.?, use.path.?, leaping_strike_distance, .{});
 }
 
 fn isRangedWeapon(reader: *const Reader, attacker: ids.UnitId, name: []const u8) bool {
@@ -467,7 +444,7 @@ fn lungeEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
 }
 
 /// R-123: a Move of its full Speed Directly Towards the attacker.
-fn lungeResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn lungeResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     const unit = use.owner.unit;
     const speed = characteristics.speed(&ctx.reader, unit) orelse return;
     try ctx.moveDirectly(.{
@@ -479,23 +456,23 @@ fn lungeResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
 }
 
 fn tunnelNetworkCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (use.targets.len != 0) return .target_illegal;
+    if (aim.noTarget(reader, use)) |why| return why;
     const unit = use.acting_unit.?;
     if (!reader.hasTag(unit, .ground)) return .target_illegal;
     // R-111
     if (reserves.isBiologicalStructure(reader, unit)) return .target_illegal;
-    if (eligibility.actionTaken(reader.view, unit)) return .not_eligible_now;
-    return if (reader.engaged(unit)) .unit_engaged else null;
+    if (aim.beforeAction(reader, use)) |why| return why;
+    return aim.unengaged(reader, use);
 }
 
-fn tunnelNetworkResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn tunnelNetworkResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try ctx.consumeAction();
     try ctx.returnToReserves(use.acting_unit.?);
 }
 
 // Poison and RESPAWN.
 
-fn poisonResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn poisonResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try ctx.addEffect(use.acting_unit.?, .{
         .source = .poisonous_essence,
         .from_unit = use.acting_unit,
@@ -508,10 +485,10 @@ fn poisonDue(_: *const Reader, occasion: abilities.Occasion) bool {
     return occasion.effect != null and occasion.trigger.phase_ending.phase == .assault;
 }
 
-fn poisonSpreads(ctx: *Ctx, occasion: abilities.Occasion) Exec.Error!void {
+fn poisonSpreads(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
     const marked = occasion.carrier.?;
     // Each event replaces the slice; the one walked stays as it was.
-    for (ctx.exec.view().units) |unit| {
+    for (ctx.reader.view.units) |unit| {
         if (unit.owner == occasion.player or !unit.onBattlefield()) continue;
         if (!ctx.reader.hasTag(unit.id, .biological)) continue;
         const board = ctx.reader.loadBoard();
@@ -527,23 +504,23 @@ fn missingModels(reader: *const Reader, unit: ids.UnitId) bool {
 }
 
 fn spawnLarvaCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (use.targets.len != 0) return .target_illegal;
+    if (aim.noTarget(reader, use)) |why| return why;
     const unit = use.acting_unit.?;
     if (reader.isUnique(unit) or !reader.hasTag(unit, .biological)) return .target_illegal;
     if (characteristics.size(reader, unit) != 1) return .target_illegal;
     return if (missingModels(reader, unit)) null else .not_eligible_now;
 }
 
-fn spawnLarvaResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn spawnLarvaResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try ctx.respawn(use.acting_unit.?, larva_models);
 }
 
 fn reconstitutionCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (use.targets.len != 0) return .target_illegal;
+    if (aim.noTarget(reader, use)) |why| return why;
     return if (missingModels(reader, use.acting_unit.?)) null else .not_eligible_now;
 }
 
-fn reconstitutionResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn reconstitutionResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     const unit = use.acting_unit.?;
     const count: u8 = if (ctx.reader.onCreep(unit))
         reconstitution_models_on_creep

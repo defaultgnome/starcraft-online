@@ -21,10 +21,9 @@ pub fn readyCard(
     player: ids.PlayerId,
     card: CardIndex,
     which: Which,
-) Exec.Error!?Rejection {
-    if (readyRefusal(ctx.exec.view(), player, card, which)) |why| return why;
+) Ctx.Error!void {
+    if (readyRefusal(ctx.exec.view(), player, card, which)) |why| return ctx.refuse(why);
     try ctx.exec.emit(.{ .card_readied = .{ .player = player, .card = card } });
-    return null;
 }
 
 /// Why `readyCard` would refuse, for an ability's `check` or `eligible`.

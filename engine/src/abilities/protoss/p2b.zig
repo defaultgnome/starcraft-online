@@ -1,12 +1,12 @@
 //! Protoss abilities, batch P2B, one declaration per `AbilityId`.
 const data = @import("data");
 const abilities = @import("../../abilities.zig");
+const aim = @import("../aim.zig");
 const characteristics = @import("../../rules/characteristics.zig");
 const questions = @import("../../rules/question.zig");
 const Ability = abilities.Ability;
 const Ctx = @import("../ctx.zig").Ctx;
 const Effect = @import("../../effect.zig").Effect;
-const Exec = @import("../../exec.zig").Exec;
 const Question = questions.Question;
 const Reader = @import("../reader.zig").Reader;
 const Rejection = @import("../../rejection.zig").Rejection;
@@ -44,7 +44,7 @@ pub const quick_strikes: Ability = .{
 };
 pub const resonating_glaives: Ability = .{
     .kind = .active,
-    .check = noTargetCheck,
+    .check = aim.noTarget,
     .resolve = resonatingGlaivesResolve,
 };
 pub const titan_killers: Ability = .{ .kind = .passive, .answer = titanKillersAnswer };
@@ -53,10 +53,6 @@ pub const weapons_of_the_firstborn: Ability = .{
     .check = groundRangedCheck,
     .resolve = firstbornResolve,
 };
-
-fn noTargetCheck(_: *const Reader, use: abilities.Use) ?Rejection {
-    return if (use.targets.len == 0) null else .target_illegal;
-}
 
 // A grant is refused where the Unit carries no weapon it could change.
 
@@ -76,7 +72,7 @@ fn groundRangedCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
 
 /// No targets, and a weapon of `phase`; null is either.
 fn weaponCheck(reader: *const Reader, use: abilities.Use, phase: ?WeaponPhase) ?Rejection {
-    if (use.targets.len != 0) return .target_illegal;
+    if (aim.noTarget(reader, use)) |why| return why;
     const carried = reader.loadout(use.acting_unit.?);
     for (carried.slots()) |slot| {
         if (phase == null or slot.weapon.phase == phase.?) return null;
@@ -84,7 +80,7 @@ fn weaponCheck(reader: *const Reader, use: abilities.Use, phase: ?WeaponPhase) ?
     return .target_illegal;
 }
 
-fn ancientPrideResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn ancientPrideResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try grant(ctx, use, .{ .weapon_keyword = .{
         .weapon = null,
         .keyword = .instant,
@@ -92,7 +88,7 @@ fn ancientPrideResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
     } });
 }
 
-fn groundWeaponsResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn groundWeaponsResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try grant(ctx, use, .{ .weapon_keyword = .{
         .weapon = null,
         .phase = .assault,
@@ -101,7 +97,7 @@ fn groundWeaponsResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
     } });
 }
 
-fn quickStrikesResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn quickStrikesResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try grant(ctx, use, .{ .weapon_keyword = .{
         .weapon = null,
         .phase = .combat,
@@ -110,14 +106,14 @@ fn quickStrikesResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
     } });
 }
 
-fn resonatingGlaivesResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn resonatingGlaivesResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try grant(ctx, use, .{ .weapon_buff = .{
         .weapon = "Glaive Cannon",
         .change = .{ .characteristic = .rate_of_attack, .amount = 1 },
     } });
 }
 
-fn firstbornResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn firstbornResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try grant(ctx, use, .{ .weapon_buff = .{
         .weapon = null,
         .phase = .assault,
@@ -127,7 +123,7 @@ fn firstbornResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
 }
 
 /// Until the End of the Round, on the active Unit, sourced by the ability used.
-fn grant(ctx: *Ctx, use: abilities.Use, kind: Effect.Kind) Exec.Error!void {
+fn grant(ctx: *Ctx, use: abilities.Use, kind: Effect.Kind) Ctx.Error!void {
     try ctx.addEffect(use.acting_unit.?, .{ .source = use.ability, .kind = kind });
 }
 
@@ -137,7 +133,7 @@ fn mightEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
 }
 
 /// One Effect for both bonuses, since a second of the same source would replace it (R-047).
-fn mightResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn mightResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try ctx.addEffect(use.trigger.?.hidden_lost.unit, .{
         .source = .might_of_the_nerazim,
         .kind = .{ .ability_defined = .{ 0, unspent } },

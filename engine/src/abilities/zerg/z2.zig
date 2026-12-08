@@ -1,13 +1,13 @@
 //! Zerg abilities, batch Z2, one declaration per `AbilityId`.
 
 const abilities = @import("../../abilities.zig");
+const aim = @import("../aim.zig");
 const geometry = @import("../../geometry.zig");
 const ids = @import("../../ids.zig");
 const targeting = @import("../../attack/targeting.zig");
 const Ability = abilities.Ability;
 const Ctx = @import("../ctx.zig").Ctx;
 const Effect = @import("../../effect.zig").Effect;
-const Exec = @import("../../exec.zig").Exec;
 const Question = @import("../../rules/question.zig").Question;
 const Reader = @import("../reader.zig").Reader;
 const Rejection = @import("../../rejection.zig").Rejection;
@@ -44,7 +44,7 @@ pub const carapace: Ability = .{
     .kind = .reaction,
     .triggers = &.{.armour_roll},
     .eligible = carapaceEligible,
-    .for_unit = rolling,
+    .for_unit = aim.armourRollUnit,
     .resolve = carapaceResolve,
 };
 pub const debilitating_claws: Ability = .{
@@ -117,7 +117,7 @@ fn ancillaryEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
     }
 }
 
-fn ancillaryOn(ctx: *Ctx, occasion: abilities.Occasion) Exec.Error!void {
+fn ancillaryOn(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
     const unit = occasion.owner.unit;
     var used = usedBy(&ctx.reader, unit);
     if (occasion.trigger == .activation_started) {
@@ -151,7 +151,7 @@ fn evading(trigger: Trigger) ids.UnitId {
     return trigger.evade_roll.unit;
 }
 
-fn broodResolve(ctx: *Ctx, _: abilities.Use) Exec.Error!void {
+fn broodResolve(ctx: *Ctx, _: abilities.Use) Ctx.Error!void {
     try ctx.attackModifiers(.{ .evade_modifier = 1 });
 }
 
@@ -159,11 +159,7 @@ fn carapaceEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
     return reader.owner(occasion.trigger.armour_roll.unit) == occasion.player;
 }
 
-fn rolling(trigger: Trigger) ids.UnitId {
-    return trigger.armour_roll.unit;
-}
-
-fn carapaceResolve(ctx: *Ctx, _: abilities.Use) Exec.Error!void {
+fn carapaceResolve(ctx: *Ctx, _: abilities.Use) Ctx.Error!void {
     try ctx.attackModifiers(.{ .tough = 1 });
 }
 
@@ -176,7 +172,7 @@ fn clawsEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
     return reader.isEnemy(attack.unit, attack.target);
 }
 
-fn clawsOn(ctx: *Ctx, occasion: abilities.Occasion) Exec.Error!void {
+fn clawsOn(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
     const attack = occasion.trigger.attack_resolved;
     try ctx.addEffect(attack.target, .{
         .source = .debilitating_claws,
@@ -196,7 +192,7 @@ fn salivaEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
     return reader.targetRefusal(occasion.owner, shooter, saliva_distance, .{}) == null;
 }
 
-fn salivaResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn salivaResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try ctx.addEffect(use.trigger.?.attack_declared.unit, .{
         .source = .debilitating_saliva,
         .from_unit = use.owner.unit,
@@ -217,7 +213,7 @@ fn attacked(trigger: Trigger) ids.UnitId {
     return trigger.attack_declared.target;
 }
 
-fn instinctiveResolve(ctx: *Ctx, _: abilities.Use) Exec.Error!void {
+fn instinctiveResolve(ctx: *Ctx, _: abilities.Use) Ctx.Error!void {
     try ctx.attackModifiers(.{ .evade_granted = true });
 }
 
@@ -231,7 +227,7 @@ fn rangedCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
 
 /// No targets, and a weapon of `phase` for the grant to change.
 fn weaponCheck(reader: *const Reader, use: abilities.Use, phase: WeaponPhase) ?Rejection {
-    if (use.targets.len != 0) return .target_illegal;
+    if (aim.noTarget(reader, use)) |why| return why;
     const carried = reader.loadout(use.acting_unit.?);
     for (carried.slots()) |slot| {
         if (slot.weapon.phase == phase) return null;
@@ -239,7 +235,7 @@ fn weaponCheck(reader: *const Reader, use: abilities.Use, phase: WeaponPhase) ?R
     return .target_illegal;
 }
 
-fn feralRageResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn feralRageResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try grant(ctx, use, .{ .weapon_keyword = .{
         .weapon = null,
         .phase = .combat,
@@ -248,7 +244,7 @@ fn feralRageResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
     } });
 }
 
-fn missileAttacksResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn missileAttacksResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try grant(ctx, use, .{ .weapon_keyword = .{
         .weapon = null,
         .phase = .assault,
@@ -257,7 +253,7 @@ fn missileAttacksResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
     } });
 }
 
-fn predationResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn predationResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try grant(ctx, use, .{ .weapon_keyword = .{
         .weapon = null,
         .phase = .combat,
@@ -266,18 +262,18 @@ fn predationResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
 }
 
 /// Until the End of the Round, on the active Unit, sourced by the ability used.
-fn grant(ctx: *Ctx, use: abilities.Use, kind: Effect.Kind) Exec.Error!void {
+fn grant(ctx: *Ctx, use: abilities.Use, kind: Effect.Kind) Ctx.Error!void {
     try ctx.addEffect(use.acting_unit.?, .{ .source = use.ability, .kind = kind });
 }
 
 fn mutatingCarapaceCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (use.targets.len != 1 or use.targets[0] != .unit) return .target_illegal;
-    const enemy = use.targets[0].unit;
-    if (reader.owner(enemy) == use.player) return .target_illegal;
-    return reader.targetRefusal(use.owner, enemy, mutating_carapace_distance, .{});
+    return aim.oneUnitRefusal(reader, use, .{
+        .side = .enemy,
+        .range = mutating_carapace_distance,
+    });
 }
 
-fn mutatingCarapaceResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn mutatingCarapaceResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try grant(ctx, use, .{ .ability_defined = .{ use.targets[0].unit, 0 } });
 }
 
@@ -287,19 +283,17 @@ fn mutatingCarapaceAnswer(
     holder: abilities.Holder,
     question: *Question,
 ) void {
-    const held = switch (holder) {
-        .effect => |held| held,
-        .owner, .token => return,
-    };
-    const selected: ids.UnitId = @intCast(held.effect.kind.ability_defined[0]);
+    const carrier = holder.carrier() orelse return;
+    const made = holder.heldEffect() orelse return;
+    const selected: ids.UnitId = @intCast(made.kind.ability_defined[0]);
     switch (question.*) {
         .evade_granted => |*asked| {
-            if (asked.defender != held.unit or asked.attacker != selected) return;
+            if (asked.defender != carrier or asked.attacker != selected) return;
             if (asked.attack_kind == .ability) return;
             asked.granted = true;
         },
         .evade_roll => |*roll| {
-            if (roll.defender != held.unit or roll.attacker != selected) return;
+            if (roll.defender != carrier or roll.attacker != selected) return;
             roll.tally.addModifier(mutating_carapace_modifier);
         },
         else => {},
@@ -314,7 +308,7 @@ fn regenerationEligible(reader: *const Reader, occasion: abilities.Occasion) boo
     return reader.hasStatus(unit, .burrowed);
 }
 
-fn regenerationOn(ctx: *Ctx, occasion: abilities.Occasion) Exec.Error!void {
+fn regenerationOn(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
     try ctx.heal(occasion.owner.unit, regeneration_heal);
 }
 
@@ -333,7 +327,7 @@ fn scourgeQueenCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
 }
 
 /// One Effect for both keywords, since a second of the same source would replace it (R-047).
-fn scourgeQueenResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn scourgeQueenResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try grant(ctx, use, .{ .ability_defined = .{ 0, 0 } });
 }
 

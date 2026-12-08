@@ -19,6 +19,7 @@
     .combat_tags = .{ .armoured, .biological, .psionic, .ground },
     .weapons = .{
         .{
+            .id = .talons,
             .name = "Talons",
             .phase = .assault,
             .range = .{ .inches = 6 },
@@ -30,6 +31,7 @@
             .damage = 2,
         },
         .{
+            .id = .acid_spines,
             .name = "Acid Spines",
             .phase = .assault,
             .range = .{ .inches = 12 },
@@ -41,6 +43,7 @@
             .damage = 2,
         },
         .{
+            .id = .talons,
             .name = "Talons",
             .phase = .combat,
             .range = .engagement,
@@ -87,6 +90,7 @@
             .name = "Devastating Charge",
             .phase = .assault,
             .kind = .passive,
+            .impact = .{ .dice_per_model = 4, .target_number = 3 },
             .text = "Immediately after this Unit completes a successful Charge, resolve the IMPACT (4) 3+ effect.",
         },
     },

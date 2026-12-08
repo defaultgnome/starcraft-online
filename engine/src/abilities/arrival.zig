@@ -161,7 +161,7 @@ pub fn deployAtIndicator(
     unit: ids.UnitId,
     token: u16,
     path: command.LeaderPath,
-) Exec.Error!?Rejection {
+) Ctx.Error!void {
     const sent: UnitPath = .{
         .unit = unit,
         .to = path.to,
@@ -171,10 +171,10 @@ pub fn deployAtIndicator(
         .via = .{ .faction_indicator = .{ .token = token } },
     };
     // First: the geometry asserts on a point far off the battlefield.
-    if (movement.pointsProblem(ctx.exec, sent)) |why| return refuse(ctx, why);
-    if (indicatorRefusal(ctx.exec.view(), ctx.player, sent, token)) |why| return refuse(ctx, why);
-    if (movement.deployProblem(ctx.exec, unit, sent)) |why| return refuse(ctx, why);
-    if (try movement.deploySet(ctx.exec, unit, sent)) |why| return refuse(ctx, why);
+    if (movement.pointsProblem(ctx.exec, sent)) |why| return ctx.refuse(why);
+    if (indicatorRefusal(ctx.exec.view(), ctx.player, sent, token)) |why| return ctx.refuse(why);
+    if (movement.deployProblem(ctx.exec, unit, sent)) |why| return ctx.refuse(why);
+    if (try movement.deploySet(ctx.exec, unit, sent)) |why| return ctx.refuse(why);
     // A Deploy, not a PLACE: it ends as a Deploy move does (`followers.moveEnded`).
     if (ctx.exec.view().findUnit(unit).?.onBattlefield()) {
         const ended: Trigger = .{ .move_ended = .{ .unit = unit, .action = .deploy } };
@@ -182,20 +182,20 @@ pub fn deployAtIndicator(
     }
     const trigger: Trigger = .{ .entered_battlefield = .{ .unit = unit, .via = sent.via } };
     try notify.fireFrom(ctx, trigger);
-    return null;
+    return;
 }
 
 /// ComSat Station: until the End of the Round `player`'s Units cannot Deploy from `edge`, a
 /// stretch of table edge that is no player's Entry Edge (R-113).
-pub fn denyEdge(ctx: *Ctx, player: ids.PlayerId, edge: EdgeRef) Exec.Error!?Rejection {
+pub fn denyEdge(ctx: *Ctx, player: ids.PlayerId, edge: EdgeRef) Ctx.Error!void {
     const view = ctx.exec.view();
-    if (!edge.fits(&view.map) or overlapsEntryEdge(view, edge)) return refuse(ctx, .target_illegal);
+    if (!edge.fits(&view.map) or overlapsEntryEdge(view, edge)) return ctx.refuse(.target_illegal);
     if (view.players[player].edges_denied.len >= player_file.edges_denied_max) {
         log.warn("player {d}: no more than {d} edges denied a Round", .{
             player,
             player_file.edges_denied_max,
         });
-        return refuse(ctx, .target_illegal);
+        return ctx.refuse(.target_illegal);
     }
     try ctx.exec.emit(.{ .edge_denied = .{
         .player = player,
@@ -203,7 +203,7 @@ pub fn denyEdge(ctx: *Ctx, player: ids.PlayerId, edge: EdgeRef) Exec.Error!?Reje
         .from = edge.from,
         .to = edge.to,
     } });
-    return null;
+    return;
 }
 
 /// Whether another of the arriving Unit's player's Units (with `tag`, unless null) has
@@ -615,7 +615,7 @@ fn settle(
             .reader = exec.reader(),
             .player = player,
             .ability = enabled.ability,
-            .resolving_floor = exec.state.resolving.len,
+            .resolving_floor = @intCast(exec.state.resolving.len),
         };
         try ctx.returnToReserves(viaUnit(via).?);
     }
@@ -657,11 +657,6 @@ fn indicatorRefusal(
     const leader: Circle = .{ .centre = sent.to, .radius = radiusOf(view, sent.unit) };
     if (!geometry.inBaseContact(leader, indicator.circle)) return .end_illegal;
     return null;
-}
-
-fn refuse(ctx: *Ctx, why: Rejection) ?Rejection {
-    ctx.rejected = why;
-    return why;
 }
 
 /// The Unit or card whose ability allows the arrival; null for an Entry Edge or an indicator.

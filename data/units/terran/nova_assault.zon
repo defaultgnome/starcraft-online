@@ -21,6 +21,7 @@
     .combat_tags = .{ .biological, .psionic, .ground },
     .weapons = .{
         .{
+            .id = .hellfire_shotgun,
             .name = "Hellfire Shotgun",
             .phase = .assault,
             .range = .{ .inches = 8 },
@@ -36,6 +37,7 @@
             },
         },
         .{
+            .id = .monomolecular_blade,
             .name = "Monomolecular Blade",
             .phase = .combat,
             .range = .engagement,
@@ -91,6 +93,7 @@
             .name = "Devastating Charge",
             .phase = .assault,
             .kind = .passive,
+            .impact = .{ .dice_per_model = 4, .target_number = 4 },
             .text = "Immediately after this Unit completes a successful Charge, resolve the IMPACT (4) 4+ effect.",
         },
     },

@@ -305,8 +305,8 @@ fn allow(_: *const engine.Reader, _: abilities.Use) ?engine.Rejection {
     return null;
 }
 
-fn blink(ctx: *engine.Ctx, used: abilities.Use) engine.Exec.Error!void {
-    _ = try ctx.place(used.acting_unit.?, used.path.?, 600, .{});
+fn blink(ctx: *engine.Ctx, used: abilities.Use) engine.Ctx.Error!void {
+    try ctx.place(used.acting_unit.?, used.path.?, 600, .{});
 }
 
 /// Test-only code behind a printed id.

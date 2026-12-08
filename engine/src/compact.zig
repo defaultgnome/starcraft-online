@@ -16,7 +16,7 @@ pub fn compact(arena: Allocator, state: *const State) Allocator.Error!State {
 
 /// `value` with every slice allocated anew in `arena`. The depth of the recursion is the nesting
 /// of `T`, fixed when it compiles: a type that holds itself does not compile, and neither does
-/// one with a pointer that is not a slice, which has no length to copy.
+/// one with a pointer that is not a slice or a function, which has no length to copy.
 fn copyDeep(comptime T: type, arena: Allocator, value: T) Allocator.Error!T {
     switch (@typeInfo(T)) {
         .void, .bool, .int, .float, .@"enum" => return value,
@@ -38,6 +38,8 @@ fn copyDeep(comptime T: type, arena: Allocator, value: T) Allocator.Error!T {
         },
         .@"union" => return copyUnion(T, arena, value),
         .pointer => |info| {
+            // A function lives in the program, not in an arena: the Continuation of an ability.
+            if (info.size == .one and @typeInfo(info.child) == .@"fn") return value;
             if (info.size != .slice) @compileError(@typeName(T) ++ ": only a slice can be copied");
             const copy = try arena.alloc(info.child, value.len);
             for (value, copy) |item, *slot| slot.* = try copyDeep(info.child, arena, item);
@@ -107,6 +109,43 @@ test "a compacted State equals the State and is stepped after the old arena is g
     const hold: @import("command.zig").Command = .{ .hold = .{ .unit = 1 } };
     const result = try game.step(fresh.allocator(), &scratch, &copy, 0, hold);
     try std.testing.expectEqual(.unit_in_reserves, result.rejected);
+}
+
+fn heardNothing(
+    _: *@import("abilities/ctx.zig").Ctx,
+    _: @import("abilities/ctx.zig").AbilityResolution,
+    _: u8,
+) @import("abilities/ctx.zig").Ctx.Error!void {}
+
+test "a State waiting on an ability keeps the function that hears the answer" {
+    const game = @import("game.zig");
+    const setup: @import("setup.zig").Setup = .{
+        .map = .{ .width = 4400, .height = 3000, .terrain = &.{} },
+        .units = &.{},
+    };
+    var old: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    var state = try game.handBuiltGame(old.allocator(), setup, .current, 42);
+    const waiting: []const @import("resolution.zig").Resolution = &.{.{
+        .waits_on_depth = 1,
+        .kind = .{ .ability = .{
+            .player = 0,
+            .owner = .{ .unit = 1 },
+            .ability = .stimpack,
+            .acting_unit = 1,
+            .targets = &.{},
+            .resolving_floor = 0,
+            .then = .{ .choice = heardNothing },
+        } },
+    }};
+    state.resolving = waiting;
+    var fresh: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer fresh.deinit();
+    const copy = try compact(fresh.allocator(), &state);
+    old.deinit();
+    try std.testing.expectEqual(1, copy.resolving.len);
+    const then = copy.resolving[0].kind.ability.then;
+    try std.testing.expect(then == .choice);
+    try std.testing.expect(then.choice == &heardNothing);
 }
 
 test "a failing allocator is an error, not a half-copied State" {

@@ -61,7 +61,7 @@ fn admiralCheck(reader: *const engine.Reader, use: engine.abilities.Use) ?engine
     return null;
 }
 
-fn admiralResolve(ctx: *engine.Ctx, use: engine.abilities.Use) engine.Exec.Error!void {
+fn admiralResolve(ctx: *engine.Ctx, use: engine.abilities.Use) engine.Ctx.Error!void {
     try ctx.markActivated(use.targets[0].unit);
     try ctx.removeStatus(use.targets[0].unit, .infestation);
     if (use.targets.len == 2) try ctx.clearActivation(use.targets[1].unit);

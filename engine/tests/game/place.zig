@@ -2,6 +2,7 @@
 
 const std = @import("std");
 const engine = @import("engine");
+const run = engine.use.run;
 const data = @import("data");
 const GameScenario = @import("../game_scenario.zig").GameScenario;
 const Point = engine.geometry.Point;
@@ -37,7 +38,7 @@ const Running = struct {
             .reader = s.reader(),
             .player = 0,
             .ability = .blink,
-            .resolving_floor = s.state.resolving.len,
+            .resolving_floor = @intCast(s.state.resolving.len),
         };
     }
 };
@@ -63,11 +64,17 @@ test "PLACE (6) reaches 6.00 inches and not 6.01" {
     const stalker = try put(&s, 0, .stalker, &.{at(1000, 1000)});
     var running: Running = undefined;
     running.init(&s);
-    const far = try running.ctx.place(stalker, .{ .to = at(1601, 1000) }, 600, .{});
+    const far = try run(
+        &running.ctx,
+        running.ctx.place(stalker, .{ .to = at(1601, 1000) }, 600, .{}),
+    );
     try expectEqual(.target_out_of_range, far.?);
     try expectEqual(.target_out_of_range, running.ctx.rejected.?);
     try expectEqual(0, running.exec.events.items.len);
-    const near = try running.ctx.place(stalker, .{ .to = at(1600, 1000) }, 600, .{});
+    const near = try run(
+        &running.ctx,
+        running.ctx.place(stalker, .{ .to = at(1600, 1000) }, 600, .{}),
+    );
     try expectEqual(null, near);
     try expectEqual(at(1600, 1000), unitOf(&s, stalker).models[0].position);
 }
@@ -85,7 +92,10 @@ test "PLACE crosses walls, sets the other Models In Coherency and ends STATIONAR
     try s.apply(.{ .status_changed = .{ .unit = zealots, .status = .burrowed, .on = true } });
     var running: Running = undefined;
     running.init(&s);
-    try expectEqual(null, try running.ctx.place(zealots, .{ .to = at(1500, 1000) }, 600, .{}));
+    try expectEqual(null, try run(
+        &running.ctx,
+        running.ctx.place(zealots, .{ .to = at(1500, 1000) }, 600, .{}),
+    ));
     const placed = unitOf(&s, zealots);
     try expectEqual(at(1500, 1000), placed.models[0].position);
     try expect(placed.models[1].position.x > 1240);
@@ -103,18 +113,21 @@ test "PLACE into Engagement Range engages in Assault and is refused in Movement"
     var running: Running = undefined;
     running.init(&s);
     const beside = at(1520, 1000);
-    const early = try running.ctx.place(stalker, .{ .to = beside }, 600, .{});
+    const early = try run(&running.ctx, running.ctx.place(stalker, .{ .to = beside }, 600, .{}));
     try expectEqual(.end_illegal, early.?);
     try s.phase(1, .assault);
-    const kept_out = try running.ctx.place(
+    const kept_out = try run(&running.ctx, running.ctx.place(
         stalker,
         .{ .to = beside },
         600,
         .{ .keeps_out_of_engagement = true },
-    );
+    ));
     try expectEqual(.end_illegal, kept_out.?);
     try expectEqual(0, running.exec.events.items.len);
-    try expectEqual(null, try running.ctx.place(stalker, .{ .to = beside }, 600, .{}));
+    try expectEqual(null, try run(
+        &running.ctx,
+        running.ctx.place(stalker, .{ .to = beside }, 600, .{}),
+    ));
     try expect(s.reader().engaged(stalker));
 }
 
@@ -125,7 +138,10 @@ test "R-110 a carrier that is PLACED drops the Marker where it stood" {
     try carry(&s, stalker);
     var running: Running = undefined;
     running.init(&s);
-    try expectEqual(null, try running.ctx.place(stalker, .{ .to = at(1500, 1000) }, 600, .{}));
+    try expectEqual(null, try run(
+        &running.ctx,
+        running.ctx.place(stalker, .{ .to = at(1500, 1000) }, 600, .{}),
+    ));
     try expectDroppedAt(&s, stalker, at(1000, 1000));
 }
 
@@ -150,7 +166,7 @@ test "a PLACE refuses what a client could send, and emits nothing" {
         .{ .unit = stalker, .path = .{ .to = near, .followers = &.{near} }, .why = .end_illegal },
     };
     for (cases) |case| {
-        const why = try running.ctx.place(case.unit, case.path, 600, .{});
+        const why = try run(&running.ctx, running.ctx.place(case.unit, case.path, 600, .{}));
         try expectEqual(case.why, why.?);
     }
     try expectEqual(0, running.exec.events.items.len);
@@ -175,9 +191,9 @@ test "R-106 a Unit set at a token may end Engaged, and the token goes" {
     try carry(&s, adepts);
     var running: Running = undefined;
     running.init(&s);
-    try expectEqual(.target_illegal, (try running.ctx.setAtToken(adepts, 7)).?);
+    try expectEqual(.target_illegal, (try run(&running.ctx, running.ctx.setAtToken(adepts, 7))).?);
     running.ctx.rejected = null;
-    try expectEqual(null, try running.ctx.setAtToken(adepts, 0));
+    try expectEqual(null, try run(&running.ctx, running.ctx.setAtToken(adepts, 0)));
     try expectEqual(at(1850, 1000), unitOf(&s, adepts).models[0].position);
     try expect(unitOf(&s, adepts).in_coherency);
     try expect(s.reader().engaged(marine));
@@ -300,7 +316,7 @@ test "R-095 a PLACED carrier drops the Marker under its first Model, whichever l
     var running: Running = undefined;
     running.init(&s);
     const path: engine.LeaderPath = .{ .leader = 1, .to = at(1500, 1150) };
-    try expectEqual(null, try running.ctx.place(zealots, path, 600, .{}));
+    try expectEqual(null, try run(&running.ctx, running.ctx.place(zealots, path, 600, .{})));
     try expectDroppedAt(&s, zealots, at(1000, 1000));
 }
 

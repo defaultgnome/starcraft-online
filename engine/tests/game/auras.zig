@@ -19,7 +19,7 @@ fn allow(_: *const Reader, _: abilities.Use) ?engine.Rejection {
     return null;
 }
 
-fn nothing(_: *engine.Ctx, _: abilities.Use) engine.Exec.Error!void {}
+fn nothing(_: *engine.Ctx, _: abilities.Use) engine.Ctx.Error!void {}
 
 fn ctxOf(s: *GameScenario, exec: *engine.Exec, ability: data.AbilityId) engine.Ctx {
     return .{
@@ -426,8 +426,7 @@ test "two aura sources of one name add to a Unit's Supply once" {
 fn placeToken(s: *GameScenario, ability: data.AbilityId, position: Point) !void {
     var exec = engine.Exec.init(s.arena.allocator(), &s.state);
     var ctx = ctxOf(s, &exec, ability);
-    try ctx.addToken(.{
-        .id = 1,
+    _ = try ctx.addToken(.{
         .kind = .faction_indicator,
         .owner = 0,
         .from_unit = null,
@@ -446,7 +445,7 @@ test "a token answers its ability's aura for as long as it lies there" {
     try expectEqual(.scanner_sweep, s.state.public.tokens[0].ability.?);
     try expect(detected(&s, near));
     try expect(!detected(&s, far));
-    try s.apply(.{ .token_removed = .{ .id = 1 } });
+    try s.apply(.{ .token_removed = .{ .id = 0 } });
     try expect(!detected(&s, near));
 }
 
@@ -459,7 +458,7 @@ fn detected(s: *GameScenario, unit: engine.UnitId) bool {
 var hidden_as_resolving: ?bool = null;
 var watched_unit: engine.UnitId = 0;
 
-fn looking(ctx: *engine.Ctx, _: abilities.Use) engine.Exec.Error!void {
+fn looking(ctx: *engine.Ctx, _: abilities.Use) engine.Ctx.Error!void {
     hidden_as_resolving = ctx.reader.hasStatus(watched_unit, .hidden);
 }
 

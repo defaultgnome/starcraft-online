@@ -4,9 +4,9 @@
 //! Ventral Sacs is refused while the data gives a Faction Indicator no size (D13), and is not
 //! listed as usable until then.
 
-const std = @import("std");
 const data = @import("data");
 const abilities = @import("../../abilities.zig");
+const aim = @import("../aim.zig");
 const arrival_file = @import("../arrival.zig");
 const command = @import("../../command.zig");
 const geometry = @import("../../geometry.zig");
@@ -16,7 +16,6 @@ const tokens = @import("../tokens.zig");
 const Ability = abilities.Ability;
 const Arrival = abilities.Arrival;
 const Ctx = @import("../ctx.zig").Ctx;
-const Exec = @import("../../exec.zig").Exec;
 const Permit = abilities.Permit;
 const Reader = reader_file.Reader;
 const Rejection = @import("../../rejection.zig").Rejection;
@@ -35,19 +34,18 @@ pub const timing_push: Ability = .{
     .kind = .active,
     // The Deploy command names it; there is nothing to use by itself.
     .check = onlyByDeploying,
-    .resolve = resolveNothing,
+    .resolve = Ability.nothing,
     .arrive = pushArrive,
 };
 pub const ventral_sacs_written: Ability = .{
     .kind = .active,
     .open_aim = true,
-    .gate = sacsGate,
+    .gate = aim.oneToken,
     .check = sacsCheck,
     .resolve = sacsResolve,
     .triggers = &.{.round_ending},
     .eligible = sacsDue,
     .on = sacsAsk,
-    .resume_input = sacsDeploy,
 };
 pub const ventral_sacs = Ability.sizedBy(&.{.faction_indicator}, ventral_sacs_written);
 
@@ -99,42 +97,20 @@ fn onlyByDeploying(_: *const Reader, _: abilities.Use) ?Rejection {
     return .not_eligible_now;
 }
 
-fn resolveNothing(_: *Ctx, _: abilities.Use) Exec.Error!void {}
-
-fn sacsGate(reader: *const Reader, _: abilities.Use) ?Rejection {
-    return tokens.refusal(reader.view, 1);
-}
-
 fn sacsCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     const radius = tokens.radius(.faction_indicator) orelse return .ability_not_implemented;
     if (use.targets.len != 1 or use.targets[0] != .point) return .target_illegal;
-    if (sacsGate(reader, use)) |why| return why;
+    if (aim.oneToken(reader, use)) |why| return why;
     const circle: geometry.Circle = .{ .centre = use.targets[0].point, .radius = radius };
     if (tokens.placeable(reader, circle, .{})) |why| return why;
-    return if (enemyWithin(reader, use.player, circle, sacs_enemy_distance)) .end_illegal else null;
+    const near = reader.enemyModelWithin(use.player, circle, sacs_enemy_distance);
+    return if (near) .end_illegal else null;
 }
 
-fn enemyWithin(
-    reader: *const Reader,
-    player: ids.PlayerId,
-    circle: geometry.Circle,
-    distance: i32,
-) bool {
-    for (reader.view.units) |unit| {
-        if (unit.owner == player or !unit.onBattlefield()) continue;
-        for (unit.models) |model| {
-            const enemy = reader_file.circleOf(model);
-            if (geometry.circlesWithin(circle, enemy, distance)) return true;
-        }
-    }
-    return false;
-}
-
-fn sacsResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn sacsResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     const radius = tokens.radius(.faction_indicator).?;
     // The card's token: no Unit takes it with it.
-    try ctx.addToken(.{
-        .id = tokens.nextId(ctx.exec.view()),
+    _ = try ctx.addToken(.{
         .kind = .faction_indicator,
         .owner = use.player,
         .from_unit = null,
@@ -154,8 +130,8 @@ fn sacsDue(reader: *const Reader, occasion: abilities.Occasion) bool {
     return indicatorOf(reader, occasion.player) != null;
 }
 
-fn sacsAsk(ctx: *Ctx, occasion: abilities.Occasion) Exec.Error!void {
-    try ctx.askInput(.{ .player = occasion.player, .kind = .generic });
+fn sacsAsk(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
+    try ctx.askInput(.{ .player = occasion.player, .kind = .generic }, sacsDeploy);
 }
 
 /// The Unit named is in Reserves, so nothing may record it before its Deploy reveals it.
@@ -163,26 +139,16 @@ fn sacsDeploy(
     ctx: *Ctx,
     _: Ctx.Waiting,
     answer: command.Command.AbilityInput,
-) Exec.Error!void {
+) Ctx.Error!void {
     if (answer.decline) {
-        if (answer.targets.len != 0) ctx.rejected = .target_illegal;
-        if (answer.path != null) ctx.rejected = .end_illegal;
+        if (answer.path != null) return ctx.refuse(.end_illegal);
+        if (answer.targets.len != 0) return ctx.refuse(.target_illegal);
         return;
     }
-    if (answer.targets.len != 1 or answer.targets[0] != .unit) {
-        ctx.rejected = .target_illegal;
-        return;
-    }
+    if (answer.targets.len != 1 or answer.targets[0] != .unit) return ctx.refuse(.target_illegal);
     const unit = answer.targets[0].unit;
-    if (!ctx.reader.hasTag(unit, .ground)) {
-        ctx.rejected = .target_illegal;
-        return;
-    }
-    const path = answer.path orelse {
-        ctx.rejected = .end_illegal;
-        return;
-    };
+    if (!ctx.reader.hasTag(unit, .ground)) return ctx.refuse(.target_illegal);
+    const path = answer.path orelse return ctx.refuse(.end_illegal);
     const token = indicatorOf(&ctx.reader, ctx.player) orelse return;
-    // A refusal is left in `ctx.rejected` for the command.
-    _ = try arrival_file.deployAtIndicator(ctx, unit, token, path);
+    try arrival_file.deployAtIndicator(ctx, unit, token, path);
 }

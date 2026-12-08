@@ -20,6 +20,7 @@
     .combat_tags = .{ .armoured, .mechanical, .ground },
     .weapons = .{
         .{
+            .id = .left_photon_disruptor,
             .name = "Left Photon Disruptor",
             .phase = .assault,
             .range = .{ .inches = 12 },
@@ -35,6 +36,7 @@
             },
         },
         .{
+            .id = .right_photon_disruptor,
             .name = "Right Photon Disruptor",
             .phase = .assault,
             .range = .{ .inches = 12 },
@@ -51,6 +53,7 @@
             },
         },
         .{
+            .id = .stomp,
             .name = "Stomp",
             .phase = .combat,
             .range = .engagement,
@@ -81,6 +84,7 @@
             .name = "Devastating Charge",
             .phase = .assault,
             .kind = .passive,
+            .impact = .{ .dice_per_model = 4, .target_number = 3 },
             .text = "Immediately after this Unit completes a successful Charge, resolve the IMPACT (4) 3+ effect.",
         },
     },
@@ -107,6 +111,7 @@
                     .replace_weapon = .{
                         .replaced = "Left Photon Disruptor",
                         .weapon = .{
+                            .id = .left_phase_disruptor,
                             .name = "Left Phase Disruptor",
                             .phase = .assault,
                             .range = .{ .inches = 12 },
@@ -133,6 +138,7 @@
                     .replace_weapon = .{
                         .replaced = "Right Photon Disruptor",
                         .weapon = .{
+                            .id = .right_phase_disruptor,
                             .name = "Right Phase Disruptor",
                             .phase = .assault,
                             .range = .{ .inches = 12 },

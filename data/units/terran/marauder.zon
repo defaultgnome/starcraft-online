@@ -23,6 +23,7 @@
     .combat_tags = .{ .armoured, .biological, .ground },
     .weapons = .{
         .{
+            .id = .quad_k12,
             .name = "Quad K12",
             .phase = .assault,
             .range = .{ .inches = 12 },
@@ -37,6 +38,7 @@
             },
         },
         .{
+            .id = .strike,
             .name = "Strike",
             .phase = .combat,
             .range = .engagement,

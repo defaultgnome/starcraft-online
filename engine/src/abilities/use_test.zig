@@ -37,15 +37,15 @@ fn allow(_: *const @import("reader.zig").Reader, _: abilities.Use) ?Rejection {
     return null;
 }
 
-fn nothing(_: *Ctx, _: abilities.Use) Exec.Error!void {}
+fn nothing(_: *Ctx, _: abilities.Use) Ctx.Error!void {}
 
 /// Asks its user to choose, then marks its Unit activated if they took option 1.
 fn asking(_: data.AbilityId) abilities.Ability {
-    return .{ .kind = .active, .check = allow, .resolve = ask, .resume_ = answered };
+    return .{ .kind = .active, .check = allow, .resolve = ask };
 }
 
-fn ask(ctx: *Ctx, used: abilities.Use) Exec.Error!void {
-    try ctx.choose(.{ .player = used.player, .option_count = 2, .default = 0 });
+fn ask(ctx: *Ctx, used: abilities.Use) Ctx.Error!void {
+    try ctx.choose(.{ .player = used.player, .option_count = 2, .default = 0 }, answered);
 }
 
 fn answered(ctx: *Ctx, waiting: @import("ctx.zig").AbilityResolution, option: u8) Exec.Error!void {
@@ -379,6 +379,45 @@ test "an ability's Choice is answered by the same ability" {
     try std.testing.expect(table.get(marines).activated_in != null);
 }
 
+fn askInput(ctx: *Ctx, used: abilities.Use) Ctx.Error!void {
+    try ctx.askInput(.{ .player = used.player, .kind = .generic }, noInput);
+}
+
+fn noInput(
+    _: *Ctx,
+    _: @import("ctx.zig").AbilityResolution,
+    _: @import("../command.zig").Command.AbilityInput,
+) Ctx.Error!void {}
+
+fn askingInput(_: data.AbilityId) abilities.Ability {
+    return .{ .kind = .active, .check = allow, .resolve = askInput };
+}
+
+test "a Choice is not answered into an input continuation, nor an input into a Choice" {
+    var table: Table = undefined;
+    try table.init();
+    defer table.deinit();
+    try table.turn(marines);
+    try std.testing.expectEqual(null, try use.useWith(askingInput, &table.exec, stim));
+    try std.testing.expect(table.state.public.decisionTop().? == .ability_input);
+    // The wrong kind of Decision is refused before anything is taken.
+    const refused = try use.chooseWith(askingInput, &table.exec, 0, 0);
+    try std.testing.expectEqual(.wrong_decision, refused);
+    try std.testing.expectEqual(1, table.state.resolving.len);
+}
+
+test "a Choice whose Resolution holds an input continuation is refused" {
+    var table: Table = undefined;
+    try table.init();
+    defer table.deinit();
+    try table.turn(marines);
+    try std.testing.expectEqual(null, try use.useWith(asking, &table.exec, stim));
+    const held = try @import("../decision_stack.zig").writable(&table.exec);
+    held[held.len - 1].kind.ability.then = .{ .input = noInput };
+    try std.testing.expectEqual(.wrong_decision, try use.chooseWith(asking, &table.exec, 0, 0));
+    try std.testing.expectEqual(1, table.state.resolving.len);
+}
+
 test "R-057 Coordinated Strike picks a friendly Unit that is not Engaged now" {
     var table: Table = undefined;
     try table.init();
@@ -445,16 +484,25 @@ fn expectSpotters(table: *Table, attacker: ids.UnitId, weapon: []const u8, count
 
 /// Moves its Unit 5" with 2" to go, which cannot be.
 fn overreaching(_: data.AbilityId) abilities.Ability {
-    return .{ .kind = .active, .check = allow, .resolve = overreach, .resume_ = overreached };
+    return .{ .kind = .active, .check = allow, .resolve = overreach };
 }
 
-fn overreach(ctx: *Ctx, used: abilities.Use) Exec.Error!void {
+fn overreach(ctx: *Ctx, used: abilities.Use) Ctx.Error!void {
     const unit = used.acting_unit.?;
-    _ = try ctx.performMove(unit, .{ .to = .{ .x = 1000, .y = 1500 } }, 200);
+    try ctx.performMove(unit, .{ .to = .{ .x = 1000, .y = 1500 } }, 200);
 }
 
-fn overreached(ctx: *Ctx, waiting: @import("ctx.zig").AbilityResolution, _: u8) Exec.Error!void {
-    _ = try ctx.performMove(waiting.acting_unit.?, .{ .to = .{ .x = 1000, .y = 1500 } }, 200);
+/// Asks, and the answer is the Move it cannot make.
+fn askingOverreach(_: data.AbilityId) abilities.Ability {
+    return .{ .kind = .active, .check = allow, .resolve = askOverreach };
+}
+
+fn askOverreach(ctx: *Ctx, used: abilities.Use) Ctx.Error!void {
+    try ctx.choose(.{ .player = used.player, .option_count = 2, .default = 0 }, overreached);
+}
+
+fn overreached(ctx: *Ctx, waiting: @import("ctx.zig").AbilityResolution, _: u8) Ctx.Error!void {
+    try ctx.performMove(waiting.acting_unit.?, .{ .to = .{ .x = 1000, .y = 1500 } }, 200);
 }
 
 test "a Move an ability cannot make refuses the command, used or answered" {
@@ -469,8 +517,8 @@ test "a Move an ability cannot make refuses the command, used or answered" {
     try again.init();
     defer again.deinit();
     try again.turn(marines);
-    try std.testing.expectEqual(null, try use.useWith(asking, &again.exec, stim));
-    const answer = try use.chooseWith(overreaching, &again.exec, 0, 0);
+    try std.testing.expectEqual(null, try use.useWith(askingOverreach, &again.exec, stim));
+    const answer = try use.chooseWith(askingOverreach, &again.exec, 0, 0);
     try std.testing.expectEqual(.path_too_long, answer.?);
 }
 
@@ -519,10 +567,14 @@ test "a Use owns the option and path of its command" {
 var resumed_use: ?abilities.Use = null;
 
 fn remembering(_: data.AbilityId) abilities.Ability {
-    return .{ .kind = .active, .check = allow, .resolve = ask, .resume_ = remembered };
+    return .{ .kind = .active, .check = allow, .resolve = askRemembered };
 }
 
-fn remembered(ctx: *Ctx, _: @import("ctx.zig").AbilityResolution, _: u8) Exec.Error!void {
+fn askRemembered(ctx: *Ctx, used: abilities.Use) Ctx.Error!void {
+    try ctx.choose(.{ .player = used.player, .option_count = 2, .default = 0 }, remembered);
+}
+
+fn remembered(ctx: *Ctx, _: @import("ctx.zig").AbilityResolution, _: u8) Ctx.Error!void {
     resumed_use = ctx.use;
 }
 

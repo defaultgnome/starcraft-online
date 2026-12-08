@@ -4,6 +4,11 @@
 //! A Trigger that Reactions answer is offered first (`reactions.offer` queues its windows),
 //! then notified here. Start and End of the Round keep R-061's Choice (`flow/phases.zig`), and
 //! run each `on` through `runOn`.
+//!
+//! A passive whose effect cannot be carried out does nothing at all (R-171): what it changed is
+//! undone, with the dice it rolled, the Choices it asked and the HITS it queued. The command
+//! that triggered it, and the other listeners, stand. A refusal in the answer to a Choice that
+//! an `on` asked refuses that answer, like any answer.
 
 const std = @import("std");
 const builtin = @import("builtin");
@@ -140,20 +145,20 @@ pub fn runOn(
         .lookup = lookup,
         .depth = nesting.depth,
     };
-    try on(&ctx, occasion);
-    // No compile-time check sees `choose`: an `on` that asked must be able to hear back.
-    const resolving = exec.state.resolving;
-    if (resolving.len > 0 and resolving[resolving.len - 1].kind == .ability) {
-        if (resolving[resolving.len - 1].kind.ability.ability == occasion.ability) {
-            assert(written.resume_ != null or written.resume_input != null);
-        }
-    }
-    // Nothing waits on an `on` to refuse: the command that triggered it stands.
-    if (ctx.rejected) |why| log.warn("{t} on {t} refused: {t}", .{
-        occasion.ability,
-        @as(TriggerKind, occasion.trigger),
-        why,
-    });
+    const before = exec.mark();
+    on(&ctx, occasion) catch |err| switch (err) {
+        // Nothing waits on an `on` to refuse: the command that triggered it stands, and the
+        // passive leaves nothing behind.
+        error.Refused => {
+            exec.rollBack(before);
+            return log.warn("{t} on {t} refused: {t}", .{
+                occasion.ability,
+                @as(TriggerKind, occasion.trigger),
+                ctx.rejected.?,
+            });
+        },
+        else => |rest| return rest,
+    };
 }
 
 /// The engine's own abilities, else in tests `test_lookup`.

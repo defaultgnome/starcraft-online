@@ -197,6 +197,20 @@ test "the Models of one Unit within a distance of another are counted" {
     try expectEqual(1, reader.modelsWithin(marines, medics, 500));
 }
 
+test "an enemy Model within a distance of a circle is found, a friend's is not" {
+    var field: Field = undefined;
+    field.init();
+    defer field.deinit();
+    _ = field.add(0, .marine, &.{500});
+    _ = field.add(1, .marine, &.{2000});
+    const reader = field.reader();
+    const spot: geometry.Circle = .{ .centre = .{ .x = 1000, .y = 1000 }, .radius = radius };
+    const gap = 2000 - 1000 - 2 * radius;
+    try expect(reader.enemyModelWithin(0, spot, gap));
+    try expect(!reader.enemyModelWithin(0, spot, gap - 1));
+    try expect(!reader.enemyModelWithin(1, spot, 300));
+}
+
 test "a Unit is within a token's distance by any Model, measured to the token's edge" {
     var field: Field = undefined;
     field.init();

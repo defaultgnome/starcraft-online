@@ -1,11 +1,9 @@
 //! Terran abilities, batch T2A, one declaration per `AbilityId`.
-const std = @import("std");
 const abilities = @import("../../abilities.zig");
+const aim = @import("../aim.zig");
 const data = @import("data");
-const ids = @import("../../ids.zig");
 const Ability = abilities.Ability;
 const Ctx = @import("../ctx.zig").Ctx;
-const Exec = @import("../../exec.zig").Exec;
 const Question = @import("../../rules/question.zig").Question;
 const Reader = @import("../reader.zig").Reader;
 const Rejection = @import("../../rejection.zig").Rejection;
@@ -15,7 +13,7 @@ const smart_shells_long_range_inches = 24;
 
 pub const combat_shield: Ability = .{
     .kind = .active,
-    .check = combatShieldCheck,
+    .check = aim.noTarget,
     .resolve = combatShieldResolve,
     .answer = combatShieldAnswer,
 };
@@ -23,7 +21,7 @@ pub const crystalline_alloy: Ability = .{
     .kind = .reaction,
     .triggers = &.{.armour_roll},
     .eligible = mechanicalEligible,
-    .for_unit = rolling,
+    .for_unit = aim.armourRollUnit,
     .resolve = crystallineAlloyResolve,
 };
 pub const head_shot: Ability = .{
@@ -36,7 +34,7 @@ pub const infantry_armor: Ability = .{
     .kind = .reaction,
     .triggers = &.{.armour_roll},
     .eligible = biologicalEligible,
-    .for_unit = rolling,
+    .for_unit = aim.armourRollUnit,
     .resolve = toughResolve,
 };
 pub const shaped_blast: Ability = .{
@@ -57,16 +55,11 @@ pub const vehicle_plating: Ability = .{
     .kind = .reaction,
     .triggers = &.{.armour_roll},
     .eligible = mechanicalEligible,
-    .for_unit = rolling,
+    .for_unit = aim.armourRollUnit,
     .resolve = toughResolve,
 };
 
-fn combatShieldCheck(_: *const Reader, use: abilities.Use) ?Rejection {
-    if (use.targets.len != 0) return .target_illegal;
-    return null;
-}
-
-fn combatShieldResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn combatShieldResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try ctx.addEffect(use.acting_unit.?, .{
         .source = .combat_shield,
         .from_unit = use.acting_unit,
@@ -107,25 +100,21 @@ fn friendWithTag(reader: *const Reader, occasion: abilities.Occasion, tag: data.
     return reader.hasTag(defender, tag);
 }
 
-fn rolling(trigger: Trigger) ids.UnitId {
-    return trigger.armour_roll.unit;
-}
-
-fn toughResolve(ctx: *Ctx, _: abilities.Use) Exec.Error!void {
+fn toughResolve(ctx: *Ctx, _: abilities.Use) Ctx.Error!void {
     try ctx.attackModifiers(.{ .tough = 1 });
 }
 
-fn crystallineAlloyResolve(ctx: *Ctx, _: abilities.Use) Exec.Error!void {
+fn crystallineAlloyResolve(ctx: *Ctx, _: abilities.Use) Ctx.Error!void {
     try ctx.attackModifiers(.{ .dodge = 2 });
 }
 
 fn headShotEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
     const attack = ownAttack(occasion) orelse return false;
-    if (!std.mem.eql(u8, attack.weapon, "C-20A Canister Rifle")) return false;
+    if (!reader.weaponNamed(attack.weapon, .c_20a_canister_rifle)) return false;
     return reader.hasStatus(attack.unit, .stationary) and !reader.engaged(attack.unit);
 }
 
-fn headShotResolve(ctx: *Ctx, _: abilities.Use) Exec.Error!void {
+fn headShotResolve(ctx: *Ctx, _: abilities.Use) Ctx.Error!void {
     try ctx.attackModifiers(.{
         .damage_fixed = 3,
         .keywords = &.{.{ .concentrated_fire = 1 }},
@@ -149,7 +138,7 @@ fn shapedBlastAnswer(_: *const Reader, holder: abilities.Holder, question: *Ques
     question.targeting_grant.pinpoint = true;
 }
 
-fn shapedBlastResolve(ctx: *Ctx, _: abilities.Use) Exec.Error!void {
+fn shapedBlastResolve(ctx: *Ctx, _: abilities.Use) Ctx.Error!void {
     try ctx.attackModifiers(.{ .keywords = &.{ .pinpoint, .{ .locked_in = 4 } } });
 }
 
@@ -159,7 +148,7 @@ fn smartShellsAnswer(_: *const Reader, holder: abilities.Holder, question: *Ques
     question.targeting_grant.long_range_inches = smart_shells_long_range_inches;
 }
 
-fn smartShellsResolve(ctx: *Ctx, _: abilities.Use) Exec.Error!void {
+fn smartShellsResolve(ctx: *Ctx, _: abilities.Use) Ctx.Error!void {
     try ctx.attackModifiers(.{ .keywords = &.{
         .indirect_fire,
         .{ .long_range_inches = smart_shells_long_range_inches },

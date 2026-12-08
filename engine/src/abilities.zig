@@ -24,7 +24,7 @@ const tokens = @import("abilities/tokens.zig");
 const Trigger = trigger_file.Trigger;
 const TriggerKind = trigger_file.TriggerKind;
 
-const ability_files = .{
+pub const ability_files = .{
     @import("abilities/common.zig"),
     @import("abilities/terran/t1.zig"),
     @import("abilities/terran/t2a.zig"),
@@ -56,20 +56,14 @@ pub const Ability = struct {
     /// Active and reaction: the ability's own conditions on the named targets (range, line of
     /// sight, statuses). Phase, cost, how often, Reserves and activation are the engine's.
     check: ?*const fn (reader: *const Reader, use: Use) ?Rejection = null,
-    resolve: ?*const fn (ctx: *Ctx, use: Use) Exec.Error!void = null,
-    /// Called when a Decision the ability pushed is answered.
-    resume_: ?*const fn (
-        ctx: *Ctx,
-        waiting: AbilityResolution,
-        option: u8,
-    ) Exec.Error!void = null,
+    resolve: ?*const fn (ctx: *Ctx, use: Use) Ctx.Error!void = null,
     /// A reaction is offered on these; otherwise `on` runs on these.
     triggers: []const TriggerKind = &.{},
     eligible: ?*const fn (reader: *const Reader, occasion: Occasion) bool = null,
     /// A card's Reaction whose text names the Unit it is for ("That Unit gains"): the answer
     /// must name this one, and the use counts against it (rules 10.2).
     for_unit: ?*const fn (trigger: Trigger) ids.UnitId = null,
-    on: ?*const fn (ctx: *Ctx, occasion: Occasion) Exec.Error!void = null,
+    on: ?*const fn (ctx: *Ctx, occasion: Occasion) Ctx.Error!void = null,
     /// A passive's answers about its owner, and the meaning of any Effect whose `source` is this
     /// ability, on whatever Unit carries it.
     answer: ?*const fn (reader: *const Reader, holder: Holder, question: *Question) void = null,
@@ -106,12 +100,6 @@ pub const Ability = struct {
     /// Its Unit targets may be the player's own Units hidden in Reserves (Closed Lists), shown
     /// before the use names them (ADR-0012).
     own_reserves_targets: bool = false,
-    /// Called when an `ability_input` Decision the ability pushed is answered.
-    resume_input: ?*const fn (
-        ctx: *Ctx,
-        waiting: AbilityResolution,
-        answer: command.Command.AbilityInput,
-    ) Exec.Error!void = null,
     /// It lets a Unit arrive other than from its own Entry Edge: whether this arrival may be
     /// made, and on what terms (`abilities/arrival.zig`). Asked of a Unit in Reserves too.
     arrive: ?*const fn (reader: *const Reader, arrival: Arrival) Permit = null,
@@ -120,8 +108,16 @@ pub const Ability = struct {
 
     /// An ability not written yet: refused when used, never offered, silent otherwise.
     pub fn todo(kind: Kind) Ability {
-        return .{ .kind = kind, .implemented = false, .check = refuse, .eligible = never };
+        return .{ .kind = kind, .implemented = false, .check = refuse, .eligible = Ability.never };
     }
+
+    /// An `eligible` that is never so.
+    pub fn never(_: *const Reader, _: Occasion) bool {
+        return false;
+    }
+
+    /// A `resolve` that does nothing: its use only counts and pays.
+    pub fn nothing(_: *Ctx, _: Use) Ctx.Error!void {}
 
     /// An ability written, but that sets tokens of `kinds` while the data gives one of them no
     /// size (#22): `todo` until it does, in tests too. Its code stays in the file's
@@ -192,6 +188,33 @@ pub const Holder = union(enum) {
     effect: struct { unit: ids.UnitId, effect: effect.Effect },
     /// An aura on a token the ability placed.
     token: Token,
+
+    /// The Unit a passive sits on; null for a passive on a card, or an Effect or token.
+    pub fn ownerUnit(holder: Holder) ?ids.UnitId {
+        return switch (holder) {
+            .owner => |held| switch (held.owner) {
+                .unit => |id| id,
+                .card => null,
+            },
+            .effect, .token => null,
+        };
+    }
+
+    /// The Unit an Effect is on; null when something else is asked.
+    pub fn carrier(holder: Holder) ?ids.UnitId {
+        return switch (holder) {
+            .effect => |held| held.unit,
+            .owner, .token => null,
+        };
+    }
+
+    /// The Effect that is asked; null when something else is.
+    pub fn heldEffect(holder: Holder) ?effect.Effect {
+        return switch (holder) {
+            .effect => |held| held.effect,
+            .owner, .token => null,
+        };
+    }
 };
 
 /// One use of an Active Ability or Reaction.
@@ -209,6 +232,16 @@ pub const Use = struct {
     option: u8 = 0,
     /// Where the ability sets Models, when the command says.
     path: ?command.LeaderPath = null,
+
+    /// The Activated Unit, else the one whose ability it is (for an Effect's `on`, the Unit that
+    /// made it). None for a card's ability.
+    pub fn sourceUnit(use: Use) ?ids.UnitId {
+        if (use.acting_unit) |unit| return unit;
+        return switch (use.owner) {
+            .unit => |unit| unit,
+            .card => null,
+        };
+    }
 };
 
 pub fn ability(id: data.AbilityId) Ability {
@@ -254,14 +287,13 @@ fn refuse(_: *const Reader, _: Use) ?Rejection {
     return .ability_not_implemented;
 }
 
-fn never(_: *const Reader, _: Occasion) bool {
-    return false;
-}
-
 fn expectPrintedKind(printed: data.AbilityText) void {
     const written = implementation(@tagName(printed.id));
     if (written.kind != printed.kind) {
         @compileError("ability kind differs from its card: " ++ @tagName(printed.id));
+    }
+    if ((printed.impact != null) != (printed.id == .devastating_charge)) {
+        @compileError("only Devastating Charge prints IMPACT: " ++ @tagName(printed.id));
     }
 }
 
@@ -289,6 +321,56 @@ comptime {
     for (cards.faction_cards) |card| for (card.abilities) |printed| expectPrintedKind(printed);
     for (cards.tactical_cards) |card| for (card.abilities) |printed| expectPrintedKind(printed);
     for (cards.creep_cards) |card| for (card.abilities) |printed| expectPrintedKind(printed);
+}
+
+/// Calls `check` on every ability text of the current rules version.
+fn eachText(check: *const fn (data.AbilityText) anyerror!void) !void {
+    const cards = comptime content.tables(.current);
+    inline for (cards.units) |profile| {
+        for (profile.abilities) |text| try check(text);
+        for (profile.upgrades) |upgrade| if (upgrade.ability) |text| try check(text);
+    }
+    inline for (cards.faction_cards) |card| for (card.abilities) |text| try check(text);
+    inline for (cards.tactical_cards) |card| for (card.abilities) |text| try check(text);
+    inline for (cards.creep_cards) |card| for (card.abilities) |text| try check(text);
+}
+
+fn impactAgreesWithText(text: data.AbilityText) !void {
+    const impact = text.impact orelse return;
+    var buffer: [32]u8 = undefined;
+    const printed = try std.fmt.bufPrint(
+        &buffer,
+        "IMPACT ({d}) {d}+",
+        .{ impact.dice_per_model, impact.target_number },
+    );
+    try std.testing.expect(std.mem.find(u8, text.text, printed) != null);
+}
+
+fn frequencyAgreesWithText(text: data.AbilityText) !void {
+    const once = std.ascii.startsWithIgnoreCase(text.text, "Once per Game");
+    const again = std.ascii.startsWithIgnoreCase(text.text, "REPEATABLE");
+    try std.testing.expectEqual(once, text.frequency == .once_per_game);
+    try std.testing.expectEqual(again, text.frequency == .repeatable);
+}
+
+test "an ability's IMPACT and frequency agree with the text the player reads" {
+    @setEvalBranchQuota(1_000_000);
+    try eachText(impactAgreesWithText);
+    try eachText(frequencyAgreesWithText);
+}
+
+test "a Holder says which Unit it is about" {
+    const owned: Holder = .{ .owner = .{ .player = 0, .owner = .{ .unit = 4 } } };
+    const carded: Holder = .{ .owner = .{ .player = 0, .owner = .{ .card = 0 } } };
+    const held: effect.Effect = .{ .source = .stimpack, .kind = .{ .ability_defined = .{ 0, 0 } } };
+    const carried: Holder = .{ .effect = .{ .unit = 6, .effect = held } };
+    try std.testing.expectEqual(4, owned.ownerUnit());
+    try std.testing.expectEqual(null, carded.ownerUnit());
+    try std.testing.expectEqual(null, carried.ownerUnit());
+    try std.testing.expectEqual(6, carried.carrier());
+    try std.testing.expectEqual(null, owned.carrier());
+    try std.testing.expectEqual(held, carried.heldEffect());
+    try std.testing.expectEqual(null, owned.heldEffect());
 }
 
 test "the registry finds every id" {
@@ -338,7 +420,7 @@ test "a passive has triggers exactly when it has on" {
     try std.testing.expectEqual(null, flaw(heard));
 }
 
-fn ignore(_: *Ctx, _: Occasion) Exec.Error!void {}
+fn ignore(_: *Ctx, _: Occasion) Ctx.Error!void {}
 
 test "an ability that sets a token the data gives no size is not implemented (#22)" {
     const reader: Reader = .{ .view = undefined, .arena = std.testing.allocator };
@@ -383,4 +465,4 @@ fn ignoreCheck(_: *const Reader, _: Use) ?Rejection {
     return null;
 }
 
-fn ignoreResolve(_: *Ctx, _: Use) Exec.Error!void {}
+fn ignoreResolve(_: *Ctx, _: Use) Ctx.Error!void {}

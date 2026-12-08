@@ -3,6 +3,7 @@
 
 const std = @import("std");
 const engine = @import("engine");
+const run = engine.use.run;
 const data = @import("data");
 const GameScenario = @import("../game_scenario.zig").GameScenario;
 const Ability = engine.abilities.Ability;
@@ -98,7 +99,7 @@ const hearing_arrivals: Ability = .{
     .on = hearArrival,
 };
 
-fn hearArrival(_: *engine.Ctx, occasion: engine.abilities.Occasion) engine.Exec.Error!void {
+fn hearArrival(_: *engine.Ctx, occasion: engine.abilities.Occasion) engine.Ctx.Error!void {
     switch (occasion.trigger) {
         .entered_battlefield => |entered| {
             heard_via = entered.via;
@@ -121,7 +122,6 @@ const indicator_deploy: Ability = .{
     .kind = .active,
     .check = allowUse,
     .resolve = askWhich,
-    .resume_input = deployWhich,
 };
 
 var indicator_token: u16 = 0;
@@ -130,17 +130,17 @@ fn allowUse(_: *const engine.Reader, _: engine.abilities.Use) ?engine.Rejection 
     return null;
 }
 
-fn askWhich(ctx: *engine.Ctx, use: engine.abilities.Use) engine.Exec.Error!void {
-    try ctx.askInput(.{ .player = use.player, .kind = .targets });
+fn askWhich(ctx: *engine.Ctx, use: engine.abilities.Use) engine.Ctx.Error!void {
+    try ctx.askInput(.{ .player = use.player, .kind = .targets }, deployWhich);
 }
 
 fn deployWhich(
     ctx: *engine.Ctx,
     _: engine.Ctx.Waiting,
     answer: engine.Command.AbilityInput,
-) engine.Exec.Error!void {
+) engine.Ctx.Error!void {
     const unit = answer.targets[0].unit;
-    _ = try engine.arrival.deployAtIndicator(ctx, unit, indicator_token, answer.path.?);
+    try engine.arrival.deployAtIndicator(ctx, unit, indicator_token, answer.path.?);
 }
 
 /// Infested Drop: Zagara's Base counts as an Entry Edge for a combined Supply of 1 each Round.
@@ -211,7 +211,7 @@ fn refuseUse(_: *const engine.Reader, _: engine.abilities.Use) ?engine.Rejection
     return .not_eligible_now;
 }
 
-fn resolveNothing(_: *engine.Ctx, _: engine.abilities.Use) engine.Exec.Error!void {}
+fn resolveNothing(_: *engine.Ctx, _: engine.abilities.Use) engine.Ctx.Error!void {}
 
 fn usedEvent(events: []const engine.Event) ?engine.Event.AbilityUsed {
     for (events) |event| {
@@ -286,7 +286,7 @@ fn comsat(s: *GameScenario, exec: *engine.Exec) engine.Ctx {
         .reader = s.reader(),
         .player = 1,
         .ability = .comsat_station,
-        .resolving_floor = s.state.resolving.len,
+        .resolving_floor = @intCast(s.state.resolving.len),
     };
 }
 
@@ -302,9 +302,9 @@ test "ComSat Station denies an edge to the enemy until the End of the Round" {
     var ctx = comsat(&s, &exec);
     // An Entry Edge cannot be selected.
     const entry: engine.EdgeRef = .{ .side = .top, .from = 0, .to = 900 };
-    try expectEqual(.target_illegal, (try engine.arrival.denyEdge(&ctx, 0, entry)).?);
+    try expectEqual(.target_illegal, (try run(&ctx, engine.arrival.denyEdge(&ctx, 0, entry))).?);
     const whole_left: engine.EdgeRef = .{ .side = .left, .from = 0, .to = 3600 };
-    try expectEqual(null, try engine.arrival.denyEdge(&ctx, 0, whole_left));
+    try expectEqual(null, try run(&ctx, engine.arrival.denyEdge(&ctx, 0, whole_left)));
     const denied = try s.command(0, fromLeft(marines, at(300, 1500), left_edge));
     try expectEqual(.deploy_refused, denied.rejected);
     try s.apply(.round_cleaned_up);
@@ -502,7 +502,7 @@ fn indicatorUser(s: *GameScenario, exec: *engine.Exec) engine.Ctx {
         .reader = s.reader(),
         .player = 0,
         .ability = .ventral_sacs,
-        .resolving_floor = s.state.resolving.len,
+        .resolving_floor = @intCast(s.state.resolving.len),
         .lookup = &lookup,
     };
 }
@@ -528,9 +528,9 @@ test "FAQ a Faction Indicator deploy: the Leading Model in Base-to-Base contact 
     const marines = try s.unit(0, .marine, 4, &.{});
     var exec: engine.Exec = undefined;
     var ctx = indicatorUser(&s, &exec);
-    const apart = try engine.arrival.deployAtIndicator(&ctx, marines, token, .{
+    const apart = try run(&ctx, engine.arrival.deployAtIndicator(&ctx, marines, token, .{
         .to = at(1500 + 50 + radius + 3, 1500),
-    });
+    }));
     try expectEqual(.end_illegal, apart.?);
     try expectEqual(.end_illegal, ctx.rejected.?);
     try expectEqual(0, exec.events.items.len);
@@ -539,7 +539,10 @@ test "FAQ a Faction Indicator deploy: the Leading Model in Base-to-Base contact 
     moves_heard = 0;
     places_heard = 0;
     const to = at(1500 + 50 + radius, 1500);
-    const touching = try engine.arrival.deployAtIndicator(&ctx, marines, token, .{ .to = to });
+    const touching = try run(
+        &ctx,
+        engine.arrival.deployAtIndicator(&ctx, marines, token, .{ .to = to }),
+    );
     try expectEqual(null, touching);
     const deployed = s.state.public.findUnit(marines).?;
     try expectEqual(to, deployed.models[0].position);
@@ -564,9 +567,9 @@ test "FAQ an indicator an enemy blocks wastes the deploy" {
     var exec: engine.Exec = undefined;
     var ctx = indicatorUser(&s, &exec);
     const diagonal = 50 + radius;
-    const blocked = try engine.arrival.deployAtIndicator(&ctx, marines, token, .{
+    const blocked = try run(&ctx, engine.arrival.deployAtIndicator(&ctx, marines, token, .{
         .to = at(1500 + diagonal * 7 / 10, 1500 + diagonal * 7 / 10 + 1),
-    });
+    }));
     try expectEqual(.end_illegal, blocked.?);
     try expect(!s.state.public.findUnit(marines).?.onBattlefield());
 }
@@ -829,9 +832,9 @@ test "ComSat denials stop at the most one Round holds" {
     for (0..engine.edges_denied_max) |index| {
         const from: i32 = @intCast(index * 400);
         const edge: engine.EdgeRef = .{ .side = .left, .from = from, .to = from + 300 };
-        try expectEqual(null, try engine.arrival.denyEdge(&ctx, 0, edge));
+        try expectEqual(null, try run(&ctx, engine.arrival.denyEdge(&ctx, 0, edge)));
     }
     const more: engine.EdgeRef = .{ .side = .right, .from = 0, .to = 300 };
-    try expectEqual(.target_illegal, (try engine.arrival.denyEdge(&ctx, 0, more)).?);
+    try expectEqual(.target_illegal, (try run(&ctx, engine.arrival.denyEdge(&ctx, 0, more))).?);
     try expectEqual(engine.edges_denied_max, s.state.public.players[0].edges_denied.len);
 }

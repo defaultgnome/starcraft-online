@@ -3,6 +3,7 @@
 const std = @import("std");
 const data = @import("data");
 const abilities = @import("../../abilities.zig");
+const aim = @import("../aim.zig");
 const command = @import("../../command.zig");
 const content = @import("../../content.zig");
 const geometry = @import("../../geometry.zig");
@@ -10,7 +11,6 @@ const ids = @import("../../ids.zig");
 const tokens = @import("../tokens.zig");
 const Ability = abilities.Ability;
 const Ctx = @import("../ctx.zig").Ctx;
-const Exec = @import("../../exec.zig").Exec;
 const GameView = @import("../../game_view.zig").GameView;
 const Question = @import("../../rules/question.zig").Question;
 const Reader = @import("../reader.zig").Reader;
@@ -59,7 +59,7 @@ pub const excrete_creep_written: Ability = .{
 pub const excrete_creep = Ability.sizedBy(&.{.creep_tumor}, excrete_creep_written);
 pub const glial_reconstitution: Ability = .{
     .kind = .active,
-    .check = glialCheck,
+    .check = aim.noTarget,
     .resolve = glialResolve,
 };
 /// `tokens.underCardRules` gives the tumors both.
@@ -101,10 +101,10 @@ fn removalEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
     };
 }
 
-fn removalOn(ctx: *Ctx, occasion: abilities.Occasion) Exec.Error!void {
+fn removalOn(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
     const unit = occasion.trigger.move_ended.unit;
     // Events replace the slice, so this one stays as it was while it is walked.
-    for (ctx.exec.view().tokens) |token| {
+    for (ctx.reader.view.tokens) |token| {
         if (token.kind != .creep_tumor or token.owner != occasion.player) continue;
         if (!ctx.reader.tokenWithin(unit, token.id, creep_removal_distance)) continue;
         try ctx.removeToken(token.id);
@@ -159,7 +159,7 @@ fn spawnRefusal(reader: *const Reader, use: abilities.Use, radius: i32) ?Rejecti
     });
 }
 
-fn spawnResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn spawnResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try setTumor(ctx, use, tokens.radius(.creep_tumor).?, use.acting_unit);
 }
 
@@ -198,7 +198,7 @@ fn spreadAnchors(reader: *const Reader, player: ids.PlayerId) ![]const tokens.An
     return anchors.items;
 }
 
-fn spreadResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn spreadResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     // A card's token goes with no Unit.
     try setTumor(ctx, use, tokens.radius(.creep_tumor).?, null);
 }
@@ -211,14 +211,13 @@ fn spotRefusal(
     rule: tokens.Rule,
 ) ?Rejection {
     if (use.targets.len != 1 or use.targets[0] != .point) return .target_illegal;
-    if (tokens.refusal(reader.view, 1)) |refused| return refused;
+    if (aim.oneToken(reader, use)) |why| return why;
     const circle: geometry.Circle = .{ .centre = use.targets[0].point, .radius = radius };
     return tokens.placeable(reader, circle, rule);
 }
 
-fn setTumor(ctx: *Ctx, use: abilities.Use, radius: i32, maker: ?ids.UnitId) Exec.Error!void {
-    try ctx.addToken(.{
-        .id = tokens.nextId(ctx.exec.view()),
+fn setTumor(ctx: *Ctx, use: abilities.Use, radius: i32, maker: ?ids.UnitId) Ctx.Error!void {
+    _ = try ctx.addToken(.{
         .kind = .creep_tumor,
         .owner = use.player,
         .from_unit = maker,
@@ -228,18 +227,15 @@ fn setTumor(ctx: *Ctx, use: abilities.Use, radius: i32, maker: ?ids.UnitId) Exec
 
 /// "Another Friendly Unit Within 6" (Line of Sight is not required)."
 fn domineeringCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (use.targets.len != 1 or use.targets[0] != .unit) return .target_illegal;
-    const friend = use.targets[0].unit;
-    if (friend == use.acting_unit.? or reader.owner(friend) != use.player) {
-        return .target_illegal;
-    }
-    return reader.targetRefusal(use.owner, friend, domineering_distance, .{
+    return aim.oneUnitRefusal(reader, use, .{
+        .side = .other_friend,
+        .range = domineering_distance,
         .line_of_sight = false,
     });
 }
 
 /// An Effect on the selected Unit whose source answers for it.
-fn markResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn markResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try ctx.addEffect(use.targets[0].unit, .{
         .source = use.ability,
         .from_unit = use.acting_unit,
@@ -253,11 +249,7 @@ fn domineeringAnswer(_: *const Reader, holder: abilities.Holder, question: *Ques
     question.objective_supply.addOnce(.domineering_presence, 1);
 }
 
-fn glialCheck(_: *const Reader, use: abilities.Use) ?Rejection {
-    return if (use.targets.len == 0) null else .target_illegal;
-}
-
-fn glialResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn glialResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     const unit = use.acting_unit.?;
     const inches: u8 = if (ctx.reader.onCreep(unit)) 2 else 1;
     try ctx.addEffect(unit, .{
@@ -267,12 +259,12 @@ fn glialResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
 }
 
 fn wildMutationCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (use.targets.len != 0) return .target_illegal;
+    if (aim.noTarget(reader, use)) |why| return why;
     return if (reader.onCreep(use.acting_unit.?)) null else .target_illegal;
 }
 
 /// One Effect for both, since a second of the same source would replace it (R-047).
-fn wildMutationResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn wildMutationResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try ctx.addEffect(use.acting_unit.?, .{
         .source = .wild_mutation,
         .kind = .{ .ability_defined = .{ 0, unspent_slot } },
@@ -334,7 +326,7 @@ fn lurkingEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
     return reader.findEffect(attack.target, .lurking) == null;
 }
 
-fn lurkingOn(ctx: *Ctx, occasion: abilities.Occasion) Exec.Error!void {
+fn lurkingOn(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
     const attack = occasion.trigger.attack_resolved;
     try ctx.addEffect(attack.target, .{
         .source = .lurking,
@@ -365,80 +357,59 @@ fn lurks(reader: *const Reader, unit: ids.UnitId, attacker: ?ids.UnitId) bool {
     return first.kind.ability_defined[0] == (attacker orelse return false);
 }
 
+const Fixture = @import("../fixture.zig").Fixture;
+const Model = @import("../../unit.zig").Model;
+const Unit = @import("../../unit.zig").Unit;
+
+/// Any size.
+const test_radius = 50;
+
 /// A game with a Queen of player 0 at (1000, 1000), for the tumor placement that no command can
 /// reach while the token has no size.
-const Fixture = struct {
-    arena: std.heap.ArenaAllocator,
-    scratch: @import("../../query/Scratch.zig"),
-    state: @import("../../state.zig").State,
+fn queenGame(fixture: *Fixture) !void {
+    const base: Model = .{
+        .position = .{ .x = 1000, .y = 1000 },
+        .base = .{ .circle = .{ .radius = 98 } },
+        .damage = 0,
+    };
+    try fixture.init(.{
+        .map = .{ .width = 4400, .height = 3000, .terrain = &.{} },
+        .units = &.{},
+    });
+    const queen: Unit = .{
+        .id = 1,
+        .owner = 0,
+        .profile = .queen,
+        .deployed = true,
+        .models = try fixture.arena.allocator().dupe(Model, &.{base}),
+    };
+    fixture.state.public.units = try fixture.arena.allocator().dupe(Unit, &.{queen});
+}
 
-    /// Any size.
-    const radius = 50;
-
-    fn init(fixture: *Fixture) !void {
-        fixture.arena = .init(std.testing.allocator);
-        const arena = fixture.arena.allocator();
-        const base: @import("../../unit.zig").Model = .{
-            .position = .{ .x = 1000, .y = 1000 },
-            .base = .{ .circle = .{ .radius = 98 } },
-            .damage = 0,
-        };
-        const models = try arena.dupe(@TypeOf(base), &.{base});
-        fixture.state = try @import("../../game.zig").handBuiltGame(arena, .{
-            .map = .{ .width = 4400, .height = 3000, .terrain = &.{} },
-            .units = &.{},
-        }, .current, 1);
-        const queen: @import("../../unit.zig").Unit = .{
-            .id = 1,
-            .owner = 0,
-            .profile = .queen,
-            .deployed = true,
-            .models = models,
-        };
-        fixture.state.public.units = try arena.dupe(@TypeOf(queen), &.{queen});
-    }
-
-    fn reader(fixture: *Fixture) Reader {
-        fixture.scratch = .{ .arena = fixture.arena.allocator() };
-        return .{
-            .view = &fixture.state.public,
-            .arena = fixture.arena.allocator(),
-            .scratch = &fixture.scratch,
-        };
-    }
-
-    fn use(targets: []const command.Target, ability: data.AbilityId) abilities.Use {
-        return .{
-            .player = 0,
-            .owner = .{ .unit = 1 },
-            .ability = ability,
-            .acting_unit = 1,
-            .targets = targets,
-        };
-    }
-};
+fn useAt(targets: []const command.Target, ability: data.AbilityId) abilities.Use {
+    return .{
+        .player = 0,
+        .owner = .{ .unit = 1 },
+        .ability = ability,
+        .acting_unit = 1,
+        .targets = targets,
+    };
+}
 
 test "Spawn Creep Tumor: the token goes in base-to-base contact with the Queen" {
     var fixture: Fixture = undefined;
-    try fixture.init();
+    try queenGame(&fixture);
     defer fixture.arena.deinit();
     const reader = fixture.reader();
     const touching: []const command.Target = &.{.{ .point = .{ .x = 1148, .y = 1000 } }};
     const apart: []const command.Target = &.{.{ .point = .{ .x = 1160, .y = 1000 } }};
-    const near = Fixture.use(touching, .spawn_creep_tumor);
-    try std.testing.expectEqual(null, spawnRefusal(&reader, near, Fixture.radius));
-    const far = Fixture.use(apart, .spawn_creep_tumor);
-    try std.testing.expect(spawnRefusal(&reader, far, Fixture.radius) != null);
+    const near = useAt(touching, .spawn_creep_tumor);
+    try std.testing.expectEqual(null, spawnRefusal(&reader, near, test_radius));
+    const far = useAt(apart, .spawn_creep_tumor);
+    try std.testing.expect(spawnRefusal(&reader, far, test_radius) != null);
 
-    var exec = Exec.init(fixture.arena.allocator(), &fixture.state);
-    var ctx: Ctx = .{
-        .exec = &exec,
-        .reader = fixture.reader(),
-        .player = 0,
-        .ability = .spawn_creep_tumor,
-        .resolving_floor = 0,
-    };
-    try setTumor(&ctx, near, Fixture.radius, 1);
+    var ctx = fixture.ctxOf(0, .spawn_creep_tumor);
+    try setTumor(&ctx, near, test_radius, 1);
     const placed = fixture.state.public.tokens[0];
     try std.testing.expectEqual(.creep_tumor, placed.kind);
     try std.testing.expectEqual(1, placed.from_unit);
@@ -447,25 +418,25 @@ test "Spawn Creep Tumor: the token goes in base-to-base contact with the Queen" 
 
 test "Creep Spread: within 6 inches of a Friendly Creep Tumor, not an enemy's" {
     var fixture: Fixture = undefined;
-    try fixture.init();
+    try queenGame(&fixture);
     defer fixture.arena.deinit();
     const reader = fixture.reader();
     const targets: []const command.Target = &.{.{ .point = .{ .x = 2700, .y = 1000 } }};
-    const spread = Fixture.use(targets, .creep_spread);
+    const spread = useAt(targets, .creep_spread);
     const out = Rejection.target_out_of_range;
-    try std.testing.expectEqual(out, spreadRefusal(&reader, spread, Fixture.radius));
+    try std.testing.expectEqual(out, spreadRefusal(&reader, spread, test_radius));
     var token: @import("../../token.zig").Token = .{
         .id = 0,
         .kind = .creep_tumor,
         .owner = 1,
         .from_unit = null,
-        .circle = .{ .centre = .{ .x = 2000, .y = 1000 }, .radius = Fixture.radius },
+        .circle = .{ .centre = .{ .x = 2000, .y = 1000 }, .radius = test_radius },
     };
     fixture.state.public.tokens = &.{token};
-    fixture.scratch.forget();
-    try std.testing.expectEqual(out, spreadRefusal(&reader, spread, Fixture.radius));
+    fixture.changed();
+    try std.testing.expectEqual(out, spreadRefusal(&reader, spread, test_radius));
     token.owner = 0;
     fixture.state.public.tokens = &.{token};
-    fixture.scratch.forget();
-    try std.testing.expectEqual(null, spreadRefusal(&reader, spread, Fixture.radius));
+    fixture.changed();
+    try std.testing.expectEqual(null, spreadRefusal(&reader, spread, test_radius));
 }

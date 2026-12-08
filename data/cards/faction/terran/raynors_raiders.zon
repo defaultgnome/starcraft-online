@@ -18,6 +18,7 @@
             .name = "Ready for Pickup?",
             .phase = .movement,
             .kind = .active,
+            .frequency = .once_per_game,
             .text = "Once Per Game. The active Unit resolves the PLACE (12) effect. Models set by this effect cannot be set up Within the Engagement Range of any Enemy Unit. This resolves instead of performing a standard action.",
         },
     },

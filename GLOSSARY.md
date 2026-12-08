@@ -592,6 +592,10 @@ higher") plus any bonus an ability adds (R-103): how far the Leading Model may g
 `Decision.ChargeMove.distance`, `Question.charge_roll`.
 _Avoid_: charge range
 
+**Frequency**:
+How often a card lets an ability be used: once per Round (standard), once per Game or REPEATABLE.
+Zig: `AbilityText.frequency`.
+
 **Impact Dice**:
 The dice IMPACT (X) Y makes after a successful Charge: X for each Model in the Fighting or
 Supporting Rank, split by the charger between the declared targets that Model is in the ranks of,

@@ -2,6 +2,7 @@
 //! `Exec` is not part of the engine's public interface.
 
 const std = @import("std");
+const run = @import("use.zig").run;
 const data = @import("data");
 const stack = @import("../decision_stack.zig");
 const ids = @import("../ids.zig");
@@ -84,7 +85,7 @@ const Game = struct {
             .reader = game.exec.reader(),
             .player = 0,
             .ability = .stimpack,
-            .resolving_floor = game.state.resolving.len,
+            .resolving_floor = @intCast(game.state.resolving.len),
         };
     }
 
@@ -244,6 +245,8 @@ test "HITS on every Unit two lists can field all wait as one, and all roll" {
     try std.testing.expectEqual(hits_file.hits_queued_max, game.rolled(.armour));
 }
 
+fn noAnswer(_: *Ctx, _: @import("ctx.zig").AbilityResolution, _: u8) Ctx.Error!void {}
+
 fn used(ctx: *Ctx) void {
     ctx.use = .{
         .player = 0,
@@ -263,12 +266,12 @@ test "HITS keep call order across a Choice, asked before or after the first" {
         used(&ctx);
         const first: Ctx.Hits = .{ .unit = roaches, .count = 2, .damage = 1 };
         if (hits_first) try ctx.hits(first);
-        try ctx.choose(.{ .player = 0, .option_count = 2, .default = 0 });
+        try ctx.choose(.{ .player = 0, .option_count = 2, .default = 0 }, noAnswer);
         if (!hits_first) try ctx.hits(first);
         try std.testing.expect(game.state.resolving[0].kind == .hits);
         try std.testing.expect(game.state.resolving[1].kind == .ability);
         try std.testing.expectEqual(1, game.state.resolving[0].waits_on_depth);
-        // The answer, and `resume_` with a fresh `Ctx` standing where the first run stood.
+        // The answer, and its continuation with a fresh `Ctx` standing where the first run stood.
         const waiting = try stack.answer(&game.exec, .ability);
         var resumed = game.ctx();
         resumed.resolving_floor = waiting.resolving_floor;
@@ -330,12 +333,12 @@ test "HITS never go beneath what waited before the ability ran, across a Choice"
         var ctx = game.ctx();
         used(&ctx);
         try ctx.hits(.{ .unit = roaches, .count = 2, .damage = 1 });
-        try ctx.choose(.{ .player = 0, .option_count = 2, .default = 0 });
+        try ctx.choose(.{ .player = 0, .option_count = 2, .default = 0 }, noAnswer);
         try ctx.hits(.{ .unit = roaches, .count = 1, .damage = 1 });
         try std.testing.expectEqual(below, Below.of(game.state.resolving[0]));
         try std.testing.expect(game.state.resolving[1].kind == .hits);
         try std.testing.expect(game.state.resolving[2].kind == .ability);
-        // The answer, and `resume_` with a fresh `Ctx` standing where the first run stood.
+        // The answer, and its continuation with a fresh `Ctx` standing where the first run stood.
         const waiting = try stack.answer(&game.exec, .ability);
         var resumed = game.ctx();
         resumed.resolving_floor = waiting.resolving_floor;
@@ -365,7 +368,7 @@ test "a window opened while the ability ran stays above its HITS after its Choic
         .option_count = 1,
         .option_default = 0,
     } }, .{ .@"resume" = .{ .scoring = .{} } });
-    try ctx.choose(.{ .player = 0, .option_count = 2, .default = 0 });
+    try ctx.choose(.{ .player = 0, .option_count = 2, .default = 0 }, noAnswer);
     const waiting = try stack.answer(&game.exec, .ability);
     var resumed = game.ctx();
     resumed.resolving_floor = waiting.resolving_floor;
@@ -427,13 +430,13 @@ test "an extra Move goes as far as it is given, not as far as the Unit's Speed" 
     try game.init();
     defer game.deinit();
     var ctx = game.ctx();
-    const far = try ctx.performMove(marauder, .{ .to = .{ .x = 1201, .y = 1000 } }, 200);
+    const far = try run(&ctx, ctx.performMove(marauder, .{ .to = .{ .x = 1201, .y = 1000 } }, 200));
     try std.testing.expectEqual(.path_too_long, far.?);
     try std.testing.expectEqual(.path_too_long, ctx.rejected.?);
     try std.testing.expectEqual(0, game.exec.events.items.len);
     ctx.rejected = null;
     const to: Point = .{ .x = 1200, .y = 1000 };
-    try std.testing.expectEqual(null, try ctx.performMove(marauder, .{ .to = to }, 200));
+    try std.testing.expectEqual(null, try run(&ctx, ctx.performMove(marauder, .{ .to = to }, 200)));
     try std.testing.expectEqual(to, game.get(marauder).models[0].position);
     try std.testing.expectEqual(null, ctx.rejected);
 }
@@ -458,13 +461,16 @@ test "an extra Move refuses what a client could send, and emits nothing" {
         .{ .unit = marauder, .path = .{ .to = near, .followers = &.{near} }, .why = .end_illegal },
     };
     for (cases) |case| {
-        const why = try ctx.performMove(case.unit, case.path, 200);
+        const why = try run(&ctx, ctx.performMove(case.unit, case.path, 200));
         try std.testing.expectEqual(case.why, why.?);
     }
     const huge = std.math.maxInt(i32);
-    const backwards = try ctx.performMove(marauder, .{ .to = near }, -huge);
+    const backwards = try run(&ctx, ctx.performMove(marauder, .{ .to = near }, -huge));
     try std.testing.expectEqual(.path_too_long, backwards.?);
-    try std.testing.expectEqual(null, try ctx.performMove(marauder, .{ .to = near }, huge));
+    try std.testing.expectEqual(null, try run(
+        &ctx,
+        ctx.performMove(marauder, .{ .to = near }, huge),
+    ));
 }
 
 test "R-111 a Biological Structure silently gains no BURROWED, by Status or by grant" {

@@ -66,7 +66,7 @@ fn reductions(
     // `askWith` leaves out a Unit's own passives in Reserves, but one that lets it use the
     // ability there may price it too (Raiders Roll). Asked as `arrival.usableInReserves` asks.
     if (!reader.unit(unit).onBattlefield()) {
-        asking.askOwn(notify.engineLookup(), reader, unit, &question);
+        asking.askOwn(&lookup, reader, unit, &question);
     }
     return question.ability_cost;
 }

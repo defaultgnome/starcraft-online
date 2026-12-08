@@ -27,7 +27,7 @@ fn heard() []const Heard {
     return heard_buffer[0..heard_count];
 }
 
-fn record(_: *engine.Ctx, occasion: abilities.Occasion) engine.Exec.Error!void {
+fn record(_: *engine.Ctx, occasion: abilities.Occasion) engine.Ctx.Error!void {
     heard_buffer[heard_count] = .{
         .ability = occasion.ability,
         .owner = occasion.owner,
@@ -135,7 +135,7 @@ test "a card passive hears a successful Charge" {
 // Regeneration: "When this Unit becomes Activated, if it has the Burrowed Status, resolve the
 // HEAL (2) effect."
 
-fn regenerate(ctx: *engine.Ctx, occasion: abilities.Occasion) engine.Exec.Error!void {
+fn regenerate(ctx: *engine.Ctx, occasion: abilities.Occasion) engine.Ctx.Error!void {
     const unit = occasion.owner.unit;
     if (occasion.trigger.activation_started.unit != unit) return;
     if (!ctx.reader.hasStatus(unit, .burrowed)) return;
@@ -166,7 +166,7 @@ test "a Regeneration-style passive heals its Unit as it is Activated" {
 // Feedback-style: an Effect a High Templar leaves on an enemy deals NON-LETHAL DAMAGE (1)
 // whenever the carrier resolves an ability, except one a card grants (R-119).
 
-fn feedBack(ctx: *engine.Ctx, occasion: abilities.Occasion) engine.Exec.Error!void {
+fn feedBack(ctx: *engine.Ctx, occasion: abilities.Occasion) engine.Ctx.Error!void {
     const resolved = occasion.trigger.ability_resolved;
     if (resolved.from_card or resolved.unit != occasion.carrier) return;
     try ctx.nonLethalDamage(occasion.carrier.?, 1);
@@ -176,7 +176,7 @@ fn allow(_: *const engine.Reader, _: abilities.Use) ?engine.Rejection {
     return null;
 }
 
-fn nothing(_: *engine.Ctx, _: abilities.Use) engine.Exec.Error!void {}
+fn nothing(_: *engine.Ctx, _: abilities.Use) engine.Ctx.Error!void {}
 
 fn feedingBack(id: data.AbilityId) abilities.Ability {
     return switch (id) {
@@ -229,12 +229,12 @@ test "an Effect's source hears its carrier resolve an ability, not a card's" {
 
 // An `on` that asks: Regeneration heals by the option picked.
 
-fn askHowMuch(ctx: *engine.Ctx, occasion: abilities.Occasion) engine.Exec.Error!void {
-    try ctx.choose(.{ .player = occasion.player, .option_count = 3, .default = 0 });
+fn askHowMuch(ctx: *engine.Ctx, occasion: abilities.Occasion) engine.Ctx.Error!void {
+    try ctx.choose(.{ .player = occasion.player, .option_count = 3, .default = 0 }, healPicked);
 }
 
 /// Heals only if the Trigger came back with the answer.
-fn healPicked(ctx: *engine.Ctx, waiting: engine.Ctx.Waiting, option: u8) engine.Exec.Error!void {
+fn healPicked(ctx: *engine.Ctx, waiting: engine.Ctx.Waiting, option: u8) engine.Ctx.Error!void {
     if (waiting.trigger.? != .activation_started) return;
     try ctx.heal(waiting.owner.unit, option);
 }
@@ -245,7 +245,6 @@ fn asking(id: data.AbilityId) abilities.Ability {
         .kind = .passive,
         .triggers = &.{.activation_started},
         .on = askHowMuch,
-        .resume_ = healPicked,
     };
 }
 
@@ -319,15 +318,15 @@ test "a Status grant that ends with the Phase takes its Status, one to the Round
 
 var answered: ?engine.Command.AbilityInput = null;
 
-fn askTargets(ctx: *engine.Ctx, use: abilities.Use) engine.Exec.Error!void {
-    try ctx.askInput(.{ .player = use.player, .kind = .targets });
+fn askTargets(ctx: *engine.Ctx, use: abilities.Use) engine.Ctx.Error!void {
+    try ctx.askInput(.{ .player = use.player, .kind = .targets }, rememberAnswer);
 }
 
 fn rememberAnswer(
     _: *engine.Ctx,
     _: engine.Ctx.Waiting,
     answer: engine.Command.AbilityInput,
-) engine.Exec.Error!void {
+) engine.Ctx.Error!void {
     answered = answer;
 }
 
@@ -337,7 +336,6 @@ fn inputting(id: data.AbilityId) abilities.Ability {
         .kind = .active,
         .check = allow,
         .resolve = askTargets,
-        .resume_input = rememberAnswer,
     };
 }
 
@@ -386,11 +384,11 @@ test "an ability_input is answered with targets, and declined when it times out"
 
 // Feedback-style, with an ability that asks a Choice before it is over.
 
-fn stimAndAsk(ctx: *engine.Ctx, use: abilities.Use) engine.Exec.Error!void {
-    try ctx.choose(.{ .player = use.player, .option_count = 2, .default = 0 });
+fn stimAndAsk(ctx: *engine.Ctx, use: abilities.Use) engine.Ctx.Error!void {
+    try ctx.choose(.{ .player = use.player, .option_count = 2, .default = 0 }, stimAnswered);
 }
 
-fn stimAnswered(_: *engine.Ctx, _: engine.Ctx.Waiting, _: u8) engine.Exec.Error!void {}
+fn stimAnswered(_: *engine.Ctx, _: engine.Ctx.Waiting, _: u8) engine.Ctx.Error!void {}
 
 fn feedingBackLate(id: data.AbilityId) abilities.Ability {
     return switch (id) {
@@ -399,7 +397,6 @@ fn feedingBackLate(id: data.AbilityId) abilities.Ability {
             .kind = .active,
             .check = allow,
             .resolve = stimAndAsk,
-            .resume_ = stimAnswered,
         },
         else => abilities.ability(id),
     };
@@ -438,8 +435,8 @@ test "an ability resolves once its Choice is answered, not before" {
 
 /// Asks a Choice, then opens a Reaction Window above it, as an ability that deals Damage after
 /// asking would.
-fn stimAskAndOpen(ctx: *engine.Ctx, use: abilities.Use) engine.Exec.Error!void {
-    try ctx.choose(.{ .player = use.player, .option_count = 2, .default = 0 });
+fn stimAskAndOpen(ctx: *engine.Ctx, use: abilities.Use) engine.Ctx.Error!void {
+    try ctx.choose(.{ .player = use.player, .option_count = 2, .default = 0 }, stimAnswered);
     const window: engine.Decision = .{ .reaction_window = .{
         .player = 0,
         .trigger = .unspecified,
@@ -454,7 +451,6 @@ fn feedingBackBeneath(id: data.AbilityId) abilities.Ability {
             .kind = .active,
             .check = allow,
             .resolve = stimAskAndOpen,
-            .resume_ = stimAnswered,
         },
         else => abilities.ability(id),
     };
@@ -497,7 +493,7 @@ test "an ability whose Choice waits beneath a Reaction Window resolves once, whe
 }
 
 /// Gives its own Unit a DEBUFF, which a passive elsewhere answers with a Choice.
-fn stimAndDebuff(ctx: *engine.Ctx, use: abilities.Use) engine.Exec.Error!void {
+fn stimAndDebuff(ctx: *engine.Ctx, use: abilities.Use) engine.Ctx.Error!void {
     try ctx.addEffect(use.acting_unit.?, .{
         .source = .stimpack,
         .kind = .{ .debuff = .{ .characteristic = .speed, .amount = 1 } },
@@ -512,7 +508,6 @@ fn feedingBackPastAChoice(id: data.AbilityId) abilities.Ability {
             .kind = .passive,
             .triggers = &.{.debuff_received},
             .on = askHowMuch,
-            .resume_ = healPicked,
         },
         else => abilities.ability(id),
     };
@@ -556,7 +551,7 @@ test "an ability resolves though a passive it set off is still asking" {
 
 var resolved_count: u8 = 0;
 
-fn countResolved(_: *engine.Ctx, occasion: abilities.Occasion) engine.Exec.Error!void {
+fn countResolved(_: *engine.Ctx, occasion: abilities.Occasion) engine.Ctx.Error!void {
     if (occasion.trigger.action_resolved.unit != occasion.owner.unit) return;
     resolved_count += 1;
 }
@@ -608,7 +603,7 @@ test "a Ranged Attack of several Batches resolves once, after its last" {
 
 var debuffs_heard: u8 = 0;
 
-fn debuffAgain(ctx: *engine.Ctx, occasion: abilities.Occasion) engine.Exec.Error!void {
+fn debuffAgain(ctx: *engine.Ctx, occasion: abilities.Occasion) engine.Ctx.Error!void {
     debuffs_heard += 1;
     const unit = occasion.trigger.debuff_received.unit;
     try ctx.addEffect(unit, .{
@@ -645,7 +640,7 @@ test "Triggers fired from inside `on` code stop at the depth limit" {
 var attack_heard: [16]engine.TriggerKind = undefined;
 var attack_heard_count: usize = 0;
 
-fn recordKind(_: *engine.Ctx, occasion: abilities.Occasion) engine.Exec.Error!void {
+fn recordKind(_: *engine.Ctx, occasion: abilities.Occasion) engine.Ctx.Error!void {
     if (attack_heard_count == attack_heard.len) return;
     attack_heard[attack_heard_count] = occasion.trigger;
     attack_heard_count += 1;
@@ -700,4 +695,51 @@ test "passives hear an attack's Armour and Evade Rolls, its end and the Supply i
     try expect(heardKind(.evade_roll));
     try expect(heardKind(.attack_resolved));
     try expect(heardKind(.supply_reduced));
+}
+
+fn healThenRefuse(ctx: *engine.Ctx, occasion: abilities.Occasion) engine.Ctx.Error!void {
+    try ctx.heal(occasion.trigger.activation_started.unit, 2);
+    _ = try ctx.exec.rollD6(2, null, .unspecified, null);
+    return ctx.refuse(.path_blocked);
+}
+
+fn refusingFirst(id: data.AbilityId) abilities.Ability {
+    if (id == .infantry_armor) {
+        return .{ .kind = .passive, .triggers = &.{.activation_started}, .on = healThenRefuse };
+    }
+    return listening(id);
+}
+
+test "R-171 a passive that refuses leaves nothing behind, and the others still run" {
+    // The refusal is logged, as it should be.
+    const level = std.testing.log_level;
+    std.testing.log_level = .err;
+    defer std.testing.log_level = level;
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const activated = try put(&s, 0, .roach, at(1000, 1000));
+    s.state.public.players[0].cards = &.{engineering_bay};
+    try s.apply(.{ .damage_added = .{ .unit = activated, .amount = 3, .non_lethal = false } });
+    s.state.public.active_player = 0;
+    heard_count = 0;
+    var exec = execOf(&s);
+    const dice_before = s.state.prng;
+    const resolving_before = s.state.resolving;
+    const started: engine.Trigger = .{ .activation_started = .{ .unit = activated } };
+    // The refusal is the `on`'s alone: notifying still succeeds, so the command that fired the
+    // Trigger goes on.
+    try engine.notify.notifyWith(refusingFirst, &exec, started);
+    // The card's `on` healed the Roach, rolled dice and then refused: no heal, no event, and
+    // the dice are as they were.
+    try expectEqual(3, s.state.public.findUnit(activated).?.damage);
+    try expectEqual(0, exec.events.items.len);
+    try std.testing.expectEqualSlices(
+        u8,
+        std.mem.asBytes(&dice_before),
+        std.mem.asBytes(&s.state.prng),
+    );
+    try expectEqual(resolving_before.len, s.state.resolving.len);
+    try expectHeard(&.{
+        .{ .ability = .regeneration, .owner = .{ .unit = activated }, .carrier = null },
+    });
 }

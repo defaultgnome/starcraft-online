@@ -5,6 +5,7 @@
 //! forward for the hook.
 
 const abilities = @import("../../abilities.zig");
+const aim = @import("../aim.zig");
 const eligibility = @import("../../query/eligibility.zig");
 const activation_order = @import("../activation_order.zig");
 const geometry = @import("../../geometry.zig");
@@ -13,7 +14,6 @@ const reader_file = @import("../reader.zig");
 const tokens = @import("../tokens.zig");
 const Ability = abilities.Ability;
 const Ctx = @import("../ctx.zig").Ctx;
-const Exec = @import("../../exec.zig").Exec;
 const GameView = @import("../../game_view.zig").GameView;
 const Reader = reader_file.Reader;
 const Rejection = @import("../../rejection.zig").Rejection;
@@ -45,7 +45,7 @@ pub const executors_will_written: Ability = .{
 pub const executors_will = Ability.sizedBy(&.{.faction_indicator}, executors_will_written);
 pub const khassar_de_templari: Ability = .{
     .kind = .active,
-    .gate = beforeActionGate,
+    .gate = aim.beforeAction,
     .check = khassarCheck,
     .resolve = khassarResolve,
 };
@@ -55,15 +55,13 @@ pub const pylon_warp_in = Ability.todo(.active);
 
 /// R-115: "one other Friendly Unit eligible to Activate in the current Phase", named now.
 fn boundCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (use.targets.len != 1 or use.targets[0] != .unit) return .target_illegal;
-    const target = use.targets[0].unit;
-    if (target == use.acting_unit.? or reader.owner(target) != use.player) {
-        return .target_illegal;
-    }
+    const rule: aim.UnitRule = .{ .side = .other_friend, .measured = false };
+    if (aim.oneUnitRefusal(reader, use, rule)) |why| return why;
+    const target = aim.namedUnit(use);
     return if (eligibility.unitMayActivate(reader.view, target)) null else .target_illegal;
 }
 
-fn boundResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn boundResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try ctx.forceNextActivation(use.targets[0].unit);
 }
 
@@ -102,12 +100,10 @@ fn willCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
 
 /// Each indicator is Tassadar's token, so it goes if he does (rules 7.4). The Effect on its
 /// Unit names it and hears the Unit's Activation end.
-fn willResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn willResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     const size = tokens.radius(.faction_indicator).?;
     for (use.targets) |target| {
-        const id = tokens.nextId(ctx.exec.view());
-        try ctx.addToken(.{
-            .id = id,
+        const id = try ctx.addToken(.{
             .kind = .faction_indicator,
             .owner = use.player,
             .from_unit = use.acting_unit,
@@ -144,16 +140,16 @@ fn enemyEndsAssaultActivation(reader: *const Reader, occasion: abilities.Occasio
 /// The first mark to hear it does all: if the Unit ending its Activation is marked and its
 /// indicator remains, the player's next two Activations follow one another (R-164, R-168);
 /// either way both indicators and marks go, which the other mark's Effect then finds gone.
-fn willHeard(ctx: *Ctx, occasion: abilities.Occasion) Exec.Error!void {
+fn willHeard(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
     const ending = occasion.trigger.activation_ending.unit;
     if (markRemains(&ctx.reader, occasion.player, ending)) {
         try activation_order.activateConsecutively(ctx, occasion.player, will_activations);
     }
-    for (ctx.exec.view().tokens) |token| {
+    for (ctx.reader.view.tokens) |token| {
         if (token.ability != .executors_will or token.owner != occasion.player) continue;
         try ctx.removeToken(token.id);
     }
-    for (ctx.exec.view().units) |unit| {
+    for (ctx.reader.view.units) |unit| {
         if (markOf(&ctx.reader, occasion.player, unit.id) == null) continue;
         try ctx.removeEffect(unit.id, .executors_will);
     }
@@ -178,22 +174,18 @@ fn markRemains(reader: *const Reader, player: ids.PlayerId, unit: ids.UnitId) bo
     return false;
 }
 
-/// "Instead of performing an action" (R-101): only while the Action is still to take.
-fn beforeActionGate(reader: *const Reader, use: abilities.Use) ?Rejection {
-    return if (eligibility.actionTaken(reader.view, use.acting_unit.?)) .not_eligible_now else null;
-}
-
 /// "One other Friendly Biological Unit that has already been Activated this Phase", which has
 /// an action of the Phase to take (R-116).
 fn khassarCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (beforeActionGate(reader, use)) |why| return why;
-    if (use.targets.len != 1 or use.targets[0] != .unit) return .target_illegal;
-    const target = use.targets[0].unit;
-    if (target == use.acting_unit.? or reader.owner(target) != use.player) {
-        return .target_illegal;
-    }
+    if (aim.beforeAction(reader, use)) |why| return why;
+    const rule: aim.UnitRule = .{
+        .side = .other_friend,
+        .tag = .biological,
+        .measured = false,
+    };
+    if (aim.oneUnitRefusal(reader, use, rule)) |why| return why;
+    const target = aim.namedUnit(use);
     if (!reader.onBattlefield(target)) return .target_illegal;
-    if (!reader.hasTag(target, .biological)) return .target_illegal;
     if (!reader.activatedThisPhase(target)) return .target_illegal;
     return if (mayBorrow(reader.view, use.acting_unit.?, target)) null else .not_eligible_now;
 }
@@ -209,7 +201,7 @@ fn mayBorrow(view: *const GameView, acting: ids.UnitId, target: ids.UnitId) bool
 /// The Borrowed Action opens first, so that a window the active Unit's Action starting opens
 /// (a HIDDEN lost) is answered before it, not after; and it opens while `canBorrow` still holds,
 /// as the check found it.
-fn khassarResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn khassarResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try activation_order.borrowActionThen(ctx, use.targets[0].unit, .{
         .non_lethal = khassar_non_lethal,
     });

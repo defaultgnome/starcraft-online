@@ -22,6 +22,7 @@
     .combat_tags = .{ .armoured, .biological, .ground },
     .weapons = .{
         .{
+            .id = .plasma_discharge,
             .name = "Plasma Discharge",
             .phase = .assault,
             .range = .{ .inches = 12 },
@@ -33,6 +34,7 @@
             .damage = 1,
         },
         .{
+            .id = .claws,
             .name = "Claws",
             .phase = .combat,
             .range = .engagement,
@@ -71,6 +73,7 @@
             .name = "Devastating Charge",
             .phase = .assault,
             .kind = .passive,
+            .impact = .{ .dice_per_model = 2, .target_number = 4 },
             .text = "Immediately after this Unit completes a successful Charge, resolve the IMPACT (2) 4+ effect.",
         },
     },

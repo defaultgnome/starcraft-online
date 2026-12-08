@@ -10,6 +10,7 @@ const ids = @import("../ids.zig");
 const sequence = @import("../attack/sequence.zig");
 const hits_queue = @import("hits.zig");
 const movement = @import("../actions/movement.zig");
+const activation = @import("../flow/activation.zig");
 const attack_hooks = @import("attack_hooks.zig");
 const cards_file = @import("cards.zig");
 const charge_file = @import("../actions/charge.zig");
@@ -41,6 +42,12 @@ const Token = token_file.Token;
 const Trigger = @import("../trigger.zig").Trigger;
 
 pub const Ctx = struct {
+    /// What ability code can fail with: the game's own errors, and `Refused` once `refuse` has
+    /// said why the command cannot be (`rejected`). A refused command is dropped whole.
+    pub const Error = Exec.Error || error{Refused};
+
+    /// For the hook files of `abilities/`. Ability files never touch it: they use the methods
+    /// here and `reader`, and `authoring_test.zig` keeps them off it.
     exec: *Exec,
     reader: Reader,
     /// Whose ability is running, and which.
@@ -52,8 +59,8 @@ pub const Ctx = struct {
     /// The Resolution stack's length when the ability started running, kept across its
     /// Choices. Its HITS wait above whatever was there already (`hits.zig`).
     resolving_floor: usize,
-    /// Why a Move the ability made was refused: whoever ran the ability returns it for the
-    /// command.
+    /// Why the ability was refused; written only by `refuse`. Whoever ran the ability
+    /// (`use.run`) returns it as the command's answer.
     rejected: ?Rejection = null,
     /// Where the running code came from, for the Triggers it fires.
     lookup: *const abilities.Lookup = &abilities.ability,
@@ -61,6 +68,12 @@ pub const Ctx = struct {
     depth: u8 = 0,
     /// The `ability_resolved` Trigger due once the use is over; null for an `on`.
     resolved: ?Trigger.Ability = null,
+
+    /// Refuses the command: the ability stops at the first refusal.
+    pub fn refuse(ctx: *Ctx, why: Rejection) error{Refused} {
+        ctx.rejected = why;
+        return error.Refused;
+    }
 
     pub const Choice = struct {
         player: ids.PlayerId,
@@ -168,7 +181,7 @@ pub const Ctx = struct {
 
     /// Of the attack waiting on this Reaction; nothing when none has Damage still to total.
     pub fn reducePendingDamage(ctx: *Ctx, amount: u16) Exec.Error!void {
-        const stage = ctx.waitingStage() orelse return;
+        const stage = sequence.waitingStage(ctx.exec) orelse return;
         // Between two pools nothing is pending: the next one is yet to be announced.
         if (stage == .announce) return;
         try sequence.reducePendingDamage(ctx.exec, amount);
@@ -185,7 +198,7 @@ pub const Ctx = struct {
         const target = ctx.exec.view().findUnit(queued.unit) orelse return;
         if (!target.onBattlefield()) return;
         try hits_queue.queue(ctx.exec, ctx.resolving_floor, .{
-            .source = ctx.sourceUnit(),
+            .source = if (ctx.use) |use| use.sourceUnit() else null,
             .ability = ctx.ability,
             .target = queued.unit,
             .count = queued.count,
@@ -194,10 +207,9 @@ pub const Ctx = struct {
         });
     }
 
-    /// Asks a player; the ability's `resume_` gets the answer. Only while an ability is being
-    /// used, resumed or run by a trigger, and only a `.generic` Choice: `step` routes the other
-    /// kinds elsewhere.
-    pub fn choose(ctx: *Ctx, asked: Choice) Exec.Error!void {
+    /// Asks a player; `then` gets the answer. Only while an ability is being used, resumed or
+    /// run by a trigger, and only a `.generic` Choice: `step` routes the other kinds elsewhere.
+    pub fn choose(ctx: *Ctx, asked: Choice, then: ChoiceFn) Exec.Error!void {
         std.debug.assert(asked.kind == .generic);
         std.debug.assert(asked.default < asked.option_count);
         const use = ctx.use.?;
@@ -219,6 +231,7 @@ pub const Ctx = struct {
             .stage = asked.stage,
             .resolving_floor = @intCast(ctx.resolving_floor),
             .resolved = ctx.resolved,
+            .then = .{ .choice = then },
         } } });
     }
 
@@ -228,14 +241,26 @@ pub const Ctx = struct {
         try ctx.exec.emit(.{ .first_player_set = .{ .player = player, .locked = locked } });
     }
 
-    /// Past the soft limit of tokens in a game none is added, and nothing tells the player: an
-    /// ability that places one refuses first, with `tokens.refusal`.
-    pub fn addToken(ctx: *Ctx, token: Token) Exec.Error!void {
-        if (ctx.exec.view().tokens.len >= token_file.tokens_max) return;
+    /// Sets a token and returns its id. Past the soft limit of tokens in a game the command is
+    /// refused; an ability that places one refuses earlier, with `tokens.refusal`.
+    pub fn addToken(ctx: *Ctx, placed: Token.New) Error!u16 {
+        const view = ctx.exec.view();
+        if (view.tokens.len >= token_file.tokens_max) return ctx.refuse(.too_many_tokens);
+        const id = view.token_id_next;
+        const token: Token = .{
+            .id = id,
+            .kind = placed.kind,
+            .owner = placed.owner,
+            .from_unit = placed.from_unit,
+            .circle = placed.circle,
+            .stay_in_play = placed.stay_in_play,
+            .displacement = placed.displacement,
+            .survives_destruction = placed.survives_destruction,
+            .ability = ctx.ability,
+        };
         // R-148
-        var placed = tokens_file.underCardRules(ctx.exec.view(), token);
-        placed.ability = ctx.ability;
-        try ctx.exec.emit(.{ .token_added = placed });
+        try ctx.exec.emit(.{ .token_added = tokens_file.underCardRules(view, token) });
+        return id;
     }
 
     pub fn removeToken(ctx: *Ctx, id: u16) Exec.Error!void {
@@ -252,7 +277,7 @@ pub const Ctx = struct {
         unit: ids.UnitId,
         path: command.LeaderPath,
         distance_max: i32,
-    ) Exec.Error!?Rejection {
+    ) Error!void {
         const refused = try movement.moveWithin(ctx.exec, unit, .{
             .unit = unit,
             .leader = path.leader,
@@ -260,11 +285,10 @@ pub const Ctx = struct {
             .waypoints = path.waypoints,
             .followers = path.followers,
         }, @intCast(@max(distance_max, 0)));
-        if (refused) |why| ctx.rejected = why;
-        return refused;
+        if (refused) |why| return ctx.refuse(why);
     }
 
-    /// What `resume_` and `resume_input` get back.
+    /// What a `ChoiceFn` or `InputFn` gets back.
     pub const Waiting = AbilityResolution;
     pub const Input = input_file.Input;
     pub const AttackModifiers = attack_hooks.AttackModifiers;
@@ -274,9 +298,20 @@ pub const Ctx = struct {
     pub const SetRule = summon_file.Rule;
     pub const Morph = morph_file.Morph;
 
-    /// Asks for targets or a position; the ability's `resume_input` gets the answer.
-    pub fn askInput(ctx: *Ctx, asked: Input) Exec.Error!void {
-        return input_file.ask(ctx, asked);
+    /// Asks for targets or a position; `then` gets the answer.
+    pub fn askInput(ctx: *Ctx, asked: Input, then: InputFn) Exec.Error!void {
+        return input_file.ask(ctx, asked, then);
+    }
+
+    /// A Move Action a card gives besides the Unit's own (Go! Go! Go!): it starts and resolves
+    /// like any Action (R-100), and the Unit Turn stays where it was.
+    pub fn extraMove(
+        ctx: *Ctx,
+        unit: ids.UnitId,
+        path: command.LeaderPath,
+        distance_max: i32,
+    ) Error!void {
+        return activation.extraMove(ctx, unit, path, distance_max);
     }
 
     pub fn consumeAction(ctx: *Ctx) Exec.Error!void {
@@ -287,7 +322,7 @@ pub const Ctx = struct {
         return attack_hooks.attackModifiers(ctx, modifiers);
     }
 
-    pub fn redirectAttack(ctx: *Ctx, unit: ids.UnitId) Exec.Error!?Rejection {
+    pub fn redirectAttack(ctx: *Ctx, unit: ids.UnitId) Error!void {
         return attack_hooks.redirectAttack(ctx, unit);
     }
 
@@ -306,16 +341,15 @@ pub const Ctx = struct {
         return attack_hooks.nonLethalDamageFrom(ctx, source, unit, amount);
     }
 
-    pub fn declareCharge(ctx: *Ctx, charge: Charge) Exec.Error!?Rejection {
+    pub fn declareCharge(ctx: *Ctx, charge: Charge) Error!void {
         return impact_file.declareCharge(ctx, charge);
     }
 
     /// Rolls `count` more dice into the Charge Roll a `charge_rolled` Reaction answers; the
     /// highest counts (R-103).
-    pub fn addChargeDice(ctx: *Ctx, count: u8) Exec.Error!?Rejection {
+    pub fn addChargeDice(ctx: *Ctx, count: u8) Error!void {
         const refused = try charge_file.addDice(ctx.exec, ctx.player, count);
-        if (refused) |why| ctx.rejected = why;
-        return refused;
+        if (refused) |why| return ctx.refuse(why);
     }
 
     pub fn moveDirectly(ctx: *Ctx, move: DirectMove) Exec.Error!void {
@@ -333,11 +367,11 @@ pub const Ctx = struct {
         path: command.LeaderPath,
         distance: i32,
         rule: PlaceRule,
-    ) Exec.Error!?Rejection {
+    ) Error!void {
         return place_file.place(ctx, unit, path, distance, rule);
     }
 
-    pub fn setAtToken(ctx: *Ctx, unit: ids.UnitId, token: u16) Exec.Error!?Rejection {
+    pub fn setAtToken(ctx: *Ctx, unit: ids.UnitId, token: u16) Error!void {
         return place_file.setAtToken(ctx, unit, token);
     }
 
@@ -347,7 +381,7 @@ pub const Ctx = struct {
         unit: ids.UnitId,
         token: u16,
         named: ?command.LeaderPath,
-    ) Exec.Error!?Rejection {
+    ) Error!void {
         return place_file.setAtTokenAs(ctx, unit, token, named);
     }
 
@@ -364,7 +398,7 @@ pub const Ctx = struct {
         profile: data.UnitProfileId,
         parent: ids.UnitId,
         at: command.LeaderPath,
-    ) Exec.Error!?Rejection {
+    ) Error!void {
         return summon_file.summon(ctx, profile, parent, at);
     }
 
@@ -373,11 +407,11 @@ pub const Ctx = struct {
         profile: data.UnitProfileId,
         at: command.LeaderPath,
         rule: SetRule,
-    ) Exec.Error!?Rejection {
+    ) Error!void {
         return summon_file.setUnit(ctx, profile, at, rule);
     }
 
-    pub fn morph(ctx: *Ctx, morphed: Morph) Exec.Error!?Rejection {
+    pub fn morph(ctx: *Ctx, morphed: Morph) Error!void {
         return morph_file.morph(ctx, morphed);
     }
 
@@ -394,30 +428,8 @@ pub const Ctx = struct {
         player: ids.PlayerId,
         card: CardIndex,
         which: cards_file.Which,
-    ) Exec.Error!?Rejection {
+    ) Error!void {
         return cards_file.readyCard(ctx, player, card, which);
-    }
-
-    /// The Activated Unit, else the one whose ability it is (for an Effect's `on`, the Unit that
-    /// made it). None for a card's ability.
-    fn sourceUnit(ctx: *const Ctx) ?ids.UnitId {
-        const use = ctx.use orelse return null;
-        if (use.acting_unit) |unit| return unit;
-        return switch (use.owner) {
-            .unit => |unit| unit,
-            .card => null,
-        };
-    }
-
-    /// Where the topmost attack on the Resolution stack has got to.
-    fn waitingStage(ctx: *const Ctx) ?sequence.AttackResolution.Stage {
-        const resolving = ctx.exec.state.resolving;
-        var index = resolving.len;
-        while (index > 0) {
-            index -= 1;
-            if (resolving[index].kind == .attack) return resolving[index].kind.attack.stage;
-        }
-        return null;
     }
 
     /// R-111: a Biological Structure silently gains no BURROWED.
@@ -447,6 +459,26 @@ pub const Ctx = struct {
     }
 };
 
+/// What hears the answer to a Choice an ability asked.
+pub const ChoiceFn = *const fn (
+    ctx: *Ctx,
+    waiting: AbilityResolution,
+    option: u8,
+) Ctx.Error!void;
+
+/// What hears the answer to an `ability_input` an ability asked.
+pub const InputFn = *const fn (
+    ctx: *Ctx,
+    waiting: AbilityResolution,
+    answer: command.Command.AbilityInput,
+) Ctx.Error!void;
+
+/// Asking says what hears the answer, so no ability can ask without one.
+pub const Continuation = union(enum) {
+    choice: ChoiceFn,
+    input: InputFn,
+};
+
 /// An ability waiting on a Decision it asked for.
 pub const AbilityResolution = struct {
     player: ids.PlayerId,
@@ -465,42 +497,25 @@ pub const AbilityResolution = struct {
     resolving_floor: u8,
     /// `Ctx.resolved` of the run that asked.
     resolved: ?Trigger.Ability = null,
+    /// What hears the answer.
+    then: Continuation,
 };
 
-const Fixture = struct {
-    arena: std.heap.ArenaAllocator,
-    state: State,
-    exec: Exec,
+const Fixture = @import("fixture.zig").Fixture;
 
-    fn init(fixture: *Fixture) !void {
-        fixture.arena = .init(std.testing.allocator);
-        const arena = fixture.arena.allocator();
-        const setup: @import("../setup.zig").Setup = .{
-            .map = .{ .width = 4400, .height = 3000, .terrain = &.{} },
-            .units = &.{
-                .{ .id = 1, .owner = 1, .profile = .marine, .deployed = false, .models = &.{} },
-            },
-        };
-        fixture.state = try @import("../game.zig").handBuiltGame(arena, setup, .current, 42);
-        fixture.exec = Exec.init(arena, &fixture.state);
-    }
-
-    fn ctx(fixture: *Fixture) Ctx {
-        return .{
-            .exec = &fixture.exec,
-            .reader = fixture.exec.reader(),
-            .player = 1,
-            .ability = .stimpack,
-            .resolving_floor = fixture.state.resolving.len,
-        };
-    }
+/// One Marine of player 1, in Reserves.
+const marine_setup: @import("../setup.zig").Setup = .{
+    .map = .{ .width = 4400, .height = 3000, .terrain = &.{} },
+    .units = &.{
+        .{ .id = 1, .owner = 1, .profile = .marine, .deployed = false, .models = &.{} },
+    },
 };
 
 test "R-055 an Activation Marker is set and cleared, each once" {
     var fixture: Fixture = undefined;
-    try fixture.init();
+    try fixture.init(marine_setup);
     defer fixture.arena.deinit();
-    var ctx = fixture.ctx();
+    var ctx = fixture.ctxOf(1, .stimpack);
     try ctx.markActivated(1);
     try ctx.markActivated(1);
     try std.testing.expect(ctx.reader.activatedThisPhase(1));
@@ -512,12 +527,12 @@ test "R-055 an Activation Marker is set and cleared, each once" {
 
 test "NON-LETHAL DAMAGE past the Shield ends SHIELDED, and HEAL does not restore it" {
     var fixture: Fixture = undefined;
-    try fixture.init();
+    try fixture.init(marine_setup);
     defer fixture.arena.deinit();
     fixture.state.public.units = &.{
         .{ .id = 1, .owner = 1, .profile = .zealot, .deployed = false, .models = &.{} },
     };
-    var ctx = fixture.ctx();
+    var ctx = fixture.ctxOf(1, .stimpack);
     const shield = ctx.reader.profile(1).shield.?;
     try ctx.addStatus(1, .shielded);
     try ctx.nonLethalDamage(1, shield);
@@ -535,9 +550,9 @@ test "NON-LETHAL DAMAGE past the Shield ends SHIELDED, and HEAL does not restore
 
 test "a locked First Player Marker cannot be claimed again" {
     var fixture: Fixture = undefined;
-    try fixture.init();
+    try fixture.init(marine_setup);
     defer fixture.arena.deinit();
-    var ctx = fixture.ctx();
+    var ctx = fixture.ctxOf(1, .stimpack);
     try ctx.claimFirstPlayer(1, true);
     try ctx.claimFirstPlayer(0, false);
     try std.testing.expectEqual(1, fixture.state.public.first_player);
@@ -546,20 +561,19 @@ test "a locked First Player Marker cannot be claimed again" {
 
 test "tokens are added up to the limit and removed once" {
     var fixture: Fixture = undefined;
-    try fixture.init();
+    try fixture.init(marine_setup);
     defer fixture.arena.deinit();
-    var ctx = fixture.ctx();
-    var token: Token = .{
-        .id = 0,
+    var ctx = fixture.ctxOf(1, .stimpack);
+    const token: Token.New = .{
         .kind = .faction_indicator,
         .owner = 1,
         .from_unit = null,
         .circle = .{ .centre = .{ .x = 100, .y = 100 }, .radius = 50 },
     };
-    for (0..token_file.tokens_max + 1) |id| {
-        token.id = @intCast(id);
-        try ctx.addToken(token);
-    }
+    for (0..token_file.tokens_max) |_| _ = try ctx.addToken(token);
+    try std.testing.expectEqual(token_file.tokens_max, fixture.state.public.tokens.len);
+    try std.testing.expectError(error.Refused, ctx.addToken(token));
+    try std.testing.expectEqual(.too_many_tokens, ctx.rejected.?);
     try std.testing.expectEqual(token_file.tokens_max, fixture.state.public.tokens.len);
     try ctx.removeToken(0);
     try ctx.removeToken(0);
@@ -592,9 +606,9 @@ test "every method of Ctx compiles" {
 
 test "effects are added, replaced by source and removed, each as an event" {
     var fixture: Fixture = undefined;
-    try fixture.init();
+    try fixture.init(marine_setup);
     defer fixture.arena.deinit();
-    var ctx = fixture.ctx();
+    var ctx = fixture.ctxOf(1, .stimpack);
     var buff: effect.Effect = .{
         .source = .stimpack,
         .kind = .{ .buff = .{ .characteristic = .speed, .amount = 2 } },
@@ -612,9 +626,9 @@ test "effects are added, replaced by source and removed, each as an event" {
 
 test "R-047 a Status grant replaced by another Effect of its source takes its Status" {
     var fixture: Fixture = undefined;
-    try fixture.init();
+    try fixture.init(marine_setup);
     defer fixture.arena.deinit();
-    var ctx = fixture.ctx();
+    var ctx = fixture.ctxOf(1, .stimpack);
     const grant: effect.Effect = .{ .source = .stimpack, .kind = .{ .status_grant = .hidden } };
     try ctx.addEffect(1, grant);
     try std.testing.expect(ctx.reader.hasStatus(1, .hidden));
@@ -631,9 +645,9 @@ test "R-047 a Status grant replaced by another Effect of its source takes its St
 
 test "BURROWED brings HIDDEN and takes it away again" {
     var fixture: Fixture = undefined;
-    try fixture.init();
+    try fixture.init(marine_setup);
     defer fixture.arena.deinit();
-    var ctx = fixture.ctx();
+    var ctx = fixture.ctxOf(1, .stimpack);
     try ctx.addStatus(1, .burrowed);
     try std.testing.expect(ctx.reader.hasStatus(1, .burrowed));
     try std.testing.expect(ctx.reader.hasStatus(1, .hidden));
@@ -646,9 +660,9 @@ test "BURROWED brings HIDDEN and takes it away again" {
 
 test "HIDDEN from elsewhere stays when a Unit that is not BURROWED loses BURROWED" {
     var fixture: Fixture = undefined;
-    try fixture.init();
+    try fixture.init(marine_setup);
     defer fixture.arena.deinit();
-    var ctx = fixture.ctx();
+    var ctx = fixture.ctxOf(1, .stimpack);
     try ctx.addStatus(1, .hidden);
     try ctx.removeStatus(1, .burrowed);
     try std.testing.expect(ctx.reader.hasStatus(1, .hidden));
@@ -657,9 +671,9 @@ test "HIDDEN from elsewhere stays when a Unit that is not BURROWED loses BURROWE
 
 test "an ability's dice are rolled by the player using it" {
     var fixture: Fixture = undefined;
-    try fixture.init();
+    try fixture.init(marine_setup);
     defer fixture.arena.deinit();
-    var ctx = fixture.ctx();
+    var ctx = fixture.ctxOf(1, .stimpack);
     fixture.state.forced_dice = &.{ 5, 2 };
     try std.testing.expectEqualSlices(Event.DieFace, &.{ 5, 2 }, try ctx.rollD6(2));
     const rolled = fixture.exec.events.items[0].dice_rolled;

@@ -1,14 +1,13 @@
 //! Zerg abilities, batch Z5, one declaration per `AbilityId`.
 
-const std = @import("std");
 const abilities = @import("../../abilities.zig");
+const aim = @import("../aim.zig");
 const characteristics = @import("../../rules/characteristics.zig");
 const questions = @import("../../rules/question.zig");
 const ids = @import("../../ids.zig");
 const impact = @import("../impact.zig");
 const Ability = abilities.Ability;
 const Ctx = @import("../ctx.zig").Ctx;
-const Exec = @import("../../exec.zig").Exec;
 const Question = questions.Question;
 const Reader = @import("../reader.zig").Reader;
 const Rejection = @import("../../rejection.zig").Rejection;
@@ -48,7 +47,7 @@ pub const extended_claws: Ability = .{
 };
 pub const leap: Ability = .{
     .kind = .active,
-    .check = noTargetCheck,
+    .check = aim.noTarget,
     .resolve = markResolve,
     .answer = leapAnswer,
 };
@@ -61,7 +60,7 @@ pub const malevolent_matriarch: Ability = .{
 };
 pub const metabolic_boost: Ability = .{
     .kind = .active,
-    .check = noTargetCheck,
+    .check = aim.noTarget,
     .resolve = markResolve,
     .answer = metabolicBoostAnswer,
 };
@@ -75,19 +74,15 @@ pub const pneumatized_carapace: Ability = .{
 pub const raptor_strain: Ability = .{ .kind = .passive, .answer = raptorStrainAnswer };
 pub const tunneling_claws: Ability = .{ .kind = .passive, .answer = tunnelingClawsAnswer };
 
-fn noTargetCheck(_: *const Reader, use: abilities.Use) ?Rejection {
-    return if (use.targets.len == 0) null else .target_illegal;
-}
-
 /// Only a Unit with IMPACT has Hit Rolls for the modifier to change.
 fn impactCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (use.targets.len != 0) return .target_illegal;
+    if (aim.noTarget(reader, use)) |why| return why;
     if (impact.printed(reader.profile(use.acting_unit.?)) == null) return .target_illegal;
     return null;
 }
 
 /// An Effect on the active Unit that the ability's `answer` reads.
-fn markResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn markResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try ctx.addEffect(use.acting_unit.?, .{
         .source = use.ability,
         .kind = .{ .ability_defined = .{ 0, 0 } },
@@ -149,7 +144,7 @@ fn matriarchEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
     return reader.owner(unit) == occasion.player and reader.onCreep(unit);
 }
 
-fn matriarchOn(ctx: *Ctx, occasion: abilities.Occasion) Exec.Error!void {
+fn matriarchOn(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
     try ctx.addEffect(occasion.trigger.charge_declared.unit, .{
         .source = .malevolent_matriarch,
         .kind = .{ .ability_defined = .{ 0, 0 } },
@@ -165,14 +160,13 @@ fn charger(trigger: Trigger) ids.UnitId {
     return trigger.charge_rolled.unit;
 }
 
-fn pneumatizedResolve(ctx: *Ctx, _: abilities.Use) Exec.Error!void {
-    // A refusal is left in `ctx.rejected` for the command.
-    _ = try ctx.addChargeDice(1);
+fn pneumatizedResolve(ctx: *Ctx, _: abilities.Use) Ctx.Error!void {
+    try ctx.addChargeDice(1);
 }
 
 /// R-121: not the effect this Zagara chose in the previous Round.
 fn broodmotherCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (use.targets.len != 0) return .target_illegal;
+    if (aim.noTarget(reader, use)) |why| return why;
     const held = reader.findEffect(use.acting_unit.?, .broodmother) orelse return null;
     const chosen = held.kind.ability_defined;
     if (chosen[chosen_round] + 1 != reader.view.round) return null;
@@ -181,7 +175,7 @@ fn broodmotherCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
 
 /// R-136: to every friendly Unit on the battlefield now. Zagara's own Effect lasts the game, as
 /// what R-121 remembers.
-fn broodmotherResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn broodmotherResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     const zagara = use.acting_unit.?;
     const chosen: [2]u32 = .{ use.option, ctx.reader.view.round };
     // Each event replaces the slice; the one walked stays as it was.

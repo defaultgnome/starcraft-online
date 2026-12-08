@@ -2,7 +2,7 @@
 
 const std = @import("std");
 const abilities = @import("../../abilities.zig");
-const eligibility = @import("../../query/eligibility.zig");
+const aim = @import("../aim.zig");
 const arrival_file = @import("../arrival.zig");
 const command = @import("../../command.zig");
 const geometry = @import("../../geometry.zig");
@@ -17,7 +17,6 @@ const tokens = @import("../tokens.zig");
 const Ability = abilities.Ability;
 const Ctx = @import("../ctx.zig").Ctx;
 const Event = @import("../../event.zig").Event;
-const Exec = @import("../../exec.zig").Exec;
 const Question = questions.Question;
 const Reader = reader_file.Reader;
 const Rejection = @import("../../rejection.zig").Rejection;
@@ -35,7 +34,7 @@ const photon_damage = 1;
 
 pub const charge: Ability = .{
     .kind = .active,
-    .gate = beforeActionGate,
+    .gate = aim.beforeAction,
     .check = chargeCheck,
     .resolve = chargeResolve,
     .answer = chargeAnswer,
@@ -65,13 +64,12 @@ pub const warp_conduit_written: Ability = .{
     .kind = .active,
     // A point cannot be tried out by the listing; with no indicator size, it is not listed.
     .open_aim = true,
-    .gate = oneTokenGate,
+    .gate = aim.oneToken,
     .check = warpConduitCheck,
     .resolve = warpConduitResolve,
     .triggers = &.{.round_ending},
     .eligible = hasConduit,
     .on = warpConduitAsk,
-    .resume_input = warpConduitDeploy,
 };
 pub const warp_conduit = Ability.sizedBy(&.{.faction_indicator}, warp_conduit_written);
 /// R-125: the Twilight Templar's Warp-In is a PLACE (6) the Unit uses; the Warp Gate's Warp In
@@ -86,19 +84,13 @@ pub const warp_in: Ability = .{
     .arrive = warpInArrive,
 };
 
-/// Only a Charge to come can roll the dice: once the Action is taken, nothing is left to use it
-/// on, and listing it would keep the Unit Turn open.
-fn beforeActionGate(reader: *const Reader, use: abilities.Use) ?Rejection {
-    return if (eligibility.actionTaken(reader.view, use.acting_unit.?)) .not_eligible_now else null;
-}
-
 fn chargeCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (beforeActionGate(reader, use)) |why| return why;
+    if (aim.beforeAction(reader, use)) |why| return why;
     return if (use.targets.len == 0) null else .target_illegal;
 }
 
 /// An Effect on the active Unit that `chargeAnswer` reads, for this Activation's Charges.
-fn chargeResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn chargeResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try ctx.addEffect(use.acting_unit.?, .{
         .source = .charge,
         .kind = .{ .ability_defined = .{ 0, 0 } },
@@ -146,7 +138,8 @@ fn secondTargetNear(reader: *const Reader, charged: Event.ChargeDeclared) bool {
 }
 
 /// R-134: one Enemy Unit on the battlefield that the Charge just made did not declare. Whether
-/// it can be charged is the Charge's own to say (`Ctx.declareCharge`).
+/// it can be charged is the Charge's own to say (`Ctx.declareCharge`). Not `aim.oneUnitRefusal`:
+/// it is an enemy of the charger, not of `use.player`'s Unit, and nothing is measured.
 fn lightningDashCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     if (use.targets.len != 1 or use.targets[0] != .unit) return .target_illegal;
     const target = use.targets[0].unit;
@@ -159,9 +152,9 @@ fn lightningDashCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
 }
 
 /// "Ignoring the Engaged restriction. The Devastating Charge ability does not trigger a second
-/// time." A refusal is left in `ctx.rejected` for the command.
-fn lightningDashResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
-    _ = try ctx.declareCharge(.{
+/// time."
+fn lightningDashResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
+    try ctx.declareCharge(.{
         .unit = use.trigger.?.charge_succeeded.unit,
         .targets = &.{use.targets[0].unit},
         .ignore_engaged = true,
@@ -191,7 +184,7 @@ fn enemyArrivedElsewhere(reader: *const Reader, occasion: abilities.Occasion) bo
     return arrival_file.otherThanOwnEdge(entered.via);
 }
 
-fn photonOverchargeResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn photonOverchargeResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     const unit = use.trigger.?.entered_battlefield.unit;
     try ctx.hits(.{ .unit = unit, .count = photon_hits, .damage = photon_damage });
 }
@@ -202,8 +195,8 @@ fn personalTransportGate(reader: *const Reader, use: abilities.Use) ?Rejection {
     const unit = use.acting_unit.?;
     if (!reader.hasTag(unit, .ground)) return .target_illegal;
     if (reserves.isBiologicalStructure(reader, unit)) return .target_illegal;
-    if (reader.engaged(unit)) return .unit_engaged;
-    return if (eligibility.actionTaken(reader.view, unit)) .not_eligible_now else null;
+    if (aim.unengaged(reader, use)) |why| return why;
+    return aim.beforeAction(reader, use);
 }
 
 fn personalTransportCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
@@ -213,51 +206,31 @@ fn personalTransportCheck(reader: *const Reader, use: abilities.Use) ?Rejection 
 
 /// R-156: the Deploy that follows is the Unit's Action. Its Unit Turn waits before the Action,
 /// and a Unit in Reserves there must Deploy before the Activation ends (`activation`).
-fn personalTransportResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn personalTransportResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try ctx.returnToReserves(use.acting_unit.?);
-}
-
-fn oneTokenGate(reader: *const Reader, _: abilities.Use) ?Rejection {
-    return tokens.refusal(reader.view, 1);
 }
 
 /// "Anywhere on the battlefield more than 10" away from any Enemy model."
 fn warpConduitCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     if (use.targets.len != 1 or use.targets[0] != .point) return .target_illegal;
     const size = tokens.radius(.faction_indicator) orelse return .ability_not_implemented;
-    if (oneTokenGate(reader, use)) |why| return why;
+    if (aim.oneToken(reader, use)) |why| return why;
     const circle: geometry.Circle = .{ .centre = use.targets[0].point, .radius = size };
     if (tokens.placeable(reader, circle, .{})) |why| return why;
-    if (enemyWithin(reader, use.player, circle, warp_conduit_enemy_distance)) return .end_illegal;
+    const near = reader.enemyModelWithin(use.player, circle, warp_conduit_enemy_distance);
+    if (near) return .end_illegal;
     return null;
 }
 
 /// A card's indicator belongs to no Unit.
-fn warpConduitResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn warpConduitResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     const size = tokens.radius(.faction_indicator).?;
-    try ctx.addToken(.{
-        .id = tokens.nextId(ctx.exec.view()),
+    _ = try ctx.addToken(.{
         .kind = .faction_indicator,
         .owner = use.player,
         .from_unit = null,
         .circle = .{ .centre = use.targets[0].point, .radius = size },
     });
-}
-
-/// Whether a Model of an enemy of `player` is within `distance` of `circle`.
-fn enemyWithin(
-    reader: *const Reader,
-    player: ids.PlayerId,
-    circle: geometry.Circle,
-    distance: i32,
-) bool {
-    for (reader.view.units) |unit| {
-        if (unit.owner == player or !unit.onBattlefield()) continue;
-        for (unit.models) |model| {
-            if (geometry.circlesWithin(circle, reader_file.circleOf(model), distance)) return true;
-        }
-    }
-    return false;
 }
 
 /// The player's Warp Conduit indicator, which Cleanup takes away at the End of the Round.
@@ -274,9 +247,9 @@ fn hasConduit(reader: *const Reader, occasion: abilities.Occasion) bool {
 }
 
 /// "May": the answer names the Unit and where its Leading Model goes, or declines.
-fn warpConduitAsk(ctx: *Ctx, occasion: abilities.Occasion) Exec.Error!void {
+fn warpConduitAsk(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
     if (!hasConduit(&ctx.reader, occasion)) return;
-    try ctx.askInput(.{ .player = occasion.player, .kind = .targets });
+    try ctx.askInput(.{ .player = occasion.player, .kind = .targets }, warpConduitDeploy);
 }
 
 /// One Ground Unit of the player's own in Reserves. A refused Deploy refuses the answer, and the
@@ -285,24 +258,14 @@ fn warpConduitDeploy(
     ctx: *Ctx,
     waiting: Ctx.Waiting,
     answer: command.Command.AbilityInput,
-) Exec.Error!void {
+) Ctx.Error!void {
     if (answer.decline) return;
-    if (answer.targets.len != 1 or answer.targets[0] != .unit) {
-        ctx.rejected = .target_illegal;
-        return;
-    }
-    const path = answer.path orelse {
-        ctx.rejected = .end_illegal;
-        return;
-    };
+    if (answer.targets.len != 1 or answer.targets[0] != .unit) return ctx.refuse(.target_illegal);
+    const path = answer.path orelse return ctx.refuse(.end_illegal);
     const unit = answer.targets[0].unit;
-    if (!inReservesToDeploy(&ctx.reader, waiting.player, unit)) {
-        ctx.rejected = .target_illegal;
-        return;
-    }
+    if (!inReservesToDeploy(&ctx.reader, waiting.player, unit)) return ctx.refuse(.target_illegal);
     const token = conduitOf(&ctx.reader, waiting.player) orelse return;
-    // A refusal is left in `ctx.rejected` for the command.
-    _ = try arrival_file.deployAtIndicator(ctx, unit, token, path);
+    try arrival_file.deployAtIndicator(ctx, unit, token, path);
 }
 
 /// Whether `unit` is a Ground Unit of `player` waiting in Reserves. `ability_input` names only
@@ -325,13 +288,12 @@ fn unitOwnedGate(_: *const Reader, use: abilities.Use) ?Rejection {
 /// Where the Leading Model goes is judged by the PLACE itself.
 fn warpInCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     if (unitOwnedGate(reader, use)) |why| return why;
-    if (use.targets.len != 0) return .target_illegal;
+    if (aim.noTarget(reader, use)) |why| return why;
     return if (use.path == null) .end_illegal else null;
 }
 
-fn warpInResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
-    // A refusal refuses the command (`Ctx.rejected`).
-    _ = try ctx.place(use.acting_unit.?, use.path.?, warp_in_place_distance, .{});
+fn warpInResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
+    try ctx.place(use.acting_unit.?, use.path.?, warp_in_place_distance, .{});
 }
 
 /// The Warp Gate's: "The active GROUND Unit Deploys from any table edge that is not a player's

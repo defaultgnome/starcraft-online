@@ -44,7 +44,6 @@ fn hittingLookup(id: data.AbilityId) abilities.Ability {
             .triggers = &.{.attack_declared},
             .eligible = always,
             .resolve = hitAndAsk,
-            .resume_ = hitAgain,
         },
         .life_support => .{
             .kind = .reaction,
@@ -56,24 +55,24 @@ fn hittingLookup(id: data.AbilityId) abilities.Ability {
     };
 }
 
-fn hitAndAsk(ctx: *Ctx, used: abilities.Use) Exec.Error!void {
+fn hitAndAsk(ctx: *Ctx, used: abilities.Use) Ctx.Error!void {
     try ctx.hits(.{ .unit = 1, .count = 2, .damage = 1 });
-    try ctx.choose(.{ .player = used.player, .option_count = 2, .default = 0 });
+    try ctx.choose(.{ .player = used.player, .option_count = 2, .default = 0 }, hitAgain);
 }
 
-fn hitAgain(ctx: *Ctx, _: AbilityResolution, _: u8) Exec.Error!void {
+fn hitAgain(ctx: *Ctx, _: AbilityResolution, _: u8) Ctx.Error!void {
     try ctx.hits(.{ .unit = 1, .count = 1, .damage = 1 });
 }
 
-fn overreach(ctx: *Ctx, _: abilities.Use) Exec.Error!void {
-    _ = try ctx.performMove(2, .{ .to = .{ .x = 2000, .y = 1500 } }, 200);
+fn overreach(ctx: *Ctx, _: abilities.Use) Ctx.Error!void {
+    try ctx.performMove(2, .{ .to = .{ .x = 2000, .y = 1500 } }, 200);
 }
 
 fn always(_: *const Reader, _: abilities.Occasion) bool {
     return true;
 }
 
-fn nothing(_: *Ctx, _: abilities.Use) Exec.Error!void {}
+fn nothing(_: *Ctx, _: abilities.Use) Ctx.Error!void {}
 
 const attack: Trigger = .{ .attack_declared = .{ .unit = 1, .weapon = "C-14 Rifle", .target = 2 } };
 

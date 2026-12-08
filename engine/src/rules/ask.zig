@@ -7,6 +7,7 @@ const data = @import("data");
 const abilities = @import("../abilities.zig");
 const command = @import("../command.zig");
 const content = @import("../content.zig");
+const owners = @import("../abilities/owner.zig");
 const ids = @import("../ids.zig");
 const notify = @import("../abilities/notify.zig");
 const question_file = @import("question.zig");
@@ -91,11 +92,7 @@ fn askSubject(
     for (reader.view.players[unit.owner].cards, 0..) |held, index| {
         const owner: command.AbilityOwner = .{ .card = @intCast(index) };
         const holder: abilities.Holder = .{ .owner = .{ .player = unit.owner, .owner = owner } };
-        const texts = switch (held.card) {
-            .faction => |id| content.factionCard(version, id).abilities,
-            .tactical => |id| content.tacticalCard(version, id).abilities,
-            .creep => |id| content.creepCard(version, id).abilities,
-        };
+        const texts = owners.cardAbilities(version, held.card);
         askPassives(lookup, reader, holder, texts, .all, &asked, question);
     }
     // A spotter carries the Effect that another Unit's attack reads, and a target the Effect

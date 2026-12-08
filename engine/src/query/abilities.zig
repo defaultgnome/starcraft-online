@@ -71,11 +71,7 @@ pub fn usableAbilitiesWith(
         try offer(lookup, &reader, unit, own, text.id, &found);
     }
     for (view.players[acting.owner].cards, 0..) |held, index| {
-        const texts = switch (held.card) {
-            .faction => |id| content.factionCard(view.rules_version, id).abilities,
-            .tactical => |id| content.tacticalCard(view.rules_version, id).abilities,
-            .creep => |id| content.creepCard(view.rules_version, id).abilities,
-        };
+        const texts = owners.cardAbilities(view.rules_version, held.card);
         const owner: AbilityOwner = .{ .card = @intCast(index) };
         for (texts) |text| try offer(lookup, &reader, unit, owner, text.id, &found);
     }

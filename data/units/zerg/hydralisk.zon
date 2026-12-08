@@ -23,6 +23,7 @@
     .combat_tags = .{ .biological, .light, .ground },
     .weapons = .{
         .{
+            .id = .needle_spines,
             .name = "Needle Spines",
             .phase = .assault,
             .range = .{ .inches = 12 },
@@ -34,6 +35,7 @@
             .damage = 2,
         },
         .{
+            .id = .scythe,
             .name = "Scythe",
             .phase = .combat,
             .range = .engagement,

@@ -401,6 +401,10 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
 - R-170: May Bound by the Khala name a Unit of the player's still in Reserves? → Yes, in the
   Movement Phase, when it is eligible to Activate (it can be afforded), under Open and Closed
   Lists alike; under Closed Lists it is shown when named (ADR-0012). (since v2026_12)
+- R-171: What if a passive's effect cannot be carried out (a Move it must make is blocked)? →
+  It does nothing at all: whatever it changed is undone, with the dice it rolled, the Choices it
+  asked and the HITS it queued. The action or attack that triggered it stands, and so do the
+  other passives that listen. (since v2026_12)
 
 ## Numbers not in use
 

@@ -2,6 +2,7 @@
 
 const std = @import("std");
 const abilities = @import("../../abilities.zig");
+const aim = @import("../aim.zig");
 const arrival_file = @import("../arrival.zig");
 const command = @import("../../command.zig");
 const geometry = @import("../../geometry.zig");
@@ -11,7 +12,6 @@ const tokens = @import("../tokens.zig");
 const Ability = abilities.Ability;
 const Arrival = abilities.Arrival;
 const Ctx = @import("../ctx.zig").Ctx;
-const Exec = @import("../../exec.zig").Exec;
 const Permit = abilities.Permit;
 const Question = @import("../../rules/question.zig").Question;
 const Reader = reader_file.Reader;
@@ -32,7 +32,7 @@ const raiders_roll_reduction = 1;
 pub const armed_and_ready: Ability = .{
     .kind = .active,
     .check = byDeployingCheck,
-    .resolve = nothing,
+    .resolve = Ability.nothing,
     .arrive = armedArrive,
 };
 pub const comsat_station: Ability = .{
@@ -50,13 +50,12 @@ pub const ready_for_dust_off_written: Ability = .{
     .kind = .active,
     // As Scanner Sweep: a point cannot be tried out, and a token with no size cannot be set.
     .open_aim = true,
-    .gate = oneTokenGate,
+    .gate = aim.oneToken,
     .check = dustOffCheck,
     .resolve = dustOffResolve,
     .triggers = &.{.round_ending},
     .eligible = mayDustOff,
     .on = dustOffOn,
-    .resume_input = dustOffInput,
 };
 pub const ready_for_dust_off = Ability.sizedBy(&.{.faction_indicator}, ready_for_dust_off_written);
 
@@ -64,8 +63,6 @@ pub const ready_for_dust_off = Ability.sizedBy(&.{.faction_indicator}, ready_for
 fn byDeployingCheck(_: *const Reader, _: abilities.Use) ?Rejection {
     return .not_eligible_now;
 }
-
-fn nothing(_: *Ctx, _: abilities.Use) Exec.Error!void {}
 
 fn armedArrive(reader: *const Reader, arrival: Arrival) Permit {
     if (arrival.via != .table_edge) return .{ .refused = .not_eligible_now };
@@ -81,9 +78,8 @@ fn comsatCheck(_: *const Reader, use: abilities.Use) ?Rejection {
     return null;
 }
 
-fn comsatResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
-    // A refusal (an Entry Edge) refuses the command (`Ctx.rejected`).
-    _ = try arrival_file.denyEdge(ctx, 1 - use.player, use.targets[0].edge);
+fn comsatResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
+    try arrival_file.denyEdge(ctx, 1 - use.player, use.targets[0].edge);
 }
 
 fn internalTechArrive(_: *const Reader, arrival: Arrival) Permit {
@@ -128,39 +124,19 @@ fn reinforcementsArrive(_: *const Reader, arrival: Arrival) Permit {
     } };
 }
 
-fn oneTokenGate(reader: *const Reader, _: abilities.Use) ?Rejection {
-    return tokens.refusal(reader.view, 1);
-}
-
 /// "Anywhere on the battlefield more than 10\" away from any Enemy model".
 fn dustOffCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     if (use.targets.len != 1 or use.targets[0] != .point) return .target_illegal;
     const size = tokens.radius(.faction_indicator) orelse return .ability_not_implemented;
-    if (oneTokenGate(reader, use)) |why| return why;
+    if (aim.oneToken(reader, use)) |why| return why;
     const circle: geometry.Circle = .{ .centre = use.targets[0].point, .radius = size };
     if (tokens.placeable(reader, circle, .{})) |why| return why;
-    return if (enemyWithin(reader, use.player, circle, dust_off_distance)) .end_illegal else null;
+    const near = reader.enemyModelWithin(use.player, circle, dust_off_distance);
+    return if (near) .end_illegal else null;
 }
 
-fn enemyWithin(
-    reader: *const Reader,
-    player: ids.PlayerId,
-    circle: geometry.Circle,
-    distance: i32,
-) bool {
-    for (reader.view.units) |unit| {
-        if (unit.owner == player or !unit.onBattlefield()) continue;
-        for (unit.models) |model| {
-            const other = reader_file.circleOf(model);
-            if (geometry.circlesWithin(circle, other, distance)) return true;
-        }
-    }
-    return false;
-}
-
-fn dustOffResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
-    try ctx.addToken(.{
-        .id = tokens.nextId(ctx.exec.view()),
+fn dustOffResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
+    _ = try ctx.addToken(.{
         .kind = .faction_indicator,
         .owner = use.player,
         .from_unit = null,
@@ -191,9 +167,9 @@ fn mayDustOff(reader: *const Reader, occasion: abilities.Occasion) bool {
     return false;
 }
 
-fn dustOffOn(ctx: *Ctx, occasion: abilities.Occasion) Exec.Error!void {
+fn dustOffOn(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
     if (!mayDustOff(&ctx.reader, occasion)) return;
-    try ctx.askInput(.{ .player = occasion.player, .kind = .generic });
+    try ctx.askInput(.{ .player = occasion.player, .kind = .generic }, dustOffInput);
 }
 
 /// The answer names the Unit and where its Leading Model goes, or declines. A refusal refuses
@@ -202,23 +178,16 @@ fn dustOffInput(
     ctx: *Ctx,
     waiting: Ctx.Waiting,
     answer: command.Command.AbilityInput,
-) Exec.Error!void {
+) Ctx.Error!void {
     if (answer.decline) return;
-    if (answer.targets.len != 1 or answer.targets[0] != .unit) {
-        ctx.rejected = .target_illegal;
-        return;
-    }
+    if (answer.targets.len != 1 or answer.targets[0] != .unit) return ctx.refuse(.target_illegal);
     const unit = answer.targets[0].unit;
     // Another player's is `deployAtIndicator`'s to refuse.
-    if (ctx.reader.owner(unit) == waiting.player and !ctx.reader.hasTag(unit, .ground)) {
-        ctx.rejected = .target_illegal;
-        return;
-    }
-    const path = answer.path orelse {
-        ctx.rejected = .end_illegal;
-        return;
-    };
+    const own_and_flying = ctx.reader.owner(unit) == waiting.player and
+        !ctx.reader.hasTag(unit, .ground);
+    if (own_and_flying) return ctx.refuse(.target_illegal);
+    const path = answer.path orelse return ctx.refuse(.end_illegal);
     // Only an indicator's owner is asked, and only Cleanup, after the answer, removes it.
     const token = indicatorOf(&ctx.reader, waiting.player).?;
-    _ = try arrival_file.deployAtIndicator(ctx, unit, token, path);
+    try arrival_file.deployAtIndicator(ctx, unit, token, path);
 }

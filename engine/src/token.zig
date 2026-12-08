@@ -21,6 +21,17 @@ pub const Token = struct {
     /// The ability that placed it. Its aura is asked of the token while it lies there.
     ability: ?data.AbilityId = null,
 
+    /// What a token is set as: `Ctx.addToken` gives it its id and its ability.
+    pub const New = struct {
+        kind: Kind,
+        owner: ids.PlayerId,
+        from_unit: ?ids.UnitId,
+        circle: geometry.Circle,
+        stay_in_play: bool = false,
+        displacement: bool = false,
+        survives_destruction: bool = false,
+    };
+
     pub const Kind = enum {
         faction_indicator,
         creep_tumor,

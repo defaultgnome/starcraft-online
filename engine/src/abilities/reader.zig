@@ -43,6 +43,12 @@ pub const Reader = struct {
         return rules_version.before(reader.view.rules_version, version);
     }
 
+    /// Whether `name`, as an event or a Question holds it, is the weapon `id` in this game's
+    /// rules version.
+    pub fn weaponNamed(reader: *const Reader, name: []const u8, id: data.WeaponId) bool {
+        return std.mem.eql(u8, name, content.weaponName(reader.view.rules_version, id));
+    }
+
     /// The pointer and the slices behind it are the view as it is now: a `Ctx` method that
     /// changes the game replaces them, so ask again after one.
     pub fn unit(reader: *const Reader, id: ids.UnitId) *const Unit {
@@ -258,6 +264,23 @@ pub const Reader = struct {
             return .target_not_visible;
         }
         return null;
+    }
+
+    /// Whether a Model of a Unit on the battlefield that is not `player`'s is within `distance`
+    /// (1/100 inch) of `circle`.
+    pub fn enemyModelWithin(
+        reader: *const Reader,
+        player: ids.PlayerId,
+        circle: geometry.Circle,
+        distance: i32,
+    ) bool {
+        for (reader.view.units) |other| {
+            if (other.owner == player or !other.onBattlefield()) continue;
+            for (other.models) |model| {
+                if (geometry.circlesWithin(circle, circleOf(model), distance)) return true;
+            }
+        }
+        return false;
     }
 
     /// The view as a Board, built when first asked and kept while the view stays as it is. Like

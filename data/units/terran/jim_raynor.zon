@@ -21,6 +21,7 @@
     .combat_tags = .{ .biological, .ground },
     .weapons = .{
         .{
+            .id = .commando_rifle,
             .name = "Commando Rifle",
             .phase = .assault,
             .range = .{ .inches = 18 },
@@ -36,6 +37,7 @@
             },
         },
         .{
+            .id = .justice_revolver,
             .name = "\"Justice\" Revolver",
             .phase = .assault,
             .range = .{ .inches = 6 },
@@ -50,6 +52,7 @@
             },
         },
         .{
+            .id = .bayonet,
             .name = "Bayonet",
             .phase = .combat,
             .range = .engagement,
@@ -82,6 +85,7 @@
             .phase = .movement,
             .kind = .active,
             .cost = .variable,
+            .frequency = .repeatable,
             .text = "REPEATABLE. Select another Friendly Biological Unit Within 8\", spend CP and apply one of the following effects: 1 CP: That Unit's first used weapon gains the CRITICAL HIT (2). 1 CP: That Unit ignores the Disengage penalty for the remainder of the Round. 2 CP: Remove the Activation Marker from that Unit.",
         },
     },
@@ -95,6 +99,7 @@
                     .replace_weapon = .{
                         .replaced = "Commando Rifle",
                         .weapon = .{
+                            .id = .c_14_rifle,
                             .name = "C-14 Rifle",
                             .phase = .assault,
                             .range = .{ .inches = 12 },

@@ -93,6 +93,9 @@ pub const legalActions = query.legalActions;
 
 test {
     _ = @import("abilities.zig");
+    _ = @import("abilities/aim.zig");
+    _ = @import("abilities/fixture.zig");
+    _ = @import("abilities/authoring_test.zig");
     _ = @import("abilities/ctx.zig");
     _ = @import("abilities/owner.zig");
     _ = @import("abilities/payment.zig");

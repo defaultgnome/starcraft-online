@@ -3,7 +3,7 @@
 const std = @import("std");
 const data = @import("data");
 const abilities = @import("../../abilities.zig");
-const eligibility = @import("../../query/eligibility.zig");
+const aim = @import("../aim.zig");
 const cards = @import("../cards.zig");
 const geometry = @import("../../geometry.zig");
 const ids = @import("../../ids.zig");
@@ -11,7 +11,6 @@ const tokens = @import("../tokens.zig");
 const Ability = abilities.Ability;
 const CardIndex = @import("../../player.zig").CardIndex;
 const Ctx = @import("../ctx.zig").Ctx;
-const Exec = @import("../../exec.zig").Exec;
 const Question = @import("../../rules/question.zig").Question;
 const Reader = @import("../reader.zig").Reader;
 const Rejection = @import("../../rejection.zig").Rejection;
@@ -34,11 +33,9 @@ const seeker_damage = 2;
 /// Orders, in the order the card lists its effects.
 const OrdersOption = enum(u8) { critical_hit, no_penalty, clear_marker };
 /// The Nova weapon Operational Efficiency names.
-const canister_rifle = "C-20A Canister Rifle";
-
 pub const additional_supply_depots: Ability = .{
     .kind = .active,
-    .check = noTargetCheck,
+    .check = aim.noTarget,
     .resolve = rememberOnSelf,
     .answer = depotsAnswer,
 };
@@ -46,8 +43,8 @@ pub const additional_supply_depots: Ability = .{
 pub const advanced_training: Ability = .{
     .kind = .reaction,
     .triggers = &.{.ability_cost},
-    .eligible = never,
-    .resolve = nothing,
+    .eligible = Ability.never,
+    .resolve = Ability.nothing,
     .answer = advancedTrainingAnswer,
 };
 pub const corvid_reactor: Ability = .{ .kind = .passive, .answer = corvidAnswer };
@@ -61,7 +58,6 @@ pub const operational_efficiency: Ability = .{
     .kind = .passive,
     .triggers = &.{.attack_resolved},
     .on = efficiencyOn,
-    .resume_ = efficiencyResume,
 };
 pub const orders: Ability = .{
     .kind = .active,
@@ -74,13 +70,13 @@ pub const phase_reactor_suit: Ability = .{
     .kind = .active,
     .open_aim = true,
     .takes_path = true,
-    .gate = unengagedGate,
+    .gate = aim.unengaged,
     .check = phaseReactorCheck,
     .resolve = phaseReactorResolve,
 };
 pub const ready_for_pickup: Ability = .{
     .kind = .active,
-    .gate = actionGate,
+    .gate = aim.beforeAction,
     .check = pickupCheck,
     .resolve = pickupResolve,
     .takes_path = true,
@@ -106,13 +102,13 @@ pub const seeker_missile: Ability = .{
 };
 pub const spec_ops_armour: Ability = .{
     .kind = .active,
-    .check = noTargetCheck,
+    .check = aim.noTarget,
     .resolve = spectreResolve,
 };
 pub const strap_in: Ability = .{ .kind = .active, .check = strapCheck, .resolve = strapResolve };
 pub const tactical_retreat: Ability = .{
     .kind = .active,
-    .check = noTargetCheck,
+    .check = aim.noTarget,
     .resolve = rememberOnSelf,
     .answer = retreatAnswer,
 };
@@ -122,22 +118,12 @@ pub const tactical_stealth_suit: Ability = .{
     .on = stealthOn,
 };
 
-fn noTargetCheck(_: *const Reader, use: abilities.Use) ?Rejection {
-    return if (use.targets.len == 0) null else .target_illegal;
-}
-
-fn never(_: *const Reader, _: abilities.Occasion) bool {
-    return false;
-}
-
-fn nothing(_: *Ctx, _: abilities.Use) Exec.Error!void {}
-
 /// An Effect on the active Unit that the source's `answer` reads until the End of the Round.
-fn rememberOnSelf(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn rememberOnSelf(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try remember(ctx, use.ability, use.acting_unit.?);
 }
 
-fn remember(ctx: *Ctx, source: data.AbilityId, unit: ids.UnitId) Exec.Error!void {
+fn remember(ctx: *Ctx, source: data.AbilityId, unit: ids.UnitId) Ctx.Error!void {
     try ctx.addEffect(unit, .{ .source = source, .kind = .{ .ability_defined = .{ 0, 0 } } });
 }
 
@@ -219,14 +205,14 @@ fn ghostVisorAnswer(reader: *const Reader, holder: abilities.Holder, question: *
     if (reader.unitWithin(nova, asked.unit, ghost_visor_distance)) asked.detected = true;
 }
 
-fn efficiencyOn(ctx: *Ctx, occasion: abilities.Occasion) Exec.Error!void {
+fn efficiencyOn(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
     const nova = switch (occasion.owner) {
         .unit => |id| id,
         .card => return,
     };
     const attack = occasion.trigger.attack_resolved;
     if (attack.unit != nova) return;
-    if (!std.mem.eql(u8, attack.weapon, canister_rifle)) return;
+    if (!ctx.reader.weaponNamed(attack.weapon, .c_20a_canister_rifle)) return;
     if (!attack.destroyed and attack.supply_reduced == 0) return;
     var count: u8 = 0;
     while (readiable(&ctx.reader, occasion.player, count) != null) count += 1;
@@ -234,17 +220,17 @@ fn efficiencyOn(ctx: *Ctx, occasion: abilities.Occasion) Exec.Error!void {
     // R-140: the "may" is always taken.
     if (count == 1) return readyNth(ctx, occasion.player, 0);
     // R-122
-    try ctx.choose(.{ .player = occasion.player, .option_count = count, .default = 0 });
+    const asked: Ctx.Choice = .{ .player = occasion.player, .option_count = count, .default = 0 };
+    try ctx.choose(asked, efficiencyResume);
 }
 
-fn efficiencyResume(ctx: *Ctx, waiting: Ctx.Waiting, option: u8) Exec.Error!void {
+fn efficiencyResume(ctx: *Ctx, waiting: Ctx.Waiting, option: u8) Ctx.Error!void {
     try readyNth(ctx, waiting.player, option);
 }
 
-fn readyNth(ctx: *Ctx, player: ids.PlayerId, nth: u8) Exec.Error!void {
+fn readyNth(ctx: *Ctx, player: ids.PlayerId, nth: u8) Ctx.Error!void {
     const card = readiable(&ctx.reader, player, nth).?;
-    const refused = try ctx.readyCard(player, card, .non_unique);
-    assert(refused == null);
+    try ctx.readyCard(player, card, .non_unique);
 }
 
 /// The `nth` of the player's Exhausted non-Unique Tactical Cards, in card order.
@@ -268,18 +254,20 @@ fn ordersCost(_: *const Reader, use: abilities.Use) u8 {
 }
 
 fn ordersCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (use.targets.len != 1 or use.targets[0] != .unit) return .target_illegal;
-    const friend = use.targets[0].unit;
-    if (friend == use.acting_unit.?) return .target_illegal;
-    if (reader.owner(friend) != use.player) return .target_illegal;
-    if (!reader.hasTag(friend, .biological)) return .target_illegal;
+    const rule: aim.UnitRule = .{
+        .side = .other_friend,
+        .tag = .biological,
+        .measured = false,
+    };
+    if (aim.oneUnitRefusal(reader, use, rule)) |why| return why;
+    const friend = aim.namedUnit(use);
     const option: OrdersOption = @fromBackingInt(use.option);
     const marked = reader.unit(friend).activated_in != null;
     if (option == .clear_marker and !marked) return .target_illegal;
     return reader.targetRefusal(use.owner, friend, orders_distance, .{});
 }
 
-fn ordersResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn ordersResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     const friend = use.targets[0].unit;
     const option: OrdersOption = @fromBackingInt(use.option);
     switch (option) {
@@ -300,52 +288,42 @@ fn ordersResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
 }
 
 fn phaseReactorCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (use.targets.len != 0 or use.path == null) return .target_illegal;
-    return unengagedGate(reader, use);
+    if (aim.noTarget(reader, use)) |why| return why;
+    if (use.path == null) return .target_illegal;
+    return aim.unengaged(reader, use);
 }
 
-fn unengagedGate(reader: *const Reader, use: abilities.Use) ?Rejection {
-    return if (reader.engaged(use.acting_unit.?)) .unit_engaged else null;
-}
-
-fn phaseReactorResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn phaseReactorResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     // A refusal is kept by `ctx` and refuses the command.
-    _ = try ctx.place(use.acting_unit.?, use.path.?, phase_reactor_distance, .{});
+    try ctx.place(use.acting_unit.?, use.path.?, phase_reactor_distance, .{});
 }
 
 fn pickupCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (actionGate(reader, use)) |why| return why;
-    if (use.targets.len != 0 or use.path == null) return .target_illegal;
+    if (aim.beforeAction(reader, use)) |why| return why;
+    if (aim.noTarget(reader, use)) |why| return why;
+    if (use.path == null) return .target_illegal;
     return null;
 }
 
-/// "Instead of performing an action" (R-101).
-fn actionGate(reader: *const Reader, use: abilities.Use) ?Rejection {
-    const taken = eligibility.actionTaken(reader.view, use.acting_unit.?);
-    return if (taken) .not_eligible_now else null;
-}
-
 /// R-101
-fn pickupResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn pickupResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     const unit = use.acting_unit.?;
     const path = use.path.?;
-    const refused = try ctx.place(unit, path, ready_for_pickup_distance, .{
+    try ctx.place(unit, path, ready_for_pickup_distance, .{
         .keeps_out_of_engagement = true,
     });
-    if (refused != null) return;
     try ctx.consumeAction();
 }
 
 fn scannerCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     if (use.targets.len != 1 or use.targets[0] != .point) return .target_illegal;
     const radius = tokens.radius(.faction_indicator) orelse return .ability_not_implemented;
-    if (tokens.refusal(reader.view, 1)) |why| return why;
+    if (aim.oneToken(reader, use)) |why| return why;
     return tokens.placeable(reader, .{ .centre = use.targets[0].point, .radius = radius }, .{});
 }
 
-fn scannerResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
-    try ctx.addToken(.{
-        .id = tokens.nextId(ctx.reader.view),
+fn scannerResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
+    _ = try ctx.addToken(.{
         .kind = .faction_indicator,
         .owner = use.player,
         .from_unit = use.acting_unit.?,
@@ -365,13 +343,10 @@ fn scannerAnswer(reader: *const Reader, holder: abilities.Holder, question: *Que
 }
 
 fn seekerCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (use.targets.len != 1 or use.targets[0] != .unit) return .target_illegal;
-    const enemy = use.targets[0].unit;
-    if (reader.owner(enemy) == use.player) return .target_illegal;
-    return reader.targetRefusal(use.owner, enemy, missile_distance, .{});
+    return aim.oneUnitRefusal(reader, use, .{ .side = .enemy, .range = missile_distance });
 }
 
-fn seekerResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn seekerResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try ctx.addEffect(use.targets[0].unit, .{
         .source = .seeker_missile,
         .from_unit = use.acting_unit.?,
@@ -380,7 +355,7 @@ fn seekerResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
 }
 
 /// FAQ: it still functions after the Raven is destroyed.
-fn seekerOn(ctx: *Ctx, occasion: abilities.Occasion) Exec.Error!void {
+fn seekerOn(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
     // The Raven's own upgrade hears the Trigger too; only the marked Unit's Effect acts.
     const marked = occasion.effect orelse return;
     if (occasion.trigger.phase_ending.phase != .assault) return;
@@ -401,7 +376,7 @@ fn seekerAnswer(reader: *const Reader, holder: abilities.Holder, question: *Ques
 }
 
 /// HIDDEN until the Unit performs another action (R-100).
-fn spectreResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn spectreResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try ctx.addEffect(use.acting_unit.?, .{
         .source = use.ability,
         .kind = .{ .status_grant = .hidden },
@@ -411,13 +386,14 @@ fn spectreResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
 
 fn strapCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     const unit = use.acting_unit.?;
-    if (eligibility.actionTaken(reader.view, unit)) return .not_eligible_now;
-    if (use.targets.len != 0 or reader.hasTag(unit, .flying)) return .target_illegal;
-    return if (reader.engaged(unit)) .unit_engaged else null;
+    if (aim.beforeAction(reader, use)) |why| return why;
+    if (aim.noTarget(reader, use)) |why| return why;
+    if (reader.hasTag(unit, .flying)) return .target_illegal;
+    return aim.unengaged(reader, use);
 }
 
 /// R-101
-fn strapResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn strapResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try ctx.consumeAction();
     try ctx.returnToReserves(use.acting_unit.?);
 }
@@ -428,7 +404,7 @@ fn retreatAnswer(_: *const Reader, holder: abilities.Holder, question: *Question
     if (asked.unit == holder.effect.unit) asked.ignored = true;
 }
 
-fn stealthOn(ctx: *Ctx, occasion: abilities.Occasion) Exec.Error!void {
+fn stealthOn(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
     const nova = switch (occasion.owner) {
         .unit => |id| id,
         .card => return,

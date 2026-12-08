@@ -314,8 +314,7 @@ test "R-148 Living Glob of Tissue: only the card holder's Creep Tumors get it" {
         .resolving_floor = 0,
     };
     for ([_]engine.PlayerId{ 0, 1 }) |owner| {
-        try ctx.addToken(.{
-            .id = owner,
+        _ = try ctx.addToken(.{
             .kind = .creep_tumor,
             .owner = owner,
             .from_unit = null,
