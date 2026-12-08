@@ -13,7 +13,7 @@ export type SocketLike = Pick<WebSocket, "onopen" | "onmessage" | "onclose" | "s
 export interface ChannelHandler {
   /** `lobby`, `game:${id}`, `chat:${id}`. */
   name: string;
-  /** Message types that carry the whole state: they reset `last_seq` (the server may have restarted). */
+  /** Types that carry the whole state: they reset `last_seq` (the server may have restarted). */
   resets: ReadonlySet<string>;
   receive(envelope: Envelope): void;
   refused(reason: RefusedReason): void;

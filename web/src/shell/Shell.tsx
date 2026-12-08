@@ -11,6 +11,7 @@ import { ErrorState, Spinner } from "../ui/states";
 import { SvgDefs } from "../ui/SvgDefs";
 import { Toaster } from "../ui/Toaster";
 import { ConnectionBanner } from "./ConnectionBanner";
+import { entered_game_key, shouldEnterGame } from "./enter-game";
 import { chromeFor, headerFor, isPublic, next_key, redirectFor } from "./guard";
 import { Header } from "./Header";
 import { TabBar } from "./TabBar";
@@ -25,7 +26,12 @@ export function Shell(props: { children: JSX.Element }) {
   createEffect(
     () => started(),
     (s) => {
-      if (s !== null) navigate(paths.game(s.game_id));
+      if (s === null) return;
+      const entered = sessionStorage.getItem(entered_game_key);
+      const enter = shouldEnterGame(s, location.pathname, entered);
+      // Also when already there (the host): leaving later must not bounce back on a replay.
+      sessionStorage.setItem(entered_game_key, String(s.game_id));
+      if (enter) navigate(paths.game(s.game_id));
     },
   );
   const guard = useGuard();
