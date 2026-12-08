@@ -8,16 +8,18 @@ import { keys } from "./keys";
 const health_stale_ms = 60_000;
 
 /**
- * The Content Data of the Rules Version the server runs. Keyed by that version, so a server that
+ * The Content Data of the Rules Version the server runs, or of `asked` when given (the
+ * `/dev/cards?v=` preview). Keyed by that version, so a server that
  * moves to a new version is not answered from the old one's data.
  */
-export function useContentData() {
+export function useContentData(asked?: () => string | null | undefined) {
   const health = useQuery(() => ({
+    enabled: !asked?.(),
     queryKey: keys.health,
     staleTime: health_stale_ms,
     queryFn: () => api<Health>("GET", "/api/health"),
   }));
-  const version = () => health.data?.rules_version;
+  const version = () => asked?.() || health.data?.rules_version;
   const content = useQuery(() => {
     const rules_version = version();
     return {
@@ -36,7 +38,7 @@ export function useContentData() {
       return content.error ?? health.error;
     },
     get isPending() {
-      return health.isPending || (content.isPending && !content.isLoadingError);
+      return (health.isPending && !asked?.()) || (content.isPending && !content.isLoadingError);
     },
     get isLoadingError() {
       return health.isLoadingError || content.isLoadingError;
@@ -57,5 +59,10 @@ export async function fetchContent(rules_version: string): Promise<ContentData> 
     throw new ApiError(0, "unavailable", failed);
   }
   if (!response.ok) throw new ApiError(response.status, "not_found", failed);
-  return (await response.json()) as ContentData;
+  try {
+    return (await response.json()) as ContentData;
+  } catch {
+    // An unknown version can be answered with the app's index page.
+    throw new ApiError(404, "not_found", failed);
+  }
 }

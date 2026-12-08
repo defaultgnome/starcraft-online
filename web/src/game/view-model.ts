@@ -1,6 +1,6 @@
 // What the side panels show, derived from the Game View and the Content Data.
 import type { ListInput } from "../gen/api";
-import type { AbilityText, ContentData, UnitProfile } from "../gen/data";
+import type { AbilityText, ContentData, FactionCard, TacticalCard, UnitProfile } from "../gen/data";
 import type { GameView, Phase, Trigger, Unit } from "../gen/engine";
 import { RESOURCE_NAMES } from "../ui/values";
 
@@ -148,22 +148,47 @@ function cardModels(content: ContentData, cards: SideCards): CardModel[] {
     content.tactical_cards.filter((card) => card.id === id),
   );
   const creep = content.creep_cards.filter((card) => card.id === cards.creep_card);
-  const model = (
-    card: { id: string; name: string; abilities: AbilityText[] },
-    worth: string | null,
-  ): CardModel => ({
+  return [
+    ...[...faction, ...tactical].map(resourceCardModel),
+    ...creep.map((card) => cardModel(card, null)),
+  ];
+}
+
+function cardModel(
+  card: { id: string; name: string; abilities: AbilityText[] },
+  worth: string | null,
+): CardModel {
+  return {
     id: card.id,
     name: card.name,
     worth,
     abilities: card.abilities.map((ability) => ability.name),
     status: "ready",
-  });
+  };
+}
+
+function resourceCardModel(card: FactionCard | TacticalCard): CardModel {
+  return cardModel(card, `${card.resource} ${RESOURCE_NAMES[card.faction]}`);
+}
+
+/** Every Faction, Tactical and Creep Card of the Content Data, for the `/dev/cards` preview. */
+export function allCardModels(content: ContentData): CardModel[] {
   return [
-    ...[...faction, ...tactical].map((card) =>
-      model(card, `${card.resource} ${RESOURCE_NAMES[card.faction]}`),
-    ),
-    ...creep.map((card) => model(card, null)),
+    ...content.faction_cards.map(resourceCardModel),
+    ...content.tactical_cards.map(resourceCardModel),
+    ...content.creep_cards.map((card) => cardModel(card, null)),
   ];
+}
+
+/** Every Unit profile at full strength, as the in-game Unit row shows it. */
+export function allUnitModels(content: ContentData): UnitModel[] {
+  return content.units.map((profile, index) =>
+    unitModel(
+      { id: index, owner: 0, profile: profile.id, deployed: false, models: [] } as unknown as Unit,
+      profile,
+      false,
+    ),
+  );
 }
 
 // ponytail: the view does not carry the List's Composition Option, so the largest stands in.
