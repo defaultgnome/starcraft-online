@@ -255,7 +255,7 @@ fn addEffect(
     kind: TriggerKind,
     effect: RoundEffect,
 ) Exec.Error!void {
-    const written = abilities.ability(effect.ability);
+    const written = exec.state.lookup(effect.ability);
     if (written.on == null) return;
     if (std.mem.findScalar(TriggerKind, written.triggers, kind) == null) return;
     // One with nothing to do must not make the player order it (R-061).
@@ -379,4 +379,31 @@ test "an End of the Round effect may ask for input" {
     try std.testing.expectEqual(.path, asked.kind);
     const waiting = state.resolving[state.resolving.len - 1].kind.ability;
     try std.testing.expectEqual(.stimpack, waiting.ability);
+}
+
+fn roundStartLookup(_: data.AbilityId) abilities.Ability {
+    return .{
+        .kind = .passive,
+        .triggers = &.{.round_started},
+        .on = askAtRoundEnd,
+        .implemented = true,
+    };
+}
+
+test "the Round's effects are read from the State's abilities" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const setup: @import("../setup.zig").Setup = .{
+        .map = .{ .width = 4400, .height = 3000, .terrain = &.{} },
+        .units = &.{},
+    };
+    var state = try @import("../game.zig").handBuiltGame(arena.allocator(), setup, .current, 42);
+    var exec = Exec.init(arena.allocator(), &state);
+    state.public.players[1].cards = &.{.{ .card = .{ .tactical = .engineering_bay } }};
+    // The engine's own Engineering Bay acts at no Start of the Round; the stand-in does.
+    try std.testing.expectEqual(0, (try roundEffects(&exec, .round_started)).len);
+    state.lookup = &roundStartLookup;
+    const found = try roundEffects(&exec, .round_started);
+    try std.testing.expect(found.len > 0);
+    try std.testing.expectEqual(1, found[0].player);
 }
