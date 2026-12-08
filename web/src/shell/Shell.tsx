@@ -80,11 +80,16 @@ function useGuard() {
   });
   // The memo only decides; the stored marks change here.
   createEffect(
-    () => ({ to: redirect(), signed_in: session.user() !== null, path: location.pathname }),
-    ({ to, signed_in, path }) => {
+    () => ({ signed_in: session.user() !== null, path: location.pathname }),
+    ({ signed_in, path }) => {
       // Used, or overtaken by another way in.
       if (signed_in && path !== "/") sessionStorage.removeItem(next_key);
       if (signed_in || isPublic(path)) signOutMark.set(false);
+    },
+  );
+  createEffect(
+    () => redirect(),
+    (to) => {
       if (to !== null) navigate(to, { replace: true });
     },
   );

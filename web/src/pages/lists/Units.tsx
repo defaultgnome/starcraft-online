@@ -1,4 +1,4 @@
-import { For, Show } from "solid-js";
+import { createUniqueId, For, Show } from "solid-js";
 import type { ListUnit } from "../../gen/api";
 import type { UnitProfile, UpgradeId } from "../../gen/data";
 import type { ListUnitLine } from "../../gen/engine";
@@ -73,6 +73,7 @@ function Upgrades(props: {
   unit: ListUnit;
   onChange: (upgrades: UpgradeId[]) => void;
 }) {
+  const describe_id = createUniqueId();
   return (
     <Show when={props.profile.upgrades.length > 0}>
       <div class="flex basis-full flex-wrap gap-1.5">
@@ -85,12 +86,17 @@ function Upgrades(props: {
                   type="button"
                   class={["fr abl max-md:!h-11", { "is-sel": chosen() }]}
                   aria-pressed={chosen() ? "true" : "false"}
+                  aria-describedby={
+                    upgrade.ability?.text ? `${describe_id}-${upgrade.id}` : undefined
+                  }
                   onClick={() => props.onChange(toggled(props.unit.upgrades, upgrade.id))}
                 >
                   {upgrade.name} · {upgradeCost(props.profile, props.unit.models, upgrade.id)}
                 </button>
                 <Show when={upgrade.ability?.text}>
-                  <span class="tl text-xs">{upgrade.ability?.text}</span>
+                  <span id={`${describe_id}-${upgrade.id}`} class="tl text-xs">
+                    {upgrade.ability?.text}
+                  </span>
                 </Show>
               </div>
             );

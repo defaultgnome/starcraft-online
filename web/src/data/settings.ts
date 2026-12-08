@@ -12,7 +12,7 @@ const storage_key = "sc.settings";
 const push_delay_ms = 500;
 
 // The newest value, readable before the signal flushes.
-let newest = readSettings(stored());
+let newest = readSettings(stored(), takeLegacyFaction());
 const [current, setCurrent] = createSignal<Settings>(newest);
 paintMotion(newest);
 paintTheme(newest);
@@ -77,6 +77,8 @@ export function useSettingsSync(): void {
 
   onSettled(() => {
     schedule = () => {
+      // Signed out, the settings stay in this browser.
+      if (!client.getQueryData<Me | null>(keys.me)) return;
       sendMe(client, update_me).catch(() => {
         // The mutation cache shows the reason.
       });
@@ -123,6 +125,17 @@ function paintMotion(next: Settings): void {
 // On <html> so dialogs, popovers and body inherit the theme tokens.
 function paintTheme(next: Settings): void {
   document.documentElement.className = `sc ${next.theme}`;
+}
+
+// The faction once had its own key; read it once, then drop it.
+function takeLegacyFaction(): string | null {
+  try {
+    const legacy = localStorage.getItem("sc.faction");
+    if (legacy !== null) localStorage.removeItem("sc.faction");
+    return legacy;
+  } catch {
+    return null;
+  }
 }
 
 function stored(): string | null {

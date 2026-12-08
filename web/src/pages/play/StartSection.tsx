@@ -25,7 +25,7 @@ export function StartSection(props: {
     // The shell enters the game too when `table_started` arrives first: whoever is second stays.
     markEntered(started.game_id);
     const game = paths.game(started.game_id);
-    if (location.pathname !== `${game}`) navigate(game);
+    if (location.pathname !== game) navigate(game);
   };
   return (
     <div class="mt-2 flex flex-col items-center gap-3.5">
