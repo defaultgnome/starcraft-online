@@ -1,8 +1,26 @@
 // A Staged Action: what a player has picked but not Confirmed, and the Command it becomes.
-import type { Command, Decision, Point } from "../../gen/engine";
+import type {
+  AbilityId,
+  Command,
+  CommandMissionActionKind,
+  Decision,
+  EventModelRef,
+  Point,
+} from "../../gen/engine";
 
 /** The Actions that send a Leading Model somewhere. */
 export type PathKind = "move" | "run" | "disengage";
+
+export type AttackKind = "ranged_attack" | "close_combat_attack";
+
+interface StagedAttack {
+  kind: AttackKind;
+  unit: number;
+  weapon: number;
+  target: number;
+  spotter: EventModelRef | null;
+  uses: AbilityId | null;
+}
 
 export type Staged =
   // `pass`: pass, end the Activation, or decline a reaction or input, by the decision.
@@ -12,7 +30,12 @@ export type Staged =
   | { kind: "hold"; unit: number }
   | { kind: PathKind; unit: number; leader: number; to: Point }
   // `from` is null where the player has no Entry Edge to come over.
-  | { kind: "deploy"; unit: number; leader: number; from: Point | null; to: Point };
+  | { kind: "deploy"; unit: number; leader: number; from: Point | null; to: Point }
+  | StagedAttack
+  | { kind: "declare_charge"; unit: number; leader: number; targets: number[] }
+  | { kind: "charge_move"; unit: number; leader: number; to: Point }
+  | { kind: "mission_action"; unit: number; marker: number; action: CommandMissionActionKind }
+  | { kind: "remove_casualties"; models: number[] };
 
 /** The Command for a Staged Action under the decision on top; null when it does not answer it. */
 export function commandOf(staged: Staged, decision: Decision): Command | null {
@@ -26,15 +49,16 @@ export function commandOf(staged: Staged, decision: Decision): Command | null {
       if (!("draft_pick" in decision)) return null;
       if (staged.option >= decision.draft_pick.option_count) return null;
       return { draft_pick: { option: staged.option } };
-    case "hold":
-      return mayAct(decision, staged.unit) ? { hold: { unit: staged.unit } } : null;
-    case "move":
-    case "run":
-    case "disengage":
-      return mayAct(decision, staged.unit) ? pathOf(staged.kind, staged) : null;
-    case "deploy":
-      if (staged.from === null || !mayAct(decision, staged.unit)) return null;
-      return pathOf(staged.kind, staged);
+    case "charge_move": {
+      if (!("charge_move" in decision) || decision.charge_move.unit !== staged.unit) return null;
+      return { charge_move: { to: staged.to, waypoints: [], followers: [], impact: [] } };
+    }
+    case "remove_casualties":
+      if (!("casualties" in decision)) return null;
+      if (staged.models.length > decision.casualties.removable_max) return null;
+      return { remove_casualties: { models: staged.models } };
+    default:
+      return actionOf(staged, decision);
   }
 }
 
@@ -42,13 +66,54 @@ export function commandOf(staged: Staged, decision: Decision): Command | null {
 export function defaultStaged(decision: Decision): Staged | null {
   if ("choice" in decision) return { kind: "choose", option: decision.choice.option_default };
   if ("reaction_window" in decision) return { kind: "pass" };
+  if ("casualties" in decision) {
+    return { kind: "remove_casualties", models: decision.casualties.default };
+  }
   return null;
 }
 
-function mayAct(decision: Decision, unit: number): boolean {
+type UnitAction = Extract<
+  Staged,
+  { kind: "hold" | PathKind | "deploy" | AttackKind | "declare_charge" | "mission_action" }
+>;
+
+// The Commands that open an Activation, or for a ranged attack add a batch to it.
+function actionOf(staged: UnitAction, decision: Decision): Command | null {
+  if (!mayAct(decision, staged.unit, staged.kind === "ranged_attack")) return null;
+  switch (staged.kind) {
+    case "hold":
+      return { hold: { unit: staged.unit } };
+    case "move":
+    case "run":
+    case "disengage":
+      return pathOf(staged.kind, staged);
+    case "deploy":
+      return staged.from === null ? null : pathOf(staged.kind, staged);
+    case "ranged_attack":
+    case "close_combat_attack":
+      return attackOf(staged);
+    case "declare_charge": {
+      const { unit, targets, leader } = staged;
+      if (targets.length === 0) return null;
+      return { declare_charge: { unit, targets, leader, nominated: [] } };
+    }
+    case "mission_action": {
+      const { unit, marker, action } = staged;
+      return { mission_action: { unit, marker, kind: action } };
+    }
+  }
+}
+
+function mayAct(decision: Decision, unit: number, batches: boolean): boolean {
   if ("activation" in decision) return true;
-  if (!("unit_turn" in decision)) return false;
-  return decision.unit_turn.unit === unit && decision.unit_turn.stage === "before_action";
+  if (!("unit_turn" in decision) || decision.unit_turn.unit !== unit) return false;
+  const { stage } = decision.unit_turn;
+  return stage === "before_action" || (batches && stage === "in_action");
+}
+
+function attackOf({ kind, unit, target, weapon, spotter, uses }: StagedAttack): Command {
+  const body = { unit, target, weapon, spotter, close_ranks: null, targets: [], uses };
+  return kind === "ranged_attack" ? { ranged_attack: body } : { close_combat_attack: body };
 }
 
 // No waypoints or followers: the engine takes the shortest way and places the rest (R-001).

@@ -202,3 +202,9 @@ test("a boxed-in Leading Model has no reach, and staying is end_illegal", () => 
   const check = engine.checkMove(boxed, { ...stay, charge_targets: [] });
   expect(check).toMatchObject({ ok: { problem: "end_illegal" } });
 });
+
+test("unitWeapons on the fixture: the Marines' slots, by index", () => {
+  const found = engine.unitWeapons(view, 1);
+  expect("ok" in found && found.ok[0]).toMatchObject({ weapon: "c_14_rifle", upgrade: null });
+  expect(engine.unitWeapons(view, 99)).toEqual({ failure: "There is no such Unit." });
+});

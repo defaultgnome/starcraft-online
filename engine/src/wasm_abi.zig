@@ -81,7 +81,7 @@ pub const UnitPairInput = struct {
     b: ids.UnitId,
 };
 
-/// One Unit: `chargeTargets` and `usableAbilities`.
+/// One Unit: `unitWeapons`, `chargeTargets` and `usableAbilities`.
 pub const UnitInput = struct {
     view: GameView,
     unit: ids.UnitId,
@@ -201,6 +201,11 @@ pub fn validTargetsJson(gpa: Allocator, input_json: []const u8) Allocator.Error!
 }
 
 /// Result buffer for `UnitInput` JSON; the caller frees it with `gpa`.
+pub fn unitWeaponsJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
+    return call(gpa, UnitInput, []const query.UnitWeapon, unitWeaponsInput, input_json);
+}
+
+/// Result buffer for `UnitInput` JSON; the caller frees it with `gpa`.
 pub fn chargeTargetsJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
     return call(gpa, UnitInput, []const ids.UnitId, chargeTargetsInput, input_json);
 }
@@ -273,6 +278,10 @@ fn validTargetsInput(
     input: ValidTargetsInput,
 ) RunError![]const query.TargetOption {
     return query.validTargets(arena, &input.view, input.unit, input.weapon);
+}
+
+fn unitWeaponsInput(arena: Allocator, input: UnitInput) RunError![]const query.UnitWeapon {
+    return query.unitWeapons(arena, &input.view, input.unit);
 }
 
 fn chargeTargetsInput(arena: Allocator, input: UnitInput) RunError![]const ids.UnitId {
@@ -514,6 +523,8 @@ pub const typescript_exports =
     \\   * be aimed at without a spotter. None for a template weapon.
     \\   */
     \\  validTargets(ptr: number, len: number): number;
+    \\  /** JSON `UnitInput` in, `WasmResult<UnitWeapon[]>` out: weapons by loadout slot. */
+    \\  unitWeapons(ptr: number, len: number): number;
     \\  /**
     \\   * JSON `UnitInput` in, `WasmResult<number[]>` out: the enemy Units a Charge may name.
     \\   * Distance is not considered.

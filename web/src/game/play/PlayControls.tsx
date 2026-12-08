@@ -7,11 +7,12 @@ import { ActionBar } from "./ActionBar";
 import { CoherencyWarning } from "./CoherencyWarning";
 import { asksAction, decisionLine, passLabel } from "./decision";
 import { DecisionPrompt } from "./DecisionPrompt";
+import { PickMenu } from "./PickMenu";
 import { usePlayKeys } from "./play-keys";
 import type { Play } from "./play-state";
 import { unitName } from "./prompt";
 
-export function PlayControls(props: {
+interface Strip {
   play: Play;
   view: GameView;
   content: ContentData;
@@ -22,13 +23,15 @@ export function PlayControls(props: {
   selected: number | null;
   /** What happened last. */
   news?: string | null;
-}) {
+}
+
+export function PlayControls(props: Strip) {
   usePlayKeys(props.play);
   return (
     <Show when={props.play.decision()}>
       {(decision) => (
         <div class="panel flex flex-none flex-wrap items-center justify-between gap-3 px-3 py-2">
-          <div class="min-w-0 flex-1 basis-64">
+          <div class="flex min-w-0 flex-1 basis-64 flex-col gap-1">
             <Show
               when={props.play.yours()}
               fallback={
@@ -37,36 +40,8 @@ export function PlayControls(props: {
                 </p>
               }
             >
-              <Show
-                when={asks(decision())}
-                fallback={
-                  <Show
-                    when={asksAction(decision())}
-                    fallback={<p class="t0 text-sm font-semibold">{turnLine(decision())}</p>}
-                  >
-                    <ActionBar
-                      play={props.play}
-                      unit={unitName(props.content, props.view, props.selected)}
-                      selected={props.selected !== null}
-                      hint={turnLine(decision())}
-                    />
-                  </Show>
-                }
-              >
-                {/* New buttons per view: focus left on an old one would eat the next Enter. */}
-                <Show when={props.view} keyed>
-                  {(view) => (
-                    <DecisionPrompt
-                      decision={decision()}
-                      view={view}
-                      content={props.content}
-                      names={props.names}
-                      staged={props.play.staged()}
-                      onStage={props.play.stage}
-                    />
-                  )}
-                </Show>
-              </Show>
+              <Asked {...props} decision={decision()} />
+              <PickMenu menu={props.play.menu()} />
             </Show>
             <p role="status" class="td text-xs empty:hidden">
               {props.news}
@@ -81,6 +56,42 @@ export function PlayControls(props: {
           <CoherencyWarning play={props.play} />
         </div>
       )}
+    </Show>
+  );
+}
+
+/** What is asked of you: a question, a Unit's Action, or something done on the board. */
+function Asked(props: Strip & { decision: Decision }) {
+  return (
+    <Show
+      when={asks(props.decision)}
+      fallback={
+        <Show
+          when={asksAction(props.decision)}
+          fallback={<p class="t0 text-sm font-semibold">{turnLine(props.decision)}</p>}
+        >
+          <ActionBar
+            play={props.play}
+            unit={unitName(props.content, props.view, props.selected)}
+            selected={props.selected !== null}
+            hint={turnLine(props.decision)}
+          />
+        </Show>
+      }
+    >
+      {/* New buttons per view: focus left on an old one would eat the next Enter. */}
+      <Show when={props.view} keyed>
+        {(view) => (
+          <DecisionPrompt
+            decision={props.decision}
+            view={view}
+            content={props.content}
+            names={props.names}
+            staged={props.play.staged()}
+            onStage={props.play.stage}
+          />
+        )}
+      </Show>
     </Show>
   );
 }
@@ -131,5 +142,6 @@ function turnLine(decision: Decision): string {
   if ("activation" in decision) return "Your turn to activate. You can Pass.";
   if ("unit_turn" in decision) return "You can end the Activation.";
   if ("ability_input" in decision) return "An ability asks for input. You can Decline.";
-  return "This step can't be played yet.";
+  if ("charge_move" in decision) return "Drag your Leading Model, or tap where it goes.";
+  return "Remove casualties.";
 }

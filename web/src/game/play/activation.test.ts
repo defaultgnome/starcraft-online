@@ -63,6 +63,7 @@ function setup(options: Setup = {}) {
       observer: () => null,
       setReach: vi.fn(),
       setDeployPick: vi.fn(),
+      setMarked: vi.fn(),
       setDraft: vi.fn((move: Move | null) => void setDraft(move)),
       preview: () => {
         const move = draft();

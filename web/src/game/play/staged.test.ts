@@ -40,6 +40,54 @@ describe("commandOf", () => {
   });
 });
 
+describe("commandOf in the Assault and Combat Phases", () => {
+  const aim = { unit: 1, target: 9, weapon: 1, spotter: null, uses: null };
+  const attack = { ...aim, close_ranks: null, targets: [] };
+
+  it("makes each attack its command, with further batches for ranged only", () => {
+    const ranged = { kind: "ranged_attack", ...aim } as const;
+    const melee = { kind: "close_combat_attack", ...aim } as const;
+    expect(commandOf(ranged, activation())).toEqual({ ranged_attack: attack });
+    expect(commandOf(melee, activation())).toEqual({ close_combat_attack: attack });
+    expect(commandOf(ranged, unitTurn(0, "in_action"))).toEqual({ ranged_attack: attack });
+    expect(commandOf(melee, unitTurn(0, "in_action"))).toBeNull();
+    expect(commandOf(ranged, unitTurn(0, "after_action"))).toBeNull();
+  });
+
+  it("declares a Charge only with a target", () => {
+    const charge = { kind: "declare_charge", unit: 1, leader: 2, targets: [9] } as const;
+    expect(commandOf({ ...charge, targets: [9] }, activation())).toEqual({
+      declare_charge: { unit: 1, leader: 2, targets: [9], nominated: [] },
+    });
+    expect(commandOf({ ...charge, targets: [] }, activation())).toBeNull();
+  });
+
+  it("makes the Charge move only for the Unit the decision names", () => {
+    const decision = { charge_move: { player: 0, unit: 1, distance: 700 } };
+    const move = { kind: "charge_move", unit: 1, leader: 0, to: { x: 3, y: 4 } } as const;
+    expect(commandOf(move, decision)).toEqual({
+      charge_move: { to: { x: 3, y: 4 }, waypoints: [], followers: [], impact: [] },
+    });
+    expect(commandOf({ ...move, unit: 2 }, decision)).toBeNull();
+  });
+
+  it("makes a mission action on a Marker", () => {
+    const staged = { kind: "mission_action", unit: 1, marker: 2, action: "gather" } as const;
+    expect(commandOf(staged, activation())).toEqual({
+      mission_action: { unit: 1, marker: 2, kind: "gather" },
+    });
+  });
+
+  it("removes no more casualties than the decision allows, from its default (C5)", () => {
+    const decision = { casualties: { player: 0, unit: 1, removable_max: 2, default: [2, 0] } };
+    expect(defaultStaged(decision)).toEqual({ kind: "remove_casualties", models: [2, 0] });
+    expect(commandOf({ kind: "remove_casualties", models: [2, 0] }, decision)).toEqual({
+      remove_casualties: { models: [2, 0] },
+    });
+    expect(commandOf({ kind: "remove_casualties", models: [0, 1, 2] }, decision)).toBeNull();
+  });
+});
+
 describe("defaultStaged (C5)", () => {
   it("stages a Choice's default and the decline of a reaction", () => {
     expect(defaultStaged(choice("first_player_marker", 1))).toEqual({ kind: "choose", option: 1 });

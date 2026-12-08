@@ -229,6 +229,13 @@ test "chargeTargets lists enemy ground Units, and none after a Disengage" {
     try expectContains(abi.chargeTargetsJson, view_json, "\"unit\":9", "There is no such Unit.");
 }
 
+test "unitWeapons lists the Unit's weapons by loadout slot" {
+    try expectContains(abi.unitWeaponsJson, view_json, "\"unit\":1",
+        \\{"ok":[{"weapon":"c_14_rifle","upgrade":null,"models":2}
+    );
+    try expectContains(abi.unitWeaponsJson, view_json, "\"unit\":9", "There is no such Unit.");
+}
+
 test "a Unit owned by no player is refused before anything reads that player's cards" {
     const stranger = try std.mem.replaceOwned(u8, gpa, view_json, "\"owner\":0", "\"owner\":2");
     defer gpa.free(stranger);

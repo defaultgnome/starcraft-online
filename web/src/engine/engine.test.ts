@@ -50,6 +50,9 @@ function fakeExports(respond: (request: string) => string | 0, options: { grow?:
     visibleModels: answer,
     measure: answer,
     legalActions: answer,
+    unitWeapons: answer,
+    validTargets: answer,
+    chargeTargets: answer,
   } as unknown as EngineExports;
   return { exports, alloced, freed };
 }
@@ -219,5 +222,24 @@ test("legalActions sends the view and the Unit", () => {
   const view = { round: 1 } as unknown as GameView;
   expect(engineFrom(fake.exports).legalActions(view, 4)).toEqual({ ok: ["hold"] });
   expect(seen).toEqual(['{"view":{"round":1},"unit":4}']);
+  expectAllFreed(fake);
+});
+
+test("the attack queries send the view, the Unit and the weapon slot", () => {
+  const seen: string[] = [];
+  const fake = fakeExports((request) => {
+    seen.push(request);
+    return '{"ok":[]}';
+  });
+  const engine = engineFrom(fake.exports);
+  const view = { round: 1 } as unknown as GameView;
+  engine.unitWeapons(view, 4);
+  engine.validTargets(view, 4, 1);
+  engine.chargeTargets(view, 4);
+  expect(seen).toEqual([
+    '{"view":{"round":1},"unit":4}',
+    '{"view":{"round":1},"unit":4,"weapon":1}',
+    '{"view":{"round":1},"unit":4}',
+  ]);
   expectAllFreed(fake);
 });

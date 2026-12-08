@@ -7,6 +7,8 @@ import { toast } from "../../ui/toast";
 import type { BoardModel } from "../board/board-state";
 import { tools } from "../tools";
 import { createActivation } from "./activation";
+import { casualtyMenu } from "./casualties";
+import { createChargeMemory } from "./charge-memory";
 import { asksAction, deciderOf, passLabel, topDecision } from "./decision";
 import type { Preview } from "./path-pick";
 import { unitName } from "./prompt";
@@ -41,8 +43,13 @@ export function createPlay(options: PlayOptions) {
   const decision = createMemo(() => topDecision(options.view()));
   const yours = () => isYours(decision(), options.seat());
   const { staged, setStaged, warning, setWarning, stage, leave } = createStaging(yours);
+  const memory = createChargeMemory();
   const activation = createActivation({
     ...options,
+    locked: () => {
+      const top = topDecision(options.view());
+      return top !== null && "charge_move" in top && isYours(top, options.seat());
+    },
     asked: () => {
       const top = decision();
       return top !== null && asksAction(top) && yours();
@@ -50,14 +57,14 @@ export function createPlay(options: PlayOptions) {
     stage,
     leave,
   });
-  const sender = createSender(options, () => {
+  const sender = createSender(options, memory.declare, () => {
     const top = decision();
     const picked = staged();
     return top !== null && picked !== null && yours() ? commandOf(picked, top) : null;
   });
   const preview = (): Preview => previewOf(staged(), activation, sender.command() !== null);
   const confirmable = () => preview().ready && !sender.pending() && options.open();
-  const parts = { activation, sender, setStaged, setWarning };
+  const parts = { activation, sender, memory, setStaged, setWarning };
   const restage = createRestaging(options, parts);
   const confirmation = createConfirmation(options, { preview, confirmable, sender, setWarning });
 
@@ -90,8 +97,19 @@ export function createPlay(options: PlayOptions) {
       activation.drop();
       stage({ kind: "pass" });
     },
+    /** What the pick or the casualty removal asks beside the board. */
+    menu() {
+      const top = decision();
+      if (top === null || !yours()) return null;
+      if (!("casualties" in top)) return activation.menu();
+      return casualtyMenu(options.view(), top.casualties, staged(), stage);
+    },
     tap: (unit: number | null, world: Point) => tapOn(options.board, activation, unit, world),
-    received: sender.received,
+    received(events: Event[], ack: number | null) {
+      // Before the new view lands, so the Charge move it asks for knows its targets.
+      memory.heard(events);
+      sender.received(ack);
+    },
     rejected: sender.rejected,
   };
 }
@@ -117,18 +135,23 @@ function createStaging(yours: () => boolean) {
 interface Restaging {
   activation: Activation;
   sender: ReturnType<typeof createSender>;
+  memory: ReturnType<typeof createChargeMemory>;
   setStaged: (staged: Staged | null) => void;
   setWarning: (warning: Warning | null) => void;
 }
 
 /** Back to the decision's default, as on Cancel and on every new view. */
 function createRestaging(options: PlayOptions, parts: Restaging) {
-  const { activation, sender, setStaged, setWarning } = parts;
+  const { activation, sender, memory, setStaged, setWarning } = parts;
   const restage = (top: Decision | null) => {
     setWarning(null);
     activation.drop();
     const own = top !== null && isYours(top, options.seat());
     setStaged(own ? defaultStaged(top) : null);
+    if (own && "charge_move" in top) {
+      const move = top.charge_move;
+      activation.resumeCharge(move, memory.of(move.unit));
+    }
   };
   // A memo, because a `room` message publishes the same view again: that must change nothing here.
   const shown = createMemo(() => options.view());
@@ -186,6 +209,7 @@ function tapOn(board: BoardModel, activation: Activation, unit: number | null, w
   // A Unit in Reserves sees nothing, so it aims at nothing.
   const aiming = tools().line_of_sight && board.observer() !== null && unit !== selected;
   if (aiming && unit !== null) return board.setSightTarget(unit);
+  if (unit !== null && activation.tapTarget(unit, world)) return;
   if (unit === null && activation.tapEnd(world)) return;
   if (unit === null || unit !== selected) activation.select(unit);
 }
@@ -195,13 +219,17 @@ function isYours(decision: Decision | null, seat: number | null): boolean {
 }
 
 /** The Command as staged, and sending it. */
-function createSender(options: PlayOptions, command: () => Command | null) {
+function createSender(
+  options: PlayOptions,
+  declared: (unit: number, leader: number) => void,
+  command: () => Command | null,
+) {
   const flight = createFlight();
   return {
     command,
     pending: flight.pending,
     land: flight.land,
-    received(_events: Event[], ack: number | null) {
+    received(ack: number | null) {
       if (ack !== null) flight.landed(ack);
     },
     // 0: the room could not take it and cannot say which command it was.
@@ -217,6 +245,10 @@ function createSender(options: PlayOptions, command: () => Command | null) {
         return toast(options.unsent ?? "Not connected. Try again in a moment.", "error");
       }
       flight.leave(sent);
+      // The Charge move's decision will not say which Model was to lead.
+      if ("declare_charge" in next) {
+        declared(next.declare_charge.unit, next.declare_charge.leader);
+      }
     },
   };
 }

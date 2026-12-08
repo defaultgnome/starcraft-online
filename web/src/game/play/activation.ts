@@ -1,24 +1,29 @@
-// An Activation being picked: the selected Unit, its Action and where it goes.
-import { createMemo, createSignal } from "solid-js";
+// An Activation being picked: the selected Unit, its Action and what the Action needs.
+import { createEffect, createMemo, createSignal } from "solid-js";
 import { type Answer, answerOf } from "../../engine/answer";
-import type { ActionKind, Point } from "../../gen/engine";
+import type { ActionKind, DecisionChargeMove, Point } from "../../gen/engine";
 import { selectableUnits } from "../board/battlefield";
 import { isBuilt, isPath } from "./action-words";
+import { type AttackPickOptions, createAttackPick } from "./attack-pick";
+import type { Declared } from "./charge-memory";
+import { createChargePick } from "./charge-pick";
 import { createEntryPick, deployPreview, type EntryPickOptions } from "./entry-pick";
+import { createMissionPick } from "./mission-pick";
 import { createPathPick, type PathPickOptions } from "./path-pick";
 import type { Staged } from "./staged";
 
-export interface ActivationOptions extends PathPickOptions, EntryPickOptions {
+export interface ActivationOptions extends PathPickOptions, EntryPickOptions, AttackPickOptions {
   /** An Action is asked of you. */
   asked: () => boolean;
+  /** A move is owed, so no other Unit may be picked up. */
+  locked: () => boolean;
   /** Another Unit is being selected. */
   leave: () => void;
 }
 
 export function createActivation(options: ActivationOptions) {
   const [action, setAction] = createSignal<ActionKind | null>(null, { ownedWrite: true });
-  const path = createPathPick(options);
-  const entry = createEntryPick(options);
+  const picks = createPicks(options);
   const legalOf = (unit: number | null): Answer<ActionKind[]> => {
     const engine = options.engine();
     if (engine === null || unit === null || !options.asked()) return { kind: "waiting" };
@@ -28,8 +33,7 @@ export function createActivation(options: ActivationOptions) {
   const actions = () => actionsIn(legal());
 
   const drop = () => {
-    path.drop();
-    entry.drop();
+    picks.drop();
     setAction(null);
   };
   const choose = (unit: number, kind: ActionKind) => {
@@ -38,18 +42,24 @@ export function createActivation(options: ActivationOptions) {
     setAction(kind);
     if (kind === "hold") return options.stage({ kind, unit });
     options.stage(null);
-    if (isPath(kind)) path.start(unit, kind, 0);
-    else entry.start(unit);
+    picks.start(unit, kind);
   };
   const select = (unit: number | null) => {
+    if (options.locked()) return;
     options.leave();
     options.board.select(unit);
     drop();
     const [only, ...others] = actionsIn(legalOf(unit));
     if (unit !== null && only !== undefined && others.length === 0) choose(unit, only);
   };
+  createEffect(
+    () => picks.marked(),
+    (marked) => options.board.setMarked(marked),
+    { defer: true },
+  );
 
   return {
+    ...picks.used,
     action,
     actions,
     drop,
@@ -63,6 +73,11 @@ export function createActivation(options: ActivationOptions) {
       const unit = options.board.selected();
       if (unit !== null && actions().includes(kind)) choose(unit, kind);
     },
+    /** The move a Charge owes, picked up where the declaration left it. */
+    resumeCharge({ unit, distance }: DecisionChargeMove, declared: Declared) {
+      options.board.select(unit);
+      picks.startCharge(unit, distance, declared);
+    },
     /** Selects the next own Unit that can act, by id; with none, the next own Unit. */
     cycle(step: 1 | -1) {
       const seat = options.seat();
@@ -75,11 +90,48 @@ export function createActivation(options: ActivationOptions) {
       const next = stepped(able.length > 0 ? able : own, options.board.selected(), step);
       if (next !== null) select(next);
     },
-    draggable: path.draggable,
-    drag: path.drag,
-    tapEnd: (world: Point) => path.tapEnd(world) || entry.tapEnd(world),
-    preview: (staged: Extract<Staged, { to: Point }>) =>
-      staged.kind === "deploy" ? deployPreview(staged.from) : path.preview(staged),
+  };
+}
+
+type Built = Exclude<ActionKind, "ability" | "close_ranks">;
+
+/** The picks an Action can open; one at a time. */
+function createPicks(options: ActivationOptions) {
+  const path = createPathPick(options);
+  const entry = createEntryPick(options);
+  const attack = createAttackPick(options);
+  const charge = createChargePick(options);
+  const mission = createMissionPick(options);
+
+  return {
+    startCharge: path.startCharge,
+    marked: () => [...attack.marked(), ...charge.marked()],
+    start(unit: number, kind: Built) {
+      if (isPath(kind)) return path.start(unit, kind, 0);
+      if (kind === "deploy") return entry.start(unit);
+      if (kind === "charge") return charge.start(unit);
+      if (kind === "sabotage" || kind === "gather") return mission.start(unit, kind);
+      if (kind === "ranged_attack" || kind === "close_combat_attack") attack.start(unit, kind);
+    },
+    drop() {
+      path.drop();
+      entry.drop();
+      attack.drop();
+      charge.drop();
+      mission.drop();
+    },
+    /** What the rest of play asks of whichever pick is open. */
+    used: {
+      menu: () => attack.menu() ?? charge.menu() ?? mission.menu(),
+      /** The Leading Model of the Charge being declared. */
+      chargeLeader: charge.leader,
+      draggable: path.draggable,
+      drag: path.drag,
+      tapTarget: (unit: number, world: Point) => attack.tap(unit) || charge.tap(unit, world),
+      tapEnd: (world: Point) => path.tapEnd(world) || entry.tapEnd(world),
+      preview: (staged: Extract<Staged, { to: Point }>) =>
+        staged.kind === "deploy" ? deployPreview(staged.from) : path.preview(staged),
+    },
   };
 }
 
