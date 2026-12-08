@@ -7,13 +7,17 @@ const arrival_file = @import("../arrival.zig");
 const command = @import("../../command.zig");
 const geometry = @import("../../geometry.zig");
 const ids = @import("../../ids.zig");
+const characteristics = @import("../../rules/characteristics.zig");
 const reader_file = @import("../reader.zig");
 const reserves = @import("../reserves.zig");
+const scene = @import("../../query/scene.zig");
+const target_queries = @import("../../query/targets.zig");
 const tokens = @import("../tokens.zig");
 const Ability = abilities.Ability;
 const Ctx = @import("../ctx.zig").Ctx;
+const Event = @import("../../event.zig").Event;
 const Exec = @import("../../exec.zig").Exec;
-const Question = @import("../../rules/characteristics.zig").Question;
+const Question = characteristics.Question;
 const Reader = reader_file.Reader;
 const Rejection = @import("../../rejection.zig").Rejection;
 
@@ -106,23 +110,48 @@ fn chargeAnswer(_: *const Reader, holder: abilities.Holder, question: *Question)
     question.charge_roll.dice = @max(question.charge_roll.dice, charge_dice);
 }
 
-/// "After this Unit resolves a successful Charge action."
-fn ownChargeSucceeded(_: *const Reader, occasion: abilities.Occasion) bool {
+/// "After this Unit resolves a successful Charge action", with some other Enemy Unit a second
+/// Charge could reach. Only distance is judged here: a path search for each offer is left to
+/// the Charge itself (`Ctx.declareCharge`), which may still refuse the one named.
+fn ownChargeSucceeded(reader: *const Reader, occasion: abilities.Occasion) bool {
     const unit = switch (occasion.owner) {
         .unit => |id| id,
         .card => return false,
     };
-    return occasion.trigger.charge_succeeded.unit == unit;
+    const charged = occasion.trigger.charge_succeeded;
+    if (charged.unit != unit) return false;
+    return secondTargetNear(reader, charged);
 }
 
-/// One Enemy Unit on the battlefield that the Charge just made did not declare. Whether it can
-/// be charged is the Charge's own to say (`Ctx.declareCharge`).
+/// Whether a ground Enemy Unit the Charge did not declare is within the furthest a Charge of
+/// the charger goes, and Engagement Range.
+fn secondTargetNear(reader: *const Reader, charged: Event.ChargeDeclared) bool {
+    const speed = characteristics.speed(reader, charged.unit) orelse return false;
+    const bonus = target_queries.chargeRollWith(abilities.ability, reader, charged.unit).bonus;
+    const roll = target_queries.charge_roll_max_inches +| bonus;
+    const furthest: i32 = @intCast(target_queries.chargeDistance(speed, roll));
+    const reach = @min(
+        furthest + geometry.limits.engagement_range,
+        geometry.limits.distance_query_max,
+    );
+    for (reader.view.units) |other| {
+        if (!other.onBattlefield() or !reader.isEnemy(charged.unit, other.id)) continue;
+        if (std.mem.findScalar(ids.UnitId, charged.targets, other.id) != null) continue;
+        if (scene.isFlying(reader.profile(other.id))) continue;
+        if (reader.unitWithin(charged.unit, other.id, reach)) return true;
+    }
+    return false;
+}
+
+/// R-134: one Enemy Unit on the battlefield that the Charge just made did not declare. Whether
+/// it can be charged is the Charge's own to say (`Ctx.declareCharge`).
 fn lightningDashCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     if (use.targets.len != 1 or use.targets[0] != .unit) return .target_illegal;
     const target = use.targets[0].unit;
     const charged = use.trigger.?.charge_succeeded;
     if (!reader.onBattlefield(target)) return .target_illegal;
     if (!reader.isEnemy(charged.unit, target)) return .target_illegal;
+    // R-134
     if (std.mem.findScalar(ids.UnitId, charged.targets, target) != null) return .target_illegal;
     return null;
 }

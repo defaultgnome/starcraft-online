@@ -199,6 +199,22 @@ test "R-134 Lightning Dash: against a different Enemy Unit only" {
     try expectEqual(.target_illegal, (try s.command(0, none)).rejected);
 }
 
+test "Lightning Dash: no window when no other Enemy Unit is in a Charge's reach" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const artanis = try put(&s, 0, .artanis, &.{}, &.{at(1000, 1000)});
+    const first = try put(&s, 1, .marine, &.{}, &.{at(1500, 1000)});
+    // Speed 7, a 6 and 1" of Engagement Range fall short of it.
+    _ = try put(&s, 1, .marine, &.{}, &.{at(1374 + 1400 + 2 * 63 + 1, 1000)});
+    try deal(&s, 0, &.{templar_caste});
+    try turn(&s, .assault, 0);
+    try s.forceDice(&.{6});
+    _ = (try s.command(0, try chargeAt(&s, artanis, first))).accepted;
+    try s.forceDice(&.{ 1, 1, 1, 1, 1, 1 });
+    _ = (try s.command(0, .{ .charge_move = .{ .to = at(1500 - 126, 1000) } })).accepted;
+    try expect(s.state.public.decisionTop().? != .reaction_window);
+}
+
 /// A 32 mm Base.
 const radius = 63;
 const overcharged_nexus: engine.CardState = .{ .card = .{ .tactical = .overcharged_nexus } };
@@ -542,6 +558,19 @@ test "Warp Conduit: only a Ground Unit of the player's own in Reserves, and it m
     }
     _ = (try s.command(0, .{ .ability_input = .{ .decline = true } })).accepted;
     try expect(!s.state.public.findUnit(zealots).?.onBattlefield());
+}
+
+test "Warp Conduit: a Leading Model off the battlefield is refused, and may be answered again" {
+    engine.tokens.test_radius = token_radius;
+    defer engine.tokens.test_radius = null;
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const zealots = try conduitAtRoundEnd(&s);
+    const off_board = try conduitAnswer(&s, zealots, at(-500, 1500));
+    try expect((try s.command(0, off_board)) == .rejected);
+    try expect(s.state.public.decisionTop().? == .ability_input);
+    const touching = at(2000 + token_radius + radius, 1500);
+    _ = (try s.command(0, try conduitAnswer(&s, zealots, touching))).accepted;
 }
 
 test "Charge: not offered once the Unit has taken its Action, so the Activation ends" {
