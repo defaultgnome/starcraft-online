@@ -40,7 +40,8 @@ pub fn update(app: *App, ex: *Exchange) anyerror!void {
     const cost = rules.minerals;
     const list = try lists.update(store, ex.arena, user_id, id, input, ex.now_s, cost) orelse
         return ex.fail(.not_found, not_found_message, null);
-    channel.listChanged(app, ex.arena, user_id, id, lists.summary(list));
+    const print = try lists.fingerprint(ex.arena, list);
+    channel.listChanged(app, ex.arena, user_id, id, lists.summary(list), print);
     try ex.ok(list);
 }
 
@@ -50,7 +51,7 @@ pub fn delete(app: *App, ex: *Exchange) anyerror!void {
     if (!try lists.delete(&app.store, user_id, id)) {
         return ex.fail(.not_found, not_found_message, null);
     }
-    channel.listChanged(app, ex.arena, user_id, id, null);
+    channel.listChanged(app, ex.arena, user_id, id, null, 0);
     ex.noContent();
 }
 

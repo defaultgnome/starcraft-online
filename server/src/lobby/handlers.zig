@@ -22,6 +22,7 @@ const minerals_message = std.fmt.comptimePrint(
     .{Lobby.minerals_limit_max},
 );
 const list_mismatch_message = "A chosen list does not fit this table's scale or Minerals limit.";
+const list_changed_message = "A chosen list was edited while the game started. Confirm again.";
 const clock_message = std.fmt.comptimePrint(
     "Set a clock from 1 to {d} minutes, or none.",
     .{Lobby.clock_minutes_max},
@@ -86,15 +87,23 @@ pub fn seat(app: *App, ex: *Exchange) anyerror!void {
     const table_id = try ex.paramId("id");
     const request = try ex.body(api.SeatUpdate);
     var summary: ?api.ListSummary = null;
+    var print: u64 = 0;
     if (request.list_id) |list_id| {
         const found = lists.findOwned(&app.store, ex.arena, user_id, list_id, rules.minerals);
         const list = try found orelse
             return ex.fail(.not_found, "That list no longer exists.", "list_id");
         summary = lists.summary(list);
+        print = try lists.fingerprint(ex.arena, list);
     }
     const lobby = &app.lobby;
-    const change = lobby.setSeat(ex.arena, table_id, user_id, summary, request.ready) catch |err|
-        return refuse(ex, err);
+    const change = lobby.setSeat(
+        ex.arena,
+        table_id,
+        user_id,
+        summary,
+        print,
+        request.ready,
+    ) catch |err| return refuse(ex, err);
     try answer(app, ex, change);
 }
 
@@ -127,8 +136,9 @@ fn createGame(app: *App, ex: *Exchange, starting: Lobby.Starting) !api.GameId {
         );
         const list = found orelse
             return ex.fail(.conflict, "A chosen list was deleted. Choose another one.", null);
-        if (!Lobby.fits(starting.settings, list.scale, list.minerals)) {
-            return ex.fail(.conflict, list_mismatch_message, null);
+        // Any edit since the table froze: the opponent agreed to the list they saw.
+        if (try lists.fingerprint(ex.arena, list) != seated.fingerprint) {
+            return ex.fail(.conflict, list_changed_message, null);
         }
         player.* = .{ .user_id = seated.user_id, .list = list };
     }

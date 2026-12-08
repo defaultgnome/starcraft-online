@@ -47,8 +47,10 @@ pub fn listChanged(
     user_id: api.UserId,
     list_id: api.ListId,
     summary: ?api.ListSummary,
+    fingerprint: u64,
 ) void {
-    const changed = app.lobby.listChanged(arena, user_id, list_id, summary) catch |err| {
+    const lobby = &app.lobby;
+    const changed = lobby.listChanged(arena, user_id, list_id, summary, fingerprint) catch |err| {
         log.warn("list {d} not updated at its table: {t}", .{ list_id, err });
         return;
     };

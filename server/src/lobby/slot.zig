@@ -162,9 +162,12 @@ pub const List = struct {
     faction: api.Faction,
     scale: api.EngagementScale,
     minerals: u32,
+    /// Of the list's content when it was chosen or last changed; see `lists.fingerprint`.
+    fingerprint: u64,
 
-    pub fn init(summary: api.ListSummary) !List {
+    pub fn init(summary: api.ListSummary, fingerprint: u64) !List {
         return .{
+            .fingerprint = fingerprint,
             .id = summary.id,
             .name = try .init(summary.name),
             .faction = summary.faction,
