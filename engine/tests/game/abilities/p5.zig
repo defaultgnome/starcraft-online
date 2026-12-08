@@ -476,8 +476,8 @@ test "Warp Conduit: refused while the data gives the indicator no size" {
 }
 
 test "Warp Conduit: the indicator more than 10 inches from every Enemy Model" {
-    engine.tokens.test_radius = token_radius;
-    defer engine.tokens.test_radius = null;
+    engine.abilities.sizeTokensForTest(token_radius);
+    defer engine.abilities.sizeTokensForTest(null);
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const stalker = try put(&s, 0, .stalker, &.{}, &.{at(1000, 1000)});
@@ -527,8 +527,8 @@ fn conduitAnswer(s: *GameScenario, unit: engine.UnitId, to: Point) !engine.Comma
 }
 
 test "FAQ Warp Conduit: at the End of the Round a Ground Unit Deploys touching the indicator" {
-    engine.tokens.test_radius = token_radius;
-    defer engine.tokens.test_radius = null;
+    engine.abilities.sizeTokensForTest(token_radius);
+    defer engine.abilities.sizeTokensForTest(null);
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const zealots = try conduitAtRoundEnd(&s);
@@ -545,8 +545,8 @@ test "FAQ Warp Conduit: at the End of the Round a Ground Unit Deploys touching t
 }
 
 test "Warp Conduit: only a Ground Unit of the player's own in Reserves, and it may be declined" {
-    engine.tokens.test_radius = token_radius;
-    defer engine.tokens.test_radius = null;
+    engine.abilities.sizeTokensForTest(token_radius);
+    defer engine.abilities.sizeTokensForTest(null);
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const zealots = try conduitAtRoundEnd(&s);
@@ -561,8 +561,8 @@ test "Warp Conduit: only a Ground Unit of the player's own in Reserves, and it m
 }
 
 test "Warp Conduit: a Leading Model off the battlefield is refused, and may be answered again" {
-    engine.tokens.test_radius = token_radius;
-    defer engine.tokens.test_radius = null;
+    engine.abilities.sizeTokensForTest(token_radius);
+    defer engine.abilities.sizeTokensForTest(null);
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const zealots = try conduitAtRoundEnd(&s);

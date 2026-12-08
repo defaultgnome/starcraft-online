@@ -22,7 +22,7 @@ export function UnitsView(props: { groups: SideModel["groups"] }) {
   );
 }
 
-function UnitRow(props: { unit: UnitModel }) {
+export function UnitRow(props: { unit: UnitModel }) {
   return (
     <div
       class={[

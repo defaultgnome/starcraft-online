@@ -243,6 +243,7 @@ pub fn leaderPath(
 ) Exec.Error!Route {
     const obstacles = &staged.obstacles;
     const start = staged.start();
+    // R-040: only the end must stand clear of walls; the way there may cross low ones.
     if (!movement_rules.modelEndpointLegal(obstacles, rule, command.to)) {
         const in_zone = rule == .deploy and
             movement_rules.moveEndpointLegal(obstacles, command.to);
@@ -257,6 +258,8 @@ pub fn leaderPath(
         const parts: []const []const Point = &.{ &.{start}, waypoints, &.{command.to} };
         return .{ .path = try std.mem.concat(exec.arena, Point, parts) };
     }
+    // R-080: with no waypoints, the shortest path from `start` is used (a Deploy's start is the
+    // point the command names, touching the Entry Edge).
     const found = geometry.paths.shortestPath(
         exec.arena,
         obstacles,

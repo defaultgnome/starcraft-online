@@ -123,6 +123,7 @@ pub fn checkPath(
 pub fn endpointFits(obstacles: *const Obstacles, end: Point) bool {
     const board = obstacles.board;
     const mover = obstacles.mover;
+    // R-029: no Gap Clearance here; stopping needs room for the Base only.
     if (!insideBy(board, end, mover.radius)) return false;
     const base: Circle = .{ .centre = end, .radius = mover.radius };
     for (board.bodies) |body| {
@@ -253,6 +254,7 @@ fn clearOfTerrain(board: *const Board, base: Circle, stand: elevation.Standing) 
     const terrain = board.battlefield.terrain;
     for (terrain, 0..) |piece, index| {
         const id: TerrainId = @intCast(index);
+        // R-032: a Flying Model, like any other, may end over grass and no other terrain.
         if (piece.kind == .grass or !board.isPresent(id)) continue;
         if (!polygon.circleOverlaps(piece.footprint, base)) continue;
         if (elevation.supports(board, stand, id)) continue;

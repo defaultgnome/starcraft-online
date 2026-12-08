@@ -401,3 +401,8 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
 - R-170: May Bound by the Khala name a Unit of the player's still in Reserves? → Yes, in the
   Movement Phase, when it is eligible to Activate (it can be afforded), under Open and Closed
   Lists alike; under Closed Lists it is shown when named (ADR-0012). (since v2026_12)
+
+## Numbers not in use
+
+R-090 to R-094, R-141, R-150 to R-152, R-154, R-155, R-157, R-158, R-166 and R-167 are not in use;
+the numbers are not reused.

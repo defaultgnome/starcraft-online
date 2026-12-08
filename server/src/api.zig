@@ -199,6 +199,39 @@ pub const HistoryEntry = struct {
     opponent: HistorySide,
 };
 pub const HistoryPage = struct { entries: []const HistoryEntry, next_before: ?GameId };
+/// `GET /api/games/:id/export.json`, finished games only. There is no seed: it never leaves the
+/// server. The stored JSON texts are passed on as they are, so a game
+/// written under older content still exports.
+pub const GameExport = struct {
+    game_id: GameId,
+    status: GameStatus,
+    rules_version: []const u8,
+    ranked: bool,
+    created_at_s: u32,
+    ended_at_s: ?u32,
+    settings_json: []const u8,
+    /// In seat order.
+    players: []const GameExportPlayer,
+    /// In `seq` order; empty while no room has logged any.
+    commands: []const GameExportCommand,
+};
+pub const GameExportPlayer = struct {
+    user_id: UserId,
+    faction: []const u8,
+    /// The list as it was when the game started.
+    list_json: []const u8,
+    vp: u32,
+    /// Null until the game is finished.
+    result: ?GameResult,
+};
+pub const GameExportCommand = struct {
+    seq: u32,
+    /// Null for the server's own entries (clock, timers).
+    user_id: ?UserId,
+    ts_s: u32,
+    command_json: []const u8,
+    events_json: []const u8,
+};
 pub const LeaderboardEntry = struct { rank: u32, user: PublicUser, record: Record };
 
 // ---- tables (lobby) ----

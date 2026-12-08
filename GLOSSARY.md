@@ -127,7 +127,7 @@ _Avoid_: shots, attacks count
 
 **Surge**:
 A Weapon's Surge Dice (D3 or D6) moving successful hits straight to the Damage Pool against
-Units with the Surge Combat Tag. Zig: `surge_tag`, `surge_dice`.
+Units with the Surge Combat Tag. Zig: `surge_tags`, `surge_dice`.
 _Avoid_: crit, bonus hits
 
 **Batch**:

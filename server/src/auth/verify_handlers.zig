@@ -26,7 +26,7 @@ pub fn sendVerification(
     email: []const u8,
 ) !void {
     const link = try email_out.issueLink(app, ex.arena, .verify, user_id, email, ex.now_s);
-    email_out.sendEmail(email, "Verify your email", link);
+    email_out.sendEmail(app, email, "Verify your email", link);
 }
 
 fn redeemVerification(app: *App, arena: Allocator, token: []const u8, now_s: u32) !?api.UserId {

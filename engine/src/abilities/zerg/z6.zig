@@ -38,9 +38,9 @@ pub const timing_push: Ability = .{
     .resolve = resolveNothing,
     .arrive = pushArrive,
 };
-pub const ventral_sacs: Ability = .{
+pub const ventral_sacs_written: Ability = .{
     .kind = .active,
-    .open_aim = tokens.dataRadius(.faction_indicator) != null,
+    .open_aim = true,
     .gate = sacsGate,
     .check = sacsCheck,
     .resolve = sacsResolve,
@@ -49,6 +49,7 @@ pub const ventral_sacs: Ability = .{
     .on = sacsAsk,
     .resume_input = sacsDeploy,
 };
+pub const ventral_sacs = Ability.sizedBy(&.{.faction_indicator}, ventral_sacs_written);
 
 /// FAQ: also from a Unit whose Base serves as an Entry Edge. The engine asks that Unit's own
 /// abilities whether it serves too, so another burrower must not pass for one. (The Omega

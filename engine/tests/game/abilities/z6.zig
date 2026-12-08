@@ -220,8 +220,8 @@ fn answer(s: *GameScenario, input: engine.Command.AbilityInput) !engine.StepResu
 }
 
 test "Ventral Sacs: a Ground Unit deploys at the Faction Indicator at the End of the Round" {
-    engine.tokens.test_radius = token_radius;
-    defer engine.tokens.test_radius = null;
+    engine.abilities.sizeTokensForTest(token_radius);
+    defer engine.abilities.sizeTokensForTest(null);
     var s = GameScenario.init(table);
     defer s.deinit();
     const roach = try s.unit(0, .roach, 1, &.{});
@@ -245,8 +245,8 @@ test "Ventral Sacs: a Ground Unit deploys at the Faction Indicator at the End of
 }
 
 test "Ventral Sacs refuses an answer with a point far off the battlefield" {
-    engine.tokens.test_radius = token_radius;
-    defer engine.tokens.test_radius = null;
+    engine.abilities.sizeTokensForTest(token_radius);
+    defer engine.abilities.sizeTokensForTest(null);
     var s = GameScenario.init(table);
     defer s.deinit();
     const roach = try s.unit(0, .roach, 2, &.{});
@@ -271,8 +271,8 @@ test "Ventral Sacs refuses an answer with a point far off the battlefield" {
 }
 
 test "Ventral Sacs: declining wastes the Faction Indicator" {
-    engine.tokens.test_radius = token_radius;
-    defer engine.tokens.test_radius = null;
+    engine.abilities.sizeTokensForTest(token_radius);
+    defer engine.abilities.sizeTokensForTest(null);
     var s = GameScenario.init(table);
     defer s.deinit();
     const roach = try s.unit(0, .roach, 1, &.{});
@@ -283,8 +283,8 @@ test "Ventral Sacs: declining wastes the Faction Indicator" {
 }
 
 test "Ventral Sacs sets its indicator more than 10 inches from every Enemy Model" {
-    engine.tokens.test_radius = token_radius;
-    defer engine.tokens.test_radius = null;
+    engine.abilities.sizeTokensForTest(token_radius);
+    defer engine.abilities.sizeTokensForTest(null);
     var s = GameScenario.init(table);
     defer s.deinit();
     try begin(&s);

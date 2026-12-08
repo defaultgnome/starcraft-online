@@ -7,7 +7,7 @@ const Store = @import("Store.zig");
 const sessions = @import("sessions.zig");
 const Allocator = std.mem.Allocator;
 
-const deleted_username = "Deleted account";
+pub const deleted_username = "Deleted account";
 
 pub const NewUser = struct {
     username: []const u8,
