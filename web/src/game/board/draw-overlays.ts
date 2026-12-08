@@ -2,7 +2,7 @@
 import type { Model, Point, Shading, Unit } from "../../gen/engine";
 import { toScreen, type Viewport } from "../../maps/page/viewport";
 import type { BoardPalette } from "./board-palette";
-import type { MovePreview, RulerReading, Sight } from "./board-state";
+import type { Arrival, MovePreview, RulerReading, Sight } from "./board-state";
 import { circlePath, label, linePath, radiusPx } from "./draw-shapes";
 import { inchLabel } from "./ruler";
 import { shadingCanvas } from "./shading-mask";
@@ -10,6 +10,7 @@ import { shadingCanvas } from "./shading-mask";
 const shading_alpha = 0.35;
 const dash_px = [6, 4];
 const tick_px = 5;
+const edge_px = 6;
 
 export function drawShading(
   ctx: CanvasRenderingContext2D,
@@ -44,15 +45,37 @@ export function drawPreview(
   ctx.stroke();
   ctx.setLineDash([]);
   const leader = unit.models[move.leader];
-  if (leader !== undefined) ghost(ctx, camera, move.to, leader, colour);
+  if (leader !== undefined) ghost(ctx, camera, move.to, leader.base.circle.radius, colour);
   for (const spot of followers) {
     const model = unit.models[spot.model];
-    if (spot.at !== null && model !== undefined) ghost(ctx, camera, spot.at, model, colour);
+    if (spot.at === null || model === undefined) continue;
+    ghost(ctx, camera, spot.at, model.base.circle.radius, colour);
   }
   for (const index of lost) {
     const model = unit.models[index];
     if (model !== undefined) cross(ctx, camera, model, palette.bad);
   }
+}
+
+export function drawArrival(
+  ctx: CanvasRenderingContext2D,
+  camera: Viewport,
+  palette: BoardPalette,
+  { edges, ghost: spot }: Arrival,
+): void {
+  ctx.strokeStyle = palette.ok;
+  ctx.lineWidth = edge_px;
+  for (const { a, b } of edges) {
+    linePath(ctx, camera, [a, b]);
+    ctx.stroke();
+  }
+  if (spot === null) return;
+  ctx.lineWidth = 2;
+  ctx.setLineDash(dash_px);
+  linePath(ctx, camera, [spot.from, spot.at]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ghost(ctx, camera, spot.at, spot.radius, palette.ok);
 }
 
 export function drawSight(
@@ -136,10 +159,10 @@ function ghost(
   ctx: CanvasRenderingContext2D,
   camera: Viewport,
   at: Point,
-  model: Model,
+  radius: number,
   colour: string,
 ): void {
-  circlePath(ctx, camera, at, radiusPx(camera, model.base.circle.radius));
+  circlePath(ctx, camera, at, radiusPx(camera, radius));
   ctx.globalAlpha = 0.35;
   ctx.fillStyle = colour;
   ctx.fill();

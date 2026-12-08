@@ -72,3 +72,20 @@ describe("commandOf an Action", () => {
     expect(commandOf(hold, choice("colour"))).toBeNull();
   });
 });
+
+describe("commandOf a Deploy", () => {
+  const to = { x: 900, y: 337 };
+  const from = { x: 900, y: -63 };
+  const deploy = { kind: "deploy", unit: 1, leader: 0, from, to } as const;
+
+  it("comes in over an Entry Edge, leaving the Followers to the engine", () => {
+    const body = { unit: 1, to, waypoints: [], leader: 0, from, followers: [] };
+    expect(commandOf(deploy, activation())).toEqual({
+      deploy: { ...body, via: { entry_edge: {} } },
+    });
+  });
+
+  it("sends nothing with nowhere to come in from", () => {
+    expect(commandOf({ ...deploy, from: null }, activation())).toBeNull();
+  });
+});

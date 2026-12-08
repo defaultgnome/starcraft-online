@@ -14,14 +14,34 @@ const units = [
   unitAt(3, [[100, 100]], { owner: 1 }),
   unitAt(7, [[200, 200]]),
 ];
-const viewOf = (decision: Decision) =>
-  ({ decisions: [decision], units, map: { width: 4000, height: 3000 } }) as unknown as GameView;
+const viewOf = (decision: Decision, extra: Unit[] = [], colour: "red" | null = "red") =>
+  ({
+    decisions: [decision],
+    units: [...units, ...extra],
+    map: { width: 4000, height: 3000 },
+    deployment: "acropolis",
+    players: [{ colour }, { colour: "blue" }],
+  }) as unknown as GameView;
+const content = {
+  units: [{ id: "marine", name: "Marine", base_diameter_mm: 32 }],
+  deployment_cards: [
+    {
+      id: "acropolis",
+      entry_edges: [{ colour: "red", side: "top", from_inches: 6, to_inches: 18 }],
+    },
+  ],
+} as unknown as ContentData;
+const reserve = unitAt(4, [], { deployed: false, profile: "marine" });
 
 interface Setup {
   legal?: Partial<Record<number, ActionKind[]>>;
   lost?: number[];
   problem?: MovePreview["check"]["problem"];
   seat?: number;
+  /** Units added to the four on the board. */
+  extra?: Unit[];
+  /** The player's Colour: red has the top edge. */
+  colour?: "red" | null;
   /** The Leading Model has no legal end within reach. */
   trapped?: boolean;
 }
@@ -36,11 +56,13 @@ function setup(options: Setup = {}) {
   const made = createRoot((dispose) => {
     const [selected, setSelected] = createSignal<number | null>(null, { ownedWrite: true });
     const [draft, setDraft] = createSignal<Move | null>(null, { ownedWrite: true });
-    const [view, setView] = createSignal(viewOf(activation()));
+    const [view, setView] = createSignal(viewOf(activation(), options.extra, options.colour));
     const board = {
       selected,
       select: vi.fn((unit: number | null) => void setSelected(unit)),
+      observer: () => null,
       setReach: vi.fn(),
+      setArrival: vi.fn(),
       setDraft: vi.fn((move: Move | null) => void setDraft(move)),
       preview: () => {
         const move = draft();
@@ -53,7 +75,7 @@ function setup(options: Setup = {}) {
       view,
       seat: () => options.seat ?? 0,
       engine: () => engine,
-      content: () => ({ units: [] }) as unknown as ContentData,
+      content: () => content,
       open: () => true,
       send: (command) => sent.push(command),
       board: board as unknown as BoardModel,
@@ -232,6 +254,45 @@ describe("activation", () => {
       expect(play.action()).toBeNull();
       expect(play.draggable(units[0] as Unit)).toBe(false);
     }
+    dispose();
+  });
+});
+
+describe("Deploy", () => {
+  const options = { extra: [reserve], legal: { 4: ["deploy"] as ActionKind[] } };
+  const edge = { a: { x: 600, y: 0 }, b: { x: 1800, y: 0 } };
+  const from = { x: 900, y: -63 };
+  const to = { x: 900, y: 337 };
+
+  it("is reached by Q/R, shows the Entry Edge, and is staged by a tap", () => {
+    const { play, board, sent, act, dispose } = setup(options);
+    act(() => play.cycle(1));
+    expect(board.selected()).toBe(4);
+    expect(play.action()).toBe("deploy");
+    expect(board.setArrival).toHaveBeenLastCalledWith({ edges: [edge], ghost: null });
+    act(() => play.tap(null, to));
+    expect(play.staged()).toEqual({ kind: "deploy", unit: 4, leader: 0, from, to });
+    const ghost = { at: to, from, radius: 63 };
+    expect(board.setArrival).toHaveBeenLastCalledWith({ edges: [edge], ghost });
+    expect(play.preview().lines).toEqual(["The engine checks the Deploy on Confirm."]);
+    act(play.confirm);
+    expect(sent).toMatchObject([{ deploy: { unit: 4, from, to } }]);
+    act(play.cancel);
+    expect(board.setArrival).toHaveBeenLastCalledWith(null);
+    dispose();
+  });
+
+  it("cannot be Confirmed without an Entry Edge of one's own", () => {
+    const { play, sent, act, dispose } = setup({ ...options, colour: null });
+    act(() => play.select(4));
+    act(() => play.tap(null, to));
+    expect(play.preview()).toEqual({
+      lines: ["You have no Entry Edge to Deploy from."],
+      ready: false,
+      lost: [],
+    });
+    act(play.confirm);
+    expect(sent).toEqual([]);
     dispose();
   });
 });

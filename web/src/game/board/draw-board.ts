@@ -2,7 +2,7 @@
 import type { Viewport } from "../../maps/page/viewport";
 import type { BoardPalette } from "./board-palette";
 import type { BoardScene } from "./board-state";
-import { drawPreview, drawRuler, drawShading, drawSight } from "./draw-overlays";
+import { drawArrival, drawPreview, drawRuler, drawShading, drawSight } from "./draw-overlays";
 import { drawField, drawMarkers, drawTerrain } from "./draw-terrain";
 import { drawUnits } from "./draw-units";
 
@@ -20,6 +20,7 @@ export function drawBoard(
   drawMarkers(ctx, camera, palette, scene.view);
   if (scene.shading.kind === "ok") drawShading(ctx, camera, palette, scene.shading.value);
   drawUnits(ctx, camera, palette, scene);
+  if (scene.arrival !== null) drawArrival(ctx, camera, palette, scene.arrival);
   if (scene.preview.kind === "ok") {
     const preview = scene.preview.value;
     const unit = scene.view.units.find((other) => other.id === preview.move.unit);

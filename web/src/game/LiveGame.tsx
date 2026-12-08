@@ -121,6 +121,8 @@ function LiveScreen(props: LiveScreenProps) {
       players={players()}
       you={props.info.seat}
       board={<Board board={board} />}
+      selected={board.selected()}
+      onUnit={play.select}
       controls={
         <PlayControls
           play={play}

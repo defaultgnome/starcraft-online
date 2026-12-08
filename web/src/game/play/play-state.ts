@@ -42,10 +42,7 @@ export function createPlay(options: PlayOptions) {
   const yours = () => isYours(decision(), options.seat());
   const { staged, setStaged, warning, setWarning, stage, leave } = createStaging(yours);
   const activation = createActivation({
-    view: options.view,
-    seat: options.seat,
-    engine: options.engine,
-    board: options.board,
+    ...options,
     asked: () => {
       const top = decision();
       return top !== null && asksAction(top) && yours();
@@ -60,21 +57,8 @@ export function createPlay(options: PlayOptions) {
   });
   const preview = (): Preview => previewOf(staged(), activation, sender.command() !== null);
   const confirmable = () => preview().ready && !sender.pending() && options.open();
-  const restage = (top: Decision | null) => {
-    setWarning(null);
-    activation.drop();
-    const own = top !== null && isYours(top, options.seat());
-    setStaged(own ? defaultStaged(top) : null);
-  };
-  // A memo, because a `room` message publishes the same view again: that must change nothing here.
-  const shown = createMemo(() => options.view());
-  createEffect(
-    () => shown(),
-    (view) => {
-      sender.land();
-      restage(topDecision(view));
-    },
-  );
+  const parts = { activation, sender, setStaged, setWarning };
+  const restage = createRestaging(options, parts);
   const confirmation = createConfirmation(options, { preview, confirmable, sender, setWarning });
 
   return {
@@ -89,6 +73,10 @@ export function createPlay(options: PlayOptions) {
     actions: activation.actions,
     chooseAction: activation.chooseAction,
     cycle: activation.cycle,
+    /** A Unit picked off the board, as from a side panel. */
+    select(unit: number) {
+      if (unit !== options.board.selected()) activation.select(unit);
+    },
     draggable: activation.draggable,
     drag: activation.drag,
     warning,
@@ -124,6 +112,34 @@ function createStaging(yours: () => boolean) {
     if (picked !== null && "unit" in picked) stage(null);
   };
   return { staged, setStaged, warning, setWarning, stage, leave };
+}
+
+interface Restaging {
+  activation: Activation;
+  sender: ReturnType<typeof createSender>;
+  setStaged: (staged: Staged | null) => void;
+  setWarning: (warning: Warning | null) => void;
+}
+
+/** Back to the decision's default, as on Cancel and on every new view. */
+function createRestaging(options: PlayOptions, parts: Restaging) {
+  const { activation, sender, setStaged, setWarning } = parts;
+  const restage = (top: Decision | null) => {
+    setWarning(null);
+    activation.drop();
+    const own = top !== null && isYours(top, options.seat());
+    setStaged(own ? defaultStaged(top) : null);
+  };
+  // A memo, because a `room` message publishes the same view again: that must change nothing here.
+  const shown = createMemo(() => options.view());
+  createEffect(
+    () => shown(),
+    (view) => {
+      sender.land();
+      restage(topDecision(view));
+    },
+  );
+  return restage;
 }
 
 interface Confirmation {
@@ -167,7 +183,8 @@ function previewOf(staged: Staged | null, activation: Activation, sendable: bool
 /** A tap aims line of sight, says where a path ends, or selects. */
 function tapOn(board: BoardModel, activation: Activation, unit: number | null, world: Point) {
   const selected = board.selected();
-  const aiming = tools().line_of_sight && selected !== null && unit !== selected;
+  // A Unit in Reserves sees nothing, so it aims at nothing.
+  const aiming = tools().line_of_sight && board.observer() !== null && unit !== selected;
   if (aiming && unit !== null) return board.setSightTarget(unit);
   if (unit === null && activation.tapEnd(world)) return;
   if (unit === null || unit !== selected) activation.select(unit);

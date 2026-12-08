@@ -10,7 +10,9 @@ export type Staged =
   | { kind: "choose"; option: number }
   | { kind: "draft_pick"; option: number }
   | { kind: "hold"; unit: number }
-  | { kind: PathKind; unit: number; leader: number; to: Point };
+  | { kind: PathKind; unit: number; leader: number; to: Point }
+  // `from` is null where the player has no Entry Edge to come over.
+  | { kind: "deploy"; unit: number; leader: number; from: Point | null; to: Point };
 
 /** The Command for a Staged Action under the decision on top; null when it does not answer it. */
 export function commandOf(staged: Staged, decision: Decision): Command | null {
@@ -30,6 +32,9 @@ export function commandOf(staged: Staged, decision: Decision): Command | null {
     case "run":
     case "disengage":
       return mayAct(decision, staged.unit) ? pathOf(staged.kind, staged) : null;
+    case "deploy":
+      if (staged.from === null || !mayAct(decision, staged.unit)) return null;
+      return pathOf(staged.kind, staged);
   }
 }
 
@@ -47,16 +52,20 @@ function mayAct(decision: Decision, unit: number): boolean {
 }
 
 // No waypoints or followers: the engine takes the shortest way and places the rest (R-001).
-function pathOf(kind: PathKind, path: { unit: number; leader: number; to: Point }): Command {
+function pathOf(
+  kind: PathKind | "deploy",
+  path: { unit: number; leader: number; to: Point; from?: Point | null },
+): Command {
   const body = {
     unit: path.unit,
     to: path.to,
     waypoints: [],
     leader: path.leader,
-    from: null,
+    from: path.from ?? null,
     followers: [],
     via: { entry_edge: {} },
   };
+  if (kind === "deploy") return { deploy: body };
   if (kind === "move") return { move: body };
   return kind === "run" ? { run: body } : { disengage: body };
 }
