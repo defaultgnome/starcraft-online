@@ -15,6 +15,7 @@ const Board = board_types.Board;
 const Viewpoint = board_types.Viewpoint;
 const TerrainMask = board_types.TerrainMask;
 const Point = shapes.Point;
+const Segment = shapes.Segment;
 
 /// A base's centre and its edge samples.
 const point_count_max = limits.sample_count_max + 1;
@@ -24,7 +25,7 @@ pub fn visible(board: *const Board, a: Viewpoint, b: Viewpoint) bool {
     if (inDeadZone(board, a, b)) return false;
     const blockers = coverBlockers(board, a, b);
     if (blockers == 0) return true;
-    return anyLineClear(board, blockers, a.circle, b.circle);
+    return clearLine(board, blockers, a.circle, b.circle) != null;
 }
 
 /// The present pieces whose cover applies between the two: a line through one of them is blocked.
@@ -109,13 +110,15 @@ fn covers(piece_size: u8, model: elevation.EffectiveSize) bool {
     };
 }
 
+/// A sight line between the bases that misses every piece in `blockers`; null when none does.
+///
 /// Centre to centre first, then every pair of points (ADR-0009).
-fn anyLineClear(
+pub fn clearLine(
     board: *const Board,
     blockers: TerrainMask,
     a: shapes.Circle,
     b: shapes.Circle,
-) bool {
+) ?Segment {
     assert(blockers != 0);
     assert(board.battlefield.terrain.len <= limits.terrain_count_max);
     var boxes: [limits.terrain_count_max]shapes.Box = undefined;
@@ -128,10 +131,11 @@ fn anyLineClear(
     const points_b = viewPoints(b, &buffer_b);
     for (points_a) |from| {
         for (points_b) |to| {
-            if (lineClear(board, blockers, &boxes, .{ .a = from, .b = to })) return true;
+            const line: Segment = .{ .a = from, .b = to };
+            if (lineClear(board, blockers, &boxes, line)) return line;
         }
     }
-    return false;
+    return null;
 }
 
 fn viewPoints(circle: shapes.Circle, out: *[point_count_max]Point) []const Point {
@@ -144,7 +148,7 @@ fn lineClear(
     board: *const Board,
     blockers: TerrainMask,
     boxes: *const [limits.terrain_count_max]shapes.Box,
-    line: shapes.Segment,
+    line: Segment,
 ) bool {
     const low: Point = .{ .x = @min(line.a.x, line.b.x), .y = @min(line.a.y, line.b.y) };
     const high: Point = .{ .x = @max(line.a.x, line.b.x), .y = @max(line.a.y, line.b.y) };

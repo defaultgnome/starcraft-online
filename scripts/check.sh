@@ -100,5 +100,6 @@ step "zig build";          zig build
 step "zig build test";     zig build test
 step "generated files current"; generated_current
 step "web format + colours"; web_checks
+# vite build bundles zig-out/bin/engine.wasm from the zig build above
 step "web build";          (cd web && pnpm build)
 printf '\ncheck: ok\n'
