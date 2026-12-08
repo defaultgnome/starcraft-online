@@ -30,6 +30,8 @@ pub fn answerAt(
     question: *Question,
 ) void {
     std.debug.assert(reader.answer_depth < answer_depth_max);
+    // Copying the Reader is deliberate: the Board scratch sits behind a pointer, so the
+    // copy shares it and only `answer_depth` differs.
     var deeper = reader.*;
     deeper.answer_depth += 1;
     answer(&deeper, holder, question);
@@ -307,6 +309,54 @@ test "an answer runs one deep, and an answer inside an answer two" {
     askWith(depthAbility, &reader, 1, &nested);
     try std.testing.expectEqual(2, nested.armour.buff);
     try std.testing.expectEqual(0, reader.answer_depth);
+}
+
+/// Every kind of question about two Units of one card, as the engine's own code would ask it.
+fn expectEveryQuestionAnswers(reader: *const Reader, name: []const u8) !void {
+    const questions: [23]Question = .{
+        .{ .speed = .{} },
+        .{ .armour = .{} },
+        .{ .evade = .{} },
+        .{ .hit_points = .{} },
+        .{ .weapon = .{ .attacker = 1, .target = 2, .name = name } },
+        .{ .evade_granted = .{ .defender = 2, .attacker = 1 } },
+        .{ .may_target = .{ .attacker = 1, .target = 2, .weapon_name = name } },
+        .{ .range_origin = .{ .attacker = 1, .weapon_name = name } },
+        .{ .target_keywords = .{ .defender = 2, .attacker = 1 } },
+        .{ .evade_roll = .{ .defender = 2, .attacker = 1 } },
+        .{ .ability_cost = .{ .unit = 1, .ability = @fromBackingInt(@intCast(0)), .cost = 1 } },
+        .{ .objective_supply = .{ .unit = 1 } },
+        .{ .disengage_supply = .{ .unit = 1 } },
+        .{ .disengage_penalty = .{ .unit = 1 } },
+        .{ .charge_roll = .{ .unit = 1 } },
+        .{ .impact = .{ .attacker = 1, .target = 2 } },
+        .{ .movement_rules = .{ .unit = 1 } },
+        .{ .coherency = .{ .unit = 1 } },
+        .{ .usable_in_reserves = .{ .unit = 1, .ability = @fromBackingInt(@intCast(0)) } },
+        .{ .targeting_grant = .{ .attacker = 1, .target = 2, .weapon_name = name } },
+        .{ .detection = .{ .unit = 1 } },
+        .{ .token_speed = .{ .unit = 1, .tally = .{} } },
+        .{ .range_origin = .{ .attacker = 2, .weapon_name = name } },
+    };
+    // The assert in `answerAt` panics past `answer_depth_max`, which fails the test.
+    for (questions) |asked| {
+        var question = asked;
+        ask(reader, 1, &question);
+        ask(reader, 2, &question);
+    }
+}
+
+test "no kind of question nests answers past the limit, for any card" {
+    for (content.tables(.current).units) |profile| {
+        var fixture: Fixture = undefined;
+        fixture.init(profile.id);
+        defer fixture.arena.deinit();
+        const reader = fixture.reader();
+        const name = if (profile.weapons.len > 0) profile.weapons[0].name else "";
+        try expectEveryQuestionAnswers(&reader, name);
+        fixture.units[1].owner = 1;
+        try expectEveryQuestionAnswers(&reader, name);
+    }
 }
 
 const Fixture = @import("reader_fixture.zig").Fixture;

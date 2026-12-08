@@ -18,14 +18,12 @@ pub const weapon_keyword_count_max = @typeInfo(effect.WeaponKeyword).@"union".fi
     @typeInfo(data.CombatTag).@"enum".field_names.len;
 /// Soft limit: Spotters of one attack; further ones are not offered.
 pub const spotter_count_max = 32;
-/// Hard limit: once changes for one Batch alone: a BUFF and a DEBUFF of each weapon
-/// Characteristic (all but Speed, Armour, Evade, Size and Hit Points).
+/// Hard limit: once changes for one Batch alone: a BUFF and a DEBUFF of each Characteristic.
+/// Only a weapon's are asked for, but the list is sized on all so it cannot overflow.
 pub const once_change_count_max =
-    (@typeInfo(effect.Effect.Characteristic).@"enum".field_names.len - 5) * 2;
-/// Hard limit: distinct abilities that spend on one question. Content has 18 such sources
-/// (once keywords and changes, `spend` calls and `first_only` Effects); this is twice that,
-/// rounded up to 16.
-pub const spend_count_max = 48;
+    @typeInfo(effect.Effect.Characteristic).@"enum".field_names.len * 2;
+/// Hard limit: spends dedupe by source, so at most one per ability.
+pub const spend_count_max = @typeInfo(data.AbilityId).@"enum".field_names.len;
 
 const log = std.log.scoped(.question);
 
