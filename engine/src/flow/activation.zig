@@ -25,6 +25,7 @@ const notify = @import("../abilities/notify.zig");
 const summon = @import("../abilities/summon.zig");
 const morph = @import("../abilities/morph.zig");
 const kept_command = @import("kept_command.zig");
+const scene = @import("../query/scene.zig");
 const abilities = @import("../abilities.zig");
 const disengagePenalty = @import("../rules/penalty.zig").disengagePenalty;
 const ActionKind = actions.ActionKind;
@@ -927,9 +928,7 @@ fn affordable(view: *const GameView, unit: *const Unit) bool {
 
 /// `unitMayActivate` has no allocator to take: the Board is built on the stack.
 fn engaged(view: *const GameView, unit: ids.UnitId) bool {
-    // Hard limit: a full Board, with room for the list of Bodies to grow.
-    const board_bytes_max = 4 * geometry.limits.board_model_count_max * @sizeOf(geometry.Body);
-    var buffer: [board_bytes_max]u8 align(@alignOf(geometry.Body)) = undefined;
+    var buffer: [scene.board_bytes_max]u8 align(@alignOf(geometry.Body)) = undefined;
     var fixed: std.heap.FixedBufferAllocator = .init(&buffer);
     const reader: Reader = .{ .view = view, .arena = fixed.allocator() };
     return reader.engaged(unit);
