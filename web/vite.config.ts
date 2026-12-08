@@ -9,6 +9,8 @@ const server_origin = `http://localhost:${process.env.SC_PORT ?? 8080}`;
 export default defineConfig({
   plugins: [solid(), tailwind()],
   server: {
+    // `allow` replaces the default, so keep ".". Never allow "..": it would serve dev.db.
+    fs: { allow: [".", "../zig-out/bin"] },
     proxy: {
       "/api": { target: server_origin, xfwd: true },
       "/ws": { target: server_origin, ws: true, xfwd: true },

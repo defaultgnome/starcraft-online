@@ -42,6 +42,11 @@ const engine_typescript = header ++ typescript.generate(&.{
     .{ .name = "Control", .type = engine.query.Control },
     .{ .name = "AvailableSupplyInput", .type = engine.wasm_abi.AvailableSupplyInput },
     .{ .name = "HashViewInput", .type = engine.wasm_abi.HashViewInput },
+    .{ .name = "BattlefieldInput", .type = engine.wasm_abi.BattlefieldInput },
+    .{ .name = "BattlefieldCheck", .type = engine.map_preview.BattlefieldCheck },
+    .{ .name = "LineOfSightInput", .type = engine.wasm_abi.LineOfSightInput },
+    .{ .name = "LineOfSight", .type = engine.map_preview.LineOfSight },
+    .{ .name = "ClearanceObstacles", .type = engine.map_preview.ClearanceObstacles },
 }) ++ engine.wasm_abi.typescript_exports;
 
 const data_declarations = typescript.generate(&.{
