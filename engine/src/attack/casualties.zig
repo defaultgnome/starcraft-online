@@ -19,7 +19,6 @@ const Exec = @import("../exec.zig").Exec;
 const GameView = @import("../game_view.zig").GameView;
 const reader_file = @import("../abilities/reader.zig");
 const Reader = reader_file.Reader;
-const Scratch = @import("../query/Scratch.zig");
 const Rejection = @import("../rejection.zig").Rejection;
 const StatusKind = @import("../effect.zig").StatusKind;
 const Trigger = @import("../trigger.zig").Trigger;
@@ -102,27 +101,6 @@ pub fn handleRemove(
     // The command's slice is the caller's.
     try remove(exec, spec, &plan, models);
     return null;
-}
-
-/// The order a timeout takes (R-065).
-pub fn defaultRemoval(
-    arena: Allocator,
-    asking: *const Reader,
-    spec: CasualtySpec,
-) Allocator.Error![]const ids.ModelIndex {
-    const view = asking.view;
-    if (!view.findUnit(spec.unit).?.onBattlefield()) return &.{};
-    var scratch: Scratch = .{ .arena = arena };
-    const reader: Reader = .{
-        .view = view,
-        .arena = arena,
-        .scratch = &scratch,
-        .lookup = asking.lookup,
-    };
-    const plan = makePlan(&reader, spec);
-    const order = try defaultOrder(arena, &plan);
-    try scratch.check();
-    return order;
 }
 
 /// Destroys Models of one Unit, whatever the cause: they leave, Supply drops, a Destroyed Unit
