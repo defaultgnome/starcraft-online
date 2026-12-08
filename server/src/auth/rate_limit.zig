@@ -1,5 +1,6 @@
-//! The in-memory limiter for sign-in attempts: a fixed window per key (a client address, or a
-//! login name under its own higher cap). A restart forgets it. IPv6 addresses count by /64.
+//! The in-memory limiter for sign-in attempts and game exports: a fixed window per key (a client
+//! address, or a login name). Some kinds have their own higher cap. A restart forgets it. IPv6
+//! addresses count by /64.
 
 const std = @import("std");
 const log = std.log.scoped(.rate_limit);
@@ -10,15 +11,19 @@ const attempts_max = 10;
 /// than an address's, so it stops spread-out guessing without a stranger being able to hold the
 /// owner out past one window.
 const name_attempts_max = 50;
+/// Soft limit, game exports per address per window: each one holds the store lock while it reads
+/// a whole command log.
+const export_attempts_max = 30;
 const window_s = 15 * 60;
 /// Soft limit, keys: a new key beyond it evicts the oldest window.
 const entries_max = 4096;
 
 pub const refusal = "Too many attempts. Try again in a few minutes.";
 
-/// What a key names, so one kind cannot spend another's attempts. `login` and `register` are
-/// client addresses; `login_name` is an account name; `password` is a user id or an email.
-pub const Kind = enum { address, login, login_name, register, password };
+/// What a key names, so one kind cannot spend another's attempts. `login`, `register` and
+/// `game_export` are client addresses; `login_name` is an account name; `password` is a user id
+/// or an email.
+pub const Kind = enum { address, login, login_name, register, password, game_export };
 
 const Entry = struct { key: u64 = 0, started_s: u32 = 0, attempts: u8 = 0 };
 
@@ -103,7 +108,11 @@ pub const RateLimiter = struct {
 };
 
 fn capOf(kind: Kind) u8 {
-    return if (kind == .login_name) name_attempts_max else attempts_max;
+    return switch (kind) {
+        .login_name => name_attempts_max,
+        .game_export => export_attempts_max,
+        .address, .login, .register, .password => attempts_max,
+    };
 }
 
 fn fresh(key: u64, now_s: u32) Entry {
