@@ -6,6 +6,7 @@ import { formatClock, type SideCards, sidesOf, supplyOf } from "./view-model";
 const marine = {
   id: "marine",
   name: "Marine",
+  faction: "terran",
   composition: [{ models: 9, cost_minerals: 50 }],
   abilities: [{ name: "Stimpack" }],
   supply: [
@@ -61,6 +62,11 @@ describe("sidesOf", () => {
     expect(own.fielded_supply).toBe(2);
     expect(own.available_supply).toBe(4);
     expect(enemy.fielded_supply).toBe(1);
+  });
+
+  it("carries each Unit's faction, which a data error report names", () => {
+    const [own] = sides(view(units), 6);
+    expect(own.groups.deployed[0]).toMatchObject({ name: "Marine", faction: "terran" });
   });
 
   it("keeps a Unit in Reserves, which has no Models yet, at the profile's full strength", () => {
