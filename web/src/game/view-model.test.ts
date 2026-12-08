@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { ContentData, UnitProfile } from "../gen/data";
 import type { GameView, Unit } from "../gen/engine";
-import { formatClock, type SideCards, sidesOf, supplyOf } from "./view-model";
+import {
+  allCardModels,
+  allUnitModels,
+  formatClock,
+  type SideCards,
+  sidesOf,
+  supplyOf,
+} from "./view-model";
 
 const marine = {
   id: "marine",
@@ -105,5 +112,20 @@ describe("sidesOf", () => {
 describe("formatClock", () => {
   it("shows minutes and seconds, or a dash when unknown", () => {
     expect([84_000, 5_999, -1, null].map(formatClock)).toEqual(["1:24", "0:05", "0:00", "—"]);
+  });
+});
+
+describe("the preview catalogue", () => {
+  it("lists every card of the content data, with its worth", () => {
+    expect(allCardModels(content).map((card) => [card.id, card.worth])).toEqual([
+      ["raynors_raiders", "2 CP"],
+      ["barracks", "1 CP"],
+      ["malignant_creep", null],
+    ]);
+  });
+
+  it("lists every unit profile at full strength", () => {
+    const [shown] = allUnitModels(content);
+    expect(shown).toMatchObject({ name: "Marine", models_alive: 9, models_max: 9, supply: 2 });
   });
 });

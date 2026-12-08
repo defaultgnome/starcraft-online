@@ -126,11 +126,63 @@ const Game = struct {
         if (!try game.send(top.player(), .timeout)) return error.TimeoutRefused;
     }
 
+    fn resolvingSame(before: anytype, after: anytype) bool {
+        if (before.len != after.len) return false;
+        for (before, after) |was, now| {
+            if (!sameContents(was, now)) return false;
+        }
+        return true;
+    }
+
+    /// `std.meta.eql`, except that a slice is as equal as its contents: an edit in place shows.
+    fn sameContents(a: anytype, b: @TypeOf(a)) bool {
+        const T = @TypeOf(a);
+        switch (@typeInfo(T)) {
+            .pointer => |info| {
+                if (info.size != .slice) return a == b;
+                if (a.len != b.len) return false;
+                for (a, b) |left, right| {
+                    if (!sameContents(left, right)) return false;
+                }
+                return true;
+            },
+            .@"struct" => |info| {
+                inline for (info.field_names) |name| {
+                    if (!sameContents(@field(a, name), @field(b, name))) return false;
+                }
+                return true;
+            },
+            .@"union" => |info| {
+                const Tag = info.tag_type orelse return std.meta.eql(a, b);
+                if (@as(Tag, a) != @as(Tag, b)) return false;
+                switch (a) {
+                    inline else => |payload, tag| {
+                        return sameContents(payload, @field(b, @tagName(tag)));
+                    },
+                }
+            },
+            .optional => {
+                const left = a orelse return b == null;
+                const right = b orelse return false;
+                return sameContents(left, right);
+            },
+            .array => {
+                for (a, b) |left, right| {
+                    if (!sameContents(left, right)) return false;
+                }
+                return true;
+            },
+            else => return std.meta.eql(a, b),
+        }
+    }
+
     /// Whether `command` was accepted. A command outlives the call: the replay keeps it.
     fn send(game: *Game, player: engine.PlayerId, command: engine.Command) !bool {
         const kept = try copyCommand(game.arena, command);
         const before = engine.view_hash.hashView(game.state.public);
-        const resolving = game.state.resolving.len;
+        // A copy of each Resolution, so that a change in place shows too.
+        const Held = std.meta.Child(@TypeOf(game.state.resolving));
+        const resolving = try game.arena.dupe(Held, game.state.resolving);
         const prng = game.state.prng;
         const result = try engine.step(game.arena, &game.step_scratch, &game.state, player, kept);
         switch (result) {
@@ -138,7 +190,9 @@ const Game = struct {
                 if (engine.view_hash.hashView(game.state.public) != before) {
                     return error.RefusalChangedView;
                 }
-                if (game.state.resolving.len != resolving) return error.RefusalChangedState;
+                if (!resolvingSame(resolving, game.state.resolving)) {
+                    return error.RefusalChangedState;
+                }
                 if (!std.meta.eql(game.state.prng, prng)) return error.RefusalRolledDice;
                 return false;
             },

@@ -73,7 +73,8 @@ fn askAbilities(
     } };
     characteristics.askWith(lookup, reader, attack.target, &question);
     const grant = question.evade_granted;
-    std.debug.assert(grant.granted or !grant.outside_attack);
+    // Outside an attack is only ever asked of a granted Evade.
+    if (grant.outside_attack) std.debug.assert(grant.granted);
     return grant;
 }
 

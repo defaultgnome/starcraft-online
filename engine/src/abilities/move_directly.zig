@@ -23,7 +23,7 @@ const Circle = geometry.Circle;
 const Point = geometry.Point;
 
 /// The spacing of the ends tried along the line, in 1/100 inch.
-const search_step_hundredths = 25;
+const search_step_hundredths = geometry.limits.grid_step_hundredths;
 const unreached = std.math.maxInt(u32);
 
 pub const Move = struct {

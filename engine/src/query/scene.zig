@@ -68,7 +68,7 @@ pub fn load(arena: Allocator, view: *const GameView) Error!*const geometry.Board
 /// Checks every Unit and Model of the view and counts the Bodies of the Units on the battlefield.
 fn countBodies(view: *const GameView) Error!usize {
     // Also bounds the search for repeated ids.
-    if (view.units.len > limits.board_model_count_max) return error.TooManyUnits;
+    if (view.units.len > limits.unit_count_max) return error.TooManyUnits;
     var count: usize = 0;
     for (view.units, 0..) |unit, index| {
         for (view.units[0..index]) |other| {

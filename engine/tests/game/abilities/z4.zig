@@ -132,6 +132,8 @@ test "D13 a token ability is refused while its token has no size, and not offere
 }
 
 test "Corrosive Bile: HITS 5 (1) within 1 inch at the End of the Assault Phase" {
+    engine.abilities.writtenForTest(true);
+    defer engine.abilities.writtenForTest(false);
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const ravager = try put(&s, 0, .ravager, &.{}, &.{at(500, 500)});
@@ -151,6 +153,8 @@ test "Corrosive Bile: HITS 5 (1) within 1 inch at the End of the Assault Phase" 
 }
 
 test "Bloated Bile Ducts: 2 inches; Potent Bile: DEBUFF Armour (1) for the enemy" {
+    engine.abilities.writtenForTest(true);
+    defer engine.abilities.writtenForTest(false);
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const upgrades: []const data.UpgradeId = &.{ .bloated_bile_ducts, .potent_bile };
@@ -167,6 +171,8 @@ test "Bloated Bile Ducts: 2 inches; Potent Bile: DEBUFF Armour (1) for the enemy
 }
 
 test "Corrosive Bile: both of a Ravager Unit's tokens hit every Unit, none dropped" {
+    engine.abilities.writtenForTest(true);
+    defer engine.abilities.writtenForTest(false);
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const ravager = try put(&s, 0, .ravager, &.{}, &.{ at(500, 500), at(700, 500) });
@@ -265,8 +271,8 @@ fn expectTumorAlone(s: *GameScenario) !void {
 }
 
 test "Bombard: a Bile Bomb removed with its Launcher leaves a Creep Tumor" {
-    engine.tokens.test_radius = token_radius;
-    defer engine.tokens.test_radius = null;
+    engine.abilities.sizeTokensForTest(token_radius);
+    defer engine.abilities.sizeTokensForTest(null);
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const launcher = try put(&s, 0, .bile_launcher, &.{}, &.{at(500, 1000)});
@@ -278,8 +284,8 @@ test "Bombard: a Bile Bomb removed with its Launcher leaves a Creep Tumor" {
 }
 
 test "Bombard: a Bile Bomb removed at the end of the Round leaves a Creep Tumor" {
-    engine.tokens.test_radius = token_radius;
-    defer engine.tokens.test_radius = null;
+    engine.abilities.sizeTokensForTest(token_radius);
+    defer engine.abilities.sizeTokensForTest(null);
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const launcher = try put(&s, 0, .bile_launcher, &.{}, &.{at(500, 1000)});
@@ -292,8 +298,8 @@ test "Bombard: a Bile Bomb removed at the end of the Round leaves a Creep Tumor"
 }
 
 test "R-144 a Creep Tumor with no spot beside its Bile Bomb is not set" {
-    engine.tokens.test_radius = token_radius;
-    defer engine.tokens.test_radius = null;
+    engine.abilities.sizeTokensForTest(token_radius);
+    defer engine.abilities.sizeTokensForTest(null);
     const level = std.testing.log_level;
     std.testing.log_level = .err;
     defer std.testing.log_level = level;
@@ -307,8 +313,8 @@ test "R-144 a Creep Tumor with no spot beside its Bile Bomb is not set" {
 }
 
 test "R-143 Bombard: Bile Bomb reaches past its Range to the token, which is then removed" {
-    engine.tokens.test_radius = token_radius;
-    defer engine.tokens.test_radius = null;
+    engine.abilities.sizeTokensForTest(token_radius);
+    defer engine.abilities.sizeTokensForTest(null);
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const launcher = try put(&s, 0, .bile_launcher, &.{}, &.{at(500, 1000)});
@@ -327,8 +333,8 @@ test "R-143 Bombard: Bile Bomb reaches past its Range to the token, which is the
 }
 
 test "Bombard: the Creep Tumor is no Bile Bomb, so a later shot has the weapon's Range" {
-    engine.tokens.test_radius = token_radius;
-    defer engine.tokens.test_radius = null;
+    engine.abilities.sizeTokensForTest(token_radius);
+    defer engine.abilities.sizeTokensForTest(null);
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const launcher = try put(&s, 0, .bile_launcher, &.{}, &.{at(500, 1000)});
@@ -363,6 +369,8 @@ test "Oversight Mode: its Faction Indicator is a marker, which a Model may end o
 }
 
 test "Oversight Mode: an enemy within 6 inches of the indicator is detected" {
+    engine.abilities.writtenForTest(true);
+    defer engine.abilities.writtenForTest(false);
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const near = try put(&s, 1, .marine, &.{}, &.{at(2000, 1000)});
@@ -379,6 +387,8 @@ fn detected(s: *GameScenario, unit: engine.UnitId) bool {
 }
 
 test "Deep Tunnel: at the End of the Round the Unit may come up at its token" {
+    engine.abilities.writtenForTest(true);
+    defer engine.abilities.writtenForTest(false);
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const ravager = try put(&s, 0, .ravager, &.{}, &.{at(500, 500)});
@@ -409,6 +419,8 @@ fn answer(s: *GameScenario, input: engine.Command.AbilityInput) !engine.StepResu
 }
 
 test "R-145 Deep Tunnel: the player sets the Models, one of them on the token" {
+    engine.abilities.writtenForTest(true);
+    defer engine.abilities.writtenForTest(false);
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const ravager = try tunnelling(&s);
@@ -424,6 +436,8 @@ test "R-145 Deep Tunnel: the player sets the Models, one of them on the token" {
 }
 
 test "R-145 Deep Tunnel refuses an answer it would not read" {
+    engine.abilities.writtenForTest(true);
+    defer engine.abilities.writtenForTest(false);
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const ravager = try tunnelling(&s);
@@ -442,6 +456,8 @@ test "R-145 Deep Tunnel refuses an answer it would not read" {
 }
 
 test "Deep Tunnel refuses an answer with a point far off the battlefield" {
+    engine.abilities.writtenForTest(true);
+    defer engine.abilities.writtenForTest(false);
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     _ = try tunnelling(&s);

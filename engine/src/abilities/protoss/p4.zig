@@ -43,20 +43,22 @@ pub const blink: Ability = .{
     .check = pathCheck,
     .resolve = blinkResolve,
 };
-pub const force_field: Ability = .{
+pub const force_field_written: Ability = .{
     .kind = .active,
-    .open_aim = listedByPoint(.force_field),
+    .open_aim = true,
     .gate = oneTokenGate,
     .check = forceFieldCheck,
     .resolve = forceFieldResolve,
 };
-pub const force_wall: Ability = .{
+pub const force_field = Ability.sizedBy(&.{.force_field}, force_field_written);
+pub const force_wall_written: Ability = .{
     .kind = .active,
-    .open_aim = listedByPoint(.force_wall),
+    .open_aim = true,
     .gate = forceWallGate,
     .check = forceWallCheck,
     .resolve = forceWallResolve,
 };
+pub const force_wall = Ability.sizedBy(&.{.force_wall}, force_wall_written);
 pub const guardian_shield: Ability = .{
     .kind = .active,
     .check = noTargetCheck,
@@ -64,13 +66,14 @@ pub const guardian_shield: Ability = .{
     .aura = true,
     .answer = guardianShieldAnswer,
 };
-pub const mass_recall: Ability = .{
+pub const mass_recall_written: Ability = .{
     .kind = .active,
-    .open_aim = listedByPoint(.faction_indicator),
+    .open_aim = true,
     .gate = oneTokenGate,
     .check = indicatorCheck,
     .resolve = massRecallResolve,
 };
+pub const mass_recall = Ability.sizedBy(&.{.faction_indicator}, mass_recall_written);
 pub const nerazim_farsight: Ability = .{
     .kind = .passive,
     .aura = true,
@@ -92,9 +95,9 @@ pub const psionic_presence: Ability = .{
 };
 // Blocked: no Template sizes in the data (D2).
 pub const psionic_storm = Ability.todo(.active);
-pub const psionic_transfer: Ability = .{
+pub const psionic_transfer_written: Ability = .{
     .kind = .active,
-    .open_aim = listedByPoint(.shade),
+    .open_aim = true,
     .gate = oneTokenGate,
     .check = psionicTransferCheck,
     .resolve = psionicTransferResolve,
@@ -103,28 +106,32 @@ pub const psionic_transfer: Ability = .{
     .on = psionicTransferOn,
     .resume_input = psionicTransferInput,
 };
-pub const solid_field_projectors: Ability = force_field;
+pub const psionic_transfer = Ability.sizedBy(&.{.shade}, psionic_transfer_written);
+pub const solid_field_projectors_written = force_field_written;
+pub const solid_field_projectors = Ability.sizedBy(&.{.force_field}, force_field_written);
 pub const strategic_recall: Ability = .{
     .kind = .active,
     .check = strategicRecallCheck,
     .resolve = strategicRecallResolve,
 };
-pub const surveillance: Ability = .{
+pub const surveillance_written: Ability = .{
     .kind = .active,
-    .open_aim = listedByPoint(.faction_indicator),
+    .open_aim = true,
     .gate = oneTokenGate,
     .check = indicatorCheck,
     .resolve = indicatorResolve,
     .aura = true,
     .answer = surveillanceAnswer,
 };
-pub const telekinetic_push: Ability = .{
+pub const surveillance = Ability.sizedBy(&.{.faction_indicator}, surveillance_written);
+pub const telekinetic_push_written: Ability = .{
     .kind = .active,
-    .open_aim = listedByPoint(.force_wall),
+    .open_aim = true,
     .gate = telekineticPushGate,
     .check = telekineticPushCheck,
     .resolve = telekineticPushResolve,
 };
+pub const telekinetic_push = Ability.sizedBy(&.{.force_wall}, telekinetic_push_written);
 pub const void_blink: Ability = .{
     .kind = .active,
     .open_aim = true,
@@ -133,21 +140,16 @@ pub const void_blink: Ability = .{
     .check = voidBlinkCheck,
     .resolve = voidBlinkResolve,
 };
-pub const void_prison: Ability = .{
+pub const void_prison_written: Ability = .{
     .kind = .active,
-    .open_aim = listedByPoint(.faction_indicator),
+    .open_aim = true,
     .gate = oneTokenGate,
     .check = voidPrisonCheck,
     .resolve = indicatorResolve,
     .aura = true,
     .answer = voidPrisonAnswer,
 };
-
-/// A point cannot be tried out by the listing, and while the data gives the token no size the
-/// ability is not to be listed at all.
-fn listedByPoint(kind: Token.Kind) bool {
-    return tokens.dataRadius(kind) != null;
-}
+pub const void_prison = Ability.sizedBy(&.{.faction_indicator}, void_prison_written);
 
 fn noTargetCheck(_: *const Reader, use: abilities.Use) ?Rejection {
     return if (use.targets.len == 0) null else .target_illegal;

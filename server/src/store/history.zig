@@ -107,10 +107,18 @@ fn tallyGames(store: *Store, user_id: api.UserId) !Tally {
     var run: u32 = 0;
     var current = true;
     while (try statement.step()) {
-        const faction = try columnEnum(api.Faction, statement, 0);
-        const result = try columnEnum(api.GameResult, statement, 1);
+        const result = columnEnum(api.GameResult, statement, 1) catch |err| {
+            if (err != error.Corrupt) return err;
+            log.warn("user {d}: a game with an unknown result is not counted", .{user_id});
+            continue;
+        };
         count(&tally.record, result);
-        count(&tally.by_faction[@backingInt(faction)], result);
+        if (columnEnum(api.Faction, statement, 0)) |faction| {
+            count(&tally.by_faction[@backingInt(faction)], result);
+        } else |err| {
+            if (err != error.Corrupt) return err;
+            log.warn("user {d}: a game with an unknown faction counts for none", .{user_id});
+        }
         run = if (result == .win) run + 1 else 0;
         if (result != .win) current = false;
         if (current) tally.streak = run;
@@ -153,8 +161,60 @@ fn pageRows(
     defer statement.deinit();
     try statement.bind(.{ user_id, before, limit + 1 });
     var rows: std.ArrayList(PageRow) = .empty;
-    while (try statement.step()) try rows.append(arena, try readPageRow(statement, arena));
+    while (try statement.step()) {
+        // A game written under older content may not parse now: it is flagged, not a 500.
+        const row = readPageRow(statement, arena) catch |err| blk: {
+            if (!isStoredDataError(err)) return err;
+            log.warn("user {d}: unreadable game ({t}) shown as a placeholder", .{ user_id, err });
+            break :blk try placeholderRow(statement);
+        };
+        try rows.append(arena, row);
+    }
     return rows.items;
+}
+
+/// Errors of stored text that no longer matches the types; anything else is a real failure.
+fn isStoredDataError(err: anyerror) bool {
+    return switch (err) {
+        error.Corrupt,
+        error.SyntaxError,
+        error.UnexpectedEndOfInput,
+        error.UnexpectedToken,
+        error.InvalidEnumTag,
+        error.UnknownField,
+        error.MissingField,
+        error.DuplicateField,
+        error.InvalidCharacter,
+        error.InvalidNumber,
+        error.Overflow,
+        error.LengthMismatch,
+        => true,
+        else => false,
+    };
+}
+
+/// The game with what its plain columns give; everything content-typed is neutral.
+fn placeholderRow(statement: sqlite.Statement) !PageRow {
+    const side: api.HistorySide = .{
+        .user = undefined,
+        .faction = @fromBackingInt(0),
+        .vp = 0,
+        .result = null,
+    };
+    return .{
+        .opponent_id = try statement.columnInt(api.UserId, 9),
+        .entry = .{
+            .game_id = try statement.columnInt(api.GameId, 0),
+            .status = columnEnum(api.GameStatus, statement, 1) catch .abandoned,
+            .ranked = try statement.columnInt(u1, 2) == 1,
+            .readable = false,
+            .scale = @fromBackingInt(0),
+            .created_at_s = try statement.columnInt(u32, 4),
+            .ended_at_s = try statement.columnOptionalInt(u32, 5),
+            .me = side,
+            .opponent = side,
+        },
+    };
 }
 
 fn readPageRow(statement: sqlite.Statement, arena: Allocator) !PageRow {
@@ -169,6 +229,7 @@ fn readPageRow(statement: sqlite.Statement, arena: Allocator) !PageRow {
             .game_id = try statement.columnInt(api.GameId, 0),
             .status = try columnEnum(api.GameStatus, statement, 1),
             .ranked = try statement.columnInt(u1, 2) == 1,
+            .readable = true,
             .scale = settings.scale,
             .created_at_s = try statement.columnInt(u32, 4),
             .ended_at_s = try statement.columnOptionalInt(u32, 5),
@@ -305,6 +366,47 @@ test "history pages back by game id" {
     const rest = try page(&store, arena, b, first.next_before, 2);
     try std.testing.expectEqual(@as(usize, 1), rest.entries.len);
     try std.testing.expectEqual(null, rest.next_before);
+}
+
+test "a game whose stored settings no longer parse is shown as a placeholder" {
+    std.testing.log_level = .err;
+    defer std.testing.log_level = .warn;
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var store = try Store.open(std.testing.io, ":memory:");
+    defer store.close();
+    const a = try users.insert(&store, .{ .username = "A" }, 0);
+    const b = try users.insert(&store, .{ .username = "B" }, 0);
+    try games.insertFinished(&store, testGame(a, a, b, 1));
+    var old = testGame(a, a, b, 2);
+    old.settings_json = "{\"scale\":\"removed_scale\"}";
+    try games.insertFinished(&store, old);
+
+    const shown = try page(&store, arena, a, null, 10);
+    try std.testing.expectEqual(@as(usize, 2), shown.entries.len);
+    try std.testing.expectEqual(@as(api.GameId, 2), shown.entries[0].game_id);
+    try std.testing.expect(!shown.entries[0].readable);
+    try std.testing.expectEqualStrings("B", shown.entries[0].opponent.user.username);
+    try std.testing.expect(shown.entries[1].readable);
+    const paged = try page(&store, arena, a, null, 1);
+    try std.testing.expectEqual(@as(?api.GameId, 2), paged.next_before);
+}
+
+test "a game with an unknown faction still counts in the record" {
+    std.testing.log_level = .err;
+    defer std.testing.log_level = .warn;
+    var store = try Store.open(std.testing.io, ":memory:");
+    defer store.close();
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const a = try users.insert(&store, .{ .username = "A" }, 0);
+    const b = try users.insert(&store, .{ .username = "B" }, 0);
+    try games.insertFinished(&store, testGame(a, a, b, 1));
+    try store.db.exec("UPDATE game_players SET faction = 'removed' WHERE user_id = 1");
+    const found = (try profile(&store, arena_state.allocator(), a)).?;
+    try std.testing.expectEqual(@as(u32, 1), found.record.games);
+    try std.testing.expectEqual(@as(usize, 0), found.by_faction.len);
 }
 
 test "the leaderboard ranks by wins, then losses, then id, without deleted users" {

@@ -27,10 +27,9 @@ const movement_rules = geometry.movement_rules;
 const Point = geometry.Point;
 
 /// Soft limit: waypoints one command may name; more are refused.
-const command_waypoint_count_max = 32;
-const units_per_inch = 100;
+const units_per_inch = limits.units_per_inch;
 /// The spacing of the ends searched before a Disengage may fail (R-063), in 1/100 inch.
-const search_step_hundredths = 25;
+const search_step_hundredths: i32 = limits.grid_step_hundredths;
 
 pub const Route = union(enum) {
     /// Start to end, in the Exec's arena.
@@ -244,6 +243,7 @@ pub fn leaderPath(
 ) Exec.Error!Route {
     const obstacles = &staged.obstacles;
     const start = staged.start();
+    // R-040: only the end must stand clear of walls; the way there may cross low ones.
     if (!movement_rules.modelEndpointLegal(obstacles, rule, command.to)) {
         const in_zone = rule == .deploy and
             movement_rules.moveEndpointLegal(obstacles, command.to);
@@ -258,6 +258,8 @@ pub fn leaderPath(
         const parts: []const []const Point = &.{ &.{start}, waypoints, &.{command.to} };
         return .{ .path = try std.mem.concat(exec.arena, Point, parts) };
     }
+    // R-080: with no waypoints, the shortest path from `start` is used (a Deploy's start is the
+    // point the command names, touching the Entry Edge).
     const found = geometry.paths.shortestPath(
         exec.arena,
         obstacles,
@@ -283,7 +285,7 @@ fn hasLegalEnd(exec: *Exec, staged: *const followers.Staged, budget: u32) Exec.E
             error.OutOfMemory => return error.OutOfMemory,
             error.TooComplex => return true,
         };
-    const steps: i32 = @intCast(budget / search_step_hundredths);
+    const steps: i32 = @intCast(budget / @as(u32, search_step_hundredths));
     var row = -steps;
     while (row <= steps) : (row += 1) {
         var column = -steps;
@@ -313,7 +315,7 @@ fn moverProblem(exec: *const Exec, unit: ids.UnitId, path: Command.UnitPath) ?Re
 /// The command's points come from a client: the geometry only takes points on the battlefield.
 pub fn pointsProblem(exec: *const Exec, path: Command.UnitPath) ?Rejection {
     const map = &exec.view().map;
-    if (path.waypoints.len > command_waypoint_count_max) return .waypoints_too_many;
+    if (path.waypoints.len > limits.waypoint_count_max) return .waypoints_too_many;
     if (!scene.onBattlefield(map, path.to)) return .end_illegal;
     for (path.waypoints) |point| {
         if (!scene.onBattlefield(map, point)) return .path_blocked;

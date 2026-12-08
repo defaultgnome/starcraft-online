@@ -260,5 +260,13 @@ fn addGen(b: *std.Build) void {
         const install = b.addInstallFileWithDir(generated, .prefix, install_path);
         b.getInstallStep().dependOn(&install.step);
     }
+    // One label per line: scripts/check.sh reads which data-<label>.json files may exist.
+    var labels: []const u8 = "";
+    for (std.enums.values(RulesVersion)) |version| {
+        labels = b.fmt("{s}{s}\n", .{ labels, version.label() });
+    }
+    const versions_file = b.addWriteFiles().add("versions.txt", labels);
+    const install_versions = b.addInstallFileWithDir(versions_file, .prefix, "gen/versions.txt");
+    b.getInstallStep().dependOn(&install_versions.step);
     b.step("gen", "Write generated TypeScript and content JSON into web/").dependOn(&update.step);
 }

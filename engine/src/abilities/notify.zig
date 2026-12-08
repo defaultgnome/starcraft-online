@@ -56,16 +56,6 @@ pub fn notifyWith(comptime lookup: Lookup, exec: *Exec, trigger: Trigger) Exec.E
     return notifyFrom(&lookup, exec, trigger, .{});
 }
 
-/// `notifyWith` whose HITS wait at `floor`, beneath what lay above it.
-pub fn notifyAbove(
-    comptime lookup: Lookup,
-    exec: *Exec,
-    trigger: Trigger,
-    floor: usize,
-) Exec.Error!void {
-    return notifyFrom(&lookup, exec, trigger, .{ .floor = floor });
-}
-
 /// A Choice an `on` asks is answered after the other listeners of the Trigger have run.
 pub fn notifyFrom(
     lookup: *const Lookup,

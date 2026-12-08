@@ -209,3 +209,13 @@ test "triggers that arrive while a window is open wait their turn in one queue" 
     try expect((try c.s.command(1, .decline_reaction)) == .accepted);
     try expectEqual(Charge.marauders, c.window().?.trigger.charge_declared.targets[0]);
 }
+
+test "the queue behind an open window holds as many Triggers as the board can destroy" {
+    var c = try Charge.init(700);
+    defer c.s.deinit();
+    try c.declare(&.{Charge.charged});
+    // Past the old limit of 64, up to the named one.
+    for (1..engine.reactions.queued_triggers_max) |_| try c.declare(&.{Charge.charged});
+    try expect(c.window() != null);
+    try expectEqual(1, c.s.state.resolving.len);
+}

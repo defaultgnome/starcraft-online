@@ -31,7 +31,7 @@ const Point = geometry.Point;
 
 /// Soft limit: Units in a game, Reserves and Destroyed Units included, the most `apply` takes.
 /// Destroyed Units stay, so SUMMONs can reach it; one past it is refused (`board_full`).
-const unit_count_max = limits.board_model_count_max;
+const unit_count_max = limits.unit_count_max;
 
 /// What a card's text changes about setting a Unit. A field added here needs a default.
 pub const Rule = struct {

@@ -1,20 +1,27 @@
-import { useQuery } from "@tanstack/solid-query";
+import { useQuery, useQueryClient } from "@tanstack/solid-query";
 import type * as wire from "../gen/api";
 import { api } from "./client";
 import { ApiError } from "./errors";
 import { keys } from "./keys";
+import { forgetIfUserChanged } from "./session-cache";
 
 /** `null` means signed out: a 401 here is an answer, not a failure. */
 export function useMe() {
+  const client = useQueryClient();
   return useQuery(() => ({
     queryKey: keys.me,
     queryFn: async (): Promise<wire.Me | null> => {
+      const before = client.getQueryData<wire.Me | null>(keys.me);
+      let me: wire.Me | null;
       try {
-        return await api<wire.Me>("GET", "/api/me");
+        me = await api<wire.Me>("GET", "/api/me");
       } catch (error) {
-        if (error instanceof ApiError && error.status === 401) return null;
-        throw error;
+        if (!(error instanceof ApiError && error.status === 401)) throw error;
+        me = null;
       }
+      // Another tab or an expired session may have changed who this is.
+      forgetIfUserChanged(client, before, me);
+      return me;
     },
   }));
 }
@@ -33,22 +40,25 @@ export function useTables() {
   }));
 }
 
-export function useProfile(user_id: () => number) {
+/** A `null` id asks nothing: the page has no user to show. */
+export function useProfile(user_id: () => number | null) {
   return useQuery(() => {
     const id = user_id();
     return {
       queryKey: keys.profile(id),
+      enabled: id !== null,
       queryFn: () => api<wire.Profile>("GET", `/api/users/${id}`),
     };
   });
 }
 
 /** ponytail: first page only; `useInfiniteQuery` on `next_before` when someone needs more. */
-export function useHistory(user_id: () => number) {
+export function useHistory(user_id: () => number | null) {
   return useQuery(() => {
     const id = user_id();
     return {
       queryKey: keys.history(id),
+      enabled: id !== null,
       queryFn: () => api<wire.HistoryPage>("GET", `/api/users/${id}/history`),
     };
   });

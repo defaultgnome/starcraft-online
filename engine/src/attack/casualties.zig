@@ -187,7 +187,7 @@ comptime {
     assert(@bitSizeOf(Mask) >= limits.unit_model_count_max);
 }
 /// Enemy Units, by their place in the view.
-const EnemySet = std.StaticBitSet(limits.board_model_count_max);
+const EnemySet = std.StaticBitSet(limits.unit_count_max);
 /// Soft limit: partial removals compared before the defender is simply asked.
 const states_searched_max = 512;
 
@@ -343,7 +343,7 @@ fn ordersDiffer(plan: *const Plan, outcome: Mask) bool {
 }
 
 fn makePlan(reader: *const Reader, spec: CasualtySpec) Plan {
-    assert(spec.rule != .visible_to or spec.rule.visible_to.len > 0);
+    if (spec.rule == .visible_to) assert(spec.rule.visible_to.len > 0);
     const unit = reader.unit(spec.unit);
     var plan: Plan = .{
         .model_count = @intCast(unit.models.len),

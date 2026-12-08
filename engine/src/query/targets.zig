@@ -22,7 +22,7 @@ pub const charge_roll_max_inches = 6;
 /// Soft limit: dice one Charge Roll rolls (2D6 "use the higher", and one more, R-103). More
 /// asked for are not rolled, and that is reported.
 pub const charge_dice_count_max = 4;
-const units_per_inch = 100;
+const units_per_inch = geometry.limits.units_per_inch;
 /// `unitWithin` takes a Base radius and the distance within `distance_query_max`.
 const reach_max = geometry.limits.distance_query_max - geometry.limits.base_radius_max;
 

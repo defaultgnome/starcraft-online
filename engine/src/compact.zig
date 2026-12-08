@@ -104,7 +104,8 @@ test "a compacted State equals the State and is stepped after the old arena is g
     old.deinit();
     var scratch: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer scratch.deinit();
-    const result = try game.step(fresh.allocator(), &scratch, &copy, 0, .{ .hold = .{ .unit = 1 } });
+    const hold: @import("command.zig").Command = .{ .hold = .{ .unit = 1 } };
+    const result = try game.step(fresh.allocator(), &scratch, &copy, 0, hold);
     try std.testing.expectEqual(.unit_in_reserves, result.rejected);
 }
 

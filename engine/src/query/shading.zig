@@ -11,7 +11,8 @@ const Scratch = @import("Scratch.zig");
 const movement = @import("movement.zig");
 const Point = geometry.Point;
 
-/// The spacing of the cells, in 1/100 inch.
+/// The spacing of the cells, in 1/100 inch. Deliberately its own number: it sets how fine the
+/// preview is, not the grid the rules search for a legal spot (`limits.grid_step_hundredths`).
 const cell_step = 25;
 /// Soft limit, in 1/100 inch: the furthest move that is shaded, which keeps the cells and the
 /// time they take within reason.

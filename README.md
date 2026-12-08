@@ -23,6 +23,7 @@ password are in `server/src/seed.zig`).
 | `SC_PUBLIC_URL` | `http://localhost:5173` | Origin the browser sees. Must match, or `/ws` is refused. |
 | `SC_STATIC_DIR` | `web/dist` | Built web app the server serves. |
 | `SC_COOKIE_SECURE` | on for https | `0` or `1`. |
+| `SC_DEV` | `0` | `1` on a developer machine: emailed links are also written to the log. |
 | `SC_DISCORD_CLIENT_ID`, `SC_DISCORD_CLIENT_SECRET` | unset | Both, to turn Discord on. |
 
 One process, as deployed: `pnpm --dir web build`, then run the server with

@@ -30,7 +30,7 @@ pub fn requestReset(app: *App, ex: *Exchange) anyerror!void {
     if (try users.findByLogin(&app.store, ex.arena, request.email)) |row| {
         if (row.email) |email| {
             const link = try email_out.issueLink(app, ex.arena, .reset, row.id, email, ex.now_s);
-            email_out.sendEmail(email, "Reset your password", link);
+            email_out.sendEmail(app, email, "Reset your password", link);
         }
     }
     ex.noContent();

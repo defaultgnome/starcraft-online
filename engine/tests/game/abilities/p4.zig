@@ -151,7 +151,7 @@ test "Phase: the active Unit resolves PLACE (3)" {
 
 /// Gives every token a size for one test.
 fn sizeTokens() void {
-    engine.tokens.test_radius = token_radius;
+    engine.abilities.sizeTokensForTest(token_radius);
 }
 
 fn aimed(
@@ -182,7 +182,7 @@ test "Force Field: refused while the data gives the token no size" {
 
 test "Force Field: one token Within 8\" in an unoccupied space" {
     sizeTokens();
-    defer engine.tokens.test_radius = null;
+    defer engine.abilities.sizeTokensForTest(null);
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const sentry = try put(&s, 0, .sentry, &.{}, &.{at(1000, 1000)});
@@ -201,7 +201,7 @@ test "Force Field: one token Within 8\" in an unoccupied space" {
 
 test "Solid-Field Projectors: sets a Force Field token" {
     sizeTokens();
-    defer engine.tokens.test_radius = null;
+    defer engine.abilities.sizeTokensForTest(null);
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const upgrades: []const data.UpgradeId = &.{.solid_field_projectors};
@@ -215,7 +215,7 @@ test "Solid-Field Projectors: sets a Force Field token" {
 
 test "Force Wall: two tokens Wholly Within 8\", not on each other" {
     sizeTokens();
-    defer engine.tokens.test_radius = null;
+    defer engine.abilities.sizeTokensForTest(null);
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const tassadar = try put(&s, 0, .tassadar, &.{}, &.{at(1000, 1000)});
@@ -238,7 +238,7 @@ test "Force Wall: two tokens Wholly Within 8\", not on each other" {
 
 test "R-149 Telekinetic Push: each Force Wall moves Wholly Within 6\", onto no Model" {
     sizeTokens();
-    defer engine.tokens.test_radius = null;
+    defer engine.abilities.sizeTokensForTest(null);
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const tassadar = try put(&s, 0, .tassadar, &.{}, &.{at(1000, 1000)});
@@ -268,7 +268,7 @@ test "R-149 Telekinetic Push: each Force Wall moves Wholly Within 6\", onto no M
 
 test "Void Prison: Enemy Units Within 2\" of the indicator suffer DEBUFF Speed (2)" {
     sizeTokens();
-    defer engine.tokens.test_radius = null;
+    defer engine.abilities.sizeTokensForTest(null);
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const zeratul = try put(&s, 0, .zeratul, &.{}, &.{at(1000, 1000)});
@@ -329,7 +329,7 @@ fn hidden(s: *const GameScenario, unit: engine.UnitId) bool {
 
 test "Surveillance: Enemy Units Within 6\" of the indicator lose HIDDEN" {
     sizeTokens();
-    defer engine.tokens.test_radius = null;
+    defer engine.abilities.sizeTokensForTest(null);
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const zealot = try put(&s, 0, .zealot, &.{}, &.{at(500, 500)});
@@ -347,7 +347,7 @@ test "Surveillance: Enemy Units Within 6\" of the indicator lose HIDDEN" {
 
 test "R-124 Mass Recall: Friendly Protoss Units with a Model Within 6\" return to Reserves" {
     sizeTokens();
-    defer engine.tokens.test_radius = null;
+    defer engine.abilities.sizeTokensForTest(null);
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const zealots = try put(&s, 0, .zealot, &.{}, &.{ at(2400, 1500), at(2900, 1500) });
@@ -387,7 +387,7 @@ fn useTransfer(s: *GameScenario, adept: engine.UnitId, to: Point) !void {
 
 test "Psionic Transfer: a Shade Wholly Within 12\", with DISPLACEMENT" {
     sizeTokens();
-    defer engine.tokens.test_radius = null;
+    defer engine.abilities.sizeTokensForTest(null);
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const adept = try put(&s, 0, .adept, &.{}, &.{at(1000, 1000)});
@@ -420,7 +420,7 @@ fn passToRoundEnd(s: *GameScenario) !void {
 
 test "R-106 Psionic Transfer: at the End of the Round the Unit may be set on its Shade" {
     sizeTokens();
-    defer engine.tokens.test_radius = null;
+    defer engine.abilities.sizeTokensForTest(null);
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const adept = try put(&s, 0, .adept, &.{}, &.{ at(1000, 1000), at(1000, 1200) });
@@ -439,7 +439,7 @@ test "R-106 Psionic Transfer: at the End of the Round the Unit may be set on its
 
 test "Psionic Transfer: the player may set the Followers, and nothing else is read" {
     sizeTokens();
-    defer engine.tokens.test_radius = null;
+    defer engine.abilities.sizeTokensForTest(null);
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const adept = try put(&s, 0, .adept, &.{}, &.{ at(1000, 1000), at(1000, 1200) });
@@ -466,7 +466,7 @@ test "Psionic Transfer: the player may set the Followers, and nothing else is re
 
 test "Psionic Transfer refuses an answer with a point far off the battlefield" {
     sizeTokens();
-    defer engine.tokens.test_radius = null;
+    defer engine.abilities.sizeTokensForTest(null);
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const adept = try put(&s, 0, .adept, &.{}, &.{ at(1000, 1000), at(1000, 1200) });
@@ -531,7 +531,7 @@ fn precisionOf(s: *GameScenario, attacker: engine.UnitId, target: engine.UnitId)
 
 test "Psionic Presence: PRECISION (1) against Enemy Units Within 4\" of the Shade" {
     sizeTokens();
-    defer engine.tokens.test_radius = null;
+    defer engine.abilities.sizeTokensForTest(null);
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const adept = try put(&s, 0, .adept, &.{}, &.{at(1000, 1000)});
@@ -551,7 +551,7 @@ test "Psionic Presence: PRECISION (1) against Enemy Units Within 4\" of the Shad
 
 test "Nerazim Farsight: Enemy Units Within 6\" of the Shade lose HIDDEN" {
     sizeTokens();
-    defer engine.tokens.test_radius = null;
+    defer engine.abilities.sizeTokensForTest(null);
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const watchers = try put(&s, 0, .nerazim_watchers, &.{}, &.{at(500, 1000)});
