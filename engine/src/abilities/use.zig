@@ -287,7 +287,8 @@ pub fn chooseWith(
     const top = exec.view().decisionTop() orelse return .no_decision_pending;
     if (top != .choice or top.choice.player != player) return .wrong_decision;
     if (option >= top.choice.option_count) return .wrong_decision;
-    // Every generic Choice is paired with its ability's Resolution.
+    // Every generic Choice is paired with its ability's Resolution; refuse if one is not.
+    if (!stack.pairedWith(exec, .ability)) return .wrong_decision;
     const waiting = try stack.answer(exec, .ability);
     var ctx = resumed(&lookup, exec, waiting);
     try lookup(waiting.ability).resume_.?(&ctx, waiting, option);

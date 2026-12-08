@@ -110,6 +110,7 @@ pub fn next(exec: *Exec) ?Resolution {
     if (held.len == 0) return null;
     const resolution = held[held.len - 1];
     if (resolution.waits_on_depth <= exec.view().decisions.len) return null;
+    // An `.answer` Resolution is left with its Decision gone: its handler never took it.
     assert(resolution.resumes == .when_gone);
     exec.state.resolving = held[0 .. held.len - 1];
     return resolution;
@@ -199,13 +200,28 @@ fn push(exec: *Exec, kind: Resolution.Kind, resumes: Resolution.Resumes) Exec.Er
     exec.state.resolving = resolving;
 }
 
+/// Whether the top Resolution is `tag`, taken with the answer, and paired with the Decision on
+/// top. A handler checks it where a command could meet a pairing that was never made.
+pub fn pairedWith(exec: *const Exec, comptime tag: Resolution.Tag) bool {
+    const held = exec.state.resolving;
+    if (held.len == 0 or exec.view().decisions.len == 0) return false;
+    const resolution = held[held.len - 1];
+    if (resolution.kind != tag) return false;
+    if (resolution.resumes != .with_answer) return false;
+    return resolution.waits_on_depth == exec.view().decisions.len;
+}
+
 /// The Resolution on top, paired with the Decision on top and waiting for its answer.
 fn peekResolution(exec: *const Exec, comptime tag: Resolution.Tag) *const Resolution {
     const held = exec.state.resolving;
+    // No Resolution waits: the Decision on top was asked with `.nothing`.
     assert(held.len > 0);
     const resolution = &held[held.len - 1];
+    // Another handler's Resolution is on top: the Decision was asked with the wrong kind.
     assert(resolution.kind == tag);
+    // It was waited or asked to resume, so `next` takes it, not the handler.
     assert(resolution.resumes == .with_answer);
+    // Its Decision is not the one on top, or was popped without it.
     assert(resolution.waits_on_depth == exec.view().decisions.len);
     assert(exec.view().decisions.len > 0);
     return resolution;
@@ -334,4 +350,37 @@ test "changedSince sees a Resolution come and go" {
     try std.testing.expect(changedSince(&exec, at));
     try std.testing.expectEqual(1, drop(&exec, .ranged_attack).unit);
     try std.testing.expect(!changedSince(&exec, at));
+}
+
+test "writable and paired change a copy, never the slice a rejected command restores" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    var state: State = undefined;
+    var exec = try testExec(arena.allocator(), &state);
+    try ask(&exec, choice(0, 2), .{ .@"resume" = ranged(3) });
+    const original = state.resolving;
+    const copy = try writable(&exec);
+    copy[0].kind.ranged_attack.unit = 8;
+    try std.testing.expectEqual(3, original[0].kind.ranged_attack.unit);
+    try std.testing.expect(original.ptr != state.resolving.ptr);
+    const open = (try paired(&exec, .ranged_attack)).?;
+    open.unit = 9;
+    try std.testing.expectEqual(3, original[0].kind.ranged_attack.unit);
+    try std.testing.expectEqual(8, copy[0].kind.ranged_attack.unit);
+    try std.testing.expectEqual(9, state.resolving[0].kind.ranged_attack.unit);
+}
+
+test "pairedWith is true only for a Resolution taken with the answer under its Decision" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    var state: State = undefined;
+    var exec = try testExec(arena.allocator(), &state);
+    try std.testing.expect(!pairedWith(&exec, .ranged_attack));
+    try ask(&exec, choice(0, 2), .{ .@"resume" = ranged(3) });
+    try std.testing.expect(!pairedWith(&exec, .ranged_attack));
+    try dismiss(&exec);
+    _ = next(&exec).?;
+    try ask(&exec, choice(0, 2), .{ .answer = ranged(4) });
+    try std.testing.expect(pairedWith(&exec, .ranged_attack));
+    try std.testing.expect(!pairedWith(&exec, .hits));
 }

@@ -70,6 +70,7 @@ pub fn inputWith(
     const top = exec.view().decisionTop() orelse return .no_decision_pending;
     if (top != .ability_input or top.ability_input.player != player) return .wrong_decision;
     // Every ability_input is paired with its ability's Resolution, which `resumeWith` takes.
+    if (!stack.pairedWith(exec, .ability)) return .wrong_decision;
     if (!answer.decline) {
         const view = exec.view();
         const refused = use_file.targetsRefusalHiding(view, player, answer.targets, .allowed);
