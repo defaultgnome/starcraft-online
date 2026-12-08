@@ -37,7 +37,8 @@ type Held = { listed: Listed } | { draft: Draft };
 
 /**
  * The path as the board previews a move. The Unit that moves is a target in Reserves if one is
- * named, else the one acting; the board draws nothing for a Unit that is not on it.
+ * named, else the one acting. A Unit with no Models gets no preview: the board's move check would
+ * refuse any destination as the Unit not being on the battlefield.
  */
 function moveOf(view: GameView, { path, unit, targets }: Draft) {
   const arriving = targets.flatMap((target) => {
@@ -46,7 +47,8 @@ function moveOf(view: GameView, { path, unit, targets }: Draft) {
     return named !== undefined && named.models.length === 0 ? [named.id] : [];
   });
   const mover = arriving[0] ?? unit;
-  if (path === null || mover === null) return null;
+  const onBoard = view.units.some((other) => other.id === mover && other.models.length > 0);
+  if (path === null || mover === null || !onBoard) return null;
   return { unit: mover, ...path, waypoints: null, distance: null, charge_targets: [] };
 }
 

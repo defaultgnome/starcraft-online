@@ -37,7 +37,7 @@ const unitAt = (id: number, owner: number, x: number) => ({
 const viewOf = (decision: Decision) =>
   ({
     decisions: [decision],
-    units: [unitAt(1, 0, 100), unitAt(2, 1, 500)],
+    units: [unitAt(1, 0, 100), unitAt(2, 1, 500), { ...unitAt(3, 0, 0), models: [] }],
     players: [
       {
         cards: [
@@ -211,6 +211,18 @@ describe("aiming an ability", () => {
     );
     expect(labels(made)).toContain('Move to 3.00", 5.00" (remove)');
     made.choose('Move to 3.00", 5.00" (remove)');
+    expect(made.board.setDraft).toHaveBeenLastCalledWith(null);
+    made.dispose();
+  });
+
+  it("previews no move for a Unit in Reserves, but names its destination", () => {
+    const made = aimed();
+    made.act(() => made.play.select(3));
+    made.choose("Move to");
+    made.act(() =>
+      made.play.drag({ phase: "end", unit: 1, leading_model: 0, to: { x: 300, y: 500 } }),
+    );
+    expect(labels(made)).toContain('Move to 3.00", 5.00" (remove)');
     expect(made.board.setDraft).toHaveBeenLastCalledWith(null);
     made.dispose();
   });
