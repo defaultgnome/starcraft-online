@@ -6,7 +6,8 @@ import { isPhone } from "../../media";
 import { Button } from "../../ui/Button";
 import { Checkbox } from "../../ui/Checkbox";
 import { toast } from "../../ui/toast";
-import { keyLabel, rebind } from "./key-binding";
+import { keyLabel } from "../../game/key-label";
+import { rebind } from "./key-binding";
 import { Label } from "./rows";
 
 interface Action {

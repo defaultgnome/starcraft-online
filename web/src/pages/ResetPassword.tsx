@@ -47,7 +47,7 @@ function Request() {
             value={email()}
             onInput={setEmail}
             error={fieldError(request.error, "email")}
-            class="!h-[46px] max-md:!h-12"
+            size="tall"
           />
           <FormError message={formError(request.error, ["email"])} />
           <SubmitButton pending={request.isPending}>Send reset link</SubmitButton>
@@ -84,7 +84,7 @@ function Confirm(props: { token: string }) {
           value={password()}
           onInput={setPassword}
           error={fieldError(confirm.error, "password")}
-          class="!h-[46px] max-md:!h-12"
+          size="tall"
         />
         <FormError message={formError(confirm.error, ["password"])} />
         <Show when={confirm.error}>

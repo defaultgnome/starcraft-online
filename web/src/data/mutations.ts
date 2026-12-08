@@ -118,3 +118,6 @@ function useSignOut<Variables = void>(write: (variables: Variables) => Promise<v
     },
   }));
 }
+
+/** For `.then(ok, reported)`: the query client already toasts a failed write. */
+export const reported = () => {};

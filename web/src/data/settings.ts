@@ -1,7 +1,6 @@
 import { type QueryClient, useQueryClient } from "@tanstack/solid-query";
 import { createEffect, createSignal, deep, onSettled } from "solid-js";
 import type { Me, MeUpdate, Settings } from "../gen/api";
-import { setFaction } from "../theme";
 import { keys } from "./keys";
 import { useUpdateMe } from "./mutations";
 import { createSerial } from "./serial";
@@ -13,9 +12,10 @@ const storage_key = "sc.settings";
 const push_delay_ms = 500;
 
 // The newest value, readable before the signal flushes.
-let newest = readSettings(stored());
+let newest = readSettings(stored(), takeLegacyFaction());
 const [current, setCurrent] = createSignal<Settings>(newest);
 paintMotion(newest);
+paintTheme(newest);
 let schedule: (() => void) | null = null;
 let push_timer: ReturnType<typeof setTimeout> | undefined;
 // Writes of `Me` go one at a time, each built from the newest state when its turn comes: a slow
@@ -28,7 +28,6 @@ export const settings = current;
 /** The only writer: stored locally at once, sent to the server shortly after. */
 export function updateSettings(patch: SettingsPatch): void {
   save(mergeSettings(newest, patch));
-  if (patch.theme) setFaction(patch.theme);
   clearTimeout(push_timer);
   push_timer = setTimeout(() => {
     push_timer = undefined;
@@ -69,7 +68,7 @@ export function useRename() {
 
 /**
  * Call once, in the app shell. Server settings win when `me` loads; local changes are sent back
- * while signed in. Signed out, the faction picked in theme.ts is left alone.
+ * while signed in. Signed out, the faction picked here stays in this browser.
  */
 export function useSettingsSync(): void {
   const session = useSession();
@@ -78,6 +77,8 @@ export function useSettingsSync(): void {
 
   onSettled(() => {
     schedule = () => {
+      // Signed out, the settings stay in this browser.
+      if (!client.getQueryData<Me | null>(keys.me)) return;
       sendMe(client, update_me).catch(() => {
         // The mutation cache shows the reason.
       });
@@ -100,7 +101,6 @@ export function useSettingsSync(): void {
       save(server.settings);
       // Adopted: later values from the server are news again, even one equal to the last sent.
       last_sent = null;
-      setFaction(server.settings.theme);
     },
   );
 }
@@ -109,6 +109,7 @@ function save(next: Settings): void {
   newest = next;
   setCurrent(next);
   paintMotion(next);
+  paintTheme(next);
   try {
     localStorage.setItem(storage_key, JSON.stringify(next));
   } catch {
@@ -119,6 +120,22 @@ function save(next: Settings): void {
 // styles/index.css stops animation under this attribute, as under the system preference.
 function paintMotion(next: Settings): void {
   document.documentElement.toggleAttribute("data-reduced-motion", next.reduced_motion);
+}
+
+// On <html> so dialogs, popovers and body inherit the theme tokens.
+function paintTheme(next: Settings): void {
+  document.documentElement.className = `sc ${next.theme}`;
+}
+
+// The faction once had its own key; read it once, then drop it.
+function takeLegacyFaction(): string | null {
+  try {
+    const legacy = localStorage.getItem("sc.faction");
+    if (legacy !== null) localStorage.removeItem("sc.faction");
+    return legacy;
+  } catch {
+    return null;
+  }
 }
 
 function stored(): string | null {

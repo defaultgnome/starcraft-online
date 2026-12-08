@@ -1,3 +1,4 @@
+import { IconButton } from "../../ui/IconButton";
 import { createSignal, Show } from "solid-js";
 import { useRename } from "../../data/settings";
 import type { Me } from "../../gen/api";
@@ -34,24 +35,12 @@ export function Identity(props: { me: Me }) {
             <span class="h1 min-w-0 text-center !text-[22px] break-words md:!text-[26px]">
               {props.me.username}
             </span>
-            <button
-              type="button"
-              class="fr ib flex-none max-md:!size-11"
-              aria-label="Edit name"
+            <IconButton
+              icon="pencil"
+              label="Edit name"
+              class="flex-none"
               onClick={() => setDraft(props.me.username)}
-            >
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                aria-hidden="true"
-              >
-                <path d="M4 20l1-5L16 4l4 4L9 19z" />
-              </svg>
-            </button>
+            />
           </div>
         }
       >
