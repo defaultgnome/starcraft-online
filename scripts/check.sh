@@ -11,7 +11,8 @@ fast=0
 line_columns_max=100
 function_lines_max=70
 # Bounded random-game run in the full check (ARCHITECTURE section 14: about a minute at most).
-fuzz_seconds=${FUZZ_SECONDS:-30}
+fuzz_seconds=${FUZZ_SECONDS:-60}
+case $fuzz_seconds in '' | *[!0-9]*) printf 'FUZZ_SECONDS must be a number\n' >&2; exit 1 ;; esac
 
 step() {
   printf '\n==> %s\n' "$1"
@@ -26,9 +27,11 @@ zig_format() {
   zig fmt --check build.zig build.zig.zon engine server data tools migrations
 }
 
-# Rules versions with live data: one data-<label>.json per RulesVersion member.
+# Rules versions with live data: one data-<label>.json per RulesVersion member, labels as the
+# build lists them (`zig build` writes zig-out/gen/versions.txt). Path loops below assume no
+# spaces in tracked paths.
 version_labels() {
-  grep -o '=> "[0-9][0-9.]*"' engine/src/rules_version.zig | sed 's/=> "\(.*\)"/\1/'
+  cat zig-out/gen/versions.txt
 }
 
 # Generated files must equal what `zig build gen` writes. Data JSON of older live versions stays
@@ -47,7 +50,7 @@ generated_current() {
   allowed=$(version_labels | sed 's/.*/data-&.json/')
   [ -n "$allowed" ] || fail "no rules version labels found in rules_version.zig"
   for file in $(cd web/public/data && ls data-*.json); do
-    printf '%s\n' "$allowed" | grep -qx "$file" ||
+    printf '%s\n' "$allowed" | grep -qxF "$file" ||
       fail "web/public/data/$file belongs to no RulesVersion"
   done
   for file in $allowed; do
@@ -55,14 +58,17 @@ generated_current() {
   done
 }
 
-# Every tracked data ZON file must be imported by some data/**/*.zig, or it is silently dead.
+# Every tracked data ZON file must be imported (outside `//` comments) by a data/**/*.zig, as a
+# path relative to that .zig's directory, or it is silently dead.
 zon_imported() {
   missing=""
-  zigs=$(git ls-files 'data/*.zig')
+  imports=$(for zig in $(git ls-files 'data/*.zig'); do
+    dir=$(dirname "$zig")
+    grep -v '^ *//' "$zig" | grep -o '@import("[^"]*\.zon")' |
+      sed 's/@import("\(.*\)")/\1/' | sed "s|^|$dir/|"
+  done | sed -e 's|/\./|/|g' -e ':a' -e 's|[^/.][^/]*/\.\./||' -e 'ta')
   for zon in $(git ls-files 'data/*.zon'); do
-    rel=${zon#data/}
-    # shellcheck disable=SC2086
-    grep -q "\"$rel\"" $zigs || missing="$missing $zon"
+    printf '%s\n' "$imports" | grep -qxF "$zon" || missing="$missing $zon"
   done
   [ -z "$missing" ] || fail "data files no data/*.zig imports:$missing"
 }
@@ -77,8 +83,9 @@ server_tests_listed() {
     case "$base" in main.zig | api.zig | envelope.zig) continue ;; esac
     grep -q '^test ' "$file" || continue
     name=${base%.zig}
-    # shellcheck disable=SC2046
-    grep -q "_ = \(@import(\"[^\"]*$base\")\|$name\);" $(git ls-files 'server/src/*.zig') ||
+    others=$(git ls-files 'server/src/*.zig' | grep -vxF "$file")
+    # shellcheck disable=SC2086
+    cat $others | grep -v '^ *//' | grep -q "_ = \(@import(\"[^\"]*$base\")\|$name\);" ||
       missing="$missing $file"
   done
   [ -z "$missing" ] || fail "server files with tests not in any test block:$missing"
