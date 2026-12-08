@@ -15,8 +15,8 @@ describe("rolls", () => {
   });
 
   it("names the purpose", () => {
-    expect(rollLabel("hit")).toBe("Hit roll");
-    expect(rollLabel("charge")).toBe("Charge roll");
+    expect(rollLabel("hit")).toBe("Hit Roll");
+    expect(rollLabel("charge")).toBe("Charge Roll");
     expect(rollLabel("roll_off")).toBe("Roll-Off");
   });
 

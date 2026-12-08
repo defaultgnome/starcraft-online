@@ -2,7 +2,7 @@
 import { createEffect, createSignal, onSettled } from "solid-js";
 import { settings } from "../../data/settings";
 import { showTurnFavicon } from "../../shell/favicon";
-import { useTitle } from "../../shell/title";
+import { tabTitle, useTitle } from "../../shell/title";
 import { turnAlert } from "./turn-alert";
 import { playTurnSound } from "./turn-sound";
 
@@ -14,6 +14,8 @@ export function useTurnAlert(yours: () => boolean): void {
     return () => {
       document.removeEventListener("visibilitychange", changed);
       showTurnFavicon(false);
+      // The title's own effect is gone with this screen. A page that follows names itself after.
+      document.title = tabTitle("Game");
     };
   });
   const [title, setTitle] = createSignal("Game");

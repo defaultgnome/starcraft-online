@@ -1,6 +1,7 @@
 // A moved Model slides from where the last view had it: how a result animates (H1).
 import type { Settings } from "../../gen/api";
 import type { GameView, Point } from "../../gen/engine";
+import { atGameSpeed } from "../game-speed";
 
 /** A glide at 100% game speed. Soft. */
 const glide_ms_normal = 300;
@@ -13,7 +14,7 @@ export interface Glide {
 
 export function glideMs(settings: Settings): number {
   if (settings.reduced_motion) return 0;
-  return (glide_ms_normal * 100) / settings.video.game_speed_percent;
+  return atGameSpeed(glide_ms_normal, settings.video.game_speed_percent);
 }
 
 export function glideRunning(glide: Glide | null, now_ms: number): boolean {

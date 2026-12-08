@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   addRolls,
   advance,
@@ -64,7 +64,11 @@ describe("dice timing", () => {
 
   it("settles the oldest instantly past the queue limit, and forgets past it again", () => {
     const many = Array.from({ length: rolls_queued_max * 2 + 5 }, (_, at) => roll(at));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const tray = addRolls(empty_tray, many, 0, false);
+    addRolls(empty_tray, many, 0, true);
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
     expect(tray.queue).toEqual(many.slice(-rolls_queued_max));
     expect(tray.settled).toEqual(many.slice(5, 5 + rolls_queued_max));
   });

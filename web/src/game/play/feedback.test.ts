@@ -53,6 +53,37 @@ describe("createFeedback", () => {
     dispose();
   });
 
+  it("keeps a running glide when the same view is published again", () => {
+    const held = createRoot((dispose) => {
+      const [room, setRoom] = createSignal({ view: viewOf() });
+      const feedback = createFeedback({
+        view: () => room().view,
+        content: () => ({ units: [] }) as unknown as ContentData,
+        names: () => ["Mira", "Vex"],
+        settings: () => settings_default,
+        now_ms: () => 1000,
+      });
+      return { feedback, setRoom, dispose };
+    });
+    flush();
+    held.setRoom({ view: viewOf() });
+    held.feedback.received(events);
+    flush();
+    const glide = held.feedback.glide();
+    held.setRoom((room) => ({ ...room }));
+    flush();
+    expect(glide).not.toBeNull();
+    expect(held.feedback.glide()).toBe(glide);
+    held.dispose();
+  });
+
+  it("does not tell a roll's faces before the tray shows them", () => {
+    const { feedback, update, dispose } = setup();
+    update(events.slice(0, 1));
+    expect(feedback.line()).toBe("Mira, Hit Roll.");
+    dispose();
+  });
+
   it("settles at once and glides not at all with reduced motion", () => {
     const { feedback, update, dispose } = setup({ ...settings_default, reduced_motion: true });
     update(events);

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { ContentData } from "../../gen/data";
 import type { Event, GameView } from "../../gen/engine";
 import { event_lines_max, eventLine, linesWith } from "./event-line";
@@ -34,9 +34,14 @@ describe("eventLine", () => {
 
   it("tells a roll with its successes", () => {
     const hit = { results: [5, 2], player: 1, purpose: "hit" as const, target_number: 4 };
-    expect(line({ dice_rolled: hit })).toBe("Vex, Hit roll: 5, 2 (4+, 1 success).");
+    expect(line({ dice_rolled: hit })).toBe("Vex, Hit Roll: 5, 2 (4+, 1 success).");
     const marker = { results: [3], player: null, purpose: "marker" as const, target_number: null };
-    expect(line({ dice_rolled: marker })).toBe("Marker roll: 3.");
+    expect(line({ dice_rolled: marker })).toBe("Marker Roll: 3.");
+  });
+
+  it("keeps the faces to itself while the tray still tumbles", () => {
+    const hit = { results: [5, 2], player: 1, purpose: "hit" as const, target_number: 4 };
+    expect(eventLine({ dice_rolled: hit }, { ...told, faces_hidden: true })).toBe("Vex, Hit Roll.");
   });
 
   it("tells the game's course", () => {
@@ -58,7 +63,11 @@ describe("eventLine", () => {
     const passes: Event[] = Array.from({ length: event_lines_max + 3 }, () => ({
       player_passed: { player: 0 },
     }));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const kept = linesWith([], [...passes, { round_started: { round: 3 } }], told);
+    linesWith(kept, passes, told);
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
     expect(kept).toHaveLength(event_lines_max);
     expect(kept.at(-1)).toBe("Round 3 begins.");
   });

@@ -27,9 +27,11 @@ export function createFeedback(options: FeedbackOptions) {
   const [lines, setLines] = createSignal<string[]>([]);
   // Held until their view is shown: the channel hands over the view first, in the same tick.
   let waiting: Event[] = [];
+  // A `room` message publishes the same view again: that must not cut a running glide.
+  const shown = createMemo(() => options.view());
   // A memo, so the board gets the view and its glide in the same flush.
   const arrival = createMemo((previous: Arrival | undefined) => {
-    const view = options.view();
+    const view = shown();
     const events = waiting;
     waiting = [];
     return untrack(() => arrivalOf(options, view, events, previous?.view));
@@ -71,7 +73,9 @@ function arrivalOf(
   from: GameView | undefined,
 ): Arrival {
   const settings = options.settings();
-  const telling = { view, content: options.content(), names: options.names() };
+  const { gameplay } = settings;
+  const faces_hidden = gameplay.show_dice_rolls && !instantDice(settings);
+  const telling = { view, content: options.content(), names: options.names(), faces_hidden };
   // A view with no events is a new subscription: nothing happened that could be shown.
   const glide = from === undefined ? null : glideFor(options, from, events);
   return { view, events, telling, settings, glide };
@@ -81,6 +85,10 @@ function glideFor(options: FeedbackOptions, from: GameView, events: Event[]): Gl
   const duration_ms = glideMs(options.settings());
   if (events.length === 0 || duration_ms === 0) return null;
   return { from, started_ms: options.now_ms(), duration_ms };
+}
+
+function instantDice({ gameplay, reduced_motion }: Settings): boolean {
+  return gameplay.instant_dice || reduced_motion;
 }
 
 /** The tray and the timer that moves it along. */
@@ -108,9 +116,9 @@ function createDice(options: FeedbackOptions) {
       tick();
       return rolling(tray(), options.now_ms(), roll_ms());
     },
-    add(events: Event[], { gameplay, reduced_motion }: Settings) {
-      if (!gameplay.show_dice_rolls) return;
-      const instant = gameplay.instant_dice || reduced_motion;
+    add(events: Event[], settings: Settings) {
+      if (!settings.gameplay.show_dice_rolls) return;
+      const instant = instantDice(settings);
       const now_ms = options.now_ms();
       setTray((held) => addRolls(held, rollsOf(events), now_ms, instant));
     },

@@ -1,4 +1,6 @@
 // The dice tray over time: which roll is tumbling, which are settled. Pure.
+import { atGameSpeed } from "../game-speed";
+import { reportOnce } from "./report-once";
 import type { Roll } from "./rolls";
 
 /** One roll's tumble at 100% game speed. Soft. */
@@ -7,6 +9,8 @@ const roll_ms_normal = 700;
 export const hold_ms = 1200;
 /** Soft limit on rolls waiting, and on settled ones shown: the oldest give way. */
 export const rolls_queued_max = 32;
+
+const reportFull = reportOnce(`Dice tray: over ${rolls_queued_max} rolls, the oldest give way.`);
 
 export interface Tray {
   /** Showing their real faces. */
@@ -20,7 +24,7 @@ export interface Tray {
 export const empty_tray: Tray = { settled: [], queue: [], since_ms: 0 };
 
 export function rollMs(game_speed_percent: number): number {
-  return (roll_ms_normal * 100) / game_speed_percent;
+  return atGameSpeed(roll_ms_normal, game_speed_percent);
 }
 
 export function addRolls(tray: Tray, rolls: Roll[], now_ms: number, instant: boolean): Tray {
@@ -28,6 +32,7 @@ export function addRolls(tray: Tray, rolls: Roll[], now_ms: number, instant: boo
   if (instant) return settle({ ...tray, queue: [...tray.queue, ...rolls] }, now_ms);
   const queue = [...tray.queue, ...rolls];
   const over = Math.max(queue.length - rolls_queued_max, 0);
+  if (over > 0) reportFull();
   // A new batch on a resting tray starts clean.
   const kept = tray.queue.length === 0 ? [] : tray.settled;
   return {
@@ -57,5 +62,6 @@ export function advance(tray: Tray, now_ms: number, roll_ms: number): Tray {
 }
 
 function newest(rolls: Roll[]): Roll[] {
+  if (rolls.length > rolls_queued_max) reportFull();
   return rolls.slice(-rolls_queued_max);
 }

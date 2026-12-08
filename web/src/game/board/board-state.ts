@@ -183,10 +183,10 @@ function createCamera(options: BoardOptions) {
   let size = { width: 0, height: 0 };
   // Until the player pans or zooms, the battlefield stays fitted as the board resizes.
   let fitted = true;
-  const fitCamera = () => {
+  const fitCamera = (map: { width: number; height: number } = options.view().map) => {
     fitted = true;
     if (size.width === 0 || size.height === 0) return;
-    const { width, height } = options.view().map;
+    const { width, height } = map;
     setCamera(fitViewport(width, height, size.width, size.height, fit_margin_px));
   };
   const resize = (width: number, height: number) => {
@@ -197,12 +197,12 @@ function createCamera(options: BoardOptions) {
     fitted = false;
     setCamera(move);
   };
-  createEffect(
-    () => `${options.view().map.width}x${options.view().map.height}`,
-    () => fitCamera(),
-    { defer: true },
+  const map_size = createMemo(
+    () => ({ width: options.view().map.width, height: options.view().map.height }),
+    { equals: (a, b) => a.width === b.width && a.height === b.height },
   );
-  return { camera, setCamera: moveCamera, fit: fitCamera, resize };
+  createEffect(() => map_size(), fitCamera, { defer: true });
+  return { camera, setCamera: moveCamera, fit: () => fitCamera(), resize };
 }
 
 function createInput(options: BoardOptions, camera: ReturnType<typeof createCamera>) {

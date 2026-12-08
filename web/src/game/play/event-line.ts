@@ -2,16 +2,21 @@
 import type { ContentData } from "../../gen/data";
 import type { Event, GameResult, GameView } from "../../gen/engine";
 import { unitName } from "./prompt";
+import { reportOnce } from "./report-once";
 import { type Roll, rollLabel, succeeds } from "./rolls";
 
 /** Soft limit on the lines kept: the oldest go. */
 export const event_lines_max = 50;
+
+const reportFull = reportOnce(`Event lines: over ${event_lines_max}, the oldest are dropped.`);
 
 export interface Telling {
   /** The view after the events. */
   view: GameView;
   content: ContentData;
   names: [string, string];
+  /** The dice are still tumbling in the tray: a line must not tell them first. */
+  faces_hidden?: boolean;
 }
 
 /** `lines` with those of `events` after them. */
@@ -21,7 +26,9 @@ export function linesWith(
   telling: Telling,
 ): string[] {
   const told = events.flatMap((event) => eventLine(event, telling) ?? []);
-  return [...lines, ...told].slice(-event_lines_max);
+  const all = [...lines, ...told];
+  if (all.length > event_lines_max) reportFull();
+  return all.slice(-event_lines_max);
 }
 
 /** `null`: not worth a line. */
@@ -57,8 +64,8 @@ function unitLine(event: Event, { view, content, names }: Telling): string | nul
   return null;
 }
 
-function gameLine(event: Event, { names }: Telling): string | null {
-  if ("dice_rolled" in event) return rollLine(event.dice_rolled, names);
+function gameLine(event: Event, { names, faces_hidden }: Telling): string | null {
+  if ("dice_rolled" in event) return rollLine(event.dice_rolled, names, faces_hidden === true);
   if ("player_passed" in event) return `${names[event.player_passed.player]} passed.`;
   if ("victory_points_scored" in event) {
     const { player, amount } = event.victory_points_scored;
@@ -73,8 +80,9 @@ function gameLine(event: Event, { names }: Telling): string | null {
   return null;
 }
 
-function rollLine(roll: Roll, names: [string, string]): string {
+function rollLine(roll: Roll, names: [string, string], faces_hidden: boolean): string {
   const who = roll.player === null ? "" : `${names[roll.player]}, `;
+  if (faces_hidden) return `${who}${rollLabel(roll.purpose)}.`;
   const passed = roll.results.filter((die) => succeeds(die, roll.target_number)).length;
   const word = passed === 1 ? "success" : "successes";
   const tally = roll.target_number === null ? "" : ` (${roll.target_number}+, ${passed} ${word})`;

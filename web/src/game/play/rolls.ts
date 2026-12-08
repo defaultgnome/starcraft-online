@@ -6,15 +6,15 @@ export type Roll = EventDiceRolled;
 const labels: Record<DicePurpose, string> = {
   unspecified: "Roll",
   roll_off: "Roll-Off",
-  charge: "Charge roll",
-  hit: "Hit roll",
-  surge: "Surge roll",
-  armour: "Armour roll",
-  evade: "Evade roll",
-  impact: "Impact roll",
-  long_range_hit: "Long range hit roll",
-  marker: "Marker roll",
-  ability: "Ability roll",
+  charge: "Charge Roll",
+  hit: "Hit Roll",
+  surge: "Surge Roll",
+  armour: "Armour Roll",
+  evade: "Evade Roll",
+  impact: "Impact Roll",
+  long_range_hit: "Long Range Hit Roll",
+  marker: "Marker Roll",
+  ability: "Ability Roll",
 };
 
 export function rollsOf(events: readonly Event[]): Roll[] {

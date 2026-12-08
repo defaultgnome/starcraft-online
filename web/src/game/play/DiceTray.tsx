@@ -30,16 +30,19 @@ export function DiceTray(props: { feedback: Feedback; names: [string, string] })
       <button
         type="button"
         class={[
-          "panel !absolute right-4 bottom-4 z-10 max-h-1/2 max-w-64 space-y-1.5",
+          // Reversed, so the box stays scrolled to the newest roll, the one tumbling.
+          "panel !absolute right-4 bottom-4 z-10 flex max-h-1/2 max-w-64 flex-col-reverse",
           "overflow-y-auto px-3 py-2 text-left",
         ]}
         title="Skip the roll"
         onClick={() => props.feedback.settle()}
       >
-        <For each={props.feedback.tray().settled}>{(roll) => row(roll, () => false)}</For>
-        <Show when={head()} keyed>
-          {(roll) => row(roll, props.feedback.tumbling)}
-        </Show>
+        <span class="block shrink-0 space-y-1.5">
+          <For each={props.feedback.tray().settled}>{(roll) => row(roll, () => false)}</For>
+          <Show when={head()} keyed>
+            {(roll) => row(roll, props.feedback.tumbling)}
+          </Show>
+        </span>
       </button>
     </Show>
   );

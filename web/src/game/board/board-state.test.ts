@@ -1,5 +1,5 @@
 import { createRoot, createSignal, flush } from "solid-js";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import type { Engine } from "../../engine/engine";
 import type { GameView } from "../../gen/engine";
 import { toggleTool } from "../tools";
@@ -101,5 +101,19 @@ test("a Unit in Reserves can be selected, but sees and reaches nothing", () => {
   board.select(4);
   flush();
   expect(board.selected()).toBeNull();
+  dispose();
+});
+
+test("a map of another size refits without an untracked read", () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const { board, setView, dispose } = setup();
+  board.resize(800, 600);
+  flush();
+  const before = board.camera().scale;
+  setView({ ...full, map: { ...map, width: 8000, height: 6000 } });
+  flush();
+  expect(board.camera().scale).toBeLessThan(before);
+  expect(warn).not.toHaveBeenCalled();
+  warn.mockRestore();
   dispose();
 });
