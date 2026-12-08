@@ -258,7 +258,7 @@ test "R-065 by default the farthest dies, ties go to the highest index, the Shie
     // The Shield's Model is farthest of all; 1 and 2 are as far as each other; 3 is nearest.
     try s.place(zealots, &.{ at(2500, 1000), at(1500, 1200), at(1500, 800), at(1300, 1000) });
     const spec = shot(zealots, marine, 12);
-    const order = try casualties.defaultRemoval(s.arena.allocator(), &s.state.public, spec);
+    const order = try casualties.defaultRemoval(s.arena.allocator(), &s.reader(), spec);
     try expectEqualSlices(engine.ModelIndex, &.{ 2, 1, 3 }, order);
 }
 

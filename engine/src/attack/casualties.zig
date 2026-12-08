@@ -107,12 +107,18 @@ pub fn handleRemove(
 /// The order a timeout takes (R-065).
 pub fn defaultRemoval(
     arena: Allocator,
-    view: *const GameView,
+    asking: *const Reader,
     spec: CasualtySpec,
 ) Allocator.Error![]const ids.ModelIndex {
+    const view = asking.view;
     if (!view.findUnit(spec.unit).?.onBattlefield()) return &.{};
     var scratch: Scratch = .{ .arena = arena };
-    const reader: Reader = .{ .view = view, .arena = arena, .scratch = &scratch };
+    const reader: Reader = .{
+        .view = view,
+        .arena = arena,
+        .scratch = &scratch,
+        .lookup = asking.lookup,
+    };
     const plan = makePlan(&reader, spec);
     const order = try defaultOrder(arena, &plan);
     try scratch.check();

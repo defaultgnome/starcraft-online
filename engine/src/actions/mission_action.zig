@@ -54,7 +54,8 @@ pub fn handle(exec: *Exec, action: Command.MissionAction) Exec.Error!?Rejection 
 }
 
 /// The Mission Action `unit` could perform at some Marker now, as `legalActions` lists it.
-pub fn offered(view: *const GameView, unit: ids.UnitId) ?ActionKind {
+pub fn offered(asking: *const Reader, unit: ids.UnitId) ?ActionKind {
+    const view = asking.view;
     const id = view.mission orelse return null;
     const kinds = missions.mission(id).actions;
     if (kinds.len == 0) return null;
@@ -64,7 +65,7 @@ pub fn offered(view: *const GameView, unit: ids.UnitId) ?ActionKind {
     // The caller's view loads (`wasm_abi` checks the browser's), so a failure here is a bug and
     // `loadBoard` panics.
     var scratch: Scratch = .{ .arena = fixed.allocator() };
-    const reader: Reader = .{ .view = view, .scratch = &scratch };
+    const reader: Reader = .{ .view = view, .scratch = &scratch, .lookup = asking.lookup };
     const board = reader.loadBoard();
     // The buffer holds the fullest Board that loads.
     assert(scratch.failure == null);
