@@ -132,6 +132,8 @@ fn checkFits(
     user_id: api.UserId,
     list: api.ArmyList,
 ) !void {
+    // Returns silently when the table is gone or the user is not seated: `setSeat` refuses next
+    // with the right failure (TableNotFound, NotSeated).
     const table = try app.lobby.get(ex.arena, table_id, user_id) orelse return;
     const seated = for (table.seats) |maybe| {
         if (maybe) |taken| if (taken.user.id == user_id) break true;

@@ -250,6 +250,7 @@ fn columnLimits(statement: sqlite.Statement, arena: Allocator) !api.Limits {
         error.OutOfMemory => return err,
         else => Own{},
     };
+    if (own.limits == null) log.warn("a Custom list's limits are unreadable: shown as 0/0", .{});
     return own.limits orelse .{ .custom = .{ .minerals_max = 0, .gas_max = 0 } };
 }
 

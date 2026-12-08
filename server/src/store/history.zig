@@ -224,6 +224,8 @@ fn readPageRow(statement: sqlite.Statement, arena: Allocator) !PageRow {
     const settings = try std.json.parseFromSliceLeaky(Stored, arena, settings_json, .{
         .ignore_unknown_fields = true,
     });
+    // Neither: nothing says what the game was played at.
+    if (settings.limits == null and settings.scale == null) return placeholderRow(statement);
     // Null: a Custom game.
     const scale: ?api.EngagementScale = if (settings.limits) |limits| switch (limits) {
         .scale => |scale| scale,
@@ -397,6 +399,23 @@ test "a game stored before Custom reads its scale; a Custom game has none" {
     try std.testing.expectEqual(@as(?api.EngagementScale, null), shown.entries[0].scale);
     try std.testing.expect(shown.entries[1].readable);
     try std.testing.expectEqual(@as(?api.EngagementScale, .standard), shown.entries[1].scale);
+}
+
+test "a game stored with neither scale nor limits is a placeholder" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var store = try Store.open(std.testing.io, ":memory:");
+    defer store.close();
+    const a = try users.insert(&store, .{ .username = "A" }, 0);
+    const b = try users.insert(&store, .{ .username = "B" }, 0);
+    var bare = testGame(a, a, b, 1);
+    bare.settings_json = "{\"ranked\":true}";
+    try games.insertFinished(&store, bare);
+    const shown = try page(&store, arena, a, null, 10);
+    try std.testing.expectEqual(@as(usize, 1), shown.entries.len);
+    try std.testing.expect(!shown.entries[0].readable);
+    try std.testing.expectEqual(@as(?api.EngagementScale, null), shown.entries[0].scale);
 }
 
 test "a game whose stored settings no longer parse is shown as a placeholder" {
