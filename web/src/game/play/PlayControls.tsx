@@ -5,7 +5,7 @@ import type { Decision, GameView } from "../../gen/engine";
 import { Button } from "../../ui/Button";
 import { ActionBar } from "./ActionBar";
 import { CoherencyWarning } from "./CoherencyWarning";
-import { decisionLine, passLabel } from "./decision";
+import { asksAction, decisionLine, passLabel } from "./decision";
 import { DecisionPrompt } from "./DecisionPrompt";
 import { usePlayKeys } from "./play-keys";
 import type { Play } from "./play-state";
@@ -39,7 +39,7 @@ export function PlayControls(props: {
                 when={asks(decision())}
                 fallback={
                   <Show
-                    when={acts(decision())}
+                    when={asksAction(decision())}
                     fallback={<p class="t0 text-sm font-semibold">{turnLine(decision())}</p>}
                   >
                     <ActionBar
@@ -120,11 +120,6 @@ function Buttons(props: { play: Play; pass: string | null }) {
 /** Whether the strip asks a question, rather than waiting for something done on the board. */
 function asks(decision: Decision): boolean {
   return "choice" in decision || "draft_pick" in decision || "reaction_window" in decision;
-}
-
-/** Whether a Unit's Action is asked for. */
-function acts(decision: Decision): boolean {
-  return "activation" in decision || "unit_turn" in decision;
 }
 
 function turnLine(decision: Decision): string {

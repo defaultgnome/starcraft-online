@@ -67,3 +67,22 @@ test("the sight target is cleared by a new selection and by the line of sight to
   }
   dispose();
 });
+
+test("a resize refits until the camera is moved, and again after a fit", () => {
+  const { board, dispose } = setup();
+  const scale = () => {
+    flush();
+    return board.camera().scale;
+  };
+  board.resize(848, 648);
+  expect(scale()).toBe(0.2);
+  board.resize(848, 348);
+  expect(scale()).toBe(0.1);
+  board.setCamera((camera) => ({ ...camera, scale: 0.5 }));
+  board.resize(848, 648);
+  expect(scale()).toBe(0.5);
+  board.fit();
+  board.resize(848, 348);
+  expect(scale()).toBe(0.1);
+  dispose();
+});

@@ -6,8 +6,9 @@ import type { Command, Decision, Event, GameView, Point } from "../../gen/engine
 import { toast } from "../../ui/toast";
 import type { BoardModel } from "../board/board-state";
 import { tools } from "../tools";
-import { createActivation, pathPreview, type Preview } from "./activation";
-import { deciderOf, passLabel, topDecision } from "./decision";
+import { createActivation } from "./activation";
+import { asksAction, deciderOf, passLabel, topDecision } from "./decision";
+import type { Preview } from "./path-pick";
 import { unitName } from "./prompt";
 import { commandOf, defaultStaged, type Staged } from "./staged";
 
@@ -30,6 +31,8 @@ export interface PlayOptions {
 export interface Warning {
   unit: string;
   count: number;
+  /** The Models go because a Disengage fails (R-063), not for Coherency. */
+  failed: boolean;
 }
 
 export type Play = ReturnType<typeof createPlay>;
@@ -38,13 +41,6 @@ export function createPlay(options: PlayOptions) {
   const decision = createMemo(() => topDecision(options.view()));
   const yours = () => isYours(decision(), options.seat());
   const [staged, setStaged] = createSignal<Staged | null>(null);
-  const flight = createFlight();
-
-  const command = (): Command | null => {
-    const asked = decision();
-    const picked = staged();
-    return asked !== null && picked !== null && yours() ? commandOf(picked, asked) : null;
-  };
   const [warning, setWarning] = createSignal<Warning | null>(null, { ownedWrite: true });
   // Whatever is staged anew, the warning was about something else.
   const stage = (next: Staged | null) => {
@@ -57,10 +53,9 @@ export function createPlay(options: PlayOptions) {
     seat: options.seat,
     engine: options.engine,
     board: options.board,
-    turn: () => {
-      const asked = decision();
-      const acting = asked !== null && ("activation" in asked || "unit_turn" in asked);
-      return acting && yours() ? asked : null;
+    asked: () => {
+      const top = decision();
+      return top !== null && asksAction(top) && yours();
     },
     stage,
     // A Staged Action of the Unit left behind goes with it.
@@ -69,39 +64,30 @@ export function createPlay(options: PlayOptions) {
       if (picked !== null && "unit" in picked) stage(null);
     },
   });
-  const preview = (): Preview => {
+  const sender = createSender(options, () => {
+    const top = decision();
     const picked = staged();
-    const sendable = command() !== null;
-    const failure = activation.failure();
-    const lines = failure === null ? [] : [failure];
-    if (picked === null || !("to" in picked)) return { lines, ready: sendable, lost: [] };
-    const path = pathPreview(picked, options.board);
-    return { ...path, lines: [...lines, ...path.lines], ready: sendable && path.ready };
-  };
-  const confirmable = () => preview().ready && !flight.pending() && options.open();
-  const restage = (asked: Decision | null) => {
+    return top !== null && picked !== null && yours() ? commandOf(picked, top) : null;
+  });
+  const preview = (): Preview => previewOf(staged(), activation, sender.command() !== null);
+  const confirmable = () => preview().ready && !sender.pending() && options.open();
+  const restage = (top: Decision | null) => {
     setWarning(null);
     activation.drop();
-    const own = asked !== null && isYours(asked, options.seat());
-    setStaged(own ? defaultStaged(asked) : null);
+    const own = top !== null && isYours(top, options.seat());
+    setStaged(own ? defaultStaged(top) : null);
   };
   // A memo, because a `room` message publishes the same view again: that must change nothing here.
   const shown = createMemo(() => options.view());
   createEffect(
     () => shown(),
     (view) => {
-      flight.land();
+      sender.land();
       restage(topDecision(view));
     },
   );
   const send = () => {
-    const next = command();
-    if (next === null || !confirmable()) return;
-    const sent = options.send(next);
-    if (sent === null) {
-      return toast(options.unsent ?? "Not connected. Try again in a moment.", "error");
-    }
-    flight.leave(sent);
+    if (confirmable()) sender.send();
   };
 
   return {
@@ -111,7 +97,7 @@ export function createPlay(options: PlayOptions) {
     stage,
     preview,
     confirmable,
-    pending: flight.pending,
+    pending: sender.pending,
     action: activation.action,
     actions: activation.actions,
     chooseAction: activation.chooseAction,
@@ -122,10 +108,10 @@ export function createPlay(options: PlayOptions) {
     /** Something is picked that Cancel would undo. */
     cancellable: () => staged() !== null || activation.action() !== null,
     confirm() {
-      const { lost } = preview();
+      const { lost, failed = false } = preview();
       if (lost.length === 0 || !confirmable()) return send();
       const name = unitName(options.content(), options.view(), options.board.selected());
-      setWarning({ unit: name, count: lost.length });
+      setWarning({ unit: name, count: lost.length, failed });
     },
     accept() {
       send();
@@ -134,31 +120,64 @@ export function createPlay(options: PlayOptions) {
     dismiss: () => void setWarning(null),
     cancel: () => restage(decision()),
     pass() {
-      const asked = decision();
-      if (asked === null || warning() !== null || passLabel(asked) === null) return;
+      const top = decision();
+      if (top === null || warning() !== null || passLabel(top) === null) return;
       activation.drop();
       stage({ kind: "pass" });
     },
-    tap(unit: number | null, world: Point) {
-      const selected = options.board.selected();
-      const aiming = tools().line_of_sight && selected !== null && unit !== selected;
-      if (aiming && unit !== null) return options.board.setSightTarget(unit);
-      if (unit === null && activation.tapEnd(world)) return;
-      if (unit === null || unit !== selected) activation.select(unit);
-    },
+    tap: (unit: number | null, world: Point) => tapOn(options.board, activation, unit, world),
     received(_events: Event[], ack: number | null) {
-      if (ack !== null) flight.landed(ack);
+      if (ack !== null) sender.landed(ack);
     },
+    // 0: the room could not take it and cannot say which command it was.
     rejected(client_id: number) {
-      // 0: the room could not take it and cannot say which command it was.
-      if (client_id === 0) flight.land();
-      else flight.landed(client_id);
+      if (client_id === 0) sender.land();
+      else sender.landed(client_id);
     },
   };
 }
 
+type Activation = ReturnType<typeof createActivation>;
+
+function previewOf(staged: Staged | null, activation: Activation, sendable: boolean): Preview {
+  const failure = activation.failure();
+  const lines = failure === null ? [] : [failure];
+  if (staged === null || !("to" in staged)) return { lines, ready: sendable, lost: [] };
+  const path = activation.preview(staged);
+  return { ...path, lines: [...lines, ...path.lines], ready: sendable && path.ready };
+}
+
+/** A tap aims line of sight, says where a path ends, or selects. */
+function tapOn(board: BoardModel, activation: Activation, unit: number | null, world: Point) {
+  const selected = board.selected();
+  const aiming = tools().line_of_sight && selected !== null && unit !== selected;
+  if (aiming && unit !== null) return board.setSightTarget(unit);
+  if (unit === null && activation.tapEnd(world)) return;
+  if (unit === null || unit !== selected) activation.select(unit);
+}
+
 function isYours(decision: Decision | null, seat: number | null): boolean {
   return decision !== null && seat !== null && deciderOf(decision) === seat;
+}
+
+/** The Command as staged, and sending it. */
+function createSender(options: PlayOptions, command: () => Command | null) {
+  const flight = createFlight();
+  return {
+    command,
+    pending: flight.pending,
+    land: flight.land,
+    landed: flight.landed,
+    send() {
+      const next = command();
+      if (next === null) return;
+      const sent = options.send(next);
+      if (sent === null) {
+        return toast(options.unsent ?? "Not connected. Try again in a moment.", "error");
+      }
+      flight.leave(sent);
+    },
+  };
 }
 
 /** The one Command sent and not yet answered. */

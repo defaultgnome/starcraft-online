@@ -22,6 +22,8 @@ interface Setup {
   lost?: number[];
   problem?: MovePreview["check"]["problem"];
   seat?: number;
+  /** The Leading Model has no legal end within reach. */
+  trapped?: boolean;
 }
 
 function setup(options: Setup = {}) {
@@ -29,6 +31,7 @@ function setup(options: Setup = {}) {
   const sent: Command[] = [];
   const engine = {
     legalActions: (_: GameView, unit: number) => ({ ok: legal[unit] ?? [] }),
+    moveReach: () => ({ ok: { cells: options.trapped ? "..." : ".#." } }),
   } as unknown as Engine;
   const made = createRoot((dispose) => {
     const [selected, setSelected] = createSignal<number | null>(null, { ownedWrite: true });
@@ -167,7 +170,7 @@ describe("activation", () => {
     act(() => play.chooseAction("move"));
     act(() => play.drag(drag(600)));
     act(play.confirm);
-    expect(play.warning()).toEqual({ unit: "a Unit", count: 2 });
+    expect(play.warning()).toEqual({ unit: "a Unit", count: 2, failed: false });
     expect(sent).toEqual([]);
     act(play.dismiss);
     expect(play.warning()).toBeNull();
@@ -175,6 +178,31 @@ describe("activation", () => {
     act(play.accept);
     expect(sent).toHaveLength(1);
     expect(play.warning()).toBeNull();
+    dispose();
+  });
+
+  it("offers a trapped Disengage in place, behind a removal warning (R-063)", () => {
+    const { play, sent, pick, act, dispose } = setup({ trapped: true, problem: "end_illegal" });
+    pick(5);
+    act(() => play.chooseAction("disengage"));
+    const in_place = { kind: "disengage", unit: 5, leader: 0, to: { x: 500, y: 500 } };
+    expect(play.staged()).toEqual(in_place);
+    act(() => play.drag(drag(600)));
+    expect(play.staged()).toEqual(in_place);
+    expect(play.preview()).toMatchObject({ ready: true, lost: [0] });
+    act(play.confirm);
+    expect(play.warning()).toEqual({ unit: "a Unit", count: 1, failed: true });
+    expect(sent).toEqual([]);
+    act(play.accept);
+    expect(sent).toMatchObject([{ disengage: { unit: 5, to: { x: 500, y: 500 } } }]);
+    dispose();
+  });
+
+  it("does not stage a Disengage in place while there is a way out", () => {
+    const { play, pick, act, dispose } = setup();
+    pick(5);
+    act(() => play.chooseAction("disengage"));
+    expect(play.staged()).toBeNull();
     dispose();
   });
 

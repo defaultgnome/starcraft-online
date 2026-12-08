@@ -31,6 +31,11 @@ export function deciderOf(decision: Decision): number {
   return body.player;
 }
 
+/** Whether a Unit's Action is asked for. */
+export function asksAction(decision: Decision): boolean {
+  return "activation" in decision || "unit_turn" in decision;
+}
+
 /** What Pass does under this decision, or null where it does nothing. */
 export function passLabel(decision: Decision): string | null {
   if ("activation" in decision) return "Pass";

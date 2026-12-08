@@ -1,64 +1,33 @@
-// An Activation being picked: the selected Unit's Action and where its Leading Model goes.
+// An Activation being picked: the selected Unit, its Action and, for a path, where it goes.
 import { createMemo, createSignal } from "solid-js";
 import { type Answer, answerOf } from "../../engine/answer";
-import type { Engine } from "../../engine/engine";
-import type { ActionKind, Decision, GameView, Point, Unit } from "../../gen/engine";
+import type { ActionKind } from "../../gen/engine";
 import { deployedUnits } from "../board/battlefield";
-import type { BoardModel, LeadingModelDrag } from "../board/board-state";
-import { inchLabel } from "../board/ruler";
-import { action_labels, isBuilt, isPath, problem_words } from "./action-words";
-import type { PathKind, Staged } from "./staged";
+import { isBuilt, isPath } from "./action-words";
+import { createPathPick, type PathPickOptions } from "./path-pick";
 
-export interface ActivationOptions {
-  view: () => GameView;
+export interface ActivationOptions extends PathPickOptions {
   seat: () => number | null;
-  engine: () => Engine | null;
-  board: BoardModel;
-  /** The decision on top when it is yours and asks for an Action, else `null`. */
-  turn: () => Decision | null;
-  stage: (staged: Staged | null) => void;
+  /** An Action is asked of you. */
+  asked: () => boolean;
   /** Another Unit is being selected. */
   leave: () => void;
 }
 
-export interface Preview {
-  lines: string[];
-  /** The Staged Action can be sent, as far as this screen knows. */
-  ready: boolean;
-  /** Models the Action would remove. */
-  lost: number[];
-}
-
-interface PathPick {
-  unit: number;
-  kind: PathKind;
-  leader: number;
-}
-
 export function createActivation(options: ActivationOptions) {
   const [action, setAction] = createSignal<ActionKind | null>(null, { ownedWrite: true });
-  // A plain value: drag frames of one tick must see each other's Leading Model.
-  let path: PathPick | null = null;
+  const path = createPathPick(options);
   const legalOf = (unit: number | null): Answer<ActionKind[]> => {
     const engine = options.engine();
-    if (engine === null || unit === null || options.turn() === null) return { kind: "waiting" };
+    if (engine === null || unit === null || !options.asked()) return { kind: "waiting" };
     return answerOf(engine.legalActions(options.view(), unit));
   };
   const legal = createMemo(() => legalOf(options.board.selected()));
-  const actions = () => {
-    const answer = legal();
-    return answer.kind === "ok" ? answer.value : [];
-  };
+  const actions = () => actionsIn(legal());
 
   const drop = () => {
-    path = null;
+    path.drop();
     setAction(null);
-    options.board.setReach(null);
-    options.board.setDraft(null);
-  };
-  const shade = (pick: PathPick) => {
-    path = pick;
-    options.board.setReach({ unit: pick.unit, leader: pick.leader, distance: null });
   };
   const choose = (unit: number, kind: ActionKind) => {
     if (!isBuilt(kind)) return;
@@ -66,20 +35,13 @@ export function createActivation(options: ActivationOptions) {
     setAction(kind);
     if (!isPath(kind)) return options.stage({ kind, unit });
     options.stage(null);
-    shade({ unit, kind, leader: 0 });
-  };
-  const stageEnd = (pick: PathPick, to: Point) => {
-    const { unit, kind, leader } = pick;
-    const move = { unit, leader, to, waypoints: null, distance: null, charge_targets: [] };
-    options.board.setDraft(move);
-    options.stage({ kind, unit, leader, to });
+    path.start(unit, kind, 0);
   };
   const select = (unit: number | null) => {
     options.leave();
     options.board.select(unit);
     drop();
-    const answer = legalOf(unit);
-    const [only, ...others] = answer.kind === "ok" ? answer.value : [];
+    const [only, ...others] = actionsIn(legalOf(unit));
     if (unit !== null && only !== undefined && others.length === 0) choose(unit, only);
   };
 
@@ -106,52 +68,19 @@ export function createActivation(options: ActivationOptions) {
         .filter((unit) => unit.owner === seat)
         .map((unit) => unit.id)
         .sort((a, b) => a - b);
-      const able = own.filter((unit) => {
-        const answer = legalOf(unit);
-        return answer.kind === "ok" && answer.value.length > 0;
-      });
+      const able = own.filter((unit) => actionsIn(legalOf(unit)).length > 0);
       const next = stepped(able.length > 0 ? able : own, options.board.selected(), step);
       if (next !== null) select(next);
     },
-    draggable: (unit: Unit) => path?.unit === unit.id,
-    drag({ phase, unit, leading_model, to }: LeadingModelDrag) {
-      if (path === null || path.unit !== unit) return;
-      if (phase === "cancel") {
-        options.board.setDraft(null);
-        return options.stage(null);
-      }
-      if (path.leader !== leading_model) shade({ ...path, leader: leading_model });
-      stageEnd(path, to);
-    },
-    /** A tap on empty board says where to go, when a path is being picked. */
-    tapEnd(world: Point): boolean {
-      if (path === null) return false;
-      const { width, height } = options.view().map;
-      const within = (value: number, max: number) => Math.min(Math.max(Math.round(value), 0), max);
-      stageEnd(path, { x: within(world.x, width), y: within(world.y, height) });
-      return true;
-    },
+    draggable: path.draggable,
+    drag: path.drag,
+    tapEnd: path.tapEnd,
+    preview: path.preview,
   };
 }
 
-/** What the board's engine answer says of a staged path. */
-export function pathPreview(staged: Staged & { kind: PathKind }, board: BoardModel): Preview {
-  const answer = board.preview();
-  const not_ready = { ready: false, lost: [] };
-  if (answer.kind === "failed") return { ...not_ready, lines: [answer.message] };
-  if (answer.kind === "waiting") return { ...not_ready, lines: [] };
-  const { move, check, lost } = answer.value;
-  const { unit, leader, to } = staged;
-  const same_end = move.to.x === to.x && move.to.y === to.y;
-  // An answer about an earlier drag frame says nothing of this one.
-  if (move.unit !== unit || move.leader !== leader || !same_end) {
-    return { ...not_ready, lines: [] };
-  }
-  const lines = [`${action_labels[staged.kind]} ${inchLabel(check.length)}`];
-  if (check.problem !== null) {
-    return { ...not_ready, lines: [...lines, problem_words[check.problem]] };
-  }
-  return { lines, ready: true, lost };
+function actionsIn(answer: Answer<ActionKind[]>): ActionKind[] {
+  return answer.kind === "ok" ? answer.value : [];
 }
 
 function stepped(units: number[], selected: number | null, step: 1 | -1): number | null {
