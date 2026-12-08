@@ -29,7 +29,7 @@ const gas_message = std.fmt.comptimePrint(
     "Set a Vespene Gas limit from 0 to {d}.",
     .{rules.gas_limit_max},
 );
-const no_map_message = "No map fits these lists' Deployment Cards.";
+const map_fit_message = "The chosen map does not fit these lists' Deployment Cards.";
 const list_mismatch_message = "A chosen list does not fit this table's limits.";
 const locked_message = "Match settings are locked while a player is ready.";
 const list_changed_message = "A chosen list was edited while the game started. Confirm again.";
@@ -210,7 +210,7 @@ fn createGame(app: *App, ex: *Exchange, starting: Lobby.Starting) !api.GameId {
     }
     var game_seed: [32]u8 = undefined;
     try app.io.randomSecure(&game_seed);
-    const setup = try buildSetup(ex, players, starting.settings.limits, &game_seed);
+    const setup = try buildSetup(ex, players, starting.settings, &game_seed);
     const game_id = try games.createFromTable(&app.store, ex.arena, .{
         .settings = starting.settings,
         .players = players,
@@ -229,14 +229,20 @@ fn createGame(app: *App, ex: *Exchange, starting: Lobby.Starting) !api.GameId {
 fn buildSetup(
     ex: *Exchange,
     players: [2]games.Player,
-    limits: api.Limits,
+    settings: api.TableSettings,
     seed: []const u8,
 ) !engine.Setup {
     const armies = [2]api.ArmyList{ players[0].list, players[1].list };
     const engine_seed = try game_setup.engineSeed(seed);
-    return game_setup.build(ex.arena, armies, limits, engine_seed) catch |err| switch (err) {
+    return game_setup.build(
+        ex.arena,
+        armies,
+        settings.limits,
+        settings.map,
+        engine_seed,
+    ) catch |err| switch (err) {
         error.OutOfMemory => error.OutOfMemory,
-        error.NoMapFits => ex.fail(.conflict, no_map_message, null),
+        error.MapDoesNotFit => ex.fail(.conflict, map_fit_message, null),
         else => {
             log.warn("a table's lists cannot start: {t}", .{err});
             return ex.fail(.conflict, "These lists cannot start a game.", null);

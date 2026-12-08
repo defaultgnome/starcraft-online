@@ -48,7 +48,7 @@ pub const Fixture = struct {
             .limits = .{ .scale = .standard },
             .clock_minutes = clock_minutes,
             .ranked = false,
-            .map = .ashfall_ruins,
+            .map = .hollowmere_divide,
             .private = false,
         };
         var seed: [32]u8 = @splat(0);

@@ -31,7 +31,7 @@ const name_message = std.fmt.comptimePrint(
     "Name the list with 1 to {d} bytes.",
     .{name_bytes_max},
 );
-const units_message = std.fmt.comptimePrint("A list holds 1 to {d} units.", .{units_max});
+const units_message = std.fmt.comptimePrint("A list holds at most {d} units.", .{units_max});
 
 /// Why an input is refused: the message and request field of a `Failure`.
 pub const Problem = struct { message: []const u8, field: []const u8 };
@@ -45,7 +45,8 @@ pub fn check(input_list: api.ListInput) ?Problem {
     if (!limitsInRange(input_list.limits)) {
         return .{ .message = limits_message, .field = "limits" };
     }
-    if (input_list.units.len == 0 or input_list.units.len > units_max) {
+    // No Units at all is the builder's to warn about; a list in progress saves.
+    if (input_list.units.len > units_max) {
         return .{ .message = units_message, .field = "units" };
     }
     for (input_list.units) |unit| {
@@ -190,7 +191,7 @@ test "inputs are refused by field" {
         .{ .input = input(long[0..name_bytes_max], .terran, &full), .field = null },
         .{ .input = input("", .terran, &one), .field = "name" },
         .{ .input = input(&long, .terran, &one), .field = "name" },
-        .{ .input = input("A", .terran, &.{}), .field = "units" },
+        .{ .input = input("A", .terran, &.{}), .field = null },
         .{ .input = input("A", .terran, &over), .field = "units" },
         .{ .input = input("A", .terran, &few), .field = "units" },
         .{ .input = input("A", .terran, &between), .field = "units" },

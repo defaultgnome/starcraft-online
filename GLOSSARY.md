@@ -750,6 +750,15 @@ _Avoid_: competitive
 A finished game replayed from its events by the current wasm `apply`.
 _Avoid_: recording
 
+**Builder Step**:
+One of the army builder's four pages: Pre-game, Faction, Tactical, Units. TS: `Step`.
+_Avoid_: tab, stage; not the engine's `step`
+
+**List Issue**:
+One thing wrong with an Army List, worded for the player and filed under a Builder Step. It never
+stops a save. The engine's own finding is a violation. TS: `Issue`.
+_Avoid_: error, warning
+
 ## Open questions
 
 - **Phase vs Scoring & Cleanup.** The rulebook's Phase 4 is "Scoring & Cleanup"; Zig `.scoring`

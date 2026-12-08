@@ -36,7 +36,7 @@ export const default_settings: TableSettings = {
   limits: { scale: "skirmish" },
   clock_minutes: timer_minutes.short,
   ranked: false,
-  map: "ashfall_ruins",
+  map: "hollowmere_divide",
   private: false,
 };
 

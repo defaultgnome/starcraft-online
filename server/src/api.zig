@@ -25,8 +25,7 @@ pub const EngagementScale = @FieldType(data.MissionCard, "engagement_scale");
 pub const Limits = union(enum) { scale: EngagementScale, custom: CustomLimits };
 /// R-010: each limit is set on its own.
 pub const CustomLimits = struct { minerals_max: u32, gas_max: u32 };
-/// Placeholder until maps exist in data/ (Pillar B); then this becomes data's MapId.
-pub const MapId = enum { ashfall_ruins };
+pub const MapId = data.MapId;
 
 // ---- limits: the web reads them from the generated limits.ts ----
 /// Soft limit, bytes.
@@ -366,7 +365,7 @@ test "a table with an empty seat encodes inside a lobby envelope" {
                 .limits = .{ .scale = .skirmish },
                 .clock_minutes = null,
                 .ranked = false,
-                .map = .ashfall_ruins,
+                .map = .hollowmere_divide,
                 .private = false,
             },
             .status = .waiting,
@@ -385,7 +384,7 @@ test "a table with an empty seat encodes inside a lobby envelope" {
     ++
         \\"settings":{"limits":{"scale":"skirmish"},"clock_minutes":null,
     ++
-        \\"ranked":false,"map":"ashfall_ruins",
+        \\"ranked":false,"map":"hollowmere_divide",
     ++
         \\"private":false},"status":"waiting","invite_code":null,"created_at_s":9}}}
     , encoded);

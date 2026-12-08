@@ -41,6 +41,7 @@ const arrays = {
   creep_cards: [],
   deployment_cards: [],
   mission_cards: [],
+  maps: [],
 };
 const body = (patch: Record<string, unknown> = {}) => ({
   rules_version: "2026.12.0",
@@ -62,6 +63,7 @@ test("content with a missing or non-list table is refused", () => {
   const { units: _units, ...without } = body();
   expect(contentDataOf(without, "2026.12.0")).toBeNull();
   expect(contentDataOf(body({ mission_cards: {} }), "2026.12.0")).toBeNull();
+  expect(contentDataOf(body({ maps: undefined }), "2026.12.0")).toBeNull();
 });
 
 test("a body that is not an object is refused", () => {
