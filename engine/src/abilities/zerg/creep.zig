@@ -171,7 +171,14 @@ fn spreadCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
 
 /// Within 6" of a Friendly Entry Edge or Friendly Creep Tumor; no Line of Sight.
 fn spreadRefusal(reader: *const Reader, use: abilities.Use, radius: i32) ?Rejection {
-    const anchors = spreadAnchors(reader, use.player) catch @panic("creep: out of memory");
+    const anchors = spreadAnchors(reader, use.player) catch |err| switch (err) {
+        // A check answers with a Rejection only, so the failure is kept in the Scratch, which
+        // whoever owns it checks before trusting the answer (`Scratch`).
+        error.OutOfMemory => {
+            reader.scratch.?.failure = error.OutOfMemory;
+            return .target_out_of_range;
+        },
+    };
     // With no anchor `placeable` would allow anywhere.
     if (anchors.len == 0) return .target_out_of_range;
     return spotRefusal(reader, use, radius, .{
@@ -180,7 +187,10 @@ fn spreadRefusal(reader: *const Reader, use: abilities.Use, radius: i32) ?Reject
     });
 }
 
-fn spreadAnchors(reader: *const Reader, player: ids.PlayerId) ![]const tokens.Anchor {
+fn spreadAnchors(
+    reader: *const Reader,
+    player: ids.PlayerId,
+) std.mem.Allocator.Error![]const tokens.Anchor {
     var anchors: std.ArrayList(tokens.Anchor) = .empty;
     const view = reader.view;
     for (view.tokens) |token| {
@@ -439,4 +449,25 @@ test "Creep Spread: within 6 inches of a Friendly Creep Tumor, not an enemy's" {
     fixture.state.public.tokens = &.{token};
     fixture.changed();
     try std.testing.expectEqual(null, spreadRefusal(&reader, spread, test_radius));
+}
+
+test "Creep Spread out of memory is kept in the Scratch, not a panic" {
+    var fixture: Fixture = undefined;
+    try queenGame(&fixture);
+    defer fixture.arena.deinit();
+    const token: @import("../../token.zig").Token = .{
+        .id = 0,
+        .kind = .creep_tumor,
+        .owner = 0,
+        .from_unit = null,
+        .circle = .{ .centre = .{ .x = 2000, .y = 1000 }, .radius = test_radius },
+    };
+    fixture.state.public.tokens = &.{token};
+    fixture.changed();
+    var reader = fixture.reader();
+    reader.arena = .failing;
+    const targets: []const command.Target = &.{.{ .point = .{ .x = 2700, .y = 1000 } }};
+    const spread = useAt(targets, .creep_spread);
+    _ = spreadRefusal(&reader, spread, test_radius);
+    try std.testing.expectError(error.OutOfMemory, reader.scratch.?.check());
 }

@@ -7,7 +7,7 @@ const engine = @import("engine");
 const Allocator = std.mem.Allocator;
 
 /// Soft limit, bytes.
-pub const name_len_max = 40;
+pub const name_bytes_max = 40;
 /// Soft limit.
 pub const units_max = 30;
 /// Soft limit.
@@ -32,8 +32,8 @@ const cards_message = std.fmt.comptimePrint(
 );
 
 const name_message = std.fmt.comptimePrint(
-    "Name the list with 1 to {d} characters.",
-    .{name_len_max},
+    "Name the list with 1 to {d} bytes.",
+    .{name_bytes_max},
 );
 const units_message = std.fmt.comptimePrint("A list holds 1 to {d} units.", .{units_max});
 
@@ -43,7 +43,7 @@ pub const Problem = struct { message: []const u8, field: []const u8 };
 /// Null when the input may be stored: every id exists for what holds it. Whether the army obeys
 /// the rules (slots, uniqueness, required Faction Card) is `legality`'s question.
 pub fn check(input_list: api.ListInput) ?Problem {
-    if (input_list.name.len == 0 or input_list.name.len > name_len_max) {
+    if (input_list.name.len == 0 or input_list.name.len > name_bytes_max) {
         return .{ .message = name_message, .field = "name" };
     }
     if (!limitsInRange(input_list.limits)) {
@@ -194,7 +194,7 @@ const Case = struct { input: api.ListInput, field: ?[]const u8 };
 
 test "inputs are refused by field" {
     const min = data.units[0].composition[0].models;
-    const long: [name_len_max + 1]u8 = @splat('a');
+    const long: [name_bytes_max + 1]u8 = @splat('a');
     const one = [_]api.ListUnit{.{ .profile = .marine, .models = min }};
     const few = [_]api.ListUnit{.{ .profile = .marine, .models = min - 1 }};
     const between = [_]api.ListUnit{.{ .profile = .marine, .models = min + 1 }};
@@ -202,7 +202,7 @@ test "inputs are refused by field" {
     const over: [units_max + 1]api.ListUnit = @splat(one[0]);
     const cases = [_]Case{
         .{ .input = input("A", .terran, &one), .field = null },
-        .{ .input = input(long[0..name_len_max], .terran, &full), .field = null },
+        .{ .input = input(long[0..name_bytes_max], .terran, &full), .field = null },
         .{ .input = input("", .terran, &one), .field = "name" },
         .{ .input = input(&long, .terran, &one), .field = "name" },
         .{ .input = input("A", .terran, &.{}), .field = "units" },

@@ -1,6 +1,6 @@
 # Who acts next is a stack of pending decisions
 
-Game flow is a stack of `Decision`s: `activation`, `reaction_window`, `choice` (carrying the engine's default) and `draft_pick`. The top of the stack is who may act, and only their commands are legal. Abilities push with `ctx.pushDecision()`. One structure covers alternating activation, reactions in the opponent's turn (Concussive Shells) and defender choices, and gives the clock ([ADR-0013](0013-clock-lives-in-the-room.md)) one obvious answer for whose time is running.
+Game flow is a stack of `Decision`s: `activation`, `reaction_window`, `choice` (carrying the engine's default) and `draft_pick`. The top of the stack is who may act, and only their commands are legal. Abilities push with `ctx.choose()` (or `ctx.askInput()`). One structure covers alternating activation, reactions in the opponent's turn (Concussive Shells) and defender choices, and gives the clock ([ADR-0013](0013-clock-lives-in-the-room.md)) one obvious answer for whose time is running.
 
 ## Consequences
 
