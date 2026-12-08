@@ -1,0 +1,111 @@
+// The only file that touches wasm memory. Everything else gets plain values.
+import type {
+  EngineExports,
+  GameView,
+  ListCheck,
+  ListTotalsInput,
+  SupplyReport,
+  TableLimits,
+  TableSettings,
+  Totals,
+  ValidateListInput,
+  WasmResult,
+} from "../gen/engine";
+
+export type EngineResult<T> = WasmResult<T>;
+
+/** What the browser asks the rules engine. A `failure` is a message for the player. */
+export interface Engine {
+  /** What a pick costs; no Faction Card is needed. */
+  listTotals(input: ListTotalsInput): EngineResult<Totals>;
+  /** The legality of a list, with the engine's own words for each violation. */
+  validateList(input: ValidateListInput): EngineResult<ListCheck>;
+  /** The Mineral and Vespene Gas limits of a table. */
+  tableLimits(settings: TableSettings): EngineResult<TableLimits>;
+  /** The Supply Pool, each player's Supply and each Unit's Current Supply Value. */
+  supply(view: GameView): EngineResult<SupplyReport>;
+}
+
+/** The engine misbehaved: out of memory or a result with no shape. A bug, not a message. */
+export class EngineError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "EngineError";
+  }
+}
+
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+const result_header_len = 4;
+
+/** Pure over its exports, so tests pass fakes. */
+export function engineFrom(exports: EngineExports): Engine {
+  return {
+    listTotals: (input) => call(exports, exports.listTotals, input),
+    validateList: (input) => call(exports, exports.validateList, input),
+    tableLimits: (settings) => call(exports, exports.tableLimits, settings),
+    supply: (view) => call(exports, exports.supply, { view }),
+  };
+}
+
+/** Compiles `engine.wasm` (it has no imports). For tests; the browser streams it. */
+export async function instantiateEngine(bytes: BufferSource): Promise<Engine> {
+  const { instance } = await WebAssembly.instantiate(bytes, {});
+  return engineFrom(instance.exports as unknown as EngineExports);
+}
+
+/** Streams `response` when the server says it is wasm, otherwise reads it whole. */
+export async function instantiateEngineResponse(response: Response): Promise<Engine> {
+  if (response.headers.get("content-type")?.includes("application/wasm")) {
+    const { instance } = await WebAssembly.instantiateStreaming(response, {});
+    return engineFrom(instance.exports as unknown as EngineExports);
+  }
+  return instantiateEngine(await response.arrayBuffer());
+}
+
+type Export = (ptr: number, len: number) => number;
+
+/**
+ * One call: JSON in, JSON out, both buffers handed back.
+ *
+ * Never keep a typed array over `memory.buffer` across a call: a call may grow the memory,
+ * which detaches the old buffer. Every view here is made right before it is used.
+ */
+function call<I, O>(exports: EngineExports, fn: Export, input: I): EngineResult<O> {
+  const bytes = encoder.encode(JSON.stringify(input));
+  if (bytes.length === 0) throw new EngineError("The engine was given no input.");
+  const ptr = exports.alloc(bytes.length);
+  if (ptr === 0) throw new EngineError("The engine is out of memory.");
+  let out = 0;
+  let out_len = 0;
+  try {
+    new Uint8Array(exports.memory.buffer, ptr, bytes.length).set(bytes);
+    out = fn(ptr, bytes.length);
+    if (out === 0) throw new EngineError("The engine is out of memory.");
+    out_len = result_header_len;
+    const memory_len = exports.memory.buffer.byteLength;
+    if (out + result_header_len > memory_len) throw new EngineError("The engine result is bad.");
+    const json_len = new DataView(exports.memory.buffer).getUint32(out, true);
+    out_len = result_header_len + json_len;
+    if (out + out_len > memory_len) throw new EngineError("The engine result is bad.");
+    const text = decoder.decode(
+      new Uint8Array(exports.memory.buffer, out + result_header_len, json_len),
+    );
+    return resultOf<O>(JSON.parse(text));
+  } finally {
+    exports.free(ptr, bytes.length);
+    if (out !== 0) exports.free(out, out_len);
+  }
+}
+
+// Exactly one of `ok` or `failure`, and a failure is a message.
+function resultOf<O>(raw: unknown): EngineResult<O> {
+  if (typeof raw === "object" && raw !== null) {
+    const has_ok = "ok" in raw;
+    if (has_ok !== "failure" in raw) {
+      if (has_ok) return raw as { ok: O };
+      if ("failure" in raw && typeof raw.failure === "string") return { failure: raw.failure };
+    }
+  }
+  throw new EngineError("The engine result is bad.");
+}

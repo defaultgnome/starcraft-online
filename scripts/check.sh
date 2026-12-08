@@ -158,5 +158,6 @@ step "generated files current"; generated_current
 step "data files imported"; zon_imported
 step "server tests listed"; server_tests_listed
 step "web format + colours"; web_checks
+step "web engine tests";   (cd web && pnpm test:wasm)
 step "web build";          (cd web && pnpm build)
 printf '\ncheck: ok\n'

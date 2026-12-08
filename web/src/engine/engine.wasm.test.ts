@@ -1,0 +1,129 @@
+/// <reference types="node" />
+// Runs the real engine.wasm (`zig build` writes it), so these are the numbers the Zig tests pin.
+import { readFile } from "node:fs/promises";
+import { beforeAll, expect, test } from "vitest";
+import fixture from "../fixtures/game_view.json";
+import type {
+  EngineExports,
+  GameView,
+  List,
+  ListTotalsInput,
+  ListUnit,
+  TableSettings,
+  ValidateListInput,
+} from "../gen/engine";
+import { type Engine, engineFrom } from "./engine";
+
+let exports: EngineExports;
+let engine: Engine;
+beforeAll(async () => {
+  const bytes = await readFile(new URL("../../../zig-out/bin/engine.wasm", import.meta.url));
+  const { instance } = await WebAssembly.instantiate(bytes, {});
+  exports = instance.exports as unknown as EngineExports;
+  engine = engineFrom(exports);
+});
+
+const standard: TableSettings = { scale: "standard" };
+const view = fixture as unknown as GameView;
+
+const unit = (profile: string, models: number): ListUnit =>
+  ({ profile, models, upgrades: [] }) as ListUnit;
+
+// Rulebook 9.1 Army Building Example, as in lists.zig.
+const example: ListTotalsInput = {
+  rules_version: "v2026_12",
+  table_settings: standard,
+  tactical_cards: [
+    "barracks",
+    "barracks_proxy",
+    "factory",
+    "orbital_command",
+    "academy",
+    "engineering_bay",
+  ],
+  creep_card: null,
+  units: [
+    unit("marine", 9),
+    unit("marine", 9),
+    unit("marine", 6),
+    unit("marauder", 4),
+    unit("marauder", 2),
+    unit("jim_raynor", 1),
+    unit("medic", 3),
+    unit("medic", 3),
+    unit("goliath", 1),
+  ],
+};
+
+test("listTotals prices the rulebook example without a Faction Card", () => {
+  const result = engine.listTotals(example);
+  if (!("ok" in result)) throw new Error(result.failure);
+  expect(result.ok).toMatchObject({
+    minerals_spent: 1760,
+    minerals_max: 2000,
+    gas_spent: 195,
+    gas_max: 200,
+    supply: 13,
+  });
+  expect(result.ok.units).toHaveLength(9);
+});
+
+test("tableLimits: a scale and Custom", () => {
+  expect(engine.tableLimits({ scale: "skirmish" })).toEqual({
+    ok: { minerals_max: 1000, gas_max: 100 },
+  });
+  expect(engine.tableLimits({ custom: { minerals_max: 3000, gas_max: 40 } })).toEqual({
+    ok: { minerals_max: 3000, gas_max: 40 },
+  });
+});
+
+const empty: List = {
+  faction_card: "terran_armed_forces",
+  tactical_cards: [],
+  creep_card: null,
+  units: [],
+  mission_cards: [],
+  deployment_cards: [],
+};
+const empty_input: ValidateListInput = {
+  list: empty,
+  rules_version: "v2026_12",
+  table_settings: standard,
+};
+
+test("validateList gives one message per violation, in the engine's words", () => {
+  const result = engine.validateList(empty_input);
+  if (!("ok" in result)) throw new Error(result.failure);
+  const { report, messages } = result.ok;
+  expect(report.violations.length).toBeGreaterThan(0);
+  expect(messages).toHaveLength(report.violations.length);
+  expect(messages.every((message) => message.length > 0)).toBe(true);
+});
+
+test("supply on the fixture view: no Mission is an unlimited Pool", () => {
+  const result = engine.supply(view);
+  if (!("ok" in result)) throw new Error(result.failure);
+  expect(result.ok.pool).toBeNull();
+  expect(result.ok.units.map((entry) => entry.unit)).toEqual(view.units.map((u) => u.id));
+  expect(result.ok.players.map((player) => player.available)).toEqual([null, null]);
+});
+
+test("supply with a Mission has a Pool and what each side has left", () => {
+  const result = engine.supply({ ...view, mission: "frontlines" });
+  if (!("ok" in result)) throw new Error(result.failure);
+  const { pool, players } = result.ok;
+  expect(pool).toBe(6);
+  for (const player of players) expect(player.available).toBe(6 - player.fielded);
+});
+
+test("a bad view is a failure, not a throw", () => {
+  const result = engine.supply({ ...view, units: [view.units[0], view.units[0]] } as GameView);
+  expect(result).toEqual({ failure: expect.any(String) });
+});
+
+test("memory is bounded: 1000 calls grow nothing after warm-up", () => {
+  for (let i = 0; i < 10; i++) engine.validateList(empty_input);
+  const before = exports.memory.buffer.byteLength;
+  for (let i = 0; i < 1000; i++) engine.validateList(empty_input);
+  expect(exports.memory.buffer.byteLength).toBe(before);
+});
