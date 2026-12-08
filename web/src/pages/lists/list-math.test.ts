@@ -2,16 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ListInput } from "../../gen/api";
 import type { UnitProfile } from "../../gen/data";
 import type { Engine } from "../../engine/engine";
-import {
-  listAdvice,
-  listProblem,
-  listTotals,
-  slotsLine,
-  stepModels,
-  toggled,
-  upgradeCost,
-} from "./list-math";
-import { list_name_bytes_max, saved_list_units_max } from "../../gen/limits";
+import { listCheck, listTotals, slotsLine, stepModels, toggled, upgradeCost } from "./list-math";
 
 const marine = {
   id: "marine",
@@ -77,17 +68,6 @@ describe("list math", () => {
     expect(toggled(["a"], "b")).toEqual(["a", "b"]);
     expect(toggled(["a", "b"], "a")).toEqual(["b"]);
   });
-
-  it("says why a list cannot be saved, up to the server's bounds", () => {
-    const full = Array.from({ length: saved_list_units_max }, () => unit(3));
-    expect(listProblem("a".repeat(list_name_bytes_max), full)).toBeNull();
-    expect(listProblem(" ", full)).toBe("Name the list.");
-    expect(listProblem("é".repeat(list_name_bytes_max), full)).toBe("That name is too long.");
-    expect(listProblem("a", [])).toBe("Add a Unit.");
-    expect(listProblem("a", [...full, unit(3)])).toBe(
-      `A list holds ${saved_list_units_max} Units at most.`,
-    );
-  });
 });
 
 describe("the engine's totals", () => {
@@ -114,29 +94,24 @@ describe("the engine's totals", () => {
   });
 });
 
-describe("the engine's advice", () => {
-  it("asks for a Faction Card first, with no engine call", () => {
+describe("the engine's check", () => {
+  it("is not asked without a Faction Card", () => {
     const { engine, asked } = fakeEngine({});
-    expect(listAdvice(engine, { ...draft, faction_card: null }, "2026.12.0")).toBe(
-      "Choose a Faction Card.",
-    );
+    const answer = listCheck(engine, { ...draft, faction_card: null }, "2026.12.0");
+    expect(answer).toEqual({ check: null, failure: null });
     expect(asked).toEqual([]);
   });
 
-  it("joins the engine's messages, each once", () => {
-    const check = { ok: { messages: ["Too many.", "Too few.", "Too many."] } };
-    const { engine } = fakeEngine({ check });
-    expect(listAdvice(engine, draft, "2026.12.0")).toBe("Too many. Too few.");
-  });
-
-  it("is null for a legal list and before the engine has loaded", () => {
-    const { engine } = fakeEngine({ check: { ok: { messages: [] } } });
-    expect(listAdvice(engine, draft, "2026.12.0")).toBeNull();
-    expect(listAdvice(null, draft, "2026.12.0")).toBeNull();
-  });
-
-  it("shows a failure as it is", () => {
-    const { engine } = fakeEngine({ check: { failure: "The engine could not read that input." } });
-    expect(listAdvice(engine, draft, "2026.12.0")).toBe("The engine could not read that input.");
+  it("returns the report, or the engine's failure as it is", () => {
+    const check = { report: {}, messages: [] };
+    expect(listCheck(fakeEngine({ check: { ok: check } }).engine, draft, "2026.12.0").check).toBe(
+      check,
+    );
+    const failed = fakeEngine({ check: { failure: "The engine could not read that input." } });
+    expect(listCheck(failed.engine, draft, "2026.12.0")).toEqual({
+      check: null,
+      failure: "The engine could not read that input.",
+    });
+    expect(listCheck(null, draft, "2026.12.0")).toEqual({ check: null, failure: null });
   });
 });

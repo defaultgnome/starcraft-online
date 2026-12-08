@@ -23,7 +23,7 @@ export default function ListEditor() {
         {() => (
           <Async query={content}>
             {(data) => (
-              // Not keyed: the first save turns "new" into an id without losing the editor.
+              // Not keyed: a refetch of the lists must not lose the draft in the editor.
               <Show
                 when={is_new() || found()}
                 fallback={
@@ -37,7 +37,7 @@ export default function ListEditor() {
                   />
                 }
               >
-                <Editor list={found()} content={data()} />
+                <Editor list={found()} lists={lists.data ?? []} content={data()} />
               </Show>
             )}
           </Async>
