@@ -234,7 +234,7 @@ fn create(
     stored: games.StoredGame,
 ) !*Room {
     const settings = std.json.parseFromSliceLeaky(
-        api.TableSettings,
+        games.StoredSettings,
         temporary,
         stored.settings_json,
         .{ .ignore_unknown_fields = true },

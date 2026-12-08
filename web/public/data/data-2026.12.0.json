@@ -9432,5 +9432,705 @@
       "scoring_text": "Score VPs equal to Enemy Supply destroyed this Round.\nFrom the Start of the Second Round:\nGain 1 VP for each Controlled Mission Marker that is Neutral or associated with your colour.\nGain 2 VPs for each Controlled Mission Marker associated with the Opponent colour.",
       "additional_text": "Special Winning Conditions: The game ends immediately if a Player leads by 8+ VPs."
     }
+  ],
+  "maps": [
+    {
+      "id": "hollowmere_divide",
+      "name": "Hollowmere Divide",
+      "width": 5400,
+      "height": 3600,
+      "terrain": [
+        {
+          "footprint": [
+            {
+              "x": 1500,
+              "y": 2800
+            },
+            {
+              "x": 2100,
+              "y": 2800
+            },
+            {
+              "x": 2100,
+              "y": 3000
+            },
+            {
+              "x": 1500,
+              "y": 3000
+            }
+          ],
+          "size": 1,
+          "kind": "wall",
+          "on": null,
+          "access_points": [],
+          "group": null,
+          "art": null
+        },
+        {
+          "footprint": [
+            {
+              "x": 3300,
+              "y": 600
+            },
+            {
+              "x": 3900,
+              "y": 600
+            },
+            {
+              "x": 3900,
+              "y": 800
+            },
+            {
+              "x": 3300,
+              "y": 800
+            }
+          ],
+          "size": 1,
+          "kind": "wall",
+          "on": null,
+          "access_points": [],
+          "group": null,
+          "art": null
+        },
+        {
+          "footprint": [
+            {
+              "x": 800,
+              "y": 1500
+            },
+            {
+              "x": 1000,
+              "y": 1500
+            },
+            {
+              "x": 1000,
+              "y": 2100
+            },
+            {
+              "x": 800,
+              "y": 2100
+            }
+          ],
+          "size": 2,
+          "kind": "wall",
+          "on": null,
+          "access_points": [],
+          "group": null,
+          "art": null
+        },
+        {
+          "footprint": [
+            {
+              "x": 4400,
+              "y": 1500
+            },
+            {
+              "x": 4600,
+              "y": 1500
+            },
+            {
+              "x": 4600,
+              "y": 2100
+            },
+            {
+              "x": 4400,
+              "y": 2100
+            }
+          ],
+          "size": 2,
+          "kind": "wall",
+          "on": null,
+          "access_points": [],
+          "group": null,
+          "art": null
+        },
+        {
+          "footprint": [
+            {
+              "x": 500,
+              "y": 500
+            },
+            {
+              "x": 1700,
+              "y": 500
+            },
+            {
+              "x": 1700,
+              "y": 1300
+            },
+            {
+              "x": 500,
+              "y": 1300
+            }
+          ],
+          "size": 2,
+          "kind": "platform",
+          "on": null,
+          "access_points": [
+            {
+              "a": {
+                "x": 1700,
+                "y": 900
+              },
+              "b": {
+                "x": 1700,
+                "y": 1200
+              }
+            }
+          ],
+          "group": null,
+          "art": null
+        },
+        {
+          "footprint": [
+            {
+              "x": 3700,
+              "y": 2300
+            },
+            {
+              "x": 4900,
+              "y": 2300
+            },
+            {
+              "x": 4900,
+              "y": 3100
+            },
+            {
+              "x": 3700,
+              "y": 3100
+            }
+          ],
+          "size": 2,
+          "kind": "platform",
+          "on": null,
+          "access_points": [
+            {
+              "a": {
+                "x": 3700,
+                "y": 2400
+              },
+              "b": {
+                "x": 3700,
+                "y": 2700
+              }
+            }
+          ],
+          "group": null,
+          "art": null
+        },
+        {
+          "footprint": [
+            {
+              "x": 700,
+              "y": 600
+            },
+            {
+              "x": 1100,
+              "y": 600
+            },
+            {
+              "x": 1100,
+              "y": 1000
+            },
+            {
+              "x": 700,
+              "y": 1000
+            }
+          ],
+          "size": 2,
+          "kind": "platform",
+          "on": 4,
+          "access_points": [
+            {
+              "a": {
+                "x": 1100,
+                "y": 700
+              },
+              "b": {
+                "x": 1100,
+                "y": 900
+              }
+            }
+          ],
+          "group": null,
+          "art": null
+        },
+        {
+          "footprint": [
+            {
+              "x": 4300,
+              "y": 2600
+            },
+            {
+              "x": 4700,
+              "y": 2600
+            },
+            {
+              "x": 4700,
+              "y": 3000
+            },
+            {
+              "x": 4300,
+              "y": 3000
+            }
+          ],
+          "size": 2,
+          "kind": "platform",
+          "on": 5,
+          "access_points": [
+            {
+              "a": {
+                "x": 4300,
+                "y": 2700
+              },
+              "b": {
+                "x": 4300,
+                "y": 2900
+              }
+            }
+          ],
+          "group": null,
+          "art": null
+        },
+        {
+          "footprint": [
+            {
+              "x": 2200,
+              "y": 300
+            },
+            {
+              "x": 3000,
+              "y": 300
+            },
+            {
+              "x": 3000,
+              "y": 700
+            },
+            {
+              "x": 2200,
+              "y": 700
+            }
+          ],
+          "size": 1,
+          "kind": "platform",
+          "on": null,
+          "access_points": [
+            {
+              "a": {
+                "x": 2500,
+                "y": 700
+              },
+              "b": {
+                "x": 2800,
+                "y": 700
+              }
+            }
+          ],
+          "group": null,
+          "art": null
+        },
+        {
+          "footprint": [
+            {
+              "x": 2400,
+              "y": 2900
+            },
+            {
+              "x": 3200,
+              "y": 2900
+            },
+            {
+              "x": 3200,
+              "y": 3300
+            },
+            {
+              "x": 2400,
+              "y": 3300
+            }
+          ],
+          "size": 1,
+          "kind": "platform",
+          "on": null,
+          "access_points": [
+            {
+              "a": {
+                "x": 2600,
+                "y": 2900
+              },
+              "b": {
+                "x": 2900,
+                "y": 2900
+              }
+            }
+          ],
+          "group": null,
+          "art": null
+        },
+        {
+          "footprint": [
+            {
+              "x": 1700,
+              "y": 900
+            },
+            {
+              "x": 2100,
+              "y": 900
+            },
+            {
+              "x": 2100,
+              "y": 1200
+            },
+            {
+              "x": 1700,
+              "y": 1200
+            }
+          ],
+          "size": 1,
+          "kind": "ramp",
+          "on": null,
+          "access_points": [
+            {
+              "a": {
+                "x": 2100,
+                "y": 900
+              },
+              "b": {
+                "x": 2100,
+                "y": 1200
+              }
+            }
+          ],
+          "group": null,
+          "art": null
+        },
+        {
+          "footprint": [
+            {
+              "x": 3300,
+              "y": 2400
+            },
+            {
+              "x": 3700,
+              "y": 2400
+            },
+            {
+              "x": 3700,
+              "y": 2700
+            },
+            {
+              "x": 3300,
+              "y": 2700
+            }
+          ],
+          "size": 1,
+          "kind": "ramp",
+          "on": null,
+          "access_points": [
+            {
+              "a": {
+                "x": 3300,
+                "y": 2400
+              },
+              "b": {
+                "x": 3300,
+                "y": 2700
+              }
+            }
+          ],
+          "group": null,
+          "art": null
+        },
+        {
+          "footprint": [
+            {
+              "x": 1600,
+              "y": 2000
+            },
+            {
+              "x": 2200,
+              "y": 2000
+            },
+            {
+              "x": 2200,
+              "y": 2400
+            },
+            {
+              "x": 1600,
+              "y": 2400
+            }
+          ],
+          "size": 2,
+          "kind": "grass",
+          "on": null,
+          "access_points": [],
+          "group": null,
+          "art": null
+        },
+        {
+          "footprint": [
+            {
+              "x": 3200,
+              "y": 1200
+            },
+            {
+              "x": 3800,
+              "y": 1200
+            },
+            {
+              "x": 3800,
+              "y": 1600
+            },
+            {
+              "x": 3200,
+              "y": 1600
+            }
+          ],
+          "size": 2,
+          "kind": "grass",
+          "on": null,
+          "access_points": [],
+          "group": null,
+          "art": null
+        },
+        {
+          "footprint": [
+            {
+              "x": 400,
+              "y": 2400
+            },
+            {
+              "x": 1000,
+              "y": 2400
+            },
+            {
+              "x": 1000,
+              "y": 2700
+            },
+            {
+              "x": 700,
+              "y": 2700
+            }
+          ],
+          "size": 2,
+          "kind": "wall",
+          "on": null,
+          "access_points": [],
+          "group": 0,
+          "art": null
+        },
+        {
+          "footprint": [
+            {
+              "x": 400,
+              "y": 3200
+            },
+            {
+              "x": 400,
+              "y": 2400
+            },
+            {
+              "x": 700,
+              "y": 2700
+            },
+            {
+              "x": 700,
+              "y": 3200
+            }
+          ],
+          "size": 2,
+          "kind": "wall",
+          "on": null,
+          "access_points": [],
+          "group": 0,
+          "art": null
+        },
+        {
+          "footprint": [
+            {
+              "x": 5000,
+              "y": 400
+            },
+            {
+              "x": 5000,
+              "y": 1200
+            },
+            {
+              "x": 4700,
+              "y": 900
+            },
+            {
+              "x": 4700,
+              "y": 400
+            }
+          ],
+          "size": 2,
+          "kind": "wall",
+          "on": null,
+          "access_points": [],
+          "group": 1,
+          "art": null
+        },
+        {
+          "footprint": [
+            {
+              "x": 5000,
+              "y": 1200
+            },
+            {
+              "x": 4400,
+              "y": 1200
+            },
+            {
+              "x": 4400,
+              "y": 900
+            },
+            {
+              "x": 4700,
+              "y": 900
+            }
+          ],
+          "size": 2,
+          "kind": "wall",
+          "on": null,
+          "access_points": [],
+          "group": 1,
+          "art": null
+        },
+        {
+          "footprint": [
+            {
+              "x": 2500,
+              "y": 1600
+            },
+            {
+              "x": 2900,
+              "y": 1600
+            },
+            {
+              "x": 2900,
+              "y": 2000
+            },
+            {
+              "x": 2500,
+              "y": 2000
+            }
+          ],
+          "size": 3,
+          "kind": "wall",
+          "on": null,
+          "access_points": [],
+          "group": null,
+          "art": null
+        }
+      ]
+    },
+    {
+      "id": "seed",
+      "name": "Seed",
+      "width": 5400,
+      "height": 3600,
+      "terrain": [
+        {
+          "footprint": [
+            {
+              "x": 2400,
+              "y": 1500
+            },
+            {
+              "x": 3000,
+              "y": 1500
+            },
+            {
+              "x": 3000,
+              "y": 2100
+            },
+            {
+              "x": 2400,
+              "y": 2100
+            }
+          ],
+          "size": 3,
+          "kind": "wall",
+          "on": null,
+          "access_points": [],
+          "group": null,
+          "art": null
+        },
+        {
+          "footprint": [
+            {
+              "x": 600,
+              "y": 600
+            },
+            {
+              "x": 1800,
+              "y": 600
+            },
+            {
+              "x": 1800,
+              "y": 1500
+            },
+            {
+              "x": 600,
+              "y": 1500
+            }
+          ],
+          "size": 2,
+          "kind": "platform",
+          "on": null,
+          "access_points": [
+            {
+              "a": {
+                "x": 600,
+                "y": 900
+              },
+              "b": {
+                "x": 600,
+                "y": 1200
+              }
+            }
+          ],
+          "group": null,
+          "art": null
+        },
+        {
+          "footprint": [
+            {
+              "x": 900,
+              "y": 700
+            },
+            {
+              "x": 1500,
+              "y": 700
+            },
+            {
+              "x": 1500,
+              "y": 1100
+            },
+            {
+              "x": 900,
+              "y": 1100
+            }
+          ],
+          "size": 2,
+          "kind": "platform",
+          "on": 1,
+          "access_points": [
+            {
+              "a": {
+                "x": 900,
+                "y": 800
+              },
+              "b": {
+                "x": 900,
+                "y": 1000
+              }
+            }
+          ],
+          "group": null,
+          "art": null
+        }
+      ]
+    }
   ]
 }

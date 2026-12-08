@@ -25,6 +25,7 @@ pub const EngagementScale = engagement_scale.EngagementScale;
 pub const FactionCard = faction_card.FactionCard;
 pub const FactionCardId = faction_card.FactionCardId;
 pub const Map = map.Map;
+pub const MapId = @import("map_id.zig").MapId;
 pub const MissionCard = mission_card.MissionCard;
 pub const MissionCardId = mission_card.MissionCardId;
 pub const TacticalCard = tactical_card.TacticalCard;
@@ -44,6 +45,18 @@ pub const ContentData = struct {
     creep_cards: []const CreepCard,
     deployment_cards: []const DeploymentCard,
     mission_cards: []const MissionCard,
+    maps: []const ContentMap,
+};
+
+/// A map as the browser loads it: `Map` with its id. Not named `Map` in the generated TS, which
+/// would shadow JS `Map`.
+pub const ContentMap = struct {
+    id: MapId,
+    name: []const u8,
+    /// 1/100 inch.
+    width: i32,
+    height: i32,
+    terrain: []const map.Terrain,
 };
 
 pub const units = [_]UnitProfile{
@@ -178,10 +191,24 @@ pub const mission_cards = [_]MissionCard{
     @import("cards/mission/hold_position_skirmish.zon"),
 };
 
-/// Battlefield maps (`maps/*.zon`). Not in `ContentData` yet: the lobby does not load them.
-pub const maps = [_]Map{
-    @import("maps/seed.zon"),
-    @import("maps/hollowmere_divide.zon"),
+/// Battlefield maps (`maps/*.zon`), indexed by `MapId`. Each file is named by its tag, so the
+/// order of neither list matters. A map saved by the map builder ships once it has a tag there and
+/// a line here.
+pub const maps = std.enums.directEnumArray(MapId, Map, 0, .{
+    .hollowmere_divide = @import("maps/hollowmere_divide.zon"),
+    .seed = @import("maps/seed.zon"),
+});
+
+pub const content_maps: [maps.len]ContentMap = blk: {
+    var entries: [maps.len]ContentMap = undefined;
+    for (&entries, maps, 0..) |*entry, source, index| entry.* = .{
+        .id = @fromBackingInt(index),
+        .name = source.name,
+        .width = source.width,
+        .height = source.height,
+        .terrain = source.terrain,
+    };
+    break :blk entries;
 };
 
 comptime {

@@ -176,6 +176,7 @@ fn writeContentData(writer: *std.Io.Writer) !void {
         .creep_cards = &data.creep_cards,
         .deployment_cards = &data.deployment_cards,
         .mission_cards = &data.mission_cards,
+        .maps = &data.content_maps,
     };
     try std.json.Stringify.value(content, .{ .whitespace = .indent_2 }, writer);
     try writer.writeByte('\n');

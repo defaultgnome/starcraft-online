@@ -62,7 +62,7 @@ fn request(private: bool) api.TableCreate {
         .limits = .{ .scale = .skirmish },
         .clock_minutes = null,
         .ranked = false,
-        .map = .ashfall_ruins,
+        .map = .hollowmere_divide,
         .private = private,
     } };
 }

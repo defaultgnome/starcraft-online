@@ -8,6 +8,7 @@ export interface ContentData {
   creep_cards: CreepCard[];
   deployment_cards: DeploymentCard[];
   mission_cards: MissionCard[];
+  maps: ContentMap[];
 }
 
 export interface UnitProfile {
@@ -91,6 +92,14 @@ export interface MissionCard {
   parameters_text: string;
   scoring_text: string;
   additional_text: string;
+}
+
+export interface ContentMap {
+  id: MapId;
+  name: string;
+  width: number;
+  height: number;
+  terrain: Terrain[];
 }
 
 export type UnitProfileId = "marine" | "marauder" | "medic" | "jim_raynor" | "raynors_raider" | "goliath" | "siege_tank" | "nova_stealth" | "nova_assault" | "spec_ops_marauder" | "raven" | "zergling" | "raptor" | "swarmling" | "kerrigan_swarm_raptor" | "roach" | "vile" | "corpser" | "hydralisk" | "queen" | "kerrigan" | "ravager" | "zagara" | "defiler" | "vileling" | "bile_launcher" | "zealot" | "praetor_guard" | "stalker" | "sentry" | "adept" | "artanis" | "immortal" | "zeratul" | "nerazim_watchers" | "tassadar" | "high_templar" | "twilight_templar";
@@ -179,6 +188,18 @@ export type MissionCardId = "artefact_hunt" | "divide_and_conquer" | "supply_dro
 
 export type MissionCardMissionMarkerState = "activated" | "deactivated";
 
+export type MapId = "hollowmere_divide" | "seed";
+
+export interface Terrain {
+  footprint: Point[];
+  size: number;
+  kind: TerrainKind;
+  on: number | null;
+  access_points: Segment[];
+  group: number | null;
+  art: string | null;
+}
+
 export type WeaponId = "acid_saliva" | "acid_spines" | "agg_12" | "autocannon" | "bayonet" | "beam" | "bile_bomb" | "blades" | "c_14_rifle" | "c_20a_canister_rifle" | "cancerous_bite" | "claws" | "combat_knife" | "commando_rifle" | "disruption_beam" | "energy_blast" | "glaive_cannon" | "glaive_strike" | "haywire_missiles" | "hellfire_missiles" | "hellfire_shotgun" | "justice_revolver" | "left_phase_disruptor" | "left_photon_disruptor" | "master_warp_blade" | "monomolecular_blade" | "needle_spines" | "particle_disruptors" | "plasma_discharge" | "psi_blades" | "psi_blast" | "quad_k12" | "railguns" | "resonance_beam" | "right_phase_disruptor" | "right_photon_disruptor" | "rocket_launcher" | "rolling_over" | "scatter_missiles" | "scythe" | "shock_cannon" | "shredding_claws" | "stomp" | "strike" | "talons" | "twilight_blades_strike" | "twilight_blades_sweep" | "twin_cannon" | "underbelly_machine_gun" | "vile_claws" | "zagara_s_acid_spines" | "zagara_s_talons";
 
 export type WeaponPhase = "assault" | "combat";
@@ -244,6 +265,18 @@ export type UpgradeEffect =
 export type PlayerColour = "red" | "blue";
 
 export type DeploymentCardSide = "top" | "bottom" | "left" | "right";
+
+export interface Point {
+  x: number;
+  y: number;
+}
+
+export type TerrainKind = "wall" | "platform" | "ramp" | "grass";
+
+export interface Segment {
+  a: Point;
+  b: Point;
+}
 
 export interface WeaponKeywordBurstFire {
   range_inches: number;
