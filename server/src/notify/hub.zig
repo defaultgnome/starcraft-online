@@ -12,6 +12,8 @@ const log = std.log.scoped(.hub);
 
 var unknown_channel_logged: std.atomic.Value(bool) = .init(false);
 var full_logged: std.atomic.Value(bool) = .init(false);
+var per_user_logged: std.atomic.Value(bool) = .init(false);
+var rate_logged: std.atomic.Value(bool) = .init(false);
 
 pub fn opened(
     app: *App,
@@ -25,7 +27,9 @@ pub fn opened(
             error.Full => if (!full_logged.swap(true, .monotonic)) {
                 log.warn("socket limit reached", .{});
             },
-            error.TooManyForUser => log.debug("user {d} has too many sockets", .{user_id}),
+            error.TooManyForUser => if (!per_user_logged.swap(true, .monotonic)) {
+                log.warn("a user reached the per-user socket limit", .{});
+            },
         }
         return socket.close();
     };
@@ -47,6 +51,13 @@ fn sessionLive(app: *App, session: *const sessions.Hash) bool {
 }
 
 pub fn received(app: *App, socket: http.Socket, text: []const u8) void {
+    const now_ms = std.Io.Clock.awake.now(app.io).toMilliseconds();
+    if (!app.sockets.admit(socket, now_ms)) {
+        if (!rate_logged.swap(true, .monotonic)) {
+            log.warn("socket past messages_per_window_max, closing it", .{});
+        }
+        return socket.close();
+    }
     var arena = std.heap.ArenaAllocator.init(app.gpa);
     defer arena.deinit();
     const parsed = std.json.parseFromSliceLeaky(

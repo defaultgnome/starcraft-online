@@ -40,8 +40,12 @@ pub fn create(app: *App, ex: *Exchange) anyerror!void {
     const host = try users.publicUser(&app.store, ex.arena, user_id);
     var random: [invite.random_len]u8 = undefined;
     try app.io.randomSecure(&random);
-    const change = app.lobby.create(ex.arena, host, request, random, ex.now_s) catch |err|
+    const online = app.sockets.isOnline(user_id);
+    const change = app.lobby.create(ex.arena, host, request, random, ex.now_s, online) catch |err|
         return refuse(ex, err);
+    // A socket may have opened since `online` was read: the seat starts away, so say so.
+    const presence: channel.Presence = .{ .lobby = &app.lobby, .now_s = ex.now_s };
+    app.sockets.markBackIfOnline(user_id, presence);
     channel.publish(app, ex.arena, change);
     try ex.created(change.table.?);
 }
@@ -68,8 +72,12 @@ pub fn join(app: *App, ex: *Exchange) anyerror!void {
     const table_id = try ex.paramId("id");
     const request = try ex.body(api.TableJoin);
     const user = try users.publicUser(&app.store, ex.arena, user_id);
-    const change = app.lobby.join(ex.arena, table_id, user, request.invite_code) catch |err|
+    const online = app.sockets.isOnline(user_id);
+    const code = request.invite_code;
+    const change = app.lobby.join(ex.arena, table_id, user, code, ex.now_s, online) catch |err|
         return refuse(ex, err);
+    const presence: channel.Presence = .{ .lobby = &app.lobby, .now_s = ex.now_s };
+    app.sockets.markBackIfOnline(user_id, presence);
     try answer(app, ex, change);
 }
 
