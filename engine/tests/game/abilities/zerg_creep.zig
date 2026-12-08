@@ -393,3 +393,22 @@ test "FAQ: Wild Mutation and Glial Reconstitution are both BUFF Speed and do not
     })) == .accepted);
     try expectEqual(before + 2, speed(&s, roach).?);
 }
+
+test "Spawn Creep Tumor at the data's sizes: a 28 mm token touching the Queen" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    s.dataBaseSizes();
+    const queen = try s.put(0, .queen, .{ .at = &.{at(1000, 1000)} });
+    try beginTurn(&s, .movement);
+    var used: GameScenario.Use = .{
+        .unit = queen,
+        .ability = .spawn_creep_tumor,
+        .payment = &.{swarm},
+    };
+    // Radii of 157 (80 mm) and 55 (28 mm).
+    used.targets = &.{.{ .point = at(1230, 1000) }};
+    try expectEqual(.target_out_of_range, (try s.use(used)).rejected);
+    used.targets = &.{.{ .point = at(1212, 1000) }};
+    try expect((try s.use(used)) == .accepted);
+    try expectEqual(55, s.view().tokens[0].circle.radius);
+}

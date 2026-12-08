@@ -18,7 +18,8 @@ pub fn radiusOf(card: *const data.UnitProfile) i32 {
 pub var test_fixture_sizes: if (builtin.is_test) bool else void =
     if (builtin.is_test) false else {};
 
-/// Tests only: the radius of the profile's fixture Base.
+/// Tests only: the radius of the profile's fixture Base. A frozen copy of the placeholder sizes
+/// the data had before #22: not game data, so never update it to match the data.
 pub fn fixtureRadius(id: data.UnitProfileId) i32 {
     const diameter_mm: u8 = switch (id) {
         .kerrigan_swarm_raptor, .raptor, .sentry, .swarmling, .vileling, .zergling => 25,

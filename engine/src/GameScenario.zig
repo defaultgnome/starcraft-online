@@ -88,7 +88,7 @@ pub fn at(x: i32, y: i32) Point {
 }
 
 /// Round 1, Movement Phase, no Units and no Decision pending. Bases have their fixture sizes
-/// (`base_size.zig`) until `deinit`.
+/// (`base_size.zig`) until `deinit`, unless `dataBaseSizes`.
 pub fn init(map: Battlefield) GameScenario {
     base_size.test_fixture_sizes = true;
     return .{
@@ -134,6 +134,12 @@ pub fn sizeTokens(_: *GameScenario, radius: ?i32) void {
 /// itself. Undone by `deinit`.
 pub fn writtenAbilities(_: *GameScenario) void {
     abilities.writtenForTest(true);
+}
+
+/// Bases have the data's sizes instead of the fixtures. Call before adding any Unit.
+pub fn dataBaseSizes(s: *GameScenario) void {
+    std.debug.assert(s.state.public.units.len == 0);
+    base_size.test_fixture_sizes = false;
 }
 
 /// A Unit of `model_count` Models waiting in Reserves. Ids count up from 1.

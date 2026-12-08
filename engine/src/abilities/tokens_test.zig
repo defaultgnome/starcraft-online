@@ -11,7 +11,7 @@ const Point = engine.geometry.Point;
 const Circle = engine.geometry.Circle;
 
 const open_ground: engine.Battlefield = .{ .width = 4400, .height = 3000, .terrain = &.{} };
-/// Any size: the cards' token sizes are not in the data.
+/// Any size: these tests ask about placement, not about a card's token.
 const token_radius = 50;
 
 fn spot(x: i32, y: i32) Circle {

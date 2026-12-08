@@ -70,7 +70,7 @@ test "stored games give their events again, rebuild their views and end" {
 
 /// One stored game to spoil.
 fn sample(arena: Allocator) !replay_log.Replay {
-    const json = @embedFile("../replays/v2026_12/seed_6.json");
+    const json = @embedFile("../replays/v2026_12/seed_2.json");
     return replay_log.parse(arena, json);
 }
 

@@ -367,3 +367,53 @@ test "Large: the Siege Tank cannot pass a 2.5\" gap" {
     const through: engine.Command = .{ .move = .{ .unit = tank, .to = at(1625, 1300) } };
     try expectEqual(.path_blocked, (try s.command(0, through)).rejected);
 }
+
+test "the data's 150 mm Siege Tank deploys from its Entry Edge" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    s.dataBaseSizes();
+    try begin(&s, 0);
+    const tank = try s.unit(0, .siege_tank, 1, &.{});
+    const deploy: engine.Command = .{ .deploy = .{
+        .unit = tank,
+        .from = at(900, -295),
+        .to = at(900, 295),
+    } };
+    try expect(try s.command(0, deploy) == .accepted);
+    try expectEqual(295, s.unitOf(tank).models[0].base.circle.radius);
+}
+
+test "the data's 150 mm Siege Tank cannot end a Move over a Marine" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    s.dataBaseSizes();
+    try begin(&s, 0);
+    const tank = try s.put(0, .siege_tank, .{ .at = &.{at(1000, 1000)} });
+    _ = try s.put(0, .marine, .{ .at = &.{at(1800, 1000)} });
+    try s.decide(.{ .unit_turn = .{ .player = 0, .unit = tank, .stage = .before_action } });
+    // Radii of 295 and 63.
+    const over: engine.Command = .{ .move = .{ .unit = tank, .to = at(1443, 1000) } };
+    try expectEqual(.end_illegal, (try s.command(0, over)).rejected);
+    const clear: engine.Command = .{ .move = .{ .unit = tank, .to = at(1440, 1000) } };
+    try expect(try s.command(0, clear) == .accepted);
+}
+
+test "Marauders deploy with the Follower set clear of the data's 50 mm Base" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    s.dataBaseSizes();
+    try begin(&s, 0);
+    const marauders = try s.unit(0, .marauder, 2, &.{});
+    const deploy: engine.Command = .{ .deploy = .{
+        .unit = marauders,
+        .from = at(900, -98),
+        .to = at(900, 300),
+    } };
+    try expect(try s.command(0, deploy) == .accepted);
+    const models = s.unitOf(marauders).models;
+    const apart = engine.geometry.circlesOverlap(
+        .{ .centre = models[0].position, .radius = models[0].base.circle.radius },
+        .{ .centre = models[1].position, .radius = models[1].base.circle.radius },
+    );
+    try expect(!apart);
+}

@@ -502,3 +502,32 @@ test "Nerazim Farsight: Enemy Units Within 6\" of the Shade lose HIDDEN" {
     try expect(!hidden(&s, near));
     try expect(hidden(&s, far));
 }
+
+test "Force Field at the data's sizes: the token keeps clear of the Sentry's Base" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    s.dataBaseSizes();
+    const sentry = try s.put(0, .sentry, .{ .at = &.{at(1000, 1000)} });
+    try s.deal(0, &.{templar_caste});
+    try s.activation(.movement, 0);
+    const base = GameScenario.Use{ .unit = sentry, .ability = .force_field, .payment = &.{0} };
+    // Radii of 98 (50 mm) and 157 (80 mm).
+    const on_sentry = try aimed(&s, base, &.{at(1000, 1250)});
+    try expectEqual(.end_illegal, (try s.use(on_sentry)).rejected);
+    try expect((try s.use(try aimed(&s, base, &.{at(1000, 1260)}))) == .accepted);
+    try expectEqual(157, tokensOf(&s)[0].circle.radius);
+}
+
+test "Psionic Transfer at the data's sizes: a 40 mm Shade Wholly Within 12\"" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    s.dataBaseSizes();
+    const adept = try s.put(0, .adept, .{ .at = &.{at(1000, 1000)} });
+    try s.deal(0, &.{templar_caste});
+    try s.activation(.movement, 0);
+    const base = GameScenario.Use{ .unit = adept, .ability = .psionic_transfer, .payment = &.{0} };
+    const far = try aimed(&s, base, &.{at(2201, 1000)});
+    try expectEqual(.target_out_of_range, (try s.use(far)).rejected);
+    try useTransfer(&s, adept, at(2200, 1000));
+    try expectEqual(79, tokensOf(&s)[0].circle.radius);
+}
