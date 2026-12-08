@@ -65,10 +65,9 @@ fn resetPassword(app: *App, arena: Allocator, request: api.ResetConfirm, now_s: 
 test "a reset link sets the password once and ends every session" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    var app_state: App = undefined;
-    try app_state.initForTest();
-    defer app_state.deinit();
-    const app = &app_state;
+    const app_state = try App.createForTest();
+    defer app_state.destroyForTest();
+    const app = app_state;
     const a = arena.allocator();
     const id = try users.insert(&app.store, .{ .username = "Mira", .email = "a@b.co" }, 0);
     const session = (try app.auth.createSession(id, null, 0)).?;

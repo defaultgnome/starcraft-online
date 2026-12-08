@@ -73,6 +73,19 @@ pub fn requireUser(app: *App, ex: *http.Exchange) !api.UserId {
     return (try app.requireSession(ex)).user_id;
 }
 
+/// `initForTest` on the heap: `App` holds the socket registry, too large for a small stack.
+pub fn createForTest() !*App {
+    const app = try std.testing.allocator.create(App);
+    errdefer std.testing.allocator.destroy(app);
+    try app.initForTest();
+    return app;
+}
+
+pub fn destroyForTest(app: *App) void {
+    app.deinit();
+    std.testing.allocator.destroy(app);
+}
+
 /// An in-memory server for tests.
 pub fn initForTest(app: *App) !void {
     try app.init(std.testing.io, std.testing.allocator, .{

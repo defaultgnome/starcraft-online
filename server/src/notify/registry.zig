@@ -61,7 +61,8 @@ pub fn Registry(comptime Socket: type, comptime capacity: u32, comptime per_user
             user_id: api.UserId,
             /// The session that opened it: signing that one out closes it.
             session: sessions.Hash,
-            subscriptions: [subscriptions_per_socket_max]?Name = @splat(null),
+            /// Slots of `channels`: `closeChannel` clears them, so none outlives its channel.
+            subscriptions: [subscriptions_per_socket_max]?u16 = @splat(null),
             /// Publishes and catch-ups writing to the socket now; `remove` waits for them.
             sends_in_flight: u32 = 0,
             /// `remove` is waiting: nothing new is sent to it.
@@ -69,29 +70,27 @@ pub fn Registry(comptime Socket: type, comptime capacity: u32, comptime per_user
             window_start_ms: i64 = 0,
             window_count: u32 = 0,
 
-            fn isSubscribed(entry: *const Entry, name: *const Name) bool {
-                for (&entry.subscriptions) |*maybe| {
-                    const held = if (maybe.*) |*held| held else continue;
-                    if (held.eql(name)) return true;
+            fn isSubscribed(entry: *const Entry, slot: u16) bool {
+                for (entry.subscriptions) |maybe| {
+                    if (maybe == slot) return true;
                 }
                 return false;
             }
 
             /// False when all `subscriptions_per_socket_max` places are taken.
-            fn subscribe(entry: *Entry, name: *const Name) bool {
-                if (entry.isSubscribed(name)) return true;
+            fn subscribe(entry: *Entry, slot: u16) bool {
+                if (entry.isSubscribed(slot)) return true;
                 for (&entry.subscriptions) |*maybe| {
                     if (maybe.* != null) continue;
-                    maybe.* = name.*;
+                    maybe.* = slot;
                     return true;
                 }
                 return false;
             }
 
-            fn unsubscribe(entry: *Entry, name: *const Name) void {
+            fn unsubscribe(entry: *Entry, slot: u16) void {
                 for (&entry.subscriptions) |*maybe| {
-                    const held = if (maybe.*) |*held| held else continue;
-                    if (held.eql(name)) maybe.* = null;
+                    if (maybe.* == slot) maybe.* = null;
                 }
             }
         };
@@ -133,13 +132,14 @@ pub fn Registry(comptime Socket: type, comptime capacity: u32, comptime per_user
         /// Drops every subscription to `name`. Waits for a publish on it that is running.
         pub fn closeChannel(self: *Self, text: []const u8) void {
             const name = Name.init(text) catch return;
-            const channel = self.lockChannel(&name) catch return;
+            const slot = self.lockChannel(&name) catch return;
+            const channel = &self.channels[slot];
             defer channel.mutex.unlock(self.io);
             self.lock();
             defer self.unlock();
             for (&self.entries) |*maybe| {
                 const entry = if (maybe.*) |*entry| entry else continue;
-                entry.unsubscribe(&name);
+                entry.unsubscribe(slot);
             }
             channel.name = null;
             channel.seq = 0;
@@ -157,11 +157,16 @@ pub fn Registry(comptime Socket: type, comptime capacity: u32, comptime per_user
             source: anytype,
         ) !void {
             const name = Name.init(text) catch return error.UnknownChannel;
-            const channel = try self.lockChannel(&name);
+            const slot = try self.lockChannel(&name);
+            const channel = &self.channels[slot];
             defer channel.mutex.unlock(self.io);
-            const pinned = try self.follow(&name, socket) orelse return;
+            const pinned = try self.follow(slot, socket) orelse return;
             defer self.unpin(&.{pinned.index});
-            const bytes = try source.catchUp(arena, pinned.user_id, last_seq, channel.seq);
+            const bytes = source.catchUp(arena, pinned.user_id, last_seq, channel.seq) catch |err| {
+                // Not following what it was never told: the caller decides about the socket.
+                self.unsubscribe(text, socket);
+                return err;
+            };
             send(socket, bytes, self.deadline());
         }
 
@@ -169,8 +174,9 @@ pub fn Registry(comptime Socket: type, comptime capacity: u32, comptime per_user
             const name = Name.init(text) catch return;
             self.lock();
             defer self.unlock();
+            const slot = self.findChannel(&name) orelse return;
             const index = self.find(socket) orelse return;
-            self.entries[index].?.unsubscribe(&name);
+            self.entries[index].?.unsubscribe(slot);
         }
 
         /// Sends to one socket outside any channel (a notice). Only from that socket's own
@@ -185,13 +191,14 @@ pub fn Registry(comptime Socket: type, comptime capacity: u32, comptime per_user
         /// makes and its seq are ordered the same way. A send that fails closes its socket.
         pub fn publish(self: *Self, text: []const u8, arena: Allocator, step: anytype) !void {
             const name = Name.init(text) catch return error.UnknownChannel;
-            const channel = try self.lockChannel(&name);
+            const slot = try self.lockChannel(&name);
+            const channel = &self.channels[slot];
             defer channel.mutex.unlock(self.io);
             // Hard limit: 2^32 messages on one channel; a server restart is far sooner.
             assert(channel.seq < std.math.maxInt(u32));
             const fanout = try step.run(arena, channel.seq + 1) orelse return;
             channel.seq += 1;
-            const targets = try self.pinSubscribers(&name, arena, fanout);
+            const targets = try self.pinSubscribers(slot, arena, fanout);
             const deadline_ms = self.deadline();
             for (targets) |target| send(target.socket, target.bytes, deadline_ms);
             self.unpinTargets(targets);
@@ -270,22 +277,49 @@ pub fn Registry(comptime Socket: type, comptime capacity: u32, comptime per_user
 
         /// Ends the user's sockets; each `closed` event then removes its entry.
         pub fn closeUser(self: *Self, user_id: api.UserId) void {
-            self.lock();
-            defer self.unlock();
-            for (&self.entries) |*maybe| {
-                const entry = if (maybe.*) |*entry| entry else continue;
-                if (entry.user_id == user_id) entry.socket.close();
-            }
+            self.closeMatching(struct {
+                user_id: api.UserId,
+                fn matches(match: @This(), entry: *const Entry) bool {
+                    return entry.user_id == match.user_id;
+                }
+            }{ .user_id = user_id });
         }
 
         /// Like `closeUser`, for the sockets of one session only.
         pub fn closeSession(self: *Self, session: *const sessions.Hash) void {
-            self.lock();
-            defer self.unlock();
-            for (&self.entries) |*maybe| {
-                const entry = if (maybe.*) |*entry| entry else continue;
-                if (std.mem.eql(u8, &entry.session, session)) entry.socket.close();
+            self.closeMatching(struct {
+                session: *const sessions.Hash,
+                fn matches(match: @This(), entry: *const Entry) bool {
+                    return std.mem.eql(u8, &entry.session, match.session);
+                }
+            }{ .session = session });
+        }
+
+        /// `close` waits for the socket's connection lock, which a publisher mid-send holds, so
+        /// it is not called under the registry lock: the matching entries are pinned, and
+        /// closed after the unlock.
+        fn closeMatching(self: *Self, match: anytype) void {
+            // A user holds at most `per_user_max` sockets, and a session belongs to one user.
+            var targets: [per_user_max]Target = undefined;
+            var count: u32 = 0;
+            {
+                self.lock();
+                defer self.unlock();
+                for (&self.entries, 0..) |*maybe, index| {
+                    const entry = if (maybe.*) |*entry| entry else continue;
+                    if (!match.matches(entry)) continue;
+                    if (count == targets.len) break;
+                    targets[count] = .{
+                        .socket = entry.socket,
+                        .bytes = &.{},
+                        .index = @intCast(index),
+                    };
+                    count += 1;
+                    entry.sends_in_flight += 1;
+                }
             }
+            for (targets[0..count]) |target| target.socket.close();
+            self.unpinTargets(targets[0..count]);
         }
 
         /// Distinct users with at least one socket.
@@ -293,10 +327,10 @@ pub fn Registry(comptime Socket: type, comptime capacity: u32, comptime per_user
             self.lock();
             defer self.unlock();
             var count: u32 = 0;
-            for (self.entries, 0..) |maybe, index| {
-                const entry = maybe orelse continue;
-                const counted = for (self.entries[0..index]) |earlier| {
-                    const other = earlier orelse continue;
+            for (&self.entries, 0..) |*maybe, index| {
+                const entry = if (maybe.*) |*entry| entry else continue;
+                const counted = for (self.entries[0..index]) |*earlier| {
+                    const other = if (earlier.*) |*other| other else continue;
                     if (other.user_id == entry.user_id) break true;
                 } else false;
                 if (!counted) count += 1;
@@ -308,13 +342,13 @@ pub fn Registry(comptime Socket: type, comptime capacity: u32, comptime per_user
 
         /// Registry lock: adds `name` to the socket's subscriptions and pins its entry. Null for
         /// an unknown or closing socket.
-        fn follow(self: *Self, name: *const Name, socket: Socket) !?Followed {
+        fn follow(self: *Self, slot: u16, socket: Socket) !?Followed {
             self.lock();
             defer self.unlock();
             const index = self.find(socket) orelse return null;
             const entry = &self.entries[index].?;
             if (entry.closing) return null;
-            if (!entry.subscribe(name)) return error.TooManySubscriptions;
+            if (!entry.subscribe(slot)) return error.TooManySubscriptions;
             entry.sends_in_flight += 1;
             return .{ .index = index, .user_id = entry.user_id };
         }
@@ -322,7 +356,7 @@ pub fn Registry(comptime Socket: type, comptime capacity: u32, comptime per_user
         /// Registry lock: pins and lists the subscribers `fanout` has something for.
         fn pinSubscribers(
             self: *Self,
-            name: *const Name,
+            slot: u16,
             arena: Allocator,
             fanout: anytype,
         ) ![]const Target {
@@ -331,7 +365,7 @@ pub fn Registry(comptime Socket: type, comptime capacity: u32, comptime per_user
             var targets: std.ArrayList(Target) = .empty;
             for (&self.entries, 0..) |*maybe, index| {
                 const entry = if (maybe.*) |*entry| entry else continue;
-                if (entry.closing or !entry.isSubscribed(name)) continue;
+                if (entry.closing or !entry.isSubscribed(slot)) continue;
                 const bytes = fanout.bytesFor(entry.user_id) orelse continue;
                 targets.append(arena, .{
                     .socket = entry.socket,
@@ -371,24 +405,25 @@ pub fn Registry(comptime Socket: type, comptime capacity: u32, comptime per_user
 
         /// Locks the channel named `name`. The registry lock is taken and released first: the
         /// order is channel, then registry.
-        fn lockChannel(self: *Self, name: *const Name) error{UnknownChannel}!*Channel {
+        fn lockChannel(self: *Self, name: *const Name) error{UnknownChannel}!u16 {
             self.lock();
             const found = self.findChannel(name);
             self.unlock();
-            const channel = found orelse return error.UnknownChannel;
+            const slot = found orelse return error.UnknownChannel;
+            const channel = &self.channels[slot];
             channel.mutex.lockUncancelable(self.io);
             // Closed (and maybe reopened as another) while this waited.
             const held = if (channel.name) |*held| held else null;
-            if (held != null and held.?.eql(name)) return channel;
+            if (held != null and held.?.eql(name)) return slot;
             channel.mutex.unlock(self.io);
             return error.UnknownChannel;
         }
 
         /// Needs the registry lock, or the channel's.
-        fn findChannel(self: *Self, name: *const Name) ?*Channel {
-            for (&self.channels) |*channel| {
+        fn findChannel(self: *Self, name: *const Name) ?u16 {
+            for (&self.channels, 0..) |*channel, slot| {
                 const held = if (channel.name) |*held| held else continue;
-                if (held.eql(name)) return channel;
+                if (held.eql(name)) return @intCast(slot);
             }
             return null;
         }
@@ -406,17 +441,17 @@ pub fn Registry(comptime Socket: type, comptime capacity: u32, comptime per_user
         }
 
         fn find(self: *Self, socket: Socket) ?u32 {
-            for (self.entries, 0..) |maybe, index| {
-                const entry = maybe orelse continue;
+            for (&self.entries, 0..) |*maybe, index| {
+                const entry = if (maybe.*) |*entry| entry else continue;
                 if (entry.socket.eql(socket)) return @intCast(index);
             }
             return null;
         }
 
-        fn socketsOf(self: *const Self, user_id: api.UserId) u32 {
+        fn socketsOf(self: *Self, user_id: api.UserId) u32 {
             var count: u32 = 0;
-            for (self.entries) |maybe| {
-                const entry = maybe orelse continue;
+            for (&self.entries) |*maybe| {
+                const entry = if (maybe.*) |*entry| entry else continue;
                 if (entry.user_id == user_id) count += 1;
             }
             return count;
@@ -802,4 +837,12 @@ test "closing a session leaves the user's other sockets open" {
     registry.closeSession(&one);
     try std.testing.expect(records[0].closed);
     try std.testing.expect(!records[1].closed);
+}
+
+// The server holds `Sockets` inside `App`, and a test or a small thread may hold `App` on a stack
+// (Windows: 1 MB). Subscriptions are slot numbers, not names, to stay under this budget.
+const sockets_bytes_max = 256 * 1024;
+
+test "the server's sockets fit their size budget" {
+    try std.testing.expect(@sizeOf(Sockets) <= sockets_bytes_max);
 }

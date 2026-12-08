@@ -360,9 +360,8 @@ fn lobbySeq(app: *App) u32 {
 test "an edit consumes a seq; a refused edit or no change does not" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
-    var app: App = undefined;
-    try app.initForTest();
-    defer app.deinit();
+    const app = try App.createForTest();
+    defer app.destroyForTest();
     const create: Edit = .{ .create = .{
         .host = testUser(1),
         .request = test_request,
@@ -370,9 +369,9 @@ test "an edit consumes a seq; a refused edit or no change does not" {
         .now_s = 0,
         .host_online = true,
     } };
-    const table_id = (try applied(&app, arena.allocator(), create)).table_id;
-    try std.testing.expectEqual(@as(u32, 1), lobbySeq(&app));
-    const again = apply(&app, arena.allocator(), create);
+    const table_id = (try applied(app, arena.allocator(), create)).table_id;
+    try std.testing.expectEqual(@as(u32, 1), lobbySeq(app));
+    const again = apply(app, arena.allocator(), create);
     try std.testing.expectError(error.AlreadySeated, again);
     const join: Edit = .{ .join = .{
         .table_id = table_id,
@@ -381,8 +380,8 @@ test "an edit consumes a seq; a refused edit or no change does not" {
         .now_s = 0,
         .user_online = true,
     } };
-    _ = try applied(&app, arena.allocator(), join);
-    const third = apply(&app, arena.allocator(), .{ .join = .{
+    _ = try applied(app, arena.allocator(), join);
+    const third = apply(app, arena.allocator(), .{ .join = .{
         .table_id = table_id,
         .user = testUser(3),
         .code = null,
@@ -390,27 +389,26 @@ test "an edit consumes a seq; a refused edit or no change does not" {
         .user_online = true,
     } });
     try std.testing.expectError(error.TableFull, third);
-    try std.testing.expectEqual(@as(?Lobby.Change, null), try apply(&app, arena.allocator(), .{
+    try std.testing.expectEqual(@as(?Lobby.Change, null), try apply(app, arena.allocator(), .{
         .evict = 9,
     }));
-    try std.testing.expectEqual(@as(u32, 2), lobbySeq(&app));
+    try std.testing.expectEqual(@as(u32, 2), lobbySeq(app));
 }
 
 test "a subscriber's snapshot carries the channel's seq and the tables it may see" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
-    var app: App = undefined;
-    try app.initForTest();
-    defer app.deinit();
-    _ = try applied(&app, arena.allocator(), .{ .create = .{
+    const app = try App.createForTest();
+    defer app.destroyForTest();
+    _ = try applied(app, arena.allocator(), .{ .create = .{
         .host = testUser(1),
         .request = test_request,
         .random = @splat(0),
         .now_s = 0,
         .host_online = true,
     } });
-    const snapshot: Snapshot = .{ .app = &app, .now_s = 0 };
-    const bytes = try snapshot.catchUp(arena.allocator(), 5, 0, lobbySeq(&app));
+    const snapshot: Snapshot = .{ .app = app, .now_s = 0 };
+    const bytes = try snapshot.catchUp(arena.allocator(), 5, 0, lobbySeq(app));
     const parsed = try std.json.parseFromSliceLeaky(
         std.json.Value,
         arena.allocator(),
@@ -426,9 +424,8 @@ test "a subscriber's snapshot carries the channel's seq and the tables it may se
 test "a snapshot carries the viewer's table that started lately, then forgets it" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
-    var app: App = undefined;
-    try app.initForTest();
-    defer app.deinit();
+    const app = try App.createForTest();
+    defer app.destroyForTest();
     const allocator = arena.allocator();
     const table = try app.lobby.create(allocator, testUser(1), test_request, @splat(0), 0, true);
     _ = try app.lobby.join(arena.allocator(), table.table_id, testUser(2), null, 0, true);
@@ -444,20 +441,20 @@ test "a snapshot carries the viewer's table that started lately, then forgets it
         _ = try app.lobby.setSeat(arena.allocator(), table.table_id, user_id, list, 0, true);
     }
     _ = try app.lobby.beginStart(table.table_id, 1);
-    _ = try applied(&app, arena.allocator(), .{ .finish_start = .{
+    _ = try applied(app, arena.allocator(), .{ .finish_start = .{
         .table_id = table.table_id,
         .game_id = 9,
         .now_s = 100,
     } });
     const kept = [_]u32{ 100, 100 + Lobby.start_kept_s };
     for (kept) |now_s| {
-        const snapshot: Snapshot = .{ .app = &app, .now_s = now_s };
+        const snapshot: Snapshot = .{ .app = app, .now_s = now_s };
         const bytes = try snapshot.catchUp(arena.allocator(), 2, 0, 0);
         const parsed = try std.json.parseFromSliceLeaky(std.json.Value, allocator, bytes, .{});
         const started = parsed.object.get("payload").?.object.get("started").?.object;
         try std.testing.expectEqual(@as(i64, 9), started.get("game_id").?.integer);
     }
-    const late: Snapshot = .{ .app = &app, .now_s = 101 + Lobby.start_kept_s };
+    const late: Snapshot = .{ .app = app, .now_s = 101 + Lobby.start_kept_s };
     const bytes = try late.catchUp(arena.allocator(), 2, 0, 0);
     const parsed = try std.json.parseFromSliceLeaky(std.json.Value, arena.allocator(), bytes, .{});
     try std.testing.expect(parsed.object.get("payload").?.object.get("started").? == .null);
@@ -474,9 +471,8 @@ test "logging out one of two sessions keeps the seat; the last one gives it up" 
     const users = @import("../store/users.zig");
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    var app: App = undefined;
-    try app.initForTest();
-    defer app.deinit();
+    const app = try App.createForTest();
+    defer app.destroyForTest();
     const id = try users.insert(&app.store, .{ .username = "Mira" }, 0);
     const first = (try app.auth.createSession(id, null, 0)).?;
     const second = (try app.auth.createSession(id, null, 0)).?;
@@ -485,7 +481,7 @@ test "logging out one of two sessions keeps the seat; the last one gives it up" 
     for ([_]Auth.Token{ first, second }, [_]usize{ 1, 0 }) |token, tables_left| {
         try app.auth.endSession(&token);
         const hash = Auth.tokenHash(&token).?;
-        try sessionEnded(&app, arena.allocator(), id, &hash, 1);
+        try sessionEnded(app, arena.allocator(), id, &hash, 1);
         const tables = try app.lobby.listVisible(arena.allocator(), id);
         try std.testing.expectEqual(tables_left, tables.len);
     }

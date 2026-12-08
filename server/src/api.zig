@@ -263,7 +263,8 @@ pub const LobbyMessage = union(enum) {
     pub const Snapshot = struct {
         tables: []const Table,
         online_count: u32,
-        /// The viewer's table that started lately: a tab that reconnects keeps its redirect.
+        /// The viewer's table that started lately: a tab that reconnects keeps its redirect. A
+        /// client may get it here and then again as `table_started`: it redirects once.
         started: ?TableStarted,
     };
     pub const TableUpserted = struct { table: Table };

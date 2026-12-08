@@ -76,10 +76,9 @@ pub fn received(app: *App, socket: http.Socket, text: []const u8) void {
 /// A subscribe to the lobby gets its snapshot. A channel nobody opened, a command on the lobby
 /// and a socket that follows too many channels are refused; the socket stays open.
 fn route(app: *App, arena: Allocator, socket: http.Socket, parsed: envelope.ClientEnvelope) void {
-    const is_lobby = std.mem.eql(u8, parsed.channel, channel.name);
+    if (refusalOf(parsed)) |reason| return refuse(app, arena, socket, parsed.channel, reason);
     switch (parsed.message) {
         .subscribe => |subscribe| {
-            if (!is_lobby) return refuse(app, arena, socket, parsed.channel, .unknown_channel);
             channel.subscribe(app, arena, socket, subscribe.last_seq, nowSeconds(app)) catch |err| {
                 if (err == error.TooManySubscriptions) {
                     return refuse(app, arena, socket, parsed.channel, .too_many_subscriptions);
@@ -90,11 +89,18 @@ fn route(app: *App, arena: Allocator, socket: http.Socket, parsed: envelope.Clie
             };
         },
         .unsubscribe => app.sockets.unsubscribe(parsed.channel, socket),
-        .command => {
-            const reason: envelope.Notice.Reason = if (is_lobby) .no_commands else .unknown_channel;
-            refuse(app, arena, socket, parsed.channel, reason);
-        },
+        .command => unreachable,
     }
+}
+
+/// Why `parsed` is not honoured whatever the registry says; null when it may go on.
+fn refusalOf(parsed: envelope.ClientEnvelope) ?envelope.Notice.Reason {
+    const is_lobby = std.mem.eql(u8, parsed.channel, channel.name);
+    return switch (parsed.message) {
+        .subscribe => if (is_lobby) null else .unknown_channel,
+        .unsubscribe => null,
+        .command => if (is_lobby) .no_commands else .unknown_channel,
+    };
 }
 
 fn refuse(
@@ -140,6 +146,28 @@ pub fn closed(app: *App, socket: http.Socket) void {
 
 fn nowSeconds(app: *App) u32 {
     return @intCast(std.Io.Clock.real.now(app.io).toSeconds());
+}
+
+test "only the lobby is subscribed to, and it takes no commands" {
+    const subscribe: envelope.ClientMessage = .{ .subscribe = .{ .last_seq = 0 } };
+    const command: envelope.ClientMessage = .{ .command = .{
+        .client_id = 1,
+        .command = .{ .hold = .{ .unit = 1 } },
+    } };
+    const lobby: envelope.ClientEnvelope = .{ .channel = "lobby", .seq = 0, .message = subscribe };
+    const game: envelope.ClientEnvelope = .{ .channel = "game:7", .seq = 0, .message = subscribe };
+    try std.testing.expectEqual(null, refusalOf(lobby));
+    try std.testing.expectEqual(.unknown_channel, refusalOf(game));
+    try std.testing.expectEqual(.no_commands, refusalOf(.{
+        .channel = "lobby",
+        .seq = 0,
+        .message = command,
+    }));
+    try std.testing.expectEqual(.unknown_channel, refusalOf(.{
+        .channel = "game:7",
+        .seq = 0,
+        .message = command,
+    }));
 }
 
 test "a refusal is a notice at seq 0 on the refused channel" {
