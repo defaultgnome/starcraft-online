@@ -5,7 +5,6 @@
 const std = @import("std");
 const data = @import("data");
 const abilities = @import("../abilities.zig");
-const arrival = @import("arrival.zig");
 const characteristics = @import("../rules/characteristics.zig");
 const command = @import("../command.zig");
 const expiry = @import("expiry.zig");
@@ -64,8 +63,9 @@ fn reductions(
     characteristics.askWith(lookup, reader, unit, &question);
     // `askWith` leaves out a Unit's own passives in Reserves, but one that lets it use the
     // ability there may price it too (Raiders Roll). Asked as `arrival.usableInReserves` asks.
-    const user = reader.unit(unit);
-    if (!user.onBattlefield()) arrival.askOwn(notify.engineLookup(), reader, user, &question);
+    if (!reader.unit(unit).onBattlefield()) {
+        characteristics.askOwn(notify.engineLookup(), reader, unit, &question);
+    }
     return question.ability_cost;
 }
 

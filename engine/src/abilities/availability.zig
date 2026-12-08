@@ -50,10 +50,9 @@ pub fn of(
 }
 
 /// FAQ: a Unit in Reserves uses only what an ability of its says works there (Raiders Roll).
-/// Under Closed Lists none: the Unit could not be named before it is on the battlefield
-/// (ADR-0012).
+/// Under Closed Lists the use reveals it first (`arrival.revealInReserves`).
 fn usableInReserves(view: *const GameView, acting: *const Unit, ability: data.AbilityId) bool {
-    if (acting.destroyed or view.roster == .closed) return false;
+    if (acting.destroyed) return false;
     return arrival.usableInReserves(view, acting, ability);
 }
 

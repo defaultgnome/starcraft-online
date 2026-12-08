@@ -4,6 +4,7 @@
 //! from the ability that set the indicator (`deployAtIndicator`).
 
 const std = @import("std");
+const assert = std.debug.assert;
 const data = @import("data");
 const abilities = @import("../abilities.zig");
 const activation = @import("../flow/activation.zig");
@@ -38,8 +39,8 @@ const Circle = geometry.Circle;
 const Lookup = abilities.Lookup;
 const Point = geometry.Point;
 const UnitPath = command.Command.UnitPath;
-
-const units_per_inch = 100;
+const units_per_inch = geometry.limits.units_per_inch;
+const log = std.log.scoped(.abilities);
 
 /// What an ability allowing an arrival is asked about.
 pub const Arrival = struct {
@@ -83,17 +84,54 @@ pub fn arrive(
 ) Exec.Error!?Rejection {
     const lookup = notify.engineLookup();
     const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
-    const enabled = switch (enablerOf(lookup, &reader, reader.unit(unit), path.via)) {
+    const arriving = reader.unit(unit);
+    const enabled = switch (enablerOf(lookup, &reader, arriving, path.via)) {
         .refused => |why| return why,
         .enabled => |enabled| enabled,
     };
-    if (throughRefusal(&reader, unit, path.via, enabled)) |why| return why;
+    const through = switch (servingOf(lookup, &reader, arriving, path.via)) {
+        .refused => |why| return why,
+        .enabled => |serving| serving,
+        .none => null,
+    };
+    // FAQ Zagara: using the Unit's Base as an Entry Edge uses its ability, and its limit.
+    const limited = through orelse enabled;
+    if (throughRefusal(&reader, unit, path.via, limited)) |why| return why;
     if (try comeIn(lookup_moves, exec, unit, path, enabled.terms)) |why| return why;
     if (enemyNear(exec.view(), unit, enabled.terms.enemy_distance_more_than)) {
         return .deploy_refused;
     }
-    try settle(exec, unit, path.via, enabled);
+    try settle(exec, unit, path.via, enabled, limited);
     return null;
+}
+
+const Serving = union(enum) {
+    refused: Rejection,
+    enabled: Enabled,
+    /// The arrival is not through a Unit serving as an Entry Edge.
+    none,
+};
+
+/// The ability of the Unit `entry_unit` names that makes its Base an Entry Edge.
+fn servingOf(
+    lookup: *const Lookup,
+    reader: *const Reader,
+    unit: *const Unit,
+    via: DeployVia,
+) Serving {
+    if (via != .entry_unit) return .none;
+    const anchor = reader.view.findUnit(via.entry_unit.unit).?;
+    var refusal: ?Rejection = null;
+    const asked: Asked = .{
+        .lookup = lookup,
+        .reader = reader,
+        .arrival = .{ .player = unit.owner, .unit = unit.id, .via = via },
+        .owner = .{ .unit = anchor.id },
+        .refusal = &refusal,
+    };
+    if (asked.ofUnit(anchor)) |serving| return .{ .enabled = serving };
+    // A Unit no ability makes an Entry Edge is no place to arrive from.
+    return .{ .refused = refusal orelse .target_illegal };
 }
 
 /// The Unit is on the battlefield: whatever waits on its arrival is offered, `via` naming how.
@@ -133,6 +171,11 @@ pub fn deployAtIndicator(
     if (indicatorRefusal(ctx.exec.view(), ctx.player, sent, token)) |why| return refuse(ctx, why);
     if (movement.deployProblem(ctx.exec, unit, sent)) |why| return refuse(ctx, why);
     if (try movement.deploySet(ctx.exec, unit, sent)) |why| return refuse(ctx, why);
+    // A Deploy, not a PLACE: it ends as a Deploy move does (`followers.moveEnded`).
+    if (ctx.exec.view().findUnit(unit).?.onBattlefield()) {
+        const ended: Trigger = .{ .move_ended = .{ .unit = unit, .action = .deploy } };
+        try notify.fireFrom(ctx, ended);
+    }
     const trigger: Trigger = .{ .entered_battlefield = .{ .unit = unit, .via = sent.via } };
     try notify.fireFrom(ctx, trigger);
     return null;
@@ -143,8 +186,11 @@ pub fn deployAtIndicator(
 pub fn denyEdge(ctx: *Ctx, player: ids.PlayerId, edge: EdgeRef) Exec.Error!?Rejection {
     const view = ctx.exec.view();
     if (!edge.fits(&view.map) or overlapsEntryEdge(view, edge)) return refuse(ctx, .target_illegal);
-    // Only a few cards deny one, each once a Round.
     if (view.players[player].edges_denied.len >= player_file.edges_denied_max) {
+        log.warn("player {d}: no more than {d} edges denied a Round", .{
+            player,
+            player_file.edges_denied_max,
+        });
         return refuse(ctx, .target_illegal);
     }
     try ctx.exec.emit(.{ .edge_denied = .{
@@ -157,7 +203,8 @@ pub fn denyEdge(ctx: *Ctx, player: ids.PlayerId, edge: EdgeRef) Exec.Error!?Reje
 }
 
 /// Whether another of the arriving Unit's player's Units (with `tag`, unless null) has
-/// Deployed this Round, for the cards that allow one arrival a Round.
+/// Deployed this Round, for the cards that allow one arrival a Round. One back in Reserves since
+/// still did.
 pub fn anotherDeployedThisRound(
     reader: *const Reader,
     arriving: ids.UnitId,
@@ -166,7 +213,7 @@ pub fn anotherDeployedThisRound(
     const owner = reader.owner(arriving);
     for (reader.view.units) |unit| {
         if (unit.id == arriving or unit.owner != owner) continue;
-        if (!unit.deployed or unit.deployed_round != reader.view.round) continue;
+        if (unit.deployed_round == 0 or unit.deployed_round != reader.view.round) continue;
         if (tag) |wanted| {
             if (!reader.hasTag(unit.id, wanted)) continue;
         }
@@ -175,32 +222,9 @@ pub fn anotherDeployedThisRound(
     return false;
 }
 
-/// FAQ: abilities do not work in Reserves, so a Deploy goes by the printed Speed, changed only
-/// by the Effects the Unit carries (Stimpack resolved through Raiders Roll). Null for a Unit
-/// with no Speed.
+/// The Speed a Deploy goes by (`characteristics.speedInReserves`), with the engine's abilities.
 pub fn speedInReserves(reader: *const Reader, id: ids.UnitId) ?u8 {
-    const unit = reader.unit(id);
-    const printed = characteristics.printedSpeed(reader.profile(id), unit.modelCount()) orelse
-        return null;
-    var question: characteristics.Question = .{ .speed = .{} };
-    const tally = &question.speed;
-    const lookup = notify.engineLookup();
-    for (unit.effects) |held| {
-        switch (held.kind) {
-            .buff => |change| if (change.characteristic == .speed) tally.addBuff(change.amount),
-            .debuff => |change| if (change.characteristic == .speed) {
-                tally.addDebuff(change.amount);
-            },
-            .modifier => |change| if (change.characteristic == .speed) {
-                tally.addModifier(change.amount);
-            },
-            else => {},
-        }
-        const answer = lookup(held.source).answer orelse continue;
-        answer(reader, .{ .effect = .{ .unit = id, .effect = held } }, &question);
-    }
-    const changed = @as(i32, printed) + tally.modifier + tally.buff - tally.debuff;
-    return @intCast(std.math.clamp(changed, 0, std.math.maxInt(u8)));
+    return characteristics.speedInReserves(notify.engineLookup(), reader, id);
 }
 
 /// FAQ: only an ability that says it works in Reserves (Raiders Roll) lets a Unit there use
@@ -212,40 +236,20 @@ pub fn usableInReserves(view: *const GameView, unit: *const Unit, ability: data.
         .unit = unit.id,
         .ability = ability,
     } };
-    askOwn(notify.engineLookup(), &reader, unit, &question);
+    characteristics.askOwn(notify.engineLookup(), &reader, unit.id, &question);
     return question.usable_in_reserves.allowed;
 }
 
-/// Puts `question` to the Unit's own passives, which in Reserves answer only for what they say
-/// works there.
-pub fn askOwn(
-    lookup: *const Lookup,
-    reader: *const Reader,
-    unit: *const Unit,
-    question: *characteristics.Question,
-) void {
-    const profile = content.unitProfile(reader.view.rules_version, unit.profile);
-    const holder: abilities.Holder = .{
-        .owner = .{ .player = unit.owner, .owner = .{ .unit = unit.id } },
-    };
-    for (profile.abilities) |text| askOne(lookup, reader, holder, text, question);
-    for (profile.upgrades) |upgrade| {
-        const text = upgrade.ability orelse continue;
-        if (std.mem.findScalar(data.UpgradeId, unit.upgrades, upgrade.id) == null) continue;
-        askOne(lookup, reader, holder, text, question);
-    }
-}
-
-fn askOne(
-    lookup: *const Lookup,
-    reader: *const Reader,
-    holder: abilities.Holder,
-    text: data.AbilityText,
-    question: *characteristics.Question,
-) void {
-    if (text.kind != .passive) return;
-    const answer = lookup(text.id).answer orelse return;
-    answer(reader, holder, question);
+/// Closed Lists: a Unit using an ability in Reserves is shown to the opponent first, so that the
+/// events of the use may name it (ADR-0012). It then must Deploy (`activation`).
+pub fn revealInReserves(exec: *Exec, id: ids.UnitId) Exec.Error!void {
+    const view = exec.view();
+    if (view.roster != .closed) return;
+    var unit = view.findUnit(id).?.*;
+    if (!redaction.isHidden(&unit)) return;
+    unit.revealed = true;
+    try exec.emit(.{ .unit_revealed = unit });
+    assert(!redaction.isHidden(exec.view().findUnit(id).?));
 }
 
 /// The ability that allows an arrival, and its terms.
@@ -289,14 +293,7 @@ fn enablerOf(
         .unit => |id| {
             // The arriving Unit's own ability, or that of the Unit it arrives through.
             if (id != unit.id and id != viaUnit(via)) return .{ .refused = .not_eligible_now };
-            const by = view.findUnit(id).?;
-            const profile = content.unitProfile(view.rules_version, by.profile);
-            if (asked.first(profile.abilities)) |enabled| return .{ .enabled = enabled };
-            for (profile.upgrades) |upgrade| {
-                const text = upgrade.ability orelse continue;
-                if (std.mem.findScalar(data.UpgradeId, by.upgrades, upgrade.id) == null) continue;
-                if (asked.first(&.{text})) |enabled| return .{ .enabled = enabled };
-            }
+            if (asked.ofUnit(view.findUnit(id).?)) |enabled| return .{ .enabled = enabled };
         },
     }
     return .{ .refused = refusal orelse .not_eligible_now };
@@ -309,6 +306,18 @@ const Asked = struct {
     owner: command.AbilityOwner,
     /// The first refusal heard, for when none allows the arrival.
     refusal: *?Rejection,
+
+    /// What the Unit's card and the upgrades it took print.
+    fn ofUnit(asked: Asked, by: *const Unit) ?Enabled {
+        const profile = content.unitProfile(asked.reader.view.rules_version, by.profile);
+        if (asked.first(profile.abilities)) |enabled| return enabled;
+        for (profile.upgrades) |upgrade| {
+            const text = upgrade.ability orelse continue;
+            if (std.mem.findScalar(data.UpgradeId, by.upgrades, upgrade.id) == null) continue;
+            if (asked.first(&.{text})) |enabled| return enabled;
+        }
+        return null;
+    }
 
     fn first(asked: Asked, texts: []const data.AbilityText) ?Enabled {
         for (texts) |text| {
@@ -452,8 +461,30 @@ fn fromUnit(
     }
     const start = path.from orelse return .deploy_refused;
     if (!scene.onBattlefield(&view.map, start)) return .deploy_refused;
-    if (!nearAnyModel(anchor, .{ .centre = start, .radius = radius }, 0)) return .deploy_refused;
+    const entering: Circle = .{ .centre = start, .radius = radius };
+    if (!nearAnyModel(anchor, entering, 0)) return .deploy_refused;
+    if (!try levelWith(exec, anchor, entering)) return .deploy_refused;
     return movement.deployMove(lookup, exec, unit, path, .{ .from = start, .edge = null });
+}
+
+/// FAQ: "Units may not deploy onto a different elevation level than the Unit they are deploying
+/// from": the entering Base stands as high as a Model of `anchor` it touches.
+fn levelWith(exec: *Exec, anchor: *const Unit, entering: Circle) Exec.Error!bool {
+    const board = scene.load(exec.arena, exec.view()) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        // The server's own view always loads.
+        else => unreachable,
+    };
+    const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
+    const flying = reader.hasTag(anchor.id, .flying);
+    const height = geometry.elevation.standing(board, entering, false).effective_size;
+    for (anchor.models) |model| {
+        const touched = reader_file.circleOf(model);
+        if (!geometry.inBaseContact(entering, touched)) continue;
+        const stood = geometry.elevation.standing(board, touched, flying);
+        if (stood.effective_size == height) return true;
+    }
+    return false;
 }
 
 /// Wholly Within `distance` of one of the Unit's Models; 0 is Base-to-Base contact.
@@ -551,8 +582,15 @@ fn enemyNear(view: *const GameView, unit: ids.UnitId, distance: i32) bool {
     return false;
 }
 
-/// The ability is paid for and recorded, then what follows the arrival.
-fn settle(exec: *Exec, unit: ids.UnitId, via: DeployVia, enabled: Enabled) Exec.Error!void {
+/// The ability is paid for and recorded, then what follows the arrival. `limited` is the ability
+/// whose Supply limit the arrival counts against.
+fn settle(
+    exec: *Exec,
+    unit: ids.UnitId,
+    via: DeployVia,
+    enabled: Enabled,
+    limited: Enabled,
+) Exec.Error!void {
     const player = exec.view().findUnit(unit).?.owner;
     switch (enabled.owner) {
         .card => |card| try payment.pay(exec, player, &.{card}),
@@ -566,7 +604,7 @@ fn settle(exec: *Exec, unit: ids.UnitId, via: DeployVia, enabled: Enabled) Exec.
         .unit = unit,
         .targets = &.{},
     } });
-    if (enabled.terms.supply_per_round_max != null) try recordThrough(exec, unit, via, enabled);
+    if (limited.terms.supply_per_round_max != null) try recordThrough(exec, unit, via, limited);
     if (enabled.terms.returns_from_unit) {
         var ctx: Ctx = .{
             .exec = exec,
@@ -576,6 +614,10 @@ fn settle(exec: *Exec, unit: ids.UnitId, via: DeployVia, enabled: Enabled) Exec.
             .resolving_floor = exec.state.resolving.len,
         };
         try ctx.returnToReserves(viaUnit(via).?);
+    }
+    // Veil of Shadows hears the PLACE as it hears one on the battlefield (`place.place`).
+    if (enabled.terms.place != null) {
+        try notify.fire(exec, .{ .place_resolved = .{ .unit = unit } });
     }
     try entered(exec, unit, via);
     // Once the windows the arrival opened are answered.

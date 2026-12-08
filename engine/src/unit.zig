@@ -45,6 +45,9 @@ pub const Unit = struct {
     deployed_round: u8 = 0,
     /// The Parent of a Summoned Unit.
     summoned_by: ?ids.UnitId = null,
+    /// Closed Lists: shown to the opponent while still in Reserves, by using an ability there
+    /// (FAQ Raiders Roll, ADR-0012).
+    revealed: bool = false,
 
     /// The Models it has, or would deploy with; 0 once destroyed.
     pub fn modelCount(unit: *const Unit) u8 {

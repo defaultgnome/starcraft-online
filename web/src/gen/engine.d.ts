@@ -291,6 +291,7 @@ export interface Unit {
   weapons_fired: string[];
   deployed_round: number;
   summoned_by: number | null;
+  revealed: boolean;
 }
 
 export type GameViewStage = "draft" | "playing" | "ended";
