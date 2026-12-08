@@ -11,6 +11,7 @@ const Auth = @import("auth/Auth.zig");
 const RateLimiter = @import("auth/rate_limit.zig").RateLimiter;
 const Lobby = @import("lobby/Lobby.zig");
 const registry = @import("notify/registry.zig");
+const lobby_channel = @import("lobby/channel.zig");
 
 const App = @This();
 
@@ -42,6 +43,7 @@ pub fn init(app: *App, io: std.Io, gpa: std.mem.Allocator, config: Config) !void
         .rate_limit = .init(io),
         .forwarding_reported = .init(false),
     };
+    try app.sockets.openChannel(lobby_channel.name);
 }
 
 pub fn deinit(app: *App) void {

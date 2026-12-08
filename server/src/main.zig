@@ -53,6 +53,7 @@ test {
     _ = @import("lobby/invite.zig");
     _ = @import("lobby/handlers.zig");
     _ = @import("notify/registry.zig");
+    _ = @import("notify/channel_name.zig");
     _ = @import("lobby/channel.zig");
     _ = @import("notify/hub.zig");
     _ = @import("store/Store.zig");

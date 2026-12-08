@@ -69,26 +69,29 @@ pub fn received(app: *App, socket: http.Socket, text: []const u8) void {
         log.debug("malformed message: {t}", .{err});
         return socket.close();
     };
-    if (!std.mem.eql(u8, parsed.channel, "lobby")) {
-        if (!unknown_channel_logged.swap(true, .monotonic)) {
-            log.info("ignoring channel {s}", .{parsed.channel});
-        }
-        return;
-    }
+    const is_lobby = std.mem.eql(u8, parsed.channel, channel.name);
     switch (parsed.message) {
-        .subscribe => channel.subscribe(
-            app,
-            arena.allocator(),
-            socket,
-            nowSeconds(app),
-        ) catch |err| {
-            // Closing makes the client reconnect and subscribe again.
-            log.warn("snapshot failed: {t}", .{err});
-            socket.close();
+        .subscribe => |subscribe| {
+            if (!is_lobby) return ignoreUnknown(parsed.channel);
+            channel.subscribe(
+                app,
+                arena.allocator(),
+                socket,
+                subscribe.last_seq,
+                nowSeconds(app),
+            ) catch |err| {
+                // Closing makes the client reconnect and subscribe again.
+                log.warn("snapshot failed: {t}", .{err});
+                socket.close();
+            };
         },
         // The lobby takes no commands.
-        .command => socket.close(),
+        .command => if (is_lobby) socket.close() else ignoreUnknown(parsed.channel),
     }
+}
+
+fn ignoreUnknown(name: []const u8) void {
+    if (!unknown_channel_logged.swap(true, .monotonic)) log.info("ignoring channel {s}", .{name});
 }
 
 /// Also called for a socket `opened` never saw: the upgrade can fail in between.
