@@ -10,11 +10,15 @@ pub const Config = struct {
     /// The origin the browser sees: used for links, redirects and the WebSocket Origin check.
     public_url: []const u8,
     cookie_secure: bool,
+    /// A developer's machine, only when `SC_DEV=1` says so (off when unset, so a server
+    /// started without settings never writes credentials to its log): emailed links are also
+    /// written to the log, since no mail leaves.
+    dev_mode: bool,
     /// Null turns Discord sign-in off.
     discord: ?Discord,
 
     pub const Discord = struct { client_id: []const u8, client_secret: []const u8 };
-    pub const Error = error{ BadPort, BadPublicUrl, BadCookieSecure, BadDiscord };
+    pub const Error = error{ BadPort, BadPublicUrl, BadCookieSecure, BadDev, BadDiscord };
 
     /// Strings borrow `environ`.
     pub fn fromEnv(environ: *const Environ.Map) Error!Config {
@@ -26,6 +30,7 @@ pub const Config = struct {
             .static_dir = environ.get("SC_STATIC_DIR") orelse "web/dist",
             .public_url = public_url,
             .cookie_secure = try parseCookieSecure(environ.get("SC_COOKIE_SECURE"), public_url),
+            .dev_mode = try parseFlag(environ.get("SC_DEV"), false, error.BadDev),
             .discord = try parseDiscord(
                 environ.get("SC_DISCORD_CLIENT_ID"),
                 environ.get("SC_DISCORD_CLIENT_SECRET"),
@@ -38,6 +43,7 @@ pub const Config = struct {
             error.BadPort => "SC_PORT must be a number from 1 to 65535",
             error.BadPublicUrl => "SC_PUBLIC_URL must be like https://host[:port], no path",
             error.BadCookieSecure => "SC_COOKIE_SECURE must be 0 or 1",
+            error.BadDev => "SC_DEV must be 0 or 1",
             error.BadDiscord => "set both SC_DISCORD_CLIENT_ID and SC_DISCORD_CLIENT_SECRET",
         };
     }
@@ -67,6 +73,13 @@ fn parseCookieSecure(text: ?[]const u8, public_url: []const u8) Config.Error!boo
     return error.BadCookieSecure;
 }
 
+fn parseFlag(text: ?[]const u8, default: bool, failure: Config.Error) Config.Error!bool {
+    const value = text orelse return default;
+    if (std.mem.eql(u8, value, "0")) return false;
+    if (std.mem.eql(u8, value, "1")) return true;
+    return failure;
+}
+
 fn parseDiscord(client_id: ?[]const u8, secret: ?[]const u8) Config.Error!?Config.Discord {
     if (client_id == null and secret == null) return null;
     return .{
@@ -92,6 +105,18 @@ test "an https public url makes cookies secure unless overridden" {
     try std.testing.expect((try Config.fromEnv(&environ)).cookie_secure);
     try environ.put("SC_COOKIE_SECURE", "0");
     try std.testing.expect(!(try Config.fromEnv(&environ)).cookie_secure);
+}
+
+test "dev mode is on only when SC_DEV says so" {
+    var environ = Environ.Map.init(std.testing.allocator);
+    defer environ.deinit();
+    try std.testing.expect(!(try Config.fromEnv(&environ)).dev_mode);
+    try environ.put("SC_PUBLIC_URL", "https://play.example");
+    try std.testing.expect(!(try Config.fromEnv(&environ)).dev_mode);
+    try environ.put("SC_DEV", "1");
+    try std.testing.expect((try Config.fromEnv(&environ)).dev_mode);
+    try environ.put("SC_DEV", "yes");
+    try std.testing.expectError(error.BadDev, Config.fromEnv(&environ));
 }
 
 test "bad values are refused" {

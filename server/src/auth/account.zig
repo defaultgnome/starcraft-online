@@ -3,6 +3,7 @@
 
 const std = @import("std");
 const api = @import("api");
+const users = @import("../store/users.zig");
 
 /// Soft limits, bytes unless named otherwise: a value outside them is refused.
 const username_len_min = 3;
@@ -12,6 +13,9 @@ const email_len_max = 254;
 pub const password_len_min = 8;
 pub const password_len_max = 128;
 const key_code_len_max = 24;
+/// Validation rule, not a limit: the number of drawn player icons (PRODUCT G4: 20+). Ids from 0
+/// up to it are valid; raise it when more icons are made.
+pub const icon_id_count = 64;
 const percent_max = 100;
 const game_speed_percent_min = 25;
 const game_speed_percent_max = 400;
@@ -47,7 +51,16 @@ pub fn checkUsername(username: []const u8) ?Problem {
     const spaces: Problem = .{ .field = "username", .message = "Remove the extra spaces." };
     if (username[0] == ' ' or username[username.len - 1] == ' ') return spaces;
     if (std.mem.find(u8, username, "  ") != null) return spaces;
+    // The name shown for a deleted account must not be claimable.
+    if (std.ascii.eqlIgnoreCase(username, users.deleted_username)) {
+        return .{ .field = "username", .message = "That username is taken." };
+    }
     return null;
+}
+
+pub fn checkIcon(icon_id: u16) ?Problem {
+    if (icon_id < icon_id_count) return null;
+    return .{ .field = "icon_id", .message = "Choose one of the icons." };
 }
 
 pub fn checkEmail(email: []const u8) ?Problem {
@@ -109,6 +122,19 @@ test "usernames" {
     const too_long: [25]u8 = @splat('a');
     const bad = [_][]const u8{ "ab", &too_long, " abc", "abc ", "a  b", "a.b", "é-e" };
     for (bad) |name| try std.testing.expectEqualStrings("username", checkUsername(name).?.field);
+}
+
+test "the name of a deleted account cannot be taken" {
+    for ([_][]const u8{ "Deleted account", "deleted ACCOUNT" }) |name| {
+        try std.testing.expectEqualStrings("username", checkUsername(name).?.field);
+    }
+}
+
+test "icons are a fixed set" {
+    try std.testing.expectEqual(null, checkIcon(0));
+    try std.testing.expectEqual(null, checkIcon(icon_id_count - 1));
+    try std.testing.expectEqualStrings("icon_id", checkIcon(icon_id_count).?.field);
+    try std.testing.expect(checkIcon(std.math.maxInt(u16)) != null);
 }
 
 test "emails" {
