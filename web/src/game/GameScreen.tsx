@@ -9,7 +9,10 @@ import { Button } from "../ui/Button";
 import { BoardSlot } from "./BoardSlot";
 import { MatchBar } from "./MatchBar";
 import { Sheet } from "./Sheet";
-import { SideContent, SidePanel, type SideTab, Supply, SwapButton } from "./SidePanel";
+import { SideContent, type SideTab } from "./SideContent";
+import { SidePanel } from "./SidePanel";
+import { Supply } from "./Supply";
+import { SwapButton } from "./SwapButton";
 import { supplyReport } from "./supply-report";
 import { type PlayerInfo, sidesOf } from "./view-model";
 

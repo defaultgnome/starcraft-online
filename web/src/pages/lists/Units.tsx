@@ -80,15 +80,19 @@ function Upgrades(props: {
           {(upgrade) => {
             const chosen = () => props.unit.upgrades.includes(upgrade.id);
             return (
-              <button
-                type="button"
-                class={["fr abl max-md:!h-11", { "is-sel": chosen() }]}
-                aria-pressed={chosen() ? "true" : "false"}
-                title={upgrade.ability?.text}
-                onClick={() => props.onChange(toggled(props.unit.upgrades, upgrade.id))}
-              >
-                {upgrade.name} · {upgradeCost(props.profile, props.unit.models, upgrade.id)}
-              </button>
+              <div class="flex max-w-64 flex-col gap-1">
+                <button
+                  type="button"
+                  class={["fr abl max-md:!h-11", { "is-sel": chosen() }]}
+                  aria-pressed={chosen() ? "true" : "false"}
+                  onClick={() => props.onChange(toggled(props.unit.upgrades, upgrade.id))}
+                >
+                  {upgrade.name} · {upgradeCost(props.profile, props.unit.models, upgrade.id)}
+                </button>
+                <Show when={upgrade.ability?.text}>
+                  <span class="tl text-xs">{upgrade.ability?.text}</span>
+                </Show>
+              </div>
             );
           }}
         </For>
