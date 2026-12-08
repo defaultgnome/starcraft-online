@@ -37,6 +37,10 @@ fn withoutSquadron(id: data.AbilityId) abilities.Ability {
     return if (id == .squadron) .{ .kind = .passive } else abilities.ability(id);
 }
 
+fn withoutLarge(id: data.AbilityId) abilities.Ability {
+    return if (id == .large) .{ .kind = .passive } else abilities.ability(id);
+}
+
 fn largeAnswer(_: *const Reader, _: abilities.Holder, question: *characteristics.Question) void {
     switch (question.*) {
         .movement_rules => |*rules| {
@@ -202,7 +206,11 @@ test "Large: the Siege Tank is refused through a 2.5 inch gap" {
     const tank = try game.place(0, .siege_tank, &.{at(1625, 800)});
     try expectEqual(Rejection.path_blocked, try game.moveTo(tank, at(1625, 1300)));
     // Without Large, a Size 2 Base goes through.
-    const plain = try movement.move(&game.exec, tank, .{ .unit = tank, .to = at(1625, 1300) });
+    const through: @import("../command.zig").Command.UnitPath = .{
+        .unit = tank,
+        .to = at(1625, 1300),
+    };
+    const plain = try movement.moveWith(withoutLarge, &game.exec, tank, through);
     try expectEqual(null, plain);
 }
 
@@ -449,7 +457,7 @@ test "the move preview asks the same movement rules as the server" {
     const preview = @import("../query/movement.zig");
     const move: preview.Move = .{ .unit = tank, .leader = 0, .to = at(1625, 1300) };
     const arena = game.arena.allocator();
-    const plain = try preview.checkMove(arena, game.exec.view(), move);
+    const plain = try preview.checkMoveWith(withoutLarge, arena, game.exec.view(), move);
     try expectEqual(null, plain.problem);
     const large = try preview.checkMoveWith(lookup, arena, game.exec.view(), move);
     try expectEqual(.no_way, large.problem.?);

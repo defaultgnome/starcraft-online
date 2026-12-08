@@ -168,6 +168,8 @@ pub fn deployAtIndicator(
         .followers = path.followers,
         .via = .{ .faction_indicator = .{ .token = token } },
     };
+    // First: the geometry asserts on a point far off the battlefield.
+    if (movement.pointsProblem(ctx.exec, sent)) |why| return refuse(ctx, why);
     if (indicatorRefusal(ctx.exec.view(), ctx.player, sent, token)) |why| return refuse(ctx, why);
     if (movement.deployProblem(ctx.exec, unit, sent)) |why| return refuse(ctx, why);
     if (try movement.deploySet(ctx.exec, unit, sent)) |why| return refuse(ctx, why);

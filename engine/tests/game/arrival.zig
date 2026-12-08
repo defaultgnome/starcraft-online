@@ -417,6 +417,8 @@ test "FAQ Phase Prism sets Artanis in Base-to-Base contact and returns the other
     try expectEqual(at(touching, 1200), s.state.public.findUnit(artanis).?.models[0].position);
     const returned = s.state.public.findUnit(zealots).?;
     try expect(!returned.onBattlefield());
+    // Player 1 declines Photon Overcharge, the engine's own Reaction.
+    _ = (try s.command(1, .decline_reaction)).accepted;
     try expectEqual(1, s.state.public.decisionTop().?.activation.player);
     // Veil of Shadows hears a PLACE.
     try expectEqual(1, places_heard);

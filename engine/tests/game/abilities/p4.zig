@@ -464,6 +464,32 @@ test "Psionic Transfer: the player may set the Followers, and nothing else is re
     try expectEqual(at(2000, 1200), unitOf(&s, adept).models[1].position);
 }
 
+test "Psionic Transfer refuses an answer with a point far off the battlefield" {
+    sizeTokens();
+    defer engine.tokens.test_radius = null;
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const adept = try put(&s, 0, .adept, &.{}, &.{ at(1000, 1000), at(1000, 1200) });
+    _ = try put(&s, 1, .marine, &.{}, &.{at(4000, 2500)});
+    try deal(&s, 0, &.{templar_caste});
+    try turn(&s, .movement, 0);
+    try useTransfer(&s, adept, at(2000, 1000));
+    try expect((try s.command(0, .{ .hold = .{ .unit = adept } })) == .accepted);
+    try passToRoundEnd(&s);
+    const centre = at(2000, 1000);
+    const far = at(std.math.maxInt(i32), std.math.minInt(i32));
+    const aimed_far: engine.Command = .{ .ability_input = .{ .path = .{ .to = far } } };
+    try expectEqual(.end_illegal, (try s.command(0, aimed_far)).rejected);
+    const routed: engine.Command = .{ .ability_input = .{
+        .path = .{ .to = centre, .waypoints = &.{far} },
+    } };
+    try expectEqual(.end_illegal, (try s.command(0, routed)).rejected);
+    const followed: engine.Command = .{ .ability_input = .{
+        .path = .{ .to = centre, .followers = &.{far} },
+    } };
+    try expectEqual(.end_illegal, (try s.command(0, followed)).rejected);
+}
+
 fn offered(s: *GameScenario, unit: engine.UnitId, ability: data.AbilityId) !bool {
     const listed = try engine.query.usableAbilities(s.arena.allocator(), &s.state.public, unit);
     for (listed) |option| {

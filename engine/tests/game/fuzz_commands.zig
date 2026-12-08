@@ -421,7 +421,7 @@ pub const Guess = struct {
         return .{ .card = guess.random.int(u8) % 10 };
     }
 
-    /// None, or one or two Units, Models, points or Markers.
+    /// None, or one or two Units, Models, points, Markers, cards or edges.
     fn targets(guess: *const Guess) ![]const engine.Target {
         const found = try guess.arena.alloc(engine.Target, guess.random.uintAtMost(u8, 2));
         for (found) |*target| {
@@ -431,6 +431,11 @@ pub const Guess = struct {
                 1 => .{ .point = guess.anywhere() },
                 2 => .{ .marker = guess.random.int(u8) % 7 },
                 3 => .{ .card = guess.random.uintLessThan(u8, 5) },
+                4 => .{ .edge = .{
+                    .side = if (guess.random.boolean()) .left else .top,
+                    .from = 0,
+                    .to = guess.random.intRangeAtMost(i32, 100, 2000),
+                } },
                 else => .{ .unit = unit },
             };
         }

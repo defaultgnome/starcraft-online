@@ -358,6 +358,12 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
 - R-149: May Telekinetic Push set a Force Wall anywhere in reach? → Not onto a Model, another
   token or IMPASSABLE terrain: the unoccupied space Force Wall asks for. A wall still to be moved
   counts where it stands. (since v2026_12)
+- R-153: Which Units are a "Zergling Unit" (Timing Push)? → The Zergling and every Unit that is a
+  variant of it: Raptor, Swarmling, Vileling and Kerrigan Swarm Raptor. (since v2026_12)
+- R-156: Personal Transport returns the Unit "instead of performing an action", then "it performs
+  a Deploy action": which is its Action? → The Deploy. The return is not an Action, so the Unit
+  must use it before its Action; back in Reserves it must Deploy (any Deploy it may make) before
+  its Activation ends. (since v2026_12)
 - R-159: When an Activation ends, which comes first: a Unit an ability named (Bound by the Khala,
   R-115) or the parent's Summoned Unit (R-114)? → The named Unit, as the ability was used for it.
   The Summoned Unit, its parent activated, misses its turn that Phase. (since v2026_12)
