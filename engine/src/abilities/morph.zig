@@ -8,6 +8,8 @@ const assert = std.debug.assert;
 const data = @import("data");
 const casualties = @import("../attack/casualties.zig");
 const command = @import("../command.zig");
+const content = @import("../content.zig");
+const geometry = @import("../geometry.zig");
 const expiry = @import("expiry.zig");
 const ids = @import("../ids.zig");
 const summon = @import("summon.zig");
@@ -15,11 +17,14 @@ const Ctx = @import("ctx.zig").Ctx;
 const Exec = @import("../exec.zig").Exec;
 const Rejection = @import("../rejection.zig").Rejection;
 const Unit = @import("../unit.zig").Unit;
-const limits = @import("../geometry.zig").limits;
+const limits = geometry.limits;
 
 /// What the Effect barring a MORPHED Unit's Activations for the Round holds: no ability stores
 /// these in an Effect of its own.
 const barred_values: [2]u32 = @splat(std.math.maxInt(u32));
+
+/// The new Model cannot be set within this of any Enemy Unit, in 1/100 inch.
+const enemy_distance = 100;
 
 pub const Morph = struct {
     unit: ids.UnitId,
@@ -46,6 +51,13 @@ pub fn morph(ctx: *Ctx, morphed: Morph) Exec.Error!?Rejection {
     unit.summoned_by = null;
     unit.morphed = true;
     if (summon.contactProblem(ctx.exec, unit, found, morphed.at)) |why| return refuse(ctx, why);
+    // MORPH says "any Enemy Unit". The Engagement end rule below passes over one whose Flying
+    // state differs, so the distance is measured here too.
+    const card = content.unitProfile(view.rules_version, morphed.profile);
+    const circle: geometry.Circle = .{ .centre = morphed.at.to, .radius = summon.radiusOf(card) };
+    if (summon.enemyNear(view, found.owner, circle, enemy_distance)) {
+        return refuse(ctx, .end_illegal);
+    }
     // R-160
     if (try summon.bringIn(ctx, unit, morphed.at, .out_of_engagement)) |why| return why;
     try expiry.addEffect(ctx.exec, unit.id, .{

@@ -166,6 +166,30 @@ test "Ravager Morph refused for what it names leaves the card Ready and the Roac
     try expect(!s.state.public.players[0].cards[cocoon].exhausted);
 }
 
+test "Ravager Morph keeps more than 1 inch from any Enemy Unit, on the ground or Flying" {
+    const Enemy = struct { profile: data.UnitProfileId, base_mm: u8 };
+    const enemies = [_]Enemy{
+        .{ .profile = .marine, .base_mm = 32 },
+        .{ .profile = .raven, .base_mm = 40 },
+    };
+    for (enemies) |enemy| {
+        const radius = engine.geometry.baseRadiusFromMillimetres(enemy.base_mm);
+        // Left of where the Ravager is set, 1" from its Base, then 1/100 inch more.
+        const touching_x = beside.x - ravager_radius - radius;
+        for ([_]i32{ 100, 101 }) |gap| {
+            var s = GameScenario.init(open_ground);
+            defer s.deinit();
+            const roaches = try put(&s, 0, .roach, &.{ at(2000, 1500), at(2000, 1630) });
+            _ = try put(&s, 1, enemy.profile, &.{at(touching_x - gap, 1500)});
+            try turn(&s);
+            const result = try morph(&s, roaches, 1, beside);
+            if (gap == 100) {
+                try expectEqual(.end_illegal, result.rejected);
+            } else try expectAccepted(result);
+        }
+    }
+}
+
 test "Ravager Morph is not offered without the Available Supply for the Ravager" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
