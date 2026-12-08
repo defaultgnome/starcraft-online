@@ -1,7 +1,7 @@
 // What a list is limited by, and the Draft cards that go with it (rules 9.2). Pure, so it tests
 // in node. Whether the cards are legal is the server's answer; this only offers and trims.
-import type { EngagementScale, Limits } from "../../gen/api";
-import { customFrom, SCALE_NAMES } from "../../ui/values";
+import type { CustomLimits, EngagementScale, Limits } from "../../gen/api";
+import { SCALE_NAMES } from "../../ui/values";
 
 /** Rules 9.2: each list brings 2 Mission and 2 Deployment Cards. */
 export const draft_cards_per_kind = 2;
@@ -18,9 +18,17 @@ export function scaleChoice(limits: Limits): ScaleChoice {
   return "custom" in limits ? "custom" : limits.scale;
 }
 
-/** Custom starts from the limits the list has now. */
-export function limitsForChoice(choice: ScaleChoice, current: Limits): Limits {
-  return choice === "custom" ? { custom: customFrom(current) } : { scale: choice };
+/**
+ * Custom starts from `custom_start`, the engine's answer for the limits the list has now; with
+ * none yet, the limits stay.
+ */
+export function limitsForChoice(
+  choice: ScaleChoice,
+  current: Limits,
+  custom_start: CustomLimits | null,
+): Limits {
+  if (choice !== "custom") return { scale: choice };
+  return custom_start ? { custom: custom_start } : current;
 }
 
 interface Printed<Id> {

@@ -1,7 +1,10 @@
 import type { ListInput, ListUnit } from "../../gen/api";
-import type { ArmySlots, ContentData, UnitProfile } from "../../gen/data";
+import type { ArmySlots, UnitProfile } from "../../gen/data";
+import type { RulesVersion, Totals } from "../../gen/engine";
+import type { Engine } from "../../engine/engine";
 
-// Soft limits, the server's own (lists/validate.zig): checked here to say so before saving.
+// Soft limits, the server's own (server/src/lists/validate.zig): checked here to say so before
+// saving. The engine does not know them.
 export const name_bytes_max = 40;
 export const units_max = 30;
 export const tactical_cards_max = 20;
@@ -24,35 +27,10 @@ export function option(profile: UnitProfile, index: number) {
   return found;
 }
 
-/** Minerals of the card's Composition Option with `models`, 0 when the card has none. */
-export function costFor(profile: UnitProfile, models: number): number {
-  return profile.composition.find((each) => each.models === models)?.cost_minerals ?? 0;
-}
-
 /** Minerals of one upgrade for the Composition Option with `models` (rules 9.1.7). */
 export function upgradeCost(profile: UnitProfile, models: number, id: string): number {
   const at = profile.composition.findIndex((each) => each.models === models);
   return profile.upgrades.find((each) => each.id === id)?.cost_minerals[at] ?? 0;
-}
-
-/** Minerals of a Unit: its Composition Option and its upgrades. */
-export function unitCost(profile: UnitProfile, unit: ListUnit): number {
-  return unit.upgrades.reduce(
-    (sum, id) => sum + upgradeCost(profile, unit.models, id),
-    costFor(profile, unit.models),
-  );
-}
-
-/** Vespene Gas the list's Tactical and Creep Cards cost. */
-export function gasFor(
-  list: Pick<ListInput, "tactical_cards" | "creep_card">,
-  content: ContentData,
-): number {
-  const creep = content.creep_cards.find((card) => card.id === list.creep_card);
-  return list.tactical_cards.reduce(
-    (sum, id) => sum + (content.tactical_cards.find((card) => card.id === id)?.cost_gas ?? 0),
-    creep?.cost_gas ?? 0,
-  );
 }
 
 export function slotsLine(slots: ArmySlots): string {
@@ -66,24 +44,47 @@ export function toggled<T>(items: readonly T[], item: T): T[] {
   return items.includes(item) ? items.filter((each) => each !== item) : [...items, item];
 }
 
-/** Current Supply of a Unit: the highest bracket its model count reaches. */
-export function supplyFor(profile: UnitProfile, models: number): number {
-  return profile.supply.reduce(
-    (supply, bracket) => (models >= bracket.models_min ? bracket.supply : supply),
-    0,
-  );
+/** What a pick costs, from the engine; `null` until it has loaded or if it refused. */
+export function listTotals(
+  engine: Engine | null,
+  draft: ListInput,
+  rules_version: string,
+): Totals | null {
+  const result = engine?.listTotals({
+    rules_version: rules_version as RulesVersion,
+    table_settings: draft.limits,
+    units: draft.units,
+    tactical_cards: draft.tactical_cards,
+    creep_card: draft.creep_card,
+  });
+  return result && "ok" in result ? result.ok : null;
 }
 
-export function totals(units: readonly ListUnit[], profiles: readonly UnitProfile[]) {
-  let minerals = 0;
-  let supply = 0;
-  for (const unit of units) {
-    const profile = profiles.find((candidate) => candidate.id === unit.profile);
-    if (!profile) continue;
-    minerals += unitCost(profile, unit);
-    supply += supplyFor(profile, unit.models);
-  }
-  return { minerals, supply };
+/**
+ * What the engine says about the draft before it is saved, or `null` when it is legal (or the
+ * engine is not here yet: the server decides at the save). The engine's own words.
+ */
+export function listAdvice(
+  engine: Engine | null,
+  draft: ListInput,
+  rules_version: string,
+): string | null {
+  if (!draft.faction_card) return "Choose a Faction Card.";
+  const result = engine?.validateList({
+    rules_version: rules_version as RulesVersion,
+    table_settings: draft.limits,
+    list: {
+      faction_card: draft.faction_card,
+      tactical_cards: draft.tactical_cards,
+      creep_card: draft.creep_card,
+      units: draft.units,
+      mission_cards: draft.mission_cards,
+      deployment_cards: draft.deployment_cards,
+    },
+  });
+  if (!result) return null;
+  if ("failure" in result) return result.failure;
+  return [...new Set(result.ok.messages)].join(" ") || null;
 }
 
 /** Why the server would refuse this list, or `null`. */

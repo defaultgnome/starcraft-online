@@ -160,4 +160,6 @@ step "server tests listed"; server_tests_listed
 step "web format + colours"; web_checks
 step "web engine tests";   (cd web && pnpm test:wasm)
 step "web build";          (cd web && pnpm build)
+step "engine.wasm in the web build"; ls web/dist/assets/engine-*.wasm >/dev/null ||
+  fail "web/dist has no assets/engine-*.wasm"
 printf '\ncheck: ok\n'

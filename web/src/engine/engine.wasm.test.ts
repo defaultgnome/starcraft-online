@@ -12,6 +12,8 @@ import type {
   TableSettings,
   ValidateListInput,
 } from "../gen/engine";
+import { scale_limits } from "../ui/values";
+import { customStart } from "./custom-start";
 import { type Engine, engineFrom } from "./engine";
 
 let exports: EngineExports;
@@ -75,6 +77,13 @@ test("tableLimits: a scale and Custom", () => {
   expect(engine.tableLimits({ custom: { minerals_max: 3000, gas_max: 40 } })).toEqual({
     ok: { minerals_max: 3000, gas_max: 40 },
   });
+});
+
+test("the lobby's label limits are the engine's", () => {
+  for (const scale of ["skirmish", "standard"] as const) {
+    expect(engine.tableLimits({ scale })).toEqual({ ok: scale_limits[scale] });
+    expect(customStart({ scale }, engine)).toEqual(scale_limits[scale]);
+  }
 });
 
 const empty: List = {

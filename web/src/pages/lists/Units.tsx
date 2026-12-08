@@ -1,15 +1,18 @@
 import { For, Show } from "solid-js";
 import type { ListUnit } from "../../gen/api";
 import type { UnitProfile, UpgradeId } from "../../gen/data";
+import type { ListUnitLine } from "../../gen/engine";
 import { IconButton } from "../../ui/IconButton";
 import { Panel } from "../../ui/Panel";
 import { EmptyState } from "../../ui/states";
 import { formatMinerals } from "../../ui/values";
-import { option, stepModels, supplyFor, toggled, unitCost, upgradeCost } from "./list-math";
+import { option, stepModels, toggled, upgradeCost } from "./list-math";
 
-/** The Units chosen, each with its model count. */
+/** The Units chosen, each with its model count. `lines` is the engine's price of each, in the
+ * same order; null until the engine has loaded. */
 export function Units(props: {
   units: ListUnit[];
+  lines: readonly ListUnitLine[] | null;
   profiles: UnitProfile[];
   onChange: (units: ListUnit[]) => void;
 }) {
@@ -37,8 +40,7 @@ export function Units(props: {
                   <div class="flex min-w-0 flex-1 flex-col leading-tight">
                     <span class="rt truncate text-base">{profile().name}</span>
                     <span class="tl text-[13px] max-md:text-[12px]">
-                      {formatMinerals(unitCost(profile(), unit()))} ·{" "}
-                      {supplyFor(profile(), unit().models)} Supply
+                      {lineText(props.lines?.[index])}
                     </span>
                   </div>
                   <Stepper
@@ -130,4 +132,8 @@ function Stepper(props: {
       </button>
     </fieldset>
   );
+}
+
+function lineText(line: ListUnitLine | undefined): string {
+  return line ? `${formatMinerals(line.minerals)} · ${line.supply} Supply` : "—";
 }

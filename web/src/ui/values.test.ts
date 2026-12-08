@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import {
-  customFrom,
+  mineralsLabelOf,
   initials,
   limitsLabel,
   parseFaction,
@@ -19,11 +19,10 @@ describe("limits", () => {
     expect(scaleLabel(null)).toBe("Custom");
     expect(scaleLabel("standard")).toBe("Standard");
   });
-  test("choosing Custom starts from the current limits", () => {
-    expect(customFrom({ scale: "skirmish" })).toEqual({ minerals_max: 1000, gas_max: 100 });
-    expect(customFrom({ scale: "standard" })).toEqual({ minerals_max: 2000, gas_max: 200 });
-    const own = { minerals_max: 500, gas_max: 7 };
-    expect(customFrom({ custom: own })).toBe(own);
+  test("a label's Mineral limit is the scale's, or the Custom one", () => {
+    expect(mineralsLabelOf({ scale: "skirmish" })).toBe(1000);
+    expect(mineralsLabelOf({ scale: "standard" })).toBe(2000);
+    expect(mineralsLabelOf({ custom: { minerals_max: 500, gas_max: 7 } })).toBe(500);
   });
 });
 

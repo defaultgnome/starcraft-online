@@ -14,13 +14,12 @@ describe("list limits", () => {
     expect(scaleChoice({ custom: { minerals_max: 500, gas_max: 7 } })).toBe("custom");
   });
 
-  it("starts Custom from the limits the list has, and keeps its own", () => {
-    expect(limitsForChoice("custom", { scale: "skirmish" })).toEqual({
-      custom: { minerals_max: 1000, gas_max: 100 },
-    });
+  it("starts Custom from what the engine gave, and keeps the limits until it has", () => {
+    const start = { minerals_max: 1000, gas_max: 100 };
+    expect(limitsForChoice("custom", { scale: "skirmish" }, start)).toEqual({ custom: start });
+    expect(limitsForChoice("custom", { scale: "skirmish" }, null)).toEqual({ scale: "skirmish" });
     const own: Limits = { custom: { minerals_max: 500, gas_max: 7 } };
-    expect(limitsForChoice("custom", own)).toEqual(own);
-    expect(limitsForChoice("standard", own)).toEqual({ scale: "standard" });
+    expect(limitsForChoice("standard", own, null)).toEqual({ scale: "standard" });
   });
 
   it("offers the cards of the scale, and every card under Custom", () => {

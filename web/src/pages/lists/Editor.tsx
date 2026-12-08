@@ -1,8 +1,10 @@
 import { useNavigate } from "@solidjs/router";
-import { createSignal, flush, onSettled, Show, untrack } from "solid-js";
+import { createMemo, createSignal, flush, onSettled, Show, untrack } from "solid-js";
 import { useCreateList, useUpdateList, useValidateList } from "../../data/mutations";
 import type { ArmyList, Faction, ListInput, ListValidation } from "../../gen/api";
 import type { ContentData, UnitProfile } from "../../gen/data";
+import { customStart } from "../../engine/custom-start";
+import { useEngine, useEngineError } from "../../engine/use-engine";
 import { paths } from "../../router";
 import { faction } from "../../theme";
 import { Button } from "../../ui/Button";
@@ -10,11 +12,11 @@ import { ChipGroup } from "../../ui/ChipGroup";
 import { Dialog } from "../../ui/Dialog";
 import { Panel } from "../../ui/Panel";
 import { TextField } from "../../ui/TextField";
-import { FACTIONS, FACTION_NAMES, formatMinerals } from "../../ui/values";
+import { FACTIONS, FACTION_NAMES } from "../../ui/values";
 import { NumberField } from "../play/NumberField";
 import { gas_range, minerals_range } from "../play/table-view";
 import { Cards } from "./Cards";
-import { gasFor, listProblem, option, totals } from "./list-math";
+import { listAdvice, listProblem, listTotals, option } from "./list-math";
 import {
   keptCards,
   limitsForChoice,
@@ -52,6 +54,8 @@ export function Editor(props: { list: ArmyList | undefined; content: ContentData
   const [id, setId] = createSignal(untrack(() => props.list?.id));
   const [validation, setValidation] = createSignal<ListValidation | null>(null);
   const [next_faction, setNextFaction] = createSignal<Faction | null>(null);
+  const engine = useEngine();
+  const engine_error = useEngineError();
   const navigate = useNavigate();
   const create = useCreateList();
   const update = useUpdateList();
@@ -74,7 +78,7 @@ export function Editor(props: { list: ArmyList | undefined; content: ContentData
   };
   // Cards of another scale are taken out; under Custom limits every card stays.
   const changeLimits = (choice: ScaleChoice) => {
-    const limits = limitsForChoice(choice, draft().limits);
+    const limits = limitsForChoice(choice, draft().limits, customStart(draft().limits, engine()));
     const { mission_cards, deployment_cards } = draft();
     edit({
       limits,
@@ -117,7 +121,8 @@ export function Editor(props: { list: ArmyList | undefined; content: ContentData
     write.then((list) => afterSave(list, input), reported);
   };
 
-  const sum = () => totals(draft().units, props.content.units);
+  const totals = createMemo(() => listTotals(engine(), draft(), props.content.rules_version));
+  const advice = createMemo(() => listAdvice(engine(), draft(), props.content.rules_version));
   const problem = () => listProblem(draft().name, draft().units);
   const busy = () => create.isPending || update.isPending;
 
@@ -187,6 +192,7 @@ export function Editor(props: { list: ArmyList | undefined; content: ContentData
         />
         <Units
           units={draft().units}
+          lines={totals()?.units ?? null}
           profiles={props.content.units}
           onChange={(units) => edit({ units })}
         />
@@ -196,10 +202,14 @@ export function Editor(props: { list: ArmyList | undefined; content: ContentData
 
       <Panel label="Totals" class="bg-bg1 sticky bottom-[78px] z-[4] md:bottom-4">
         <div class="flex flex-wrap items-center gap-x-6 gap-y-2 px-4 max-md:gap-x-4 py-3 md:px-6.5">
-          <span class="num text-lg max-md:text-base">{formatMinerals(sum().minerals)}</span>
-          <span class="num text-lg max-md:text-base">{gasFor(draft(), props.content)} gas</span>
-          <span class="num text-lg max-md:text-base">{sum().supply} Supply</span>
-          <Status validation={validation()} problem={problem()} />
+          <span class="num text-lg max-md:text-base">
+            {spent(totals()?.minerals_spent, totals()?.minerals_max)} minerals
+          </span>
+          <span class="num text-lg max-md:text-base">
+            {spent(totals()?.gas_spent, totals()?.gas_max)} gas
+          </span>
+          <span class="num text-lg max-md:text-base">{totals()?.supply ?? "—"} Supply</span>
+          <Status validation={validation()} problem={problem() ?? engine_error() ?? advice()} />
           <Button
             variant="cta"
             color="secondary"
@@ -238,6 +248,12 @@ export function Editor(props: { list: ArmyList | undefined; content: ContentData
       </Dialog>
     </>
   );
+}
+
+/** "1,760 / 2,000", or a dash while the engine has not answered. */
+function spent(value: number | undefined, max: number | undefined): string {
+  if (value === undefined || max === undefined) return "—";
+  return `${value.toLocaleString("en-US")} / ${max.toLocaleString("en-US")}`;
 }
 
 function Status(props: { validation: ListValidation | null; problem: string | null }) {

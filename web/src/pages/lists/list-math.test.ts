@@ -1,14 +1,17 @@
 import { describe, expect, it } from "vitest";
-import type { ContentData, UnitProfile } from "../../gen/data";
+import type { ListInput } from "../../gen/api";
+import type { UnitProfile } from "../../gen/data";
+import type { Engine } from "../../engine/engine";
 import {
-  gasFor,
+  listAdvice,
   listProblem,
+  listTotals,
   name_bytes_max,
   slotsLine,
   stepModels,
   toggled,
-  totals,
   units_max,
+  upgradeCost,
 } from "./list-math";
 
 const marine = {
@@ -19,14 +22,37 @@ const marine = {
     { models: 4, cost_minerals: 60 },
     { models: 9, cost_minerals: 100 },
   ],
-  supply: [
-    { models_min: 1, supply: 0 },
-    { models_min: 4, supply: 1 },
-    { models_min: 7, supply: 2 },
-  ],
 } as unknown as UnitProfile;
 
 const unit = (models: number) => ({ profile: "marine" as const, models, upgrades: [] });
+
+const draft: ListInput = {
+  name: "a",
+  faction: "terran",
+  limits: { scale: "standard" },
+  units: [unit(3)],
+  faction_card: "raynors_raiders",
+  tactical_cards: ["barracks"],
+  creep_card: null,
+  mission_cards: [],
+  deployment_cards: [],
+};
+
+/** An engine that records what it was asked and answers as told. */
+function fakeEngine(answers: { totals?: unknown; check?: unknown }) {
+  const asked: unknown[] = [];
+  const engine = {
+    listTotals: (input: unknown) => {
+      asked.push(input);
+      return answers.totals;
+    },
+    validateList: (input: unknown) => {
+      asked.push(input);
+      return answers.check;
+    },
+  } as unknown as Engine;
+  return { engine, asked };
+}
 
 describe("list math", () => {
   it("steps the model count through the card's Composition Options", () => {
@@ -35,24 +61,11 @@ describe("list math", () => {
     expect(stepModels(marine, 7, 0)).toBe(3);
   });
 
-  it("totals minerals per Unit and Supply by model bracket", () => {
-    expect(totals([unit(3), unit(4), unit(9)], [marine])).toEqual({ minerals: 210, supply: 3 });
-  });
-
-  it("adds an upgrade at the cost of the chosen Composition Option", () => {
-    const upgraded = { ...unit(4), upgrades: ["combat_shield" as const] };
-    expect(totals([upgraded], [marine]).minerals).toBe(80);
-  });
-
-  it("adds up the Vespene Gas of the Tactical and Creep Cards", () => {
-    const content = {
-      tactical_cards: [{ id: "barracks", cost_gas: 30 }],
-      creep_cards: [{ id: "malignant_creep", cost_gas: 5 }],
-    } as unknown as ContentData;
-    const picked = { tactical_cards: ["barracks", "barracks"] as const };
-    const gas = (creep_card: "malignant_creep" | null) =>
-      gasFor({ tactical_cards: [...picked.tactical_cards], creep_card }, content);
-    expect([gas(null), gas("malignant_creep")]).toEqual([60, 65]);
+  it("reads an upgrade's printed price for the chosen Composition Option", () => {
+    expect([3, 4, 9, 5].map((models) => upgradeCost(marine, models, "combat_shield"))).toEqual([
+      10, 20, 30, 0,
+    ]);
+    expect(upgradeCost(marine, 3, "unknown")).toBe(0);
   });
 
   it("names the Army Slots a card opens", () => {
@@ -66,10 +79,6 @@ describe("list math", () => {
     expect(toggled(["a", "b"], "a")).toEqual(["b"]);
   });
 
-  it("totals nothing for an empty list", () => {
-    expect(totals([], [marine])).toEqual({ minerals: 0, supply: 0 });
-  });
-
   it("says why a list cannot be saved, up to the server's bounds", () => {
     const full = Array.from({ length: units_max }, () => unit(3));
     expect(listProblem("a".repeat(name_bytes_max), full)).toBeNull();
@@ -77,5 +86,56 @@ describe("list math", () => {
     expect(listProblem("é".repeat(name_bytes_max), full)).toBe("That name is too long.");
     expect(listProblem("a", [])).toBe("Add a Unit.");
     expect(listProblem("a", [...full, unit(3)])).toBe(`A list holds ${units_max} Units at most.`);
+  });
+});
+
+describe("the engine's totals", () => {
+  const totals = { minerals_spent: 50, minerals_max: 2000, supply: 0, units: [] };
+
+  it("asks with the draft and the content's Rules Version, and returns what is ok", () => {
+    const { engine, asked } = fakeEngine({ totals: { ok: totals } });
+    expect(listTotals(engine, draft, "v2026_12")).toBe(totals);
+    expect(asked).toEqual([
+      {
+        rules_version: "v2026_12",
+        table_settings: { scale: "standard" },
+        units: draft.units,
+        tactical_cards: ["barracks"],
+        creep_card: null,
+      },
+    ]);
+  });
+
+  it("is null before the engine has loaded, and when it refuses", () => {
+    expect(listTotals(null, draft, "v2026_12")).toBeNull();
+    const { engine } = fakeEngine({ totals: { failure: "There is no such card." } });
+    expect(listTotals(engine, draft, "v2026_12")).toBeNull();
+  });
+});
+
+describe("the engine's advice", () => {
+  it("asks for a Faction Card first, with no engine call", () => {
+    const { engine, asked } = fakeEngine({});
+    expect(listAdvice(engine, { ...draft, faction_card: null }, "v2026_12")).toBe(
+      "Choose a Faction Card.",
+    );
+    expect(asked).toEqual([]);
+  });
+
+  it("joins the engine's messages, each once", () => {
+    const check = { ok: { messages: ["Too many.", "Too few.", "Too many."] } };
+    const { engine } = fakeEngine({ check });
+    expect(listAdvice(engine, draft, "v2026_12")).toBe("Too many. Too few.");
+  });
+
+  it("is null for a legal list and before the engine has loaded", () => {
+    const { engine } = fakeEngine({ check: { ok: { messages: [] } } });
+    expect(listAdvice(engine, draft, "v2026_12")).toBeNull();
+    expect(listAdvice(null, draft, "v2026_12")).toBeNull();
+  });
+
+  it("shows a failure as it is", () => {
+    const { engine } = fakeEngine({ check: { failure: "The engine could not read that input." } });
+    expect(listAdvice(engine, draft, "v2026_12")).toBe("The engine could not read that input.");
   });
 });
