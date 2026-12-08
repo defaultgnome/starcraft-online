@@ -252,7 +252,7 @@ test "RESPAWN (3) stops at the Supply bracket" {
     try expectEqual(6, unitOf(&s, brood).models.len);
 }
 
-test "RESPAWN sets each Model in base contact, outside every enemy's Engagement Range" {
+test "R-133 RESPAWN sets each Model in base contact, outside every enemy's Engagement Range" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const brood = try zerglings(&s, 7);
