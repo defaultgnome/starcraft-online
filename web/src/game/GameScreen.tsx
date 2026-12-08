@@ -25,7 +25,7 @@ export interface GameScreenProps {
 }
 
 export function GameScreen(props: GameScreenProps) {
-  const engine = useEngine();
+  const { engine } = useEngine();
   const supply = createMemo(() => supplyReport(engine(), props.view));
   const sides = createMemo(() => {
     const [first, second] = props.players;

@@ -94,7 +94,7 @@ function TimerSetting(props: Props) {
 
 /** Skirmish, Standard, or Custom limits: Custom is not an Engagement Scale. */
 function SizeSetting(props: Props) {
-  const engine = useEngine();
+  const { engine } = useEngine();
   const custom = () => {
     const limits = props.settings.limits;
     return "custom" in limits ? limits.custom : null;

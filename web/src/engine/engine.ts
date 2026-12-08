@@ -82,6 +82,7 @@ function call<I, O>(exports: EngineExports, fn: Export, input: I): EngineResult<
     new Uint8Array(exports.memory.buffer, ptr, bytes.length).set(bytes);
     out = fn(ptr, bytes.length);
     if (out === 0) throw new EngineError("The engine is out of memory.");
+    // The length is read first and kept: the result is freed with it however the checks go.
     out_len = result_header_len;
     const memory_len = exports.memory.buffer.byteLength;
     if (out + result_header_len > memory_len) throw new EngineError("The engine result is bad.");

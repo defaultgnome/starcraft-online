@@ -40,7 +40,7 @@ export default function DevCards() {
 }
 
 function Preview(props: { data: ContentData }) {
-  const engine = useEngine();
+  const { engine } = useEngine();
   return (
     <>
       <h1 class="h1 text-3xl">Cards · rules version {props.data.rules_version}</h1>

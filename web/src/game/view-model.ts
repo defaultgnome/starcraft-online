@@ -191,16 +191,13 @@ export function allCardModels(content: ContentData): CardModel[] {
 export function allUnitModels(content: ContentData, engine: Engine | null): UnitModel[] {
   return content.units.map((profile, index) => {
     const models = largest(profile).models;
-    const version = engineVersionOf(content.rules_version);
-    const priced =
-      version &&
-      engine?.listTotals({
-        rules_version: version,
-        table_settings: { scale: "standard" },
-        units: [{ profile: profile.id, models, upgrades: [] }],
-        tactical_cards: [],
-        creep_card: null,
-      });
+    const priced = engine?.listTotals({
+      rules_version: engineVersionOf(content.rules_version),
+      table_settings: { scale: "standard" },
+      units: [{ profile: profile.id, models, upgrades: [] }],
+      tactical_cards: [],
+      creep_card: null,
+    });
     const supply = priced && "ok" in priced ? (priced.ok.units[0]?.supply ?? null) : null;
     return unitModel({ id: index, deployed: false, models: [] }, profile, false, supply);
   });

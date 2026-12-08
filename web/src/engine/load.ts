@@ -22,7 +22,8 @@ async function fetchEngine(): Promise<Engine> {
     const response = await fetch(engine_url);
     if (!response.ok) throw new Error(`engine.wasm: ${response.status}`);
     return await instantiateEngineResponse(response);
-  } catch {
+  } catch (cause) {
+    console.error("The rules engine did not load:", cause);
     throw new ApiError(0, "unavailable", "Can't load the rules engine.");
   }
 }

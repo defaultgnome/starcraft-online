@@ -4,7 +4,7 @@ import { useCreateList, useUpdateList, useValidateList } from "../../data/mutati
 import type { ArmyList, Faction, ListInput, ListValidation } from "../../gen/api";
 import type { ContentData, UnitProfile } from "../../gen/data";
 import { customStart } from "../../engine/custom-start";
-import { useEngine, useEngineError } from "../../engine/use-engine";
+import { useEngine } from "../../engine/use-engine";
 import { paths } from "../../router";
 import { faction } from "../../theme";
 import { Button } from "../../ui/Button";
@@ -54,8 +54,7 @@ export function Editor(props: { list: ArmyList | undefined; content: ContentData
   const [id, setId] = createSignal(untrack(() => props.list?.id));
   const [validation, setValidation] = createSignal<ListValidation | null>(null);
   const [next_faction, setNextFaction] = createSignal<Faction | null>(null);
-  const engine = useEngine();
-  const engine_error = useEngineError();
+  const { engine, error: engine_error } = useEngine();
   const navigate = useNavigate();
   const create = useCreateList();
   const update = useUpdateList();

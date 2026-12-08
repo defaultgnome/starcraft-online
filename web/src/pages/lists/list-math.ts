@@ -54,16 +54,13 @@ export function listTotals(
   draft: ListInput,
   rules_version: string,
 ): Totals | null {
-  const version = engineVersionOf(rules_version);
-  const result =
-    version &&
-    engine?.listTotals({
-      rules_version: version,
-      table_settings: draft.limits,
-      units: draft.units,
-      tactical_cards: draft.tactical_cards,
-      creep_card: draft.creep_card,
-    });
+  const result = engine?.listTotals({
+    rules_version: engineVersionOf(rules_version),
+    table_settings: draft.limits,
+    units: draft.units,
+    tactical_cards: draft.tactical_cards,
+    creep_card: draft.creep_card,
+  });
   return result && "ok" in result ? result.ok : null;
 }
 
@@ -77,21 +74,18 @@ export function listAdvice(
   rules_version: string,
 ): string | null {
   if (!draft.faction_card) return "Choose a Faction Card.";
-  const version = engineVersionOf(rules_version);
-  const result =
-    version &&
-    engine?.validateList({
-      rules_version: version,
-      table_settings: draft.limits,
-      list: {
-        faction_card: draft.faction_card,
-        tactical_cards: draft.tactical_cards,
-        creep_card: draft.creep_card,
-        units: draft.units,
-        mission_cards: draft.mission_cards,
-        deployment_cards: draft.deployment_cards,
-      },
-    });
+  const result = engine?.validateList({
+    rules_version: engineVersionOf(rules_version),
+    table_settings: draft.limits,
+    list: {
+      faction_card: draft.faction_card,
+      tactical_cards: draft.tactical_cards,
+      creep_card: draft.creep_card,
+      units: draft.units,
+      mission_cards: draft.mission_cards,
+      deployment_cards: draft.deployment_cards,
+    },
+  });
   if (!result) return null;
   if ("failure" in result) return result.failure;
   return [...new Set(result.ok.messages)].join(" ") || null;

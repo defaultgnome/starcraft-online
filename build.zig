@@ -253,6 +253,7 @@ fn addGen(b: *std.Build) void {
         .{ .arg = "engine", .path = "web/src/gen/engine.d.ts" },
         .{ .arg = "data", .path = "web/src/gen/data.d.ts" },
         .{ .arg = "api", .path = "web/src/gen/api.d.ts" },
+        .{ .arg = "versions", .path = "web/src/gen/versions.ts" },
         .{ .arg = "json", .path = data_json_path },
     };
     const update = b.addUpdateSourceFiles();
