@@ -1,0 +1,71 @@
+import { expect, test, vi } from "vitest";
+import type { Engine } from "../../engine/engine";
+import type { GameView, Move } from "../../gen/engine";
+import { measureOf, previewOf, shadingOf, sightOf } from "./board-queries";
+import { unitAt } from "./test-units";
+
+const view = {
+  units: [unitAt(1, [[0, 0]]), unitAt(2, [[0, 0]]), unitAt(3, [[0, 0]])],
+} as unknown as GameView;
+const move: Move = {
+  unit: 1,
+  leader: 0,
+  to: { x: 1, y: 1 },
+  waypoints: null,
+  distance: null,
+  charge_targets: [],
+};
+const spots = [
+  { model: 1, at: { x: 2, y: 2 }, in_coherency: true },
+  { model: 2, at: null, in_coherency: false },
+];
+
+test("without an engine or a question, the answer is waiting", () => {
+  expect(shadingOf(null, view, { unit: 1, leader: 0, distance: null }).kind).toBe("waiting");
+  expect(shadingOf({} as Engine, view, null).kind).toBe("waiting");
+  expect(previewOf(null, view, move).kind).toBe("waiting");
+  expect(sightOf(null, view, 1).kind).toBe("waiting");
+});
+
+test("a legal move gets followers, and the Models with no place are lost", () => {
+  const engine = {
+    checkMove: () => ({ ok: { problem: null, path: [], length: 3 } }),
+    placeFollowers: () => ({ ok: spots }),
+  } as unknown as Engine;
+  const preview = previewOf(engine, view, move);
+  expect(preview).toMatchObject({ kind: "ok", value: { followers: spots, lost: [2] } });
+});
+
+test("an illegal move asks for no followers", () => {
+  const placeFollowers = vi.fn();
+  const engine = {
+    checkMove: () => ({ ok: { problem: "too_far", path: [], length: 900 } }),
+    placeFollowers,
+  } as unknown as Engine;
+  const preview = previewOf(engine, view, move);
+  expect(preview).toMatchObject({ kind: "ok", value: { followers: [], lost: [] } });
+  expect(placeFollowers).not.toHaveBeenCalled();
+});
+
+test("sight asks about every other Unit on the board", () => {
+  const engine = { visibleModels: () => ({ ok: [[0]] }) } as unknown as Engine;
+  expect(sightOf(engine, view, 2)).toEqual({
+    kind: "ok",
+    value: {
+      observer: 2,
+      targets: [
+        { unit: 1, seen: [[0]] },
+        { unit: 3, seen: [[0]] },
+      ],
+    },
+  });
+});
+
+test("the first failure wins and carries the engine's words", () => {
+  const visibleModels = vi.fn(() => ({ failure: "No." }));
+  const sight = sightOf({ visibleModels } as unknown as Engine, view, 1);
+  expect(sight).toEqual({ kind: "failed", message: "No." });
+  expect(visibleModels).toHaveBeenCalledTimes(1);
+  const engine = { measure: () => ({ failure: "No." }) } as unknown as Engine;
+  expect(measureOf(engine, view, 1, 2)).toEqual({ kind: "failed", message: "No." });
+});

@@ -1,0 +1,49 @@
+import { createRoot, createSignal, flush } from "solid-js";
+import { expect, test } from "vitest";
+import type { Engine } from "../../engine/engine";
+import type { GameView } from "../../gen/engine";
+import { createBoard } from "./board-state";
+import { unitAt } from "./test-units";
+
+const map = { width: 4000, height: 3000, terrain: [] };
+const units = [unitAt(1, [[100, 100]]), unitAt(2, [[900, 900]])];
+const full = { map, units, players: [], removed_terrain: [] } as unknown as GameView;
+
+const engine = {
+  moveReach: (_view: GameView, reach: { unit: number }) =>
+    reach.unit === 1 ? { ok: { cells: "#" } } : { failure: "No such reach." },
+} as unknown as Engine;
+
+function setup() {
+  return createRoot((dispose) => {
+    const [view, setView] = createSignal(full);
+    const board = createBoard({ view, engine: () => engine, name: (unit) => `${unit.id}` });
+    return { board, setView, dispose };
+  });
+}
+
+test("a selection of a Unit that left the board reads as none", () => {
+  const { board, setView, dispose } = setup();
+  board.select(2);
+  board.setSightTarget(2);
+  flush();
+  expect(board.selected()).toBe(2);
+  setView({ ...full, units: [units[0] ?? unitAt(1, [])] });
+  flush();
+  expect(board.selected()).toBeNull();
+  expect(board.sightTarget()).toBeNull();
+  dispose();
+});
+
+test("the shading follows the reach, and a refusal is the board's failure", () => {
+  const { board, dispose } = setup();
+  expect(board.shading().kind).toBe("waiting");
+  board.setReach({ unit: 1, leader: 0, distance: null });
+  flush();
+  expect(board.shading()).toMatchObject({ kind: "ok", value: { cells: "#" } });
+  expect(board.failure()).toBeNull();
+  board.setReach({ unit: 2, leader: 0, distance: null });
+  flush();
+  expect(board.failure()).toBe("No such reach.");
+  dispose();
+});
