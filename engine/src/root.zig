@@ -21,6 +21,7 @@ pub const sequence = @import("attack/sequence.zig");
 pub const ranged_attack = @import("actions/ranged_attack.zig");
 pub const casualties = @import("attack/casualties.zig");
 pub const scoring = @import("flow/scoring.zig");
+pub const marker_control = @import("rules/marker_control.zig");
 pub const view_redaction = @import("view_redaction.zig");
 pub const view_hash = @import("view_hash.zig");
 pub const loadout = @import("rules/loadout.zig");
@@ -132,6 +133,7 @@ test {
     _ = @import("rejection.zig");
     _ = @import("rules/characteristics.zig");
     _ = @import("rules/loadout.zig");
+    _ = @import("rules/marker_control.zig");
     _ = @import("rules/penalty.zig");
     _ = @import("rules/supply.zig");
     _ = @import("rules_version.zig");
