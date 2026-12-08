@@ -7,11 +7,11 @@
 const std = @import("std");
 const data = @import("data");
 const abilities = @import("../../abilities.zig");
+const aim = @import("../aim.zig");
 const characteristics = @import("../../rules/characteristics.zig");
 const command = @import("../../command.zig");
 const geometry = @import("../../geometry.zig");
 const ids = @import("../../ids.zig");
-const activation = @import("../../flow/activation.zig");
 const reserves = @import("../reserves.zig");
 const targeting = @import("../../attack/targeting.zig");
 const tokens = @import("../tokens.zig");
@@ -48,7 +48,7 @@ pub const bloated_bile_ducts: Ability = .{ .kind = .passive };
 pub const bombard_written: Ability = .{
     .kind = .active,
     .open_aim = true,
-    .gate = oneTokenGate,
+    .gate = aim.oneToken,
     .check = bombardCheck,
     .resolve = bombardResolve,
     .triggers = &.{.attack_resolved},
@@ -80,7 +80,7 @@ pub const dark_swarm: Ability = .{
 pub const deep_tunnel_written: Ability = .{
     .kind = .active,
     .open_aim = true,
-    .gate = oneTokenGate,
+    .gate = aim.oneToken,
     .check = deepTunnelCheck,
     .resolve = deepTunnelResolve,
     .triggers = &.{.round_ending},
@@ -92,7 +92,7 @@ pub const deep_tunnel = Ability.sizedBy(&.{.ravager_burrow}, deep_tunnel_written
 pub const gestate_dark_swarm_written: Ability = .{
     .kind = .active,
     .open_aim = true,
-    .gate = oneTokenGate,
+    .gate = aim.oneToken,
     .check = gestateCheck,
     .resolve = gestateResolve,
 };
@@ -101,7 +101,7 @@ pub const leaping_strike: Ability = .{
     .kind = .active,
     .open_aim = true,
     .takes_path = true,
-    .gate = unengagedGate,
+    .gate = aim.unengaged,
     .check = leapingStrikeCheck,
     .resolve = leapingStrikeResolve,
 };
@@ -114,7 +114,7 @@ pub const lunge: Ability = .{
 pub const oversight_mode_written: Ability = .{
     .kind = .active,
     .open_aim = true,
-    .gate = oneTokenGate,
+    .gate = aim.oneToken,
     .check = oversightCheck,
     .resolve = oversightResolve,
     .aura = true,
@@ -125,7 +125,7 @@ pub const oversight_mode = Ability.sizedBy(&.{.faction_indicator}, oversight_mod
 pub const plague = Ability.todo(.active);
 pub const poisonous_essence: Ability = .{
     .kind = .active,
-    .check = noTargetCheck,
+    .check = aim.noTarget,
     .resolve = poisonResolve,
     .triggers = &.{.phase_ending},
     .eligible = poisonDue,
@@ -148,14 +148,6 @@ pub const zergling_reconstitution: Ability = .{
     .resolve = reconstitutionResolve,
 };
 
-fn unengagedGate(reader: *const Reader, use: abilities.Use) ?Rejection {
-    return if (reader.engaged(use.acting_unit.?)) .unit_engaged else null;
-}
-
-fn noTargetCheck(_: *const Reader, use: abilities.Use) ?Rejection {
-    return if (use.targets.len == 0) null else .target_illegal;
-}
-
 // Tokens.
 
 /// The one point the use names, as a token of `kind` there.
@@ -164,10 +156,6 @@ fn namedSpot(use: abilities.Use, index: usize, radius: i32) ?geometry.Circle {
         .point => |point| .{ .centre = point, .radius = radius },
         else => null,
     };
-}
-
-fn oneTokenGate(reader: *const Reader, _: abilities.Use) ?Rejection {
-    return tokens.refusal(reader.view, 1);
 }
 
 /// Why one token of `kind` cannot be set at the point named, or null.
@@ -179,7 +167,7 @@ fn oneTokenRefusal(
 ) ?Rejection {
     const radius = tokens.radius(kind) orelse return .ability_not_implemented;
     if (use.targets.len != 1) return .target_illegal;
-    if (tokens.refusal(reader.view, 1)) |why| return why;
+    if (aim.oneToken(reader, use)) |why| return why;
     const circle = namedSpot(use, 0, radius) orelse return .target_illegal;
     return tokens.placeable(reader, circle, rule);
 }
@@ -434,9 +422,9 @@ fn oversightAnswer(reader: *const Reader, holder: abilities.Holder, question: *Q
 // Moves.
 
 fn leapingStrikeCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (use.targets.len != 0) return .target_illegal;
+    if (aim.noTarget(reader, use)) |why| return why;
     if (use.path == null) return .end_illegal;
-    return unengagedGate(reader, use);
+    return aim.unengaged(reader, use);
 }
 
 fn leapingStrikeResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
@@ -477,13 +465,13 @@ fn lungeResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
 }
 
 fn tunnelNetworkCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (use.targets.len != 0) return .target_illegal;
+    if (aim.noTarget(reader, use)) |why| return why;
     const unit = use.acting_unit.?;
     if (!reader.hasTag(unit, .ground)) return .target_illegal;
     // R-111
     if (reserves.isBiologicalStructure(reader, unit)) return .target_illegal;
-    if (activation.actionTaken(reader.view, unit)) return .not_eligible_now;
-    return if (reader.engaged(unit)) .unit_engaged else null;
+    if (aim.beforeAction(reader, use)) |why| return why;
+    return aim.unengaged(reader, use);
 }
 
 fn tunnelNetworkResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
@@ -525,7 +513,7 @@ fn missingModels(reader: *const Reader, unit: ids.UnitId) bool {
 }
 
 fn spawnLarvaCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (use.targets.len != 0) return .target_illegal;
+    if (aim.noTarget(reader, use)) |why| return why;
     const unit = use.acting_unit.?;
     if (reader.isUnique(unit) or !reader.hasTag(unit, .biological)) return .target_illegal;
     if (characteristics.size(reader, unit) != 1) return .target_illegal;
@@ -537,7 +525,7 @@ fn spawnLarvaResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
 }
 
 fn reconstitutionCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (use.targets.len != 0) return .target_illegal;
+    if (aim.noTarget(reader, use)) |why| return why;
     return if (missingModels(reader, use.acting_unit.?)) null else .not_eligible_now;
 }
 

@@ -3,6 +3,7 @@
 const std = @import("std");
 const data = @import("data");
 const abilities = @import("../../abilities.zig");
+const aim = @import("../aim.zig");
 const command = @import("../../command.zig");
 const content = @import("../../content.zig");
 const geometry = @import("../../geometry.zig");
@@ -59,7 +60,7 @@ pub const excrete_creep_written: Ability = .{
 pub const excrete_creep = Ability.sizedBy(&.{.creep_tumor}, excrete_creep_written);
 pub const glial_reconstitution: Ability = .{
     .kind = .active,
-    .check = glialCheck,
+    .check = aim.noTarget,
     .resolve = glialResolve,
 };
 /// `tokens.underCardRules` gives the tumors both.
@@ -211,7 +212,7 @@ fn spotRefusal(
     rule: tokens.Rule,
 ) ?Rejection {
     if (use.targets.len != 1 or use.targets[0] != .point) return .target_illegal;
-    if (tokens.refusal(reader.view, 1)) |refused| return refused;
+    if (aim.oneToken(reader, use)) |why| return why;
     const circle: geometry.Circle = .{ .centre = use.targets[0].point, .radius = radius };
     return tokens.placeable(reader, circle, rule);
 }
@@ -228,12 +229,9 @@ fn setTumor(ctx: *Ctx, use: abilities.Use, radius: i32, maker: ?ids.UnitId) Exec
 
 /// "Another Friendly Unit Within 6" (Line of Sight is not required)."
 fn domineeringCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (use.targets.len != 1 or use.targets[0] != .unit) return .target_illegal;
-    const friend = use.targets[0].unit;
-    if (friend == use.acting_unit.? or reader.owner(friend) != use.player) {
-        return .target_illegal;
-    }
-    return reader.targetRefusal(use.owner, friend, domineering_distance, .{
+    return aim.oneUnitRefusal(reader, use, .{
+        .side = .other_friend,
+        .range = domineering_distance,
         .line_of_sight = false,
     });
 }
@@ -253,10 +251,6 @@ fn domineeringAnswer(_: *const Reader, holder: abilities.Holder, question: *Ques
     question.objective_supply.addOnce(.domineering_presence, 1);
 }
 
-fn glialCheck(_: *const Reader, use: abilities.Use) ?Rejection {
-    return if (use.targets.len == 0) null else .target_illegal;
-}
-
 fn glialResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
     const unit = use.acting_unit.?;
     const inches: u8 = if (ctx.reader.onCreep(unit)) 2 else 1;
@@ -267,7 +261,7 @@ fn glialResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
 }
 
 fn wildMutationCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (use.targets.len != 0) return .target_illegal;
+    if (aim.noTarget(reader, use)) |why| return why;
     return if (reader.onCreep(use.acting_unit.?)) null else .target_illegal;
 }
 

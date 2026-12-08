@@ -2,6 +2,7 @@
 
 const std = @import("std");
 const abilities = @import("../../abilities.zig");
+const aim = @import("../aim.zig");
 const ids = @import("../../ids.zig");
 const sequence = @import("../../attack/sequence.zig");
 const Ability = abilities.Ability;
@@ -190,7 +191,7 @@ fn coversFriend(
 }
 
 fn psiLightningCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (use.targets.len != 0) return .target_illegal;
+    if (aim.noTarget(reader, use)) |why| return why;
     for (reader.view.units) |unit| {
         if (nearForceWall(reader, use.player, unit.id)) return null;
     }

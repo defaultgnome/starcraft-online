@@ -5,6 +5,7 @@
 //! forward for the hook.
 
 const abilities = @import("../../abilities.zig");
+const aim = @import("../aim.zig");
 const activation = @import("../../flow/activation.zig");
 const activation_order = @import("../activation_order.zig");
 const geometry = @import("../../geometry.zig");
@@ -45,7 +46,7 @@ pub const executors_will_written: Ability = .{
 pub const executors_will = Ability.sizedBy(&.{.faction_indicator}, executors_will_written);
 pub const khassar_de_templari: Ability = .{
     .kind = .active,
-    .gate = beforeActionGate,
+    .gate = aim.beforeAction,
     .check = khassarCheck,
     .resolve = khassarResolve,
 };
@@ -55,11 +56,9 @@ pub const pylon_warp_in = Ability.todo(.active);
 
 /// R-115: "one other Friendly Unit eligible to Activate in the current Phase", named now.
 fn boundCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (use.targets.len != 1 or use.targets[0] != .unit) return .target_illegal;
-    const target = use.targets[0].unit;
-    if (target == use.acting_unit.? or reader.owner(target) != use.player) {
-        return .target_illegal;
-    }
+    const rule: aim.UnitRule = .{ .side = .other_friend, .measured = false };
+    if (aim.oneUnitRefusal(reader, use, rule)) |why| return why;
+    const target = aim.namedUnit(use);
     return if (activation.unitMayActivate(reader.view, target)) null else .target_illegal;
 }
 
@@ -178,22 +177,18 @@ fn markRemains(reader: *const Reader, player: ids.PlayerId, unit: ids.UnitId) bo
     return false;
 }
 
-/// "Instead of performing an action" (R-101): only while the Action is still to take.
-fn beforeActionGate(reader: *const Reader, use: abilities.Use) ?Rejection {
-    return if (activation.actionTaken(reader.view, use.acting_unit.?)) .not_eligible_now else null;
-}
-
 /// "One other Friendly Biological Unit that has already been Activated this Phase", which has
 /// an action of the Phase to take (R-116).
 fn khassarCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (beforeActionGate(reader, use)) |why| return why;
-    if (use.targets.len != 1 or use.targets[0] != .unit) return .target_illegal;
-    const target = use.targets[0].unit;
-    if (target == use.acting_unit.? or reader.owner(target) != use.player) {
-        return .target_illegal;
-    }
+    if (aim.beforeAction(reader, use)) |why| return why;
+    const rule: aim.UnitRule = .{
+        .side = .other_friend,
+        .tag = .biological,
+        .measured = false,
+    };
+    if (aim.oneUnitRefusal(reader, use, rule)) |why| return why;
+    const target = aim.namedUnit(use);
     if (!reader.onBattlefield(target)) return .target_illegal;
-    if (!reader.hasTag(target, .biological)) return .target_illegal;
     if (!reader.activatedThisPhase(target)) return .target_illegal;
     return if (mayBorrow(reader.view, use.acting_unit.?, target)) null else .not_eligible_now;
 }

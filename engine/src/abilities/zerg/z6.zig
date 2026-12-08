@@ -4,9 +4,9 @@
 //! Ventral Sacs is refused while the data gives a Faction Indicator no size (D13), and is not
 //! listed as usable until then.
 
-const std = @import("std");
 const data = @import("data");
 const abilities = @import("../../abilities.zig");
+const aim = @import("../aim.zig");
 const arrival_file = @import("../arrival.zig");
 const command = @import("../../command.zig");
 const geometry = @import("../../geometry.zig");
@@ -41,7 +41,7 @@ pub const timing_push: Ability = .{
 pub const ventral_sacs_written: Ability = .{
     .kind = .active,
     .open_aim = true,
-    .gate = sacsGate,
+    .gate = aim.oneToken,
     .check = sacsCheck,
     .resolve = sacsResolve,
     .triggers = &.{.round_ending},
@@ -101,14 +101,10 @@ fn onlyByDeploying(_: *const Reader, _: abilities.Use) ?Rejection {
 
 fn resolveNothing(_: *Ctx, _: abilities.Use) Exec.Error!void {}
 
-fn sacsGate(reader: *const Reader, _: abilities.Use) ?Rejection {
-    return tokens.refusal(reader.view, 1);
-}
-
 fn sacsCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     const radius = tokens.radius(.faction_indicator) orelse return .ability_not_implemented;
     if (use.targets.len != 1 or use.targets[0] != .point) return .target_illegal;
-    if (sacsGate(reader, use)) |why| return why;
+    if (aim.oneToken(reader, use)) |why| return why;
     const circle: geometry.Circle = .{ .centre = use.targets[0].point, .radius = radius };
     if (tokens.placeable(reader, circle, .{})) |why| return why;
     return if (enemyWithin(reader, use.player, circle, sacs_enemy_distance)) .end_illegal else null;

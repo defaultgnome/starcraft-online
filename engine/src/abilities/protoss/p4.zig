@@ -4,8 +4,8 @@
 const std = @import("std");
 const assert = std.debug.assert;
 const abilities = @import("../../abilities.zig");
+const aim = @import("../aim.zig");
 const command = @import("../../command.zig");
-const activation = @import("../../flow/activation.zig");
 const geometry = @import("../../geometry.zig");
 const ids = @import("../../ids.zig");
 const reserves = @import("../reserves.zig");
@@ -46,7 +46,7 @@ pub const blink: Ability = .{
 pub const force_field_written: Ability = .{
     .kind = .active,
     .open_aim = true,
-    .gate = oneTokenGate,
+    .gate = aim.oneToken,
     .check = forceFieldCheck,
     .resolve = forceFieldResolve,
 };
@@ -61,7 +61,7 @@ pub const force_wall_written: Ability = .{
 pub const force_wall = Ability.sizedBy(&.{.force_wall}, force_wall_written);
 pub const guardian_shield: Ability = .{
     .kind = .active,
-    .check = noTargetCheck,
+    .check = aim.noTarget,
     .resolve = guardianShieldResolve,
     .aura = true,
     .answer = guardianShieldAnswer,
@@ -69,7 +69,7 @@ pub const guardian_shield: Ability = .{
 pub const mass_recall_written: Ability = .{
     .kind = .active,
     .open_aim = true,
-    .gate = oneTokenGate,
+    .gate = aim.oneToken,
     .check = indicatorCheck,
     .resolve = massRecallResolve,
 };
@@ -98,7 +98,7 @@ pub const psionic_storm = Ability.todo(.active);
 pub const psionic_transfer_written: Ability = .{
     .kind = .active,
     .open_aim = true,
-    .gate = oneTokenGate,
+    .gate = aim.oneToken,
     .check = psionicTransferCheck,
     .resolve = psionicTransferResolve,
     .triggers = &.{.round_ending},
@@ -117,7 +117,7 @@ pub const strategic_recall: Ability = .{
 pub const surveillance_written: Ability = .{
     .kind = .active,
     .open_aim = true,
-    .gate = oneTokenGate,
+    .gate = aim.oneToken,
     .check = indicatorCheck,
     .resolve = indicatorResolve,
     .aura = true,
@@ -136,14 +136,14 @@ pub const void_blink: Ability = .{
     .kind = .active,
     .open_aim = true,
     .takes_path = true,
-    .gate = unengagedGate,
+    .gate = aim.unengaged,
     .check = voidBlinkCheck,
     .resolve = voidBlinkResolve,
 };
 pub const void_prison_written: Ability = .{
     .kind = .active,
     .open_aim = true,
-    .gate = oneTokenGate,
+    .gate = aim.oneToken,
     .check = voidPrisonCheck,
     .resolve = indicatorResolve,
     .aura = true,
@@ -151,27 +151,15 @@ pub const void_prison_written: Ability = .{
 };
 pub const void_prison = Ability.sizedBy(&.{.faction_indicator}, void_prison_written);
 
-fn noTargetCheck(_: *const Reader, use: abilities.Use) ?Rejection {
-    return if (use.targets.len == 0) null else .target_illegal;
-}
-
 /// Where the Leading Model goes is judged by the PLACE itself.
 fn pathCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (noTargetCheck(reader, use)) |why| return why;
+    if (aim.noTarget(reader, use)) |why| return why;
     return if (use.path == null) .end_illegal else null;
 }
 
-fn unengagedGate(reader: *const Reader, use: abilities.Use) ?Rejection {
-    return if (reader.engaged(use.acting_unit.?)) .unit_engaged else null;
-}
-
 fn voidBlinkCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (unengagedGate(reader, use)) |why| return why;
+    if (aim.unengaged(reader, use)) |why| return why;
     return pathCheck(reader, use);
-}
-
-fn oneTokenGate(reader: *const Reader, _: abilities.Use) ?Rejection {
-    return tokens.refusal(reader.view, 1);
 }
 
 /// One pair at a time: Cleanup removes a Round's walls before Force Wall can be used again.
@@ -394,13 +382,13 @@ fn massRecallResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
 }
 
 fn strategicRecallCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (noTargetCheck(reader, use)) |why| return why;
+    if (aim.noTarget(reader, use)) |why| return why;
     const unit = use.acting_unit.?;
     if (!reader.hasTag(unit, .ground)) return .target_illegal;
     // R-111: returning it is the ability's only effect.
     if (reserves.isBiologicalStructure(reader, unit)) return .target_illegal;
-    if (reader.engaged(unit)) return .unit_engaged;
-    return if (activation.actionTaken(reader.view, unit)) .not_eligible_now else null;
+    if (aim.unengaged(reader, use)) |why| return why;
+    return aim.beforeAction(reader, use);
 }
 
 fn strategicRecallResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {

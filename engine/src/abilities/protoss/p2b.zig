@@ -1,6 +1,7 @@
 //! Protoss abilities, batch P2B, one declaration per `AbilityId`.
 const data = @import("data");
 const abilities = @import("../../abilities.zig");
+const aim = @import("../aim.zig");
 const characteristics = @import("../../rules/characteristics.zig");
 const Ability = abilities.Ability;
 const Ctx = @import("../ctx.zig").Ctx;
@@ -43,7 +44,7 @@ pub const quick_strikes: Ability = .{
 };
 pub const resonating_glaives: Ability = .{
     .kind = .active,
-    .check = noTargetCheck,
+    .check = aim.noTarget,
     .resolve = resonatingGlaivesResolve,
 };
 pub const titan_killers: Ability = .{ .kind = .passive, .answer = titanKillersAnswer };
@@ -52,10 +53,6 @@ pub const weapons_of_the_firstborn: Ability = .{
     .check = groundRangedCheck,
     .resolve = firstbornResolve,
 };
-
-fn noTargetCheck(_: *const Reader, use: abilities.Use) ?Rejection {
-    return if (use.targets.len == 0) null else .target_illegal;
-}
 
 // A grant is refused where the Unit carries no weapon it could change.
 
@@ -75,7 +72,7 @@ fn groundRangedCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
 
 /// No targets, and a weapon of `phase`; null is either.
 fn weaponCheck(reader: *const Reader, use: abilities.Use, phase: ?WeaponPhase) ?Rejection {
-    if (use.targets.len != 0) return .target_illegal;
+    if (aim.noTarget(reader, use)) |why| return why;
     const carried = targeting.loadoutOf(reader, use.acting_unit.?);
     for (carried.slots()) |slot| {
         if (phase == null or slot.weapon.phase == phase.?) return null;

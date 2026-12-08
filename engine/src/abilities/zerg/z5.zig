@@ -1,7 +1,7 @@
 //! Zerg abilities, batch Z5, one declaration per `AbilityId`.
 
-const std = @import("std");
 const abilities = @import("../../abilities.zig");
+const aim = @import("../aim.zig");
 const characteristics = @import("../../rules/characteristics.zig");
 const ids = @import("../../ids.zig");
 const impact = @import("../impact.zig");
@@ -47,7 +47,7 @@ pub const extended_claws: Ability = .{
 };
 pub const leap: Ability = .{
     .kind = .active,
-    .check = noTargetCheck,
+    .check = aim.noTarget,
     .resolve = markResolve,
     .answer = leapAnswer,
 };
@@ -60,7 +60,7 @@ pub const malevolent_matriarch: Ability = .{
 };
 pub const metabolic_boost: Ability = .{
     .kind = .active,
-    .check = noTargetCheck,
+    .check = aim.noTarget,
     .resolve = markResolve,
     .answer = metabolicBoostAnswer,
 };
@@ -74,13 +74,9 @@ pub const pneumatized_carapace: Ability = .{
 pub const raptor_strain: Ability = .{ .kind = .passive, .answer = raptorStrainAnswer };
 pub const tunneling_claws: Ability = .{ .kind = .passive, .answer = tunnelingClawsAnswer };
 
-fn noTargetCheck(_: *const Reader, use: abilities.Use) ?Rejection {
-    return if (use.targets.len == 0) null else .target_illegal;
-}
-
 /// Only a Unit with IMPACT has Hit Rolls for the modifier to change.
 fn impactCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (use.targets.len != 0) return .target_illegal;
+    if (aim.noTarget(reader, use)) |why| return why;
     if (impact.printed(reader.profile(use.acting_unit.?)) == null) return .target_illegal;
     return null;
 }
@@ -171,7 +167,7 @@ fn pneumatizedResolve(ctx: *Ctx, _: abilities.Use) Exec.Error!void {
 
 /// R-121: not the effect this Zagara chose in the previous Round.
 fn broodmotherCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (use.targets.len != 0) return .target_illegal;
+    if (aim.noTarget(reader, use)) |why| return why;
     const held = reader.findEffect(use.acting_unit.?, .broodmother) orelse return null;
     const chosen = held.kind.ability_defined;
     if (chosen[chosen_round] + 1 != reader.view.round) return null;

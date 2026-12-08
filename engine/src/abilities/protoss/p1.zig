@@ -1,7 +1,7 @@
 //! Protoss abilities, batch P1, one declaration per `AbilityId`.
-const std = @import("std");
 const activation = @import("../../flow/activation.zig");
 const abilities = @import("../../abilities.zig");
+const aim = @import("../aim.zig");
 const content = @import("../../content.zig");
 const geometry = @import("../../geometry.zig");
 const ids = @import("../../ids.zig");
@@ -60,7 +60,7 @@ pub const shadow_strike: Ability = .{
 pub const we_stand_as_one: Ability = .{ .kind = .passive, .answer = weStandAsOneAnswer };
 pub const zealous_charge: Ability = .{
     .kind = .active,
-    .check = zealousChargeCheck,
+    .check = aim.noTarget,
     .resolve = zealousChargeResolve,
 };
 pub const zealous_round: Ability = .{
@@ -89,10 +89,7 @@ fn daeuhlResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
 }
 
 fn farsightCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (use.targets.len != 1 or use.targets[0] != .unit) return .target_illegal;
-    const friend = use.targets[0].unit;
-    if (reader.owner(friend) != use.player) return .target_illegal;
-    return reader.targetRefusal(use.owner, friend, farsight_distance, .{});
+    return aim.oneUnitRefusal(reader, use, .{ .side = .friend, .range = farsight_distance });
 }
 
 fn farsightResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
@@ -110,8 +107,8 @@ fn farsightAnswer(_: *const Reader, holder: abilities.Holder, question: *Questio
 }
 
 /// The Move itself is judged as it is made: a refused one refuses the command.
-fn legEnhancementsCheck(_: *const Reader, use: abilities.Use) ?Rejection {
-    if (use.targets.len != 0) return .target_illegal;
+fn legEnhancementsCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
+    if (aim.noTarget(reader, use)) |why| return why;
     return if (use.path == null) .end_illegal else null;
 }
 
@@ -174,10 +171,7 @@ fn weStandAsOneAnswer(reader: *const Reader, holder: abilities.Holder, question:
 
 /// The text names no range; rules 10.1 still ask for Line of Sight.
 fn sentencedToDeathCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (use.targets.len != 1 or use.targets[0] != .unit) return .target_illegal;
-    const enemy = use.targets[0].unit;
-    if (reader.owner(enemy) == use.player) return .target_illegal;
-    return reader.targetRefusal(use.owner, enemy, null, .{});
+    return aim.oneUnitRefusal(reader, use, .{ .side = .enemy });
 }
 
 /// Carried by Zeratul, since a weapon asks only its attacker's Effects.
@@ -208,7 +202,7 @@ fn sentencedToDeathAnswer(
 }
 
 fn shadowStrikeCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (use.targets.len != 0) return .target_illegal;
+    if (aim.noTarget(reader, use)) |why| return why;
     if (!reader.engaged(use.acting_unit.?)) return .unit_not_engaged;
     return null;
 }
@@ -220,10 +214,6 @@ fn shadowStrikeResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
         if (!geometry.engagement.unitsEngaged(board, use.acting_unit.?, other.id)) continue;
         try ctx.hits(.{ .unit = other.id, .count = 4, .damage = 1 });
     }
-}
-
-fn zealousChargeCheck(_: *const Reader, use: abilities.Use) ?Rejection {
-    return if (use.targets.len == 0) null else .target_illegal;
 }
 
 fn zealousChargeResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {

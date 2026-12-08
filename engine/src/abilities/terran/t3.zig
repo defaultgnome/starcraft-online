@@ -3,7 +3,7 @@
 const std = @import("std");
 const data = @import("data");
 const abilities = @import("../../abilities.zig");
-const activation = @import("../../flow/activation.zig");
+const aim = @import("../aim.zig");
 const cards = @import("../cards.zig");
 const geometry = @import("../../geometry.zig");
 const ids = @import("../../ids.zig");
@@ -36,7 +36,7 @@ const OrdersOption = enum(u8) { critical_hit, no_penalty, clear_marker };
 /// The Nova weapon Operational Efficiency names.
 pub const additional_supply_depots: Ability = .{
     .kind = .active,
-    .check = noTargetCheck,
+    .check = aim.noTarget,
     .resolve = rememberOnSelf,
     .answer = depotsAnswer,
 };
@@ -72,13 +72,13 @@ pub const phase_reactor_suit: Ability = .{
     .kind = .active,
     .open_aim = true,
     .takes_path = true,
-    .gate = unengagedGate,
+    .gate = aim.unengaged,
     .check = phaseReactorCheck,
     .resolve = phaseReactorResolve,
 };
 pub const ready_for_pickup: Ability = .{
     .kind = .active,
-    .gate = actionGate,
+    .gate = aim.beforeAction,
     .check = pickupCheck,
     .resolve = pickupResolve,
     .takes_path = true,
@@ -104,13 +104,13 @@ pub const seeker_missile: Ability = .{
 };
 pub const spec_ops_armour: Ability = .{
     .kind = .active,
-    .check = noTargetCheck,
+    .check = aim.noTarget,
     .resolve = spectreResolve,
 };
 pub const strap_in: Ability = .{ .kind = .active, .check = strapCheck, .resolve = strapResolve };
 pub const tactical_retreat: Ability = .{
     .kind = .active,
-    .check = noTargetCheck,
+    .check = aim.noTarget,
     .resolve = rememberOnSelf,
     .answer = retreatAnswer,
 };
@@ -119,10 +119,6 @@ pub const tactical_stealth_suit: Ability = .{
     .triggers = &.{.action_resolved},
     .on = stealthOn,
 };
-
-fn noTargetCheck(_: *const Reader, use: abilities.Use) ?Rejection {
-    return if (use.targets.len == 0) null else .target_illegal;
-}
 
 fn never(_: *const Reader, _: abilities.Occasion) bool {
     return false;
@@ -266,11 +262,13 @@ fn ordersCost(_: *const Reader, use: abilities.Use) u8 {
 }
 
 fn ordersCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (use.targets.len != 1 or use.targets[0] != .unit) return .target_illegal;
-    const friend = use.targets[0].unit;
-    if (friend == use.acting_unit.?) return .target_illegal;
-    if (reader.owner(friend) != use.player) return .target_illegal;
-    if (!reader.hasTag(friend, .biological)) return .target_illegal;
+    const rule: aim.UnitRule = .{
+        .side = .other_friend,
+        .tag = .biological,
+        .measured = false,
+    };
+    if (aim.oneUnitRefusal(reader, use, rule)) |why| return why;
+    const friend = aim.namedUnit(use);
     const option: OrdersOption = @fromBackingInt(use.option);
     const marked = reader.unit(friend).activated_in != null;
     if (option == .clear_marker and !marked) return .target_illegal;
@@ -298,12 +296,9 @@ fn ordersResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
 }
 
 fn phaseReactorCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (use.targets.len != 0 or use.path == null) return .target_illegal;
-    return unengagedGate(reader, use);
-}
-
-fn unengagedGate(reader: *const Reader, use: abilities.Use) ?Rejection {
-    return if (reader.engaged(use.acting_unit.?)) .unit_engaged else null;
+    if (aim.noTarget(reader, use)) |why| return why;
+    if (use.path == null) return .target_illegal;
+    return aim.unengaged(reader, use);
 }
 
 fn phaseReactorResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
@@ -312,15 +307,10 @@ fn phaseReactorResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
 }
 
 fn pickupCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (actionGate(reader, use)) |why| return why;
-    if (use.targets.len != 0 or use.path == null) return .target_illegal;
+    if (aim.beforeAction(reader, use)) |why| return why;
+    if (aim.noTarget(reader, use)) |why| return why;
+    if (use.path == null) return .target_illegal;
     return null;
-}
-
-/// "Instead of performing an action" (R-101).
-fn actionGate(reader: *const Reader, use: abilities.Use) ?Rejection {
-    const taken = activation.actionTaken(reader.view, use.acting_unit.?);
-    return if (taken) .not_eligible_now else null;
 }
 
 /// R-101
@@ -337,7 +327,7 @@ fn pickupResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
 fn scannerCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     if (use.targets.len != 1 or use.targets[0] != .point) return .target_illegal;
     const radius = tokens.radius(.faction_indicator) orelse return .ability_not_implemented;
-    if (tokens.refusal(reader.view, 1)) |why| return why;
+    if (aim.oneToken(reader, use)) |why| return why;
     return tokens.placeable(reader, .{ .centre = use.targets[0].point, .radius = radius }, .{});
 }
 
@@ -363,10 +353,7 @@ fn scannerAnswer(reader: *const Reader, holder: abilities.Holder, question: *Que
 }
 
 fn seekerCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (use.targets.len != 1 or use.targets[0] != .unit) return .target_illegal;
-    const enemy = use.targets[0].unit;
-    if (reader.owner(enemy) == use.player) return .target_illegal;
-    return reader.targetRefusal(use.owner, enemy, missile_distance, .{});
+    return aim.oneUnitRefusal(reader, use, .{ .side = .enemy, .range = missile_distance });
 }
 
 fn seekerResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
@@ -409,9 +396,10 @@ fn spectreResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
 
 fn strapCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     const unit = use.acting_unit.?;
-    if (activation.actionTaken(reader.view, unit)) return .not_eligible_now;
-    if (use.targets.len != 0 or reader.hasTag(unit, .flying)) return .target_illegal;
-    return if (reader.engaged(unit)) .unit_engaged else null;
+    if (aim.beforeAction(reader, use)) |why| return why;
+    if (aim.noTarget(reader, use)) |why| return why;
+    if (reader.hasTag(unit, .flying)) return .target_illegal;
+    return aim.unengaged(reader, use);
 }
 
 /// R-101

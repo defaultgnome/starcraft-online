@@ -2,6 +2,7 @@
 
 const std = @import("std");
 const abilities = @import("../../abilities.zig");
+const aim = @import("../aim.zig");
 const activation = @import("../../flow/activation.zig");
 const arrival_file = @import("../arrival.zig");
 const command = @import("../../command.zig");
@@ -34,7 +35,7 @@ const photon_damage = 1;
 
 pub const charge: Ability = .{
     .kind = .active,
-    .gate = beforeActionGate,
+    .gate = aim.beforeAction,
     .check = chargeCheck,
     .resolve = chargeResolve,
     .answer = chargeAnswer,
@@ -64,7 +65,7 @@ pub const warp_conduit_written: Ability = .{
     .kind = .active,
     // A point cannot be tried out by the listing; with no indicator size, it is not listed.
     .open_aim = true,
-    .gate = oneTokenGate,
+    .gate = aim.oneToken,
     .check = warpConduitCheck,
     .resolve = warpConduitResolve,
     .triggers = &.{.round_ending},
@@ -85,14 +86,8 @@ pub const warp_in: Ability = .{
     .arrive = warpInArrive,
 };
 
-/// Only a Charge to come can roll the dice: once the Action is taken, nothing is left to use it
-/// on, and listing it would keep the Unit Turn open.
-fn beforeActionGate(reader: *const Reader, use: abilities.Use) ?Rejection {
-    return if (activation.actionTaken(reader.view, use.acting_unit.?)) .not_eligible_now else null;
-}
-
 fn chargeCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (beforeActionGate(reader, use)) |why| return why;
+    if (aim.beforeAction(reader, use)) |why| return why;
     return if (use.targets.len == 0) null else .target_illegal;
 }
 
@@ -145,7 +140,8 @@ fn secondTargetNear(reader: *const Reader, charged: Event.ChargeDeclared) bool {
 }
 
 /// R-134: one Enemy Unit on the battlefield that the Charge just made did not declare. Whether
-/// it can be charged is the Charge's own to say (`Ctx.declareCharge`).
+/// it can be charged is the Charge's own to say (`Ctx.declareCharge`). Not `aim.oneUnitRefusal`:
+/// it is an enemy of the charger, not of `use.player`'s Unit, and nothing is measured.
 fn lightningDashCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     if (use.targets.len != 1 or use.targets[0] != .unit) return .target_illegal;
     const target = use.targets[0].unit;
@@ -201,8 +197,8 @@ fn personalTransportGate(reader: *const Reader, use: abilities.Use) ?Rejection {
     const unit = use.acting_unit.?;
     if (!reader.hasTag(unit, .ground)) return .target_illegal;
     if (reserves.isBiologicalStructure(reader, unit)) return .target_illegal;
-    if (reader.engaged(unit)) return .unit_engaged;
-    return if (activation.actionTaken(reader.view, unit)) .not_eligible_now else null;
+    if (aim.unengaged(reader, use)) |why| return why;
+    return aim.beforeAction(reader, use);
 }
 
 fn personalTransportCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
@@ -216,15 +212,11 @@ fn personalTransportResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
     try ctx.returnToReserves(use.acting_unit.?);
 }
 
-fn oneTokenGate(reader: *const Reader, _: abilities.Use) ?Rejection {
-    return tokens.refusal(reader.view, 1);
-}
-
 /// "Anywhere on the battlefield more than 10" away from any Enemy model."
 fn warpConduitCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     if (use.targets.len != 1 or use.targets[0] != .point) return .target_illegal;
     const size = tokens.radius(.faction_indicator) orelse return .ability_not_implemented;
-    if (oneTokenGate(reader, use)) |why| return why;
+    if (aim.oneToken(reader, use)) |why| return why;
     const circle: geometry.Circle = .{ .centre = use.targets[0].point, .radius = size };
     if (tokens.placeable(reader, circle, .{})) |why| return why;
     if (enemyWithin(reader, use.player, circle, warp_conduit_enemy_distance)) return .end_illegal;
@@ -324,7 +316,7 @@ fn unitOwnedGate(_: *const Reader, use: abilities.Use) ?Rejection {
 /// Where the Leading Model goes is judged by the PLACE itself.
 fn warpInCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     if (unitOwnedGate(reader, use)) |why| return why;
-    if (use.targets.len != 0) return .target_illegal;
+    if (aim.noTarget(reader, use)) |why| return why;
     return if (use.path == null) .end_illegal else null;
 }
 

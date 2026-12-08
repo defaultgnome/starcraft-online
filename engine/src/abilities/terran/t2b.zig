@@ -6,6 +6,7 @@
 const std = @import("std");
 const data = @import("data");
 const abilities = @import("../../abilities.zig");
+const aim = @import("../aim.zig");
 const characteristics = @import("../../rules/characteristics.zig");
 const effect = @import("../../effect.zig");
 const first_weapon = @import("../../attack/first_weapon.zig");
@@ -36,7 +37,7 @@ const magrail_damage = 3;
 pub const aftershock_rounds: Ability = .{ .kind = .passive, .answer = aftershockAnswer };
 pub const commando_stimpack: Ability = .{
     .kind = .active,
-    .check = untargeted,
+    .check = aim.noTarget,
     .resolve = remember,
     .answer = stimpackAnswer,
 };
@@ -72,7 +73,7 @@ pub const pound_em_flat: Ability = .{
 };
 pub const stimpack: Ability = .{
     .kind = .active,
-    .check = untargeted,
+    .check = aim.noTarget,
     .resolve = stimpackResolve,
     .answer = stimpackAnswer,
 };
@@ -88,18 +89,14 @@ pub const vehicle_weapons: Ability = .{
     .resolve = vehicleWeaponsResolve,
 };
 
-fn untargeted(_: *const Reader, use: abilities.Use) ?Rejection {
-    return if (use.targets.len == 0) null else .target_illegal;
-}
-
 fn biological(reader: *const Reader, use: abilities.Use) ?Rejection {
     if (!reader.hasTag(use.acting_unit.?, .biological)) return .target_illegal;
-    return untargeted(reader, use);
+    return aim.noTarget(reader, use);
 }
 
 fn mechanical(reader: *const Reader, use: abilities.Use) ?Rejection {
     if (!reader.hasTag(use.acting_unit.?, .mechanical)) return .target_illegal;
-    return untargeted(reader, use);
+    return aim.noTarget(reader, use);
 }
 
 fn stationaryMechanical(reader: *const Reader, use: abilities.Use) ?Rejection {
@@ -109,28 +106,20 @@ fn stationaryMechanical(reader: *const Reader, use: abilities.Use) ?Rejection {
 
 /// One Enemy Unit Within 12".
 fn selectionCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    return enemyWithin(reader, use, selection_distance);
+    return aim.oneUnitRefusal(reader, use, .{ .side = .enemy, .range = selection_distance });
 }
 
 fn opticalFlareCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     const upgrades = reader.unit(use.acting_unit.?).upgrades;
     const launcher = std.mem.findScalar(data.UpgradeId, upgrades, .a_13_flash_grenade_launcher);
-    return enemyWithin(reader, use, if (launcher == null) selection_distance else a_13_distance);
-}
-
-fn enemyWithin(reader: *const Reader, use: abilities.Use, distance: i32) ?Rejection {
-    if (enemyNamed(reader, use)) |why| return why;
-    return reader.targetRefusal(use.owner, use.targets[0].unit, distance, .{});
+    return aim.oneUnitRefusal(reader, use, .{
+        .side = .enemy,
+        .range = if (launcher == null) selection_distance else a_13_distance,
+    });
 }
 
 fn markCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (enemyNamed(reader, use)) |why| return why;
-    return reader.targetRefusal(use.owner, use.targets[0].unit, null, .{});
-}
-
-fn enemyNamed(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (use.targets.len != 1 or use.targets[0] != .unit) return .target_illegal;
-    return if (reader.owner(use.targets[0].unit) == use.player) .target_illegal else null;
+    return aim.oneUnitRefusal(reader, use, .{ .side = .enemy });
 }
 
 /// Leaves an Effect on the acting Unit whose meaning is the ability's `answer`.

@@ -1,6 +1,7 @@
 //! Zerg abilities, batch Z2, one declaration per `AbilityId`.
 
 const abilities = @import("../../abilities.zig");
+const aim = @import("../aim.zig");
 const geometry = @import("../../geometry.zig");
 const ids = @import("../../ids.zig");
 const targeting = @import("../../attack/targeting.zig");
@@ -231,7 +232,7 @@ fn rangedCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
 
 /// No targets, and a weapon of `phase` for the grant to change.
 fn weaponCheck(reader: *const Reader, use: abilities.Use, phase: WeaponPhase) ?Rejection {
-    if (use.targets.len != 0) return .target_illegal;
+    if (aim.noTarget(reader, use)) |why| return why;
     const carried = targeting.loadoutOf(reader, use.acting_unit.?);
     for (carried.slots()) |slot| {
         if (slot.weapon.phase == phase) return null;
@@ -271,10 +272,10 @@ fn grant(ctx: *Ctx, use: abilities.Use, kind: Effect.Kind) Exec.Error!void {
 }
 
 fn mutatingCarapaceCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (use.targets.len != 1 or use.targets[0] != .unit) return .target_illegal;
-    const enemy = use.targets[0].unit;
-    if (reader.owner(enemy) == use.player) return .target_illegal;
-    return reader.targetRefusal(use.owner, enemy, mutating_carapace_distance, .{});
+    return aim.oneUnitRefusal(reader, use, .{
+        .side = .enemy,
+        .range = mutating_carapace_distance,
+    });
 }
 
 fn mutatingCarapaceResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {

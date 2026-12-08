@@ -2,6 +2,7 @@
 
 const std = @import("std");
 const abilities = @import("../../abilities.zig");
+const aim = @import("../aim.zig");
 const arrival_file = @import("../arrival.zig");
 const command = @import("../../command.zig");
 const geometry = @import("../../geometry.zig");
@@ -50,7 +51,7 @@ pub const ready_for_dust_off_written: Ability = .{
     .kind = .active,
     // As Scanner Sweep: a point cannot be tried out, and a token with no size cannot be set.
     .open_aim = true,
-    .gate = oneTokenGate,
+    .gate = aim.oneToken,
     .check = dustOffCheck,
     .resolve = dustOffResolve,
     .triggers = &.{.round_ending},
@@ -128,15 +129,11 @@ fn reinforcementsArrive(_: *const Reader, arrival: Arrival) Permit {
     } };
 }
 
-fn oneTokenGate(reader: *const Reader, _: abilities.Use) ?Rejection {
-    return tokens.refusal(reader.view, 1);
-}
-
 /// "Anywhere on the battlefield more than 10\" away from any Enemy model".
 fn dustOffCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     if (use.targets.len != 1 or use.targets[0] != .point) return .target_illegal;
     const size = tokens.radius(.faction_indicator) orelse return .ability_not_implemented;
-    if (oneTokenGate(reader, use)) |why| return why;
+    if (aim.oneToken(reader, use)) |why| return why;
     const circle: geometry.Circle = .{ .centre = use.targets[0].point, .radius = size };
     if (tokens.placeable(reader, circle, .{})) |why| return why;
     return if (enemyWithin(reader, use.player, circle, dust_off_distance)) .end_illegal else null;

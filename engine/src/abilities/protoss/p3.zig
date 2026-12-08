@@ -2,6 +2,7 @@
 
 const assert = @import("std").debug.assert;
 const abilities = @import("../../abilities.zig");
+const aim = @import("../aim.zig");
 const cards = @import("../cards.zig");
 const geometry = @import("../../geometry.zig");
 const ids = @import("../../ids.zig");
@@ -27,7 +28,7 @@ const our_minds_supply = 2;
 
 pub const anakh_sun: Ability = .{
     .kind = .active,
-    .check = noTargetCheck,
+    .check = aim.noTarget,
     .resolve = shadowsResolve,
 };
 // Named with the use it discounts (R-104), so no window ever offers it.
@@ -76,7 +77,7 @@ pub const our_duty_is_unending: Ability = .{
 pub const our_minds_as_one: Ability = .{ .kind = .passive, .answer = ourMindsAnswer };
 pub const path_of_shadows: Ability = .{
     .kind = .active,
-    .check = noTargetCheck,
+    .check = aim.noTarget,
     .resolve = shadowsResolve,
 };
 pub const veil_of_shadows: Ability = .{
@@ -86,10 +87,6 @@ pub const veil_of_shadows: Ability = .{
     .for_unit = placed,
     .resolve = veilResolve,
 };
-
-fn noTargetCheck(_: *const Reader, use: abilities.Use) ?Rejection {
-    return if (use.targets.len == 0) null else .target_illegal;
-}
 
 /// HIDDEN until the Unit performs another action (R-100).
 fn shadowsResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
@@ -174,7 +171,7 @@ fn readiable(reader: *const Reader, player: ids.PlayerId, nth: u8) ?CardIndex {
 }
 
 fn darknessCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (use.targets.len != 0) return .target_illegal;
+    if (aim.noTarget(reader, use)) |why| return why;
     return if (reader.hasTag(use.acting_unit.?, .biological)) null else .target_illegal;
 }
 
@@ -186,9 +183,9 @@ fn darknessResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
 }
 
 fn feedbackCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (use.targets.len != 1 or use.targets[0] != .unit) return .target_illegal;
-    const enemy = use.targets[0].unit;
-    if (reader.owner(enemy) == use.player) return .target_illegal;
+    const rule: aim.UnitRule = .{ .side = .enemy, .measured = false };
+    if (aim.oneUnitRefusal(reader, use, rule)) |why| return why;
+    const enemy = aim.namedUnit(use);
     if (!reader.hasTag(enemy, .mechanical) and !reader.hasTag(enemy, .psionic)) {
         return .target_illegal;
     }
@@ -212,12 +209,11 @@ fn feedbackOn(ctx: *Ctx, occasion: abilities.Occasion) Exec.Error!void {
 }
 
 fn khalasGiftCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (use.targets.len != 1 or use.targets[0] != .unit) return .target_illegal;
-    const friend = use.targets[0].unit;
-    if (friend == use.acting_unit.?) return .target_illegal;
-    if (reader.owner(friend) != use.player) return .target_illegal;
-    if (!reader.hasTag(friend, .biological)) return .target_illegal;
-    return reader.targetRefusal(use.owner, friend, khalas_gift_distance, .{});
+    return aim.oneUnitRefusal(reader, use, .{
+        .side = .other_friend,
+        .tag = .biological,
+        .range = khalas_gift_distance,
+    });
 }
 
 fn khalasGiftResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {

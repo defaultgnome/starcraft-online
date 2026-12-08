@@ -1,6 +1,6 @@
 //! Terran abilities, batch T2A, one declaration per `AbilityId`.
-const std = @import("std");
 const abilities = @import("../../abilities.zig");
+const aim = @import("../aim.zig");
 const data = @import("data");
 const ids = @import("../../ids.zig");
 const Ability = abilities.Ability;
@@ -15,7 +15,7 @@ const smart_shells_long_range_inches = 24;
 
 pub const combat_shield: Ability = .{
     .kind = .active,
-    .check = combatShieldCheck,
+    .check = aim.noTarget,
     .resolve = combatShieldResolve,
     .answer = combatShieldAnswer,
 };
@@ -60,11 +60,6 @@ pub const vehicle_plating: Ability = .{
     .for_unit = rolling,
     .resolve = toughResolve,
 };
-
-fn combatShieldCheck(_: *const Reader, use: abilities.Use) ?Rejection {
-    if (use.targets.len != 0) return .target_illegal;
-    return null;
-}
 
 fn combatShieldResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
     try ctx.addEffect(use.acting_unit.?, .{

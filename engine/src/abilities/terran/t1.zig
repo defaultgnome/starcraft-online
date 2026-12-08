@@ -3,6 +3,7 @@ const std = @import("std");
 const activation = @import("../../flow/activation.zig");
 const data = @import("data");
 const abilities = @import("../../abilities.zig");
+const aim = @import("../aim.zig");
 const ids = @import("../../ids.zig");
 const missions = @import("../../missions.zig");
 const Ability = abilities.Ability;
@@ -78,7 +79,7 @@ pub const life_support: Ability = .{
 pub const medpack: Ability = .{ .kind = .active, .check = medpackCheck, .resolve = medpackResolve };
 pub const mode_transformation: Ability = .{
     .kind = .active,
-    .check = noTargetsCheck,
+    .check = aim.noTarget,
     .resolve = modeTransformationResolve,
 };
 pub const slugthrower: Ability = .{ .kind = .passive, .answer = slugthrowerAnswer };
@@ -86,7 +87,7 @@ pub const slugthrower: Ability = .{ .kind = .passive, .answer = slugthrowerAnswe
 pub const stabilizer_medpacks: Ability = .{ .kind = .passive };
 pub const super_stimpack: Ability = .{
     .kind = .active,
-    .check = noTargetsCheck,
+    .check = aim.noTarget,
     .resolve = superStimpackResolve,
     .answer = superStimpackAnswer,
 };
@@ -139,9 +140,9 @@ fn slowCharger(ctx: *Ctx, use: abilities.Use, inches: u8) Exec.Error!void {
 
 /// A friendly Unit, not Engaged now (R-057); no range or Line of Sight.
 fn coordinatedStrikeCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (use.targets.len != 1 or use.targets[0] != .unit) return .target_illegal;
-    const friend = use.targets[0].unit;
-    if (reader.owner(friend) != use.player) return .target_illegal;
+    const rule: aim.UnitRule = .{ .side = .friend, .measured = false };
+    if (aim.oneUnitRefusal(reader, use, rule)) |why| return why;
+    const friend = aim.namedUnit(use);
     if (!reader.onBattlefield(friend) or reader.engaged(friend)) return .target_illegal;
     return null;
 }
@@ -174,10 +175,10 @@ fn coordinatedStrikeAnswer(
 }
 
 fn antiArmourMissileCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (use.targets.len != 1 or use.targets[0] != .unit) return .target_illegal;
-    const enemy = use.targets[0].unit;
-    if (reader.owner(enemy) == use.player) return .target_illegal;
-    return reader.targetRefusal(use.owner, enemy, anti_armour_missile_range, .{});
+    return aim.oneUnitRefusal(reader, use, .{
+        .side = .enemy,
+        .range = anti_armour_missile_range,
+    });
 }
 
 fn antiArmourMissileResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
@@ -188,15 +189,11 @@ fn antiArmourMissileResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
     });
 }
 
-fn noTargetsCheck(_: *const Reader, use: abilities.Use) ?Rejection {
-    return if (use.targets.len == 0) null else .target_illegal;
-}
-
 /// The Move itself is judged as it is made: a refused one refuses the command.
 fn goGoGoCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     if (goGoGoGate(reader, use)) |why| return why;
     if (use.path == null) return .end_illegal;
-    return noTargetsCheck(reader, use);
+    return aim.noTarget(reader, use);
 }
 
 fn goGoGoGate(reader: *const Reader, use: abilities.Use) ?Rejection {
@@ -209,7 +206,7 @@ fn goGoGoResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
 
 fn fieldRepairCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     if (!reader.hasTag(use.acting_unit.?, .mechanical)) return .target_illegal;
-    return noTargetsCheck(reader, use);
+    return aim.noTarget(reader, use);
 }
 
 fn fieldRepairResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
@@ -218,11 +215,11 @@ fn fieldRepairResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
 
 /// Another friendly Biological Unit Within 4" that the Medics see (rules 10.1).
 fn medpackCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (use.targets.len != 1 or use.targets[0] != .unit) return .target_illegal;
-    const friend = use.targets[0].unit;
-    if (friend == use.owner.unit or reader.owner(friend) != use.player) return .target_illegal;
-    if (!reader.hasTag(friend, .biological)) return .target_illegal;
-    return reader.targetRefusal(use.owner, friend, medic_distance, .{});
+    return aim.oneUnitRefusal(reader, use, .{
+        .side = .other_friend,
+        .tag = .biological,
+        .range = medic_distance,
+    });
 }
 
 fn medpackResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
@@ -287,7 +284,7 @@ fn superStimpackAnswer(_: *const Reader, holder: abilities.Holder, question: *Qu
 
 fn terranTenacityCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     if (reader.view.first_player_locked) return .not_eligible_now;
-    return noTargetsCheck(reader, use);
+    return aim.noTarget(reader, use);
 }
 
 fn terranTenacityResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
