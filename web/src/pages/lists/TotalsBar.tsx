@@ -57,8 +57,8 @@ function Gauge(props: { label: string; spent: number | undefined; max: number | 
     return `${props.spent.toLocaleString("en-US")} / ${props.max.toLocaleString("en-US")}`;
   };
   return (
-    <div class="flex w-36 flex-col gap-1 max-md:w-auto max-md:flex-1">
-      <div class="flex items-baseline justify-between gap-2">
+    <div class="flex w-44 flex-col gap-1 whitespace-nowrap max-md:w-auto max-md:flex-1">
+      <div class="flex items-baseline justify-between gap-2 max-md:flex-col max-md:gap-0">
         <span class="cap tl">{props.label}</span>
         <span class="num text-sm">{text()}</span>
       </div>

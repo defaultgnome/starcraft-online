@@ -67,7 +67,7 @@ function Row(props: Props & { profile: UnitProfile }) {
         { "is-sel": taken() },
       ]}
     >
-      <div class="flex min-w-0 flex-1 flex-col leading-tight">
+      <div class="flex min-w-0 flex-1 flex-col leading-tight max-md:basis-full">
         <span class="rt text-base">{profile().name}</span>
         <span class="tl text-[13px]">
           <span class="capitalize">{profile().slot}</span> · {line()}
@@ -79,7 +79,7 @@ function Row(props: Props & { profile: UnitProfile }) {
         </span>
         <DataErrorLink faction={profile().faction} unit_name={profile().name} />
       </div>
-      <span class="num text-sm">
+      <span class="num text-sm max-md:mr-auto">
         {profile()
           .composition.map((each) => each.cost_minerals)
           .join(" / ")}

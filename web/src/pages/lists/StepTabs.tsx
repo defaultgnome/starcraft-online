@@ -41,7 +41,7 @@ export function StepTabs(props: {
               >
                 {(issues) => (
                   <span class="text-bad flex">
-                    <Icon name="info" size={16} />
+                    <Icon name="alert" size={16} />
                     <span class="sr-only">{counted(issues(), "issue")}</span>
                   </span>
                 )}
