@@ -22,6 +22,7 @@ const Event = @import("../event.zig").Event;
 const GameView = @import("../game_view.zig").GameView;
 const Command = @import("../command.zig").Command;
 const Reader = @import("../abilities/reader.zig").Reader;
+const Scratch = @import("../query/Scratch.zig");
 const Rejection = @import("../rejection.zig").Rejection;
 const Unit = @import("../unit.zig").Unit;
 
@@ -173,14 +174,15 @@ fn longRange(stats: characteristics.WeaponStats) i32 {
 /// The Units `unit`'s weapon may be aimed at, through a spotter where nothing else reaches; none
 /// for a template weapon. The view must load as a board and hold `unit`.
 pub fn validTargets(
-    arena: Allocator,
-    view: *const GameView,
+    reader: *const Reader,
     unit: ids.UnitId,
     weapon: u8,
 ) Allocator.Error![]const TargetOption {
-    return validTargetsWith(abilities.ability, arena, view, unit, weapon);
+    return validTargetsOf(abilities.ability, reader, unit, weapon);
 }
 
+/// `validTargets` with the abilities' code from `lookup`, so tests can supply their own, and the
+/// Board built in `arena`.
 pub fn validTargetsWith(
     comptime lookup: abilities.Lookup,
     arena: Allocator,
@@ -188,16 +190,29 @@ pub fn validTargetsWith(
     unit: ids.UnitId,
     weapon: u8,
 ) Allocator.Error![]const TargetOption {
-    const reader: Reader = .{ .view = view, .arena = arena };
-    const carried = loadoutOf(&reader, unit);
+    var scratch: Scratch = .{ .arena = arena };
+    const reader: Reader = .{ .view = view, .arena = arena, .scratch = &scratch };
+    const found = try validTargetsOf(lookup, &reader, unit, weapon);
+    try scratch.check();
+    return found;
+}
+
+fn validTargetsOf(
+    comptime lookup: abilities.Lookup,
+    reader: *const Reader,
+    unit: ids.UnitId,
+    weapon: u8,
+) Allocator.Error![]const TargetOption {
+    const view = reader.view;
+    const carried = loadoutOf(reader, unit);
     if (weapon >= carried.count) return &.{};
     if (isTemplate(&carried.weapons[weapon])) return &.{};
     var found: std.ArrayList(TargetOption) = .empty;
     for (view.units) |other| {
-        const route = try routeTo(lookup, &reader, unit, weapon, other.id) orelse continue;
+        const route = try routeTo(lookup, reader, unit, weapon, other.id) orelse continue;
         const aimed = route.aimed;
         const spotter = route.spotter;
-        const dice = try sequence.attackDice(&reader, .{
+        const dice = try sequence.attackDice(reader, .{
             .attacker = unit,
             .weapon = carried.weapons[weapon].weapon.name,
             .target = other.id,
@@ -207,7 +222,7 @@ pub fn validTargetsWith(
             .keywords = aimed.keywords,
             .casualty_rule = .any,
         });
-        try found.append(arena, .{
+        try found.append(reader.arena, .{
             .unit = other.id,
             .dice = dice,
             .spotter = spotter,

@@ -96,6 +96,7 @@ const Fixture = struct {
     units: [3]Unit,
     view: GameView,
     arena: std.heap.ArenaAllocator,
+    scratch: @import("../query/Scratch.zig"),
 
     fn init(fixture: *Fixture) !void {
         fixture.arena = .init(std.testing.allocator);
@@ -143,7 +144,12 @@ const Fixture = struct {
     }
 
     fn reader(fixture: *Fixture) Reader {
-        return .{ .view = &fixture.view, .arena = fixture.arena.allocator() };
+        fixture.scratch = .{ .arena = fixture.arena.allocator() };
+        return .{
+            .view = &fixture.view,
+            .arena = fixture.arena.allocator(),
+            .scratch = &fixture.scratch,
+        };
     }
 };
 

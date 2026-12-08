@@ -3,10 +3,12 @@
 const std = @import("std");
 const data = @import("data");
 const command = @import("../command.zig");
+const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const unit_file = @import("../unit.zig");
 const GameView = @import("../game_view.zig").GameView;
 const Reader = @import("reader.zig").Reader;
+const Scratch = @import("../query/Scratch.zig");
 const Rejection = @import("../rejection.zig").Rejection;
 const Token = @import("../token.zig").Token;
 const Unit = unit_file.Unit;
@@ -25,9 +27,11 @@ const Field = struct {
     models: [4][3]unit_file.Model,
     count: u8,
     view: GameView,
+    scratch: Scratch,
 
     fn init(field: *Field) void {
         field.arena = .init(std.testing.allocator);
+        field.scratch = .{ .arena = field.arena.allocator() };
         field.count = 0;
         field.view = .{
             .rules_version = .current,
@@ -69,7 +73,7 @@ const Field = struct {
     }
 
     fn reader(field: *Field) Reader {
-        return .{ .view = &field.view, .arena = field.arena.allocator() };
+        return .{ .view = &field.view, .scratch = &field.scratch };
     }
 };
 
@@ -173,7 +177,9 @@ test "the closest enemies are every one at the smallest distance, from any Model
     const right = field.add(1, .marine, &.{1500 + base_width + 200});
     _ = field.add(1, .marine, &.{1500 + base_width + 900});
     const reader = field.reader();
-    try std.testing.expectEqualSlices(ids.UnitId, &.{ left, right }, reader.closestEnemies(user));
+    var found: [geometry.limits.board_model_count_max]ids.UnitId = undefined;
+    const closest = reader.closestEnemies(user, &found);
+    try std.testing.expectEqualSlices(ids.UnitId, &.{ left, right }, closest);
 }
 
 test "the Models of one Unit within a distance of another are counted" {

@@ -55,7 +55,7 @@ pub fn newGame(
         player.faction_card = brought.list.faction_card;
         player.cards = try cardsOf(arena, brought.list);
     }
-    var exec: Exec = .{ .arena = arena, .state = &state };
+    var exec = Exec.init(arena, &state);
     try draft.start(&exec, setup.cards);
     return .{ .state = state, .events = exec.events.items };
 }

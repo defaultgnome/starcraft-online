@@ -83,7 +83,7 @@ pub fn attack(exec: *Exec, command: Command.Attack) Exec.Error!?Rejection {
 }
 
 pub fn @"resume"(exec: *Exec, resolution: *CloseCombatResolution) Exec.Error!void {
-    const reader = readerOf(exec);
+    const reader = exec.reader();
     if (!reader.onBattlefield(resolution.unit)) return;
     // Part 11: a Unit still BURROWED does not attack.
     if (reader.hasStatus(resolution.unit, .burrowed)) return;
@@ -138,7 +138,7 @@ fn declare(exec: *Exec, unit: ids.UnitId, weapon: u8, pools: []const Split) Exec
     const name = carried.weapons[weapon].weapon.name;
     const targets = try exec.arena.alloc(ids.UnitId, pools.len);
     for (pools, targets) |pool, *target| target.* = pool.target;
-    const reader = readerOf(exec);
+    const reader = exec.reader();
     const slot = &carried.weapons[weapon];
     const spent = try first_weapon.of(abilities.ability, &reader, unit, slot, targets);
     const spec: sequence.AttackSpec = .{
@@ -172,7 +172,7 @@ fn offerDeclared(
     exec: *Exec,
     spec: sequence.AttackSpec,
 ) Exec.Error!void {
-    const reader = readerOf(exec);
+    const reader = exec.reader();
     var against = spec;
     for (0..spec.pools_for.len + 1) |index| {
         if (index > 0) against.target = spec.pools_for[index - 1].target;
@@ -189,7 +189,7 @@ fn offerDeclared(
 fn standing(exec: *Exec, pools: []const Split) Exec.Error![]const Split {
     var left: std.ArrayList(Split) = .empty;
     for (pools) |pool| {
-        if (readerOf(exec).onBattlefield(pool.target)) try left.append(exec.arena, pool);
+        if (exec.reader().onBattlefield(pool.target)) try left.append(exec.arena, pool);
     }
     return left.items;
 }
@@ -199,11 +199,11 @@ fn declareAttackers(
     exec: *Exec,
     resolution: *const CloseCombatResolution,
 ) Exec.Error![]const CloseCombatResolution.Batch {
-    const board = readerOf(exec).loadBoard();
+    const board = exec.reader().loadBoard();
     const engaged = try engagedEnemies(exec, resolution.unit);
     const order = try preference(exec, resolution, engaged);
     const carried = loadoutOf(exec, resolution.unit);
-    const sieged = readerOf(exec).unit(resolution.unit).statuses.siege_mode;
+    const sieged = exec.reader().unit(resolution.unit).statuses.siege_mode;
     // A chosen weapon lost with its Specialist: each Model falls back on its first.
     const chosen = chosenSlot(&carried, resolution.weapon, sieged);
     assert(chosen < carried.count);
@@ -242,7 +242,7 @@ fn strikersWith(
     chosen: u8,
     board: *const Board,
 ) Exec.Error![]const Body {
-    const sieged = readerOf(exec).unit(unit).statuses.siege_mode;
+    const sieged = exec.reader().unit(unit).statuses.siege_mode;
     var found: std.ArrayList(Body) = .empty;
     for (board.bodies) |body| {
         if (body.unit != unit) continue;
@@ -490,7 +490,7 @@ fn gapTo(board: *const Board, base: Circle, enemies: []const ids.UnitId) i64 {
 
 /// Ascending by id.
 fn engagedEnemies(exec: *Exec, unit: ids.UnitId) Exec.Error![]const ids.UnitId {
-    const board = readerOf(exec).loadBoard();
+    const board = exec.reader().loadBoard();
     var found: [geometry.limits.board_model_count_max]ids.UnitId = undefined;
     const enemies = geometry.engagement.engagedEnemyUnits(board, unit, &found);
     const kept = try exec.arena.dupe(ids.UnitId, enemies);
@@ -499,17 +499,13 @@ fn engagedEnemies(exec: *Exec, unit: ids.UnitId) Exec.Error![]const ids.UnitId {
 }
 
 fn loadoutOf(exec: *Exec, id: ids.UnitId) loadout.Loadout {
-    const reader = readerOf(exec);
+    const reader = exec.reader();
     const unit = reader.unit(id);
     return loadout.loadout(reader.profile(id), unit.upgrades, unit.modelCount());
 }
 
 fn contains(list: []const ids.UnitId, unit: ids.UnitId) bool {
     return std.mem.findScalar(ids.UnitId, list, unit) != null;
-}
-
-fn readerOf(exec: *Exec) Reader {
-    return .{ .view = exec.view(), .arena = exec.arena };
 }
 
 const Unit = @import("../unit.zig").Unit;
@@ -545,7 +541,7 @@ test "the chosen weapon survives a Specialist being lost before the attackers ar
         .map = .{ .width = 4400, .height = 3000, .terrain = &.{} },
         .units = &.{ marines, enemy },
     }, .current, 42);
-    var exec: Exec = .{ .arena = arena.allocator(), .state = &state };
+    var exec = Exec.init(arena.allocator(), &state);
     marines.deployed = true;
     marines.models = &.{ testModel(1000, 1000), testModel(1130, 1000) };
     enemy.deployed = true;
@@ -583,7 +579,7 @@ test "Models strike with their Combat weapon when the chosen one is gone" {
         .map = .{ .width = 4400, .height = 3000, .terrain = &.{} },
         .units = &.{ marine, enemy },
     }, .current, 42);
-    var exec: Exec = .{ .arena = arena.allocator(), .state = &state };
+    var exec = Exec.init(arena.allocator(), &state);
     marine.deployed = true;
     marine.models = &.{testModel(1000, 1000)};
     enemy.deployed = true;
@@ -645,7 +641,7 @@ test "an attack INSTANT against one target still offers the other its Reaction" 
     }, .current, 42);
     state.public.phase = .combat;
     state.public.players[1].cards = &.{.{ .card = .{ .faction = .zagaras_swarm } }};
-    var exec: Exec = .{ .arena = arena.allocator(), .state = &state };
+    var exec = Exec.init(arena.allocator(), &state);
     for (&units, [_]i32{ 1000, 850, 1150 }) |*unit, x| {
         unit.deployed = true;
         unit.models = try arena.allocator().dupe(Model, &.{testModel(x, 1000)});
@@ -680,7 +676,7 @@ test "close combat uses no Reaction named by the command" {
         .map = .{ .width = 4400, .height = 3000, .terrain = &.{} },
         .units = &.{},
     }, .current, 42);
-    var exec: Exec = .{ .arena = arena.allocator(), .state = &state };
+    var exec = Exec.init(arena.allocator(), &state);
     const sent: Command.Attack = .{ .unit = 1, .target = 2, .weapon = 1, .uses = .smart_shells };
     try std.testing.expectEqual(.not_eligible_now, (try attack(&exec, sent)).?);
 }

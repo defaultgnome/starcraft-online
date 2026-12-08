@@ -16,7 +16,7 @@ pub fn revealDetected(lookup: *const abilities.Lookup, exec: *Exec) Exec.Error!v
     // Events replace the slice, so this one stays as it was while it is walked.
     for (exec.view().units) |unit| {
         if (!unit.onBattlefield() or !unit.statuses.hidden) continue;
-        const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
+        const reader = exec.reader();
         var question: characteristics.Question = .{ .detection = .{ .unit = unit.id } };
         characteristics.askFrom(lookup, &reader, unit.id, &question);
         if (question.detection.detected) try remove(exec, unit.id, .hidden);

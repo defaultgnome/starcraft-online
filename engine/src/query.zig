@@ -49,7 +49,7 @@ pub fn legalActions(view: *const GameView, unit_id: ids.UnitId) []const action.A
     const top = view.decisionTop() orelse return &.{};
     if (unit.destroyed or top.player() != unit.owner) return &.{};
     // The penalty is read from the Unit and its Effects; nothing is allocated.
-    const reader: Reader = .{ .view = view, .arena = .failing };
+    const reader: Reader = .{ .view = view };
     const penalised = disengagePenalty(&reader, unit_id);
     switch (top) {
         .activation => if (!activating.unitMayActivate(view, unit_id)) return &.{},

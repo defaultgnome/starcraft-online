@@ -31,7 +31,7 @@ pub fn batchWith(
     exec: *Exec,
     attack: Command.Attack,
 ) Exec.Error!?Rejection {
-    const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
+    const reader = exec.reader();
     const result = try targeting.aimUsing(lookup, &reader, attack);
     const aim = switch (result) {
         .refused => |why| return why,
@@ -100,10 +100,10 @@ pub fn @"resume"(exec: *Exec, resolution: *RangedAttackResolution) Exec.Error!vo
 
 fn hasTarget(exec: *Exec, id: ids.UnitId) Exec.Error!bool {
     if (!exec.view().findUnit(id).?.onBattlefield()) return false;
-    const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
+    const reader = exec.reader();
     const count = targeting.loadoutOf(&reader, id).count;
     for (0..count) |weapon| {
-        const found = try targeting.validTargets(exec.arena, exec.view(), id, @intCast(weapon));
+        const found = try targeting.validTargets(&reader, id, @intCast(weapon));
         if (found.len > 0) return true;
     }
     return false;

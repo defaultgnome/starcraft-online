@@ -50,7 +50,7 @@ pub fn step(
 ) Allocator.Error!StepResult {
     assert(player < ids.player_count);
     var next = state.*;
-    var exec: Exec = .{ .arena = arena, .state = &next };
+    var exec = Exec.init(arena, &next);
     if (try handle(&exec, player, command)) |rejection| return .{ .rejected = rejection };
     try drive(&exec);
     if (exec.view().stage != .ended) try missions.settle(&exec);
@@ -231,7 +231,7 @@ test "a Resolution resumes once its Decision is popped" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     var state = try testGame(arena.allocator());
-    var exec: Exec = .{ .arena = arena.allocator(), .state = &state };
+    var exec = Exec.init(arena.allocator(), &state);
     try exec.pushResolution(.{ .scoring = .{} });
     try exec.pushDecision(.{ .activation = .{ .player = 1 } });
     try drive(&exec);

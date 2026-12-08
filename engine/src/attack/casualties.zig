@@ -18,6 +18,7 @@ const Exec = @import("../exec.zig").Exec;
 const GameView = @import("../game_view.zig").GameView;
 const reader_file = @import("../abilities/reader.zig");
 const Reader = reader_file.Reader;
+const Scratch = @import("../query/Scratch.zig");
 const Rejection = @import("../rejection.zig").Rejection;
 const StatusKind = @import("../effect.zig").StatusKind;
 const Trigger = @import("../trigger.zig").Trigger;
@@ -58,7 +59,7 @@ pub fn start(exec: *Exec, spec: CasualtySpec) Exec.Error!void {
     if (!unit.onBattlefield()) return;
     // Reductions count against the carried Damage too (8.7.4 step 5).
     if (spec.total_damage == 0) return setDamage(exec, spec.unit, 0);
-    const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
+    const reader = exec.reader();
     const plan = makePlan(&reader, spec);
     const order = try defaultOrder(exec.arena, &plan);
     // R-078: the Damage ends SHIELDED as it is assigned, whoever dies of it.
@@ -88,7 +89,7 @@ pub fn handleRemove(
 ) Exec.Error!?Rejection {
     const resolving = exec.state.resolving;
     const spec = resolving[resolving.len - 1].kind.casualties.spec;
-    const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
+    const reader = exec.reader();
     assert(reader.owner(spec.unit) == player);
     const plan = makePlan(&reader, spec);
     var removed: Mask = 0;
@@ -112,9 +113,12 @@ pub fn defaultRemoval(
     spec: CasualtySpec,
 ) Allocator.Error![]const ids.ModelIndex {
     if (!view.findUnit(spec.unit).?.onBattlefield()) return &.{};
-    const reader: Reader = .{ .view = view, .arena = arena };
+    var scratch: Scratch = .{ .arena = arena };
+    const reader: Reader = .{ .view = view, .arena = arena, .scratch = &scratch };
     const plan = makePlan(&reader, spec);
-    return defaultOrder(arena, &plan);
+    const order = try defaultOrder(arena, &plan);
+    try scratch.check();
+    return order;
 }
 
 /// Destroys Models of one Unit, whatever the cause: they leave, Supply drops, a Destroyed Unit
@@ -127,7 +131,7 @@ pub fn destroy(
     instant: bool,
 ) Exec.Error!void {
     if (order.len == 0) return;
-    const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
+    const reader = exec.reader();
     const supply_before = supply.currentSupply(&reader, id);
     // R-078: losing the first Model ends SHIELDED.
     if (maskOf(order) & bit(0) != 0) try loseShield(exec, id);

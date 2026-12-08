@@ -16,7 +16,7 @@ fn at(x: i32, y: i32) Point {
 }
 
 fn start(s: *GameScenario, spec: casualties.CasualtySpec) !void {
-    var exec: engine.Exec = .{ .arena = s.arena.allocator(), .state = &s.state };
+    var exec = engine.Exec.init(s.arena.allocator(), &s.state);
     try casualties.start(&exec, spec);
 }
 

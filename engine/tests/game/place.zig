@@ -31,7 +31,7 @@ const Running = struct {
     ctx: engine.Ctx,
 
     fn init(running: *Running, s: *GameScenario) void {
-        running.exec = .{ .arena = s.arena.allocator(), .state = &s.state };
+        running.exec = engine.Exec.init(s.arena.allocator(), &s.state);
         running.ctx = .{
             .exec = &running.exec,
             .reader = s.reader(),

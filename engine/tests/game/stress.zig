@@ -122,7 +122,7 @@ const Admiral = struct {
 
     fn use(admiral: *Admiral, targets: []const engine.Target) !?engine.Rejection {
         const arena = admiral.s.arena.allocator();
-        var exec: engine.Exec = .{ .arena = arena, .state = &admiral.s.state };
+        var exec = engine.Exec.init(arena, &admiral.s.state);
         return engine.use.useWith(withAdmiral, &exec, .{
             .unit = admiral.stukov,
             .owner = .{ .unit = admiral.stukov },

@@ -64,7 +64,7 @@ pub fn useWith(
         .unit => null,
     };
     var use = try useOf(exec.arena, player, used);
-    const reader: Reader = .{ .view = view, .arena = exec.arena };
+    const reader = exec.readerOf(view);
     const priced = costs.price(
         lookup,
         &reader,
@@ -105,7 +105,7 @@ fn useCards(
 ) Exec.Error!void {
     for (discounts) |discount| {
         if (discount != .card) continue;
-        const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
+        const reader = exec.reader();
         try exec.emit(.{ .ability_used = .{
             .owner = .{ .card = discount.card },
             .player = use.player,
@@ -174,7 +174,7 @@ pub fn payAndResolve(
     try statuses.revealDetected(&lookup, exec);
     var ctx: ctx_file.Ctx = .{
         .exec = exec,
-        .reader = .{ .view = exec.view(), .arena = exec.arena },
+        .reader = exec.reader(),
         .player = use.player,
         .ability = use.ability,
         .use = use,
@@ -227,7 +227,7 @@ pub fn resumed(
 ) ctx_file.Ctx {
     return .{
         .exec = exec,
-        .reader = .{ .view = exec.view(), .arena = exec.arena },
+        .reader = exec.reader(),
         .player = waiting.player,
         .ability = waiting.ability,
         .use = .{

@@ -8,6 +8,7 @@ const geometry = @import("../geometry.zig");
 const targeting = @import("../attack/targeting.zig");
 const characteristics = @import("../rules/characteristics.zig");
 const Reader = @import("../abilities/reader.zig").Reader;
+const Scratch = @import("Scratch.zig");
 const disengagePenalty = @import("../rules/penalty.zig").disengagePenalty;
 const GameView = @import("../game_view.zig").GameView;
 const Unit = @import("../unit.zig").Unit;
@@ -35,11 +36,14 @@ pub fn validTargets(
     unit: ids.UnitId,
     weapon: u8,
 ) Error![]const TargetOption {
-    _ = try scene.load(arena, view);
+    var scratch: Scratch = .{ .arena = arena };
+    _ = try scratch.boardOf(view);
     const attacker = try scene.deployedUnit(view, unit);
-    const reader: Reader = .{ .view = view, .arena = arena };
+    const reader: Reader = .{ .view = view, .arena = arena, .scratch = &scratch };
     if (weapon >= targeting.loadoutOf(&reader, attacker.id).count) return error.UnknownWeapon;
-    return targeting.validTargets(arena, view, unit, weapon);
+    const found = try targeting.validTargets(&reader, unit, weapon);
+    try scratch.check();
+    return found;
 }
 
 /// The Charge Roll Distance in 1/100 inch.
@@ -69,9 +73,10 @@ pub fn chargeTargets(
     view: *const GameView,
     unit_id: ids.UnitId,
 ) scene.Error![]const ids.UnitId {
-    const board = try scene.load(arena, view);
+    var scratch: Scratch = .{ .arena = arena };
+    const board = try scratch.boardOf(view);
     const unit = try scene.deployedUnit(view, unit_id);
-    const reader: Reader = .{ .view = view, .arena = arena };
+    const reader: Reader = .{ .view = view, .arena = arena, .scratch = &scratch };
     if (disengagePenalty(&reader, unit_id) or unit.statuses.burrowed) return &.{};
     if (scene.isFlying(scene.profileOf(view.rules_version, unit))) return &.{};
     const speed = characteristics.speed(&reader, unit_id) orelse return &.{};
@@ -88,6 +93,7 @@ pub fn chargeTargets(
         if (!try chargeable(&reader, board, unit, other.id, furthest)) continue;
         try found.append(arena, other.id);
     }
+    try scratch.check();
     return found.items;
 }
 

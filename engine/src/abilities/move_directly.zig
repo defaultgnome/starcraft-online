@@ -46,7 +46,7 @@ pub fn moveDirectly(ctx: *Ctx, move: Move) Exec.Error!void {
 /// `moveDirectly` with the abilities' code from `lookup`, so tests can supply their own.
 pub fn moveDirectlyWith(comptime lookup: abilities.Lookup, ctx: *Ctx, move: Move) Exec.Error!void {
     const exec = ctx.exec;
-    const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
+    const reader = exec.reader();
     const unit = exec.view().findUnit(move.unit) orelse return;
     if (!unit.onBattlefield() or reader.engaged(move.unit)) return;
     const distance_max = geometry.limits.distance_query_max;

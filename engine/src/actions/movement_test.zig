@@ -40,7 +40,7 @@ const Game = struct {
             .units = &.{},
             .decisions = &.{},
         } };
-        game.exec = .{ .arena = game.arena.allocator(), .state = &game.state };
+        game.exec = Exec.init(game.arena.allocator(), &game.state);
         try game.apply(.{ .deployment_set = card });
         try game.apply(.{ .colour_set = .{ .player = 0, .colour = .red } });
         try game.apply(.{ .colour_set = .{ .player = 1, .colour = .blue } });

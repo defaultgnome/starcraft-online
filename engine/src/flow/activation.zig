@@ -26,6 +26,7 @@ const summon = @import("../abilities/summon.zig");
 const morph = @import("../abilities/morph.zig");
 const kept_command = @import("kept_command.zig");
 const scene = @import("../query/scene.zig");
+const Scratch = @import("../query/Scratch.zig");
 const abilities = @import("../abilities.zig");
 const disengagePenalty = @import("../rules/penalty.zig").disengagePenalty;
 const ActionKind = actions.ActionKind;
@@ -105,7 +106,7 @@ pub fn commandWith(
         const secret = view.roster == .closed and redaction.isHidden(unit);
         return if (secret) .unit_not_found else .unit_not_yours;
     }
-    const reader: Reader = .{ .view = view, .arena = exec.arena };
+    const reader = exec.readerOf(view);
     var start: Start = .{};
     switch (view.decisionTop().?) {
         .activation => {
@@ -330,7 +331,7 @@ fn afterBorrowed(
     if (!exec.view().findUnit(unit).?.onBattlefield()) return;
     var ctx: Ctx = .{
         .exec = exec,
-        .reader = .{ .view = exec.view(), .arena = exec.arena },
+        .reader = exec.reader(),
         .player = borrowed.player,
         .ability = borrowed.ability,
         .resolving_floor = exec.state.resolving.len,
@@ -921,7 +922,7 @@ fn useAbility(exec: *Exec, used: Command.UseAbility) Exec.Error!?Rejection {
 /// 8.3.2: a Unit in Reserves can only be fielded within the Available Supply.
 fn affordable(view: *const GameView, unit: *const Unit) bool {
     // Supply is read from the cards alone; nothing is allocated.
-    const reader: Reader = .{ .view = view, .arena = .failing };
+    const reader: Reader = .{ .view = view };
     const available = supply.availableSupply(&reader, unit.owner) orelse return true;
     return supply.poolSupply(&reader, unit.id) <= available;
 }
@@ -930,8 +931,12 @@ fn affordable(view: *const GameView, unit: *const Unit) bool {
 fn engaged(view: *const GameView, unit: ids.UnitId) bool {
     var buffer: [scene.board_bytes_max]u8 align(@alignOf(geometry.Body)) = undefined;
     var fixed: std.heap.FixedBufferAllocator = .init(&buffer);
-    const reader: Reader = .{ .view = view, .arena = fixed.allocator() };
-    return reader.engaged(unit);
+    var scratch: Scratch = .{ .arena = fixed.allocator() };
+    const reader: Reader = .{ .view = view, .scratch = &scratch };
+    const found = reader.engaged(unit);
+    // The buffer holds the fullest Board that loads.
+    assert(scratch.failure == null);
+    return found;
 }
 
 const hidden_setup: @import("../setup.zig").Setup = .{
@@ -966,7 +971,7 @@ test "only under Closed Lists does a first Deploy activate without naming the Un
         setup.roster = roster;
         const game = @import("../game.zig");
         var state = try game.handBuiltGame(arena.allocator(), setup, .current, 42);
-        var exec: Exec = .{ .arena = arena.allocator(), .state = &state };
+        var exec = Exec.init(arena.allocator(), &state);
         const deploy: Command = .{ .deploy = .{ .unit = 1, .to = .{ .x = 500, .y = 500 } } };
         // Whatever the Deploy itself answers, the Activation has started by then.
         _ = try handleActivationCommand(&exec, 0, deploy);
@@ -983,7 +988,7 @@ test "R-076 a hidden Unit's Activation resets Reactions before its Action, not a
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     var state = try hiddenGame(arena.allocator());
-    var exec: Exec = .{ .arena = arena.allocator(), .state = &state };
+    var exec = Exec.init(arena.allocator(), &state);
     state.public.players[1].reaction_used = true;
     const mark = try beginHidden(&exec, 1, .after_action);
     try std.testing.expect(!state.public.players[1].reaction_used);
@@ -1008,7 +1013,7 @@ test "an Action may end or finish a hidden Unit's Activation before its Unit Tur
         var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
         defer arena.deinit();
         var state = try hiddenGame(arena.allocator());
-        var exec: Exec = .{ .arena = arena.allocator(), .state = &state };
+        var exec = Exec.init(arena.allocator(), &state);
         const mark = try beginHidden(&exec, 1, .in_action);
         try exec.emit(.{ .unit_deployed = revealed });
         if (ends) try endActivation(&exec, 1) else try finishAction(&exec);
@@ -1029,13 +1034,13 @@ test "HITS a hidden Unit's ability queues beneath a window it opened stay above 
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     var state = try hiddenGame(arena.allocator());
-    var exec: Exec = .{ .arena = arena.allocator(), .state = &state };
+    var exec = Exec.init(arena.allocator(), &state);
     const mark = try beginHidden(&exec, 1, .after_action);
     try exec.emit(.{ .unit_deployed = revealed });
     // The ability starts running above the Activation, opens a window, then queues HITS.
     var ctx: @import("../abilities/ctx.zig").Ctx = .{
         .exec = &exec,
-        .reader = .{ .view = exec.view(), .arena = exec.arena },
+        .reader = exec.reader(),
         .player = 0,
         .ability = .stimpack,
         .resolving_floor = state.resolving.len,

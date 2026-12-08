@@ -342,7 +342,7 @@ fn expectDropped(s: *GameScenario, unit: engine.UnitId) !void {
 }
 
 fn destroy(s: *GameScenario, unit: engine.UnitId, models: []const engine.ModelIndex) !void {
-    var exec: engine.Exec = .{ .arena = s.arena.allocator(), .state = &s.state };
+    var exec = engine.Exec.init(s.arena.allocator(), &s.state);
     try engine.casualties.destroy(&exec, unit, models, true);
 }
 

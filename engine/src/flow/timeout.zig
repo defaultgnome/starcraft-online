@@ -99,7 +99,7 @@ fn defaultAttack(exec: *Exec, id: ids.UnitId) Command {
 }
 
 fn engagedEnemy(exec: *Exec, id: ids.UnitId) ids.UnitId {
-    const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
+    const reader = exec.reader();
     const board = reader.loadBoard();
     var found: [geometry.limits.board_model_count_max]ids.UnitId = undefined;
     const enemies = geometry.engagement.engagedEnemyUnits(board, id, &found);

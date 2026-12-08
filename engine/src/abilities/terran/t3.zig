@@ -5,6 +5,7 @@ const data = @import("data");
 const abilities = @import("../../abilities.zig");
 const activation = @import("../../flow/activation.zig");
 const cards = @import("../cards.zig");
+const geometry = @import("../../geometry.zig");
 const ids = @import("../../ids.zig");
 const tokens = @import("../tokens.zig");
 const Ability = abilities.Ability;
@@ -170,7 +171,8 @@ fn corvidAnswer(reader: *const Reader, holder: abilities.Holder, question: *Ques
     if (reader.findEffect(raven, .corvid_reactor) != null) return;
     asked.spend(.{ .source = .corvid_reactor, .lasts = .end_of_round });
     // R-120: closest by edge distance from any Raven Model, and every Unit that ties.
-    const closest = reader.closestEnemies(raven);
+    var found: [geometry.limits.board_model_count_max]ids.UnitId = undefined;
+    const closest = reader.closestEnemies(raven, &found);
     const targets = asked.targets orelse {
         // Not aimed yet: listed at the lower price only if a missile could select one of them.
         const missile = asked.ability == .anti_armour_missile or asked.ability == .seeker_missile;

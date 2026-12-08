@@ -89,7 +89,7 @@ const Table = struct {
             .{ .card = .{ .tactical = .barracks_proxy } },
             .{ .card = .{ .tactical = .academy } },
         };
-        table.exec = .{ .arena = arena, .state = &table.state };
+        table.exec = Exec.init(arena, &table.state);
     }
 
     fn deinit(table: *Table) void {

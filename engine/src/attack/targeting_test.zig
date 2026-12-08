@@ -111,7 +111,7 @@ const Fixture = struct {
             .map = .{ .width = 4400, .height = 3000, .terrain = &.{} },
             .units = &units,
         }, .current, 42);
-        fixture.exec = .{ .arena = arena, .state = &fixture.state };
+        fixture.exec = Exec.init(arena, &fixture.state);
         try fixture.deploy(units[0], 500, 1000);
         try fixture.deploy(units[1], 500 + gap, 1000);
         try fixture.exec.emit(.{ .phase_started = .{ .round = 1, .phase = .assault } });
@@ -143,7 +143,7 @@ const Fixture = struct {
     }
 
     fn reader(fixture: *Fixture) Reader {
-        return .{ .view = fixture.exec.view(), .arena = fixture.arena.allocator() };
+        return fixture.exec.reader();
     }
 
     fn fire(fixture: *Fixture, weapon: u8, uses: ?data.AbilityId) !?Rejection {

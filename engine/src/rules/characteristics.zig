@@ -930,6 +930,7 @@ const Fixture = struct {
     units: [2]Unit,
     view: @import("../game_view.zig").GameView,
     arena: std.heap.ArenaAllocator,
+    scratch: @import("../query/Scratch.zig"),
 
     const models: [3]@import("../unit.zig").Model = @splat(.{
         .position = .{ .x = 100, .y = 100 },
@@ -959,7 +960,12 @@ const Fixture = struct {
     }
 
     fn reader(fixture: *Fixture) Reader {
-        return .{ .view = &fixture.view, .arena = fixture.arena.allocator() };
+        fixture.scratch = .{ .arena = fixture.arena.allocator() };
+        return .{
+            .view = &fixture.view,
+            .arena = fixture.arena.allocator(),
+            .scratch = &fixture.scratch,
+        };
     }
 };
 

@@ -7,6 +7,8 @@ const Point = engine.geometry.Point;
 
 pub const GameScenario = struct {
     arena: std.heap.ArenaAllocator,
+    /// What `reader` builds Boards in, over `arena`: set when asked, as a Scenario may move.
+    scratch: engine.Scratch = .{ .arena = .failing },
     state: engine.State,
 
     /// Round 1, Movement Phase, no Units and no Decision pending.
@@ -85,6 +87,7 @@ pub const GameScenario = struct {
     }
 
     pub fn apply(s: *GameScenario, event: engine.Event) !void {
+        s.scratch.forget();
         try engine.apply(s.arena.allocator(), &s.state.public, event);
     }
 
@@ -93,6 +96,7 @@ pub const GameScenario = struct {
         player: engine.PlayerId,
         sent: engine.Command,
     ) !engine.StepResult {
+        s.scratch.forget();
         return engine.step(s.arena.allocator(), &s.state, player, sent);
     }
 
@@ -107,7 +111,8 @@ pub const GameScenario = struct {
     }
 
     pub fn reader(s: *GameScenario) engine.Reader {
-        return .{ .view = &s.state.public, .arena = s.arena.allocator() };
+        s.scratch.arena = s.arena.allocator();
+        return .{ .view = &s.state.public, .arena = s.arena.allocator(), .scratch = &s.scratch };
     }
 };
 

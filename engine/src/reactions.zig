@@ -91,7 +91,8 @@ pub fn reactWith(
     if (view.players[player].reaction_used) return .reaction_used;
     const written = lookup(react.ability);
     if (!written.implemented) return .ability_not_implemented;
-    const options = try listing.reactionsWith(lookup, exec.arena, view, player, trigger);
+    const listing_reader = exec.readerOf(view);
+    const options = try listing.reactionsWith(lookup, &listing_reader, player, trigger);
     const owner = ownerOf(options, react) orelse return .not_eligible_now;
     const printed = owners.printed(view, player, owner, react.ability).?;
     // R-131
@@ -113,7 +114,7 @@ pub fn reactWith(
         .targets = try exec.arena.dupe(command.Target, react.targets),
         .trigger = trigger,
     };
-    const reader: Reader = .{ .view = view, .arena = exec.arena };
+    const reader = exec.readerOf(view);
     const priced = costs.price(
         lookup,
         &reader,
@@ -168,7 +169,8 @@ pub fn resumeWith(
             const player: ids.PlayerId = @intCast((next.first + next.asked) % ids.player_count);
             next.asked += 1;
             const view = exec.view();
-            const options = try listing.reactionsWith(lookup, exec.arena, view, player, trigger);
+            const reader = exec.readerOf(view);
+            const options = try listing.reactionsWith(lookup, &reader, player, trigger);
             if (options.len == 0) continue;
             try exec.pushResolution(.{ .reaction_offer = next });
             const window: Decision.ReactionWindow = .{ .player = player, .trigger = trigger };

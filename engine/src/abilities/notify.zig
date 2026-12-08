@@ -135,7 +135,7 @@ pub fn runOn(
     const on = written.on orelse return;
     var ctx: Ctx = .{
         .exec = exec,
-        .reader = .{ .view = exec.view(), .arena = exec.arena },
+        .reader = exec.reader(),
         .player = occasion.player,
         .ability = occasion.ability,
         .use = .{
@@ -314,7 +314,7 @@ fn add(
     const kind: TriggerKind = occasion.trigger;
     if (std.mem.findScalar(TriggerKind, written.triggers, kind) == null) return;
     if (written.eligible) |eligible| {
-        const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
+        const reader = exec.reader();
         if (!eligible(&reader, occasion)) return;
     }
     try found.append(exec.arena, occasion);
