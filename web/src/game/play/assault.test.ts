@@ -1,0 +1,261 @@
+import { createRoot, createSignal, flush } from "solid-js";
+import { describe, expect, it, vi } from "vitest";
+import type { Engine } from "../../engine/engine";
+import type { ContentData } from "../../gen/data";
+import type { ActionKind, Command, Decision, GameView, Move } from "../../gen/engine";
+import type { BoardModel } from "../board/board-state";
+import { unitAt } from "../board/test-units";
+import { createPlay } from "./play-state";
+import { activation } from "./test-decisions";
+
+const mine = unitAt(
+  1,
+  [
+    [500, 500],
+    [700, 500],
+  ],
+  { profile: "marine" },
+);
+const foe = unitAt(8, [[1500, 500]], { owner: 1, profile: "marauder" });
+const other = unitAt(9, [[1500, 900]], { owner: 1, profile: "marauder" });
+const viewOf = (decision: Decision) =>
+  ({
+    decisions: [decision],
+    units: [mine, foe, other],
+    map: { width: 4000, height: 3000 },
+    markers: [
+      { position: { x: 3000, y: 500 }, on_battlefield: true },
+      { position: { x: 600, y: 500 }, on_battlefield: true },
+      { position: { x: 500, y: 500 }, on_battlefield: false },
+    ],
+    deployment: "acropolis",
+  }) as unknown as GameView;
+const content = {
+  units: [
+    {
+      id: "marine",
+      name: "Marine",
+      weapons: [
+        { id: "rifle", name: "Gauss Rifle", phase: "assault" },
+        { id: "bayonet", name: "Bayonet", phase: "combat" },
+      ],
+      upgrades: [
+        { effects: [{ add_weapon: { id: "nades", name: "Grenades", phase: "assault" } }] },
+      ],
+    },
+    { id: "marauder", name: "Marauders", weapons: [], upgrades: [] },
+  ],
+} as unknown as ContentData;
+
+const slot = (weapon: string, models = 2) => ({ weapon, upgrade: null, models });
+
+/** What the engine answers wrongly, or refuses. */
+interface Broken {
+  measure?: string;
+  problem?: string;
+}
+
+function setup(actions: ActionKind[], first: Decision = activation(), broken: Broken = {}) {
+  const sent: Command[] = [];
+  const engine = {
+    legalActions: (_: GameView, unit: number) => ({ ok: unit === 1 ? actions : [] }),
+    unitWeapons: () => ({ ok: [slot("rifle"), slot("bayonet"), slot("nades", 0)] }),
+    validTargets: () => ({ ok: [{ unit: 8, dice: 6, spotter: null, uses: null }] }),
+    chargeTargets: () => ({ ok: [8, 9] }),
+    measure: (_: GameView, _a: number, b: number) =>
+      broken.measure === undefined ? { ok: { engaged: b === 9 } } : { failure: broken.measure },
+  } as unknown as Engine;
+  const made = createRoot((dispose) => {
+    const [selected, setSelected] = createSignal<number | null>(null, { ownedWrite: true });
+    const [draft, setDraft] = createSignal<Move | null>(null, { ownedWrite: true });
+    const [view, setView] = createSignal(viewOf(first));
+    const board = {
+      selected,
+      select: vi.fn((unit: number | null) => void setSelected(unit)),
+      observer: () => null,
+      setReach: vi.fn(),
+      setDeployPick: vi.fn(),
+      setMarked: vi.fn(),
+      setDraft: vi.fn((move: Move | null) => void setDraft(move)),
+      preview: () => {
+        const move = draft();
+        if (move === null) return { kind: "waiting" };
+        const check = { problem: broken.problem ?? null, path: [], length: 540 };
+        return { kind: "ok", value: { move, check, followers: [], lost: [] } };
+      },
+    };
+    const play = createPlay({
+      view,
+      seat: () => 0,
+      engine: () => engine,
+      content: () => content,
+      open: () => true,
+      send: (command) => sent.push(command),
+      board: board as unknown as BoardModel,
+    });
+    return { play, board, setView, dispose };
+  });
+  flush();
+  const act = (run: () => void) => {
+    run();
+    flush();
+  };
+  const tap = (unit: number | null, x = 0, y = 0) => act(() => made.play.tap(unit, { x, y }));
+  const show = (decision: Decision) => act(() => made.setView(viewOf(decision)));
+  const choose = (label: string) =>
+    act(() => {
+      const found = made.play
+        .menu()
+        ?.rows.flat()
+        .find((entry) => entry.label === label);
+      if (found === undefined) throw new Error(`No entry "${label}".`);
+      found.choose();
+    });
+  const labels = () =>
+    made.play
+      .menu()
+      ?.rows.flat()
+      .map((entry) => entry.label) ?? [];
+  return { ...made, sent, act, tap, show, choose, labels };
+}
+
+describe("attacks", () => {
+  it("offers the weapons of the Assault Phase that a Model carries, then their targets", () => {
+    const { play, board, tap, act, labels, dispose } = setup(["ranged_attack", "hold"]);
+    tap(1);
+    act(() => play.chooseAction("ranged_attack"));
+    // The sole usable weapon is picked at once.
+    expect(labels()).toEqual(["Gauss Rifle", "Gauss Rifle at Marauders: 6 dice"]);
+    expect(board.setMarked).toHaveBeenLastCalledWith([8]);
+    tap(8);
+    expect(play.staged()).toEqual({
+      kind: "ranged_attack",
+      unit: 1,
+      weapon: 0,
+      target: 8,
+      spotter: null,
+      uses: null,
+    });
+    dispose();
+  });
+
+  it("aims a Close Combat Attack at the Engaged enemies with a combat weapon", () => {
+    const { play, tap, labels, choose, dispose } = setup(["close_combat_attack"]);
+    tap(1);
+    expect(labels()).toEqual(["Bayonet", "Bayonet at Marauders"]);
+    choose("Bayonet at Marauders");
+    expect(play.staged()).toMatchObject({ kind: "close_combat_attack", weapon: 1, target: 9 });
+    dispose();
+  });
+});
+
+describe("a Close Combat Attack the engine cannot measure", () => {
+  it("says why", () => {
+    const failed = { measure: "The engine could not measure." };
+    const { play, tap, dispose } = setup(["close_combat_attack"], activation(), failed);
+    tap(1);
+    expect(play.menu()?.note).toBe("The engine could not measure.");
+    dispose();
+  });
+});
+
+describe("a Charge", () => {
+  it("toggles several targets, led by the own Model last tapped", () => {
+    const { play, tap, act, dispose } = setup(["charge", "hold"]);
+    tap(1);
+    act(() => play.chooseAction("charge"));
+    tap(8);
+    tap(9);
+    tap(1, 700, 500);
+    const charge = { kind: "declare_charge", unit: 1 };
+    expect(play.staged()).toEqual({ ...charge, leader: 1, targets: [8, 9] });
+    tap(8);
+    expect(play.staged()).toEqual({ ...charge, leader: 1, targets: [9] });
+    tap(9);
+    expect(play.staged()).toBeNull();
+    dispose();
+  });
+
+  it("stages the move from the decision, with the declared leader and targets", () => {
+    const { play, board, tap, show, act, dispose } = setup(["charge", "hold"]);
+    tap(1);
+    act(() => play.chooseAction("charge"));
+    tap(1, 700, 500);
+    tap(8);
+    act(() => play.confirm());
+    act(() => play.received([{ charge_declared: { unit: 1, targets: [8] } }], null));
+    show({ charge_move: { player: 0, unit: 1, distance: 3600 } });
+    expect(board.setReach).toHaveBeenLastCalledWith({ unit: 1, leader: 1, distance: 3000 });
+    expect(board.selected()).toBe(1);
+    // Another Unit cannot be picked up while the move is owed.
+    tap(9);
+    expect(board.selected()).toBe(1);
+    tap(null, 1400, 500);
+    expect(board.setDraft).toHaveBeenLastCalledWith({
+      unit: 1,
+      leader: 1,
+      to: { x: 1400, y: 500 },
+      waypoints: null,
+      distance: 3600,
+      charge_targets: [8],
+    });
+    expect(play.preview().lines).toEqual(['Charge 5.40"']);
+    expect(play.confirmable()).toBe(true);
+    dispose();
+  });
+
+  it("leaves an Engaged end to the engine when the declared targets are not known", () => {
+    const owed = { charge_move: { player: 0, unit: 1, distance: 700 } };
+    // Without targets the preview judges a plain Move, which may not end Engaged.
+    const { play, tap, dispose } = setup([], owed, { problem: "end_illegal" });
+    tap(null, 900, 500);
+    expect(play.preview().lines).toEqual([
+      'Charge 5.40"',
+      "The declared Leading Model and targets are not known here; Confirm checks them.",
+    ]);
+    expect(play.confirmable()).toBe(true);
+    dispose();
+  });
+
+  it("drops a declared target that has left the battlefield", () => {
+    const { play, board, tap, show, act, dispose } = setup([]);
+    act(() => play.received([{ charge_declared: { unit: 1, targets: [8, 99] } }], null));
+    show({ charge_move: { player: 0, unit: 1, distance: 700 } });
+    tap(null, 900, 500);
+    expect(board.setDraft).toHaveBeenLastCalledWith(
+      expect.objectContaining({ charge_targets: [8] }),
+    );
+    dispose();
+  });
+});
+
+describe("mission actions", () => {
+  it("lists the Markers on the battlefield by distance, and sabotages up or down", () => {
+    const { play, tap, act, labels, choose, dispose } = setup(["sabotage", "hold"]);
+    tap(1);
+    act(() => play.chooseAction("sabotage"));
+    expect(labels()).toEqual(["Up", "Down", "Mission Marker 2", "Mission Marker 1"]);
+    choose("Mission Marker 2");
+    const staged = { kind: "mission_action", unit: 1, marker: 1 };
+    expect(play.staged()).toEqual({ ...staged, action: "sabotage_up" });
+    choose("Down");
+    expect(play.staged()).toEqual({ ...staged, action: "sabotage_down" });
+    dispose();
+  });
+});
+
+describe("casualties", () => {
+  it("starts from the default and toggles up to the most that may be removed", () => {
+    const { play, labels, choose, dispose } = setup([], {
+      casualties: { player: 0, unit: 1, removable_max: 1, default: [1] },
+    });
+    expect(play.staged()).toEqual({ kind: "remove_casualties", models: [1] });
+    expect(labels()).toEqual(["Model 1", "Model 2 (1st)"]);
+    choose("Model 1");
+    expect(play.staged()).toEqual({ kind: "remove_casualties", models: [1] });
+    choose("Model 2 (1st)");
+    choose("Model 1");
+    expect(play.staged()).toEqual({ kind: "remove_casualties", models: [0] });
+    dispose();
+  });
+});

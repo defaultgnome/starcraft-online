@@ -98,6 +98,7 @@ export function createBoard(options: BoardOptions) {
     tools: tools(),
     selected: picks.selected(),
     deployPick: picks.deployPick(),
+    marked: picks.marked(),
     sight_target: picks.sightTarget(),
     shading: queries.shading(),
     preview: queries.preview(),
@@ -126,6 +127,7 @@ function createPicks(options: BoardOptions) {
   const [draft_raw, setDraft] = createSignal<Move | null>(null);
   const [target_raw, setSightTarget] = createSignal<number | null>(null);
   const [deployPick, setDeployPick] = createSignal<DeployPick | null>(null);
+  const [marked, setMarked] = createSignal<number[]>([]);
   createEffect(
     () => tools().line_of_sight,
     () => void setSightTarget(null),
@@ -147,6 +149,9 @@ function createPicks(options: BoardOptions) {
     }),
     /** The selected Unit when it is on the board. */
     observer: createMemo(() => unitId(selected_raw())),
+    /** Units ringed as what an Action may name. */
+    marked,
+    setMarked: (units: number[]) => void setMarked(units),
     deployPick,
     setDeployPick: (next: DeployPick | null) => void setDeployPick(next),
     select: (id: number | null) => {

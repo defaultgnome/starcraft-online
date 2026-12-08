@@ -20,7 +20,9 @@ import type {
   SupplyReport,
   TableLimits,
   TableSettings,
+  TargetOption,
   Totals,
+  UnitWeapon,
   ValidateListInput,
   WasmResult,
 } from "../gen/engine";
@@ -49,6 +51,12 @@ export interface Engine {
   clearanceObstacles(map: Battlefield): EngineResult<ClearanceObstacles>;
   /** What the Unit may do under the decision on top. */
   legalActions(view: GameView, unit: number): EngineResult<ActionKind[]>;
+  /** The Unit's weapons by slot index: what an attack's `weapon` names. */
+  unitWeapons(view: GameView, unit: number): EngineResult<UnitWeapon[]>;
+  /** What the Unit's ranged weapon may be aimed at, with the dice it would roll. */
+  validTargets(view: GameView, unit: number, weapon: number): EngineResult<TargetOption[]>;
+  /** The enemy Units a Charge may name. */
+  chargeTargets(view: GameView, unit: number): EngineResult<number[]>;
   /** Where a Leading Model may end a Move, Run or Disengage. */
   moveReach(view: GameView, reach: Reach): EngineResult<Shading>;
   /** Whether a move is legal, and its path. */
@@ -88,6 +96,10 @@ export function engineFrom(exports: EngineExports): Engine {
     clearanceObstacles: (map) =>
       call(exports, exports.clearanceObstacles, { map: battlefieldOf(map) }),
     legalActions: (view, unit) => call(exports, exports.legalActions, { view, unit }),
+    unitWeapons: (view, unit) => call(exports, exports.unitWeapons, { view, unit }),
+    validTargets: (view, unit, weapon) =>
+      call(exports, exports.validTargets, { view, unit, weapon }),
+    chargeTargets: (view, unit) => call(exports, exports.chargeTargets, { view, unit }),
     moveReach: (view, reach) => call(exports, exports.moveReach, { view, reach }),
     checkMove: (view, move) => call(exports, exports.checkMove, { view, move }),
     placeFollowers: (view, move) => call(exports, exports.placeFollowers, { view, move }),

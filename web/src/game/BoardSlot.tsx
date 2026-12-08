@@ -17,7 +17,7 @@ export function BoardSlot(props: { children?: JSX.Element; overlay?: JSX.Element
   const board = children(() => props.children);
   return (
     <section
-      class="panel flex min-h-0 flex-1 items-center justify-center overflow-hidden"
+      class="panel flex min-h-0 flex-1 items-center justify-center overflow-hidden md:min-h-60"
       aria-label="Battlefield"
       // biome-ignore lint/a11y/noNoninteractiveTabindex: Tab on the board drives the ruler
       tabindex="0"

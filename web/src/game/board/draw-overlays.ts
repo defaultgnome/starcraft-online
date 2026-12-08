@@ -78,6 +78,27 @@ export function drawDeployPick(
   ghost(ctx, camera, spot.at, spot.radius, palette.ok);
 }
 
+/** Rings every Model of the Units an Action may name. */
+export function drawMarked(
+  ctx: CanvasRenderingContext2D,
+  camera: Viewport,
+  palette: BoardPalette,
+  units: readonly Unit[],
+  marked: readonly number[],
+): void {
+  ctx.strokeStyle = palette.selection;
+  ctx.lineWidth = 2;
+  ctx.setLineDash([4, 3]);
+  for (const unit of units.filter((other) => marked.includes(other.id) && other.deployed)) {
+    for (const model of unit.models) {
+      const radius = radiusPx(camera, model.base.circle.radius) + 4;
+      circlePath(ctx, camera, model.position, radius);
+      ctx.stroke();
+    }
+  }
+  ctx.setLineDash([]);
+}
+
 export function drawSight(
   ctx: CanvasRenderingContext2D,
   camera: Viewport,
