@@ -1,5 +1,5 @@
-//! Protoss abilities that decide who acts or warp Units in (Executor's Will, Bound by the Khala,
-//! Pylon Warp In, Khassar de Templari): add one here. `todo` marks an ability not written yet.
+//! Protoss abilities that decide who acts (Executor's Will, Bound by the Khala, Khassar de
+//! Templari): add one here. Every warp-in, Pylon Warp In included, is in `charge_and_warp.zig`.
 //!
 //! Abilities that decide who acts call `activation_order.zig` directly where `Ctx` has no
 //! forward for the hook.
@@ -49,9 +49,6 @@ pub const khassar_de_templari: Ability = .{
     .check = khassarCheck,
     .resolve = khassarResolve,
 };
-// Blocked (D12): no Unit profile for the Pylon it sets, so nothing can be set, and the Pylon's
-// Structure ability, which the text names, is not written down anywhere.
-pub const pylon_warp_in = Ability.todo(.active);
 
 /// R-115: "one other Friendly Unit eligible to Activate in the current Phase", named now.
 fn boundCheck(reader: *const Reader, use: abilities.Use) ?Rejection {

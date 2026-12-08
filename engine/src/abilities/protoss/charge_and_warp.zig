@@ -1,5 +1,6 @@
 //! Protoss charge, dash, transport and warp-in abilities (Charge, Lightning Dash, Warp Conduit,
-//! Warp In, Photon Overcharge): add one here.
+//! Warp In, Pylon Warp In, Photon Overcharge): add one here. Who-acts abilities are in
+//! `who_acts.zig`. `todo` marks an ability not written yet.
 
 const std = @import("std");
 const abilities = @import("../../abilities.zig");
@@ -72,6 +73,9 @@ pub const warp_conduit_written: Ability = .{
     .eligible = hasConduit,
     .on = warpConduitAsk,
 };
+// Blocked (D12): no Unit profile for the Pylon it sets, so nothing can be set, and the Pylon's
+// Structure ability, which the text names, is not written down anywhere.
+pub const pylon_warp_in = Ability.todo(.active);
 pub const warp_conduit = Ability.sizedBy(&.{.faction_indicator}, warp_conduit_written);
 /// R-125: the Twilight Templar's Warp-In is a PLACE (6) the Unit uses; the Warp Gate's Warp In
 /// is a table edge Deploy, used inside the Deploy command (`arrive`).

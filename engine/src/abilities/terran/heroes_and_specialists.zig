@@ -1,5 +1,6 @@
-//! Terran abilities of Jim Raynor, Nova, Spec Ops, Raven and the support buildings (Orbital
-//! Command, Supply Depot, Academy, Dropship): add a Terran hero or support-building ability here.
+//! Terran abilities of Jim Raynor, Nova, Spec Ops, Raven, and the Supply Depot and Academy cards:
+//! add a Terran hero or support-building ability here. Orbital Command and Dropship abilities all
+//! live in `reinforcement_and_transport.zig`, not here.
 
 const std = @import("std");
 const data = @import("data");
@@ -23,8 +24,6 @@ const freedom_fighters_distance = 800;
 const ghost_visor_distance = 600;
 const orders_distance = 800;
 const phase_reactor_distance = 600;
-const ready_for_pickup_distance = 1200;
-const scanner_sweep_distance = 600;
 const missile_distance = 1200;
 const seeker_strike_distance = 800;
 
@@ -75,24 +74,6 @@ pub const phase_reactor_suit: Ability = .{
     .check = phaseReactorCheck,
     .resolve = phaseReactorResolve,
 };
-pub const ready_for_pickup: Ability = .{
-    .kind = .active,
-    .gate = aim.beforeAction,
-    .check = pickupCheck,
-    .resolve = pickupResolve,
-    .takes_path = true,
-    .open_aim = true,
-};
-pub const scanner_sweep_written: Ability = .{
-    .kind = .active,
-    // A point cannot be tried out; while the token has no size every point is refused.
-    .open_aim = true,
-    .check = scannerCheck,
-    .resolve = scannerResolve,
-    .aura = true,
-    .answer = scannerAnswer,
-};
-pub const scanner_sweep = Ability.sizedBy(&.{.faction_indicator}, scanner_sweep_written);
 pub const seeker_missile: Ability = .{
     .kind = .active,
     .check = seekerCheck,
@@ -106,7 +87,6 @@ pub const spec_ops_armour: Ability = .{
     .check = aim.noTarget,
     .resolve = spectreResolve,
 };
-pub const strap_in: Ability = .{ .kind = .active, .check = strapCheck, .resolve = strapResolve };
 pub const tactical_retreat: Ability = .{
     .kind = .active,
     .check = aim.noTarget,
@@ -299,50 +279,6 @@ fn phaseReactorResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try ctx.place(use.acting_unit.?, use.path.?, phase_reactor_distance, .{});
 }
 
-fn pickupCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (aim.beforeAction(reader, use)) |why| return why;
-    if (aim.noTarget(reader, use)) |why| return why;
-    if (use.path == null) return .target_illegal;
-    return null;
-}
-
-/// R-101
-fn pickupResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
-    const unit = use.acting_unit.?;
-    const path = use.path.?;
-    try ctx.place(unit, path, ready_for_pickup_distance, .{
-        .keeps_out_of_engagement = true,
-    });
-    try ctx.consumeAction();
-}
-
-fn scannerCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (use.targets.len != 1 or use.targets[0] != .point) return .target_illegal;
-    const radius = tokens.radius(.faction_indicator) orelse return .ability_not_implemented;
-    if (aim.oneToken(reader, use)) |why| return why;
-    return tokens.placeable(reader, .{ .centre = use.targets[0].point, .radius = radius }, .{});
-}
-
-fn scannerResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
-    _ = try ctx.addToken(.{
-        .kind = .faction_indicator,
-        .owner = use.player,
-        .from_unit = use.acting_unit.?,
-        .circle = .{
-            .centre = use.targets[0].point,
-            .radius = tokens.radius(.faction_indicator).?,
-        },
-    });
-}
-
-fn scannerAnswer(reader: *const Reader, holder: abilities.Holder, question: *Question) void {
-    if (holder != .token or question.* != .detection) return;
-    const token = holder.token;
-    const asked = &question.detection;
-    if (reader.owner(asked.unit) == token.owner) return;
-    if (reader.tokenWithin(asked.unit, token.id, scanner_sweep_distance)) asked.detected = true;
-}
-
 fn seekerCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     return aim.oneUnitRefusal(reader, use, .{ .side = .enemy, .range = missile_distance });
 }
@@ -383,20 +319,6 @@ fn spectreResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
         .kind = .{ .status_grant = .hidden },
         .expires = .until_action,
     });
-}
-
-fn strapCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    const unit = use.acting_unit.?;
-    if (aim.beforeAction(reader, use)) |why| return why;
-    if (aim.noTarget(reader, use)) |why| return why;
-    if (reader.hasTag(unit, .flying)) return .target_illegal;
-    return aim.unengaged(reader, use);
-}
-
-/// R-101
-fn strapResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
-    try ctx.consumeAction();
-    try ctx.returnToReserves(use.acting_unit.?);
 }
 
 fn retreatAnswer(_: *const Reader, holder: abilities.Holder, question: *Question) void {

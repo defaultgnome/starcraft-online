@@ -11,7 +11,7 @@ test {
     _ = @import("game/abilities/protoss_shadow_and_khala.zig");
     _ = @import("game/abilities/protoss_psionic_spells.zig");
     _ = @import("game/abilities/protoss_charge_and_warp.zig");
-    _ = @import("game/abilities/protoss_activation_and_warp_in.zig");
+    _ = @import("game/abilities/protoss_who_acts.zig");
     _ = @import("game/abilities/terran_unit_kits.zig");
     _ = @import("game/abilities/terran_reactions.zig");
     _ = @import("game/abilities/terran_attack_boosts.zig");

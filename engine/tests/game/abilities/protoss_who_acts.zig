@@ -1,4 +1,4 @@
-//! Game tests: the abilities of `abilities/protoss/activation_and_warp_in.zig`.
+//! Game tests: the abilities of `abilities/protoss/who_acts.zig`.
 
 const std = @import("std");
 const engine = @import("engine");

@@ -1,5 +1,6 @@
-//! Terran abilities that bring Units in or carry them (Dropship, Raynor's Raiders, Barracks Proxy,
-//! Orbital Command, Raven modules): add a Terran reinforcement or transport ability here.
+//! Terran abilities that bring Units in or carry them: every Orbital Command and Dropship
+//! ability, plus Raynor's Raiders, Barracks Proxy and the Raven modules. Add a new Orbital Command
+//! or Dropship ability here.
 
 const std = @import("std");
 const abilities = @import("../../abilities.zig");
@@ -26,6 +27,8 @@ const large_gap = 300;
 const large_removes_size_max = 1;
 const rapid_reinforcements_place = 1000;
 const rapid_reinforcements_distance = 800;
+const ready_for_pickup_distance = 1200;
+const scanner_sweep_distance = 600;
 
 /// Raiders Roll!: "the CP cost reduced by 1".
 const raiders_roll_reduction = 1;
@@ -59,6 +62,25 @@ pub const ready_for_dust_off_written: Ability = .{
     .on = dustOffOn,
 };
 pub const ready_for_dust_off = Ability.sizedBy(&.{.faction_indicator}, ready_for_dust_off_written);
+pub const ready_for_pickup: Ability = .{
+    .kind = .active,
+    .gate = aim.beforeAction,
+    .check = pickupCheck,
+    .resolve = pickupResolve,
+    .takes_path = true,
+    .open_aim = true,
+};
+pub const scanner_sweep_written: Ability = .{
+    .kind = .active,
+    // A point cannot be tried out; while the token has no size every point is refused.
+    .open_aim = true,
+    .check = scannerCheck,
+    .resolve = scannerResolve,
+    .aura = true,
+    .answer = scannerAnswer,
+};
+pub const scanner_sweep = Ability.sizedBy(&.{.faction_indicator}, scanner_sweep_written);
+pub const strap_in: Ability = .{ .kind = .active, .check = strapCheck, .resolve = strapResolve };
 
 /// The Deploy command that names the ability is its use (`Ability.arrive`).
 fn byDeployingCheck(_: *const Reader, _: abilities.Use) ?Rejection {
@@ -191,4 +213,62 @@ fn dustOffInput(
     // Only an indicator's owner is asked, and only Cleanup, after the answer, removes it.
     const token = indicatorOf(&ctx.reader, waiting.player).?;
     try arrival_file.deployAtIndicator(ctx, unit, token, path);
+}
+
+fn pickupCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
+    if (aim.beforeAction(reader, use)) |why| return why;
+    if (aim.noTarget(reader, use)) |why| return why;
+    if (use.path == null) return .target_illegal;
+    return null;
+}
+
+/// R-101
+fn pickupResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
+    const unit = use.acting_unit.?;
+    const path = use.path.?;
+    try ctx.place(unit, path, ready_for_pickup_distance, .{
+        .keeps_out_of_engagement = true,
+    });
+    try ctx.consumeAction();
+}
+
+fn scannerCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
+    if (use.targets.len != 1 or use.targets[0] != .point) return .target_illegal;
+    const radius = tokens.radius(.faction_indicator) orelse return .ability_not_implemented;
+    if (aim.oneToken(reader, use)) |why| return why;
+    return tokens.placeable(reader, .{ .centre = use.targets[0].point, .radius = radius }, .{});
+}
+
+fn scannerResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
+    _ = try ctx.addToken(.{
+        .kind = .faction_indicator,
+        .owner = use.player,
+        .from_unit = use.acting_unit.?,
+        .circle = .{
+            .centre = use.targets[0].point,
+            .radius = tokens.radius(.faction_indicator).?,
+        },
+    });
+}
+
+fn scannerAnswer(reader: *const Reader, holder: abilities.Holder, question: *Question) void {
+    if (holder != .token or question.* != .detection) return;
+    const token = holder.token;
+    const asked = &question.detection;
+    if (reader.owner(asked.unit) == token.owner) return;
+    if (reader.tokenWithin(asked.unit, token.id, scanner_sweep_distance)) asked.detected = true;
+}
+
+fn strapCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
+    const unit = use.acting_unit.?;
+    if (aim.beforeAction(reader, use)) |why| return why;
+    if (aim.noTarget(reader, use)) |why| return why;
+    if (reader.hasTag(unit, .flying)) return .target_illegal;
+    return aim.unengaged(reader, use);
+}
+
+/// R-101
+fn strapResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
+    try ctx.consumeAction();
+    try ctx.returnToReserves(use.acting_unit.?);
 }

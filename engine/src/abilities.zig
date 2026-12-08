@@ -45,7 +45,7 @@ pub const ability_files = .{
     @import("abilities/protoss/shadow_and_khala.zig"),
     @import("abilities/protoss/psionic_spells.zig"),
     @import("abilities/protoss/charge_and_warp.zig"),
-    @import("abilities/protoss/activation_and_warp_in.zig"),
+    @import("abilities/protoss/who_acts.zig"),
 };
 
 /// Rules 2.7 ability types, and what the engine calls on each.

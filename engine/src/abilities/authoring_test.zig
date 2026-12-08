@@ -36,8 +36,8 @@ const sources = [_]struct { path: []const u8, text: []const u8 }{
     .{ .path = "protoss/psionic_spells.zig", .text = @embedFile("protoss/psionic_spells.zig") },
     .{ .path = "protoss/charge_and_warp.zig", .text = @embedFile("protoss/charge_and_warp.zig") },
     .{
-        .path = "protoss/activation_and_warp_in.zig",
-        .text = @embedFile("protoss/activation_and_warp_in.zig"),
+        .path = "protoss/who_acts.zig",
+        .text = @embedFile("protoss/who_acts.zig"),
     },
 };
 
