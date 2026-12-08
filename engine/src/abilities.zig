@@ -127,7 +127,6 @@ pub const Lookup = fn (data.AbilityId) Ability;
 
 pub const Arrival = arrival_file.Arrival;
 pub const Permit = arrival_file.Permit;
-pub const ArrivalTerms = arrival_file.Terms;
 
 /// A trigger as it reaches one ability.
 pub const Occasion = struct {

@@ -60,7 +60,9 @@ fn points(s: *GameScenario) [2]u16 {
 /// Nobody is Engaged, so one Pass runs the Combat Phase out and the Scoring Phase resolves.
 fn score(s: *GameScenario) !void {
     try s.decide(.{ .activation = .{ .player = 0 } });
-    try expect(try s.command(0, .pass) == .accepted);
+    const r = try s.command(0, .pass);
+    if (r == .rejected) std.debug.print("REJ {any}\n", .{r});
+    try expect(r == .accepted);
 }
 
 const Kind = engine.Command.MissionAction.Kind;
@@ -305,6 +307,29 @@ test "nothing is claimed in Round 1, nor a Marker of one's own colour" {
         _ = try deployed(&s, 0, .marine, 6, .{ .x = 3000, .y = 1800 });
         try score(&s);
         try expectEqual(case.round + 1, s.state.public.round);
+    }
+}
+
+test "R-096 a Unit Engaged with more enemy Supply than its own is not asked to claim" {
+    for ([_]u8{ 6, 12 }) |enemies| {
+        var s = try hunt(2, .combat);
+        defer s.deinit();
+        try watchers(&s);
+        try marker(&s, 4, .{ .position = spot, .controller = 0 });
+        // The enemy stands more than 3 inches from the Marker, so it does not take Control.
+        const unit = try deployed(&s, 0, .marine, 6, .{ .x = 2470, .y = 1800 });
+        _ = try deployed(&s, 1, .marine, enemies, .{ .x = 2250, .y = 1800 });
+        // Engaged Units must act in the Combat Phase before it can end: they have.
+        for (s.state.public.units) |each| {
+            try s.apply(.{ .activation_marked = .{ .unit = each.id, .phase = .combat } });
+        }
+        try score(&s);
+        // 6 Marines are Supply 1, 12 Supply 2: they claim against Supply 1 and not against 2.
+        if (enemies == 6) {
+            try expectEqual(unit, s.state.public.decisionTop().?.choice.unit.?);
+        } else {
+            try expectEqual(3, s.state.public.round);
+        }
     }
 }
 

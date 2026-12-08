@@ -236,6 +236,7 @@ pub const Reader = struct {
         if (range) |distance| {
             if (!reader.unitWithin(from, target, distance)) return .target_out_of_range;
         }
+        // R-056: a pick is a target too, so Line of Sight is from the ability's user.
         // R-126: a HIDDEN friend too is seen only from 4".
         if (options.line_of_sight and !reader.unitVisible(from, target)) {
             return .target_not_visible;

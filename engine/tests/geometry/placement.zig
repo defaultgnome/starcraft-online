@@ -544,6 +544,25 @@ test "R-050 a Charge succeeds at exactly the distance needed, and not below" {
     try expectEqual(null, try chargeFrom(&built, 699, at(1926, 1000)));
 }
 
+test "R-051 the Charge search misses an end narrower than its 0.25 inch grid" {
+    // A corridor between two walls whose legal centre line is 10 wide: no grid point
+    // from the start falls in it, and no contact spot either. Widening it takes in y = 1000.
+    for ([_]struct { below_top: i32, found: bool }{
+        .{ .below_top = 944, .found = false },
+        .{ .below_top = 900, .found = true },
+    }) |case| {
+        var s = Scenario.init(5400, 3600);
+        _ = s.model(1, 0, 1000, 1000, 32, 2, false);
+        _ = s.model(2, 1, 1800, 1031, 32, 2, false);
+        _ = s.rectangle(.wall, 2, 1300, 0, 2400, case.below_top);
+        _ = s.rectangle(.wall, 2, 1300, 1080, 2400, 3600);
+        var built = Built.init(&s);
+        defer built.deinit();
+        const result = try chargeFrom(&built, 900, at(1800, 1031));
+        try expectEqual(case.found, result != null);
+    }
+}
+
 test "R-050 the engine's Charge end is on the nominated model's side" {
     var s = Scenario.init(5400, 3600);
     _ = s.model(1, 0, 1000, 1000, 32, 2, false);
