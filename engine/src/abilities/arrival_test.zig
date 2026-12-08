@@ -373,8 +373,7 @@ fn placedFrom(unit: engine.UnitId, from: engine.UnitId, to: Point) engine.Comman
 }
 
 fn radiusOf(profile: data.UnitProfileId) i32 {
-    const millimetres = data.units[@backingInt(profile)].base_diameter_mm;
-    return engine.geometry.baseRadiusFromMillimetres(millimetres);
+    return engine.base_size.fixtureRadius(profile);
 }
 
 test "FAQ Phase Prism sets Artanis in Base-to-Base contact and returns the other Unit" {

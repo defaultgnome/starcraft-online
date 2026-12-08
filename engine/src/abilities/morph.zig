@@ -4,6 +4,7 @@
 //! `Unit.morphed`). It cannot activate for the rest of the Round.
 
 const std = @import("std");
+const base_size = @import("../base_size.zig");
 const assert = std.debug.assert;
 const data = @import("data");
 const casualties = @import("../attack/casualties.zig");
@@ -54,7 +55,10 @@ pub fn morph(ctx: *Ctx, morphed: Morph) Ctx.Error!void {
     // MORPH says "any Enemy Unit". The Engagement end rule below passes over one whose Flying
     // state differs, so the distance is measured here too.
     const card = content.unitProfile(view.rules_version, morphed.profile);
-    const circle: geometry.Circle = .{ .centre = morphed.at.to, .radius = summon.radiusOf(card) };
+    const circle: geometry.Circle = .{
+        .centre = morphed.at.to,
+        .radius = base_size.radiusOf(card),
+    };
     if (summon.enemyNear(view, found.owner, circle, enemy_distance)) {
         return ctx.refuse(.end_illegal);
     }

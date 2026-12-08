@@ -2,6 +2,7 @@
 //! set around it, and what that costs (Grass, Models with no position, BURROWED) follows.
 
 const std = @import("std");
+const base_size = @import("../base_size.zig");
 const assert = std.debug.assert;
 const abilities = @import("../abilities.zig");
 const artefact_hunt = @import("../missions/artefact_hunt.zig");
@@ -272,7 +273,7 @@ pub fn moveEnded(
 
 fn modelsAt(exec: *Exec, unit: *const Unit, from: Point) Exec.Error![]const Model {
     const profile = content.unitProfile(exec.view().rules_version, unit.profile);
-    const radius = geometry.baseRadiusFromMillimetres(profile.base_diameter_mm);
+    const radius = base_size.radiusOf(profile);
     const models = try exec.arena.alloc(Model, unit.modelCount());
     @memset(models, .{
         .position = from,

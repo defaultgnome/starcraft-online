@@ -440,24 +440,22 @@ test "an ability that sets a token the data gives no size is not implemented (#2
     try std.testing.expectEqual(null, flaw(waiting));
 }
 
-test "the registry lists no ability that waits on a token size" {
+test "the abilities that still wait on a token size are exactly these" {
     @setEvalBranchQuota(1_000_000);
-    var waiting: usize = 0;
+    // Their kinds have no size in the data: Faction Indicator, Force Wall, Bile Bomb,
+    // Corrosive Bile, Ravager Burrow and Dark Swarm (#22).
+    const expected: std.EnumSet(data.AbilityId) = .initMany(&.{
+        .bombard,            .corrosive_bile,     .deep_tunnel,  .executors_will,
+        .force_wall,         .gestate_dark_swarm, .mass_recall,  .oversight_mode,
+        .ready_for_dust_off, .scanner_sweep,      .surveillance, .telekinetic_push,
+        .ventral_sacs,       .void_prison,        .warp_conduit,
+    });
     inline for (std.enums.values(data.AbilityId)) |id| {
         if (comptime writtenImplementation(@tagName(id)) != null) {
-            waiting += 1;
-            try std.testing.expect(!ability(id).implemented);
+            try std.testing.expectEqual(expected.contains(id), !ability(id).implemented);
+        } else {
+            try std.testing.expect(!expected.contains(id));
         }
-    }
-    try std.testing.expect(waiting > 0);
-}
-
-test "no kind of token has a size in the data yet" {
-    // When a radius lands in the data, the abilities of that kind become written for real: delete
-    // this test (or the kinds it still lacks), drop `sizeTokensForTest` from their tests and test
-    // the radii themselves.
-    for (std.enums.values(Token.Kind)) |kind| {
-        try std.testing.expectEqual(null, tokens.dataRadius(kind));
     }
 }
 

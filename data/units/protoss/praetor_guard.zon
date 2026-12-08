@@ -14,7 +14,7 @@
     .hit_points = 4,
     .shield = 3,
     .size = 2,
-    .base_diameter_mm = 32, // placeholder value, unverified
+    .base_diameter_mm = 40,
     .composition = .{
         .{ .models = 3, .cost_minerals = 260 }, // rulebook 12.10: 280
     },

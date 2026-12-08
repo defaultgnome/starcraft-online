@@ -9,7 +9,7 @@
     .evade = null,
     .hit_points = 14,
     .size = 2, // printed "2 (3 in Siege Mode)"
-    .base_diameter_mm = 32, // placeholder value, unverified
+    .base_diameter_mm = 150,
     .composition = .{
         .{ .models = 1, .cost_minerals = 220 },
     },

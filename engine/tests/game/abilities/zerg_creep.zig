@@ -316,40 +316,6 @@ test "R-148 Living Glob of Tissue: only the card holder's Creep Tumors get it" {
     try expect(!placed[1].displacement);
 }
 
-test "Spawn Creep Tumor, Creep Spread and Excrete Creep wait for the token's size" {
-    var s = GameScenario.init(open_ground);
-    defer s.deinit();
-    const queen = try s.put(0, .queen, .{ .at = &.{at(1000, 1000)} });
-    const spot: []const engine.Target = &.{.{ .point = at(1113, 1000) }};
-    try beginTurn(&s, .movement);
-    const own: engine.AbilityOwner = .{ .unit = queen };
-    const spawned = try s.use(.{
-        .unit = queen,
-        .owner = own,
-        .ability = .spawn_creep_tumor,
-        .targets = spot,
-        .payment = &.{swarm},
-    });
-    try expectEqual(.ability_not_implemented, spawned.rejected);
-    const card: engine.AbilityOwner = .{ .card = hatchery };
-    const spread = try s.use(.{
-        .unit = queen,
-        .owner = card,
-        .ability = .creep_spread,
-        .targets = spot,
-    });
-    try expectEqual(.ability_not_implemented, spread.rejected);
-    try beginTurn(&s, .assault);
-    const sac: engine.AbilityOwner = .{ .card = overlord };
-    const excreted = try s.use(.{
-        .unit = queen,
-        .owner = sac,
-        .ability = .excrete_creep,
-        .targets = spot,
-    });
-    try expectEqual(.ability_not_implemented, excreted.rejected);
-}
-
 fn lurkingEvade(s: *GameScenario, defender: engine.UnitId, attacker: engine.UnitId) struct {
     granted: bool,
     modifier: i16,
@@ -426,4 +392,23 @@ test "FAQ: Wild Mutation and Glial Reconstitution are both BUFF Speed and do not
         .ability = .wild_mutation,
     })) == .accepted);
     try expectEqual(before + 2, speed(&s, roach).?);
+}
+
+test "Spawn Creep Tumor at the data's sizes: a 28 mm token touching the Queen" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    s.dataBaseSizes();
+    const queen = try s.put(0, .queen, .{ .at = &.{at(1000, 1000)} });
+    try beginTurn(&s, .movement);
+    var used: GameScenario.Use = .{
+        .unit = queen,
+        .ability = .spawn_creep_tumor,
+        .payment = &.{swarm},
+    };
+    // Radii of 157 (80 mm) and 55 (28 mm).
+    used.targets = &.{.{ .point = at(1230, 1000) }};
+    try expectEqual(.target_out_of_range, (try s.use(used)).rejected);
+    used.targets = &.{.{ .point = at(1212, 1000) }};
+    try expect((try s.use(used)) == .accepted);
+    try expectEqual(55, s.view().tokens[0].circle.radius);
 }
