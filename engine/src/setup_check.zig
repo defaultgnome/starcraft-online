@@ -78,7 +78,7 @@ fn checkDeployment(
 }
 
 fn checkLists(arena: Allocator, setup: *const Setup, rules_version: RulesVersion) SetupError!void {
-    // ponytail: every card in the data is for one Engagement Scale, so any of them tells it.
+    // Every card in the data is for one Engagement Scale, so any of them tells it.
     const deployment = switch (setup.cards) {
         .fixed => |fixed| fixed.deployment,
         .draft => |draft| draft.deployments[0][0],
