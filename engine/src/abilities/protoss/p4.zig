@@ -4,6 +4,7 @@
 const std = @import("std");
 const assert = std.debug.assert;
 const abilities = @import("../../abilities.zig");
+const command = @import("../../command.zig");
 const activation = @import("../../flow/activation.zig");
 const geometry = @import("../../geometry.zig");
 const ids = @import("../../ids.zig");
@@ -45,12 +46,14 @@ pub const blink: Ability = .{
 pub const force_field: Ability = .{
     .kind = .active,
     .open_aim = listedByPoint(.force_field),
+    .gate = oneTokenGate,
     .check = forceFieldCheck,
     .resolve = forceFieldResolve,
 };
 pub const force_wall: Ability = .{
     .kind = .active,
     .open_aim = listedByPoint(.force_wall),
+    .gate = forceWallGate,
     .check = forceWallCheck,
     .resolve = forceWallResolve,
 };
@@ -64,6 +67,7 @@ pub const guardian_shield: Ability = .{
 pub const mass_recall: Ability = .{
     .kind = .active,
     .open_aim = listedByPoint(.faction_indicator),
+    .gate = oneTokenGate,
     .check = indicatorCheck,
     .resolve = massRecallResolve,
 };
@@ -91,6 +95,7 @@ pub const psionic_storm = Ability.todo(.active);
 pub const psionic_transfer: Ability = .{
     .kind = .active,
     .open_aim = listedByPoint(.shade),
+    .gate = oneTokenGate,
     .check = psionicTransferCheck,
     .resolve = psionicTransferResolve,
     .triggers = &.{.round_ending},
@@ -107,6 +112,7 @@ pub const strategic_recall: Ability = .{
 pub const surveillance: Ability = .{
     .kind = .active,
     .open_aim = listedByPoint(.faction_indicator),
+    .gate = oneTokenGate,
     .check = indicatorCheck,
     .resolve = indicatorResolve,
     .aura = true,
@@ -115,6 +121,7 @@ pub const surveillance: Ability = .{
 pub const telekinetic_push: Ability = .{
     .kind = .active,
     .open_aim = listedByPoint(.force_wall),
+    .gate = telekineticPushGate,
     .check = telekineticPushCheck,
     .resolve = telekineticPushResolve,
 };
@@ -122,12 +129,14 @@ pub const void_blink: Ability = .{
     .kind = .active,
     .open_aim = true,
     .takes_path = true,
+    .gate = unengagedGate,
     .check = voidBlinkCheck,
     .resolve = voidBlinkResolve,
 };
 pub const void_prison: Ability = .{
     .kind = .active,
     .open_aim = listedByPoint(.faction_indicator),
+    .gate = oneTokenGate,
     .check = voidPrisonCheck,
     .resolve = indicatorResolve,
     .aura = true,
@@ -150,9 +159,31 @@ fn pathCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     return if (use.path == null) .end_illegal else null;
 }
 
+fn unengagedGate(reader: *const Reader, use: abilities.Use) ?Rejection {
+    return if (reader.engaged(use.acting_unit.?)) .unit_engaged else null;
+}
+
 fn voidBlinkCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (reader.engaged(use.acting_unit.?)) return .unit_engaged;
+    if (unengagedGate(reader, use)) |why| return why;
     return pathCheck(reader, use);
+}
+
+fn oneTokenGate(reader: *const Reader, _: abilities.Use) ?Rejection {
+    return tokens.refusal(reader.view, 1);
+}
+
+/// One pair at a time: Cleanup removes a Round's walls before Force Wall can be used again.
+fn forceWallGate(reader: *const Reader, use: abilities.Use) ?Rejection {
+    var held: [force_walls_max]Token = undefined;
+    if (wallsOf(reader, use.player, &held).len != 0) return .not_eligible_now;
+    return tokens.refusal(reader.view, force_walls_max);
+}
+
+/// With no Force Wall on the battlefield there is nothing to push.
+fn telekineticPushGate(reader: *const Reader, use: abilities.Use) ?Rejection {
+    var held: [force_walls_max]Token = undefined;
+    const walls = wallsOf(reader, use.player, &held);
+    return if (walls.len == 0) .target_illegal else null;
 }
 
 fn blinkResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
@@ -244,14 +275,15 @@ fn wallsOf(reader: *const Reader, player: ids.PlayerId, found: []Token) []const 
     var count: usize = 0;
     for (reader.view.tokens) |token| {
         if (token.kind != .force_wall or token.owner != player) continue;
-        if (count == found.len) break;
+        // `forceWallGate` refuses a second pair.
+        assert(count < found.len);
         found[count] = token;
         count += 1;
     }
     return found[0..count];
 }
 
-/// One point for each Friendly Force Wall, by id. R-138: none is pushed onto a Model, another
+/// One point for each Friendly Force Wall, by id. R-149: none is pushed onto a Model, another
 /// token (a wall still to move included) or IMPASSABLE terrain.
 fn telekineticPushCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     var held: [force_walls_max]Token = undefined;
@@ -409,13 +441,21 @@ fn psionicTransferOn(ctx: *Ctx, occasion: abilities.Occasion) Exec.Error!void {
 fn psionicTransferInput(
     ctx: *Ctx,
     waiting: Ctx.Waiting,
-    answer: @import("../../command.zig").Command.AbilityInput,
+    answer: command.Command.AbilityInput,
 ) Exec.Error!void {
-    if (answer.decline) return;
+    // Nothing reads targets, or a path beside declining.
+    if (answer.targets.len != 0) {
+        ctx.rejected = .target_illegal;
+        return;
+    }
+    if (answer.decline) {
+        if (answer.path != null) ctx.rejected = .end_illegal;
+        return;
+    }
     const unit = waiting.owner.unit;
     const shade = shadeOf(&ctx.reader, unit) orelse return;
     // A refusal refuses the answer, and the player may still decline.
-    _ = try ctx.setAtToken(unit, shade);
+    _ = try ctx.setAtTokenAs(unit, shade, answer.path);
 }
 
 /// Whether `holder` is a Unit's passive, and that Unit's Shade is within `distance` of `unit`.

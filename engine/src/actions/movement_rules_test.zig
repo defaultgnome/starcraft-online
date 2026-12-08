@@ -33,6 +33,10 @@ fn lookup(id: data.AbilityId) abilities.Ability {
     };
 }
 
+fn withoutSquadron(id: data.AbilityId) abilities.Ability {
+    return if (id == .squadron) .{ .kind = .passive } else abilities.ability(id);
+}
+
 fn largeAnswer(_: *const Reader, _: abilities.Holder, question: *characteristics.Question) void {
     switch (question.*) {
         .movement_rules => |*rules| {
@@ -274,7 +278,7 @@ test "Squadron: Zerglings set 3.5 inches from the Leading Model are In Coherency
     // Without Squadron the same placement is refused.
     try expectEqual(
         Rejection.not_in_coherency,
-        try movement.move(&game.exec, zerglings, .{
+        try movement.moveWith(withoutSquadron, &game.exec, zerglings, .{
             .unit = zerglings,
             .to = at(1000, 1600),
             .followers = &.{at(1350, 1600)},

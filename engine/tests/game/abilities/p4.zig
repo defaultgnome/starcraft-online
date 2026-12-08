@@ -236,7 +236,7 @@ test "Force Wall: two tokens Wholly Within 8\", not on each other" {
     try expect(tokensOf(&s)[0].id != tokensOf(&s)[1].id);
 }
 
-test "R-138 Telekinetic Push: each Force Wall moves Wholly Within 6\", onto no Model" {
+test "R-149 Telekinetic Push: each Force Wall moves Wholly Within 6\", onto no Model" {
     sizeTokens();
     defer engine.tokens.test_radius = null;
     var s = GameScenario.init(open_ground);
@@ -435,6 +435,57 @@ test "R-106 Psionic Transfer: at the End of the Round the Unit may be set on its
     try expect((try s.command(0, answer)) == .accepted);
     try expectEqual(at(2000, 1000), positionOf(&s, adept));
     try expectEqual(0, tokensOf(&s).len);
+}
+
+test "Psionic Transfer: the player may set the Followers, and nothing else is read" {
+    sizeTokens();
+    defer engine.tokens.test_radius = null;
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const adept = try put(&s, 0, .adept, &.{}, &.{ at(1000, 1000), at(1000, 1200) });
+    _ = try put(&s, 1, .marine, &.{}, &.{at(4000, 2500)});
+    try deal(&s, 0, &.{templar_caste});
+    try turn(&s, .movement, 0);
+    try useTransfer(&s, adept, at(2000, 1000));
+    try expect((try s.command(0, .{ .hold = .{ .unit = adept } })) == .accepted);
+    try passToRoundEnd(&s);
+    const named: engine.LeaderPath = .{ .to = at(2000, 1000), .followers = &.{at(2000, 1200)} };
+    const aimless: engine.Command = .{ .ability_input = .{
+        .targets = &.{.{ .unit = adept }},
+    } };
+    try expectEqual(.target_illegal, (try s.command(0, aimless)).rejected);
+    const both: engine.Command = .{ .ability_input = .{ .decline = true, .path = named } };
+    try expectEqual(.end_illegal, (try s.command(0, both)).rejected);
+    const elsewhere: engine.Command = .{ .ability_input = .{ .path = .{ .to = at(2100, 1000) } } };
+    try expectEqual(.end_illegal, (try s.command(0, elsewhere)).rejected);
+    const answer: engine.Command = .{ .ability_input = .{ .path = named } };
+    try expect((try s.command(0, answer)) == .accepted);
+    try expectEqual(at(2000, 1000), positionOf(&s, adept));
+    try expectEqual(at(2000, 1200), unitOf(&s, adept).models[1].position);
+}
+
+fn offered(s: *GameScenario, unit: engine.UnitId, ability: data.AbilityId) !bool {
+    const listed = try engine.query.usableAbilities(s.arena.allocator(), &s.state.public, unit);
+    for (listed) |option| {
+        if (option.ability == ability) return true;
+    }
+    return false;
+}
+
+test "Blink, Phase and Void Blink: listed by what no path changes" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const stalker = try put(&s, 0, .stalker, &.{}, &.{at(500, 500)});
+    const zeratul = try put(&s, 0, .zeratul, &.{}, &.{at(1000, 1000)});
+    const engaged = try put(&s, 0, .zeratul, &.{}, &.{at(2000, 1000)});
+    _ = try put(&s, 1, .marine, &.{}, &.{at(2150, 1000)});
+    try deal(&s, 0, &.{ templar_caste, warp_prism });
+    try turn(&s, .movement, 0);
+    try expect(try offered(&s, stalker, .blink));
+    try expect(try offered(&s, stalker, .phase));
+    try turn(&s, .assault, 0);
+    try expect(try offered(&s, zeratul, .void_blink));
+    try expect(!try offered(&s, engaged, .void_blink));
 }
 
 fn precisionOf(s: *GameScenario, attacker: engine.UnitId, target: engine.UnitId) !?u8 {

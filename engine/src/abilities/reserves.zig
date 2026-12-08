@@ -8,6 +8,7 @@ const data = @import("data");
 const artefact_hunt = @import("../missions/artefact_hunt.zig");
 const ids = @import("../ids.zig");
 const statuses = @import("../statuses.zig");
+const tokens = @import("tokens.zig");
 const Ctx = @import("ctx.zig").Ctx;
 const Exec = @import("../exec.zig").Exec;
 const Reader = @import("reader.zig").Reader;
@@ -25,7 +26,7 @@ pub fn returnToReserves(ctx: *Ctx, unit: ids.UnitId) Exec.Error!void {
     // Each event replaces the slice; the one walked stays as it was.
     for (ctx.exec.view().tokens) |token| {
         if (token.from_unit != unit or token.stay_in_play) continue;
-        try ctx.exec.emit(.{ .token_removed = .{ .id = token.id } });
+        try tokens.remove(ctx.exec, token);
     }
 }
 

@@ -116,6 +116,8 @@ pub const Kept = struct {
 /// The changes to one Characteristic. Positive is better for its Unit, so a bonus lowers a
 /// Target Number and raises a value.
 pub const Tally = struct {
+    /// Whose Characteristic is asked, for a card's passive; null for a weapon's or a roll's.
+    unit: ?ids.UnitId = null,
     modifier: i16 = 0,
     buff: u8 = 0,
     debuff: u8 = 0,
@@ -259,6 +261,8 @@ pub const EvadeRoll = struct {
     defender: ids.UnitId,
     /// Null for HITS with no Unit behind them.
     attacker: ?ids.UnitId,
+    /// What is dealing the Damage; null where the asker does not say.
+    attack_kind: ?AttackKind = null,
     tally: Tally = .{},
     /// A Target Number no modifier changes.
     fixed: ?u8 = null,
@@ -514,6 +518,13 @@ pub fn armour(reader: *const Reader, id: ids.UnitId) u8 {
     return tallyOf(reader, id, .armour).targetNumber(reader.profile(id).armour);
 }
 
+/// `armour` with a DEBUFF of one attack beside the Unit's own: the higher counts (R-046).
+pub fn armourDebuffed(reader: *const Reader, id: ids.UnitId, debuff: u8) u8 {
+    var tally = tallyOf(reader, id, .armour);
+    tally.addDebuff(debuff);
+    return tally.targetNumber(reader.profile(id).armour);
+}
+
 /// Null: the card has no Evade; `Question.evade_granted` may still allow a roll.
 pub fn evade(reader: *const Reader, id: ids.UnitId) ?u8 {
     const printed = reader.profile(id).evade orelse return null;
@@ -659,7 +670,7 @@ fn tallyOf(
     id: ids.UnitId,
     comptime asked: std.meta.Tag(Question),
 ) Tally {
-    var tally: Tally = .{};
+    var tally: Tally = .{ .unit = id };
     const characteristic = @field(effect.Effect.Characteristic, @tagName(asked));
     addEffects(&tally, reader.unit(id).effects, characteristic);
     var question = @unionInit(Question, @tagName(asked), tally);

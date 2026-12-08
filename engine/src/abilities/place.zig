@@ -58,10 +58,22 @@ pub fn place(
 /// R-106: the first Model's centre goes on the token's, the others around it, Engagement Range
 /// allowed (FAQ). The token is removed. It is not a PLACE.
 pub fn setAtToken(ctx: *Ctx, unit: ids.UnitId, token: u16) Exec.Error!?Rejection {
+    return setAtTokenAs(ctx, unit, token, null);
+}
+
+/// `setAtToken` with the Models where `named` has them: its Leading Model goes on the token, so
+/// `to` is the token's centre.
+pub fn setAtTokenAs(
+    ctx: *Ctx,
+    unit: ids.UnitId,
+    token: u16,
+    named: ?command.LeaderPath,
+) Exec.Error!?Rejection {
     const centre = for (ctx.exec.view().tokens) |held| {
         if (held.id == token) break held.circle.centre;
     } else return refuse(ctx, .target_illegal);
-    const path: command.LeaderPath = .{ .to = centre };
+    const path: command.LeaderPath = named orelse .{ .to = centre };
+    if (path.to.x != centre.x or path.to.y != centre.y) return refuse(ctx, .end_illegal);
     if (problem(ctx.exec, unit, path)) |why| return refuse(ctx, why);
     const owner = ctx.exec.view().findUnit(unit).?.owner;
     const spared = try engageable(ctx.exec, owner, path);
