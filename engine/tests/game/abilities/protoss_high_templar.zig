@@ -23,6 +23,7 @@ const window = protoss_support.window;
 
 const warp_gate: engine.CardState = .{ .card = .{ .tactical = .warp_gate } };
 const left_edge: engine.EdgeRef = .{ .side = .left, .from = 1000, .to = 2000 };
+/// Resource 1 each. Neither the Gateway nor the Forge is Unique.
 const gateway: engine.CardState = .{ .card = .{ .tactical = .gateway } };
 const forge: engine.CardState = .{ .card = .{ .tactical = .forge } };
 

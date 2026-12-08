@@ -1,5 +1,6 @@
 //! Abilities the Marine Unit prints, upgrades included: add one here.
 //! Its variants are here too: Raynor's Raiders.
+//! Stimpack, which the Marine also prints, is in `marauder.zig`.
 //!
 //! An Effect also reaches the questions about its carrier's attackers, so every answer checks
 //! which Unit holds it.

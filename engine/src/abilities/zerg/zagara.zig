@@ -1,4 +1,5 @@
 //! Abilities the Zagara Unit prints, upgrades included: add one here.
+//! Transfusion and Psionic Link, which Zagara also prints, are in `queen.zig`.
 
 const abilities = @import("../../abilities.zig");
 const aim = @import("../aim.zig");

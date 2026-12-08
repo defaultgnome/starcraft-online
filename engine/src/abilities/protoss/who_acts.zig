@@ -1,5 +1,6 @@
 //! Protoss abilities that decide who acts (Executor's Will, Bound by the Khala, Khassar de
-//! Templari): add one here. Every warp-in, Pylon Warp In included, is in `charge_and_warp.zig`.
+//! Templari): add one here. A warp-in is not one: Pylon Warp In is in `faction_cards.zig`, Warp In
+//! in `high_templar.zig`.
 //!
 //! Abilities that decide who acts call `activation_order.zig` directly where `Ctx` has no
 //! forward for the hook.
