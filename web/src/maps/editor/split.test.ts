@@ -130,7 +130,7 @@ describe("splitConvex", () => {
 describe("splitConvex shared boundaries", () => {
   // Parts drop collinear vertices (the engine rejects them), so a part's edge may be only
   // a piece of a neighbour's longer edge: the comb has (30,20)-(20,20) beside (20,20)-(40,20).
-  it("covers every edge by the outline or by a neighbour's edge, not always an identical one", () => {
+  it("covers each edge by the outline or a neighbour, not always identically", () => {
     let partial = 0;
     for (const outline of [U, comb, L]) {
       const parts = splitConvex(outline) ?? [];
