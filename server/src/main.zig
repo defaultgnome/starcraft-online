@@ -70,4 +70,5 @@ test {
     _ = @import("store/lists.zig");
     _ = @import("store/history.zig");
     _ = @import("store/games.zig");
+    _ = @import("store/game_log.zig");
 }

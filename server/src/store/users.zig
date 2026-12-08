@@ -237,16 +237,17 @@ fn concedeLocked(store: *Store, id: api.UserId, now_s: u32) sqlite.Error!void {
         \\SELECT g.id FROM games g JOIN game_players p ON p.game_id = g.id
         \\WHERE p.user_id = ?1 AND g.status IN ('setup', 'live', 'saved')
     ;
+    // A game in play-on already has its result, which stays (ADR-0013).
     const results = try store.db.prepare(
         "UPDATE game_players SET result = iif(user_id = ?1, 'loss', 'win') " ++
-            "WHERE game_id IN (" ++ unfinished ++ ")",
+            "WHERE result IS NULL AND game_id IN (" ++ unfinished ++ ")",
     );
     defer results.deinit();
     try results.bind(.{id});
     _ = try results.step();
     const ends = try store.db.prepare(
         "UPDATE games SET status = 'finished', ended_at = ?2, winner_user_id = " ++
-            "(SELECT user_id FROM game_players WHERE game_id = games.id AND user_id <> ?1) " ++
+            "(SELECT user_id FROM game_players WHERE game_id = games.id AND result = 'win') " ++
             "WHERE id IN (" ++ unfinished ++ ")",
     );
     defer ends.deinit();
@@ -553,4 +554,26 @@ test "changing the password voids reset links" {
     try std.testing.expect(try statement.step());
     const kinds = try statement.columnText(arena.allocator(), 0);
     try std.testing.expectEqualStrings("verify", kinds);
+}
+
+test "a game in play-on keeps its result when a player's account goes" {
+    var store = try Store.open(std.testing.io, ":memory:");
+    defer store.close();
+    const id = try insert(&store, .{ .username = "Mira" }, 0);
+    _ = try insert(&store, .{ .username = "Vex" }, 0);
+    try store.db.exec(
+        \\INSERT INTO games (id, status, settings_json, seed, rules_version, ranked, created_at,
+        \\  winner_user_id) VALUES (1, 'live', '{}', x'00', 'v', 0, 0, 1);
+        \\INSERT INTO game_players (game_id, seat, user_id, faction, list_snapshot_json, result)
+        \\VALUES (1, 0, 1, 'terran', '{}', 'win'), (1, 1, 2, 'zerg', '{}', 'loss')
+    );
+    try deleteAccount(&store, id, 7);
+    const statement = try store.db.prepare(
+        \\SELECT count(*) FROM games g JOIN game_players p ON p.game_id = g.id
+        \\WHERE g.status = 'finished' AND g.winner_user_id = 1
+        \\  AND p.result = iif(p.user_id = 1, 'win', 'loss')
+    );
+    defer statement.deinit();
+    try std.testing.expect(try statement.step());
+    try std.testing.expectEqual(@as(u32, 2), try statement.columnInt(u32, 0));
 }

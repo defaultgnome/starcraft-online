@@ -18,6 +18,28 @@ pub const NewGame = struct {
     seed: [32]u8,
 };
 
+/// How a game ended, to record.
+pub const Outcome = struct {
+    /// The winning seat; null is a draw.
+    winner: ?engine.PlayerId,
+    /// Indexed by seat.
+    vp: [2]u32,
+    now_s: u32,
+};
+
+/// What a room is built from.
+pub const StoredGame = struct {
+    status: api.GameStatus,
+    settings_json: []const u8,
+    /// Null for a game stored before rooms.
+    setup_json: ?[]const u8,
+    seed: []const u8,
+    rules_version: []const u8,
+    created_at_s: u32,
+    /// Indexed by seat.
+    players: [2]api.UserId,
+};
+
 pub const FinishedPlayer = struct {
     user_id: api.UserId,
     faction: api.Faction,
@@ -67,6 +89,74 @@ pub fn createFromTable(store: *Store, arena: Allocator, game: NewGame, now_s: u3
     }
     try store.db.commit();
     return game_id;
+}
+
+/// Null when there is no such game. A game without its two players is `error.Corrupt`.
+pub fn loadForRoom(store: *Store, arena: Allocator, game_id: api.GameId) !?StoredGame {
+    store.lock();
+    defer store.unlock();
+    const statement = try store.db.prepare(
+        \\SELECT status, settings_json, setup_json, seed, rules_version, created_at
+        \\FROM games WHERE id = ?1
+    );
+    defer statement.deinit();
+    try statement.bind(.{game_id});
+    if (!try statement.step()) return null;
+    const status_text = try statement.columnText(arena, 0);
+    return .{
+        .status = std.meta.stringToEnum(api.GameStatus, status_text) orelse return error.Corrupt,
+        .settings_json = try statement.columnText(arena, 1),
+        .setup_json = try statement.columnOptionalText(arena, 2),
+        .seed = try statement.columnBlob(arena, 3),
+        .rules_version = try statement.columnText(arena, 4),
+        .created_at_s = try statement.columnInt(u32, 5),
+        .players = try seatedUsers(store.db, game_id),
+    };
+}
+
+/// For a caller that holds the lock and a transaction (`game_log.appendEnding`).
+pub fn writeResult(db: sqlite.Db, game_id: api.GameId, outcome: Outcome) sqlite.Error!void {
+    const players = try db.prepare(
+        \\UPDATE game_players SET vp = iif(seat = 0, ?2, ?3),
+        \\  result = iif(?4 IS NULL, 'draw', iif(seat = ?4, 'win', 'loss'))
+        \\WHERE game_id = ?1
+    );
+    defer players.deinit();
+    try players.bind(.{ game_id, outcome.vp[0], outcome.vp[1], outcome.winner });
+    // An UPDATE returns no row.
+    _ = try players.step();
+    const game = try db.prepare(
+        \\UPDATE games SET status = 'finished', ended_at = ?2, winner_user_id =
+        \\  (SELECT user_id FROM game_players WHERE game_id = ?1 AND seat = ?3)
+        \\WHERE id = ?1
+    );
+    defer game.deinit();
+    try game.bind(.{ game_id, outcome.now_s, outcome.winner });
+    _ = try game.step();
+}
+
+/// For a caller that holds the lock.
+pub fn writeStatus(db: sqlite.Db, game_id: api.GameId, status: api.GameStatus) sqlite.Error!void {
+    const statement = try db.prepare("UPDATE games SET status = ?2 WHERE id = ?1");
+    defer statement.deinit();
+    try statement.bind(.{ game_id, status });
+    // An UPDATE returns no row.
+    _ = try statement.step();
+}
+
+fn seatedUsers(db: sqlite.Db, game_id: api.GameId) sqlite.Error![2]api.UserId {
+    const statement = try db.prepare(
+        "SELECT seat, user_id FROM game_players WHERE game_id = ?1 ORDER BY seat",
+    );
+    defer statement.deinit();
+    try statement.bind(.{game_id});
+    var users: [2]api.UserId = undefined;
+    for (&users, 0..) |*user, seat| {
+        if (!try statement.step()) return error.Corrupt;
+        if (try statement.columnInt(u32, 0) != seat) return error.Corrupt;
+        user.* = try statement.columnInt(api.UserId, 1);
+    }
+    return users;
 }
 
 pub fn insertFinished(store: *Store, game: FinishedGame) sqlite.Error!void {
