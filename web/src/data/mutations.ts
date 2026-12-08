@@ -55,12 +55,6 @@ export const useUpdateList = () =>
 export const useDeleteList = () =>
   useWrite(keys.lists, (id: number) => api<void>("DELETE", `/api/lists/${id}`));
 
-export function useValidateList() {
-  return useMutation(() => ({
-    mutationFn: (id: number) => api<wire.ListValidation>("POST", `/api/lists/${id}/validate`),
-  }));
-}
-
 export const useCreateTable = () =>
   useWrite(keys.tables, (body: wire.TableCreate) => api<wire.Table>("POST", "/api/tables", body));
 export const useUpdateTable = () => useTableWrite<wire.TableCreate, wire.Table>("PUT", "");

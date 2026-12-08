@@ -17,6 +17,7 @@ export const ICONS = {
   updates:
     '<path d="M4 10v4h3l6 4V6L7 10z"/><path d="M16.5 9a4 4 0 0 1 0 6M19 6.5a7.5 7.5 0 0 1 0 11"/>',
   "sign-out": '<path d="M10 4H4v16h6M15 8l4 4-4 4M19 12H9"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.3"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-5-5"/>',
   filter: '<path d="M3 5h18l-7 8v6l-4 2v-8z"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',

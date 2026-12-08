@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { Limits } from "../../gen/api";
-import { keptCards, limitsForChoice, pickable, scaleChoice, toggleCard } from "./list-limits";
+import {
+  keptCards,
+  limitsForChoice,
+  pickable,
+  scaleChoice,
+  toggleCard,
+  withMinerals,
+} from "./list-limits";
 
 const missions = [
   { id: "supply_drop", engagement_scale: "standard" },
@@ -42,5 +49,16 @@ describe("list limits", () => {
     expect(toggleCard(["a"], "b")).toEqual(["a", "b"]);
     expect(toggleCard(["a", "b"], "c")).toEqual(["a", "b"]);
     expect(toggleCard(["a", "b"], "a")).toEqual(["b"]);
+  });
+});
+
+describe("Custom Vespene Gas", () => {
+  it("follows a tenth of the Minerals until the player sets it", () => {
+    const followed = withMinerals({ minerals_max: 1000, gas_max: 100 }, 1555);
+    expect(followed).toEqual({ minerals_max: 1555, gas_max: 155 });
+    expect(withMinerals({ minerals_max: 1000, gas_max: 80 }, 3000)).toEqual({
+      minerals_max: 3000,
+      gas_max: 80,
+    });
   });
 });

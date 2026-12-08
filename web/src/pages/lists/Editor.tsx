@@ -1,79 +1,64 @@
-import { useNavigate } from "@solidjs/router";
-import { createMemo, createSignal, flush, onSettled, Show, untrack } from "solid-js";
-import { reported, useCreateList, useUpdateList, useValidateList } from "../../data/mutations";
-import type { ArmyList, Faction, ListInput, ListValidation } from "../../gen/api";
-import type { ContentData, UnitProfile } from "../../gen/data";
+import { createMemo, createSignal, Show, untrack } from "solid-js";
 import { customStart } from "../../engine/custom-start";
 import { useEngine } from "../../engine/use-engine";
-import { paths } from "../../router";
+import type { ArmyList, Faction, ListInput } from "../../gen/api";
+import type { ContentData, FactionCardId, UnitProfile } from "../../gen/data";
+import { isPhone } from "../../media";
 import { faction } from "../../theme";
-import { Button } from "../../ui/Button";
-import { ChipGroup } from "../../ui/ChipGroup";
 import { Dialog } from "../../ui/Dialog";
-import { Panel } from "../../ui/Panel";
-import { TextField } from "../../ui/TextField";
-import { FACTIONS, FACTION_NAMES } from "../../ui/values";
-import { NumberField } from "../play/NumberField";
-import { gas_range, minerals_range } from "../play/table-view";
-import { Cards } from "./Cards";
 import { Confirm } from "./Confirm";
-import { TotalsBar } from "./TotalsBar";
-import { listAdvice, listProblem, listTotals, option } from "./list-math";
+import { FactionStep } from "./FactionStep";
+import { Header } from "./Header";
 import {
-  keptCards,
-  limitsForChoice,
-  type ScaleChoice,
-  scale_choice_names,
-  scaleChoice,
-} from "./list-limits";
-import { UnitCards } from "./UnitCards";
-import { Units } from "./Units";
+  listIssues,
+  type Status,
+  statusLine,
+  type Step,
+  stepNote,
+  wantsCreep,
+} from "./list-issues";
+import { keptCards, limitsForChoice, type ScaleChoice } from "./list-limits";
+import { inputOf, listCheck, listTotals } from "./list-math";
+import { PreGameStep } from "./PreGameStep";
+import { heldIn } from "./picked";
+import { StepTabs } from "./StepTabs";
+import { TacticalStep } from "./TacticalStep";
+import { TotalsBar } from "./TotalsBar";
+import { UnitSheet } from "./UnitSheet";
+import { UnitsStep } from "./UnitsStep";
+import { useSaveList } from "./useSaveList";
 import { useUnsavedGuard } from "./useUnsavedGuard";
+import { YourList } from "./YourList";
 
 const no_cards = { faction_card: null, tactical_cards: [], creep_card: null };
 
-const scale_options = (Object.keys(scale_choice_names) as ScaleChoice[]).map((value) => ({
-  value,
-  label: scale_choice_names[value],
-}));
-
-/** The draft of one list; `list` is absent for a new one. */
-export function Editor(props: { list: ArmyList | undefined; content: ContentData }) {
+/** The draft of one list; `list` is absent for a new one. `lists` is every saved one. */
+export function Editor(props: {
+  list: ArmyList | undefined;
+  lists: readonly ArmyList[];
+  content: ContentData;
+}) {
   const initial = untrack((): ListInput => {
-    const list = props.list;
-    if (!list) {
-      const empty = { name: "", units: [], ...no_cards, mission_cards: [], deployment_cards: [] };
-      return { ...empty, faction: faction(), limits: { scale: "standard" } };
-    }
-    const { id: _id, minerals: _m, playable: _p, updated_at_s: _u, ...input } = list;
-    return input;
+    if (props.list) return inputOf(props.list);
+    const empty = { name: "", units: [], ...no_cards, mission_cards: [], deployment_cards: [] };
+    return { ...empty, faction: faction(), limits: { scale: "standard" } };
   });
   const [draft, setDraft] = createSignal(initial);
   const [saved, setSaved] = createSignal(JSON.stringify(initial));
-  const [id, setId] = createSignal(untrack(() => props.list?.id));
-  const [validation, setValidation] = createSignal<ListValidation | null>(null);
+  const [step, setStep] = createSignal<Step>("pregame");
+  const [list_shown, setListShown] = createSignal(false);
+  const [shown, setShown] = createSignal<UnitProfile | null>(null);
   const [next_faction, setNextFaction] = createSignal<Faction | null>(null);
   const { engine, error: engine_error } = useEngine();
-  const navigate = useNavigate();
-  const create = useCreateList();
-  const update = useUpdateList();
-  const validate = useValidateList();
-  // The first save moves "new" to its own id: that is not leaving, even with later edits.
-  const guard = useUnsavedGuard((to) => {
-    const list_id = id();
-    if (list_id !== undefined && to === paths.lists(String(list_id))()) return false;
-    return JSON.stringify(draft()) !== saved();
-  });
-  // A save can land after the player discarded and left.
-  let mounted = true;
-  onSettled(() => () => {
-    mounted = false;
-  });
+  const guard = useUnsavedGuard(() => JSON.stringify(draft()) !== saved());
+  const saving = useSaveList(
+    draft,
+    untrack(() => props.list?.id),
+    () => props.lists,
+    (sent) => setSaved(JSON.stringify(sent)),
+  );
 
-  const edit = (patch: Partial<ListInput>) => {
-    setDraft((current) => ({ ...current, ...patch }));
-    setValidation(null);
-  };
+  const edit = (patch: Partial<ListInput>) => setDraft((current) => ({ ...current, ...patch }));
   // Cards of another scale are taken out; under Custom limits every card stays.
   const changeLimits = (choice: ScaleChoice) => {
     const limits = limitsForChoice(choice, draft().limits, customStart(draft().limits, engine()));
@@ -84,129 +69,110 @@ export function Editor(props: { list: ArmyList | undefined; content: ContentData
       deployment_cards: keptCards(deployment_cards, props.content.deployment_cards, limits),
     });
   };
-  const custom = () => {
-    const limits = draft().limits;
-    return "custom" in limits ? limits.custom : null;
-  };
   const changeFaction = (value: Faction) => {
     const { units, faction_card, tactical_cards, creep_card } = draft();
     const chosen = units.length + tactical_cards.length;
     if (chosen > 0 || faction_card || creep_card) setNextFaction(value);
     else edit({ faction: value });
   };
-  const add = (profile: UnitProfile) => {
-    const unit = { profile: profile.id, models: option(profile, 0).models, upgrades: [] };
-    edit({ units: [...draft().units, unit] });
-  };
-
-  const afterSave = (list: ArmyList, sent: ListInput) => {
-    if (!mounted) return;
-    const was_new = id() === undefined;
-    setId(list.id);
-    setSaved(JSON.stringify(sent));
-    flush(); // the leave guard must see the draft as saved before we navigate
-    if (was_new) navigate(paths.lists(String(list.id))(), { replace: true });
-    validate.mutate(list.id).then((result) => {
-      // An answer about an older draft says nothing about this one.
-      if (JSON.stringify(draft()) === JSON.stringify(sent)) setValidation(result);
-    }, reported);
-  };
-  const save = () => {
-    const input = draft();
-    const list_id = id();
-    const write =
-      list_id === undefined ? create.mutate(input) : update.mutate({ id: list_id, input });
-    write.then((list) => afterSave(list, input), reported);
+  const changeFactionCard = (id: FactionCardId) => {
+    const creep_card = wantsCreep(id, props.content) ? draft().creep_card : null;
+    edit({ faction_card: id, creep_card });
   };
 
   const totals = createMemo(() => listTotals(engine(), draft(), props.content.rules_version));
-  const advice = createMemo(() => listAdvice(engine(), draft(), props.content.rules_version));
-  const problem = () => listProblem(draft().name, draft().units);
-  const busy = () => create.isPending || update.isPending;
+  const checked = createMemo(() => listCheck(engine(), draft(), props.content.rules_version));
+  const issues = createMemo(() => listIssues(draft(), checked().check, totals(), props.content));
+  const status = (): Status => {
+    const failure = engine_error() ?? checked().failure;
+    if (failure) return { text: failure, tone: "err" };
+    // Without the engine "ready" would be a guess.
+    if (!engine()) return { text: "Loading the rules", tone: "warn" };
+    return statusLine(issues(), step(), totals());
+  };
+
+  const catalogue = () => {
+    switch (step()) {
+      case "pregame":
+        return <PreGameStep content={props.content} draft={draft()} onChange={edit} />;
+      case "faction":
+        return (
+          <FactionStep
+            content={props.content}
+            draft={draft()}
+            onFactionCard={changeFactionCard}
+            onChange={edit}
+          />
+        );
+      case "tactical":
+        return <TacticalStep content={props.content} draft={draft()} onChange={edit} />;
+      case "units":
+        return (
+          <UnitsStep
+            content={props.content}
+            draft={draft()}
+            report={checked().check?.report ?? null}
+            onChange={(units) => edit({ units })}
+            onShow={setShown}
+          />
+        );
+    }
+  };
 
   return (
     <>
-      <Panel
-        head={
-          <>
-            <h1 class="h2 text-lg">{id() === undefined ? "New list" : "Edit list"}</h1>
-            <Button size="small" href={paths.lists()}>
-              All lists
-            </Button>
-          </>
-        }
-      >
-        <div class="flex flex-col gap-5 p-4 md:flex-row md:flex-wrap md:items-end md:px-6.5">
-          <div class="md:w-80">
-            <TextField label="Name" value={draft().name} onInput={(name) => edit({ name })} />
-          </div>
-          <ChipGroup
-            label="Faction"
-            options={FACTIONS.map((value) => ({ value, label: FACTION_NAMES[value] }))}
-            value={draft().faction}
-            onChange={changeFaction}
-          />
-          <ChipGroup
-            label="Scale"
-            options={scale_options}
-            value={scaleChoice(draft().limits)}
-            onChange={changeLimits}
-          />
-          <Show when={custom()}>
-            {(limits) => (
-              <>
-                <div class="md:w-36">
-                  <NumberField
-                    label="Minerals"
-                    value={limits().minerals_max}
-                    range={minerals_range}
-                    disabled={false}
-                    onCommit={(minerals_max) =>
-                      edit({ limits: { custom: { ...limits(), minerals_max } } })
-                    }
-                  />
-                </div>
-                <div class="md:w-36">
-                  <NumberField
-                    label="Vespene Gas"
-                    value={limits().gas_max}
-                    range={gas_range}
-                    disabled={false}
-                    onCommit={(gas_max) => edit({ limits: { custom: { ...limits(), gas_max } } })}
-                  />
-                </div>
-              </>
-            )}
-          </Show>
+      <Header
+        title={props.list ? "Edit list" : "New list"}
+        draft={draft()}
+        totals={totals()}
+        onName={(name) => edit({ name })}
+        onFaction={changeFaction}
+        onScale={changeLimits}
+        onCustom={(custom) => edit({ limits: { custom } })}
+      />
+      <StepTabs
+        step={step()}
+        note={(each) => stepNote(each, draft(), totals(), props.content)}
+        issues={engine() ? issues() : null}
+        onChoose={setStep}
+      />
+      <Show when={isPhone()}>
+        <div class="tabs">
+          <PhoneTab selected={!list_shown()} onClick={() => setListShown(false)}>
+            {step() === "units" ? "Units" : "Cards"}
+          </PhoneTab>
+          <PhoneTab selected={list_shown()} onClick={() => setListShown(true)}>
+            {`Your list · ${heldIn(step(), draft(), props.content)}`}
+          </PhoneTab>
         </div>
-      </Panel>
-
-      <div class="grid items-start gap-6 md:grid-cols-2">
-        <UnitCards
-          profiles={props.content.units.filter((profile) => profile.faction === draft().faction)}
-          factionCards={props.content.faction_cards}
-          full={draft().units.length}
-          onAdd={add}
-        />
-        <Units
-          units={draft().units}
-          lines={totals()?.units ?? null}
-          profiles={props.content.units}
-          onChange={(units) => edit({ units })}
-        />
+      </Show>
+      <div class="grid items-start gap-6 md:grid-cols-[3fr_2fr]">
+        <Show when={!isPhone() || !list_shown()}>{catalogue()}</Show>
+        <Show when={!isPhone() || list_shown()}>
+          <YourList
+            step={step()}
+            content={props.content}
+            draft={draft()}
+            lines={totals()?.units ?? null}
+            onChange={edit}
+            onShow={setShown}
+          />
+        </Show>
       </div>
 
-      <Cards content={props.content} draft={draft()} onChange={edit} />
+      <TotalsBar totals={totals()} status={status()} busy={saving.busy()} onSave={saving.save} />
 
-      <TotalsBar
-        totals={totals()}
-        validation={validation()}
-        problem={problem() ?? engine_error() ?? advice()}
-        blocked={problem() !== null || busy()}
-        busy={busy()}
-        onSave={save}
-      />
-
+      <Dialog open={shown() !== null} onClose={() => setShown(null)} title={shown()?.name ?? ""}>
+        <Show when={shown()}>{(profile) => <UnitSheet profile={profile()} />}</Show>
+      </Dialog>
+      <Dialog open={saving.asking()} onClose={saving.cancel} title="Override list">
+        <Confirm
+          body="Are you sure? This will override an existing list"
+          action="Override"
+          onCancel={saving.cancel}
+          onConfirm={saving.confirm}
+        />
+      </Dialog>
       <Dialog
         open={next_faction() !== null}
         onClose={() => setNextFaction(null)}
@@ -232,5 +198,19 @@ export function Editor(props: { list: ArmyList | undefined; content: ContentData
         />
       </Dialog>
     </>
+  );
+}
+
+/** On a phone the cards and "Your list" take turns. */
+function PhoneTab(props: { selected: boolean; onClick: () => void; children: string }) {
+  return (
+    <button
+      type="button"
+      class={["tab flex-1", { "is-sel": props.selected }]}
+      aria-pressed={props.selected ? "true" : "false"}
+      onClick={() => props.onClick()}
+    >
+      <span>{props.children}</span>
+    </button>
   );
 }
