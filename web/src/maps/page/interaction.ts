@@ -188,6 +188,13 @@ export function pruneSelection(state: EditorState, ids: readonly PieceId[]): Pie
   return ids.filter((id) => state.pieces.some((piece) => piece.id === id));
 }
 
+/** `ref` if its piece and access point still exist in `state`, else null. */
+export function pruneAccessSelection(state: EditorState, ref: AccessRef | null): AccessRef | null {
+  if (ref === null) return null;
+  const owner = state.pieces.find((piece) => piece.id === ref.id);
+  return owner !== undefined && ref.index < owner.access_points.length ? ref : null;
+}
+
 export type KeyAction =
   | "tool_select"
   | "tool_polygon"

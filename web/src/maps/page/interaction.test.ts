@@ -14,6 +14,7 @@ import {
   pointerUp,
   previewResult,
   previewState,
+  pruneAccessSelection,
   pruneSelection,
   removeLastVertex,
   type Step,
@@ -372,6 +373,16 @@ describe("actionForKey", () => {
     expect(press("z", { ctrl: true, in_input: true })).toBeNull();
     expect(press("q")).toBeNull();
     expect(press("r", { ctrl: true })).toBeNull();
+  });
+});
+
+describe("pruneAccessSelection", () => {
+  it("keeps a live access point and drops stale ones", () => {
+    const state = seedState();
+    expect(pruneAccessSelection(state, { id: 1, index: 0 })).toEqual({ id: 1, index: 0 });
+    expect(pruneAccessSelection(state, { id: 1, index: 1 })).toBeNull();
+    expect(pruneAccessSelection(state, { id: 9, index: 0 })).toBeNull();
+    expect(pruneAccessSelection(state, null)).toBeNull();
   });
 });
 

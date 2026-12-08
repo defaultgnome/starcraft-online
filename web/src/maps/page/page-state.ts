@@ -34,6 +34,7 @@ import {
   pointerMove,
   pointerUp,
   previewResult,
+  pruneAccessSelection,
   pruneSelection,
   removeLastVertex,
   type Step,
@@ -89,7 +90,7 @@ export function createEditorPage() {
     state: present(),
     // A stale id would trip the reducer's piece lookups, so only live ids go in.
     selection: pruneSelection(present(), selection()),
-    access_selected: access_selected(),
+    access_selected: pruneAccessSelection(present(), access_selected()),
     tool: tool(),
     grid: grid(),
     props: props(),
@@ -100,7 +101,7 @@ export function createEditorPage() {
     return {
       state: result?.ok ? result.state : present(),
       selection: pruneSelection(present(), selection()),
-      access_selected: access_selected(),
+      access_selected: pruneAccessSelection(present(), access_selected()),
       gesture: gesture(),
       problems: problems(),
       refused: result !== null && !result.ok,
@@ -168,10 +169,12 @@ export function createEditorPage() {
   };
 
   const deleteSelection = () => {
-    const access = access_selected();
-    if (access !== null) {
+    const picked = access_selected();
+    if (picked !== null) {
       setAccessSelected(null);
-      applyOp(removeAccessPoint(present(), access.id, access.index));
+      // The pick may be stale (the panel removed it or its piece): then Delete does nothing.
+      const access = pruneAccessSelection(present(), picked);
+      if (access !== null) applyOp(removeAccessPoint(present(), access.id, access.index));
       return;
     }
     const ids = selection();
@@ -249,9 +252,10 @@ export function createEditorPage() {
     });
     if (action === null) return;
     // Anywhere but the board (a focused button, a field) the keys keep their own meaning;
-    // only Ctrl+S saves from everywhere.
+    // Ctrl+S, Ctrl+Z and Ctrl+Y work from a focused button too (not from text fields).
     const on_board = target === null || target === document.body || target.tagName === "CANVAS";
-    if (!on_board && action !== "save") return;
+    const anywhere = action === "save" || action === "undo" || action === "redo";
+    if (!on_board && !anywhere) return;
     // Holding a key must not delete or turn again and again.
     if (event.repeat && repeat_blocked.has(action)) return;
     if (runAction(action, save)) event.preventDefault();
