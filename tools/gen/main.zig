@@ -1,6 +1,6 @@
 //! `zig build gen`: writes one generated file to stdout. The argument picks which:
-//! `engine` (engine.d.ts), `data` (data.d.ts), `api` (api.d.ts) or `json`
-//! (data-<rules_version>.json).
+//! `engine` (engine.d.ts), `data` (data.d.ts), `api` (api.d.ts),
+//! `versions` (versions.ts), `limits` (limits.ts) or `json` (data-<rules_version>.json).
 
 const std = @import("std");
 const data = @import("data");
@@ -101,7 +101,39 @@ const versions_typescript = header ++ versions: {
     break :versions text ++ "};\n";
 };
 
-const Output = enum { engine, data, api, json, versions };
+/// The limits the web states to a player before the server or the engine refuses.
+const limits_typescript = header ++ limits: {
+    const geometry = engine.geometry.limits;
+    break :limits constants(api, &.{
+        "list_name_bytes_max",
+        "list_units_max",
+        "list_tactical_cards_max",
+        "list_minerals_max",
+        "list_gas_max",
+        "table_name_bytes_max",
+        "table_clock_minutes_max",
+    }) ++ constants(geometry, &.{
+        "units_per_inch",
+        "battlefield_side_max",
+        "terrain_coordinate_abs_max",
+        "terrain_count_max",
+        "footprint_vertex_count_max",
+        "access_point_count_max",
+        "terrain_stack_depth_max",
+    });
+};
+
+/// One TypeScript `export const` per named integer of `namespace`.
+fn constants(comptime namespace: type, comptime names: []const []const u8) []const u8 {
+    comptime var text: []const u8 = "";
+    inline for (names) |name| {
+        const value = @field(namespace, name);
+        text = text ++ std.fmt.comptimePrint("export const {s} = {d};\n", .{ name, value });
+    }
+    return text;
+}
+
+const Output = enum { engine, data, api, json, versions, limits };
 
 pub fn main(init: std.process.Init) !void {
     const args = try init.minimal.args.toSlice(init.arena.allocator());
@@ -117,6 +149,7 @@ pub fn main(init: std.process.Init) !void {
         .api => try writer.writeAll(api_typescript),
         .json => try writeContentData(writer),
         .versions => try writer.writeAll(versions_typescript),
+        .limits => try writer.writeAll(limits_typescript),
     }
     try writer.flush();
 }
@@ -139,6 +172,18 @@ fn writeContentData(writer: *std.Io.Writer) !void {
     };
     try std.json.Stringify.value(content, .{ .whitespace = .indent_2 }, writer);
     try writer.writeByte('\n');
+}
+
+test "limits.ts carries the server's and the engine's own values" {
+    const lines = [_][]const u8{
+        "export const list_name_bytes_max = 40;\n",
+        "export const list_minerals_max = 50000;\n",
+        "export const table_clock_minutes_max = 600;\n",
+        "export const terrain_coordinate_abs_max = 15384;\n",
+    };
+    for (lines) |line| {
+        try std.testing.expect(std.mem.indexOf(u8, limits_typescript, line) != null);
+    }
 }
 
 test {

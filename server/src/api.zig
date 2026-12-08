@@ -28,6 +28,22 @@ pub const CustomLimits = struct { minerals_max: u32, gas_max: u32 };
 /// Placeholder until maps exist in data/ (Pillar B); then this becomes data's MapId.
 pub const MapId = enum { ashfall_ruins };
 
+// ---- limits: the web reads them from the generated limits.ts ----
+/// Soft limit, bytes.
+pub const list_name_bytes_max = 40;
+/// Soft limit.
+pub const list_units_max = 30;
+/// Soft limit.
+pub const list_tactical_cards_max = 20;
+/// Soft limit, Minerals of a Custom list or table. Engine `TableSettings.Custom` holds a `u16`.
+pub const list_minerals_max = 50_000;
+/// Soft limit, Vespene Gas of a Custom list or table.
+pub const list_gas_max = 10_000;
+/// Soft limit, bytes.
+pub const table_name_bytes_max = 40;
+/// Soft limit, minutes per player.
+pub const table_clock_minutes_max = 600;
+
 // ---- failures: every non-2xx response body ----
 pub const FailureCode = enum {
     invalid_input, // 400

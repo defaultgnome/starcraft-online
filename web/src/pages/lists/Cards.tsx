@@ -7,7 +7,8 @@ import { Panel } from "../../ui/Panel";
 import { RESOURCE_NAMES, SCALE_NAMES } from "../../ui/values";
 import { Abilities } from "./Abilities";
 import { draft_cards_per_kind, pickable, toggleCard } from "./list-limits";
-import { slotsLine, tactical_cards_max } from "./list-math";
+import { list_tactical_cards_max } from "../../gen/limits";
+import { slotsLine } from "./list-math";
 
 interface Props {
   content: ContentData;
@@ -156,7 +157,7 @@ function TacticalCards(props: Props) {
             </Show>
             <Button
               size="small"
-              disabled={chosen().length >= tactical_cards_max}
+              disabled={chosen().length >= list_tactical_cards_max}
               onClick={() => props.onChange({ tactical_cards: [...chosen(), card.id] })}
             >
               Add

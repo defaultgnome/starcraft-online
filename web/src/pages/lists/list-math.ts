@@ -1,14 +1,9 @@
 import type { ListInput, ListUnit } from "../../gen/api";
 import type { ArmySlots, UnitProfile } from "../../gen/data";
 import type { Totals } from "../../gen/engine";
+import { list_name_bytes_max, list_units_max } from "../../gen/limits";
 import type { Engine } from "../../engine/engine";
 import { engineVersionOf } from "../../engine/rules-version";
-
-// Soft limits, the server's own (server/src/lists/validate.zig): checked here to say so before
-// saving. The engine does not know them.
-export const name_bytes_max = 40;
-export const units_max = 30;
-export const tactical_cards_max = 20;
 
 /** The Composition Option `by` options away from the one with `models` (rules 9.1.6), held to
  * the card's options. A count the card lacks steps from its first option. */
@@ -94,8 +89,8 @@ export function listAdvice(
 /** Why the server would refuse this list, or `null`. */
 export function listProblem(name: string, units: readonly ListUnit[]): string | null {
   if (name.trim() === "") return "Name the list.";
-  if (new TextEncoder().encode(name).length > name_bytes_max) return "That name is too long.";
+  if (new TextEncoder().encode(name).length > list_name_bytes_max) return "That name is too long.";
   if (units.length === 0) return "Add a Unit.";
-  if (units.length > units_max) return `A list holds ${units_max} Units at most.`;
+  if (units.length > list_units_max) return `A list holds ${list_units_max} Units at most.`;
   return null;
 }
