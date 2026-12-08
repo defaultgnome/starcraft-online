@@ -34,7 +34,7 @@ export function PlayControls(props: {
                 when={asks(decision())}
                 fallback={<p class="t0 text-sm font-semibold">{turnLine(decision())}</p>}
               >
-                {/* New buttons for each view: focus left on an old one would eat the next Enter. */}
+                {/* New buttons per view: focus left on an old one would eat the next Enter. */}
                 <Show when={props.view} keyed>
                   {(view) => (
                     <DecisionPrompt
