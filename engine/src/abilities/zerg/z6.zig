@@ -35,7 +35,7 @@ pub const timing_push: Ability = .{
     .kind = .active,
     // The Deploy command names it; there is nothing to use by itself.
     .check = onlyByDeploying,
-    .resolve = resolveNothing,
+    .resolve = Ability.nothing,
     .arrive = pushArrive,
 };
 pub const ventral_sacs_written: Ability = .{
@@ -99,31 +99,14 @@ fn onlyByDeploying(_: *const Reader, _: abilities.Use) ?Rejection {
     return .not_eligible_now;
 }
 
-fn resolveNothing(_: *Ctx, _: abilities.Use) Exec.Error!void {}
-
 fn sacsCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     const radius = tokens.radius(.faction_indicator) orelse return .ability_not_implemented;
     if (use.targets.len != 1 or use.targets[0] != .point) return .target_illegal;
     if (aim.oneToken(reader, use)) |why| return why;
     const circle: geometry.Circle = .{ .centre = use.targets[0].point, .radius = radius };
     if (tokens.placeable(reader, circle, .{})) |why| return why;
-    return if (enemyWithin(reader, use.player, circle, sacs_enemy_distance)) .end_illegal else null;
-}
-
-fn enemyWithin(
-    reader: *const Reader,
-    player: ids.PlayerId,
-    circle: geometry.Circle,
-    distance: i32,
-) bool {
-    for (reader.view.units) |unit| {
-        if (unit.owner == player or !unit.onBattlefield()) continue;
-        for (unit.models) |model| {
-            const enemy = reader_file.circleOf(model);
-            if (geometry.circlesWithin(circle, enemy, distance)) return true;
-        }
-    }
-    return false;
+    const near = reader.enemyModelWithin(use.player, circle, sacs_enemy_distance);
+    return if (near) .end_illegal else null;
 }
 
 fn sacsResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {

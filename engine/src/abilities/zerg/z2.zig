@@ -45,7 +45,7 @@ pub const carapace: Ability = .{
     .kind = .reaction,
     .triggers = &.{.armour_roll},
     .eligible = carapaceEligible,
-    .for_unit = rolling,
+    .for_unit = aim.armourRollUnit,
     .resolve = carapaceResolve,
 };
 pub const debilitating_claws: Ability = .{
@@ -158,10 +158,6 @@ fn broodResolve(ctx: *Ctx, _: abilities.Use) Exec.Error!void {
 
 fn carapaceEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
     return reader.owner(occasion.trigger.armour_roll.unit) == occasion.player;
-}
-
-fn rolling(trigger: Trigger) ids.UnitId {
-    return trigger.armour_roll.unit;
 }
 
 fn carapaceResolve(ctx: *Ctx, _: abilities.Use) Exec.Error!void {
@@ -288,19 +284,17 @@ fn mutatingCarapaceAnswer(
     holder: abilities.Holder,
     question: *Question,
 ) void {
-    const held = switch (holder) {
-        .effect => |held| held,
-        .owner, .token => return,
-    };
-    const selected: ids.UnitId = @intCast(held.effect.kind.ability_defined[0]);
+    const carrier = holder.carrier() orelse return;
+    const made = holder.heldEffect() orelse return;
+    const selected: ids.UnitId = @intCast(made.kind.ability_defined[0]);
     switch (question.*) {
         .evade_granted => |*asked| {
-            if (asked.defender != held.unit or asked.attacker != selected) return;
+            if (asked.defender != carrier or asked.attacker != selected) return;
             if (asked.attack_kind == .ability) return;
             asked.granted = true;
         },
         .evade_roll => |*roll| {
-            if (roll.defender != held.unit or roll.attacker != selected) return;
+            if (roll.defender != carrier or roll.attacker != selected) return;
             roll.tally.addModifier(mutating_carapace_modifier);
         },
         else => {},

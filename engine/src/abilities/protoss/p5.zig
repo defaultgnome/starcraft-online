@@ -219,7 +219,8 @@ fn warpConduitCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     if (aim.oneToken(reader, use)) |why| return why;
     const circle: geometry.Circle = .{ .centre = use.targets[0].point, .radius = size };
     if (tokens.placeable(reader, circle, .{})) |why| return why;
-    if (enemyWithin(reader, use.player, circle, warp_conduit_enemy_distance)) return .end_illegal;
+    const near = reader.enemyModelWithin(use.player, circle, warp_conduit_enemy_distance);
+    if (near) return .end_illegal;
     return null;
 }
 
@@ -233,22 +234,6 @@ fn warpConduitResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
         .from_unit = null,
         .circle = .{ .centre = use.targets[0].point, .radius = size },
     });
-}
-
-/// Whether a Model of an enemy of `player` is within `distance` of `circle`.
-fn enemyWithin(
-    reader: *const Reader,
-    player: ids.PlayerId,
-    circle: geometry.Circle,
-    distance: i32,
-) bool {
-    for (reader.view.units) |unit| {
-        if (unit.owner == player or !unit.onBattlefield()) continue;
-        for (unit.models) |model| {
-            if (geometry.circlesWithin(circle, reader_file.circleOf(model), distance)) return true;
-        }
-    }
-    return false;
 }
 
 /// The player's Warp Conduit indicator, which Cleanup takes away at the End of the Round.

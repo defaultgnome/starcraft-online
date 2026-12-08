@@ -137,7 +137,8 @@ fn leave(ctx: *Ctx, use: abilities.Use, carrier: ids.UnitId) Exec.Error!void {
 
 /// Whether the Effect is the one this batch leaves, and not another of the same source.
 fn isOwnEffect(holder: abilities.Holder) bool {
-    return holder.effect.effect.kind == .ability_defined;
+    const held = holder.heldEffect() orelse return false;
+    return held.kind == .ability_defined;
 }
 
 fn stimpackResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
@@ -159,7 +160,7 @@ fn stimmed(profile: data.UnitProfileId) Stimmed {
 
 fn stimpackAnswer(reader: *const Reader, holder: abilities.Holder, question: *Question) void {
     if (!isOwnEffect(holder)) return;
-    const carrier = holder.effect.unit;
+    const carrier = holder.carrier() orelse return;
     switch (question.*) {
         .speed => |*tally| tally.addBuff(stimpack_speed),
         .weapon => |*asked| {
@@ -176,7 +177,7 @@ fn stimpackAnswer(reader: *const Reader, holder: abilities.Holder, question: *Qu
 fn aftershockAnswer(reader: *const Reader, holder: abilities.Holder, question: *Question) void {
     if (question.* != .weapon) return;
     const asked = &question.weapon;
-    if (asked.attacker != holder.owner.owner.unit) return;
+    if (asked.attacker != holder.ownerUnit() orelse return) return;
     if (!reader.hasStatus(asked.attacker, .siege_mode)) return;
     const target = asked.target orelse return;
     asked.damage_fixed = @max(1, characteristics.size(reader, target));
@@ -185,7 +186,7 @@ fn aftershockAnswer(reader: *const Reader, holder: abilities.Holder, question: *
 fn fragAnswer(reader: *const Reader, holder: abilities.Holder, question: *Question) void {
     if (question.* != .weapon) return;
     const asked = &question.weapon;
-    if (asked.attacker != holder.owner.owner.unit) return;
+    if (asked.attacker != holder.ownerUnit() orelse return) return;
     if (asked.phase != .assault or !reader.weaponNamed(asked.name, .c_14_rifle)) return;
     const target = asked.target orelse return;
     if (reader.unitWithin(asked.attacker, target, frag_distance)) asked.surge_dice = .d6;
@@ -193,10 +194,7 @@ fn fragAnswer(reader: *const Reader, holder: abilities.Holder, question: *Questi
 
 /// The attacker's `end_of_game` Effect says the first Attack has been made.
 fn magrailAnswer(reader: *const Reader, holder: abilities.Holder, question: *Question) void {
-    const bearer = switch (holder) {
-        .owner => |held| held.owner.unit,
-        .effect, .token => return,
-    };
+    const bearer = holder.ownerUnit() orelse return;
     if (question.* != .weapon or question.weapon.attacker != bearer) return;
     if (!reader.weaponNamed(question.weapon.name, .quad_k12)) return;
     if (reader.findEffect(bearer, .magrail_munitions) != null) return;
@@ -210,7 +208,7 @@ fn magrailAnswer(reader: *const Reader, holder: abilities.Holder, question: *Que
 fn pointBlankAnswer(reader: *const Reader, holder: abilities.Holder, question: *Question) void {
     if (question.* != .may_target) return;
     const rule = &question.may_target;
-    if (rule.attacker != holder.owner.owner.unit) return;
+    if (rule.attacker != holder.ownerUnit() orelse return) return;
     if (!reader.hasStatus(rule.attacker, .siege_mode)) return;
     const board = reader.loadBoard();
     if (geometry.engagement.unitsEngaged(board, rule.attacker, rule.target)) {
@@ -245,8 +243,8 @@ fn targetLockResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
 fn targetLockAnswer(reader: *const Reader, holder: abilities.Holder, question: *Question) void {
     if (question.* != .weapon or !isOwnEffect(holder)) return;
     const asked = &question.weapon;
-    if (asked.target != holder.effect.unit) return;
-    const selector = holder.effect.effect.from_unit.?;
+    if (asked.target != holder.carrier() orelse return) return;
+    const selector = (holder.heldEffect() orelse return).from_unit.?;
     if (reader.isEnemy(selector, asked.attacker)) return;
     if (reader.unit(asked.attacker).profile != .goliath) return;
     if (!reader.weaponNamed(asked.name, .autocannon)) return;
@@ -262,9 +260,11 @@ fn markResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
 /// R-099. A Mark names who made it (`from_unit`); an attacker's record of its spent first
 /// weapon may be a bare Effect or share a Mark (`first_weapon.isSpent`).
 fn markAnswer(reader: *const Reader, holder: abilities.Holder, question: *Question) void {
-    if (question.* != .weapon or holder.effect.effect.from_unit == null) return;
+    const marked = holder.carrier() orelse return;
+    const made = holder.heldEffect() orelse return;
+    if (question.* != .weapon or made.from_unit == null) return;
     const asked = &question.weapon;
-    if (asked.target != holder.effect.unit or asked.attacker == holder.effect.unit) return;
+    if (asked.target != marked or asked.attacker == marked) return;
     if (reader.findEffect(asked.attacker, .mark_for_death)) |held| {
         if (first_weapon.isSpent(held)) return;
     }

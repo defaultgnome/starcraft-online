@@ -258,6 +258,23 @@ pub const Reader = struct {
         return null;
     }
 
+    /// Whether a Model of a Unit on the battlefield that is not `player`'s is within `distance`
+    /// (1/100 inch) of `circle`.
+    pub fn enemyModelWithin(
+        reader: *const Reader,
+        player: ids.PlayerId,
+        circle: geometry.Circle,
+        distance: i32,
+    ) bool {
+        for (reader.view.units) |other| {
+            if (other.owner == player or !other.onBattlefield()) continue;
+            for (other.models) |model| {
+                if (geometry.circlesWithin(circle, circleOf(model), distance)) return true;
+            }
+        }
+        return false;
+    }
+
     /// The view as a Board, built when first asked and kept while the view stays as it is. Like
     /// `unit`, it is the view as it is now: ask again after a change. Running out of memory is
     /// the Scratch's `failure`.

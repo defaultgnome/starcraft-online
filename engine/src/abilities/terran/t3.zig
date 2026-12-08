@@ -44,8 +44,8 @@ pub const additional_supply_depots: Ability = .{
 pub const advanced_training: Ability = .{
     .kind = .reaction,
     .triggers = &.{.ability_cost},
-    .eligible = never,
-    .resolve = nothing,
+    .eligible = Ability.never,
+    .resolve = Ability.nothing,
     .answer = advancedTrainingAnswer,
 };
 pub const corvid_reactor: Ability = .{ .kind = .passive, .answer = corvidAnswer };
@@ -119,12 +119,6 @@ pub const tactical_stealth_suit: Ability = .{
     .triggers = &.{.action_resolved},
     .on = stealthOn,
 };
-
-fn never(_: *const Reader, _: abilities.Occasion) bool {
-    return false;
-}
-
-fn nothing(_: *Ctx, _: abilities.Use) Exec.Error!void {}
 
 /// An Effect on the active Unit that the source's `answer` reads until the End of the Round.
 fn rememberOnSelf(ctx: *Ctx, use: abilities.Use) Exec.Error!void {

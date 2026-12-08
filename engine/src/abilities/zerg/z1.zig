@@ -1,6 +1,5 @@
 //! Zerg abilities, batch Z1, one declaration per `AbilityId`.
 
-const data = @import("data");
 const abilities = @import("../../abilities.zig");
 const aim = @import("../aim.zig");
 const ids = @import("../../ids.zig");

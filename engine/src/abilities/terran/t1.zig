@@ -161,17 +161,15 @@ fn coordinatedStrikeAnswer(
     holder: abilities.Holder,
     question: *Question,
 ) void {
-    const held = switch (holder) {
-        .effect => |held| held,
-        .owner, .token => return,
-    };
+    const spotter = holder.carrier() orelse return;
+    const made = holder.heldEffect() orelse return;
     const origin = switch (question.*) {
         .range_origin => |*origin| origin,
         else => return,
     };
-    if (origin.attacker != held.effect.from_unit) return;
+    if (origin.attacker != made.from_unit) return;
     if (!reader.weaponNamed(origin.weapon_name, .shock_cannon)) return;
-    origin.allowSpotter(held.unit, coordinated_strike_distance);
+    origin.allowSpotter(spotter, coordinated_strike_distance);
 }
 
 fn antiArmourMissileCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
@@ -292,7 +290,7 @@ fn terranTenacityResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
 }
 
 fn slugthrowerAnswer(reader: *const Reader, holder: abilities.Holder, question: *Question) void {
-    const marines = holderUnit(holder) orelse return;
+    const marines = holder.ownerUnit() orelse return;
     const weapon = switch (question.*) {
         .weapon => |*weapon| weapon,
         else => return,
@@ -304,7 +302,7 @@ fn slugthrowerAnswer(reader: *const Reader, holder: abilities.Holder, question: 
 }
 
 fn heavyPlatingAnswer(reader: *const Reader, holder: abilities.Holder, question: *Question) void {
-    const tank = holderUnit(holder) orelse return;
+    const tank = holder.ownerUnit() orelse return;
     if (question.* != .target_keywords) return;
     if (reader.hasStatus(tank, .siege_mode)) return;
     question.target_keywords.addTough(1);
@@ -315,7 +313,7 @@ fn veteranOfTarsonisAnswer(
     holder: abilities.Holder,
     question: *Question,
 ) void {
-    const marauders = holderUnit(holder) orelse return;
+    const marauders = holder.ownerUnit() orelse return;
     if (question.* != .armour) return;
     const board = reader.loadBoard();
     for (reader.view.markers) |marker| {
@@ -323,15 +321,4 @@ fn veteranOfTarsonisAnswer(
         if (!missions.nearMarker(board, marauders, marker.position)) continue;
         return question.armour.addModifier(1);
     }
-}
-
-/// The Unit whose passive is asked.
-fn holderUnit(holder: abilities.Holder) ?ids.UnitId {
-    return switch (holder) {
-        .owner => |held| switch (held.owner) {
-            .unit => |id| id,
-            .card => null,
-        },
-        .effect, .token => null,
-    };
 }

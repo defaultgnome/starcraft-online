@@ -21,14 +21,14 @@ pub const ground_armor: Ability = .{
     .kind = .reaction,
     .triggers = &.{.armour_roll},
     .eligible = groundEligible,
-    .for_unit = rolling,
+    .for_unit = aim.armourRollUnit,
     .resolve = groundArmorResolve,
 };
 pub const guardian_shell: Ability = .{
     .kind = .reaction,
     .triggers = &.{.armour_roll},
     .eligible = groundEligible,
-    .for_unit = rolling,
+    .for_unit = aim.armourRollUnit,
     .resolve = guardianShellResolve,
 };
 pub const hallucination: Ability = .{
@@ -55,7 +55,7 @@ pub const plasma_shields: Ability = .{
     .kind = .reaction,
     .triggers = &.{.armour_roll},
     .eligible = plasmaShieldsEligible,
-    .for_unit = rolling,
+    .for_unit = aim.armourRollUnit,
     .resolve = plasmaShieldsResolve,
 };
 pub const prophetic_vision: Ability = .{
@@ -82,20 +82,16 @@ pub const shield_overcharge_reaction: Ability = .{
     .resolve = overchargeReactionResolve,
 };
 
-fn rolling(trigger: Trigger) ids.UnitId {
-    return trigger.armour_roll.unit;
-}
-
 /// A card's: "before a Friendly Ground Unit makes an Armour Roll".
 fn groundEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
-    const defender = rolling(occasion.trigger);
+    const defender = aim.armourRollUnit(occasion.trigger);
     if (reader.owner(defender) != occasion.player) return false;
     return reader.hasTag(defender, .ground);
 }
 
 fn plasmaShieldsEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
     if (!groundEligible(reader, occasion)) return false;
-    const defender = rolling(occasion.trigger);
+    const defender = aim.armourRollUnit(occasion.trigger);
     return reader.hasTag(defender, .mechanical) and reader.hasStatus(defender, .shielded);
 }
 

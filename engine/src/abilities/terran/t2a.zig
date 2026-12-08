@@ -2,7 +2,6 @@
 const abilities = @import("../../abilities.zig");
 const aim = @import("../aim.zig");
 const data = @import("data");
-const ids = @import("../../ids.zig");
 const Ability = abilities.Ability;
 const Ctx = @import("../ctx.zig").Ctx;
 const Exec = @import("../../exec.zig").Exec;
@@ -23,7 +22,7 @@ pub const crystalline_alloy: Ability = .{
     .kind = .reaction,
     .triggers = &.{.armour_roll},
     .eligible = mechanicalEligible,
-    .for_unit = rolling,
+    .for_unit = aim.armourRollUnit,
     .resolve = crystallineAlloyResolve,
 };
 pub const head_shot: Ability = .{
@@ -36,7 +35,7 @@ pub const infantry_armor: Ability = .{
     .kind = .reaction,
     .triggers = &.{.armour_roll},
     .eligible = biologicalEligible,
-    .for_unit = rolling,
+    .for_unit = aim.armourRollUnit,
     .resolve = toughResolve,
 };
 pub const shaped_blast: Ability = .{
@@ -57,7 +56,7 @@ pub const vehicle_plating: Ability = .{
     .kind = .reaction,
     .triggers = &.{.armour_roll},
     .eligible = mechanicalEligible,
-    .for_unit = rolling,
+    .for_unit = aim.armourRollUnit,
     .resolve = toughResolve,
 };
 
@@ -100,10 +99,6 @@ fn friendWithTag(reader: *const Reader, occasion: abilities.Occasion, tag: data.
     const defender = occasion.trigger.armour_roll.unit;
     if (reader.owner(defender) != occasion.player) return false;
     return reader.hasTag(defender, tag);
-}
-
-fn rolling(trigger: Trigger) ids.UnitId {
-    return trigger.armour_roll.unit;
 }
 
 fn toughResolve(ctx: *Ctx, _: abilities.Use) Exec.Error!void {

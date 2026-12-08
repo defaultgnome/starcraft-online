@@ -120,8 +120,16 @@ pub const Ability = struct {
 
     /// An ability not written yet: refused when used, never offered, silent otherwise.
     pub fn todo(kind: Kind) Ability {
-        return .{ .kind = kind, .implemented = false, .check = refuse, .eligible = never };
+        return .{ .kind = kind, .implemented = false, .check = refuse, .eligible = Ability.never };
     }
+
+    /// An `eligible` that is never so.
+    pub fn never(_: *const Reader, _: Occasion) bool {
+        return false;
+    }
+
+    /// A `resolve` that does nothing: its use only counts and pays.
+    pub fn nothing(_: *Ctx, _: Use) Exec.Error!void {}
 
     /// An ability written, but that sets tokens of `kinds` while the data gives one of them no
     /// size (#22): `todo` until it does, in tests too. Its code stays in the file's
@@ -192,6 +200,33 @@ pub const Holder = union(enum) {
     effect: struct { unit: ids.UnitId, effect: effect.Effect },
     /// An aura on a token the ability placed.
     token: Token,
+
+    /// The Unit a passive sits on; null for a passive on a card, or an Effect or token.
+    pub fn ownerUnit(holder: Holder) ?ids.UnitId {
+        return switch (holder) {
+            .owner => |held| switch (held.owner) {
+                .unit => |id| id,
+                .card => null,
+            },
+            .effect, .token => null,
+        };
+    }
+
+    /// The Unit an Effect is on; null when something else is asked.
+    pub fn carrier(holder: Holder) ?ids.UnitId {
+        return switch (holder) {
+            .effect => |held| held.unit,
+            .owner, .token => null,
+        };
+    }
+
+    /// The Effect that is asked; null when something else is.
+    pub fn heldEffect(holder: Holder) ?effect.Effect {
+        return switch (holder) {
+            .effect => |held| held.effect,
+            .owner, .token => null,
+        };
+    }
 };
 
 /// One use of an Active Ability or Reaction.
@@ -252,10 +287,6 @@ fn flaw(written: Ability) ?[]const u8 {
 
 fn refuse(_: *const Reader, _: Use) ?Rejection {
     return .ability_not_implemented;
-}
-
-fn never(_: *const Reader, _: Occasion) bool {
-    return false;
 }
 
 fn expectPrintedKind(printed: data.AbilityText) void {
@@ -328,6 +359,20 @@ test "an ability's IMPACT and frequency agree with the text the player reads" {
     @setEvalBranchQuota(1_000_000);
     try eachText(impactAgreesWithText);
     try eachText(frequencyAgreesWithText);
+}
+
+test "a Holder says which Unit it is about" {
+    const owned: Holder = .{ .owner = .{ .player = 0, .owner = .{ .unit = 4 } } };
+    const carded: Holder = .{ .owner = .{ .player = 0, .owner = .{ .card = 0 } } };
+    const held: effect.Effect = .{ .source = .stimpack, .kind = .{ .ability_defined = .{ 0, 0 } } };
+    const carried: Holder = .{ .effect = .{ .unit = 6, .effect = held } };
+    try std.testing.expectEqual(4, owned.ownerUnit());
+    try std.testing.expectEqual(null, carded.ownerUnit());
+    try std.testing.expectEqual(null, carried.ownerUnit());
+    try std.testing.expectEqual(6, carried.carrier());
+    try std.testing.expectEqual(null, owned.carrier());
+    try std.testing.expectEqual(held, carried.heldEffect());
+    try std.testing.expectEqual(null, owned.heldEffect());
 }
 
 test "the registry finds every id" {

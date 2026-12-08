@@ -33,7 +33,7 @@ const raiders_roll_reduction = 1;
 pub const armed_and_ready: Ability = .{
     .kind = .active,
     .check = byDeployingCheck,
-    .resolve = nothing,
+    .resolve = Ability.nothing,
     .arrive = armedArrive,
 };
 pub const comsat_station: Ability = .{
@@ -65,8 +65,6 @@ pub const ready_for_dust_off = Ability.sizedBy(&.{.faction_indicator}, ready_for
 fn byDeployingCheck(_: *const Reader, _: abilities.Use) ?Rejection {
     return .not_eligible_now;
 }
-
-fn nothing(_: *Ctx, _: abilities.Use) Exec.Error!void {}
 
 fn armedArrive(reader: *const Reader, arrival: Arrival) Permit {
     if (arrival.via != .table_edge) return .{ .refused = .not_eligible_now };
@@ -136,23 +134,8 @@ fn dustOffCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     if (aim.oneToken(reader, use)) |why| return why;
     const circle: geometry.Circle = .{ .centre = use.targets[0].point, .radius = size };
     if (tokens.placeable(reader, circle, .{})) |why| return why;
-    return if (enemyWithin(reader, use.player, circle, dust_off_distance)) .end_illegal else null;
-}
-
-fn enemyWithin(
-    reader: *const Reader,
-    player: ids.PlayerId,
-    circle: geometry.Circle,
-    distance: i32,
-) bool {
-    for (reader.view.units) |unit| {
-        if (unit.owner == player or !unit.onBattlefield()) continue;
-        for (unit.models) |model| {
-            const other = reader_file.circleOf(model);
-            if (geometry.circlesWithin(circle, other, distance)) return true;
-        }
-    }
-    return false;
+    const near = reader.enemyModelWithin(use.player, circle, dust_off_distance);
+    return if (near) .end_illegal else null;
 }
 
 fn dustOffResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {

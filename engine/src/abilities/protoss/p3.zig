@@ -35,8 +35,8 @@ pub const anakh_sun: Ability = .{
 pub const ancestral_wisdom: Ability = .{
     .kind = .reaction,
     .triggers = &.{.ability_cost},
-    .eligible = never,
-    .resolve = nothing,
+    .eligible = Ability.never,
+    .resolve = Ability.nothing,
     .answer = ancestralWisdomAnswer,
 };
 pub const bound_by_the_khala_reaction: Ability = .{
@@ -96,12 +96,6 @@ fn shadowsResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
         .expires = .until_action,
     });
 }
-
-fn never(_: *const Reader, _: abilities.Occasion) bool {
-    return false;
-}
-
-fn nothing(_: *Ctx, _: abilities.Use) Exec.Error!void {}
 
 /// "When a Friendly Support Unit activates a Special Ability that costs PE". Only the card's
 /// own player is asked.
