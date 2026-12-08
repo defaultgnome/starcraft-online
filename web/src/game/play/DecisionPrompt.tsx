@@ -22,20 +22,7 @@ export function DecisionPrompt(props: {
       <p class="t0 text-sm font-semibold">
         {promptTitle(props.decision, props.content, props.view)}
       </p>
-      <Show when={"reaction_window" in props.decision}>
-        <div class="flex">
-          <button
-            type="button"
-            data-option
-            class={["fr chip max-md:!h-11", { "is-sel": props.staged?.kind === "pass" }]}
-            aria-pressed={props.staged?.kind === "pass" ? "true" : "false"}
-            onClick={() => props.onStage({ kind: "pass" })}
-          >
-            Decline
-          </button>
-        </div>
-      </Show>
-      <div class="flex max-h-44 flex-wrap gap-2.5 overflow-y-auto p-0.5">
+      <div class="flex max-h-44 flex-wrap gap-2.5 overflow-y-auto p-0.5 empty:hidden">
         <For each={options()} keyed={false}>
           {(option, at) => (
             <button

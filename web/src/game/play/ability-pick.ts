@@ -1,0 +1,204 @@
+// An ability being picked: which one, then what it is aimed at, by chips and taps on the board.
+import type { Engine } from "../../engine/engine";
+import type { ContentData } from "../../gen/data";
+import type {
+  AbilityOption,
+  DecisionAbilityInput,
+  DecisionReactionWindow,
+  GameView,
+  Point,
+  Target,
+  Unit,
+} from "../../gen/engine";
+import type { LeadingModelDrag } from "../board/board-state";
+import { modelAt } from "../board/hit";
+import { type Draft, draftOf, type Edit, edit, type Opening, stagedOf } from "./ability-draft";
+import { namedBy, ownDeployed, ownerName, textOf } from "./ability-info";
+import { abilityMenu } from "./ability-menu";
+import { createHeld, type Menu } from "./menu";
+import { onMap } from "./path-pick";
+import { mayUse, type Staged } from "./staged";
+
+export interface AbilityPickOptions {
+  view: () => GameView;
+  seat: () => number | null;
+  engine: () => Engine | null;
+  content: () => ContentData;
+  stage: (staged: Staged | null) => void;
+}
+
+interface Listed {
+  unit: number;
+  found: AbilityOption[];
+}
+
+type Held = { listed: Listed } | { draft: Draft };
+
+/** World units around a base that still count as tapping it. */
+const tap_slop_world = 40;
+
+export function createAbilityPick(options: AbilityPickOptions) {
+  const held = createHeld<Held>();
+  const draft = (): Draft | null => {
+    const now = held.now();
+    return now !== null && "draft" in now ? now.draft : null;
+  };
+  const shownDraft = (): Draft | null => {
+    const now = held.read();
+    return now !== null && "draft" in now ? now.draft : null;
+  };
+  const put = (next: Draft) => {
+    held.set({ draft: next });
+    options.stage(stagedOf(next));
+  };
+  const change = (part: Edit) => {
+    const now = draft();
+    if (now !== null) put(edit(now, part));
+  };
+  const open = (opening: Opening) => put(draftOf(opening));
+  const board = boardPicks(options, draft, change);
+
+  return {
+    ...board,
+    open,
+    list: (unit: number, found: AbilityOption[]) => held.set({ listed: { unit, found } }),
+    drop: () => held.set(null),
+    /** The name and words of the ability being aimed. */
+    shown() {
+      const now = shownDraft();
+      const seat = options.seat();
+      if (now === null || seat === null) return null;
+      const text = textOf(options.content(), options.view(), seat, now.owner, now.ability);
+      return { name: text?.name ?? now.ability, text: text?.text ?? "" };
+    },
+    menu(): Menu | null {
+      const now = held.read();
+      const seat = options.seat();
+      if (now === null || seat === null) return null;
+      if ("listed" in now) return listMenu(options, seat, now.listed, open);
+      const input = { content: options.content(), view: options.view(), seat, edit: change };
+      return abilityMenu(input, now.draft);
+    },
+    marked(): number[] {
+      const targets = shownDraft()?.targets ?? [];
+      return targets.flatMap((target) => ("unit" in target ? [target.unit] : []));
+    },
+  };
+}
+
+/** While an ability is aimed, the board names its targets and path, and selects nothing. */
+function boardPicks(
+  options: AbilityPickOptions,
+  draft: () => Draft | null,
+  change: (part: Edit) => void,
+) {
+  return {
+    tap(unit: number, world: Point): boolean {
+      const now = draft();
+      if (now === null) return false;
+      change(tapped(options.view(), now, unit, world));
+      return true;
+    },
+    tapEnd(world: Point): boolean {
+      const now = draft();
+      if (now === null) return false;
+      const to = onMap(options.view(), world);
+      if (now.aim === "path") change({ path: { leader: now.path?.leader ?? 0, to } });
+      if (now.aim === "point") change({ target: { point: to } });
+      return true;
+    },
+    /** A Unit picked off a side panel, as a Unit in Reserves must be. */
+    target(unit: number): boolean {
+      if (draft() === null) return false;
+      change({ target: { unit } });
+      return true;
+    },
+    draggable(unit: Unit): boolean {
+      const now = draft();
+      return now !== null && now.mode !== "react" && now.unit === unit.id;
+    },
+    drag({ phase, unit, leading_model, to }: LeadingModelDrag) {
+      if (draft()?.unit !== unit || phase === "cancel") return;
+      change({ path: { leader: leading_model, to } });
+    },
+  };
+}
+
+function tapped(view: GameView, draft: Draft, unit: number, world: Point): Edit {
+  const hit = modelAt(view.units, world, tap_slop_world);
+  const model = hit !== null && hit.unit === unit ? hit.model : 0;
+  const to = onMap(view, world);
+  if (draft.aim === "path") {
+    // A tap on the acting Unit says which Model leads; anywhere else says where it goes.
+    if (unit !== draft.unit) return { path: { leader: draft.path?.leader ?? 0, to } };
+    return { path: { leader: model, to: draft.path?.to ?? to } };
+  }
+  if (draft.aim === "model") return { target: { model: { unit, model } } };
+  const target: Target = draft.aim === "point" ? { point: to } : { unit };
+  return { target };
+}
+
+/** The abilities the engine would take from this Unit under the decision on top. */
+export function usableOf(options: AbilityPickOptions, unit: number): AbilityOption[] {
+  const view = options.view();
+  const own = view.units.find((other) => other.id === unit);
+  const top = view.decisions.at(-1);
+  if (own === undefined || own.owner !== options.seat() || top === undefined) return [];
+  if (!mayUse(top, unit)) return [];
+  if ("activation" in top && own.activated_in === view.phase) return [];
+  const found = options.engine()?.usableAbilities(view, unit);
+  return found !== undefined && "ok" in found ? found.ok : [];
+}
+
+export function inputOpening({ owner, ability, kind }: DecisionAbilityInput): Opening {
+  const unit = "unit" in owner ? owner.unit : null;
+  return { mode: "input", unit, owner, ability, wants: kind };
+}
+
+/** Decline, and the Reactions that may answer; choosing one aims it. */
+export function reactionRow(
+  options: Pick<AbilityPickOptions, "view" | "engine" | "content">,
+  { player, trigger }: DecisionReactionWindow,
+  staged: Staged | null,
+  open: (opening: Opening) => void,
+  decline: () => void,
+): Menu {
+  const view = options.view();
+  const found = options.engine()?.eligibleReactions(view, player, trigger);
+  const declined = { label: "Decline", selected: staged?.kind === "pass", choose: decline };
+  if (found === undefined || "failure" in found) {
+    return { rows: [[declined]], note: found?.failure ?? null };
+  }
+  const named = namedBy(trigger);
+  const own = ownDeployed(view.units, player).find(({ id }) => named.includes(id));
+  const entries = found.ok.map(({ owner, ability }) => {
+    const text = textOf(options.content(), view, player, owner, ability);
+    const from = ownerName(options.content(), view, player, owner);
+    const unit = "unit" in owner ? owner.unit : (own?.id ?? null);
+    return {
+      label: `${text?.name ?? ability} (${from})`,
+      selected: staged?.kind === "react" && staged.ability === ability,
+      choose: () => open({ mode: "react", unit, owner, ability }),
+    };
+  });
+  return { rows: [[declined, ...entries]], note: null };
+}
+
+function listMenu(
+  options: AbilityPickOptions,
+  seat: number,
+  { unit, found }: Listed,
+  open: (opening: Opening) => void,
+): Menu {
+  const content = options.content();
+  const entries = found.map(({ owner, ability }) => {
+    const text = textOf(content, options.view(), seat, owner, ability);
+    const from = "card" in owner ? ` (${ownerName(content, options.view(), seat, owner)})` : "";
+    return {
+      label: `${text?.name ?? ability}${from}`,
+      selected: false,
+      choose: () => open({ mode: "use", unit, owner, ability }),
+    };
+  });
+  return { rows: [entries], note: "Pick an ability." };
+}

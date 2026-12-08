@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { commandOf, defaultStaged } from "./staged";
+import { commandOf, defaultStaged, type Staged } from "./staged";
 import {
   abilityInput,
   activation,
@@ -135,5 +135,46 @@ describe("commandOf a Deploy", () => {
 
   it("sends nothing with nowhere to come in from", () => {
     expect(commandOf({ ...deploy, from: null }, activation())).toBeNull();
+  });
+});
+
+describe("commandOf for abilities", () => {
+  const used: Staged = {
+    kind: "use_ability",
+    unit: 1,
+    owner: { unit: 1 },
+    ability: "orders",
+    targets: [{ unit: 2 }],
+    payment: [0],
+    option: 1,
+    path: null,
+  };
+
+  it("uses an ability as the Unit activates, and around its Action", () => {
+    const { kind: _, ...body } = used;
+    const command = { use_ability: { ...body, discounts: [] } };
+    expect(commandOf(used, activation())).toEqual(command);
+    expect(commandOf(used, unitTurn(0, "after_action"))).toEqual(command);
+    expect(commandOf(used, unitTurn(0, "in_action"))).toBeNull();
+    expect(commandOf(used, reactionWindow())).toBeNull();
+  });
+
+  it("reacts only in a Reaction Window", () => {
+    const react: Staged = { kind: "react", unit: 1, ability: "daeuhl", targets: [], payment: [2] };
+    expect(commandOf(react, reactionWindow())).toEqual({
+      react: { unit: 1, ability: "daeuhl", targets: [], payment: [2], discounts: [] },
+    });
+    expect(commandOf(react, activation())).toBeNull();
+  });
+
+  it("answers an ability input only with what it asks for", () => {
+    const empty: Staged = { kind: "ability_input", targets: [], path: null };
+    const asking = (kind: string) => ({ ability_input: { player: 0, kind } }) as never;
+    expect(commandOf(empty, asking("generic"))).toEqual({
+      ability_input: { targets: [], path: null, decline: false },
+    });
+    expect(commandOf(empty, asking("targets"))).toBeNull();
+    expect(commandOf(empty, asking("path"))).toBeNull();
+    expect(commandOf({ ...empty, targets: [{ unit: 2 }] }, asking("targets"))).not.toBeNull();
   });
 });

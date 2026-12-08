@@ -1,8 +1,10 @@
 // An Activation being picked: the selected Unit, its Action and what the Action needs.
 import { createEffect, createMemo, createSignal } from "solid-js";
 import { type Answer, answerOf } from "../../engine/answer";
-import type { ActionKind, DecisionChargeMove, Point } from "../../gen/engine";
+import type { ActionKind, DecisionChargeMove, Point, Unit } from "../../gen/engine";
 import { selectableUnits } from "../board/battlefield";
+import type { LeadingModelDrag } from "../board/board-state";
+import { createAbilityPick, usableOf } from "./ability-pick";
 import { isBuilt, isPath } from "./action-words";
 import { type AttackPickOptions, createAttackPick } from "./attack-pick";
 import type { Declared } from "./charge-memory";
@@ -24,13 +26,7 @@ export interface ActivationOptions extends PathPickOptions, EntryPickOptions, At
 export function createActivation(options: ActivationOptions) {
   const [action, setAction] = createSignal<ActionKind | null>(null, { ownedWrite: true });
   const picks = createPicks(options);
-  const legalOf = (unit: number | null): Answer<ActionKind[]> => {
-    const engine = options.engine();
-    if (engine === null || unit === null || !options.asked()) return { kind: "waiting" };
-    return answerOf(engine.legalActions(options.view(), unit));
-  };
-  const legal = createMemo(() => legalOf(options.board.selected()));
-  const actions = () => actionsIn(legal());
+  const { legalOf, legal, actions } = createActionList(options);
 
   const drop = () => {
     picks.drop();
@@ -40,6 +36,10 @@ export function createActivation(options: ActivationOptions) {
     if (!isBuilt(kind)) return;
     drop();
     setAction(kind);
+    if (kind === "ability") {
+      options.stage(null);
+      return picks.ability.list(unit, usableOf(options, unit));
+    }
     if (kind === "hold") return options.stage({ kind, unit });
     options.stage(null);
     picks.start(unit, kind);
@@ -80,20 +80,48 @@ export function createActivation(options: ActivationOptions) {
     },
     /** Selects the next own Unit that can act, by id; with none, the next own Unit. */
     cycle(step: 1 | -1) {
-      const seat = options.seat();
-      if (seat === null) return;
-      const own = selectableUnits(options.view().units)
-        .filter((unit) => unit.owner === seat)
-        .map((unit) => unit.id)
-        .sort((a, b) => a - b);
-      const able = own.filter((unit) => actionsIn(legalOf(unit)).length > 0);
-      const next = stepped(able.length > 0 ? able : own, options.board.selected(), step);
+      const next = nextUnit(options, (unit) => actionsIn(legalOf(unit)).length > 0, step);
       if (next !== null) select(next);
     },
   };
 }
 
-type Built = Exclude<ActionKind, "ability" | "close_ranks">;
+/** What the selected Unit may be told to do. */
+function createActionList(options: ActivationOptions) {
+  const legalOf = (unit: number | null): Answer<ActionKind[]> => {
+    const engine = options.engine();
+    if (engine === null || unit === null || !options.asked()) return { kind: "waiting" };
+    return answerOf(engine.legalActions(options.view(), unit));
+  };
+  const legal = createMemo(() => legalOf(options.board.selected()));
+  // The engine lists abilities apart from the Actions.
+  const usable = createMemo(() => {
+    const unit = options.board.selected();
+    return unit === null || !options.asked() ? [] : usableOf(options, unit);
+  });
+  const actions = (): ActionKind[] => {
+    const found = actionsIn(legal()).filter((kind) => kind !== "ability");
+    return usable().length > 0 ? [...found, "ability"] : found;
+  };
+  return { legalOf, legal, actions };
+}
+
+function nextUnit(
+  options: ActivationOptions,
+  acts: (unit: number) => boolean,
+  step: 1 | -1,
+): number | null {
+  const seat = options.seat();
+  if (seat === null) return null;
+  const own = selectableUnits(options.view().units)
+    .filter((unit) => unit.owner === seat)
+    .map((unit) => unit.id)
+    .sort((a, b) => a - b);
+  const able = own.filter(acts);
+  return stepped(able.length > 0 ? able : own, options.board.selected(), step);
+}
+
+type Picked = Exclude<ActionKind, "ability" | "close_ranks">;
 
 /** The picks an Action can open; one at a time. */
 function createPicks(options: ActivationOptions) {
@@ -102,11 +130,13 @@ function createPicks(options: ActivationOptions) {
   const attack = createAttackPick(options);
   const charge = createChargePick(options);
   const mission = createMissionPick(options);
+  const ability = createAbilityPick(options);
 
   return {
+    ability,
     startCharge: path.startCharge,
-    marked: () => [...attack.marked(), ...charge.marked()],
-    start(unit: number, kind: Built) {
+    marked: () => [...attack.marked(), ...charge.marked(), ...ability.marked()],
+    start(unit: number, kind: Picked) {
       if (isPath(kind)) return path.start(unit, kind, 0);
       if (kind === "deploy") return entry.start(unit);
       if (kind === "charge") return charge.start(unit);
@@ -119,14 +149,22 @@ function createPicks(options: ActivationOptions) {
       attack.drop();
       charge.drop();
       mission.drop();
+      ability.drop();
     },
     /** What the rest of play asks of whichever pick is open. */
     used: {
-      menu: () => attack.menu() ?? charge.menu() ?? mission.menu(),
-      draggable: path.draggable,
-      drag: path.drag,
-      tapTarget: (unit: number, world: Point) => attack.tap(unit) || charge.tap(unit, world),
-      tapEnd: (world: Point) => path.tapEnd(world) || entry.tapEnd(world),
+      menu: () => attack.menu() ?? charge.menu() ?? mission.menu() ?? ability.menu(),
+      draggable: (unit: Unit) => path.draggable(unit) || ability.draggable(unit),
+      drag(drag: LeadingModelDrag) {
+        path.drag(drag);
+        ability.drag(drag);
+      },
+      tapTarget: (unit: number, world: Point) =>
+        ability.tap(unit, world) || attack.tap(unit) || charge.tap(unit, world),
+      tapEnd: (world: Point) => ability.tapEnd(world) || path.tapEnd(world) || entry.tapEnd(world),
+      openAbility: ability.open,
+      aimed: ability.shown,
+      targeted: ability.target,
       preview: (staged: Extract<Staged, { to: Point }>) =>
         staged.kind === "deploy" ? deployPreview(staged.from) : path.preview(staged),
     },

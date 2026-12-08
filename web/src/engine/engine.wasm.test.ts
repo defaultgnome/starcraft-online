@@ -208,3 +208,8 @@ test("unitWeapons on the fixture: the Marines' slots, by index", () => {
   expect("ok" in found && found.ok[0]).toMatchObject({ weapon: "c_14_rifle", upgrade: null });
   expect(engine.unitWeapons(view, 99)).toEqual({ failure: "There is no such Unit." });
 });
+
+test("the ability queries answer on the fixture", () => {
+  expect(engine.usableAbilities(view, 1)).toHaveProperty("ok");
+  expect(engine.eligibleReactions(view, 1, { unspecified: {} })).toEqual({ ok: [] });
+});
