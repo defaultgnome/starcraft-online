@@ -81,6 +81,7 @@ pub const newGame = game.newGame;
 pub const NewGameError = game.NewGameError;
 pub const NewGame = game.NewGame;
 pub const step = game.step;
+pub const compact = @import("compact.zig").compact;
 pub const apply = game.apply;
 pub const view = game.view;
 pub const legalActions = query.legalActions;
@@ -92,6 +93,7 @@ test {
     _ = @import("abilities/payment.zig");
     _ = @import("abilities/reader.zig");
     _ = @import("abilities/use.zig");
+    _ = @import("compact.zig");
     _ = @import("query/Scratch.zig");
     _ = @import("ability_limits.zig");
     _ = @import("action.zig");
