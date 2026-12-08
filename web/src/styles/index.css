@@ -40,8 +40,11 @@
 
 /* The faction class sits on <html>, whose gradient must show through body (theme.css paints
    body a fixed Terran colour). */
+/* The colour also paints behind the page's scrollbar, which the gradient does not reach and
+   which is white otherwise. */
 html {
   min-height: 100%;
+  background-color: var(--bg0);
 }
 body {
   min-height: 100vh;
@@ -68,4 +71,44 @@ html[data-reduced-motion] *::before,
 html[data-reduced-motion] *::after {
   transition: none !important;
   animation: none !important;
+}
+
+/* One scrollbar everywhere, from the theme tokens, so .p2 and each faction recolour it.
+   Chromium ignores ::-webkit-scrollbar on any element that sets scrollbar-width or
+   scrollbar-color, so those two are only for engines without the pseudo-elements (Firefox).
+   Left native: forced-colors, and touch screens, whose overlay bars take no layout space.
+   In `base` so a component (.stabs) can still hide its bar. */
+@layer base {
+  @media (forced-colors: none) and (pointer: fine) {
+    @supports not selector(::-webkit-scrollbar) {
+      * {
+        scrollbar-width: thin;
+        scrollbar-color: var(--e2) transparent;
+      }
+    }
+    ::-webkit-scrollbar {
+      width: 12px;
+      height: 12px;
+    }
+    ::-webkit-scrollbar-track,
+    ::-webkit-scrollbar-corner {
+      background: transparent;
+    }
+    /* The transparent border insets the visible bar; the whole 12px stays grabbable. */
+    ::-webkit-scrollbar-thumb {
+      min-width: 32px;
+      min-height: 32px;
+      border: 3px solid transparent;
+      border-radius: 6px;
+      background: var(--e2) padding-box;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      border-width: 2px;
+      background-color: var(--e3);
+    }
+    ::-webkit-scrollbar-thumb:active {
+      border-width: 2px;
+      background-color: var(--ehi);
+    }
+  }
 }
