@@ -30,8 +30,8 @@ pub const Player = struct {
     edges_denied: []const EdgeRef = &.{},
 };
 
-/// Soft limit: denied stretches of edge in one Round. Only a few cards deny one, once each, but
-/// a player's list may hold several; past it the denial is refused (`arrival.denyEdge`).
+/// Soft limit: denied stretches of edge in one Round. With the current data a player can deny at
+/// most one a Round; past the limit the denial is refused (`arrival.denyEdge`).
 pub const edges_denied_max = 8;
 
 /// A stretch of one table edge.
