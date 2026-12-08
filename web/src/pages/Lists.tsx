@@ -1,6 +1,6 @@
 import { createSignal, For, Show } from "solid-js";
 import { Async } from "../data/Async";
-import { useDeleteList } from "../data/mutations";
+import { reported, useDeleteList } from "../data/mutations";
 import { useLists } from "../data/queries";
 import type { ArmyList } from "../gen/api";
 import { paths } from "../router";
@@ -12,9 +12,6 @@ import { Panel } from "../ui/Panel";
 import { EmptyState } from "../ui/states";
 import { toast } from "../ui/toast";
 import { FACTION_NAMES, formatMinerals, limitsLabel } from "../ui/values";
-
-// The query client already toasts a failed write.
-const reported = () => {};
 
 export default function Lists() {
   useTitle("Lists");

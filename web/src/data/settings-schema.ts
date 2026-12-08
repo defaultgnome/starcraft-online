@@ -1,3 +1,4 @@
+import { parseFaction } from "../ui/values";
 import type { Settings } from "../gen/api";
 
 // The server's limits on `api.Settings`.
@@ -51,7 +52,10 @@ export function mergeSettings(base: Settings, patch: SettingsPatch): Settings {
 }
 
 /** Stored text is untrusted: every field that does not fit falls back to its default. */
-export function readSettings(stored: string | null): Settings {
+export function readSettings(
+  stored: string | null,
+  legacy_faction: string | null = null,
+): Settings {
   let value: unknown = null;
   try {
     value = JSON.parse(stored ?? "null");
@@ -60,8 +64,10 @@ export function readSettings(stored: string | null): Settings {
   }
   const root = fieldsOf(value);
   const defaults = settings_default;
+  // The old `sc.faction` key seeds the theme only while no settings are stored.
+  const theme_default = stored === null ? parseFaction(legacy_faction) : defaults.theme;
   return {
-    theme: oneOf(["terran", "zerg", "protoss"], root.theme, defaults.theme),
+    theme: oneOf(["terran", "zerg", "protoss"], root.theme, theme_default),
     reduced_motion: section(defaults, root).reduced_motion,
     audio: readAudio(root.audio),
     video: readVideo(root.video),

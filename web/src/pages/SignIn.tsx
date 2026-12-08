@@ -41,7 +41,7 @@ export default function SignIn() {
           value={name()}
           onInput={setName}
           error={fieldError(login.error, "login")}
-          class="!h-[46px] max-md:!h-12"
+          size="tall"
         />
         <TextField
           label="Password"
@@ -51,7 +51,7 @@ export default function SignIn() {
           value={password()}
           onInput={setPassword}
           error={fieldError(login.error, "password")}
-          class="!h-[46px] max-md:!h-12"
+          size="tall"
           labelExtra={
             <a href={paths.reset()} class="lk text-[13px] font-medium max-md:hidden">
               Forgot your password?

@@ -17,6 +17,7 @@ export function MatchBar(props: {
   const timer = () => props.players[props.active[1] ? 1 : 0].timer_ms;
   return (
     <div class="panel flex flex-none flex-col">
+      {/* biome-ignore lint/a11y/useSemanticElements: fieldset brings its own layout */}
       <div class="flex h-16.5 items-stretch max-md:h-14" role="group" aria-label="Match status">
         <PlayerSide player={props.players[0]} active={props.active[0]} />
         <div class="sbm border-e1 border-x whitespace-nowrap max-lg:!min-w-0 max-lg:!px-3">

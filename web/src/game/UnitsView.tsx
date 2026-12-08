@@ -37,9 +37,9 @@ export function UnitRow(props: { unit: UnitModel }) {
             "flex items-center gap-1 text-xs font-semibold",
             props.unit.models_alive < props.unit.models_max ? "st-eq" : "tl",
           ]}
-          title="Models remaining / full strength"
         >
           <Icon name="models" size={13} />
+          <span class="sr-only">Models remaining of full strength: </span>
           {props.unit.models_alive}/{props.unit.models_max}
         </span>
         <span class="num border-e1 border px-1.5 py-px text-xs">{supplyText(props.unit)} SP</span>

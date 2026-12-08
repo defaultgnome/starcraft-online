@@ -1,6 +1,13 @@
 import { expect, test } from "vitest";
 import { mergeSettings, readSettings, settings_default } from "./settings-schema";
 
+test("the old faction key seeds the theme only when no settings are stored", () => {
+  expect(readSettings(null, "zerg").theme).toBe("zerg");
+  expect(readSettings(null, "orc").theme).toBe("terran");
+  expect(readSettings(JSON.stringify({ theme: "protoss" }), "zerg").theme).toBe("protoss");
+  expect(readSettings("{oops", "zerg").theme).toBe("terran");
+});
+
 test("nothing stored or bad JSON gives the defaults", () => {
   expect(readSettings(null)).toEqual(settings_default);
   expect(readSettings("{oops")).toEqual(settings_default);
