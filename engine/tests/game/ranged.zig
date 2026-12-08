@@ -83,7 +83,8 @@ fn marinesOfPage19(s: *GameScenario) !Marines {
         at(1000, 1450), at(1000, 1600), at(1000, 1750),
     });
     const queen = try s.put(1, .queen, .{ .at = &.{at(1800, 2000)} });
-    const near = try s.put(1, .zergling, .{ .at = &.{ at(1800, 700), at(1900, 700), at(2000, 700) } });
+    const spots = [_]Point{ at(1800, 700), at(1900, 700), at(2000, 700) };
+    const near = try s.put(1, .zergling, .{ .at = &spots });
     const marker = try s.put(1, .zergling, .{ .at = &.{ at(2200, 1300), at(2200, 1400) } });
     try assault(s);
     return .{ .squad = squad, .queen = queen, .near = near, .marker = marker };

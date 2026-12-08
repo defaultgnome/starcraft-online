@@ -348,7 +348,8 @@ test "R-122 only an Exhausted Tactical Card is readied, non-Unique where the tex
     // One user each: a Unit uses an ability once per Round.
     var users: [6]engine.UnitId = undefined;
     for (&users, 0..) |*user, index| {
-        user.* = try s.put(0, .marine, .{ .at = &.{at(1000 + 200 * @as(i32, @intCast(index)), 1000)} });
+        const x = 1000 + 200 * @as(i32, @intCast(index));
+        user.* = try s.put(0, .marine, .{ .at = &.{at(x, 1000)} });
     }
     try s.deal(0, &.{
         .{ .card = armed_forces, .exhausted = true },

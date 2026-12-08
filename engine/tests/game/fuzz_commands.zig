@@ -3,7 +3,6 @@
 
 const std = @import("std");
 const engine = @import("engine");
-const GameScenario = engine.GameScenario;
 const data = @import("data");
 const Command = engine.Command;
 const GameView = engine.GameView;
@@ -293,11 +292,24 @@ pub const Guess = struct {
         return found;
     }
 
+    /// Any Model of one within the reach of Close Combat of any Model of the other.
+    fn withinReach(a: *const Unit, b: Unit) bool {
+        for (a.models) |from| for (b.models) |to| {
+            const near = engine.geometry.circlesWithin(
+                .{ .centre = from.position, .radius = from.base.circle.radius },
+                .{ .centre = to.position, .radius = to.base.circle.radius },
+                close_combat_reach,
+            );
+            if (near) return true;
+        };
+        return false;
+    }
+
     fn closeCombat(guess: *const Guess, unit: *const Unit) !Command {
         var enemies: std.ArrayList(UnitId) = .empty;
         for (guess.view.units) |other| {
             if (other.owner == unit.owner or !other.onBattlefield()) continue;
-            if (!GameScenario.unitsWithin(guess.arena, guess.view, unit.id, other.id, close_combat_reach)) continue;
+            if (!withinReach(unit, other)) continue;
             try enemies.append(guess.arena, other.id);
         }
         if (enemies.items.len == 0) return .{ .hold = .{ .unit = unit.id } };

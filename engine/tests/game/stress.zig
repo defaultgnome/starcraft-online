@@ -70,7 +70,10 @@ const Admiral = struct {
     fn init(map: engine.Battlefield) !Admiral {
         var s = GameScenario.init(map);
         errdefer s.deinit();
-        const stukov = try s.put(0, .siege_tank, .{ .at = &.{at(1000, 1000)}, .upgrades = &.{.coordinated_strike} });
+        const stukov = try s.put(0, .siege_tank, .{
+            .at = &.{at(1000, 1000)},
+            .upgrades = &.{.coordinated_strike},
+        });
         const friend = try s.put(0, .marine, .{ .at = &.{at(1000, 1300)}, .upgrades = &.{} });
         const unique = try s.put(0, .jim_raynor, .{ .at = &.{at(1300, 1300)}, .upgrades = &.{} });
         // 7" from Stukov's side, more than 8" from the enemy.
@@ -194,7 +197,10 @@ const Strike = struct {
         errdefer s.deinit();
         const upgrades: []const data.UpgradeId = &.{.coordinated_strike};
         const tank = try s.put(0, .siege_tank, .{ .at = &.{at(300, 1000)}, .upgrades = upgrades });
-        const second = try s.put(0, .siege_tank, .{ .at = &.{at(300, 2000)}, .upgrades = upgrades });
+        const second = try s.put(0, .siege_tank, .{
+            .at = &.{at(300, 2000)},
+            .upgrades = upgrades,
+        });
         const spotters = try s.put(0, .marine, .{ .at = &.{at(2600, 1000)}, .upgrades = &.{} });
         const target = try s.put(1, .marauder, .{ .at = &.{at(3300, 1000)}, .upgrades = &.{} });
         for ([_]engine.UnitId{ tank, second }) |unit| {
