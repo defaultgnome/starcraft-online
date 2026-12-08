@@ -54,7 +54,10 @@ describe("map file handler", () => {
       "/__dev/maps/A",
       "/__dev/maps/a.zon",
     ]) {
-      const response = await handleMapRequest(store, request("PUT", path, { body: seed_text }));
+      const response = await handleMapRequest(
+        store,
+        request("PUT", path, { body: seed_text, if_none_match: "*" }),
+      );
       expect(response.status, path).toBe(400);
     }
     expect(store.files.size).toBe(0);
@@ -91,11 +94,24 @@ describe("map file handler", () => {
     expect(JSON.parse(ok.body)).toEqual({ etag: "2" });
   });
 
+  it("428 for a write with no precondition", async () => {
+    const store = memoryStore();
+    await store.write("seed", seed_text);
+    const bare = request("PUT", "/__dev/maps/seed", { body: seed_text });
+    expect((await handleMapRequest(store, bare)).status).toBe(428);
+    expect(store.files.get("seed")?.etag).toBe("1");
+  });
+
   it("413 for a body over 1 MiB", async () => {
     const store = memoryStore();
     const body = " ".repeat(map_file_bytes_max + 1);
     expect(
-      (await handleMapRequest(store, request("PUT", "/__dev/maps/big", { body }))).status,
+      (
+        await handleMapRequest(
+          store,
+          request("PUT", "/__dev/maps/big", { body, if_none_match: "*" }),
+        )
+      ).status,
     ).toBe(413);
   });
 

@@ -1,5 +1,5 @@
 // Tokens of the ZON subset a map file uses. Errors are returned, never thrown.
-import type { ZonError } from "./schema";
+import type { ZonError } from "./schema.ts";
 
 /** Soft limit: bytes of one map file the lexer accepts; larger input is an error. */
 export const map_file_bytes_max = 1 << 20;
@@ -48,7 +48,8 @@ const escape_simple: Readonly<Record<string, string>> = {
   t: "\t",
 };
 
-export function lex(text: string): LexResult {
+export function lex(source: string): LexResult {
+  const text = source.startsWith("﻿") ? source.slice(1) : source;
   if (text.length > map_file_bytes_max) {
     return { ok: false, error: { message: "map file is larger than 1 MiB", line: 1, column: 1 } };
   }
@@ -143,7 +144,12 @@ class Lexer {
 
   private lexComment(start: number): void {
     if (this.text[start + 1] !== "/") this.fail('unexpected character "/"', start);
-    if (this.text[start + 2] === "/") this.fail("doc comments (///) are not allowed in ZON", start);
+    const third = this.text[start + 2];
+    // Zig: exactly `///` is a doc comment, `////` and longer are plain comments.
+    if (third === "/" && this.text[start + 3] !== "/") {
+      this.fail("doc comments (///) are not allowed in ZON", start);
+    }
+    if (third === "!") this.fail("container doc comments (//!) are not allowed in ZON", start);
     let end = this.text.indexOf("\n", start);
     if (end < 0) end = this.text.length;
     let body = this.text.slice(start + 2, end).replace(/\r$/, "");
@@ -189,8 +195,11 @@ class Lexer {
     if (isIdentPart(after)) {
       this.fail("hex, octal and binary numbers are not allowed; use decimal", start);
     }
-    const digits = this.text.slice(digits_start, end).replaceAll("_", "");
-    if (digits === "") this.fail("expected digits", start);
+    const raw_digits = this.text.slice(digits_start, end);
+    if (raw_digits.endsWith("_") || raw_digits.includes("__")) {
+      this.fail('"_" must sit between two digits', start);
+    }
+    const digits = raw_digits.replaceAll("_", "");
     if (digits.length > 1 && digits.startsWith("0")) this.fail("leading zero in number", start);
     this.position = end;
     this.push("int", this.text.slice(start, end), start, (negative ? -1 : 1) * Number(digits) + 0);
@@ -206,6 +215,8 @@ class Lexer {
         return;
       }
       if (char === "\n") break;
+      if (char < " " || char === "\x7f")
+        this.fail("control character in string; use an escape", at);
       if (char !== "\\") {
         out += char;
         continue;

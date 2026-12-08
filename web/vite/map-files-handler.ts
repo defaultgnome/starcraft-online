@@ -68,6 +68,9 @@ async function handleWrite(
     const { line, column, message } = parsed.error;
     return text(400, `${line}:${column} ${message}`);
   }
+  if (request.if_match === null && request.if_none_match === null) {
+    return text(428, "send If-Match (overwrite) or If-None-Match: * (create)");
+  }
   const existing = await store.read(name);
   if (request.if_none_match === "*" && existing !== null) {
     return text(412, `map file ${name} already exists`);

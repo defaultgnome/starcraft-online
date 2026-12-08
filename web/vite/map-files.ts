@@ -1,11 +1,11 @@
-/// <reference types="node" />
 // Vite dev-server plugin: lists, reads and writes `data/maps/*.zon` for the map builder page.
 // Dev only (`apply: "serve"`); a production or preview build has no such endpoint.
-import { mkdir, readdir, readFile, rename, stat, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { mkdir, readdir, readFile, rename, stat, unlink, writeFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
 import type { Plugin } from "vite";
-import { map_files_path } from "../src/maps/files.ts";
+import { isMapFileName, map_files_path } from "../src/maps/files.ts";
 import { map_file_bytes_max } from "../src/maps/zon-lexer.ts";
 import { handleMapRequest, type MapRequest, type MapStore } from "./map-files-handler.ts";
 
@@ -31,6 +31,7 @@ function folderStore(folder: string): MapStore {
       return entries
         .filter((entry) => entry.endsWith(".zon"))
         .map((entry) => entry.slice(0, -".zon".length))
+        .filter(isMapFileName)
         .sort();
     },
     async read(name) {
@@ -44,12 +45,35 @@ function folderStore(folder: string): MapStore {
     },
     async write(name, text) {
       await mkdir(folder, { recursive: true });
-      const temporary = `${file(name)}.tmp`;
-      await writeFile(temporary, text, "utf8");
-      await rename(temporary, file(name));
+      // A name no `.zon` listing matches, unique per save so concurrent saves cannot collide.
+      const temporary = path.join(folder, `${name}.${randomUUID()}.tmp`);
+      try {
+        await writeFile(temporary, text, "utf8");
+        await renameWithRetry(temporary, file(name));
+      } catch (failure) {
+        await unlink(temporary).catch(() => undefined);
+        throw failure;
+      }
       return { etag: String((await stat(file(name))).mtimeMs) };
     },
   };
+}
+
+/** Soft limit: Windows briefly locks a file an editor or scanner has open. */
+const rename_attempts_max = 5;
+const rename_retry_ms = 40;
+
+async function renameWithRetry(from: string, to: string): Promise<void> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await rename(from, to);
+    } catch (failure) {
+      const code = (failure as NodeJS.ErrnoException).code;
+      const busy = code === "EPERM" || code === "EBUSY";
+      if (!busy || attempt >= rename_attempts_max) throw failure;
+      await new Promise((resolve) => setTimeout(resolve, rename_retry_ms * attempt));
+    }
+  }
 }
 
 class BodyTooLarge extends Error {}
@@ -62,8 +86,8 @@ function readBody(request: IncomingMessage, limit: number): Promise<string> {
     request.on("data", (chunk: Buffer) => {
       total += chunk.length;
       if (total > limit) {
+        chunks.length = 0;
         reject(new BodyTooLarge());
-        request.destroy();
         return;
       }
       chunks.push(chunk);
@@ -88,7 +112,10 @@ async function serve(
     body = await readBody(request, map_file_bytes_max * 4);
   } catch (failure) {
     if (!(failure instanceof BodyTooLarge)) throw failure;
+    // Answer first, then drop the rest of the upload; destroying earlier hides the 413.
     response.statusCode = 413;
+    response.setHeader("Connection", "close");
+    response.once("finish", () => request.destroy());
     response.end("map file is larger than 1 MiB");
     return;
   }

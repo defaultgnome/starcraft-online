@@ -1,6 +1,6 @@
 // Writes a map in the canonical layout of `data/maps/seed.zon`: 4-space indent, a trailing comma
 // on every entry, one point per line, optional fields only when set.
-import type { MapComments, MapFile, MapTerrain, Point, Segment } from "./schema";
+import type { MapComments, MapFile, MapTerrain, Point, Segment } from "./schema.ts";
 
 /** Hard limit: `scripts/check.sh` rejects wider lines in `.zon` files. */
 const line_columns_max = 100;
@@ -32,6 +32,8 @@ export function serializeMapZon(map: MapFile, comments?: MapComments): string {
 }
 
 function num(value: number): string {
+  if (!Number.isInteger(value)) throw new RangeError(`${value} is not a whole number`);
+  if (value < -(2 ** 31) || value > 2 ** 31 - 1) throw new RangeError(`${value} does not fit i32`);
   return String(value + 0);
 }
 
@@ -44,6 +46,8 @@ function segment(s: Segment): string {
 }
 
 function commentLine(text: string, depth: number): string {
+  if (text.includes("\n") || text.includes("\r"))
+    throw new RangeError("a comment line cannot contain a line break");
   const body = text === "" ? "" : ` ${text}`;
   return `${"    ".repeat(depth)}//${body}`;
 }
@@ -53,6 +57,7 @@ function quote(value: string): string {
   let out = '"';
   for (const char of value) {
     const code = char.codePointAt(0) as number;
+    if (code >= 0xd800 && code <= 0xdfff) throw new RangeError("text holds a lone surrogate");
     if (char === "\\") out += "\\\\";
     else if (char === '"') out += '\\"';
     else if (char === "\n") out += "\\n";

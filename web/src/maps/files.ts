@@ -18,8 +18,11 @@ export class MapFilesError extends Error {
   }
 }
 
+// Windows opens these as devices whatever the extension, so `con.zon` is not a file.
+const reserved_device_names = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/;
+
 export function isMapFileName(name: string): boolean {
-  return /^[a-z0-9_]{1,64}$/.test(name);
+  return /^[a-z0-9_]{1,64}$/.test(name) && !reserved_device_names.test(name);
 }
 
 /** "Dust Bowl" -> "dust_bowl". May return "" when nothing usable is left. */
