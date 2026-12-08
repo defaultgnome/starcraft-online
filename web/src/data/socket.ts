@@ -23,6 +23,8 @@ export interface SocketOptions {
   connect: () => SocketLike;
   /** Runs `run` after `delay_ms`; returns the way to cancel. */
   schedule: (run: () => void, delay_ms: number) => () => void;
+  /** The clock, in milliseconds. */
+  now_ms: () => number;
   onConnection: (connection: Connection) => void;
   /** Before each reconnect (the server drops the sockets of ended sessions: ask who we are). */
   onRetry: () => void;
@@ -41,6 +43,9 @@ const reconnect_delay_first_ms = 1000;
 /** Soft limit: a long outage retries at this pace. */
 const reconnect_delay_ms_max = 30_000;
 
+/** A connection that stayed up this long was healthy: the next drop starts the backoff over. */
+const stable_ms_min = 10_000;
+
 export function backoffDelay_ms(attempt: number): number {
   return Math.min(reconnect_delay_first_ms * 2 ** attempt, reconnect_delay_ms_max);
 }
@@ -56,9 +61,19 @@ export function parseEnvelope(text: string): Envelope | null {
   if (typeof value !== "object" || value === null) return null;
   const { channel, seq, type, payload } = value as Record<string, unknown>;
   if (typeof channel !== "string" || typeof type !== "string") return null;
-  if (typeof seq !== "number" || !Number.isInteger(seq)) return null;
+  if (typeof seq !== "number" || !Number.isInteger(seq) || seq < 0) return null;
   if (typeof payload !== "object" || payload === null) return null;
   return { channel, seq, type, payload };
+}
+
+const refused_reasons: ReadonlySet<unknown> = new Set<RefusedReason>([
+  "unknown_channel",
+  "too_many_subscriptions",
+  "no_commands",
+]);
+
+function isRefusedReason(value: unknown): value is RefusedReason {
+  return refused_reasons.has(value);
 }
 
 interface Subscription {
@@ -72,6 +87,7 @@ export function createSocket(options: SocketOptions): Socket {
   let is_open = false;
   let cancel_retry: (() => void) | null = null;
   let attempt = 0;
+  let opened_at_ms = 0;
   let stopped = false;
 
   const transmit = (channel: string, type: string, payload: object): boolean => {
@@ -83,8 +99,8 @@ export function createSocket(options: SocketOptions): Socket {
     transmit(name, "subscribe", { last_seq: subscription.last_seq });
 
   const refuse = (envelope: Envelope, subscription: Subscription) => {
-    const reason = (envelope.payload as { reason?: RefusedReason }).reason;
-    if (reason === undefined) return;
+    const reason = (envelope.payload as { reason?: unknown }).reason;
+    if (!isRefusedReason(reason)) return;
     // The server did not subscribe it: do not resend it after a reconnect.
     if (reason === "unknown_channel" || reason === "too_many_subscriptions") {
       subscriptions.delete(envelope.channel);
@@ -92,6 +108,7 @@ export function createSocket(options: SocketOptions): Socket {
     subscription.handler.refused(reason);
   };
   const deliver = (envelope: Envelope) => {
+    if (stopped) return;
     const subscription = subscriptions.get(envelope.channel);
     if (subscription === undefined) return;
     if (envelope.type === "refused") {
@@ -105,7 +122,12 @@ export function createSocket(options: SocketOptions): Socket {
     } else {
       subscription.last_seq = envelope.seq;
     }
-    subscription.handler.receive(envelope);
+    try {
+      subscription.handler.receive(envelope);
+    } catch (error) {
+      // One bad payload must not break the socket.
+      console.warn(`channel ${envelope.channel}: bad ${envelope.type} message`, error);
+    }
   };
 
   const connect = () => {
@@ -113,18 +135,20 @@ export function createSocket(options: SocketOptions): Socket {
     socket = next;
     next.onopen = () => {
       is_open = true;
+      opened_at_ms = options.now_ms();
       options.onConnection("open");
       for (const [name, subscription] of subscriptions) resubscribe(name, subscription);
     };
     next.onmessage = (event) => {
-      // A server that accepts and closes at once must still back off: only a message resets.
-      attempt = 0;
       const envelope = parseEnvelope(String(event.data));
       if (envelope !== null) deliver(envelope);
     };
     next.onclose = () => {
+      const was_open = is_open;
       is_open = false;
       if (stopped) return;
+      // A server that accepts and closes at once (its rate bound) must still back off.
+      if (was_open && options.now_ms() - opened_at_ms >= stable_ms_min) attempt = 0;
       options.onConnection("reconnecting");
       cancel_retry = options.schedule(() => {
         cancel_retry = null;

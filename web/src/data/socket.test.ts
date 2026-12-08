@@ -28,6 +28,7 @@ function setup() {
   const sockets: FakeSocket[] = [];
   const timers: { run: () => void; delay_ms: number; cancelled: boolean }[] = [];
   const log: string[] = [];
+  const clock = { now_ms: 0 };
   const socket = createSocket({
     connect: () => {
       const fake = new FakeSocket();
@@ -41,10 +42,11 @@ function setup() {
         timer.cancelled = true;
       };
     },
+    now_ms: () => clock.now_ms,
     onConnection: (connection) => log.push(connection),
     onRetry: () => log.push("retry"),
   });
-  return { socket, sockets, timers, log };
+  return { socket, sockets, timers, log, clock };
 }
 
 function recorder(name: string, resets: string[] = []) {
@@ -137,11 +139,13 @@ test("malformed frames and unknown channels are ignored", () => {
   expect(lobby.received).toEqual([]);
 });
 
-test("backoff doubles; onopen alone does not reset it, a message does", () => {
-  const { sockets, timers, log } = setup();
+test("backoff doubles; only a connection that stayed up resets it", () => {
+  const { sockets, timers, log, clock } = setup();
   sockets[0]?.drop();
   timers[0]?.run();
   sockets[1]?.open();
+  sockets[1]?.deliver(message("lobby", 1)); // a snapshot, then closed at once
+  clock.now_ms += 1000;
   sockets[1]?.drop();
   timers[1]?.run();
   sockets[2]?.open();
@@ -149,7 +153,7 @@ test("backoff doubles; onopen alone does not reset it, a message does", () => {
   expect(timers.map((timer) => timer.delay_ms)).toEqual([1000, 2000, 4000]);
   timers[2]?.run();
   sockets[3]?.open();
-  sockets[3]?.deliver(message("lobby", 1));
+  clock.now_ms += 10_000;
   sockets[3]?.drop();
   expect(timers[3]?.delay_ms).toBe(1000);
   expect(log.filter((entry) => entry === "retry")).toHaveLength(3);
@@ -205,6 +209,41 @@ test("refused notices reach the handler; two reasons also forget the subscriptio
   expect(sockets[1]?.sent.map((frame) => frame.channel)).toEqual(["lobby"]);
 });
 
+test("a refusal with an unknown reason is ignored", () => {
+  const { socket, sockets } = setup();
+  const lobby = recorder("lobby");
+  socket.subscribe(lobby.handler);
+  sockets[0]?.open();
+  sockets[0]?.deliver({ channel: "lobby", seq: 0, type: "refused", payload: { reason: "x" } });
+  expect(lobby.refusals).toEqual([]);
+});
+
+test("a handler that throws does not break delivery", () => {
+  const { socket, sockets } = setup();
+  const lobby = recorder("lobby");
+  socket.subscribe({
+    ...lobby.handler,
+    receive: (envelope) => {
+      if (envelope.seq === 1) throw new Error("bad payload");
+      lobby.received.push(envelope);
+    },
+  });
+  sockets[0]?.open();
+  sockets[0]?.deliver(message("lobby", 1));
+  sockets[0]?.deliver(message("lobby", 2));
+  expect(lobby.received.map((envelope) => envelope.seq)).toEqual([2]);
+});
+
+test("nothing is delivered after close", () => {
+  const { socket, sockets } = setup();
+  const lobby = recorder("lobby");
+  socket.subscribe(lobby.handler);
+  sockets[0]?.open();
+  socket.close();
+  sockets[0]?.deliver(message("lobby", 1));
+  expect(lobby.received).toEqual([]);
+});
+
 test("send is false unless open, and sends a command frame", () => {
   const { socket, sockets } = setup();
   expect(socket.send("game:1", "command", { client_id: 1 })).toBe(false);
@@ -247,6 +286,7 @@ test("only well-formed envelopes parse", () => {
   const good = '{"channel":"lobby","seq":1,"type":"online","payload":{"count":2}}';
   expect(parseEnvelope(good)?.type).toBe("online");
   expect(parseEnvelope("nope")).toBeNull();
+  expect(parseEnvelope('{"channel":"lobby","seq":-1,"type":"online","payload":{}}')).toBeNull();
   expect(parseEnvelope('{"channel":"lobby","type":"online","payload":{}}')).toBeNull();
   expect(parseEnvelope('{"channel":"lobby","seq":1,"type":"online"}')).toBeNull();
 });

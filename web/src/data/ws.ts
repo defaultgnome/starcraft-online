@@ -29,6 +29,7 @@ export function useTabSocket(): void {
           const timer = setTimeout(run, delay_ms);
           return () => clearTimeout(timer);
         },
+        now_ms: () => Date.now(),
         onConnection: setConnection,
         // Late on purpose, so that our own Sign out has been answered by now.
         onRetry: () => client.invalidateQueries({ queryKey: keys.me }),

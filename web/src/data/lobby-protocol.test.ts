@@ -15,3 +15,13 @@ test("only lobby envelopes of a known type are accepted", () => {
   expect(lobbyMessageOf({ ...good, channel: "game:1" })).toBeNull();
   expect(lobbyMessageOf({ ...good, type: "dance" })).toBeNull();
 });
+
+test("fields the lobby reads must have the right types", () => {
+  const base = { channel: "lobby", seq: 1 };
+  const bad = (type: string, payload: object) => lobbyMessageOf({ ...base, type, payload });
+  expect(bad("online", { count: "2" })).toBeNull();
+  expect(bad("snapshot", { tables: [], online_count: 1, started: { game_id: 1 } })).toBeNull();
+  expect(bad("snapshot", { tables: [], online_count: 1 })).toBeNull();
+  expect(bad("snapshot", { tables: [], online_count: 1, started: null })).not.toBeNull();
+  expect(bad("table_started", { table_id: 1 })).toBeNull();
+});

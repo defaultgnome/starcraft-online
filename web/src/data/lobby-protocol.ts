@@ -14,7 +14,32 @@ const message_types: Record<LobbyEnvelope["type"], true> = {
 export function lobbyMessageOf(envelope: Envelope): LobbyEnvelope | null {
   if (envelope.channel !== "lobby") return null;
   if (!Object.hasOwn(message_types, envelope.type)) return null;
-  return envelope as LobbyEnvelope;
+  return hasFields(envelope) ? (envelope as LobbyEnvelope) : null;
+}
+
+// The fields the lobby channel reads: checked at the trust boundary.
+function hasFields(envelope: Envelope): boolean {
+  const payload = envelope.payload as Record<string, unknown>;
+  switch (envelope.type) {
+    case "snapshot":
+      return (
+        typeof payload.online_count === "number" &&
+        Array.isArray(payload.tables) &&
+        (payload.started === null || isStarted(payload.started))
+      );
+    case "online":
+      return typeof payload.count === "number";
+    case "table_started":
+      return isStarted(payload);
+    default:
+      return true;
+  }
+}
+
+function isStarted(value: unknown): boolean {
+  if (typeof value !== "object" || value === null) return false;
+  const { game_id, table_id } = value as Record<string, unknown>;
+  return typeof game_id === "number" && typeof table_id === "number";
 }
 
 /** The queries a message makes out of date. */
