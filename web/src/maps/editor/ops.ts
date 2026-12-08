@@ -25,7 +25,7 @@ import {
   translate,
 } from "./geometry";
 import { splitConvex } from "./split";
-import { expandGroups, expandSelection, pieceIndex, stackProblem } from "./stack";
+import { brokenStacks, expandGroups, expandSelection, pieceIndex, stackProblem } from "./stack";
 import type { EditorState, Piece, PieceId, PieceProps } from "./state";
 
 export type OpResult =
@@ -48,8 +48,10 @@ export function addPolygon(
   if (points.length > drawn_vertex_count_max) {
     return refuse(`Too many corners (at most ${drawn_vertex_count_max})`);
   }
-  const size = sizeFor(props.kind, props.size);
+  // A new grass piece is always size 2, whatever the toolbar says.
+  const size = props.kind === "grass" ? grass_size : sizeFor(props.kind, props.size);
   if (typeof size === "string") return refuse(size);
+  if (!points.every(isWhole)) return refuse("Corners are whole numbers");
   if (!points.every((p) => inBattlefield(state, p))) return refuse("Outside the battlefield");
   const outline = normalizeFootprint(points);
   // A bow tie of equal halves has no net area, so it normalizes to nothing: say why.
@@ -77,6 +79,7 @@ export function addPolygon(
 }
 
 export function addRectangle(state: EditorState, a: Point, b: Point, props: PieceProps): OpResult {
+  if (!isWhole(a) || !isWhole(b)) return refuse("Corners are whole numbers");
   const left = Math.min(a.x, b.x);
   const right = Math.max(a.x, b.x);
   const top = Math.min(a.y, b.y);
@@ -185,8 +188,10 @@ export function moveVertex(state: EditorState, id: PieceId, index: number, to: P
   if (!Number.isInteger(index) || index < 0 || index >= piece.footprint.length) {
     return refuse("No such corner");
   }
+  if (!isWhole(to)) return refuse("Corners are whole numbers");
   if (!inBattlefield(state, to)) return refuse("Outside the battlefield");
-  const footprint = piece.footprint.map((p, at_index) => (at_index === index ? to : p));
+  const moved_to = { x: to.x, y: to.y };
+  const footprint = piece.footprint.map((p, at_index) => (at_index === index ? moved_to : p));
   if (!hasPositiveWinding(footprint)) return refuse("The piece must stay convex");
   const access_points = reprojectAccessPoints(piece.footprint, footprint, piece.access_points);
   const moved = mapPieces(state, [id], () => ({ ...piece, footprint, access_points }));
@@ -213,8 +218,10 @@ export function setPieceProps(
     if (typeof updated === "string") return refuse(updated);
     patched = mapPieces(patched, [id], () => updated);
   }
-  const problem = stackProblem(patched);
-  if (problem !== null) return refuse(problem);
+  // Only what this patch breaks refuses it: a loaded file may hold other broken stacks.
+  const before = brokenStacks(state);
+  const introduced = [...brokenStacks(patched)].some((id) => !before.has(id));
+  if (introduced) return refuse(stackProblem(patched) ?? "A stack is not valid");
   return accept(patched, chosen);
 }
 
@@ -325,6 +332,10 @@ function newPiece(
 ): Piece {
   assert(isConvex(footprint), "a new piece is convex");
   return { id, footprint, size, kind, on: null, access_points: [], group, art: null, comment: [] };
+}
+
+function isWhole(p: Point): boolean {
+  return Number.isInteger(p.x) && Number.isInteger(p.y);
 }
 
 function inBattlefield(state: EditorState, p: Point): boolean {

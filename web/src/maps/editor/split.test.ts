@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { footprint_vertex_count_max } from "../limits";
 import type { Point } from "../schema";
-import { hasPositiveWinding, normalizeFootprint, signedArea2 } from "./geometry";
+import { hasPositiveWinding, normalizeFootprint, pointOnSegment, signedArea2 } from "./geometry";
 import { splitConvex } from "./split";
 
 function points(pairs: number[][]): Point[] {
@@ -124,5 +124,43 @@ describe("splitConvex", () => {
     }));
     expectValidSplit(circle, splitConvex(circle));
     expect((splitConvex(circle) ?? []).length).toBeGreaterThan(1);
+  });
+});
+
+describe("splitConvex shared boundaries", () => {
+  // Parts drop collinear vertices (the engine rejects them), so a part's edge may be only
+  // a piece of a neighbour's longer edge: the comb has (30,20)-(20,20) beside (20,20)-(40,20).
+  it("covers every edge by the outline or by a neighbour's edge, not always an identical one", () => {
+    let partial = 0;
+    for (const outline of [U, comb, L]) {
+      const parts = splitConvex(outline) ?? [];
+      const edgesOf = (ps: readonly Point[]) =>
+        ps.map((a, i) => ({ a, b: ps[(i + 1) % ps.length] as Point }));
+      const outlineEdges = edgesOf(normalizeFootprint(outline) ?? []);
+      parts.forEach((part, index) => {
+        for (const edge of edgesOf(part)) {
+          const covers = (s: { a: Point; b: Point }) =>
+            pointOnSegment(edge.a, s) && pointOnSegment(edge.b, s);
+          const neighbours = parts.filter((_, other) => other !== index).flatMap(edgesOf);
+          const exact = neighbours.some(
+            (n) =>
+              n.a === edge.b ||
+              (n.a.x === edge.b.x &&
+                n.a.y === edge.b.y &&
+                n.b.x === edge.a.x &&
+                n.b.y === edge.a.y),
+          );
+          if (!exact && !outlineEdges.some(covers)) partial += 1;
+          expect([
+            JSON.stringify(edge),
+            exact ||
+              outlineEdges.some(covers) ||
+              neighbours.some(covers) ||
+              neighbours.some((n) => pointOnSegment(n.a, edge) && pointOnSegment(n.b, edge)),
+          ]).toEqual([JSON.stringify(edge), true]);
+        }
+      });
+    }
+    expect(partial).toBeGreaterThan(0);
   });
 });

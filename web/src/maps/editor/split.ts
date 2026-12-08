@@ -1,5 +1,7 @@
 // Splits a drawn outline into convex footprints: ear clipping, then Hertel-Mehlhorn merging.
-// Parts only use vertices of the outline, so they share their edges exactly.
+// Parts only use vertices of the outline. A part drops collinear vertices (the engine rejects
+// them), so a shared boundary may be one part's edge against a piece of a neighbour's longer
+// edge: parts overlap along it exactly but do not always share identical edges.
 import { footprint_vertex_count_max } from "../limits";
 import type { Point } from "../schema";
 import { assert, at, cyclic } from "./assert";

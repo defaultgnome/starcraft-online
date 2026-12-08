@@ -84,7 +84,7 @@ describe("addPolygon / addRectangle", () => {
     expect(outside).toEqual({ ok: false, reason: "Outside the battlefield" });
   });
 
-  it("forces grass to size 2 and refuses other sizes", () => {
+  it("forces new grass to size 2 and refuses bad sizes", () => {
     const ok = must(
       addRectangle(stateWith([]), { x: 0, y: 0 }, { x: 9, y: 9 }, { kind: "grass", size: 2 }),
     );
@@ -95,7 +95,7 @@ describe("addPolygon / addRectangle", () => {
       { x: 9, y: 9 },
       { kind: "grass", size: 5 },
     );
-    expect(refused.ok).toBe(false);
+    expect(must(refused).state.pieces[0]?.size).toBe(2);
     const bad = addRectangle(
       stateWith([]),
       { x: 0, y: 0 },
@@ -308,5 +308,35 @@ describe("groups and the battlefield", () => {
     expect(setBattlefield(state, { width: 0 }).ok).toBe(false);
     expect(setBattlefield(state, { height: 8193 }).ok).toBe(false);
     expect(setBattlefield(state, { width: 2000 }).ok).toBe(false);
+  });
+});
+
+describe("review fixes", () => {
+  const loop = stateWith([
+    piece(0, rect(0, 0, 90, 90), { on: 1 }),
+    piece(1, rect(0, 0, 80, 80), { on: 0 }),
+    piece(2, rect(0, 0, 70, 70)),
+  ]);
+
+  it("edits a piece of a file that already holds a broken stack", () => {
+    expect(must(setPieceProps(loop, [2], { art: "x" })).state.pieces[2]?.art).toBe("x");
+    expect(must(setPieceProps(loop, [0], { art: "x" })).state.pieces[0]?.art).toBe("x");
+    expect(must(setPieceProps(loop, [0], { on: null })).state.pieces[0]?.on).toBeNull();
+    expect(setPieceProps(loop, [2], { on: 0 }).ok).toBe(false);
+  });
+
+  it("refuses non-integer corners and does not keep the caller's object", () => {
+    expect(addRectangle(stateWith([]), { x: 0.5, y: 0 }, { x: 9, y: 9 }, wall).ok).toBe(false);
+    const half = [
+      { x: 0, y: 0 },
+      { x: 10.5, y: 0 },
+      { x: 10, y: 10 },
+    ];
+    expect(addPolygon(stateWith([]), half, wall).ok).toBe(false);
+    const state = seedState();
+    expect(moveVertex(state, 1, 2, { x: 1800.5, y: 1500 }).ok).toBe(false);
+    const to = { x: 1700, y: 1500 };
+    const moved = must(moveVertex(state, 1, 2, to));
+    expect(moved.state.pieces[1]?.footprint[2]).not.toBe(to);
   });
 });

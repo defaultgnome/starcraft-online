@@ -79,6 +79,17 @@ export function stackProblem(state: EditorState): string | null {
   return null;
 }
 
+/** Pieces whose own stack breaks a rule (loop, depth, effective size). */
+export function brokenStacks(state: EditorState): Set<PieceId> {
+  const broken = new Set<PieceId>();
+  for (const piece of state.pieces) {
+    const bad =
+      stackDepth(state, piece.id) === null || effectiveSize(state, piece.id) > effective_size_max;
+    if (bad) broken.add(piece.id);
+  }
+  return broken;
+}
+
 /** Would `on = parent` keep every stack valid (no self, no cycle, depth, effective size)? */
 export function canStackOn(state: EditorState, id: PieceId, parent: PieceId | null): boolean {
   const index = pieceIndex(state, id);
