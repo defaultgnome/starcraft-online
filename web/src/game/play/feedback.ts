@@ -1,11 +1,11 @@
 // What the screen shows of what just happened: the dice tray, the event line and the glide.
-import { createEffect, createMemo, createSignal } from "solid-js";
+import { createEffect, createMemo, createSignal, untrack } from "solid-js";
 import type { Settings } from "../../gen/api";
 import type { ContentData } from "../../gen/data";
 import type { Event, GameView } from "../../gen/engine";
 import { type Glide, glideMs } from "../board/glide";
 import { addRolls, advance, empty_tray, rollMs, rolling, settle, type Tray } from "./dice-timing";
-import { linesWith } from "./event-line";
+import { linesWith, type Telling } from "./event-line";
 import { rollsOf } from "./rolls";
 
 /** How often the tray's faces change and its time is checked. */
@@ -25,20 +25,20 @@ export type Feedback = ReturnType<typeof createFeedback>;
 export function createFeedback(options: FeedbackOptions) {
   const dice = createDice(options);
   const [lines, setLines] = createSignal<string[]>([]);
-  const [glide, setGlide] = createSignal<Glide | null>(null);
   // Held until their view is shown: the channel hands over the view first, in the same tick.
   let waiting: Event[] = [];
-  const shown = createMemo(() => options.view());
+  // A memo, so the board gets the view and its glide in the same flush.
+  const arrival = createMemo((previous: Arrival | undefined) => {
+    const view = options.view();
+    const events = waiting;
+    waiting = [];
+    return untrack(() => arrivalOf(options, view, events, previous?.view));
+  });
   createEffect(
-    () => shown(),
-    (view, previous) => {
-      const events = waiting;
-      waiting = [];
-      // A view with no events is a new subscription: nothing happened that could be shown.
-      setGlide(previous === undefined ? null : glideFor(options, previous, events));
+    () => arrival(),
+    ({ events, telling, settings }) => {
       if (events.length === 0) return;
-      dice.add(events);
-      const telling = { view, content: options.content(), names: options.names() };
+      dice.add(events, settings);
       setLines((kept) => linesWith(kept, events, telling));
     },
   );
@@ -51,8 +51,30 @@ export function createFeedback(options: FeedbackOptions) {
     tumbling: dice.tumbling,
     settle: dice.settle,
     line: (): string | null => lines().at(-1) ?? null,
-    glide,
+    glide: (): Glide | null => arrival().glide,
   };
+}
+
+/** A view as it arrived, with what came with it. */
+interface Arrival {
+  view: GameView;
+  events: Event[];
+  telling: Telling;
+  settings: Settings;
+  glide: Glide | null;
+}
+
+function arrivalOf(
+  options: FeedbackOptions,
+  view: GameView,
+  events: Event[],
+  from: GameView | undefined,
+): Arrival {
+  const settings = options.settings();
+  const telling = { view, content: options.content(), names: options.names() };
+  // A view with no events is a new subscription: nothing happened that could be shown.
+  const glide = from === undefined ? null : glideFor(options, from, events);
+  return { view, events, telling, settings, glide };
 }
 
 function glideFor(options: FeedbackOptions, from: GameView, events: Event[]): Glide | null {
@@ -86,8 +108,7 @@ function createDice(options: FeedbackOptions) {
       tick();
       return rolling(tray(), options.now_ms(), roll_ms());
     },
-    add(events: Event[]) {
-      const { gameplay, reduced_motion } = options.settings();
+    add(events: Event[], { gameplay, reduced_motion }: Settings) {
       if (!gameplay.show_dice_rolls) return;
       const instant = gameplay.instant_dice || reduced_motion;
       const now_ms = options.now_ms();
