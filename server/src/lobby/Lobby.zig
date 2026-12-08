@@ -47,7 +47,7 @@ pub const Starting = struct {
 };
 
 // ponytail: open tables live in memory and are lost on restart; persist them if playtesters
-// complain. A seated player who never opened a socket is never pruned.
+// complain.
 io: std.Io,
 mutex: std.Io.Mutex = .init,
 slots: [tables_max]?Slot = @splat(null),
@@ -68,9 +68,13 @@ pub fn create(
     request: api.TableCreate,
     random: [invite.random_len]u8,
     now_s: u32,
+    host_online: bool,
 ) !Change {
     try check(request);
-    const seat: slot.Seat = .{ .user = try .init(host) };
+    const seat: slot.Seat = .{
+        .user = try .init(host),
+        .away_since_s = if (host_online) null else now_s,
+    };
     const name: slot.Name = try .init(request.name);
     lobby.lock();
     defer lobby.unlock();
@@ -125,8 +129,14 @@ pub fn join(
     table_id: api.TableId,
     user: api.PublicUser,
     code: ?[]const u8,
+    now_s: u32,
+    user_online: bool,
 ) !Change {
-    const seat: slot.Seat = .{ .user = try .init(user) };
+    // A player with no socket is away from the moment they sit, so they are pruned too.
+    const seat: slot.Seat = .{
+        .user = try .init(user),
+        .away_since_s = if (user_online) null else now_s,
+    };
     lobby.lock();
     defer lobby.unlock();
     if (lobby.seatedAt(user.id) != null) return error.AlreadySeated;

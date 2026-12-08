@@ -10,10 +10,14 @@ const sessions = @import("../store/sessions.zig");
 /// reader that cannot take its message at once is cut off.
 pub const send_ms_max = 250;
 
-/// Hard cap on open sockets: one more is closed.
+/// Soft limit, open sockets: players reach it. One more is closed and the hub reports it once.
 const sockets_max = 1024;
-/// Hard cap on open sockets per user (tabs and devices): one more is closed.
+/// Soft limit, open sockets per user (tabs and devices): one more is closed.
 const sockets_per_user_max = 8;
+/// Soft limit, messages a socket may send per window: a client past it is closed.
+pub const messages_per_window_max = 20;
+/// The window `messages_per_window_max` counts in, ms.
+pub const message_window_ms = 1000;
 
 /// The server's open sockets.
 pub const Sockets = Registry(http.Socket, sockets_max, sockets_per_user_max);
@@ -35,6 +39,8 @@ pub fn Registry(comptime Socket: type, comptime capacity: u32, comptime per_user
             /// The session that opened it: signing that one out closes it.
             session: sessions.Hash,
             lobby_subscribed: bool = false,
+            window_start_ms: i64 = 0,
+            window_count: u32 = 0,
         };
 
         pub const Removed = struct {
@@ -79,6 +85,32 @@ pub fn Registry(comptime Socket: type, comptime capacity: u32, comptime per_user
                 return .{ .user_id = present.user_id, .last = last };
             }
             return null;
+        }
+
+        /// False when `socket` has sent more than `messages_per_window_max` in the current
+        /// window (or is unknown): the caller closes it.
+        pub fn admit(self: *Self, socket: Socket) bool {
+            self.lock();
+            defer self.unlock();
+            const now_ms = std.Io.Clock.awake.now(self.io).toMilliseconds();
+            for (&self.entries) |*maybe| {
+                const entry = if (maybe.*) |*entry| entry else continue;
+                if (!entry.socket.eql(socket)) continue;
+                if (now_ms - entry.window_start_ms >= message_window_ms) {
+                    entry.window_start_ms = now_ms;
+                    entry.window_count = 0;
+                }
+                entry.window_count += 1;
+                return entry.window_count <= messages_per_window_max;
+            }
+            return false;
+        }
+
+        /// The user has at least one socket.
+        pub fn isOnline(self: *Self, user_id: api.UserId) bool {
+            self.lock();
+            defer self.unlock();
+            return self.socketsOf(user_id) > 0;
         }
 
         /// The socket's user, or null for an unknown socket.
@@ -288,6 +320,21 @@ test "the lobby reaches subscribers only; a failed send closes the socket" {
     try std.testing.expectEqual(@as(u32, 1), records[2].sent);
     registry.sendToSocket(.{ .record = &records[2] }, "snapshot");
     try std.testing.expectEqual(@as(u32, 2), records[2].sent);
+}
+
+test "a socket past its message rate is refused until the window passes" {
+    var registry: Registry(FakeSocket, 2, 2) = .{ .io = std.testing.io };
+    var presence: FakePresence = .{};
+    var records: [2]FakeSocket.Record = @splat(.{});
+    _ = try registry.add(.{ .record = &records[0] }, 1, one, &presence);
+    const socket: FakeSocket = .{ .record = &records[0] };
+    for (0..messages_per_window_max) |_| try std.testing.expect(registry.admit(socket));
+    try std.testing.expect(!registry.admit(socket));
+    try std.testing.expect(!registry.admit(.{ .record = &records[1] }));
+    registry.entries[0].?.window_start_ms -= message_window_ms;
+    try std.testing.expect(registry.admit(socket));
+    try std.testing.expect(registry.isOnline(1));
+    try std.testing.expect(!registry.isOnline(2));
 }
 
 test "closing a user closes only their sockets and stops lobby sends to them" {

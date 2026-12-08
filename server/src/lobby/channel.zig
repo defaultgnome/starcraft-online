@@ -174,7 +174,7 @@ test "logging out one of two sessions keeps the seat; the last one gives it up" 
         .ranked = false,
         .map = .ashfall_ruins,
     } };
-    _ = try app.lobby.create(arena.allocator(), host, request, @splat(0), 0);
+    _ = try app.lobby.create(arena.allocator(), host, request, @splat(0), 0, true);
     for ([_]Auth.Token{ first, second }, [_]usize{ 1, 0 }) |token, tables_left| {
         try app.auth.endSession(&token);
         const hash = Auth.tokenHash(&token).?;

@@ -38,7 +38,8 @@ pub fn create(app: *App, ex: *Exchange) anyerror!void {
     const host = try users.publicUser(&app.store, ex.arena, user_id);
     var random: [invite.random_len]u8 = undefined;
     try app.io.randomSecure(&random);
-    const change = app.lobby.create(ex.arena, host, request, random, ex.now_s) catch |err|
+    const online = app.sockets.isOnline(user_id);
+    const change = app.lobby.create(ex.arena, host, request, random, ex.now_s, online) catch |err|
         return refuse(ex, err);
     channel.publish(app, ex.arena, change);
     try ex.created(change.table.?);
@@ -66,7 +67,9 @@ pub fn join(app: *App, ex: *Exchange) anyerror!void {
     const table_id = try ex.paramId("id");
     const request = try ex.body(api.TableJoin);
     const user = try users.publicUser(&app.store, ex.arena, user_id);
-    const change = app.lobby.join(ex.arena, table_id, user, request.invite_code) catch |err|
+    const online = app.sockets.isOnline(user_id);
+    const code = request.invite_code;
+    const change = app.lobby.join(ex.arena, table_id, user, code, ex.now_s, online) catch |err|
         return refuse(ex, err);
     try answer(app, ex, change);
 }
