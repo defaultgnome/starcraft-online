@@ -69,9 +69,35 @@ export async function fetchContent(rules_version: string): Promise<ContentData> 
   if (!response.headers.get("content-type")?.includes("json")) {
     throw new ApiError(404, "not_found", failed);
   }
+  let raw: unknown;
   try {
-    return (await response.json()) as ContentData;
+    raw = await response.json();
   } catch {
     throw new ApiError(0, "unavailable", failed);
   }
+  const content = contentDataOf(raw, rules_version);
+  if (!content) throw new ApiError(0, "unavailable", failed);
+  return content;
+}
+
+const content_arrays = [
+  "units",
+  "faction_cards",
+  "tactical_cards",
+  "creep_cards",
+  "deployment_cards",
+  "mission_cards",
+] as const;
+
+/**
+ * `raw` as Content Data, or `null` when it cannot be what was asked for: not an object, the
+ * wrong Rules Version (a stale static file), or a table that is not a list. Deeper than that
+ * the shape is trusted: both sides are built from the same Zig structs (ADR-0021).
+ */
+export function contentDataOf(raw: unknown, rules_version: string): ContentData | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  if (!("rules_version" in raw) || raw.rules_version !== rules_version) return null;
+  const tables: Record<string, unknown> = { ...raw };
+  const arrays_ok = content_arrays.every((name) => Array.isArray(tables[name]));
+  return arrays_ok ? (raw as ContentData) : null;
 }

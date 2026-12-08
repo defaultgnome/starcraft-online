@@ -27,6 +27,10 @@ const engine_typescript = header ++ typescript.generate(&.{
     .{ .name = "TableSettings", .type = engine.lists.TableSettings },
     .{ .name = "ListReport", .type = engine.lists.ListReport },
     .{ .name = "ValidateListInput", .type = engine.wasm_abi.ValidateListInput },
+    .{ .name = "ListCheck", .type = engine.wasm_abi.ListCheck },
+    .{ .name = "ListTotalsInput", .type = engine.wasm_abi.ListTotalsInput },
+    .{ .name = "Totals", .type = engine.lists.Totals },
+    .{ .name = "TableLimits", .type = engine.lists.TableLimits },
     .{ .name = "MoveInput", .type = engine.wasm_abi.MoveInput },
     .{ .name = "MoveCheck", .type = engine.query.MoveCheck },
     .{ .name = "Spot", .type = engine.query.Follower },
@@ -43,6 +47,7 @@ const engine_typescript = header ++ typescript.generate(&.{
     .{ .name = "Control", .type = engine.query.Control },
     .{ .name = "AvailableSupplyInput", .type = engine.wasm_abi.AvailableSupplyInput },
     .{ .name = "HashViewInput", .type = engine.wasm_abi.HashViewInput },
+    .{ .name = "SupplyReport", .type = engine.query.SupplyReport },
 }) ++ engine.wasm_abi.typescript_exports;
 
 const data_declarations = typescript.generate(&.{
@@ -80,7 +85,18 @@ const api_typescript = header ++ trimBlankLine(typescript.generate(&.{
     .{ .name = "LobbyEnvelope", .type = api.LobbyEnvelope },
 }));
 
-const Output = enum { engine, data, api, json };
+/// Which engine `RulesVersion` each release label names, so the web never guesses.
+const versions_typescript = header ++ versions: {
+    var text: []const u8 = "import type { RulesVersion } from \"./engine\";\n\n" ++
+        "/** The engine's name for each release label of the Content Data. */\n" ++
+        "export const engine_versions: Record<string, RulesVersion> = {\n";
+    for (std.enums.values(engine.RulesVersion)) |version| {
+        text = text ++ "  \"" ++ version.label() ++ "\": \"" ++ @tagName(version) ++ "\",\n";
+    }
+    break :versions text ++ "};\n";
+};
+
+const Output = enum { engine, data, api, json, versions };
 
 pub fn main(init: std.process.Init) !void {
     const args = try init.minimal.args.toSlice(init.arena.allocator());
@@ -95,6 +111,7 @@ pub fn main(init: std.process.Init) !void {
         .data => try writer.writeAll(data_typescript),
         .api => try writer.writeAll(api_typescript),
         .json => try writeContentData(writer),
+        .versions => try writer.writeAll(versions_typescript),
     }
     try writer.flush();
 }

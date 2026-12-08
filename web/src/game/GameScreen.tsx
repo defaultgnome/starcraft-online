@@ -2,6 +2,7 @@
 // board fills, and each side opens as a bottom sheet.
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, Show } from "solid-js";
+import { useEngine } from "../engine/use-engine";
 import type { ContentData } from "../gen/data";
 import type { GameView } from "../gen/engine";
 import { Button } from "../ui/Button";
@@ -9,6 +10,7 @@ import { BoardSlot } from "./BoardSlot";
 import { MatchBar } from "./MatchBar";
 import { Sheet } from "./Sheet";
 import { SideContent, SidePanel, type SideTab, Supply, SwapButton } from "./SidePanel";
+import { supplyReport } from "./supply-report";
 import { type PlayerInfo, sidesOf } from "./view-model";
 
 type Seat = 0 | 1;
@@ -18,15 +20,16 @@ export interface GameScreenProps {
   content: ContentData;
   /** In seat order: seat 0 is the left side and, on a phone, "You". */
   players: [PlayerInfo, PlayerInfo];
-  supply_max: number | null;
   /** The board canvas. */
   board?: JSX.Element;
 }
 
 export function GameScreen(props: GameScreenProps) {
+  const { engine } = useEngine();
+  const supply = createMemo(() => supplyReport(engine(), props.view));
   const sides = createMemo(() => {
     const [first, second] = props.players;
-    return sidesOf(props.view, props.content, props.supply_max, [first.cards, second.cards]);
+    return sidesOf(props.view, props.content, supply(), [first.cards, second.cards]);
   });
   const [tabs, setTabs] = createSignal<readonly [SideTab, SideTab]>(["cards", "cards"]);
   const [sheet, setSheet] = createSignal<Seat | null>(null);
@@ -61,7 +64,7 @@ export function GameScreen(props: GameScreenProps) {
         view={props.view}
         players={props.players}
         active={[sides()[0].active, sides()[1].active]}
-        supply_max={props.supply_max}
+        supply_pool={supply()?.pool ?? null}
       />
       <div class="flex min-h-0 flex-1 gap-4">
         {panel(0)}

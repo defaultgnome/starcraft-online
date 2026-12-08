@@ -3,7 +3,7 @@ import type { Me } from "../gen/api";
 import { keys } from "./keys";
 
 // Content Data and health are the same for everyone, so they outlive a change of user.
-const shared = new Set<unknown>([keys.me[0], keys.health[0], keys.content("")[0]]);
+const shared = new Set<unknown>([keys.me[0], keys.health[0], keys.content("")[0], keys.engine[0]]);
 
 /**
  * Records who is signed in. When that is a different user (or signed in from signed out, or out),

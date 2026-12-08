@@ -1,5 +1,6 @@
 import type { Limits, Table, TableSettings } from "../../gen/api";
-import { customFrom } from "../../ui/values";
+import type { CustomLimits } from "../../gen/api";
+import { mineralsLabelOf } from "../../ui/values";
 
 export type TimerChoice = "none" | "long" | "short" | "custom";
 
@@ -41,14 +42,21 @@ export function sizeChoice(limits: Limits): SizeChoice {
   return limits.scale === "skirmish" ? "1k" : "2k";
 }
 
-/** The limits a table has after the host picks `choice`; Custom starts from the current ones. */
-export function limitsFor(choice: SizeChoice, current: Limits): Limits {
-  return choice === "custom" ? { custom: customFrom(current) } : size_limits[choice];
+/**
+ * The limits a table has after the host picks `choice`. Custom starts from `custom_start` (the
+ * engine's answer for the current limits); with none yet, the limits stay.
+ */
+export function limitsFor(
+  choice: SizeChoice,
+  current: Limits,
+  custom_start: CustomLimits | null,
+): Limits {
+  if (choice !== "custom") return size_limits[choice];
+  return custom_start ? { custom: custom_start } : current;
 }
 
 /** The Mineral limit of the table, as "1K". */
-export const resourcesLabel = (limits: Limits): string =>
-  `${customFrom(limits).minerals_max / 1000}K`;
+export const resourcesLabel = (limits: Limits): string => `${mineralsLabelOf(limits) / 1000}K`;
 
 export function parseWhole(text: string, [min, max]: readonly [number, number]): number | null {
   const value = Number(text);

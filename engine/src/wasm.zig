@@ -48,6 +48,21 @@ export fn validateList(ptr: [*]const u8, len: u32) ?[*]u8 {
     return result.ptr;
 }
 
+export fn listTotals(ptr: [*]const u8, len: u32) ?[*]u8 {
+    const result = abi.listTotalsJson(gpa, ptr[0..len]) catch return null;
+    return result.ptr;
+}
+
+export fn tableLimits(ptr: [*]const u8, len: u32) ?[*]u8 {
+    const result = abi.tableLimitsJson(gpa, ptr[0..len]) catch return null;
+    return result.ptr;
+}
+
+export fn supply(ptr: [*]const u8, len: u32) ?[*]u8 {
+    const result = abi.supplyJson(gpa, ptr[0..len]) catch return null;
+    return result.ptr;
+}
+
 export fn checkMove(ptr: [*]const u8, len: u32) ?[*]u8 {
     const result = abi.checkMoveJson(gpa, ptr[0..len]) catch return null;
     return result.ptr;

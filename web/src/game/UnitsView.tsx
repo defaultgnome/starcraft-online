@@ -42,7 +42,7 @@ export function UnitRow(props: { unit: UnitModel }) {
           <Icon name="models" size={13} />
           {props.unit.models_alive}/{props.unit.models_max}
         </span>
-        <span class="num border-e1 border px-1.5 py-px text-xs">{props.unit.supply} SP</span>
+        <span class="num border-e1 border px-1.5 py-px text-xs">{supplyText(props.unit)} SP</span>
       </div>
       <Show when={props.unit.upgrades.length > 0}>
         <div class="flex flex-wrap gap-1.5">
@@ -51,4 +51,10 @@ export function UnitRow(props: { unit: UnitModel }) {
       </Show>
     </div>
   );
+}
+
+const unknown = "\u2014";
+
+function supplyText(unit: UnitModel): string {
+  return unit.supply === null ? unknown : String(unit.supply);
 }
