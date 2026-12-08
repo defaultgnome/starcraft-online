@@ -1,14 +1,7 @@
 import { useNavigate } from "@solidjs/router";
 import { createSignal, flush, onSettled, Show, untrack } from "solid-js";
 import { useCreateList, useUpdateList, useValidateList } from "../../data/mutations";
-import type {
-  ArmyList,
-  EngagementScale,
-  Faction,
-  Limits,
-  ListInput,
-  ListValidation,
-} from "../../gen/api";
+import type { ArmyList, Faction, ListInput, ListValidation } from "../../gen/api";
 import type { ContentData, UnitProfile } from "../../gen/data";
 import { paths } from "../../router";
 import { faction } from "../../theme";
@@ -17,9 +10,18 @@ import { ChipGroup } from "../../ui/ChipGroup";
 import { Dialog } from "../../ui/Dialog";
 import { Panel } from "../../ui/Panel";
 import { TextField } from "../../ui/TextField";
-import { FACTIONS, FACTION_NAMES, SCALE_NAMES, formatMinerals } from "../../ui/values";
+import { FACTIONS, FACTION_NAMES, formatMinerals } from "../../ui/values";
+import { NumberField } from "../play/NumberField";
+import { gas_range, minerals_range } from "../play/table-view";
 import { Cards } from "./Cards";
 import { gasFor, listProblem, option, totals } from "./list-math";
+import {
+  keptCards,
+  limitsForChoice,
+  type ScaleChoice,
+  scale_choice_names,
+  scaleChoice,
+} from "./list-limits";
 import { UnitCards } from "./UnitCards";
 import { Units } from "./Units";
 import { useUnsavedGuard } from "./useUnsavedGuard";
@@ -29,11 +31,10 @@ const reported = () => {};
 
 const no_cards = { faction_card: null, tactical_cards: [], creep_card: null };
 
-const options = <T extends string>(labels: Record<T, string>) =>
-  (Object.keys(labels) as T[]).map((value) => ({ value, label: labels[value] }));
-
-const scaleOf = (limits: Limits): EngagementScale =>
-  "scale" in limits ? limits.scale : "standard";
+const scale_options = (Object.keys(scale_choice_names) as ScaleChoice[]).map((value) => ({
+  value,
+  label: scale_choice_names[value],
+}));
 
 /** The draft of one list; `list` is absent for a new one. */
 export function Editor(props: { list: ArmyList | undefined; content: ContentData }) {
@@ -70,6 +71,20 @@ export function Editor(props: { list: ArmyList | undefined; content: ContentData
   const edit = (patch: Partial<ListInput>) => {
     setDraft((current) => ({ ...current, ...patch }));
     setValidation(null);
+  };
+  // Cards of another scale are taken out; under Custom limits every card stays.
+  const changeLimits = (choice: ScaleChoice) => {
+    const limits = limitsForChoice(choice, draft().limits);
+    const { mission_cards, deployment_cards } = draft();
+    edit({
+      limits,
+      mission_cards: keptCards(mission_cards, props.content.mission_cards, limits),
+      deployment_cards: keptCards(deployment_cards, props.content.deployment_cards, limits),
+    });
+  };
+  const custom = () => {
+    const limits = draft().limits;
+    return "custom" in limits ? limits.custom : null;
   };
   const changeFaction = (value: Faction) => {
     const { units, faction_card, tactical_cards, creep_card } = draft();
@@ -130,10 +145,36 @@ export function Editor(props: { list: ArmyList | undefined; content: ContentData
           />
           <ChipGroup
             label="Scale"
-            options={options(SCALE_NAMES)}
-            value={scaleOf(draft().limits)}
-            onChange={(scale) => edit({ limits: { scale } })}
+            options={scale_options}
+            value={scaleChoice(draft().limits)}
+            onChange={changeLimits}
           />
+          <Show when={custom()}>
+            {(limits) => (
+              <>
+                <div class="md:w-36">
+                  <NumberField
+                    label="Minerals"
+                    value={limits().minerals_max}
+                    range={minerals_range}
+                    disabled={false}
+                    onCommit={(minerals_max) =>
+                      edit({ limits: { custom: { ...limits(), minerals_max } } })
+                    }
+                  />
+                </div>
+                <div class="md:w-36">
+                  <NumberField
+                    label="Vespene Gas"
+                    value={limits().gas_max}
+                    range={gas_range}
+                    disabled={false}
+                    onCommit={(gas_max) => edit({ limits: { custom: { ...limits(), gas_max } } })}
+                  />
+                </div>
+              </>
+            )}
+          </Show>
         </div>
       </Panel>
 
