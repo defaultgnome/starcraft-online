@@ -4,11 +4,14 @@ const App = @import("../App.zig");
 const Exchange = @import("../http.zig").Exchange;
 const games = @import("../store/games.zig");
 
-/// A game the caller may not see is reported as missing.
+const too_long_message = "This game is too long to export.";
+
+/// A game that is not finished is reported as missing.
 pub fn exportJson(app: *App, ex: *Exchange) anyerror!void {
     const id = try ex.paramId("id");
-    const viewer = if (try app.optionalUser(ex)) |session| session.user_id else null;
-    const found = try games.exportFor(&app.store, ex.arena, id, viewer) orelse
-        return ex.fail(.not_found, "Not found.", null);
+    const found = games.exportFinished(&app.store, ex.arena, id) catch |err| switch (err) {
+        error.ExportTooLarge => return ex.fail(.unavailable, too_long_message, null),
+        else => return err,
+    } orelse return ex.fail(.not_found, "Not found.", null);
     try ex.ok(found);
 }

@@ -184,7 +184,8 @@ pub const HistoryEntry = struct {
     opponent: HistorySide,
 };
 pub const HistoryPage = struct { entries: []const HistoryEntry, next_before: ?GameId };
-/// `GET /api/games/:id/export.json`. The stored JSON texts are passed on as they are, so a game
+/// `GET /api/games/:id/export.json`, finished games only. There is no seed: it never leaves the
+/// server. The stored JSON texts are passed on as they are, so a game
 /// written under older content still exports.
 pub const GameExport = struct {
     game_id: GameId,
@@ -194,8 +195,6 @@ pub const GameExport = struct {
     created_at_s: u32,
     ended_at_s: ?u32,
     settings_json: []const u8,
-    /// Lowercase hex; null until the game is finished.
-    seed_hex: ?[]const u8,
     /// In seat order.
     players: []const GameExportPlayer,
     /// In `seq` order; empty while no room has logged any.
