@@ -7,6 +7,8 @@ const Point = engine.geometry.Point;
 
 pub const GameScenario = struct {
     arena: std.heap.ArenaAllocator,
+    /// What `step` builds Boards in, and resets after each command.
+    step_scratch: std.heap.ArenaAllocator = .init(std.testing.allocator),
     /// What `reader` builds Boards in, over `arena`: set when asked, as a Scenario may move.
     scratch: engine.Scratch = .{ .arena = .failing },
     state: engine.State,
@@ -31,6 +33,7 @@ pub const GameScenario = struct {
     }
 
     pub fn deinit(s: *GameScenario) void {
+        s.step_scratch.deinit();
         s.arena.deinit();
     }
 
@@ -97,7 +100,7 @@ pub const GameScenario = struct {
         sent: engine.Command,
     ) !engine.StepResult {
         s.scratch.forget();
-        return engine.step(s.arena.allocator(), &s.state, player, sent);
+        return engine.step(s.arena.allocator(), &s.step_scratch, &s.state, player, sent);
     }
 
     pub fn seed(s: *GameScenario, value: u64) void {

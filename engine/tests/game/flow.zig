@@ -314,3 +314,38 @@ test "R-053 an Activation waits after the Action while an ability is usable" {
     try accept(&scenario, 0, .end_activation);
     try expectEqual(1, top(&scenario).activation.player);
 }
+
+test "a command that cannot get memory for its Boards fails and leaves the State as it was" {
+    var scenario = GameScenario.init(open_ground);
+    defer scenario.deinit();
+    const mover = try marine(&scenario, 0, 500, 500);
+    _ = try marine(&scenario, 1, 3000, 500);
+    try begin(&scenario, .movement, 0);
+    var before: engine.State = undefined;
+    @memcpy(std.mem.asBytes(&before), std.mem.asBytes(&scenario.state));
+    const go: engine.Command = .{ .move = .{ .unit = mover, .to = .{ .x = 900, .y = 500 } } };
+    var failed: u32 = 0;
+    // The scratch fails at its first, second, ... allocation, until the command has what it needs.
+    for (0..64) |fail_index| {
+        var failing: std.testing.FailingAllocator = .init(
+            std.testing.allocator,
+            .{ .fail_index = fail_index },
+        );
+        var scratch: std.heap.ArenaAllocator = .init(failing.allocator());
+        defer scratch.deinit();
+        const arena = scenario.arena.allocator();
+        const result = engine.step(arena, &scratch, &scenario.state, 0, go) catch |err| {
+            try expectEqual(error.OutOfMemory, err);
+            try std.testing.expectEqualSlices(
+                u8,
+                std.mem.asBytes(&before),
+                std.mem.asBytes(&scenario.state),
+            );
+            failed += 1;
+            continue;
+        };
+        try expect(result == .accepted);
+        break;
+    } else return error.NeverAccepted;
+    try expect(failed > 0);
+}

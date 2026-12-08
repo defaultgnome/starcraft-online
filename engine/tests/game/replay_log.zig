@@ -34,9 +34,11 @@ pub fn verify(arena: Allocator, replay: Replay, failed_at: *usize) !engine.GameV
     const opening = try engine.newGame(arena, replay.setup, replay.rules_version, replay.seed);
     var state = opening.state;
     var applied = try copyOf(arena, state.public);
+    var scratch: std.heap.ArenaAllocator = .init(std.heap.page_allocator);
+    defer scratch.deinit();
     for (replay.commands, replay.events, 0..) |sent, stored, index| {
         failed_at.* = index;
-        const result = try engine.step(arena, &state, sent.player, sent.command);
+        const result = try engine.step(arena, &scratch, &state, sent.player, sent.command);
         if (result == .rejected) return error.ReplayRefused;
         try expectSameJson(arena, stored, result.accepted);
         try expectRebuilt(arena, &applied, stored, state.public);

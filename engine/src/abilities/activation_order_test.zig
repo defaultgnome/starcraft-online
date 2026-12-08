@@ -43,6 +43,8 @@ fn useLending(exec: *Exec, used: Command.UseAbility) Exec.Error!?Rejection {
 
 const Lent = struct {
     arena: std.heap.ArenaAllocator,
+    /// What `step` builds Boards in. Its memory is the arena's, which is freed whole.
+    step_scratch: std.heap.ArenaAllocator,
     state: State,
 
     /// Assault Phase. Player 0 holds Templar Caste; Marine 1 is to activate, Marine 2 has
@@ -50,6 +52,7 @@ const Lent = struct {
     fn init(lent: *Lent) !void {
         lent.arena = .init(std.testing.allocator);
         const arena = lent.arena.allocator();
+        lent.step_scratch = .init(arena);
         const setup: @import("../setup.zig").Setup = .{
             .map = .{ .width = 4400, .height = 3000, .terrain = &.{} },
             .units = &.{
@@ -90,7 +93,7 @@ const Lent = struct {
     }
 
     fn commandOf(lent: *Lent, player: ids.PlayerId, sent: Command) !stepping.StepResult {
-        return stepping.step(lent.arena.allocator(), &lent.state, player, sent);
+        return stepping.step(lent.arena.allocator(), &lent.step_scratch, &lent.state, player, sent);
     }
 
     fn unit(lent: *Lent, id: ids.UnitId) *const Unit {

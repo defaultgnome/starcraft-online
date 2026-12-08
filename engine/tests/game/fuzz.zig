@@ -47,7 +47,8 @@ pub var seed_playing: ?u64 = null;
 /// One game, with its properties checked as it goes. The replay lives in `arena`.
 pub fn record(arena: Allocator, gpa: Allocator, seed: u64) !Played {
     seed_playing = seed;
-    var game = try Game.start(arena, seed);
+    var game = try Game.start(arena, gpa, seed);
+    defer game.step_scratch.deinit();
     var scratch: std.heap.ArenaAllocator = .init(gpa);
     defer scratch.deinit();
     var prng: std.Random.DefaultPrng = .init(seed +% 0x9e3779b97f4a7c15);
@@ -80,6 +81,8 @@ const viewers = [_]?engine.PlayerId{ 0, 1, null };
 
 const Game = struct {
     arena: Allocator,
+    /// What `step` builds Boards in.
+    step_scratch: std.heap.ArenaAllocator,
     setup: engine.Setup,
     state: engine.State,
     /// What each viewer holds, built from the opening view and the events alone.
@@ -87,11 +90,12 @@ const Game = struct {
     sent: std.ArrayList(replay_log.Sent) = .empty,
     events: std.ArrayList([]const engine.Event) = .empty,
 
-    fn start(arena: Allocator, seed: u64) !Game {
+    fn start(arena: Allocator, gpa: Allocator, seed: u64) !Game {
         const setup = try fuzz_setup.setupFor(arena, seed);
         const opening = try engine.newGame(arena, setup, .current, seed);
         var game: Game = .{
             .arena = arena,
+            .step_scratch = .init(gpa),
             .setup = setup,
             .state = opening.state,
             .seen = undefined,
@@ -128,7 +132,7 @@ const Game = struct {
         const before = engine.view_hash.hashView(game.state.public);
         const resolving = game.state.resolving.len;
         const prng = game.state.prng;
-        const result = try engine.step(game.arena, &game.state, player, kept);
+        const result = try engine.step(game.arena, &game.step_scratch, &game.state, player, kept);
         switch (result) {
             .rejected => {
                 if (engine.view_hash.hashView(game.state.public) != before) {

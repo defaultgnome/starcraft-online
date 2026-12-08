@@ -140,7 +140,8 @@ test "every viewer who applies a game's end sees what the server then shows" {
     var before: [viewers.len]engine.GameView = undefined;
     for (viewers, &before) |viewer, *seen| seen.* = try engine.view(allocator, &state, viewer);
 
-    const result = try engine.step(allocator, &state, 0, .concede);
+    var scratch: std.heap.ArenaAllocator = .init(allocator);
+    const result = try engine.step(allocator, &scratch, &state, 0, .concede);
 
     for (viewers, &before) |viewer, *seen| {
         for (result.accepted) |event| try engine.apply(allocator, seen, event);

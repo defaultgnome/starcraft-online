@@ -2,6 +2,7 @@
 //! the command is accepted. This file only routes; the owning file has the rules.
 
 const std = @import("std");
+const builtin = @import("builtin");
 const assert = std.debug.assert;
 const Allocator = std.mem.Allocator;
 const ids = @import("ids.zig");
@@ -39,29 +40,56 @@ pub const StepResult = union(enum) {
 /// `arena` holds the events and what the State grows into, so it must outlive the State. A
 /// rejected command leaves `state` as it was.
 ///
+/// `scratch` holds what only this call needs, the Boards the rules look at; `step` resets it
+/// before it returns, so nothing in it survives. Running out of memory in either arena is
+/// `error.OutOfMemory`, and then `state` is as it was too. The caller says when `arena` is
+/// compacted (`compact.zig`): it grows by the garbage of every command.
+///
 /// The command's slices are the caller's and live only for this call: a handler that keeps one
 /// in an event or in the State must dupe it into `exec.arena`. `step` does not check the option
 /// of `choose` or `draft_pick` against the Decision: their handlers range-check it.
 pub fn step(
     arena: Allocator,
+    scratch: *std.heap.ArenaAllocator,
     state: *State,
     player: ids.PlayerId,
     command: Command,
 ) Allocator.Error!StepResult {
     assert(player < ids.player_count);
+    defer resetScratch(scratch);
     var next = state.*;
     var exec = Exec.init(arena, &next);
-    if (try handle(&exec, player, command)) |rejection| return .{ .rejected = rejection };
+    exec.scratch.arena = scratch.allocator();
+    const refused = try handle(&exec, player, command);
+    // Judged on a Board with no Models, a refusal is none.
+    try exec.scratch.check();
+    if (refused) |rejection| return .{ .rejected = rejection };
     try drive(&exec);
     if (exec.view().stage != .ended) try missions.settle(&exec);
+    try exec.scratch.check();
     state.* = next;
     return .{ .accepted = exec.events.items };
+}
+
+/// Soft limit, bytes: the memory the step scratch keeps between commands. A command that needed
+/// more gives the rest back when it ends.
+const scratch_retained_bytes_max = 1 << 20;
+
+/// A test frees all of it, so a Board used after the command is a read of poisoned memory.
+fn resetScratch(scratch: *std.heap.ArenaAllocator) void {
+    const mode: std.heap.ArenaAllocator.ResetMode = if (builtin.is_test)
+        .free_all
+    else
+        .{ .retain_with_limit = scratch_retained_bytes_max };
+    // Failing to keep the memory costs speed, not correctness.
+    _ = scratch.reset(mode);
 }
 
 /// Resumes what no longer waits on a Decision, then lets the flow move on, until a player is
 /// needed.
 fn drive(exec: *Exec) Exec.Error!void {
     for (0..drive_iterations_max) |_| {
+        try exec.scratch.check();
         if (exec.view().stage == .ended) return;
         const resolving = exec.state.resolving;
         const depth = exec.view().decisions.len;
@@ -188,10 +216,12 @@ fn testGame(arena: Allocator) !State {
 test "a rejected command leaves the State as it was, byte for byte" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
+    var scratch: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer scratch.deinit();
     var state = try testGame(arena.allocator());
     var before: State = undefined;
     @memcpy(std.mem.asBytes(&before), std.mem.asBytes(&state));
-    const result = try step(arena.allocator(), &state, 0, .{ .hold = .{ .unit = 1 } });
+    const result = try step(arena.allocator(), &scratch, &state, 0, .{ .hold = .{ .unit = 1 } });
     try std.testing.expectEqual(Rejection.unit_in_reserves, result.rejected);
     try std.testing.expectEqualSlices(u8, std.mem.asBytes(&before), std.mem.asBytes(&state));
 }
@@ -199,31 +229,38 @@ test "a rejected command leaves the State as it was, byte for byte" {
 test "the retired commands are refused" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
+    var scratch: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer scratch.deinit();
     var state = try testGame(arena.allocator());
     const old: Command = .{ .charge = .{ .unit = 1, .target = 1, .to = .{ .x = 0, .y = 0 } } };
-    const charged = try step(arena.allocator(), &state, 0, old);
+    const charged = try step(arena.allocator(), &scratch, &state, 0, old);
     try std.testing.expectEqual(Rejection.command_retired, charged.rejected);
-    const ranks = try step(arena.allocator(), &state, 0, .{ .close_ranks = .{ .unit = 1 } });
+    const close: Command = .{ .close_ranks = .{ .unit = 1 } };
+    const ranks = try step(arena.allocator(), &scratch, &state, 0, close);
     try std.testing.expectEqual(Rejection.command_retired, ranks.rejected);
 }
 
 test "a command the pending Decision does not ask for is refused" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
+    var scratch: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer scratch.deinit();
     var state = try testGame(arena.allocator());
-    const result = try step(arena.allocator(), &state, 0, .decline_reaction);
+    const result = try step(arena.allocator(), &scratch, &state, 0, .decline_reaction);
     try std.testing.expectEqual(Rejection.wrong_decision, result.rejected);
 }
 
 test "either player may concede, and then the game is over" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
+    var scratch: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer scratch.deinit();
     var state = try testGame(arena.allocator());
     // Player 1 is not the one the game waits for.
-    const result = try step(arena.allocator(), &state, 1, .concede);
+    const result = try step(arena.allocator(), &scratch, &state, 1, .concede);
     try std.testing.expectEqual(@as(?ids.PlayerId, 0), result.accepted[0].game_ended.winner);
     try std.testing.expectEqual(@as(?ids.PlayerId, 0), state.public.result.?.winner);
-    const late = try step(arena.allocator(), &state, 0, .pass);
+    const late = try step(arena.allocator(), &scratch, &state, 0, .pass);
     try std.testing.expectEqual(Rejection.game_over, late.rejected);
 }
 
