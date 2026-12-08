@@ -1,8 +1,10 @@
 import { useNavigate } from "@solidjs/router";
-import { createSignal, flush, onSettled, Show, untrack } from "solid-js";
-import { useCreateList, useUpdateList, useValidateList } from "../../data/mutations";
+import { createMemo, createSignal, flush, onSettled, Show, untrack } from "solid-js";
+import { reported, useCreateList, useUpdateList, useValidateList } from "../../data/mutations";
 import type { ArmyList, Faction, ListInput, ListValidation } from "../../gen/api";
 import type { ContentData, UnitProfile } from "../../gen/data";
+import { customStart } from "../../engine/custom-start";
+import { useEngine } from "../../engine/use-engine";
 import { paths } from "../../router";
 import { faction } from "../../theme";
 import { Button } from "../../ui/Button";
@@ -10,30 +12,40 @@ import { ChipGroup } from "../../ui/ChipGroup";
 import { Dialog } from "../../ui/Dialog";
 import { Panel } from "../../ui/Panel";
 import { TextField } from "../../ui/TextField";
-import { FACTIONS, FACTION_NAMES, SCALE_NAMES, formatMinerals } from "../../ui/values";
+import { FACTIONS, FACTION_NAMES } from "../../ui/values";
+import { NumberField } from "../play/NumberField";
+import { gas_range, minerals_range } from "../play/table-view";
 import { Cards } from "./Cards";
-import { gasFor, listProblem, option, totals } from "./list-math";
+import { Confirm } from "./Confirm";
+import { TotalsBar } from "./TotalsBar";
+import { listAdvice, listProblem, listTotals, option } from "./list-math";
+import {
+  keptCards,
+  limitsForChoice,
+  type ScaleChoice,
+  scale_choice_names,
+  scaleChoice,
+} from "./list-limits";
 import { UnitCards } from "./UnitCards";
 import { Units } from "./Units";
 import { useUnsavedGuard } from "./useUnsavedGuard";
 
-// The query client already toasts a failed write.
-const reported = () => {};
-
 const no_cards = { faction_card: null, tactical_cards: [], creep_card: null };
 
-const options = <T extends string>(labels: Record<T, string>) =>
-  (Object.keys(labels) as T[]).map((value) => ({ value, label: labels[value] }));
+const scale_options = (Object.keys(scale_choice_names) as ScaleChoice[]).map((value) => ({
+  value,
+  label: scale_choice_names[value],
+}));
 
 /** The draft of one list; `list` is absent for a new one. */
 export function Editor(props: { list: ArmyList | undefined; content: ContentData }) {
   const initial = untrack((): ListInput => {
     const list = props.list;
     if (!list) {
-      const empty = { name: "", units: [], ...no_cards };
-      return { ...empty, faction: faction(), scale: "standard" };
+      const empty = { name: "", units: [], ...no_cards, mission_cards: [], deployment_cards: [] };
+      return { ...empty, faction: faction(), limits: { scale: "standard" } };
     }
-    const { id: _id, minerals: _minerals, updated_at_s: _updated, ...input } = list;
+    const { id: _id, minerals: _m, playable: _p, updated_at_s: _u, ...input } = list;
     return input;
   });
   const [draft, setDraft] = createSignal(initial);
@@ -41,6 +53,7 @@ export function Editor(props: { list: ArmyList | undefined; content: ContentData
   const [id, setId] = createSignal(untrack(() => props.list?.id));
   const [validation, setValidation] = createSignal<ListValidation | null>(null);
   const [next_faction, setNextFaction] = createSignal<Faction | null>(null);
+  const { engine, error: engine_error } = useEngine();
   const navigate = useNavigate();
   const create = useCreateList();
   const update = useUpdateList();
@@ -60,6 +73,20 @@ export function Editor(props: { list: ArmyList | undefined; content: ContentData
   const edit = (patch: Partial<ListInput>) => {
     setDraft((current) => ({ ...current, ...patch }));
     setValidation(null);
+  };
+  // Cards of another scale are taken out; under Custom limits every card stays.
+  const changeLimits = (choice: ScaleChoice) => {
+    const limits = limitsForChoice(choice, draft().limits, customStart(draft().limits, engine()));
+    const { mission_cards, deployment_cards } = draft();
+    edit({
+      limits,
+      mission_cards: keptCards(mission_cards, props.content.mission_cards, limits),
+      deployment_cards: keptCards(deployment_cards, props.content.deployment_cards, limits),
+    });
+  };
+  const custom = () => {
+    const limits = draft().limits;
+    return "custom" in limits ? limits.custom : null;
   };
   const changeFaction = (value: Faction) => {
     const { units, faction_card, tactical_cards, creep_card } = draft();
@@ -92,7 +119,8 @@ export function Editor(props: { list: ArmyList | undefined; content: ContentData
     write.then((list) => afterSave(list, input), reported);
   };
 
-  const sum = () => totals(draft().units, props.content.units);
+  const totals = createMemo(() => listTotals(engine(), draft(), props.content.rules_version));
+  const advice = createMemo(() => listAdvice(engine(), draft(), props.content.rules_version));
   const problem = () => listProblem(draft().name, draft().units);
   const busy = () => create.isPending || update.isPending;
 
@@ -120,10 +148,36 @@ export function Editor(props: { list: ArmyList | undefined; content: ContentData
           />
           <ChipGroup
             label="Scale"
-            options={options(SCALE_NAMES)}
-            value={draft().scale}
-            onChange={(scale) => edit({ scale })}
+            options={scale_options}
+            value={scaleChoice(draft().limits)}
+            onChange={changeLimits}
           />
+          <Show when={custom()}>
+            {(limits) => (
+              <>
+                <div class="md:w-36">
+                  <NumberField
+                    label="Minerals"
+                    value={limits().minerals_max}
+                    range={minerals_range}
+                    disabled={false}
+                    onCommit={(minerals_max) =>
+                      edit({ limits: { custom: { ...limits(), minerals_max } } })
+                    }
+                  />
+                </div>
+                <div class="md:w-36">
+                  <NumberField
+                    label="Vespene Gas"
+                    value={limits().gas_max}
+                    range={gas_range}
+                    disabled={false}
+                    onCommit={(gas_max) => edit({ limits: { custom: { ...limits(), gas_max } } })}
+                  />
+                </div>
+              </>
+            )}
+          </Show>
         </div>
       </Panel>
 
@@ -136,6 +190,7 @@ export function Editor(props: { list: ArmyList | undefined; content: ContentData
         />
         <Units
           units={draft().units}
+          lines={totals()?.units ?? null}
           profiles={props.content.units}
           onChange={(units) => edit({ units })}
         />
@@ -143,23 +198,14 @@ export function Editor(props: { list: ArmyList | undefined; content: ContentData
 
       <Cards content={props.content} draft={draft()} onChange={edit} />
 
-      <Panel label="Totals" class="bg-bg1 sticky bottom-[78px] z-[4] md:bottom-4">
-        <div class="flex flex-wrap items-center gap-x-6 gap-y-2 px-4 max-md:gap-x-4 py-3 md:px-6.5">
-          <span class="num text-lg max-md:text-base">{formatMinerals(sum().minerals)}</span>
-          <span class="num text-lg max-md:text-base">{gasFor(draft(), props.content)} gas</span>
-          <span class="num text-lg max-md:text-base">{sum().supply} Supply</span>
-          <Status validation={validation()} problem={problem()} />
-          <Button
-            variant="cta"
-            color="secondary"
-            class="ml-auto max-md:w-full"
-            disabled={problem() !== null || busy()}
-            onClick={save}
-          >
-            {busy() ? "Saving" : "Save list"}
-          </Button>
-        </div>
-      </Panel>
+      <TotalsBar
+        totals={totals()}
+        validation={validation()}
+        problem={problem() ?? engine_error() ?? advice()}
+        blocked={problem() !== null || busy()}
+        busy={busy()}
+        onSave={save}
+      />
 
       <Dialog
         open={next_faction() !== null}
@@ -185,41 +231,6 @@ export function Editor(props: { list: ArmyList | undefined; content: ContentData
           onConfirm={guard.leave}
         />
       </Dialog>
-    </>
-  );
-}
-
-function Status(props: { validation: ListValidation | null; problem: string | null }) {
-  return (
-    <span class="text-sm" role="status">
-      <Show when={props.validation} fallback={<span class="tl">{props.problem}</span>}>
-        {(result) => (
-          <span class={result().legal ? "st-ok" : "st-eq"}>
-            {result().legal ? "Saved · legal list" : result().problems.join(" ")}
-          </span>
-        )}
-      </Show>
-    </span>
-  );
-}
-
-function Confirm(props: {
-  body: string;
-  action: string;
-  onCancel: () => void;
-  onConfirm: () => void;
-}) {
-  return (
-    <>
-      <p class="t1 mb-6">{props.body}</p>
-      <div class="flex justify-end gap-3">
-        <Button size="small" onClick={() => props.onCancel()}>
-          Cancel
-        </Button>
-        <Button color="danger" size="small" onClick={() => props.onConfirm()}>
-          {props.action}
-        </Button>
-      </div>
     </>
   );
 }

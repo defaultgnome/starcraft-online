@@ -1,12 +1,17 @@
 import { createSignal, Show } from "solid-js";
+import { customStart } from "../../engine/custom-start";
+import { useEngine } from "../../engine/use-engine";
 import type { TableSettings } from "../../gen/api";
 import { MapPreview } from "./MapPreview";
 import { NumberField } from "./NumberField";
 import { OptionRow } from "./OptionRow";
 import {
   clock_range_minutes,
-  mineralsChange,
+  gas_range,
+  limitsFor,
   minerals_range,
+  type SizeChoice,
+  sizeChoice,
   type TimerChoice,
   timer_minutes,
   timerChoice,
@@ -87,36 +92,51 @@ function TimerSetting(props: Props) {
   );
 }
 
+/** Skirmish, Standard, or Custom limits: Custom is not an Engagement Scale. */
 function SizeSetting(props: Props) {
-  const [custom, setCustom] = createSignal(false);
-  const size = (): "1k" | "2k" | "custom" => {
-    const minerals = props.settings.minerals_limit;
-    if (custom() || (minerals !== 1000 && minerals !== 2000)) return "custom";
-    return minerals === 1000 ? "1k" : "2k";
+  const { engine } = useEngine();
+  const custom = () => {
+    const limits = props.settings.limits;
+    return "custom" in limits ? limits.custom : null;
   };
   return (
     <>
       <OptionRow
         label="Resources"
-        value={size()}
-        options={options<"1k" | "2k" | "custom">(props.locked, [
-          ["1k", "1k"],
-          ["2k", "2k"],
+        value={sizeChoice(props.settings.limits)}
+        options={options<SizeChoice>(props.locked, [
+          ["1k", "Skirmish 1k"],
+          ["2k", "Standard 2k"],
           ["custom", "Custom"],
         ])}
         onChange={(choice) => {
-          setCustom(choice === "custom");
-          if (choice !== "custom") props.onChange(mineralsChange(choice === "1k" ? 1000 : 2000));
+          const start = customStart(props.settings.limits, engine());
+          props.onChange({ limits: limitsFor(choice, props.settings.limits, start) });
         }}
       />
-      <Show when={size() === "custom"}>
-        <NumberField
-          label="Resource limit"
-          value={props.settings.minerals_limit}
-          range={minerals_range}
-          disabled={props.locked}
-          onCommit={(minerals) => props.onChange(mineralsChange(minerals))}
-        />
+      <Show when={custom()}>
+        {(limits) => (
+          <>
+            <NumberField
+              label="Minerals"
+              value={limits().minerals_max}
+              range={minerals_range}
+              disabled={props.locked}
+              onCommit={(minerals_max) =>
+                props.onChange({ limits: { custom: { ...limits(), minerals_max } } })
+              }
+            />
+            <NumberField
+              label="Vespene Gas"
+              value={limits().gas_max}
+              range={gas_range}
+              disabled={props.locked}
+              onCommit={(gas_max) =>
+                props.onChange({ limits: { custom: { ...limits(), gas_max } } })
+              }
+            />
+          </>
+        )}
       </Show>
     </>
   );

@@ -3,10 +3,12 @@
 //! interface.
 
 const std = @import("std");
+const stack = @import("../decision_stack.zig");
 const data = @import("data");
 const abilities = @import("../abilities.zig");
 const charge = @import("charge.zig");
 const characteristics = @import("../rules/characteristics.zig");
+const questions = @import("../rules/question.zig");
 const ids = @import("../ids.zig");
 const reactions = @import("../reactions.zig");
 const target_queries = @import("../query/targets.zig");
@@ -19,7 +21,7 @@ const State = @import("../state.zig").State;
 const Unit = @import("../unit.zig").Unit;
 const Model = @import("../unit.zig").Model;
 const expectEqual = std.testing.expectEqual;
-const Question = characteristics.Question;
+const Question = questions.Question;
 
 const zealots = 1;
 const marauder = 2;
@@ -56,8 +58,8 @@ fn afterOwnRoll(reader: *const Reader, occasion: abilities.Occasion) bool {
     return reader.owner(occasion.trigger.charge_rolled.unit) == occasion.player;
 }
 
-fn addDie(ctx: *Ctx, _: abilities.Use) Exec.Error!void {
-    _ = try ctx.addChargeDice(1);
+fn addDie(ctx: *Ctx, _: abilities.Use) Ctx.Error!void {
+    try ctx.addChargeDice(1);
 }
 
 const Game = struct {
@@ -91,8 +93,8 @@ const Game = struct {
         const overseer_card: CardState = .{ .card = .{ .tactical = .overseer } };
         const cards = try arena.dupe(CardState, &.{overseer_card});
         if (overseer) game.state.public.players[0].cards = cards;
-        game.exec = .{ .arena = arena, .state = &game.state };
-        try game.exec.pushResolution(.{ .charge = .{
+        game.exec = Exec.init(arena, &game.state);
+        try stack.wait(&game.exec, .{ .charge = .{
             .unit = zealots,
             .targets = &.{marauder},
             .declared = &.{marauder},
@@ -130,24 +132,24 @@ const Game = struct {
     /// Resumes the Charge on top of the Resolution stack with these dice.
     fn resumeWith(game: *Game, faces: []const u4) !void {
         game.state.forced_dice = faces;
-        var top = game.exec.popResolution().kind.charge;
-        try charge.resumeWith(rolling, &game.exec, &top);
+        var top = stack.next(&game.exec).?.kind.charge;
+        game.exec.state.lookup = &rolling;
+        try charge.@"resume"(&game.exec, &top);
     }
 
     /// What `step` does after a command: resumes whatever no longer waits on a Decision.
     fn drive(game: *Game) !void {
         for (0..8) |_| {
-            const resolving = game.state.resolving;
-            const depth = game.state.public.decisions.len;
-            if (resolving.len == 0 or resolving[resolving.len - 1].waits_on_depth <= depth) return;
-            switch (game.exec.popResolution().kind) {
+            switch ((stack.next(&game.exec) orelse return).kind) {
                 .reaction_offer => |offer| {
                     var open = offer;
-                    try reactions.resumeWith(rolling, &game.exec, &open);
+                    game.exec.state.lookup = &rolling;
+                    try reactions.@"resume"(&game.exec, &open);
                 },
                 .charge => |held| {
                     var paused = held;
-                    try charge.resumeWith(rolling, &game.exec, &paused);
+                    game.exec.state.lookup = &rolling;
+                    try charge.@"resume"(&game.exec, &paused);
                 },
                 else => unreachable,
             }
@@ -162,7 +164,7 @@ const Game = struct {
 
     /// The `charge_move` distance less the Zealot's Speed, in 1/100 inch.
     fn rolledPart(game: *Game) !u32 {
-        const reader: Reader = .{ .view = &game.state.public, .arena = game.arena.allocator() };
+        const reader: Reader = game.exec.reader();
         const speed: u32 = characteristics.speed(&reader, zealots).?;
         return game.state.public.decisionTop().?.charge_move.distance - speed * 100;
     }
@@ -201,7 +203,8 @@ test "R-103 a charge_rolled Reaction adds its die through the window" {
     try expectEqual(0, window.player);
     try expectEqual(zealots, window.trigger.charge_rolled.unit);
     game.state.forced_dice = &.{5};
-    const reacted = try reactions.reactWith(rolling, &game.exec, 0, .{
+    game.exec.state.lookup = &rolling;
+    const reacted = try reactions.handleReact(&game.exec, 0, .{
         .unit = zealots,
         .ability = .pneumatized_carapace,
     });

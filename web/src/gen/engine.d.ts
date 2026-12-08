@@ -132,6 +132,7 @@ export interface LegalActionsInput {
 
 export type ClientEnvelope =
   | { channel: string; seq: number; type: "subscribe"; payload: ClientMessageSubscribe }
+  | { channel: string; seq: number; type: "unsubscribe"; payload: ClientMessageUnsubscribe }
   | { channel: string; seq: number; type: "command"; payload: ClientMessageCommandMessage };
 
 export type ServerEnvelope =
@@ -141,17 +142,21 @@ export type ServerEnvelope =
   | { channel: string; seq: number; type: "waiting"; payload: ServerMessageWaiting }
   | { channel: string; seq: number; type: "presence"; payload: ServerMessagePresence };
 
+export type NoticeEnvelope =
+  | { channel: string; seq: number; type: "refused"; payload: NoticeRefused };
+
 export interface List {
   faction_card: FactionCardId;
   tactical_cards: TacticalCardId[];
   creep_card: CreepCardId | null;
   units: ListUnit[];
+  mission_cards: MissionCardId[];
+  deployment_cards: DeploymentCardId[];
 }
 
-export interface TableSettings {
-  engagement_scale: EngagementScale;
-  minerals_max: number | null;
-}
+export type TableSettings =
+  | { scale: EngagementScale }
+  | { custom: TableSettingsCustom };
 
 export interface ListReport {
   violations: ListViolation[];
@@ -159,6 +164,7 @@ export interface ListReport {
   minerals_max: number;
   gas_spent: number;
   gas_max: number;
+  supply: number;
   slots_used: ArmySlotCounts;
   slots_open: ArmySlotCounts;
   units: ListUnitLine[];
@@ -168,6 +174,33 @@ export interface ValidateListInput {
   list: List;
   rules_version: RulesVersion;
   table_settings: TableSettings;
+}
+
+export interface ListCheck {
+  report: ListReport;
+  messages: string[];
+}
+
+export interface ListTotalsInput {
+  rules_version: RulesVersion;
+  table_settings: TableSettings;
+  units: ListUnit[];
+  tactical_cards: TacticalCardId[];
+  creep_card: CreepCardId | null;
+}
+
+export interface Totals {
+  minerals_spent: number;
+  minerals_max: number;
+  gas_spent: number;
+  gas_max: number;
+  supply: number;
+  units: ListUnitLine[];
+}
+
+export interface TableLimits {
+  minerals_max: number;
+  gas_max: number;
 }
 
 export interface MoveInput {
@@ -259,6 +292,12 @@ export interface AvailableSupplyInput {
 
 export interface HashViewInput {
   view: GameView;
+}
+
+export interface SupplyReport {
+  pool: number | null;
+  players: SupplyReportPlayerSupply[];
+  units: SupplyReportUnitSupply[];
 }
 
 export interface BattlefieldInput {
@@ -714,6 +753,9 @@ export interface ClientMessageSubscribe {
   last_seq: number;
 }
 
+export interface ClientMessageUnsubscribe {
+}
+
 export interface ClientMessageCommandMessage {
   client_id: number;
   command: Command;
@@ -745,6 +787,10 @@ export interface ServerMessagePresence {
   connected: boolean;
 }
 
+export interface NoticeRefused {
+  reason: NoticeReason;
+}
+
 export type FactionCardId = "terran_armed_forces" | "raynors_raiders" | "nova_covert_ops" | "zerg_swarm" | "kerrigans_swarm" | "zagaras_swarm" | "khalai" | "daelaam" | "nerazim" | "templar_caste";
 
 export type TacticalCardId = "barracks" | "barracks_tech_lab" | "barracks_proxy" | "academy" | "engineering_bay" | "supply_depot" | "dropship" | "orbital_command" | "factory" | "armory" | "factory_tech_lab" | "vanadium_plating" | "spawning_pool" | "spawning_pool_six_pool" | "roach_warren" | "hydralisk_den" | "evolution_chamber" | "hatchery" | "lair" | "overseer" | "overlord" | "cocoon" | "defiler_mound" | "gateway" | "gate_chronoboosted" | "warp_gate" | "warp_prism" | "nexus" | "overcharged_nexus" | "forge" | "observer" | "power_field" | "twilight_council" | "robotics_facility" | "void_seeker" | "templar_archives";
@@ -758,6 +804,11 @@ export interface ListUnit {
 }
 
 export type EngagementScale = "skirmish" | "standard";
+
+export interface TableSettingsCustom {
+  minerals_max: number;
+  gas_max: number;
+}
 
 export interface ListViolation {
   rule: ListRule;
@@ -777,6 +828,7 @@ export interface ArmySlotCounts {
 export interface ListUnitLine {
   minerals: number;
   slots: number;
+  supply: number;
 }
 
 export interface Move {
@@ -835,6 +887,16 @@ export type Trigger =
 export type AbilityOwner =
   | { unit: number }
   | { card: number };
+
+export interface SupplyReportPlayerSupply {
+  fielded: number;
+  available: number | null;
+}
+
+export interface SupplyReportUnitSupply {
+  unit: number;
+  current: number;
+}
 
 export interface BattlefieldProblem {
   fault: BattlefieldFault;
@@ -964,7 +1026,9 @@ export type DecisionUnitTurnStage = "before_action" | "in_action" | "after_actio
 
 export type DecisionInputKind = "generic" | "targets" | "path";
 
-export type ListRule = "too_many_units" | "too_many_tactical_cards" | "no_units" | "tactical_card_wrong_faction" | "tactical_card_needs_faction_card" | "tactical_card_unique_repeated" | "creep_card_missing" | "creep_card_not_allowed" | "creep_card_needs_faction_card" | "unit_wrong_faction" | "unit_needs_faction_card" | "unit_unique_repeated" | "unit_exclusive" | "composition_invalid" | "too_many_upgrades" | "upgrade_not_on_card" | "upgrade_repeated" | "specialists_exceed_models" | "upgrades_replace_same_weapon" | "slots_exceeded" | "minerals_exceeded" | "gas_exceeded";
+export type NoticeReason = "unknown_channel" | "too_many_subscriptions" | "no_commands";
+
+export type ListRule = "too_many_units" | "too_many_tactical_cards" | "no_units" | "tactical_card_wrong_faction" | "tactical_card_needs_faction_card" | "tactical_card_unique_repeated" | "creep_card_missing" | "creep_card_not_allowed" | "creep_card_needs_faction_card" | "mission_cards_count" | "deployment_cards_count" | "mission_card_repeated" | "deployment_card_repeated" | "mission_card_wrong_scale" | "deployment_card_wrong_scale" | "unit_wrong_faction" | "unit_needs_faction_card" | "unit_unique_repeated" | "unit_exclusive" | "composition_invalid" | "too_many_upgrades" | "upgrade_not_on_card" | "upgrade_repeated" | "specialists_exceed_models" | "upgrades_replace_same_weapon" | "slots_exceeded" | "minerals_exceeded" | "gas_exceeded";
 
 export type ListLocation =
   | { list: Record<string, never> }
@@ -972,6 +1036,8 @@ export type ListLocation =
   | { creep_card: Record<string, never> }
   | { tactical_card: number }
   | { unit: number }
+  | { mission_card: number }
+  | { deployment_card: number }
   | { upgrade: ListLocationUpgradeAt }
   | { slot: ArmySlot };
 
@@ -1185,13 +1251,19 @@ export interface EngineExports {
   apply(ptr: number, len: number): number;
   /** JSON `LegalActionsInput` in, `WasmResult<ActionKind[]>` out. */
   legalActions(ptr: number, len: number): number;
-  /** JSON `ValidateListInput` in, `WasmResult<ListReport>` out. */
+  /** JSON `ValidateListInput` in, `WasmResult<ListCheck>` out. */
   validateList(ptr: number, len: number): number;
+  /** JSON `ListTotalsInput` in, `WasmResult<Totals>` out: what a pick costs. */
+  listTotals(ptr: number, len: number): number;
+  /** JSON `TableSettings` in, `WasmResult<TableLimits>` out. */
+  tableLimits(ptr: number, len: number): number;
+  /** JSON `HashViewInput` in, `WasmResult<SupplyReport>` out. */
+  supply(ptr: number, len: number): number;
   /**
    * Is this move of the Leading Model legal, and by which way. JSON `MoveInput` in,
-   * `WasmResult<MoveCheck>` out. `move.waypoints` (at most 8) null takes the shortest way,
-   * `move.distance` (at most 8192) null is the card's Speed, `move.charge_targets` empty is
-   * a Move, Run or Disengage. Not for a Deploy.
+   * `WasmResult<MoveCheck>` out. `move.waypoints` (up to 32)
+   * null takes the shortest way, `move.distance` (at most 8192) null is the card's Speed,
+   * `move.charge_targets` empty is a Move, Run or Disengage. Not for a Deploy.
    */
   checkMove(ptr: number, len: number): number;
   /**

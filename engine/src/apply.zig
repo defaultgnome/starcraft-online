@@ -32,7 +32,7 @@ const Model = @import("unit.zig").Model;
 pub const decision_stack_depth_max = 16;
 
 /// Hard limit: every Unit has a Model on the board, so there are no more Units than Models.
-const unit_count_max = geometry.limits.board_model_count_max;
+const unit_count_max = geometry.limits.unit_count_max;
 
 /// Why `apply` refused an event. Only malformed input reaches these: a server applying its own
 /// events asserts they never happen.
@@ -177,9 +177,7 @@ fn cutWeapons(arena: Allocator, game: *GameView, cut: Event.WeaponsFiredCut) App
 /// A name, not a slot: an upgrade lost with its Model moves later slots down.
 fn recordWeapon(arena: Allocator, game: *GameView, declared: anytype) ApplyError!void {
     const unit = try unitOf(arena, game, declared.unit);
-    const model_count: u8 = @intCast(@min(unit.models.len, std.math.maxInt(u8)));
-    const profile = content.unitProfile(game.rules_version, unit.profile);
-    const carried = loadout.loadout(profile, unit.upgrades, model_count);
+    const carried = loadout.ofUnit(game.rules_version, unit);
     if (declared.weapon >= carried.count) return error.UnknownWeapon;
     const name = carried.weapons[declared.weapon].weapon.name;
     for (unit.weapons_fired) |fired| {
@@ -307,6 +305,7 @@ fn moveModel(
 ) ApplyError!*Unit {
     const unit = try unitOf(arena, game, unit_id);
     if (index >= unit.models.len) return error.ModelOutOfRange;
+    try checkOnBattlefield(game, to);
     const models = try arena.dupe(Model, unit.models);
     models[index].position = to;
     unit.models = models;
@@ -583,9 +582,12 @@ fn setMarker(game: *GameView, index: u8, value: MissionMarker) ApplyError!void {
 /// A carried Mission Marker never leaves the battlefield with its Unit (R-095).
 fn returnToReserves(arena: Allocator, game: *GameView, id: ids.UnitId) ApplyError!void {
     const unit = try unitOf(arena, game, id);
+    // Checked before anything changes: a refused event leaves the Unit as it was.
+    if (unit.carrying_marker) |index| {
+        if (index >= game.markers.len) return error.MarkerOutOfRange;
+    }
     unit.deployed = false;
     const index = unit.carrying_marker orelse return;
-    if (index >= game.markers.len) return error.MarkerOutOfRange;
     const marker = &game.markers[index];
     marker.on_battlefield = true;
     if (unit.models.len > 0) marker.position = unit.models[0].position;

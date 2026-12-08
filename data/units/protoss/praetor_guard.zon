@@ -25,6 +25,7 @@
     .combat_tags = .{ .biological, .light, .ground },
     .weapons = .{
         .{
+            .id = .psi_blades,
             .name = "Psi Blades",
             .phase = .combat,
             .range = .engagement,
@@ -65,6 +66,7 @@
             .name = "Devastating Charge",
             .phase = .assault,
             .kind = .passive,
+            .impact = .{ .dice_per_model = 3, .target_number = 4 },
             .text = "Immediately after this Unit completes a successful Charge, resolve the IMPACT (3) 4+ effect.",
         },
         .{

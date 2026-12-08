@@ -9,7 +9,7 @@ const Exchange = @import("http.zig").Exchange;
 const file_size_max = 16 * 1024 * 1024;
 const cache_forever = "public, max-age=31536000, immutable";
 
-// ponytail: reads the file on every request; cache or a CDN if it shows in measurements.
+// Gap: reads the file on every request; there is no cache.
 pub fn serve(app: *App, ex: *Exchange, path: []const u8) !void {
     const relative = relativePath(path) orelse return ex.fail(.not_found, "Not found.", null);
     const cwd = std.Io.Dir.cwd();
@@ -35,7 +35,10 @@ fn notBuilt(ex: *Exchange) error{Handled} {
 fn relativePath(path: []const u8) ?[]const u8 {
     if (std.mem.find(u8, path, "..") != null) return null;
     if (std.mem.findScalar(u8, path, 0) != null) return null;
+    // Windows separators, drive letters and UNC shares are paths on some hosts.
+    if (std.mem.findAny(u8, path, "\\:") != null) return null;
     const relative = std.mem.trimStart(u8, path, "/");
+    if (path.len - relative.len > 1) return null;
     return if (relative.len == 0) "index.html" else relative;
 }
 
@@ -65,7 +68,11 @@ fn contentType(path: []const u8) []const u8 {
 test "paths stay inside the static directory" {
     try std.testing.expectEqualStrings("index.html", relativePath("/").?);
     try std.testing.expectEqualStrings("assets/a.js", relativePath("/assets/a.js").?);
-    try std.testing.expectEqualStrings("etc/passwd", relativePath("//etc/passwd").?);
+    try std.testing.expectEqual(null, relativePath("//etc/passwd"));
+    try std.testing.expectEqual(null, relativePath("/C:/x"));
+    try std.testing.expectEqual(null, relativePath("/c:\\x"));
+    try std.testing.expectEqual(null, relativePath("//server/share"));
+    try std.testing.expectEqual(null, relativePath("/a\\..\\b"));
     try std.testing.expectEqual(null, relativePath("/../secret"));
     try std.testing.expectEqual(null, relativePath("/a\x00"));
 }

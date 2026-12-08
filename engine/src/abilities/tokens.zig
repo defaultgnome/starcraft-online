@@ -97,13 +97,14 @@ pub fn underCardRules(view: *const GameView, token: Token) Token {
     return ruled;
 }
 
-/// An id no token of this game has had: a Command may still name a removed one.
+/// An id no token of this game has had: a Command may still name a removed one. Ability code
+/// gets its ids from `Ctx.addToken`; this is for hook files and tests that apply events.
 pub fn nextId(view: *const GameView) u16 {
     return view.token_id_next;
 }
 
 /// Why `added` more tokens cannot be set, or null. An ability that sets tokens asks this in its
-/// `check`: `Ctx.addToken` past the limit adds nothing and tells nobody.
+/// `check`: `Ctx.addToken` past the limit refuses the command, with the same reason.
 pub fn refusal(view: *const GameView, added: u8) ?Rejection {
     if (view.tokens.len + added > token_file.tokens_max) return .too_many_tokens;
     return null;
@@ -129,7 +130,7 @@ pub fn remove(exec: *Exec, token: Token) Exec.Error!void {
 /// limit of tokens in a game has room.
 fn leaveTumor(exec: *Exec, bomb: Token) Exec.Error!void {
     std.debug.assert(exec.view().tokens.len < token_file.tokens_max);
-    const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
+    const reader = exec.reader();
     // R-144
     const circle = tumorSpot(&reader, bomb.circle) orelse {
         log.warn("no Creep Tumor fits beside Bile Bomb token {d}", .{bomb.id});

@@ -99,7 +99,15 @@ test "events that do not rebuild the view are caught" {
     var state = opening.state;
     var applied = try replay_log.copyOf(arena.allocator(), state.public);
     const first = replay.commands[0];
-    const result = try engine.step(arena.allocator(), &state, first.player, first.command);
+    var scratch: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer scratch.deinit();
+    const result = try engine.step(
+        arena.allocator(),
+        &scratch,
+        &state,
+        first.player,
+        first.command,
+    );
     try std.testing.expect(result == .accepted);
     // As if the command had given no events.
     const checked = replay_log.expectRebuilt(arena.allocator(), &applied, &.{}, state.public);

@@ -6,12 +6,12 @@ const invite = @import("invite.zig");
 const Allocator = std.mem.Allocator;
 
 /// Soft limit, bytes.
-pub const name_len_max = 40;
+pub const name_bytes_max = 40;
 /// Soft limit, bytes: wider than the limits on usernames and list names, which their owners
 /// enforce.
 const label_len_max = 64;
 
-pub const Name = Text(name_len_max);
+pub const Name = Text(name_bytes_max);
 const Label = Text(label_len_max);
 
 /// What happened to one table, and who knew it before.
@@ -160,15 +160,18 @@ pub const List = struct {
     id: api.ListId,
     name: Label,
     faction: api.Faction,
-    scale: api.EngagementScale,
+    limits: api.Limits,
     minerals: u32,
+    /// Of the list's content when it was chosen or last changed; see `lists.fingerprint`.
+    fingerprint: u64,
 
-    pub fn init(summary: api.ListSummary) !List {
+    pub fn init(summary: api.ListSummary, fingerprint: u64) !List {
         return .{
+            .fingerprint = fingerprint,
             .id = summary.id,
             .name = try .init(summary.name),
             .faction = summary.faction,
-            .scale = summary.scale,
+            .limits = summary.limits,
             .minerals = summary.minerals,
         };
     }
@@ -178,7 +181,7 @@ pub const List = struct {
             .id = list.id,
             .name = try list.name.copy(arena),
             .faction = list.faction,
-            .scale = list.scale,
+            .limits = list.limits,
             .minerals = list.minerals,
         };
     }

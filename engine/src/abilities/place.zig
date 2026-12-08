@@ -33,14 +33,15 @@ pub fn place(
     path: command.LeaderPath,
     distance: i32,
     rule: Rule,
-) Exec.Error!?Rejection {
-    if (problem(ctx.exec, unit, path)) |why| return refuse(ctx, why);
+) Ctx.Error!void {
+    if (problem(ctx.exec, unit, path)) |why| return ctx.refuse(why);
     const found = ctx.exec.view().findUnit(unit).?;
-    assert(found.onBattlefield() and path.leader < found.models.len);
+    assert(found.onBattlefield());
+    assert(path.leader < found.models.len);
     const from = reader_file.circleOf(found.models[path.leader]);
     const to: geometry.Circle = .{ .centre = path.to, .radius = from.radius };
     const reach = std.math.clamp(distance, 0, geometry.limits.distance_query_max);
-    if (!geometry.circleWhollyWithin(to, from, reach)) return refuse(ctx, .target_out_of_range);
+    if (!geometry.circleWhollyWithin(to, from, reach)) return ctx.refuse(.target_out_of_range);
     // Part 11: only in the Assault Phase may a PLACE engage.
     const may_engage = ctx.exec.view().phase == .assault and !rule.keeps_out_of_engagement;
     const spared: []const ids.UnitId = if (may_engage)
@@ -48,16 +49,16 @@ pub fn place(
     else
         &.{};
     const staged = try followers.stageSet(ctx.exec, unit, path.leader, null);
-    if (try setDown(ctx.exec, &staged, path, spared)) |why| return refuse(ctx, why);
+    if (try setDown(ctx.exec, &staged, path, spared)) |why| return ctx.refuse(why);
     // A Model with no position may have been the last.
-    if (!ctx.exec.view().findUnit(unit).?.onBattlefield()) return null;
+    if (!ctx.exec.view().findUnit(unit).?.onBattlefield()) return;
     try notify.fireFrom(ctx, .{ .place_resolved = .{ .unit = unit } });
-    return null;
+    return;
 }
 
 /// R-106: the first Model's centre goes on the token's, the others around it, Engagement Range
 /// allowed (FAQ). The token is removed. It is not a PLACE.
-pub fn setAtToken(ctx: *Ctx, unit: ids.UnitId, token: u16) Exec.Error!?Rejection {
+pub fn setAtToken(ctx: *Ctx, unit: ids.UnitId, token: u16) Ctx.Error!void {
     return setAtTokenAs(ctx, unit, token, null);
 }
 
@@ -68,25 +69,20 @@ pub fn setAtTokenAs(
     unit: ids.UnitId,
     token: u16,
     named: ?command.LeaderPath,
-) Exec.Error!?Rejection {
+) Ctx.Error!void {
     const centre = for (ctx.exec.view().tokens) |held| {
         if (held.id == token) break held.circle.centre;
-    } else return refuse(ctx, .target_illegal);
+    } else return ctx.refuse(.target_illegal);
     const path: command.LeaderPath = named orelse .{ .to = centre };
-    if (path.to.x != centre.x or path.to.y != centre.y) return refuse(ctx, .end_illegal);
-    if (problem(ctx.exec, unit, path)) |why| return refuse(ctx, why);
+    if (path.to.x != centre.x or path.to.y != centre.y) return ctx.refuse(.end_illegal);
+    if (problem(ctx.exec, unit, path)) |why| return ctx.refuse(why);
     const owner = ctx.exec.view().findUnit(unit).?.owner;
     const spared = try engageable(ctx.exec, owner, path);
     const staged = try followers.stageSet(ctx.exec, unit, path.leader, token);
-    if (try setDown(ctx.exec, &staged, path, spared)) |why| return refuse(ctx, why);
+    if (try setDown(ctx.exec, &staged, path, spared)) |why| return ctx.refuse(why);
     try ctx.removeToken(token);
     for (ctx.exec.view().tokens) |held| assert(held.id != token);
-    return null;
-}
-
-fn refuse(ctx: *Ctx, why: Rejection) ?Rejection {
-    ctx.rejected = why;
-    return why;
+    return;
 }
 
 /// What the command's points must be before the geometry looks at them.
@@ -145,7 +141,8 @@ fn setDown(
     path: command.LeaderPath,
     spared: []const ids.UnitId,
 ) Exec.Error!?Rejection {
-    assert(staged.set_directly and path.waypoints.len == 0);
+    assert(staged.set_directly);
+    assert(path.waypoints.len == 0);
     const rule: movement_rules.EndRule = if (spared.len > 0) .{ .charge = spared } else .move;
     if (!movement_rules.modelEndpointLegal(&staged.obstacles, rule, path.to)) return .end_illegal;
     const line = try exec.arena.dupe(Point, &.{ staged.start(), path.to });

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { ContentData, UnitProfile } from "../gen/data";
-import type { GameView, Unit } from "../gen/engine";
-import { formatClock, type SideCards, sidesOf, supplyOf } from "./view-model";
+import type { Engine } from "../engine/engine";
+import type { GameView, SupplyReport, Unit } from "../gen/engine";
+import { allCardModels, allUnitModels, formatClock, type SideCards, sidesOf } from "./view-model";
 
 const marine = {
   id: "marine",
@@ -18,7 +19,7 @@ const marine = {
 const card = (id: string, faction: string, resource: number) =>
   ({ id, name: id, faction, resource, abilities: [{ name: `${id} ability` }] }) as const;
 const content = {
-  rules_version: "test",
+  rules_version: "2026.12.0",
   units: [marine],
   faction_cards: [card("raynors_raiders", "terran", 2)],
   tactical_cards: [card("barracks", "terran", 1)],
@@ -30,7 +31,25 @@ const cards: SideCards = {
   creep_card: "malignant_creep",
 };
 const none: SideCards = { faction_card: null, tactical_cards: [], creep_card: null };
-const sides = (shown: GameView, max: number | null) => sidesOf(shown, content, max, [cards, none]);
+const sides = (shown: GameView, supply: SupplyReport | null) =>
+  sidesOf(shown, content, supply, [cards, none]);
+
+/** What the engine would say: the Pool, then a seat's fielded and the Units' Current Supply. */
+function report(
+  pool: number | null,
+  players: [[number, number | null], [number, number | null]],
+  units: [number, number][],
+): SupplyReport {
+  const [first, second] = players;
+  return {
+    pool,
+    players: [
+      { fielded: first[0], available: first[1] },
+      { fielded: second[0], available: second[1] },
+    ],
+    units: units.map(([unit, current]) => ({ unit, current })),
+  };
+}
 
 function unit(id: number, owner: number, models: number, deployed = true): Unit {
   const model = { position: { x: 0, y: 0 }, base: { circle: { radius: 1 } }, damage: 0 };
@@ -44,17 +63,26 @@ function view(units: Unit[], decisions: GameView["decisions"] = []): GameView {
   return shown as unknown as GameView;
 }
 
-describe("supplyOf", () => {
-  it("takes the highest bracket the live models reach", () => {
-    expect([0, 3, 4, 6, 7].map((alive) => supplyOf(marine, alive))).toEqual([0, 0, 1, 1, 2]);
-  });
-});
-
 describe("sidesOf", () => {
   const units = [unit(1, 0, 7), unit(2, 0, 4, false), unit(3, 0, 0), unit(4, 1, 4)];
 
-  it("groups units and counts supply per owner", () => {
-    const [own, enemy] = sides(view(units), 6);
+  // Seat 0 fields Unit 1 (Supply 2); Unit 2 waits in Reserves; Seat 1 fields Unit 4.
+  const engine_says = report(
+    6,
+    [
+      [2, 4],
+      [1, 5],
+    ],
+    [
+      [1, 2],
+      [2, 1],
+      [3, 0],
+      [4, 1],
+    ],
+  );
+
+  it("groups units and takes supply per owner from the engine", () => {
+    const [own, enemy] = sides(view(units), engine_says);
     expect(own.groups.deployed.map((u) => u.id)).toEqual([1]);
     expect(own.groups.reserved.map((u) => u.id)).toEqual([2]);
     expect(own.groups.destroyed.map((u) => u.id)).toEqual([3]);
@@ -62,26 +90,91 @@ describe("sidesOf", () => {
     expect(own.fielded_supply).toBe(2);
     expect(own.available_supply).toBe(4);
     expect(enemy.fielded_supply).toBe(1);
+    expect(own.groups.deployed[0]?.supply).toBe(2);
+    expect(own.groups.reserved[0]?.supply).toBe(1);
+  });
+
+  it("shows what the engine says even where the web's own sum would differ (R-086)", () => {
+    // An Advanced Medic counts 0 against the Pool: fielded 0 of a Pool of 6.
+    const [own] = sides(
+      view(units),
+      report(
+        6,
+        [
+          [0, 6],
+          [0, 6],
+        ],
+        [[1, 1]],
+      ),
+    );
+    expect(own.fielded_supply).toBe(0);
+    expect(own.available_supply).toBe(6);
+    expect(own.groups.deployed[0]?.supply).toBe(1);
+  });
+
+  it("never shows less than 0 available", () => {
+    const [own] = sides(
+      view(units),
+      report(
+        6,
+        [
+          [8, -2],
+          [0, 6],
+        ],
+        [],
+      ),
+    );
+    expect(own.available_supply).toBe(0);
+  });
+
+  it("knows no Supply before the engine has answered", () => {
+    const [own] = sides(view(units), null);
+    expect([own.fielded_supply, own.available_supply]).toEqual([null, null]);
+    expect(own.groups.deployed[0]?.supply).toBeNull();
   });
 
   it("carries each Unit's faction, which a data error report names", () => {
-    const [own] = sides(view(units), 6);
+    const [own] = sides(view(units), null);
     expect(own.groups.deployed[0]).toMatchObject({ name: "Marine", faction: "terran" });
   });
 
   it("keeps a Unit in Reserves, which has no Models yet, at the profile's full strength", () => {
-    const [own] = sides(view([unit(5, 0, 0, false)]), 6);
+    const [own] = sides(
+      view([unit(5, 0, 0, false)]),
+      report(
+        6,
+        [
+          [0, 6],
+          [0, 6],
+        ],
+        [[5, 2]],
+      ),
+    );
     expect(own.groups.destroyed).toEqual([]);
     expect(own.groups.reserved[0]).toMatchObject({ models_alive: 9, supply: 2, state: "normal" });
     expect(own.fielded_supply).toBe(0);
   });
 
-  it("leaves available supply unknown without a maximum", () => {
-    expect(sides(view(units), null)[0].available_supply).toBeNull();
+  it("shows a Unit in Reserves at its starting Models", () => {
+    const starting = { ...unit(5, 0, 0, false), model_count_starting: 4 };
+    const [own] = sides(view([starting]), null);
+    expect(own.groups.reserved[0]).toMatchObject({ models_alive: 4, models_max: 9 });
+  });
+
+  it("leaves available supply unknown when the Pool is unlimited", () => {
+    const unlimited = report(
+      null,
+      [
+        [2, null],
+        [1, null],
+      ],
+      [[1, 2]],
+    );
+    expect(sides(view(units), unlimited)[0].available_supply).toBeNull();
   });
 
   it("shows the list's Faction, Tactical and Creep Cards with the resource each gives", () => {
-    const [own, enemy] = sides(view(units), 6);
+    const [own, enemy] = sides(view(units), engine_says);
     expect(own.cards.map((each) => [each.name, each.worth])).toEqual([
       ["raynors_raiders", "2 CP"],
       ["barracks", "1 CP"],
@@ -97,19 +190,41 @@ describe("sidesOf", () => {
       { activation: { player: 0 } },
       { reaction_window: { player: 1, trigger: { unit_deployed: { unit: 1 } } } },
     ];
-    const [own, enemy] = sides(view(units, decisions), 6);
+    const [own, enemy] = sides(view(units, decisions), engine_says);
     expect([own.active, enemy.active]).toEqual([false, true]);
     expect(own.groups.deployed[0]?.state).toBe("active");
   });
 
   it("refuses a unit the content does not know", () => {
     const stray: Unit = { ...unit(9, 0, 1), profile: "marauder" };
-    expect(() => sides(view([stray]), 6)).toThrow("marauder");
+    expect(() => sides(view([stray]), null)).toThrow("marauder");
   });
 });
 
 describe("formatClock", () => {
   it("shows minutes and seconds, or a dash when unknown", () => {
     expect([84_000, 5_999, -1, null].map(formatClock)).toEqual(["1:24", "0:05", "0:00", "—"]);
+  });
+});
+
+describe("the preview catalogue", () => {
+  it("lists every card of the content data, with its worth", () => {
+    expect(allCardModels(content).map((card) => [card.id, card.worth])).toEqual([
+      ["raynors_raiders", "2 CP"],
+      ["barracks", "1 CP"],
+      ["malignant_creep", null],
+    ]);
+  });
+
+  it("lists every unit profile at full strength, priced by the engine", () => {
+    const engine = {
+      listTotals: () => ({ ok: { units: [{ supply: 2 }] } }),
+    } as unknown as Engine;
+    const [shown] = allUnitModels(content, engine);
+    expect(shown).toMatchObject({ name: "Marine", models_alive: 9, models_max: 9, supply: 2 });
+  });
+
+  it("has no Supply for a profile until the engine has loaded", () => {
+    expect(allUnitModels(content, null)[0]?.supply).toBeNull();
   });
 });

@@ -32,6 +32,7 @@ pub const TacticalCardId = tactical_card.TacticalCardId;
 pub const UnitProfile = unit_profile.UnitProfile;
 pub const UnitProfileId = unit_profile.UnitProfileId;
 pub const UpgradeId = @import("upgrade.zig").UpgradeId;
+pub const WeaponId = @import("weapon_id.zig").WeaponId;
 
 /// What the browser loads as `data-<rules_version>.json`.
 pub const ContentData = struct {

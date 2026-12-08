@@ -11,6 +11,7 @@
             .name = "Mass Recall",
             .phase = .movement,
             .kind = .active,
+            .frequency = .once_per_game,
             .text = "Once per Game. Set a Faction Indicator anywhere on the battlefield. All Friendly Protoss Units Within 6\" of this Faction Indicator are removed from the battlefield and returned to Reserves.",
         },
         .{

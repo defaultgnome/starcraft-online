@@ -24,7 +24,9 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json",
     "format": "biome format --write",
     "format:check": "biome format",
-    "test": "vitest run",
+    "lint": "biome lint",
+    "test": "vitest run --project unit",
+    "test:wasm": "vitest run --project wasm",
     "lint:colors": "sh scripts/check-colors.sh"
   },
   "packageManager": "pnpm@10.6.2"

@@ -11,6 +11,7 @@
             .name = "Our Duty Is Unending",
             .phase = .any,
             .kind = .active,
+            .frequency = .once_per_game,
             .text = "Once per Game. Select up to two of your Exhausted Tactical Cards. Return them to the Ready state.",
         },
         .{

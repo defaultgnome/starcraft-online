@@ -5,8 +5,7 @@ const ids = @import("../ids.zig");
 const Ability = abilities.Ability;
 const Ctx = @import("ctx.zig").Ctx;
 const Effect = @import("../effect.zig").Effect;
-const Exec = @import("../exec.zig").Exec;
-const Question = @import("../rules/characteristics.zig").Question;
+const Question = @import("../rules/question.zig").Question;
 const Reader = @import("reader.zig").Reader;
 
 /// Added to the Unit's Supply.
@@ -33,7 +32,7 @@ pub const restoration: Ability = .{
 pub const squadron: Ability = .{ .kind = .passive, .answer = squadronAnswer };
 
 fn commanderAnswer(_: *const Reader, holder: abilities.Holder, question: *Question) void {
-    const unit = holderUnit(holder) orelse return;
+    const unit = holder.ownerUnit() orelse return;
     const asked = switch (question.*) {
         .objective_supply => |*asked| asked,
         .disengage_supply => |*asked| asked,
@@ -45,7 +44,7 @@ fn commanderAnswer(_: *const Reader, holder: abilities.Holder, question: *Questi
 fn detectionAnswer(reader: *const Reader, holder: abilities.Holder, question: *Question) void {
     // An aura returns on other questions before it asks the Reader anything.
     if (question.* != .detection) return;
-    const source = holderUnit(holder) orelse return;
+    const source = holder.ownerUnit() orelse return;
     const unit = question.detection.unit;
     if (!reader.isEnemy(source, unit)) return;
     if (!reader.unitWithin(source, unit, detection_distance)) return;
@@ -57,7 +56,7 @@ fn indomitableAnswer(reader: *const Reader, holder: abilities.Holder, question: 
     // An aura returns on other questions before it asks the Reader anything.
     switch (question.*) {
         .may_target => |*rule| {
-            const unit = holderUnit(holder) orelse return;
+            const unit = holder.ownerUnit() orelse return;
             const other = if (unit == rule.attacker)
                 rule.target
             else if (unit == rule.target) rule.attacker else return;
@@ -66,7 +65,7 @@ fn indomitableAnswer(reader: *const Reader, holder: abilities.Holder, question: 
         // The defender of a shot out of combat. One shot into combat is Engaged, which
         // grants the Roll by itself.
         .evade_granted => |*grant| {
-            const unit = holderUnit(holder) orelse return;
+            const unit = holder.ownerUnit() orelse return;
             if (grant.attacker != unit or grant.attack_kind != .ranged) return;
             if (reader.engaged(unit) and !reader.engaged(grant.defender)) grant.granted = true;
         },
@@ -87,7 +86,7 @@ fn restorationEligible(reader: *const Reader, occasion: abilities.Occasion) bool
     return reader.unitVisible(healer, debuffed);
 }
 
-fn restorationResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
+fn restorationResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     const debuffed = use.trigger.?.debuff_received.unit;
     // Removals replace the slice, so this one stays as it was while it is walked.
     for (ctx.reader.unit(debuffed).effects) |held| switch (held.kind) {
@@ -97,7 +96,7 @@ fn restorationResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
 }
 
 /// Only the DEBUFF goes. Optical Flare also denies LONG RANGE, so its Effect stays without one.
-fn removeDebuff(ctx: *Ctx, unit: ids.UnitId, held: Effect) Exec.Error!void {
+fn removeDebuff(ctx: *Ctx, unit: ids.UnitId, held: Effect) Ctx.Error!void {
     if (held.source != .optical_flare) return ctx.removeEffect(unit, held.source);
     var rest = held;
     rest.kind = .{ .ability_defined = .{ 0, 0 } };
@@ -106,18 +105,7 @@ fn removeDebuff(ctx: *Ctx, unit: ids.UnitId, held: Effect) Exec.Error!void {
 }
 
 fn squadronAnswer(_: *const Reader, holder: abilities.Holder, question: *Question) void {
-    const unit = holderUnit(holder) orelse return;
+    const unit = holder.ownerUnit() orelse return;
     if (question.* != .coherency or question.coherency.unit != unit) return;
     question.coherency.distance = squadron_coherency_distance;
-}
-
-/// The Unit whose passive is asked.
-fn holderUnit(holder: abilities.Holder) ?ids.UnitId {
-    return switch (holder) {
-        .owner => |held| switch (held.owner) {
-            .unit => |id| id,
-            .card => null,
-        },
-        .effect, .token => null,
-    };
 }

@@ -5,6 +5,7 @@
 const std = @import("std");
 const assert = std.debug.assert;
 const Allocator = std.mem.Allocator;
+const data = @import("data");
 const ids = @import("ids.zig");
 const game = @import("game.zig");
 const query = @import("query.zig");
@@ -43,6 +44,22 @@ pub const ValidateListInput = struct {
     list: lists.List,
     rules_version: RulesVersion,
     table_settings: lists.TableSettings,
+};
+
+/// What the builder has picked so far; no Faction Card is needed to price it.
+pub const ListTotalsInput = struct {
+    rules_version: RulesVersion,
+    table_settings: lists.TableSettings,
+    units: []const lists.ListUnit,
+    tactical_cards: []const data.TacticalCardId,
+    creep_card: ?data.CreepCardId,
+};
+
+/// A list's report with the engine's own words for each violation.
+pub const ListCheck = struct {
+    report: lists.ListReport,
+    /// `messages[i]` is the message of `report.violations[i].rule`.
+    messages: []const []const u8,
 };
 
 pub const MoveInput = struct {
@@ -127,7 +144,22 @@ pub fn legalActionsJson(gpa: Allocator, input_json: []const u8) Allocator.Error!
 
 /// Result buffer for `ValidateListInput` JSON; the caller frees it with `gpa`.
 pub fn validateListJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
-    return call(gpa, ValidateListInput, lists.ListReport, validateListInput, input_json);
+    return call(gpa, ValidateListInput, ListCheck, validateListInput, input_json);
+}
+
+/// Result buffer for `ListTotalsInput` JSON; the caller frees it with `gpa`.
+pub fn listTotalsJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
+    return call(gpa, ListTotalsInput, lists.Totals, listTotalsInput, input_json);
+}
+
+/// Result buffer for `TableSettings` JSON; the caller frees it with `gpa`.
+pub fn tableLimitsJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
+    return call(gpa, lists.TableSettings, lists.TableLimits, tableLimitsInput, input_json);
+}
+
+/// Result buffer for `HashViewInput` JSON; the caller frees it with `gpa`.
+pub fn supplyJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
+    return call(gpa, HashViewInput, query.SupplyReport, supplyInput, input_json);
 }
 
 /// Result buffer for `MoveInput` JSON; the caller frees it with `gpa`.
@@ -287,11 +319,32 @@ fn measureInput(arena: Allocator, input: UnitPairInput) RunError!query.Measure {
     return query.measure(arena, &input.view, input.a, input.b);
 }
 
-fn validateListInput(
-    arena: Allocator,
-    input: ValidateListInput,
-) game.ApplyError!lists.ListReport {
-    return lists.validate(arena, input.list, input.rules_version, input.table_settings);
+fn validateListInput(arena: Allocator, input: ValidateListInput) game.ApplyError!ListCheck {
+    const report = try lists.validate(
+        arena,
+        input.list,
+        input.rules_version,
+        input.table_settings,
+    );
+    const messages = try arena.alloc([]const u8, report.violations.len);
+    for (report.violations, messages) |violation, *text| text.* = violation.rule.message();
+    return .{ .report = report, .messages = messages };
+}
+
+fn listTotalsInput(arena: Allocator, input: ListTotalsInput) game.ApplyError!lists.Totals {
+    return lists.totals(arena, input.rules_version, .{
+        .tactical_cards = input.tactical_cards,
+        .creep_card = input.creep_card,
+        .units = input.units,
+    }, input.table_settings);
+}
+
+fn tableLimitsInput(_: Allocator, input: lists.TableSettings) RunError!lists.TableLimits {
+    return lists.limitsOf(input);
+}
+
+fn supplyInput(arena: Allocator, input: HashViewInput) RunError!query.SupplyReport {
+    return query.supplyReport(arena, &input.view);
 }
 
 fn applyInput(arena: Allocator, input: ApplyInput) game.ApplyError!GameView {
@@ -416,13 +469,19 @@ pub const typescript_exports =
     \\  apply(ptr: number, len: number): number;
     \\  /** JSON `LegalActionsInput` in, `WasmResult<ActionKind[]>` out. */
     \\  legalActions(ptr: number, len: number): number;
-    \\  /** JSON `ValidateListInput` in, `WasmResult<ListReport>` out. */
+    \\  /** JSON `ValidateListInput` in, `WasmResult<ListCheck>` out. */
     \\  validateList(ptr: number, len: number): number;
+    \\  /** JSON `ListTotalsInput` in, `WasmResult<Totals>` out: what a pick costs. */
+    \\  listTotals(ptr: number, len: number): number;
+    \\  /** JSON `TableSettings` in, `WasmResult<TableLimits>` out. */
+    \\  tableLimits(ptr: number, len: number): number;
+    \\  /** JSON `HashViewInput` in, `WasmResult<SupplyReport>` out. */
+    \\  supply(ptr: number, len: number): number;
     \\  /**
     \\   * Is this move of the Leading Model legal, and by which way. JSON `MoveInput` in,
-    \\   * `WasmResult<MoveCheck>` out. `move.waypoints` (at most 8) null takes the shortest way,
-    \\   * `move.distance` (at most 8192) null is the card's Speed, `move.charge_targets` empty is
-    \\   * a Move, Run or Disengage. Not for a Deploy.
+    \\   * `WasmResult<MoveCheck>` out. `move.waypoints` (up to 32)
+    \\   * null takes the shortest way, `move.distance` (at most 8192) null is the card's Speed,
+    \\   * `move.charge_targets` empty is a Move, Run or Disengage. Not for a Deploy.
     \\   */
     \\  checkMove(ptr: number, len: number): number;
     \\  /**
@@ -535,16 +594,112 @@ test "validateListJson reports on a list, and fails on an unknown card" {
     const gpa = std.testing.allocator;
     const input =
         \\{"list":{"faction_card":"terran_armed_forces",
-        \\"units":[{"profile":"marine","models":6}]},
-        \\"rules_version":"v2026_12","table_settings":{"engagement_scale":"standard"}}
+        \\"units":[{"profile":"marine","models":6}],
+        \\"mission_cards":["supply_drop","frontlines"],
+        \\"deployment_cards":["typhoon","gauntlet"]},
+        \\"rules_version":"v2026_12","table_settings":{"scale":"standard"}}
     ;
     const legal = try validateListJson(gpa, input);
     defer gpa.free(legal);
-    const prefix = "{\"ok\":{\"violations\":[],\"minerals_spent\":170,";
+    const prefix = "{\"ok\":{\"report\":{\"violations\":[],\"minerals_spent\":170,";
     try std.testing.expect(std.mem.startsWith(u8, legal[result_header_len..], prefix));
     const unknown = try validateListJson(gpa, "{\"list\":{\"faction_card\":\"xel_naga\"}}");
     defer gpa.free(unknown);
     try expectResult(unreadable, unknown);
+}
+
+test "validateListJson gives each violation its message, in order" {
+    const gpa = std.testing.allocator;
+    const input =
+        \\{"list":{"faction_card":"terran_armed_forces","tactical_cards":[],"creep_card":null,
+        \\"units":[],"mission_cards":[],"deployment_cards":[]},
+        \\"rules_version":"v2026_12","table_settings":{"scale":"standard"}}
+    ;
+    const buffer = try validateListJson(gpa, input);
+    defer gpa.free(buffer);
+    var arena_state: std.heap.ArenaAllocator = .init(gpa);
+    defer arena_state.deinit();
+    const Result = struct { ok: ListCheck };
+    const parsed = try std.json.parseFromSliceLeaky(
+        Result,
+        arena_state.allocator(),
+        buffer[result_header_len..],
+        .{ .ignore_unknown_fields = true },
+    );
+    const check = parsed.ok;
+    try std.testing.expect(check.report.violations.len > 0);
+    try std.testing.expectEqual(check.report.violations.len, check.messages.len);
+    for (check.report.violations, check.messages) |violation, text| {
+        try std.testing.expectEqualStrings(violation.rule.message(), text);
+    }
+}
+
+test "listTotalsJson prices the rulebook example with no Faction Card" {
+    const gpa = std.testing.allocator;
+    const input =
+        \\{"rules_version":"v2026_12","table_settings":{"scale":"standard"},
+        \\"tactical_cards":["barracks","barracks_proxy","factory","orbital_command","academy",
+        \\"engineering_bay"],"creep_card":null,
+        \\"units":[{"profile":"marine","models":9,"upgrades":[]},
+        \\{"profile":"marine","models":9,"upgrades":[]},
+        \\{"profile":"marine","models":6,"upgrades":[]},
+        \\{"profile":"marauder","models":4,"upgrades":[]},
+        \\{"profile":"marauder","models":2,"upgrades":[]},
+        \\{"profile":"jim_raynor","models":1,"upgrades":[]},
+        \\{"profile":"medic","models":3,"upgrades":[]},
+        \\{"profile":"medic","models":3,"upgrades":[]},
+        \\{"profile":"goliath","models":1,"upgrades":[]}]}
+    ;
+    const buffer = try listTotalsJson(gpa, input);
+    defer gpa.free(buffer);
+    const prefix = "{\"ok\":{\"minerals_spent\":1760,\"minerals_max\":2000,\"gas_spent\":195," ++
+        "\"gas_max\":200,\"supply\":13,\"units\":[";
+    try std.testing.expect(std.mem.startsWith(u8, buffer[result_header_len..], prefix));
+    const unknown = try listTotalsJson(gpa, "{\"rules_version\":\"v2026_12\"}");
+    defer gpa.free(unknown);
+    try expectResult(unreadable, unknown);
+}
+
+test "tableLimitsJson: a scale and Custom" {
+    const gpa = std.testing.allocator;
+    const scale = try tableLimitsJson(gpa, "{\"scale\":\"skirmish\"}");
+    defer gpa.free(scale);
+    try expectResult("{\"ok\":{\"minerals_max\":1000,\"gas_max\":100}}", scale);
+    const custom = try tableLimitsJson(gpa, "{\"custom\":{\"minerals_max\":3000,\"gas_max\":40}}");
+    defer gpa.free(custom);
+    try expectResult("{\"ok\":{\"minerals_max\":3000,\"gas_max\":40}}", custom);
+}
+
+test "supplyJson: R-086 and Units in Reserves" {
+    const gpa = std.testing.allocator;
+    // Player 0: a Medic with Advanced Medic Facilities (takes 0 from the Pool) and a Medic in
+    // Reserves. Player 1: a Medic that takes its Current Supply Value, 1.
+    const input =
+        \\{"view":{"rules_version":"v2026_12","round":1,"phase":"movement","mission":"frontlines",
+        \\"map":{"width":4400,"height":3000,"terrain":[]},
+        \\"units":[
+        \\{"id":1,"owner":0,"profile":"medic","deployed":true,
+        \\"upgrades":["advanced_medic_facilities"],"models":[
+        \\{"position":{"x":1000,"y":500},"base":{"circle":{"radius":63}},"damage":0},
+        \\{"position":{"x":1000,"y":700},"base":{"circle":{"radius":63}},"damage":0},
+        \\{"position":{"x":1000,"y":900},"base":{"circle":{"radius":63}},"damage":0}]},
+        \\{"id":2,"owner":0,"profile":"medic","deployed":false,"models":[],
+        \\"model_count_starting":3},
+        \\{"id":3,"owner":1,"profile":"medic","deployed":true,"models":[
+        \\{"position":{"x":3000,"y":500},"base":{"circle":{"radius":63}},"damage":0},
+        \\{"position":{"x":3000,"y":700},"base":{"circle":{"radius":63}},"damage":0},
+        \\{"position":{"x":3000,"y":900},"base":{"circle":{"radius":63}},"damage":0}]}],
+        \\"decisions":[]}}
+    ;
+    const buffer = try supplyJson(gpa, input);
+    defer gpa.free(buffer);
+    try expectResult(
+        "{\"ok\":{\"pool\":6,\"players\":[{\"fielded\":0,\"available\":6}," ++
+            "{\"fielded\":1,\"available\":5}]," ++
+            "\"units\":[{\"unit\":1,\"current\":1},{\"unit\":2,\"current\":1}," ++
+            "{\"unit\":3,\"current\":1}]}}",
+        buffer,
+    );
 }
 
 test "checkBattlefieldJson passes an empty battlefield and refuses unknown fields" {

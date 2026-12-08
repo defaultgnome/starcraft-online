@@ -23,7 +23,7 @@ const Circle = geometry.Circle;
 const Point = geometry.Point;
 
 /// The spacing of the ends tried along the line, in 1/100 inch.
-const search_step_hundredths = 25;
+const search_step_hundredths = geometry.limits.grid_step_hundredths;
 const unreached = std.math.maxInt(u32);
 
 pub const Move = struct {
@@ -40,19 +40,14 @@ pub const Move = struct {
 /// Does nothing when the Unit is not on the battlefield, is Engaged (R-123), or has no legal
 /// end along the line.
 pub fn moveDirectly(ctx: *Ctx, move: Move) Exec.Error!void {
-    return moveDirectlyWith(abilities.ability, ctx, move);
-}
-
-/// `moveDirectly` with the abilities' code from `lookup`, so tests can supply their own.
-pub fn moveDirectlyWith(comptime lookup: abilities.Lookup, ctx: *Ctx, move: Move) Exec.Error!void {
     const exec = ctx.exec;
-    const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
+    const reader = exec.reader();
     const unit = exec.view().findUnit(move.unit) orelse return;
     if (!unit.onBattlefield() or reader.engaged(move.unit)) return;
     const distance_max = geometry.limits.distance_query_max;
     const distance: u32 = @intCast(std.math.clamp(move.distance, 0, distance_max));
     if (distance == 0) return;
-    const rules = followers.rulesWith(lookup, &reader, move.unit);
+    const rules = followers.rulesWith(&reader, move.unit);
     // The Unit's own Models are not in its way, so any Leading Model sees the same obstacles.
     const probe = try followers.stageRuled(exec, move.unit, 0, null, rules);
     const leader = try leaderOf(exec, &probe.obstacles, unit, move.target) orelse return;
@@ -68,7 +63,7 @@ pub fn moveDirectlyWith(comptime lookup: abilities.Lookup, ctx: *Ctx, move: Move
         .goal = .{ .directly = .{ .aim = line.aim, .away = move.direction == .away } },
     });
     switch (outcome) {
-        .placed => try followers.moveEndedWith(lookup, exec, move.unit, .move),
+        .placed => try followers.moveEnded(exec, move.unit, .move),
         // Only a Deploy or Close Ranks refuses once its Leading Model has moved.
         .rejected => unreachable,
     }

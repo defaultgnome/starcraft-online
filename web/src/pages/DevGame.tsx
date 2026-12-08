@@ -36,6 +36,7 @@ const base = fixture as GameView;
 const [marines, marauders] = base.units as [Unit, Unit];
 const view: GameView = {
   ...base,
+  mission: "frontlines",
   units: [
     ...base.units,
     { ...marauders, id: 3, owner: 0, deployed: false },
@@ -48,7 +49,7 @@ export default function DevGame() {
   const content = useContentData();
   return (
     <Async query={content}>
-      {(data) => <GameScreen view={view} content={data()} players={players} supply_max={6} />}
+      {(data) => <GameScreen view={view} content={data()} players={players} />}
     </Async>
   );
 }

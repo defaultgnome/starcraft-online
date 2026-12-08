@@ -4,6 +4,6 @@
     "includes": ["src/**/*.ts", "src/**/*.tsx", "vite/**/*.ts", "vite.config.ts", "!src/gen"]
   },
   "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 100 },
-  "linter": { "enabled": false },
+  "linter": { "enabled": true },
   "assist": { "enabled": false }
 }

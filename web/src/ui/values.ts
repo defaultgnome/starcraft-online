@@ -1,5 +1,5 @@
 // Pure helpers behind the kit, kept free of the DOM so they test in node.
-import type { EngagementScale } from "../gen/api";
+import type { CustomLimits, EngagementScale, Limits } from "../gen/api";
 import type { Faction } from "../gen/data";
 
 export type FactionChoice = Faction | "random";
@@ -24,6 +24,30 @@ export const SCALE_NAMES: Record<EngagementScale, string> = {
   skirmish: "Skirmish",
   standard: "Standard",
 };
+
+/** A Custom table or list is not an Engagement Scale; it has Mineral and Vespene Gas limits. */
+export function limitsLabel(limits: Limits): string {
+  if ("scale" in limits) return SCALE_NAMES[limits.scale];
+  const { minerals_max, gas_max } = limits.custom;
+  return `Custom ${minerals_max / 1000}K / ${gas_max}`;
+}
+
+/** The scale of a game: null for a Custom one. */
+export const scaleLabel = (scale: EngagementScale | null): string =>
+  scale === null ? "Custom" : SCALE_NAMES[scale];
+
+/**
+ * What a scale allows, for labels only: the lobby does not load the engine. Anything that
+ * decides asks the engine (`tableLimits`); `engine.wasm.test.ts` checks these against it.
+ */
+export const scale_limits: Record<EngagementScale, CustomLimits> = {
+  skirmish: { minerals_max: 1000, gas_max: 100 },
+  standard: { minerals_max: 2000, gas_max: 200 },
+};
+
+/** The Mineral limit of a table or list, for a label. */
+export const mineralsLabelOf = (limits: Limits): number =>
+  "custom" in limits ? limits.custom.minerals_max : scale_limits[limits.scale].minerals_max;
 
 export const formatMinerals = (minerals: number): string =>
   `${minerals.toLocaleString("en-US")} minerals`;

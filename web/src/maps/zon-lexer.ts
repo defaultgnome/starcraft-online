@@ -124,15 +124,15 @@ class Lexer {
   private lexToken(): void {
     const start = this.position;
     const char = this.text[start];
-    if (char === "/") return this.lexComment(start);
-    if (char === '"') return this.lexString(start);
-    if (char === "-" || isDigit(char)) return this.lexInt(start);
-    if (char === "}" || char === "=" || char === ",") return this.lexPunctuation(start, char);
-    if (char === ".") return this.lexDot(start);
-    if (isIdentStart(char)) return this.lexWord(start);
-    if (char === "{") this.fail('expected "." before "{"', start);
-    if (char === "\\") this.fail("multiline strings are not supported", start);
-    return this.fail(`unexpected character ${JSON.stringify(char)}`, start);
+    if (char === "/") this.lexComment(start);
+    else if (char === '"') this.lexString(start);
+    else if (char === "-" || isDigit(char)) this.lexInt(start);
+    else if (char === "}" || char === "=" || char === ",") this.lexPunctuation(start, char);
+    else if (char === ".") this.lexDot(start);
+    else if (isIdentStart(char)) this.lexWord(start);
+    else if (char === "{") this.fail('expected "." before "{"', start);
+    else if (char === "\\") this.fail("multiline strings are not supported", start);
+    else this.fail(`unexpected character ${JSON.stringify(char)}`, start);
   }
 
   private lexPunctuation(start: number, char: string): void {

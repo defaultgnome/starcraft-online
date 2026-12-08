@@ -1,6 +1,6 @@
+import { IconButton } from "../../ui/IconButton";
 import { createSignal, Show } from "solid-js";
-import { useUpdateMe } from "../../data/mutations";
-import { settings } from "../../data/settings";
+import { useRename } from "../../data/settings";
 import type { Me } from "../../gen/api";
 import { Avatar } from "../../ui/Avatar";
 import { Button } from "../../ui/Button";
@@ -9,7 +9,7 @@ import { TextField } from "../../ui/TextField";
 /** Avatar and name; the pencil swaps the name for a field. */
 export function Identity(props: { me: Me }) {
   const [draft, setDraft] = createSignal<string | null>(null);
-  const update = useUpdateMe();
+  const rename = useRename();
 
   function save(event: SubmitEvent): void {
     event.preventDefault();
@@ -18,9 +18,8 @@ export function Identity(props: { me: Me }) {
       setDraft(null);
       return;
     }
-    const body = { username, icon_id: props.me.icon_id, settings: settings() };
     // A failure toasts by itself and leaves the field open.
-    update.mutate(body).then(
+    rename.save(username).then(
       () => setDraft(null),
       () => {},
     );
@@ -36,24 +35,12 @@ export function Identity(props: { me: Me }) {
             <span class="h1 min-w-0 text-center !text-[22px] break-words md:!text-[26px]">
               {props.me.username}
             </span>
-            <button
-              type="button"
-              class="fr ib flex-none max-md:!size-11"
-              aria-label="Edit name"
+            <IconButton
+              icon="pencil"
+              label="Edit name"
+              class="flex-none"
               onClick={() => setDraft(props.me.username)}
-            >
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                aria-hidden="true"
-              >
-                <path d="M4 20l1-5L16 4l4 4L9 19z" />
-              </svg>
-            </button>
+            />
           </div>
         }
       >
@@ -67,7 +54,7 @@ export function Identity(props: { me: Me }) {
               onInput={setDraft}
             />
           </div>
-          <Button size="small" type="submit" disabled={update.isPending}>
+          <Button size="small" type="submit" disabled={rename.pending()}>
             Save
           </Button>
           <Button size="small" onClick={() => setDraft(null)}>

@@ -1,6 +1,6 @@
-import { createSignal, For } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 import { Async } from "../data/Async";
-import { useDeleteList } from "../data/mutations";
+import { reported, useDeleteList } from "../data/mutations";
 import { useLists } from "../data/queries";
 import type { ArmyList } from "../gen/api";
 import { paths } from "../router";
@@ -11,10 +11,7 @@ import { FactionMark } from "../ui/FactionMark";
 import { Panel } from "../ui/Panel";
 import { EmptyState } from "../ui/states";
 import { toast } from "../ui/toast";
-import { FACTION_NAMES, SCALE_NAMES, formatMinerals } from "../ui/values";
-
-// The query client already toasts a failed write.
-const reported = () => {};
+import { FACTION_NAMES, formatMinerals, limitsLabel } from "../ui/values";
 
 export default function Lists() {
   useTitle("Lists");
@@ -91,14 +88,19 @@ function Row(props: { list: ArmyList; onDelete: (list: ArmyList) => void }) {
           {props.list.name}
         </a>
         <span class="tl text-[13px]">
-          {FACTION_NAMES[props.list.faction]} · {SCALE_NAMES[props.list.scale]}
+          {FACTION_NAMES[props.list.faction]} · {limitsLabel(props.list.limits)}
         </span>
       </div>
       <div class="flex gap-4 text-sm max-md:basis-full md:w-60">
-        <span class="num md:w-32">{formatMinerals(props.list.minerals)}</span>
-        <span class="t1">
-          {count()} {count() === 1 ? "Unit" : "Units"}
-        </span>
+        <Show
+          when={props.list.playable}
+          fallback={<span class="td">Unplayable: its content changed. Rebuild it.</span>}
+        >
+          <span class="num md:w-32">{formatMinerals(props.list.minerals)}</span>
+          <span class="t1">
+            {count()} {count() === 1 ? "Unit" : "Units"}
+          </span>
+        </Show>
       </div>
       <div class="flex gap-2.5 max-md:basis-full">
         <Button size="small" class="max-md:flex-1" href={paths.lists(String(props.list.id))()}>

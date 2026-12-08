@@ -4,7 +4,7 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const data = @import("data");
 const abilities = @import("../abilities.zig");
-const activation = @import("../flow/activation.zig");
+const activation_resolution = @import("../flow/activation_resolution.zig");
 const arrival = @import("arrival.zig");
 const command = @import("../command.zig");
 const geometry = @import("../geometry.zig");
@@ -15,6 +15,7 @@ const costs = @import("costs.zig");
 const ctx_file = @import("ctx.zig");
 const notify = @import("notify.zig");
 const payment = @import("payment.zig");
+const stack = @import("../decision_stack.zig");
 const redaction = @import("../view_redaction.zig");
 const scene = @import("../query/scene.zig");
 const statuses = @import("../statuses.zig");
@@ -34,25 +35,20 @@ const Lookup = abilities.Lookup;
 
 /// The player is the one the top Decision names. Everything is checked before the first event
 /// (R-054), except a Move the ability makes: its refusal comes after, and `step` drops the lot.
-pub fn handleUse(exec: *Exec, used: Command.UseAbility) Exec.Error!?Rejection {
-    return useWith(abilities.ability, exec, used);
-}
-
-/// `handleUse` with the abilities' code from `lookup`, so tests can supply their own.
-pub fn useWith(
-    comptime lookup: Lookup,
+pub fn handleUse(
     exec: *Exec,
     used: Command.UseAbility,
 ) Exec.Error!?Rejection {
     const view = exec.view();
     const top = view.decisionTop() orelse return .no_decision_pending;
     const player = top.player();
-    const printed = switch (availability.of(view, player, used.unit, used.owner, used.ability)) {
+    const reader = exec.reader();
+    const printed = switch (availability.of(&reader, player, used.unit, used.owner, used.ability)) {
         .refused => |refused| return refused,
         .printed => |printed| printed,
     };
     if (turnRefusal(exec.state, used.unit)) |refused| return refused;
-    const written = lookup(used.ability);
+    const written = exec.state.lookup(used.ability);
     if (!written.implemented) return .ability_not_implemented;
     // Logged now, a path nothing reads could replay differently later.
     if (used.path != null and !written.takes_path) return .end_illegal;
@@ -64,9 +60,7 @@ pub fn useWith(
         .unit => null,
     };
     var use = try useOf(exec.arena, player, used);
-    const reader: Reader = .{ .view = view, .arena = exec.arena };
     const priced = costs.price(
-        lookup,
         &reader,
         use,
         used.unit,
@@ -92,25 +86,23 @@ pub fn useWith(
             if (target == .unit) try arrival.revealInReserves(exec, target.unit);
         }
     }
-    try useCards(lookup, exec, use, discounts);
-    return payAndResolve(lookup, exec, use, use.acting_unit, used.payment, discounts);
+    try useCards(exec, use, discounts);
+    return payAndResolve(exec, use, use.acting_unit, used.payment, discounts);
 }
 
 /// R-104: each card discount is the player's Reaction, and the card stays Ready.
 fn useCards(
-    comptime lookup: Lookup,
     exec: *Exec,
     use: abilities.Use,
     discounts: []const command.Discount,
 ) Exec.Error!void {
     for (discounts) |discount| {
         if (discount != .card) continue;
-        const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
+        const reader = exec.reader();
         try exec.emit(.{ .ability_used = .{
             .owner = .{ .card = discount.card },
             .player = use.player,
             .ability = costs.discountAbility(
-                lookup,
                 &reader,
                 use,
                 use.acting_unit.?,
@@ -149,7 +141,6 @@ pub fn useOf(
 /// `ability_resolved`. `unit` is the one the use counts against. Returns why a Move the ability
 /// made was refused, for the command.
 pub fn payAndResolve(
-    comptime lookup: Lookup,
     exec: *Exec,
     use: abilities.Use,
     unit: ?ids.UnitId,
@@ -168,18 +159,17 @@ pub fn payAndResolve(
         .unit = unit,
         .targets = use.targets,
     } });
-    if (unit) |counted| try costs.spend(lookup, exec, use, counted);
+    if (unit) |counted| try costs.spend(exec, use, counted);
     // R-109: the start of an ability. Before the Ctx, so that a window it opens is not taken
     // for a Decision the ability asked.
-    try statuses.revealDetected(&lookup, exec);
+    try statuses.revealDetected(exec);
     var ctx: ctx_file.Ctx = .{
         .exec = exec,
-        .reader = .{ .view = exec.view(), .arena = exec.arena },
+        .reader = exec.reader(),
         .player = use.player,
         .ability = use.ability,
         .use = use,
-        .resolving_floor = exec.state.resolving.len,
-        .lookup = &lookup,
+        .resolving_floor = @intCast(exec.state.resolving.len),
         .resolved = .{
             .player = use.player,
             .unit = unit,
@@ -187,12 +177,10 @@ pub fn payAndResolve(
             .from_card = use.owner == .card,
         },
     };
-    const written = lookup(use.ability);
+    const written = exec.state.lookup(use.ability);
     const resolving_from = exec.events.items.len;
-    try written.resolve.?(&ctx, use);
-    // No compile-time check sees `choose`: an ability that asked must be able to hear back.
-    if (asked(&ctx)) std.debug.assert(written.resume_ != null or written.resume_input != null);
-    if (ctx.rejected == null) try consume(exec, discounts, resolving_from);
+    if (try run(&ctx, written.resolve.?(&ctx, use))) |why| return why;
+    try consume(exec, discounts, resolving_from);
     return finish(&ctx);
 }
 
@@ -221,13 +209,12 @@ fn indexNow(events: []const Event, named: Event.ModelRef) ?ids.ModelIndex {
 
 /// The Ctx an ability's answer resumes it with.
 pub fn resumed(
-    lookup: *const Lookup,
     exec: *Exec,
     waiting: ctx_file.AbilityResolution,
 ) ctx_file.Ctx {
     return .{
         .exec = exec,
-        .reader = .{ .view = exec.view(), .arena = exec.arena },
+        .reader = exec.reader(),
         .player = waiting.player,
         .ability = waiting.ability,
         .use = .{
@@ -242,18 +229,26 @@ pub fn resumed(
             .paid = waiting.paid,
         },
         .resolving_floor = waiting.resolving_floor,
-        .lookup = lookup,
         .resolved = waiting.resolved,
     };
 }
 
+/// The command's answer to what ability code did: why it was refused, or null. A refused
+/// command is dropped whole, so stopping at the first refusal is unobservable.
+pub fn run(ctx: *const ctx_file.Ctx, result: ctx_file.Ctx.Error!void) Exec.Error!?Rejection {
+    result catch |err| switch (err) {
+        error.Refused => return ctx.rejected.?,
+        else => |rest| return rest,
+    };
+    return null;
+}
+
 /// A run of an ability is over: unless it asked again, so is the use, and `ability_resolved`
-/// fires. Returns why a Move it made was refused; a refused command drops the Trigger too.
+/// fires.
 pub fn finish(ctx: *const ctx_file.Ctx) Exec.Error!?Rejection {
-    if (ctx.rejected) |why| return why;
     const resolved = ctx.resolved orelse return null;
     if (asked(ctx)) return null;
-    try notify.notifyFrom(ctx.lookup, ctx.exec, .{ .ability_resolved = resolved }, .{});
+    try notify.notifyFrom(ctx.exec, .{ .ability_resolved = resolved }, .{});
     return null;
 }
 
@@ -273,12 +268,7 @@ fn asked(ctx: *const ctx_file.Ctx) bool {
 }
 
 /// `step` sends it a Choice an ability asked for.
-pub fn handleChoose(exec: *Exec, player: ids.PlayerId, option: u8) Exec.Error!?Rejection {
-    return chooseWith(abilities.ability, exec, player, option);
-}
-
-pub fn chooseWith(
-    comptime lookup: Lookup,
+pub fn handleChoose(
     exec: *Exec,
     player: ids.PlayerId,
     option: u8,
@@ -286,21 +276,14 @@ pub fn chooseWith(
     const top = exec.view().decisionTop() orelse return .no_decision_pending;
     if (top != .choice or top.choice.player != player) return .wrong_decision;
     if (option >= top.choice.option_count) return .wrong_decision;
-    const resolving = exec.state.resolving;
-    if (resolving.len == 0 or resolving[resolving.len - 1].kind != .ability) return .wrong_decision;
-    try exec.popDecision();
-    const waiting = exec.popResolution().kind.ability;
-    var ctx = resumed(&lookup, exec, waiting);
-    try lookup(waiting.ability).resume_.?(&ctx, waiting, option);
+    // Every generic Choice is paired with its ability's Resolution; refuse if one is not.
+    if (!stack.pairedWith(exec, .ability)) return .wrong_decision;
+    if (stack.peek(exec, .ability).then != .choice) return .wrong_decision;
+    const waiting = try stack.answer(exec, .ability);
+    var ctx = resumed(exec, waiting);
+    const answered = waiting.then.choice(&ctx, waiting, option);
+    if (try run(&ctx, answered)) |why| return why;
     return finish(&ctx);
-}
-
-/// An ability's Resolution leaves with the answer to its Choice, in `handleChoose`, so `step`
-/// never finds one to resume.
-pub fn @"resume"(exec: *Exec, resolution: *ctx_file.AbilityResolution) Exec.Error!void {
-    _ = exec;
-    _ = resolution;
-    unreachable;
 }
 
 /// Rules 10.2: before or after the Unit's action, or as it activates.
@@ -310,7 +293,7 @@ fn turnRefusal(state: *const State, unit: ids.UnitId) ?Rejection {
         .unit_turn => |turn| {
             if (turn.unit != unit or turn.stage == .in_action) return .not_eligible_now;
             // R-116 (FAQ): a Unit taking a Borrowed Action is not the activated Unit.
-            if (activation.borrowing(state) == unit) return .not_eligible_now;
+            if (activation_resolution.borrowing(state) == unit) return .not_eligible_now;
         },
         .activation => {
             if (view.findUnit(unit).?.activated_in == view.phase) return .already_activated;

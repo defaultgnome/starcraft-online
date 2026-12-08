@@ -3,7 +3,8 @@
 const std = @import("std");
 const engine = @import("engine");
 const data = @import("data");
-const GameScenario = @import("../game_scenario.zig").GameScenario;
+const GameScenario = engine.GameScenario;
+const at = GameScenario.at;
 const Point = engine.geometry.Point;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
@@ -14,22 +15,6 @@ const admiral_distance_hundredths = 800;
 /// The Siege Tank's weapon slot.
 const shock_cannon = 1;
 
-fn at(x: i32, y: i32) Point {
-    return .{ .x = x, .y = y };
-}
-
-fn put(
-    s: *GameScenario,
-    owner: engine.PlayerId,
-    profile: data.UnitProfileId,
-    upgrades: []const data.UpgradeId,
-    position: Point,
-) !engine.UnitId {
-    const id = try s.unit(owner, profile, 1, upgrades);
-    try s.place(id, &.{position});
-    return id;
-}
-
 fn accept(s: *GameScenario, player: engine.PlayerId, sent: engine.Command) !void {
     const result = try s.command(player, sent);
     if (result == .rejected) {
@@ -38,11 +23,11 @@ fn accept(s: *GameScenario, player: engine.PlayerId, sent: engine.Command) !void
     }
 }
 
-// Admiral of the Infested. Stukov has no data (D1), so its code is a test's own, standing in
+// Admiral of the Infested. Stukov has no data (see #22), so its code is a test's own, standing in
 // for the id of a Siege Tank upgrade. The `infested` Combat Tag does not exist either: the
 // friendly pick is only required not to be Unique.
 
-fn admiralCheck(reader: *const engine.Reader, use: engine.abilities.Use) ?engine.Rejection {
+fn admiralCheck(reader: *const engine.rules.Reader, use: engine.abilities.Use) ?engine.Rejection {
     const stukov = use.acting_unit.?;
     if (use.targets.len == 0 or use.targets.len > 2) return .target_illegal;
     for (use.targets) |target| {
@@ -61,7 +46,7 @@ fn admiralCheck(reader: *const engine.Reader, use: engine.abilities.Use) ?engine
     return null;
 }
 
-fn admiralResolve(ctx: *engine.Ctx, use: engine.abilities.Use) engine.Exec.Error!void {
+fn admiralResolve(ctx: *engine.Ctx, use: engine.abilities.Use) engine.Ctx.Error!void {
     try ctx.markActivated(use.targets[0].unit);
     try ctx.removeStatus(use.targets[0].unit, .infestation);
     if (use.targets.len == 2) try ctx.clearActivation(use.targets[1].unit);
@@ -85,15 +70,18 @@ const Admiral = struct {
     fn init(map: engine.Battlefield) !Admiral {
         var s = GameScenario.init(map);
         errdefer s.deinit();
-        const stukov = try put(&s, 0, .siege_tank, &.{.coordinated_strike}, at(1000, 1000));
-        const friend = try put(&s, 0, .marine, &.{}, at(1000, 1300));
-        const unique = try put(&s, 0, .jim_raynor, &.{}, at(1300, 1300));
+        const stukov = try s.put(0, .siege_tank, .{
+            .at = &.{at(1000, 1000)},
+            .upgrades = &.{.coordinated_strike},
+        });
+        const friend = try s.put(0, .marine, .{ .at = &.{at(1000, 1300)}, .upgrades = &.{} });
+        const unique = try s.put(0, .jim_raynor, .{ .at = &.{at(1300, 1300)}, .upgrades = &.{} });
         // 7" from Stukov's side, more than 8" from the enemy.
-        const far = try put(&s, 0, .marine, &.{}, at(300, 1000));
-        const infested = try put(&s, 1, .marauder, &.{}, at(1600, 1000));
-        const bystander = try put(&s, 1, .marauder, &.{}, at(3500, 2500));
+        const far = try s.put(0, .marine, .{ .at = &.{at(300, 1000)}, .upgrades = &.{} });
+        const infested = try s.put(1, .marauder, .{ .at = &.{at(1600, 1000)}, .upgrades = &.{} });
+        const bystander = try s.put(1, .marauder, .{ .at = &.{at(3500, 2500)}, .upgrades = &.{} });
         // Not yet Activated, so that its player still has a turn after the ability.
-        _ = try put(&s, 1, .marauder, &.{}, at(3500, 500));
+        _ = try s.put(1, .marauder, .{ .at = &.{at(3500, 500)}, .upgrades = &.{} });
         try s.decide(.{ .activation = .{ .player = 0 } });
         try accept(&s, 0, .{ .hold = .{ .unit = friend } });
         try accept(&s, 1, .{ .hold = .{ .unit = bystander } });
@@ -121,9 +109,8 @@ const Admiral = struct {
     }
 
     fn use(admiral: *Admiral, targets: []const engine.Target) !?engine.Rejection {
-        const arena = admiral.s.arena.allocator();
-        var exec: engine.Exec = .{ .arena = arena, .state = &admiral.s.state };
-        return engine.use.useWith(withAdmiral, &exec, .{
+        admiral.s.useAbilities(&withAdmiral);
+        return admiral.s.useNow(.{
             .unit = admiral.stukov,
             .owner = .{ .unit = admiral.stukov },
             .ability = .coordinated_strike,
@@ -150,7 +137,7 @@ test "R-054 Admiral of the Infested checks every pick before anything changes" {
         if (index == cases.len - 1) try admiral.infest(admiral.bystander);
         try expectEqual(case.why, try admiral.use(case.targets));
     }
-    const enemy = admiral.s.state.public.findUnit(admiral.infested).?;
+    const enemy = admiral.s.unitOf(admiral.infested);
     try expect(enemy.statuses.infestation);
     try expectEqual(null, enemy.activated_in);
 }
@@ -185,14 +172,14 @@ test "R-055 Admiral of the Infested spends an enemy's Activation and gives a fri
     defer admiral.s.deinit();
     const targets = [_]engine.Target{ .{ .unit = admiral.infested }, .{ .unit = admiral.friend } };
     try expectEqual(null, try admiral.use(&targets));
-    try expect(!admiral.s.state.public.findUnit(admiral.infested).?.statuses.infestation);
+    try expect(!admiral.s.unitOf(admiral.infested).statuses.infestation);
     try accept(&admiral.s, 0, .{ .hold = .{ .unit = admiral.stukov } });
 
     const spent = try admiral.s.command(1, .{ .hold = .{ .unit = admiral.infested } });
     try expectEqual(.already_activated, spent.rejected);
     try accept(&admiral.s, 1, .pass);
     try accept(&admiral.s, 0, .{ .hold = .{ .unit = admiral.friend } });
-    try expectEqual(.movement, admiral.s.state.public.findUnit(admiral.friend).?.activated_in.?);
+    try expectEqual(.movement, admiral.s.unitOf(admiral.friend).activated_in.?);
 }
 
 // Coordinated Strike.
@@ -209,10 +196,13 @@ const Strike = struct {
         var s = GameScenario.init(open_ground);
         errdefer s.deinit();
         const upgrades: []const data.UpgradeId = &.{.coordinated_strike};
-        const tank = try put(&s, 0, .siege_tank, upgrades, at(300, 1000));
-        const second = try put(&s, 0, .siege_tank, upgrades, at(300, 2000));
-        const spotters = try put(&s, 0, .marine, &.{}, at(2600, 1000));
-        const target = try put(&s, 1, .marauder, &.{}, at(3300, 1000));
+        const tank = try s.put(0, .siege_tank, .{ .at = &.{at(300, 1000)}, .upgrades = upgrades });
+        const second = try s.put(0, .siege_tank, .{
+            .at = &.{at(300, 2000)},
+            .upgrades = upgrades,
+        });
+        const spotters = try s.put(0, .marine, .{ .at = &.{at(2600, 1000)}, .upgrades = &.{} });
+        const target = try s.put(1, .marauder, .{ .at = &.{at(3300, 1000)}, .upgrades = &.{} });
         for ([_]engine.UnitId{ tank, second }) |unit| {
             const sieged: engine.Event = .{
                 .status_changed = .{ .unit = unit, .status = .siege_mode, .on = true },
@@ -237,13 +227,13 @@ const Strike = struct {
     fn toAssault(strike: *Strike) !void {
         try accept(&strike.s, 0, .pass);
         for (0..4) |_| {
-            const top = strike.s.state.public.decisionTop().?;
+            const top = strike.s.view().decisionTop().?;
             if (top == .activation and top.activation.player == 0) break;
             if (top == .activation) {
                 try accept(&strike.s, 1, .pass);
             } else try accept(&strike.s, top.player(), .timeout);
         }
-        try expectEqual(.assault, strike.s.state.public.phase);
+        try expectEqual(.assault, strike.s.view().phase);
     }
 
     fn fire(strike: *Strike, tank: engine.UnitId) !engine.StepResult {
@@ -264,10 +254,8 @@ test "Coordinated Strike: the mark lasts into the Assault Phase and aims the Sho
     try accept(&strike.s, 1, .pass);
     try strike.toAssault();
 
-    const reader = strike.s.reader();
     const spotter: engine.Event.ModelRef = .{ .unit = strike.spotters, .model = 0 };
-    const aimed = try engine.targeting.checkTarget(
-        &reader,
+    const aimed = try strike.s.checkTarget(
         strike.tank,
         shock_cannon,
         strike.target,
@@ -312,10 +300,10 @@ const Worked = struct {
         const marauders = try s.unit(1, .marauder, 1, &.{});
         try s.place(roaches, &.{ start, at(start.x - 140, start.y) });
         // Both Base radii and 8" between the Bases, of which 1" is Engagement Range.
-        const radius = s.state.public.findUnit(roaches).?.models[0].base.circle.radius +
-            s.state.public.findUnit(marauders).?.models[0].base.circle.radius;
+        const radius = s.unitOf(roaches).models[0].base.circle.radius +
+            s.unitOf(marauders).models[0].base.circle.radius;
         try s.place(marauders, &.{at(start.x + radius + 800, start.y)});
-        s.state.public.players[1].cards = &.{.{ .card = .{ .faction = .terran_armed_forces } }};
+        try s.deal(1, &.{.{ .card = .{ .faction = .terran_armed_forces } }});
         try s.decide(.{ .activation = .{ .player = 0 } });
         return .{ .s = s, .roaches = roaches, .marauders = marauders };
     }
@@ -335,7 +323,7 @@ const Worked = struct {
     }
 
     fn leader(worked: *const Worked) Point {
-        return worked.s.state.public.findUnit(worked.roaches).?.models[0].position;
+        return worked.s.unitOf(worked.roaches).models[0].position;
     }
 };
 
@@ -344,24 +332,24 @@ test "R-049 W1 slowed by Concussive Shells, a 6 makes the 7 inch Charge and a fi
     defer worked.s.deinit();
     try worked.chargeIntoShells(6);
     // Speed 4, less 2, and the 6.
-    try expectEqual(800, worked.s.state.public.decisionTop().?.charge_move.distance);
+    try expectEqual(800, worked.s.view().decisionTop().?.charge_move.distance);
     const to = at(Worked.start.x + 700, Worked.start.y);
     try accept(&worked.s, 0, .{ .charge_move = .{ .to = to } });
     try expect(worked.s.reader().engaged(worked.roaches));
-    try expectEqual(0, worked.s.state.resolving.len);
+    try expectEqual(0, worked.s.resolvingCount());
 
     // Timeouts and Passes carry the game through the Combat Phase into the next Round.
     var fought = false;
     var slowed_in_combat = false;
     for (0..64) |_| {
-        if (worked.s.state.public.round == 2 or worked.s.state.public.stage == .ended) break;
-        if (worked.s.state.public.phase == .combat and !slowed_in_combat) {
+        if (worked.s.view().round == 2 or worked.s.view().stage == .ended) break;
+        if (worked.s.view().phase == .combat and !slowed_in_combat) {
             const reader = worked.s.reader();
             try expect(reader.findEffect(worked.roaches, .concussive_shells) != null);
             slowed_in_combat = true;
         }
-        const top = worked.s.state.public.decisionTop().?;
-        const idle = top == .activation and worked.s.state.public.phase != .combat;
+        const top = worked.s.view().decisionTop().?;
+        const idle = top == .activation and worked.s.view().phase != .combat;
         const result = try worked.s.command(top.player(), if (idle) .pass else .timeout);
         for (result.accepted) |event| {
             if (event == .attack_declared) fought = true;
@@ -369,9 +357,9 @@ test "R-049 W1 slowed by Concussive Shells, a 6 makes the 7 inch Charge and a fi
     }
     try expect(slowed_in_combat);
     try expect(fought);
-    try expectEqual(2, worked.s.state.public.round);
+    try expectEqual(2, worked.s.view().round);
     // The debuff ended with the Round.
-    try expectEqual(0, worked.s.state.public.findUnit(worked.roaches).?.effects.len);
+    try expectEqual(0, worked.s.unitOf(worked.roaches).effects.len);
 }
 
 test "W1 slowed by Concussive Shells, a 4 fails the Charge and the Roaches stay" {
@@ -379,7 +367,7 @@ test "W1 slowed by Concussive Shells, a 4 fails the Charge and the Roaches stay"
     defer worked.s.deinit();
     try worked.chargeIntoShells(4);
     try expectEqual(Worked.start, worked.leader());
-    try expectEqual(.assault, worked.s.state.public.findUnit(worked.roaches).?.activated_in.?);
-    try expectEqual(1, worked.s.state.public.decisionTop().?.activation.player);
-    try expectEqual(0, worked.s.state.resolving.len);
+    try expectEqual(.assault, worked.s.unitOf(worked.roaches).activated_in.?);
+    try expectEqual(1, worked.s.view().decisionTop().?.activation.player);
+    try expectEqual(0, worked.s.resolvingCount());
 }

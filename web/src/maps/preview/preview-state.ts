@@ -2,8 +2,8 @@
 // sight with its two draggable viewpoints, and the gap clearance layer. Results reach the
 // canvas as overlays through the page's hooks.
 import { createEffect, createMemo, createSignal, onSettled } from "solid-js";
-import { loadEngine, type Engine } from "../../engine/engine";
-import { engine_wasm_url } from "../../engine/engine-url";
+import type { Engine } from "../../engine/engine";
+import { loadEngine } from "../../engine/load";
 import type { ClearanceObstacles, LineOfSight, WasmResult } from "../../gen/engine";
 import type { EditorPage } from "../page/page-state";
 import { createGrabber } from "./grabber";
@@ -47,7 +47,7 @@ export function createPreview(page: EditorPage) {
 
   const loadRules = () => {
     setEngineError(null);
-    loadEngine(engine_wasm_url).then(setEngine, (error: unknown) => {
+    loadEngine().then(setEngine, (error: unknown) => {
       setEngineError(error instanceof Error ? error.message : load_failure);
     });
   };

@@ -10,8 +10,10 @@ const owners = @import("../abilities/owner.zig");
 const notify = @import("../abilities/notify.zig");
 const expiry = @import("../abilities/expiry.zig");
 const reactions = @import("../reactions.zig");
+const stack = @import("../decision_stack.zig");
 const statuses = @import("../statuses.zig");
-const activation = @import("activation.zig");
+const activation_order = @import("activation_order.zig");
+const eligibility = @import("../query/eligibility.zig");
 const scoring = @import("scoring.zig");
 const AbilityOwner = @import("../command.zig").AbilityOwner;
 const Ctx = @import("../abilities/ctx.zig").Ctx;
@@ -20,6 +22,7 @@ const Event = @import("../event.zig").Event;
 const Exec = @import("../exec.zig").Exec;
 const Phase = @import("../phase.zig").Phase;
 const Reader = @import("../abilities/reader.zig").Reader;
+const Resolution = @import("../resolution.zig").Resolution;
 const Rejection = @import("../rejection.zig").Rejection;
 const Trigger = @import("../trigger.zig").Trigger;
 const TriggerKind = @import("../trigger.zig").TriggerKind;
@@ -33,9 +36,9 @@ pub fn advance(exec: *Exec) Exec.Error!bool {
     if (top != .activation) return false;
     const player = top.player();
     if (!view.players[player].passed) {
-        if (activation.eligibleUnit(view, player) != null) return false;
+        if (eligibility.eligibleUnit(view, player) != null) return false;
         // 8.2.1: a player with no eligible Unit must Pass.
-        try activation.pass(exec, player);
+        try activation_order.pass(exec, player);
         return true;
     }
     // Once the phase_ending Triggers are answered, cleanup drops Effects without events, so the
@@ -45,12 +48,12 @@ pub fn advance(exec: *Exec) Exec.Error!bool {
     if (ending and try expiry.endGrantsBeforeCleanup(exec, Effect.kept_by_phase_cleanup)) {
         return true;
     }
-    try exec.popDecision();
+    try stack.dismiss(exec);
     if (!exec.view().players[1 - player].passed) {
-        try exec.pushDecision(.{ .activation = .{ .player = 1 - player } });
+        try stack.ask(exec, .{ .activation = .{ .player = 1 - player } }, .nothing);
         return true;
     }
-    try activation.clearOrder(exec);
+    try activation_order.clearOrder(exec);
     try exec.emit(.phase_cleaned_up);
     try startPhase(exec, switch (exec.view().phase) {
         .movement => .assault,
@@ -101,13 +104,13 @@ pub fn handleChoose(exec: *Exec, player: ids.PlayerId, option: u8) Exec.Error!?R
     const choice = exec.view().decisionTop().?.choice;
     assert(choice.player == player);
     if (option >= choice.option_count) return .wrong_decision;
-    try exec.popDecision();
     if (choice.kind == .effect_order) {
-        const waiting = exec.popResolution().kind.round_start;
+        const waiting = try stack.answer(exec, .round_start);
         try resolveOne(exec, waiting.effects, option, .start);
         return null;
     }
-    try exec.pushDecision(.{ .activation = .{ .player = @intCast(option) } });
+    try stack.dismiss(exec);
+    try stack.ask(exec, .{ .activation = .{ .player = @intCast(option) } }, .nothing);
     return null;
 }
 
@@ -116,15 +119,15 @@ pub fn handleChoose(exec: *Exec, player: ids.PlayerId, option: u8) Exec.Error!?R
 fn askFirstActivation(exec: *Exec) Exec.Error!void {
     const view = exec.view();
     const holder = view.first_player;
-    const anyone = activation.eligibleUnit(view, 0) != null or
-        activation.eligibleUnit(view, 1) != null;
-    if (!anyone) return exec.pushDecision(.{ .activation = .{ .player = holder } });
-    try exec.pushDecision(.{ .choice = .{
+    const anyone = eligibility.eligibleUnit(view, 0) != null or
+        eligibility.eligibleUnit(view, 1) != null;
+    if (!anyone) return stack.ask(exec, .{ .activation = .{ .player = holder } }, .nothing);
+    try stack.ask(exec, .{ .choice = .{
         .player = holder,
         .option_count = ids.player_count,
         .option_default = holder,
         .kind = .first_activation,
-    } });
+    } }, .nothing);
 }
 
 /// What acts on `kind`, the start or the end of a Round, in R-061's default order: the First
@@ -153,13 +156,12 @@ pub fn resolveEffects(
     var count: u8 = 1;
     while (count < effects.len and effects[count].player == effects[0].player) count += 1;
     if (count == 1) return resolveOne(exec, effects, 0, moment);
-    try wait(exec, effects, moment);
-    try exec.pushDecision(.{ .choice = .{
+    try stack.ask(exec, .{ .choice = .{
         .player = effects[0].player,
         .option_count = count,
         .option_default = 0,
         .kind = .effect_order,
-    } });
+    } }, .{ .answer = waitingFor(effects, moment) });
 }
 
 /// The rest waits beneath whatever this effect asks.
@@ -173,7 +175,7 @@ pub fn resolveOne(
         effects[0..index],
         effects[index + 1 ..],
     });
-    try wait(exec, rest, moment);
+    try stack.wait(exec, waitingFor(rest, moment));
     const round: Event.RoundStarted = .{ .round = exec.view().round };
     try resolveEffect(exec, effects[index], switch (moment) {
         .start => .{ .round_started = round },
@@ -181,11 +183,11 @@ pub fn resolveOne(
     });
 }
 
-fn wait(exec: *Exec, effects: []const RoundEffect, moment: RoundMoment) Exec.Error!void {
-    try exec.pushResolution(switch (moment) {
+fn waitingFor(effects: []const RoundEffect, moment: RoundMoment) Resolution.Kind {
+    return switch (moment) {
         .start => .{ .round_start = .{ .effects = effects } },
         .end => .{ .scoring = .{ .next = .effects, .effects = effects } },
-    });
+    };
 }
 
 fn openRound(exec: *Exec) Exec.Error!void {
@@ -193,7 +195,7 @@ fn openRound(exec: *Exec) Exec.Error!void {
     // After the activation is asked, so that a window is answered before anyone activates.
     try reactions.offer(exec, .{ .round_started = .{ .round = exec.view().round } });
     // R-109: BURROWED Units have gained HIDDEN. A loss's window is answered first of all.
-    try statuses.revealDetected(notify.engineLookup(), exec);
+    try statuses.revealDetected(exec);
 }
 
 fn addCardEffects(
@@ -258,7 +260,7 @@ fn addEffect(
     if (std.mem.findScalar(TriggerKind, written.triggers, kind) == null) return;
     // One with nothing to do must not make the player order it (R-061).
     if (written.eligible) |eligible| {
-        const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
+        const reader = exec.reader();
         if (!eligible(&reader, .{
             .player = effect.player,
             .owner = effect.owner,
@@ -277,18 +279,12 @@ fn roundTrigger(exec: *const Exec, kind: TriggerKind) Trigger {
     return .{ .round_ending = round };
 }
 
-fn resolveEffect(exec: *Exec, effect: RoundEffect, trigger: Trigger) Exec.Error!void {
-    return resolveEffectWith(&abilities.ability, exec, effect, trigger);
-}
-
-/// The `on` gets a Use, so that it may ask (Deep Tunnel, Ventral Sacs at End of Round).
-fn resolveEffectWith(
-    lookup: *const abilities.Lookup,
+fn resolveEffect(
     exec: *Exec,
     effect: RoundEffect,
     trigger: Trigger,
 ) Exec.Error!void {
-    try notify.runOn(lookup, exec, .{
+    try notify.runOn(exec, .{
         .player = effect.player,
         .owner = effect.owner,
         .ability = effect.ability,
@@ -304,8 +300,8 @@ test "R-061 a player orders their own Start of Round effects, the First Player's
         .units = &.{},
     };
     var state = try @import("../game.zig").handBuiltGame(arena.allocator(), setup, .current, 42);
-    var exec: Exec = .{ .arena = arena.allocator(), .state = &state };
-    try exec.popDecision();
+    var exec = Exec.init(arena.allocator(), &state);
+    try stack.dismiss(&exec);
     const one: RoundEffect = .{ .player = 1, .owner = .{ .card = 0 }, .ability = .stimpack };
     var two = one;
     two.ability = .medpack;
@@ -336,8 +332,8 @@ test "a new Round makes Units Stationary and asks the First Player who starts" {
         },
     };
     var state = try @import("../game.zig").handBuiltGame(arena.allocator(), setup, .current, 42);
-    var exec: Exec = .{ .arena = arena.allocator(), .state = &state };
-    try exec.popDecision();
+    var exec = Exec.init(arena.allocator(), &state);
+    try stack.dismiss(&exec);
     try startPhase(&exec, .scoring);
     try startRound(&exec);
     try std.testing.expectEqual(2, state.public.round);
@@ -347,7 +343,7 @@ test "a new Round makes Units Stationary and asks the First Player who starts" {
 }
 
 fn askAtRoundEnd(ctx: *Ctx, occasion: abilities.Occasion) Exec.Error!void {
-    try ctx.askInput(.{ .player = occasion.player, .kind = .path });
+    try ctx.askInput(.{ .player = occasion.player, .kind = .path }, ignoreInput);
 }
 
 fn ignoreInput(
@@ -361,7 +357,6 @@ fn askingLookup(id: data.AbilityId) abilities.Ability {
         .kind = .passive,
         .triggers = &.{.round_ending},
         .on = askAtRoundEnd,
-        .resume_input = ignoreInput,
         .implemented = id == .stimpack,
     };
 }
@@ -374,10 +369,11 @@ test "an End of the Round effect may ask for input" {
         .units = &.{},
     };
     var state = try @import("../game.zig").handBuiltGame(arena.allocator(), setup, .current, 42);
-    var exec: Exec = .{ .arena = arena.allocator(), .state = &state };
+    var exec = Exec.init(arena.allocator(), &state);
     state.public.players[1].cards = &.{.{ .card = .{ .tactical = .engineering_bay } }};
     const effect: RoundEffect = .{ .player = 1, .owner = .{ .card = 0 }, .ability = .stimpack };
-    try resolveEffectWith(&askingLookup, &exec, effect, .{ .round_ending = .{ .round = 1 } });
+    state.lookup = &askingLookup;
+    try resolveEffect(&exec, effect, .{ .round_ending = .{ .round = 1 } });
     const asked = state.public.decisionTop().?.ability_input;
     try std.testing.expectEqual(1, asked.player);
     try std.testing.expectEqual(.path, asked.kind);

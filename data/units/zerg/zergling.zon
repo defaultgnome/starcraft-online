@@ -23,6 +23,7 @@
     .combat_tags = .{ .biological, .light, .ground },
     .weapons = .{
         .{
+            .id = .claws,
             .name = "Claws",
             .phase = .combat,
             .range = .engagement,
@@ -55,6 +56,7 @@
             .name = "Devastating Charge",
             .phase = .assault,
             .kind = .passive,
+            .impact = .{ .dice_per_model = 1, .target_number = 5 },
             .text = "Immediately after this Unit completes a successful Charge, resolve the IMPACT (1) 5+ effect.",
         },
     },
@@ -106,6 +108,7 @@
                     .replace_weapon = .{
                         .replaced = "Claws",
                         .weapon = .{
+                            .id = .shredding_claws,
                             .name = "Shredding Claws",
                             .phase = .combat,
                             .range = .engagement,

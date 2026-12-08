@@ -3,7 +3,7 @@
 const std = @import("std");
 const engine = @import("engine");
 const data = @import("data");
-const GameScenario = @import("../game_scenario.zig").GameScenario;
+const GameScenario = engine.GameScenario;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const Point = engine.geometry.Point;
@@ -18,7 +18,7 @@ fn begin(map: engine.Battlefield, mission: data.MissionCardId, round: u8) !GameS
     try s.apply(.{ .mission_set = mission });
     try s.apply(.{ .colour_set = .{ .player = 0, .colour = .red } });
     try s.apply(.{ .colour_set = .{ .player = 1, .colour = .blue } });
-    for (0..s.state.public.markers.len) |index| {
+    for (0..s.view().markers.len) |index| {
         try marker(&s, @intCast(index), .{ .on_battlefield = false });
     }
     try s.phase(round, .combat);
@@ -60,17 +60,17 @@ fn score(s: *GameScenario) !void {
 }
 
 fn controller(s: *GameScenario, index: u8) ?engine.PlayerId {
-    return s.state.public.markers[index].controller;
+    return s.view().markers[index].controller;
 }
 
 fn points(s: *GameScenario) [2]u16 {
-    const players = s.state.public.players;
+    const players = s.view().players;
     return .{ players[0].victory_points, players[1].victory_points };
 }
 
-fn control(s: *GameScenario) engine.scoring.Control {
+fn control(s: *GameScenario) engine.rules.marker_control.Control {
     const reader = s.reader();
-    return engine.scoring.markerControl(&reader, 0);
+    return engine.rules.marker_control.markerControl(&reader, 0);
 }
 
 test "p69 Supply outvotes numbers: Ravagers at Supply 1 beat Marines at Supply 0" {
@@ -142,12 +142,12 @@ test "p27 Round 2: a Marker and destroyed Supply make it 2 to 1" {
     try s.apply(.{ .supply_reduced = .{ .unit = queen, .owner = 1, .amount = 1 } });
     try score(&s);
     try expectEqual(.{ 2, 1 }, points(&s));
-    try expectEqual(1, s.state.public.players[0].victory_points_supply);
+    try expectEqual(1, s.view().players[0].victory_points_supply);
     // 8.9.6 and cleanup: fewer Victory Points goes first in the next Round.
-    try expectEqual(3, s.state.public.round);
-    try expectEqual(.movement, s.state.public.phase);
-    try expectEqual(1, s.state.public.first_player);
-    try expectEqual(0, s.state.public.players[0].supply_lost_round);
+    try expectEqual(3, s.view().round);
+    try expectEqual(.movement, s.view().phase);
+    try expectEqual(1, s.view().first_player);
+    try expectEqual(0, s.view().players[0].supply_lost_round);
 }
 
 test "Markers score nothing in Round 1 and tied Victory Points are rolled off" {
@@ -158,7 +158,7 @@ test "Markers score nothing in Round 1 and tied Victory Points are rolled off" {
     try s.forceDice(&.{ 1, 1, 6, 6 });
     try score(&s);
     try expectEqual(.{ 0, 0 }, points(&s));
-    try expectEqual(1, s.state.public.first_player);
+    try expectEqual(1, s.view().first_player);
 }
 
 test "Frontlines gives 2 more for a Marker taken from the Opponent this Round" {
@@ -208,9 +208,9 @@ test "R-071 a lead of 10 Victory Points wins at once" {
     try s.apply(.{ .victory_points_scored = .{ .player = 1, .amount = 9, .supply = false } });
     try marker(&s, 0, .{ .position = centre, .controller = 1 });
     try score(&s);
-    try expectEqual(.ended, s.state.public.stage);
-    try expectEqual(1, s.state.public.result.?.winner.?);
-    try expectEqual(.instant_win, s.state.public.result.?.reason);
+    try expectEqual(.ended, s.view().stage);
+    try expectEqual(1, s.view().result.?.winner.?);
+    try expectEqual(.instant_win, s.view().result.?.reason);
 }
 
 test "R-079 a wiped out player gives the survivor 10 Victory Points and the game ends" {
@@ -219,25 +219,25 @@ test "R-079 a wiped out player gives the survivor 10 Victory Points and the game
     _ = try deployed(&s, 0, .marine, 1, .{ .x = 200, .y = 200 });
     try score(&s);
     try expectEqual(.{ 10, 0 }, points(&s));
-    try expectEqual(.final_score, s.state.public.result.?.reason);
-    try expectEqual(0, s.state.public.result.?.winner.?);
+    try expectEqual(.final_score, s.view().result.?.reason);
+    try expectEqual(0, s.view().result.?.winner.?);
 }
 
 test "the last Round ends the game, Units still in Reserves counting as destroyed" {
     var s = try begin(open_ground, .frontlines, 5);
     defer s.deinit();
-    s.state.public.roster = .closed;
+    s.roster(.closed);
     try bystanders(&s);
     // Never deployed: no Models yet, as `newGame` leaves it.
     const waiting = try s.unit(1, .marine, 0, &.{});
-    var units = try s.arena.allocator().dupe(engine.Unit, s.state.public.units);
-    units[waiting - 1].model_count_starting = 9;
-    s.state.public.units = units;
+    var never_deployed = s.unitOf(waiting).*;
+    never_deployed.model_count_starting = 9;
+    try s.replaceUnit(never_deployed);
     try score(&s);
     try expectEqual(.{ 2, 0 }, points(&s));
-    try expectEqual(.ended, s.state.public.stage);
-    try expectEqual(.final_score, s.state.public.result.?.reason);
-    try expectEqual(0, s.state.public.result.?.winner.?);
+    try expectEqual(.ended, s.view().stage);
+    try expectEqual(.final_score, s.view().result.?.reason);
+    try expectEqual(0, s.view().result.?.winner.?);
 }
 
 test "equal Victory Points after the last Round are a draw" {
@@ -245,8 +245,8 @@ test "equal Victory Points after the last Round are a draw" {
     defer s.deinit();
     try bystanders(&s);
     try score(&s);
-    try expectEqual(null, s.state.public.result.?.winner);
-    try expectEqual(5, s.state.public.round);
+    try expectEqual(null, s.view().result.?.winner);
+    try expectEqual(5, s.view().round);
 }
 
 test "R-070 a platform that clips the Marker's disc but not its centre leaves it on the ground" {
@@ -277,9 +277,9 @@ test "a side with only Reserves survives a Round that is not the last" {
     _ = try deployed(&s, 0, .marine, 1, .{ .x = 200, .y = 200 });
     _ = try reserve(&s, 1);
     try score(&s);
-    try expectEqual(.playing, s.state.public.stage);
+    try expectEqual(.playing, s.view().stage);
     try expectEqual([2]u16{ 0, 0 }, points(&s));
-    try expectEqual(5, s.state.public.round);
+    try expectEqual(5, s.view().round);
 }
 
 test "R-088 in the last Round a side with only Reserves is wiped out" {
@@ -290,7 +290,7 @@ test "R-088 in the last Round a side with only Reserves is wiped out" {
     try score(&s);
     // 1 for the destroyed Supply and 10 for the wipeout.
     try expectEqual([2]u16{ 11, 0 }, points(&s));
-    try expectEqual(.final_score, s.state.public.result.?.reason);
+    try expectEqual(.final_score, s.view().result.?.reason);
 }
 
 test "R-088 neither side gets the bonus when both are wiped out" {
@@ -300,7 +300,7 @@ test "R-088 neither side gets the bonus when both are wiped out" {
     _ = try reserve(&s, 1);
     try score(&s);
     try expectEqual([2]u16{ 1, 1 }, points(&s));
-    try expectEqual(null, s.state.public.result.?.winner);
+    try expectEqual(null, s.view().result.?.winner);
 }
 
 test "a wiped out player leading by 10 wins before the wipeout is looked at" {
@@ -310,8 +310,8 @@ test "a wiped out player leading by 10 wins before the wipeout is looked at" {
     try s.apply(.{ .victory_points_scored = .{ .player = 1, .amount = 10, .supply = false } });
     try score(&s);
     try expectEqual([2]u16{ 0, 10 }, points(&s));
-    try expectEqual(1, s.state.public.result.?.winner.?);
-    try expectEqual(.instant_win, s.state.public.result.?.reason);
+    try expectEqual(1, s.view().result.?.winner.?);
+    try expectEqual(.instant_win, s.view().result.?.reason);
 }
 
 test "a Unit returned to Reserves counts as destroyed at the end" {

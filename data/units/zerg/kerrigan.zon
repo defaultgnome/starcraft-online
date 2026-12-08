@@ -20,6 +20,7 @@
     .combat_tags = .{ .biological, .psionic, .ground },
     .weapons = .{
         .{
+            .id = .energy_blast,
             .name = "Energy Blast",
             .phase = .assault,
             .range = .{ .inches = 8 },
@@ -31,6 +32,7 @@
             .damage = 1,
         },
         .{
+            .id = .blades,
             .name = "Blades",
             .phase = .combat,
             .range = .engagement,
@@ -80,6 +82,7 @@
             .name = "Devastating Charge",
             .phase = .assault,
             .kind = .passive,
+            .impact = .{ .dice_per_model = 4, .target_number = 4 },
             .text = "Immediately after this Unit completes a successful Charge, resolve the IMPACT (4) 4+ effect.",
         },
     },

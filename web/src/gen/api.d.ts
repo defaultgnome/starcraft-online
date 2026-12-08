@@ -81,23 +81,28 @@ export interface ResetConfirm {
 export interface ListInput {
   name: string;
   faction: Faction;
-  scale: EngagementScale;
+  limits: Limits;
   units: ListUnit[];
   faction_card: FactionCardId | null;
   tactical_cards: TacticalCardId[];
   creep_card: CreepCardId | null;
+  mission_cards: MissionCardId[];
+  deployment_cards: DeploymentCardId[];
 }
 
 export interface ArmyList {
   id: number;
   name: string;
   faction: Faction;
-  scale: EngagementScale;
+  limits: Limits;
   units: ListUnit[];
   faction_card: FactionCardId | null;
   tactical_cards: TacticalCardId[];
   creep_card: CreepCardId | null;
+  mission_cards: MissionCardId[];
+  deployment_cards: DeploymentCardId[];
   minerals: number;
+  playable: boolean;
   updated_at_s: number;
 }
 
@@ -105,7 +110,7 @@ export interface ListSummary {
   id: number;
   name: string;
   faction: Faction;
-  scale: EngagementScale;
+  limits: Limits;
   minerals: number;
 }
 
@@ -127,6 +132,19 @@ export interface Profile {
 export interface HistoryPage {
   entries: HistoryEntry[];
   next_before: number | null;
+}
+
+export interface GameExport {
+  game_id: number;
+  status: GameStatus;
+  rules_version: string;
+  ranked: boolean;
+  created_at_s: number;
+  ended_at_s: number | null;
+  settings_json: string;
+  seed: string;
+  players: GameExportPlayer[];
+  commands: GameExportCommand[];
 }
 
 export interface LeaderboardEntry {
@@ -208,7 +226,9 @@ export interface SettingsGameplay {
   turn_sound: boolean;
 }
 
-export type EngagementScale = "skirmish" | "standard";
+export type Limits =
+  | { scale: EngagementScale }
+  | { custom: CustomLimits };
 
 export interface ListUnit {
   profile: UnitProfileId;
@@ -221,6 +241,10 @@ export type FactionCardId = "terran_armed_forces" | "raynors_raiders" | "nova_co
 export type TacticalCardId = "barracks" | "barracks_tech_lab" | "barracks_proxy" | "academy" | "engineering_bay" | "supply_depot" | "dropship" | "orbital_command" | "factory" | "armory" | "factory_tech_lab" | "vanadium_plating" | "spawning_pool" | "spawning_pool_six_pool" | "roach_warren" | "hydralisk_den" | "evolution_chamber" | "hatchery" | "lair" | "overseer" | "overlord" | "cocoon" | "defiler_mound" | "gateway" | "gate_chronoboosted" | "warp_gate" | "warp_prism" | "nexus" | "overcharged_nexus" | "forge" | "observer" | "power_field" | "twilight_council" | "robotics_facility" | "void_seeker" | "templar_archives";
 
 export type CreepCardId = "accelerating_creep" | "malignant_creep" | "reactive_creep";
+
+export type MissionCardId = "artefact_hunt" | "divide_and_conquer" | "supply_drop" | "fire_in_the_sky" | "frontlines" | "gather_the_resources" | "hold_position" | "artefact_hunt_skirmish" | "divide_and_conquer_skirmish" | "supply_drop_skirmish" | "fire_in_the_sky_skirmish" | "frontlines_skirmish" | "gather_the_resources_skirmish" | "hold_position_skirmish";
+
+export type DeploymentCardId = "acropolis" | "breach" | "gauntlet" | "proving_grounds" | "typhoon" | "one_bridge_too_close" | "meeting_engagement" | "abandoned_camp" | "agria_valley" | "char_plains" | "dirt_side" | "frontier" | "power_lines";
 
 export interface Record {
   games: number;
@@ -237,11 +261,30 @@ export interface HistoryEntry {
   game_id: number;
   status: GameStatus;
   ranked: boolean;
-  scale: EngagementScale;
+  readable: boolean;
+  scale: EngagementScale | null;
   created_at_s: number;
   ended_at_s: number | null;
   me: HistorySide;
   opponent: HistorySide;
+}
+
+export type GameStatus = "setup" | "live" | "saved" | "finished" | "abandoned";
+
+export interface GameExportPlayer {
+  user_id: number;
+  faction: string;
+  list_json: string;
+  vp: number;
+  result: GameResult | null;
+}
+
+export interface GameExportCommand {
+  seq: number;
+  user_id: number | null;
+  ts_s: number;
+  command_json: string;
+  events_json: string;
 }
 
 export interface Seat {
@@ -251,8 +294,7 @@ export interface Seat {
 }
 
 export interface TableSettings {
-  scale: EngagementScale;
-  minerals_limit: number;
+  limits: Limits;
   clock_minutes: number | null;
   ranked: boolean;
   map: MapId;
@@ -264,6 +306,7 @@ export type TableStatus = "waiting" | "ready" | "started";
 export interface LobbyMessageSnapshot {
   tables: Table[];
   online_count: number;
+  started: TableStarted | null;
 }
 
 export interface LobbyMessageTableUpserted {
@@ -282,11 +325,16 @@ export type SettingsEffects = "full" | "subtle" | "off";
 
 export type SettingsHoverData = "full" | "minimal";
 
+export type EngagementScale = "skirmish" | "standard";
+
+export interface CustomLimits {
+  minerals_max: number;
+  gas_max: number;
+}
+
 export type UnitProfileId = "marine" | "marauder" | "medic" | "jim_raynor" | "raynors_raider" | "goliath" | "siege_tank" | "nova_stealth" | "nova_assault" | "spec_ops_marauder" | "raven" | "zergling" | "raptor" | "swarmling" | "kerrigan_swarm_raptor" | "roach" | "vile" | "corpser" | "hydralisk" | "queen" | "kerrigan" | "ravager" | "zagara" | "defiler" | "vileling" | "bile_launcher" | "zealot" | "praetor_guard" | "stalker" | "sentry" | "adept" | "artanis" | "immortal" | "zeratul" | "nerazim_watchers" | "tassadar" | "high_templar" | "twilight_templar";
 
 export type UpgradeId = "a_13_flash_grenade_launcher" | "adrenal_glands" | "advanced_medic_facilities" | "agg_12" | "ancillary_carapace" | "ares_class_targeting_system" | "bayonet" | "bloated_bile_ducts" | "burrow_ambush" | "c_14_rifle" | "cancerous_bite" | "combat_shield" | "coordinated_strike" | "corvid_reactor" | "creep_speed" | "domineering_presence" | "explosive_shrapnel_shells" | "farsight" | "for_the_ancients" | "fury_of_the_nerazim" | "fury_unyielding" | "glaive_strike" | "glial_reconstitution" | "grenades_frag" | "grooved_spines" | "guidance" | "hallucination" | "haywire_missiles" | "hydriodic_bile" | "internal_tech_module" | "kinetic_foam" | "laser_targeting_systems" | "left_phase_disruptor" | "leg_enhancements" | "lurking" | "mode_transformation" | "my_life_for_aiur" | "path_of_shadows" | "plague" | "potent_bile" | "psionic_storm" | "resonating_glaives" | "right_phase_disruptor" | "rocket_launcher" | "scatter_missiles" | "seeker_missile" | "shaped_blast" | "shield_overcharge" | "shredding_claws" | "slugthrower" | "smart_shells" | "solid_field_projectors" | "stabilizer_medpacks" | "tunneling_claws" | "veteran_of_tarsonis" | "we_stand_as_one" | "zealous_round";
-
-export type GameStatus = "setup" | "live" | "saved" | "finished" | "abandoned";
 
 export interface HistorySide {
   user: PublicUser;
@@ -295,6 +343,6 @@ export interface HistorySide {
   result: GameResult | null;
 }
 
-export type MapId = "ashfall_ruins";
-
 export type GameResult = "win" | "loss" | "draw";
+
+export type MapId = "ashfall_ruins";

@@ -26,7 +26,7 @@ pub fn sendVerification(
     email: []const u8,
 ) !void {
     const link = try email_out.issueLink(app, ex.arena, .verify, user_id, email, ex.now_s);
-    email_out.sendEmail(email, "Verify your email", link);
+    email_out.sendEmail(app, email, "Verify your email", link);
 }
 
 fn redeemVerification(app: *App, arena: Allocator, token: []const u8, now_s: u32) !?api.UserId {
@@ -40,10 +40,9 @@ fn redeemVerification(app: *App, arena: Allocator, token: []const u8, now_s: u32
 test "a verification link works once" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    var app_state: App = undefined;
-    try app_state.initForTest();
-    defer app_state.deinit();
-    const app = &app_state;
+    const app_state = try App.createForTest();
+    defer app_state.destroyForTest();
+    const app = app_state;
     const a = arena.allocator();
     const id = try users.insert(&app.store, .{ .username = "Mira", .email = "a@b.co" }, 0);
     const link = try email_out.issueLink(app, a, .verify, id, "a@b.co", 0);

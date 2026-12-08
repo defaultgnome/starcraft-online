@@ -21,6 +21,7 @@
     .combat_tags = .{ .biological, .psionic, .ground },
     .weapons = .{
         .{
+            .id = .c_20a_canister_rifle,
             .name = "C-20A Canister Rifle",
             .phase = .assault,
             .range = .{ .inches = 12 },
@@ -34,6 +35,7 @@
             },
         },
         .{
+            .id = .combat_knife,
             .name = "Combat Knife",
             .phase = .combat,
             .range = .engagement,
@@ -94,6 +96,7 @@
             .phase = .assault,
             .kind = .reaction,
             .cost = .{ .amount = 1 },
+            .frequency = .once_per_game,
             .text = "Once per Game. When this Unit is Unengaged and has the Stationary Status and makes a Ranged Attack with the C-20A Canister Rifle, treat that weapon's Damage characteristic as 3, and it gains CONCENTRATED FIRE (1).",
         },
     },

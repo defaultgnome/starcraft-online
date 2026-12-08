@@ -1,8 +1,11 @@
 import { useParams } from "@solidjs/router";
+import { Show } from "solid-js";
 import { Async } from "../data/Async";
+import { parseId } from "../data/ids";
 import { useProfile } from "../data/queries";
 import { useSession } from "../data/session";
 import { useTitle } from "../shell/title";
+import NotFound from "./NotFound";
 import { Achievements } from "./profile/Achievements";
 import { Hero } from "./profile/Hero";
 import { Season } from "./profile/Season";
@@ -10,9 +13,19 @@ import { Season } from "./profile/Season";
 /** `/profile` is your own; `/users/:id` is anyone's, read-only. */
 export default function Profile() {
   const params = useParams();
+  // `/users/abc` has no user: it asks the server nothing.
+  return (
+    <Show when={params.id === undefined || parseId(params.id) !== null} fallback={<NotFound />}>
+      <ProfileView />
+    </Show>
+  );
+}
+
+function ProfileView() {
+  const params = useParams();
   const session = useSession();
-  const my_id = () => session.user()?.id ?? 0;
-  const id = () => (params.id === undefined ? my_id() : Number(params.id));
+  const my_id = () => session.user()?.id ?? null;
+  const id = () => (params.id === undefined ? my_id() : parseId(params.id));
   const profile = useProfile(id);
   useTitle(() => (profile.isSuccess ? profile.data.user.username : "Profile"));
   return (

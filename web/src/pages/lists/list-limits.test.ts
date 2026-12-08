@@ -1,0 +1,46 @@
+import { describe, expect, it } from "vitest";
+import type { Limits } from "../../gen/api";
+import { keptCards, limitsForChoice, pickable, scaleChoice, toggleCard } from "./list-limits";
+
+const missions = [
+  { id: "supply_drop", engagement_scale: "standard" },
+  { id: "frontlines", engagement_scale: "standard" },
+  { id: "supply_drop_skirmish", engagement_scale: "skirmish" },
+] as const;
+
+describe("list limits", () => {
+  it("tells a scale from Custom", () => {
+    expect(scaleChoice({ scale: "standard" })).toBe("standard");
+    expect(scaleChoice({ custom: { minerals_max: 500, gas_max: 7 } })).toBe("custom");
+  });
+
+  it("starts Custom from what the engine gave, and keeps the limits until it has", () => {
+    const start = { minerals_max: 1000, gas_max: 100 };
+    expect(limitsForChoice("custom", { scale: "skirmish" }, start)).toEqual({ custom: start });
+    expect(limitsForChoice("custom", { scale: "skirmish" }, null)).toEqual({ scale: "skirmish" });
+    const own: Limits = { custom: { minerals_max: 500, gas_max: 7 } };
+    expect(limitsForChoice("standard", own, null)).toEqual({ scale: "standard" });
+  });
+
+  it("offers the cards of the scale, and every card under Custom", () => {
+    const ids = (limits: Limits) => pickable(missions, limits).map((card) => card.id);
+    expect(ids({ scale: "skirmish" })).toEqual(["supply_drop_skirmish"]);
+    expect(ids({ scale: "standard" })).toEqual(["supply_drop", "frontlines"]);
+    expect(ids({ custom: { minerals_max: 500, gas_max: 7 } })).toHaveLength(3);
+  });
+
+  it("drops chosen cards of another scale when the limits change", () => {
+    const chosen = ["supply_drop", "supply_drop_skirmish"];
+    expect(keptCards(chosen, missions, { scale: "standard" })).toEqual(["supply_drop"]);
+    expect(keptCards(chosen, missions, { custom: { minerals_max: 1, gas_max: 0 } })).toEqual(
+      chosen,
+    );
+  });
+
+  it("picks 2 cards, takes one back, and refuses a third", () => {
+    expect(toggleCard([], "a")).toEqual(["a"]);
+    expect(toggleCard(["a"], "b")).toEqual(["a", "b"]);
+    expect(toggleCard(["a", "b"], "c")).toEqual(["a", "b"]);
+    expect(toggleCard(["a", "b"], "a")).toEqual(["b"]);
+  });
+});

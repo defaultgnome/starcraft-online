@@ -19,7 +19,7 @@ pub fn forceNextActivation(ctx: *Ctx, unit: ids.UnitId) Exec.Error!void {
 
 /// Executor's Will (R-164): `player`'s next `count` Activations follow one another, from its
 /// next turn on; the Phase ending ends them. Only runs of two exist: a Pass on the second gives
-/// it up alone (R-168), which `activation.handlePass` tells by one being owed.
+/// it up alone (R-168), which `activation_order.handlePass` tells by one being owed.
 pub fn activateConsecutively(ctx: *Ctx, player: ids.PlayerId, count: u8) Exec.Error!void {
     assert(player < ids.player_count);
     assert(count == 2);
@@ -38,7 +38,7 @@ pub fn borrowAction(ctx: *Ctx, unit: ids.UnitId) Exec.Error!void {
 
 /// `borrowAction`, then what `after` says (Khassar de Templari: NON-LETHAL DAMAGE (3)). The
 /// Unit Turn it opens sits on the active Unit's, which goes on once it is over. The ability's
-/// check asks `activation.canBorrow` first.
+/// check asks `eligibility.canBorrow` first.
 pub fn borrowActionThen(ctx: *Ctx, unit: ids.UnitId, after: After) Exec.Error!void {
     try activation.borrow(ctx.exec, unit, .{
         .player = ctx.player,

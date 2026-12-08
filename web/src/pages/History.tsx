@@ -8,7 +8,7 @@ import { useTitle } from "../shell/title";
 import { Button } from "../ui/Button";
 import { Panel } from "../ui/Panel";
 import { EmptyState } from "../ui/states";
-import { FACTION_NAMES, SCALE_NAMES } from "../ui/values";
+import { FACTION_NAMES, scaleLabel } from "../ui/values";
 
 const results: Record<GameResult, { label: string; tone: string }> = {
   win: { label: "Win", tone: "st-ok" },
@@ -30,7 +30,7 @@ const date_format = new Intl.DateTimeFormat("en", { dateStyle: "medium" });
 export default function History() {
   useTitle("History");
   const session = useSession();
-  const history = useHistory(() => session.user()?.id ?? 0);
+  const history = useHistory(() => session.user()?.id ?? null);
   return (
     <main class="mx-auto w-full max-w-[1320px] flex-1 p-4 md:p-8">
       <Panel head={<h1 class="h2 text-lg">History</h1>}>
@@ -81,16 +81,18 @@ function Row(props: { entry: HistoryEntry }) {
           </a>
         </Show>
         <span class="tl text-[13px]">
-          {FACTION_NAMES[props.entry.me.faction]} vs {FACTION_NAMES[props.entry.opponent.faction]}
-          {" · "}
-          {SCALE_NAMES[props.entry.scale]} · {props.entry.ranked ? "Ranked" : "Casual"}
+          <Show when={props.entry.readable} fallback="Details unavailable: its content changed">
+            {FACTION_NAMES[props.entry.me.faction]} vs {FACTION_NAMES[props.entry.opponent.faction]}
+            {" · "}
+            {scaleLabel(props.entry.scale)} ·{props.entry.ranked ? "Ranked" : "Casual"}
+          </Show>
         </span>
         <span class="td text-[13px] md:hidden">
           {date_format.format(props.entry.created_at_s * 1000)}
         </span>
       </div>
       <span class="num text-sm max-md:hidden" title="Victory Points">
-        {score()}
+        <Show when={props.entry.readable}>{score()}</Show>
       </span>
       <span class="t1 w-28 text-sm max-md:hidden">
         {date_format.format(props.entry.created_at_s * 1000)}

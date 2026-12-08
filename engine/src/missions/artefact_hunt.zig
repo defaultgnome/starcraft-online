@@ -116,7 +116,7 @@ fn dropOutmassed(exec: *Exec) Exec.Error!void {
     // Events replace the slice, so this one stays as it was while it is walked.
     for (exec.view().units) |unit| {
         if (unit.carrying_marker == null or !unit.onBattlefield()) continue;
-        const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
+        const reader = exec.reader();
         if (!outmassed(&reader, reader.loadBoard(), &unit)) continue;
         try drop(exec, unit.id, unit.models[0].position);
     }

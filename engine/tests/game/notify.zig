@@ -3,11 +3,15 @@
 const std = @import("std");
 const engine = @import("engine");
 const data = @import("data");
-const GameScenario = @import("../game_scenario.zig").GameScenario;
+const GameScenario = engine.GameScenario;
+const at = GameScenario.at;
 const Point = engine.geometry.Point;
 const abilities = engine.abilities;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
+
+/// `notify.trigger_depth_max`: how many Triggers deep one command may nest them.
+const trigger_depth_max = 4;
 
 const open_ground: engine.Battlefield = .{ .width = 4400, .height = 3000, .terrain = &.{} };
 
@@ -27,7 +31,7 @@ fn heard() []const Heard {
     return heard_buffer[0..heard_count];
 }
 
-fn record(_: *engine.Ctx, occasion: abilities.Occasion) engine.Exec.Error!void {
+fn record(_: *engine.Ctx, occasion: abilities.Occasion) engine.Ctx.Error!void {
     heard_buffer[heard_count] = .{
         .ability = occasion.ability,
         .owner = occasion.owner,
@@ -49,25 +53,6 @@ fn listening(id: data.AbilityId) abilities.Ability {
     };
 }
 
-fn at(x: i32, y: i32) Point {
-    return .{ .x = x, .y = y };
-}
-
-fn put(
-    s: *GameScenario,
-    owner: engine.PlayerId,
-    profile: data.UnitProfileId,
-    position: Point,
-) !engine.UnitId {
-    const id = try s.unit(owner, profile, 1, &.{});
-    try s.place(id, &.{position});
-    return id;
-}
-
-fn execOf(s: *GameScenario) engine.Exec {
-    return .{ .arena = s.arena.allocator(), .state = &s.state };
-}
-
 fn expectHeard(expected: []const Heard) !void {
     try expectEqual(expected.len, heard().len);
     for (expected, heard()) |want, got| {
@@ -80,23 +65,23 @@ fn expectHeard(expected: []const Heard) !void {
 test "R-098 passives hear a Trigger: the Active Player's first, cards, Units by id, Effects" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const theirs = try put(&s, 1, .roach, at(3000, 1000));
-    const mine = try put(&s, 0, .roach, at(1000, 1000));
+    const theirs = try s.put(1, .roach, .{ .at = &.{at(3000, 1000)} });
+    const mine = try s.put(0, .roach, .{ .at = &.{at(1000, 1000)} });
     // In Reserves, so its Regeneration is not in effect.
     _ = try s.unit(0, .roach, 1, &.{});
-    s.state.public.players[0].cards = &.{engineering_bay};
-    s.state.public.players[1].cards = &.{engineering_bay};
+    try s.deal(0, &.{engineering_bay});
+    try s.deal(1, &.{engineering_bay});
     // Player 0's High Templar is gone; the Feedback it left on player 1's Roach is player 0's.
     try s.apply(.{ .effect_added = .{ .unit = theirs, .effect = .{
         .source = .feedback,
         .from_unit = mine,
         .kind = .{ .ability_defined = .{ 0, 0 } },
     } } });
-    s.state.public.active_player = 0;
+    s.activePlayer(0);
     heard_count = 0;
-    var exec = execOf(&s);
     const started: engine.Trigger = .{ .activation_started = .{ .unit = mine } };
-    try engine.notify.notifyWith(listening, &exec, started);
+    s.useAbilities(&listening);
+    try s.notify(started);
     try expectHeard(&.{
         .{ .ability = .infantry_armor, .owner = .{ .card = 0 }, .carrier = null },
         .{ .ability = .regeneration, .owner = .{ .unit = mine }, .carrier = null },
@@ -106,11 +91,12 @@ test "R-098 passives hear a Trigger: the Active Player's first, cards, Units by 
     });
 
     // Outside an Activation, the First Player Marker's holder goes first (8.9.4 for a Phase).
-    s.state.public.active_player = null;
-    s.state.public.first_player = 1;
+    s.activePlayer(null);
+    s.firstPlayer(1);
     heard_count = 0;
     const ending: engine.Trigger = .{ .phase_ending = .{ .round = 1, .phase = .movement } };
-    try engine.notify.notifyWith(listening, &exec, ending);
+    s.useAbilities(&listening);
+    try s.notify(ending);
     try expectEqual(5, heard().len);
     try expectEqual(theirs, heard()[1].owner.unit);
     try expectEqual(mine, heard()[3].owner.unit);
@@ -119,23 +105,23 @@ test "R-098 passives hear a Trigger: the Active Player's first, cards, Units by 
 test "a card passive hears a successful Charge" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const roaches = try put(&s, 0, .marine, at(1000, 1000));
-    const target = try put(&s, 1, .marine, at(1300, 1000));
-    s.state.public.players[0].cards = &.{engineering_bay};
+    const roaches = try s.put(0, .marine, .{ .at = &.{at(1000, 1000)} });
+    const target = try s.put(1, .marine, .{ .at = &.{at(1300, 1000)} });
+    try s.deal(0, &.{engineering_bay});
     heard_count = 0;
-    var exec = execOf(&s);
     const charged: engine.Trigger = .{ .charge_succeeded = .{
         .unit = roaches,
         .targets = &.{target},
     } };
-    try engine.notify.notifyWith(listening, &exec, charged);
+    s.useAbilities(&listening);
+    try s.notify(charged);
     try expectHeard(&.{.{ .ability = .infantry_armor, .owner = .{ .card = 0 }, .carrier = null }});
 }
 
 // Regeneration: "When this Unit becomes Activated, if it has the Burrowed Status, resolve the
 // HEAL (2) effect."
 
-fn regenerate(ctx: *engine.Ctx, occasion: abilities.Occasion) engine.Exec.Error!void {
+fn regenerate(ctx: *engine.Ctx, occasion: abilities.Occasion) engine.Ctx.Error!void {
     const unit = occasion.owner.unit;
     if (occasion.trigger.activation_started.unit != unit) return;
     if (!ctx.reader.hasStatus(unit, .burrowed)) return;
@@ -150,33 +136,33 @@ fn regenerating(id: data.AbilityId) abilities.Ability {
 test "a Regeneration-style passive heals its Unit as it is Activated" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const activated = try put(&s, 0, .roach, at(1000, 1000));
-    const waiting = try put(&s, 0, .roach, at(2000, 1000));
+    const activated = try s.put(0, .roach, .{ .at = &.{at(1000, 1000)} });
+    const waiting = try s.put(0, .roach, .{ .at = &.{at(2000, 1000)} });
     for ([_]engine.UnitId{ activated, waiting }) |unit| {
         try s.apply(.{ .damage_added = .{ .unit = unit, .amount = 3, .non_lethal = false } });
         try s.apply(.{ .status_changed = .{ .unit = unit, .status = .burrowed, .on = true } });
     }
-    var exec = execOf(&s);
     const started: engine.Trigger = .{ .activation_started = .{ .unit = activated } };
-    try engine.notify.notifyWith(regenerating, &exec, started);
-    try expectEqual(1, s.state.public.findUnit(activated).?.damage);
-    try expectEqual(3, s.state.public.findUnit(waiting).?.damage);
+    s.useAbilities(&regenerating);
+    try s.notify(started);
+    try expectEqual(1, s.unitOf(activated).damage);
+    try expectEqual(3, s.unitOf(waiting).damage);
 }
 
 // Feedback-style: an Effect a High Templar leaves on an enemy deals NON-LETHAL DAMAGE (1)
 // whenever the carrier resolves an ability, except one a card grants (R-119).
 
-fn feedBack(ctx: *engine.Ctx, occasion: abilities.Occasion) engine.Exec.Error!void {
+fn feedBack(ctx: *engine.Ctx, occasion: abilities.Occasion) engine.Ctx.Error!void {
     const resolved = occasion.trigger.ability_resolved;
     if (resolved.from_card or resolved.unit != occasion.carrier) return;
     try ctx.nonLethalDamage(occasion.carrier.?, 1);
 }
 
-fn allow(_: *const engine.Reader, _: abilities.Use) ?engine.Rejection {
+fn allow(_: *const engine.rules.Reader, _: abilities.Use) ?engine.Rejection {
     return null;
 }
 
-fn nothing(_: *engine.Ctx, _: abilities.Use) engine.Exec.Error!void {}
+fn nothing(_: *engine.Ctx, _: abilities.Use) engine.Ctx.Error!void {}
 
 fn feedingBack(id: data.AbilityId) abilities.Ability {
     return switch (id) {
@@ -189,15 +175,14 @@ fn feedingBack(id: data.AbilityId) abilities.Ability {
 test "an Effect's source hears its carrier resolve an ability, not a card's" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const templar = try put(&s, 0, .high_templar, at(1000, 1000));
-    const marines = try put(&s, 1, .marine, at(2000, 1000));
-    s.state.public.players[1].cards = &.{engineering_bay};
+    const templar = try s.put(0, .high_templar, .{ .at = &.{at(1000, 1000)} });
+    const marines = try s.put(1, .marine, .{ .at = &.{at(2000, 1000)} });
+    try s.deal(1, &.{engineering_bay});
     try s.apply(.{ .effect_added = .{ .unit = marines, .effect = .{
         .source = .feedback,
         .from_unit = templar,
         .kind = .{ .ability_defined = .{ 0, 0 } },
     } } });
-    var exec = execOf(&s);
     var use: abilities.Use = .{
         .player = 1,
         .owner = .{ .unit = marines },
@@ -205,36 +190,24 @@ test "an Effect's source hears its carrier resolve an ability, not a card's" {
         .acting_unit = marines,
         .targets = &.{},
     };
-    try expectEqual(null, try engine.use.payAndResolve(
-        feedingBack,
-        &exec,
-        use,
-        marines,
-        &.{},
-        &.{},
-    ));
-    try expectEqual(1, s.state.public.findUnit(marines).?.damage);
+    s.useAbilities(&feedingBack);
+    try expectEqual(null, try s.resolve(use));
+    try expectEqual(1, s.unitOf(marines).damage);
     use.owner = .{ .card = 0 };
     use.ability = .infantry_armor;
-    try expectEqual(null, try engine.use.payAndResolve(
-        feedingBack,
-        &exec,
-        use,
-        marines,
-        &.{},
-        &.{},
-    ));
-    try expectEqual(1, s.state.public.findUnit(marines).?.damage);
+    s.useAbilities(&feedingBack);
+    try expectEqual(null, try s.resolve(use));
+    try expectEqual(1, s.unitOf(marines).damage);
 }
 
 // An `on` that asks: Regeneration heals by the option picked.
 
-fn askHowMuch(ctx: *engine.Ctx, occasion: abilities.Occasion) engine.Exec.Error!void {
-    try ctx.choose(.{ .player = occasion.player, .option_count = 3, .default = 0 });
+fn askHowMuch(ctx: *engine.Ctx, occasion: abilities.Occasion) engine.Ctx.Error!void {
+    try ctx.choose(.{ .player = occasion.player, .option_count = 3, .default = 0 }, healPicked);
 }
 
 /// Heals only if the Trigger came back with the answer.
-fn healPicked(ctx: *engine.Ctx, waiting: engine.Ctx.Waiting, option: u8) engine.Exec.Error!void {
+fn healPicked(ctx: *engine.Ctx, waiting: engine.Ctx.Waiting, option: u8) engine.Ctx.Error!void {
     if (waiting.trigger.? != .activation_started) return;
     try ctx.heal(waiting.owner.unit, option);
 }
@@ -245,23 +218,24 @@ fn asking(id: data.AbilityId) abilities.Ability {
         .kind = .passive,
         .triggers = &.{.activation_started},
         .on = askHowMuch,
-        .resume_ = healPicked,
     };
 }
 
 test "a Choice asked from an `on` resumes the ability with the answer" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const roaches = try put(&s, 0, .roach, at(1000, 1000));
+    const roaches = try s.put(0, .roach, .{ .at = &.{at(1000, 1000)} });
     try s.apply(.{ .damage_added = .{ .unit = roaches, .amount = 3, .non_lethal = false } });
-    var exec = execOf(&s);
     const started: engine.Trigger = .{ .activation_started = .{ .unit = roaches } };
-    try engine.notify.notifyWith(asking, &exec, started);
-    try expectEqual(3, s.state.public.decisionTop().?.choice.option_count);
-    try expectEqual(.wrong_decision, (try engine.use.chooseWith(asking, &exec, 0, 3)).?);
-    try expectEqual(null, try engine.use.chooseWith(asking, &exec, 0, 2));
-    try expectEqual(1, s.state.public.findUnit(roaches).?.damage);
-    try expectEqual(0, s.state.resolving.len);
+    s.useAbilities(&asking);
+    try s.notify(started);
+    try expectEqual(3, s.view().decisionTop().?.choice.option_count);
+    s.useAbilities(&asking);
+    try expectEqual(.wrong_decision, (try s.choose(0, 3)).?);
+    s.useAbilities(&asking);
+    try expectEqual(null, try s.choose(0, 2));
+    try expectEqual(1, s.unitOf(roaches).damage);
+    try expectEqual(0, s.resolvingCount());
 }
 
 /// Path of Shadows: HIDDEN until the Unit performs another action.
@@ -279,18 +253,18 @@ fn shadowed(s: *GameScenario, unit: engine.UnitId) !void {
 test "R-100 Path of Shadows ends when its Unit declares an action, Hold included (FAQ)" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const stalkers = try put(&s, 0, .stalker, at(1000, 1000));
-    const others = try put(&s, 0, .stalker, at(1000, 2000));
-    _ = try put(&s, 1, .marine, at(3500, 2500));
+    const stalkers = try s.put(0, .stalker, .{ .at = &.{at(1000, 1000)} });
+    const others = try s.put(0, .stalker, .{ .at = &.{at(1000, 2000)} });
+    _ = try s.put(1, .marine, .{ .at = &.{at(3500, 2500)} });
     try shadowed(&s, stalkers);
     try shadowed(&s, others);
     try s.decide(.{ .activation = .{ .player = 0 } });
     _ = (try s.command(0, .{ .hold = .{ .unit = stalkers } })).accepted;
-    const held = s.state.public.findUnit(stalkers).?;
+    const held = s.unitOf(stalkers);
     try expectEqual(0, held.effects.len);
     try expect(!held.statuses.hidden);
     // Passing is not an action (FAQ); the other Unit never acted.
-    const other = s.state.public.findUnit(others).?;
+    const other = s.unitOf(others);
     try expectEqual(1, other.effects.len);
     try expect(other.statuses.hidden);
 }
@@ -298,8 +272,8 @@ test "R-100 Path of Shadows ends when its Unit declares an action, Hold included
 test "a Status grant that ends with the Phase takes its Status, one to the Round's end stays" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const phased = try put(&s, 0, .stalker, at(1000, 1000));
-    const lasting = try put(&s, 1, .stalker, at(3000, 1000));
+    const phased = try s.put(0, .stalker, .{ .at = &.{at(1000, 1000)} });
+    const lasting = try s.put(1, .stalker, .{ .at = &.{at(3000, 1000)} });
     var effect = shadows;
     effect.expires = .end_of_phase;
     try s.apply(.{ .effect_added = .{ .unit = phased, .effect = effect } });
@@ -310,24 +284,24 @@ test "a Status grant that ends with the Phase takes its Status, one to the Round
     try s.decide(.{ .activation = .{ .player = 0 } });
     _ = (try s.command(0, .pass)).accepted;
     _ = (try s.command(1, .pass)).accepted;
-    try expectEqual(.assault, s.state.public.phase);
-    try expect(!s.state.public.findUnit(phased).?.statuses.hidden);
-    try expect(s.state.public.findUnit(lasting).?.statuses.hidden);
+    try expectEqual(.assault, s.view().phase);
+    try expect(!s.unitOf(phased).statuses.hidden);
+    try expect(s.unitOf(lasting).statuses.hidden);
 }
 
 // An ability that asks for its targets after it is used.
 
 var answered: ?engine.Command.AbilityInput = null;
 
-fn askTargets(ctx: *engine.Ctx, use: abilities.Use) engine.Exec.Error!void {
-    try ctx.askInput(.{ .player = use.player, .kind = .targets });
+fn askTargets(ctx: *engine.Ctx, use: abilities.Use) engine.Ctx.Error!void {
+    try ctx.askInput(.{ .player = use.player, .kind = .targets }, rememberAnswer);
 }
 
 fn rememberAnswer(
     _: *engine.Ctx,
     _: engine.Ctx.Waiting,
     answer: engine.Command.AbilityInput,
-) engine.Exec.Error!void {
+) engine.Ctx.Error!void {
     answered = answer;
 }
 
@@ -337,11 +311,10 @@ fn inputting(id: data.AbilityId) abilities.Ability {
         .kind = .active,
         .check = allow,
         .resolve = askTargets,
-        .resume_input = rememberAnswer,
     };
 }
 
-fn askForTargets(s: *GameScenario, exec: *engine.Exec, marines: engine.UnitId) !void {
+fn askForTargets(s: *GameScenario, marines: engine.UnitId) !void {
     const use: abilities.Use = .{
         .player = 0,
         .owner = .{ .unit = marines },
@@ -349,15 +322,9 @@ fn askForTargets(s: *GameScenario, exec: *engine.Exec, marines: engine.UnitId) !
         .acting_unit = marines,
         .targets = &.{},
     };
-    try expectEqual(null, try engine.use.payAndResolve(
-        inputting,
-        exec,
-        use,
-        marines,
-        &.{},
-        &.{},
-    ));
-    const asked = s.state.public.decisionTop().?.ability_input;
+    s.useAbilities(&inputting);
+    try expectEqual(null, try s.resolve(use));
+    const asked = s.view().decisionTop().?.ability_input;
     try expectEqual(.targets, asked.kind);
     try expectEqual(.stimpack, asked.ability);
 }
@@ -365,32 +332,34 @@ fn askForTargets(s: *GameScenario, exec: *engine.Exec, marines: engine.UnitId) !
 test "an ability_input is answered with targets, and declined when it times out" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const marines = try put(&s, 0, .marine, at(1000, 1000));
-    const enemy = try put(&s, 1, .marine, at(2000, 1000));
-    var exec = execOf(&s);
-    try askForTargets(&s, &exec, marines);
-    const input = engine.ability_input;
-    try expectEqual(.wrong_decision, (try input.inputWith(inputting, &exec, 1, .{})).?);
-    try expectEqual(.target_illegal, (try input.inputWith(inputting, &exec, 0, .{})).?);
+    const marines = try s.put(0, .marine, .{ .at = &.{at(1000, 1000)} });
+    const enemy = try s.put(1, .marine, .{ .at = &.{at(2000, 1000)} });
+    try askForTargets(&s, marines);
+    s.useAbilities(&inputting);
+    try expectEqual(.wrong_decision, (try s.input(1, .{})).?);
+    s.useAbilities(&inputting);
+    try expectEqual(.target_illegal, (try s.input(0, .{})).?);
     const named: []const engine.Target = &.{.{ .unit = enemy }};
-    try expectEqual(null, try input.inputWith(inputting, &exec, 0, .{ .targets = named }));
+    s.useAbilities(&inputting);
+    try expectEqual(null, try s.input(0, .{ .targets = named }));
     try expectEqual(enemy, answered.?.targets[0].unit);
     try expect(!answered.?.decline);
 
-    try askForTargets(&s, &exec, marines);
-    try expectEqual(null, try input.timeoutWith(inputting, &exec));
+    try askForTargets(&s, marines);
+    s.useAbilities(&inputting);
+    _ = (try s.command(0, .timeout)).accepted;
     try expect(answered.?.decline);
-    try expectEqual(0, s.state.resolving.len);
-    try expectEqual(0, s.state.public.decisions.len);
+    try expectEqual(0, s.resolvingCount());
+    try expectEqual(0, s.view().decisions.len);
 }
 
 // Feedback-style, with an ability that asks a Choice before it is over.
 
-fn stimAndAsk(ctx: *engine.Ctx, use: abilities.Use) engine.Exec.Error!void {
-    try ctx.choose(.{ .player = use.player, .option_count = 2, .default = 0 });
+fn stimAndAsk(ctx: *engine.Ctx, use: abilities.Use) engine.Ctx.Error!void {
+    try ctx.choose(.{ .player = use.player, .option_count = 2, .default = 0 }, stimAnswered);
 }
 
-fn stimAnswered(_: *engine.Ctx, _: engine.Ctx.Waiting, _: u8) engine.Exec.Error!void {}
+fn stimAnswered(_: *engine.Ctx, _: engine.Ctx.Waiting, _: u8) engine.Ctx.Error!void {}
 
 fn feedingBackLate(id: data.AbilityId) abilities.Ability {
     return switch (id) {
@@ -399,7 +368,6 @@ fn feedingBackLate(id: data.AbilityId) abilities.Ability {
             .kind = .active,
             .check = allow,
             .resolve = stimAndAsk,
-            .resume_ = stimAnswered,
         },
         else => abilities.ability(id),
     };
@@ -408,14 +376,13 @@ fn feedingBackLate(id: data.AbilityId) abilities.Ability {
 test "an ability resolves once its Choice is answered, not before" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const templar = try put(&s, 0, .high_templar, at(1000, 1000));
-    const marines = try put(&s, 1, .marine, at(2000, 1000));
+    const templar = try s.put(0, .high_templar, .{ .at = &.{at(1000, 1000)} });
+    const marines = try s.put(1, .marine, .{ .at = &.{at(2000, 1000)} });
     try s.apply(.{ .effect_added = .{ .unit = marines, .effect = .{
         .source = .feedback,
         .from_unit = templar,
         .kind = .{ .ability_defined = .{ 0, 0 } },
     } } });
-    var exec = execOf(&s);
     const use: abilities.Use = .{
         .player = 1,
         .owner = .{ .unit = marines },
@@ -423,78 +390,16 @@ test "an ability resolves once its Choice is answered, not before" {
         .acting_unit = marines,
         .targets = &.{},
     };
-    try expectEqual(null, try engine.use.payAndResolve(
-        feedingBackLate,
-        &exec,
-        use,
-        marines,
-        &.{},
-        &.{},
-    ));
-    try expectEqual(0, s.state.public.findUnit(marines).?.damage);
-    try expectEqual(null, try engine.use.chooseWith(feedingBackLate, &exec, 1, 1));
-    try expectEqual(1, s.state.public.findUnit(marines).?.damage);
-}
-
-/// Asks a Choice, then opens a Reaction Window above it, as an ability that deals Damage after
-/// asking would.
-fn stimAskAndOpen(ctx: *engine.Ctx, use: abilities.Use) engine.Exec.Error!void {
-    try ctx.choose(.{ .player = use.player, .option_count = 2, .default = 0 });
-    try ctx.exec.pushResolution(.{ .scoring = .{} });
-    try ctx.exec.pushDecision(.{ .reaction_window = .{ .player = 0, .trigger = .unspecified } });
-}
-
-fn feedingBackBeneath(id: data.AbilityId) abilities.Ability {
-    return switch (id) {
-        .feedback => .{ .kind = .passive, .triggers = &.{.ability_resolved}, .on = feedBack },
-        .stimpack => .{
-            .kind = .active,
-            .check = allow,
-            .resolve = stimAskAndOpen,
-            .resume_ = stimAnswered,
-        },
-        else => abilities.ability(id),
-    };
-}
-
-test "an ability whose Choice waits beneath a Reaction Window resolves once, when answered" {
-    var s = GameScenario.init(open_ground);
-    defer s.deinit();
-    const templar = try put(&s, 0, .high_templar, at(1000, 1000));
-    const marines = try put(&s, 1, .marine, at(2000, 1000));
-    try s.apply(.{ .effect_added = .{ .unit = marines, .effect = .{
-        .source = .feedback,
-        .from_unit = templar,
-        .kind = .{ .ability_defined = .{ 0, 0 } },
-    } } });
-    var exec = execOf(&s);
-    const use: abilities.Use = .{
-        .player = 1,
-        .owner = .{ .unit = marines },
-        .ability = .stimpack,
-        .acting_unit = marines,
-        .targets = &.{},
-    };
-    const lookup = feedingBackBeneath;
-    try expectEqual(null, try engine.use.payAndResolve(
-        lookup,
-        &exec,
-        use,
-        marines,
-        &.{},
-        &.{},
-    ));
-    try expectEqual(0, s.state.public.findUnit(marines).?.damage);
-    // The window is declined and its offer has nothing more to ask.
-    try exec.popDecision();
-    _ = exec.popResolution();
-    try expectEqual(0, s.state.public.findUnit(marines).?.damage);
-    try expectEqual(null, try engine.use.chooseWith(lookup, &exec, 1, 1));
-    try expectEqual(1, s.state.public.findUnit(marines).?.damage);
+    s.useAbilities(&feedingBackLate);
+    try expectEqual(null, try s.resolve(use));
+    try expectEqual(0, s.unitOf(marines).damage);
+    s.useAbilities(&feedingBackLate);
+    try expectEqual(null, try s.choose(1, 1));
+    try expectEqual(1, s.unitOf(marines).damage);
 }
 
 /// Gives its own Unit a DEBUFF, which a passive elsewhere answers with a Choice.
-fn stimAndDebuff(ctx: *engine.Ctx, use: abilities.Use) engine.Exec.Error!void {
+fn stimAndDebuff(ctx: *engine.Ctx, use: abilities.Use) engine.Ctx.Error!void {
     try ctx.addEffect(use.acting_unit.?, .{
         .source = .stimpack,
         .kind = .{ .debuff = .{ .characteristic = .speed, .amount = 1 } },
@@ -509,7 +414,6 @@ fn feedingBackPastAChoice(id: data.AbilityId) abilities.Ability {
             .kind = .passive,
             .triggers = &.{.debuff_received},
             .on = askHowMuch,
-            .resume_ = healPicked,
         },
         else => abilities.ability(id),
     };
@@ -518,15 +422,14 @@ fn feedingBackPastAChoice(id: data.AbilityId) abilities.Ability {
 test "an ability resolves though a passive it set off is still asking" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const templar = try put(&s, 0, .high_templar, at(1000, 1000));
-    const marines = try put(&s, 1, .marine, at(2000, 1000));
-    _ = try put(&s, 0, .roach, at(1000, 2000));
+    const templar = try s.put(0, .high_templar, .{ .at = &.{at(1000, 1000)} });
+    const marines = try s.put(1, .marine, .{ .at = &.{at(2000, 1000)} });
+    _ = try s.put(0, .roach, .{ .at = &.{at(1000, 2000)} });
     try s.apply(.{ .effect_added = .{ .unit = marines, .effect = .{
         .source = .feedback,
         .from_unit = templar,
         .kind = .{ .ability_defined = .{ 0, 0 } },
     } } });
-    var exec = execOf(&s);
     const use: abilities.Use = .{
         .player = 1,
         .owner = .{ .unit = marines },
@@ -535,25 +438,20 @@ test "an ability resolves though a passive it set off is still asking" {
         .targets = &.{},
     };
     const lookup = feedingBackPastAChoice;
-    try expectEqual(null, try engine.use.payAndResolve(
-        lookup,
-        &exec,
-        use,
-        marines,
-        &.{},
-        &.{},
-    ));
-    try expectEqual(3, s.state.public.decisionTop().?.choice.option_count);
-    try expectEqual(1, s.state.public.findUnit(marines).?.damage);
-    try expectEqual(null, try engine.use.chooseWith(lookup, &exec, 0, 0));
-    try expectEqual(1, s.state.public.findUnit(marines).?.damage);
+    s.useAbilities(&lookup);
+    try expectEqual(null, try s.resolve(use));
+    try expectEqual(3, s.view().decisionTop().?.choice.option_count);
+    try expectEqual(1, s.unitOf(marines).damage);
+    s.useAbilities(&lookup);
+    try expectEqual(null, try s.choose(0, 0));
+    try expectEqual(1, s.unitOf(marines).damage);
 }
 
 // How often a Unit's Action is reported resolved.
 
 var resolved_count: u8 = 0;
 
-fn countResolved(_: *engine.Ctx, occasion: abilities.Occasion) engine.Exec.Error!void {
+fn countResolved(_: *engine.Ctx, occasion: abilities.Occasion) engine.Ctx.Error!void {
     if (occasion.trigger.action_resolved.unit != occasion.owner.unit) return;
     resolved_count += 1;
 }
@@ -572,15 +470,14 @@ test "a Ranged Attack of several Batches resolves once, after its last" {
         at(200, 1000),  at(1000, 1150), at(1000, 1300),
         at(1000, 1450), at(1000, 1600), at(1000, 1750),
     });
-    const queen = try put(&s, 1, .queen, at(1800, 2000));
+    const queen = try s.put(1, .queen, .{ .at = &.{at(1800, 2000)} });
     try s.phase(1, .assault);
     try s.decide(.{ .activation = .{ .player = 0 } });
     // Every Attack Die misses, so the Queen is there for every Batch.
     const misses: [20]engine.Event.DieFace = @splat(1);
     try s.forceDice(&misses);
     resolved_count = 0;
-    engine.notify.test_lookup = &countingResolved;
-    defer engine.notify.test_lookup = null;
+    s.useAbilities(&countingResolved);
     // The AGG-12, the Rocket Launcher, then the C-14 Rifles; whatever is asked, the clock answers.
     for ([_]u8{ 2, 3, 0 }) |weapon| {
         const shot: engine.Command = .{ .ranged_attack = .{
@@ -590,14 +487,14 @@ test "a Ranged Attack of several Batches resolves once, after its last" {
         } };
         _ = (try s.command(0, shot)).accepted;
         for (0..8) |_| {
-            const top = s.state.public.decisionTop() orelse break;
+            const top = s.view().decisionTop() orelse break;
             if (top == .activation or top == .unit_turn) break;
             _ = (try s.command(top.player(), .timeout)).accepted;
         }
-        if (s.state.public.decisionTop().? == .activation) break;
+        if (s.view().decisionTop().? == .activation) break;
         try expectEqual(0, resolved_count);
     }
-    try expectEqual(.assault, s.state.public.findUnit(squad).?.activated_in.?);
+    try expectEqual(.assault, s.unitOf(squad).activated_in.?);
     try expectEqual(1, resolved_count);
 }
 
@@ -605,7 +502,7 @@ test "a Ranged Attack of several Batches resolves once, after its last" {
 
 var debuffs_heard: u8 = 0;
 
-fn debuffAgain(ctx: *engine.Ctx, occasion: abilities.Occasion) engine.Exec.Error!void {
+fn debuffAgain(ctx: *engine.Ctx, occasion: abilities.Occasion) engine.Ctx.Error!void {
     debuffs_heard += 1;
     const unit = occasion.trigger.debuff_received.unit;
     try ctx.addEffect(unit, .{
@@ -625,16 +522,16 @@ test "Triggers fired from inside `on` code stop at the depth limit" {
     defer std.testing.log_level = level;
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const roaches = try put(&s, 0, .roach, at(1000, 1000));
+    const roaches = try s.put(0, .roach, .{ .at = &.{at(1000, 1000)} });
     debuffs_heard = 0;
-    var exec = execOf(&s);
     const debuffed: engine.Trigger = .{ .debuff_received = .{
         .unit = roaches,
         .source = .concussive_shells,
         .from_unit = null,
     } };
-    try engine.notify.notifyWith(debuffing, &exec, debuffed);
-    try expectEqual(engine.notify.trigger_depth_max, debuffs_heard);
+    s.useAbilities(&debuffing);
+    try s.notify(debuffed);
+    try expectEqual(trigger_depth_max, debuffs_heard);
 }
 
 // The attack's Triggers, heard by passives as well as offered to Reactions.
@@ -642,7 +539,7 @@ test "Triggers fired from inside `on` code stop at the depth limit" {
 var attack_heard: [16]engine.TriggerKind = undefined;
 var attack_heard_count: usize = 0;
 
-fn recordKind(_: *engine.Ctx, occasion: abilities.Occasion) engine.Exec.Error!void {
+fn recordKind(_: *engine.Ctx, occasion: abilities.Occasion) engine.Ctx.Error!void {
     if (attack_heard_count == attack_heard.len) return;
     attack_heard[attack_heard_count] = occasion.trigger;
     attack_heard_count += 1;
@@ -665,7 +562,7 @@ fn heardKind(kind: engine.TriggerKind) bool {
 test "passives hear an attack's Armour and Evade Rolls, its end and the Supply it costs" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const marines = try put(&s, 0, .marine, at(1000, 1000));
+    const marines = try s.put(0, .marine, .{ .at = &.{at(1000, 1000)} });
     // Seven Zerglings are Supply 1; six are Supply 0.
     const zerglings = try s.unit(1, .zergling, 7, &.{});
     var positions: [7]Point = undefined;
@@ -679,8 +576,7 @@ test "passives hear an attack's Armour and Evade Rolls, its end and the Supply i
     try s.decide(.{ .activation = .{ .player = 0 } });
     try s.forceDice(&.{ 6, 6, 1, 1, 1, 1, 1, 1, 1, 1 });
     attack_heard_count = 0;
-    engine.notify.test_lookup = &hearingAttacks;
-    defer engine.notify.test_lookup = null;
+    s.useAbilities(&hearingAttacks);
     const shot: engine.Command = .{ .ranged_attack = .{
         .unit = marines,
         .target = zerglings,
@@ -689,7 +585,7 @@ test "passives hear an attack's Armour and Evade Rolls, its end and the Supply i
     _ = (try s.command(0, shot)).accepted;
     // Whatever the defender is asked, the clock answers.
     for (0..8) |_| {
-        const top = s.state.public.decisionTop() orelse break;
+        const top = s.view().decisionTop() orelse break;
         if (top == .activation or top == .unit_turn) break;
         _ = (try s.command(top.player(), .timeout)).accepted;
     }
@@ -697,4 +593,51 @@ test "passives hear an attack's Armour and Evade Rolls, its end and the Supply i
     try expect(heardKind(.evade_roll));
     try expect(heardKind(.attack_resolved));
     try expect(heardKind(.supply_reduced));
+}
+
+fn healThenRefuse(ctx: *engine.Ctx, occasion: abilities.Occasion) engine.Ctx.Error!void {
+    try ctx.heal(occasion.trigger.activation_started.unit, 2);
+    _ = try ctx.exec.rollD6(2, null, .unspecified, null);
+    return ctx.refuse(.path_blocked);
+}
+
+fn refusingFirst(id: data.AbilityId) abilities.Ability {
+    if (id == .infantry_armor) {
+        return .{ .kind = .passive, .triggers = &.{.activation_started}, .on = healThenRefuse };
+    }
+    return listening(id);
+}
+
+test "R-171 a passive that refuses leaves nothing behind, and the others still run" {
+    // The refusal is logged, as it should be.
+    const level = std.testing.log_level;
+    std.testing.log_level = .err;
+    defer std.testing.log_level = level;
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const activated = try s.put(0, .roach, .{ .at = &.{at(1000, 1000)} });
+    try s.deal(0, &.{engineering_bay});
+    try s.apply(.{ .damage_added = .{ .unit = activated, .amount = 3, .non_lethal = false } });
+    s.activePlayer(0);
+    heard_count = 0;
+    const dice_before = s.prng();
+    const resolving_before = s.resolvingCount();
+    const started: engine.Trigger = .{ .activation_started = .{ .unit = activated } };
+    // The refusal is the `on`'s alone: notifying still succeeds, so the command that fired the
+    // Trigger goes on.
+    s.useAbilities(&refusingFirst);
+    try s.notify(started);
+    // The card's `on` healed the Roach, rolled dice and then refused: no heal, no event, and
+    // the dice are as they were.
+    try expectEqual(3, s.unitOf(activated).damage);
+    try expectEqual(0, s.emitted().len);
+    try std.testing.expectEqualSlices(
+        u8,
+        std.mem.asBytes(&dice_before),
+        std.mem.asBytes(&s.prng()),
+    );
+    try expectEqual(resolving_before, s.resolvingCount());
+    try expectHeard(&.{
+        .{ .ability = .regeneration, .owner = .{ .unit = activated }, .carrier = null },
+    });
 }

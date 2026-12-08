@@ -20,8 +20,10 @@ pub const Setup = struct {
         .fixed = .{ .mission = .frontlines, .deployment = .meeting_engagement, .red = 0 },
     },
     roster: GameView.Roster = .open,
-    /// A table's own Mineral limit for the lists. Null: the Engagement Scale's.
+    /// With `minerals_max`, a Custom table's limits. Null gas with a set Mineral limit: a Setup
+    /// stored before Custom; gas is a tenth.
     minerals_max: ?u16 = null,
+    gas_max: ?u16 = null,
 
     pub const SetupPlayer = struct {
         list: lists.List,

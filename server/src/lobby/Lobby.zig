@@ -6,6 +6,8 @@ const std = @import("std");
 const api = @import("api");
 const invite = @import("invite.zig");
 const slot = @import("slot.zig");
+const rules = @import("../lists/validate.zig");
+const data = @import("data");
 const Allocator = std.mem.Allocator;
 const assert = std.debug.assert;
 const Slot = slot.Slot;
@@ -14,12 +16,13 @@ const Lobby = @This();
 
 /// Soft limit, tables open at once.
 pub const tables_max = 256;
-/// Soft limit, minerals.
-pub const minerals_limit_max = 100_000;
 /// Soft limit, minutes per player.
 pub const clock_minutes_max = 600;
 /// A seated player with no socket for longer than this leaves the table, seconds.
 pub const away_s_max = 60;
+/// A table that started is remembered for its players this long, seconds, so a tab that
+/// reconnects in between still learns of the game.
+pub const start_kept_s = away_s_max;
 
 pub const Error = error{
     LobbyFull,
@@ -32,8 +35,10 @@ pub const Error = error{
     WrongCode,
     ListMissing,
     NotReady,
+    ListMismatch,
     NameInvalid,
     MineralsInvalid,
+    GasInvalid,
     ClockInvalid,
 };
 
@@ -43,15 +48,22 @@ pub const Change = slot.Change;
 /// A table whose game is being written; it is frozen until `finishStart` or `abortStart`.
 pub const Starting = struct {
     settings: api.TableSettings,
-    players: [2]struct { user_id: api.UserId, list_id: api.ListId },
+    players: [2]struct { user_id: api.UserId, list_id: api.ListId, fingerprint: u64 },
 };
 
-// ponytail: open tables live in memory and are lost on restart; persist them if playtesters
-// complain. A seated player who never opened a socket is never pruned.
+const RecentStart = struct {
+    started: api.TableStarted,
+    players: [2]api.UserId,
+    at_s: u32,
+};
+
+// Gap: open tables live in memory and are lost on restart; they are not persisted.
 io: std.Io,
 mutex: std.Io.Mutex = .init,
 slots: [tables_max]?Slot = @splat(null),
 id_last: api.TableId = 0,
+/// Soft limit: games that started in the last `start_kept_s`; a full table overwrites the oldest.
+recent_starts: [tables_max]?RecentStart = @splat(null),
 
 pub fn init(io: std.Io) Lobby {
     return .{ .io = io };
@@ -68,9 +80,13 @@ pub fn create(
     request: api.TableCreate,
     random: [invite.random_len]u8,
     now_s: u32,
+    host_online: bool,
 ) !Change {
     try check(request);
-    const seat: slot.Seat = .{ .user = try .init(host) };
+    const seat: slot.Seat = .{
+        .user = try .init(host),
+        .away_since_s = if (host_online) null else now_s,
+    };
     const name: slot.Name = try .init(request.name);
     lobby.lock();
     defer lobby.unlock();
@@ -125,8 +141,14 @@ pub fn join(
     table_id: api.TableId,
     user: api.PublicUser,
     code: ?[]const u8,
+    now_s: u32,
+    user_online: bool,
 ) !Change {
-    const seat: slot.Seat = .{ .user = try .init(user) };
+    // A player with no socket is away from the moment they sit, so they are pruned too.
+    const seat: slot.Seat = .{
+        .user = try .init(user),
+        .away_since_s = if (user_online) null else now_s,
+    };
     lobby.lock();
     defer lobby.unlock();
     if (lobby.seatedAt(user.id) != null) return error.AlreadySeated;
@@ -172,14 +194,18 @@ pub fn setSeat(
     table_id: api.TableId,
     user_id: api.UserId,
     list: ?api.ListSummary,
+    fingerprint: u64,
     ready: bool,
 ) !Change {
-    const chosen: ?slot.List = if (list) |summary| try .init(summary) else null;
+    const chosen: ?slot.List = if (list) |summary| try .init(summary, fingerprint) else null;
     lobby.lock();
     defer lobby.unlock();
     const table = try lobby.open(table_id);
     const index = table.seatOf(user_id) orelse return error.NotSeated;
     if (ready and chosen == null) return error.ListMissing;
+    if (chosen) |new| {
+        if (!fits(table.settings, new)) return error.ListMismatch;
+    }
     const seat = &table.seats[index].?;
     const old_id: ?api.ListId = if (seat.list) |old| old.id else null;
     const new_id: ?api.ListId = if (chosen) |new| new.id else null;
@@ -189,6 +215,51 @@ pub fn setSeat(
     return before.after(arena, table);
 }
 
+/// A user's list was edited, or deleted (`summary` null). If it is the one chosen at their table
+/// the seat takes the new summary and loses `ready`; null when it is not chosen there.
+pub fn listChanged(
+    lobby: *Lobby,
+    arena: Allocator,
+    user_id: api.UserId,
+    list_id: api.ListId,
+    summary: ?api.ListSummary,
+    fingerprint: u64,
+) !?Change {
+    const chosen: ?slot.List = if (summary) |new| try .init(new, fingerprint) else null;
+    lobby.lock();
+    defer lobby.unlock();
+    const table = lobby.seatedAt(user_id) orelse return null;
+    // Also at a frozen table: `abortStart` then leaves the seat as the edit made it.
+    const seat = &table.seats[table.seatOf(user_id).?].?;
+    const old = seat.list orelse return null;
+    if (old.id != list_id) return null;
+    const before = table.before();
+    seat.list = chosen;
+    seat.ready = false;
+    return try before.after(arena, table);
+}
+
+/// What the table can tell from a seat's summary: a scale table takes only lists built for that
+/// scale, and every table limits Minerals. Whether the whole list is legal there is
+/// `validate.fitsTable`, which the handlers ask with the full list.
+pub fn fits(settings: api.TableSettings, list: slot.List) bool {
+    switch (settings.limits) {
+        .scale => |scale| switch (list.limits) {
+            .scale => |own| if (own != scale) return false,
+            .custom => return false,
+        },
+        .custom => {},
+    }
+    return list.minerals <= mineralsMax(settings.limits);
+}
+
+fn mineralsMax(limits: api.Limits) u32 {
+    return switch (limits) {
+        .scale => |scale| data.engagement_scale.mineralsMax(scale),
+        .custom => |custom| custom.minerals_max,
+    };
+}
+
 /// Host only, both seats ready. Freezes the table while the caller writes the game.
 pub fn beginStart(lobby: *Lobby, table_id: api.TableId, user_id: api.UserId) Error!Starting {
     lobby.lock();
@@ -196,10 +267,18 @@ pub fn beginStart(lobby: *Lobby, table_id: api.TableId, user_id: api.UserId) Err
     const table = try lobby.open(table_id);
     if (table.hostId() != user_id) return error.NotHost;
     if (table.status() != .ready) return error.NotReady;
+    for (table.seats) |seat| {
+        const list = seat.?.list.?;
+        if (!fits(table.settings, list)) return error.ListMismatch;
+    }
     table.started = true;
     var starting: Starting = .{ .settings = table.settings, .players = undefined };
     for (&starting.players, table.seats) |*player, seat| {
-        player.* = .{ .user_id = seat.?.user.id, .list_id = seat.?.list.?.id };
+        player.* = .{
+            .user_id = seat.?.user.id,
+            .list_id = seat.?.list.?.id,
+            .fingerprint = seat.?.list.?.fingerprint,
+        };
     }
     return starting;
 }
@@ -213,14 +292,52 @@ pub fn abortStart(lobby: *Lobby, table_id: api.TableId) void {
     table.started = false;
 }
 
-pub fn finishStart(lobby: *Lobby, table_id: api.TableId) Change {
+/// The game exists: the table goes, and its players can learn of the game from `startedFor`.
+pub fn finishStart(
+    lobby: *Lobby,
+    table_id: api.TableId,
+    game_id: api.GameId,
+    now_s: u32,
+) Change {
     lobby.lock();
     defer lobby.unlock();
     const table = lobby.find(table_id).?;
     assert(table.started);
     const before = table.before();
+    lobby.remember(.{
+        .started = .{ .table_id = table_id, .game_id = game_id },
+        .players = .{ table.seats[0].?.user.id, table.seats[1].?.user.id },
+        .at_s = now_s,
+    });
     lobby.remove(table_id);
     return before.removed();
+}
+
+/// The table of `user_id` that started within `start_kept_s` of `now_s`, if any.
+pub fn startedFor(lobby: *Lobby, user_id: api.UserId, now_s: u32) ?api.TableStarted {
+    lobby.lock();
+    defer lobby.unlock();
+    var newest: ?RecentStart = null;
+    for (lobby.recent_starts) |maybe| {
+        const recent = maybe orelse continue;
+        if (now_s -| recent.at_s > start_kept_s) continue;
+        if (recent.players[0] != user_id and recent.players[1] != user_id) continue;
+        if (newest == null or recent.at_s >= newest.?.at_s) newest = recent;
+    }
+    return if (newest) |recent| recent.started else null;
+}
+
+/// Overwrites an empty place, or else the oldest start.
+fn remember(lobby: *Lobby, recent: RecentStart) void {
+    var oldest: *?RecentStart = &lobby.recent_starts[0];
+    for (&lobby.recent_starts) |*maybe| {
+        const held = maybe.* orelse {
+            maybe.* = recent;
+            return;
+        };
+        if (held.at_s < oldest.*.?.at_s) oldest = maybe;
+    }
+    oldest.* = recent;
 }
 
 /// Null when there is no such table, or it is private and `viewer` is not at it.
@@ -336,8 +453,14 @@ fn remove(lobby: *Lobby, table_id: api.TableId) void {
 fn check(request: api.TableCreate) Error!void {
     const settings = request.settings;
     if (std.mem.trim(u8, request.name, " ").len == 0) return error.NameInvalid;
-    if (settings.minerals_limit == 0) return error.MineralsInvalid;
-    if (settings.minerals_limit > minerals_limit_max) return error.MineralsInvalid;
+    switch (settings.limits) {
+        .scale => {},
+        .custom => |custom| {
+            if (custom.minerals_max == 0) return error.MineralsInvalid;
+            if (custom.minerals_max > rules.minerals_limit_max) return error.MineralsInvalid;
+            if (custom.gas_max > rules.gas_limit_max) return error.GasInvalid;
+        },
+    }
     if (settings.clock_minutes) |minutes| {
         if (minutes == 0) return error.ClockInvalid;
         if (minutes > clock_minutes_max) return error.ClockInvalid;

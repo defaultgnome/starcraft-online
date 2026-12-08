@@ -4,19 +4,22 @@
 
 const std = @import("std");
 const data = @import("data");
+const abilities = @import("../abilities.zig");
 const command = @import("../command.zig");
 const content = @import("../content.zig");
 const effect = @import("../effect.zig");
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const rules_version = @import("../rules_version.zig");
-const scene = @import("../query/scene.zig");
+const loadout_file = @import("../rules/loadout.zig");
 const supply = @import("../rules/supply.zig");
 const unit_file = @import("../unit.zig");
 const Event = @import("../event.zig").Event;
 const GameView = @import("../game_view.zig").GameView;
+const Scratch = @import("../query/Scratch.zig");
 const Rejection = @import("../rejection.zig").Rejection;
 const Unit = unit_file.Unit;
+const limits = geometry.limits;
 
 /// Part 11, HIDDEN: seen only from this close, in 1/100 inch.
 const hidden_sight_distance = 400;
@@ -25,8 +28,14 @@ const creep_distance = 600;
 
 pub const Reader = struct {
     view: *const GameView,
-    /// Scratch memory for geometry.
-    arena: std.mem.Allocator,
+    /// Memory for results the caller may keep. A Reader that builds none leaves it failing.
+    arena: std.mem.Allocator = .failing,
+    /// Where the Board of the view is built and kept. Null: this Reader never builds one.
+    scratch: ?*Scratch = null,
+    /// How many answers deep this Reader is: a copy made by `rules/ask.zig` for each answer.
+    answer_depth: u8 = 0,
+    /// Where this Reader gets ability code: the engine's own unless a State says otherwise.
+    lookup: *const abilities.Lookup = &abilities.ability,
 
     pub const FoundEffect = struct {
         unit: ids.UnitId,
@@ -37,6 +46,12 @@ pub const Reader = struct {
         return rules_version.before(reader.view.rules_version, version);
     }
 
+    /// Whether `name`, as an event or a Question holds it, is the weapon `id` in this game's
+    /// rules version.
+    pub fn weaponNamed(reader: *const Reader, name: []const u8, id: data.WeaponId) bool {
+        return std.mem.eql(u8, name, content.weaponName(reader.view.rules_version, id));
+    }
+
     /// The pointer and the slices behind it are the view as it is now: a `Ctx` method that
     /// changes the game replaces them, so ask again after one.
     pub fn unit(reader: *const Reader, id: ids.UnitId) *const Unit {
@@ -45,6 +60,11 @@ pub const Reader = struct {
 
     pub fn profile(reader: *const Reader, id: ids.UnitId) *const data.UnitProfile {
         return content.unitProfile(reader.view.rules_version, reader.unit(id).profile);
+    }
+
+    /// What the Unit carries now (rules 9.1.7).
+    pub fn loadout(reader: *const Reader, id: ids.UnitId) loadout_file.Loadout {
+        return loadout_file.ofUnit(reader.view.rules_version, reader.unit(id));
     }
 
     pub fn owner(reader: *const Reader, id: ids.UnitId) ids.PlayerId {
@@ -163,19 +183,24 @@ pub const Reader = struct {
     }
 
     /// The enemy Units on the battlefield nearest any Model of `from`, all that tie, by id
-    /// order. In the Reader's arena.
-    pub fn closestEnemies(reader: *const Reader, from: ids.UnitId) []const ids.UnitId {
-        var found: std.ArrayList(ids.UnitId) = .empty;
+    /// order: a prefix of `found`.
+    pub fn closestEnemies(
+        reader: *const Reader,
+        from: ids.UnitId,
+        found: *[limits.board_model_count_max]ids.UnitId,
+    ) []const ids.UnitId {
+        var count: usize = 0;
         var nearest: u32 = std.math.maxInt(u32);
         for (reader.view.units) |other| {
             if (!other.onBattlefield() or !reader.isEnemy(from, other.id)) continue;
             const distance = reader.distanceBetween(from, other.id) orelse continue;
             if (distance > nearest) continue;
-            if (distance < nearest) found.clearRetainingCapacity();
+            if (distance < nearest) count = 0;
             nearest = distance;
-            found.append(reader.arena, other.id) catch @panic("reader: out of memory");
+            found[count] = other.id;
+            count += 1;
         }
-        return found.items;
+        return found[0..count];
     }
 
     /// How many Models of `id` are within `distance` (1/100 inch) of any Model of `other`.
@@ -236,6 +261,7 @@ pub const Reader = struct {
         if (range) |distance| {
             if (!reader.unitWithin(from, target, distance)) return .target_out_of_range;
         }
+        // R-056: a pick is a target too, so Line of Sight is from the ability's user.
         // R-126: a HIDDEN friend too is seen only from 4".
         if (options.line_of_sight and !reader.unitVisible(from, target)) {
             return .target_not_visible;
@@ -243,12 +269,28 @@ pub const Reader = struct {
         return null;
     }
 
-    /// The view as a Board, built anew in the arena.
+    /// Whether a Model of a Unit on the battlefield that is not `player`'s is within `distance`
+    /// (1/100 inch) of `circle`.
+    pub fn enemyModelWithin(
+        reader: *const Reader,
+        player: ids.PlayerId,
+        circle: geometry.Circle,
+        distance: i32,
+    ) bool {
+        for (reader.view.units) |other| {
+            if (other.owner == player or !other.onBattlefield()) continue;
+            for (other.models) |model| {
+                if (geometry.circlesWithin(circle, circleOf(model), distance)) return true;
+            }
+        }
+        return false;
+    }
+
+    /// The view as a Board, built when first asked and kept while the view stays as it is. Like
+    /// `unit`, it is the view as it is now: ask again after a change. Running out of memory is
+    /// the Scratch's `failure`.
     pub fn loadBoard(reader: *const Reader) *const geometry.Board {
-        return scene.load(reader.arena, reader.view) catch |failure| switch (failure) {
-            error.OutOfMemory => @panic("reader: out of memory"),
-            else => @panic("reader: the view does not load as a board"),
-        };
+        return reader.scratch.?.board(reader.view);
     }
 
     /// Part 11, HIDDEN: near any Model of a HIDDEN Unit, the whole Unit may be seen.

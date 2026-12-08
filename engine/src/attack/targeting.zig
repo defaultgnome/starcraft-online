@@ -11,6 +11,8 @@ const casualties = @import("casualties.zig");
 const effect = @import("../effect.zig");
 const grants = @import("targeting_grants.zig");
 const characteristics = @import("../rules/characteristics.zig");
+const questions = @import("../rules/question.zig");
+const asking = @import("../rules/ask.zig");
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const keywords = @import("keywords.zig");
@@ -22,6 +24,7 @@ const Event = @import("../event.zig").Event;
 const GameView = @import("../game_view.zig").GameView;
 const Command = @import("../command.zig").Command;
 const Reader = @import("../abilities/reader.zig").Reader;
+const Scratch = @import("../query/Scratch.zig");
 const Rejection = @import("../rejection.zig").Rejection;
 const Unit = @import("../unit.zig").Unit;
 
@@ -83,13 +86,11 @@ pub fn aim(
     target: ids.UnitId,
     spotter: ?Event.ModelRef,
 ) Allocator.Error!Result {
-    return aimAs(abilities.ability, reader, attacker, weapon, target, spotter, .{});
+    return aimAs(reader, attacker, weapon, target, spotter, .{});
 }
 
-/// The Batch a command asks for, with the Reaction it names (R-129). The abilities' code comes
-/// from `lookup`, so tests can supply their own.
+/// The Batch a command asks for, with the Reaction it names (R-129).
 pub fn aimUsing(
-    comptime lookup: abilities.Lookup,
     reader: *const Reader,
     attack: Command.Attack,
 ) Allocator.Error!Result {
@@ -98,14 +99,14 @@ pub fn aimUsing(
     const target = attack.target;
     const spotter = attack.spotter;
     const ability = attack.uses orelse
-        return aimAs(lookup, reader, attacker, weapon, target, spotter, .{});
+        return aimAs(reader, attacker, weapon, target, spotter, .{});
     // ADR-0012: a Unit in Reserves answers like a missing one, before any ability is asked.
     const aimed_at = reader.view.findUnit(target) orelse return .{ .refused = .target_illegal };
     if (!aimed_at.onBattlefield()) return .{ .refused = .target_illegal };
-    for (try grants.available(lookup, reader, attacker, weapon, target)) |grant| {
+    for (try grants.available(reader, attacker, weapon, target)) |grant| {
         if (grant.ability != ability) continue;
-        const kept: characteristics.Kept = .{ .keywords = grant.keywords };
-        var found = try aimAs(lookup, reader, attacker, weapon, target, spotter, kept);
+        const kept: questions.Kept = .{ .keywords = grant.keywords };
+        var found = try aimAs(reader, attacker, weapon, target, spotter, kept);
         if (found == .aimed) {
             found.aimed.granted_by = ability;
             found.aimed.keywords = grant.keywords;
@@ -117,15 +118,14 @@ pub fn aimUsing(
 
 /// The weapon as it is, with what `kept` already gave this attack.
 pub fn aimAs(
-    comptime lookup: abilities.Lookup,
     reader: *const Reader,
     attacker: ids.UnitId,
     weapon: u8,
     target: ids.UnitId,
     spotter: ?Event.ModelRef,
-    kept: characteristics.Kept,
+    kept: questions.Kept,
 ) Allocator.Error!Result {
-    const carried = loadoutOf(reader, attacker);
+    const carried = reader.loadout(attacker);
     if (weapon >= carried.count) return .{ .refused = .not_eligible_now };
     const slot = &carried.weapons[weapon];
     if (weaponRefusal(reader, attacker, slot)) |why| return .{ .refused = why };
@@ -133,15 +133,15 @@ pub fn aimAs(
     if (models == 0) return .{ .refused = .weapon_already_fired };
     if (!targetable(reader, attacker, slot, target)) return .{ .refused = .target_illegal };
     const changes = kept.changes;
-    var stats = try characteristics.weaponCarrying(lookup, reader, attacker, slot, target, changes);
+    var stats = try characteristics.weaponCarrying(reader, attacker, slot, target, changes);
     stats.keywords = try std.mem.concat(reader.arena, effect.WeaponKeyword, &.{
         stats.keywords,
         kept.keywords,
     });
-    if (engagementRefusal(lookup, reader, attacker, slot, stats, target)) |why| {
+    if (engagementRefusal(reader, attacker, slot, stats, target)) |why| {
         return .{ .refused = why };
     }
-    if (spotter) |ref| return spot(lookup, reader, attacker, slot, models, target, ref);
+    if (spotter) |ref| return spot(reader, attacker, slot, models, target, ref);
     const inches = stats.range orelse return .{ .refused = switch (slot.weapon.range) {
         .flamer_template => .template_not_supported,
         .engagement, .inches => .weapon_wrong_phase,
@@ -152,7 +152,7 @@ pub fn aimAs(
         .range_long = @max(range, longRange(stats)),
         .indirect = keywords.has(stats.keywords, .indirect_fire),
     });
-    const token = try spotByToken(lookup, reader, attacker, slot, models, target) orelse
+    const token = try spotByToken(reader, attacker, slot, models, target) orelse
         return measured;
     if (measured != .aimed) return token;
     // The token also frees the casualties of a target the weapon reaches by itself.
@@ -173,31 +173,28 @@ fn longRange(stats: characteristics.WeaponStats) i32 {
 /// The Units `unit`'s weapon may be aimed at, through a spotter where nothing else reaches; none
 /// for a template weapon. The view must load as a board and hold `unit`.
 pub fn validTargets(
-    arena: Allocator,
-    view: *const GameView,
+    reader: *const Reader,
     unit: ids.UnitId,
     weapon: u8,
 ) Allocator.Error![]const TargetOption {
-    return validTargetsWith(abilities.ability, arena, view, unit, weapon);
+    return validTargetsOf(reader, unit, weapon);
 }
 
-pub fn validTargetsWith(
-    comptime lookup: abilities.Lookup,
-    arena: Allocator,
-    view: *const GameView,
+fn validTargetsOf(
+    reader: *const Reader,
     unit: ids.UnitId,
     weapon: u8,
 ) Allocator.Error![]const TargetOption {
-    const reader: Reader = .{ .view = view, .arena = arena };
-    const carried = loadoutOf(&reader, unit);
+    const view = reader.view;
+    const carried = reader.loadout(unit);
     if (weapon >= carried.count) return &.{};
     if (isTemplate(&carried.weapons[weapon])) return &.{};
     var found: std.ArrayList(TargetOption) = .empty;
     for (view.units) |other| {
-        const route = try routeTo(lookup, &reader, unit, weapon, other.id) orelse continue;
+        const route = try routeTo(reader, unit, weapon, other.id) orelse continue;
         const aimed = route.aimed;
         const spotter = route.spotter;
-        const dice = try sequence.attackDice(&reader, .{
+        const dice = try sequence.attackDice(reader, .{
             .attacker = unit,
             .weapon = carried.weapons[weapon].weapon.name,
             .target = other.id,
@@ -207,7 +204,7 @@ pub fn validTargetsWith(
             .keywords = aimed.keywords,
             .casualty_rule = .any,
         });
-        try found.append(arena, .{
+        try found.append(reader.arena, .{
             .unit = other.id,
             .dice = dice,
             .spotter = spotter,
@@ -225,20 +222,19 @@ const Route = struct {
 /// How `target` may be shot, free ways first: as the weapon is, through a spotter, and only
 /// then with a Reaction.
 fn routeTo(
-    comptime lookup: abilities.Lookup,
     reader: *const Reader,
     attacker: ids.UnitId,
     weapon: u8,
     target: ids.UnitId,
 ) Allocator.Error!?Route {
-    const plain = try aimAs(lookup, reader, attacker, weapon, target, null, .{});
+    const plain = try aimAs(reader, attacker, weapon, target, null, .{});
     if (plain == .aimed) return .{ .aimed = plain.aimed };
-    if (try spotterFor(lookup, reader, attacker, weapon, target)) |ref| {
-        const spotted = try aimAs(lookup, reader, attacker, weapon, target, ref, .{});
+    if (try spotterFor(reader, attacker, weapon, target)) |ref| {
+        const spotted = try aimAs(reader, attacker, weapon, target, ref, .{});
         return .{ .aimed = spotted.aimed, .spotter = ref };
     }
-    for (try grants.available(lookup, reader, attacker, weapon, target)) |grant| {
-        const used = try aimUsing(lookup, reader, .{
+    for (try grants.available(reader, attacker, weapon, target)) |grant| {
+        const used = try aimUsing(reader, .{
             .unit = attacker,
             .weapon = weapon,
             .target = target,
@@ -251,19 +247,18 @@ fn routeTo(
 
 /// The first spotter Model that reaches `target`, by the order abilities allow them.
 fn spotterFor(
-    comptime lookup: abilities.Lookup,
     reader: *const Reader,
     attacker: ids.UnitId,
     weapon: u8,
     target: ids.UnitId,
 ) Allocator.Error!?Event.ModelRef {
-    const slot = &loadoutOf(reader, attacker).weapons[weapon];
-    const origin = originOf(lookup, reader, attacker, slot);
+    const slot = &reader.loadout(attacker).weapons[weapon];
+    const origin = originOf(reader, attacker, slot);
     for (origin.spotters()) |allowed| {
         const spotting = reader.view.findUnit(allowed.unit) orelse continue;
         for (0..spotting.models.len) |model| {
             const ref: Event.ModelRef = .{ .unit = allowed.unit, .model = @intCast(model) };
-            const result = try aimAs(lookup, reader, attacker, weapon, target, ref, .{});
+            const result = try aimAs(reader, attacker, weapon, target, ref, .{});
             if (result == .aimed) return ref;
         }
     }
@@ -273,12 +268,6 @@ fn spotterFor(
 pub fn isTemplate(slot: *const loadout.WeaponSlot) bool {
     return slot.weapon.range == .flamer_template or
         slot.weapon.rate_of_attack == .blast_template_plus;
-}
-
-pub fn loadoutOf(reader: *const Reader, id: ids.UnitId) loadout.Loadout {
-    const unit = reader.unit(id);
-    const model_count: u8 = @intCast(@min(unit.models.len, std.math.maxInt(u8)));
-    return loadout.loadout(reader.profile(id), unit.upgrades, model_count);
 }
 
 const WeaponRange = struct {
@@ -353,7 +342,6 @@ fn targetable(
 
 /// R-084: PINPOINT shoots into combat, never out of it. A passive of either side may allow both.
 fn engagementRefusal(
-    comptime lookup: abilities.Lookup,
     reader: *const Reader,
     attacker: ids.UnitId,
     slot: *const loadout.WeaponSlot,
@@ -366,13 +354,13 @@ fn engagementRefusal(
         geometry.engagement.unitsEngaged(reader.loadBoard(), attacker, target)
     else
         !reader.engaged(target) or keywords.has(stats.keywords, .pinpoint);
-    var question: characteristics.Question = .{ .may_target = .{
+    var question: questions.Question = .{ .may_target = .{
         .attacker = attacker,
         .target = target,
         .weapon_name = slot.weapon.name,
     } };
-    characteristics.askWith(lookup, reader, attacker, &question);
-    characteristics.askWith(lookup, reader, target, &question);
+    asking.ask(reader, attacker, &question);
+    asking.ask(reader, target, &question);
     // A restriction wins over every permission (Point Blank).
     if (question.may_target.forbidden) return .target_illegal;
     return if (allowed or question.may_target.allowed) null else .target_illegal;
@@ -434,29 +422,27 @@ fn look(
 }
 
 fn originOf(
-    comptime lookup: abilities.Lookup,
     reader: *const Reader,
     attacker: ids.UnitId,
     slot: *const loadout.WeaponSlot,
-) characteristics.RangeOrigin {
-    var question: characteristics.Question = .{ .range_origin = .{
+) questions.RangeOrigin {
+    var question: questions.Question = .{ .range_origin = .{
         .attacker = attacker,
         .weapon_name = slot.weapon.name,
     } };
-    characteristics.askWith(lookup, reader, attacker, &question);
+    asking.ask(reader, attacker, &question);
     return question.range_origin;
 }
 
 /// The weapon's Range ignored for a target close to an allowed token: every unfired Model acts.
 fn spotByToken(
-    comptime lookup: abilities.Lookup,
     reader: *const Reader,
     attacker: ids.UnitId,
     slot: *const loadout.WeaponSlot,
     models: u32,
     target: ids.UnitId,
 ) Allocator.Error!?Result {
-    const origin = originOf(lookup, reader, attacker, slot);
+    const origin = originOf(reader, attacker, slot);
     const near = for (origin.tokenSpotters()) |allowed| {
         if (reader.tokenWithin(target, allowed.token, allowed.distance)) break true;
     } else false;
@@ -480,7 +466,6 @@ fn spotByToken(
 
 /// R-058: with a spotter, its Model alone is the one Range and sight are measured from.
 fn spot(
-    comptime lookup: abilities.Lookup,
     reader: *const Reader,
     attacker: ids.UnitId,
     slot: *const loadout.WeaponSlot,
@@ -488,7 +473,7 @@ fn spot(
     target: ids.UnitId,
     spotter: Event.ModelRef,
 ) Allocator.Error!Result {
-    const origin = originOf(lookup, reader, attacker, slot);
+    const origin = originOf(reader, attacker, slot);
     const distance = for (origin.spotters()) |allowed| {
         if (allowed.unit == spotter.unit) break allowed.distance;
     } else return .{ .refused = .target_illegal };

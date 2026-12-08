@@ -73,7 +73,7 @@ function TableRows(props: { all: Table[]; shown: Table[] }) {
   const session = useSession();
   const join = useJoinTable();
   const navigate = useNavigate();
-  const mine = () => tableOf(props.all, session.user()?.id ?? 0);
+  const mine = () => tableOf(props.all, session.user()?.id ?? null);
   const enter = async (table: Table) => {
     if (mine()?.id !== table.id) {
       const joined = await join
@@ -116,7 +116,7 @@ function Row(props: { table: Table; mine: boolean; blocked: boolean; onEnter: ()
     timerLabel(props.table.settings.clock_minutes);
   return (
     <div class={["fr row max-md:!items-stretch max-md:py-3", { "is-sel": props.mine }]}>
-      <span class="idx w-12">{resourcesLabel(props.table.settings.minerals_limit)}</span>
+      <span class="idx w-12">{resourcesLabel(props.table.settings.limits)}</span>
       <div class="flex min-w-0 flex-1 flex-col leading-tight max-md:gap-[3px] md:py-1.5">
         <span class="rt truncate text-base">{props.table.name}</span>
         <span class={["text-[13px]", props.table.settings.ranked ? "text-chi" : "tl"]}>

@@ -2,6 +2,7 @@
 //! Here because `Exec` is not part of the engine's public interface.
 
 const std = @import("std");
+const stack = @import("../decision_stack.zig");
 const data = @import("data");
 const content = @import("../content.zig");
 const effect = @import("../effect.zig");
@@ -41,7 +42,7 @@ const Game = struct {
                 .decisions = &.{},
             },
         };
-        game.exec = .{ .arena = game.arena.allocator(), .state = &game.state };
+        game.exec = Exec.init(game.arena.allocator(), &game.state);
     }
 
     fn deinit(game: *Game) void {
@@ -118,13 +119,10 @@ const Game = struct {
     }
 
     fn resumeTop(game: *Game) !void {
-        var resolution = game.exec.popResolution();
+        var resolution = stack.next(&game.exec).?;
         const waiting = &resolution.kind.attack;
         if (waiting.stage == .damage) {
-            const reader: Reader = .{
-                .view = &game.state.public,
-                .arena = game.arena.allocator(),
-            };
+            const reader = game.exec.reader();
             if (try sequence.casualtySpec(&reader, waiting)) |removal| {
                 try game.removals.append(game.arena.allocator(), removal);
             }

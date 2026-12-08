@@ -14,13 +14,19 @@ const lists = @import("../store/lists.zig");
 const games = @import("../store/games.zig");
 
 const name_message = std.fmt.comptimePrint(
-    "Use a name of 1 to {d} characters.",
-    .{slot.name_len_max},
+    "Use a name of 1 to {d} bytes.",
+    .{slot.name_bytes_max},
 );
 const minerals_message = std.fmt.comptimePrint(
     "Set a Minerals limit from 1 to {d}.",
-    .{Lobby.minerals_limit_max},
+    .{rules.minerals_limit_max},
 );
+const gas_message = std.fmt.comptimePrint(
+    "Set a Vespene Gas limit from 0 to {d}.",
+    .{rules.gas_limit_max},
+);
+const list_mismatch_message = "A chosen list does not fit this table's limits.";
+const list_changed_message = "A chosen list was edited while the game started. Confirm again.";
 const clock_message = std.fmt.comptimePrint(
     "Set a clock from 1 to {d} minutes, or none.",
     .{Lobby.clock_minutes_max},
@@ -38,9 +44,17 @@ pub fn create(app: *App, ex: *Exchange) anyerror!void {
     const host = try users.publicUser(&app.store, ex.arena, user_id);
     var random: [invite.random_len]u8 = undefined;
     try app.io.randomSecure(&random);
-    const change = app.lobby.create(ex.arena, host, request, random, ex.now_s) catch |err|
-        return refuse(ex, err);
-    channel.publish(app, ex.arena, change);
+    const online = app.sockets.isOnline(user_id);
+    const change = channel.applied(app, ex.arena, .{ .create = .{
+        .host = host,
+        .request = request,
+        .random = random,
+        .now_s = ex.now_s,
+        .host_online = online,
+    } }) catch |err| return refuse(ex, err);
+    // A socket may have opened since `online` was read: the seat starts away, so say so.
+    const presence: channel.Presence = .{ .lobby = &app.lobby, .now_s = ex.now_s };
+    app.sockets.markBackIfOnline(user_id, presence);
     try ex.created(change.table.?);
 }
 
@@ -56,9 +70,12 @@ pub fn update(app: *App, ex: *Exchange) anyerror!void {
     const user_id = try app.requireUser(ex);
     const table_id = try ex.paramId("id");
     const request = try ex.body(api.TableCreate);
-    const change = app.lobby.update(ex.arena, table_id, user_id, request) catch |err|
-        return refuse(ex, err);
-    try answer(app, ex, change);
+    const change = channel.applied(app, ex.arena, .{ .update = .{
+        .table_id = table_id,
+        .user_id = user_id,
+        .request = request,
+    } }) catch |err| return refuse(ex, err);
+    try ex.ok(change.table.?);
 }
 
 pub fn join(app: *App, ex: *Exchange) anyerror!void {
@@ -66,35 +83,75 @@ pub fn join(app: *App, ex: *Exchange) anyerror!void {
     const table_id = try ex.paramId("id");
     const request = try ex.body(api.TableJoin);
     const user = try users.publicUser(&app.store, ex.arena, user_id);
-    const change = app.lobby.join(ex.arena, table_id, user, request.invite_code) catch |err|
-        return refuse(ex, err);
-    try answer(app, ex, change);
+    const online = app.sockets.isOnline(user_id);
+    const change = channel.applied(app, ex.arena, .{ .join = .{
+        .table_id = table_id,
+        .user = user,
+        .code = request.invite_code,
+        .now_s = ex.now_s,
+        .user_online = online,
+    } }) catch |err| return refuse(ex, err);
+    const presence: channel.Presence = .{ .lobby = &app.lobby, .now_s = ex.now_s };
+    app.sockets.markBackIfOnline(user_id, presence);
+    try ex.ok(change.table.?);
 }
 
 pub fn leave(app: *App, ex: *Exchange) anyerror!void {
     const user_id = try app.requireUser(ex);
     const table_id = try ex.paramId("id");
-    const change = app.lobby.leave(ex.arena, table_id, user_id) catch |err|
-        return refuse(ex, err);
-    channel.publish(app, ex.arena, change);
+    _ = channel.applied(app, ex.arena, .{ .leave = .{
+        .table_id = table_id,
+        .user_id = user_id,
+    } }) catch |err| return refuse(ex, err);
     ex.noContent();
 }
+
+const unplayable_message = "That list no longer works with the current rules. Edit or replace it.";
 
 pub fn seat(app: *App, ex: *Exchange) anyerror!void {
     const user_id = try app.requireUser(ex);
     const table_id = try ex.paramId("id");
     const request = try ex.body(api.SeatUpdate);
     var summary: ?api.ListSummary = null;
+    var print: u64 = 0;
     if (request.list_id) |list_id| {
         const found = lists.findOwned(&app.store, ex.arena, user_id, list_id, rules.minerals);
         const list = try found orelse
             return ex.fail(.not_found, "That list no longer exists.", "list_id");
+        if (!list.playable) return ex.fail(.conflict, unplayable_message, "list_id");
+        try checkFits(app, ex, table_id, user_id, list);
         summary = lists.summary(list);
+        print = try lists.fingerprint(ex.arena, list);
     }
-    const lobby = &app.lobby;
-    const change = lobby.setSeat(ex.arena, table_id, user_id, summary, request.ready) catch |err|
-        return refuse(ex, err);
-    try answer(app, ex, change);
+    const change = channel.applied(app, ex.arena, .{ .set_seat = .{
+        .table_id = table_id,
+        .user_id = user_id,
+        .list = summary,
+        .fingerprint = print,
+        .ready = request.ready,
+    } }) catch |err| return refuse(ex, err);
+    try ex.ok(change.table.?);
+}
+
+/// The whole list is legal at the table's limits. A user not seated, or a table that is gone, is
+/// for the lobby to refuse.
+fn checkFits(
+    app: *App,
+    ex: *Exchange,
+    table_id: api.TableId,
+    user_id: api.UserId,
+    list: api.ArmyList,
+) !void {
+    // Returns silently when the table is gone or the user is not seated: `setSeat` refuses next
+    // with the right failure (TableNotFound, NotSeated).
+    const table = try app.lobby.get(ex.arena, table_id, user_id) orelse return;
+    const seated = for (table.seats) |maybe| {
+        if (maybe) |taken| if (taken.user.id == user_id) break true;
+    } else false;
+    if (!seated) return;
+    if (!try rules.fitsTable(ex.arena, list, table.settings.limits)) {
+        return refuse(ex, error.ListMismatch);
+    }
 }
 
 pub fn start(app: *App, ex: *Exchange) anyerror!void {
@@ -107,9 +164,14 @@ pub fn start(app: *App, ex: *Exchange) anyerror!void {
         if (err != error.PlayerDeleted) return err;
         return ex.fail(.conflict, "A player's account was deleted.", null);
     };
-    channel.publish(app, ex.arena, app.lobby.finishStart(table_id));
+    _ = try channel.applied(app, ex.arena, .{ .finish_start = .{
+        .table_id = table_id,
+        .game_id = game_id,
+        .now_s = ex.now_s,
+    } });
     const started: api.TableStarted = .{ .table_id = table_id, .game_id = game_id };
-    for (starting.players) |player| channel.tableStarted(app, ex.arena, player.user_id, started);
+    const players = [2]api.UserId{ starting.players[0].user_id, starting.players[1].user_id };
+    channel.tableStarted(app, ex.arena, started, players);
     try ex.ok(started);
 }
 
@@ -126,6 +188,15 @@ fn createGame(app: *App, ex: *Exchange, starting: Lobby.Starting) !api.GameId {
         );
         const list = found orelse
             return ex.fail(.conflict, "A chosen list was deleted. Choose another one.", null);
+        // Any edit since the table froze: the opponent agreed to the list they saw.
+        if (try lists.fingerprint(ex.arena, list) != seated.fingerprint) {
+            return ex.fail(.conflict, list_changed_message, null);
+        }
+        if (!list.playable) return ex.fail(.conflict, unplayable_message, null);
+        // The table may have been changed since the seat was taken.
+        if (!try rules.fitsTable(ex.arena, list, starting.settings.limits)) {
+            return ex.fail(.conflict, list_mismatch_message, null);
+        }
         player.* = .{ .user_id = seated.user_id, .list = list };
     }
     var game_seed: [32]u8 = undefined;
@@ -135,12 +206,6 @@ fn createGame(app: *App, ex: *Exchange, starting: Lobby.Starting) !api.GameId {
         .players = players,
         .seed = game_seed,
     }, ex.now_s);
-}
-
-/// For callers who are still seated: the invite code in the table is theirs to see.
-fn answer(app: *App, ex: *Exchange, change: Lobby.Change) !void {
-    channel.publish(app, ex.arena, change);
-    try ex.ok(change.table.?);
 }
 
 /// The `Failure` for a lobby refusal; any other error passes through.
@@ -156,12 +221,10 @@ fn refuse(ex: *Exchange, err: anyerror) anyerror {
         error.WrongCode => ex.fail(.forbidden, "Wrong invite code.", "invite_code"),
         error.ListMissing => ex.fail(.invalid_input, "Choose a list first.", "list_id"),
         error.NotReady => ex.fail(.conflict, "Both players must be ready.", null),
+        error.ListMismatch => ex.fail(.conflict, list_mismatch_message, null),
         error.NameInvalid => ex.fail(.invalid_input, name_message, "name"),
-        error.MineralsInvalid => ex.fail(
-            .invalid_input,
-            minerals_message,
-            "minerals_limit",
-        ),
+        error.MineralsInvalid => ex.fail(.invalid_input, minerals_message, "limits"),
+        error.GasInvalid => ex.fail(.invalid_input, gas_message, "limits"),
         error.ClockInvalid => ex.fail(
             .invalid_input,
             clock_message,

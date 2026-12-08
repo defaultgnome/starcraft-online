@@ -23,6 +23,7 @@
     .combat_tags = .{ .biological, .light, .ground },
     .weapons = .{
         .{
+            .id = .c_14_rifle,
             .name = "C-14 Rifle",
             .phase = .assault,
             .range = .{ .inches = 12 },
@@ -34,6 +35,7 @@
             .damage = 1,
         },
         .{
+            .id = .strike,
             .name = "Strike",
             .phase = .combat,
             .range = .engagement,
@@ -64,6 +66,7 @@
                     .replace_weapon = .{
                         .replaced = "C-14 Rifle",
                         .weapon = .{
+                            .id = .agg_12,
                             .name = "AGG-12",
                             .phase = .assault,
                             .range = .{ .inches = 12 },
@@ -91,6 +94,7 @@
                     .replace_weapon = .{
                         .replaced = "Strike",
                         .weapon = .{
+                            .id = .bayonet,
                             .name = "Bayonet",
                             .phase = .combat,
                             .range = .engagement,
@@ -136,6 +140,7 @@
             .effects = .{
                 .{
                     .add_weapon = .{
+                        .id = .rocket_launcher,
                         .name = "Rocket Launcher",
                         .phase = .assault,
                         .range = .{ .inches = 12 },

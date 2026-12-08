@@ -4,7 +4,7 @@
 const std = @import("std");
 const data = @import("data");
 const abilities = @import("../abilities.zig");
-const characteristics = @import("../rules/characteristics.zig");
+const questions = @import("../rules/question.zig");
 const ids = @import("../ids.zig");
 const impact = @import("impact.zig");
 const sequence = @import("../attack/sequence.zig");
@@ -16,7 +16,7 @@ const State = @import("../state.zig").State;
 const Unit = @import("../unit.zig").Unit;
 const Model = @import("../unit.zig").Model;
 const expectEqual = std.testing.expectEqual;
-const Question = characteristics.Question;
+const Question = questions.Question;
 
 const charger = 1;
 const target = 2;
@@ -101,7 +101,7 @@ const Game = struct {
             .units = try arena.dupe(Unit, &units),
             .decisions = &.{},
         } };
-        game.exec = .{ .arena = arena, .state = &game.state };
+        game.exec = Exec.init(arena, &game.state);
     }
 
     fn deinit(game: *Game) void {
@@ -159,15 +159,16 @@ const Game = struct {
     fn ctx(game: *Game) Ctx {
         return .{
             .exec = &game.exec,
-            .reader = .{ .view = &game.state.public, .arena = game.arena.allocator() },
+            .reader = game.exec.reader(),
             .player = 0,
             .ability = .lightning_dash,
-            .resolving_floor = game.state.resolving.len,
+            .resolving_floor = @intCast(game.state.resolving.len),
         };
     }
 
     fn strike(game: *Game) !void {
-        try impact.start(impacting, &game.exec, .{ .unit = charger, .targets = &.{target} }, &.{});
+        game.exec.state.lookup = &impacting;
+        try impact.start(&game.exec, .{ .unit = charger, .targets = &.{target} }, &.{});
     }
 
     /// The IMPACT attack waiting on top, if one was started.
@@ -243,20 +244,23 @@ test "a split names every declared target, up to the 8 a Charge may declare" {
     const charged: impact.Charged = .{ .unit = charger, .targets = targets[0..impact.targets_max] };
     var split: [impact.targets_max]u16 = @splat(0);
     split[0] = 6;
-    try expectEqual(null, try impact.allocationRefusal(impacting, &game.exec, charged, &split));
+    game.exec.state.lookup = &impacting;
+    try expectEqual(null, try impact.allocationRefusal(&game.exec, charged, &split));
     // Units off the battlefield receive none.
     split = .{ 5, 1, 0, 0, 0, 0, 0, 0 };
-    const refused = try impact.allocationRefusal(impacting, &game.exec, charged, &split);
+    game.exec.state.lookup = &impacting;
+    const refused = try impact.allocationRefusal(&game.exec, charged, &split);
     try expectEqual(.target_illegal, refused);
-    const short = try impact.allocationRefusal(impacting, &game.exec, charged, split[1..]);
+    game.exec.state.lookup = &impacting;
+    const short = try impact.allocationRefusal(&game.exec, charged, split[1..]);
     try expectEqual(.target_illegal, short);
     var context = game.ctx();
-    const over = try context.declareCharge(.{
+    try std.testing.expectError(error.Refused, context.declareCharge(.{
         .unit = charger,
         .targets = &targets,
         .ignore_engaged = true,
-    });
-    try expectEqual(.target_illegal, over);
+    }));
+    try expectEqual(.target_illegal, context.rejected.?);
 }
 
 test "a Unit that prints no IMPACT makes no Impact Dice" {

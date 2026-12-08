@@ -10,7 +10,7 @@ const rate_limit = @import("rate_limit.zig");
 const sessions = @import("../store/sessions.zig");
 const users = @import("../store/users.zig");
 const verify = @import("verify_handlers.zig");
-const channel = @import("../lobby/channel.zig");
+const sign_out = @import("sign_out.zig");
 
 const wrong_login = "Wrong username or password.";
 
@@ -19,14 +19,15 @@ pub fn register(app: *App, ex: *Exchange) anyerror!void {
     try require(ex, account.checkUsername(request.username));
     try require(ex, account.checkEmail(request.email));
     try require(ex, account.checkPassword(request.password, "password"));
-    try limit(app, ex, request.username);
+    // Counts every try: an address makes accounts at a bounded rate.
+    if (!app.rate_limit.allow(.register, ex.clientAddress(), ex.now_s)) return tooMany(ex);
     const new_user: users.NewUser = .{
         .username = request.username,
         .email = request.email,
-        .password_hash = try password.hash(ex.arena, app.io, request.password),
+        .password_hash = try app.hasher.hash(ex.arena, request.password),
     };
     const user_id = users.insert(&app.store, new_user, ex.now_s) catch |err| switch (err) {
-        error.Constraint => return taken(app, ex, request.email),
+        error.Constraint => return taken(app, ex, request),
         else => return err,
     };
     try verify.sendVerification(app, ex, user_id, request.email);
@@ -36,20 +37,39 @@ pub fn register(app: *App, ex: *Exchange) anyerror!void {
 
 pub fn login(app: *App, ex: *Exchange) anyerror!void {
     const request = try ex.body(api.LoginRequest);
-    try limit(app, ex, request.login);
-    if (request.password.len > account.password_len_max) {
-        return ex.fail(.unauthorized, wrong_login, null);
+    // The attempt is counted before the password is checked, because the hash can queue and a
+    // burst of guesses would all see an old count. A good sign-in gives it back, so only
+    // failures stay counted. An address gets few; a name gets more, from all addresses
+    // together, and its window ends, so a stranger cannot hold the owner out for long.
+    const address = ex.clientAddress();
+    const limiter = &app.rate_limit;
+    if (!limiter.allow(.login, address, ex.now_s)) return tooMany(ex);
+    if (!limiter.allow(.login_name, request.login, ex.now_s)) {
+        limiter.refund(.login, address, ex.now_s);
+        return tooMany(ex);
     }
-    const verified = try checkCredentials(app, ex, request) orelse
-        return ex.fail(.unauthorized, wrong_login, null);
+    // A failure of ours (store, hasher, memory) is not a guess: it gives the attempts back.
+    const checked = verifiedLogin(app, ex, request) catch |err| {
+        limiter.refund(.login, address, ex.now_s);
+        limiter.refund(.login_name, request.login, ex.now_s);
+        return err;
+    };
+    const verified = checked orelse return ex.fail(.unauthorized, wrong_login, null);
+    limiter.refund(.login, address, ex.now_s);
+    limiter.refund(.login_name, request.login, ex.now_s);
     try startSession(app, ex, verified.user_id, verified.password_hash);
     try ex.ok(try readMe(app, ex, verified.user_id));
+}
+
+fn verifiedLogin(app: *App, ex: *Exchange, request: api.LoginRequest) !?Verified {
+    if (request.password.len > account.password_len_max) return null;
+    return try checkCredentials(app, ex, request);
 }
 
 pub fn logout(app: *App, ex: *Exchange) anyerror!void {
     if (try app.optionalUser(ex)) |session| {
         try sessions.delete(&app.store, &session.hash);
-        try channel.sessionEnded(app, ex.arena, session.user_id, &session.hash, ex.now_s);
+        try sign_out.session(app, ex.arena, session.user_id, &session.hash, ex.now_s);
     }
     try ex.clearCookie(App.session_cookie);
     ex.noContent();
@@ -64,6 +84,7 @@ pub fn updateMe(app: *App, ex: *Exchange) anyerror!void {
     const user_id = try app.requireUser(ex);
     const update = try ex.body(api.MeUpdate);
     try require(ex, account.checkUsername(update.username));
+    try require(ex, account.checkIcon(update.icon_id));
     try require(ex, account.checkSettings(update.settings));
     const settings_json = try std.json.Stringify.valueAlloc(ex.arena, update.settings, .{});
     const updated = users.updateProfile(
@@ -89,7 +110,7 @@ pub fn deleteMe(app: *App, ex: *Exchange) anyerror!void {
         return ex.fail(.invalid_input, "Type your username to confirm.", "confirm_username");
     }
     try users.deleteAccount(&app.store, user_id, ex.now_s);
-    channel.signedOut(app, ex.arena, user_id);
+    sign_out.everywhere(app, ex.arena, user_id);
     try ex.clearCookie(App.session_cookie);
     ex.noContent();
 }
@@ -106,12 +127,12 @@ pub fn changePassword(app: *App, ex: *Exchange) anyerror!void {
     const row = try readRow(app, ex, user_id);
     if (row.password_hash) |stored| {
         const matches = request.current_password.len <= account.password_len_max and
-            try password.verify(ex.arena, app.io, stored, request.current_password);
+            try app.hasher.verify(ex.arena, stored, request.current_password);
         if (!matches) {
             return ex.fail(.invalid_input, "Wrong current password.", "current_password");
         }
     }
-    const hash = try password.hash(ex.arena, app.io, request.new_password);
+    const hash = try app.hasher.hash(ex.arena, request.new_password);
     const changed = try users.changePassword(
         &app.store,
         user_id,
@@ -121,7 +142,7 @@ pub fn changePassword(app: *App, ex: *Exchange) anyerror!void {
     );
     if (!changed) return ex.fail(.conflict, "The password just changed. Try again.", null);
     // The other sessions are gone; this browser's socket reconnects.
-    app.sockets.closeUser(user_id);
+    sign_out.others(app, user_id);
     ex.noContent();
 }
 
@@ -172,13 +193,13 @@ fn checkCredentials(app: *App, ex: *Exchange, request: api.LoginRequest) !?Verif
     const stored = if (found) |row| row.password_hash else null;
     const phc = stored orelse {
         // Costs what a real check costs, so timing does not tell which accounts exist.
-        _ = try password.hash(ex.arena, app.io, request.password);
+        _ = try app.hasher.hash(ex.arena, request.password);
         return null;
     };
-    if (!try password.verify(ex.arena, app.io, phc, request.password)) return null;
+    if (!try app.hasher.verify(ex.arena, phc, request.password)) return null;
     const user_id = found.?.id;
     if (!password.needsRehash(phc)) return .{ .user_id = user_id, .password_hash = phc };
-    const hash = try password.hash(ex.arena, app.io, request.password);
+    const hash = try app.hasher.hash(ex.arena, request.password);
     if (!try users.replacePasswordHash(&app.store, user_id, phc, hash)) return null;
     return .{ .user_id = user_id, .password_hash = hash };
 }
@@ -188,15 +209,14 @@ fn require(ex: *Exchange, problem: ?account.Problem) !void {
     return ex.fail(.invalid_input, found.message, found.field);
 }
 
-/// Counts one attempt against the client's address and against the name.
-fn limit(app: *App, ex: *Exchange, name: []const u8) !void {
-    if (app.rate_limit.allowFrom(ex.clientAddress(), .login, name, ex.now_s)) return;
+fn tooMany(ex: *Exchange) anyerror {
     return ex.fail(.rate_limited, rate_limit.refusal, null);
 }
 
-/// Which of a new account's two unique values is in use.
-fn taken(app: *App, ex: *Exchange, email: []const u8) anyerror {
-    if (try users.findByLogin(&app.store, ex.arena, email) != null) {
+/// Which of a new account's two unique values is in use. Saying so is the decision: the form
+/// tells a player their email has an account, and the per-address register limit bounds probing.
+fn taken(app: *App, ex: *Exchange, request: api.RegisterRequest) !void {
+    if (try users.findByLogin(&app.store, ex.arena, request.email) != null) {
         return ex.fail(.conflict, "That email already has an account.", "email");
     }
     return ex.fail(.conflict, "That username is taken.", "username");

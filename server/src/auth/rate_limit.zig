@@ -1,19 +1,24 @@
-//! The in-memory limiter for sign-in attempts: a fixed window per client address and per login
-//! name. A restart forgets it.
+//! The in-memory limiter for sign-in attempts: a fixed window per key (a client address, or a
+//! login name under its own higher cap). A restart forgets it. IPv6 addresses count by /64.
 
 const std = @import("std");
 const log = std.log.scoped(.rate_limit);
 
 /// Soft limit, attempts per key per window.
 const attempts_max = 10;
+/// Soft limit, failed sign-ins per account name per window, from all addresses together. Higher
+/// than an address's, so it stops spread-out guessing without a stranger being able to hold the
+/// owner out past one window.
+const name_attempts_max = 50;
 const window_s = 15 * 60;
 /// Soft limit, keys: a new key beyond it evicts the oldest window.
 const entries_max = 4096;
 
 pub const refusal = "Too many attempts. Try again in a few minutes.";
 
-/// What a key names, so a username cannot spend an address's attempts.
-pub const Kind = enum { address, login, password };
+/// What a key names, so one kind cannot spend another's attempts. `login` and `register` are
+/// client addresses; `login_name` is an account name; `password` is a user id or an email.
+pub const Kind = enum { address, login, login_name, register, password };
 
 const Entry = struct { key: u64 = 0, started_s: u32 = 0, attempts: u8 = 0 };
 
@@ -37,9 +42,24 @@ pub const RateLimiter = struct {
         limiter.mutex.lockUncancelable(limiter.io);
         defer limiter.mutex.unlock(limiter.io);
         const entry = limiter.slot(key, now_s);
-        if (entry.attempts >= attempts_max) return false;
+        if (entry.attempts >= capOf(kind)) return false;
         entry.attempts += 1;
         return true;
+    }
+
+    /// Gives back one attempt `allow` counted at `reserved_s`, for a try that turned out well.
+    /// Never goes below zero, and does nothing if the key has no live entry or its window began
+    /// after the attempt was counted (the attempt's own window is gone).
+    pub fn refund(limiter: *RateLimiter, kind: Kind, name: []const u8, reserved_s: u32) void {
+        const key = hashKey(kind, name);
+        limiter.mutex.lockUncancelable(limiter.io);
+        defer limiter.mutex.unlock(limiter.io);
+        for (&limiter.entries) |*entry| {
+            if (entry.attempts == 0 or entry.key != key) continue;
+            if (entry.started_s > reserved_s) return;
+            entry.attempts -= 1;
+            return;
+        }
     }
 
     /// One attempt against the client's address and, unless that one is used up, against `key`.
@@ -82,14 +102,104 @@ pub const RateLimiter = struct {
     }
 };
 
+fn capOf(kind: Kind) u8 {
+    return if (kind == .login_name) name_attempts_max else attempts_max;
+}
+
 fn fresh(key: u64, now_s: u32) Entry {
     return .{ .key = key, .started_s = now_s, .attempts = 0 };
 }
 
 fn hashKey(kind: Kind, name: []const u8) u64 {
     var hasher = std.hash.Wyhash.init(@backingInt(kind));
-    for (name) |char| hasher.update(&.{std.ascii.toLower(char)});
+    var buffer: [address_text_max]u8 = undefined;
+    const keyed = if (kind == .login_name) name else prefix64(&buffer, name) orelse name;
+    for (keyed) |char| hasher.update(&.{std.ascii.toLower(char)});
     return hasher.final();
+}
+
+const address_text_max = 48;
+
+/// An IPv6 address as its /64 ("a:b:c:d"): one customer holds a whole /64, so it is one key.
+/// Null for anything that is not a plain IPv6 address, which is then used as it is.
+fn prefix64(buffer: []u8, address: []const u8) ?[]const u8 {
+    const bare = std.mem.trim(u8, address, "[]");
+    // "::ffff:1.2.3.4" is the client's IPv4 address.
+    const mapped_prefix = "::ffff:";
+    if (std.ascii.startsWithIgnoreCase(bare, mapped_prefix)) {
+        const rest = bare[mapped_prefix.len..];
+        if (std.mem.findScalar(u8, rest, '.') != null) return rest;
+    }
+    if (std.mem.findScalar(u8, bare, ':') == null or std.mem.findScalar(u8, bare, '.') != null) {
+        return null;
+    }
+    var groups: [8]u16 = @splat(0);
+    var count: usize = 0;
+    var tail_at: ?usize = null;
+    var parts = std.mem.splitScalar(u8, bare, ':');
+    var tail: [8]u16 = undefined;
+    var tail_count: usize = 0;
+    var empty_run = false;
+    while (parts.next()) |part| {
+        if (part.len == 0) {
+            // "::" gives one or two empty parts in a row; the groups after it go to the tail.
+            if (!empty_run) tail_at = count;
+            empty_run = true;
+            continue;
+        }
+        empty_run = false;
+        const group = std.fmt.parseInt(u16, part, 16) catch return null;
+        if (tail_at != null) {
+            if (tail_count == tail.len) return null;
+            tail[tail_count] = group;
+            tail_count += 1;
+        } else {
+            if (count == groups.len) return null;
+            groups[count] = group;
+            count += 1;
+        }
+    }
+    if (tail_at == null and count != groups.len) return null;
+    if (count + tail_count > groups.len) return null;
+    for (tail[0..tail_count], 0..) |group, index| groups[groups.len - tail_count + index] = group;
+    if (mappedIpv4(&groups)) |v4| {
+        return std.fmt.bufPrint(buffer, "{d}.{d}.{d}.{d}", .{ v4[0], v4[1], v4[2], v4[3] }) catch
+            null;
+    }
+    return std.fmt.bufPrint(buffer, "{x}:{x}:{x}:{x}", .{
+        groups[0], groups[1], groups[2], groups[3],
+    }) catch null;
+}
+
+/// "::ffff:a.b.c.d" in hex groups: a client on IPv4, whatever the text form.
+fn mappedIpv4(groups: *const [8]u16) ?[4]u8 {
+    for (groups[0..5]) |group| if (group != 0) return null;
+    if (groups[5] != 0xffff) return null;
+    const high: [2]u8 = @bitCast(std.mem.nativeToBig(u16, groups[6]));
+    const low: [2]u8 = @bitCast(std.mem.nativeToBig(u16, groups[7]));
+    return high ++ low;
+}
+
+test "an IPv6 address counts by its /64" {
+    var buffer: [address_text_max]u8 = undefined;
+    const expect = std.testing.expectEqualStrings;
+    try expect("2001:db8:1:2", prefix64(&buffer, "2001:db8:1:2:aaaa:bbbb:cccc:dddd").?);
+    try expect("2001:db8:0:0", prefix64(&buffer, "[2001:db8::5]").?);
+    try expect("0:0:0:0", prefix64(&buffer, "::1").?);
+    try std.testing.expectEqual(null, prefix64(&buffer, "1.2.3.4"));
+    try std.testing.expectEqual(null, prefix64(&buffer, "not an address"));
+    const same_a = hashKey(.login, "2001:db8:1:2::1");
+    try std.testing.expectEqual(same_a, hashKey(.login, "2001:db8:1:2::9"));
+    try std.testing.expect(same_a != hashKey(.login, "2001:db8:1:3::1"));
+}
+
+test "an IPv4-mapped IPv6 address counts as its IPv4 address, not as one /64" {
+    // std prints these dotted, but a proxy may write the hex form.
+    const first = hashKey(.login, "::ffff:102:304");
+    try std.testing.expect(first != hashKey(.login, "::ffff:506:708"));
+    try std.testing.expectEqual(hashKey(.login, "1.2.3.4"), first);
+    try std.testing.expectEqual(hashKey(.login, "::ffff:1.2.3.4"), hashKey(.login, "1.2.3.4"));
+    try std.testing.expect(hashKey(.login, "::ffff:1.2.3.4") != hashKey(.login, "::ffff:5.6.7.8"));
 }
 
 test "a key gets ten attempts per window" {
@@ -98,6 +208,38 @@ test "a key gets ten attempts per window" {
     try std.testing.expect(!limiter.allow(.login, "mira", 100 + window_s - 1));
     try std.testing.expect(limiter.allow(.address, "mira", 100));
     try std.testing.expect(limiter.allow(.login, "mira", 100 + window_s));
+}
+
+test "a full window blocks until it ends, per key and kind" {
+    var limiter = RateLimiter.init(std.testing.io);
+    for (0..attempts_max) |_| try std.testing.expect(limiter.allow(.login, "1.2.3.4", 5));
+    try std.testing.expect(!limiter.allow(.login, "1.2.3.4", 5));
+    try std.testing.expect(limiter.allow(.login, "5.6.7.8", 5));
+    try std.testing.expect(limiter.allow(.register, "1.2.3.4", 5));
+    try std.testing.expect(limiter.allow(.login, "1.2.3.4", 5 + window_s));
+}
+
+test "an account name has its own higher cap that a window ends" {
+    var limiter = RateLimiter.init(std.testing.io);
+    for (0..name_attempts_max - 1) |_| {
+        try std.testing.expect(limiter.allow(.login_name, "Mira", 5));
+    }
+    try std.testing.expect(limiter.allow(.login_name, "mira", 5));
+    try std.testing.expect(!limiter.allow(.login_name, "MIRA", 5));
+    try std.testing.expect(limiter.allow(.login_name, "other", 5));
+    try std.testing.expect(limiter.allow(.login_name, "Mira", 5 + window_s));
+}
+
+test "a refund from a window that has rolled is ignored" {
+    var limiter = RateLimiter.init(std.testing.io);
+    try std.testing.expect(limiter.allow(.login, "1.2.3.4", 5));
+    // The window rolls; the new one holds one attempt.
+    try std.testing.expect(limiter.allow(.login, "1.2.3.4", 5 + window_s));
+    limiter.refund(.login, "1.2.3.4", 5);
+    for (0..attempts_max - 1) |_| {
+        try std.testing.expect(limiter.allow(.login, "1.2.3.4", 6 + window_s));
+    }
+    try std.testing.expect(!limiter.allow(.login, "1.2.3.4", 6 + window_s));
 }
 
 test "password changes are counted per user id" {

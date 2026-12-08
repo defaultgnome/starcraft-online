@@ -10,6 +10,7 @@ const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const reactions = @import("../reactions.zig");
 const notify = @import("../abilities/notify.zig");
+const stack = @import("../decision_stack.zig");
 const supply = @import("../rules/supply.zig");
 const tokens = @import("../abilities/tokens.zig");
 const artefact_hunt = @import("../missions/artefact_hunt.zig");
@@ -58,7 +59,7 @@ pub fn start(exec: *Exec, spec: CasualtySpec) Exec.Error!void {
     if (!unit.onBattlefield()) return;
     // Reductions count against the carried Damage too (8.7.4 step 5).
     if (spec.total_damage == 0) return setDamage(exec, spec.unit, 0);
-    const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
+    const reader = exec.reader();
     const plan = makePlan(&reader, spec);
     const order = try defaultOrder(exec.arena, &plan);
     // R-078: the Damage ends SHIELDED as it is assigned, whoever dies of it.
@@ -72,13 +73,12 @@ pub fn start(exec: *Exec, spec: CasualtySpec) Exec.Error!void {
     }
     // The view shows the Total Damage the defender is picking for.
     try setDamage(exec, spec.unit, spec.total_damage);
-    try exec.pushResolution(.{ .casualties = .{ .spec = held } });
-    try exec.pushDecision(.{ .casualties = .{
+    try stack.ask(exec, .{ .casualties = .{
         .player = unit.owner,
         .unit = spec.unit,
         .removable_max = @min(plan.removed_max, @popCount(plan.eligible)),
         .default = order,
-    } });
+    } }, .{ .answer = .{ .casualties = .{ .spec = held } } });
 }
 
 pub fn handleRemove(
@@ -86,9 +86,8 @@ pub fn handleRemove(
     player: ids.PlayerId,
     models: []const ids.ModelIndex,
 ) Exec.Error!?Rejection {
-    const resolving = exec.state.resolving;
-    const spec = resolving[resolving.len - 1].kind.casualties.spec;
-    const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
+    const spec = stack.peek(exec, .casualties).spec;
+    const reader = exec.reader();
     assert(reader.owner(spec.unit) == player);
     const plan = makePlan(&reader, spec);
     var removed: Mask = 0;
@@ -98,23 +97,10 @@ pub fn handleRemove(
         removed |= bit(model);
     }
     if (plan.candidates(removed) != 0) return .casualty_illegal;
-    _ = exec.popResolution();
-    try exec.popDecision();
+    _ = try stack.answer(exec, .casualties);
     // The command's slice is the caller's.
     try remove(exec, spec, &plan, models);
     return null;
-}
-
-/// The order a timeout takes (R-065).
-pub fn defaultRemoval(
-    arena: Allocator,
-    view: *const GameView,
-    spec: CasualtySpec,
-) Allocator.Error![]const ids.ModelIndex {
-    if (!view.findUnit(spec.unit).?.onBattlefield()) return &.{};
-    const reader: Reader = .{ .view = view, .arena = arena };
-    const plan = makePlan(&reader, spec);
-    return defaultOrder(arena, &plan);
 }
 
 /// Destroys Models of one Unit, whatever the cause: they leave, Supply drops, a Destroyed Unit
@@ -127,7 +113,7 @@ pub fn destroy(
     instant: bool,
 ) Exec.Error!void {
     if (order.len == 0) return;
-    const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
+    const reader = exec.reader();
     const supply_before = supply.currentSupply(&reader, id);
     // R-078: losing the first Model ends SHIELDED.
     if (maskOf(order) & bit(0) != 0) try loseShield(exec, id);
@@ -170,20 +156,13 @@ pub fn destroy(
     } });
 }
 
-/// `handleRemove` takes the Resolution off with its Decision, so nothing resumes it.
-pub fn @"resume"(exec: *Exec, resolution: *CasualtyResolution) Exec.Error!void {
-    _ = exec;
-    _ = resolution;
-    unreachable;
-}
-
 /// A set of the Unit's Models.
 const Mask = u32;
 comptime {
     assert(@bitSizeOf(Mask) >= limits.unit_model_count_max);
 }
 /// Enemy Units, by their place in the view.
-const EnemySet = std.StaticBitSet(limits.board_model_count_max);
+const EnemySet = std.StaticBitSet(limits.unit_count_max);
 /// Soft limit: partial removals compared before the defender is simply asked.
 const states_searched_max = 512;
 
@@ -339,7 +318,7 @@ fn ordersDiffer(plan: *const Plan, outcome: Mask) bool {
 }
 
 fn makePlan(reader: *const Reader, spec: CasualtySpec) Plan {
-    assert(spec.rule != .visible_to or spec.rule.visible_to.len > 0);
+    if (spec.rule == .visible_to) assert(spec.rule.visible_to.len > 0);
     const unit = reader.unit(spec.unit);
     var plan: Plan = .{
         .model_count = @intCast(unit.models.len),

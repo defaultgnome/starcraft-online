@@ -1,7 +1,16 @@
 // What the side panels show, derived from the Game View and the Content Data.
 import type { ListInput } from "../gen/api";
-import type { AbilityText, ContentData, Faction, UnitProfile } from "../gen/data";
-import type { GameView, Phase, Trigger, Unit } from "../gen/engine";
+import type {
+  AbilityText,
+  ContentData,
+  Faction,
+  FactionCard,
+  TacticalCard,
+  UnitProfile,
+} from "../gen/data";
+import type { Engine } from "../engine/engine";
+import { engineVersionOf } from "../engine/rules-version";
+import type { GameView, Phase, SupplyReport, Trigger, Unit } from "../gen/engine";
 import { RESOURCE_NAMES } from "../ui/values";
 
 /** What the match bar knows about a player that the Game View does not carry. */
@@ -31,14 +40,17 @@ export interface UnitModel {
   faction: Faction;
   models_alive: number;
   models_max: number;
-  supply: number;
+  /** The Current Supply Value, from the engine; null until it has answered. */
+  supply: number | null;
   upgrades: string[];
   state: "normal" | "active" | "off";
 }
 
 export interface SideModel {
   active: boolean;
-  fielded_supply: number;
+  /** What the Units on the battlefield take from the Pool; null until the engine has answered. */
+  fielded_supply: number | null;
+  /** What is left of the Pool, never below 0; null when unlimited or not yet known. */
   available_supply: number | null;
   cards: CardModel[];
   groups: { deployed: UnitModel[]; reserved: UnitModel[]; destroyed: UnitModel[] };
@@ -51,27 +63,21 @@ export const phase_labels: Record<Phase, string> = {
   scoring: "Scoring phase",
 };
 
-/** Both sides, in seat order. */
+/**
+ * Both sides, in seat order. `supply` is the engine's report on `view` (R-086 and Units in
+ * Reserves are its business); null until it has answered.
+ */
 export function sidesOf(
   view: GameView,
   content: ContentData,
-  supply_max: number | null,
+  supply: SupplyReport | null,
   cards: [SideCards, SideCards],
 ): [SideModel, SideModel] {
   const side = (seat: 0 | 1) => ({
-    ...sideOf(view, content, seat, supply_max),
+    ...sideOf(view, content, seat, supply),
     cards: cardModels(content, cards[seat]),
   });
   return [side(0), side(1)];
-}
-
-/** The Current Supply Value of a Unit with `models_alive` Models left. */
-export function supplyOf(profile: UnitProfile, models_alive: number): number {
-  let supply = 0;
-  for (const bracket of profile.supply) {
-    if (models_alive >= bracket.models_min) supply = bracket.supply;
-  }
-  return supply;
 }
 
 export function formatClock(ms: number | null): string {
@@ -84,7 +90,7 @@ function sideOf(
   view: GameView,
   content: ContentData,
   player: number,
-  supply_max: number | null,
+  supply: SupplyReport | null,
 ): Omit<SideModel, "cards"> {
   const decision = view.decisions.at(-1);
   const body = decision && Object.values(decision)[0];
@@ -93,22 +99,20 @@ function sideOf(
       ? triggerUnit(decision.reaction_window.trigger)
       : null;
   const groups: SideModel["groups"] = { deployed: [], reserved: [], destroyed: [] };
-  let fielded_supply = 0;
+  const currents = new Map(supply?.units.map((entry) => [entry.unit, entry.current]));
   for (const unit of view.units) {
     if (unit.owner !== player) continue;
     const profile = profileOf(content, unit);
-    const model = unitModel(unit, profile, unit.id === trigger);
+    const model = unitModel(unit, profile, unit.id === trigger, currents.get(unit.id) ?? null);
     if (!unit.deployed) groups.reserved.push(model);
     else if (model.models_alive === 0) groups.destroyed.push(model);
-    else {
-      groups.deployed.push(model);
-      fielded_supply += model.supply;
-    }
+    else groups.deployed.push(model);
   }
+  const seat = supply?.players[player];
   return {
     active: body?.player === player,
-    fielded_supply,
-    available_supply: supply_max === null ? null : Math.max(supply_max - fielded_supply, 0),
+    fielded_supply: seat?.fielded ?? null,
+    available_supply: seat?.available == null ? null : Math.max(seat.available, 0),
     groups,
   };
 }
@@ -125,19 +129,26 @@ function profileOf(content: ContentData, unit: Unit): UnitProfile {
   return profile;
 }
 
-// A Unit in Reserves lists no Models: it shows at full strength. A deployed Unit with none is
-// destroyed (the engine does not yet apply Model removal). The view carries neither the List's
-// size nor its upgrades: full strength is the profile's largest Composition Option.
-function unitModel(unit: Unit, profile: UnitProfile, triggered: boolean): UnitModel {
+// A Unit in Reserves lists no Models: it shows at its starting Models, or at full strength when
+// the view has none. A deployed Unit with none is destroyed (the engine does not yet apply Model
+// removal). The view does not carry the List's upgrades: full strength is the profile's largest
+// Composition Option.
+function unitModel(
+  unit: Pick<Unit, "id" | "deployed" | "models"> & { model_count_starting?: number },
+  profile: UnitProfile,
+  triggered: boolean,
+  supply: number | null,
+): UnitModel {
   const in_reserves = !unit.deployed && unit.models.length === 0;
-  const alive = in_reserves ? largest(profile).models : unit.models.length;
+  const starting = unit.model_count_starting || largest(profile).models;
+  const alive = in_reserves ? starting : unit.models.length;
   return {
     id: unit.id,
     name: profile.name,
     faction: profile.faction,
     models_alive: alive,
     models_max: largest(profile).models,
-    supply: supplyOf(profile, alive),
+    supply,
     upgrades: [],
     state: alive === 0 ? "off" : triggered ? "active" : "normal",
   };
@@ -150,25 +161,58 @@ function cardModels(content: ContentData, cards: SideCards): CardModel[] {
     content.tactical_cards.filter((card) => card.id === id),
   );
   const creep = content.creep_cards.filter((card) => card.id === cards.creep_card);
-  const model = (
-    card: { id: string; name: string; abilities: AbilityText[] },
-    worth: string | null,
-  ): CardModel => ({
+  return [
+    ...[...faction, ...tactical].map(resourceCardModel),
+    ...creep.map((card) => cardModel(card, null)),
+  ];
+}
+
+function cardModel(
+  card: { id: string; name: string; abilities: AbilityText[] },
+  worth: string | null,
+): CardModel {
+  return {
     id: card.id,
     name: card.name,
     worth,
     abilities: card.abilities.map((ability) => ability.name),
     status: "ready",
-  });
+  };
+}
+
+function resourceCardModel(card: FactionCard | TacticalCard): CardModel {
+  return cardModel(card, `${card.resource} ${RESOURCE_NAMES[card.faction]}`);
+}
+
+/** Every Faction, Tactical and Creep Card of the Content Data, for the `/dev/cards` preview. */
+export function allCardModels(content: ContentData): CardModel[] {
   return [
-    ...[...faction, ...tactical].map((card) =>
-      model(card, `${card.resource} ${RESOURCE_NAMES[card.faction]}`),
-    ),
-    ...creep.map((card) => model(card, null)),
+    ...content.faction_cards.map(resourceCardModel),
+    ...content.tactical_cards.map(resourceCardModel),
+    ...content.creep_cards.map((card) => cardModel(card, null)),
   ];
 }
 
-// ponytail: the view does not carry the List's Composition Option, so the largest stands in.
+/**
+ * Every Unit profile at full strength, as the in-game Unit row shows it. Its Supply is what the
+ * engine prices that Composition Option at; null until the engine has loaded.
+ */
+export function allUnitModels(content: ContentData, engine: Engine | null): UnitModel[] {
+  return content.units.map((profile, index) => {
+    const models = largest(profile).models;
+    const priced = engine?.listTotals({
+      rules_version: engineVersionOf(content.rules_version),
+      table_settings: { scale: "standard" },
+      units: [{ profile: profile.id, models, upgrades: [] }],
+      tactical_cards: [],
+      creep_card: null,
+    });
+    const supply = priced && "ok" in priced ? (priced.ok.units[0]?.supply ?? null) : null;
+    return unitModel({ id: index, deployed: false, models: [] }, profile, false, supply);
+  });
+}
+
+// Gap: the view does not carry the List's Composition Option, so the largest stands in.
 function largest(profile: UnitProfile) {
   const option = profile.composition.at(-1);
   if (!option) throw new Error(`${profile.name} has no Composition Option.`);

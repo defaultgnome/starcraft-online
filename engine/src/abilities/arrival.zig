@@ -10,6 +10,8 @@ const abilities = @import("../abilities.zig");
 const activation = @import("../flow/activation.zig");
 const availability = @import("availability.zig");
 const characteristics = @import("../rules/characteristics.zig");
+const questions = @import("../rules/question.zig");
+const asking = @import("../rules/ask.zig");
 const command = @import("../command.zig");
 const content = @import("../content.zig");
 const expiry = @import("expiry.zig");
@@ -77,19 +79,17 @@ pub const Permit = union(enum) {
 /// passed. The Deploy itself is refused or made before the ability is paid for: a refusal after
 /// it leaves the events to `step` to drop.
 pub fn arrive(
-    comptime lookup_moves: Lookup,
     exec: *Exec,
     unit: ids.UnitId,
     path: UnitPath,
 ) Exec.Error!?Rejection {
-    const lookup = notify.engineLookup();
-    const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
+    const reader = exec.reader();
     const arriving = reader.unit(unit);
-    const enabled = switch (enablerOf(lookup, &reader, arriving, path.via)) {
+    const enabled = switch (enablerOf(&reader, arriving, path.via)) {
         .refused => |why| return why,
         .enabled => |enabled| enabled,
     };
-    const through = switch (servingOf(lookup, &reader, arriving, path.via)) {
+    const through = switch (servingOf(&reader, arriving, path.via)) {
         .refused => |why| return why,
         .enabled => |serving| serving,
         .none => null,
@@ -97,7 +97,7 @@ pub fn arrive(
     // FAQ Zagara: using the Unit's Base as an Entry Edge uses its ability, and its limit.
     const limited = through orelse enabled;
     if (throughRefusal(&reader, unit, path.via, limited)) |why| return why;
-    if (try comeIn(lookup_moves, exec, unit, path, enabled.terms)) |why| return why;
+    if (try comeIn(exec, unit, path, enabled.terms)) |why| return why;
     if (enemyNear(exec.view(), unit, enabled.terms.enemy_distance_more_than)) {
         return .deploy_refused;
     }
@@ -114,7 +114,6 @@ const Serving = union(enum) {
 
 /// The ability of the Unit `entry_unit` names that makes its Base an Entry Edge.
 fn servingOf(
-    lookup: *const Lookup,
     reader: *const Reader,
     unit: *const Unit,
     via: DeployVia,
@@ -123,7 +122,6 @@ fn servingOf(
     const anchor = reader.view.findUnit(via.entry_unit.unit).?;
     var refusal: ?Rejection = null;
     const asked: Asked = .{
-        .lookup = lookup,
         .reader = reader,
         .arrival = .{ .player = unit.owner, .unit = unit.id, .via = via },
         .owner = .{ .unit = anchor.id },
@@ -159,7 +157,7 @@ pub fn deployAtIndicator(
     unit: ids.UnitId,
     token: u16,
     path: command.LeaderPath,
-) Exec.Error!?Rejection {
+) Ctx.Error!void {
     const sent: UnitPath = .{
         .unit = unit,
         .to = path.to,
@@ -169,10 +167,10 @@ pub fn deployAtIndicator(
         .via = .{ .faction_indicator = .{ .token = token } },
     };
     // First: the geometry asserts on a point far off the battlefield.
-    if (movement.pointsProblem(ctx.exec, sent)) |why| return refuse(ctx, why);
-    if (indicatorRefusal(ctx.exec.view(), ctx.player, sent, token)) |why| return refuse(ctx, why);
-    if (movement.deployProblem(ctx.exec, unit, sent)) |why| return refuse(ctx, why);
-    if (try movement.deploySet(ctx.exec, unit, sent)) |why| return refuse(ctx, why);
+    if (movement.pointsProblem(ctx.exec, sent)) |why| return ctx.refuse(why);
+    if (indicatorRefusal(ctx.exec.view(), ctx.player, sent, token)) |why| return ctx.refuse(why);
+    if (movement.deployProblem(ctx.exec, unit, sent)) |why| return ctx.refuse(why);
+    if (try movement.deploySet(ctx.exec, unit, sent)) |why| return ctx.refuse(why);
     // A Deploy, not a PLACE: it ends as a Deploy move does (`followers.moveEnded`).
     if (ctx.exec.view().findUnit(unit).?.onBattlefield()) {
         const ended: Trigger = .{ .move_ended = .{ .unit = unit, .action = .deploy } };
@@ -180,20 +178,20 @@ pub fn deployAtIndicator(
     }
     const trigger: Trigger = .{ .entered_battlefield = .{ .unit = unit, .via = sent.via } };
     try notify.fireFrom(ctx, trigger);
-    return null;
+    return;
 }
 
 /// ComSat Station: until the End of the Round `player`'s Units cannot Deploy from `edge`, a
 /// stretch of table edge that is no player's Entry Edge (R-113).
-pub fn denyEdge(ctx: *Ctx, player: ids.PlayerId, edge: EdgeRef) Exec.Error!?Rejection {
+pub fn denyEdge(ctx: *Ctx, player: ids.PlayerId, edge: EdgeRef) Ctx.Error!void {
     const view = ctx.exec.view();
-    if (!edge.fits(&view.map) or overlapsEntryEdge(view, edge)) return refuse(ctx, .target_illegal);
+    if (!edge.fits(&view.map) or overlapsEntryEdge(view, edge)) return ctx.refuse(.target_illegal);
     if (view.players[player].edges_denied.len >= player_file.edges_denied_max) {
         log.warn("player {d}: no more than {d} edges denied a Round", .{
             player,
             player_file.edges_denied_max,
         });
-        return refuse(ctx, .target_illegal);
+        return ctx.refuse(.target_illegal);
     }
     try ctx.exec.emit(.{ .edge_denied = .{
         .player = player,
@@ -201,7 +199,7 @@ pub fn denyEdge(ctx: *Ctx, player: ids.PlayerId, edge: EdgeRef) Exec.Error!?Reje
         .from = edge.from,
         .to = edge.to,
     } });
-    return null;
+    return;
 }
 
 /// Whether another of the arriving Unit's player's Units (with `tag`, unless null) has
@@ -224,21 +222,14 @@ pub fn anotherDeployedThisRound(
     return false;
 }
 
-/// The Speed a Deploy goes by (`characteristics.speedInReserves`), with the engine's abilities.
-pub fn speedInReserves(reader: *const Reader, id: ids.UnitId) ?u8 {
-    return characteristics.speedInReserves(notify.engineLookup(), reader, id);
-}
-
 /// FAQ: only an ability that says it works in Reserves (Raiders Roll) lets a Unit there use
 /// `ability`; the Unit's own passives say so.
-pub fn usableInReserves(view: *const GameView, unit: *const Unit, ability: data.AbilityId) bool {
-    // Answers read the view alone; nothing is allocated.
-    const reader: Reader = .{ .view = view, .arena = .failing };
-    var question: characteristics.Question = .{ .usable_in_reserves = .{
+pub fn usableInReserves(reader: *const Reader, unit: *const Unit, ability: data.AbilityId) bool {
+    var question: questions.Question = .{ .usable_in_reserves = .{
         .unit = unit.id,
         .ability = ability,
     } };
-    characteristics.askOwn(notify.engineLookup(), &reader, unit.id, &question);
+    asking.askOwn(reader, unit.id, &question);
     return question.usable_in_reserves.allowed;
 }
 
@@ -269,7 +260,6 @@ const Found = union(enum) {
 /// The first ability `via`'s enabler prints that allows this arrival; else why the first one
 /// that could did not.
 fn enablerOf(
-    lookup: *const Lookup,
     reader: *const Reader,
     unit: *const Unit,
     via: DeployVia,
@@ -279,7 +269,6 @@ fn enablerOf(
     const owner = enablerOwner(via).?;
     var refusal: ?Rejection = null;
     const asked: Asked = .{
-        .lookup = lookup,
         .reader = reader,
         .arrival = .{ .player = unit.owner, .unit = unit.id, .via = via },
         .owner = owner,
@@ -302,7 +291,6 @@ fn enablerOf(
 }
 
 const Asked = struct {
-    lookup: *const Lookup,
     reader: *const Reader,
     arrival: Arrival,
     owner: command.AbilityOwner,
@@ -323,7 +311,7 @@ const Asked = struct {
 
     fn first(asked: Asked, texts: []const data.AbilityText) ?Enabled {
         for (texts) |text| {
-            const written = asked.lookup(text.id);
+            const written = asked.reader.lookup(text.id);
             if (!written.implemented) continue;
             const allows = written.arrive orelse continue;
             const permit: Permit = if (availabilityRefusal(asked, text)) |why|
@@ -413,7 +401,6 @@ fn supplyThrough(reader: *const Reader, through: ids.UnitId, ability: data.Abili
 
 /// Sets the Unit down or moves it in as `via` and the terms say.
 fn comeIn(
-    comptime lookup: Lookup,
     exec: *Exec,
     unit: ids.UnitId,
     path: UnitPath,
@@ -428,13 +415,13 @@ fn comeIn(
             const from = path.from orelse return .deploy_refused;
             const stretch = stretchOf(view, via.edge);
             const entry = movement.entryAlong(stretch, radiusOf(view, unit), from);
-            return movement.deployMove(lookup, exec, unit, path, entry);
+            return movement.deployMove(exec, unit, path, entry);
         },
         .place_from => |via| {
             if (terms.place == null) return .not_eligible_now;
-            return fromUnit(lookup, exec, unit, path, via.unit, terms.place);
+            return fromUnit(exec, unit, path, via.unit, terms.place);
         },
-        .entry_unit => |via| fromUnit(lookup, exec, unit, path, via.unit, terms.place),
+        .entry_unit => |via| fromUnit(exec, unit, path, via.unit, terms.place),
         .place_from_entry_edge => {
             const distance = terms.place orelse return .not_eligible_now;
             if (!nearOwnEntryEdge(view, unit, path.to, distance)) return .target_out_of_range;
@@ -446,7 +433,6 @@ fn comeIn(
 /// PLACE (X) from a Model of `from`; with no PLACE, a Deploy move starting in Base-to-Base
 /// contact with one (the Unit's Base as the Entry Edge).
 fn fromUnit(
-    comptime lookup: Lookup,
     exec: *Exec,
     unit: ids.UnitId,
     path: UnitPath,
@@ -466,18 +452,18 @@ fn fromUnit(
     const entering: Circle = .{ .centre = start, .radius = radius };
     if (!nearAnyModel(anchor, entering, 0)) return .deploy_refused;
     if (!try levelWith(exec, anchor, entering)) return .deploy_refused;
-    return movement.deployMove(lookup, exec, unit, path, .{ .from = start, .edge = null });
+    return movement.deployMove(exec, unit, path, .{ .from = start, .edge = null });
 }
 
 /// FAQ: "Units may not deploy onto a different elevation level than the Unit they are deploying
 /// from": the entering Base stands as high as a Model of `anchor` it touches.
 fn levelWith(exec: *Exec, anchor: *const Unit, entering: Circle) Exec.Error!bool {
-    const board = scene.load(exec.arena, exec.view()) catch |err| switch (err) {
+    const board = exec.scratch.boardOf(exec.view()) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         // The server's own view always loads.
         else => unreachable,
     };
-    const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
+    const reader = exec.reader();
     const flying = reader.hasTag(anchor.id, .flying);
     const height = geometry.elevation.standing(board, entering, false).effective_size;
     for (anchor.models) |model| {
@@ -610,10 +596,10 @@ fn settle(
     if (enabled.terms.returns_from_unit) {
         var ctx: Ctx = .{
             .exec = exec,
-            .reader = .{ .view = exec.view(), .arena = exec.arena },
+            .reader = exec.reader(),
             .player = player,
             .ability = enabled.ability,
-            .resolving_floor = exec.state.resolving.len,
+            .resolving_floor = @intCast(exec.state.resolving.len),
         };
         try ctx.returnToReserves(viaUnit(via).?);
     }
@@ -627,7 +613,7 @@ fn settle(
 }
 
 fn recordThrough(exec: *Exec, unit: ids.UnitId, via: DeployVia, enabled: Enabled) Exec.Error!void {
-    const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
+    const reader = exec.reader();
     const through = viaUnit(via).?;
     const already = supplyThrough(&reader, through, enabled.ability);
     const total = already + supply.poolSupply(&reader, unit);
@@ -655,11 +641,6 @@ fn indicatorRefusal(
     const leader: Circle = .{ .centre = sent.to, .radius = radiusOf(view, sent.unit) };
     if (!geometry.inBaseContact(leader, indicator.circle)) return .end_illegal;
     return null;
-}
-
-fn refuse(ctx: *Ctx, why: Rejection) ?Rejection {
-    ctx.rejected = why;
-    return why;
 }
 
 /// The Unit or card whose ability allows the arrival; null for an Entry Edge or an indicator.

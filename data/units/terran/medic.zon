@@ -21,6 +21,7 @@
     .combat_tags = .{ .biological, .light, .ground },
     .weapons = .{
         .{
+            .id = .strike,
             .name = "Strike",
             .phase = .combat,
             .range = .engagement,

@@ -6,13 +6,15 @@ import type { ArmyList } from "../../gen/api";
 const storage_key = "sc.list";
 const [chosen_id, setChosenId] = createSignal(stored());
 
-/** The chosen List, else the first one, else `null`. */
+/** The chosen List, else the first playable one, else `null`. Never an unplayable List. */
 export function useSelectedList() {
   const lists = useLists();
   return {
     lists,
-    selected: (): ArmyList | null =>
-      lists.data?.find((list) => list.id === chosen_id()) ?? lists.data?.[0] ?? null,
+    selected: (): ArmyList | null => {
+      const playable = lists.data?.filter((list) => list.playable);
+      return playable?.find((list) => list.id === chosen_id()) ?? playable?.[0] ?? null;
+    },
     choose: (id: number) => {
       setChosenId(id);
       try {

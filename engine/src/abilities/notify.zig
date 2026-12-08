@@ -4,9 +4,13 @@
 //! A Trigger that Reactions answer is offered first (`reactions.offer` queues its windows),
 //! then notified here. Start and End of the Round keep R-061's Choice (`flow/phases.zig`), and
 //! run each `on` through `runOn`.
+//!
+//! A passive whose effect cannot be carried out does nothing at all (R-171): what it changed is
+//! undone, with the dice it rolled, the Choices it asked and the HITS it queued. The command
+//! that triggered it, and the other listeners, stand. A refusal in the answer to a Choice that
+//! an `on` asked refuses that answer, like any answer.
 
 const std = @import("std");
-const builtin = @import("builtin");
 const assert = std.debug.assert;
 const abilities = @import("../abilities.zig");
 const content = @import("../content.zig");
@@ -41,34 +45,13 @@ pub const Nesting = struct {
     depth: u8 = 0,
 };
 
-/// Tests only: the code `notify` and `fire` run in place of the engine's own abilities, so a
-/// test hears the Triggers flow fires deep inside an attack or an Activation.
-pub var test_lookup: if (builtin.is_test) ?*const Lookup else void =
-    if (builtin.is_test) null else {};
-
 /// Runs every written passive and Effect `on` for `trigger` (R-098).
 pub fn notify(exec: *Exec, trigger: Trigger) Exec.Error!void {
-    return notifyFrom(engineLookup(), exec, trigger, .{});
-}
-
-/// `notify` with the abilities' code from `lookup`, so tests can supply their own.
-pub fn notifyWith(comptime lookup: Lookup, exec: *Exec, trigger: Trigger) Exec.Error!void {
-    return notifyFrom(&lookup, exec, trigger, .{});
-}
-
-/// `notifyWith` whose HITS wait at `floor`, beneath what lay above it.
-pub fn notifyAbove(
-    comptime lookup: Lookup,
-    exec: *Exec,
-    trigger: Trigger,
-    floor: usize,
-) Exec.Error!void {
-    return notifyFrom(&lookup, exec, trigger, .{ .floor = floor });
+    return notifyFrom(exec, trigger, .{});
 }
 
 /// A Choice an `on` asks is answered after the other listeners of the Trigger have run.
 pub fn notifyFrom(
-    lookup: *const Lookup,
     exec: *Exec,
     trigger: Trigger,
     nesting: Nesting,
@@ -88,16 +71,16 @@ pub fn notifyFrom(
     switch (trigger) {
         // R-109: the start and end of every Action, and the end of every ability.
         .action_started, .action_resolved, .ability_resolved => {
-            try statuses.revealDetected(lookup, exec);
+            try statuses.revealDetected(exec);
         },
         else => {},
     }
     // A Choice keeps the Trigger in a Resolution: its slices must outlive the command.
     const kept = try reactions.owned(exec.arena, trigger);
-    const heard = try listeners(lookup, exec, kept);
+    const heard = try listeners(exec, kept);
     for (heard) |occasion| {
         if (!stillThere(exec, occasion)) continue;
-        try runOn(lookup, exec, occasion, .{ .floor = floor, .depth = nesting.depth });
+        try runOn(exec, occasion, .{ .floor = floor, .depth = nesting.depth });
     }
 }
 
@@ -111,31 +94,30 @@ pub fn fire(exec: *Exec, trigger: Trigger) Exec.Error!void {
 /// Reactions are offered with the engine's own abilities.
 pub fn fireFrom(ctx: *const Ctx, trigger: Trigger) Exec.Error!void {
     try reactions.offer(ctx.exec, trigger);
-    try notifyFrom(ctx.lookup, ctx.exec, trigger, .{ .depth = ctx.depth + 1 });
+    try notifyFrom(ctx.exec, trigger, .{ .depth = ctx.depth + 1 });
 }
 
 /// "Instead of performing an action": the ability is the Unit's action, and nothing else
 /// follows; abilities used after an action still may (R-101). The ability's `check` refuses
-/// once the Action is spent (`activation.actionTaken`).
+/// once the Action is spent (`eligibility.actionTaken`).
 pub fn consumeAction(ctx: *Ctx) Exec.Error!void {
     const use = ctx.use.?;
-    try activation.consumeAction(ctx.lookup, ctx.exec, use.acting_unit.?);
+    try activation.consumeAction(ctx.exec, use.acting_unit.?);
 }
 
 /// Runs one passive's `on`, giving it a Use so that it may `choose` or `askInput` like a
 /// resolving ability.
 pub fn runOn(
-    lookup: *const Lookup,
     exec: *Exec,
     occasion: Occasion,
     nesting: Nesting,
 ) Exec.Error!void {
-    const written = lookup(occasion.ability);
+    const written = exec.state.lookup(occasion.ability);
     // Only passives with `on` are listed; a test may list one without.
     const on = written.on orelse return;
     var ctx: Ctx = .{
         .exec = exec,
-        .reader = .{ .view = exec.view(), .arena = exec.arena },
+        .reader = exec.reader(),
         .player = occasion.player,
         .ability = occasion.ability,
         .use = .{
@@ -147,57 +129,47 @@ pub fn runOn(
             .trigger = occasion.trigger,
         },
         .resolving_floor = nesting.floor orelse exec.state.resolving.len,
-        .lookup = lookup,
         .depth = nesting.depth,
     };
-    try on(&ctx, occasion);
-    // No compile-time check sees `choose`: an `on` that asked must be able to hear back.
-    const resolving = exec.state.resolving;
-    if (resolving.len > 0 and resolving[resolving.len - 1].kind == .ability) {
-        if (resolving[resolving.len - 1].kind.ability.ability == occasion.ability) {
-            assert(written.resume_ != null or written.resume_input != null);
-        }
-    }
-    // Nothing waits on an `on` to refuse: the command that triggered it stands.
-    if (ctx.rejected) |why| log.warn("{t} on {t} refused: {t}", .{
-        occasion.ability,
-        @as(TriggerKind, occasion.trigger),
-        why,
-    });
-}
-
-/// The engine's own abilities, else in tests `test_lookup`.
-pub fn engineLookup() *const Lookup {
-    if (builtin.is_test) {
-        if (test_lookup) |lookup| return lookup;
-    }
-    return &abilities.ability;
+    const before = exec.mark();
+    on(&ctx, occasion) catch |err| switch (err) {
+        // Nothing waits on an `on` to refuse: the command that triggered it stands, and the
+        // passive leaves nothing behind.
+        error.Refused => {
+            exec.rollBack(before);
+            return log.warn("{t} on {t} refused: {t}", .{
+                occasion.ability,
+                @as(TriggerKind, occasion.trigger),
+                ctx.rejected.?,
+            });
+        },
+        else => |rest| return rest,
+    };
 }
 
 /// R-098: the Active Player's first, else the First Player Marker holder's; each player's cards
 /// in card order, then their Units by id, then the Effects they made, by carrier, then their
 /// tokens.
-fn listeners(lookup: *const Lookup, exec: *Exec, trigger: Trigger) Exec.Error![]const Occasion {
+fn listeners(exec: *Exec, trigger: Trigger) Exec.Error![]const Occasion {
     var found: std.ArrayList(Occasion) = .empty;
     const view = exec.view();
     const first = view.active_player orelse view.first_player;
     for ([_]ids.PlayerId{ first, 1 - first }) |player| {
-        try addCards(lookup, exec, &found, player, trigger);
+        try addCards(exec, &found, player, trigger);
         for (view.units) |*unit| {
             if (unit.owner != player or !unit.onBattlefield()) continue;
-            try addUnit(lookup, exec, &found, unit, trigger);
+            try addUnit(exec, &found, unit, trigger);
         }
         for (view.units) |*unit| {
             if (!unit.onBattlefield()) continue;
-            try addEffects(lookup, exec, &found, player, unit, trigger);
+            try addEffects(exec, &found, player, unit, trigger);
         }
-        try addTokens(lookup, exec, &found, player, trigger);
+        try addTokens(exec, &found, player, trigger);
     }
     return found.items;
 }
 
 fn addCards(
-    lookup: *const Lookup,
     exec: *Exec,
     found: *std.ArrayList(Occasion),
     player: ids.PlayerId,
@@ -206,7 +178,7 @@ fn addCards(
     const view = exec.view();
     for (view.players[player].cards, 0..) |held, index| {
         for (owners.cardAbilities(view.rules_version, held.card)) |text| {
-            try add(lookup, exec, found, .{
+            try add(exec, found, .{
                 .player = player,
                 .owner = .{ .card = @intCast(index) },
                 .ability = text.id,
@@ -217,7 +189,6 @@ fn addCards(
 }
 
 fn addUnit(
-    lookup: *const Lookup,
     exec: *Exec,
     found: *std.ArrayList(Occasion),
     unit: *const Unit,
@@ -234,20 +205,19 @@ fn addUnit(
     };
     for (profile.abilities) |text| {
         occasion.ability = text.id;
-        try add(lookup, exec, found, occasion);
+        try add(exec, found, occasion);
     }
     for (profile.upgrades) |upgrade| {
         const text = upgrade.ability orelse continue;
         // `printed` knows whether the Unit took the upgrade.
         if (owners.printed(view, unit.owner, owner, text.id) == null) continue;
         occasion.ability = text.id;
-        try add(lookup, exec, found, occasion);
+        try add(exec, found, occasion);
     }
 }
 
 /// The Effects on `carrier` that `player` made: its source answers for them (`Holder.effect`).
 fn addEffects(
-    lookup: *const Lookup,
     exec: *Exec,
     found: *std.ArrayList(Occasion),
     player: ids.PlayerId,
@@ -257,7 +227,7 @@ fn addEffects(
     for (carrier.effects) |held| {
         const maker = makerOf(exec, carrier, held);
         if (maker.owner != player) continue;
-        try add(lookup, exec, found, .{
+        try add(exec, found, .{
             .player = player,
             .owner = .{ .unit = maker.id },
             .ability = held.source,
@@ -270,7 +240,6 @@ fn addEffects(
 
 /// One listener for each Unit's tokens of an ability that `listens_from_token`.
 fn addTokens(
-    lookup: *const Lookup,
     exec: *Exec,
     found: *std.ArrayList(Occasion),
     player: ids.PlayerId,
@@ -281,12 +250,12 @@ fn addTokens(
         if (token.owner != player) continue;
         const ability = token.ability orelse continue;
         const maker = token.from_unit orelse continue;
-        if (!lookup(ability).listens_from_token) continue;
+        if (!exec.state.lookup(ability).listens_from_token) continue;
         const listed = for (held[0..index]) |earlier| {
             if (earlier.ability == ability and earlier.from_unit == maker) break true;
         } else false;
         if (listed) continue;
-        try add(lookup, exec, found, .{
+        try add(exec, found, .{
             .player = player,
             .owner = .{ .unit = maker },
             .ability = ability,
@@ -304,17 +273,16 @@ fn makerOf(exec: *const Exec, carrier: *const Unit, held: Effect) *const Unit {
 
 /// Keeps a written passive with `on` for this kind whose `eligible`, if any, agrees.
 fn add(
-    lookup: *const Lookup,
     exec: *Exec,
     found: *std.ArrayList(Occasion),
     occasion: Occasion,
 ) Exec.Error!void {
-    const written = lookup(occasion.ability);
+    const written = exec.state.lookup(occasion.ability);
     if (!written.implemented or written.on == null) return;
     const kind: TriggerKind = occasion.trigger;
     if (std.mem.findScalar(TriggerKind, written.triggers, kind) == null) return;
     if (written.eligible) |eligible| {
-        const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
+        const reader = exec.reader();
         if (!eligible(&reader, occasion)) return;
     }
     try found.append(exec.arena, occasion);

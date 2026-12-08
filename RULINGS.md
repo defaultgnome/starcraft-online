@@ -21,10 +21,13 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
 - R-008: What does a Unit with a starting Supply Value of 0 take? → No Army Slot, and it needs no
   open slot of its type. (since v2026_12)
 - R-009: Is a list with no Units legal? → No: a game needs an army. (since v2026_12)
-- R-010: What is the Vespene Gas limit under a custom Mineral limit? → A tenth of the custom Mineral
-  limit, rounded down. (since v2026_12)
-- R-011: Are the Mission and Deployment Cards for the Draft in the Army List? → No; the table asks
-  for them when the Draft is used. (since v2026_12)
+- R-010: What are the limits of a Custom list or table? → Its own Mineral and Vespene Gas limits,
+  each set on its own; Custom is not an Engagement Scale. A game stored with only a custom Mineral
+  limit takes a tenth of it as gas. (since v2026_12)
+- R-011: Are the Mission and Deployment Cards for the Draft in the Army List? → Yes: 2 Mission and
+  2 Deployment Cards, none twice (rules 9.2). A list for an Engagement Scale takes only cards of that
+  scale. A Custom list's cards are not checked for scale; what may be drafted at a Custom table is
+  open (#43). (since v2026_12)
 - R-012: Who needs a Creep Card, and what pays for it? → A Faction Card with the Zerg Creep ability
   needs one and no other may take one. Its cost counts against Vespene Gas. (since v2026_12)
 - R-013: May a Tactical Card that is not Unique repeat? → Yes; each copy costs Vespene Gas and opens
@@ -316,7 +319,7 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   → Like any Charge: Engaged with every target it declares, and not within Engagement Range of an
   enemy it does not declare, the first Charge's target included unless declared again. It makes
   no IMPACT. Lightning Dash itself must name a different Enemy Unit than the first Charge's
-  targets (the P5 batch checks it; the engine does not). (since v2026_12)
+  targets (`abilities/protoss/charge_and_warp.zig` checks it; the engine does not). (since v2026_12)
 - R-135: Is every Unit a Close Combat Attack is split between a target of it, for abilities? →
   Yes: each is declared and resolved against in its own right. Reaction Windows are asked target
   by target, the primary first, under the one Reaction per Activation; INSTANT is judged against
@@ -398,3 +401,12 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
 - R-170: May Bound by the Khala name a Unit of the player's still in Reserves? → Yes, in the
   Movement Phase, when it is eligible to Activate (it can be afforded), under Open and Closed
   Lists alike; under Closed Lists it is shown when named (ADR-0012). (since v2026_12)
+- R-171: What if a passive's effect cannot be carried out (a Move it must make is blocked)? →
+  It does nothing at all: whatever it changed is undone, with the dice it rolled, the Choices it
+  asked and the HITS it queued. The action or attack that triggered it stands, and so do the
+  other passives that listen. (since v2026_12)
+
+## Numbers not in use
+
+R-090 to R-094, R-141, R-150 to R-152, R-154, R-155, R-157, R-158, R-166 and R-167 are not in use;
+the numbers are not reused.

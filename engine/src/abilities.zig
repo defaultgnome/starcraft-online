@@ -1,9 +1,10 @@
 //! Ability behaviour is code (ADR-0001). Each `AbilityId` is implemented by the declaration of
 //! the same name in exactly one file: `common.zig` when cards of several Factions name it, else
-//! a batch file of its Faction. A missing or doubled one is a compile error, as is one whose
-//! kind is not the one its card prints.
+//! a file of its Faction under `abilities/<faction>/`. A missing or doubled one is a compile
+//! error, as is one whose kind is not the one its card prints.
 
 const std = @import("std");
+const builtin = @import("builtin");
 const data = @import("data");
 const command = @import("command.zig");
 const content = @import("content.zig");
@@ -15,35 +16,36 @@ const AbilityResolution = @import("abilities/ctx.zig").AbilityResolution;
 const Ctx = @import("abilities/ctx.zig").Ctx;
 const Exec = @import("exec.zig").Exec;
 const Modifiers = @import("attack/sequence.zig").Modifiers;
-const Question = @import("rules/characteristics.zig").Question;
+const Question = @import("rules/question.zig").Question;
 const Reader = @import("abilities/reader.zig").Reader;
 const Rejection = @import("rejection.zig").Rejection;
 const Token = @import("token.zig").Token;
+const tokens = @import("abilities/tokens.zig");
 const Trigger = trigger_file.Trigger;
 const TriggerKind = trigger_file.TriggerKind;
 
-const ability_files = .{
+pub const ability_files = .{
     @import("abilities/common.zig"),
-    @import("abilities/terran/t1.zig"),
-    @import("abilities/terran/t2a.zig"),
-    @import("abilities/terran/t2b.zig"),
-    @import("abilities/terran/t3.zig"),
-    @import("abilities/terran/t4.zig"),
-    @import("abilities/terran/t5.zig"),
-    @import("abilities/zerg/z1.zig"),
-    @import("abilities/zerg/z2.zig"),
-    @import("abilities/zerg/z3.zig"),
-    @import("abilities/zerg/z4.zig"),
-    @import("abilities/zerg/z5.zig"),
-    @import("abilities/zerg/z6.zig"),
-    @import("abilities/zerg/z7.zig"),
-    @import("abilities/protoss/p1.zig"),
-    @import("abilities/protoss/p2a.zig"),
-    @import("abilities/protoss/p2b.zig"),
-    @import("abilities/protoss/p3.zig"),
-    @import("abilities/protoss/p4.zig"),
-    @import("abilities/protoss/p5.zig"),
-    @import("abilities/protoss/p6.zig"),
+    @import("abilities/terran/unit_kits.zig"),
+    @import("abilities/terran/reactions.zig"),
+    @import("abilities/terran/attack_boosts.zig"),
+    @import("abilities/terran/heroes_and_specialists.zig"),
+    @import("abilities/terran/reinforcement_and_transport.zig"),
+    @import("abilities/terran/blocked.zig"),
+    @import("abilities/zerg/unit_kits.zig"),
+    @import("abilities/zerg/carapace_and_claws.zig"),
+    @import("abilities/zerg/creep.zig"),
+    @import("abilities/zerg/ravager_and_defiler.zig"),
+    @import("abilities/zerg/raptor_and_speed.zig"),
+    @import("abilities/zerg/arrival.zig"),
+    @import("abilities/zerg/morph_and_summon.zig"),
+    @import("abilities/protoss/unit_kits.zig"),
+    @import("abilities/protoss/reactions.zig"),
+    @import("abilities/protoss/attack_boosts.zig"),
+    @import("abilities/protoss/shadow_and_khala.zig"),
+    @import("abilities/protoss/psionic_spells.zig"),
+    @import("abilities/protoss/charge_and_warp.zig"),
+    @import("abilities/protoss/who_acts.zig"),
 };
 
 /// Rules 2.7 ability types, and what the engine calls on each.
@@ -54,20 +56,14 @@ pub const Ability = struct {
     /// Active and reaction: the ability's own conditions on the named targets (range, line of
     /// sight, statuses). Phase, cost, how often, Reserves and activation are the engine's.
     check: ?*const fn (reader: *const Reader, use: Use) ?Rejection = null,
-    resolve: ?*const fn (ctx: *Ctx, use: Use) Exec.Error!void = null,
-    /// Called when a Decision the ability pushed is answered.
-    resume_: ?*const fn (
-        ctx: *Ctx,
-        waiting: AbilityResolution,
-        option: u8,
-    ) Exec.Error!void = null,
+    resolve: ?*const fn (ctx: *Ctx, use: Use) Ctx.Error!void = null,
     /// A reaction is offered on these; otherwise `on` runs on these.
     triggers: []const TriggerKind = &.{},
     eligible: ?*const fn (reader: *const Reader, occasion: Occasion) bool = null,
     /// A card's Reaction whose text names the Unit it is for ("That Unit gains"): the answer
     /// must name this one, and the use counts against it (rules 10.2).
     for_unit: ?*const fn (trigger: Trigger) ids.UnitId = null,
-    on: ?*const fn (ctx: *Ctx, occasion: Occasion) Exec.Error!void = null,
+    on: ?*const fn (ctx: *Ctx, occasion: Occasion) Ctx.Error!void = null,
     /// A passive's answers about its owner, and the meaning of any Effect whose `source` is this
     /// ability, on whatever Unit carries it.
     answer: ?*const fn (reader: *const Reader, holder: Holder, question: *Question) void = null,
@@ -104,12 +100,6 @@ pub const Ability = struct {
     /// Its Unit targets may be the player's own Units hidden in Reserves (Closed Lists), shown
     /// before the use names them (ADR-0012).
     own_reserves_targets: bool = false,
-    /// Called when an `ability_input` Decision the ability pushed is answered.
-    resume_input: ?*const fn (
-        ctx: *Ctx,
-        waiting: AbilityResolution,
-        answer: command.Command.AbilityInput,
-    ) Exec.Error!void = null,
     /// It lets a Unit arrive other than from its own Entry Edge: whether this arrival may be
     /// made, and on what terms (`abilities/arrival.zig`). Asked of a Unit in Reserves too.
     arrive: ?*const fn (reader: *const Reader, arrival: Arrival) Permit = null,
@@ -118,16 +108,64 @@ pub const Ability = struct {
 
     /// An ability not written yet: refused when used, never offered, silent otherwise.
     pub fn todo(kind: Kind) Ability {
-        return .{ .kind = kind, .implemented = false, .check = refuse, .eligible = never };
+        return .{ .kind = kind, .implemented = false, .check = refuse, .eligible = Ability.never };
+    }
+
+    /// An `eligible` that is never so.
+    pub fn never(_: *const Reader, _: Occasion) bool {
+        return false;
+    }
+
+    /// A `resolve` that does nothing: its use only counts and pays.
+    pub fn nothing(_: *Ctx, _: Use) Ctx.Error!void {}
+
+    /// An ability written, but that sets tokens of `kinds` while the data gives one of them no
+    /// size (#22): `todo` until it does, in tests too. Its code stays in the file's
+    /// `<name>_written`, which tests reach through `sizeTokensForTest`.
+    pub fn sizedBy(comptime kinds: []const Token.Kind, comptime written: Ability) Ability {
+        comptime var sized = true;
+        inline for (kinds) |kind| {
+            if (tokens.dataRadius(kind) == null) sized = false;
+        }
+        return awaitingSize(sized, written);
+    }
+
+    /// `written` when `sized`, else `todo` of its kind.
+    pub fn awaitingSize(sized: bool, written: Ability) Ability {
+        return if (sized) written else todo(written.kind);
     }
 };
+
+/// Tests only: set while a test runs the abilities that wait on a token size (`Ability.sizedBy`)
+/// as written, the way `ability` gives them once the data has the sizes.
+var written_for_test: if (builtin.is_test) bool else void = if (builtin.is_test) false else {};
+
+/// Tests only: give every token kind `radius` (null: none) and, with one, make `ability` give
+/// the written code of the abilities that set tokens. Call again with null to undo.
+pub fn sizeTokensForTest(radius: ?i32) void {
+    tokens.test_radius = radius;
+    writtenForTest(radius != null);
+}
+
+/// Tests only: `ability` gives the written code of the abilities that wait on a token size, for
+/// a test that sets its tokens itself. Call again with false to undo.
+pub fn writtenForTest(on: bool) void {
+    written_for_test = on;
+}
+
+fn writtenImplementation(comptime name: []const u8) ?Ability {
+    @setEvalBranchQuota(1_000_000);
+    inline for (ability_files) |file| {
+        if (@hasDecl(file, name ++ "_written")) return @field(file, name ++ "_written");
+    }
+    return null;
+}
 
 /// Where the engine gets an ability's code: `ability`, or a test's own.
 pub const Lookup = fn (data.AbilityId) Ability;
 
 pub const Arrival = arrival_file.Arrival;
 pub const Permit = arrival_file.Permit;
-pub const ArrivalTerms = arrival_file.Terms;
 
 /// A trigger as it reaches one ability.
 pub const Occasion = struct {
@@ -150,6 +188,33 @@ pub const Holder = union(enum) {
     effect: struct { unit: ids.UnitId, effect: effect.Effect },
     /// An aura on a token the ability placed.
     token: Token,
+
+    /// The Unit a passive sits on; null for a passive on a card, or an Effect or token.
+    pub fn ownerUnit(holder: Holder) ?ids.UnitId {
+        return switch (holder) {
+            .owner => |held| switch (held.owner) {
+                .unit => |id| id,
+                .card => null,
+            },
+            .effect, .token => null,
+        };
+    }
+
+    /// The Unit an Effect is on; null when something else is asked.
+    pub fn carrier(holder: Holder) ?ids.UnitId {
+        return switch (holder) {
+            .effect => |held| held.unit,
+            .owner, .token => null,
+        };
+    }
+
+    /// The Effect that is asked; null when something else is.
+    pub fn heldEffect(holder: Holder) ?effect.Effect {
+        return switch (holder) {
+            .effect => |held| held.effect,
+            .owner, .token => null,
+        };
+    }
 };
 
 /// One use of an Active Ability or Reaction.
@@ -167,11 +232,26 @@ pub const Use = struct {
     option: u8 = 0,
     /// Where the ability sets Models, when the command says.
     path: ?command.LeaderPath = null,
+
+    /// The Activated Unit, else the one whose ability it is (for an Effect's `on`, the Unit that
+    /// made it). None for a card's ability.
+    pub fn sourceUnit(use: Use) ?ids.UnitId {
+        if (use.acting_unit) |unit| return unit;
+        return switch (use.owner) {
+            .unit => |unit| unit,
+            .card => null,
+        };
+    }
 };
 
 pub fn ability(id: data.AbilityId) Ability {
     return switch (id) {
-        inline else => |tag| implementation(@tagName(tag)),
+        inline else => |tag| blk: {
+            if (builtin.is_test and written_for_test) {
+                if (writtenImplementation(@tagName(tag))) |written| break :blk written;
+            }
+            break :blk implementation(@tagName(tag));
+        },
     };
 }
 
@@ -207,14 +287,13 @@ fn refuse(_: *const Reader, _: Use) ?Rejection {
     return .ability_not_implemented;
 }
 
-fn never(_: *const Reader, _: Occasion) bool {
-    return false;
-}
-
 fn expectPrintedKind(printed: data.AbilityText) void {
     const written = implementation(@tagName(printed.id));
     if (written.kind != printed.kind) {
         @compileError("ability kind differs from its card: " ++ @tagName(printed.id));
+    }
+    if ((printed.impact != null) != (printed.id == .devastating_charge)) {
+        @compileError("only Devastating Charge prints IMPACT: " ++ @tagName(printed.id));
     }
 }
 
@@ -242,6 +321,56 @@ comptime {
     for (cards.faction_cards) |card| for (card.abilities) |printed| expectPrintedKind(printed);
     for (cards.tactical_cards) |card| for (card.abilities) |printed| expectPrintedKind(printed);
     for (cards.creep_cards) |card| for (card.abilities) |printed| expectPrintedKind(printed);
+}
+
+/// Calls `check` on every ability text of the current rules version.
+fn eachText(check: *const fn (data.AbilityText) anyerror!void) !void {
+    const cards = comptime content.tables(.current);
+    inline for (cards.units) |profile| {
+        for (profile.abilities) |text| try check(text);
+        for (profile.upgrades) |upgrade| if (upgrade.ability) |text| try check(text);
+    }
+    inline for (cards.faction_cards) |card| for (card.abilities) |text| try check(text);
+    inline for (cards.tactical_cards) |card| for (card.abilities) |text| try check(text);
+    inline for (cards.creep_cards) |card| for (card.abilities) |text| try check(text);
+}
+
+fn impactAgreesWithText(text: data.AbilityText) !void {
+    const impact = text.impact orelse return;
+    var buffer: [32]u8 = undefined;
+    const printed = try std.fmt.bufPrint(
+        &buffer,
+        "IMPACT ({d}) {d}+",
+        .{ impact.dice_per_model, impact.target_number },
+    );
+    try std.testing.expect(std.mem.find(u8, text.text, printed) != null);
+}
+
+fn frequencyAgreesWithText(text: data.AbilityText) !void {
+    const once = std.ascii.startsWithIgnoreCase(text.text, "Once per Game");
+    const again = std.ascii.startsWithIgnoreCase(text.text, "REPEATABLE");
+    try std.testing.expectEqual(once, text.frequency == .once_per_game);
+    try std.testing.expectEqual(again, text.frequency == .repeatable);
+}
+
+test "an ability's IMPACT and frequency agree with the text the player reads" {
+    @setEvalBranchQuota(1_000_000);
+    try eachText(impactAgreesWithText);
+    try eachText(frequencyAgreesWithText);
+}
+
+test "a Holder says which Unit it is about" {
+    const owned: Holder = .{ .owner = .{ .player = 0, .owner = .{ .unit = 4 } } };
+    const carded: Holder = .{ .owner = .{ .player = 0, .owner = .{ .card = 0 } } };
+    const held: effect.Effect = .{ .source = .stimpack, .kind = .{ .ability_defined = .{ 0, 0 } } };
+    const carried: Holder = .{ .effect = .{ .unit = 6, .effect = held } };
+    try std.testing.expectEqual(4, owned.ownerUnit());
+    try std.testing.expectEqual(null, carded.ownerUnit());
+    try std.testing.expectEqual(null, carried.ownerUnit());
+    try std.testing.expectEqual(6, carried.carrier());
+    try std.testing.expectEqual(null, owned.carrier());
+    try std.testing.expectEqual(held, carried.heldEffect());
+    try std.testing.expectEqual(null, owned.heldEffect());
 }
 
 test "the registry finds every id" {
@@ -291,4 +420,49 @@ test "a passive has triggers exactly when it has on" {
     try std.testing.expectEqual(null, flaw(heard));
 }
 
-fn ignore(_: *Ctx, _: Occasion) Exec.Error!void {}
+fn ignore(_: *Ctx, _: Occasion) Ctx.Error!void {}
+
+test "an ability that sets a token the data gives no size is not implemented (#22)" {
+    const reader: Reader = .{ .view = undefined, .arena = std.testing.allocator };
+    const use: Use = .{
+        .player = 0,
+        .owner = .{ .unit = 1 },
+        .ability = .stimpack,
+        .acting_unit = 1,
+        .targets = &.{},
+    };
+    const written: Ability = .{ .kind = .active, .check = ignoreCheck, .resolve = ignoreResolve };
+    const waiting = Ability.awaitingSize(false, written);
+    try std.testing.expect(!waiting.implemented);
+    try std.testing.expectEqual(Ability.Kind.active, waiting.kind);
+    try std.testing.expectEqual(Rejection.ability_not_implemented, waiting.check.?(&reader, use));
+    try std.testing.expect(Ability.awaitingSize(true, written).implemented);
+    try std.testing.expectEqual(null, flaw(waiting));
+}
+
+test "the registry lists no ability that waits on a token size" {
+    @setEvalBranchQuota(1_000_000);
+    var waiting: usize = 0;
+    inline for (std.enums.values(data.AbilityId)) |id| {
+        if (comptime writtenImplementation(@tagName(id)) != null) {
+            waiting += 1;
+            try std.testing.expect(!ability(id).implemented);
+        }
+    }
+    try std.testing.expect(waiting > 0);
+}
+
+test "no kind of token has a size in the data yet" {
+    // When a radius lands in the data, the abilities of that kind become written for real: delete
+    // this test (or the kinds it still lacks), drop `sizeTokensForTest` from their tests and test
+    // the radii themselves.
+    for (std.enums.values(Token.Kind)) |kind| {
+        try std.testing.expectEqual(null, tokens.dataRadius(kind));
+    }
+}
+
+fn ignoreCheck(_: *const Reader, _: Use) ?Rejection {
+    return null;
+}
+
+fn ignoreResolve(_: *Ctx, _: Use) Ctx.Error!void {}

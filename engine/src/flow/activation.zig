@@ -4,15 +4,10 @@
 //! sits on it while a Unit is Activated, and everything the Action asks sits above that.
 
 const std = @import("std");
-const builtin = @import("builtin");
 const assert = std.debug.assert;
-const data = @import("data");
 const ids = @import("../ids.zig");
 const actions = @import("../action.zig");
-const applying = @import("../apply.zig");
-const geometry = @import("../geometry.zig");
 const redaction = @import("../view_redaction.zig");
-const supply = @import("../rules/supply.zig");
 const ability_queries = @import("../query/abilities.zig");
 const movement = @import("../actions/movement.zig");
 const charge = @import("../actions/charge.zig");
@@ -22,9 +17,15 @@ const mission_action = @import("../actions/mission_action.zig");
 const use = @import("../abilities/use.zig");
 const expiry = @import("../abilities/expiry.zig");
 const notify = @import("../abilities/notify.zig");
-const summon = @import("../abilities/summon.zig");
-const morph = @import("../abilities/morph.zig");
-const kept_command = @import("kept_command.zig");
+const activation_command = @import("activation_command.zig");
+const ActivationCommand = activation_command.ActivationCommand;
+const resolution_file = @import("activation_resolution.zig");
+const ActivationResolution = resolution_file.ActivationResolution;
+const Borrowed = resolution_file.Borrowed;
+const Turn = resolution_file.Turn;
+const eligibility = @import("../query/eligibility.zig");
+const order = @import("activation_order.zig");
+const stack = @import("../decision_stack.zig");
 const abilities = @import("../abilities.zig");
 const disengagePenalty = @import("../rules/penalty.zig").disengagePenalty;
 const ActionKind = actions.ActionKind;
@@ -46,57 +47,14 @@ const Lookup = abilities.Lookup;
 
 const log = std.log.scoped(.activation);
 
-/// Waits for what an Action or ability asks, then moves the Unit Turn on.
-pub const ActivationResolution = struct {
-    unit: ids.UnitId,
-    /// The stage the Unit Turn reaches; it never goes back.
-    stage: Stage = .after_action,
-    /// The Unit Turn is not open yet: the command is still revealing the Unit.
-    pending: bool = false,
-    /// The Activation ends when this resumes, once its Action is reported resolved.
-    ends: bool = false,
-    /// The Action under way, whose `action_resolved` fires once it is over.
-    action: ?ActionKind = null,
-    /// The command waiting for what a Trigger of its start asked; it runs on resuming.
-    deferred: ?Command = null,
-    /// It waits beneath a Borrowed Action's Unit Turn, for what follows it.
-    borrowed: ?Borrowed = null,
-};
-
-/// What follows a Borrowed Action (R-116), and whose ability gave it.
-pub const Borrowed = struct {
-    player: ids.PlayerId,
-    ability: data.AbilityId,
-    non_lethal: u16 = 0,
-    /// The Unit's fired weapons before it: those it fires in the Borrowed Action are forgotten.
-    fired_before: u8 = 0,
-};
-
-/// Tests only: the code a `use_ability` command runs in place of the engine's own abilities,
-/// so a test can use one whose refusal comes after it has paid.
-pub var test_use: if (builtin.is_test) ?*const UseFn else void = if (builtin.is_test) null else {};
-
-pub const UseFn = fn (exec: *Exec, used: Command.UseAbility) Exec.Error!?Rejection;
-
 /// `step` sends it every command that names a Unit's Action or ability, at `activation` and at
 /// `unit_turn`.
 pub fn handleActivationCommand(
     exec: *Exec,
     player: ids.PlayerId,
-    command: Command,
+    command: ActivationCommand,
 ) Exec.Error!?Rejection {
-    return commandWith(notify.engineLookup(), exec, player, command);
-}
-
-/// `handleActivationCommand` with the passives' code from `lookup`, so tests can supply their
-/// own. The command itself runs the engine's own abilities.
-pub fn commandWith(
-    lookup: *const Lookup,
-    exec: *Exec,
-    player: ids.PlayerId,
-    command: Command,
-) Exec.Error!?Rejection {
-    const id = unitNamed(command);
+    const id = command.unit();
     const view = exec.view();
     const unit = view.findUnit(id) orelse return .unit_not_found;
     if (unit.owner != player) {
@@ -104,22 +62,24 @@ pub fn commandWith(
         const secret = view.roster == .closed and redaction.isHidden(unit);
         return if (secret) .unit_not_found else .unit_not_yours;
     }
-    const reader: Reader = .{ .view = view, .arena = exec.arena };
+    const reader = exec.readerOf(view);
     var start: Start = .{};
     switch (view.decisionTop().?) {
         .activation => {
             if (refusal(&reader, unit, command)) |why| return why;
             // The Unit forced to come next is coming: nothing names it from now on.
-            try clearForced(exec);
+            try order.clearForced(exec);
             // No event may name a Closed Lists Unit before the command itself has shown it.
             const secret = view.roster == .closed and redaction.isHidden(unit);
             if (secret) return activateHidden(exec, id, command);
             try openTurn(exec, id);
             start.opened = true;
-            try exec.pushResolution(.{ .activation = .{
+            try stack.wait(exec, .{ .activation = .{
                 .unit = id,
-                .stage = stageAfter(command, .before_action),
-                .action = kindOf(command),
+                .waiting = .{ .turn = .{
+                    .stage = command.stageAfter(.before_action),
+                    .action = command.kind(),
+                } },
             } });
         },
         .unit_turn => |turn| {
@@ -127,60 +87,17 @@ pub fn commandWith(
             if (turnRefusal(&reader, unit, turn.stage, command)) |why| return why;
             // A further Batch is the same Action.
             start.further_batch = turn.stage == .in_action;
-            try exec.pushResolution(.{ .activation = .{
+            try stack.wait(exec, .{ .activation = .{
                 .unit = id,
-                .stage = stageAfter(command, turn.stage),
-                .action = kindOf(command),
+                .waiting = .{ .turn = .{
+                    .stage = command.stageAfter(turn.stage),
+                    .action = command.kind(),
+                } },
             } });
         },
         else => return .wrong_decision,
     }
-    return startThenPerform(lookup, exec, id, command, start);
-}
-
-pub fn handlePass(exec: *Exec, player: ids.PlayerId) Exec.Error!?Rejection {
-    const view = exec.view();
-    if (view.decisionTop().? != .activation) return .pass_not_allowed;
-    // R-114, R-115: the Unit forced to come next must.
-    if (forcedNext(view) != null) return .pass_not_allowed;
-    // 8.8: an Engaged Unit must fight.
-    if (view.phase == .combat and eligibleUnit(view, player) != null) return .pass_not_allowed;
-    if (extraTurn(view, player)) {
-        try declineExtra(exec, player);
-        return null;
-    }
-    try pass(exec, player);
-    return null;
-}
-
-/// Whether the player's turn is an extra one, owed after an Activation of its own (Executor's
-/// Will, R-164): the opponent has not passed, and the run has one left, this one. Only runs of
-/// two are owed, so one owed is never the first of a run.
-fn extraTurn(view: *const GameView, player: ids.PlayerId) bool {
-    return view.activations_owed[player] == 1 and !view.players[1 - player].passed;
-}
-
-/// R-168: a Pass on an extra turn gives up only it: the turn goes over as after an Activation,
-/// and the player has not Passed, so neither the Phase nor the First Player Marker hears of it.
-fn declineExtra(exec: *Exec, player: ids.PlayerId) Exec.Error!void {
-    try exec.emit(.{ .activations_owed_set = .{ .player = player, .count = 0 } });
-    try exec.popDecision();
-    try exec.pushDecision(.{ .activation = .{ .player = 1 - player } });
-}
-
-/// The Pass itself, also for a player who must (8.2.1). `phases.advance` hands over the turn
-/// once whatever the second Pass sets off is answered.
-pub fn pass(exec: *Exec, player: ids.PlayerId) Exec.Error!void {
-    const view = exec.view();
-    const first_to_pass = !view.players[1 - player].passed;
-    const claims = view.phase == .movement or view.phase == .assault;
-    if (first_to_pass and claims and !view.first_player_locked and view.first_player != player) {
-        try exec.emit(.{ .first_player_set = .{ .player = player } });
-    }
-    try exec.emit(.{ .player_passed = .{ .player = player } });
-    if (first_to_pass) return;
-    // 8.9.4 order (R-098). What these ask is answered before `phases.advance` ends the Phase.
-    try notify.notify(exec, .{ .phase_ending = .{ .round = view.round, .phase = view.phase } });
+    return startThenPerform(exec, id, command, start);
 }
 
 pub fn handleEndActivation(exec: *Exec, player: ids.PlayerId) Exec.Error!?Rejection {
@@ -200,89 +117,45 @@ pub fn handleEndActivation(exec: *Exec, player: ids.PlayerId) Exec.Error!?Reject
 
 /// The Unit Turn must be on top, unless the command that opens it is still running.
 pub fn endActivation(exec: *Exec, unit: ids.UnitId) Exec.Error!void {
-    return endActivationWith(notify.engineLookup(), exec, unit);
-}
-
-/// An Action not yet reported resolves first: a Ranged Attack ended early, a failed Charge.
-pub fn endActivationWith(lookup: *const Lookup, exec: *Exec, unit: ids.UnitId) Exec.Error!void {
-    if (pendingIndex(exec)) |index| {
-        var waiting = exec.state.resolving[index].kind.activation;
-        assert(waiting.unit == unit);
-        waiting.ends = true;
-        return setPending(exec, index, waiting);
+    if (resolution_file.revealingIndex(exec.state)) |index| {
+        const revealing = try resolution_file.edit(exec, index);
+        assert(revealing.unit == unit);
+        resolution_file.turnOf(revealing).ends = true;
+        return;
     }
     const turn = exec.view().decisionTop().?.unit_turn;
     assert(turn.unit == unit);
-    return endTurn(lookup, exec, unit, turn.stage);
+    return endTurn(exec, unit, turn.stage);
 }
 
 /// `reached` is how far the Unit Turn has got: a resuming Resolution knows it before the
 /// Decision shows it. An `action_resolved` listener may ask, so an Action not yet reported
 /// resolves in a Resolution of its own, which ends the Activation once that is answered.
-fn endTurn(lookup: *const Lookup, exec: *Exec, unit: ids.UnitId, reached: Stage) Exec.Error!void {
+fn endTurn(exec: *Exec, unit: ids.UnitId, reached: Stage) Exec.Error!void {
     if (try unreported(exec, unit, reached)) |kind| {
-        const reporting: ActivationResolution = .{ .unit = unit, .ends = true, .action = kind };
-        return exec.pushResolution(.{ .activation = reporting });
+        const reporting: ActivationResolution = .{
+            .unit = unit,
+            .waiting = .{ .turn = .{ .ends = true, .action = kind } },
+        };
+        return stack.wait(exec, .{ .activation = reporting });
     }
     // R-116: a Borrowed Action is no Activation: none ends, and the marker stays as it was.
-    if (borrowing(exec.state) == unit) return exec.popDecision();
+    if (resolution_file.borrowing(exec.state) == unit) return stack.dismiss(exec);
     const depth = exec.view().decisions.len;
     const ending: Trigger = .{ .activation_ending = .{ .unit = unit } };
-    try notify.notifyFrom(lookup, exec, ending, .{});
+    try notify.notifyFrom(exec, ending, .{});
     // What ends an Activation cannot wait for an answer.
     assert(exec.view().decisions.len == depth);
     try expiry.endActivation(exec, .plain);
     const phase = exec.view().phase;
     try exec.emit(.{ .activation_marked = .{ .unit = unit, .phase = phase } });
-    const forced = try forceNext(exec, unit);
-    try exec.popDecision();
-    try exec.popDecision();
-    const next = try nextPlayer(exec, exec.view().findUnit(unit).?.owner, forced);
-    try exec.pushDecision(.{ .activation = .{ .player = next } });
+    const forced = try order.forceNext(exec, unit);
+    try stack.dismiss(exec);
+    try stack.dismiss(exec);
+    const next = try order.nextPlayer(exec, exec.view().findUnit(unit).?.owner, forced);
+    try stack.ask(exec, .{ .activation = .{ .player = next } }, .nothing);
     // A window this opens is answered before the next Unit activates.
     try expiry.endActivation(exec, .grants);
-}
-
-/// Who activates after a Unit of `player`'s: the owner of the Unit forced to come next (R-162),
-/// else the player while it is owed Activations in a row (Executor's Will, R-164), else the
-/// opponent unless that has passed.
-fn nextPlayer(exec: *Exec, player: ids.PlayerId, forced: ?ids.PlayerId) Exec.Error!ids.PlayerId {
-    const view = exec.view();
-    const owed = view.activations_owed[player];
-    if (owed > 0) {
-        try exec.emit(.{ .activations_owed_set = .{ .player = player, .count = owed - 1 } });
-    }
-    if (forced) |owner| return owner;
-    const other = 1 - player;
-    if (view.players[other].passed) return player;
-    if (owed > 1 and !view.players[player].passed) return player;
-    return other;
-}
-
-/// R-116: whether `unit` may take a Borrowed Action now: another Unit's Unit Turn is open, none
-/// borrowed already, and the Unit has an action of the Phase to take.
-pub fn canBorrow(view: *const GameView, unit: ids.UnitId) bool {
-    var active: ?ids.UnitId = null;
-    for (view.decisions) |decision| {
-        if (decision != .unit_turn) continue;
-        // A second Unit's Unit Turn is a Borrowed Action under way.
-        if (active != null and active.? != decision.unit_turn.unit) return false;
-        active = decision.unit_turn.unit;
-    }
-    return canBorrowFrom(view, active orelse return false, unit);
-}
-
-/// `canBorrow` with `active` the Unit being Activated: at the `activation` Decision, a use for
-/// the Unit about to activate opens its Unit Turn before it borrows (`commandWith`).
-pub fn canBorrowFrom(view: *const GameView, active: ids.UnitId, unit: ids.UnitId) bool {
-    if (active == unit) return false;
-    const found = view.findUnit(unit) orelse return false;
-    if (!found.onBattlefield()) return false;
-    return switch (view.phase) {
-        .movement, .assault => true,
-        .combat => engaged(view, unit),
-        .scoring => false,
-    };
 }
 
 /// R-116: a Unit Turn for `unit` on top of the active Unit's, for one action. No Activation
@@ -290,32 +163,24 @@ pub fn canBorrowFrom(view: *const GameView, active: ids.UnitId, unit: ids.UnitId
 /// The caller's check asks `canBorrow`.
 pub fn borrow(exec: *Exec, unit: ids.UnitId, borrowed: Borrowed) Exec.Error!void {
     const view = exec.view();
-    assert(canBorrow(view, unit));
-    assert(borrowing(exec.state) == null);
+    assert(eligibility.canBorrow(view, unit));
+    assert(resolution_file.borrowing(exec.state) == null);
     const found = view.findUnit(unit).?;
     var held = borrowed;
     held.fired_before = @intCast(@min(found.weapons_fired.len, std.math.maxInt(u8)));
     // It resumes once the Unit Turn above it is gone.
-    try exec.pushResolution(.{ .activation = .{ .unit = unit, .borrowed = held } });
-    try exec.pushDecision(.{ .unit_turn = .{
+    try stack.ask(exec, .{ .unit_turn = .{
         .player = found.owner,
         .unit = unit,
         .stage = .before_action,
-    } });
-}
-
-/// The Unit taking a Borrowed Action: what follows it waits until its Unit Turn is gone.
-pub fn borrowing(state: *const State) ?ids.UnitId {
-    for (state.resolving) |resolution| {
-        if (resolution.kind != .activation) continue;
-        if (resolution.kind.activation.borrowed != null) return resolution.kind.activation.unit;
-    }
-    return null;
+    } }, .{ .@"resume" = .{ .activation = .{
+        .unit = unit,
+        .waiting = .{ .after_borrowed = held },
+    } } });
 }
 
 /// What follows a Borrowed Action, its Unit Turn gone.
 fn afterBorrowed(
-    lookup: *const Lookup,
     exec: *Exec,
     unit: ids.UnitId,
     borrowed: Borrowed,
@@ -329,40 +194,12 @@ fn afterBorrowed(
     if (!exec.view().findUnit(unit).?.onBattlefield()) return;
     var ctx: Ctx = .{
         .exec = exec,
-        .reader = .{ .view = exec.view(), .arena = exec.arena },
+        .reader = exec.reader(),
         .player = borrowed.player,
         .ability = borrowed.ability,
-        .resolving_floor = exec.state.resolving.len,
-        .lookup = lookup,
+        .resolving_floor = @intCast(exec.state.resolving.len),
     };
     try ctx.nonLethalDamage(unit, borrowed.non_lethal);
-}
-
-/// The owner of the Unit that must be Activated after `ended`, if one must: one an ability named
-/// while it may still be (R-115), whoever's it is, else a Summoned Unit of its parent's (R-114).
-/// An ability's choice comes first (R-159).
-fn forceNext(exec: *Exec, ended: ids.UnitId) Exec.Error!?ids.PlayerId {
-    const view = exec.view();
-    if (view.next_activation) |named| {
-        if (mayActivateNow(view, named)) return view.findUnit(named).?.owner;
-        try exec.emit(.{ .next_activation_set = .{ .unit = null } });
-    }
-    const summoned = summonedAfter(view, ended) orelse return null;
-    try exec.emit(.{ .next_activation_set = .{ .unit = summoned } });
-    return view.findUnit(summoned).?.owner;
-}
-
-/// A Summoned Unit still to activate whose parent is `ended`, or the parent of `ended`: several
-/// summoned by one parent follow it one after another.
-fn summonedAfter(view: *const GameView, ended: ids.UnitId) ?ids.UnitId {
-    const parent = summon.parentOf(view.findUnit(ended).?) orelse ended;
-    const found = view.findUnit(parent) orelse return null;
-    if (!found.onBattlefield()) return null;
-    for (view.units) |unit| {
-        if (summon.parentOf(&unit) != parent) continue;
-        if (mayActivateNow(view, unit.id)) return unit.id;
-    }
-    return null;
 }
 
 /// `endActivation` for an Action that may have left Reaction Windows open: the Activation ends
@@ -371,14 +208,14 @@ fn summonedAfter(view: *const GameView, ended: ids.UnitId) ?ids.UnitId {
 pub fn endAfterAction(exec: *Exec, unit: ids.UnitId) Exec.Error!void {
     for (exec.state.resolving, 0..) |resolution, index| {
         if (resolution.kind != .activation) continue;
-        var waiting = resolution.kind.activation;
+        const waiting = resolution.kind.activation;
         // Beneath a Borrowed Action wait the active Unit's and the one for what follows it.
-        if (waiting.borrowed != null or waiting.unit != unit) {
-            assert(borrowing(exec.state) == unit);
+        if (waiting.waiting == .after_borrowed or waiting.unit != unit) {
+            assert(resolution_file.borrowing(exec.state) == unit);
             continue;
         }
-        waiting.ends = true;
-        return setPending(exec, index, waiting);
+        resolution_file.turnOf(try resolution_file.edit(exec, index)).ends = true;
+        return;
     }
     try endActivation(exec, unit);
 }
@@ -387,21 +224,29 @@ pub fn endAfterAction(exec: *Exec, unit: ids.UnitId) Exec.Error!void {
 /// `performDeferred` does, it is forfeited and no Action resolves. The Activation ends once
 /// whatever those Triggers asked is answered.
 pub fn forfeit(exec: *Exec, unit: ids.UnitId) Exec.Error!void {
-    const index = activationIndex(exec, unit) orelse return endActivation(exec, unit);
-    var waiting = exec.state.resolving[index].kind.activation;
-    waiting.action = null;
-    waiting.deferred = null;
-    waiting.ends = true;
-    try setPending(exec, index, waiting);
+    const index = resolution_file.indexOf(exec.state, unit) orelse {
+        return endActivation(exec, unit);
+    };
+    const resolution = try resolution_file.edit(exec, index);
+    // What the Triggers asked is still answered, but the command no longer runs after it. A
+    // hidden Unit's command stays revealing.
+    switch (resolution.waiting) {
+        .deferred => |deferred| resolution.waiting = .{ .turn = deferred.turn },
+        .turn, .revealing => {},
+        .after_borrowed => unreachable,
+    }
+    const turn = resolution_file.turnOf(resolution);
+    turn.action = null;
+    turn.ends = true;
 }
 
 /// The Action of the Unit Turn on top is fully resolved. With nothing left for the player to
 /// do, the Activation ends (R-053).
 pub fn finishAction(exec: *Exec) Exec.Error!void {
-    if (pendingIndex(exec)) |index| {
-        var waiting = exec.state.resolving[index].kind.activation;
-        waiting.stage = .after_action;
-        return setPending(exec, index, waiting);
+    if (resolution_file.revealingIndex(exec.state)) |index| {
+        const revealing = try resolution_file.edit(exec, index);
+        resolution_file.turnOf(revealing).stage = .after_action;
+        return;
     }
     const turn = exec.view().decisionTop().?.unit_turn;
     // Only a Ranged Attack stays in its Action from one command to the next.
@@ -411,140 +256,84 @@ pub fn finishAction(exec: *Exec) Exec.Error!void {
 /// R-101: an ability used "instead of performing an action" is the Unit's Action: it starts
 /// (ending `until_action` Effects, R-100) and resolves. Its `check` refuses once the Action is
 /// spent (`actionTaken`).
-pub fn consumeAction(lookup: *const Lookup, exec: *Exec, unit: ids.UnitId) Exec.Error!void {
-    assert(!actionTaken(exec.view(), unit));
-    try startAction(lookup, exec, unit, .ability);
+pub fn consumeAction(exec: *Exec, unit: ids.UnitId) Exec.Error!void {
+    assert(!eligibility.actionTaken(exec.view(), unit));
+    try startAction(exec, unit, .ability);
     try endAction(exec, unit, .ability);
-}
-
-/// Whether the Unit's Activation is past the start of its Action.
-pub fn actionTaken(view: *const GameView, unit: ids.UnitId) bool {
-    var index = view.decisions.len;
-    while (index > 0) {
-        index -= 1;
-        switch (view.decisions[index]) {
-            .unit_turn => |turn| if (turn.unit == unit) return turn.stage != .before_action,
-            else => {},
-        }
-    }
-    return false;
 }
 
 /// The Unit's Action is over: its Activation's Resolution moves the Unit Turn on, and fires
 /// `action_resolved`, when it resumes.
 fn endAction(exec: *Exec, unit: ids.UnitId, kind: ActionKind) Exec.Error!void {
-    if (activationIndex(exec, unit)) |index| {
-        var waiting = exec.state.resolving[index].kind.activation;
-        waiting.stage = .after_action;
-        waiting.action = waiting.action orelse kind;
-        return setPending(exec, index, waiting);
+    if (resolution_file.indexOf(exec.state, unit)) |index| {
+        const turn = resolution_file.turnOf(try resolution_file.edit(exec, index));
+        turn.stage = .after_action;
+        turn.action = turn.action orelse kind;
+        return;
     }
     // Outside a command of the Unit's own (a Ranged Attack's last window answered).
-    try exec.pushResolution(.{ .activation = .{ .unit = unit, .action = kind } });
-}
-
-/// Whether `unit` may be Activated now. The view must load as a board.
-pub fn unitMayActivate(view: *const GameView, unit: ids.UnitId) bool {
-    if (forcedNext(view)) |forced| return forced == unit;
-    if (waitsForParent(view, unit)) return false;
-    return mayActivateNow(view, unit);
-}
-
-/// The Unit that must be Activated next (R-114, R-115), while it still may be.
-pub fn forcedNext(view: *const GameView) ?ids.UnitId {
-    const next = view.next_activation orelse return null;
-    return if (mayActivateNow(view, next)) next else null;
-}
-
-/// Nothing names the Unit forced to come next any longer.
-pub fn clearForced(exec: *Exec) Exec.Error!void {
-    if (exec.view().next_activation == null) return;
-    try exec.emit(.{ .next_activation_set = .{ .unit = null } });
-}
-
-/// Once the Phase or the Round is over, no Unit is forced to activate next and no player is owed
-/// Activations in a row.
-pub fn clearOrder(exec: *Exec) Exec.Error!void {
-    try clearForced(exec);
-    for (0..ids.player_count) |index| {
-        const player: ids.PlayerId = @intCast(index);
-        if (exec.view().activations_owed[player] == 0) continue;
-        try exec.emit(.{ .activations_owed_set = .{ .player = player, .count = 0 } });
-    }
-}
-
-/// R-114: a Summoned Unit activates only right after its parent, while that is on the
-/// battlefield.
-fn waitsForParent(view: *const GameView, unit: ids.UnitId) bool {
-    const parent = summon.parentOf(view.findUnit(unit) orelse return false) orelse return false;
-    const found = view.findUnit(parent) orelse return false;
-    return found.onBattlefield();
-}
-
-/// Whether `unit` may be Activated now, were nothing forced to come first.
-fn mayActivateNow(view: *const GameView, unit: ids.UnitId) bool {
-    const found = view.findUnit(unit) orelse return false;
-    if (found.destroyed or view.players[found.owner].passed) return false;
-    if (found.activated_in == view.phase or morph.barred(found)) return false;
-    return switch (view.phase) {
-        .movement => found.deployed or affordable(view, found),
-        .assault => found.onBattlefield(),
-        .combat => found.onBattlefield() and engaged(view, unit),
-        .scoring => false,
-    };
-}
-
-/// The player's eligible Unit with the lowest id: `units` ascend by id.
-pub fn eligibleUnit(view: *const GameView, player: ids.PlayerId) ?ids.UnitId {
-    for (view.units) |unit| {
-        if (unit.owner == player and unitMayActivate(view, unit.id)) return unit.id;
-    }
-    return null;
-}
-
-pub fn @"resume"(exec: *Exec, resolution: *ActivationResolution) Exec.Error!void {
-    return resumeWith(notify.engineLookup(), exec, resolution);
+    try stack.wait(exec, .{ .activation = .{
+        .unit = unit,
+        .waiting = .{ .turn = .{ .action = kind } },
+    } });
 }
 
 /// Each step pushes the Resolution again beneath what it may ask, so that the next resumes
 /// once that is answered.
-pub fn resumeWith(
-    lookup: *const Lookup,
+pub fn @"resume"(
     exec: *Exec,
     resolution: *ActivationResolution,
 ) Exec.Error!void {
-    if (resolution.borrowed) |borrowed| {
-        return afterBorrowed(lookup, exec, resolution.unit, borrowed);
+    switch (resolution.waiting) {
+        .after_borrowed => |borrowed| {
+            return afterBorrowed(exec, resolution.unit, borrowed);
+        },
+        .deferred => |deferred| {
+            const later: ActivationResolution = .{
+                .unit = resolution.unit,
+                .waiting = .{ .turn = deferred.turn },
+            };
+            try stack.wait(exec, .{ .activation = later });
+            return performDeferred(exec, resolution.unit, deferred.command);
+        },
+        // Only a clock-forfeited hidden command can leave one revealing, and its Unit Turn is not
+        // on top: it resumes as a plain one.
+        .turn, .revealing => |turn| return resumeTurn(exec, resolution.unit, turn),
     }
-    if (resolution.deferred) |command| {
-        var later = resolution.*;
-        later.deferred = null;
-        try exec.pushResolution(.{ .activation = later });
-        return performDeferred(exec, resolution.unit, command);
-    }
-    if (resolution.action) |kind| {
-        if (resolution.ends or resolution.stage == .after_action) {
-            var later = resolution.*;
-            later.action = null;
+}
+
+fn resumeTurn(
+    exec: *Exec,
+    unit: ids.UnitId,
+    waiting: Turn,
+) Exec.Error!void {
+    if (waiting.action) |kind| {
+        if (waiting.ends or waiting.stage == .after_action) {
             // Reported: whatever ends the Activation must not report it again.
-            later.stage = .after_action;
-            try exec.pushResolution(.{ .activation = later });
-            return resolveAction(lookup, exec, resolution.unit, kind);
+            const later: ActivationResolution = .{
+                .unit = unit,
+                .waiting = .{ .turn = .{
+                    .stage = .after_action,
+                    .action = null,
+                    .ends = waiting.ends,
+                } },
+            };
+            try stack.wait(exec, .{ .activation = later });
+            return resolveAction(exec, unit, kind);
         }
     }
     const top = exec.view().decisionTop() orelse return;
     // The Action may have ended the Activation itself.
-    if (top != .unit_turn or top.unit_turn.unit != resolution.unit) return;
+    if (top != .unit_turn or top.unit_turn.unit != unit) return;
     const turn = top.unit_turn;
-    const later = @backingInt(resolution.stage) > @backingInt(turn.stage);
-    const reached = if (later) resolution.stage else turn.stage;
-    if (resolution.ends) return endTurn(lookup, exec, resolution.unit, reached);
-    try advanceTurn(lookup, exec, turn, reached);
+    const later = @backingInt(waiting.stage) > @backingInt(turn.stage);
+    const reached = if (later) waiting.stage else turn.stage;
+    if (waiting.ends) return endTurn(exec, unit, reached);
+    try advanceTurn(exec, turn, reached);
 }
 
 /// `stage` is never behind the Unit Turn's.
 fn advanceTurn(
-    lookup: *const Lookup,
     exec: *Exec,
     turn: Decision.UnitTurn,
     stage: Stage,
@@ -552,15 +341,15 @@ fn advanceTurn(
     assert(@backingInt(stage) >= @backingInt(turn.stage));
     const gone = exec.view().findUnit(turn.unit).?.destroyed;
     // A Borrowed Action allows no ability after it either.
-    const borrowed = borrowing(exec.state) == turn.unit;
+    const borrowed = resolution_file.borrowing(exec.state) == turn.unit;
     var next = turn;
     next.stage = stage;
     if (gone or (stage == .after_action and (borrowed or !try hasAbility(exec, next)))) {
-        return endTurn(lookup, exec, turn.unit, stage);
+        return endTurn(exec, turn.unit, stage);
     }
     if (stage == turn.stage) return;
-    try exec.popDecision();
-    try exec.pushDecision(.{ .unit_turn = next });
+    try stack.dismiss(exec);
+    try stack.ask(exec, .{ .unit_turn = next }, .nothing);
 }
 
 /// `turn` as it is about to stand: the Decision on the stack may not show the action taken yet,
@@ -571,7 +360,8 @@ fn hasAbility(exec: *Exec, turn: Decision.UnitTurn) Exec.Error!bool {
     assert(decisions[decisions.len - 1].unit_turn.unit == turn.unit);
     decisions[decisions.len - 1] = .{ .unit_turn = turn };
     view.decisions = decisions;
-    const usable = ability_queries.usableAbilities(exec.arena, &view, turn.unit) catch |err| {
+    var reader = exec.readerOf(&view);
+    const usable = ability_queries.usableAbilitiesOf(&reader, turn.unit) catch |err| {
         // The server's own view loads and holds the Unit.
         if (err == error.OutOfMemory) return error.OutOfMemory;
         unreachable;
@@ -582,11 +372,11 @@ fn hasAbility(exec: *Exec, turn: Decision.UnitTurn) Exec.Error!bool {
 fn openTurn(exec: *Exec, unit: ids.UnitId) Exec.Error!void {
     const player = exec.view().findUnit(unit).?.owner;
     try exec.emit(.{ .unit_activated = .{ .unit = unit } });
-    try exec.pushDecision(.{ .unit_turn = .{
+    try stack.ask(exec, .{ .unit_turn = .{
         .player = player,
         .unit = unit,
         .stage = .before_action,
-    } });
+    } }, .nothing);
 }
 
 /// What starts with a command: the Activation, the Action.
@@ -598,10 +388,9 @@ const Start = struct {
 /// The Triggers of the Activation and the Action starting, then the command. When one of them
 /// asks a Decision, the command waits for the answer (`deferCommand`).
 fn startThenPerform(
-    lookup: *const Lookup,
     exec: *Exec,
     unit: ids.UnitId,
-    command: Command,
+    command: ActivationCommand,
     start: Start,
 ) Exec.Error!?Rejection {
     const opened = exec.state.*;
@@ -609,10 +398,10 @@ fn startThenPerform(
     const depth = exec.view().decisions.len;
     if (start.opened) {
         const started: Trigger = .{ .activation_started = .{ .unit = unit } };
-        try notify.notifyFrom(lookup, exec, started, .{});
+        try notify.notifyFrom(exec, started, .{});
     }
-    if (kindOf(command)) |kind| {
-        if (!start.further_batch) try startAction(lookup, exec, unit, kind);
+    if (command.kind()) |kind| {
+        if (!start.further_batch) try startAction(exec, unit, kind);
     }
     if (exec.view().decisions.len == depth) return perform(exec, command);
     return deferCommand(exec, .{ .state = opened, .event_count = opened_events }, unit, command);
@@ -631,7 +420,7 @@ fn deferCommand(
     exec: *Exec,
     before: Snapshot,
     unit: ids.UnitId,
-    command: Command,
+    command: ActivationCommand,
 ) Exec.Error!?Rejection {
     const asked = exec.state.*;
     const said = try exec.arena.dupe(Event, exec.events.items[before.event_count..]);
@@ -642,10 +431,11 @@ fn deferCommand(
     exec.events.shrinkRetainingCapacity(before.event_count);
     try exec.events.appendSlice(exec.arena, said);
     if (refused) |why| return why;
-    const index = activationIndex(exec, unit).?;
-    var waiting = exec.state.resolving[index].kind.activation;
-    waiting.deferred = try kept_command.owned(exec.arena, command);
-    try setPending(exec, index, waiting);
+    const index = resolution_file.indexOf(exec.state, unit).?;
+    const kept = try command.owned(exec.arena);
+    const resolution = try resolution_file.edit(exec, index);
+    const turn = resolution.waiting.turn;
+    resolution.waiting = .{ .deferred = .{ .turn = turn, .command = kept } };
     return null;
 }
 
@@ -653,7 +443,7 @@ fn deferCommand(
 /// clock forfeits an attack that cannot be made, and no Action resolves. A refusal can come
 /// after the first event (a Move an ability makes, once it is paid for and used): the game
 /// goes back to how it stood before the command, as `step` does with a refused one.
-fn performDeferred(exec: *Exec, unit: ids.UnitId, command: Command) Exec.Error!void {
+fn performDeferred(exec: *Exec, unit: ids.UnitId, command: ActivationCommand) Exec.Error!void {
     const top = exec.view().decisionTop();
     const turn_open = top != null and top.? == .unit_turn and top.?.unit_turn.unit == unit;
     const before = exec.state.*;
@@ -663,10 +453,8 @@ fn performDeferred(exec: *Exec, unit: ids.UnitId, command: Command) Exec.Error!v
     exec.state.* = before;
     exec.events.shrinkRetainingCapacity(event_count);
     log.warn("{t} of Unit {d} forfeited after its Triggers: {t}", .{ command, unit, why });
-    const index = activationIndex(exec, unit) orelse return;
-    var waiting = exec.state.resolving[index].kind.activation;
-    waiting.action = null;
-    try setPending(exec, index, waiting);
+    const index = resolution_file.indexOf(exec.state, unit) orelse return;
+    resolution_file.turnOf(try resolution_file.edit(exec, index)).action = null;
 }
 
 /// A Move Action a card gives besides the Unit's own (Go! Go! Go!), of at most `distance_max`
@@ -677,16 +465,15 @@ pub fn extraMove(
     unit: ids.UnitId,
     path: LeaderPath,
     distance_max: i32,
-) Exec.Error!void {
-    try startAction(ctx.lookup, ctx.exec, unit, .move);
-    if (try ctx.performMove(unit, path, distance_max) != null) return;
-    try resolveAction(ctx.lookup, ctx.exec, unit, .move);
+) Ctx.Error!void {
+    try startAction(ctx.exec, unit, .move);
+    try ctx.performMove(unit, path, distance_max);
+    try resolveAction(ctx.exec, unit, .move);
 }
 
 /// R-100: declaring an Action ends the Unit's `until_action` Effects. A hidden Unit's Action
 /// starts before it is shown, so nothing hears of it.
 fn startAction(
-    lookup: *const Lookup,
     exec: *Exec,
     unit: ids.UnitId,
     kind: ActionKind,
@@ -695,125 +482,80 @@ fn startAction(
     if (view.roster == .closed and redaction.isHidden(view.findUnit(unit).?)) return;
     try expiry.endUntilAction(exec, unit);
     const started: Trigger = .{ .action_started = .{ .unit = unit, .action = kind } };
-    try notify.notifyFrom(lookup, exec, started, .{});
+    try notify.notifyFrom(exec, started, .{});
 }
 
 /// Every Action, Hold included (FAQ). A Destroyed Unit's Action resolves with nobody to hear.
 fn resolveAction(
-    lookup: *const Lookup,
     exec: *Exec,
     unit: ids.UnitId,
     kind: ActionKind,
 ) Exec.Error!void {
     if (exec.view().findUnit(unit).?.destroyed) return;
     const resolved: Trigger = .{ .action_resolved = .{ .unit = unit, .action = kind } };
-    try notify.notifyFrom(lookup, exec, resolved, .{});
+    try notify.notifyFrom(exec, resolved, .{});
 }
 
 /// The Action the Unit has not reported resolved yet, taken off its Resolution: one that
 /// waits to report it, else a Ranged Attack still between Batches at `reached`.
 fn unreported(exec: *Exec, unit: ids.UnitId, reached: Stage) Exec.Error!?ActionKind {
-    if (activationIndex(exec, unit)) |index| {
-        var waiting = exec.state.resolving[index].kind.activation;
-        if (waiting.action) |kind| {
-            if (waiting.deferred != null) return null;
-            waiting.action = null;
-            try setPending(exec, index, waiting);
+    if (resolution_file.indexOf(exec.state, unit)) |index| {
+        var found = exec.state.resolving[index].kind.activation;
+        if (resolution_file.turnOf(&found).action) |kind| {
+            // The command has not run: its Action is not over.
+            if (found.waiting == .deferred) return null;
+            resolution_file.turnOf(try resolution_file.edit(exec, index)).action = null;
             return kind;
         }
     }
     return if (reached == .in_action) .ranged_attack else null;
 }
 
-/// The topmost Resolution of the Unit's Activation.
-fn activationIndex(exec: *const Exec, unit: ids.UnitId) ?usize {
-    var index = exec.state.resolving.len;
-    while (index > 0) {
-        index -= 1;
-        const resolution = exec.state.resolving[index];
-        if (resolution.kind != .activation) continue;
-        const waiting = resolution.kind.activation;
-        if (waiting.unit == unit and waiting.borrowed == null) return index;
-    }
-    return null;
-}
-
 /// Runs the command first, so that it reveals the Unit, then puts the Unit Turn beneath
 /// whatever the command left waiting.
-fn activateHidden(exec: *Exec, unit: ids.UnitId, command: Command) Exec.Error!?Rejection {
-    const mark = try beginHidden(exec, unit, stageAfter(command, .before_action));
+fn activateHidden(exec: *Exec, unit: ids.UnitId, command: ActivationCommand) Exec.Error!?Rejection {
+    const mark = try beginHidden(exec, unit, command.stageAfter(.before_action));
     if (try perform(exec, command)) |why| return why;
     if (redaction.isHidden(exec.view().findUnit(unit).?)) return .not_eligible_now;
     try openHidden(exec, mark);
     return null;
 }
 
-/// Where the stacks stood before the command.
-const Mark = struct {
-    decision_count: usize,
-    resolution_count: usize,
-};
-
 /// Starts the Activation without naming the Unit, so that Reactions to the command count in it.
-fn beginHidden(exec: *Exec, unit: ids.UnitId, stage: Stage) Exec.Error!Mark {
-    const mark: Mark = .{
-        .decision_count = exec.view().decisions.len,
-        .resolution_count = exec.state.resolving.len,
-    };
+/// Returns where the stacks stood before.
+fn beginHidden(exec: *Exec, unit: ids.UnitId, stage: Stage) Exec.Error!stack.Mark {
+    const mark = stack.mark(exec);
     const player = exec.view().findUnit(unit).?.owner;
     try exec.emit(.{ .activation_started = .{ .player = player } });
-    try exec.pushResolution(.{ .activation = .{ .unit = unit, .stage = stage, .pending = true } });
+    try stack.wait(exec, .{ .activation = .{
+        .unit = unit,
+        .waiting = .{ .revealing = .{ .stage = stage } },
+    } });
     return mark;
 }
 
-fn openHidden(exec: *Exec, mark: Mark) Exec.Error!void {
-    var lifted: [applying.decision_stack_depth_max]Decision = undefined;
-    const count = exec.view().decisions.len - mark.decision_count;
-    @memcpy(lifted[0..count], exec.view().decisions[mark.decision_count..]);
-    for (0..count) |_| try exec.popDecision();
-    var waiting = exec.state.resolving[mark.resolution_count].kind.activation;
-    waiting.pending = false;
-    const above = exec.state.resolving[mark.resolution_count + 1 ..];
-    const later = try exec.arena.dupe(Resolution, above);
-    exec.state.resolving = exec.state.resolving[0..mark.resolution_count];
-    try exec.pushDecision(.{ .unit_turn = .{
+fn openHidden(exec: *Exec, mark: stack.Mark) Exec.Error!void {
+    var waiting = try stack.take(exec, mark.resolution_count, .activation);
+    const shown = waiting.waiting.revealing;
+    waiting.waiting = .{ .turn = shown };
+    try stack.askBeneath(exec, mark, .{ .unit_turn = .{
         .player = exec.view().findUnit(waiting.unit).?.owner,
         .unit = waiting.unit,
         .stage = .before_action,
-    } });
-    try exec.pushResolution(.{ .activation = waiting });
-    for (lifted[0..count]) |decision| try exec.pushDecision(decision);
-    const held = exec.state.resolving;
-    const resolving = try std.mem.concat(exec.arena, Resolution, &.{ held, later });
-    // Each now has the Unit Turn beneath it too.
-    for (resolving[held.len..]) |*resolution| resolution.waits_on_depth += 1;
-    exec.state.resolving = resolving;
+    } }, .{ .activation = waiting });
     // A hidden Unit's command ran first: what this asks is answered after it.
     try notify.notify(exec, .{ .activation_started = .{ .unit = waiting.unit } });
 }
 
-fn pendingIndex(exec: *const Exec) ?usize {
-    for (exec.state.resolving, 0..) |resolution, index| {
-        if (resolution.kind == .activation and resolution.kind.activation.pending) return index;
-    }
-    return null;
-}
-
-fn setPending(exec: *Exec, index: usize, waiting: ActivationResolution) Exec.Error!void {
-    const resolving = try exec.arena.dupe(Resolution, exec.state.resolving);
-    resolving[index].kind = .{ .activation = waiting };
-    exec.state.resolving = resolving;
-}
-
 /// Why `unit` cannot be Activated by `command`, or null.
-fn refusal(reader: *const Reader, unit: *const Unit, command: Command) ?Rejection {
+fn refusal(reader: *const Reader, unit: *const Unit, command: ActivationCommand) ?Rejection {
     const view = reader.view;
     if (unit.activated_in == view.phase) return .already_activated;
-    if (forcedNext(view)) |forced| {
+    if (eligibility.forcedNext(view)) |forced| {
         if (forced != unit.id) return .not_eligible_now;
     }
     if (!unit.deployed and view.phase != .movement) return .unit_in_reserves;
-    if (!unitMayActivate(view, unit.id)) {
+    if (!eligibility.unitMayActivate(view, unit.id)) {
         if (view.phase == .combat) return .unit_not_engaged;
         if (!unit.deployed and !unit.destroyed) return .not_enough_supply;
         return .not_eligible_now;
@@ -825,7 +567,7 @@ fn turnRefusal(
     reader: *const Reader,
     unit: *const Unit,
     stage: Stage,
-    command: Command,
+    command: ActivationCommand,
 ) ?Rejection {
     // The ability's own file says when in a turn it may be used.
     if (command == .use_ability) return null;
@@ -834,9 +576,9 @@ fn turnRefusal(
     return actionRefusal(reader, unit, command);
 }
 
-fn actionRefusal(reader: *const Reader, unit: *const Unit, command: Command) ?Rejection {
+fn actionRefusal(reader: *const Reader, unit: *const Unit, command: ActivationCommand) ?Rejection {
     const view = reader.view;
-    const kind = kindOf(command) orelse return null;
+    const kind = command.kind() orelse return null;
     // A Mission's Actions are Assault Actions in place of a standard one.
     if (command == .mission_action) {
         if (view.phase != .assault) return .not_eligible_now;
@@ -851,50 +593,7 @@ fn actionRefusal(reader: *const Reader, unit: *const Unit, command: Command) ?Re
     return null;
 }
 
-/// Null for an ability, which is not an Action.
-fn kindOf(command: Command) ?ActionKind {
-    return switch (command) {
-        .deploy => .deploy,
-        .move => .move,
-        .disengage => .disengage,
-        .hold => .hold,
-        .run => .run,
-        .ranged_attack => .ranged_attack,
-        .declare_charge => .charge,
-        .close_combat_attack => .close_combat_attack,
-        .mission_action => |action| if (action.kind == .gather) .gather else .sabotage,
-        .use_ability => null,
-        else => unreachable,
-    };
-}
-
-fn unitNamed(command: Command) ids.UnitId {
-    return switch (command) {
-        inline .deploy,
-        .move,
-        .disengage,
-        .hold,
-        .run,
-        .ranged_attack,
-        .close_combat_attack,
-        .use_ability,
-        .declare_charge,
-        .mission_action,
-        => |payload| payload.unit,
-        else => unreachable,
-    };
-}
-
-fn stageAfter(command: Command, now: Stage) Stage {
-    return switch (command) {
-        .use_ability => now,
-        // Further Batches follow; `finishAction` ends the Action.
-        .ranged_attack => .in_action,
-        else => .after_action,
-    };
-}
-
-fn perform(exec: *Exec, command: Command) Exec.Error!?Rejection {
+fn perform(exec: *Exec, command: ActivationCommand) Exec.Error!?Rejection {
     return switch (command) {
         .deploy => |path| movement.deploy(exec, path.unit, path),
         .move => |path| movement.move(exec, path.unit, path),
@@ -905,34 +604,8 @@ fn perform(exec: *Exec, command: Command) Exec.Error!?Rejection {
         .close_combat_attack => |attack| close_combat.attack(exec, attack),
         .declare_charge => |declared| charge.declare(exec, declared),
         .mission_action => |action| mission_action.handle(exec, action),
-        .use_ability => |used| useAbility(exec, used),
-        else => unreachable,
+        .use_ability => |used| use.handleUse(exec, used),
     };
-}
-
-fn useAbility(exec: *Exec, used: Command.UseAbility) Exec.Error!?Rejection {
-    if (builtin.is_test) {
-        if (test_use) |run| return run(exec, used);
-    }
-    return use.handleUse(exec, used);
-}
-
-/// 8.3.2: a Unit in Reserves can only be fielded within the Available Supply.
-fn affordable(view: *const GameView, unit: *const Unit) bool {
-    // Supply is read from the cards alone; nothing is allocated.
-    const reader: Reader = .{ .view = view, .arena = .failing };
-    const available = supply.availableSupply(&reader, unit.owner) orelse return true;
-    return supply.poolSupply(&reader, unit.id) <= available;
-}
-
-/// `unitMayActivate` has no allocator to take: the Board is built on the stack.
-fn engaged(view: *const GameView, unit: ids.UnitId) bool {
-    // Hard limit: a full Board, with room for the list of Bodies to grow.
-    const board_bytes_max = 4 * geometry.limits.board_model_count_max * @sizeOf(geometry.Body);
-    var buffer: [board_bytes_max]u8 align(@alignOf(geometry.Body)) = undefined;
-    var fixed: std.heap.FixedBufferAllocator = .init(&buffer);
-    const reader: Reader = .{ .view = view, .arena = fixed.allocator() };
-    return reader.engaged(unit);
 }
 
 const hidden_setup: @import("../setup.zig").Setup = .{
@@ -967,8 +640,11 @@ test "only under Closed Lists does a first Deploy activate without naming the Un
         setup.roster = roster;
         const game = @import("../game.zig");
         var state = try game.handBuiltGame(arena.allocator(), setup, .current, 42);
-        var exec: Exec = .{ .arena = arena.allocator(), .state = &state };
-        const deploy: Command = .{ .deploy = .{ .unit = 1, .to = .{ .x = 500, .y = 500 } } };
+        var exec = Exec.init(arena.allocator(), &state);
+        const deploy: ActivationCommand = .{ .deploy = .{
+            .unit = 1,
+            .to = .{ .x = 500, .y = 500 },
+        } };
         // Whatever the Deploy itself answers, the Activation has started by then.
         _ = try handleActivationCommand(&exec, 0, deploy);
         const started = exec.events.items[0];
@@ -984,7 +660,7 @@ test "R-076 a hidden Unit's Activation resets Reactions before its Action, not a
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     var state = try hiddenGame(arena.allocator());
-    var exec: Exec = .{ .arena = arena.allocator(), .state = &state };
+    var exec = Exec.init(arena.allocator(), &state);
     state.public.players[1].reaction_used = true;
     const mark = try beginHidden(&exec, 1, .after_action);
     try std.testing.expect(!state.public.players[1].reaction_used);
@@ -992,8 +668,8 @@ test "R-076 a hidden Unit's Activation resets Reactions before its Action, not a
     // The Action reveals the Unit, is reacted to and leaves a Choice waiting.
     try exec.emit(.{ .unit_deployed = revealed });
     state.public.players[1].reaction_used = true;
-    try exec.pushResolution(.{ .scoring = .{} });
-    try exec.pushDecision(.{ .choice = .{ .player = 1, .option_count = 1, .option_default = 0 } });
+    const asked: Decision = .{ .choice = .{ .player = 1, .option_count = 1, .option_default = 0 } };
+    try stack.ask(&exec, asked, .{ .@"resume" = .{ .scoring = .{} } });
     try openHidden(&exec, mark);
     try std.testing.expect(state.public.players[1].reaction_used);
     const decisions = exec.view().decisions;
@@ -1009,7 +685,7 @@ test "an Action may end or finish a hidden Unit's Activation before its Unit Tur
         var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
         defer arena.deinit();
         var state = try hiddenGame(arena.allocator());
-        var exec: Exec = .{ .arena = arena.allocator(), .state = &state };
+        var exec = Exec.init(arena.allocator(), &state);
         const mark = try beginHidden(&exec, 1, .in_action);
         try exec.emit(.{ .unit_deployed = revealed });
         if (ends) try endActivation(&exec, 1) else try finishAction(&exec);
@@ -1017,7 +693,7 @@ test "an Action may end or finish a hidden Unit's Activation before its Unit Tur
         // The Batch's Action is reported in a Resolution of its own.
         for (0..4) |_| {
             if (state.resolving.len == 0) break;
-            var waiting = exec.popResolution().kind.activation;
+            var waiting = stack.next(&exec).?.kind.activation;
             try @"resume"(&exec, &waiting);
         }
         try std.testing.expectEqual(0, state.resolving.len);
@@ -1030,19 +706,19 @@ test "HITS a hidden Unit's ability queues beneath a window it opened stay above 
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     var state = try hiddenGame(arena.allocator());
-    var exec: Exec = .{ .arena = arena.allocator(), .state = &state };
+    var exec = Exec.init(arena.allocator(), &state);
     const mark = try beginHidden(&exec, 1, .after_action);
     try exec.emit(.{ .unit_deployed = revealed });
     // The ability starts running above the Activation, opens a window, then queues HITS.
     var ctx: @import("../abilities/ctx.zig").Ctx = .{
         .exec = &exec,
-        .reader = .{ .view = exec.view(), .arena = exec.arena },
+        .reader = exec.reader(),
         .player = 0,
         .ability = .stimpack,
-        .resolving_floor = state.resolving.len,
+        .resolving_floor = @intCast(state.resolving.len),
     };
-    try exec.pushResolution(.{ .scoring = .{} });
-    try exec.pushDecision(.{ .choice = .{ .player = 1, .option_count = 1, .option_default = 0 } });
+    const asked: Decision = .{ .choice = .{ .player = 1, .option_count = 1, .option_default = 0 } };
+    try stack.ask(&exec, asked, .{ .@"resume" = .{ .scoring = .{} } });
     try ctx.hits(.{ .unit = 1, .count = 1, .damage = 1 });
     try openHidden(&exec, mark);
     const resolving = state.resolving;
@@ -1056,5 +732,5 @@ test "HITS a hidden Unit's ability queues beneath a window it opened stay above 
 
 test {
     _ = @import("activation_test.zig");
-    _ = kept_command;
+    _ = activation_command;
 }

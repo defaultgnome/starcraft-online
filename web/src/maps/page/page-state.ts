@@ -99,7 +99,7 @@ export function createEditorPage() {
     };
   });
 
-  const fit = () => {
+  const fitView = () => {
     const size = canvas_size();
     const state = present();
     if (size.width === 0) return;
@@ -115,13 +115,13 @@ export function createEditorPage() {
     setGesture({ kind: "idle" });
     fit_pending = true;
     flush();
-    fit();
+    fitView();
   };
 
   const resize = (width: number, height: number) => {
     setCanvasSize({ width, height });
     flush();
-    if (fit_pending) fit();
+    if (fit_pending) fitView();
   };
 
   const applyStep = (step: Step) => {
@@ -288,7 +288,7 @@ export function createEditorPage() {
     redoEdit,
     can_undo: () => canUndo(edits()),
     can_redo: () => canRedo(edits()),
-    fit,
+    fit: fitView,
     load,
     onKey,
   };

@@ -2,74 +2,45 @@
 
 const std = @import("std");
 const engine = @import("engine");
+const run = GameScenario.refusal;
 const data = @import("data");
-const GameScenario = @import("../game_scenario.zig").GameScenario;
+const GameScenario = engine.GameScenario;
+const at = GameScenario.at;
 const Point = engine.geometry.Point;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 
 const open_ground: engine.Battlefield = .{ .width = 4400, .height = 3000, .terrain = &.{} };
 
-fn at(x: i32, y: i32) Point {
-    return .{ .x = x, .y = y };
-}
-
-fn put(
-    s: *GameScenario,
-    owner: engine.PlayerId,
-    profile: data.UnitProfileId,
-    positions: []const Point,
-) !engine.UnitId {
-    const id = try s.unit(owner, profile, @intCast(positions.len), &.{});
-    try s.place(id, positions);
-    return id;
-}
-
-/// A Ctx as an ability being resolved has one, over its own Exec.
-const Running = struct {
-    exec: engine.Exec,
-    ctx: engine.Ctx,
-
-    fn init(running: *Running, s: *GameScenario) void {
-        running.exec = .{ .arena = s.arena.allocator(), .state = &s.state };
-        running.ctx = .{
-            .exec = &running.exec,
-            .reader = s.reader(),
-            .player = 0,
-            .ability = .blink,
-            .resolving_floor = s.state.resolving.len,
-        };
-    }
-};
-
-fn unitOf(s: *GameScenario, id: engine.UnitId) *const engine.Unit {
-    return s.state.public.findUnit(id).?;
-}
-
 fn carry(s: *GameScenario, unit: engine.UnitId) !void {
-    s.state.public.markers[0] = .{ .position = at(0, 0), .on_battlefield = false };
+    s.marker(0, .{ .position = at(0, 0), .on_battlefield = false });
     try s.apply(.{ .marker_carried = .{ .unit = unit, .marker = 0 } });
 }
 
 fn expectDroppedAt(s: *GameScenario, unit: engine.UnitId, spot: Point) !void {
-    try expectEqual(null, unitOf(s, unit).carrying_marker);
-    try expect(s.state.public.markers[0].on_battlefield);
-    try expectEqual(spot, s.state.public.markers[0].position);
+    try expectEqual(null, s.unitOf(unit).carrying_marker);
+    try expect(s.view().markers[0].on_battlefield);
+    try expectEqual(spot, s.view().markers[0].position);
 }
 
 test "PLACE (6) reaches 6.00 inches and not 6.01" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const stalker = try put(&s, 0, .stalker, &.{at(1000, 1000)});
-    var running: Running = undefined;
-    running.init(&s);
-    const far = try running.ctx.place(stalker, .{ .to = at(1601, 1000) }, 600, .{});
+    const stalker = try s.put(0, .stalker, .{ .at = &.{at(1000, 1000)} });
+    var ctx = s.ctx(0, .blink);
+    const far = try run(
+        &ctx,
+        ctx.place(stalker, .{ .to = at(1601, 1000) }, 600, .{}),
+    );
     try expectEqual(.target_out_of_range, far.?);
-    try expectEqual(.target_out_of_range, running.ctx.rejected.?);
-    try expectEqual(0, running.exec.events.items.len);
-    const near = try running.ctx.place(stalker, .{ .to = at(1600, 1000) }, 600, .{});
+    try expectEqual(.target_out_of_range, ctx.rejected.?);
+    try expectEqual(0, s.emitted().len);
+    const near = try run(
+        &ctx,
+        ctx.place(stalker, .{ .to = at(1600, 1000) }, 600, .{}),
+    );
     try expectEqual(null, near);
-    try expectEqual(at(1600, 1000), unitOf(&s, stalker).models[0].position);
+    try expectEqual(at(1600, 1000), s.unitOf(stalker).models[0].position);
 }
 
 test "PLACE crosses walls, sets the other Models In Coherency and ends STATIONARY" {
@@ -80,13 +51,15 @@ test "PLACE crosses walls, sets the other Models In Coherency and ends STATIONAR
     map.terrain = &.{.{ .kind = .wall, .size = 4, .footprint = wall }};
     var s = GameScenario.init(map);
     defer s.deinit();
-    const zealots = try put(&s, 0, .zealot, &.{ at(1000, 1000), at(1000, 1150) });
+    const zealots = try s.put(0, .zealot, .{ .at = &.{ at(1000, 1000), at(1000, 1150) } });
     try s.apply(.{ .status_changed = .{ .unit = zealots, .status = .stationary, .on = true } });
     try s.apply(.{ .status_changed = .{ .unit = zealots, .status = .burrowed, .on = true } });
-    var running: Running = undefined;
-    running.init(&s);
-    try expectEqual(null, try running.ctx.place(zealots, .{ .to = at(1500, 1000) }, 600, .{}));
-    const placed = unitOf(&s, zealots);
+    var ctx = s.ctx(0, .blink);
+    try expectEqual(null, try run(
+        &ctx,
+        ctx.place(zealots, .{ .to = at(1500, 1000) }, 600, .{}),
+    ));
+    const placed = s.unitOf(zealots);
     try expectEqual(at(1500, 1000), placed.models[0].position);
     try expect(placed.models[1].position.x > 1240);
     try expect(placed.in_coherency);
@@ -98,44 +71,47 @@ test "PLACE crosses walls, sets the other Models In Coherency and ends STATIONAR
 test "PLACE into Engagement Range engages in Assault and is refused in Movement" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const stalker = try put(&s, 0, .stalker, &.{at(1000, 1000)});
-    _ = try put(&s, 1, .marine, &.{at(1700, 1000)});
-    var running: Running = undefined;
-    running.init(&s);
+    const stalker = try s.put(0, .stalker, .{ .at = &.{at(1000, 1000)} });
+    _ = try s.put(1, .marine, .{ .at = &.{at(1700, 1000)} });
+    var ctx = s.ctx(0, .blink);
     const beside = at(1520, 1000);
-    const early = try running.ctx.place(stalker, .{ .to = beside }, 600, .{});
+    const early = try run(&ctx, ctx.place(stalker, .{ .to = beside }, 600, .{}));
     try expectEqual(.end_illegal, early.?);
     try s.phase(1, .assault);
-    const kept_out = try running.ctx.place(
+    const kept_out = try run(&ctx, ctx.place(
         stalker,
         .{ .to = beside },
         600,
         .{ .keeps_out_of_engagement = true },
-    );
+    ));
     try expectEqual(.end_illegal, kept_out.?);
-    try expectEqual(0, running.exec.events.items.len);
-    try expectEqual(null, try running.ctx.place(stalker, .{ .to = beside }, 600, .{}));
+    try expectEqual(0, s.emitted().len);
+    try expectEqual(null, try run(
+        &ctx,
+        ctx.place(stalker, .{ .to = beside }, 600, .{}),
+    ));
     try expect(s.reader().engaged(stalker));
 }
 
 test "R-110 a carrier that is PLACED drops the Marker where it stood" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const stalker = try put(&s, 0, .stalker, &.{at(1000, 1000)});
+    const stalker = try s.put(0, .stalker, .{ .at = &.{at(1000, 1000)} });
     try carry(&s, stalker);
-    var running: Running = undefined;
-    running.init(&s);
-    try expectEqual(null, try running.ctx.place(stalker, .{ .to = at(1500, 1000) }, 600, .{}));
+    var ctx = s.ctx(0, .blink);
+    try expectEqual(null, try run(
+        &ctx,
+        ctx.place(stalker, .{ .to = at(1500, 1000) }, 600, .{}),
+    ));
     try expectDroppedAt(&s, stalker, at(1000, 1000));
 }
 
 test "a PLACE refuses what a client could send, and emits nothing" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const stalker = try put(&s, 0, .stalker, &.{at(1000, 1000)});
+    const stalker = try s.put(0, .stalker, .{ .at = &.{at(1000, 1000)} });
     const reserves = try s.unit(0, .stalker, 1, &.{});
-    var running: Running = undefined;
-    running.init(&s);
+    var ctx = s.ctx(0, .blink);
     const near = at(1100, 1000);
     const cases = [_]struct {
         unit: engine.UnitId,
@@ -150,10 +126,10 @@ test "a PLACE refuses what a client could send, and emits nothing" {
         .{ .unit = stalker, .path = .{ .to = near, .followers = &.{near} }, .why = .end_illegal },
     };
     for (cases) |case| {
-        const why = try running.ctx.place(case.unit, case.path, 600, .{});
+        const why = try run(&ctx, ctx.place(case.unit, case.path, 600, .{}));
         try expectEqual(case.why, why.?);
     }
-    try expectEqual(0, running.exec.events.items.len);
+    try expectEqual(0, s.emitted().len);
 }
 
 fn shade(id: u16, centre: Point) engine.Token {
@@ -169,26 +145,25 @@ fn shade(id: u16, centre: Point) engine.Token {
 test "R-106 a Unit set at a token may end Engaged, and the token goes" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const adepts = try put(&s, 0, .adept, &.{ at(500, 500), at(650, 500) });
-    const marine = try put(&s, 1, .marine, &.{at(2000, 1000)});
+    const adepts = try s.put(0, .adept, .{ .at = &.{ at(500, 500), at(650, 500) } });
+    const marine = try s.put(1, .marine, .{ .at = &.{at(2000, 1000)} });
     try s.apply(.{ .token_added = shade(0, at(1850, 1000)) });
     try carry(&s, adepts);
-    var running: Running = undefined;
-    running.init(&s);
-    try expectEqual(.target_illegal, (try running.ctx.setAtToken(adepts, 7)).?);
-    running.ctx.rejected = null;
-    try expectEqual(null, try running.ctx.setAtToken(adepts, 0));
-    try expectEqual(at(1850, 1000), unitOf(&s, adepts).models[0].position);
-    try expect(unitOf(&s, adepts).in_coherency);
+    var ctx = s.ctx(0, .blink);
+    try expectEqual(.target_illegal, (try run(&ctx, ctx.setAtToken(adepts, 7))).?);
+    ctx.rejected = null;
+    try expectEqual(null, try run(&ctx, ctx.setAtToken(adepts, 0)));
+    try expectEqual(at(1850, 1000), s.unitOf(adepts).models[0].position);
+    try expect(s.unitOf(adepts).in_coherency);
     try expect(s.reader().engaged(marine));
-    try expectEqual(0, s.state.public.tokens.len);
+    try expectEqual(0, s.view().tokens.len);
     try expectDroppedAt(&s, adepts, at(500, 500));
 }
 
 test "a Unit returned to Reserves keeps Damage and Activation, and leaves its tokens" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const tank = try put(&s, 0, .siege_tank, &.{at(1000, 1000)});
+    const tank = try s.put(0, .siege_tank, .{ .at = &.{at(1000, 1000)} });
     try s.apply(.{ .damage_added = .{ .unit = tank, .amount = 3, .non_lethal = true } });
     try s.apply(.{ .activation_marked = .{ .unit = tank, .phase = .movement } });
     try s.apply(.{ .status_changed = .{ .unit = tank, .status = .siege_mode, .on = true } });
@@ -200,32 +175,30 @@ test "a Unit returned to Reserves keeps Damage and Activation, and leaves its to
     left.stay_in_play = true;
     try s.apply(.{ .token_added = left });
     try carry(&s, tank);
-    var running: Running = undefined;
-    running.init(&s);
-    try running.ctx.returnToReserves(tank);
-    const back = unitOf(&s, tank);
+    var ctx = s.ctx(0, .blink);
+    try ctx.returnToReserves(tank);
+    const back = s.unitOf(tank);
     try expect(!back.onBattlefield());
     try expectEqual(3, back.damage);
     try expectEqual(.movement, back.activated_in.?);
     try expect(!back.statuses.siege_mode);
-    try expectEqual(1, s.state.public.tokens.len);
-    try expectEqual(1, s.state.public.tokens[0].id);
+    try expectEqual(1, s.view().tokens.len);
+    try expectEqual(1, s.view().tokens[0].id);
     try expectDroppedAt(&s, tank, at(1000, 1000));
     // Already there: nothing more happens.
-    const events = running.exec.events.items.len;
-    try running.ctx.returnToReserves(tank);
-    try expectEqual(events, running.exec.events.items.len);
+    const events = s.emitted().len;
+    try ctx.returnToReserves(tank);
+    try expectEqual(events, s.emitted().len);
 }
 
 test "R-111 a Biological Structure is not returned to Reserves" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const launcher = try put(&s, 0, .bile_launcher, &.{at(1000, 1000)});
-    var running: Running = undefined;
-    running.init(&s);
-    try running.ctx.returnToReserves(launcher);
-    try expect(unitOf(&s, launcher).onBattlefield());
-    try expectEqual(0, running.exec.events.items.len);
+    const launcher = try s.put(0, .bile_launcher, .{ .at = &.{at(1000, 1000)} });
+    var ctx = s.ctx(0, .blink);
+    try ctx.returnToReserves(launcher);
+    try expect(s.unitOf(launcher).onBattlefield());
+    try expectEqual(0, s.emitted().len);
 }
 
 /// `count` Zerglings in a row, of a Unit that started with 12.
@@ -236,9 +209,9 @@ fn zerglings(s: *GameScenario, count: u8) !engine.UnitId {
         position.* = at(1000 + @as(i32, @intCast(index)) * 120, 1000);
     }
     try s.place(id, positions[0..count]);
-    const units = try s.arena.allocator().dupe(engine.Unit, s.state.public.units);
-    units[units.len - 1].model_count_starting = 12;
-    s.state.public.units = units;
+    var started = s.unitOf(id).*;
+    started.model_count_starting = 12;
+    try s.replaceUnit(started);
     return id;
 }
 
@@ -246,22 +219,20 @@ test "RESPAWN (3) stops at the Supply bracket" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const brood = try zerglings(&s, 5);
-    var running: Running = undefined;
-    running.init(&s);
-    try running.ctx.respawn(brood, 3);
-    try expectEqual(6, unitOf(&s, brood).models.len);
+    var ctx = s.ctx(0, .blink);
+    try ctx.respawn(brood, 3);
+    try expectEqual(6, s.unitOf(brood).models.len);
 }
 
-test "RESPAWN sets each Model in base contact, outside every enemy's Engagement Range" {
+test "R-133 RESPAWN sets each Model in base contact, outside every enemy's Engagement Range" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const brood = try zerglings(&s, 7);
-    const marine = try put(&s, 1, .marine, &.{at(1000, 1260)});
+    const marine = try s.put(1, .marine, .{ .at = &.{at(1000, 1260)} });
     try expect(!s.reader().engaged(marine));
-    var running: Running = undefined;
-    running.init(&s);
-    try running.ctx.respawn(brood, 2);
-    const models = unitOf(&s, brood).models;
+    var ctx = s.ctx(0, .blink);
+    try ctx.respawn(brood, 2);
+    const models = s.unitOf(brood).models;
     try expectEqual(9, models.len);
     for (models[7..]) |added| {
         const base: engine.geometry.Circle = .{
@@ -286,21 +257,19 @@ test "RESPAWN returns no more than the Unit started with" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const brood = try zerglings(&s, 11);
-    var running: Running = undefined;
-    running.init(&s);
-    try running.ctx.respawn(brood, 3);
-    try expectEqual(12, unitOf(&s, brood).models.len);
+    var ctx = s.ctx(0, .blink);
+    try ctx.respawn(brood, 3);
+    try expectEqual(12, s.unitOf(brood).models.len);
 }
 
 test "R-095 a PLACED carrier drops the Marker under its first Model, whichever leads" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const zealots = try put(&s, 0, .zealot, &.{ at(1000, 1000), at(1000, 1150) });
+    const zealots = try s.put(0, .zealot, .{ .at = &.{ at(1000, 1000), at(1000, 1150) } });
     try carry(&s, zealots);
-    var running: Running = undefined;
-    running.init(&s);
+    var ctx = s.ctx(0, .blink);
     const path: engine.LeaderPath = .{ .leader = 1, .to = at(1500, 1150) };
-    try expectEqual(null, try running.ctx.place(zealots, path, 600, .{}));
+    try expectEqual(null, try run(&ctx, ctx.place(zealots, path, 600, .{})));
     try expectDroppedAt(&s, zealots, at(1000, 1000));
 }
 
@@ -318,10 +287,9 @@ test "RESPAWN stops when the battlefield holds all the Models it can" {
             const index: i32 = @intCast(unit * 12 + model);
             position.* = at(200 + @mod(index, 40) * 100, 1500 + @divTrunc(index, 40) * 100);
         }
-        _ = try put(&s, 0, .zergling, &positions);
+        _ = try s.put(0, .zergling, .{ .at = &positions });
     }
-    var running: Running = undefined;
-    running.init(&s);
-    try running.ctx.respawn(brood, 2);
-    try expectEqual(8, unitOf(&s, brood).models.len);
+    var ctx = s.ctx(0, .blink);
+    try ctx.respawn(brood, 2);
+    try expectEqual(8, s.unitOf(brood).models.len);
 }

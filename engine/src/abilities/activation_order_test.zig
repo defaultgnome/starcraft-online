@@ -2,9 +2,11 @@
 //! Templari.
 
 const std = @import("std");
+const stack = @import("../decision_stack.zig");
 const data = @import("data");
 const abilities = @import("../abilities.zig");
 const activation = @import("../flow/activation.zig");
+const eligibility = @import("../query/eligibility.zig");
 const activation_order = @import("activation_order.zig");
 const ids = @import("../ids.zig");
 const stepping = @import("../step.zig");
@@ -37,12 +39,10 @@ fn lending(id: data.AbilityId) abilities.Ability {
     return .{ .kind = .active, .check = allow, .resolve = lend };
 }
 
-fn useLending(exec: *Exec, used: Command.UseAbility) Exec.Error!?Rejection {
-    return use_file.useWith(lending, exec, used);
-}
-
 const Lent = struct {
     arena: std.heap.ArenaAllocator,
+    /// What `step` builds Boards in. Its memory is the arena's, which is freed whole.
+    step_scratch: std.heap.ArenaAllocator,
     state: State,
 
     /// Assault Phase. Player 0 holds Templar Caste; Marine 1 is to activate, Marine 2 has
@@ -50,6 +50,7 @@ const Lent = struct {
     fn init(lent: *Lent) !void {
         lent.arena = .init(std.testing.allocator);
         const arena = lent.arena.allocator();
+        lent.step_scratch = .init(arena);
         const setup: @import("../setup.zig").Setup = .{
             .map = .{ .width = 4400, .height = 3000, .terrain = &.{} },
             .units = &.{
@@ -65,7 +66,7 @@ const Lent = struct {
             .{ .card = .{ .faction = .templar_caste } },
             .{ .card = .{ .faction = .templar_caste } },
         };
-        var exec: Exec = .{ .arena = arena, .state = &lent.state };
+        var exec = Exec.init(arena, &lent.state);
         try deploy(&exec, 1, .{ .x = 1000, .y = 1000 });
         try deploy(&exec, 2, .{ .x = 2000, .y = 1000 });
         try deploy(&exec, 3, .{ .x = 2000, .y = 1600 });
@@ -90,7 +91,7 @@ const Lent = struct {
     }
 
     fn commandOf(lent: *Lent, player: ids.PlayerId, sent: Command) !stepping.StepResult {
-        return stepping.step(lent.arena.allocator(), &lent.state, player, sent);
+        return stepping.step(lent.arena.allocator(), &lent.step_scratch, &lent.state, player, sent);
     }
 
     fn unit(lent: *Lent, id: ids.UnitId) *const Unit {
@@ -117,8 +118,7 @@ test "R-116 a Borrowed Action is one action, no ability, then NON-LETHAL DAMAGE 
     var lent: Lent = undefined;
     try lent.init();
     defer lent.arena.deinit();
-    activation.test_use = &useLending;
-    defer activation.test_use = null;
+    lent.state.lookup = &lending;
     try expect((try lent.lendTo(1, 2)) == .accepted);
     try expectEqual(2, lent.turn().unit);
     try expectEqual(.before_action, lent.turn().stage);
@@ -138,9 +138,8 @@ test "a Borrowed Ranged Attack spends a first-weapon grant again (FAQ)" {
     var lent: Lent = undefined;
     try lent.init();
     defer lent.arena.deinit();
-    activation.test_use = &useLending;
-    defer activation.test_use = null;
-    var exec: Exec = .{ .arena = lent.arena.allocator(), .state = &lent.state };
+    lent.state.lookup = &lending;
+    var exec = Exec.init(lent.arena.allocator(), &lent.state);
     try exec.emit(.{ .effect_added = .{ .unit = 2, .effect = .{
         .source = .quick_strikes,
         .kind = .{ .weapon_keyword = .{
@@ -162,8 +161,7 @@ test "R-163 the weapons a Borrowed Action fires are forgotten after it, not thos
     var lent: Lent = undefined;
     try lent.init();
     defer lent.arena.deinit();
-    activation.test_use = &useLending;
-    defer activation.test_use = null;
+    lent.state.lookup = &lending;
     const units = try lent.arena.allocator().dupe(Unit, lent.state.public.units);
     units[1].weapons_fired = &.{"Earlier"};
     lent.state.public.units = units;
@@ -193,20 +191,22 @@ test "a Unit may borrow an action while it could take one, beside another's Unit
     defer lent.arena.deinit();
     const view = &lent.state.public;
     // No Unit Turn is open yet.
-    try expect(!activation.canBorrow(view, 2));
-    var exec: Exec = .{ .arena = lent.arena.allocator(), .state = &lent.state };
+    try expect(!eligibility.canBorrow(view, 2));
+    var exec = Exec.init(lent.arena.allocator(), &lent.state);
     try exec.emit(.{ .unit_activated = .{ .unit = 1 } });
-    try exec.pushDecision(.{ .unit_turn = .{ .player = 0, .unit = 1, .stage = .before_action } });
-    try expect(activation.canBorrow(view, 2));
-    try expect(!activation.canBorrow(view, 99));
+    const turn1: Decision = .{ .unit_turn = .{ .player = 0, .unit = 1, .stage = .before_action } };
+    try stack.ask(&exec, turn1, .nothing);
+    try expect(eligibility.canBorrow(view, 2));
+    try expect(!eligibility.canBorrow(view, 99));
     // Not the active Unit itself, and not while a Borrowed Action is under way.
-    try expect(!activation.canBorrow(view, 1));
-    try exec.pushDecision(.{ .unit_turn = .{ .player = 0, .unit = 2, .stage = .before_action } });
-    try expect(!activation.canBorrow(view, 4));
-    try exec.popDecision();
+    try expect(!eligibility.canBorrow(view, 1));
+    const turn2: Decision = .{ .unit_turn = .{ .player = 0, .unit = 2, .stage = .before_action } };
+    try stack.ask(&exec, turn2, .nothing);
+    try expect(!eligibility.canBorrow(view, 4));
+    try stack.dismiss(&exec);
     // In the Combat Phase only an Engaged Unit has an action to take.
     lent.state.public.phase = .combat;
-    try expect(!activation.canBorrow(view, 2));
+    try expect(!eligibility.canBorrow(view, 2));
 }
 
 test "R-170 a Closed Lists Unit in Reserves named to activate next is shown first (ADR-0012)" {
@@ -220,7 +220,7 @@ test "R-170 a Closed Lists Unit in Reserves named to activate next is shown firs
         .roster = .closed,
     };
     var state = try @import("../game.zig").handBuiltGame(arena.allocator(), setup, .current, 42);
-    var exec: Exec = .{ .arena = arena.allocator(), .state = &state };
+    var exec = Exec.init(arena.allocator(), &state);
     var ctx = ctxOf(&exec, 0);
     try activation_order.forceNextActivation(&ctx, 1);
     try expectEqual(1, state.public.next_activation.?);
@@ -231,7 +231,7 @@ test "R-164 a player owed two Activations (Executor's Will) takes them one after
     var lent: Lent = undefined;
     try lent.init();
     defer lent.arena.deinit();
-    var exec: Exec = .{ .arena = lent.arena.allocator(), .state = &lent.state };
+    var exec = Exec.init(lent.arena.allocator(), &lent.state);
     // Marine 2 is still to activate, so player 0 would have the turn back each time.
     try exec.emit(.{ .activation_cleared = .{ .unit = 2 } });
     var ctx = ctxOf(&exec, 1);
@@ -247,9 +247,9 @@ test "R-164 a player owed two Activations (Executor's Will) takes them one after
 fn ctxOf(exec: *Exec, player: ids.PlayerId) Ctx {
     return .{
         .exec = exec,
-        .reader = .{ .view = exec.view(), .arena = exec.arena },
+        .reader = exec.reader(),
         .player = player,
         .ability = .executors_will,
-        .resolving_floor = exec.state.resolving.len,
+        .resolving_floor = @intCast(exec.state.resolving.len),
     };
 }

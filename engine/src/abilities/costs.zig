@@ -5,7 +5,9 @@
 const std = @import("std");
 const data = @import("data");
 const abilities = @import("../abilities.zig");
-const characteristics = @import("../rules/characteristics.zig");
+const ask = @import("../rules/ask.zig");
+const questions = @import("../rules/question.zig");
+const asking = @import("../rules/ask.zig");
 const command = @import("../command.zig");
 const expiry = @import("expiry.zig");
 const geometry = @import("../geometry.zig");
@@ -52,19 +54,18 @@ pub fn amountOf(
 
 /// The reductions `unit`'s passives and Effects give. `targets` is null when not yet named.
 fn reductions(
-    comptime lookup: abilities.Lookup,
     reader: *const Reader,
     unit: ids.UnitId,
     use: abilities.Use,
     amount: u8,
     targets: ?[]const command.Target,
-) characteristics.AbilityCost {
+) questions.AbilityCost {
     var question = questionOf(unit, use, amount, targets);
-    characteristics.askWith(lookup, reader, unit, &question);
-    // `askWith` leaves out a Unit's own passives in Reserves, but one that lets it use the
+    asking.ask(reader, unit, &question);
+    // `ask` leaves out a Unit's own passives in Reserves, but one that lets it use the
     // ability there may price it too (Raiders Roll). Asked as `arrival.usableInReserves` asks.
     if (!reader.unit(unit).onBattlefield()) {
-        characteristics.askOwn(notify.engineLookup(), reader, unit, &question);
+        asking.askOwn(reader, unit, &question);
     }
     return question.ability_cost;
 }
@@ -74,7 +75,7 @@ fn questionOf(
     use: abilities.Use,
     amount: u8,
     targets: ?[]const command.Target,
-) characteristics.Question {
+) questions.Question {
     return .{ .ability_cost = .{
         .unit = unit,
         .ability = use.ability,
@@ -86,7 +87,6 @@ fn questionOf(
 
 /// The price of `use`, with `paid` the cards and `discounts` what else the command names.
 pub fn price(
-    comptime lookup: abilities.Lookup,
     reader: *const Reader,
     use: abilities.Use,
     unit: ids.UnitId,
@@ -94,9 +94,9 @@ pub fn price(
     paid: []const CardIndex,
     discounts: []const command.Discount,
 ) Price {
-    const amount = amountOf(lookup(use.ability), reader, use, printed);
+    const amount = amountOf(reader.lookup(use.ability), reader, use, printed);
     const asked = amount orelse 1;
-    var off: u8 = reductions(lookup, reader, unit, use, asked, use.targets).reduction;
+    var off: u8 = reductions(reader, unit, use, asked, use.targets).reduction;
     var named: std.EnumSet(std.meta.Tag(command.Discount)) = .empty;
     for (discounts) |discount| {
         // One card, as each is the player's Reaction (R-104), and one Model.
@@ -107,8 +107,8 @@ pub fn price(
         // A discount that would take nothing off is not spent.
         if (amount != null and off >= asked) return .{ .refused = .payment_illegal };
         const refused = switch (discount) {
-            .card => |index| cardRefusal(lookup, reader, use, unit, index, asked, paid),
-            .consume => |model| consumeRefusal(lookup, reader, use, unit, model, printed),
+            .card => |index| cardRefusal(reader, use, unit, index, asked, paid),
+            .consume => |model| consumeRefusal(reader, use, unit, model, printed),
         };
         if (refused) |why| return .{ .refused = why };
         off +|= 1;
@@ -128,7 +128,6 @@ pub fn price(
 /// Whether the player's Ready cards cover the cost after the reductions and a Consume. A named
 /// card discount is left out: the card takes off 1 and would otherwise pay at least 1.
 pub fn affordable(
-    comptime lookup: abilities.Lookup,
     reader: *const Reader,
     use: abilities.Use,
     unit: ids.UnitId,
@@ -138,22 +137,21 @@ pub fn affordable(
         .card => |index| index,
         .unit => null,
     };
-    const amount = amountOf(lookup(use.ability), reader, use, printed) orelse 1;
-    var due = amount -| reductions(lookup, reader, unit, use, amount, null).reduction;
-    if (due > 0 and anyConsumable(lookup, reader, use, unit, printed)) due -= 1;
+    const amount = amountOf(reader.lookup(use.ability), reader, use, printed) orelse 1;
+    var due = amount -| reductions(reader, unit, use, amount, null).reduction;
+    if (due > 0 and anyConsumable(reader, use, unit, printed)) due -= 1;
     return payment.affordable(reader.view, use.player, .{ .amount = due }, used_card);
 }
 
 /// Uses up the "first ability" sources `unit` has, whether or not they took anything off
 /// (R-132).
 pub fn spend(
-    comptime lookup: abilities.Lookup,
     exec: *Exec,
     use: abilities.Use,
     unit: ids.UnitId,
 ) Exec.Error!void {
-    const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
-    const asked = reductions(lookup, &reader, unit, use, use.paid, use.targets);
+    const reader = exec.reader();
+    const asked = reductions(&reader, unit, use, use.paid, use.targets);
     for (asked.spends()) |spent| {
         // Through `expiry`, so that a Status the source granted never outlives it.
         const lasts = spent.lasts orelse {
@@ -171,7 +169,6 @@ pub fn spend(
 
 /// R-104: a card that discounts is a Reaction named with the use, once per Round, not Exhausted.
 fn cardRefusal(
-    comptime lookup: abilities.Lookup,
     reader: *const Reader,
     use: abilities.Use,
     unit: ids.UnitId,
@@ -181,7 +178,7 @@ fn cardRefusal(
 ) ?Rejection {
     const view = reader.view;
     // A Reaction is the player's one already.
-    if (lookup(use.ability).kind == .reaction) return .reaction_used;
+    if (reader.lookup(use.ability).kind == .reaction) return .reaction_used;
     const cards = view.players[use.player].cards;
     if (index >= cards.len or std.mem.findScalar(CardIndex, paid, index) != null) {
         return .payment_illegal;
@@ -189,7 +186,7 @@ fn cardRefusal(
     if (use.owner == .card and use.owner.card == index) return .payment_illegal;
     // FAQ: an Exhausted card's abilities cannot be used.
     if (cards[index].exhausted) return .payment_illegal;
-    const found = discountOn(lookup, reader, use, unit, index, amount) orelse
+    const found = discountOn(reader, use, unit, index, amount) orelse
         return .payment_illegal;
     if (view.players[use.player].reaction_used) return .reaction_used;
     if (usedThisRound(view, use.player, found)) return .ability_used_up;
@@ -198,7 +195,6 @@ fn cardRefusal(
 
 /// The Reaction of the card that would take something off this use.
 fn discountOn(
-    comptime lookup: abilities.Lookup,
     reader: *const Reader,
     use: abilities.Use,
     unit: ids.UnitId,
@@ -207,12 +203,17 @@ fn discountOn(
 ) ?data.AbilityId {
     const held = reader.view.players[use.player].cards[index];
     for (owners.cardAbilities(reader.view.rules_version, held.card)) |text| {
-        const written = lookup(text.id);
+        const written = reader.lookup(text.id);
         if (text.kind != .reaction or !written.implemented) continue;
         const answer = written.answer orelse continue;
         var question = questionOf(unit, use, amount, use.targets);
         const owner: command.AbilityOwner = .{ .card = index };
-        answer(reader, .{ .owner = .{ .player = use.player, .owner = owner } }, &question);
+        ask.answerAt(
+            answer,
+            reader,
+            .{ .owner = .{ .player = use.player, .owner = owner } },
+            &question,
+        );
         if (question.ability_cost.reduction > 0) return text.id;
     }
     return null;
@@ -220,13 +221,12 @@ fn discountOn(
 
 /// The card ability whose discount `index` names; `price` has accepted it.
 pub fn discountAbility(
-    comptime lookup: abilities.Lookup,
     reader: *const Reader,
     use: abilities.Use,
     unit: ids.UnitId,
     index: CardIndex,
 ) data.AbilityId {
-    return discountOn(lookup, reader, use, unit, index, @max(use.paid, 1)).?;
+    return discountOn(reader, use, unit, index, @max(use.paid, 1)).?;
 }
 
 fn usedThisRound(view: *const GameView, player: ids.PlayerId, ability: data.AbilityId) bool {
@@ -239,25 +239,23 @@ fn usedThisRound(view: *const GameView, player: ids.PlayerId, ability: data.Abil
 
 /// Consume: "When this Unit resolves a Special Ability that costs BM".
 fn consumes(
-    comptime lookup: abilities.Lookup,
     reader: *const Reader,
     use: abilities.Use,
     unit: ids.UnitId,
     printed: data.AbilityText,
 ) bool {
-    if (printed.cost == null or !lookup(.consume).implemented) return false;
+    if (printed.cost == null or !reader.lookup(.consume).implemented) return false;
     return owners.printed(reader.view, use.player, .{ .unit = unit }, .consume) != null;
 }
 
 fn consumeRefusal(
-    comptime lookup: abilities.Lookup,
     reader: *const Reader,
     use: abilities.Use,
     user: ids.UnitId,
     model: Event.ModelRef,
     printed: data.AbilityText,
 ) ?Rejection {
-    if (!consumes(lookup, reader, use, user, printed)) return .payment_illegal;
+    if (!consumes(reader, use, user, printed)) return .payment_illegal;
     const unit = reader.view.findUnit(model.unit) orelse return .unit_not_found;
     if (unit.owner != use.player or !unit.onBattlefield()) return .target_illegal;
     if (model.model >= unit.models.len) return .target_illegal;
@@ -274,18 +272,17 @@ fn consumeRefusal(
 }
 
 fn anyConsumable(
-    comptime lookup: abilities.Lookup,
     reader: *const Reader,
     use: abilities.Use,
     user: ids.UnitId,
     printed: data.AbilityText,
 ) bool {
-    if (!consumes(lookup, reader, use, user, printed)) return false;
+    if (!consumes(reader, use, user, printed)) return false;
     for (reader.view.units) |unit| {
         if (!unit.onBattlefield()) continue;
         for (0..unit.models.len) |index| {
             const model: Event.ModelRef = .{ .unit = unit.id, .model = @intCast(index) };
-            if (consumeRefusal(lookup, reader, use, user, model, printed) == null) return true;
+            if (consumeRefusal(reader, use, user, model, printed) == null) return true;
         }
     }
     return false;

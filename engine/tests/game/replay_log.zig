@@ -34,14 +34,24 @@ pub fn verify(arena: Allocator, replay: Replay, failed_at: *usize) !engine.GameV
     const opening = try engine.newGame(arena, replay.setup, replay.rules_version, replay.seed);
     var state = opening.state;
     var applied = try copyOf(arena, state.public);
+    var scratch: std.heap.ArenaAllocator = .init(std.heap.page_allocator);
+    defer scratch.deinit();
     for (replay.commands, replay.events, 0..) |sent, stored, index| {
         failed_at.* = index;
-        const result = try engine.step(arena, &state, sent.player, sent.command);
+        const result = try engine.step(arena, &scratch, &state, sent.player, sent.command);
         if (result == .rejected) return error.ReplayRefused;
         try expectSameJson(arena, stored, result.accepted);
         try expectRebuilt(arena, &applied, stored, state.public);
     }
     return state.public;
+}
+
+/// The hash of a view as sixteen hex digits, in a buffer on the stack: nothing is left behind.
+pub fn hashOf(seen: *const engine.GameView) [16]u8 {
+    var buffer: [1024]u8 = undefined;
+    var fixed: std.heap.FixedBufferAllocator = .init(&buffer);
+    const digits = engine.query.hashView(fixed.allocator(), seen) catch unreachable;
+    return digits[0..16].*;
 }
 
 /// Applying `events` to `applied` must give the view the server holds.
@@ -52,7 +62,7 @@ pub fn expectRebuilt(
     held: engine.GameView,
 ) !void {
     for (events) |event| try engine.apply(arena, applied, event);
-    if (engine.view_hash.hashView(applied.*) != engine.view_hash.hashView(held)) {
+    if (!std.mem.eql(u8, &hashOf(applied), &hashOf(&held))) {
         return error.ReplayDesync;
     }
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { history_length_max } from "../limits";
 import type { Point } from "../schema";
+import { at } from "./assert";
 import { canRedo, canUndo, commit, redo, startHistory, undo } from "./history";
 import { accessPointAt, edgeAt, nearestVertex, pieceAt, vertexAt } from "./hit";
 import { canStackOn, effectiveSize, expandSelection, groupMembers, stackDepth } from "./stack";
@@ -140,10 +141,10 @@ describe("history", () => {
   const states = Array.from({ length: 105 }, (_, k) => emptyState(`s${k}`, 100, 100));
 
   it("undoes and redoes", () => {
-    let history = startHistory(states[0]!);
+    let history = startHistory(at(states, 0));
     expect(canUndo(history)).toBe(false);
-    history = commit(history, states[1]!);
-    history = commit(history, states[2]!);
+    history = commit(history, at(states, 1));
+    history = commit(history, at(states, 2));
     history = undo(history);
     expect(history.present.name).toBe("s1");
     expect(canRedo(history)).toBe(true);
@@ -153,15 +154,15 @@ describe("history", () => {
   });
 
   it("a commit clears the redo steps", () => {
-    let history = commit(startHistory(states[0]!), states[1]!);
+    let history = commit(startHistory(at(states, 0)), at(states, 1));
     history = undo(history);
-    history = commit(history, states[2]!);
+    history = commit(history, at(states, 2));
     expect(canRedo(history)).toBe(false);
   });
 
   it("keeps 100 steps after 101 commits, dropping the oldest", () => {
-    let history = startHistory(states[0]!);
-    for (let k = 1; k <= history_length_max + 1; k += 1) history = commit(history, states[k]!);
+    let history = startHistory(at(states, 0));
+    for (let k = 1; k <= history_length_max + 1; k += 1) history = commit(history, at(states, k));
     expect(history.past).toHaveLength(history_length_max);
     expect(history.past[0]?.name).toBe("s1");
     expect(history.present.name).toBe("s101");
@@ -184,7 +185,7 @@ describe("hit testing", () => {
   });
 
   it("finds the nearest vertex, edge and access point within a radius", () => {
-    const platform = seedState().pieces[1]!;
+    const platform = at(seedState().pieces, 1);
     expect(vertexAt(platform, { x: 610, y: 590 }, 20)).toBe(0);
     expect(vertexAt(platform, { x: 700, y: 700 }, 20)).toBeNull();
     expect(edgeAt(platform, { x: 1000, y: 610 }, 20)).toBe(0);

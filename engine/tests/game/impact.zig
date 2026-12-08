@@ -3,7 +3,7 @@
 const std = @import("std");
 const engine = @import("engine");
 const data = @import("data");
-const GameScenario = @import("../game_scenario.zig").GameScenario;
+const GameScenario = engine.GameScenario;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const Event = engine.Event;
@@ -197,7 +197,7 @@ test "a nominated Model is found again after a Model before it is removed" {
     try scenario.apply(.{ .model_removed = .{ .unit = marauders, .model = 0 } });
     try scenario.forceDice(&.{ 1, 1 });
     _ = (try scenario.command(0, .timeout)).accepted;
-    const end = scenario.state.public.findUnit(roaches).?.models[0].position;
+    const end = scenario.unitOf(roaches).models[0].position;
     const squared = engine.geometry.int_math.distanceSquared;
     try expect(squared(end, far) < squared(end, middle));
 }
@@ -230,7 +230,7 @@ test "a nominated Model is where the engine's own Charge end heads for" {
     } })).accepted;
     try scenario.forceDice(&.{ 1, 1 });
     _ = (try scenario.command(0, .timeout)).accepted;
-    const end = scenario.state.public.findUnit(roaches).?.models[0].position;
+    const end = scenario.unitOf(roaches).models[0].position;
     const squared = engine.geometry.int_math.distanceSquared;
     try expect(squared(end, far) < squared(end, near));
 }
@@ -250,11 +250,11 @@ fn chargingAgain(id: data.AbilityId) engine.abilities.Ability {
     };
 }
 
-fn chargeAgain(ctx: *engine.Ctx, occasion: engine.abilities.Occasion) engine.Exec.Error!void {
+fn chargeAgain(ctx: *engine.Ctx, occasion: engine.abilities.Occasion) engine.Ctx.Error!void {
     const charged = occasion.trigger.charge_succeeded;
     if (std.mem.findScalar(engine.UnitId, charged.targets, second_target) != null) return;
     // A refusal leaves no `charge_move` Decision, which the test looks for.
-    _ = try ctx.declareCharge(.{
+    try ctx.declareCharge(.{
         .unit = charged.unit,
         .targets = &.{second_target},
         .ignore_engaged = true,
@@ -263,10 +263,9 @@ fn chargeAgain(ctx: *engine.Ctx, occasion: engine.abilities.Occasion) engine.Exe
 }
 
 test "R-134 a second Charge declared while Engaged makes no IMPACT and leaves the first target" {
-    engine.notify.test_lookup = &chargingAgain;
-    defer engine.notify.test_lookup = null;
     var scenario = GameScenario.init(table);
     defer scenario.deinit();
+    scenario.useAbilities(&chargingAgain);
     try scenario.phase(1, .assault);
     const roach = try scenario.unit(0, .roach, 1, &.{});
     const first = try scenario.unit(1, .marauder, 1, &.{});
@@ -286,7 +285,7 @@ test "R-134 a second Charge declared while Engaged makes no IMPACT and leaves th
     const contact: Point = .{ .x = 1500, .y = 1000 };
     const events = (try scenario.command(0, .{ .charge_move = .{ .to = contact } })).accepted;
     try expectImpactDice(events, &.{2}, 4);
-    try expectEqual(roach, scenario.state.public.decisionTop().?.charge_move.unit);
+    try expectEqual(roach, scenario.view().decisionTop().?.charge_move.unit);
     // R-134: out of the first Marauder's Engagement Range, as this Charge does not declare it.
     const both: Point = .{ .x = 1500, .y = 1124 };
     const staying = try scenario.command(0, .{ .charge_move = .{ .to = both } });
@@ -317,7 +316,7 @@ test "chargeTargets and the Charge leave out a Unit only a path round a wall cou
     try scenario.place(open, &.{.{ .x = 1000, .y = 1300 }});
     try scenario.decide(.{ .activation = .{ .player = 0 } });
     const arena = scenario.arena.allocator();
-    const found = try engine.query.chargeTargets(arena, &scenario.state.public, roaches);
+    const found = try engine.query.chargeTargets(arena, scenario.view(), roaches);
     try std.testing.expectEqualSlices(engine.UnitId, &.{open}, found);
     const result = try scenario.command(0, .{ .declare_charge = .{
         .unit = roaches,

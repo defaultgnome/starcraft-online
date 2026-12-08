@@ -114,6 +114,7 @@ export interface SupplyBracket {
 export type CombatTag = "armoured" | "biological" | "light" | "mechanical" | "psionic" | "flying" | "ground";
 
 export interface Weapon {
+  id: WeaponId;
   name: string;
   phase: WeaponPhase;
   range: WeaponRange;
@@ -132,6 +133,8 @@ export interface AbilityText {
   phase: AbilityTextPhase;
   kind: AbilityTextKind;
   cost: AbilityTextCost | null;
+  impact: AbilityTextImpact | null;
+  frequency: AbilityTextFrequency;
   text: string;
 }
 
@@ -176,6 +179,8 @@ export type MissionCardId = "artefact_hunt" | "divide_and_conquer" | "supply_dro
 
 export type MissionCardMissionMarkerState = "activated" | "deactivated";
 
+export type WeaponId = "acid_saliva" | "acid_spines" | "agg_12" | "autocannon" | "bayonet" | "beam" | "bile_bomb" | "blades" | "c_14_rifle" | "c_20a_canister_rifle" | "cancerous_bite" | "claws" | "combat_knife" | "commando_rifle" | "disruption_beam" | "energy_blast" | "glaive_cannon" | "glaive_strike" | "haywire_missiles" | "hellfire_missiles" | "hellfire_shotgun" | "justice_revolver" | "left_phase_disruptor" | "left_photon_disruptor" | "master_warp_blade" | "monomolecular_blade" | "needle_spines" | "particle_disruptors" | "plasma_discharge" | "psi_blades" | "psi_blast" | "quad_k12" | "railguns" | "resonance_beam" | "right_phase_disruptor" | "right_photon_disruptor" | "rocket_launcher" | "rolling_over" | "scatter_missiles" | "scythe" | "shock_cannon" | "shredding_claws" | "stomp" | "strike" | "talons" | "twilight_blades_strike" | "twilight_blades_sweep" | "twin_cannon" | "underbelly_machine_gun" | "vile_claws" | "zagara_s_acid_spines" | "zagara_s_talons";
+
 export type WeaponPhase = "assault" | "combat";
 
 export type WeaponRange =
@@ -217,6 +222,13 @@ export type AbilityTextKind = "active" | "passive" | "reaction";
 export type AbilityTextCost =
   | { amount: number }
   | { variable: Record<string, never> };
+
+export interface AbilityTextImpact {
+  dice_per_model: number;
+  target_number: number;
+}
+
+export type AbilityTextFrequency = "standard" | "once_per_game" | "repeatable";
 
 export type UpgradeId = "a_13_flash_grenade_launcher" | "adrenal_glands" | "advanced_medic_facilities" | "agg_12" | "ancillary_carapace" | "ares_class_targeting_system" | "bayonet" | "bloated_bile_ducts" | "burrow_ambush" | "c_14_rifle" | "cancerous_bite" | "combat_shield" | "coordinated_strike" | "corvid_reactor" | "creep_speed" | "domineering_presence" | "explosive_shrapnel_shells" | "farsight" | "for_the_ancients" | "fury_of_the_nerazim" | "fury_unyielding" | "glaive_strike" | "glial_reconstitution" | "grenades_frag" | "grooved_spines" | "guidance" | "hallucination" | "haywire_missiles" | "hydriodic_bile" | "internal_tech_module" | "kinetic_foam" | "laser_targeting_systems" | "left_phase_disruptor" | "leg_enhancements" | "lurking" | "mode_transformation" | "my_life_for_aiur" | "path_of_shadows" | "plague" | "potent_bile" | "psionic_storm" | "resonating_glaives" | "right_phase_disruptor" | "rocket_launcher" | "scatter_missiles" | "seeker_missile" | "shaped_blast" | "shield_overcharge" | "shredding_claws" | "slugthrower" | "smart_shells" | "solid_field_projectors" | "stabilizer_medpacks" | "tunneling_claws" | "veteran_of_tarsonis" | "we_stand_as_one" | "zealous_round";
 

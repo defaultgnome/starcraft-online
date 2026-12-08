@@ -19,6 +19,7 @@
     .combat_tags = .{ .armoured, .mechanical, .ground },
     .weapons = .{
         .{
+            .id = .twin_cannon,
             .name = "Twin Cannon",
             .phase = .assault,
             .range = .{ .inches = 12 },
@@ -33,6 +34,7 @@
             },
         },
         .{
+            .id = .shock_cannon,
             .name = "Shock Cannon",
             .phase = .assault,
             .range = .{ .inches = 18 },
@@ -47,6 +49,7 @@
             },
         },
         .{
+            .id = .rolling_over,
             .name = "Rolling Over",
             .phase = .combat,
             .range = .engagement,
@@ -97,6 +100,7 @@
             .name = "Devastating Charge",
             .phase = .assault,
             .kind = .passive,
+            .impact = .{ .dice_per_model = 4, .target_number = 3 },
             .text = "Immediately after this Unit completes a successful Charge, resolve the IMPACT (4) 3+ effect.",
         },
     },
@@ -137,6 +141,7 @@
                 .phase = .assault,
                 .kind = .reaction,
                 .cost = .{ .amount = 0 },
+                .frequency = .once_per_game,
                 .text = "Once per Game. When this Unit declares a Ranged Attack action. If this Unit has SIEGE MODE Status, its weapon gains PINPOINT and LOCKED IN (4).",
             },
         },
@@ -150,6 +155,7 @@
                 .phase = .assault,
                 .kind = .reaction,
                 .cost = .{ .amount = 0 },
+                .frequency = .once_per_game,
                 .text = "Once per Game. When this Unit declares a Ranged Attack action. If this Unit has SIEGE MODE Status, its weapon gains INDIRECT FIRE and LONG RANGE (24).",
             },
         },

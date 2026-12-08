@@ -11,6 +11,10 @@ const Auth = @import("auth/Auth.zig");
 const RateLimiter = @import("auth/rate_limit.zig").RateLimiter;
 const Lobby = @import("lobby/Lobby.zig");
 const registry = @import("notify/registry.zig");
+const hub = @import("notify/hub.zig");
+const password = @import("auth/password.zig");
+const discord = @import("auth/discord.zig");
+const lobby_channel = @import("lobby/channel.zig");
 
 const App = @This();
 
@@ -24,6 +28,11 @@ auth: Auth,
 lobby: Lobby,
 sockets: registry.Sockets,
 rate_limit: RateLimiter,
+hasher: password.Hasher,
+discord_gate: discord.Gate,
+reports: hub.Reports,
+/// Whether the missing `X-Forwarded-For` has been logged.
+forwarding_reported: std.atomic.Value(bool),
 
 /// In place: `auth` keeps a pointer to `store`.
 pub fn init(app: *App, io: std.Io, gpa: std.mem.Allocator, config: Config) !void {
@@ -38,7 +47,12 @@ pub fn init(app: *App, io: std.Io, gpa: std.mem.Allocator, config: Config) !void
         .lobby = .init(io),
         .sockets = .{ .io = io },
         .rate_limit = .init(io),
+        .hasher = .init(io),
+        .discord_gate = .{},
+        .reports = .{},
+        .forwarding_reported = .init(false),
     };
+    try app.sockets.openChannel(lobby_channel.name);
 }
 
 pub fn deinit(app: *App) void {
@@ -68,6 +82,19 @@ pub fn requireUser(app: *App, ex: *http.Exchange) !api.UserId {
     return (try app.requireSession(ex)).user_id;
 }
 
+/// `initForTest` on the heap: `App` holds the socket registry, too large for a small stack.
+pub fn createForTest() !*App {
+    const app = try std.testing.allocator.create(App);
+    errdefer std.testing.allocator.destroy(app);
+    try app.initForTest();
+    return app;
+}
+
+pub fn destroyForTest(app: *App) void {
+    app.deinit();
+    std.testing.allocator.destroy(app);
+}
+
 /// An in-memory server for tests.
 pub fn initForTest(app: *App) !void {
     try app.init(std.testing.io, std.testing.allocator, .{
@@ -76,6 +103,7 @@ pub fn initForTest(app: *App) !void {
         .static_dir = "web/dist",
         .public_url = "http://localhost",
         .cookie_secure = false,
+        .dev_mode = false,
         .discord = null,
     });
 }

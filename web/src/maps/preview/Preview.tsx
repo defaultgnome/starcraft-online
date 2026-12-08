@@ -93,6 +93,7 @@ function SightControls(props: { page: EditorPage; preview: PreviewState }) {
   const answer = preview.line_of_sight;
   return (
     <div class="flex flex-col gap-2" data-sight>
+      {/* biome-ignore lint/a11y/noLabelWithoutControl: the Toggle is a button */}
       <label class="flex items-center gap-2">
         <Toggle label="Line of sight" checked={preview.los_on()} onChange={preview.setLosOn} />
         Line of sight (drag the two points)
@@ -110,6 +111,7 @@ function SightControls(props: { page: EditorPage; preview: PreviewState }) {
           value={String(preview.sight().size)}
           onChange={(value) => preview.setSight((s) => ({ ...s, size: Number(value) }))}
         />
+        {/* biome-ignore lint/a11y/noLabelWithoutControl: the Checkbox is a button */}
         <label class="flex items-center gap-2">
           <Checkbox
             label="Flying"

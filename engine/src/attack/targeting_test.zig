@@ -2,9 +2,10 @@
 //! a weapon may be aimed at, and grants spent by one Batch.
 
 const std = @import("std");
+const stack = @import("../decision_stack.zig");
 const data = @import("data");
 const abilities = @import("../abilities.zig");
-const characteristics = @import("../rules/characteristics.zig");
+const questions = @import("../rules/question.zig");
 const game = @import("../game.zig");
 const ranged_attack = @import("../actions/ranged_attack.zig");
 const sequence = @import("sequence.zig");
@@ -50,7 +51,7 @@ fn always(_: *const Reader, _: abilities.Occasion) bool {
 fn smartShellsGrant(
     _: *const Reader,
     _: abilities.Holder,
-    question: *characteristics.Question,
+    question: *questions.Question,
 ) void {
     if (question.* != .targeting_grant) return;
     question.targeting_grant.indirect_fire = true;
@@ -65,7 +66,7 @@ fn smartShells(ctx: *Ctx, _: abilities.Use) Exec.Error!void {
 fn markForDeath(
     _: *const Reader,
     holder: abilities.Holder,
-    question: *characteristics.Question,
+    question: *questions.Question,
 ) void {
     if (question.* != .weapon) return;
     const asked = &question.weapon;
@@ -77,7 +78,7 @@ fn markForDeath(
 }
 
 /// The Effect's carrier spots for the attacker.
-fn spotting(_: *const Reader, holder: abilities.Holder, question: *characteristics.Question) void {
+fn spotting(_: *const Reader, holder: abilities.Holder, question: *questions.Question) void {
     if (question.* != .range_origin) return;
     question.range_origin.allowSpotter(holder.effect.unit, 800);
 }
@@ -111,7 +112,7 @@ const Fixture = struct {
             .map = .{ .width = 4400, .height = 3000, .terrain = &.{} },
             .units = &units,
         }, .current, 42);
-        fixture.exec = .{ .arena = arena, .state = &fixture.state };
+        fixture.exec = Exec.init(arena, &fixture.state);
         try fixture.deploy(units[0], 500, 1000);
         try fixture.deploy(units[1], 500 + gap, 1000);
         try fixture.exec.emit(.{ .phase_started = .{ .round = 1, .phase = .assault } });
@@ -143,16 +144,23 @@ const Fixture = struct {
     }
 
     fn reader(fixture: *Fixture) Reader {
-        return .{ .view = fixture.exec.view(), .arena = fixture.arena.allocator() };
+        return fixture.exec.reader();
     }
 
     fn fire(fixture: *Fixture, weapon: u8, uses: ?data.AbilityId) !?Rejection {
         const sent: Attack = .{ .unit = marine, .target = enemy, .weapon = weapon, .uses = uses };
-        return ranged_attack.batchWith(standIns, &fixture.exec, sent);
+        fixture.exec.state.lookup = &standIns;
+        return ranged_attack.batch(&fixture.exec, sent);
     }
 
     fn attack(fixture: *Fixture) sequence.AttackResolution {
-        return fixture.state.resolving[fixture.state.resolving.len - 1].kind.attack;
+        // The stand-in Smart Shells is offered as a Reaction above the attack it hears.
+        var index = fixture.state.resolving.len;
+        while (index > 0) : (index -= 1) {
+            const kind = fixture.state.resolving[index - 1].kind;
+            if (kind == .attack) return kind.attack;
+        }
+        unreachable;
     }
 
     fn effectOn(
@@ -180,9 +188,9 @@ test "R-129 a target past the Range needs the command to name Smart Shells" {
     // The Twin Cannon reaches 12 inches.
     try fixture.init(2000);
     defer fixture.deinit();
-    const arena = fixture.arena.allocator();
-    const view = fixture.exec.view();
-    const found = try targeting.validTargetsWith(standIns, arena, view, marine, c14);
+    fixture.exec.state.lookup = &standIns;
+    const reader = fixture.exec.reader();
+    const found = try targeting.validTargets(&reader, marine, c14);
     try expectEqual(1, found.len);
     try expectEqual(.smart_shells, found[0].uses.?);
     try expectEqual(.target_out_of_range, (try fixture.fire(c14, null)).?);
@@ -206,7 +214,8 @@ test "naming a Reaction does not tell a Unit in Reserves from a missing one" {
             .weapon = c14,
             .uses = .smart_shells,
         };
-        const why = try ranged_attack.batchWith(standIns, &fixture.exec, sent);
+        fixture.exec.state.lookup = &standIns;
+        const why = try ranged_attack.batch(&fixture.exec, sent);
         try expectEqual(.target_illegal, why.?);
     }
 }
@@ -232,9 +241,9 @@ test "validTargets prefers a spotter to spending a Reaction" {
     defer fixture.deinit();
     try fixture.deploy(Fixture.reserve(friend, 0, .marine), 2500, 1300);
     try fixture.effectOn(friend, .coordinated_strike, .{ .ability_defined = .{ 0, 0 } });
-    const arena = fixture.arena.allocator();
-    const view = fixture.exec.view();
-    const found = try targeting.validTargetsWith(standIns, arena, view, marine, c14);
+    fixture.exec.state.lookup = &standIns;
+    const reader = fixture.exec.reader();
+    const found = try targeting.validTargets(&reader, marine, c14);
     try expectEqual(friend, found[0].spotter.?.unit);
     try expectEqual(null, found[0].uses);
 }
@@ -265,8 +274,8 @@ test "R-099 the second Batch is plain" {
     } });
     try expectEqual(null, try fixture.fire(c14, null));
     try expectEqual(1, fixture.attack().keywords_added.len);
-    _ = fixture.exec.popResolution();
-    _ = fixture.exec.popResolution();
+    _ = stack.next(&fixture.exec).?;
+    _ = stack.next(&fixture.exec).?;
     // The same weapon again, as if it had not fired.
     try fixture.exec.emit(.{ .activation_marked = .{ .unit = marine, .phase = .assault } });
     try expectEqual(null, try fixture.fire(c14, null));

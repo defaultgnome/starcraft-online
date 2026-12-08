@@ -16,6 +16,7 @@ const movement = @import("movement.zig");
 const notify = @import("../abilities/notify.zig");
 const reactions = @import("../reactions.zig");
 const scene = @import("../query/scene.zig");
+const stack = @import("../decision_stack.zig");
 const target_queries = @import("../query/targets.zig");
 const Command = @import("../command.zig").Command;
 const Event = @import("../event.zig").Event;
@@ -29,7 +30,7 @@ const Point = geometry.Point;
 
 const command_targets_max = impact.targets_max;
 const charge_dice_count_max = target_queries.charge_dice_count_max;
-const chargeRollWith = target_queries.chargeRollWith;
+const chargeRollOf = target_queries.chargeRollOf;
 
 const log = std.log.scoped(.charge);
 
@@ -94,7 +95,7 @@ pub fn declareFrom(exec: *Exec, declared: Declared) Exec.Error!?Rejection {
     const unit = exec.view().findUnit(declared.unit) orelse return .unit_not_found;
     if (!unit.onBattlefield()) return .unit_in_reserves;
     if (declared.leader >= unit.models.len) return .end_illegal;
-    const reader = readerOf(exec);
+    const reader = exec.reader();
     if (scene.isFlying(reader.profile(unit.id))) return .not_eligible_now;
     // Part 11: BURROWED comes off first, by an ability, or there is no Charge.
     if (unit.statuses.burrowed) return .not_eligible_now;
@@ -113,7 +114,7 @@ pub fn declareFrom(exec: *Exec, declared: Declared) Exec.Error!?Rejection {
         .impact = declared.impact,
     };
     // R-089: a Charge that even a 6 could not complete is refused before anything is rolled.
-    const bonus = chargeRollWith(abilities.ability, &reader, unit.id).bonus;
+    const bonus = chargeRollOf(&reader, unit.id).bonus;
     const staged = try followers.stage(exec, resolution.unit, resolution.leader, null);
     const best = target_queries.charge_roll_max_inches +| bonus;
     const furthest = target_queries.chargeDistance(speed, best);
@@ -127,29 +128,23 @@ pub fn declareFrom(exec: *Exec, declared: Declared) Exec.Error!?Rejection {
         .targets = resolution.targets,
     };
     try exec.emit(.{ .charge_declared = charge });
-    try exec.pushResolution(.{ .charge = resolution });
+    try stack.wait(exec, .{ .charge = resolution });
     try notify.fire(exec, .{ .charge_declared = charge });
     return null;
 }
 
-pub fn @"resume"(exec: *Exec, resolution: *ChargeResolution) Exec.Error!void {
-    return resumeWith(abilities.ability, exec, resolution);
-}
-
-/// `resume` with the abilities' code from `lookup`, so tests can supply their own.
-pub fn resumeWith(
-    comptime lookup: abilities.Lookup,
+pub fn @"resume"(
     exec: *Exec,
     resolution: *ChargeResolution,
 ) Exec.Error!void {
     switch (resolution.stage) {
-        .declared => try roll(lookup, exec, resolution),
+        .declared => try roll(exec, resolution),
         .rolled => try measure(exec, resolution),
-        // `move` and `moveDefault` take it off the stack.
+        // Taken off the stack by its handlers (`move`, `moveDefault`) through `answer`.
         .moving => unreachable,
-        .arrived => try strike(lookup, exec, resolution),
+        .arrived => try strike(exec, resolution),
         .succeeded => {
-            if (!readerOf(exec).onBattlefield(resolution.unit)) return;
+            if (!exec.reader().onBattlefield(resolution.unit)) return;
             const standing = try standingOf(exec, resolution);
             try notify.fire(exec, .{ .charge_succeeded = .{
                 .unit = standing.unit,
@@ -177,11 +172,9 @@ pub fn addDice(exec: *Exec, player: ids.PlayerId, count: u8) Exec.Error!?Rejecti
         charge_dice_count_max,
     });
     const more = try exec.rollD6(@min(count, room), player, .charge, null);
-    // `step` works on a copy of the State, so the slice is copied before it is written.
-    const resolving = try exec.arena.dupe(Resolution, exec.state.resolving);
+    const resolving = try stack.writable(exec);
     const waiting = &resolving[index].kind.charge;
     waiting.rolled = try std.mem.concat(exec.arena, Event.DieFace, &.{ held, more });
-    exec.state.resolving = resolving;
     return null;
 }
 
@@ -234,15 +227,14 @@ pub fn moveDefault(exec: *Exec, player: ids.PlayerId) Exec.Error!?Rejection {
 
 /// Rolls the Charge Roll and offers `charge_rolled`.
 fn roll(
-    comptime lookup: abilities.Lookup,
     exec: *Exec,
     resolution: *const ChargeResolution,
 ) Exec.Error!void {
-    const reader = readerOf(exec);
+    const reader = exec.reader();
     // A Reaction may have destroyed the charger or a target.
     if (!reader.onBattlefield(resolution.unit)) return;
     var waiting = try standingOf(exec, resolution);
-    const asked = chargeRollWith(lookup, &reader, waiting.unit);
+    const asked = chargeRollOf(&reader, waiting.unit);
     if (asked.dice > charge_dice_count_max) {
         log.warn("{d} Charge dice asked for, only {d} rolled", .{
             asked.dice,
@@ -256,19 +248,19 @@ fn roll(
     waiting.stage = .rolled;
     waiting.rolled = rolled;
     waiting.bonus = asked.bonus;
-    try exec.pushResolution(.{ .charge = waiting });
+    try stack.wait(exec, .{ .charge = waiting });
     const rolled_trigger: Trigger = .{ .charge_rolled = .{
         .unit = waiting.unit,
         .targets = waiting.targets,
         .results = rolled,
     } };
-    try reactions.offerWith(lookup, exec, rolled_trigger);
+    try reactions.offer(exec, rolled_trigger);
     try notify.notify(exec, rolled_trigger);
 }
 
 /// After the `charge_rolled` windows: the distance, with the Speed as it is now (R-049).
 fn measure(exec: *Exec, resolution: *const ChargeResolution) Exec.Error!void {
-    const reader = readerOf(exec);
+    const reader = exec.reader();
     if (!reader.onBattlefield(resolution.unit)) return;
     var waiting = try standingOf(exec, resolution);
     if (waiting.targets.len == 0) return fail(exec, waiting.unit);
@@ -279,26 +271,24 @@ fn measure(exec: *Exec, resolution: *const ChargeResolution) Exec.Error!void {
         return fail(exec, waiting.unit);
     }
     waiting.stage = .moving;
-    try exec.pushResolution(.{ .charge = waiting });
-    try exec.pushDecision(.{ .charge_move = .{
+    try stack.ask(exec, .{ .charge_move = .{
         .player = reader.owner(waiting.unit),
         .unit = waiting.unit,
         .distance = distance,
-    } });
+    } }, .{ .answer = .{ .charge = waiting } });
 }
 
 /// IMPACT, the first target's on top, with `charge_succeeded` waiting beneath.
 fn strike(
-    comptime lookup: abilities.Lookup,
     exec: *Exec,
     resolution: *const ChargeResolution,
 ) Exec.Error!void {
-    if (!readerOf(exec).onBattlefield(resolution.unit)) return;
+    if (!exec.reader().onBattlefield(resolution.unit)) return;
     var succeeded = resolution.*;
     succeeded.stage = .succeeded;
-    try exec.pushResolution(.{ .charge = succeeded });
+    try stack.wait(exec, .{ .charge = succeeded });
     if (!resolution.impact) return;
-    try impact.start(lookup, exec, .{
+    try impact.start(exec, .{
         .unit = resolution.unit,
         .targets = resolution.declared,
     }, resolution.allocation);
@@ -307,7 +297,7 @@ fn strike(
 /// The Charge with the declared targets still on the battlefield; the Leading Model the first
 /// Model if its own is gone.
 fn standingOf(exec: *Exec, resolution: *const ChargeResolution) Exec.Error!ChargeResolution {
-    const reader = readerOf(exec);
+    const reader = exec.reader();
     var targets: std.ArrayList(ids.UnitId) = .empty;
     for (resolution.declared) |target| {
         if (reader.onBattlefield(target)) try targets.append(exec.arena, target);
@@ -329,9 +319,8 @@ fn nominatedPlaces(exec: *Exec, declared: Declared) Exec.Error![]const Point {
 
 /// Takes the Charge off both stacks. A refused command discards this with the rest.
 fn close(exec: *Exec) Exec.Error!ChargeResolution {
-    const charge = exec.popResolution().kind.charge;
+    const charge = try stack.answer(exec, .charge);
     assert(charge.stage == .moving);
-    try exec.popDecision();
     return charge;
 }
 
@@ -353,7 +342,7 @@ fn arrive(
     var arrived = charge;
     arrived.stage = .arrived;
     arrived.allocation = try exec.arena.dupe(u16, arrival.allocation);
-    try exec.pushResolution(.{ .charge = arrived });
+    try stack.wait(exec, .{ .charge = arrived });
     const outcome = try followers.placeAll(exec, staged, .{
         .path = arrival.path,
         .rule = .{ .charge = charge.targets },
@@ -380,7 +369,7 @@ fn allocationRefusal(
         return null;
     }
     const charged: impact.Charged = .{ .unit = charge.unit, .targets = charge.declared };
-    return impact.allocationRefusal(abilities.ability, exec, charged, allocation);
+    return impact.allocationRefusal(exec, charged, allocation);
 }
 
 fn fail(exec: *Exec, unit: ids.UnitId) Exec.Error!void {
@@ -470,10 +459,6 @@ fn preferredEnd(exec: *const Exec, charge: *const ChargeResolution, start: Point
         if (squared < geometry.int_math.distanceSquared(start, prefer)) prefer = model.position;
     }
     return prefer;
-}
-
-fn readerOf(exec: *Exec) Reader {
-    return .{ .view = exec.view(), .arena = exec.arena };
 }
 
 test {

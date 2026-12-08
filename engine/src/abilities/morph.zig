@@ -40,26 +40,26 @@ pub const Morph = struct {
 /// still counted (R-160). Removing them reduces Supply, which the opponent scores (FAQ), but
 /// destroys nothing, so no Reaction hears of it (R-160). A refused MORPH emits nothing
 /// (`Ctx.rejected`).
-pub fn morph(ctx: *Ctx, morphed: Morph) Exec.Error!?Rejection {
+pub fn morph(ctx: *Ctx, morphed: Morph) Ctx.Error!void {
     const view = ctx.exec.view();
-    const found = view.findUnit(morphed.unit) orelse return refuse(ctx, .unit_not_found);
-    if (found.owner != ctx.player) return refuse(ctx, .unit_not_yours);
-    if (!found.onBattlefield()) return refuse(ctx, .unit_in_reserves);
-    if (!removable(found, morphed.removed)) return refuse(ctx, .target_illegal);
+    const found = view.findUnit(morphed.unit) orelse return ctx.refuse(.unit_not_found);
+    if (found.owner != ctx.player) return ctx.refuse(.unit_not_yours);
+    if (!found.onBattlefield()) return ctx.refuse(.unit_in_reserves);
+    if (!removable(found, morphed.removed)) return ctx.refuse(.target_illegal);
     var unit = summon.newUnit(view, found.owner, morphed.profile, 1, null);
     // Not a Summoned Unit: it scores as any other (FAQ).
     unit.summoned_by = null;
     unit.morphed = true;
-    if (summon.contactProblem(ctx.exec, unit, found, morphed.at)) |why| return refuse(ctx, why);
+    if (summon.contactProblem(ctx.exec, unit, found, morphed.at)) |why| return ctx.refuse(why);
     // MORPH says "any Enemy Unit". The Engagement end rule below passes over one whose Flying
     // state differs, so the distance is measured here too.
     const card = content.unitProfile(view.rules_version, morphed.profile);
     const circle: geometry.Circle = .{ .centre = morphed.at.to, .radius = summon.radiusOf(card) };
     if (summon.enemyNear(view, found.owner, circle, enemy_distance)) {
-        return refuse(ctx, .end_illegal);
+        return ctx.refuse(.end_illegal);
     }
     // R-160
-    if (try summon.bringIn(ctx, unit, morphed.at, .out_of_engagement)) |why| return why;
+    try summon.bringIn(ctx, unit, morphed.at, .out_of_engagement);
     try expiry.addEffect(ctx.exec, unit.id, .{
         .source = ctx.ability,
         .from_unit = unit.id,
@@ -67,7 +67,7 @@ pub fn morph(ctx: *Ctx, morphed: Morph) Exec.Error!?Rejection {
     });
     // R-160: `instant`, as no Reaction hears of Models leaving that nothing destroyed.
     try casualties.destroy(ctx.exec, morphed.unit, morphed.removed, true);
-    return null;
+    return;
 }
 
 /// Whether a MORPH this Round bars the Unit from activating.
@@ -91,9 +91,4 @@ fn removable(unit: *const Unit, removed: []const ids.ModelIndex) bool {
         named |= bit;
     }
     return true;
-}
-
-fn refuse(ctx: *Ctx, why: Rejection) ?Rejection {
-    ctx.rejected = why;
-    return why;
 }

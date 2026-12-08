@@ -7,7 +7,9 @@ const assert = std.debug.assert;
 const Allocator = std.mem.Allocator;
 const data = @import("data");
 const abilities = @import("../abilities.zig");
+const ask = @import("../rules/ask.zig");
 const characteristics = @import("../rules/characteristics.zig");
+const questions = @import("../rules/question.zig");
 const effect = @import("../effect.zig");
 const ids = @import("../ids.zig");
 const loadout = @import("../rules/loadout.zig");
@@ -28,34 +30,32 @@ pub const Grant = struct {
 /// The attacker's own free Reactions it could use on this Batch that would give its weapon
 /// something. An INSTANT weapon takes none.
 pub fn available(
-    comptime lookup: abilities.Lookup,
     reader: *const Reader,
     attacker: ids.UnitId,
     weapon: u8,
     target: ids.UnitId,
 ) Allocator.Error![]const Grant {
     const unit = reader.unit(attacker);
-    const model_count: u8 = @intCast(@min(unit.models.len, std.math.maxInt(u8)));
-    const carried = loadout.loadout(reader.profile(attacker), unit.upgrades, model_count);
+    const carried = reader.loadout(attacker);
     if (weapon >= carried.count or reader.view.findUnit(target) == null) return &.{};
     const slot = &carried.weapons[weapon];
     const name = slot.weapon.name;
     const trigger = triggerOf(attacker, name, target);
     const player = unit.owner;
     const view = reader.view;
-    const options = try listing.reactionsWith(lookup, reader.arena, view, player, trigger);
+    const options = try listing.reactionsOf(reader, player, trigger);
     var found: std.ArrayList(Grant) = .empty;
     for (options) |option| {
         if (option.owner != .unit or option.owner.unit != attacker) continue;
         const printed = owners.printed(view, player, option.owner, option.ability).?;
         // Nobody is there to choose a payment.
         if (printed.cost) |cost| if (cost.amount != 0) continue;
-        const written = lookup(option.ability);
+        const written = reader.lookup(option.ability);
         const answer = written.answer orelse continue;
         if (written.check) |check| {
             if (check(reader, useOf(player, attacker, option.ability, trigger)) != null) continue;
         }
-        var question: characteristics.Question = .{ .targeting_grant = .{
+        var question: questions.Question = .{ .targeting_grant = .{
             .attacker = attacker,
             .target = target,
             .weapon_name = name,
@@ -63,20 +63,19 @@ pub fn available(
         const holder: abilities.Holder = .{
             .owner = .{ .player = player, .owner = option.owner },
         };
-        answer(reader, holder, &question);
+        ask.answerAt(answer, reader, holder, &question);
         const keywords = try keywordsOf(reader.arena, question.targeting_grant);
         if (keywords.len == 0) continue;
         try found.append(reader.arena, .{ .ability = option.ability, .keywords = keywords });
     }
     if (found.items.len == 0) return &.{};
-    const stats = try characteristics.weaponWith(lookup, reader, attacker, slot, target);
+    const stats = try characteristics.weapon(reader, attacker, slot, target);
     for (stats.keywords) |keyword| if (keyword == .instant) return &.{};
     return found.items;
 }
 
 /// Uses the Reaction on the attack just started, as picking it in the window would.
 pub fn use(
-    comptime lookup: abilities.Lookup,
     exec: *Exec,
     ability: data.AbilityId,
     attack: Command.Attack,
@@ -85,9 +84,9 @@ pub fn use(
     const unit = exec.view().findUnit(attack.unit).?;
     const trigger = triggerOf(attack.unit, weapon, attack.target);
     const held = useOf(unit.owner, attack.unit, ability, trigger);
-    const written = lookup(ability);
+    const written = exec.state.lookup(ability);
     assert(written.kind == .reaction);
-    return use_file.payAndResolve(lookup, exec, held, attack.unit, &.{}, &.{});
+    return use_file.payAndResolve(exec, held, attack.unit, &.{}, &.{});
 }
 
 fn triggerOf(attacker: ids.UnitId, weapon: []const u8, target: ids.UnitId) Trigger {
@@ -112,7 +111,7 @@ fn useOf(
 
 fn keywordsOf(
     arena: Allocator,
-    grant: characteristics.TargetingGrant,
+    grant: questions.TargetingGrant,
 ) Allocator.Error![]const effect.WeaponKeyword {
     var keywords: std.ArrayList(effect.WeaponKeyword) = .empty;
     if (grant.indirect_fire) try keywords.append(arena, .indirect_fire);

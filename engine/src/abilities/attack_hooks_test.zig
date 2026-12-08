@@ -2,6 +2,8 @@
 //! would be open. Here because the HITS queue is not part of the engine's public interface.
 
 const std = @import("std");
+const run = @import("use.zig").run;
+const stack = @import("../decision_stack.zig");
 const data = @import("data");
 const ids = @import("../ids.zig");
 const sequence = @import("../attack/sequence.zig");
@@ -10,7 +12,7 @@ const hits_file = @import("hits.zig");
 const reactions = @import("../reactions.zig");
 const abilities = @import("../abilities.zig");
 const attack_hooks = @import("attack_hooks.zig");
-const characteristics = @import("../rules/characteristics.zig");
+const questions = @import("../rules/question.zig");
 const evade = @import("../attack/evade.zig");
 const Ctx = @import("ctx.zig").Ctx;
 const Reader = @import("reader.zig").Reader;
@@ -53,7 +55,7 @@ const Game = struct {
             .units = try arena.dupe(Unit, &units),
             .decisions = &.{},
         } };
-        game.exec = .{ .arena = arena, .state = &game.state };
+        game.exec = Exec.init(arena, &game.state);
     }
 
     fn deinit(game: *Game) void {
@@ -89,10 +91,10 @@ const Game = struct {
     fn ctx(game: *Game, player: ids.PlayerId) Ctx {
         return .{
             .exec = &game.exec,
-            .reader = .{ .view = &game.state.public, .arena = game.arena.allocator() },
+            .reader = game.exec.reader(),
             .player = player,
             .ability = .stimpack,
-            .resolving_floor = game.state.resolving.len,
+            .resolving_floor = @intCast(game.state.resolving.len),
         };
     }
 
@@ -141,7 +143,7 @@ const Game = struct {
     }
 
     fn reader(game: *Game) Reader {
-        return .{ .view = &game.state.public, .arena = game.arena.allocator() };
+        return game.exec.reader();
     }
 
     /// The Target Number of the last Evade Roll.
@@ -182,7 +184,7 @@ const Game = struct {
             const refused = try casualties.handleRemove(&game.exec, asked.player, asked.default);
             return expectEqual(null, refused);
         }
-        var resolution = game.exec.popResolution();
+        var resolution = stack.next(&game.exec).?;
         switch (resolution.kind) {
             .attack => |*attack| try sequence.@"resume"(&game.exec, attack),
             .hits => |*queued| try hits_file.@"resume"(&game.exec, queued),
@@ -296,13 +298,13 @@ test "an attack is redirected only to a Unit its weapon could be aimed at, befor
     defer game.deinit();
     var ctx = game.ctx(1);
     try game.shoot(roaches);
-    try expectEqual(.target_illegal, (try ctx.redirectAttack(marauder)).?);
+    try expectEqual(.target_illegal, (try run(&ctx, ctx.redirectAttack(marauder))).?);
     try expectEqual(roaches, game.waiting().spec.target);
-    try expectEqual(null, try ctx.redirectAttack(zerglings));
+    try expectEqual(null, try run(&ctx, ctx.redirectAttack(zerglings)));
     // Two hits, and a Surge of 3 against Light sends both past the Armour Roll.
     game.state.forced_dice = &.{ 6, 6, 6 };
     try game.runTo(.armour);
-    try expectEqual(.not_eligible_now, (try ctx.redirectAttack(roaches)).?);
+    try expectEqual(.not_eligible_now, (try run(&ctx, ctx.redirectAttack(roaches))).?);
     try game.run();
     try expect(game.get(zerglings).destroyed);
     try expectEqual(0, game.get(roaches).damage);
@@ -317,7 +319,7 @@ fn againstZerglings(id: data.AbilityId) abilities.Ability {
 fn answerAgainstZerglings(
     _: *const Reader,
     _: abilities.Holder,
-    question: *characteristics.Question,
+    question: *questions.Question,
 ) void {
     if (question.* != .weapon or question.weapon.target != zerglings) return;
     question.weapon.addKeywordOnce(.{ .precision = 2 }, .{ .source = .stimpack, .lasts = null });
@@ -332,12 +334,14 @@ test "a redirected attack takes its first weapon's keywords against the new targ
     spec.effects_before = game.get(marines).effects;
     try sequence.start(&game.exec, spec);
 
-    try expectEqual(null, try sequence.redirectWith(againstZerglings, &game.exec, zerglings));
+    game.exec.state.lookup = &againstZerglings;
+    try expectEqual(null, try sequence.redirect(&game.exec, zerglings));
     try expectEqual(1, game.waiting().keywords_added.len);
     try expectEqual(1, game.waiting().spec.keywords.len);
     try expectEqual(0, game.get(marines).effects.len);
 
-    try expectEqual(null, try sequence.redirectWith(againstZerglings, &game.exec, roaches));
+    game.exec.state.lookup = &againstZerglings;
+    try expectEqual(null, try sequence.redirect(&game.exec, roaches));
     try expectEqual(0, game.waiting().keywords_added.len);
 }
 
@@ -347,7 +351,7 @@ test "with no attack waiting, nothing is changed or redirected" {
     defer game.deinit();
     var ctx = game.ctx(1);
     try ctx.attackModifiers(.{ .tough = 2 });
-    try expectEqual(.not_eligible_now, (try ctx.redirectAttack(roaches)).?);
+    try expectEqual(.not_eligible_now, (try run(&ctx, ctx.redirectAttack(roaches))).?);
     try expectEqual(0, game.state.resolving.len);
 }
 
@@ -463,7 +467,7 @@ fn testAbility(id: data.AbilityId) abilities.Ability {
 fn testAnswer(
     _: *const Reader,
     holder: abilities.Holder,
-    question: *characteristics.Question,
+    question: *questions.Question,
 ) void {
     const source = switch (holder) {
         .effect => |held| held.effect.source,
@@ -495,24 +499,32 @@ test "R-107 an enemy's NON-LETHAL DAMAGE is evaded die by die when Evade is gran
     defer game.deinit();
     var ctx = game.ctx(0);
     // Not granted: no roll.
-    try attack_hooks.nonLethalDamageFromWith(testAbility, &ctx, marines, roaches, 1);
+    ctx.exec.state.lookup = &testAbility;
+    ctx.reader.lookup = &testAbility;
+    try attack_hooks.nonLethalDamageFrom(&ctx, marines, roaches, 1);
     try expectEqual(1, game.get(roaches).damage);
     try carry(&game, roaches, .combat_shield);
     // FAQ Combat Shield: Evade 5+, one die per point.
     game.state.forced_dice = &.{ 6, 1 };
-    try attack_hooks.nonLethalDamageFromWith(testAbility, &ctx, marines, roaches, 2);
+    ctx.exec.state.lookup = &testAbility;
+    ctx.reader.lookup = &testAbility;
+    try attack_hooks.nonLethalDamageFrom(&ctx, marines, roaches, 2);
     try expectEqual(2, game.get(roaches).damage);
     try expectEqual(5, game.evadeTargetNumber().?);
     // From a friend, or from no Unit: no roll.
-    try attack_hooks.nonLethalDamageFromWith(testAbility, &ctx, zerglings, roaches, 1);
-    try attack_hooks.nonLethalDamageFromWith(testAbility, &ctx, null, roaches, 1);
+    ctx.exec.state.lookup = &testAbility;
+    ctx.reader.lookup = &testAbility;
+    try attack_hooks.nonLethalDamageFrom(&ctx, zerglings, roaches, 1);
+    ctx.exec.state.lookup = &testAbility;
+    ctx.reader.lookup = &testAbility;
+    try attack_hooks.nonLethalDamageFrom(&ctx, null, roaches, 1);
     try expectEqual(4, game.get(roaches).damage);
     try expectEqual(2, game.rolled(.evade));
     try expectEqual(0, game.state.forced_dice.len);
 }
 
 fn evadeAgainst(reader: *const Reader, attacker: ids.UnitId, fixed: ?u8) ?u8 {
-    return evade.targetNumberWith(testAbility, reader, .{
+    return evade.targetNumber(reader, .{
         .defender = roaches,
         .attacker = attacker,
         .fixed = fixed,
@@ -524,6 +536,7 @@ test "the Evade Roll asks about its attacker, and a fixed Target Number takes no
     try game.init();
     defer game.deinit();
     try carry(&game, roaches, .mutating_carapace);
+    game.exec.state.lookup = &testAbility;
     const reader = game.reader();
     try expectEqual(3, evadeAgainst(&reader, marines, null).?);
     try expectEqual(5, evadeAgainst(&reader, marauder, null).?);
@@ -553,7 +566,7 @@ test "a redirected attack removes casualties seen by the Models aimed anew" {
     var spec = try game.shot(marines, "C-14 Rifle", roaches);
     spec.casualty_rule = .{ .visible_to = &.{.{ .unit = marauder, .model = 0 }} };
     try sequence.start(&game.exec, spec);
-    try expectEqual(null, try ctx.redirectAttack(zerglings));
+    try expectEqual(null, try run(&ctx, ctx.redirectAttack(zerglings)));
     const rule = game.waiting().spec.casualty_rule.visible_to;
     try std.testing.expectEqualSlices(Event.ModelRef, &.{.{ .unit = marines, .model = 0 }}, rule);
 }

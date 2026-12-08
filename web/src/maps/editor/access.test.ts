@@ -7,6 +7,7 @@ import {
   reprojectAccessPoints,
 } from "./access";
 import { pointOnSegment, rotateDegrees, rotateQuarter } from "./geometry";
+import { at } from "./assert";
 import { rect } from "./test-helpers";
 
 const platform = rect(600, 600, 1800, 1500);
@@ -73,17 +74,17 @@ describe("reprojectAccessPoints", () => {
     const after = rotateQuarter(platform, { x: 1200, y: 1050 }, 1);
     const moved = reprojectAccessPoints(platform, after, access);
     expect(moved).toHaveLength(1);
-    expect(accessPointEdge(after, moved[0] ?? access[0]!)).toBe(3);
+    expect(accessPointEdge(after, moved[0] ?? at(access, 0))).toBe(3);
   });
 
   it("keeps access points on their edge after a free rotation", () => {
     const after = rotateDegrees(platform, { x: 1200, y: 1050 }, 33);
     const moved = reprojectAccessPoints(platform, after, access);
-    const edge = accessPointEdge(after, moved[0]!);
+    const edge = accessPointEdge(after, at(moved, 0));
     expect(edge).toBe(3);
-    const side = { a: after[3]!, b: after[0]! };
-    expect(pointOnSegment(moved[0]!.a, side)).toBe(true);
-    expect(pointOnSegment(moved[0]!.b, side)).toBe(true);
+    const side = { a: at(after, 3), b: at(after, 0) };
+    expect(pointOnSegment(at(moved, 0).a, side)).toBe(true);
+    expect(pointOnSegment(at(moved, 0).b, side)).toBe(true);
   });
 
   it("keeps an off-edge access point as it is", () => {

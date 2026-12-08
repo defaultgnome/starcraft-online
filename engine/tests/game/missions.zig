@@ -3,7 +3,7 @@
 const std = @import("std");
 const engine = @import("engine");
 const data = @import("data");
-const GameScenario = @import("../game_scenario.zig").GameScenario;
+const GameScenario = engine.GameScenario;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const Point = engine.geometry.Point;
@@ -18,7 +18,7 @@ fn begin(mission: data.MissionCardId, round: u8, phase: engine.Phase) !GameScena
     try s.apply(.{ .mission_set = mission });
     try s.apply(.{ .colour_set = .{ .player = 0, .colour = .red } });
     try s.apply(.{ .colour_set = .{ .player = 1, .colour = .blue } });
-    for (0..s.state.public.markers.len) |index| {
+    for (0..s.view().markers.len) |index| {
         try marker(&s, @intCast(index), .{ .on_battlefield = false });
     }
     try s.phase(round, phase);
@@ -53,7 +53,7 @@ fn bystanders(s: *GameScenario) !void {
 }
 
 fn points(s: *GameScenario) [2]u16 {
-    const players = s.state.public.players;
+    const players = s.view().players;
     return .{ players[0].victory_points, players[1].victory_points };
 }
 
@@ -85,11 +85,11 @@ test "Sabotage moves a Controlled Marker's level by 1, between 1 and 3" {
     try expectEqual(.target_illegal, try rejected(try act(&s, first, 0, .sabotage_down)));
     try expectEqual(.not_eligible_now, try rejected(try act(&s, first, 0, .gather)));
     try expect(try act(&s, first, 0, .sabotage_up) == .accepted);
-    try expectEqual(2, s.state.public.markers[0].sabotage_level);
-    try expectEqual(.assault, s.state.public.findUnit(first).?.activated_in.?);
+    try expectEqual(2, s.view().markers[0].sabotage_level);
+    try expectEqual(.assault, s.unitOf(first).activated_in.?);
     try expect(try s.command(1, .pass) == .accepted);
     try expect(try act(&s, second, 0, .sabotage_down) == .accepted);
-    try expectEqual(1, s.state.public.markers[0].sabotage_level);
+    try expectEqual(1, s.view().markers[0].sabotage_level);
 }
 
 test "R-077 a Mission Action needs an Unengaged Unit within 3 inches of its player's Marker" {
@@ -131,7 +131,7 @@ test "R-071 a Gather that makes the lead 10 wins at once" {
     try s.apply(.{ .victory_points_scored = .{ .player = 0, .amount = 9, .supply = false } });
     try s.decide(.{ .activation = .{ .player = 0 } });
     try expect(try act(&s, unit, 1, .gather) == .accepted);
-    try expectEqual(.instant_win, s.state.public.result.?.reason);
+    try expectEqual(.instant_win, s.view().result.?.reason);
 }
 
 test "legalActions lists a Mission's Action only where it can be performed" {
@@ -141,7 +141,7 @@ test "legalActions lists a Mission's Action only where it can be performed" {
     const near = try deployed(&s, 0, .marine, 1, .{ .x = 2500, .y = 1500 });
     const far = try deployed(&s, 0, .marine, 1, .{ .x = 200, .y = 2500 });
     try s.decide(.{ .activation = .{ .player = 0 } });
-    const view = &s.state.public;
+    const view = s.view();
     const offered = engine.query.legalActions(view, near);
     try expect(std.mem.findScalar(engine.ActionKind, offered, .gather) != null);
     const without = engine.query.legalActions(view, far);
@@ -150,7 +150,7 @@ test "legalActions lists a Mission's Action only where it can be performed" {
 
 fn activated(s: *GameScenario) [5]bool {
     var found: [5]bool = undefined;
-    for (&found, s.state.public.markers) |*one, held| one.* = held.activated;
+    for (&found, s.view().markers) |*one, held| one.* = held.activated;
     return found;
 }
 
@@ -174,8 +174,8 @@ test "R-075 FAQ Supply Drop activates a Marker before the Roll-Off for initiativ
     try s.forceDice(&.{ 5, 6, 3, 1, 1, 6, 6 });
     try score(&s);
     try expectEqual([5]bool{ false, false, true, false, false }, activated(&s));
-    try expectEqual(2, s.state.public.markers[2].activated_round);
-    try expectEqual(1, s.state.public.first_player);
+    try expectEqual(2, s.view().markers[2].activated_round);
+    try expectEqual(1, s.view().first_player);
 }
 
 test "Supply Drop activates Marker 5 at the start of Round 5 without a roll" {
@@ -184,8 +184,8 @@ test "Supply Drop activates Marker 5 at the start of Round 5 without a roll" {
     try s.forceDice(&.{ 1, 1, 6, 6 });
     try score(&s);
     try expectEqual([5]bool{ false, false, false, false, true }, activated(&s));
-    try expectEqual(5, s.state.public.markers[4].activated_round);
-    try expectEqual(0, s.state.forced_dice.len);
+    try expectEqual(5, s.view().markers[4].activated_round);
+    try expectEqual(0, s.forcedDiceLeft());
 }
 
 test "Supply Drop scores a Controlled Marker the Round it was activated, then removes it" {
@@ -195,8 +195,8 @@ test "Supply Drop scores a Controlled Marker the Round it was activated, then re
     try marker(&s, 1, .{ .position = centre, .controller = 1, .activated = false });
     try score(&s);
     try expectEqual([2]u16{ 2, 0 }, points(&s));
-    try expect(!s.state.public.markers[0].on_battlefield);
-    try expect(s.state.public.markers[1].on_battlefield);
+    try expect(!s.view().markers[0].on_battlefield);
+    try expect(s.view().markers[1].on_battlefield);
 }
 
 test "R-072 Divide and Conquer gives 1 VP a quarter, counting only Units wholly in it" {
@@ -244,7 +244,7 @@ fn hunt(round: u8, phase: engine.Phase) !GameScenario {
     try s.apply(.{ .colour_set = .{ .player = 0, .colour = .red } });
     try s.apply(.{ .colour_set = .{ .player = 1, .colour = .blue } });
     try s.apply(.{ .deployment_set = .typhoon });
-    for (0..s.state.public.markers.len) |index| {
+    for (0..s.view().markers.len) |index| {
         try marker(&s, @intCast(index), .{ .on_battlefield = false });
     }
     try s.phase(round, phase);
@@ -252,7 +252,7 @@ fn hunt(round: u8, phase: engine.Phase) !GameScenario {
 }
 
 fn carried(s: *GameScenario, unit: engine.UnitId) ?u8 {
-    return s.state.public.findUnit(unit).?.carrying_marker;
+    return s.unitOf(unit).carrying_marker;
 }
 
 /// Both sides alive, in corners away from the Markers.
@@ -276,7 +276,7 @@ test "R-073 each eligible Unit is asked to claim, the First Player's first" {
     const theirs = try deployed(&s, 1, .marine, 6, .{ .x = 1300, .y = 1800 });
     try s.apply(.{ .first_player_set = .{ .player = 1 } });
     try score(&s);
-    const asked = s.state.public.decisionTop().?.choice;
+    const asked = s.view().decisionTop().?.choice;
     try expectEqual(.claim_marker, asked.kind);
     try expectEqual(1, asked.player);
     try expectEqual(theirs, asked.unit.?);
@@ -285,11 +285,11 @@ test "R-073 each eligible Unit is asked to claim, the First Player's first" {
     // Option 1 declines.
     try answer(&s, 1, 1);
     try expectEqual(null, carried(&s, theirs));
-    try expectEqual(mine, s.state.public.decisionTop().?.choice.unit.?);
+    try expectEqual(mine, s.view().decisionTop().?.choice.unit.?);
     try answer(&s, 0, 0);
     try expectEqual(1, carried(&s, mine).?);
-    try expect(!s.state.public.markers[1].on_battlefield);
-    try expectEqual(3, s.state.public.round);
+    try expect(!s.view().markers[1].on_battlefield);
+    try expectEqual(3, s.view().round);
 }
 
 test "nothing is claimed in Round 1, nor a Marker of one's own colour" {
@@ -304,7 +304,30 @@ test "nothing is claimed in Round 1, nor a Marker of one's own colour" {
         try marker(&s, case.index, .{ .position = spot, .controller = 0 });
         _ = try deployed(&s, 0, .marine, 6, .{ .x = 3000, .y = 1800 });
         try score(&s);
-        try expectEqual(case.round + 1, s.state.public.round);
+        try expectEqual(case.round + 1, s.view().round);
+    }
+}
+
+test "R-096 a Unit Engaged with more enemy Supply than its own is not asked to claim" {
+    for ([_]u8{ 6, 12 }) |enemies| {
+        var s = try hunt(2, .combat);
+        defer s.deinit();
+        try watchers(&s);
+        try marker(&s, 4, .{ .position = spot, .controller = 0 });
+        // The enemy stands more than 3 inches from the Marker, so it does not take Control.
+        const unit = try deployed(&s, 0, .marine, 6, .{ .x = 2470, .y = 1800 });
+        _ = try deployed(&s, 1, .marine, enemies, .{ .x = 2250, .y = 1800 });
+        // Engaged Units must act in the Combat Phase before it can end: they have.
+        for (s.view().units) |each| {
+            try s.apply(.{ .activation_marked = .{ .unit = each.id, .phase = .combat } });
+        }
+        try score(&s);
+        // 6 Marines are Supply 1, 12 Supply 2: they claim against Supply 1 and not against 2.
+        if (enemies == 6) {
+            try expectEqual(unit, s.view().decisionTop().?.choice.unit.?);
+        } else {
+            try expectEqual(3, s.view().round);
+        }
     }
 }
 
@@ -322,7 +345,7 @@ test "FAQ a BURROWED or Flying Unit may claim a Neutral Marker" {
             try s.apply(.{ .status_changed = .{ .unit = unit, .status = .burrowed, .on = true } });
         }
         try score(&s);
-        try expectEqual(unit, s.state.public.decisionTop().?.choice.unit.?);
+        try expectEqual(unit, s.view().decisionTop().?.choice.unit.?);
     }
 }
 
@@ -336,14 +359,13 @@ fn carrier(s: *GameScenario, count: u8) !engine.UnitId {
 
 fn expectDropped(s: *GameScenario, unit: engine.UnitId) !void {
     try expectEqual(null, carried(s, unit));
-    const held = s.state.public.markers[1];
+    const held = s.view().markers[1];
     try expect(held.on_battlefield);
     try expectEqual(0, held.controller.?);
 }
 
 fn destroy(s: *GameScenario, unit: engine.UnitId, models: []const engine.ModelIndex) !void {
-    var exec: engine.Exec = .{ .arena = s.arena.allocator(), .state = &s.state };
-    try engine.casualties.destroy(&exec, unit, models, true);
+    try s.destroy(unit, models, true);
 }
 
 test "a carrier drops the Marker when its Current Supply is reduced" {
@@ -354,8 +376,8 @@ test "a carrier drops the Marker when its Current Supply is reduced" {
     try destroy(&s, unit, &.{ 0, 1, 2 });
     try expectDropped(&s, unit);
     // R-095: where its first remaining Model stands.
-    const first = s.state.public.findUnit(unit).?.models[0].position;
-    try expectEqual(first, s.state.public.markers[1].position);
+    const first = s.unitOf(unit).models[0].position;
+    try expectEqual(first, s.view().markers[1].position);
 }
 
 test "R-095 a Destroyed carrier of Supply 0 leaves the Marker where it fell" {
@@ -365,7 +387,7 @@ test "R-095 a Destroyed carrier of Supply 0 leaves the Marker where it fell" {
     const unit = try carrier(&s, 1);
     try destroy(&s, unit, &.{0});
     try expectDropped(&s, unit);
-    try expectEqual(spot, s.state.public.markers[1].position);
+    try expectEqual(spot, s.view().markers[1].position);
 }
 
 test "R-097 a carrier Engaged with more enemy Supply drops the Marker" {
@@ -406,7 +428,7 @@ test "a carrier returned to Reserves drops the Marker where it stood" {
     const unit = try carrier(&s, 3);
     try s.apply(.{ .unit_returned_to_reserves = .{ .unit = unit } });
     try expectDropped(&s, unit);
-    try expectEqual(spot, s.state.public.markers[1].position);
+    try expectEqual(spot, s.view().markers[1].position);
 }
 
 test "R-075 after 64 faces that name nothing, Supply Drop takes the first Marker left" {
@@ -421,6 +443,6 @@ test "R-075 after 64 faces that name nothing, Supply Drop takes the first Marker
         [4]engine.Event.DieFace{ 6, 6, 1, 1 };
     try s.forceDice(&faces);
     try score(&s);
-    try expect(s.state.public.markers[1].activated);
-    try expectEqual(0, s.state.forced_dice.len);
+    try expect(s.view().markers[1].activated);
+    try expectEqual(0, s.forcedDiceLeft());
 }

@@ -1,13 +1,17 @@
 import { describe, expect, it } from "vitest";
-import type { Table } from "../../gen/api";
+import type { Limits, Table } from "../../gen/api";
 import {
   default_settings,
+  fitName,
   inviteQuery,
+  limitsFor,
   matchTables,
-  mineralsChange,
+  name_bytes_max,
+  nameFits,
   parseInvite,
   parseWhole,
   resourcesLabel,
+  sizeChoice,
   startHint,
   tableOf,
   timerChoice,
@@ -37,6 +41,7 @@ describe("table view", () => {
     expect(tableOf(tables, 7)?.id).toBe(2);
     expect(tableOf(tables, 10)?.id).toBe(1);
     expect(tableOf(tables, 99)).toBeNull();
+    expect(tableOf(tables, null)).toBeNull();
   });
 
   it("searches table names without case", () => {
@@ -47,12 +52,26 @@ describe("table view", () => {
 
   it("names timers and resources", () => {
     expect([null, 90, 45, 30].map(timerChoice)).toEqual(["none", "long", "short", "custom"]);
-    expect([1000, 2000, 1500].map(resourcesLabel)).toEqual(["1K", "2K", "1.5K"]);
+    const limits: Limits[] = [
+      { scale: "skirmish" },
+      { scale: "standard" },
+      { custom: { minerals_max: 1500, gas_max: 7 } },
+    ];
+    expect(limits.map(resourcesLabel)).toEqual(["1K", "2K", "1.5K"]);
   });
 
-  it("derives the scale from the minerals limit", () => {
-    expect(mineralsChange(1000).scale).toBe("skirmish");
-    expect(mineralsChange(1500).scale).toBe("standard");
+  it("starts a table at Skirmish, which is not Custom", () => {
+    expect(default_settings.limits).toEqual({ scale: "skirmish" });
+  });
+
+  it("picks a size, and Custom starts from the current limits", () => {
+    expect(sizeChoice({ scale: "skirmish" })).toBe("1k");
+    expect(sizeChoice({ scale: "standard" })).toBe("2k");
+    expect(sizeChoice({ custom: { minerals_max: 1000, gas_max: 100 } })).toBe("custom");
+    expect(limitsFor("2k", { scale: "skirmish" }, null)).toEqual({ scale: "standard" });
+    const start = { minerals_max: 2000, gas_max: 200 };
+    expect(limitsFor("custom", { scale: "standard" }, start)).toEqual({ custom: start });
+    expect(limitsFor("custom", { scale: "standard" }, null)).toEqual({ scale: "standard" });
   });
 
   it("accepts only whole numbers in range", () => {
@@ -72,5 +91,20 @@ describe("table view", () => {
     const ready: Table = { ...table(1, "a", 7), status: "ready" };
     expect(startHint(ready, false)).toBe("Waiting for the host to start");
     expect(startHint(ready, true)).toBe("Both players are ready");
+  });
+
+  it("counts a table name in UTF-8 bytes, as the server does", () => {
+    expect(nameFits("a".repeat(name_bytes_max))).toBe(true);
+    expect(nameFits("a".repeat(name_bytes_max + 1))).toBe(false);
+    // 20 two-byte letters fit exactly; 21 are 42 bytes though only 21 characters.
+    expect(nameFits("é".repeat(name_bytes_max / 2))).toBe(true);
+    expect(nameFits("é".repeat(name_bytes_max / 2 + 1))).toBe(false);
+  });
+
+  it("cuts an overlong name to the longest prefix that fits, whole characters only", () => {
+    expect(fitName("short")).toBe("short");
+    expect(fitName("a".repeat(name_bytes_max + 5))).toBe("a".repeat(name_bytes_max));
+    expect(fitName(`${"a".repeat(name_bytes_max - 1)}é`)).toBe("a".repeat(name_bytes_max - 1));
+    expect(fitName("😀".repeat(20))).toBe("😀".repeat(name_bytes_max / 4));
   });
 });

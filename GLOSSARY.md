@@ -127,7 +127,7 @@ _Avoid_: shots, attacks count
 
 **Surge**:
 A Weapon's Surge Dice (D3 or D6) moving successful hits straight to the Damage Pool against
-Units with the Surge Combat Tag. Zig: `surge_tag`, `surge_dice`.
+Units with the Surge Combat Tag. Zig: `surge_tags`, `surge_dice`.
 _Avoid_: crit, bonus hits
 
 **Batch**:
@@ -536,8 +536,8 @@ Zig: `Event`.
 _Avoid_: update, delta, message
 
 **Decision stack**:
-The stack of pending Decisions; the top names who acts next. Zig: `Decision`,
-`decision_stack_depth_max`.
+The stack of pending Decisions; the top names who acts next. Zig: `Decision`, `decision_stack_depth_max`,
+`decision_stack.zig` (pairs each Decision with the Resolution waiting on it).
 _Avoid_: turn state, queue
 
 **Decision**:
@@ -546,7 +546,8 @@ ability_input.
 _Avoid_: prompt, turn
 
 **Resolution**:
-A half-done sequence or ability waiting on a Decision; server only. Zig: `Resolution`.
+A half-done sequence or ability waiting on a Decision; server only. Zig: `Resolution`,
+`decision_stack.zig`.
 _Avoid_: continuation, pending action
 
 **Exec**:
@@ -590,6 +591,10 @@ Speed plus the highest die of the Charge Roll (a D6, or more dice where an abili
 higher") plus any bonus an ability adds (R-103): how far the Leading Model may go. Zig:
 `Decision.ChargeMove.distance`, `Question.charge_roll`.
 _Avoid_: charge range
+
+**Frequency**:
+How often a card lets an ability be used: once per Round (standard), once per Game or REPEATABLE.
+Zig: `AbilityText.frequency`.
 
 **Impact Dice**:
 The dice IMPACT (X) Y makes after a successful Charge: X for each Model in the Fighting or
@@ -645,7 +650,7 @@ A hash of a player's view sent with events so the browser can detect a desync.
 _Avoid_: checksum
 
 **Seed**:
-The per-game PRNG seed; it and the PRNG state never leave the server.
+The per-game PRNG seed. It and the PRNG state never leave the server while the game is in progress; a finished game's export includes the seed.
 _Avoid_: random state
 
 **Position (units)**:

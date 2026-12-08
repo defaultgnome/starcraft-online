@@ -21,6 +21,7 @@
     .combat_tags = .{ .biological, .psionic, .ground },
     .weapons = .{
         .{
+            .id = .master_warp_blade,
             .name = "Master Warp Blade",
             .phase = .combat,
             .range = .engagement,
@@ -49,6 +50,7 @@
             .phase = .any,
             .kind = .reaction,
             .cost = .{ .amount = 1 },
+            .frequency = .repeatable,
             .text = "REPEATABLE. Use when this Unit is selected as the target of an attack. This Unit's Evade characteristic is treated as 4+ against this attack and cannot be modified.",
         },
         .{
@@ -80,6 +82,7 @@
             .name = "Devastating Charge",
             .phase = .assault,
             .kind = .passive,
+            .impact = .{ .dice_per_model = 4, .target_number = 4 },
             .text = "Immediately after this Unit completes a successful Charge, resolve the IMPACT (4) 4+ effect.",
         },
         .{

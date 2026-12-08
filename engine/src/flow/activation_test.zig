@@ -4,9 +4,13 @@ const std = @import("std");
 const data = @import("data");
 const abilities = @import("../abilities.zig");
 const activation = @import("activation.zig");
+const activation_order = @import("activation_order.zig");
+const eligibility = @import("../query/eligibility.zig");
+const stack = @import("../decision_stack.zig");
 const use = @import("../abilities/use.zig");
 const Ctx = @import("../abilities/ctx.zig").Ctx;
 const Command = @import("../command.zig").Command;
+const ActivationCommand = @import("activation_command.zig").ActivationCommand;
 const Decision = @import("../decision.zig").Decision;
 const Exec = @import("../exec.zig").Exec;
 const Rejection = @import("../rejection.zig").Rejection;
@@ -45,7 +49,7 @@ fn listening(id: data.AbilityId) abilities.Ability {
 }
 
 fn askWhich(ctx: *Ctx, occasion: abilities.Occasion) Exec.Error!void {
-    try ctx.choose(.{ .player = occasion.player, .option_count = 2, .default = 0 });
+    try ctx.choose(.{ .player = occasion.player, .option_count = 2, .default = 0 }, hearAnswer);
 }
 
 fn hearAnswer(_: *Ctx, _: Ctx.Waiting, _: u8) Exec.Error!void {}
@@ -57,7 +61,6 @@ fn asking(id: data.AbilityId) abilities.Ability {
         .kind = .passive,
         .triggers = &.{.activation_started},
         .on = askWhich,
-        .resume_ = hearAnswer,
     };
 }
 
@@ -80,7 +83,7 @@ const Fixture = struct {
             },
         };
         fixture.state = try @import("../game.zig").handBuiltGame(arena, setup, .current, 42);
-        fixture.exec = .{ .arena = arena, .state = &fixture.state };
+        fixture.exec = Exec.init(arena, &fixture.state);
         try fixture.deploy(1, start);
         try fixture.deploy(2, .{ .x = 3500, .y = 2500 });
         try fixture.exec.emit(.{ .phase_started = .{ .round = 1, .phase = phase } });
@@ -102,18 +105,15 @@ const Fixture = struct {
     fn turn(fixture: *Fixture, stage: Decision.UnitTurn.Stage) !void {
         try fixture.exec.emit(.{ .unit_activated = .{ .unit = 1 } });
         const turned: Decision.UnitTurn = .{ .player = 0, .unit = 1, .stage = stage };
-        try fixture.exec.pushDecision(.{ .unit_turn = turned });
+        try stack.ask(&fixture.exec, .{ .unit_turn = turned }, .nothing);
     }
 
     /// Resumes the Activation's Resolutions that no Decision holds back, as `step` would.
     fn drain(fixture: *Fixture, lookup: *const abilities.Lookup) !void {
         for (0..16) |_| {
-            const resolving = fixture.state.resolving;
-            if (resolving.len == 0) return;
-            const top = resolving[resolving.len - 1];
-            if (top.waits_on_depth <= fixture.state.public.decisions.len) return;
-            var waiting = fixture.exec.popResolution().kind.activation;
-            try activation.resumeWith(lookup, &fixture.exec, &waiting);
+            var waiting = (stack.next(&fixture.exec) orelse return).kind.activation;
+            fixture.exec.state.lookup = lookup;
+            try activation.@"resume"(&fixture.exec, &waiting);
         }
         unreachable;
     }
@@ -123,7 +123,7 @@ const Fixture = struct {
     }
 };
 
-fn move(to_x: i32) Command {
+fn move(to_x: i32) ActivationCommand {
     return .{ .move = .{ .unit = 1, .to = .{ .x = to_x, .y = start.y } } };
 }
 
@@ -132,11 +132,13 @@ test "a command waits for what its Activation's Triggers ask, then runs" {
     try fixture.init(.movement);
     defer fixture.arena.deinit();
     const exec = &fixture.exec;
-    try expectEqual(null, try activation.commandWith(&asking, exec, 0, move(start.x + 200)));
+    exec.state.lookup = &asking;
+    try expectEqual(null, try activation.handleActivationCommand(exec, 0, move(start.x + 200)));
     try expectEqual(2, fixture.state.public.decisionTop().?.choice.option_count);
     // The Unit has not moved, and cannot act again meanwhile.
     try expectEqual(start.x, fixture.leader().x);
-    try expectEqual(null, try use.chooseWith(asking, exec, 0, 1));
+    exec.state.lookup = &asking;
+    try expectEqual(null, try use.handleChoose(exec, 0, 1));
     try fixture.drain(&asking);
     try expectEqual(start.x + 200, fixture.leader().x);
     try expectEqual(.movement, fixture.state.public.findUnit(1).?.activated_in.?);
@@ -146,7 +148,8 @@ test "a waiting command is judged as the game stood, and refused at once" {
     var fixture: Fixture = undefined;
     try fixture.init(.movement);
     defer fixture.arena.deinit();
-    const refused = try activation.commandWith(&asking, &fixture.exec, 0, move(start.x + 2500));
+    fixture.exec.state.lookup = &asking;
+    const refused = try activation.handleActivationCommand(&fixture.exec, 0, move(start.x + 2500));
     try std.testing.expect(refused != null);
 }
 
@@ -157,8 +160,13 @@ test "R-100 an Action starts once, not again for each Ranged Attack Batch" {
         defer fixture.arena.deinit();
         try fixture.turn(if (further) .in_action else .before_action);
         // The Roach's own Unit is no target: refused, after its Triggers.
-        const attack: Command = .{ .ranged_attack = .{ .unit = 1, .target = 1, .weapon = 0 } };
-        _ = try activation.commandWith(&listening, &fixture.exec, 0, attack);
+        const attack: ActivationCommand = .{ .ranged_attack = .{
+            .unit = 1,
+            .target = 1,
+            .weapon = 0,
+        } };
+        fixture.exec.state.lookup = &listening;
+        _ = try activation.handleActivationCommand(&fixture.exec, 0, attack);
         const expected: []const TriggerKind = if (further) &.{} else &.{.action_started};
         try expectEqualSlices(TriggerKind, expected, heard());
     }
@@ -169,7 +177,8 @@ test "a Ranged Attack ended between Batches resolves before the Activation ends"
     try fixture.init(.assault);
     defer fixture.arena.deinit();
     try fixture.turn(.in_action);
-    try activation.endActivationWith(&listening, &fixture.exec, 1);
+    fixture.exec.state.lookup = &listening;
+    try activation.endActivation(&fixture.exec, 1);
     try fixture.drain(&listening);
     const expected = [_]TriggerKind{ .action_resolved, .activation_ending };
     try expectEqualSlices(TriggerKind, &expected, heard());
@@ -181,8 +190,12 @@ test "a failed Charge resolves its Action before the Activation ends" {
     defer fixture.arena.deinit();
     try fixture.turn(.before_action);
     // As the `declare_charge` command waits beneath the Charge.
-    try fixture.exec.pushResolution(.{ .activation = .{ .unit = 1, .action = .charge } });
-    try activation.endActivationWith(&listening, &fixture.exec, 1);
+    try stack.wait(&fixture.exec, .{ .activation = .{
+        .unit = 1,
+        .waiting = .{ .turn = .{ .action = .charge } },
+    } });
+    fixture.exec.state.lookup = &listening;
+    try activation.endActivation(&fixture.exec, 1);
     try fixture.drain(&listening);
     const expected = [_]TriggerKind{ .action_resolved, .activation_ending };
     try expectEqualSlices(TriggerKind, &expected, heard());
@@ -194,10 +207,9 @@ test "a Ranged Attack its last Batch finishes resolves once" {
     defer fixture.arena.deinit();
     try fixture.turn(.in_action);
     // As a further Batch's command waits beneath it, and then finds nothing left to fire at.
-    try fixture.exec.pushResolution(.{ .activation = .{
+    try stack.wait(&fixture.exec, .{ .activation = .{
         .unit = 1,
-        .stage = .in_action,
-        .action = .ranged_attack,
+        .waiting = .{ .turn = .{ .stage = .in_action, .action = .ranged_attack } },
     } });
     try activation.finishAction(&fixture.exec);
     try fixture.drain(&listening);
@@ -209,7 +221,7 @@ test "a Ranged Attack its last Batch finishes resolves once" {
 fn askResolved(ctx: *Ctx, occasion: abilities.Occasion) Exec.Error!void {
     try record(ctx, occasion);
     if (occasion.trigger != .action_resolved) return;
-    try ctx.choose(.{ .player = occasion.player, .option_count = 2, .default = 0 });
+    try ctx.choose(.{ .player = occasion.player, .option_count = 2, .default = 0 }, hearAnswer);
 }
 
 /// Regeneration asks a Choice once its Unit's Action has resolved.
@@ -219,7 +231,6 @@ fn askingResolved(id: data.AbilityId) abilities.Ability {
         .kind = .passive,
         .triggers = &.{ .action_resolved, .activation_ending },
         .on = askResolved,
-        .resume_ = hearAnswer,
     };
 }
 
@@ -229,7 +240,8 @@ fn expectEndsAfterAnswer(fixture: *Fixture) !void {
     try expectEqualSlices(TriggerKind, &.{.action_resolved}, heard());
     try expectEqual(2, fixture.state.public.decisionTop().?.choice.option_count);
     try expectEqual(null, fixture.state.public.findUnit(1).?.activated_in);
-    try expectEqual(null, try use.chooseWith(askingResolved, &fixture.exec, 0, 1));
+    fixture.exec.state.lookup = &askingResolved;
+    try expectEqual(null, try use.handleChoose(&fixture.exec, 0, 1));
     try fixture.drain(&askingResolved);
     const expected = [_]TriggerKind{ .action_resolved, .activation_ending };
     try expectEqualSlices(TriggerKind, &expected, heard());
@@ -242,7 +254,8 @@ test "an action_resolved listener may ask as a Ranged Attack is ended between Ba
     try fixture.init(.assault);
     defer fixture.arena.deinit();
     try fixture.turn(.in_action);
-    try activation.endActivationWith(&askingResolved, &fixture.exec, 1);
+    fixture.exec.state.lookup = &askingResolved;
+    try activation.endActivation(&fixture.exec, 1);
     try expectEndsAfterAnswer(&fixture);
 }
 
@@ -251,29 +264,30 @@ test "an action_resolved listener may ask as a failed Charge ends the Activation
     try fixture.init(.assault);
     defer fixture.arena.deinit();
     try fixture.turn(.before_action);
-    try fixture.exec.pushResolution(.{ .activation = .{ .unit = 1, .action = .charge } });
-    try activation.endActivationWith(&askingResolved, &fixture.exec, 1);
+    try stack.wait(&fixture.exec, .{ .activation = .{
+        .unit = 1,
+        .waiting = .{ .turn = .{ .action = .charge } },
+    } });
+    fixture.exec.state.lookup = &askingResolved;
+    try activation.endActivation(&fixture.exec, 1);
     try expectEndsAfterAnswer(&fixture);
 }
 
 /// Whether `refuseLate` refuses, after its use is paid for and recorded.
 var refusing = false;
 
-fn refuseLate(ctx: *Ctx, _: abilities.Use) Exec.Error!void {
-    if (refusing) ctx.rejected = .path_blocked;
+fn refuseLate(ctx: *Ctx, _: abilities.Use) Ctx.Error!void {
+    if (refusing) return ctx.refuse(.path_blocked);
 }
 
 fn allow(_: *const @import("../abilities/reader.zig").Reader, _: abilities.Use) ?Rejection {
     return null;
 }
 
+/// Regeneration asks, and Burrow refuses once it is paid for.
 fn lateRefusal(id: data.AbilityId) abilities.Ability {
-    if (id != .burrow) return abilities.ability(id);
+    if (id != .burrow) return asking(id);
     return .{ .kind = .active, .check = allow, .resolve = refuseLate };
-}
-
-fn useRefusingLate(exec: *Exec, used: Command.UseAbility) Exec.Error!?Rejection {
-    return use.useWith(lateRefusal, exec, used);
 }
 
 test "a waiting use_ability refused after paying is forfeited with nothing paid or used" {
@@ -288,10 +302,9 @@ test "a waiting use_ability refused after paying is forfeited with nothing paid 
         .{ .card = .{ .faction = .zerg_swarm } },
         .{ .card = .{ .faction = .kerrigans_swarm } },
     };
-    activation.test_use = &useRefusingLate;
-    defer activation.test_use = null;
+    fixture.state.lookup = &lateRefusal;
     refusing = false;
-    const burrow: Command = .{ .use_ability = .{
+    const burrow: ActivationCommand = .{ .use_ability = .{
         .unit = 1,
         .owner = .{ .unit = 1 },
         .ability = .burrow,
@@ -299,12 +312,14 @@ test "a waiting use_ability refused after paying is forfeited with nothing paid 
         .payment = &.{ 0, 1 },
     } };
     // Judged as the game stood, before Regeneration asked: it may.
-    try expectEqual(null, try activation.commandWith(&asking, exec, 0, burrow));
+    exec.state.lookup = &lateRefusal;
+    try expectEqual(null, try activation.handleActivationCommand(exec, 0, burrow));
     const events_before_answer = exec.events.items.len;
     // The answer changes the game: now the ability refuses once it is paid for.
     refusing = true;
-    try expectEqual(null, try use.chooseWith(asking, exec, 0, 1));
-    try fixture.drain(&asking);
+    exec.state.lookup = &lateRefusal;
+    try expectEqual(null, try use.handleChoose(exec, 0, 1));
+    try fixture.drain(&lateRefusal);
     for (exec.events.items[events_before_answer..]) |event| {
         try std.testing.expect(event != .ability_used);
         try std.testing.expect(event != .card_exhausted);
@@ -318,7 +333,7 @@ test "a waiting use_ability refused after paying is forfeited with nothing paid 
 fn askStarted(ctx: *Ctx, occasion: abilities.Occasion) Exec.Error!void {
     try record(ctx, occasion);
     if (occasion.trigger != .action_started) return;
-    try ctx.choose(.{ .player = occasion.player, .option_count = 2, .default = 0 });
+    try ctx.choose(.{ .player = occasion.player, .option_count = 2, .default = 0 }, hearAnswer);
 }
 
 /// Regeneration asks a Choice as its Unit's Action starts, and hears the rest.
@@ -328,7 +343,6 @@ fn askingStarted(id: data.AbilityId) abilities.Ability {
         .kind = .passive,
         .triggers = &.{ .action_started, .action_resolved, .activation_ending },
         .on = askStarted,
-        .resume_ = hearAnswer,
     };
 }
 
@@ -341,12 +355,12 @@ test "the clock's attack, refused after its Triggers asked, is forfeited once th
     defer fixture.arena.deinit();
     const exec = &fixture.exec;
     try fixture.turn(.before_action);
-    @import("../abilities/notify.zig").test_lookup = &askingStarted;
-    defer @import("../abilities/notify.zig").test_lookup = null;
+    fixture.state.lookup = &askingStarted;
     // Nothing is Engaged with the Roach, so the attack the clock makes for it is refused.
     try expectEqual(null, try @import("timeout.zig").handleTimeout(exec, 0));
     try expectEqual(2, fixture.state.public.decisionTop().?.choice.option_count);
-    try expectEqual(null, try use.chooseWith(askingStarted, exec, 0, 0));
+    exec.state.lookup = &askingStarted;
+    try expectEqual(null, try use.handleChoose(exec, 0, 0));
     try fixture.drain(&askingStarted);
     try expectEqual(.combat, fixture.state.public.findUnit(1).?.activated_in.?);
     const expected = [_]TriggerKind{ .action_started, .activation_ending };
@@ -354,7 +368,7 @@ test "the clock's attack, refused after its Triggers asked, is forfeited once th
 }
 
 fn askAtPhaseEnd(ctx: *Ctx, occasion: abilities.Occasion) Exec.Error!void {
-    try ctx.choose(.{ .player = occasion.player, .option_count = 2, .default = 0 });
+    try ctx.choose(.{ .player = occasion.player, .option_count = 2, .default = 0 }, hideRoach);
 }
 
 /// The answer gives the Roach HIDDEN to the end of the Phase.
@@ -375,7 +389,6 @@ fn askingAtPhaseEnd(id: data.AbilityId) abilities.Ability {
         .kind = .passive,
         .triggers = &.{.phase_ending},
         .on = askAtPhaseEnd,
-        .resume_ = hideRoach,
     };
 }
 
@@ -388,14 +401,14 @@ test "a Phase's Status grants end after its phase_ending Choices, and take their
     marine_hidden.source = .stimpack;
     try exec.emit(.{ .effect_added = .{ .unit = 2, .effect = marine_hidden } });
     try exec.emit(.{ .status_changed = .{ .unit = 2, .status = .hidden, .on = true } });
-    @import("../abilities/notify.zig").test_lookup = &askingAtPhaseEnd;
-    defer @import("../abilities/notify.zig").test_lookup = null;
-    try activation.pass(exec, 0);
-    try activation.pass(exec, 1);
+    fixture.state.lookup = &askingAtPhaseEnd;
+    try activation_order.pass(exec, 0);
+    try activation_order.pass(exec, 1);
     // The Marine keeps HIDDEN while the Choice waits.
     try expectEqual(2, fixture.state.public.decisionTop().?.choice.option_count);
     try std.testing.expect(fixture.state.public.findUnit(2).?.statuses.hidden);
-    try expectEqual(null, try use.chooseWith(askingAtPhaseEnd, exec, 0, 0));
+    exec.state.lookup = &askingAtPhaseEnd;
+    try expectEqual(null, try use.handleChoose(exec, 0, 0));
     try std.testing.expect(fixture.state.public.findUnit(1).?.statuses.hidden);
     const phases = @import("phases.zig");
     for (0..4) |_| {
@@ -420,10 +433,14 @@ test "R-101 an ability used instead of an action starts and resolves the Action"
         .expires = .until_action,
     } } });
     try fixture.turn(.before_action);
-    try std.testing.expect(!activation.actionTaken(&fixture.state.public, 1));
+    try std.testing.expect(!eligibility.actionTaken(&fixture.state.public, 1));
     // As `handleActivationCommand` waits on a `use_ability` before the Action.
-    try fixture.exec.pushResolution(.{ .activation = .{ .unit = 1, .stage = .before_action } });
-    try activation.consumeAction(&listening, &fixture.exec, 1);
+    try stack.wait(&fixture.exec, .{ .activation = .{
+        .unit = 1,
+        .waiting = .{ .turn = .{ .stage = .before_action } },
+    } });
+    fixture.exec.state.lookup = &listening;
+    try activation.consumeAction(&fixture.exec, 1);
     try expectEqual(0, fixture.state.public.findUnit(1).?.effects.len);
     try fixture.drain(&listening);
     // No ability is left to use after the Action, so the Activation is over.
@@ -451,20 +468,51 @@ test "R-100 the Move an ability gives is an Action besides the Unit's own" {
             .targets = &.{},
             .path = .{ .to = .{ .x = start.x + 200, .y = start.y } },
         };
+        fixture.state.lookup = &listening;
         var ctx: Ctx = .{
             .exec = &fixture.exec,
-            .reader = .{ .view = &fixture.state.public, .arena = fixture.exec.arena },
+            .reader = fixture.exec.reader(),
             .player = 0,
             .ability = ability,
             .use = used,
-            .resolving_floor = fixture.state.resolving.len,
-            .lookup = &listening,
+            .resolving_floor = @intCast(fixture.state.resolving.len),
         };
         try abilities.ability(ability).resolve.?(&ctx, used);
         try expectEqual(start.x + 200, fixture.leader().x);
         try expectEqual(0, fixture.state.public.findUnit(1).?.effects.len);
         const expected = [_]TriggerKind{ .action_started, .action_resolved };
         try expectEqualSlices(TriggerKind, &expected, heard());
-        try std.testing.expect(!activation.actionTaken(&fixture.state.public, 1));
+        try std.testing.expect(!eligibility.actionTaken(&fixture.state.public, 1));
     }
+}
+
+test "a forfeited command no longer runs: its deferred state becomes a turn that ends" {
+    var fixture: Fixture = undefined;
+    try fixture.init(.assault);
+    defer fixture.arena.deinit();
+    try fixture.turn(.before_action);
+    try stack.wait(&fixture.exec, .{ .activation = .{ .unit = 1, .waiting = .{ .deferred = .{
+        .turn = .{ .stage = .in_action, .action = .charge },
+        .command = .{ .hold = .{ .unit = 1 } },
+    } } } });
+    try activation.forfeit(&fixture.exec, 1);
+    const forfeited = fixture.state.resolving[0].kind.activation.waiting.turn;
+    try expectEqual(null, forfeited.action);
+    try std.testing.expect(forfeited.ends);
+    try expectEqual(.in_action, forfeited.stage);
+}
+
+test "a forfeited hidden command stays revealing" {
+    var fixture: Fixture = undefined;
+    try fixture.init(.assault);
+    defer fixture.arena.deinit();
+    try fixture.turn(.before_action);
+    try stack.wait(&fixture.exec, .{ .activation = .{
+        .unit = 1,
+        .waiting = .{ .revealing = .{ .action = .charge } },
+    } });
+    try activation.forfeit(&fixture.exec, 1);
+    const hidden = fixture.state.resolving[0].kind.activation.waiting.revealing;
+    try expectEqual(null, hidden.action);
+    try std.testing.expect(hidden.ends);
 }

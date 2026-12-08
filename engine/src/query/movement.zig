@@ -10,11 +10,12 @@ const Reader = @import("../abilities/reader.zig").Reader;
 const Unit = @import("../unit.zig").Unit;
 const characteristics = @import("../rules/characteristics.zig");
 const scene = @import("scene.zig");
+const Scratch = @import("Scratch.zig");
 const limits = geometry.limits;
 const movement_rules = geometry.movement_rules;
 const Point = geometry.Point;
 
-const units_per_inch = 100;
+const units_per_inch = limits.units_per_inch;
 
 pub const Error = scene.Error || error{
     UnknownModel,
@@ -33,7 +34,7 @@ pub const Move = struct {
     leader: ids.ModelIndex,
     /// Where its centre ends.
     to: Point,
-    /// Turning points on the way, at most 8; null takes the shortest way.
+    /// Turning points on the way, up to `limits.waypoint_count_max`; null takes the shortest way.
     waypoints: ?[]const Point = null,
     /// How far it may go, at most 8192; null is the card's Speed.
     distance: ?u32 = null,
@@ -70,19 +71,20 @@ pub const Leader = struct {
 };
 
 pub fn checkMove(arena: Allocator, view: *const GameView, move: Move) Error!MoveCheck {
-    return checkMoveWith(abilities.ability, arena, view, move);
+    var scratch: Scratch = .{ .arena = arena };
+    _ = try scratch.boardOf(view);
+    const reader: Reader = .{ .view = view, .arena = arena, .scratch = &scratch };
+    const checked = try checkMoveOf(&reader, move);
+    try scratch.check();
+    return checked;
 }
 
-/// `checkMove` with the abilities' code from `lookup`, so tests can supply their own.
-pub fn checkMoveWith(
-    comptime lookup: abilities.Lookup,
-    arena: Allocator,
-    view: *const GameView,
-    move: Move,
-) Error!MoveCheck {
-    const board = try scene.load(arena, view);
-    const leader = try leadingModelWith(lookup, arena, view, board, move.unit, move.leader);
-    return judge(arena, &leader, move);
+/// `checkMove` over a Reader, whose `lookup` is the abilities' code (tests supply their own).
+/// The Reader needs a Scratch, and an arena that holds the result.
+pub fn checkMoveOf(reader: *const Reader, move: Move) Error!MoveCheck {
+    const board = try reader.scratch.?.boardOf(reader.view);
+    const leader = try leadingModel(reader, board, move.unit, move.leader);
+    return judge(reader, &leader, move);
 }
 
 /// Where the Unit's other Models go when the Leading Model makes `move`, which must be legal.
@@ -91,9 +93,12 @@ pub fn placeFollowers(
     view: *const GameView,
     move: Move,
 ) Error![]const geometry.place_followers.Spot {
-    const board = try scene.load(arena, view);
-    const leader = try leadingModel(arena, view, board, move.unit, move.leader);
-    const checked = try judge(arena, &leader, move);
+    var scratch: Scratch = .{ .arena = arena };
+    const board = try scratch.boardOf(view);
+    const reader: Reader = .{ .view = view, .arena = arena, .scratch = &scratch };
+    const leader = try leadingModel(&reader, board, move.unit, move.leader);
+    const checked = try judge(&reader, &leader, move);
+    try scratch.check();
     if (checked.problem != null) return error.IllegalMove;
     const placement = geometry.place_followers.placeFollowers(
         arena,
@@ -112,31 +117,20 @@ pub fn placeFollowers(
 
 /// Moving by the Unit's movement rules, as the server's moves do.
 pub fn leadingModel(
-    arena: Allocator,
-    view: *const GameView,
+    reader: *const Reader,
     board: *const geometry.Board,
     unit_id: ids.UnitId,
     model: ids.ModelIndex,
 ) Error!Leader {
-    return leadingModelWith(abilities.ability, arena, view, board, unit_id, model);
-}
-
-pub fn leadingModelWith(
-    comptime lookup: abilities.Lookup,
-    arena: Allocator,
-    view: *const GameView,
-    board: *const geometry.Board,
-    unit_id: ids.UnitId,
-    model: ids.ModelIndex,
-) Error!Leader {
+    const view = reader.view;
+    const arena = reader.arena;
     const unit = try scene.deployedUnit(view, unit_id);
     if (model >= unit.models.len) return error.UnknownModel;
     // A Unit moves without BURROWED, as `followers.stage` has it.
     var moving = unit.*;
     moving.statuses.burrowed = false;
     const body = scene.bodyOf(view.rules_version, &moving, model);
-    const reader: Reader = .{ .view = view, .arena = arena };
-    const rules = scene.moveRulesWith(lookup, &reader, unit_id);
+    const rules = scene.moveRulesOf(reader, unit_id);
     const crushing = try scene.crushingBoard(arena, board, rules);
     return .{
         .unit = unit,
@@ -147,13 +141,13 @@ pub fn leadingModelWith(
 }
 
 /// `asked`, or the Unit's Speed as it is now.
-pub fn distanceOf(arena: Allocator, leader: *const Leader, asked: ?u32) Error!u32 {
+pub fn distanceOf(reader: *const Reader, leader: *const Leader, asked: ?u32) Error!u32 {
     if (asked) |distance| {
         if (distance > limits.distance_query_max) return error.DistanceTooLong;
         return distance;
     }
-    const reader: Reader = .{ .view = leader.view, .arena = arena };
-    const inches = characteristics.speed(&reader, leader.unit.id) orelse
+    std.debug.assert(reader.view == leader.view);
+    const inches = characteristics.speed(reader, leader.unit.id) orelse
         return error.UnitCannotMove;
     return @min(@as(u32, inches) * units_per_inch, limits.distance_query_max);
 }
@@ -163,8 +157,9 @@ fn ruleOf(move: Move) movement_rules.EndRule {
     return .{ .charge = move.charge_targets };
 }
 
-fn judge(arena: Allocator, leader: *const Leader, move: Move) Error!MoveCheck {
-    const distance = try distanceOf(arena, leader, move.distance);
+fn judge(reader: *const Reader, leader: *const Leader, move: Move) Error!MoveCheck {
+    const arena = reader.arena;
+    const distance = try distanceOf(reader, leader, move.distance);
     const obstacles = &leader.obstacles;
     if (!scene.onBattlefield(obstacles.board.battlefield, move.to)) {
         return error.OutsideBattlefield;

@@ -20,7 +20,7 @@ const Path = paths.Path;
 const PathError = paths.PathError;
 
 /// The spacing of the grid's ends, in 1/100 inch.
-const grid_step_hundredths: i32 = 25;
+const grid_step_hundredths = limits.grid_step_hundredths;
 /// Soft limit: ends that count only if the path to them takes Grass away, each needing its path
 /// traced; beyond it they are passed over.
 const grass_path_count_max = 64;

@@ -20,12 +20,14 @@ pub fn main(init: std.process.Init) !void {
         std.process.exit(2);
     };
 
-    var app: App = undefined;
+    // On the heap: `App` holds the socket registry, too large for the main thread's stack.
+    const app = try init.gpa.create(App);
+    defer init.gpa.destroy(app);
     try app.init(init.io, init.gpa, config);
     defer app.deinit();
 
-    if (seeding) return seed.run(&app);
-    try http.serve(&app);
+    if (seeding) return seed.run(app);
+    try http.serve(app);
 }
 
 test {
@@ -37,10 +39,12 @@ test {
     _ = @import("static.zig");
     _ = seed;
     _ = @import("auth/Auth.zig");
+    _ = @import("auth/sign_out.zig");
     _ = @import("auth/password.zig");
     _ = @import("auth/rate_limit.zig");
     _ = @import("auth/account.zig");
     _ = @import("auth/account_handlers.zig");
+    _ = @import("auth/account_handlers_test.zig");
     _ = @import("auth/verify_handlers.zig");
     _ = @import("auth/reset_handlers.zig");
     _ = @import("auth/discord_handlers.zig");
@@ -50,8 +54,12 @@ test {
     _ = @import("lists/validate.zig");
     _ = @import("profiles/handlers.zig");
     _ = @import("lobby/Lobby.zig");
+    _ = @import("lobby/invite.zig");
     _ = @import("lobby/handlers.zig");
+    _ = @import("lobby/handlers_test.zig");
+    _ = @import("games/handlers_test.zig");
     _ = @import("notify/registry.zig");
+    _ = @import("notify/channel_name.zig");
     _ = @import("lobby/channel.zig");
     _ = @import("notify/hub.zig");
     _ = @import("store/Store.zig");

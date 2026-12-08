@@ -42,7 +42,7 @@ pub const Entry = struct {
 
 pub const Rules = scene.MoveRules;
 pub const rulesOf = scene.moveRulesOf;
-pub const rulesWith = scene.moveRulesWith;
+pub const rulesWith = scene.moveRulesOf;
 
 /// A Unit about to be repositioned: nothing has been emitted yet.
 pub const Staged = struct {
@@ -94,7 +94,7 @@ pub fn stage(
     leader: ids.ModelIndex,
     entry: ?Entry,
 ) Exec.Error!Staged {
-    const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
+    const reader = exec.reader();
     var rules = rulesOf(&reader, id);
     // Only a Move or Run keeps BURROWED, and their callers stage with `stageRuled`.
     rules.movement.keeps_burrowed = false;
@@ -131,7 +131,7 @@ pub fn stageSet(
         if (token.id != without) try tokens.append(exec.arena, token);
     }
     view.tokens = tokens.items;
-    const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
+    const reader = exec.reader();
     const rules = setRules(&reader, id);
     var staged = try stageOn(exec, view, view.findUnit(id).?.*, leader, null, rules);
     staged.set_directly = true;
@@ -149,7 +149,7 @@ pub fn stageArrival(
     view.* = exec.view().*;
     const entry: Entry = .{ .from = at, .edge = null };
     const unit = view.findUnit(id).?.*;
-    const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
+    const reader = exec.reader();
     var staged = try stageOn(exec, view, unit, leader, entry, setRules(&reader, id));
     staged.set_directly = true;
     return staged;
@@ -174,7 +174,7 @@ pub fn stageNew(
     try units.append(exec.arena, unit);
     view.units = units.items;
     const entry: Entry = .{ .from = at, .edge = null };
-    const reader: Reader = .{ .view = view, .arena = exec.arena };
+    const reader = exec.readerOf(view);
     var staged = try stageOn(exec, view, unit, leader, entry, setRules(&reader, unit.id));
     staged.set_directly = true;
     return staged;
@@ -211,7 +211,7 @@ fn stageOn(
     assert(leader < unit.models.len);
     view.units = try replaced(exec, view.units, unit);
     const whole = try boardOf(exec, view, if (entry != null) &unit else null);
-    const crushing = try scene.crushingBoard(exec.arena, whole, rules);
+    const crushing = try scene.crushingBoard(exec.scratch.arena, whole, rules);
     const board = crushing.board;
     const removable = crushing.removable;
     const body = scene.bodyOf(view.rules_version, &unit, leader);
@@ -242,6 +242,8 @@ pub fn placeAll(exec: *Exec, staged: *const Staged, request: Request) Exec.Error
         .rejected => |rejection| return .{ .rejected = rejection },
     };
     if (staged.deploying) {
+        // A Deploy sets every Model; a Unit staged under the Move rule (a morph) may leave one.
+        if (!allSet(spots)) return .{ .rejected = .end_illegal };
         try emitDeploy(exec, staged, request.path, spots);
     } else {
         if (staged.set_directly) {
@@ -256,12 +258,7 @@ pub fn placeAll(exec: *Exec, staged: *const Staged, request: Request) Exec.Error
 }
 
 /// The move has ended: Reactions and passives that wait on it are offered.
-pub fn moveEnded(exec: *Exec, unit: ids.UnitId, action: ActionKind) Exec.Error!void {
-    return moveEndedWith(abilities.ability, exec, unit, action);
-}
-
-pub fn moveEndedWith(
-    comptime lookup: abilities.Lookup,
+pub fn moveEnded(
     exec: *Exec,
     unit: ids.UnitId,
     action: ActionKind,
@@ -269,8 +266,8 @@ pub fn moveEndedWith(
     // A Model lost on the way may have Destroyed the Unit.
     if (!exec.view().findUnit(unit).?.onBattlefield()) return;
     const ended: Trigger = .{ .move_ended = .{ .unit = unit, .action = action } };
-    try reactions.offerWith(lookup, exec, ended);
-    try notify.notifyWith(lookup, exec, ended);
+    try reactions.offer(exec, ended);
+    try notify.notify(exec, ended);
 }
 
 fn modelsAt(exec: *Exec, unit: *const Unit, from: Point) Exec.Error![]const Model {
@@ -295,18 +292,21 @@ fn replaced(exec: *Exec, units: []const Unit, unit: Unit) Exec.Error![]const Uni
 
 /// The view's board, with the Models of a Deploying Unit, which is not on it yet.
 fn boardOf(exec: *Exec, view: *const GameView, arriving: ?*const Unit) Exec.Error!*const Board {
-    const board = scene.load(exec.arena, view) catch |err| switch (err) {
+    const board = exec.scratch.boardOf(view) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         // The server's own view always loads.
         else => unreachable,
     };
     const unit = arriving orelse return board;
-    const bodies = try exec.arena.alloc(geometry.Body, board.bodies.len + unit.models.len);
+    const bodies = try exec.scratch.arena.alloc(
+        geometry.Body,
+        board.bodies.len + unit.models.len,
+    );
     @memcpy(bodies[0..board.bodies.len], board.bodies);
     for (bodies[board.bodies.len..], 0..) |*body, index| {
         body.* = scene.bodyOf(view.rules_version, unit, @intCast(index));
     }
-    const whole = try exec.arena.create(Board);
+    const whole = try exec.scratch.arena.create(Board);
     const models: Board = .init(board.battlefield, board.present, bodies);
     whole.* = models.withTokens(board.tokens);
     return whole;
@@ -385,6 +385,18 @@ fn anyOverlap(circles: []const Circle) bool {
     return false;
 }
 
+fn allSet(spots: []const Spot) bool {
+    for (spots) |spot| if (spot.at == null) return false;
+    return true;
+}
+
+test "a Deploy with a Follower left without a spot is not set" {
+    const set: Spot = .{ .model = 1, .at = .{ .x = 0, .y = 0 }, .in_coherency = true };
+    const unset: Spot = .{ .model = 2, .at = null, .in_coherency = false };
+    try std.testing.expect(allSet(&.{set}));
+    try std.testing.expect(!allSet(&.{ set, unset }));
+}
+
 /// `unit_deployed` comes first: until it, a Closed Lists Unit may not be named (ADR-0012).
 fn emitDeploy(
     exec: *Exec,
@@ -395,7 +407,6 @@ fn emitDeploy(
     var unit = staged.unit;
     const models = try exec.arena.dupe(Model, unit.models);
     models[staged.leader].position = path[path.len - 1];
-    // A Deploy sets every Model or is refused.
     for (spots) |spot| models[spot.model].position = spot.at.?;
     unit.models = models;
     unit.deployed = true;

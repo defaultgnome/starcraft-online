@@ -2,12 +2,15 @@
 //! geometry only asserts is checked here and refused.
 
 const std = @import("std");
+const assert = std.debug.assert;
 const Allocator = std.mem.Allocator;
 const data = @import("data");
 const RulesVersion = @import("../rules_version.zig").RulesVersion;
 const abilities = @import("../abilities.zig");
 const content = @import("../content.zig");
 const characteristics = @import("../rules/characteristics.zig");
+const questions = @import("../rules/question.zig");
+const asking = @import("../rules/ask.zig");
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const Battlefield = @import("../battlefield.zig").Battlefield;
@@ -30,25 +33,56 @@ pub const Error = Allocator.Error || error{
     InvalidToken,
 };
 
+/// Hard limit, bytes: what `load` allocates for the fullest view it accepts (the Board, a Body
+/// per Model and a TokenBody per token), with room for the alignment padding of each. A caller
+/// with no allocator builds the Board in a buffer of this size.
+pub const board_bytes_max = @sizeOf(geometry.Board) +
+    limits.board_model_count_max * @sizeOf(geometry.Body) +
+    token_file.tokens_max * @sizeOf(geometry.board.TokenBody) + 3 * alignment_max;
+
+const alignment_max = @max(
+    @alignOf(geometry.Board),
+    @alignOf(geometry.Body),
+    @alignOf(geometry.board.TokenBody),
+);
+
 /// Every Model and token on the battlefield and the terrain still on it. The view must outlive
-/// the result.
+/// the result. Allocates exactly the Bodies and tokens the view holds.
 pub fn load(arena: Allocator, view: *const GameView) Error!*const geometry.Board {
     view.map.validate() catch return error.InvalidMap;
+    const body_count = try countBodies(view);
+    const bodies = try arena.alloc(geometry.Body, body_count);
+    var filled: usize = 0;
+    for (view.units) |unit| {
+        if (!unit.onBattlefield()) continue;
+        for (unit.models, 0..) |_, index| {
+            bodies[filled] = bodyOf(view.rules_version, &unit, @intCast(index));
+            filled += 1;
+        }
+    }
+    assert(filled == body_count);
+    const board = try arena.create(geometry.Board);
+    const models: geometry.Board = .init(&view.map, view.present(), bodies);
+    board.* = models.withTokens(try tokenBodies(arena, view));
+    return board;
+}
+
+/// Checks every Unit and Model of the view and counts the Bodies of the Units on the battlefield.
+fn countBodies(view: *const GameView) Error!usize {
     // Also bounds the search for repeated ids.
-    if (view.units.len > limits.board_model_count_max) return error.TooManyUnits;
-    var bodies: std.ArrayList(geometry.Body) = .empty;
+    if (view.units.len > limits.unit_count_max) return error.TooManyUnits;
+    var count: usize = 0;
     for (view.units, 0..) |unit, index| {
         for (view.units[0..index]) |other| {
             if (other.id == unit.id) return error.DuplicateUnit;
         }
         // The rules index the players by a Unit's owner.
         if (unit.owner >= ids.player_count) return error.PlayerOutOfRange;
-        if (unit.onBattlefield()) try appendBodies(arena, &bodies, view, unit);
+        if (!unit.onBattlefield()) continue;
+        try checkModels(view, unit, count);
+        count += unit.models.len;
     }
-    const board = try arena.create(geometry.Board);
-    const models: geometry.Board = .init(&view.map, view.present(), bodies.items);
-    board.* = models.withTokens(try tokenBodies(arena, view));
-    return board;
+    return count;
 }
 
 /// Tokens are Size 0 terrain (rules 7.3.1); a Force Field or Force Wall also bars small movers.
@@ -76,27 +110,21 @@ fn tokenBodies(arena: Allocator, view: *const GameView) Error![]const geometry.b
 
 /// How a Unit's abilities change its moves (`Question.movement_rules` and `.coherency`).
 pub const MoveRules = struct {
-    movement: characteristics.MovementRules,
+    movement: questions.MovementRules,
     /// Horizontal, in 1/100 inch.
     coherency_distance: i32 = limits.coherency_distance,
 };
 
 /// What the Unit's passives and Effects say of how it moves. The server's moves and the
 /// previews both ask it, so they agree.
-pub fn moveRulesOf(reader: *const Reader, unit: ids.UnitId) MoveRules {
-    return moveRulesWith(abilities.ability, reader, unit);
-}
-
-/// `moveRulesOf` with the abilities' code from `lookup`, so tests can supply their own.
-pub fn moveRulesWith(
-    comptime lookup: abilities.Lookup,
+pub fn moveRulesOf(
     reader: *const Reader,
     unit: ids.UnitId,
 ) MoveRules {
-    var movement: characteristics.Question = .{ .movement_rules = .{ .unit = unit } };
-    characteristics.askWith(lookup, reader, unit, &movement);
-    var coherency: characteristics.Question = .{ .coherency = .{ .unit = unit } };
-    characteristics.askWith(lookup, reader, unit, &coherency);
+    var movement: questions.Question = .{ .movement_rules = .{ .unit = unit } };
+    asking.ask(reader, unit, &movement);
+    var coherency: questions.Question = .{ .coherency = .{ .unit = unit } };
+    asking.ask(reader, unit, &coherency);
     const distance = coherency.coherency.distance orelse limits.coherency_distance;
     return .{
         .movement = movement.movement_rules,
@@ -180,23 +208,16 @@ pub fn bodyOf(version: RulesVersion, unit: *const Unit, model: ids.ModelIndex) g
     };
 }
 
-fn appendBodies(
-    arena: Allocator,
-    bodies: *std.ArrayList(geometry.Body),
-    view: *const GameView,
-    unit: Unit,
-) Error!void {
+/// `placed` Bodies come before this Unit's.
+fn checkModels(view: *const GameView, unit: Unit, placed: usize) Error!void {
     if (unit.models.len > limits.unit_model_count_max) return error.TooManyModels;
-    if (bodies.items.len + unit.models.len > limits.board_model_count_max) {
-        return error.TooManyModels;
-    }
-    for (unit.models, 0..) |model, index| {
+    if (placed + unit.models.len > limits.board_model_count_max) return error.TooManyModels;
+    for (unit.models) |model| {
         const radius = model.base.circle.radius;
         if (radius < 1 or radius > limits.base_radius_max) return error.InvalidBase;
         // A Unit's Models share one card, and so one Base.
         if (radius != unit.models[0].base.circle.radius) return error.InvalidBase;
         if (!onBattlefield(&view.map, model.position)) return error.OutsideBattlefield;
-        try bodies.append(arena, bodyOf(view.rules_version, &unit, @intCast(index)));
     }
 }
 
@@ -290,4 +311,32 @@ test "the Board leaves out removed terrain and destroyed Units" {
     try std.testing.expectEqual(@as(usize, 0), board.bodies.len);
     try std.testing.expect(!board.isPresent(0));
     try std.testing.expectError(error.UnitNotOnBattlefield, deployedUnit(&view, 1));
+}
+
+test "the fullest view loads in exactly board_bytes_max" {
+    const model_count = limits.unit_model_count_max;
+    const unit_count = limits.board_model_count_max / model_count;
+    const models: [model_count]@import("../unit.zig").Model = @splat(test_models[0]);
+    var units: [unit_count]Unit = undefined;
+    for (&units, 0..) |*unit, index| {
+        unit.* = testUnit(@intCast(index + 1), .marine);
+        unit.models = &models;
+    }
+    var tokens: [token_file.tokens_max]token_file.Token = undefined;
+    for (&tokens, 0..) |*token, index| {
+        token.* = .{
+            .id = @intCast(index + 1),
+            .kind = .force_field,
+            .owner = 0,
+            .from_unit = null,
+            .circle = .{ .centre = .{ .x = 2000, .y = 1000 }, .radius = 50 },
+        };
+    }
+    var view = testView(&units, &.{});
+    view.tokens = &tokens;
+    var buffer: [board_bytes_max]u8 align(alignment_max) = undefined;
+    var fixed: std.heap.FixedBufferAllocator = .init(&buffer);
+    const board = try load(fixed.allocator(), &view);
+    try std.testing.expectEqual(limits.board_model_count_max, board.bodies.len);
+    try std.testing.expectEqual(token_file.tokens_max, board.tokens.len);
 }

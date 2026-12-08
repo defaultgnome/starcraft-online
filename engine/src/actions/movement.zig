@@ -27,10 +27,9 @@ const movement_rules = geometry.movement_rules;
 const Point = geometry.Point;
 
 /// Soft limit: waypoints one command may name; more are refused.
-const command_waypoint_count_max = 32;
-const units_per_inch = 100;
+const units_per_inch = limits.units_per_inch;
 /// The spacing of the ends searched before a Disengage may fail (R-063), in 1/100 inch.
-const search_step_hundredths = 25;
+const search_step_hundredths: i32 = limits.grid_step_hundredths;
 
 pub const Route = union(enum) {
     /// Start to end, in the Exec's arena.
@@ -38,21 +37,15 @@ pub const Route = union(enum) {
     rejected: Rejection,
 };
 
-pub fn deploy(exec: *Exec, unit: ids.UnitId, path: Command.UnitPath) Exec.Error!?Rejection {
-    return deployWith(abilities.ability, exec, unit, path);
-}
-
-/// `deploy` with the abilities' code from `lookup`, so tests can supply their own.
-pub fn deployWith(
-    comptime lookup: Lookup,
+pub fn deploy(
     exec: *Exec,
     unit: ids.UnitId,
     path: Command.UnitPath,
 ) Exec.Error!?Rejection {
     if (deployProblem(exec, unit, path)) |rejection| return rejection;
-    if (path.via != .entry_edge) return arrival.arrive(lookup, exec, unit, path);
+    if (path.via != .entry_edge) return arrival.arrive(exec, unit, path);
     const found = exec.view().findUnit(unit).?;
-    const refused = try deployMove(lookup, exec, unit, path, entryOf(exec, found, path.from));
+    const refused = try deployMove(exec, unit, path, entryOf(exec, found, path.from));
     if (refused) |rejection| return rejection;
     try arrival.entered(exec, unit, path.via);
     return null;
@@ -61,25 +54,24 @@ pub fn deployWith(
 /// A Deploy move from `entry`, refused when null: up to the Unit's Speed, outside the enemy's
 /// Zones of Influence. Then the Reactions to the Deploy are offered.
 pub fn deployMove(
-    comptime lookup: Lookup,
     exec: *Exec,
     unit: ids.UnitId,
     path: Command.UnitPath,
     entry: ?followers.Entry,
 ) Exec.Error!?Rejection {
     const found = exec.view().findUnit(unit).?;
-    const reader = readerOf(exec);
-    const budget = budgetOf(arrival.speedInReserves(&reader, unit) orelse
+    const reader = exec.reader();
+    const budget = budgetOf(characteristics.speedInReserves(&reader, unit) orelse
         return .not_eligible_now);
     const zones = try enemyZones(exec, found.owner) orelse return .not_eligible_now;
     const from = entry orelse return .deploy_refused;
     // FAQ: a Unit in Reserves has no working abilities, so only its player's cards answer.
-    const rules = followers.rulesWith(lookup, &reader, unit);
+    const rules = followers.rulesWith(&reader, unit);
     const staged = try followers.stageRuled(exec, unit, path.leader, from, rules);
     const rejection = try reposition(exec, &staged, path, .{ .deploy = zones }, budget);
     if (rejection) |refused| return refused;
     try reactions.offer(exec, .{ .unit_deployed = .{ .unit = unit } });
-    try followers.moveEndedWith(lookup, exec, unit, .deploy);
+    try followers.moveEnded(exec, unit, .deploy);
     return null;
 }
 
@@ -115,29 +107,23 @@ pub fn deployProblem(exec: *Exec, unit: ids.UnitId, path: Command.UnitPath) ?Rej
     const model_count = found.modelCount();
     if (path.leader >= model_count) return .end_illegal;
     if (!boardHasRoom(exec, model_count)) return .deploy_refused;
-    const reader = readerOf(exec);
+    const reader = exec.reader();
     if (supply.availableSupply(&reader, found.owner)) |available| {
         if (supply.poolSupply(&reader, unit) > available) return .not_enough_supply;
     }
     return pointsProblem(exec, path);
 }
 
-pub fn move(exec: *Exec, unit: ids.UnitId, path: Command.UnitPath) Exec.Error!?Rejection {
-    return moveWith(abilities.ability, exec, unit, path);
-}
-
-/// `move` with the abilities' code from `lookup`, so tests can supply their own.
-pub fn moveWith(
-    comptime lookup: Lookup,
+pub fn move(
     exec: *Exec,
     unit: ids.UnitId,
     path: Command.UnitPath,
 ) Exec.Error!?Rejection {
-    return unengagedMove(lookup, exec, unit, path, .{ .action = .move });
+    return unengagedMove(exec, unit, path, .{ .action = .move });
 }
 
 pub fn run(exec: *Exec, unit: ids.UnitId, path: Command.UnitPath) Exec.Error!?Rejection {
-    return unengagedMove(abilities.ability, exec, unit, path, .{ .action = .run });
+    return unengagedMove(exec, unit, path, .{ .action = .run });
 }
 
 /// A Move of at most `distance_max` (1/100 inch) in place of the Unit's Speed.
@@ -147,7 +133,7 @@ pub fn moveWithin(
     path: Command.UnitPath,
     distance_max: u32,
 ) Exec.Error!?Rejection {
-    return unengagedMove(abilities.ability, exec, unit, path, .{
+    return unengagedMove(exec, unit, path, .{
         .action = .move,
         .distance = @min(distance_max, limits.distance_query_max),
     });
@@ -156,7 +142,7 @@ pub fn moveWithin(
 /// A failed Disengage (R-063) removes the Leading Model and ends the Activation.
 pub fn disengage(exec: *Exec, unit: ids.UnitId, path: Command.UnitPath) Exec.Error!?Rejection {
     if (moverProblem(exec, unit, path)) |rejection| return rejection;
-    const reader = readerOf(exec);
+    const reader = exec.reader();
     if (!reader.engaged(unit)) return .unit_not_engaged;
     // Judged where the Unit stands now (rules 8.5.4).
     const penalty = !supply.tacticalMass(&reader, unit);
@@ -191,24 +177,23 @@ const Unengaged = struct {
 };
 
 fn unengagedMove(
-    comptime lookup: Lookup,
     exec: *Exec,
     unit: ids.UnitId,
     path: Command.UnitPath,
     how: Unengaged,
 ) Exec.Error!?Rejection {
     if (moverProblem(exec, unit, path)) |rejection| return rejection;
-    const reader = readerOf(exec);
+    const reader = exec.reader();
     if (reader.engaged(unit)) return .unit_engaged;
     // R-052: going nowhere is a Hold.
     if (std.meta.eql(path.to, reader.unit(unit).models[path.leader].position)) return null;
     // A Unit with no Speed cannot Move, whatever distance it is given.
     const speed = characteristics.speed(&reader, unit) orelse return .not_eligible_now;
-    const rules = followers.rulesWith(lookup, &reader, unit);
+    const rules = followers.rulesWith(&reader, unit);
     const staged = try followers.stageRuled(exec, unit, path.leader, null, rules);
     const budget = how.distance orelse budgetOf(speed);
     if (try reposition(exec, &staged, path, .move, budget)) |rejection| return rejection;
-    try followers.moveEndedWith(lookup, exec, unit, how.action);
+    try followers.moveEnded(exec, unit, how.action);
     return null;
 }
 
@@ -244,6 +229,7 @@ pub fn leaderPath(
 ) Exec.Error!Route {
     const obstacles = &staged.obstacles;
     const start = staged.start();
+    // R-040: only the end must stand clear of walls; the way there may cross low ones.
     if (!movement_rules.modelEndpointLegal(obstacles, rule, command.to)) {
         const in_zone = rule == .deploy and
             movement_rules.moveEndpointLegal(obstacles, command.to);
@@ -258,6 +244,8 @@ pub fn leaderPath(
         const parts: []const []const Point = &.{ &.{start}, waypoints, &.{command.to} };
         return .{ .path = try std.mem.concat(exec.arena, Point, parts) };
     }
+    // R-080: with no waypoints, the shortest path from `start` is used (a Deploy's start is the
+    // point the command names, touching the Entry Edge).
     const found = geometry.paths.shortestPath(
         exec.arena,
         obstacles,
@@ -283,7 +271,7 @@ fn hasLegalEnd(exec: *Exec, staged: *const followers.Staged, budget: u32) Exec.E
             error.OutOfMemory => return error.OutOfMemory,
             error.TooComplex => return true,
         };
-    const steps: i32 = @intCast(budget / search_step_hundredths);
+    const steps: i32 = @intCast(budget / @as(u32, search_step_hundredths));
     var row = -steps;
     while (row <= steps) : (row += 1) {
         var column = -steps;
@@ -313,16 +301,12 @@ fn moverProblem(exec: *const Exec, unit: ids.UnitId, path: Command.UnitPath) ?Re
 /// The command's points come from a client: the geometry only takes points on the battlefield.
 pub fn pointsProblem(exec: *const Exec, path: Command.UnitPath) ?Rejection {
     const map = &exec.view().map;
-    if (path.waypoints.len > command_waypoint_count_max) return .waypoints_too_many;
+    if (path.waypoints.len > limits.waypoint_count_max) return .waypoints_too_many;
     if (!scene.onBattlefield(map, path.to)) return .end_illegal;
     for (path.waypoints) |point| {
         if (!scene.onBattlefield(map, point)) return .path_blocked;
     }
     return null;
-}
-
-fn readerOf(exec: *Exec) Reader {
-    return .{ .view = exec.view(), .arena = exec.arena };
 }
 
 fn budgetOf(speed_inches: u8) u32 {

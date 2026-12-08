@@ -22,10 +22,15 @@ const engine_typescript = header ++ typescript.generate(&.{
     .{ .name = "LegalActionsInput", .type = engine.wasm_abi.LegalActionsInput },
     .{ .name = "ClientEnvelope", .type = envelope.ClientEnvelope },
     .{ .name = "ServerEnvelope", .type = envelope.ServerEnvelope },
+    .{ .name = "NoticeEnvelope", .type = envelope.NoticeEnvelope },
     .{ .name = "List", .type = engine.lists.List },
     .{ .name = "TableSettings", .type = engine.lists.TableSettings },
     .{ .name = "ListReport", .type = engine.lists.ListReport },
     .{ .name = "ValidateListInput", .type = engine.wasm_abi.ValidateListInput },
+    .{ .name = "ListCheck", .type = engine.wasm_abi.ListCheck },
+    .{ .name = "ListTotalsInput", .type = engine.wasm_abi.ListTotalsInput },
+    .{ .name = "Totals", .type = engine.lists.Totals },
+    .{ .name = "TableLimits", .type = engine.lists.TableLimits },
     .{ .name = "MoveInput", .type = engine.wasm_abi.MoveInput },
     .{ .name = "MoveCheck", .type = engine.query.MoveCheck },
     .{ .name = "Spot", .type = engine.query.Follower },
@@ -42,6 +47,7 @@ const engine_typescript = header ++ typescript.generate(&.{
     .{ .name = "Control", .type = engine.query.Control },
     .{ .name = "AvailableSupplyInput", .type = engine.wasm_abi.AvailableSupplyInput },
     .{ .name = "HashViewInput", .type = engine.wasm_abi.HashViewInput },
+    .{ .name = "SupplyReport", .type = engine.query.SupplyReport },
     .{ .name = "BattlefieldInput", .type = engine.wasm_abi.BattlefieldInput },
     .{ .name = "BattlefieldCheck", .type = engine.map_preview.BattlefieldCheck },
     .{ .name = "LineOfSightInput", .type = engine.wasm_abi.LineOfSightInput },
@@ -74,6 +80,7 @@ const api_typescript = header ++ trimBlankLine(typescript.generate(&.{
     .{ .name = "ListValidation", .type = api.ListValidation },
     .{ .name = "Profile", .type = api.Profile },
     .{ .name = "HistoryPage", .type = api.HistoryPage },
+    .{ .name = "GameExport", .type = api.GameExport },
     .{ .name = "LeaderboardEntry", .type = api.LeaderboardEntry },
     .{ .name = "Table", .type = api.Table },
     .{ .name = "TableCreate", .type = api.TableCreate },
@@ -83,7 +90,18 @@ const api_typescript = header ++ trimBlankLine(typescript.generate(&.{
     .{ .name = "LobbyEnvelope", .type = api.LobbyEnvelope },
 }));
 
-const Output = enum { engine, data, api, json };
+/// Which engine `RulesVersion` each release label names, so the web never guesses.
+const versions_typescript = header ++ versions: {
+    var text: []const u8 = "import type { RulesVersion } from \"./engine\";\n\n" ++
+        "/** The engine's name for each release label of the Content Data. */\n" ++
+        "export const engine_versions: Record<string, RulesVersion> = {\n";
+    for (std.enums.values(engine.RulesVersion)) |version| {
+        text = text ++ "  \"" ++ version.label() ++ "\": \"" ++ @tagName(version) ++ "\",\n";
+    }
+    break :versions text ++ "};\n";
+};
+
+const Output = enum { engine, data, api, json, versions };
 
 pub fn main(init: std.process.Init) !void {
     const args = try init.minimal.args.toSlice(init.arena.allocator());
@@ -98,6 +116,7 @@ pub fn main(init: std.process.Init) !void {
         .data => try writer.writeAll(data_typescript),
         .api => try writer.writeAll(api_typescript),
         .json => try writeContentData(writer),
+        .versions => try writer.writeAll(versions_typescript),
     }
     try writer.flush();
 }

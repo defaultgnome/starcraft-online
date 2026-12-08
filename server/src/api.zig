@@ -15,7 +15,16 @@ pub const UpgradeId = data.UpgradeId;
 pub const FactionCardId = data.FactionCardId;
 pub const TacticalCardId = data.TacticalCardId;
 pub const CreepCardId = data.CreepCardId;
+pub const MissionCardId = data.MissionCardId;
+pub const DeploymentCardId = data.DeploymentCardId;
 pub const EngagementScale = @FieldType(data.MissionCard, "engagement_scale");
+
+/// What a list or table is limited by: an Engagement Scale, or Custom limits (not a scale).
+/// Mirrors engine `lists.TableSettings` field for field (a test keeps them equal); api cannot
+/// embed that type, because the generated api.d.ts would declare `TableSettings` twice.
+pub const Limits = union(enum) { scale: EngagementScale, custom: CustomLimits };
+/// R-010: each limit is set on its own.
+pub const CustomLimits = struct { minerals_max: u32, gas_max: u32 };
 /// Placeholder until maps exist in data/ (Pillar B); then this becomes data's MapId.
 pub const MapId = enum { ashfall_ruins };
 
@@ -123,31 +132,39 @@ pub const ListUnit = struct {
 pub const ListInput = struct {
     name: []const u8,
     faction: Faction,
-    scale: EngagementScale,
+    limits: Limits,
     units: []const ListUnit,
     faction_card: ?FactionCardId = null,
     tactical_cards: []const TacticalCardId = &.{},
     /// Zerg only.
     creep_card: ?CreepCardId = null,
+    /// Rules 9.2: 2 each for a legal list; a list being built may hold fewer.
+    mission_cards: []const MissionCardId = &.{},
+    deployment_cards: []const DeploymentCardId = &.{},
 };
 pub const ArmyList = struct {
     id: ListId,
     name: []const u8,
     faction: Faction,
-    scale: EngagementScale,
+    limits: Limits,
     units: []const ListUnit,
     faction_card: ?FactionCardId,
     tactical_cards: []const TacticalCardId,
     creep_card: ?CreepCardId,
+    mission_cards: []const MissionCardId,
+    deployment_cards: []const DeploymentCardId,
     /// Composition Options plus upgrades of the units, under the current rules version.
     minerals: u32,
+    /// False when the stored list no longer parses under the current content: its units and cards
+    /// are dropped. It can be listed, edited and deleted, not played.
+    playable: bool,
     updated_at_s: u32,
 };
 pub const ListSummary = struct {
     id: ListId,
     name: []const u8,
     faction: Faction,
-    scale: EngagementScale,
+    limits: Limits,
     minerals: u32,
 };
 pub const ListValidation = struct { legal: bool, problems: []const []const u8 };
@@ -171,19 +188,57 @@ pub const HistoryEntry = struct {
     game_id: GameId,
     status: GameStatus,
     ranked: bool,
-    scale: EngagementScale,
+    /// False when the stored game no longer parses under the current content: `scale`, `me` and
+    /// `opponent` (but the opponent's user) are neutral placeholders.
+    readable: bool,
+    /// Null: a Custom game.
+    scale: ?EngagementScale,
     created_at_s: u32,
     ended_at_s: ?u32,
     me: HistorySide,
     opponent: HistorySide,
 };
 pub const HistoryPage = struct { entries: []const HistoryEntry, next_before: ?GameId };
+/// `GET /api/games/:id/export.json`, finished games only, so the seed may leave the server here
+/// (ARCHITECTURE.md 6.5, ADR-0029). The stored JSON texts are passed on as they are, so a game
+/// written under older content still exports.
+pub const GameExport = struct {
+    game_id: GameId,
+    status: GameStatus,
+    rules_version: []const u8,
+    ranked: bool,
+    created_at_s: u32,
+    ended_at_s: ?u32,
+    settings_json: []const u8,
+    /// The game's PRNG seed as lowercase hex, so the game can be replayed and checked.
+    seed: []const u8,
+    /// In seat order.
+    players: []const GameExportPlayer,
+    /// In `seq` order; empty while no room has logged any.
+    commands: []const GameExportCommand,
+};
+pub const GameExportPlayer = struct {
+    user_id: UserId,
+    faction: []const u8,
+    /// The list as it was when the game started.
+    list_json: []const u8,
+    vp: u32,
+    /// Null until the game is finished.
+    result: ?GameResult,
+};
+pub const GameExportCommand = struct {
+    seq: u32,
+    /// Null for the server's own entries (clock, timers).
+    user_id: ?UserId,
+    ts_s: u32,
+    command_json: []const u8,
+    events_json: []const u8,
+};
 pub const LeaderboardEntry = struct { rank: u32, user: PublicUser, record: Record };
 
 // ---- tables (lobby) ----
 pub const TableSettings = struct {
-    scale: EngagementScale,
-    minerals_limit: u32,
+    limits: Limits,
     /// Per player; null is no clock.
     clock_minutes: ?u32,
     ranked: bool,
@@ -210,8 +265,10 @@ pub const TableJoin = struct { invite_code: ?[]const u8 };
 pub const SeatUpdate = struct { list_id: ?ListId, ready: bool };
 pub const TableStarted = struct { table_id: TableId, game_id: GameId };
 
-/// Server -> client messages on the "lobby" channel. Clients send only ClientEnvelope
-/// `subscribe` (envelope.zig); every subscribe is answered with a fresh `snapshot`.
+/// Server -> client messages on the "lobby" channel. Clients send `subscribe` and `unsubscribe`
+/// (ClientEnvelope, envelope.zig); every subscribe is answered with a fresh `snapshot` at the
+/// channel's current `seq`. A snapshot resets the client's last seq, even downward (a server
+/// restart restarts it); later messages rise, with gaps for changes not addressed to the client.
 pub const LobbyMessage = union(enum) {
     snapshot: Snapshot,
     table_upserted: TableUpserted,
@@ -219,7 +276,13 @@ pub const LobbyMessage = union(enum) {
     table_started: TableStarted,
     online: Online,
 
-    pub const Snapshot = struct { tables: []const Table, online_count: u32 };
+    pub const Snapshot = struct {
+        tables: []const Table,
+        online_count: u32,
+        /// The viewer's table that started lately: a tab that reconnects keeps its redirect. A
+        /// client may get it here and then again as `table_started`: it redirects once.
+        started: ?TableStarted,
+    };
     pub const TableUpserted = struct { table: Table };
     pub const TableRemoved = struct { table_id: TableId };
     pub const Online = struct { count: u32 };
@@ -240,8 +303,7 @@ test "a table with an empty seat encodes inside a lobby envelope" {
                 .ready = false,
             }, null },
             .settings = .{
-                .scale = .skirmish,
-                .minerals_limit = 1000,
+                .limits = .{ .scale = .skirmish },
                 .clock_minutes = null,
                 .ranked = false,
                 .map = .ashfall_ruins,
@@ -259,9 +321,11 @@ test "a table with an empty seat encodes inside a lobby envelope" {
     ++
         \\"name":"Ashfall","host_id":7,"seats":[{"user":{"id":7,"username":"Mira","icon_id":0,
     ++
-        \\"deleted":false},"list":null,"ready":false},null],"settings":{"scale":"skirmish",
+        \\"deleted":false},"list":null,"ready":false},null],
     ++
-        \\"minerals_limit":1000,"clock_minutes":null,"ranked":false,"map":"ashfall_ruins",
+        \\"settings":{"limits":{"scale":"skirmish"},"clock_minutes":null,
+    ++
+        \\"ranked":false,"map":"ashfall_ruins",
     ++
         \\"private":false},"status":"waiting","invite_code":null,"created_at_s":9}}}
     , encoded);

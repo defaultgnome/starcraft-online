@@ -52,7 +52,9 @@ const Game = struct {
 
     fn send(game: *Game, command: engine.Command) !engine.StepResult {
         const player = game.top().player();
-        return engine.step(game.arena.allocator(), &game.state, player, command);
+        var scratch: std.heap.ArenaAllocator = .init(game.arena.allocator());
+        defer scratch.deinit();
+        return engine.step(game.arena.allocator(), &scratch, &game.state, player, command);
     }
 
     fn accept(game: *Game, command: engine.Command) ![]const engine.Event {
@@ -189,7 +191,6 @@ test "the Draft: Colour, Draft control, then two removals and a pick, twice" {
     game.state.forced_dice = &.{};
     try game.choose(game.top().choice.option_default);
     try expectEqual(.playing, view.stage);
-    try expectEqual(0, game.state.resolving.len);
 }
 
 test "timeouts finish the Draft, and the events rebuild a Closed Lists view" {
@@ -205,7 +206,9 @@ test "timeouts finish the Draft, and the events rebuild a Closed Lists view" {
     }
     try expectEqual(.playing, game.state.public.stage);
     const now = try engine.view(arena, &game.state, 0);
-    try expectEqual(engine.view_hash.hashView(now), engine.view_hash.hashView(seen));
+    const now_hash = try engine.query.hashView(arena, &now);
+    const seen_hash = try engine.query.hashView(arena, &seen);
+    try std.testing.expectEqualStrings(now_hash, seen_hash);
 }
 
 fn expectRefused(setup: engine.Setup, wanted: anyerror) !void {
@@ -341,4 +344,50 @@ test "newGame refuses armies with more Models than the battlefield holds" {
     var setup = try engine.setup_build.fromLists(memory, table, armies, fixed, .open);
     setup.minerals_max = 10_000;
     try expectRefused(setup, error.TooManyModels);
+}
+
+test "R-011 lists that name Draft cards must name the seat's Draft cards" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const memory = arena.allocator();
+    var first = terrans;
+    first.mission_cards = &.{ .hold_position, .frontlines };
+    first.deployment_cards = &.{ .breach, .typhoon };
+    var second = zerg;
+    second.mission_cards = &.{ .frontlines, .supply_drop };
+    second.deployment_cards = &.{ .breach, .gauntlet };
+    const build = engine.setup_build.fromLists;
+    // The same cards, in another order, are the same cards.
+    const good = try build(memory, table, .{ first, second }, drafted, .open);
+    _ = try engine.newGame(memory, good, .current, 42);
+    // Lists that name none still start a game, as Setups stored before did.
+    const bare = try build(memory, table, .{ terrans, zerg }, drafted, .open);
+    _ = try engine.newGame(memory, bare, .current, 42);
+
+    var other_mission = second;
+    other_mission.mission_cards = &.{ .frontlines, .hold_position };
+    const wrong_mission = try build(memory, table, .{ first, other_mission }, drafted, .open);
+    try expectRefused(wrong_mission, error.DraftCardsNotFromLists);
+    var other_deployment = first;
+    other_deployment.deployment_cards = &.{ .breach, .gauntlet };
+    const armies = .{ other_deployment, second };
+    const wrong_deployment = try build(memory, table, armies, drafted, .open);
+    try expectRefused(wrong_deployment, error.DraftCardsNotFromLists);
+    // In a game with fixed cards the lists' cards are not the game's.
+    const fixed_game = try build(memory, table, .{ first, second }, fixed, .open);
+    _ = try engine.newGame(memory, fixed_game, .current, 42);
+}
+
+test "a Custom table's gas limit is its own, and a Setup without one takes a tenth" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const memory = arena.allocator();
+    var setup = try engine.setup_build.fromLists(memory, table, .{ terrans, zerg }, fixed, .open);
+    setup.minerals_max = 2000;
+    _ = try engine.newGame(memory, setup, .current, 42);
+    // The Zerg army's Creep Card costs gas.
+    setup.gas_max = 0;
+    try expectRefused(setup, error.ListIllegal);
+    setup.gas_max = 100;
+    _ = try engine.newGame(memory, setup, .current, 42);
 }

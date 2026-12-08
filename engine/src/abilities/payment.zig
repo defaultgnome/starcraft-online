@@ -107,7 +107,7 @@ const Fixture = struct {
             .{ .card = .{ .tactical = .barracks_proxy } },
             .{ .card = .{ .tactical = .barracks_proxy } },
         };
-        fixture.exec = .{ .arena = arena, .state = &fixture.state };
+        fixture.exec = Exec.init(arena, &fixture.state);
     }
 
     fn checked(

@@ -55,7 +55,8 @@ pub fn newGame(
         player.faction_card = brought.list.faction_card;
         player.cards = try cardsOf(arena, brought.list);
     }
-    var exec: Exec = .{ .arena = arena, .state = &state };
+    // The Draft reads no Boards, so the Scratch sharing the State arena builds none in it.
+    var exec = Exec.init(arena, &state);
     try draft.start(&exec, setup.cards);
     return .{ .state = state, .events = exec.events.items };
 }
@@ -134,11 +135,13 @@ test "a hand-built game starts round 1 with player 0 to activate" {
 test "step rejects the player who is not on top of the stack" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
+    var scratch: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer scratch.deinit();
     var state = try handBuiltGame(arena.allocator(), test_setup, .current, 42);
     const command: Command = .{ .hold = .{ .unit = 1 } };
-    const wrong = try step(arena.allocator(), &state, 1, command);
+    const wrong = try step(arena.allocator(), &scratch, &state, 1, command);
     try std.testing.expectEqual(.not_your_decision, wrong.rejected);
-    const right = try step(arena.allocator(), &state, 0, command);
+    const right = try step(arena.allocator(), &scratch, &state, 0, command);
     try std.testing.expectEqual(.unit_in_reserves, right.rejected);
 }
 

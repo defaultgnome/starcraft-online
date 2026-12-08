@@ -2,7 +2,7 @@
 
 const std = @import("std");
 const engine = @import("engine");
-const GameScenario = @import("../game_scenario.zig").GameScenario;
+const GameScenario = engine.GameScenario;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 
@@ -40,11 +40,11 @@ fn hold(unit: engine.UnitId) engine.Command {
 }
 
 fn top(scenario: *GameScenario) engine.Decision {
-    return scenario.state.public.decisionTop().?;
+    return scenario.view().decisionTop().?;
 }
 
 fn find(scenario: *GameScenario, id: engine.UnitId) *const engine.Unit {
-    return scenario.state.public.findUnit(id).?;
+    return scenario.unitOf(id);
 }
 
 test "Hold marks the Unit and the turn goes to the other player" {
@@ -54,7 +54,7 @@ test "Hold marks the Unit and the turn goes to the other player" {
     _ = try marine(&scenario, 0, 500, 900);
     const enemy = try marine(&scenario, 1, 3000, 500);
     try begin(&scenario, .movement, 0);
-    try expect(engine.legalActions(&scenario.state.public, mover).len > 0);
+    try expect(engine.legalActions(scenario.view(), mover).len > 0);
     try accept(&scenario, 0, hold(mover));
     try expectEqual(.movement, find(&scenario, mover).activated_in.?);
     try expectEqual(1, top(&scenario).activation.player);
@@ -88,16 +88,16 @@ test "after one player passes the other finishes alone, then the next Phase star
     try begin(&scenario, .movement, 1);
     // The first to Pass takes the First Player Marker (8.2.1).
     try accept(&scenario, 1, .pass);
-    try expectEqual(1, scenario.state.public.first_player);
+    try expectEqual(1, scenario.view().first_player);
     try expectEqual(.movement, find(&scenario, enemy).activated_in.?);
     try expectEqual(0, top(&scenario).activation.player);
     try accept(&scenario, 0, hold(mover));
     try expectEqual(0, top(&scenario).activation.player);
     try accept(&scenario, 0, hold(second));
     // No Unit left: player 0 must Pass, and both having passed, the Assault Phase begins.
-    try expectEqual(.assault, scenario.state.public.phase);
-    try expectEqual(1, scenario.state.public.first_player);
-    try expect(!scenario.state.public.players[0].passed);
+    try expectEqual(.assault, scenario.view().phase);
+    try expectEqual(1, scenario.view().first_player);
+    try expect(!scenario.view().players[0].passed);
     try expectEqual(1, top(&scenario).choice.player);
     try expectEqual(.first_activation, top(&scenario).choice.kind);
 }
@@ -114,7 +114,7 @@ test "R-059 the holder of the First Player Marker chooses, and by default goes f
     try refuse(&scenario, 0, .{ .choose = .{ .option = 2 } }, .wrong_decision);
     try accept(&scenario, 0, .{ .choose = .{ .option = 1 } });
     try expectEqual(1, top(&scenario).activation.player);
-    try expectEqual(1, scenario.state.public.decisions.len);
+    try expectEqual(1, scenario.view().decisions.len);
 }
 
 test "a locked First Player Marker is not claimed by passing" {
@@ -125,7 +125,7 @@ test "a locked First Player Marker is not claimed by passing" {
     try begin(&scenario, .movement, 1);
     try scenario.apply(.{ .first_player_set = .{ .player = 0, .locked = true } });
     try accept(&scenario, 1, .pass);
-    try expectEqual(0, scenario.state.public.first_player);
+    try expectEqual(0, scenario.view().first_player);
 }
 
 test "the Assault Phase activates only Units on the battlefield" {
@@ -138,8 +138,8 @@ test "the Assault Phase activates only Units on the battlefield" {
     try refuse(&scenario, 0, hold(reserves), .unit_in_reserves);
     try accept(&scenario, 0, hold(mover));
     // Neither side has anything left, so the game moves through Combat and Scoring.
-    try expectEqual(2, scenario.state.public.round);
-    try expectEqual(.movement, scenario.state.public.phase);
+    try expectEqual(2, scenario.view().round);
+    try expectEqual(.movement, scenario.view().phase);
 }
 
 test "a Disengage takes the Ranged Attack and the Charge" {
@@ -164,8 +164,8 @@ test "the Combat Phase activates only Engaged Units, and no one passes while one
     const idle = try marine(&scenario, 0, 500, 2000);
     const enemy = try marine(&scenario, 1, 1150, 1000);
     try begin(&scenario, .combat, 0);
-    try expectEqual(1, engine.legalActions(&scenario.state.public, fighting).len);
-    try expectEqual(0, engine.legalActions(&scenario.state.public, idle).len);
+    try expectEqual(1, engine.legalActions(scenario.view(), fighting).len);
+    try expectEqual(0, engine.legalActions(scenario.view(), idle).len);
     try refuse(&scenario, 0, .pass, .pass_not_allowed);
     const attack: engine.Command = .{
         .close_combat_attack = .{ .unit = idle, .target = enemy, .weapon = 0 },
@@ -183,7 +183,7 @@ test "a Unit freed before activating effectively passes" {
     try scenario.decide(.{ .unit_turn = .{ .player = 1, .unit = enemy, .stage = .after_action } });
     try scenario.apply(.{ .model_removed = .{ .unit = enemy, .model = 0 } });
     try accept(&scenario, 1, .end_activation);
-    try expectEqual(.scoring, scenario.state.public.phase);
+    try expectEqual(.scoring, scenario.view().phase);
 }
 
 test "ending an Activation drops what lasted only that long" {
@@ -221,7 +221,7 @@ test "R-062 a timeout at an activation is a Pass" {
     _ = try marine(&scenario, 1, 3000, 500);
     try begin(&scenario, .movement, 0);
     try accept(&scenario, 0, .timeout);
-    try expect(scenario.state.public.players[0].passed);
+    try expect(scenario.view().players[0].passed);
     try expectEqual(.movement, find(&scenario, mover).activated_in.?);
     try expectEqual(1, top(&scenario).activation.player);
 }
@@ -271,7 +271,7 @@ test "R-053 an Activation ends at once after the Action when no ability is usabl
     _ = try marine(&scenario, 1, 3000, 500);
     try begin(&scenario, .movement, 0);
     try accept(&scenario, 0, hold(mover));
-    try expectEqual(1, scenario.state.public.decisions.len);
+    try expectEqual(1, scenario.view().decisions.len);
     try expectEqual(1, top(&scenario).activation.player);
 }
 
@@ -281,7 +281,7 @@ test "legalActions offers Deploy to Reserves only, and Hold to the battlefield o
     const mover = try marine(&scenario, 0, 500, 500);
     const reserves = try scenario.unit(0, .marine, 1, &.{});
     try begin(&scenario, .movement, 0);
-    const view = &scenario.state.public;
+    const view = scenario.view();
     const waiting = engine.legalActions(view, reserves);
     try expectEqual(1, waiting.len);
     try expectEqual(.deploy, waiting[0]);
@@ -298,7 +298,7 @@ test "a hidden enemy Unit is refused like one that does not exist" {
     const hidden = try scenario.unit(1, .marine, 0, &.{});
     try begin(&scenario, .movement, 0);
     try refuse(&scenario, 0, hold(hidden), .unit_not_yours);
-    scenario.state.public.roster = .closed;
+    scenario.roster(.closed);
     try refuse(&scenario, 0, hold(hidden), .unit_not_found);
 }
 

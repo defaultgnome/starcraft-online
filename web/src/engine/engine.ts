@@ -1,53 +1,66 @@
-// The rules engine in the browser: engine.wasm behind typed calls. The wasm is a Vite asset
-// (see `engine-url.ts`); callers pass its URL to `loadEngine`.
-
+// The only file that touches wasm memory. Everything else gets plain values.
 import type {
   Battlefield,
   BattlefieldCheck,
   ClearanceObstacles,
   EngineExports,
+  GameView,
   LineOfSight,
   LineOfSightInput,
+  ListCheck,
+  ListTotalsInput,
+  SupplyReport,
+  TableLimits,
+  TableSettings,
+  Totals,
+  ValidateListInput,
   WasmResult,
 } from "../gen/engine";
 
+export type EngineResult<T> = WasmResult<T>;
+
+/** What the browser asks the rules engine. A `failure` is a message for the player. */
 export interface Engine {
-  checkBattlefield(map: Battlefield): WasmResult<BattlefieldCheck>;
-  lineOfSight(input: LineOfSightInput): WasmResult<LineOfSight>;
-  clearanceObstacles(map: Battlefield): WasmResult<ClearanceObstacles>;
+  /** What a pick costs; no Faction Card is needed. */
+  listTotals(input: ListTotalsInput): EngineResult<Totals>;
+  /** The legality of a list, with the engine's own words for each violation. */
+  validateList(input: ValidateListInput): EngineResult<ListCheck>;
+  /** The Mineral and Vespene Gas limits of a table. */
+  tableLimits(settings: TableSettings): EngineResult<TableLimits>;
+  /** The Supply Pool, each player's Supply and each Unit's Current Supply Value. */
+  supply(view: GameView): EngineResult<SupplyReport>;
+  /** The map builder's load check of a battlefield. */
+  checkBattlefield(map: Battlefield): EngineResult<BattlefieldCheck>;
+  /** Line of sight between two bases on a battlefield with no Units. */
+  lineOfSight(input: LineOfSightInput): EngineResult<LineOfSight>;
+  /** The obstacles of Gap Clearance on a battlefield, as closure segments. */
+  clearanceObstacles(map: Battlefield): EngineResult<ClearanceObstacles>;
 }
 
-const load_failure = "Can't load the rules engine.";
-const memory_failure = "The rules engine ran out of memory.";
-/** Bytes before the JSON in a result buffer: its length, little-endian. */
-const header_len = 4;
-
-const loading = new Map<string, Promise<Engine>>();
-
-/** Fetches and instantiates engine.wasm once per url; a failed load is retried on the next call. */
-export function loadEngine(url: string): Promise<Engine> {
-  const cached = loading.get(url);
-  if (cached) return cached;
-  const started = instantiate(url).catch((error: unknown) => {
-    loading.delete(url);
-    throw error;
-  });
-  loading.set(url, started);
-  return started;
+/** The engine misbehaved: out of memory or a result with no shape. A bug, not a message. */
+export class EngineError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "EngineError";
+  }
 }
 
-/** The typed calls over raw exports (tests pass fakes). */
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+const result_header_len = 4;
+
+/** Pure over its exports, so tests pass fakes. */
 export function engineFrom(exports: EngineExports): Engine {
   return {
-    checkBattlefield: (map) =>
-      call(exports, (p, l) => exports.checkBattlefield(p, l), { map: battlefieldOf(map) }),
+    listTotals: (input) => call(exports, exports.listTotals, input),
+    validateList: (input) => call(exports, exports.validateList, input),
+    tableLimits: (settings) => call(exports, exports.tableLimits, settings),
+    supply: (view) => call(exports, exports.supply, { view }),
+    checkBattlefield: (map) => call(exports, exports.checkBattlefield, { map: battlefieldOf(map) }),
     lineOfSight: (input) =>
-      call(exports, (p, l) => exports.lineOfSight(p, l), {
-        ...input,
-        map: battlefieldOf(input.map),
-      }),
+      call(exports, exports.lineOfSight, { ...input, map: battlefieldOf(input.map) }),
     clearanceObstacles: (map) =>
-      call(exports, (p, l) => exports.clearanceObstacles(p, l), { map: battlefieldOf(map) }),
+      call(exports, exports.clearanceObstacles, { map: battlefieldOf(map) }),
   };
 }
 
@@ -67,53 +80,65 @@ export function battlefieldOf(map: Battlefield): Battlefield {
   };
 }
 
-async function instantiate(url: string): Promise<Engine> {
-  try {
-    const response = await fetch(url);
-    if (!response.ok) throw new Error(load_failure);
-    const { instance } = await WebAssembly.instantiate(await response.arrayBuffer(), {});
-    return engineFrom(narrow(instance.exports));
-  } catch {
-    // A fetch error, a missing file, or a body that is not the engine (an HTML fallback page).
-    throw new Error(load_failure);
-  }
+/** Compiles `engine.wasm` (it has no imports). For tests; the browser streams it. */
+export async function instantiateEngine(bytes: BufferSource): Promise<Engine> {
+  const { instance } = await WebAssembly.instantiate(bytes, {});
+  return engineFrom(instance.exports as unknown as EngineExports);
 }
 
-/** The export table as `EngineExports`, or an error when engine.wasm is not the engine. */
-function narrow(exports: WebAssembly.Exports): EngineExports {
-  const { memory, alloc, free, checkBattlefield, lineOfSight, clearanceObstacles } = exports;
-  if (
-    !(memory instanceof WebAssembly.Memory) ||
-    typeof alloc !== "function" ||
-    typeof free !== "function" ||
-    typeof checkBattlefield !== "function" ||
-    typeof lineOfSight !== "function" ||
-    typeof clearanceObstacles !== "function"
-  ) {
-    throw new Error(load_failure);
+/** Streams `response` when the server says it is wasm, otherwise reads it whole. */
+export async function instantiateEngineResponse(response: Response): Promise<Engine> {
+  if (response.headers.get("content-type")?.includes("application/wasm")) {
+    const { instance } = await WebAssembly.instantiateStreaming(response, {});
+    return engineFrom(instance.exports as unknown as EngineExports);
   }
-  // The engine has more exports; the typed calls use only these.
-  return exports as unknown as EngineExports;
+  return instantiateEngine(await response.arrayBuffer());
 }
 
 type Export = (ptr: number, len: number) => number;
 
-function call<T>(exports: EngineExports, run: Export, input: object): WasmResult<T> {
-  const bytes = new TextEncoder().encode(JSON.stringify(input));
+/**
+ * One call: JSON in, JSON out, both buffers handed back.
+ *
+ * Never keep a typed array over `memory.buffer` across a call: a call may grow the memory,
+ * which detaches the old buffer. Every view here is made right before it is used.
+ */
+function call<I, O>(exports: EngineExports, fn: Export, input: I): EngineResult<O> {
+  const bytes = encoder.encode(JSON.stringify(input));
+  if (bytes.length === 0) throw new EngineError("The engine was given no input.");
   const ptr = exports.alloc(bytes.length);
-  if (ptr === 0) throw new Error(memory_failure);
-  let out: number;
+  if (ptr === 0) throw new EngineError("The engine is out of memory.");
+  let out = 0;
+  let out_len = 0;
   try {
     new Uint8Array(exports.memory.buffer, ptr, bytes.length).set(bytes);
-    out = run(ptr, bytes.length);
+    out = fn(ptr, bytes.length);
+    if (out === 0) throw new EngineError("The engine is out of memory.");
+    // The length is read first and kept: the result is freed with it however the checks go.
+    out_len = result_header_len;
+    const memory_len = exports.memory.buffer.byteLength;
+    if (out + result_header_len > memory_len) throw new EngineError("The engine result is bad.");
+    const json_len = new DataView(exports.memory.buffer).getUint32(out, true);
+    out_len = result_header_len + json_len;
+    if (out + out_len > memory_len) throw new EngineError("The engine result is bad.");
+    const text = decoder.decode(
+      new Uint8Array(exports.memory.buffer, out + result_header_len, json_len),
+    );
+    return resultOf<O>(JSON.parse(text));
   } finally {
     exports.free(ptr, bytes.length);
+    if (out !== 0) exports.free(out, out_len);
   }
-  if (out === 0) throw new Error(memory_failure);
-  // The call may have grown memory, which detaches the old buffer: read the fresh one.
-  const buffer = exports.memory.buffer;
-  const length = new DataView(buffer).getUint32(out, true);
-  const json = new TextDecoder().decode(new Uint8Array(buffer, out + header_len, length));
-  exports.free(out, header_len + length);
-  return JSON.parse(json) as WasmResult<T>;
+}
+
+// Exactly one of `ok` or `failure`, and a failure is a message.
+function resultOf<O>(raw: unknown): EngineResult<O> {
+  if (typeof raw === "object" && raw !== null) {
+    const has_ok = "ok" in raw;
+    if (has_ok !== "failure" in raw) {
+      if (has_ok) return raw as { ok: O };
+      if ("failure" in raw && typeof raw.failure === "string") return { failure: raw.failure };
+    }
+  }
+  throw new EngineError("The engine result is bad.");
 }

@@ -1,5 +1,5 @@
 //! The `ability_input` Decision: an ability waiting for targets or a position. The ability's
-//! `resume_input` gets the answer; the clock declines.
+//! `InputFn` it named gets the answer; the clock declines.
 
 const std = @import("std");
 const assert = std.debug.assert;
@@ -8,6 +8,7 @@ const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const command = @import("../command.zig");
 const ctx_file = @import("ctx.zig");
+const stack = @import("../decision_stack.zig");
 const use_file = @import("use.zig");
 const Command = command.Command;
 const Ctx = ctx_file.Ctx;
@@ -26,10 +27,15 @@ pub const Input = struct {
 };
 
 /// Only while an ability is being used, resumed or run by a trigger, as `Ctx.choose`.
-pub fn ask(ctx: *Ctx, asked: Input) Exec.Error!void {
+pub fn ask(ctx: *Ctx, asked: Input, then: ctx_file.InputFn) Exec.Error!void {
     assert(asked.player < ids.player_count);
     const use = ctx.use.?;
-    try ctx.exec.pushResolution(.{ .ability = .{
+    try stack.ask(ctx.exec, .{ .ability_input = .{
+        .player = asked.player,
+        .owner = use.owner,
+        .ability = use.ability,
+        .kind = asked.kind,
+    } }, .{ .answer = .{ .ability = .{
         .player = use.player,
         .owner = use.owner,
         .ability = use.ability,
@@ -42,13 +48,8 @@ pub fn ask(ctx: *Ctx, asked: Input) Exec.Error!void {
         .stage = asked.stage,
         .resolving_floor = @intCast(ctx.resolving_floor),
         .resolved = ctx.resolved,
-    } });
-    try ctx.exec.pushDecision(.{ .ability_input = .{
-        .player = asked.player,
-        .owner = use.owner,
-        .ability = use.ability,
-        .kind = asked.kind,
-    } });
+        .then = .{ .input = then },
+    } } });
 }
 
 pub fn handleInput(
@@ -56,37 +57,22 @@ pub fn handleInput(
     player: ids.PlayerId,
     answer: Command.AbilityInput,
 ) Exec.Error!?Rejection {
-    return inputWith(abilities.ability, exec, player, answer);
-}
-
-/// `handleInput` with the abilities' code from `lookup`, so tests can supply their own. The
-/// targets must name what there is; the ability's own code judges the rest.
-pub fn inputWith(
-    comptime lookup: Lookup,
-    exec: *Exec,
-    player: ids.PlayerId,
-    answer: Command.AbilityInput,
-) Exec.Error!?Rejection {
     const top = exec.view().decisionTop() orelse return .no_decision_pending;
     if (top != .ability_input or top.ability_input.player != player) return .wrong_decision;
-    const resolving = exec.state.resolving;
-    if (resolving.len == 0 or resolving[resolving.len - 1].kind != .ability) return .wrong_decision;
+    // Every ability_input is paired with its ability's Resolution, which `resumeInput` takes.
+    if (!stack.pairedWith(exec, .ability)) return .wrong_decision;
+    if (stack.peek(exec, .ability).then != .input) return .wrong_decision;
     if (!answer.decline) {
         const view = exec.view();
         const refused = use_file.targetsRefusalHiding(view, player, answer.targets, .allowed);
         if (refused) |why| return why;
         if (wanted(top.ability_input.kind, answer)) |why| return why;
     }
-    return resumeWith(lookup, exec, try owned(exec, answer));
+    return resumeInput(exec, try owned(exec, answer));
 }
 
 pub fn handleTimeout(exec: *Exec) Exec.Error!?Rejection {
-    return timeoutWith(abilities.ability, exec);
-}
-
-/// The clock declines. A decline is never refused: the clock never sticks.
-pub fn timeoutWith(comptime lookup: Lookup, exec: *Exec) Exec.Error!?Rejection {
-    const refused = try resumeWith(lookup, exec, .{ .decline = true });
+    const refused = try resumeInput(exec, .{ .decline = true });
     assert(refused == null);
     return null;
 }
@@ -100,15 +86,14 @@ fn wanted(kind: Decision.InputKind, answer: Command.AbilityInput) ?Rejection {
     };
 }
 
-fn resumeWith(
-    comptime lookup: Lookup,
+fn resumeInput(
     exec: *Exec,
     answer: Command.AbilityInput,
 ) Exec.Error!?Rejection {
-    try exec.popDecision();
-    const waiting = exec.popResolution().kind.ability;
-    var ctx = use_file.resumed(&lookup, exec, waiting);
-    try lookup(waiting.ability).resume_input.?(&ctx, waiting, answer);
+    const waiting = try stack.answer(exec, .ability);
+    var ctx = use_file.resumed(exec, waiting);
+    const resumed = waiting.then.input(&ctx, waiting, answer);
+    if (try use_file.run(&ctx, resumed)) |why| return why;
     return use_file.finish(&ctx);
 }
 

@@ -10,6 +10,7 @@ const ids = @import("../ids.zig");
 const owner_file = @import("owner.zig");
 const redaction = @import("../view_redaction.zig");
 const GameView = @import("../game_view.zig").GameView;
+const Reader = @import("reader.zig").Reader;
 const Rejection = @import("../rejection.zig").Rejection;
 const Unit = @import("../unit.zig").Unit;
 const CardIndex = @import("../player.zig").CardIndex;
@@ -22,19 +23,20 @@ pub const Availability = union(enum) {
 
 /// `unit` is the one acting, `owner` the Unit or card that prints the ability.
 pub fn of(
-    view: *const GameView,
+    reader: *const Reader,
     player: ids.PlayerId,
     unit: ids.UnitId,
     owner: command.AbilityOwner,
     ability: data.AbilityId,
 ) Availability {
+    const view = reader.view;
     const acting = view.findUnit(unit) orelse return .{ .refused = .unit_not_found };
     if (acting.owner != player) {
         // Saying it is not theirs would confirm a hidden Unit exists (ADR-0012).
         const hidden = view.roster == .closed and redaction.isHidden(acting);
         return .{ .refused = if (hidden) .unit_not_found else .unit_not_yours };
     }
-    if (!acting.onBattlefield() and !usableInReserves(view, acting, ability)) {
+    if (!acting.onBattlefield() and !usableInReserves(reader, acting, ability)) {
         return .{ .refused = .unit_in_reserves };
     }
     // A Unit's own ability is used by that Unit.
@@ -51,9 +53,9 @@ pub fn of(
 
 /// FAQ: a Unit in Reserves uses only what an ability of its says works there (Raiders Roll).
 /// Under Closed Lists the use reveals it first (`arrival.revealInReserves`).
-fn usableInReserves(view: *const GameView, acting: *const Unit, ability: data.AbilityId) bool {
+fn usableInReserves(reader: *const Reader, acting: *const Unit, ability: data.AbilityId) bool {
     if (acting.destroyed) return false;
-    return arrival.usableInReserves(view, acting, ability);
+    return arrival.usableInReserves(reader, acting, ability);
 }
 
 /// Whether the card's ability cannot be used again for now, whichever Unit asks.

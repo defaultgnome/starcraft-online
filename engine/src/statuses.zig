@@ -3,7 +3,8 @@
 //! (`attack/casualties.zig`).
 
 const abilities = @import("abilities.zig");
-const characteristics = @import("rules/characteristics.zig");
+const questions = @import("rules/question.zig");
+const asking = @import("rules/ask.zig");
 const ids = @import("ids.zig");
 const reactions = @import("reactions.zig");
 const Exec = @import("exec.zig").Exec;
@@ -12,13 +13,13 @@ const StatusKind = @import("effect.zig").StatusKind;
 
 /// R-109: every HIDDEN Unit on the battlefield that a "while within" source reaches loses
 /// HIDDEN. BURROWED stays.
-pub fn revealDetected(lookup: *const abilities.Lookup, exec: *Exec) Exec.Error!void {
+pub fn revealDetected(exec: *Exec) Exec.Error!void {
     // Events replace the slice, so this one stays as it was while it is walked.
     for (exec.view().units) |unit| {
         if (!unit.onBattlefield() or !unit.statuses.hidden) continue;
-        const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
-        var question: characteristics.Question = .{ .detection = .{ .unit = unit.id } };
-        characteristics.askFrom(lookup, &reader, unit.id, &question);
+        const reader = exec.reader();
+        var question: questions.Question = .{ .detection = .{ .unit = unit.id } };
+        asking.ask(&reader, unit.id, &question);
         if (question.detection.detected) try remove(exec, unit.id, .hidden);
     }
 }

@@ -31,7 +31,7 @@ const Point = geometry.Point;
 
 /// Soft limit: Units in a game, Reserves and Destroyed Units included, the most `apply` takes.
 /// Destroyed Units stay, so SUMMONs can reach it; one past it is refused (`board_full`).
-const unit_count_max = limits.board_model_count_max;
+const unit_count_max = limits.unit_count_max;
 
 /// What a card's text changes about setting a Unit. A field added here needs a default.
 pub const Rule = struct {
@@ -55,13 +55,13 @@ pub fn summon(
     profile: data.UnitProfileId,
     parent: ids.UnitId,
     at: command.LeaderPath,
-) Exec.Error!?Rejection {
+) Ctx.Error!void {
     const view = ctx.exec.view();
-    const found = view.findUnit(parent) orelse return refuse(ctx, .unit_not_found);
-    if (!found.onBattlefield()) return refuse(ctx, .unit_in_reserves);
+    const found = view.findUnit(parent) orelse return ctx.refuse(.unit_not_found);
+    if (!found.onBattlefield()) return ctx.refuse(.unit_in_reserves);
     const card = content.unitProfile(view.rules_version, profile);
     const unit = newUnit(view, found.owner, profile, card.composition[0].models, parent);
-    if (contactProblem(ctx.exec, unit, found, at)) |why| return refuse(ctx, why);
+    if (contactProblem(ctx.exec, unit, found, at)) |why| return ctx.refuse(why);
     return bringIn(ctx, unit, at, .out_of_zones);
 }
 
@@ -72,20 +72,20 @@ pub fn setUnit(
     profile: data.UnitProfileId,
     at: command.LeaderPath,
     rule: Rule,
-) Exec.Error!?Rejection {
+) Ctx.Error!void {
     const view = ctx.exec.view();
     const card = content.unitProfile(view.rules_version, profile);
     const unit = newUnit(view, ctx.player, profile, card.composition[0].models, null);
     // Where the Models other than the Leading Model end is known once they are set.
     const before = ctx.exec.state.*;
     const event_count = ctx.exec.events.items.len;
-    if (try bringIn(ctx, unit, at, .out_of_zones)) |why| return why;
+    try bringIn(ctx, unit, at, .out_of_zones);
     if (enemyWithin(ctx.exec.view(), unit.id, rule.enemy_distance_more_than)) {
         ctx.exec.state.* = before;
         ctx.exec.events.shrinkRetainingCapacity(event_count);
-        return refuse(ctx, .end_illegal);
+        return ctx.refuse(.end_illegal);
     }
-    return null;
+    return;
 }
 
 /// "Remove this Unit at the End of the Round": it leaves play, Destroyed by nothing, and no one
@@ -148,13 +148,13 @@ pub fn bringIn(
     unit: Unit,
     path: command.LeaderPath,
     keeps: Keeps,
-) Exec.Error!?Rejection {
+) Ctx.Error!void {
     const exec = ctx.exec;
-    if (problem(exec, unit, path)) |why| return refuse(ctx, why);
+    if (problem(exec, unit, path)) |why| return ctx.refuse(why);
     const rule: movement_rules.EndRule = switch (keeps) {
         .out_of_zones => .{
             .deploy = try movement.enemyZones(exec, unit.owner) orelse
-                return refuse(ctx, .not_eligible_now),
+                return ctx.refuse(.not_eligible_now),
         },
         .out_of_engagement => .move,
     };
@@ -162,7 +162,7 @@ pub fn bringIn(
     if (!movement_rules.modelEndpointLegal(&staged.obstacles, rule, path.to)) {
         const fits = movement_rules.moveEndpointLegal(&staged.obstacles, path.to);
         const in_zone = keeps == .out_of_zones and fits;
-        return refuse(ctx, if (in_zone) .in_zone_of_influence else .end_illegal);
+        return ctx.refuse(if (in_zone) .in_zone_of_influence else .end_illegal);
     }
     const line = try exec.arena.dupe(Point, &.{ path.to, path.to });
     const outcome = try followers.placeAll(exec, &staged, .{
@@ -170,11 +170,11 @@ pub fn bringIn(
         .rule = rule,
         .manual = path.followers,
     });
-    if (outcome == .rejected) return refuse(ctx, outcome.rejected);
+    if (outcome == .rejected) return ctx.refuse(outcome.rejected);
     assert(exec.view().findUnit(unit.id).?.onBattlefield());
     // R-161: no Deploy, so no Reaction to one is asked for.
     try exec.emit(.{ .activation_marked = .{ .unit = unit.id, .phase = exec.view().phase } });
-    return null;
+    return;
 }
 
 pub fn radiusOf(card: *const data.UnitProfile) i32 {
@@ -210,7 +210,7 @@ fn problem(exec: *const Exec, unit: Unit, path: command.LeaderPath) ?Rejection {
     if (view.units.len >= unit_count_max) return .board_full;
     if (!boardHasRoom(view, unit.model_count_starting)) return .board_full;
     // Supply is read from the cards alone; nothing is allocated.
-    const reader: Reader = .{ .view = view, .arena = .failing };
+    const reader: Reader = .{ .view = view, .lookup = exec.state.lookup };
     if (supply.availableSupply(&reader, unit.owner)) |available| {
         const card = content.unitProfile(view.rules_version, unit.profile);
         if (lists.bracketSupply(card, unit.model_count_starting) > available) {
@@ -241,11 +241,6 @@ fn enemyWithin(view: *const GameView, id: ids.UnitId, distance: i32) bool {
     return false;
 }
 
-fn refuse(ctx: *Ctx, why: Rejection) ?Rejection {
-    ctx.rejected = why;
-    return why;
-}
-
 test "a Summoned Unit removed at the End of the Round leaves its id unused for good" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
@@ -256,10 +251,10 @@ test "a Summoned Unit removed at the End of the Round leaves its id unused for g
         },
     };
     var state = try @import("../game.zig").handBuiltGame(arena.allocator(), setup, .current, 42);
-    var exec: Exec = .{ .arena = arena.allocator(), .state = &state };
+    var exec = Exec.init(arena.allocator(), &state);
     var ctx: Ctx = .{
         .exec = &exec,
-        .reader = .{ .view = exec.view(), .arena = exec.arena },
+        .reader = exec.reader(),
         .player = 0,
         .ability = .holo_decoy,
         .resolving_floor = 0,

@@ -1,15 +1,35 @@
-import type { Table, TableSettings } from "../../gen/api";
+import type { Limits, Table, TableSettings } from "../../gen/api";
+import type { CustomLimits } from "../../gen/api";
+import { mineralsLabelOf } from "../../ui/values";
 
 export type TimerChoice = "none" | "long" | "short" | "custom";
 
 export const timer_minutes = { none: null, long: 90, short: 45 } as const;
-/** Bounds of the Custom inputs: the server's (lobby/Lobby.zig). */
+/** Bounds of the Custom inputs: the server's (lobby/Lobby.zig, lists/validate.zig). */
 export const clock_range_minutes = [1, 600] as const;
-export const minerals_range = [1, 100_000] as const;
+export const minerals_range = [1, 50_000] as const;
+export const gas_range = [0, 10_000] as const;
+
+/** The longest table name, in UTF-8 bytes: the server's (lobby/slot.zig `name_bytes_max`). */
+export const name_bytes_max = 40;
+
+/** Whether a table name is within the server's bound, which counts bytes, not characters. */
+export function nameFits(name: string): boolean {
+  return new TextEncoder().encode(name).length <= name_bytes_max;
+}
+
+/** The longest prefix of `name` that fits the bound, never cutting a character in two. */
+export function fitName(name: string): string {
+  let kept = "";
+  for (const character of name) {
+    if (!nameFits(kept + character)) break;
+    kept += character;
+  }
+  return kept;
+}
 
 export const default_settings: TableSettings = {
-  scale: "skirmish",
-  minerals_limit: 1000,
+  limits: { scale: "skirmish" },
   clock_minutes: timer_minutes.short,
   ranked: false,
   map: "ashfall_ruins",
@@ -28,19 +48,41 @@ export function timerLabel(clock_minutes: number | null): string {
   return choice === "custom" ? `${clock_minutes} min` : names[choice];
 }
 
-export const resourcesLabel = (minerals: number): string => `${minerals / 1000}K`;
+export type SizeChoice = "1k" | "2k" | "custom";
 
-export function mineralsChange(minerals_limit: number) {
-  const scale: TableSettings["scale"] = minerals_limit <= 1000 ? "skirmish" : "standard";
-  return { minerals_limit, scale };
+export const size_limits: Record<Exclude<SizeChoice, "custom">, Limits> = {
+  "1k": { scale: "skirmish" },
+  "2k": { scale: "standard" },
+};
+
+export function sizeChoice(limits: Limits): SizeChoice {
+  if ("custom" in limits) return "custom";
+  return limits.scale === "skirmish" ? "1k" : "2k";
 }
+
+/**
+ * The limits a table has after the host picks `choice`. Custom starts from `custom_start` (the
+ * engine's answer for the current limits); with none yet, the limits stay.
+ */
+export function limitsFor(
+  choice: SizeChoice,
+  current: Limits,
+  custom_start: CustomLimits | null,
+): Limits {
+  if (choice !== "custom") return size_limits[choice];
+  return custom_start ? { custom: custom_start } : current;
+}
+
+/** The Mineral limit of the table, as "1K". */
+export const resourcesLabel = (limits: Limits): string => `${mineralsLabelOf(limits) / 1000}K`;
 
 export function parseWhole(text: string, [min, max]: readonly [number, number]): number | null {
   const value = Number(text);
   return Number.isInteger(value) && value >= min && value <= max ? value : null;
 }
 
-export function tableOf(tables: readonly Table[], user_id: number): Table | null {
+export function tableOf(tables: readonly Table[], user_id: number | null): Table | null {
+  if (user_id === null) return null;
   return tables.find((table) => table.seats.some((seat) => seat?.user.id === user_id)) ?? null;
 }
 

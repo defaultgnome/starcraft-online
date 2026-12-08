@@ -31,6 +31,29 @@ test("a non-Failure error body still gives a human message", async () => {
   expect(error.message).toBe("The server failed. Try again.");
 });
 
+test("a success that is not JSON is the server failing, not a SyntaxError", async () => {
+  answer(200, "<html>proxy</html>");
+  const error = await failureOf(api("GET", "/api/me"));
+  expect(error).toMatchObject({ status: 200, code: "internal" });
+  expect(error.message).toBe("The server failed. Try again.");
+});
+
+test("a success body that is not an object is refused", async () => {
+  for (const body of ["null", "3", '"text"']) {
+    answer(200, body);
+    expect(await failureOf(api("GET", "/api/me"))).toMatchObject({ code: "internal" });
+  }
+});
+
+test("an object or a list passes, and 204 is undefined", async () => {
+  answer(200, '{"id":1}');
+  expect(await api("GET", "/api/me")).toEqual({ id: 1 });
+  answer(200, "[]");
+  expect(await api("GET", "/api/lists")).toEqual([]);
+  answer(204, null);
+  expect(await api("DELETE", "/api/lists/1")).toBeUndefined();
+});
+
 test("a network failure is status 0", async () => {
   vi.stubGlobal("fetch", async () => {
     throw new TypeError("fetch failed");

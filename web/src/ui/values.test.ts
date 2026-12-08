@@ -1,5 +1,30 @@
 import { describe, expect, test } from "vitest";
-import { initials, parseFaction, pickRandomFaction, sliderPercent } from "./values";
+import {
+  mineralsLabelOf,
+  initials,
+  limitsLabel,
+  parseFaction,
+  pickRandomFaction,
+  scaleLabel,
+  sliderPercent,
+} from "./values";
+
+describe("limits", () => {
+  test("a scale is named, Custom shows both limits", () => {
+    expect(limitsLabel({ scale: "skirmish" })).toBe("Skirmish");
+    expect(limitsLabel({ scale: "standard" })).toBe("Standard");
+    expect(limitsLabel({ custom: { minerals_max: 1500, gas_max: 150 } })).toBe("Custom 1.5K / 150");
+  });
+  test("a game without a scale is Custom", () => {
+    expect(scaleLabel(null)).toBe("Custom");
+    expect(scaleLabel("standard")).toBe("Standard");
+  });
+  test("a label's Mineral limit is the scale's, or the Custom one", () => {
+    expect(mineralsLabelOf({ scale: "skirmish" })).toBe(1000);
+    expect(mineralsLabelOf({ scale: "standard" })).toBe(2000);
+    expect(mineralsLabelOf({ custom: { minerals_max: 500, gas_max: 7 } })).toBe(500);
+  });
+});
 
 describe("stored faction", () => {
   test("keeps a known faction", () => expect(parseFaction("zerg")).toBe("zerg"));

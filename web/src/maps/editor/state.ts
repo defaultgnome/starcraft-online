@@ -128,7 +128,7 @@ function pieceFromTerrain(
 /** `on` becomes an index; groups are renumbered 0.. in order of first use. */
 export function toMapFile(state: EditorState): { map: MapFile; comments: MapComments } {
   const index_of = new Map<PieceId, number>();
-  state.pieces.forEach((piece, index) => index_of.set(piece.id, index));
+  for (const [index, piece] of state.pieces.entries()) index_of.set(piece.id, index);
   const group_of = new Map<number, number>();
   const terrain: MapTerrain[] = state.pieces.map((piece) => {
     let group: number | null = null;

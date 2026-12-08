@@ -2,11 +2,14 @@
 //! the command is accepted. This file only routes; the owning file has the rules.
 
 const std = @import("std");
+const builtin = @import("builtin");
 const assert = std.debug.assert;
 const Allocator = std.mem.Allocator;
 const ids = @import("ids.zig");
 const missions = @import("missions.zig");
 const activation = @import("flow/activation.zig");
+const activation_order = @import("flow/activation_order.zig");
+const ActivationCommand = @import("flow/activation_command.zig").ActivationCommand;
 const phases = @import("flow/phases.zig");
 const timeout = @import("flow/timeout.zig");
 const scoring = @import("flow/scoring.zig");
@@ -17,6 +20,7 @@ const close_combat = @import("actions/close_combat.zig");
 const sequence = @import("attack/sequence.zig");
 const casualties = @import("attack/casualties.zig");
 const reactions = @import("reactions.zig");
+const stack = @import("decision_stack.zig");
 const use = @import("abilities/use.zig");
 const hits = @import("abilities/hits.zig");
 const input = @import("abilities/input.zig");
@@ -25,6 +29,7 @@ const Decision = @import("decision.zig").Decision;
 const Event = @import("event.zig").Event;
 const Exec = @import("exec.zig").Exec;
 const Rejection = @import("rejection.zig").Rejection;
+const Resolution = @import("resolution.zig").Resolution;
 const State = @import("state.zig").State;
 
 /// Hard limit: no command resumes or advances this many times.
@@ -39,34 +44,59 @@ pub const StepResult = union(enum) {
 /// `arena` holds the events and what the State grows into, so it must outlive the State. A
 /// rejected command leaves `state` as it was.
 ///
+/// `scratch` holds what only this call needs, the Boards the rules look at; `step` resets it
+/// before it returns, so nothing in it survives. Running out of memory in either arena is
+/// `error.OutOfMemory`, and then `state` is as it was too. The caller says when `arena` is
+/// compacted (`compact.zig`): it grows by the garbage of every command.
+///
 /// The command's slices are the caller's and live only for this call: a handler that keeps one
 /// in an event or in the State must dupe it into `exec.arena`. `step` does not check the option
 /// of `choose` or `draft_pick` against the Decision: their handlers range-check it.
 pub fn step(
     arena: Allocator,
+    scratch: *std.heap.ArenaAllocator,
     state: *State,
     player: ids.PlayerId,
     command: Command,
 ) Allocator.Error!StepResult {
     assert(player < ids.player_count);
+    defer resetScratch(scratch);
     var next = state.*;
-    var exec: Exec = .{ .arena = arena, .state = &next };
-    if (try handle(&exec, player, command)) |rejection| return .{ .rejected = rejection };
+    var exec = Exec.init(arena, &next);
+    exec.scratch.arena = scratch.allocator();
+    const refused = try handle(&exec, player, command);
+    // Judged on a Board with no Models, a refusal is none.
+    try exec.scratch.check();
+    if (refused) |rejection| return .{ .rejected = rejection };
     try drive(&exec);
     if (exec.view().stage != .ended) try missions.settle(&exec);
+    try exec.scratch.check();
     state.* = next;
     return .{ .accepted = exec.events.items };
+}
+
+/// Soft limit, bytes: the memory the step scratch keeps between commands. A command that needed
+/// more gives the rest back when it ends.
+const scratch_retained_bytes_max = 1 << 20;
+
+/// A test frees all of it, so a Board used after the command is a read of poisoned memory.
+fn resetScratch(scratch: *std.heap.ArenaAllocator) void {
+    const mode: std.heap.ArenaAllocator.ResetMode = if (builtin.is_test)
+        .free_all
+    else
+        .{ .retain_with_limit = scratch_retained_bytes_max };
+    // Failing to keep the memory costs speed, not correctness.
+    _ = scratch.reset(mode);
 }
 
 /// Resumes what no longer waits on a Decision, then lets the flow move on, until a player is
 /// needed.
 fn drive(exec: *Exec) Exec.Error!void {
     for (0..drive_iterations_max) |_| {
+        try exec.scratch.check();
         if (exec.view().stage == .ended) return;
-        const resolving = exec.state.resolving;
-        const depth = exec.view().decisions.len;
-        if (resolving.len > 0 and resolving[resolving.len - 1].waits_on_depth > depth) {
-            try resumeTop(exec);
+        if (stack.next(exec)) |resolution| {
+            try resumeTop(exec, resolution);
         } else if (!try phases.advance(exec)) {
             return;
         }
@@ -74,18 +104,17 @@ fn drive(exec: *Exec) Exec.Error!void {
     unreachable;
 }
 
-/// The Resolution is off the stack while it runs; it pushes itself again to keep waiting.
-fn resumeTop(exec: *Exec) Exec.Error!void {
-    var resolution = exec.popResolution();
+/// The Resolution is off the stack while it runs; it waits again by asking or waiting once more.
+fn resumeTop(exec: *Exec, resolution_taken: Resolution) Exec.Error!void {
+    var resolution = resolution_taken;
     switch (resolution.kind) {
         .activation => |*payload| try activation.@"resume"(exec, payload),
         .charge => |*payload| try charge.@"resume"(exec, payload),
         .attack => |*payload| try sequence.@"resume"(exec, payload),
-        .casualties => |*payload| try casualties.@"resume"(exec, payload),
         .reaction_offer => |*payload| try reactions.@"resume"(exec, payload),
-        .ability => |*payload| try use.@"resume"(exec, payload),
         .scoring => |*payload| try scoring.@"resume"(exec, payload),
-        .draft => |*payload| try draft.@"resume"(exec, payload),
+        // Taken by their handlers through `answer`, with the answer to their Decision.
+        .casualties, .draft, .ability => unreachable,
         .close_combat => |*payload| try close_combat.@"resume"(exec, payload),
         .ranged_attack => |*payload| try ranged_attack.@"resume"(exec, payload),
         .round_start => |*payload| try phases.@"resume"(exec, payload),
@@ -142,20 +171,12 @@ fn concede(exec: *Exec, player: ids.PlayerId) Exec.Error!?Rejection {
 /// Commands of a player's turn, before and during an Activation.
 fn onTurn(exec: *Exec, player: ids.PlayerId, command: Command) Exec.Error!?Rejection {
     return switch (command) {
-        .pass => activation.handlePass(exec, player),
+        .pass => activation_order.handlePass(exec, player),
         .end_activation => activation.handleEndActivation(exec, player),
-        .deploy,
-        .move,
-        .disengage,
-        .hold,
-        .run,
-        .ranged_attack,
-        .close_combat_attack,
-        .use_ability,
-        .declare_charge,
-        .mission_action,
-        => activation.handleActivationCommand(exec, player, command),
-        else => .wrong_decision,
+        else => if (ActivationCommand.from(command)) |named|
+            activation.handleActivationCommand(exec, player, named)
+        else
+            .wrong_decision,
     };
 }
 
@@ -188,10 +209,12 @@ fn testGame(arena: Allocator) !State {
 test "a rejected command leaves the State as it was, byte for byte" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
+    var scratch: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer scratch.deinit();
     var state = try testGame(arena.allocator());
     var before: State = undefined;
     @memcpy(std.mem.asBytes(&before), std.mem.asBytes(&state));
-    const result = try step(arena.allocator(), &state, 0, .{ .hold = .{ .unit = 1 } });
+    const result = try step(arena.allocator(), &scratch, &state, 0, .{ .hold = .{ .unit = 1 } });
     try std.testing.expectEqual(Rejection.unit_in_reserves, result.rejected);
     try std.testing.expectEqualSlices(u8, std.mem.asBytes(&before), std.mem.asBytes(&state));
 }
@@ -199,31 +222,38 @@ test "a rejected command leaves the State as it was, byte for byte" {
 test "the retired commands are refused" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
+    var scratch: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer scratch.deinit();
     var state = try testGame(arena.allocator());
     const old: Command = .{ .charge = .{ .unit = 1, .target = 1, .to = .{ .x = 0, .y = 0 } } };
-    const charged = try step(arena.allocator(), &state, 0, old);
+    const charged = try step(arena.allocator(), &scratch, &state, 0, old);
     try std.testing.expectEqual(Rejection.command_retired, charged.rejected);
-    const ranks = try step(arena.allocator(), &state, 0, .{ .close_ranks = .{ .unit = 1 } });
+    const close: Command = .{ .close_ranks = .{ .unit = 1 } };
+    const ranks = try step(arena.allocator(), &scratch, &state, 0, close);
     try std.testing.expectEqual(Rejection.command_retired, ranks.rejected);
 }
 
 test "a command the pending Decision does not ask for is refused" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
+    var scratch: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer scratch.deinit();
     var state = try testGame(arena.allocator());
-    const result = try step(arena.allocator(), &state, 0, .decline_reaction);
+    const result = try step(arena.allocator(), &scratch, &state, 0, .decline_reaction);
     try std.testing.expectEqual(Rejection.wrong_decision, result.rejected);
 }
 
 test "either player may concede, and then the game is over" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
+    var scratch: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer scratch.deinit();
     var state = try testGame(arena.allocator());
     // Player 1 is not the one the game waits for.
-    const result = try step(arena.allocator(), &state, 1, .concede);
+    const result = try step(arena.allocator(), &scratch, &state, 1, .concede);
     try std.testing.expectEqual(@as(?ids.PlayerId, 0), result.accepted[0].game_ended.winner);
     try std.testing.expectEqual(@as(?ids.PlayerId, 0), state.public.result.?.winner);
-    const late = try step(arena.allocator(), &state, 0, .pass);
+    const late = try step(arena.allocator(), &scratch, &state, 0, .pass);
     try std.testing.expectEqual(Rejection.game_over, late.rejected);
 }
 
@@ -231,12 +261,12 @@ test "a Resolution resumes once its Decision is popped" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     var state = try testGame(arena.allocator());
-    var exec: Exec = .{ .arena = arena.allocator(), .state = &state };
-    try exec.pushResolution(.{ .scoring = .{} });
-    try exec.pushDecision(.{ .activation = .{ .player = 1 } });
+    var exec = Exec.init(arena.allocator(), &state);
+    try stack.wait(&exec, .{ .scoring = .{} });
+    try stack.ask(&exec, .{ .activation = .{ .player = 1 } }, .nothing);
     try drive(&exec);
     try std.testing.expectEqual(@as(usize, 1), state.resolving.len);
-    try exec.popDecision();
+    try stack.dismiss(&exec);
     try drive(&exec);
     try std.testing.expectEqual(@as(usize, 0), state.resolving.len);
 }

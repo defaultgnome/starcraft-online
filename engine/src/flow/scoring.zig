@@ -5,12 +5,12 @@ const assert = std.debug.assert;
 const content = @import("../content.zig");
 const dice = @import("../dice.zig");
 const expiry = @import("../abilities/expiry.zig");
-const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
-const activation = @import("activation.zig");
+const activation_order = @import("activation_order.zig");
+const marker_control = @import("../rules/marker_control.zig");
 const missions = @import("../missions.zig");
 const reactions = @import("../reactions.zig");
-const scene = @import("../query/scene.zig");
+const stack = @import("../decision_stack.zig");
 const supply = @import("../rules/supply.zig");
 const tokens = @import("../abilities/tokens.zig");
 const game_view = @import("../game_view.zig");
@@ -22,8 +22,6 @@ const Rejection = @import("../rejection.zig").Rejection;
 const Unit = @import("../unit.zig").Unit;
 const GameView = game_view.GameView;
 
-/// Rules 8.9.1: a Unit contests from this close to a Marker, in 1/100 inch.
-const contest_distance_hundredths = 300;
 /// Rules 8.9.3: what the survivor of a wipeout gains.
 const wipeout_victory_points = 10;
 const claim_option = 0;
@@ -36,12 +34,6 @@ pub const ScoringResolution = struct {
     claims: []const missions.Claim = &.{},
 
     pub const Next = enum { nothing, effects, cleanup };
-};
-
-/// A Mission Marker's controller and the Supply each player contests it with.
-pub const Control = struct {
-    controller: ?ids.PlayerId,
-    supply: [ids.player_count]u16,
 };
 
 /// Control, then the Mission's claims; steps 2 and 3 follow the last answer.
@@ -67,7 +59,7 @@ pub fn @"resume"(exec: *Exec, resolution: *ScoringResolution) Exec.Error!void {
 
 /// The "End of the Round" effects are done: their Reaction Window, then cleanup.
 pub fn closeEffects(exec: *Exec) Exec.Error!void {
-    try exec.pushResolution(.{ .scoring = .{ .next = .cleanup } });
+    try stack.wait(exec, .{ .scoring = .{ .next = .cleanup } });
     try reactions.offer(exec, .{ .round_ending = .{ .round = exec.view().round } });
 }
 
@@ -75,10 +67,10 @@ pub fn closeEffects(exec: *Exec) Exec.Error!void {
 /// their Statuses, once the round_ending window is answered. Cleanup waits for what that sets
 /// off (a `hidden_lost` window), then asks again.
 fn cleanUpSettled(exec: *Exec) Exec.Error!void {
-    try exec.pushResolution(.{ .scoring = .{ .next = .cleanup } });
+    try stack.wait(exec, .{ .scoring = .{ .next = .cleanup } });
     const kept = Effect.kept_by_round_cleanup;
     if (try expiry.endGrantsBeforeCleanup(exec, kept)) return;
-    _ = exec.popResolution();
+    _ = stack.drop(exec, .scoring);
     try cleanUp(exec);
 }
 
@@ -87,8 +79,7 @@ pub fn handleChoose(exec: *Exec, player: ids.PlayerId, option: u8) Exec.Error!?R
     const choice = exec.view().decisionTop().?.choice;
     assert(choice.player == player);
     if (option >= choice.option_count) return .wrong_decision;
-    try exec.popDecision();
-    const waiting = exec.popResolution().kind.scoring;
+    const waiting = try stack.answer(exec, .scoring);
     if (choice.kind == .effect_order) {
         try phases.resolveOne(exec, waiting.effects, option, .end);
         return null;
@@ -104,7 +95,7 @@ fn listClaims(exec: *Exec) Exec.Error![]const missions.Claim {
     const view = exec.view();
     const found = missions.current(view) orelse return &.{};
     const claimable = found.claimable orelse return &.{};
-    const reader: Reader = .{ .view = view, .arena = exec.arena };
+    const reader = exec.readerOf(view);
     var claims: std.ArrayList(missions.Claim) = .empty;
     for ([_]ids.PlayerId{ view.first_player, 1 - view.first_player }) |player| {
         for (view.units) |unit| {
@@ -121,18 +112,17 @@ fn listClaims(exec: *Exec) Exec.Error![]const missions.Claim {
 /// Asks about the first claim still possible; with none, scoring goes on.
 fn askClaims(exec: *Exec, claims: []const missions.Claim) Exec.Error!void {
     for (claims, 0..) |wanted, index| {
-        const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
+        const reader = exec.reader();
         // An earlier claim may have taken the Marker, or given this Unit one.
         if (!missions.current(exec.view()).?.claimable.?(&reader, wanted)) continue;
-        try exec.pushResolution(.{ .scoring = .{ .claims = claims[index..] } });
-        return exec.pushDecision(.{ .choice = .{
+        return stack.ask(exec, .{ .choice = .{
             .player = reader.owner(wanted.unit),
             .option_count = 2,
             .option_default = claim_option,
             .kind = .claim_marker,
             .unit = wanted.unit,
             .marker = wanted.marker,
-        } });
+        } }, .{ .answer = .{ .scoring = .{ .claims = claims[index..] } } });
     }
     try scoreAndFinish(exec);
 }
@@ -142,31 +132,6 @@ fn claim(exec: *Exec, wanted: missions.Claim) Exec.Error!void {
     marker.on_battlefield = false;
     try exec.emit(.{ .marker_changed = .{ .marker = wanted.marker, .value = marker } });
     try exec.emit(.{ .marker_carried = .{ .unit = wanted.unit, .marker = wanted.marker } });
-}
-
-/// Who controls the Marker if the Scoring Phase ended now, and the Supply contesting it.
-/// `marker` is an index into the view's markers, and the view must load as a board.
-pub fn markerControl(reader: *const Reader, marker: u8) Control {
-    assert(marker < reader.view.markers.len);
-    const held = reader.view.markers[marker];
-    var found: Control = .{ .controller = held.controller, .supply = @splat(0) };
-    if (!held.on_battlefield) return found;
-    const board = reader.loadBoard();
-    var contests: [ids.player_count]bool = @splat(false);
-    for (reader.view.units) |*unit| {
-        // A view from JavaScript may name any owner.
-        if (unit.owner >= ids.player_count) continue;
-        if (!contestsMarker(reader, board, unit, held.position)) continue;
-        contests[unit.owner] = true;
-        found.supply[unit.owner] +|= supply.objectiveSupply(reader, unit.id, 0);
-    }
-    // 8.9.1: Supply 0 controls an uncontested Marker; a tie changes nothing.
-    if (contests[0] != contests[1]) {
-        found.controller = if (contests[0]) 0 else 1;
-    } else if (found.supply[0] != found.supply[1]) {
-        found.controller = if (found.supply[0] > found.supply[1]) 0 else 1;
-    }
-    return found;
 }
 
 /// R-071: ends the game if a player leads by the Mission's margin. Ask after every Victory
@@ -183,32 +148,10 @@ pub fn checkInstantWin(exec: *Exec) Exec.Error!bool {
     return true;
 }
 
-/// R-069: one Model meets every condition.
-pub fn contestsMarker(
-    reader: *const Reader,
-    board: *const geometry.Board,
-    unit: *const Unit,
-    position: geometry.Point,
-) bool {
-    if (!unit.onBattlefield() or !unit.in_coherency or unit.statuses.burrowed) return false;
-    if (scene.isFlying(reader.profile(unit.id))) return false;
-    const marker = geometry.line_of_sight.markerViewpoint(position);
-    // R-070.
-    const level = geometry.standing(board, marker.standingCircle(), false).elevation;
-    for (board.bodies) |body| {
-        if (body.unit != unit.id) continue;
-        const reach = contest_distance_hundredths;
-        if (!geometry.circlesWithin(body.circle, marker.circle, reach)) continue;
-        if (geometry.standing(board, body.circle, false).elevation != level) continue;
-        if (geometry.line_of_sight.visible(board, body.viewpoint(), marker)) return true;
-    }
-    return false;
-}
-
 fn determineControl(exec: *Exec) Exec.Error!void {
     for (0..exec.view().markers.len) |index| {
-        const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
-        const found = markerControl(&reader, @intCast(index));
+        const reader = exec.reader();
+        const found = marker_control.markerControl(&reader, @intCast(index));
         var marker = exec.view().markers[index];
         if (marker.controller == found.controller) continue;
         marker.controller = found.controller;
@@ -219,7 +162,7 @@ fn determineControl(exec: *Exec) Exec.Error!void {
 /// Both players tally before either's Victory Points are added (8.9.2).
 fn scoreVictoryPoints(exec: *Exec) Exec.Error!void {
     const view = exec.view();
-    const reader: Reader = .{ .view = view, .arena = exec.arena };
+    const reader = exec.readerOf(view);
     var destroyed: [ids.player_count]u16 = undefined;
     var scored: [ids.player_count]u16 = @splat(0);
     for (0..ids.player_count) |index| {
@@ -302,7 +245,7 @@ fn cleanUp(exec: *Exec) Exec.Error!void {
     for (exec.view().tokens) |token| {
         if (token.kind == .bile_bomb and !token.stay_in_play) try tokens.remove(exec, token);
     }
-    try activation.clearOrder(exec);
+    try activation_order.clearOrder(exec);
     try exec.emit(.round_cleaned_up);
     try missions.beforeInitiative(exec, exec.view().round + 1);
     const first = if (leading(exec.view())) |leader|
@@ -324,8 +267,8 @@ test "an End of the Round Status grant lasts through the round_ending window, th
         },
     };
     var state = try @import("../game.zig").handBuiltGame(arena.allocator(), setup, .current, 42);
-    var exec: Exec = .{ .arena = arena.allocator(), .state = &state };
-    try exec.popDecision();
+    var exec = Exec.init(arena.allocator(), &state);
+    try stack.dismiss(&exec);
     try exec.emit(.{ .phase_started = .{ .round = 1, .phase = .scoring } });
     try exec.emit(.{ .effect_added = .{ .unit = 1, .effect = .{
         .source = .path_of_shadows,
@@ -337,7 +280,7 @@ test "an End of the Round Status grant lasts through the round_ending window, th
     try std.testing.expect(state.public.findUnit(1).?.statuses.hidden);
     for (0..4) |_| {
         if (state.resolving.len == 0) break;
-        var waiting = exec.popResolution().kind.scoring;
+        var waiting = stack.next(&exec).?.kind.scoring;
         try @"resume"(&exec, &waiting);
     }
     try std.testing.expectEqual(2, state.public.round);
@@ -354,8 +297,8 @@ test "R-061 a player orders their own End of Round effects" {
         .units = &.{},
     };
     var state = try @import("../game.zig").handBuiltGame(arena.allocator(), setup, .current, 42);
-    var exec: Exec = .{ .arena = arena.allocator(), .state = &state };
-    try exec.popDecision();
+    var exec = Exec.init(arena.allocator(), &state);
+    try stack.dismiss(&exec);
     try exec.emit(.{ .phase_started = .{ .round = 1, .phase = .scoring } });
     const one: phases.RoundEffect =
         .{ .player = 0, .owner = .{ .card = 0 }, .ability = .stimpack };

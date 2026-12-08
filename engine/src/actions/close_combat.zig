@@ -12,6 +12,7 @@ const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const loadout = @import("../rules/loadout.zig");
 const reactions = @import("../reactions.zig");
+const stack = @import("../decision_stack.zig");
 const sequence = @import("../attack/sequence.zig");
 const followers = @import("followers.zig");
 const movement = @import("movement.zig");
@@ -58,7 +59,7 @@ pub fn attack(exec: *Exec, command: Command.Attack) Exec.Error!?Rejection {
     if (!unit.onBattlefield()) return .unit_in_reserves;
     const engaged = try engagedEnemies(exec, command.unit);
     if (engaged.len == 0) return .unit_not_engaged;
-    const carried = loadoutOf(exec, command.unit);
+    const carried = exec.reader().loadout(command.unit);
     const sieged = unit.statuses.siege_mode;
     // A Unit with nothing to strike with still Activates: it only may Close Ranks.
     if (canStrike(&carried, sieged)) {
@@ -72,7 +73,7 @@ pub fn attack(exec: *Exec, command: Command.Attack) Exec.Error!?Rejection {
         if (!contains(engaged, target)) return .target_illegal;
     }
     // Pushed before the Close Ranks, so that anything it opens is answered first.
-    try exec.pushResolution(.{ .close_combat = .{
+    try stack.wait(exec, .{ .close_combat = .{
         .unit = command.unit,
         .weapon = nameOf(&carried, command.weapon),
         .target = command.target,
@@ -83,14 +84,14 @@ pub fn attack(exec: *Exec, command: Command.Attack) Exec.Error!?Rejection {
 }
 
 pub fn @"resume"(exec: *Exec, resolution: *CloseCombatResolution) Exec.Error!void {
-    const reader = readerOf(exec);
+    const reader = exec.reader();
     if (!reader.onBattlefield(resolution.unit)) return;
     // Part 11: a Unit still BURROWED does not attack.
     if (reader.hasStatus(resolution.unit, .burrowed)) return;
     const sieged = reader.unit(resolution.unit).statuses.siege_mode;
-    if (!canStrike(&loadoutOf(exec, resolution.unit), sieged)) return;
+    if (!canStrike(&exec.reader().loadout(resolution.unit), sieged)) return;
     const batches = resolution.batches orelse try declareAttackers(exec, resolution);
-    const carried = loadoutOf(exec, resolution.unit);
+    const carried = exec.reader().loadout(resolution.unit);
     for (batches, 1..) |batch, next| {
         // A weapon lost with its Specialist makes no Batch.
         const slot = carried.slotNamed(batch.weapon) orelse continue;
@@ -98,7 +99,7 @@ pub fn @"resume"(exec: *Exec, resolution: *CloseCombatResolution) Exec.Error!voi
         if (pools.len == 0) continue;
         var rest = resolution.*;
         rest.batches = batches[next..];
-        if (next < batches.len) try exec.pushResolution(.{ .close_combat = rest });
+        if (next < batches.len) try stack.wait(exec, .{ .close_combat = rest });
         return declare(exec, resolution.unit, slot, pools);
     }
 }
@@ -119,6 +120,17 @@ fn canStrike(carried: *const loadout.Loadout, sieged: bool) bool {
     return false;
 }
 
+/// The first weapon the rules accept for an attack now, else 0 (a Unit that cannot strike
+/// attacks only to Close Ranks, and the weapon index is ignored).
+pub fn firstUsableWeapon(exec: *Exec, id: ids.UnitId) u8 {
+    const carried = exec.reader().loadout(id);
+    const sieged = exec.view().findUnit(id).?.statuses.siege_mode;
+    for (0..carried.count) |index| {
+        if (weaponProblem(&carried, @intCast(index), sieged) == null) return @intCast(index);
+    }
+    return 0;
+}
+
 fn weaponProblem(carried: *const loadout.Loadout, weapon: u8, sieged: bool) ?Rejection {
     if (weapon >= carried.count) return .weapon_wrong_phase;
     const slot = &carried.weapons[weapon];
@@ -133,14 +145,14 @@ fn nameOf(carried: *const loadout.Loadout, slot: u8) []const u8 {
 fn declare(exec: *Exec, unit: ids.UnitId, weapon: u8, pools: []const Split) Exec.Error!void {
     assert(pools.len > 0);
     assert(pools.len <= sequence.pool_count_max);
-    const carried = loadoutOf(exec, unit);
+    const carried = exec.reader().loadout(unit);
     assert(weapon < carried.count);
     const name = carried.weapons[weapon].weapon.name;
     const targets = try exec.arena.alloc(ids.UnitId, pools.len);
     for (pools, targets) |pool, *target| target.* = pool.target;
-    const reader = readerOf(exec);
+    const reader = exec.reader();
     const slot = &carried.weapons[weapon];
-    const spent = try first_weapon.of(abilities.ability, &reader, unit, slot, targets);
+    const spent = try first_weapon.of(&reader, unit, slot, targets);
     const spec: sequence.AttackSpec = .{
         .attacker = unit,
         .weapon = name,
@@ -161,22 +173,20 @@ fn declare(exec: *Exec, unit: ids.UnitId, weapon: u8, pools: []const Split) Exec
         .spotter = null,
     } });
     try spent.apply(exec);
-    try offerDeclared(abilities.ability, exec, spec);
+    try offerDeclared(exec, spec);
 }
 
 /// R-135: `attack_declared` for each target the Batch is split between, the primary's first, so the
-/// Reaction Windows are asked in that order. INSTANT is judged against each target, with the
-/// abilities' code from `lookup`, so tests can supply their own.
+/// Reaction Windows are asked in that order. INSTANT is judged against each target.
 fn offerDeclared(
-    comptime lookup: abilities.Lookup,
     exec: *Exec,
     spec: sequence.AttackSpec,
 ) Exec.Error!void {
-    const reader = readerOf(exec);
+    const reader = exec.reader();
     var against = spec;
     for (0..spec.pools_for.len + 1) |index| {
         if (index > 0) against.target = spec.pools_for[index - 1].target;
-        if (try sequence.isInstantWith(lookup, &reader, against)) continue;
+        if (try sequence.isInstant(&reader, against)) continue;
         try reactions.offer(exec, .{ .attack_declared = .{
             .unit = spec.attacker.?,
             .weapon = spec.weapon,
@@ -189,7 +199,7 @@ fn offerDeclared(
 fn standing(exec: *Exec, pools: []const Split) Exec.Error![]const Split {
     var left: std.ArrayList(Split) = .empty;
     for (pools) |pool| {
-        if (readerOf(exec).onBattlefield(pool.target)) try left.append(exec.arena, pool);
+        if (exec.reader().onBattlefield(pool.target)) try left.append(exec.arena, pool);
     }
     return left.items;
 }
@@ -199,11 +209,11 @@ fn declareAttackers(
     exec: *Exec,
     resolution: *const CloseCombatResolution,
 ) Exec.Error![]const CloseCombatResolution.Batch {
-    const board = readerOf(exec).loadBoard();
+    const board = exec.reader().loadBoard();
     const engaged = try engagedEnemies(exec, resolution.unit);
     const order = try preference(exec, resolution, engaged);
-    const carried = loadoutOf(exec, resolution.unit);
-    const sieged = readerOf(exec).unit(resolution.unit).statuses.siege_mode;
+    const carried = exec.reader().loadout(resolution.unit);
+    const sieged = exec.reader().unit(resolution.unit).statuses.siege_mode;
     // A chosen weapon lost with its Specialist: each Model falls back on its first.
     const chosen = chosenSlot(&carried, resolution.weapon, sieged);
     assert(chosen < carried.count);
@@ -242,7 +252,7 @@ fn strikersWith(
     chosen: u8,
     board: *const Board,
 ) Exec.Error![]const Body {
-    const sieged = readerOf(exec).unit(unit).statuses.siege_mode;
+    const sieged = exec.reader().unit(unit).statuses.siege_mode;
     var found: std.ArrayList(Body) = .empty;
     for (board.bodies) |body| {
         if (body.unit != unit) continue;
@@ -399,7 +409,7 @@ fn closeRanks(
     const radius = staged.obstacles.mover.radius;
     const before = gapTo(board, .{ .centre = staged.start(), .radius = radius }, engaged);
     const after = gapTo(board, .{ .centre = path.to, .radius = radius }, engaged);
-    if (after >= before) return .end_illegal;
+    if (!after.closerThan(before)) return .end_illegal;
     const rule: geometry.movement_rules.EndRule = .{ .charge = engaged };
     const budget = close_ranks_distance_max;
     const route = switch (try movement.leaderPath(exec, &staged, command, rule, budget)) {
@@ -476,40 +486,87 @@ fn inContact(board: *const Board, base: Circle, enemies: []const ids.UnitId) boo
     return false;
 }
 
-/// From the Base's edge to the nearest enemy Model's, in 1/100 inch.
-fn gapTo(board: *const Board, base: Circle, enemies: []const ids.UnitId) i64 {
-    var nearest: i64 = std.math.maxInt(i64);
+/// The gap from a Base's edge to an enemy Model's: the squared distance between centres, less
+/// both radii. Two gaps are compared by squares, not by floored roots (R-085).
+const Gap = struct {
+    centres_squared: i64,
+    radii: i64,
+
+    const none: Gap = .{ .centres_squared = std.math.maxInt(i64), .radii = 0 };
+
+    /// sqrt(a) - r_a < sqrt(b) - r_b, exactly.
+    fn closerThan(gap: Gap, other: Gap) bool {
+        return rootLess(gap.centres_squared, other.centres_squared, gap.radii - other.radii);
+    }
+};
+
+/// Whether sqrt(a) - sqrt(b) < shift, by squares alone.
+fn rootLess(a: i64, b: i64, shift: i64) bool {
+    const wide_a: i128 = a;
+    const wide_b: i128 = b;
+    if (shift > 0) {
+        // sqrt(a) < sqrt(b) + shift: the right side is positive.
+        const left = wide_a - wide_b - @as(i128, shift) * shift;
+        if (left < 0) return true;
+        return left * left < 4 * @as(i128, shift) * shift * wide_b;
+    }
+    // sqrt(a) + s < sqrt(b), s >= 0.
+    const s: i128 = -@as(i128, shift);
+    const left = wide_b - wide_a - s * s;
+    if (left < 0) return false;
+    return left * left > 4 * s * s * wide_a;
+}
+
+/// The gap from the Base to the nearest enemy Model.
+fn gapTo(board: *const Board, base: Circle, enemies: []const ids.UnitId) Gap {
+    var nearest: Gap = .none;
     for (board.bodies) |body| {
         if (!contains(enemies, body.unit)) continue;
-        const centres: Point = body.circle.centre;
-        const between: i64 = geometry.int_math.lengthFloor(base.centre, centres);
-        nearest = @min(nearest, between - base.radius - body.circle.radius);
+        const gap: Gap = .{
+            .centres_squared = geometry.int_math.distanceSquared(base.centre, body.circle.centre),
+            .radii = @as(i64, base.radius) + body.circle.radius,
+        };
+        if (gap.closerThan(nearest)) nearest = gap;
     }
     return nearest;
 }
 
+test "gaps are compared exactly, not by floored roots" {
+    const Case = struct { a: Gap, b: Gap, a_closer: bool, b_closer: bool };
+    const cases = [_]Case{
+        // Roots 100.4 and 100.6 both floor to 100 (R-085).
+        .{ .a = gapOf(10080, 0), .b = gapOf(10120, 0), .a_closer = true, .b_closer = false },
+        // Equal distances and radii: neither is closer.
+        .{ .a = gapOf(10000, 5), .b = gapOf(10000, 5), .a_closer = false, .b_closer = false },
+        // Larger radius, same centres: a smaller gap.
+        .{ .a = gapOf(10120, 1), .b = gapOf(10120, 0), .a_closer = true, .b_closer = false },
+        // Exactly equal gaps, 100 - 0 and 110 - 10: neither is closer.
+        .{ .a = gapOf(10000, 0), .b = gapOf(12100, 10), .a_closer = false, .b_closer = false },
+        // 120 - 30 against 100 - 0, shift > 0 one way and < 0 the other.
+        .{ .a = gapOf(14400, 30), .b = gapOf(10000, 0), .a_closer = true, .b_closer = false },
+    };
+    for (cases) |case| {
+        try std.testing.expectEqual(case.a_closer, case.a.closerThan(case.b));
+        try std.testing.expectEqual(case.b_closer, case.b.closerThan(case.a));
+    }
+}
+
+fn gapOf(centres_squared: i64, radii: i64) Gap {
+    return .{ .centres_squared = centres_squared, .radii = radii };
+}
+
 /// Ascending by id.
 fn engagedEnemies(exec: *Exec, unit: ids.UnitId) Exec.Error![]const ids.UnitId {
-    const board = readerOf(exec).loadBoard();
-    var found: [geometry.limits.board_model_count_max]ids.UnitId = undefined;
+    const board = exec.reader().loadBoard();
+    var found: [geometry.limits.unit_count_max]ids.UnitId = undefined;
     const enemies = geometry.engagement.engagedEnemyUnits(board, unit, &found);
     const kept = try exec.arena.dupe(ids.UnitId, enemies);
     std.mem.sort(ids.UnitId, kept, {}, std.sort.asc(ids.UnitId));
     return kept;
 }
 
-fn loadoutOf(exec: *Exec, id: ids.UnitId) loadout.Loadout {
-    const reader = readerOf(exec);
-    const unit = reader.unit(id);
-    return loadout.loadout(reader.profile(id), unit.upgrades, unit.modelCount());
-}
-
 fn contains(list: []const ids.UnitId, unit: ids.UnitId) bool {
     return std.mem.findScalar(ids.UnitId, list, unit) != null;
-}
-
-fn readerOf(exec: *Exec) Reader {
-    return .{ .view = exec.view(), .arena = exec.arena };
 }
 
 const Unit = @import("../unit.zig").Unit;
@@ -545,7 +602,7 @@ test "the chosen weapon survives a Specialist being lost before the attackers ar
         .map = .{ .width = 4400, .height = 3000, .terrain = &.{} },
         .units = &.{ marines, enemy },
     }, .current, 42);
-    var exec: Exec = .{ .arena = arena.allocator(), .state = &state };
+    var exec = Exec.init(arena.allocator(), &state);
     marines.deployed = true;
     marines.models = &.{ testModel(1000, 1000), testModel(1130, 1000) };
     enemy.deployed = true;
@@ -556,7 +613,7 @@ test "the chosen weapon survives a Specialist being lost before the attackers ar
     const sent: Command.Attack = .{ .unit = 1, .target = 2, .weapon = 3 };
     try std.testing.expectEqual(null, try attack(&exec, sent));
     try exec.emit(.{ .model_removed = .{ .unit = 1, .model = 1 } });
-    var waiting = exec.popResolution().kind.close_combat;
+    var waiting = stack.next(&exec).?.kind.close_combat;
     try @"resume"(&exec, &waiting);
     const declared = exec.events.items[exec.events.items.len - 1].attack_declared;
     try std.testing.expectEqual(2, declared.weapon);
@@ -583,7 +640,7 @@ test "Models strike with their Combat weapon when the chosen one is gone" {
         .map = .{ .width = 4400, .height = 3000, .terrain = &.{} },
         .units = &.{ marine, enemy },
     }, .current, 42);
-    var exec: Exec = .{ .arena = arena.allocator(), .state = &state };
+    var exec = Exec.init(arena.allocator(), &state);
     marine.deployed = true;
     marine.models = &.{testModel(1000, 1000)};
     enemy.deployed = true;
@@ -592,7 +649,7 @@ test "Models strike with their Combat weapon when the chosen one is gone" {
     try exec.emit(.{ .unit_deployed = enemy });
     const sent: Command.Attack = .{ .unit = 1, .target = 2, .weapon = 1 };
     try std.testing.expectEqual(null, try attack(&exec, sent));
-    var waiting = exec.popResolution().kind.close_combat;
+    var waiting = stack.next(&exec).?.kind.close_combat;
     // A weapon the Unit no longer has; its first slot is an Assault weapon.
     waiting.weapon = "Gone";
     try @"resume"(&exec, &waiting);
@@ -622,7 +679,7 @@ fn instantAgainstTwo(id: @import("data").AbilityId) abilities.Ability {
 fn answerInstantAgainstTwo(
     _: *const Reader,
     _: abilities.Holder,
-    question: *@import("../rules/characteristics.zig").Question,
+    question: *@import("../rules/question.zig").Question,
 ) void {
     if (question.* != .weapon or question.weapon.target != 2) return;
     question.weapon.addKeyword(.instant);
@@ -645,7 +702,7 @@ test "an attack INSTANT against one target still offers the other its Reaction" 
     }, .current, 42);
     state.public.phase = .combat;
     state.public.players[1].cards = &.{.{ .card = .{ .faction = .zagaras_swarm } }};
-    var exec: Exec = .{ .arena = arena.allocator(), .state = &state };
+    var exec = Exec.init(arena.allocator(), &state);
     for (&units, [_]i32{ 1000, 850, 1150 }) |*unit, x| {
         unit.deployed = true;
         unit.models = try arena.allocator().dupe(Model, &.{testModel(x, 1000)});
@@ -655,8 +712,9 @@ test "an attack INSTANT against one target still offers the other its Reaction" 
         .unit = 1,
         .effect = .{ .source = .stimpack, .kind = .{ .ability_defined = .{ 0, 0 } } },
     } });
-    const carried = loadoutOf(&exec, 1);
-    try offerDeclared(instantAgainstTwo, &exec, .{
+    state.lookup = &instantAgainstTwo;
+    const carried = exec.reader().loadout(1);
+    try offerDeclared(&exec, .{
         .attacker = 1,
         .weapon = carried.weapons[1].weapon.name,
         .target = 2,
@@ -680,7 +738,7 @@ test "close combat uses no Reaction named by the command" {
         .map = .{ .width = 4400, .height = 3000, .terrain = &.{} },
         .units = &.{},
     }, .current, 42);
-    var exec: Exec = .{ .arena = arena.allocator(), .state = &state };
+    var exec = Exec.init(arena.allocator(), &state);
     const sent: Command.Attack = .{ .unit = 1, .target = 2, .weapon = 1, .uses = .smart_shells };
     try std.testing.expectEqual(.not_eligible_now, (try attack(&exec, sent)).?);
 }
