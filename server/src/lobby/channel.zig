@@ -337,8 +337,7 @@ const Players = struct {
 };
 
 const test_request: api.TableCreate = .{ .name = "Table", .settings = .{
-    .scale = .skirmish,
-    .minerals_limit = 1000,
+    .limits = .{ .scale = .skirmish },
     .clock_minutes = null,
     .private = false,
     .ranked = false,
@@ -434,7 +433,7 @@ test "a snapshot carries the viewer's table that started lately, then forgets it
             .id = user_id,
             .name = "Rush",
             .faction = .terran,
-            .scale = .skirmish,
+            .limits = .{ .scale = .skirmish },
             .minerals = 90,
         };
         _ = try app.lobby.setSeat(arena.allocator(), table.table_id, user_id, list, 0, false);

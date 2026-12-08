@@ -160,7 +160,7 @@ pub const List = struct {
     id: api.ListId,
     name: Label,
     faction: api.Faction,
-    scale: api.EngagementScale,
+    limits: api.Limits,
     minerals: u32,
     /// Of the list's content when it was chosen or last changed; see `lists.fingerprint`.
     fingerprint: u64,
@@ -171,7 +171,7 @@ pub const List = struct {
             .id = summary.id,
             .name = try .init(summary.name),
             .faction = summary.faction,
-            .scale = summary.scale,
+            .limits = summary.limits,
             .minerals = summary.minerals,
         };
     }
@@ -181,7 +181,7 @@ pub const List = struct {
             .id = list.id,
             .name = try list.name.copy(arena),
             .faction = list.faction,
-            .scale = list.scale,
+            .limits = list.limits,
             .minerals = list.minerals,
         };
     }

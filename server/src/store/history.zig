@@ -208,7 +208,7 @@ fn placeholderRow(statement: sqlite.Statement) !PageRow {
             .status = columnEnum(api.GameStatus, statement, 1) catch .abandoned,
             .ranked = try statement.columnInt(u1, 2) == 1,
             .readable = false,
-            .scale = @fromBackingInt(0),
+            .scale = null,
             .created_at_s = try statement.columnInt(u32, 4),
             .ended_at_s = try statement.columnOptionalInt(u32, 5),
             .me = side,
@@ -218,11 +218,19 @@ fn placeholderRow(statement: sqlite.Statement) !PageRow {
 }
 
 fn readPageRow(statement: sqlite.Statement, arena: Allocator) !PageRow {
-    const Stored = struct { scale: api.EngagementScale };
+    // Games stored before Custom hold `scale` and no `limits`.
+    const Stored = struct { scale: ?api.EngagementScale = null, limits: ?api.Limits = null };
     const settings_json = try statement.columnText(arena, 3);
     const settings = try std.json.parseFromSliceLeaky(Stored, arena, settings_json, .{
         .ignore_unknown_fields = true,
     });
+    // Neither: nothing says what the game was played at.
+    if (settings.limits == null and settings.scale == null) return placeholderRow(statement);
+    // Null: a Custom game.
+    const scale: ?api.EngagementScale = if (settings.limits) |limits| switch (limits) {
+        .scale => |scale| scale,
+        .custom => null,
+    } else settings.scale;
     return .{
         .opponent_id = try statement.columnInt(api.UserId, 9),
         .entry = .{
@@ -230,7 +238,7 @@ fn readPageRow(statement: sqlite.Statement, arena: Allocator) !PageRow {
             .status = try columnEnum(api.GameStatus, statement, 1),
             .ranked = try statement.columnInt(u1, 2) == 1,
             .readable = true,
-            .scale = settings.scale,
+            .scale = scale,
             .created_at_s = try statement.columnInt(u32, 4),
             .ended_at_s = try statement.columnOptionalInt(u32, 5),
             .me = try readSide(statement, arena, 6),
@@ -302,7 +310,7 @@ fn testGame(winner: ?api.UserId, a: api.UserId, b: api.UserId, ended_at_s: u32) 
         .{ .draw, .draw }
     else if (winner == a) .{ .win, .loss } else .{ .loss, .win };
     return .{
-        .settings_json = "{\"scale\":\"standard\"}",
+        .settings_json = "{\"limits\":{\"scale\":\"standard\"}}",
         .rules_version = "test",
         .seed = @splat(0),
         .ranked = true,
@@ -357,7 +365,7 @@ test "history pages back by game id" {
     try std.testing.expectEqual(@as(?api.GameId, 2), first.next_before);
     const entry = first.entries[0];
     try std.testing.expectEqual(@as(api.GameId, 3), entry.game_id);
-    try std.testing.expectEqual(api.EngagementScale.standard, entry.scale);
+    try std.testing.expectEqual(@as(?api.EngagementScale, .standard), entry.scale);
     try std.testing.expectEqualStrings("B", entry.me.user.username);
     try std.testing.expectEqualStrings("A", entry.opponent.user.username);
     try std.testing.expectEqual(@as(?api.GameResult, .loss), entry.me.result);
@@ -366,6 +374,48 @@ test "history pages back by game id" {
     const rest = try page(&store, arena, b, first.next_before, 2);
     try std.testing.expectEqual(@as(usize, 1), rest.entries.len);
     try std.testing.expectEqual(null, rest.next_before);
+}
+
+test "a game stored before Custom reads its scale; a Custom game has none" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var store = try Store.open(std.testing.io, ":memory:");
+    defer store.close();
+    const a = try users.insert(&store, .{ .username = "A" }, 0);
+    const b = try users.insert(&store, .{ .username = "B" }, 0);
+    var old = testGame(a, a, b, 1);
+    old.settings_json = "{\"scale\":\"standard\",\"minerals_limit\":1500,\"ranked\":true}";
+    try games.insertFinished(&store, old);
+    var custom = testGame(a, a, b, 2);
+    custom.settings_json =
+        \\{"limits":{"custom":{"minerals_max":1500,"gas_max":7}},"ranked":true}
+    ;
+    try games.insertFinished(&store, custom);
+
+    const shown = try page(&store, arena, a, null, 10);
+    try std.testing.expectEqual(@as(usize, 2), shown.entries.len);
+    try std.testing.expect(shown.entries[0].readable);
+    try std.testing.expectEqual(@as(?api.EngagementScale, null), shown.entries[0].scale);
+    try std.testing.expect(shown.entries[1].readable);
+    try std.testing.expectEqual(@as(?api.EngagementScale, .standard), shown.entries[1].scale);
+}
+
+test "a game stored with neither scale nor limits is a placeholder" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var store = try Store.open(std.testing.io, ":memory:");
+    defer store.close();
+    const a = try users.insert(&store, .{ .username = "A" }, 0);
+    const b = try users.insert(&store, .{ .username = "B" }, 0);
+    var bare = testGame(a, a, b, 1);
+    bare.settings_json = "{\"ranked\":true}";
+    try games.insertFinished(&store, bare);
+    const shown = try page(&store, arena, a, null, 10);
+    try std.testing.expectEqual(@as(usize, 1), shown.entries.len);
+    try std.testing.expect(!shown.entries[0].readable);
+    try std.testing.expectEqual(@as(?api.EngagementScale, null), shown.entries[0].scale);
 }
 
 test "a game whose stored settings no longer parse is shown as a placeholder" {
