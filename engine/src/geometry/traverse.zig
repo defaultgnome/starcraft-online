@@ -254,7 +254,7 @@ fn clearOfTerrain(board: *const Board, base: Circle, stand: elevation.Standing) 
     const terrain = board.battlefield.terrain;
     for (terrain, 0..) |piece, index| {
         const id: TerrainId = @intCast(index);
-        // R-032: grass is the one terrain a Model, Flying too, may end over.
+        // R-032: a Flying Model, like any other, may end over grass and no other terrain.
         if (piece.kind == .grass or !board.isPresent(id)) continue;
         if (!polygon.circleOverlaps(piece.footprint, base)) continue;
         if (elevation.supports(board, stand, id)) continue;

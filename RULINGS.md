@@ -401,5 +401,5 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
 
 ## Numbers not in use
 
-R-090 to R-094, R-141, R-150 to R-152, R-154, R-155, R-157, R-158, R-166 and R-167 were drafted
-and withdrawn before release; no code or test refers to them. The numbers are not reused.
+R-090 to R-094, R-141, R-150 to R-152, R-154, R-155, R-157, R-158, R-166 and R-167 are not in use;
+the numbers are not reused.

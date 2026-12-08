@@ -60,9 +60,7 @@ fn points(s: *GameScenario) [2]u16 {
 /// Nobody is Engaged, so one Pass runs the Combat Phase out and the Scoring Phase resolves.
 fn score(s: *GameScenario) !void {
     try s.decide(.{ .activation = .{ .player = 0 } });
-    const r = try s.command(0, .pass);
-    if (r == .rejected) std.debug.print("REJ {any}\n", .{r});
-    try expect(r == .accepted);
+    try expect(try s.command(0, .pass) == .accepted);
 }
 
 const Kind = engine.Command.MissionAction.Kind;
