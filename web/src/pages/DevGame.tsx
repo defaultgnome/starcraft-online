@@ -86,6 +86,8 @@ function Table(props: { content: ContentData }) {
       content={props.content}
       players={players}
       board={<Board board={board} />}
+      selected={board.selected()}
+      onUnit={play.select}
       controls={
         <PlayControls
           play={play}

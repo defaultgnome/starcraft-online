@@ -11,7 +11,13 @@ const viewOf = (...decisions: Decision[]) => ({ decisions, units: [] }) as unkno
 const content = { units: [] } as unknown as ContentData;
 
 function setup(first: GameView, seat: number | null = 0) {
-  const board = { selected: () => null, select: vi.fn(), setReach: vi.fn(), setDraft: vi.fn() };
+  const board = {
+    selected: () => null,
+    select: vi.fn(),
+    setReach: vi.fn(),
+    setDraft: vi.fn(),
+    setDeployPick: vi.fn(),
+  };
   const sent: Command[] = [];
   const state = { connected: true, open: true };
   const made = createRoot((dispose) => {
@@ -76,6 +82,7 @@ describe("createPlay", () => {
           selected: () => null,
           setReach: vi.fn(),
           setDraft: vi.fn(),
+          setDeployPick: vi.fn(),
         } as unknown as BoardModel,
       });
       return { play, publish, dispose };

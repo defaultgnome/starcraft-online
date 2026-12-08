@@ -70,15 +70,20 @@ export function createPathPick(options: PathPickOptions) {
     /** A tap on empty board says where to go, when a path is being picked. */
     tapEnd(world: Point): boolean {
       if (pick === null) return false;
-      const { width, height } = options.view().map;
-      const within = (value: number, max: number) => Math.min(Math.max(Math.round(value), 0), max);
-      stageEnd({ x: within(world.x, width), y: within(world.y, height) });
+      stageEnd(onMap(options.view(), world));
       return true;
     },
     /** What the board's engine answer says of a staged path. */
     preview: (staged: Staged & { kind: PathKind }): Preview =>
       previewOf(staged, options.board, pick?.stuck ?? null),
   };
+}
+
+/** A tapped place as the engine takes it: whole units, on the map. */
+export function onMap(view: GameView, world: Point): Point {
+  const { width, height } = view.map;
+  const within = (value: number, max: number) => Math.min(Math.max(Math.round(value), 0), max);
+  return { x: within(world.x, width), y: within(world.y, height) };
 }
 
 // No cell of the reach is an end. The engine has the last word and may still refuse.

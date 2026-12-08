@@ -10,29 +10,68 @@ const group_labels = [
   ["destroyed", "Destroyed"],
 ] as const;
 
-export function UnitsView(props: { groups: SideModel["groups"] }) {
+/** How a Unit is picked from its row. */
+export interface UnitPicking {
+  selected?: number | null;
+  onSelect?: (unit: number) => void;
+}
+
+export function UnitsView(props: UnitPicking & { groups: SideModel["groups"] }) {
   return (
     <For each={group_labels}>
       {([key, label]) => (
         <>
           <GroupHead label={label} count={props.groups[key].length} />
-          <For each={props.groups[key]}>{(unit) => <UnitRow unit={unit} />}</For>
+          <For each={props.groups[key]}>
+            {(unit) => (
+              <UnitRow
+                unit={unit}
+                selected={props.selected === unit.id}
+                onSelect={key === "destroyed" ? undefined : props.onSelect}
+              />
+            )}
+          </For>
         </>
       )}
     </For>
   );
 }
 
-export function UnitRow(props: { unit: UnitModel }) {
+export function UnitRow(props: {
+  unit: UnitModel;
+  selected?: boolean;
+  onSelect?: (unit: number) => void;
+}) {
   return (
     <div
       class={[
-        "fr flex flex-none flex-col gap-2 px-3 pt-2.5 pb-3",
-        { "is-act": props.unit.state === "active", "is-off": props.unit.state === "off" },
+        "fr relative flex flex-none flex-col gap-2 px-3 pt-2.5 pb-3",
+        {
+          "is-act": props.unit.state === "active" || props.selected === true,
+          "is-off": props.unit.state === "off",
+        },
       ]}
     >
       <div class="flex items-center gap-2">
-        <span class="rt x min-w-0 flex-1 text-xs">{props.unit.name}</span>
+        <Show
+          when={props.onSelect}
+          fallback={<span class="rt x min-w-0 flex-1 text-xs">{props.unit.name}</span>}
+        >
+          {(select) => (
+            // The pseudo-element makes the whole row the button's target.
+            <button
+              type="button"
+              class={[
+                "rt x min-w-0 flex-1 cursor-pointer text-left text-xs",
+                "after:absolute after:inset-0",
+              ]}
+              aria-pressed={props.selected === true ? "true" : "false"}
+              onClick={() => select()(props.unit.id)}
+            >
+              {props.unit.name}
+            </button>
+          )}
+        </Show>
         <span
           class={[
             "flex items-center gap-1 text-xs font-semibold",
@@ -50,7 +89,9 @@ export function UnitRow(props: { unit: UnitModel }) {
           <For each={props.unit.upgrades}>{(upgrade) => <span class="upg">{upgrade}</span>}</For>
         </div>
       </Show>
-      <DataErrorLink faction={props.unit.faction} unit_name={props.unit.name} />
+      <div class="relative z-10 self-start">
+        <DataErrorLink faction={props.unit.faction} unit_name={props.unit.name} />
+      </div>
     </div>
   );
 }

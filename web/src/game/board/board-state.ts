@@ -2,10 +2,19 @@
 import { createEffect, createMemo, createSignal } from "solid-js";
 import type { Answer } from "../../engine/answer";
 import type { Engine } from "../../engine/engine";
-import type { GameView, Measure, Move, Point, Reach, Shading, Unit } from "../../gen/engine";
+import type {
+  GameView,
+  Measure,
+  Move,
+  Point,
+  Reach,
+  Segment,
+  Shading,
+  Unit,
+} from "../../gen/engine";
 import { fitViewport, pan, toWorld, type Viewport, zoomAt } from "../../maps/page/viewport";
 import { tools } from "../tools";
-import { deployedUnits } from "./battlefield";
+import { deployedUnits, selectableUnits } from "./battlefield";
 import {
   type MovePreview,
   measureOf,
@@ -47,6 +56,12 @@ export interface BoardOptions {
   onSpaceTap?: () => void;
 }
 
+/** A Deploy being picked: where it may come over, and the spot it goes to. */
+export interface DeployPick {
+  edges: Segment[];
+  ghost: { at: Point; from: Point; radius: number } | null;
+}
+
 export interface RulerReading {
   a: Point;
   b: Point;
@@ -79,6 +94,7 @@ export function createBoard(options: BoardOptions) {
     name: options.name,
     tools: tools(),
     selected: picks.selected(),
+    deployPick: picks.deployPick(),
     sight_target: picks.sightTarget(),
     shading: queries.shading(),
     preview: queries.preview(),
@@ -98,12 +114,14 @@ export function createBoard(options: BoardOptions) {
   };
 }
 
-/** What is picked. A pick naming a Unit that has left the board reads as none. */
+// What is picked. A selection stands for a Unit on the board or in Reserves; every other pick
+// naming a Unit that is not on the board reads as none.
 function createPicks(options: BoardOptions) {
   const [selected_raw, select] = createSignal<number | null>(null);
   const [reach_raw, setReach] = createSignal<Reach | null>(null);
   const [draft_raw, setDraft] = createSignal<Move | null>(null);
   const [target_raw, setSightTarget] = createSignal<number | null>(null);
+  const [deployPick, setDeployPick] = createSignal<DeployPick | null>(null);
   createEffect(
     () => tools().line_of_sight,
     () => void setSightTarget(null),
@@ -112,11 +130,21 @@ function createPicks(options: BoardOptions) {
   const on_board = createMemo(
     () => new Set(deployedUnits(options.view().units).map((unit) => unit.id)),
   );
+  const selectable = createMemo(
+    () => new Set(selectableUnits(options.view().units).map((unit) => unit.id)),
+  );
   const unitId = (id: number | null) => (id !== null && on_board().has(id) ? id : null);
   const ofUnit = <T extends { unit: number }>(pick: T | null) =>
     pick !== null && on_board().has(pick.unit) ? pick : null;
   return {
-    selected: createMemo(() => unitId(selected_raw())),
+    selected: createMemo(() => {
+      const id = selected_raw();
+      return id !== null && selectable().has(id) ? id : null;
+    }),
+    /** The selected Unit when it is on the board. */
+    observer: createMemo(() => unitId(selected_raw())),
+    deployPick,
+    setDeployPick: (next: DeployPick | null) => void setDeployPick(next),
     select: (id: number | null) => {
       select(id);
       setSightTarget(null);
@@ -139,7 +167,7 @@ function createQueries(options: BoardOptions, picks: ReturnType<typeof createPic
     (): Answer<MovePreview> => previewOf(options.engine(), options.view(), picks.draft()),
   );
   const sight = createMemo((): Answer<Sight> => {
-    const observer = tools().line_of_sight ? picks.selected() : null;
+    const observer = tools().line_of_sight ? picks.observer() : null;
     return sightOf(options.engine(), options.view(), observer);
   });
   return { shading, preview, sight };

@@ -86,3 +86,20 @@ test("a resize refits until the camera is moved, and again after a fit", () => {
   expect(scale()).toBe(0.1);
   dispose();
 });
+
+test("a Unit in Reserves can be selected, but sees and reaches nothing", () => {
+  const { board, setView, dispose } = setup();
+  const reserved = unitAt(3, [], { deployed: false });
+  const destroyed = unitAt(4, [], { destroyed: true });
+  setView({ ...full, units: [...units, reserved, destroyed] });
+  board.select(3);
+  board.setReach({ unit: 3, leader: 0, distance: null });
+  flush();
+  expect(board.selected()).toBe(3);
+  expect(board.observer()).toBeNull();
+  expect(board.reach()).toBeNull();
+  board.select(4);
+  flush();
+  expect(board.selected()).toBeNull();
+  dispose();
+});

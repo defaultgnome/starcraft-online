@@ -14,7 +14,8 @@ import { SidePanel } from "./SidePanel";
 import { Supply } from "./Supply";
 import { SwapButton } from "./SwapButton";
 import { supplyReport } from "./supply-report";
-import { type PlayerInfo, sidesOf } from "./view-model";
+import type { UnitPicking } from "./UnitsView";
+import { type PlayerInfo, type SideModel, sidesOf } from "./view-model";
 
 type Seat = 0 | 1;
 
@@ -31,6 +32,10 @@ export interface GameScreenProps {
   notice?: JSX.Element;
   /** Under the board: prompts and the play buttons. */
   controls?: JSX.Element;
+  /** The Unit whose row is marked. */
+  selected?: number | null;
+  /** A tap on a Unit's row. */
+  onUnit?: (unit: number) => void;
 }
 
 export function GameScreen(props: GameScreenProps) {
@@ -51,6 +56,8 @@ export function GameScreen(props: GameScreenProps) {
       player={props.players[seat]}
       side={sides()[seat]}
       tab={tabs()[seat]}
+      selected={props.selected}
+      onSelect={props.onUnit}
     />
   );
   const swapButton = (seat: Seat) => (
@@ -103,16 +110,44 @@ export function GameScreen(props: GameScreenProps) {
         {sheetButton(far, "Opponent")}
       </div>
       <Show when={sheet() !== null}>
-        <Sheet
-          title={`${props.players[sheet() ?? 0].name} · ${props.players[sheet() ?? 0].list}`}
+        <PhoneSheet
+          player={props.players[sheet() ?? 0]}
+          side={sides()[sheet() ?? 0]}
+          tab={tabs()[sheet() ?? 0]}
+          swap={swapButton(sheet() ?? 0)}
+          selected={props.selected}
+          onSelect={props.onUnit}
           onClose={() => setSheet(null)}
-        >
-          <Supply side={sides()[sheet() ?? 0]} />
-          <div class="flex justify-end">{swapButton(sheet() ?? 0)}</div>
-          <SideContent side={sides()[sheet() ?? 0]} tab={tabs()[sheet() ?? 0]} />
-        </Sheet>
+        />
       </Show>
     </main>
+  );
+}
+
+/** A side on a phone. It covers the board, so picking a Unit closes it. */
+function PhoneSheet(
+  props: UnitPicking & {
+    player: PlayerInfo;
+    side: SideModel;
+    tab: SideTab;
+    swap: JSX.Element;
+    onClose(): void;
+  },
+) {
+  return (
+    <Sheet title={`${props.player.name} · ${props.player.list}`} onClose={props.onClose}>
+      <Supply side={props.side} />
+      <div class="flex justify-end">{props.swap}</div>
+      <SideContent
+        side={props.side}
+        tab={props.tab}
+        selected={props.selected}
+        onSelect={(unit) => {
+          props.onSelect?.(unit);
+          props.onClose();
+        }}
+      />
+    </Sheet>
   );
 }
 

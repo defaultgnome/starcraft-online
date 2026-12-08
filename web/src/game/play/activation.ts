@@ -1,13 +1,14 @@
-// An Activation being picked: the selected Unit, its Action and, for a path, where it goes.
+// An Activation being picked: the selected Unit, its Action and where it goes.
 import { createMemo, createSignal } from "solid-js";
 import { type Answer, answerOf } from "../../engine/answer";
-import type { ActionKind } from "../../gen/engine";
-import { deployedUnits } from "../board/battlefield";
+import type { ActionKind, Point } from "../../gen/engine";
+import { selectableUnits } from "../board/battlefield";
 import { isBuilt, isPath } from "./action-words";
+import { createEntryPick, deployPreview, type EntryPickOptions } from "./entry-pick";
 import { createPathPick, type PathPickOptions } from "./path-pick";
+import type { Staged } from "./staged";
 
-export interface ActivationOptions extends PathPickOptions {
-  seat: () => number | null;
+export interface ActivationOptions extends PathPickOptions, EntryPickOptions {
   /** An Action is asked of you. */
   asked: () => boolean;
   /** Another Unit is being selected. */
@@ -17,6 +18,7 @@ export interface ActivationOptions extends PathPickOptions {
 export function createActivation(options: ActivationOptions) {
   const [action, setAction] = createSignal<ActionKind | null>(null, { ownedWrite: true });
   const path = createPathPick(options);
+  const entry = createEntryPick(options);
   const legalOf = (unit: number | null): Answer<ActionKind[]> => {
     const engine = options.engine();
     if (engine === null || unit === null || !options.asked()) return { kind: "waiting" };
@@ -27,15 +29,17 @@ export function createActivation(options: ActivationOptions) {
 
   const drop = () => {
     path.drop();
+    entry.drop();
     setAction(null);
   };
   const choose = (unit: number, kind: ActionKind) => {
     if (!isBuilt(kind)) return;
     drop();
     setAction(kind);
-    if (!isPath(kind)) return options.stage({ kind, unit });
+    if (kind === "hold") return options.stage({ kind, unit });
     options.stage(null);
-    path.start(unit, kind, 0);
+    if (isPath(kind)) path.start(unit, kind, 0);
+    else entry.start(unit);
   };
   const select = (unit: number | null) => {
     options.leave();
@@ -59,12 +63,11 @@ export function createActivation(options: ActivationOptions) {
       const unit = options.board.selected();
       if (unit !== null && actions().includes(kind)) choose(unit, kind);
     },
-    /** Selects the next own Unit that can act, by id; with none, the next own deployed Unit. */
+    /** Selects the next own Unit that can act, by id; with none, the next own Unit. */
     cycle(step: 1 | -1) {
       const seat = options.seat();
       if (seat === null) return;
-      // The board holds only deployed Units: one in Reserves cannot be selected yet.
-      const own = deployedUnits(options.view().units)
+      const own = selectableUnits(options.view().units)
         .filter((unit) => unit.owner === seat)
         .map((unit) => unit.id)
         .sort((a, b) => a - b);
@@ -74,8 +77,9 @@ export function createActivation(options: ActivationOptions) {
     },
     draggable: path.draggable,
     drag: path.drag,
-    tapEnd: path.tapEnd,
-    preview: path.preview,
+    tapEnd: (world: Point) => path.tapEnd(world) || entry.tapEnd(world),
+    preview: (staged: Extract<Staged, { to: Point }>) =>
+      staged.kind === "deploy" ? deployPreview(staged.from) : path.preview(staged),
   };
 }
 

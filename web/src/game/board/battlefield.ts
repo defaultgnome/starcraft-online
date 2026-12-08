@@ -36,6 +36,11 @@ export function deployedUnits(units: readonly Unit[]): Unit[] {
   return units.filter((unit) => unit.deployed && !unit.destroyed && unit.models.length > 0);
 }
 
+/** The Units a player can pick: those on the board and those in Reserves. */
+export function selectableUnits(units: readonly Unit[]): Unit[] {
+  return units.filter((unit) => !unit.destroyed && (!unit.deployed || unit.models.length > 0));
+}
+
 /** The Deployment Card places the Mission Markers: until it is set they have no position. */
 export function markersShown(view: GameView): MissionMarker[] {
   if (view.deployment === null) return [];

@@ -3,14 +3,17 @@ import { Show } from "solid-js";
 import { Avatar } from "../ui/Avatar";
 import { SideContent, type SideTab } from "./SideContent";
 import { Supply } from "./Supply";
+import type { UnitPicking } from "./UnitsView";
 import type { PlayerInfo, SideModel } from "./view-model";
 
-export function SidePanel(props: {
-  player: PlayerInfo;
-  side: SideModel;
-  tab: SideTab;
-  class?: string;
-}) {
+export function SidePanel(
+  props: UnitPicking & {
+    player: PlayerInfo;
+    side: SideModel;
+    tab: SideTab;
+    class?: string;
+  },
+) {
   return (
     <aside class={["panel min-h-0 flex-col", props.class]} aria-label={props.player.name}>
       <div class="head !flex-col !items-stretch !gap-3 !px-4 !pt-4 !pb-3.5">
@@ -27,7 +30,12 @@ export function SidePanel(props: {
         <Supply side={props.side} />
       </div>
       <div class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-3 py-3.5">
-        <SideContent side={props.side} tab={props.tab} />
+        <SideContent
+          side={props.side}
+          tab={props.tab}
+          selected={props.selected}
+          onSelect={props.onSelect}
+        />
       </div>
     </aside>
   );
