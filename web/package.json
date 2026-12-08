@@ -12,6 +12,7 @@
     "@biomejs/biome": "2.6.10",
     "@solidjs/vite-plugin": "3.0.1",
     "@tailwindcss/vite": "4.3.5",
+    "@types/node": "^26.6.11",
     "tailwindcss": "4.3.5",
     "typescript": "7.0.2",
     "vite": "8.4.1",
