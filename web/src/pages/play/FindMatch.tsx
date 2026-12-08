@@ -1,5 +1,5 @@
 import { createSignal, Show } from "solid-js";
-import { online_count } from "../../data/ws";
+import { online_count } from "../../data/lobby-channel";
 import { Button } from "../../ui/Button";
 import { Panel } from "../../ui/Panel";
 import { formatMinerals } from "../../ui/values";

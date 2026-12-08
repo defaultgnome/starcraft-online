@@ -1,9 +1,6 @@
 import type { LobbyEnvelope } from "../gen/api";
 import { keys } from "./keys";
-
-const reconnect_delay_first_ms = 1000;
-/** Soft limit: a long outage retries at this pace. */
-const reconnect_delay_ms_max = 30_000;
+import type { Envelope } from "./socket";
 
 const message_types: Record<LobbyEnvelope["type"], true> = {
   snapshot: true,
@@ -13,24 +10,11 @@ const message_types: Record<LobbyEnvelope["type"], true> = {
   online: true,
 };
 
-export function backoffDelay_ms(attempt: number): number {
-  return Math.min(reconnect_delay_first_ms * 2 ** attempt, reconnect_delay_ms_max);
-}
-
 /** `null` for anything that is not a lobby message we know. */
-export function parseLobbyMessage(text: string): LobbyEnvelope | null {
-  let value: unknown;
-  try {
-    value = JSON.parse(text);
-  } catch {
-    return null;
-  }
-  if (typeof value !== "object" || value === null) return null;
-  const { channel, type, payload } = value as Record<string, unknown>;
-  if (channel !== "lobby") return null;
-  if (typeof type !== "string" || !Object.hasOwn(message_types, type)) return null;
-  if (typeof payload !== "object" || payload === null) return null;
-  return value as LobbyEnvelope;
+export function lobbyMessageOf(envelope: Envelope): LobbyEnvelope | null {
+  if (envelope.channel !== "lobby") return null;
+  if (!Object.hasOwn(message_types, envelope.type)) return null;
+  return envelope as LobbyEnvelope;
 }
 
 /** The queries a message makes out of date. */
