@@ -5,8 +5,25 @@ const api = @import("api");
 const App = @import("../App.zig");
 const Client = @import("../client_test.zig");
 const lists = @import("../store/lists.zig");
+const games = @import("../store/games.zig");
+const engine = @import("engine");
 const rules = @import("../lists/validate.zig");
 const expectEqual = std.testing.expectEqual;
+
+/// Standard, the only scale a shipped map fits.
+const phalanx: api.ListInput = .{
+    .name = "Daelaam Phalanx",
+    .faction = .protoss,
+    .limits = .{ .scale = .standard },
+    .mission_cards = &.{ .supply_drop, .frontlines },
+    .deployment_cards = &.{ .typhoon, .gauntlet },
+    .faction_card = .khalai,
+    .tactical_cards = &.{ .gateway, .nexus },
+    .units = &.{
+        .{ .profile = .zealot, .models = 3 },
+        .{ .profile = .stalker, .models = 2 },
+    },
+};
 
 const raiders: api.ListInput = .{
     .name = "Raider Vanguard",
@@ -24,7 +41,7 @@ const raiders: api.ListInput = .{
 };
 
 const table_request: api.TableCreate = .{ .name = "Ashfall", .settings = .{
-    .limits = .{ .scale = .skirmish },
+    .limits = .{ .scale = .standard },
     .clock_minutes = null,
     .ranked = false,
     .map = .ashfall_ruins,
@@ -68,7 +85,7 @@ const Fixture = struct {
     fn saveList(fixture: *Fixture, user_id: api.UserId) !api.ListId {
         const arena = fixture.arena.allocator();
         const store = &fixture.app.store;
-        const saved = try lists.insert(store, arena, user_id, raiders, 0, rules.minerals);
+        const saved = try lists.insert(store, arena, user_id, phalanx, 0, rules.minerals);
         return saved.id;
     }
 
@@ -142,6 +159,52 @@ test "the host starts a ready table once; the game is live, so it does not expor
     try expectEqual(404, (try fixture.host.get(export_path)).status);
 }
 
+test "a started table is a live game with its Setup" {
+    var fixture: Fixture = undefined;
+    try fixture.init();
+    defer fixture.deinit();
+    const arena = fixture.arena.allocator();
+    try fixture.bothReady();
+    const started = try fixture.start(&fixture.host);
+    try expectEqual(200, started.status);
+    const game = try started.json(api.TableStarted, arena);
+    const stored = (try games.loadForRoom(&fixture.app.store, arena, game.game_id)).?;
+    try expectEqual(api.GameStatus.live, stored.status);
+    const setup = try std.json.parseFromSliceLeaky(
+        engine.Setup,
+        arena,
+        stored.setup_json.?,
+        .{},
+    );
+    try std.testing.expect(setup.cards == .draft);
+}
+
+test "lists whose cards fit no map do not start, and no game is made" {
+    var fixture: Fixture = undefined;
+    try fixture.init();
+    defer fixture.deinit();
+    const arena = fixture.arena.allocator();
+    var skirmish = table_request;
+    skirmish.settings.limits = .{ .scale = .skirmish };
+    try expectEqual(200, (try fixture.host.put(fixture.table_path, skirmish)).status);
+    const store = &fixture.app.store;
+    for ([_]api.UserId{ fixture.host.user_id, fixture.guest.user_id }, [_]*api.ListId{
+        &fixture.host_list,
+        &fixture.guest_list,
+    }) |user_id, list_id| {
+        const saved = try lists.insert(store, arena, user_id, raiders, 0, rules.minerals);
+        list_id.* = saved.id;
+    }
+    try fixture.bothReady();
+    const answer = try fixture.start(&fixture.host);
+    try expectEqual(409, answer.status);
+    try std.testing.expectEqualStrings(
+        "No map fits these lists' Deployment Cards.",
+        try answer.message(arena),
+    );
+    try expectEqual(null, try games.loadForRoom(store, arena, 1));
+}
+
 test "a third player cannot sit, and a seat needs a list that exists and is yours" {
     var fixture: Fixture = undefined;
     try fixture.init();
@@ -203,8 +266,8 @@ test "editing a chosen list un-readies its seat, so the start is a 409" {
     defer fixture.deinit();
     const arena = fixture.arena.allocator();
     try fixture.bothReady();
-    var edited = raiders;
-    edited.name = "Raider Vanguard II";
+    var edited = phalanx;
+    edited.name = "Daelaam Phalanx II";
     const list_path = try std.fmt.allocPrint(arena, "/api/lists/{d}", .{fixture.guest_list});
     try expectEqual(200, (try fixture.guest.put(list_path, edited)).status);
     try expectEqual(409, (try fixture.start(&fixture.host)).status);

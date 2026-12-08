@@ -235,8 +235,11 @@ pub const GameExport = struct {
     created_at_s: u32,
     ended_at_s: ?u32,
     settings_json: []const u8,
-    /// The game's PRNG seed as lowercase hex, so the game can be replayed and checked.
-    seed: []const u8,
+    /// The game's PRNG seed as lowercase hex, so the game can be replayed and checked. Null
+    /// after a loss on time that may still be played on (ADR-0029).
+    seed: ?[]const u8,
+    /// The engine Setup the game began with; null for a game stored before rooms.
+    setup_json: ?[]const u8,
     /// In seat order.
     players: []const GameExportPlayer,
     /// In `seq` order; empty while no room has logged any.
@@ -259,6 +262,25 @@ pub const GameExportCommand = struct {
     command_json: []const u8,
     events_json: []const u8,
 };
+/// `GET /api/games/:id`: what a client needs to join a game's channel.
+pub const GameInfo = struct {
+    game_id: GameId,
+    status: GameStatus,
+    rules_version: []const u8,
+    ranked: bool,
+    /// "game:<id>", on the socket at `ws`.
+    channel: []const u8,
+    ws: []const u8,
+    /// Indexed by seat.
+    players: [2]GameInfoPlayer,
+    /// The caller's; null when they do not play in it.
+    seat: ?u8,
+    /// Per player; null is no clock.
+    clock_minutes: ?u32,
+};
+pub const GameInfoPlayer = struct { user: PublicUser, faction: Faction };
+/// `GET /api/me/game`: the caller's newest `live` game.
+pub const ActiveGame = struct { game_id: ?GameId };
 pub const LeaderboardEntry = struct { rank: u32, user: PublicUser, record: Record };
 
 // ---- tables (lobby) ----

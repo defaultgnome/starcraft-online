@@ -123,7 +123,9 @@ pub fn Registry(comptime Socket: type, comptime capacity: u32, comptime per_user
             if (self.findChannel(&name) != null) return;
             for (&self.channels) |*channel| {
                 if (channel.name != null) continue;
-                channel.* = .{ .name = name };
+                // Not the mutex: a closer may still hold it, and others wait on it.
+                channel.name = name;
+                channel.seq = 0;
                 return;
             }
             return error.TooManyChannels;
@@ -143,6 +145,50 @@ pub fn Registry(comptime Socket: type, comptime capacity: u32, comptime per_user
             }
             channel.name = null;
             channel.seq = 0;
+        }
+
+        /// `closeChannel`, unless a socket follows `name`. True when no channel is left.
+        pub fn closeChannelIfEmpty(self: *Self, text: []const u8) bool {
+            const name = Name.init(text) catch return true;
+            const slot = self.lockChannel(&name) catch return true;
+            const channel = &self.channels[slot];
+            defer channel.mutex.unlock(self.io);
+            self.lock();
+            defer self.unlock();
+            if (self.isFollowed(slot)) return false;
+            channel.name = null;
+            channel.seq = 0;
+            return true;
+        }
+
+        pub fn hasSubscribers(self: *Self, text: []const u8) bool {
+            const name = Name.init(text) catch return false;
+            self.lock();
+            defer self.unlock();
+            const slot = self.findChannel(&name) orelse return false;
+            return self.isFollowed(slot);
+        }
+
+        /// Ends the sockets that follow `name`, so their tabs reconnect and subscribe again.
+        pub fn closeSubscribers(self: *Self, text: []const u8) void {
+            const name = Name.init(text) catch return;
+            const slot = self.lockChannel(&name) catch return;
+            defer self.channels[slot].mutex.unlock(self.io);
+            self.closeMatching(struct {
+                slot: u16,
+                fn matches(match: @This(), entry: *const Entry) bool {
+                    return entry.isSubscribed(match.slot);
+                }
+            }{ .slot = slot });
+        }
+
+        /// Needs the registry lock.
+        fn isFollowed(self: *Self, slot: u16) bool {
+            for (&self.entries) |*maybe| {
+                const entry = if (maybe.*) |*entry| entry else continue;
+                if (entry.isSubscribed(slot)) return true;
+            }
+            return false;
         }
 
         /// Follows `name` and sends the socket what `source.catchUp(arena, user_id, last_seq,
@@ -260,6 +306,14 @@ pub fn Registry(comptime Socket: type, comptime capacity: u32, comptime per_user
             return entry.window_count <= messages_per_window_max;
         }
 
+        /// Whose socket it is; null for an unknown one.
+        pub fn userOf(self: *Self, socket: Socket) ?api.UserId {
+            self.lock();
+            defer self.unlock();
+            const index = self.find(socket) orelse return null;
+            return self.entries[index].?.user_id;
+        }
+
         /// The user has at least one socket.
         pub fn isOnline(self: *Self, user_id: api.UserId) bool {
             self.lock();
@@ -299,8 +353,7 @@ pub fn Registry(comptime Socket: type, comptime capacity: u32, comptime per_user
         /// it is not called under the registry lock: the matching entries are pinned, and
         /// closed after the unlock.
         fn closeMatching(self: *Self, match: anytype) void {
-            // A user holds at most `per_user_max` sockets, and a session belongs to one user.
-            var targets: [per_user_max]Target = undefined;
+            var targets: [capacity]Target = undefined;
             var count: u32 = 0;
             {
                 self.lock();
@@ -308,7 +361,6 @@ pub fn Registry(comptime Socket: type, comptime capacity: u32, comptime per_user
                 for (&self.entries, 0..) |*maybe, index| {
                     const entry = if (maybe.*) |*entry| entry else continue;
                     if (!match.matches(entry)) continue;
-                    if (count == targets.len) break;
                     targets[count] = .{
                         .socket = entry.socket,
                         .bytes = &.{},
@@ -643,6 +695,36 @@ test "a socket follows only so many channels" {
     try std.testing.expectError(error.TooManySubscriptions, refused);
     f.registry.unsubscribe("game:1", f.socket(0));
     try f.subscribe("chat:2", 0, 0);
+}
+
+test "reopening a slot leaves its mutex to whoever holds it" {
+    var registry: Registry(FakeSocket, 2, 2) = .{ .io = std.testing.io };
+    const held = &registry.channels[0].mutex;
+    held.lockUncancelable(std.testing.io);
+    defer held.unlock(std.testing.io);
+    try registry.openChannel("game:1");
+    try std.testing.expect(!held.tryLock());
+}
+
+test "a followed channel is not closed as empty; closing its subscribers closes only them" {
+    var registry: Registry(FakeSocket, 3, 3) = .{ .io = std.testing.io };
+    var records: [2]FakeSocket.Record = @splat(.{});
+    var presence: FakePresence = .{};
+    const follower: FakeSocket = .{ .record = &records[0] };
+    const other: FakeSocket = .{ .record = &records[1] };
+    _ = try registry.add(follower, 1, one, &presence);
+    _ = try registry.add(other, 2, one, &presence);
+    try registry.openChannel("game:1");
+    _ = try registry.follow(0, follower);
+    registry.unpin(&.{0});
+    try std.testing.expect(registry.hasSubscribers("game:1"));
+    try std.testing.expect(!registry.closeChannelIfEmpty("game:1"));
+    registry.closeSubscribers("game:1");
+    try std.testing.expect(records[0].closed);
+    try std.testing.expect(!records[1].closed);
+    registry.unsubscribe("game:1", follower);
+    try std.testing.expect(registry.closeChannelIfEmpty("game:1"));
+    try std.testing.expect(!registry.hasSubscribers("game:1"));
 }
 
 test "channels are a soft limit" {

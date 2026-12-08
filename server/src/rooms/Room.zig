@@ -1,0 +1,430 @@
+//! One running game: the engine State, the clock and the log. It knows no sockets: it says what
+//! happened and the channel tells it. Not thread safe: the channel's lock orders every call.
+//!
+//! Every row is appended before anyone is told of it. When an append fails the room is ahead of
+//! its log and must be dropped, so the next one is rebuilt without that row.
+
+const std = @import("std");
+const assert = std.debug.assert;
+const api = @import("api");
+const engine = @import("engine");
+const envelope = @import("envelope");
+const Store = @import("../store/Store.zig");
+const games = @import("../store/games.zig");
+const game_log = @import("../store/game_log.zig");
+const Clock = @import("clock.zig").Clock;
+const RoomEntry = @import("entry.zig").RoomEntry;
+const game_setup = @import("setup.zig");
+const Allocator = std.mem.Allocator;
+const Reason = envelope.ServerMessage.Reject.Reason;
+const log = std.log.scoped(.room);
+
+const Room = @This();
+
+/// Soft limit, bytes: a game's memory past which the State is copied into a fresh arena. Each
+/// command leaves garbage behind.
+const room_arena_bytes_compact = 8 * 1024 * 1024;
+/// Log rows kept free for what may follow the last timed command: the flag and both play-ons.
+const rows_after_flag_max = 3;
+
+gpa: Allocator,
+store: *Store,
+game_id: api.GameId,
+/// The Setup, which the State borrows from.
+setup_arena: std.heap.ArenaAllocator,
+game_arena: std.heap.ArenaAllocator,
+scratch: std.heap.ArenaAllocator,
+state: engine.State,
+clock: Clock,
+/// Indexed by seat.
+players: [2]api.UserId,
+result: ?envelope.Result = null,
+play_on: [2]bool = .{ false, false },
+untimed: bool = false,
+/// The database ended the game without a log row (a player's account was deleted).
+closed: bool = false,
+/// A change did not reach the log, so the State may be ahead of it: the room takes nothing
+/// more and is to be dropped.
+dead: bool = false,
+next_seq: u32 = 1,
+/// When the game, if over, was last used; 0 while it is on. Read by `RoomHost` from any thread.
+over_since_s: std.atomic.Value(u32) = .init(0),
+
+pub const Outcome = union(enum) {
+    rejected: Reason,
+    /// The events live until the room's next command.
+    accepted: []const engine.Event,
+};
+
+/// The only way a room comes to exist: the stored Setup, then every row of the log again.
+/// `error.RebuildMismatch`: a row no longer does what it did.
+pub fn load(
+    gpa: Allocator,
+    store: *Store,
+    game_id: api.GameId,
+    now_s: u32,
+) !*Room {
+    var temporary: std.heap.ArenaAllocator = .init(gpa);
+    defer temporary.deinit();
+    const arena = temporary.allocator();
+    const stored = try games.loadForRoom(store, arena, game_id) orelse return error.GameNotFound;
+    const room = try create(gpa, store, game_id, arena, stored);
+    errdefer room.destroy();
+    var paused = false;
+    for (try game_log.load(store, arena, game_id)) |row| {
+        try room.replay(row);
+        paused = room.clock.paused;
+    }
+    // Ended by something the log does not hold.
+    const flagged = room.result != null and !room.untimed;
+    if (stored.status == .finished and room.state.public.stage != .ended and !flagged) {
+        room.closed = true;
+        room.result = room.result orelse .{ .winner = stored.winner, .reason = .concede };
+        room.clock.run(null);
+    }
+    if (paused) try room.writeEntry(now_s, .clock_resume, null);
+    room.touch(now_s);
+    return room;
+}
+
+pub fn destroy(room: *Room) void {
+    const gpa = room.gpa;
+    room.setup_arena.deinit();
+    room.game_arena.deinit();
+    room.scratch.deinit();
+    gpa.destroy(room);
+}
+
+/// The user's seat; null for a spectator.
+pub fn seatOf(room: *const Room, user_id: api.UserId) ?engine.PlayerId {
+    for (room.players, 0..) |player, seat| {
+        if (player == user_id) return @intCast(seat);
+    }
+    return null;
+}
+
+/// No further command is taken, unless the players agree to play on.
+pub fn isOver(room: *const Room) bool {
+    if (room.closed or room.state.public.stage == .ended) return true;
+    return room.result != null and !room.untimed;
+}
+
+/// Runs `user_id`'s command. `arena` holds nothing the room keeps.
+pub fn command(
+    room: *Room,
+    arena: Allocator,
+    now_s: u32,
+    user_id: api.UserId,
+    asked: engine.Command,
+) !Outcome {
+    if (room.dead) return refused(.unavailable);
+    const seat = room.seatOf(user_id) orelse return refused(.not_seated);
+    // The default of a Decision is the engine's own tool: a clock that runs out is a loss.
+    if (asked == .timeout) return refused(.not_allowed);
+    if (room.isOver()) return refused(.result_recorded);
+    // Out of time, though `tick` has not written it yet: no grace.
+    if (room.clock.outOfTime(milliseconds(now_s)) != null) return refused(.result_recorded);
+    if (room.next_seq > room.commandSeqMax()) return refused(.game_too_long);
+    try room.compactWhenLarge();
+    errdefer room.dead = true;
+    const stepped = try engine.step(
+        room.game_arena.allocator(),
+        &room.scratch,
+        &room.state,
+        seat,
+        asked,
+    );
+    const events = switch (stepped) {
+        .rejected => |rejection| return .{ .rejected = .{ .engine = rejection } },
+        .accepted => |events| events,
+    };
+    const row: game_log.Row = .{
+        .seq = room.next_seq,
+        .user_id = user_id,
+        .ts_s = now_s,
+        .command_json = try std.json.Stringify.valueAlloc(arena, asked, .{}),
+        .events_json = try std.json.Stringify.valueAlloc(arena, events, .{}),
+    };
+    try room.append(row, room.endingOf(events, now_s));
+    room.clock.advance(now_s);
+    room.follow(events);
+    room.touch(now_s);
+    return .{ .accepted = events };
+}
+
+/// True when a clock just ran out: its player has lost.
+pub fn tick(room: *Room, now_ms: i64, now_s: u32) !bool {
+    if (room.dead or room.isOver()) return false;
+    const player = room.clock.outOfTime(now_ms) orelse return false;
+    const result: envelope.Result = .{ .winner = 1 - player, .reason = .time };
+    const entry: RoomEntry = .{ .flag = .{ .player = player } };
+    try room.writeEntry(now_s, entry, .{ .result = room.outcome(result.winner, now_s) });
+    room.touch(now_s);
+    return true;
+}
+
+/// This seat agrees to play on after a loss on time; null when taken.
+pub fn playOn(room: *Room, now_s: u32, user_id: api.UserId) !?Reason {
+    if (room.dead) return .{ .room = .unavailable };
+    const seat = room.seatOf(user_id) orelse return .{ .room = .not_seated };
+    const result = room.result orelse return .{ .room = .not_allowed };
+    if (result.reason != .time or room.untimed or room.closed) {
+        return .{ .room = .not_allowed };
+    }
+    if (room.play_on[seat]) return null;
+    if (room.next_seq > games.export_commands_max) return .{ .room = .game_too_long };
+    // `live` again, so the seed stays secret while dice are still rolled (ADR-0029).
+    const ending: ?game_log.Ending = if (room.play_on[1 - seat]) .{ .status = .live } else null;
+    try room.writeEntry(now_s, .{ .play_on = .{ .player = seat } }, ending);
+    room.touch(now_s);
+    return null;
+}
+
+/// The server is stopping: the time until the room is loaded again is nobody's.
+pub fn pause(room: *Room, now_s: u32) !void {
+    if (room.dead or room.clock.total_ms == null or room.clock.running == null) return;
+    if (room.clock.paused) return;
+    // The pause and its resume must both fit; at the very end of a log the downtime is charged.
+    if (room.next_seq + 1 > room.commandSeqMax()) return;
+    try room.writeEntry(now_s, .clock_pause, null);
+}
+
+pub fn status(room: *const Room, now_ms: i64) envelope.RoomStatus {
+    const timed = room.clock.total_ms != null and !room.untimed;
+    return .{
+        .clock = if (timed) .{
+            .remaining_ms = .{
+                room.clock.remainingMs(0, now_ms),
+                room.clock.remainingMs(1, now_ms),
+            },
+            .running = room.clock.running,
+        } else null,
+        .result = room.result,
+        .play_on = room.play_on,
+        .untimed = room.untimed,
+    };
+}
+
+/// What `seat`, or a spectator (null), sees. It aliases the State: use it before the next call.
+pub fn viewFor(room: *const Room, arena: Allocator, seat: ?engine.PlayerId) !engine.GameView {
+    return engine.view(arena, &room.state, seat);
+}
+
+pub fn hashFor(room: *const Room, arena: Allocator, seat: ?engine.PlayerId) ![]const u8 {
+    const seen = try room.viewFor(arena, seat);
+    return engine.query.hashView(arena, &seen);
+}
+
+/// The last `seq` a command or a pause may take: a log past `export_commands_max` never loads.
+fn commandSeqMax(room: *const Room) u32 {
+    if (room.untimed or room.clock.total_ms == null) return games.export_commands_max;
+    return games.export_commands_max - rows_after_flag_max;
+}
+
+fn refused(reason: envelope.RoomRefusal) Outcome {
+    return .{ .rejected = .{ .room = reason } };
+}
+
+/// A room at the start of its game. `temporary` holds only what parsing needs.
+fn create(
+    gpa: Allocator,
+    store: *Store,
+    game_id: api.GameId,
+    temporary: Allocator,
+    stored: games.StoredGame,
+) !*Room {
+    const settings = std.json.parseFromSliceLeaky(
+        api.TableSettings,
+        temporary,
+        stored.settings_json,
+        .{ .ignore_unknown_fields = true },
+    ) catch return error.Corrupt;
+    const minutes_max = std.math.maxInt(u32) / std.time.ms_per_min;
+    if (settings.clock_minutes) |minutes| if (minutes > minutes_max) return error.Corrupt;
+    const room = try gpa.create(Room);
+    errdefer gpa.destroy(room);
+    room.* = .{
+        .gpa = gpa,
+        .store = store,
+        .game_id = game_id,
+        .setup_arena = .init(gpa),
+        .game_arena = .init(gpa),
+        .scratch = .init(gpa),
+        .state = undefined,
+        .clock = .init(settings.clock_minutes, stored.created_at_s),
+        .players = stored.players,
+    };
+    errdefer {
+        room.setup_arena.deinit();
+        room.game_arena.deinit();
+    }
+    try room.newGame(stored);
+    room.clock.run(room.toAct());
+    return room;
+}
+
+fn newGame(room: *Room, stored: games.StoredGame) !void {
+    const text = stored.setup_json orelse return error.Corrupt;
+    const setup = std.json.parseFromSliceLeaky(
+        engine.Setup,
+        room.setup_arena.allocator(),
+        text,
+        .{ .allocate = .alloc_always },
+    ) catch return error.Corrupt;
+    const version = for (std.enums.values(engine.RulesVersion)) |version| {
+        if (std.mem.eql(u8, version.label(), stored.rules_version)) break version;
+    } else return error.Corrupt;
+    const seed = try game_setup.engineSeed(stored.seed);
+    const opened = engine.newGame(room.game_arena.allocator(), setup, version, seed) catch |err| {
+        if (err == error.OutOfMemory) return error.OutOfMemory;
+        log.warn("game {d}: its stored Setup is refused: {t}", .{ room.game_id, err });
+        return error.Corrupt;
+    };
+    room.state = opened.state;
+}
+
+/// One stored row, with the same effect it had when written.
+fn replay(room: *Room, row: game_log.Row) !void {
+    var temporary: std.heap.ArenaAllocator = .init(room.gpa);
+    defer temporary.deinit();
+    const arena = temporary.allocator();
+    if (row.seq != room.next_seq) return room.mismatch(row.seq);
+    room.clock.advance(row.ts_s);
+    const user_id = row.user_id orelse {
+        const entry = std.json.parseFromSliceLeaky(RoomEntry, arena, row.command_json, .{}) catch
+            return error.Corrupt;
+        switch (entry) {
+            .flag, .play_on => |seat| if (seat.player > 1) return error.Corrupt,
+            .clock_pause, .clock_resume => {},
+        }
+        room.apply(entry, row.ts_s);
+        room.next_seq += 1;
+        return;
+    };
+    const seat = room.seatOf(user_id) orelse return error.Corrupt;
+    const asked = std.json.parseFromSliceLeaky(engine.Command, arena, row.command_json, .{}) catch
+        return error.Corrupt;
+    try room.compactWhenLarge();
+    const stepped = try engine.step(
+        room.game_arena.allocator(),
+        &room.scratch,
+        &room.state,
+        seat,
+        asked,
+    );
+    if (stepped != .accepted) return room.mismatch(row.seq);
+    const events_json = try std.json.Stringify.valueAlloc(arena, stepped.accepted, .{});
+    if (!std.mem.eql(u8, events_json, row.events_json)) return room.mismatch(row.seq);
+    room.next_seq += 1;
+    room.follow(stepped.accepted);
+}
+
+fn mismatch(room: *const Room, seq: u32) error{RebuildMismatch} {
+    log.warn("game {d}: row {d} of its log does not replay", .{ room.game_id, seq });
+    return error.RebuildMismatch;
+}
+
+/// After a command's events: the result they may bring, and whose clock runs.
+fn follow(room: *Room, events: []const engine.Event) void {
+    if (room.result == null) {
+        if (endIn(events)) |ended| room.result = .{
+            .winner = ended.winner,
+            .reason = switch (ended.reason) {
+                .concede => .concede,
+                .instant_win => .instant_win,
+                .final_score => .final_score,
+            },
+        };
+    }
+    room.clock.run(room.toAct());
+}
+
+/// A Room entry's effect, written now or replayed.
+fn apply(room: *Room, entry: RoomEntry, ts_s: u32) void {
+    switch (entry) {
+        .flag => |seat| room.result = .{ .winner = 1 - seat.player, .reason = .time },
+        .play_on => |seat| {
+            room.play_on[seat.player] = true;
+            room.untimed = room.play_on[0] and room.play_on[1];
+        },
+        .clock_pause => room.clock.pause(ts_s),
+        .clock_resume => room.clock.unpause(ts_s),
+    }
+    room.clock.run(room.toAct());
+}
+
+/// Whose clock runs: nobody's once the game has its result.
+fn toAct(room: *const Room) ?engine.PlayerId {
+    if (room.result != null) return null;
+    const top = room.state.public.decisionTop() orelse return null;
+    return top.player();
+}
+
+fn writeEntry(room: *Room, now_s: u32, entry: RoomEntry, ending: ?game_log.Ending) !void {
+    var buffer: [64]u8 = undefined;
+    var writer: std.Io.Writer = .fixed(&buffer);
+    // The longest entry is far shorter than the buffer.
+    std.json.Stringify.value(entry, .{}, &writer) catch unreachable;
+    errdefer room.dead = true;
+    try room.append(.{
+        .seq = room.next_seq,
+        .user_id = null,
+        .ts_s = now_s,
+        .command_json = writer.buffered(),
+        .events_json = "[]",
+    }, ending);
+    room.clock.advance(now_s);
+    room.apply(entry, now_s);
+}
+
+fn append(room: *Room, row: game_log.Row, ending: ?game_log.Ending) !void {
+    assert(row.seq == room.next_seq);
+    if (ending) |also| {
+        try game_log.appendEnding(room.store, room.game_id, row, also);
+    } else {
+        try game_log.append(room.store, room.game_id, row);
+    }
+    room.next_seq += 1;
+}
+
+/// What a command's events do to the stored game: nothing unless they end it.
+fn endingOf(room: *const Room, events: []const engine.Event, now_s: u32) ?game_log.Ending {
+    const ended = endIn(events) orelse return null;
+    // A result recorded on time stays; play-on only finishes the game.
+    if (room.result != null) return .{ .status = .finished };
+    return .{ .result = room.outcome(ended.winner, now_s) };
+}
+
+fn outcome(room: *const Room, winner: ?engine.PlayerId, now_s: u32) games.Outcome {
+    const players = room.state.public.players;
+    return .{
+        .winner = winner,
+        .vp = .{ players[0].victory_points, players[1].victory_points },
+        .now_s = now_s,
+    };
+}
+
+fn touch(room: *Room, now_s: u32) void {
+    room.over_since_s.store(if (room.isOver()) @max(now_s, 1) else 0, .monotonic);
+}
+
+fn compactWhenLarge(room: *Room) !void {
+    if (room.game_arena.queryCapacity() <= room_arena_bytes_compact) return;
+    var fresh: std.heap.ArenaAllocator = .init(room.gpa);
+    errdefer fresh.deinit();
+    const state = try engine.compact(fresh.allocator(), &room.state);
+    room.game_arena.deinit();
+    room.game_arena = fresh;
+    room.state = state;
+}
+
+fn endIn(events: []const engine.Event) ?engine.GameResult {
+    for (events) |event| {
+        if (event == .game_ended) return event.game_ended;
+    }
+    return null;
+}
+
+fn milliseconds(seconds: u32) i64 {
+    return @as(i64, seconds) * std.time.ms_per_s;
+}

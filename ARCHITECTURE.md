@@ -181,7 +181,7 @@ lists.validate(list, rules_version, table_settings)
 
 - One PRNG per game, from Zig std with the algorithm named explicitly (e.g. `std.Random.Xoshiro256`); `step` draws from `state.prng`, and no rng is passed in. Seed from `std.crypto.random`, stored with the game. PRNG state is part of the state, not of the view or its hash.
 - A golden test pins the first N results of our `rollD6()`. If a Zig upgrade breaks it, the old std code gets copied into the engine.
-- **The seed and PRNG state never leave the server while the game is in progress** (`view()` strips them, and `export.json` refuses an unfinished game). A finished game may expose its seed: there is nothing left to predict, and it makes replays verifiable. This is safe because every seed comes from `std.crypto.random`, one per game, and is never reused or derived from another ([ADR-0029](docs/adr/0029-seed-exported-after-game-ends.md)). No commit/reveal: players trust the server.
+- **The seed and PRNG state never leave the server while the game is in progress** (`view()` strips them, and `export.json` refuses an unfinished game). A finished game may expose its seed: there is nothing left to predict, and it makes replays verifiable. This is safe because every seed comes from `std.crypto.random`, one per game, and is never reused or derived from another ([ADR-0029](docs/adr/0029-seed-exported-after-game-ends.md)). No commit/reveal: players trust the server. The stored seed is 32 bytes; the engine's seed is its first 8, little-endian.
 
 ### 6.6 Rulings
 
@@ -255,17 +255,23 @@ Each module exposes a small Zig interface and is constructed in `main.zig`. Modu
 A tab subscribes to a game's channel when it opens the game. Everything outside live updates is plain HTTP + JSON.
 
 ```
-client → server   subscribe  { channel, last_seq }
-server → client   view       { seq, view }               // when last_seq is too old
-server → client   events     { seq, events[], hash }     // everything after last_seq
-client → server   command    { client_id, command }
-server → client   events     { seq, events[], hash, ack: client_id }
-server → client   reject     { client_id, reason }
-server → client   waiting    { player, decision, clock }
-server → client   presence   { player, connected }
+client → server   subscribe    { last_seq }
+server → client   view         { view, room }                  // on every subscribe
+client → server   command      { client_id, command }
+server → client   events       { events[], hash, ack, room }   // ack: the sender's copies only
+client → server   play_on      {}                              // after a loss on time
+server → client   room         { room }                        // a change without a command
+server → client   reject       { client_id, reason }           // reason: engine | room
+server → client   presence     { player, connected }           // not sent yet
+client → server   unsubscribe  {}
 ```
 
-- **Reconnect** resubscribes each channel with `last_seq` and catches up.
+- **A game subscribe always answers with a full view**; `last_seq` is ignored, so a server restart, where seqs start again, needs nothing extra.
+- **`room`** is the clock, the result and the play-on agreement. `events.hash` is the hash of the receiver's own view.
+- **`reject` and `notice` carry `seq` 0**, outside the channel's stream, and go to one socket; the client must not drop them as old.
+- **Room entries:** the log also holds the rows the room writes itself (`flag`, `play_on`, `clock_pause`, `clock_resume`), with no user.
+
+- **Reconnect** resubscribes each channel with `last_seq`; the lobby and games answer with a snapshot.
 - **Clock** (chess clock per player, F4): the room owns it, using the injected clock and command timestamps; the browser only displays it. It runs for the player on top of the decision stack. When it reaches zero that player loses (F5); the room records the result and the engine is not told. If both players agree, the game plays on untimed from the same state, without changing the result. Default lengths: Skirmish 45 min, Standard 90 min per player (F4).
 - **Disconnect** (F6): the room waits 3 / 5 / 8 min depending on how long the game has run, then offers the opponent "claim win / keep waiting".
 - **Save and resume** (F7): saving marks the game `saved`. Resuming creates a child game (`parent_game_id`, `parent_seq`) with the same `rules_version` and locked lists, rebuilt by re-running the parent's commands up to `parent_seq`. Any player can take over a side. Resumed games are always unranked. Saving a ranked game needs both players, and ends it with no result.
@@ -300,7 +306,7 @@ GET    /api/tables                POST /api/tables
 GET    /api/tables/:id            PUT /api/tables/:id
 POST   /api/tables/:id/join | /api/tables/:id/leave | /api/tables/:id/start
 PUT    /api/tables/:id/seat
-GET    /api/games/:id/export.json → setup + seed + game_commands; finished games only (the seed leaves the server only here, ADR-0029); rate-limited per address
+GET    /api/games/:id/export.json → setup + seed + game_commands; finished games only (the seed leaves the server only here; withheld after a loss on time that may be played on, ADR-0029); rate-limited per address
 GET    /ws
 ```
 
@@ -311,9 +317,10 @@ rules_version + events (via `loadReplay()`).
 Built so far (`server/src/routes.zig`): `/api/health`, register, login, logout, `/api/me` (GET, PUT,
 DELETE), `/api/me/password`, `DELETE /api/me/discord`, verify-email, reset request and confirm,
 Discord start and callback, lists (CRUD and validate), `/api/users/:id`, `/api/users/:id/history`,
-`/api/leaderboard`, tables (list, create, get, update, join, leave, seat, start), `export.json`,
-`/ws`. Matchmaking and the game room are not built. A Custom table sets its own Minerals and Gas
-limits, checked against the engine's maxima. The web also has `/dev/game`, `/dev/gallery`,
+`/api/leaderboard`, tables (list, create, get, update, join, leave, seat, start),
+`/api/games/:id`, `/api/me/game`, `export.json`, `/ws` with the lobby and game rooms. Matchmaking
+is not built. A Custom table sets its own Minerals and Gas limits, checked against the engine's
+maxima. The web also has `/dev/game`, `/dev/gallery`,
 `/dev/cards?v=<ver>` (card preview of one version's data) and `/dev/maps` (the map builder).
 
 ## 11. Data
@@ -327,8 +334,8 @@ sessions(token_hash, user_id, expires_at)
 email_tokens(token_hash, user_id, kind 'verify'|'reset', email, expires_at, used_at)
 achievements(user_id, achievement_id, rank, progress, unlocked_at)
 lists(id, user_id, name, faction, scale, payload_json, updated_at)
-games(id, status, settings_json, map_id, mission_id, deployment_id, seed, rules_version,
-      ranked, parent_game_id, parent_seq, created_at, ended_at, winner_user_id)
+games(id, status, settings_json, setup_json, map_id, mission_id, deployment_id, seed,
+      rules_version, ranked, parent_game_id, parent_seq, created_at, ended_at, winner_user_id)
 game_players(game_id, user_id, seat, list_snapshot_json, vp, result)
 game_commands(game_id, seq, user_id, ts, command_json, events_json)   PK(game_id, seq)
 chat_messages(id, channel, user_id, text, ts)

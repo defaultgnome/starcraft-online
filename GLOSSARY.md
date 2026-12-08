@@ -681,8 +681,8 @@ A channel's message counter; a reconnecting tab resubscribes with `last_seq`.
 _Avoid_: version, sequence number
 
 **Server message kinds**:
-`view` (catch-up), `events`, `reject`, `waiting`, `presence`. Client kinds: `subscribe`,
-`command`. Zig: `ServerMessage`, `ClientMessage`.
+`view` (catch-up), `events`, `room`, `reject`, `presence`. Client kinds: `subscribe`,
+`command`, `play_on`, `unsubscribe`. Zig: `ServerMessage`, `ClientMessage`.
 _Avoid_: packet types
 
 **Client id**:
@@ -692,6 +692,15 @@ _Avoid_: request id
 **Clock**:
 Each player's chess clock, owned by the room; a player whose Clock runs out loses.
 _Avoid_: timer
+
+**Play on**:
+Both players agree to continue untimed after a loss on time; the result stays.
+_Avoid_: overtime, resume (that is a saved game)
+
+**Room entry**:
+A command log row the room writes itself, with no user: flag, play-on, clock pause or resume.
+Zig: `RoomEntry`.
+_Avoid_: system command
 
 **Seat**:
 A player's place at a table, 0 or 1. Zig: `PlayerId`.

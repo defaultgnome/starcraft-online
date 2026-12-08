@@ -45,6 +45,10 @@ pub fn build(b: *std.Build) void {
         }),
     });
     addServerDependencies(b, server.root_module, target, optimize);
+    // A stored game the room's tests replay.
+    server.root_module.addAnonymousImport("replay_seed_14", .{
+        .root_source_file = b.path("engine/tests/replays/v2026_12/seed_14.json"),
+    });
     b.installArtifact(server);
     // The browser downloads the wasm, so size wins: ReleaseSmall is a third smaller gzipped than
     // ReleaseFast (#49). The queries the web calls today stay under 0.1 ms; the movement queries

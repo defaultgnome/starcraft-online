@@ -27,29 +27,9 @@ test "every shipped map loads" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     for (data.maps) |map| {
-        const terrain = try arena.allocator().alloc(Terrain, map.terrain.len);
-        for (map.terrain, terrain) |source, *piece| {
-            const footprint = try arena.allocator().alloc(Point, source.footprint.len);
-            for (source.footprint, footprint) |from, *to| to.* = .{ .x = from.x, .y = from.y };
-            const access = try arena.allocator().alloc(geometry.Segment, source.access_points.len);
-            for (source.access_points, access) |from, *to| to.* = .{
-                .a = .{ .x = from.a.x, .y = from.a.y },
-                .b = .{ .x = from.b.x, .y = from.b.y },
-            };
-            piece.* = .{
-                .footprint = footprint,
-                .size = source.size,
-                .kind = std.meta.stringToEnum(Terrain.Kind, @tagName(source.kind)).?,
-                .on = source.on,
-                .access_points = access,
-                .group = source.group,
-            };
-        }
-        const battlefield: engine.Battlefield = .{
-            .width = map.width,
-            .height = map.height,
-            .terrain = terrain,
-        };
+        const battlefield = try engine.Battlefield.fromMap(arena.allocator(), map);
+        try std.testing.expectEqual(map.width, battlefield.width);
+        try std.testing.expectEqual(map.terrain.len, battlefield.terrain.len);
         try battlefield.validate();
     }
 }
