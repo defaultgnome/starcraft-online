@@ -2,6 +2,7 @@
 //! refuses. Whose turn it is, and which Actions the Phase offers, is the caller's.
 
 const std = @import("std");
+const base_size = @import("../base_size.zig");
 const content = @import("../content.zig");
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
@@ -343,7 +344,7 @@ fn entryOf(exec: *const Exec, unit: *const Unit, from: ?Point) ?followers.Entry 
     const card = content.deploymentCard(view.rules_version, view.deployment orelse return null);
     const colour = view.players[unit.owner].colour orelse return null;
     const profile = content.unitProfile(view.rules_version, unit.profile);
-    const radius = geometry.baseRadiusFromMillimetres(profile.base_diameter_mm);
+    const radius = base_size.radiusOf(profile);
     for (card.entry_edges) |edge| {
         if (edge.colour != colour) continue;
         const stretch = geometry.measure.entryStretch(&view.map, edge);

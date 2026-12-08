@@ -2,6 +2,7 @@
 //! move Directly Towards (rules 4.5), proved with test-only answers through the `*With` seams.
 
 const std = @import("std");
+const base_size = @import("../base_size.zig");
 const data = @import("data");
 const abilities = @import("../abilities.zig");
 const applying = @import("../apply.zig");
@@ -94,6 +95,7 @@ const Game = struct {
 
     /// Round 1, Movement Phase, on an open 54 by 36 inch table with `terrain`.
     fn init(game: *Game, terrain: []const geometry.Terrain) void {
+        base_size.test_fixture_sizes = true;
         game.arena = .init(std.testing.allocator);
         game.state = .{ .seed = 0, .prng = .init(0), .public = .{
             .rules_version = .current,
@@ -107,6 +109,7 @@ const Game = struct {
     }
 
     fn deinit(game: *Game) void {
+        base_size.test_fixture_sizes = false;
         game.arena.deinit();
     }
 
@@ -132,7 +135,7 @@ const Game = struct {
     ) !ids.UnitId {
         const held = game.state.public.units;
         const card = &data.units[@backingInt(profile)];
-        const radius = geometry.baseRadiusFromMillimetres(card.base_diameter_mm);
+        const radius = base_size.radiusOf(card);
         const models = try game.arena.allocator().alloc(Model, positions.len);
         for (models, positions) |*model, position| {
             model.* = .{

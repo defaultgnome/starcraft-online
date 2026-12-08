@@ -23,8 +23,7 @@ const pool = 0;
 const overlord = 1;
 
 fn radiusOf(profile: data.UnitProfileId) i32 {
-    const millimetres = data.units[@backingInt(profile)].base_diameter_mm;
-    return engine.geometry.baseRadiusFromMillimetres(millimetres);
+    return engine.base_size.fixtureRadius(profile);
 }
 
 /// Player 0 on Red holding the two cards.
@@ -172,7 +171,9 @@ test "Timing Push ends more than 10 inches from every Enemy Model" {
     try expect((try s.command(0, pushed(zergling, at(299, 1500)))) == .accepted);
 }
 
-fn sacs(unit: engine.UnitId, where: Point) engine.Command {
+/// `where` is comptime so that the targets are static: a slice of a runtime value would point
+/// into this function's frame, dead by the time the engine reads it.
+fn sacs(unit: engine.UnitId, comptime where: Point) engine.Command {
     return .{ .use_ability = .{
         .unit = unit,
         .owner = .{ .card = overlord },

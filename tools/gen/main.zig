@@ -185,7 +185,7 @@ test "limits.ts carries the server's and the engine's own values" {
         "export const list_minerals_max = 50000;\n",
         "export const table_clock_minutes_max = 600;\n",
         "export const settings_hover_delay_ms_max = 2000;\n",
-        "export const terrain_coordinate_abs_max = 15384;\n",
+        "export const terrain_coordinate_abs_max = 15184;\n",
     };
     for (lines) |line| {
         try std.testing.expect(std.mem.indexOf(u8, limits_typescript, line) != null);

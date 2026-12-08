@@ -8,7 +8,7 @@ export function PlayTabs() {
       <Tabs
         items={[
           { label: isPhone() ? "Find match" : "Find a match", href: paths.play() },
-          { label: "Open table", href: paths.play.table() },
+          { label: "Open a table", href: paths.play.table() },
         ]}
       />
     </div>

@@ -88,6 +88,14 @@ pub const Slot = struct {
         return !table.settings.private or table.seatOf(user_id) != null;
     }
 
+    pub fn anyReady(table: *const Slot) bool {
+        for (table.seats) |maybe| {
+            const seat = maybe orelse continue;
+            if (seat.ready) return true;
+        }
+        return false;
+    }
+
     pub fn status(table: *const Slot) api.TableStatus {
         if (table.started) return .started;
         for (table.seats) |maybe| {

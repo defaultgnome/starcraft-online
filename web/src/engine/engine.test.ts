@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import type {
   Battlefield,
   EngineExports,
+  GameView,
   LineOfSightInput,
   ListTotalsInput,
   TableSettings,
@@ -43,6 +44,11 @@ function fakeExports(respond: (request: string) => string | 0, options: { grow?:
     checkBattlefield: answer,
     lineOfSight: answer,
     clearanceObstacles: answer,
+    moveReach: answer,
+    checkMove: answer,
+    placeFollowers: answer,
+    visibleModels: answer,
+    measure: answer,
   } as unknown as EngineExports;
   return { exports, alloced, freed };
 }
@@ -173,4 +179,32 @@ test("battlefieldOf keeps only the fields the engine reads", () => {
   const trimmed = battlefieldOf(with_art as unknown as Battlefield);
   expect(trimmed).toEqual({ width: 1, height: 2, terrain: [piece] });
   expect(Object.keys(trimmed.terrain[0] ?? {})).not.toContain("art");
+});
+
+test("the board's queries send the view with their argument", () => {
+  const inputs: unknown[] = [];
+  const fake = fakeExports((request) => {
+    inputs.push(JSON.parse(request));
+    return '{"ok":7}';
+  });
+  const engine = engineFrom(fake.exports);
+  const view = { round: 1 } as unknown as GameView;
+  const reach = { unit: 1, leader: 0, distance: null };
+  const move = { ...reach, to: { x: 1, y: 2 }, waypoints: null, charge_targets: [] };
+  const results = [
+    engine.moveReach(view, reach),
+    engine.checkMove(view, move),
+    engine.placeFollowers(view, move),
+    engine.visibleModels(view, 1, 2),
+    engine.measure(view, 2, 1),
+  ];
+  expect(results).toEqual(Array(5).fill({ ok: 7 }));
+  expect(inputs).toEqual([
+    { view, reach },
+    { view, move },
+    { view, move },
+    { view, a: 1, b: 2 },
+    { view, a: 2, b: 1 },
+  ]);
+  expectAllFreed(fake);
 });
