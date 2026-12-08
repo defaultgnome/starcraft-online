@@ -37,18 +37,21 @@ pub fn register(app: *App, ex: *Exchange) anyerror!void {
 
 pub fn login(app: *App, ex: *Exchange) anyerror!void {
     const request = try ex.body(api.LoginRequest);
-    // Counting only failures, so good sign-ins use nothing up. An address gets few; a name gets
-    // more, from all addresses together, and its window ends, so a stranger cannot hold the
-    // owner out for long.
+    // The attempt is counted before the password is checked, because the hash can queue and a
+    // burst of guesses would all see an old count. A good sign-in gives it back, so only
+    // failures stay counted. An address gets few; a name gets more, from all addresses
+    // together, and its window ends, so a stranger cannot hold the owner out for long.
     const address = ex.clientAddress();
-    const permitted = app.rate_limit.permits(.login, address, ex.now_s) and
-        app.rate_limit.permits(.login_name, request.login, ex.now_s);
-    if (!permitted) return tooMany(ex);
+    if (!app.rate_limit.allow(.login, address, ex.now_s)) return tooMany(ex);
+    if (!app.rate_limit.allow(.login_name, request.login, ex.now_s)) {
+        app.rate_limit.refund(.login, address);
+        return tooMany(ex);
+    }
     const verified = try verifiedLogin(app, ex, request) orelse {
-        app.rate_limit.recordFailure(.login, address, ex.now_s);
-        app.rate_limit.recordFailure(.login_name, request.login, ex.now_s);
         return ex.fail(.unauthorized, wrong_login, null);
     };
+    app.rate_limit.refund(.login, address);
+    app.rate_limit.refund(.login_name, request.login);
     try startSession(app, ex, verified.user_id, verified.password_hash);
     try ex.ok(try readMe(app, ex, verified.user_id));
 }

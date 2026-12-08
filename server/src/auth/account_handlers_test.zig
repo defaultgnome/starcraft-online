@@ -118,6 +118,19 @@ test "a wrong password is a 401; an address that failed too often is locked, not
     try std.testing.expectEqual(200, owner);
 }
 
+test "wrong guesses cannot pass the address limit, even with the right password last" {
+    const app = try App.createForTest();
+    defer app.destroyForTest();
+    try std.testing.expectEqual(201, try registerAs(app, mira, "10.0.0.1"));
+    var refused: usize = 0;
+    for (0..25) |_| {
+        const status = try loginAs(app, "Mira", "wrong password", "10.0.0.9", 100);
+        if (status == 429) refused += 1 else try std.testing.expectEqual(401, status);
+    }
+    try std.testing.expectEqual(15, refused);
+    try std.testing.expectEqual(429, try loginAs(app, "Mira", "correct horse", "10.0.0.9", 100));
+}
+
 test "a name that failed from many addresses is held out for one window only" {
     const app = try App.createForTest();
     defer app.destroyForTest();

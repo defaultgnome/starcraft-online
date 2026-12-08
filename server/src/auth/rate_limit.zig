@@ -47,6 +47,19 @@ pub const RateLimiter = struct {
         return true;
     }
 
+    /// Gives back one attempt `allow` counted, for a try that turned out well. Never goes below
+    /// zero, and does nothing if the key has no live entry.
+    pub fn refund(limiter: *RateLimiter, kind: Kind, name: []const u8) void {
+        const key = hashKey(kind, name);
+        limiter.mutex.lockUncancelable(limiter.io);
+        defer limiter.mutex.unlock(limiter.io);
+        for (&limiter.entries) |*entry| {
+            if (entry.attempts == 0 or entry.key != key) continue;
+            entry.attempts -= 1;
+            return;
+        }
+    }
+
     /// Whether the key may still try, without counting a try.
     pub fn permits(limiter: *RateLimiter, kind: Kind, name: []const u8, now_s: u32) bool {
         const key = hashKey(kind, name);
@@ -235,6 +248,20 @@ test "an account name has its own higher cap that a window ends" {
     try std.testing.expect(!limiter.permits(.login_name, "MIRA", 5));
     try std.testing.expect(limiter.permits(.login_name, "other", 5));
     try std.testing.expect(limiter.permits(.login_name, "Mira", 5 + window_s));
+}
+
+test "attempts counted before they resolve cannot pass the cap; a refund gives one back" {
+    var limiter = RateLimiter.init(std.testing.io);
+    // Many tries in flight at once: each is counted up front, so none sees a stale count.
+    var passed: usize = 0;
+    for (0..attempts_max * 3) |_| {
+        if (limiter.allow(.login, "9.9.9.9", 7)) passed += 1;
+    }
+    try std.testing.expectEqual(attempts_max, passed);
+    limiter.refund(.login, "9.9.9.9");
+    try std.testing.expect(limiter.allow(.login, "9.9.9.9", 7));
+    try std.testing.expect(!limiter.allow(.login, "9.9.9.9", 7));
+    limiter.refund(.login, "unknown");
 }
 
 test "password changes are counted per user id" {
