@@ -40,7 +40,10 @@ pub fn update(app: *App, ex: *Exchange) anyerror!void {
     const cost = rules.minerals;
     const list = try lists.update(store, ex.arena, user_id, id, input, ex.now_s, cost) orelse
         return ex.fail(.not_found, not_found_message, null);
-    const print = try lists.fingerprint(ex.arena, list);
+    // Read back, as `createGame` reads it, so the fingerprints agree.
+    const stored = try lists.findOwned(store, ex.arena, user_id, id, cost) orelse
+        return ex.fail(.not_found, not_found_message, null);
+    const print = try lists.fingerprint(ex.arena, stored);
     channel.listChanged(app, ex.arena, user_id, id, lists.summary(list), print);
     try ex.ok(list);
 }
