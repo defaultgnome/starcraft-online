@@ -137,11 +137,16 @@ pub const Exchange = struct {
         return error.Handled;
     }
 
-    /// An HttpOnly, SameSite=Lax cookie for the whole site.
-    pub fn setCookie(ex: *Exchange, name: []const u8, value: []const u8, max_age_s: u32) !void {
+    /// An HttpOnly, SameSite=Lax cookie for the whole site. A null `max_age_s` makes a
+    /// browser-session cookie, gone when the browser closes.
+    pub fn setCookie(ex: *Exchange, name: []const u8, value: []const u8, max_age_s: ?u32) !void {
+        const max_age: ?i32 = if (max_age_s) |seconds|
+            std.math.cast(i32, seconds) orelse std.math.maxInt(i32)
+        else
+            null;
         try ex.response.setCookie(name, value, .{
             .path = "/",
-            .max_age = std.math.cast(i32, max_age_s) orelse std.math.maxInt(i32),
+            .max_age = max_age,
             .http_only = true,
             .secure = ex.cookie_secure,
             .same_site = .lax,

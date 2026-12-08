@@ -712,6 +712,11 @@ _Avoid_: slot (that is Army Slot), side
 A game being set up in the lobby; an Open Table is joinable and sets options.
 _Avoid_: room, match, lobby game
 
+**Guest**:
+A player without an account: a generated name, a browser-session login, lists that go when it
+ends. No profile, no password.
+_Avoid_: anonymous, temporary user
+
 **Invite code**:
 The code that lets a player join a private Table.
 

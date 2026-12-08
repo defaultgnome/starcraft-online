@@ -66,15 +66,22 @@ pub fn deinit(app: *App) void {
     app.store.close();
 }
 
-pub const Session = struct { user_id: api.UserId, hash: sessions.Hash };
+pub const Session = struct { user_id: api.UserId, hash: sessions.Hash, guest: bool };
 
 /// Who the request's cookie signs in, sliding the cookie's expiry along with the session's.
 pub fn optionalUser(app: *App, ex: *http.Exchange) !?Session {
     const token = ex.cookie(session_cookie) orelse return null;
     const verified = try app.auth.verify(token, ex.now_s) orelse return null;
-    if (verified.slid) try ex.setCookie(session_cookie, token, sessions.lifetime_s);
-    // `verify` accepted the token, so it is well formed.
-    return .{ .user_id = verified.user_id, .hash = Auth.tokenHash(token).? };
+    if (verified.slid) {
+        const max_age_s: ?u32 = if (verified.guest) null else sessions.lifetime_s;
+        try ex.setCookie(session_cookie, token, max_age_s);
+    }
+    return .{
+        .user_id = verified.user_id,
+        // `verify` accepted the token, so it is well formed.
+        .hash = Auth.tokenHash(token).?,
+        .guest = verified.guest,
+    };
 }
 
 /// `optionalUser`, or a 401 response.

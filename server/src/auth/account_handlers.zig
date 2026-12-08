@@ -12,8 +12,10 @@ const sessions = @import("../store/sessions.zig");
 const users = @import("../store/users.zig");
 const verify = @import("verify_handlers.zig");
 const sign_out = @import("sign_out.zig");
+const guest = @import("guest.zig");
 
 const wrong_login = "Wrong username or password.";
+const guest_password_message = "Guests have no password. Create an account to set one.";
 
 pub fn register(app: *App, ex: *Exchange) anyerror!void {
     const request = try ex.body(api.RegisterRequest);
@@ -69,8 +71,13 @@ fn verifiedLogin(app: *App, ex: *Exchange, request: api.LoginRequest) !?Verified
 
 pub fn logout(app: *App, ex: *Exchange) anyerror!void {
     if (try app.optionalUser(ex)) |session| {
-        try sessions.delete(&app.store, &session.hash);
-        try sign_out.session(app, ex.arena, session.user_id, &session.hash, ex.now_s);
+        if (session.guest) {
+            // A guest has no way back in, so signing out ends the account.
+            try guest.end(app, ex.arena, session.user_id, ex.now_s);
+        } else {
+            try sessions.delete(&app.store, &session.hash);
+            try sign_out.session(app, ex.arena, session.user_id, &session.hash, ex.now_s);
+        }
     }
     try ex.clearCookie(App.session_cookie);
     ex.noContent();
@@ -82,9 +89,15 @@ pub fn me(app: *App, ex: *Exchange) anyerror!void {
 }
 
 pub fn updateMe(app: *App, ex: *Exchange) anyerror!void {
-    const user_id = try app.requireUser(ex);
+    const session = try app.requireSession(ex);
+    const user_id = session.user_id;
     const update = try ex.body(api.MeUpdate);
-    try require(ex, account.checkUsername(update.username));
+    // Only a new name is checked: a name already held stays saveable.
+    const row = try readRow(app, ex, user_id);
+    if (!std.mem.eql(u8, row.username, update.username)) {
+        if (session.guest) return ex.fail(.forbidden, "A guest keeps its name.", "username");
+        try require(ex, account.checkUsername(update.username));
+    }
     try require(ex, account.checkIcon(update.icon_id));
     try require(ex, account.checkSettings(update.settings));
     const settings_json = try std.json.Stringify.valueAlloc(ex.arena, update.settings, .{});
@@ -122,6 +135,8 @@ pub fn deleteMe(app: *App, ex: *Exchange) anyerror!void {
 pub fn changePassword(app: *App, ex: *Exchange) anyerror!void {
     const session = try app.requireSession(ex);
     const user_id = session.user_id;
+    // A guest has no password hash, so without this it could set a first one.
+    if (session.guest) return ex.fail(.forbidden, guest_password_message, null);
     const request = try ex.body(api.PasswordChange);
     try require(ex, account.checkPassword(request.new_password, "new_password"));
     // It checks a password, so a stolen session must not get unlimited guesses.
@@ -182,6 +197,7 @@ pub fn readMe(app: *App, ex: *Exchange, user_id: api.UserId) !api.Me {
         .icon_id = row.icon_id,
         .settings = settings,
         .created_at_s = row.created_at_s,
+        .guest = row.flags & users.flag_guest != 0,
     };
 }
 

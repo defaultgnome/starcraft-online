@@ -20,10 +20,11 @@ const entries_max = 4096;
 
 pub const refusal = "Too many attempts. Try again in a few minutes.";
 
-/// What a key names, so one kind cannot spend another's attempts. `login`, `register` and
-/// `game_export` are client addresses; `login_name` is an account name; `password` is a user id
+/// What a key names, so one kind cannot spend another's attempts. `login`, `register`,
+/// `guest` and `game_export` are client addresses; `login_name` is an account name; `password` is
+/// a user id
 /// or an email.
-pub const Kind = enum { address, login, login_name, register, password, game_export };
+pub const Kind = enum { address, login, login_name, register, password, game_export, guest };
 
 const Entry = struct { key: u64 = 0, started_s: u32 = 0, attempts: u8 = 0 };
 
@@ -111,7 +112,7 @@ fn capOf(kind: Kind) u8 {
     return switch (kind) {
         .login_name => name_attempts_max,
         .game_export => export_attempts_max,
-        .address, .login, .register, .password => attempts_max,
+        .address, .login, .register, .password, .guest => attempts_max,
     };
 }
 

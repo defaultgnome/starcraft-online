@@ -5,6 +5,7 @@ const engine = @import("engine");
 const App = @import("App.zig");
 const http = @import("http.zig");
 const account = @import("auth/account_handlers.zig");
+const guest = @import("auth/guest.zig");
 const verify = @import("auth/verify_handlers.zig");
 const reset = @import("auth/reset_handlers.zig");
 const discord = @import("auth/discord_handlers.zig");
@@ -17,6 +18,7 @@ pub const all = [_]http.Route{
     get("/api/health", health),
     post("/api/auth/register", account.register),
     post("/api/auth/login", account.login),
+    post("/api/auth/guest", guest.create),
     post("/api/auth/logout", account.logout),
     get("/api/me", account.me),
     put("/api/me", account.updateMe),

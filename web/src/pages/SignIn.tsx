@@ -1,7 +1,7 @@
 import { useLocation } from "@solidjs/router";
 import { createSignal } from "solid-js";
 import { fieldError, formError } from "../data/errors";
-import { useLogin } from "../data/mutations";
+import { useGuest, useLogin } from "../data/mutations";
 import { paths } from "../router";
 import { rememberNext } from "../shell/guard";
 import { useTitle } from "../shell/title";
@@ -16,12 +16,16 @@ export default function SignIn() {
   useTitle("Sign in");
   const location = useLocation();
   const login = useLogin();
+  const guest = useGuest();
   const [name, setName] = createSignal("");
   const [password, setPassword] = createSignal("");
   // The shell's guard moves on to `?next=` once there is a session.
   const submit = () => login.mutate({ login: name().trim(), password: password() });
-  const failure = () =>
-    login.error ? formError(login.error, ["login", "password"]) : discordFailure(location.search);
+  const failure = () => {
+    if (guest.error) return formError(guest.error, []);
+    if (login.error) return formError(login.error, ["login", "password"]);
+    return discordFailure(location.search);
+  };
 
   return (
     <AuthLayout
@@ -31,7 +35,14 @@ export default function SignIn() {
         "A full rules engine runs every match, and there is nothing to install."
       }
       phoneBlurb="Choose a faction, make a list, play a game. Nothing to install."
-      footer={<Footer search={location.search} />}
+      footer={
+        <Footer
+          search={location.search}
+          // The guard follows `?next=`, so an invite link lands in its seat.
+          onGuest={() => guest.mutate()}
+          guestPending={guest.isPending}
+        />
+      }
     >
       <AuthForm onSubmit={submit}>
         <TextField
@@ -79,7 +90,7 @@ export default function SignIn() {
   );
 }
 
-function Footer(props: { search: string }) {
+function Footer(props: { search: string; onGuest: () => void; guestPending: boolean }) {
   return (
     <div
       class={[
@@ -87,11 +98,10 @@ function Footer(props: { search: string }) {
         "md:mt-1 md:flex-row md:justify-between md:gap-3",
       ]}
     >
-      {/* Disabled: guests are not built yet. */}
       <button
         type="button"
-        disabled
-        title="Guest play is coming later"
+        disabled={props.guestPending}
+        onClick={() => props.onGuest()}
         class={[
           "lk x border-0 bg-transparent p-0",
           "text-[13px] font-bold tracking-[.06em] max-md:min-h-11",

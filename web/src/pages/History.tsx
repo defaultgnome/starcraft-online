@@ -1,4 +1,5 @@
 import { For, Show } from "solid-js";
+import { hasProfile } from "./profile/has-profile";
 import { Async } from "../data/Async";
 import { useHistory } from "../data/queries";
 import { useSession } from "../data/session";
@@ -73,7 +74,7 @@ function Row(props: { entry: HistoryEntry }) {
       </span>
       <div class="flex min-w-0 flex-1 flex-col leading-tight">
         <Show
-          when={!opponent().deleted}
+          when={hasProfile(opponent())}
           fallback={<span class="td truncate text-base">{opponent().username}</span>}
         >
           <a class="rt truncate text-base no-underline" href={paths.users(opponent().id)}>

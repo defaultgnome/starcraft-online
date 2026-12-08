@@ -345,7 +345,7 @@ const test_request: api.TableCreate = .{ .name = "Table", .settings = .{
 } };
 
 fn testUser(id: api.UserId) api.PublicUser {
-    return .{ .id = id, .username = "Mira", .icon_id = 0, .deleted = false };
+    return .{ .id = id, .username = "Mira", .icon_id = 0, .deleted = false, .guest = false };
 }
 
 fn lobbySeq(app: *App) u32 {

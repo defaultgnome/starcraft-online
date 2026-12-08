@@ -146,6 +146,7 @@ pub const Seat = struct {
                 .username = try seat.user.username.copy(arena),
                 .icon_id = seat.user.icon_id,
                 .deleted = false,
+                .guest = seat.user.guest,
             },
             .list = if (seat.list) |*list| try list.view(arena) else null,
             .ready = seat.ready,
@@ -157,9 +158,15 @@ const User = struct {
     id: api.UserId,
     username: Label,
     icon_id: u16,
+    guest: bool,
 
     pub fn init(user: api.PublicUser) !User {
-        return .{ .id = user.id, .username = try .init(user.username), .icon_id = user.icon_id };
+        return .{
+            .id = user.id,
+            .username = try .init(user.username),
+            .icon_id = user.icon_id,
+            .guest = user.guest,
+        };
     }
 };
 

@@ -45,6 +45,8 @@ test {
     _ = @import("auth/account.zig");
     _ = @import("auth/account_handlers.zig");
     _ = @import("auth/account_handlers_test.zig");
+    _ = @import("auth/guest.zig");
+    _ = @import("auth/guest_test.zig");
     _ = @import("auth/verify_handlers.zig");
     _ = @import("auth/reset_handlers.zig");
     _ = @import("auth/discord_handlers.zig");

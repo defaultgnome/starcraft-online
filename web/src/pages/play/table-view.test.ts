@@ -24,7 +24,7 @@ import { table_name_bytes_max } from "../../gen/limits";
 
 function table(id: number, name: string, guest_id: number | null = null): Table {
   const seat = (user_id: number) => ({
-    user: { id: user_id, username: "u", icon_id: 0, deleted: false },
+    user: { id: user_id, username: "u", icon_id: 0, deleted: false, guest: false },
     list: null,
     ready: false,
   });
