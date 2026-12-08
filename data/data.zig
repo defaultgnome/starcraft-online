@@ -180,6 +180,7 @@ pub const mission_cards = [_]MissionCard{
 /// Battlefield maps (`maps/*.zon`). Not in `ContentData` yet: the lobby does not load them.
 pub const maps = [_]Map{
     @import("maps/seed.zon"),
+    @import("maps/hollowmere_divide.zon"),
 };
 
 comptime {
