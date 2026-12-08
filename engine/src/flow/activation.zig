@@ -211,7 +211,10 @@ pub fn endActivationWith(lookup: *const Lookup, exec: *Exec, unit: ids.UnitId) E
         waiting.ends = true;
         return setPending(exec, index, waiting);
     }
-    const turn = exec.view().decisionTop().?.unit_turn;
+    // The clock may reach a Unit whose turn is gone (it was destroyed): nothing is left to end.
+    const top = exec.view().decisionTop() orelse return;
+    if (top != .unit_turn) return;
+    const turn = top.unit_turn;
     assert(turn.unit == unit);
     return endTurn(lookup, exec, unit, turn.stage);
 }

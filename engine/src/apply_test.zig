@@ -675,6 +675,24 @@ test "model_returned needs a Unit on the battlefield with room on its card" {
     try table.refuses(error.UnitNotOnBattlefield, returned);
 }
 
+test "returning a carrier to Reserves with a missing marker changes nothing" {
+    var table: Table = .init();
+    defer table.deinit();
+    var carrier = start.units[0];
+    carrier.carrying_marker = 200;
+    table.view.units = &.{carrier};
+    try table.refuses(error.MarkerOutOfRange, .{ .unit_returned_to_reserves = .{ .unit = 1 } });
+    try testing.expect(table.unit(1).deployed);
+}
+
+test "model_moved keeps the Model on the battlefield" {
+    var table: Table = .init();
+    defer table.deinit();
+    const off: @import("geometry.zig").Point = .{ .x = -5, .y = 100 };
+    const moved: Event = .{ .model_moved = .{ .unit = 1, .model = 0, .to = off } };
+    try table.refuses(error.OutsideBattlefield, moved);
+}
+
 test "next_activation_set names a Unit in play, or none" {
     var table: Table = .init();
     defer table.deinit();

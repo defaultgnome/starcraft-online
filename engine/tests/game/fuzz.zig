@@ -122,11 +122,21 @@ const Game = struct {
         if (!try game.send(top.player(), .timeout)) return error.TimeoutRefused;
     }
 
+    fn resolvingSame(before: anytype, after: anytype) bool {
+        if (before.len != after.len) return false;
+        for (before, after) |was, now| {
+            if (!std.meta.eql(was, now)) return false;
+        }
+        return true;
+    }
+
     /// Whether `command` was accepted. A command outlives the call: the replay keeps it.
     fn send(game: *Game, player: engine.PlayerId, command: engine.Command) !bool {
         const kept = try copyCommand(game.arena, command);
         const before = engine.view_hash.hashView(game.state.public);
-        const resolving = game.state.resolving.len;
+        // A copy of each Resolution, so that a change in place shows too.
+        const Held = std.meta.Child(@TypeOf(game.state.resolving));
+        const resolving = try game.arena.dupe(Held, game.state.resolving);
         const prng = game.state.prng;
         const result = try engine.step(game.arena, &game.state, player, kept);
         switch (result) {
@@ -134,7 +144,9 @@ const Game = struct {
                 if (engine.view_hash.hashView(game.state.public) != before) {
                     return error.RefusalChangedView;
                 }
-                if (game.state.resolving.len != resolving) return error.RefusalChangedState;
+                if (!resolvingSame(resolving, game.state.resolving)) {
+                    return error.RefusalChangedState;
+                }
                 if (!std.meta.eql(game.state.prng, prng)) return error.RefusalRolledDice;
                 return false;
             },

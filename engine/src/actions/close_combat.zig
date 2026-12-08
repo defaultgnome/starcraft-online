@@ -119,6 +119,17 @@ fn canStrike(carried: *const loadout.Loadout, sieged: bool) bool {
     return false;
 }
 
+/// The first weapon the rules accept for an attack now, else 0 (a Unit that cannot strike
+/// attacks only to Close Ranks, and names no weapon).
+pub fn firstUsableWeapon(exec: *Exec, id: ids.UnitId) u8 {
+    const carried = loadoutOf(exec, id);
+    const sieged = exec.view().findUnit(id).?.statuses.siege_mode;
+    for (0..carried.count) |index| {
+        if (weaponProblem(&carried, @intCast(index), sieged) == null) return @intCast(index);
+    }
+    return 0;
+}
+
 fn weaponProblem(carried: *const loadout.Loadout, weapon: u8, sieged: bool) ?Rejection {
     if (weapon >= carried.count) return .weapon_wrong_phase;
     const slot = &carried.weapons[weapon];

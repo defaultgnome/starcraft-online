@@ -9,6 +9,7 @@ const activation = @import("activation.zig");
 const draft = @import("draft.zig");
 const movement = @import("../actions/movement.zig");
 const charge = @import("../actions/charge.zig");
+const close_combat = @import("../actions/close_combat.zig");
 const casualties = @import("../attack/casualties.zig");
 const reactions = @import("../reactions.zig");
 const input = @import("../abilities/input.zig");
@@ -81,20 +82,12 @@ fn onUnitTurn(exec: *Exec, turn: Decision.UnitTurn) Exec.Error!?Rejection {
     return null;
 }
 
-/// The first Combat weapon, at the Engaged enemy with the lowest id.
+/// The first weapon the rules accept, at the Engaged enemy with the lowest id.
 fn defaultAttack(exec: *Exec, id: ids.UnitId) Command {
-    const view = exec.view();
-    const profile = content.unitProfile(view.rules_version, view.findUnit(id).?.profile);
-    var weapon: u8 = 0;
-    for (profile.weapons, 0..) |held, index| {
-        if (held.phase != .combat) continue;
-        weapon = @intCast(index);
-        break;
-    }
     return .{ .close_combat_attack = .{
         .unit = id,
         .target = engagedEnemy(exec, id),
-        .weapon = weapon,
+        .weapon = close_combat.firstUsableWeapon(exec, id),
     } };
 }
 

@@ -307,6 +307,7 @@ fn moveModel(
 ) ApplyError!*Unit {
     const unit = try unitOf(arena, game, unit_id);
     if (index >= unit.models.len) return error.ModelOutOfRange;
+    try checkOnBattlefield(game, to);
     const models = try arena.dupe(Model, unit.models);
     models[index].position = to;
     unit.models = models;
@@ -583,9 +584,12 @@ fn setMarker(game: *GameView, index: u8, value: MissionMarker) ApplyError!void {
 /// A carried Mission Marker never leaves the battlefield with its Unit (R-095).
 fn returnToReserves(arena: Allocator, game: *GameView, id: ids.UnitId) ApplyError!void {
     const unit = try unitOf(arena, game, id);
+    // Checked before anything changes: a refused event leaves the Unit as it was.
+    if (unit.carrying_marker) |index| {
+        if (index >= game.markers.len) return error.MarkerOutOfRange;
+    }
     unit.deployed = false;
     const index = unit.carrying_marker orelse return;
-    if (index >= game.markers.len) return error.MarkerOutOfRange;
     const marker = &game.markers[index];
     marker.on_battlefield = true;
     if (unit.models.len > 0) marker.position = unit.models[0].position;

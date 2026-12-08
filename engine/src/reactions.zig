@@ -8,6 +8,7 @@ const assert = std.debug.assert;
 const data = @import("data");
 const abilities = @import("abilities.zig");
 const command = @import("command.zig");
+const geometry = @import("geometry.zig");
 const ids = @import("ids.zig");
 const availability = @import("abilities/availability.zig");
 const costs = @import("abilities/costs.zig");
@@ -24,9 +25,10 @@ const Reader = @import("abilities/reader.zig").Reader;
 const Rejection = @import("rejection.zig").Rejection;
 const Trigger = @import("trigger.zig").Trigger;
 
-/// Hard limit: triggers waiting behind one open window. One command destroys at most a Unit's
-/// Models and the Unit.
-const queued_triggers_max = 64;
+/// Hard limit: triggers waiting behind one open window. One command destroys at most every Model
+/// on the board, and each Model's destruction and each Unit's are one Trigger apiece, so the
+/// board sizes it and no player state reaches it.
+pub const queued_triggers_max = 2 * geometry.limits.board_model_count_max;
 
 const Lookup = abilities.Lookup;
 
