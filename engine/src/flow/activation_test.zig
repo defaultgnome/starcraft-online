@@ -4,6 +4,8 @@ const std = @import("std");
 const data = @import("data");
 const abilities = @import("../abilities.zig");
 const activation = @import("activation.zig");
+const activation_order = @import("activation_order.zig");
+const eligibility = @import("../query/eligibility.zig");
 const stack = @import("../decision_stack.zig");
 const use = @import("../abilities/use.zig");
 const Ctx = @import("../abilities/ctx.zig").Ctx;
@@ -387,8 +389,8 @@ test "a Phase's Status grants end after its phase_ending Choices, and take their
     try exec.emit(.{ .status_changed = .{ .unit = 2, .status = .hidden, .on = true } });
     @import("../abilities/notify.zig").test_lookup = &askingAtPhaseEnd;
     defer @import("../abilities/notify.zig").test_lookup = null;
-    try activation.pass(exec, 0);
-    try activation.pass(exec, 1);
+    try activation_order.pass(exec, 0);
+    try activation_order.pass(exec, 1);
     // The Marine keeps HIDDEN while the Choice waits.
     try expectEqual(2, fixture.state.public.decisionTop().?.choice.option_count);
     try std.testing.expect(fixture.state.public.findUnit(2).?.statuses.hidden);
@@ -417,7 +419,7 @@ test "R-101 an ability used instead of an action starts and resolves the Action"
         .expires = .until_action,
     } } });
     try fixture.turn(.before_action);
-    try std.testing.expect(!activation.actionTaken(&fixture.state.public, 1));
+    try std.testing.expect(!eligibility.actionTaken(&fixture.state.public, 1));
     // As `handleActivationCommand` waits on a `use_ability` before the Action.
     try stack.wait(&fixture.exec, .{ .activation = .{ .unit = 1, .stage = .before_action } });
     try activation.consumeAction(&listening, &fixture.exec, 1);
@@ -462,6 +464,6 @@ test "R-100 the Move an ability gives is an Action besides the Unit's own" {
         try expectEqual(0, fixture.state.public.findUnit(1).?.effects.len);
         const expected = [_]TriggerKind{ .action_started, .action_resolved };
         try expectEqualSlices(TriggerKind, &expected, heard());
-        try std.testing.expect(!activation.actionTaken(&fixture.state.public, 1));
+        try std.testing.expect(!eligibility.actionTaken(&fixture.state.public, 1));
     }
 }

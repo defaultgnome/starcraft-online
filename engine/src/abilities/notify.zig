@@ -106,7 +106,7 @@ pub fn fireFrom(ctx: *const Ctx, trigger: Trigger) Exec.Error!void {
 
 /// "Instead of performing an action": the ability is the Unit's action, and nothing else
 /// follows; abilities used after an action still may (R-101). The ability's `check` refuses
-/// once the Action is spent (`activation.actionTaken`).
+/// once the Action is spent (`eligibility.actionTaken`).
 pub fn consumeAction(ctx: *Ctx) Exec.Error!void {
     const use = ctx.use.?;
     try activation.consumeAction(ctx.lookup, ctx.exec, use.acting_unit.?);

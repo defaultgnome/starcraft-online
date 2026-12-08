@@ -2,7 +2,7 @@
 
 const std = @import("std");
 const abilities = @import("../../abilities.zig");
-const activation = @import("../../flow/activation.zig");
+const eligibility = @import("../../query/eligibility.zig");
 const arrival_file = @import("../arrival.zig");
 const command = @import("../../command.zig");
 const geometry = @import("../../geometry.zig");
@@ -89,7 +89,7 @@ pub const warp_in: Ability = .{
 /// Only a Charge to come can roll the dice: once the Action is taken, nothing is left to use it
 /// on, and listing it would keep the Unit Turn open.
 fn beforeActionGate(reader: *const Reader, use: abilities.Use) ?Rejection {
-    return if (activation.actionTaken(reader.view, use.acting_unit.?)) .not_eligible_now else null;
+    return if (eligibility.actionTaken(reader.view, use.acting_unit.?)) .not_eligible_now else null;
 }
 
 fn chargeCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
@@ -203,7 +203,7 @@ fn personalTransportGate(reader: *const Reader, use: abilities.Use) ?Rejection {
     if (!reader.hasTag(unit, .ground)) return .target_illegal;
     if (reserves.isBiologicalStructure(reader, unit)) return .target_illegal;
     if (reader.engaged(unit)) return .unit_engaged;
-    return if (activation.actionTaken(reader.view, unit)) .not_eligible_now else null;
+    return if (eligibility.actionTaken(reader.view, unit)) .not_eligible_now else null;
 }
 
 fn personalTransportCheck(reader: *const Reader, use: abilities.Use) ?Rejection {

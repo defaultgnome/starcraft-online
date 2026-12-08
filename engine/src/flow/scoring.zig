@@ -5,9 +5,8 @@ const assert = std.debug.assert;
 const content = @import("../content.zig");
 const dice = @import("../dice.zig");
 const expiry = @import("../abilities/expiry.zig");
-const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
-const activation = @import("activation.zig");
+const activation_order = @import("activation_order.zig");
 const marker_control = @import("../rules/marker_control.zig");
 const missions = @import("../missions.zig");
 const reactions = @import("../reactions.zig");
@@ -246,7 +245,7 @@ fn cleanUp(exec: *Exec) Exec.Error!void {
     for (exec.view().tokens) |token| {
         if (token.kind == .bile_bomb and !token.stay_in_play) try tokens.remove(exec, token);
     }
-    try activation.clearOrder(exec);
+    try activation_order.clearOrder(exec);
     try exec.emit(.round_cleaned_up);
     try missions.beforeInitiative(exec, exec.view().round + 1);
     const first = if (leading(exec.view())) |leader|

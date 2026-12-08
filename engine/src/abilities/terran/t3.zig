@@ -3,7 +3,7 @@
 const std = @import("std");
 const data = @import("data");
 const abilities = @import("../../abilities.zig");
-const activation = @import("../../flow/activation.zig");
+const eligibility = @import("../../query/eligibility.zig");
 const cards = @import("../cards.zig");
 const geometry = @import("../../geometry.zig");
 const ids = @import("../../ids.zig");
@@ -321,7 +321,7 @@ fn pickupCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
 
 /// "Instead of performing an action" (R-101).
 fn actionGate(reader: *const Reader, use: abilities.Use) ?Rejection {
-    const taken = activation.actionTaken(reader.view, use.acting_unit.?);
+    const taken = eligibility.actionTaken(reader.view, use.acting_unit.?);
     return if (taken) .not_eligible_now else null;
 }
 
@@ -411,7 +411,7 @@ fn spectreResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
 
 fn strapCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     const unit = use.acting_unit.?;
-    if (activation.actionTaken(reader.view, unit)) return .not_eligible_now;
+    if (eligibility.actionTaken(reader.view, unit)) return .not_eligible_now;
     if (use.targets.len != 0 or reader.hasTag(unit, .flying)) return .target_illegal;
     return if (reader.engaged(unit)) .unit_engaged else null;
 }

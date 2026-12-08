@@ -4,7 +4,7 @@ const std = @import("std");
 const assert = std.debug.assert;
 const ids = @import("ids.zig");
 const action = @import("action.zig");
-const activating = @import("flow/activation.zig");
+const eligibility = @import("query/eligibility.zig");
 const mission_action = @import("actions/mission_action.zig");
 const Decision = @import("decision.zig").Decision;
 const GameView = @import("game_view.zig").GameView;
@@ -56,7 +56,7 @@ pub fn legalActions(view: *const GameView, unit_id: ids.UnitId) []const action.A
     const reader: Reader = .{ .view = view };
     const penalised = disengagePenalty(&reader, unit_id);
     switch (top) {
-        .activation => if (!activating.unitMayActivate(view, unit_id)) return &.{},
+        .activation => if (!eligibility.unitMayActivate(view, unit_id)) return &.{},
         .unit_turn => |turn| {
             if (turn.unit != unit_id) return &.{};
             switch (turn.stage) {

@@ -5,7 +5,7 @@ const std = @import("std");
 const assert = std.debug.assert;
 const abilities = @import("../../abilities.zig");
 const command = @import("../../command.zig");
-const activation = @import("../../flow/activation.zig");
+const eligibility = @import("../../query/eligibility.zig");
 const geometry = @import("../../geometry.zig");
 const ids = @import("../../ids.zig");
 const reserves = @import("../reserves.zig");
@@ -400,7 +400,7 @@ fn strategicRecallCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     // R-111: returning it is the ability's only effect.
     if (reserves.isBiologicalStructure(reader, unit)) return .target_illegal;
     if (reader.engaged(unit)) return .unit_engaged;
-    return if (activation.actionTaken(reader.view, unit)) .not_eligible_now else null;
+    return if (eligibility.actionTaken(reader.view, unit)) .not_eligible_now else null;
 }
 
 fn strategicRecallResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {

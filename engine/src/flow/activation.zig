@@ -10,9 +10,7 @@ const data = @import("data");
 const ids = @import("../ids.zig");
 const actions = @import("../action.zig");
 const applying = @import("../apply.zig");
-const geometry = @import("../geometry.zig");
 const redaction = @import("../view_redaction.zig");
-const supply = @import("../rules/supply.zig");
 const ability_queries = @import("../query/abilities.zig");
 const movement = @import("../actions/movement.zig");
 const charge = @import("../actions/charge.zig");
@@ -22,12 +20,10 @@ const mission_action = @import("../actions/mission_action.zig");
 const use = @import("../abilities/use.zig");
 const expiry = @import("../abilities/expiry.zig");
 const notify = @import("../abilities/notify.zig");
-const summon = @import("../abilities/summon.zig");
-const morph = @import("../abilities/morph.zig");
 const kept_command = @import("kept_command.zig");
-const scene = @import("../query/scene.zig");
+const eligibility = @import("../query/eligibility.zig");
+const order = @import("activation_order.zig");
 const stack = @import("../decision_stack.zig");
-const Scratch = @import("../query/Scratch.zig");
 const abilities = @import("../abilities.zig");
 const disengagePenalty = @import("../rules/penalty.zig").disengagePenalty;
 const ActionKind = actions.ActionKind;
@@ -113,7 +109,7 @@ pub fn commandWith(
         .activation => {
             if (refusal(&reader, unit, command)) |why| return why;
             // The Unit forced to come next is coming: nothing names it from now on.
-            try clearForced(exec);
+            try order.clearForced(exec);
             // No event may name a Closed Lists Unit before the command itself has shown it.
             const secret = view.roster == .closed and redaction.isHidden(unit);
             if (secret) return activateHidden(exec, id, command);
@@ -139,51 +135,6 @@ pub fn commandWith(
         else => return .wrong_decision,
     }
     return startThenPerform(lookup, exec, id, command, start);
-}
-
-pub fn handlePass(exec: *Exec, player: ids.PlayerId) Exec.Error!?Rejection {
-    const view = exec.view();
-    if (view.decisionTop().? != .activation) return .pass_not_allowed;
-    // R-114, R-115: the Unit forced to come next must.
-    if (forcedNext(view) != null) return .pass_not_allowed;
-    // 8.8: an Engaged Unit must fight.
-    if (view.phase == .combat and eligibleUnit(view, player) != null) return .pass_not_allowed;
-    if (extraTurn(view, player)) {
-        try declineExtra(exec, player);
-        return null;
-    }
-    try pass(exec, player);
-    return null;
-}
-
-/// Whether the player's turn is an extra one, owed after an Activation of its own (Executor's
-/// Will, R-164): the opponent has not passed, and the run has one left, this one. Only runs of
-/// two are owed, so one owed is never the first of a run.
-fn extraTurn(view: *const GameView, player: ids.PlayerId) bool {
-    return view.activations_owed[player] == 1 and !view.players[1 - player].passed;
-}
-
-/// R-168: a Pass on an extra turn gives up only it: the turn goes over as after an Activation,
-/// and the player has not Passed, so neither the Phase nor the First Player Marker hears of it.
-fn declineExtra(exec: *Exec, player: ids.PlayerId) Exec.Error!void {
-    try exec.emit(.{ .activations_owed_set = .{ .player = player, .count = 0 } });
-    try stack.dismiss(exec);
-    try stack.ask(exec, .{ .activation = .{ .player = 1 - player } }, .nothing);
-}
-
-/// The Pass itself, also for a player who must (8.2.1). `phases.advance` hands over the turn
-/// once whatever the second Pass sets off is answered.
-pub fn pass(exec: *Exec, player: ids.PlayerId) Exec.Error!void {
-    const view = exec.view();
-    const first_to_pass = !view.players[1 - player].passed;
-    const claims = view.phase == .movement or view.phase == .assault;
-    if (first_to_pass and claims and !view.first_player_locked and view.first_player != player) {
-        try exec.emit(.{ .first_player_set = .{ .player = player } });
-    }
-    try exec.emit(.{ .player_passed = .{ .player = player } });
-    if (first_to_pass) return;
-    // 8.9.4 order (R-098). What these ask is answered before `phases.advance` ends the Phase.
-    try notify.notify(exec, .{ .phase_ending = .{ .round = view.round, .phase = view.phase } });
 }
 
 pub fn handleEndActivation(exec: *Exec, player: ids.PlayerId) Exec.Error!?Rejection {
@@ -237,55 +188,13 @@ fn endTurn(lookup: *const Lookup, exec: *Exec, unit: ids.UnitId, reached: Stage)
     try expiry.endActivation(exec, .plain);
     const phase = exec.view().phase;
     try exec.emit(.{ .activation_marked = .{ .unit = unit, .phase = phase } });
-    const forced = try forceNext(exec, unit);
+    const forced = try order.forceNext(exec, unit);
     try stack.dismiss(exec);
     try stack.dismiss(exec);
-    const next = try nextPlayer(exec, exec.view().findUnit(unit).?.owner, forced);
+    const next = try order.nextPlayer(exec, exec.view().findUnit(unit).?.owner, forced);
     try stack.ask(exec, .{ .activation = .{ .player = next } }, .nothing);
     // A window this opens is answered before the next Unit activates.
     try expiry.endActivation(exec, .grants);
-}
-
-/// Who activates after a Unit of `player`'s: the owner of the Unit forced to come next (R-162),
-/// else the player while it is owed Activations in a row (Executor's Will, R-164), else the
-/// opponent unless that has passed.
-fn nextPlayer(exec: *Exec, player: ids.PlayerId, forced: ?ids.PlayerId) Exec.Error!ids.PlayerId {
-    const view = exec.view();
-    const owed = view.activations_owed[player];
-    if (owed > 0) {
-        try exec.emit(.{ .activations_owed_set = .{ .player = player, .count = owed - 1 } });
-    }
-    if (forced) |owner| return owner;
-    const other = 1 - player;
-    if (view.players[other].passed) return player;
-    if (owed > 1 and !view.players[player].passed) return player;
-    return other;
-}
-
-/// R-116: whether `unit` may take a Borrowed Action now: another Unit's Unit Turn is open, none
-/// borrowed already, and the Unit has an action of the Phase to take.
-pub fn canBorrow(view: *const GameView, unit: ids.UnitId) bool {
-    var active: ?ids.UnitId = null;
-    for (view.decisions) |decision| {
-        if (decision != .unit_turn) continue;
-        // A second Unit's Unit Turn is a Borrowed Action under way.
-        if (active != null and active.? != decision.unit_turn.unit) return false;
-        active = decision.unit_turn.unit;
-    }
-    return canBorrowFrom(view, active orelse return false, unit);
-}
-
-/// `canBorrow` with `active` the Unit being Activated: at the `activation` Decision, a use for
-/// the Unit about to activate opens its Unit Turn before it borrows (`commandWith`).
-pub fn canBorrowFrom(view: *const GameView, active: ids.UnitId, unit: ids.UnitId) bool {
-    if (active == unit) return false;
-    const found = view.findUnit(unit) orelse return false;
-    if (!found.onBattlefield()) return false;
-    return switch (view.phase) {
-        .movement, .assault => true,
-        .combat => engaged(view, unit),
-        .scoring => false,
-    };
 }
 
 /// R-116: a Unit Turn for `unit` on top of the active Unit's, for one action. No Activation
@@ -293,7 +202,7 @@ pub fn canBorrowFrom(view: *const GameView, active: ids.UnitId, unit: ids.UnitId
 /// The caller's check asks `canBorrow`.
 pub fn borrow(exec: *Exec, unit: ids.UnitId, borrowed: Borrowed) Exec.Error!void {
     const view = exec.view();
-    assert(canBorrow(view, unit));
+    assert(eligibility.canBorrow(view, unit));
     assert(borrowing(exec.state) == null);
     const found = view.findUnit(unit).?;
     var held = borrowed;
@@ -338,33 +247,6 @@ fn afterBorrowed(
         .lookup = lookup,
     };
     try ctx.nonLethalDamage(unit, borrowed.non_lethal);
-}
-
-/// The owner of the Unit that must be Activated after `ended`, if one must: one an ability named
-/// while it may still be (R-115), whoever's it is, else a Summoned Unit of its parent's (R-114).
-/// An ability's choice comes first (R-159).
-fn forceNext(exec: *Exec, ended: ids.UnitId) Exec.Error!?ids.PlayerId {
-    const view = exec.view();
-    if (view.next_activation) |named| {
-        if (mayActivateNow(view, named)) return view.findUnit(named).?.owner;
-        try exec.emit(.{ .next_activation_set = .{ .unit = null } });
-    }
-    const summoned = summonedAfter(view, ended) orelse return null;
-    try exec.emit(.{ .next_activation_set = .{ .unit = summoned } });
-    return view.findUnit(summoned).?.owner;
-}
-
-/// A Summoned Unit still to activate whose parent is `ended`, or the parent of `ended`: several
-/// summoned by one parent follow it one after another.
-fn summonedAfter(view: *const GameView, ended: ids.UnitId) ?ids.UnitId {
-    const parent = summon.parentOf(view.findUnit(ended).?) orelse ended;
-    const found = view.findUnit(parent) orelse return null;
-    if (!found.onBattlefield()) return null;
-    for (view.units) |unit| {
-        if (summon.parentOf(&unit) != parent) continue;
-        if (mayActivateNow(view, unit.id)) return unit.id;
-    }
-    return null;
 }
 
 /// `endActivation` for an Action that may have left Reaction Windows open: the Activation ends
@@ -414,22 +296,9 @@ pub fn finishAction(exec: *Exec) Exec.Error!void {
 /// (ending `until_action` Effects, R-100) and resolves. Its `check` refuses once the Action is
 /// spent (`actionTaken`).
 pub fn consumeAction(lookup: *const Lookup, exec: *Exec, unit: ids.UnitId) Exec.Error!void {
-    assert(!actionTaken(exec.view(), unit));
+    assert(!eligibility.actionTaken(exec.view(), unit));
     try startAction(lookup, exec, unit, .ability);
     try endAction(exec, unit, .ability);
-}
-
-/// Whether the Unit's Activation is past the start of its Action.
-pub fn actionTaken(view: *const GameView, unit: ids.UnitId) bool {
-    var index = view.decisions.len;
-    while (index > 0) {
-        index -= 1;
-        switch (view.decisions[index]) {
-            .unit_turn => |turn| if (turn.unit == unit) return turn.stage != .before_action,
-            else => {},
-        }
-    }
-    return false;
 }
 
 /// The Unit's Action is over: its Activation's Resolution moves the Unit Turn on, and fires
@@ -443,65 +312,6 @@ fn endAction(exec: *Exec, unit: ids.UnitId, kind: ActionKind) Exec.Error!void {
     }
     // Outside a command of the Unit's own (a Ranged Attack's last window answered).
     try stack.wait(exec, .{ .activation = .{ .unit = unit, .action = kind } });
-}
-
-/// Whether `unit` may be Activated now. The view must load as a board.
-pub fn unitMayActivate(view: *const GameView, unit: ids.UnitId) bool {
-    if (forcedNext(view)) |forced| return forced == unit;
-    if (waitsForParent(view, unit)) return false;
-    return mayActivateNow(view, unit);
-}
-
-/// The Unit that must be Activated next (R-114, R-115), while it still may be.
-pub fn forcedNext(view: *const GameView) ?ids.UnitId {
-    const next = view.next_activation orelse return null;
-    return if (mayActivateNow(view, next)) next else null;
-}
-
-/// Nothing names the Unit forced to come next any longer.
-pub fn clearForced(exec: *Exec) Exec.Error!void {
-    if (exec.view().next_activation == null) return;
-    try exec.emit(.{ .next_activation_set = .{ .unit = null } });
-}
-
-/// Once the Phase or the Round is over, no Unit is forced to activate next and no player is owed
-/// Activations in a row.
-pub fn clearOrder(exec: *Exec) Exec.Error!void {
-    try clearForced(exec);
-    for (0..ids.player_count) |index| {
-        const player: ids.PlayerId = @intCast(index);
-        if (exec.view().activations_owed[player] == 0) continue;
-        try exec.emit(.{ .activations_owed_set = .{ .player = player, .count = 0 } });
-    }
-}
-
-/// R-114: a Summoned Unit activates only right after its parent, while that is on the
-/// battlefield.
-fn waitsForParent(view: *const GameView, unit: ids.UnitId) bool {
-    const parent = summon.parentOf(view.findUnit(unit) orelse return false) orelse return false;
-    const found = view.findUnit(parent) orelse return false;
-    return found.onBattlefield();
-}
-
-/// Whether `unit` may be Activated now, were nothing forced to come first.
-fn mayActivateNow(view: *const GameView, unit: ids.UnitId) bool {
-    const found = view.findUnit(unit) orelse return false;
-    if (found.destroyed or view.players[found.owner].passed) return false;
-    if (found.activated_in == view.phase or morph.barred(found)) return false;
-    return switch (view.phase) {
-        .movement => found.deployed or affordable(view, found),
-        .assault => found.onBattlefield(),
-        .combat => found.onBattlefield() and engaged(view, unit),
-        .scoring => false,
-    };
-}
-
-/// The player's eligible Unit with the lowest id: `units` ascend by id.
-pub fn eligibleUnit(view: *const GameView, player: ids.PlayerId) ?ids.UnitId {
-    for (view.units) |unit| {
-        if (unit.owner == player and unitMayActivate(view, unit.id)) return unit.id;
-    }
-    return null;
 }
 
 pub fn @"resume"(exec: *Exec, resolution: *ActivationResolution) Exec.Error!void {
@@ -788,11 +598,11 @@ fn setPending(exec: *Exec, index: usize, waiting: ActivationResolution) Exec.Err
 fn refusal(reader: *const Reader, unit: *const Unit, command: Command) ?Rejection {
     const view = reader.view;
     if (unit.activated_in == view.phase) return .already_activated;
-    if (forcedNext(view)) |forced| {
+    if (eligibility.forcedNext(view)) |forced| {
         if (forced != unit.id) return .not_eligible_now;
     }
     if (!unit.deployed and view.phase != .movement) return .unit_in_reserves;
-    if (!unitMayActivate(view, unit.id)) {
+    if (!eligibility.unitMayActivate(view, unit.id)) {
         if (view.phase == .combat) return .unit_not_engaged;
         if (!unit.deployed and !unit.destroyed) return .not_enough_supply;
         return .not_eligible_now;
@@ -894,26 +704,6 @@ fn useAbility(exec: *Exec, used: Command.UseAbility) Exec.Error!?Rejection {
         if (test_use) |run| return run(exec, used);
     }
     return use.handleUse(exec, used);
-}
-
-/// 8.3.2: a Unit in Reserves can only be fielded within the Available Supply.
-fn affordable(view: *const GameView, unit: *const Unit) bool {
-    // Supply is read from the cards alone; nothing is allocated.
-    const reader: Reader = .{ .view = view };
-    const available = supply.availableSupply(&reader, unit.owner) orelse return true;
-    return supply.poolSupply(&reader, unit.id) <= available;
-}
-
-/// `unitMayActivate` has no allocator to take: the Board is built on the stack.
-fn engaged(view: *const GameView, unit: ids.UnitId) bool {
-    var buffer: [scene.board_bytes_max]u8 align(@alignOf(geometry.Body)) = undefined;
-    var fixed: std.heap.FixedBufferAllocator = .init(&buffer);
-    var scratch: Scratch = .{ .arena = fixed.allocator() };
-    const reader: Reader = .{ .view = view, .scratch = &scratch };
-    const found = reader.engaged(unit);
-    // The buffer holds the fullest Board that loads.
-    assert(scratch.failure == null);
-    return found;
 }
 
 const hidden_setup: @import("../setup.zig").Setup = .{
