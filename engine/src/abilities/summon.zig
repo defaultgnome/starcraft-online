@@ -189,6 +189,18 @@ pub fn touchesAny(unit: *const Unit, circle: Circle) bool {
     return false;
 }
 
+/// Whether `circle` is within `distance` of a Model of any Enemy Unit of `owner`, Flying or
+/// not. The centre must already be known to be on the battlefield.
+pub fn enemyNear(view: *const GameView, owner: ids.PlayerId, circle: Circle, distance: i32) bool {
+    for (view.units) |other| {
+        if (other.owner == owner or !other.onBattlefield()) continue;
+        for (other.models) |enemy| {
+            if (geometry.circlesWithin(circle, reader_file.circleOf(enemy), distance)) return true;
+        }
+    }
+    return false;
+}
+
 /// What the command and the game must allow before the board is looked at.
 fn problem(exec: *const Exec, unit: Unit, path: command.LeaderPath) ?Rejection {
     const view = exec.view();
@@ -223,14 +235,8 @@ fn enemyWithin(view: *const GameView, id: ids.UnitId, distance: i32) bool {
     if (distance <= 0) return false;
     const reach = @min(distance, limits.distance_query_max);
     const unit = view.findUnit(id).?;
-    for (view.units) |other| {
-        if (other.owner == unit.owner or !other.onBattlefield()) continue;
-        for (unit.models) |model| {
-            const circle = reader_file.circleOf(model);
-            for (other.models) |enemy| {
-                if (geometry.circlesWithin(circle, reader_file.circleOf(enemy), reach)) return true;
-            }
-        }
+    for (unit.models) |model| {
+        if (enemyNear(view, unit.owner, reader_file.circleOf(model), reach)) return true;
     }
     return false;
 }
