@@ -5,12 +5,11 @@ import { connection } from "../data/ws";
 import type { Me } from "../gen/api";
 import { paths } from "../router";
 import { Avatar } from "../ui/Avatar";
-import { Button } from "../ui/Button";
-import { Dialog } from "../ui/Dialog";
 import { new_issue_url } from "../ui/issue-report";
 import { HexPattern } from "../ui/HexPattern";
 import { Icon } from "../ui/Icon";
 import type { IconName } from "../ui/icons";
+import { GuestSignOut } from "./GuestSignOut";
 import { menuIndex } from "./menu-keys";
 
 export const account_menu_id = "account-menu";
@@ -70,7 +69,6 @@ export function AccountMenu(props: { user: Me }) {
           class="pm-i danger mb-2 w-full cursor-pointer border-0"
           onClick={() => {
             close();
-            // Signing out ends a guest for good, so it asks first.
             if (props.user.guest) setConfirming(true);
             else signOut();
           }}
@@ -79,34 +77,9 @@ export function AccountMenu(props: { user: Me }) {
           Sign out
         </button>
       </div>
+      {/* Outside the menu: a dialog inside a closed popover does not show. */}
       <GuestSignOut open={confirming()} onClose={() => setConfirming(false)} onConfirm={signOut} />
     </>
-  );
-}
-
-/** Outside the menu: a dialog inside a closed popover does not show. */
-function GuestSignOut(props: { open: boolean; onClose: () => void; onConfirm: () => void }) {
-  return (
-    <Dialog open={props.open} onClose={() => props.onClose()} title="Sign out?">
-      <p class="t1 mt-0">
-        Signing out ends your guest session. Your lists and any unfinished game are lost.
-      </p>
-      <div class="flex justify-end gap-3">
-        <Button size="small" onClick={() => props.onClose()}>
-          Cancel
-        </Button>
-        <Button
-          color="danger"
-          size="small"
-          onClick={() => {
-            props.onClose();
-            props.onConfirm();
-          }}
-        >
-          Sign out
-        </Button>
-      </div>
-    </Dialog>
   );
 }
 

@@ -31,7 +31,7 @@ const table_request: api.TableCreate = .{ .name = "Ashfall", .settings = .{
     .limits = .{ .scale = .standard },
     .clock_minutes = null,
     .ranked = false,
-    .map = .ashfall_ruins,
+    .map = .hollowmere_divide,
     .private = false,
 } };
 
@@ -55,6 +55,12 @@ const Server = struct {
     fn row(server: *Server, user_id: api.UserId) !users.UserRow {
         const arena = server.arena.allocator();
         return (try users.findById(&server.app.store, arena, user_id)).?;
+    }
+
+    fn deletedCount(server: *Server, ids: []const api.UserId) !u32 {
+        var count: u32 = 0;
+        for (ids) |id| count += @intFromBool((try server.row(id)).deleted_at_s != null);
+        return count;
     }
 
     /// Saves a list, takes `table_path`'s seat with it and says ready.
@@ -203,12 +209,11 @@ test "the next new guest ends the expired ones, a batch at a time" {
         id.* = try users.insert(store, .{ .username = name, .guest = true }, 0);
     }
     const live = try server.guest();
-    // `live` was made at 100 s, which swept the first batch.
-    try expect((try server.row(expired[15])).deleted_at_s != null);
-    try expectEqual(null, (try server.row(expired[16])).deleted_at_s);
+    // Making `live` swept one batch, in no set order.
+    try expectEqual(16, try server.deletedCount(&expired));
     const young = try users.insert(store, .{ .username = "Guest 99", .guest = true }, 90);
     _ = try server.guest();
-    try expect((try server.row(expired[16])).deleted_at_s != null);
+    try expectEqual(17, try server.deletedCount(&expired));
     try expectEqual(null, (try server.row(live.user_id)).deleted_at_s);
     try expectEqual(null, (try server.row(young)).deleted_at_s);
 

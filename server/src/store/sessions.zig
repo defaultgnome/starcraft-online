@@ -59,13 +59,13 @@ pub fn verify(store: *Store, hash: *const Hash, now_s: u32) !?Verified {
         try run(store, "DELETE FROM sessions WHERE token_hash = ?1", .{blob(hash)});
         return null;
     }
-    const lifetime = if (found.guest) guest_lifetime_s else lifetime_s;
+    const session_lifetime_s = if (found.guest) guest_lifetime_s else lifetime_s;
     const step_s: u32 = if (found.guest) hour_s else day_s;
-    const slid = found.expires_at_s < now_s + lifetime - step_s;
+    const slid = found.expires_at_s < now_s + session_lifetime_s - step_s;
     if (slid) {
         try run(store, "UPDATE sessions SET expires_at = ?2 WHERE token_hash = ?1", .{
             blob(hash),
-            now_s + lifetime,
+            now_s + session_lifetime_s,
         });
     }
     try run(store,
@@ -73,6 +73,24 @@ pub fn verify(store: *Store, hash: *const Hash, now_s: u32) !?Verified {
         \\WHERE id = ?1 AND (last_seen_at IS NULL OR last_seen_at <= ?3)
     , .{ found.user_id, now_s, now_s -| day_s });
     return .{ .user_id = found.user_id, .slid = slid, .guest = found.guest };
+}
+
+/// Slides a live guest session used over `/ws`, which sends no cookie back. An account's is left
+/// alone: sliding it here would keep `verify` from renewing its cookie.
+pub fn touchGuest(store: *Store, hash: *const Hash, now_s: u32) !void {
+    store.lock();
+    defer store.unlock();
+    try run(store,
+        \\UPDATE sessions SET expires_at = ?3
+        \\WHERE token_hash = ?1 AND expires_at > ?2 AND expires_at < ?4
+        \\  AND user_id IN (SELECT id FROM users WHERE flags & ?5 != 0)
+    , .{
+        blob(hash),
+        now_s,
+        now_s + guest_lifetime_s,
+        now_s + guest_lifetime_s - hour_s,
+        users.flag_guest,
+    });
 }
 
 pub fn delete(store: *Store, hash: *const Hash) !void {
@@ -117,7 +135,7 @@ fn find(store: *Store, hash: *const Hash) !?Session {
     return .{
         .user_id = try statement.columnInt(api.UserId, 0),
         .expires_at_s = try statement.columnInt(u32, 1),
-        .guest = try statement.columnInt(u32, 2) & users.flag_guest != 0,
+        .guest = users.flagsMarkGuest(try statement.columnInt(u32, 2)),
     };
 }
 
@@ -196,4 +214,22 @@ test "a guest session lasts 24 hours and slides after an hour of use" {
     const expiry = 2 * hour_s + guest_lifetime_s;
     try std.testing.expectEqual(expiry, (try find(&store, &first)).?.expires_at_s);
     try std.testing.expectEqual(null, try verify(&store, &first, expiry));
+}
+
+test "socket use keeps a guest's session alive, and no one else's" {
+    var store = try Store.open(std.testing.io, ":memory:");
+    defer store.close();
+    const guest = try users.insert(&store, .{ .username = "Guest 1", .guest = true }, 0);
+    const member = try users.insert(&store, .{ .username = "Mira" }, 0);
+    try std.testing.expect(try create(&store, &first, guest, null, 0));
+    try std.testing.expect(try create(&store, &second, member, null, 0));
+
+    try touchGuest(&store, &first, day_s - 1);
+    try touchGuest(&store, &second, day_s - 1);
+    try std.testing.expect(try anyLive(&store, guest, 2 * day_s - 2));
+    try std.testing.expect(!try anyLive(&store, member, lifetime_s));
+
+    // An expired session is not brought back.
+    try touchGuest(&store, &first, 3 * day_s);
+    try std.testing.expect(!try anyLive(&store, guest, 3 * day_s));
 }

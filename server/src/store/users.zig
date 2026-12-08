@@ -34,7 +34,16 @@ pub const UserRow = struct {
     created_at_s: u32,
     last_seen_at_s: ?u32,
     deleted_at_s: ?u32,
+
+    pub fn isGuest(row: UserRow) bool {
+        return flagsMarkGuest(row.flags);
+    }
 };
+
+/// For a query that reads `flags` without the rest of the row.
+pub fn flagsMarkGuest(flags: u32) bool {
+    return flags & flag_guest != 0;
+}
 
 const select_row =
     \\SELECT id, username, email, email_verified_at, password_hash, discord_id, icon_id,
@@ -97,7 +106,7 @@ pub fn findByLogin(store: *Store, arena: Allocator, login: []const u8) !?UserRow
 pub fn publicUser(store: *Store, arena: Allocator, id: api.UserId) !api.PublicUser {
     const row = try findById(store, arena, id) orelse return error.UserNotFound;
     const deleted = row.deleted_at_s != null;
-    const guest = row.flags & flag_guest != 0;
+    const guest = row.isGuest();
     return .{
         .id = row.id,
         // A guest's name was never theirs to hide: finished games keep showing it.
@@ -108,7 +117,8 @@ pub fn publicUser(store: *Store, arena: Allocator, id: api.UserId) !api.PublicUs
     };
 }
 
-/// Guests nobody is signed in as and who are not deleted yet, at most `buffer.len` of them.
+/// Guests nobody is signed in as and who are not deleted yet, at most `buffer.len` of them,
+/// picked at random so that ones the caller skips cannot hold back the rest.
 /// A guest younger than `grace_s` may not have its session written yet, so it is left alone.
 pub fn expiredGuests(
     store: *Store,
@@ -122,7 +132,7 @@ pub fn expiredGuests(
         \\SELECT id FROM users
         \\WHERE flags & ?1 != 0 AND deleted_at IS NULL AND created_at <= ?2 AND NOT EXISTS
         \\  (SELECT 1 FROM sessions WHERE user_id = users.id AND expires_at > ?3)
-        \\ORDER BY id LIMIT ?4
+        \\ORDER BY random() LIMIT ?4
     );
     defer statement.deinit();
     const len_max: u32 = @intCast(buffer.len);

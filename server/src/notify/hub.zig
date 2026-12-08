@@ -63,6 +63,7 @@ pub fn received(app: *App, socket: http.Socket, text: []const u8) void {
         }
         return socket.close();
     }
+    keepGuest(app, socket);
     var arena = std.heap.ArenaAllocator.init(app.gpa);
     defer arena.deinit();
     const parsed = std.json.parseFromSliceLeaky(
@@ -75,6 +76,14 @@ pub fn received(app: *App, socket: http.Socket, text: []const u8) void {
         return socket.close();
     };
     route(app, arena.allocator(), socket, parsed);
+}
+
+/// A guest who only plays makes no requests, so its messages keep its session.
+fn keepGuest(app: *App, socket: http.Socket) void {
+    const session = app.sockets.sessionOf(socket) orelse return;
+    sessions.touchGuest(&app.store, &session, nowSeconds(app)) catch |err| {
+        log.warn("guest session not extended: {t}", .{err});
+    };
 }
 
 /// A subscribe gets the channel's snapshot. A channel nobody opened, a command on the lobby

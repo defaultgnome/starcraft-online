@@ -114,7 +114,7 @@ fn resolveIdentity(
             const user_id = session_user orelse return .{ .failure = .unauthorized };
             const row = try users.findById(&app.store, arena, user_id) orelse
                 return .{ .failure = .unauthorized };
-            if (row.flags & users.flag_guest != 0) return .{ .failure = .forbidden };
+            if (row.isGuest()) return .{ .failure = .forbidden };
             const linked = users.linkDiscord(&app.store, user_id, identity.id) catch |err|
                 switch (err) {
                     error.Constraint => return .{ .failure = .conflict },

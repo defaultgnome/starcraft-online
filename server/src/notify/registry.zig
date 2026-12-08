@@ -314,6 +314,14 @@ pub fn Registry(comptime Socket: type, comptime capacity: u32, comptime per_user
             return self.entries[index].?.user_id;
         }
 
+        /// The session a socket was opened with; null for an unknown one.
+        pub fn sessionOf(self: *Self, socket: Socket) ?sessions.Hash {
+            self.lock();
+            defer self.unlock();
+            const index = self.find(socket) orelse return null;
+            return self.entries[index].?.session;
+        }
+
         /// The user has at least one socket.
         pub fn isOnline(self: *Self, user_id: api.UserId) bool {
             self.lock();
@@ -680,6 +688,18 @@ test "subscribe catches one socket up at the channel's seq; later publishes reac
     try std.testing.expectEqualSlices(u32, &.{ 2, 3 }, f.records[1].seqs[0..2]);
     try std.testing.expectError(error.UnknownChannel, f.subscribe("game:9", 0, 0));
     try std.testing.expectError(error.UnknownChannel, f.subscribe("room:1", 0, 0));
+}
+
+test "a socket's session is known while it is registered" {
+    const registry = try std.testing.allocator.create(Registry(FakeSocket, 2, 2));
+    defer std.testing.allocator.destroy(registry);
+    registry.* = .{ .io = std.testing.io };
+    var record: FakeSocket.Record = .{};
+    const socket: FakeSocket = .{ .record = &record };
+    var presence: FakePresence = .{};
+    try std.testing.expectEqual(null, registry.sessionOf(socket));
+    _ = try registry.add(socket, 1, @splat(7), &presence);
+    try std.testing.expectEqual(@as(sessions.Hash, @splat(7)), registry.sessionOf(socket).?);
 }
 
 test "a socket follows only so many channels" {

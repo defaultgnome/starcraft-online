@@ -21,7 +21,7 @@ const faction_count = @typeInfo(api.Faction).@"enum".field_names.len;
 /// Null when there is no such user, or a guest. A deleted account keeps its record.
 pub fn profile(store: *Store, arena: Allocator, user_id: api.UserId) !?api.Profile {
     const row = try users.findById(store, arena, user_id) orelse return null;
-    if (row.flags & users.flag_guest != 0) return null;
+    if (row.isGuest()) return null;
     const user = try users.publicUser(store, arena, user_id);
     const tally = try tallyGames(store, user_id);
     var by_faction: std.ArrayList(api.FactionRecord) = .empty;

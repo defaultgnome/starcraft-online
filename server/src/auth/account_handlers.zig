@@ -197,7 +197,7 @@ pub fn readMe(app: *App, ex: *Exchange, user_id: api.UserId) !api.Me {
         .icon_id = row.icon_id,
         .settings = settings,
         .created_at_s = row.created_at_s,
-        .guest = row.flags & users.flag_guest != 0,
+        .guest = row.isGuest(),
     };
 }
 

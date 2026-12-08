@@ -20,7 +20,15 @@ export default function SignIn() {
   const [name, setName] = createSignal("");
   const [password, setPassword] = createSignal("");
   // The shell's guard moves on to `?next=` once there is a session.
-  const submit = () => login.mutate({ login: name().trim(), password: password() });
+  // Each attempt clears the other's failure, so only the last one shows.
+  const submit = () => {
+    guest.reset();
+    login.mutate({ login: name().trim(), password: password() });
+  };
+  const playAsGuest = () => {
+    login.reset();
+    guest.mutate();
+  };
   const failure = () => {
     if (guest.error) return formError(guest.error, []);
     if (login.error) return formError(login.error, ["login", "password"]);
@@ -39,7 +47,7 @@ export default function SignIn() {
         <Footer
           search={location.search}
           // The guard follows `?next=`, so an invite link lands in its seat.
-          onGuest={() => guest.mutate()}
+          onGuest={playAsGuest}
           guestPending={guest.isPending}
         />
       }
