@@ -9,6 +9,7 @@ import { NewMapDialog } from "../maps/page/NewMapDialog";
 import { createEditorPage } from "../maps/page/page-state";
 import { ProblemsList } from "../maps/page/ProblemsList";
 import { PropertyPanel } from "../maps/page/PropertyPanel";
+import { Preview } from "../maps/preview/Preview";
 import { ToolPalette } from "../maps/page/ToolPalette";
 import { useTitle } from "../shell/title";
 import { Panel } from "../ui/Panel";
@@ -65,8 +66,7 @@ export default function DevMaps() {
         <div class="flex flex-col gap-4">
           <PropertyPanel page={page} />
           <ProblemsList page={page} />
-          {/* T5 mounts the wasm preview (line of sight, clearance, load check) here. */}
-          <section data-preview aria-label="Preview" />
+          <Preview page={page} />
         </div>
       </div>
       <NewMapDialog
