@@ -47,39 +47,19 @@ pub const RateLimiter = struct {
         return true;
     }
 
-    /// Gives back one attempt `allow` counted, for a try that turned out well. Never goes below
-    /// zero, and does nothing if the key has no live entry.
-    pub fn refund(limiter: *RateLimiter, kind: Kind, name: []const u8) void {
+    /// Gives back one attempt `allow` counted at `reserved_s`, for a try that turned out well.
+    /// Never goes below zero, and does nothing if the key has no live entry or its window began
+    /// after the attempt was counted (the attempt's own window is gone).
+    pub fn refund(limiter: *RateLimiter, kind: Kind, name: []const u8, reserved_s: u32) void {
         const key = hashKey(kind, name);
         limiter.mutex.lockUncancelable(limiter.io);
         defer limiter.mutex.unlock(limiter.io);
         for (&limiter.entries) |*entry| {
             if (entry.attempts == 0 or entry.key != key) continue;
+            if (entry.started_s > reserved_s) return;
             entry.attempts -= 1;
             return;
         }
-    }
-
-    /// Whether the key may still try, without counting a try.
-    pub fn permits(limiter: *RateLimiter, kind: Kind, name: []const u8, now_s: u32) bool {
-        const key = hashKey(kind, name);
-        limiter.mutex.lockUncancelable(limiter.io);
-        defer limiter.mutex.unlock(limiter.io);
-        for (&limiter.entries) |*entry| {
-            if (entry.attempts == 0 or entry.key != key) continue;
-            return now_s -| entry.started_s >= window_s or entry.attempts < capOf(kind);
-        }
-        return true;
-    }
-
-    /// Counts one failed try. Tries that succeed are never recorded, so the owner of an address
-    /// is not locked out by their own good sign-ins.
-    pub fn recordFailure(limiter: *RateLimiter, kind: Kind, name: []const u8, now_s: u32) void {
-        const key = hashKey(kind, name);
-        limiter.mutex.lockUncancelable(limiter.io);
-        defer limiter.mutex.unlock(limiter.io);
-        const entry = limiter.slot(key, now_s);
-        entry.attempts +|= 1;
     }
 
     /// One attempt against the client's address and, unless that one is used up, against `key`.
@@ -230,38 +210,32 @@ test "a key gets ten attempts per window" {
     try std.testing.expect(limiter.allow(.login, "mira", 100 + window_s));
 }
 
-test "only failures count, and a full window blocks until it ends" {
+test "a full window blocks until it ends, per key and kind" {
     var limiter = RateLimiter.init(std.testing.io);
-    for (0..attempts_max * 3) |_| try std.testing.expect(limiter.permits(.login, "1.2.3.4", 5));
-    for (0..attempts_max) |_| limiter.recordFailure(.login, "1.2.3.4", 5);
-    try std.testing.expect(!limiter.permits(.login, "1.2.3.4", 5));
-    try std.testing.expect(limiter.permits(.login, "5.6.7.8", 5));
-    try std.testing.expect(limiter.permits(.register, "1.2.3.4", 5));
-    try std.testing.expect(limiter.permits(.login, "1.2.3.4", 5 + window_s));
+    for (0..attempts_max) |_| try std.testing.expect(limiter.allow(.login, "1.2.3.4", 5));
+    try std.testing.expect(!limiter.allow(.login, "1.2.3.4", 5));
+    try std.testing.expect(limiter.allow(.login, "5.6.7.8", 5));
+    try std.testing.expect(limiter.allow(.register, "1.2.3.4", 5));
+    try std.testing.expect(limiter.allow(.login, "1.2.3.4", 5 + window_s));
 }
 
 test "an account name has its own higher cap that a window ends" {
     var limiter = RateLimiter.init(std.testing.io);
-    for (0..name_attempts_max - 1) |_| limiter.recordFailure(.login_name, "Mira", 5);
-    try std.testing.expect(limiter.permits(.login_name, "Mira", 5));
-    limiter.recordFailure(.login_name, "mira", 5);
-    try std.testing.expect(!limiter.permits(.login_name, "MIRA", 5));
-    try std.testing.expect(limiter.permits(.login_name, "other", 5));
-    try std.testing.expect(limiter.permits(.login_name, "Mira", 5 + window_s));
+    for (0..name_attempts_max - 1) |_| try std.testing.expect(limiter.allow(.login_name, "Mira", 5));
+    try std.testing.expect(limiter.allow(.login_name, "mira", 5));
+    try std.testing.expect(!limiter.allow(.login_name, "MIRA", 5));
+    try std.testing.expect(limiter.allow(.login_name, "other", 5));
+    try std.testing.expect(limiter.allow(.login_name, "Mira", 5 + window_s));
 }
 
-test "attempts counted before they resolve cannot pass the cap; a refund gives one back" {
+test "a refund from a window that has rolled is ignored" {
     var limiter = RateLimiter.init(std.testing.io);
-    // Many tries in flight at once: each is counted up front, so none sees a stale count.
-    var passed: usize = 0;
-    for (0..attempts_max * 3) |_| {
-        if (limiter.allow(.login, "9.9.9.9", 7)) passed += 1;
-    }
-    try std.testing.expectEqual(attempts_max, passed);
-    limiter.refund(.login, "9.9.9.9");
-    try std.testing.expect(limiter.allow(.login, "9.9.9.9", 7));
-    try std.testing.expect(!limiter.allow(.login, "9.9.9.9", 7));
-    limiter.refund(.login, "unknown");
+    try std.testing.expect(limiter.allow(.login, "1.2.3.4", 5));
+    // The window rolls; the new one holds one attempt.
+    try std.testing.expect(limiter.allow(.login, "1.2.3.4", 5 + window_s));
+    limiter.refund(.login, "1.2.3.4", 5);
+    for (0..attempts_max - 1) |_| try std.testing.expect(limiter.allow(.login, "1.2.3.4", 6 + window_s));
+    try std.testing.expect(!limiter.allow(.login, "1.2.3.4", 6 + window_s));
 }
 
 test "password changes are counted per user id" {

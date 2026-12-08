@@ -42,16 +42,21 @@ pub fn login(app: *App, ex: *Exchange) anyerror!void {
     // failures stay counted. An address gets few; a name gets more, from all addresses
     // together, and its window ends, so a stranger cannot hold the owner out for long.
     const address = ex.clientAddress();
-    if (!app.rate_limit.allow(.login, address, ex.now_s)) return tooMany(ex);
-    if (!app.rate_limit.allow(.login_name, request.login, ex.now_s)) {
-        app.rate_limit.refund(.login, address);
+    const limiter = &app.rate_limit;
+    if (!limiter.allow(.login, address, ex.now_s)) return tooMany(ex);
+    if (!limiter.allow(.login_name, request.login, ex.now_s)) {
+        limiter.refund(.login, address, ex.now_s);
         return tooMany(ex);
     }
-    const verified = try verifiedLogin(app, ex, request) orelse {
-        return ex.fail(.unauthorized, wrong_login, null);
+    // A failure of ours (store, hasher, memory) is not a guess: it gives the attempts back.
+    const checked = verifiedLogin(app, ex, request) catch |err| {
+        limiter.refund(.login, address, ex.now_s);
+        limiter.refund(.login_name, request.login, ex.now_s);
+        return err;
     };
-    app.rate_limit.refund(.login, address);
-    app.rate_limit.refund(.login_name, request.login);
+    const verified = checked orelse return ex.fail(.unauthorized, wrong_login, null);
+    limiter.refund(.login, address, ex.now_s);
+    limiter.refund(.login_name, request.login, ex.now_s);
     try startSession(app, ex, verified.user_id, verified.password_hash);
     try ex.ok(try readMe(app, ex, verified.user_id));
 }

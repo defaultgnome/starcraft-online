@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Limits, Table } from "../../gen/api";
 import {
   default_settings,
+  fitName,
   inviteQuery,
   limitsFor,
   matchTables,
@@ -98,5 +99,12 @@ describe("table view", () => {
     // 20 two-byte letters fit exactly; 21 are 42 bytes though only 21 characters.
     expect(nameFits("é".repeat(name_bytes_max / 2))).toBe(true);
     expect(nameFits("é".repeat(name_bytes_max / 2 + 1))).toBe(false);
+  });
+
+  it("cuts an overlong name to the longest prefix that fits, whole characters only", () => {
+    expect(fitName("short")).toBe("short");
+    expect(fitName("a".repeat(name_bytes_max + 5))).toBe("a".repeat(name_bytes_max));
+    expect(fitName(`${"a".repeat(name_bytes_max - 1)}é`)).toBe("a".repeat(name_bytes_max - 1));
+    expect(fitName("😀".repeat(20))).toBe("😀".repeat(name_bytes_max / 4));
   });
 });

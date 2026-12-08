@@ -18,6 +18,16 @@ export function nameFits(name: string): boolean {
   return new TextEncoder().encode(name).length <= name_bytes_max;
 }
 
+/** The longest prefix of `name` that fits the bound, never cutting a character in two. */
+export function fitName(name: string): string {
+  let kept = "";
+  for (const character of name) {
+    if (!nameFits(kept + character)) break;
+    kept += character;
+  }
+  return kept;
+}
+
 export const default_settings: TableSettings = {
   limits: { scale: "skirmish" },
   clock_minutes: timer_minutes.short,

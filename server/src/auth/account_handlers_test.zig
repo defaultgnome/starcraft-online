@@ -6,6 +6,7 @@ const App = @import("../App.zig");
 const http = @import("../http.zig");
 const account = @import("account.zig");
 const users = @import("../store/users.zig");
+const rate_limit = @import("rate_limit.zig");
 
 const mira: api.RegisterRequest = .{
     .username = "Mira",
@@ -111,7 +112,7 @@ test "a wrong password is a 401; an address that failed too often is locked, not
     try std.testing.expectEqual(201, try registerAs(app, mira, "10.0.0.1"));
     try std.testing.expectEqual(401, try loginAs(app, "Mira", "wrong password", "10.0.0.5", 100));
     try std.testing.expectEqual(401, try loginAs(app, "nobody", "wrong password", "10.0.0.5", 100));
-    for (0..8) |_| app.rate_limit.recordFailure(.login, "10.0.0.5", 100);
+    for (0..8) |_| try std.testing.expect(app.rate_limit.allow(.login, "10.0.0.5", 100));
     // Even the right password: guessing from this address gains nothing.
     try std.testing.expectEqual(429, try loginAs(app, "Mira", "correct horse", "10.0.0.5", 100));
     const owner = try loginAs(app, "mira@example.com", "correct horse", "10.0.0.6", 100);
@@ -135,7 +136,7 @@ test "a name that failed from many addresses is held out for one window only" {
     const app = try App.createForTest();
     defer app.destroyForTest();
     try std.testing.expectEqual(201, try registerAs(app, mira, "10.0.0.1"));
-    for (0..50) |_| app.rate_limit.recordFailure(.login_name, "Mira", 100);
+    for (0..50) |_| try std.testing.expect(app.rate_limit.allow(.login_name, "Mira", 100));
     try std.testing.expectEqual(429, try loginAs(app, "Mira", "correct horse", "10.0.0.7", 101));
     const later = 100 + window_s;
     try std.testing.expectEqual(200, try loginAs(app, "Mira", "correct horse", "10.0.0.7", later));
@@ -149,8 +150,42 @@ test "good sign-ins use up no attempts" {
         const status = try loginAs(app, "Mira", "correct horse", "10.0.0.8", 100);
         try std.testing.expectEqual(200, status);
     }
-    try std.testing.expect(app.rate_limit.permits(.login, "10.0.0.8", 100));
-    try std.testing.expect(app.rate_limit.permits(.login_name, "Mira", 100));
+    try std.testing.expectEqual(10, remaining(app, .login, "10.0.0.8"));
+    try std.testing.expectEqual(50, remaining(app, .login_name, "Mira"));
+}
+
+test "a failure of ours does not use up attempts, a wrong password does" {
+    const app = try App.createForTest();
+    defer app.destroyForTest();
+    // A stored hash that is no PHC string: checking it fails with an error, not a mismatch.
+    const broken: users.NewUser = .{
+        .username = "Broken",
+        .email = "b@example.com",
+        .password_hash = "not a hash",
+    };
+    _ = try users.insert(&app.store, broken, 0);
+    const outcome = loginAs(app, "Broken", "whatever", "10.0.0.20", 100);
+    try std.testing.expect(if (outcome) |status| status >= 500 else |_| true);
+    try std.testing.expectEqual(10, remaining(app, .login, "10.0.0.20"));
+    try std.testing.expectEqual(50, remaining(app, .login_name, "Broken"));
+    try std.testing.expectEqual(401, try loginAs(app, "nobody", "wrong", "10.0.0.21", 100));
+    try std.testing.expectEqual(9, remaining(app, .login, "10.0.0.21"));
+}
+
+test "a name over its cap gives the address's attempt back" {
+    const app = try App.createForTest();
+    defer app.destroyForTest();
+    try std.testing.expectEqual(201, try registerAs(app, mira, "10.0.0.1"));
+    for (0..50) |_| try std.testing.expect(app.rate_limit.allow(.login_name, "Mira", 100));
+    try std.testing.expectEqual(429, try loginAs(app, "Mira", "x", "10.0.0.22", 100));
+    try std.testing.expectEqual(10, remaining(app, .login, "10.0.0.22"));
+}
+
+/// How many more attempts the key has, found by spending them: use it last in a test.
+fn remaining(app: *App, kind: rate_limit.Kind, name: []const u8) usize {
+    var count: usize = 0;
+    while (app.rate_limit.allow(kind, name, 100)) count += 1;
+    return count;
 }
 
 test "logout ends the session: the cookie no longer signs in" {
