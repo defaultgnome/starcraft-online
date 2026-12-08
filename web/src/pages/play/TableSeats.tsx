@@ -3,9 +3,8 @@ import { useLeaveTable } from "../../data/mutations";
 import type { Me, Table } from "../../gen/api";
 import { paths } from "../../router";
 import { toast } from "../../ui/toast";
-import { formatMinerals } from "../../ui/values";
 import { OpenSeat, TakenSeat } from "./Seats";
-import { inviteQuery } from "./table-view";
+import { inviteLink, listLine } from "./table-view";
 import type { useOpenTable } from "./use-open-table";
 
 interface Props {
@@ -43,10 +42,11 @@ export function TableSeats(props: Props) {
 }
 
 function MySeat(props: Props) {
-  const list = () => (props.table ? props.state.mySeat()?.list : props.state.picked.selected());
+  const draft = () => props.state.picked.selected(props.state.options().settings.limits);
+  const list = () => (props.table ? props.state.mySeat()?.list : draft());
   const line = () => {
     const found = list();
-    return found ? `${found.name} · ${formatMinerals(found.minerals)}` : "No list chosen";
+    return found ? listLine(found) : "No list chosen";
   };
   const seat = () => ({
     user: { ...props.me, deleted: false },
@@ -72,6 +72,10 @@ function MySeat(props: Props) {
 function TheirSeat(props: Props) {
   const taken = () =>
     props.table?.seats.find((seat) => seat && seat.user.id !== props.me.id) ?? null;
+  const line = () => {
+    const list = taken()?.list;
+    return list ? listLine(list) : "No list chosen";
+  };
   return (
     <Show
       when={taken()}
@@ -82,7 +86,7 @@ function TheirSeat(props: Props) {
           seat={seat()}
           host={!props.state.hosting()}
           mine={false}
-          list={seat().list?.name ?? "No list chosen"}
+          list={line()}
           onChangeList={() => {}}
         />
       )}
@@ -92,9 +96,9 @@ function TheirSeat(props: Props) {
 
 async function copyInvite(table: Table | null): Promise<void> {
   if (!table) return;
-  const query = inviteQuery(table.id, table.invite_code);
+  const link = inviteLink(location.origin, paths.play(), table.id, table.invite_code);
   try {
-    await navigator.clipboard.writeText(`${location.origin}${paths.play()}${query}`);
+    await navigator.clipboard.writeText(link);
     toast("Invite link copied");
   } catch {
     toast("Can't copy the invite link", "error");

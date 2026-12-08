@@ -1,7 +1,9 @@
 import { Show } from "solid-js";
 import type { Table, TableCreate } from "../../gen/api";
+import { paths } from "../../router";
 import { Toggle } from "../../ui/Toggle";
 import { TableName } from "./TableName";
+import { inviteLink } from "./table-view";
 import type { TableChange } from "./table-writer";
 
 export function TableHeader(props: {
@@ -38,24 +40,21 @@ export function TableHeader(props: {
         <div class="flex items-center justify-between gap-3">
           <span class="cap t1">{props.options.settings.private ? "Private" : "Public"}</span>
           <Toggle
-            label="Private table"
+            label={props.options.settings.private ? "Private" : "Public"}
             checked={props.options.settings.private}
             disabled={!props.hosting}
             onChange={(value) => props.onChange({ settings: { private: value } })}
           />
         </div>
         <Show when={props.options.settings.private}>
-          <span class="tl text-[13px]">
-            Invite only
-            <Show when={props.table?.invite_code}>
-              {(code) => (
-                <>
-                  {" · code "}
-                  <span class="num tracking-widest whitespace-nowrap select-all">{code()}</span>
-                </>
-              )}
-            </Show>
-          </span>
+          <span class="tl text-[13px]">Invite only</span>
+          <Show when={props.table?.invite_code}>
+            {(code) => (
+              <span class="num max-w-[260px] text-[13px] break-all select-all">
+                {inviteLink(location.origin, paths.play(), props.table?.id ?? 0, code())}
+              </span>
+            )}
+          </Show>
         </Show>
       </div>
     </div>

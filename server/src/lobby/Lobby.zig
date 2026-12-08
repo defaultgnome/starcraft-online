@@ -39,6 +39,7 @@ pub const Error = error{
     MineralsInvalid,
     GasInvalid,
     ClockInvalid,
+    SettingsLocked,
 };
 
 /// What happened to one table, and who knew it before.
@@ -111,7 +112,8 @@ pub fn create(
     };
 }
 
-/// Host only. Both players must confirm again.
+/// Host only. Both players must confirm again. While either is ready the match settings are
+/// fixed; the name and the privacy are not match settings.
 pub fn update(
     lobby: *Lobby,
     arena: Allocator,
@@ -125,6 +127,9 @@ pub fn update(
     defer lobby.unlock();
     const table = try lobby.open(table_id);
     if (table.hostId() != user_id) return error.NotHost;
+    if (table.anyReady()) {
+        if (!sameMatch(table.settings, request.settings)) return error.SettingsLocked;
+    }
     const before = table.before();
     table.name = name;
     table.settings = request.settings;
@@ -134,6 +139,7 @@ pub fn update(
     return before.after(arena, table);
 }
 
+/// Joining the table the user already sits at (an invite link opened again) changes nothing.
 pub fn join(
     lobby: *Lobby,
     arena: Allocator,
@@ -150,7 +156,11 @@ pub fn join(
     };
     lobby.lock();
     defer lobby.unlock();
-    if (lobby.seatedAt(user.id) != null) return error.AlreadySeated;
+    if (lobby.seatedAt(user.id)) |own| {
+        if (own.id != table_id) return error.AlreadySeated;
+        const unchanged = try lobby.open(table_id);
+        return unchanged.before().after(arena, unchanged);
+    }
     const table = try lobby.open(table_id);
     if (table.settings.private) {
         const given = code orelse return error.WrongCode;
@@ -447,6 +457,13 @@ fn remove(lobby: *Lobby, table_id: api.TableId) void {
         const table = maybe.* orelse continue;
         if (table.id == table_id) maybe.* = null;
     }
+}
+
+/// Whether two settings play the same match: everything but who may see the table.
+fn sameMatch(a: api.TableSettings, b: api.TableSettings) bool {
+    var seen_alike = b;
+    seen_alike.private = a.private;
+    return std.meta.eql(a, seen_alike);
 }
 
 fn check(request: api.TableCreate) Error!void {
