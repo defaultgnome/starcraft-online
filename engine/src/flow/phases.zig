@@ -383,11 +383,16 @@ test "an End of the Round effect may ask for input" {
     try std.testing.expectEqual(.stimpack, waiting.ability);
 }
 
+/// Collecting the Round's effects only asks that there is a handler; none is run.
+fn unrunAtRoundStart(_: *Ctx, _: abilities.Occasion) Exec.Error!void {
+    unreachable;
+}
+
 fn roundStartLookup(_: data.AbilityId) abilities.Ability {
     return .{
         .kind = .passive,
         .triggers = &.{.round_started},
-        .on = askAtRoundEnd,
+        .on = unrunAtRoundStart,
         .implemented = true,
     };
 }

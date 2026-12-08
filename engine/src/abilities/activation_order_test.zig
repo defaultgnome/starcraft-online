@@ -209,6 +209,20 @@ test "a Unit may borrow an action while it could take one, beside another's Unit
     try expect(!eligibility.canBorrow(&reader, 2));
 }
 
+test "a Borrowed Action with no memory for the Board is out of memory" {
+    var lent: Lent = undefined;
+    try lent.init();
+    defer lent.arena.deinit();
+    var exec = Exec.init(lent.arena.allocator(), &lent.state);
+    try exec.emit(.{ .unit_activated = .{ .unit = 1 } });
+    const turn: Decision = .{ .unit_turn = .{ .player = 0, .unit = 1, .stage = .before_action } };
+    try stack.ask(&exec, turn, .nothing);
+    lent.state.public.phase = .combat;
+    exec.scratch.arena = .failing;
+    const borrowed = activation.borrow(&exec, 2, .{ .player = 0, .ability = .stimpack });
+    try std.testing.expectError(error.OutOfMemory, borrowed);
+}
+
 test "R-170 a Closed Lists Unit in Reserves named to activate next is shown first (ADR-0012)" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();

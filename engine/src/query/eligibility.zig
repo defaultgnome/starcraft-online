@@ -49,6 +49,7 @@ pub fn canBorrow(reader: *const Reader, unit: ids.UnitId) bool {
 /// `canBorrow` with `active` the Unit being Activated: at the `activation` Decision, a use for
 /// the Unit about to activate opens its Unit Turn before it borrows (`handleActivationCommand`).
 pub fn canBorrowFrom(reader: *const Reader, active: ids.UnitId, unit: ids.UnitId) bool {
+    assert(reader.scratch != null);
     if (active == unit) return false;
     const view = reader.view;
     const found = view.findUnit(unit) orelse return false;
