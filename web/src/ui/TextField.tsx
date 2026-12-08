@@ -15,6 +15,8 @@ export function TextField(props: {
   labelExtra?: JSX.Element;
   /** The label is still read out; for search boxes whose placeholder says enough. */
   hideLabel?: boolean;
+  /** `tall`: the 46px field of the auth forms (48px on a phone). */
+  size?: "default" | "tall";
   disabled?: boolean;
   class?: string;
 }) {
@@ -29,7 +31,14 @@ export function TextField(props: {
         </label>
         {props.labelExtra}
       </div>
-      <div class={["inp max-md:!h-11", { "is-off": props.disabled }, props.class]}>
+      <div
+        class={[
+          "inp",
+          props.size === "tall" ? "!h-[46px] max-md:!h-12" : "max-md:!h-11",
+          { "is-off": props.disabled },
+          props.class,
+        ]}
+      >
         <input
           id={id}
           type={type()}

@@ -5,8 +5,6 @@ import { toast } from "./ui/toast";
 import "./styles/index.css";
 import { createQueryClient } from "./data/query-client";
 import { Router } from "./router";
-// Applies the stored faction before the first page renders.
-import "./theme";
 
 const query_client = createQueryClient((message) => toast(message, "error"));
 const root = document.getElementById("root");

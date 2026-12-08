@@ -17,8 +17,8 @@ export function Hero(props: { profile: Profile; mine: boolean }) {
     <Panel class={panel_layout}>
       <HexPattern />
       <div class="relative flex flex-1 items-center gap-4 md:basis-70 md:gap-6.5">
-        <span class="flex drop-shadow-[0_0_12px_var(--glow)] max-md:[&>*]:!h-20 max-md:[&>*]:!w-18">
-          <Avatar name={props.profile.user.username} size="large" />
+        <span class="flex drop-shadow-[0_0_12px_var(--glow)]">
+          <Avatar name={props.profile.user.username} size="hero" />
         </span>
         <div class="flex min-w-0 flex-col gap-1.5">
           <div class="flex flex-wrap items-baseline gap-x-4.5">

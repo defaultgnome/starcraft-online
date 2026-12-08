@@ -6,9 +6,6 @@ import { useTitle } from "../shell/title";
 import { Button } from "../ui/Button";
 import { EmptyState } from "../ui/states";
 
-// The game pillar wires the live feed to this.
-export { GameScreen } from "../game/GameScreen";
-
 export default function Game() {
   useTitle("Game");
   const params = useParams<{ id: string }>();

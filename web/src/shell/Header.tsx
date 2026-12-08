@@ -48,12 +48,8 @@ export function Header() {
             <div class="flex items-center gap-2.5">
               {/* Disabled: there are no notifications to show. */}
               <IconButton icon="bell" label="Notifications" size={18} disabled />
-              <a
-                href={paths.profile()}
-                aria-label="Your profile"
-                class="flex [&>*]:!h-11 [&>*]:!w-10"
-              >
-                <Avatar name={user().username} />
+              <a href={paths.profile()} aria-label="Your profile" class="flex">
+                <Avatar name={user().username} size="nav" />
               </a>
             </div>
           </Show>
