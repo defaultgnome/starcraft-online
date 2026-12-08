@@ -11,10 +11,13 @@ const sessions = @import("../store/sessions.zig");
 const Allocator = std.mem.Allocator;
 const log = std.log.scoped(.hub);
 
-var unknown_channel_logged: std.atomic.Value(bool) = .init(false);
-var full_logged: std.atomic.Value(bool) = .init(false);
-var per_user_logged: std.atomic.Value(bool) = .init(false);
-var rate_logged: std.atomic.Value(bool) = .init(false);
+/// Which soft limits are already in the log: each is reported once per server (`App.reports`).
+pub const Reports = struct {
+    unknown_channel: std.atomic.Value(bool) = .init(false),
+    full: std.atomic.Value(bool) = .init(false),
+    per_user: std.atomic.Value(bool) = .init(false),
+    rate: std.atomic.Value(bool) = .init(false),
+};
 
 pub fn opened(
     app: *App,
@@ -25,10 +28,10 @@ pub fn opened(
     const presence: channel.Presence = .{ .lobby = &app.lobby, .now_s = nowSeconds(app) };
     const came_online = app.sockets.add(socket, user_id, session, presence) catch |err| {
         switch (err) {
-            error.Full => if (!full_logged.swap(true, .monotonic)) {
+            error.Full => if (!app.reports.full.swap(true, .monotonic)) {
                 log.warn("socket limit reached", .{});
             },
-            error.TooManyForUser => if (!per_user_logged.swap(true, .monotonic)) {
+            error.TooManyForUser => if (!app.reports.per_user.swap(true, .monotonic)) {
                 log.warn("a user reached the per-user socket limit", .{});
             },
         }
@@ -54,7 +57,7 @@ fn sessionLive(app: *App, session: *const sessions.Hash) bool {
 pub fn received(app: *App, socket: http.Socket, text: []const u8) void {
     const now_ms = std.Io.Clock.awake.now(app.io).toMilliseconds();
     if (!app.sockets.admit(socket, now_ms)) {
-        if (!rate_logged.swap(true, .monotonic)) {
+        if (!app.reports.rate.swap(true, .monotonic)) {
             log.warn("socket past messages_per_window_max, closing it", .{});
         }
         return socket.close();
@@ -110,7 +113,7 @@ fn refuse(
     channel_name: []const u8,
     reason: envelope.Notice.Reason,
 ) void {
-    if (reason == .unknown_channel and !unknown_channel_logged.swap(true, .monotonic)) {
+    if (reason == .unknown_channel and !app.reports.unknown_channel.swap(true, .monotonic)) {
         log.info("refusing channel {s}", .{channel_name});
     }
     const bytes = refusalBytes(arena, channel_name, reason) catch |err| {
