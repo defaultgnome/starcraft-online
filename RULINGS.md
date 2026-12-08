@@ -21,10 +21,13 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
 - R-008: What does a Unit with a starting Supply Value of 0 take? → No Army Slot, and it needs no
   open slot of its type. (since v2026_12)
 - R-009: Is a list with no Units legal? → No: a game needs an army. (since v2026_12)
-- R-010: What is the Vespene Gas limit under a custom Mineral limit? → A tenth of the custom Mineral
-  limit, rounded down. (since v2026_12)
-- R-011: Are the Mission and Deployment Cards for the Draft in the Army List? → No; the table asks
-  for them when the Draft is used. (since v2026_12)
+- R-010: What are the limits of a Custom list or table? → Its own Mineral and Vespene Gas limits,
+  each set on its own; Custom is not an Engagement Scale. A game stored with only a custom Mineral
+  limit takes a tenth of it as gas. (since v2026_12)
+- R-011: Are the Mission and Deployment Cards for the Draft in the Army List? → Yes: 2 Mission and
+  2 Deployment Cards, none twice (rules 9.2). A list for an Engagement Scale takes only cards of that
+  scale. A Custom list's cards are not checked for scale; what may be drafted at a Custom table is
+  open (#43). (since v2026_12)
 - R-012: Who needs a Creep Card, and what pays for it? → A Faction Card with the Zerg Creep ability
   needs one and no other may take one. Its cost counts against Vespene Gas. (since v2026_12)
 - R-013: May a Tactical Card that is not Unique repeat? → Yes; each copy costs Vespene Gas and opens
