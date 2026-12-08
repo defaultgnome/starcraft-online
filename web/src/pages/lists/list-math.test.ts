@@ -94,7 +94,7 @@ describe("the engine's totals", () => {
 
   it("asks with the draft and the content's Rules Version, and returns what is ok", () => {
     const { engine, asked } = fakeEngine({ totals: { ok: totals } });
-    expect(listTotals(engine, draft, "v2026_12")).toBe(totals);
+    expect(listTotals(engine, draft, "2026.12.0")).toBe(totals);
     expect(asked).toEqual([
       {
         rules_version: "v2026_12",
@@ -107,16 +107,16 @@ describe("the engine's totals", () => {
   });
 
   it("is null before the engine has loaded, and when it refuses", () => {
-    expect(listTotals(null, draft, "v2026_12")).toBeNull();
+    expect(listTotals(null, draft, "2026.12.0")).toBeNull();
     const { engine } = fakeEngine({ totals: { failure: "There is no such card." } });
-    expect(listTotals(engine, draft, "v2026_12")).toBeNull();
+    expect(listTotals(engine, draft, "2026.12.0")).toBeNull();
   });
 });
 
 describe("the engine's advice", () => {
   it("asks for a Faction Card first, with no engine call", () => {
     const { engine, asked } = fakeEngine({});
-    expect(listAdvice(engine, { ...draft, faction_card: null }, "v2026_12")).toBe(
+    expect(listAdvice(engine, { ...draft, faction_card: null }, "2026.12.0")).toBe(
       "Choose a Faction Card.",
     );
     expect(asked).toEqual([]);
@@ -125,17 +125,17 @@ describe("the engine's advice", () => {
   it("joins the engine's messages, each once", () => {
     const check = { ok: { messages: ["Too many.", "Too few.", "Too many."] } };
     const { engine } = fakeEngine({ check });
-    expect(listAdvice(engine, draft, "v2026_12")).toBe("Too many. Too few.");
+    expect(listAdvice(engine, draft, "2026.12.0")).toBe("Too many. Too few.");
   });
 
   it("is null for a legal list and before the engine has loaded", () => {
     const { engine } = fakeEngine({ check: { ok: { messages: [] } } });
-    expect(listAdvice(engine, draft, "v2026_12")).toBeNull();
-    expect(listAdvice(null, draft, "v2026_12")).toBeNull();
+    expect(listAdvice(engine, draft, "2026.12.0")).toBeNull();
+    expect(listAdvice(null, draft, "2026.12.0")).toBeNull();
   });
 
   it("shows a failure as it is", () => {
     const { engine } = fakeEngine({ check: { failure: "The engine could not read that input." } });
-    expect(listAdvice(engine, draft, "v2026_12")).toBe("The engine could not read that input.");
+    expect(listAdvice(engine, draft, "2026.12.0")).toBe("The engine could not read that input.");
   });
 });

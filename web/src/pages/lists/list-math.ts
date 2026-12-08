@@ -1,7 +1,8 @@
 import type { ListInput, ListUnit } from "../../gen/api";
 import type { ArmySlots, UnitProfile } from "../../gen/data";
-import type { RulesVersion, Totals } from "../../gen/engine";
+import type { Totals } from "../../gen/engine";
 import type { Engine } from "../../engine/engine";
+import { engineVersionOf } from "../../engine/rules-version";
 
 // Soft limits, the server's own (server/src/lists/validate.zig): checked here to say so before
 // saving. The engine does not know them.
@@ -44,19 +45,25 @@ export function toggled<T>(items: readonly T[], item: T): T[] {
   return items.includes(item) ? items.filter((each) => each !== item) : [...items, item];
 }
 
-/** What a pick costs, from the engine; `null` until it has loaded or if it refused. */
+/**
+ * What a pick costs, from the engine; `null` until it has loaded or if it refused.
+ * `rules_version` is the Content Data's release label.
+ */
 export function listTotals(
   engine: Engine | null,
   draft: ListInput,
   rules_version: string,
 ): Totals | null {
-  const result = engine?.listTotals({
-    rules_version: rules_version as RulesVersion,
-    table_settings: draft.limits,
-    units: draft.units,
-    tactical_cards: draft.tactical_cards,
-    creep_card: draft.creep_card,
-  });
+  const version = engineVersionOf(rules_version);
+  const result =
+    version &&
+    engine?.listTotals({
+      rules_version: version,
+      table_settings: draft.limits,
+      units: draft.units,
+      tactical_cards: draft.tactical_cards,
+      creep_card: draft.creep_card,
+    });
   return result && "ok" in result ? result.ok : null;
 }
 
@@ -70,18 +77,21 @@ export function listAdvice(
   rules_version: string,
 ): string | null {
   if (!draft.faction_card) return "Choose a Faction Card.";
-  const result = engine?.validateList({
-    rules_version: rules_version as RulesVersion,
-    table_settings: draft.limits,
-    list: {
-      faction_card: draft.faction_card,
-      tactical_cards: draft.tactical_cards,
-      creep_card: draft.creep_card,
-      units: draft.units,
-      mission_cards: draft.mission_cards,
-      deployment_cards: draft.deployment_cards,
-    },
-  });
+  const version = engineVersionOf(rules_version);
+  const result =
+    version &&
+    engine?.validateList({
+      rules_version: version,
+      table_settings: draft.limits,
+      list: {
+        faction_card: draft.faction_card,
+        tactical_cards: draft.tactical_cards,
+        creep_card: draft.creep_card,
+        units: draft.units,
+        mission_cards: draft.mission_cards,
+        deployment_cards: draft.deployment_cards,
+      },
+    });
   if (!result) return null;
   if ("failure" in result) return result.failure;
   return [...new Set(result.ok.messages)].join(" ") || null;

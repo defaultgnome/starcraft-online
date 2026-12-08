@@ -18,7 +18,7 @@ const marine = {
 const card = (id: string, faction: string, resource: number) =>
   ({ id, name: id, faction, resource, abilities: [{ name: `${id} ability` }] }) as const;
 const content = {
-  rules_version: "test",
+  rules_version: "2026.12.0",
   units: [marine],
   faction_cards: [card("raynors_raiders", "terran", 2)],
   tactical_cards: [card("barracks", "terran", 1)],

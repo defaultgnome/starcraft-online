@@ -2,7 +2,8 @@
 import type { ListInput } from "../gen/api";
 import type { AbilityText, ContentData, FactionCard, TacticalCard, UnitProfile } from "../gen/data";
 import type { Engine } from "../engine/engine";
-import type { GameView, Phase, RulesVersion, SupplyReport, Trigger, Unit } from "../gen/engine";
+import { engineVersionOf } from "../engine/rules-version";
+import type { GameView, Phase, SupplyReport, Trigger, Unit } from "../gen/engine";
 import { RESOURCE_NAMES } from "../ui/values";
 
 /** What the match bar knows about a player that the Game View does not carry. */
@@ -190,13 +191,16 @@ export function allCardModels(content: ContentData): CardModel[] {
 export function allUnitModels(content: ContentData, engine: Engine | null): UnitModel[] {
   return content.units.map((profile, index) => {
     const models = largest(profile).models;
-    const priced = engine?.listTotals({
-      rules_version: content.rules_version as RulesVersion,
-      table_settings: { scale: "standard" },
-      units: [{ profile: profile.id, models, upgrades: [] }],
-      tactical_cards: [],
-      creep_card: null,
-    });
+    const version = engineVersionOf(content.rules_version);
+    const priced =
+      version &&
+      engine?.listTotals({
+        rules_version: version,
+        table_settings: { scale: "standard" },
+        units: [{ profile: profile.id, models, upgrades: [] }],
+        tactical_cards: [],
+        creep_card: null,
+      });
     const supply = priced && "ok" in priced ? (priced.ok.units[0]?.supply ?? null) : null;
     return unitModel({ id: index, deployed: false, models: [] }, profile, false, supply);
   });

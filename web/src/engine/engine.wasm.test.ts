@@ -15,6 +15,7 @@ import type {
 import { scale_limits } from "../ui/values";
 import { customStart } from "./custom-start";
 import { type Engine, engineFrom } from "./engine";
+import { engineVersionOf } from "./rules-version";
 
 let exports: EngineExports;
 let engine: Engine;
@@ -84,6 +85,15 @@ test("the lobby's label limits are the engine's", () => {
     expect(engine.tableLimits({ scale })).toEqual({ ok: scale_limits[scale] });
     expect(customStart({ scale }, engine)).toEqual(scale_limits[scale]);
   }
+});
+
+test("the engine accepts the version its shipped Content Data names", async () => {
+  const path = new URL("../../public/data/data-2026.12.0.json", import.meta.url);
+  const { rules_version } = JSON.parse(await readFile(path, "utf8")) as { rules_version: string };
+  const version = engineVersionOf(rules_version);
+  expect(version).not.toBeNull();
+  const result = engine.listTotals({ ...example, rules_version: version ?? "v2026_12" });
+  expect(result).toHaveProperty("ok");
 });
 
 const empty: List = {
