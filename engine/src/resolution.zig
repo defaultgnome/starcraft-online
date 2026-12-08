@@ -2,7 +2,7 @@
 //! declared by the file that resumes it.
 
 const std = @import("std");
-const activation = @import("flow/activation.zig");
+const activation_resolution = @import("flow/activation_resolution.zig");
 const charge = @import("actions/charge.zig");
 const sequence = @import("attack/sequence.zig");
 const casualties = @import("attack/casualties.zig");
@@ -28,7 +28,7 @@ pub const Resolution = struct {
     pub const Tag = std.meta.Tag(Kind);
 
     pub const Kind = union(enum) {
-        activation: activation.ActivationResolution,
+        activation: activation_resolution.ActivationResolution,
         charge: charge.ChargeResolution,
         attack: sequence.AttackResolution,
         casualties: casualties.CasualtyResolution,

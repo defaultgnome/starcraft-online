@@ -219,9 +219,11 @@ test "only the commands that name a Unit's Action or ability classify, and round
     for (onePerTag()) |sent| {
         const classified = ActivationCommand.from(sent) orelse continue;
         activation_count += 1;
-        try std.testing.expectEqual(std.meta.activeTag(sent), std.meta.activeTag(classified.toCommand()));
+        const tag = std.meta.activeTag(sent);
+        try std.testing.expectEqual(tag, std.meta.activeTag(classified.toCommand()));
     }
-    try std.testing.expectEqual(@typeInfo(ActivationCommand).@"union".field_names.len, activation_count);
+    const expected = @typeInfo(ActivationCommand).@"union".field_names.len;
+    try std.testing.expectEqual(expected, activation_count);
 }
 
 test "an Action's kind and the stage it leaves the Unit Turn at" {
@@ -233,8 +235,10 @@ test "an Action's kind and the stage it leaves the Unit Turn at" {
         }
     }.of;
     try std.testing.expectEqual(3, (ActivationCommand{ .move = path }).unit());
-    try std.testing.expectEqual(.in_action, (ActivationCommand{ .ranged_attack = attack }).stageAfter(.before_action));
-    try std.testing.expectEqual(.after_action, (ActivationCommand{ .move = path }).stageAfter(.before_action));
+    const batch: ActivationCommand = .{ .ranged_attack = attack };
+    const step_on: ActivationCommand = .{ .move = path };
+    try std.testing.expectEqual(.in_action, batch.stageAfter(.before_action));
+    try std.testing.expectEqual(.after_action, step_on.stageAfter(.before_action));
     const ability: ActivationCommand = .{ .use_ability = useStub() };
     try std.testing.expectEqual(.in_action, ability.stageAfter(.in_action));
     try std.testing.expectEqual(null, ability.kind());

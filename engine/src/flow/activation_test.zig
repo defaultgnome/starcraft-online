@@ -157,7 +157,11 @@ test "R-100 an Action starts once, not again for each Ranged Attack Batch" {
         defer fixture.arena.deinit();
         try fixture.turn(if (further) .in_action else .before_action);
         // The Roach's own Unit is no target: refused, after its Triggers.
-        const attack: ActivationCommand = .{ .ranged_attack = .{ .unit = 1, .target = 1, .weapon = 0 } };
+        const attack: ActivationCommand = .{ .ranged_attack = .{
+            .unit = 1,
+            .target = 1,
+            .weapon = 0,
+        } };
         _ = try activation.commandWith(&listening, &fixture.exec, 0, attack);
         const expected: []const TriggerKind = if (further) &.{} else &.{.action_started};
         try expectEqualSlices(TriggerKind, expected, heard());
@@ -181,7 +185,10 @@ test "a failed Charge resolves its Action before the Activation ends" {
     defer fixture.arena.deinit();
     try fixture.turn(.before_action);
     // As the `declare_charge` command waits beneath the Charge.
-    try stack.wait(&fixture.exec, .{ .activation = .{ .unit = 1, .action = .charge } });
+    try stack.wait(&fixture.exec, .{ .activation = .{
+        .unit = 1,
+        .waiting = .{ .turn = .{ .action = .charge } },
+    } });
     try activation.endActivationWith(&listening, &fixture.exec, 1);
     try fixture.drain(&listening);
     const expected = [_]TriggerKind{ .action_resolved, .activation_ending };
@@ -196,8 +203,7 @@ test "a Ranged Attack its last Batch finishes resolves once" {
     // As a further Batch's command waits beneath it, and then finds nothing left to fire at.
     try stack.wait(&fixture.exec, .{ .activation = .{
         .unit = 1,
-        .stage = .in_action,
-        .action = .ranged_attack,
+        .waiting = .{ .turn = .{ .stage = .in_action, .action = .ranged_attack } },
     } });
     try activation.finishAction(&fixture.exec);
     try fixture.drain(&listening);
@@ -251,7 +257,10 @@ test "an action_resolved listener may ask as a failed Charge ends the Activation
     try fixture.init(.assault);
     defer fixture.arena.deinit();
     try fixture.turn(.before_action);
-    try stack.wait(&fixture.exec, .{ .activation = .{ .unit = 1, .action = .charge } });
+    try stack.wait(&fixture.exec, .{ .activation = .{
+        .unit = 1,
+        .waiting = .{ .turn = .{ .action = .charge } },
+    } });
     try activation.endActivationWith(&askingResolved, &fixture.exec, 1);
     try expectEndsAfterAnswer(&fixture);
 }
@@ -422,7 +431,10 @@ test "R-101 an ability used instead of an action starts and resolves the Action"
     try fixture.turn(.before_action);
     try std.testing.expect(!eligibility.actionTaken(&fixture.state.public, 1));
     // As `handleActivationCommand` waits on a `use_ability` before the Action.
-    try stack.wait(&fixture.exec, .{ .activation = .{ .unit = 1, .stage = .before_action } });
+    try stack.wait(&fixture.exec, .{ .activation = .{
+        .unit = 1,
+        .waiting = .{ .turn = .{ .stage = .before_action } },
+    } });
     try activation.consumeAction(&listening, &fixture.exec, 1);
     try expectEqual(0, fixture.state.public.findUnit(1).?.effects.len);
     try fixture.drain(&listening);
@@ -467,4 +479,35 @@ test "R-100 the Move an ability gives is an Action besides the Unit's own" {
         try expectEqualSlices(TriggerKind, &expected, heard());
         try std.testing.expect(!eligibility.actionTaken(&fixture.state.public, 1));
     }
+}
+
+test "a forfeited command no longer runs: its deferred state becomes a turn that ends" {
+    var fixture: Fixture = undefined;
+    try fixture.init(.assault);
+    defer fixture.arena.deinit();
+    try fixture.turn(.before_action);
+    try stack.wait(&fixture.exec, .{ .activation = .{ .unit = 1, .waiting = .{ .deferred = .{
+        .turn = .{ .stage = .in_action, .action = .charge },
+        .command = .{ .hold = .{ .unit = 1 } },
+    } } } });
+    try activation.forfeit(&fixture.exec, 1);
+    const forfeited = fixture.state.resolving[0].kind.activation.waiting.turn;
+    try expectEqual(null, forfeited.action);
+    try std.testing.expect(forfeited.ends);
+    try expectEqual(.in_action, forfeited.stage);
+}
+
+test "a forfeited hidden command stays revealing" {
+    var fixture: Fixture = undefined;
+    try fixture.init(.assault);
+    defer fixture.arena.deinit();
+    try fixture.turn(.before_action);
+    try stack.wait(&fixture.exec, .{ .activation = .{
+        .unit = 1,
+        .waiting = .{ .revealing = .{ .action = .charge } },
+    } });
+    try activation.forfeit(&fixture.exec, 1);
+    const hidden = fixture.state.resolving[0].kind.activation.waiting.revealing;
+    try expectEqual(null, hidden.action);
+    try std.testing.expect(hidden.ends);
 }

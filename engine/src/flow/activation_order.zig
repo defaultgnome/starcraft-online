@@ -18,7 +18,8 @@ pub fn handlePass(exec: *Exec, player: ids.PlayerId) Exec.Error!?Rejection {
     // R-114, R-115: the Unit forced to come next must.
     if (eligibility.forcedNext(view) != null) return .pass_not_allowed;
     // 8.8: an Engaged Unit must fight.
-    if (view.phase == .combat and eligibility.eligibleUnit(view, player) != null) return .pass_not_allowed;
+    const must_fight = view.phase == .combat and eligibility.eligibleUnit(view, player) != null;
+    if (must_fight) return .pass_not_allowed;
     if (extraTurn(view, player)) {
         try declineExtra(exec, player);
         return null;
@@ -87,7 +88,11 @@ fn summonedAfter(view: *const GameView, ended: ids.UnitId) ?ids.UnitId {
 /// Who activates after a Unit of `player`'s: the owner of the Unit forced to come next (R-162),
 /// else the player while it is owed Activations in a row (Executor's Will, R-164), else the
 /// opponent unless that has passed.
-pub fn nextPlayer(exec: *Exec, player: ids.PlayerId, forced: ?ids.PlayerId) Exec.Error!ids.PlayerId {
+pub fn nextPlayer(
+    exec: *Exec,
+    player: ids.PlayerId,
+    forced: ?ids.PlayerId,
+) Exec.Error!ids.PlayerId {
     const view = exec.view();
     const owed = view.activations_owed[player];
     if (owed > 0) {
