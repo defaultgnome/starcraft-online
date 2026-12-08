@@ -1,7 +1,7 @@
 //! Zerg abilities that make a Unit arrive from Reserves (`abilities/arrival.zig`): add a Zerg way
 //! of arriving here.
 //!
-//! Ventral Sacs is refused while the data gives a Faction Indicator no size (D13), and is not
+//! Ventral Sacs is refused while the data gives a Faction Indicator no size (#22), and is not
 //! listed as usable until then.
 
 const data = @import("data");
@@ -51,7 +51,7 @@ pub const ventral_sacs = Ability.sizedBy(&.{.faction_indicator}, ventral_sacs_wr
 
 /// FAQ: also from a Unit whose Base serves as an Entry Edge. The engine asks that Unit's own
 /// abilities whether it serves too, so another burrower must not pass for one. (The Omega
-/// Worm's Omega Network is not written: D12.)
+/// Worm's Omega Network is not written: see #22.)
 fn ambushArrive(reader: *const Reader, arrival: Arrival) Permit {
     switch (arrival.via) {
         .place_from_entry_edge => {},

@@ -57,8 +57,7 @@ const RecentStart = struct {
     at_s: u32,
 };
 
-// ponytail: open tables live in memory and are lost on restart; persist them if playtesters
-// complain.
+// Gap: open tables live in memory and are lost on restart; they are not persisted.
 io: std.Io,
 mutex: std.Io.Mutex = .init,
 slots: [tables_max]?Slot = @splat(null),

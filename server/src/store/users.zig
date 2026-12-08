@@ -231,7 +231,7 @@ fn replaceLocked(
 }
 
 /// The opponent of each unfinished game wins it.
-// ponytail: plain SQL while no rooms exist; a live room must be told once Pillar B has them.
+// Gap: plain SQL because no game rooms exist yet; a live room must be told once they do (#8).
 fn concedeLocked(store: *Store, id: api.UserId, now_s: u32) sqlite.Error!void {
     const unfinished =
         \\SELECT g.id FROM games g JOIN game_players p ON p.game_id = g.id

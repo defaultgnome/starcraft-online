@@ -86,14 +86,14 @@ pub const phase: Ability = .{
     .check = pathCheck,
     .resolve = phaseResolve,
 };
-// Blocked: no Template sizes in the data (D2).
+// Blocked: no Template sizes in the data (#22).
 pub const psionic_gale = Ability.todo(.active);
 pub const psionic_presence: Ability = .{
     .kind = .passive,
     .aura = true,
     .answer = psionicPresenceAnswer,
 };
-// Blocked: no Template sizes in the data (D2).
+// Blocked: no Template sizes in the data (#22).
 pub const psionic_storm = Ability.todo(.active);
 pub const psionic_transfer_written: Ability = .{
     .kind = .active,

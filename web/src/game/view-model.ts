@@ -203,7 +203,7 @@ export function allUnitModels(content: ContentData, engine: Engine | null): Unit
   });
 }
 
-// ponytail: the view does not carry the List's Composition Option, so the largest stands in.
+// Gap: the view does not carry the List's Composition Option, so the largest stands in.
 function largest(profile: UnitProfile) {
   const option = profile.composition.at(-1);
   if (!option) throw new Error(`${profile.name} has no Composition Option.`);

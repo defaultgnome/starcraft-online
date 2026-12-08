@@ -52,7 +52,7 @@ export function useProfile(user_id: () => number | null) {
   });
 }
 
-/** ponytail: first page only; `useInfiniteQuery` on `next_before` when someone needs more. */
+/** Gap: first page only; later pages (`next_before`) are not fetched. */
 export function useHistory(user_id: () => number | null) {
   return useQuery(() => {
     const id = user_id();

@@ -58,6 +58,7 @@ Rules marked **(checked)** are enforced by `scripts/check.sh`; the reviewer appl
 ## Tests
 
 - Logic gets a unit test. The sim stays deterministic so it is tested without a network or a clock.
+- Test placement: `src/**/*_test.zig` is white-box and sits beside its source; `engine/tests/**` goes only through the public interface.
 
 ## Formatting
 
