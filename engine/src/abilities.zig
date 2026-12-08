@@ -1,6 +1,8 @@
 //! Ability behaviour is code (ADR-0001). Each `AbilityId` is implemented by the declaration of
 //! the same name in exactly one file: `common.zig` when cards of several Factions name it, else
-//! a file of its Faction under `abilities/<faction>/`. A missing or doubled one is a compile
+//! a file of its Faction under `abilities/<faction>/`: that of the Unit that prints it (a variant's
+//! with its base Unit), else `faction_cards.zig` or `tactical_cards.zig`, or the file of its
+//! mechanic (`creep.zig`, `arrival.zig`, `who_acts.zig`). A missing or doubled one is a compile
 //! error, as is one whose kind is not the one its card prints.
 
 const std = @import("std");
@@ -26,26 +28,44 @@ const TriggerKind = trigger_file.TriggerKind;
 
 pub const ability_files = .{
     @import("abilities/common.zig"),
-    @import("abilities/terran/unit_kits.zig"),
-    @import("abilities/terran/reactions.zig"),
-    @import("abilities/terran/attack_boosts.zig"),
-    @import("abilities/terran/heroes_and_specialists.zig"),
-    @import("abilities/terran/reinforcement_and_transport.zig"),
-    @import("abilities/terran/blocked.zig"),
-    @import("abilities/zerg/unit_kits.zig"),
-    @import("abilities/zerg/carapace_and_claws.zig"),
-    @import("abilities/zerg/creep.zig"),
-    @import("abilities/zerg/ravager_and_defiler.zig"),
-    @import("abilities/zerg/raptor_and_speed.zig"),
+    @import("abilities/terran/faction_cards.zig"),
+    @import("abilities/terran/goliath.zig"),
+    @import("abilities/terran/jim_raynor.zig"),
+    @import("abilities/terran/marauder.zig"),
+    @import("abilities/terran/marine.zig"),
+    @import("abilities/terran/medic.zig"),
+    @import("abilities/terran/nova.zig"),
+    @import("abilities/terran/raven.zig"),
+    @import("abilities/terran/shared.zig"),
+    @import("abilities/terran/siege_tank.zig"),
+    @import("abilities/terran/tactical_cards.zig"),
     @import("abilities/zerg/arrival.zig"),
-    @import("abilities/zerg/morph_and_summon.zig"),
-    @import("abilities/protoss/unit_kits.zig"),
-    @import("abilities/protoss/reactions.zig"),
-    @import("abilities/protoss/attack_boosts.zig"),
-    @import("abilities/protoss/shadow_and_khala.zig"),
-    @import("abilities/protoss/psionic_spells.zig"),
-    @import("abilities/protoss/charge_and_warp.zig"),
+    @import("abilities/zerg/bile_launcher.zig"),
+    @import("abilities/zerg/creep.zig"),
+    @import("abilities/zerg/defiler.zig"),
+    @import("abilities/zerg/faction_cards.zig"),
+    @import("abilities/zerg/hydralisk.zig"),
+    @import("abilities/zerg/kerrigan.zig"),
+    @import("abilities/zerg/queen.zig"),
+    @import("abilities/zerg/ravager.zig"),
+    @import("abilities/zerg/roach.zig"),
+    @import("abilities/zerg/shared.zig"),
+    @import("abilities/zerg/tactical_cards.zig"),
+    @import("abilities/zerg/zagara.zig"),
+    @import("abilities/zerg/zergling.zig"),
+    @import("abilities/protoss/adept.zig"),
+    @import("abilities/protoss/artanis.zig"),
+    @import("abilities/protoss/faction_cards.zig"),
+    @import("abilities/protoss/high_templar.zig"),
+    @import("abilities/protoss/immortal.zig"),
+    @import("abilities/protoss/sentry.zig"),
+    @import("abilities/protoss/shared.zig"),
+    @import("abilities/protoss/stalker.zig"),
+    @import("abilities/protoss/tactical_cards.zig"),
+    @import("abilities/protoss/tassadar.zig"),
     @import("abilities/protoss/who_acts.zig"),
+    @import("abilities/protoss/zealot.zig"),
+    @import("abilities/protoss/zeratul.zig"),
 };
 
 /// Rules 2.7 ability types, and what the engine calls on each.

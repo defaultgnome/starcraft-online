@@ -90,8 +90,8 @@ Browser (desktop / tablet / phone)       Host: dev machine (playtest) → one VM
     abilities/                one function per ability (§6.3)
       ctx.zig aim.zig         Ctx (no Exec reachable), shared targeting checks
       fixture.zig             test-only ability fixtures
-      protoss/ terran/ zerg/  ability files named by content (attack_boosts, reactions,
-                              unit_kits, who_acts, creep, arrival, ...), not by work batch
+      protoss/ terran/ zerg/  ability files by Unit, plus faction_cards, tactical_cards,
+                              shared helpers and mechanics (creep, arrival, who_acts)
     flow/                     draft, phases, scoring, timeout
       activation.zig          the Unit Turn machine
       activation_order.zig activation_command.zig activation_resolution.zig
