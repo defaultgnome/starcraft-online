@@ -1,0 +1,132 @@
+// The game screen on the live channel: the server's view, drawn and kept current.
+import { createEffect, createMemo, createSignal, Match, Show, Switch } from "solid-js";
+import { Async } from "../data/Async";
+import { useContentData } from "../data/content";
+import { type HeldView, useGameChannel } from "../data/game-channel";
+import type { Engine } from "../engine/engine";
+import { useEngine } from "../engine/use-engine";
+import { connection } from "../data/ws";
+import type { GameInfo } from "../gen/api";
+import type { ContentData } from "../gen/data";
+import { ErrorState, Spinner } from "../ui/states";
+import { toast } from "../ui/toast";
+import { Board } from "./board/Board";
+import { createBoard } from "./board/board-state";
+import { GameScreen } from "./GameScreen";
+import { RoomNotice } from "./RoomNotice";
+import { clockAt, rejectionMessage } from "./room-status";
+import { playersOf } from "./view-model";
+
+/** How often the running clock is redrawn. */
+const clock_redraw_ms = 250;
+
+interface LiveScreenProps {
+  info: GameInfo;
+  content: ContentData;
+  held: HeldView;
+  engine: () => Engine | null;
+  onPlayOn(): void;
+}
+
+export function LiveGame(props: { info: GameInfo }) {
+  const content = useContentData(() => props.info.rules_version);
+  const { engine, error } = useEngine();
+  const game = useGameChannel(() => props.info.game_id, engine, {
+    onReject: (_, reason) => toast(rejectionMessage(reason), "error"),
+  });
+  const playOn = () => {
+    if (!game.playOn()) toast("Not connected. Try again in a moment.", "error");
+  };
+  return (
+    <Switch fallback={<Spinner />}>
+      <Match when={error()}>{(message) => <ErrorState message={message()} />}</Match>
+      <Match when={game.feed() === "unavailable"}>
+        <ErrorState message="This game can't be opened right now." onRetry={game.retry} />
+      </Match>
+      <Match when={game.feed() === "out_of_step"}>
+        <ErrorState
+          message="This game fell out of step with the server. Reload the page."
+          onRetry={() => window.location.reload()}
+        />
+      </Match>
+      <Match when={game.held()}>
+        {(held) => (
+          <Async query={content}>
+            {(data) => (
+              <LiveScreen
+                info={props.info}
+                content={data()}
+                held={held()}
+                engine={engine}
+                onPlayOn={playOn}
+              />
+            )}
+          </Async>
+        )}
+      </Match>
+    </Switch>
+  );
+}
+
+function LiveScreen(props: LiveScreenProps) {
+  const now_ms = useNow(() => props.held.room.clock !== null);
+  const lost_at_ms = useLostAt();
+  const clocks = createMemo(() => clockAt(props.held, now_ms(), lost_at_ms()));
+  const names = (): [string, string] => {
+    const [first, second] = props.info.players;
+    return [first?.user.username ?? "", second?.user.username ?? ""];
+  };
+  const players = createMemo(() => playersOf(props.held.view, props.content, names(), clocks));
+  // Picking and the tools only: sending moves is not built yet.
+  const board = createBoard({
+    view: () => props.held.view,
+    engine: () => props.engine(),
+    name: (unit) =>
+      props.content.units.find((profile) => profile.id === unit.profile)?.name ?? unit.profile,
+  });
+  return (
+    <GameScreen
+      view={props.held.view}
+      content={props.content}
+      players={players()}
+      you={props.info.seat}
+      board={<Board board={board} />}
+      notice={
+        <Show when={props.held.room.result}>
+          <RoomNotice
+            room={props.held.room}
+            seat={props.info.seat}
+            names={names()}
+            onPlayOn={props.onPlayOn}
+          />
+        </Show>
+      }
+    />
+  );
+}
+
+/** When the connection was last lost, or `null`. */
+function useLostAt(): () => number | null {
+  const [lost_at_ms, setLostAt] = createSignal<number | null>(null);
+  createEffect(
+    () => connection() === "open",
+    (open) => {
+      if (!open) setLostAt(Date.now());
+    },
+  );
+  return lost_at_ms;
+}
+
+/** The time, redrawn while `ticking`. */
+function useNow(ticking: () => boolean): () => number {
+  const [now_ms, setNow] = createSignal(Date.now());
+  createEffect(
+    () => ticking(),
+    (on) => {
+      if (!on) return;
+      const timer = setInterval(() => setNow(Date.now()), clock_redraw_ms);
+      return () => clearInterval(timer);
+    },
+  );
+  return now_ms;
+}

@@ -80,6 +80,36 @@ export function sidesOf(
   return [side(0), side(1)];
 }
 
+/** Both players of a live game, in seat order. `names` come from the game, the rest is live. */
+export function playersOf(
+  view: GameView,
+  content: ContentData,
+  names: [string, string],
+  clocks_ms: () => [number | null, number | null],
+): [PlayerInfo, PlayerInfo] {
+  const player = (seat: 0 | 1): PlayerInfo => {
+    const shown = view.players[seat];
+    const refs = shown?.cards.map((state) => state.card) ?? [];
+    const faction = content.faction_cards.find((card) => card.id === shown?.faction_card);
+    return {
+      name: names[seat],
+      // Gap: the game does not carry the List's name; its Faction Card stands in.
+      list: faction?.name ?? "",
+      vp: shown?.victory_points ?? null,
+      // A getter, so that a ticking clock redraws only what shows it.
+      get timer_ms() {
+        return clocks_ms()[seat];
+      },
+      cards: {
+        faction_card: shown?.faction_card ?? null,
+        tactical_cards: refs.flatMap((ref) => ("tactical" in ref ? [ref.tactical] : [])),
+        creep_card: refs.flatMap((ref) => ("creep" in ref ? [ref.creep] : []))[0] ?? null,
+      },
+    };
+  };
+  return [player(0), player(1)];
+}
+
 export function formatClock(ms: number | null): string {
   if (ms === null) return "—";
   const seconds = Math.floor(Math.max(ms, 0) / 1000);

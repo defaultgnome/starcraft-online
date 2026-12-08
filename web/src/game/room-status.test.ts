@@ -1,0 +1,59 @@
+import { expect, test } from "vitest";
+import type { RoomStatus } from "../gen/engine";
+import { clockAt, playOnOffer, rejectionMessage, resultLine } from "./room-status";
+
+const room: RoomStatus = {
+  clock: { remaining_ms: [60_000, 5_000], running: 1 },
+  result: null,
+  play_on: [false, false],
+  untimed: false,
+};
+const flagged: RoomStatus = { ...room, result: { winner: 0, reason: "time" } };
+const names: [string, string] = ["Mira", "Vex"];
+
+test("only the running clock counts down from the room's arrival, and stops at zero", () => {
+  const state = { room, received_at_ms: 1000 };
+  expect(clockAt(state, 3000)).toEqual([60_000, 3_000]);
+  expect(clockAt(state, 60_000)).toEqual([60_000, 0]);
+});
+
+test("a lost connection freezes the clock until the room is heard from again", () => {
+  const state = { room, received_at_ms: 1000 };
+  expect(clockAt(state, 9000, 3000)).toEqual([60_000, 3_000]);
+  expect(clockAt({ room, received_at_ms: 4000 }, 5000, 3000)).toEqual([60_000, 4_000]);
+});
+
+test("a result stops the clock, and a game with no clock has none", () => {
+  expect(clockAt({ room: flagged, received_at_ms: 0 }, 3000)).toEqual([60_000, 5_000]);
+  expect(clockAt({ room: { ...room, clock: null }, received_at_ms: 0 }, 3000)).toEqual([
+    null,
+    null,
+  ]);
+});
+
+test("play on is offered to a seat after a loss on time, until it has agreed", () => {
+  expect(playOnOffer(flagged, 1)).toBe("offer");
+  expect(playOnOffer({ ...flagged, play_on: [true, false] }, 1)).toBe("opponent_waits");
+  expect(playOnOffer({ ...flagged, play_on: [false, true] }, 1)).toBe("waiting");
+});
+
+test("no play on for a spectator, another ending, or once it has begun", () => {
+  expect(playOnOffer(flagged, null)).toBeNull();
+  expect(playOnOffer(room, 0)).toBeNull();
+  expect(playOnOffer({ ...room, result: { winner: 0, reason: "concede" } }, 0)).toBeNull();
+  expect(playOnOffer({ ...flagged, untimed: true }, 0)).toBeNull();
+});
+
+test("the result names the winner and how", () => {
+  expect(resultLine({ winner: 0, reason: "time" }, names)).toBe("Mira wins on time.");
+  expect(resultLine({ winner: 0, reason: "final_score" }, names)).toBe("Mira wins on VP.");
+  expect(resultLine({ winner: 1, reason: "concede" }, names)).toBe("Vex wins by concession.");
+  expect(resultLine({ winner: null, reason: "final_score" }, names)).toBe("The game is a draw.");
+});
+
+test("a rejection is one human message", () => {
+  expect(rejectionMessage({ engine: "path_too_long" })).toBe(
+    "That path is longer than the Unit can move.",
+  );
+  expect(rejectionMessage({ room: "not_seated" })).toBe("You are not playing this game.");
+});

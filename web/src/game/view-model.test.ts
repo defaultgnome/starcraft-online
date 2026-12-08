@@ -2,7 +2,14 @@ import { describe, expect, it } from "vitest";
 import type { ContentData, UnitProfile } from "../gen/data";
 import type { Engine } from "../engine/engine";
 import type { GameView, SupplyReport, Unit } from "../gen/engine";
-import { allCardModels, allUnitModels, formatClock, type SideCards, sidesOf } from "./view-model";
+import {
+  allCardModels,
+  allUnitModels,
+  formatClock,
+  playersOf,
+  type SideCards,
+  sidesOf,
+} from "./view-model";
 
 const marine = {
   id: "marine",
@@ -62,6 +69,42 @@ function view(units: Unit[], decisions: GameView["decisions"] = []): GameView {
   const shown = { rules_version: "v2026_12", round: 1, phase: "movement", map, units, decisions };
   return shown as unknown as GameView;
 }
+
+describe("playersOf", () => {
+  const seat = (victory_points: number, held: object[]) => ({
+    victory_points,
+    faction_card: "raynors_raiders",
+    cards: held.map((ref) => ({ card: ref, exhausted: false, used_game: false })),
+  });
+  const shown = {
+    ...view([]),
+    players: [
+      seat(3, [
+        { faction: "raynors_raiders" },
+        { tactical: "barracks" },
+        { creep: "malignant_creep" },
+      ]),
+      seat(0, []),
+    ],
+  } as unknown as GameView;
+
+  it("takes names from the game, and VP, cards and clock from what is live", () => {
+    const [first, second] = playersOf(shown, content, ["Mira", "Vex"], () => [60_000, null]);
+    expect(first).toEqual({
+      name: "Mira",
+      list: "raynors_raiders",
+      vp: 3,
+      timer_ms: 60_000,
+      cards: {
+        faction_card: "raynors_raiders",
+        tactical_cards: ["barracks"],
+        creep_card: "malignant_creep",
+      },
+    });
+    expect(second.timer_ms).toBeNull();
+    expect(second.vp).toBe(0);
+  });
+});
 
 describe("sidesOf", () => {
   const units = [unit(1, 0, 7), unit(2, 0, 4, false), unit(3, 0, 0), unit(4, 1, 4)];
