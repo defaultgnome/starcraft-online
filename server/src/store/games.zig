@@ -7,6 +7,7 @@ const engine = @import("engine");
 const sqlite = @import("sqlite.zig");
 const Store = @import("Store.zig");
 const Allocator = std.mem.Allocator;
+const log = std.log.scoped(.games);
 
 pub const Player = struct { user_id: api.UserId, list: api.ArmyList };
 
@@ -96,6 +97,133 @@ pub fn insertFinished(store: *Store, game: FinishedGame) sqlite.Error!void {
     const game_id = store.db.lastInsertId();
     for (game.players, 0..) |player, seat| try insertPlayer(store.db, game_id, seat, player);
     try store.db.commit();
+}
+
+/// Soft limit, commands per export: a full game is a few thousand commands, so this is far
+/// beyond one. A longer log is refused (`error.ExportTooLarge`), never cut short: half a replay
+/// would pass for a whole one.
+pub const export_commands_max = 100_000;
+
+/// The export of a finished game, or null when there is no such game or it is not finished: a
+/// running game's lists and events still hide what Closed Lists hide (ARCHITECTURE.md 6.8). The
+/// seed is never exported (6.5). Stored text that no longer parses is passed on as text, so this
+/// never fails on old content.
+pub fn exportFinished(store: *Store, arena: Allocator, game_id: api.GameId) !?api.GameExport {
+    return exportFinishedWithin(store, arena, game_id, export_commands_max);
+}
+
+fn exportFinishedWithin(
+    store: *Store,
+    arena: Allocator,
+    game_id: api.GameId,
+    commands_max: u32,
+) !?api.GameExport {
+    store.lock();
+    defer store.unlock();
+    var result = try exportHeader(store, arena, game_id) orelse return null;
+    result.players = try exportPlayers(store, arena, game_id);
+    try checkCommandCount(store, game_id, commands_max);
+    result.commands = try exportCommands(store, arena, game_id);
+    return result;
+}
+
+/// Counted before any row is copied, so a huge log costs nothing.
+fn checkCommandCount(store: *Store, game_id: api.GameId, commands_max: u32) !void {
+    const statement = try store.db.prepare(
+        "SELECT COUNT(*) FROM game_commands WHERE game_id = ?1",
+    );
+    defer statement.deinit();
+    try statement.bind(.{game_id});
+    // COUNT always returns one row.
+    _ = try statement.step();
+    if (try statement.columnInt(u64, 0) > commands_max) {
+        log.warn("game {d}: more than {d} commands, not exported", .{ game_id, commands_max });
+        return error.ExportTooLarge;
+    }
+}
+
+/// Null unless the game exists and is finished.
+fn exportHeader(store: *Store, arena: Allocator, game_id: api.GameId) !?api.GameExport {
+    const statement = try store.db.prepare(
+        \\SELECT status, rules_version, ranked, created_at, ended_at, settings_json
+        \\FROM games WHERE id = ?1
+    );
+    defer statement.deinit();
+    try statement.bind(.{game_id});
+    if (!try statement.step()) return null;
+    const status_text = try statement.columnText(arena, 0);
+    const status = std.meta.stringToEnum(api.GameStatus, status_text) orelse {
+        log.warn("game {d}: an unknown status is not exported", .{game_id});
+        return null;
+    };
+    if (status != .finished) return null;
+    return .{
+        .game_id = game_id,
+        .status = status,
+        .rules_version = try statement.columnText(arena, 1),
+        .ranked = try statement.columnInt(u1, 2) == 1,
+        .created_at_s = try statement.columnInt(u32, 3),
+        .ended_at_s = try statement.columnOptionalInt(u32, 4),
+        .settings_json = try statement.columnText(arena, 5),
+        .players = &.{},
+        .commands = &.{},
+    };
+}
+
+fn exportPlayers(
+    store: *Store,
+    arena: Allocator,
+    game_id: api.GameId,
+) ![]const api.GameExportPlayer {
+    const statement = try store.db.prepare(
+        \\SELECT user_id, faction, list_snapshot_json, vp, result FROM game_players
+        \\WHERE game_id = ?1 ORDER BY seat
+    );
+    defer statement.deinit();
+    try statement.bind(.{game_id});
+    var players: std.ArrayList(api.GameExportPlayer) = .empty;
+    while (try statement.step()) {
+        const result_text = try statement.columnOptionalText(arena, 4);
+        const result = if (result_text) |text|
+            std.meta.stringToEnum(api.GameResult, text)
+        else
+            null;
+        if (result_text != null and result == null) {
+            log.warn("game {d}: an unknown result is exported as none", .{game_id});
+        }
+        try players.append(arena, .{
+            .user_id = try statement.columnInt(api.UserId, 0),
+            .faction = try statement.columnText(arena, 1),
+            .list_json = try statement.columnText(arena, 2),
+            .vp = try statement.columnInt(u32, 3),
+            .result = result,
+        });
+    }
+    return players.items;
+}
+
+fn exportCommands(
+    store: *Store,
+    arena: Allocator,
+    game_id: api.GameId,
+) ![]const api.GameExportCommand {
+    const statement = try store.db.prepare(
+        \\SELECT seq, user_id, ts, command_json, events_json FROM game_commands
+        \\WHERE game_id = ?1 ORDER BY seq
+    );
+    defer statement.deinit();
+    try statement.bind(.{game_id});
+    var commands: std.ArrayList(api.GameExportCommand) = .empty;
+    while (try statement.step()) {
+        try commands.append(arena, .{
+            .seq = try statement.columnInt(u32, 0),
+            .user_id = try statement.columnOptionalInt(api.UserId, 1),
+            .ts_s = try statement.columnInt(u32, 2),
+            .command_json = try statement.columnText(arena, 3),
+            .events_json = try statement.columnText(arena, 4),
+        });
+    }
+    return commands.items;
 }
 
 fn insertPlayer(db: sqlite.Db, game_id: i64, seat: usize, player: FinishedPlayer) !void {
@@ -227,4 +355,79 @@ test "no game for a player whose account is gone" {
     defer statement.deinit();
     try std.testing.expect(try statement.step());
     try std.testing.expectEqual(@as(u32, 0), try statement.columnInt(u32, 0));
+}
+
+fn exportFixture(store: *Store, comptime status: []const u8) !void {
+    try store.db.exec(
+        \\INSERT INTO users (id, username, created_at) VALUES (1, 'Mira', 0), (2, 'Vex', 0),
+        \\  (3, 'Sam', 0)
+    );
+    try store.db.exec(
+        "INSERT INTO games (id, status, settings_json, seed, rules_version, ranked, created_at) " ++
+            "VALUES (7, '" ++ status ++ "', '{\"scale\":\"gone\"}', x'0102ff', 'r1', 1, 5)",
+    );
+    try store.db.exec(
+        \\INSERT INTO game_players (game_id, seat, user_id, faction, list_snapshot_json)
+        \\VALUES (7, 1, 2, 'zerg', '{"old":true}'), (7, 0, 1, 'terran', '{}')
+    );
+}
+
+test "only a finished game exports, to anyone, without a seed" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    var store = try Store.open(std.testing.io, ":memory:");
+    defer store.close();
+    try exportFixture(&store, "finished");
+    try store.db.exec(
+        \\INSERT INTO game_commands VALUES (7, 2, NULL, 9, '{"b":1}', '[]'),
+        \\  (7, 1, 1, 8, '{"a":1}', '[1]')
+    );
+    try store.db.exec(
+        \\INSERT INTO games (id, status, settings_json, seed, rules_version, ranked, created_at)
+        \\VALUES (8, 'live', '{}', x'00', 'r1', 1, 5)
+    );
+    try std.testing.expectEqual(null, try exportFinished(&store, arena.allocator(), 8));
+    try std.testing.expectEqual(null, try exportFinished(&store, arena.allocator(), 10));
+    const found = (try exportFinished(&store, arena.allocator(), 7)).?;
+    try std.testing.expectEqual(api.GameStatus.finished, found.status);
+    try std.testing.expectEqualStrings("r1", found.rules_version);
+    try std.testing.expectEqualStrings("{\"scale\":\"gone\"}", found.settings_json);
+    try std.testing.expectEqual(@as(usize, 2), found.players.len);
+    try std.testing.expectEqualStrings("terran", found.players[0].faction);
+    try std.testing.expectEqualStrings("{\"old\":true}", found.players[1].list_json);
+    try std.testing.expectEqual(@as(usize, 2), found.commands.len);
+    try std.testing.expectEqual(@as(u32, 1), found.commands[0].seq);
+    try std.testing.expectEqual(@as(?api.UserId, null), found.commands[1].user_id);
+}
+
+test "a finished game may have no commands" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    var store = try Store.open(std.testing.io, ":memory:");
+    defer store.close();
+    try exportFixture(&store, "finished");
+    const found = (try exportFinished(&store, arena.allocator(), 7)).?;
+    try std.testing.expectEqual(@as(usize, 0), found.commands.len);
+}
+
+test "a log beyond the bound is refused, not cut short" {
+    std.testing.log_level = .err;
+    defer std.testing.log_level = .warn;
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    var store = try Store.open(std.testing.io, ":memory:");
+    defer store.close();
+    try exportFixture(&store, "finished");
+    // With a limit of 3, three rows pass; a fourth is refused.
+    try store.db.exec(
+        \\INSERT INTO game_commands VALUES (7, 1, NULL, 0, '{}', '[]'),
+        \\  (7, 2, NULL, 0, '{}', '[]'), (7, 3, NULL, 0, '{}', '[]')
+    );
+    const full = (try exportFinishedWithin(&store, arena.allocator(), 7, 3)).?;
+    try std.testing.expectEqual(@as(usize, 3), full.commands.len);
+    try store.db.exec("INSERT INTO game_commands VALUES (7, 4, NULL, 0, '{}', '[]')");
+    try std.testing.expectError(
+        error.ExportTooLarge,
+        exportFinishedWithin(&store, arena.allocator(), 7, 3),
+    );
 }
