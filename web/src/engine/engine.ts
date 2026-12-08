@@ -1,7 +1,12 @@
 // The only file that touches wasm memory. Everything else gets plain values.
 import type {
+  Battlefield,
+  BattlefieldCheck,
+  ClearanceObstacles,
   EngineExports,
   GameView,
+  LineOfSight,
+  LineOfSightInput,
   ListCheck,
   ListTotalsInput,
   SupplyReport,
@@ -24,6 +29,12 @@ export interface Engine {
   tableLimits(settings: TableSettings): EngineResult<TableLimits>;
   /** The Supply Pool, each player's Supply and each Unit's Current Supply Value. */
   supply(view: GameView): EngineResult<SupplyReport>;
+  /** The map builder's load check of a battlefield. */
+  checkBattlefield(map: Battlefield): EngineResult<BattlefieldCheck>;
+  /** Line of sight between two bases on a battlefield with no Units. */
+  lineOfSight(input: LineOfSightInput): EngineResult<LineOfSight>;
+  /** The obstacles of Gap Clearance on a battlefield, as closure segments. */
+  clearanceObstacles(map: Battlefield): EngineResult<ClearanceObstacles>;
 }
 
 /** The engine misbehaved: out of memory or a result with no shape. A bug, not a message. */
@@ -45,6 +56,27 @@ export function engineFrom(exports: EngineExports): Engine {
     validateList: (input) => call(exports, exports.validateList, input),
     tableLimits: (settings) => call(exports, exports.tableLimits, settings),
     supply: (view) => call(exports, exports.supply, { view }),
+    checkBattlefield: (map) => call(exports, exports.checkBattlefield, { map: battlefieldOf(map) }),
+    lineOfSight: (input) =>
+      call(exports, exports.lineOfSight, { ...input, map: battlefieldOf(input.map) }),
+    clearanceObstacles: (map) =>
+      call(exports, exports.clearanceObstacles, { map: battlefieldOf(map) }),
+  };
+}
+
+/** Only the fields the engine reads: it refuses unknown ones such as a map file's `art`. */
+export function battlefieldOf(map: Battlefield): Battlefield {
+  return {
+    width: map.width,
+    height: map.height,
+    terrain: map.terrain.map((piece) => ({
+      footprint: piece.footprint,
+      size: piece.size,
+      kind: piece.kind,
+      on: piece.on,
+      access_points: piece.access_points,
+      group: piece.group,
+    })),
   };
 }
 

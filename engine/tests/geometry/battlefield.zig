@@ -2,6 +2,7 @@
 
 const std = @import("std");
 const engine = @import("engine");
+const data = @import("data");
 const geometry = engine.geometry;
 const Terrain = geometry.Terrain;
 const Point = geometry.Point;
@@ -20,6 +21,37 @@ fn expectLoad(expected: engine.Battlefield.ValidateError!void, terrain: []const 
 
 test "the proving ground loads" {
     try proving_ground.battlefield.validate();
+}
+
+test "every shipped map loads" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    for (data.maps) |map| {
+        const terrain = try arena.allocator().alloc(Terrain, map.terrain.len);
+        for (map.terrain, terrain) |source, *piece| {
+            const footprint = try arena.allocator().alloc(Point, source.footprint.len);
+            for (source.footprint, footprint) |from, *to| to.* = .{ .x = from.x, .y = from.y };
+            const access = try arena.allocator().alloc(geometry.Segment, source.access_points.len);
+            for (source.access_points, access) |from, *to| to.* = .{
+                .a = .{ .x = from.a.x, .y = from.a.y },
+                .b = .{ .x = from.b.x, .y = from.b.y },
+            };
+            piece.* = .{
+                .footprint = footprint,
+                .size = source.size,
+                .kind = std.meta.stringToEnum(Terrain.Kind, @tagName(source.kind)).?,
+                .on = source.on,
+                .access_points = access,
+                .group = source.group,
+            };
+        }
+        const battlefield: engine.Battlefield = .{
+            .width = map.width,
+            .height = map.height,
+            .terrain = terrain,
+        };
+        try battlefield.validate();
+    }
 }
 
 test "sides are positive and at most the limit" {

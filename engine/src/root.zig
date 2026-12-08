@@ -10,6 +10,7 @@ pub const lists = @import("lists.zig");
 pub const wasm_abi = @import("wasm_abi.zig");
 pub const abilities = @import("abilities.zig");
 pub const rules = @import("rules.zig");
+pub const map_preview = @import("map_preview.zig");
 pub const setup_build = @import("setup_build.zig");
 
 pub const PlayerId = ids.PlayerId;
@@ -101,6 +102,7 @@ test {
     _ = @import("attack/sequence.zig");
     _ = @import("attack/spotter_test.zig");
     _ = @import("attack/targeting.zig");
+    _ = @import("battlefield.zig");
     _ = @import("content.zig");
     _ = @import("decision.zig");
     _ = @import("decision_stack.zig");
@@ -119,6 +121,7 @@ test {
     _ = @import("game_view.zig");
     _ = @import("geometry.zig");
     _ = @import("lists.zig");
+    _ = @import("map_preview.zig");
     _ = @import("missions.zig");
     _ = @import("query.zig");
     _ = @import("reactions.zig");

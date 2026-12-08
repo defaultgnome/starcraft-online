@@ -109,6 +109,9 @@ Browser (desktop / tablet / phone)       Host: dev machine (playtest) → one VM
     routes.zig     the route table
 /web               Solid + Vite + TS
   /src/gen         engine.d.ts, data.d.ts (generated, committed, checked in CI)
+  /src/engine      wasm loader; engine.wasm is a Vite asset from zig-out/bin (not committed)
+  /src/maps        map builder: ZON read/write, editor core, page, preview
+  /vite            dev-only Vite plugins (not shipped)
   /public/data     data-<rules_version>.json (generated, one per version, kept forever)
 /data              ZON content: units/, cards/, missions/, maps/ (base = newest version)
   /overrides/<ver>/ whole-file copies for older rules versions (§6.2)
@@ -310,8 +313,8 @@ DELETE), `/api/me/password`, `DELETE /api/me/discord`, verify-email, reset reque
 Discord start and callback, lists (CRUD and validate), `/api/users/:id`, `/api/users/:id/history`,
 `/api/leaderboard`, tables (list, create, get, update, join, leave, seat, start), `export.json`,
 `/ws`. Matchmaking and the game room are not built. A Custom table sets its own Minerals and Gas
-limits, checked against the engine's maxima. The web also has `/dev/game`, `/dev/gallery` and
-`/dev/cards?v=<ver>` (card preview of one version's data).
+limits, checked against the engine's maxima. The web also has `/dev/game`, `/dev/gallery`,
+`/dev/cards?v=<ver>` (card preview of one version's data) and `/dev/maps` (the map builder).
 
 ## 11. Data
 

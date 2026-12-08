@@ -122,3 +122,18 @@ export fn hashView(ptr: [*]const u8, len: u32) ?[*]u8 {
     const result = abi.hashViewJson(gpa, ptr[0..len]) catch return null;
     return result.ptr;
 }
+
+export fn checkBattlefield(ptr: [*]const u8, len: u32) ?[*]u8 {
+    const result = abi.checkBattlefieldJson(gpa, ptr[0..len]) catch return null;
+    return result.ptr;
+}
+
+export fn lineOfSight(ptr: [*]const u8, len: u32) ?[*]u8 {
+    const result = abi.lineOfSightJson(gpa, ptr[0..len]) catch return null;
+    return result.ptr;
+}
+
+export fn clearanceObstacles(ptr: [*]const u8, len: u32) ?[*]u8 {
+    const result = abi.clearanceObstaclesJson(gpa, ptr[0..len]) catch return null;
+    return result.ptr;
+}

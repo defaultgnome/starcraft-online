@@ -1,6 +1,12 @@
 import { expect, test } from "vitest";
-import type { EngineExports, ListTotalsInput, TableSettings } from "../gen/engine";
-import { EngineError, engineFrom } from "./engine";
+import type {
+  Battlefield,
+  EngineExports,
+  LineOfSightInput,
+  ListTotalsInput,
+  TableSettings,
+} from "../gen/engine";
+import { battlefieldOf, EngineError, engineFrom } from "./engine";
 
 /** A real memory with a bump allocator that remembers every alloc and free. */
 function fakeExports(respond: (request: string) => string | 0, options: { grow?: boolean } = {}) {
@@ -34,6 +40,9 @@ function fakeExports(respond: (request: string) => string | 0, options: { grow?:
     listTotals: answer,
     tableLimits: answer,
     supply: answer,
+    checkBattlefield: answer,
+    lineOfSight: answer,
+    clearanceObstacles: answer,
   } as unknown as EngineExports;
   return { exports, alloced, freed };
 }
@@ -118,4 +127,50 @@ test("a result longer than memory throws instead of reading past it", () => {
   };
   const engine = engineFrom({ ...exports, tableLimits: lying });
   expect(() => engine.tableLimits(settings)).toThrow(EngineError);
+});
+
+const map: Battlefield = { width: 5400, height: 3600, terrain: [] };
+
+test("lineOfSight passes both viewpoints", () => {
+  const inputs: unknown[] = [];
+  const fake = fakeExports((request) => {
+    inputs.push(JSON.parse(request));
+    return '{"failure":"That is outside the battlefield."}';
+  });
+  const point = { circle: { centre: { x: 1, y: 2 }, radius: 1 }, size: 1, flying: false };
+  const input: LineOfSightInput = {
+    map,
+    a: { ...point, footing: null },
+    b: { ...point, footing: null },
+  };
+  const result = engineFrom(fake.exports).lineOfSight(input);
+  expect(result).toEqual({ failure: "That is outside the battlefield." });
+  expect(inputs).toEqual([input]);
+  expectAllFreed(fake);
+});
+
+test("checkBattlefield sends the map without fields the engine refuses", () => {
+  const inputs: unknown[] = [];
+  const fake = fakeExports((request) => {
+    inputs.push(JSON.parse(request));
+    return '{"ok":{"problem":null}}';
+  });
+  const with_art = { ...map, art: "rock" } as unknown as Battlefield;
+  expect(engineFrom(fake.exports).checkBattlefield(with_art)).toEqual({ ok: { problem: null } });
+  expect(inputs).toEqual([{ map }]);
+});
+
+test("battlefieldOf keeps only the fields the engine reads", () => {
+  const piece = {
+    footprint: [{ x: 0, y: 0 }],
+    size: 2,
+    kind: "wall" as const,
+    on: null,
+    access_points: [],
+    group: null,
+  };
+  const with_art = { width: 1, height: 2, terrain: [{ ...piece, art: "rock" }], title: "x" };
+  const trimmed = battlefieldOf(with_art as unknown as Battlefield);
+  expect(trimmed).toEqual({ width: 1, height: 2, terrain: [piece] });
+  expect(Object.keys(trimmed.terrain[0] ?? {})).not.toContain("art");
 });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   chromeFor,
+  footerFor,
   headerFor,
   isPublic,
   next_key,
@@ -108,6 +109,24 @@ describe("headerFor", () => {
     expect(headerFor("/settings", false)).toBe(true);
     expect(headerFor("/play", true)).toBe(true);
     expect(headerFor("/sign-in", false)).toBe(false);
+  });
+});
+
+describe("footerFor", () => {
+  it("frames the app and auth pages with the disclaimer", () => {
+    const paths = ["/play", "/lists/3", "/settings", "/sign-in", "/register", "/verify", "/reset"];
+    for (const path of paths) {
+      expect(footerFor(path)).toBe(true);
+    }
+  });
+
+  it("stays off the dev gallery", () => {
+    expect(footerFor("/dev/gallery")).toBe(false);
+  });
+
+  it("stays off the game screen, on any device", () => {
+    expect(footerFor("/game/4")).toBe(false);
+    expect(footerFor("/dev/game")).toBe(false);
   });
 });
 

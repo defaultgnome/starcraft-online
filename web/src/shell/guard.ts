@@ -68,8 +68,7 @@ export function rememberNext(storage: Storage, search: string): void {
 /** Whether the header (and on a phone the tab bar) surrounds the page. */
 export function chromeFor(pathname: string, phone: boolean): boolean {
   if (public_paths.includes(pathname) || pathname === "/dev/gallery") return false;
-  const game = pathname.startsWith("/game/") || pathname === "/dev/game";
-  return !(game && phone);
+  return !(isGame(pathname) && phone);
 }
 
 /** The app header: part of the chrome, unless a phone screen brings its own bar. */
@@ -77,7 +76,16 @@ export function headerFor(pathname: string, phone: boolean): boolean {
   return chromeFor(pathname, phone) && !(phone && pathname.startsWith("/settings"));
 }
 
+/** Whether the disclaimer footer ends the page: everywhere but the game screen and gallery. */
+export function footerFor(pathname: string): boolean {
+  return !isGame(pathname) && pathname !== "/dev/gallery";
+}
+
 export function sectionOf(pathname: string): Section | null {
   if (pathname === "/dev/game") return "play";
   return sections[pathname.split("/")[1] ?? ""] ?? null;
+}
+
+function isGame(pathname: string): boolean {
+  return pathname.startsWith("/game/") || pathname === "/dev/game";
 }

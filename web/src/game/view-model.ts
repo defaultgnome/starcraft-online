@@ -1,6 +1,13 @@
 // What the side panels show, derived from the Game View and the Content Data.
 import type { ListInput } from "../gen/api";
-import type { AbilityText, ContentData, FactionCard, TacticalCard, UnitProfile } from "../gen/data";
+import type {
+  AbilityText,
+  ContentData,
+  Faction,
+  FactionCard,
+  TacticalCard,
+  UnitProfile,
+} from "../gen/data";
 import type { Engine } from "../engine/engine";
 import { engineVersionOf } from "../engine/rules-version";
 import type { GameView, Phase, SupplyReport, Trigger, Unit } from "../gen/engine";
@@ -30,6 +37,7 @@ export interface CardModel {
 export interface UnitModel {
   id: number;
   name: string;
+  faction: Faction;
   models_alive: number;
   models_max: number;
   /** The Current Supply Value, from the engine; null until it has answered. */
@@ -137,6 +145,7 @@ function unitModel(
   return {
     id: unit.id,
     name: profile.name,
+    faction: profile.faction,
     models_alive: alive,
     models_max: largest(profile).models,
     supply,

@@ -5,6 +5,7 @@ import { connection } from "../data/ws";
 import type { Me } from "../gen/api";
 import { paths } from "../router";
 import { Avatar } from "../ui/Avatar";
+import { new_issue_url } from "../ui/issue-report";
 import { HexPattern } from "../ui/HexPattern";
 import { Icon } from "../ui/Icon";
 import type { IconName } from "../ui/icons";
@@ -12,7 +13,6 @@ import { menuIndex } from "./menu-keys";
 
 export const account_menu_id = "account-menu";
 
-const problem_url = "https://github.com/defaultgnome/starcraft-online/issues/new";
 const enabled_items = '[role="menuitem"]:not(:disabled)';
 
 /** A native popover (light dismiss and Escape for free) under the header's avatar. */
@@ -48,7 +48,7 @@ export function AccountMenu(props: { user: Me }) {
       <Item icon="profile" label="Profile" href={paths.profile()} onClick={close} />
       <Item icon="settings" label="Settings" href={paths.settings()} onClick={close} />
       <div class="pm-sep" />
-      <Item icon="report" label="Report a problem" href={problem_url} external onClick={close} />
+      <Item icon="report" label="Report a problem" href={new_issue_url} external onClick={close} />
       <Item icon="rules" label="Game rules" />
       <Item icon="updates" label="Site updates" />
       <div class="pm-sep" />
