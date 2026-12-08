@@ -73,7 +73,7 @@ pub const warp_conduit_written: Ability = .{
     .eligible = hasConduit,
     .on = warpConduitAsk,
 };
-// Blocked (#22): no Unit profile for the Pylon it sets, so nothing can be set, and the Pylon's
+// Blocked: no Unit profile for the Pylon it sets, so nothing can be set, and the Pylon's
 // Structure ability, which the text names, is not written down anywhere.
 pub const pylon_warp_in = Ability.todo(.active);
 pub const warp_conduit = Ability.sizedBy(&.{.faction_indicator}, warp_conduit_written);

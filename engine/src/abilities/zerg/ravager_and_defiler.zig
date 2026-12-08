@@ -2,7 +2,7 @@
 //! Mound cards that serve them: add one of their abilities here. `todo` marks an ability not
 //! written yet.
 //!
-//! An ability that sets a token is refused while the data gives that token no size (#22), and is
+//! An ability that sets a token is refused while the data gives that token no size, and is
 //! not listed as usable until then.
 
 const std = @import("std");
@@ -121,7 +121,7 @@ pub const oversight_mode_written: Ability = .{
     .answer = oversightAnswer,
 };
 pub const oversight_mode = Ability.sizedBy(&.{.faction_indicator}, oversight_mode_written);
-// Blocked: no Template sizes in the data (#22).
+// Blocked: no Template sizes in the data.
 pub const plague = Ability.todo(.active);
 pub const poisonous_essence: Ability = .{
     .kind = .active,

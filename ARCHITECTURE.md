@@ -82,6 +82,9 @@ Browser (desktop / tablet / phone)       Host: dev machine (playtest) → one VM
     root.zig                  the public interface; tests reach the engine through it
     GameScenario.zig          test-only scenario builder (exported in test builds only)
     state.zig exec.zig step.zig apply.zig   State, the Exec write surface, step/apply
+    game.zig                  the Game: setup, then step/apply
+    setup.zig setup_build.zig setup_check.zig   building and checking a game's setup
+    (content data types come from /data via data.zig)
     decision.zig resolution.zig decision_stack.zig   a Decision and its Resolution, paired by one module
     compact.zig               bounds the memory a long game retains
     abilities/                one function per ability (§6.3)

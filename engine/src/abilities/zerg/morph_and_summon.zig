@@ -15,7 +15,7 @@ const Rejection = @import("../../rejection.zig").Rejection;
 /// MORPH (Ravager) 1: the Ravager is one Model.
 const ravager_models = 1;
 
-// Blocked (#22): no Unit profile for the Omega Worm it sets, nor for the Structure ability the
+// Blocked: no Unit profile for the Omega Worm it sets, nor for the Structure ability the
 // Worm keeps.
 pub const omega_network = Ability.todo(.active);
 /// The command names the Model that leaves as its target, and where the Ravager is set as its
@@ -28,7 +28,7 @@ pub const ravager_morph: Ability = .{
     .check = morphCheck,
     .resolve = morphResolve,
 };
-// Blocked (#22): no Unit profile for the Roachling it SUMMONs.
+// Blocked: no Unit profile for the Roachling it SUMMONs.
 pub const roachling_infestation = Ability.todo(.active);
 
 fn morphGate(reader: *const Reader, use: abilities.Use) ?Rejection {
