@@ -8,7 +8,7 @@ const sqlite = @import("sqlite.zig");
 const Store = @This();
 const log = std.log.scoped(.store);
 
-// ponytail: one SQLite connection behind one lock; a read pool if contention is measured.
+// Gap: one SQLite connection behind one lock; there is no read pool.
 db: sqlite.Db,
 mutex: std.Io.Mutex = .init,
 io: std.Io,

@@ -10,7 +10,7 @@ const ladders: { scale: EngagementScale; label: string }[] = [
   { scale: "skirmish", label: "Skirmish" },
 ];
 
-/** ponytail: the API has no ladders yet, so every ranked figure is "—". Wire when it does. */
+/** Gap: the API has no ladders yet (#15), so every ranked figure is "—". */
 export function Season(props: { profile: Profile; mine: boolean }) {
   const [ladder, setLadder] = createSignal<EngagementScale>("standard");
   return (
