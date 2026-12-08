@@ -9,6 +9,7 @@ const activation = @import("activation.zig");
 const draft = @import("draft.zig");
 const movement = @import("../actions/movement.zig");
 const charge = @import("../actions/charge.zig");
+const close_combat = @import("../actions/close_combat.zig");
 const casualties = @import("../attack/casualties.zig");
 const reactions = @import("../reactions.zig");
 const input = @import("../abilities/input.zig");
@@ -39,7 +40,7 @@ fn onActivation(exec: *Exec, player: ids.PlayerId) Exec.Error!?Rejection {
             const attack = defaultAttack(exec, unit);
             const refused = try activation.handleActivationCommand(exec, player, attack);
             // The clock never sticks: an attack that cannot be made is forfeited.
-            if (refused != null) try activation.forfeit(exec, unit);
+            if (refused != null) try giveUp(exec, player, unit);
             return null;
         }
     }
@@ -58,8 +59,17 @@ fn onForced(exec: *Exec, player: ids.PlayerId, unit: ids.UnitId) Exec.Error!?Rej
     const command = if (view.phase == .combat) defaultAttack(exec, unit) else held;
     const refused = try activation.handleActivationCommand(exec, player, command);
     // The clock never sticks: an attack that cannot be made is forfeited.
-    if (refused != null) try activation.forfeit(exec, unit);
+    if (refused != null) try giveUp(exec, player, unit);
     return null;
+}
+
+/// The clock's own command for `unit` was refused. With a Unit Turn open (or an Activation
+/// pending) the Activation is forfeited. Refused before any turn opened, nothing changed, so
+/// the player Passes: the clock must always make progress.
+fn giveUp(exec: *Exec, player: ids.PlayerId, unit: ids.UnitId) Exec.Error!void {
+    if (exec.view().decisionTop().? != .activation) return activation.forfeit(exec, unit);
+    try activation.clearForced(exec);
+    try activation.pass(exec, player);
 }
 
 /// Before the Action: Hold, or in the Combat Phase the attack. Otherwise the turn just ends.
@@ -81,20 +91,12 @@ fn onUnitTurn(exec: *Exec, turn: Decision.UnitTurn) Exec.Error!?Rejection {
     return null;
 }
 
-/// The first Combat weapon, at the Engaged enemy with the lowest id.
+/// The first weapon the rules accept, at the Engaged enemy with the lowest id.
 fn defaultAttack(exec: *Exec, id: ids.UnitId) Command {
-    const view = exec.view();
-    const profile = content.unitProfile(view.rules_version, view.findUnit(id).?.profile);
-    var weapon: u8 = 0;
-    for (profile.weapons, 0..) |held, index| {
-        if (held.phase != .combat) continue;
-        weapon = @intCast(index);
-        break;
-    }
     return .{ .close_combat_attack = .{
         .unit = id,
         .target = engagedEnemy(exec, id),
-        .weapon = weapon,
+        .weapon = close_combat.firstUsableWeapon(exec, id),
     } };
 }
 

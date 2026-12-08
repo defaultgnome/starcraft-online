@@ -420,6 +420,8 @@ test "Scanner Sweep: refused until the Faction Indicator has a size" {
 }
 
 test "Scanner Sweep: enemies Within 6\" of the Faction Indicator lose HIDDEN" {
+    engine.abilities.writtenForTest(true);
+    defer engine.abilities.writtenForTest(false);
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const marine = try put(&s, 0, .marine, &.{}, at(500, 500));

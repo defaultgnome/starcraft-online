@@ -195,8 +195,8 @@ fn activePlayer(s: *GameScenario) engine.PlayerId {
 }
 
 test "R-169 Executor's Will: a Faction Indicator in Base contact with each of two Enemy Units" {
-    engine.tokens.test_radius = indicator_radius;
-    defer engine.tokens.test_radius = null;
+    engine.abilities.sizeTokensForTest(indicator_radius);
+    defer engine.abilities.sizeTokensForTest(null);
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const units = try willReady(&s);
@@ -216,8 +216,8 @@ test "R-169 Executor's Will: a Faction Indicator in Base contact with each of tw
 }
 
 test "R-168 Executor's Will: a marked Unit ending its Assault Activation lets two Friends follow" {
-    engine.tokens.test_radius = indicator_radius;
-    defer engine.tokens.test_radius = null;
+    engine.abilities.sizeTokensForTest(indicator_radius);
+    defer engine.abilities.sizeTokensForTest(null);
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const units = try willUsed(&s);
@@ -232,8 +232,8 @@ test "R-168 Executor's Will: a marked Unit ending its Assault Activation lets tw
 }
 
 test "R-168 Executor's Will: a Pass after the first of the two gives up only the second" {
-    engine.tokens.test_radius = indicator_radius;
-    defer engine.tokens.test_radius = null;
+    engine.abilities.sizeTokensForTest(indicator_radius);
+    defer engine.abilities.sizeTokensForTest(null);
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const units = try willUsed(&s);
@@ -251,8 +251,8 @@ test "R-168 Executor's Will: a Pass after the first of the two gives up only the
 }
 
 test "R-168 Executor's Will: the clock running out on the second gives it up, no Pass" {
-    engine.tokens.test_radius = indicator_radius;
-    defer engine.tokens.test_radius = null;
+    engine.abilities.sizeTokensForTest(indicator_radius);
+    defer engine.abilities.sizeTokensForTest(null);
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const units = try willUsed(&s);
@@ -264,8 +264,8 @@ test "R-168 Executor's Will: the clock running out on the second gives it up, no
 }
 
 test "R-168 Executor's Will: the first Enemy Activation unmarked, the indicators go for nothing" {
-    engine.tokens.test_radius = indicator_radius;
-    defer engine.tokens.test_radius = null;
+    engine.abilities.sizeTokensForTest(indicator_radius);
+    defer engine.abilities.sizeTokensForTest(null);
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const units = try willUsed(&s);
@@ -280,8 +280,8 @@ test "R-168 Executor's Will: the first Enemy Activation unmarked, the indicators
 }
 
 test "Executor's Will: two different Enemy Units on the battlefield" {
-    engine.tokens.test_radius = indicator_radius;
-    defer engine.tokens.test_radius = null;
+    engine.abilities.sizeTokensForTest(indicator_radius);
+    defer engine.abilities.sizeTokensForTest(null);
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const units = try willReady(&s);
@@ -294,14 +294,14 @@ test "Executor's Will: two different Enemy Units on the battlefield" {
         try expectEqual(.target_illegal, (try will(&s, units, targets)).rejected);
     }
     // No indicator size is known outside tests (D13).
-    engine.tokens.test_radius = null;
+    engine.abilities.sizeTokensForTest(null);
     const unsized = try will(&s, units, &units.marked);
     try expectEqual(.ability_not_implemented, unsized.rejected);
 }
 
 test "Executor's Will: not offered with fewer than two Enemy Units on the battlefield" {
-    engine.tokens.test_radius = indicator_radius;
-    defer engine.tokens.test_radius = null;
+    engine.abilities.sizeTokensForTest(indicator_radius);
+    defer engine.abilities.sizeTokensForTest(null);
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const units = try willReady(&s);

@@ -70,6 +70,7 @@ const api_typescript = header ++ trimBlankLine(typescript.generate(&.{
     .{ .name = "ListValidation", .type = api.ListValidation },
     .{ .name = "Profile", .type = api.Profile },
     .{ .name = "HistoryPage", .type = api.HistoryPage },
+    .{ .name = "GameExport", .type = api.GameExport },
     .{ .name = "LeaderboardEntry", .type = api.LeaderboardEntry },
     .{ .name = "Table", .type = api.Table },
     .{ .name = "TableCreate", .type = api.TableCreate },
