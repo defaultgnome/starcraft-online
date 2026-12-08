@@ -11,7 +11,6 @@
 //! an `on` asked refuses that answer, like any answer.
 
 const std = @import("std");
-const builtin = @import("builtin");
 const assert = std.debug.assert;
 const abilities = @import("../abilities.zig");
 const content = @import("../content.zig");
@@ -46,14 +45,9 @@ pub const Nesting = struct {
     depth: u8 = 0,
 };
 
-/// Tests only: the code `notify` and `fire` run in place of the engine's own abilities, so a
-/// test hears the Triggers flow fires deep inside an attack or an Activation.
-pub var test_lookup: if (builtin.is_test) ?*const Lookup else void =
-    if (builtin.is_test) null else {};
-
 /// Runs every written passive and Effect `on` for `trigger` (R-098).
 pub fn notify(exec: *Exec, trigger: Trigger) Exec.Error!void {
-    return notifyFrom(engineLookup(), exec, trigger, .{});
+    return notifyFrom(exec.state.lookup, exec, trigger, .{});
 }
 
 /// `notify` with the abilities' code from `lookup`, so tests can supply their own.
@@ -159,14 +153,6 @@ pub fn runOn(
         },
         else => |rest| return rest,
     };
-}
-
-/// The engine's own abilities, else in tests `test_lookup`.
-pub fn engineLookup() *const Lookup {
-    if (builtin.is_test) {
-        if (test_lookup) |lookup| return lookup;
-    }
-    return &abilities.ability;
 }
 
 /// R-098: the Active Player's first, else the First Player Marker holder's; each player's cards

@@ -41,7 +41,7 @@ pub fn answerAt(
 /// Puts the question to `subject`'s passives, its owner's cards, the Effects that can answer and
 /// every other Unit's auras.
 pub fn ask(reader: *const Reader, subject: ids.UnitId, question: *Question) void {
-    askFrom(notify.engineLookup(), reader, subject, question);
+    askFrom(reader.lookup, reader, subject, question);
 }
 
 /// The Unit's own passives alone, each named ability once (rules 10.1): in Reserves they answer

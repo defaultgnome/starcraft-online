@@ -77,7 +77,7 @@ pub fn speed(reader: *const Reader, id: ids.UnitId) ?u8 {
         .unit = id,
         .tally = tallyOf(reader, id, .speed),
     } };
-    askTokens(notify.engineLookup(), reader, &question);
+    askTokens(reader.lookup, reader, &question);
     return question.token_speed.tally.value(printed);
 }
 
@@ -157,7 +157,7 @@ pub fn weapon(
     slot: *const loadout.WeaponSlot,
     target: ?ids.UnitId,
 ) Allocator.Error!WeaponStats {
-    return weaponWith(&abilities.ability, reader, attacker, slot, target);
+    return weaponWith(reader.lookup, reader, attacker, slot, target);
 }
 
 /// `weapon` with the abilities' code from `lookup`, so tests can supply their own.

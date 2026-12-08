@@ -46,7 +46,7 @@ pub const OfferResolution = struct {
 /// Opens a window if somebody can react to `trigger`. While one is open, `trigger` waits behind
 /// it instead.
 pub fn offer(exec: *Exec, trigger: Trigger) Exec.Error!void {
-    return offerWith(&abilities.ability, exec, trigger);
+    return offerWith(exec.state.lookup, exec, trigger);
 }
 
 /// `offer` with the abilities' code from `lookup`, so tests can supply their own.
@@ -75,7 +75,7 @@ pub fn offerWith(lookup: *const Lookup, exec: *Exec, trigger: Trigger) Exec.Erro
 }
 
 pub fn handleReact(exec: *Exec, player: ids.PlayerId, react: Command.React) Exec.Error!?Rejection {
-    return reactWith(&abilities.ability, exec, player, react);
+    return reactWith(exec.state.lookup, exec, player, react);
 }
 
 /// The player is the one the open window names. Everything is checked before the first event
@@ -156,7 +156,7 @@ pub fn handleDecline(exec: *Exec, player: ids.PlayerId) Exec.Error!?Rejection {
 }
 
 pub fn @"resume"(exec: *Exec, resolution: *OfferResolution) Exec.Error!void {
-    return resumeWith(&abilities.ability, exec, resolution);
+    return resumeWith(exec.state.lookup, exec, resolution);
 }
 
 /// Opens the next window anyone is eligible for, if there is one.

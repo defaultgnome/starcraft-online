@@ -4,6 +4,7 @@
 
 const std = @import("std");
 const data = @import("data");
+const abilities = @import("../abilities.zig");
 const command = @import("../command.zig");
 const content = @import("../content.zig");
 const effect = @import("../effect.zig");
@@ -33,6 +34,8 @@ pub const Reader = struct {
     scratch: ?*Scratch = null,
     /// How many answers deep this Reader is: a copy made by `rules/ask.zig` for each answer.
     answer_depth: u8 = 0,
+    /// Where this Reader gets ability code: the engine's own unless a State says otherwise.
+    lookup: *const abilities.Lookup = &abilities.ability,
 
     pub const FoundEffect = struct {
         unit: ids.UnitId,

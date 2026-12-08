@@ -195,7 +195,7 @@ fn openRound(exec: *Exec) Exec.Error!void {
     // After the activation is asked, so that a window is answered before anyone activates.
     try reactions.offer(exec, .{ .round_started = .{ .round = exec.view().round } });
     // R-109: BURROWED Units have gained HIDDEN. A loss's window is answered first of all.
-    try statuses.revealDetected(notify.engineLookup(), exec);
+    try statuses.revealDetected(exec.state.lookup, exec);
 }
 
 fn addCardEffects(
@@ -280,7 +280,7 @@ fn roundTrigger(exec: *const Exec, kind: TriggerKind) Trigger {
 }
 
 fn resolveEffect(exec: *Exec, effect: RoundEffect, trigger: Trigger) Exec.Error!void {
-    return resolveEffectWith(&abilities.ability, exec, effect, trigger);
+    return resolveEffectWith(exec.state.lookup, exec, effect, trigger);
 }
 
 /// The `on` gets a Use, so that it may ask (Deep Tunnel, Ventral Sacs at End of Round).

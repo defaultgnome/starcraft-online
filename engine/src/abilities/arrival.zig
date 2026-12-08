@@ -84,7 +84,7 @@ pub fn arrive(
     unit: ids.UnitId,
     path: UnitPath,
 ) Exec.Error!?Rejection {
-    const lookup = notify.engineLookup();
+    const lookup = exec.state.lookup;
     const reader = exec.reader();
     const arriving = reader.unit(unit);
     const enabled = switch (enablerOf(lookup, &reader, arriving, path.via)) {
@@ -228,7 +228,7 @@ pub fn anotherDeployedThisRound(
 
 /// The Speed a Deploy goes by (`characteristics.speedInReserves`), with the engine's abilities.
 pub fn speedInReserves(reader: *const Reader, id: ids.UnitId) ?u8 {
-    return characteristics.speedInReserves(notify.engineLookup(), reader, id);
+    return characteristics.speedInReserves(reader.lookup, reader, id);
 }
 
 /// FAQ: only an ability that says it works in Reserves (Raiders Roll) lets a Unit there use
@@ -240,7 +240,7 @@ pub fn usableInReserves(view: *const GameView, unit: *const Unit, ability: data.
         .unit = unit.id,
         .ability = ability,
     } };
-    asking.askOwn(notify.engineLookup(), &reader, unit.id, &question);
+    asking.askOwn(reader.lookup, &reader, unit.id, &question);
     return question.usable_in_reserves.allowed;
 }
 

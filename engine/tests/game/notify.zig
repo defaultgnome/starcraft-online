@@ -577,8 +577,7 @@ test "a Ranged Attack of several Batches resolves once, after its last" {
     const misses: [20]engine.Event.DieFace = @splat(1);
     try s.forceDice(&misses);
     resolved_count = 0;
-    engine.notify.test_lookup = &countingResolved;
-    defer engine.notify.test_lookup = null;
+    s.useAbilities(&countingResolved);
     // The AGG-12, the Rocket Launcher, then the C-14 Rifles; whatever is asked, the clock answers.
     for ([_]u8{ 2, 3, 0 }) |weapon| {
         const shot: engine.Command = .{ .ranged_attack = .{
@@ -677,8 +676,7 @@ test "passives hear an attack's Armour and Evade Rolls, its end and the Supply i
     try s.decide(.{ .activation = .{ .player = 0 } });
     try s.forceDice(&.{ 6, 6, 1, 1, 1, 1, 1, 1, 1, 1 });
     attack_heard_count = 0;
-    engine.notify.test_lookup = &hearingAttacks;
-    defer engine.notify.test_lookup = null;
+    s.useAbilities(&hearingAttacks);
     const shot: engine.Command = .{ .ranged_attack = .{
         .unit = marines,
         .target = zerglings,

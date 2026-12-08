@@ -249,7 +249,7 @@ pub fn addModifiers(
 /// aimed there and is not INSTANT against it; only a weapon's Ranged Attack, before its roll to
 /// hit. Spotters are not asked.
 pub fn redirect(exec: *Exec, unit: ids.UnitId) Exec.Error!?Rejection {
-    return redirectWith(&abilities.ability, exec, unit);
+    return redirectWith(exec.state.lookup, exec, unit);
 }
 
 /// `redirect` with the abilities' code from `lookup`, so tests can supply their own.
@@ -349,7 +349,7 @@ pub fn resolvedReport(
 
 /// INSTANT against `spec.target`: no `attack_declared` Reaction answers for it.
 pub fn isInstant(reader: *const Reader, spec: AttackSpec) Exec.Error!bool {
-    return isInstantWith(&abilities.ability, reader, spec);
+    return isInstantWith(reader.lookup, reader, spec);
 }
 
 /// `isInstant` with the abilities' code from `lookup`, so tests can supply their own.
@@ -367,7 +367,7 @@ pub fn isInstantWith(
 /// The Attack Dice the primary pool of a weapon's attack would roll now, for previews.
 pub fn attackDice(reader: *const Reader, spec: AttackSpec) Exec.Error!u16 {
     const slot = slotOf(reader, spec) orelse return 0;
-    const stats = try declaredStats(&abilities.ability, reader, spec, &slot);
+    const stats = try declaredStats(reader.lookup, reader, spec, &slot);
     const actors: Actors = .{
         .refs = spec.acting_models,
         .long_range_models = spec.long_range_models,
@@ -983,7 +983,7 @@ fn endPool(exec: *Exec, resolution: *const AttackResolution) Exec.Error!void {
 }
 
 fn targetStands(exec: *const Exec, resolution: *const AttackResolution) bool {
-    const reader: Reader = .{ .view = exec.view() };
+    const reader: Reader = .{ .view = exec.view(), .lookup = exec.state.lookup };
     return reader.onBattlefield(targetOf(&resolution.spec, resolution.pool));
 }
 

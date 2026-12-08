@@ -259,7 +259,7 @@ pub fn placeAll(exec: *Exec, staged: *const Staged, request: Request) Exec.Error
 
 /// The move has ended: Reactions and passives that wait on it are offered.
 pub fn moveEnded(exec: *Exec, unit: ids.UnitId, action: ActionKind) Exec.Error!void {
-    return moveEndedWith(&abilities.ability, exec, unit, action);
+    return moveEndedWith(exec.state.lookup, exec, unit, action);
 }
 
 pub fn moveEndedWith(

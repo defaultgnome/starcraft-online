@@ -4,7 +4,6 @@
 //! sits on it while a Unit is Activated, and everything the Action asks sits above that.
 
 const std = @import("std");
-const builtin = @import("builtin");
 const assert = std.debug.assert;
 const ids = @import("../ids.zig");
 const actions = @import("../action.zig");
@@ -48,12 +47,6 @@ const Lookup = abilities.Lookup;
 
 const log = std.log.scoped(.activation);
 
-/// Tests only: the code a `use_ability` command runs in place of the engine's own abilities,
-/// so a test can use one whose refusal comes after it has paid.
-pub var test_use: if (builtin.is_test) ?*const UseFn else void = if (builtin.is_test) null else {};
-
-pub const UseFn = fn (exec: *Exec, used: Command.UseAbility) Exec.Error!?Rejection;
-
 /// `step` sends it every command that names a Unit's Action or ability, at `activation` and at
 /// `unit_turn`.
 pub fn handleActivationCommand(
@@ -61,7 +54,7 @@ pub fn handleActivationCommand(
     player: ids.PlayerId,
     command: ActivationCommand,
 ) Exec.Error!?Rejection {
-    return commandWith(notify.engineLookup(), exec, player, command);
+    return commandWith(exec.state.lookup, exec, player, command);
 }
 
 /// `handleActivationCommand` with the passives' code from `lookup`, so tests can supply their
@@ -135,7 +128,7 @@ pub fn handleEndActivation(exec: *Exec, player: ids.PlayerId) Exec.Error!?Reject
 
 /// The Unit Turn must be on top, unless the command that opens it is still running.
 pub fn endActivation(exec: *Exec, unit: ids.UnitId) Exec.Error!void {
-    return endActivationWith(notify.engineLookup(), exec, unit);
+    return endActivationWith(exec.state.lookup, exec, unit);
 }
 
 /// An Action not yet reported resolves first: a Ranged Attack ended early, a failed Charge.
@@ -304,7 +297,7 @@ fn endAction(exec: *Exec, unit: ids.UnitId, kind: ActionKind) Exec.Error!void {
 }
 
 pub fn @"resume"(exec: *Exec, resolution: *ActivationResolution) Exec.Error!void {
-    return resumeWith(notify.engineLookup(), exec, resolution);
+    return resumeWith(exec.state.lookup, exec, resolution);
 }
 
 /// Each step pushes the Resolution again beneath what it may ask, so that the next resumes
@@ -638,15 +631,8 @@ fn perform(exec: *Exec, command: ActivationCommand) Exec.Error!?Rejection {
         .close_combat_attack => |attack| close_combat.attack(exec, attack),
         .declare_charge => |declared| charge.declare(exec, declared),
         .mission_action => |action| mission_action.handle(exec, action),
-        .use_ability => |used| useAbility(exec, used),
+        .use_ability => |used| use.handleUse(exec, used),
     };
-}
-
-fn useAbility(exec: *Exec, used: Command.UseAbility) Exec.Error!?Rejection {
-    if (builtin.is_test) {
-        if (test_use) |run| return run(exec, used);
-    }
-    return use.handleUse(exec, used);
 }
 
 const hidden_setup: @import("../setup.zig").Setup = .{

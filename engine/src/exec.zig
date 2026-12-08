@@ -63,7 +63,12 @@ pub const Exec = struct {
 
     /// A Reader of another view, such as one with a part of the State undone.
     pub fn readerOf(exec: *Exec, view_read: *const GameView) Reader {
-        return .{ .view = view_read, .arena = exec.arena, .scratch = &exec.scratch };
+        return .{
+            .view = view_read,
+            .arena = exec.arena,
+            .scratch = &exec.scratch,
+            .lookup = exec.state.lookup,
+        };
     }
 
     /// The server's own events always apply. However a game ends, the hidden Units are

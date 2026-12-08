@@ -263,10 +263,9 @@ fn chargeAgain(ctx: *engine.Ctx, occasion: engine.abilities.Occasion) engine.Ctx
 }
 
 test "R-134 a second Charge declared while Engaged makes no IMPACT and leaves the first target" {
-    engine.notify.test_lookup = &chargingAgain;
-    defer engine.notify.test_lookup = null;
     var scenario = GameScenario.init(table);
     defer scenario.deinit();
+    scenario.useAbilities(&chargingAgain);
     try scenario.phase(1, .assault);
     const roach = try scenario.unit(0, .roach, 1, &.{});
     const first = try scenario.unit(1, .marauder, 1, &.{});

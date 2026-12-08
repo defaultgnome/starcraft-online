@@ -279,10 +279,6 @@ fn lateRefusal(id: data.AbilityId) abilities.Ability {
     return .{ .kind = .active, .check = allow, .resolve = refuseLate };
 }
 
-fn useRefusingLate(exec: *Exec, used: Command.UseAbility) Exec.Error!?Rejection {
-    return use.useWith(lateRefusal, exec, used);
-}
-
 test "a waiting use_ability refused after paying is forfeited with nothing paid or used" {
     const level = std.testing.log_level;
     std.testing.log_level = .err;
@@ -295,8 +291,7 @@ test "a waiting use_ability refused after paying is forfeited with nothing paid 
         .{ .card = .{ .faction = .zerg_swarm } },
         .{ .card = .{ .faction = .kerrigans_swarm } },
     };
-    activation.test_use = &useRefusingLate;
-    defer activation.test_use = null;
+    fixture.state.lookup = &lateRefusal;
     refusing = false;
     const burrow: ActivationCommand = .{ .use_ability = .{
         .unit = 1,
@@ -347,8 +342,7 @@ test "the clock's attack, refused after its Triggers asked, is forfeited once th
     defer fixture.arena.deinit();
     const exec = &fixture.exec;
     try fixture.turn(.before_action);
-    @import("../abilities/notify.zig").test_lookup = &askingStarted;
-    defer @import("../abilities/notify.zig").test_lookup = null;
+    fixture.state.lookup = &askingStarted;
     // Nothing is Engaged with the Roach, so the attack the clock makes for it is refused.
     try expectEqual(null, try @import("timeout.zig").handleTimeout(exec, 0));
     try expectEqual(2, fixture.state.public.decisionTop().?.choice.option_count);
@@ -393,8 +387,7 @@ test "a Phase's Status grants end after its phase_ending Choices, and take their
     marine_hidden.source = .stimpack;
     try exec.emit(.{ .effect_added = .{ .unit = 2, .effect = marine_hidden } });
     try exec.emit(.{ .status_changed = .{ .unit = 2, .status = .hidden, .on = true } });
-    @import("../abilities/notify.zig").test_lookup = &askingAtPhaseEnd;
-    defer @import("../abilities/notify.zig").test_lookup = null;
+    fixture.state.lookup = &askingAtPhaseEnd;
     try activation_order.pass(exec, 0);
     try activation_order.pass(exec, 1);
     // The Marine keeps HIDDEN while the Choice waits.

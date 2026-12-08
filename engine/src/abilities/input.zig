@@ -57,7 +57,7 @@ pub fn handleInput(
     player: ids.PlayerId,
     answer: Command.AbilityInput,
 ) Exec.Error!?Rejection {
-    return inputWith(&abilities.ability, exec, player, answer);
+    return inputWith(exec.state.lookup, exec, player, answer);
 }
 
 /// `handleInput` with the abilities' code from `lookup`, so tests can supply their own. The
@@ -83,7 +83,7 @@ pub fn inputWith(
 }
 
 pub fn handleTimeout(exec: *Exec) Exec.Error!?Rejection {
-    return timeoutWith(&abilities.ability, exec);
+    return timeoutWith(exec.state.lookup, exec);
 }
 
 /// The clock declines. A decline is never refused: the clock never sticks.

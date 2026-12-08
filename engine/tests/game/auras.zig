@@ -120,6 +120,8 @@ fn auraAbilities(id: data.AbilityId) abilities.Ability {
             .answer = retreating,
         },
         .stimpack => .{ .kind = .active, .check = allow, .resolve = nothing },
+        // The Nerazim card's own Reaction hears the lost HIDDEN.
+        .might_of_the_nerazim => engine.abilities.ability(id),
         else => .{ .kind = .passive },
     };
 }
@@ -201,10 +203,9 @@ fn watched(s: *GameScenario, gap: i32) !struct { raven: engine.UnitId, stalker: 
 }
 
 test "R-109 detection takes HIDDEN at 6 inches as an Action starts, and a Reaction hears it" {
-    engine.notify.test_lookup = &auraAbilities;
-    defer engine.notify.test_lookup = null;
     var s = GameScenario.init(open_ground);
     defer s.deinit();
+    s.useAbilities(&auraAbilities);
     const found = try watched(&s, 600);
     const held = try s.command(0, .{ .hold = .{ .unit = found.raven } });
     try expect(held == .accepted);
@@ -215,10 +216,9 @@ test "R-109 detection takes HIDDEN at 6 inches as an Action starts, and a Reacti
 }
 
 test "R-109 detection does not reach 6.01 inches" {
-    engine.notify.test_lookup = &auraAbilities;
-    defer engine.notify.test_lookup = null;
     var s = GameScenario.init(open_ground);
     defer s.deinit();
+    s.useAbilities(&auraAbilities);
     const found = try watched(&s, 601);
     try expect((try s.command(0, .{ .hold = .{ .unit = found.raven } })) == .accepted);
     try expect(unitOf(&s, found.stalker).statuses.hidden);
@@ -247,10 +247,9 @@ test "R-109 detection checks as an ability ends, and BURROWED stays" {
 }
 
 test "R-109 a BURROWED Unit given HIDDEN at Round start loses it again within 6 inches" {
-    engine.notify.test_lookup = &auraAbilities;
-    defer engine.notify.test_lookup = null;
     var s = GameScenario.init(open_ground);
     defer s.deinit();
+    s.useAbilities(&auraAbilities);
     const raven = try put(&s, 0, .raven, at(1000, 1000));
     const near = try beside(&s, 1, .roach, raven, 300);
     const far = try put(&s, 1, .roach, at(3000, 2500));
@@ -293,10 +292,9 @@ fn contested(s: *GameScenario) ![2]u16 {
 }
 
 test "R-112 the floor of 1 comes after every +1, and reaches 8 inches" {
-    engine.notify.test_lookup = &auraAbilities;
-    defer engine.notify.test_lookup = null;
     var s = GameScenario.init(open_ground);
     defer s.deinit();
+    s.useAbilities(&auraAbilities);
     const marine = try put(&s, 0, .marine, at(2000, 1500));
     try markerAt(&s, at(2150, 1500));
     // One Marine has Supply 0.
@@ -319,18 +317,16 @@ test "Commander adds 1 for Markers and for the Disengage check" {
     const printed = engine.supply.currentSupply(&s.reader(), raynor);
     // An enemy of the same Supply in Engagement Range.
     _ = try beside(&s, 1, .jim_raynor, raynor, 50);
-    engine.notify.test_lookup = &auraAbilities;
-    defer engine.notify.test_lookup = null;
+    s.useAbilities(&auraAbilities);
     try expectEqual(printed + 1, (try contested(&s))[0]);
     // Both have Commander.
     try expect(!engine.supply.tacticalMass(&s.reader(), raynor));
 }
 
 test "an Effect that ignores the Disengage penalty lets a disengaged Unit charge" {
-    engine.notify.test_lookup = &auraAbilities;
-    defer engine.notify.test_lookup = null;
     var s = GameScenario.init(open_ground);
     defer s.deinit();
+    s.useAbilities(&auraAbilities);
     const marine = try put(&s, 0, .marine, at(1000, 1000));
     try s.apply(.{ .disengaged = .{ .unit = marine, .penalty = true } });
     try s.phase(1, .assault);
@@ -389,10 +385,9 @@ test "R-137 Summoned Units still save their side from a wipeout in the final Rou
 }
 
 test "Artefact Hunt's outmassed check counts Current Supply Value, not objective Supply" {
-    engine.notify.test_lookup = &auraAbilities;
-    defer engine.notify.test_lookup = null;
     var s = GameScenario.init(open_ground);
     defer s.deinit();
+    s.useAbilities(&auraAbilities);
     try s.apply(.{ .mission_set = .artefact_hunt });
     const carrier = try s.unit(0, .marine, 1, &.{});
     try s.place(carrier, &.{at(2000, 1500)});
@@ -407,10 +402,9 @@ test "Artefact Hunt's outmassed check counts Current Supply Value, not objective
 }
 
 test "two aura sources of one name add to a Unit's Supply once" {
-    engine.notify.test_lookup = &auraAbilities;
-    defer engine.notify.test_lookup = null;
     var s = GameScenario.init(open_ground);
     defer s.deinit();
+    s.useAbilities(&auraAbilities);
     const marine = try put(&s, 0, .marine, at(2000, 1500));
     try markerAt(&s, at(2150, 1500));
     for ([_]i32{ 1000, 2000 }) |y| {
@@ -435,10 +429,9 @@ fn placeToken(s: *GameScenario, ability: data.AbilityId, position: Point) !void 
 }
 
 test "a token answers its ability's aura for as long as it lies there" {
-    engine.notify.test_lookup = &auraAbilities;
-    defer engine.notify.test_lookup = null;
     var s = GameScenario.init(open_ground);
     defer s.deinit();
+    s.useAbilities(&auraAbilities);
     const near = try put(&s, 1, .stalker, at(1500, 1000));
     const far = try put(&s, 1, .stalker, at(3500, 1000));
     try placeToken(&s, .scanner_sweep, at(1000, 1000));

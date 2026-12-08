@@ -58,7 +58,7 @@ pub fn nonLethalDamageFrom(
     unit: ids.UnitId,
     amount: u16,
 ) Exec.Error!void {
-    return nonLethalDamageFromWith(&abilities.ability, ctx, source, unit, amount);
+    return nonLethalDamageFromWith(ctx.reader.lookup, ctx, source, unit, amount);
 }
 
 /// R-107: against an enemy's NON-LETHAL DAMAGE a Unit granted Evade rolls one die per point,

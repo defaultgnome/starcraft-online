@@ -86,7 +86,7 @@ pub fn aim(
     target: ids.UnitId,
     spotter: ?Event.ModelRef,
 ) Allocator.Error!Result {
-    return aimAs(&abilities.ability, reader, attacker, weapon, target, spotter, .{});
+    return aimAs(reader.lookup, reader, attacker, weapon, target, spotter, .{});
 }
 
 /// The Batch a command asks for, with the Reaction it names (R-129). The abilities' code comes
@@ -180,7 +180,7 @@ pub fn validTargets(
     unit: ids.UnitId,
     weapon: u8,
 ) Allocator.Error![]const TargetOption {
-    return validTargetsOf(&abilities.ability, reader, unit, weapon);
+    return validTargetsOf(reader.lookup, reader, unit, weapon);
 }
 
 /// `validTargets` with the abilities' code from `lookup`, so tests can supply their own, and the

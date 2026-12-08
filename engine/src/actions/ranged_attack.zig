@@ -23,7 +23,7 @@ pub const RangedAttackResolution = struct {
 };
 
 pub fn batch(exec: *Exec, attack: Command.Attack) Exec.Error!?Rejection {
-    return batchWith(&abilities.ability, exec, attack);
+    return batchWith(exec.state.lookup, exec, attack);
 }
 
 /// `batch` with the abilities' code from `lookup`, so tests can supply their own.

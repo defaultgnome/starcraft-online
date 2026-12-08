@@ -36,7 +36,7 @@ const Lookup = abilities.Lookup;
 /// The player is the one the top Decision names. Everything is checked before the first event
 /// (R-054), except a Move the ability makes: its refusal comes after, and `step` drops the lot.
 pub fn handleUse(exec: *Exec, used: Command.UseAbility) Exec.Error!?Rejection {
-    return useWith(&abilities.ability, exec, used);
+    return useWith(exec.state.lookup, exec, used);
 }
 
 /// `handleUse` with the abilities' code from `lookup`, so tests can supply their own.
@@ -282,7 +282,7 @@ fn asked(ctx: *const ctx_file.Ctx) bool {
 
 /// `step` sends it a Choice an ability asked for.
 pub fn handleChoose(exec: *Exec, player: ids.PlayerId, option: u8) Exec.Error!?Rejection {
-    return chooseWith(&abilities.ability, exec, player, option);
+    return chooseWith(exec.state.lookup, exec, player, option);
 }
 
 pub fn chooseWith(

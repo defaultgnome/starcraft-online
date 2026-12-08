@@ -40,7 +40,7 @@ pub const Roll = struct {
 };
 
 pub fn granted(reader: *const Reader, attack: Attack) bool {
-    return grantedWith(&abilities.ability, reader, attack);
+    return grantedWith(reader.lookup, reader, attack);
 }
 
 /// `granted` with the abilities' code from `lookup`, so tests can supply their own.
@@ -61,7 +61,7 @@ pub fn grantedWith(lookup: *const Lookup, reader: *const Reader, attack: Attack)
 
 /// Whether an Evade Roll is allowed against Damage dealt outside an attack.
 pub fn grantedOutsideAttack(reader: *const Reader, attack: Attack) bool {
-    return askAbilities(&abilities.ability, reader, attack).outside_attack;
+    return askAbilities(reader.lookup, reader, attack).outside_attack;
 }
 
 fn askAbilities(
@@ -84,7 +84,7 @@ fn askAbilities(
 /// Null: no Evade to roll. A fixed Target Number ignores every modifier and ANTI-EVADE; of
 /// two, the better one counts.
 pub fn targetNumber(reader: *const Reader, roll: Roll) ?u8 {
-    return targetNumberWith(&abilities.ability, reader, roll);
+    return targetNumberWith(reader.lookup, reader, roll);
 }
 
 /// `targetNumber` with the abilities' code from `lookup`, so tests can supply their own.

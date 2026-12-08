@@ -152,7 +152,7 @@ fn declare(exec: *Exec, unit: ids.UnitId, weapon: u8, pools: []const Split) Exec
     for (pools, targets) |pool, *target| target.* = pool.target;
     const reader = exec.reader();
     const slot = &carried.weapons[weapon];
-    const spent = try first_weapon.of(&abilities.ability, &reader, unit, slot, targets);
+    const spent = try first_weapon.of(reader.lookup, &reader, unit, slot, targets);
     const spec: sequence.AttackSpec = .{
         .attacker = unit,
         .weapon = name,
@@ -173,7 +173,7 @@ fn declare(exec: *Exec, unit: ids.UnitId, weapon: u8, pools: []const Split) Exec
         .spotter = null,
     } });
     try spent.apply(exec);
-    try offerDeclared(&abilities.ability, exec, spec);
+    try offerDeclared(exec.state.lookup, exec, spec);
 }
 
 /// R-135: `attack_declared` for each target the Batch is split between, the primary's first, so the

@@ -38,7 +38,7 @@ pub const Route = union(enum) {
 };
 
 pub fn deploy(exec: *Exec, unit: ids.UnitId, path: Command.UnitPath) Exec.Error!?Rejection {
-    return deployWith(&abilities.ability, exec, unit, path);
+    return deployWith(exec.state.lookup, exec, unit, path);
 }
 
 /// `deploy` with the abilities' code from `lookup`, so tests can supply their own.
@@ -122,7 +122,7 @@ pub fn deployProblem(exec: *Exec, unit: ids.UnitId, path: Command.UnitPath) ?Rej
 }
 
 pub fn move(exec: *Exec, unit: ids.UnitId, path: Command.UnitPath) Exec.Error!?Rejection {
-    return moveWith(&abilities.ability, exec, unit, path);
+    return moveWith(exec.state.lookup, exec, unit, path);
 }
 
 /// `move` with the abilities' code from `lookup`, so tests can supply their own.
@@ -136,7 +136,7 @@ pub fn moveWith(
 }
 
 pub fn run(exec: *Exec, unit: ids.UnitId, path: Command.UnitPath) Exec.Error!?Rejection {
-    return unengagedMove(&abilities.ability, exec, unit, path, .{ .action = .run });
+    return unengagedMove(exec.state.lookup, exec, unit, path, .{ .action = .run });
 }
 
 /// A Move of at most `distance_max` (1/100 inch) in place of the Unit's Speed.
@@ -146,7 +146,7 @@ pub fn moveWithin(
     path: Command.UnitPath,
     distance_max: u32,
 ) Exec.Error!?Rejection {
-    return unengagedMove(&abilities.ability, exec, unit, path, .{
+    return unengagedMove(exec.state.lookup, exec, unit, path, .{
         .action = .move,
         .distance = @min(distance_max, limits.distance_query_max),
     });
