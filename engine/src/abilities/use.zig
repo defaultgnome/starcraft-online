@@ -56,7 +56,8 @@ pub fn useWith(
     if (!written.implemented) return .ability_not_implemented;
     // Logged now, a path nothing reads could replay differently later.
     if (used.path != null and !written.takes_path) return .not_implemented;
-    if (targetsRefusal(view, player, used.targets)) |refused| return refused;
+    const hiding = ownHiddenFor(written);
+    if (targetsRefusalHiding(view, player, used.targets, hiding)) |refused| return refused;
     if (used.option >= written.option_count) return .target_illegal;
     const used_card = switch (used.owner) {
         .card => |index| index,
@@ -84,8 +85,13 @@ pub fn useWith(
     if (written.check.?(&reader, use)) |refused| return refused;
 
     const discounts = try exec.arena.dupe(command.Discount, used.discounts);
-    // Before the first event of the use, which names the Unit.
+    // Before the first event of the use, which names the Unit and its targets.
     try arrival.revealInReserves(exec, used.unit);
+    if (written.own_reserves_targets) {
+        for (used.targets) |target| {
+            if (target == .unit) try arrival.revealInReserves(exec, target.unit);
+        }
+    }
     try useCards(lookup, exec, use, discounts);
     return payAndResolve(lookup, exec, use, use.acting_unit, used.payment, discounts);
 }
@@ -327,9 +333,14 @@ pub fn targetsRefusal(
 pub const OwnHidden = enum {
     refused,
     /// An `ability_input` answer: the ability deploys it (`arrival.deployAtIndicator`), and the
-    /// answer is no event.
+    /// answer is no event. Or an ability that may name one (`own_reserves_targets`).
     allowed,
 };
+
+/// What `written` may name of the player's own hidden Units.
+pub fn ownHiddenFor(written: abilities.Ability) OwnHidden {
+    return if (written.own_reserves_targets) .allowed else .refused;
+}
 
 pub fn targetsRefusalHiding(
     view: *const GameView,

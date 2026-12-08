@@ -145,8 +145,27 @@ pub fn handlePass(exec: *Exec, player: ids.PlayerId) Exec.Error!?Rejection {
     if (forcedNext(view) != null) return .pass_not_allowed;
     // 8.8: an Engaged Unit must fight.
     if (view.phase == .combat and eligibleUnit(view, player) != null) return .pass_not_allowed;
+    if (extraTurn(view, player)) {
+        try declineExtra(exec, player);
+        return null;
+    }
     try pass(exec, player);
     return null;
+}
+
+/// Whether the player's turn is an extra one, owed after an Activation of its own (Executor's
+/// Will, R-164): the opponent has not passed, and the run has one left, this one. Only runs of
+/// two are owed, so one owed is never the first of a run.
+fn extraTurn(view: *const GameView, player: ids.PlayerId) bool {
+    return view.activations_owed[player] == 1 and !view.players[1 - player].passed;
+}
+
+/// R-168: a Pass on an extra turn gives up only it: the turn goes over as after an Activation,
+/// and the player has not Passed, so neither the Phase nor the First Player Marker hears of it.
+fn declineExtra(exec: *Exec, player: ids.PlayerId) Exec.Error!void {
+    try exec.emit(.{ .activations_owed_set = .{ .player = player, .count = 0 } });
+    try exec.popDecision();
+    try exec.pushDecision(.{ .activation = .{ .player = 1 - player } });
 }
 
 /// The Pass itself, also for a player who must (8.2.1). `phases.advance` hands over the turn
@@ -250,7 +269,13 @@ pub fn canBorrow(view: *const GameView, unit: ids.UnitId) bool {
         if (active != null and active.? != decision.unit_turn.unit) return false;
         active = decision.unit_turn.unit;
     }
-    if (active == null or active.? == unit) return false;
+    return canBorrowFrom(view, active orelse return false, unit);
+}
+
+/// `canBorrow` with `active` the Unit being Activated: at the `activation` Decision, a use for
+/// the Unit about to activate opens its Unit Turn before it borrows (`commandWith`).
+pub fn canBorrowFrom(view: *const GameView, active: ids.UnitId, unit: ids.UnitId) bool {
+    if (active == unit) return false;
     const found = view.findUnit(unit) orelse return false;
     if (!found.onBattlefield()) return false;
     return switch (view.phase) {

@@ -138,7 +138,10 @@ fn acceptsOne(
     target: command.Target,
 ) bool {
     const targets: [1]command.Target = .{target};
-    if (use_file.targetsRefusal(reader.view, use.player, &targets) != null) return false;
+    const hiding = use_file.ownHiddenFor(written);
+    if (use_file.targetsRefusalHiding(reader.view, use.player, &targets, hiding) != null) {
+        return false;
+    }
     var aimed = use;
     aimed.targets = &targets;
     return written.check.?(reader, aimed) == null;
