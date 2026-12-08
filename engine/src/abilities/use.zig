@@ -335,8 +335,13 @@ pub fn targetsRefusalHiding(
     if (targets.len > command_targets_max) return .target_illegal;
     for (targets) |target| {
         const named = switch (target) {
-            // No written ability aims at one of these.
-            .token, .edge => return .target_illegal,
+            // No written ability aims at a token.
+            .token => return .target_illegal,
+            // ComSat Station: which stretches may be named is the ability's to judge.
+            .edge => |edge| {
+                if (!edge.fits(&view.map)) return .target_illegal;
+                continue;
+            },
             .card => |index| {
                 if (index >= view.players[player].cards.len) return .target_illegal;
                 continue;
