@@ -4,7 +4,7 @@ import { Avatar } from "../../ui/Avatar";
 import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 
-const ROW = "fr row !gap-3 !px-3 py-3 md:!gap-4 md:!px-4 md:min-h-[84px]";
+const row = "fr row !gap-3 !px-3 py-3 md:!gap-4 md:!px-4 md:min-h-[84px]";
 
 export function TakenSeat(props: {
   seat: Seat;
@@ -17,7 +17,7 @@ export function TakenSeat(props: {
   onReady?: (ready: boolean) => void;
 }) {
   return (
-    <div class={[ROW, "flex-wrap", { "is-sel": props.mine }]}>
+    <div class={[row, "flex-wrap", { "is-sel": props.mine }]}>
       <Avatar name={props.seat.user.username} />
       <div class="flex min-w-0 flex-1 flex-col gap-[3px] leading-tight">
         <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1">
@@ -53,7 +53,7 @@ export function TakenSeat(props: {
 
 export function OpenSeat(props: { onInvite?: () => void }) {
   return (
-    <div class={[ROW, "seat-empty flex-wrap"]}>
+    <div class={[row, "seat-empty flex-wrap"]}>
       <span class="hex bg-e0 flex h-[50px] w-11 items-center justify-center">
         <span class="hex bg-bg0 text-td flex h-[46px] w-10 items-center justify-center">
           <Icon name="plus" size={18} />

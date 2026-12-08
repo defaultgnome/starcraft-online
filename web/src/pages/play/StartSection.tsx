@@ -6,7 +6,7 @@ import { paths } from "../../router";
 import { Button } from "../../ui/Button";
 import { startHint } from "./table-view";
 
-const CTA = "!h-14 w-full !text-[17px]";
+const call_to_action = "!h-14 w-full !text-[17px]";
 
 /** Opens the draft, then starts the game. */
 export function StartSection(props: {
@@ -30,7 +30,7 @@ export function StartSection(props: {
             <Button
               variant="cta"
               color="secondary"
-              class={CTA}
+              class={call_to_action}
               disabled={props.opening}
               onClick={props.onOpen}
             >
@@ -45,7 +45,7 @@ export function StartSection(props: {
             <Button
               variant="cta"
               color="secondary"
-              class={CTA}
+              class={call_to_action}
               disabled={!props.hosting || table().status !== "ready" || start.isPending}
               onClick={() => enterGame(table().id)}
             >

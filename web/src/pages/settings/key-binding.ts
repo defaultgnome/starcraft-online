@@ -3,11 +3,6 @@ import type { SettingsControls } from "../../gen/api";
 // Space passes and Escape cancels, always.
 const fixed_codes: readonly string[] = ["Space", "Escape"];
 
-/** What the key cap says for a `KeyboardEvent.code`. */
-export function keyLabel(code: string): string {
-  return code.replace(/^(Key|Digit|Arrow)(?=.)/, "").replace(/(?<=[a-z])(?=[A-Z0-9])/g, " ");
-}
-
 /** The controls with `action` on `code`, swapping with its holder; `null` if refused. */
 export function rebind(
   controls: SettingsControls,

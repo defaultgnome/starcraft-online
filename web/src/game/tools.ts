@@ -41,7 +41,3 @@ export function toolForKey(controls: SettingsControls, press: KeyPress): Tool | 
   if (press.code === "Tab" && !press.on_board) return null;
   return tool_list.find(({ tool }) => controls[tool] === press.code)?.tool ?? null;
 }
-
-export function keyLabel(code: string): string {
-  return code.replace(/^(Key|Digit)/, "");
-}
