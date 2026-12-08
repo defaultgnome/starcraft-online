@@ -196,7 +196,7 @@ test "FAQ Supply Drop activates a Marker before the first Roll-Off of the game" 
         .units = &.{},
     };
     var state = try @import("../game.zig").handBuiltGame(arena.allocator(), setup, .current, 42);
-    var exec: Exec = .{ .arena = arena.allocator(), .state = &state };
+    var exec = Exec.init(arena.allocator(), &state);
     try exec.emit(.{ .mission_set = .supply_drop });
     try exec.emit(.{ .deployment_set = .typhoon });
     // 2 names Marker 2, then the players roll off.

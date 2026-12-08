@@ -103,7 +103,7 @@ const Game = struct {
             .units = &.{},
             .decisions = &.{},
         } };
-        game.exec = .{ .arena = game.arena.allocator(), .state = &game.state };
+        game.exec = Exec.init(game.arena.allocator(), &game.state);
     }
 
     fn deinit(game: *Game) void {
@@ -297,7 +297,7 @@ test "Squadron: Zerglings set 3.5 inches from the Leading Model are In Coherency
 fn ctxOf(game: *Game) Ctx {
     return .{
         .exec = &game.exec,
-        .reader = .{ .view = game.exec.view(), .arena = game.arena.allocator() },
+        .reader = game.exec.reader(),
         .player = 0,
         .ability = .lunge,
         .resolving_floor = 0,

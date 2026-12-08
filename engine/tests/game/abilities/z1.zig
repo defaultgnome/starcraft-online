@@ -319,7 +319,7 @@ test "Zerg Creep: the army adds exactly one Creep Card" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     var list: engine.lists.List = .{ .faction_card = .zerg_swarm };
-    const settings: engine.lists.TableSettings = .{ .engagement_scale = .standard };
+    const settings: engine.lists.TableSettings = .{ .scale = .standard };
     try expect(try asksForCreep(arena.allocator(), list, settings));
     list.creep_card = .accelerating_creep;
     try expect(!try asksForCreep(arena.allocator(), list, settings));

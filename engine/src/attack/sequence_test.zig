@@ -41,7 +41,7 @@ const Game = struct {
                 .decisions = &.{},
             },
         };
-        game.exec = .{ .arena = game.arena.allocator(), .state = &game.state };
+        game.exec = Exec.init(game.arena.allocator(), &game.state);
     }
 
     fn deinit(game: *Game) void {
@@ -121,10 +121,7 @@ const Game = struct {
         var resolution = game.exec.popResolution();
         const waiting = &resolution.kind.attack;
         if (waiting.stage == .damage) {
-            const reader: Reader = .{
-                .view = &game.state.public,
-                .arena = game.arena.allocator(),
-            };
+            const reader = game.exec.reader();
             if (try sequence.casualtySpec(&reader, waiting)) |removal| {
                 try game.removals.append(game.arena.allocator(), removal);
             }

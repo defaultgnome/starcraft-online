@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
-import type { Table } from "../../gen/api";
+import type { Limits, Table } from "../../gen/api";
 import {
   default_settings,
   inviteQuery,
+  limitsFor,
   matchTables,
-  mineralsChange,
   parseInvite,
   parseWhole,
   resourcesLabel,
+  sizeChoice,
   startHint,
   tableOf,
   timerChoice,
@@ -48,12 +49,28 @@ describe("table view", () => {
 
   it("names timers and resources", () => {
     expect([null, 90, 45, 30].map(timerChoice)).toEqual(["none", "long", "short", "custom"]);
-    expect([1000, 2000, 1500].map(resourcesLabel)).toEqual(["1K", "2K", "1.5K"]);
+    const limits: Limits[] = [
+      { scale: "skirmish" },
+      { scale: "standard" },
+      { custom: { minerals_max: 1500, gas_max: 7 } },
+    ];
+    expect(limits.map(resourcesLabel)).toEqual(["1K", "2K", "1.5K"]);
   });
 
-  it("derives the scale from the minerals limit", () => {
-    expect(mineralsChange(1000).scale).toBe("skirmish");
-    expect(mineralsChange(1500).scale).toBe("standard");
+  it("starts a table at Skirmish, which is not Custom", () => {
+    expect(default_settings.limits).toEqual({ scale: "skirmish" });
+  });
+
+  it("picks a size, and Custom starts from the current limits", () => {
+    expect(sizeChoice({ scale: "skirmish" })).toBe("1k");
+    expect(sizeChoice({ scale: "standard" })).toBe("2k");
+    expect(sizeChoice({ custom: { minerals_max: 1000, gas_max: 100 } })).toBe("custom");
+    expect(limitsFor("2k", { scale: "skirmish" })).toEqual({ scale: "standard" });
+    expect(limitsFor("custom", { scale: "standard" })).toEqual({
+      custom: { minerals_max: 2000, gas_max: 200 },
+    });
+    const own = { custom: { minerals_max: 500, gas_max: 7 } };
+    expect(limitsFor("custom", own)).toEqual(own);
   });
 
   it("accepts only whole numbers in range", () => {

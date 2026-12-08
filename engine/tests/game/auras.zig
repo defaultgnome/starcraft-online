@@ -24,7 +24,7 @@ fn nothing(_: *engine.Ctx, _: abilities.Use) engine.Exec.Error!void {}
 fn ctxOf(s: *GameScenario, exec: *engine.Exec, ability: data.AbilityId) engine.Ctx {
     return .{
         .exec = exec,
-        .reader = .{ .view = &s.state.public, .arena = s.arena.allocator() },
+        .reader = s.reader(),
         .player = 0,
         .ability = ability,
         .resolving_floor = 0,
@@ -234,7 +234,7 @@ test "R-109 detection checks as an ability ends, and BURROWED stays" {
     try setStatus(&s, roach, .hidden);
     s.state.public.players[0].cards = &.{.{ .card = .{ .faction = .terran_armed_forces } }};
     try s.decide(.{ .unit_turn = .{ .player = 0, .unit = marine, .stage = .before_action } });
-    var exec: engine.Exec = .{ .arena = s.arena.allocator(), .state = &s.state };
+    var exec = engine.Exec.init(s.arena.allocator(), &s.state);
     try expectEqual(null, try engine.use.useWith(auraAbilities, &exec, .{
         .unit = marine,
         .owner = .{ .unit = marine },
@@ -268,7 +268,7 @@ test "R-109 HIDDEN gained again after detection is held besides an older grant" 
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const stalker = try put(&s, 0, .stalker, at(1000, 1000));
-    var exec: engine.Exec = .{ .arena = s.arena.allocator(), .state = &s.state };
+    var exec = engine.Exec.init(s.arena.allocator(), &s.state);
     var ctx = ctxOf(&s, &exec, .path_of_shadows);
     try ctx.addEffect(stalker, .{
         .source = .path_of_shadows,
@@ -424,7 +424,7 @@ test "two aura sources of one name add to a Unit's Supply once" {
 
 /// A token of player 0 at `position`, as an ability of theirs would place it.
 fn placeToken(s: *GameScenario, ability: data.AbilityId, position: Point) !void {
-    var exec: engine.Exec = .{ .arena = s.arena.allocator(), .state = &s.state };
+    var exec = engine.Exec.init(s.arena.allocator(), &s.state);
     var ctx = ctxOf(s, &exec, ability);
     try ctx.addToken(.{
         .id = 1,
@@ -477,7 +477,7 @@ test "R-109 detection checks as an ability starts, before it resolves" {
     try setStatus(&s, watched_unit, .hidden);
     s.state.public.players[0].cards = &.{.{ .card = .{ .faction = .terran_armed_forces } }};
     try s.decide(.{ .unit_turn = .{ .player = 0, .unit = marine, .stage = .before_action } });
-    var exec: engine.Exec = .{ .arena = s.arena.allocator(), .state = &s.state };
+    var exec = engine.Exec.init(s.arena.allocator(), &s.state);
     try expectEqual(null, try engine.use.useWith(lookingAbilities, &exec, .{
         .unit = marine,
         .owner = .{ .unit = marine },

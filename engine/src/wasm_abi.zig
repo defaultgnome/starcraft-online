@@ -471,8 +471,10 @@ test "validateListJson reports on a list, and fails on an unknown card" {
     const gpa = std.testing.allocator;
     const input =
         \\{"list":{"faction_card":"terran_armed_forces",
-        \\"units":[{"profile":"marine","models":6}]},
-        \\"rules_version":"v2026_12","table_settings":{"engagement_scale":"standard"}}
+        \\"units":[{"profile":"marine","models":6}],
+        \\"mission_cards":["supply_drop","frontlines"],
+        \\"deployment_cards":["typhoon","gauntlet"]},
+        \\"rules_version":"v2026_12","table_settings":{"scale":"standard"}}
     ;
     const legal = try validateListJson(gpa, input);
     defer gpa.free(legal);

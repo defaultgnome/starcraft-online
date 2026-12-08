@@ -43,7 +43,7 @@ pub fn available(
     const trigger = triggerOf(attacker, name, target);
     const player = unit.owner;
     const view = reader.view;
-    const options = try listing.reactionsWith(lookup, reader.arena, view, player, trigger);
+    const options = try listing.reactionsWith(lookup, reader, player, trigger);
     var found: std.ArrayList(Grant) = .empty;
     for (options) |option| {
         if (option.owner != .unit or option.owner.unit != attacker) continue;

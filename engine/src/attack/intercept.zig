@@ -19,7 +19,7 @@ pub fn declared(
     exec: *Exec,
     attack: Trigger.Attack,
 ) Exec.Error!ids.UnitId {
-    const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
+    const reader = exec.reader();
     for (exec.view().units) |unit| {
         if (!unit.onBattlefield()) continue;
         for (unit.effects) |held| {

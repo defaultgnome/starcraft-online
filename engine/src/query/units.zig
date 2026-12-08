@@ -6,6 +6,7 @@ const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const GameView = @import("../game_view.zig").GameView;
 const scene = @import("scene.zig");
+const Scratch = @import("Scratch.zig");
 
 /// For each Model of `observer`, by index, the indices of the Models of `target` it has line of
 /// sight to. Range and weapons are not considered.
@@ -15,7 +16,8 @@ pub fn visibleModels(
     observer: ids.UnitId,
     target: ids.UnitId,
 ) scene.Error![]const []const ids.ModelIndex {
-    const board = try scene.load(arena, view);
+    var scratch: Scratch = .{ .arena = arena };
+    const board = try scratch.boardOf(view);
     const from = try scene.deployedUnit(view, observer);
     const to = try scene.deployedUnit(view, target);
     const seen = try arena.alloc([]const ids.ModelIndex, from.models.len);
@@ -48,7 +50,8 @@ pub fn measure(
     a: ids.UnitId,
     b: ids.UnitId,
 ) scene.Error!Measure {
-    const board = try scene.load(arena, view);
+    var scratch: Scratch = .{ .arena = arena };
+    const board = try scratch.boardOf(view);
     const first = try scene.deployedUnit(view, a);
     const second = try scene.deployedUnit(view, b);
     var closest: Measure = .{

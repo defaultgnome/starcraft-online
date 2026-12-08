@@ -280,7 +280,7 @@ test "R-113 a table edge Deploy is refused where it overlaps any player's Entry 
 
 /// A Ctx as player 1's ComSat Station has one.
 fn comsat(s: *GameScenario, exec: *engine.Exec) engine.Ctx {
-    exec.* = .{ .arena = s.arena.allocator(), .state = &s.state };
+    exec.* = engine.Exec.init(s.arena.allocator(), &s.state);
     return .{
         .exec = exec,
         .reader = s.reader(),
@@ -496,7 +496,7 @@ test "Infested Drop: a Deploy from Zagara's Base, a combined Supply of 1 each Ro
 
 /// A Ctx as player 0's indicator ability has one at the End of the Round.
 fn indicatorUser(s: *GameScenario, exec: *engine.Exec) engine.Ctx {
-    exec.* = .{ .arena = s.arena.allocator(), .state = &s.state };
+    exec.* = engine.Exec.init(s.arena.allocator(), &s.state);
     return .{
         .exec = exec,
         .reader = s.reader(),
@@ -800,7 +800,7 @@ test "Closed Lists: an indicator Deploy names the player's own Unit hidden in Re
     indicator_token = try indicator(&s, at(1500, 1500));
     const hidden = try hiddenUnit(&s, .marine, 4);
     try s.decide(.{ .activation = .{ .player = 0 } });
-    var exec: engine.Exec = .{ .arena = s.arena.allocator(), .state = &s.state };
+    var exec = engine.Exec.init(s.arena.allocator(), &s.state);
     try expectEqual(null, try engine.use.useWith(lookup, &exec, .{
         .unit = acting,
         .owner = .{ .card = 0 },
@@ -808,7 +808,7 @@ test "Closed Lists: an indicator Deploy names the player's own Unit hidden in Re
         .targets = &.{},
         .payment = &.{},
     }));
-    var answering: engine.Exec = .{ .arena = s.arena.allocator(), .state = &s.state };
+    var answering = engine.Exec.init(s.arena.allocator(), &s.state);
     const answer: engine.Command.AbilityInput = .{
         .targets = &.{.{ .unit = hidden }},
         .path = .{ .to = at(1500 + 50 + radius, 1500) },

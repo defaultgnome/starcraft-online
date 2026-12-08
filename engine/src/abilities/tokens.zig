@@ -129,7 +129,7 @@ pub fn remove(exec: *Exec, token: Token) Exec.Error!void {
 /// limit of tokens in a game has room.
 fn leaveTumor(exec: *Exec, bomb: Token) Exec.Error!void {
     std.debug.assert(exec.view().tokens.len < token_file.tokens_max);
-    const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
+    const reader = exec.reader();
     // R-144
     const circle = tumorSpot(&reader, bomb.circle) orelse {
         log.warn("no Creep Tumor fits beside Bile Bomb token {d}", .{bomb.id});

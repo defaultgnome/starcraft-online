@@ -94,7 +94,7 @@ pub fn stage(
     leader: ids.ModelIndex,
     entry: ?Entry,
 ) Exec.Error!Staged {
-    const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
+    const reader = exec.reader();
     var rules = rulesOf(&reader, id);
     // Only a Move or Run keeps BURROWED, and their callers stage with `stageRuled`.
     rules.movement.keeps_burrowed = false;
@@ -131,7 +131,7 @@ pub fn stageSet(
         if (token.id != without) try tokens.append(exec.arena, token);
     }
     view.tokens = tokens.items;
-    const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
+    const reader = exec.reader();
     const rules = setRules(&reader, id);
     var staged = try stageOn(exec, view, view.findUnit(id).?.*, leader, null, rules);
     staged.set_directly = true;
@@ -149,7 +149,7 @@ pub fn stageArrival(
     view.* = exec.view().*;
     const entry: Entry = .{ .from = at, .edge = null };
     const unit = view.findUnit(id).?.*;
-    const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
+    const reader = exec.reader();
     var staged = try stageOn(exec, view, unit, leader, entry, setRules(&reader, id));
     staged.set_directly = true;
     return staged;
@@ -174,7 +174,7 @@ pub fn stageNew(
     try units.append(exec.arena, unit);
     view.units = units.items;
     const entry: Entry = .{ .from = at, .edge = null };
-    const reader: Reader = .{ .view = view, .arena = exec.arena };
+    const reader = exec.readerOf(view);
     var staged = try stageOn(exec, view, unit, leader, entry, setRules(&reader, unit.id));
     staged.set_directly = true;
     return staged;
@@ -211,7 +211,7 @@ fn stageOn(
     assert(leader < unit.models.len);
     view.units = try replaced(exec, view.units, unit);
     const whole = try boardOf(exec, view, if (entry != null) &unit else null);
-    const crushing = try scene.crushingBoard(exec.arena, whole, rules);
+    const crushing = try scene.crushingBoard(exec.scratch.arena, whole, rules);
     const board = crushing.board;
     const removable = crushing.removable;
     const body = scene.bodyOf(view.rules_version, &unit, leader);
@@ -297,18 +297,21 @@ fn replaced(exec: *Exec, units: []const Unit, unit: Unit) Exec.Error![]const Uni
 
 /// The view's board, with the Models of a Deploying Unit, which is not on it yet.
 fn boardOf(exec: *Exec, view: *const GameView, arriving: ?*const Unit) Exec.Error!*const Board {
-    const board = scene.load(exec.arena, view) catch |err| switch (err) {
+    const board = exec.scratch.boardOf(view) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         // The server's own view always loads.
         else => unreachable,
     };
     const unit = arriving orelse return board;
-    const bodies = try exec.arena.alloc(geometry.Body, board.bodies.len + unit.models.len);
+    const bodies = try exec.scratch.arena.alloc(
+        geometry.Body,
+        board.bodies.len + unit.models.len,
+    );
     @memcpy(bodies[0..board.bodies.len], board.bodies);
     for (bodies[board.bodies.len..], 0..) |*body, index| {
         body.* = scene.bodyOf(view.rules_version, unit, @intCast(index));
     }
-    const whole = try exec.arena.create(Board);
+    const whole = try exec.scratch.arena.create(Board);
     const models: Board = .init(board.battlefield, board.present, bodies);
     whole.* = models.withTokens(board.tokens);
     return whole;

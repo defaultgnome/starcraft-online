@@ -258,7 +258,7 @@ fn addEffect(
     if (std.mem.findScalar(TriggerKind, written.triggers, kind) == null) return;
     // One with nothing to do must not make the player order it (R-061).
     if (written.eligible) |eligible| {
-        const reader: Reader = .{ .view = exec.view(), .arena = exec.arena };
+        const reader = exec.reader();
         if (!eligible(&reader, .{
             .player = effect.player,
             .owner = effect.owner,
@@ -304,7 +304,7 @@ test "R-061 a player orders their own Start of Round effects, the First Player's
         .units = &.{},
     };
     var state = try @import("../game.zig").handBuiltGame(arena.allocator(), setup, .current, 42);
-    var exec: Exec = .{ .arena = arena.allocator(), .state = &state };
+    var exec = Exec.init(arena.allocator(), &state);
     try exec.popDecision();
     const one: RoundEffect = .{ .player = 1, .owner = .{ .card = 0 }, .ability = .stimpack };
     var two = one;
@@ -336,7 +336,7 @@ test "a new Round makes Units Stationary and asks the First Player who starts" {
         },
     };
     var state = try @import("../game.zig").handBuiltGame(arena.allocator(), setup, .current, 42);
-    var exec: Exec = .{ .arena = arena.allocator(), .state = &state };
+    var exec = Exec.init(arena.allocator(), &state);
     try exec.popDecision();
     try startPhase(&exec, .scoring);
     try startRound(&exec);
@@ -374,7 +374,7 @@ test "an End of the Round effect may ask for input" {
         .units = &.{},
     };
     var state = try @import("../game.zig").handBuiltGame(arena.allocator(), setup, .current, 42);
-    var exec: Exec = .{ .arena = arena.allocator(), .state = &state };
+    var exec = Exec.init(arena.allocator(), &state);
     state.public.players[1].cards = &.{.{ .card = .{ .tactical = .engineering_bay } }};
     const effect: RoundEffect = .{ .player = 1, .owner = .{ .card = 0 }, .ability = .stimpack };
     try resolveEffectWith(&askingLookup, &exec, effect, .{ .round_ending = .{ .round = 1 } });
