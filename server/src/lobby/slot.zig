@@ -5,8 +5,7 @@ const api = @import("api");
 const invite = @import("invite.zig");
 const Allocator = std.mem.Allocator;
 
-/// Soft limit, bytes.
-pub const name_bytes_max = 40;
+pub const name_bytes_max = api.table_name_bytes_max;
 /// Soft limit, bytes: wider than the limits on usernames and list names, which their owners
 /// enforce.
 const label_len_max = 64;

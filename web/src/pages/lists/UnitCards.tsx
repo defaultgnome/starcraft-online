@@ -5,7 +5,8 @@ import { DataErrorLink } from "../../ui/DataErrorLink";
 import { Panel } from "../../ui/Panel";
 import { EmptyState } from "../../ui/states";
 import { Abilities } from "./Abilities";
-import { option, units_max } from "./list-math";
+import { saved_list_units_max } from "../../gen/limits";
+import { option } from "./list-math";
 
 /** The Unit Cards of the faction. `full` is how many Units the list already holds. */
 export function UnitCards(props: {
@@ -41,7 +42,7 @@ export function UnitCards(props: {
               <span class="num text-sm">{option(profile, 0).cost_minerals}</span>
               <Button
                 size="small"
-                disabled={props.full >= units_max}
+                disabled={props.full >= saved_list_units_max}
                 onClick={() => props.onAdd(profile)}
               >
                 Add

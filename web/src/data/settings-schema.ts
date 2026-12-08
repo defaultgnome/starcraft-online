@@ -1,12 +1,12 @@
 import { parseFaction } from "../ui/values";
 import type { Settings } from "../gen/api";
-
-// The server's limits on `api.Settings`.
-const percent_max = 100;
-const game_speed_percent_min = 25;
-const game_speed_percent_max = 400;
-const hover_delay_ms_max = 2000;
-const key_code_length_max = 24;
+import {
+  settings_game_speed_percent_max,
+  settings_game_speed_percent_min,
+  settings_hover_delay_ms_max,
+  settings_key_code_bytes_max,
+  settings_volume_percent_max,
+} from "../gen/limits";
 
 /** Mirrors the defaults in server/src/api.zig. */
 export const settings_default: Settings = {
@@ -79,7 +79,7 @@ export function readSettings(
 function readAudio(value: unknown): Settings["audio"] {
   const audio = section(settings_default.audio, value);
   for (const key of Object.keys(audio) as (keyof Settings["audio"])[]) {
-    audio[key] = within(audio[key], 0, percent_max, settings_default.audio[key]);
+    audio[key] = within(audio[key], 0, settings_volume_percent_max, settings_default.audio[key]);
   }
   return audio;
 }
@@ -90,13 +90,18 @@ function readVideo(value: unknown): Settings["video"] {
   return {
     game_speed_percent: within(
       video.game_speed_percent,
-      game_speed_percent_min,
-      game_speed_percent_max,
+      settings_game_speed_percent_min,
+      settings_game_speed_percent_max,
       defaults.game_speed_percent,
     ),
     effects: oneOf(["full", "subtle", "off"], video.effects, defaults.effects),
     hover_data: oneOf(["full", "minimal"], video.hover_data, defaults.hover_data),
-    hover_delay_ms: within(video.hover_delay_ms, 0, hover_delay_ms_max, defaults.hover_delay_ms),
+    hover_delay_ms: within(
+      video.hover_delay_ms,
+      0,
+      settings_hover_delay_ms_max,
+      defaults.hover_delay_ms,
+    ),
   };
 }
 
@@ -104,7 +109,7 @@ function readControls(value: unknown): Settings["controls"] {
   const controls = section(settings_default.controls, value);
   for (const key of Object.keys(controls) as (keyof Settings["controls"])[]) {
     const code = controls[key];
-    const fits = code.length <= key_code_length_max && /^[\x20-\x7e]*$/.test(code);
+    const fits = code.length <= settings_key_code_bytes_max && /^[\x20-\x7e]*$/.test(code);
     if (!fits) controls[key] = settings_default.controls[key];
   }
   return controls;
