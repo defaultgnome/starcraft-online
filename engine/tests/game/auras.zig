@@ -5,6 +5,7 @@ const std = @import("std");
 const engine = @import("engine");
 const data = @import("data");
 const GameScenario = engine.GameScenario;
+const at = GameScenario.at;
 const Point = engine.geometry.Point;
 const Question = engine.questions.Question;
 const abilities = engine.abilities;
@@ -20,16 +21,6 @@ fn allow(_: *const Reader, _: abilities.Use) ?engine.Rejection {
 }
 
 fn nothing(_: *engine.Ctx, _: abilities.Use) engine.Ctx.Error!void {}
-
-fn ctxOf(s: *GameScenario, exec: *engine.Exec, ability: data.AbilityId) engine.Ctx {
-    return .{
-        .exec = exec,
-        .reader = s.reader(),
-        .player = 0,
-        .ability = ability,
-        .resolving_floor = 0,
-    };
-}
 
 fn scanning(reader: *const Reader, holder: Holder, question: *Question) void {
     if (holder != .token or question.* != .detection) return;
@@ -126,25 +117,6 @@ fn auraAbilities(id: data.AbilityId) abilities.Ability {
     };
 }
 
-fn at(x: i32, y: i32) Point {
-    return .{ .x = x, .y = y };
-}
-
-fn put(
-    s: *GameScenario,
-    owner: engine.PlayerId,
-    profile: data.UnitProfileId,
-    position: Point,
-) !engine.UnitId {
-    const id = try s.unit(owner, profile, 1, &.{});
-    try s.place(id, &.{position});
-    return id;
-}
-
-fn unitOf(s: *GameScenario, id: engine.UnitId) *const engine.Unit {
-    return s.state.public.findUnit(id).?;
-}
-
 fn setStatus(s: *GameScenario, unit: engine.UnitId, status: engine.StatusKind) !void {
     try s.apply(.{ .status_changed = .{ .unit = unit, .status = status, .on = true } });
 }
@@ -165,8 +137,8 @@ fn beside(
     gap: i32,
 ) !engine.UnitId {
     const id = try s.unit(owner, profile, 1, &.{});
-    const other = unitOf(s, from).models[0];
-    const radii = other.base.circle.radius + unitOf(s, id).models[0].base.circle.radius;
+    const other = s.unitOf(from).models[0];
+    const radii = other.base.circle.radius + s.unitOf(id).models[0].base.circle.radius;
     try s.place(id, &.{at(other.position.x + radii + gap, other.position.y)});
     return id;
 }
@@ -181,24 +153,24 @@ fn diceLost(s: *GameScenario, defender: engine.UnitId) i8 {
 test "an aura Effect reaches a friend 4 inches away, not 4.01, and one name counts once" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const sentry = try put(&s, 0, .sentry, at(1000, 1000));
+    const sentry = try s.put(0, .sentry, .{ .at = &.{at(1000, 1000)} });
     try give(&s, sentry, .guardian_shield);
     const near = try beside(&s, 0, .zealot, sentry, 400);
     try expectEqual(-1, diceLost(&s, near));
     try expectEqual(-1, diceLost(&s, sentry));
     const far = try beside(&s, 0, .zealot, sentry, 401);
     try expectEqual(0, diceLost(&s, far));
-    const second = try put(&s, 0, .sentry, at(1000, 1200));
+    const second = try s.put(0, .sentry, .{ .at = &.{at(1000, 1200)} });
     try give(&s, second, .guardian_shield);
     try expectEqual(-1, diceLost(&s, near));
 }
 
 /// A HIDDEN enemy Stalker `gap` from a Raven whose player is to activate.
 fn watched(s: *GameScenario, gap: i32) !struct { raven: engine.UnitId, stalker: engine.UnitId } {
-    const raven = try put(s, 0, .raven, at(1000, 1000));
+    const raven = try s.put(0, .raven, .{ .at = &.{at(1000, 1000)} });
     const stalker = try beside(s, 1, .stalker, raven, gap);
     try setStatus(s, stalker, .hidden);
-    s.state.public.players[1].cards = &.{.{ .card = .{ .faction = .nerazim } }};
+    try s.deal(1, &.{.{ .card = .{ .faction = .nerazim } }});
     try s.decide(.{ .activation = .{ .player = 0 } });
     return .{ .raven = raven, .stalker = stalker };
 }
@@ -210,8 +182,8 @@ test "R-109 detection takes HIDDEN at 6 inches as an Action starts, and a Reacti
     const found = try watched(&s, 600);
     const held = try s.command(0, .{ .hold = .{ .unit = found.raven } });
     try expect(held == .accepted);
-    try expect(!unitOf(&s, found.stalker).statuses.hidden);
-    const window = s.state.public.decisionTop().?.reaction_window;
+    try expect(!s.unitOf(found.stalker).statuses.hidden);
+    const window = s.view().decisionTop().?.reaction_window;
     try expectEqual(1, window.player);
     try expectEqual(.hidden_lost, @as(engine.TriggerKind, window.trigger));
 }
@@ -222,55 +194,53 @@ test "R-109 detection does not reach 6.01 inches" {
     s.useAbilities(&auraAbilities);
     const found = try watched(&s, 601);
     try expect((try s.command(0, .{ .hold = .{ .unit = found.raven } })) == .accepted);
-    try expect(unitOf(&s, found.stalker).statuses.hidden);
+    try expect(s.unitOf(found.stalker).statuses.hidden);
 }
 
 test "R-109 detection checks as an ability ends, and BURROWED stays" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const raven = try put(&s, 0, .raven, at(1000, 1000));
-    const marine = try put(&s, 0, .marine, at(1000, 2000));
+    const raven = try s.put(0, .raven, .{ .at = &.{at(1000, 1000)} });
+    const marine = try s.put(0, .marine, .{ .at = &.{at(1000, 2000)} });
     const roach = try beside(&s, 1, .roach, raven, 300);
     try setStatus(&s, roach, .burrowed);
     try setStatus(&s, roach, .hidden);
-    s.state.public.players[0].cards = &.{.{ .card = .{ .faction = .terran_armed_forces } }};
+    try s.deal(0, &.{.{ .card = .{ .faction = .terran_armed_forces } }});
     try s.decide(.{ .unit_turn = .{ .player = 0, .unit = marine, .stage = .before_action } });
-    var exec = engine.Exec.init(s.arena.allocator(), &s.state);
-    exec.state.lookup = &auraAbilities;
-    try expectEqual(null, try engine.use.handleUse(&exec, .{
+    s.useAbilities(&auraAbilities);
+    try expectEqual(null, try s.useNow(.{
         .unit = marine,
         .owner = .{ .unit = marine },
         .ability = .stimpack,
         .targets = &.{},
         .payment = &.{0},
     }));
-    try expect(!unitOf(&s, roach).statuses.hidden);
-    try expect(unitOf(&s, roach).statuses.burrowed);
+    try expect(!s.unitOf(roach).statuses.hidden);
+    try expect(s.unitOf(roach).statuses.burrowed);
 }
 
 test "R-109 a BURROWED Unit given HIDDEN at Round start loses it again within 6 inches" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     s.useAbilities(&auraAbilities);
-    const raven = try put(&s, 0, .raven, at(1000, 1000));
+    const raven = try s.put(0, .raven, .{ .at = &.{at(1000, 1000)} });
     const near = try beside(&s, 1, .roach, raven, 300);
-    const far = try put(&s, 1, .roach, at(3000, 2500));
+    const far = try s.put(1, .roach, .{ .at = &.{at(3000, 2500)} });
     try setStatus(&s, near, .burrowed);
     try setStatus(&s, far, .burrowed);
     try s.phase(1, .combat);
     try s.decide(.{ .activation = .{ .player = 0 } });
     try expect((try s.command(0, .pass)) == .accepted);
-    try expectEqual(2, s.state.public.round);
-    try expect(!unitOf(&s, near).statuses.hidden);
-    try expect(unitOf(&s, far).statuses.hidden);
+    try expectEqual(2, s.view().round);
+    try expect(!s.unitOf(near).statuses.hidden);
+    try expect(s.unitOf(far).statuses.hidden);
 }
 
 test "R-109 HIDDEN gained again after detection is held besides an older grant" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const stalker = try put(&s, 0, .stalker, at(1000, 1000));
-    var exec = engine.Exec.init(s.arena.allocator(), &s.state);
-    var ctx = ctxOf(&s, &exec, .path_of_shadows);
+    const stalker = try s.put(0, .stalker, .{ .at = &.{at(1000, 1000)} });
+    var ctx = s.ctx(0, .path_of_shadows);
     try ctx.addEffect(stalker, .{
         .source = .path_of_shadows,
         .kind = .{ .status_grant = .hidden },
@@ -278,7 +248,7 @@ test "R-109 HIDDEN gained again after detection is held besides an older grant" 
     try s.apply(.{ .status_changed = .{ .unit = stalker, .status = .hidden, .on = false } });
     try ctx.addStatus(stalker, .hidden);
     try ctx.removeEffect(stalker, .path_of_shadows);
-    try expect(unitOf(&s, stalker).statuses.hidden);
+    try expect(s.unitOf(stalker).statuses.hidden);
 }
 
 /// A Marker at `at`, contested by whoever stands by it.
@@ -297,13 +267,13 @@ test "R-112 the floor of 1 comes after every +1, and reaches 8 inches" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     s.useAbilities(&auraAbilities);
-    const marine = try put(&s, 0, .marine, at(2000, 1500));
+    const marine = try s.put(0, .marine, .{ .at = &.{at(2000, 1500)} });
     try markerAt(&s, at(2150, 1500));
     // One Marine has Supply 0.
     try expectEqual(0, (try contested(&s))[0]);
     const raynor = try beside(&s, 0, .jim_raynor, marine, 801);
     try expectEqual(0, (try contested(&s))[0]);
-    var near = unitOf(&s, raynor).*;
+    var near = s.unitOf(raynor).*;
     const models = try s.arena.allocator().dupe(engine.Model, near.models);
     models[0].position.x -= 1;
     near.models = models;
@@ -314,7 +284,7 @@ test "R-112 the floor of 1 comes after every +1, and reaches 8 inches" {
 test "Commander adds 1 for Markers and for the Disengage check" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const raynor = try put(&s, 0, .jim_raynor, at(2000, 1500));
+    const raynor = try s.put(0, .jim_raynor, .{ .at = &.{at(2000, 1500)} });
     try markerAt(&s, at(2150, 1500));
     const printed = engine.supply.currentSupply(&s.reader(), raynor);
     // An enemy of the same Supply in Engagement Range.
@@ -329,14 +299,14 @@ test "an Effect that ignores the Disengage penalty lets a disengaged Unit charge
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     s.useAbilities(&auraAbilities);
-    const marine = try put(&s, 0, .marine, at(1000, 1000));
+    const marine = try s.put(0, .marine, .{ .at = &.{at(1000, 1000)} });
     try s.apply(.{ .disengaged = .{ .unit = marine, .penalty = true } });
     try s.phase(1, .assault);
     try s.decide(.{ .activation = .{ .player = 0 } });
-    const penalised = engine.legalActions(&s.state.public, marine);
+    const penalised = engine.legalActions(s.view(), marine);
     try expect(std.mem.findScalar(engine.ActionKind, penalised, .charge) == null);
     try give(&s, marine, .tactical_retreat);
-    const freed = engine.legalActions(&s.state.public, marine);
+    const freed = engine.legalActions(s.view(), marine);
     try expect(std.mem.findScalar(engine.ActionKind, freed, .charge) != null);
 }
 
@@ -344,7 +314,7 @@ test "an Effect that ignores the Disengage penalty lets a disengaged Unit charge
 fn finalScore(s: *GameScenario) !void {
     try s.apply(.{ .mission_set = .frontlines });
     // No Marker, so only Supply and the wipeout score.
-    for (0..s.state.public.markers.len) |index| {
+    for (0..s.view().markers.len) |index| {
         try s.apply(.{ .marker_changed = .{
             .marker = @intCast(index),
             .value = .{ .on_battlefield = false },
@@ -358,31 +328,31 @@ fn finalScore(s: *GameScenario) !void {
 test "Summoned Units in Reserves give no Victory Points at the Final Score" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    _ = try put(&s, 0, .marine, at(200, 200));
-    _ = try put(&s, 1, .marine, at(4200, 200));
+    _ = try s.put(0, .marine, .{ .at = &.{at(200, 200)} });
+    _ = try s.put(1, .marine, .{ .at = &.{at(4200, 200)} });
     const reserve = try s.unit(1, .roach, 3, &.{});
-    const units = try s.arena.allocator().dupe(engine.Unit, s.state.public.units);
-    units[reserve - 1].model_count_starting = 3;
-    units[reserve - 1].summoned_by = 2;
-    s.state.public.units = units;
+    var summoned = s.unitOf(reserve).*;
+    summoned.model_count_starting = 3;
+    summoned.summoned_by = 2;
+    try s.replaceUnit(summoned);
     try finalScore(&s);
-    try expectEqual(0, s.state.public.players[0].victory_points);
+    try expectEqual(0, s.view().players[0].victory_points);
 }
 
 test "R-137 Summoned Units still save their side from a wipeout in the final Round" {
     for ([_]bool{ true, false }) |on_battlefield| {
         var s = GameScenario.init(open_ground);
         defer s.deinit();
-        _ = try put(&s, 0, .marine, at(200, 200));
+        _ = try s.put(0, .marine, .{ .at = &.{at(200, 200)} });
         const summoned = if (on_battlefield)
-            try put(&s, 1, .roach, at(4200, 200))
+            try s.put(1, .roach, .{ .at = &.{at(4200, 200)} })
         else
             try s.unit(1, .roach, 1, &.{});
-        const units = try s.arena.allocator().dupe(engine.Unit, s.state.public.units);
-        units[summoned - 1].summoned_by = 1;
-        s.state.public.units = units;
+        var marked = s.unitOf(summoned).*;
+        marked.summoned_by = 1;
+        try s.replaceUnit(marked);
         try finalScore(&s);
-        try expect(s.state.public.players[0].victory_points < 10);
+        try expect(s.view().players[0].victory_points < 10);
     }
 }
 
@@ -400,17 +370,17 @@ test "Artefact Hunt's outmassed check counts Current Supply Value, not objective
     try s.phase(2, .assault);
     try s.decide(.{ .activation = .{ .player = 0 } });
     try expect((try s.command(0, .pass)) == .accepted);
-    try expectEqual(0, unitOf(&s, carrier).carrying_marker.?);
+    try expectEqual(0, s.unitOf(carrier).carrying_marker.?);
 }
 
 test "two aura sources of one name add to a Unit's Supply once" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     s.useAbilities(&auraAbilities);
-    const marine = try put(&s, 0, .marine, at(2000, 1500));
+    const marine = try s.put(0, .marine, .{ .at = &.{at(2000, 1500)} });
     try markerAt(&s, at(2150, 1500));
     for ([_]i32{ 1000, 2000 }) |y| {
-        const source = try put(&s, 0, .sentry, at(500, y));
+        const source = try s.put(0, .sentry, .{ .at = &.{at(500, y)} });
         try give(&s, source, .void_prison);
     }
     // The Marine's Supply is 0, and the Sentries are away from the Marker.
@@ -420,8 +390,7 @@ test "two aura sources of one name add to a Unit's Supply once" {
 
 /// A token of player 0 at `position`, as an ability of theirs would place it.
 fn placeToken(s: *GameScenario, ability: data.AbilityId, position: Point) !void {
-    var exec = engine.Exec.init(s.arena.allocator(), &s.state);
-    var ctx = ctxOf(s, &exec, ability);
+    var ctx = s.ctx(0, ability);
     _ = try ctx.addToken(.{
         .kind = .faction_indicator,
         .owner = 0,
@@ -434,10 +403,10 @@ test "a token answers its ability's aura for as long as it lies there" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     s.useAbilities(&auraAbilities);
-    const near = try put(&s, 1, .stalker, at(1500, 1000));
-    const far = try put(&s, 1, .stalker, at(3500, 1000));
+    const near = try s.put(1, .stalker, .{ .at = &.{at(1500, 1000)} });
+    const far = try s.put(1, .stalker, .{ .at = &.{at(3500, 1000)} });
     try placeToken(&s, .scanner_sweep, at(1000, 1000));
-    try expectEqual(.scanner_sweep, s.state.public.tokens[0].ability.?);
+    try expectEqual(.scanner_sweep, s.view().tokens[0].ability.?);
     try expect(detected(&s, near));
     try expect(!detected(&s, far));
     try s.apply(.{ .token_removed = .{ .id = 0 } });
@@ -465,15 +434,14 @@ fn lookingAbilities(id: data.AbilityId) abilities.Ability {
 test "R-109 detection checks as an ability starts, before it resolves" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const raven = try put(&s, 0, .raven, at(1000, 1000));
-    const marine = try put(&s, 0, .marine, at(1000, 2000));
+    const raven = try s.put(0, .raven, .{ .at = &.{at(1000, 1000)} });
+    const marine = try s.put(0, .marine, .{ .at = &.{at(1000, 2000)} });
     watched_unit = try beside(&s, 1, .roach, raven, 300);
     try setStatus(&s, watched_unit, .hidden);
-    s.state.public.players[0].cards = &.{.{ .card = .{ .faction = .terran_armed_forces } }};
+    try s.deal(0, &.{.{ .card = .{ .faction = .terran_armed_forces } }});
     try s.decide(.{ .unit_turn = .{ .player = 0, .unit = marine, .stage = .before_action } });
-    var exec = engine.Exec.init(s.arena.allocator(), &s.state);
-    exec.state.lookup = &lookingAbilities;
-    try expectEqual(null, try engine.use.handleUse(&exec, .{
+    s.useAbilities(&lookingAbilities);
+    try expectEqual(null, try s.useNow(.{
         .unit = marine,
         .owner = .{ .unit = marine },
         .ability = .stimpack,
