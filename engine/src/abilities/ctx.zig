@@ -63,7 +63,6 @@ pub const Ctx = struct {
     /// (`use.run`) returns it as the command's answer.
     rejected: ?Rejection = null,
     /// Where the running code came from, for the Triggers it fires.
-    lookup: *const abilities.Lookup = &abilities.ability,
     /// How many Triggers deep the running code is (`notify.trigger_depth_max`).
     depth: u8 = 0,
     /// The `ability_resolved` Trigger due once the use is over; null for an `on`.

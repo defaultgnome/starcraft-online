@@ -134,19 +134,22 @@ const Fixture = struct {
     }
 
     fn offer(fixture: *Fixture) !void {
-        try reactions.offerWith(testLookup, &fixture.exec, attack);
+        fixture.exec.state.lookup = &testLookup;
+        try reactions.offer(&fixture.exec, attack);
     }
 
     fn react(fixture: *Fixture, sent: Command.React) !?@import("rejection.zig").Rejection {
         const player = fixture.reactor().?;
-        return reactions.reactWith(testLookup, &fixture.exec, player, sent);
+        fixture.exec.state.lookup = &testLookup;
+        return reactions.handleReact(&fixture.exec, player, sent);
     }
 
     /// What `step` does once a window is answered.
     fn drive(fixture: *Fixture) !void {
         var resolution = stack.next(&fixture.exec).?;
         const waiting = &resolution.kind.reaction_offer;
-        try reactions.resumeWith(testLookup, &fixture.exec, waiting);
+        fixture.exec.state.lookup = &testLookup;
+        try reactions.@"resume"(&fixture.exec, waiting);
     }
 
     fn decline(fixture: *Fixture) !void {
@@ -261,15 +264,18 @@ test "a Reaction's HITS wait above the window and the attack, in call order acro
     fixture.state.public.players[0].cards = &.{};
     // The attack's owner pushes its own Resolution before offering.
     try stack.wait(&fixture.exec, .{ .scoring = .{} });
-    try reactions.offerWith(hittingLookup, &fixture.exec, attack);
+    fixture.exec.state.lookup = &hittingLookup;
+    try reactions.offer(&fixture.exec, attack);
     const armor: Command.React = .{ .unit = 2, .ability = .infantry_armor };
-    try expectEqual(null, try reactions.reactWith(hittingLookup, &fixture.exec, 1, armor));
+    fixture.exec.state.lookup = &hittingLookup;
+    try expectEqual(null, try reactions.handleReact(&fixture.exec, 1, armor));
     const asked = fixture.state.resolving;
     try std.testing.expect(asked[0].kind == .scoring);
     try std.testing.expect(asked[1].kind == .reaction_offer);
     try std.testing.expect(asked[2].kind == .hits);
     try std.testing.expect(asked[3].kind == .ability);
-    try expectEqual(null, try use.chooseWith(hittingLookup, &fixture.exec, 1, 1));
+    fixture.exec.state.lookup = &hittingLookup;
+    try expectEqual(null, try use.handleChoose(&fixture.exec, 1, 1));
     const answered = fixture.state.resolving;
     try expectEqual(3, answered.len);
     try std.testing.expect(answered[1].kind == .reaction_offer);
@@ -287,8 +293,10 @@ test "a Move a Reaction cannot make refuses the React command" {
     try fixture.init(.marine, .medic);
     defer fixture.arena.deinit();
     fixture.state.public.players[0].cards = &.{};
-    try reactions.offerWith(hittingLookup, &fixture.exec, attack);
+    fixture.exec.state.lookup = &hittingLookup;
+    try reactions.offer(&fixture.exec, attack);
     const support: Command.React = .{ .unit = 2, .ability = .life_support, .payment = &.{1} };
-    const refused = try reactions.reactWith(hittingLookup, &fixture.exec, 1, support);
+    fixture.exec.state.lookup = &hittingLookup;
+    const refused = try reactions.handleReact(&fixture.exec, 1, support);
     try expectEqual(.path_too_long, refused.?);
 }

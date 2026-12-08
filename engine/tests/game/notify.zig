@@ -96,7 +96,8 @@ test "R-098 passives hear a Trigger: the Active Player's first, cards, Units by 
     heard_count = 0;
     var exec = execOf(&s);
     const started: engine.Trigger = .{ .activation_started = .{ .unit = mine } };
-    try engine.notify.notifyWith(listening, &exec, started);
+    exec.state.lookup = &listening;
+    try engine.notify.notify(&exec, started);
     try expectHeard(&.{
         .{ .ability = .infantry_armor, .owner = .{ .card = 0 }, .carrier = null },
         .{ .ability = .regeneration, .owner = .{ .unit = mine }, .carrier = null },
@@ -110,7 +111,8 @@ test "R-098 passives hear a Trigger: the Active Player's first, cards, Units by 
     s.state.public.first_player = 1;
     heard_count = 0;
     const ending: engine.Trigger = .{ .phase_ending = .{ .round = 1, .phase = .movement } };
-    try engine.notify.notifyWith(listening, &exec, ending);
+    exec.state.lookup = &listening;
+    try engine.notify.notify(&exec, ending);
     try expectEqual(5, heard().len);
     try expectEqual(theirs, heard()[1].owner.unit);
     try expectEqual(mine, heard()[3].owner.unit);
@@ -128,7 +130,8 @@ test "a card passive hears a successful Charge" {
         .unit = roaches,
         .targets = &.{target},
     } };
-    try engine.notify.notifyWith(listening, &exec, charged);
+    exec.state.lookup = &listening;
+    try engine.notify.notify(&exec, charged);
     try expectHeard(&.{.{ .ability = .infantry_armor, .owner = .{ .card = 0 }, .carrier = null }});
 }
 
@@ -158,7 +161,8 @@ test "a Regeneration-style passive heals its Unit as it is Activated" {
     }
     var exec = execOf(&s);
     const started: engine.Trigger = .{ .activation_started = .{ .unit = activated } };
-    try engine.notify.notifyWith(regenerating, &exec, started);
+    exec.state.lookup = &regenerating;
+    try engine.notify.notify(&exec, started);
     try expectEqual(1, s.state.public.findUnit(activated).?.damage);
     try expectEqual(3, s.state.public.findUnit(waiting).?.damage);
 }
@@ -205,8 +209,8 @@ test "an Effect's source hears its carrier resolve an ability, not a card's" {
         .acting_unit = marines,
         .targets = &.{},
     };
+    exec.state.lookup = &feedingBack;
     try expectEqual(null, try engine.use.payAndResolve(
-        feedingBack,
         &exec,
         use,
         marines,
@@ -216,8 +220,8 @@ test "an Effect's source hears its carrier resolve an ability, not a card's" {
     try expectEqual(1, s.state.public.findUnit(marines).?.damage);
     use.owner = .{ .card = 0 };
     use.ability = .infantry_armor;
+    exec.state.lookup = &feedingBack;
     try expectEqual(null, try engine.use.payAndResolve(
-        feedingBack,
         &exec,
         use,
         marines,
@@ -255,10 +259,13 @@ test "a Choice asked from an `on` resumes the ability with the answer" {
     try s.apply(.{ .damage_added = .{ .unit = roaches, .amount = 3, .non_lethal = false } });
     var exec = execOf(&s);
     const started: engine.Trigger = .{ .activation_started = .{ .unit = roaches } };
-    try engine.notify.notifyWith(asking, &exec, started);
+    exec.state.lookup = &asking;
+    try engine.notify.notify(&exec, started);
     try expectEqual(3, s.state.public.decisionTop().?.choice.option_count);
-    try expectEqual(.wrong_decision, (try engine.use.chooseWith(asking, &exec, 0, 3)).?);
-    try expectEqual(null, try engine.use.chooseWith(asking, &exec, 0, 2));
+    exec.state.lookup = &asking;
+    try expectEqual(.wrong_decision, (try engine.use.handleChoose(&exec, 0, 3)).?);
+    exec.state.lookup = &asking;
+    try expectEqual(null, try engine.use.handleChoose(&exec, 0, 2));
     try expectEqual(1, s.state.public.findUnit(roaches).?.damage);
     try expectEqual(0, s.state.resolving.len);
 }
@@ -347,8 +354,8 @@ fn askForTargets(s: *GameScenario, exec: *engine.Exec, marines: engine.UnitId) !
         .acting_unit = marines,
         .targets = &.{},
     };
+    exec.state.lookup = &inputting;
     try expectEqual(null, try engine.use.payAndResolve(
-        inputting,
         exec,
         use,
         marines,
@@ -368,15 +375,19 @@ test "an ability_input is answered with targets, and declined when it times out"
     var exec = execOf(&s);
     try askForTargets(&s, &exec, marines);
     const input = engine.ability_input;
-    try expectEqual(.wrong_decision, (try input.inputWith(inputting, &exec, 1, .{})).?);
-    try expectEqual(.target_illegal, (try input.inputWith(inputting, &exec, 0, .{})).?);
+    exec.state.lookup = &inputting;
+    try expectEqual(.wrong_decision, (try input.handleInput(&exec, 1, .{})).?);
+    exec.state.lookup = &inputting;
+    try expectEqual(.target_illegal, (try input.handleInput(&exec, 0, .{})).?);
     const named: []const engine.Target = &.{.{ .unit = enemy }};
-    try expectEqual(null, try input.inputWith(inputting, &exec, 0, .{ .targets = named }));
+    exec.state.lookup = &inputting;
+    try expectEqual(null, try input.handleInput(&exec, 0, .{ .targets = named }));
     try expectEqual(enemy, answered.?.targets[0].unit);
     try expect(!answered.?.decline);
 
     try askForTargets(&s, &exec, marines);
-    try expectEqual(null, try input.timeoutWith(inputting, &exec));
+    exec.state.lookup = &inputting;
+    try expectEqual(null, try input.handleTimeout(&exec));
     try expect(answered.?.decline);
     try expectEqual(0, s.state.resolving.len);
     try expectEqual(0, s.state.public.decisions.len);
@@ -420,8 +431,8 @@ test "an ability resolves once its Choice is answered, not before" {
         .acting_unit = marines,
         .targets = &.{},
     };
+    exec.state.lookup = &feedingBackLate;
     try expectEqual(null, try engine.use.payAndResolve(
-        feedingBackLate,
         &exec,
         use,
         marines,
@@ -429,7 +440,8 @@ test "an ability resolves once its Choice is answered, not before" {
         &.{},
     ));
     try expectEqual(0, s.state.public.findUnit(marines).?.damage);
-    try expectEqual(null, try engine.use.chooseWith(feedingBackLate, &exec, 1, 1));
+    exec.state.lookup = &feedingBackLate;
+    try expectEqual(null, try engine.use.handleChoose(&exec, 1, 1));
     try expectEqual(1, s.state.public.findUnit(marines).?.damage);
 }
 
@@ -475,8 +487,8 @@ test "an ability whose Choice waits beneath a Reaction Window resolves once, whe
         .targets = &.{},
     };
     const lookup = feedingBackBeneath;
+    exec.state.lookup = &lookup;
     try expectEqual(null, try engine.use.payAndResolve(
-        lookup,
         &exec,
         use,
         marines,
@@ -488,7 +500,8 @@ test "an ability whose Choice waits beneath a Reaction Window resolves once, whe
     try engine.stack.dismiss(&exec);
     _ = engine.stack.next(&exec).?;
     try expectEqual(0, s.state.public.findUnit(marines).?.damage);
-    try expectEqual(null, try engine.use.chooseWith(lookup, &exec, 1, 1));
+    exec.state.lookup = &lookup;
+    try expectEqual(null, try engine.use.handleChoose(&exec, 1, 1));
     try expectEqual(1, s.state.public.findUnit(marines).?.damage);
 }
 
@@ -533,8 +546,8 @@ test "an ability resolves though a passive it set off is still asking" {
         .targets = &.{},
     };
     const lookup = feedingBackPastAChoice;
+    exec.state.lookup = &lookup;
     try expectEqual(null, try engine.use.payAndResolve(
-        lookup,
         &exec,
         use,
         marines,
@@ -543,7 +556,8 @@ test "an ability resolves though a passive it set off is still asking" {
     ));
     try expectEqual(3, s.state.public.decisionTop().?.choice.option_count);
     try expectEqual(1, s.state.public.findUnit(marines).?.damage);
-    try expectEqual(null, try engine.use.chooseWith(lookup, &exec, 0, 0));
+    exec.state.lookup = &lookup;
+    try expectEqual(null, try engine.use.handleChoose(&exec, 0, 0));
     try expectEqual(1, s.state.public.findUnit(marines).?.damage);
 }
 
@@ -630,7 +644,8 @@ test "Triggers fired from inside `on` code stop at the depth limit" {
         .source = .concussive_shells,
         .from_unit = null,
     } };
-    try engine.notify.notifyWith(debuffing, &exec, debuffed);
+    exec.state.lookup = &debuffing;
+    try engine.notify.notify(&exec, debuffed);
     try expectEqual(engine.notify.trigger_depth_max, debuffs_heard);
 }
 
@@ -726,7 +741,8 @@ test "R-171 a passive that refuses leaves nothing behind, and the others still r
     const started: engine.Trigger = .{ .activation_started = .{ .unit = activated } };
     // The refusal is the `on`'s alone: notifying still succeeds, so the command that fired the
     // Trigger goes on.
-    try engine.notify.notifyWith(refusingFirst, &exec, started);
+    exec.state.lookup = &refusingFirst;
+    try engine.notify.notify(&exec, started);
     // The card's `on` healed the Roach, rolled dice and then refused: no heal, no event, and
     // the dice are as they were.
     try expectEqual(3, s.state.public.findUnit(activated).?.damage);

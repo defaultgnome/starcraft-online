@@ -278,6 +278,7 @@ test "R-113 a table edge Deploy is refused where it overlaps any player's Entry 
 /// A Ctx as player 1's ComSat Station has one.
 fn comsat(s: *GameScenario, exec: *engine.Exec) engine.Ctx {
     exec.* = engine.Exec.init(s.arena.allocator(), &s.state);
+    s.useAbilities(&lookup);
     return .{
         .exec = exec,
         .reader = s.reader(),
@@ -485,13 +486,13 @@ test "Infested Drop: a Deploy from Zagara's Base, a combined Supply of 1 each Ro
 /// A Ctx as player 0's indicator ability has one at the End of the Round.
 fn indicatorUser(s: *GameScenario, exec: *engine.Exec) engine.Ctx {
     exec.* = engine.Exec.init(s.arena.allocator(), &s.state);
+    s.useAbilities(&lookup);
     return .{
         .exec = exec,
         .reader = s.reader(),
         .player = 0,
         .ability = .ventral_sacs,
         .resolving_floor = @intCast(s.state.resolving.len),
-        .lookup = &lookup,
     };
 }
 
@@ -784,7 +785,8 @@ test "Closed Lists: an indicator Deploy names the player's own Unit hidden in Re
     const hidden = try hiddenUnit(&s, .marine, 4);
     try s.decide(.{ .activation = .{ .player = 0 } });
     var exec = engine.Exec.init(s.arena.allocator(), &s.state);
-    try expectEqual(null, try engine.use.useWith(lookup, &exec, .{
+    exec.state.lookup = &lookup;
+    try expectEqual(null, try engine.use.handleUse(&exec, .{
         .unit = acting,
         .owner = .{ .card = 0 },
         .ability = .ventral_sacs,
@@ -796,7 +798,8 @@ test "Closed Lists: an indicator Deploy names the player's own Unit hidden in Re
         .targets = &.{.{ .unit = hidden }},
         .path = .{ .to = at(1500 + 50 + radius, 1500) },
     };
-    try expectEqual(null, try engine.ability_input.inputWith(lookup, &answering, 0, answer));
+    answering.state.lookup = &lookup;
+    try expectEqual(null, try engine.ability_input.handleInput(&answering, 0, answer));
     try expect(s.state.public.findUnit(hidden).?.onBattlefield());
 }
 

@@ -117,20 +117,14 @@ pub const MoveRules = struct {
 
 /// What the Unit's passives and Effects say of how it moves. The server's moves and the
 /// previews both ask it, so they agree.
-pub fn moveRulesOf(reader: *const Reader, unit: ids.UnitId) MoveRules {
-    return moveRulesWith(&abilities.ability, reader, unit);
-}
-
-/// `moveRulesOf` with the abilities' code from `lookup`, so tests can supply their own.
-pub fn moveRulesWith(
-    lookup: *const abilities.Lookup,
+pub fn moveRulesOf(
     reader: *const Reader,
     unit: ids.UnitId,
 ) MoveRules {
     var movement: questions.Question = .{ .movement_rules = .{ .unit = unit } };
-    asking.askWith(lookup, reader, unit, &movement);
+    asking.ask(reader, unit, &movement);
     var coherency: questions.Question = .{ .coherency = .{ .unit = unit } };
-    asking.askWith(lookup, reader, unit, &coherency);
+    asking.ask(reader, unit, &coherency);
     const distance = coherency.coherency.distance orelse limits.coherency_distance;
     return .{
         .movement = movement.movement_rules,

@@ -58,24 +58,11 @@ pub fn nonLethalDamageFrom(
     unit: ids.UnitId,
     amount: u16,
 ) Exec.Error!void {
-    return nonLethalDamageFromWith(ctx.reader.lookup, ctx, source, unit, amount);
-}
-
-/// R-107: against an enemy's NON-LETHAL DAMAGE a Unit granted Evade rolls one die per point,
-/// and each success removes one. `lookup` answers the questions, so tests can supply their own.
-pub fn nonLethalDamageFromWith(
-    lookup: *const abilities.Lookup,
-    ctx: *Ctx,
-    source: ?ids.UnitId,
-    unit: ids.UnitId,
-    amount: u16,
-) Exec.Error!void {
-    const saved = try evaded(lookup, ctx, source, unit, amount);
+    const saved = try evaded(ctx, source, unit, amount);
     try ctx.nonLethalDamage(unit, amount - saved);
 }
 
 fn evaded(
-    lookup: *const abilities.Lookup,
     ctx: *Ctx,
     source: ?ids.UnitId,
     unit: ids.UnitId,
@@ -84,9 +71,9 @@ fn evaded(
     const from = source orelse return 0;
     if (amount == 0 or !ctx.reader.isEnemy(from, unit)) return 0;
     const attack: evade.Attack = .{ .attacker = from, .target = unit, .kind = .ability };
-    if (!evade.grantedWith(lookup, &ctx.reader, attack)) return 0;
+    if (!evade.granted(&ctx.reader, attack)) return 0;
     const roll: evade.Roll = .{ .defender = unit, .attacker = from, .kind = .ability };
-    const target_number = evade.targetNumberWith(lookup, &ctx.reader, roll) orelse return 0;
+    const target_number = evade.targetNumber(&ctx.reader, roll) orelse return 0;
     const count: u8 = @intCast(@min(amount, std.math.maxInt(u8)));
     const player = ctx.reader.owner(unit);
     const faces = try ctx.exec.rollD6(count, player, .evade, @intCast(target_number));

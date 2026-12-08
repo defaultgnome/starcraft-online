@@ -48,7 +48,7 @@ pub fn canBorrow(view: *const GameView, unit: ids.UnitId) bool {
 }
 
 /// `canBorrow` with `active` the Unit being Activated: at the `activation` Decision, a use for
-/// the Unit about to activate opens its Unit Turn before it borrows (`commandWith`).
+/// the Unit about to activate opens its Unit Turn before it borrows (`handleActivationCommand`).
 pub fn canBorrowFrom(view: *const GameView, active: ids.UnitId, unit: ids.UnitId) bool {
     if (active == unit) return false;
     const found = view.findUnit(unit) orelse return false;

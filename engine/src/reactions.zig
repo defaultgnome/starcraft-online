@@ -46,11 +46,6 @@ pub const OfferResolution = struct {
 /// Opens a window if somebody can react to `trigger`. While one is open, `trigger` waits behind
 /// it instead.
 pub fn offer(exec: *Exec, trigger: Trigger) Exec.Error!void {
-    return offerWith(exec.state.lookup, exec, trigger);
-}
-
-/// `offer` with the abilities' code from `lookup`, so tests can supply their own.
-pub fn offerWith(lookup: *const Lookup, exec: *Exec, trigger: Trigger) Exec.Error!void {
     const named = trigger.named();
     for (named.single) |unit| {
         if (unit) |id| assert(exec.view().findUnit(id) != null);
@@ -71,17 +66,10 @@ pub fn offerWith(lookup: *const Lookup, exec: *Exec, trigger: Trigger) Exec.Erro
         .triggers = try exec.arena.dupe(Trigger, &.{kept}),
         .first = view.active_player orelse view.first_player,
     };
-    try resumeWith(lookup, exec, &resolution);
+    try @"resume"(exec, &resolution);
 }
 
-pub fn handleReact(exec: *Exec, player: ids.PlayerId, react: Command.React) Exec.Error!?Rejection {
-    return reactWith(exec.state.lookup, exec, player, react);
-}
-
-/// The player is the one the open window names. Everything is checked before the first event
-/// (R-054), except a Move the Reaction makes: its refusal comes after, and `step` drops the lot.
-pub fn reactWith(
-    lookup: *const Lookup,
+pub fn handleReact(
     exec: *Exec,
     player: ids.PlayerId,
     react: Command.React,
@@ -95,10 +83,10 @@ pub fn reactWith(
     const trigger = waiting.triggers[waiting.trigger_index];
     if (unitRefusal(view, player, react.unit)) |refused| return refused;
     if (view.players[player].reaction_used) return .reaction_used;
-    const written = lookup(react.ability);
+    const written = exec.state.lookup(react.ability);
     if (!written.implemented) return .ability_not_implemented;
     const listing_reader = exec.readerOf(view);
-    const options = try listing.reactionsWith(lookup, &listing_reader, player, trigger);
+    const options = try listing.reactionsOf(&listing_reader, player, trigger);
     const owner = ownerOf(options, react) orelse return .not_eligible_now;
     const printed = owners.printed(view, player, owner, react.ability).?;
     // R-131
@@ -122,7 +110,6 @@ pub fn reactWith(
     };
     const reader = exec.readerOf(view);
     const priced = costs.price(
-        lookup,
         &reader,
         use,
         react.unit,
@@ -145,7 +132,7 @@ pub fn reactWith(
     try stack.dismiss(exec);
     // `price` refuses a card discount here, so there is no card to record.
     const discounts = try exec.arena.dupe(command.Discount, react.discounts);
-    return use_file.payAndResolve(lookup, exec, use, react.unit, react.payment, discounts);
+    return use_file.payAndResolve(exec, use, react.unit, react.payment, discounts);
 }
 
 pub fn handleDecline(exec: *Exec, player: ids.PlayerId) Exec.Error!?Rejection {
@@ -155,13 +142,8 @@ pub fn handleDecline(exec: *Exec, player: ids.PlayerId) Exec.Error!?Rejection {
     return null;
 }
 
-pub fn @"resume"(exec: *Exec, resolution: *OfferResolution) Exec.Error!void {
-    return resumeWith(exec.state.lookup, exec, resolution);
-}
-
 /// Opens the next window anyone is eligible for, if there is one.
-pub fn resumeWith(
-    lookup: *const Lookup,
+pub fn @"resume"(
     exec: *Exec,
     resolution: *OfferResolution,
 ) Exec.Error!void {
@@ -176,7 +158,7 @@ pub fn resumeWith(
             next.asked += 1;
             const view = exec.view();
             const reader = exec.readerOf(view);
-            const options = try listing.reactionsWith(lookup, &reader, player, trigger);
+            const options = try listing.reactionsOf(&reader, player, trigger);
             if (options.len == 0) continue;
             const window: Decision.ReactionWindow = .{ .player = player, .trigger = trigger };
             return stack.ask(exec, .{ .reaction_window = window }, .{

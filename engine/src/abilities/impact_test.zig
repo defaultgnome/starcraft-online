@@ -167,7 +167,8 @@ const Game = struct {
     }
 
     fn strike(game: *Game) !void {
-        try impact.start(impacting, &game.exec, .{ .unit = charger, .targets = &.{target} }, &.{});
+        game.exec.state.lookup = &impacting;
+        try impact.start(&game.exec, .{ .unit = charger, .targets = &.{target} }, &.{});
     }
 
     /// The IMPACT attack waiting on top, if one was started.
@@ -243,12 +244,15 @@ test "a split names every declared target, up to the 8 a Charge may declare" {
     const charged: impact.Charged = .{ .unit = charger, .targets = targets[0..impact.targets_max] };
     var split: [impact.targets_max]u16 = @splat(0);
     split[0] = 6;
-    try expectEqual(null, try impact.allocationRefusal(impacting, &game.exec, charged, &split));
+    game.exec.state.lookup = &impacting;
+    try expectEqual(null, try impact.allocationRefusal(&game.exec, charged, &split));
     // Units off the battlefield receive none.
     split = .{ 5, 1, 0, 0, 0, 0, 0, 0 };
-    const refused = try impact.allocationRefusal(impacting, &game.exec, charged, &split);
+    game.exec.state.lookup = &impacting;
+    const refused = try impact.allocationRefusal(&game.exec, charged, &split);
     try expectEqual(.target_illegal, refused);
-    const short = try impact.allocationRefusal(impacting, &game.exec, charged, split[1..]);
+    game.exec.state.lookup = &impacting;
+    const short = try impact.allocationRefusal(&game.exec, charged, split[1..]);
     try expectEqual(.target_illegal, short);
     var context = game.ctx();
     try std.testing.expectError(error.Refused, context.declareCharge(.{

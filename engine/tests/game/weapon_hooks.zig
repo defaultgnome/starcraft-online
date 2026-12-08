@@ -104,10 +104,11 @@ fn stats(
     weapon: u8,
     target: engine.UnitId,
 ) !characteristics.WeaponStats {
+    s.useAbilities(&standIns);
     const reader = s.reader();
     const carried = reader.loadout(attacker);
     const slot = &carried.weapons[weapon];
-    return characteristics.weaponWith(standIns, &reader, attacker, slot, target);
+    return characteristics.weapon(&reader, attacker, slot, target);
 }
 
 fn effectOn(
@@ -229,8 +230,9 @@ fn aimed(
     weapon: u8,
     target: engine.UnitId,
 ) !targeting.Result {
+    s.useAbilities(&standIns);
     const reader = s.reader();
-    return targeting.aimAs(standIns, &reader, attacker, weapon, target, null, .{});
+    return targeting.aimAs(&reader, attacker, weapon, target, null, .{});
 }
 
 fn refusal(result: targeting.Result) ?engine.Rejection {
@@ -310,12 +312,11 @@ test "validTargets lists a target only a spotter reaches, and names the spotter"
     const marine = try put(&s, 0, .marine, &.{at(300, 1000)});
     const spotter = try put(&s, 0, .marine, &.{at(3300, 1000)});
     const target = try put(&s, 1, .marine, &.{at(3600, 1000)});
-    const arena = s.arena.allocator();
-    const view = &s.state.public;
-    const before = try targeting.validTargetsWith(standIns, arena, view, marine, c14);
+    s.useAbilities(&standIns);
+    const before = try targeting.validTargets(&s.reader(), marine, c14);
     try expectEqual(0, before.len);
     try effectOn(&s, spotter, .coordinated_strike, .{ .ability_defined = .{ marine, 0 } });
-    const found = try targeting.validTargetsWith(standIns, arena, view, marine, c14);
+    const found = try targeting.validTargets(&s.reader(), marine, c14);
     try expectEqual(1, found.len);
     try expectEqual(target, found[0].unit);
     try expectEqual(spotter, found[0].spotter.?.unit);

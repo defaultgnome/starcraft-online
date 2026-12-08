@@ -334,12 +334,14 @@ test "a redirected attack takes its first weapon's keywords against the new targ
     spec.effects_before = game.get(marines).effects;
     try sequence.start(&game.exec, spec);
 
-    try expectEqual(null, try sequence.redirectWith(againstZerglings, &game.exec, zerglings));
+    game.exec.state.lookup = &againstZerglings;
+    try expectEqual(null, try sequence.redirect(&game.exec, zerglings));
     try expectEqual(1, game.waiting().keywords_added.len);
     try expectEqual(1, game.waiting().spec.keywords.len);
     try expectEqual(0, game.get(marines).effects.len);
 
-    try expectEqual(null, try sequence.redirectWith(againstZerglings, &game.exec, roaches));
+    game.exec.state.lookup = &againstZerglings;
+    try expectEqual(null, try sequence.redirect(&game.exec, roaches));
     try expectEqual(0, game.waiting().keywords_added.len);
 }
 
@@ -497,24 +499,32 @@ test "R-107 an enemy's NON-LETHAL DAMAGE is evaded die by die when Evade is gran
     defer game.deinit();
     var ctx = game.ctx(0);
     // Not granted: no roll.
-    try attack_hooks.nonLethalDamageFromWith(testAbility, &ctx, marines, roaches, 1);
+    ctx.exec.state.lookup = &testAbility;
+    ctx.reader.lookup = &testAbility;
+    try attack_hooks.nonLethalDamageFrom(&ctx, marines, roaches, 1);
     try expectEqual(1, game.get(roaches).damage);
     try carry(&game, roaches, .combat_shield);
     // FAQ Combat Shield: Evade 5+, one die per point.
     game.state.forced_dice = &.{ 6, 1 };
-    try attack_hooks.nonLethalDamageFromWith(testAbility, &ctx, marines, roaches, 2);
+    ctx.exec.state.lookup = &testAbility;
+    ctx.reader.lookup = &testAbility;
+    try attack_hooks.nonLethalDamageFrom(&ctx, marines, roaches, 2);
     try expectEqual(2, game.get(roaches).damage);
     try expectEqual(5, game.evadeTargetNumber().?);
     // From a friend, or from no Unit: no roll.
-    try attack_hooks.nonLethalDamageFromWith(testAbility, &ctx, zerglings, roaches, 1);
-    try attack_hooks.nonLethalDamageFromWith(testAbility, &ctx, null, roaches, 1);
+    ctx.exec.state.lookup = &testAbility;
+    ctx.reader.lookup = &testAbility;
+    try attack_hooks.nonLethalDamageFrom(&ctx, zerglings, roaches, 1);
+    ctx.exec.state.lookup = &testAbility;
+    ctx.reader.lookup = &testAbility;
+    try attack_hooks.nonLethalDamageFrom(&ctx, null, roaches, 1);
     try expectEqual(4, game.get(roaches).damage);
     try expectEqual(2, game.rolled(.evade));
     try expectEqual(0, game.state.forced_dice.len);
 }
 
 fn evadeAgainst(reader: *const Reader, attacker: ids.UnitId, fixed: ?u8) ?u8 {
-    return evade.targetNumberWith(testAbility, reader, .{
+    return evade.targetNumber(reader, .{
         .defender = roaches,
         .attacker = attacker,
         .fixed = fixed,
@@ -526,6 +536,7 @@ test "the Evade Roll asks about its attacker, and a fixed Target Number takes no
     try game.init();
     defer game.deinit();
     try carry(&game, roaches, .mutating_carapace);
+    game.exec.state.lookup = &testAbility;
     const reader = game.reader();
     try expectEqual(3, evadeAgainst(&reader, marines, null).?);
     try expectEqual(5, evadeAgainst(&reader, marauder, null).?);

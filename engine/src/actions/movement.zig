@@ -37,21 +37,15 @@ pub const Route = union(enum) {
     rejected: Rejection,
 };
 
-pub fn deploy(exec: *Exec, unit: ids.UnitId, path: Command.UnitPath) Exec.Error!?Rejection {
-    return deployWith(exec.state.lookup, exec, unit, path);
-}
-
-/// `deploy` with the abilities' code from `lookup`, so tests can supply their own.
-pub fn deployWith(
-    lookup: *const Lookup,
+pub fn deploy(
     exec: *Exec,
     unit: ids.UnitId,
     path: Command.UnitPath,
 ) Exec.Error!?Rejection {
     if (deployProblem(exec, unit, path)) |rejection| return rejection;
-    if (path.via != .entry_edge) return arrival.arrive(lookup, exec, unit, path);
+    if (path.via != .entry_edge) return arrival.arrive(exec, unit, path);
     const found = exec.view().findUnit(unit).?;
-    const refused = try deployMove(lookup, exec, unit, path, entryOf(exec, found, path.from));
+    const refused = try deployMove(exec, unit, path, entryOf(exec, found, path.from));
     if (refused) |rejection| return rejection;
     try arrival.entered(exec, unit, path.via);
     return null;
@@ -60,7 +54,6 @@ pub fn deployWith(
 /// A Deploy move from `entry`, refused when null: up to the Unit's Speed, outside the enemy's
 /// Zones of Influence. Then the Reactions to the Deploy are offered.
 pub fn deployMove(
-    lookup: *const Lookup,
     exec: *Exec,
     unit: ids.UnitId,
     path: Command.UnitPath,
@@ -73,12 +66,12 @@ pub fn deployMove(
     const zones = try enemyZones(exec, found.owner) orelse return .not_eligible_now;
     const from = entry orelse return .deploy_refused;
     // FAQ: a Unit in Reserves has no working abilities, so only its player's cards answer.
-    const rules = followers.rulesWith(lookup, &reader, unit);
+    const rules = followers.rulesWith(&reader, unit);
     const staged = try followers.stageRuled(exec, unit, path.leader, from, rules);
     const rejection = try reposition(exec, &staged, path, .{ .deploy = zones }, budget);
     if (rejection) |refused| return refused;
     try reactions.offer(exec, .{ .unit_deployed = .{ .unit = unit } });
-    try followers.moveEndedWith(lookup, exec, unit, .deploy);
+    try followers.moveEnded(exec, unit, .deploy);
     return null;
 }
 
@@ -121,22 +114,16 @@ pub fn deployProblem(exec: *Exec, unit: ids.UnitId, path: Command.UnitPath) ?Rej
     return pointsProblem(exec, path);
 }
 
-pub fn move(exec: *Exec, unit: ids.UnitId, path: Command.UnitPath) Exec.Error!?Rejection {
-    return moveWith(exec.state.lookup, exec, unit, path);
-}
-
-/// `move` with the abilities' code from `lookup`, so tests can supply their own.
-pub fn moveWith(
-    lookup: *const Lookup,
+pub fn move(
     exec: *Exec,
     unit: ids.UnitId,
     path: Command.UnitPath,
 ) Exec.Error!?Rejection {
-    return unengagedMove(lookup, exec, unit, path, .{ .action = .move });
+    return unengagedMove(exec, unit, path, .{ .action = .move });
 }
 
 pub fn run(exec: *Exec, unit: ids.UnitId, path: Command.UnitPath) Exec.Error!?Rejection {
-    return unengagedMove(exec.state.lookup, exec, unit, path, .{ .action = .run });
+    return unengagedMove(exec, unit, path, .{ .action = .run });
 }
 
 /// A Move of at most `distance_max` (1/100 inch) in place of the Unit's Speed.
@@ -146,7 +133,7 @@ pub fn moveWithin(
     path: Command.UnitPath,
     distance_max: u32,
 ) Exec.Error!?Rejection {
-    return unengagedMove(exec.state.lookup, exec, unit, path, .{
+    return unengagedMove(exec, unit, path, .{
         .action = .move,
         .distance = @min(distance_max, limits.distance_query_max),
     });
@@ -190,7 +177,6 @@ const Unengaged = struct {
 };
 
 fn unengagedMove(
-    lookup: *const Lookup,
     exec: *Exec,
     unit: ids.UnitId,
     path: Command.UnitPath,
@@ -203,11 +189,11 @@ fn unengagedMove(
     if (std.meta.eql(path.to, reader.unit(unit).models[path.leader].position)) return null;
     // A Unit with no Speed cannot Move, whatever distance it is given.
     const speed = characteristics.speed(&reader, unit) orelse return .not_eligible_now;
-    const rules = followers.rulesWith(lookup, &reader, unit);
+    const rules = followers.rulesWith(&reader, unit);
     const staged = try followers.stageRuled(exec, unit, path.leader, null, rules);
     const budget = how.distance orelse budgetOf(speed);
     if (try reposition(exec, &staged, path, .move, budget)) |rejection| return rejection;
-    try followers.moveEndedWith(lookup, exec, unit, how.action);
+    try followers.moveEnded(exec, unit, how.action);
     return null;
 }
 

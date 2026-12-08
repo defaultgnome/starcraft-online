@@ -22,18 +22,12 @@ pub const RangedAttackResolution = struct {
     unit: ids.UnitId,
 };
 
-pub fn batch(exec: *Exec, attack: Command.Attack) Exec.Error!?Rejection {
-    return batchWith(exec.state.lookup, exec, attack);
-}
-
-/// `batch` with the abilities' code from `lookup`, so tests can supply their own.
-pub fn batchWith(
-    lookup: *const abilities.Lookup,
+pub fn batch(
     exec: *Exec,
     attack: Command.Attack,
 ) Exec.Error!?Rejection {
     const reader = exec.reader();
-    const result = try targeting.aimUsing(lookup, &reader, attack);
+    const result = try targeting.aimUsing(&reader, attack);
     const aim = switch (result) {
         .refused => |why| return why,
         .aimed => |aim| aim,
@@ -43,7 +37,7 @@ pub fn batchWith(
     const weapon = carried.weapons[attack.weapon].weapon.name;
     var spec = specOf(attack, weapon, aim);
     const slot = &carried.weapons[attack.weapon];
-    const spent = try first_weapon.of(lookup, &reader, attack.unit, slot, &.{attack.target});
+    const spent = try first_weapon.of(&reader, attack.unit, slot, &.{attack.target});
     spec.keywords = spent.kept.keywords;
     spec.changes = spent.kept.changes;
     spec.effects_before = reader.unit(attack.unit).effects;
@@ -58,7 +52,7 @@ pub fn batchWith(
     try spent.apply(exec);
     // R-129.
     if (aim.granted_by) |ability| {
-        if (try grants.use(lookup, exec, ability, attack, weapon)) |why| return why;
+        if (try grants.use(exec, ability, attack, weapon)) |why| return why;
     }
     if (!try sequence.isInstant(&reader, spec)) {
         var declared: Trigger.Attack = .{
@@ -66,8 +60,8 @@ pub fn batchWith(
             .weapon = weapon,
             .target = attack.target,
         };
-        declared.target = try intercept.declared(lookup, exec, declared);
-        declared.redirectable = try intercept.redirectable(lookup, exec, declared.target);
+        declared.target = try intercept.declared(exec, declared);
+        declared.redirectable = try intercept.redirectable(exec, declared.target);
         try reactions.offer(exec, .{ .attack_declared = declared });
     }
     return null;

@@ -54,17 +54,6 @@ pub fn handleActivationCommand(
     player: ids.PlayerId,
     command: ActivationCommand,
 ) Exec.Error!?Rejection {
-    return commandWith(exec.state.lookup, exec, player, command);
-}
-
-/// `handleActivationCommand` with the passives' code from `lookup`, so tests can supply their
-/// own. The command itself runs the engine's own abilities.
-pub fn commandWith(
-    lookup: *const Lookup,
-    exec: *Exec,
-    player: ids.PlayerId,
-    command: ActivationCommand,
-) Exec.Error!?Rejection {
     const id = command.unit();
     const view = exec.view();
     const unit = view.findUnit(id) orelse return .unit_not_found;
@@ -108,7 +97,7 @@ pub fn commandWith(
         },
         else => return .wrong_decision,
     }
-    return startThenPerform(lookup, exec, id, command, start);
+    return startThenPerform(exec, id, command, start);
 }
 
 pub fn handleEndActivation(exec: *Exec, player: ids.PlayerId) Exec.Error!?Rejection {
@@ -128,11 +117,6 @@ pub fn handleEndActivation(exec: *Exec, player: ids.PlayerId) Exec.Error!?Reject
 
 /// The Unit Turn must be on top, unless the command that opens it is still running.
 pub fn endActivation(exec: *Exec, unit: ids.UnitId) Exec.Error!void {
-    return endActivationWith(exec.state.lookup, exec, unit);
-}
-
-/// An Action not yet reported resolves first: a Ranged Attack ended early, a failed Charge.
-pub fn endActivationWith(lookup: *const Lookup, exec: *Exec, unit: ids.UnitId) Exec.Error!void {
     if (resolution_file.revealingIndex(exec.state)) |index| {
         const revealing = try resolution_file.edit(exec, index);
         assert(revealing.unit == unit);
@@ -141,13 +125,13 @@ pub fn endActivationWith(lookup: *const Lookup, exec: *Exec, unit: ids.UnitId) E
     }
     const turn = exec.view().decisionTop().?.unit_turn;
     assert(turn.unit == unit);
-    return endTurn(lookup, exec, unit, turn.stage);
+    return endTurn(exec, unit, turn.stage);
 }
 
 /// `reached` is how far the Unit Turn has got: a resuming Resolution knows it before the
 /// Decision shows it. An `action_resolved` listener may ask, so an Action not yet reported
 /// resolves in a Resolution of its own, which ends the Activation once that is answered.
-fn endTurn(lookup: *const Lookup, exec: *Exec, unit: ids.UnitId, reached: Stage) Exec.Error!void {
+fn endTurn(exec: *Exec, unit: ids.UnitId, reached: Stage) Exec.Error!void {
     if (try unreported(exec, unit, reached)) |kind| {
         const reporting: ActivationResolution = .{
             .unit = unit,
@@ -159,7 +143,7 @@ fn endTurn(lookup: *const Lookup, exec: *Exec, unit: ids.UnitId, reached: Stage)
     if (resolution_file.borrowing(exec.state) == unit) return stack.dismiss(exec);
     const depth = exec.view().decisions.len;
     const ending: Trigger = .{ .activation_ending = .{ .unit = unit } };
-    try notify.notifyFrom(lookup, exec, ending, .{});
+    try notify.notifyFrom(exec, ending, .{});
     // What ends an Activation cannot wait for an answer.
     assert(exec.view().decisions.len == depth);
     try expiry.endActivation(exec, .plain);
@@ -197,7 +181,6 @@ pub fn borrow(exec: *Exec, unit: ids.UnitId, borrowed: Borrowed) Exec.Error!void
 
 /// What follows a Borrowed Action, its Unit Turn gone.
 fn afterBorrowed(
-    lookup: *const Lookup,
     exec: *Exec,
     unit: ids.UnitId,
     borrowed: Borrowed,
@@ -215,7 +198,6 @@ fn afterBorrowed(
         .player = borrowed.player,
         .ability = borrowed.ability,
         .resolving_floor = @intCast(exec.state.resolving.len),
-        .lookup = lookup,
     };
     try ctx.nonLethalDamage(unit, borrowed.non_lethal);
 }
@@ -274,9 +256,9 @@ pub fn finishAction(exec: *Exec) Exec.Error!void {
 /// R-101: an ability used "instead of performing an action" is the Unit's Action: it starts
 /// (ending `until_action` Effects, R-100) and resolves. Its `check` refuses once the Action is
 /// spent (`actionTaken`).
-pub fn consumeAction(lookup: *const Lookup, exec: *Exec, unit: ids.UnitId) Exec.Error!void {
+pub fn consumeAction(exec: *Exec, unit: ids.UnitId) Exec.Error!void {
     assert(!eligibility.actionTaken(exec.view(), unit));
-    try startAction(lookup, exec, unit, .ability);
+    try startAction(exec, unit, .ability);
     try endAction(exec, unit, .ability);
 }
 
@@ -296,20 +278,15 @@ fn endAction(exec: *Exec, unit: ids.UnitId, kind: ActionKind) Exec.Error!void {
     } });
 }
 
-pub fn @"resume"(exec: *Exec, resolution: *ActivationResolution) Exec.Error!void {
-    return resumeWith(exec.state.lookup, exec, resolution);
-}
-
 /// Each step pushes the Resolution again beneath what it may ask, so that the next resumes
 /// once that is answered.
-pub fn resumeWith(
-    lookup: *const Lookup,
+pub fn @"resume"(
     exec: *Exec,
     resolution: *ActivationResolution,
 ) Exec.Error!void {
     switch (resolution.waiting) {
         .after_borrowed => |borrowed| {
-            return afterBorrowed(lookup, exec, resolution.unit, borrowed);
+            return afterBorrowed(exec, resolution.unit, borrowed);
         },
         .deferred => |deferred| {
             const later: ActivationResolution = .{
@@ -321,12 +298,11 @@ pub fn resumeWith(
         },
         // Only a clock-forfeited hidden command can leave one revealing, and its Unit Turn is not
         // on top: it resumes as a plain one.
-        .turn, .revealing => |turn| return resumeTurn(lookup, exec, resolution.unit, turn),
+        .turn, .revealing => |turn| return resumeTurn(exec, resolution.unit, turn),
     }
 }
 
 fn resumeTurn(
-    lookup: *const Lookup,
     exec: *Exec,
     unit: ids.UnitId,
     waiting: Turn,
@@ -343,7 +319,7 @@ fn resumeTurn(
                 } },
             };
             try stack.wait(exec, .{ .activation = later });
-            return resolveAction(lookup, exec, unit, kind);
+            return resolveAction(exec, unit, kind);
         }
     }
     const top = exec.view().decisionTop() orelse return;
@@ -352,13 +328,12 @@ fn resumeTurn(
     const turn = top.unit_turn;
     const later = @backingInt(waiting.stage) > @backingInt(turn.stage);
     const reached = if (later) waiting.stage else turn.stage;
-    if (waiting.ends) return endTurn(lookup, exec, unit, reached);
-    try advanceTurn(lookup, exec, turn, reached);
+    if (waiting.ends) return endTurn(exec, unit, reached);
+    try advanceTurn(exec, turn, reached);
 }
 
 /// `stage` is never behind the Unit Turn's.
 fn advanceTurn(
-    lookup: *const Lookup,
     exec: *Exec,
     turn: Decision.UnitTurn,
     stage: Stage,
@@ -370,7 +345,7 @@ fn advanceTurn(
     var next = turn;
     next.stage = stage;
     if (gone or (stage == .after_action and (borrowed or !try hasAbility(exec, next)))) {
-        return endTurn(lookup, exec, turn.unit, stage);
+        return endTurn(exec, turn.unit, stage);
     }
     if (stage == turn.stage) return;
     try stack.dismiss(exec);
@@ -412,7 +387,6 @@ const Start = struct {
 /// The Triggers of the Activation and the Action starting, then the command. When one of them
 /// asks a Decision, the command waits for the answer (`deferCommand`).
 fn startThenPerform(
-    lookup: *const Lookup,
     exec: *Exec,
     unit: ids.UnitId,
     command: ActivationCommand,
@@ -423,10 +397,10 @@ fn startThenPerform(
     const depth = exec.view().decisions.len;
     if (start.opened) {
         const started: Trigger = .{ .activation_started = .{ .unit = unit } };
-        try notify.notifyFrom(lookup, exec, started, .{});
+        try notify.notifyFrom(exec, started, .{});
     }
     if (command.kind()) |kind| {
-        if (!start.further_batch) try startAction(lookup, exec, unit, kind);
+        if (!start.further_batch) try startAction(exec, unit, kind);
     }
     if (exec.view().decisions.len == depth) return perform(exec, command);
     return deferCommand(exec, .{ .state = opened, .event_count = opened_events }, unit, command);
@@ -491,15 +465,14 @@ pub fn extraMove(
     path: LeaderPath,
     distance_max: i32,
 ) Ctx.Error!void {
-    try startAction(ctx.lookup, ctx.exec, unit, .move);
+    try startAction(ctx.exec, unit, .move);
     try ctx.performMove(unit, path, distance_max);
-    try resolveAction(ctx.lookup, ctx.exec, unit, .move);
+    try resolveAction(ctx.exec, unit, .move);
 }
 
 /// R-100: declaring an Action ends the Unit's `until_action` Effects. A hidden Unit's Action
 /// starts before it is shown, so nothing hears of it.
 fn startAction(
-    lookup: *const Lookup,
     exec: *Exec,
     unit: ids.UnitId,
     kind: ActionKind,
@@ -508,19 +481,18 @@ fn startAction(
     if (view.roster == .closed and redaction.isHidden(view.findUnit(unit).?)) return;
     try expiry.endUntilAction(exec, unit);
     const started: Trigger = .{ .action_started = .{ .unit = unit, .action = kind } };
-    try notify.notifyFrom(lookup, exec, started, .{});
+    try notify.notifyFrom(exec, started, .{});
 }
 
 /// Every Action, Hold included (FAQ). A Destroyed Unit's Action resolves with nobody to hear.
 fn resolveAction(
-    lookup: *const Lookup,
     exec: *Exec,
     unit: ids.UnitId,
     kind: ActionKind,
 ) Exec.Error!void {
     if (exec.view().findUnit(unit).?.destroyed) return;
     const resolved: Trigger = .{ .action_resolved = .{ .unit = unit, .action = kind } };
-    try notify.notifyFrom(lookup, exec, resolved, .{});
+    try notify.notifyFrom(exec, resolved, .{});
 }
 
 /// The Action the Unit has not reported resolved yet, taken off its Resolution: one that

@@ -56,13 +56,12 @@ pub fn chargeDistance(speed_inches: u8, roll: u8) u32 {
 
 /// What the Unit's passives and Effects make of its Charge Roll: the dice, of which the highest
 /// counts, and the inches added to it. The roll itself keeps to `charge_dice_count_max`.
-pub fn chargeRollWith(
-    lookup: *const abilities.Lookup,
+pub fn chargeRollOf(
     reader: *const Reader,
     unit: ids.UnitId,
 ) questions.ChargeRoll {
     var question: questions.Question = .{ .charge_roll = .{ .unit = unit } };
-    asking.askWith(lookup, reader, unit, &question);
+    asking.ask(reader, unit, &question);
     return question.charge_roll;
 }
 
@@ -82,7 +81,7 @@ pub fn chargeTargets(
     if (disengagePenalty(&reader, unit_id) or unit.statuses.burrowed) return &.{};
     if (scene.isFlying(scene.profileOf(view.rules_version, unit))) return &.{};
     const speed = characteristics.speed(&reader, unit_id) orelse return &.{};
-    const bonus = chargeRollWith(&abilities.ability, &reader, unit_id).bonus;
+    const bonus = chargeRollOf(&reader, unit_id).bonus;
     const furthest = chargeDistance(speed, charge_roll_max_inches +| bonus);
     const reach = @min(@as(i32, @intCast(furthest)) + geometry.limits.engagement_range, reach_max);
     var found: std.ArrayList(ids.UnitId) = .empty;

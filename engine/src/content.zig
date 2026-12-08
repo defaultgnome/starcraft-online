@@ -142,8 +142,8 @@ test "every lookup returns the id asked for, in every live version" {
     }
 }
 
-fn expectIds(version: RulesVersion, comptime Id: type, comptime lookup: anytype) !void {
+fn expectIds(version: RulesVersion, comptime Id: type, comptime found: anytype) !void {
     for (std.enums.values(Id)) |id| {
-        try std.testing.expectEqual(id, lookup(version, id).id);
+        try std.testing.expectEqual(id, found(version, id).id);
     }
 }

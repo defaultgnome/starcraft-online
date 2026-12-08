@@ -77,19 +77,19 @@ pub fn speed(reader: *const Reader, id: ids.UnitId) ?u8 {
         .unit = id,
         .tally = tallyOf(reader, id, .speed),
     } };
-    askTokens(reader.lookup, reader, &question);
+    askTokens(reader, &question);
     return question.token_speed.tally.value(printed);
 }
 
 /// FAQ: abilities do not work in Reserves, so a Deploy goes by the printed Speed changed only by
 /// the Effects the Unit carries (a Stimpack resolved through Raiders Roll). Null cannot move.
-pub fn speedInReserves(lookup: *const abilities.Lookup, reader: *const Reader, id: ids.UnitId) ?u8 {
+pub fn speedInReserves(reader: *const Reader, id: ids.UnitId) ?u8 {
     const unit = reader.unit(id);
     const printed = printedSpeed(reader.profile(id), unit.modelCount()) orelse return null;
     var tally: Tally = .{ .unit = id };
     addEffects(&tally, unit.effects, .speed);
     var question: Question = .{ .speed = tally };
-    askEffects(lookup, reader, unit, .all, &question);
+    askEffects(reader, unit, .all, &question);
     return question.speed.value(printed);
 }
 
@@ -157,23 +157,11 @@ pub fn weapon(
     slot: *const loadout.WeaponSlot,
     target: ?ids.UnitId,
 ) Allocator.Error!WeaponStats {
-    return weaponWith(reader.lookup, reader, attacker, slot, target);
+    return weaponCarrying(reader, attacker, slot, target, &.{});
 }
 
-/// `weapon` with the abilities' code from `lookup`, so tests can supply their own.
-pub fn weaponWith(
-    lookup: *const abilities.Lookup,
-    reader: *const Reader,
-    attacker: ids.UnitId,
-    slot: *const loadout.WeaponSlot,
-    target: ?ids.UnitId,
-) Allocator.Error!WeaponStats {
-    return weaponCarrying(lookup, reader, attacker, slot, target, &.{});
-}
-
-/// `weaponWith` for an attack that kept `changes` after spending their sources.
+/// `weapon` for an attack that kept `changes` after spending their sources.
 pub fn weaponCarrying(
-    lookup: *const abilities.Lookup,
     reader: *const Reader,
     attacker: ids.UnitId,
     slot: *const loadout.WeaponSlot,
@@ -198,7 +186,7 @@ pub fn weaponCarrying(
     addGrantedKeywords(asked, effects);
     addWeaponChanges(asked, effects);
     for (changes) |held| asked.change(held);
-    ask_file.askWith(lookup, reader, attacker, &question);
+    ask_file.ask(reader, attacker, &question);
     return statsOf(reader.arena, printed, asked);
 }
 
@@ -477,7 +465,9 @@ test "target keywords take the highest of the Effect and the answer" {
         .{ .source = .stimpack, .kind = .{ .ability_defined = .{ 0, 0 } } },
     };
     var question: Question = .{ .target_keywords = asked };
-    ask_file.askWith(toughAbility, &reader, 2, &question);
+    var answering = reader;
+    answering.lookup = &toughAbility;
+    ask_file.ask(&answering, 2, &question);
     try std.testing.expectEqual(2, question.target_keywords.tough);
     try std.testing.expectEqual(2, question.target_keywords.dodge);
 }

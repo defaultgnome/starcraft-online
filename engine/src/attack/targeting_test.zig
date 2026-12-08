@@ -149,11 +149,18 @@ const Fixture = struct {
 
     fn fire(fixture: *Fixture, weapon: u8, uses: ?data.AbilityId) !?Rejection {
         const sent: Attack = .{ .unit = marine, .target = enemy, .weapon = weapon, .uses = uses };
-        return ranged_attack.batchWith(standIns, &fixture.exec, sent);
+        fixture.exec.state.lookup = &standIns;
+        return ranged_attack.batch(&fixture.exec, sent);
     }
 
     fn attack(fixture: *Fixture) sequence.AttackResolution {
-        return fixture.state.resolving[fixture.state.resolving.len - 1].kind.attack;
+        // The stand-in Smart Shells is offered as a Reaction above the attack it hears.
+        var index = fixture.state.resolving.len;
+        while (index > 0) : (index -= 1) {
+            const kind = fixture.state.resolving[index - 1].kind;
+            if (kind == .attack) return kind.attack;
+        }
+        unreachable;
     }
 
     fn effectOn(
@@ -181,9 +188,9 @@ test "R-129 a target past the Range needs the command to name Smart Shells" {
     // The Twin Cannon reaches 12 inches.
     try fixture.init(2000);
     defer fixture.deinit();
-    const arena = fixture.arena.allocator();
-    const view = fixture.exec.view();
-    const found = try targeting.validTargetsWith(standIns, arena, view, marine, c14);
+    fixture.exec.state.lookup = &standIns;
+    const reader = fixture.exec.reader();
+    const found = try targeting.validTargets(&reader, marine, c14);
     try expectEqual(1, found.len);
     try expectEqual(.smart_shells, found[0].uses.?);
     try expectEqual(.target_out_of_range, (try fixture.fire(c14, null)).?);
@@ -207,7 +214,8 @@ test "naming a Reaction does not tell a Unit in Reserves from a missing one" {
             .weapon = c14,
             .uses = .smart_shells,
         };
-        const why = try ranged_attack.batchWith(standIns, &fixture.exec, sent);
+        fixture.exec.state.lookup = &standIns;
+        const why = try ranged_attack.batch(&fixture.exec, sent);
         try expectEqual(.target_illegal, why.?);
     }
 }
@@ -233,9 +241,9 @@ test "validTargets prefers a spotter to spending a Reaction" {
     defer fixture.deinit();
     try fixture.deploy(Fixture.reserve(friend, 0, .marine), 2500, 1300);
     try fixture.effectOn(friend, .coordinated_strike, .{ .ability_defined = .{ 0, 0 } });
-    const arena = fixture.arena.allocator();
-    const view = fixture.exec.view();
-    const found = try targeting.validTargetsWith(standIns, arena, view, marine, c14);
+    fixture.exec.state.lookup = &standIns;
+    const reader = fixture.exec.reader();
+    const found = try targeting.validTargets(&reader, marine, c14);
     try expectEqual(friend, found[0].spotter.?.unit);
     try expectEqual(null, found[0].uses);
 }

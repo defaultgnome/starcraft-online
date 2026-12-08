@@ -48,39 +48,36 @@ pub fn usableAbilities(
     view: *const GameView,
     unit: ids.UnitId,
 ) Error![]const AbilityOption {
-    return usableAbilitiesWith(&abilities.ability, arena, view, unit);
-}
-
-/// `usableAbilities` with the abilities' code from `lookup`, so tests can supply their own.
-pub fn usableAbilitiesWith(
-    lookup: *const Lookup,
-    arena: Allocator,
-    view: *const GameView,
-    unit: ids.UnitId,
-) Error![]const AbilityOption {
     var scratch: Scratch = .{ .arena = arena };
     _ = try scratch.boardOf(view);
     const reader: Reader = .{ .view = view, .arena = arena, .scratch = &scratch };
+    const found = try usableAbilitiesOf(&reader, unit);
+    try scratch.check();
+    return found;
+}
+
+/// `usableAbilities` over a Reader, whose `lookup` is the abilities' code (tests supply their
+/// own). The Reader's Board must be built and its arena must hold the result.
+pub fn usableAbilitiesOf(reader: *const Reader, unit: ids.UnitId) Error![]const AbilityOption {
+    const view = reader.view;
     const acting = view.findUnit(unit) orelse return error.UnknownUnit;
     var found: std.ArrayList(AbilityOption) = .empty;
     const profile = content.unitProfile(view.rules_version, acting.profile);
     const own: AbilityOwner = .{ .unit = unit };
-    for (profile.abilities) |text| try offer(lookup, &reader, unit, own, text.id, &found);
+    for (profile.abilities) |text| try offer(reader, unit, own, text.id, &found);
     for (profile.upgrades) |upgrade| {
         const text = upgrade.ability orelse continue;
-        try offer(lookup, &reader, unit, own, text.id, &found);
+        try offer(reader, unit, own, text.id, &found);
     }
     for (view.players[acting.owner].cards, 0..) |held, index| {
         const texts = owners.cardAbilities(view.rules_version, held.card);
         const owner: AbilityOwner = .{ .card = @intCast(index) };
-        for (texts) |text| try offer(lookup, &reader, unit, owner, text.id, &found);
+        for (texts) |text| try offer(reader, unit, owner, text.id, &found);
     }
-    try scratch.check();
     return found.items;
 }
 
 fn offer(
-    lookup: *const Lookup,
     reader: *const Reader,
     unit: ids.UnitId,
     owner: AbilityOwner,
@@ -88,7 +85,7 @@ fn offer(
     found: *std.ArrayList(AbilityOption),
 ) Allocator.Error!void {
     const view = reader.view;
-    const written = lookup(ability);
+    const written = reader.lookup(ability);
     if (!written.implemented) return;
     const player = view.findUnit(unit).?.owner;
     const printed = switch (availability.of(view, player, unit, owner, ability)) {
@@ -104,7 +101,7 @@ fn offer(
             .targets = &.{},
             .option = @intCast(option),
         };
-        if (!costs.affordable(lookup, reader, use, unit, printed)) continue;
+        if (!costs.affordable(reader, use, unit, printed)) continue;
         use.paid = costs.amountOf(written, reader, use, printed) orelse 1;
         if (written.gate) |gate| {
             if (gate(reader, use) != null) continue;
@@ -159,16 +156,15 @@ pub fn eligibleReactions(
     if (player >= ids.player_count) return error.PlayerOutOfRange;
     try checkTrigger(view, trigger);
     const reader: Reader = .{ .view = view, .arena = arena, .scratch = &scratch };
-    const found = try reactionsWith(&abilities.ability, &reader, player, trigger);
+    const found = try reactionsOf(&reader, player, trigger);
     try scratch.check();
     return found;
 }
 
-/// `eligibleReactions` with the abilities' code from `lookup`, so tests can supply their own.
+/// `eligibleReactions` over a Reader, whose `lookup` is the abilities' code.
 /// The view must load as a board and the trigger name only Units of it. Units come first, by id,
 /// then cards.
-pub fn reactionsWith(
-    lookup: *const Lookup,
+pub fn reactionsOf(
     reader: *const Reader,
     player: ids.PlayerId,
     trigger: Trigger,
@@ -182,16 +178,16 @@ pub fn reactionsWith(
         if (unit.owner != player or !unit.onBattlefield()) continue;
         const profile = content.unitProfile(view.rules_version, unit.profile);
         const own: AbilityOwner = .{ .unit = unit.id };
-        for (profile.abilities) |text| try offerReaction(lookup, asked, own, text.id, &found);
+        for (profile.abilities) |text| try offerReaction(asked, own, text.id, &found);
         for (profile.upgrades) |upgrade| {
             const text = upgrade.ability orelse continue;
-            try offerReaction(lookup, asked, own, text.id, &found);
+            try offerReaction(asked, own, text.id, &found);
         }
     }
     for (view.players[player].cards, 0..) |held, index| {
         const owner: AbilityOwner = .{ .card = @intCast(index) };
         for (owners.cardAbilities(view.rules_version, held.card)) |text| {
-            try offerReaction(lookup, asked, owner, text.id, &found);
+            try offerReaction(asked, owner, text.id, &found);
         }
     }
     return found.items;
@@ -204,7 +200,6 @@ const Asked = struct {
 };
 
 fn offerReaction(
-    lookup: *const Lookup,
     asked: Asked,
     owner: AbilityOwner,
     ability: data.AbilityId,
@@ -212,7 +207,7 @@ fn offerReaction(
 ) Allocator.Error!void {
     const reader = asked.reader;
     const view = reader.view;
-    const written = lookup(ability);
+    const written = reader.lookup(ability);
     if (!written.implemented or written.kind != .reaction) return;
     if (std.mem.findScalar(TriggerKind, written.triggers, asked.trigger) == null) return;
     // Null for an upgrade the Unit did not take.
@@ -232,14 +227,14 @@ fn offerReaction(
         .unit => |id| {
             const unit = view.findUnit(id).?;
             if (availability.usedUp(view, asked.player, unit, owner, printed)) return;
-            if (!costs.affordable(lookup, reader, use, id, printed)) return;
+            if (!costs.affordable(reader, use, id, printed)) return;
         },
         // R-131
         .card => if (written.for_unit) |named| {
             const unit = view.findUnit(named(asked.trigger)).?;
             if (availability.usedUp(view, asked.player, unit, owner, printed)) return;
-            if (!costs.affordable(lookup, reader, use, unit.id, printed)) return;
-        } else if (!anyUnitMayUse(lookup, reader, use, printed)) return,
+            if (!costs.affordable(reader, use, unit.id, printed)) return;
+        } else if (!anyUnitMayUse(reader, use, printed)) return,
     }
     const occasion: abilities.Occasion = .{
         .player = asked.player,
@@ -255,7 +250,6 @@ fn offerReaction(
 /// player names only in the answer when the card does not: one must be left that has not used it
 /// and for which it is affordable.
 fn anyUnitMayUse(
-    lookup: *const Lookup,
     reader: *const Reader,
     use: abilities.Use,
     printed: data.AbilityText,
@@ -264,7 +258,7 @@ fn anyUnitMayUse(
     for (view.units) |*unit| {
         if (unit.owner != use.player or !unit.onBattlefield()) continue;
         if (availability.usedUp(view, use.player, unit, use.owner, printed)) continue;
-        if (costs.affordable(lookup, reader, use, unit.id, printed)) return true;
+        if (costs.affordable(reader, use, unit.id, printed)) return true;
     }
     return false;
 }

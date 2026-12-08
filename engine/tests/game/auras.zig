@@ -173,7 +173,8 @@ fn beside(
 
 fn diceLost(s: *GameScenario, defender: engine.UnitId) i8 {
     var question: Question = .{ .target_keywords = .{ .defender = defender, .attacker = null } };
-    engine.asking.askWith(auraAbilities, &s.reader(), defender, &question);
+    s.useAbilities(&auraAbilities);
+    engine.asking.ask(&s.reader(), defender, &question);
     return question.target_keywords.attack_dice;
 }
 
@@ -235,7 +236,8 @@ test "R-109 detection checks as an ability ends, and BURROWED stays" {
     s.state.public.players[0].cards = &.{.{ .card = .{ .faction = .terran_armed_forces } }};
     try s.decide(.{ .unit_turn = .{ .player = 0, .unit = marine, .stage = .before_action } });
     var exec = engine.Exec.init(s.arena.allocator(), &s.state);
-    try expectEqual(null, try engine.use.useWith(auraAbilities, &exec, .{
+    exec.state.lookup = &auraAbilities;
+    try expectEqual(null, try engine.use.handleUse(&exec, .{
         .unit = marine,
         .owner = .{ .unit = marine },
         .ability = .stimpack,
@@ -444,7 +446,7 @@ test "a token answers its ability's aura for as long as it lies there" {
 
 fn detected(s: *GameScenario, unit: engine.UnitId) bool {
     var question: Question = .{ .detection = .{ .unit = unit } };
-    engine.asking.askWith(auraAbilities, &s.reader(), unit, &question);
+    engine.asking.ask(&s.reader(), unit, &question);
     return question.detection.detected;
 }
 
@@ -470,7 +472,8 @@ test "R-109 detection checks as an ability starts, before it resolves" {
     s.state.public.players[0].cards = &.{.{ .card = .{ .faction = .terran_armed_forces } }};
     try s.decide(.{ .unit_turn = .{ .player = 0, .unit = marine, .stage = .before_action } });
     var exec = engine.Exec.init(s.arena.allocator(), &s.state);
-    try expectEqual(null, try engine.use.useWith(lookingAbilities, &exec, .{
+    exec.state.lookup = &lookingAbilities;
+    try expectEqual(null, try engine.use.handleUse(&exec, .{
         .unit = marine,
         .owner = .{ .unit = marine },
         .ability = .stimpack,
