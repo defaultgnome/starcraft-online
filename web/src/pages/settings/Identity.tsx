@@ -1,6 +1,5 @@
 import { createSignal, Show } from "solid-js";
-import { useUpdateMe } from "../../data/mutations";
-import { settings } from "../../data/settings";
+import { useRename } from "../../data/settings";
 import type { Me } from "../../gen/api";
 import { Avatar } from "../../ui/Avatar";
 import { Button } from "../../ui/Button";
@@ -9,7 +8,7 @@ import { TextField } from "../../ui/TextField";
 /** Avatar and name; the pencil swaps the name for a field. */
 export function Identity(props: { me: Me }) {
   const [draft, setDraft] = createSignal<string | null>(null);
-  const update = useUpdateMe();
+  const rename = useRename();
 
   function save(event: SubmitEvent): void {
     event.preventDefault();
@@ -18,9 +17,8 @@ export function Identity(props: { me: Me }) {
       setDraft(null);
       return;
     }
-    const body = { username, icon_id: props.me.icon_id, settings: settings() };
     // A failure toasts by itself and leaves the field open.
-    update.mutate(body).then(
+    rename.save(username).then(
       () => setDraft(null),
       () => {},
     );
@@ -67,7 +65,7 @@ export function Identity(props: { me: Me }) {
               onInput={setDraft}
             />
           </div>
-          <Button size="small" type="submit" disabled={update.isPending}>
+          <Button size="small" type="submit" disabled={rename.pending()}>
             Save
           </Button>
           <Button size="small" onClick={() => setDraft(null)}>

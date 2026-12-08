@@ -242,6 +242,8 @@ pub fn placeAll(exec: *Exec, staged: *const Staged, request: Request) Exec.Error
         .rejected => |rejection| return .{ .rejected = rejection },
     };
     if (staged.deploying) {
+        // A Deploy sets every Model; a Unit staged under the Move rule (a morph) may leave one.
+        if (!allSet(spots)) return .{ .rejected = .end_illegal };
         try emitDeploy(exec, staged, request.path, spots);
     } else {
         if (staged.set_directly) {
@@ -385,6 +387,18 @@ fn anyOverlap(circles: []const Circle) bool {
     return false;
 }
 
+fn allSet(spots: []const Spot) bool {
+    for (spots) |spot| if (spot.at == null) return false;
+    return true;
+}
+
+test "a Deploy with a Follower left without a spot is not set" {
+    const set: Spot = .{ .model = 1, .at = .{ .x = 0, .y = 0 }, .in_coherency = true };
+    const unset: Spot = .{ .model = 2, .at = null, .in_coherency = false };
+    try std.testing.expect(allSet(&.{set}));
+    try std.testing.expect(!allSet(&.{ set, unset }));
+}
+
 /// `unit_deployed` comes first: until it, a Closed Lists Unit may not be named (ADR-0012).
 fn emitDeploy(
     exec: *Exec,
@@ -395,7 +409,6 @@ fn emitDeploy(
     var unit = staged.unit;
     const models = try exec.arena.dupe(Model, unit.models);
     models[staged.leader].position = path[path.len - 1];
-    // A Deploy sets every Model or is refused.
     for (spots) |spot| models[spot.model].position = spot.at.?;
     unit.models = models;
     unit.deployed = true;

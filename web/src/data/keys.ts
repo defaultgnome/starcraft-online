@@ -2,10 +2,11 @@
 export const keys = {
   me: ["me"],
   health: ["health"],
-  content: ["content"],
+  /** Content Data differs per Rules Version, so each version has its own entry. */
+  content: (rules_version: string) => ["content", rules_version] as const,
   lists: ["lists"],
   tables: ["tables"],
-  profile: (user_id: number) => ["profile", user_id] as const,
-  history: (user_id: number) => ["history", user_id] as const,
+  profile: (user_id: number | null) => ["profile", user_id] as const,
+  history: (user_id: number | null) => ["history", user_id] as const,
   leaderboard: ["leaderboard"],
 } as const;

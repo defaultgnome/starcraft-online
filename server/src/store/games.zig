@@ -162,6 +162,7 @@ test "a table becomes a game in setup with both players" {
         .tactical_cards = &.{},
         .creep_card = null,
         .minerals = 0,
+        .playable = true,
         .updated_at_s = 0,
     };
     const game_id = try createFromTable(&store, arena.allocator(), .{
@@ -206,6 +207,7 @@ test "no game for a player whose account is gone" {
         .tactical_cards = &.{},
         .creep_card = null,
         .minerals = 0,
+        .playable = true,
         .updated_at_s = 0,
     };
     const refused = createFromTable(&store, arena.allocator(), .{

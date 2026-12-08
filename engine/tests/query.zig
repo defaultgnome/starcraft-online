@@ -2,6 +2,7 @@
 
 const std = @import("std");
 const engine = @import("engine");
+const geometry_limits = engine.geometry.limits;
 const abi = engine.wasm_abi;
 
 const gpa = std.testing.allocator;
@@ -143,12 +144,12 @@ test "queries refuse too many Models or waypoints" {
     const model = "{\"position\":{\"x\":560,\"y\":1000},\"base\":{\"circle\":{\"radius\":63}}," ++
         "\"damage\":0}";
     try expectRefused(model, try repeated(arena, model, 32), "There are too many Models.");
-    const nine = try std.mem.concat(arena, u8, &.{
+    const too_many = try std.mem.concat(arena, u8, &.{
         "{\"unit\":1,\"leader\":0,\"to\":{\"x\":700,\"y\":1400},\"waypoints\":[",
-        try repeated(arena, "{\"x\":700,\"y\":1100}", 9),
+        try repeated(arena, "{\"x\":700,\"y\":1100}", geometry_limits.waypoint_count_max + 1),
         "]}",
     });
-    try expectMove(nine, "That move has too many waypoints.");
+    try expectMove(too_many, "That move has too many waypoints.");
 }
 
 test "queries refuse a request out of bounds" {

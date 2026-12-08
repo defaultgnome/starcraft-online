@@ -27,7 +27,7 @@ const Obstacles = obstacle_types.Obstacles;
 const Point = shapes.Point;
 
 /// The spacing of the spots tried (ADR-0011), in 1/100 inch.
-const search_step_hundredths: i32 = 25;
+const search_step_hundredths = limits.grid_step_hundredths;
 /// Hard limit: the Models of a Unit besides the Leading one.
 const follower_count_max = limits.unit_model_count_max - 1;
 /// Marks a spot that can take no Model for the rest of an attempt.

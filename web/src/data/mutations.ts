@@ -3,6 +3,7 @@ import type * as wire from "../gen/api";
 import { api, type Method } from "./client";
 import { keys } from "./keys";
 import { signOutMark } from "./session";
+import { adoptUser } from "./session-cache";
 
 // Account forms show failures next to their fields, so their mutations are silent (no toast).
 
@@ -102,9 +103,7 @@ function useSignIn<Body>(path: string) {
   return useMutation(() => ({
     mutationFn: (body: Body) => api<wire.Me>("POST", path, body),
     meta: { silent: true },
-    onSuccess: (me: wire.Me) => {
-      client.setQueryData(keys.me, me);
-    },
+    onSuccess: (me: wire.Me) => adoptUser(client, me),
   }));
 }
 
@@ -115,8 +114,7 @@ function useSignOut<Variables = void>(write: (variables: Variables) => Promise<v
     mutationFn: write,
     onSuccess: () => {
       signOutMark.set(true);
-      client.setQueryData(keys.me, null);
-      client.removeQueries({ predicate: (query) => query.queryKey[0] !== keys.me[0] });
+      adoptUser(client, null);
     },
   }));
 }

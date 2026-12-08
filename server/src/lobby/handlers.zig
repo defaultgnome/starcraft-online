@@ -90,6 +90,8 @@ pub fn leave(app: *App, ex: *Exchange) anyerror!void {
     ex.noContent();
 }
 
+const unplayable_message = "That list no longer works with the current rules. Edit or replace it.";
+
 pub fn seat(app: *App, ex: *Exchange) anyerror!void {
     const user_id = try app.requireUser(ex);
     const table_id = try ex.paramId("id");
@@ -100,6 +102,7 @@ pub fn seat(app: *App, ex: *Exchange) anyerror!void {
         const found = lists.findOwned(&app.store, ex.arena, user_id, list_id, rules.minerals);
         const list = try found orelse
             return ex.fail(.not_found, "That list no longer exists.", "list_id");
+        if (!list.playable) return ex.fail(.conflict, unplayable_message, "list_id");
         summary = lists.summary(list);
         print = try lists.fingerprint(ex.arena, list);
     }
@@ -148,6 +151,7 @@ fn createGame(app: *App, ex: *Exchange, starting: Lobby.Starting) !api.GameId {
         if (try lists.fingerprint(ex.arena, list) != seated.fingerprint) {
             return ex.fail(.conflict, list_changed_message, null);
         }
+        if (!list.playable) return ex.fail(.conflict, unplayable_message, null);
         player.* = .{ .user_id = seated.user_id, .list = list };
     }
     var game_seed: [32]u8 = undefined;

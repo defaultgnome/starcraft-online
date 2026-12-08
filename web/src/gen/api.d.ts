@@ -98,6 +98,7 @@ export interface ArmyList {
   tactical_cards: TacticalCardId[];
   creep_card: CreepCardId | null;
   minerals: number;
+  playable: boolean;
   updated_at_s: number;
 }
 
@@ -237,6 +238,7 @@ export interface HistoryEntry {
   game_id: number;
   status: GameStatus;
   ranked: boolean;
+  readable: boolean;
   scale: EngagementScale;
   created_at_s: number;
   ended_at_s: number | null;

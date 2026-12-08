@@ -136,13 +136,15 @@ fn outside(obstacles: *const Obstacles, edge: Segment) Segment {
     const radius = obstacles.mover.radius;
     var line = edge;
     if (edge.a.y == edge.b.y) {
-        assert(edge.a.y == 0 or edge.a.y == battlefield.height);
-        line.a.y += if (edge.a.y == 0) -radius else radius;
+        const low = edge.a.y == 0;
+        if (!low) assert(edge.a.y == battlefield.height);
+        line.a.y += if (low) -radius else radius;
         line.b.y = line.a.y;
     } else {
         assert(edge.a.x == edge.b.x);
-        assert(edge.a.x == 0 or edge.a.x == battlefield.width);
-        line.a.x += if (edge.a.x == 0) -radius else radius;
+        const low = edge.a.x == 0;
+        if (!low) assert(edge.a.x == battlefield.width);
+        line.a.x += if (low) -radius else radius;
         line.b.x = line.a.x;
     }
     return line;
