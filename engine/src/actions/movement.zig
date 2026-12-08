@@ -14,6 +14,7 @@ const reactions = @import("../reactions.zig");
 const followers = @import("followers.zig");
 const casualties = @import("../attack/casualties.zig");
 const abilities = @import("../abilities.zig");
+const arrival = @import("../abilities/arrival.zig");
 const ActionKind = @import("../action.zig").ActionKind;
 const Command = @import("../command.zig").Command;
 const Lookup = abilities.Lookup;
@@ -48,6 +49,67 @@ pub fn deployWith(
     unit: ids.UnitId,
     path: Command.UnitPath,
 ) Exec.Error!?Rejection {
+    if (deployProblem(exec, unit, path)) |rejection| return rejection;
+    if (path.via != .entry_edge) return arrival.arrive(lookup, exec, unit, path);
+    const found = exec.view().findUnit(unit).?;
+    const refused = try deployMove(lookup, exec, unit, path, entryOf(exec, found, path.from));
+    if (refused) |rejection| return rejection;
+    try arrival.entered(exec, unit, path.via);
+    return null;
+}
+
+/// A Deploy move from `entry`, refused when null: up to the Unit's Speed, outside the enemy's
+/// Zones of Influence. Then the Reactions to the Deploy are offered.
+pub fn deployMove(
+    comptime lookup: Lookup,
+    exec: *Exec,
+    unit: ids.UnitId,
+    path: Command.UnitPath,
+    entry: ?followers.Entry,
+) Exec.Error!?Rejection {
+    const found = exec.view().findUnit(unit).?;
+    const reader = readerOf(exec);
+    const budget = budgetOf(arrival.speedInReserves(&reader, unit) orelse
+        return .not_eligible_now);
+    const zones = try enemyZones(exec, found.owner) orelse return .not_eligible_now;
+    const from = entry orelse return .deploy_refused;
+    // FAQ: a Unit in Reserves has no working abilities, so only its player's cards answer.
+    const rules = followers.rulesWith(lookup, &reader, unit);
+    const staged = try followers.stageRuled(exec, unit, path.leader, from, rules);
+    const rejection = try reposition(exec, &staged, path, .{ .deploy = zones }, budget);
+    if (rejection) |refused| return refused;
+    try reactions.offer(exec, .{ .unit_deployed = .{ .unit = unit } });
+    try followers.moveEndedWith(lookup, exec, unit, .deploy);
+    return null;
+}
+
+/// A Unit in Reserves set down, not moved: the Leading Model at `path.to`, the others around
+/// it, outside the enemy's Zones of Influence and Engagement Range. Then the Reactions to the
+/// Deploy are offered.
+pub fn deploySet(exec: *Exec, unit: ids.UnitId, path: Command.UnitPath) Exec.Error!?Rejection {
+    // Set, not moved: there is no way to name.
+    if (path.waypoints.len > 0) return .end_illegal;
+    const found = exec.view().findUnit(unit).?;
+    const zones = try enemyZones(exec, found.owner) orelse return .not_eligible_now;
+    const rule: movement_rules.EndRule = .{ .deploy = zones };
+    const staged = try followers.stageArrival(exec, unit, path.leader, path.to);
+    if (!movement_rules.modelEndpointLegal(&staged.obstacles, rule, path.to)) {
+        const in_zone = movement_rules.moveEndpointLegal(&staged.obstacles, path.to);
+        return if (in_zone) .in_zone_of_influence else .end_illegal;
+    }
+    const line = try exec.arena.dupe(Point, &.{ path.to, path.to });
+    const outcome = try followers.placeAll(exec, &staged, .{
+        .path = line,
+        .rule = rule,
+        .manual = path.followers,
+    });
+    if (outcome == .rejected) return outcome.rejected;
+    try reactions.offer(exec, .{ .unit_deployed = .{ .unit = unit } });
+    return null;
+}
+
+/// What every Deploy asks before looking at where the Unit comes in.
+pub fn deployProblem(exec: *Exec, unit: ids.UnitId, path: Command.UnitPath) ?Rejection {
     const found = exec.view().findUnit(unit) orelse return .unit_not_found;
     if (found.deployed or found.destroyed) return .not_eligible_now;
     const model_count = found.modelCount();
@@ -57,21 +119,7 @@ pub fn deployWith(
     if (supply.availableSupply(&reader, found.owner)) |available| {
         if (supply.poolSupply(&reader, unit) > available) return .not_enough_supply;
     }
-    if (pointsProblem(exec, path)) |rejection| return rejection;
-    // FAQ: abilities do not work in Reserves, so a Deploy goes by the printed Speed.
-    const profile = content.unitProfile(exec.view().rules_version, found.profile);
-    const budget = budgetOf(characteristics.printedSpeed(profile, model_count) orelse
-        return .not_eligible_now);
-    const zones = try enemyZones(exec, found.owner) orelse return .not_eligible_now;
-    const entry = entryOf(exec, found, path.from) orelse return .deploy_refused;
-    // FAQ: a Unit in Reserves has no working abilities, so only its player's cards answer.
-    const rules = followers.rulesWith(lookup, &reader, unit);
-    const staged = try followers.stageRuled(exec, unit, path.leader, entry, rules);
-    const rejection = try reposition(exec, &staged, path, .{ .deploy = zones }, budget);
-    if (rejection) |refused| return refused;
-    try reactions.offer(exec, .{ .unit_deployed = .{ .unit = unit } });
-    try followers.moveEndedWith(lookup, exec, unit, .deploy);
-    return null;
+    return pointsProblem(exec, path);
 }
 
 pub fn move(exec: *Exec, unit: ids.UnitId, path: Command.UnitPath) Exec.Error!?Rejection {
@@ -257,6 +305,8 @@ fn moverProblem(exec: *const Exec, unit: ids.UnitId, path: Command.UnitPath) ?Re
     const found = exec.view().findUnit(unit) orelse return .unit_not_found;
     if (!found.onBattlefield()) return .unit_in_reserves;
     if (path.leader >= found.models.len) return .end_illegal;
+    // Only a Deploy comes in from somewhere.
+    if (path.via != .entry_edge) return .not_eligible_now;
     return pointsProblem(exec, path);
 }
 
@@ -313,16 +363,22 @@ fn entryOf(exec: *const Exec, unit: *const Unit, from: ?Point) ?followers.Entry 
     for (card.entry_edges) |edge| {
         if (edge.colour != colour) continue;
         const stretch = geometry.measure.entryStretch(&view.map, edge);
-        const across = stretch.a.y == stretch.b.y;
-        const line = if (across) stretch.a.y else stretch.a.x;
-        const outside: i32 = if (line == 0) -radius else line + radius;
-        if ((if (across) point.y else point.x) != outside) continue;
-        const along = if (across) point.x else point.y;
-        if (along < if (across) stretch.a.x else stretch.a.y) continue;
-        if (along > if (across) stretch.b.x else stretch.b.y) continue;
-        return .{ .from = point, .edge = stretch };
+        if (entryAlong(stretch, radius, point)) |entry| return entry;
     }
     return null;
+}
+
+/// Coming in across `stretch` of the battlefield's edge, with the Leading Model's Base, of
+/// `radius`, centred on `from` and touching it from outside (R-033).
+pub fn entryAlong(stretch: geometry.Segment, radius: i32, from: Point) ?followers.Entry {
+    const across = stretch.a.y == stretch.b.y;
+    const line = if (across) stretch.a.y else stretch.a.x;
+    const outside: i32 = if (line == 0) -radius else line + radius;
+    if ((if (across) from.y else from.x) != outside) return null;
+    const along = if (across) from.x else from.y;
+    if (along < if (across) stretch.a.x else stretch.a.y) return null;
+    if (along > if (across) stretch.b.x else stretch.b.y) return null;
+    return .{ .from = from, .edge = stretch };
 }
 
 test {

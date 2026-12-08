@@ -4,6 +4,7 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const data = @import("data");
 const abilities = @import("../abilities.zig");
+const arrival = @import("arrival.zig");
 const command = @import("../command.zig");
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
@@ -81,6 +82,8 @@ pub fn useWith(
     if (written.check.?(&reader, use)) |refused| return refused;
 
     const discounts = try exec.arena.dupe(command.Discount, used.discounts);
+    // Before the first event of the use, which names the Unit.
+    try arrival.revealInReserves(exec, used.unit);
     try useCards(lookup, exec, use, discounts);
     return payAndResolve(lookup, exec, use, use.acting_unit, used.payment, discounts);
 }
@@ -312,6 +315,23 @@ pub fn targetsRefusal(
     player: ids.PlayerId,
     targets: []const command.Target,
 ) ?Rejection {
+    return targetsRefusalHiding(view, player, targets, .refused);
+}
+
+/// Whether a target may be the player's own Unit hidden in Reserves (Closed Lists).
+pub const OwnHidden = enum {
+    refused,
+    /// An `ability_input` answer: the ability deploys it (`arrival.deployAtIndicator`), and the
+    /// answer is no event.
+    allowed,
+};
+
+pub fn targetsRefusalHiding(
+    view: *const GameView,
+    player: ids.PlayerId,
+    targets: []const command.Target,
+    own_hidden: OwnHidden,
+) ?Rejection {
     if (targets.len > command_targets_max) return .target_illegal;
     for (targets) |target| {
         const named = switch (target) {
@@ -335,7 +355,8 @@ pub fn targetsRefusal(
         const unit = view.findUnit(named) orelse return .unit_not_found;
         // An event naming a hidden Unit would give it away (ADR-0012).
         if (view.roster == .closed and redaction.isHidden(unit)) {
-            return if (unit.owner == player) .unit_in_reserves else .unit_not_found;
+            if (unit.owner != player) return .unit_not_found;
+            if (own_hidden == .refused) return .unit_in_reserves;
         }
         if (target == .model and target.model.model >= unit.models.len) return .target_illegal;
     }

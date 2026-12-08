@@ -435,7 +435,8 @@ _Avoid_: rebate
 
 **Arrival**:
 A way of deploying other than from the player's Entry Edge, allowed by an ability. Zig:
-`DeployVia`.
+`DeployVia` (which way), `abilities.Arrival` (one, as the allowing ability is asked about it with
+`Ability.arrive`).
 _Avoid_: deploy variant (in player-facing text), drop
 
 **Attack Modifiers**:

@@ -506,6 +506,30 @@ pub fn speed(reader: *const Reader, id: ids.UnitId) ?u8 {
     return question.token_speed.tally.value(printed);
 }
 
+/// FAQ: abilities do not work in Reserves, so a Deploy goes by the printed Speed changed only by
+/// the Effects the Unit carries (a Stimpack resolved through Raiders Roll). Null cannot move.
+pub fn speedInReserves(lookup: *const abilities.Lookup, reader: *const Reader, id: ids.UnitId) ?u8 {
+    const unit = reader.unit(id);
+    const printed = printedSpeed(reader.profile(id), unit.modelCount()) orelse return null;
+    var tally: Tally = .{ .unit = id };
+    addEffects(&tally, unit.effects, .speed);
+    var question: Question = .{ .speed = tally };
+    askEffects(lookup, reader, unit, .all, &question);
+    return question.speed.value(printed);
+}
+
+/// The Unit's own passives alone, each named ability once (rules 10.1): in Reserves they answer
+/// only for what they say works there, which `askFrom` leaves out.
+pub fn askOwn(
+    lookup: *const abilities.Lookup,
+    reader: *const Reader,
+    subject: ids.UnitId,
+    question: *Question,
+) void {
+    var asked: std.EnumSet(data.AbilityId) = .empty;
+    askUnit(lookup, reader, reader.unit(subject), .all, &asked, question);
+}
+
 /// The card's Speed in inches for this many Models, which may be split (rules 5.1).
 pub fn printedSpeed(profile: *const data.UnitProfile, model_count: u8) ?u8 {
     if (model_count == 1) {

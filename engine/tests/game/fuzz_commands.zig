@@ -58,6 +58,7 @@ pub const Guess = struct {
             .leader = guess.random.int(u8) % 32,
             .from = if (guess.random.boolean()) guess.anywhere() else null,
             .followers = try guess.points(guess.random.uintAtMost(u8, 3)),
+            .via = guess.garbageVia(unit),
         };
         return switch (guess.random.uintLessThan(u8, 12)) {
             0 => .{ .deploy = way },
@@ -394,6 +395,24 @@ pub const Guess = struct {
                 .to = guess.anywhere(),
             } else null,
             .targets = try guess.unitIds(guess.random.uintAtMost(u8, 10)),
+        };
+    }
+
+    /// Mostly the own Entry Edge, as most Deploys are; otherwise any way to arrive.
+    fn garbageVia(guess: *const Guess, unit: UnitId) @FieldType(Command.UnitPath, "via") {
+        const other = guess.random.uintAtMost(u8, @intCast(guess.view.units.len + 1));
+        const enabler = guess.garbageOwner(unit);
+        return switch (guess.random.uintLessThan(u8, 8)) {
+            0 => .{ .table_edge = .{ .enabler = enabler, .edge = .{
+                .side = guess.random.enumValue(data.DeploymentCard.Side),
+                .from = guess.random.intRangeAtMost(i32, -100, 6000),
+                .to = guess.random.intRangeAtMost(i32, -100, 6000),
+            } } },
+            1 => .{ .place_from = .{ .unit = other, .enabler = enabler } },
+            2 => .{ .place_from_entry_edge = .{ .enabler = enabler } },
+            3 => .{ .entry_unit = .{ .unit = other, .enabler = enabler } },
+            4 => .{ .faction_indicator = .{ .token = guess.random.int(u16) } },
+            else => .entry_edge,
         };
     }
 

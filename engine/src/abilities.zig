@@ -10,6 +10,7 @@ const content = @import("content.zig");
 const effect = @import("effect.zig");
 const ids = @import("ids.zig");
 const trigger_file = @import("trigger.zig");
+const arrival_file = @import("abilities/arrival.zig");
 const AbilityResolution = @import("abilities/ctx.zig").AbilityResolution;
 const Ctx = @import("abilities/ctx.zig").Ctx;
 const Exec = @import("exec.zig").Exec;
@@ -106,6 +107,9 @@ pub const Ability = struct {
         waiting: AbilityResolution,
         answer: command.Command.AbilityInput,
     ) Exec.Error!void = null,
+    /// It lets a Unit arrive other than from its own Entry Edge: whether this arrival may be
+    /// made, and on what terms (`abilities/arrival.zig`). Asked of a Unit in Reserves too.
+    arrive: ?*const fn (reader: *const Reader, arrival: Arrival) Permit = null,
 
     pub const Kind = data.AbilityText.Kind;
 
@@ -117,6 +121,10 @@ pub const Ability = struct {
 
 /// Where the engine gets an ability's code: `ability`, or a test's own.
 pub const Lookup = fn (data.AbilityId) Ability;
+
+pub const Arrival = arrival_file.Arrival;
+pub const Permit = arrival_file.Permit;
+pub const ArrivalTerms = arrival_file.Terms;
 
 /// A trigger as it reaches one ability.
 pub const Occasion = struct {

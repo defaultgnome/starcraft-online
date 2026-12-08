@@ -1,7 +1,7 @@
 //! What a player or a spectator (null) may not see of a view (ADR-0012). Under Closed Lists a
 //! Unit that has never been on the battlefield is hidden from everyone but its owner. A Unit back
-//! in Reserves keeps its Models, and a destroyed one stays known. Once the game ends, nothing is
-//! hidden.
+//! in Reserves keeps its Models, a destroyed one stays known, and one revealed in Reserves (it
+//! used an ability there) is known from then. Once the game ends, nothing is hidden.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -36,7 +36,7 @@ pub fn redact(arena: Allocator, view: GameView, player: ?ids.PlayerId) Allocator
 
 /// Whether the opponent may not see `unit` under Closed Lists, while the game runs.
 pub fn isHidden(unit: *const Unit) bool {
-    return !unit.deployed and !unit.destroyed and unit.models.len == 0;
+    return !unit.deployed and !unit.destroyed and unit.models.len == 0 and !unit.revealed;
 }
 
 /// Would sending `event` tell someone of a Unit hidden from them? `view` is the one before it.

@@ -153,9 +153,10 @@ pub fn handleEndActivation(exec: *Exec, player: ids.PlayerId) Exec.Error!?Reject
         else => return .wrong_decision,
     };
     assert(turn.player == player);
-    // A Unit on the battlefield takes its Action first; Hold is one.
+    // A Unit on the battlefield takes its Action first; Hold is one. One in Reserves that used
+    // an ability there must Deploy (FAQ Raiders Roll: "nominated to deploy").
     const waiting = turn.stage == .before_action;
-    if (waiting and view.findUnit(turn.unit).?.onBattlefield()) return .not_eligible_now;
+    if (waiting and !view.findUnit(turn.unit).?.destroyed) return .not_eligible_now;
     try endActivation(exec, turn.unit);
     return null;
 }

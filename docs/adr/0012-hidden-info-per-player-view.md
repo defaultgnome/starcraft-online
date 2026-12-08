@@ -7,3 +7,7 @@ The only secret in the game is the opponent's undeployed roster under Closed Lis
 - The state hash ([ADR-0006](0006-small-events-and-state-hash.md)) is the hash of the player's view.
 - Browser queries run on the view. Whether an opponent's undeployed unit can react is decided on the server only.
 - Spectators get the view with both rosters hidden; replays show everything after the game.
+
+## Amendment: abilities used in Reserves
+
+A Unit in Reserves may use an ability that says it works there (Raiders Roll). Under Closed Lists the engine first emits `unit_revealed` for it, with `Unit.revealed` set, so the events of the use may name it. From then on the Unit is no longer hidden, though it is still in Reserves.

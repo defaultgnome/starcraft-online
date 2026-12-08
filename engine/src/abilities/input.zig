@@ -72,7 +72,9 @@ pub fn inputWith(
     const resolving = exec.state.resolving;
     if (resolving.len == 0 or resolving[resolving.len - 1].kind != .ability) return .wrong_decision;
     if (!answer.decline) {
-        if (use_file.targetsRefusal(exec.view(), player, answer.targets)) |why| return why;
+        const view = exec.view();
+        const refused = use_file.targetsRefusalHiding(view, player, answer.targets, .allowed);
+        if (refused) |why| return why;
         if (wanted(top.ability_input.kind, answer)) |why| return why;
     }
     return resumeWith(lookup, exec, try owned(exec, answer));
