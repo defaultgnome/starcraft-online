@@ -1,5 +1,7 @@
 // Screen/world mapping for the canvas. World units are 1/100 inch; screen units are CSS px.
 
+import { assert } from "../editor/assert";
+
 export interface Viewport {
   /** CSS px per world unit. */
   scale: number;
@@ -12,9 +14,9 @@ export const scale_min = 0.005;
 export const scale_max = 2;
 
 /** Soft limit: grid lines closer than this are thinned out. */
-const grid_gap_px_min = 3;
+const grid_gap_px_min = 2;
 /** Soft limit: thinned lines never sit further apart than an inch, in world units. */
-const grid_step_max = 100;
+const grid_step_units_max = 100;
 
 export function fitViewport(
   width: number,
@@ -54,7 +56,8 @@ export function pan(v: Viewport, dx_px: number, dy_px: number): Viewport {
 
 /** The spacing to draw a `chosen` grid at, in world units; null when it would only be noise. */
 export function visibleGridStep(chosen: number, scale: number): number | null {
-  for (let step = chosen; step <= grid_step_max; step *= 2) {
+  assert(chosen > 0, "a grid step is positive");
+  for (let step = chosen; step <= grid_step_units_max; step *= 2) {
     if (step * scale >= grid_gap_px_min) return step;
   }
   return null;

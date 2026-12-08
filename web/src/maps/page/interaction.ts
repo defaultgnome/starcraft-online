@@ -296,10 +296,13 @@ export function keyPolicy(press: {
  * button or field keeps its Space.
  */
 export function spaceStartsPan(press: {
+  /** Space is already panning: its key repeats stay with the canvas wherever the pointer goes. */
+  held: boolean;
   canvas_focused: boolean;
   canvas_hovered: boolean;
   nothing_focused: boolean;
 }): boolean {
+  if (press.held) return true;
   return press.canvas_focused || (press.canvas_hovered && press.nothing_focused);
 }
 

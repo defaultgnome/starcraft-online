@@ -450,11 +450,20 @@ describe("keyPolicy", () => {
 });
 
 describe("space to pan", () => {
-  const press = { canvas_focused: false, canvas_hovered: false, nothing_focused: true };
+  const press = {
+    held: false,
+    canvas_focused: false,
+    canvas_hovered: false,
+    nothing_focused: true,
+  };
 
   it("takes Space from the page on the focused or hovered canvas", () => {
     expect(spaceStartsPan({ ...press, canvas_focused: true, nothing_focused: false })).toBe(true);
     expect(spaceStartsPan({ ...press, canvas_hovered: true })).toBe(true);
+  });
+
+  it("keeps a held Space after the pointer leaves, so key repeats do not scroll", () => {
+    expect(spaceStartsPan({ ...press, held: true })).toBe(true);
   });
 
   it("leaves Space to the page or to a focused control", () => {

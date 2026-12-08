@@ -79,6 +79,7 @@ export function MapCanvas(props: {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.code !== "Space") return;
       const takes = spaceStartsPan({
+        held: space_held,
         canvas_focused: document.activeElement === element,
         canvas_hovered: element.matches(":hover"),
         nothing_focused: document.activeElement === document.body,

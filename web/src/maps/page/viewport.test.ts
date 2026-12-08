@@ -45,10 +45,19 @@ describe("visible grid step", () => {
     expect(visibleGridStep(100, 0.16)).toBe(100);
   });
 
+  it("keeps a quarter inch at the fit of a 54 x 36 map on a small laptop", () => {
+    expect(visibleGridStep(25, 0.12)).toBe(25);
+    expect(visibleGridStep(25, 0.09)).toBe(25);
+  });
+
+  it("refuses a step that could never grow", () => {
+    expect(() => visibleGridStep(0, 0.1)).toThrow();
+  });
+
   it("doubles a crowded step and drops the grid past an inch", () => {
-    expect(visibleGridStep(25, 0.08)).toBe(50);
-    expect(visibleGridStep(25, 0.04)).toBe(100);
-    expect(visibleGridStep(25, 0.02)).toBeNull();
-    expect(visibleGridStep(100, 0.02)).toBeNull();
+    expect(visibleGridStep(25, 0.06)).toBe(50);
+    expect(visibleGridStep(25, 0.03)).toBe(100);
+    expect(visibleGridStep(25, 0.01)).toBeNull();
+    expect(visibleGridStep(100, 0.01)).toBeNull();
   });
 });
