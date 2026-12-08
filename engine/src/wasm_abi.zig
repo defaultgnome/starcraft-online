@@ -10,6 +10,8 @@ const ids = @import("ids.zig");
 const game = @import("game.zig");
 const query = @import("query.zig");
 const scene = @import("query/scene.zig");
+const Scratch = @import("query/Scratch.zig");
+const Reader = @import("abilities/reader.zig").Reader;
 const lists = @import("lists.zig");
 const map_preview = @import("map_preview.zig");
 const Battlefield = @import("battlefield.zig").Battlefield;
@@ -357,9 +359,13 @@ fn legalActionsInput(
     arena: Allocator,
     input: LegalActionsInput,
 ) RunError![]const ActionKind {
-    // `legalActions` expects a view that loads as a board.
-    _ = try scene.load(arena, &input.view);
-    return query.legalActions(&input.view, input.unit);
+    // `legalActionsOf` expects a view that loads as a board; the one built to check it is kept.
+    var scratch: Scratch = .{ .arena = arena };
+    _ = try scratch.boardOf(&input.view);
+    const reader: Reader = .{ .view = &input.view, .scratch = &scratch };
+    const actions = query.legalActionsOf(&reader, input.unit);
+    try scratch.check();
+    return actions;
 }
 
 /// The one human message of a refused call.

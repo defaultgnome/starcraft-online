@@ -36,7 +36,8 @@ pub fn advance(exec: *Exec) Exec.Error!bool {
     if (top != .activation) return false;
     const player = top.player();
     if (!view.players[player].passed) {
-        if (eligibility.eligibleUnit(view, player) != null) return false;
+        const reader = exec.reader();
+        if (eligibility.eligibleUnit(&reader, player) != null) return false;
         // 8.2.1: a player with no eligible Unit must Pass.
         try activation_order.pass(exec, player);
         return true;
@@ -119,8 +120,9 @@ pub fn handleChoose(exec: *Exec, player: ids.PlayerId, option: u8) Exec.Error!?R
 fn askFirstActivation(exec: *Exec) Exec.Error!void {
     const view = exec.view();
     const holder = view.first_player;
-    const anyone = eligibility.eligibleUnit(view, 0) != null or
-        eligibility.eligibleUnit(view, 1) != null;
+    const reader = exec.reader();
+    const anyone = eligibility.eligibleUnit(&reader, 0) != null or
+        eligibility.eligibleUnit(&reader, 1) != null;
     if (!anyone) return stack.ask(exec, .{ .activation = .{ .player = holder } }, .nothing);
     try stack.ask(exec, .{ .choice = .{
         .player = holder,

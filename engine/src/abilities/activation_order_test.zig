@@ -189,24 +189,24 @@ test "a Unit may borrow an action while it could take one, beside another's Unit
     var lent: Lent = undefined;
     try lent.init();
     defer lent.arena.deinit();
-    const view = &lent.state.public;
-    // No Unit Turn is open yet.
-    try expect(!eligibility.canBorrow(view, 2));
     var exec = Exec.init(lent.arena.allocator(), &lent.state);
+    const reader = exec.reader();
+    // No Unit Turn is open yet.
+    try expect(!eligibility.canBorrow(&reader, 2));
     try exec.emit(.{ .unit_activated = .{ .unit = 1 } });
     const turn1: Decision = .{ .unit_turn = .{ .player = 0, .unit = 1, .stage = .before_action } };
     try stack.ask(&exec, turn1, .nothing);
-    try expect(eligibility.canBorrow(view, 2));
-    try expect(!eligibility.canBorrow(view, 99));
+    try expect(eligibility.canBorrow(&reader, 2));
+    try expect(!eligibility.canBorrow(&reader, 99));
     // Not the active Unit itself, and not while a Borrowed Action is under way.
-    try expect(!eligibility.canBorrow(view, 1));
+    try expect(!eligibility.canBorrow(&reader, 1));
     const turn2: Decision = .{ .unit_turn = .{ .player = 0, .unit = 2, .stage = .before_action } };
     try stack.ask(&exec, turn2, .nothing);
-    try expect(!eligibility.canBorrow(view, 4));
+    try expect(!eligibility.canBorrow(&reader, 4));
     try stack.dismiss(&exec);
     // In the Combat Phase only an Engaged Unit has an action to take.
     lent.state.public.phase = .combat;
-    try expect(!eligibility.canBorrow(view, 2));
+    try expect(!eligibility.canBorrow(&reader, 2));
 }
 
 test "R-170 a Closed Lists Unit in Reserves named to activate next is shown first (ADR-0012)" {

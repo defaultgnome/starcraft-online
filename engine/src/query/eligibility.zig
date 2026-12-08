@@ -1,61 +1,61 @@
 //! What a Unit may do now in the order of Activations: read-only questions about a view.
+//! A Reader asking them needs a `scratch`: the Combat Phase looks at the Board.
 
 const std = @import("std");
 const assert = std.debug.assert;
-const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const morph = @import("../abilities/morph.zig");
 const summon = @import("../abilities/summon.zig");
 const supply = @import("../rules/supply.zig");
-const scene = @import("scene.zig");
 const GameView = @import("../game_view.zig").GameView;
 const Reader = @import("../abilities/reader.zig").Reader;
 const Scratch = @import("Scratch.zig");
 const Unit = @import("../unit.zig").Unit;
 
 /// Whether `unit` may be Activated now. The view must load as a board.
-pub fn unitMayActivate(view: *const GameView, unit: ids.UnitId) bool {
-    if (forcedNext(view)) |forced| return forced == unit;
-    if (waitsForParent(view, unit)) return false;
-    return mayActivateNow(view, unit);
+pub fn unitMayActivate(reader: *const Reader, unit: ids.UnitId) bool {
+    if (forcedNext(reader)) |forced| return forced == unit;
+    if (waitsForParent(reader.view, unit)) return false;
+    return mayActivateNow(reader, unit);
 }
 
 /// The Unit that must be Activated next (R-114, R-115), while it still may be.
-pub fn forcedNext(view: *const GameView) ?ids.UnitId {
-    const next = view.next_activation orelse return null;
-    return if (mayActivateNow(view, next)) next else null;
+pub fn forcedNext(reader: *const Reader) ?ids.UnitId {
+    const next = reader.view.next_activation orelse return null;
+    return if (mayActivateNow(reader, next)) next else null;
 }
 
 /// The player's eligible Unit with the lowest id: `units` ascend by id.
-pub fn eligibleUnit(view: *const GameView, player: ids.PlayerId) ?ids.UnitId {
-    for (view.units) |unit| {
-        if (unit.owner == player and unitMayActivate(view, unit.id)) return unit.id;
+pub fn eligibleUnit(reader: *const Reader, player: ids.PlayerId) ?ids.UnitId {
+    for (reader.view.units) |unit| {
+        if (unit.owner == player and unitMayActivate(reader, unit.id)) return unit.id;
     }
     return null;
 }
 
 /// R-116: whether `unit` may take a Borrowed Action now: another Unit's Unit Turn is open, none
 /// borrowed already, and the Unit has an action of the Phase to take.
-pub fn canBorrow(view: *const GameView, unit: ids.UnitId) bool {
+pub fn canBorrow(reader: *const Reader, unit: ids.UnitId) bool {
     var active: ?ids.UnitId = null;
-    for (view.decisions) |decision| {
+    for (reader.view.decisions) |decision| {
         if (decision != .unit_turn) continue;
         // A second Unit's Unit Turn is a Borrowed Action under way.
         if (active != null and active.? != decision.unit_turn.unit) return false;
         active = decision.unit_turn.unit;
     }
-    return canBorrowFrom(view, active orelse return false, unit);
+    return canBorrowFrom(reader, active orelse return false, unit);
 }
 
 /// `canBorrow` with `active` the Unit being Activated: at the `activation` Decision, a use for
 /// the Unit about to activate opens its Unit Turn before it borrows (`handleActivationCommand`).
-pub fn canBorrowFrom(view: *const GameView, active: ids.UnitId, unit: ids.UnitId) bool {
+pub fn canBorrowFrom(reader: *const Reader, active: ids.UnitId, unit: ids.UnitId) bool {
     if (active == unit) return false;
+    const view = reader.view;
     const found = view.findUnit(unit) orelse return false;
     if (!found.onBattlefield()) return false;
     return switch (view.phase) {
         .movement, .assault => true,
-        .combat => engaged(view, unit),
+        .combat => reader.engaged(unit),
         .scoring => false,
     };
 }
@@ -74,14 +74,16 @@ pub fn actionTaken(view: *const GameView, unit: ids.UnitId) bool {
 }
 
 /// Whether `unit` may be Activated now, were nothing forced to come first.
-pub fn mayActivateNow(view: *const GameView, unit: ids.UnitId) bool {
+pub fn mayActivateNow(reader: *const Reader, unit: ids.UnitId) bool {
+    assert(reader.scratch != null);
+    const view = reader.view;
     const found = view.findUnit(unit) orelse return false;
     if (found.destroyed or view.players[found.owner].passed) return false;
     if (found.activated_in == view.phase or morph.barred(found)) return false;
     return switch (view.phase) {
-        .movement => found.deployed or affordable(view, found),
+        .movement => found.deployed or affordable(reader, found),
         .assault => found.onBattlefield(),
-        .combat => found.onBattlefield() and engaged(view, unit),
+        .combat => found.onBattlefield() and reader.engaged(unit),
         .scoring => false,
     };
 }
@@ -95,23 +97,9 @@ fn waitsForParent(view: *const GameView, unit: ids.UnitId) bool {
 }
 
 /// 8.3.2: a Unit in Reserves can only be fielded within the Available Supply.
-fn affordable(view: *const GameView, unit: *const Unit) bool {
-    // Supply is read from the cards alone; nothing is allocated.
-    const reader: Reader = .{ .view = view };
-    const available = supply.availableSupply(&reader, unit.owner) orelse return true;
-    return supply.poolSupply(&reader, unit.id) <= available;
-}
-
-/// `unitMayActivate` has no allocator to take: the Board is built on the stack.
-fn engaged(view: *const GameView, unit: ids.UnitId) bool {
-    var buffer: [scene.board_bytes_max]u8 align(@alignOf(geometry.Body)) = undefined;
-    var fixed: std.heap.FixedBufferAllocator = .init(&buffer);
-    var scratch: Scratch = .{ .arena = fixed.allocator() };
-    const reader: Reader = .{ .view = view, .scratch = &scratch };
-    const found = reader.engaged(unit);
-    // The buffer holds the fullest Board that loads.
-    assert(scratch.failure == null);
-    return found;
+fn affordable(reader: *const Reader, unit: *const Unit) bool {
+    const available = supply.availableSupply(reader, unit.owner) orelse return true;
+    return supply.poolSupply(reader, unit.id) <= available;
 }
 
 const Decision = @import("../decision.zig").Decision;
@@ -144,23 +132,27 @@ fn assaultView(roster: []const Unit, decisions: []const Decision) GameView {
 test "the Unit forced to come next bars every other Unit" {
     const roster = [_]Unit{ onField(1, 0), onField(2, 0) };
     var view = assaultView(&roster, &.{});
-    try std.testing.expect(unitMayActivate(&view, 1));
-    try std.testing.expectEqual(1, eligibleUnit(&view, 0).?);
+    var scratch: Scratch = .{ .arena = .failing };
+    const reader: Reader = .{ .view = &view, .scratch = &scratch };
+    try std.testing.expect(unitMayActivate(&reader, 1));
+    try std.testing.expectEqual(1, eligibleUnit(&reader, 0).?);
     view.next_activation = 2;
-    try std.testing.expectEqual(2, forcedNext(&view).?);
-    try std.testing.expect(!unitMayActivate(&view, 1));
-    try std.testing.expect(unitMayActivate(&view, 2));
-    try std.testing.expectEqual(2, eligibleUnit(&view, 0).?);
+    try std.testing.expectEqual(2, forcedNext(&reader).?);
+    try std.testing.expect(!unitMayActivate(&reader, 1));
+    try std.testing.expect(unitMayActivate(&reader, 2));
+    try std.testing.expectEqual(2, eligibleUnit(&reader, 0).?);
 }
 
 test "a Summoned Unit waits for its parent while that is on the battlefield" {
     var roster = [_]Unit{ onField(1, 0), onField(2, 0) };
     roster[1].summoned_by = 1;
     const view = assaultView(&roster, &.{});
-    try std.testing.expect(mayActivateNow(&view, 2));
-    try std.testing.expect(!unitMayActivate(&view, 2));
+    var scratch: Scratch = .{ .arena = .failing };
+    const reader: Reader = .{ .view = &view, .scratch = &scratch };
+    try std.testing.expect(mayActivateNow(&reader, 2));
+    try std.testing.expect(!unitMayActivate(&reader, 2));
     roster[0].destroyed = true;
-    try std.testing.expect(unitMayActivate(&view, 2));
+    try std.testing.expect(unitMayActivate(&reader, 2));
 }
 
 test "the Action is taken from the Unit Turn's stage on" {
@@ -173,4 +165,18 @@ test "the Action is taken from the Unit Turn's stage on" {
     try std.testing.expect(actionTaken(&view, 1));
     turn[0].unit_turn.stage = .after_action;
     try std.testing.expect(actionTaken(&view, 1));
+}
+
+test "eligibility looks at one Board, kept in the Reader's Scratch" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    var roster = [_]Unit{ onField(1, 0), onField(2, 0) };
+    var view = assaultView(&roster, &.{});
+    view.phase = .combat;
+    var scratch: Scratch = .{ .arena = arena.allocator() };
+    const reader: Reader = .{ .view = &view, .scratch = &scratch };
+    try std.testing.expectEqual(null, eligibleUnit(&reader, 0));
+    const built = scratch.built.?.board;
+    try std.testing.expectEqual(null, eligibleUnit(&reader, 0));
+    try std.testing.expectEqual(built, try scratch.boardOf(&view));
 }
