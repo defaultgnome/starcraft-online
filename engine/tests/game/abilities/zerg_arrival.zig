@@ -172,7 +172,9 @@ test "Timing Push ends more than 10 inches from every Enemy Model" {
     try expect((try s.command(0, pushed(zergling, at(299, 1500)))) == .accepted);
 }
 
-fn sacs(unit: engine.UnitId, where: Point) engine.Command {
+/// `where` is comptime so that the targets are static: a slice of a runtime value would point
+/// into this function's frame, dead by the time the engine reads it.
+fn sacs(unit: engine.UnitId, comptime where: Point) engine.Command {
     return .{ .use_ability = .{
         .unit = unit,
         .owner = .{ .card = overlord },
