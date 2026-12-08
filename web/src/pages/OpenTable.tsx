@@ -14,7 +14,7 @@ import { PlayTabs } from "./play/PlayTabs";
 import { StartSection } from "./play/StartSection";
 import { TableHeader } from "./play/TableHeader";
 import { TableSeats } from "./play/TableSeats";
-import { tableClosed, tableOf } from "./play/table-view";
+import { settingsLock, tableClosed, tableOf } from "./play/table-view";
 import { useOpenTable } from "./play/use-open-table";
 
 export default function OpenTable() {
@@ -53,6 +53,7 @@ function TablePanel(props: { me: Me; table: Table | null }) {
     () => props.table,
   );
   const [picking, setPicking] = createSignal(false);
+  const lock = () => settingsLock(props.table, state.hosting());
   return (
     <Panel label="Open table" head={<PanelHead table={props.table} />}>
       <div class="flex flex-col lg:flex-row">
@@ -77,9 +78,16 @@ function TablePanel(props: { me: Me; table: Table | null }) {
             "max-lg:border-t lg:flex-[440_1_0] lg:border-l",
           ]}
         >
+          <Show when={lock().note}>
+            {(note) => (
+              <p role="status" class="t0 m-0 text-[13px] font-semibold">
+                {note()}
+              </p>
+            )}
+          </Show>
           <MatchSettings
             settings={state.options().settings}
-            locked={!state.hosting() || (props.table?.seats.some((seat) => seat?.ready) ?? false)}
+            locked={lock().locked}
             onChange={(settings) => state.change({ settings })}
           />
           <StartSection

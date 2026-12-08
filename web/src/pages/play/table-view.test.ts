@@ -8,6 +8,7 @@ import {
   listLine,
   listsFor,
   tableClosed,
+  settingsLock,
   limitsFor,
   matchTables,
   nameFits,
@@ -148,5 +149,23 @@ describe("the open table page", () => {
     expect(inviteLink("https://sc.test", "/play", 3, "AB-CD")).toBe(
       "https://sc.test/play?table=3&code=AB-CD",
     );
+  });
+});
+
+describe("settingsLock", () => {
+  const table = (...ready: boolean[]) => ({ seats: ready.map((is) => ({ ready: is })) });
+  const note = "Match settings are locked while a player is ready";
+
+  it("lets only the host edit while nobody is ready", () => {
+    expect(settingsLock(null, true)).toEqual({ locked: false, note: null });
+    expect(settingsLock(table(false, false), true)).toEqual({ locked: false, note: null });
+    expect(settingsLock(table(false, false), false)).toEqual({ locked: true, note: null });
+  });
+
+  it("locks both once either is ready, and says why", () => {
+    for (const hosting of [true, false]) {
+      expect(settingsLock(table(false, true), hosting)).toEqual({ locked: true, note });
+      expect(settingsLock(table(true, false), hosting)).toEqual({ locked: true, note });
+    }
   });
 });

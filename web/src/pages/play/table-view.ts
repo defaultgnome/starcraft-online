@@ -118,10 +118,10 @@ export function listLine(list: { name: string; minerals: number; faction: Factio
 /** The lists a table offers: its scale's, or, at a Custom table, all. */
 export function listsFor<List extends { limits: Limits }>(
   lists: readonly List[],
-  table: Limits,
+  limits: Limits,
 ): List[] {
-  if ("custom" in table) return [...lists];
-  return lists.filter((list) => "scale" in list.limits && list.limits.scale === table.scale);
+  if ("custom" in limits) return [...lists];
+  return lists.filter((list) => "scale" in list.limits && list.limits.scale === limits.scale);
 }
 
 /**
@@ -141,6 +141,19 @@ export function parseInvite(search: string): { id: number; code: string | null }
   const id = Number(params.get("table"));
   const code = params.get("code");
   return Number.isInteger(id) && id > 0 ? { id, code } : null;
+}
+
+/**
+ * Whether the match settings are fixed for this player, and the note that tells a ready lock
+ * apart from merely not hosting.
+ */
+export function settingsLock(
+  table: { seats: readonly ({ ready: boolean } | null)[] } | null,
+  hosting: boolean,
+): { locked: boolean; note: string | null } {
+  const ready = table?.seats.some((seat) => seat?.ready) ?? false;
+  const note = ready ? "Match settings are locked while a player is ready" : null;
+  return { locked: ready || !hosting, note };
 }
 
 export function startHint(table: Table, hosting: boolean): string {
