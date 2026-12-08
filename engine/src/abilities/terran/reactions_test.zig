@@ -18,7 +18,7 @@ fn status(s: *GameScenario, unit: engine.UnitId, kind: engine.StatusKind, on: bo
     try s.apply(.{ .status_changed = .{ .unit = unit, .status = kind, .on = on } });
 }
 
-fn declared(unit: engine.UnitId, weapon: []const u8, target: engine.UnitId) engine.Trigger {
+fn declared(unit: engine.UnitId, weapon: data.WeaponId, target: engine.UnitId) engine.Trigger {
     return .{ .attack_declared = .{ .unit = unit, .weapon = weapon, .target = target } };
 }
 
@@ -27,7 +27,7 @@ fn eligible(
     s: *GameScenario,
     ability: data.AbilityId,
     unit: engine.UnitId,
-    weapon: []const u8,
+    weapon: data.WeaponId,
     target: engine.UnitId,
 ) bool {
     const reader = s.reader();
@@ -49,7 +49,7 @@ const Tank = struct {
     tank: engine.UnitId,
     target: engine.UnitId,
 
-    const cannon = "Shock Cannon";
+    const cannon = .shock_cannon;
 
     fn init(upgrade: data.UpgradeId) !Tank {
         var s = GameScenario.init(open_ground);
@@ -68,7 +68,7 @@ const Tank = struct {
         var question: engine.rules.question.Question = .{ .targeting_grant = .{
             .attacker = t.tank,
             .target = t.target,
-            .weapon_name = cannon,
+            .weapon = cannon,
         } };
         const reader = t.s.reader();
         const holder: engine.abilities.Holder = .{

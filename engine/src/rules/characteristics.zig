@@ -172,7 +172,7 @@ pub fn weaponCarrying(
     var question: Question = .{ .weapon = .{
         .attacker = attacker,
         .target = target,
-        .name = printed.name,
+        .id = printed.id,
         .phase = printed.phase,
     } };
     const asked = &question.weapon;
@@ -308,13 +308,13 @@ fn addWeaponChanges(question: *WeaponQuestion, effects: []const effect.Effect) v
     }
 }
 
-/// Whether a grant for this weapon name and Phase is for the weapon asked about.
-fn names(question: *const WeaponQuestion, name: ?[]const u8, phase: ?effect.WeaponPhase) bool {
+/// Whether a grant for this weapon id and Phase is for the weapon asked about.
+fn names(question: *const WeaponQuestion, id: ?data.WeaponId, phase: ?effect.WeaponPhase) bool {
     if (phase) |wanted| {
         if (wanted != question.phase) return false;
     }
-    const wanted = name orelse return true;
-    return std.mem.eql(u8, wanted, question.name);
+    const wanted = id orelse return true;
+    return wanted == question.id;
 }
 
 fn buffOf(source: data.AbilityId, of: effect.Effect.Characteristic, amount: u8) effect.Effect {
@@ -404,7 +404,7 @@ test "a weapon takes the keywords and changes of its Unit's Effects" {
         .{
             .source = .stimpack,
             .kind = .{ .weapon_keyword = .{
-                .weapon = "Quad K12",
+                .weapon = .quad_k12,
                 .keyword = .{ .precision = 2 },
             } },
         },

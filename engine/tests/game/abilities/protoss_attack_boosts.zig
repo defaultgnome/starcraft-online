@@ -33,13 +33,13 @@ fn beginTurn(s: *GameScenario, phase: engine.Phase, player: engine.PlayerId) !vo
 fn statsOf(
     s: *GameScenario,
     attacker: engine.UnitId,
-    name: []const u8,
+    name: data.WeaponId,
     target: engine.UnitId,
 ) !WeaponStats {
     const reader = s.reader();
     const carried = reader.loadout(attacker);
     for (carried.slots()) |*slot| {
-        if (!std.mem.eql(u8, slot.weapon.name, name)) continue;
+        if (slot.weapon.id != name) continue;
         return engine.rules.characteristics.weapon(&reader, attacker, slot, target);
     }
     return error.NoSuchWeapon;
@@ -75,8 +75,8 @@ test "Titan Killers: Close Combat Damage is 2 against Size 3 or larger" {
     const carried = reader.loadout(guard);
     var checked: u8 = 0;
     for (carried.slots()) |slot| {
-        const against_large = try statsOf(&s, guard, slot.weapon.name, large);
-        const against_small = try statsOf(&s, guard, slot.weapon.name, small);
+        const against_large = try statsOf(&s, guard, slot.weapon.id, large);
+        const against_small = try statsOf(&s, guard, slot.weapon.id, small);
         try expectEqual(null, against_small.damage_fixed);
         if (slot.weapon.phase != .combat) continue;
         checked += 1;
@@ -95,7 +95,7 @@ test "Resonating Glaives: the Glaive Cannon gains BUFF RoA (1)" {
     const enemy = try s.put(1, .marine, .{ .at = &.{at(1600, 1000)} });
     try beginTurn(&s, .assault, 0);
 
-    const strike = try statsOf(&s, adept, "Strike", enemy);
+    const strike = try statsOf(&s, adept, .strike, enemy);
     const result = try s.command(0, .{ .use_ability = .{
         .unit = adept,
         .owner = .{ .unit = adept },
@@ -104,8 +104,8 @@ test "Resonating Glaives: the Glaive Cannon gains BUFF RoA (1)" {
         .payment = &.{0},
     } });
     try expect(result == .accepted);
-    try expectEqual(3, (try statsOf(&s, adept, "Glaive Cannon", enemy)).rate_of_attack);
-    const after = try statsOf(&s, adept, "Strike", enemy);
+    try expectEqual(3, (try statsOf(&s, adept, .glaive_cannon, enemy)).rate_of_attack);
+    const after = try statsOf(&s, adept, .strike, enemy);
     try expectEqual(strike.rate_of_attack, after.rate_of_attack);
 }
 
@@ -121,10 +121,10 @@ test "Quick Strikes: the first Close Combat Weapon used gains PRECISION (2)" {
         .owner = .{ .card = gateway },
         .ability = .quick_strikes,
     })) == .accepted);
-    const stomp = try statsOf(&s, stalker, "Stomp", enemy);
+    const stomp = try statsOf(&s, stalker, .stomp, enemy);
     try expectEqual(2, keyword(stomp, .precision));
     try expectEqual(1, stomp.spends.len);
-    const gun = try statsOf(&s, stalker, "Particle Disruptors", enemy);
+    const gun = try statsOf(&s, stalker, .particle_disruptors, enemy);
     try expectEqual(null, keyword(gun, .precision));
 }
 
@@ -147,10 +147,10 @@ test "Ground Weapons: a Ground Unit's first Ranged Weapon gains CRITICAL HIT (1)
         .owner = .{ .card = forge },
         .ability = .ground_weapons,
     })) == .accepted);
-    const gun = try statsOf(&s, stalker, "Particle Disruptors", enemy);
+    const gun = try statsOf(&s, stalker, .particle_disruptors, enemy);
     try expectEqual(1, keyword(gun, .critical_hit));
     try expectEqual(1, gun.spends.len);
-    try expectEqual(null, keyword(try statsOf(&s, stalker, "Stomp", enemy), .critical_hit));
+    try expectEqual(null, keyword(try statsOf(&s, stalker, .stomp, enemy), .critical_hit));
 }
 
 test "Ancient Pride: the first Weapon used gains INSTANT, and only that one" {
@@ -165,10 +165,10 @@ test "Ancient Pride: the first Weapon used gains INSTANT, and only that one" {
         .owner = .{ .card = nexus },
         .ability = .ancient_pride,
     })) == .accepted);
-    try expectEqual(0, keyword(try statsOf(&s, stalker, "Stomp", enemy), .instant));
+    try expectEqual(0, keyword(try statsOf(&s, stalker, .stomp, enemy), .instant));
     try expect((try shoot(&s, stalker, enemy)) == .accepted);
     try expectEqual(0, s.unitOf(stalker).effects.len);
-    try expectEqual(null, keyword(try statsOf(&s, stalker, "Stomp", enemy), .instant));
+    try expectEqual(null, keyword(try statsOf(&s, stalker, .stomp, enemy), .instant));
 }
 
 test "Weapons of the Firstborn: the first Ranged Weapon reaches 4 inches farther" {
@@ -252,11 +252,11 @@ test "Might of the Nerazim: BUFF Speed (2) and CRITICAL HIT (2) on the first wea
 
     try revealStalker(&s, stalker);
     try expectEqual(speed + 2, engine.rules.characteristics.speed(&s.reader(), stalker).?);
-    const gun = "Particle Disruptors";
+    const gun = .particle_disruptors;
     try expectEqual(2, keyword(try statsOf(&s, stalker, gun, enemy), .critical_hit));
-    try expectEqual(2, keyword(try statsOf(&s, stalker, "Stomp", enemy), .critical_hit));
+    try expectEqual(2, keyword(try statsOf(&s, stalker, .stomp, enemy), .critical_hit));
     // The Effect on the attacker gives nothing to those who shoot at it.
-    const back = try statsOf(&s, enemy, "Quad K12", stalker);
+    const back = try statsOf(&s, enemy, .quad_k12, stalker);
     try expectEqual(null, keyword(back, .critical_hit));
 
     try s.activation(.assault, 0);

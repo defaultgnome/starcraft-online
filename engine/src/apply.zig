@@ -174,17 +174,15 @@ fn cutWeapons(arena: Allocator, game: *GameView, cut: Event.WeaponsFiredCut) App
     unit.weapons_fired = unit.weapons_fired[0..cut.count];
 }
 
-/// A name, not a slot: an upgrade lost with its Model moves later slots down.
+/// An id, not a slot: an upgrade lost with its Model moves later slots down.
 fn recordWeapon(arena: Allocator, game: *GameView, declared: anytype) ApplyError!void {
     const unit = try unitOf(arena, game, declared.unit);
     const carried = loadout.ofUnit(game.rules_version, unit);
     if (declared.weapon >= carried.count) return error.UnknownWeapon;
-    const name = carried.weapons[declared.weapon].weapon.name;
-    for (unit.weapons_fired) |fired| {
-        if (std.mem.eql(u8, fired, name)) return;
-    }
-    const added: []const []const u8 = &.{name};
-    unit.weapons_fired = try std.mem.concat(arena, []const u8, &.{ unit.weapons_fired, added });
+    const id = carried.weapons[declared.weapon].weapon.id;
+    if (std.mem.findScalar(data.WeaponId, unit.weapons_fired, id) != null) return;
+    const added: []const data.WeaponId = &.{id};
+    unit.weapons_fired = try std.mem.concat(arena, data.WeaponId, &.{ unit.weapons_fired, added });
 }
 
 fn startPhase(game: *GameView, started: Event.PhaseStarted) ApplyError!void {

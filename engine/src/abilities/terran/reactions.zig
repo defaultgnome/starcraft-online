@@ -111,7 +111,7 @@ fn crystallineAlloyResolve(ctx: *Ctx, _: abilities.Use) Ctx.Error!void {
 
 fn headShotEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
     const attack = ownAttack(occasion) orelse return false;
-    if (!reader.weaponNamed(attack.weapon, .c_20a_canister_rifle)) return false;
+    if (attack.weapon != .c_20a_canister_rifle) return false;
     return reader.hasStatus(attack.unit, .stationary) and !reader.engaged(attack.unit);
 }
 

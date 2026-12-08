@@ -39,8 +39,8 @@ pub fn available(
     const carried = reader.loadout(attacker);
     if (weapon >= carried.count or reader.view.findUnit(target) == null) return &.{};
     const slot = &carried.weapons[weapon];
-    const name = slot.weapon.name;
-    const trigger = triggerOf(attacker, name, target);
+    const id = slot.weapon.id;
+    const trigger = triggerOf(attacker, id, target);
     const player = unit.owner;
     const view = reader.view;
     const options = try listing.reactionsOf(reader, player, trigger);
@@ -58,7 +58,7 @@ pub fn available(
         var question: questions.Question = .{ .targeting_grant = .{
             .attacker = attacker,
             .target = target,
-            .weapon_name = name,
+            .weapon = id,
         } };
         const holder: abilities.Holder = .{
             .owner = .{ .player = player, .owner = option.owner },
@@ -79,7 +79,7 @@ pub fn use(
     exec: *Exec,
     ability: data.AbilityId,
     attack: Command.Attack,
-    weapon: []const u8,
+    weapon: data.WeaponId,
 ) Exec.Error!?Rejection {
     const unit = exec.view().findUnit(attack.unit).?;
     const trigger = triggerOf(attack.unit, weapon, attack.target);
@@ -89,7 +89,7 @@ pub fn use(
     return use_file.payAndResolve(exec, held, attack.unit, &.{}, &.{});
 }
 
-fn triggerOf(attacker: ids.UnitId, weapon: []const u8, target: ids.UnitId) Trigger {
+fn triggerOf(attacker: ids.UnitId, weapon: data.WeaponId, target: ids.UnitId) Trigger {
     return .{ .attack_declared = .{ .unit = attacker, .weapon = weapon, .target = target } };
 }
 

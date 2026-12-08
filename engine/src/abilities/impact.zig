@@ -126,7 +126,7 @@ pub fn start(
         }
         try sequence.start(exec, .{
             .attacker = charged.unit,
-            .weapon = "",
+            .weapon = null,
             .target = charged.targets[index],
             .phase = .combat,
             .acting_models = plan.makers[index],

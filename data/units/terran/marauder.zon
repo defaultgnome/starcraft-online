@@ -96,7 +96,7 @@
             .effects = .{
                 .{
                     .add_weapon_keyword = .{
-                        .weapon = "Quad K12",
+                        .weapon = .quad_k12,
                         .keyword = .{ .long_range_inches = 16 },
                     },
                 },

@@ -277,12 +277,12 @@ test "usableAbilities and eligibleReactions check what they are asked" {
     ;
     try expectContains(abi.eligibleReactionsJson, view_json, stranger, "no such Unit");
     const unarmed =
-        \\"player":1,"trigger":{"attack_declared":{"unit":1,"weapon":"Gauss Cannon","target":2}}
+        \\"player":1,"trigger":{"attack_declared":{"unit":1,"weapon":"glaive_cannon","target":2}}
     ;
     try expectContains(abi.eligibleReactionsJson, view_json, unarmed, "no such weapon");
     // The Specialist that had it may have been removed since the attack was declared.
     const lost =
-        \\"player":1,"trigger":{"attack_declared":{"unit":1,"weapon":"AGG-12","target":2}}
+        \\"player":1,"trigger":{"attack_declared":{"unit":1,"weapon":"agg_12","target":2}}
     ;
     try expectContains(abi.eligibleReactionsJson, view_json, lost, "{\"ok\":[]}");
     const late =
@@ -297,7 +297,7 @@ test "usableAbilities and eligibleReactions check what they are asked" {
 
 test "eligibleReactions refuses what an ability's trigger names and the view lacks" {
     const resolved =
-        \\"player":1,"trigger":{"attack_resolved":{"unit":1,"weapon":"Gauss Cannon","target":2,
+        \\"player":1,"trigger":{"attack_resolved":{"unit":1,"weapon":"glaive_cannon","target":2,
         \\"damage_dealt":1,"supply_reduced":0,"destroyed":false}}
     ;
     try expectContains(abi.eligibleReactionsJson, view_json, resolved, "no such weapon");

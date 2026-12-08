@@ -186,7 +186,9 @@ function UpgradeLine(props: { upgrade: Upgrade; profile: UnitProfile }) {
           · {cost()} minerals{props.upgrade.specialist ? " · Specialist" : ""}
         </span>
       </p>
-      <For each={props.upgrade.effects}>{(effect) => <p>{effectText(effect)}</p>}</For>
+      <For each={props.upgrade.effects}>
+        {(effect) => <p>{effectText(effect, props.profile)}</p>}
+      </For>
       <Show when={props.upgrade.ability}>
         {(ability) => <Ability ability={ability()} profile={props.profile} />}
       </Show>

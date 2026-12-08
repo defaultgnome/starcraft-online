@@ -97,7 +97,7 @@
             .effects = .{
                 .{
                     .replace_weapon = .{
-                        .replaced = "Commando Rifle",
+                        .replaced = .commando_rifle,
                         .weapon = .{
                             .id = .c_14_rifle,
                             .name = "C-14 Rifle",

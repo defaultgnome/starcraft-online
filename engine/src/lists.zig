@@ -557,10 +557,10 @@ fn replacesTakenWeapon(
     return false;
 }
 
-fn replaces(upgrade: *const Upgrade, weapon_name: []const u8) bool {
+fn replaces(upgrade: *const Upgrade, weapon: data.WeaponId) bool {
     for (upgrade.effects) |effect| {
         if (effect != .replace_weapon) continue;
-        if (std.mem.eql(u8, effect.replace_weapon.replaced, weapon_name)) return true;
+        if (effect.replace_weapon.replaced == weapon) return true;
     }
     return false;
 }
@@ -1098,7 +1098,7 @@ test "two Specialist upgrades go on different models" {
 fn expectFixtureViolations(expected: []const ListViolation, specialist: [2]bool) !void {
     var profile = data.units[@backingInt(data.UnitProfileId.marine)];
     const replace_rifle: []const std.meta.Elem(@FieldType(Upgrade, "effects")) = &.{
-        .{ .replace_weapon = .{ .replaced = "Rifle", .weapon = profile.weapons[0] } },
+        .{ .replace_weapon = .{ .replaced = profile.weapons[0].id, .weapon = profile.weapons[0] } },
     };
     const ids = [_]data.UpgradeId{ .agg_12, .rocket_launcher };
     var upgrades: [2]Upgrade = undefined;

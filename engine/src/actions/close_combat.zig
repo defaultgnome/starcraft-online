@@ -7,6 +7,7 @@
 const std = @import("std");
 const assert = std.debug.assert;
 const abilities = @import("../abilities.zig");
+const data = @import("data");
 const first_weapon = @import("../attack/first_weapon.zig");
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
@@ -36,9 +37,9 @@ const close_ranks_distance_max = 300;
 
 pub const CloseCombatResolution = struct {
     unit: ids.UnitId,
-    /// The chosen weapon's printed name, not its slot: an upgrade lost with its Model moves
-    /// later slots down. Empty when the command named none the Unit has.
-    weapon: []const u8,
+    /// The chosen weapon's id, not its slot: an upgrade lost with its Model moves later slots
+    /// down. Null when the command named none the Unit has.
+    weapon: ?data.WeaponId,
     /// The primary target: first pool, and the Surge Die.
     target: ids.UnitId,
     /// R-064: what a Model that could strike several Units strikes first.
@@ -47,7 +48,7 @@ pub const CloseCombatResolution = struct {
     batches: ?[]const Batch = null,
 
     pub const Batch = struct {
-        weapon: []const u8,
+        weapon: data.WeaponId,
         pools: []const Split,
     };
 };
@@ -75,7 +76,7 @@ pub fn attack(exec: *Exec, command: Command.Attack) Exec.Error!?Rejection {
     // Pushed before the Close Ranks, so that anything it opens is answered first.
     try stack.wait(exec, .{ .close_combat = .{
         .unit = command.unit,
-        .weapon = nameOf(&carried, command.weapon),
+        .weapon = idOf(&carried, command.weapon),
         .target = command.target,
         .preferred = try exec.arena.dupe(ids.UnitId, command.targets),
     } });
@@ -94,7 +95,7 @@ pub fn @"resume"(exec: *Exec, resolution: *CloseCombatResolution) Exec.Error!voi
     const carried = exec.reader().loadout(resolution.unit);
     for (batches, 1..) |batch, next| {
         // A weapon lost with its Specialist makes no Batch.
-        const slot = carried.slotNamed(batch.weapon) orelse continue;
+        const slot = carried.slotOf(batch.weapon) orelse continue;
         const pools = try standing(exec, batch.pools);
         if (pools.len == 0) continue;
         var rest = resolution.*;
@@ -138,8 +139,8 @@ fn weaponProblem(carried: *const loadout.Loadout, weapon: u8, sieged: bool) ?Rej
     return if (usable(slot, sieged)) null else .weapon_needs_siege_mode;
 }
 
-fn nameOf(carried: *const loadout.Loadout, slot: u8) []const u8 {
-    return if (slot < carried.count) carried.weapons[slot].weapon.name else "";
+fn idOf(carried: *const loadout.Loadout, slot: u8) ?data.WeaponId {
+    return if (slot < carried.count) carried.weapons[slot].weapon.id else null;
 }
 
 fn declare(exec: *Exec, unit: ids.UnitId, weapon: u8, pools: []const Split) Exec.Error!void {
@@ -147,7 +148,7 @@ fn declare(exec: *Exec, unit: ids.UnitId, weapon: u8, pools: []const Split) Exec
     assert(pools.len <= sequence.pool_count_max);
     const carried = exec.reader().loadout(unit);
     assert(weapon < carried.count);
-    const name = carried.weapons[weapon].weapon.name;
+    const id = carried.weapons[weapon].weapon.id;
     const targets = try exec.arena.alloc(ids.UnitId, pools.len);
     for (pools, targets) |pool, *target| target.* = pool.target;
     const reader = exec.reader();
@@ -155,7 +156,7 @@ fn declare(exec: *Exec, unit: ids.UnitId, weapon: u8, pools: []const Split) Exec
     const spent = try first_weapon.of(&reader, unit, slot, targets);
     const spec: sequence.AttackSpec = .{
         .attacker = unit,
-        .weapon = name,
+        .weapon = id,
         .target = pools[0].target,
         .phase = .combat,
         .acting_models = pools[0].acting_models,
@@ -189,7 +190,7 @@ fn offerDeclared(
         if (try sequence.isInstant(&reader, against)) continue;
         try reactions.offer(exec, .{ .attack_declared = .{
             .unit = spec.attacker.?,
-            .weapon = spec.weapon,
+            .weapon = spec.weapon.?,
             .target = against.target,
         } });
     }
@@ -225,17 +226,19 @@ fn declareAttackers(
         const strikers = try strikersWith(exec, resolution.unit, &carried, slot, chosen, board);
         const pools = try poolsOf(exec, resolution, board, order, strikers);
         if (pools.len == 0) continue;
-        const name = nameOf(&carried, slot);
-        try batches.append(exec.arena, .{ .weapon = name, .pools = pools });
+        const id = carried.weapons[slot].weapon.id;
+        try batches.append(exec.arena, .{ .weapon = id, .pools = pools });
     }
     return batches.items;
 }
 
-/// The named weapon where the Unit may strike with it, else its first that it may. One it may
+/// The chosen weapon where the Unit may strike with it, else its first that it may. One it may
 /// strike with must exist.
-fn chosenSlot(carried: *const loadout.Loadout, name: []const u8, sieged: bool) u8 {
-    if (carried.slotNamed(name)) |slot| {
-        if (usable(&carried.weapons[slot], sieged)) return slot;
+fn chosenSlot(carried: *const loadout.Loadout, named: ?data.WeaponId, sieged: bool) u8 {
+    if (named) |id| {
+        if (carried.slotOf(id)) |slot| {
+            if (usable(&carried.weapons[slot], sieged)) return slot;
+        }
     }
     for (carried.weapons[0..carried.count], 0..) |*slot, index| {
         if (slot.carriers != 0 and usable(slot, sieged)) return @intCast(index);
@@ -651,7 +654,7 @@ test "Models strike with their Combat weapon when the chosen one is gone" {
     try std.testing.expectEqual(null, try attack(&exec, sent));
     var waiting = stack.next(&exec).?.kind.close_combat;
     // A weapon the Unit no longer has; its first slot is an Assault weapon.
-    waiting.weapon = "Gone";
+    waiting.weapon = .bayonet;
     try @"resume"(&exec, &waiting);
     const declared = exec.events.items[exec.events.items.len - 1];
     try std.testing.expect(declared == .attack_declared);
@@ -667,7 +670,7 @@ test "a chosen weapon the Unit cannot strike with gives way to one it can" {
         1,
     );
     try std.testing.expectEqual(.assault, carried.weapons[0].weapon.phase);
-    try std.testing.expectEqual(1, chosenSlot(&carried, carried.weapons[0].weapon.name, false));
+    try std.testing.expectEqual(1, chosenSlot(&carried, carried.weapons[0].weapon.id, false));
 }
 
 /// INSTANT against Unit 2 alone, which no printed ability gives a Close Combat Weapon.
@@ -716,7 +719,7 @@ test "an attack INSTANT against one target still offers the other its Reaction" 
     const carried = exec.reader().loadout(1);
     try offerDeclared(&exec, .{
         .attacker = 1,
-        .weapon = carried.weapons[1].weapon.name,
+        .weapon = carried.weapons[1].weapon.id,
         .target = 2,
         .phase = .combat,
         .acting_models = &.{},

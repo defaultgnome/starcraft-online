@@ -43,10 +43,14 @@ describe("a Unit's full data", () => {
 });
 
 describe("what Upgrades change", () => {
-  const rifle = { name: "Rifle" } as Weapon;
-  const rocket = { name: "Rocket Launcher" } as Weapon;
+  const strike = { id: "strike", name: "Strike" } as Weapon;
+  const rifle = { id: "c_14_rifle", name: "C-14 Rifle" } as Weapon;
+  const rocket = { id: "rocket_launcher", name: "Rocket Launcher" } as Weapon;
   const upgrades = [
-    { name: "AGG-12", effects: [{ replace_weapon: { replaced: "Strike", weapon: rifle } }] },
+    {
+      name: "AGG-12",
+      effects: [{ replace_weapon: { replaced: "strike", weapon: rifle } }],
+    },
     { name: "Rocket", effects: [{ add_weapon: rocket }, { set_supply: 2 }] },
   ] as unknown as Upgrade[];
 
@@ -57,14 +61,25 @@ describe("what Upgrades change", () => {
     ]);
   });
 
-  it("words their effects", () => {
-    expect(upgrades.flatMap((upgrade) => upgrade.effects).map(effectText)).toEqual([
-      "Rifle replaces Strike",
+  const card = { weapons: [strike], upgrades };
+
+  it("words their effects, naming weapons from the card and its Upgrades", () => {
+    const effects = upgrades.flatMap((upgrade) => upgrade.effects);
+    expect(effects.map((effect) => effectText(effect, card))).toEqual([
+      "C-14 Rifle replaces Strike",
       "Adds Rocket Launcher",
       "Supply 2",
     ]);
-    expect(effectText({ add_hit_points: 1 })).toBe("+1 HP");
-    const keyword = { weapon: "Rifle", keyword: { anti_evade: 1 } };
-    expect(effectText({ add_weapon_keyword: keyword })).toBe("Rifle gains Anti evade 1");
+    expect(effectText({ add_hit_points: 1 }, card)).toBe("+1 HP");
+    const keyword = {
+      weapon: "c_14_rifle" as const,
+      keyword: { anti_evade: 1 },
+    };
+    expect(effectText({ add_weapon_keyword: keyword }, card)).toBe("C-14 Rifle gains Anti evade 1");
+    const tags = {
+      weapon: "rocket_launcher" as const,
+      tags: ["light" as const],
+    };
+    expect(effectText({ set_surge_tags: tags }, card)).toBe("Rocket Launcher Surge against Light");
   });
 });

@@ -286,3 +286,12 @@ test "validTargets lists what may be shot, with the dice the Batch would roll" {
     const upgraded = try engine.query.validTargets(arena, s.view(), m.squad, rocket);
     try expect(upgraded.len > 0);
 }
+
+test "a fired weapon is recorded by id, not by name" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const m = try marinesOfPage19(&s);
+    _ = try batch(&s, m.squad, c14, m.near);
+    const fired = s.view().findUnit(m.squad).?.weapons_fired;
+    try std.testing.expectEqualSlices(data.WeaponId, &.{.c_14_rifle}, fired);
+}

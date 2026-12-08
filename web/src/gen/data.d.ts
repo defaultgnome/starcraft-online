@@ -289,21 +289,21 @@ export interface WeaponKeywordPierce {
 }
 
 export interface UpgradeEffectReplaceWeapon {
-  replaced: string;
+  replaced: WeaponId;
   weapon: Weapon;
 }
 
 export interface UpgradeEffectAddWeaponKeyword {
-  weapon: string;
+  weapon: WeaponId;
   keyword: WeaponKeyword;
 }
 
 export interface UpgradeEffectSetSurgeTags {
-  weapon: string;
+  weapon: WeaponId;
   tags: CombatTag[];
 }
 
 export interface UpgradeEffectSetSurgeDice {
-  weapon: string;
+  weapon: WeaponId;
   dice: WeaponSurgeDice;
 }

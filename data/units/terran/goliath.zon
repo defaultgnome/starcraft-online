@@ -114,13 +114,13 @@
             .effects = .{
                 .{
                     .add_weapon_keyword = .{
-                        .weapon = "Autocannon",
+                        .weapon = .autocannon,
                         .keyword = .{ .precision = 1 },
                     },
                 },
                 .{
                     .add_weapon_keyword = .{
-                        .weapon = "Underbelly Machine Gun",
+                        .weapon = .underbelly_machine_gun,
                         .keyword = .{ .precision = 1 },
                     },
                 },
@@ -133,7 +133,7 @@
             .effects = .{
                 .{
                     .replace_weapon = .{
-                        .replaced = "Hellfire Missiles",
+                        .replaced = .hellfire_missiles,
                         .weapon = .{
                             .id = .haywire_missiles,
                             .name = "Haywire Missiles",
@@ -161,7 +161,7 @@
             .effects = .{
                 .{
                     .replace_weapon = .{
-                        .replaced = "Hellfire Missiles",
+                        .replaced = .hellfire_missiles,
                         .weapon = .{
                             .id = .scatter_missiles,
                             .name = "Scatter Missiles",

@@ -72,7 +72,7 @@
             .effects = .{
                 .{
                     .replace_weapon = .{
-                        .replaced = "Strike",
+                        .replaced = .strike,
                         .weapon = .{
                             .id = .glaive_strike,
                             .name = "Glaive Strike",
@@ -99,7 +99,7 @@
             .effects = .{
                 .{
                     .add_weapon_keyword = .{
-                        .weapon = "Glaive Cannon",
+                        .weapon = .glaive_cannon,
                         .keyword = .{ .anti_evade = 2 },
                     },
                 },

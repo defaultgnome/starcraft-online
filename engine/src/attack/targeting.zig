@@ -196,7 +196,7 @@ fn validTargetsOf(
         const spotter = route.spotter;
         const dice = try sequence.attackDice(reader, .{
             .attacker = unit,
-            .weapon = carried.weapons[weapon].weapon.name,
+            .weapon = carried.weapons[weapon].weapon.id,
             .target = other.id,
             .phase = .assault,
             .acting_models = aimed.acting_models,
@@ -311,13 +311,13 @@ fn unfiredModels(
     slot: *const loadout.WeaponSlot,
 ) u32 {
     var models = slot.carriers;
-    for (unit.weapons_fired) |name| {
-        // A Unit's Combat weapon may share its name; it is not fired in this Action.
-        if (std.mem.eql(u8, name, slot.weapon.name)) return 0;
+    for (unit.weapons_fired) |id| {
+        // A Unit's Combat weapon may share its id; it is not fired in this Action.
+        if (id == slot.weapon.id) return 0;
         if (slot.sidearm) continue;
         for (carried.slots()) |other| {
             if (other.sidearm or other.weapon.phase != .assault) continue;
-            if (std.mem.eql(u8, name, other.weapon.name)) models &= ~other.carriers;
+            if (id == other.weapon.id) models &= ~other.carriers;
         }
     }
     return models;
@@ -357,7 +357,7 @@ fn engagementRefusal(
     var question: questions.Question = .{ .may_target = .{
         .attacker = attacker,
         .target = target,
-        .weapon_name = slot.weapon.name,
+        .weapon = slot.weapon.id,
     } };
     asking.ask(reader, attacker, &question);
     asking.ask(reader, target, &question);
@@ -428,7 +428,7 @@ fn originOf(
 ) questions.RangeOrigin {
     var question: questions.Question = .{ .range_origin = .{
         .attacker = attacker,
-        .weapon_name = slot.weapon.name,
+        .weapon = slot.weapon.id,
     } };
     asking.ask(reader, attacker, &question);
     return question.range_origin;

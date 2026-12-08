@@ -157,7 +157,7 @@ fn coordinatedStrikeResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
 
 /// The Unit carrying the Effect spots for the Shock Cannon of the tank that made it.
 fn coordinatedStrikeAnswer(
-    reader: *const Reader,
+    _: *const Reader,
     holder: abilities.Holder,
     question: *Question,
 ) void {
@@ -168,7 +168,7 @@ fn coordinatedStrikeAnswer(
         else => return,
     };
     if (origin.attacker != made.from_unit) return;
-    if (!reader.weaponNamed(origin.weapon_name, .shock_cannon)) return;
+    if (origin.weapon != .shock_cannon) return;
     origin.allowSpotter(spotter, coordinated_strike_distance);
 }
 
@@ -295,7 +295,7 @@ fn slugthrowerAnswer(reader: *const Reader, holder: abilities.Holder, question: 
         .weapon => |*weapon| weapon,
         else => return,
     };
-    if (!reader.weaponNamed(weapon.name, .c_14_rifle)) return;
+    if (weapon.id != .c_14_rifle) return;
     const target = weapon.target orelse return;
     if (!reader.unitWithin(marines, target, slugthrower_distance)) return;
     weapon.addKeyword(.{ .anti_evade = 1 });

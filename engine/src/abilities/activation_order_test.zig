@@ -163,7 +163,7 @@ test "R-163 the weapons a Borrowed Action fires are forgotten after it, not thos
     defer lent.arena.deinit();
     lent.state.lookup = &lending;
     const units = try lent.arena.allocator().dupe(Unit, lent.state.public.units);
-    units[1].weapons_fired = &.{"Earlier"};
+    units[1].weapons_fired = &.{.bayonet};
     lent.state.public.units = units;
     try expect((try lent.lendTo(1, 2)) == .accepted);
     lent.state.forced_dice = &.{ 1, 1, 1, 1, 1, 1, 1, 1 };
@@ -182,7 +182,7 @@ test "R-163 the weapons a Borrowed Action fires are forgotten after it, not thos
     try expectEqual(1, lent.state.public.decisionTop().?.activation.player);
     const kept = lent.unit(2).weapons_fired;
     try expectEqual(1, kept.len);
-    try expect(std.mem.eql(u8, "Earlier", kept[0]));
+    try expectEqual(.bayonet, kept[0]);
 }
 
 test "a Unit may borrow an action while it could take one, beside another's Unit Turn" {
