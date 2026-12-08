@@ -1,8 +1,8 @@
-import { QueryClient } from "@tanstack/solid-query";
+import { QueryClient, QueryObserver } from "@tanstack/solid-query";
 import { expect, test } from "vitest";
 import type { Me } from "../gen/api";
 import { keys } from "./keys";
-import { adoptUser } from "./session-cache";
+import { adoptUser, forgetIfUserChanged } from "./session-cache";
 
 const me = (id: number) => ({ id, username: `u${id}` }) as Me;
 
@@ -34,11 +34,35 @@ test("the same user keeps everything", () => {
   expect(client.getQueryData(keys.lists)).toEqual(["mine"]);
 });
 
-test("the first answer about who is signed in forgets nothing", () => {
+test("signing in while the session was still unread forgets what resolved meanwhile", () => {
   const client = new QueryClient();
   client.setQueryData(keys.lists, ["mine"]);
   adoptUser(client, me(1));
+  expect(client.getQueryData(keys.lists)).toBeUndefined();
+});
+
+test("the session query's very first answer forgets nothing", () => {
+  const client = new QueryClient();
+  client.setQueryData(keys.lists, ["mine"]);
+  forgetIfUserChanged(client, undefined, me(1));
   expect(client.getQueryData(keys.lists)).toEqual(["mine"]);
+});
+
+test("a mounted observer is told, and refetches as the new user", async () => {
+  const client = filled(me(1));
+  let calls = 0;
+  const observer = new QueryObserver(client, {
+    queryKey: keys.lists,
+    queryFn: async () => ["theirs", ++calls],
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+  const seen: unknown[] = [];
+  const stop = observer.subscribe((result) => seen.push(result.data));
+  forgetIfUserChanged(client, me(1), me(2));
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  stop();
+  expect(seen).toContain(undefined);
+  expect(observer.getCurrentResult().data).toEqual(["theirs", calls]);
 });
 
 test("signing out forgets everything read as the user", () => {

@@ -36,7 +36,7 @@ export function updateSettings(patch: SettingsPatch): void {
   }, push_delay_ms);
 }
 
-/** Writes the signed-in user's `Me` with the newest settings; nothing when signed out. */
+/** Writes the signed-in user's `Me` with the newest settings; rejects when signed out. */
 function sendMe(
   client: QueryClient,
   update_me: ReturnType<typeof useUpdateMe>,
@@ -44,12 +44,14 @@ function sendMe(
 ): Promise<unknown> {
   return writes.run(async () => {
     const me = client.getQueryData<Me | null>(keys.me);
-    if (!me) return;
+    if (!me) throw new Error("Sign in to save this.");
     const body: MeUpdate = {
       username: username ?? me.username,
       icon_id: me.icon_id,
       settings: newest,
     };
+    // Set before the write and kept if it fails: the server may hold this value, and a read that
+    // equals it is then not adopted (it is ours). The next adoption of a server value clears it.
     last_sent = newest;
     await update_me.mutate(body);
   });
@@ -96,6 +98,8 @@ export function useSettingsSync(): void {
       const unsent = push_timer !== undefined || writes.busy();
       if (!adoptServerSettings({ server: server.settings, last_sent, unsent })) return;
       save(server.settings);
+      // Adopted: later values from the server are news again, even one equal to the last sent.
+      last_sent = null;
       setFaction(server.settings.theme);
     },
   );
