@@ -5,7 +5,9 @@
 //!
 //! A reader's geometry questions cannot fail (`Reader.loadBoard`), so running out of memory is
 //! not returned from them: it is kept in `failure` and the question is answered on a Board with
-//! no Models. Whoever owns the Scratch calls `check` before it trusts any answer.
+//! no Models. No rule indexes `Board.bodies` by Model index (a Body is found by search), so an
+//! empty Board answers "nothing there" and cannot go out of bounds. Whoever owns the Scratch calls
+//! `check` before it trusts any answer.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;

@@ -69,6 +69,7 @@ const Field = struct {
         };
         field.count += 1;
         field.view.units = field.units[0..field.count];
+        field.scratch.forget();
         return index + 1;
     }
 
@@ -139,6 +140,7 @@ test "ON CREEP is within 6 inches of any Creep Tumor, an enemy's too" {
     const near = field.add(0, .roach, &.{500});
     const far = field.add(0, .roach, &.{499});
     field.view.tokens = &.{tumorAt(500 + base_width + 600, 1)};
+    field.scratch.forget();
     const reader = field.reader();
     try expect(reader.onCreep(near));
     try expect(!reader.onCreep(far));
@@ -163,6 +165,7 @@ test "a Flying or non-Zerg Unit is never ON CREEP" {
     const marine = field.add(0, .marine, &.{500});
     const raven = field.add(0, .raven, &.{900});
     field.view.tokens = &.{tumorAt(700, 0)};
+    field.scratch.forget();
     const reader = field.reader();
     try expect(!reader.onCreep(marine));
     try expect(!reader.onCreep(raven));
@@ -200,6 +203,7 @@ test "a Unit is within a token's distance by any Model, measured to the token's 
     defer field.deinit();
     const unit = field.add(0, .roach, &.{ 100, 500 });
     field.view.tokens = &.{tumorAt(500 + base_width + 100, 0)};
+    field.scratch.forget();
     const reader = field.reader();
     try expect(reader.tokenWithin(unit, 7, 100));
     try expect(!reader.tokenWithin(unit, 7, 99));

@@ -462,8 +462,10 @@ test "Creep Spread: within 6 inches of a Friendly Creep Tumor, not an enemy's" {
         .circle = .{ .centre = .{ .x = 2000, .y = 1000 }, .radius = Fixture.radius },
     };
     fixture.state.public.tokens = &.{token};
+    fixture.scratch.forget();
     try std.testing.expectEqual(out, spreadRefusal(&reader, spread, Fixture.radius));
     token.owner = 0;
     fixture.state.public.tokens = &.{token};
+    fixture.scratch.forget();
     try std.testing.expectEqual(null, spreadRefusal(&reader, spread, Fixture.radius));
 }

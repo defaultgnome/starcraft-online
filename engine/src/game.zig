@@ -55,6 +55,7 @@ pub fn newGame(
         player.faction_card = brought.list.faction_card;
         player.cards = try cardsOf(arena, brought.list);
     }
+    // The Draft reads no Boards, so the Scratch sharing the State arena builds none in it.
     var exec = Exec.init(arena, &state);
     try draft.start(&exec, setup.cards);
     return .{ .state = state, .events = exec.events.items };
