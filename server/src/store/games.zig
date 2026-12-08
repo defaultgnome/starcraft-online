@@ -16,6 +16,8 @@ pub const NewGame = struct {
     /// In seat order.
     players: [2]Player,
     seed: [32]u8,
+    /// The engine Setup `engine.newGame` accepted.
+    setup_json: []const u8,
 };
 
 /// How a game ended, to record.
@@ -59,7 +61,7 @@ pub const FinishedGame = struct {
     players: [2]FinishedPlayer,
 };
 
-/// A game in `setup`, with both players and their lists as they are now.
+/// A `live` game, with both players and their lists as they are now.
 /// `error.PlayerDeleted`: an account went while the table was starting.
 pub fn createFromTable(store: *Store, arena: Allocator, game: NewGame, now_s: u32) !api.GameId {
     const settings_json = try std.json.Stringify.valueAlloc(arena, game.settings, .{});
@@ -346,8 +348,9 @@ fn accountLive(db: sqlite.Db, user_id: api.UserId) !bool {
 
 fn insertGame(db: sqlite.Db, game: NewGame, settings_json: []const u8, now_s: u32) !api.GameId {
     const statement = try db.prepare(
-        \\INSERT INTO games (status, settings_json, map_id, seed, rules_version, ranked, created_at)
-        \\VALUES ('setup', ?1, ?2, ?3, ?4, ?5, ?6)
+        \\INSERT INTO games (status, settings_json, map_id, seed, rules_version, ranked, created_at,
+        \\  setup_json)
+        \\VALUES ('live', ?1, ?2, ?3, ?4, ?5, ?6, ?7)
     );
     defer statement.deinit();
     try statement.bind(.{
@@ -357,13 +360,14 @@ fn insertGame(db: sqlite.Db, game: NewGame, settings_json: []const u8, now_s: u3
         engine.RulesVersion.current.label(),
         game.settings.ranked,
         now_s,
+        game.setup_json,
     });
     // An INSERT returns no row.
     _ = try statement.step();
     return std.math.cast(api.GameId, db.lastInsertId()) orelse error.Corrupt;
 }
 
-test "a table becomes a game in setup with both players" {
+test "a table becomes a live game with both players and its Setup" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     var store = try Store.open(std.testing.io, ":memory:");
@@ -396,10 +400,11 @@ test "a table becomes a game in setup with both players" {
         },
         .players = .{ .{ .user_id = 1, .list = list }, .{ .user_id = 2, .list = list } },
         .seed = @splat(7),
+        .setup_json = "{}",
     }, 42);
     const statement = try store.db.prepare(
         \\SELECT count(*) FROM games g JOIN game_players p ON p.game_id = g.id
-        \\WHERE g.id = ?1 AND g.status = 'setup' AND g.ranked = 1 AND length(g.seed) = 32
+        \\WHERE g.id = ?1 AND g.status = 'live' AND g.setup_json = '{}' AND g.ranked = 1 AND length(g.seed) = 32
         \\  AND p.faction = 'terran'
     );
     defer statement.deinit();
@@ -442,6 +447,7 @@ test "no game for a player whose account is gone" {
         },
         .players = .{ .{ .user_id = 1, .list = list }, .{ .user_id = 2, .list = list } },
         .seed = @splat(7),
+        .setup_json = "{}",
     }, 42);
     try std.testing.expectError(error.PlayerDeleted, refused);
     const statement = try store.db.prepare("SELECT count(*) FROM games");

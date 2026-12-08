@@ -73,4 +73,5 @@ test {
     _ = @import("store/game_log.zig");
     _ = @import("rooms/clock.zig");
     _ = @import("rooms/entry.zig");
+    _ = @import("rooms/setup.zig");
 }

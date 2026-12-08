@@ -2,6 +2,7 @@
 
 const std = @import("std");
 const api = @import("api");
+const engine = @import("engine");
 const App = @import("../App.zig");
 const Exchange = @import("../http.zig").Exchange;
 const Lobby = @import("Lobby.zig");
@@ -12,6 +13,9 @@ const channel = @import("channel.zig");
 const users = @import("../store/users.zig");
 const lists = @import("../store/lists.zig");
 const games = @import("../store/games.zig");
+const game_setup = @import("../rooms/setup.zig");
+
+const log = std.log.scoped(.tables);
 
 const name_message = std.fmt.comptimePrint(
     "Use a name of 1 to {d} bytes.",
@@ -25,6 +29,7 @@ const gas_message = std.fmt.comptimePrint(
     "Set a Vespene Gas limit from 0 to {d}.",
     .{rules.gas_limit_max},
 );
+const no_map_message = "No map fits these lists' Deployment Cards.";
 const list_mismatch_message = "A chosen list does not fit this table's limits.";
 const list_changed_message = "A chosen list was edited while the game started. Confirm again.";
 const clock_message = std.fmt.comptimePrint(
@@ -201,11 +206,32 @@ fn createGame(app: *App, ex: *Exchange, starting: Lobby.Starting) !api.GameId {
     }
     var game_seed: [32]u8 = undefined;
     try app.io.randomSecure(&game_seed);
+    const setup = try buildSetup(ex, players, starting.settings.limits, &game_seed);
     return games.createFromTable(&app.store, ex.arena, .{
         .settings = starting.settings,
         .players = players,
         .seed = game_seed,
+        .setup_json = try std.json.Stringify.valueAlloc(ex.arena, setup, .{}),
     }, ex.now_s);
+}
+
+/// Before any row: a Setup the engine refuses never becomes a game.
+fn buildSetup(
+    ex: *Exchange,
+    players: [2]games.Player,
+    limits: api.Limits,
+    seed: []const u8,
+) !engine.Setup {
+    const armies = [2]api.ArmyList{ players[0].list, players[1].list };
+    const engine_seed = try game_setup.engineSeed(seed);
+    return game_setup.build(ex.arena, armies, limits, engine_seed) catch |err| switch (err) {
+        error.OutOfMemory => error.OutOfMemory,
+        error.NoMapFits => ex.fail(.conflict, no_map_message, null),
+        else => {
+            log.warn("a table's lists cannot start: {t}", .{err});
+            return ex.fail(.conflict, "These lists cannot start a game.", null);
+        },
+    };
 }
 
 /// The `Failure` for a lobby refusal; any other error passes through.
