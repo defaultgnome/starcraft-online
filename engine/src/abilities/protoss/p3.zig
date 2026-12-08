@@ -43,7 +43,6 @@ pub const bound_by_the_khala_reaction: Ability = .{
     .triggers = &.{.supply_reduced},
     .eligible = khalaEligible,
     .resolve = khalaResolve,
-    .resume_ = khalaResume,
 };
 pub const darkness_descends: Ability = .{
     .kind = .active,
@@ -138,7 +137,7 @@ fn khalaResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     while (readiable(&ctx.reader, use.player, count) != null) count += 1;
     assert(count > 0);
     if (count == 1) return readyNth(ctx, use.player, 0);
-    try ctx.choose(.{ .player = use.player, .option_count = count, .default = 0 });
+    try ctx.choose(.{ .player = use.player, .option_count = count, .default = 0 }, khalaResume);
 }
 
 fn khalaResume(ctx: *Ctx, waiting: Ctx.Waiting, option: u8) Ctx.Error!void {

@@ -58,7 +58,6 @@ pub const operational_efficiency: Ability = .{
     .kind = .passive,
     .triggers = &.{.attack_resolved},
     .on = efficiencyOn,
-    .resume_ = efficiencyResume,
 };
 pub const orders: Ability = .{
     .kind = .active,
@@ -221,7 +220,8 @@ fn efficiencyOn(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
     // R-140: the "may" is always taken.
     if (count == 1) return readyNth(ctx, occasion.player, 0);
     // R-122
-    try ctx.choose(.{ .player = occasion.player, .option_count = count, .default = 0 });
+    const asked: Ctx.Choice = .{ .player = occasion.player, .option_count = count, .default = 0 };
+    try ctx.choose(asked, efficiencyResume);
 }
 
 fn efficiencyResume(ctx: *Ctx, waiting: Ctx.Waiting, option: u8) Ctx.Error!void {

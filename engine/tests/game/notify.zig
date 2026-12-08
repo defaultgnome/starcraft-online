@@ -230,7 +230,7 @@ test "an Effect's source hears its carrier resolve an ability, not a card's" {
 // An `on` that asks: Regeneration heals by the option picked.
 
 fn askHowMuch(ctx: *engine.Ctx, occasion: abilities.Occasion) engine.Ctx.Error!void {
-    try ctx.choose(.{ .player = occasion.player, .option_count = 3, .default = 0 });
+    try ctx.choose(.{ .player = occasion.player, .option_count = 3, .default = 0 }, healPicked);
 }
 
 /// Heals only if the Trigger came back with the answer.
@@ -245,7 +245,6 @@ fn asking(id: data.AbilityId) abilities.Ability {
         .kind = .passive,
         .triggers = &.{.activation_started},
         .on = askHowMuch,
-        .resume_ = healPicked,
     };
 }
 
@@ -320,7 +319,7 @@ test "a Status grant that ends with the Phase takes its Status, one to the Round
 var answered: ?engine.Command.AbilityInput = null;
 
 fn askTargets(ctx: *engine.Ctx, use: abilities.Use) engine.Ctx.Error!void {
-    try ctx.askInput(.{ .player = use.player, .kind = .targets });
+    try ctx.askInput(.{ .player = use.player, .kind = .targets }, rememberAnswer);
 }
 
 fn rememberAnswer(
@@ -337,7 +336,6 @@ fn inputting(id: data.AbilityId) abilities.Ability {
         .kind = .active,
         .check = allow,
         .resolve = askTargets,
-        .resume_input = rememberAnswer,
     };
 }
 
@@ -387,7 +385,7 @@ test "an ability_input is answered with targets, and declined when it times out"
 // Feedback-style, with an ability that asks a Choice before it is over.
 
 fn stimAndAsk(ctx: *engine.Ctx, use: abilities.Use) engine.Ctx.Error!void {
-    try ctx.choose(.{ .player = use.player, .option_count = 2, .default = 0 });
+    try ctx.choose(.{ .player = use.player, .option_count = 2, .default = 0 }, stimAnswered);
 }
 
 fn stimAnswered(_: *engine.Ctx, _: engine.Ctx.Waiting, _: u8) engine.Ctx.Error!void {}
@@ -399,7 +397,6 @@ fn feedingBackLate(id: data.AbilityId) abilities.Ability {
             .kind = .active,
             .check = allow,
             .resolve = stimAndAsk,
-            .resume_ = stimAnswered,
         },
         else => abilities.ability(id),
     };
@@ -439,7 +436,7 @@ test "an ability resolves once its Choice is answered, not before" {
 /// Asks a Choice, then opens a Reaction Window above it, as an ability that deals Damage after
 /// asking would.
 fn stimAskAndOpen(ctx: *engine.Ctx, use: abilities.Use) engine.Ctx.Error!void {
-    try ctx.choose(.{ .player = use.player, .option_count = 2, .default = 0 });
+    try ctx.choose(.{ .player = use.player, .option_count = 2, .default = 0 }, stimAnswered);
     const window: engine.Decision = .{ .reaction_window = .{
         .player = 0,
         .trigger = .unspecified,
@@ -454,7 +451,6 @@ fn feedingBackBeneath(id: data.AbilityId) abilities.Ability {
             .kind = .active,
             .check = allow,
             .resolve = stimAskAndOpen,
-            .resume_ = stimAnswered,
         },
         else => abilities.ability(id),
     };
@@ -512,7 +508,6 @@ fn feedingBackPastAChoice(id: data.AbilityId) abilities.Ability {
             .kind = .passive,
             .triggers = &.{.debuff_received},
             .on = askHowMuch,
-            .resume_ = healPicked,
         },
         else => abilities.ability(id),
     };

@@ -56,7 +56,6 @@ pub const ready_for_dust_off_written: Ability = .{
     .triggers = &.{.round_ending},
     .eligible = mayDustOff,
     .on = dustOffOn,
-    .resume_input = dustOffInput,
 };
 pub const ready_for_dust_off = Ability.sizedBy(&.{.faction_indicator}, ready_for_dust_off_written);
 
@@ -170,7 +169,7 @@ fn mayDustOff(reader: *const Reader, occasion: abilities.Occasion) bool {
 
 fn dustOffOn(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
     if (!mayDustOff(&ctx.reader, occasion)) return;
-    try ctx.askInput(.{ .player = occasion.player, .kind = .generic });
+    try ctx.askInput(.{ .player = occasion.player, .kind = .generic }, dustOffInput);
 }
 
 /// The answer names the Unit and where its Leading Model goes, or declines. A refusal refuses

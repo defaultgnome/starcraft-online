@@ -1,5 +1,5 @@
 //! The `ability_input` Decision: an ability waiting for targets or a position. The ability's
-//! `resume_input` gets the answer; the clock declines.
+//! `InputFn` it named gets the answer; the clock declines.
 
 const std = @import("std");
 const assert = std.debug.assert;
@@ -27,7 +27,7 @@ pub const Input = struct {
 };
 
 /// Only while an ability is being used, resumed or run by a trigger, as `Ctx.choose`.
-pub fn ask(ctx: *Ctx, asked: Input) Exec.Error!void {
+pub fn ask(ctx: *Ctx, asked: Input, then: ctx_file.InputFn) Exec.Error!void {
     assert(asked.player < ids.player_count);
     const use = ctx.use.?;
     try stack.ask(ctx.exec, .{ .ability_input = .{
@@ -48,6 +48,7 @@ pub fn ask(ctx: *Ctx, asked: Input) Exec.Error!void {
         .stage = asked.stage,
         .resolving_floor = @intCast(ctx.resolving_floor),
         .resolved = ctx.resolved,
+        .then = .{ .input = then },
     } } });
 }
 
@@ -71,6 +72,7 @@ pub fn inputWith(
     if (top != .ability_input or top.ability_input.player != player) return .wrong_decision;
     // Every ability_input is paired with its ability's Resolution, which `resumeWith` takes.
     if (!stack.pairedWith(exec, .ability)) return .wrong_decision;
+    if (stack.peek(exec, .ability).then != .input) return .wrong_decision;
     if (!answer.decline) {
         const view = exec.view();
         const refused = use_file.targetsRefusalHiding(view, player, answer.targets, .allowed);
@@ -107,7 +109,7 @@ fn resumeWith(
 ) Exec.Error!?Rejection {
     const waiting = try stack.answer(exec, .ability);
     var ctx = use_file.resumed(&lookup, exec, waiting);
-    const resumed = lookup(waiting.ability).resume_input.?(&ctx, waiting, answer);
+    const resumed = waiting.then.input(&ctx, waiting, answer);
     if (try use_file.run(&ctx, resumed)) |why| return why;
     return use_file.finish(&ctx);
 }

@@ -46,7 +46,6 @@ pub const ventral_sacs_written: Ability = .{
     .triggers = &.{.round_ending},
     .eligible = sacsDue,
     .on = sacsAsk,
-    .resume_input = sacsDeploy,
 };
 pub const ventral_sacs = Ability.sizedBy(&.{.faction_indicator}, ventral_sacs_written);
 
@@ -132,7 +131,7 @@ fn sacsDue(reader: *const Reader, occasion: abilities.Occasion) bool {
 }
 
 fn sacsAsk(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
-    try ctx.askInput(.{ .player = occasion.player, .kind = .generic });
+    try ctx.askInput(.{ .player = occasion.player, .kind = .generic }, sacsDeploy);
 }
 
 /// The Unit named is in Reserves, so nothing may record it before its Deploy reveals it.

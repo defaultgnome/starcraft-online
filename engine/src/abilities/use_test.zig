@@ -41,11 +41,11 @@ fn nothing(_: *Ctx, _: abilities.Use) Ctx.Error!void {}
 
 /// Asks its user to choose, then marks its Unit activated if they took option 1.
 fn asking(_: data.AbilityId) abilities.Ability {
-    return .{ .kind = .active, .check = allow, .resolve = ask, .resume_ = answered };
+    return .{ .kind = .active, .check = allow, .resolve = ask };
 }
 
 fn ask(ctx: *Ctx, used: abilities.Use) Ctx.Error!void {
-    try ctx.choose(.{ .player = used.player, .option_count = 2, .default = 0 });
+    try ctx.choose(.{ .player = used.player, .option_count = 2, .default = 0 }, answered);
 }
 
 fn answered(ctx: *Ctx, waiting: @import("ctx.zig").AbilityResolution, option: u8) Exec.Error!void {
@@ -445,12 +445,21 @@ fn expectSpotters(table: *Table, attacker: ids.UnitId, weapon: []const u8, count
 
 /// Moves its Unit 5" with 2" to go, which cannot be.
 fn overreaching(_: data.AbilityId) abilities.Ability {
-    return .{ .kind = .active, .check = allow, .resolve = overreach, .resume_ = overreached };
+    return .{ .kind = .active, .check = allow, .resolve = overreach };
 }
 
 fn overreach(ctx: *Ctx, used: abilities.Use) Ctx.Error!void {
     const unit = used.acting_unit.?;
     try ctx.performMove(unit, .{ .to = .{ .x = 1000, .y = 1500 } }, 200);
+}
+
+/// Asks, and the answer is the Move it cannot make.
+fn askingOverreach(_: data.AbilityId) abilities.Ability {
+    return .{ .kind = .active, .check = allow, .resolve = askOverreach };
+}
+
+fn askOverreach(ctx: *Ctx, used: abilities.Use) Ctx.Error!void {
+    try ctx.choose(.{ .player = used.player, .option_count = 2, .default = 0 }, overreached);
 }
 
 fn overreached(ctx: *Ctx, waiting: @import("ctx.zig").AbilityResolution, _: u8) Ctx.Error!void {
@@ -469,8 +478,8 @@ test "a Move an ability cannot make refuses the command, used or answered" {
     try again.init();
     defer again.deinit();
     try again.turn(marines);
-    try std.testing.expectEqual(null, try use.useWith(asking, &again.exec, stim));
-    const answer = try use.chooseWith(overreaching, &again.exec, 0, 0);
+    try std.testing.expectEqual(null, try use.useWith(askingOverreach, &again.exec, stim));
+    const answer = try use.chooseWith(askingOverreach, &again.exec, 0, 0);
     try std.testing.expectEqual(.path_too_long, answer.?);
 }
 
@@ -519,7 +528,11 @@ test "a Use owns the option and path of its command" {
 var resumed_use: ?abilities.Use = null;
 
 fn remembering(_: data.AbilityId) abilities.Ability {
-    return .{ .kind = .active, .check = allow, .resolve = ask, .resume_ = remembered };
+    return .{ .kind = .active, .check = allow, .resolve = askRemembered };
+}
+
+fn askRemembered(ctx: *Ctx, used: abilities.Use) Ctx.Error!void {
+    try ctx.choose(.{ .player = used.player, .option_count = 2, .default = 0 }, remembered);
 }
 
 fn remembered(ctx: *Ctx, _: @import("ctx.zig").AbilityResolution, _: u8) Ctx.Error!void {

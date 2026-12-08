@@ -46,7 +46,7 @@ fn listening(id: data.AbilityId) abilities.Ability {
 }
 
 fn askWhich(ctx: *Ctx, occasion: abilities.Occasion) Exec.Error!void {
-    try ctx.choose(.{ .player = occasion.player, .option_count = 2, .default = 0 });
+    try ctx.choose(.{ .player = occasion.player, .option_count = 2, .default = 0 }, hearAnswer);
 }
 
 fn hearAnswer(_: *Ctx, _: Ctx.Waiting, _: u8) Exec.Error!void {}
@@ -58,7 +58,6 @@ fn asking(id: data.AbilityId) abilities.Ability {
         .kind = .passive,
         .triggers = &.{.activation_started},
         .on = askWhich,
-        .resume_ = hearAnswer,
     };
 }
 
@@ -206,7 +205,7 @@ test "a Ranged Attack its last Batch finishes resolves once" {
 fn askResolved(ctx: *Ctx, occasion: abilities.Occasion) Exec.Error!void {
     try record(ctx, occasion);
     if (occasion.trigger != .action_resolved) return;
-    try ctx.choose(.{ .player = occasion.player, .option_count = 2, .default = 0 });
+    try ctx.choose(.{ .player = occasion.player, .option_count = 2, .default = 0 }, hearAnswer);
 }
 
 /// Regeneration asks a Choice once its Unit's Action has resolved.
@@ -216,7 +215,6 @@ fn askingResolved(id: data.AbilityId) abilities.Ability {
         .kind = .passive,
         .triggers = &.{ .action_resolved, .activation_ending },
         .on = askResolved,
-        .resume_ = hearAnswer,
     };
 }
 
@@ -315,7 +313,7 @@ test "a waiting use_ability refused after paying is forfeited with nothing paid 
 fn askStarted(ctx: *Ctx, occasion: abilities.Occasion) Exec.Error!void {
     try record(ctx, occasion);
     if (occasion.trigger != .action_started) return;
-    try ctx.choose(.{ .player = occasion.player, .option_count = 2, .default = 0 });
+    try ctx.choose(.{ .player = occasion.player, .option_count = 2, .default = 0 }, hearAnswer);
 }
 
 /// Regeneration asks a Choice as its Unit's Action starts, and hears the rest.
@@ -325,7 +323,6 @@ fn askingStarted(id: data.AbilityId) abilities.Ability {
         .kind = .passive,
         .triggers = &.{ .action_started, .action_resolved, .activation_ending },
         .on = askStarted,
-        .resume_ = hearAnswer,
     };
 }
 
@@ -351,7 +348,7 @@ test "the clock's attack, refused after its Triggers asked, is forfeited once th
 }
 
 fn askAtPhaseEnd(ctx: *Ctx, occasion: abilities.Occasion) Exec.Error!void {
-    try ctx.choose(.{ .player = occasion.player, .option_count = 2, .default = 0 });
+    try ctx.choose(.{ .player = occasion.player, .option_count = 2, .default = 0 }, hideRoach);
 }
 
 /// The answer gives the Roach HIDDEN to the end of the Phase.
@@ -372,7 +369,6 @@ fn askingAtPhaseEnd(id: data.AbilityId) abilities.Ability {
         .kind = .passive,
         .triggers = &.{.phase_ending},
         .on = askAtPhaseEnd,
-        .resume_ = hideRoach,
     };
 }
 

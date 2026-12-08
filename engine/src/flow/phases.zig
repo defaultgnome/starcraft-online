@@ -348,7 +348,7 @@ test "a new Round makes Units Stationary and asks the First Player who starts" {
 }
 
 fn askAtRoundEnd(ctx: *Ctx, occasion: abilities.Occasion) Exec.Error!void {
-    try ctx.askInput(.{ .player = occasion.player, .kind = .path });
+    try ctx.askInput(.{ .player = occasion.player, .kind = .path }, ignoreInput);
 }
 
 fn ignoreInput(
@@ -362,7 +362,6 @@ fn askingLookup(id: data.AbilityId) abilities.Ability {
         .kind = .passive,
         .triggers = &.{.round_ending},
         .on = askAtRoundEnd,
-        .resume_input = ignoreInput,
         .implemented = id == .stimpack,
     };
 }

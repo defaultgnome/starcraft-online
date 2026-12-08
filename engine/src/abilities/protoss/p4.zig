@@ -103,7 +103,6 @@ pub const psionic_transfer_written: Ability = .{
     .triggers = &.{.round_ending},
     .eligible = hasShade,
     .on = psionicTransferOn,
-    .resume_input = psionicTransferInput,
 };
 pub const psionic_transfer = Ability.sizedBy(&.{.shade}, psionic_transfer_written);
 pub const solid_field_projectors_written = force_field_written;
@@ -423,7 +422,7 @@ fn hasShade(reader: *const Reader, occasion: abilities.Occasion) bool {
 /// "May": the answer takes the Transfer or declines it.
 fn psionicTransferOn(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
     if (!hasShade(&ctx.reader, occasion)) return;
-    try ctx.askInput(.{ .player = occasion.player, .kind = .generic });
+    try ctx.askInput(.{ .player = occasion.player, .kind = .generic }, psionicTransferInput);
 }
 
 fn psionicTransferInput(

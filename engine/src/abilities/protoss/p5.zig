@@ -71,7 +71,6 @@ pub const warp_conduit_written: Ability = .{
     .triggers = &.{.round_ending},
     .eligible = hasConduit,
     .on = warpConduitAsk,
-    .resume_input = warpConduitDeploy,
 };
 pub const warp_conduit = Ability.sizedBy(&.{.faction_indicator}, warp_conduit_written);
 /// R-125: the Twilight Templar's Warp-In is a PLACE (6) the Unit uses; the Warp Gate's Warp In
@@ -251,7 +250,7 @@ fn hasConduit(reader: *const Reader, occasion: abilities.Occasion) bool {
 /// "May": the answer names the Unit and where its Leading Model goes, or declines.
 fn warpConduitAsk(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
     if (!hasConduit(&ctx.reader, occasion)) return;
-    try ctx.askInput(.{ .player = occasion.player, .kind = .targets });
+    try ctx.askInput(.{ .player = occasion.player, .kind = .targets }, warpConduitDeploy);
 }
 
 /// One Ground Unit of the player's own in Reserves. A refused Deploy refuses the answer, and the

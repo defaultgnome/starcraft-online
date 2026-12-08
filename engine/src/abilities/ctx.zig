@@ -204,10 +204,9 @@ pub const Ctx = struct {
         });
     }
 
-    /// Asks a player; the ability's `resume_` gets the answer. Only while an ability is being
-    /// used, resumed or run by a trigger, and only a `.generic` Choice: `step` routes the other
-    /// kinds elsewhere.
-    pub fn choose(ctx: *Ctx, asked: Choice) Exec.Error!void {
+    /// Asks a player; `then` gets the answer. Only while an ability is being used, resumed or
+    /// run by a trigger, and only a `.generic` Choice: `step` routes the other kinds elsewhere.
+    pub fn choose(ctx: *Ctx, asked: Choice, then: ChoiceFn) Exec.Error!void {
         std.debug.assert(asked.kind == .generic);
         std.debug.assert(asked.default < asked.option_count);
         const use = ctx.use.?;
@@ -229,6 +228,7 @@ pub const Ctx = struct {
             .stage = asked.stage,
             .resolving_floor = @intCast(ctx.resolving_floor),
             .resolved = ctx.resolved,
+            .then = .{ .choice = then },
         } } });
     }
 
@@ -285,7 +285,7 @@ pub const Ctx = struct {
         if (refused) |why| return ctx.refuse(why);
     }
 
-    /// What `resume_` and `resume_input` get back.
+    /// What a `ChoiceFn` or `InputFn` gets back.
     pub const Waiting = AbilityResolution;
     pub const Input = input_file.Input;
     pub const AttackModifiers = attack_hooks.AttackModifiers;
@@ -295,9 +295,9 @@ pub const Ctx = struct {
     pub const SetRule = summon_file.Rule;
     pub const Morph = morph_file.Morph;
 
-    /// Asks for targets or a position; the ability's `resume_input` gets the answer.
-    pub fn askInput(ctx: *Ctx, asked: Input) Exec.Error!void {
-        return input_file.ask(ctx, asked);
+    /// Asks for targets or a position; `then` gets the answer.
+    pub fn askInput(ctx: *Ctx, asked: Input, then: InputFn) Exec.Error!void {
+        return input_file.ask(ctx, asked, then);
     }
 
     pub fn consumeAction(ctx: *Ctx) Exec.Error!void {
@@ -467,6 +467,26 @@ pub const Ctx = struct {
     }
 };
 
+/// What hears the answer to a Choice an ability asked.
+pub const ChoiceFn = *const fn (
+    ctx: *Ctx,
+    waiting: AbilityResolution,
+    option: u8,
+) Ctx.Error!void;
+
+/// What hears the answer to an `ability_input` an ability asked.
+pub const InputFn = *const fn (
+    ctx: *Ctx,
+    waiting: AbilityResolution,
+    answer: command.Command.AbilityInput,
+) Ctx.Error!void;
+
+/// Asking says what hears the answer, so no ability can ask without one.
+pub const Continuation = union(enum) {
+    choice: ChoiceFn,
+    input: InputFn,
+};
+
 /// An ability waiting on a Decision it asked for.
 pub const AbilityResolution = struct {
     player: ids.PlayerId,
@@ -485,6 +505,8 @@ pub const AbilityResolution = struct {
     resolving_floor: u8,
     /// `Ctx.resolved` of the run that asked.
     resolved: ?Trigger.Ability = null,
+    /// What hears the answer.
+    then: Continuation,
 };
 
 const Fixture = struct {

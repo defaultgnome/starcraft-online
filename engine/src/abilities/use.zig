@@ -191,8 +191,6 @@ pub fn payAndResolve(
     const written = lookup(use.ability);
     const resolving_from = exec.events.items.len;
     if (try run(&ctx, written.resolve.?(&ctx, use))) |why| return why;
-    // No compile-time check sees `choose`: an ability that asked must be able to hear back.
-    if (asked(&ctx)) std.debug.assert(written.resume_ != null or written.resume_input != null);
     try consume(exec, discounts, resolving_from);
     return finish(&ctx);
 }
@@ -298,9 +296,10 @@ pub fn chooseWith(
     if (option >= top.choice.option_count) return .wrong_decision;
     // Every generic Choice is paired with its ability's Resolution; refuse if one is not.
     if (!stack.pairedWith(exec, .ability)) return .wrong_decision;
+    if (stack.peek(exec, .ability).then != .choice) return .wrong_decision;
     const waiting = try stack.answer(exec, .ability);
     var ctx = resumed(&lookup, exec, waiting);
-    const answered = lookup(waiting.ability).resume_.?(&ctx, waiting, option);
+    const answered = waiting.then.choice(&ctx, waiting, option);
     if (try run(&ctx, answered)) |why| return why;
     return finish(&ctx);
 }

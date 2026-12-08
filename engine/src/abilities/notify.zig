@@ -159,13 +159,6 @@ pub fn runOn(
         },
         else => |rest| return rest,
     };
-    // No compile-time check sees `choose`: an `on` that asked must be able to hear back.
-    const resolving = exec.state.resolving;
-    if (resolving.len > 0 and resolving[resolving.len - 1].kind == .ability) {
-        if (resolving[resolving.len - 1].kind.ability.ability == occasion.ability) {
-            assert(written.resume_ != null or written.resume_input != null);
-        }
-    }
 }
 
 /// The engine's own abilities, else in tests `test_lookup`.

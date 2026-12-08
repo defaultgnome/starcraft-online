@@ -44,7 +44,6 @@ fn hittingLookup(id: data.AbilityId) abilities.Ability {
             .triggers = &.{.attack_declared},
             .eligible = always,
             .resolve = hitAndAsk,
-            .resume_ = hitAgain,
         },
         .life_support => .{
             .kind = .reaction,
@@ -58,7 +57,7 @@ fn hittingLookup(id: data.AbilityId) abilities.Ability {
 
 fn hitAndAsk(ctx: *Ctx, used: abilities.Use) Ctx.Error!void {
     try ctx.hits(.{ .unit = 1, .count = 2, .damage = 1 });
-    try ctx.choose(.{ .player = used.player, .option_count = 2, .default = 0 });
+    try ctx.choose(.{ .player = used.player, .option_count = 2, .default = 0 }, hitAgain);
 }
 
 fn hitAgain(ctx: *Ctx, _: AbilityResolution, _: u8) Ctx.Error!void {

@@ -57,12 +57,6 @@ pub const Ability = struct {
     /// sight, statuses). Phase, cost, how often, Reserves and activation are the engine's.
     check: ?*const fn (reader: *const Reader, use: Use) ?Rejection = null,
     resolve: ?*const fn (ctx: *Ctx, use: Use) Ctx.Error!void = null,
-    /// Called when a Decision the ability pushed is answered.
-    resume_: ?*const fn (
-        ctx: *Ctx,
-        waiting: AbilityResolution,
-        option: u8,
-    ) Ctx.Error!void = null,
     /// A reaction is offered on these; otherwise `on` runs on these.
     triggers: []const TriggerKind = &.{},
     eligible: ?*const fn (reader: *const Reader, occasion: Occasion) bool = null,
@@ -106,12 +100,6 @@ pub const Ability = struct {
     /// Its Unit targets may be the player's own Units hidden in Reserves (Closed Lists), shown
     /// before the use names them (ADR-0012).
     own_reserves_targets: bool = false,
-    /// Called when an `ability_input` Decision the ability pushed is answered.
-    resume_input: ?*const fn (
-        ctx: *Ctx,
-        waiting: AbilityResolution,
-        answer: command.Command.AbilityInput,
-    ) Ctx.Error!void = null,
     /// It lets a Unit arrive other than from its own Entry Edge: whether this arrival may be
     /// made, and on what terms (`abilities/arrival.zig`). Asked of a Unit in Reserves too.
     arrive: ?*const fn (reader: *const Reader, arrival: Arrival) Permit = null,

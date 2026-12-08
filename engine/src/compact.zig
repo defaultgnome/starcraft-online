@@ -16,7 +16,7 @@ pub fn compact(arena: Allocator, state: *const State) Allocator.Error!State {
 
 /// `value` with every slice allocated anew in `arena`. The depth of the recursion is the nesting
 /// of `T`, fixed when it compiles: a type that holds itself does not compile, and neither does
-/// one with a pointer that is not a slice, which has no length to copy.
+/// one with a pointer that is not a slice or a function, which has no length to copy.
 fn copyDeep(comptime T: type, arena: Allocator, value: T) Allocator.Error!T {
     switch (@typeInfo(T)) {
         .void, .bool, .int, .float, .@"enum" => return value,
@@ -38,6 +38,8 @@ fn copyDeep(comptime T: type, arena: Allocator, value: T) Allocator.Error!T {
         },
         .@"union" => return copyUnion(T, arena, value),
         .pointer => |info| {
+            // A function lives in the program, not in an arena: the Continuation of an ability.
+            if (info.size == .one and @typeInfo(info.child) == .@"fn") return value;
             if (info.size != .slice) @compileError(@typeName(T) ++ ": only a slice can be copied");
             const copy = try arena.alloc(info.child, value.len);
             for (value, copy) |item, *slot| slot.* = try copyDeep(info.child, arena, item);

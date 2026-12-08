@@ -122,7 +122,6 @@ const indicator_deploy: Ability = .{
     .kind = .active,
     .check = allowUse,
     .resolve = askWhich,
-    .resume_input = deployWhich,
 };
 
 var indicator_token: u16 = 0;
@@ -132,7 +131,7 @@ fn allowUse(_: *const engine.Reader, _: engine.abilities.Use) ?engine.Rejection 
 }
 
 fn askWhich(ctx: *engine.Ctx, use: engine.abilities.Use) engine.Ctx.Error!void {
-    try ctx.askInput(.{ .player = use.player, .kind = .targets });
+    try ctx.askInput(.{ .player = use.player, .kind = .targets }, deployWhich);
 }
 
 fn deployWhich(

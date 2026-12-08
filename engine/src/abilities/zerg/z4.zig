@@ -86,7 +86,6 @@ pub const deep_tunnel_written: Ability = .{
     .triggers = &.{.round_ending},
     .eligible = deepTunnelDue,
     .on = deepTunnelAsk,
-    .resume_input = deepTunnelEmerge,
 };
 pub const deep_tunnel = Ability.sizedBy(&.{.ravager_burrow}, deep_tunnel_written);
 pub const gestate_dark_swarm_written: Ability = .{
@@ -372,7 +371,7 @@ fn deepTunnelDue(reader: *const Reader, occasion: abilities.Occasion) bool {
 }
 
 fn deepTunnelAsk(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
-    try ctx.askInput(.{ .player = occasion.player, .kind = .generic });
+    try ctx.askInput(.{ .player = occasion.player, .kind = .generic }, deepTunnelEmerge);
 }
 
 fn deepTunnelEmerge(
