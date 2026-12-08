@@ -60,7 +60,7 @@ pub const photon_overcharge: Ability = .{
     .eligible = enemyArrivedElsewhere,
     .resolve = photonOverchargeResolve,
 };
-pub const warp_conduit: Ability = .{
+pub const warp_conduit = Ability.sizedBy(&.{.faction_indicator}, .{
     .kind = .active,
     // A point cannot be tried out by the listing; with no indicator size, it is not listed.
     .open_aim = tokens.dataRadius(.faction_indicator) != null,
@@ -71,7 +71,7 @@ pub const warp_conduit: Ability = .{
     .eligible = hasConduit,
     .on = warpConduitAsk,
     .resume_input = warpConduitDeploy,
-};
+});
 /// R-125: the Twilight Templar's Warp-In is a PLACE (6) the Unit uses; the Warp Gate's Warp In
 /// is a table edge Deploy, used inside the Deploy command (`arrive`).
 pub const warp_in: Ability = .{

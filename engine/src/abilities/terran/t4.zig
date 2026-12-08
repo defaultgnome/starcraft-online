@@ -46,7 +46,7 @@ pub const internal_tech_module: Ability = .{ .kind = .passive, .arrive = interna
 pub const large: Ability = .{ .kind = .passive, .answer = largeAnswer };
 pub const raiders_roll: Ability = .{ .kind = .passive, .answer = raidersAnswer };
 pub const rapid_reinforcements: Ability = .{ .kind = .passive, .arrive = reinforcementsArrive };
-pub const ready_for_dust_off: Ability = .{
+pub const ready_for_dust_off = Ability.sizedBy(&.{.faction_indicator}, .{
     .kind = .active,
     // As Scanner Sweep: a point cannot be tried out, and a token with no size cannot be set.
     .open_aim = tokens.dataRadius(.faction_indicator) != null,
@@ -57,7 +57,7 @@ pub const ready_for_dust_off: Ability = .{
     .eligible = mayDustOff,
     .on = dustOffOn,
     .resume_input = dustOffInput,
-};
+});
 
 /// The Deploy command that names the ability is its use (`Ability.arrive`).
 fn byDeployingCheck(_: *const Reader, _: abilities.Use) ?Rejection {

@@ -46,7 +46,7 @@ const reconstitution_models_on_creep = 3;
 const bombard_weapon = "Bile Bomb";
 
 pub const bloated_bile_ducts: Ability = .{ .kind = .passive };
-pub const bombard: Ability = .{
+pub const bombard = Ability.sizedBy(&.{.bile_bomb}, .{
     .kind = .active,
     .open_aim = tokens.dataRadius(.bile_bomb) != null,
     .gate = oneTokenGate,
@@ -57,8 +57,8 @@ pub const bombard: Ability = .{
     // The Bile Bomb token answers for the Unit that set it.
     .aura = true,
     .answer = bombardAnswer,
-};
-pub const corrosive_bile: Ability = .{
+});
+pub const corrosive_bile = Ability.sizedBy(&.{.corrosive_bile}, .{
     .kind = .active,
     .open_aim = tokens.dataRadius(.corrosive_bile) != null,
     .gate = corrosiveBileGate,
@@ -69,14 +69,14 @@ pub const corrosive_bile: Ability = .{
     .listens_from_token = true,
     .eligible = corrosiveBileDue,
     .on = corrosiveBileBursts,
-};
+});
 pub const dark_swarm: Ability = .{
     .kind = .reaction,
     .triggers = &.{.attack_declared},
     .eligible = darkSwarmEligible,
     .resolve = darkSwarmResolve,
 };
-pub const deep_tunnel: Ability = .{
+pub const deep_tunnel = Ability.sizedBy(&.{.ravager_burrow}, .{
     .kind = .active,
     .open_aim = tokens.dataRadius(.ravager_burrow) != null,
     .gate = oneTokenGate,
@@ -86,14 +86,14 @@ pub const deep_tunnel: Ability = .{
     .eligible = deepTunnelDue,
     .on = deepTunnelAsk,
     .resume_input = deepTunnelEmerge,
-};
-pub const gestate_dark_swarm: Ability = .{
+});
+pub const gestate_dark_swarm = Ability.sizedBy(&.{.dark_swarm}, .{
     .kind = .active,
     .open_aim = tokens.dataRadius(.dark_swarm) != null,
     .gate = oneTokenGate,
     .check = gestateCheck,
     .resolve = gestateResolve,
-};
+});
 pub const leaping_strike: Ability = .{
     .kind = .active,
     .open_aim = true,
@@ -108,7 +108,7 @@ pub const lunge: Ability = .{
     .eligible = lungeEligible,
     .resolve = lungeResolve,
 };
-pub const oversight_mode: Ability = .{
+pub const oversight_mode = Ability.sizedBy(&.{.faction_indicator}, .{
     .kind = .active,
     .open_aim = tokens.dataRadius(.faction_indicator) != null,
     .gate = oneTokenGate,
@@ -116,7 +116,7 @@ pub const oversight_mode: Ability = .{
     .resolve = oversightResolve,
     .aura = true,
     .answer = oversightAnswer,
-};
+});
 // Blocked: no Template sizes in the data (D2).
 pub const plague = Ability.todo(.active);
 pub const poisonous_essence: Ability = .{

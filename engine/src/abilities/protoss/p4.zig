@@ -43,20 +43,20 @@ pub const blink: Ability = .{
     .check = pathCheck,
     .resolve = blinkResolve,
 };
-pub const force_field: Ability = .{
+pub const force_field = Ability.sizedBy(&.{.force_field}, .{
     .kind = .active,
     .open_aim = listedByPoint(.force_field),
     .gate = oneTokenGate,
     .check = forceFieldCheck,
     .resolve = forceFieldResolve,
-};
-pub const force_wall: Ability = .{
+});
+pub const force_wall = Ability.sizedBy(&.{.force_wall}, .{
     .kind = .active,
     .open_aim = listedByPoint(.force_wall),
     .gate = forceWallGate,
     .check = forceWallCheck,
     .resolve = forceWallResolve,
-};
+});
 pub const guardian_shield: Ability = .{
     .kind = .active,
     .check = noTargetCheck,
@@ -64,13 +64,13 @@ pub const guardian_shield: Ability = .{
     .aura = true,
     .answer = guardianShieldAnswer,
 };
-pub const mass_recall: Ability = .{
+pub const mass_recall = Ability.sizedBy(&.{.faction_indicator}, .{
     .kind = .active,
     .open_aim = listedByPoint(.faction_indicator),
     .gate = oneTokenGate,
     .check = indicatorCheck,
     .resolve = massRecallResolve,
-};
+});
 pub const nerazim_farsight: Ability = .{
     .kind = .passive,
     .aura = true,
@@ -92,7 +92,7 @@ pub const psionic_presence: Ability = .{
 };
 // Blocked: no Template sizes in the data (D2).
 pub const psionic_storm = Ability.todo(.active);
-pub const psionic_transfer: Ability = .{
+pub const psionic_transfer = Ability.sizedBy(&.{.shade}, .{
     .kind = .active,
     .open_aim = listedByPoint(.shade),
     .gate = oneTokenGate,
@@ -102,14 +102,14 @@ pub const psionic_transfer: Ability = .{
     .eligible = hasShade,
     .on = psionicTransferOn,
     .resume_input = psionicTransferInput,
-};
+});
 pub const solid_field_projectors: Ability = force_field;
 pub const strategic_recall: Ability = .{
     .kind = .active,
     .check = strategicRecallCheck,
     .resolve = strategicRecallResolve,
 };
-pub const surveillance: Ability = .{
+pub const surveillance = Ability.sizedBy(&.{.faction_indicator}, .{
     .kind = .active,
     .open_aim = listedByPoint(.faction_indicator),
     .gate = oneTokenGate,
@@ -117,14 +117,14 @@ pub const surveillance: Ability = .{
     .resolve = indicatorResolve,
     .aura = true,
     .answer = surveillanceAnswer,
-};
-pub const telekinetic_push: Ability = .{
+});
+pub const telekinetic_push = Ability.sizedBy(&.{.force_wall}, .{
     .kind = .active,
     .open_aim = listedByPoint(.force_wall),
     .gate = telekineticPushGate,
     .check = telekineticPushCheck,
     .resolve = telekineticPushResolve,
-};
+});
 pub const void_blink: Ability = .{
     .kind = .active,
     .open_aim = true,
@@ -133,7 +133,7 @@ pub const void_blink: Ability = .{
     .check = voidBlinkCheck,
     .resolve = voidBlinkResolve,
 };
-pub const void_prison: Ability = .{
+pub const void_prison = Ability.sizedBy(&.{.faction_indicator}, .{
     .kind = .active,
     .open_aim = listedByPoint(.faction_indicator),
     .gate = oneTokenGate,
@@ -141,7 +141,7 @@ pub const void_prison: Ability = .{
     .resolve = indicatorResolve,
     .aura = true,
     .answer = voidPrisonAnswer,
-};
+});
 
 /// A point cannot be tried out by the listing, and while the data gives the token no size the
 /// ability is not to be listed at all.

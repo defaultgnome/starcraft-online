@@ -4,6 +4,7 @@
 //! kind is not the one its card prints.
 
 const std = @import("std");
+const builtin = @import("builtin");
 const data = @import("data");
 const command = @import("command.zig");
 const content = @import("content.zig");
@@ -19,6 +20,7 @@ const Question = @import("rules/characteristics.zig").Question;
 const Reader = @import("abilities/reader.zig").Reader;
 const Rejection = @import("rejection.zig").Rejection;
 const Token = @import("token.zig").Token;
+const tokens = @import("abilities/tokens.zig");
 const Trigger = trigger_file.Trigger;
 const TriggerKind = trigger_file.TriggerKind;
 
@@ -119,6 +121,22 @@ pub const Ability = struct {
     /// An ability not written yet: refused when used, never offered, silent otherwise.
     pub fn todo(kind: Kind) Ability {
         return .{ .kind = kind, .implemented = false, .check = refuse, .eligible = never };
+    }
+
+    /// An ability written, but that sets tokens of `kinds` while the data gives none of them a
+    /// size (#22): `todo` until it does. Its code stays, and tests run it through
+    /// `tokens.test_radius`, which says nothing of production.
+    pub fn sizedBy(comptime kinds: []const Token.Kind, comptime written: Ability) Ability {
+        comptime var sized = true;
+        inline for (kinds) |kind| {
+            if (tokens.dataRadius(kind) == null) sized = false;
+        }
+        return awaitingSize(sized or builtin.is_test, written);
+    }
+
+    /// `written` when `sized`, else `todo` of its kind.
+    pub fn awaitingSize(sized: bool, written: Ability) Ability {
+        return if (sized) written else todo(written.kind);
     }
 };
 
@@ -292,3 +310,35 @@ test "a passive has triggers exactly when it has on" {
 }
 
 fn ignore(_: *Ctx, _: Occasion) Exec.Error!void {}
+
+test "an ability that sets a token the data gives no size is not implemented (#22)" {
+    const reader: Reader = .{ .view = undefined, .arena = std.testing.allocator };
+    const use: Use = .{
+        .player = 0,
+        .owner = .{ .unit = 1 },
+        .ability = .stimpack,
+        .acting_unit = 1,
+        .targets = &.{},
+    };
+    const written: Ability = .{ .kind = .active, .check = ignoreCheck, .resolve = ignoreResolve };
+    const waiting = Ability.awaitingSize(false, written);
+    try std.testing.expect(!waiting.implemented);
+    try std.testing.expectEqual(Ability.Kind.active, waiting.kind);
+    try std.testing.expectEqual(Rejection.ability_not_implemented, waiting.check.?(&reader, use));
+    try std.testing.expect(Ability.awaitingSize(true, written).implemented);
+    try std.testing.expectEqual(null, flaw(waiting));
+}
+
+test "no kind of token has a size in the data yet" {
+    // Tests run the `sizedBy` abilities through `tokens.test_radius`. When the data gives a
+    // radius, replace this with tests of the radii.
+    for (std.enums.values(Token.Kind)) |kind| {
+        try std.testing.expectEqual(null, tokens.dataRadius(kind));
+    }
+}
+
+fn ignoreCheck(_: *const Reader, _: Use) ?Rejection {
+    return null;
+}
+
+fn ignoreResolve(_: *Ctx, _: Use) Exec.Error!void {}
