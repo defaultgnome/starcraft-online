@@ -113,7 +113,8 @@ Browser (desktop / tablet / phone)       Host: dev machine (playtest) → one VM
 /data              ZON content: units/, cards/, missions/, maps/ (base = newest version)
   /overrides/<ver>/ whole-file copies for older rules versions (§6.2)
 /migrations        migrations.zig, 0001_init.sql, … (embedded into the server binary)
-/deploy            Caddyfile, systemd unit, deploy.sh
+/tools/gen         Zig generator: engine.d.ts, data.d.ts and the per-version data JSON
+/scripts           check.sh (every gate; CI runs the same), hooks/pre-commit
 RULINGS.md         house rulings R-001… (§6.6)
 ```
 
@@ -283,20 +284,26 @@ server → client   presence   { player, connected }
 ## 10. HTTP API (initial sketch)
 
 ```
-POST /api/auth/register | /api/auth/login | /api/auth/logout
-POST /api/auth/verify-email | /api/auth/reset/request | /api/auth/reset/confirm
-GET  /api/auth/discord/start | /api/auth/discord/callback   (also "connect Discord")
-GET  /api/me                      PATCH /api/me (icon, settings)   DELETE /api/me
-GET  /api/lists                   POST /api/lists   PUT/DELETE /api/lists/:id
-POST /api/lists/:id/validate
-GET  /api/tables                  POST /api/tables  POST /api/tables/:id/join
-POST /api/matchmaking/queue       DELETE /api/matchmaking/queue
-GET  /api/games/:id               → { ws, channel, players, status, rules_version }
-GET  /api/games/:id/replay        → setup + rules_version + events   (via loadReplay())
-GET  /api/games/:id/export.json   → setup (no seed) + game_commands; finished games only
-GET  /api/users/:id/history
-GET  /ws
+GET    /api/health
+POST   /api/auth/register | /api/auth/login | /api/auth/logout
+POST   /api/auth/verify-email | /api/auth/reset/request | /api/auth/reset/confirm
+GET    /api/auth/discord/start | /api/auth/discord/callback   (also "connect Discord")
+GET    /api/me                    PUT /api/me (username, icon, settings)   DELETE /api/me
+POST   /api/me/password           DELETE /api/me/discord
+GET    /api/lists                 POST /api/lists   PUT/DELETE /api/lists/:id
+POST   /api/lists/:id/validate
+GET    /api/users/:id             GET /api/users/:id/history   GET /api/leaderboard
+GET    /api/tables                POST /api/tables
+GET    /api/tables/:id            PUT /api/tables/:id
+POST   /api/tables/:id/join | /api/tables/:id/leave | /api/tables/:id/start
+PUT    /api/tables/:id/seat
+GET    /api/games/:id/export.json → setup (no seed) + game_commands; finished games only
+GET    /ws
 ```
+
+Planned, not built: `POST/DELETE /api/matchmaking/queue`; `GET /api/games/:id` →
+`{ ws, channel, players, status, rules_version }`; `GET /api/games/:id/replay` → setup +
+rules_version + events (via `loadReplay()`).
 
 Built so far (`server/src/routes.zig`): `/api/health`, register, login, logout, `/api/me` (GET, PUT,
 DELETE), `/api/me/password`, `DELETE /api/me/discord`, verify-email, reset request and confirm,
