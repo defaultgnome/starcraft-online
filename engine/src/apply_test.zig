@@ -685,6 +685,25 @@ test "next_activation_set names a Unit in play, or none" {
     try table.refuses(error.UnitNotFound, .{ .next_activation_set = .{ .unit = 9 } });
 }
 
+test "activations_owed_set counts for a player in the game" {
+    var table: Table = .init();
+    defer table.deinit();
+    try table.run(.{ .activations_owed_set = .{ .player = 1, .count = 2 } });
+    try testing.expectEqual(2, table.view.activations_owed[1]);
+    try table.refuses(error.PlayerOutOfRange, .{ .activations_owed_set = .{
+        .player = 2,
+        .count = 1,
+    } });
+}
+
+test "weapons_fired_cut keeps the first weapons fired, never more than there are" {
+    var table: Table = .init();
+    defer table.deinit();
+    try table.refuses(error.UnknownWeapon, .{ .weapons_fired_cut = .{ .unit = 3, .count = 1 } });
+    try table.run(.{ .weapons_fired_cut = .{ .unit = 3, .count = 0 } });
+    try testing.expectEqual(0, table.view.findUnit(3).?.weapons_fired.len);
+}
+
 test "edge_denied lasts to the end of the Round" {
     var table: Table = .init();
     defer table.deinit();

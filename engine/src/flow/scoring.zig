@@ -302,7 +302,7 @@ fn cleanUp(exec: *Exec) Exec.Error!void {
     for (exec.view().tokens) |token| {
         if (token.kind == .bile_bomb and !token.stay_in_play) try tokens.remove(exec, token);
     }
-    try activation.clearForced(exec);
+    try activation.clearOrder(exec);
     try exec.emit(.round_cleaned_up);
     try missions.beforeInitiative(exec, exec.view().round + 1);
     const first = if (leading(exec.view())) |leader|

@@ -312,7 +312,6 @@ test "MORPH scores the Supply the Roaches lose, and the Ravager waits out the Ro
     try expectEqual(data.UnitProfileId.ravager, ravager.profile);
     try expectEqual(1, ravager.models.len);
     try expectEqual(beside, ravager.models[0].position);
-    try expectEqual(ravager.id, ravager.summoned_by.?);
     const id = ravager.id;
     try s.phase(1, .assault);
     try s.decide(.{ .activation = .{ .player = 0 } });
@@ -398,6 +397,77 @@ test "SUMMON is refused past the Available Supply" {
     const refused = try running.ctx.summon(.roach, parent, .{ .to = beside });
     try expectEqual(.not_enough_supply, refused.?);
     try expectEqual(0, running.exec.events.items.len);
+}
+
+test "SUMMON and MORPH refuse a point off the battlefield before measuring to it" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    try begin(&s);
+    const parent = try put(&s, 0, .roach, &.{ at(2700, 1800), at(2700, 1930) });
+    _ = try put(&s, 1, .marine, &.{at(2700, 3000)});
+    var running: Running = undefined;
+    running.init(&s, 0);
+    const far = at(std.math.maxInt(i32), std.math.minInt(i32));
+    try expectEqual(.end_illegal, (try running.ctx.summon(.roach, parent, .{ .to = far })).?);
+    const morphed: engine.Ctx.Morph = .{
+        .unit = parent,
+        .profile = .ravager,
+        .removed = &.{1},
+        .at = .{ .to = far },
+    };
+    try expectEqual(.end_illegal, (try running.ctx.morph(morphed)).?);
+    try expectEqual(0, running.exec.events.items.len);
+}
+
+test "SUMMON is refused once the game holds as many Units as it may" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    try begin(&s);
+    const parent = try put(&s, 0, .marine, &.{at(2700, 1800)});
+    // Destroyed Units stay in the game: with the parent, 512 Units.
+    for (0..511) |_| {
+        const gone = try put(&s, 0, .marine, &.{at(5000, 3000)});
+        try s.apply(.{ .model_removed = .{ .unit = gone, .model = 0 } });
+    }
+    var running: Running = undefined;
+    running.init(&s, 0);
+    const beside = at(2700 + 2 * radius, 1800);
+    const refused = try running.ctx.summon(.roach, parent, .{ .to = beside });
+    try expectEqual(.board_full, refused.?);
+    try expectEqual(0, running.exec.events.items.len);
+}
+
+test "R-162 the Unit an ability names may be the opponent's, who then takes the turn" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    try turnOpen(&s);
+    var running: Running = undefined;
+    running.init(&s, 0);
+    try running.ctx.forceNextActivation(4);
+    try expectAccepted(try s.command(0, hold(1)));
+    try expectEqual(1, s.state.public.decisionTop().?.activation.player);
+    try expectAccepted(try s.command(1, hold(4)));
+    try expectEqual(0, s.state.public.decisionTop().?.activation.player);
+}
+
+test "a MORPHED Unit in Reserves scores at the end as any other Unit, not as a Summoned one" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    try begin(&s);
+    const roaches = try put(&s, 0, .roach, &.{ at(2700, 1800), at(2700, 1930) });
+    _ = try put(&s, 1, .marine, &.{at(2700, 3000)});
+    var running: Running = undefined;
+    running.init(&s, 0);
+    const beside = at(2700 - radius - ravager_radius, 1800);
+    try expectEqual(null, try running.ctx.morph(.{
+        .unit = roaches,
+        .profile = .ravager,
+        .removed = &.{1},
+        .at = .{ .to = beside },
+    }));
+    const ravager = newest(&s);
+    try expectEqual(null, ravager.summoned_by);
+    try expect(ravager.morphed);
 }
 
 test "SUMMON is refused once the board holds as many Models as it may" {

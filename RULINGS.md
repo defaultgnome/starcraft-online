@@ -374,3 +374,11 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
 - R-161: Is a Unit SUMMON, MORPH or a set Summoned Unit brings in Deployed, for abilities that
   answer a Deploy? → No: it is set on the battlefield, not Deployed, and no Reaction to a Deploy
   or a move is asked for. (since v2026_12)
+- R-162: Who takes the turn when an ability forces the opponent's Unit to activate next? → Its
+  owner, at once; turns then alternate from that player as usual. (since v2026_12)
+- R-163: Do the weapons a Unit fires in a Borrowed Action count as fired in its own Activation
+  (R-082)? → No: they are forgotten once the Borrowed Action is over. Those it fired before it
+  still count. (since v2026_12)
+- R-164: Does Executor's Will name the two Friendly Units it lets activate consecutively? → No:
+  the player's next two Activations follow one another, each Unit chosen as it activates. What
+  is left of them ends with the Phase. (since v2026_12)

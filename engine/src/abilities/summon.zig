@@ -2,8 +2,9 @@
 //! (R-127). Neither comes from Reserves nor is a Deploy: the Unit is new to the game, under an id
 //! no Unit has had, and starts with an Activation Marker for the Phase.
 //!
-//! `Unit.summoned_by` names the parent of a SUMMON; a Unit set by its own text, or made by MORPH,
-//! names itself, as it has no parent to activate after.
+//! `Unit.summoned_by` names the parent of a SUMMON; a Unit set by its own text names itself, as
+//! it has no parent to activate after. A Unit MORPH makes is new too, but no Summoned Unit
+//! (`Unit.morphed`).
 
 const std = @import("std");
 const assert = std.debug.assert;
@@ -28,7 +29,8 @@ const movement_rules = geometry.movement_rules;
 const Circle = geometry.Circle;
 const Point = geometry.Point;
 
-/// Hard limit, as `apply` holds it: Units in a game, Reserves included.
+/// Soft limit: Units in a game, Reserves and Destroyed Units included, the most `apply` takes.
+/// Destroyed Units stay, so SUMMONs can reach it; one past it is refused (`board_full`).
 const unit_count_max = limits.board_model_count_max;
 
 /// What a card's text changes about setting a Unit. A field added here needs a default.
@@ -59,8 +61,7 @@ pub fn summon(
     if (!found.onBattlefield()) return refuse(ctx, .unit_in_reserves);
     const card = content.unitProfile(view.rules_version, profile);
     const unit = newUnit(view, found.owner, profile, card.composition[0].models, parent);
-    const leader: Circle = .{ .centre = at.to, .radius = radiusOf(card) };
-    if (!touchesAny(found, leader)) return refuse(ctx, .end_illegal);
+    if (contactProblem(ctx.exec, unit, found, at)) |why| return refuse(ctx, why);
     return bringIn(ctx, unit, at, .out_of_zones);
 }
 
@@ -93,6 +94,22 @@ pub fn removeUnit(ctx: *Ctx, unit: ids.UnitId) Exec.Error!void {
     const found = ctx.exec.view().findUnit(unit) orelse return;
     assert(found.summoned_by != null);
     try ctx.exec.emit(.{ .unit_removed = .{ .unit = unit } });
+}
+
+/// Why the Leading Model of the new `unit` cannot be set at `at.to` in Base-to-Base contact with
+/// a Model of `beside`, or null. The point comes from the client: it is checked before anything
+/// is measured to it.
+pub fn contactProblem(
+    exec: *const Exec,
+    unit: Unit,
+    beside: *const Unit,
+    at: command.LeaderPath,
+) ?Rejection {
+    const path: command.Command.UnitPath = .{ .unit = unit.id, .leader = at.leader, .to = at.to };
+    if (movement.pointsProblem(exec, path)) |why| return why;
+    const card = content.unitProfile(exec.view().rules_version, unit.profile);
+    const leader: Circle = .{ .centre = at.to, .radius = radiusOf(card) };
+    return if (touchesAny(beside, leader)) null else .end_illegal;
 }
 
 /// The Unit a SUMMON set this one beside; null for any other Unit.
@@ -160,6 +177,18 @@ pub fn bringIn(
     return null;
 }
 
+pub fn radiusOf(card: *const data.UnitProfile) i32 {
+    return geometry.baseRadiusFromMillimetres(card.base_diameter_mm);
+}
+
+/// Whether `circle` is in Base-to-Base contact with a Model of `unit`.
+pub fn touchesAny(unit: *const Unit, circle: Circle) bool {
+    for (unit.models) |model| {
+        if (geometry.inBaseContact(circle, reader_file.circleOf(model))) return true;
+    }
+    return false;
+}
+
 /// What the command and the game must allow before the board is looked at.
 fn problem(exec: *const Exec, unit: Unit, path: command.LeaderPath) ?Rejection {
     const view = exec.view();
@@ -187,18 +216,6 @@ fn boardHasRoom(view: *const GameView, model_count: u8) bool {
         if (held.onBattlefield()) on_board += held.models.len;
     }
     return on_board <= limits.board_model_count_max;
-}
-
-pub fn radiusOf(card: *const data.UnitProfile) i32 {
-    return geometry.baseRadiusFromMillimetres(card.base_diameter_mm);
-}
-
-/// Whether `circle` is in Base-to-Base contact with a Model of `unit`.
-pub fn touchesAny(unit: *const Unit, circle: Circle) bool {
-    for (unit.models) |model| {
-        if (geometry.inBaseContact(circle, reader_file.circleOf(model))) return true;
-    }
-    return false;
 }
 
 /// Whether a Model of the Unit is within `distance` of an Enemy Model.

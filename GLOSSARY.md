@@ -418,7 +418,8 @@ _Avoid_: teleport, blink
 **SUMMON / Summoned Unit**:
 A Unit an ability brings into the game, not from the Army List; SUMMON also has it activate right
 after its parent. Zig: `Unit.summoned_by` (the parent, or the Unit itself when it has none),
-`abilities/summon.zig`.
+`abilities/summon.zig`. A Unit MORPH makes is new to the game too, but no Summoned Unit: it
+scores as any other (`Unit.morphed`).
 _Avoid_: spawned unit
 
 **MORPH**:
@@ -458,7 +459,8 @@ _Avoid_: extra activation
 **Forced Activation**:
 The Unit that must be Activated next, before the opponent's turn: a Summoned Unit after its
 parent, or a Unit an ability names (Bound by the Khala). Zig: `GameView.next_activation`,
-`activation.forcedNext`.
+`activation.forcedNext`. Executor's Will instead owes a player Activations in a row:
+`GameView.activations_owed`.
 _Avoid_: bonus activation
 
 **Ability Input**:

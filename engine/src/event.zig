@@ -98,6 +98,21 @@ pub const Event = union(enum) {
     edge_denied: EdgeDenied,
     /// The Unit that must activate next, or null for no such Unit.
     next_activation_set: NextActivation,
+    /// The player's next `count` Activations follow one another (Executor's Will).
+    activations_owed_set: ActivationsOwed,
+    /// The Unit's fired weapons go back to the first `count`: what a Borrowed Action fired is
+    /// forgotten once it is over (R-116).
+    weapons_fired_cut: WeaponsFiredCut,
+
+    pub const ActivationsOwed = struct {
+        player: ids.PlayerId,
+        count: u16,
+    };
+
+    pub const WeaponsFiredCut = struct {
+        unit: ids.UnitId,
+        count: u8,
+    };
 
     pub const CardReadied = struct {
         player: ids.PlayerId,

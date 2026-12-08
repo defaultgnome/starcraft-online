@@ -20,6 +20,7 @@ export interface GameView {
   tokens: Token[];
   result: GameResult | null;
   next_activation: number | null;
+  activations_owed: number[];
   unit_id_next: number;
   token_id_next: number;
 }
@@ -101,7 +102,9 @@ export type Event =
   | { model_returned: EventModelReturned }
   | { unit_removed: EventUnitRef }
   | { edge_denied: EventEdgeDenied }
-  | { next_activation_set: EventNextActivation };
+  | { next_activation_set: EventNextActivation }
+  | { activations_owed_set: EventActivationsOwed }
+  | { weapons_fired_cut: EventWeaponsFiredCut };
 
 export type Decision =
   | { activation: DecisionActivation }
@@ -291,6 +294,7 @@ export interface Unit {
   weapons_fired: string[];
   deployed_round: number;
   summoned_by: number | null;
+  morphed: boolean;
   revealed: boolean;
 }
 
@@ -616,6 +620,16 @@ export interface EventEdgeDenied {
 
 export interface EventNextActivation {
   unit: number | null;
+}
+
+export interface EventActivationsOwed {
+  player: number;
+  count: number;
+}
+
+export interface EventWeaponsFiredCut {
+  unit: number;
+  count: number;
 }
 
 export interface DecisionActivation {

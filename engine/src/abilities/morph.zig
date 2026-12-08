@@ -1,13 +1,13 @@
 //! MORPH (Name) X: one Model of another card is set in Base-to-Base contact with the active Unit
 //! and forms a new Unit, then X of the active Unit's Models leave the battlefield. The new Unit
-//! is a Summoned Unit with no parent (`summon.zig`) and cannot activate for the rest of the Round.
+//! is new to the game, as a Summoned Unit is (`summon.zig`), but scores as any other Unit (FAQ,
+//! `Unit.morphed`). It cannot activate for the rest of the Round.
 
 const std = @import("std");
 const assert = std.debug.assert;
 const data = @import("data");
 const casualties = @import("../attack/casualties.zig");
 const command = @import("../command.zig");
-const content = @import("../content.zig");
 const expiry = @import("expiry.zig");
 const ids = @import("../ids.zig");
 const summon = @import("summon.zig");
@@ -15,8 +15,7 @@ const Ctx = @import("ctx.zig").Ctx;
 const Exec = @import("../exec.zig").Exec;
 const Rejection = @import("../rejection.zig").Rejection;
 const Unit = @import("../unit.zig").Unit;
-const geometry = @import("../geometry.zig");
-const limits = geometry.limits;
+const limits = @import("../geometry.zig").limits;
 
 /// What the Effect barring a MORPHED Unit's Activations for the Round holds: no ability stores
 /// these in an Effect of its own.
@@ -42,10 +41,11 @@ pub fn morph(ctx: *Ctx, morphed: Morph) Exec.Error!?Rejection {
     if (found.owner != ctx.player) return refuse(ctx, .unit_not_yours);
     if (!found.onBattlefield()) return refuse(ctx, .unit_in_reserves);
     if (!removable(found, morphed.removed)) return refuse(ctx, .target_illegal);
-    const card = content.unitProfile(view.rules_version, morphed.profile);
-    const unit = summon.newUnit(view, found.owner, morphed.profile, 1, null);
-    const leader: geometry.Circle = .{ .centre = morphed.at.to, .radius = summon.radiusOf(card) };
-    if (!summon.touchesAny(found, leader)) return refuse(ctx, .end_illegal);
+    var unit = summon.newUnit(view, found.owner, morphed.profile, 1, null);
+    // Not a Summoned Unit: it scores as any other (FAQ).
+    unit.summoned_by = null;
+    unit.morphed = true;
+    if (summon.contactProblem(ctx.exec, unit, found, morphed.at)) |why| return refuse(ctx, why);
     // R-160
     if (try summon.bringIn(ctx, unit, morphed.at, .out_of_engagement)) |why| return why;
     try expiry.addEffect(ctx.exec, unit.id, .{

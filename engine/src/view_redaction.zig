@@ -77,6 +77,8 @@ pub fn namesHidden(view: *const GameView, event: Event) bool {
         .model_returned => |returned| isHiddenId(view, returned.unit),
         .unit_removed => |ref| isHiddenId(view, ref.unit),
         .next_activation_set => |set| isHiddenId(view, set.unit),
+        .weapons_fired_cut => |cut| isHiddenId(view, cut.unit),
+        .activations_owed_set => false,
         .card_readied, .token_moved, .edge_denied => false,
     };
 }

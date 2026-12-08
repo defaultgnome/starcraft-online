@@ -68,6 +68,8 @@ pub const Borrowed = struct {
     player: ids.PlayerId,
     ability: data.AbilityId,
     non_lethal: u16 = 0,
+    /// The Unit's fired weapons before it: those it fires in the Borrowed Action are forgotten.
+    fired_before: u8 = 0,
 };
 
 /// Tests only: the code a `use_ability` command runs in place of the engine's own abilities,
@@ -215,25 +217,61 @@ fn endTurn(lookup: *const Lookup, exec: *Exec, unit: ids.UnitId, reached: Stage)
     try exec.emit(.{ .activation_marked = .{ .unit = unit, .phase = phase } });
     const forced = try forceNext(exec, unit);
     try exec.popDecision();
-    const player = exec.view().decisionTop().?.activation.player;
-    const other = 1 - player;
     try exec.popDecision();
-    const next = if (forced or exec.view().players[other].passed) player else other;
+    const next = try nextPlayer(exec, exec.view().findUnit(unit).?.owner, forced);
     try exec.pushDecision(.{ .activation = .{ .player = next } });
     // A window this opens is answered before the next Unit activates.
     try expiry.endActivation(exec, .grants);
 }
 
+/// Who activates after a Unit of `player`'s: the owner of the Unit forced to come next (R-162),
+/// else the player while it is owed Activations in a row (Executor's Will, R-164), else the
+/// opponent unless that has passed.
+fn nextPlayer(exec: *Exec, player: ids.PlayerId, forced: ?ids.PlayerId) Exec.Error!ids.PlayerId {
+    const view = exec.view();
+    const owed = view.activations_owed[player];
+    if (owed > 0) {
+        try exec.emit(.{ .activations_owed_set = .{ .player = player, .count = owed - 1 } });
+    }
+    if (forced) |owner| return owner;
+    const other = 1 - player;
+    if (view.players[other].passed) return player;
+    if (owed > 1 and !view.players[player].passed) return player;
+    return other;
+}
+
+/// R-116: whether `unit` may take a Borrowed Action now: another Unit's Unit Turn is open, none
+/// borrowed already, and the Unit has an action of the Phase to take.
+pub fn canBorrow(view: *const GameView, unit: ids.UnitId) bool {
+    var active: ?ids.UnitId = null;
+    for (view.decisions) |decision| {
+        if (decision != .unit_turn) continue;
+        // A second Unit's Unit Turn is a Borrowed Action under way.
+        if (active != null and active.? != decision.unit_turn.unit) return false;
+        active = decision.unit_turn.unit;
+    }
+    if (active == null or active.? == unit) return false;
+    const found = view.findUnit(unit) orelse return false;
+    if (!found.onBattlefield()) return false;
+    return switch (view.phase) {
+        .movement, .assault => true,
+        .combat => engaged(view, unit),
+        .scoring => false,
+    };
+}
+
 /// R-116: a Unit Turn for `unit` on top of the active Unit's, for one action. No Activation
 /// starts or ends with it, the Unit uses no Active Ability, and what `borrowed` says follows.
+/// The caller's check asks `canBorrow`.
 pub fn borrow(exec: *Exec, unit: ids.UnitId, borrowed: Borrowed) Exec.Error!void {
     const view = exec.view();
-    const found = view.findUnit(unit).?;
-    assert(found.onBattlefield());
-    assert(view.decisionTop().? == .unit_turn);
+    assert(canBorrow(view, unit));
     assert(borrowing(exec.state) == null);
+    const found = view.findUnit(unit).?;
+    var held = borrowed;
+    held.fired_before = @intCast(@min(found.weapons_fired.len, std.math.maxInt(u8)));
     // It resumes once the Unit Turn above it is gone.
-    try exec.pushResolution(.{ .activation = .{ .unit = unit, .borrowed = borrowed } });
+    try exec.pushResolution(.{ .activation = .{ .unit = unit, .borrowed = held } });
     try exec.pushDecision(.{ .unit_turn = .{
         .player = found.owner,
         .unit = unit,
@@ -257,6 +295,11 @@ fn afterBorrowed(
     unit: ids.UnitId,
     borrowed: Borrowed,
 ) Exec.Error!void {
+    const found = exec.view().findUnit(unit) orelse return;
+    // R-163: what it fired then does not stop it firing in an Activation of its own.
+    if (found.weapons_fired.len > borrowed.fired_before) {
+        try exec.emit(.{ .weapons_fired_cut = .{ .unit = unit, .count = borrowed.fired_before } });
+    }
     if (borrowed.non_lethal == 0) return;
     if (!exec.view().findUnit(unit).?.onBattlefield()) return;
     var ctx: Ctx = .{
@@ -270,18 +313,18 @@ fn afterBorrowed(
     try ctx.nonLethalDamage(unit, borrowed.non_lethal);
 }
 
-/// Whether a Unit of the same player must be Activated after `ended`: one an ability named while
-/// it may still be (R-115), else a Summoned Unit of its parent's (R-114). An ability's choice
-/// comes first (R-159).
-fn forceNext(exec: *Exec, ended: ids.UnitId) Exec.Error!bool {
+/// The owner of the Unit that must be Activated after `ended`, if one must: one an ability named
+/// while it may still be (R-115), whoever's it is, else a Summoned Unit of its parent's (R-114).
+/// An ability's choice comes first (R-159).
+fn forceNext(exec: *Exec, ended: ids.UnitId) Exec.Error!?ids.PlayerId {
     const view = exec.view();
     if (view.next_activation) |named| {
-        if (mayActivateNow(view, named)) return true;
+        if (mayActivateNow(view, named)) return view.findUnit(named).?.owner;
         try exec.emit(.{ .next_activation_set = .{ .unit = null } });
     }
-    const summoned = summonedAfter(view, ended) orelse return false;
+    const summoned = summonedAfter(view, ended) orelse return null;
     try exec.emit(.{ .next_activation_set = .{ .unit = summoned } });
-    return true;
+    return view.findUnit(summoned).?.owner;
 }
 
 /// A Summoned Unit still to activate whose parent is `ended`, or the parent of `ended`: several
@@ -388,10 +431,21 @@ pub fn forcedNext(view: *const GameView) ?ids.UnitId {
     return if (mayActivateNow(view, next)) next else null;
 }
 
-/// No Unit is forced to activate next once the Phase or the Round is over.
+/// Nothing names the Unit forced to come next any longer.
 pub fn clearForced(exec: *Exec) Exec.Error!void {
     if (exec.view().next_activation == null) return;
     try exec.emit(.{ .next_activation_set = .{ .unit = null } });
+}
+
+/// Once the Phase or the Round is over, no Unit is forced to activate next and no player is owed
+/// Activations in a row.
+pub fn clearOrder(exec: *Exec) Exec.Error!void {
+    try clearForced(exec);
+    for (0..ids.player_count) |index| {
+        const player: ids.PlayerId = @intCast(index);
+        if (exec.view().activations_owed[player] == 0) continue;
+        try exec.emit(.{ .activations_owed_set = .{ .player = player, .count = 0 } });
+    }
 }
 
 /// R-114: a Summoned Unit activates only right after its parent, while that is on the
