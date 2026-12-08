@@ -10,7 +10,8 @@ export function MatchBar(props: {
   view: GameView;
   players: [PlayerInfo, PlayerInfo];
   active: [boolean, boolean];
-  supply_max: number | null;
+  /** The Supply Pool; null is unlimited (or not yet known). */
+  supply_pool: number | null;
 }) {
   // One clock: the active player's.
   const timer = () => props.players[props.active[1] ? 1 : 0].timer_ms;
@@ -24,7 +25,7 @@ export function MatchBar(props: {
             <span class="t1 font-semibold">{phase_labels[props.view.phase]}</span>
             <span class="bg-e1 h-3 w-px max-md:hidden" />
             <span class="tl max-md:hidden">
-              Max supply <span class="num text-[13px]">{props.supply_max ?? "—"}</span>
+              Supply Pool <span class="num text-[13px]">{props.supply_pool ?? "—"}</span>
             </span>
           </span>
         </div>
