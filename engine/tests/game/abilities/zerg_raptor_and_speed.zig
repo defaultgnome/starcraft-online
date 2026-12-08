@@ -5,6 +5,7 @@ const engine = @import("engine");
 const data = @import("data");
 const GameScenario = engine.GameScenario;
 const Point = engine.geometry.Point;
+const at = GameScenario.at;
 const Question = engine.questions.Question;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
@@ -22,55 +23,26 @@ const swarm = 0;
 const chamber = 1;
 const overseer = 2;
 
-fn at(x: i32, y: i32) Point {
-    return .{ .x = x, .y = y };
-}
-
-fn put(
-    s: *GameScenario,
-    owner: engine.PlayerId,
-    profile: data.UnitProfileId,
-    positions: []const Point,
-) !engine.UnitId {
-    const id = try s.unit(owner, profile, @intCast(positions.len), &.{});
-    try s.place(id, positions);
-    return id;
-}
-
-fn turn(s: *GameScenario, phase: engine.Phase) !void {
-    s.state.public.players[0].cards = zerg_cards;
-    try s.phase(1, phase);
-    try s.decide(.{ .activation = .{ .player = 0 } });
-}
-
-fn use(
-    s: *GameScenario,
-    unit: engine.UnitId,
-    owner: engine.AbilityOwner,
-    ability: data.AbilityId,
-    option: u8,
-) !engine.StepResult {
-    return s.command(0, .{ .use_ability = .{
-        .unit = unit,
-        .owner = owner,
-        .ability = ability,
-        .targets = &.{},
-        .payment = if (owner == .unit) &.{swarm} else &.{},
-        .option = option,
-    } });
+fn beginTurn(s: *GameScenario, phase: engine.Phase) !void {
+    try s.deal(0, zerg_cards);
+    try s.activation(phase, 0);
 }
 
 fn useOwn(s: *GameScenario, unit: engine.UnitId, ability: data.AbilityId) !void {
-    try expect((try use(s, unit, .{ .unit = unit }, ability, 0)) == .accepted);
+    try expect((try s.use(.{
+        .unit = unit,
+        .ability = ability,
+        .payment = &.{swarm},
+    })) == .accepted);
 }
 
 const Charge = struct { charger: engine.UnitId, target: engine.UnitId };
 
 /// A two-Model charger and a Marauder 5 inches ahead, in the Assault Phase.
 fn charging(s: *GameScenario, profile: data.UnitProfileId) !Charge {
-    const charger = try put(s, 0, profile, &.{ at(1000, 1000), at(860, 1000) });
-    const target = try put(s, 1, .marauder, &.{at(1500, 1000)});
-    try turn(s, .assault);
+    const charger = try s.put(0, profile, .{ .at = &.{ at(1000, 1000), at(860, 1000) } });
+    const target = try s.put(1, .marauder, .{ .at = &.{at(1500, 1000)} });
+    try beginTurn(s, .assault);
     return .{ .charger = charger, .target = target };
 }
 
@@ -85,14 +57,14 @@ fn declare(s: *GameScenario, charge: Charge, dice: []const engine.Event.DieFace)
 
 /// Passes over Pneumatized Carapace, whose window every Charge Roll here opens.
 fn declinePneumatized(s: *GameScenario) !void {
-    while (s.state.public.decisionTop().? == .reaction_window) {
+    while (s.view().decisionTop().? == .reaction_window) {
         try expect((try s.command(0, .decline_reaction)) == .accepted);
     }
 }
 
 /// The Charge Roll Distance the charger is asked to move.
 fn distance(s: *GameScenario) u32 {
-    return s.state.public.decisionTop().?.charge_move.distance;
+    return s.view().decisionTop().?.charge_move.distance;
 }
 
 fn impactModifier(s: *GameScenario, charge: Charge) i16 {
@@ -145,9 +117,13 @@ test "FAQ Adrenal Overload, Extended Claws and Malevolent Matriarch stack to +3"
     defer s.deinit();
     const charge = try charging(&s, .raptor);
     // A Source of Creep within 6 inches.
-    _ = try put(&s, 0, .bile_launcher, &.{at(1000, 1400)});
+    _ = try s.put(0, .bile_launcher, .{ .at = &.{at(1000, 1400)} });
     try useOwn(&s, charge.charger, .adrenal_overload);
-    const claws = try use(&s, charge.charger, .{ .card = chamber }, .extended_claws, 0);
+    const claws = try s.use(.{
+        .unit = charge.charger,
+        .owner = .{ .card = chamber },
+        .ability = .extended_claws,
+    });
     try expect(claws == .accepted);
     try expectEqual(2, impactModifier(&s, charge));
     try declare(&s, charge, &.{6});
@@ -166,9 +142,13 @@ test "Malevolent Matriarch gives nothing to a Charge declared off Creep" {
 test "Extended Claws is refused for a Unit without IMPACT" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const launcher = try put(&s, 0, .bile_launcher, &.{at(1000, 1000)});
-    try turn(&s, .assault);
-    const refused = try use(&s, launcher, .{ .card = chamber }, .extended_claws, 0);
+    const launcher = try s.put(0, .bile_launcher, .{ .at = &.{at(1000, 1000)} });
+    try beginTurn(&s, .assault);
+    const refused = try s.use(.{
+        .unit = launcher,
+        .owner = .{ .card = chamber },
+        .ability = .extended_claws,
+    });
     try expectEqual(.target_illegal, refused.rejected);
 }
 
@@ -182,7 +162,7 @@ fn moveRules(s: *GameScenario, unit: engine.UnitId) engine.questions.MovementRul
 test "Raptor Strain: passes IMPASSABLE up to Size 4 and needs no ACCESS POINTS" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const raptors = try put(&s, 0, .raptor, &.{at(1000, 1000)});
+    const raptors = try s.put(0, .raptor, .{ .at = &.{at(1000, 1000)} });
     const rules = moveRules(&s, raptors);
     try expectEqual(4, rules.passes_size_max);
     try expect(rules.ignores_access_points);
@@ -223,9 +203,9 @@ fn move(s: *GameScenario, unit: engine.UnitId, to: Point) !engine.StepResult {
 test "Raptor Strain: a Raptor moves over a Size 4 block, not through a Force Field" {
     var s = GameScenario.init(size_4_block);
     defer s.deinit();
-    const raptor = try put(&s, 0, .raptor, &.{at(1000, 1000)});
+    const raptor = try s.put(0, .raptor, .{ .at = &.{at(1000, 1000)} });
     try forceField(&s, at(560, 1000));
-    try turn(&s, .movement);
+    try beginTurn(&s, .movement);
     // FAQ: the way round the Force Field is longer than the lone Raptor's 9 inches.
     try expectEqual(.path_blocked, (try move(&s, raptor, at(120, 1000))).rejected);
     try expect((try move(&s, raptor, at(1600, 1000))) == .accepted);
@@ -237,10 +217,10 @@ test "Tunneling Claws: a BURROWED Roach moves through bases and stays BURROWED" 
     defer s.deinit();
     const roach = try s.unit(0, .roach, 1, &.{.tunneling_claws});
     try s.place(roach, &.{at(1000, 1000)});
-    _ = try put(&s, 1, .marine, &.{ at(1000, 1250), at(870, 1250), at(1130, 1250) });
+    _ = try s.put(1, .marine, .{ .at = &.{ at(1000, 1250), at(870, 1250), at(1130, 1250) } });
     try s.apply(.{ .status_changed = .{ .unit = roach, .status = .burrowed, .on = true } });
     try forceField(&s, at(700, 1000));
-    try turn(&s, .movement);
+    try beginTurn(&s, .movement);
     // FAQ: a Force Field is terrain, and the way round it is longer than 7 inches.
     try expectEqual(.path_blocked, (try move(&s, roach, at(350, 1000))).rejected);
     try expect((try move(&s, roach, at(1000, 1500))) == .accepted);
@@ -251,8 +231,8 @@ test "Tunneling Claws: a BURROWED Roach moves through bases and stays BURROWED" 
 test "Biological Structure: immune to IMPACT" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const roach = try put(&s, 0, .roach, &.{at(1000, 1000)});
-    const launcher = try put(&s, 1, .bile_launcher, &.{at(1500, 1000)});
+    const roach = try s.put(0, .roach, .{ .at = &.{at(1000, 1000)} });
+    const launcher = try s.put(1, .bile_launcher, .{ .at = &.{at(1500, 1000)} });
     const reader = s.reader();
     var question: Question = .{ .impact = .{ .attacker = roach, .target = launcher } };
     engine.asking.ask(&reader, launcher, &question);
@@ -267,11 +247,11 @@ const Brood = struct {
 };
 
 fn brood(s: *GameScenario) !Brood {
-    const zagara = try put(s, 0, .zagara, &.{at(1000, 1000)});
-    const ling = try put(s, 0, .zergling, &.{at(1000, 1600)});
-    const roach = try put(s, 0, .roach, &.{at(1000, 2200)});
-    const enemy = try put(s, 1, .marine, &.{at(3500, 1000)});
-    try turn(s, .movement);
+    const zagara = try s.put(0, .zagara, .{ .at = &.{at(1000, 1000)} });
+    const ling = try s.put(0, .zergling, .{ .at = &.{at(1000, 1600)} });
+    const roach = try s.put(0, .roach, .{ .at = &.{at(1000, 2200)} });
+    const enemy = try s.put(1, .marine, .{ .at = &.{at(3500, 1000)} });
+    try beginTurn(s, .movement);
     return .{ .zagara = zagara, .ling = ling, .roach = roach, .enemy = enemy };
 }
 
@@ -296,7 +276,12 @@ fn hasCritical(s: *GameScenario, attacker: engine.UnitId, target: engine.UnitId)
 }
 
 fn choose(s: *GameScenario, units: Brood, option: u8) !engine.StepResult {
-    return use(s, units.zagara, .{ .unit = units.zagara }, .broodmother, option);
+    return s.use(.{
+        .unit = units.zagara,
+        .ability = .broodmother,
+        .payment = &.{swarm},
+        .option = option,
+    });
 }
 
 test "R-136 Broodmother reads the Size at each roll, not when used" {

@@ -6,57 +6,13 @@ const data = @import("data");
 const GameScenario = engine.GameScenario;
 const Event = engine.Event;
 const Point = engine.geometry.Point;
+const at = GameScenario.at;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 
 const open_ground: engine.Battlefield = .{ .width = 5400, .height = 3600, .terrain = &.{} };
 
 const templar_caste: engine.CardState = .{ .card = .{ .faction = .templar_caste } };
-
-fn at(x: i32, y: i32) Point {
-    return .{ .x = x, .y = y };
-}
-
-fn put(
-    s: *GameScenario,
-    owner: engine.PlayerId,
-    profile: data.UnitProfileId,
-    upgrades: []const data.UpgradeId,
-    positions: []const Point,
-) !engine.UnitId {
-    const id = try s.unit(owner, profile, @intCast(positions.len), upgrades);
-    try s.place(id, positions);
-    return id;
-}
-
-fn deal(s: *GameScenario, player: engine.PlayerId, cards: []const engine.CardState) !void {
-    s.state.public.players[player].cards =
-        try s.arena.allocator().dupe(engine.CardState, cards);
-}
-
-fn turn(s: *GameScenario, phase: engine.Phase, player: engine.PlayerId) !void {
-    try s.phase(1, phase);
-    try s.decide(.{ .activation = .{ .player = player } });
-}
-
-/// A Unit's own ability, paid with the first card.
-fn own(unit: engine.UnitId, ability: data.AbilityId) engine.Command.UseAbility {
-    return .{
-        .unit = unit,
-        .owner = .{ .unit = unit },
-        .ability = ability,
-        .targets = &.{},
-        .payment = &.{0},
-    };
-}
-
-fn send(
-    s: *GameScenario,
-    player: engine.PlayerId,
-    used: engine.Command.UseAbility,
-) !engine.StepResult {
-    return s.command(player, .{ .use_ability = used });
-}
 
 /// The Charge Rolls among `events`.
 fn chargeDice(events: []const Event) ?[]const Event.DieFace {
@@ -70,10 +26,13 @@ fn chargeDice(events: []const Event) ?[]const Event.DieFace {
 
 /// Zealots of player 0 and a Marine of player 1 9 inches away, in player 0's Assault turn.
 fn zealotsAndMarine(s: *GameScenario, upgrades: []const data.UpgradeId) ![2]engine.UnitId {
-    const zealots = try put(s, 0, .zealot, upgrades, &.{ at(1000, 1000), at(1000, 1150) });
-    const marine = try put(s, 1, .marine, &.{}, &.{at(2000, 1000)});
-    try deal(s, 0, &.{templar_caste});
-    try turn(s, .assault, 0);
+    const zealots = try s.put(0, .zealot, .{
+        .at = &.{ at(1000, 1000), at(1000, 1150) },
+        .upgrades = upgrades,
+    });
+    const marine = try s.put(1, .marine, .{ .at = &.{at(2000, 1000)} });
+    try s.deal(0, &.{templar_caste});
+    try s.activation(.assault, 0);
     return .{ zealots, marine };
 }
 
@@ -87,12 +46,16 @@ test "Charge: the Charge Roll is 2D6, the higher counting" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const units = try zealotsAndMarine(&s, &.{});
-    try expect((try send(&s, 0, own(units[0], .charge))) == .accepted);
+    try expect((try s.use(.{
+        .unit = units[0],
+        .ability = .charge,
+        .payment = &.{0},
+    })) == .accepted);
     try s.forceDice(&.{ 2, 6 });
     const events = (try s.command(0, try chargeAt(&s, units[0], units[1]))).accepted;
     try std.testing.expectEqualSlices(Event.DieFace, &.{ 2, 6 }, chargeDice(events).?);
     // Speed 4 and the 6 rolled.
-    const moving = s.state.public.decisionTop().?.charge_move;
+    const moving = s.view().decisionTop().?.charge_move;
     try expectEqual(1000, moving.distance);
 }
 
@@ -120,9 +83,9 @@ fn impactDice(events: []const Event) usize {
 fn zealotCharges(upgrades: []const data.UpgradeId) !usize {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const zealot = try put(&s, 0, .zealot, upgrades, &.{at(1000, 1000)});
-    const marine = try put(&s, 1, .marine, &.{}, &.{at(2000, 1000)});
-    try turn(&s, .assault, 0);
+    const zealot = try s.put(0, .zealot, .{ .at = &.{at(1000, 1000)}, .upgrades = upgrades });
+    const marine = try s.put(1, .marine, .{ .at = &.{at(2000, 1000)} });
+    try s.activation(.assault, 0);
     try s.forceDice(&.{6});
     _ = (try s.command(0, try chargeAt(&s, zealot, marine))).accepted;
     try s.forceDice(&.{ 1, 1, 1, 1, 1, 1 });
@@ -144,16 +107,16 @@ const Dash = struct {
 /// Artanis has charged the first of two Marines and the IMPACT dice have missed: the Lightning
 /// Dash window is open.
 fn dashReady(s: *GameScenario) !Dash {
-    const artanis = try put(s, 0, .artanis, &.{}, &.{at(1000, 1000)});
-    const first = try put(s, 1, .marine, &.{}, &.{at(1500, 1000)});
-    const second = try put(s, 1, .marine, &.{}, &.{at(1500, 1400)});
-    try deal(s, 0, &.{templar_caste});
-    try turn(s, .assault, 0);
+    const artanis = try s.put(0, .artanis, .{ .at = &.{at(1000, 1000)} });
+    const first = try s.put(1, .marine, .{ .at = &.{at(1500, 1000)} });
+    const second = try s.put(1, .marine, .{ .at = &.{at(1500, 1400)} });
+    try s.deal(0, &.{templar_caste});
+    try s.activation(.assault, 0);
     try s.forceDice(&.{6});
     _ = (try s.command(0, try chargeAt(s, artanis, first))).accepted;
     try s.forceDice(&.{ 1, 1, 1, 1, 1, 1 });
     _ = (try s.command(0, .{ .charge_move = .{ .to = at(1500 - 126, 1000) } })).accepted;
-    const window = s.state.public.decisionTop().?.reaction_window;
+    const window = s.view().decisionTop().?.reaction_window;
     try expectEqual(0, window.player);
     try expect(window.trigger == .charge_succeeded);
     return .{ .artanis = artanis, .first = first, .second = second };
@@ -176,7 +139,7 @@ test "Lightning Dash: a second Charge while Engaged, with no IMPACT" {
     const dash = try dashReady(&s);
     try s.forceDice(&.{6});
     _ = (try s.command(0, try dashAt(&s, dash, dash.second))).accepted;
-    try expectEqual(dash.artanis, s.state.public.decisionTop().?.charge_move.unit);
+    try expectEqual(dash.artanis, s.view().decisionTop().?.charge_move.unit);
     try s.forceDice(&.{ 1, 1, 1, 1, 1, 1 });
     const moved = try s.command(0, .{ .charge_move = .{ .to = at(1500, 1400 - 126) } });
     try expectEqual(0, impactDice(moved.accepted));
@@ -202,17 +165,17 @@ test "R-134 Lightning Dash: against a different Enemy Unit only" {
 test "Lightning Dash: no window when no other Enemy Unit is in a Charge's reach" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const artanis = try put(&s, 0, .artanis, &.{}, &.{at(1000, 1000)});
-    const first = try put(&s, 1, .marine, &.{}, &.{at(1500, 1000)});
+    const artanis = try s.put(0, .artanis, .{ .at = &.{at(1000, 1000)} });
+    const first = try s.put(1, .marine, .{ .at = &.{at(1500, 1000)} });
     // Speed 7, a 6 and 1" of Engagement Range fall short of it.
-    _ = try put(&s, 1, .marine, &.{}, &.{at(1374 + 1400 + 2 * 63 + 1, 1000)});
-    try deal(&s, 0, &.{templar_caste});
-    try turn(&s, .assault, 0);
+    _ = try s.put(1, .marine, .{ .at = &.{at(1374 + 1400 + 2 * 63 + 1, 1000)} });
+    try s.deal(0, &.{templar_caste});
+    try s.activation(.assault, 0);
     try s.forceDice(&.{6});
     _ = (try s.command(0, try chargeAt(&s, artanis, first))).accepted;
     try s.forceDice(&.{ 1, 1, 1, 1, 1, 1 });
     _ = (try s.command(0, .{ .charge_move = .{ .to = at(1500 - 126, 1000) } })).accepted;
-    try expect(s.state.public.decisionTop().? != .reaction_window);
+    try expect(s.view().decisionTop().? != .reaction_window);
 }
 
 /// A 32 mm Base.
@@ -226,8 +189,8 @@ fn acropolis(s: *GameScenario) !engine.UnitId {
     try s.apply(.{ .deployment_set = .acropolis });
     try s.apply(.{ .colour_set = .{ .player = 0, .colour = .red } });
     try s.apply(.{ .colour_set = .{ .player = 1, .colour = .blue } });
-    try deal(s, 1, &.{overcharged_nexus});
-    return put(s, 1, .marine, &.{}, &.{at(4000, 3000)});
+    try s.deal(1, &.{overcharged_nexus});
+    return s.put(1, .marine, .{ .at = &.{at(4000, 3000)} });
 }
 
 fn placedFrom(unit: engine.UnitId, from: engine.UnitId, to: Point) engine.Command {
@@ -249,7 +212,7 @@ test "FAQ Phase Prism: PLACE (0) from a Friendly Unit, which returns to Reserves
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     _ = try acropolis(&s);
-    const zealots = try put(&s, 0, .zealot, &.{}, &.{ at(2000, 1200), at(2000, 1400) });
+    const zealots = try s.put(0, .zealot, .{ .at = &.{ at(2000, 1200), at(2000, 1400) } });
     const artanis = try s.unit(0, .artanis, 1, &.{});
     try s.decide(.{ .activation = .{ .player = 0 } });
     const touching = 2000 - 2 * radius;
@@ -257,10 +220,10 @@ test "FAQ Phase Prism: PLACE (0) from a Friendly Unit, which returns to Reserves
     try expectEqual(.target_out_of_range, apart.rejected);
     const result = try s.command(0, placedFrom(artanis, zealots, at(touching, 1200)));
     try expectEqual(.phase_prism, usedAbility(result.accepted).?);
-    try expectEqual(at(touching, 1200), s.state.public.findUnit(artanis).?.models[0].position);
-    try expect(!s.state.public.findUnit(zealots).?.onBattlefield());
+    try expectEqual(at(touching, 1200), s.unitOf(artanis).models[0].position);
+    try expect(!s.unitOf(zealots).onBattlefield());
     // Artanis's Activation ends; Photon Overcharge's window comes first.
-    const window = s.state.public.decisionTop().?.reaction_window;
+    const window = s.view().decisionTop().?.reaction_window;
     try expectEqual(1, window.player);
     try expectEqual(artanis, window.trigger.entered_battlefield.unit);
 }
@@ -269,7 +232,7 @@ test "Phase Prism is Artanis's own: no other Unit arrives by it" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     _ = try acropolis(&s);
-    const artanis = try put(&s, 0, .artanis, &.{}, &.{at(2000, 1200)});
+    const artanis = try s.put(0, .artanis, .{ .at = &.{at(2000, 1200)} });
     const marines = try s.unit(0, .marine, 1, &.{});
     try s.decide(.{ .activation = .{ .player = 0 } });
     const sent: engine.Command = .{ .deploy = .{
@@ -295,7 +258,7 @@ test "Photon Overcharge: an enemy arriving other than from its Entry Edge suffer
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const nexus_user = try acropolis(&s);
-    const zealots = try put(&s, 0, .zealot, &.{}, &.{ at(2000, 1200), at(2000, 1400) });
+    const zealots = try s.put(0, .zealot, .{ .at = &.{ at(2000, 1200), at(2000, 1400) } });
     const artanis = try s.unit(0, .artanis, 1, &.{});
     try s.decide(.{ .activation = .{ .player = 0 } });
     _ = (try s.command(0, placedFrom(artanis, zealots, at(2000 - 2 * radius, 1200)))).accepted;
@@ -305,7 +268,7 @@ test "Photon Overcharge: an enemy arriving other than from its Entry Edge suffer
         .ability = .photon_overcharge,
     } });
     try expectEqual(3, armourDice(used.accepted));
-    try expect(s.state.public.players[1].cards[0].exhausted);
+    try expect(s.view().players[1].cards[0].exhausted);
 }
 
 test "Photon Overcharge is not offered for a Deploy from the Unit's own Entry Edge" {
@@ -319,22 +282,22 @@ test "Photon Overcharge is not offered for a Deploy from the Unit's own Entry Ed
         .from = at(900, -radius),
         .to = at(900, 300),
     } })).accepted;
-    try expectEqual(1, s.state.public.decisionTop().?.activation.player);
+    try expectEqual(1, s.view().decisionTop().?.activation.player);
 }
 
 test "Warp-In: the Twilight Templar resolves PLACE (6)" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const templar = try put(&s, 0, .twilight_templar, &.{}, &.{at(1000, 1000)});
-    try deal(&s, 0, &.{templar_caste});
-    try turn(&s, .movement, 0);
-    var used = own(templar, .warp_in);
-    try expectEqual(.end_illegal, (try send(&s, 0, used)).rejected);
+    const templar = try s.put(0, .twilight_templar, .{ .at = &.{at(1000, 1000)} });
+    try s.deal(0, &.{templar_caste});
+    try s.activation(.movement, 0);
+    var used = GameScenario.Use{ .unit = templar, .ability = .warp_in, .payment = &.{0} };
+    try expectEqual(.end_illegal, (try s.use(used)).rejected);
     used.path = .{ .to = at(1601, 1000) };
-    try expectEqual(.target_out_of_range, (try send(&s, 0, used)).rejected);
+    try expectEqual(.target_out_of_range, (try s.use(used)).rejected);
     used.path = .{ .to = at(1600, 1000) };
-    try expect((try send(&s, 0, used)) == .accepted);
-    try expectEqual(at(1600, 1000), s.state.public.findUnit(templar).?.models[0].position);
+    try expect((try s.use(used)) == .accepted);
+    try expectEqual(at(1600, 1000), s.unitOf(templar).models[0].position);
 }
 
 const warp_gate: engine.CardState = .{ .card = .{ .tactical = .warp_gate } };
@@ -353,21 +316,21 @@ test "Warp In: a Ground Unit Deploys from a table edge no player enters by" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     _ = try acropolis(&s);
-    try deal(&s, 0, &.{warp_gate});
+    try s.deal(0, &.{warp_gate});
     const zealots = try s.unit(0, .zealot, 1, &.{});
     try s.decide(.{ .activation = .{ .player = 0 } });
     const result = try s.command(0, warpedIn(zealots, at(300, 1500)));
     try expectEqual(.warp_in, usedAbility(result.accepted).?);
-    try expect(s.state.public.findUnit(zealots).?.onBattlefield());
-    try expect(s.state.public.players[0].cards[0].exhausted);
+    try expect(s.unitOf(zealots).onBattlefield());
+    try expect(s.view().players[0].cards[0].exhausted);
 }
 
 test "Warp In: more than 10 inches from every Enemy Model" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     _ = try acropolis(&s);
-    _ = try put(&s, 1, .marine, &.{}, &.{at(300 + 1000 + 2 * radius, 1500)});
-    try deal(&s, 0, &.{warp_gate});
+    _ = try s.put(1, .marine, .{ .at = &.{at(300 + 1000 + 2 * radius, 1500)} });
+    try s.deal(0, &.{warp_gate});
     const zealots = try s.unit(0, .zealot, 1, &.{});
     try s.decide(.{ .activation = .{ .player = 0 } });
     try expectEqual(.deploy_refused, (try s.command(0, warpedIn(zealots, at(300, 1500)))).rejected);
@@ -378,13 +341,13 @@ test "Warp In: not after another Friendly Ground Unit Deployed this Round, nor f
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     _ = try acropolis(&s);
-    try deal(&s, 0, &.{warp_gate});
+    try s.deal(0, &.{warp_gate});
     const raven = try s.unit(0, .raven, 1, &.{});
     const zealots = try s.unit(0, .zealot, 1, &.{});
     try s.decide(.{ .activation = .{ .player = 0 } });
     const to = at(300, 1500);
     try expectEqual(.target_illegal, (try s.command(0, warpedIn(raven, to))).rejected);
-    _ = try put(&s, 0, .marine, &.{}, &.{at(900, 300)});
+    _ = try s.put(0, .marine, .{ .at = &.{at(900, 300)} });
     try expectEqual(.ability_used_up, (try s.command(0, warpedIn(zealots, to))).rejected);
 }
 
@@ -392,15 +355,15 @@ test "R-125 Warp In by its owner: the card's is a Deploy, the Twilight Templar's
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     _ = try acropolis(&s);
-    try deal(&s, 0, &.{warp_gate});
-    const zealots = try put(&s, 0, .zealot, &.{}, &.{at(2000, 1000)});
+    try s.deal(0, &.{warp_gate});
+    const zealots = try s.put(0, .zealot, .{ .at = &.{at(2000, 1000)} });
     const templar = try s.unit(0, .twilight_templar, 1, &.{});
     try s.decide(.{ .activation = .{ .player = 0 } });
-    var from_card = own(zealots, .warp_in);
+    var from_card = GameScenario.Use{ .unit = zealots, .ability = .warp_in, .payment = &.{0} };
     from_card.owner = .{ .card = 0 };
     from_card.payment = &.{};
     from_card.path = .{ .to = at(2100, 1000) };
-    try expectEqual(.not_eligible_now, (try send(&s, 0, from_card)).rejected);
+    try expectEqual(.not_eligible_now, (try s.use(from_card)).rejected);
     var sent = warpedIn(templar, at(300, 1500));
     sent.deploy.via.table_edge.enabler = .{ .unit = templar };
     try expect((try s.command(0, sent)) == .rejected);
@@ -408,8 +371,8 @@ test "R-125 Warp In by its owner: the card's is a Deploy, the Twilight Templar's
 
 const void_seeker: engine.CardState = .{ .card = .{ .tactical = .void_seeker } };
 
-fn transported(unit: engine.UnitId) engine.Command.UseAbility {
-    var used = own(unit, .personal_transport);
+fn transported(unit: engine.UnitId) GameScenario.Use {
+    var used = GameScenario.Use{ .unit = unit, .ability = .personal_transport, .payment = &.{0} };
     used.owner = .{ .card = 0 };
     used.payment = &.{};
     return used;
@@ -423,71 +386,70 @@ test "R-156 Personal Transport: back to Reserves, then the Deploy is the Unit's 
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     _ = try acropolis(&s);
-    try deal(&s, 0, &.{void_seeker});
-    const zealots = try put(&s, 0, .zealot, &.{}, &.{ at(2000, 1500), at(2000, 1650) });
+    try s.deal(0, &.{void_seeker});
+    const zealots = try s.put(0, .zealot, .{ .at = &.{ at(2000, 1500), at(2000, 1650) } });
     try s.decide(.{ .activation = .{ .player = 0 } });
     var aimed = transported(zealots);
     aimed.targets = &.{.{ .unit = zealots }};
-    try expectEqual(.target_illegal, (try send(&s, 0, aimed)).rejected);
-    try expect((try send(&s, 0, transported(zealots))) == .accepted);
-    try expect(!s.state.public.findUnit(zealots).?.onBattlefield());
-    try expect(s.state.public.players[0].cards[0].exhausted);
+    try expectEqual(.target_illegal, (try s.use(aimed)).rejected);
+    try expect((try s.use(transported(zealots))) == .accepted);
+    try expect(!s.unitOf(zealots).onBattlefield());
+    try expect(s.view().players[0].cards[0].exhausted);
     // It must Deploy: no Activation ends with the Unit taken off the battlefield.
     try expectEqual(.not_eligible_now, (try s.command(0, .end_activation)).rejected);
     _ = (try s.command(0, fromEntryEdge(zealots))).accepted;
-    try expectEqual(at(900, 300), s.state.public.findUnit(zealots).?.models[0].position);
-    try expectEqual(1, s.state.public.decisionTop().?.activation.player);
+    try expectEqual(at(900, 300), s.unitOf(zealots).models[0].position);
+    try expectEqual(1, s.view().decisionTop().?.activation.player);
 }
 
 test "Personal Transport: only for an Unengaged Ground Unit" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     _ = try acropolis(&s);
-    try deal(&s, 0, &.{void_seeker});
-    const zealots = try put(&s, 0, .zealot, &.{}, &.{at(2000, 1500)});
-    _ = try put(&s, 1, .marine, &.{}, &.{at(2130, 1500)});
-    const raven = try put(&s, 0, .raven, &.{}, &.{at(1000, 1500)});
+    try s.deal(0, &.{void_seeker});
+    const zealots = try s.put(0, .zealot, .{ .at = &.{at(2000, 1500)} });
+    _ = try s.put(1, .marine, .{ .at = &.{at(2130, 1500)} });
+    const raven = try s.put(0, .raven, .{ .at = &.{at(1000, 1500)} });
     try s.decide(.{ .activation = .{ .player = 0 } });
-    try expectEqual(.unit_engaged, (try send(&s, 0, transported(zealots))).rejected);
-    try expectEqual(.target_illegal, (try send(&s, 0, transported(raven))).rejected);
+    try expectEqual(.unit_engaged, (try s.use(transported(zealots))).rejected);
+    try expectEqual(.target_illegal, (try s.use(transported(raven))).rejected);
 }
 
 const warp_prism: engine.CardState = .{ .card = .{ .tactical = .warp_prism } };
-/// Stands in for the token sizes the data does not give (D13).
+/// Stands in for the token sizes the data does not give (#22, D13).
 const token_radius = 50;
 
 /// Warp Conduit used by the Stalker, at `point`.
 fn conduitAt(s: *GameScenario, stalker: engine.UnitId, point: Point) !engine.StepResult {
-    var used = own(stalker, .warp_conduit);
+    var used = GameScenario.Use{ .unit = stalker, .ability = .warp_conduit, .payment = &.{0} };
     used.owner = .{ .card = 0 };
     used.payment = &.{};
     used.targets = try s.arena.allocator().dupe(engine.Target, &.{.{ .point = point }});
-    return send(s, 0, used);
+    return s.use(used);
 }
 
 test "Warp Conduit: refused while the data gives the indicator no size" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const stalker = try put(&s, 0, .stalker, &.{}, &.{at(1000, 1000)});
-    try deal(&s, 0, &.{warp_prism});
-    try turn(&s, .movement, 0);
+    const stalker = try s.put(0, .stalker, .{ .at = &.{at(1000, 1000)} });
+    try s.deal(0, &.{warp_prism});
+    try s.activation(.movement, 0);
     const result = try conduitAt(&s, stalker, at(2000, 1500));
     try expectEqual(.ability_not_implemented, result.rejected);
 }
 
 test "Warp Conduit: the indicator more than 10 inches from every Enemy Model" {
-    engine.abilities.sizeTokensForTest(token_radius);
-    defer engine.abilities.sizeTokensForTest(null);
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const stalker = try put(&s, 0, .stalker, &.{}, &.{at(1000, 1000)});
-    _ = try put(&s, 1, .marine, &.{}, &.{at(3000, 1500)});
-    try deal(&s, 0, &.{warp_prism});
-    try turn(&s, .movement, 0);
+    s.sizeTokens(token_radius);
+    const stalker = try s.put(0, .stalker, .{ .at = &.{at(1000, 1000)} });
+    _ = try s.put(1, .marine, .{ .at = &.{at(3000, 1500)} });
+    try s.deal(0, &.{warp_prism});
+    try s.activation(.movement, 0);
     const near = 3000 - 1000 - token_radius - radius;
     try expectEqual(.end_illegal, (try conduitAt(&s, stalker, at(near, 1500))).rejected);
     try expect((try conduitAt(&s, stalker, at(near - 1, 1500))) == .accepted);
-    const indicator = s.state.public.tokens[0];
+    const indicator = s.view().tokens[0];
     try expectEqual(.faction_indicator, indicator.kind);
     try expectEqual(null, indicator.from_unit);
 }
@@ -495,7 +457,7 @@ test "Warp Conduit: the indicator more than 10 inches from every Enemy Model" {
 /// Both players Pass out of the Phases until the End of the Round asks for input.
 fn passToRoundEnd(s: *GameScenario) !void {
     for (0..16) |_| {
-        const top = s.state.public.decisionTop().?;
+        const top = s.view().decisionTop().?;
         if (top == .ability_input) return;
         const command: engine.Command = switch (top) {
             .activation => .pass,
@@ -511,10 +473,10 @@ fn passToRoundEnd(s: *GameScenario) !void {
 /// Reserves; the End of the Round asks.
 fn conduitAtRoundEnd(s: *GameScenario) !engine.UnitId {
     _ = try acropolis(s);
-    const stalker = try put(s, 0, .stalker, &.{}, &.{at(1000, 1000)});
+    const stalker = try s.put(0, .stalker, .{ .at = &.{at(1000, 1000)} });
     const zealots = try s.unit(0, .zealot, 2, &.{});
-    try deal(s, 0, &.{warp_prism});
-    try turn(s, .movement, 0);
+    try s.deal(0, &.{warp_prism});
+    try s.activation(.movement, 0);
     try expect((try conduitAt(s, stalker, at(2000, 1500))) == .accepted);
     try expect((try s.command(0, .{ .hold = .{ .unit = stalker } })) == .accepted);
     try passToRoundEnd(s);
@@ -527,28 +489,26 @@ fn conduitAnswer(s: *GameScenario, unit: engine.UnitId, to: Point) !engine.Comma
 }
 
 test "FAQ Warp Conduit: at the End of the Round a Ground Unit Deploys touching the indicator" {
-    engine.abilities.sizeTokensForTest(token_radius);
-    defer engine.abilities.sizeTokensForTest(null);
     var s = GameScenario.init(open_ground);
     defer s.deinit();
+    s.sizeTokens(token_radius);
     const zealots = try conduitAtRoundEnd(&s);
     const touching = at(2000 + token_radius + radius, 1500);
     const apart = try conduitAnswer(&s, zealots, at(2000 + token_radius + radius + 3, 1500));
     try expectEqual(.end_illegal, (try s.command(0, apart)).rejected);
     _ = (try s.command(0, try conduitAnswer(&s, zealots, touching))).accepted;
-    const deployed = s.state.public.findUnit(zealots).?;
+    const deployed = s.unitOf(zealots);
     try expect(deployed.onBattlefield());
     try expectEqual(touching, deployed.models[0].position);
     // Not its own Entry Edge: Photon Overcharge is offered.
-    const window = s.state.public.decisionTop().?.reaction_window;
+    const window = s.view().decisionTop().?.reaction_window;
     try expectEqual(zealots, window.trigger.entered_battlefield.unit);
 }
 
 test "Warp Conduit: only a Ground Unit of the player's own in Reserves, and it may be declined" {
-    engine.abilities.sizeTokensForTest(token_radius);
-    defer engine.abilities.sizeTokensForTest(null);
     var s = GameScenario.init(open_ground);
     defer s.deinit();
+    s.sizeTokens(token_radius);
     const zealots = try conduitAtRoundEnd(&s);
     const touching = at(2000 + token_radius + radius, 1500);
     // The Stalker (id 2) is on the battlefield; the enemy Marine (id 1) is not the player's.
@@ -557,18 +517,17 @@ test "Warp Conduit: only a Ground Unit of the player's own in Reserves, and it m
         try expectEqual(.target_illegal, (try s.command(0, answer)).rejected);
     }
     _ = (try s.command(0, .{ .ability_input = .{ .decline = true } })).accepted;
-    try expect(!s.state.public.findUnit(zealots).?.onBattlefield());
+    try expect(!s.unitOf(zealots).onBattlefield());
 }
 
 test "Warp Conduit: a Leading Model off the battlefield is refused, and may be answered again" {
-    engine.abilities.sizeTokensForTest(token_radius);
-    defer engine.abilities.sizeTokensForTest(null);
     var s = GameScenario.init(open_ground);
     defer s.deinit();
+    s.sizeTokens(token_radius);
     const zealots = try conduitAtRoundEnd(&s);
     const off_board = try conduitAnswer(&s, zealots, at(-500, 1500));
     try expect((try s.command(0, off_board)) == .rejected);
-    try expect(s.state.public.decisionTop().? == .ability_input);
+    try expect(s.view().decisionTop().? == .ability_input);
     const touching = at(2000 + token_radius + radius, 1500);
     _ = (try s.command(0, try conduitAnswer(&s, zealots, touching))).accepted;
 }
@@ -578,5 +537,5 @@ test "Charge: not offered once the Unit has taken its Action, so the Activation 
     defer s.deinit();
     const units = try zealotsAndMarine(&s, &.{});
     _ = (try s.command(0, .{ .hold = .{ .unit = units[0] } })).accepted;
-    try expectEqual(1, s.state.public.decisionTop().?.activation.player);
+    try expectEqual(1, s.view().decisionTop().?.activation.player);
 }

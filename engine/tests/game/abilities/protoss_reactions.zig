@@ -5,6 +5,7 @@ const engine = @import("engine");
 const data = @import("data");
 const GameScenario = engine.GameScenario;
 const Point = engine.geometry.Point;
+const at = GameScenario.at;
 const DicePurpose = @FieldType(@FieldType(engine.Event, "dice_rolled"), "purpose");
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
@@ -19,22 +20,6 @@ const protoss_cards: []const engine.CardState = &.{
     .{ .card = .{ .tactical = .robotics_facility } },
 };
 const forge = 1;
-
-fn at(x: i32, y: i32) Point {
-    return .{ .x = x, .y = y };
-}
-
-fn put(
-    s: *GameScenario,
-    owner: engine.PlayerId,
-    profile: data.UnitProfileId,
-    upgrades: []const data.UpgradeId,
-    positions: []const Point,
-) !engine.UnitId {
-    const id = try s.unit(owner, profile, @intCast(positions.len), upgrades);
-    try s.place(id, positions);
-    return id;
-}
 
 fn shield(s: *GameScenario, unit: engine.UnitId) !void {
     try s.apply(.{ .status_changed = .{ .unit = unit, .status = .shielded, .on = true } });
@@ -55,16 +40,15 @@ const Shot = struct {
     ) !Shot {
         var s = GameScenario.init(open_ground);
         errdefer s.deinit();
-        _ = try put(&s, 0, profile, upgrades, &.{at(1000, 1000)});
+        _ = try s.put(0, profile, .{ .at = &.{at(1000, 1000)}, .upgrades = upgrades });
         // Three Marines, so that dice are left for the Armour Roll.
         const squad: []const Point = &.{ at(1800, 1000), at(1900, 1000), at(1850, 1100) };
         const models: usize = if (attacker == .marine) squad.len else 1;
-        const shooter = try put(&s, 1, attacker, &.{}, squad[0..models]);
+        const shooter = try s.put(1, attacker, .{ .at = squad[0..models] });
         // Keeps the Phase from ending with the attack.
-        _ = try put(&s, 0, .zealot, &.{}, &.{at(500, 2800)});
-        s.state.public.players[0].cards = protoss_cards;
-        try s.phase(1, .assault);
-        try s.decide(.{ .activation = .{ .player = 1 } });
+        _ = try s.put(0, .zealot, .{ .at = &.{at(500, 2800)} });
+        try s.deal(0, protoss_cards);
+        try s.activation(.assault, 1);
         return .{ .s = s, .attacker = shooter };
     }
 
@@ -84,7 +68,7 @@ const Shot = struct {
     /// so that dice go past the armour for DODGE to bring back; any other comes up 1.
     fn fire(shot: *Shot, weapon: u8) !void {
         var faces: [32]engine.Event.DieFace = @splat(1);
-        const unit = shot.s.state.public.findUnit(shot.attacker).?;
+        const unit = shot.s.unitOf(shot.attacker);
         const reader = shot.s.reader();
         const carried = reader.loadout(shot.attacker);
         const rate = carried.weapons[weapon].weapon.rate_of_attack.dice;
@@ -101,7 +85,7 @@ const Shot = struct {
     }
 
     fn window(shot: *const Shot) ?engine.Decision.ReactionWindow {
-        const top = shot.s.state.public.decisionTop() orelse return null;
+        const top = shot.s.view().decisionTop() orelse return null;
         return if (top == .reaction_window) top.reaction_window else null;
     }
 
@@ -117,7 +101,7 @@ const Shot = struct {
         const open = shot.window() orelse return false;
         const options = try engine.query.eligibleReactions(
             shot.s.arena.allocator(),
-            &shot.s.state.public,
+            shot.s.view(),
             open.player,
             open.trigger,
         );
@@ -146,7 +130,7 @@ const Shot = struct {
     }
 
     fn damageOf(shot: *const Shot, unit: engine.UnitId) u16 {
-        return shot.s.state.public.findUnit(unit).?.damage;
+        return shot.s.unitOf(unit).damage;
     }
 
     fn rolled(shot: *const Shot, purpose: DicePurpose) usize {
@@ -212,7 +196,7 @@ test "Shield Overcharge: TOUGH (2) for one Armour Roll of a SHIELDED Immortal" {
 fn praetorDamage(spent: bool, instant: bool) !u16 {
     var shot = try Shot.init(.praetor_guard, &.{}, .marine);
     defer shot.deinit();
-    shot.s.state.public.players[0].cards = &.{};
+    try shot.s.deal(0, &.{});
     if (spent) try shot.s.apply(.{ .effect_added = .{ .unit = Shot.target, .effect = .{
         .source = .shield_overcharge,
         .kind = .{ .ability_defined = .{ 0, 0 } },
@@ -242,7 +226,7 @@ test "Shield Overcharge is spent by the first Armour Roll" {
     try shot.fire(0);
     try shot.declineAll();
     var spent = false;
-    for (shot.s.state.public.findUnit(Shot.target).?.effects) |held| {
+    for (shot.s.unitOf(Shot.target).effects) |held| {
         if (held.source == .shield_overcharge) spent = true;
     }
     try expect(spent);
@@ -284,7 +268,10 @@ test "Prophetic Vision: Evade is 4+ against this attack" {
 test "Hallucination: a friend Within 4 inches of the Sentry may Evade" {
     var shot = try Shot.init(.zealot, &.{}, .marine);
     defer shot.deinit();
-    const sentry = try put(&shot.s, 0, .sentry, &.{.hallucination}, &.{at(1000, 1300)});
+    const sentry = try shot.s.put(0, .sentry, .{
+        .at = &.{at(1000, 1300)},
+        .upgrades = &.{.hallucination},
+    });
     try shot.fire(0);
     try expect((try shot.react(sentry, .hallucination)) == .accepted);
     try shot.declineAll();
@@ -294,7 +281,7 @@ test "Hallucination: a friend Within 4 inches of the Sentry may Evade" {
 test "Hallucination is not offered for a friend farther than 4 inches" {
     var shot = try Shot.init(.zealot, &.{}, .marine);
     defer shot.deinit();
-    _ = try put(&shot.s, 0, .sentry, &.{.hallucination}, &.{at(1000, 1600)});
+    _ = try shot.s.put(0, .sentry, .{ .at = &.{at(1000, 1600)}, .upgrades = &.{.hallucination} });
     try shot.fire(0);
     try expect(!try shot.offered(.hallucination));
 }
@@ -330,7 +317,7 @@ test "Ground Armor: a Ground Unit gains TOUGH (1) for this roll" {
     var shot = try cardShot(.zealot, .marine, .ground_armor);
     defer shot.deinit();
     try expectEqual(plain.damageOf(Shot.target) - 1, shot.damageOf(Shot.target));
-    try expect(shot.s.state.public.players[0].cards[forge].exhausted);
+    try expect(shot.s.view().players[0].cards[forge].exhausted);
 }
 
 test "Ground Armor is for the Unit making the roll, and no other (R-131)" {
@@ -378,7 +365,7 @@ test "Plasma Shields needs the Shielded Status and a Mechanical Unit" {
 test "Hierarch's Stand: Artanis takes the attack and may Evade it" {
     var shot = try Shot.init(.zealot, &.{}, .marine);
     defer shot.deinit();
-    const artanis = try put(&shot.s, 0, .artanis, &.{}, &.{at(1000, 1400)});
+    const artanis = try shot.s.put(0, .artanis, .{ .at = &.{at(1000, 1400)} });
     try shot.fire(0);
     try shot.declineUntil(.hierarchs_stand);
     try expect((try shot.send(0, .{ .react = .{
@@ -395,7 +382,7 @@ test "Hierarch's Stand is not offered when Artanis is not a valid target" {
     var shot = try Shot.init(.zealot, &.{}, .marine);
     defer shot.deinit();
     // Within 8 inches of the Zealot, beyond the C-14 Rifle's reach.
-    const artanis = try put(&shot.s, 0, .artanis, &.{}, &.{at(300, 1000)});
+    const artanis = try shot.s.put(0, .artanis, .{ .at = &.{at(300, 1000)} });
     try shot.s.place(shot.attacker, &.{ at(2100, 1000), at(2200, 1000), at(2150, 1100) });
     try shot.fire(0);
     try expect(!try shot.offered(.hierarchs_stand));
@@ -409,15 +396,18 @@ test "Hierarch's Stand is not offered when Artanis is not a valid target" {
 fn instantAgainstArtanis(standing: bool) !Shot {
     var shot = try Shot.init(.zealot, &.{}, .marine);
     errdefer shot.deinit();
-    const stalker = try put(&shot.s, 1, .stalker, &.{.fury_of_the_nerazim}, &.{at(1800, 800)});
-    const artanis = try put(&shot.s, 0, .artanis, &.{}, &.{at(1000, 1400)});
+    const stalker = try shot.s.put(1, .stalker, .{
+        .at = &.{at(1800, 800)},
+        .upgrades = &.{.fury_of_the_nerazim},
+    });
+    const artanis = try shot.s.put(0, .artanis, .{ .at = &.{at(1000, 1400)} });
     if (standing) try shot.s.apply(.{ .effect_added = .{ .unit = artanis, .effect = .{
         .source = .hierarchs_stand,
         .from_unit = artanis,
         .kind = .{ .ability_defined = .{ 0, 0 } },
         .expires = .end_of_activation,
     } } });
-    for (@constCast(shot.s.state.public.units)) |*unit| {
+    for (@constCast(shot.s.view().units)) |*unit| {
         if (unit.id == artanis) unit.activated_in = .assault;
     }
     shot.attacker = stalker;
@@ -438,14 +428,14 @@ test "a standing Stand leaves an attack INSTANT against Artanis where it was (R-
     defer shot.deinit();
     try shot.fire(0);
     try shot.declineAll();
-    const zealot = shot.s.state.public.findUnit(Shot.target).?;
+    const zealot = shot.s.unitOf(Shot.target);
     try expect(zealot.destroyed or zealot.damage > 0);
 }
 
 test "Hierarch's Stand redirects later attacks of the Activation without a Reaction (R-117)" {
     var shot = try Shot.init(.zealot, &.{}, .immortal);
     defer shot.deinit();
-    const artanis = try put(&shot.s, 0, .artanis, &.{}, &.{at(1000, 1400)});
+    const artanis = try shot.s.put(0, .artanis, .{ .at = &.{at(1000, 1400)} });
     try shot.fire(0);
     try shot.declineUntil(.hierarchs_stand);
     try expect((try shot.send(0, .{ .react = .{
@@ -461,7 +451,7 @@ test "Hierarch's Stand redirects later attacks of the Activation without a React
     try expectEqual(0, shot.damageOf(Shot.target));
     // The second Disruptor's 8 Damage finishes what the first began.
     try expectEqual(8, after_first);
-    try expect(shot.s.state.public.findUnit(artanis).?.destroyed);
+    try expect(shot.s.unitOf(artanis).destroyed);
 }
 
 fn wall(s: *GameScenario, id: u16, owner: engine.PlayerId, centre: Point) !void {
@@ -487,12 +477,11 @@ fn psiLightning(s: *GameScenario, tassadar: engine.UnitId) !engine.StepResult {
 test "Psi Lightning: each Unit Within 2 inches of a friendly Force Wall suffers 1 Damage" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const tassadar = try put(&s, 0, .tassadar, &.{}, &.{at(500, 500)});
-    const friend = try put(&s, 0, .zealot, &.{}, &.{at(2000, 1150)});
-    const enemy = try put(&s, 1, .marauder, &.{}, &.{at(2000, 850)});
-    const far = try put(&s, 1, .marauder, &.{}, &.{at(3500, 1000)});
-    try s.phase(1, .assault);
-    try s.decide(.{ .activation = .{ .player = 0 } });
+    const tassadar = try s.put(0, .tassadar, .{ .at = &.{at(500, 500)} });
+    const friend = try s.put(0, .zealot, .{ .at = &.{at(2000, 1150)} });
+    const enemy = try s.put(1, .marauder, .{ .at = &.{at(2000, 850)} });
+    const far = try s.put(1, .marauder, .{ .at = &.{at(3500, 1000)} });
+    try s.activation(.assault, 0);
 
     // An enemy's Force Wall is not a friendly one.
     try wall(&s, 1, 1, at(3500, 1100));
@@ -501,8 +490,8 @@ test "Psi Lightning: each Unit Within 2 inches of a friendly Force Wall suffers 
     try wall(&s, 2, 0, at(2000, 1000));
     try wall(&s, 3, 0, at(2100, 1000));
     try expect((try psiLightning(&s, tassadar)) == .accepted);
-    try expectEqual(1, s.state.public.findUnit(friend).?.damage);
-    try expectEqual(1, s.state.public.findUnit(enemy).?.damage);
-    try expectEqual(0, s.state.public.findUnit(far).?.damage);
-    try expectEqual(0, s.state.public.findUnit(tassadar).?.damage);
+    try expectEqual(1, s.unitOf(friend).damage);
+    try expectEqual(1, s.unitOf(enemy).damage);
+    try expectEqual(0, s.unitOf(far).damage);
+    try expectEqual(0, s.unitOf(tassadar).damage);
 }
