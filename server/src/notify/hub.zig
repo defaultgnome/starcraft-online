@@ -114,7 +114,8 @@ fn refuse(
     reason: envelope.Notice.Reason,
 ) void {
     if (reason == .unknown_channel and !app.reports.unknown_channel.swap(true, .monotonic)) {
-        log.info("refusing channel {s}", .{channel_name});
+        // The name is the client's own, so only its length is logged.
+        log.info("refusing an unknown channel (name of {d} bytes)", .{channel_name.len});
     }
     const bytes = refusalBytes(arena, channel_name, reason) catch |err| {
         log.warn("refusal not encoded: {t}", .{err});
