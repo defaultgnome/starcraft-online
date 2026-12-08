@@ -1,0 +1,33 @@
+// The board's draw order, bottom layer first.
+import type { Viewport } from "../../maps/page/viewport";
+import type { BoardPalette } from "./board-palette";
+import type { BoardScene } from "./board-state";
+import { drawPreview, drawRuler, drawShading, drawSight } from "./draw-overlays";
+import { drawField, drawMarkers, drawTerrain } from "./draw-terrain";
+import { drawUnits } from "./draw-units";
+
+export function drawBoard(
+  ctx: CanvasRenderingContext2D,
+  camera: Viewport,
+  palette: BoardPalette,
+  scene: BoardScene,
+  size: { width: number; height: number },
+): void {
+  // Transparent around the field: the slot's pattern and corner brackets show through.
+  ctx.clearRect(0, 0, size.width, size.height);
+  drawField(ctx, camera, palette, scene.view, scene.tools.grid);
+  drawTerrain(ctx, camera, palette, scene.view);
+  drawMarkers(ctx, camera, palette, scene.view);
+  if (scene.shading.kind === "ok") drawShading(ctx, camera, palette, scene.shading.value);
+  drawUnits(ctx, camera, palette, scene);
+  if (scene.preview.kind === "ok") {
+    const preview = scene.preview.value;
+    const unit = scene.view.units.find((other) => other.id === preview.move.unit);
+    if (unit !== undefined) drawPreview(ctx, camera, palette, unit, preview);
+  }
+  if (scene.sight.kind === "ok") {
+    const { units } = scene.view;
+    drawSight(ctx, camera, palette, units, scene.sight.value, scene.sight_target);
+  }
+  if (scene.ruler !== null) drawRuler(ctx, camera, palette, scene.ruler);
+}

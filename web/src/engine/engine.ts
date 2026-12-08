@@ -9,6 +9,12 @@ import type {
   LineOfSightInput,
   ListCheck,
   ListTotalsInput,
+  Measure,
+  Move,
+  MoveCheck,
+  Reach,
+  Shading,
+  Spot,
   SupplyReport,
   TableLimits,
   TableSettings,
@@ -35,6 +41,16 @@ export interface Engine {
   lineOfSight(input: LineOfSightInput): EngineResult<LineOfSight>;
   /** The obstacles of Gap Clearance on a battlefield, as closure segments. */
   clearanceObstacles(map: Battlefield): EngineResult<ClearanceObstacles>;
+  /** Where a Leading Model may end a Move, Run or Disengage. */
+  moveReach(view: GameView, reach: Reach): EngineResult<Shading>;
+  /** Whether a move is legal, and its path. */
+  checkMove(view: GameView, move: Move): EngineResult<MoveCheck>;
+  /** Where the other Models go after the Leading Model (auto-coherency). */
+  placeFollowers(view: GameView, move: Move): EngineResult<Spot[]>;
+  /** `seen[i]`: the Models of `b` that Model i of `a` sees. */
+  visibleModels(view: GameView, a: number, b: number): EngineResult<number[][]>;
+  /** Closest Bases' edge distance between two Units, and whether they are Engaged. */
+  measure(view: GameView, a: number, b: number): EngineResult<Measure>;
 }
 
 /** The engine misbehaved: out of memory or a result with no shape. A bug, not a message. */
@@ -61,6 +77,11 @@ export function engineFrom(exports: EngineExports): Engine {
       call(exports, exports.lineOfSight, { ...input, map: battlefieldOf(input.map) }),
     clearanceObstacles: (map) =>
       call(exports, exports.clearanceObstacles, { map: battlefieldOf(map) }),
+    moveReach: (view, reach) => call(exports, exports.moveReach, { view, reach }),
+    checkMove: (view, move) => call(exports, exports.checkMove, { view, move }),
+    placeFollowers: (view, move) => call(exports, exports.placeFollowers, { view, move }),
+    visibleModels: (view, a, b) => call(exports, exports.visibleModels, { view, a, b }),
+    measure: (view, a, b) => call(exports, exports.measure, { view, a, b }),
   };
 }
 
