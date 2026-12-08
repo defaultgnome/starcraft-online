@@ -31,6 +31,7 @@ const ChoiceKind = @import("../decision.zig").ChoiceKind;
 const Event = @import("../event.zig").Event;
 const Exec = @import("../exec.zig").Exec;
 const Reader = @import("reader.zig").Reader;
+const stack = @import("../decision_stack.zig");
 const statuses = @import("../statuses.zig");
 const Rejection = @import("../rejection.zig").Rejection;
 const RulesVersion = @import("../rules_version.zig").RulesVersion;
@@ -200,7 +201,12 @@ pub const Ctx = struct {
         std.debug.assert(asked.kind == .generic);
         std.debug.assert(asked.default < asked.option_count);
         const use = ctx.use.?;
-        try ctx.exec.pushResolution(.{ .ability = .{
+        try stack.ask(ctx.exec, .{ .choice = .{
+            .player = asked.player,
+            .option_count = asked.option_count,
+            .option_default = asked.default,
+            .kind = asked.kind,
+        } }, .{ .answer = .{ .ability = .{
             .player = use.player,
             .owner = use.owner,
             .ability = use.ability,
@@ -213,13 +219,7 @@ pub const Ctx = struct {
             .stage = asked.stage,
             .resolving_floor = @intCast(ctx.resolving_floor),
             .resolved = ctx.resolved,
-        } });
-        try ctx.exec.pushDecision(.{ .choice = .{
-            .player = asked.player,
-            .option_count = asked.option_count,
-            .option_default = asked.default,
-            .kind = asked.kind,
-        } });
+        } } });
     }
 
     /// Once locked, the marker stays where it is until the Phase ends.

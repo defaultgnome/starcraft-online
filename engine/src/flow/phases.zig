@@ -10,6 +10,7 @@ const owners = @import("../abilities/owner.zig");
 const notify = @import("../abilities/notify.zig");
 const expiry = @import("../abilities/expiry.zig");
 const reactions = @import("../reactions.zig");
+const stack = @import("../decision_stack.zig");
 const statuses = @import("../statuses.zig");
 const activation = @import("activation.zig");
 const scoring = @import("scoring.zig");
@@ -20,6 +21,7 @@ const Event = @import("../event.zig").Event;
 const Exec = @import("../exec.zig").Exec;
 const Phase = @import("../phase.zig").Phase;
 const Reader = @import("../abilities/reader.zig").Reader;
+const Resolution = @import("../resolution.zig").Resolution;
 const Rejection = @import("../rejection.zig").Rejection;
 const Trigger = @import("../trigger.zig").Trigger;
 const TriggerKind = @import("../trigger.zig").TriggerKind;
@@ -45,9 +47,9 @@ pub fn advance(exec: *Exec) Exec.Error!bool {
     if (ending and try expiry.endGrantsBeforeCleanup(exec, Effect.kept_by_phase_cleanup)) {
         return true;
     }
-    try exec.popDecision();
+    try stack.dismiss(exec);
     if (!exec.view().players[1 - player].passed) {
-        try exec.pushDecision(.{ .activation = .{ .player = 1 - player } });
+        try stack.ask(exec, .{ .activation = .{ .player = 1 - player } }, .nothing);
         return true;
     }
     try activation.clearOrder(exec);
@@ -101,13 +103,13 @@ pub fn handleChoose(exec: *Exec, player: ids.PlayerId, option: u8) Exec.Error!?R
     const choice = exec.view().decisionTop().?.choice;
     assert(choice.player == player);
     if (option >= choice.option_count) return .wrong_decision;
-    try exec.popDecision();
     if (choice.kind == .effect_order) {
-        const waiting = exec.popResolution().kind.round_start;
+        const waiting = try stack.answer(exec, .round_start);
         try resolveOne(exec, waiting.effects, option, .start);
         return null;
     }
-    try exec.pushDecision(.{ .activation = .{ .player = @intCast(option) } });
+    try stack.dismiss(exec);
+    try stack.ask(exec, .{ .activation = .{ .player = @intCast(option) } }, .nothing);
     return null;
 }
 
@@ -118,13 +120,13 @@ fn askFirstActivation(exec: *Exec) Exec.Error!void {
     const holder = view.first_player;
     const anyone = activation.eligibleUnit(view, 0) != null or
         activation.eligibleUnit(view, 1) != null;
-    if (!anyone) return exec.pushDecision(.{ .activation = .{ .player = holder } });
-    try exec.pushDecision(.{ .choice = .{
+    if (!anyone) return stack.ask(exec, .{ .activation = .{ .player = holder } }, .nothing);
+    try stack.ask(exec, .{ .choice = .{
         .player = holder,
         .option_count = ids.player_count,
         .option_default = holder,
         .kind = .first_activation,
-    } });
+    } }, .nothing);
 }
 
 /// What acts on `kind`, the start or the end of a Round, in R-061's default order: the First
@@ -153,13 +155,12 @@ pub fn resolveEffects(
     var count: u8 = 1;
     while (count < effects.len and effects[count].player == effects[0].player) count += 1;
     if (count == 1) return resolveOne(exec, effects, 0, moment);
-    try wait(exec, effects, moment);
-    try exec.pushDecision(.{ .choice = .{
+    try stack.ask(exec, .{ .choice = .{
         .player = effects[0].player,
         .option_count = count,
         .option_default = 0,
         .kind = .effect_order,
-    } });
+    } }, .{ .answer = waitingFor(effects, moment) });
 }
 
 /// The rest waits beneath whatever this effect asks.
@@ -173,7 +174,7 @@ pub fn resolveOne(
         effects[0..index],
         effects[index + 1 ..],
     });
-    try wait(exec, rest, moment);
+    try stack.wait(exec, waitingFor(rest, moment));
     const round: Event.RoundStarted = .{ .round = exec.view().round };
     try resolveEffect(exec, effects[index], switch (moment) {
         .start => .{ .round_started = round },
@@ -181,11 +182,11 @@ pub fn resolveOne(
     });
 }
 
-fn wait(exec: *Exec, effects: []const RoundEffect, moment: RoundMoment) Exec.Error!void {
-    try exec.pushResolution(switch (moment) {
+fn waitingFor(effects: []const RoundEffect, moment: RoundMoment) Resolution.Kind {
+    return switch (moment) {
         .start => .{ .round_start = .{ .effects = effects } },
         .end => .{ .scoring = .{ .next = .effects, .effects = effects } },
-    });
+    };
 }
 
 fn openRound(exec: *Exec) Exec.Error!void {

@@ -8,6 +8,7 @@ const data = @import("data");
 const dice = @import("../dice.zig");
 const ids = @import("../ids.zig");
 const missions = @import("../missions.zig");
+const stack = @import("../decision_stack.zig");
 const phases = @import("phases.zig");
 const Decision = @import("../decision.zig").Decision;
 const DraftKind = @import("../decision.zig").DraftKind;
@@ -37,13 +38,12 @@ pub fn start(exec: *Exec, cards: Setup.CardChoice) Exec.Error!void {
         },
         .draft => |draft| {
             const winner = try dice.rollOff(exec, .roll_off);
-            try exec.pushResolution(.{ .draft = .{ .cards = draft } });
-            try exec.pushDecision(.{ .choice = .{
+            try stack.ask(exec, .{ .choice = .{
                 .player = winner,
                 .option_count = std.enums.values(PlayerColour).len,
                 .option_default = @backingInt(PlayerColour.red),
                 .kind = .colour,
-            } });
+            } }, .{ .answer = .{ .draft = .{ .cards = draft } } });
         },
     }
 }
@@ -52,18 +52,18 @@ pub fn handlePick(exec: *Exec, player: ids.PlayerId, option: u8) Exec.Error!?Rej
     const asked = exec.view().decisionTop().?.draft_pick;
     assert(asked.player == player);
     if (option >= asked.options.len) return .wrong_decision;
-    try exec.popDecision();
+    const draft = try stack.answer(exec, .draft);
     try exec.emit(.{ .card_drafted = .{ .kind = asked.kind, .index = option } });
     const card = asked.options[option];
     switch (asked.kind) {
-        .remove_mission, .remove_deployment => try askAfterRemoval(exec, asked, option),
+        .remove_mission, .remove_deployment => try askAfterRemoval(exec, draft, asked, option),
         .pick_mission => {
             try exec.emit(.{ .mission_set = @fromBackingInt(@intCast(card)) });
-            try askDeploymentRemoval(exec);
+            try askDeploymentRemoval(exec, draft);
         },
         .pick_deployment => {
+            // The Draft is over: the last pick asks nothing more of it.
             try exec.emit(.{ .deployment_set = @fromBackingInt(@intCast(card)) });
-            _ = exec.popResolution().kind.draft;
             try askFirstPlayer(exec);
         },
         .generic => unreachable,
@@ -76,20 +76,24 @@ pub fn handleChoose(exec: *Exec, player: ids.PlayerId, option: u8) Exec.Error!?R
     const asked = exec.view().decisionTop().?.choice;
     assert(asked.player == player);
     if (option >= asked.option_count) return .wrong_decision;
-    try exec.popDecision();
     switch (asked.kind) {
         .colour => {
+            const draft = try stack.answer(exec, .draft);
             try setColours(exec, player, @fromBackingInt(@intCast(option)));
             // Option 0 takes the Mission Draft, option 1 the Deployment Draft.
-            try exec.pushDecision(.{ .choice = .{
+            try stack.ask(exec, .{ .choice = .{
                 .player = player,
                 .option_count = 2,
                 .option_default = 0,
                 .kind = .draft_control,
-            } });
+            } }, .{ .answer = .{ .draft = draft } });
         },
-        .draft_control => try askMissionRemoval(exec, if (option == 0) player else 1 - player),
+        .draft_control => {
+            const draft = try stack.answer(exec, .draft);
+            try askMissionRemoval(exec, draft, if (option == 0) player else 1 - player);
+        },
         .first_player_marker => {
+            try stack.dismiss(exec);
             try exec.emit(.{ .first_player_set = .{ .player = @intCast(option) } });
             try exec.emit(.{ .stage_changed = .playing });
             try phases.startRound(exec);
@@ -99,13 +103,6 @@ pub fn handleChoose(exec: *Exec, player: ids.PlayerId, option: u8) Exec.Error!?R
     return null;
 }
 
-/// The handlers ask the next Decision themselves, so none is ever left to resume.
-pub fn @"resume"(exec: *Exec, resolution: *DraftResolution) Exec.Error!void {
-    _ = exec;
-    _ = resolution;
-    unreachable;
-}
-
 fn setColours(exec: *Exec, player: ids.PlayerId, colour: PlayerColour) Exec.Error!void {
     assert(player < ids.player_count);
     const other: PlayerColour = if (colour == .red) .blue else .red;
@@ -113,48 +110,55 @@ fn setColours(exec: *Exec, player: ids.PlayerId, colour: PlayerColour) Exec.Erro
     try exec.emit(.{ .colour_set = .{ .player = 1 - player, .colour = other } });
 }
 
-fn askMissionRemoval(exec: *Exec, mission_control: ids.PlayerId) Exec.Error!void {
+fn askMissionRemoval(
+    exec: *Exec,
+    held: DraftResolution,
+    mission_control: ids.PlayerId,
+) Exec.Error!void {
     assert(mission_control < ids.player_count);
-    var draft = exec.popResolution().kind.draft;
+    var draft = held;
     draft.mission_control = mission_control;
-    try exec.pushResolution(.{ .draft = draft });
     const options = try cardOptions(exec, data.MissionCardId, draft.cards.missions);
-    try askPick(exec, 1 - mission_control, .remove_mission, options);
+    try askPick(exec, draft, 1 - mission_control, .remove_mission, options);
 }
 
 /// The Mission Draft's controller lacks the Deployment Draft, so removes from it.
-fn askDeploymentRemoval(exec: *Exec) Exec.Error!void {
-    const held = exec.state.resolving;
-    const draft = held[held.len - 1].kind.draft;
+fn askDeploymentRemoval(exec: *Exec, draft: DraftResolution) Exec.Error!void {
     const options = try cardOptions(exec, data.DeploymentCardId, draft.cards.deployments);
-    try askPick(exec, draft.mission_control, .remove_deployment, options);
+    try askPick(exec, draft, draft.mission_control, .remove_deployment, options);
 }
 
 /// The same player removes a second card, then the opponent picks one of the two left.
-fn askAfterRemoval(exec: *Exec, asked: Decision.DraftPick, removed: u8) Exec.Error!void {
+fn askAfterRemoval(
+    exec: *Exec,
+    draft: DraftResolution,
+    asked: Decision.DraftPick,
+    removed: u8,
+) Exec.Error!void {
     const left = try std.mem.concat(exec.arena, u16, &.{
         asked.options[0..removed],
         asked.options[removed + 1 ..],
     });
-    if (left.len > 2) return askPick(exec, asked.player, asked.kind, left);
+    if (left.len > 2) return askPick(exec, draft, asked.player, asked.kind, left);
     const kind: DraftKind = if (asked.kind == .remove_mission) .pick_mission else .pick_deployment;
-    try askPick(exec, 1 - asked.player, kind, left);
+    try askPick(exec, draft, 1 - asked.player, kind, left);
 }
 
 fn askPick(
     exec: *Exec,
+    draft: DraftResolution,
     player: ids.PlayerId,
     kind: DraftKind,
     options: []const u16,
 ) Exec.Error!void {
     assert(player < ids.player_count);
     assert(options.len >= 2);
-    try exec.pushDecision(.{ .draft_pick = .{
+    try stack.ask(exec, .{ .draft_pick = .{
         .player = player,
         .option_count = @intCast(options.len),
         .kind = kind,
         .options = options,
-    } });
+    } }, .{ .answer = .{ .draft = draft } });
 }
 
 /// Seat 0's two cards, then seat 1's.
@@ -180,12 +184,12 @@ fn askFirstPlayer(exec: *Exec) Exec.Error!void {
     try missions.beforeInitiative(exec, exec.view().round);
     const winner = try dice.rollOff(exec, .roll_off);
     assert(winner < ids.player_count);
-    try exec.pushDecision(.{ .choice = .{
+    try stack.ask(exec, .{ .choice = .{
         .player = winner,
         .option_count = ids.player_count,
         .option_default = winner,
         .kind = .first_player_marker,
-    } });
+    } }, .nothing);
 }
 
 test "FAQ Supply Drop activates a Marker before the first Roll-Off of the game" {
