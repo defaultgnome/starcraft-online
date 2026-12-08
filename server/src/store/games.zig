@@ -7,6 +7,7 @@ const engine = @import("engine");
 const sqlite = @import("sqlite.zig");
 const Store = @import("Store.zig");
 const Allocator = std.mem.Allocator;
+const log = std.log.scoped(.games);
 
 pub const Player = struct { user_id: api.UserId, list: api.ArmyList };
 
@@ -96,6 +97,113 @@ pub fn insertFinished(store: *Store, game: FinishedGame) sqlite.Error!void {
     const game_id = store.db.lastInsertId();
     for (game.players, 0..) |player, seat| try insertPlayer(store.db, game_id, seat, player);
     try store.db.commit();
+}
+
+/// The export of a game, or null when there is no such game or `viewer` may not see it. Players
+/// see their own game at any time, anyone sees a finished one; the seed is given out only once
+/// it is finished (ARCHITECTURE.md 6.8). Stored text that no longer parses is passed on as
+/// text, so this never fails on old content.
+pub fn exportFor(
+    store: *Store,
+    arena: Allocator,
+    game_id: api.GameId,
+    viewer: ?api.UserId,
+) !?api.GameExport {
+    store.lock();
+    defer store.unlock();
+    const header = try store.db.prepare(
+        \\SELECT status, rules_version, ranked, created_at, ended_at, settings_json, seed
+        \\FROM games WHERE id = ?1
+    );
+    defer header.deinit();
+    try header.bind(.{game_id});
+    if (!try header.step()) return null;
+    const status_text = try header.columnText(arena, 0);
+    const status = std.meta.stringToEnum(api.GameStatus, status_text) orelse .abandoned;
+    const finished = status == .finished;
+    var result: api.GameExport = .{
+        .game_id = game_id,
+        .status = status,
+        .rules_version = try header.columnText(arena, 1),
+        .ranked = try header.columnInt(u1, 2) == 1,
+        .created_at_s = try header.columnInt(u32, 3),
+        .ended_at_s = try header.columnOptionalInt(u32, 4),
+        .settings_json = try header.columnText(arena, 5),
+        .seed_hex = null,
+        .players = &.{},
+        .commands = &.{},
+    };
+    if (finished) {
+        const seed = try header.columnBlob(arena, 6);
+        const hex = try arena.alloc(u8, seed.len * 2);
+        _ = std.fmt.bufPrint(hex, "{x}", .{seed}) catch unreachable;
+        result.seed_hex = hex;
+    }
+    result.players = try exportPlayers(store, arena, game_id);
+    if (!finished) {
+        const user = viewer orelse return null;
+        for (result.players) |player| {
+            if (player.user_id == user) break;
+        } else return null;
+    }
+    result.commands = try exportCommands(store, arena, game_id);
+    return result;
+}
+
+fn exportPlayers(
+    store: *Store,
+    arena: Allocator,
+    game_id: api.GameId,
+) ![]const api.GameExportPlayer {
+    const statement = try store.db.prepare(
+        \\SELECT user_id, faction, list_snapshot_json, vp, result FROM game_players
+        \\WHERE game_id = ?1 ORDER BY seat
+    );
+    defer statement.deinit();
+    try statement.bind(.{game_id});
+    var players: std.ArrayList(api.GameExportPlayer) = .empty;
+    while (try statement.step()) {
+        const result_text = try statement.columnOptionalText(arena, 4);
+        const result = if (result_text) |text|
+            std.meta.stringToEnum(api.GameResult, text)
+        else
+            null;
+        if (result_text != null and result == null) {
+            log.warn("game {d}: an unknown result is exported as none", .{game_id});
+        }
+        try players.append(arena, .{
+            .user_id = try statement.columnInt(api.UserId, 0),
+            .faction = try statement.columnText(arena, 1),
+            .list_json = try statement.columnText(arena, 2),
+            .vp = try statement.columnInt(u32, 3),
+            .result = result,
+        });
+    }
+    return players.items;
+}
+
+fn exportCommands(
+    store: *Store,
+    arena: Allocator,
+    game_id: api.GameId,
+) ![]const api.GameExportCommand {
+    const statement = try store.db.prepare(
+        \\SELECT seq, user_id, ts, command_json, events_json FROM game_commands
+        \\WHERE game_id = ?1 ORDER BY seq
+    );
+    defer statement.deinit();
+    try statement.bind(.{game_id});
+    var commands: std.ArrayList(api.GameExportCommand) = .empty;
+    while (try statement.step()) {
+        try commands.append(arena, .{
+            .seq = try statement.columnInt(u32, 0),
+            .user_id = try statement.columnOptionalInt(api.UserId, 1),
+            .ts_s = try statement.columnInt(u32, 2),
+            .command_json = try statement.columnText(arena, 3),
+            .events_json = try statement.columnText(arena, 4),
+        });
+    }
+    return commands.items;
 }
 
 fn insertPlayer(db: sqlite.Db, game_id: i64, seat: usize, player: FinishedPlayer) !void {
@@ -227,4 +335,57 @@ test "no game for a player whose account is gone" {
     defer statement.deinit();
     try std.testing.expect(try statement.step());
     try std.testing.expectEqual(@as(u32, 0), try statement.columnInt(u32, 0));
+}
+
+fn exportFixture(store: *Store, comptime status: []const u8) !void {
+    try store.db.exec(
+        \\INSERT INTO users (id, username, created_at) VALUES (1, 'Mira', 0), (2, 'Vex', 0),
+        \\  (3, 'Sam', 0)
+    );
+    try store.db.exec(
+        "INSERT INTO games (id, status, settings_json, seed, rules_version, ranked, created_at) " ++
+            "VALUES (7, '" ++ status ++ "', '{\"scale\":\"gone\"}', x'0102ff', 'r1', 1, 5)",
+    );
+    try store.db.exec(
+        \\INSERT INTO game_players (game_id, seat, user_id, faction, list_snapshot_json)
+        \\VALUES (7, 1, 2, 'zerg', '{"old":true}'), (7, 0, 1, 'terran', '{}')
+    );
+}
+
+test "an unfinished game exports to its players only, without the seed" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    var store = try Store.open(std.testing.io, ":memory:");
+    defer store.close();
+    try exportFixture(&store, "live");
+    try store.db.exec(
+        \\INSERT INTO game_commands VALUES (7, 2, NULL, 9, '{"b":1}', '[]'),
+        \\  (7, 1, 1, 8, '{"a":1}', '[1]')
+    );
+    try std.testing.expectEqual(null, try exportFor(&store, arena.allocator(), 7, null));
+    try std.testing.expectEqual(null, try exportFor(&store, arena.allocator(), 7, 3));
+    try std.testing.expectEqual(null, try exportFor(&store, arena.allocator(), 8, 1));
+    const found = (try exportFor(&store, arena.allocator(), 7, 2)).?;
+    try std.testing.expectEqual(api.GameStatus.live, found.status);
+    try std.testing.expectEqual(null, found.seed_hex);
+    try std.testing.expectEqualStrings("r1", found.rules_version);
+    try std.testing.expectEqualStrings("{\"scale\":\"gone\"}", found.settings_json);
+    try std.testing.expectEqual(@as(usize, 2), found.players.len);
+    try std.testing.expectEqualStrings("terran", found.players[0].faction);
+    try std.testing.expectEqualStrings("{\"old\":true}", found.players[1].list_json);
+    try std.testing.expectEqual(@as(usize, 2), found.commands.len);
+    try std.testing.expectEqual(@as(u32, 1), found.commands[0].seq);
+    try std.testing.expectEqual(@as(?api.UserId, null), found.commands[1].user_id);
+}
+
+test "a finished game exports to anyone with its seed, and may have no commands" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    var store = try Store.open(std.testing.io, ":memory:");
+    defer store.close();
+    try exportFixture(&store, "finished");
+    const found = (try exportFor(&store, arena.allocator(), 7, null)).?;
+    try std.testing.expectEqualStrings("0102ff", found.seed_hex.?);
+    try std.testing.expectEqual(@as(usize, 0), found.commands.len);
+    try std.testing.expect(try exportFor(&store, arena.allocator(), 7, 3) != null);
 }

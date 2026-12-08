@@ -11,6 +11,7 @@ const discord = @import("auth/discord_handlers.zig");
 const lists = @import("lists/handlers.zig");
 const profiles = @import("profiles/handlers.zig");
 const tables = @import("lobby/handlers.zig");
+const games = @import("games/handlers.zig");
 
 pub const all = [_]http.Route{
     get("/api/health", health),
@@ -43,6 +44,7 @@ pub const all = [_]http.Route{
     post("/api/tables/:id/leave", tables.leave),
     put("/api/tables/:id/seat", tables.seat),
     post("/api/tables/:id/start", tables.start),
+    get("/api/games/:id/export.json", games.exportJson),
     get("/ws", http.upgradeSocket),
 };
 
