@@ -191,12 +191,13 @@ pub const mission_cards = [_]MissionCard{
     @import("cards/mission/hold_position_skirmish.zon"),
 };
 
-/// Battlefield maps (`maps/*.zon`), indexed by `MapId`. A map saved by the map builder ships
-/// once it has a tag there and a line here.
-pub const maps = [_]Map{
-    @import("maps/hollowmere_divide.zon"),
-    @import("maps/seed.zon"),
-};
+/// Battlefield maps (`maps/*.zon`), indexed by `MapId`. Each file is named by its tag, so the
+/// order of neither list matters. A map saved by the map builder ships once it has a tag there and
+/// a line here.
+pub const maps = std.enums.directEnumArray(MapId, Map, 0, .{
+    .hollowmere_divide = @import("maps/hollowmere_divide.zon"),
+    .seed = @import("maps/seed.zon"),
+});
 
 pub const content_maps: [maps.len]ContentMap = blk: {
     var entries: [maps.len]ContentMap = undefined;
@@ -218,7 +219,6 @@ comptime {
     checkIndexed(CreepCardId, &creep_cards);
     checkIndexed(DeploymentCardId, &deployment_cards);
     checkIndexed(MissionCardId, &mission_cards);
-    std.debug.assert(maps.len == std.enums.values(MapId).len);
     for (deployment_cards) |card| checkDeployment(card);
     for (mission_cards) |card| checkMission(card);
     for (units) |profile| checkProfile(profile);
