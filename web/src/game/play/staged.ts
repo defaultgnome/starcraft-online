@@ -1,11 +1,15 @@
 // A Staged Action: what a player has picked but not Confirmed, and the Command it becomes.
 import type {
   AbilityId,
+  AbilityOwner,
   Command,
   CommandMissionActionKind,
   Decision,
+  Discount,
   EventModelRef,
+  LeaderPath,
   Point,
+  Target,
 } from "../../gen/engine";
 
 /** The Actions that send a Leading Model somewhere. */
@@ -22,6 +26,18 @@ interface StagedAttack {
   uses: AbilityId | null;
 }
 
+interface StagedUse {
+  kind: "use_ability";
+  unit: number;
+  owner: AbilityOwner;
+  ability: AbilityId;
+  targets: Target[];
+  payment: number[];
+  discounts: Discount[];
+  option: number;
+  path: LeaderPath | null;
+}
+
 export type Staged =
   // `pass`: pass, end the Activation, or decline a reaction or input, by the decision.
   | { kind: "pass" }
@@ -35,7 +51,17 @@ export type Staged =
   | { kind: "declare_charge"; unit: number; leader: number; targets: number[] }
   | { kind: "charge_move"; unit: number; leader: number; to: Point }
   | { kind: "mission_action"; unit: number; marker: number; action: CommandMissionActionKind }
-  | { kind: "remove_casualties"; models: number[] };
+  | { kind: "remove_casualties"; models: number[] }
+  | StagedUse
+  | {
+      kind: "react";
+      unit: number;
+      ability: AbilityId;
+      targets: Target[];
+      payment: number[];
+      discounts: Discount[];
+    }
+  | { kind: "ability_input"; targets: Target[]; path: LeaderPath | null };
 
 /** The Command for a Staged Action under the decision on top; null when it does not answer it. */
 export function commandOf(staged: Staged, decision: Decision): Command | null {
@@ -57,6 +83,15 @@ export function commandOf(staged: Staged, decision: Decision): Command | null {
       if (!("casualties" in decision)) return null;
       if (staged.models.length > decision.casualties.removable_max) return null;
       return { remove_casualties: { models: staged.models } };
+    case "use_ability":
+      return useOf(staged, decision);
+    case "react": {
+      if (!("reaction_window" in decision)) return null;
+      const { kind: _, ...body } = staged;
+      return { react: body };
+    }
+    case "ability_input":
+      return inputOf(staged, decision);
     default:
       return actionOf(staged, decision);
   }
@@ -102,6 +137,31 @@ function actionOf(staged: UnitAction, decision: Decision): Command | null {
       return { mission_action: { unit, marker, kind: action } };
     }
   }
+}
+
+/** Rules 10.2: an Active Ability is used as a Unit activates, or before or after its Action. */
+export function mayUse(decision: Decision, unit: number): boolean {
+  if ("activation" in decision) return true;
+  if (!("unit_turn" in decision) || decision.unit_turn.unit !== unit) return false;
+  return decision.unit_turn.stage !== "in_action";
+}
+
+function useOf(staged: StagedUse, decision: Decision): Command | null {
+  if (!mayUse(decision, staged.unit)) return null;
+  const { kind: _, ...body } = staged;
+  return { use_ability: body };
+}
+
+// The engine refuses an answer without what the Decision asks for, unless it declines.
+function inputOf(
+  { targets, path }: Extract<Staged, { kind: "ability_input" }>,
+  decision: Decision,
+): Command | null {
+  if (!("ability_input" in decision)) return null;
+  const { kind } = decision.ability_input;
+  if (kind === "targets" && targets.length === 0) return null;
+  if (kind === "path" && path === null) return null;
+  return { ability_input: { targets, path, decline: false } };
 }
 
 function mayAct(decision: Decision, unit: number, batches: boolean): boolean {

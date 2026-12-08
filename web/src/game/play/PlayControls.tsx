@@ -3,6 +3,7 @@ import { For, Show } from "solid-js";
 import type { ContentData } from "../../gen/data";
 import type { Decision, GameView } from "../../gen/engine";
 import { Button } from "../../ui/Button";
+import { AbilityPicker } from "./AbilityPicker";
 import { ActionBar } from "./ActionBar";
 import { CoherencyWarning } from "./CoherencyWarning";
 import { asksAction, decisionLine, passLabel } from "./decision";
@@ -41,6 +42,7 @@ export function PlayControls(props: Strip) {
               }
             >
               <Asked {...props} decision={decision()} />
+              <AbilityPicker ability={props.play.ability()} />
               <PickMenu menu={props.play.menu()} />
             </Show>
             <p role="status" class="td text-xs empty:hidden">
@@ -141,7 +143,7 @@ function asks(decision: Decision): boolean {
 function turnLine(decision: Decision): string {
   if ("activation" in decision) return "Your turn to activate. You can Pass.";
   if ("unit_turn" in decision) return "You can end the Activation.";
-  if ("ability_input" in decision) return "An ability asks for input. You can Decline.";
+  if ("ability_input" in decision) return "An ability asks for input. Confirm it, or Decline.";
   if ("charge_move" in decision) return "Drag your Leading Model, or tap where it goes.";
   return "Remove casualties.";
 }

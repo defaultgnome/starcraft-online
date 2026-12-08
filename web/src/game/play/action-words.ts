@@ -30,6 +30,6 @@ export function isPath(kind: ActionKind): kind is PathKind {
 }
 
 /** Whether the screen can play the Action yet. */
-export function isBuilt(kind: ActionKind): kind is Exclude<ActionKind, "ability" | "close_ranks"> {
-  return kind !== "ability" && kind !== "close_ranks";
+export function isBuilt(kind: ActionKind): kind is Exclude<ActionKind, "close_ranks"> {
+  return kind !== "close_ranks";
 }

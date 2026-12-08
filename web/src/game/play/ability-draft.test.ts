@@ -1,0 +1,101 @@
+import { describe, expect, it } from "vitest";
+import { type Draft, draftOf, edit, stagedOf, targets_max } from "./ability-draft";
+
+const use = draftOf({ mode: "use", unit: 1, owner: { unit: 1 }, ability: "orders" });
+
+const edited = (draft: Draft, ...edits: Parameters<typeof edit>[1][]) => edits.reduce(edit, draft);
+
+describe("ability draft", () => {
+  it("toggles targets, keeping the order they were named in", () => {
+    const named = edited(use, { target: { unit: 2 } }, { target: { marker: 0 } });
+    expect(named.targets).toEqual([{ unit: 2 }, { marker: 0 }]);
+    expect(edit(named, { target: { unit: 2 } }).targets).toEqual([{ marker: 0 }]);
+  });
+
+  it("holds no more targets than one command may name", () => {
+    let draft = use;
+    for (let unit = 0; unit <= targets_max; unit++) draft = edit(draft, { target: { unit } });
+    expect(draft.targets).toHaveLength(targets_max);
+  });
+
+  it("toggles the cards that pay", () => {
+    expect(edited(use, { pay: 1 }, { pay: 2 }, { pay: 1 }).payment).toEqual([2]);
+  });
+
+  it("stages a use with what was picked", () => {
+    const draft = edited(use, { target: { unit: 2 } }, { pay: 0 }, { option: 2 });
+    expect(stagedOf(draft)).toEqual({
+      kind: "use_ability",
+      unit: 1,
+      owner: { unit: 1 },
+      ability: "orders",
+      targets: [{ unit: 2 }],
+      payment: [0],
+      discounts: [],
+      option: 2,
+      path: null,
+    });
+  });
+
+  it("stages a path from where the Leading Model is sent", () => {
+    const to = { x: 5, y: 6 };
+    expect(stagedOf(edit(use, { path: { leader: 1, to } }))).toMatchObject({
+      path: { leader: 1, to, waypoints: [], followers: [] },
+    });
+  });
+
+  it("stages no Reaction until the Unit it is for is named", () => {
+    const react = draftOf({ mode: "react", unit: null, owner: { card: 0 }, ability: "daeuhl" });
+    expect(stagedOf(react)).toBeNull();
+    expect(stagedOf(edit(react, { unit: 3 }))).toEqual({
+      kind: "react",
+      unit: 3,
+      ability: "daeuhl",
+      targets: [],
+      payment: [],
+      discounts: [],
+    });
+  });
+
+  it("answers an ability input, aiming at a path where one is asked", () => {
+    const opening = { mode: "input", unit: 1, owner: { unit: 1 }, ability: "blink" } as const;
+    expect(draftOf(opening).aim).toBe("unit");
+    expect(stagedOf(draftOf(opening))).toEqual({
+      kind: "ability_input",
+      targets: [],
+      path: null,
+    });
+    expect(draftOf({ ...opening, wants: "path" }).aim).toBe("path");
+  });
+});
+
+describe("ability draft, edges and discounts", () => {
+  const left = { edge: { side: "left", from: 0, to: 3600 } } as const;
+  const top = { edge: { side: "top", from: 0, to: 4400 } } as const;
+
+  it("holds one table edge, the last picked", () => {
+    expect(edited(use, { target: left }, { target: top }).targets).toEqual([top]);
+    expect(edited(use, { target: left }, { target: left }).targets).toEqual([]);
+  });
+
+  it("names one card and one Model as discounts, and takes them back", () => {
+    const model = { consume: { unit: 3, model: 1 } };
+    const named = edited(use, { discount: { card: 1 } }, { discount: model });
+    expect(named.discounts).toEqual([{ card: 1 }, model]);
+    expect(edit(named, { discount: { card: 2 } }).discounts).toEqual([model, { card: 2 }]);
+    expect(edit(named, { discount: model }).discounts).toEqual([{ card: 1 }]);
+  });
+
+  it("never has one card both paying and discounting", () => {
+    const discounted = edited(use, { pay: 1 }, { discount: { card: 1 } });
+    expect(discounted.payment).toEqual([]);
+    expect(edit(discounted, { pay: 1 }).discounts).toEqual([]);
+  });
+
+  it("stages the discounts of a use and of a Reaction", () => {
+    const discounts = [{ card: 1 }];
+    expect(stagedOf(edit(use, { discount: { card: 1 } }))).toMatchObject({ discounts });
+    const react = draftOf({ mode: "react", unit: 1, owner: { card: 0 }, ability: "orders" });
+    expect(stagedOf(edit(react, { discount: { card: 1 } }))).toMatchObject({ discounts });
+  });
+});

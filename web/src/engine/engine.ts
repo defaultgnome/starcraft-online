@@ -1,5 +1,6 @@
 // The only file that touches wasm memory. Everything else gets plain values.
 import type {
+  AbilityOption,
   ActionKind,
   Battlefield,
   BattlefieldCheck,
@@ -22,6 +23,7 @@ import type {
   TableSettings,
   TargetOption,
   Totals,
+  Trigger,
   UnitWeapon,
   ValidateListInput,
   WasmResult,
@@ -51,6 +53,14 @@ export interface Engine {
   clearanceObstacles(map: Battlefield): EngineResult<ClearanceObstacles>;
   /** What the Unit may do under the decision on top. */
   legalActions(view: GameView, unit: number): EngineResult<ActionKind[]>;
+  /** The Active Abilities the Unit's player could use with it now. */
+  usableAbilities(view: GameView, unit: number): EngineResult<AbilityOption[]>;
+  /** The Reactions a player may answer a trigger with. */
+  eligibleReactions(
+    view: GameView,
+    player: number,
+    trigger: Trigger,
+  ): EngineResult<AbilityOption[]>;
   /** The Unit's weapons by slot index: what an attack's `weapon` names. */
   unitWeapons(view: GameView, unit: number): EngineResult<UnitWeapon[]>;
   /** What the Unit's ranged weapon may be aimed at, with the dice it would roll. */
@@ -96,6 +106,9 @@ export function engineFrom(exports: EngineExports): Engine {
     clearanceObstacles: (map) =>
       call(exports, exports.clearanceObstacles, { map: battlefieldOf(map) }),
     legalActions: (view, unit) => call(exports, exports.legalActions, { view, unit }),
+    usableAbilities: (view, unit) => call(exports, exports.usableAbilities, { view, unit }),
+    eligibleReactions: (view, player, trigger) =>
+      call(exports, exports.eligibleReactions, { view, player, trigger }),
     unitWeapons: (view, unit) => call(exports, exports.unitWeapons, { view, unit }),
     validTargets: (view, unit, weapon) =>
       call(exports, exports.validTargets, { view, unit, weapon }),

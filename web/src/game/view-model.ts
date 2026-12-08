@@ -10,7 +10,7 @@ import type {
 } from "../gen/data";
 import type { Engine } from "../engine/engine";
 import { engineVersionOf } from "../engine/rules-version";
-import type { GameView, Phase, SupplyReport, Trigger, Unit } from "../gen/engine";
+import type { GameView, Phase, SupplyReport, Trigger, Unit, CardState } from "../gen/engine";
 import { RESOURCE_NAMES } from "../ui/values";
 
 /** What the match bar knows about a player that the Game View does not carry. */
@@ -75,7 +75,7 @@ export function sidesOf(
 ): [SideModel, SideModel] {
   const side = (seat: 0 | 1) => ({
     ...sideOf(view, content, seat, supply),
-    cards: cardModels(content, cards[seat]),
+    cards: cardModels(content, cards[seat], view.players?.[seat]?.cards ?? []),
   });
   return [side(0), side(1)];
 }
@@ -184,17 +184,27 @@ function unitModel(
   };
 }
 
-// Every card reads "ready": the Game View does not expose which are Exhausted.
-function cardModels(content: ContentData, cards: SideCards): CardModel[] {
+function cardModels(content: ContentData, cards: SideCards, held: CardState[]): CardModel[] {
   const faction = content.faction_cards.filter((card) => card.id === cards.faction_card);
   const tactical = cards.tactical_cards.flatMap((id) =>
     content.tactical_cards.filter((card) => card.id === id),
   );
   const creep = content.creep_cards.filter((card) => card.id === cards.creep_card);
-  return [
+  const models = [
     ...[...faction, ...tactical].map(resourceCardModel),
     ...creep.map((card) => cardModel(card, null)),
   ];
+  return withStatus(models, held);
+}
+
+// A List may hold two of a Tactical Card, so each state answers for one of them.
+function withStatus(models: CardModel[], held: CardState[]): CardModel[] {
+  const left = [...held];
+  return models.map((model) => {
+    const at = left.findIndex(({ card }) => Object.values(card)[0] === model.id);
+    const [state] = at < 0 ? [] : left.splice(at, 1);
+    return state?.exhausted ? { ...model, status: "spent" } : model;
+  });
 }
 
 function cardModel(

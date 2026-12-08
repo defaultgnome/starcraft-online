@@ -2,7 +2,7 @@
 import type { Engine } from "../../engine/engine";
 import type { ContentData } from "../../gen/data";
 import type { GameView, Point } from "../../gen/engine";
-import { modelAt } from "../board/hit";
+import { modelAt, tap_slop_world } from "../board/hit";
 import { createHeld, type Menu } from "./menu";
 import { unitName } from "./prompt";
 import type { Staged } from "./staged";
@@ -21,9 +21,6 @@ interface Pick {
   leader: number;
   failure: string | null;
 }
-
-/** World units around a base that still count as tapping it. */
-const tap_slop_world = 40;
 
 export function createChargePick(options: ChargePickOptions) {
   const held = createHeld<Pick>();

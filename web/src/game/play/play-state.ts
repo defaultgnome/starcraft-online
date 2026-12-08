@@ -4,6 +4,7 @@ import type { Engine } from "../../engine/engine";
 import type { ContentData } from "../../gen/data";
 import type { Command, Decision, Event, GameView, Point } from "../../gen/engine";
 import { toast } from "../../ui/toast";
+import { inputOpening, reactionRow } from "./ability-pick";
 import type { BoardModel } from "../board/board-state";
 import { tools } from "../tools";
 import { createActivation } from "./activation";
@@ -49,7 +50,8 @@ export function createPlay(options: PlayOptions) {
     ...options,
     locked: () => {
       const top = topDecision(options.view());
-      return top !== null && "charge_move" in top && isYours(top, options.seat());
+      if (top === null || !isYours(top, options.seat())) return false;
+      return "charge_move" in top || "ability_input" in top;
     },
     asked: () => {
       const top = decision();
@@ -68,6 +70,8 @@ export function createPlay(options: PlayOptions) {
   const parts = { activation, sender, memory, setStaged, setWarning };
   const restage = createRestaging(options, parts);
   const confirmation = createConfirmation(options, { preview, confirmable, sender, setWarning });
+  const pass = createPass(decision, () => warning() === null, activation, stage);
+  const menu = () => menuOf(options, decision(), { activation, staged: staged(), stage, pass });
 
   return {
     decision,
@@ -83,8 +87,11 @@ export function createPlay(options: PlayOptions) {
     cycle: activation.cycle,
     /** A Unit picked off the board, as from a side panel. */
     select(unit: number) {
+      if (activation.targeted(unit)) return;
       if (unit !== options.board.selected()) activation.select(unit);
     },
+    /** The ability being aimed. */
+    ability: activation.aimed,
     draggable: activation.draggable,
     drag: activation.drag,
     warning,
@@ -92,14 +99,9 @@ export function createPlay(options: PlayOptions) {
     cancellable: () => staged() !== null || activation.action() !== null,
     ...confirmation,
     cancel: () => restage(decision()),
-    pass() {
-      const top = decision();
-      if (top === null || warning() !== null || passLabel(top) === null) return;
-      activation.drop();
-      stage({ kind: "pass" });
-    },
+    pass,
     /** What the pick or the casualty removal asks beside the board. */
-    menu: () => (yours() ? menuOf(options.view(), decision(), activation, staged(), stage) : null),
+    menu: () => (yours() ? menu() : null),
     tap: (unit: number | null, world: Point) => tapOn(options.board, activation, unit, world),
     received(events: Event[], ack: number | null) {
       // Before the new view lands, so the Charge move it asks for knows its targets.
@@ -110,16 +112,38 @@ export function createPlay(options: PlayOptions) {
   };
 }
 
-function menuOf(
-  view: GameView,
-  top: Decision | null,
+/** Stages declining what is asked, dropping whatever was being picked. */
+function createPass(
+  decision: () => Decision | null,
+  free: () => boolean,
   activation: Activation,
-  staged: Staged | null,
   stage: (staged: Staged | null) => void,
-): Menu | null {
+) {
+  return () => {
+    const top = decision();
+    if (top === null || !free() || passLabel(top) === null) return;
+    activation.drop();
+    stage({ kind: "pass" });
+  };
+}
+
+interface Asking {
+  activation: Activation;
+  staged: Staged | null;
+  stage: (staged: Staged | null) => void;
+  pass: () => void;
+}
+
+function menuOf(options: PlayOptions, top: Decision | null, asking: Asking): Menu | null {
+  const { activation, staged, stage, pass } = asking;
   if (top === null) return null;
-  if (!("casualties" in top)) return activation.menu();
-  return casualtyMenu(view, top.casualties, staged, stage);
+  if ("casualties" in top) return casualtyMenu(options.view(), top.casualties, staged, stage);
+  if (!("reaction_window" in top)) return activation.menu();
+  const window = top.reaction_window;
+  const offered = reactionRow(options, window, staged, activation.openAbility, pass);
+  const aimed = activation.menu();
+  if (aimed === null) return offered;
+  return { rows: [...offered.rows, ...aimed.rows], note: aimed.note };
 }
 
 /** What is staged, and the warning waiting on it. */
@@ -156,6 +180,9 @@ function createRestaging(options: PlayOptions, parts: Restaging) {
     activation.drop();
     const own = top !== null && isYours(top, options.seat());
     setStaged(own ? defaultStaged(top) : null);
+    if (own && "ability_input" in top) {
+      activation.openAbility(inputOpening(top.ability_input));
+    }
     if (own && "charge_move" in top) {
       const move = top.charge_move;
       activation.resumeCharge(move, memory.of(move.unit));
