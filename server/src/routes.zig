@@ -44,6 +44,8 @@ pub const all = [_]http.Route{
     post("/api/tables/:id/leave", tables.leave),
     put("/api/tables/:id/seat", tables.seat),
     post("/api/tables/:id/start", tables.start),
+    get("/api/me/game", games.active),
+    get("/api/games/:id", games.info),
     get("/api/games/:id/export.json", games.exportJson),
     get("/ws", http.upgradeSocket),
 };

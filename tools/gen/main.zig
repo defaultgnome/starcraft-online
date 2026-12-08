@@ -81,6 +81,8 @@ const api_typescript = header ++ trimBlankLine(typescript.generate(&.{
     .{ .name = "Profile", .type = api.Profile },
     .{ .name = "HistoryPage", .type = api.HistoryPage },
     .{ .name = "GameExport", .type = api.GameExport },
+    .{ .name = "GameInfo", .type = api.GameInfo },
+    .{ .name = "ActiveGame", .type = api.ActiveGame },
     .{ .name = "LeaderboardEntry", .type = api.LeaderboardEntry },
     .{ .name = "Table", .type = api.Table },
     .{ .name = "TableCreate", .type = api.TableCreate },

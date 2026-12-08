@@ -4,6 +4,7 @@ const std = @import("std");
 const api = @import("api");
 const data = @import("data");
 const engine = @import("engine");
+const game_setup = @import("../rooms/setup.zig");
 const Allocator = std.mem.Allocator;
 
 pub const name_bytes_max = api.list_name_bytes_max;
@@ -165,22 +166,11 @@ fn legalityUnder(
     list: api.ArmyList,
     limits: api.Limits,
 ) Allocator.Error!api.ListValidation {
-    const faction_card = list.faction_card orelse {
+    const army = try game_setup.engineList(arena, list) orelse {
         const problems = try arena.dupe([]const u8, &.{"Choose a Faction Card."});
         return .{ .legal = false, .problems = problems };
     };
-    const units = try arena.alloc(engine.lists.ListUnit, list.units.len);
-    for (units, list.units) |*unit, given| {
-        unit.* = .{ .profile = given.profile, .models = given.models, .upgrades = given.upgrades };
-    }
-    const report = try engine.lists.validate(arena, .{
-        .faction_card = faction_card,
-        .tactical_cards = list.tactical_cards,
-        .creep_card = list.creep_card,
-        .units = units,
-        .mission_cards = list.mission_cards,
-        .deployment_cards = list.deployment_cards,
-    }, .current, toEngine(limits));
+    const report = try engine.lists.validate(arena, army, .current, toEngine(limits));
     const problems = try arena.alloc([]const u8, report.violations.len);
     for (problems, report.violations) |*problem, violation| problem.* = violation.rule.message();
     return .{ .legal = problems.len == 0, .problems = problems };

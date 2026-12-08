@@ -70,4 +70,10 @@ test {
     _ = @import("store/lists.zig");
     _ = @import("store/history.zig");
     _ = @import("store/games.zig");
+    _ = @import("store/game_log.zig");
+    _ = @import("rooms/clock.zig");
+    _ = @import("rooms/entry.zig");
+    _ = @import("rooms/setup.zig");
+    _ = @import("rooms/room_test.zig");
+    _ = @import("rooms/channel_test.zig");
 }

@@ -1,4 +1,5 @@
-//! What the pending Decision resolves to when its clock runs out (ADR-0013).
+//! What the pending Decision resolves to by default (R-062, R-065): the `timeout` command. The
+//! room never sends it, since a clock that runs out is a loss (ADR-0013).
 
 const std = @import("std");
 const content = @import("../content.zig");
