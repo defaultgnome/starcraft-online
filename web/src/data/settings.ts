@@ -1,11 +1,13 @@
-import { useQueryClient } from "@tanstack/solid-query";
+import { type QueryClient, useQueryClient } from "@tanstack/solid-query";
 import { createEffect, createSignal, deep, onSettled } from "solid-js";
 import type { Me, MeUpdate, Settings } from "../gen/api";
 import { setFaction } from "../theme";
 import { keys } from "./keys";
 import { useUpdateMe } from "./mutations";
-import { mergeSettings, readSettings, type SettingsPatch } from "./settings-schema";
+import { createSerial } from "./serial";
 import { useSession } from "./session";
+import { mergeSettings, readSettings, type SettingsPatch } from "./settings-schema";
+import { adoptServerSettings } from "./settings-sync";
 
 const storage_key = "sc.settings";
 const push_delay_ms = 500;
@@ -14,8 +16,12 @@ const push_delay_ms = 500;
 let newest = readSettings(stored());
 const [current, setCurrent] = createSignal<Settings>(newest);
 paintMotion(newest);
-let push: ((settings: Settings) => void) | null = null;
+let schedule: (() => void) | null = null;
 let push_timer: ReturnType<typeof setTimeout> | undefined;
+// Writes of `Me` go one at a time, each built from the newest state when its turn comes: a slow
+// reply cannot revert a newer change, and two writers cannot send different snapshots.
+const writes = createSerial();
+let last_sent: Settings | null = null;
 
 export const settings = current;
 
@@ -26,8 +32,37 @@ export function updateSettings(patch: SettingsPatch): void {
   clearTimeout(push_timer);
   push_timer = setTimeout(() => {
     push_timer = undefined;
-    push?.(newest);
+    schedule?.();
   }, push_delay_ms);
+}
+
+/** Writes the signed-in user's `Me` with the newest settings; nothing when signed out. */
+function sendMe(
+  client: QueryClient,
+  update_me: ReturnType<typeof useUpdateMe>,
+  username?: string,
+): Promise<unknown> {
+  return writes.run(async () => {
+    const me = client.getQueryData<Me | null>(keys.me);
+    if (!me) return;
+    const body: MeUpdate = {
+      username: username ?? me.username,
+      icon_id: me.icon_id,
+      settings: newest,
+    };
+    last_sent = newest;
+    await update_me.mutate(body);
+  });
+}
+
+/** Renames the signed-in user, ordered with the settings writes. */
+export function useRename() {
+  const client = useQueryClient();
+  const update_me = useUpdateMe();
+  return {
+    save: (username: string) => sendMe(client, update_me, username),
+    pending: () => update_me.isPending,
+  };
 }
 
 /**
@@ -40,27 +75,28 @@ export function useSettingsSync(): void {
   const update_me = useUpdateMe();
 
   onSettled(() => {
-    push = (next) => {
-      const me = client.getQueryData<Me | null>(keys.me);
-      if (!me) return;
-      const body: MeUpdate = { username: me.username, icon_id: me.icon_id, settings: next };
-      update_me.mutate(body);
+    schedule = () => {
+      sendMe(client, update_me).catch(() => {
+        // The mutation cache shows the reason.
+      });
     };
     return () => {
-      push = null;
+      schedule = null;
     };
   });
   createEffect(
     () => {
-      const server = session.user()?.settings;
+      const user = session.user();
       // Query data is a store: take a plain copy to keep and to store.
-      return server && deep(server);
+      return user && { id: user.id, settings: deep(user.settings) };
     },
-    (server) => {
-      // An unsent local change is newer than what the server holds.
-      if (!server || push_timer !== undefined) return;
-      save(server);
-      setFaction(server.theme);
+    (server, before) => {
+      if (!server) return;
+      if (server.id !== before?.id) last_sent = null;
+      const unsent = push_timer !== undefined || writes.busy();
+      if (!adoptServerSettings({ server: server.settings, last_sent, unsent })) return;
+      save(server.settings);
+      setFaction(server.settings.theme);
     },
   );
 }

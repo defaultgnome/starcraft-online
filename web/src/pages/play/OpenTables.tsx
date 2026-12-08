@@ -73,7 +73,7 @@ function TableRows(props: { all: Table[]; shown: Table[] }) {
   const session = useSession();
   const join = useJoinTable();
   const navigate = useNavigate();
-  const mine = () => tableOf(props.all, session.user()?.id ?? 0);
+  const mine = () => tableOf(props.all, session.user()?.id ?? null);
   const enter = async (table: Table) => {
     if (mine()?.id !== table.id) {
       const joined = await join
