@@ -1,8 +1,11 @@
-import { createSignal, Show } from "solid-js";
+import { useNavigate } from "@solidjs/router";
+import { createEffect, createSignal, Show, untrack } from "solid-js";
 import { Async } from "../data/Async";
+import { started } from "../data/lobby-channel";
 import { useTables } from "../data/queries";
 import { useSession } from "../data/session";
 import type { Me, Table } from "../gen/api";
+import { paths } from "../router";
 import { useTitle } from "../shell/title";
 import { Panel } from "../ui/Panel";
 import { ListPicker } from "./play/ListPicker";
@@ -11,13 +14,17 @@ import { PlayTabs } from "./play/PlayTabs";
 import { StartSection } from "./play/StartSection";
 import { TableHeader } from "./play/TableHeader";
 import { TableSeats } from "./play/TableSeats";
-import { tableOf } from "./play/table-view";
+import { settingsLock, tableClosed, tableOf } from "./play/table-view";
 import { useOpenTable } from "./play/use-open-table";
 
 export default function OpenTable() {
   useTitle("Open table");
   const tables = useTables();
   const session = useSession();
+  useLeaveOnClose(() => {
+    const me = session.user();
+    return me && tables.data ? (tableOf(tables.data, me.id)?.id ?? null) : undefined;
+  });
   return (
     <main class="mx-auto w-full max-w-[1320px] flex-1 p-4 md:p-8">
       <Show when={session.user()}>
@@ -31,6 +38,14 @@ export default function OpenTable() {
   );
 }
 
+/** A table that closes (or that the player leaves) sends them to "Find a match". */
+function useLeaveOnClose(table_id: () => number | null | undefined): void {
+  const navigate = useNavigate();
+  createEffect(table_id, (now, before) => {
+    if (tableClosed(before, now, untrack(started)?.table_id ?? null)) navigate(paths.play());
+  });
+}
+
 /** The user's table, or, with `table` null, the draft of one. */
 function TablePanel(props: { me: Me; table: Table | null }) {
   const state = useOpenTable(
@@ -38,6 +53,7 @@ function TablePanel(props: { me: Me; table: Table | null }) {
     () => props.table,
   );
   const [picking, setPicking] = createSignal(false);
+  const lock = () => settingsLock(props.table, state.hosting());
   return (
     <Panel label="Open table" head={<PanelHead table={props.table} />}>
       <div class="flex flex-col lg:flex-row">
@@ -62,9 +78,16 @@ function TablePanel(props: { me: Me; table: Table | null }) {
             "max-lg:border-t lg:flex-[440_1_0] lg:border-l",
           ]}
         >
+          <Show when={lock().note}>
+            {(note) => (
+              <p role="status" class="t0 m-0 text-[13px] font-semibold">
+                {note()}
+              </p>
+            )}
+          </Show>
           <MatchSettings
             settings={state.options().settings}
-            locked={!state.hosting()}
+            locked={lock().locked}
             onChange={(settings) => state.change({ settings })}
           />
           <StartSection
@@ -79,6 +102,7 @@ function TablePanel(props: { me: Me; table: Table | null }) {
         open={picking()}
         onClose={() => setPicking(false)}
         picked={state.picked}
+        limits={state.options().settings.limits}
         onPick={(list_id) => state.takeList(list_id, false)}
       />
     </Panel>

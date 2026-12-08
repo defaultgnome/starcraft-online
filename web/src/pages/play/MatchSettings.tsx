@@ -19,14 +19,14 @@ import {
 
 interface Props {
   settings: TableSettings;
-  /** Only the host changes settings. */
+  /** Only the host changes settings, and nobody once a player is ready. */
   locked: boolean;
   onChange: (change: Partial<TableSettings>) => void;
 }
 
 export function MatchSettings(props: Props) {
   return (
-    <div class="flex flex-col gap-4">
+    <div class={["flex flex-col gap-4", { "opacity-50": props.locked }]}>
       <h2 class="h2 text-base">Match settings</h2>
       <TimerSetting {...props} />
       <OptionRow
@@ -102,7 +102,7 @@ function SizeSetting(props: Props) {
   return (
     <>
       <OptionRow
-        label="Resources"
+        label="Minerals"
         value={sizeChoice(props.settings.limits)}
         options={options<SizeChoice>(props.locked, [
           ["1k", "Skirmish 1k"],
