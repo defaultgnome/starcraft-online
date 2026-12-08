@@ -291,6 +291,18 @@ export function keyPolicy(press: {
   return action;
 }
 
+/**
+ * Whether Space belongs to the canvas (hold to pan) and must not scroll the page. A focused
+ * button or field keeps its Space.
+ */
+export function spaceStartsPan(press: {
+  canvas_focused: boolean;
+  canvas_hovered: boolean;
+  nothing_focused: boolean;
+}): boolean {
+  return press.canvas_focused || (press.canvas_hovered && press.nothing_focused);
+}
+
 // --- select -------------------------------------------------------------------------------
 
 function selectDown(ctx: Context, input: PointerInput): Step {

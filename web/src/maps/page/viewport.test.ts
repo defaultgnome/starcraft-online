@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fitViewport, pan, toScreen, toWorld, zoomAt } from "./viewport";
+import { fitViewport, pan, toScreen, toWorld, visibleGridStep, zoomAt } from "./viewport";
 
 describe("viewport", () => {
   it("fits the battlefield centred with the margin", () => {
@@ -35,5 +35,20 @@ describe("viewport", () => {
   it("pans in pixels", () => {
     const view = { scale: 0.1, offset_x: 5, offset_y: 6 };
     expect(pan(view, 10, -4)).toEqual({ scale: 0.1, offset_x: 15, offset_y: 2 });
+  });
+});
+
+describe("visible grid step", () => {
+  it("draws the chosen step while its lines are apart", () => {
+    expect(visibleGridStep(25, 0.16)).toBe(25);
+    expect(visibleGridStep(50, 0.16)).toBe(50);
+    expect(visibleGridStep(100, 0.16)).toBe(100);
+  });
+
+  it("doubles a crowded step and drops the grid past an inch", () => {
+    expect(visibleGridStep(25, 0.08)).toBe(50);
+    expect(visibleGridStep(25, 0.04)).toBe(100);
+    expect(visibleGridStep(25, 0.02)).toBeNull();
+    expect(visibleGridStep(100, 0.02)).toBeNull();
   });
 });

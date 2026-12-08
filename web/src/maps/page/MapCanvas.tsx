@@ -2,7 +2,7 @@
 import { createEffect, createMemo, onSettled } from "solid-js";
 import { faction } from "../../theme";
 import { type CanvasOverlay, drawMap, type Scene } from "./draw";
-import type { PointerInput } from "./interaction";
+import { type PointerInput, spaceStartsPan } from "./interaction";
 import type { PointerPhase } from "./page-state";
 import { readPalette } from "./palette";
 import { toWorld, type Viewport, zoomAt } from "./viewport";
@@ -77,7 +77,13 @@ export function MapCanvas(props: {
     };
     element.addEventListener("wheel", onWheel, { passive: false });
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.code === "Space" && document.activeElement === element) {
+      if (event.code !== "Space") return;
+      const takes = spaceStartsPan({
+        canvas_focused: document.activeElement === element,
+        canvas_hovered: element.matches(":hover"),
+        nothing_focused: document.activeElement === document.body,
+      });
+      if (takes) {
         space_held = true;
         event.preventDefault();
       }
@@ -146,6 +152,10 @@ export function MapCanvas(props: {
       onPointerUp={(event) => {
         props.onPointer("up", inputOf(event));
         event.currentTarget.releasePointerCapture(event.pointerId);
+      }}
+      // The middle button pans; unprevented it also starts the browser's page autoscroll.
+      onMouseDown={(event) => {
+        if (event.button === middle_button) event.preventDefault();
       }}
       onContextMenu={(event) => event.preventDefault()}
       onPointerCancel={() => props.onCancel()}

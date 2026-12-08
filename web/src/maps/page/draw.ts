@@ -10,7 +10,7 @@ import type { Point, Segment } from "../schema";
 import type { AccessRef, Gesture } from "./interaction";
 import type { Palette } from "./palette";
 import { edgeRuns } from "./shared-edges";
-import { toScreen, type Viewport } from "./viewport";
+import { toScreen, type Viewport, visibleGridStep } from "./viewport";
 
 /** T5 hook: a layer drawn above the pieces and below the selection. */
 export interface CanvasOverlay {
@@ -25,11 +25,12 @@ export interface Scene {
   access_selected: AccessRef | null;
   gesture: Gesture;
   problems: readonly Problem[];
+  /** World units between the snap lines the player chose. */
+  grid: number;
   /** The running drag would be refused: draw it in the problem colour. */
   refused: boolean;
 }
 
-const grid_gap_px_min = 6;
 const inch = 100;
 const dash_px = [5, 4];
 
@@ -45,7 +46,7 @@ export function drawMap(
   ctx.clearRect(0, 0, size.width, size.height);
   ctx.fillStyle = palette.background;
   ctx.fillRect(0, 0, size.width, size.height);
-  drawField(ctx, view, palette, scene.state);
+  drawField(ctx, view, palette, scene);
   const ordered = [...scene.state.pieces].sort(
     (p, q) => effectiveSize(scene.state, p.id) - effectiveSize(scene.state, q.id),
   );
@@ -64,29 +65,30 @@ function drawField(
   ctx: CanvasRenderingContext2D,
   view: Viewport,
   palette: Palette,
-  state: EditorState,
+  scene: Scene,
 ): void {
+  const state = scene.state;
   const origin = toScreen(view, { x: 0, y: 0 });
   const far = toScreen(view, { x: state.width, y: state.height });
   ctx.fillStyle = palette.field;
   ctx.fillRect(origin.x, origin.y, far.x - origin.x, far.y - origin.y);
-  drawGrid(ctx, view, palette, state);
+  drawGrid(ctx, view, palette, scene);
   ctx.strokeStyle = palette.field_edge;
   ctx.lineWidth = 2;
   ctx.setLineDash([]);
   ctx.strokeRect(origin.x, origin.y, far.x - origin.x, far.y - origin.y);
 }
 
-/** Lines every half inch, stronger each inch; thinned out when they would crowd. */
+/** Lines at the chosen step, stronger each inch; thinned out when they would crowd. */
 function drawGrid(
   ctx: CanvasRenderingContext2D,
   view: Viewport,
   palette: Palette,
-  state: EditorState,
+  scene: Scene,
 ): void {
-  const half = inch / 2;
-  if (inch * view.scale < grid_gap_px_min) return;
-  const step = half * view.scale >= grid_gap_px_min ? half : inch;
+  const state = scene.state;
+  const step = visibleGridStep(scene.grid, view.scale);
+  if (step === null) return;
   ctx.lineWidth = 1;
   ctx.setLineDash([]);
   for (let x = 0; x <= state.width; x += step) {

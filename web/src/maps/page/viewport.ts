@@ -11,6 +11,11 @@ export interface Viewport {
 export const scale_min = 0.005;
 export const scale_max = 2;
 
+/** Soft limit: grid lines closer than this are thinned out. */
+const grid_gap_px_min = 3;
+/** Soft limit: thinned lines never sit further apart than an inch, in world units. */
+const grid_step_max = 100;
+
 export function fitViewport(
   width: number,
   height: number,
@@ -45,6 +50,14 @@ export function zoomAt(v: Viewport, sx: number, sy: number, factor: number): Vie
 
 export function pan(v: Viewport, dx_px: number, dy_px: number): Viewport {
   return { ...v, offset_x: v.offset_x + dx_px, offset_y: v.offset_y + dy_px };
+}
+
+/** The spacing to draw a `chosen` grid at, in world units; null when it would only be noise. */
+export function visibleGridStep(chosen: number, scale: number): number | null {
+  for (let step = chosen; step <= grid_step_max; step *= 2) {
+    if (step * scale >= grid_gap_px_min) return step;
+  }
+  return null;
 }
 
 function clampScale(scale: number): number {
