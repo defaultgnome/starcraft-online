@@ -44,6 +44,7 @@ export const ICONS = {
   check: '<path d="M5 12l5 5 9-10"/>',
   lock: '<rect x="5" y="11" width="14" height="10"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   eye,
+  fit: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',
   "eye-off": `${eye}<path d="M4 4l16 16"/>`,
   discord:
     '<path d="M5 6c4-2 10-2 14 0l2 11c-2 2-4 2-5 2l-1-2c-2 .6-4 .6-6 0l-1 2c-1 0-3 0-5-2z"/>' +

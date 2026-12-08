@@ -14,7 +14,7 @@ const open_ground: engine.Battlefield = .{ .width = 4400, .height = 3000, .terra
 /// A Base radius, in 1/100 inch.
 fn radius(profile: data.UnitProfileId) i32 {
     const card = &data.units[@backingInt(profile)];
-    return engine.geometry.baseRadiusFromMillimetres(card.base_diameter_mm);
+    return engine.base_size.radiusOf(card);
 }
 
 /// Player 0's turn to activate, holding the Zerg Swarm (index 0) and two Tactical Cards.

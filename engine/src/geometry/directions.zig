@@ -34,7 +34,7 @@ pub fn direction(index: u32) Point {
     };
 }
 
-/// Points 0.01 inch inside the base's edge, under 0.26 inch apart (R-021).
+/// Points 0.01 inch inside the base's edge, about 0.3 inch apart or closer (R-021).
 pub fn circleSamples(c: Circle, out: *[limits.sample_count_max]Point) []const Point {
     assert(c.radius >= 1);
     assert(c.radius <= limits.base_radius_max);
@@ -86,7 +86,7 @@ test "direction follows the circle in the positive winding" {
     }
 }
 
-test "circleSamples sit just inside the edge, about a quarter inch apart" {
+test "circleSamples sit just inside the edge, at most about 0.3 inch apart" {
     var out: [64]Point = undefined;
     const centre: Point = .{ .x = 1000, .y = 1000 };
     for ([_]struct { radius: i32, count: u32 }{
@@ -95,14 +95,14 @@ test "circleSamples sit just inside the edge, about a quarter inch apart" {
         .{ .radius = 126, .count = 32 },
         .{ .radius = 127, .count = 32 },
         .{ .radius = 128, .count = 64 },
-        .{ .radius = 250, .count = 64 },
+        .{ .radius = 300, .count = 64 },
     }) |case| {
         const samples = circleSamples(.{ .centre = centre, .radius = case.radius }, &out);
         try std.testing.expectEqual(case.count, samples.len);
         try std.testing.expectEqual(1000 + case.radius - 1, samples[0].x);
         for (samples, 0..) |sample, index| {
             const next = samples[(index + 1) % samples.len];
-            try std.testing.expect(int_math.distanceSquared(sample, next) < 26 * 26);
+            try std.testing.expect(int_math.distanceSquared(sample, next) < 31 * 31);
             const squared = int_math.distanceSquared(centre, sample);
             try std.testing.expect(squared < @as(i64, case.radius) * case.radius);
         }

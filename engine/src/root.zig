@@ -9,6 +9,7 @@ pub const geometry = @import("geometry.zig");
 pub const lists = @import("lists.zig");
 pub const wasm_abi = @import("wasm_abi.zig");
 pub const abilities = @import("abilities.zig");
+pub const base_size = @import("base_size.zig");
 pub const rules = @import("rules.zig");
 pub const map_preview = @import("map_preview.zig");
 pub const setup_build = @import("setup_build.zig");

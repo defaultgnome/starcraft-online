@@ -10,7 +10,7 @@
     .evade = 5,
     .hit_points = 4,
     .size = 2,
-    .base_diameter_mm = 32, // placeholder value, unverified
+    .base_diameter_mm = 50,
     .composition = .{
         .{ .models = 3, .cost_minerals = 170 },
     },

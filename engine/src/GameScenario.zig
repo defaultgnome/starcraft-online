@@ -5,6 +5,7 @@
 //! method has run: an Exec and the Boards cached point into it.
 
 const std = @import("std");
+const base_size = @import("base_size.zig");
 const data = @import("data");
 const abilities = @import("abilities.zig");
 const arrival = @import("abilities/arrival.zig");
@@ -86,8 +87,10 @@ pub fn at(x: i32, y: i32) Point {
     return .{ .x = x, .y = y };
 }
 
-/// Round 1, Movement Phase, no Units and no Decision pending.
+/// Round 1, Movement Phase, no Units and no Decision pending. Bases have their fixture sizes
+/// (`base_size.zig`) until `deinit`, unless `dataBaseSizes`.
 pub fn init(map: Battlefield) GameScenario {
+    base_size.test_fixture_sizes = true;
     return .{
         .arena = .init(std.testing.allocator),
         .state = .{
@@ -108,6 +111,7 @@ pub fn init(map: Battlefield) GameScenario {
 /// Also puts the token sizes and the written abilities (`sizeTokens`) back.
 pub fn deinit(s: *GameScenario) void {
     abilities.sizeTokensForTest(null);
+    base_size.test_fixture_sizes = false;
     s.step_scratch.deinit();
     s.arena.deinit();
 }
@@ -132,6 +136,12 @@ pub fn writtenAbilities(_: *GameScenario) void {
     abilities.writtenForTest(true);
 }
 
+/// Bases have the data's sizes instead of the fixtures. Call before adding any Unit.
+pub fn dataBaseSizes(s: *GameScenario) void {
+    std.debug.assert(s.state.public.units.len == 0);
+    base_size.test_fixture_sizes = false;
+}
+
 /// A Unit of `model_count` Models waiting in Reserves. Ids count up from 1.
 pub fn unit(
     s: *GameScenario,
@@ -144,7 +154,7 @@ pub fn unit(
     const held = s.state.public.units;
     const id: ids.UnitId = @intCast(held.len + 1);
     const card = &data.units[@backingInt(profile)];
-    const radius = geometry.baseRadiusFromMillimetres(card.base_diameter_mm);
+    const radius = base_size.radiusOf(card);
     const models = try arena.alloc(Model, model_count);
     @memset(models, .{
         .position = .{ .x = 0, .y = 0 },

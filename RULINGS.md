@@ -405,6 +405,12 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   It does nothing at all: whatever it changed is undone, with the dice it rolled, the Choices it
   asked and the HITS it queued. The action or attack that triggered it stands, and so do the
   other passives that listen. (since v2026_12)
+- R-172: Does a Unit's own passive that changes its Coherency (Squadron) apply while it is set on
+  the battlefield from Reserves? Rules 2.7.2 and 10.3 make passives inactive there. →
+  Provisional, awaiting maintainer confirmation: yes, for its Coherency only, on a Deploy and
+  on a PLACE from Reserves; its Speed is not changed. Read strictly, two 80 mm Bases cannot be
+  within 3" Coherency without overlapping, so such a Unit could never enter play.
+  (since v2026_12)
 
 ## Numbers not in use
 

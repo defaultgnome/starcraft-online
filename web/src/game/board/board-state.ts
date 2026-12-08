@@ -1,0 +1,250 @@
+// The board's model: what is picked, what the engine says about it, and the camera.
+import { createEffect, createMemo, createSignal } from "solid-js";
+import type { Answer } from "../../engine/answer";
+import type { Engine } from "../../engine/engine";
+import type { GameView, Measure, Move, Point, Reach, Shading, Unit } from "../../gen/engine";
+import { fitViewport, pan, toWorld, type Viewport, zoomAt } from "../../maps/page/viewport";
+import { tools } from "../tools";
+import { deployedUnits } from "./battlefield";
+import {
+  type MovePreview,
+  measureOf,
+  previewOf,
+  shadingOf,
+  type Sight,
+  sightOf,
+} from "./board-queries";
+import {
+  type Effect,
+  type GestureContext,
+  type GestureEvent,
+  gestureStep,
+  idle,
+  type LeadingModelDrag,
+  type RulerEnds,
+} from "./gestures";
+import { modelAt } from "./hit";
+import { rulerLength } from "./ruler";
+
+export type { MovePreview, Sight } from "./board-queries";
+export type { LeadingModelDrag } from "./gestures";
+
+export interface BoardOptions {
+  /** Read reactively. */
+  view: () => GameView;
+  engine: () => Engine | null;
+  /** Why the engine did not load. */
+  engine_error?: () => string | null;
+  /** The label drawn by a Unit: its profile name from Content Data. */
+  name: (unit: Unit) => string;
+  /** A tap on the board: the Unit under it, or null for empty board. Default: select it. */
+  onTap?: (unit: number | null, world: Point) => void;
+  /** A drag that started on a Model of a Unit `draggable` allows. `to` is integer, clamped. */
+  onLeadingModelDrag?: (drag: LeadingModelDrag) => void;
+  /** Which Units a drag may move; others are panned over. Default: none. */
+  draggable?: (unit: Unit) => boolean;
+}
+
+export interface RulerReading {
+  a: Point;
+  b: Point;
+  /** 1/100 inch, rounded down. */
+  length: number;
+  /** Set when both ends were on Units: the engine's edge-to-edge reading. */
+  measure: Measure | null;
+}
+
+export type BoardModel = ReturnType<typeof createBoard>;
+export type BoardScene = ReturnType<BoardModel["scene"]>;
+
+/** CSS px left around the battlefield by a fit; clears the slot's corner brackets. */
+const fit_margin_px = 24;
+
+export function createBoard(options: BoardOptions) {
+  const picks = createPicks(options);
+  const queries = createQueries(options, picks);
+  const camera = createCamera(options);
+  const onTap = options.onTap ?? ((unit: number | null) => picks.select(unit));
+  const input = createInput({ ...options, onTap }, camera);
+  const ruler = createRuler(options, input.ruler_ends);
+  const failure = () => {
+    const answers = [queries.shading(), queries.preview(), queries.sight(), ruler.measured()];
+    const failed = answers.find((answer) => answer.kind === "failed");
+    return options.engine_error?.() ?? (failed?.kind === "failed" ? failed.message : null);
+  };
+  const scene = createMemo(() => ({
+    view: options.view(),
+    name: options.name,
+    tools: tools(),
+    selected: picks.selected(),
+    sight_target: picks.sightTarget(),
+    shading: queries.shading(),
+    preview: queries.preview(),
+    sight: queries.sight(),
+    ruler: ruler.reading(),
+    dragging: input.dragging(),
+  }));
+  return {
+    ...picks,
+    ...queries,
+    ...camera,
+    ruler: ruler.reading,
+    gesture: input.gesture,
+    failure,
+    scene,
+  };
+}
+
+/** What is picked. A pick naming a Unit that has left the board reads as none. */
+function createPicks(options: BoardOptions) {
+  const [selected_raw, select] = createSignal<number | null>(null);
+  const [reach_raw, setReach] = createSignal<Reach | null>(null);
+  const [draft_raw, setDraft] = createSignal<Move | null>(null);
+  const [target_raw, setSightTarget] = createSignal<number | null>(null);
+  createEffect(
+    () => tools().line_of_sight,
+    () => void setSightTarget(null),
+    { defer: true },
+  );
+  const on_board = createMemo(
+    () => new Set(deployedUnits(options.view().units).map((unit) => unit.id)),
+  );
+  const unitId = (id: number | null) => (id !== null && on_board().has(id) ? id : null);
+  const ofUnit = <T extends { unit: number }>(pick: T | null) =>
+    pick !== null && on_board().has(pick.unit) ? pick : null;
+  return {
+    selected: createMemo(() => unitId(selected_raw())),
+    select: (id: number | null) => {
+      select(id);
+      setSightTarget(null);
+    },
+    reach: createMemo(() => ofUnit(reach_raw())),
+    setReach: (reach: Reach | null) => void setReach(reach),
+    draft: createMemo(() => ofUnit(draft_raw())),
+    setDraft: (draft: Move | null) => void setDraft(draft),
+    sightTarget: createMemo(() => unitId(target_raw())),
+    setSightTarget: (id: number | null) => void setSightTarget(id),
+  };
+}
+
+// The engine runs synchronously in these memos; the component limits drags to one per frame.
+function createQueries(options: BoardOptions, picks: ReturnType<typeof createPicks>) {
+  const shading = createMemo(
+    (): Answer<Shading> => shadingOf(options.engine(), options.view(), picks.reach()),
+  );
+  const preview = createMemo(
+    (): Answer<MovePreview> => previewOf(options.engine(), options.view(), picks.draft()),
+  );
+  const sight = createMemo((): Answer<Sight> => {
+    const observer = tools().line_of_sight ? picks.selected() : null;
+    return sightOf(options.engine(), options.view(), observer);
+  });
+  return { shading, preview, sight };
+}
+
+function createCamera(options: BoardOptions) {
+  const [camera, setCamera] = createSignal<Viewport>({ scale: 0.1, offset_x: 0, offset_y: 0 });
+  // A plain value: a fit runs in the same tick as the resize that changes it.
+  let size = { width: 0, height: 0 };
+  const fitCamera = () => {
+    if (size.width === 0 || size.height === 0) return;
+    const { width, height } = options.view().map;
+    setCamera(fitViewport(width, height, size.width, size.height, fit_margin_px));
+  };
+  const resize = (width: number, height: number) => {
+    const first = size.width === 0 || size.height === 0;
+    size = { width, height };
+    if (first) fitCamera();
+  };
+  createEffect(
+    () => `${options.view().map.width}x${options.view().map.height}`,
+    () => fitCamera(),
+    { defer: true },
+  );
+  return { camera, setCamera, fit: fitCamera, resize };
+}
+
+function createInput(options: BoardOptions, camera: ReturnType<typeof createCamera>) {
+  // Plain state: events of one tick must see each other's result.
+  let state = idle;
+  const [ruler_ends, setRulerEnds] = createSignal<RulerEnds | null>(null);
+  const [dragging, setDragging] = createSignal<number | null>(null);
+  const context: GestureContext = {
+    get ruler_on() {
+      return tools().ruler;
+    },
+    hit: (world, slop_px) => modelAt(options.view().units, world, slop_px / camera.camera().scale),
+    draggable: (id) => {
+      const unit = options.view().units.find((other) => other.id === id);
+      return unit !== undefined && (options.draggable?.(unit) ?? false);
+    },
+    world: (screen) => toWorld(camera.camera(), screen.x, screen.y),
+    clamp: (world) => {
+      const { width, height } = options.view().map;
+      return { x: clampTo(world.x, width), y: clampTo(world.y, height) };
+    },
+  };
+  const act = (effect: Effect) => {
+    switch (effect.kind) {
+      case "tap":
+        options.onTap?.(effect.unit, effect.world);
+        return;
+      case "pan":
+        camera.setCamera((view) => pan(view, effect.dx, effect.dy));
+        return;
+      case "pinch":
+        camera.setCamera((view) => {
+          const moved = pan(view, effect.dx, effect.dy);
+          return zoomAt(moved, effect.at.x, effect.at.y, effect.factor);
+        });
+        return;
+      case "drag":
+        setDragging(effect.drag.phase === "move" ? effect.drag.unit : null);
+        options.onLeadingModelDrag?.(effect.drag);
+        return;
+    }
+  };
+  const gesture = (event: GestureEvent) => {
+    const step = gestureStep(state, event, context);
+    state = step.state;
+    setRulerEnds(state.ruler);
+    if (step.effect !== null) act(step.effect);
+  };
+  // The ruler stays until the next press or until the tool goes off.
+  createEffect(
+    () => tools().ruler,
+    (on) => {
+      if (!on) gesture({ kind: "clear_ruler" });
+    },
+  );
+  return { gesture, ruler_ends, dragging };
+}
+
+/** Between two Units the line joins the engine's closest Models and reads its distance. */
+function createRuler(options: BoardOptions, ends: () => RulerEnds | null) {
+  const measured = createMemo((): Answer<Measure> => {
+    const ruler = ends();
+    const on_board = deployedUnits(options.view().units).map((unit) => unit.id);
+    const a = ruler?.a_unit ?? null;
+    const b = ruler?.b_unit ?? null;
+    if (a === null || b === null || a === b) return { kind: "waiting" };
+    if (!on_board.includes(a) || !on_board.includes(b)) return { kind: "waiting" };
+    return measureOf(options.engine(), options.view(), a, b);
+  });
+  const reading = createMemo((): RulerReading | null => {
+    const ruler = ends();
+    if (ruler === null || !tools().ruler) return null;
+    const answer = measured();
+    const measure = answer.kind === "ok" ? answer.value : null;
+    const centre = (id: number | null, model: number) =>
+      options.view().units.find((unit) => unit.id === id)?.models[model]?.position;
+    const a = (measure && centre(ruler.a_unit, measure.model_a)) ?? ruler.a;
+    const b = (measure && centre(ruler.b_unit, measure.model_b)) ?? ruler.b;
+    return { a, b, length: rulerLength(a, b), measure };
+  });
+  return { measured, reading };
+}
+
+function clampTo(value: number, max: number): number {
+  return Math.min(Math.max(Math.round(value), 0), max);
+}

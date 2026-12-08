@@ -4,6 +4,7 @@
 //! from the ability that set the indicator (`deployAtIndicator`).
 
 const std = @import("std");
+const base_size = @import("../base_size.zig");
 const assert = std.debug.assert;
 const data = @import("data");
 const abilities = @import("../abilities.zig");
@@ -550,7 +551,7 @@ fn stretchOf(view: *const GameView, edge: EdgeRef) geometry.Segment {
 
 fn radiusOf(view: *const GameView, unit: ids.UnitId) i32 {
     const profile = content.unitProfile(view.rules_version, view.findUnit(unit).?.profile);
-    return geometry.baseRadiusFromMillimetres(profile.base_diameter_mm);
+    return base_size.radiusOf(profile);
 }
 
 /// Whether a Model of the Unit is within `distance` of an Enemy Model.
