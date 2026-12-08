@@ -31,7 +31,14 @@ pub fn allOwned(
     defer statement.deinit();
     try statement.bind(.{ user_id, lists_per_user_max });
     var found: std.ArrayList(api.ArmyList) = .empty;
-    while (try statement.step()) try found.append(arena, try readRow(statement, arena, minerals));
+    while (try statement.step()) {
+        const list = readRow(statement, arena, minerals) catch |err| {
+            if (err != error.Corrupt) return err;
+            log.warn("a stored list is unreadable and left out", .{});
+            continue;
+        };
+        try found.append(arena, list);
+    }
     return found.items;
 }
 
@@ -49,7 +56,10 @@ pub fn findOwned(
     defer statement.deinit();
     try statement.bind(.{ user_id, list_id });
     if (!try statement.step()) return null;
-    return try readRow(statement, arena, minerals);
+    return readRow(statement, arena, minerals) catch |err| switch (err) {
+        error.Corrupt => null,
+        else => err,
+    };
 }
 
 pub fn summary(list: api.ArmyList) api.ListSummary {
@@ -239,6 +249,8 @@ test "a list is created, read, updated and deleted by its owner only" {
 }
 
 test "a stored list with an unknown tag is still listed, as not playable" {
+    std.testing.log_level = .err;
+    defer std.testing.log_level = .warn;
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
@@ -262,6 +274,43 @@ test "a stored list with an unknown tag is still listed, as not playable" {
     try std.testing.expect(all[1].playable);
     const found = (try findOwned(&store, arena, mira, all[0].id, flat)).?;
     try std.testing.expect(!found.playable);
+}
+
+test "a list with a removed faction does not fail the listing" {
+    std.testing.log_level = .err;
+    defer std.testing.log_level = .warn;
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var store = try Store.open(std.testing.io, ":memory:");
+    defer store.close();
+    const mira = try users.insert(&store, .{ .username = "Mira" }, 0);
+    const good = try insert(&store, arena, mira, sample, 1, flat);
+    try store.db.exec(
+        \\INSERT INTO lists (user_id, name, faction, scale, payload_json, created_at, updated_at)
+        \\VALUES (1, 'Gone', 'removed', 'skirmish', '{"faction":"removed"}', 0, 5)
+    );
+    const all = try allOwned(&store, arena, mira, flat);
+    try std.testing.expectEqual(@as(usize, 1), all.len);
+    try std.testing.expectEqual(good.id, all[0].id);
+    try std.testing.expectEqual(null, try findOwned(&store, arena, mira, good.id + 1, flat));
+}
+
+test "saving an unplayable list again makes it playable" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var store = try Store.open(std.testing.io, ":memory:");
+    defer store.close();
+    const mira = try users.insert(&store, .{ .username = "Mira" }, 0);
+    try store.db.exec(
+        \\INSERT INTO lists (user_id, name, faction, scale, payload_json, created_at, updated_at)
+        \\VALUES (1, 'Old', 'terran', 'skirmish', '{"units":[{"profile":"removed"}]}', 0, 5)
+    );
+    const fixed = (try update(&store, arena, mira, 1, sample, 6, flat)).?;
+    try std.testing.expect(fixed.playable);
+    const again = (try findOwned(&store, arena, mira, 1, flat)).?;
+    try std.testing.expect(again.playable);
 }
 
 test "the list after the last allowed one is refused" {

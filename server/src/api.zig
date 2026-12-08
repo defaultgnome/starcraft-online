@@ -174,6 +174,9 @@ pub const HistoryEntry = struct {
     game_id: GameId,
     status: GameStatus,
     ranked: bool,
+    /// False when the stored game no longer parses under the current content: `scale`, `me` and
+    /// `opponent` (but the opponent's user) are neutral placeholders.
+    readable: bool,
     scale: EngagementScale,
     created_at_s: u32,
     ended_at_s: ?u32,

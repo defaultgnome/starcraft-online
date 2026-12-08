@@ -42,8 +42,9 @@ export function ListPicker(props: {
                 <li>
                   <button
                     type="button"
+                    disabled={!list.playable}
                     class={[
-                      "fr row w-full cursor-pointer py-2 text-left",
+                      "fr row w-full cursor-pointer py-2 text-left disabled:cursor-not-allowed",
                       { "is-sel": props.picked.selected()?.id === list.id },
                     ]}
                     aria-pressed={props.picked.selected()?.id === list.id ? "true" : "false"}
@@ -51,7 +52,9 @@ export function ListPicker(props: {
                   >
                     <FactionMark faction={list.faction} size={28} />
                     <span class="rt flex-1">{list.name}</span>
-                    <span class="tl text-[13px]">{formatMinerals(list.minerals)}</span>
+                    <span class="tl text-[13px]">
+                      {list.playable ? formatMinerals(list.minerals) : "Unplayable"}
+                    </span>
                   </button>
                 </li>
               )}
