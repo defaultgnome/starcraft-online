@@ -12,7 +12,8 @@ const expiry = @import("../abilities/expiry.zig");
 const reactions = @import("../reactions.zig");
 const stack = @import("../decision_stack.zig");
 const statuses = @import("../statuses.zig");
-const activation = @import("activation.zig");
+const activation_order = @import("activation_order.zig");
+const eligibility = @import("../query/eligibility.zig");
 const scoring = @import("scoring.zig");
 const AbilityOwner = @import("../command.zig").AbilityOwner;
 const Ctx = @import("../abilities/ctx.zig").Ctx;
@@ -35,9 +36,9 @@ pub fn advance(exec: *Exec) Exec.Error!bool {
     if (top != .activation) return false;
     const player = top.player();
     if (!view.players[player].passed) {
-        if (activation.eligibleUnit(view, player) != null) return false;
+        if (eligibility.eligibleUnit(view, player) != null) return false;
         // 8.2.1: a player with no eligible Unit must Pass.
-        try activation.pass(exec, player);
+        try activation_order.pass(exec, player);
         return true;
     }
     // Once the phase_ending Triggers are answered, cleanup drops Effects without events, so the
@@ -52,7 +53,7 @@ pub fn advance(exec: *Exec) Exec.Error!bool {
         try stack.ask(exec, .{ .activation = .{ .player = 1 - player } }, .nothing);
         return true;
     }
-    try activation.clearOrder(exec);
+    try activation_order.clearOrder(exec);
     try exec.emit(.phase_cleaned_up);
     try startPhase(exec, switch (exec.view().phase) {
         .movement => .assault,
@@ -118,8 +119,8 @@ pub fn handleChoose(exec: *Exec, player: ids.PlayerId, option: u8) Exec.Error!?R
 fn askFirstActivation(exec: *Exec) Exec.Error!void {
     const view = exec.view();
     const holder = view.first_player;
-    const anyone = activation.eligibleUnit(view, 0) != null or
-        activation.eligibleUnit(view, 1) != null;
+    const anyone = eligibility.eligibleUnit(view, 0) != null or
+        eligibility.eligibleUnit(view, 1) != null;
     if (!anyone) return stack.ask(exec, .{ .activation = .{ .player = holder } }, .nothing);
     try stack.ask(exec, .{ .choice = .{
         .player = holder,

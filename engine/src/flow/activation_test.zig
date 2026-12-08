@@ -4,10 +4,13 @@ const std = @import("std");
 const data = @import("data");
 const abilities = @import("../abilities.zig");
 const activation = @import("activation.zig");
+const activation_order = @import("activation_order.zig");
+const eligibility = @import("../query/eligibility.zig");
 const stack = @import("../decision_stack.zig");
 const use = @import("../abilities/use.zig");
 const Ctx = @import("../abilities/ctx.zig").Ctx;
 const Command = @import("../command.zig").Command;
+const ActivationCommand = @import("activation_command.zig").ActivationCommand;
 const Decision = @import("../decision.zig").Decision;
 const Exec = @import("../exec.zig").Exec;
 const Rejection = @import("../rejection.zig").Rejection;
@@ -120,7 +123,7 @@ const Fixture = struct {
     }
 };
 
-fn move(to_x: i32) Command {
+fn move(to_x: i32) ActivationCommand {
     return .{ .move = .{ .unit = 1, .to = .{ .x = to_x, .y = start.y } } };
 }
 
@@ -154,7 +157,11 @@ test "R-100 an Action starts once, not again for each Ranged Attack Batch" {
         defer fixture.arena.deinit();
         try fixture.turn(if (further) .in_action else .before_action);
         // The Roach's own Unit is no target: refused, after its Triggers.
-        const attack: Command = .{ .ranged_attack = .{ .unit = 1, .target = 1, .weapon = 0 } };
+        const attack: ActivationCommand = .{ .ranged_attack = .{
+            .unit = 1,
+            .target = 1,
+            .weapon = 0,
+        } };
         _ = try activation.commandWith(&listening, &fixture.exec, 0, attack);
         const expected: []const TriggerKind = if (further) &.{} else &.{.action_started};
         try expectEqualSlices(TriggerKind, expected, heard());
@@ -178,7 +185,10 @@ test "a failed Charge resolves its Action before the Activation ends" {
     defer fixture.arena.deinit();
     try fixture.turn(.before_action);
     // As the `declare_charge` command waits beneath the Charge.
-    try stack.wait(&fixture.exec, .{ .activation = .{ .unit = 1, .action = .charge } });
+    try stack.wait(&fixture.exec, .{ .activation = .{
+        .unit = 1,
+        .waiting = .{ .turn = .{ .action = .charge } },
+    } });
     try activation.endActivationWith(&listening, &fixture.exec, 1);
     try fixture.drain(&listening);
     const expected = [_]TriggerKind{ .action_resolved, .activation_ending };
@@ -193,8 +203,7 @@ test "a Ranged Attack its last Batch finishes resolves once" {
     // As a further Batch's command waits beneath it, and then finds nothing left to fire at.
     try stack.wait(&fixture.exec, .{ .activation = .{
         .unit = 1,
-        .stage = .in_action,
-        .action = .ranged_attack,
+        .waiting = .{ .turn = .{ .stage = .in_action, .action = .ranged_attack } },
     } });
     try activation.finishAction(&fixture.exec);
     try fixture.drain(&listening);
@@ -248,7 +257,10 @@ test "an action_resolved listener may ask as a failed Charge ends the Activation
     try fixture.init(.assault);
     defer fixture.arena.deinit();
     try fixture.turn(.before_action);
-    try stack.wait(&fixture.exec, .{ .activation = .{ .unit = 1, .action = .charge } });
+    try stack.wait(&fixture.exec, .{ .activation = .{
+        .unit = 1,
+        .waiting = .{ .turn = .{ .action = .charge } },
+    } });
     try activation.endActivationWith(&askingResolved, &fixture.exec, 1);
     try expectEndsAfterAnswer(&fixture);
 }
@@ -288,7 +300,7 @@ test "a waiting use_ability refused after paying is forfeited with nothing paid 
     activation.test_use = &useRefusingLate;
     defer activation.test_use = null;
     refusing = false;
-    const burrow: Command = .{ .use_ability = .{
+    const burrow: ActivationCommand = .{ .use_ability = .{
         .unit = 1,
         .owner = .{ .unit = 1 },
         .ability = .burrow,
@@ -387,8 +399,8 @@ test "a Phase's Status grants end after its phase_ending Choices, and take their
     try exec.emit(.{ .status_changed = .{ .unit = 2, .status = .hidden, .on = true } });
     @import("../abilities/notify.zig").test_lookup = &askingAtPhaseEnd;
     defer @import("../abilities/notify.zig").test_lookup = null;
-    try activation.pass(exec, 0);
-    try activation.pass(exec, 1);
+    try activation_order.pass(exec, 0);
+    try activation_order.pass(exec, 1);
     // The Marine keeps HIDDEN while the Choice waits.
     try expectEqual(2, fixture.state.public.decisionTop().?.choice.option_count);
     try std.testing.expect(fixture.state.public.findUnit(2).?.statuses.hidden);
@@ -417,9 +429,12 @@ test "R-101 an ability used instead of an action starts and resolves the Action"
         .expires = .until_action,
     } } });
     try fixture.turn(.before_action);
-    try std.testing.expect(!activation.actionTaken(&fixture.state.public, 1));
+    try std.testing.expect(!eligibility.actionTaken(&fixture.state.public, 1));
     // As `handleActivationCommand` waits on a `use_ability` before the Action.
-    try stack.wait(&fixture.exec, .{ .activation = .{ .unit = 1, .stage = .before_action } });
+    try stack.wait(&fixture.exec, .{ .activation = .{
+        .unit = 1,
+        .waiting = .{ .turn = .{ .stage = .before_action } },
+    } });
     try activation.consumeAction(&listening, &fixture.exec, 1);
     try expectEqual(0, fixture.state.public.findUnit(1).?.effects.len);
     try fixture.drain(&listening);
@@ -462,6 +477,37 @@ test "R-100 the Move an ability gives is an Action besides the Unit's own" {
         try expectEqual(0, fixture.state.public.findUnit(1).?.effects.len);
         const expected = [_]TriggerKind{ .action_started, .action_resolved };
         try expectEqualSlices(TriggerKind, &expected, heard());
-        try std.testing.expect(!activation.actionTaken(&fixture.state.public, 1));
+        try std.testing.expect(!eligibility.actionTaken(&fixture.state.public, 1));
     }
+}
+
+test "a forfeited command no longer runs: its deferred state becomes a turn that ends" {
+    var fixture: Fixture = undefined;
+    try fixture.init(.assault);
+    defer fixture.arena.deinit();
+    try fixture.turn(.before_action);
+    try stack.wait(&fixture.exec, .{ .activation = .{ .unit = 1, .waiting = .{ .deferred = .{
+        .turn = .{ .stage = .in_action, .action = .charge },
+        .command = .{ .hold = .{ .unit = 1 } },
+    } } } });
+    try activation.forfeit(&fixture.exec, 1);
+    const forfeited = fixture.state.resolving[0].kind.activation.waiting.turn;
+    try expectEqual(null, forfeited.action);
+    try std.testing.expect(forfeited.ends);
+    try expectEqual(.in_action, forfeited.stage);
+}
+
+test "a forfeited hidden command stays revealing" {
+    var fixture: Fixture = undefined;
+    try fixture.init(.assault);
+    defer fixture.arena.deinit();
+    try fixture.turn(.before_action);
+    try stack.wait(&fixture.exec, .{ .activation = .{
+        .unit = 1,
+        .waiting = .{ .revealing = .{ .action = .charge } },
+    } });
+    try activation.forfeit(&fixture.exec, 1);
+    const hidden = fixture.state.resolving[0].kind.activation.waiting.revealing;
+    try expectEqual(null, hidden.action);
+    try std.testing.expect(hidden.ends);
 }

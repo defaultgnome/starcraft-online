@@ -8,6 +8,8 @@ const Allocator = std.mem.Allocator;
 const ids = @import("ids.zig");
 const missions = @import("missions.zig");
 const activation = @import("flow/activation.zig");
+const activation_order = @import("flow/activation_order.zig");
+const ActivationCommand = @import("flow/activation_command.zig").ActivationCommand;
 const phases = @import("flow/phases.zig");
 const timeout = @import("flow/timeout.zig");
 const scoring = @import("flow/scoring.zig");
@@ -169,20 +171,12 @@ fn concede(exec: *Exec, player: ids.PlayerId) Exec.Error!?Rejection {
 /// Commands of a player's turn, before and during an Activation.
 fn onTurn(exec: *Exec, player: ids.PlayerId, command: Command) Exec.Error!?Rejection {
     return switch (command) {
-        .pass => activation.handlePass(exec, player),
+        .pass => activation_order.handlePass(exec, player),
         .end_activation => activation.handleEndActivation(exec, player),
-        .deploy,
-        .move,
-        .disengage,
-        .hold,
-        .run,
-        .ranged_attack,
-        .close_combat_attack,
-        .use_ability,
-        .declare_charge,
-        .mission_action,
-        => activation.handleActivationCommand(exec, player, command),
-        else => .wrong_decision,
+        else => if (ActivationCommand.from(command)) |named|
+            activation.handleActivationCommand(exec, player, named)
+        else
+            .wrong_decision,
     };
 }
 

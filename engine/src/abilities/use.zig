@@ -4,7 +4,7 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const data = @import("data");
 const abilities = @import("../abilities.zig");
-const activation = @import("../flow/activation.zig");
+const activation_resolution = @import("../flow/activation_resolution.zig");
 const arrival = @import("arrival.zig");
 const command = @import("../command.zig");
 const geometry = @import("../geometry.zig");
@@ -302,7 +302,7 @@ fn turnRefusal(state: *const State, unit: ids.UnitId) ?Rejection {
         .unit_turn => |turn| {
             if (turn.unit != unit or turn.stage == .in_action) return .not_eligible_now;
             // R-116 (FAQ): a Unit taking a Borrowed Action is not the activated Unit.
-            if (activation.borrowing(state) == unit) return .not_eligible_now;
+            if (activation_resolution.borrowing(state) == unit) return .not_eligible_now;
         },
         .activation => {
             if (view.findUnit(unit).?.activated_in == view.phase) return .already_activated;

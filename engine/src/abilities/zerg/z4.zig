@@ -12,7 +12,7 @@ const questions = @import("../../rules/question.zig");
 const command = @import("../../command.zig");
 const geometry = @import("../../geometry.zig");
 const ids = @import("../../ids.zig");
-const activation = @import("../../flow/activation.zig");
+const eligibility = @import("../../query/eligibility.zig");
 const reserves = @import("../reserves.zig");
 const targeting = @import("../../attack/targeting.zig");
 const tokens = @import("../tokens.zig");
@@ -484,7 +484,7 @@ fn tunnelNetworkCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     if (!reader.hasTag(unit, .ground)) return .target_illegal;
     // R-111
     if (reserves.isBiologicalStructure(reader, unit)) return .target_illegal;
-    if (activation.actionTaken(reader.view, unit)) return .not_eligible_now;
+    if (eligibility.actionTaken(reader.view, unit)) return .not_eligible_now;
     return if (reader.engaged(unit)) .unit_engaged else null;
 }
 

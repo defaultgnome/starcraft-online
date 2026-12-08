@@ -68,9 +68,9 @@ fn points(s: *GameScenario) [2]u16 {
     return .{ players[0].victory_points, players[1].victory_points };
 }
 
-fn control(s: *GameScenario) engine.scoring.Control {
+fn control(s: *GameScenario) engine.marker_control.Control {
     const reader = s.reader();
-    return engine.scoring.markerControl(&reader, 0);
+    return engine.marker_control.markerControl(&reader, 0);
 }
 
 test "p69 Supply outvotes numbers: Ravagers at Supply 1 beat Marines at Supply 0" {

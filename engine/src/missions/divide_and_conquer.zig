@@ -3,7 +3,7 @@
 
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
-const scoring = @import("../flow/scoring.zig");
+const marker_control = @import("../rules/marker_control.zig");
 const objectiveSupply = @import("../rules/supply.zig").objectiveSupply;
 const Mission = @import("../missions.zig").Mission;
 const Reader = @import("../abilities/reader.zig").Reader;
@@ -67,7 +67,7 @@ fn side(centre: i32, radius: i32, line: i32) ?usize {
 fn controlsMarker(reader: *const Reader, board: *const geometry.Board, unit: *const Unit) bool {
     for (reader.view.markers) |marker| {
         if (!marker.on_battlefield or marker.controller != unit.owner) continue;
-        if (scoring.contestsMarker(reader, board, unit, marker.position)) return true;
+        if (marker_control.contestsMarker(reader, board, unit, marker.position)) return true;
     }
     return false;
 }

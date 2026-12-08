@@ -4,16 +4,18 @@ const std = @import("std");
 const assert = std.debug.assert;
 const ids = @import("ids.zig");
 const action = @import("action.zig");
-const activating = @import("flow/activation.zig");
+const eligibility = @import("query/eligibility.zig");
 const mission_action = @import("actions/mission_action.zig");
 const Decision = @import("decision.zig").Decision;
 const GameView = @import("game_view.zig").GameView;
 const Phase = @import("phase.zig").Phase;
 const Unit = @import("unit.zig").Unit;
 const abilities = @import("query/abilities.zig");
+const hash = @import("query/hash.zig");
+const markers = @import("query/markers.zig");
 const moving = @import("query/movement.zig");
 const shading = @import("query/shading.zig");
-const tally = @import("query/tally.zig");
+const supply = @import("query/supply.zig");
 const targets = @import("query/targets.zig");
 const units = @import("query/units.zig");
 const Reader = @import("abilities/reader.zig").Reader;
@@ -38,12 +40,12 @@ pub const AbilityOption = abilities.AbilityOption;
 pub const usableAbilities = abilities.usableAbilities;
 pub const usableAbilitiesWith = abilities.usableAbilitiesWith;
 pub const eligibleReactions = abilities.eligibleReactions;
-pub const Control = tally.Control;
-pub const markerControl = tally.markerControl;
-pub const availableSupply = tally.availableSupply;
-pub const SupplyReport = tally.SupplyReport;
-pub const supplyReport = tally.supplyReport;
-pub const hashView = tally.hashView;
+pub const Control = markers.Control;
+pub const markerControl = markers.markerControl;
+pub const availableSupply = supply.availableSupply;
+pub const SupplyReport = supply.SupplyReport;
+pub const supplyReport = supply.supplyReport;
+pub const hashView = hash.hashView;
 
 /// Actions `unit_id` may take now: none unless its owner is the one activating it.
 pub fn legalActions(view: *const GameView, unit_id: ids.UnitId) []const action.ActionKind {
@@ -54,7 +56,7 @@ pub fn legalActions(view: *const GameView, unit_id: ids.UnitId) []const action.A
     const reader: Reader = .{ .view = view };
     const penalised = disengagePenalty(&reader, unit_id);
     switch (top) {
-        .activation => if (!activating.unitMayActivate(view, unit_id)) return &.{},
+        .activation => if (!eligibility.unitMayActivate(view, unit_id)) return &.{},
         .unit_turn => |turn| {
             if (turn.unit != unit_id) return &.{};
             switch (turn.stage) {

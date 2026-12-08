@@ -5,7 +5,7 @@
 //! forward for the hook.
 
 const abilities = @import("../../abilities.zig");
-const activation = @import("../../flow/activation.zig");
+const eligibility = @import("../../query/eligibility.zig");
 const activation_order = @import("../activation_order.zig");
 const geometry = @import("../../geometry.zig");
 const ids = @import("../../ids.zig");
@@ -60,7 +60,7 @@ fn boundCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     if (target == use.acting_unit.? or reader.owner(target) != use.player) {
         return .target_illegal;
     }
-    return if (activation.unitMayActivate(reader.view, target)) null else .target_illegal;
+    return if (eligibility.unitMayActivate(reader.view, target)) null else .target_illegal;
 }
 
 fn boundResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
@@ -180,7 +180,7 @@ fn markRemains(reader: *const Reader, player: ids.PlayerId, unit: ids.UnitId) bo
 
 /// "Instead of performing an action" (R-101): only while the Action is still to take.
 fn beforeActionGate(reader: *const Reader, use: abilities.Use) ?Rejection {
-    return if (activation.actionTaken(reader.view, use.acting_unit.?)) .not_eligible_now else null;
+    return if (eligibility.actionTaken(reader.view, use.acting_unit.?)) .not_eligible_now else null;
 }
 
 /// "One other Friendly Biological Unit that has already been Activated this Phase", which has
@@ -202,8 +202,8 @@ fn khassarCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
 /// borrows, so the listing judges it as open.
 fn mayBorrow(view: *const GameView, acting: ids.UnitId, target: ids.UnitId) bool {
     const top = view.decisionTop() orelse return false;
-    if (top == .activation) return activation.canBorrowFrom(view, acting, target);
-    return activation.canBorrow(view, target);
+    if (top == .activation) return eligibility.canBorrowFrom(view, acting, target);
+    return eligibility.canBorrow(view, target);
 }
 
 /// The Borrowed Action opens first, so that a window the active Unit's Action starting opens

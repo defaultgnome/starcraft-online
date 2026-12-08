@@ -58,7 +58,7 @@ test "Commander: Supply counts 1 higher for Mission Markers" {
         .value = .{ .on_battlefield = true, .position = at(2150, 1500) },
     } });
     const current = engine.supply.currentSupply(&s.reader(), raynor);
-    try expectEqual(current + 1, engine.scoring.markerControl(&s.reader(), 0).supply[0]);
+    try expectEqual(current + 1, engine.marker_control.markerControl(&s.reader(), 0).supply[0]);
 }
 
 test "Commander: Supply counts 1 higher for the Disengage check" {
