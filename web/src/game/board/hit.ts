@@ -2,6 +2,9 @@
 import type { Point, Unit } from "../../gen/engine";
 import { deployedUnits } from "./battlefield";
 
+/** World units around a base that still count as tapping it. */
+export const tap_slop_world = 40;
+
 export interface Hit {
   unit: number;
   model: number;

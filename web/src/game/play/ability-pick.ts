@@ -10,8 +10,8 @@ import type {
   Target,
   Unit,
 } from "../../gen/engine";
-import type { LeadingModelDrag } from "../board/board-state";
-import { modelAt } from "../board/hit";
+import type { BoardModel, LeadingModelDrag } from "../board/board-state";
+import { modelAt, tap_slop_world } from "../board/hit";
 import { type Draft, draftOf, type Edit, edit, type Opening, stagedOf } from "./ability-draft";
 import { namedBy, ownDeployed, ownerName, textOf } from "./ability-info";
 import { abilityMenu } from "./ability-menu";
@@ -25,6 +25,7 @@ export interface AbilityPickOptions {
   engine: () => Engine | null;
   content: () => ContentData;
   stage: (staged: Staged | null) => void;
+  board: BoardModel;
 }
 
 interface Listed {
@@ -34,8 +35,20 @@ interface Listed {
 
 type Held = { listed: Listed } | { draft: Draft };
 
-/** World units around a base that still count as tapping it. */
-const tap_slop_world = 40;
+/**
+ * The path as the board previews a move. The Unit that moves is a target in Reserves if one is
+ * named, else the one acting; the board draws nothing for a Unit that is not on it.
+ */
+function moveOf(view: GameView, { path, unit, targets }: Draft) {
+  const arriving = targets.flatMap((target) => {
+    if (!("unit" in target)) return [];
+    const named = view.units.find((other) => other.id === target.unit);
+    return named !== undefined && named.models.length === 0 ? [named.id] : [];
+  });
+  const mover = arriving[0] ?? unit;
+  if (path === null || mover === null) return null;
+  return { unit: mover, ...path, waypoints: null, distance: null, charge_targets: [] };
+}
 
 export function createAbilityPick(options: AbilityPickOptions) {
   const held = createHeld<Held>();
@@ -49,6 +62,7 @@ export function createAbilityPick(options: AbilityPickOptions) {
   };
   const put = (next: Draft) => {
     held.set({ draft: next });
+    options.board.setDraft(moveOf(options.view(), next));
     options.stage(stagedOf(next));
   };
   const change = (part: Edit) => {
@@ -62,7 +76,10 @@ export function createAbilityPick(options: AbilityPickOptions) {
     ...board,
     open,
     list: (unit: number, found: AbilityOption[]) => held.set({ listed: { unit, found } }),
-    drop: () => held.set(null),
+    drop() {
+      held.set(null);
+      options.board.setDraft(null);
+    },
     /** The name and words of the ability being aimed. */
     shown() {
       const now = shownDraft();
@@ -96,7 +113,8 @@ function boardPicks(
     tap(unit: number, world: Point): boolean {
       const now = draft();
       if (now === null) return false;
-      change(tapped(options.view(), now, unit, world));
+      const part = tapped(options.view(), now, unit, world);
+      if (part !== null) change(part);
       return true;
     },
     tapEnd(world: Point): boolean {
@@ -109,22 +127,26 @@ function boardPicks(
     },
     /** A Unit picked off a side panel, as a Unit in Reserves must be. */
     target(unit: number): boolean {
-      if (draft() === null) return false;
-      change({ target: { unit } });
+      const now = draft();
+      if (now === null) return false;
+      // While a move is aimed, a side panel still names the Unit in Reserves that arrives.
+      if (["unit", "model", "point", "path"].includes(now.aim)) change({ target: { unit } });
       return true;
     },
     draggable(unit: Unit): boolean {
       const now = draft();
-      return now !== null && now.mode !== "react" && now.unit === unit.id;
+      return now?.aim === "path" && now.unit === unit.id;
     },
     drag({ phase, unit, leading_model, to }: LeadingModelDrag) {
-      if (draft()?.unit !== unit || phase === "cancel") return;
+      const now = draft();
+      if (now?.aim !== "path" || now.unit !== unit || phase === "cancel") return;
       change({ path: { leader: leading_model, to } });
     },
   };
 }
 
-function tapped(view: GameView, draft: Draft, unit: number, world: Point): Edit {
+/** What a tap on a Unit names; null where the aim is not picked on the board. */
+function tapped(view: GameView, draft: Draft, unit: number, world: Point): Edit | null {
   const hit = modelAt(view.units, world, tap_slop_world);
   const model = hit !== null && hit.unit === unit ? hit.model : 0;
   const to = onMap(view, world);
@@ -133,6 +155,8 @@ function tapped(view: GameView, draft: Draft, unit: number, world: Point): Edit 
     if (unit !== draft.unit) return { path: { leader: draft.path?.leader ?? 0, to } };
     return { path: { leader: model, to: draft.path?.to ?? to } };
   }
+  if (draft.aim === "marker" || draft.aim === "card" || draft.aim === "edge") return null;
+  if (draft.aim === "consume") return { discount: { consume: { unit, model } } };
   if (draft.aim === "model") return { target: { model: { unit, model } } };
   const target: Target = draft.aim === "point" ? { point: to } : { unit };
   return { target };

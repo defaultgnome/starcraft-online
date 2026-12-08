@@ -9,6 +9,25 @@ import { profileName } from "../unit-name";
  */
 const option_counts: Partial<Record<AbilityId, number>> = { orders: 3, broodmother: 3 };
 
+/** The card abilities named with a use to lower its cost; no query says which these are. */
+const discounting: ReadonlySet<AbilityId> = new Set(["ancestral_wisdom", "advanced_training"]);
+
+/** The ready cards whose ability may be named to lower a cost; the engine judges which does. */
+export function discounters(
+  content: ContentData,
+  view: GameView,
+  seat: number,
+  owner: AbilityOwner,
+): { index: number; label: string }[] {
+  const used = "card" in owner ? owner.card : null;
+  return (view.players[seat]?.cards ?? []).flatMap((held, index) => {
+    const card = cardOf(content, held.card);
+    const text = card?.abilities.find((ability) => discounting.has(ability.id));
+    if (held.exhausted || index === used || !card || !text) return [];
+    return [{ index, label: `Discount: ${text.name} (${card.name})` }];
+  });
+}
+
 export function optionCount(ability: AbilityId): number {
   return option_counts[ability] ?? 0;
 }

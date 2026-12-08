@@ -146,6 +146,7 @@ describe("commandOf for abilities", () => {
     ability: "orders",
     targets: [{ unit: 2 }],
     payment: [0],
+    discounts: [],
     option: 1,
     path: null,
   };
@@ -160,7 +161,14 @@ describe("commandOf for abilities", () => {
   });
 
   it("reacts only in a Reaction Window", () => {
-    const react: Staged = { kind: "react", unit: 1, ability: "daeuhl", targets: [], payment: [2] };
+    const react: Staged = {
+      kind: "react",
+      unit: 1,
+      ability: "daeuhl",
+      targets: [],
+      payment: [2],
+      discounts: [],
+    };
     expect(commandOf(react, reactionWindow())).toEqual({
       react: { unit: 1, ability: "daeuhl", targets: [], payment: [2], discounts: [] },
     });

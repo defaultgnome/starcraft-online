@@ -271,3 +271,17 @@ describe("the preview catalogue", () => {
     expect(allUnitModels(content, null)[0]?.supply).toBeNull();
   });
 });
+
+describe("card status", () => {
+  it("reads Exhausted cards from the Game View", () => {
+    const held = (ref: object, exhausted: boolean) => ({ card: ref, exhausted, used_game: false });
+    const states = [
+      held({ faction: "raynors_raiders" }, false),
+      held({ tactical: "barracks" }, true),
+      held({ tactical: "barracks" }, false),
+    ];
+    const shown = { ...view([]), players: [{ cards: states }, { cards: [] }] };
+    const [own] = sides(shown as unknown as GameView, null);
+    expect(own.cards.map((card) => card.status)).toEqual(["ready", "spent", "ready", "ready"]);
+  });
+});

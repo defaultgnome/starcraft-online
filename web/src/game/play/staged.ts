@@ -5,6 +5,7 @@ import type {
   Command,
   CommandMissionActionKind,
   Decision,
+  Discount,
   EventModelRef,
   LeaderPath,
   Point,
@@ -32,6 +33,7 @@ interface StagedUse {
   ability: AbilityId;
   targets: Target[];
   payment: number[];
+  discounts: Discount[];
   option: number;
   path: LeaderPath | null;
 }
@@ -51,7 +53,14 @@ export type Staged =
   | { kind: "mission_action"; unit: number; marker: number; action: CommandMissionActionKind }
   | { kind: "remove_casualties"; models: number[] }
   | StagedUse
-  | { kind: "react"; unit: number; ability: AbilityId; targets: Target[]; payment: number[] }
+  | {
+      kind: "react";
+      unit: number;
+      ability: AbilityId;
+      targets: Target[];
+      payment: number[];
+      discounts: Discount[];
+    }
   | { kind: "ability_input"; targets: Target[]; path: LeaderPath | null };
 
 /** The Command for a Staged Action under the decision on top; null when it does not answer it. */
@@ -78,8 +87,8 @@ export function commandOf(staged: Staged, decision: Decision): Command | null {
       return useOf(staged, decision);
     case "react": {
       if (!("reaction_window" in decision)) return null;
-      const { unit, ability, targets, payment } = staged;
-      return { react: { unit, ability, targets, payment, discounts: [] } };
+      const { kind: _, ...body } = staged;
+      return { react: body };
     }
     case "ability_input":
       return inputOf(staged, decision);
@@ -140,7 +149,7 @@ export function mayUse(decision: Decision, unit: number): boolean {
 function useOf(staged: StagedUse, decision: Decision): Command | null {
   if (!mayUse(decision, staged.unit)) return null;
   const { kind: _, ...body } = staged;
-  return { use_ability: { ...body, discounts: [] } };
+  return { use_ability: body };
 }
 
 // The engine refuses an answer without what the Decision asks for, unless it declines.
