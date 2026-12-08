@@ -305,7 +305,7 @@ test "R-148 Living Glob of Tissue: only the card holder's Creep Tumors get it" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     s.state.public.players[0].cards = cards;
-    var exec: engine.Exec = .{ .arena = s.arena.allocator(), .state = &s.state };
+    var exec = engine.Exec.init(s.arena.allocator(), &s.state);
     var ctx: engine.Ctx = .{
         .exec = &exec,
         .reader = s.reader(),

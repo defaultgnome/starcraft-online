@@ -433,7 +433,7 @@ test "R-118 Ancillary Carapace: once per Activation, once per Phase outside one"
     const hydra = try put(&s, 0, .hydralisk, &.{.ancillary_carapace}, &.{at(1000, 1000)});
     const enemy = try put(&s, 1, .marine, &.{}, &.{at(1700, 1000)});
     try turn(&s, .assault, 1);
-    var exec: engine.Exec = .{ .arena = s.arena.allocator(), .state = &s.state };
+    var exec = engine.Exec.init(s.arena.allocator(), &s.state);
 
     try expectEqual(1, try armourRoll(&exec, hydra));
     try expectEqual(0, try armourRoll(&exec, hydra));

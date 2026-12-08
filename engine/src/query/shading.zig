@@ -6,6 +6,8 @@ const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const GameView = @import("../game_view.zig").GameView;
 const scene = @import("scene.zig");
+const Reader = @import("../abilities/reader.zig").Reader;
+const Scratch = @import("Scratch.zig");
 const movement = @import("movement.zig");
 const Point = geometry.Point;
 
@@ -37,9 +39,12 @@ pub const Shading = struct {
 
 /// For Move, Run and Disengage.
 pub fn moveReach(arena: Allocator, view: *const GameView, reach: Reach) movement.Error!Shading {
-    const board = try scene.load(arena, view);
-    const leader = try movement.leadingModel(arena, view, board, reach.unit, reach.leader);
-    const distance = try movement.distanceOf(arena, &leader, reach.distance);
+    var scratch: Scratch = .{ .arena = arena };
+    const board = try scratch.boardOf(view);
+    const reader: Reader = .{ .view = view, .arena = arena, .scratch = &scratch };
+    const leader = try movement.leadingModel(&reader, board, reach.unit, reach.leader);
+    const distance = try movement.distanceOf(&reader, &leader, reach.distance);
+    try scratch.check();
     if (distance > shading_distance_max) return error.DistanceTooLong;
     const found = try geometry.reach.reachFrom(arena, &leader.obstacles, leader.start, distance);
     const span: i32 = @intCast(distance);

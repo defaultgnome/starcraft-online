@@ -3,6 +3,8 @@
 const std = @import("std");
 const api = @import("api");
 const data = @import("data");
+const engine = @import("engine");
+const Allocator = std.mem.Allocator;
 
 /// Soft limit, bytes.
 pub const name_len_max = 40;
@@ -10,6 +12,24 @@ pub const name_len_max = 40;
 pub const units_max = 30;
 /// Soft limit.
 pub const tactical_cards_max = 20;
+/// Soft limit, Minerals of a Custom list or table. Engine `TableSettings.Custom` holds a `u16`.
+pub const minerals_limit_max = 50_000;
+/// Soft limit, Vespene Gas of a Custom list or table.
+pub const gas_limit_max = 10_000;
+
+comptime {
+    std.debug.assert(minerals_limit_max <= std.math.maxInt(u16));
+    std.debug.assert(gas_limit_max <= std.math.maxInt(u16));
+}
+
+const limits_message = std.fmt.comptimePrint(
+    "Set a Minerals limit from 1 to {d} and a Vespene Gas limit from 0 to {d}.",
+    .{ minerals_limit_max, gas_limit_max },
+);
+const cards_message = std.fmt.comptimePrint(
+    "A list holds at most {d} Mission Cards and {d} Deployment Cards.",
+    .{ engine.lists.draft_cards_per_kind, engine.lists.draft_cards_per_kind },
+);
 
 const name_message = std.fmt.comptimePrint(
     "Name the list with 1 to {d} characters.",
@@ -25,6 +45,9 @@ pub const Problem = struct { message: []const u8, field: []const u8 };
 pub fn check(input_list: api.ListInput) ?Problem {
     if (input_list.name.len == 0 or input_list.name.len > name_len_max) {
         return .{ .message = name_message, .field = "name" };
+    }
+    if (!limitsInRange(input_list.limits)) {
+        return .{ .message = limits_message, .field = "limits" };
     }
     if (input_list.units.len == 0 or input_list.units.len > units_max) {
         return .{ .message = units_message, .field = "units" };
@@ -67,7 +90,35 @@ fn checkCards(list: api.ListInput) ?Problem {
     if (list.creep_card != null and list.faction != .zerg) {
         return .{ .message = "Only Zerg lists take a Creep Card.", .field = "creep_card" };
     }
+    // Fewer than 2 may be saved: the builder saves drafts. `legality` asks for exactly 2.
+    const cards_max = engine.lists.draft_cards_per_kind;
+    if (list.mission_cards.len > cards_max) {
+        return .{ .message = cards_message, .field = "mission_cards" };
+    }
+    if (list.deployment_cards.len > cards_max) {
+        return .{ .message = cards_message, .field = "deployment_cards" };
+    }
     return null;
+}
+
+/// A scale is always in range; Custom limits must fit what a table and the engine hold.
+pub fn limitsInRange(limits: api.Limits) bool {
+    return switch (limits) {
+        .scale => true,
+        .custom => |custom| custom.minerals_max >= 1 and
+            custom.minerals_max <= minerals_limit_max and custom.gas_max <= gas_limit_max,
+    };
+}
+
+/// For limits that passed `limitsInRange`.
+pub fn toEngine(limits: api.Limits) engine.lists.TableSettings {
+    return switch (limits) {
+        .scale => |scale| .{ .scale = scale },
+        .custom => |custom| .{ .custom = .{
+            .minerals_max = @intCast(@min(custom.minerals_max, minerals_limit_max)),
+            .gas_max = @intCast(@min(custom.gas_max, gas_limit_max)),
+        } },
+    };
 }
 
 pub fn minerals(units: []const api.ListUnit) u32 {
@@ -93,10 +144,50 @@ fn cost(unit: api.ListUnit) ?u32 {
     return sum;
 }
 
-pub fn legality(_: api.ArmyList) api.ListValidation {
-    // The seam for list legality (built separately): replace this body.
-    // ponytail: accepts everything until engine/src/lists.zig exists.
-    return .{ .legal = true, .problems = &.{} };
+/// The list's problems under the limits it was built for (rules 9.1, 9.2).
+pub fn legality(arena: Allocator, list: api.ArmyList) Allocator.Error!api.ListValidation {
+    return legalityUnder(arena, list, list.limits);
+}
+
+/// Whether the list may sit at a table with `table` limits. At a scale table the list must be
+/// built for that scale; at a Custom table any list legal under the table's limits fits (#43
+/// takes this as given).
+pub fn fitsTable(arena: Allocator, list: api.ArmyList, table: api.Limits) Allocator.Error!bool {
+    if (!list.playable) return false;
+    switch (table) {
+        .scale => |scale| switch (list.limits) {
+            .scale => |own| if (own != scale) return false,
+            .custom => return false,
+        },
+        .custom => {},
+    }
+    return (try legalityUnder(arena, list, table)).legal;
+}
+
+fn legalityUnder(
+    arena: Allocator,
+    list: api.ArmyList,
+    limits: api.Limits,
+) Allocator.Error!api.ListValidation {
+    const faction_card = list.faction_card orelse {
+        const problems = try arena.dupe([]const u8, &.{"Choose a Faction Card."});
+        return .{ .legal = false, .problems = problems };
+    };
+    const units = try arena.alloc(engine.lists.ListUnit, list.units.len);
+    for (units, list.units) |*unit, given| {
+        unit.* = .{ .profile = given.profile, .models = given.models, .upgrades = given.upgrades };
+    }
+    const report = try engine.lists.validate(arena, .{
+        .faction_card = faction_card,
+        .tactical_cards = list.tactical_cards,
+        .creep_card = list.creep_card,
+        .units = units,
+        .mission_cards = list.mission_cards,
+        .deployment_cards = list.deployment_cards,
+    }, .current, toEngine(limits));
+    const problems = try arena.alloc([]const u8, report.violations.len);
+    for (problems, report.violations) |*problem, violation| problem.* = violation.rule.message();
+    return .{ .legal = problems.len == 0, .problems = problems };
 }
 
 const Case = struct { input: api.ListInput, field: ?[]const u8 };
@@ -129,7 +220,119 @@ test "inputs are refused by field" {
 }
 
 fn input(name: []const u8, faction: api.Faction, units: []const api.ListUnit) api.ListInput {
-    return .{ .name = name, .faction = faction, .scale = .skirmish, .units = units };
+    return .{ .name = name, .faction = faction, .limits = .{ .scale = .skirmish }, .units = units };
+}
+
+fn armyList(limits: api.Limits) api.ArmyList {
+    return .{
+        .id = 1,
+        .name = "Raiders",
+        .faction = .terran,
+        .limits = limits,
+        .units = &.{.{ .profile = .marine, .models = 6 }},
+        .faction_card = .terran_armed_forces,
+        .tactical_cards = &.{},
+        .creep_card = null,
+        .mission_cards = &.{ .supply_drop_skirmish, .frontlines_skirmish },
+        .deployment_cards = &.{ .frontier, .power_lines },
+        .minerals = 170,
+        .playable = true,
+        .updated_at_s = 0,
+    };
+}
+
+test "Custom limits and Draft cards are refused by field" {
+    const units = [_]api.ListUnit{.{ .profile = .marine, .models = 6 }};
+    var list = input("A", .terran, &units);
+    const custom = [_]api.Limits{
+        .{ .custom = .{ .minerals_max = 1, .gas_max = 0 } },
+        .{ .custom = .{ .minerals_max = minerals_limit_max, .gas_max = gas_limit_max } },
+    };
+    for (custom) |limits| {
+        list.limits = limits;
+        try std.testing.expectEqual(null, check(list));
+    }
+    const refused = [_]api.Limits{
+        .{ .custom = .{ .minerals_max = 0, .gas_max = 0 } },
+        .{ .custom = .{ .minerals_max = minerals_limit_max + 1, .gas_max = 0 } },
+        .{ .custom = .{ .minerals_max = 500, .gas_max = gas_limit_max + 1 } },
+    };
+    for (refused) |limits| {
+        list.limits = limits;
+        try std.testing.expectEqualStrings("limits", check(list).?.field);
+    }
+    list = input("A", .terran, &units);
+    // Fewer than 2 may be saved; 3 may not.
+    list.mission_cards = &.{.supply_drop_skirmish};
+    try std.testing.expectEqual(null, check(list));
+    list.mission_cards = &.{ .supply_drop, .frontlines, .hold_position };
+    try std.testing.expectEqualStrings("mission_cards", check(list).?.field);
+    list.mission_cards = &.{};
+    list.deployment_cards = &.{ .typhoon, .gauntlet, .breach };
+    try std.testing.expectEqualStrings("deployment_cards", check(list).?.field);
+}
+
+test "the API's Limits and the engine's TableSettings mean the same" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const cases = [_]api.Limits{
+        .{ .scale = .skirmish },
+        .{ .scale = .standard },
+        .{ .custom = .{ .minerals_max = 1500, .gas_max = 7 } },
+        .{ .custom = .{ .minerals_max = minerals_limit_max, .gas_max = gas_limit_max } },
+    };
+    for (cases) |limits| {
+        const text = try std.json.Stringify.valueAlloc(arena, limits, .{});
+        const Engine = engine.lists.TableSettings;
+        const parsed = try std.json.parseFromSliceLeaky(Engine, arena, text, .{});
+        try std.testing.expectEqualDeep(toEngine(limits), parsed);
+        const back = try std.json.Stringify.valueAlloc(arena, parsed, .{});
+        try std.testing.expectEqualStrings(text, back);
+    }
+}
+
+test "legality is the engine's, with the list's own limits" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const legal = try legality(arena, armyList(.{ .scale = .skirmish }));
+    try std.testing.expect(legal.legal);
+    try std.testing.expectEqual(0, legal.problems.len);
+    var list = armyList(.{ .scale = .skirmish });
+    list.faction_card = null;
+    const none = try legality(arena, list);
+    try std.testing.expectEqualStrings("Choose a Faction Card.", none.problems[0]);
+    list = armyList(.{ .scale = .skirmish });
+    list.mission_cards = &.{};
+    const short = try legality(arena, list);
+    try std.testing.expect(!short.legal);
+    try std.testing.expectEqualStrings("An Army List needs 2 Mission Cards.", short.problems[0]);
+}
+
+test "a list fits a table by scale, and a Custom table by its limits" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const skirmish = armyList(.{ .scale = .skirmish });
+    try std.testing.expect(try fitsTable(arena, skirmish, .{ .scale = .skirmish }));
+    try std.testing.expect(!try fitsTable(arena, skirmish, .{ .scale = .standard }));
+    // A Custom table takes a list within its limits, whatever the list was built for.
+    const roomy: api.Limits = .{ .custom = .{ .minerals_max = 500, .gas_max = 0 } };
+    try std.testing.expect(try fitsTable(arena, skirmish, roomy));
+    const poor: api.Limits = .{ .custom = .{ .minerals_max = 100, .gas_max = 0 } };
+    try std.testing.expect(!try fitsTable(arena, skirmish, poor));
+    // A Custom list does not fit a table of a scale.
+    const custom = armyList(.{ .custom = .{ .minerals_max = 500, .gas_max = 50 } });
+    try std.testing.expect(!try fitsTable(arena, custom, .{ .scale = .skirmish }));
+    try std.testing.expect(try fitsTable(arena, custom, roomy));
+    // Over gas at the table.
+    var gassy = skirmish;
+    gassy.tactical_cards = &.{.barracks};
+    try std.testing.expect(!try fitsTable(arena, gassy, roomy));
+    var unplayable = skirmish;
+    unplayable.playable = false;
+    try std.testing.expect(!try fitsTable(arena, unplayable, .{ .scale = .skirmish }));
 }
 
 test "upgrades and cards must exist for what holds them" {

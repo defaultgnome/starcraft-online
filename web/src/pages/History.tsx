@@ -8,7 +8,7 @@ import { useTitle } from "../shell/title";
 import { Button } from "../ui/Button";
 import { Panel } from "../ui/Panel";
 import { EmptyState } from "../ui/states";
-import { FACTION_NAMES, SCALE_NAMES } from "../ui/values";
+import { FACTION_NAMES, scaleLabel } from "../ui/values";
 
 const results: Record<GameResult, { label: string; tone: string }> = {
   win: { label: "Win", tone: "st-ok" },
@@ -84,7 +84,7 @@ function Row(props: { entry: HistoryEntry }) {
           <Show when={props.entry.readable} fallback="Details unavailable: its content changed">
             {FACTION_NAMES[props.entry.me.faction]} vs {FACTION_NAMES[props.entry.opponent.faction]}
             {" · "}
-            {SCALE_NAMES[props.entry.scale]} · {props.entry.ranked ? "Ranked" : "Casual"}
+            {scaleLabel(props.entry.scale)} ·{props.entry.ranked ? "Ranked" : "Casual"}
           </Show>
         </span>
         <span class="td text-[13px] md:hidden">

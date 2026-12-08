@@ -246,7 +246,7 @@ test "R-082 a Model that fired a weapon without SIDEARM fires no other such weap
     const flyer = try put(&s, 1, .raven, &.{at(1000, 1500)});
     try assault(&s);
     try expectEqual(null, try check(&s, queen, 1, flyer));
-    var exec: engine.Exec = .{ .arena = s.arena.allocator(), .state = &s.state };
+    var exec = engine.Exec.init(s.arena.allocator(), &s.state);
     try exec.emit(.{ .attack_declared = .{
         .unit = queen,
         .weapon = 0,

@@ -63,7 +63,7 @@ pub fn validate(app: *App, ex: *Exchange) anyerror!void {
     const id = try ex.paramId("id");
     const list = try lists.findOwned(&app.store, ex.arena, user_id, id, rules.minerals) orelse
         return ex.fail(.not_found, not_found_message, null);
-    try ex.ok(rules.legality(list));
+    try ex.ok(try rules.legality(ex.arena, list));
 }
 
 fn checkedInput(ex: *Exchange) !api.ListInput {

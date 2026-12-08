@@ -150,12 +150,13 @@ export interface List {
   tactical_cards: TacticalCardId[];
   creep_card: CreepCardId | null;
   units: ListUnit[];
+  mission_cards: MissionCardId[];
+  deployment_cards: DeploymentCardId[];
 }
 
-export interface TableSettings {
-  engagement_scale: EngagementScale;
-  minerals_max: number | null;
-}
+export type TableSettings =
+  | { scale: EngagementScale }
+  | { custom: TableSettingsCustom };
 
 export interface ListReport {
   violations: ListViolation[];
@@ -743,6 +744,11 @@ export interface ListUnit {
 
 export type EngagementScale = "skirmish" | "standard";
 
+export interface TableSettingsCustom {
+  minerals_max: number;
+  gas_max: number;
+}
+
 export interface ListViolation {
   rule: ListRule;
   at: ListLocation;
@@ -926,7 +932,7 @@ export type DecisionInputKind = "generic" | "targets" | "path";
 
 export type NoticeReason = "unknown_channel" | "too_many_subscriptions" | "no_commands";
 
-export type ListRule = "too_many_units" | "too_many_tactical_cards" | "no_units" | "tactical_card_wrong_faction" | "tactical_card_needs_faction_card" | "tactical_card_unique_repeated" | "creep_card_missing" | "creep_card_not_allowed" | "creep_card_needs_faction_card" | "unit_wrong_faction" | "unit_needs_faction_card" | "unit_unique_repeated" | "unit_exclusive" | "composition_invalid" | "too_many_upgrades" | "upgrade_not_on_card" | "upgrade_repeated" | "specialists_exceed_models" | "upgrades_replace_same_weapon" | "slots_exceeded" | "minerals_exceeded" | "gas_exceeded";
+export type ListRule = "too_many_units" | "too_many_tactical_cards" | "no_units" | "tactical_card_wrong_faction" | "tactical_card_needs_faction_card" | "tactical_card_unique_repeated" | "creep_card_missing" | "creep_card_not_allowed" | "creep_card_needs_faction_card" | "mission_cards_count" | "deployment_cards_count" | "mission_card_repeated" | "deployment_card_repeated" | "mission_card_wrong_scale" | "deployment_card_wrong_scale" | "unit_wrong_faction" | "unit_needs_faction_card" | "unit_unique_repeated" | "unit_exclusive" | "composition_invalid" | "too_many_upgrades" | "upgrade_not_on_card" | "upgrade_repeated" | "specialists_exceed_models" | "upgrades_replace_same_weapon" | "slots_exceeded" | "minerals_exceeded" | "gas_exceeded";
 
 export type ListLocation =
   | { list: Record<string, never> }
@@ -934,6 +940,8 @@ export type ListLocation =
   | { creep_card: Record<string, never> }
   | { tactical_card: number }
   | { unit: number }
+  | { mission_card: number }
+  | { deployment_card: number }
   | { upgrade: ListLocationUpgradeAt }
   | { slot: ArmySlot };
 

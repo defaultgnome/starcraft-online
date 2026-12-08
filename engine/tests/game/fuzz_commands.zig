@@ -294,7 +294,12 @@ pub const Guess = struct {
 
     fn closeCombat(guess: *const Guess, unit: *const Unit) !Command {
         var enemies: std.ArrayList(UnitId) = .empty;
-        const reader: engine.Reader = .{ .view = guess.view, .arena = guess.arena };
+        var scratch: engine.Scratch = .{ .arena = guess.arena };
+        const reader: engine.Reader = .{
+            .view = guess.view,
+            .arena = guess.arena,
+            .scratch = &scratch,
+        };
         for (guess.view.units) |other| {
             if (other.owner == unit.owner or !other.onBattlefield()) continue;
             if (!reader.unitWithin(unit.id, other.id, close_combat_reach)) continue;

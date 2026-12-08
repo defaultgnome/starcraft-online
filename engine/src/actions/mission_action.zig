@@ -2,10 +2,12 @@
 //! each an Assault Action in place of a standard one.
 
 const std = @import("std");
+const assert = std.debug.assert;
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const missions = @import("../missions.zig");
 const scene = @import("../query/scene.zig");
+const Scratch = @import("../query/Scratch.zig");
 const scoring = @import("../flow/scoring.zig");
 const ActionKind = @import("../action.zig").ActionKind;
 const Command = @import("../command.zig").Command;
@@ -22,7 +24,7 @@ const gather_victory_points = 1;
 /// The activation flow has checked the Phase, the owner and that the Unit is on the battlefield.
 pub fn handle(exec: *Exec, action: Command.MissionAction) Exec.Error!?Rejection {
     const view = exec.view();
-    const board = scene.load(exec.arena, view) catch |failure| switch (failure) {
+    const board = exec.scratch.boardOf(view) catch |failure| switch (failure) {
         error.OutOfMemory => return error.OutOfMemory,
         // The server's own view loads.
         else => unreachable,
@@ -56,16 +58,16 @@ pub fn offered(view: *const GameView, unit: ids.UnitId) ?ActionKind {
     const id = view.mission orelse return null;
     const kinds = missions.mission(id).actions;
     if (kinds.len == 0) return null;
-    // `legalActions` has no allocator to take: the Board is built on the stack. Hard limit,
-    // bytes: a full Board, with room for the list of Bodies to grow.
-    const body_bytes_max = 4 * geometry.limits.board_model_count_max * @sizeOf(geometry.Body);
-    const board_bytes_max = body_bytes_max + @sizeOf(geometry.Board);
-    var buffer: [board_bytes_max]u8 align(@alignOf(geometry.Body)) = undefined;
+    // `legalActions` has no allocator to take: the Board is built on the stack.
+    var buffer: [scene.board_bytes_max]u8 align(@alignOf(geometry.Body)) = undefined;
     var fixed: std.heap.FixedBufferAllocator = .init(&buffer);
     // The caller's view loads (`wasm_abi` checks the browser's), so a failure here is a bug and
     // `loadBoard` panics.
-    const reader: Reader = .{ .view = view, .arena = fixed.allocator() };
+    var scratch: Scratch = .{ .arena = fixed.allocator() };
+    const reader: Reader = .{ .view = view, .scratch = &scratch };
     const board = reader.loadBoard();
+    // The buffer holds the fullest Board that loads.
+    assert(scratch.failure == null);
     for (kinds) |kind| {
         for (0..view.markers.len) |index| {
             const action: Command.MissionAction = .{
@@ -118,7 +120,7 @@ test "a Mission Action of a Unit no longer on the battlefield is refused" {
         },
     };
     var state = try @import("../game.zig").handBuiltGame(arena.allocator(), setup, .current, 42);
-    var exec: Exec = .{ .arena = arena.allocator(), .state = &state };
+    var exec = Exec.init(arena.allocator(), &state);
     try exec.emit(.{ .mission_set = .fire_in_the_sky });
     const action: Command.MissionAction = .{ .unit = 1, .marker = 0, .kind = .sabotage_up };
     try std.testing.expectEqual(.unit_in_reserves, try handle(&exec, action));

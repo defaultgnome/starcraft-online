@@ -369,6 +369,7 @@ fn lurks(reader: *const Reader, unit: ids.UnitId, attacker: ?ids.UnitId) bool {
 /// reach while the token has no size.
 const Fixture = struct {
     arena: std.heap.ArenaAllocator,
+    scratch: @import("../../query/Scratch.zig"),
     state: @import("../../state.zig").State,
 
     /// Any size.
@@ -398,7 +399,12 @@ const Fixture = struct {
     }
 
     fn reader(fixture: *Fixture) Reader {
-        return .{ .view = &fixture.state.public, .arena = fixture.arena.allocator() };
+        fixture.scratch = .{ .arena = fixture.arena.allocator() };
+        return .{
+            .view = &fixture.state.public,
+            .arena = fixture.arena.allocator(),
+            .scratch = &fixture.scratch,
+        };
     }
 
     fn use(targets: []const command.Target, ability: data.AbilityId) abilities.Use {
@@ -424,7 +430,7 @@ test "Spawn Creep Tumor: the token goes in base-to-base contact with the Queen" 
     const far = Fixture.use(apart, .spawn_creep_tumor);
     try std.testing.expect(spawnRefusal(&reader, far, Fixture.radius) != null);
 
-    var exec: Exec = .{ .arena = fixture.arena.allocator(), .state = &fixture.state };
+    var exec = Exec.init(fixture.arena.allocator(), &fixture.state);
     var ctx: Ctx = .{
         .exec = &exec,
         .reader = fixture.reader(),
@@ -456,8 +462,10 @@ test "Creep Spread: within 6 inches of a Friendly Creep Tumor, not an enemy's" {
         .circle = .{ .centre = .{ .x = 2000, .y = 1000 }, .radius = Fixture.radius },
     };
     fixture.state.public.tokens = &.{token};
+    fixture.scratch.forget();
     try std.testing.expectEqual(out, spreadRefusal(&reader, spread, Fixture.radius));
     token.owner = 0;
     fixture.state.public.tokens = &.{token};
+    fixture.scratch.forget();
     try std.testing.expectEqual(null, spreadRefusal(&reader, spread, Fixture.radius));
 }

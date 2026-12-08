@@ -210,7 +210,7 @@ fn problem(exec: *const Exec, unit: Unit, path: command.LeaderPath) ?Rejection {
     if (view.units.len >= unit_count_max) return .board_full;
     if (!boardHasRoom(view, unit.model_count_starting)) return .board_full;
     // Supply is read from the cards alone; nothing is allocated.
-    const reader: Reader = .{ .view = view, .arena = .failing };
+    const reader: Reader = .{ .view = view };
     if (supply.availableSupply(&reader, unit.owner)) |available| {
         const card = content.unitProfile(view.rules_version, unit.profile);
         if (lists.bracketSupply(card, unit.model_count_starting) > available) {
@@ -256,10 +256,10 @@ test "a Summoned Unit removed at the End of the Round leaves its id unused for g
         },
     };
     var state = try @import("../game.zig").handBuiltGame(arena.allocator(), setup, .current, 42);
-    var exec: Exec = .{ .arena = arena.allocator(), .state = &state };
+    var exec = Exec.init(arena.allocator(), &state);
     var ctx: Ctx = .{
         .exec = &exec,
-        .reader = .{ .view = exec.view(), .arena = exec.arena },
+        .reader = exec.reader(),
         .player = 0,
         .ability = .holo_decoy,
         .resolving_floor = 0,

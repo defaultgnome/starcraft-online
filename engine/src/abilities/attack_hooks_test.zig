@@ -53,7 +53,7 @@ const Game = struct {
             .units = try arena.dupe(Unit, &units),
             .decisions = &.{},
         } };
-        game.exec = .{ .arena = arena, .state = &game.state };
+        game.exec = Exec.init(arena, &game.state);
     }
 
     fn deinit(game: *Game) void {
@@ -89,7 +89,7 @@ const Game = struct {
     fn ctx(game: *Game, player: ids.PlayerId) Ctx {
         return .{
             .exec = &game.exec,
-            .reader = .{ .view = &game.state.public, .arena = game.arena.allocator() },
+            .reader = game.exec.reader(),
             .player = player,
             .ability = .stimpack,
             .resolving_floor = game.state.resolving.len,
@@ -141,7 +141,7 @@ const Game = struct {
     }
 
     fn reader(game: *Game) Reader {
-        return .{ .view = &game.state.public, .arena = game.arena.allocator() };
+        return game.exec.reader();
     }
 
     /// The Target Number of the last Evade Roll.

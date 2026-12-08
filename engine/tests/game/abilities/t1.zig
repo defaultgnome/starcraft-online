@@ -311,7 +311,7 @@ test "Suppression Shells: DEBUFF Speed (3) on an Enemy charging a friend within 
     try s.phase(1, .assault);
     try s.apply(.{ .unit_activated = .{ .unit = charger } });
     try s.decide(.{ .unit_turn = .{ .player = 0, .unit = charger, .stage = .in_action } });
-    var exec: engine.Exec = .{ .arena = s.arena.allocator(), .state = &s.state };
+    var exec = engine.Exec.init(s.arena.allocator(), &s.state);
     try engine.reactions.offer(&exec, .{
         .charge_declared = .{ .unit = charger, .targets = &.{charged} },
     });

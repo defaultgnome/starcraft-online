@@ -2,5 +2,6 @@
 
 test {
     _ = @import("game/fuzz.zig");
+    _ = @import("game/memory.zig");
     _ = @import("game/replay.zig");
 }

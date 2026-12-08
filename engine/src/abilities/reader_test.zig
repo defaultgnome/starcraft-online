@@ -3,10 +3,12 @@
 const std = @import("std");
 const data = @import("data");
 const command = @import("../command.zig");
+const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const unit_file = @import("../unit.zig");
 const GameView = @import("../game_view.zig").GameView;
 const Reader = @import("reader.zig").Reader;
+const Scratch = @import("../query/Scratch.zig");
 const Rejection = @import("../rejection.zig").Rejection;
 const Token = @import("../token.zig").Token;
 const Unit = unit_file.Unit;
@@ -25,9 +27,11 @@ const Field = struct {
     models: [4][3]unit_file.Model,
     count: u8,
     view: GameView,
+    scratch: Scratch,
 
     fn init(field: *Field) void {
         field.arena = .init(std.testing.allocator);
+        field.scratch = .{ .arena = field.arena.allocator() };
         field.count = 0;
         field.view = .{
             .rules_version = .current,
@@ -65,11 +69,12 @@ const Field = struct {
         };
         field.count += 1;
         field.view.units = field.units[0..field.count];
+        field.scratch.forget();
         return index + 1;
     }
 
     fn reader(field: *Field) Reader {
-        return .{ .view = &field.view, .arena = field.arena.allocator() };
+        return .{ .view = &field.view, .scratch = &field.scratch };
     }
 };
 
@@ -135,6 +140,7 @@ test "ON CREEP is within 6 inches of any Creep Tumor, an enemy's too" {
     const near = field.add(0, .roach, &.{500});
     const far = field.add(0, .roach, &.{499});
     field.view.tokens = &.{tumorAt(500 + base_width + 600, 1)};
+    field.scratch.forget();
     const reader = field.reader();
     try expect(reader.onCreep(near));
     try expect(!reader.onCreep(far));
@@ -159,6 +165,7 @@ test "a Flying or non-Zerg Unit is never ON CREEP" {
     const marine = field.add(0, .marine, &.{500});
     const raven = field.add(0, .raven, &.{900});
     field.view.tokens = &.{tumorAt(700, 0)};
+    field.scratch.forget();
     const reader = field.reader();
     try expect(!reader.onCreep(marine));
     try expect(!reader.onCreep(raven));
@@ -173,7 +180,9 @@ test "the closest enemies are every one at the smallest distance, from any Model
     const right = field.add(1, .marine, &.{1500 + base_width + 200});
     _ = field.add(1, .marine, &.{1500 + base_width + 900});
     const reader = field.reader();
-    try std.testing.expectEqualSlices(ids.UnitId, &.{ left, right }, reader.closestEnemies(user));
+    var found: [geometry.limits.board_model_count_max]ids.UnitId = undefined;
+    const closest = reader.closestEnemies(user, &found);
+    try std.testing.expectEqualSlices(ids.UnitId, &.{ left, right }, closest);
 }
 
 test "the Models of one Unit within a distance of another are counted" {
@@ -194,6 +203,7 @@ test "a Unit is within a token's distance by any Model, measured to the token's 
     defer field.deinit();
     const unit = field.add(0, .roach, &.{ 100, 500 });
     field.view.tokens = &.{tumorAt(500 + base_width + 100, 0)};
+    field.scratch.forget();
     const reader = field.reader();
     try expect(reader.tokenWithin(unit, 7, 100));
     try expect(!reader.tokenWithin(unit, 7, 99));

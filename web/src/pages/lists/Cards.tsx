@@ -1,11 +1,12 @@
 import type { JSX } from "@solidjs/web";
 import { For, Show } from "solid-js";
 import type { ListInput } from "../../gen/api";
-import type { ContentData, TacticalCardId } from "../../gen/data";
+import type { ContentData, DeploymentCard, TacticalCardId } from "../../gen/data";
 import { Button } from "../../ui/Button";
 import { Panel } from "../../ui/Panel";
-import { RESOURCE_NAMES } from "../../ui/values";
+import { RESOURCE_NAMES, SCALE_NAMES } from "../../ui/values";
 import { Abilities } from "./Abilities";
+import { draft_cards_per_kind, pickable, toggleCard } from "./list-limits";
 import { slotsLine, tactical_cards_max } from "./list-math";
 
 interface Props {
@@ -14,7 +15,10 @@ interface Props {
   onChange: (patch: Partial<ListInput>) => void;
 }
 
-/** The Faction, Tactical and (Zerg) Creep Cards of the list. Nothing here judges legality. */
+/**
+ * The Faction, Tactical and (Zerg) Creep Cards of the list, and the Mission and Deployment Cards
+ * it brings to the Draft. Nothing here judges legality.
+ */
 export function Cards(props: Props) {
   return (
     <div class="grid items-start gap-6 md:grid-cols-2">
@@ -23,8 +27,71 @@ export function Cards(props: Props) {
       <Show when={props.draft.faction === "zerg"}>
         <CreepCards {...props} />
       </Show>
+      <DraftCards {...props} />
     </div>
   );
+}
+
+/** Rules 9.2: 2 Mission and 2 Deployment Cards. A scale list is offered its own scale's cards. */
+function DraftCards(props: Props) {
+  const missions = () => pickable(props.content.mission_cards, props.draft.limits);
+  const deployments = () => pickable(props.content.deployment_cards, props.draft.limits);
+  const chosen = () => props.draft.mission_cards.length + props.draft.deployment_cards.length;
+  return (
+    <CardPanel title="Draft cards" count={chosen()}>
+      <h3 class="cap t1">
+        Mission cards · {props.draft.mission_cards.length} of {draft_cards_per_kind}
+      </h3>
+      <For each={missions()}>
+        {(card) => (
+          <CardRow
+            name={card.name}
+            line={`${SCALE_NAMES[card.engagement_scale]} · ${card.game_length_rounds} rounds`}
+            selected={props.draft.mission_cards.includes(card.id)}
+            abilities={null}
+          >
+            <Choice
+              name={card.name}
+              chosen={props.draft.mission_cards.includes(card.id)}
+              full={props.draft.mission_cards.length >= draft_cards_per_kind}
+              onToggle={() =>
+                props.onChange({ mission_cards: toggleCard(props.draft.mission_cards, card.id) })
+              }
+            />
+          </CardRow>
+        )}
+      </For>
+      <h3 class="cap t1">
+        Deployment cards · {props.draft.deployment_cards.length} of {draft_cards_per_kind}
+      </h3>
+      <For each={deployments()}>
+        {(card) => (
+          <CardRow
+            name={card.name}
+            line={deploymentLine(card)}
+            selected={props.draft.deployment_cards.includes(card.id)}
+            abilities={null}
+          >
+            <Choice
+              name={card.name}
+              chosen={props.draft.deployment_cards.includes(card.id)}
+              full={props.draft.deployment_cards.length >= draft_cards_per_kind}
+              onToggle={() =>
+                props.onChange({
+                  deployment_cards: toggleCard(props.draft.deployment_cards, card.id),
+                })
+              }
+            />
+          </CardRow>
+        )}
+      </For>
+    </CardPanel>
+  );
+}
+
+function deploymentLine(card: DeploymentCard): string {
+  const size = `${card.battlefield_width_inches}" × ${card.battlefield_height_inches}"`;
+  return `${SCALE_NAMES[card.engagement_scale]} · ${size}`;
 }
 
 function FactionCards(props: Props) {
@@ -161,9 +228,19 @@ function CardRow(props: {
   );
 }
 
-function Choice(props: { name: string; chosen: boolean; onToggle: (chosen: boolean) => void }) {
+function Choice(props: {
+  name: string;
+  chosen: boolean;
+  /** No room for another: only taking one back is possible. */
+  full?: boolean;
+  onToggle: (chosen: boolean) => void;
+}) {
   return (
-    <Button size="small" onClick={() => props.onToggle(!props.chosen)}>
+    <Button
+      size="small"
+      disabled={props.full && !props.chosen}
+      onClick={() => props.onToggle(!props.chosen)}
+    >
       {props.chosen ? "Remove" : "Choose"}
       <span class="sr-only"> {props.name}</span>
     </Button>

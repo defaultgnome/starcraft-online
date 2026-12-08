@@ -17,15 +17,20 @@ const list_tactical_cards_max = 24;
 /// Soft limit: upgrades on one Unit (most Unit Cards list 3 to 6).
 const unit_upgrades_max = 16;
 
-/// Hard limit: violations one report can hold. Per list: the three sizes and `no_units`, three
-/// Creep Card rules, each Army Slot, Minerals and Vespene Gas. Per card: three rules. Per unit:
-/// six rules, and three for each of its upgrades.
-const violations_count_max = 3 + 3 + std.enums.values(data.ArmySlot).len + 2 +
-    list_tactical_cards_max * 3 + list_units_max * (6 + unit_upgrades_max * 3);
+/// Hard limit (rules 9.2): Mission Cards, and Deployment Cards, a player brings to the Draft.
+pub const draft_cards_per_kind = 2;
 
-/// A player's Army List as the builder edits it and the server stores it. The name, owner and
-/// Engagement Scale the list was built for stay in the server's row. R-011: the Mission and
-/// Deployment Cards a player brings to the Draft are not part of it.
+/// Hard limit: violations one report can hold. Per list: the three sizes and `no_units`, three
+/// Creep Card rules, two Draft card counts, each Army Slot, Minerals and Vespene Gas. Per card:
+/// three rules. Per Draft card: two rules, for each of two kinds. Per unit: six rules, and three
+/// for each of its upgrades.
+const violations_count_max = 3 + 3 + 2 + std.enums.values(data.ArmySlot).len + 2 +
+    draft_cards_per_kind * 2 * 2 + list_tactical_cards_max * 3 +
+    list_units_max * (6 + unit_upgrades_max * 3);
+
+/// A player's Army List as the builder edits it and the server stores it. The server's row holds
+/// the name, owner and limits the list was built for. R-011: it holds the 2 Mission and 2
+/// Deployment Cards for the Draft.
 pub const List = struct {
     faction_card: data.FactionCardId,
     /// Repeats allowed unless the card is Unique.
@@ -33,6 +38,9 @@ pub const List = struct {
     /// Required for a Faction Card with the Zerg Creep ability; otherwise null.
     creep_card: ?data.CreepCardId = null,
     units: []const ListUnit = &.{},
+    /// Rules 9.2, R-011: 2 different Mission Cards for the Draft. Empty in lists stored before.
+    mission_cards: []const data.MissionCardId = &.{},
+    deployment_cards: []const data.DeploymentCardId = &.{},
 };
 
 pub const ListUnit = struct {
@@ -43,11 +51,13 @@ pub const ListUnit = struct {
     upgrades: []const data.UpgradeId = &.{},
 };
 
-/// What a list is checked against.
-pub const TableSettings = struct {
-    engagement_scale: data.EngagementScale,
-    /// Custom Mineral limit. Null: the scale's Mineral limit.
-    minerals_max: ?u16 = null,
+/// What a list is checked against: an Engagement Scale, or Custom limits (not a scale).
+pub const TableSettings = union(enum) {
+    scale: data.EngagementScale,
+    custom: Custom,
+
+    /// R-010: each limit is set on its own.
+    pub const Custom = struct { minerals_max: u16, gas_max: u16 };
 };
 
 pub const ListReport = struct {
@@ -94,6 +104,10 @@ pub const ListLocation = union(enum) {
     tactical_card: u16,
     /// Index into `List.units`.
     unit: u16,
+    /// Index into `List.mission_cards`.
+    mission_card: u16,
+    /// Index into `List.deployment_cards`.
+    deployment_card: u16,
     upgrade: UpgradeAt,
     slot: data.ArmySlot,
 
@@ -112,6 +126,12 @@ pub const ListRule = enum {
     creep_card_missing,
     creep_card_not_allowed,
     creep_card_needs_faction_card,
+    mission_cards_count,
+    deployment_cards_count,
+    mission_card_repeated,
+    deployment_card_repeated,
+    mission_card_wrong_scale,
+    deployment_card_wrong_scale,
     unit_wrong_faction,
     unit_needs_faction_card,
     unit_unique_repeated,
@@ -126,6 +146,20 @@ pub const ListRule = enum {
     minerals_exceeded,
     gas_exceeded,
 
+    /// Rules about the Mission and Deployment Cards the list brings to the Draft.
+    pub fn isDraftCard(rule: ListRule) bool {
+        return switch (rule) {
+            .mission_cards_count,
+            .deployment_cards_count,
+            .mission_card_repeated,
+            .deployment_card_repeated,
+            .mission_card_wrong_scale,
+            .deployment_card_wrong_scale,
+            => true,
+            else => false,
+        };
+    }
+
     pub fn message(rule: ListRule) []const u8 {
         return switch (rule) {
             .too_many_units => "The list has more Units than the limit.",
@@ -139,6 +173,13 @@ pub const ListRule = enum {
             .creep_card_missing => "This Faction Card needs a Creep Card.",
             .creep_card_not_allowed => "This Faction Card cannot take a Creep Card.",
             .creep_card_needs_faction_card => "This Creep Card needs a different Faction Card.",
+            .mission_cards_count => "An Army List needs 2 Mission Cards.",
+            .deployment_cards_count => "An Army List needs 2 Deployment Cards.",
+            .mission_card_repeated => "This Mission Card is already in the list.",
+            .deployment_card_repeated => "This Deployment Card is already in the list.",
+            .mission_card_wrong_scale => "This Mission Card is for another Engagement Scale.",
+            .deployment_card_wrong_scale => "This Deployment Card is for another " ++
+                "Engagement Scale.",
             .unit_wrong_faction => "This Unit belongs to another Faction.",
             .unit_needs_faction_card => "This Unit needs a different Faction Card.",
             .unit_unique_repeated => "Only one of this Unique Unit is allowed.",
@@ -186,6 +227,7 @@ fn validateContent(
             list_tactical_cards_max,
         )],
         .units = list.units[0..@min(list.units.len, list_units_max)],
+        .table_settings = table_settings,
         .violations = try .initCapacity(arena, violations_count_max),
     };
     const lines = try arena.alloc(ListUnitLine, list.units.len);
@@ -194,6 +236,7 @@ fn validateContent(
     check.size(list);
     check.tacticalCards();
     check.creepCard();
+    check.draftCards(list);
     var minerals_spent: u32 = 0;
     var slots_used: ArmySlotCounts = .{};
     for (check.units, lines[0..check.units.len], 0..) |unit, *line, index| {
@@ -205,10 +248,8 @@ fn validateContent(
         addSlots(&slots_used, profile.slot, line.slots);
     }
     const slots_open = slotsOpen(tables, check.faction_card, check.tactical_cards);
-    const minerals_max: u32 = table_settings.minerals_max orelse
-        data.engagement_scale.mineralsMax(table_settings.engagement_scale);
-    // R-010
-    const gas_max = minerals_max * data.engagement_scale.gas_percent / 100;
+    const minerals_max = mineralsMax(table_settings);
+    const gas_max = gasMax(table_settings);
     const gas_spent = gasSpent(tables, check.tactical_cards, list.creep_card);
     check.slots(slots_used, slots_open);
     check.limit(.minerals_exceeded, .list, minerals_spent, minerals_max);
@@ -240,6 +281,7 @@ const Check = struct {
     creep_card: ?data.CreepCardId,
     tactical_cards: []const data.TacticalCardId,
     units: []const ListUnit,
+    table_settings: TableSettings,
     violations: std.ArrayList(ListViolation),
 
     fn add(check: *Check, violation: ListViolation) void {
@@ -286,6 +328,51 @@ const Check = struct {
                 check.report(.tactical_card_unique_repeated, at);
             }
         }
+    }
+
+    fn draftCards(check: *Check, list: List) void {
+        check.countIsTwo(.mission_cards_count, list.mission_cards.len);
+        check.countIsTwo(.deployment_cards_count, list.deployment_cards.len);
+        const missions = list.mission_cards[0..@min(list.mission_cards.len, draft_cards_per_kind)];
+        const deployments = list.deployment_cards[0..@min(
+            list.deployment_cards.len,
+            draft_cards_per_kind,
+        )];
+        for (missions, 0..) |id, index| {
+            const at: ListLocation = .{ .mission_card = @intCast(index) };
+            if (std.mem.indexOfScalar(data.MissionCardId, missions[0..index], id) != null) {
+                check.report(.mission_card_repeated, at);
+            }
+            const card = find(check.tables.mission_cards, id);
+            if (check.otherScale(card.engagement_scale)) {
+                check.report(.mission_card_wrong_scale, at);
+            }
+        }
+        for (deployments, 0..) |id, index| {
+            const at: ListLocation = .{ .deployment_card = @intCast(index) };
+            const earlier = deployments[0..index];
+            if (std.mem.indexOfScalar(data.DeploymentCardId, earlier, id) != null) {
+                check.report(.deployment_card_repeated, at);
+            }
+            const card = find(check.tables.deployment_cards, id);
+            if (check.otherScale(card.engagement_scale)) {
+                check.report(.deployment_card_wrong_scale, at);
+            }
+        }
+    }
+
+    /// Reports a count other than `draft_cards_per_kind`.
+    fn countIsTwo(check: *Check, rule: ListRule, count: usize) void {
+        if (count == draft_cards_per_kind) return;
+        check.add(.{ .rule = rule, .value = @intCast(count), .limit = draft_cards_per_kind });
+    }
+
+    fn otherScale(check: *const Check, scale: data.EngagementScale) bool {
+        return switch (check.table_settings) {
+            .scale => |wanted| wanted != scale,
+            // #43: what may be drafted at a Custom table is open.
+            .custom => false,
+        };
     }
 
     fn allows(check: *const Check, required: ?data.FactionCardId) bool {
@@ -374,6 +461,22 @@ const Check = struct {
         }
     }
 };
+
+fn mineralsMax(settings: TableSettings) u32 {
+    return switch (settings) {
+        .scale => |scale| data.engagement_scale.mineralsMax(scale),
+        .custom => |custom| custom.minerals_max,
+    };
+}
+
+/// R-010
+fn gasMax(settings: TableSettings) u32 {
+    return switch (settings) {
+        .scale => |scale| data.engagement_scale.mineralsMax(scale) *
+            data.engagement_scale.gas_percent / 100,
+        .custom => |custom| custom.gas_max,
+    };
+}
 
 /// R-005, R-006: an upgrade without SPECIALIST takes the weapon from every model, so no other
 /// upgrade can replace it. Specialist upgrades may share one: each goes on its own model.
@@ -490,10 +593,34 @@ fn gasSpent(
 }
 
 const testing = std.testing;
-const standard: TableSettings = .{ .engagement_scale = .standard };
+const standard: TableSettings = .{ .scale = .standard };
 
 fn testReport(arena: Allocator, list: List) !ListReport {
-    return validate(arena, list, .current, standard);
+    return validate(arena, drafted(list, standard), .current, standard);
+}
+
+/// A list with no Draft cards gets 2 Mission and 2 Deployment Cards of the table's scale
+/// (any under Custom), so the tests below see only the rule they are about.
+fn drafted(list: List, settings: TableSettings) List {
+    if (list.mission_cards.len + list.deployment_cards.len > 0) return list;
+    var full = list;
+    switch (settings) {
+        .scale => |scale| switch (scale) {
+            .standard => {
+                full.mission_cards = &.{ .supply_drop, .frontlines };
+                full.deployment_cards = &.{ .typhoon, .gauntlet };
+            },
+            .skirmish => {
+                full.mission_cards = &.{ .supply_drop_skirmish, .frontlines_skirmish };
+                full.deployment_cards = &.{ .frontier, .power_lines };
+            },
+        },
+        .custom => {
+            full.mission_cards = &.{ .supply_drop, .frontlines_skirmish };
+            full.deployment_cards = &.{ .typhoon, .frontier };
+        },
+    }
+    return full;
 }
 
 test "rulebook 9.1 Army Building Example is legal" {
@@ -545,7 +672,8 @@ fn expectViolations(
 ) !void {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
-    const report = try validate(arena.allocator(), list, .current, settings);
+    const full = drafted(list, settings);
+    const report = try validate(arena.allocator(), full, .current, settings);
     try testing.expectEqualDeep(expected, report.violations);
 }
 
@@ -730,7 +858,8 @@ test "R-008 a Unit of starting Supply 0 needs no open Army Slot" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
     const list: List = .{ .faction_card = .terran_armed_forces, .units = marines };
-    const report = try validateContent(arena.allocator(), tables, list, standard);
+    const full = drafted(list, standard);
+    const report = try validateContent(arena.allocator(), tables, full, standard);
     try testing.expectEqual(0, report.violations.len);
     try testing.expectEqual(0, report.units[0].slots);
     try testing.expectEqual(0, report.slots_used.hero);
@@ -749,18 +878,18 @@ test "R-015 cards of any Wave are allowed" {
     tables.tactical_cards = &.{tactical_card};
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
-    const report = try validateContent(arena.allocator(), tables, .{
+    const report = try validateContent(arena.allocator(), tables, drafted(.{
         .faction_card = .terran_armed_forces,
         .tactical_cards = &.{.barracks},
         .units = marines,
-    }, standard);
+    }, standard), standard);
     try testing.expectEqual(0, report.violations.len);
 }
 
 test "R-016 an edited list is validated afresh with the table's settings" {
     var units = [_]ListUnit{.{ .profile = .marine, .models = 6 }};
     const list: List = .{ .faction_card = .terran_armed_forces, .units = &units };
-    const table: TableSettings = .{ .engagement_scale = .standard, .minerals_max = 200 };
+    const table: TableSettings = .{ .custom = .{ .minerals_max = 200, .gas_max = 20 } };
     try expectViolations(&.{}, list, table);
     units[0].models = 9;
     try expectViolations(&.{
@@ -882,10 +1011,10 @@ fn expectFixtureViolations(expected: []const ListViolation, specialist: [2]bool)
     tables.units = &.{profile};
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
-    const report = try validateContent(arena.allocator(), tables, .{
+    const report = try validateContent(arena.allocator(), tables, drafted(.{
         .faction_card = .terran_armed_forces,
         .units = &.{.{ .profile = .marine, .models = 1, .upgrades = &ids }},
-    }, standard);
+    }, standard), standard);
     try testing.expectEqualDeep(expected, report.violations);
 }
 
@@ -910,16 +1039,17 @@ test "Mineral limit: custom, and by Engagement Scale" {
             .{ .profile = .marine, .models = 9 },
         },
     };
-    var settings: TableSettings = .{ .engagement_scale = .standard, .minerals_max = 499 };
+    var settings: TableSettings = .{ .custom = .{ .minerals_max = 499, .gas_max = 49 } };
     try expectViolations(&.{
         .{ .rule = .minerals_exceeded, .value = 500, .limit = 499 },
     }, list, settings);
-    settings.minerals_max = 500;
+    settings.custom.minerals_max = 500;
     try expectViolations(&.{}, list, settings);
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
-    const skirmish: TableSettings = .{ .engagement_scale = .skirmish };
-    const report = try validate(arena.allocator(), list, .current, skirmish);
+    const skirmish: TableSettings = .{ .scale = .skirmish };
+    const full = drafted(list, skirmish);
+    const report = try validate(arena.allocator(), full, .current, skirmish);
     try testing.expectEqual(1000, report.minerals_max);
     try testing.expectEqual(100, report.gas_max);
 }
@@ -938,7 +1068,7 @@ test "R-010 Vespene Gas limit is a tenth of the Mineral limit, rounded down" {
     try expectLegal(list);
     try expectViolations(&.{
         .{ .rule = .gas_exceeded, .value = 180, .limit = 150 },
-    }, list, .{ .engagement_scale = .standard, .minerals_max = 1509 });
+    }, list, .{ .custom = .{ .minerals_max = 1509, .gas_max = 150 } });
 }
 
 test "R-009 a list needs a unit" {
@@ -1007,7 +1137,7 @@ test "violations come in rule order" {
             .{ .profile = .zergling, .models = 18 },
             .{ .profile = .marine, .models = 9 },
         },
-    }, .{ .engagement_scale = .standard, .minerals_max = 100 });
+    }, .{ .custom = .{ .minerals_max = 100, .gas_max = 10 } });
 }
 
 test "every ListRule has a message" {
@@ -1016,16 +1146,117 @@ test "every ListRule has a message" {
     }
 }
 
-test "R-011 a List holds no Draft cards" {
+/// Violations of a list with exactly the given Draft cards, under `settings`.
+fn expectDraftViolations(
+    expected: []const ListViolation,
+    missions: []const data.MissionCardId,
+    deployments: []const data.DeploymentCardId,
+    settings: TableSettings,
+) !void {
+    const list: List = .{
+        .faction_card = .terran_armed_forces,
+        .units = marines,
+        .mission_cards = missions,
+        .deployment_cards = deployments,
+    };
+    // Zero cards of both kinds would be filled in by `drafted`; give those lists to validate.
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
-    for ([_][]const u8{
-        "{\"faction_card\":\"khalai\",\"mission_cards\":[\"supply_drop\"]}",
-        "{\"faction_card\":\"khalai\",\"deployment_cards\":[\"typhoon\"]}",
-    }) |json| {
-        const parsed = std.json.parseFromSliceLeaky(List, arena.allocator(), json, .{});
-        try testing.expectError(error.UnknownField, parsed);
+    const report = try validate(arena.allocator(), list, .current, settings);
+    try testing.expectEqualDeep(expected, report.violations);
+}
+
+fn atDraft(rule: ListRule, at: ListLocation) ListViolation {
+    return .{ .rule = rule, .at = at };
+}
+
+fn draftCount(rule: ListRule, count: u32) ListViolation {
+    return .{ .rule = rule, .value = count, .limit = draft_cards_per_kind };
+}
+
+const two_missions: []const data.MissionCardId = &.{ .supply_drop, .frontlines };
+const two_deployments: []const data.DeploymentCardId = &.{ .typhoon, .gauntlet };
+
+test "R-011 an Army List holds 2 Mission and 2 Deployment Cards" {
+    try expectDraftViolations(&.{}, two_missions, two_deployments, standard);
+    try expectDraftViolations(&.{}, two_missions, two_deployments, .{ .custom = .{
+        .minerals_max = 2000,
+        .gas_max = 200,
+    } });
+    try expectDraftViolations(&.{
+        draftCount(.mission_cards_count, 0),
+        draftCount(.deployment_cards_count, 0),
+    }, &.{}, &.{}, standard);
+    try expectDraftViolations(&.{
+        draftCount(.mission_cards_count, 1),
+    }, two_missions[0..1], two_deployments, standard);
+    const three: []const data.MissionCardId = &.{ .supply_drop, .frontlines, .hold_position };
+    try expectDraftViolations(&.{
+        draftCount(.mission_cards_count, 3),
+    }, three, two_deployments, standard);
+    const trio: []const data.DeploymentCardId = &.{ .typhoon, .gauntlet, .breach };
+    try expectDraftViolations(&.{
+        draftCount(.deployment_cards_count, 1),
+    }, two_missions, trio[0..1], standard);
+    try expectDraftViolations(&.{
+        draftCount(.deployment_cards_count, 3),
+    }, two_missions, trio, standard);
+}
+
+test "R-011 a Draft card may not repeat" {
+    try expectDraftViolations(&.{
+        atDraft(.mission_card_repeated, .{ .mission_card = 1 }),
+        atDraft(.deployment_card_repeated, .{ .deployment_card = 1 }),
+    }, &.{ .supply_drop, .supply_drop }, &.{ .typhoon, .typhoon }, standard);
+}
+
+test "R-011 an Army List for a scale takes only cards of that scale" {
+    try expectDraftViolations(&.{
+        atDraft(.mission_card_wrong_scale, .{ .mission_card = 1 }),
+        atDraft(.deployment_card_wrong_scale, .{ .deployment_card = 0 }),
+    }, &.{ .supply_drop, .frontlines_skirmish }, &.{ .frontier, .typhoon }, standard);
+    try expectDraftViolations(&.{
+        atDraft(.mission_card_wrong_scale, .{ .mission_card = 0 }),
+    }, &.{ .supply_drop, .frontlines_skirmish }, &.{ .frontier, .power_lines }, .{
+        .scale = .skirmish,
+    });
+}
+
+test "R-011 under Custom limits the cards' scale is not checked" {
+    try expectDraftViolations(&.{}, &.{ .supply_drop, .frontlines_skirmish }, &.{
+        .frontier,
+        .typhoon,
+    }, .{ .custom = .{ .minerals_max = 2000, .gas_max = 200 } });
+}
+
+test "only the first 2 Draft cards are checked one by one" {
+    const missions: []const data.MissionCardId = &.{
+        .supply_drop, .frontlines, .frontlines, .frontlines_skirmish,
+    };
+    try expectDraftViolations(&.{
+        draftCount(.mission_cards_count, 4),
+    }, missions, two_deployments, standard);
+}
+
+test "isDraftCard names the rules about Draft cards, and no other" {
+    var count: u32 = 0;
+    inline for (@typeInfo(ListRule).@"enum".field_names) |name| {
+        if (@field(ListRule, name).isDraftCard()) count += 1;
     }
+    try testing.expectEqual(6, count);
+}
+
+test "R-010 Custom limits: Vespene Gas is set apart from Minerals" {
+    const barracks: [3]data.TacticalCardId = @splat(.barracks);
+    const list: List = .{
+        .faction_card = .terran_armed_forces,
+        .tactical_cards = &barracks,
+        .units = marines,
+    };
+    try expectViolations(&.{
+        .{ .rule = .gas_exceeded, .value = 90, .limit = 7 },
+    }, list, .{ .custom = .{ .minerals_max = 500, .gas_max = 7 } });
+    try expectViolations(&.{}, list, .{ .custom = .{ .minerals_max = 500, .gas_max = 90 } });
 }
 
 test "a List parses from the JSON the web sends" {
@@ -1043,5 +1274,8 @@ test "a List parses from the JSON the web sends" {
         .{},
     );
     try testing.expectEqual(0, bare.units.len);
+    // A list stored before it held Draft cards.
+    try testing.expectEqual(0, bare.mission_cards.len);
+    try testing.expectEqual(0, bare.deployment_cards.len);
     try testing.expectEqual(null, bare.creep_card);
 }

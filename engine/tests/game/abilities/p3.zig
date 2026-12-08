@@ -325,7 +325,7 @@ fn useWith(
     s: *GameScenario,
     used: engine.Command.UseAbility,
 ) !?engine.Rejection {
-    var exec: engine.Exec = .{ .arena = s.arena.allocator(), .state = &s.state };
+    var exec = engine.Exec.init(s.arena.allocator(), &s.state);
     return engine.use.useWith(lookup, &exec, used);
 }
 
@@ -338,7 +338,7 @@ fn loseZealot(s: *GameScenario, distance: i32, cards: []const engine.CardState) 
     _ = try put(s, 1, .marine, &.{}, &.{at(3500, 1000)});
     try deal(s, 0, cards);
     try turn(s, .movement, 1);
-    var exec: engine.Exec = .{ .arena = s.arena.allocator(), .state = &s.state };
+    var exec = engine.Exec.init(s.arena.allocator(), &s.state);
     try engine.casualties.destroy(&exec, zealots, &.{1}, false);
 }
 
@@ -417,7 +417,7 @@ fn destroyZealot(s: *GameScenario, distance: i32) !void {
     _ = try put(s, 1, .marine, &.{}, &.{at(3500, 1000)});
     try deal(s, 0, &.{spentCard(gateway)});
     try turn(s, .movement, 1);
-    var exec: engine.Exec = .{ .arena = s.arena.allocator(), .state = &s.state };
+    var exec = engine.Exec.init(s.arena.allocator(), &s.state);
     try engine.casualties.destroy(&exec, zealot, &.{0}, false);
     try expect(unitOf(s, zealot).destroyed);
 }
@@ -451,7 +451,7 @@ fn zeratulInDarkness(darkness_first: bool) !void {
         if (darkness_first) .{ darkness, hold } else .{ hold, darkness };
     for (order) |sent| try expect((try s.command(0, sent)) == .accepted);
 
-    var exec: engine.Exec = .{ .arena = s.arena.allocator(), .state = &s.state };
+    var exec = engine.Exec.init(s.arena.allocator(), &s.state);
     try engine.expiry.endGrants(&exec, engine.Effect.kept_by_round_cleanup);
     try expectEqual(0, unitOf(&s, zeratul).effects.len);
     try expect(unitOf(&s, zeratul).statuses.hidden);

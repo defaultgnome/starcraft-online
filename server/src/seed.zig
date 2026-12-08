@@ -25,12 +25,20 @@ const players = [_]Player{
     .{ .username = "Ari Tamsin", .email = "ari@example.com" },
 };
 
+const skirmish_missions: []const api.MissionCardId = &.{
+    .supply_drop_skirmish,
+    .frontlines_skirmish,
+};
+const skirmish_deployments: []const api.DeploymentCardId = &.{ .frontier, .power_lines };
+
 /// One per faction, in `players` order: each player brings their own to the seeded games.
 const army_lists = [_]api.ListInput{
     .{
         .name = "Raider Vanguard",
         .faction = .terran,
-        .scale = .skirmish,
+        .limits = .{ .scale = .skirmish },
+        .mission_cards = skirmish_missions,
+        .deployment_cards = skirmish_deployments,
         .faction_card = .raynors_raiders,
         .tactical_cards = &.{ .barracks, .academy },
         .units = &.{
@@ -42,7 +50,9 @@ const army_lists = [_]api.ListInput{
     .{
         .name = "Hungering Swarm",
         .faction = .zerg,
-        .scale = .skirmish,
+        .limits = .{ .scale = .skirmish },
+        .mission_cards = skirmish_missions,
+        .deployment_cards = skirmish_deployments,
         .faction_card = .zerg_swarm,
         .tactical_cards = &.{ .spawning_pool, .roach_warren },
         .creep_card = .accelerating_creep,
@@ -55,7 +65,9 @@ const army_lists = [_]api.ListInput{
     .{
         .name = "Daelaam Phalanx",
         .faction = .protoss,
-        .scale = .standard,
+        .limits = .{ .scale = .standard },
+        .mission_cards = &.{ .supply_drop, .frontlines },
+        .deployment_cards = &.{ .typhoon, .gauntlet },
         .faction_card = .daelaam,
         .tactical_cards = &.{ .gateway, .nexus },
         .units = &.{
@@ -125,8 +137,7 @@ fn finishedGame(
     ended_at_s: u32,
 ) !games.FinishedGame {
     const settings: api.TableSettings = .{
-        .scale = army_lists[match.seats[0]].scale,
-        .minerals_limit = 1000,
+        .limits = army_lists[match.seats[0]].limits,
         .clock_minutes = null,
         .ranked = true,
         .map = .ashfall_ruins,

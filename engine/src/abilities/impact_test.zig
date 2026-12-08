@@ -101,7 +101,7 @@ const Game = struct {
             .units = try arena.dupe(Unit, &units),
             .decisions = &.{},
         } };
-        game.exec = .{ .arena = arena, .state = &game.state };
+        game.exec = Exec.init(arena, &game.state);
     }
 
     fn deinit(game: *Game) void {
@@ -159,7 +159,7 @@ const Game = struct {
     fn ctx(game: *Game) Ctx {
         return .{
             .exec = &game.exec,
-            .reader = .{ .view = &game.state.public, .arena = game.arena.allocator() },
+            .reader = game.exec.reader(),
             .player = 0,
             .ability = .lightning_dash,
             .resolving_floor = game.state.resolving.len,

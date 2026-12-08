@@ -91,7 +91,7 @@ const Game = struct {
         const overseer_card: CardState = .{ .card = .{ .tactical = .overseer } };
         const cards = try arena.dupe(CardState, &.{overseer_card});
         if (overseer) game.state.public.players[0].cards = cards;
-        game.exec = .{ .arena = arena, .state = &game.state };
+        game.exec = Exec.init(arena, &game.state);
         try game.exec.pushResolution(.{ .charge = .{
             .unit = zealots,
             .targets = &.{marauder},
@@ -162,7 +162,7 @@ const Game = struct {
 
     /// The `charge_move` distance less the Zealot's Speed, in 1/100 inch.
     fn rolledPart(game: *Game) !u32 {
-        const reader: Reader = .{ .view = &game.state.public, .arena = game.arena.allocator() };
+        const reader: Reader = game.exec.reader();
         const speed: u32 = characteristics.speed(&reader, zealots).?;
         return game.state.public.decisionTop().?.charge_move.distance - speed * 100;
     }

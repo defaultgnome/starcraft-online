@@ -198,7 +198,7 @@ test "a token is moved once as an event; one that is gone is left alone" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     try s.apply(.{ .token_added = token(0, spot(1000, 1000)) });
-    var exec: engine.Exec = .{ .arena = s.arena.allocator(), .state = &s.state };
+    var exec = engine.Exec.init(s.arena.allocator(), &s.state);
     var ctx: engine.Ctx = .{
         .exec = &exec,
         .reader = s.reader(),
@@ -232,7 +232,7 @@ test "a destroyed maker takes its tokens, save STAY IN PLAY and those its text k
     set.stay_in_play = true;
     try s.apply(.{ .token_added = set });
 
-    var exec: engine.Exec = .{ .arena = s.arena.allocator(), .state = &s.state };
+    var exec = engine.Exec.init(s.arena.allocator(), &s.state);
     try engine.casualties.destroy(&exec, ravager, &.{0}, false);
     try expect(s.state.public.findUnit(ravager).?.destroyed);
     try expectEqual(2, s.state.public.tokens.len);

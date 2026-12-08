@@ -45,7 +45,7 @@ fn turn(s: *GameScenario, unit: engine.UnitId, phase: engine.Phase) !void {
 }
 
 fn execOf(s: *GameScenario) engine.Exec {
-    return .{ .arena = s.arena.allocator(), .state = &s.state };
+    return engine.Exec.init(s.arena.allocator(), &s.state);
 }
 
 fn use(comptime lookup: abilities.Lookup, s: *GameScenario, used: UseAbility) !?Rejection {
