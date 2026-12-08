@@ -8,6 +8,7 @@ export function Checkbox(props: {
   disabled?: boolean;
 }) {
   return (
+    // biome-ignore lint/a11y/useSemanticElements: a styled button; a native input cannot hold the check icon
     <button
       type="button"
       role="checkbox"
