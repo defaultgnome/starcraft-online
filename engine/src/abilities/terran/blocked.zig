@@ -3,13 +3,13 @@
 
 const Ability = @import("../../abilities.zig").Ability;
 
-// Blocked (D12): no Unit profile for the Auto-Turret it sets.
+// Blocked (#22, D12): no Unit profile for the Auto-Turret it sets.
 pub const deploy_auto_turret = Ability.todo(.active);
-// Blocked (D12): no Unit profile for the Auto-Turret, whose Gauss Cannon it changes.
+// Blocked (#22, D12): no Unit profile for the Auto-Turret, whose Gauss Cannon it changes.
 pub const explosive_shrapnel_shells = Ability.todo(.passive);
-// Blocked (D12): no Unit profile for the Sabotage Drone it sets.
+// Blocked (#22, D12): no Unit profile for the Sabotage Drone it sets.
 pub const griffin_support = Ability.todo(.active);
-// Blocked (D12): no Unit profile for the Holo Decoy it SUMMONs.
+// Blocked (#22, D12): no Unit profile for the Holo Decoy it SUMMONs.
 pub const holo_decoy = Ability.todo(.active);
-// Blocked (D12): no Unit profile for the Point Defence Drone it sets.
+// Blocked (#22, D12): no Unit profile for the Point Defence Drone it sets.
 pub const rapid_ingress = Ability.todo(.active);

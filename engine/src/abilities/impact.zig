@@ -43,7 +43,7 @@ pub const Charge = struct {
     impact: bool = true,
 };
 
-/// IMPACT (X) Y as the Unit's card prints it in Devastating Charge (D16).
+/// IMPACT (X) Y as the Unit's card prints it in Devastating Charge.
 pub const Printed = data.AbilityText.Impact;
 
 /// A successful Charge: who charged whom.

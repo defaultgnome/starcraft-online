@@ -79,14 +79,34 @@ Browser (desktop / tablet / phone)       Host: dev machine (playtest) → one VM
 ```
 /engine            Zig. Pure rules engine. No sockets, files, clock or global RNG.
   /src
-    abilities/<faction>.zig   one function per ability (§6.3)
+    root.zig                  the public interface; tests reach the engine through it
+    GameScenario.zig          test-only scenario builder (exported in test builds only)
+    state.zig exec.zig step.zig apply.zig   State, the Exec write surface, step/apply
+    game.zig                  the Game: setup, then step/apply
+    setup.zig setup_build.zig setup_check.zig   building and checking a game's setup
+    (content data types come from /data via data.zig)
+    decision.zig resolution.zig decision_stack.zig   a Decision and its Resolution, paired by one module
+    compact.zig               bounds the memory a long game retains
+    abilities/                one function per ability (§6.3)
+      ctx.zig aim.zig         Ctx (no Exec reachable), shared targeting checks
+      fixture.zig             test-only ability fixtures
+      protoss/ terran/ zerg/  ability files named by content (attack_boosts, reactions,
+                              unit_kits, who_acts, creep, arrival, ...), not by work batch
+    flow/                     draft, phases, scoring, timeout
+      activation.zig          the Unit Turn machine
+      activation_order.zig activation_command.zig activation_resolution.zig
+    query.zig query/          read-only questions; query/eligibility.zig = who may act
+    rules/                    question.zig (vocabulary), ask.zig (dispatch), tally.zig (arithmetic),
+                              loadout.zig, characteristics.zig
+    attack/ actions/ geometry/ missions/   rules by topic
     lists.zig                 list legality
   /tests           scenario tests, rulings tests, replays/<ver>/ corpus
 /server            Zig. The single server binary. Depends on /engine.
   /src
     main.zig       wiring only: build implementations, inject them, start
     http.zig       the only file importing http.zig / websocket.zig
-    auth/ lists/ lobby/ rooms/ store/ notify/
+    auth/ games/ lists/ lobby/ profiles/ store/ notify/   (rooms/ arrives with Pillar B)
+    routes.zig     the route table
 /web               Solid + Vite + TS
   /src/gen         engine.d.ts, data.d.ts (generated, committed, checked in CI)
   /public/data     data-<rules_version>.json (generated, one per version, kept forever)
@@ -126,10 +146,11 @@ Pure Zig, no I/O, caller-provided allocator.
 
 ### 6.3 Abilities: Zig functions on a `Ctx` API
 
-- One function per ability in `engine/src/abilities/<faction>.zig`, registered under an `AbilityId` enum, so a missing implementation is a compile error.
+- One function per ability in `engine/src/abilities/<faction>/<content>.zig`, registered under an `AbilityId` enum, so a missing implementation is a compile error.
 - Ability code never gets `*Game`, only a `Ctx`:
   - **Reads** are free (`self()`, `target()`, `within()`, `visible()`, `onCreep()`). These are the same `query.*` functions the browser uses.
   - **Changes** go only through event-emitting building blocks (`modify()`, `applyStatus()`, `addDice()`, `pushDecision()`, `placeTemplate()`). They are **append-only**: never change what one means; add `addDice_v2` instead.
+- **Ability file rule:** ability files cannot reach `Exec`. There is one refusal channel, `ctx.refuse`. Targeting checks that several abilities share live in `abilities/aim.zig`. An ability that asks a player something needs a continuation (what to do with the answer).
 - Ability kinds: `Passive` (listens to triggers), `Reaction` (window + cost + `eligible` + `resolve`), `Action`.
 - The exact shape of `Ctx` is decided when engine work starts. The product lead's weirdest cards (Concussive Shells, Admiral of the Infested, Coordinated Strike) are its stress tests.
 
@@ -272,10 +293,18 @@ GET  /api/tables                  POST /api/tables  POST /api/tables/:id/join
 POST /api/matchmaking/queue       DELETE /api/matchmaking/queue
 GET  /api/games/:id               → { ws, channel, players, status, rules_version }
 GET  /api/games/:id/replay        → setup + rules_version + events   (via loadReplay())
-GET  /api/games/:id/export.json
+GET  /api/games/:id/export.json   → setup (no seed) + game_commands; finished games only
 GET  /api/users/:id/history
 GET  /ws
 ```
+
+Built so far (`server/src/routes.zig`): `/api/health`, register, login, logout, `/api/me` (GET, PUT,
+DELETE), `/api/me/password`, `DELETE /api/me/discord`, verify-email, reset request and confirm,
+Discord start and callback, lists (CRUD and validate), `/api/users/:id`, `/api/users/:id/history`,
+`/api/leaderboard`, tables (list, create, get, update, join, leave, seat, start), `export.json`,
+`/ws`. Matchmaking and the game room are not built. A Custom table sets its own Minerals and Gas
+limits, checked against the engine's maxima. The web also has `/dev/game`, `/dev/gallery` and
+`/dev/cards?v=<ver>` (card preview of one version's data).
 
 ## 11. Data
 
@@ -285,6 +314,7 @@ GET  /ws
 users(id, username UNIQUE, email NULL UNIQUE, email_verified_at, password_hash NULL,
       discord_id NULL UNIQUE, icon_id, settings_json, flags, created_at, deleted_at)
 sessions(token_hash, user_id, expires_at)
+email_tokens(token_hash, user_id, kind 'verify'|'reset', email, expires_at, used_at)
 achievements(user_id, achievement_id, rank, progress, unlocked_at)
 lists(id, user_id, name, faction, scale, payload_json, updated_at)
 games(id, status, settings_json, map_id, mission_id, deployment_id, seed, rules_version,
@@ -297,6 +327,7 @@ chat_messages(id, channel, user_id, text, ts)
 - A password account has a unique email; a Discord account has no email (OAuth scope `identify`). Each account has a password or a Discord id. Discord can be connected to a password account.
 - **Passwords:** Argon2id (std), m = 19 MiB, t = 2, p = 1, PHC string, rehash at login if raised. At most ~4 concurrent hashes; login and reset rate-limited.
 - **Sessions:** random 32-byte token in an `HttpOnly; Secure; SameSite=Lax` cookie; the DB stores only its sha256; 30-day sliding expiry.
+- **Email tokens:** a verify or reset link carries a random token; the DB stores only its hash, with the email it was sent to, an expiry and a used time (single use).
 - **Account deletion:** one transaction wipes email, password, Discord id, sessions, lists, settings, icon and achievement progress, and replaces chat text with "[deleted]". The user row and username stay on finished games (username reserved forever). Unfinished and saved games are conceded.
 - **Game logs** stay as `game_commands` rows. All replay reads go through `loadReplay(game_id)`. Cost-cut plan, only when needed (e.g. DB > 5 GB): (1) zstd-archive finished games into one blob row each; (2) move blobs to object storage; (3) drop commands of retired versions, keep events.
 

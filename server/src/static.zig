@@ -9,7 +9,7 @@ const Exchange = @import("http.zig").Exchange;
 const file_size_max = 16 * 1024 * 1024;
 const cache_forever = "public, max-age=31536000, immutable";
 
-// ponytail: reads the file on every request; cache or a CDN if it shows in measurements.
+// Gap: reads the file on every request; there is no cache.
 pub fn serve(app: *App, ex: *Exchange, path: []const u8) !void {
     const relative = relativePath(path) orelse return ex.fail(.not_found, "Not found.", null);
     const cwd = std.Io.Dir.cwd();
