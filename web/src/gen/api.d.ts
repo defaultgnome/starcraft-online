@@ -98,6 +98,7 @@ export interface ArmyList {
   tactical_cards: TacticalCardId[];
   creep_card: CreepCardId | null;
   minerals: number;
+  playable: boolean;
   updated_at_s: number;
 }
 

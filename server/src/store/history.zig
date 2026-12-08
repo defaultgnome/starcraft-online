@@ -153,7 +153,17 @@ fn pageRows(
     defer statement.deinit();
     try statement.bind(.{ user_id, before, limit + 1 });
     var rows: std.ArrayList(PageRow) = .empty;
-    while (try statement.step()) try rows.append(arena, try readPageRow(statement, arena));
+    while (try statement.step()) {
+        // A game written under older content may not parse now: it is left out, not a 500.
+        const row = readPageRow(statement, arena) catch |err| switch (err) {
+            error.OutOfMemory => return err,
+            else => {
+                log.warn("user {d}: an unreadable game ({t}) is left out", .{ user_id, err });
+                continue;
+            },
+        };
+        try rows.append(arena, row);
+    }
     return rows.items;
 }
 
@@ -305,6 +315,24 @@ test "history pages back by game id" {
     const rest = try page(&store, arena, b, first.next_before, 2);
     try std.testing.expectEqual(@as(usize, 1), rest.entries.len);
     try std.testing.expectEqual(null, rest.next_before);
+}
+
+test "a game whose stored settings no longer parse is left out of the history" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var store = try Store.open(std.testing.io, ":memory:");
+    defer store.close();
+    const a = try users.insert(&store, .{ .username = "A" }, 0);
+    const b = try users.insert(&store, .{ .username = "B" }, 0);
+    try games.insertFinished(&store, testGame(a, a, b, 1));
+    var old = testGame(a, a, b, 2);
+    old.settings_json = "{\"scale\":\"removed_scale\"}";
+    try games.insertFinished(&store, old);
+
+    const shown = try page(&store, arena, a, null, 10);
+    try std.testing.expectEqual(@as(usize, 1), shown.entries.len);
+    try std.testing.expectEqual(@as(api.GameId, 1), shown.entries[0].game_id);
 }
 
 test "the leaderboard ranks by wins, then losses, then id, without deleted users" {

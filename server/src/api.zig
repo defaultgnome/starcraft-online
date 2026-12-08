@@ -141,6 +141,9 @@ pub const ArmyList = struct {
     creep_card: ?CreepCardId,
     /// Composition Options plus upgrades of the units, under the current rules version.
     minerals: u32,
+    /// False when the stored list no longer parses under the current content: its units and cards
+    /// are dropped. It can be listed, edited and deleted, not played.
+    playable: bool,
     updated_at_s: u32,
 };
 pub const ListSummary = struct {

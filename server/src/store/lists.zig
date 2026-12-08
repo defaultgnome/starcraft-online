@@ -6,6 +6,7 @@ const sqlite = @import("sqlite.zig");
 const users = @import("users.zig");
 const Store = @import("Store.zig");
 const Allocator = std.mem.Allocator;
+const log = std.log.scoped(.lists);
 
 /// Soft limit, per user.
 pub const lists_per_user_max = 50;
@@ -13,7 +14,7 @@ pub const lists_per_user_max = 50;
 /// Costs a list's units. The caller passes it in: costs come from the content, not the database.
 pub const Minerals = *const fn ([]const api.ListUnit) u32;
 
-const select_row = "SELECT id, payload_json, updated_at FROM lists";
+const select_row = "SELECT id, payload_json, updated_at, name, faction, scale FROM lists";
 
 /// The user's lists, newest first.
 pub fn allOwned(
@@ -136,16 +137,43 @@ fn countOwned(store: *Store, user_id: api.UserId) sqlite.Error!u32 {
 }
 
 fn readRow(statement: sqlite.Statement, arena: Allocator, minerals: Minerals) !api.ArmyList {
+    const id = try statement.columnInt(api.ListId, 0);
+    const updated_at_s = try statement.columnInt(u32, 2);
     const payload = try statement.columnText(arena, 1);
-    const input = try std.json.parseFromSliceLeaky(api.ListInput, arena, payload, .{
+    const input = std.json.parseFromSliceLeaky(api.ListInput, arena, payload, .{
         .ignore_unknown_fields = true,
-    });
-    return armyList(
-        try statement.columnInt(api.ListId, 0),
-        input,
-        try statement.columnInt(u32, 2),
-        minerals,
-    );
+    }) catch |err| switch (err) {
+        error.OutOfMemory => return err,
+        // Content changed under the list (a removed unit, say): it is kept and shown, empty.
+        else => return unplayable(statement, arena, id, updated_at_s),
+    };
+    return armyList(id, input, updated_at_s, minerals);
+}
+
+/// The list as far as its own columns tell; its units and cards are dropped.
+fn unplayable(
+    statement: sqlite.Statement,
+    arena: Allocator,
+    id: api.ListId,
+    updated_at_s: u32,
+) !api.ArmyList {
+    log.warn("list {d} no longer parses under the current content", .{id});
+    const faction_text = try statement.columnText(arena, 4);
+    const scale_text = try statement.columnText(arena, 5);
+    return .{
+        .id = id,
+        .name = try statement.columnText(arena, 3),
+        .faction = std.meta.stringToEnum(api.Faction, faction_text) orelse return error.Corrupt,
+        .scale = std.meta.stringToEnum(api.EngagementScale, scale_text) orelse
+            return error.Corrupt,
+        .units = &.{},
+        .faction_card = null,
+        .tactical_cards = &.{},
+        .creep_card = null,
+        .minerals = 0,
+        .playable = false,
+        .updated_at_s = updated_at_s,
+    };
 }
 
 fn armyList(
@@ -164,6 +192,7 @@ fn armyList(
         .tactical_cards = input.tactical_cards,
         .creep_card = input.creep_card,
         .minerals = minerals(input.units),
+        .playable = true,
         .updated_at_s = updated_at_s,
     };
 }
@@ -207,6 +236,32 @@ test "a list is created, read, updated and deleted by its owner only" {
     try std.testing.expect(!try delete(&store, vex, first.id));
     try std.testing.expect(try delete(&store, mira, first.id));
     try std.testing.expectEqual(null, try findOwned(&store, arena, mira, first.id, flat));
+}
+
+test "a stored list with an unknown tag is still listed, as not playable" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var store = try Store.open(std.testing.io, ":memory:");
+    defer store.close();
+    const mira = try users.insert(&store, .{ .username = "Mira" }, 0);
+    const good = try insert(&store, arena, mira, sample, 1, flat);
+    try store.db.exec(
+        \\INSERT INTO lists (user_id, name, faction, scale, payload_json, created_at, updated_at)
+        \\VALUES (1, 'Old', 'terran', 'skirmish',
+        \\  '{"name":"Old","faction":"terran","scale":"skirmish",
+        \\  "units":[{"profile":"removed_unit","models":2}]}', 0, 5)
+    );
+
+    const all = try allOwned(&store, arena, mira, flat);
+    try std.testing.expectEqual(@as(usize, 2), all.len);
+    try std.testing.expectEqualStrings("Old", all[0].name);
+    try std.testing.expect(!all[0].playable);
+    try std.testing.expectEqual(@as(usize, 0), all[0].units.len);
+    try std.testing.expectEqual(good.id, all[1].id);
+    try std.testing.expect(all[1].playable);
+    const found = (try findOwned(&store, arena, mira, all[0].id, flat)).?;
+    try std.testing.expect(!found.playable);
 }
 
 test "the list after the last allowed one is refused" {
