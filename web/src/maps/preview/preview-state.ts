@@ -2,6 +2,7 @@
 // sight with its two draggable viewpoints, and the gap clearance layer. Results reach the
 // canvas as overlays through the page's hooks.
 import { createEffect, createMemo, createSignal, onSettled } from "solid-js";
+import type { Answer } from "../../engine/answer";
 import type { Engine } from "../../engine/engine";
 import { loadEngine } from "../../engine/load";
 import type { ClearanceObstacles, LineOfSight, WasmResult } from "../../gen/engine";
@@ -20,12 +21,6 @@ import {
 import { type ClearanceSize, clearanceShapes, sightShapes } from "./shapes";
 
 export type ClearanceMode = "off" | ClearanceSize;
-
-/** A query on the engine: not yet answerable, refused (a message to show) or answered. */
-export type Answer<T> =
-  | { kind: "waiting" }
-  | { kind: "failed"; message: string }
-  | { kind: "ok"; value: T };
 
 /** Soft limit: how close a press must land to a viewpoint to grab it. */
 const grab_px = 12;

@@ -154,3 +154,22 @@ test("the map builder's calls answer on an empty battlefield", () => {
   expect(sight).toMatchObject({ ok: { visible: true } });
   expect(engine.clearanceObstacles(map)).toMatchObject({ ok: { walls: [] } });
 });
+
+function okOf<T>(result: { ok: T } | { failure: string }): T {
+  if ("failure" in result) throw new Error(result.failure);
+  return result.ok;
+}
+
+test("the board's queries answer on the fixture", () => {
+  const reach = { unit: 1, leader: 0, distance: null };
+  const shading = okOf(engine.moveReach(view, reach));
+  expect(shading.cells).toHaveLength(shading.columns * shading.rows);
+  expect(shading.cells).toContain("#");
+  const move = { ...reach, to: { x: 900, y: 1500 }, waypoints: null, charge_targets: [] };
+  expect(okOf(engine.checkMove(view, move)).problem).toBeNull();
+  const spots = okOf(engine.placeFollowers(view, move));
+  expect(spots).toHaveLength(2);
+  expect(spots.every((spot) => spot.at !== null)).toBe(true);
+  expect(okOf(engine.measure(view, 1, 2)).engaged).toBe(false);
+  expect(okOf(engine.visibleModels(view, 1, 2))).toHaveLength(3);
+});
