@@ -10,6 +10,7 @@ import { createActivation } from "./activation";
 import { casualtyMenu } from "./casualties";
 import { createChargeMemory } from "./charge-memory";
 import { asksAction, deciderOf, passLabel, topDecision } from "./decision";
+import type { Menu } from "./menu";
 import type { Preview } from "./path-pick";
 import { unitName } from "./prompt";
 import { commandOf, defaultStaged, type Staged } from "./staged";
@@ -98,12 +99,7 @@ export function createPlay(options: PlayOptions) {
       stage({ kind: "pass" });
     },
     /** What the pick or the casualty removal asks beside the board. */
-    menu() {
-      const top = decision();
-      if (top === null || !yours()) return null;
-      if (!("casualties" in top)) return activation.menu();
-      return casualtyMenu(options.view(), top.casualties, staged(), stage);
-    },
+    menu: () => (yours() ? menuOf(options.view(), decision(), activation, staged(), stage) : null),
     tap: (unit: number | null, world: Point) => tapOn(options.board, activation, unit, world),
     received(events: Event[], ack: number | null) {
       // Before the new view lands, so the Charge move it asks for knows its targets.
@@ -112,6 +108,18 @@ export function createPlay(options: PlayOptions) {
     },
     rejected: sender.rejected,
   };
+}
+
+function menuOf(
+  view: GameView,
+  top: Decision | null,
+  activation: Activation,
+  staged: Staged | null,
+  stage: (staged: Staged | null) => void,
+): Menu | null {
+  if (top === null) return null;
+  if (!("casualties" in top)) return activation.menu();
+  return casualtyMenu(view, top.casualties, staged, stage);
 }
 
 /** What is staged, and the warning waiting on it. */

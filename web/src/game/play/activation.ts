@@ -123,8 +123,6 @@ function createPicks(options: ActivationOptions) {
     /** What the rest of play asks of whichever pick is open. */
     used: {
       menu: () => attack.menu() ?? charge.menu() ?? mission.menu(),
-      /** The Leading Model of the Charge being declared. */
-      chargeLeader: charge.leader,
       draggable: path.draggable,
       drag: path.drag,
       tapTarget: (unit: number, world: Point) => attack.tap(unit) || charge.tap(unit, world),

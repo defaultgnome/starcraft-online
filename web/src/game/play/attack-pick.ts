@@ -99,19 +99,25 @@ function targetsOf(
     if ("failure" in found) return { targets: [], failure: found.failure };
     return { targets: found.ok, failure: null };
   }
-  return { targets: engagedWith(engine, view, pick.unit), failure: null };
+  return engagedWith(engine, view, pick.unit);
 }
 
 // `validTargets` answers for ranged weapons only; a melee target is an Engaged enemy.
-function engagedWith(engine: Engine, view: GameView, unit: number): Target[] {
+function engagedWith(
+  engine: Engine,
+  view: GameView,
+  unit: number,
+): { targets: Target[]; failure: string | null } {
   const owner = view.units.find((other) => other.id === unit)?.owner;
-  return deployedUnits(view.units)
-    .filter((other) => other.owner !== owner)
-    .filter((other) => {
-      const measured = engine.measure(view, unit, other.id);
-      return "ok" in measured && measured.ok.engaged;
-    })
-    .map((other) => ({ unit: other.id, dice: null, spotter: null, uses: null }));
+  const targets: Target[] = [];
+  for (const other of deployedUnits(view.units)) {
+    if (other.owner === owner) continue;
+    const measured = engine.measure(view, unit, other.id);
+    if ("failure" in measured) return { targets: [], failure: measured.failure };
+    if (!measured.ok.engaged) continue;
+    targets.push({ unit: other.id, dice: null, spotter: null, uses: null });
+  }
+  return { targets, failure: null };
 }
 
 function targetLabel(options: AttackPickOptions, weapon: string, target: Target): string {

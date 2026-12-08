@@ -49,14 +49,21 @@ const content = {
 
 const slot = (weapon: string, models = 2) => ({ weapon, upgrade: null, models });
 
-function setup(actions: ActionKind[], first: Decision = activation()) {
+/** What the engine answers wrongly, or refuses. */
+interface Broken {
+  measure?: string;
+  problem?: string;
+}
+
+function setup(actions: ActionKind[], first: Decision = activation(), broken: Broken = {}) {
   const sent: Command[] = [];
   const engine = {
     legalActions: (_: GameView, unit: number) => ({ ok: unit === 1 ? actions : [] }),
     unitWeapons: () => ({ ok: [slot("rifle"), slot("bayonet"), slot("nades", 0)] }),
     validTargets: () => ({ ok: [{ unit: 8, dice: 6, spotter: null, uses: null }] }),
     chargeTargets: () => ({ ok: [8, 9] }),
-    measure: (_: GameView, _a: number, b: number) => ({ ok: { engaged: b === 9 } }),
+    measure: (_: GameView, _a: number, b: number) =>
+      broken.measure === undefined ? { ok: { engaged: b === 9 } } : { failure: broken.measure },
   } as unknown as Engine;
   const made = createRoot((dispose) => {
     const [selected, setSelected] = createSignal<number | null>(null, { ownedWrite: true });
@@ -73,7 +80,7 @@ function setup(actions: ActionKind[], first: Decision = activation()) {
       preview: () => {
         const move = draft();
         if (move === null) return { kind: "waiting" };
-        const check = { problem: null, path: [], length: 540 };
+        const check = { problem: broken.problem ?? null, path: [], length: 540 };
         return { kind: "ok", value: { move, check, followers: [], lost: [] } };
       },
     };
@@ -142,6 +149,16 @@ describe("attacks", () => {
   });
 });
 
+describe("a Close Combat Attack the engine cannot measure", () => {
+  it("says why", () => {
+    const failed = { measure: "The engine could not measure." };
+    const { play, tap, dispose } = setup(["close_combat_attack"], activation(), failed);
+    tap(1);
+    expect(play.menu()?.note).toBe("The engine could not measure.");
+    dispose();
+  });
+});
+
 describe("a Charge", () => {
   it("toggles several targets, led by the own Model last tapped", () => {
     const { play, tap, act, dispose } = setup(["charge", "hold"]);
@@ -187,13 +204,26 @@ describe("a Charge", () => {
     dispose();
   });
 
-  it("says when the declared targets are not known", () => {
-    const { play, tap, dispose } = setup([], {
-      charge_move: { player: 0, unit: 1, distance: 700 },
-    });
+  it("leaves an Engaged end to the engine when the declared targets are not known", () => {
+    const owed = { charge_move: { player: 0, unit: 1, distance: 700 } };
+    // Without targets the preview judges a plain Move, which may not end Engaged.
+    const { play, tap, dispose } = setup([], owed, { problem: "end_illegal" });
     tap(null, 900, 500);
-    expect(play.preview().lines).toContain(
-      "The declared targets are not known here; Confirm checks them.",
+    expect(play.preview().lines).toEqual([
+      'Charge 5.40"',
+      "The declared Leading Model and targets are not known here; Confirm checks them.",
+    ]);
+    expect(play.confirmable()).toBe(true);
+    dispose();
+  });
+
+  it("drops a declared target that has left the battlefield", () => {
+    const { play, board, tap, show, act, dispose } = setup([]);
+    act(() => play.received([{ charge_declared: { unit: 1, targets: [8, 99] } }], null));
+    show({ charge_move: { player: 0, unit: 1, distance: 700 } });
+    tap(null, 900, 500);
+    expect(board.setDraft).toHaveBeenLastCalledWith(
+      expect.objectContaining({ charge_targets: [8] }),
     );
     dispose();
   });

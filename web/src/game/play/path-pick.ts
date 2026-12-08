@@ -2,6 +2,7 @@
 // its preview.
 import type { Engine } from "../../engine/engine";
 import type { GameView, Point, Unit } from "../../gen/engine";
+import { deployedUnits } from "../board/battlefield";
 import type { BoardModel, LeadingModelDrag } from "../board/board-state";
 import { inchLabel } from "../board/ruler";
 import { action_labels, problem_words } from "./action-words";
@@ -36,10 +37,14 @@ interface Pick {
   targets: number[] | null;
 }
 
-/** The longest reach `moveReach` is asked to shade, in world units. */
-const reach_distance_max = 3000;
+/**
+ * Soft limit: the longest reach `moveReach` is asked to shade, in world units. A longer Charge
+ * Roll is shaded only this far; its end is still previewed and checked at the full distance.
+ */
+const reach_distance_world_max = 3000;
 
-const unknown_targets = "The declared targets are not known here; Confirm checks them.";
+const unknown_declaration =
+  "The declared Leading Model and targets are not known here; Confirm checks them.";
 
 export function createPathPick(options: PathPickOptions) {
   // A plain value: drag frames of one tick must see each other's Leading Model.
@@ -55,7 +60,7 @@ export function createPathPick(options: PathPickOptions) {
   const begin = (next: Pick) => {
     pick = next;
     const { unit, leader, distance } = next;
-    const reach = distance === null ? null : Math.min(distance, reach_distance_max);
+    const reach = distance === null ? null : Math.min(distance, reach_distance_world_max);
     options.board.setReach({ unit, leader, distance: reach });
     // The reach shows no end, so staying is staged at once; another end can still be aimed.
     if (next.stuck !== null) stageEnd(next.stuck);
@@ -68,7 +73,10 @@ export function createPathPick(options: PathPickOptions) {
   return {
     start,
     startCharge(unit: number, distance: number, { leader, targets }: Declared) {
-      begin({ unit, kind: "charge_move", leader, stuck: null, distance, targets });
+      // The engine drops a target that has left the battlefield; its preview would refuse one.
+      const standing = new Set(deployedUnits(options.view().units).map((other) => other.id));
+      const kept = targets?.filter((target) => standing.has(target)) ?? null;
+      begin({ unit, kind: "charge_move", leader, stuck: null, distance, targets: kept });
     },
     drop() {
       pick = null;
@@ -97,9 +105,9 @@ export function createPathPick(options: PathPickOptions) {
     },
     /** What the board's engine answer says of a staged path. */
     preview(staged: PathStaged): Preview {
-      const found = previewOf(staged, options.board, pick?.stuck ?? null);
-      if (pick?.kind !== "charge_move" || pick.targets !== null) return found;
-      return { ...found, lines: [...found.lines, unknown_targets] };
+      const blind = pick?.kind === "charge_move" && pick.targets === null;
+      const found = previewOf(staged, options.board, pick?.stuck ?? null, blind);
+      return blind ? { ...found, lines: [...found.lines, unknown_declaration] } : found;
     },
   };
 }
@@ -123,7 +131,13 @@ function stuckAt(options: PathPickOptions, unit: number, leader: number): Point 
   return "ok" in reach && !reach.ok.cells.includes("#") ? at : null;
 }
 
-function previewOf(staged: PathStaged, board: BoardModel, stuck: Point | null): Preview {
+// `blind`: a Charge move whose declaration was not heard, so only the engine can refuse it.
+function previewOf(
+  staged: PathStaged,
+  board: BoardModel,
+  stuck: Point | null,
+  blind: boolean,
+): Preview {
   const answer = board.preview();
   const not_ready = { ready: false, lost: [] };
   if (answer.kind === "failed") return { ...not_ready, lines: [answer.message] };
@@ -142,8 +156,11 @@ function previewOf(staged: PathStaged, board: BoardModel, stuck: Point | null): 
   }
   const label = staged.kind === "charge_move" ? action_labels.charge : action_labels[staged.kind];
   const lines = [`${label} ${inchLabel(check.length)}`];
+  // The blind preview judges a plain Move, which refuses every Engaged end.
+  if (blind && check.problem === "end_illegal") return { lines, ready: true, lost };
   if (check.problem !== null) {
-    return { ...not_ready, lines: [...lines, problem_words[check.problem]] };
+    const refused = [...lines, problem_words[check.problem]];
+    return { lines: refused, ready: blind, lost: blind ? lost : [] };
   }
   return { lines, ready: true, lost };
 }

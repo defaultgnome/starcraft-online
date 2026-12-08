@@ -23,7 +23,7 @@ interface Pick {
 }
 
 /** World units around a base that still count as tapping it. */
-const tap_slop = 40;
+const tap_slop_world = 40;
 
 export function createChargePick(options: ChargePickOptions) {
   const held = createHeld<Pick>();
@@ -53,11 +53,10 @@ export function createChargePick(options: ChargePickOptions) {
         return true;
       }
       if (unit !== pick.unit) return false;
-      const hit = modelAt(options.view().units, world, tap_slop);
+      const hit = modelAt(options.view().units, world, tap_slop_world);
       if (hit !== null && hit.unit === unit) update({ ...pick, leader: hit.model });
       return true;
     },
-    leader: () => held.now()?.leader ?? 0,
     marked: () => held.read()?.candidates ?? [],
     menu(): Menu | null {
       const pick = held.read();
