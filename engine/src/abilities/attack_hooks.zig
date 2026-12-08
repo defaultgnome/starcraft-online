@@ -43,7 +43,7 @@ pub fn damage(ctx: *Ctx, unit: ids.UnitId, amount: u16) Exec.Error!void {
     const target = ctx.exec.view().findUnit(unit) orelse return;
     if (!target.onBattlefield()) return;
     try hits_queue.queue(ctx.exec, ctx.resolving_floor, .{
-        .source = sourceUnit(ctx),
+        .source = if (ctx.use) |use| use.sourceUnit() else null,
         .ability = ctx.ability,
         .target = unit,
         .count = @intCast(amount),
@@ -95,16 +95,6 @@ fn evaded(
         if (dice.passes(face, target_number)) saved += 1;
     }
     return saved;
-}
-
-/// As `Ctx` names the Unit behind HITS: the Activated Unit, else the one whose ability it is.
-fn sourceUnit(ctx: *const Ctx) ?ids.UnitId {
-    const use = ctx.use orelse return null;
-    if (use.acting_unit) |unit| return unit;
-    return switch (use.owner) {
-        .unit => |unit| unit,
-        .card => null,
-    };
 }
 
 fn declaredTarget(ctx: *const Ctx) ?ids.UnitId {

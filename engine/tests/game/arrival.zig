@@ -286,7 +286,7 @@ fn comsat(s: *GameScenario, exec: *engine.Exec) engine.Ctx {
         .reader = s.reader(),
         .player = 1,
         .ability = .comsat_station,
-        .resolving_floor = s.state.resolving.len,
+        .resolving_floor = @intCast(s.state.resolving.len),
     };
 }
 
@@ -502,7 +502,7 @@ fn indicatorUser(s: *GameScenario, exec: *engine.Exec) engine.Ctx {
         .reader = s.reader(),
         .player = 0,
         .ability = .ventral_sacs,
-        .resolving_floor = s.state.resolving.len,
+        .resolving_floor = @intCast(s.state.resolving.len),
         .lookup = &lookup,
     };
 }

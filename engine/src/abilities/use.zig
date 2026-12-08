@@ -179,7 +179,7 @@ pub fn payAndResolve(
         .player = use.player,
         .ability = use.ability,
         .use = use,
-        .resolving_floor = exec.state.resolving.len,
+        .resolving_floor = @intCast(exec.state.resolving.len),
         .lookup = &lookup,
         .resolved = .{
             .player = use.player,

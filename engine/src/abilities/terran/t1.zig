@@ -20,6 +20,7 @@ const concussive_shells_debuff = 2;
 const suppression_shells_debuff = 3;
 /// In 1/100 inch.
 const anti_armour_missile_range = 1200;
+const anti_armour_missile_debuff = 1;
 const field_repair_heal = 2;
 /// In 1/100 inch.
 const go_go_go_distance = 200;
@@ -181,7 +182,7 @@ fn antiArmourMissileResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try ctx.addEffect(use.targets[0].unit, .{
         .source = .anti_armour_missile,
         .from_unit = use.acting_unit,
-        .kind = .{ .debuff = .{ .characteristic = .armour, .amount = 1 } },
+        .kind = .{ .debuff = .{ .characteristic = .armour, .amount = anti_armour_missile_debuff } },
     });
 }
 

@@ -18,6 +18,8 @@ const Trigger = @import("../../trigger.zig").Trigger;
 // Distances in 1/100 inch, as the cards print them.
 const bound_by_the_khala_distance = 800;
 const feedback_distance = 800;
+/// NON-LETHAL DAMAGE the carrier of Feedback takes as it uses an ability.
+const feedback_damage = 3;
 const khalas_gift_distance = 1200;
 
 /// Our Duty Is Unending: "up to two".
@@ -196,7 +198,7 @@ fn feedbackOn(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
     const carrier = occasion.carrier orelse return;
     const resolved = occasion.trigger.ability_resolved;
     if (resolved.from_card or resolved.unit != carrier) return;
-    try ctx.nonLethalDamageFrom(occasion.effect.?.from_unit, carrier, 3);
+    try ctx.nonLethalDamageFrom(occasion.effect.?.from_unit, carrier, feedback_damage);
 }
 
 fn khalasGiftCheck(reader: *const Reader, use: abilities.Use) ?Rejection {

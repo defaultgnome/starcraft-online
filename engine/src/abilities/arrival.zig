@@ -615,7 +615,7 @@ fn settle(
             .reader = exec.reader(),
             .player = player,
             .ability = enabled.ability,
-            .resolving_floor = exec.state.resolving.len,
+            .resolving_floor = @intCast(exec.state.resolving.len),
         };
         try ctx.returnToReserves(viaUnit(via).?);
     }

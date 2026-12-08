@@ -450,7 +450,7 @@ test "R-100 the Move an ability gives is an Action besides the Unit's own" {
             .player = 0,
             .ability = ability,
             .use = used,
-            .resolving_floor = fixture.state.resolving.len,
+            .resolving_floor = @intCast(fixture.state.resolving.len),
             .lookup = &listening,
         };
         try abilities.ability(ability).resolve.?(&ctx, used);

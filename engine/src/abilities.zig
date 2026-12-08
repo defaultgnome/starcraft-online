@@ -232,6 +232,16 @@ pub const Use = struct {
     option: u8 = 0,
     /// Where the ability sets Models, when the command says.
     path: ?command.LeaderPath = null,
+
+    /// The Activated Unit, else the one whose ability it is (for an Effect's `on`, the Unit that
+    /// made it). None for a card's ability.
+    pub fn sourceUnit(use: Use) ?ids.UnitId {
+        if (use.acting_unit) |unit| return unit;
+        return switch (use.owner) {
+            .unit => |unit| unit,
+            .card => null,
+        };
+    }
 };
 
 pub fn ability(id: data.AbilityId) Ability {

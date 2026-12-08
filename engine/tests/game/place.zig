@@ -38,7 +38,7 @@ const Running = struct {
             .reader = s.reader(),
             .player = 0,
             .ability = .blink,
-            .resolving_floor = s.state.resolving.len,
+            .resolving_floor = @intCast(s.state.resolving.len),
         };
     }
 };

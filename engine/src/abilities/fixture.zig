@@ -45,7 +45,7 @@ pub const Fixture = struct {
             .reader = fixture.exec.reader(),
             .player = player,
             .ability = ability,
-            .resolving_floor = fixture.state.resolving.len,
+            .resolving_floor = @intCast(fixture.state.resolving.len),
         };
     }
 };

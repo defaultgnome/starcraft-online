@@ -181,7 +181,7 @@ pub const Ctx = struct {
 
     /// Of the attack waiting on this Reaction; nothing when none has Damage still to total.
     pub fn reducePendingDamage(ctx: *Ctx, amount: u16) Exec.Error!void {
-        const stage = ctx.waitingStage() orelse return;
+        const stage = sequence.waitingStage(ctx.exec) orelse return;
         // Between two pools nothing is pending: the next one is yet to be announced.
         if (stage == .announce) return;
         try sequence.reducePendingDamage(ctx.exec, amount);
@@ -198,7 +198,7 @@ pub const Ctx = struct {
         const target = ctx.exec.view().findUnit(queued.unit) orelse return;
         if (!target.onBattlefield()) return;
         try hits_queue.queue(ctx.exec, ctx.resolving_floor, .{
-            .source = ctx.sourceUnit(),
+            .source = if (ctx.use) |use| use.sourceUnit() else null,
             .ability = ctx.ability,
             .target = queued.unit,
             .count = queued.count,
@@ -430,28 +430,6 @@ pub const Ctx = struct {
         which: cards_file.Which,
     ) Error!void {
         return cards_file.readyCard(ctx, player, card, which);
-    }
-
-    /// The Activated Unit, else the one whose ability it is (for an Effect's `on`, the Unit that
-    /// made it). None for a card's ability.
-    fn sourceUnit(ctx: *const Ctx) ?ids.UnitId {
-        const use = ctx.use orelse return null;
-        if (use.acting_unit) |unit| return unit;
-        return switch (use.owner) {
-            .unit => |unit| unit,
-            .card => null,
-        };
-    }
-
-    /// Where the topmost attack on the Resolution stack has got to.
-    fn waitingStage(ctx: *const Ctx) ?sequence.AttackResolution.Stage {
-        const resolving = ctx.exec.state.resolving;
-        var index = resolving.len;
-        while (index > 0) {
-            index -= 1;
-            if (resolving[index].kind == .attack) return resolving[index].kind.attack.stage;
-        }
-        return null;
     }
 
     /// R-111: a Biological Structure silently gains no BURROWED.

@@ -19,6 +19,8 @@ const farsight_distance = 1200;
 const for_the_ancients_distance = 800;
 const fury_unyielding_distance = 300;
 const leg_enhancements_distance = 200;
+/// The most Daeuhl takes off the Total Damage.
+const daeuhl_reduction_max = 2;
 
 pub const daeuhl: Ability = .{
     .kind = .reaction,
@@ -83,7 +85,7 @@ fn damaged(trigger: Trigger) ids.UnitId {
 fn daeuhlResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     const damage = use.trigger.?.damage_total;
     const total = ctx.reader.unit(damage.unit).damage +| damage.amount;
-    try ctx.reducePendingDamage(@min(2, total - 1));
+    try ctx.reducePendingDamage(@min(daeuhl_reduction_max, total - 1));
 }
 
 fn farsightCheck(reader: *const Reader, use: abilities.Use) ?Rejection {

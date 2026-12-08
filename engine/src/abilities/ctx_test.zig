@@ -85,7 +85,7 @@ const Game = struct {
             .reader = game.exec.reader(),
             .player = 0,
             .ability = .stimpack,
-            .resolving_floor = game.state.resolving.len,
+            .resolving_floor = @intCast(game.state.resolving.len),
         };
     }
 

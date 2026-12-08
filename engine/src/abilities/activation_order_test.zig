@@ -256,6 +256,6 @@ fn ctxOf(exec: *Exec, player: ids.PlayerId) Ctx {
         .reader = exec.reader(),
         .player = player,
         .ability = .executors_will,
-        .resolving_floor = exec.state.resolving.len,
+        .resolving_floor = @intCast(exec.state.resolving.len),
     };
 }

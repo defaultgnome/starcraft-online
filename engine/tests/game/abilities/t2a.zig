@@ -330,7 +330,7 @@ const Tank = struct {
             .reader = t.s.reader(),
             .player = 0,
             .ability = ability,
-            .resolving_floor = t.s.state.resolving.len,
+            .resolving_floor = @intCast(t.s.state.resolving.len),
         };
         try engine.abilities.ability(ability).resolve.?(&ctx, .{
             .player = 0,

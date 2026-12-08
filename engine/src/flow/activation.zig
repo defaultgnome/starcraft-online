@@ -334,7 +334,7 @@ fn afterBorrowed(
         .reader = exec.reader(),
         .player = borrowed.player,
         .ability = borrowed.ability,
-        .resolving_floor = exec.state.resolving.len,
+        .resolving_floor = @intCast(exec.state.resolving.len),
         .lookup = lookup,
     };
     try ctx.nonLethalDamage(unit, borrowed.non_lethal);
@@ -1020,7 +1020,7 @@ test "HITS a hidden Unit's ability queues beneath a window it opened stay above 
         .reader = exec.reader(),
         .player = 0,
         .ability = .stimpack,
-        .resolving_floor = state.resolving.len,
+        .resolving_floor = @intCast(state.resolving.len),
     };
     const asked: Decision = .{ .choice = .{ .player = 1, .option_count = 1, .option_default = 0 } };
     try stack.ask(&exec, asked, .{ .@"resume" = .{ .scoring = .{} } });

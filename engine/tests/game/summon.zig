@@ -50,7 +50,7 @@ const Running = struct {
             .reader = s.reader(),
             .player = player,
             .ability = .roachling_infestation,
-            .resolving_floor = s.state.resolving.len,
+            .resolving_floor = @intCast(s.state.resolving.len),
         };
     }
 };
