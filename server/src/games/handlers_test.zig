@@ -73,3 +73,26 @@ test "every unfinished game and a missing game are a 404, without the seed" {
     try std.testing.expectEqual(404, (try mira.get("/api/games/99/export.json")).status);
     try std.testing.expectEqual(404, (try mira.get("/api/games/abc/export.json")).status);
 }
+
+test "an address that exports too often gets a 429; others and its sign-ins do not" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const app = try App.createForTest();
+    defer app.destroyForTest();
+    var client = Client.anonymous(app, arena);
+    client.address = "2001:db8:1:2::1";
+    // A missing game counts too: looking it up takes the store lock.
+    for (0..30) |_| {
+        try std.testing.expectEqual(404, (try client.get("/api/games/7/export.json")).status);
+    }
+    // The same /64.
+    client.address = "2001:db8:1:2::9";
+    const refused = try client.get("/api/games/7/export.json");
+    try std.testing.expectEqual(429, refused.status);
+    const failure = try refused.json(api.Failure, arena);
+    try std.testing.expectEqual(api.FailureCode.rate_limited, failure.code);
+    try std.testing.expect(app.rate_limit.allow(.address, client.address, client.now_s));
+    client.address = "10.0.0.2";
+    try std.testing.expectEqual(404, (try client.get("/api/games/7/export.json")).status);
+}
