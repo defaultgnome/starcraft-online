@@ -84,7 +84,7 @@ body{margin:0;background:#020914}
 .ban>div{position:relative;display:flex;align-items:center;gap:18px;min-height:78px;padding:0 48px 0 14px;overflow:hidden;background:linear-gradient(90deg,var(--bg2),color-mix(in srgb,var(--e1) 55%,var(--bg1)));clip-path:polygon(0 0,calc(100% - 25px) 0,100% 50%,calc(100% - 25px) 100%,0 100%)}
 .ban.dim{background:var(--e1)}.ban.dim>div{background:linear-gradient(90deg,var(--bg1),var(--bg2))}
 .hexp{position:absolute;right:0;top:0;height:100%;width:62%;pointer-events:none;opacity:.22;-webkit-mask-image:linear-gradient(90deg,transparent,#000);mask-image:linear-gradient(90deg,transparent,#000)}
-.hex{clip-path:polygon(50% 0,93% 25%,93% 75%,50% 100%,7% 75%,7% 25%)}
+.hex{clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
 .av{display:inline-flex;flex:none;padding:2px;background:linear-gradient(180deg,var(--ehi),var(--e2))}
 .av>span{flex:1;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 30%,var(--bg2),var(--bg0));color:var(--t1);font-weight:700;font-stretch:125%}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;box-shadow:0 0 8px currentColor}
