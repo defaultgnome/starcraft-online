@@ -35,7 +35,10 @@ fn notBuilt(ex: *Exchange) error{Handled} {
 fn relativePath(path: []const u8) ?[]const u8 {
     if (std.mem.find(u8, path, "..") != null) return null;
     if (std.mem.findScalar(u8, path, 0) != null) return null;
+    // Windows separators, drive letters and UNC shares are paths on some hosts.
+    if (std.mem.findAny(u8, path, "\\:") != null) return null;
     const relative = std.mem.trimStart(u8, path, "/");
+    if (path.len - relative.len > 1) return null;
     return if (relative.len == 0) "index.html" else relative;
 }
 
@@ -65,7 +68,11 @@ fn contentType(path: []const u8) []const u8 {
 test "paths stay inside the static directory" {
     try std.testing.expectEqualStrings("index.html", relativePath("/").?);
     try std.testing.expectEqualStrings("assets/a.js", relativePath("/assets/a.js").?);
-    try std.testing.expectEqualStrings("etc/passwd", relativePath("//etc/passwd").?);
+    try std.testing.expectEqual(null, relativePath("//etc/passwd"));
+    try std.testing.expectEqual(null, relativePath("/C:/x"));
+    try std.testing.expectEqual(null, relativePath("/c:\\x"));
+    try std.testing.expectEqual(null, relativePath("//server/share"));
+    try std.testing.expectEqual(null, relativePath("/a\\..\\b"));
     try std.testing.expectEqual(null, relativePath("/../secret"));
     try std.testing.expectEqual(null, relativePath("/a\x00"));
 }
