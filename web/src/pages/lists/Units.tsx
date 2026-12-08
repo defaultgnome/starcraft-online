@@ -3,10 +3,11 @@ import type { ListUnit } from "../../gen/api";
 import type { UnitProfile, UpgradeId } from "../../gen/data";
 import type { ListUnitLine } from "../../gen/engine";
 import { IconButton } from "../../ui/IconButton";
-import { Panel } from "../../ui/Panel";
+import { longPress } from "../../ui/long-press";
 import { EmptyState } from "../../ui/states";
 import { formatMinerals } from "../../ui/values";
 import { option, stepModels, toggled, upgradeCost } from "./list-math";
+import { Stepper } from "./Stepper";
 
 /** The Units chosen, each with its model count. `lines` is the engine's price of each, in the
  * same order; null until the engine has loaded. */
@@ -15,56 +16,61 @@ export function Units(props: {
   lines: readonly ListUnitLine[] | null;
   profiles: UnitProfile[];
   onChange: (units: ListUnit[]) => void;
+  onShow: (profile: UnitProfile) => void;
 }) {
   const set = (index: number, patch: Partial<ListUnit>) =>
     props.onChange(props.units.map((unit, at) => (at === index ? { ...unit, ...patch } : unit)));
   const remove = (index: number) => props.onChange(props.units.filter((_, at) => at !== index));
   return (
-    <Panel
-      head={
-        <h2 class="h2 text-lg">
-          Your list <span class="tl text-sm">· {props.units.length}</span>
-        </h2>
-      }
+    <For
+      each={props.units}
+      keyed={false}
+      fallback={<EmptyState title="No Units" body="Add Units from the cards." />}
     >
-      <div class="flex flex-col gap-2.5 p-4 md:px-6.5 md:py-5">
-        <For
-          each={props.units}
-          keyed={false}
-          fallback={<EmptyState title="No Units" body="Add Units from the cards." />}
-        >
-          {(unit, index) => (
-            <Show when={props.profiles.find((profile) => profile.id === unit().profile)}>
-              {(profile) => (
-                <div class="fr row flex-wrap !gap-2.5 py-2 max-md:!gap-1.5 max-md:!px-2.5">
-                  <div class="flex min-w-0 flex-1 flex-col leading-tight">
-                    <span class="rt truncate text-base">{profile().name}</span>
-                    <span class="tl text-[13px] max-md:text-[12px]">
-                      {lineText(props.lines?.[index])}
-                    </span>
-                  </div>
-                  <Stepper
-                    profile={profile()}
-                    models={unit().models}
-                    onChange={(models) => set(index, { models })}
-                  />
-                  <IconButton
-                    icon="close"
-                    label={`Remove ${profile().name}`}
-                    onClick={() => remove(index)}
-                  />
-                  <Upgrades
-                    profile={profile()}
-                    unit={unit()}
-                    onChange={(upgrades) => set(index, { upgrades })}
-                  />
+      {(unit, index) => (
+        <Show when={props.profiles.find((profile) => profile.id === unit().profile)}>
+          {(profile) => {
+            const press = longPress(() => props.onShow(profile()));
+            return (
+              <div
+                {...press}
+                class={[
+                  "fr row flex-wrap !gap-2.5 py-2 max-md:!gap-1.5 max-md:!px-2.5",
+                  "[-webkit-touch-callout:none] pointer-coarse:select-none",
+                ]}
+              >
+                <div class="flex min-w-0 flex-1 flex-col leading-tight">
+                  <span class="rt truncate text-base">{profile().name}</span>
+                  <span class="tl text-[13px] max-md:text-[12px]">
+                    {lineText(props.lines?.[index])}
+                  </span>
                 </div>
-              )}
-            </Show>
-          )}
-        </For>
-      </div>
-    </Panel>
+                <Models
+                  profile={profile()}
+                  models={unit().models}
+                  onChange={(models) => set(index, { models })}
+                />
+                <IconButton
+                  icon="info"
+                  label={`${profile().name} card`}
+                  onClick={() => props.onShow(profile())}
+                />
+                <IconButton
+                  icon="close"
+                  label={`Remove ${profile().name}`}
+                  onClick={() => remove(index)}
+                />
+                <Upgrades
+                  profile={profile()}
+                  unit={unit()}
+                  onChange={(upgrades) => set(index, { upgrades })}
+                />
+              </div>
+            );
+          }}
+        </Show>
+      )}
+    </For>
   );
 }
 
@@ -107,40 +113,19 @@ function Upgrades(props: {
   );
 }
 
-function Stepper(props: {
+function Models(props: {
   profile: UnitProfile;
   models: number;
   onChange: (models: number) => void;
 }) {
-  const step = (by: number) => props.onChange(stepModels(props.profile, props.models, by));
-  const first = () => option(props.profile, 0).models;
-  const last = () => option(props.profile, -1).models;
-  const button = "fr ib text-lg max-md:!size-11";
   return (
-    <fieldset
-      class="flex items-center gap-1 max-md:gap-0.5"
-      aria-label={`${props.profile.name} models`}
-    >
-      <button
-        type="button"
-        class={[button, { "is-off": props.models <= first() }]}
-        aria-label="Fewer models"
-        disabled={props.models <= first()}
-        onClick={() => step(-1)}
-      >
-        −
-      </button>
-      <output class="num w-7 text-center">{props.models}</output>
-      <button
-        type="button"
-        class={[button, { "is-off": props.models >= last() }]}
-        aria-label="More models"
-        disabled={props.models >= last()}
-        onClick={() => step(1)}
-      >
-        +
-      </button>
-    </fieldset>
+    <Stepper
+      label={`${props.profile.name} models`}
+      value={String(props.models)}
+      fewer={{ label: "Fewer models", off: props.models <= option(props.profile, 0).models }}
+      more={{ label: "More models", off: props.models >= option(props.profile, -1).models }}
+      onStep={(by) => props.onChange(stepModels(props.profile, props.models, by))}
+    />
   );
 }
 
