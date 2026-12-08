@@ -59,7 +59,10 @@ pub fn offerWith(comptime lookup: Lookup, exec: *Exec, trigger: Trigger) Exec.Er
     const kept = try owned(exec.arena, trigger);
     if (try openOffer(exec)) |open| {
         assert(open.triggers.len < queued_triggers_max);
-        open.triggers = try std.mem.concat(exec.arena, Trigger, &.{ open.triggers, &.{kept} });
+        // The arena grows the last allocation in place, so a long queue is not copied per append.
+        const grown = try exec.arena.realloc(@constCast(open.triggers), open.triggers.len + 1);
+        grown[grown.len - 1] = kept;
+        open.triggers = grown;
         return;
     }
     const view = exec.view();

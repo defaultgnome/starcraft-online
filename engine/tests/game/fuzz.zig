@@ -125,9 +125,51 @@ const Game = struct {
     fn resolvingSame(before: anytype, after: anytype) bool {
         if (before.len != after.len) return false;
         for (before, after) |was, now| {
-            if (!std.meta.eql(was, now)) return false;
+            if (!sameContents(was, now)) return false;
         }
         return true;
+    }
+
+    /// `std.meta.eql`, except that a slice is as equal as its contents: an edit in place shows.
+    fn sameContents(a: anytype, b: @TypeOf(a)) bool {
+        const T = @TypeOf(a);
+        switch (@typeInfo(T)) {
+            .pointer => |info| {
+                if (info.size != .slice) return a == b;
+                if (a.len != b.len) return false;
+                for (a, b) |left, right| {
+                    if (!sameContents(left, right)) return false;
+                }
+                return true;
+            },
+            .@"struct" => |info| {
+                inline for (info.field_names) |name| {
+                    if (!sameContents(@field(a, name), @field(b, name))) return false;
+                }
+                return true;
+            },
+            .@"union" => |info| {
+                const Tag = info.tag_type orelse return std.meta.eql(a, b);
+                if (@as(Tag, a) != @as(Tag, b)) return false;
+                switch (a) {
+                    inline else => |payload, tag| {
+                        return sameContents(payload, @field(b, @tagName(tag)));
+                    },
+                }
+            },
+            .optional => {
+                const left = a orelse return b == null;
+                const right = b orelse return false;
+                return sameContents(left, right);
+            },
+            .array => {
+                for (a, b) |left, right| {
+                    if (!sameContents(left, right)) return false;
+                }
+                return true;
+            },
+            else => return std.meta.eql(a, b),
+        }
     }
 
     /// Whether `command` was accepted. A command outlives the call: the replay keeps it.

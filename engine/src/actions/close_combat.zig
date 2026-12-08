@@ -120,7 +120,7 @@ fn canStrike(carried: *const loadout.Loadout, sieged: bool) bool {
 }
 
 /// The first weapon the rules accept for an attack now, else 0 (a Unit that cannot strike
-/// attacks only to Close Ranks, and names no weapon).
+/// attacks only to Close Ranks, and the weapon index is ignored).
 pub fn firstUsableWeapon(exec: *Exec, id: ids.UnitId) u8 {
     const carried = loadoutOf(exec, id);
     const sieged = exec.view().findUnit(id).?.statuses.siege_mode;
