@@ -221,7 +221,9 @@ test "a full window blocks until it ends, per key and kind" {
 
 test "an account name has its own higher cap that a window ends" {
     var limiter = RateLimiter.init(std.testing.io);
-    for (0..name_attempts_max - 1) |_| try std.testing.expect(limiter.allow(.login_name, "Mira", 5));
+    for (0..name_attempts_max - 1) |_| {
+        try std.testing.expect(limiter.allow(.login_name, "Mira", 5));
+    }
     try std.testing.expect(limiter.allow(.login_name, "mira", 5));
     try std.testing.expect(!limiter.allow(.login_name, "MIRA", 5));
     try std.testing.expect(limiter.allow(.login_name, "other", 5));
@@ -234,7 +236,9 @@ test "a refund from a window that has rolled is ignored" {
     // The window rolls; the new one holds one attempt.
     try std.testing.expect(limiter.allow(.login, "1.2.3.4", 5 + window_s));
     limiter.refund(.login, "1.2.3.4", 5);
-    for (0..attempts_max - 1) |_| try std.testing.expect(limiter.allow(.login, "1.2.3.4", 6 + window_s));
+    for (0..attempts_max - 1) |_| {
+        try std.testing.expect(limiter.allow(.login, "1.2.3.4", 6 + window_s));
+    }
     try std.testing.expect(!limiter.allow(.login, "1.2.3.4", 6 + window_s));
 }
 
