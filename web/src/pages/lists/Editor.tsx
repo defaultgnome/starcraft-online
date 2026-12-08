@@ -33,7 +33,7 @@ export function Editor(props: { list: ArmyList | undefined; content: ContentData
       const empty = { name: "", units: [], ...no_cards };
       return { ...empty, faction: faction(), scale: "standard" };
     }
-    const { id: _id, minerals: _minerals, updated_at_s: _updated, ...input } = list;
+    const { id: _id, minerals: _m, playable: _p, updated_at_s: _u, ...input } = list;
     return input;
   });
   const [draft, setDraft] = createSignal(initial);
