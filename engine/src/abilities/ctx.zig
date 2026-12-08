@@ -238,14 +238,26 @@ pub const Ctx = struct {
         try ctx.exec.emit(.{ .first_player_set = .{ .player = player, .locked = locked } });
     }
 
-    /// Past the soft limit of tokens in a game none is added, and nothing tells the player: an
-    /// ability that places one refuses first, with `tokens.refusal`.
-    pub fn addToken(ctx: *Ctx, token: Token) Exec.Error!void {
-        if (ctx.exec.view().tokens.len >= token_file.tokens_max) return;
+    /// Sets a token and returns its id. Past the soft limit of tokens in a game the command is
+    /// refused; an ability that places one refuses earlier, with `tokens.refusal`.
+    pub fn addToken(ctx: *Ctx, placed: Token.New) Error!u16 {
+        const view = ctx.exec.view();
+        if (view.tokens.len >= token_file.tokens_max) return ctx.refuse(.too_many_tokens);
+        const id = view.token_id_next;
+        const token: Token = .{
+            .id = id,
+            .kind = placed.kind,
+            .owner = placed.owner,
+            .from_unit = placed.from_unit,
+            .circle = placed.circle,
+            .stay_in_play = placed.stay_in_play,
+            .displacement = placed.displacement,
+            .survives_destruction = placed.survives_destruction,
+            .ability = ctx.ability,
+        };
         // R-148
-        var placed = tokens_file.underCardRules(ctx.exec.view(), token);
-        placed.ability = ctx.ability;
-        try ctx.exec.emit(.{ .token_added = placed });
+        try ctx.exec.emit(.{ .token_added = tokens_file.underCardRules(view, token) });
+        return id;
     }
 
     pub fn removeToken(ctx: *Ctx, id: u16) Exec.Error!void {
@@ -557,17 +569,16 @@ test "tokens are added up to the limit and removed once" {
     try fixture.init();
     defer fixture.arena.deinit();
     var ctx = fixture.ctx();
-    var token: Token = .{
-        .id = 0,
+    const token: Token.New = .{
         .kind = .faction_indicator,
         .owner = 1,
         .from_unit = null,
         .circle = .{ .centre = .{ .x = 100, .y = 100 }, .radius = 50 },
     };
-    for (0..token_file.tokens_max + 1) |id| {
-        token.id = @intCast(id);
-        try ctx.addToken(token);
-    }
+    for (0..token_file.tokens_max) |_| _ = try ctx.addToken(token);
+    try std.testing.expectEqual(token_file.tokens_max, fixture.state.public.tokens.len);
+    try std.testing.expectError(error.Refused, ctx.addToken(token));
+    try std.testing.expectEqual(.too_many_tokens, ctx.rejected.?);
     try std.testing.expectEqual(token_file.tokens_max, fixture.state.public.tokens.len);
     try ctx.removeToken(0);
     try ctx.removeToken(0);

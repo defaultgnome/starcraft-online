@@ -323,8 +323,7 @@ fn scannerCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
 }
 
 fn scannerResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
-    try ctx.addToken(.{
-        .id = tokens.nextId(ctx.reader.view),
+    _ = try ctx.addToken(.{
         .kind = .faction_indicator,
         .owner = use.player,
         .from_unit = use.acting_unit.?,

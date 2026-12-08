@@ -712,6 +712,10 @@ fn refusingFirst(id: data.AbilityId) abilities.Ability {
 }
 
 test "R-171 a passive that refuses leaves nothing behind, and the others still run" {
+    // The refusal is logged, as it should be.
+    const level = std.testing.log_level;
+    std.testing.log_level = .err;
+    defer std.testing.log_level = level;
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const activated = try put(&s, 0, .roach, at(1000, 1000));

@@ -103,9 +103,7 @@ fn willCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
 fn willResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     const size = tokens.radius(.faction_indicator).?;
     for (use.targets) |target| {
-        const id = tokens.nextId(ctx.exec.view());
-        try ctx.addToken(.{
-            .id = id,
+        const id = try ctx.addToken(.{
             .kind = .faction_indicator,
             .owner = use.player,
             .from_unit = use.acting_unit,

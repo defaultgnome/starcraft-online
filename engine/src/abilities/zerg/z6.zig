@@ -111,8 +111,7 @@ fn sacsCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
 fn sacsResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     const radius = tokens.radius(.faction_indicator).?;
     // The card's token: no Unit takes it with it.
-    try ctx.addToken(.{
-        .id = tokens.nextId(ctx.exec.view()),
+    _ = try ctx.addToken(.{
         .kind = .faction_indicator,
         .owner = use.player,
         .from_unit = null,

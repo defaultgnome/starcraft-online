@@ -218,8 +218,7 @@ fn spotRefusal(
 }
 
 fn setTumor(ctx: *Ctx, use: abilities.Use, radius: i32, maker: ?ids.UnitId) Ctx.Error!void {
-    try ctx.addToken(.{
-        .id = tokens.nextId(ctx.exec.view()),
+    _ = try ctx.addToken(.{
         .kind = .creep_tumor,
         .owner = use.player,
         .from_unit = maker,

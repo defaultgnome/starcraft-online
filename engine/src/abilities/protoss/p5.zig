@@ -226,8 +226,7 @@ fn warpConduitCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
 /// A card's indicator belongs to no Unit.
 fn warpConduitResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     const size = tokens.radius(.faction_indicator).?;
-    try ctx.addToken(.{
-        .id = tokens.nextId(ctx.exec.view()),
+    _ = try ctx.addToken(.{
         .kind = .faction_indicator,
         .owner = use.player,
         .from_unit = null,

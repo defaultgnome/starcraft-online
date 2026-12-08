@@ -171,17 +171,13 @@ fn oneTokenRefusal(
     return tokens.placeable(reader, circle, rule);
 }
 
-fn setToken(ctx: *Ctx, use: abilities.Use, token: Token) Ctx.Error!void {
-    var set = token;
-    set.id = tokens.nextId(ctx.exec.view());
-    set.owner = use.player;
-    try ctx.addToken(set);
+fn setToken(ctx: *Ctx, token: Token.New) Ctx.Error!void {
+    _ = try ctx.addToken(token);
 }
 
 /// A token of `kind` at the point named by target `index`, made by the acting Unit if any.
-fn tokenAt(use: abilities.Use, index: usize, kind: Token.Kind) Token {
+fn tokenAt(use: abilities.Use, index: usize, kind: Token.Kind) Token.New {
     return .{
-        .id = 0,
         .kind = kind,
         .owner = use.player,
         .from_unit = use.acting_unit,
@@ -199,7 +195,7 @@ fn bombardCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
 fn bombardResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     var token = tokenAt(use, 0, .bile_bomb);
     token.displacement = true;
-    try setToken(ctx, use, token);
+    try setToken(ctx, token);
 }
 
 /// A Bile Bomb attack near the token may ignore Range, Line of Sight and HIDDEN. Declaring one
@@ -277,7 +273,7 @@ fn corrosiveBileResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     for (0..use.targets.len) |index| {
         var token = tokenAt(use, index, .corrosive_bile);
         token.survives_destruction = true;
-        try setToken(ctx, use, token);
+        try setToken(ctx, token);
     }
 }
 
@@ -322,7 +318,7 @@ fn gestateCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
 fn gestateResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     var token = tokenAt(use, 0, .dark_swarm);
     token.displacement = true;
-    try setToken(ctx, use, token);
+    try setToken(ctx, token);
 }
 
 /// A friendly target and this Defiler both near the same friendly Dark Swarm token.
@@ -357,7 +353,7 @@ fn deepTunnelCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
 fn deepTunnelResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     var token = tokenAt(use, 0, .ravager_burrow);
     token.displacement = true;
-    try setToken(ctx, use, token);
+    try setToken(ctx, token);
 }
 
 fn burrowOf(reader: *const Reader, unit: ids.UnitId) ?u16 {
@@ -403,7 +399,7 @@ fn oversightResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     var token = tokenAt(use, 0, .faction_indicator);
     // The card's token: no Unit takes it with it.
     token.from_unit = null;
-    try setToken(ctx, use, token);
+    try setToken(ctx, token);
 }
 
 fn oversightAnswer(reader: *const Reader, holder: abilities.Holder, question: *Question) void {

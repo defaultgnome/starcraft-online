@@ -220,11 +220,11 @@ fn setTokens(
     use: abilities.Use,
     kind: Token.Kind,
     from_unit: ?ids.UnitId,
-) Ctx.Error!void {
+) Ctx.Error!u16 {
     const size = tokens.radius(kind).?;
+    var last: u16 = undefined;
     for (use.targets) |target| {
-        try ctx.addToken(.{
-            .id = tokens.nextId(ctx.exec.view()),
+        last = try ctx.addToken(.{
             .kind = kind,
             .owner = use.player,
             .from_unit = from_unit,
@@ -232,6 +232,7 @@ fn setTokens(
             .displacement = kind == .shade,
         });
     }
+    return last;
 }
 
 fn forceFieldCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
@@ -243,7 +244,7 @@ fn forceFieldCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
 }
 
 fn forceFieldResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
-    try setTokens(ctx, use, .force_field, use.acting_unit);
+    _ = try setTokens(ctx, use, .force_field, use.acting_unit);
 }
 
 fn forceWallCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
@@ -255,7 +256,7 @@ fn forceWallCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
 }
 
 fn forceWallResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
-    try setTokens(ctx, use, .force_wall, use.acting_unit);
+    _ = try setTokens(ctx, use, .force_wall, use.acting_unit);
 }
 
 /// The player's Force Walls by id, in `found`.
@@ -336,7 +337,7 @@ fn indicatorResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
         .unit => |id| id,
         .card => null,
     };
-    try setTokens(ctx, use, .faction_indicator, from_unit);
+    _ = try setTokens(ctx, use, .faction_indicator, from_unit);
 }
 
 fn surveillanceAnswer(reader: *const Reader, holder: abilities.Holder, question: *Question) void {
@@ -368,13 +369,12 @@ fn voidPrisonAnswer(reader: *const Reader, holder: abilities.Holder, question: *
 /// R-124: a Unit with any Model within reach; its Activation Marker stays, and a Biological
 /// Structure does too (`Ctx.returnToReserves`).
 fn massRecallResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
-    try setTokens(ctx, use, .faction_indicator, null);
-    const indicator = ctx.exec.view().tokens[ctx.exec.view().tokens.len - 1];
+    const indicator = try setTokens(ctx, use, .faction_indicator, null);
     // Each event replaces the slice; the one walked stays as it was.
     for (ctx.exec.view().units) |unit| {
         if (unit.owner != use.player or !unit.onBattlefield()) continue;
         if (ctx.reader.profile(unit.id).faction != .protoss) continue;
-        if (!ctx.reader.tokenWithin(unit.id, indicator.id, mass_recall_distance)) continue;
+        if (!ctx.reader.tokenWithin(unit.id, indicator, mass_recall_distance)) continue;
         try ctx.returnToReserves(unit.id);
     }
 }
@@ -403,7 +403,7 @@ fn psionicTransferCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
 }
 
 fn psionicTransferResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
-    try setTokens(ctx, use, .shade, use.acting_unit);
+    _ = try setTokens(ctx, use, .shade, use.acting_unit);
 }
 
 fn shadeOf(reader: *const Reader, unit: ids.UnitId) ?u16 {
