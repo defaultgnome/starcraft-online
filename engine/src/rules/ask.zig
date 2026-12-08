@@ -333,4 +333,35 @@ test "no kind of question nests answers past the limit, for any card" {
     }
 }
 
+test "no kind of question nests answers past the limit, with each card seated" {
+    const tables = content.tables(.current);
+    // A Unit of each kind, so a card's passive meets the Units it names.
+    for (tables.units) |profile| {
+        var fixture: Fixture = undefined;
+        fixture.init(profile.id);
+        defer fixture.arena.deinit();
+        const name = if (profile.weapons.len > 0) profile.weapons[0].name else "";
+        for (tables.faction_cards) |card| {
+            try expectSeated(&fixture, name, .{ .faction = card.id });
+        }
+        for (tables.tactical_cards) |card| {
+            try expectSeated(&fixture, name, .{ .tactical = card.id });
+        }
+        for (tables.creep_cards) |card| {
+            try expectSeated(&fixture, name, .{ .creep = card.id });
+        }
+    }
+}
+
+/// `card` is player 0's only card, and both Units are asked as theirs and as another's.
+fn expectSeated(fixture: *Fixture, name: []const u8, card: player_file.CardRef) !void {
+    fixture.seat(0, card);
+    const reader = fixture.reader();
+    fixture.units[1].owner = 0;
+    try expectEveryQuestionAnswers(&reader, name);
+    fixture.units[1].owner = 1;
+    try expectEveryQuestionAnswers(&reader, name);
+}
+
+const player_file = @import("../player.zig");
 const Fixture = @import("reader_fixture.zig").Fixture;

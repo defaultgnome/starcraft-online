@@ -1,11 +1,12 @@
 //! Game tests: the abilities of `abilities/zerg/arrival.zig`. No token has a size in the data yet
-//! (D13), so Ventral Sacs is tried with a test's size.
+//! (#22, D13), so Ventral Sacs is tried with a test's size.
 
 const std = @import("std");
 const engine = @import("engine");
 const data = @import("data");
 const GameScenario = engine.GameScenario;
 const Point = engine.geometry.Point;
+const at = GameScenario.at;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 
@@ -21,10 +22,6 @@ const cards: []const engine.CardState = &.{
 const pool = 0;
 const overlord = 1;
 
-fn at(x: i32, y: i32) Point {
-    return .{ .x = x, .y = y };
-}
-
 fn radiusOf(profile: data.UnitProfileId) i32 {
     const millimetres = data.units[@backingInt(profile)].base_diameter_mm;
     return engine.geometry.baseRadiusFromMillimetres(millimetres);
@@ -35,25 +32,13 @@ fn muster(s: *GameScenario) !void {
     try s.apply(.{ .deployment_set = .acropolis });
     try s.apply(.{ .colour_set = .{ .player = 0, .colour = .red } });
     try s.apply(.{ .colour_set = .{ .player = 1, .colour = .blue } });
-    s.state.public.players[0].cards = cards;
+    try s.deal(0, cards);
 }
 
 /// `muster`, player 0 activating in the Movement Phase.
 fn begin(s: *GameScenario) !void {
     try muster(s);
-    try s.phase(1, .movement);
-    try s.decide(.{ .activation = .{ .player = 0 } });
-}
-
-fn put(
-    s: *GameScenario,
-    owner: engine.PlayerId,
-    profile: data.UnitProfileId,
-    position: Point,
-) !engine.UnitId {
-    const id = try s.unit(owner, profile, 1, &.{});
-    try s.place(id, &.{position});
-    return id;
+    try s.activation(.movement, 0);
 }
 
 fn ambush(unit: engine.UnitId, to: Point) engine.Command {
@@ -91,7 +76,7 @@ test "Burrow Ambush: PLACE (18) from the Entry Edge, then the Activation ends" {
     const beyond = try s.command(0, ambush(roach, at(900, edge_far + 1)));
     try expectEqual(.target_out_of_range, beyond.rejected);
     try expect((try s.command(0, ambush(roach, at(900, edge_far)))) == .accepted);
-    const deployed = s.state.public.findUnit(roach).?;
+    const deployed = s.unitOf(roach);
     try expectEqual(at(900, edge_far), deployed.models[0].position);
     try expectEqual(.movement, deployed.activated_in.?);
 }
@@ -100,7 +85,9 @@ test "Burrow Ambush sets no Model within 10 inches of an Enemy Model" {
     var s = GameScenario.init(table);
     defer s.deinit();
     try begin(&s);
-    _ = try put(&s, 1, .marine, at(900 + 1000 + radiusOf(.marine) + radiusOf(.roach), 900));
+    _ = try s.put(1, .marine, .{
+        .at = &.{at(900 + 1000 + radiusOf(.marine) + radiusOf(.roach), 900)},
+    });
     const roach = try s.unit(0, .roach, 1, &.{.burrow_ambush});
     const near = try s.command(0, ambush(roach, at(900, 900)));
     try expectEqual(.deploy_refused, near.rejected);
@@ -122,7 +109,7 @@ test "FAQ Burrow Ambush from Zagara's Base uses Infested Drop's Supply for the R
     var s = GameScenario.init(table);
     defer s.deinit();
     try begin(&s);
-    const zagara = try put(&s, 0, .zagara, at(1500, 1500));
+    const zagara = try s.put(0, .zagara, .{ .at = &.{at(1500, 1500)} });
     // Two Roaches are a Supply of 1.
     const roach = try s.unit(0, .roach, 2, &.{.burrow_ambush});
     const others = try s.unit(0, .roach, 2, &.{});
@@ -137,11 +124,11 @@ test "Infested Drop: Zagara's Base is an Entry Edge for a combined Supply of 1 e
     var s = GameScenario.init(table);
     defer s.deinit();
     try begin(&s);
-    const zagara = try put(&s, 0, .zagara, at(1500, 1500));
+    const zagara = try s.put(0, .zagara, .{ .at = &.{at(1500, 1500)} });
     const first = try s.unit(0, .roach, 2, &.{});
     const second = try s.unit(0, .roach, 2, &.{});
     try expect((try s.command(0, dropped(first, zagara, at(1900, 1500)))) == .accepted);
-    try expect(s.state.public.findUnit(first).?.onBattlefield());
+    try expect(s.unitOf(first).onBattlefield());
     try s.decide(.{ .activation = .{ .player = 0 } });
     const again = dropped(second, zagara, at(1900, 1250));
     try expectEqual(.not_enough_supply, (try s.command(0, again)).rejected);
@@ -168,15 +155,17 @@ test "R-153 Timing Push: a Zergling Unit, its variants too, deploys from a side 
     const other = try s.command(0, pushed(roach, at(300, 1500)));
     try expectEqual(.target_illegal, other.rejected);
     try expect((try s.command(0, pushed(raptor, at(300, 1500)))) == .accepted);
-    try expect(s.state.public.findUnit(raptor).?.onBattlefield());
-    try expect(s.state.public.players[0].cards[pool].exhausted);
+    try expect(s.unitOf(raptor).onBattlefield());
+    try expect(s.view().players[0].cards[pool].exhausted);
 }
 
 test "Timing Push ends more than 10 inches from every Enemy Model" {
     var s = GameScenario.init(table);
     defer s.deinit();
     try begin(&s);
-    _ = try put(&s, 1, .marine, at(300 + 1000 + radiusOf(.marine) + radiusOf(.zergling), 1500));
+    _ = try s.put(1, .marine, .{
+        .at = &.{at(300 + 1000 + radiusOf(.marine) + radiusOf(.zergling), 1500)},
+    });
     const zergling = try s.unit(0, .zergling, 1, &.{});
     const near = try s.command(0, pushed(zergling, at(300, 1500)));
     try expectEqual(.deploy_refused, near.rejected);
@@ -198,8 +187,8 @@ const spot = at(2000, 1800);
 /// A Ventral Sacs indicator at `spot`, then the Round at its end, the player asked what deploys.
 fn sacsAsked(s: *GameScenario) !void {
     try muster(s);
-    _ = try put(s, 0, .roach, at(500, 500));
-    _ = try put(s, 1, .marine, at(5000, 3000));
+    _ = try s.put(0, .roach, .{ .at = &.{at(500, 500)} });
+    _ = try s.put(1, .marine, .{ .at = &.{at(5000, 3000)} });
     try s.apply(.{ .token_added = .{
         .id = 0,
         .kind = .faction_indicator,
@@ -208,11 +197,10 @@ fn sacsAsked(s: *GameScenario) !void {
         .circle = .{ .centre = spot, .radius = token_radius },
         .ability = .ventral_sacs,
     } });
-    try s.phase(1, .combat);
-    try s.decide(.{ .activation = .{ .player = 0 } });
+    try s.activation(.combat, 0);
     // With nothing Engaged, one pass ends the Combat Phase and the Round.
     try expect((try s.command(0, .pass)) == .accepted);
-    try expect(s.state.public.decisionTop().? == .ability_input);
+    try expect(s.view().decisionTop().? == .ability_input);
 }
 
 fn answer(s: *GameScenario, input: engine.Command.AbilityInput) !engine.StepResult {
@@ -220,10 +208,9 @@ fn answer(s: *GameScenario, input: engine.Command.AbilityInput) !engine.StepResu
 }
 
 test "Ventral Sacs: a Ground Unit deploys at the Faction Indicator at the End of the Round" {
-    engine.abilities.sizeTokensForTest(token_radius);
-    defer engine.abilities.sizeTokensForTest(null);
     var s = GameScenario.init(table);
     defer s.deinit();
+    s.sizeTokens(token_radius);
     const roach = try s.unit(0, .roach, 1, &.{});
     const raven = try s.unit(0, .raven, 1, &.{});
     try sacsAsked(&s);
@@ -240,15 +227,14 @@ test "Ventral Sacs: a Ground Unit deploys at the Faction Indicator at the End of
         .path = .{ .to = beside },
     });
     try expect(deployed == .accepted);
-    try expectEqual(beside, s.state.public.findUnit(roach).?.models[0].position);
-    try expectEqual(0, s.state.public.tokens.len);
+    try expectEqual(beside, s.unitOf(roach).models[0].position);
+    try expectEqual(0, s.view().tokens.len);
 }
 
 test "Ventral Sacs refuses an answer with a point far off the battlefield" {
-    engine.abilities.sizeTokensForTest(token_radius);
-    defer engine.abilities.sizeTokensForTest(null);
     var s = GameScenario.init(table);
     defer s.deinit();
+    s.sizeTokens(token_radius);
     const roach = try s.unit(0, .roach, 2, &.{});
     try sacsAsked(&s);
     const far = at(std.math.maxInt(i32), std.math.minInt(i32));
@@ -271,28 +257,26 @@ test "Ventral Sacs refuses an answer with a point far off the battlefield" {
 }
 
 test "Ventral Sacs: declining wastes the Faction Indicator" {
-    engine.abilities.sizeTokensForTest(token_radius);
-    defer engine.abilities.sizeTokensForTest(null);
     var s = GameScenario.init(table);
     defer s.deinit();
+    s.sizeTokens(token_radius);
     const roach = try s.unit(0, .roach, 1, &.{});
     try sacsAsked(&s);
     try expect((try answer(&s, .{ .decline = true })) == .accepted);
-    try expect(!s.state.public.findUnit(roach).?.onBattlefield());
-    try expectEqual(0, s.state.public.tokens.len);
+    try expect(!s.unitOf(roach).onBattlefield());
+    try expectEqual(0, s.view().tokens.len);
 }
 
 test "Ventral Sacs sets its indicator more than 10 inches from every Enemy Model" {
-    engine.abilities.sizeTokensForTest(token_radius);
-    defer engine.abilities.sizeTokensForTest(null);
     var s = GameScenario.init(table);
     defer s.deinit();
+    s.sizeTokens(token_radius);
     try begin(&s);
-    const acting = try put(&s, 0, .roach, at(500, 500));
+    const acting = try s.put(0, .roach, .{ .at = &.{at(500, 500)} });
     const reach = 1000 + token_radius + radiusOf(.marine);
-    _ = try put(&s, 1, .marine, at(spot.x + reach, spot.y));
+    _ = try s.put(1, .marine, .{ .at = &.{at(spot.x + reach, spot.y)} });
     try expectEqual(.end_illegal, (try s.command(0, sacs(acting, spot))).rejected);
     const clear = sacs(acting, at(spot.x - 1, spot.y));
     try expect((try s.command(0, clear)) == .accepted);
-    try expectEqual(.faction_indicator, s.state.public.tokens[0].kind);
+    try expectEqual(.faction_indicator, s.view().tokens[0].kind);
 }

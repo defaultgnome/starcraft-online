@@ -60,6 +60,7 @@ pub const Use = struct {
     payment: []const player_file.CardIndex = &.{},
     option: u8 = 0,
     path: ?command_file.LeaderPath = null,
+    discounts: []const command_file.Discount = &.{},
 
     fn sent(used: Use) Command.UseAbility {
         return .{
@@ -70,6 +71,7 @@ pub const Use = struct {
             .payment = used.payment,
             .option = used.option,
             .path = used.path,
+            .discounts = used.discounts,
         };
     }
 };
@@ -122,6 +124,12 @@ pub fn useAbilities(s: *GameScenario, lookup: *const abilities.Lookup) void {
 /// set tokens run as written. Undone by `deinit`.
 pub fn sizeTokens(_: *GameScenario, radius: ?i32) void {
     abilities.sizeTokensForTest(radius);
+}
+
+/// The abilities that wait on a token size run as written, for a test that sets its tokens
+/// itself. Undone by `deinit`.
+pub fn writtenAbilities(_: *GameScenario) void {
+    abilities.writtenForTest(true);
 }
 
 /// A Unit of `model_count` Models waiting in Reserves. Ids count up from 1.

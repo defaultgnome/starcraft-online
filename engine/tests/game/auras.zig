@@ -7,10 +7,10 @@ const data = @import("data");
 const GameScenario = engine.GameScenario;
 const at = GameScenario.at;
 const Point = engine.geometry.Point;
-const Question = engine.questions.Question;
+const Question = engine.rules.question.Question;
 const abilities = engine.abilities;
 const Holder = abilities.Holder;
-const Reader = engine.Reader;
+const Reader = engine.rules.Reader;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 
@@ -146,7 +146,7 @@ fn beside(
 fn diceLost(s: *GameScenario, defender: engine.UnitId) i8 {
     var question: Question = .{ .target_keywords = .{ .defender = defender, .attacker = null } };
     s.useAbilities(&auraAbilities);
-    engine.asking.ask(&s.reader(), defender, &question);
+    engine.rules.ask.ask(&s.reader(), defender, &question);
     return question.target_keywords.attack_dice;
 }
 
@@ -260,7 +260,7 @@ fn markerAt(s: *GameScenario, position: Point) !void {
 }
 
 fn contested(s: *GameScenario) ![2]u16 {
-    return engine.marker_control.markerControl(&s.reader(), 0).supply;
+    return engine.rules.marker_control.markerControl(&s.reader(), 0).supply;
 }
 
 test "R-112 the floor of 1 comes after every +1, and reaches 8 inches" {
@@ -286,13 +286,13 @@ test "Commander adds 1 for Markers and for the Disengage check" {
     defer s.deinit();
     const raynor = try s.put(0, .jim_raynor, .{ .at = &.{at(2000, 1500)} });
     try markerAt(&s, at(2150, 1500));
-    const printed = engine.supply.currentSupply(&s.reader(), raynor);
+    const printed = engine.rules.supply.currentSupply(&s.reader(), raynor);
     // An enemy of the same Supply in Engagement Range.
     _ = try beside(&s, 1, .jim_raynor, raynor, 50);
     s.useAbilities(&auraAbilities);
     try expectEqual(printed + 1, (try contested(&s))[0]);
     // Both have Commander.
-    try expect(!engine.supply.tacticalMass(&s.reader(), raynor));
+    try expect(!engine.rules.supply.tacticalMass(&s.reader(), raynor));
 }
 
 test "an Effect that ignores the Disengage penalty lets a disengaged Unit charge" {
@@ -385,7 +385,7 @@ test "two aura sources of one name add to a Unit's Supply once" {
     }
     // The Marine's Supply is 0, and the Sentries are away from the Marker.
     try expectEqual(1, (try contested(&s))[0]);
-    try expectEqual(1, engine.supply.objectiveSupply(&s.reader(), marine, 0));
+    try expectEqual(1, engine.rules.supply.objectiveSupply(&s.reader(), marine, 0));
 }
 
 /// A token of player 0 at `position`, as an ability of theirs would place it.
@@ -415,7 +415,7 @@ test "a token answers its ability's aura for as long as it lies there" {
 
 fn detected(s: *GameScenario, unit: engine.UnitId) bool {
     var question: Question = .{ .detection = .{ .unit = unit } };
-    engine.asking.ask(&s.reader(), unit, &question);
+    engine.rules.ask.ask(&s.reader(), unit, &question);
     return question.detection.detected;
 }
 

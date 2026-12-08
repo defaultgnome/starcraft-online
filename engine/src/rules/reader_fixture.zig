@@ -4,8 +4,10 @@
 const std = @import("std");
 const data = @import("data");
 const GameView = @import("../game_view.zig").GameView;
+const ids = @import("../ids.zig");
 const Reader = @import("../abilities/reader.zig").Reader;
 const Scratch = @import("../query/Scratch.zig");
+const player_file = @import("../player.zig");
 const unit_file = @import("../unit.zig");
 const Unit = unit_file.Unit;
 
@@ -14,6 +16,8 @@ pub const Fixture = struct {
     view: @import("../game_view.zig").GameView,
     arena: std.heap.ArenaAllocator,
     scratch: @import("../query/Scratch.zig"),
+    /// The one card `seat` gives a player: the view points at it, so keep the Fixture in place.
+    seated: [1]player_file.CardState,
 
     pub const models: [3]@import("../unit.zig").Model = @splat(.{
         .position = .{ .x = 100, .y = 100 },
@@ -40,6 +44,12 @@ pub const Fixture = struct {
             .units = &fixture.units,
             .decisions = &.{},
         };
+    }
+
+    /// Gives the player this card as their whole hand.
+    pub fn seat(fixture: *Fixture, player: ids.PlayerId, card: player_file.CardRef) void {
+        fixture.seated = .{.{ .card = card }};
+        fixture.view.players[player].cards = &fixture.seated;
     }
 
     pub fn reader(fixture: *Fixture) Reader {

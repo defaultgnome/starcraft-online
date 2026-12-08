@@ -5,25 +5,11 @@ const engine = @import("engine");
 const data = @import("data");
 const GameScenario = engine.GameScenario;
 const Point = engine.geometry.Point;
+const at = GameScenario.at;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 
 const open_ground: engine.Battlefield = .{ .width = 4400, .height = 3000, .terrain = &.{} };
-
-fn at(x: i32, y: i32) Point {
-    return .{ .x = x, .y = y };
-}
-
-fn put(
-    s: *GameScenario,
-    owner: engine.PlayerId,
-    profile: data.UnitProfileId,
-    position: Point,
-) !engine.UnitId {
-    const id = try s.unit(owner, profile, 1, &.{});
-    try s.place(id, &.{position});
-    return id;
-}
 
 /// A Base radius, in 1/100 inch.
 fn radius(profile: data.UnitProfileId) i32 {
@@ -32,39 +18,25 @@ fn radius(profile: data.UnitProfileId) i32 {
 }
 
 /// Player 0's turn to activate, holding the Zerg Swarm (index 0) and two Tactical Cards.
-fn turn(s: *GameScenario, phase: engine.Phase, second: data.TacticalCardId) !void {
-    s.state.public.players[0].cards = try s.arena.allocator().dupe(engine.CardState, &.{
+fn beginTurn(s: *GameScenario, phase: engine.Phase, second: data.TacticalCardId) !void {
+    try s.deal(0, &.{
         .{ .card = .{ .faction = .zerg_swarm } },
         .{ .card = .{ .tactical = second } },
         .{ .card = .{ .tactical = .hatchery } },
     });
-    try s.phase(1, phase);
-    try s.decide(.{ .activation = .{ .player = 0 } });
-}
-
-fn use(
-    s: *GameScenario,
-    unit: engine.UnitId,
-    owner: engine.AbilityOwner,
-    ability: data.AbilityId,
-    targets: []const engine.Target,
-    payment: []const engine.CardIndex,
-) !?engine.Rejection {
-    const result = try s.command(0, .{ .use_ability = .{
-        .unit = unit,
-        .owner = owner,
-        .ability = ability,
-        .targets = targets,
-        .payment = payment,
-    } });
-    return switch (result) {
-        .accepted => null,
-        .rejected => |why| why,
-    };
+    try s.activation(phase, 0);
 }
 
 fn statuses(s: *GameScenario, unit: engine.UnitId) engine.Statuses {
-    return s.state.public.findUnit(unit).?.statuses;
+    return s.unitOf(unit).statuses;
+}
+
+/// The Rejection of a use of an ability, or null when it was accepted.
+fn refusedBy(s: *GameScenario, used: GameScenario.Use) !?engine.Rejection {
+    return switch (try s.use(used)) {
+        .accepted => null,
+        .rejected => |why| why,
+    };
 }
 
 fn burrowed(s: *GameScenario, unit: engine.UnitId) !void {
@@ -74,9 +46,13 @@ fn burrowed(s: *GameScenario, unit: engine.UnitId) !void {
 test "Burrow: an Unengaged Unit gains the Burrowed Status, and HIDDEN with it" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const roach = try put(&s, 0, .roach, at(1000, 1000));
-    try turn(&s, .movement, .roach_warren);
-    try expectEqual(null, try use(&s, roach, .{ .unit = roach }, .burrow, &.{}, &.{ 0, 1 }));
+    const roach = try s.put(0, .roach, .{ .at = &.{at(1000, 1000)} });
+    try beginTurn(&s, .movement, .roach_warren);
+    try expectEqual(null, try refusedBy(&s, .{
+        .unit = roach,
+        .ability = .burrow,
+        .payment = &.{ 0, 1 },
+    }));
     try expect(statuses(&s, roach).burrowed);
     try expect(statuses(&s, roach).hidden);
 }
@@ -84,10 +60,14 @@ test "Burrow: an Unengaged Unit gains the Burrowed Status, and HIDDEN with it" {
 test "Burrow: a Burrowed Unit loses the Status" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const roach = try put(&s, 0, .roach, at(1000, 1000));
+    const roach = try s.put(0, .roach, .{ .at = &.{at(1000, 1000)} });
     try burrowed(&s, roach);
-    try turn(&s, .movement, .roach_warren);
-    try expectEqual(null, try use(&s, roach, .{ .unit = roach }, .burrow, &.{}, &.{ 0, 1 }));
+    try beginTurn(&s, .movement, .roach_warren);
+    try expectEqual(null, try refusedBy(&s, .{
+        .unit = roach,
+        .ability = .burrow,
+        .payment = &.{ 0, 1 },
+    }));
     try expect(!statuses(&s, roach).burrowed);
     try expect(!statuses(&s, roach).hidden);
 }
@@ -95,17 +75,24 @@ test "Burrow: a Burrowed Unit loses the Status" {
 test "Burrow: refused while Engaged, and with a target" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const roach = try put(&s, 0, .roach, at(1000, 1000));
-    const marine = try put(&s, 1, .marine, at(1000 + radius(.roach) + radius(.marine), 1000));
-    try turn(&s, .movement, .roach_warren);
+    const roach = try s.put(0, .roach, .{ .at = &.{at(1000, 1000)} });
+    const marine = try s.put(1, .marine, .{
+        .at = &.{at(1000 + radius(.roach) + radius(.marine), 1000)},
+    });
+    try beginTurn(&s, .movement, .roach_warren);
     const aimed: []const engine.Target = &.{.{ .unit = marine }};
     try expectEqual(
         .target_illegal,
-        try use(&s, roach, .{ .unit = roach }, .burrow, aimed, &.{ 0, 1 }),
+        try refusedBy(&s, .{
+            .unit = roach,
+            .ability = .burrow,
+            .targets = aimed,
+            .payment = &.{ 0, 1 },
+        }),
     );
     try expectEqual(
         .unit_engaged,
-        try use(&s, roach, .{ .unit = roach }, .burrow, &.{}, &.{ 0, 1 }),
+        try refusedBy(&s, .{ .unit = roach, .ability = .burrow, .payment = &.{ 0, 1 } }),
     );
     try expect(!statuses(&s, roach).burrowed);
 }
@@ -113,42 +100,62 @@ test "Burrow: refused while Engaged, and with a target" {
 test "Lie in Wait: the active, Unengaged Ground Unit gains the Burrowed Status" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const roach = try put(&s, 0, .roach, at(1000, 1000));
-    try turn(&s, .movement, .roach_warren);
-    try expectEqual(null, try use(&s, roach, .{ .card = 2 }, .lie_in_wait, &.{}, &.{}));
+    const roach = try s.put(0, .roach, .{ .at = &.{at(1000, 1000)} });
+    try beginTurn(&s, .movement, .roach_warren);
+    try expectEqual(null, try refusedBy(&s, .{
+        .unit = roach,
+        .owner = .{ .card = 2 },
+        .ability = .lie_in_wait,
+    }));
     try expect(statuses(&s, roach).burrowed);
 }
 
 test "Lie in Wait: refused for an Engaged Unit and for a Flying one" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const roach = try put(&s, 0, .roach, at(1000, 1000));
-    _ = try put(&s, 1, .marine, at(1000 + radius(.roach) + radius(.marine), 1000));
-    const flyer = try put(&s, 0, .raven, at(2000, 2000));
-    try turn(&s, .movement, .roach_warren);
-    const engaged = try use(&s, roach, .{ .card = 2 }, .lie_in_wait, &.{}, &.{});
+    const roach = try s.put(0, .roach, .{ .at = &.{at(1000, 1000)} });
+    _ = try s.put(1, .marine, .{ .at = &.{at(1000 + radius(.roach) + radius(.marine), 1000)} });
+    const flyer = try s.put(0, .raven, .{ .at = &.{at(2000, 2000)} });
+    try beginTurn(&s, .movement, .roach_warren);
+    const engaged = try refusedBy(&s, .{
+        .unit = roach,
+        .owner = .{ .card = 2 },
+        .ability = .lie_in_wait,
+    });
     try expectEqual(.unit_engaged, engaged);
-    const flying = try use(&s, flyer, .{ .card = 2 }, .lie_in_wait, &.{}, &.{});
+    const flying = try refusedBy(&s, .{
+        .unit = flyer,
+        .owner = .{ .card = 2 },
+        .ability = .lie_in_wait,
+    });
     try expectEqual(.target_illegal, flying);
 }
 
 test "R-111 Lie in Wait is refused for a Biological Structure" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const launcher = try put(&s, 0, .bile_launcher, at(1000, 1000));
-    try turn(&s, .movement, .roach_warren);
-    const refused = try use(&s, launcher, .{ .card = 2 }, .lie_in_wait, &.{}, &.{});
+    const launcher = try s.put(0, .bile_launcher, .{ .at = &.{at(1000, 1000)} });
+    try beginTurn(&s, .movement, .roach_warren);
+    const refused = try refusedBy(&s, .{
+        .unit = launcher,
+        .owner = .{ .card = 2 },
+        .ability = .lie_in_wait,
+    });
     try expectEqual(.target_illegal, refused);
 }
 
 test "Nasty Surprise: the active Ground Unit loses the Burrowed Status, even Engaged" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const roach = try put(&s, 0, .roach, at(1000, 1000));
-    _ = try put(&s, 1, .marine, at(1000 + radius(.roach) + radius(.marine), 1000));
+    const roach = try s.put(0, .roach, .{ .at = &.{at(1000, 1000)} });
+    _ = try s.put(1, .marine, .{ .at = &.{at(1000 + radius(.roach) + radius(.marine), 1000)} });
     try burrowed(&s, roach);
-    try turn(&s, .assault, .roach_warren);
-    try expectEqual(null, try use(&s, roach, .{ .card = 1 }, .nasty_surprise, &.{}, &.{}));
+    try beginTurn(&s, .assault, .roach_warren);
+    try expectEqual(null, try refusedBy(&s, .{
+        .unit = roach,
+        .owner = .{ .card = 1 },
+        .ability = .nasty_surprise,
+    }));
     try expect(!statuses(&s, roach).burrowed);
     try expect(!statuses(&s, roach).hidden);
 }
@@ -156,12 +163,17 @@ test "Nasty Surprise: the active Ground Unit loses the Burrowed Status, even Eng
 test "Rapid Burrowing: a friendly Ground Zerg Unit burrows, even already Activated" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const queen = try put(&s, 0, .queen, at(1000, 1000));
-    const roach = try put(&s, 0, .roach, at(3000, 2000));
-    try turn(&s, .movement, .roach_warren);
+    const queen = try s.put(0, .queen, .{ .at = &.{at(1000, 1000)} });
+    const roach = try s.put(0, .roach, .{ .at = &.{at(3000, 2000)} });
+    try beginTurn(&s, .movement, .roach_warren);
     try s.apply(.{ .activation_marked = .{ .unit = roach, .phase = .movement } });
     const target: []const engine.Target = &.{.{ .unit = roach }};
-    try expectEqual(null, try use(&s, queen, .{ .card = 0 }, .rapid_burrowing, target, &.{}));
+    try expectEqual(null, try refusedBy(&s, .{
+        .unit = queen,
+        .owner = .{ .card = 0 },
+        .ability = .rapid_burrowing,
+        .targets = target,
+    }));
     try expect(statuses(&s, roach).burrowed);
     try expect(!statuses(&s, queen).burrowed);
 }
@@ -169,19 +181,28 @@ test "Rapid Burrowing: a friendly Ground Zerg Unit burrows, even already Activat
 test "Rapid Burrowing: refused for an enemy, an Engaged, a non-Zerg or a Structure target" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const queen = try put(&s, 0, .queen, at(500, 500));
-    const engaged = try put(&s, 0, .roach, at(1000, 1000));
-    const enemy = try put(&s, 1, .roach, at(1000 + 2 * radius(.roach), 1000));
-    const far_enemy = try put(&s, 1, .roach, at(3000, 1000));
-    const terran = try put(&s, 0, .marine, at(2000, 2000));
-    const launcher = try put(&s, 0, .bile_launcher, at(3000, 2500));
-    try turn(&s, .movement, .roach_warren);
+    const queen = try s.put(0, .queen, .{ .at = &.{at(500, 500)} });
+    const engaged = try s.put(0, .roach, .{ .at = &.{at(1000, 1000)} });
+    const enemy = try s.put(1, .roach, .{ .at = &.{at(1000 + 2 * radius(.roach), 1000)} });
+    const far_enemy = try s.put(1, .roach, .{ .at = &.{at(3000, 1000)} });
+    const terran = try s.put(0, .marine, .{ .at = &.{at(2000, 2000)} });
+    const launcher = try s.put(0, .bile_launcher, .{ .at = &.{at(3000, 2500)} });
+    try beginTurn(&s, .movement, .roach_warren);
     for ([_]engine.UnitId{ engaged, enemy, far_enemy, terran, launcher }) |unit| {
         const target: []const engine.Target = &.{.{ .unit = unit }};
-        const refused = try use(&s, queen, .{ .card = 0 }, .rapid_burrowing, target, &.{});
+        const refused = try refusedBy(&s, .{
+            .unit = queen,
+            .owner = .{ .card = 0 },
+            .ability = .rapid_burrowing,
+            .targets = target,
+        });
         try expectEqual(.target_illegal, refused);
     }
-    const none = try use(&s, queen, .{ .card = 0 }, .rapid_burrowing, &.{}, &.{});
+    const none = try refusedBy(&s, .{
+        .unit = queen,
+        .owner = .{ .card = 0 },
+        .ability = .rapid_burrowing,
+    });
     try expectEqual(.target_illegal, none);
 }
 
@@ -189,12 +210,17 @@ test "Rapid Burrowing: refused for an enemy, an Engaged, a non-Zerg or a Structu
 fn grip(gap: i32) !?engine.Rejection {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const kerrigan = try put(&s, 0, .kerrigan, at(1000, 1000));
+    const kerrigan = try s.put(0, .kerrigan, .{ .at = &.{at(1000, 1000)} });
     const x = 1000 + gap + radius(.kerrigan) + radius(.marine);
-    const marine = try put(&s, 1, .marine, at(x, 1000));
-    try turn(&s, .movement, .roach_warren);
+    const marine = try s.put(1, .marine, .{ .at = &.{at(x, 1000)} });
+    try beginTurn(&s, .movement, .roach_warren);
     const target: []const engine.Target = &.{.{ .unit = marine }};
-    const refused = try use(&s, kerrigan, .{ .unit = kerrigan }, .crushing_grip, target, &.{0});
+    const refused = try refusedBy(&s, .{
+        .unit = kerrigan,
+        .ability = .crushing_grip,
+        .targets = target,
+        .payment = &.{0},
+    });
     try expectEqual(refused == null, s.reader().activatedThisPhase(marine));
     return refused;
 }
@@ -207,11 +233,16 @@ test "Crushing Grip: an Enemy Unit within 12 inches counts as Activated this Pha
 test "Crushing Grip: refused for a friendly Unit" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const kerrigan = try put(&s, 0, .kerrigan, at(1000, 1000));
-    const roach = try put(&s, 0, .roach, at(1500, 1000));
-    try turn(&s, .movement, .roach_warren);
+    const kerrigan = try s.put(0, .kerrigan, .{ .at = &.{at(1000, 1000)} });
+    const roach = try s.put(0, .roach, .{ .at = &.{at(1500, 1000)} });
+    try beginTurn(&s, .movement, .roach_warren);
     const target: []const engine.Target = &.{.{ .unit = roach }};
-    const refused = try use(&s, kerrigan, .{ .unit = kerrigan }, .crushing_grip, target, &.{0});
+    const refused = try refusedBy(&s, .{
+        .unit = kerrigan,
+        .ability = .crushing_grip,
+        .targets = target,
+        .payment = &.{0},
+    });
     try expectEqual(.target_illegal, refused);
 }
 
@@ -225,13 +256,12 @@ const HurtNearQueen = struct {
     fn init(hurt: data.UnitProfileId, gap: i32) !HurtNearQueen {
         var s = GameScenario.init(open_ground);
         errdefer s.deinit();
-        const marine = try put(&s, 0, .marine, at(1000, 1000));
-        const target = try put(&s, 1, hurt, at(1600, 1000));
+        const marine = try s.put(0, .marine, .{ .at = &.{at(1000, 1000)} });
+        const target = try s.put(1, hurt, .{ .at = &.{at(1600, 1000)} });
         const y = 1000 + gap + radius(hurt) + radius(.queen);
-        const queen = try put(&s, 1, .queen, at(1600, y));
-        s.state.public.players[1].cards = &.{.{ .card = .{ .faction = .zerg_swarm } }};
-        try s.phase(1, .assault);
-        try s.decide(.{ .activation = .{ .player = 0 } });
+        const queen = try s.put(1, .queen, .{ .at = &.{at(1600, y)} });
+        try s.deal(1, &.{.{ .card = .{ .faction = .zerg_swarm } }});
+        try s.activation(.assault, 0);
         return .{ .s = s, .marine = marine, .hurt = target, .queen = queen };
     }
 
@@ -248,7 +278,7 @@ const HurtNearQueen = struct {
             .target = target,
         } });
         try expect(result == .accepted);
-        const top = w.s.state.public.decisionTop() orelse return null;
+        const top = w.s.view().decisionTop() orelse return null;
         return if (top == .reaction_window) top.reaction_window else null;
     }
 };
@@ -265,7 +295,7 @@ test "Transfusion: another friendly Biological Unit within 4 inches suffers 2 le
         .payment = &.{0},
     } });
     try expect(result == .accepted);
-    try expectEqual(amount -| 2, w.s.state.public.findUnit(w.hurt).?.damage);
+    try expectEqual(amount -| 2, w.s.unitOf(w.hurt).damage);
 }
 
 test "Transfusion: not offered past 4 inches, for the Queen herself, or a non-Biological Unit" {
@@ -287,13 +317,13 @@ fn carried(
     profile: data.UnitProfileId,
     upgrade: data.UpgradeId,
     name: []const u8,
-) engine.loadout.WeaponSlot {
+) engine.rules.loadout.WeaponSlot {
     const card = &data.units[@backingInt(profile)];
-    const held = engine.loadout.loadout(card, &.{upgrade}, 1);
+    const held = engine.rules.loadout.loadout(card, &.{upgrade}, 1);
     return held.slots()[held.slotNamed(name).?];
 }
 
-fn added(slot: engine.loadout.WeaponSlot) []const @TypeOf(slot.keywords_added[0]) {
+fn added(slot: engine.rules.loadout.WeaponSlot) []const @TypeOf(slot.keywords_added[0]) {
     return slot.keywords_added[0..slot.keywords_added_count];
 }
 

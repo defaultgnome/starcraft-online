@@ -5,7 +5,8 @@ const engine = @import("engine");
 const data = @import("data");
 const GameScenario = engine.GameScenario;
 const Point = engine.geometry.Point;
-const WeaponStats = engine.characteristics.WeaponStats;
+const at = GameScenario.at;
+const WeaponStats = engine.rules.characteristics.WeaponStats;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 
@@ -27,41 +28,9 @@ const den = 3;
 const zagaras = 4;
 const chamber = 5;
 
-fn at(x: i32, y: i32) Point {
-    return .{ .x = x, .y = y };
-}
-
-fn put(
-    s: *GameScenario,
-    owner: engine.PlayerId,
-    profile: data.UnitProfileId,
-    upgrades: []const data.UpgradeId,
-    positions: []const Point,
-) !engine.UnitId {
-    const id = try s.unit(owner, profile, @intCast(positions.len), upgrades);
-    try s.place(id, positions);
-    return id;
-}
-
-fn turn(s: *GameScenario, phase: engine.Phase, player: engine.PlayerId) !void {
-    s.state.public.players[0].cards = zerg_cards;
-    try s.phase(1, phase);
-    try s.decide(.{ .activation = .{ .player = player } });
-}
-
-fn useCard(
-    s: *GameScenario,
-    unit: engine.UnitId,
-    card: u8,
-    ability: data.AbilityId,
-) !engine.StepResult {
-    return s.command(0, .{ .use_ability = .{
-        .unit = unit,
-        .owner = .{ .card = card },
-        .ability = ability,
-        .targets = &.{},
-        .payment = &.{},
-    } });
+fn beginTurn(s: *GameScenario, phase: engine.Phase, player: engine.PlayerId) !void {
+    try s.deal(0, zerg_cards);
+    try s.activation(phase, player);
 }
 
 /// The stats of the Unit's first weapon of `phase` against `target`.
@@ -75,7 +44,7 @@ fn statsOf(
     const carried = reader.loadout(attacker);
     for (carried.slots()) |*slot| {
         if (!std.mem.eql(u8, @tagName(slot.weapon.phase), @tagName(phase))) continue;
-        return engine.characteristics.weapon(&reader, attacker, slot, target);
+        return engine.rules.characteristics.weapon(&reader, attacker, slot, target);
     }
     return error.NoSuchWeapon;
 }
@@ -97,12 +66,16 @@ fn keyword(
 test "Predation: the active Unit's Close Combat Weapons gain INSTANT" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const roach = try put(&s, 0, .roach, &.{}, &.{at(1000, 1000)});
-    const enemy = try put(&s, 1, .marine, &.{}, &.{at(1150, 1000)});
-    try turn(&s, .combat, 0);
+    const roach = try s.put(0, .roach, .{ .at = &.{at(1000, 1000)} });
+    const enemy = try s.put(1, .marine, .{ .at = &.{at(1150, 1000)} });
+    try beginTurn(&s, .combat, 0);
     try expectEqual(null, keyword(try statsOf(&s, roach, .combat, enemy), .instant));
 
-    try expect((try useCard(&s, roach, lair, .predation)) == .accepted);
+    try expect((try s.use(.{
+        .unit = roach,
+        .owner = .{ .card = lair },
+        .ability = .predation,
+    })) == .accepted);
     try expectEqual(0, keyword(try statsOf(&s, roach, .combat, enemy), .instant));
     try expectEqual(null, keyword(try statsOf(&s, roach, .assault, enemy), .instant));
 }
@@ -110,11 +83,15 @@ test "Predation: the active Unit's Close Combat Weapons gain INSTANT" {
 test "Feral Rage: the first Close Combat Weapon used gains PRECISION (2)" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const roach = try put(&s, 0, .roach, &.{}, &.{at(1000, 1000)});
-    const enemy = try put(&s, 1, .marine, &.{}, &.{at(1150, 1000)});
-    try turn(&s, .combat, 0);
+    const roach = try s.put(0, .roach, .{ .at = &.{at(1000, 1000)} });
+    const enemy = try s.put(1, .marine, .{ .at = &.{at(1150, 1000)} });
+    try beginTurn(&s, .combat, 0);
 
-    try expect((try useCard(&s, roach, pool, .feral_rage)) == .accepted);
+    try expect((try s.use(.{
+        .unit = roach,
+        .owner = .{ .card = pool },
+        .ability = .feral_rage,
+    })) == .accepted);
     const claws = try statsOf(&s, roach, .combat, enemy);
     try expectEqual(2, keyword(claws, .precision));
     try expectEqual(1, claws.spends.len);
@@ -124,11 +101,15 @@ test "Feral Rage: the first Close Combat Weapon used gains PRECISION (2)" {
 test "Missile Attacks: the first Ranged Weapon used gains PRECISION (1)" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const roach = try put(&s, 0, .roach, &.{}, &.{at(1000, 1000)});
-    const enemy = try put(&s, 1, .marine, &.{}, &.{at(1600, 1000)});
-    try turn(&s, .assault, 0);
+    const roach = try s.put(0, .roach, .{ .at = &.{at(1000, 1000)} });
+    const enemy = try s.put(1, .marine, .{ .at = &.{at(1600, 1000)} });
+    try beginTurn(&s, .assault, 0);
 
-    try expect((try useCard(&s, roach, den, .missile_attacks)) == .accepted);
+    try expect((try s.use(.{
+        .unit = roach,
+        .owner = .{ .card = den },
+        .ability = .missile_attacks,
+    })) == .accepted);
     const spines = try statsOf(&s, roach, .assault, enemy);
     try expectEqual(1, keyword(spines, .precision));
     try expectEqual(1, spines.spends.len);
@@ -138,11 +119,15 @@ test "Missile Attacks: the first Ranged Weapon used gains PRECISION (1)" {
 test "Scourge Queen: outnumbering the Engaged enemies gives INSTANT and PRECISION (4)" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const lings = try put(&s, 0, .zergling, &.{}, &.{ at(1000, 1000), at(1000, 1120) });
-    const enemy = try put(&s, 1, .marine, &.{}, &.{at(1150, 1000)});
-    try turn(&s, .combat, 0);
+    const lings = try s.put(0, .zergling, .{ .at = &.{ at(1000, 1000), at(1000, 1120) } });
+    const enemy = try s.put(1, .marine, .{ .at = &.{at(1150, 1000)} });
+    try beginTurn(&s, .combat, 0);
 
-    try expect((try useCard(&s, lings, zagaras, .scourge_queen)) == .accepted);
+    try expect((try s.use(.{
+        .unit = lings,
+        .owner = .{ .card = zagaras },
+        .ability = .scourge_queen,
+    })) == .accepted);
     const claws = try statsOf(&s, lings, .combat, enemy);
     try expectEqual(0, keyword(claws, .instant));
     try expectEqual(4, keyword(claws, .precision));
@@ -151,43 +136,47 @@ test "Scourge Queen: outnumbering the Engaged enemies gives INSTANT and PRECISIO
 test "Scourge Queen is refused without more models than the Engaged enemies" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const lings = try put(&s, 0, .zergling, &.{}, &.{at(1000, 1000)});
-    _ = try put(&s, 1, .marine, &.{}, &.{at(1150, 1000)});
-    try turn(&s, .combat, 0);
+    const lings = try s.put(0, .zergling, .{ .at = &.{at(1000, 1000)} });
+    _ = try s.put(1, .marine, .{ .at = &.{at(1150, 1000)} });
+    try beginTurn(&s, .combat, 0);
 
-    const refused = try useCard(&s, lings, zagaras, .scourge_queen);
+    const refused = try s.use(.{
+        .unit = lings,
+        .owner = .{ .card = zagaras },
+        .ability = .scourge_queen,
+    });
     try expectEqual(.target_illegal, refused.rejected);
 }
 
 fn evadeGranted(s: *GameScenario, defender: engine.UnitId, attacker: engine.UnitId) bool {
     const reader = s.reader();
-    var question: engine.questions.Question = .{ .evade_granted = .{
+    var question: engine.rules.question.Question = .{ .evade_granted = .{
         .defender = defender,
         .attacker = attacker,
         .attack_kind = .ranged,
     } };
-    engine.asking.ask(&reader, defender, &question);
+    engine.rules.ask.ask(&reader, defender, &question);
     return question.evade_granted.granted;
 }
 
 fn evadeModifier(s: *GameScenario, defender: engine.UnitId, attacker: engine.UnitId) i16 {
     const reader = s.reader();
-    var question: engine.questions.Question = .{ .evade_roll = .{
+    var question: engine.rules.question.Question = .{ .evade_roll = .{
         .defender = defender,
         .attacker = attacker,
     } };
-    engine.asking.ask(&reader, defender, &question);
+    engine.rules.ask.ask(&reader, defender, &question);
     return question.evade_roll.tally.modifier;
 }
 
 test "Mutating Carapace: Evade with +2 against the selected enemy alone" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const kerrigan = try put(&s, 0, .kerrigan, &.{}, &.{at(1000, 1000)});
-    const chosen = try put(&s, 1, .marine, &.{}, &.{at(1800, 1000)});
-    const other = try put(&s, 1, .marine, &.{}, &.{at(1800, 1500)});
-    const far = try put(&s, 1, .marine, &.{}, &.{at(3500, 1000)});
-    try turn(&s, .movement, 0);
+    const kerrigan = try s.put(0, .kerrigan, .{ .at = &.{at(1000, 1000)} });
+    const chosen = try s.put(1, .marine, .{ .at = &.{at(1800, 1000)} });
+    const other = try s.put(1, .marine, .{ .at = &.{at(1800, 1500)} });
+    const far = try s.put(1, .marine, .{ .at = &.{at(3500, 1000)} });
+    try beginTurn(&s, .movement, 0);
     const use: engine.Command.UseAbility = .{
         .unit = kerrigan,
         .owner = .{ .unit = kerrigan },
@@ -223,18 +212,18 @@ const Attacked = struct {
     ) !Attacked {
         var s = GameScenario.init(open_ground);
         errdefer s.deinit();
-        _ = try put(&s, 0, profile, upgrades, &.{at(1000, 1000)});
+        _ = try s.put(0, profile, .{ .at = &.{at(1000, 1000)}, .upgrades = upgrades });
         const x: i32 = if (phase == .combat) 1150 else 1700;
-        _ = try put(&s, 1, enemy, &.{}, &.{at(x, 1000)});
-        _ = try put(&s, 0, .roach, &.{}, &.{at(1000, 2500)});
-        try turn(&s, phase, 1);
+        _ = try s.put(1, enemy, .{ .at = &.{at(x, 1000)} });
+        _ = try s.put(0, .roach, .{ .at = &.{at(1000, 2500)} });
+        try beginTurn(&s, phase, 1);
         return .{ .s = s };
     }
 
     /// Leaves player 0 only this card, so that no other card's Reaction opens a window. The
     /// Faction Card of `zerg_cards` also pays.
-    fn hold(a: *Attacked, card: u8) void {
-        a.s.state.public.players[0].cards = zerg_cards[card..][0..1];
+    fn hold(a: *Attacked, card: u8) !void {
+        try a.s.deal(0, zerg_cards[card..][0..1]);
     }
 
     /// Every die to hit succeeds and every later one fails.
@@ -246,7 +235,7 @@ const Attacked = struct {
     }
 
     fn attack(a: *Attacked, weapon: u8) !engine.StepResult {
-        const sent: engine.Command = if (a.s.state.public.phase == .combat)
+        const sent: engine.Command = if (a.s.view().phase == .combat)
             .{ .close_combat_attack = .{ .unit = attacker, .target = victim, .weapon = weapon } }
         else
             .{ .ranged_attack = .{ .unit = attacker, .target = victim, .weapon = weapon } };
@@ -256,7 +245,7 @@ const Attacked = struct {
     }
 
     fn window(a: *const Attacked) ?engine.Decision.ReactionWindow {
-        const top = a.s.state.public.decisionTop() orelse return null;
+        const top = a.s.view().decisionTop() orelse return null;
         return if (top == .reaction_window) top.reaction_window else null;
     }
 
@@ -278,7 +267,7 @@ const Attacked = struct {
     }
 
     fn damage(a: *const Attacked) u16 {
-        return a.s.state.public.findUnit(victim).?.damage;
+        return a.s.unitOf(victim).damage;
     }
 };
 
@@ -294,8 +283,8 @@ fn targetNumber(result: engine.StepResult, purpose: anytype) ?u4 {
 test "Debilitating Saliva: DEBUFF Hit (1) on the shooting Unit's Ranged Weapons" {
     var a = try Attacked.init(.assault, .zergling, &.{}, .marine);
     defer a.s.deinit();
-    a.hold(swarm);
-    const vile = try put(&a.s, 0, .vile, &.{}, &.{at(1700, 1500)});
+    try a.hold(swarm);
+    const vile = try a.s.put(0, .vile, .{ .at = &.{at(1700, 1500)} });
     const ranged = (try statsOf(&a.s, Attacked.attacker, .assault, Attacked.victim)).hit;
     const melee = (try statsOf(&a.s, Attacked.attacker, .combat, Attacked.victim)).hit;
     _ = try a.attack(0);
@@ -311,8 +300,8 @@ test "Debilitating Saliva: DEBUFF Hit (1) on the shooting Unit's Ranged Weapons"
 test "Debilitating Saliva does not answer a shooter beyond 8 inches" {
     var a = try Attacked.init(.assault, .zergling, &.{}, .marine);
     defer a.s.deinit();
-    a.hold(swarm);
-    _ = try put(&a.s, 0, .vile, &.{}, &.{at(3000, 1000)});
+    try a.hold(swarm);
+    _ = try a.s.put(0, .vile, .{ .at = &.{at(3000, 1000)} });
     _ = try a.attack(0);
     try expectEqual(null, a.window());
 }
@@ -320,7 +309,7 @@ test "Debilitating Saliva does not answer a shooter beyond 8 inches" {
 test "Instinctive Reaction: an Evade Roll against a Close Combat Attack" {
     var a = try Attacked.init(.combat, .zergling, &.{}, .marine);
     defer a.s.deinit();
-    a.hold(zagaras);
+    try a.hold(zagaras);
     // A Marine strikes with one die.
     try a.forceHits(1);
     _ = try a.attack(1);
@@ -336,7 +325,7 @@ test "Instinctive Reaction: an Evade Roll against a Close Combat Attack" {
 test "Instinctive Reaction is not offered against a Ranged Attack" {
     var a = try Attacked.init(.assault, .zergling, &.{}, .marine);
     defer a.s.deinit();
-    a.hold(zagaras);
+    try a.hold(zagaras);
     _ = try a.attack(0);
     try expectEqual(null, a.window());
 }
@@ -344,7 +333,7 @@ test "Instinctive Reaction is not offered against a Ranged Attack" {
 test "Brood Instinct: +1 to the Evade Roll" {
     var a = try Attacked.init(.assault, .zergling, &.{}, .marine);
     defer a.s.deinit();
-    a.hold(swarm);
+    try a.hold(swarm);
     try a.s.apply(.{ .status_changed = .{
         .unit = Attacked.victim,
         .status = .hidden,
@@ -365,7 +354,7 @@ test "Brood Instinct: +1 to the Evade Roll" {
 fn unreducedDamage() !u16 {
     var a = try Attacked.init(.assault, .roach, &.{}, .marine);
     defer a.s.deinit();
-    a.hold(chamber);
+    try a.hold(chamber);
     try a.forceHits(2);
     _ = try a.attack(0);
     while (a.window() != null) _ = try a.decline();
@@ -376,7 +365,7 @@ test "Carapace: TOUGH (1) for this Armour Roll, for the Unit rolling" {
     const unreduced = try unreducedDamage();
     var a = try Attacked.init(.assault, .roach, &.{}, .marine);
     defer a.s.deinit();
-    a.hold(chamber);
+    try a.hold(chamber);
     try a.forceHits(2);
     _ = try a.attack(0);
     try expectEqual(.armour_roll, std.meta.activeTag(a.window().?.trigger));
@@ -394,7 +383,7 @@ test "Carapace: TOUGH (1) for this Armour Roll, for the Unit rolling" {
 fn hydraliskDamage(upgrades: []const data.UpgradeId, instant: bool) !u16 {
     var a = try Attacked.init(.assault, .hydralisk, upgrades, .marine);
     defer a.s.deinit();
-    a.s.state.public.players[0].cards = &.{};
+    try a.s.deal(0, &.{});
     if (instant) try a.s.apply(.{ .effect_added = .{
         .unit = Attacked.attacker,
         .effect = .{
@@ -417,45 +406,45 @@ test "Ancillary Carapace: TOUGH (1) on an Armour Roll, INSTANT or not" {
 }
 
 /// The events of the Hydralisk's carapace being spent by an Armour Roll made now.
-fn armourRoll(exec: *engine.Exec, unit: engine.UnitId) !usize {
-    const before = exec.events.items.len;
-    try engine.notify.notify(exec, .{ .armour_roll = .{
+fn armourRoll(s: *GameScenario, unit: engine.UnitId) !usize {
+    try s.notify(.{ .armour_roll = .{
         .unit = unit,
         .attacker = null,
         .amount = 2,
     } });
-    return exec.events.items.len - before;
+    return s.emitted().len;
 }
 
 test "R-118 Ancillary Carapace: once per Activation, once per Phase outside one" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const hydra = try put(&s, 0, .hydralisk, &.{.ancillary_carapace}, &.{at(1000, 1000)});
-    const enemy = try put(&s, 1, .marine, &.{}, &.{at(1700, 1000)});
-    try turn(&s, .assault, 1);
-    var exec = engine.Exec.init(s.arena.allocator(), &s.state);
-
-    try expectEqual(1, try armourRoll(&exec, hydra));
-    try expectEqual(0, try armourRoll(&exec, hydra));
+    const hydra = try s.put(0, .hydralisk, .{
+        .at = &.{at(1000, 1000)},
+        .upgrades = &.{.ancillary_carapace},
+    });
+    const enemy = try s.put(1, .marine, .{ .at = &.{at(1700, 1000)} });
+    try beginTurn(&s, .assault, 1);
+    try expectEqual(1, try armourRoll(&s, hydra));
+    try expectEqual(0, try armourRoll(&s, hydra));
     // An Activation starts, of either player.
-    try exec.emit(.{ .unit_activated = .{ .unit = enemy } });
-    try engine.notify.notify(&exec, .{ .activation_started = .{ .unit = enemy } });
-    try expectEqual(1, try armourRoll(&exec, hydra));
-    try expectEqual(0, try armourRoll(&exec, hydra));
-    try exec.emit(.{ .unit_activated = .{ .unit = hydra } });
-    try engine.notify.notify(&exec, .{ .activation_started = .{ .unit = hydra } });
-    try expectEqual(1, try armourRoll(&exec, hydra));
+    try s.apply(.{ .unit_activated = .{ .unit = enemy } });
+    try s.notify(.{ .activation_started = .{ .unit = enemy } });
+    try expectEqual(1, try armourRoll(&s, hydra));
+    try expectEqual(0, try armourRoll(&s, hydra));
+    try s.apply(.{ .unit_activated = .{ .unit = hydra } });
+    try s.notify(.{ .activation_started = .{ .unit = hydra } });
+    try expectEqual(1, try armourRoll(&s, hydra));
     // Outside again, in the same Phase: already used there.
-    try engine.stack.ask(&exec, .{ .activation = .{ .player = 0 } }, .nothing);
-    try expectEqual(0, try armourRoll(&exec, hydra));
+    try s.decide(.{ .activation = .{ .player = 0 } });
+    try expectEqual(0, try armourRoll(&s, hydra));
 }
 
 test "Debilitating Claws: an enemy it damages gets DEBUFF Hit (1) on every weapon" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const vileling = try put(&s, 0, .vileling, &.{}, &.{at(1000, 1000)});
-    const enemy = try put(&s, 1, .marauder, &.{}, &.{at(1150, 1000)});
-    try turn(&s, .combat, 0);
+    const vileling = try s.put(0, .vileling, .{ .at = &.{at(1000, 1000)} });
+    const enemy = try s.put(1, .marauder, .{ .at = &.{at(1150, 1000)} });
+    try beginTurn(&s, .combat, 0);
     const ranged = (try statsOf(&s, enemy, .assault, vileling)).hit;
     const melee = (try statsOf(&s, enemy, .combat, vileling)).hit;
     const faces = try s.arena.allocator().alloc(engine.Event.DieFace, 40);
@@ -470,7 +459,7 @@ test "Debilitating Claws: an enemy it damages gets DEBUFF Hit (1) on every weapo
         .weapon = 0,
     } });
     try expect(result == .accepted);
-    try expect(s.state.public.findUnit(enemy).?.damage > 0);
+    try expect(s.unitOf(enemy).damage > 0);
     try expectEqual(ranged + 1, (try statsOf(&s, enemy, .assault, vileling)).hit);
     try expectEqual(melee + 1, (try statsOf(&s, enemy, .combat, vileling)).hit);
 }
@@ -479,18 +468,18 @@ test "Debilitating Claws: an enemy it damages gets DEBUFF Hit (1) on every weapo
 fn activatedDamage(phase: engine.Phase, burrowed: bool) !u16 {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const roach = try put(&s, 0, .roach, &.{}, &.{at(1000, 1000)});
-    _ = try put(&s, 1, .marine, &.{}, &.{at(3000, 1000)});
+    const roach = try s.put(0, .roach, .{ .at = &.{at(1000, 1000)} });
+    _ = try s.put(1, .marine, .{ .at = &.{at(3000, 1000)} });
     if (burrowed) try s.apply(.{ .status_changed = .{
         .unit = roach,
         .status = .burrowed,
         .on = true,
     } });
     try s.apply(.{ .damage_added = .{ .unit = roach, .amount = 3, .non_lethal = true } });
-    try turn(&s, phase, 0);
+    try beginTurn(&s, phase, 0);
     const result = try s.command(0, .{ .hold = .{ .unit = roach } });
     try expect(result == .accepted);
-    return s.state.public.findUnit(roach).?.damage;
+    return s.unitOf(roach).damage;
 }
 
 test "Regeneration: HEAL (2) when a Burrowed Unit becomes Activated" {

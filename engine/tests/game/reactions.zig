@@ -84,11 +84,11 @@ test "Concussive Shells opens a window for the defender and slows the charger" {
     try expectEqual(1, listed.len);
     try expectEqual(.concussive_shells, listed[0].ability);
 
-    const speed_before = engine.characteristics.speed(&c.s.reader(), Charge.charger).?;
+    const speed_before = engine.rules.characteristics.speed(&c.s.reader(), Charge.charger).?;
     const result = try c.s.command(1, shells);
     try expect(result == .accepted);
     try expectEqual(null, c.window());
-    const speed_after = engine.characteristics.speed(&c.s.reader(), Charge.charger).?;
+    const speed_after = engine.rules.characteristics.speed(&c.s.reader(), Charge.charger).?;
     try expectEqual(speed_before - 2, speed_after);
     try expect(c.s.view().players[1].reaction_used);
     try expect(c.s.view().players[1].cards[0].exhausted);

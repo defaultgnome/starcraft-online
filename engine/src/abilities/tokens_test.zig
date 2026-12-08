@@ -233,3 +233,48 @@ test "a destroyed maker takes its tokens, save STAY IN PLAY and those its text k
     try expectEqual(1, s.view().tokens.len);
     try expectEqual(2, s.view().tokens[0].id);
 }
+
+/// A Bile Bomb of Bombard, set where a test says.
+fn bileBomb(s: *GameScenario, from: ?engine.UnitId, centre: Point) !void {
+    try s.apply(.{ .token_added = .{
+        .id = tokens.nextId(s.view()),
+        .kind = .bile_bomb,
+        .owner = 0,
+        .from_unit = from,
+        .circle = spot(centre.x, centre.y),
+        .ability = .bombard,
+    } });
+}
+
+test "R-144 a Creep Tumor with no spot beside its Bile Bomb is not set" {
+    const level = std.testing.log_level;
+    std.testing.log_level = .err;
+    defer std.testing.log_level = level;
+    // The Bile Bomb fills the whole battlefield.
+    var s = GameScenario.init(.{ .width = 100, .height = 100, .terrain = &.{} });
+    defer s.deinit();
+    s.sizeTokens(token_radius);
+    try bileBomb(&s, null, at(50, 50));
+    const ctx = s.ctx(0, .bombard);
+    try tokens.remove(ctx.exec, s.view().tokens[0]);
+    try expectEqual(0, s.view().tokens.len);
+}
+
+test "Bombard: the Creep Tumor is no Bile Bomb, so a later shot has the weapon's Range" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    s.sizeTokens(token_radius);
+    const launcher = try s.put(0, .bile_launcher, .{ .at = &.{at(500, 1000)} });
+    const far = try s.put(1, .ravager, .{ .at = &.{at(2500, 1000)} });
+    try bileBomb(&s, launcher, at(2500, 1200));
+    try s.deal(0, &.{.{ .card = .{ .faction = .zerg_swarm } }});
+    const ctx = s.ctx(0, .bombard);
+    try tokens.remove(ctx.exec, s.view().tokens[0]);
+    try s.activation(.assault, 0);
+    const shot: engine.Command = .{ .ranged_attack = .{
+        .unit = launcher,
+        .target = far,
+        .weapon = 0,
+    } };
+    try expectEqual(.target_out_of_range, (try s.command(0, shot)).rejected);
+}

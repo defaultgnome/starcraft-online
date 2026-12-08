@@ -5,25 +5,11 @@ const engine = @import("engine");
 const data = @import("data");
 const GameScenario = engine.GameScenario;
 const Point = engine.geometry.Point;
+const at = GameScenario.at;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 
 const open_ground: engine.Battlefield = .{ .width = 4400, .height = 3000, .terrain = &.{} };
-
-fn at(x: i32, y: i32) Point {
-    return .{ .x = x, .y = y };
-}
-
-fn put(
-    s: *GameScenario,
-    owner: engine.PlayerId,
-    profile: data.UnitProfileId,
-    positions: []const Point,
-) !engine.UnitId {
-    const id = try s.unit(owner, profile, @intCast(positions.len), &.{});
-    try s.place(id, positions);
-    return id;
-}
 
 /// One Model of `profile`, its Base `gap` to the right of `from`'s first Model.
 fn beside(
@@ -34,55 +20,47 @@ fn beside(
     gap: i32,
 ) !engine.UnitId {
     const id = try s.unit(owner, profile, 1, &.{});
-    const other = unitOf(s, from).models[0];
-    const radii = other.base.circle.radius + unitOf(s, id).models[0].base.circle.radius;
+    const other = s.unitOf(from).models[0];
+    const radii = other.base.circle.radius + s.unitOf(id).models[0].base.circle.radius;
     try s.place(id, &.{at(other.position.x + radii + gap, other.position.y)});
     return id;
-}
-
-fn unitOf(s: *GameScenario, id: engine.UnitId) *const engine.Unit {
-    return s.state.public.findUnit(id).?;
-}
-
-fn turn(s: *GameScenario, player: engine.PlayerId, phase: engine.Phase) !void {
-    try s.phase(1, phase);
-    try s.decide(.{ .activation = .{ .player = player } });
 }
 
 test "Commander: Supply counts 1 higher for Mission Markers" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const raynor = try put(&s, 0, .jim_raynor, &.{at(2000, 1500)});
+    const raynor = try s.put(0, .jim_raynor, .{ .at = &.{at(2000, 1500)} });
     try s.apply(.{ .marker_changed = .{
         .marker = 0,
         .value = .{ .on_battlefield = true, .position = at(2150, 1500) },
     } });
-    const current = engine.supply.currentSupply(&s.reader(), raynor);
-    try expectEqual(current + 1, engine.marker_control.markerControl(&s.reader(), 0).supply[0]);
+    const current = engine.rules.supply.currentSupply(&s.reader(), raynor);
+    const control = engine.rules.marker_control.markerControl(&s.reader(), 0);
+    try expectEqual(current + 1, control.supply[0]);
 }
 
 test "Commander: Supply counts 1 higher for the Disengage check" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const kerrigan = try put(&s, 0, .kerrigan, &.{at(2000, 1500)});
+    const kerrigan = try s.put(0, .kerrigan, .{ .at = &.{at(2000, 1500)} });
     const enemy = try beside(&s, 1, .hydralisk, kerrigan, 50);
-    const mine = engine.supply.currentSupply(&s.reader(), kerrigan);
-    try expectEqual(mine, engine.supply.currentSupply(&s.reader(), enemy));
-    try expect(engine.supply.tacticalMass(&s.reader(), kerrigan));
+    const mine = engine.rules.supply.currentSupply(&s.reader(), kerrigan);
+    try expectEqual(mine, engine.rules.supply.currentSupply(&s.reader(), enemy));
+    try expect(engine.rules.supply.tacticalMass(&s.reader(), kerrigan));
 }
 
 test "Squadron: this Unit's Horizontal Coherency is 4 inches" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const zerglings = try put(&s, 0, .zergling, &.{ at(1000, 1000), at(1350, 1000) });
-    try turn(&s, 0, .movement);
+    const zerglings = try s.put(0, .zergling, .{ .at = &.{ at(1000, 1000), at(1350, 1000) } });
+    try s.activation(.movement, 0);
     const moved = try s.command(0, .{ .move = .{
         .unit = zerglings,
         .to = at(1000, 1300),
         .followers = &.{at(1350, 1300)},
     } });
     try expect(moved == .accepted);
-    try expect(unitOf(&s, zerglings).in_coherency);
+    try expect(s.unitOf(zerglings).in_coherency);
 }
 
 test "Detection: Enemy Units within 6 inches lose HIDDEN, not at 6.01" {
@@ -90,41 +68,39 @@ test "Detection: Enemy Units within 6 inches lose HIDDEN, not at 6.01" {
         for ([_]i32{ 600, 601 }) |gap| {
             var s = GameScenario.init(open_ground);
             defer s.deinit();
-            const source = try put(&s, 0, detector, &.{at(1000, 1000)});
+            const source = try s.put(0, detector, .{ .at = &.{at(1000, 1000)} });
             const stalker = try beside(&s, 1, .stalker, source, gap);
             try s.apply(.{ .status_changed = .{ .unit = stalker, .status = .hidden, .on = true } });
-            try turn(&s, 0, .movement);
+            try s.activation(.movement, 0);
             try expect((try s.command(0, .{ .hold = .{ .unit = source } })) == .accepted);
-            try expectEqual(gap > 600, unitOf(&s, stalker).statuses.hidden);
+            try expectEqual(gap > 600, s.unitOf(stalker).statuses.hidden);
         }
     }
 }
 
 /// The refusal of `attacker`'s first weapon aimed at `target`, or null.
 fn aimRefusal(s: *GameScenario, attacker: engine.UnitId, target: engine.UnitId) !?engine.Rejection {
-    const reader = s.reader();
-    const result = try engine.targeting.aimAs(&reader, attacker, 0, target, null, .{});
-    return switch (result) {
+    return switch (try s.aim(attacker, 0, target, null)) {
         .refused => |why| why,
         .aimed => null,
     };
 }
 
 fn evadeGranted(s: *GameScenario, attacker: engine.UnitId, defender: engine.UnitId) bool {
-    var question: engine.questions.Question = .{ .evade_granted = .{
+    var question: engine.rules.question.Question = .{ .evade_granted = .{
         .defender = defender,
         .attacker = attacker,
         .attack_kind = .ranged,
     } };
-    engine.asking.ask(&s.reader(), defender, &question);
+    engine.rules.ask.ask(&s.reader(), defender, &question);
     return question.evade_granted.granted;
 }
 
 test "Indomitable: while Engaged it targets Unengaged enemies, which gain an Evade Roll" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const goliath = try put(&s, 0, .goliath, &.{at(1000, 1000)});
-    const far = try put(&s, 1, .marine, &.{at(1000, 1600)});
+    const goliath = try s.put(0, .goliath, .{ .at = &.{at(1000, 1000)} });
+    const far = try s.put(1, .marine, .{ .at = &.{at(1000, 1600)} });
     try expect(!evadeGranted(&s, goliath, far));
     const fighting = try beside(&s, 1, .marine, goliath, 50);
     try expectEqual(null, try aimRefusal(&s, goliath, far));
@@ -136,19 +112,19 @@ test "Indomitable: while Engaged it targets Unengaged enemies, which gain an Eva
 test "Indomitable: while Engaged it is targeted by Unengaged enemies" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const goliath = try put(&s, 0, .goliath, &.{at(1000, 1000)});
+    const goliath = try s.put(0, .goliath, .{ .at = &.{at(1000, 1000)} });
     _ = try beside(&s, 1, .marine, goliath, 50);
-    const shooter = try put(&s, 1, .marine, &.{at(1000, 1600)});
+    const shooter = try s.put(1, .marine, .{ .at = &.{at(1000, 1600)} });
     try expectEqual(null, try aimRefusal(&s, shooter, goliath));
 }
 
 test "Indomitable: it gains an Evade Roll against an Unengaged enemy's shot" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const zagara = try put(&s, 0, .zagara, &.{at(1000, 1000)});
+    const zagara = try s.put(0, .zagara, .{ .at = &.{at(1000, 1000)} });
     _ = try beside(&s, 1, .marine, zagara, 50);
-    const shooter = try put(&s, 1, .marine, &.{at(1000, 1600)});
-    try turn(&s, 1, .assault);
+    const shooter = try s.put(1, .marine, .{ .at = &.{at(1000, 1600)} });
+    try s.activation(.assault, 1);
     // Every die to hit succeeds, and every Armour Roll fails.
     try s.forceDice(&.{ 6, 6, 1, 1 });
     const shot = try s.command(1, .{ .ranged_attack = .{
@@ -166,9 +142,9 @@ test "Indomitable: it gains an Evade Roll against an Unengaged enemy's shot" {
 test "Indomitable: no targeting into a different engagement (FAQ)" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const goliath = try put(&s, 0, .goliath, &.{at(1000, 1000)});
+    const goliath = try s.put(0, .goliath, .{ .at = &.{at(1000, 1000)} });
     _ = try beside(&s, 1, .marine, goliath, 50);
-    const other = try put(&s, 1, .goliath, &.{at(1000, 1700)});
+    const other = try s.put(1, .goliath, .{ .at = &.{at(1000, 1700)} });
     _ = try beside(&s, 0, .marine, other, 50);
     try expectEqual(.target_illegal, try aimRefusal(&s, goliath, other));
     try expectEqual(.target_illegal, try aimRefusal(&s, other, goliath));
@@ -179,15 +155,15 @@ fn debuffNearMedic(
     s: *GameScenario,
     gap: i32,
 ) !struct { medic: engine.UnitId, marine: engine.UnitId } {
-    const medic = try put(s, 1, .medic, &.{at(2000, 1000)});
+    const medic = try s.put(1, .medic, .{ .at = &.{at(2000, 1000)} });
     const marine = try beside(s, 1, .marine, medic, gap);
-    const raven = try put(s, 0, .raven, &.{at(2000, 1800)});
+    const raven = try s.put(0, .raven, .{ .at = &.{at(2000, 1800)} });
     for (0..2) |player| {
-        s.state.public.players[player].cards = try s.arena.allocator().dupe(engine.CardState, &.{
+        try s.deal(@intCast(player), &.{
             .{ .card = .{ .faction = .terran_armed_forces } },
         });
     }
-    try turn(s, 0, .movement);
+    try s.activation(.movement, 0);
     const used = try s.command(0, .{ .use_ability = .{
         .unit = raven,
         .owner = .{ .unit = raven },
@@ -218,7 +194,7 @@ test "Restoration: a Friendly Unit within 4 inches loses all its DEBUFFS" {
         .payment = &.{0},
     } });
     try expect(answered == .accepted);
-    const effects = unitOf(&s, found.marine).effects;
+    const effects = s.unitOf(found.marine).effects;
     try expectEqual(1, effects.len);
     try expectEqual(.stimpack, effects[0].source);
 }
@@ -229,7 +205,7 @@ test "Restoration: Optical Flare's denial of LONG RANGE stays, its Range DEBUFF 
     const found = try debuffNearMedic(&s, 400);
     const reader = s.reader();
     const rifle = &reader.loadout(found.marine).weapons[0];
-    const printed = try engine.characteristics.weapon(&reader, found.marine, rifle, null);
+    const printed = try engine.rules.characteristics.weapon(&reader, found.marine, rifle, null);
     try s.apply(.{ .effect_added = .{ .unit = found.marine, .effect = .{
         .source = .optical_flare,
         .kind = .{ .weapon_debuff = .{
@@ -244,7 +220,7 @@ test "Restoration: Optical Flare's denial of LONG RANGE stays, its Range DEBUFF 
         .payment = &.{0},
     } });
     try expect(answered == .accepted);
-    const after = try engine.characteristics.weapon(&s.reader(), found.marine, rifle, null);
+    const after = try engine.rules.characteristics.weapon(&s.reader(), found.marine, rifle, null);
     try expectEqual(printed.range, after.range);
     try expect(after.long_range_denied);
 }
@@ -259,7 +235,7 @@ test "R-138 Restoration is not offered past a wall that blocks Line of Sight" {
         var s = GameScenario.init(map);
         defer s.deinit();
         _ = try debuffNearMedic(&s, 300);
-        const top = s.state.public.decisionTop().?;
+        const top = s.view().decisionTop().?;
         try expectEqual(!walled, top == .reaction_window);
     }
 }
@@ -268,6 +244,6 @@ test "Restoration: not offered at 4.01 inches" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     _ = try debuffNearMedic(&s, 401);
-    const top = s.state.public.decisionTop().?;
+    const top = s.view().decisionTop().?;
     try expect(top != .reaction_window);
 }
