@@ -45,7 +45,6 @@ test {
     _ = @import("game/scoring.zig");
     _ = @import("game/stress.zig");
     _ = @import("game/summon.zig");
-    _ = @import("game/view.zig");
     _ = @import("game/weapon_hooks.zig");
     _ = @import("geometry/battlefield.zig");
     _ = @import("geometry/elevation.zig");

@@ -400,6 +400,25 @@ pub fn validTargets(s: *GameScenario, id: ids.UnitId, weapon: u8) ![]const targe
 }
 
 pub const queued_triggers_max = reactions.queued_triggers_max;
+pub const trigger_depth_max = notify_file.trigger_depth_max;
+
+/// Whether two Units are within `distance` of each other on a view, as the Reader measures it.
+pub fn unitsWithin(
+    arena: std.mem.Allocator,
+    seen: *const GameView,
+    a: ids.UnitId,
+    b: ids.UnitId,
+    distance: i32,
+) bool {
+    var scratch: Scratch = .{ .arena = arena };
+    const reader_of: Reader = .{ .view = seen, .arena = arena, .scratch = &scratch };
+    return reader_of.unitWithin(a, b, distance);
+}
+
+/// The hash two views are compared by (replays, redaction, compaction).
+pub fn viewHash(seen: GameView) u64 {
+    return @import("view_hash.zig").hashView(seen);
+}
 
 /// What `command` does with a scratch of the caller's: for a test that fails its allocations.
 pub fn commandUsing(

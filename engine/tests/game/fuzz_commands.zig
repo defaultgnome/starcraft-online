@@ -3,6 +3,7 @@
 
 const std = @import("std");
 const engine = @import("engine");
+const GameScenario = engine.GameScenario;
 const data = @import("data");
 const Command = engine.Command;
 const GameView = engine.GameView;
@@ -294,15 +295,9 @@ pub const Guess = struct {
 
     fn closeCombat(guess: *const Guess, unit: *const Unit) !Command {
         var enemies: std.ArrayList(UnitId) = .empty;
-        var scratch: engine.Scratch = .{ .arena = guess.arena };
-        const reader: engine.Reader = .{
-            .view = guess.view,
-            .arena = guess.arena,
-            .scratch = &scratch,
-        };
         for (guess.view.units) |other| {
             if (other.owner == unit.owner or !other.onBattlefield()) continue;
-            if (!reader.unitWithin(unit.id, other.id, close_combat_reach)) continue;
+            if (!GameScenario.unitsWithin(guess.arena, guess.view, unit.id, other.id, close_combat_reach)) continue;
             try enemies.append(guess.arena, other.id);
         }
         if (enemies.items.len == 0) return .{ .hold = .{ .unit = unit.id } };

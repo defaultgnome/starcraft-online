@@ -528,7 +528,7 @@ test "Triggers fired from inside `on` code stop at the depth limit" {
     } };
     s.useAbilities(&debuffing);
     try s.notify(debuffed);
-    try expectEqual(engine.notify.trigger_depth_max, debuffs_heard);
+    try expectEqual(GameScenario.trigger_depth_max, debuffs_heard);
 }
 
 // The attack's Triggers, heard by passives as well as offered to Reactions.

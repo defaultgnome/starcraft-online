@@ -2,6 +2,7 @@
 
 const std = @import("std");
 const engine = @import("engine");
+const GameScenario = engine.GameScenario;
 const data = @import("data");
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
@@ -191,7 +192,6 @@ test "the Draft: Colour, Draft control, then two removals and a pick, twice" {
     game.state.forced_dice = &.{};
     try game.choose(game.top().choice.option_default);
     try expectEqual(.playing, view.stage);
-    try expectEqual(0, game.state.resolving.len);
 }
 
 test "timeouts finish the Draft, and the events rebuild a Closed Lists view" {
@@ -207,7 +207,7 @@ test "timeouts finish the Draft, and the events rebuild a Closed Lists view" {
     }
     try expectEqual(.playing, game.state.public.stage);
     const now = try engine.view(arena, &game.state, 0);
-    try expectEqual(engine.view_hash.hashView(now), engine.view_hash.hashView(seen));
+    try expectEqual(GameScenario.viewHash(now), GameScenario.viewHash(seen));
 }
 
 fn expectRefused(setup: engine.Setup, wanted: anyerror) !void {

@@ -3,6 +3,7 @@
 
 const std = @import("std");
 const engine = @import("engine");
+const GameScenario = engine.GameScenario;
 const Allocator = std.mem.Allocator;
 
 pub const Sent = struct { player: engine.PlayerId, command: engine.Command };
@@ -54,7 +55,7 @@ pub fn expectRebuilt(
     held: engine.GameView,
 ) !void {
     for (events) |event| try engine.apply(arena, applied, event);
-    if (engine.view_hash.hashView(applied.*) != engine.view_hash.hashView(held)) {
+    if (GameScenario.viewHash(applied.*) != GameScenario.viewHash(held)) {
         return error.ReplayDesync;
     }
 }

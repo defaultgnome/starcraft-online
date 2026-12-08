@@ -4,6 +4,7 @@
 
 const std = @import("std");
 const engine = @import("engine");
+const GameScenario = engine.GameScenario;
 const fuzz_commands = @import("fuzz_commands.zig");
 const fuzz_setup = @import("fuzz_setup.zig");
 const Allocator = std.mem.Allocator;
@@ -54,8 +55,8 @@ const Side = struct {
         const copy = try engine.compact(fresh.allocator(), &side.state);
         try std.testing.expectEqualDeep(side.state, copy);
         try std.testing.expectEqual(
-            engine.view_hash.hashView(side.state.public),
-            engine.view_hash.hashView(copy.public),
+            GameScenario.viewHash(side.state.public),
+            GameScenario.viewHash(copy.public),
         );
         side.arena.deinit();
         side.arena = fresh;
