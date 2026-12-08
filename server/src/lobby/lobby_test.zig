@@ -137,6 +137,38 @@ test "changing the list or the settings takes back ready" {
     try expect(!updated.table.?.seats[0].?.ready);
 }
 
+test "match settings are locked once either player is ready" {
+    var f: Fixture = .init();
+    defer f.deinit();
+    const arena = f.arena.allocator();
+    const id = (try f.create(1, false)).table_id;
+    _ = try f.join(id, 2, null);
+    try f.ready(id, 2, 20);
+    var changed = request(false);
+    changed.settings.ranked = !changed.settings.ranked;
+    try expectError(error.SettingsLocked, f.lobby.update(arena, id, 1, changed));
+    // The name and the privacy are not match settings.
+    var renamed = request(true);
+    renamed.name = "Renamed";
+    _ = try f.lobby.update(arena, id, 1, renamed);
+    // That update took back ready, so the settings are free again.
+    _ = try f.lobby.update(arena, id, 1, changed);
+}
+
+test "joining the table you sit at answers with it and changes nothing" {
+    var f: Fixture = .init();
+    defer f.deinit();
+    const id = (try f.create(1, true)).table_id;
+    _ = try f.join(id, 2, code);
+    try f.ready(id, 2, 20);
+    const again = try f.join(id, 2, null);
+    try expect(again.table.?.seats[1].?.ready);
+    const host = try f.join(id, 1, null);
+    try expectEqual(@as(api.UserId, 2), host.table.?.seats[1].?.user.id);
+    const other = (try f.create(3, false)).table_id;
+    try expectError(error.AlreadySeated, f.join(other, 2, null));
+}
+
 test "the refusals" {
     var f: Fixture = .init();
     defer f.deinit();
@@ -147,7 +179,6 @@ test "the refusals" {
     try expectError(error.WrongCode, f.join(id, 2, null));
     try expectError(error.WrongCode, f.join(id, 2, "AAAA-AAAA"));
     _ = try f.join(id, 2, code);
-    try expectError(error.AlreadySeated, f.join(id, 2, code));
     try expectError(error.TableFull, f.join(id, 3, code));
     try expectError(error.NotHost, f.lobby.update(arena, id, 2, request(false)));
     try expectError(error.NotSeated, f.lobby.leave(arena, id, 3));
