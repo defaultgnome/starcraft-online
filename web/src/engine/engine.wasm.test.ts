@@ -173,3 +173,8 @@ test("the board's queries answer on the fixture", () => {
   expect(okOf(engine.measure(view, 1, 2)).engaged).toBe(false);
   expect(okOf(engine.visibleModels(view, 1, 2))).toHaveLength(3);
 });
+
+test("legalActions on the fixture: the player to activate moves, the other cannot", () => {
+  expect(engine.legalActions(view, 1)).toEqual({ ok: ["move", "disengage", "hold"] });
+  expect(engine.legalActions(view, 2)).toEqual({ ok: [] });
+});

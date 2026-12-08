@@ -35,6 +35,8 @@ const actions: Action[] = [
     description: "Cancels a prompt, closes menus and previews.",
     fixed_key: () => "Esc",
   },
+  { label: "Previous unit", fixed_key: () => "Q" },
+  { label: "Next unit", fixed_key: () => "R" },
   { label: "Show data", fixed_key: () => (isPhone() ? "Hold" : "Right click") },
   { label: "Open ruler", action: "ruler", pinned: true },
   { label: "Show line of sight", action: "line_of_sight", pinned: true },

@@ -1,9 +1,16 @@
 // A Staged Action: what a player has picked but not Confirmed, and the Command it becomes.
-import type { Command, Decision } from "../../gen/engine";
+import type { Command, Decision, Point } from "../../gen/engine";
+
+/** The Actions that send a Leading Model somewhere. */
+export type PathKind = "move" | "run" | "disengage";
 
 export type Staged =
   // `pass`: pass, end the Activation, or decline a reaction or input, by the decision.
-  { kind: "pass" } | { kind: "choose"; option: number } | { kind: "draft_pick"; option: number };
+  | { kind: "pass" }
+  | { kind: "choose"; option: number }
+  | { kind: "draft_pick"; option: number }
+  | { kind: "hold"; unit: number }
+  | { kind: PathKind; unit: number; leader: number; to: Point };
 
 /** The Command for a Staged Action under the decision on top; null when it does not answer it. */
 export function commandOf(staged: Staged, decision: Decision): Command | null {
@@ -17,6 +24,12 @@ export function commandOf(staged: Staged, decision: Decision): Command | null {
       if (!("draft_pick" in decision)) return null;
       if (staged.option >= decision.draft_pick.option_count) return null;
       return { draft_pick: { option: staged.option } };
+    case "hold":
+      return mayAct(decision, staged.unit) ? { hold: { unit: staged.unit } } : null;
+    case "move":
+    case "run":
+    case "disengage":
+      return mayAct(decision, staged.unit) ? pathOf(staged.kind, staged) : null;
   }
 }
 
@@ -25,6 +38,27 @@ export function defaultStaged(decision: Decision): Staged | null {
   if ("choice" in decision) return { kind: "choose", option: decision.choice.option_default };
   if ("reaction_window" in decision) return { kind: "pass" };
   return null;
+}
+
+function mayAct(decision: Decision, unit: number): boolean {
+  if ("activation" in decision) return true;
+  if (!("unit_turn" in decision)) return false;
+  return decision.unit_turn.unit === unit && decision.unit_turn.stage === "before_action";
+}
+
+// No waypoints or followers: the engine takes the shortest way and places the rest (R-001).
+function pathOf(kind: PathKind, path: { unit: number; leader: number; to: Point }): Command {
+  const body = {
+    unit: path.unit,
+    to: path.to,
+    waypoints: [],
+    leader: path.leader,
+    from: null,
+    followers: [],
+    via: { entry_edge: {} },
+  };
+  if (kind === "move") return { move: body };
+  return kind === "run" ? { run: body } : { disengage: body };
 }
 
 function passOf(decision: Decision): Command | null {

@@ -1,5 +1,6 @@
 // The only file that touches wasm memory. Everything else gets plain values.
 import type {
+  ActionKind,
   Battlefield,
   BattlefieldCheck,
   ClearanceObstacles,
@@ -46,6 +47,8 @@ export interface Engine {
   lineOfSight(input: LineOfSightInput): EngineResult<LineOfSight>;
   /** The obstacles of Gap Clearance on a battlefield, as closure segments. */
   clearanceObstacles(map: Battlefield): EngineResult<ClearanceObstacles>;
+  /** What the Unit may do under the decision on top. */
+  legalActions(view: GameView, unit: number): EngineResult<ActionKind[]>;
   /** Where a Leading Model may end a Move, Run or Disengage. */
   moveReach(view: GameView, reach: Reach): EngineResult<Shading>;
   /** Whether a move is legal, and its path. */
@@ -84,6 +87,7 @@ export function engineFrom(exports: EngineExports): Engine {
       call(exports, exports.lineOfSight, { ...input, map: battlefieldOf(input.map) }),
     clearanceObstacles: (map) =>
       call(exports, exports.clearanceObstacles, { map: battlefieldOf(map) }),
+    legalActions: (view, unit) => call(exports, exports.legalActions, { view, unit }),
     moveReach: (view, reach) => call(exports, exports.moveReach, { view, reach }),
     checkMove: (view, move) => call(exports, exports.checkMove, { view, move }),
     placeFollowers: (view, move) => call(exports, exports.placeFollowers, { view, move }),

@@ -41,6 +41,7 @@ export const ICONS = {
   cards: '<rect x="6" y="3" width="13" height="17"/><path d="M3 7v14h12"/>',
   back: '<path d="M15 5l-7 7 7 7"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  "chevron-left": '<path d="M15 6l-6 6 6 6"/>',
   "chevron-right": '<path d="M9 6l6 6-6 6"/>',
   "chevron-down": '<path d="M6 9l6 6 6-6"/>',
   check: '<path d="M5 12l5 5 9-10"/>',

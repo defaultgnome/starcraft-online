@@ -98,12 +98,16 @@ function LiveScreen(props: LiveScreenProps) {
     view: () => props.held.view,
     engine: () => props.engine(),
     name: (unit) => profileName(props.content, unit.profile),
-    onTap: (unit) => play.tap(unit),
+    onTap: (unit, world) => play.tap(unit, world),
+    onLeadingModelDrag: (drag) => play.drag(drag),
+    draggable: (unit) => play.draggable(unit),
     onSpaceTap: () => play.pass(),
   });
   const play = createPlay({
     view: () => props.held.view,
     seat: () => props.info.seat,
+    engine: () => props.engine(),
+    content: () => props.content,
     open: () => props.live && (props.held.room.result === null || props.held.room.untimed),
     send: (command) => props.send(command),
     board,
@@ -124,6 +128,7 @@ function LiveScreen(props: LiveScreenProps) {
           content={props.content}
           names={names()}
           seat={props.info.seat}
+          selected={board.selected()}
         />
       }
       notice={
