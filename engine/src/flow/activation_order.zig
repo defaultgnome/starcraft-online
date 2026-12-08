@@ -10,15 +10,17 @@ const eligibility = @import("../query/eligibility.zig");
 const stack = @import("../decision_stack.zig");
 const Exec = @import("../exec.zig").Exec;
 const GameView = @import("../game_view.zig").GameView;
+const Reader = @import("../abilities/reader.zig").Reader;
 const Rejection = @import("../rejection.zig").Rejection;
 
 pub fn handlePass(exec: *Exec, player: ids.PlayerId) Exec.Error!?Rejection {
     const view = exec.view();
     if (view.decisionTop().? != .activation) return .pass_not_allowed;
     // R-114, R-115: the Unit forced to come next must.
-    if (eligibility.forcedNext(view) != null) return .pass_not_allowed;
+    const reader = exec.reader();
+    if (eligibility.forcedNext(&reader) != null) return .pass_not_allowed;
     // 8.8: an Engaged Unit must fight.
-    const must_fight = view.phase == .combat and eligibility.eligibleUnit(view, player) != null;
+    const must_fight = view.phase == .combat and eligibility.eligibleUnit(&reader, player) != null;
     if (must_fight) return .pass_not_allowed;
     if (extraTurn(view, player)) {
         try declineExtra(exec, player);
@@ -63,24 +65,26 @@ pub fn pass(exec: *Exec, player: ids.PlayerId) Exec.Error!void {
 /// An ability's choice comes first (R-159).
 pub fn forceNext(exec: *Exec, ended: ids.UnitId) Exec.Error!?ids.PlayerId {
     const view = exec.view();
+    const reader = exec.reader();
     if (view.next_activation) |named| {
-        if (eligibility.mayActivateNow(view, named)) return view.findUnit(named).?.owner;
+        if (eligibility.mayActivateNow(&reader, named)) return view.findUnit(named).?.owner;
         try exec.emit(.{ .next_activation_set = .{ .unit = null } });
     }
-    const summoned = summonedAfter(view, ended) orelse return null;
+    const summoned = summonedAfter(&reader, ended) orelse return null;
     try exec.emit(.{ .next_activation_set = .{ .unit = summoned } });
     return view.findUnit(summoned).?.owner;
 }
 
 /// A Summoned Unit still to activate whose parent is `ended`, or the parent of `ended`: several
 /// summoned by one parent follow it one after another.
-fn summonedAfter(view: *const GameView, ended: ids.UnitId) ?ids.UnitId {
+fn summonedAfter(reader: *const Reader, ended: ids.UnitId) ?ids.UnitId {
+    const view = reader.view;
     const parent = summon.parentOf(view.findUnit(ended).?) orelse ended;
     const found = view.findUnit(parent) orelse return null;
     if (!found.onBattlefield()) return null;
     for (view.units) |unit| {
         if (summon.parentOf(&unit) != parent) continue;
-        if (eligibility.mayActivateNow(view, unit.id)) return unit.id;
+        if (eligibility.mayActivateNow(reader, unit.id)) return unit.id;
     }
     return null;
 }
