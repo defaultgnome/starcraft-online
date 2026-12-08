@@ -133,13 +133,14 @@ export interface LegalActionsInput {
 export type ClientEnvelope =
   | { channel: string; seq: number; type: "subscribe"; payload: ClientMessageSubscribe }
   | { channel: string; seq: number; type: "unsubscribe"; payload: ClientMessageUnsubscribe }
-  | { channel: string; seq: number; type: "command"; payload: ClientMessageCommandMessage };
+  | { channel: string; seq: number; type: "command"; payload: ClientMessageCommandMessage }
+  | { channel: string; seq: number; type: "play_on"; payload: ClientMessagePlayOn };
 
 export type ServerEnvelope =
   | { channel: string; seq: number; type: "view"; payload: ServerMessageView }
   | { channel: string; seq: number; type: "events"; payload: ServerMessageEvents }
+  | { channel: string; seq: number; type: "room"; payload: ServerMessageRoomChange }
   | { channel: string; seq: number; type: "reject"; payload: ServerMessageReject }
-  | { channel: string; seq: number; type: "waiting"; payload: ServerMessageWaiting }
   | { channel: string; seq: number; type: "presence"; payload: ServerMessagePresence };
 
 export type NoticeEnvelope =
@@ -761,25 +762,28 @@ export interface ClientMessageCommandMessage {
   command: Command;
 }
 
+export interface ClientMessagePlayOn {
+}
+
 export interface ServerMessageView {
   view: GameView;
+  room: RoomStatus;
 }
 
 export interface ServerMessageEvents {
   events: Event[];
   hash: string;
   ack: number | null;
+  room: RoomStatus;
+}
+
+export interface ServerMessageRoomChange {
+  room: RoomStatus;
 }
 
 export interface ServerMessageReject {
   client_id: number;
-  reason: Rejection;
-}
-
-export interface ServerMessageWaiting {
-  player: number;
-  decision: Decision;
-  clock_remaining_ms: number;
+  reason: ServerMessageRejectReason;
 }
 
 export interface ServerMessagePresence {
@@ -1026,7 +1030,18 @@ export type DecisionUnitTurnStage = "before_action" | "in_action" | "after_actio
 
 export type DecisionInputKind = "generic" | "targets" | "path";
 
-export type NoticeReason = "unknown_channel" | "too_many_subscriptions" | "no_commands";
+export interface RoomStatus {
+  clock: Clock | null;
+  result: Result | null;
+  play_on: boolean[];
+  untimed: boolean;
+}
+
+export type ServerMessageRejectReason =
+  | { engine: Rejection }
+  | { room: RoomRefusal };
+
+export type NoticeReason = "unknown_channel" | "too_many_subscriptions" | "no_commands" | "room_unavailable";
 
 export type ListRule = "too_many_units" | "too_many_tactical_cards" | "no_units" | "tactical_card_wrong_faction" | "tactical_card_needs_faction_card" | "tactical_card_unique_repeated" | "creep_card_missing" | "creep_card_not_allowed" | "creep_card_needs_faction_card" | "mission_cards_count" | "deployment_cards_count" | "mission_card_repeated" | "deployment_card_repeated" | "mission_card_wrong_scale" | "deployment_card_wrong_scale" | "unit_wrong_faction" | "unit_needs_faction_card" | "unit_unique_repeated" | "unit_exclusive" | "composition_invalid" | "too_many_upgrades" | "upgrade_not_on_card" | "upgrade_repeated" | "specialists_exceed_models" | "upgrades_replace_same_weapon" | "slots_exceeded" | "minerals_exceeded" | "gas_exceeded";
 
@@ -1161,6 +1176,18 @@ export interface DeployViaIndicator {
   token: number;
 }
 
+export interface Clock {
+  remaining_ms: number[];
+  running: number | null;
+}
+
+export interface Result {
+  winner: number | null;
+  reason: ResultReason;
+}
+
+export type RoomRefusal = "not_seated" | "result_recorded" | "not_allowed" | "game_too_long" | "unavailable";
+
 export interface ListLocationUpgradeAt {
   unit: number;
   upgrade: number;
@@ -1195,6 +1222,8 @@ export interface EffectWeaponChange {
   change: EffectChange;
   first_only: boolean;
 }
+
+export type ResultReason = "concede" | "instant_win" | "final_score" | "time";
 
 export type EffectCharacteristic = "speed" | "armour" | "evade" | "hit" | "rate_of_attack" | "damage" | "size" | "hit_points" | "range";
 

@@ -92,7 +92,7 @@ fn route(app: *App, arena: Allocator, socket: http.Socket, parsed: envelope.Clie
             };
         },
         .unsubscribe => app.sockets.unsubscribe(parsed.channel, socket),
-        .command => unreachable,
+        .command, .play_on => unreachable,
     }
 }
 
@@ -102,7 +102,7 @@ fn refusalOf(parsed: envelope.ClientEnvelope) ?envelope.Notice.Reason {
     return switch (parsed.message) {
         .subscribe => if (is_lobby) null else .unknown_channel,
         .unsubscribe => null,
-        .command => if (is_lobby) .no_commands else .unknown_channel,
+        .command, .play_on => if (is_lobby) .no_commands else .unknown_channel,
     };
 }
 

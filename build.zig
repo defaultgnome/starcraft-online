@@ -45,6 +45,10 @@ pub fn build(b: *std.Build) void {
         }),
     });
     addServerDependencies(b, server.root_module, target, optimize);
+    // A stored game the room's tests replay.
+    server.root_module.addAnonymousImport("replay_seed_6", .{
+        .root_source_file = b.path("engine/tests/replays/v2026_12/seed_6.json"),
+    });
     b.installArtifact(server);
     // The browser ships the wasm and Debug is some thirty times slower, so only asking gets Debug.
     const asked = b.user_input_options.contains("optimize") or b.graph.release_mode != .off;

@@ -40,6 +40,8 @@ pub const StoredGame = struct {
     created_at_s: u32,
     /// Indexed by seat.
     players: [2]api.UserId,
+    /// The seat the database names as winner.
+    winner: ?engine.PlayerId,
 };
 
 pub const FinishedPlayer = struct {
@@ -98,7 +100,9 @@ pub fn loadForRoom(store: *Store, arena: Allocator, game_id: api.GameId) !?Store
     store.lock();
     defer store.unlock();
     const statement = try store.db.prepare(
-        \\SELECT status, settings_json, setup_json, seed, rules_version, created_at
+        \\SELECT status, settings_json, setup_json, seed, rules_version, created_at,
+        \\  (SELECT seat FROM game_players p
+        \\  WHERE p.game_id = games.id AND p.user_id = games.winner_user_id)
         \\FROM games WHERE id = ?1
     );
     defer statement.deinit();
@@ -113,6 +117,7 @@ pub fn loadForRoom(store: *Store, arena: Allocator, game_id: api.GameId) !?Store
         .rules_version = try statement.columnText(arena, 4),
         .created_at_s = try statement.columnInt(u32, 5),
         .players = try seatedUsers(store.db, game_id),
+        .winner = try statement.columnOptionalInt(engine.PlayerId, 6),
     };
 }
 
@@ -404,7 +409,8 @@ test "a table becomes a live game with both players and its Setup" {
     }, 42);
     const statement = try store.db.prepare(
         \\SELECT count(*) FROM games g JOIN game_players p ON p.game_id = g.id
-        \\WHERE g.id = ?1 AND g.status = 'live' AND g.setup_json = '{}' AND g.ranked = 1 AND length(g.seed) = 32
+        \\WHERE g.id = ?1 AND g.status = 'live' AND g.setup_json = '{}' AND g.ranked = 1
+        \\  AND length(g.seed) = 32
         \\  AND p.faction = 'terran'
     );
     defer statement.deinit();

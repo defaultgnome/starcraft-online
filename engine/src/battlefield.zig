@@ -8,6 +8,7 @@ const TerrainId = @import("ids.zig").TerrainId;
 const limits = geometry.limits;
 const Terrain = geometry.Terrain;
 const Allocator = std.mem.Allocator;
+const MapPiece = std.meta.Child(@FieldType(data.Map, "terrain"));
 
 pub const Battlefield = struct {
     width: i32,
@@ -36,7 +37,7 @@ pub const Battlefield = struct {
         return .{ .width = map.width, .height = map.height, .terrain = terrain };
     }
 
-    fn pieceOf(arena: Allocator, source: std.meta.Child(@FieldType(data.Map, "terrain"))) Allocator.Error!Terrain {
+    fn pieceOf(arena: Allocator, source: MapPiece) Allocator.Error!Terrain {
         const footprint = try arena.alloc(geometry.Point, source.footprint.len);
         for (source.footprint, footprint) |from, *to| to.* = .{ .x = from.x, .y = from.y };
         const access = try arena.alloc(geometry.Segment, source.access_points.len);

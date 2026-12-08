@@ -74,4 +74,5 @@ test {
     _ = @import("rooms/clock.zig");
     _ = @import("rooms/entry.zig");
     _ = @import("rooms/setup.zig");
+    _ = @import("rooms/room_test.zig");
 }
