@@ -47,7 +47,9 @@ pub fn build(b: *std.Build) void {
     addServerDependencies(b, server.root_module, target, optimize);
     b.installArtifact(server);
     // The browser downloads the wasm, so size wins: ReleaseSmall is a third smaller gzipped than
-    // ReleaseFast and its queries stay under 0.1 ms (#49). Only asking gets Debug.
+    // ReleaseFast (#49). The queries the web calls today stay under 0.1 ms; the movement queries
+    // it does not call yet take 0.4 to 4.6 ms, 1.3x to 3.1x as long as in ReleaseFast. Only
+    // asking gets Debug.
     const asked = b.user_input_options.contains("optimize") or b.graph.release_mode != .off;
     b.installArtifact(addWasm(b, if (asked) optimize else .ReleaseSmall));
 

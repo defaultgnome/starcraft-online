@@ -32,9 +32,9 @@ pub const MapId = enum { ashfall_ruins };
 /// Soft limit, bytes.
 pub const list_name_bytes_max = 40;
 /// Soft limit.
-pub const list_units_max = 30;
+pub const saved_list_units_max = 30;
 /// Soft limit.
-pub const list_tactical_cards_max = 20;
+pub const saved_list_tactical_cards_max = 20;
 /// Soft limit, Minerals of a Custom list or table. Engine `TableSettings.Custom` holds a `u16`.
 pub const list_minerals_max = 50_000;
 /// Soft limit, Vespene Gas of a Custom list or table.
@@ -43,6 +43,15 @@ pub const list_gas_max = 10_000;
 pub const table_name_bytes_max = 40;
 /// Soft limit, minutes per player.
 pub const table_clock_minutes_max = 600;
+/// Soft limit, percent: each volume.
+pub const settings_volume_percent_max = 100;
+/// Soft limits, percent.
+pub const settings_game_speed_percent_min = 25;
+pub const settings_game_speed_percent_max = 400;
+/// Soft limit, milliseconds.
+pub const settings_hover_delay_ms_max = 2000;
+/// Soft limit, bytes: one key code.
+pub const settings_key_code_bytes_max = 24;
 
 // ---- failures: every non-2xx response body ----
 pub const FailureCode = enum {

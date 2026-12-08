@@ -106,12 +106,17 @@ const limits_typescript = header ++ limits: {
     const geometry = engine.geometry.limits;
     break :limits constants(api, &.{
         "list_name_bytes_max",
-        "list_units_max",
-        "list_tactical_cards_max",
+        "saved_list_units_max",
+        "saved_list_tactical_cards_max",
         "list_minerals_max",
         "list_gas_max",
         "table_name_bytes_max",
         "table_clock_minutes_max",
+        "settings_volume_percent_max",
+        "settings_game_speed_percent_min",
+        "settings_game_speed_percent_max",
+        "settings_hover_delay_ms_max",
+        "settings_key_code_bytes_max",
     }) ++ constants(geometry, &.{
         "units_per_inch",
         "battlefield_side_max",
@@ -179,6 +184,7 @@ test "limits.ts carries the server's and the engine's own values" {
         "export const list_name_bytes_max = 40;\n",
         "export const list_minerals_max = 50000;\n",
         "export const table_clock_minutes_max = 600;\n",
+        "export const settings_hover_delay_ms_max = 2000;\n",
         "export const terrain_coordinate_abs_max = 15384;\n",
     };
     for (lines) |line| {

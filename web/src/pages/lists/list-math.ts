@@ -1,7 +1,7 @@
 import type { ListInput, ListUnit } from "../../gen/api";
 import type { ArmySlots, UnitProfile } from "../../gen/data";
 import type { Totals } from "../../gen/engine";
-import { list_name_bytes_max, list_units_max } from "../../gen/limits";
+import { list_name_bytes_max, saved_list_units_max } from "../../gen/limits";
 import type { Engine } from "../../engine/engine";
 import { engineVersionOf } from "../../engine/rules-version";
 
@@ -91,6 +91,7 @@ export function listProblem(name: string, units: readonly ListUnit[]): string | 
   if (name.trim() === "") return "Name the list.";
   if (new TextEncoder().encode(name).length > list_name_bytes_max) return "That name is too long.";
   if (units.length === 0) return "Add a Unit.";
-  if (units.length > list_units_max) return `A list holds ${list_units_max} Units at most.`;
+  if (units.length > saved_list_units_max)
+    return `A list holds ${saved_list_units_max} Units at most.`;
   return null;
 }

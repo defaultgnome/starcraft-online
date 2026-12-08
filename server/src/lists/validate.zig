@@ -7,8 +7,8 @@ const engine = @import("engine");
 const Allocator = std.mem.Allocator;
 
 pub const name_bytes_max = api.list_name_bytes_max;
-pub const units_max = api.list_units_max;
-pub const tactical_cards_max = api.list_tactical_cards_max;
+pub const units_max = api.saved_list_units_max;
+pub const tactical_cards_max = api.saved_list_tactical_cards_max;
 pub const minerals_limit_max = api.list_minerals_max;
 pub const gas_limit_max = api.list_gas_max;
 
