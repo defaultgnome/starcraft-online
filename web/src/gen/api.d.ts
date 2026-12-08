@@ -266,6 +266,7 @@ export type TableStatus = "waiting" | "ready" | "started";
 export interface LobbyMessageSnapshot {
   tables: Table[];
   online_count: number;
+  started: TableStarted | null;
 }
 
 export interface LobbyMessageTableUpserted {

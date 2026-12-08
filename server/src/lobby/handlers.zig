@@ -138,7 +138,11 @@ pub fn start(app: *App, ex: *Exchange) anyerror!void {
         if (err != error.PlayerDeleted) return err;
         return ex.fail(.conflict, "A player's account was deleted.", null);
     };
-    _ = try channel.applied(app, ex.arena, .{ .finish_start = table_id });
+    _ = try channel.applied(app, ex.arena, .{ .finish_start = .{
+        .table_id = table_id,
+        .game_id = game_id,
+        .now_s = ex.now_s,
+    } });
     const started: api.TableStarted = .{ .table_id = table_id, .game_id = game_id };
     const players = [2]api.UserId{ starting.players[0].user_id, starting.players[1].user_id };
     channel.tableStarted(app, ex.arena, started, players);

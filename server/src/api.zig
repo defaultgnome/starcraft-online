@@ -227,7 +227,12 @@ pub const LobbyMessage = union(enum) {
     table_started: TableStarted,
     online: Online,
 
-    pub const Snapshot = struct { tables: []const Table, online_count: u32 };
+    pub const Snapshot = struct {
+        tables: []const Table,
+        online_count: u32,
+        /// The viewer's table that started lately: a tab that reconnects keeps its redirect.
+        started: ?TableStarted,
+    };
     pub const TableUpserted = struct { table: Table };
     pub const TableRemoved = struct { table_id: TableId };
     pub const Online = struct { count: u32 };

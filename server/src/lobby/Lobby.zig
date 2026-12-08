@@ -20,6 +20,9 @@ pub const minerals_limit_max = 100_000;
 pub const clock_minutes_max = 600;
 /// A seated player with no socket for longer than this leaves the table, seconds.
 pub const away_s_max = 60;
+/// A table that started is remembered for its players this long, seconds, so a tab that
+/// reconnects in between still learns of the game.
+pub const start_kept_s = away_s_max;
 
 pub const Error = error{
     LobbyFull,
@@ -47,12 +50,20 @@ pub const Starting = struct {
     players: [2]struct { user_id: api.UserId, list_id: api.ListId, fingerprint: u64 },
 };
 
+const RecentStart = struct {
+    started: api.TableStarted,
+    players: [2]api.UserId,
+    at_s: u32,
+};
+
 // ponytail: open tables live in memory and are lost on restart; persist them if playtesters
 // complain.
 io: std.Io,
 mutex: std.Io.Mutex = .init,
 slots: [tables_max]?Slot = @splat(null),
 id_last: api.TableId = 0,
+/// Soft limit: games that started in the last `start_kept_s`; a full table overwrites the oldest.
+recent_starts: [tables_max]?RecentStart = @splat(null),
 
 pub fn init(io: std.Io) Lobby {
     return .{ .io = io };
@@ -266,14 +277,52 @@ pub fn abortStart(lobby: *Lobby, table_id: api.TableId) void {
     table.started = false;
 }
 
-pub fn finishStart(lobby: *Lobby, table_id: api.TableId) Change {
+/// The game exists: the table goes, and its players can learn of the game from `startedFor`.
+pub fn finishStart(
+    lobby: *Lobby,
+    table_id: api.TableId,
+    game_id: api.GameId,
+    now_s: u32,
+) Change {
     lobby.lock();
     defer lobby.unlock();
     const table = lobby.find(table_id).?;
     assert(table.started);
     const before = table.before();
+    lobby.remember(.{
+        .started = .{ .table_id = table_id, .game_id = game_id },
+        .players = .{ table.seats[0].?.user.id, table.seats[1].?.user.id },
+        .at_s = now_s,
+    });
     lobby.remove(table_id);
     return before.removed();
+}
+
+/// The table of `user_id` that started within `start_kept_s` of `now_s`, if any.
+pub fn startedFor(lobby: *Lobby, user_id: api.UserId, now_s: u32) ?api.TableStarted {
+    lobby.lock();
+    defer lobby.unlock();
+    var newest: ?RecentStart = null;
+    for (lobby.recent_starts) |maybe| {
+        const recent = maybe orelse continue;
+        if (now_s -| recent.at_s > start_kept_s) continue;
+        if (recent.players[0] != user_id and recent.players[1] != user_id) continue;
+        if (newest == null or recent.at_s >= newest.?.at_s) newest = recent;
+    }
+    return if (newest) |recent| recent.started else null;
+}
+
+/// Overwrites an empty place, or else the oldest start.
+fn remember(lobby: *Lobby, recent: RecentStart) void {
+    var oldest: *?RecentStart = &lobby.recent_starts[0];
+    for (&lobby.recent_starts) |*maybe| {
+        const held = maybe.* orelse {
+            maybe.* = recent;
+            return;
+        };
+        if (held.at_s < oldest.*.?.at_s) oldest = maybe;
+    }
+    oldest.* = recent;
 }
 
 /// Null when there is no such table, or it is private and `viewer` is not at it.

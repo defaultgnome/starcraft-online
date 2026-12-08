@@ -53,7 +53,7 @@ pub const Edit = union(enum) {
     evict: api.UserId,
     /// With the time, in seconds.
     prune_one: u32,
-    finish_start: api.TableId,
+    finish_start: struct { table_id: api.TableId, game_id: api.GameId, now_s: u32 },
 };
 
 /// Runs `edit` and tells the subscribers what it means to each. Null when nothing changed
@@ -152,7 +152,8 @@ pub fn subscribe(
     now_s: u32,
 ) !void {
     try prune(app, arena, now_s);
-    try app.sockets.subscribe(name, socket, last_seq, arena, Snapshot{ .app = app });
+    const snapshot: Snapshot = .{ .app = app, .now_s = now_s };
+    try app.sockets.subscribe(name, socket, last_seq, arena, snapshot);
 }
 
 pub fn broadcastOnline(app: *App, arena: Allocator) void {
@@ -236,7 +237,7 @@ const Step = struct {
             ),
             .evict => |user_id| try lobby.evict(arena, user_id),
             .prune_one => |now_s| try lobby.pruneOne(arena, now_s),
-            .finish_start => |table_id| lobby.finishStart(table_id),
+            .finish_start => |a| lobby.finishStart(a.table_id, a.game_id, a.now_s),
         };
     }
 };
@@ -264,6 +265,7 @@ const StartedStep = struct {
 /// What a subscriber is sent: the lobby as the viewer sees it, at the channel's `seq`.
 const Snapshot = struct {
     app: *App,
+    now_s: u32,
 
     pub fn catchUp(
         snapshot: Snapshot,
@@ -276,6 +278,7 @@ const Snapshot = struct {
         return encode(arena, seq, .{ .snapshot = .{
             .tables = try app.lobby.listVisible(arena, user_id),
             .online_count = app.sockets.onlineCount(),
+            .started = app.lobby.startedFor(user_id, snapshot.now_s),
         } });
     }
 };
@@ -406,7 +409,7 @@ test "a subscriber's snapshot carries the channel's seq and the tables it may se
         .now_s = 0,
         .host_online = true,
     } });
-    const snapshot: Snapshot = .{ .app = &app };
+    const snapshot: Snapshot = .{ .app = &app, .now_s = 0 };
     const bytes = try snapshot.catchUp(arena.allocator(), 5, 0, lobbySeq(&app));
     const parsed = try std.json.parseFromSliceLeaky(
         std.json.Value,
@@ -418,6 +421,46 @@ test "a subscriber's snapshot carries the channel's seq and the tables it may se
     try std.testing.expectEqual(@as(i64, 1), parsed.object.get("seq").?.integer);
     const tables = parsed.object.get("payload").?.object.get("tables").?.array;
     try std.testing.expectEqual(@as(usize, 1), tables.items.len);
+}
+
+test "a snapshot carries the viewer's table that started lately, then forgets it" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    var app: App = undefined;
+    try app.initForTest();
+    defer app.deinit();
+    const allocator = arena.allocator();
+    const table = try app.lobby.create(allocator, testUser(1), test_request, @splat(0), 0, true);
+    _ = try app.lobby.join(arena.allocator(), table.table_id, testUser(2), null, 0, true);
+    for ([_]api.UserId{ 1, 2 }) |user_id| {
+        const list: api.ListSummary = .{
+            .id = user_id,
+            .name = "Rush",
+            .faction = .terran,
+            .scale = .skirmish,
+            .minerals = 90,
+        };
+        _ = try app.lobby.setSeat(arena.allocator(), table.table_id, user_id, list, 0, false);
+        _ = try app.lobby.setSeat(arena.allocator(), table.table_id, user_id, list, 0, true);
+    }
+    _ = try app.lobby.beginStart(table.table_id, 1);
+    _ = try applied(&app, arena.allocator(), .{ .finish_start = .{
+        .table_id = table.table_id,
+        .game_id = 9,
+        .now_s = 100,
+    } });
+    const kept = [_]u32{ 100, 100 + Lobby.start_kept_s };
+    for (kept) |now_s| {
+        const snapshot: Snapshot = .{ .app = &app, .now_s = now_s };
+        const bytes = try snapshot.catchUp(arena.allocator(), 2, 0, 0);
+        const parsed = try std.json.parseFromSliceLeaky(std.json.Value, allocator, bytes, .{});
+        const started = parsed.object.get("payload").?.object.get("started").?.object;
+        try std.testing.expectEqual(@as(i64, 9), started.get("game_id").?.integer);
+    }
+    const late: Snapshot = .{ .app = &app, .now_s = 101 + Lobby.start_kept_s };
+    const bytes = try late.catchUp(arena.allocator(), 2, 0, 0);
+    const parsed = try std.json.parseFromSliceLeaky(std.json.Value, arena.allocator(), bytes, .{});
+    try std.testing.expect(parsed.object.get("payload").?.object.get("started").? == .null);
 }
 
 test "a started table is announced to its two players only" {
