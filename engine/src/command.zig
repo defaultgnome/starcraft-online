@@ -89,7 +89,8 @@ pub const Command = union(enum) {
     decline_reaction,
     choose: Pick,
     draft_pick: Pick,
-    /// Logged by the room when the decision clock runs out; resolves to the decision's default.
+    /// Takes the pending Decision's default (R-062, R-065). Never sent by the room: a clock
+    /// that runs out is a loss (ADR-0013). Tests and the fuzzer use it.
     timeout,
     use_ability: UseAbility,
     declare_charge: DeclareCharge,

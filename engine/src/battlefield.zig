@@ -2,10 +2,12 @@
 //! plus terrain. Not called `Map`, which would shadow JavaScript's `Map` in the generated types.
 
 const std = @import("std");
+const data = @import("data");
 const geometry = @import("geometry.zig");
 const TerrainId = @import("ids.zig").TerrainId;
 const limits = geometry.limits;
 const Terrain = geometry.Terrain;
+const Allocator = std.mem.Allocator;
 
 pub const Battlefield = struct {
     width: i32,
@@ -26,6 +28,34 @@ pub const Battlefield = struct {
         EffectiveSizeTooLarge,
         GrassSize,
     };
+
+    /// A shipped map as a battlefield, in `arena`.
+    pub fn fromMap(arena: Allocator, map: data.Map) Allocator.Error!Battlefield {
+        const terrain = try arena.alloc(Terrain, map.terrain.len);
+        for (map.terrain, terrain) |source, *piece| piece.* = try pieceOf(arena, source);
+        return .{ .width = map.width, .height = map.height, .terrain = terrain };
+    }
+
+    fn pieceOf(arena: Allocator, source: std.meta.Child(@FieldType(data.Map, "terrain"))) Allocator.Error!Terrain {
+        const footprint = try arena.alloc(geometry.Point, source.footprint.len);
+        for (source.footprint, footprint) |from, *to| to.* = .{ .x = from.x, .y = from.y };
+        const access = try arena.alloc(geometry.Segment, source.access_points.len);
+        for (source.access_points, access) |from, *to| to.* = .{
+            .a = .{ .x = from.a.x, .y = from.a.y },
+            .b = .{ .x = from.b.x, .y = from.b.y },
+        };
+        return .{
+            .footprint = footprint,
+            .size = source.size,
+            // Same names on both sides: the switch fails to compile if data gains a kind.
+            .kind = switch (source.kind) {
+                inline else => |kind| @field(Terrain.Kind, @tagName(kind)),
+            },
+            .on = source.on,
+            .access_points = access,
+            .group = source.group,
+        };
+    }
 
     /// The load check: the geometry assumes a battlefield that passes it.
     pub fn validate(battlefield: *const Battlefield) ValidateError!void {
