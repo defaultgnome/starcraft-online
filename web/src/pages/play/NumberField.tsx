@@ -18,6 +18,7 @@ export function NumberField(props: {
     if (value !== null && value !== props.value) props.onCommit(value);
   };
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: only hears the TextField inside
     <div onFocusOut={commit} onKeyDown={(event) => event.key === "Enter" && commit()}>
       <TextField
         label={props.label}

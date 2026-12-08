@@ -52,7 +52,7 @@ export default function Register() {
           value={username()}
           onInput={setUsername}
           error={fieldError(register.error, "username")}
-          class="!h-[46px] max-md:!h-12"
+          size="tall"
         />
         <TextField
           label="Email"
@@ -62,7 +62,7 @@ export default function Register() {
           value={email()}
           onInput={setEmail}
           error={fieldError(register.error, "email")}
-          class="!h-[46px] max-md:!h-12"
+          size="tall"
         />
         <TextField
           label="Password"
@@ -72,7 +72,7 @@ export default function Register() {
           value={password()}
           onInput={setPassword}
           error={fieldError(register.error, "password")}
-          class="!h-[46px] max-md:!h-12"
+          size="tall"
         />
         <FormError message={formError(register.error, ["username", "email", "password"])} />
         <SubmitButton pending={register.isPending}>Create account</SubmitButton>

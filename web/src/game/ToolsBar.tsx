@@ -1,7 +1,8 @@
 import { For, onSettled } from "solid-js";
 import { settings } from "../data/settings";
 import { Icon } from "../ui/Icon";
-import { keyLabel, toggleTool, tool_list, toolForKey, tools } from "./tools";
+import { keyLabel } from "./key-label";
+import { toggleTool, tool_list, toolForKey, tools } from "./tools";
 
 /** The tools segment, and the keys that drive it while it is on screen. */
 export function ToolsBar() {

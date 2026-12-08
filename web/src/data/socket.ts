@@ -39,7 +39,7 @@ export interface Socket {
   close(): void;
 }
 
-const reconnect_delay_first_ms = 1000;
+const reconnect_delay_ms_first = 1000;
 /** Soft limit: a long outage retries at this pace. */
 const reconnect_delay_ms_max = 30_000;
 
@@ -47,7 +47,7 @@ const reconnect_delay_ms_max = 30_000;
 const stable_ms_min = 10_000;
 
 export function backoffDelay_ms(attempt: number): number {
-  return Math.min(reconnect_delay_first_ms * 2 ** attempt, reconnect_delay_ms_max);
+  return Math.min(reconnect_delay_ms_first * 2 ** attempt, reconnect_delay_ms_max);
 }
 
 /** `null` unless the text has the shape of an envelope. */

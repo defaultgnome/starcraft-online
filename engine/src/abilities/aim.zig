@@ -6,7 +6,7 @@ const std = @import("std");
 const data = @import("data");
 const abilities = @import("../abilities.zig");
 const command = @import("../command.zig");
-const activation = @import("../flow/activation.zig");
+const eligibility = @import("../query/eligibility.zig");
 const GameView = @import("../game_view.zig").GameView;
 const ids = @import("../ids.zig");
 const unit_file = @import("../unit.zig");
@@ -78,7 +78,7 @@ pub fn oneToken(reader: *const Reader, _: abilities.Use) ?Rejection {
 
 /// "Instead of performing an action" (R-101): the acting Unit has not begun its action.
 pub fn beforeAction(reader: *const Reader, use: abilities.Use) ?Rejection {
-    const taken = activation.actionTaken(reader.view, use.acting_unit.?);
+    const taken = eligibility.actionTaken(reader.view, use.acting_unit.?);
     return if (taken) .not_eligible_now else null;
 }
 

@@ -326,7 +326,7 @@ test "HITS never go beneath what waited before the ability ran, across a Choice"
                 .stage = .before_action,
             } }, .{ .@"resume" = .{ .activation = .{
                 .unit = marauder,
-                .stage = .after_action,
+                .waiting = .{ .turn = .{ .stage = .after_action } },
             } } });
         }
         const below: Below = .of(game.state.resolving[0]);

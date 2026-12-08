@@ -289,7 +289,7 @@ fn markerAt(s: *GameScenario, position: Point) !void {
 }
 
 fn contested(s: *GameScenario) ![2]u16 {
-    return engine.scoring.markerControl(&s.reader(), 0).supply;
+    return engine.marker_control.markerControl(&s.reader(), 0).supply;
 }
 
 test "R-112 the floor of 1 comes after every +1, and reaches 8 inches" {

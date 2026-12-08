@@ -1,6 +1,6 @@
 import { useNavigate } from "@solidjs/router";
 import { createMemo, createSignal, flush, onSettled, Show, untrack } from "solid-js";
-import { useCreateList, useUpdateList, useValidateList } from "../../data/mutations";
+import { reported, useCreateList, useUpdateList, useValidateList } from "../../data/mutations";
 import type { ArmyList, Faction, ListInput, ListValidation } from "../../gen/api";
 import type { ContentData, UnitProfile } from "../../gen/data";
 import { customStart } from "../../engine/custom-start";
@@ -16,6 +16,8 @@ import { FACTIONS, FACTION_NAMES } from "../../ui/values";
 import { NumberField } from "../play/NumberField";
 import { gas_range, minerals_range } from "../play/table-view";
 import { Cards } from "./Cards";
+import { Confirm } from "./Confirm";
+import { TotalsBar } from "./TotalsBar";
 import { listAdvice, listProblem, listTotals, option } from "./list-math";
 import {
   keptCards,
@@ -27,9 +29,6 @@ import {
 import { UnitCards } from "./UnitCards";
 import { Units } from "./Units";
 import { useUnsavedGuard } from "./useUnsavedGuard";
-
-// The query client already toasts a failed write.
-const reported = () => {};
 
 const no_cards = { faction_card: null, tactical_cards: [], creep_card: null };
 
@@ -199,27 +198,14 @@ export function Editor(props: { list: ArmyList | undefined; content: ContentData
 
       <Cards content={props.content} draft={draft()} onChange={edit} />
 
-      <Panel label="Totals" class="bg-bg1 sticky bottom-[78px] z-[4] md:bottom-4">
-        <div class="flex flex-wrap items-center gap-x-6 gap-y-2 px-4 max-md:gap-x-4 py-3 md:px-6.5">
-          <span class="num text-lg max-md:text-base">
-            {spent(totals()?.minerals_spent, totals()?.minerals_max)} minerals
-          </span>
-          <span class="num text-lg max-md:text-base">
-            {spent(totals()?.gas_spent, totals()?.gas_max)} gas
-          </span>
-          <span class="num text-lg max-md:text-base">{totals()?.supply ?? "—"} Supply</span>
-          <Status validation={validation()} problem={problem() ?? engine_error() ?? advice()} />
-          <Button
-            variant="cta"
-            color="secondary"
-            class="ml-auto max-md:w-full"
-            disabled={problem() !== null || busy()}
-            onClick={save}
-          >
-            {busy() ? "Saving" : "Save list"}
-          </Button>
-        </div>
-      </Panel>
+      <TotalsBar
+        totals={totals()}
+        validation={validation()}
+        problem={problem() ?? engine_error() ?? advice()}
+        blocked={problem() !== null || busy()}
+        busy={busy()}
+        onSave={save}
+      />
 
       <Dialog
         open={next_faction() !== null}
@@ -245,47 +231,6 @@ export function Editor(props: { list: ArmyList | undefined; content: ContentData
           onConfirm={guard.leave}
         />
       </Dialog>
-    </>
-  );
-}
-
-/** "1,760 / 2,000", or a dash while the engine has not answered. */
-function spent(value: number | undefined, max: number | undefined): string {
-  if (value === undefined || max === undefined) return "—";
-  return `${value.toLocaleString("en-US")} / ${max.toLocaleString("en-US")}`;
-}
-
-function Status(props: { validation: ListValidation | null; problem: string | null }) {
-  return (
-    <span class="text-sm" role="status">
-      <Show when={props.validation} fallback={<span class="tl">{props.problem}</span>}>
-        {(result) => (
-          <span class={result().legal ? "st-ok" : "st-eq"}>
-            {result().legal ? "Saved · legal list" : result().problems.join(" ")}
-          </span>
-        )}
-      </Show>
-    </span>
-  );
-}
-
-function Confirm(props: {
-  body: string;
-  action: string;
-  onCancel: () => void;
-  onConfirm: () => void;
-}) {
-  return (
-    <>
-      <p class="t1 mb-6">{props.body}</p>
-      <div class="flex justify-end gap-3">
-        <Button size="small" onClick={() => props.onCancel()}>
-          Cancel
-        </Button>
-        <Button color="danger" size="small" onClick={() => props.onConfirm()}>
-          {props.action}
-        </Button>
-      </div>
     </>
   );
 }

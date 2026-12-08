@@ -10,10 +10,13 @@ export function Slider(props: {
   onInput: (value: number) => void;
   format: (value: number) => string;
   onReset?: () => void;
+  /** `row`: inside a settings row, whose grid takes the parts apart on a phone. */
+  layout?: "default" | "row";
 }) {
+  const row = () => props.layout === "row";
   return (
-    <div class="flex items-center gap-4">
-      <div class="rngw max-md:min-h-11">
+    <div class={["flex items-center gap-4", { "max-md:contents": row() }]}>
+      <div class={["rngw max-md:min-h-11", { "max-md:order-last max-md:col-span-3": row() }]}>
         <input
           type="range"
           class="rng"
@@ -27,9 +30,20 @@ export function Slider(props: {
           onInput={(event) => props.onInput(event.currentTarget.valueAsNumber)}
         />
       </div>
-      <span class="fr val flex items-center">{props.format(props.value)}</span>
+      <span
+        class={[
+          "fr val flex items-center",
+          { "max-md:!w-auto max-md:!border-0 max-md:!bg-none max-md:!shadow-none": row() },
+        ]}
+      >
+        {props.format(props.value)}
+      </span>
       <Show when={props.onReset}>
-        <button type="button" class="lk min-h-11 cursor-pointer" onClick={() => props.onReset?.()}>
+        <button
+          type="button"
+          class={["lk min-h-11 cursor-pointer", { "text-[11px] font-bold uppercase": row() }]}
+          onClick={() => props.onReset?.()}
+        >
           Reset
         </button>
       </Show>
