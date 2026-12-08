@@ -650,7 +650,7 @@ A hash of a player's view sent with events so the browser can detect a desync.
 _Avoid_: checksum
 
 **Seed**:
-The per-game PRNG seed; it and the PRNG state never leave the server.
+The per-game PRNG seed. It and the PRNG state never leave the server while the game is in progress; a finished game's export includes the seed.
 _Avoid_: random state
 
 **Position (units)**:

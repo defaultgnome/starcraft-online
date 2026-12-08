@@ -195,6 +195,17 @@ test "view redacts the State for one player" {
     try expectUnits(&.{3}, try engine.view(allocator, &state, null));
 }
 
+test "a view never carries the seed or the PRNG state" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    const state: engine.State = .{ .seed = 0x5eed, .prng = .init(0x5eed), .public = closed };
+    const seen = try engine.view(allocator, &state, 0);
+    const json = try std.json.Stringify.valueAlloc(allocator, seen, .{});
+    try testing.expect(std.mem.find(u8, json, "seed") == null);
+    try testing.expect(std.mem.find(u8, json, "prng") == null);
+}
+
 test "the State hash is Wyhash, seed 0, of the view's JSON" {
     const json = try std.json.Stringify.valueAlloc(testing.allocator, closed, .{});
     defer testing.allocator.free(json);
