@@ -104,14 +104,17 @@ pub fn turnOf(resolution: *ActivationResolution) *Turn {
     };
 }
 
-fn resolutionOf(unit: ids.UnitId, waiting: ActivationResolution.Waiting) @import("../resolution.zig").Resolution {
-    return .{ .waits_on_depth = 1, .kind = .{ .activation = .{ .unit = unit, .waiting = waiting } } };
+const Resolution = @import("../resolution.zig").Resolution;
+
+fn resolutionOf(unit: ids.UnitId, waiting: ActivationResolution.Waiting) Resolution {
+    const activation: ActivationResolution = .{ .unit = unit, .waiting = waiting };
+    return .{ .waits_on_depth = 1, .kind = .{ .activation = activation } };
 }
 
 const borrowed_test: Borrowed = .{ .player = 0, .ability = .stimpack };
 
 test "indexOf finds the topmost Resolution of the Unit, skipping a Borrowed Action's" {
-    const held = [_]@import("../resolution.zig").Resolution{
+    const held = [_]Resolution{
         resolutionOf(1, .{ .turn = .{} }),
         resolutionOf(2, .{ .turn = .{} }),
         resolutionOf(1, .{ .revealing = .{} }),
