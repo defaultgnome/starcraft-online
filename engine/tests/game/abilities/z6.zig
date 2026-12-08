@@ -244,6 +244,32 @@ test "Ventral Sacs: a Ground Unit deploys at the Faction Indicator at the End of
     try expectEqual(0, s.state.public.tokens.len);
 }
 
+test "Ventral Sacs refuses an answer with a point far off the battlefield" {
+    engine.tokens.test_radius = token_radius;
+    defer engine.tokens.test_radius = null;
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    const roach = try s.unit(0, .roach, 2, &.{});
+    try sacsAsked(&s);
+    const far = at(std.math.maxInt(i32), std.math.minInt(i32));
+    const beside = at(spot.x + token_radius + radiusOf(.roach), spot.y);
+    const aimed = try answer(&s, .{
+        .targets = &.{.{ .unit = roach }},
+        .path = .{ .to = far },
+    });
+    try expectEqual(.end_illegal, aimed.rejected);
+    const routed = try answer(&s, .{
+        .targets = &.{.{ .unit = roach }},
+        .path = .{ .to = beside, .waypoints = &.{far} },
+    });
+    try expectEqual(.path_blocked, routed.rejected);
+    const followed = try answer(&s, .{
+        .targets = &.{.{ .unit = roach }},
+        .path = .{ .to = beside, .followers = &.{far} },
+    });
+    try expectEqual(.end_illegal, followed.rejected);
+}
+
 test "Ventral Sacs: declining wastes the Faction Indicator" {
     engine.tokens.test_radius = token_radius;
     defer engine.tokens.test_radius = null;
