@@ -1,0 +1,76 @@
+import { describe, expect, it } from "vitest";
+import deployment_ids from "../../../../data/deployment_card_id.zig?raw";
+import mission_ids from "../../../../data/mission_card_id.zig?raw";
+import data from "../../../public/data/data-2026.12.0.json";
+import type { ContentData } from "../../gen/data";
+import type { Decision, GameView } from "../../gen/engine";
+import { colour_options, optionsOf, promptTitle } from "./prompt";
+import { choice, draftPick } from "./test-decisions";
+
+const content = data as unknown as ContentData;
+const names: [string, string] = ["Mira", "Vex"];
+const view = { decisions: [], units: [] } as unknown as GameView;
+
+describe("prompts", () => {
+  // The engine's `PlayerColour` (data/player_colour.zig) is `enum { red, blue }`.
+  it("pins the Colour options to the engine's enum order", () => {
+    expect(colour_options).toEqual(["red", "blue"]);
+    expect(labels(choice("colour"))).toEqual(["Red", "Blue"]);
+  });
+
+  it("words each Choice", () => {
+    expect(labels(choice("draft_control"))).toEqual(["Mission Draft", "Deployment Draft"]);
+    expect(labels(choice("first_player_marker"))).toEqual(["Mira", "Vex"]);
+    expect(labels(choice("first_activation"))).toEqual(["Mira", "Vex"]);
+    expect(labels(choice("effect_order"))).toEqual(["Option 1", "Option 2"]);
+    expect(labels(choice("generic"))).toEqual(["Option 1", "Option 2"]);
+    expect(labels(choice("claim_marker"))).toEqual(["Claim", "Do not claim"]);
+  });
+
+  it("names the Unit and the Mission Marker of a claim", () => {
+    const claim: Decision = {
+      choice: {
+        player: 0,
+        option_count: 2,
+        option_default: 0,
+        kind: "claim_marker",
+        unit: 7,
+        marker: 1,
+      },
+    };
+    const units = [{ id: 7, profile: "marine" }];
+    const marines = { ...view, units } as unknown as GameView;
+    expect(promptTitle(claim, content, marines)).toBe("Claim Mission Marker 2 with Marine?");
+  });
+
+  // data/data.zig `checkIndexed` orders each table like its id enum: a draft option indexes it.
+  it("has every card at the index of its backing int", () => {
+    expect(content.mission_cards.map((card) => card.id)).toEqual(enumNames(mission_ids));
+    expect(content.deployment_cards.map((card) => card.id)).toEqual(enumNames(deployment_ids));
+  });
+
+  it("shows each draft option's card, copies included", () => {
+    const [first, second] = content.mission_cards;
+    const options = optionsOf(draftPick("remove_mission", [1, 0, 1]), names, content);
+    expect(options.map((option) => option.label)).toEqual([
+      second?.name,
+      first?.name,
+      second?.name,
+    ]);
+    expect(options[0]?.detail).toContain(second?.parameters_text);
+    const deployment = draftPick("pick_deployment", [0, 0]);
+    expect(optionsOf(deployment, names, content)[0]?.label).toBe(content.deployment_cards[0]?.name);
+    expect(promptTitle(deployment, content, view)).toBe("Pick the Deployment");
+  });
+});
+
+function labels(decision: Decision): string[] {
+  return optionsOf(decision, names, content).map((option) => option.label);
+}
+
+/** The field names of the one `enum` in a Zig source, in order. */
+function enumNames(zig: string): string[] {
+  const code = zig.replace(/\/\/.*$/gm, "");
+  const body = /enum[^{]*\{([^}]*)\}/.exec(code)?.[1] ?? "";
+  return body.split(",").flatMap((field) => /^\s*(\w+)\s*$/.exec(field)?.[1] ?? []);
+}

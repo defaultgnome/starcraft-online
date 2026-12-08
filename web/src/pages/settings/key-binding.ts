@@ -1,7 +1,8 @@
 import type { SettingsControls } from "../../gen/api";
 
-// Space passes and Escape cancels, always.
-const fixed_codes: readonly string[] = ["Space", "Escape"];
+// The play keys are always these (H5): Space pass, Enter confirm, Escape cancel. Q/R
+// are held back for cycling Units, which is not built yet.
+const fixed_codes: readonly string[] = ["Space", "Escape", "Enter", "KeyQ", "KeyR"];
 
 /** The controls with `action` on `code`, swapping with its holder; `null` if refused. */
 export function rebind(

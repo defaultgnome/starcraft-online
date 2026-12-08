@@ -1,5 +1,5 @@
 // What of a GameView is on the board, and in what order it is drawn.
-import type { Terrain, Unit } from "../../gen/engine";
+import type { GameView, MissionMarker, Terrain, Unit } from "../../gen/engine";
 
 export interface PlacedTerrain {
   index: number;
@@ -34,4 +34,10 @@ export function terrainInDrawOrder(
 
 export function deployedUnits(units: readonly Unit[]): Unit[] {
   return units.filter((unit) => unit.deployed && !unit.destroyed && unit.models.length > 0);
+}
+
+/** The Deployment Card places the Mission Markers: until it is set they have no position. */
+export function markersShown(view: GameView): MissionMarker[] {
+  if (view.deployment === null) return [];
+  return (view.markers ?? []).filter((marker) => marker.on_battlefield);
 }

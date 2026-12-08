@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
-import type { Terrain } from "../../gen/engine";
-import { deployedUnits, effectiveSize, terrainInDrawOrder } from "./battlefield";
+import type { GameView, Terrain } from "../../gen/engine";
+import { deployedUnits, effectiveSize, markersShown, terrainInDrawOrder } from "./battlefield";
 import { unitAt } from "./test-units";
 
 const piece = (size: number, on: number | null): Terrain => ({
@@ -36,4 +36,11 @@ test("only deployed, living Units with Models are on the board", () => {
     unitAt(4, [[0, 0]], { destroyed: true }),
   ];
   expect(deployedUnits(units).map((unit) => unit.id)).toEqual([1]);
+});
+
+test("no Mission Marker is shown before the Deployment Card places them", () => {
+  const on = { on_battlefield: true };
+  const markers = [on, { on_battlefield: false }];
+  expect(markersShown({ deployment: null, markers } as unknown as GameView)).toEqual([]);
+  expect(markersShown({ deployment: "x", markers } as unknown as GameView)).toEqual([on]);
 });

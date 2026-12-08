@@ -21,8 +21,13 @@ interface Action {
 
 const actions: Action[] = [
   {
-    label: "Pass / Confirm",
-    description: "Passes priority, or confirms whatever the game is asking.",
+    label: "Confirm",
+    description: "Sends what you have picked.",
+    fixed_key: () => "Enter",
+  },
+  {
+    label: "Pass",
+    description: "Passes, ends the Activation or declines a reaction; Confirm still needed.",
     fixed_key: () => "Space",
   },
   {

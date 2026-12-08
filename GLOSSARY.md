@@ -729,6 +729,10 @@ The explicit step after previewing an Action; nothing reaches the engine before 
 cannot be undone. The engine is final.
 _Avoid_: submit, undo
 
+**Staged Action**:
+What a player has picked and previewed but not Confirmed. TS: `Staged`.
+_Avoid_: intent, draft (the Draft is card selection)
+
 **Draft**:
 The rulebook's Mission and Deployment selection between players.
 _Avoid_: vote

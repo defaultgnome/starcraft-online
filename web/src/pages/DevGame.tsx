@@ -1,3 +1,4 @@
+import { profileName } from "../game/unit-name";
 import { Async } from "../data/Async";
 import { useContentData } from "../data/content";
 import { useEngine } from "../engine/use-engine";
@@ -62,8 +63,7 @@ function Table(props: { content: ContentData }) {
     view: () => view,
     engine,
     engine_error: error,
-    name: (unit) =>
-      props.content.units.find((profile) => profile.id === unit.profile)?.name ?? unit.profile,
+    name: (unit) => profileName(props.content, unit.profile),
     onTap: (unit) => {
       const selected = board.selected();
       const aiming = tools().line_of_sight && selected !== null;
