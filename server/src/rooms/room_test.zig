@@ -23,12 +23,12 @@ const Replay = struct {
 };
 
 /// Users 1 and 2 at game 1, whose Setup is the stored game's.
-const Fixture = struct {
+pub const Fixture = struct {
     arena: std.heap.ArenaAllocator,
     store: Store,
     replay: Replay,
 
-    fn init(fixture: *Fixture, clock_minutes: ?u32) !void {
+    pub fn init(fixture: *Fixture, clock_minutes: ?u32) !void {
         fixture.arena = .init(std.testing.allocator);
         errdefer fixture.arena.deinit();
         const arena = fixture.arena.allocator();
@@ -71,7 +71,26 @@ const Fixture = struct {
         );
     }
 
-    fn deinit(fixture: *Fixture) void {
+    /// Another game like game 1.
+    pub fn copyGame(fixture: *Fixture, game_id: api.GameId) !void {
+        const copies = [_][]const u8{
+            \\INSERT INTO games (id, status, settings_json, seed, rules_version, ranked,
+            \\  created_at, setup_json) SELECT ?1, status, settings_json, seed, rules_version,
+            \\  ranked, created_at, setup_json FROM games WHERE id = 1
+            ,
+            \\INSERT INTO game_players (game_id, seat, user_id, faction, list_snapshot_json)
+            \\SELECT ?1, seat, user_id, faction, list_snapshot_json FROM game_players
+            \\WHERE game_id = 1
+        };
+        for (copies) |sql| {
+            const statement = try fixture.store.db.prepare(sql);
+            defer statement.deinit();
+            try statement.bind(.{game_id});
+            _ = try statement.step();
+        }
+    }
+
+    pub fn deinit(fixture: *Fixture) void {
         fixture.store.close();
         fixture.arena.deinit();
     }
@@ -246,4 +265,28 @@ test "a game the database ended takes no more commands" {
     try expectEqual(@as(?engine.PlayerId, 1), room.status(0).result.?.winner);
     try expectEqual(.result_recorded, (try fixture.play(room, 101, 0)).rejected.room);
     try expectEqual(.not_allowed, (try room.playOn(101, 1)).?.room);
+}
+
+test "a full log takes no more commands" {
+    var fixture: Fixture = undefined;
+    try fixture.init(null);
+    defer fixture.deinit();
+    const room = try fixture.load(100);
+    defer room.destroy();
+    room.next_seq = games.export_commands_max + 1;
+    const outcome = try fixture.send(room, 101, 1, .concede);
+    try expectEqual(.game_too_long, outcome.rejected.room);
+}
+
+test "a game grown past its memory limit is compacted and goes on" {
+    var fixture: Fixture = undefined;
+    try fixture.init(null);
+    defer fixture.deinit();
+    const room = try fixture.load(100);
+    defer room.destroy();
+    const garbage = try room.game_arena.allocator().alloc(u8, 9 * 1024 * 1024);
+    @memset(garbage, 0);
+    try expect(try fixture.play(room, 101, 0) == .accepted);
+    try expect(room.game_arena.queryCapacity() < garbage.len);
+    try expect(try fixture.play(room, 102, 1) == .accepted);
 }

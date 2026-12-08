@@ -11,6 +11,7 @@ const sessions = @import("store/sessions.zig");
 const routes = @import("routes.zig");
 const static = @import("static.zig");
 const hub = @import("notify/hub.zig");
+const rooms = @import("rooms/channel.zig");
 const registry = @import("notify/registry.zig");
 const Allocator = std.mem.Allocator;
 const websocket = httpz.websocket;
@@ -316,8 +317,21 @@ pub fn serve(app: *App) !void {
     stopOnSignal(.INT);
     stopOnSignal(.TERM);
 
+    var stopping: std.atomic.Value(bool) = .init(false);
+    const ticker = try std.Thread.spawn(.{}, rooms.runTicker, .{ app, &stopping });
+    defer stopRooms(app, ticker, &stopping);
+
     log.info("listening on http://localhost:{d}", .{app.config.port});
     try server.listen();
+}
+
+/// After the last request: the ticker ends, then every running clock pauses.
+fn stopRooms(app: *App, ticker: std.Thread, stopping: *std.atomic.Value(bool)) void {
+    stopping.store(true, .release);
+    ticker.join();
+    var arena: std.heap.ArenaAllocator = .init(app.gpa);
+    defer arena.deinit();
+    rooms.shutdown(app, arena.allocator(), std.Io.Clock.real.now(app.io).toMilliseconds());
 }
 
 fn serverOptions(address: httpz.Config.Address) httpz.Config {

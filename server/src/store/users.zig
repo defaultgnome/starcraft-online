@@ -231,7 +231,7 @@ fn replaceLocked(
 }
 
 /// The opponent of each unfinished game wins it.
-// Gap: plain SQL because no game rooms exist yet; a live room must be told once they do (#8).
+// For the games with no room loaded: `rooms/channel.concedeUser` tells the loaded ones first.
 fn concedeLocked(store: *Store, id: api.UserId, now_s: u32) sqlite.Error!void {
     const unfinished =
         \\SELECT g.id FROM games g JOIN game_players p ON p.game_id = g.id

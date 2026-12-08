@@ -1,5 +1,5 @@
 //! What happens on `/ws`. `http.zig` calls `opened`, `received` and `closed` for each socket.
-//! A new channel gets its own file, opened in `App.init`, and a branch in `route`.
+//! A new channel gets its own file and a branch in `route`.
 
 const std = @import("std");
 const api = @import("api");
@@ -7,6 +7,7 @@ const envelope = @import("envelope");
 const App = @import("../App.zig");
 const http = @import("../http.zig");
 const channel = @import("../lobby/channel.zig");
+const games = @import("../rooms/channel.zig");
 const sessions = @import("../store/sessions.zig");
 const Allocator = std.mem.Allocator;
 const log = std.log.scoped(.hub);
@@ -76,34 +77,81 @@ pub fn received(app: *App, socket: http.Socket, text: []const u8) void {
     route(app, arena.allocator(), socket, parsed);
 }
 
-/// A subscribe to the lobby gets its snapshot. A channel nobody opened, a command on the lobby
+/// A subscribe gets the channel's snapshot. A channel nobody opened, a command on the lobby
 /// and a socket that follows too many channels are refused; the socket stays open.
 fn route(app: *App, arena: Allocator, socket: http.Socket, parsed: envelope.ClientEnvelope) void {
     if (refusalOf(parsed)) |reason| return refuse(app, arena, socket, parsed.channel, reason);
-    switch (parsed.message) {
-        .subscribe => |subscribe| {
-            channel.subscribe(app, arena, socket, subscribe.last_seq, nowSeconds(app)) catch |err| {
-                if (err == error.TooManySubscriptions) {
-                    return refuse(app, arena, socket, parsed.channel, .too_many_subscriptions);
-                }
-                // Closing makes the client reconnect and subscribe again.
-                log.warn("snapshot failed: {t}", .{err});
-                socket.close();
-            };
-        },
-        .unsubscribe => app.sockets.unsubscribe(parsed.channel, socket),
-        .command, .play_on => unreachable,
+    if (parsed.message == .unsubscribe) return app.sockets.unsubscribe(parsed.channel, socket);
+    if (gameOf(parsed.channel)) |game_id| {
+        return routeGame(app, arena, socket, game_id, parsed);
     }
+    // `refusalOf` leaves only a subscribe to the lobby.
+    const last_seq = parsed.message.subscribe.last_seq;
+    channel.subscribe(app, arena, socket, last_seq, nowSeconds(app)) catch |err| {
+        if (err == error.TooManySubscriptions) {
+            return refuse(app, arena, socket, parsed.channel, .too_many_subscriptions);
+        }
+        // Closing makes the client reconnect and subscribe again.
+        log.warn("snapshot failed: {t}", .{err});
+        socket.close();
+    };
 }
 
-/// Why `parsed` is not honoured whatever the registry says; null when it may go on.
+fn routeGame(
+    app: *App,
+    arena: Allocator,
+    socket: http.Socket,
+    game_id: api.GameId,
+    parsed: envelope.ClientEnvelope,
+) void {
+    const now_ms = std.Io.Clock.real.now(app.io).toMilliseconds();
+    const done = switch (parsed.message) {
+        .subscribe => |asked| games.subscribe(
+            app,
+            arena,
+            socket,
+            game_id,
+            asked.last_seq,
+            now_ms,
+        ),
+        .command => |sent| games.command(
+            app,
+            arena,
+            socket,
+            game_id,
+            sent.client_id,
+            sent.command,
+            now_ms,
+        ),
+        .play_on => games.playOn(app, arena, socket, game_id, now_ms),
+        .unsubscribe => unreachable,
+    };
+    done catch |err| {
+        const reason: envelope.Notice.Reason = switch (err) {
+            error.GameNotFound => .unknown_channel,
+            error.TooManySubscriptions => .too_many_subscriptions,
+            else => blk: {
+                log.warn("game {d}: no room: {t}", .{ game_id, err });
+                break :blk .room_unavailable;
+            },
+        };
+        refuse(app, arena, socket, parsed.channel, reason);
+    };
+}
+
+/// The id of a "game:<id>" channel whose id is a number.
+fn gameOf(name: []const u8) ?api.GameId {
+    const prefix = "game:";
+    if (!std.mem.startsWith(u8, name, prefix)) return null;
+    return std.fmt.parseInt(api.GameId, name[prefix.len..], 10) catch null;
+}
+
+/// Why `parsed` is not honoured whatever the server holds; null when it may go on.
 fn refusalOf(parsed: envelope.ClientEnvelope) ?envelope.Notice.Reason {
     const is_lobby = std.mem.eql(u8, parsed.channel, channel.name);
-    return switch (parsed.message) {
-        .subscribe => if (is_lobby) null else .unknown_channel,
-        .unsubscribe => null,
-        .command, .play_on => if (is_lobby) .no_commands else .unknown_channel,
-    };
+    if (parsed.message == .unsubscribe) return null;
+    if (is_lobby) return if (parsed.message == .subscribe) null else .no_commands;
+    return if (gameOf(parsed.channel) != null) null else .unknown_channel;
 }
 
 fn refuse(
@@ -152,26 +200,33 @@ fn nowSeconds(app: *App) u32 {
     return @intCast(std.Io.Clock.real.now(app.io).toSeconds());
 }
 
-test "only the lobby is subscribed to, and it takes no commands" {
+test "the lobby takes no commands; a game's id is a number" {
     const subscribe: envelope.ClientMessage = .{ .subscribe = .{ .last_seq = 0 } };
     const command: envelope.ClientMessage = .{ .command = .{
         .client_id = 1,
         .command = .{ .hold = .{ .unit = 1 } },
     } };
-    const lobby: envelope.ClientEnvelope = .{ .channel = "lobby", .seq = 0, .message = subscribe };
-    const game: envelope.ClientEnvelope = .{ .channel = "game:7", .seq = 0, .message = subscribe };
-    try std.testing.expectEqual(null, refusalOf(lobby));
-    try std.testing.expectEqual(.unknown_channel, refusalOf(game));
-    try std.testing.expectEqual(.no_commands, refusalOf(.{
-        .channel = "lobby",
-        .seq = 0,
-        .message = command,
-    }));
-    try std.testing.expectEqual(.unknown_channel, refusalOf(.{
-        .channel = "game:7",
-        .seq = 0,
-        .message = command,
-    }));
+    const cases = [_]struct {
+        name: []const u8,
+        message: envelope.ClientMessage,
+        refusal: ?envelope.Notice.Reason,
+    }{
+        .{ .name = "lobby", .message = subscribe, .refusal = null },
+        .{ .name = "lobby", .message = command, .refusal = .no_commands },
+        .{ .name = "lobby", .message = .{ .play_on = .{} }, .refusal = .no_commands },
+        .{ .name = "game:7", .message = subscribe, .refusal = null },
+        .{ .name = "game:7", .message = command, .refusal = null },
+        .{ .name = "game:x", .message = subscribe, .refusal = .unknown_channel },
+        .{ .name = "chat:7", .message = command, .refusal = .unknown_channel },
+    };
+    for (cases) |case| {
+        const parsed: envelope.ClientEnvelope = .{
+            .channel = case.name,
+            .seq = 0,
+            .message = case.message,
+        };
+        try std.testing.expectEqual(case.refusal, refusalOf(parsed));
+    }
 }
 
 test "a refusal is a notice at seq 0 on the refused channel" {

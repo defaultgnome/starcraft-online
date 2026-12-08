@@ -75,4 +75,5 @@ test {
     _ = @import("rooms/entry.zig");
     _ = @import("rooms/setup.zig");
     _ = @import("rooms/room_test.zig");
+    _ = @import("rooms/channel_test.zig");
 }

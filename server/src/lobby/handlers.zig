@@ -204,15 +204,24 @@ fn createGame(app: *App, ex: *Exchange, starting: Lobby.Starting) !api.GameId {
         }
         player.* = .{ .user_id = seated.user_id, .list = list };
     }
+    if (!app.rooms.hasSpace()) {
+        return ex.fail(.unavailable, "The server has too many games running.", null);
+    }
     var game_seed: [32]u8 = undefined;
     try app.io.randomSecure(&game_seed);
     const setup = try buildSetup(ex, players, starting.settings.limits, &game_seed);
-    return games.createFromTable(&app.store, ex.arena, .{
+    const game_id = try games.createFromTable(&app.store, ex.arena, .{
         .settings = starting.settings,
         .players = players,
         .seed = game_seed,
         .setup_json = try std.json.Stringify.valueAlloc(ex.arena, setup, .{}),
     }, ex.now_s);
+    // So the room is there, its clock counting from now, before the players arrive. The first
+    // subscribe loads it if this fails.
+    app.rooms.ensure(&app.sockets, game_id, ex.now_s) catch |err| {
+        log.warn("game {d}: its room did not open: {t}", .{ game_id, err });
+    };
+    return game_id;
 }
 
 /// Before any row: a Setup the engine refuses never becomes a game.

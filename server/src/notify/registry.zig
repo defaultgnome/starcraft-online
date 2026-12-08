@@ -260,6 +260,14 @@ pub fn Registry(comptime Socket: type, comptime capacity: u32, comptime per_user
             return entry.window_count <= messages_per_window_max;
         }
 
+        /// Whose socket it is; null for an unknown one.
+        pub fn userOf(self: *Self, socket: Socket) ?api.UserId {
+            self.lock();
+            defer self.unlock();
+            const index = self.find(socket) orelse return null;
+            return self.entries[index].?.user_id;
+        }
+
         /// The user has at least one socket.
         pub fn isOnline(self: *Self, user_id: api.UserId) bool {
             self.lock();

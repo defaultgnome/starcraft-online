@@ -10,6 +10,7 @@ const sessions = @import("store/sessions.zig");
 const Auth = @import("auth/Auth.zig");
 const RateLimiter = @import("auth/rate_limit.zig").RateLimiter;
 const Lobby = @import("lobby/Lobby.zig");
+const RoomHost = @import("rooms/RoomHost.zig");
 const registry = @import("notify/registry.zig");
 const hub = @import("notify/hub.zig");
 const password = @import("auth/password.zig");
@@ -27,6 +28,7 @@ store: Store,
 auth: Auth,
 lobby: Lobby,
 sockets: registry.Sockets,
+rooms: RoomHost,
 rate_limit: RateLimiter,
 hasher: password.Hasher,
 discord_gate: discord.Gate,
@@ -46,6 +48,7 @@ pub fn init(app: *App, io: std.Io, gpa: std.mem.Allocator, config: Config) !void
         .auth = .init(io, &app.store),
         .lobby = .init(io),
         .sockets = .{ .io = io },
+        .rooms = .init(io, gpa, &app.store),
         .rate_limit = .init(io),
         .hasher = .init(io),
         .discord_gate = .{},
@@ -57,6 +60,7 @@ pub fn init(app: *App, io: std.Io, gpa: std.mem.Allocator, config: Config) !void
 
 pub fn deinit(app: *App) void {
     app.rate_limit.deinit();
+    app.rooms.deinit();
     app.lobby.deinit();
     app.auth.deinit();
     app.store.close();
