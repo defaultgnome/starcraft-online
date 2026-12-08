@@ -20,7 +20,10 @@ export function useContentData(asked?: () => string | null | undefined) {
     staleTime: health_stale_ms,
     queryFn: () => api<Health>("GET", "/api/health"),
   }));
-  const version = () => asked?.() || health.data?.rules_version;
+  // solid-query reads the options below while the page is set up, where reading `health.data`
+  // before it has arrived throws. `dataUpdatedAt` is always readable.
+  const version = () =>
+    asked?.() || (health.dataUpdatedAt > 0 ? health.data?.rules_version : undefined);
   const content = useQuery(() => {
     const rules_version = version();
     return {
