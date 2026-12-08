@@ -34,7 +34,9 @@ export function Shell(props: { children: JSX.Element }) {
       <ConnectionBanner />
       <Switch fallback={<Page>{props.children}</Page>}>
         <Match when={guard.failed()}>
-          <ErrorState message="Can't reach the server." onRetry={() => guard.retry()} />
+          <Fill>
+            <ErrorState message="Can't reach the server." onRetry={() => guard.retry()} />
+          </Fill>
         </Match>
         <Match when={guard.waiting()}>
           <div class="flex flex-1 items-center justify-center">
@@ -91,10 +93,28 @@ function Page(props: { children: JSX.Element }) {
   return (
     <Errored
       fallback={() => (
-        <ErrorState message="This page failed to load." onRetry={() => window.location.reload()} />
+        <Fill>
+          <ErrorState
+            message="This page failed to load."
+            onRetry={() => window.location.reload()}
+          />
+        </Fill>
       )}
     >
-      <Loading fallback={<Spinner />}>{props.children}</Loading>
+      <Loading
+        fallback={
+          <Fill>
+            <Spinner />
+          </Fill>
+        }
+      >
+        {props.children}
+      </Loading>
     </Errored>
   );
+}
+
+/** Takes the page's height while there is no page, so the footer stays at the bottom. */
+function Fill(props: { children: JSX.Element }) {
+  return <div class="flex flex-1 flex-col justify-center">{props.children}</div>;
 }
