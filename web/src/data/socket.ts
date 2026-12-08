@@ -16,7 +16,8 @@ export interface ChannelHandler {
   /** Types that carry the whole state: they reset `last_seq` (the server may have restarted). */
   resets: ReadonlySet<string>;
   receive(envelope: Envelope): void;
-  refused(reason: RefusedReason): void;
+  /** `ended`: the channel is no longer subscribed. */
+  refused(reason: RefusedReason, ended: boolean): void;
 }
 
 export interface SocketOptions {
@@ -83,6 +84,8 @@ function isRefusedReason(value: unknown): value is RefusedReason {
 interface Subscription {
   handler: ChannelHandler;
   last_seq: number;
+  /** A subscribe is out and its catch-up has not come. */
+  asking: boolean;
 }
 
 export function createSocket(options: SocketOptions): Socket {
@@ -99,14 +102,23 @@ export function createSocket(options: SocketOptions): Socket {
     socket.send(JSON.stringify({ channel, seq: 0, type, payload }));
     return true;
   };
-  const ask = (name: string, subscription: Subscription) =>
+  const ask = (name: string, subscription: Subscription) => {
+    subscription.asking = true;
     transmit(name, "subscribe", { last_seq: subscription.last_seq });
+  };
 
   const refuse = (envelope: Envelope, subscription: Subscription) => {
     const reason = (envelope.payload as { reason?: unknown }).reason;
     if (!isRefusedReason(reason)) return;
-    if (refusal_ends_subscription[reason]) subscriptions.delete(envelope.channel);
-    subscription.handler.refused(reason);
+    // `room_unavailable` also answers a command: then the subscription stands.
+    const answers_command = reason === "room_unavailable" && !subscription.asking;
+    const ended = refusal_ends_subscription[reason] && !answers_command;
+    if (ended) {
+      subscriptions.delete(envelope.channel);
+      // The server ignores this for a channel it never subscribed.
+      transmit(envelope.channel, "unsubscribe", {});
+    }
+    subscription.handler.refused(reason, ended);
   };
   const deliver = (envelope: Envelope) => {
     if (stopped) return;
@@ -121,6 +133,7 @@ export function createSocket(options: SocketOptions): Socket {
       const old = envelope.seq <= subscription.last_seq;
       if (old && !subscription.handler.resets.has(envelope.type)) return;
       subscription.last_seq = envelope.seq;
+      if (subscription.handler.resets.has(envelope.type)) subscription.asking = false;
     }
     try {
       subscription.handler.receive(envelope);
@@ -165,7 +178,7 @@ export function createSocket(options: SocketOptions): Socket {
   return {
     subscribe(handler) {
       if (subscriptions.has(handler.name)) throw new Error(`channel ${handler.name} is subscribed`);
-      const subscription = { handler, last_seq: 0 };
+      const subscription = { handler, last_seq: 0, asking: false };
       subscriptions.set(handler.name, subscription);
       ask(handler.name, subscription);
       return () => {

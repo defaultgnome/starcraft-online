@@ -2,9 +2,10 @@
 import { createEffect, createMemo, createSignal, Match, Show, Switch } from "solid-js";
 import { Async } from "../data/Async";
 import { useContentData } from "../data/content";
-import { type GameState, useGameChannel } from "../data/game-channel";
+import { type HeldView, useGameChannel } from "../data/game-channel";
 import type { Engine } from "../engine/engine";
 import { useEngine } from "../engine/use-engine";
+import { connection } from "../data/ws";
 import type { GameInfo } from "../gen/api";
 import type { ContentData } from "../gen/data";
 import { ErrorState, Spinner } from "../ui/states";
@@ -19,10 +20,10 @@ import { playersOf } from "./view-model";
 /** How often the running clock is redrawn. */
 const clock_redraw_ms = 250;
 
-interface TableProps {
+interface LiveScreenProps {
   info: GameInfo;
   content: ContentData;
-  state: GameState;
+  held: HeldView;
   engine: () => Engine | null;
   onPlayOn(): void;
 }
@@ -42,14 +43,20 @@ export function LiveGame(props: { info: GameInfo }) {
       <Match when={game.feed() === "unavailable"}>
         <ErrorState message="This game can't be opened right now." onRetry={game.retry} />
       </Match>
-      <Match when={game.state()}>
-        {(state) => (
+      <Match when={game.feed() === "out_of_step"}>
+        <ErrorState
+          message="This game fell out of step with the server. Reload the page."
+          onRetry={() => window.location.reload()}
+        />
+      </Match>
+      <Match when={game.held()}>
+        {(held) => (
           <Async query={content}>
             {(data) => (
-              <Table
+              <LiveScreen
                 info={props.info}
                 content={data()}
-                state={state()}
+                held={held()}
                 engine={engine}
                 onPlayOn={playOn}
               />
@@ -61,32 +68,33 @@ export function LiveGame(props: { info: GameInfo }) {
   );
 }
 
-function Table(props: TableProps) {
-  const now_ms = useNow(() => props.state.room.clock !== null);
-  const clocks = createMemo(() => clockAt(props.state, now_ms()));
+function LiveScreen(props: LiveScreenProps) {
+  const now_ms = useNow(() => props.held.room.clock !== null);
+  const lost_at_ms = useLostAt();
+  const clocks = createMemo(() => clockAt(props.held, now_ms(), lost_at_ms()));
   const names = (): [string, string] => {
     const [first, second] = props.info.players;
     return [first?.user.username ?? "", second?.user.username ?? ""];
   };
-  const players = createMemo(() => playersOf(props.state.view, props.content, names(), clocks));
+  const players = createMemo(() => playersOf(props.held.view, props.content, names(), clocks));
   // Picking and the tools only: sending moves is not built yet.
   const board = createBoard({
-    view: () => props.state.view,
+    view: () => props.held.view,
     engine: () => props.engine(),
     name: (unit) =>
       props.content.units.find((profile) => profile.id === unit.profile)?.name ?? unit.profile,
   });
   return (
     <GameScreen
-      view={props.state.view}
+      view={props.held.view}
       content={props.content}
       players={players()}
       you={props.info.seat}
       board={<Board board={board} />}
       notice={
-        <Show when={props.state.room.result}>
+        <Show when={props.held.room.result}>
           <RoomNotice
-            room={props.state.room}
+            room={props.held.room}
             seat={props.info.seat}
             names={names()}
             onPlayOn={props.onPlayOn}
@@ -95,6 +103,18 @@ function Table(props: TableProps) {
       }
     />
   );
+}
+
+/** When the connection was last lost, or `null`. */
+function useLostAt(): () => number | null {
+  const [lost_at_ms, setLostAt] = createSignal<number | null>(null);
+  createEffect(
+    () => connection() === "open",
+    (open) => {
+      if (!open) setLostAt(Date.now());
+    },
+  );
+  return lost_at_ms;
 }
 
 /** The time, redrawn while `ticking`. */

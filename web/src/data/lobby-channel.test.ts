@@ -28,9 +28,9 @@ test("the snapshot sets the online count and reports a start", () => {
 
 test("a refused lobby is reported as dead; a refused command is not", () => {
   const { handler, calls } = setup();
-  handler.refused("no_commands");
+  handler.refused("no_commands", true);
   expect(calls).toEqual([]);
-  handler.refused("too_many_subscriptions");
+  handler.refused("too_many_subscriptions", true);
   expect(calls).toEqual(["dead"]);
 });
 
@@ -64,7 +64,7 @@ test("snapshots reset the sequence", () => {
 
 test("a refusal only warns", () => {
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-  setup().handler.refused("no_commands");
+  setup().handler.refused("no_commands", true);
   expect(warn).toHaveBeenCalledOnce();
   warn.mockRestore();
 });

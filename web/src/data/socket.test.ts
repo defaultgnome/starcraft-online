@@ -311,6 +311,23 @@ test("an unavailable room refuses and forgets the subscription", () => {
   expect(sockets[1]?.sent).toEqual([]);
 });
 
+test("a room refusing a command leaves a subscribed channel subscribed", () => {
+  const { socket, sockets } = setup();
+  const game = recorder("game:1", ["view"]);
+  socket.subscribe(game.handler);
+  sockets[0]?.open();
+  sockets[0]?.deliver(message("game:1", 0, "view"));
+  sockets[0]?.deliver({
+    channel: "game:1",
+    seq: 0,
+    type: "refused",
+    payload: { reason: "room_unavailable" },
+  });
+  expect(game.refusals).toEqual(["room_unavailable"]);
+  socket.resubscribe("game:1");
+  expect(sockets[0]?.sent.map((sent) => sent.type)).toEqual(["subscribe", "subscribe"]);
+});
+
 test("resubscribe asks the server again with the last seq", () => {
   const { socket, sockets } = setup();
   socket.subscribe(recorder("game:1").handler);

@@ -14,9 +14,16 @@ import type {
 import type { ChannelHandler } from "./socket";
 import { tabSocket } from "./ws";
 
-export type GameFeed = "subscribing" | "live" | "unavailable";
+/** `out_of_step`: the view could not be kept equal to the server's, and the feed is given up. */
+export type GameFeed = "subscribing" | "live" | "unavailable" | "out_of_step";
 
-export interface GameState {
+/**
+ * Soft limit: a client whose engine disagrees with the server's would otherwise ask for the view
+ * after every command. An applied update starts the count over.
+ */
+export const resyncs_in_a_row_max = 3;
+
+export interface HeldView {
   view: GameView;
   room: RoomStatus;
   /** When `room` arrived: its clock counts down from then. */
@@ -27,12 +34,14 @@ export interface GameChannelOptions {
   engine: Pick<Engine, "apply" | "hashView">;
   now_ms: () => number;
   status(feed: GameFeed): void;
-  state(state: GameState): void;
+  held(held: HeldView): void;
   /** What happened, for the animation; `ack` is set when this tab's user sent the command. */
   events(events: Event[], ack: number | null): void;
   rejected(client_id: number, reason: ServerMessageRejectReason): void;
   /** The held view is no longer the server's: subscribe again for a new one. */
   resync(): void;
+  /** Unsubscribe: nothing more of this channel is wanted. */
+  abandon(): void;
 }
 
 /** One game's channel. */
@@ -41,17 +50,28 @@ export function gameChannel(game_id: number, options: GameChannelOptions): Chann
   let held: { view: GameView; seq: number } | null = null;
   const publish = (view: GameView, seq: number, room: RoomStatus) => {
     held = { view, seq };
-    options.state({ view, room, received_at_ms: options.now_ms() });
+    options.held({ view, room, received_at_ms: options.now_ms() });
   };
+  let resyncs_in_a_row = 0;
+  let given_up = false;
   const lose = (why: string) => {
-    console.warn(`game ${game_id}: ${why}; asking for the view again`);
     held = null;
+    if (resyncs_in_a_row === resyncs_in_a_row_max) {
+      console.warn(`game ${game_id}: ${why}; giving the feed up`);
+      given_up = true;
+      options.status("out_of_step");
+      options.abandon();
+      return;
+    }
+    resyncs_in_a_row += 1;
+    console.warn(`game ${game_id}: ${why}; asking for the view again`);
     options.resync();
   };
   return {
     name: `game:${game_id}`,
     resets: new Set(["view"]),
     receive(envelope) {
+      if (given_up) return;
       // Trusted beyond its envelope: both sides are built from the same Zig structs.
       const message = envelope as ServerEnvelope;
       if (message.type === "reject") {
@@ -65,13 +85,15 @@ export function gameChannel(game_id: number, options: GameChannelOptions): Chann
         if (message.type === "room") return publish(held.view, message.seq, message.payload.room);
         const next = applied(options.engine, held.view, message.payload);
         if ("failure" in next) return lose(next.failure);
+        resyncs_in_a_row = 0;
         publish(next.ok, message.seq, message.payload.room);
         options.events(message.payload.events, message.payload.ack);
       }
     },
-    refused(reason) {
-      // `no_commands` refuses one command, not the feed.
-      if (reason !== "no_commands") options.status("unavailable");
+    refused(reason, ended) {
+      // Still subscribed: the room refused a command, not the feed.
+      if (ended) options.status("unavailable");
+      else if (reason === "room_unavailable") options.rejected(0, { room: "unavailable" });
     },
   };
 }
@@ -91,26 +113,28 @@ export function useGameChannel(
   listeners: GameChannelListeners = {},
 ) {
   const [feed, setFeed] = createSignal<GameFeed>("subscribing");
-  const [state, setState] = createSignal<GameState | null>(null);
+  const [held, setHeld] = createSignal<HeldView | null>(null);
   const [attempt, setAttempt] = createSignal(0);
   let client_id = 0;
   createEffect(
     () => [tabSocket(), game_id(), engine(), attempt()] as const,
     ([socket, id, rules]) => {
       setFeed("subscribing");
-      setState(null);
+      setHeld(null);
       if (socket === null || id === null || rules === null) return;
-      return socket.subscribe(
+      const leave: () => void = socket.subscribe(
         gameChannel(id, {
           engine: rules,
           now_ms: () => Date.now(),
           status: setFeed,
-          state: setState,
+          held: setHeld,
           events: (events, ack) => listeners.onEvents?.(events, ack),
           rejected: (sent, reason) => listeners.onReject?.(sent, reason),
           resync: () => socket.resubscribe(`game:${id}`),
+          abandon: () => leave(),
         }),
       );
+      return leave;
     },
   );
   const transmit = (type: "command" | "play_on", payload: object): boolean => {
@@ -122,7 +146,7 @@ export function useGameChannel(
   return {
     feed,
     /** The game as the server last said; `null` until the first view. */
-    state,
+    held,
     /** The command's `client_id`, or `null` when the socket is not open and nothing went. */
     send(command: Command): number | null {
       client_id += 1;
@@ -135,7 +159,7 @@ export function useGameChannel(
   };
 }
 
-function applied(
+function replayed(
   engine: GameChannelOptions["engine"],
   view: GameView,
   message: ServerMessageEvents,
@@ -149,4 +173,13 @@ function applied(
   const hash = engine.hashView(next);
   if ("failure" in hash) return hash;
   return hash.ok === message.hash ? { ok: next } : { failure: "the view's hash differs" };
+}
+
+/** `replayed`, with a throw (a wasm trap) as one more failure. */
+function applied(...asked: Parameters<typeof replayed>): EngineResult<GameView> {
+  try {
+    return replayed(...asked);
+  } catch (error) {
+    return { failure: `the engine threw: ${String(error)}` };
+  }
 }

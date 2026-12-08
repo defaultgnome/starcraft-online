@@ -1,27 +1,28 @@
 import { expect, test } from "vitest";
 import type { Event, GameView, RoomStatus, ServerMessageRejectReason } from "../gen/engine";
-import { type GameState, gameChannel } from "./game-channel";
+import { gameChannel, type HeldView, resyncs_in_a_row_max } from "./game-channel";
 
 const room: RoomStatus = { clock: null, result: null, play_on: [false, false], untimed: false };
 // The fake engine: an event adds one to the round, and the hash names the round.
 const view = (round: number) => ({ round }) as GameView;
 const event = {} as Event;
 
-function setup() {
+function setup(apply?: () => never) {
   const log: string[] = [];
-  const states: GameState[] = [];
+  const states: HeldView[] = [];
   const rejected: [number, ServerMessageRejectReason][] = [];
   const handler = gameChannel(5, {
     engine: {
-      apply: (before) => ({ ok: view(before.round + 1) }),
+      apply: apply ?? ((before) => ({ ok: view(before.round + 1) })),
       hashView: (after) => ({ ok: `round ${after.round}` }),
     },
     now_ms: () => 1234,
     status: (feed) => log.push(feed),
-    state: (state) => states.push(state),
+    held: (held) => states.push(held),
     events: (events, ack) => log.push(`${events.length} events, ack ${ack}`),
     rejected: (client_id, reason) => rejected.push([client_id, reason]),
     resync: () => log.push("resync"),
+    abandon: () => log.push("abandon"),
   });
   const deliver = (seq: number, type: string, payload: object) =>
     handler.receive({ channel: "game:5", seq, type, payload });
@@ -94,13 +95,50 @@ test.each(["unknown_channel", "too_many_subscriptions", "room_unavailable"] as c
   "a %s refusal makes the feed unavailable",
   (reason) => {
     const { handler, log } = setup();
-    handler.refused(reason);
+    handler.refused(reason, true);
     expect(log).toEqual(["unavailable"]);
   },
 );
 
 test("a refused command leaves the feed as it is", () => {
   const { handler, log } = setup();
-  handler.refused("no_commands");
+  handler.refused("no_commands", false);
   expect(log).toEqual([]);
+});
+
+test("a refused command while subscribed is a rejection, and the feed stays", () => {
+  const { handler, deliver, log, rejected } = setup();
+  deliver(0, "view", { view: view(1), room });
+  handler.refused("room_unavailable", false);
+  expect(rejected).toEqual([[0, { room: "unavailable" }]]);
+  expect(log).toEqual(["live"]);
+});
+
+test("after too many resyncs in a row the feed is given up, once", () => {
+  const { deliver, events, log } = setup();
+  for (let round = 0; round <= resyncs_in_a_row_max + 1; round += 1) {
+    deliver(0, "view", { view: view(1), room });
+    events(1, "wrong");
+  }
+  const tries = Array(resyncs_in_a_row_max).fill(["live", "resync"]).flat();
+  expect(log).toEqual([...tries, "live", "out_of_step", "abandon"]);
+});
+
+test("an applied update starts the resync count over", () => {
+  const { deliver, events, log } = setup();
+  for (let round = 0; round <= resyncs_in_a_row_max; round += 1) {
+    deliver(0, "view", { view: view(1), room });
+    events(1, "round 2");
+    events(2, "wrong");
+  }
+  expect(log).not.toContain("out_of_step");
+});
+
+test("an engine that throws is a failure like any other", () => {
+  const { deliver, events, log } = setup(() => {
+    throw new Error("trap");
+  });
+  deliver(0, "view", { view: view(1), room });
+  events(1, "round 2");
+  expect(log).toEqual(["live", "resync"]);
 });
