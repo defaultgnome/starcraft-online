@@ -50,6 +50,7 @@
             .phase = .assault,
             .kind = .reaction,
             .cost = .{ .amount = 1 },
+            .frequency = .repeatable,
             .text = "REPEATABLE. Use when a Friendly Unit Within 4\" of a Friendly Dark Swarm token is selected as the target of an attack. If this Unit is Within 4\" of the same token, the Targeted Friendly Unit is eligible to make an Evade Roll against that attack. If the targeted Unit is a Size 1, it gains a +1 Modifier to this Evade Roll.",
         },
         .{
@@ -57,6 +58,7 @@
             .name = "Devastating Charge",
             .phase = .assault,
             .kind = .passive,
+            .impact = .{ .dice_per_model = 4, .target_number = 4 },
             .text = "Immediately after this Unit completes a successful Charge, resolve the IMPACT (4) 4+ effect.",
         },
     },

@@ -57,6 +57,7 @@
             .phase = .movement,
             .kind = .active,
             .cost = .{ .amount = 2 },
+            .frequency = .once_per_game,
             .text = "Once per Game. Resolve the SUMMON (Roachling) effect.",
         },
         .{
@@ -71,6 +72,7 @@
             .name = "Devastating Charge",
             .phase = .assault,
             .kind = .passive,
+            .impact = .{ .dice_per_model = 3, .target_number = 4 },
             .text = "Immediately after this Unit completes a successful Charge, resolve the IMPACT (3) 4+ effect.",
         },
     },

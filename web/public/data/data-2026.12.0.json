@@ -93,6 +93,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "This Unit suffers NON-LETHAL DAMAGE (2). This Unit gains BUFF Speed (3). Additionally, its C-14 Rifle and all Close Combat Weapons gain PRECISION (3)."
         }
       ],
@@ -188,6 +190,8 @@
             "cost": {
               "amount": 1
             },
+            "impact": null,
+            "frequency": "standard",
             "text": "This Unit is always eligible to make an Evade Roll against any Close Combat Attack targeting it and any Damage from an Enemy Special Ability."
           },
           "effects": []
@@ -206,6 +210,8 @@
             "phase": "assault",
             "kind": "passive",
             "cost": null,
+            "impact": null,
+            "frequency": "standard",
             "text": "When this Unit makes a Ranged Attack with a C-14 Rifle and the target is Within 8\", that weapon's S Dice is replaced by D6."
           },
           "effects": []
@@ -267,6 +273,8 @@
             "phase": "assault",
             "kind": "passive",
             "cost": null,
+            "impact": null,
+            "frequency": "standard",
             "text": "When this Unit makes a Ranged Attack with a C-14 Rifle and the target is Within 8\", that weapon gains ANTI-EVADE (1)."
           },
           "effects": []
@@ -372,6 +380,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "This Unit suffers NON-LETHAL DAMAGE (2). This Unit gains BUFF Speed (3). Additionally, its Quad K12 and all Close Combat Weapons gain PRECISION (2)."
         },
         {
@@ -382,6 +392,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "When an Enemy declares a Charge against a Friendly Unit Within 8\", that Enemy gains DEBUFF Speed (2)."
         }
       ],
@@ -400,6 +412,8 @@
             "phase": "any",
             "kind": "passive",
             "cost": null,
+            "impact": null,
+            "frequency": "standard",
             "text": "Increase this Unit's Hit Points characteristic by 1."
           },
           "effects": [
@@ -422,6 +436,8 @@
             "phase": "assault",
             "kind": "passive",
             "cost": null,
+            "impact": null,
+            "frequency": "standard",
             "text": "This Unit's Quad K12 weapon gains LONG RANGE (16\")."
           },
           "effects": [
@@ -449,6 +465,8 @@
             "phase": "any",
             "kind": "passive",
             "cost": null,
+            "impact": null,
+            "frequency": "standard",
             "text": "While this Unit is Within 3\" of a Mission Marker, its Armour characteristic is increased by 1."
           },
           "effects": []
@@ -521,6 +539,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "Select another Friendly Biological Unit Within 4\". Resolve the HEAL (X) effect for the targeted Unit, where X is the number of models in this Unit that are Within 4\" of the target Unit."
         },
         {
@@ -531,6 +551,8 @@
           "cost": {
             "amount": 2
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "Select one Enemy Unit Within 12\". Until the End of the Round, apply DEBUFF Range (4) to that Unit's Ranged Weapons. That Unit cannot benefit from LONG RANGE."
         },
         {
@@ -541,6 +563,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "Use when another Friendly Biological Unit suffers Damage Within 4\". Reduce the Total Damage before allocation by 1 for each model in this Unit that is Within 4\" of the damaged Unit."
         },
         {
@@ -551,6 +575,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "Use when a Friendly Unit Within 4\" receives a DEBUFF. Remove all DEBUFFS from it."
         }
       ],
@@ -568,6 +594,8 @@
             "phase": "any",
             "kind": "passive",
             "cost": null,
+            "impact": null,
+            "frequency": "standard",
             "text": "Increase the Optical Flare special ability's Range to 16\"."
           },
           "effects": []
@@ -585,6 +613,8 @@
             "phase": "any",
             "kind": "passive",
             "cost": null,
+            "impact": null,
+            "frequency": "standard",
             "text": "This Unit's Supply Value counts as 0 when calculating the Supply Pool."
           },
           "effects": [
@@ -606,6 +636,8 @@
             "phase": "any",
             "kind": "passive",
             "cost": null,
+            "impact": null,
+            "frequency": "standard",
             "text": "When this Unit resolves a Life Support or Medpack ability, treat it as having 1 additional model Within Range for calculating that ability's effects."
           },
           "effects": []
@@ -727,6 +759,8 @@
           "phase": "any",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "Treat this Unit's Supply characteristic as increased by 1 for Controlling and Contesting Mission Markers, completing objectives, and resolving Disengage checks."
         },
         {
@@ -735,6 +769,8 @@
           "phase": "any",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "The Supply Value of all Friendly Units Within 8\" of this Unit cannot be reduced below 1 for Contesting Mission Markers and completing objectives."
         },
         {
@@ -745,6 +781,8 @@
           "cost": {
             "variable": {}
           },
+          "impact": null,
+          "frequency": "repeatable",
           "text": "REPEATABLE. Select another Friendly Biological Unit Within 8\", spend CP and apply one of the following effects: 1 CP: That Unit's first used weapon gains the CRITICAL HIT (2). 1 CP: That Unit ignores the Disengage penalty for the remainder of the Round. 2 CP: Remove the Activation Marker from that Unit."
         }
       ],
@@ -872,6 +910,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "This Unit suffers NON-LETHAL DAMAGE (2). This Unit gains BUFF Speed (3). Additionally, its C-14 Rifle and all Close Combat Weapons gain PRECISION (3)."
         },
         {
@@ -880,6 +920,8 @@
           "phase": "movement",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "When this Unit is nominated to deploy from Reserves, it may resolve its Stimpack ability with the CP cost reduced by 1 (to a minimum of 0)."
         },
         {
@@ -888,6 +930,8 @@
           "phase": "movement",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "When this Unit is nominated to deploy from Reserves, it may resolve the PLACE (10) effect from another Friendly Unit. No model may be set Within 8\" of any Enemy model. This Unit's Activation ends."
         },
         {
@@ -896,6 +940,8 @@
           "phase": "assault",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "When this Unit makes a Ranged Attack with a C-14 Rifle and the target is Within 8\", that weapon gains ANTI-EVADE (1)."
         },
         {
@@ -904,6 +950,8 @@
           "phase": "assault",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "When this Unit makes a Ranged Attack with a C-14 Rifle and the target is Within 8\", that weapon's S Dice is replaced by D6."
         }
       ],
@@ -1041,6 +1089,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "Select one Enemy Unit Within 12\". Whenever a Friendly Goliath Unit targets that enemy with an Autocannon, that weapon gains Surge Type: Light, Armoured, and S Dice: D3+1."
         },
         {
@@ -1049,6 +1099,8 @@
           "phase": "assault",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "While Engaged, this Unit may target and be targeted by Unengaged Enemy Units. In both cases, the defending Unit gains an Evade Roll against those attacks."
         },
         {
@@ -1057,6 +1109,11 @@
           "phase": "assault",
           "kind": "passive",
           "cost": null,
+          "impact": {
+            "dice_per_model": 4,
+            "target_number": 3
+          },
+          "frequency": "standard",
           "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (4) 3+ effect."
         }
       ],
@@ -1074,6 +1131,8 @@
             "phase": "any",
             "kind": "passive",
             "cost": null,
+            "impact": null,
+            "frequency": "standard",
             "text": "This Unit's Autocannon and Underbelly Machine Gun weapons gain PRECISION (1)."
           },
           "effects": [
@@ -1296,6 +1355,8 @@
           "phase": "any",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "When this Unit's Leading Model moves, it cannot pass through physical gaps smaller than 3\" wide, regardless of its size. If the Leading Model's path of travel passes through, or any model in this Unit ends its movement on a Size 0 or Size 1 Impassible Terrain piece (excluding Tokens) during any movement action, that terrain piece is immediately removed from the game."
         },
         {
@@ -1304,6 +1365,8 @@
           "phase": "any",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "When this Unit resolves an Armour Roll, it gains TOUGH (1), provided it does not currently have the SIEGE MODE Status."
         },
         {
@@ -1312,6 +1375,8 @@
           "phase": "assault",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "While Engaged, this Unit may target and be targeted by Unengaged Enemy Units. In both cases, the defending Unit gains an Evade Roll against those attacks."
         },
         {
@@ -1320,6 +1385,8 @@
           "phase": "assault",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "While this Unit has the SIEGE MODE Status, it cannot target Enemy Units it is Engaged with."
         },
         {
@@ -1328,6 +1395,8 @@
           "phase": "assault",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "While this Unit has the SIEGE MODE Status, its Damage characteristic is treated as equal to the Size characteristic of the current target Unit (to a minimum of 1)."
         },
         {
@@ -1336,6 +1405,11 @@
           "phase": "assault",
           "kind": "passive",
           "cost": null,
+          "impact": {
+            "dice_per_model": 4,
+            "target_number": 3
+          },
+          "frequency": "standard",
           "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (4) 3+ effect."
         }
       ],
@@ -1355,6 +1429,8 @@
             "cost": {
               "amount": 1
             },
+            "impact": null,
+            "frequency": "standard",
             "text": "The active Unit gains or loses the SIEGE MODE Status. While this Unit has the SIEGE MODE Status, its Size characteristic is treated as if it was 3."
           },
           "effects": []
@@ -1374,6 +1450,8 @@
             "cost": {
               "amount": 0
             },
+            "impact": null,
+            "frequency": "standard",
             "text": "Target a Friendly Non-Engaged Unit on the battlefield (Line of Sight is not required). When this Unit resolves a Ranged Attack using the Shock Cannon weapon profile this Round, it may choose to ignore the weapon's standard Range characteristic. If it does, it may target an Enemy Unit that is Within 8\" of, and Visible to, a model of the selected Friendly Unit, treating that model as the acting model."
           },
           "effects": []
@@ -1393,6 +1471,8 @@
             "cost": {
               "amount": 0
             },
+            "impact": null,
+            "frequency": "once_per_game",
             "text": "Once per Game. When this Unit declares a Ranged Attack action. If this Unit has SIEGE MODE Status, its weapon gains PINPOINT and LOCKED IN (4)."
           },
           "effects": []
@@ -1412,6 +1492,8 @@
             "cost": {
               "amount": 0
             },
+            "impact": null,
+            "frequency": "once_per_game",
             "text": "Once per Game. When this Unit declares a Ranged Attack action. If this Unit has SIEGE MODE Status, its weapon gains INDIRECT FIRE and LONG RANGE (24)."
           },
           "effects": []
@@ -1501,6 +1583,8 @@
           "phase": "any",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "During Army Building, your army cannot include both the Nova Assault Mode Unit and the Nova Stealth Mode Unit."
         },
         {
@@ -1509,6 +1593,8 @@
           "phase": "any",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "After this Unit fully resolves an Action, it gains the HIDDEN Status."
         },
         {
@@ -1517,6 +1603,8 @@
           "phase": "any",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "While Enemy Units are Within 6\" of this Unit, they lose the HIDDEN Status."
         },
         {
@@ -1527,6 +1615,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "This Unit gains BUFF Speed (2). Additionally, all its Weapons gain PRECISION (2)."
         },
         {
@@ -1537,6 +1627,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "Resolve the SUMMON (Holo Decoy) effect. Then, Holo Decoy may immediately perform a Move action."
         },
         {
@@ -1545,6 +1637,8 @@
           "phase": "assault",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "After this Unit fully resolves a Ranged Attack with its C-20A Canister Rifle, if the target Enemy Unit was Destroyed or its Current Supply Value was reduced, the active player may return one of their Exhausted non-Unique Tactical Cards to its Ready state."
         },
         {
@@ -1555,6 +1649,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "once_per_game",
           "text": "Once per Game. When this Unit is Unengaged and has the Stationary Status and makes a Ranged Attack with the C-20A Canister Rifle, treat that weapon's Damage characteristic as 3, and it gains CONCENTRATED FIRE (1)."
         }
       ],
@@ -1651,6 +1747,8 @@
           "phase": "any",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "During Army Building, your army cannot include both the Nova Assault Mode Unit and the Nova Stealth Mode Unit."
         },
         {
@@ -1659,6 +1757,8 @@
           "phase": "any",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "While Enemy Units are Within 6\" of this Unit, they lose the HIDDEN Status."
         },
         {
@@ -1669,6 +1769,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "Resolve the SUMMON (Holo Decoy) effect. Then, Holo Decoy may immediately perform a Move action."
         },
         {
@@ -1679,6 +1781,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "This Unit gains BUFF Speed (2). Additionally, all its Weapons gain PRECISION (2)."
         },
         {
@@ -1689,6 +1793,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "If Unengaged, resolve the PLACE (6) effect."
         },
         {
@@ -1697,6 +1803,11 @@
           "phase": "assault",
           "kind": "passive",
           "cost": null,
+          "impact": {
+            "dice_per_model": 4,
+            "target_number": 4
+          },
+          "frequency": "standard",
           "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (4) 4+ effect."
         }
       ],
@@ -1796,6 +1907,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "This Unit gains the HIDDEN Status until it performs another action."
         },
         {
@@ -1806,6 +1919,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "This Unit gains BUFF Speed (3). Additionally, its Quad K12 and all Close Combat Weapons gain PRECISION (2)."
         },
         {
@@ -1814,6 +1929,8 @@
           "phase": "assault",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "This Unit's first Attack in the game with its Quad K12 gains PIERCE Armoured (3)."
         },
         {
@@ -1824,6 +1941,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "When an Enemy declares a Charge against a Friendly Unit Within 8\", that Enemy gains DEBUFF Speed (3)."
         }
       ],
@@ -1889,6 +2008,8 @@
           "phase": "any",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "While Enemy Units are Within 6\" of this Unit, they lose the HIDDEN Status."
         },
         {
@@ -1899,6 +2020,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "Set a Friendly Auto-Turret Unit Within 6\", and not Within the Engagement Range of any Enemy Unit."
         },
         {
@@ -1909,6 +2032,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "Select one Enemy Unit Within 12\". Apply DEBUFF Armour (1)."
         }
       ],
@@ -1926,6 +2051,8 @@
             "phase": "any",
             "kind": "passive",
             "cost": null,
+            "impact": null,
+            "frequency": "standard",
             "text": "This Unit may resolve its first Special Ability with the CP cost reduced by 1 if it targets the closest Enemy Unit."
           },
           "effects": []
@@ -1943,6 +2070,8 @@
             "phase": "movement",
             "kind": "passive",
             "cost": null,
+            "impact": null,
+            "frequency": "standard",
             "text": "When this Unit is nominated to deploy from Reserves, it may Deploy from any table edge that is not a player's Entry Edge. This Unit cannot be set Within 8\" of any Enemy model."
           },
           "effects": []
@@ -1962,6 +2091,8 @@
             "cost": {
               "amount": 1
             },
+            "impact": null,
+            "frequency": "standard",
             "text": "Select one Enemy Unit Within 12\". At the End of the Assault Phase, if that Enemy Unit has the Stationary Status or it is Within 8\" of this Unit, it suffers HITS 4 (2). If that Unit is Engaged, it is eligible to make an Evade Roll against these hits."
           },
           "effects": []
@@ -1979,6 +2110,8 @@
             "phase": "assault",
             "kind": "passive",
             "cost": null,
+            "impact": null,
+            "frequency": "standard",
             "text": "The Gauss Cannon of the Auto-Turret set by this Unit gains Surge Type: Light and S-Dice: D3+1."
           },
           "effects": []
@@ -2059,6 +2192,8 @@
           "phase": "any",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "This Unit's Horizontal Coherency is 4\"."
         },
         {
@@ -2069,6 +2204,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "When determining Charge Distance for this Unit, roll 2D6 instead of D6 and use the higher result to add to the Unit's Speed characteristic."
         },
         {
@@ -2077,6 +2214,11 @@
           "phase": "assault",
           "kind": "passive",
           "cost": null,
+          "impact": {
+            "dice_per_model": 1,
+            "target_number": 5
+          },
+          "frequency": "standard",
           "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (1) 5+ effect."
         }
       ],
@@ -2095,6 +2237,8 @@
             "phase": "combat",
             "kind": "passive",
             "cost": null,
+            "impact": null,
+            "frequency": "standard",
             "text": "This Unit's Claws and Shredding Claws weapons gain PRECISION (2)."
           },
           "effects": [
@@ -2130,6 +2274,8 @@
             "phase": "movement",
             "kind": "passive",
             "cost": null,
+            "impact": null,
+            "frequency": "standard",
             "text": "When this Unit is nominated to deploy from the Reserves, it may resolve the PLACE (18) effect from the controlling player's Entry Edge. No model may be set Within 10\" of any Enemy model. This Unit's Activation ends."
           },
           "effects": []
@@ -2246,6 +2392,8 @@
           "phase": "any",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "This Unit's Horizontal Coherency is 4\"."
         },
         {
@@ -2254,6 +2402,8 @@
           "phase": "any",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "This Unit can move through IMPASSABLE TERRAIN of Size 4 or less and change elevation without using ACCESS POINTS."
         },
         {
@@ -2264,6 +2414,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "This Unit gains a +1 Modifier to all IMPACT Hit Rolls."
         },
         {
@@ -2274,6 +2426,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "When determining Charge Distance for this Unit, roll 2D6 instead of D6 and use the higher result to add to the Unit's Speed characteristic."
         },
         {
@@ -2282,6 +2436,11 @@
           "phase": "assault",
           "kind": "passive",
           "cost": null,
+          "impact": {
+            "dice_per_model": 1,
+            "target_number": 5
+          },
+          "frequency": "standard",
           "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (1) 5+ effect."
         }
       ],
@@ -2300,6 +2459,8 @@
             "phase": "combat",
             "kind": "passive",
             "cost": null,
+            "impact": null,
+            "frequency": "standard",
             "text": "This Unit's Claws and Shredding Claws weapons gain PRECISION (2)."
           },
           "effects": [
@@ -2335,6 +2496,8 @@
             "phase": "movement",
             "kind": "passive",
             "cost": null,
+            "impact": null,
+            "frequency": "standard",
             "text": "When this Unit is nominated to deploy from the Reserves, it may resolve the PLACE (18) effect from the controlling player's Entry Edge. No model may be set Within 10\" of any Enemy model. This Unit's Activation ends."
           },
           "effects": []
@@ -2441,6 +2604,8 @@
           "phase": "any",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "This Unit's Horizontal Coherency is 4\"."
         },
         {
@@ -2451,6 +2616,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "Resolve the RESPAWN (2) effect, or RESPAWN (3) if the Unit is ON CREEP."
         },
         {
@@ -2461,6 +2628,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "When determining Charge Distance for this Unit, roll 2D6 instead of D6 and use the higher result to add to the Unit's Speed characteristic."
         },
         {
@@ -2469,6 +2638,11 @@
           "phase": "assault",
           "kind": "passive",
           "cost": null,
+          "impact": {
+            "dice_per_model": 1,
+            "target_number": 5
+          },
+          "frequency": "standard",
           "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (1) 5+ effect."
         }
       ],
@@ -2486,6 +2660,8 @@
             "phase": "movement",
             "kind": "passive",
             "cost": null,
+            "impact": null,
+            "frequency": "standard",
             "text": "When this Unit is nominated to deploy from the Reserves, it may resolve the PLACE (18) effect from the controlling player's Entry Edge. No model may be set Within 10\" of any Enemy model. This Unit's Activation ends."
           },
           "effects": []
@@ -2563,6 +2739,8 @@
           "phase": "any",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "This Unit's Horizontal Coherency is 4\"."
         },
         {
@@ -2571,6 +2749,8 @@
           "phase": "any",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "This Unit can move through IMPASSABLE TERRAIN of Size 4 or less and change elevation without using ACCESS POINTS."
         },
         {
@@ -2581,6 +2761,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "When determining Charge Distance for this Unit, add 2 to the Charge Distance."
         },
         {
@@ -2591,6 +2773,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "This Unit gains a +1 Modifier to all IMPACT Hit Rolls."
         },
         {
@@ -2599,6 +2783,11 @@
           "phase": "assault",
           "kind": "passive",
           "cost": null,
+          "impact": {
+            "dice_per_model": 2,
+            "target_number": 5
+          },
+          "frequency": "standard",
           "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (2) 5+ effect."
         }
       ],
@@ -2686,6 +2875,8 @@
           "cost": {
             "amount": 2
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "If this Unit is Unengaged, it gains or loses the Burrowed Status."
         },
         {
@@ -2694,6 +2885,8 @@
           "phase": "assault",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "When this Unit becomes Activated, if it has the Burrowed Status, resolve the HEAL (2) effect."
         },
         {
@@ -2702,6 +2895,11 @@
           "phase": "assault",
           "kind": "passive",
           "cost": null,
+          "impact": {
+            "dice_per_model": 2,
+            "target_number": 4
+          },
+          "frequency": "standard",
           "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (2) 4+ effect."
         }
       ],
@@ -2719,6 +2917,8 @@
             "phase": "movement",
             "kind": "passive",
             "cost": null,
+            "impact": null,
+            "frequency": "standard",
             "text": "When this Unit is nominated to deploy from the Reserves, it may resolve the PLACE (18) effect from the controlling player's Entry Edge. No model may be set Within 10\" of any Enemy model. This Unit's Activation ends."
           },
           "effects": []
@@ -2738,6 +2938,8 @@
             "cost": {
               "amount": 1
             },
+            "impact": null,
+            "frequency": "standard",
             "text": "This Unit gains BUFF SPEED (1), or BUFF SPEED (2) if the Unit is ON CREEP."
           },
           "effects": []
@@ -2755,6 +2957,8 @@
             "phase": "assault",
             "kind": "passive",
             "cost": null,
+            "impact": null,
+            "frequency": "standard",
             "text": "This Unit's Acid Saliva weapon gains Surge Type: Light, and S Dice: D3+1."
           },
           "effects": [
@@ -2787,6 +2991,8 @@
             "phase": "any",
             "kind": "passive",
             "cost": null,
+            "impact": null,
+            "frequency": "standard",
             "text": "While this Unit has the Burrowed Status, it may perform the Move and Run actions without losing that Status. It may also move through other Units' bases."
           },
           "effects": []
@@ -2875,6 +3081,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "Use when an Enemy Unit Within 8\" of this Unit declares a Ranged Attack. Apply DEBUFF Hit (1) to each of that Unit's Ranged Weapons."
         },
         {
@@ -2885,6 +3093,8 @@
           "cost": {
             "amount": 2
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "If this Unit is Unengaged, it gains or loses the Burrowed Status."
         },
         {
@@ -2893,6 +3103,8 @@
           "phase": "assault",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "When this Unit becomes Activated, if it has the Burrowed Status, resolve the HEAL (2) effect."
         },
         {
@@ -2901,6 +3113,11 @@
           "phase": "assault",
           "kind": "passive",
           "cost": null,
+          "impact": {
+            "dice_per_model": 1,
+            "target_number": 4
+          },
+          "frequency": "standard",
           "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (1) 4+ effect."
         }
       ],
@@ -2918,6 +3135,8 @@
             "phase": "movement",
             "kind": "passive",
             "cost": null,
+            "impact": null,
+            "frequency": "standard",
             "text": "When this Unit is nominated to deploy from the Reserves, it may resolve the PLACE (18) effect from the controlling player's Entry Edge. No model may be set Within 10\" of any Enemy model. This Unit's Activation ends."
           },
           "effects": []
@@ -2937,6 +3156,8 @@
             "cost": {
               "amount": 1
             },
+            "impact": null,
+            "frequency": "standard",
             "text": "This Unit gains BUFF SPEED (1), or BUFF SPEED (2) if the Unit is ON CREEP."
           },
           "effects": []
@@ -2954,6 +3175,8 @@
             "phase": "assault",
             "kind": "passive",
             "cost": null,
+            "impact": null,
+            "frequency": "standard",
             "text": "This Unit's Acid Saliva weapon gains Surge Type: Light, and S Dice: D3+1."
           },
           "effects": [
@@ -2986,6 +3209,8 @@
             "phase": "any",
             "kind": "passive",
             "cost": null,
+            "impact": null,
+            "frequency": "standard",
             "text": "While this Unit has the Burrowed Status, it may perform the Move and Run actions without losing that Status. It may also move through other Units' bases."
           },
           "effects": []
@@ -3076,6 +3301,8 @@
           "cost": {
             "amount": 2
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "If this Unit is Unengaged, it gains or loses the Burrowed Status."
         },
         {
@@ -3086,6 +3313,8 @@
           "cost": {
             "amount": 2
           },
+          "impact": null,
+          "frequency": "once_per_game",
           "text": "Once per Game. Resolve the SUMMON (Roachling) effect."
         },
         {
@@ -3094,6 +3323,8 @@
           "phase": "assault",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "When this Unit becomes Activated, if it has the Burrowed Status, resolve the HEAL (2) effect."
         },
         {
@@ -3102,6 +3333,11 @@
           "phase": "assault",
           "kind": "passive",
           "cost": null,
+          "impact": {
+            "dice_per_model": 3,
+            "target_number": 4
+          },
+          "frequency": "standard",
           "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (3) 4+ effect."
         }
       ],
@@ -3119,6 +3355,8 @@
             "phase": "movement",
             "kind": "passive",
             "cost": null,
+            "impact": null,
+            "frequency": "standard",
             "text": "When this Unit is nominated to deploy from the Reserves, it may resolve the PLACE (18) effect from the controlling player's Entry Edge. No model may be set Within 10\" of any Enemy model. This Unit's Activation ends."
           },
           "effects": []
@@ -3138,6 +3376,8 @@
             "cost": {
               "amount": 1
             },
+            "impact": null,
+            "frequency": "standard",
             "text": "This Unit gains BUFF SPEED (1), or BUFF SPEED (2) if the Unit is ON CREEP."
           },
           "effects": []
@@ -3155,6 +3395,8 @@
             "phase": "assault",
             "kind": "passive",
             "cost": null,
+            "impact": null,
+            "frequency": "standard",
             "text": "This Unit's Acid Saliva weapon gains Surge Type: Light, and S Dice: D3+1."
           },
           "effects": [
@@ -3187,6 +3429,8 @@
             "phase": "any",
             "kind": "passive",
             "cost": null,
+            "impact": null,
+            "frequency": "standard",
             "text": "While this Unit has the Burrowed Status, it may perform the Move and Run actions without losing that Status. It may also move through other Units' bases."
           },
           "effects": []
@@ -3284,6 +3528,8 @@
           "phase": "any",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "This Unit's Horizontal Coherency is 4\"."
         },
         {
@@ -3294,6 +3540,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "When another Friendly Unit Within 10\" is the target of a Ranged Attack, after the attack is fully resolved, this Unit, if Unengaged, may perform a Move action Directly Towards the attacking Unit."
         }
       ],
@@ -3312,6 +3560,8 @@
             "phase": "any",
             "kind": "passive",
             "cost": null,
+            "impact": null,
+            "frequency": "standard",
             "text": "This Unit gains TOUGH (1) on the first Armour Roll of each Activation."
           },
           "effects": []
@@ -3330,6 +3580,8 @@
             "phase": "movement",
             "kind": "passive",
             "cost": null,
+            "impact": null,
+            "frequency": "standard",
             "text": "When this Unit is nominated to deploy from the Reserves, it may resolve the PLACE (18) effect from the controlling player's Entry Edge. No model may be set Within 10\" of any Enemy model. This Unit's Activation ends."
           },
           "effects": []
@@ -3348,6 +3600,8 @@
             "phase": "assault",
             "kind": "passive",
             "cost": null,
+            "impact": null,
+            "frequency": "standard",
             "text": "This Unit's Needle Spines ranged weapon gains LONG RANGE (16\")."
           },
           "effects": [
@@ -3375,6 +3629,8 @@
             "phase": "any",
             "kind": "passive",
             "cost": null,
+            "impact": null,
+            "frequency": "standard",
             "text": "If this Unit has Stationary Status, it is eligible to make an Evade Roll against the first Ranged Attack targeting it this Round. If this Unit is ON CREEP, it gains +1 Modifier to this Evade Roll."
           },
           "effects": []
@@ -3481,6 +3737,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "Set a Creep Tumor token in base-to-base contact with this Unit."
         },
         {
@@ -3491,6 +3749,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "Use when another Friendly Biological Unit (including a Structure) suffers Damage Within 4\". Reduce the Total Damage before allocation by 2."
         },
         {
@@ -3501,6 +3761,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "Use when a Friendly Unit Within 4\" receives a DEBUFF. Remove all DEBUFFS from it."
         },
         {
@@ -3509,6 +3771,8 @@
           "phase": "any",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "Once per Round, if there are at least 7 Friendly models Within 6\" of this Unit, it may resolve its Special Ability with the BM cost reduced by 1."
         },
         {
@@ -3517,6 +3781,11 @@
           "phase": "assault",
           "kind": "passive",
           "cost": null,
+          "impact": {
+            "dice_per_model": 4,
+            "target_number": 3
+          },
+          "frequency": "standard",
           "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (4) 3+ effect."
         }
       ],
@@ -3534,6 +3803,8 @@
             "phase": "any",
             "kind": "passive",
             "cost": null,
+            "impact": null,
+            "frequency": "standard",
             "text": "While this Unit is ON CREEP, increase this Unit's Speed characteristic by 2."
           },
           "effects": []
@@ -3553,6 +3824,8 @@
             "cost": {
               "amount": 1
             },
+            "impact": null,
+            "frequency": "standard",
             "text": "Select another Friendly Unit Within 6\" (Line of Sight is not required). That Unit's Supply characteristic is increased by 1 for Controlling and Contesting Mission Markers and completing objectives."
           },
           "effects": []
@@ -3642,6 +3915,8 @@
           "phase": "any",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "Treat this Unit's Supply characteristic as increased by 1 for Controlling and Contesting Mission Markers, completing objectives, and resolving Disengage checks."
         },
         {
@@ -3652,6 +3927,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "Select one Enemy Unit Within 12\". That Unit counts as Activated in this Phase (set an Activation Marker next to it)."
         },
         {
@@ -3662,6 +3939,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "Select one Enemy Unit Within 18\". This Unit is eligible to make an Evade Roll against all attacks made by the selected Enemy Unit, with a +2 Modifier applied to those Evade Rolls."
         },
         {
@@ -3672,6 +3951,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "If Unengaged, resolve the PLACE (6) effect."
         },
         {
@@ -3680,6 +3961,11 @@
           "phase": "assault",
           "kind": "passive",
           "cost": null,
+          "impact": {
+            "dice_per_model": 4,
+            "target_number": 4
+          },
+          "frequency": "standard",
           "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (4) 4+ effect."
         }
       ],
@@ -3771,6 +4057,8 @@
           "phase": "any",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "This Unit's Horizontal Coherency is 4\"."
         },
         {
@@ -3781,6 +4069,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "For each model in this Unit, set one Corrosive Bile token on the battlefield Within 14\" of that model. These tokens are not removed if this Unit is Destroyed. At the End of the Assault Phase, each Unit suffers HITS 5 (1) effect for each of this Unit's Corrosive Bile tokens it is Within 1\" of. Then, remove all of this Unit's Corrosive Bile tokens from the battlefield. If multiple effects trigger at the End of the Assault Phase, resolve them in the order specified in Part 8.9.4."
         },
         {
@@ -3791,6 +4081,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "Set a Ravager Burrow token Wholly Within 12\" of any model in this Unit. At the End of the Round, the controlling player may set all models of this Unit in Coherency, treating the Ravager Burrow token as the Leading Model. The Ravager Burrow token has DISPLACEMENT."
         },
         {
@@ -3799,6 +4091,11 @@
           "phase": "assault",
           "kind": "passive",
           "cost": null,
+          "impact": {
+            "dice_per_model": 2,
+            "target_number": 4
+          },
+          "frequency": "standard",
           "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (2) 4+ effect."
         }
       ],
@@ -3817,6 +4114,8 @@
             "phase": "any",
             "kind": "passive",
             "cost": null,
+            "impact": null,
+            "frequency": "standard",
             "text": "Increase the area of effect of this Unit's Corrosive Bile ability to 2\"."
           },
           "effects": []
@@ -3835,6 +4134,8 @@
             "phase": "movement",
             "kind": "passive",
             "cost": null,
+            "impact": null,
+            "frequency": "standard",
             "text": "When this Unit is nominated to deploy from the Reserves, it may resolve the PLACE (18) effect from the controlling player's Entry Edge. No model may be set Within 10\" of any Enemy model. This Unit's Activation ends."
           },
           "effects": []
@@ -3853,6 +4154,8 @@
             "phase": "assault",
             "kind": "passive",
             "cost": null,
+            "impact": null,
+            "frequency": "standard",
             "text": "Before an Enemy Unit resolves an Armour Roll against the HITS effect generated by this Unit's Corrosive Bile ability, that Unit suffers DEBUFF Armour (1)."
           },
           "effects": []
@@ -3957,6 +4260,8 @@
           "phase": "any",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "Treat this Unit's Supply characteristic as increased by 1 for Controlling and Contesting Mission Markers, completing objectives, and resolving Disengage checks."
         },
         {
@@ -3967,6 +4272,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "Use when another Friendly Biological Unit (including a Structure) suffers Damage Within 4\". Reduce the Total Damage before allocation by 2."
         },
         {
@@ -3975,6 +4282,8 @@
           "phase": "any",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "Once per Round, if there are at least 7 Friendly models Within 6\" of this Unit, it may resolve its Special Ability with the BM cost reduced by 1."
         },
         {
@@ -3985,6 +4294,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "Apply one of the following effects to all Friendly units (Line of Sight is not required). You cannot apply the effect chosen in the previous Game Round: (1) Units of Size 1 gain a +1 Modifier to all IMPACT Rolls. (2) All weapons of Size 2 Units gain CRITICAL HIT (1). (3) Units of Size 3 or more gain TOUGH (1)."
         },
         {
@@ -3993,6 +4304,8 @@
           "phase": "movement",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "The base of the Zagara counts as an Entry Edge. Each Round, Friendly Units with a combined Supply cost of 1 may be Deployed via this Entry Edge."
         },
         {
@@ -4001,6 +4314,8 @@
           "phase": "assault",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "While Engaged, this Unit may target and be targeted by Unengaged Enemy Units. In both cases, the defending Unit gains an Evade Roll against those attacks."
         },
         {
@@ -4009,6 +4324,11 @@
           "phase": "assault",
           "kind": "passive",
           "cost": null,
+          "impact": {
+            "dice_per_model": 6,
+            "target_number": 3
+          },
+          "frequency": "standard",
           "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (6) 3+ effect."
         }
       ],
@@ -4075,6 +4395,8 @@
           "phase": "any",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "When this Unit resolves a Special Ability that costs BM, it can remove one model from a Friendly Unit Within 4\" to generate 1 BM to spend towards that ability's cost."
         },
         {
@@ -4085,6 +4407,8 @@
           "cost": {
             "amount": 0
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "Set a Dark Swarm token in an unoccupied space Within 4\" and Line of Sight of this Unit. The Dark Swarm token has DISPLACEMENT."
         },
         {
@@ -4095,6 +4419,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "repeatable",
           "text": "REPEATABLE. Use when a Friendly Unit Within 4\" of a Friendly Dark Swarm token is selected as the target of an attack. If this Unit is Within 4\" of the same token, the Targeted Friendly Unit is eligible to make an Evade Roll against that attack. If the targeted Unit is a Size 1, it gains a +1 Modifier to this Evade Roll."
         },
         {
@@ -4103,6 +4429,11 @@
           "phase": "assault",
           "kind": "passive",
           "cost": null,
+          "impact": {
+            "dice_per_model": 4,
+            "target_number": 4
+          },
+          "frequency": "standard",
           "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (4) 4+ effect."
         }
       ],
@@ -4120,6 +4451,8 @@
             "phase": "movement",
             "kind": "passive",
             "cost": null,
+            "impact": null,
+            "frequency": "standard",
             "text": "When this Unit is nominated to deploy from the Reserves, it may resolve the PLACE (18) effect from the controlling player's Entry Edge. No model may be set Within 10\" of any Enemy model. This Unit's Activation ends."
           },
           "effects": []
@@ -4139,6 +4472,8 @@
             "cost": {
               "variable": {}
             },
+            "impact": null,
+            "frequency": "standard",
             "text": "You may spend 1 to 3 BM to activate this ability. Set a Plague Blast Template Wholly Within 10\" and Line of Sight of this Unit. For each Unit that has at least one model whose base is partially covered by the template, roll 2 dice, plus 1 additional die for each model in that Unit whose base is partially covered. That Unit loses its HIDDEN Status, and, depending on the BM spent, it suffers NON-LETHAL DAMAGE (1) for: 1 BM: each result of 5+. 2 BM: each result of 4+. 3 BM: each result of 3+."
           },
           "effects": []
@@ -4245,6 +4580,8 @@
           "phase": "any",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "This Unit's Horizontal Coherency is 4\"."
         },
         {
@@ -4253,6 +4590,8 @@
           "phase": "movement",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "When this Unit is nominated to deploy from the Reserves, it may resolve the PLACE (18) effect from the controlling player's Entry Edge. No model may be set Within 10\" of any Enemy model. This Unit's Activation ends."
         },
         {
@@ -4263,6 +4602,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "Resolve the RESPAWN (2) effect, or RESPAWN (3) if the Unit is ON CREEP."
         },
         {
@@ -4273,6 +4614,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "When determining Charge Distance for this Unit, roll 2D6 instead of D6 and use the higher result to add to the Unit's Speed characteristic."
         },
         {
@@ -4281,6 +4624,11 @@
           "phase": "assault",
           "kind": "passive",
           "cost": null,
+          "impact": {
+            "dice_per_model": 1,
+            "target_number": 5
+          },
+          "frequency": "standard",
           "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (1) 5+ effect."
         },
         {
@@ -4289,6 +4637,8 @@
           "phase": "combat",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "After an Enemy Unit suffers Damage from this Unit, apply DEBUFF Hit (1) to each of that Unit's Weapons."
         }
       ],
@@ -4367,6 +4717,8 @@
           "phase": "any",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "This Unit cannot gain the BURROWED Status, cannot be returned to Reserves, and is immune to the IMPACT keyword."
         },
         {
@@ -4375,6 +4727,8 @@
           "phase": "any",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "A Friendly or Enemy Ground Zerg Unit Within 6\" of this Unit, counts as being ON CREEP."
         },
         {
@@ -4383,6 +4737,8 @@
           "phase": "any",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "While Enemy Units are Within 6\" of this Unit, they lose HIDDEN Status."
         },
         {
@@ -4391,6 +4747,8 @@
           "phase": "movement",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "When this Unit is nominated to deploy from the Reserves, it may resolve the PLACE (18) effect from the controlling player's Entry Edge. No model may be set Within 10\" of any Enemy model. This Unit's Activation ends."
         },
         {
@@ -4401,6 +4759,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "Set a Bile Bomb token on the battlefield Within 24\" of this Unit. When this Unit resolves a Ranged Attack using the Bile Bomb weapon profile this Round, it may choose to ignore the weapon's standard Range characteristic. If it does, it may target an Enemy Unit that is Within 3\" of that token (Line of Sight is not required), ignoring the HIDDEN Status. After the attack is fully resolved, remove the Bile Bomb token from the battlefield. When the Bile Bomb token is about to be removed, set a Creep Tumor token in base-to-base contact with it. The Bile Bomb token has DISPLACEMENT."
         },
         {
@@ -4409,6 +4769,8 @@
           "phase": "assault",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "While Engaged, this Unit may target and be targeted by Unengaged Enemy Units. In both cases, the defending Unit gains an Evade Roll against those attacks."
         }
       ],
@@ -4482,6 +4844,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "When determining Charge Distance for this Unit, roll 2D6 instead of D6 and use the higher result to add to the Unit's Speed characteristic."
         },
         {
@@ -4490,6 +4854,11 @@
           "phase": "assault",
           "kind": "passive",
           "cost": null,
+          "impact": {
+            "dice_per_model": 3,
+            "target_number": 4
+          },
+          "frequency": "standard",
           "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (3) 4+ effect."
         }
       ],
@@ -4509,6 +4878,8 @@
             "cost": {
               "amount": 1
             },
+            "impact": null,
+            "frequency": "standard",
             "text": "This Unit performs a 2\" Move action. This does not count towards its action limit."
           },
           "effects": []
@@ -4526,6 +4897,8 @@
             "phase": "any",
             "kind": "passive",
             "cost": null,
+            "impact": null,
+            "frequency": "standard",
             "text": "When this Unit resolves IMPACT, each eligible model generates 1 additional IMPACT die."
           },
           "effects": []
@@ -4543,6 +4916,8 @@
             "phase": "combat",
             "kind": "passive",
             "cost": null,
+            "impact": null,
+            "frequency": "standard",
             "text": "When this Unit makes a Close Combat Attack, if the target is Engaged with at least 1 other Friendly Unit, this Unit's Close Combat Weapon gains PRECISION (2)."
           },
           "effects": []
@@ -4562,6 +4937,8 @@
             "cost": {
               "amount": 0
             },
+            "impact": null,
+            "frequency": "standard",
             "text": "When this Unit is not Activated and receives Damage, the controlling player may count this Unit as Activated in this Phase (flip its Activation Marker) to reduce the Total Damage by 2."
           },
           "effects": []
@@ -4634,6 +5011,8 @@
           "phase": "any",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "This Unit gains TOUGH (2) on the first Armour Roll each Round."
         },
         {
@@ -4644,6 +5023,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "This Unit performs a 2\" Move action. This does not count towards its action limit."
         },
         {
@@ -4654,6 +5035,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "When determining Charge Distance for this Unit, roll 2D6 instead of D6 and use the higher result to add to the Unit's Speed characteristic."
         },
         {
@@ -4662,6 +5045,11 @@
           "phase": "assault",
           "kind": "passive",
           "cost": null,
+          "impact": {
+            "dice_per_model": 3,
+            "target_number": 4
+          },
+          "frequency": "standard",
           "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (3) 4+ effect."
         },
         {
@@ -4670,6 +5058,8 @@
           "phase": "combat",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "When this Unit makes a Close Combat Attack, and the target is Size 3 or larger, the weapon's Damage characteristic is treated as 2."
         },
         {
@@ -4678,6 +5068,8 @@
           "phase": "combat",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "This Unit is eligible to make an Evade roll against all attacks targeting it."
         }
       ],
@@ -4769,6 +5161,8 @@
           "phase": "any",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "This Unit's Horizontal Coherency is 4\"."
         },
         {
@@ -4779,6 +5173,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "Resolve the PLACE (6) effect. Models set by this effect cannot be set up Within the Engagement Range of any Enemy Unit."
         }
       ],
@@ -4797,6 +5193,8 @@
             "phase": "assault",
             "kind": "passive",
             "cost": null,
+            "impact": null,
+            "frequency": "standard",
             "text": "When this Unit attacks an Enemy Unit that has already been Activated during this Phase, its Particle Disruptors gain INSTANT for that attack."
           },
           "effects": []
@@ -4817,6 +5215,8 @@
             "cost": {
               "amount": 1
             },
+            "impact": null,
+            "frequency": "standard",
             "text": "This Unit gains HIDDEN Status until it performs another action."
           },
           "effects": []
@@ -4910,6 +5310,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "Use when a Friendly Unit Within 4\" receives a DEBUFF. Remove all DEBUFFS from it."
         },
         {
@@ -4920,6 +5322,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "Set a Force Field token Within 8\" in an unoccupied space. Units of Size 2 or lower cannot move across Force Fields. Models of Size 3 or more can move over it, and it's then removed."
         },
         {
@@ -4930,6 +5334,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "All Ranged Attacks targeting a Friendly Unit Within 4\" (Line of Sight is not required) are made with 1 fewer die in the Attack Pool."
         }
       ],
@@ -4949,6 +5355,8 @@
             "cost": {
               "amount": 0
             },
+            "impact": null,
+            "frequency": "standard",
             "text": "When an Enemy Unit declares a Ranged Attack against a Friendly Unit Within 4\", the targeted Friendly Unit is eligible to make an Evade Roll against that attack."
           },
           "effects": []
@@ -4968,6 +5376,8 @@
             "cost": {
               "amount": 1
             },
+            "impact": null,
+            "frequency": "standard",
             "text": "Set a Force Field token Within 8\" in an unoccupied space. Units of Size 2 or lower cannot move across Force Fields. Models of Size 3 or more can move over it, and it's then removed."
           },
           "effects": []
@@ -5060,6 +5470,8 @@
           "phase": "any",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "All Weapons of Friendly Units targeting an Enemy Unit Within 4\" of this Unit's Shade token gain PRECISION (1)."
         },
         {
@@ -5070,6 +5482,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "Set a Shade token Wholly Within 12\" of any model in this Unit. At the End of the Round, the controlling player may set all models of this Unit In Coherency, treating the Shade token as the Leading Model. The Shade token has DISPLACEMENT."
         }
       ],
@@ -5149,6 +5563,8 @@
             "cost": {
               "amount": 1
             },
+            "impact": null,
+            "frequency": "standard",
             "text": "This Unit's Glaive Cannon gains BUFF RoA (1)."
           },
           "effects": []
@@ -5235,6 +5651,8 @@
           "phase": "any",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "Treat this Unit's Supply characteristic as increased by 1 for Controlling and Contesting Mission Markers, completing objectives, and resolving Disengage checks."
         },
         {
@@ -5243,6 +5661,8 @@
           "phase": "movement",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "When Artanis is nominated to deploy from Reserves, it may resolve the PLACE (0) effect from another Friendly Unit (in base-to-base contact with a model of that Unit). That Friendly Unit is removed from the battlefield and returned to Reserves. Artanis's Activation then ends."
         },
         {
@@ -5253,6 +5673,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "When another Friendly Unit Within 8\" is declared as the target of a Ranged Attack and Artanis is a valid target, redirect the attack to this Unit. This Unit is eligible to make an Evade Roll against the redirected attack. This Special Ability remains active until the End of the current Activation."
         },
         {
@@ -5263,6 +5685,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "After this Unit resolves a successful Charge action, it may declare a second Charge action against a different Enemy Unit, ignoring the Engaged restriction. The Devastating Charge ability does not trigger a second time."
         },
         {
@@ -5271,6 +5695,11 @@
           "phase": "assault",
           "kind": "passive",
           "cost": null,
+          "impact": {
+            "dice_per_model": 6,
+            "target_number": 4
+          },
+          "frequency": "standard",
           "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (6) 4+ effect."
         }
       ],
@@ -5391,6 +5820,8 @@
           "cost": {
             "amount": 0
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "Use when this Unit is selected as the target of an attack. If this Unit has the Shielded Status, the Damage characteristic of the attacking weapon is treated as a maximum of 1 for this attack."
         },
         {
@@ -5399,6 +5830,8 @@
           "phase": "assault",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "While Engaged, this Unit may target and be targeted by Unengaged Enemy Units. In both cases, the defending Unit gains an Evade Roll against those attacks."
         },
         {
@@ -5407,6 +5840,11 @@
           "phase": "assault",
           "kind": "passive",
           "cost": null,
+          "impact": {
+            "dice_per_model": 4,
+            "target_number": 3
+          },
+          "frequency": "standard",
           "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (4) 3+ effect."
         }
       ],
@@ -5426,6 +5864,8 @@
             "cost": {
               "amount": 1
             },
+            "impact": null,
+            "frequency": "standard",
             "text": "Use before this Unit makes an Armour Roll. If this Unit has the Shielded Status, it gains TOUGH (2) for this roll."
           },
           "effects": []
@@ -5528,6 +5968,8 @@
             "phase": "assault",
             "kind": "passive",
             "cost": null,
+            "impact": null,
+            "frequency": "standard",
             "text": "While this Unit is Within 3\" of a Mission Marker, its Ranged Weapons gain CRITICAL HIT (1) when targeting an Enemy Unit that is also Within 3\" of that same Mission Marker."
           },
           "effects": []
@@ -5545,6 +5987,8 @@
             "phase": "assault",
             "kind": "passive",
             "cost": null,
+            "impact": null,
+            "frequency": "standard",
             "text": "When this Unit makes a Ranged Attack, if the target Unit is more than 8\" away, the attacking weapons gain PRECISION (1)."
           },
           "effects": []
@@ -5618,6 +6062,8 @@
           "phase": "any",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "After this Unit fully resolves an Action, it gains the HIDDEN Status."
         },
         {
@@ -5628,6 +6074,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "repeatable",
           "text": "REPEATABLE. Use when this Unit is selected as the target of an attack. This Unit's Evade characteristic is treated as 4+ against this attack and cannot be modified."
         },
         {
@@ -5638,6 +6086,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "Target Enemy Unit on the battlefield. Whenever Zeratul makes a Close Combat Attack targeting the selected Unit, its weapon gains CRITICAL HIT (2)."
         },
         {
@@ -5648,6 +6098,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "Set a Faction Indicator on the battlefield Within 8\" of this Unit. While Enemy Units are Within 2\" of this Faction Indicator they suffer DEBUFF Speed (2)."
         },
         {
@@ -5658,6 +6110,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "If Unengaged, resolve the PLACE (6) effect."
         },
         {
@@ -5666,6 +6120,11 @@
           "phase": "assault",
           "kind": "passive",
           "cost": null,
+          "impact": {
+            "dice_per_model": 4,
+            "target_number": 4
+          },
+          "frequency": "standard",
           "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (4) 4+ effect."
         },
         {
@@ -5676,6 +6135,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "All Enemy Units Engaged with this Unit suffer HITS 4 (1)."
         }
       ],
@@ -5772,6 +6233,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "This Unit gains HIDDEN Status until it performs another action."
         },
         {
@@ -5780,6 +6243,8 @@
           "phase": "any",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "While Enemy Units are Within 6\" of this Unit's Shade token, they lose HIDDEN Status."
         },
         {
@@ -5790,6 +6255,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "Set a Shade token Wholly Within 12\" of any model in this Unit. At the End of the Round, the controlling player may set all models of this Unit In Coherency, treating the Shade token as the Leading Model. The Shade token has DISPLACEMENT."
         }
       ],
@@ -5877,6 +6344,8 @@
           "phase": "any",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "Treat this Unit's Supply characteristic as increased by 1 for Controlling and Contesting Mission Markers, completing objectives, and resolving Disengage checks."
         },
         {
@@ -5887,6 +6356,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "Set two Force Wall tokens Wholly Within 8\" in an unoccupied space. Units of Size 2 or lower cannot move across the Force Wall. Models of Size 3 or more can move over it, and it's then removed."
         },
         {
@@ -5897,6 +6368,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "Target two Enemy Units on the battlefield (Line of Sight is not required) and place a Faction Indicator next to each of them. During the next Assault Phase, if either of these Units ends its Activation while its Faction Indicator remains on the battlefield, you may Activate two Friendly Units consecutively. Remove both Faction Indicators after any Enemy Unit completes its Activation in the following Assault Phase."
         },
         {
@@ -5907,6 +6380,8 @@
           "cost": {
             "amount": 0
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "Target another Friendly Biological Unit Within 12\". Until the End of the Round, the first Special Ability it resolves has its PE cost reduced by 1 (to a minimum of 0)."
         },
         {
@@ -5917,6 +6392,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "Set each Friendly Force Wall token Wholly Within 6\" of its current position."
         },
         {
@@ -5927,6 +6404,8 @@
           "cost": {
             "amount": 0
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "Each Unit Within 2\" of one or more Friendly Force Wall tokens suffers 1 Damage."
         }
       ],
@@ -6027,6 +6506,8 @@
           "phase": "any",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "While this Unit's Current Supply Value is 2, it gains the following effects: The first Special Ability resolved by this Unit each Round has its PE cost reduced by 1 (to a minimum of 0). Apply a +1 Modifier to the dice rolled for its Psionic Storm Special Ability."
         },
         {
@@ -6037,6 +6518,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "Target one Enemy Mechanical or Psionic Unit Within 8\". Until the End of the Round, after that Unit resolves an Active or Reaction Special Ability (excluding abilities granted by a Tactical Card or Faction Card), it suffers NON-LETHAL DAMAGE (3)."
         }
       ],
@@ -6057,6 +6540,8 @@
             "cost": {
               "amount": 2
             },
+            "impact": null,
+            "frequency": "standard",
             "text": "Set a Psionic Storm token Within 10\" and Line of Sight of this Unit. This token is not removed if this Unit is Destroyed. At the End of each Phase, set a Psionic Storm Blast Template on the centre of this token. For each Unit that has at least one model whose base is partially covered by the template, roll 3 dice, plus 1 additional die for each model in that Unit whose base is partially covered. For each result of 5+, that Unit suffers an effect depending on the current Phase: Movement Phase: NON-LETHAL DAMAGE (1). Assault Phase: 1 Damage. If multiple effects trigger at the End of the Assault Phase, resolve them in the order specified in Part 8.9.4."
           },
           "effects": []
@@ -6077,6 +6562,8 @@
             "cost": {
               "amount": 1
             },
+            "impact": null,
+            "frequency": "standard",
             "text": "Target one Friendly Unit Within 12\". Until the End of the Round, that Unit is eligible to make an Evade Roll against any attacks targeting it."
           },
           "effects": []
@@ -6172,6 +6659,8 @@
           "cost": {
             "amount": 0
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "Use when the Current Supply Value of another Friendly Unit Within 8\" of this Unit is reduced. Return one Non-Unique Exhausted Tactical Card to the Ready state."
         },
         {
@@ -6182,6 +6671,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "Resolve the PLACE (6) effect."
         },
         {
@@ -6192,6 +6683,8 @@
           "cost": {
             "amount": 2
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "Set a Psionic Storm token Within 10\" and Line of Sight of this Unit. This token is not removed if this Unit is Destroyed. At the End of each Phase, set a Psionic Storm Blast Template on the centre of this token. For each Unit that has at least one model whose base is partially covered by the template, roll 3 dice, plus 1 additional die for each model in that Unit whose base is partially covered. For each result of 4+, that Unit suffers an effect depending on the current Phase: Movement Phase: NON-LETHAL DAMAGE (1). Assault Phase: 1 Damage. If multiple effects trigger at the End of the Assault Phase, resolve them in the order specified in Part 8.9.4."
         },
         {
@@ -6202,6 +6695,8 @@
           "cost": {
             "amount": 1
           },
+          "impact": null,
+          "frequency": "standard",
           "text": "Target one Enemy Mechanical or Psionic Unit Within 8\". Until the End of the Round, after that Unit resolves an Active or Reaction Special Ability (excluding abilities granted by a Tactical Card or Faction Card), it suffers NON-LETHAL DAMAGE (3)."
         }
       ],
@@ -6229,6 +6724,8 @@
           "phase": "movement",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "The active Unit ignores the Disengage penalty for the remainder of the Round."
         },
         {
@@ -6237,6 +6734,8 @@
           "phase": "movement",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "once_per_game",
           "text": "Once per Game. Immediately claim the First Player Marker. No other player may claim the First Player Marker for the remainder of this Phase."
         }
       ]
@@ -6261,6 +6760,8 @@
           "phase": "movement",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "Set a Friendly Point Defence Drone Unit anywhere on the battlefield, more than 1\" away from any Enemy model. Remove this Unit at the End of the Round."
         },
         {
@@ -6269,6 +6770,8 @@
           "phase": "movement",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "once_per_game",
           "text": "Once Per Game. The active Unit resolves the PLACE (12) effect. Models set by this effect cannot be set up Within the Engagement Range of any Enemy Unit. This resolves instead of performing a standard action."
         }
       ]
@@ -6293,6 +6796,8 @@
           "phase": "movement",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "Set a Friendly Sabotage Drone Unit Within 12\" of a Friendly Unit, more than 1\" away from any Enemy model. Remove this Unit at the End of the Round."
         },
         {
@@ -6301,6 +6806,8 @@
           "phase": "movement",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "Target an Enemy Unit on the battlefield. When a Friendly Unit makes an Attack targeting that Unit, its first Melee or Ranged Weapon used gains CRITICAL HIT (1) and PRECISION (1)."
         }
       ]
@@ -6325,6 +6832,8 @@
           "phase": "any",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "During Army Building, select exactly one Creep Card and add it to their Army List, paying its listed cost (if any)."
         },
         {
@@ -6333,6 +6842,8 @@
           "phase": "movement",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "Select one Friendly, Unengaged Ground Zerg Unit on the battlefield. That Unit gains the Burrowed Status, even if it has already been Activated this Round."
         },
         {
@@ -6341,6 +6852,8 @@
           "phase": "any",
           "kind": "reaction",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "Use before a Friendly Unit makes an Evade Roll. Apply a +1 Modifier to that roll."
         }
       ]
@@ -6365,6 +6878,8 @@
           "phase": "any",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "During Army Building, select exactly one Creep Card and add it to their Army List, paying its listed cost (if any)."
         },
         {
@@ -6373,6 +6888,8 @@
           "phase": "movement",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "If there is no Friendly Omega Worm on the battlefield, set a Friendly Omega Worm Unit anywhere on GROUND LEVEL of the battlefield, more than 10\" away from any Enemy model. This Round, the Omega Worm is not eligible to use its Special Abilities (excluding Structure)."
         },
         {
@@ -6381,6 +6898,8 @@
           "phase": "any",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "If the active unit is ON CREEP, the unit gains BUFF Speed (1) and its first used Weapon gains PRECISION (1)."
         }
       ]
@@ -6405,6 +6924,8 @@
           "phase": "any",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "During Army Building, select exactly one Creep Card and add it to their Army List, paying its listed cost (if any)."
         },
         {
@@ -6413,6 +6934,8 @@
           "phase": "combat",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "If the active Unit contains more models than the combined number of models in all Engaged Enemy Units, its Close Combat Weapons gain INSTANT and PRECISION (4)."
         },
         {
@@ -6421,6 +6944,8 @@
           "phase": "any",
           "kind": "reaction",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "Use when an Enemy Unit declares a Close Combat Attack against a Friendly Unit. That Friendly Unit becomes eligible to make an Evade Roll against that attack."
         }
       ]
@@ -6445,6 +6970,8 @@
           "phase": "movement",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "If there is no Friendly Pylon on the battlefield, set a Friendly Pylon Unit anywhere on the GROUND LEVEL of the battlefield more than 10\" away from any Enemy model. This Round, the Pylon is not eligible to use its Special Abilities (excluding Structure)."
         },
         {
@@ -6453,6 +6980,8 @@
           "phase": "movement",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "At the end of the active Unit's Activation, select one other Friendly Unit eligible to Activate in the current Phase. Immediately Activate that Unit."
         }
       ]
@@ -6477,6 +7006,8 @@
           "phase": "movement",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "once_per_game",
           "text": "Once per Game. Set a Faction Indicator anywhere on the battlefield. All Friendly Protoss Units Within 6\" of this Faction Indicator are removed from the battlefield and returned to Reserves."
         },
         {
@@ -6485,6 +7016,8 @@
           "phase": "any",
           "kind": "reaction",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "When a Friendly Unit receives Damage, reduce the Total Damage by 2 (to a minimum of 1)."
         }
       ]
@@ -6509,6 +7042,8 @@
           "phase": "any",
           "kind": "reaction",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "If a Friendly Unit loses the HIDDEN Status, it gains BUFF Speed (2) and its first Weapon used gains CRITICAL HIT (2)."
         },
         {
@@ -6517,6 +7052,8 @@
           "phase": "movement",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "The active Biological Unit gains the HIDDEN Status until the End of the Round."
         }
       ]
@@ -6541,6 +7078,8 @@
           "phase": "any",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "once_per_game",
           "text": "Once per Game. Select up to two of your Exhausted Tactical Cards. Return them to the Ready state."
         },
         {
@@ -6549,6 +7088,8 @@
           "phase": "any",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "Instead of performing an action, select one other Friendly Biological Unit that has already been Activated this Phase. That Unit immediately performs one action available in the current Phase, then suffers NON-LETHAL DAMAGE (3)."
         }
       ]
@@ -6578,6 +7119,8 @@
           "phase": "movement",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "The active Biological Unit performs a 2\" Move action. This does not count towards its action limit."
         }
       ]
@@ -6605,6 +7148,8 @@
           "phase": "movement",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "The active Biological Unit performs a 2\" Move action. This does not count towards its action limit."
         },
         {
@@ -6613,6 +7158,8 @@
           "phase": "assault",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "The active Biological Unit's first Ranged Weapon used gains ANTI-EVADE (1)."
         }
       ]
@@ -6640,6 +7187,8 @@
           "phase": "movement",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "The active Biological Unit performs a 2\" Move action. This does not count towards its action limit."
         },
         {
@@ -6648,6 +7197,8 @@
           "phase": "movement",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "The active Biological Unit Deploys from any table edge that is not a player's Entry Edge. No model may be placed Within 10\" of any Enemy model. This ability cannot be used if another Friendly Biological Unit has already been Deployed this Round."
         }
       ]
@@ -6675,6 +7226,8 @@
           "phase": "any",
           "kind": "reaction",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "Once per Round, when a Friendly Support Unit activates a Special Ability that costs CP, resolve that ability with its CP cost reduced by 1 (to a minimum of 0). Do not Exhaust this card."
         }
       ]
@@ -6702,6 +7255,8 @@
           "phase": "assault",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "The active Biological Unit's first Ranged Weapon used gains CRITICAL HIT (1)."
         },
         {
@@ -6710,6 +7265,8 @@
           "phase": "any",
           "kind": "reaction",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "Use before a Friendly Biological Unit makes an Armour Roll. That Unit gains TOUGH (1) for this roll."
         }
       ]
@@ -6737,6 +7294,8 @@
           "phase": "movement",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "The active Unit's Supply Value is improved by 1 for Controlling and Contesting Mission Markers and completing objectives."
         }
       ]
@@ -6764,6 +7323,8 @@
           "phase": "movement",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "The active, Unengaged Ground Unit is returned to Reserves instead of performing an action."
         },
         {
@@ -6772,6 +7333,8 @@
           "phase": "movement",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "Set a Faction Indicator anywhere on the battlefield more than 10\" away from any Enemy model. At the End of the Round, the controlling player may Deploy one Ground Unit from Reserves in base-to-base contact with this Faction Indicator."
         }
       ]
@@ -6799,6 +7362,8 @@
           "phase": "movement",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "Select one table edge that is not a player's Entry Edge. Until the End of the Round, Enemy Units cannot Deploy from that edge."
         },
         {
@@ -6807,6 +7372,8 @@
           "phase": "movement",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "Set a Faction Indicator anywhere on the battlefield. While Enemy Units are Within 6\" of this Faction Indicator, they lose HIDDEN Status."
         }
       ]
@@ -6834,6 +7401,8 @@
           "phase": "movement",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "The active Mechanical Unit resolves the HEAL (2) effect."
         }
       ]
@@ -6861,6 +7430,8 @@
           "phase": "assault",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "The active Mechanical Unit's first Ranged Weapon used gain CRITICAL HIT (1)."
         },
         {
@@ -6869,6 +7440,8 @@
           "phase": "any",
           "kind": "reaction",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "Use before a Friendly Mechanical Unit makes an Armour Roll. That Unit gains TOUGH (1) for this roll."
         }
       ]
@@ -6896,6 +7469,8 @@
           "phase": "assault",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "If the active Mechanical Unit has the Stationary Status, its first Ranged Weapon used gains PRECISION (2)."
         },
         {
@@ -6904,6 +7479,8 @@
           "phase": "movement",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "The active Mechanical Unit resolves the HEAL (2) effect."
         }
       ]
@@ -6931,6 +7508,8 @@
           "phase": "any",
           "kind": "reaction",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "Use before a Friendly Mechanical Unit makes an Armour Roll. That Unit gains DODGE (2) for this roll."
         }
       ]
@@ -6958,6 +7537,8 @@
           "phase": "combat",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "The active Unit's first Close Combat Weapon used gains PRECISION (2)."
         }
       ]
@@ -6985,6 +7566,8 @@
           "phase": "combat",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "The active Unit's first Close Combat Weapon used gains PRECISION (2)."
         },
         {
@@ -6993,6 +7576,8 @@
           "phase": "movement",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "The active Zergling Unit Deploys from any table edge that is not a Player's Entry Edge. This action must end more than 10\" away from any Enemy model."
         }
       ]
@@ -7020,6 +7605,8 @@
           "phase": "assault",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "The active Ground Unit loses the Burrowed Status."
         }
       ]
@@ -7047,6 +7634,8 @@
           "phase": "assault",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "The active Unit's first Ranged Weapon used gains PRECISION (1)."
         }
       ]
@@ -7074,6 +7663,8 @@
           "phase": "assault",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "The active Unit gains a +1 Modifier to all IMPACT Hit Rolls."
         },
         {
@@ -7082,6 +7673,8 @@
           "phase": "any",
           "kind": "reaction",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "Use before a Friendly Unit makes an Armour Roll. That Unit gains TOUGH (1) for this roll."
         }
       ]
@@ -7109,6 +7702,8 @@
           "phase": "movement",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "The active, Unengaged Ground Unit gains the Burrowed Status."
         },
         {
@@ -7117,6 +7712,8 @@
           "phase": "movement",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "Set a Creep Tumor token on the battlefield Within 6\" (Line of Sight is not required) of either a Friendly Entry Edge or an existing Friendly Creep Tumor token."
         }
       ]
@@ -7144,6 +7741,8 @@
           "phase": "movement",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "Set a Creep Tumor token on the battlefield Within 6\" (Line of Sight is not required) of either a Friendly Entry Edge or an existing Friendly Creep Tumor token."
         },
         {
@@ -7152,6 +7751,8 @@
           "phase": "any",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "The active Unit's Close Combat Weapons gain INSTANT."
         }
       ]
@@ -7179,6 +7780,8 @@
           "phase": "assault",
           "kind": "reaction",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "Use after a Friendly Unit rolls a D6 for Charge Distance. Roll an additional D6 and use the higher result to calculate the total Charge Distance."
         },
         {
@@ -7187,6 +7790,8 @@
           "phase": "movement",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "Set a Faction Indicator anywhere on the battlefield. While Enemy Units are Within 6\" of this Faction Indicator, they lose HIDDEN Status."
         }
       ]
@@ -7214,6 +7819,8 @@
           "phase": "assault",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "Set a Creep Tumor token on the battlefield Within 6\" (Line of Sight is not required) of either a Friendly Entry Edge or an existing Friendly Creep Tumor token."
         },
         {
@@ -7222,6 +7829,8 @@
           "phase": "movement",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "Set a Faction Indicator anywhere on the battlefield more than 10\" away from any Enemy model. At the End of the Round, the controlling player may Deploy one Ground Unit from Reserves in base-to-base contact with this Faction Indicator."
         }
       ]
@@ -7249,6 +7858,8 @@
           "phase": "movement",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "The active Friendly non-Unique Biological Unit with a Size Characteristic of 1 resolves the RESPAWN (2) effect."
         },
         {
@@ -7257,6 +7868,8 @@
           "phase": "movement",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "once_per_game",
           "text": "Once per Game. The active Friendly Roach Unit performs MORPH (Ravager) 1."
         }
       ]
@@ -7284,6 +7897,8 @@
           "phase": "movement",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "Set a Faction Indicator on the active Friendly Unit. At the end of the Assault Phase, all Biological Enemy Units Engaged with the marked Unit suffer NON-LETHAL DAMAGE (2)."
         },
         {
@@ -7292,6 +7907,8 @@
           "phase": "movement",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "The active, Unengaged Ground Unit is returned to Reserves instead of performing an action."
         }
       ]
@@ -7319,6 +7936,8 @@
           "phase": "combat",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "The active Unit's first Close Combat Weapon used gains PRECISION (2)."
         }
       ]
@@ -7346,6 +7965,8 @@
           "phase": "combat",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "The active Unit's first Close Combat Weapon used gains PRECISION (2)."
         },
         {
@@ -7354,6 +7975,8 @@
           "phase": "movement",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "The active Unit gains BUFF Speed (2)."
         }
       ]
@@ -7381,6 +8004,8 @@
           "phase": "combat",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "The active Unit's first Close Combat Weapon used gains PRECISION (2)."
         },
         {
@@ -7389,6 +8014,8 @@
           "phase": "movement",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "The active GROUND Unit Deploys from any table edge that is not a player's Entry Edge. This deployment must end more than 10\" away from any Enemy model. The controlling player cannot use this ability if another Friendly Ground Unit has already Deployed this Round."
         }
       ]
@@ -7416,6 +8043,8 @@
           "phase": "movement",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "The active Unit resolves the PLACE (3) effect."
         },
         {
@@ -7424,6 +8053,8 @@
           "phase": "movement",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "Set a Faction Indicator anywhere on the battlefield more than 10\" away from any Enemy model. At the End of the Round, you may Deploy one Ground unit from Reserves in base-to-base Contact with this Faction Indicator."
         }
       ]
@@ -7451,6 +8082,8 @@
           "phase": "movement",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "The active, Unengaged Ground Unit is returned to Reserves instead of performing an action."
         },
         {
@@ -7459,6 +8092,8 @@
           "phase": "any",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "The active Unit's first Weapon used gains INSTANT."
         }
       ]
@@ -7486,6 +8121,8 @@
           "phase": "movement",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "The active, Unengaged Ground Unit is returned to Reserves instead of performing an action."
         },
         {
@@ -7494,6 +8131,8 @@
           "phase": "any",
           "kind": "reaction",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "Use when an Enemy Unit enters the battlefield from Reserves via a location other than its own Entry Edge. That Unit immediately suffers HITS 3 (1)."
         }
       ]
@@ -7521,6 +8160,8 @@
           "phase": "assault",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "The active Ground Unit's first Ranged Weapon used gains CRITICAL HIT (1)."
         },
         {
@@ -7529,6 +8170,8 @@
           "phase": "any",
           "kind": "reaction",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "Use before a Friendly Ground Unit makes an Armour Roll. That Unit gains TOUGH (1) for this roll."
         }
       ]
@@ -7556,6 +8199,8 @@
           "phase": "movement",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "Set a Faction Indicator anywhere on the battlefield. While Enemy Units are Within 6\" of this Faction Indicator, they lose HIDDEN Status."
         }
       ]
@@ -7583,6 +8228,8 @@
           "phase": "any",
           "kind": "reaction",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "Use before a Friendly Ground Unit makes an Armour Roll. That Unit gains DODGE (2) for this roll."
         }
       ]
@@ -7610,6 +8257,8 @@
           "phase": "assault",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "The active Ground Unit's first Ranged Weapon used gains BUFF Range (4)."
         },
         {
@@ -7618,6 +8267,8 @@
           "phase": "any",
           "kind": "reaction",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "Use after a Friendly Unit resolves a PLACE effect. That Unit immediately resolves the HEAL (2) effect."
         }
       ]
@@ -7645,6 +8296,8 @@
           "phase": "any",
           "kind": "reaction",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "Use before a Friendly Mechanical Ground Unit makes an Armour Roll. If this Unit has the Shielded Status, it gains TOUGH (1) and DODGE (1) for this roll."
         }
       ]
@@ -7672,6 +8325,8 @@
           "phase": "movement",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "Instead of performing an action, the active, Unengaged Ground Unit is returned to Reserves. Then, it performs a Deploy action."
         },
         {
@@ -7680,6 +8335,8 @@
           "phase": "movement",
           "kind": "active",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "This Unit gains the HIDDEN Status until it performs another action."
         }
       ]
@@ -7707,6 +8364,8 @@
           "phase": "any",
           "kind": "reaction",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "Once per Round, when a Friendly Support Unit activates a Special Ability that costs PE, resolve that ability with its PE cost reduced by 1 (to a minimum of 0). Do not Exhaust this card."
         }
       ]
@@ -7726,6 +8385,8 @@
           "phase": "any",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "If the active Friendly Zerg Unit is ON CREEP, increase its Speed characteristic by 1."
         },
         {
@@ -7734,6 +8395,8 @@
           "phase": "any",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "Creep Tumor tokens have STAY IN PLAY and DISPLACEMENT."
         },
         {
@@ -7742,6 +8405,8 @@
           "phase": "any",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "If an Enemy Unit ends a Move, Deploy, Run, Charge or Disengage action Within 1\" of a Friendly Creep Tumor token, remove that token from the battlefield."
         }
       ]
@@ -7759,6 +8424,8 @@
           "phase": "assault",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "If the active Friendly Zerg Unit declares a Charge action while ON CREEP, it gains +1 Modifier to IMPACT Hit Rolls."
         },
         {
@@ -7767,6 +8434,8 @@
           "phase": "any",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "Creep Tumor tokens have STAY IN PLAY and DISPLACEMENT."
         },
         {
@@ -7775,6 +8444,8 @@
           "phase": "any",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "If an Enemy Unit ends a Move, Deploy, Run, Charge or Disengage action Within 1\" of a Friendly Creep Tumor token, remove that token from the battlefield."
         }
       ]
@@ -7792,6 +8463,8 @@
           "phase": "any",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "While a Friendly Zerg Unit is ON CREEP, it gains DODGE (1) against any attacks targeting it."
         },
         {
@@ -7800,6 +8473,8 @@
           "phase": "any",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "Creep Tumor tokens have STAY IN PLAY and DISPLACEMENT."
         },
         {
@@ -7808,6 +8483,8 @@
           "phase": "any",
           "kind": "passive",
           "cost": null,
+          "impact": null,
+          "frequency": "standard",
           "text": "If an Enemy Unit ends a Move, Deploy, Run, Charge or Disengage action Within 1\" of a Friendly Creep Tumor token, remove that token from the battlefield."
         }
       ]

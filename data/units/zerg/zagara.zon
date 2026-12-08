@@ -101,6 +101,7 @@
             .name = "Devastating Charge",
             .phase = .assault,
             .kind = .passive,
+            .impact = .{ .dice_per_model = 6, .target_number = 3 },
             .text = "Immediately after this Unit completes a successful Charge, resolve the IMPACT (6) 3+ effect.",
         },
     },

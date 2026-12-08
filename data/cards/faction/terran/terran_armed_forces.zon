@@ -18,6 +18,7 @@
             .name = "Terran Tenacity",
             .phase = .movement,
             .kind = .active,
+            .frequency = .once_per_game,
             .text = "Once per Game. Immediately claim the First Player Marker. No other player may claim the First Player Marker for the remainder of this Phase.",
         },
     },

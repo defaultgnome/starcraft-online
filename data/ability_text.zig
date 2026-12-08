@@ -11,11 +11,18 @@ pub const AbilityText = struct {
     kind: Kind,
     /// Paid in the card's Faction resource (CP, BM or PE). `null`: no cost printed.
     cost: ?Cost = null,
+    /// "IMPACT (X) Y+" as the text prints it. Set on Devastating Charge only.
+    impact: ?Impact = null,
+    /// How often the card lets the ability be used. The text says the same in words.
+    frequency: Frequency = .standard,
     text: []const u8,
 
     pub const Phase = enum { movement, assault, combat, any };
     /// Rules 2.7 ability types.
     pub const Kind = enum { active, passive, reaction };
+    pub const Impact = struct { dice_per_model: u8, target_number: u8 };
+    /// `standard`: once per Round (rules 2.7). The cards print the others first in the text.
+    pub const Frequency = enum { standard, once_per_game, repeatable };
     pub const Cost = union(enum) {
         amount: u8,
         /// "X" on the card: the player chooses the amount.

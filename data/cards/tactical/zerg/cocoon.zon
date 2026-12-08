@@ -20,6 +20,7 @@
             .name = "Ravager Morph",
             .phase = .movement,
             .kind = .active,
+            .frequency = .once_per_game,
             .text = "Once per Game. The active Friendly Roach Unit performs MORPH (Ravager) 1.",
         },
     },

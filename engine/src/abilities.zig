@@ -263,6 +263,9 @@ fn expectPrintedKind(printed: data.AbilityText) void {
     if (written.kind != printed.kind) {
         @compileError("ability kind differs from its card: " ++ @tagName(printed.id));
     }
+    if ((printed.impact != null) != (printed.id == .devastating_charge)) {
+        @compileError("only Devastating Charge prints IMPACT: " ++ @tagName(printed.id));
+    }
 }
 
 comptime {
@@ -289,6 +292,42 @@ comptime {
     for (cards.faction_cards) |card| for (card.abilities) |printed| expectPrintedKind(printed);
     for (cards.tactical_cards) |card| for (card.abilities) |printed| expectPrintedKind(printed);
     for (cards.creep_cards) |card| for (card.abilities) |printed| expectPrintedKind(printed);
+}
+
+/// Calls `check` on every ability text of the current rules version.
+fn eachText(check: *const fn (data.AbilityText) anyerror!void) !void {
+    const cards = comptime content.tables(.current);
+    inline for (cards.units) |profile| {
+        for (profile.abilities) |text| try check(text);
+        for (profile.upgrades) |upgrade| if (upgrade.ability) |text| try check(text);
+    }
+    inline for (cards.faction_cards) |card| for (card.abilities) |text| try check(text);
+    inline for (cards.tactical_cards) |card| for (card.abilities) |text| try check(text);
+    inline for (cards.creep_cards) |card| for (card.abilities) |text| try check(text);
+}
+
+fn impactAgreesWithText(text: data.AbilityText) !void {
+    const impact = text.impact orelse return;
+    var buffer: [32]u8 = undefined;
+    const printed = try std.fmt.bufPrint(
+        &buffer,
+        "IMPACT ({d}) {d}+",
+        .{ impact.dice_per_model, impact.target_number },
+    );
+    try std.testing.expect(std.mem.find(u8, text.text, printed) != null);
+}
+
+fn frequencyAgreesWithText(text: data.AbilityText) !void {
+    const once = std.ascii.startsWithIgnoreCase(text.text, "Once per Game");
+    const again = std.ascii.startsWithIgnoreCase(text.text, "REPEATABLE");
+    try std.testing.expectEqual(once, text.frequency == .once_per_game);
+    try std.testing.expectEqual(again, text.frequency == .repeatable);
+}
+
+test "an ability's IMPACT and frequency agree with the text the player reads" {
+    @setEvalBranchQuota(1_000_000);
+    try eachText(impactAgreesWithText);
+    try eachText(frequencyAgreesWithText);
 }
 
 test "the registry finds every id" {
