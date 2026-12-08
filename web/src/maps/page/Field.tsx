@@ -40,6 +40,7 @@ export function CommitNumber(props: {
   value: number;
   step?: number;
   min?: number;
+  max?: number;
   onCommit: (value: number) => void;
   disabled?: boolean;
 }) {
@@ -53,6 +54,7 @@ export function CommitNumber(props: {
           value={props.value}
           step={props.step}
           min={props.min}
+          max={props.max}
           disabled={props.disabled}
           onChange={(event) => {
             const parsed = Number(event.currentTarget.value);

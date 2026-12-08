@@ -12,8 +12,14 @@ import {
   ungroupPieces,
 } from "../editor/ops";
 import { canStackOn, effectiveSize } from "../editor/stack";
-import { type EditorState, type Piece, type PieceId, battlefield_presets } from "../editor/state";
-import { units_per_inch } from "../limits";
+import {
+  type EditorState,
+  type Piece,
+  type PieceId,
+  battlefield_presets,
+  pieceNumber,
+} from "../editor/state";
+import { battlefield_side_max, effective_size_max, units_per_inch } from "../limits";
 import { type Point, type TerrainKind, terrain_kinds } from "../schema";
 import { CommitArea, CommitNumber, CommitText } from "./Field";
 import type { EditorPage } from "./page-state";
@@ -79,14 +85,16 @@ function BattlefieldFields(props: { page: EditorPage }) {
           label="Width (in)"
           value={inches(state().width)}
           step={0.25}
-          min={0.01}
+          min={0.25}
+          max={battlefield_side_max / 100}
           onCommit={(value) => edit({ width: toUnits(value) })}
         />
         <CommitNumber
           label="Height (in)"
           value={inches(state().height)}
           step={0.25}
-          min={0.01}
+          min={0.25}
+          max={battlefield_side_max / 100}
           onCommit={(value) => edit({ height: toUnits(value) })}
         />
       </div>
@@ -105,7 +113,9 @@ function PieceFields(props: { page: EditorPage; pieces: Piece[] }) {
   return (
     <>
       <p class="t1 text-[13px]">
-        {single() ? `Piece ${first().id}` : `${props.pieces.length} pieces`}
+        {single()
+          ? `Piece ${pieceNumber(page.present(), first().id)}`
+          : `${props.pieces.length} pieces`}
         <Show when={single()}> · effective size {effectiveSize(page.present(), first().id)}</Show>
       </p>
       <div class="overflow-x-auto">
@@ -120,6 +130,7 @@ function PieceFields(props: { page: EditorPage; pieces: Piece[] }) {
         label="Size"
         value={first().size}
         min={0}
+        max={effective_size_max}
         step={1}
         disabled={first().kind === "grass"}
         onCommit={(size) => patch({ size })}
@@ -171,7 +182,7 @@ function StackSelect(props: { page: EditorPage; piece: Piece }) {
         <For each={options()}>
           {(other) => (
             <option class="bg-bg1" value={String(other.id)}>
-              #{other.id} {other.kind} size {other.size}
+              #{pieceNumber(page.present(), other.id)} {other.kind} size {other.size}
             </option>
           )}
         </For>
