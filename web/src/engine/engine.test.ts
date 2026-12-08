@@ -122,3 +122,8 @@ test("a failed load is an error, and the next call fetches again", async () => {
   await expect(loadEngine("/engine.wasm")).rejects.toThrow("Can't load the rules engine.");
   expect(fetcher).toHaveBeenCalledTimes(2);
 });
+
+test("a body that is not wasm is a load failure", async () => {
+  vi.stubGlobal("fetch", async () => new Response("<!doctype html>", { status: 200 }));
+  await expect(loadEngine("/not-wasm")).rejects.toThrow("Can't load the rules engine.");
+});

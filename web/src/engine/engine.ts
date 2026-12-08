@@ -22,15 +22,18 @@ const memory_failure = "The rules engine ran out of memory.";
 /** Bytes before the JSON in a result buffer: its length, little-endian. */
 const header_len = 4;
 
-let loading: Promise<Engine> | undefined;
+const loading = new Map<string, Promise<Engine>>();
 
-/** Fetches and instantiates engine.wasm once; a failed load is retried on the next call. */
+/** Fetches and instantiates engine.wasm once per url; a failed load is retried on the next call. */
 export function loadEngine(url: string): Promise<Engine> {
-  loading ??= instantiate(url).catch((error: unknown) => {
-    loading = undefined;
+  const cached = loading.get(url);
+  if (cached) return cached;
+  const started = instantiate(url).catch((error: unknown) => {
+    loading.delete(url);
     throw error;
   });
-  return loading;
+  loading.set(url, started);
+  return started;
 }
 
 /** The typed calls over raw exports (tests pass fakes). */
@@ -65,16 +68,15 @@ export function battlefieldOf(map: Battlefield): Battlefield {
 }
 
 async function instantiate(url: string): Promise<Engine> {
-  let bytes: ArrayBuffer;
   try {
     const response = await fetch(url);
     if (!response.ok) throw new Error(load_failure);
-    bytes = await response.arrayBuffer();
+    const { instance } = await WebAssembly.instantiate(await response.arrayBuffer(), {});
+    return engineFrom(narrow(instance.exports));
   } catch {
+    // A fetch error, a missing file, or a body that is not the engine (an HTML fallback page).
     throw new Error(load_failure);
   }
-  const { instance } = await WebAssembly.instantiate(bytes, {});
-  return engineFrom(narrow(instance.exports));
 }
 
 /** The export table as `EngineExports`, or an error when engine.wasm is not the engine. */

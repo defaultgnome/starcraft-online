@@ -111,6 +111,7 @@ fn covers(piece_size: u8, model: elevation.EffectiveSize) bool {
 }
 
 /// A sight line between the bases that misses every piece in `blockers`; null when none does.
+///
 /// Centre to centre first, then every pair of points (ADR-0009).
 pub fn clearLine(
     board: *const Board,

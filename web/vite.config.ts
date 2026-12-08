@@ -10,7 +10,7 @@ export default defineConfig({
   plugins: [solid(), tailwind()],
   server: {
     // `allow` replaces the default, so keep ".". Never allow "..": it would serve dev.db.
-    fs: { allow: [".", "../zig-out/bin"] },
+    fs: { allow: [".", "../zig-out/bin/engine.wasm"] },
     proxy: {
       "/api": { target: server_origin, xfwd: true },
       "/ws": { target: server_origin, ws: true, xfwd: true },
