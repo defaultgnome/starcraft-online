@@ -29,8 +29,14 @@ pub const weapon_keyword_count_max = @typeInfo(effect.WeaponKeyword).@"union".fi
     @typeInfo(data.CombatTag).@"enum".field_names.len;
 /// Soft limit: Spotters of one attack; further ones are not offered.
 pub const spotter_count_max = 32;
-/// Hard limit: grants for one Batch alone that one weapon takes at once.
-pub const once_count_max = 8;
+/// Hard limit: once changes for one Batch alone: a BUFF and a DEBUFF of each weapon
+/// Characteristic (all but Speed, Armour, Evade, Size and Hit Points).
+pub const once_change_count_max =
+    (@typeInfo(effect.Effect.Characteristic).@"enum".field_names.len - 5) * 2;
+/// Hard limit: distinct abilities that spend on one question. Content has 18 such sources
+/// (once keywords and changes, `spend` calls and `first_only` Effects); this is twice that,
+/// rounded up to 16.
+pub const spend_count_max = 48;
 
 const log = std.log.scoped(.characteristics);
 
@@ -154,11 +160,11 @@ pub const WeaponQuestion = struct {
     /// The printed name.
     name: []const u8,
     phase: effect.WeaponPhase = .assault,
-    once_keywords_held: [once_count_max]effect.WeaponKeyword = undefined,
+    once_keywords_held: [weapon_keyword_count_max]effect.WeaponKeyword = undefined,
     once_keyword_count: u8 = 0,
-    spends_held: [once_count_max]Spend = undefined,
+    spends_held: [spend_count_max]Spend = undefined,
     spend_count: u8 = 0,
-    once_changes_held: [once_count_max]OnceChange = undefined,
+    once_changes_held: [once_change_count_max]OnceChange = undefined,
     once_change_count: u8 = 0,
     rate_of_attack: Tally = .{},
     hit: Tally = .{},
@@ -197,10 +203,15 @@ pub const WeaponQuestion = struct {
         spent: Spend,
     ) void {
         question.addKeyword(keyword);
-        assert(question.once_keyword_count < once_count_max);
+        question.spend(spent);
+        for (question.once_keywords_held[0..question.once_keyword_count]) |*held| {
+            if (!sameKeyword(held.*, keyword)) continue;
+            if (keywordValue(keyword) > keywordValue(held.*)) held.* = keyword;
+            return;
+        }
+        assert(question.once_keyword_count < weapon_keyword_count_max);
         question.once_keywords_held[question.once_keyword_count] = keyword;
         question.once_keyword_count += 1;
-        question.spend(spent);
     }
 
     pub fn change(question: *WeaponQuestion, added: OnceChange) void {
@@ -218,18 +229,25 @@ pub const WeaponQuestion = struct {
 
     /// A change for one Batch alone: the attack keeps it, and `spent.source` is spent.
     pub fn changeOnce(question: *WeaponQuestion, added: OnceChange, spent: Spend) void {
-        std.debug.assert(question.once_change_count < once_count_max);
-        question.once_changes_held[question.once_change_count] = added;
-        question.once_change_count += 1;
         question.change(added);
         question.spend(spent);
+        // Like `change`: of two with the same Characteristic and kind, the highest counts.
+        for (question.once_changes_held[0..question.once_change_count]) |*held| {
+            if (held.change.characteristic != added.change.characteristic) continue;
+            if (held.buff != added.buff) continue;
+            if (added.change.amount > held.change.amount) held.* = added;
+            return;
+        }
+        assert(question.once_change_count < once_change_count_max);
+        question.once_changes_held[question.once_change_count] = added;
+        question.once_change_count += 1;
     }
 
     fn spend(question: *WeaponQuestion, spent: Spend) void {
         for (question.spends_held[0..question.spend_count]) |held| {
             if (held.source == spent.source) return;
         }
-        assert(question.spend_count < once_count_max);
+        assert(question.spend_count < spend_count_max);
         question.spends_held[question.spend_count] = spent;
         question.spend_count += 1;
     }
@@ -279,7 +297,7 @@ pub const AbilityCost = struct {
     from_card: bool = false,
     /// What the use is aimed at; null when it is not named yet.
     targets: ?[]const command.Target = null,
-    spends_held: [once_count_max]Spend = undefined,
+    spends_held: [spend_count_max]Spend = undefined,
     spend_count: u8 = 0,
 
     pub fn spends(asked: *const AbilityCost) []const Spend {
@@ -288,7 +306,10 @@ pub const AbilityCost = struct {
 
     /// A "first ability" source: `spent` happens when a use it answered resolves.
     pub fn spend(asked: *AbilityCost, spent: Spend) void {
-        assert(asked.spend_count < once_count_max);
+        for (asked.spends_held[0..asked.spend_count]) |held| {
+            if (held.source == spent.source) return;
+        }
+        assert(asked.spend_count < spend_count_max);
         asked.spends_held[asked.spend_count] = spent;
         asked.spend_count += 1;
     }
@@ -1167,6 +1188,34 @@ test "keywords do not stack: the highest value of each is kept" {
     question.addKeyword(.{ .pierce = .{ .tag = .armoured, .damage = 2 } });
     try std.testing.expectEqual(4, question.keywords().len);
     try std.testing.expectEqual(3, question.keywords()[0].precision);
+}
+
+test "nine holders of one once aura give one once keyword and one spend" {
+    var question: WeaponQuestion = .{ .attacker = 1, .target = null, .name = "Quad K12" };
+    for (0..9) |_| {
+        question.addKeywordOnce(.{ .precision = 1 }, .{ .source = .stimpack, .lasts = null });
+        question.changeOnce(
+            .{ .change = .{ .characteristic = .damage, .amount = 1 }, .buff = true },
+            .{ .source = .stimpack, .lasts = null },
+        );
+    }
+    try std.testing.expectEqual(1, question.once_keyword_count);
+    try std.testing.expectEqual(1, question.once_change_count);
+    try std.testing.expectEqual(1, question.spend_count);
+    var cost: AbilityCost = .{ .unit = 1, .ability = .stimpack, .cost = 1 };
+    for (0..9) |_| cost.spend(.{ .source = .khalas_gift, .lasts = null });
+    try std.testing.expectEqual(1, cost.spends().len);
+}
+
+test "two once changes of one Characteristic keep the higher" {
+    var question: WeaponQuestion = .{ .attacker = 1, .target = null, .name = "Quad K12" };
+    const low: OnceChange = .{ .change = .{ .characteristic = .hit, .amount = 1 }, .buff = true };
+    const high: OnceChange = .{ .change = .{ .characteristic = .hit, .amount = 2 }, .buff = true };
+    question.changeOnce(low, .{ .source = .stimpack, .lasts = null });
+    question.changeOnce(high, .{ .source = .khalas_gift, .lasts = null });
+    question.changeOnce(low, .{ .source = .khalas_gift, .lasts = null });
+    try std.testing.expectEqual(1, question.once_change_count);
+    try std.testing.expectEqual(2, question.once_changes_held[0].change.amount);
 }
 
 test "token spotters past the limit are left out" {
