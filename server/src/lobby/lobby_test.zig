@@ -44,7 +44,7 @@ const Fixture = struct {
 };
 
 fn user(id: api.UserId) api.PublicUser {
-    return .{ .id = id, .username = "Mira", .icon_id = 0, .deleted = false };
+    return .{ .id = id, .username = "Mira", .icon_id = 0, .deleted = false, .guest = false };
 }
 
 fn summary(id: api.ListId) api.ListSummary {

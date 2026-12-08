@@ -6,6 +6,7 @@ import { useProfile } from "../data/queries";
 import { useSession } from "../data/session";
 import { useTitle } from "../shell/title";
 import NotFound from "./NotFound";
+import { GuestProfile } from "./profile/GuestProfile";
 import { Achievements } from "./profile/Achievements";
 import { Hero } from "./profile/Hero";
 import { Season } from "./profile/Season";
@@ -25,7 +26,12 @@ function ProfileView() {
   const params = useParams();
   const session = useSession();
   const my_id = () => session.user()?.id ?? null;
-  const id = () => (params.id === undefined ? my_id() : parseId(params.id));
+  // A guest's own page: it has no profile on the server, so nothing is asked.
+  const guest = () => (params.id === undefined && session.user()?.guest ? session.user() : null);
+  const id = () => {
+    if (params.id !== undefined) return parseId(params.id);
+    return guest() ? null : my_id();
+  };
   const profile = useProfile(id);
   useTitle(() => (profile.isSuccess ? profile.data.user.username : "Profile"));
   return (
@@ -35,15 +41,22 @@ function ProfileView() {
         "gap-4.5 p-4 md:gap-5.5 md:px-8 md:pt-7 md:pb-11",
       ]}
     >
-      <Async query={profile}>
-        {(data) => (
-          <>
-            <Hero profile={data()} mine={data().user.id === my_id()} />
-            <Season profile={data()} mine={data().user.id === my_id()} />
-            <Achievements />
-          </>
-        )}
-      </Async>
+      <Show
+        when={guest()}
+        fallback={
+          <Async query={profile}>
+            {(data) => (
+              <>
+                <Hero profile={data()} mine={data().user.id === my_id()} />
+                <Season profile={data()} mine={data().user.id === my_id()} />
+                <Achievements />
+              </>
+            )}
+          </Async>
+        }
+      >
+        {(user) => <GuestProfile username={user().username} />}
+      </Show>
     </main>
   );
 }

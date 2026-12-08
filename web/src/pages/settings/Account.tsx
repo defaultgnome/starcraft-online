@@ -6,14 +6,32 @@ import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 import { toast } from "../../ui/toast";
 import { linkNotice } from "../auth/auth-errors";
+import { guest_notice, guest_register_hint } from "../profile/guest-text";
 import { DeleteAccount } from "./DeleteAccount";
 import { Identity } from "./Identity";
 import { PasswordForm } from "./PasswordForm";
-import { Row } from "./rows";
+import { Label, Row } from "./rows";
 
 const action_class = "!h-11 w-[104px] flex-none md:!h-10 md:w-[130px]";
 
 export default function Account(props: { me: Me }) {
+  return (
+    <Show when={!props.me.guest} fallback={<GuestAccount />}>
+      <RegisteredAccount me={props.me} />
+    </Show>
+  );
+}
+
+/** A guest has no name to change, password, Discord link or account to delete. */
+function GuestAccount() {
+  return (
+    <div class="srow last:!bg-none">
+      <Label title={guest_notice} description={guest_register_hint} />
+    </div>
+  );
+}
+
+function RegisteredAccount(props: { me: Me }) {
   const [changing_password, setChangingPassword] = createSignal(false);
   const [deleting, setDeleting] = createSignal(false);
   const location = useLocation();

@@ -9,6 +9,7 @@ import { adoptUser } from "./session-cache";
 
 export const useLogin = () => useSignIn<wire.LoginRequest>("/api/auth/login");
 export const useRegister = () => useSignIn<wire.RegisterRequest>("/api/auth/register");
+export const useGuest = () => useSignIn<void>("/api/auth/guest");
 export const useConfirmReset = () => useSignIn<wire.ResetConfirm>("/api/auth/reset/confirm");
 
 export const useLogout = () => useSignOut(() => api<void>("POST", "/api/auth/logout"));

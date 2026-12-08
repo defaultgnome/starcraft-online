@@ -18,9 +18,10 @@ pub const page_len_max = 50;
 
 const faction_count = @typeInfo(api.Faction).@"enum".field_names.len;
 
-/// Null when there is no such user. A deleted account keeps its record.
+/// Null when there is no such user, or a guest. A deleted account keeps its record.
 pub fn profile(store: *Store, arena: Allocator, user_id: api.UserId) !?api.Profile {
     const row = try users.findById(store, arena, user_id) orelse return null;
+    if (row.isGuest()) return null;
     const user = try users.publicUser(store, arena, user_id);
     const tally = try tallyGames(store, user_id);
     var by_faction: std.ArrayList(api.FactionRecord) = .empty;
@@ -279,11 +280,11 @@ fn leaderboardRows(
         \\FROM game_players p
         \\JOIN games g ON g.id = p.game_id
         \\JOIN users u ON u.id = p.user_id
-        \\WHERE g.status = 'finished' AND u.deleted_at IS NULL
+        \\WHERE g.status = 'finished' AND u.deleted_at IS NULL AND u.flags & ?2 = 0
         \\GROUP BY u.id ORDER BY wins DESC, losses, u.id LIMIT ?1
     );
     defer statement.deinit();
-    try statement.bind(.{leaderboard_entries_max});
+    try statement.bind(.{ leaderboard_entries_max, users.flag_guest });
     var len: u32 = 0;
     while (try statement.step()) : (len += 1) {
         ids[len] = try statement.columnInt(api.UserId, 0);

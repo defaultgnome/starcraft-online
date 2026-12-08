@@ -44,6 +44,21 @@ pub fn signUp(app: *App, arena: Allocator, username: []const u8) !Client {
     return .{ .app = app, .arena = arena, .user_id = id, .token = token };
 }
 
+/// A new guest, signed in through the route.
+pub fn guest(app: *App, arena: Allocator) !Client {
+    var fake = http.Fake.init(.POST, "/api/auth/guest");
+    defer fake.deinit();
+    fake.json(.{});
+    fake.from("10.9.9.9");
+    var client = anonymous(app, arena);
+    const reply = try fake.send(app, client.now_s);
+    if (reply.status != 201) return error.GuestRefused;
+    const cookie = reply.setCookie(App.session_cookie) orelse return error.NoCookie;
+    client.token = cookie[0..@typeInfo(Auth.Token).array.len].*;
+    client.user_id = (try reply.json(api.Me, fake.arena())).id;
+    return client;
+}
+
 pub fn anonymous(app: *App, arena: Allocator) Client {
     return .{ .app = app, .arena = arena, .user_id = 0, .token = null };
 }

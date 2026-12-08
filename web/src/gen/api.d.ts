@@ -16,6 +16,7 @@ export interface PublicUser {
   username: string;
   icon_id: number;
   deleted: boolean;
+  guest: boolean;
 }
 
 export interface Me {
@@ -28,6 +29,7 @@ export interface Me {
   icon_id: number;
   settings: Settings;
   created_at_s: number;
+  guest: boolean;
 }
 
 export interface Settings {

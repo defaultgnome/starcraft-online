@@ -294,7 +294,7 @@ client → server   unsubscribe  {}
 
 ```
 GET    /api/health
-POST   /api/auth/register | /api/auth/login | /api/auth/logout
+POST   /api/auth/register | /api/auth/login | /api/auth/logout | /api/auth/guest
 POST   /api/auth/verify-email | /api/auth/reset/request | /api/auth/reset/confirm
 GET    /api/auth/discord/start | /api/auth/discord/callback   (also "connect Discord")
 GET    /api/me                    PUT /api/me (username, icon, settings)   DELETE /api/me
@@ -314,7 +314,7 @@ Planned, not built: `POST/DELETE /api/matchmaking/queue`; `GET /api/games/:id` �
 `{ ws, channel, players, status, rules_version }`; `GET /api/games/:id/replay` → setup +
 rules_version + events (via `loadReplay()`).
 
-Built so far (`server/src/routes.zig`): `/api/health`, register, login, logout, `/api/me` (GET, PUT,
+Built so far (`server/src/routes.zig`): `/api/health`, register, login, logout, guest, `/api/me` (GET, PUT,
 DELETE), `/api/me/password`, `DELETE /api/me/discord`, verify-email, reset request and confirm,
 Discord start and callback, lists (CRUD and validate), `/api/users/:id`, `/api/users/:id/history`,
 `/api/leaderboard`, tables (list, create, get, update, join, leave, seat, start),
@@ -341,9 +341,9 @@ game_commands(game_id, seq, user_id, ts, command_json, events_json)   PK(game_id
 chat_messages(id, channel, user_id, text, ts)
 ```
 
-- A password account has a unique email; a Discord account has no email (OAuth scope `identify`). Each account has a password or a Discord id. Discord can be connected to a password account.
+- A password account has a unique email; a Discord account has no email (OAuth scope `identify`). Each account has a password or a Discord id, except a guest (`users.flags` bit 0), which has neither and is deleted once its session ends (ADR-0030). Discord can be connected to a password account.
 - **Passwords:** Argon2id (std), m = 19 MiB, t = 2, p = 1, PHC string, rehash at login if raised. At most ~4 concurrent hashes; login and reset rate-limited.
-- **Sessions:** random 32-byte token in an `HttpOnly; Secure; SameSite=Lax` cookie; the DB stores only its sha256; 30-day sliding expiry.
+- **Sessions:** random 32-byte token in an `HttpOnly; Secure; SameSite=Lax` cookie; the DB stores only its sha256; 30-day sliding expiry. A guest's cookie has no `Max-Age` (it goes when the browser closes) and its session expires after 24 h idle.
 - **Email tokens:** a verify or reset link carries a random token; the DB stores only its hash, with the email it was sent to, an expiry and a used time (single use).
 - **Account deletion:** one transaction wipes email, password, Discord id, sessions, lists, settings, icon and achievement progress, and replaces chat text with "[deleted]". The user row and username stay on finished games (username reserved forever). Unfinished and saved games are conceded.
 - **Game logs** stay as `game_commands` rows. All replay reads go through `loadReplay(game_id)`. Cost-cut plan, only when needed (e.g. DB > 5 GB): (1) zstd-archive finished games into one blob row each; (2) move blobs to object storage; (3) drop commands of retired versions, keep events.

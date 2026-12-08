@@ -74,8 +74,14 @@ pub const Failure = struct {
 pub const Health = struct { ok: bool, rules_version: []const u8 };
 
 // ---- users ----
-/// `username` is "Deleted account" when `deleted`.
-pub const PublicUser = struct { id: UserId, username: []const u8, icon_id: u16, deleted: bool };
+/// `username` is "Deleted account" when `deleted`; a deleted guest keeps its name.
+pub const PublicUser = struct {
+    id: UserId,
+    username: []const u8,
+    icon_id: u16,
+    deleted: bool,
+    guest: bool,
+};
 
 pub const Me = struct {
     id: UserId,
@@ -87,6 +93,7 @@ pub const Me = struct {
     icon_id: u16,
     settings: Settings,
     created_at_s: u32,
+    guest: bool,
 };
 
 /// Every field has a default: a new account and a stored partial object both decode.
@@ -344,7 +351,13 @@ test "a table with an empty seat encodes inside a lobby envelope" {
             .name = "Ashfall",
             .host_id = 7,
             .seats = .{ .{
-                .user = .{ .id = 7, .username = "Mira", .icon_id = 0, .deleted = false },
+                .user = .{
+                    .id = 7,
+                    .username = "Mira",
+                    .icon_id = 0,
+                    .deleted = false,
+                    .guest = false,
+                },
                 .list = null,
                 .ready = false,
             }, null },
@@ -367,7 +380,7 @@ test "a table with an empty seat encodes inside a lobby envelope" {
     ++
         \\"name":"Ashfall","host_id":7,"seats":[{"user":{"id":7,"username":"Mira","icon_id":0,
     ++
-        \\"deleted":false},"list":null,"ready":false},null],
+        \\"deleted":false,"guest":false},"list":null,"ready":false},null],
     ++
         \\"settings":{"limits":{"scale":"skirmish"},"clock_minutes":null,
     ++

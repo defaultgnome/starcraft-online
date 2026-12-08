@@ -1,4 +1,4 @@
-import { Show } from "solid-js";
+import { createSignal, Show } from "solid-js";
 import { useLogout } from "../data/mutations";
 import { useLeaderboard } from "../data/queries";
 import { connection } from "../data/ws";
@@ -9,6 +9,7 @@ import { new_issue_url } from "../ui/issue-report";
 import { HexPattern } from "../ui/HexPattern";
 import { Icon } from "../ui/Icon";
 import type { IconName } from "../ui/icons";
+import { GuestSignOut } from "./GuestSignOut";
 import { menuIndex } from "./menu-keys";
 
 export const account_menu_id = "account-menu";
@@ -19,6 +20,7 @@ const enabled_items = '[role="menuitem"]:not(:disabled)';
 export function AccountMenu(props: { user: Me }) {
   let menu: HTMLDivElement | undefined;
   const logout = useLogout();
+  const [confirming, setConfirming] = createSignal(false);
   const items = () => [...(menu?.querySelectorAll<HTMLElement>(enabled_items) ?? [])];
   const close = () => menu?.hidePopover();
   const move = (event: KeyboardEvent) => {
@@ -29,43 +31,55 @@ export function AccountMenu(props: { user: Me }) {
     event.preventDefault();
     all[next]?.focus();
   };
+  // The shell's guard sees the user go and shows sign in.
+  const signOut = () => logout.mutate();
   return (
-    <div
-      ref={(element) => {
-        menu = element;
-      }}
-      id={account_menu_id}
-      popover="auto"
-      role="menu"
-      aria-label="Account menu"
-      // The header is sticky and 72px tall, so a fixed spot lines the arrow up with the avatar.
-      class="pmenu !fixed !top-[84px] bottom-auto left-auto m-0 overflow-visible p-0"
-      onKeyDown={move}
-      onToggle={(event) => event.newState === "open" && items()[0]?.focus()}
-    >
-      <Identity user={props.user} />
-      <div class="pm-sep !mt-0" />
-      <Item icon="profile" label="Profile" href={paths.profile()} onClick={close} />
-      <Item icon="settings" label="Settings" href={paths.settings()} onClick={close} />
-      <div class="pm-sep" />
-      <Item icon="report" label="Report a problem" href={new_issue_url} external onClick={close} />
-      <Item icon="rules" label="Game rules" />
-      <Item icon="updates" label="Site updates" />
-      <div class="pm-sep" />
-      <button
-        type="button"
-        role="menuitem"
-        class="pm-i danger mb-2 w-full cursor-pointer border-0"
-        onClick={() => {
-          close();
-          // The shell's guard sees the user go and shows sign in.
-          logout.mutate();
+    <>
+      <div
+        ref={(element) => {
+          menu = element;
         }}
+        id={account_menu_id}
+        popover="auto"
+        role="menu"
+        aria-label="Account menu"
+        // The header is sticky and 72px tall, so a fixed spot lines the arrow up with the avatar.
+        class="pmenu !fixed !top-[84px] bottom-auto left-auto m-0 overflow-visible p-0"
+        onKeyDown={move}
+        onToggle={(event) => event.newState === "open" && items()[0]?.focus()}
       >
-        <Icon name="sign-out" />
-        Sign out
-      </button>
-    </div>
+        <Identity user={props.user} />
+        <div class="pm-sep !mt-0" />
+        <Item icon="profile" label="Profile" href={paths.profile()} onClick={close} />
+        <Item icon="settings" label="Settings" href={paths.settings()} onClick={close} />
+        <div class="pm-sep" />
+        <Item
+          icon="report"
+          label="Report a problem"
+          href={new_issue_url}
+          external
+          onClick={close}
+        />
+        <Item icon="rules" label="Game rules" />
+        <Item icon="updates" label="Site updates" />
+        <div class="pm-sep" />
+        <button
+          type="button"
+          role="menuitem"
+          class="pm-i danger mb-2 w-full cursor-pointer border-0"
+          onClick={() => {
+            close();
+            if (props.user.guest) setConfirming(true);
+            else signOut();
+          }}
+        >
+          <Icon name="sign-out" />
+          Sign out
+        </button>
+      </div>
+      {/* Outside the menu: a dialog inside a closed popover does not show. */}
+      <GuestSignOut open={confirming()} onClose={() => setConfirming(false)} onConfirm={signOut} />
+    </>
   );
 }
 
@@ -78,7 +92,9 @@ function Identity(props: { user: Me }) {
       </span>
       <div class="relative flex min-w-0 flex-col gap-[3px] leading-tight">
         <span class="h2 truncate text-[15px]">{props.user.username}</span>
-        <Standing user_id={props.user.id} />
+        <Show when={!props.user.guest} fallback={<span class="tl text-[13px]">Guest</span>}>
+          <Standing user_id={props.user.id} />
+        </Show>
         <Show when={connection() === "open"} fallback={<span class="td text-xs">Offline</span>}>
           <span class="st-ok flex items-center gap-1.5 text-xs">
             <span class="dot" />
