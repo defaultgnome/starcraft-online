@@ -6,6 +6,8 @@ const std = @import("std");
 const api = @import("api");
 const invite = @import("invite.zig");
 const slot = @import("slot.zig");
+const rules = @import("../lists/validate.zig");
+const data = @import("data");
 const Allocator = std.mem.Allocator;
 const assert = std.debug.assert;
 const Slot = slot.Slot;
@@ -14,8 +16,6 @@ const Lobby = @This();
 
 /// Soft limit, tables open at once.
 pub const tables_max = 256;
-/// Soft limit, minerals.
-pub const minerals_limit_max = 100_000;
 /// Soft limit, minutes per player.
 pub const clock_minutes_max = 600;
 /// A seated player with no socket for longer than this leaves the table, seconds.
@@ -35,6 +35,7 @@ pub const Error = error{
     ListMismatch,
     NameInvalid,
     MineralsInvalid,
+    GasInvalid,
     ClockInvalid,
 };
 
@@ -193,7 +194,7 @@ pub fn setSeat(
     const index = table.seatOf(user_id) orelse return error.NotSeated;
     if (ready and chosen == null) return error.ListMissing;
     if (chosen) |new| {
-        if (!fits(table.settings, new.scale, new.minerals)) return error.ListMismatch;
+        if (!fits(table.settings, new)) return error.ListMismatch;
     }
     const seat = &table.seats[index].?;
     const old_id: ?api.ListId = if (seat.list) |old| old.id else null;
@@ -228,10 +229,25 @@ pub fn listChanged(
     return try before.after(arena, table);
 }
 
-/// A list may be played at a table when its scale is the table's and its Minerals are within
-/// the table's limit.
-pub fn fits(settings: api.TableSettings, scale: api.EngagementScale, minerals: u32) bool {
-    return scale == settings.scale and minerals <= settings.minerals_limit;
+/// What the table can tell from a seat's summary: a scale table takes only lists built for that
+/// scale, and every table limits Minerals. Whether the whole list is legal there is
+/// `validate.fitsTable`, which the handlers ask with the full list.
+pub fn fits(settings: api.TableSettings, list: slot.List) bool {
+    switch (settings.limits) {
+        .scale => |scale| switch (list.limits) {
+            .scale => |own| if (own != scale) return false,
+            .custom => return false,
+        },
+        .custom => {},
+    }
+    return list.minerals <= mineralsMax(settings.limits);
+}
+
+fn mineralsMax(limits: api.Limits) u32 {
+    return switch (limits) {
+        .scale => |scale| data.engagement_scale.mineralsMax(scale),
+        .custom => |custom| custom.minerals_max,
+    };
 }
 
 /// Host only, both seats ready. Freezes the table while the caller writes the game.
@@ -243,7 +259,7 @@ pub fn beginStart(lobby: *Lobby, table_id: api.TableId, user_id: api.UserId) Err
     if (table.status() != .ready) return error.NotReady;
     for (table.seats) |seat| {
         const list = seat.?.list.?;
-        if (!fits(table.settings, list.scale, list.minerals)) return error.ListMismatch;
+        if (!fits(table.settings, list)) return error.ListMismatch;
     }
     table.started = true;
     var starting: Starting = .{ .settings = table.settings, .players = undefined };
@@ -389,8 +405,14 @@ fn remove(lobby: *Lobby, table_id: api.TableId) void {
 fn check(request: api.TableCreate) Error!void {
     const settings = request.settings;
     if (std.mem.trim(u8, request.name, " ").len == 0) return error.NameInvalid;
-    if (settings.minerals_limit == 0) return error.MineralsInvalid;
-    if (settings.minerals_limit > minerals_limit_max) return error.MineralsInvalid;
+    switch (settings.limits) {
+        .scale => {},
+        .custom => |custom| {
+            if (custom.minerals_max == 0) return error.MineralsInvalid;
+            if (custom.minerals_max > rules.minerals_limit_max) return error.MineralsInvalid;
+            if (custom.gas_max > rules.gas_limit_max) return error.GasInvalid;
+        },
+    }
     if (settings.clock_minutes) |minutes| {
         if (minutes == 0) return error.ClockInvalid;
         if (minutes > clock_minutes_max) return error.ClockInvalid;

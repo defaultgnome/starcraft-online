@@ -3,6 +3,7 @@
 const std = @import("std");
 const api = @import("api");
 const Lobby = @import("Lobby.zig");
+const rules = @import("../lists/validate.zig");
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectError = std.testing.expectError;
@@ -47,13 +48,18 @@ fn user(id: api.UserId) api.PublicUser {
 }
 
 fn summary(id: api.ListId) api.ListSummary {
-    return .{ .id = id, .name = "Rush", .faction = .terran, .scale = .skirmish, .minerals = 90 };
+    return .{
+        .id = id,
+        .name = "Rush",
+        .faction = .terran,
+        .limits = .{ .scale = .skirmish },
+        .minerals = 90,
+    };
 }
 
 fn request(private: bool) api.TableCreate {
     return .{ .name = "Ashfall", .settings = .{
-        .scale = .skirmish,
-        .minerals_limit = 1000,
+        .limits = .{ .scale = .skirmish },
         .clock_minutes = null,
         .ranked = false,
         .map = .ashfall_ruins,
@@ -115,8 +121,16 @@ test "the refusals" {
     bad.name = "   ";
     try expectError(error.NameInvalid, f.lobby.update(arena, id, 1, bad));
     bad = request(false);
-    bad.settings.minerals_limit = 0;
+    bad.settings.limits = .{ .custom = .{ .minerals_max = 0, .gas_max = 0 } };
     try expectError(error.MineralsInvalid, f.lobby.update(arena, id, 1, bad));
+    const over_minerals = rules.minerals_limit_max + 1;
+    bad.settings.limits = .{ .custom = .{ .minerals_max = over_minerals, .gas_max = 0 } };
+    try expectError(error.MineralsInvalid, f.lobby.update(arena, id, 1, bad));
+    const over_gas = rules.gas_limit_max + 1;
+    bad.settings.limits = .{ .custom = .{ .minerals_max = 500, .gas_max = over_gas } };
+    try expectError(error.GasInvalid, f.lobby.update(arena, id, 1, bad));
+    bad.settings.limits = .{ .custom = .{ .minerals_max = 500, .gas_max = 0 } };
+    _ = try f.lobby.update(arena, id, 1, bad);
     bad = request(false);
     bad.settings.clock_minutes = Lobby.clock_minutes_max + 1;
     try expectError(error.ClockInvalid, f.lobby.update(arena, id, 1, bad));
@@ -237,9 +251,27 @@ test "a list that does not fit the table is refused" {
     big.minerals = 1001;
     try expectError(error.ListMismatch, f.lobby.setSeat(arena, id, 1, big, 0, true));
     var other = summary(10);
-    other.scale = .standard;
+    other.limits = .{ .scale = .standard };
     try expectError(error.ListMismatch, f.lobby.setSeat(arena, id, 1, other, 0, false));
     _ = try f.lobby.setSeat(arena, id, 1, summary(10), 0, true);
+}
+
+test "a Custom table takes lists within its Minerals; a Custom list fits no scale table" {
+    var f: Fixture = .init();
+    defer f.deinit();
+    const arena = f.arena.allocator();
+    const id = (try f.create(1, false)).table_id;
+    var custom_list = summary(10);
+    custom_list.limits = .{ .custom = .{ .minerals_max = 500, .gas_max = 50 } };
+    try expectError(error.ListMismatch, f.lobby.setSeat(arena, id, 1, custom_list, 0, false));
+    var table = request(false);
+    table.settings.limits = .{ .custom = .{ .minerals_max = 100, .gas_max = 10 } };
+    _ = try f.lobby.update(arena, id, 1, table);
+    _ = try f.lobby.setSeat(arena, id, 1, custom_list, 0, false);
+    // 90 Minerals fit 100; 101 do not.
+    var big = summary(11);
+    big.minerals = 101;
+    try expectError(error.ListMismatch, f.lobby.setSeat(arena, id, 1, big, 0, false));
 }
 
 test "an edit at a frozen table is kept, so an abort leaves the seat unready" {

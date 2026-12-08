@@ -81,22 +81,26 @@ export interface ResetConfirm {
 export interface ListInput {
   name: string;
   faction: Faction;
-  scale: EngagementScale;
+  limits: Limits;
   units: ListUnit[];
   faction_card: FactionCardId | null;
   tactical_cards: TacticalCardId[];
   creep_card: CreepCardId | null;
+  mission_cards: MissionCardId[];
+  deployment_cards: DeploymentCardId[];
 }
 
 export interface ArmyList {
   id: number;
   name: string;
   faction: Faction;
-  scale: EngagementScale;
+  limits: Limits;
   units: ListUnit[];
   faction_card: FactionCardId | null;
   tactical_cards: TacticalCardId[];
   creep_card: CreepCardId | null;
+  mission_cards: MissionCardId[];
+  deployment_cards: DeploymentCardId[];
   minerals: number;
   playable: boolean;
   updated_at_s: number;
@@ -106,7 +110,7 @@ export interface ListSummary {
   id: number;
   name: string;
   faction: Faction;
-  scale: EngagementScale;
+  limits: Limits;
   minerals: number;
 }
 
@@ -209,7 +213,9 @@ export interface SettingsGameplay {
   turn_sound: boolean;
 }
 
-export type EngagementScale = "skirmish" | "standard";
+export type Limits =
+  | { scale: EngagementScale }
+  | { custom: CustomLimits };
 
 export interface ListUnit {
   profile: UnitProfileId;
@@ -222,6 +228,10 @@ export type FactionCardId = "terran_armed_forces" | "raynors_raiders" | "nova_co
 export type TacticalCardId = "barracks" | "barracks_tech_lab" | "barracks_proxy" | "academy" | "engineering_bay" | "supply_depot" | "dropship" | "orbital_command" | "factory" | "armory" | "factory_tech_lab" | "vanadium_plating" | "spawning_pool" | "spawning_pool_six_pool" | "roach_warren" | "hydralisk_den" | "evolution_chamber" | "hatchery" | "lair" | "overseer" | "overlord" | "cocoon" | "defiler_mound" | "gateway" | "gate_chronoboosted" | "warp_gate" | "warp_prism" | "nexus" | "overcharged_nexus" | "forge" | "observer" | "power_field" | "twilight_council" | "robotics_facility" | "void_seeker" | "templar_archives";
 
 export type CreepCardId = "accelerating_creep" | "malignant_creep" | "reactive_creep";
+
+export type MissionCardId = "artefact_hunt" | "divide_and_conquer" | "supply_drop" | "fire_in_the_sky" | "frontlines" | "gather_the_resources" | "hold_position" | "artefact_hunt_skirmish" | "divide_and_conquer_skirmish" | "supply_drop_skirmish" | "fire_in_the_sky_skirmish" | "frontlines_skirmish" | "gather_the_resources_skirmish" | "hold_position_skirmish";
+
+export type DeploymentCardId = "acropolis" | "breach" | "gauntlet" | "proving_grounds" | "typhoon" | "one_bridge_too_close" | "meeting_engagement" | "abandoned_camp" | "agria_valley" | "char_plains" | "dirt_side" | "frontier" | "power_lines";
 
 export interface Record {
   games: number;
@@ -239,7 +249,7 @@ export interface HistoryEntry {
   status: GameStatus;
   ranked: boolean;
   readable: boolean;
-  scale: EngagementScale;
+  scale: EngagementScale | null;
   created_at_s: number;
   ended_at_s: number | null;
   me: HistorySide;
@@ -253,8 +263,7 @@ export interface Seat {
 }
 
 export interface TableSettings {
-  scale: EngagementScale;
-  minerals_limit: number;
+  limits: Limits;
   clock_minutes: number | null;
   ranked: boolean;
   map: MapId;
@@ -283,6 +292,13 @@ export interface LobbyMessageOnline {
 export type SettingsEffects = "full" | "subtle" | "off";
 
 export type SettingsHoverData = "full" | "minimal";
+
+export type EngagementScale = "skirmish" | "standard";
+
+export interface CustomLimits {
+  minerals_max: number;
+  gas_max: number;
+}
 
 export type UnitProfileId = "marine" | "marauder" | "medic" | "jim_raynor" | "raynors_raider" | "goliath" | "siege_tank" | "nova_stealth" | "nova_assault" | "spec_ops_marauder" | "raven" | "zergling" | "raptor" | "swarmling" | "kerrigan_swarm_raptor" | "roach" | "vile" | "corpser" | "hydralisk" | "queen" | "kerrigan" | "ravager" | "zagara" | "defiler" | "vileling" | "bile_launcher" | "zealot" | "praetor_guard" | "stalker" | "sentry" | "adept" | "artanis" | "immortal" | "zeratul" | "nerazim_watchers" | "tassadar" | "high_templar" | "twilight_templar";
 

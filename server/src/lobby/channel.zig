@@ -184,8 +184,7 @@ test "logging out one of two sessions keeps the seat; the last one gives it up" 
     const second = (try app.auth.createSession(id, null, 0)).?;
     const host = try users.publicUser(&app.store, arena.allocator(), id);
     const request: api.TableCreate = .{ .name = "Table", .settings = .{
-        .scale = .skirmish,
-        .minerals_limit = 1000,
+        .limits = .{ .scale = .skirmish },
         .clock_minutes = null,
         .private = false,
         .ranked = false,

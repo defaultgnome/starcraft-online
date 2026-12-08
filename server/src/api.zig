@@ -15,7 +15,16 @@ pub const UpgradeId = data.UpgradeId;
 pub const FactionCardId = data.FactionCardId;
 pub const TacticalCardId = data.TacticalCardId;
 pub const CreepCardId = data.CreepCardId;
+pub const MissionCardId = data.MissionCardId;
+pub const DeploymentCardId = data.DeploymentCardId;
 pub const EngagementScale = @FieldType(data.MissionCard, "engagement_scale");
+
+/// What a list or table is limited by: an Engagement Scale, or Custom limits (not a scale).
+/// Mirrors engine `lists.TableSettings` field for field (a test keeps them equal); api cannot
+/// embed that type, because the generated api.d.ts would declare `TableSettings` twice.
+pub const Limits = union(enum) { scale: EngagementScale, custom: CustomLimits };
+/// R-010: each limit is set on its own.
+pub const CustomLimits = struct { minerals_max: u32, gas_max: u32 };
 /// Placeholder until maps exist in data/ (Pillar B); then this becomes data's MapId.
 pub const MapId = enum { ashfall_ruins };
 
@@ -123,22 +132,27 @@ pub const ListUnit = struct {
 pub const ListInput = struct {
     name: []const u8,
     faction: Faction,
-    scale: EngagementScale,
+    limits: Limits,
     units: []const ListUnit,
     faction_card: ?FactionCardId = null,
     tactical_cards: []const TacticalCardId = &.{},
     /// Zerg only.
     creep_card: ?CreepCardId = null,
+    /// Rules 9.2: 2 each for a legal list; a list being built may hold fewer.
+    mission_cards: []const MissionCardId = &.{},
+    deployment_cards: []const DeploymentCardId = &.{},
 };
 pub const ArmyList = struct {
     id: ListId,
     name: []const u8,
     faction: Faction,
-    scale: EngagementScale,
+    limits: Limits,
     units: []const ListUnit,
     faction_card: ?FactionCardId,
     tactical_cards: []const TacticalCardId,
     creep_card: ?CreepCardId,
+    mission_cards: []const MissionCardId,
+    deployment_cards: []const DeploymentCardId,
     /// Composition Options plus upgrades of the units, under the current rules version.
     minerals: u32,
     /// False when the stored list no longer parses under the current content: its units and cards
@@ -150,7 +164,7 @@ pub const ListSummary = struct {
     id: ListId,
     name: []const u8,
     faction: Faction,
-    scale: EngagementScale,
+    limits: Limits,
     minerals: u32,
 };
 pub const ListValidation = struct { legal: bool, problems: []const []const u8 };
@@ -177,7 +191,8 @@ pub const HistoryEntry = struct {
     /// False when the stored game no longer parses under the current content: `scale`, `me` and
     /// `opponent` (but the opponent's user) are neutral placeholders.
     readable: bool,
-    scale: EngagementScale,
+    /// Null: a Custom game.
+    scale: ?EngagementScale,
     created_at_s: u32,
     ended_at_s: ?u32,
     me: HistorySide,
@@ -188,8 +203,7 @@ pub const LeaderboardEntry = struct { rank: u32, user: PublicUser, record: Recor
 
 // ---- tables (lobby) ----
 pub const TableSettings = struct {
-    scale: EngagementScale,
-    minerals_limit: u32,
+    limits: Limits,
     /// Per player; null is no clock.
     clock_minutes: ?u32,
     ranked: bool,
@@ -246,8 +260,7 @@ test "a table with an empty seat encodes inside a lobby envelope" {
                 .ready = false,
             }, null },
             .settings = .{
-                .scale = .skirmish,
-                .minerals_limit = 1000,
+                .limits = .{ .scale = .skirmish },
                 .clock_minutes = null,
                 .ranked = false,
                 .map = .ashfall_ruins,
@@ -265,9 +278,11 @@ test "a table with an empty seat encodes inside a lobby envelope" {
     ++
         \\"name":"Ashfall","host_id":7,"seats":[{"user":{"id":7,"username":"Mira","icon_id":0,
     ++
-        \\"deleted":false},"list":null,"ready":false},null],"settings":{"scale":"skirmish",
+        \\"deleted":false},"list":null,"ready":false},null],
     ++
-        \\"minerals_limit":1000,"clock_minutes":null,"ranked":false,"map":"ashfall_ruins",
+        \\"settings":{"limits":{"scale":"skirmish"},"clock_minutes":null,
+    ++
+        \\"ranked":false,"map":"ashfall_ruins",
     ++
         \\"private":false},"status":"waiting","invite_code":null,"created_at_s":9}}}
     , encoded);

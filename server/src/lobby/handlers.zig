@@ -19,9 +19,13 @@ const name_message = std.fmt.comptimePrint(
 );
 const minerals_message = std.fmt.comptimePrint(
     "Set a Minerals limit from 1 to {d}.",
-    .{Lobby.minerals_limit_max},
+    .{rules.minerals_limit_max},
 );
-const list_mismatch_message = "A chosen list does not fit this table's scale or Minerals limit.";
+const gas_message = std.fmt.comptimePrint(
+    "Set a Vespene Gas limit from 0 to {d}.",
+    .{rules.gas_limit_max},
+);
+const list_mismatch_message = "A chosen list does not fit this table's limits.";
 const list_changed_message = "A chosen list was edited while the game started. Confirm again.";
 const clock_message = std.fmt.comptimePrint(
     "Set a clock from 1 to {d} minutes, or none.",
@@ -103,6 +107,7 @@ pub fn seat(app: *App, ex: *Exchange) anyerror!void {
         const list = try found orelse
             return ex.fail(.not_found, "That list no longer exists.", "list_id");
         if (!list.playable) return ex.fail(.conflict, unplayable_message, "list_id");
+        try checkFits(app, ex, table_id, user_id, list);
         summary = lists.summary(list);
         print = try lists.fingerprint(ex.arena, list);
     }
@@ -116,6 +121,25 @@ pub fn seat(app: *App, ex: *Exchange) anyerror!void {
         request.ready,
     ) catch |err| return refuse(ex, err);
     try answer(app, ex, change);
+}
+
+/// The whole list is legal at the table's limits. A user not seated, or a table that is gone, is
+/// for the lobby to refuse.
+fn checkFits(
+    app: *App,
+    ex: *Exchange,
+    table_id: api.TableId,
+    user_id: api.UserId,
+    list: api.ArmyList,
+) !void {
+    const table = try app.lobby.get(ex.arena, table_id, user_id) orelse return;
+    const seated = for (table.seats) |maybe| {
+        if (maybe) |taken| if (taken.user.id == user_id) break true;
+    } else false;
+    if (!seated) return;
+    if (!try rules.fitsTable(ex.arena, list, table.settings.limits)) {
+        return refuse(ex, error.ListMismatch);
+    }
 }
 
 pub fn start(app: *App, ex: *Exchange) anyerror!void {
@@ -152,6 +176,10 @@ fn createGame(app: *App, ex: *Exchange, starting: Lobby.Starting) !api.GameId {
             return ex.fail(.conflict, list_changed_message, null);
         }
         if (!list.playable) return ex.fail(.conflict, unplayable_message, null);
+        // The table may have been changed since the seat was taken.
+        if (!try rules.fitsTable(ex.arena, list, starting.settings.limits)) {
+            return ex.fail(.conflict, list_mismatch_message, null);
+        }
         player.* = .{ .user_id = seated.user_id, .list = list };
     }
     var game_seed: [32]u8 = undefined;
@@ -184,11 +212,8 @@ fn refuse(ex: *Exchange, err: anyerror) anyerror {
         error.NotReady => ex.fail(.conflict, "Both players must be ready.", null),
         error.ListMismatch => ex.fail(.conflict, list_mismatch_message, null),
         error.NameInvalid => ex.fail(.invalid_input, name_message, "name"),
-        error.MineralsInvalid => ex.fail(
-            .invalid_input,
-            minerals_message,
-            "minerals_limit",
-        ),
+        error.MineralsInvalid => ex.fail(.invalid_input, minerals_message, "limits"),
+        error.GasInvalid => ex.fail(.invalid_input, gas_message, "limits"),
         error.ClockInvalid => ex.fail(
             .invalid_input,
             clock_message,

@@ -1,7 +1,14 @@
 import { useNavigate } from "@solidjs/router";
 import { createSignal, flush, onSettled, Show, untrack } from "solid-js";
 import { useCreateList, useUpdateList, useValidateList } from "../../data/mutations";
-import type { ArmyList, Faction, ListInput, ListValidation } from "../../gen/api";
+import type {
+  ArmyList,
+  EngagementScale,
+  Faction,
+  Limits,
+  ListInput,
+  ListValidation,
+} from "../../gen/api";
 import type { ContentData, UnitProfile } from "../../gen/data";
 import { paths } from "../../router";
 import { faction } from "../../theme";
@@ -25,13 +32,16 @@ const no_cards = { faction_card: null, tactical_cards: [], creep_card: null };
 const options = <T extends string>(labels: Record<T, string>) =>
   (Object.keys(labels) as T[]).map((value) => ({ value, label: labels[value] }));
 
+const scaleOf = (limits: Limits): EngagementScale =>
+  "scale" in limits ? limits.scale : "standard";
+
 /** The draft of one list; `list` is absent for a new one. */
 export function Editor(props: { list: ArmyList | undefined; content: ContentData }) {
   const initial = untrack((): ListInput => {
     const list = props.list;
     if (!list) {
-      const empty = { name: "", units: [], ...no_cards };
-      return { ...empty, faction: faction(), scale: "standard" };
+      const empty = { name: "", units: [], ...no_cards, mission_cards: [], deployment_cards: [] };
+      return { ...empty, faction: faction(), limits: { scale: "standard" } };
     }
     const { id: _id, minerals: _m, playable: _p, updated_at_s: _u, ...input } = list;
     return input;
@@ -121,8 +131,8 @@ export function Editor(props: { list: ArmyList | undefined; content: ContentData
           <ChipGroup
             label="Scale"
             options={options(SCALE_NAMES)}
-            value={draft().scale}
-            onChange={(scale) => edit({ scale })}
+            value={scaleOf(draft().limits)}
+            onChange={(scale) => edit({ limits: { scale } })}
           />
         </div>
       </Panel>
