@@ -52,6 +52,9 @@ pub fn build(b: *std.Build) void {
 
     const run_server = b.addRunArtifact(server);
     run_server.addPassthruArgs();
+    // `zig build run` is the developer's start: emailed links go to the log (SC_DEV=1) unless the
+    // environment already says otherwise.
+    if (b.graph.environ_map.get("SC_DEV") == null) run_server.setEnvironmentVariable("SC_DEV", "1");
     b.step("run", "Run the server").dependOn(&run_server.step);
 
     addGen(b);

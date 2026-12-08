@@ -39,10 +39,12 @@ test {
     _ = @import("static.zig");
     _ = seed;
     _ = @import("auth/Auth.zig");
+    _ = @import("auth/sign_out.zig");
     _ = @import("auth/password.zig");
     _ = @import("auth/rate_limit.zig");
     _ = @import("auth/account.zig");
     _ = @import("auth/account_handlers.zig");
+    _ = @import("auth/account_handlers_test.zig");
     _ = @import("auth/verify_handlers.zig");
     _ = @import("auth/reset_handlers.zig");
     _ = @import("auth/discord_handlers.zig");
@@ -54,6 +56,8 @@ test {
     _ = @import("lobby/Lobby.zig");
     _ = @import("lobby/invite.zig");
     _ = @import("lobby/handlers.zig");
+    _ = @import("lobby/handlers_test.zig");
+    _ = @import("games/handlers_test.zig");
     _ = @import("notify/registry.zig");
     _ = @import("notify/channel_name.zig");
     _ = @import("lobby/channel.zig");

@@ -19,9 +19,24 @@ const concurrent_max = 4;
 /// Soft limit, seconds: both calls of one sign-in.
 const timeout_s = 10;
 
-/// Sign-ins talking to Discord now.
-var in_flight: std.atomic.Value(u32) = .init(0);
-var limit_reported: std.atomic.Value(bool) = .init(false);
+/// How many sign-ins talk to Discord now. One per server (`App.discord_gate`).
+pub const Gate = struct {
+    in_flight: std.atomic.Value(u32) = .init(0),
+    limit_reported: std.atomic.Value(bool) = .init(false),
+
+    fn acquire(gate: *Gate) bool {
+        if (gate.in_flight.fetchAdd(1, .monotonic) < concurrent_max) return true;
+        gate.release();
+        if (!gate.limit_reported.swap(true, .monotonic)) {
+            log.warn("{d} Discord sign-ins at once: refusing more", .{concurrent_max});
+        }
+        return false;
+    }
+
+    fn release(gate: *Gate) void {
+        _ = gate.in_flight.fetchSub(1, .monotonic);
+    }
+};
 
 pub const Identity = struct { id: []const u8, username: []const u8 };
 
@@ -43,6 +58,7 @@ pub fn authorizeUrl(
 
 /// Exchanges the code for a token, and the token for the user. The only network calls.
 pub fn identify(
+    gate: *Gate,
     arena: Allocator,
     io: std.Io,
     config: Config.Discord,
@@ -50,23 +66,10 @@ pub fn identify(
     code: []const u8,
 ) !Identity {
     if (code.len > code_len_max) return error.DiscordRefused;
-    if (!acquire()) return error.DiscordBusy;
-    defer release();
+    if (!gate.acquire()) return error.DiscordBusy;
+    defer gate.release();
     const limit: std.Io.Duration = .fromSeconds(timeout_s);
     return within(io, limit, exchange, .{ arena, io, config, redirect_uri, code });
-}
-
-fn acquire() bool {
-    if (in_flight.fetchAdd(1, .monotonic) < concurrent_max) return true;
-    release();
-    if (!limit_reported.swap(true, .monotonic)) {
-        log.warn("{d} Discord sign-ins at once: refusing more", .{concurrent_max});
-    }
-    return false;
-}
-
-fn release() void {
-    _ = in_flight.fetchSub(1, .monotonic);
 }
 
 /// `function`'s result, or `error.Timeout` after canceling it.
@@ -205,11 +208,10 @@ test "a call that stalls is canceled" {
 
 test "one sign-in over the limit is refused" {
     // Quiet: the limit's warning is expected here.
-    limit_reported.store(true, .monotonic);
-    defer limit_reported.store(false, .monotonic);
-    for (0..concurrent_max) |_| try std.testing.expect(acquire());
-    try std.testing.expect(!acquire());
-    for (0..concurrent_max) |_| release();
-    try std.testing.expect(acquire());
-    release();
+    var gate: Gate = .{ .limit_reported = .init(true) };
+    for (0..concurrent_max) |_| try std.testing.expect(gate.acquire());
+    try std.testing.expect(!gate.acquire());
+    for (0..concurrent_max) |_| gate.release();
+    try std.testing.expect(gate.acquire());
+    gate.release();
 }

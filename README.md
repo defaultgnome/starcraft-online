@@ -10,8 +10,9 @@ pnpm --dir web install     # first time
 pnpm --dir web dev         # web on http://localhost:5173, proxies /api and /ws
 ```
 
-Open the web address, not the server's. Emails (verify, reset) are not sent: the server logs
-each link.
+Open the web address, not the server's. Emails (verify, reset) are not sent: with `SC_DEV=1` the
+server logs each link, and `zig build run` sets it for you (any other way of starting the server
+needs `SC_DEV=1` in its environment, or the link is hidden).
 
 `zig build run -- seed` fills an empty database with players, lists and games (usernames and
 password are in `server/src/seed.zig`).
@@ -23,7 +24,7 @@ password are in `server/src/seed.zig`).
 | `SC_PUBLIC_URL` | `http://localhost:5173` | Origin the browser sees. Must match, or `/ws` is refused. |
 | `SC_STATIC_DIR` | `web/dist` | Built web app the server serves. |
 | `SC_COOKIE_SECURE` | on for https | `0` or `1`. |
-| `SC_DEV` | `0` | `1` on a developer machine: emailed links are also written to the log. |
+| `SC_DEV` | `0` (`1` under `zig build run`) | `1` on a developer machine: emailed links are also written to the log. |
 | `SC_DISCORD_CLIENT_ID`, `SC_DISCORD_CLIENT_SECRET` | unset | Both, to turn Discord on. |
 
 One process, as deployed: `pnpm --dir web build`, then run the server with

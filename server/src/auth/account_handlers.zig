@@ -10,7 +10,7 @@ const rate_limit = @import("rate_limit.zig");
 const sessions = @import("../store/sessions.zig");
 const users = @import("../store/users.zig");
 const verify = @import("verify_handlers.zig");
-const channel = @import("../lobby/channel.zig");
+const sign_out = @import("sign_out.zig");
 
 const wrong_login = "Wrong username or password.";
 
@@ -24,7 +24,7 @@ pub fn register(app: *App, ex: *Exchange) anyerror!void {
     const new_user: users.NewUser = .{
         .username = request.username,
         .email = request.email,
-        .password_hash = try password.hash(ex.arena, app.io, request.password),
+        .password_hash = try app.hasher.hash(ex.arena, request.password),
     };
     const user_id = users.insert(&app.store, new_user, ex.now_s) catch |err| switch (err) {
         error.Constraint => return taken(app, ex, request),
@@ -61,7 +61,7 @@ fn verifiedLogin(app: *App, ex: *Exchange, request: api.LoginRequest) !?Verified
 pub fn logout(app: *App, ex: *Exchange) anyerror!void {
     if (try app.optionalUser(ex)) |session| {
         try sessions.delete(&app.store, &session.hash);
-        try channel.sessionEnded(app, ex.arena, session.user_id, &session.hash, ex.now_s);
+        try sign_out.session(app, ex.arena, session.user_id, &session.hash, ex.now_s);
     }
     try ex.clearCookie(App.session_cookie);
     ex.noContent();
@@ -102,7 +102,7 @@ pub fn deleteMe(app: *App, ex: *Exchange) anyerror!void {
         return ex.fail(.invalid_input, "Type your username to confirm.", "confirm_username");
     }
     try users.deleteAccount(&app.store, user_id, ex.now_s);
-    channel.signedOut(app, ex.arena, user_id);
+    sign_out.everywhere(app, ex.arena, user_id);
     try ex.clearCookie(App.session_cookie);
     ex.noContent();
 }
@@ -119,12 +119,12 @@ pub fn changePassword(app: *App, ex: *Exchange) anyerror!void {
     const row = try readRow(app, ex, user_id);
     if (row.password_hash) |stored| {
         const matches = request.current_password.len <= account.password_len_max and
-            try password.verify(ex.arena, app.io, stored, request.current_password);
+            try app.hasher.verify(ex.arena, stored, request.current_password);
         if (!matches) {
             return ex.fail(.invalid_input, "Wrong current password.", "current_password");
         }
     }
-    const hash = try password.hash(ex.arena, app.io, request.new_password);
+    const hash = try app.hasher.hash(ex.arena, request.new_password);
     const changed = try users.changePassword(
         &app.store,
         user_id,
@@ -134,7 +134,7 @@ pub fn changePassword(app: *App, ex: *Exchange) anyerror!void {
     );
     if (!changed) return ex.fail(.conflict, "The password just changed. Try again.", null);
     // The other sessions are gone; this browser's socket reconnects.
-    app.sockets.closeUser(user_id);
+    sign_out.others(app, user_id);
     ex.noContent();
 }
 
@@ -185,13 +185,13 @@ fn checkCredentials(app: *App, ex: *Exchange, request: api.LoginRequest) !?Verif
     const stored = if (found) |row| row.password_hash else null;
     const phc = stored orelse {
         // Costs what a real check costs, so timing does not tell which accounts exist.
-        _ = try password.hash(ex.arena, app.io, request.password);
+        _ = try app.hasher.hash(ex.arena, request.password);
         return null;
     };
-    if (!try password.verify(ex.arena, app.io, phc, request.password)) return null;
+    if (!try app.hasher.verify(ex.arena, phc, request.password)) return null;
     const user_id = found.?.id;
     if (!password.needsRehash(phc)) return .{ .user_id = user_id, .password_hash = phc };
-    const hash = try password.hash(ex.arena, app.io, request.password);
+    const hash = try app.hasher.hash(ex.arena, request.password);
     if (!try users.replacePasswordHash(&app.store, user_id, phc, hash)) return null;
     return .{ .user_id = user_id, .password_hash = hash };
 }

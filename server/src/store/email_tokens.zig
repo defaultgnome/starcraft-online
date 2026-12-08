@@ -12,10 +12,14 @@ pub const Kind = enum { verify, reset };
 pub const NewToken = struct { user_id: api.UserId, kind: Kind, email: []const u8 };
 pub const Used = struct { user_id: api.UserId, email: []const u8 };
 
+/// How long a link works. A reset link grants the account, so it lives shorter.
+pub const verify_lifetime_s: u32 = 24 * 60 * 60;
+pub const reset_lifetime_s: u32 = 60 * 60;
+
 pub fn lifetimeSeconds(kind: Kind) u32 {
     return switch (kind) {
-        .verify => 24 * 60 * 60,
-        .reset => 60 * 60,
+        .verify => verify_lifetime_s,
+        .reset => reset_lifetime_s,
     };
 }
 

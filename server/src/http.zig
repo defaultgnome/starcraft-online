@@ -179,7 +179,10 @@ pub const Socket = struct {
             .{ .base = text.ptr, .len = text.len },
         };
         // httpz's own writes, also under the lock, get the usual bound back.
-        defer setWriteTimeout(handle, socket_write_ms_max) catch {};
+        defer setWriteTimeout(handle, socket_write_ms_max) catch |err| {
+            // The socket is gone or broken; the next send finds that out.
+            log.debug("write timeout not restored: {t}", .{err});
+        };
         writeAll(connection.io, handle, &parts, deadline_ms) catch |err| {
             // Part of a frame may be out, which leaves the stream unusable.
             shutdownSocket(handle);
@@ -416,23 +419,8 @@ const Dispatcher = struct {
     ) void {
         const app = dispatcher.app;
         const started = std.Io.Clock.awake.now(app.io);
-        var ex: Exchange = .{
-            .arena = request.arena,
-            .now_s = @intCast(std.Io.Clock.real.now(app.io).toSeconds()),
-            .cookie_secure = app.config.cookie_secure,
-            .request = request,
-            .response = response,
-        };
-        reportUnforwarded(app, &ex);
-        dispatch(app, &ex) catch |err| switch (err) {
-            error.Handled => {},
-            else => {
-                log.warn("{t} {s}: {t}", .{ request.method, request.url.path, err });
-                response.clearWriter();
-                // `fail` writes the response; its error is only for handlers to return.
-                ex.fail(.internal, "Something went wrong.", null) catch {};
-            },
-        };
+        const now_s: u32 = @intCast(std.Io.Clock.real.now(app.io).toSeconds());
+        respond(app, request, response, now_s);
         const elapsed = started.durationTo(std.Io.Clock.awake.now(app.io));
         // The path only: query strings carry OAuth codes.
         log.info("{t} {s} {d} {d}ms", .{
@@ -443,6 +431,27 @@ const Dispatcher = struct {
         });
     }
 };
+
+/// Runs one request through `dispatch`; an error no handler turned into a `Failure` becomes a 500.
+fn respond(app: *App, request: *httpz.Request, response: *httpz.Response, now_s: u32) void {
+    var ex: Exchange = .{
+        .arena = request.arena,
+        .now_s = now_s,
+        .cookie_secure = app.config.cookie_secure,
+        .request = request,
+        .response = response,
+    };
+    reportUnforwarded(app, &ex);
+    dispatch(app, &ex) catch |err| switch (err) {
+        error.Handled => {},
+        else => {
+            log.warn("{t} {s}: {t}", .{ request.method, request.url.path, err });
+            response.clearWriter();
+            // `fail` writes the response; its error is only for handlers to return.
+            ex.fail(.internal, "Something went wrong.", null) catch {};
+        },
+    };
+}
 
 /// Once: a proxy that leaves out `X-Forwarded-For` puts every player in one rate-limit bucket.
 fn reportUnforwarded(app: *App, ex: *Exchange) void {
@@ -587,6 +596,89 @@ fn parseId(text: []const u8) ?u32 {
     }
     return std.fmt.parseInt(u32, text, 10) catch null;
 }
+
+/// A request that never touches a socket, so a test can drive it through the routes and see the
+/// status and body a client would. Only tests use it. Its peer is a local proxy: `from` sets the
+/// address the proxy forwards.
+pub const Fake = struct {
+    inner: httpz.testing.Testing,
+
+    pub const Reply = struct {
+        status: u16,
+        body: []const u8,
+        inner: httpz.testing.Testing.Response,
+
+        pub fn header(reply: Reply, name: []const u8) ?[]const u8 {
+            return reply.inner.headers.get(name);
+        }
+
+        /// The value of the cookie the reply sets, without its attributes.
+        pub fn setCookie(reply: Reply, name: []const u8) ?[]const u8 {
+            const line = reply.header("Set-Cookie") orelse return null;
+            if (!std.mem.startsWith(u8, line, name)) return null;
+            if (line.len <= name.len or line[name.len] != '=') return null;
+            const end = std.mem.findScalar(u8, line, ';') orelse line.len;
+            return line[name.len + 1 .. end];
+        }
+
+        /// The body as a `T`; the memory lives as long as the request.
+        pub fn json(reply: Reply, comptime T: type, allocator: Allocator) !T {
+            return std.json.parseFromSliceLeaky(T, allocator, reply.body, .{
+                .ignore_unknown_fields = true,
+            });
+        }
+    };
+
+    pub fn init(method: Method, path: []const u8) Fake {
+        var fake: Fake = .{ .inner = httpz.testing.init(.{}) };
+        fake.inner.req.method = switch (method) {
+            .GET => .GET,
+            .POST => .POST,
+            .PUT => .PUT,
+            .DELETE => .DELETE,
+        };
+        fake.inner.url(path);
+        return fake;
+    }
+
+    pub fn deinit(fake: *Fake) void {
+        fake.inner.deinit();
+    }
+
+    /// Valid for the life of the request.
+    pub fn arena(fake: *Fake) Allocator {
+        return fake.inner.arena;
+    }
+
+    /// A JSON body, with the content type a browser's form cannot send.
+    pub fn json(fake: *Fake, value: anytype) void {
+        fake.inner.json(value);
+        fake.inner.header("content-type", "application/json");
+    }
+
+    pub fn body(fake: *Fake, content_type: []const u8, text: []const u8) void {
+        fake.inner.body(text);
+        fake.inner.header("content-type", content_type);
+    }
+
+    pub fn from(fake: *Fake, address: []const u8) void {
+        fake.inner.header("x-forwarded-for", address);
+    }
+
+    pub fn signedIn(fake: *Fake, token: []const u8) void {
+        const line = std.fmt.allocPrint(fake.arena(), "{s}={s}", .{ App.session_cookie, token });
+        fake.inner.header("cookie", line catch @panic("out of memory in a test"));
+    }
+
+    /// The reply of `app` to this request at `now_s`.
+    pub fn send(fake: *Fake, app: *App, now_s: u32) !Reply {
+        // A proxy always forwards, and the server says so once if it does not.
+        if (fake.inner.req.header("x-forwarded-for") == null) fake.from("10.255.0.1");
+        respond(app, fake.inner.req, fake.inner.res, now_s);
+        const parsed = try fake.inner.parseResponse();
+        return .{ .status = parsed.status, .body = parsed.body, .inner = parsed };
+    }
+};
 
 test "route patterns match whole paths" {
     try std.testing.expect(pathMatches("/api/lists/:id", "/api/lists/7"));
@@ -765,4 +857,32 @@ test "a socket whose session ended during the upgrade is closed once added" {
 
 fn deadlineIn(io: std.Io, duration_ms: i64) i64 {
     return std.Io.Clock.awake.now(io).toMilliseconds() + duration_ms;
+}
+
+test "a write without a JSON content type is refused before any handler runs" {
+    const app = try App.createForTest();
+    defer app.destroyForTest();
+    var form = Fake.init(.POST, "/api/auth/login");
+    defer form.deinit();
+    form.body("application/x-www-form-urlencoded", "login=a&password=b");
+    try std.testing.expectEqual(400, (try form.send(app, 100)).status);
+    var bare = Fake.init(.POST, "/api/auth/login");
+    defer bare.deinit();
+    try std.testing.expectEqual(400, (try bare.send(app, 100)).status);
+    var json = Fake.init(.POST, "/api/auth/login");
+    defer json.deinit();
+    json.json(.{ .login = "nobody", .password = "wrong password" });
+    try std.testing.expectEqual(401, (try json.send(app, 100)).status);
+    // A read has no body to forge.
+    var health = Fake.init(.GET, "/api/health");
+    defer health.deinit();
+    try std.testing.expectEqual(200, (try health.send(app, 100)).status);
+}
+
+test "an unknown API path is a 404, not the static files" {
+    const app = try App.createForTest();
+    defer app.destroyForTest();
+    var fake = Fake.init(.GET, "/api/nothing/here");
+    defer fake.deinit();
+    try std.testing.expectEqual(404, (try fake.send(app, 100)).status);
 }
