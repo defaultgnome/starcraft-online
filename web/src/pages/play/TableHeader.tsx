@@ -12,7 +12,13 @@ export function TableHeader(props: {
 }) {
   const players = () => (props.table ? props.table.seats.filter(Boolean).length : 1);
   return (
-    <div class="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+    // From lg the table shares the panel with the match settings, too narrow for one row.
+    <div
+      class={[
+        "flex flex-col gap-4",
+        "md:max-lg:flex-row md:max-lg:items-start md:max-lg:justify-between",
+      ]}
+    >
       <div class="flex min-w-0 flex-col gap-1.5">
         <TableName
           name={props.options.name}
@@ -25,12 +31,12 @@ export function TableHeader(props: {
       </div>
       <div
         class={[
-          "max-md:border-e1 flex flex-col gap-2 max-md:border max-md:px-3.5 max-md:py-3",
-          "md:items-end",
+          "border-e1 flex flex-col gap-2 border px-3.5 py-3",
+          "md:max-lg:items-end md:max-lg:border-0 md:max-lg:p-0",
         ]}
       >
         <div class="flex items-center justify-between gap-3">
-          <span class="cap t1">Private</span>
+          <span class="cap t1">{props.options.settings.private ? "Private" : "Public"}</span>
           <Toggle
             label="Private table"
             checked={props.options.settings.private}
@@ -45,7 +51,7 @@ export function TableHeader(props: {
               {(code) => (
                 <>
                   {" · code "}
-                  <span class="num tracking-widest select-all">{code()}</span>
+                  <span class="num tracking-widest whitespace-nowrap select-all">{code()}</span>
                 </>
               )}
             </Show>
