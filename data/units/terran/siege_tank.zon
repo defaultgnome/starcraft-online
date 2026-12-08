@@ -19,6 +19,7 @@
     .combat_tags = .{ .armoured, .mechanical, .ground },
     .weapons = .{
         .{
+            .id = .twin_cannon,
             .name = "Twin Cannon",
             .phase = .assault,
             .range = .{ .inches = 12 },
@@ -33,6 +34,7 @@
             },
         },
         .{
+            .id = .shock_cannon,
             .name = "Shock Cannon",
             .phase = .assault,
             .range = .{ .inches = 18 },
@@ -47,6 +49,7 @@
             },
         },
         .{
+            .id = .rolling_over,
             .name = "Rolling Over",
             .phase = .combat,
             .range = .engagement,

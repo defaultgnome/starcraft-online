@@ -34,8 +34,6 @@ const seeker_damage = 2;
 /// Orders, in the order the card lists its effects.
 const OrdersOption = enum(u8) { critical_hit, no_penalty, clear_marker };
 /// The Nova weapon Operational Efficiency names.
-const canister_rifle = "C-20A Canister Rifle";
-
 pub const additional_supply_depots: Ability = .{
     .kind = .active,
     .check = noTargetCheck,
@@ -226,7 +224,7 @@ fn efficiencyOn(ctx: *Ctx, occasion: abilities.Occasion) Exec.Error!void {
     };
     const attack = occasion.trigger.attack_resolved;
     if (attack.unit != nova) return;
-    if (!std.mem.eql(u8, attack.weapon, canister_rifle)) return;
+    if (!ctx.reader.weaponNamed(attack.weapon, .c_20a_canister_rifle)) return;
     if (!attack.destroyed and attack.supply_reduced == 0) return;
     var count: u8 = 0;
     while (readiable(&ctx.reader, occasion.player, count) != null) count += 1;

@@ -25,6 +25,7 @@
     .combat_tags = .{ .biological, .light, .ground },
     .weapons = .{
         .{
+            .id = .psi_blades,
             .name = "Psi Blades",
             .phase = .combat,
             .range = .engagement,

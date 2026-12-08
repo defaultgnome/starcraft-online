@@ -21,6 +21,7 @@
     .combat_tags = .{ .biological, .psionic, .ground },
     .weapons = .{
         .{
+            .id = .resonance_beam,
             .name = "Resonance Beam",
             .phase = .assault,
             .range = .{ .inches = 12 },
@@ -35,6 +36,7 @@
             },
         },
         .{
+            .id = .strike,
             .name = "Strike",
             .phase = .combat,
             .range = .engagement,

@@ -20,6 +20,7 @@
     .combat_tags = .{ .biological, .psionic, .ground },
     .weapons = .{
         .{
+            .id = .energy_blast,
             .name = "Energy Blast",
             .phase = .assault,
             .range = .{ .inches = 8 },
@@ -31,6 +32,7 @@
             .damage = 1,
         },
         .{
+            .id = .blades,
             .name = "Blades",
             .phase = .combat,
             .range = .engagement,

@@ -21,6 +21,7 @@
     .combat_tags = .{ .biological, .psionic, .ground },
     .weapons = .{
         .{
+            .id = .c_20a_canister_rifle,
             .name = "C-20A Canister Rifle",
             .phase = .assault,
             .range = .{ .inches = 12 },
@@ -34,6 +35,7 @@
             },
         },
         .{
+            .id = .combat_knife,
             .name = "Combat Knife",
             .phase = .combat,
             .range = .engagement,

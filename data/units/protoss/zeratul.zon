@@ -21,6 +21,7 @@
     .combat_tags = .{ .biological, .psionic, .ground },
     .weapons = .{
         .{
+            .id = .master_warp_blade,
             .name = "Master Warp Blade",
             .phase = .combat,
             .range = .engagement,

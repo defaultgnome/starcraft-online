@@ -19,6 +19,7 @@
     .combat_tags = .{ .armoured, .mechanical, .ground },
     .weapons = .{
         .{
+            .id = .autocannon,
             .name = "Autocannon",
             .phase = .assault,
             .range = .{ .inches = 12 },
@@ -31,6 +32,7 @@
             },
         },
         .{
+            .id = .underbelly_machine_gun,
             .name = "Underbelly Machine Gun",
             .phase = .assault,
             .range = .{ .inches = 8 },
@@ -46,6 +48,7 @@
             },
         },
         .{
+            .id = .hellfire_missiles,
             .name = "Hellfire Missiles",
             .phase = .assault,
             .range = .{ .inches = 16 },
@@ -61,6 +64,7 @@
             },
         },
         .{
+            .id = .stomp,
             .name = "Stomp",
             .phase = .combat,
             .range = .engagement,
@@ -131,6 +135,7 @@
                     .replace_weapon = .{
                         .replaced = "Hellfire Missiles",
                         .weapon = .{
+                            .id = .haywire_missiles,
                             .name = "Haywire Missiles",
                             .phase = .assault,
                             .range = .{ .inches = 12 },
@@ -158,6 +163,7 @@
                     .replace_weapon = .{
                         .replaced = "Hellfire Missiles",
                         .weapon = .{
+                            .id = .scatter_missiles,
                             .name = "Scatter Missiles",
                             .phase = .assault,
                             .range = .{ .inches = 18 },

@@ -50,6 +50,7 @@
       ],
       "weapons": [
         {
+          "id": "c_14_rifle",
           "name": "C-14 Rifle",
           "phase": "assault",
           "range": {
@@ -68,6 +69,7 @@
           "keywords": []
         },
         {
+          "id": "strike",
           "name": "Strike",
           "phase": "combat",
           "range": {
@@ -113,6 +115,7 @@
               "replace_weapon": {
                 "replaced": "C-14 Rifle",
                 "weapon": {
+                  "id": "agg_12",
                   "name": "AGG-12",
                   "phase": "assault",
                   "range": {
@@ -155,6 +158,7 @@
               "replace_weapon": {
                 "replaced": "Strike",
                 "weapon": {
+                  "id": "bayonet",
                   "name": "Bayonet",
                   "phase": "combat",
                   "range": {
@@ -228,6 +232,7 @@
           "effects": [
             {
               "add_weapon": {
+                "id": "rocket_launcher",
                 "name": "Rocket Launcher",
                 "phase": "assault",
                 "range": {
@@ -330,6 +335,7 @@
       ],
       "weapons": [
         {
+          "id": "quad_k12",
           "name": "Quad K12",
           "phase": "assault",
           "range": {
@@ -355,6 +361,7 @@
           ]
         },
         {
+          "id": "strike",
           "name": "Strike",
           "phase": "combat",
           "range": {
@@ -514,6 +521,7 @@
       ],
       "weapons": [
         {
+          "id": "strike",
           "name": "Strike",
           "phase": "combat",
           "range": {
@@ -680,6 +688,7 @@
       ],
       "weapons": [
         {
+          "id": "commando_rifle",
           "name": "Commando Rifle",
           "phase": "assault",
           "range": {
@@ -708,6 +717,7 @@
           ]
         },
         {
+          "id": "justice_revolver",
           "name": "\"Justice\" Revolver",
           "phase": "assault",
           "range": {
@@ -734,6 +744,7 @@
           ]
         },
         {
+          "id": "bayonet",
           "name": "Bayonet",
           "phase": "combat",
           "range": {
@@ -800,6 +811,7 @@
               "replace_weapon": {
                 "replaced": "Commando Rifle",
                 "weapon": {
+                  "id": "c_14_rifle",
                   "name": "C-14 Rifle",
                   "phase": "assault",
                   "range": {
@@ -867,6 +879,7 @@
       ],
       "weapons": [
         {
+          "id": "c_14_rifle",
           "name": "C-14 Rifle",
           "phase": "assault",
           "range": {
@@ -885,6 +898,7 @@
           "keywords": []
         },
         {
+          "id": "bayonet",
           "name": "Bayonet",
           "phase": "combat",
           "range": {
@@ -994,6 +1008,7 @@
       ],
       "weapons": [
         {
+          "id": "autocannon",
           "name": "Autocannon",
           "phase": "assault",
           "range": {
@@ -1014,6 +1029,7 @@
           ]
         },
         {
+          "id": "underbelly_machine_gun",
           "name": "Underbelly Machine Gun",
           "phase": "assault",
           "range": {
@@ -1039,6 +1055,7 @@
           ]
         },
         {
+          "id": "hellfire_missiles",
           "name": "Hellfire Missiles",
           "phase": "assault",
           "range": {
@@ -1064,6 +1081,7 @@
           ]
         },
         {
+          "id": "stomp",
           "name": "Stomp",
           "phase": "combat",
           "range": {
@@ -1167,6 +1185,7 @@
               "replace_weapon": {
                 "replaced": "Hellfire Missiles",
                 "weapon": {
+                  "id": "haywire_missiles",
                   "name": "Haywire Missiles",
                   "phase": "assault",
                   "range": {
@@ -1211,6 +1230,7 @@
               "replace_weapon": {
                 "replaced": "Hellfire Missiles",
                 "weapon": {
+                  "id": "scatter_missiles",
                   "name": "Scatter Missiles",
                   "phase": "assault",
                   "range": {
@@ -1284,6 +1304,7 @@
       ],
       "weapons": [
         {
+          "id": "twin_cannon",
           "name": "Twin Cannon",
           "phase": "assault",
           "range": {
@@ -1309,6 +1330,7 @@
           ]
         },
         {
+          "id": "shock_cannon",
           "name": "Shock Cannon",
           "phase": "assault",
           "range": {
@@ -1332,6 +1354,7 @@
           ]
         },
         {
+          "id": "rolling_over",
           "name": "Rolling Over",
           "phase": "combat",
           "range": {
@@ -1537,6 +1560,7 @@
       ],
       "weapons": [
         {
+          "id": "c_20a_canister_rifle",
           "name": "C-20A Canister Rifle",
           "phase": "assault",
           "range": {
@@ -1560,6 +1584,7 @@
           ]
         },
         {
+          "id": "combat_knife",
           "name": "Combat Knife",
           "phase": "combat",
           "range": {
@@ -1693,6 +1718,7 @@
       ],
       "weapons": [
         {
+          "id": "hellfire_shotgun",
           "name": "Hellfire Shotgun",
           "phase": "assault",
           "range": {
@@ -1721,6 +1747,7 @@
           ]
         },
         {
+          "id": "monomolecular_blade",
           "name": "Monomolecular Blade",
           "phase": "combat",
           "range": {
@@ -1854,6 +1881,7 @@
       ],
       "weapons": [
         {
+          "id": "quad_k12",
           "name": "Quad K12",
           "phase": "assault",
           "range": {
@@ -1882,6 +1910,7 @@
           ]
         },
         {
+          "id": "strike",
           "name": "Strike",
           "phase": "combat",
           "range": {
@@ -1985,6 +2014,7 @@
       ],
       "weapons": [
         {
+          "id": "railguns",
           "name": "Railguns",
           "phase": "assault",
           "range": {
@@ -2167,6 +2197,7 @@
       ],
       "weapons": [
         {
+          "id": "claws",
           "name": "Claws",
           "phase": "combat",
           "range": {
@@ -2294,6 +2325,7 @@
               "replace_weapon": {
                 "replaced": "Claws",
                 "weapon": {
+                  "id": "shredding_claws",
                   "name": "Shredding Claws",
                   "phase": "combat",
                   "range": {
@@ -2367,6 +2399,7 @@
       ],
       "weapons": [
         {
+          "id": "claws",
           "name": "Claws",
           "phase": "combat",
           "range": {
@@ -2516,6 +2549,7 @@
               "replace_weapon": {
                 "replaced": "Claws",
                 "weapon": {
+                  "id": "shredding_claws",
                   "name": "Shredding Claws",
                   "phase": "combat",
                   "range": {
@@ -2581,6 +2615,7 @@
       ],
       "weapons": [
         {
+          "id": "claws",
           "name": "Claws",
           "phase": "combat",
           "range": {
@@ -2709,6 +2744,7 @@
       ],
       "weapons": [
         {
+          "id": "claws",
           "name": "Claws",
           "phase": "combat",
           "range": {
@@ -2834,6 +2870,7 @@
       ],
       "weapons": [
         {
+          "id": "acid_saliva",
           "name": "Acid Saliva",
           "phase": "assault",
           "range": {
@@ -2850,6 +2887,7 @@
           "keywords": []
         },
         {
+          "id": "claws",
           "name": "Claws",
           "phase": "combat",
           "range": {
@@ -3040,6 +3078,7 @@
       ],
       "weapons": [
         {
+          "id": "acid_saliva",
           "name": "Acid Saliva",
           "phase": "assault",
           "range": {
@@ -3056,6 +3095,7 @@
           "keywords": []
         },
         {
+          "id": "vile_claws",
           "name": "Vile Claws",
           "phase": "combat",
           "range": {
@@ -3258,6 +3298,7 @@
       ],
       "weapons": [
         {
+          "id": "acid_saliva",
           "name": "Acid Saliva",
           "phase": "assault",
           "range": {
@@ -3274,6 +3315,7 @@
           "keywords": []
         },
         {
+          "id": "claws",
           "name": "Claws",
           "phase": "combat",
           "range": {
@@ -3486,6 +3528,7 @@
       ],
       "weapons": [
         {
+          "id": "needle_spines",
           "name": "Needle Spines",
           "phase": "assault",
           "range": {
@@ -3505,6 +3548,7 @@
           "keywords": []
         },
         {
+          "id": "scythe",
           "name": "Scythe",
           "phase": "combat",
           "range": {
@@ -3675,6 +3719,7 @@
       ],
       "weapons": [
         {
+          "id": "talons",
           "name": "Talons",
           "phase": "assault",
           "range": {
@@ -3693,6 +3738,7 @@
           "keywords": []
         },
         {
+          "id": "acid_spines",
           "name": "Acid Spines",
           "phase": "assault",
           "range": {
@@ -3712,6 +3758,7 @@
           "keywords": []
         },
         {
+          "id": "talons",
           "name": "Talons",
           "phase": "combat",
           "range": {
@@ -3869,6 +3916,7 @@
       ],
       "weapons": [
         {
+          "id": "energy_blast",
           "name": "Energy Blast",
           "phase": "assault",
           "range": {
@@ -3888,6 +3936,7 @@
           "keywords": []
         },
         {
+          "id": "blades",
           "name": "Blades",
           "phase": "combat",
           "range": {
@@ -4016,6 +4065,7 @@
       ],
       "weapons": [
         {
+          "id": "plasma_discharge",
           "name": "Plasma Discharge",
           "phase": "assault",
           "range": {
@@ -4034,6 +4084,7 @@
           "keywords": []
         },
         {
+          "id": "claws",
           "name": "Claws",
           "phase": "combat",
           "range": {
@@ -4199,6 +4250,7 @@
       ],
       "weapons": [
         {
+          "id": "zagara_s_talons",
           "name": "Zagara's Talons",
           "phase": "assault",
           "range": {
@@ -4218,6 +4270,7 @@
           "keywords": []
         },
         {
+          "id": "zagara_s_acid_spines",
           "name": "Zagara's Acid Spines",
           "phase": "assault",
           "range": {
@@ -4237,6 +4290,7 @@
           "keywords": []
         },
         {
+          "id": "talons",
           "name": "Talons",
           "phase": "combat",
           "range": {
@@ -4372,6 +4426,7 @@
       ],
       "weapons": [
         {
+          "id": "claws",
           "name": "Claws",
           "phase": "combat",
           "range": {
@@ -4489,6 +4544,7 @@
           "effects": [
             {
               "add_weapon": {
+                "id": "cancerous_bite",
                 "name": "Cancerous Bite",
                 "phase": "combat",
                 "range": {
@@ -4557,6 +4613,7 @@
       ],
       "weapons": [
         {
+          "id": "claws",
           "name": "Claws",
           "phase": "combat",
           "range": {
@@ -4681,6 +4738,7 @@
       ],
       "weapons": [
         {
+          "id": "bile_bomb",
           "name": "Bile Bomb",
           "phase": "assault",
           "range": {
@@ -4817,6 +4875,7 @@
       ],
       "weapons": [
         {
+          "id": "psi_blades",
           "name": "Psi Blades",
           "phase": "combat",
           "range": {
@@ -4986,6 +5045,7 @@
       ],
       "weapons": [
         {
+          "id": "psi_blades",
           "name": "Psi Blades",
           "phase": "combat",
           "range": {
@@ -5120,6 +5180,7 @@
       ],
       "weapons": [
         {
+          "id": "particle_disruptors",
           "name": "Particle Disruptors",
           "phase": "assault",
           "range": {
@@ -5138,6 +5199,7 @@
           "keywords": []
         },
         {
+          "id": "stomp",
           "name": "Stomp",
           "phase": "combat",
           "range": {
@@ -5265,6 +5327,7 @@
       ],
       "weapons": [
         {
+          "id": "disruption_beam",
           "name": "Disruption Beam",
           "phase": "assault",
           "range": {
@@ -5285,6 +5348,7 @@
           ]
         },
         {
+          "id": "beam",
           "name": "Beam",
           "phase": "combat",
           "range": {
@@ -5425,6 +5489,7 @@
       ],
       "weapons": [
         {
+          "id": "glaive_cannon",
           "name": "Glaive Cannon",
           "phase": "assault",
           "range": {
@@ -5447,6 +5512,7 @@
           ]
         },
         {
+          "id": "strike",
           "name": "Strike",
           "phase": "combat",
           "range": {
@@ -5501,6 +5567,7 @@
               "replace_weapon": {
                 "replaced": "Strike",
                 "weapon": {
+                  "id": "glaive_strike",
                   "name": "Glaive Strike",
                   "phase": "combat",
                   "range": {
@@ -5608,6 +5675,7 @@
       ],
       "weapons": [
         {
+          "id": "twilight_blades_strike",
           "name": "Twilight Blades Strike",
           "phase": "combat",
           "range": {
@@ -5626,6 +5694,7 @@
           "keywords": []
         },
         {
+          "id": "twilight_blades_sweep",
           "name": "Twilight Blades Sweep",
           "phase": "combat",
           "range": {
@@ -5742,6 +5811,7 @@
       ],
       "weapons": [
         {
+          "id": "left_photon_disruptor",
           "name": "Left Photon Disruptor",
           "phase": "assault",
           "range": {
@@ -5767,6 +5837,7 @@
           ]
         },
         {
+          "id": "right_photon_disruptor",
           "name": "Right Photon Disruptor",
           "phase": "assault",
           "range": {
@@ -5795,6 +5866,7 @@
           ]
         },
         {
+          "id": "stomp",
           "name": "Stomp",
           "phase": "combat",
           "range": {
@@ -5883,6 +5955,7 @@
               "replace_weapon": {
                 "replaced": "Left Photon Disruptor",
                 "weapon": {
+                  "id": "left_phase_disruptor",
                   "name": "Left Phase Disruptor",
                   "phase": "assault",
                   "range": {
@@ -5924,6 +5997,7 @@
               "replace_weapon": {
                 "replaced": "Right Photon Disruptor",
                 "weapon": {
+                  "id": "right_phase_disruptor",
                   "name": "Right Phase Disruptor",
                   "phase": "assault",
                   "range": {
@@ -6032,6 +6106,7 @@
       ],
       "weapons": [
         {
+          "id": "master_warp_blade",
           "name": "Master Warp Blade",
           "phase": "combat",
           "range": {
@@ -6183,6 +6258,7 @@
       ],
       "weapons": [
         {
+          "id": "glaive_cannon",
           "name": "Glaive Cannon",
           "phase": "assault",
           "range": {
@@ -6208,6 +6284,7 @@
           ]
         },
         {
+          "id": "strike",
           "name": "Strike",
           "phase": "combat",
           "range": {
@@ -6299,6 +6376,7 @@
       ],
       "weapons": [
         {
+          "id": "resonance_beam",
           "name": "Resonance Beam",
           "phase": "assault",
           "range": {
@@ -6321,6 +6399,7 @@
           ]
         },
         {
+          "id": "strike",
           "name": "Strike",
           "phase": "combat",
           "range": {
@@ -6461,6 +6540,7 @@
       ],
       "weapons": [
         {
+          "id": "psi_blast",
           "name": "Psi Blast",
           "phase": "assault",
           "range": {
@@ -6483,6 +6563,7 @@
           ]
         },
         {
+          "id": "strike",
           "name": "Strike",
           "phase": "combat",
           "range": {
@@ -6612,6 +6693,7 @@
       ],
       "weapons": [
         {
+          "id": "psi_blast",
           "name": "Psi Blast",
           "phase": "assault",
           "range": {
@@ -6634,6 +6716,7 @@
           ]
         },
         {
+          "id": "strike",
           "name": "Strike",
           "phase": "combat",
           "range": {

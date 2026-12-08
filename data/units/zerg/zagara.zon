@@ -20,6 +20,7 @@
     .combat_tags = .{ .biological, .psionic, .ground },
     .weapons = .{
         .{
+            .id = .zagara_s_talons,
             .name = "Zagara's Talons",
             .phase = .assault,
             .range = .{ .inches = 8 },
@@ -31,6 +32,7 @@
             .damage = 2,
         },
         .{
+            .id = .zagara_s_acid_spines,
             .name = "Zagara's Acid Spines",
             .phase = .assault,
             .range = .{ .inches = 14 },
@@ -42,6 +44,7 @@
             .damage = 1,
         },
         .{
+            .id = .talons,
             .name = "Talons",
             .phase = .combat,
             .range = .engagement,

@@ -1,9 +1,12 @@
 //! Weapon profiles on Unit Cards and upgrades (rules 5.1, Part 11 keywords).
 
+const WeaponId = @import("weapon_id.zig").WeaponId;
+
 /// Rules 2.4.2 type tags.
 pub const CombatTag = enum { armoured, biological, light, mechanical, psionic, flying, ground };
 
 pub const Weapon = struct {
+    id: WeaponId,
     name: []const u8,
     phase: Phase,
     range: Range,

@@ -24,6 +24,7 @@
     .combat_tags = .{ .biological, .light, .psionic, .ground },
     .weapons = .{
         .{
+            .id = .psi_blast,
             .name = "Psi Blast",
             .phase = .assault,
             .range = .{ .inches = 8 },
@@ -38,6 +39,7 @@
             },
         },
         .{
+            .id = .strike,
             .name = "Strike",
             .phase = .combat,
             .range = .engagement,

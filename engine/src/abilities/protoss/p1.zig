@@ -2,6 +2,7 @@
 const std = @import("std");
 const activation = @import("../../flow/activation.zig");
 const abilities = @import("../../abilities.zig");
+const content = @import("../../content.zig");
 const geometry = @import("../../geometry.zig");
 const ids = @import("../../ids.zig");
 const reader_file = @import("../reader.zig");
@@ -130,7 +131,7 @@ fn furyOfTheNerazimAnswer(
     question: *Question,
 ) void {
     const attack = attackOf(holder, question) orelse return;
-    if (!std.mem.eql(u8, attack.weapon.name, "Particle Disruptors")) return;
+    if (!reader.weaponNamed(attack.weapon.name, .particle_disruptors)) return;
     if (!reader.isEnemy(attack.weapon.attacker, attack.target)) return;
     if (!reader.activatedThisPhase(attack.target)) return;
     attack.weapon.addKeyword(.instant);
@@ -272,9 +273,10 @@ fn attackOf(holder: abilities.Holder, question: *Question) ?Attack {
 }
 
 fn hasWeapon(reader: *const Reader, id: ids.UnitId, name: []const u8, phase: WeaponPhase) bool {
+    const named = content.weaponIdNamed(reader.view.rules_version, name) orelse return false;
     const carried = targeting.loadoutOf(reader, id);
     for (carried.slots()) |slot| {
-        if (slot.weapon.phase == phase and std.mem.eql(u8, slot.weapon.name, name)) return true;
+        if (slot.weapon.phase == phase and slot.weapon.id == named) return true;
     }
     return false;
 }

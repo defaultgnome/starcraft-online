@@ -19,6 +19,7 @@
     .combat_tags = .{ .light, .mechanical, .flying },
     .weapons = .{
         .{
+            .id = .railguns,
             .name = "Railguns",
             .phase = .assault,
             .range = .{ .inches = 12 },

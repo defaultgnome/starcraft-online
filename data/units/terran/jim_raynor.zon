@@ -21,6 +21,7 @@
     .combat_tags = .{ .biological, .ground },
     .weapons = .{
         .{
+            .id = .commando_rifle,
             .name = "Commando Rifle",
             .phase = .assault,
             .range = .{ .inches = 18 },
@@ -36,6 +37,7 @@
             },
         },
         .{
+            .id = .justice_revolver,
             .name = "\"Justice\" Revolver",
             .phase = .assault,
             .range = .{ .inches = 6 },
@@ -50,6 +52,7 @@
             },
         },
         .{
+            .id = .bayonet,
             .name = "Bayonet",
             .phase = .combat,
             .range = .engagement,
@@ -96,6 +99,7 @@
                     .replace_weapon = .{
                         .replaced = "Commando Rifle",
                         .weapon = .{
+                            .id = .c_14_rifle,
                             .name = "C-14 Rifle",
                             .phase = .assault,
                             .range = .{ .inches = 12 },

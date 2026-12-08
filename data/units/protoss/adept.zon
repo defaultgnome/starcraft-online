@@ -22,6 +22,7 @@
     .combat_tags = .{ .biological, .light, .ground },
     .weapons = .{
         .{
+            .id = .glaive_cannon,
             .name = "Glaive Cannon",
             .phase = .assault,
             .range = .{ .inches = 8 },
@@ -36,6 +37,7 @@
             },
         },
         .{
+            .id = .strike,
             .name = "Strike",
             .phase = .combat,
             .range = .engagement,
@@ -72,6 +74,7 @@
                     .replace_weapon = .{
                         .replaced = "Strike",
                         .weapon = .{
+                            .id = .glaive_strike,
                             .name = "Glaive Strike",
                             .phase = .combat,
                             .range = .engagement,

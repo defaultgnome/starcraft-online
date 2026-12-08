@@ -24,6 +24,7 @@
     .combat_tags = .{ .biological, .light, .ground },
     .weapons = .{
         .{
+            .id = .claws,
             .name = "Claws",
             .phase = .combat,
             .range = .engagement,
@@ -123,6 +124,7 @@
                     .replace_weapon = .{
                         .replaced = "Claws",
                         .weapon = .{
+                            .id = .shredding_claws,
                             .name = "Shredding Claws",
                             .phase = .combat,
                             .range = .engagement,

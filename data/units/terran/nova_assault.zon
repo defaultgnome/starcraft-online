@@ -21,6 +21,7 @@
     .combat_tags = .{ .biological, .psionic, .ground },
     .weapons = .{
         .{
+            .id = .hellfire_shotgun,
             .name = "Hellfire Shotgun",
             .phase = .assault,
             .range = .{ .inches = 8 },
@@ -36,6 +37,7 @@
             },
         },
         .{
+            .id = .monomolecular_blade,
             .name = "Monomolecular Blade",
             .phase = .combat,
             .range = .engagement,

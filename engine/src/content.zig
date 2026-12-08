@@ -60,10 +60,74 @@ pub fn missionCard(version: RulesVersion, id: data.MissionCardId) *const data.Mi
     return &tables(version).mission_cards[@backingInt(id)];
 }
 
+/// The name `version` prints for `id`. Every id has exactly one (checked below).
+pub fn weaponName(version: RulesVersion, id: data.WeaponId) []const u8 {
+    return switch (version) {
+        inline else => |running| weaponNames(running)[@backingInt(id)],
+    };
+}
+
+/// The id of the weapon `version` prints as `name`, if any.
+pub fn weaponIdNamed(version: RulesVersion, name: []const u8) ?data.WeaponId {
+    for (std.enums.values(data.WeaponId)) |id| {
+        if (std.mem.eql(u8, weaponName(version, id), name)) return id;
+    }
+    return null;
+}
+
+const weapon_id_count = @typeInfo(data.WeaponId).@"enum".field_names.len;
+
+fn weaponNames(comptime version: RulesVersion) *const [weapon_id_count][]const u8 {
+    const built = comptime buildWeaponNames(version);
+    return &built;
+}
+
+/// Stops the build when one id has two names or one name two ids, or an id is unused.
+fn buildWeaponNames(comptime version: RulesVersion) [weapon_id_count][]const u8 {
+    @setEvalBranchQuota(1_000_000);
+    var names: [weapon_id_count][]const u8 = @splat("");
+    for (tables(version).units) |profile| {
+        for (profile.weapons) |weapon| noteWeapon(&names, weapon);
+        for (profile.upgrades) |upgrade| {
+            for (upgrade.effects) |effect| switch (effect) {
+                .replace_weapon => |replace| noteWeapon(&names, replace.weapon),
+                .add_weapon => |weapon| noteWeapon(&names, weapon),
+                else => {},
+            };
+        }
+    }
+    for (names, 0..) |name, index| {
+        if (name.len == 0) {
+            @compileError("weapon id is used by no weapon: " ++
+                @typeInfo(data.WeaponId).@"enum".field_names[index]);
+        }
+    }
+    return names;
+}
+
+fn noteWeapon(names: *[weapon_id_count][]const u8, weapon: Weapon) void {
+    const known = names[@backingInt(weapon.id)];
+    if (known.len != 0 and !std.mem.eql(u8, known, weapon.name)) {
+        @compileError("weapon id has two names: " ++ known ++ " and " ++ weapon.name);
+    }
+    names[@backingInt(weapon.id)] = weapon.name;
+    for (names, 0..) |other, index| {
+        if (index == @backingInt(weapon.id)) continue;
+        if (std.mem.eql(u8, other, weapon.name)) {
+            @compileError("weapon name has two ids: " ++ weapon.name);
+        }
+    }
+}
+
 test "the current version holds the newest data" {
     const current = tables(.current);
     try std.testing.expectEqual(data.units.len, current.units.len);
     try std.testing.expectEqualStrings("Marauder", unitProfile(.current, .marauder).name);
+}
+
+test "a weapon id names the weapon it tags" {
+    try std.testing.expectEqualStrings("C-14 Rifle", weaponName(.current, .c_14_rifle));
+    try std.testing.expectEqualStrings("Quad K12", weaponName(.current, .quad_k12));
 }
 
 test "every lookup returns the id asked for, in every live version" {

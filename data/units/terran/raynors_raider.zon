@@ -22,6 +22,7 @@
     .combat_tags = .{ .biological, .light, .ground },
     .weapons = .{
         .{
+            .id = .c_14_rifle,
             .name = "C-14 Rifle",
             .phase = .assault,
             .range = .{ .inches = 12 },
@@ -33,6 +34,7 @@
             .damage = 1,
         },
         .{
+            .id = .bayonet,
             .name = "Bayonet",
             .phase = .combat,
             .range = .engagement,

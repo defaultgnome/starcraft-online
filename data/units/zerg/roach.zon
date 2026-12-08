@@ -21,6 +21,7 @@
     .combat_tags = .{ .armoured, .biological, .ground },
     .weapons = .{
         .{
+            .id = .acid_saliva,
             .name = "Acid Saliva",
             .phase = .assault,
             .range = .{ .inches = 8 },
@@ -30,6 +31,7 @@
             .damage = 1,
         },
         .{
+            .id = .claws,
             .name = "Claws",
             .phase = .combat,
             .range = .engagement,

@@ -19,6 +19,7 @@
     .combat_tags = .{ .biological, .light, .psionic, .ground },
     .weapons = .{
         .{
+            .id = .claws,
             .name = "Claws",
             .phase = .combat,
             .range = .engagement,
@@ -95,6 +96,7 @@
             .effects = .{
                 .{
                     .add_weapon = .{
+                        .id = .cancerous_bite,
                         .name = "Cancerous Bite",
                         .phase = .combat,
                         .range = .engagement,

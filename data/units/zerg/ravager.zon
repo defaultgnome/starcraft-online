@@ -22,6 +22,7 @@
     .combat_tags = .{ .armoured, .biological, .ground },
     .weapons = .{
         .{
+            .id = .plasma_discharge,
             .name = "Plasma Discharge",
             .phase = .assault,
             .range = .{ .inches = 12 },
@@ -33,6 +34,7 @@
             .damage = 1,
         },
         .{
+            .id = .claws,
             .name = "Claws",
             .phase = .combat,
             .range = .engagement,

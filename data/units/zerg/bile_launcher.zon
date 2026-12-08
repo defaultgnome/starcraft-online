@@ -20,6 +20,7 @@
     .combat_tags = .{ .armoured, .biological, .ground },
     .weapons = .{
         .{
+            .id = .bile_bomb,
             .name = "Bile Bomb",
             .phase = .assault,
             .range = .{ .inches = 12 },
