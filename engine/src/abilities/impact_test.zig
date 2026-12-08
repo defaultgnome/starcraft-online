@@ -210,6 +210,9 @@ test "a Unit immune to IMPACT receives no dice" {
 }
 
 test "Impact Dice past the most one roll counts are not rolled" {
+    const level = std.testing.log_level;
+    std.testing.log_level = .err;
+    defer std.testing.log_level = level;
     var game: Game = undefined;
     try game.init(.zealot, &.{}, &.{.charge}, .marauder);
     defer game.deinit();

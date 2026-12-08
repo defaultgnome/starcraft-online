@@ -818,6 +818,9 @@ test "Closed Lists: an indicator Deploy names the player's own Unit hidden in Re
 }
 
 test "ComSat denials stop at the most one Round holds" {
+    const level = std.testing.log_level;
+    std.testing.log_level = .err;
+    defer std.testing.log_level = level;
     var s = GameScenario.init(table);
     defer s.deinit();
     _ = try begin(&s);

@@ -1129,6 +1129,9 @@ test "range may come from an Effect on another Unit" {
 }
 
 test "Spotters past the limit are not offered" {
+    const level = std.testing.log_level;
+    std.testing.log_level = .err;
+    defer std.testing.log_level = level;
     var origin: RangeOrigin = .{ .attacker = 1, .weapon_name = "Shock Cannon" };
     for (0..spotter_count_max + 1) |unit| origin.allowSpotter(@intCast(unit), 800);
     origin.allowSpotter(0, 900);
@@ -1161,6 +1164,9 @@ test "keywords do not stack: the highest value of each is kept" {
 }
 
 test "token spotters past the limit are left out" {
+    const level = std.testing.log_level;
+    std.testing.log_level = .err;
+    defer std.testing.log_level = level;
     var origin: RangeOrigin = .{ .attacker = 1, .weapon_name = "" };
     for (0..spotter_count_max + 2) |token| origin.allowTokenSpotter(@intCast(token), 100);
     origin.allowTokenSpotter(0, 200);

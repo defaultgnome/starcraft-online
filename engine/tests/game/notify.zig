@@ -620,6 +620,9 @@ fn debuffing(id: data.AbilityId) abilities.Ability {
 }
 
 test "Triggers fired from inside `on` code stop at the depth limit" {
+    const level = std.testing.log_level;
+    std.testing.log_level = .err;
+    defer std.testing.log_level = level;
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const roaches = try put(&s, 0, .roach, at(1000, 1000));

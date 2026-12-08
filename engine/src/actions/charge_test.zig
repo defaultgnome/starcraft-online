@@ -211,6 +211,9 @@ test "R-103 a charge_rolled Reaction adds its die through the window" {
 }
 
 test "a Charge Roll keeps to 4 dice, however many are asked for or added" {
+    const level = std.testing.log_level;
+    std.testing.log_level = .err;
+    defer std.testing.log_level = level;
     const most = target_queries.charge_dice_count_max;
     var game: Game = undefined;
     try game.init(&.{.metabolic_boost}, false);

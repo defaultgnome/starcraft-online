@@ -108,7 +108,8 @@ fn attackNamesHidden(view: *const GameView, attack: Event.AttackDeclared) bool {
 
 fn decisionNamesHidden(view: *const GameView, decision: Decision) bool {
     return switch (decision) {
-        .activation, .choice, .draft_pick => false,
+        .activation, .draft_pick => false,
+        .choice => |choice| isHiddenId(view, choice.unit),
         .reaction_window => |window| triggerNamesHidden(view, window.trigger),
         .unit_turn => |turn| isHiddenId(view, turn.unit),
         .charge_move => |move| isHiddenId(view, move.unit),

@@ -410,6 +410,9 @@ test "a carrier returned to Reserves drops the Marker where it stood" {
 }
 
 test "R-075 after 64 faces that name nothing, Supply Drop takes the first Marker left" {
+    const level = std.testing.log_level;
+    std.testing.log_level = .err;
+    defer std.testing.log_level = level;
     var s = try drop(1);
     defer s.deinit();
     try marker(&s, 0, .{ .position = centre, .on_battlefield = false, .activated = true });

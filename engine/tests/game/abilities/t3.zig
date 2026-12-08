@@ -528,7 +528,7 @@ test "Phase Reactor Suit: refused while Engaged" {
     var used = own(nova, .phase_reactor_suit);
     used.payment = &.{0};
     used.path = .{ .to = at(700, 1000) };
-    try expectEqual(engine.Rejection.target_illegal, try refusal(&s, used));
+    try expectEqual(engine.Rejection.unit_engaged, try refusal(&s, used));
     try expect(!try listed(&s, nova, .phase_reactor_suit));
 }
 

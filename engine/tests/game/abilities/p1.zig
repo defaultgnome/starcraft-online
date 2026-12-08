@@ -252,7 +252,7 @@ test "Shadow Strike is refused with no enemy Engaged" {
     try s.decide(.{ .unit_turn = .{ .player = 0, .unit = zeratul, .stage = .after_action } });
 
     const refused = try use(&s, zeratul, .shadow_strike, &.{});
-    try expectEqual(.target_illegal, refused.rejected);
+    try expectEqual(.unit_not_engaged, refused.rejected);
 }
 
 test "Zealous Charge: the active Unit gains BUFF Speed (2)" {

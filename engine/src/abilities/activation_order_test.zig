@@ -209,7 +209,7 @@ test "a Unit may borrow an action while it could take one, beside another's Unit
     try expect(!activation.canBorrow(view, 2));
 }
 
-test "R-115 a Closed Lists Unit in Reserves named to activate next is shown first (ADR-0012)" {
+test "R-170 a Closed Lists Unit in Reserves named to activate next is shown first (ADR-0012)" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     const setup: @import("../setup.zig").Setup = .{

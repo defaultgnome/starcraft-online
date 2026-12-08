@@ -149,6 +149,9 @@ test "8.8.1 only a Model that fights nothing itself strikes from the Supporting 
 }
 
 test "Units past the pool limit get no dice" {
+    const level = std.testing.log_level;
+    std.testing.log_level = .err;
+    defer std.testing.log_level = level;
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const zerglings = try s.unit(0, .zergling, 9, &.{});
@@ -489,7 +492,7 @@ fn evadeRolls(events: []const engine.Event) usize {
 
 const zagaras: []const engine.CardState = &.{.{ .card = .{ .faction = .zagaras_swarm } }};
 
-test "Instinctive Reaction: each target is offered in turn, and the secondary gets the Evade" {
+test "R-135 Instinctive Reaction: each target is offered in turn, the secondary gets the Evade" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     s.state.public.players[1].cards = zagaras;

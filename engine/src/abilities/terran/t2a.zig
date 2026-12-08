@@ -1,6 +1,4 @@
 //! Terran abilities, batch T2A, one declaration per `AbilityId`.
-//! `todo` marks an ability not written yet.
-
 const std = @import("std");
 const abilities = @import("../../abilities.zig");
 const data = @import("data");

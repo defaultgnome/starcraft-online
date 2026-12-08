@@ -164,7 +164,7 @@ fn declare(exec: *Exec, unit: ids.UnitId, weapon: u8, pools: []const Split) Exec
     try offerDeclared(abilities.ability, exec, spec);
 }
 
-/// `attack_declared` for each target the Batch is split between, the primary's first, so the
+/// R-135: `attack_declared` for each target the Batch is split between, the primary's first, so the
 /// Reaction Windows are asked in that order. INSTANT is judged against each target, with the
 /// abilities' code from `lookup`, so tests can supply their own.
 fn offerDeclared(
