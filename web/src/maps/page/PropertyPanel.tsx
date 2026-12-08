@@ -140,11 +140,17 @@ function PieceFields(props: { page: EditorPage; pieces: Piece[] }) {
       </Show>
       <GroupButtons page={page} ids={ids()} grouped={first().group !== null} />
       <Show when={single()}>
-        <CommitText
-          label="Art"
-          value={first().art ?? ""}
-          onCommit={(art) => patch({ art: art === "" ? null : art })}
-        />
+        <div class="flex flex-col gap-1">
+          <CommitText
+            label="Art"
+            value={first().art ?? ""}
+            onCommit={(art) => patch({ art: art === "" ? null : art })}
+          />
+          <p class="t1 text-[13px]">
+            Optional name of this piece's picture. Saved with the map; nothing draws it yet, so
+            leave it empty.
+          </p>
+        </div>
         <CommitArea
           label="Comment"
           value={first().comment.join("\n")}
