@@ -5,7 +5,7 @@ import { connection } from "../data/ws";
 import type { Me } from "../gen/api";
 import { paths } from "../router";
 import { Avatar } from "../ui/Avatar";
-import { new_issue_url } from "../ui/data-error-report";
+import { new_issue_url } from "../ui/issue-report";
 import { HexPattern } from "../ui/HexPattern";
 import { Icon } from "../ui/Icon";
 import type { IconName } from "../ui/icons";

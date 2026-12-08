@@ -114,9 +114,14 @@ describe("headerFor", () => {
 
 describe("footerFor", () => {
   it("frames the app and auth pages with the disclaimer", () => {
-    for (const path of ["/play", "/lists/3", "/settings", "/sign-in", "/register", "/verify"]) {
+    const paths = ["/play", "/lists/3", "/settings", "/sign-in", "/register", "/verify", "/reset"];
+    for (const path of paths) {
       expect(footerFor(path)).toBe(true);
     }
+  });
+
+  it("stays off the dev gallery", () => {
+    expect(footerFor("/dev/gallery")).toBe(false);
   });
 
   it("stays off the game screen, on any device", () => {

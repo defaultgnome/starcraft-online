@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { dataErrorUrl } from "./data-error-report";
+import { dataErrorUrl } from "./issue-report";
 
 describe("report a data error", () => {
   test("opens a new GitHub issue naming the faction and the Unit", () => {
