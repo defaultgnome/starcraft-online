@@ -356,11 +356,13 @@ _Avoid_: team, side
 
 **Engagement Scale**:
 Game size, printed on Mission and Deployment Cards: Skirmish or Standard in v1 (Grand Offensive
-is out of scope). Zig: `EngagementScale`.
+is out of scope). Zig: `EngagementScale`. An Army List or Table may instead be Custom, with its
+own limits; Custom is not an Engagement Scale.
 _Avoid_: game size, mode
 
 **Army List**:
-A player's chosen Units, upgrades and cards, checked for legality. "Open Lists" show it; "Closed
+A player's chosen Units, upgrades and cards, including 2 Mission and 2 Deployment Cards, checked for
+legality. "Open Lists" show it; "Closed
 Lists" hide the undeployed roster.
 _Avoid_: roster (only for the hidden part), deck
 
@@ -369,7 +371,8 @@ A broken army building rule in an Army List, with what to highlight. Zig: `lists
 _Avoid_: error, Rejection (that refuses a Command)
 
 **Table Settings**:
-What a table checks Army Lists against: the Engagement Scale and any custom Mineral limit.
+What a table checks Army Lists against: the Engagement Scale, or custom Mineral and Vespene Gas
+limits.
 Zig: `lists.TableSettings`.
 _Avoid_: game options, rules settings
 
