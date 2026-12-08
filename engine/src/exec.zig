@@ -35,6 +35,25 @@ pub const Exec = struct {
         return .{ .arena = arena, .state = state, .scratch = .{ .arena = arena } };
     }
 
+    /// Where the command stood: what `rollBack` returns to.
+    pub const Mark = struct { state: State, events: usize };
+
+    /// `step` already relies on this: a State copied by value is a snapshot, as what a command
+    /// adds to it is newly allocated (copy-on-write), never changed in place.
+    pub fn mark(exec: *const Exec) Mark {
+        return .{ .state = exec.state.*, .events = exec.events.items.len };
+    }
+
+    /// Undoes everything since `taken`: the State, the events, and (the dice being in the State)
+    /// the Rolls they used.
+    pub fn rollBack(exec: *Exec, taken: Mark) void {
+        assert(exec.events.items.len >= taken.events);
+        exec.state.* = taken.state;
+        exec.events.shrinkRetainingCapacity(taken.events);
+        // The Boards cached were read from views that are gone.
+        exec.scratch.forget();
+    }
+
     pub fn view(exec: *const Exec) *const GameView {
         return &exec.state.public;
     }

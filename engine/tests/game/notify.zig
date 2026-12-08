@@ -698,3 +698,34 @@ test "passives hear an attack's Armour and Evade Rolls, its end and the Supply i
     try expect(heardKind(.attack_resolved));
     try expect(heardKind(.supply_reduced));
 }
+
+fn healThenRefuse(ctx: *engine.Ctx, occasion: abilities.Occasion) engine.Ctx.Error!void {
+    try ctx.heal(occasion.trigger.activation_started.unit, 2);
+    return ctx.refuse(.path_blocked);
+}
+
+fn refusingFirst(id: data.AbilityId) abilities.Ability {
+    if (id == .infantry_armor) {
+        return .{ .kind = .passive, .triggers = &.{.activation_started}, .on = healThenRefuse };
+    }
+    return listening(id);
+}
+
+test "R-171 a passive that refuses leaves nothing behind, and the others still run" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const activated = try put(&s, 0, .roach, at(1000, 1000));
+    s.state.public.players[0].cards = &.{engineering_bay};
+    try s.apply(.{ .damage_added = .{ .unit = activated, .amount = 3, .non_lethal = false } });
+    s.state.public.active_player = 0;
+    heard_count = 0;
+    var exec = execOf(&s);
+    const started: engine.Trigger = .{ .activation_started = .{ .unit = activated } };
+    try engine.notify.notifyWith(refusingFirst, &exec, started);
+    // The card's `on` healed the Roach and then refused: no heal, no event.
+    try expectEqual(3, s.state.public.findUnit(activated).?.damage);
+    try expectEqual(0, exec.events.items.len);
+    try expectHeard(&.{
+        .{ .ability = .regeneration, .owner = .{ .unit = activated }, .carrier = null },
+    });
+}
