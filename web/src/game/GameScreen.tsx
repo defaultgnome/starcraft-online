@@ -21,10 +21,14 @@ type Seat = 0 | 1;
 export interface GameScreenProps {
   view: GameView;
   content: ContentData;
-  /** In seat order: seat 0 is the left side and, on a phone, "You". */
+  /** In seat order: seat 0 is the left side. */
   players: [PlayerInfo, PlayerInfo];
   /** The board canvas. */
   board?: JSX.Element;
+  /** The viewer's seat, `null` for a spectator. Default: seat 0. */
+  you?: number | null;
+  /** A line under the match bar: the result, the play-on offer. */
+  notice?: JSX.Element;
 }
 
 export function GameScreen(props: GameScreenProps) {
@@ -55,6 +59,16 @@ export function GameScreen(props: GameScreenProps) {
     />
   );
 
+  const near = (): Seat => (props.you === 1 ? 1 : 0);
+  const far = (): Seat => (near() === 0 ? 1 : 0);
+  const sheetButton = (seat: () => Seat, label: string) => (
+    <SheetButton
+      label={props.you === null ? props.players[seat()].name : label}
+      open={sheet() === seat()}
+      onClick={() => setSheet(toggled(sheet(), seat()))}
+    />
+  );
+
   return (
     <main
       class={[
@@ -69,6 +83,7 @@ export function GameScreen(props: GameScreenProps) {
         active={[sides()[0].active, sides()[1].active]}
         supply_pool={supply()?.pool ?? null}
       />
+      {props.notice}
       <div class="flex min-h-0 flex-1 gap-4">
         {panel(0)}
         <div class="flex min-w-0 flex-1 flex-col gap-3">
@@ -81,16 +96,8 @@ export function GameScreen(props: GameScreenProps) {
         {panel(1)}
       </div>
       <div class="grid flex-none grid-cols-2 gap-2 pb-[env(safe-area-inset-bottom)] md:hidden">
-        <SheetButton
-          label="You"
-          open={sheet() === 0}
-          onClick={() => setSheet(toggled(sheet(), 0))}
-        />
-        <SheetButton
-          label="Opponent"
-          open={sheet() === 1}
-          onClick={() => setSheet(toggled(sheet(), 1))}
-        />
+        {sheetButton(near, "You")}
+        {sheetButton(far, "Opponent")}
       </div>
       <Show when={sheet() !== null}>
         <Sheet

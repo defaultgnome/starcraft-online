@@ -44,7 +44,7 @@ export function MatchBar(props: {
             <span class="tl max-md:hidden">
               <Icon name="timer" size={16} />
             </span>
-            <span class="cap td !text-[9px] max-md:hidden">Turn timer</span>
+            <span class="cap td !text-[9px] max-md:hidden">Clock</span>
             <span class="num text-base">{formatClock(timer())}</span>
           </div>
         </div>

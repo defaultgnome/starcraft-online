@@ -34,7 +34,9 @@ export interface Socket {
   /** Returns the way to unsubscribe. One handler per channel per tab: a second one throws. */
   subscribe(handler: ChannelHandler): () => void;
   /** `false` unless the socket is open. */
-  send(channel: string, type: "command", payload: object): boolean;
+  send(channel: string, type: "command" | "play_on", payload: object): boolean;
+  /** Asks for a subscribed channel's catch-up again: its handler missed something. */
+  resubscribe(channel: string): void;
   /** Stops for good: no reconnect. Subscriptions stay as they were. */
   close(): void;
 }
@@ -66,14 +68,16 @@ export function parseEnvelope(text: string): Envelope | null {
   return { channel, seq, type, payload };
 }
 
-const refused_reasons: ReadonlySet<unknown> = new Set<RefusedReason>([
-  "unknown_channel",
-  "too_many_subscriptions",
-  "no_commands",
-]);
+/** Whether the server did not subscribe the channel: then a reconnect must not resend it. */
+const refusal_ends_subscription: Record<RefusedReason, boolean> = {
+  unknown_channel: true,
+  too_many_subscriptions: true,
+  room_unavailable: true,
+  no_commands: false,
+};
 
 function isRefusedReason(value: unknown): value is RefusedReason {
-  return refused_reasons.has(value);
+  return typeof value === "string" && Object.hasOwn(refusal_ends_subscription, value);
 }
 
 interface Subscription {
@@ -95,16 +99,13 @@ export function createSocket(options: SocketOptions): Socket {
     socket.send(JSON.stringify({ channel, seq: 0, type, payload }));
     return true;
   };
-  const resubscribe = (name: string, subscription: Subscription) =>
+  const ask = (name: string, subscription: Subscription) =>
     transmit(name, "subscribe", { last_seq: subscription.last_seq });
 
   const refuse = (envelope: Envelope, subscription: Subscription) => {
     const reason = (envelope.payload as { reason?: unknown }).reason;
     if (!isRefusedReason(reason)) return;
-    // The server did not subscribe it: do not resend it after a reconnect.
-    if (reason === "unknown_channel" || reason === "too_many_subscriptions") {
-      subscriptions.delete(envelope.channel);
-    }
+    if (refusal_ends_subscription[reason]) subscriptions.delete(envelope.channel);
     subscription.handler.refused(reason);
   };
   const deliver = (envelope: Envelope) => {
@@ -115,11 +116,10 @@ export function createSocket(options: SocketOptions): Socket {
       refuse(envelope, subscription);
       return;
     }
-    if (subscription.handler.resets.has(envelope.type)) {
-      subscription.last_seq = envelope.seq;
-    } else if (envelope.seq <= subscription.last_seq) {
-      return;
-    } else {
+    // A `reject` answers one socket at seq 0: it is no part of the channel's stream.
+    if (envelope.type !== "reject") {
+      const old = envelope.seq <= subscription.last_seq;
+      if (old && !subscription.handler.resets.has(envelope.type)) return;
       subscription.last_seq = envelope.seq;
     }
     try {
@@ -137,7 +137,7 @@ export function createSocket(options: SocketOptions): Socket {
       is_open = true;
       opened_at_ms = options.now_ms();
       options.onConnection("open");
-      for (const [name, subscription] of subscriptions) resubscribe(name, subscription);
+      for (const [name, subscription] of subscriptions) ask(name, subscription);
     };
     next.onmessage = (event) => {
       const envelope = parseEnvelope(String(event.data));
@@ -167,7 +167,7 @@ export function createSocket(options: SocketOptions): Socket {
       if (subscriptions.has(handler.name)) throw new Error(`channel ${handler.name} is subscribed`);
       const subscription = { handler, last_seq: 0 };
       subscriptions.set(handler.name, subscription);
-      resubscribe(handler.name, subscription);
+      ask(handler.name, subscription);
       return () => {
         if (subscriptions.get(handler.name) !== subscription) return;
         subscriptions.delete(handler.name);
@@ -175,6 +175,10 @@ export function createSocket(options: SocketOptions): Socket {
       };
     },
     send: (channel, type, payload) => transmit(channel, type, payload),
+    resubscribe(channel) {
+      const subscription = subscriptions.get(channel);
+      if (subscription !== undefined) ask(channel, subscription);
+    },
     close() {
       stopped = true;
       is_open = false;

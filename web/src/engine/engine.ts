@@ -4,6 +4,7 @@ import type {
   BattlefieldCheck,
   ClearanceObstacles,
   EngineExports,
+  Event,
   GameView,
   LineOfSight,
   LineOfSightInput,
@@ -27,6 +28,10 @@ export type EngineResult<T> = WasmResult<T>;
 
 /** What the browser asks the rules engine. A `failure` is a message for the player. */
 export interface Engine {
+  /** One event of the game channel, applied to the view it belongs to. */
+  apply(view: GameView, event: Event): EngineResult<GameView>;
+  /** The view's State hash: 16 hex digits, compared with the server's. */
+  hashView(view: GameView): EngineResult<string>;
   /** What a pick costs; no Faction Card is needed. */
   listTotals(input: ListTotalsInput): EngineResult<Totals>;
   /** The legality of a list, with the engine's own words for each violation. */
@@ -68,6 +73,8 @@ const result_header_len = 4;
 /** Pure over its exports, so tests pass fakes. */
 export function engineFrom(exports: EngineExports): Engine {
   return {
+    apply: (view, event) => call(exports, exports.apply, { view, event }),
+    hashView: (view) => call(exports, exports.hashView, { view }),
     listTotals: (input) => call(exports, exports.listTotals, input),
     validateList: (input) => call(exports, exports.validateList, input),
     tableLimits: (settings) => call(exports, exports.tableLimits, settings),
