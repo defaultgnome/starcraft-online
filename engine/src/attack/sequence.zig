@@ -1056,20 +1056,11 @@ fn targetKeywordsOf(
     spec: *const AttackSpec,
     target: ids.UnitId,
 ) characteristics.TargetKeywords {
-    var question: characteristics.Question = .{ .target_keywords = .{
+    return characteristics.targetKeywords(reader, .{
         .defender = target,
         .attacker = spec.attacker,
         .attack_kind = kindOf(spec),
-    } };
-    const asked = &question.target_keywords;
-    for (reader.unit(target).effects) |held| switch (held.kind) {
-        .tough => |amount| asked.addTough(amount),
-        .dodge => |amount| asked.addDodge(amount),
-        .buff, .debuff, .modifier, .weapon_keyword, .ability_defined => {},
-        .status_grant, .weapon_buff, .weapon_debuff => {},
-    };
-    characteristics.ask(reader, target, &question);
-    return question.target_keywords;
+    });
 }
 
 /// Null when the attacker no longer has the weapon.

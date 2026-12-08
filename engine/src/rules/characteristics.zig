@@ -284,6 +284,21 @@ fn tallyOf(
     return @field(question, @tagName(asked));
 }
 
+/// What the defender brings against an attack's dice: its TOUGH and DODGE Effects, then what the
+/// abilities answer. The highest of each counts.
+pub fn targetKeywords(reader: *const Reader, asked: TargetKeywords) TargetKeywords {
+    var question: Question = .{ .target_keywords = asked };
+    const held = &question.target_keywords;
+    for (reader.unit(asked.defender).effects) |carried| switch (carried.kind) {
+        .tough => |amount| held.addTough(amount),
+        .dodge => |amount| held.addDodge(amount),
+        .buff, .debuff, .modifier, .weapon_keyword, .ability_defined => {},
+        .status_grant, .weapon_buff, .weapon_debuff => {},
+    };
+    ask(reader, asked.defender, &question);
+    return question.target_keywords;
+}
+
 fn addEffects(
     tally: *Tally,
     effects: []const effect.Effect,
@@ -453,6 +468,45 @@ test "R-048 a DEBUFF changes the split Speed in use" {
     try std.testing.expectEqual(2, speed(&reader, 1));
     fixture.units[0].models = Fixture.models[0..1];
     try std.testing.expectEqual(5, speed(&reader, 1));
+}
+
+fn toughAnswer(_: *const Reader, _: abilities.Holder, question: *Question) void {
+    switch (question.*) {
+        .target_keywords => |*held| {
+            held.addTough(2);
+            held.addDodge(2);
+        },
+        else => {},
+    }
+}
+
+fn toughAbility(_: data.AbilityId) abilities.Ability {
+    return .{ .kind = .passive, .answer = toughAnswer };
+}
+
+test "target keywords take the highest of the Effect and the answer" {
+    var fixture: Fixture = undefined;
+    fixture.init(.marauder);
+    defer fixture.arena.deinit();
+    const reader = fixture.reader();
+    const effects: [2]effect.Effect = .{
+        .{ .source = .concussive_shells, .kind = .{ .tough = 1 } },
+        .{ .source = .concussive_shells, .kind = .{ .dodge = 3 } },
+    };
+    fixture.units[1].effects = &effects;
+    const asked: TargetKeywords = .{ .defender = 2, .attacker = 1 };
+    const plain = targetKeywords(&reader, asked);
+    try std.testing.expectEqual(1, plain.tough);
+    try std.testing.expectEqual(3, plain.dodge);
+    // The answer is asked of the defender's Effects: an Effect whose source answers.
+    fixture.units[1].effects = &.{
+        .{ .source = .concussive_shells, .kind = .{ .tough = 1 } },
+        .{ .source = .stimpack, .kind = .{ .ability_defined = .{ 0, 0 } } },
+    };
+    var question: Question = .{ .target_keywords = asked };
+    ask_file.askWith(toughAbility, &reader, 2, &question);
+    try std.testing.expectEqual(2, question.target_keywords.tough);
+    try std.testing.expectEqual(2, question.target_keywords.dodge);
 }
 
 const Fixture = @import("reader_fixture.zig").Fixture;
