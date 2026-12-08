@@ -355,3 +355,6 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   except while another Unit is taking its turn. (since v2026_12)
 - R-148: Whose Creep Tumor tokens does Living Glob of Tissue cover? → Those of the player holding
   the Creep Card that prints it, from when each is set. (since v2026_12)
+- R-149: May Telekinetic Push set a Force Wall anywhere in reach? → Not onto a Model, another
+  token or IMPASSABLE terrain: the unoccupied space Force Wall asks for. A wall still to be moved
+  counts where it stands. (since v2026_12)
