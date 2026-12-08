@@ -40,14 +40,7 @@ export type Play = ReturnType<typeof createPlay>;
 export function createPlay(options: PlayOptions) {
   const decision = createMemo(() => topDecision(options.view()));
   const yours = () => isYours(decision(), options.seat());
-  const [staged, setStaged] = createSignal<Staged | null>(null);
-  const [warning, setWarning] = createSignal<Warning | null>(null, { ownedWrite: true });
-  // Whatever is staged anew, the warning was about something else.
-  const stage = (next: Staged | null) => {
-    if (!yours()) return;
-    setWarning(null);
-    setStaged(next);
-  };
+  const { staged, setStaged, warning, setWarning, stage, leave } = createStaging(yours);
   const activation = createActivation({
     view: options.view,
     seat: options.seat,
@@ -58,11 +51,7 @@ export function createPlay(options: PlayOptions) {
       return top !== null && asksAction(top) && yours();
     },
     stage,
-    // A Staged Action of the Unit left behind goes with it.
-    leave: () => {
-      const picked = staged();
-      if (picked !== null && "unit" in picked) stage(null);
-    },
+    leave,
   });
   const sender = createSender(options, () => {
     const top = decision();
@@ -86,9 +75,7 @@ export function createPlay(options: PlayOptions) {
       restage(topDecision(view));
     },
   );
-  const send = () => {
-    if (confirmable()) sender.send();
-  };
+  const confirmation = createConfirmation(options, { preview, confirmable, sender, setWarning });
 
   return {
     decision,
@@ -107,6 +94,52 @@ export function createPlay(options: PlayOptions) {
     warning,
     /** Something is picked that Cancel would undo. */
     cancellable: () => staged() !== null || activation.action() !== null,
+    ...confirmation,
+    cancel: () => restage(decision()),
+    pass() {
+      const top = decision();
+      if (top === null || warning() !== null || passLabel(top) === null) return;
+      activation.drop();
+      stage({ kind: "pass" });
+    },
+    tap: (unit: number | null, world: Point) => tapOn(options.board, activation, unit, world),
+    received: sender.received,
+    rejected: sender.rejected,
+  };
+}
+
+/** What is staged, and the warning waiting on it. */
+function createStaging(yours: () => boolean) {
+  const [staged, setStaged] = createSignal<Staged | null>(null);
+  const [warning, setWarning] = createSignal<Warning | null>(null, { ownedWrite: true });
+  // Whatever is staged anew, the warning was about something else.
+  const stage = (next: Staged | null) => {
+    if (!yours()) return;
+    setWarning(null);
+    setStaged(next);
+  };
+  // A Staged Action of the Unit left behind goes with it.
+  const leave = () => {
+    const picked = staged();
+    if (picked !== null && "unit" in picked) stage(null);
+  };
+  return { staged, setStaged, warning, setWarning, stage, leave };
+}
+
+interface Confirmation {
+  preview: () => Preview;
+  confirmable: () => boolean;
+  sender: ReturnType<typeof createSender>;
+  setWarning: (warning: Warning | null) => void;
+}
+
+/** Confirm, asking first when Models would be removed. */
+function createConfirmation(options: PlayOptions, parts: Confirmation) {
+  const { preview, confirmable, sender, setWarning } = parts;
+  const send = () => {
+    if (confirmable()) sender.send();
+  };
+  return {
     confirm() {
       const { lost, failed = false } = preview();
       if (lost.length === 0 || !confirmable()) return send();
@@ -118,22 +151,6 @@ export function createPlay(options: PlayOptions) {
       setWarning(null);
     },
     dismiss: () => void setWarning(null),
-    cancel: () => restage(decision()),
-    pass() {
-      const top = decision();
-      if (top === null || warning() !== null || passLabel(top) === null) return;
-      activation.drop();
-      stage({ kind: "pass" });
-    },
-    tap: (unit: number | null, world: Point) => tapOn(options.board, activation, unit, world),
-    received(_events: Event[], ack: number | null) {
-      if (ack !== null) sender.landed(ack);
-    },
-    // 0: the room could not take it and cannot say which command it was.
-    rejected(client_id: number) {
-      if (client_id === 0) sender.land();
-      else sender.landed(client_id);
-    },
   };
 }
 
@@ -167,7 +184,14 @@ function createSender(options: PlayOptions, command: () => Command | null) {
     command,
     pending: flight.pending,
     land: flight.land,
-    landed: flight.landed,
+    received(_events: Event[], ack: number | null) {
+      if (ack !== null) flight.landed(ack);
+    },
+    // 0: the room could not take it and cannot say which command it was.
+    rejected(client_id: number) {
+      if (client_id === 0) flight.land();
+      else flight.landed(client_id);
+    },
     send() {
       const next = command();
       if (next === null) return;

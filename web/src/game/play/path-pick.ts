@@ -37,17 +37,16 @@ export function createPathPick(options: PathPickOptions) {
 
   const stageEnd = (to: Point) => {
     if (pick === null) return;
-    const { unit, kind, leader, stuck } = pick;
-    const end = stuck ?? to;
-    const move = { unit, leader, to: end, waypoints: null, distance: null, charge_targets: [] };
+    const { unit, kind, leader } = pick;
+    const move = { unit, leader, to, waypoints: null, distance: null, charge_targets: [] };
     options.board.setDraft(move);
-    options.stage({ kind, unit, leader, to: end });
+    options.stage({ kind, unit, leader, to });
   };
   const start = (unit: number, kind: PathKind, leader: number) => {
     const stuck = kind === "disengage" ? stuckAt(options, unit, leader) : null;
     pick = { unit, kind, leader, stuck };
     options.board.setReach({ unit, leader, distance: null });
-    // There is nowhere to drag to, so the one end is staged at once.
+    // The reach shows no end, so staying is staged at once; another end can still be aimed.
     if (stuck !== null) stageEnd(stuck);
   };
 
@@ -108,7 +107,8 @@ function previewOf(
   if (move.unit !== unit || move.leader !== leader || !same_end) {
     return { ...not_ready, lines: [] };
   }
-  if (stuck !== null && check.problem === "end_illegal") {
+  const stays = stuck !== null && to.x === stuck.x && to.y === stuck.y;
+  if (stays && check.problem === "end_illegal") {
     const lines = ["Disengage fails: there is no way out."];
     return { lines, ready: true, lost: [leader], failed: true };
   }

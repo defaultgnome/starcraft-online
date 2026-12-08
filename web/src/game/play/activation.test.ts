@@ -187,14 +187,25 @@ describe("activation", () => {
     act(() => play.chooseAction("disengage"));
     const in_place = { kind: "disengage", unit: 5, leader: 0, to: { x: 500, y: 500 } };
     expect(play.staged()).toEqual(in_place);
-    act(() => play.drag(drag(600)));
-    expect(play.staged()).toEqual(in_place);
     expect(play.preview()).toMatchObject({ ready: true, lost: [0] });
     act(play.confirm);
     expect(play.warning()).toEqual({ unit: "a Unit", count: 1, failed: true });
     expect(sent).toEqual([]);
     act(play.accept);
     expect(sent).toMatchObject([{ disengage: { unit: 5, to: { x: 500, y: 500 } } }]);
+    dispose();
+  });
+
+  it("lets a trapped Disengage still be aimed, as the reach may miss an end", () => {
+    const { play, pick, act, dispose } = setup({ trapped: true, problem: "end_illegal" });
+    pick(5);
+    act(() => play.chooseAction("disengage"));
+    act(() => play.drag(drag(600)));
+    expect(play.staged()).toMatchObject({ to: { x: 600, y: 600 } });
+    expect(play.preview()).toMatchObject({ ready: false, lost: [] });
+    expect(play.preview().failed).toBeUndefined();
+    act(() => play.drag(drag(500)));
+    expect(play.preview()).toMatchObject({ ready: true, lost: [0], failed: true });
     dispose();
   });
 
