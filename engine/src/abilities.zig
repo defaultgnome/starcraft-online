@@ -4,6 +4,7 @@
 //! kind is not the one its card prints.
 
 const std = @import("std");
+const builtin = @import("builtin");
 const data = @import("data");
 const command = @import("command.zig");
 const content = @import("content.zig");
@@ -19,6 +20,7 @@ const Question = @import("rules/characteristics.zig").Question;
 const Reader = @import("abilities/reader.zig").Reader;
 const Rejection = @import("rejection.zig").Rejection;
 const Token = @import("token.zig").Token;
+const tokens = @import("abilities/tokens.zig");
 const Trigger = trigger_file.Trigger;
 const TriggerKind = trigger_file.TriggerKind;
 
@@ -120,7 +122,48 @@ pub const Ability = struct {
     pub fn todo(kind: Kind) Ability {
         return .{ .kind = kind, .implemented = false, .check = refuse, .eligible = never };
     }
+
+    /// An ability written, but that sets tokens of `kinds` while the data gives one of them no
+    /// size (#22): `todo` until it does, in tests too. Its code stays in the file's
+    /// `<name>_written`, which tests reach through `sizeTokensForTest`.
+    pub fn sizedBy(comptime kinds: []const Token.Kind, comptime written: Ability) Ability {
+        comptime var sized = true;
+        inline for (kinds) |kind| {
+            if (tokens.dataRadius(kind) == null) sized = false;
+        }
+        return awaitingSize(sized, written);
+    }
+
+    /// `written` when `sized`, else `todo` of its kind.
+    pub fn awaitingSize(sized: bool, written: Ability) Ability {
+        return if (sized) written else todo(written.kind);
+    }
 };
+
+/// Tests only: set while a test runs the abilities that wait on a token size (`Ability.sizedBy`)
+/// as written, the way `ability` gives them once the data has the sizes.
+var written_for_test: if (builtin.is_test) bool else void = if (builtin.is_test) false else {};
+
+/// Tests only: give every token kind `radius` (null: none) and, with one, make `ability` give
+/// the written code of the abilities that set tokens. Call again with null to undo.
+pub fn sizeTokensForTest(radius: ?i32) void {
+    tokens.test_radius = radius;
+    writtenForTest(radius != null);
+}
+
+/// Tests only: `ability` gives the written code of the abilities that wait on a token size, for
+/// a test that sets its tokens itself. Call again with false to undo.
+pub fn writtenForTest(on: bool) void {
+    written_for_test = on;
+}
+
+fn writtenImplementation(comptime name: []const u8) ?Ability {
+    @setEvalBranchQuota(1_000_000);
+    inline for (ability_files) |file| {
+        if (@hasDecl(file, name ++ "_written")) return @field(file, name ++ "_written");
+    }
+    return null;
+}
 
 /// Where the engine gets an ability's code: `ability`, or a test's own.
 pub const Lookup = fn (data.AbilityId) Ability;
@@ -171,7 +214,12 @@ pub const Use = struct {
 
 pub fn ability(id: data.AbilityId) Ability {
     return switch (id) {
-        inline else => |tag| implementation(@tagName(tag)),
+        inline else => |tag| blk: {
+            if (builtin.is_test and written_for_test) {
+                if (writtenImplementation(@tagName(tag))) |written| break :blk written;
+            }
+            break :blk implementation(@tagName(tag));
+        },
     };
 }
 
@@ -292,3 +340,48 @@ test "a passive has triggers exactly when it has on" {
 }
 
 fn ignore(_: *Ctx, _: Occasion) Exec.Error!void {}
+
+test "an ability that sets a token the data gives no size is not implemented (#22)" {
+    const reader: Reader = .{ .view = undefined, .arena = std.testing.allocator };
+    const use: Use = .{
+        .player = 0,
+        .owner = .{ .unit = 1 },
+        .ability = .stimpack,
+        .acting_unit = 1,
+        .targets = &.{},
+    };
+    const written: Ability = .{ .kind = .active, .check = ignoreCheck, .resolve = ignoreResolve };
+    const waiting = Ability.awaitingSize(false, written);
+    try std.testing.expect(!waiting.implemented);
+    try std.testing.expectEqual(Ability.Kind.active, waiting.kind);
+    try std.testing.expectEqual(Rejection.ability_not_implemented, waiting.check.?(&reader, use));
+    try std.testing.expect(Ability.awaitingSize(true, written).implemented);
+    try std.testing.expectEqual(null, flaw(waiting));
+}
+
+test "the registry lists no ability that waits on a token size" {
+    @setEvalBranchQuota(1_000_000);
+    var waiting: usize = 0;
+    inline for (std.enums.values(data.AbilityId)) |id| {
+        if (comptime writtenImplementation(@tagName(id)) != null) {
+            waiting += 1;
+            try std.testing.expect(!ability(id).implemented);
+        }
+    }
+    try std.testing.expect(waiting > 0);
+}
+
+test "no kind of token has a size in the data yet" {
+    // When a radius lands in the data, the abilities of that kind become written for real: delete
+    // this test (or the kinds it still lacks), drop `sizeTokensForTest` from their tests and test
+    // the radii themselves.
+    for (std.enums.values(Token.Kind)) |kind| {
+        try std.testing.expectEqual(null, tokens.dataRadius(kind));
+    }
+}
+
+fn ignoreCheck(_: *const Reader, _: Use) ?Rejection {
+    return null;
+}
+
+fn ignoreResolve(_: *Ctx, _: Use) Exec.Error!void {}

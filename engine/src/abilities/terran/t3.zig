@@ -85,15 +85,16 @@ pub const ready_for_pickup: Ability = .{
     .takes_path = true,
     .open_aim = true,
 };
-pub const scanner_sweep: Ability = .{
+pub const scanner_sweep_written: Ability = .{
     .kind = .active,
     // A point cannot be tried out; while the token has no size every point is refused.
-    .open_aim = tokens.dataRadius(.faction_indicator) != null,
+    .open_aim = true,
     .check = scannerCheck,
     .resolve = scannerResolve,
     .aura = true,
     .answer = scannerAnswer,
 };
+pub const scanner_sweep = Ability.sizedBy(&.{.faction_indicator}, scanner_sweep_written);
 pub const seeker_missile: Ability = .{
     .kind = .active,
     .check = seekerCheck,

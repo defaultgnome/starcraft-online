@@ -28,9 +28,6 @@ const psionic_link_models_min = 7;
 // spends it records 0 there (`attack/first_weapon.zig`).
 const unspent_slot = 1;
 
-/// While the data gives a tumor no size none can be set, so none of these is offered.
-const tumor_has_size = tokens.dataRadius(.creep_tumor) != null;
-
 /// `costs.zig` removes the Model and takes the BM off.
 pub const consume: Ability = .{ .kind = .passive };
 pub const creep_removal: Ability = .{
@@ -40,24 +37,26 @@ pub const creep_removal: Ability = .{
     .on = removalOn,
 };
 pub const creep_speed: Ability = .{ .kind = .passive, .answer = creepSpeedAnswer };
-pub const creep_spread: Ability = .{
+pub const creep_spread_written: Ability = .{
     .kind = .active,
     .check = spreadCheck,
     .resolve = spreadResolve,
-    .open_aim = tumor_has_size,
+    .open_aim = true,
 };
+pub const creep_spread = Ability.sizedBy(&.{.creep_tumor}, creep_spread_written);
 pub const domineering_presence: Ability = .{
     .kind = .active,
     .check = domineeringCheck,
     .resolve = markResolve,
     .answer = domineeringAnswer,
 };
-pub const excrete_creep: Ability = .{
+pub const excrete_creep_written: Ability = .{
     .kind = .active,
     .check = spreadCheck,
     .resolve = spreadResolve,
-    .open_aim = tumor_has_size,
+    .open_aim = true,
 };
+pub const excrete_creep = Ability.sizedBy(&.{.creep_tumor}, excrete_creep_written);
 pub const glial_reconstitution: Ability = .{
     .kind = .active,
     .check = glialCheck,
@@ -76,12 +75,13 @@ pub const psionic_link: Ability = .{ .kind = .passive, .answer = psionicLinkAnsw
 pub const reactive_tissue: Ability = .{ .kind = .passive, .answer = reactiveTissueAnswer };
 /// `Reader.onCreep` reads who prints it.
 pub const source_of_creep: Ability = .{ .kind = .passive };
-pub const spawn_creep_tumor: Ability = .{
+pub const spawn_creep_tumor_written: Ability = .{
     .kind = .active,
     .check = spawnCheck,
     .resolve = spawnResolve,
-    .open_aim = tumor_has_size,
+    .open_aim = true,
 };
+pub const spawn_creep_tumor = Ability.sizedBy(&.{.creep_tumor}, spawn_creep_tumor_written);
 pub const speed_on_creep: Ability = .{ .kind = .passive, .answer = speedOnCreepAnswer };
 pub const wild_mutation: Ability = .{
     .kind = .active,

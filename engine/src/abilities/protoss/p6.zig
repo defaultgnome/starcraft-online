@@ -31,10 +31,10 @@ pub const bound_by_the_khala: Ability = .{
     .check = boundCheck,
     .resolve = boundResolve,
 };
-pub const executors_will: Ability = .{
+pub const executors_will_written: Ability = .{
     .kind = .active,
     // Two Units cannot be tried out by the listing; with no indicator size, it is not listed.
-    .open_aim = tokens.dataRadius(.faction_indicator) != null,
+    .open_aim = true,
     .gate = willGate,
     .check = willCheck,
     .resolve = willResolve,
@@ -42,6 +42,7 @@ pub const executors_will: Ability = .{
     .eligible = enemyEndsAssaultActivation,
     .on = willHeard,
 };
+pub const executors_will = Ability.sizedBy(&.{.faction_indicator}, executors_will_written);
 pub const khassar_de_templari: Ability = .{
     .kind = .active,
     .gate = beforeActionGate,
