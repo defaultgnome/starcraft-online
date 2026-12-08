@@ -6,7 +6,6 @@ import {
   inviteQuery,
   limitsFor,
   matchTables,
-  name_bytes_max,
   nameFits,
   parseInvite,
   parseWhole,
@@ -16,6 +15,7 @@ import {
   tableOf,
   timerChoice,
 } from "./table-view";
+import { table_name_bytes_max } from "../../gen/limits";
 
 function table(id: number, name: string, guest_id: number | null = null): Table {
   const seat = (user_id: number) => ({
@@ -94,17 +94,19 @@ describe("table view", () => {
   });
 
   it("counts a table name in UTF-8 bytes, as the server does", () => {
-    expect(nameFits("a".repeat(name_bytes_max))).toBe(true);
-    expect(nameFits("a".repeat(name_bytes_max + 1))).toBe(false);
+    expect(nameFits("a".repeat(table_name_bytes_max))).toBe(true);
+    expect(nameFits("a".repeat(table_name_bytes_max + 1))).toBe(false);
     // 20 two-byte letters fit exactly; 21 are 42 bytes though only 21 characters.
-    expect(nameFits("é".repeat(name_bytes_max / 2))).toBe(true);
-    expect(nameFits("é".repeat(name_bytes_max / 2 + 1))).toBe(false);
+    expect(nameFits("é".repeat(table_name_bytes_max / 2))).toBe(true);
+    expect(nameFits("é".repeat(table_name_bytes_max / 2 + 1))).toBe(false);
   });
 
   it("cuts an overlong name to the longest prefix that fits, whole characters only", () => {
     expect(fitName("short")).toBe("short");
-    expect(fitName("a".repeat(name_bytes_max + 5))).toBe("a".repeat(name_bytes_max));
-    expect(fitName(`${"a".repeat(name_bytes_max - 1)}é`)).toBe("a".repeat(name_bytes_max - 1));
-    expect(fitName("😀".repeat(20))).toBe("😀".repeat(name_bytes_max / 4));
+    expect(fitName("a".repeat(table_name_bytes_max + 5))).toBe("a".repeat(table_name_bytes_max));
+    expect(fitName(`${"a".repeat(table_name_bytes_max - 1)}é`)).toBe(
+      "a".repeat(table_name_bytes_max - 1),
+    );
+    expect(fitName("😀".repeat(20))).toBe("😀".repeat(table_name_bytes_max / 4));
   });
 });
