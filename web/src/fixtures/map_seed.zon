@@ -1,0 +1,47 @@
+.{
+    .name = "Seed",
+    .width = 5400,
+    .height = 3600,
+    .terrain = .{
+        // A wall in the middle of the battlefield.
+        .{
+            .footprint = .{
+                .{ .x = 2400, .y = 1500 },
+                .{ .x = 3000, .y = 1500 },
+                .{ .x = 3000, .y = 2100 },
+                .{ .x = 2400, .y = 2100 },
+            },
+            .size = 3,
+            .kind = .wall,
+        },
+        // A platform with an Access Point on its left edge.
+        .{
+            .footprint = .{
+                .{ .x = 600, .y = 600 },
+                .{ .x = 1800, .y = 600 },
+                .{ .x = 1800, .y = 1500 },
+                .{ .x = 600, .y = 1500 },
+            },
+            .size = 2,
+            .kind = .platform,
+            .access_points = .{
+                .{ .a = .{ .x = 600, .y = 900 }, .b = .{ .x = 600, .y = 1200 } },
+            },
+        },
+        // A platform stacked on the one above, Effective Size 4.
+        .{
+            .footprint = .{
+                .{ .x = 900, .y = 700 },
+                .{ .x = 1500, .y = 700 },
+                .{ .x = 1500, .y = 1100 },
+                .{ .x = 900, .y = 1100 },
+            },
+            .size = 2,
+            .kind = .platform,
+            .on = 1,
+            .access_points = .{
+                .{ .a = .{ .x = 900, .y = 800 }, .b = .{ .x = 900, .y = 1000 } },
+            },
+        },
+    },
+}
