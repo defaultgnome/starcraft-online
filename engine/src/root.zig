@@ -16,6 +16,7 @@ pub const wasm_abi = @import("wasm_abi.zig");
 pub const abilities = @import("abilities.zig");
 pub const dice = @import("dice.zig");
 pub const missions = @import("missions.zig");
+pub const map_preview = @import("map_preview.zig");
 pub const targeting = @import("attack/targeting.zig");
 pub const sequence = @import("attack/sequence.zig");
 pub const ranged_attack = @import("actions/ranged_attack.zig");
@@ -104,6 +105,7 @@ test {
     _ = @import("attack/keywords.zig");
     _ = @import("attack/sequence.zig");
     _ = @import("attack/targeting.zig");
+    _ = @import("battlefield.zig");
     _ = @import("content.zig");
     _ = @import("decision.zig");
     _ = @import("dice.zig");
@@ -117,6 +119,7 @@ test {
     _ = @import("game_view.zig");
     _ = @import("geometry.zig");
     _ = @import("lists.zig");
+    _ = @import("map_preview.zig");
     _ = @import("missions.zig");
     _ = @import("query.zig");
     _ = @import("reactions.zig");

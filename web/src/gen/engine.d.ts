@@ -261,6 +261,33 @@ export interface HashViewInput {
   view: GameView;
 }
 
+export interface BattlefieldInput {
+  map: Battlefield;
+}
+
+export interface BattlefieldCheck {
+  problem: BattlefieldProblem | null;
+}
+
+export interface LineOfSightInput {
+  map: Battlefield;
+  a: Viewpoint;
+  b: Viewpoint;
+}
+
+export interface LineOfSight {
+  visible: boolean;
+  dead_zone: boolean;
+  blockers: number[];
+  line: Segment | null;
+}
+
+export interface ClearanceObstacles {
+  walls: number[];
+  small: Clearance;
+  large: Clearance;
+}
+
 export type RulesVersion = "v2026_12";
 
 export type Phase = "movement" | "assault" | "combat" | "scoring";
@@ -809,6 +836,30 @@ export type AbilityOwner =
   | { unit: number }
   | { card: number };
 
+export interface BattlefieldProblem {
+  fault: BattlefieldFault;
+  piece: number | null;
+}
+
+export interface Viewpoint {
+  circle: Circle;
+  size: number;
+  flying: boolean;
+  footing: Point | null;
+}
+
+export interface Segment {
+  a: Point;
+  b: Point;
+}
+
+export interface Clearance {
+  gap_width: number;
+  closures: Segment[];
+  edges: Edge[];
+  portals: Portal[];
+}
+
 export interface Terrain {
   footprint: Point[];
   size: number;
@@ -987,12 +1038,22 @@ export interface TriggerEntered {
   via: DeployVia;
 }
 
-export type TerrainKind = "wall" | "platform" | "ramp" | "grass";
+export type BattlefieldFault = "side_out_of_range" | "too_many_terrain" | "too_many_vertices" | "coordinate_out_of_range" | "not_convex" | "wrong_winding" | "too_many_access_points" | "access_point_off_edge" | "unknown_parent" | "stack_too_deep" | "effective_size_too_large" | "grass_size";
 
-export interface Segment {
-  a: Point;
-  b: Point;
+export interface Edge {
+  piece: number;
+  segment: Segment;
 }
+
+export interface Portal {
+  piece: number;
+  segment: Segment;
+  inner: number | null;
+  outer: number | null;
+  usable: boolean;
+}
+
+export type TerrainKind = "wall" | "platform" | "ramp" | "grass";
 
 export type Base =
   | { circle: BaseCircle };
@@ -1172,4 +1233,16 @@ export interface EngineExports {
   availableSupply(ptr: number, len: number): number;
   /** JSON `HashViewInput` in, `WasmResult<string>` out: 16 hex digits. */
   hashView(ptr: number, len: number): number;
+  /** The load check. JSON `BattlefieldInput` in, `WasmResult<BattlefieldCheck>` out. */
+  checkBattlefield(ptr: number, len: number): number;
+  /**
+   * JSON `LineOfSightInput` in, `WasmResult<LineOfSight>` out. A base of radius 1 is a
+   * point.
+   */
+  lineOfSight(ptr: number, len: number): number;
+  /**
+   * JSON `BattlefieldInput` in, `WasmResult<ClearanceObstacles>` out: Gap Clearance of 1"
+   * (small) and 3" (large) as closure segments.
+   */
+  clearanceObstacles(ptr: number, len: number): number;
 }
