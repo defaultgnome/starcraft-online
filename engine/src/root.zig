@@ -104,6 +104,7 @@ test {
     _ = @import("abilities/payment.zig");
     _ = @import("abilities/reader.zig");
     _ = @import("abilities/use.zig");
+    _ = @import("abilities/notify_test.zig");
     _ = @import("compact.zig");
     _ = @import("query/Scratch.zig");
     _ = @import("query/eligibility.zig");

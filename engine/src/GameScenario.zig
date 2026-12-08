@@ -7,6 +7,7 @@
 const std = @import("std");
 const data = @import("data");
 const abilities = @import("abilities.zig");
+const arrival = @import("abilities/arrival.zig");
 const ability_input = @import("abilities/input.zig");
 const casualties = @import("attack/casualties.zig");
 const command_file = @import("command.zig");
@@ -16,6 +17,7 @@ const ids = @import("ids.zig");
 const notify_file = @import("abilities/notify.zig");
 const player_file = @import("player.zig");
 const reactions = @import("reactions.zig");
+const tokens = @import("abilities/tokens.zig");
 const use_file = @import("abilities/use.zig");
 const Battlefield = @import("battlefield.zig").Battlefield;
 const Command = command_file.Command;
@@ -255,8 +257,8 @@ pub fn passed(s: *GameScenario, player: ids.PlayerId) void {
     s.state.public.players[player].passed = true;
 }
 
-pub fn reactionUsed(s: *GameScenario, player: ids.PlayerId) void {
-    s.state.public.players[player].reaction_used = true;
+pub fn reactionUsed(s: *GameScenario, player: ids.PlayerId, used: bool) void {
+    s.state.public.players[player].reaction_used = used;
 }
 
 /// Drops every Decision and every Resolution that waits. Never one without the other.
@@ -302,7 +304,9 @@ pub fn use(s: *GameScenario, used: Use) !game.StepResult {
 // Below `step`, for the tests of one handler. Each runs on a fresh Exec over the State, and
 // keeps its events for `emitted`.
 
-fn freshExec(s: *GameScenario) *Exec {
+/// A new Exec over the State, for the white-box tests next to the source that drive an engine
+/// internal no method here reaches.
+pub fn freshExec(s: *GameScenario) *Exec {
     s.scratch.forget();
     s.exec = Exec.init(s.arena.allocator(), &s.state);
     return &s.exec.?;
@@ -311,6 +315,12 @@ fn freshExec(s: *GameScenario) *Exec {
 /// The handler of a use of an ability, with no `step` around it.
 pub fn useNow(s: *GameScenario, used: Command.UseAbility) !?Rejection {
     return use_file.handleUse(s.freshExec(), used);
+}
+
+/// Pays for and resolves a use of an ability at once, with no Decision, no check of whose turn
+/// it is and no payment: the acting Unit's ability as `used` names it.
+pub fn resolve(s: *GameScenario, used: abilities.Use) !?Rejection {
+    return use_file.payAndResolve(s.freshExec(), used, used.acting_unit, &.{}, &.{});
 }
 
 pub fn choose(s: *GameScenario, player: ids.PlayerId, option: u8) !?Rejection {
@@ -364,6 +374,44 @@ pub fn ctx(s: *GameScenario, player: ids.PlayerId, ability: data.AbilityId) Ctx 
 /// The Rejection a Ctx's code ended with, as `step` would answer it.
 pub fn refusal(running: *const Ctx, result: Ctx.Error!void) !?Rejection {
     return use_file.run(running, result);
+}
+
+/// Arrival code for a test's own abilities and for Ctx-level tests of it.
+pub fn deployAtIndicator(
+    running: *Ctx,
+    id: ids.UnitId,
+    token: u16,
+    path: command_file.LeaderPath,
+) Ctx.Error!void {
+    return arrival.deployAtIndicator(running, id, token, path);
+}
+
+pub fn denyEdge(running: *Ctx, player: ids.PlayerId, edge: player_file.EdgeRef) Ctx.Error!void {
+    return arrival.denyEdge(running, player, edge);
+}
+
+pub fn otherThanOwnEdge(via: command_file.DeployVia) bool {
+    return arrival.otherThanOwnEdge(via);
+}
+
+pub fn anotherDeployedThisRound(reader_of: *const Reader, arriving: ids.UnitId, tag: ?data.CombatTag) bool {
+    return arrival.anotherDeployedThisRound(reader_of, arriving, tag);
+}
+
+/// The id the next token takes, and why one more would be refused.
+pub fn nextTokenId(s: *const GameScenario) u16 {
+    return tokens.nextId(&s.state.public);
+}
+
+pub fn tokenRefusal(s: *const GameScenario, added: u8) ?Rejection {
+    return tokens.refusal(&s.state.public, added);
+}
+
+pub const tokens_max = tokens.tokens_max;
+
+/// What `player` is shown of the game.
+pub fn viewOf(s: *GameScenario, player: ?ids.PlayerId) !GameView {
+    return game.view(s.arena.allocator(), &s.state, player);
 }
 
 /// What the handlers run below `step` emitted, as of the last of them.
