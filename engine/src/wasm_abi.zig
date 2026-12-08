@@ -11,6 +11,9 @@ const game = @import("game.zig");
 const query = @import("query.zig");
 const scene = @import("query/scene.zig");
 const lists = @import("lists.zig");
+const map_preview = @import("map_preview.zig");
+const Battlefield = @import("battlefield.zig").Battlefield;
+const geometry = @import("geometry.zig");
 const RulesVersion = @import("rules_version.zig").RulesVersion;
 const ActionKind = @import("action.zig").ActionKind;
 const Event = @import("event.zig").Event;
@@ -21,7 +24,8 @@ const Trigger = @import("trigger.zig").Trigger;
 /// kilobytes; larger input is refused with a `failure` result.
 pub const input_len_max = 1 << 20;
 
-const RunError = game.ApplyError || query.Error || error{UnknownWeapon};
+const RunError = game.ApplyError || query.Error || map_preview.Error ||
+    error{UnknownWeapon};
 
 /// Bytes before the JSON in a result buffer: the JSON's length.
 pub const result_header_len = 4;
@@ -107,6 +111,18 @@ pub const AvailableSupplyInput = struct {
 
 pub const HashViewInput = struct {
     view: GameView,
+};
+
+/// A battlefield alone: `checkBattlefield` and `clearanceObstacles`.
+pub const BattlefieldInput = struct {
+    map: Battlefield,
+};
+
+/// Line of sight between two bases on a battlefield with no Units.
+pub const LineOfSightInput = struct {
+    map: Battlefield,
+    a: geometry.Viewpoint,
+    b: geometry.Viewpoint,
 };
 
 pub fn WasmResult(comptime T: type) type {
@@ -212,6 +228,42 @@ pub fn availableSupplyJson(gpa: Allocator, input_json: []const u8) Allocator.Err
 /// Result buffer for `HashViewInput` JSON; the caller frees it with `gpa`.
 pub fn hashViewJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
     return call(gpa, HashViewInput, []const u8, hashViewInput, input_json);
+}
+
+/// Result buffer for `BattlefieldInput` JSON; the caller frees it with `gpa`.
+pub fn checkBattlefieldJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
+    const Check = map_preview.BattlefieldCheck;
+    return call(gpa, BattlefieldInput, Check, checkBattlefieldInput, input_json);
+}
+
+/// Result buffer for `LineOfSightInput` JSON; the caller frees it with `gpa`.
+pub fn lineOfSightJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
+    return call(gpa, LineOfSightInput, map_preview.LineOfSight, lineOfSightInput, input_json);
+}
+
+/// Result buffer for `BattlefieldInput` JSON; the caller frees it with `gpa`.
+pub fn clearanceObstaclesJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
+    const Found = map_preview.ClearanceObstacles;
+    return call(gpa, BattlefieldInput, Found, clearanceObstaclesInput, input_json);
+}
+
+fn checkBattlefieldInput(
+    arena: Allocator,
+    input: BattlefieldInput,
+) RunError!map_preview.BattlefieldCheck {
+    _ = arena;
+    return map_preview.checkBattlefield(&input.map);
+}
+
+fn lineOfSightInput(arena: Allocator, input: LineOfSightInput) RunError!map_preview.LineOfSight {
+    return map_preview.lineOfSight(arena, &input.map, input.a, input.b);
+}
+
+fn clearanceObstaclesInput(
+    arena: Allocator,
+    input: BattlefieldInput,
+) RunError!map_preview.ClearanceObstacles {
+    return map_preview.clearanceObstacles(arena, &input.map);
 }
 
 fn validTargetsInput(
@@ -471,6 +523,18 @@ pub const typescript_exports =
     \\  availableSupply(ptr: number, len: number): number;
     \\  /** JSON `HashViewInput` in, `WasmResult<string>` out: 16 hex digits. */
     \\  hashView(ptr: number, len: number): number;
+    \\  /** The load check. JSON `BattlefieldInput` in, `WasmResult<BattlefieldCheck>` out. */
+    \\  checkBattlefield(ptr: number, len: number): number;
+    \\  /**
+    \\   * JSON `LineOfSightInput` in, `WasmResult<LineOfSight>` out. A base of radius 1 is a
+    \\   * point.
+    \\   */
+    \\  lineOfSight(ptr: number, len: number): number;
+    \\  /**
+    \\   * JSON `BattlefieldInput` in, `WasmResult<ClearanceObstacles>` out: Gap Clearance of 1"
+    \\   * (small) and 3" (large) as closure segments.
+    \\   */
+    \\  clearanceObstacles(ptr: number, len: number): number;
     \\}
     \\
 ;
@@ -636,6 +700,33 @@ test "supplyJson: R-086 and Units in Reserves" {
             "{\"unit\":3,\"current\":1}]}}",
         buffer,
     );
+}
+
+test "checkBattlefieldJson passes an empty battlefield and refuses unknown fields" {
+    const gpa = std.testing.allocator;
+    const map = "{\"width\":5400,\"height\":3600,\"terrain\":[]";
+    const passed = try checkBattlefieldJson(gpa, "{\"map\":" ++ map ++ "}}");
+    defer gpa.free(passed);
+    try expectResult("{\"ok\":{\"problem\":null}}", passed);
+    const with_art = try checkBattlefieldJson(gpa, "{\"map\":" ++ map ++ ",\"art\":1}}");
+    defer gpa.free(with_art);
+    try expectResult(unreadable, with_art);
+}
+
+test "lineOfSightJson and clearanceObstaclesJson answer on an empty battlefield" {
+    const gpa = std.testing.allocator;
+    const map = "{\"width\":5400,\"height\":3600,\"terrain\":[]}";
+    const base = "{\"circle\":{\"centre\":{\"x\":500,\"y\":500},\"radius\":63}," ++
+        "\"size\":1,\"flying\":false,\"footing\":null}";
+    const input = "{\"map\":" ++ map ++ ",\"a\":" ++ base ++ ",\"b\":" ++ base ++ "}";
+    const sight = try lineOfSightJson(gpa, input);
+    defer gpa.free(sight);
+    const visible = "{\"ok\":{\"visible\":true";
+    try std.testing.expect(std.mem.startsWith(u8, sight[result_header_len..], visible));
+    const clearance = try clearanceObstaclesJson(gpa, "{\"map\":" ++ map ++ "}");
+    defer gpa.free(clearance);
+    const prefix = "{\"ok\":{\"walls\":[],\"small\":{\"gap_width\":100";
+    try std.testing.expect(std.mem.startsWith(u8, clearance[result_header_len..], prefix));
 }
 
 test "EngineExports lists exactly the export fns of wasm.zig" {

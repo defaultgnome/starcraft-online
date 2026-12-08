@@ -1,4 +1,5 @@
 import { For, Show } from "solid-js";
+import { DataErrorLink } from "../ui/DataErrorLink";
 import { Icon } from "../ui/Icon";
 import { GroupHead } from "./GroupHead";
 import type { SideModel, UnitModel } from "./view-model";
@@ -49,6 +50,7 @@ export function UnitRow(props: { unit: UnitModel }) {
           <For each={props.unit.upgrades}>{(upgrade) => <span class="upg">{upgrade}</span>}</For>
         </div>
       </Show>
+      <DataErrorLink faction={props.unit.faction} unit_name={props.unit.name} />
     </div>
   );
 }

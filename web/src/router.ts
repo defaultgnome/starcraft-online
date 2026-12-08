@@ -27,6 +27,7 @@ export const Router = createRouter({
     { path: "/dev/game", component: lazy(() => import("./pages/DevGame")) },
     { path: "/dev/gallery", component: lazy(() => import("./pages/DevGallery")) },
     { path: "/dev/cards", component: lazy(() => import("./pages/DevCards")) },
+    { path: "/dev/maps", component: lazy(() => import("./pages/DevMaps")) },
     { path: "*404", component: lazy(() => import("./pages/NotFound")) },
   ],
 });

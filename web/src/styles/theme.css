@@ -84,7 +84,7 @@ body{margin:0;background:#020914}
 .ban>div{position:relative;display:flex;align-items:center;gap:18px;min-height:78px;padding:0 48px 0 14px;overflow:hidden;background:linear-gradient(90deg,var(--bg2),color-mix(in srgb,var(--e1) 55%,var(--bg1)));clip-path:polygon(0 0,calc(100% - 25px) 0,100% 50%,calc(100% - 25px) 100%,0 100%)}
 .ban.dim{background:var(--e1)}.ban.dim>div{background:linear-gradient(90deg,var(--bg1),var(--bg2))}
 .hexp{position:absolute;right:0;top:0;height:100%;width:62%;pointer-events:none;opacity:.22;-webkit-mask-image:linear-gradient(90deg,transparent,#000);mask-image:linear-gradient(90deg,transparent,#000)}
-.hex{clip-path:polygon(50% 0,93% 25%,93% 75%,50% 100%,7% 75%,7% 25%)}
+.hex{clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
 .av{display:inline-flex;flex:none;padding:2px;background:linear-gradient(180deg,var(--ehi),var(--e2))}
 .av>span{flex:1;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 30%,var(--bg2),var(--bg0));color:var(--t1);font-weight:700;font-stretch:125%}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;box-shadow:0 0 8px currentColor}
@@ -152,3 +152,5 @@ a.tab{display:block;text-decoration:none}
 .side.on::after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;background:linear-gradient(90deg,transparent,var(--e3) 20%,var(--ehi) 50%,var(--e3) 80%,transparent);box-shadow:0 0 12px var(--glow)}
 .side.on .vp b{font-size:30px;text-shadow:0 0 16px var(--glow),0 0 4px var(--glow)}
 .fr.is-act{border-color:color-mix(in srgb,var(--e3) 55%,var(--e2));box-shadow:0 0 0 1px rgba(0,0,0,.6),0 0 0 2px color-mix(in srgb,var(--e0) 80%,transparent),inset 0 0 0 1px color-mix(in srgb,var(--ehi) 10%,transparent),inset 0 -22px 28px -18px var(--glow),0 0 6px var(--glow2)}
+
+.sc{--bad:#ff5a5a}

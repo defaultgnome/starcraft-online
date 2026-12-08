@@ -12,7 +12,8 @@ import { SvgDefs } from "../ui/SvgDefs";
 import { Toaster } from "../ui/Toaster";
 import { ConnectionBanner } from "./ConnectionBanner";
 import { enteredGame, markEntered, shouldEnterGame } from "./enter-game";
-import { chromeFor, headerFor, isPublic, next_key, redirectFor } from "./guard";
+import { Footer } from "./Footer";
+import { chromeFor, footerFor, headerFor, isPublic, next_key, redirectFor } from "./guard";
 import { Header } from "./Header";
 import { TabBar } from "./TabBar";
 
@@ -46,7 +47,9 @@ export function Shell(props: { children: JSX.Element }) {
       <ConnectionBanner />
       <Switch fallback={<Page>{props.children}</Page>}>
         <Match when={guard.failed()}>
-          <ErrorState message="Can't reach the server." onRetry={() => guard.retry()} />
+          <Fill>
+            <ErrorState message="Can't reach the server." onRetry={() => guard.retry()} />
+          </Fill>
         </Match>
         <Match when={guard.waiting()}>
           <div class="flex flex-1 items-center justify-center">
@@ -54,6 +57,9 @@ export function Shell(props: { children: JSX.Element }) {
           </div>
         </Match>
       </Switch>
+      <Show when={footerFor(location.pathname)}>
+        <Footer />
+      </Show>
       <Show when={chrome() && isPhone()}>
         <TabBar />
       </Show>
@@ -106,10 +112,28 @@ function Page(props: { children: JSX.Element }) {
   return (
     <Errored
       fallback={() => (
-        <ErrorState message="This page failed to load." onRetry={() => window.location.reload()} />
+        <Fill>
+          <ErrorState
+            message="This page failed to load."
+            onRetry={() => window.location.reload()}
+          />
+        </Fill>
       )}
     >
-      <Loading fallback={<Spinner />}>{props.children}</Loading>
+      <Loading
+        fallback={
+          <Fill>
+            <Spinner />
+          </Fill>
+        }
+      >
+        {props.children}
+      </Loading>
     </Errored>
   );
+}
+
+/** Takes the page's height while there is no page, so the footer stays at the bottom. */
+function Fill(props: { children: JSX.Element }) {
+  return <div class="flex flex-1 flex-col justify-center">{props.children}</div>;
 }
