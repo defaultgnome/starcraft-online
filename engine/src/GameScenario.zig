@@ -124,12 +124,6 @@ pub fn sizeTokens(_: *GameScenario, radius: ?i32) void {
     abilities.sizeTokensForTest(radius);
 }
 
-/// The abilities that wait on a token size run as written, for a test that sets tokens itself.
-/// Undone by `deinit`.
-pub fn writtenAbilities(_: *GameScenario) void {
-    abilities.writtenForTest(true);
-}
-
 /// A Unit of `model_count` Models waiting in Reserves. Ids count up from 1.
 pub fn unit(
     s: *GameScenario,
@@ -305,9 +299,8 @@ pub fn use(s: *GameScenario, used: Use) !game.StepResult {
 // Below `step`, for the tests of one handler. Each runs on a fresh Exec over the State, and
 // keeps its events for `emitted`.
 
-/// A new Exec over the State, for the white-box tests next to the source that drive an engine
-/// internal no method here reaches.
-pub fn freshExec(s: *GameScenario) *Exec {
+/// A new Exec over the State, kept in `exec` for `emitted`.
+fn freshExec(s: *GameScenario) *Exec {
     s.scratch.forget();
     s.exec = Exec.init(s.arena.allocator(), &s.state);
     return &s.exec.?;
@@ -393,42 +386,11 @@ pub fn checkTarget(
     return targeting.checkTarget(&reader_of, attacker, weapon, target, spotter);
 }
 
-/// What may be shot with the weapon, and the dice the Batch would roll.
+/// What may be shot with the weapon, and the dice the Batch would roll, with the scenario's
+/// lookup (`query.validTargets` has none, so it cannot see abilities a test supplies).
 pub fn validTargets(s: *GameScenario, id: ids.UnitId, weapon: u8) ![]const targeting.TargetOption {
     const reader_of = s.reader();
     return targeting.validTargets(&reader_of, id, weapon);
-}
-
-pub const queued_triggers_max = reactions.queued_triggers_max;
-pub const trigger_depth_max = notify_file.trigger_depth_max;
-
-/// The hash two views are compared by (replays, redaction, compaction).
-pub fn viewHash(seen: GameView) u64 {
-    return @import("view_hash.zig").hashView(seen);
-}
-
-/// What `command` does with a scratch of the caller's: for a test that fails its allocations.
-pub fn commandUsing(
-    s: *GameScenario,
-    scratch: *std.heap.ArenaAllocator,
-    player: ids.PlayerId,
-    sent: Command,
-) !game.StepResult {
-    s.scratch.forget();
-    return game.step(s.arena.allocator(), scratch, &s.state, player, sent);
-}
-
-/// The State as it stands, to compare with `expectUnchanged` once something failed.
-pub fn snapshot(s: *const GameScenario) State {
-    return s.state;
-}
-
-pub fn expectUnchanged(s: *const GameScenario, before: State) !void {
-    try std.testing.expectEqualSlices(
-        u8,
-        std.mem.asBytes(&before),
-        std.mem.asBytes(&s.state),
-    );
 }
 
 /// A Ctx as the ability being resolved for `player` has one, over a fresh Exec.
@@ -446,48 +408,6 @@ pub fn ctx(s: *GameScenario, player: ids.PlayerId, ability: data.AbilityId) Ctx 
 /// The Rejection a Ctx's code ended with, as `step` would answer it.
 pub fn refusal(running: *const Ctx, result: Ctx.Error!void) !?Rejection {
     return use_file.run(running, result);
-}
-
-/// Arrival code for a test's own abilities and for Ctx-level tests of it.
-pub fn deployAtIndicator(
-    running: *Ctx,
-    id: ids.UnitId,
-    token: u16,
-    path: command_file.LeaderPath,
-) Ctx.Error!void {
-    return arrival.deployAtIndicator(running, id, token, path);
-}
-
-pub fn denyEdge(running: *Ctx, player: ids.PlayerId, edge: player_file.EdgeRef) Ctx.Error!void {
-    return arrival.denyEdge(running, player, edge);
-}
-
-pub fn otherThanOwnEdge(via: command_file.DeployVia) bool {
-    return arrival.otherThanOwnEdge(via);
-}
-
-pub fn anotherDeployedThisRound(
-    reader_of: *const Reader,
-    arriving: ids.UnitId,
-    tag: ?data.CombatTag,
-) bool {
-    return arrival.anotherDeployedThisRound(reader_of, arriving, tag);
-}
-
-/// The id the next token takes, and why one more would be refused.
-pub fn nextTokenId(s: *const GameScenario) u16 {
-    return tokens.nextId(&s.state.public);
-}
-
-pub fn tokenRefusal(s: *const GameScenario, added: u8) ?Rejection {
-    return tokens.refusal(&s.state.public, added);
-}
-
-pub const tokens_max = tokens.tokens_max;
-
-/// What `player` is shown of the game.
-pub fn viewOf(s: *GameScenario, player: ?ids.PlayerId) !GameView {
-    return game.view(s.arena.allocator(), &s.state, player);
 }
 
 /// What the handlers run below `step` emitted, as of the last of them.

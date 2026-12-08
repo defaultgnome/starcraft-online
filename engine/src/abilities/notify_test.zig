@@ -4,6 +4,7 @@
 const std = @import("std");
 const data = @import("data");
 const abilities = @import("../abilities.zig");
+const Exec = @import("../exec.zig").Exec;
 const stack = @import("../decision_stack.zig");
 const Battlefield = @import("../battlefield.zig").Battlefield;
 const Ctx = @import("ctx.zig").Ctx;
@@ -72,8 +73,9 @@ test "an ability whose Choice waits beneath a Reaction Window resolves once, whe
     try expectEqual(null, try s.resolve(use));
     try expectEqual(0, s.unitOf(marines).damage);
     // The window is declined and its offer has nothing more to ask.
-    try stack.dismiss(s.freshExec());
-    _ = stack.next(&s.exec.?).?;
+    var exec = Exec.init(s.arena.allocator(), &s.state);
+    try stack.dismiss(&exec);
+    _ = stack.next(&exec).?;
     try expectEqual(0, s.unitOf(marines).damage);
     s.useAbilities(&lookup);
     try expectEqual(null, try s.choose(1, 1));

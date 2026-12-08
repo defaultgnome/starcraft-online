@@ -26,17 +26,17 @@ test "the 65th token is refused, and a removed token's id is never used again" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     for (0..tokens.tokens_max) |index| {
-        try expectEqual(null, s.tokenRefusal(1));
-        const id = s.nextTokenId();
+        try expectEqual(null, tokens.refusal(s.view(), 1));
+        const id = tokens.nextId(s.view());
         try expectEqual(index, id);
         try s.apply(.{ .token_added = token(id, spot(1000, 1000)) });
     }
-    try expectEqual(engine.Rejection.too_many_tokens, s.tokenRefusal(1));
+    try expectEqual(engine.Rejection.too_many_tokens, tokens.refusal(s.view(), 1));
     try s.apply(.{ .token_removed = .{ .id = 5 } });
-    try expectEqual(null, s.tokenRefusal(1));
+    try expectEqual(null, tokens.refusal(s.view(), 1));
     // Force Wall sets two at once.
-    try expectEqual(engine.Rejection.too_many_tokens, s.tokenRefusal(2));
-    try expectEqual(tokens.tokens_max, s.nextTokenId());
+    try expectEqual(engine.Rejection.too_many_tokens, tokens.refusal(s.view(), 2));
+    try expectEqual(tokens.tokens_max, tokens.nextId(s.view()));
     const reused = s.apply(.{ .token_added = token(5, spot(1000, 1000)) });
     try std.testing.expectError(error.TokenIdReused, reused);
 }

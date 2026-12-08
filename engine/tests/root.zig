@@ -24,7 +24,6 @@ test {
     _ = @import("game/abilities/zerg_raptor_and_speed.zig");
     _ = @import("game/abilities/zerg_arrival.zig");
     _ = @import("game/abilities/zerg_morph_and_summon.zig");
-    _ = @import("game/arrival.zig");
     _ = @import("game/attack.zig");
     _ = @import("game/attack_hooks.zig");
     _ = @import("game/auras.zig");

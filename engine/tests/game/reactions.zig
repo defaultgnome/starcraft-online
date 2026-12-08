@@ -56,6 +56,9 @@ const Charge = struct {
     }
 };
 
+/// `reactions.queued_triggers_max`: two Triggers for every Model the board can hold.
+const queued_triggers_max = 2 * engine.geometry.limits.board_model_count_max;
+
 const shells: engine.Command = .{ .react = .{
     .unit = Charge.marauders,
     .ability = .concussive_shells,
@@ -214,7 +217,7 @@ test "the queue behind an open window holds as many Triggers as the board can de
     defer c.s.deinit();
     try c.declare(&.{Charge.charged});
     // Past the old limit of 64, up to the named one.
-    for (1..GameScenario.queued_triggers_max) |_| try c.declare(&.{Charge.charged});
+    for (1..queued_triggers_max) |_| try c.declare(&.{Charge.charged});
     try expect(c.window() != null);
     try expectEqual(1, c.s.resolvingCount());
 }

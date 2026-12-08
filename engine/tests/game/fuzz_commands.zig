@@ -292,8 +292,10 @@ pub const Guess = struct {
         return found;
     }
 
-    /// Any Model of one within the reach of Close Combat of any Model of the other.
+    /// Any Model of one within the reach of Close Combat of any Model of the other; none of a Unit
+    /// that is not on the battlefield, as `Reader.unitWithin` has it.
     fn withinReach(a: *const Unit, b: Unit) bool {
+        if (!a.onBattlefield() or !b.onBattlefield()) return false;
         for (a.models) |from| for (b.models) |to| {
             const near = engine.geometry.circlesWithin(
                 .{ .centre = from.position, .radius = from.base.circle.radius },

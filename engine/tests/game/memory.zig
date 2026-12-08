@@ -4,7 +4,6 @@
 
 const std = @import("std");
 const engine = @import("engine");
-const GameScenario = engine.GameScenario;
 const fuzz_commands = @import("fuzz_commands.zig");
 const fuzz_setup = @import("fuzz_setup.zig");
 const Allocator = std.mem.Allocator;
@@ -54,10 +53,12 @@ const Side = struct {
         errdefer fresh.deinit();
         const copy = try engine.compact(fresh.allocator(), &side.state);
         try std.testing.expectEqualDeep(side.state, copy);
-        try std.testing.expectEqual(
-            GameScenario.viewHash(side.state.public),
-            GameScenario.viewHash(copy.public),
-        );
+        // Hashed in a scratch arena of its own: this one's size is what the test measures.
+        var hashing: std.heap.ArenaAllocator = .init(side.gpa);
+        defer hashing.deinit();
+        const before = try engine.query.hashView(hashing.allocator(), &side.state.public);
+        const after = try engine.query.hashView(hashing.allocator(), &copy.public);
+        try std.testing.expectEqualStrings(before, after);
         side.arena.deinit();
         side.arena = fresh;
         side.state = copy;

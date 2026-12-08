@@ -1,8 +1,11 @@
-//! Game tests: the ways a Unit arrives from Reserves other than from its own Entry Edge. The
+//! The ways a Unit arrives from Reserves other than from its own Entry Edge. The
 //! abilities here are the tests' own, standing in for the cards'.
 
 const std = @import("std");
-const engine = @import("engine");
+const engine = @import("../root.zig");
+const arrival_file = @import("arrival.zig");
+const game = @import("../game.zig");
+const tokens = @import("tokens.zig");
 const run = GameScenario.refusal;
 const data = @import("data");
 const GameScenario = engine.GameScenario;
@@ -94,7 +97,7 @@ fn hearArrival(_: *engine.Ctx, occasion: engine.abilities.Occasion) engine.Ctx.E
     switch (occasion.trigger) {
         .entered_battlefield => |entered| {
             heard_via = entered.via;
-            if (GameScenario.otherThanOwnEdge(entered.via)) overcharged += 1;
+            if (arrival_file.otherThanOwnEdge(entered.via)) overcharged += 1;
         },
         .place_resolved => places_heard += 1,
         .move_ended => moves_heard += 1,
@@ -131,7 +134,7 @@ fn deployWhich(
     answer: engine.Command.AbilityInput,
 ) engine.Ctx.Error!void {
     const unit = answer.targets[0].unit;
-    try GameScenario.deployAtIndicator(ctx, unit, indicator_token, answer.path.?);
+    try arrival_file.deployAtIndicator(ctx, unit, indicator_token, answer.path.?);
 }
 
 /// Infested Drop: Zagara's Base counts as an Entry Edge for a combined Supply of 1 each Round.
@@ -192,7 +195,7 @@ const armed_and_ready: Ability = .{
 fn armedArrive(reader: *const engine.Reader, arrival: Arrival) Permit {
     if (arrival.via != .table_edge) return .{ .refused = .not_eligible_now };
     if (!reader.hasTag(arrival.unit, .biological)) return .{ .refused = .target_illegal };
-    if (GameScenario.anotherDeployedThisRound(reader, arrival.unit, .biological)) {
+    if (arrival_file.anotherDeployedThisRound(reader, arrival.unit, .biological)) {
         return .{ .refused = .ability_used_up };
     }
     return .{ .allowed = .{ .enemy_distance_more_than = 1000 } };
@@ -282,9 +285,9 @@ test "ComSat Station denies an edge to the enemy until the End of the Round" {
     var ctx = comsat(&s);
     // An Entry Edge cannot be selected.
     const entry: engine.EdgeRef = .{ .side = .top, .from = 0, .to = 900 };
-    try expectEqual(.target_illegal, (try run(&ctx, GameScenario.denyEdge(&ctx, 0, entry))).?);
+    try expectEqual(.target_illegal, (try run(&ctx, arrival_file.denyEdge(&ctx, 0, entry))).?);
     const whole_left: engine.EdgeRef = .{ .side = .left, .from = 0, .to = 3600 };
-    try expectEqual(null, try run(&ctx, GameScenario.denyEdge(&ctx, 0, whole_left)));
+    try expectEqual(null, try run(&ctx, arrival_file.denyEdge(&ctx, 0, whole_left)));
     const denied = try s.command(0, fromLeft(marines, at(300, 1500), left_edge));
     try expectEqual(.deploy_refused, denied.rejected);
     try s.apply(.round_cleaned_up);
@@ -497,7 +500,7 @@ fn indicatorUser(s: *GameScenario) engine.Ctx {
 }
 
 fn indicator(s: *GameScenario, centre: Point) !u16 {
-    const id = s.nextTokenId();
+    const id = tokens.nextId(s.view());
     try s.apply(.{ .token_added = .{
         .id = id,
         .kind = .faction_indicator,
@@ -516,7 +519,7 @@ test "FAQ a Faction Indicator deploy: the Leading Model in Base-to-Base contact 
     const token = try indicator(&s, at(1500, 1500));
     const marines = try s.unit(0, .marine, 4, &.{});
     var ctx = indicatorUser(&s);
-    const apart = try run(&ctx, GameScenario.deployAtIndicator(&ctx, marines, token, .{
+    const apart = try run(&ctx, arrival_file.deployAtIndicator(&ctx, marines, token, .{
         .to = at(1500 + 50 + radius + 3, 1500),
     }));
     try expectEqual(.end_illegal, apart.?);
@@ -529,7 +532,7 @@ test "FAQ a Faction Indicator deploy: the Leading Model in Base-to-Base contact 
     const to = at(1500 + 50 + radius, 1500);
     const touching = try run(
         &ctx,
-        GameScenario.deployAtIndicator(&ctx, marines, token, .{ .to = to }),
+        arrival_file.deployAtIndicator(&ctx, marines, token, .{ .to = to }),
     );
     try expectEqual(null, touching);
     const deployed = s.unitOf(marines);
@@ -554,7 +557,7 @@ test "FAQ an indicator an enemy blocks wastes the deploy" {
     const marines = try s.unit(0, .marine, 4, &.{});
     var ctx = indicatorUser(&s);
     const diagonal = 50 + radius;
-    const blocked = try run(&ctx, GameScenario.deployAtIndicator(&ctx, marines, token, .{
+    const blocked = try run(&ctx, arrival_file.deployAtIndicator(&ctx, marines, token, .{
         .to = at(1500 + diagonal * 7 / 10, 1500 + diagonal * 7 / 10 + 1),
     }));
     try expectEqual(.end_illegal, blocked.?);
@@ -745,7 +748,7 @@ test "Raiders Roll under Closed Lists reveals the Unit before its Stimpack" {
     const raiders = try hiddenUnit(&s, .raynors_raider, 1);
     try s.decide(.{ .activation = .{ .player = 0 } });
     s.useAbilities(&lookup);
-    const hidden = try s.viewOf(1);
+    const hidden = try game.view(s.arena.allocator(), &s.state, 1);
     try expectEqual(null, hidden.findUnit(raiders));
     const events = (try s.command(0, stimpack(raiders))).accepted;
     var revealed: ?usize = null;
@@ -758,7 +761,7 @@ test "Raiders Roll under Closed Lists reveals the Unit before its Stimpack" {
         else => {},
     };
     try expect(revealed.? < used.?);
-    const seen = try s.viewOf(1);
+    const seen = try game.view(s.arena.allocator(), &s.state, 1);
     try expect(seen.findUnit(raiders) != null);
     try expect(!seen.findUnit(raiders).?.onBattlefield());
     const deploy: engine.Command = .{ .deploy = .{
@@ -806,9 +809,9 @@ test "ComSat denials stop at the most one Round holds" {
     for (0..engine.edges_denied_max) |index| {
         const from: i32 = @intCast(index * 400);
         const edge: engine.EdgeRef = .{ .side = .left, .from = from, .to = from + 300 };
-        try expectEqual(null, try run(&ctx, GameScenario.denyEdge(&ctx, 0, edge)));
+        try expectEqual(null, try run(&ctx, arrival_file.denyEdge(&ctx, 0, edge)));
     }
     const more: engine.EdgeRef = .{ .side = .right, .from = 0, .to = 300 };
-    try expectEqual(.target_illegal, (try run(&ctx, GameScenario.denyEdge(&ctx, 0, more))).?);
+    try expectEqual(.target_illegal, (try run(&ctx, arrival_file.denyEdge(&ctx, 0, more))).?);
     try expectEqual(engine.edges_denied_max, s.view().players[0].edges_denied.len);
 }

@@ -106,6 +106,8 @@ test {
     _ = @import("abilities/use.zig");
     _ = @import("abilities/notify_test.zig");
     _ = @import("abilities/tokens_test.zig");
+    _ = @import("abilities/arrival_test.zig");
+    _ = @import("step_oom_test.zig");
     _ = @import("view_redaction_test.zig");
     _ = @import("compact.zig");
     _ = @import("query/Scratch.zig");

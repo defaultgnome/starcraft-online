@@ -10,6 +10,9 @@ const abilities = engine.abilities;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 
+/// `notify.trigger_depth_max`: how many Triggers deep one command may nest them.
+const trigger_depth_max = 4;
+
 const open_ground: engine.Battlefield = .{ .width = 4400, .height = 3000, .terrain = &.{} };
 
 /// Engineering Bay prints Infantry Armor.
@@ -528,7 +531,7 @@ test "Triggers fired from inside `on` code stop at the depth limit" {
     } };
     s.useAbilities(&debuffing);
     try s.notify(debuffed);
-    try expectEqual(GameScenario.trigger_depth_max, debuffs_heard);
+    try expectEqual(trigger_depth_max, debuffs_heard);
 }
 
 // The attack's Triggers, heard by passives as well as offered to Reactions.

@@ -2,7 +2,6 @@
 
 const std = @import("std");
 const engine = @import("engine");
-const GameScenario = engine.GameScenario;
 const data = @import("data");
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
@@ -207,7 +206,9 @@ test "timeouts finish the Draft, and the events rebuild a Closed Lists view" {
     }
     try expectEqual(.playing, game.state.public.stage);
     const now = try engine.view(arena, &game.state, 0);
-    try expectEqual(GameScenario.viewHash(now), GameScenario.viewHash(seen));
+    const now_hash = try engine.query.hashView(arena, &now);
+    const seen_hash = try engine.query.hashView(arena, &seen);
+    try std.testing.expectEqualStrings(now_hash, seen_hash);
 }
 
 fn expectRefused(setup: engine.Setup, wanted: anyerror) !void {
