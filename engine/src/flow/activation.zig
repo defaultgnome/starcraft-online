@@ -360,7 +360,8 @@ fn hasAbility(exec: *Exec, turn: Decision.UnitTurn) Exec.Error!bool {
     assert(decisions[decisions.len - 1].unit_turn.unit == turn.unit);
     decisions[decisions.len - 1] = .{ .unit_turn = turn };
     view.decisions = decisions;
-    const usable = ability_queries.usableAbilities(exec.arena, &view, turn.unit) catch |err| {
+    var reader = exec.readerOf(&view);
+    const usable = ability_queries.usableAbilitiesOf(&reader, turn.unit) catch |err| {
         // The server's own view loads and holds the Unit.
         if (err == error.OutOfMemory) return error.OutOfMemory;
         unreachable;

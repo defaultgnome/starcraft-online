@@ -88,7 +88,7 @@ fn offer(
     const written = reader.lookup(ability);
     if (!written.implemented) return;
     const player = view.findUnit(unit).?.owner;
-    const printed = switch (availability.of(view, player, unit, owner, ability)) {
+    const printed = switch (availability.of(reader, player, unit, owner, ability)) {
         .refused => return,
         .printed => |printed| printed,
     };

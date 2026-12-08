@@ -42,7 +42,8 @@ pub fn handleUse(
     const view = exec.view();
     const top = view.decisionTop() orelse return .no_decision_pending;
     const player = top.player();
-    const printed = switch (availability.of(view, player, used.unit, used.owner, used.ability)) {
+    const reader = exec.reader();
+    const printed = switch (availability.of(&reader, player, used.unit, used.owner, used.ability)) {
         .refused => |refused| return refused,
         .printed => |printed| printed,
     };
@@ -59,7 +60,6 @@ pub fn handleUse(
         .unit => null,
     };
     var use = try useOf(exec.arena, player, used);
-    const reader = exec.readerOf(view);
     const priced = costs.price(
         &reader,
         use,

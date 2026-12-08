@@ -416,6 +416,30 @@ test "FAQ Phase Prism sets Artanis in Base-to-Base contact and returns the other
     try expectEqual(1, places_heard);
 }
 
+/// `lookup`, but with the engine's own Photon Overcharge, a Reaction that opens a window.
+fn withRealPhotonOvercharge(id: data.AbilityId) Ability {
+    if (id == .photon_overcharge) return engine.abilities.ability(id);
+    return lookup(id);
+}
+
+test "FAQ Phase Prism opens the enemy's Photon Overcharge window, which it may decline" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    _ = try begin(&s);
+    s.state.public.players[1].cards = &.{.{ .card = .{ .tactical = .overcharged_nexus } }};
+    const zealots = try s.unit(0, .zealot, 2, &.{});
+    try s.place(zealots, &.{ at(2000, 1200), at(2000, 1400) });
+    const artanis = try s.unit(0, .artanis, 1, &.{});
+    try s.decide(.{ .activation = .{ .player = 0 } });
+    s.useAbilities(&withRealPhotonOvercharge);
+    const touching = 2000 - radiusOf(.zealot) - radiusOf(.artanis);
+    const result = try s.command(0, placedFrom(artanis, zealots, at(touching, 1200)));
+    try expectEqual(.phase_prism, usedEvent(result.accepted).?.ability);
+    // Player 1 declines Photon Overcharge, the engine's own Reaction.
+    _ = (try s.command(1, .decline_reaction)).accepted;
+    try expectEqual(1, s.state.public.decisionTop().?.activation.player);
+}
+
 test "Rapid Reinforcements: PLACE (10) from another Unit, never within 8 inches of an enemy" {
     var s = GameScenario.init(table);
     defer s.deinit();

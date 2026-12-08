@@ -61,7 +61,7 @@ pub fn deployMove(
 ) Exec.Error!?Rejection {
     const found = exec.view().findUnit(unit).?;
     const reader = exec.reader();
-    const budget = budgetOf(arrival.speedInReserves(&reader, unit) orelse
+    const budget = budgetOf(characteristics.speedInReserves(&reader, unit) orelse
         return .not_eligible_now);
     const zones = try enemyZones(exec, found.owner) orelse return .not_eligible_now;
     const from = entry orelse return .deploy_refused;

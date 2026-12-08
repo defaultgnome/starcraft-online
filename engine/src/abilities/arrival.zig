@@ -222,21 +222,14 @@ pub fn anotherDeployedThisRound(
     return false;
 }
 
-/// The Speed a Deploy goes by (`characteristics.speedInReserves`), with the engine's abilities.
-pub fn speedInReserves(reader: *const Reader, id: ids.UnitId) ?u8 {
-    return characteristics.speedInReserves(reader, id);
-}
-
 /// FAQ: only an ability that says it works in Reserves (Raiders Roll) lets a Unit there use
 /// `ability`; the Unit's own passives say so.
-pub fn usableInReserves(view: *const GameView, unit: *const Unit, ability: data.AbilityId) bool {
-    // Answers read the view alone; nothing is allocated.
-    const reader: Reader = .{ .view = view };
+pub fn usableInReserves(reader: *const Reader, unit: *const Unit, ability: data.AbilityId) bool {
     var question: questions.Question = .{ .usable_in_reserves = .{
         .unit = unit.id,
         .ability = ability,
     } };
-    asking.askOwn(&reader, unit.id, &question);
+    asking.askOwn(reader, unit.id, &question);
     return question.usable_in_reserves.allowed;
 }
 
