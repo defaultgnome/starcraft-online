@@ -133,7 +133,8 @@ test "good sign-ins use up no attempts" {
     defer app.destroyForTest();
     try std.testing.expectEqual(201, try registerAs(app, mira, "10.0.0.1"));
     for (0..3) |_| {
-        try std.testing.expectEqual(200, try loginAs(app, "Mira", "correct horse", "10.0.0.8", 100));
+        const status = try loginAs(app, "Mira", "correct horse", "10.0.0.8", 100);
+        try std.testing.expectEqual(200, status);
     }
     try std.testing.expect(app.rate_limit.permits(.login, "10.0.0.8", 100));
     try std.testing.expect(app.rate_limit.permits(.login_name, "Mira", 100));

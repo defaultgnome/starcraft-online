@@ -11,7 +11,9 @@ const expectEqual = std.testing.expectEqual;
 const raiders: api.ListInput = .{
     .name = "Raider Vanguard",
     .faction = .terran,
-    .scale = .skirmish,
+    .limits = .{ .scale = .skirmish },
+    .mission_cards = &.{ .supply_drop_skirmish, .frontlines_skirmish },
+    .deployment_cards = &.{ .frontier, .power_lines },
     .faction_card = .raynors_raiders,
     .tactical_cards = &.{ .barracks, .academy },
     .units = &.{
@@ -22,8 +24,7 @@ const raiders: api.ListInput = .{
 };
 
 const table_request: api.TableCreate = .{ .name = "Ashfall", .settings = .{
-    .scale = .skirmish,
-    .minerals_limit = 5000,
+    .limits = .{ .scale = .skirmish },
     .clock_minutes = null,
     .ranked = false,
     .map = .ashfall_ruins,
@@ -66,12 +67,14 @@ const Fixture = struct {
 
     fn saveList(fixture: *Fixture, user_id: api.UserId) !api.ListId {
         const arena = fixture.arena.allocator();
-        const saved = try lists.insert(&fixture.app.store, arena, user_id, raiders, 0, rules.minerals);
+        const store = &fixture.app.store;
+        const saved = try lists.insert(store, arena, user_id, raiders, 0, rules.minerals);
         return saved.id;
     }
 
     fn path(fixture: *Fixture, leaf: []const u8) ![]const u8 {
-        return std.fmt.allocPrint(fixture.arena.allocator(), "{s}/{s}", .{ fixture.table_path, leaf });
+        const arena = fixture.arena.allocator();
+        return std.fmt.allocPrint(arena, "{s}/{s}", .{ fixture.table_path, leaf });
     }
 
     /// The player chooses `list_id`, then says ready.
@@ -154,13 +157,13 @@ test "a third player cannot sit, and a seat needs a list that exists and is your
     try expectEqual(403, (try fixture.seat(&third, null, false)).status);
 }
 
-test "a list over the table's Minerals limit is a 409" {
+test "a list over the table's custom limits is a 409" {
     var fixture: Fixture = undefined;
     try fixture.init();
     defer fixture.deinit();
     const arena = fixture.arena.allocator();
     var small = table_request;
-    small.settings.minerals_limit = 1;
+    small.settings.limits = .{ .custom = .{ .minerals_max = 1, .gas_max = 0 } };
     const update_path = fixture.table_path;
     try expectEqual(200, (try fixture.host.put(update_path, small)).status);
     const answer = try fixture.seat(&fixture.host, fixture.host_list, false);
