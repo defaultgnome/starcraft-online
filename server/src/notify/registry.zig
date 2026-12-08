@@ -112,6 +112,14 @@ pub fn Registry(comptime Socket: type, comptime capacity: u32, comptime per_user
             return self.socketsOf(user_id) > 0;
         }
 
+        /// Calls `presence.back(user_id)` under the lock when the user has a socket, so it is
+        /// ordered against `remove`'s `gone`.
+        pub fn markBackIfOnline(self: *Self, user_id: api.UserId, presence: anytype) void {
+            self.lock();
+            defer self.unlock();
+            if (self.socketsOf(user_id) > 0) presence.back(user_id);
+        }
+
         /// The socket's user, or null for an unknown socket.
         pub fn subscribeLobby(self: *Self, socket: Socket) ?api.UserId {
             self.lock();
@@ -333,6 +341,19 @@ test "a socket past its message rate is refused until the window passes" {
     try std.testing.expect(registry.admit(socket, 5000 + message_window_ms));
     try std.testing.expect(registry.isOnline(1));
     try std.testing.expect(!registry.isOnline(2));
+}
+
+test "markBackIfOnline calls back only for a user with a socket" {
+    var registry: Registry(FakeSocket, 2, 2) = .{ .io = std.testing.io };
+    var presence: FakePresence = .{};
+    var records: [1]FakeSocket.Record = @splat(.{});
+    registry.markBackIfOnline(1, &presence);
+    try std.testing.expectEqual(@as(u32, 0), presence.back_count);
+    _ = try registry.add(.{ .record = &records[0] }, 1, one, &presence);
+    registry.markBackIfOnline(1, &presence);
+    try std.testing.expectEqual(@as(u32, 2), presence.back_count);
+    registry.markBackIfOnline(2, &presence);
+    try std.testing.expectEqual(@as(u32, 2), presence.back_count);
 }
 
 test "closing a user closes only their sockets and stops lobby sends to them" {
