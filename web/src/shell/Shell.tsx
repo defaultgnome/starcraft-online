@@ -10,7 +10,8 @@ import { ErrorState, Spinner } from "../ui/states";
 import { SvgDefs } from "../ui/SvgDefs";
 import { Toaster } from "../ui/Toaster";
 import { ConnectionBanner } from "./ConnectionBanner";
-import { chromeFor, headerFor, isPublic, next_key, redirectFor } from "./guard";
+import { Footer } from "./Footer";
+import { chromeFor, footerFor, headerFor, isPublic, next_key, redirectFor } from "./guard";
 import { Header } from "./Header";
 import { TabBar } from "./TabBar";
 
@@ -41,6 +42,9 @@ export function Shell(props: { children: JSX.Element }) {
           </div>
         </Match>
       </Switch>
+      <Show when={footerFor(location.pathname)}>
+        <Footer />
+      </Show>
       <Show when={chrome() && isPhone()}>
         <TabBar />
       </Show>

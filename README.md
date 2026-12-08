@@ -1,5 +1,8 @@
 # StarCraft Online
 
+A non-commercial fan-made game. Not affiliated with or endorsed by Blizzard Entertainment or
+Archon. StarCraft is a trademark of Blizzard Entertainment.
+
 ## Run it
 
 Needs Zig (version in `build.zig.zon`), Node and pnpm. Two terminals, from the repo root:
