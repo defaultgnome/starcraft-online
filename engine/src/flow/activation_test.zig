@@ -10,6 +10,7 @@ const stack = @import("../decision_stack.zig");
 const use = @import("../abilities/use.zig");
 const Ctx = @import("../abilities/ctx.zig").Ctx;
 const Command = @import("../command.zig").Command;
+const ActivationCommand = @import("activation_command.zig").ActivationCommand;
 const Decision = @import("../decision.zig").Decision;
 const Exec = @import("../exec.zig").Exec;
 const Rejection = @import("../rejection.zig").Rejection;
@@ -122,7 +123,7 @@ const Fixture = struct {
     }
 };
 
-fn move(to_x: i32) Command {
+fn move(to_x: i32) ActivationCommand {
     return .{ .move = .{ .unit = 1, .to = .{ .x = to_x, .y = start.y } } };
 }
 
@@ -156,7 +157,7 @@ test "R-100 an Action starts once, not again for each Ranged Attack Batch" {
         defer fixture.arena.deinit();
         try fixture.turn(if (further) .in_action else .before_action);
         // The Roach's own Unit is no target: refused, after its Triggers.
-        const attack: Command = .{ .ranged_attack = .{ .unit = 1, .target = 1, .weapon = 0 } };
+        const attack: ActivationCommand = .{ .ranged_attack = .{ .unit = 1, .target = 1, .weapon = 0 } };
         _ = try activation.commandWith(&listening, &fixture.exec, 0, attack);
         const expected: []const TriggerKind = if (further) &.{} else &.{.action_started};
         try expectEqualSlices(TriggerKind, expected, heard());
@@ -290,7 +291,7 @@ test "a waiting use_ability refused after paying is forfeited with nothing paid 
     activation.test_use = &useRefusingLate;
     defer activation.test_use = null;
     refusing = false;
-    const burrow: Command = .{ .use_ability = .{
+    const burrow: ActivationCommand = .{ .use_ability = .{
         .unit = 1,
         .owner = .{ .unit = 1 },
         .ability = .burrow,

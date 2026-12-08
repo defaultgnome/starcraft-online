@@ -15,7 +15,7 @@ const close_combat = @import("../actions/close_combat.zig");
 const casualties = @import("../attack/casualties.zig");
 const reactions = @import("../reactions.zig");
 const input = @import("../abilities/input.zig");
-const Command = @import("../command.zig").Command;
+const ActivationCommand = @import("activation_command.zig").ActivationCommand;
 const Decision = @import("../decision.zig").Decision;
 const Exec = @import("../exec.zig").Exec;
 const Reader = @import("../abilities/reader.zig").Reader;
@@ -57,7 +57,7 @@ fn onForced(exec: *Exec, player: ids.PlayerId, unit: ids.UnitId) Exec.Error!?Rej
         try activation_order.clearForced(exec);
         return activation_order.handlePass(exec, player);
     }
-    const held: Command = .{ .hold = .{ .unit = unit } };
+    const held: ActivationCommand = .{ .hold = .{ .unit = unit } };
     const command = if (view.phase == .combat) defaultAttack(exec, unit) else held;
     const refused = try activation.handleActivationCommand(exec, player, command);
     // The clock never sticks: an attack that cannot be made is forfeited.
@@ -85,7 +85,7 @@ fn onUnitTurn(exec: *Exec, turn: Decision.UnitTurn) Exec.Error!?Rejection {
             return null;
         } else {
             // As a command would, so that the Hold is an Action Triggers hear of (FAQ).
-            const hold: Command = .{ .hold = .{ .unit = turn.unit } };
+            const hold: ActivationCommand = .{ .hold = .{ .unit = turn.unit } };
             return activation.handleActivationCommand(exec, turn.player, hold);
         }
     }
@@ -94,7 +94,7 @@ fn onUnitTurn(exec: *Exec, turn: Decision.UnitTurn) Exec.Error!?Rejection {
 }
 
 /// The first weapon the rules accept, at the Engaged enemy with the lowest id.
-fn defaultAttack(exec: *Exec, id: ids.UnitId) Command {
+fn defaultAttack(exec: *Exec, id: ids.UnitId) ActivationCommand {
     return .{ .close_combat_attack = .{
         .unit = id,
         .target = engagedEnemy(exec, id),

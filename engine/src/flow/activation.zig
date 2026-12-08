@@ -20,7 +20,8 @@ const mission_action = @import("../actions/mission_action.zig");
 const use = @import("../abilities/use.zig");
 const expiry = @import("../abilities/expiry.zig");
 const notify = @import("../abilities/notify.zig");
-const kept_command = @import("kept_command.zig");
+const activation_command = @import("activation_command.zig");
+const ActivationCommand = activation_command.ActivationCommand;
 const eligibility = @import("../query/eligibility.zig");
 const order = @import("activation_order.zig");
 const stack = @import("../decision_stack.zig");
@@ -57,7 +58,7 @@ pub const ActivationResolution = struct {
     /// The Action under way, whose `action_resolved` fires once it is over.
     action: ?ActionKind = null,
     /// The command waiting for what a Trigger of its start asked; it runs on resuming.
-    deferred: ?Command = null,
+    deferred: ?ActivationCommand = null,
     /// It waits beneath a Borrowed Action's Unit Turn, for what follows it.
     borrowed: ?Borrowed = null,
 };
@@ -82,7 +83,7 @@ pub const UseFn = fn (exec: *Exec, used: Command.UseAbility) Exec.Error!?Rejecti
 pub fn handleActivationCommand(
     exec: *Exec,
     player: ids.PlayerId,
-    command: Command,
+    command: ActivationCommand,
 ) Exec.Error!?Rejection {
     return commandWith(notify.engineLookup(), exec, player, command);
 }
@@ -93,9 +94,9 @@ pub fn commandWith(
     lookup: *const Lookup,
     exec: *Exec,
     player: ids.PlayerId,
-    command: Command,
+    command: ActivationCommand,
 ) Exec.Error!?Rejection {
-    const id = unitNamed(command);
+    const id = command.unit();
     const view = exec.view();
     const unit = view.findUnit(id) orelse return .unit_not_found;
     if (unit.owner != player) {
@@ -117,8 +118,8 @@ pub fn commandWith(
             start.opened = true;
             try stack.wait(exec, .{ .activation = .{
                 .unit = id,
-                .stage = stageAfter(command, .before_action),
-                .action = kindOf(command),
+                .stage = command.stageAfter(.before_action),
+                .action = command.kind(),
             } });
         },
         .unit_turn => |turn| {
@@ -128,8 +129,8 @@ pub fn commandWith(
             start.further_batch = turn.stage == .in_action;
             try stack.wait(exec, .{ .activation = .{
                 .unit = id,
-                .stage = stageAfter(command, turn.stage),
-                .action = kindOf(command),
+                .stage = command.stageAfter(turn.stage),
+                .action = command.kind(),
             } });
         },
         else => return .wrong_decision,
@@ -413,7 +414,7 @@ fn startThenPerform(
     lookup: *const Lookup,
     exec: *Exec,
     unit: ids.UnitId,
-    command: Command,
+    command: ActivationCommand,
     start: Start,
 ) Exec.Error!?Rejection {
     const opened = exec.state.*;
@@ -423,7 +424,7 @@ fn startThenPerform(
         const started: Trigger = .{ .activation_started = .{ .unit = unit } };
         try notify.notifyFrom(lookup, exec, started, .{});
     }
-    if (kindOf(command)) |kind| {
+    if (command.kind()) |kind| {
         if (!start.further_batch) try startAction(lookup, exec, unit, kind);
     }
     if (exec.view().decisions.len == depth) return perform(exec, command);
@@ -443,7 +444,7 @@ fn deferCommand(
     exec: *Exec,
     before: Snapshot,
     unit: ids.UnitId,
-    command: Command,
+    command: ActivationCommand,
 ) Exec.Error!?Rejection {
     const asked = exec.state.*;
     const said = try exec.arena.dupe(Event, exec.events.items[before.event_count..]);
@@ -456,7 +457,7 @@ fn deferCommand(
     if (refused) |why| return why;
     const index = activationIndex(exec, unit).?;
     var waiting = exec.state.resolving[index].kind.activation;
-    waiting.deferred = try kept_command.owned(exec.arena, command);
+    waiting.deferred = try command.owned(exec.arena);
     try setPending(exec, index, waiting);
     return null;
 }
@@ -465,7 +466,7 @@ fn deferCommand(
 /// clock forfeits an attack that cannot be made, and no Action resolves. A refusal can come
 /// after the first event (a Move an ability makes, once it is paid for and used): the game
 /// goes back to how it stood before the command, as `step` does with a refused one.
-fn performDeferred(exec: *Exec, unit: ids.UnitId, command: Command) Exec.Error!void {
+fn performDeferred(exec: *Exec, unit: ids.UnitId, command: ActivationCommand) Exec.Error!void {
     const top = exec.view().decisionTop();
     const turn_open = top != null and top.? == .unit_turn and top.?.unit_turn.unit == unit;
     const before = exec.state.*;
@@ -552,8 +553,8 @@ fn activationIndex(exec: *const Exec, unit: ids.UnitId) ?usize {
 
 /// Runs the command first, so that it reveals the Unit, then puts the Unit Turn beneath
 /// whatever the command left waiting.
-fn activateHidden(exec: *Exec, unit: ids.UnitId, command: Command) Exec.Error!?Rejection {
-    const mark = try beginHidden(exec, unit, stageAfter(command, .before_action));
+fn activateHidden(exec: *Exec, unit: ids.UnitId, command: ActivationCommand) Exec.Error!?Rejection {
+    const mark = try beginHidden(exec, unit, command.stageAfter(.before_action));
     if (try perform(exec, command)) |why| return why;
     if (redaction.isHidden(exec.view().findUnit(unit).?)) return .not_eligible_now;
     try openHidden(exec, mark);
@@ -595,7 +596,7 @@ fn setPending(exec: *Exec, index: usize, waiting: ActivationResolution) Exec.Err
 }
 
 /// Why `unit` cannot be Activated by `command`, or null.
-fn refusal(reader: *const Reader, unit: *const Unit, command: Command) ?Rejection {
+fn refusal(reader: *const Reader, unit: *const Unit, command: ActivationCommand) ?Rejection {
     const view = reader.view;
     if (unit.activated_in == view.phase) return .already_activated;
     if (eligibility.forcedNext(view)) |forced| {
@@ -614,7 +615,7 @@ fn turnRefusal(
     reader: *const Reader,
     unit: *const Unit,
     stage: Stage,
-    command: Command,
+    command: ActivationCommand,
 ) ?Rejection {
     // The ability's own file says when in a turn it may be used.
     if (command == .use_ability) return null;
@@ -623,9 +624,9 @@ fn turnRefusal(
     return actionRefusal(reader, unit, command);
 }
 
-fn actionRefusal(reader: *const Reader, unit: *const Unit, command: Command) ?Rejection {
+fn actionRefusal(reader: *const Reader, unit: *const Unit, command: ActivationCommand) ?Rejection {
     const view = reader.view;
-    const kind = kindOf(command) orelse return null;
+    const kind = command.kind() orelse return null;
     // A Mission's Actions are Assault Actions in place of a standard one.
     if (command == .mission_action) {
         if (view.phase != .assault) return .not_eligible_now;
@@ -640,50 +641,7 @@ fn actionRefusal(reader: *const Reader, unit: *const Unit, command: Command) ?Re
     return null;
 }
 
-/// Null for an ability, which is not an Action.
-fn kindOf(command: Command) ?ActionKind {
-    return switch (command) {
-        .deploy => .deploy,
-        .move => .move,
-        .disengage => .disengage,
-        .hold => .hold,
-        .run => .run,
-        .ranged_attack => .ranged_attack,
-        .declare_charge => .charge,
-        .close_combat_attack => .close_combat_attack,
-        .mission_action => |action| if (action.kind == .gather) .gather else .sabotage,
-        .use_ability => null,
-        else => unreachable,
-    };
-}
-
-fn unitNamed(command: Command) ids.UnitId {
-    return switch (command) {
-        inline .deploy,
-        .move,
-        .disengage,
-        .hold,
-        .run,
-        .ranged_attack,
-        .close_combat_attack,
-        .use_ability,
-        .declare_charge,
-        .mission_action,
-        => |payload| payload.unit,
-        else => unreachable,
-    };
-}
-
-fn stageAfter(command: Command, now: Stage) Stage {
-    return switch (command) {
-        .use_ability => now,
-        // Further Batches follow; `finishAction` ends the Action.
-        .ranged_attack => .in_action,
-        else => .after_action,
-    };
-}
-
-fn perform(exec: *Exec, command: Command) Exec.Error!?Rejection {
+fn perform(exec: *Exec, command: ActivationCommand) Exec.Error!?Rejection {
     return switch (command) {
         .deploy => |path| movement.deploy(exec, path.unit, path),
         .move => |path| movement.move(exec, path.unit, path),
@@ -695,7 +653,6 @@ fn perform(exec: *Exec, command: Command) Exec.Error!?Rejection {
         .declare_charge => |declared| charge.declare(exec, declared),
         .mission_action => |action| mission_action.handle(exec, action),
         .use_ability => |used| useAbility(exec, used),
-        else => unreachable,
     };
 }
 
@@ -739,7 +696,7 @@ test "only under Closed Lists does a first Deploy activate without naming the Un
         const game = @import("../game.zig");
         var state = try game.handBuiltGame(arena.allocator(), setup, .current, 42);
         var exec = Exec.init(arena.allocator(), &state);
-        const deploy: Command = .{ .deploy = .{ .unit = 1, .to = .{ .x = 500, .y = 500 } } };
+        const deploy: ActivationCommand = .{ .deploy = .{ .unit = 1, .to = .{ .x = 500, .y = 500 } } };
         // Whatever the Deploy itself answers, the Activation has started by then.
         _ = try handleActivationCommand(&exec, 0, deploy);
         const started = exec.events.items[0];
@@ -827,5 +784,5 @@ test "HITS a hidden Unit's ability queues beneath a window it opened stay above 
 
 test {
     _ = @import("activation_test.zig");
-    _ = kept_command;
+    _ = activation_command;
 }

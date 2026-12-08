@@ -121,6 +121,7 @@ test {
     _ = @import("exec.zig");
     _ = @import("flow/activation.zig");
     _ = @import("flow/activation_order.zig");
+    _ = @import("flow/activation_command.zig");
     _ = @import("flow/draft.zig");
     _ = @import("flow/phases.zig");
     _ = @import("flow/scoring.zig");
