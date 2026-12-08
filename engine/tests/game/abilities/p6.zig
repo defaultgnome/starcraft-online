@@ -106,6 +106,39 @@ test "R-115 Bound by the Khala: only another Friendly Unit that may still activa
     try expectEqual(.target_illegal, none.rejected);
 }
 
+fn listed(s: *GameScenario, unit: engine.UnitId, ability: data.AbilityId) !bool {
+    const options = try engine.query.usableAbilities(s.arena.allocator(), &s.state.public, unit);
+    for (options) |option| {
+        if (option.ability == ability) return true;
+    }
+    return false;
+}
+
+/// Movement Phase, player 0 to activate a Zealot; its only other Unit waits in Reserves, hidden
+/// under Closed Lists. Player 0 holds Khalai.
+fn khalaReserves(s: *GameScenario, roster: engine.GameView.Roster) ![2]engine.UnitId {
+    s.state.public.roster = roster;
+    const zealot = try put(s, 0, .zealot, &.{at(1000, 1000)});
+    const models: u8 = if (roster == .closed) 0 else 1;
+    const waiting = try s.unit(0, .zealot, models, &.{});
+    _ = try put(s, 1, .marine, &.{at(4000, 3000)});
+    try deal(s, 0, &.{khalai});
+    try turn(s, .movement, 0);
+    return .{ zealot, waiting };
+}
+
+test "R-170 Bound by the Khala: an own Unit in Reserves may be named, under either list" {
+    for ([_]engine.GameView.Roster{ .open, .closed }) |roster| {
+        var s = GameScenario.init(open_ground);
+        defer s.deinit();
+        const units = try khalaReserves(&s, roster);
+        try expect(try listed(&s, units[0], .bound_by_the_khala));
+        try expect((try fromCard(&s, units[0], .bound_by_the_khala, &.{units[1]})) == .accepted);
+        try expectEqual(units[1], s.state.public.next_activation.?);
+        if (roster == .closed) try expect(s.state.public.findUnit(units[1]).?.revealed);
+    }
+}
+
 /// Faction Indicators have no size in the data yet (D13).
 const indicator_radius = 50;
 
@@ -198,6 +231,38 @@ test "R-168 Executor's Will: a marked Unit ending its Assault Activation lets tw
     try expectEqual(1, activePlayer(&s));
 }
 
+test "R-168 Executor's Will: a Pass after the first of the two gives up only the second" {
+    engine.tokens.test_radius = indicator_radius;
+    defer engine.tokens.test_radius = null;
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const units = try willUsed(&s);
+    try expect((try hold(&s, 1, units.marked[1])) == .accepted);
+    try expect((try hold(&s, 0, units.zealots[0])) == .accepted);
+    try expectEqual(0, activePlayer(&s));
+    const first_player = s.state.public.first_player;
+    try expect((try s.command(0, .pass)) == .accepted);
+    try expectEqual(1, activePlayer(&s));
+    try expect(!s.state.public.players[0].passed);
+    try expectEqual(first_player, s.state.public.first_player);
+    try expectEqual(0, s.state.public.activations_owed[0]);
+    try expect((try hold(&s, 1, units.marked[0])) == .accepted);
+    try expect((try hold(&s, 0, units.zealots[1])) == .accepted);
+}
+
+test "R-168 Executor's Will: the clock running out on the second gives it up, no Pass" {
+    engine.tokens.test_radius = indicator_radius;
+    defer engine.tokens.test_radius = null;
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const units = try willUsed(&s);
+    try expect((try hold(&s, 1, units.marked[1])) == .accepted);
+    try expect((try hold(&s, 0, units.zealots[0])) == .accepted);
+    try expect((try s.command(0, .timeout)) == .accepted);
+    try expectEqual(1, activePlayer(&s));
+    try expect(!s.state.public.players[0].passed);
+}
+
 test "R-168 Executor's Will: the first Enemy Activation unmarked, the indicators go for nothing" {
     engine.tokens.test_radius = indicator_radius;
     defer engine.tokens.test_radius = null;
@@ -232,6 +297,28 @@ test "Executor's Will: two different Enemy Units on the battlefield" {
     engine.tokens.test_radius = null;
     const unsized = try will(&s, units, &units.marked);
     try expectEqual(.ability_not_implemented, unsized.rejected);
+}
+
+test "Executor's Will: not offered with fewer than two Enemy Units on the battlefield" {
+    engine.tokens.test_radius = indicator_radius;
+    defer engine.tokens.test_radius = null;
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const units = try willReady(&s);
+    // The listing asks the gate, as it cannot try two targets out (`open_aim`).
+    const gate = engine.abilities.ability(.executors_will).gate.?;
+    const use: engine.abilities.Use = .{
+        .player = 0,
+        .owner = .{ .unit = units.tassadar },
+        .ability = .executors_will,
+        .acting_unit = units.tassadar,
+        .targets = &.{},
+    };
+    const reader = s.reader();
+    try expectEqual(null, gate(&reader, use));
+    try s.apply(.{ .unit_removed = .{ .unit = units.unmarked } });
+    try s.apply(.{ .unit_removed = .{ .unit = units.marked[1] } });
+    try expectEqual(.target_illegal, gate(&reader, use).?);
 }
 
 const templar_caste: engine.CardState = .{ .card = .{ .faction = .templar_caste } };
@@ -284,4 +371,14 @@ test "R-116 Khassar de Templari: only another Biological Unit Activated this Pha
         const used = try fromCard(&s, units.active, .khassar_de_templari, &.{target});
         try expect(used == .rejected);
     }
+}
+
+test "Khassar de Templari: listed for a Unit about to activate, as it may be used then" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const units = try templariReady(&s);
+    try expect(try listed(&s, units.active, .khassar_de_templari));
+    // With no Activated Biological Unit to lend to, it is not.
+    try s.apply(.{ .activation_cleared = .{ .unit = units.done } });
+    try expect(!try listed(&s, units.active, .khassar_de_templari));
 }

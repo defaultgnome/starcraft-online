@@ -383,10 +383,16 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   the player's next two Activations follow one another, each Unit chosen as it activates. What
   is left of them ends with the Phase. (since v2026_12)
 - R-168: Does Executor's Will's "you may Activate two Friendly Units consecutively" ask the
-  player? → No: the player is owed the two Activations (R-164), as taking them costs nothing; it
-  may still pass. Only the first Enemy Activation of that Assault Phase can give them, since both
-  Faction Indicators go once it ends. (since v2026_12)
+  player? → No: the player is owed the two Activations (R-164), as taking them costs nothing. A
+  Pass before the first is an ordinary Pass. A Pass (or the clock running out) on the second
+  gives up only the second: the turn goes to the opponent as after an Activation, and the player
+  has not Passed for the Phase nor claims the First Player Marker. Only the first Enemy
+  Activation of that Assault Phase can give them, since both Faction Indicators go once it ends.
+  (since v2026_12)
 - R-169: Where does Executor's Will set the Faction Indicator "next to" each Unit? → The engine
   sets it in Base contact with the Unit's first Model, at the first spot wholly on the
   battlefield; the player names none. A Faction Indicator is a marker and occupies nothing
   (7.3.2). (since v2026_12)
+- R-170: May Bound by the Khala name a Unit of the player's still in Reserves? → Yes, in the
+  Movement Phase, when it is eligible to Activate (it can be afforded), under Open and Closed
+  Lists alike; under Closed Lists it is shown when named (ADR-0012). (since v2026_12)

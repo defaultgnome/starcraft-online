@@ -18,10 +18,11 @@ pub fn forceNextActivation(ctx: *Ctx, unit: ids.UnitId) Exec.Error!void {
 }
 
 /// Executor's Will (R-164): `player`'s next `count` Activations follow one another, from its
-/// next turn on; the Phase ending ends them.
+/// next turn on; the Phase ending ends them. Only runs of two exist: a Pass on the second gives
+/// it up alone (R-168), which `activation.handlePass` tells by one being owed.
 pub fn activateConsecutively(ctx: *Ctx, player: ids.PlayerId, count: u8) Exec.Error!void {
     assert(player < ids.player_count);
-    assert(count > 0);
+    assert(count == 2);
     try ctx.exec.emit(.{ .activations_owed_set = .{ .player = player, .count = count } });
 }
 

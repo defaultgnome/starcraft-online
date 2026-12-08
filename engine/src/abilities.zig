@@ -101,6 +101,9 @@ pub const Ability = struct {
     gate: ?*const fn (reader: *const Reader, use: Use) ?Rejection = null,
     /// It reads `Use.path`; a command giving one to any other ability is refused.
     takes_path: bool = false,
+    /// Its Unit targets may be the player's own Units hidden in Reserves (Closed Lists), shown
+    /// before the use names them (ADR-0012).
+    own_reserves_targets: bool = false,
     /// Called when an `ability_input` Decision the ability pushed is answered.
     resume_input: ?*const fn (
         ctx: *Ctx,

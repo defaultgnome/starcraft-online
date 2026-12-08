@@ -14,6 +14,7 @@ const tokens = @import("../tokens.zig");
 const Ability = abilities.Ability;
 const Ctx = @import("../ctx.zig").Ctx;
 const Exec = @import("../../exec.zig").Exec;
+const GameView = @import("../../game_view.zig").GameView;
 const Reader = reader_file.Reader;
 const Rejection = @import("../../rejection.zig").Rejection;
 
@@ -25,6 +26,8 @@ const will_activations = 2;
 
 pub const bound_by_the_khala: Ability = .{
     .kind = .active,
+    // R-170
+    .own_reserves_targets = true,
     .check = boundCheck,
     .resolve = boundResolve,
 };
@@ -32,7 +35,7 @@ pub const executors_will: Ability = .{
     .kind = .active,
     // Two Units cannot be tried out by the listing; with no indicator size, it is not listed.
     .open_aim = tokens.dataRadius(.faction_indicator) != null,
-    .gate = twoTokensGate,
+    .gate = willGate,
     .check = willCheck,
     .resolve = willResolve,
     .triggers = &.{.activation_ending},
@@ -63,13 +66,20 @@ fn boundResolve(ctx: *Ctx, use: abilities.Use) Exec.Error!void {
     try ctx.forceNextActivation(use.targets[0].unit);
 }
 
-fn twoTokensGate(reader: *const Reader, _: abilities.Use) ?Rejection {
-    return tokens.refusal(reader.view, will_targets);
+/// Room for the two indicators, and two Enemy Units on the battlefield to target.
+fn willGate(reader: *const Reader, use: abilities.Use) ?Rejection {
+    if (tokens.refusal(reader.view, will_targets)) |why| return why;
+    var enemies: u8 = 0;
+    for (reader.view.units) |unit| {
+        if (unit.owner != use.player and unit.onBattlefield()) enemies += 1;
+        if (enemies == will_targets) return null;
+    }
+    return .target_illegal;
 }
 
 /// "Target two Enemy Units on the battlefield (Line of Sight is not required)."
 fn willCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (twoTokensGate(reader, use)) |why| return why;
+    if (willGate(reader, use)) |why| return why;
     if (use.targets.len != will_targets) return .target_illegal;
     for (use.targets, 0..) |target, index| {
         if (target != .unit) return .target_illegal;
@@ -184,7 +194,15 @@ fn khassarCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     if (!reader.onBattlefield(target)) return .target_illegal;
     if (!reader.hasTag(target, .biological)) return .target_illegal;
     if (!reader.activatedThisPhase(target)) return .target_illegal;
-    return if (activation.canBorrow(reader.view, target)) null else .not_eligible_now;
+    return if (mayBorrow(reader.view, use.acting_unit.?, target)) null else .not_eligible_now;
+}
+
+/// As the Unit activates (the `activation` Decision), its Unit Turn opens before the use
+/// borrows, so the listing judges it as open.
+fn mayBorrow(view: *const GameView, acting: ids.UnitId, target: ids.UnitId) bool {
+    const top = view.decisionTop() orelse return false;
+    if (top == .activation) return activation.canBorrowFrom(view, acting, target);
+    return activation.canBorrow(view, target);
 }
 
 /// The Borrowed Action opens first, so that a window the active Unit's Action starting opens
