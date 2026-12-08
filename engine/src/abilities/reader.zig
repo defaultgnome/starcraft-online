@@ -31,6 +31,8 @@ pub const Reader = struct {
     arena: std.mem.Allocator = .failing,
     /// Where the Board of the view is built and kept. Null: this Reader never builds one.
     scratch: ?*Scratch = null,
+    /// How many answers deep this Reader is: a copy made by `rules/ask.zig` for each answer.
+    answer_depth: u8 = 0,
 
     pub const FoundEffect = struct {
         unit: ids.UnitId,

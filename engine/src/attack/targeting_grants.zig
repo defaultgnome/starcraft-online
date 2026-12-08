@@ -7,6 +7,7 @@ const assert = std.debug.assert;
 const Allocator = std.mem.Allocator;
 const data = @import("data");
 const abilities = @import("../abilities.zig");
+const ask = @import("../rules/ask.zig");
 const characteristics = @import("../rules/characteristics.zig");
 const effect = @import("../effect.zig");
 const ids = @import("../ids.zig");
@@ -62,7 +63,7 @@ pub fn available(
         const holder: abilities.Holder = .{
             .owner = .{ .player = player, .owner = option.owner },
         };
-        answer(reader, holder, &question);
+        ask.answerAt(answer, reader, holder, &question);
         const keywords = try keywordsOf(reader.arena, question.targeting_grant);
         if (keywords.len == 0) continue;
         try found.append(reader.arena, .{ .ability = option.ability, .keywords = keywords });

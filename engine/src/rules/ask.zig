@@ -13,6 +13,27 @@ const question_file = @import("question.zig");
 const Reader = @import("../abilities/reader.zig").Reader;
 const Unit = @import("../unit.zig").Unit;
 const Question = question_file.Question;
+const Answer = @typeInfo(@FieldType(abilities.Ability, "answer")).optional.child;
+
+/// Hard limit: answers that run inside another answer's Reader calls (an aura's answer that asks
+/// the Reader before it returns on other kinds of question). Only a bug in an answer reaches it.
+/// The deepest nesting seen in the tests, replays and a 60 second fuzz run is 2 (only the test
+/// below nests; the content never answers inside an answer deeper than 1). This is twice that.
+pub const answer_depth_max = 4;
+
+/// The one place an ability's `answer` is called. The Reader it gets is a copy that is one answer
+/// deeper, so every nested ask passes through here and one counter bounds them all.
+pub fn answerAt(
+    answer: Answer,
+    reader: *const Reader,
+    holder: abilities.Holder,
+    question: *Question,
+) void {
+    std.debug.assert(reader.answer_depth < answer_depth_max);
+    var deeper = reader.*;
+    deeper.answer_depth += 1;
+    answer(&deeper, holder, question);
+}
 
 /// Puts the question to `subject`'s passives, its owner's cards, the Effects that can answer and
 /// every other Unit's auras.
@@ -115,7 +136,7 @@ pub fn askTokens(lookup: *const abilities.Lookup, reader: *const Reader, questio
         const written = lookup(token.ability orelse continue);
         if (!written.aura) continue;
         const answer = written.answer orelse continue;
-        answer(reader, .{ .token = token }, question);
+        answerAt(answer, reader, .{ .token = token }, question);
     }
 }
 
@@ -164,7 +185,7 @@ fn askPassives(
         const written = lookup(text.id);
         if (which == .auras and !written.aura) continue;
         const answer = written.answer orelse continue;
-        answer(reader, holder, question);
+        answerAt(answer, reader, holder, question);
     }
 }
 
@@ -179,7 +200,7 @@ pub fn askEffects(
         const written = lookup(held.source);
         if (which == .auras and !written.aura) continue;
         const answer = written.answer orelse continue;
-        answer(reader, .{ .effect = .{ .unit = carrier.id, .effect = held } }, question);
+        answerAt(answer, reader, .{ .effect = .{ .unit = carrier.id, .effect = held } }, question);
     }
 }
 
@@ -243,6 +264,49 @@ test "range may come from an Effect on another Unit" {
     askWith(countingAbility, &reader, 1, &question);
     try std.testing.expectEqual(1, question.range_origin.spotters().len);
     try std.testing.expectEqual(2, question.range_origin.spotters()[0].unit);
+}
+
+fn depthAbility(_: data.AbilityId) abilities.Ability {
+    return .{ .kind = .passive, .answer = depthAnswer };
+}
+
+/// A `.speed` answer records how deep it runs; an `.armour` answer asks `.speed` of Unit 1 and
+/// records what that answer saw.
+fn depthAnswer(reader: *const Reader, _: abilities.Holder, question: *Question) void {
+    switch (question.*) {
+        .speed => |*tally| tally.addBuff(reader.answer_depth),
+        .armour => |*tally| {
+            var nested: Question = .{ .speed = .{} };
+            askFrom(&depthAbility, reader, 1, &nested);
+            tally.addBuff(nested.speed.buff);
+        },
+        else => {},
+    }
+}
+
+/// Any card that prints a passive.
+fn passiveProfile() data.UnitProfileId {
+    for (content.tables(.current).units) |profile| {
+        for (profile.abilities) |text| {
+            if (text.kind == .passive) return profile.id;
+        }
+    }
+    unreachable;
+}
+
+// The assert on `answer_depth_max` panics, so no test drives it.
+test "an answer runs one deep, and an answer inside an answer two" {
+    var fixture: Fixture = undefined;
+    fixture.init(passiveProfile());
+    defer fixture.arena.deinit();
+    const reader = fixture.reader();
+    var direct: Question = .{ .speed = .{} };
+    askWith(depthAbility, &reader, 1, &direct);
+    try std.testing.expectEqual(1, direct.speed.buff);
+    var nested: Question = .{ .armour = .{} };
+    askWith(depthAbility, &reader, 1, &nested);
+    try std.testing.expectEqual(2, nested.armour.buff);
+    try std.testing.expectEqual(0, reader.answer_depth);
 }
 
 const Fixture = @import("reader_fixture.zig").Fixture;

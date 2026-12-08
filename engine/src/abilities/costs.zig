@@ -5,6 +5,7 @@
 const std = @import("std");
 const data = @import("data");
 const abilities = @import("../abilities.zig");
+const ask = @import("../rules/ask.zig");
 const characteristics = @import("../rules/characteristics.zig");
 const command = @import("../command.zig");
 const expiry = @import("expiry.zig");
@@ -212,7 +213,12 @@ fn discountOn(
         const answer = written.answer orelse continue;
         var question = questionOf(unit, use, amount, use.targets);
         const owner: command.AbilityOwner = .{ .card = index };
-        answer(reader, .{ .owner = .{ .player = use.player, .owner = owner } }, &question);
+        ask.answerAt(
+            answer,
+            reader,
+            .{ .owner = .{ .player = use.player, .owner = owner } },
+            &question,
+        );
         if (question.ability_cost.reduction > 0) return text.id;
     }
     return null;
