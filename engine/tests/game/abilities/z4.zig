@@ -441,6 +441,20 @@ test "R-145 Deep Tunnel refuses an answer it would not read" {
     try expectEqual(at(500, 500), unitOf(&s, ravager).models[0].position);
 }
 
+test "Deep Tunnel refuses an answer with a point far off the battlefield" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    _ = try tunnelling(&s);
+    const centre = at(1500, 500);
+    const far = at(std.math.maxInt(i32), std.math.minInt(i32));
+    const aimed = try answer(&s, .{ .path = .{ .to = far } });
+    try expectEqual(.end_illegal, aimed.rejected);
+    const routed = try answer(&s, .{ .path = .{ .to = centre, .waypoints = &.{far} } });
+    try expectEqual(.end_illegal, routed.rejected);
+    const followed = try answer(&s, .{ .path = .{ .to = centre, .followers = &.{far} } });
+    try expectEqual(.end_illegal, followed.rejected);
+}
+
 test "Leaping Strike: an Unengaged Kerrigan is PLACED within 6 inches" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
