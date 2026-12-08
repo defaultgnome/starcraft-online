@@ -49,6 +49,7 @@ function fakeExports(respond: (request: string) => string | 0, options: { grow?:
     placeFollowers: answer,
     visibleModels: answer,
     measure: answer,
+    legalActions: answer,
   } as unknown as EngineExports;
   return { exports, alloced, freed };
 }
@@ -206,5 +207,17 @@ test("the board's queries send the view with their argument", () => {
     { view, a: 1, b: 2 },
     { view, a: 2, b: 1 },
   ]);
+  expectAllFreed(fake);
+});
+
+test("legalActions sends the view and the Unit", () => {
+  const seen: string[] = [];
+  const fake = fakeExports((request) => {
+    seen.push(request);
+    return '{"ok":["hold"]}';
+  });
+  const view = { round: 1 } as unknown as GameView;
+  expect(engineFrom(fake.exports).legalActions(view, 4)).toEqual({ ok: ["hold"] });
+  expect(seen).toEqual(['{"view":{"round":1},"unit":4}']);
   expectAllFreed(fake);
 });

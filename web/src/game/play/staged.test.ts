@@ -52,3 +52,23 @@ describe("defaultStaged (C5)", () => {
     expect(defaultStaged(unitTurn())).toBeNull();
   });
 });
+
+describe("commandOf an Action", () => {
+  const to = { x: 900, y: 1500 };
+  const path = { unit: 1, to, waypoints: [], leader: 2, from: null, followers: [] };
+
+  it("holds, and sends a path with no waypoints or followers (R-001)", () => {
+    expect(commandOf({ kind: "hold", unit: 1 }, activation())).toEqual({ hold: { unit: 1 } });
+    for (const kind of ["move", "run", "disengage"] as const) {
+      const command = commandOf({ kind, unit: 1, leader: 2, to }, unitTurn(0, "before_action"));
+      expect(command).toEqual({ [kind]: { ...path, via: { entry_edge: {} } } });
+    }
+  });
+
+  it("answers only an activation, or that Unit's Turn before its Action", () => {
+    const hold = { kind: "hold", unit: 1 } as const;
+    expect(commandOf(hold, unitTurn(0, "after_action"))).toBeNull();
+    expect(commandOf({ kind: "hold", unit: 2 }, unitTurn(0, "before_action"))).toBeNull();
+    expect(commandOf(hold, choice("colour"))).toBeNull();
+  });
+});

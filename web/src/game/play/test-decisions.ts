@@ -1,10 +1,10 @@
 // Builders for the play tests.
-import type { ChoiceKind, Decision, DraftKind } from "../../gen/engine";
+import type { ChoiceKind, Decision, DecisionUnitTurnStage, DraftKind } from "../../gen/engine";
 
 export const activation = (player = 0): Decision => ({ activation: { player } });
 
-export const unitTurn = (player = 0): Decision => ({
-  unit_turn: { player, unit: 1, stage: "after_action" },
+export const unitTurn = (player = 0, stage: DecisionUnitTurnStage = "after_action"): Decision => ({
+  unit_turn: { player, unit: 1, stage },
 });
 
 export const reactionWindow = (player = 0): Decision => ({

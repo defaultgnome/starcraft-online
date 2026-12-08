@@ -1,5 +1,5 @@
-// The play keys (H5): Enter confirm, Esc cancel. Q/R are recognised, but cycling Units is not
-// built yet. Space (pass) is the board's, where holding it already pans.
+// The play keys (H5): Enter confirm, Esc cancel, Q/R the previous and next Unit. Space (pass)
+// is the board's, where holding it already pans.
 import { onSettled } from "solid-js";
 
 export interface KeyPress {
@@ -28,8 +28,12 @@ export function playKeyOf(press: KeyPress): PlayKey | null {
   return key_codes[press.code] ?? null;
 }
 
-/** Drives Confirm and Cancel while the caller is on screen. */
-export function usePlayKeys(play: { confirm(): void; cancel(): void }): void {
+/** Drives the play keys while the caller is on screen. */
+export function usePlayKeys(play: {
+  confirm(): void;
+  cancel(): void;
+  cycle(step: 1 | -1): void;
+}): void {
   const onKey = (event: KeyboardEvent) => {
     const target = event.target instanceof Element ? event.target : null;
     const key = playKeyOf({
@@ -45,6 +49,8 @@ export function usePlayKeys(play: { confirm(): void; cancel(): void }): void {
       play.confirm();
     }
     if (key === "cancel") play.cancel();
+    if (key === "previous") play.cycle(-1);
+    if (key === "next") play.cycle(1);
   };
   onSettled(() => {
     window.addEventListener("keydown", onKey);

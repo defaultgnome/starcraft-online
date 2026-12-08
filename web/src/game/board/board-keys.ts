@@ -13,13 +13,13 @@ export function createBoardKeys(actions: {
   let panned = false;
   const down = (event: KeyboardEvent) => {
     if (event.code === "Escape") return actions.abort();
+    if (event.code === fit_key && (onBoard(event) || onButton(event))) return actions.fit();
     if (!onBoard(event)) return;
     if (event.code === "Space") {
       if (!space_held) panned = false;
       space_held = true;
       event.preventDefault();
     }
-    if (event.code === fit_key) actions.fit();
   };
   const up = (event: KeyboardEvent) => {
     if (event.code !== "Space") return;
@@ -47,6 +47,12 @@ export function createBoardKeys(actions: {
     panned = true;
   };
   return { listen, spaceHeld: () => space_held, notePointer };
+}
+
+/** F has no meaning on a button, so one that kept focus after a click does not swallow it. */
+function onButton(event: KeyboardEvent): boolean {
+  if (event.metaKey || event.ctrlKey || event.altKey) return false;
+  return event.target instanceof Element && !!event.target.closest("button");
 }
 
 /**

@@ -173,3 +173,32 @@ test("the board's queries answer on the fixture", () => {
   expect(okOf(engine.measure(view, 1, 2)).engaged).toBe(false);
   expect(okOf(engine.visibleModels(view, 1, 2))).toHaveLength(3);
 });
+
+test("legalActions on the fixture: the player to activate moves, the other cannot", () => {
+  expect(engine.legalActions(view, 1)).toEqual({ ok: ["move", "disengage", "hold"] });
+  expect(engine.legalActions(view, 2)).toEqual({ ok: [] });
+});
+
+// What a failed Disengage (R-063) reads as: the screen offers it only on these two answers.
+test("a boxed-in Leading Model has no reach, and staying is end_illegal", () => {
+  const [own, enemy] = view.units as [GameView["units"][number], GameView["units"][number]];
+  const model = (x: number, y: number, radius: number) => ({
+    position: { x, y },
+    base: { circle: { radius } },
+    damage: 0,
+  });
+  // Close enough that no spot against the map edge clears Engagement Range.
+  const wall = Array.from({ length: 8 }, (_, at) => model(240, 63 + at * 130, 63));
+  const units = [
+    { ...own, models: [model(63, 63, 49)] },
+    { ...enemy, models: wall },
+  ];
+  const boxed: GameView = { ...view, units };
+  const reach = engine.moveReach(boxed, { unit: own.id, leader: 0, distance: null });
+  expect(reach).toHaveProperty("ok");
+  expect("ok" in reach && reach.ok.cells.includes("#")).toBe(false);
+  const to = { x: 63, y: 63 };
+  const stay = { unit: own.id, leader: 0, to, waypoints: null, distance: null };
+  const check = engine.checkMove(boxed, { ...stay, charge_targets: [] });
+  expect(check).toMatchObject({ ok: { problem: "end_illegal" } });
+});

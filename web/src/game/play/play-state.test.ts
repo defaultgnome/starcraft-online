@@ -1,15 +1,17 @@
 import { createRoot, createSignal, flush } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
+import type { ContentData } from "../../gen/data";
 import type { Command, Decision, GameView } from "../../gen/engine";
 import { toasts } from "../../ui/toast";
 import type { BoardModel } from "../board/board-state";
 import { createPlay } from "./play-state";
 import { activation, choice, draftPick, reactionWindow } from "./test-decisions";
 
-const viewOf = (...decisions: Decision[]) => ({ decisions }) as unknown as GameView;
+const viewOf = (...decisions: Decision[]) => ({ decisions, units: [] }) as unknown as GameView;
+const content = { units: [] } as unknown as ContentData;
 
 function setup(first: GameView, seat: number | null = 0) {
-  const board = { select: vi.fn(), setReach: vi.fn(), setDraft: vi.fn() };
+  const board = { selected: () => null, select: vi.fn(), setReach: vi.fn(), setDraft: vi.fn() };
   const sent: Command[] = [];
   const state = { connected: true, open: true };
   const made = createRoot((dispose) => {
@@ -17,6 +19,8 @@ function setup(first: GameView, seat: number | null = 0) {
     const play = createPlay({
       view,
       seat: () => seat,
+      engine: () => null,
+      content: () => content,
       open: () => state.open,
       send: (command) => (state.connected ? sent.push(command) : null),
       board: board as unknown as BoardModel,
@@ -64,9 +68,15 @@ describe("createPlay", () => {
       const play = createPlay({
         view: () => held().view,
         seat: () => 0,
+        engine: () => null,
+        content: () => content,
         open: () => true,
         send: (command) => sent.push(command),
-        board: { setReach: vi.fn(), setDraft: vi.fn() } as unknown as BoardModel,
+        board: {
+          selected: () => null,
+          setReach: vi.fn(),
+          setDraft: vi.fn(),
+        } as unknown as BoardModel,
       });
       return { play, publish, dispose };
     });
@@ -191,7 +201,7 @@ describe("createPlay", () => {
 
   it("selects the Unit under a tap", () => {
     const { play, board, dispose } = setup(viewOf(activation()));
-    play.tap(3);
+    play.tap(3, { x: 0, y: 0 });
     expect(board.select).toHaveBeenCalledWith(3);
     dispose();
   });

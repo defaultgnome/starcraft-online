@@ -6,7 +6,8 @@ import fixture from "../fixtures/game_view.json";
 import { Board } from "../game/board/Board";
 import { type BoardModel, createBoard } from "../game/board/board-state";
 import { GameScreen } from "../game/GameScreen";
-import { tools } from "../game/tools";
+import { PlayControls } from "../game/play/PlayControls";
+import { createPlay } from "../game/play/play-state";
 import type { PlayerInfo } from "../game/view-model";
 import type { ContentData } from "../gen/data";
 import type { GameView, Unit } from "../gen/engine";
@@ -56,7 +57,7 @@ export default function DevGame() {
   return <Async query={content}>{(data) => <Table content={data()} />}</Async>;
 }
 
-// A demo of the board's seams: picks and drags show the engine's answers, nothing is sent.
+// The live screen's controller over the fixture: everything can be tried, nothing is sent.
 function Table(props: { content: ContentData }) {
   const { engine, error } = useEngine();
   const board: BoardModel = createBoard({
@@ -64,32 +65,20 @@ function Table(props: { content: ContentData }) {
     engine,
     engine_error: error,
     name: (unit) => profileName(props.content, unit.profile),
-    onTap: (unit) => {
-      const selected = board.selected();
-      const aiming = tools().line_of_sight && selected !== null;
-      if (aiming && unit !== null && unit !== selected) return board.setSightTarget(unit);
-      board.select(unit);
-      board.setReach(unit === null ? null : { unit, leader: 0, distance: null });
-      board.setDraft(null);
-    },
-    draggable: (unit) => unit.id === board.selected(),
-    onLeadingModelDrag: ({ phase, unit, leading_model, to }) => {
-      if (phase === "cancel") return board.setDraft(null);
-      // Only on a change: each new reach reruns the shading, too slow for every drag frame.
-      const reach = board.reach();
-      if (reach?.unit !== unit || reach.leader !== leading_model) {
-        board.setReach({ unit, leader: leading_model, distance: null });
-      }
-      const move = {
-        unit,
-        leader: leading_model,
-        to,
-        waypoints: null,
-        distance: null,
-        charge_targets: [],
-      };
-      board.setDraft(move);
-    },
+    onTap: (unit, world) => play.tap(unit, world),
+    onLeadingModelDrag: (drag) => play.drag(drag),
+    draggable: (unit) => play.draggable(unit),
+    onSpaceTap: () => play.pass(),
+  });
+  const play = createPlay({
+    view: () => view,
+    seat: () => 0,
+    engine,
+    content: () => props.content,
+    open: () => true,
+    send: () => null,
+    unsent: "Fixture: nothing is sent.",
+    board,
   });
   return (
     <GameScreen
@@ -97,6 +86,16 @@ function Table(props: { content: ContentData }) {
       content={props.content}
       players={players}
       board={<Board board={board} />}
+      controls={
+        <PlayControls
+          play={play}
+          view={view}
+          content={props.content}
+          names={[players[0].name, players[1].name]}
+          seat={0}
+          selected={board.selected()}
+        />
+      }
     />
   );
 }

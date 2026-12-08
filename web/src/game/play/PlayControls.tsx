@@ -3,10 +3,13 @@ import { For, Show } from "solid-js";
 import type { ContentData } from "../../gen/data";
 import type { Decision, GameView } from "../../gen/engine";
 import { Button } from "../../ui/Button";
-import { decisionLine, passLabel } from "./decision";
+import { ActionBar } from "./ActionBar";
+import { CoherencyWarning } from "./CoherencyWarning";
+import { asksAction, decisionLine, passLabel } from "./decision";
 import { DecisionPrompt } from "./DecisionPrompt";
 import { usePlayKeys } from "./play-keys";
 import type { Play } from "./play-state";
+import { unitName } from "./prompt";
 
 export function PlayControls(props: {
   play: Play;
@@ -15,6 +18,8 @@ export function PlayControls(props: {
   names: [string, string];
   /** `null`: a spectator, who gets the line and no buttons. */
   seat: number | null;
+  /** The board's selected Unit. */
+  selected: number | null;
 }) {
   usePlayKeys(props.play);
   return (
@@ -32,7 +37,19 @@ export function PlayControls(props: {
             >
               <Show
                 when={asks(decision())}
-                fallback={<p class="t0 text-sm font-semibold">{turnLine(decision())}</p>}
+                fallback={
+                  <Show
+                    when={asksAction(decision())}
+                    fallback={<p class="t0 text-sm font-semibold">{turnLine(decision())}</p>}
+                  >
+                    <ActionBar
+                      play={props.play}
+                      unit={unitName(props.content, props.view, props.selected)}
+                      selected={props.selected !== null}
+                      hint={turnLine(decision())}
+                    />
+                  </Show>
+                }
               >
                 {/* New buttons per view: focus left on an old one would eat the next Enter. */}
                 <Show when={props.view} keyed>
@@ -56,6 +73,7 @@ export function PlayControls(props: {
           <Show when={props.seat !== null}>
             <Buttons play={props.play} pass={passLabel(decision())} />
           </Show>
+          <CoherencyWarning play={props.play} />
         </div>
       )}
     </Show>
@@ -80,7 +98,7 @@ function Buttons(props: { play: Play; pass: string | null }) {
       <Button
         size="small"
         color="secondary"
-        disabled={props.play.staged() === null}
+        disabled={!props.play.cancellable()}
         onClick={() => props.play.cancel()}
       >
         Cancel

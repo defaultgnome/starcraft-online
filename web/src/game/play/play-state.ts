@@ -1,28 +1,38 @@
 // The play controller: what is staged under the decision on top, and the one Command in flight.
 import { createEffect, createMemo, createSignal } from "solid-js";
-import type { Command, Decision, Event, GameView } from "../../gen/engine";
+import type { Engine } from "../../engine/engine";
+import type { ContentData } from "../../gen/data";
+import type { Command, Decision, Event, GameView, Point } from "../../gen/engine";
 import { toast } from "../../ui/toast";
 import type { BoardModel } from "../board/board-state";
-import { deciderOf, passLabel, topDecision } from "./decision";
+import { tools } from "../tools";
+import { createActivation } from "./activation";
+import { asksAction, deciderOf, passLabel, topDecision } from "./decision";
+import type { Preview } from "./path-pick";
+import { unitName } from "./prompt";
 import { commandOf, defaultStaged, type Staged } from "./staged";
 
 export interface PlayOptions {
   view: () => GameView;
   /** `null`: a spectator, with nothing to stage. */
   seat: () => number | null;
+  engine: () => Engine | null;
+  content: () => ContentData;
   /** Feed live, and no result or playing on untimed. */
   open: () => boolean;
   /** The command's `client_id`, or `null` when nothing went. */
   send: (command: Command) => number | null;
   board: BoardModel;
+  /** Said when `send` sends nothing. Default: that there is no connection. */
+  unsent?: string;
 }
 
-export interface Preview {
-  lines: string[];
-  /** The Staged Action makes a Command. */
-  ready: boolean;
-  /** Models the Action would remove. */
-  lost: number[];
+/** C7: what the player is asked to accept before Models are removed. */
+export interface Warning {
+  unit: string;
+  count: number;
+  /** The Models go because a Disengage fails (R-063), not for Coherency. */
+  failed: boolean;
 }
 
 export type Play = ReturnType<typeof createPlay>;
@@ -30,34 +40,42 @@ export type Play = ReturnType<typeof createPlay>;
 export function createPlay(options: PlayOptions) {
   const decision = createMemo(() => topDecision(options.view()));
   const yours = () => isYours(decision(), options.seat());
-  const [staged, setStaged] = createSignal<Staged | null>(null);
-  const flight = createFlight();
-
-  const command = (): Command | null => {
-    const asked = decision();
+  const { staged, setStaged, warning, setWarning, stage, leave } = createStaging(yours);
+  const activation = createActivation({
+    view: options.view,
+    seat: options.seat,
+    engine: options.engine,
+    board: options.board,
+    asked: () => {
+      const top = decision();
+      return top !== null && asksAction(top) && yours();
+    },
+    stage,
+    leave,
+  });
+  const sender = createSender(options, () => {
+    const top = decision();
     const picked = staged();
-    return asked !== null && picked !== null && yours() ? commandOf(picked, asked) : null;
-  };
-  const preview = (): Preview => ({ lines: [], ready: command() !== null, lost: [] });
-  const confirmable = () => preview().ready && !flight.pending() && options.open();
-  const restage = (asked: Decision | null) => {
-    options.board.setDraft(null);
-    const own = asked !== null && isYours(asked, options.seat());
-    setStaged(own ? defaultStaged(asked) : null);
+    return top !== null && picked !== null && yours() ? commandOf(picked, top) : null;
+  });
+  const preview = (): Preview => previewOf(staged(), activation, sender.command() !== null);
+  const confirmable = () => preview().ready && !sender.pending() && options.open();
+  const restage = (top: Decision | null) => {
+    setWarning(null);
+    activation.drop();
+    const own = top !== null && isYours(top, options.seat());
+    setStaged(own ? defaultStaged(top) : null);
   };
   // A memo, because a `room` message publishes the same view again: that must change nothing here.
   const shown = createMemo(() => options.view());
   createEffect(
     () => shown(),
     (view) => {
-      flight.land();
-      options.board.setReach(null);
+      sender.land();
       restage(topDecision(view));
     },
   );
-  const stage = (next: Staged | null) => {
-    if (yours()) setStaged(next);
-  };
+  const confirmation = createConfirmation(options, { preview, confirmable, sender, setWarning });
 
   return {
     decision,
@@ -66,33 +84,124 @@ export function createPlay(options: PlayOptions) {
     stage,
     preview,
     confirmable,
-    pending: flight.pending,
-    confirm() {
-      const next = command();
-      if (next === null || !confirmable()) return;
-      const sent = options.send(next);
-      if (sent === null) return toast("Not connected. Try again in a moment.", "error");
-      flight.leave(sent);
-    },
+    pending: sender.pending,
+    action: activation.action,
+    actions: activation.actions,
+    chooseAction: activation.chooseAction,
+    cycle: activation.cycle,
+    draggable: activation.draggable,
+    drag: activation.drag,
+    warning,
+    /** Something is picked that Cancel would undo. */
+    cancellable: () => staged() !== null || activation.action() !== null,
+    ...confirmation,
     cancel: () => restage(decision()),
     pass() {
-      const asked = decision();
-      if (asked !== null && passLabel(asked) !== null) stage({ kind: "pass" });
+      const top = decision();
+      if (top === null || warning() !== null || passLabel(top) === null) return;
+      activation.drop();
+      stage({ kind: "pass" });
     },
-    tap: (unit: number | null) => options.board.select(unit),
-    received(_events: Event[], ack: number | null) {
-      if (ack !== null) flight.landed(ack);
-    },
-    rejected(client_id: number) {
-      // 0: the room could not take it and cannot say which command it was.
-      if (client_id === 0) flight.land();
-      else flight.landed(client_id);
-    },
+    tap: (unit: number | null, world: Point) => tapOn(options.board, activation, unit, world),
+    received: sender.received,
+    rejected: sender.rejected,
   };
+}
+
+/** What is staged, and the warning waiting on it. */
+function createStaging(yours: () => boolean) {
+  const [staged, setStaged] = createSignal<Staged | null>(null);
+  const [warning, setWarning] = createSignal<Warning | null>(null, { ownedWrite: true });
+  // Whatever is staged anew, the warning was about something else.
+  const stage = (next: Staged | null) => {
+    if (!yours()) return;
+    setWarning(null);
+    setStaged(next);
+  };
+  // A Staged Action of the Unit left behind goes with it.
+  const leave = () => {
+    const picked = staged();
+    if (picked !== null && "unit" in picked) stage(null);
+  };
+  return { staged, setStaged, warning, setWarning, stage, leave };
+}
+
+interface Confirmation {
+  preview: () => Preview;
+  confirmable: () => boolean;
+  sender: ReturnType<typeof createSender>;
+  setWarning: (warning: Warning | null) => void;
+}
+
+/** Confirm, asking first when Models would be removed. */
+function createConfirmation(options: PlayOptions, parts: Confirmation) {
+  const { preview, confirmable, sender, setWarning } = parts;
+  const send = () => {
+    if (confirmable()) sender.send();
+  };
+  return {
+    confirm() {
+      const { lost, failed = false } = preview();
+      if (lost.length === 0 || !confirmable()) return send();
+      const name = unitName(options.content(), options.view(), options.board.selected());
+      setWarning({ unit: name, count: lost.length, failed });
+    },
+    accept() {
+      send();
+      setWarning(null);
+    },
+    dismiss: () => void setWarning(null),
+  };
+}
+
+type Activation = ReturnType<typeof createActivation>;
+
+function previewOf(staged: Staged | null, activation: Activation, sendable: boolean): Preview {
+  const failure = activation.failure();
+  const lines = failure === null ? [] : [failure];
+  if (staged === null || !("to" in staged)) return { lines, ready: sendable, lost: [] };
+  const path = activation.preview(staged);
+  return { ...path, lines: [...lines, ...path.lines], ready: sendable && path.ready };
+}
+
+/** A tap aims line of sight, says where a path ends, or selects. */
+function tapOn(board: BoardModel, activation: Activation, unit: number | null, world: Point) {
+  const selected = board.selected();
+  const aiming = tools().line_of_sight && selected !== null && unit !== selected;
+  if (aiming && unit !== null) return board.setSightTarget(unit);
+  if (unit === null && activation.tapEnd(world)) return;
+  if (unit === null || unit !== selected) activation.select(unit);
 }
 
 function isYours(decision: Decision | null, seat: number | null): boolean {
   return decision !== null && seat !== null && deciderOf(decision) === seat;
+}
+
+/** The Command as staged, and sending it. */
+function createSender(options: PlayOptions, command: () => Command | null) {
+  const flight = createFlight();
+  return {
+    command,
+    pending: flight.pending,
+    land: flight.land,
+    received(_events: Event[], ack: number | null) {
+      if (ack !== null) flight.landed(ack);
+    },
+    // 0: the room could not take it and cannot say which command it was.
+    rejected(client_id: number) {
+      if (client_id === 0) flight.land();
+      else flight.landed(client_id);
+    },
+    send() {
+      const next = command();
+      if (next === null) return;
+      const sent = options.send(next);
+      if (sent === null) {
+        return toast(options.unsent ?? "Not connected. Try again in a moment.", "error");
+      }
+      flight.leave(sent);
+    },
+  };
 }
 
 /** The one Command sent and not yet answered. */

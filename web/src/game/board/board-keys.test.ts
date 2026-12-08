@@ -3,11 +3,14 @@ import { createBoardKeys } from "./board-keys";
 
 class FakeElement {
   on_board: boolean;
-  constructor(on_board: boolean) {
+  tag: string;
+  constructor(on_board: boolean, tag = "div") {
     this.on_board = on_board;
+    this.tag = tag;
   }
   closest(selector: string) {
-    return selector === "[data-board]" && this.on_board ? this : null;
+    if (selector === "[data-board]") return this.on_board ? this : null;
+    return selector.split(", ").includes(this.tag) ? this : null;
   }
 }
 
@@ -59,4 +62,20 @@ test("Space away from the board is not a tap", () => {
   key("keyup", false);
   key("keyup");
   expect(spaceTap).not.toHaveBeenCalled();
+});
+
+test("F fits from a button off the board, not while typing", () => {
+  const fit = vi.fn();
+  createBoardKeys({ abort: vi.fn(), fit }).listen();
+  const press = (tag: string) => {
+    const event = new Event("keydown");
+    const target = new FakeElement(false, tag);
+    Object.defineProperties(event, { code: { value: "KeyF" }, target: { value: target } });
+    events.dispatchEvent(event);
+  };
+  press("input");
+  press("div");
+  expect(fit).not.toHaveBeenCalled();
+  press("button");
+  expect(fit).toHaveBeenCalledTimes(1);
 });
