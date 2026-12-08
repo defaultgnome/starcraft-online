@@ -131,6 +131,12 @@ const address_text_max = 48;
 /// Null for anything that is not a plain IPv6 address, which is then used as it is.
 fn prefix64(buffer: []u8, address: []const u8) ?[]const u8 {
     const bare = std.mem.trim(u8, address, "[]");
+    // "::ffff:1.2.3.4" is the client's IPv4 address.
+    const mapped_prefix = "::ffff:";
+    if (std.ascii.startsWithIgnoreCase(bare, mapped_prefix)) {
+        const rest = bare[mapped_prefix.len..];
+        if (std.mem.findScalar(u8, rest, '.') != null) return rest;
+    }
     if (std.mem.findScalar(u8, bare, ':') == null or std.mem.findScalar(u8, bare, '.') != null) {
         return null;
     }
@@ -199,6 +205,7 @@ test "an IPv4-mapped IPv6 address counts as its IPv4 address, not as one /64" {
     const first = hashKey(.login, "::ffff:102:304");
     try std.testing.expect(first != hashKey(.login, "::ffff:506:708"));
     try std.testing.expectEqual(hashKey(.login, "1.2.3.4"), first);
+    try std.testing.expectEqual(hashKey(.login, "::ffff:1.2.3.4"), hashKey(.login, "1.2.3.4"));
     try std.testing.expect(hashKey(.login, "::ffff:1.2.3.4") != hashKey(.login, "::ffff:5.6.7.8"));
 }
 
