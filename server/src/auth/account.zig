@@ -12,14 +12,14 @@ const email_len_min = 3;
 const email_len_max = 254;
 pub const password_len_min = 8;
 pub const password_len_max = 128;
-const key_code_len_max = 24;
+const key_code_len_max = api.settings_key_code_bytes_max;
 /// Validation rule, not a limit: the number of drawn player icons (PRODUCT G4: 20+). Ids from 0
 /// up to it are valid; raise it when more icons are made.
 pub const icon_id_count = 64;
-const percent_max = 100;
-const game_speed_percent_min = 25;
-const game_speed_percent_max = 400;
-const hover_delay_ms_max = 2000;
+const percent_max = api.settings_volume_percent_max;
+const game_speed_percent_min = api.settings_game_speed_percent_min;
+const game_speed_percent_max = api.settings_game_speed_percent_max;
+const hover_delay_ms_max = api.settings_hover_delay_ms_max;
 
 const print = std.fmt.comptimePrint;
 const username_length_message = print(

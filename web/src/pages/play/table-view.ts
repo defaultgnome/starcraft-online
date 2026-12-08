@@ -1,21 +1,24 @@
 import type { Limits, Table, TableSettings } from "../../gen/api";
 import type { CustomLimits } from "../../gen/api";
+import {
+  list_gas_max,
+  list_minerals_max,
+  table_clock_minutes_max,
+  table_name_bytes_max,
+} from "../../gen/limits";
 import { mineralsLabelOf } from "../../ui/values";
 
 export type TimerChoice = "none" | "long" | "short" | "custom";
 
 export const timer_minutes = { none: null, long: 90, short: 45 } as const;
-/** Bounds of the Custom inputs: the server's (lobby/Lobby.zig, lists/validate.zig). */
-export const clock_range_minutes = [1, 600] as const;
-export const minerals_range = [1, 50_000] as const;
-export const gas_range = [0, 10_000] as const;
-
-/** The longest table name, in UTF-8 bytes: the server's (lobby/slot.zig `name_bytes_max`). */
-export const name_bytes_max = 40;
+/** Bounds of the Custom inputs: the maxima are the server's. */
+export const clock_range_minutes = [1, table_clock_minutes_max] as const;
+export const minerals_range = [1, list_minerals_max] as const;
+export const gas_range = [0, list_gas_max] as const;
 
 /** Whether a table name is within the server's bound, which counts bytes, not characters. */
 export function nameFits(name: string): boolean {
-  return new TextEncoder().encode(name).length <= name_bytes_max;
+  return new TextEncoder().encode(name).length <= table_name_bytes_max;
 }
 
 /** The longest prefix of `name` that fits the bound, never cutting a character in two. */

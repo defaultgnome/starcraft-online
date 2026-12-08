@@ -11,7 +11,8 @@ Rules marked **(checked)** are enforced by `scripts/check.sh`; the reviewer appl
   and what must never hold. Split compound asserts (`assert(a); assert(b);`, not
   `assert(a and b)`).
 - **Trust boundaries:** input from the browser, the wire or the database is validated and returns
-  an error. Assertions guard only what a bug can break (they vanish in ReleaseFast).
+  an error. Assertions guard only what a bug can break (they vanish in ReleaseFast and
+  ReleaseSmall).
 - **Bounds:** every loop and queue has a fixed upper bound. No recursion.
 - **Limits:** name each limit as a constant with its unit, and say which kind it is.
   - **Soft limit**: a player's actions can reach it. Reaching it degrades gracefully (evict the
