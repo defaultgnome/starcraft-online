@@ -13,7 +13,8 @@ const email_len_max = 254;
 pub const password_len_min = 8;
 pub const password_len_max = 128;
 const key_code_len_max = 24;
-/// Soft limit: the player icons are a fixed set (PRODUCT G4: 20+); raise when more are drawn.
+/// Validation rule, not a limit: the number of drawn player icons (PRODUCT G4: 20+). Ids from 0
+/// up to it are valid; raise it when more icons are made.
 pub const icon_id_count = 64;
 const percent_max = 100;
 const game_speed_percent_min = 25;

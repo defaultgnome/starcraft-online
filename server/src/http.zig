@@ -62,12 +62,18 @@ pub const Exchange = struct {
 
     /// The client's IP address: the peer's, or what our proxy on this host says it is.
     pub fn clientAddress(ex: *Exchange) []const u8 {
+        const peer = ex.peerAddress();
+        return forwardedAddress(peer, ex.request.header("x-forwarded-for"));
+    }
+
+    /// The socket's other end, without the port.
+    pub fn peerAddress(ex: *Exchange) []const u8 {
         const full = std.fmt.allocPrint(ex.arena, "{f}", .{ex.request.address}) catch |err| {
             log.warn("client address lost: {t}", .{err});
             return "";
         };
         const port_at = std.mem.findScalarLast(u8, full, ':') orelse full.len;
-        return forwardedAddress(full[0..port_at], ex.request.header("x-forwarded-for"));
+        return full[0..port_at];
     }
 
     /// Strict: an unknown or missing field fails the request.
@@ -417,6 +423,7 @@ const Dispatcher = struct {
             .request = request,
             .response = response,
         };
+        reportUnforwarded(app, &ex);
         dispatch(app, &ex) catch |err| switch (err) {
             error.Handled => {},
             else => {
@@ -436,6 +443,14 @@ const Dispatcher = struct {
         });
     }
 };
+
+/// Once: a proxy that leaves out `X-Forwarded-For` puts every player in one rate-limit bucket.
+fn reportUnforwarded(app: *App, ex: *Exchange) void {
+    if (app.config.dev_mode) return;
+    if (!unforwarded(ex.peerAddress(), ex.request.header("x-forwarded-for"))) return;
+    if (app.forwarding_reported.swap(true, .monotonic)) return;
+    log.warn("request from this host without X-Forwarded-For: the proxy must append it", .{});
+}
 
 fn dispatch(app: *App, ex: *Exchange) anyerror!void {
     const path = ex.request.url.path;
@@ -502,14 +517,24 @@ const SocketClient = struct {
 };
 
 /// A proxy appends the address it saw, so only the last entry is trustworthy, and only from
-/// a proxy on this host: anyone else can write the header.
+/// a proxy on this host: anyone else can write the header. The front proxy must append
+/// `X-Forwarded-For` (Caddy does); if it does not, every client shares the proxy's address and so
+/// one rate-limit bucket (see `unforwarded`).
 fn forwardedAddress(peer: []const u8, forwarded: ?[]const u8) []const u8 {
-    const loopback = std.mem.startsWith(u8, peer, "127.") or std.mem.eql(u8, peer, "[::1]");
-    if (!loopback) return peer;
+    if (!isLoopback(peer)) return peer;
     const list = forwarded orelse return peer;
     const comma = std.mem.findScalarLast(u8, list, ',');
     const last = std.mem.trim(u8, if (comma) |at| list[at + 1 ..] else list, " \t");
     return if (last.len == 0) peer else last;
+}
+
+/// A request from this host with no `X-Forwarded-For`: behind a proxy that does not append it.
+fn unforwarded(peer: []const u8, forwarded: ?[]const u8) bool {
+    return forwarded == null and isLoopback(peer);
+}
+
+fn isLoopback(peer: []const u8) bool {
+    return std.mem.startsWith(u8, peer, "127.") or std.mem.eql(u8, peer, "[::1]");
 }
 
 fn statusOf(code: api.FailureCode) u16 {
@@ -589,6 +614,13 @@ test "only a local proxy's last forwarded address is believed" {
     try expect("127.0.0.1", forwardedAddress("127.0.0.1", null));
     try expect("127.0.0.1", forwardedAddress("127.0.0.1", "1.1.1.1, "));
     try expect("9.9.9.9", forwardedAddress("9.9.9.9", "1.1.1.1"));
+}
+
+test "a request from this host without a forwarded address is noticed" {
+    try std.testing.expect(unforwarded("127.0.0.1", null));
+    try std.testing.expect(unforwarded("[::1]", null));
+    try std.testing.expect(!unforwarded("127.0.0.1", "1.1.1.1"));
+    try std.testing.expect(!unforwarded("9.9.9.9", null));
 }
 
 test "only a JSON content type passes the CSRF guard" {

@@ -10,7 +10,9 @@ pub const Config = struct {
     /// The origin the browser sees: used for links, redirects and the WebSocket Origin check.
     public_url: []const u8,
     cookie_secure: bool,
-    /// A developer's machine: emailed links are also written to the log, since no mail leaves.
+    /// A developer's machine, only when `SC_DEV=1` says so (off when unset, so a server
+    /// started without settings never writes credentials to its log): emailed links are also
+    /// written to the log, since no mail leaves.
     dev_mode: bool,
     /// Null turns Discord sign-in off.
     discord: ?Discord,
@@ -28,7 +30,7 @@ pub const Config = struct {
             .static_dir = environ.get("SC_STATIC_DIR") orelse "web/dist",
             .public_url = public_url,
             .cookie_secure = try parseCookieSecure(environ.get("SC_COOKIE_SECURE"), public_url),
-            .dev_mode = try parseFlag(environ.get("SC_DEV"), isLocalhost(public_url), error.BadDev),
+            .dev_mode = try parseFlag(environ.get("SC_DEV"), false, error.BadDev),
             .discord = try parseDiscord(
                 environ.get("SC_DISCORD_CLIENT_ID"),
                 environ.get("SC_DISCORD_CLIENT_SECRET"),
@@ -71,11 +73,6 @@ fn parseCookieSecure(text: ?[]const u8, public_url: []const u8) Config.Error!boo
     return error.BadCookieSecure;
 }
 
-/// A dev machine is one the browser reaches over plain http.
-fn isLocalhost(public_url: []const u8) bool {
-    return std.mem.startsWith(u8, public_url, "http://");
-}
-
 fn parseFlag(text: ?[]const u8, default: bool, failure: Config.Error) Config.Error!bool {
     const value = text orelse return default;
     if (std.mem.eql(u8, value, "0")) return false;
@@ -110,10 +107,10 @@ test "an https public url makes cookies secure unless overridden" {
     try std.testing.expect(!(try Config.fromEnv(&environ)).cookie_secure);
 }
 
-test "dev mode follows the public url unless set" {
+test "dev mode is on only when SC_DEV says so" {
     var environ = Environ.Map.init(std.testing.allocator);
     defer environ.deinit();
-    try std.testing.expect((try Config.fromEnv(&environ)).dev_mode);
+    try std.testing.expect(!(try Config.fromEnv(&environ)).dev_mode);
     try environ.put("SC_PUBLIC_URL", "https://play.example");
     try std.testing.expect(!(try Config.fromEnv(&environ)).dev_mode);
     try environ.put("SC_DEV", "1");

@@ -24,6 +24,8 @@ auth: Auth,
 lobby: Lobby,
 sockets: registry.Sockets,
 rate_limit: RateLimiter,
+/// Whether the missing `X-Forwarded-For` has been logged.
+forwarding_reported: std.atomic.Value(bool),
 
 /// In place: `auth` keeps a pointer to `store`.
 pub fn init(app: *App, io: std.Io, gpa: std.mem.Allocator, config: Config) !void {
@@ -38,6 +40,7 @@ pub fn init(app: *App, io: std.Io, gpa: std.mem.Allocator, config: Config) !void
         .lobby = .init(io),
         .sockets = .{ .io = io },
         .rate_limit = .init(io),
+        .forwarding_reported = .init(false),
     };
 }
 

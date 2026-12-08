@@ -9,14 +9,14 @@ const log = std.log.scoped(.email);
 
 pub const bad_link = "This link is invalid or has expired.";
 
+const log_line_max = 512;
+
 /// Nothing is sent yet. In dev mode the link is logged so a developer can follow it; anywhere
 /// else a link is a credential and stays out of the log.
 pub fn sendEmail(app: *App, to: []const u8, subject: []const u8, link: []const u8) void {
     var buffer: [log_line_max]u8 = undefined;
     log.info("{s}", .{logLine(&buffer, app.config.dev_mode, to, subject, link)});
 }
-
-const log_line_max = 512;
 
 fn logLine(
     buffer: []u8,

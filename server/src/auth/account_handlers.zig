@@ -26,11 +26,6 @@ pub fn register(app: *App, ex: *Exchange) anyerror!void {
         .email = request.email,
         .password_hash = try password.hash(ex.arena, app.io, request.password),
     };
-    // The same answer whether or not the email has an account, so the form cannot be used to
-    // find out who is registered.
-    if (try users.findByLogin(&app.store, ex.arena, request.email) != null) {
-        return ex.created(unregisteredMe(request, ex.now_s));
-    }
     const user_id = users.insert(&app.store, new_user, ex.now_s) catch |err| switch (err) {
         error.Constraint => return taken(app, ex, request),
         else => return err,
@@ -42,12 +37,16 @@ pub fn register(app: *App, ex: *Exchange) anyerror!void {
 
 pub fn login(app: *App, ex: *Exchange) anyerror!void {
     const request = try ex.body(api.LoginRequest);
-    // Keyed on the address and counting only failures: a stranger who knows a name cannot lock
-    // its owner out, and good sign-ins do not use up the address's tries.
+    // Counting only failures, so good sign-ins use nothing up. An address gets few; a name gets
+    // more, from all addresses together, and its window ends, so a stranger cannot hold the
+    // owner out for long.
     const address = ex.clientAddress();
-    if (!app.rate_limit.permits(.login, address, ex.now_s)) return tooMany(ex);
+    const permitted = app.rate_limit.permits(.login, address, ex.now_s) and
+        app.rate_limit.permits(.login_name, request.login, ex.now_s);
+    if (!permitted) return tooMany(ex);
     const verified = try verifiedLogin(app, ex, request) orelse {
         app.rate_limit.recordFailure(.login, address, ex.now_s);
+        app.rate_limit.recordFailure(.login_name, request.login, ex.now_s);
         return ex.fail(.unauthorized, wrong_login, null);
     };
     try startSession(app, ex, verified.user_id, verified.password_hash);
@@ -206,26 +205,11 @@ fn tooMany(ex: *Exchange) anyerror {
     return ex.fail(.rate_limited, rate_limit.refusal, null);
 }
 
-/// What a registration answers when the email already has an account: the fields that were
-/// sent, and no session.
-fn unregisteredMe(request: api.RegisterRequest, now_s: u32) api.Me {
-    return .{
-        .id = 0,
-        .username = request.username,
-        .email = request.email,
-        .email_verified = false,
-        .has_password = true,
-        .discord_linked = false,
-        .icon_id = 0,
-        .settings = .{},
-        .created_at_s = now_s,
-    };
-}
-
-/// The insert hit a unique value: the email (taken since the check) or the username.
+/// Which of a new account's two unique values is in use. Saying so is the decision: the form
+/// tells a player their email has an account, and the per-address register limit bounds probing.
 fn taken(app: *App, ex: *Exchange, request: api.RegisterRequest) !void {
     if (try users.findByLogin(&app.store, ex.arena, request.email) != null) {
-        return ex.created(unregisteredMe(request, ex.now_s));
+        return ex.fail(.conflict, "That email already has an account.", "email");
     }
     return ex.fail(.conflict, "That username is taken.", "username");
 }
