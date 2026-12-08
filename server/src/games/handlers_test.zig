@@ -52,7 +52,7 @@ test "anyone may export a finished game, signed in or not" {
     try std.testing.expectEqual(200, (try stranger.get("/api/games/7/export.json")).status);
 }
 
-test "a live, a setup and a missing game are all a 404" {
+test "every unfinished game and a missing game are a 404, without the seed" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
@@ -62,11 +62,14 @@ test "a live, a setup and a missing game are all a 404" {
     _ = try Client.signUp(app, arena, "Vex");
     try insertGame(app, "live", "8");
     try insertGame(app, "setup", "9");
+    try insertGame(app, "abandoned", "10");
+    try insertGame(app, "saved", "11");
     // Even a player of the game: Closed Lists hide a running game's export.
-    const live = try mira.get("/api/games/8/export.json");
-    try std.testing.expectEqual(404, live.status);
-    try std.testing.expect(std.mem.find(u8, live.body, "0102ff") == null);
-    try std.testing.expectEqual(404, (try mira.get("/api/games/9/export.json")).status);
+    inline for (.{ "8", "9", "10", "11" }) |id| {
+        const answer = try mira.get("/api/games/" ++ id ++ "/export.json");
+        try std.testing.expectEqual(404, answer.status);
+        try std.testing.expect(std.mem.find(u8, answer.body, "0102ff") == null);
+    }
     try std.testing.expectEqual(404, (try mira.get("/api/games/99/export.json")).status);
     try std.testing.expectEqual(404, (try mira.get("/api/games/abc/export.json")).status);
 }
