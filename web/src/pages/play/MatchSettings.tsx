@@ -1,4 +1,6 @@
 import { createSignal, Show } from "solid-js";
+import { customStart } from "../../engine/custom-start";
+import { useEngine } from "../../engine/use-engine";
 import type { TableSettings } from "../../gen/api";
 import { MapPreview } from "./MapPreview";
 import { NumberField } from "./NumberField";
@@ -92,6 +94,7 @@ function TimerSetting(props: Props) {
 
 /** Skirmish, Standard, or Custom limits: Custom is not an Engagement Scale. */
 function SizeSetting(props: Props) {
+  const { engine } = useEngine();
   const custom = () => {
     const limits = props.settings.limits;
     return "custom" in limits ? limits.custom : null;
@@ -106,7 +109,10 @@ function SizeSetting(props: Props) {
           ["2k", "Standard 2k"],
           ["custom", "Custom"],
         ])}
-        onChange={(choice) => props.onChange({ limits: limitsFor(choice, props.settings.limits) })}
+        onChange={(choice) => {
+          const start = customStart(props.settings.limits, engine());
+          props.onChange({ limits: limitsFor(choice, props.settings.limits, start) });
+        }}
       />
       <Show when={custom()}>
         {(limits) => (

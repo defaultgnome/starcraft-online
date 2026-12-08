@@ -1,9 +1,6 @@
 import type { LobbyEnvelope } from "../gen/api";
 import { keys } from "./keys";
-
-const reconnect_delay_first_ms = 1000;
-/** Soft limit: a long outage retries at this pace. */
-const reconnect_delay_ms_max = 30_000;
+import type { Envelope } from "./socket";
 
 const message_types: Record<LobbyEnvelope["type"], true> = {
   snapshot: true,
@@ -13,24 +10,36 @@ const message_types: Record<LobbyEnvelope["type"], true> = {
   online: true,
 };
 
-export function backoffDelay_ms(attempt: number): number {
-  return Math.min(reconnect_delay_first_ms * 2 ** attempt, reconnect_delay_ms_max);
+/** `null` for anything that is not a lobby message we know. */
+export function lobbyMessageOf(envelope: Envelope): LobbyEnvelope | null {
+  if (envelope.channel !== "lobby") return null;
+  if (!Object.hasOwn(message_types, envelope.type)) return null;
+  return hasFields(envelope) ? (envelope as LobbyEnvelope) : null;
 }
 
-/** `null` for anything that is not a lobby message we know. */
-export function parseLobbyMessage(text: string): LobbyEnvelope | null {
-  let value: unknown;
-  try {
-    value = JSON.parse(text);
-  } catch {
-    return null;
+// The fields the lobby channel reads: checked at the trust boundary.
+function hasFields(envelope: Envelope): boolean {
+  const payload = envelope.payload as Record<string, unknown>;
+  switch (envelope.type) {
+    case "snapshot":
+      return (
+        typeof payload.online_count === "number" &&
+        Array.isArray(payload.tables) &&
+        (payload.started === null || isStarted(payload.started))
+      );
+    case "online":
+      return typeof payload.count === "number";
+    case "table_started":
+      return isStarted(payload);
+    default:
+      return true;
   }
-  if (typeof value !== "object" || value === null) return null;
-  const { channel, type, payload } = value as Record<string, unknown>;
-  if (channel !== "lobby") return null;
-  if (typeof type !== "string" || !Object.hasOwn(message_types, type)) return null;
-  if (typeof payload !== "object" || payload === null) return null;
-  return value as LobbyEnvelope;
+}
+
+function isStarted(value: unknown): boolean {
+  if (typeof value !== "object" || value === null) return false;
+  const { game_id, table_id } = value as Record<string, unknown>;
+  return typeof game_id === "number" && typeof table_id === "number";
 }
 
 /** The queries a message makes out of date. */

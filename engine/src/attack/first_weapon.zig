@@ -5,6 +5,7 @@ const assert = std.debug.assert;
 const data = @import("data");
 const abilities = @import("../abilities.zig");
 const characteristics = @import("../rules/characteristics.zig");
+const questions = @import("../rules/question.zig");
 const effect = @import("../effect.zig");
 const expiry = @import("../abilities/expiry.zig");
 const ids = @import("../ids.zig");
@@ -18,11 +19,11 @@ const shared_record = std.math.maxInt(u32);
 pub const Spent = struct {
     attacker: ids.UnitId,
     /// What the attack keeps once the sources are spent.
-    kept: characteristics.Kept,
+    kept: questions.Kept,
     spends: []const Entry,
 
     const Entry = struct {
-        spend: characteristics.Spend,
+        spend: questions.Spend,
         target: ids.UnitId,
     };
 
@@ -113,7 +114,7 @@ pub fn of(
     targets: []const ids.UnitId,
 ) Exec.Error!Spent {
     var keywords: std.ArrayList(effect.WeaponKeyword) = .empty;
-    var changes: std.ArrayList(characteristics.OnceChange) = .empty;
+    var changes: std.ArrayList(questions.OnceChange) = .empty;
     var spends: std.ArrayList(Spent.Entry) = .empty;
     for (targets) |target| {
         const stats = try characteristics.weaponWith(lookup, reader, attacker, slot, target);
@@ -126,6 +127,6 @@ pub fn of(
             try spends.append(reader.arena, .{ .spend = spend, .target = target });
         }
     }
-    const kept: characteristics.Kept = .{ .keywords = keywords.items, .changes = changes.items };
+    const kept: questions.Kept = .{ .keywords = keywords.items, .changes = changes.items };
     return .{ .attacker = attacker, .kept = kept, .spends = spends.items };
 }

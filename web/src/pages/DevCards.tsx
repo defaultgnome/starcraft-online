@@ -8,6 +8,7 @@ import { isVersionName, useContentData } from "../data/content";
 import { ApiError } from "../data/errors";
 import { CardsView } from "../game/CardsView";
 import { UnitRow } from "../game/UnitsView";
+import { useEngine } from "../engine/use-engine";
 import { allCardModels, allUnitModels } from "../game/view-model";
 import type { ContentData, DeploymentCard, MissionCard } from "../gen/data";
 import { useTitle } from "../shell/title";
@@ -39,12 +40,13 @@ export default function DevCards() {
 }
 
 function Preview(props: { data: ContentData }) {
+  const { engine } = useEngine();
   return (
     <>
       <h1 class="h1 text-3xl">Cards · rules version {props.data.rules_version}</h1>
       <div class="flex max-w-xl flex-col gap-2">
         <h2 class="cap t1">Units {props.data.units.length}</h2>
-        <For each={allUnitModels(props.data)}>{(unit) => <UnitRow unit={unit} />}</For>
+        <For each={allUnitModels(props.data, engine())}>{(unit) => <UnitRow unit={unit} />}</For>
         <CardsView cards={allCardModels(props.data)} />
         <h2 class="cap t1">Mission cards {props.data.mission_cards.length}</h2>
         <For each={props.data.mission_cards}>

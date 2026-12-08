@@ -11,6 +11,7 @@ const activation = @import("activation.zig");
 const missions = @import("../missions.zig");
 const reactions = @import("../reactions.zig");
 const scene = @import("../query/scene.zig");
+const stack = @import("../decision_stack.zig");
 const supply = @import("../rules/supply.zig");
 const tokens = @import("../abilities/tokens.zig");
 const game_view = @import("../game_view.zig");
@@ -67,7 +68,7 @@ pub fn @"resume"(exec: *Exec, resolution: *ScoringResolution) Exec.Error!void {
 
 /// The "End of the Round" effects are done: their Reaction Window, then cleanup.
 pub fn closeEffects(exec: *Exec) Exec.Error!void {
-    try exec.pushResolution(.{ .scoring = .{ .next = .cleanup } });
+    try stack.wait(exec, .{ .scoring = .{ .next = .cleanup } });
     try reactions.offer(exec, .{ .round_ending = .{ .round = exec.view().round } });
 }
 
@@ -75,10 +76,10 @@ pub fn closeEffects(exec: *Exec) Exec.Error!void {
 /// their Statuses, once the round_ending window is answered. Cleanup waits for what that sets
 /// off (a `hidden_lost` window), then asks again.
 fn cleanUpSettled(exec: *Exec) Exec.Error!void {
-    try exec.pushResolution(.{ .scoring = .{ .next = .cleanup } });
+    try stack.wait(exec, .{ .scoring = .{ .next = .cleanup } });
     const kept = Effect.kept_by_round_cleanup;
     if (try expiry.endGrantsBeforeCleanup(exec, kept)) return;
-    _ = exec.popResolution();
+    _ = stack.drop(exec, .scoring);
     try cleanUp(exec);
 }
 
@@ -87,8 +88,7 @@ pub fn handleChoose(exec: *Exec, player: ids.PlayerId, option: u8) Exec.Error!?R
     const choice = exec.view().decisionTop().?.choice;
     assert(choice.player == player);
     if (option >= choice.option_count) return .wrong_decision;
-    try exec.popDecision();
-    const waiting = exec.popResolution().kind.scoring;
+    const waiting = try stack.answer(exec, .scoring);
     if (choice.kind == .effect_order) {
         try phases.resolveOne(exec, waiting.effects, option, .end);
         return null;
@@ -124,15 +124,14 @@ fn askClaims(exec: *Exec, claims: []const missions.Claim) Exec.Error!void {
         const reader = exec.reader();
         // An earlier claim may have taken the Marker, or given this Unit one.
         if (!missions.current(exec.view()).?.claimable.?(&reader, wanted)) continue;
-        try exec.pushResolution(.{ .scoring = .{ .claims = claims[index..] } });
-        return exec.pushDecision(.{ .choice = .{
+        return stack.ask(exec, .{ .choice = .{
             .player = reader.owner(wanted.unit),
             .option_count = 2,
             .option_default = claim_option,
             .kind = .claim_marker,
             .unit = wanted.unit,
             .marker = wanted.marker,
-        } });
+        } }, .{ .answer = .{ .scoring = .{ .claims = claims[index..] } } });
     }
     try scoreAndFinish(exec);
 }
@@ -325,7 +324,7 @@ test "an End of the Round Status grant lasts through the round_ending window, th
     };
     var state = try @import("../game.zig").handBuiltGame(arena.allocator(), setup, .current, 42);
     var exec = Exec.init(arena.allocator(), &state);
-    try exec.popDecision();
+    try stack.dismiss(&exec);
     try exec.emit(.{ .phase_started = .{ .round = 1, .phase = .scoring } });
     try exec.emit(.{ .effect_added = .{ .unit = 1, .effect = .{
         .source = .path_of_shadows,
@@ -337,7 +336,7 @@ test "an End of the Round Status grant lasts through the round_ending window, th
     try std.testing.expect(state.public.findUnit(1).?.statuses.hidden);
     for (0..4) |_| {
         if (state.resolving.len == 0) break;
-        var waiting = exec.popResolution().kind.scoring;
+        var waiting = stack.next(&exec).?.kind.scoring;
         try @"resume"(&exec, &waiting);
     }
     try std.testing.expectEqual(2, state.public.round);
@@ -355,7 +354,7 @@ test "R-061 a player orders their own End of Round effects" {
     };
     var state = try @import("../game.zig").handBuiltGame(arena.allocator(), setup, .current, 42);
     var exec = Exec.init(arena.allocator(), &state);
-    try exec.popDecision();
+    try stack.dismiss(&exec);
     try exec.emit(.{ .phase_started = .{ .round = 1, .phase = .scoring } });
     const one: phases.RoundEffect =
         .{ .player = 0, .owner = .{ .card = 0 }, .ability = .stimpack };

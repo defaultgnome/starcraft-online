@@ -26,6 +26,7 @@ const summon = @import("../abilities/summon.zig");
 const morph = @import("../abilities/morph.zig");
 const kept_command = @import("kept_command.zig");
 const scene = @import("../query/scene.zig");
+const stack = @import("../decision_stack.zig");
 const Scratch = @import("../query/Scratch.zig");
 const abilities = @import("../abilities.zig");
 const disengagePenalty = @import("../rules/penalty.zig").disengagePenalty;
@@ -118,7 +119,7 @@ pub fn commandWith(
             if (secret) return activateHidden(exec, id, command);
             try openTurn(exec, id);
             start.opened = true;
-            try exec.pushResolution(.{ .activation = .{
+            try stack.wait(exec, .{ .activation = .{
                 .unit = id,
                 .stage = stageAfter(command, .before_action),
                 .action = kindOf(command),
@@ -129,7 +130,7 @@ pub fn commandWith(
             if (turnRefusal(&reader, unit, turn.stage, command)) |why| return why;
             // A further Batch is the same Action.
             start.further_batch = turn.stage == .in_action;
-            try exec.pushResolution(.{ .activation = .{
+            try stack.wait(exec, .{ .activation = .{
                 .unit = id,
                 .stage = stageAfter(command, turn.stage),
                 .action = kindOf(command),
@@ -166,8 +167,8 @@ fn extraTurn(view: *const GameView, player: ids.PlayerId) bool {
 /// and the player has not Passed, so neither the Phase nor the First Player Marker hears of it.
 fn declineExtra(exec: *Exec, player: ids.PlayerId) Exec.Error!void {
     try exec.emit(.{ .activations_owed_set = .{ .player = player, .count = 0 } });
-    try exec.popDecision();
-    try exec.pushDecision(.{ .activation = .{ .player = 1 - player } });
+    try stack.dismiss(exec);
+    try stack.ask(exec, .{ .activation = .{ .player = 1 - player } }, .nothing);
 }
 
 /// The Pass itself, also for a player who must (8.2.1). `phases.advance` hands over the turn
@@ -224,10 +225,10 @@ pub fn endActivationWith(lookup: *const Lookup, exec: *Exec, unit: ids.UnitId) E
 fn endTurn(lookup: *const Lookup, exec: *Exec, unit: ids.UnitId, reached: Stage) Exec.Error!void {
     if (try unreported(exec, unit, reached)) |kind| {
         const reporting: ActivationResolution = .{ .unit = unit, .ends = true, .action = kind };
-        return exec.pushResolution(.{ .activation = reporting });
+        return stack.wait(exec, .{ .activation = reporting });
     }
     // R-116: a Borrowed Action is no Activation: none ends, and the marker stays as it was.
-    if (borrowing(exec.state) == unit) return exec.popDecision();
+    if (borrowing(exec.state) == unit) return stack.dismiss(exec);
     const depth = exec.view().decisions.len;
     const ending: Trigger = .{ .activation_ending = .{ .unit = unit } };
     try notify.notifyFrom(lookup, exec, ending, .{});
@@ -237,10 +238,10 @@ fn endTurn(lookup: *const Lookup, exec: *Exec, unit: ids.UnitId, reached: Stage)
     const phase = exec.view().phase;
     try exec.emit(.{ .activation_marked = .{ .unit = unit, .phase = phase } });
     const forced = try forceNext(exec, unit);
-    try exec.popDecision();
-    try exec.popDecision();
+    try stack.dismiss(exec);
+    try stack.dismiss(exec);
     const next = try nextPlayer(exec, exec.view().findUnit(unit).?.owner, forced);
-    try exec.pushDecision(.{ .activation = .{ .player = next } });
+    try stack.ask(exec, .{ .activation = .{ .player = next } }, .nothing);
     // A window this opens is answered before the next Unit activates.
     try expiry.endActivation(exec, .grants);
 }
@@ -298,12 +299,11 @@ pub fn borrow(exec: *Exec, unit: ids.UnitId, borrowed: Borrowed) Exec.Error!void
     var held = borrowed;
     held.fired_before = @intCast(@min(found.weapons_fired.len, std.math.maxInt(u8)));
     // It resumes once the Unit Turn above it is gone.
-    try exec.pushResolution(.{ .activation = .{ .unit = unit, .borrowed = held } });
-    try exec.pushDecision(.{ .unit_turn = .{
+    try stack.ask(exec, .{ .unit_turn = .{
         .player = found.owner,
         .unit = unit,
         .stage = .before_action,
-    } });
+    } }, .{ .@"resume" = .{ .activation = .{ .unit = unit, .borrowed = held } } });
 }
 
 /// The Unit taking a Borrowed Action: what follows it waits until its Unit Turn is gone.
@@ -442,7 +442,7 @@ fn endAction(exec: *Exec, unit: ids.UnitId, kind: ActionKind) Exec.Error!void {
         return setPending(exec, index, waiting);
     }
     // Outside a command of the Unit's own (a Ranged Attack's last window answered).
-    try exec.pushResolution(.{ .activation = .{ .unit = unit, .action = kind } });
+    try stack.wait(exec, .{ .activation = .{ .unit = unit, .action = kind } });
 }
 
 /// Whether `unit` may be Activated now. The view must load as a board.
@@ -521,7 +521,7 @@ pub fn resumeWith(
     if (resolution.deferred) |command| {
         var later = resolution.*;
         later.deferred = null;
-        try exec.pushResolution(.{ .activation = later });
+        try stack.wait(exec, .{ .activation = later });
         return performDeferred(exec, resolution.unit, command);
     }
     if (resolution.action) |kind| {
@@ -530,7 +530,7 @@ pub fn resumeWith(
             later.action = null;
             // Reported: whatever ends the Activation must not report it again.
             later.stage = .after_action;
-            try exec.pushResolution(.{ .activation = later });
+            try stack.wait(exec, .{ .activation = later });
             return resolveAction(lookup, exec, resolution.unit, kind);
         }
     }
@@ -561,8 +561,8 @@ fn advanceTurn(
         return endTurn(lookup, exec, turn.unit, stage);
     }
     if (stage == turn.stage) return;
-    try exec.popDecision();
-    try exec.pushDecision(.{ .unit_turn = next });
+    try stack.dismiss(exec);
+    try stack.ask(exec, .{ .unit_turn = next }, .nothing);
 }
 
 /// `turn` as it is about to stand: the Decision on the stack may not show the action taken yet,
@@ -584,11 +584,11 @@ fn hasAbility(exec: *Exec, turn: Decision.UnitTurn) Exec.Error!bool {
 fn openTurn(exec: *Exec, unit: ids.UnitId) Exec.Error!void {
     const player = exec.view().findUnit(unit).?.owner;
     try exec.emit(.{ .unit_activated = .{ .unit = unit } });
-    try exec.pushDecision(.{ .unit_turn = .{
+    try stack.ask(exec, .{ .unit_turn = .{
         .player = player,
         .unit = unit,
         .stage = .before_action,
-    } });
+    } }, .nothing);
 }
 
 /// What starts with a command: the Activation, the Action.
@@ -750,46 +750,24 @@ fn activateHidden(exec: *Exec, unit: ids.UnitId, command: Command) Exec.Error!?R
     return null;
 }
 
-/// Where the stacks stood before the command.
-const Mark = struct {
-    decision_count: usize,
-    resolution_count: usize,
-};
-
 /// Starts the Activation without naming the Unit, so that Reactions to the command count in it.
-fn beginHidden(exec: *Exec, unit: ids.UnitId, stage: Stage) Exec.Error!Mark {
-    const mark: Mark = .{
-        .decision_count = exec.view().decisions.len,
-        .resolution_count = exec.state.resolving.len,
-    };
+/// Returns where the stacks stood before.
+fn beginHidden(exec: *Exec, unit: ids.UnitId, stage: Stage) Exec.Error!stack.Mark {
+    const mark = stack.mark(exec);
     const player = exec.view().findUnit(unit).?.owner;
     try exec.emit(.{ .activation_started = .{ .player = player } });
-    try exec.pushResolution(.{ .activation = .{ .unit = unit, .stage = stage, .pending = true } });
+    try stack.wait(exec, .{ .activation = .{ .unit = unit, .stage = stage, .pending = true } });
     return mark;
 }
 
-fn openHidden(exec: *Exec, mark: Mark) Exec.Error!void {
-    var lifted: [applying.decision_stack_depth_max]Decision = undefined;
-    const count = exec.view().decisions.len - mark.decision_count;
-    @memcpy(lifted[0..count], exec.view().decisions[mark.decision_count..]);
-    for (0..count) |_| try exec.popDecision();
-    var waiting = exec.state.resolving[mark.resolution_count].kind.activation;
+fn openHidden(exec: *Exec, mark: stack.Mark) Exec.Error!void {
+    var waiting = try stack.take(exec, mark.resolution_count, .activation);
     waiting.pending = false;
-    const above = exec.state.resolving[mark.resolution_count + 1 ..];
-    const later = try exec.arena.dupe(Resolution, above);
-    exec.state.resolving = exec.state.resolving[0..mark.resolution_count];
-    try exec.pushDecision(.{ .unit_turn = .{
+    try stack.askBeneath(exec, mark, .{ .unit_turn = .{
         .player = exec.view().findUnit(waiting.unit).?.owner,
         .unit = waiting.unit,
         .stage = .before_action,
-    } });
-    try exec.pushResolution(.{ .activation = waiting });
-    for (lifted[0..count]) |decision| try exec.pushDecision(decision);
-    const held = exec.state.resolving;
-    const resolving = try std.mem.concat(exec.arena, Resolution, &.{ held, later });
-    // Each now has the Unit Turn beneath it too.
-    for (resolving[held.len..]) |*resolution| resolution.waits_on_depth += 1;
-    exec.state.resolving = resolving;
+    } }, .{ .activation = waiting });
     // A hidden Unit's command ran first: what this asks is answered after it.
     try notify.notify(exec, .{ .activation_started = .{ .unit = waiting.unit } });
 }
@@ -802,9 +780,8 @@ fn pendingIndex(exec: *const Exec) ?usize {
 }
 
 fn setPending(exec: *Exec, index: usize, waiting: ActivationResolution) Exec.Error!void {
-    const resolving = try exec.arena.dupe(Resolution, exec.state.resolving);
+    const resolving = try stack.writable(exec);
     resolving[index].kind = .{ .activation = waiting };
-    exec.state.resolving = resolving;
 }
 
 /// Why `unit` cannot be Activated by `command`, or null.
@@ -996,8 +973,8 @@ test "R-076 a hidden Unit's Activation resets Reactions before its Action, not a
     // The Action reveals the Unit, is reacted to and leaves a Choice waiting.
     try exec.emit(.{ .unit_deployed = revealed });
     state.public.players[1].reaction_used = true;
-    try exec.pushResolution(.{ .scoring = .{} });
-    try exec.pushDecision(.{ .choice = .{ .player = 1, .option_count = 1, .option_default = 0 } });
+    const asked: Decision = .{ .choice = .{ .player = 1, .option_count = 1, .option_default = 0 } };
+    try stack.ask(&exec, asked, .{ .@"resume" = .{ .scoring = .{} } });
     try openHidden(&exec, mark);
     try std.testing.expect(state.public.players[1].reaction_used);
     const decisions = exec.view().decisions;
@@ -1021,7 +998,7 @@ test "an Action may end or finish a hidden Unit's Activation before its Unit Tur
         // The Batch's Action is reported in a Resolution of its own.
         for (0..4) |_| {
             if (state.resolving.len == 0) break;
-            var waiting = exec.popResolution().kind.activation;
+            var waiting = stack.next(&exec).?.kind.activation;
             try @"resume"(&exec, &waiting);
         }
         try std.testing.expectEqual(0, state.resolving.len);
@@ -1045,8 +1022,8 @@ test "HITS a hidden Unit's ability queues beneath a window it opened stay above 
         .ability = .stimpack,
         .resolving_floor = state.resolving.len,
     };
-    try exec.pushResolution(.{ .scoring = .{} });
-    try exec.pushDecision(.{ .choice = .{ .player = 1, .option_count = 1, .option_default = 0 } });
+    const asked: Decision = .{ .choice = .{ .player = 1, .option_count = 1, .option_default = 0 } };
+    try stack.ask(&exec, asked, .{ .@"resume" = .{ .scoring = .{} } });
     try ctx.hits(.{ .unit = 1, .count = 1, .damage = 1 });
     try openHidden(&exec, mark);
     const resolving = state.resolving;

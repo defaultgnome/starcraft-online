@@ -15,6 +15,7 @@ const costs = @import("costs.zig");
 const ctx_file = @import("ctx.zig");
 const notify = @import("notify.zig");
 const payment = @import("payment.zig");
+const stack = @import("../decision_stack.zig");
 const redaction = @import("../view_redaction.zig");
 const scene = @import("../query/scene.zig");
 const statuses = @import("../statuses.zig");
@@ -295,22 +296,13 @@ pub fn chooseWith(
     const top = exec.view().decisionTop() orelse return .no_decision_pending;
     if (top != .choice or top.choice.player != player) return .wrong_decision;
     if (option >= top.choice.option_count) return .wrong_decision;
-    const resolving = exec.state.resolving;
-    if (resolving.len == 0 or resolving[resolving.len - 1].kind != .ability) return .wrong_decision;
-    try exec.popDecision();
-    const waiting = exec.popResolution().kind.ability;
+    // Every generic Choice is paired with its ability's Resolution; refuse if one is not.
+    if (!stack.pairedWith(exec, .ability)) return .wrong_decision;
+    const waiting = try stack.answer(exec, .ability);
     var ctx = resumed(&lookup, exec, waiting);
     const answered = lookup(waiting.ability).resume_.?(&ctx, waiting, option);
     if (try run(&ctx, answered)) |why| return why;
     return finish(&ctx);
-}
-
-/// An ability's Resolution leaves with the answer to its Choice, in `handleChoose`, so `step`
-/// never finds one to resume.
-pub fn @"resume"(exec: *Exec, resolution: *ctx_file.AbilityResolution) Exec.Error!void {
-    _ = exec;
-    _ = resolution;
-    unreachable;
 }
 
 /// Rules 10.2: before or after the Unit's action, or as it activates.

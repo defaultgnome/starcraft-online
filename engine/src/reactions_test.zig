@@ -1,6 +1,7 @@
 //! Rules about who reacts when, tried with test-only Reaction code on printed abilities.
 
 const std = @import("std");
+const stack = @import("decision_stack.zig");
 const data = @import("data");
 const abilities = @import("abilities.zig");
 const ids = @import("ids.zig");
@@ -144,7 +145,7 @@ const Fixture = struct {
 
     /// What `step` does once a window is answered.
     fn drive(fixture: *Fixture) !void {
-        var resolution = fixture.exec.popResolution();
+        var resolution = stack.next(&fixture.exec).?;
         const waiting = &resolution.kind.reaction_offer;
         try reactions.resumeWith(testLookup, &fixture.exec, waiting);
     }
@@ -260,7 +261,7 @@ test "a Reaction's HITS wait above the window and the attack, in call order acro
     defer fixture.arena.deinit();
     fixture.state.public.players[0].cards = &.{};
     // The attack's owner pushes its own Resolution before offering.
-    try fixture.exec.pushResolution(.{ .scoring = .{} });
+    try stack.wait(&fixture.exec, .{ .scoring = .{} });
     try reactions.offerWith(hittingLookup, &fixture.exec, attack);
     const armor: Command.React = .{ .unit = 2, .ability = .infantry_armor };
     try expectEqual(null, try reactions.reactWith(hittingLookup, &fixture.exec, 1, armor));

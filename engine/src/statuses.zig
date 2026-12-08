@@ -3,7 +3,8 @@
 //! (`attack/casualties.zig`).
 
 const abilities = @import("abilities.zig");
-const characteristics = @import("rules/characteristics.zig");
+const questions = @import("rules/question.zig");
+const asking = @import("rules/ask.zig");
 const ids = @import("ids.zig");
 const reactions = @import("reactions.zig");
 const Exec = @import("exec.zig").Exec;
@@ -17,8 +18,8 @@ pub fn revealDetected(lookup: *const abilities.Lookup, exec: *Exec) Exec.Error!v
     for (exec.view().units) |unit| {
         if (!unit.onBattlefield() or !unit.statuses.hidden) continue;
         const reader = exec.reader();
-        var question: characteristics.Question = .{ .detection = .{ .unit = unit.id } };
-        characteristics.askFrom(lookup, &reader, unit.id, &question);
+        var question: questions.Question = .{ .detection = .{ .unit = unit.id } };
+        asking.askFrom(lookup, &reader, unit.id, &question);
         if (question.detection.detected) try remove(exec, unit.id, .hidden);
     }
 }

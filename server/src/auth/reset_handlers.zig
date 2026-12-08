@@ -8,9 +8,8 @@ const account = @import("account.zig");
 const account_handlers = @import("account_handlers.zig");
 const Auth = @import("Auth.zig");
 const email_out = @import("email.zig");
-const password = @import("password.zig");
 const rate_limit = @import("rate_limit.zig");
-const channel = @import("../lobby/channel.zig");
+const sign_out = @import("sign_out.zig");
 const email_tokens = @import("../store/email_tokens.zig");
 const users = @import("../store/users.zig");
 const Allocator = std.mem.Allocator;
@@ -44,7 +43,7 @@ pub fn confirmReset(app: *App, ex: *Exchange) anyerror!void {
     }
     const reset = try resetPassword(app, ex.arena, request, ex.now_s) orelse
         return ex.fail(.invalid_input, email_out.bad_link, "token");
-    channel.signedOut(app, ex.arena, reset.user_id);
+    sign_out.everywhere(app, ex.arena, reset.user_id);
     try account_handlers.startSession(app, ex, reset.user_id, reset.password_hash);
     try ex.ok(try account_handlers.readMe(app, ex, reset.user_id));
 }
@@ -56,7 +55,7 @@ fn resetPassword(app: *App, arena: Allocator, request: api.ResetConfirm, now_s: 
     const token_hash = Auth.tokenHash(request.token) orelse return null;
     const used = try email_tokens.consume(&app.store, arena, &token_hash, .reset, now_s) orelse
         return null;
-    const hash = try password.hash(arena, app.io, request.password);
+    const hash = try app.hasher.hash(arena, request.password);
     const changed = try users.resetPassword(&app.store, used.user_id, used.email, hash, now_s);
     if (!changed) return null;
     return .{ .user_id = used.user_id, .password_hash = hash };
@@ -79,6 +78,6 @@ test "a reset link sets the password once and ends every session" {
     try std.testing.expectEqual(null, try app.auth.verify(&session, 2));
     try std.testing.expectEqual(null, try resetPassword(app, a, request, 2));
     const row = (try users.findById(&app.store, a, id)).?;
-    try std.testing.expect(try password.verify(a, app.io, row.password_hash.?, "new password"));
+    try std.testing.expect(try app.hasher.verify(a, row.password_hash.?, "new password"));
     try std.testing.expect(row.email_verified_at_s != null);
 }

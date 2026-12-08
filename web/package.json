@@ -12,6 +12,7 @@
     "@biomejs/biome": "2.6.10",
     "@solidjs/vite-plugin": "3.0.1",
     "@tailwindcss/vite": "4.3.5",
+    "@types/node": "26.6.11",
     "tailwindcss": "4.3.5",
     "typescript": "7.0.2",
     "vite": "8.4.1",
@@ -23,7 +24,8 @@
     "typecheck": "tsc --noEmit",
     "format": "biome format --write",
     "format:check": "biome format",
-    "test": "vitest run",
+    "test": "vitest run --project unit",
+    "test:wasm": "vitest run --project wasm",
     "lint:colors": "sh scripts/check-colors.sh"
   },
   "packageManager": "pnpm@10.6.2"

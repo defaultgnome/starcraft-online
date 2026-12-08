@@ -1,11 +1,6 @@
 import { expect, test } from "vitest";
 import { keys } from "./keys";
-import { backoffDelay_ms, parseLobbyMessage, staleKeys } from "./lobby-protocol";
-
-test("reconnect delay doubles from 1s and caps at 30s", () => {
-  const delays = [0, 1, 2, 3, 4, 5, 6, 100].map(backoffDelay_ms);
-  expect(delays).toEqual([1000, 2000, 4000, 8000, 16000, 30000, 30000, 30000]);
-});
+import { lobbyMessageOf, staleKeys } from "./lobby-protocol";
 
 test("table messages make the tables stale; the online count does not", () => {
   const base = { channel: "lobby", seq: 1 };
@@ -14,11 +9,19 @@ test("table messages make the tables stale; the online count does not", () => {
   expect(staleKeys({ ...base, type: "online", payload: { count: 3 } })).toEqual([]);
 });
 
-test("only well-formed lobby envelopes are accepted", () => {
-  const good = '{"channel":"lobby","seq":1,"type":"online","payload":{"count":2}}';
-  expect(parseLobbyMessage(good)?.type).toBe("online");
-  expect(parseLobbyMessage("nope")).toBeNull();
-  expect(parseLobbyMessage('{"channel":"game:1","type":"online","payload":{}}')).toBeNull();
-  expect(parseLobbyMessage('{"channel":"lobby","type":"dance","payload":{}}')).toBeNull();
-  expect(parseLobbyMessage('{"channel":"lobby","type":"online"}')).toBeNull();
+test("only lobby envelopes of a known type are accepted", () => {
+  const good = { channel: "lobby", seq: 1, type: "online", payload: { count: 2 } };
+  expect(lobbyMessageOf(good)?.type).toBe("online");
+  expect(lobbyMessageOf({ ...good, channel: "game:1" })).toBeNull();
+  expect(lobbyMessageOf({ ...good, type: "dance" })).toBeNull();
+});
+
+test("fields the lobby reads must have the right types", () => {
+  const base = { channel: "lobby", seq: 1 };
+  const bad = (type: string, payload: object) => lobbyMessageOf({ ...base, type, payload });
+  expect(bad("online", { count: "2" })).toBeNull();
+  expect(bad("snapshot", { tables: [], online_count: 1, started: { game_id: 1 } })).toBeNull();
+  expect(bad("snapshot", { tables: [], online_count: 1 })).toBeNull();
+  expect(bad("snapshot", { tables: [], online_count: 1, started: null })).not.toBeNull();
+  expect(bad("table_started", { table_id: 1 })).toBeNull();
 });

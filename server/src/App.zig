@@ -11,6 +11,9 @@ const Auth = @import("auth/Auth.zig");
 const RateLimiter = @import("auth/rate_limit.zig").RateLimiter;
 const Lobby = @import("lobby/Lobby.zig");
 const registry = @import("notify/registry.zig");
+const hub = @import("notify/hub.zig");
+const password = @import("auth/password.zig");
+const discord = @import("auth/discord.zig");
 const lobby_channel = @import("lobby/channel.zig");
 
 const App = @This();
@@ -25,6 +28,9 @@ auth: Auth,
 lobby: Lobby,
 sockets: registry.Sockets,
 rate_limit: RateLimiter,
+hasher: password.Hasher,
+discord_gate: discord.Gate,
+reports: hub.Reports,
 /// Whether the missing `X-Forwarded-For` has been logged.
 forwarding_reported: std.atomic.Value(bool),
 
@@ -41,6 +47,9 @@ pub fn init(app: *App, io: std.Io, gpa: std.mem.Allocator, config: Config) !void
         .lobby = .init(io),
         .sockets = .{ .io = io },
         .rate_limit = .init(io),
+        .hasher = .init(io),
+        .discord_gate = .{},
+        .reports = .{},
         .forwarding_reported = .init(false),
     };
     try app.sockets.openChannel(lobby_channel.name);

@@ -9,6 +9,7 @@ const data = @import("data");
 const abilities = @import("../../abilities.zig");
 const aim = @import("../aim.zig");
 const characteristics = @import("../../rules/characteristics.zig");
+const questions = @import("../../rules/question.zig");
 const command = @import("../../command.zig");
 const geometry = @import("../../geometry.zig");
 const ids = @import("../../ids.zig");
@@ -17,7 +18,7 @@ const targeting = @import("../../attack/targeting.zig");
 const tokens = @import("../tokens.zig");
 const Ability = abilities.Ability;
 const Ctx = @import("../ctx.zig").Ctx;
-const Question = characteristics.Question;
+const Question = questions.Question;
 const Reader = @import("../reader.zig").Reader;
 const Rejection = @import("../../rejection.zig").Rejection;
 const Token = @import("../../token.zig").Token;
@@ -424,7 +425,7 @@ fn leapingStrikeResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
 }
 
 fn isRangedWeapon(reader: *const Reader, attacker: ids.UnitId, name: []const u8) bool {
-    const carried = targeting.loadoutOf(reader, attacker);
+    const carried = reader.loadout(attacker);
     const slot = carried.slotNamed(name) orelse return false;
     return carried.weapons[slot].weapon.phase == .assault;
 }

@@ -9,4 +9,6 @@ export const keys = {
   profile: (user_id: number | null) => ["profile", user_id] as const,
   history: (user_id: number | null) => ["history", user_id] as const,
   leaderboard: ["leaderboard"],
+  /** The rules engine (engine.wasm): one per page load, the same for every user. */
+  engine: ["engine"],
 } as const;

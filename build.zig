@@ -52,6 +52,9 @@ pub fn build(b: *std.Build) void {
 
     const run_server = b.addRunArtifact(server);
     run_server.addPassthruArgs();
+    // `zig build run` is the developer's start: emailed links go to the log (SC_DEV=1) unless the
+    // environment already says otherwise.
+    if (b.graph.environ_map.get("SC_DEV") == null) run_server.setEnvironmentVariable("SC_DEV", "1");
     b.step("run", "Run the server").dependOn(&run_server.step);
 
     addGen(b);
@@ -191,6 +194,8 @@ fn addWasm(b: *std.Build, optimize: std.builtin.OptimizeMode) *std.Build.Step.Co
             .root_source_file = b.path("engine/src/wasm.zig"),
             .target = wasm_target,
             .optimize = optimize,
+            // Debug info is most of the file and the browser cannot use it.
+            .strip = optimize != .debug,
             .imports = &.{.{ .name = "engine", .module = modules.engine }},
         }),
     });
@@ -248,6 +253,7 @@ fn addGen(b: *std.Build) void {
         .{ .arg = "engine", .path = "web/src/gen/engine.d.ts" },
         .{ .arg = "data", .path = "web/src/gen/data.d.ts" },
         .{ .arg = "api", .path = "web/src/gen/api.d.ts" },
+        .{ .arg = "versions", .path = "web/src/gen/versions.ts" },
         .{ .arg = "json", .path = data_json_path },
     };
     const update = b.addUpdateSourceFiles();

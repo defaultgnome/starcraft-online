@@ -6,7 +6,7 @@ const engine = @import("engine");
 const data = @import("data");
 const GameScenario = @import("../game_scenario.zig").GameScenario;
 const Point = engine.geometry.Point;
-const Question = engine.characteristics.Question;
+const Question = engine.questions.Question;
 const abilities = engine.abilities;
 const Holder = abilities.Holder;
 const Reader = engine.Reader;
@@ -171,7 +171,7 @@ fn beside(
 
 fn diceLost(s: *GameScenario, defender: engine.UnitId) i8 {
     var question: Question = .{ .target_keywords = .{ .defender = defender, .attacker = null } };
-    engine.characteristics.askWith(auraAbilities, &s.reader(), defender, &question);
+    engine.asking.askWith(auraAbilities, &s.reader(), defender, &question);
     return question.target_keywords.attack_dice;
 }
 
@@ -451,7 +451,7 @@ test "a token answers its ability's aura for as long as it lies there" {
 
 fn detected(s: *GameScenario, unit: engine.UnitId) bool {
     var question: Question = .{ .detection = .{ .unit = unit } };
-    engine.characteristics.askWith(auraAbilities, &s.reader(), unit, &question);
+    engine.asking.askWith(auraAbilities, &s.reader(), unit, &question);
     return question.detection.detected;
 }
 

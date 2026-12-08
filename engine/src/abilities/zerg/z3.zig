@@ -13,7 +13,7 @@ const Ability = abilities.Ability;
 const Ctx = @import("../ctx.zig").Ctx;
 const Exec = @import("../../exec.zig").Exec;
 const GameView = @import("../../game_view.zig").GameView;
-const Question = @import("../../rules/characteristics.zig").Question;
+const Question = @import("../../rules/question.zig").Question;
 const Reader = @import("../reader.zig").Reader;
 const Rejection = @import("../../rejection.zig").Rejection;
 

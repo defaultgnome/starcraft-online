@@ -2,6 +2,7 @@
 //! `use_ability` to the Activation flow first.
 
 const std = @import("std");
+const stack = @import("../decision_stack.zig");
 const data = @import("data");
 const abilities = @import("../abilities.zig");
 const command = @import("../command.zig");
@@ -120,12 +121,12 @@ const Table = struct {
 
     fn turn(table: *Table, id: ids.UnitId) !void {
         const view = &table.state.public;
-        if (view.decisions.len > 0) try table.exec.popDecision();
-        try table.exec.pushDecision(.{ .unit_turn = .{
+        if (view.decisions.len > 0) try stack.dismiss(&table.exec);
+        try stack.ask(&table.exec, .{ .unit_turn = .{
             .player = view.findUnit(id).?.owner,
             .unit = id,
             .stage = .before_action,
-        } });
+        } }, .nothing);
         table.exec.events.clearRetainingCapacity();
     }
 
@@ -274,12 +275,12 @@ test "an ability is refused outside its Phase, during the action and away from i
     table.state.public.phase = .assault;
     try expectRefused(&table, .ability_wrong_phase, stim);
     table.state.public.phase = .movement;
-    try table.exec.popDecision();
-    try table.exec.pushDecision(.{ .unit_turn = .{
+    try stack.dismiss(&table.exec);
+    try stack.ask(&table.exec, .{ .unit_turn = .{
         .player = 0,
         .unit = marines,
         .stage = .in_action,
-    } });
+    } }, .nothing);
     try expectRefused(&table, .not_eligible_now, stim);
     try table.turn(friend);
     try expectRefused(&table, .not_eligible_now, stim);
@@ -289,7 +290,7 @@ test "a Unit may use an ability as it activates, unless it already has this Phas
     var table: Table = undefined;
     try table.init();
     defer table.deinit();
-    try table.exec.pushDecision(.{ .activation = .{ .player = 0 } });
+    try stack.ask(&table.exec, .{ .activation = .{ .player = 0 } }, .nothing);
     try table.exec.emit(.{ .activation_marked = .{ .unit = marines, .phase = .movement } });
     try expectRefused(&table, .already_activated, stim);
     try table.exec.emit(.{ .activation_cleared = .{ .unit = marines } });
@@ -424,8 +425,9 @@ test "R-047 a second tank's Coordinated Strike replaces the first, and ends with
 }
 
 fn expectSpotters(table: *Table, attacker: ids.UnitId, weapon: []const u8, count: usize) !void {
-    const characteristics = @import("../rules/characteristics.zig");
-    var question: characteristics.Question = .{ .range_origin = .{
+    const ask_rules = @import("../rules/ask.zig");
+    const questions = @import("../rules/question.zig");
+    var question: questions.Question = .{ .range_origin = .{
         .attacker = attacker,
         .weapon_name = weapon,
     } };
@@ -433,7 +435,7 @@ fn expectSpotters(table: *Table, attacker: ids.UnitId, weapon: []const u8, count
         .view = &table.state.public,
         .arena = table.exec.arena,
     };
-    characteristics.ask(&reader, attacker, &question);
+    ask_rules.ask(&reader, attacker, &question);
     try std.testing.expectEqual(count, question.range_origin.spotters().len);
     if (count == 1) {
         try std.testing.expectEqual(friend, question.range_origin.spotters()[0].unit);

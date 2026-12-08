@@ -11,7 +11,7 @@ const tokens = @import("../tokens.zig");
 const Ability = abilities.Ability;
 const CardIndex = @import("../../player.zig").CardIndex;
 const Ctx = @import("../ctx.zig").Ctx;
-const Question = @import("../../rules/characteristics.zig").Question;
+const Question = @import("../../rules/question.zig").Question;
 const Reader = @import("../reader.zig").Reader;
 const Rejection = @import("../../rejection.zig").Rejection;
 

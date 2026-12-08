@@ -10,6 +10,8 @@ const abilities = @import("../abilities.zig");
 const activation = @import("../flow/activation.zig");
 const availability = @import("availability.zig");
 const characteristics = @import("../rules/characteristics.zig");
+const questions = @import("../rules/question.zig");
+const asking = @import("../rules/ask.zig");
 const command = @import("../command.zig");
 const content = @import("../content.zig");
 const expiry = @import("expiry.zig");
@@ -234,11 +236,11 @@ pub fn speedInReserves(reader: *const Reader, id: ids.UnitId) ?u8 {
 pub fn usableInReserves(view: *const GameView, unit: *const Unit, ability: data.AbilityId) bool {
     // Answers read the view alone; nothing is allocated.
     const reader: Reader = .{ .view = view };
-    var question: characteristics.Question = .{ .usable_in_reserves = .{
+    var question: questions.Question = .{ .usable_in_reserves = .{
         .unit = unit.id,
         .ability = ability,
     } };
-    characteristics.askOwn(notify.engineLookup(), &reader, unit.id, &question);
+    asking.askOwn(notify.engineLookup(), &reader, unit.id, &question);
     return question.usable_in_reserves.allowed;
 }
 

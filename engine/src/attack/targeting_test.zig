@@ -2,9 +2,10 @@
 //! a weapon may be aimed at, and grants spent by one Batch.
 
 const std = @import("std");
+const stack = @import("../decision_stack.zig");
 const data = @import("data");
 const abilities = @import("../abilities.zig");
-const characteristics = @import("../rules/characteristics.zig");
+const questions = @import("../rules/question.zig");
 const game = @import("../game.zig");
 const ranged_attack = @import("../actions/ranged_attack.zig");
 const sequence = @import("sequence.zig");
@@ -50,7 +51,7 @@ fn always(_: *const Reader, _: abilities.Occasion) bool {
 fn smartShellsGrant(
     _: *const Reader,
     _: abilities.Holder,
-    question: *characteristics.Question,
+    question: *questions.Question,
 ) void {
     if (question.* != .targeting_grant) return;
     question.targeting_grant.indirect_fire = true;
@@ -65,7 +66,7 @@ fn smartShells(ctx: *Ctx, _: abilities.Use) Exec.Error!void {
 fn markForDeath(
     _: *const Reader,
     holder: abilities.Holder,
-    question: *characteristics.Question,
+    question: *questions.Question,
 ) void {
     if (question.* != .weapon) return;
     const asked = &question.weapon;
@@ -77,7 +78,7 @@ fn markForDeath(
 }
 
 /// The Effect's carrier spots for the attacker.
-fn spotting(_: *const Reader, holder: abilities.Holder, question: *characteristics.Question) void {
+fn spotting(_: *const Reader, holder: abilities.Holder, question: *questions.Question) void {
     if (question.* != .range_origin) return;
     question.range_origin.allowSpotter(holder.effect.unit, 800);
 }
@@ -265,8 +266,8 @@ test "R-099 the second Batch is plain" {
     } });
     try expectEqual(null, try fixture.fire(c14, null));
     try expectEqual(1, fixture.attack().keywords_added.len);
-    _ = fixture.exec.popResolution();
-    _ = fixture.exec.popResolution();
+    _ = stack.next(&fixture.exec).?;
+    _ = stack.next(&fixture.exec).?;
     // The same weapon again, as if it had not fired.
     try fixture.exec.emit(.{ .activation_marked = .{ .unit = marine, .phase = .assault } });
     try expectEqual(null, try fixture.fire(c14, null));

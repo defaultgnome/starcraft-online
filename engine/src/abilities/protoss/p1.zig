@@ -9,7 +9,7 @@ const reader_file = @import("../reader.zig");
 const targeting = @import("../../attack/targeting.zig");
 const Ability = abilities.Ability;
 const Ctx = @import("../ctx.zig").Ctx;
-const Question = @import("../../rules/characteristics.zig").Question;
+const Question = @import("../../rules/question.zig").Question;
 const Reader = reader_file.Reader;
 const Rejection = @import("../../rejection.zig").Rejection;
 const Trigger = @import("../../trigger.zig").Trigger;
@@ -263,7 +263,7 @@ fn attackOf(holder: abilities.Holder, question: *Question) ?Attack {
 
 fn hasWeapon(reader: *const Reader, id: ids.UnitId, name: []const u8, phase: WeaponPhase) bool {
     const named = content.weaponIdNamed(reader.view.rules_version, name) orelse return false;
-    const carried = targeting.loadoutOf(reader, id);
+    const carried = reader.loadout(id);
     for (carried.slots()) |slot| {
         if (slot.weapon.phase == phase and slot.weapon.id == named) return true;
     }

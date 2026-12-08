@@ -8,7 +8,7 @@ const targeting = @import("../../attack/targeting.zig");
 const Ability = abilities.Ability;
 const Ctx = @import("../ctx.zig").Ctx;
 const Effect = @import("../../effect.zig").Effect;
-const Question = @import("../../rules/characteristics.zig").Question;
+const Question = @import("../../rules/question.zig").Question;
 const Reader = @import("../reader.zig").Reader;
 const Rejection = @import("../../rejection.zig").Rejection;
 const Trigger = @import("../../trigger.zig").Trigger;
@@ -228,7 +228,7 @@ fn rangedCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
 /// No targets, and a weapon of `phase` for the grant to change.
 fn weaponCheck(reader: *const Reader, use: abilities.Use, phase: WeaponPhase) ?Rejection {
     if (aim.noTarget(reader, use)) |why| return why;
-    const carried = targeting.loadoutOf(reader, use.acting_unit.?);
+    const carried = reader.loadout(use.acting_unit.?);
     for (carried.slots()) |slot| {
         if (slot.weapon.phase == phase) return null;
     }

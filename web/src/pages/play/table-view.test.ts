@@ -65,12 +65,10 @@ describe("table view", () => {
     expect(sizeChoice({ scale: "skirmish" })).toBe("1k");
     expect(sizeChoice({ scale: "standard" })).toBe("2k");
     expect(sizeChoice({ custom: { minerals_max: 1000, gas_max: 100 } })).toBe("custom");
-    expect(limitsFor("2k", { scale: "skirmish" })).toEqual({ scale: "standard" });
-    expect(limitsFor("custom", { scale: "standard" })).toEqual({
-      custom: { minerals_max: 2000, gas_max: 200 },
-    });
-    const own = { custom: { minerals_max: 500, gas_max: 7 } };
-    expect(limitsFor("custom", own)).toEqual(own);
+    expect(limitsFor("2k", { scale: "skirmish" }, null)).toEqual({ scale: "standard" });
+    const start = { minerals_max: 2000, gas_max: 200 };
+    expect(limitsFor("custom", { scale: "standard" }, start)).toEqual({ custom: start });
+    expect(limitsFor("custom", { scale: "standard" }, null)).toEqual({ scale: "standard" });
   });
 
   it("accepts only whole numbers in range", () => {

@@ -3,13 +3,15 @@ import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, Errored, Loading, Match, Show, Switch } from "solid-js";
 import { signOutMark, useSession } from "../data/session";
 import { useSettingsSync } from "../data/settings";
-import { useLobbySocket } from "../data/ws";
+import { started, useLobbyChannel } from "../data/lobby-channel";
+import { useTabSocket } from "../data/ws";
 import { isPhone } from "../media";
 import { paths } from "../router";
 import { ErrorState, Spinner } from "../ui/states";
 import { SvgDefs } from "../ui/SvgDefs";
 import { Toaster } from "../ui/Toaster";
 import { ConnectionBanner } from "./ConnectionBanner";
+import { enteredGame, markEntered, shouldEnterGame } from "./enter-game";
 import { chromeFor, headerFor, isPublic, next_key, redirectFor } from "./guard";
 import { Header } from "./Header";
 import { TabBar } from "./TabBar";
@@ -19,7 +21,18 @@ export function Shell(props: { children: JSX.Element }) {
   const location = useLocation();
   const navigate = useNavigate();
   useSettingsSync();
-  useLobbySocket((started) => navigate(paths.game(started.game_id)));
+  useTabSocket();
+  useLobbyChannel();
+  createEffect(
+    () => started(),
+    (s) => {
+      if (s === null) return;
+      const enter = shouldEnterGame(s, location.pathname, enteredGame());
+      // Also when already there (the host): leaving later must not bounce back on a replay.
+      markEntered(s.game_id);
+      if (enter) navigate(paths.game(s.game_id));
+    },
+  );
   const guard = useGuard();
   const chrome = () => chromeFor(location.pathname, isPhone()) && !guard.waiting();
 

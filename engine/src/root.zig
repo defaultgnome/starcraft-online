@@ -25,6 +25,9 @@ pub const view_redaction = @import("view_redaction.zig");
 pub const view_hash = @import("view_hash.zig");
 pub const loadout = @import("rules/loadout.zig");
 pub const characteristics = @import("rules/characteristics.zig");
+pub const questions = @import("rules/question.zig");
+pub const asking = @import("rules/ask.zig");
+pub const tallies = @import("rules/tally.zig");
 pub const supply = @import("rules/supply.zig");
 pub const setup_build = @import("setup_build.zig");
 pub const arrival = @import("abilities/arrival.zig");
@@ -71,6 +74,7 @@ pub const Ctx = @import("abilities/ctx.zig").Ctx;
 pub const Setup = @import("setup.zig").Setup;
 pub const State = @import("state.zig").State;
 pub const Exec = @import("exec.zig").Exec;
+pub const stack = @import("decision_stack.zig");
 pub const Model = @import("unit.zig").Model;
 pub const Unit = @import("unit.zig").Unit;
 
@@ -111,6 +115,7 @@ test {
     _ = @import("attack/targeting.zig");
     _ = @import("content.zig");
     _ = @import("decision.zig");
+    _ = @import("decision_stack.zig");
     _ = @import("dice.zig");
     _ = @import("exec.zig");
     _ = @import("flow/activation.zig");

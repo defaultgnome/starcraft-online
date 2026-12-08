@@ -68,7 +68,7 @@ fn statsOf(
     target: engine.UnitId,
 ) !WeaponStats {
     const reader = s.reader();
-    const carried = engine.targeting.loadoutOf(&reader, attacker);
+    const carried = reader.loadout(attacker);
     for (carried.slots()) |*slot| {
         if (!std.mem.eql(u8, slot.weapon.name, name)) continue;
         return engine.characteristics.weapon(&reader, attacker, slot, target);
@@ -103,7 +103,7 @@ test "Titan Killers: Close Combat Damage is 2 against Size 3 or larger" {
     const small = try put(&s, 1, .marauder, &.{}, &.{at(1800, 2000)});
 
     const reader = s.reader();
-    const carried = engine.targeting.loadoutOf(&reader, guard);
+    const carried = reader.loadout(guard);
     var checked: u8 = 0;
     for (carried.slots()) |slot| {
         const against_large = try statsOf(&s, guard, slot.weapon.name, large);

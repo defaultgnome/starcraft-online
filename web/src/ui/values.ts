@@ -36,15 +36,18 @@ export function limitsLabel(limits: Limits): string {
 export const scaleLabel = (scale: EngagementScale | null): string =>
   scale === null ? "Custom" : SCALE_NAMES[scale];
 
-const scale_limits: Record<EngagementScale, CustomLimits> = {
+/**
+ * What a scale allows, for labels only: the lobby does not load the engine. Anything that
+ * decides asks the engine (`tableLimits`); `engine.wasm.test.ts` checks these against it.
+ */
+export const scale_limits: Record<EngagementScale, CustomLimits> = {
   skirmish: { minerals_max: 1000, gas_max: 100 },
   standard: { minerals_max: 2000, gas_max: 200 },
 };
 
-/** Where choosing Custom starts: the limits the scale gives. A starting value, not a rule. */
-export function customFrom(limits: Limits): CustomLimits {
-  return "custom" in limits ? limits.custom : scale_limits[limits.scale];
-}
+/** The Mineral limit of a table or list, for a label. */
+export const mineralsLabelOf = (limits: Limits): number =>
+  "custom" in limits ? limits.custom.minerals_max : scale_limits[limits.scale].minerals_max;
 
 export const formatMinerals = (minerals: number): string =>
   `${minerals.toLocaleString("en-US")} minerals`;

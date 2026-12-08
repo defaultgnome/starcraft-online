@@ -9,6 +9,7 @@ const command = @import("../../command.zig");
 const geometry = @import("../../geometry.zig");
 const ids = @import("../../ids.zig");
 const characteristics = @import("../../rules/characteristics.zig");
+const questions = @import("../../rules/question.zig");
 const reader_file = @import("../reader.zig");
 const reserves = @import("../reserves.zig");
 const scene = @import("../../query/scene.zig");
@@ -17,7 +18,7 @@ const tokens = @import("../tokens.zig");
 const Ability = abilities.Ability;
 const Ctx = @import("../ctx.zig").Ctx;
 const Event = @import("../../event.zig").Event;
-const Question = characteristics.Question;
+const Question = questions.Question;
 const Reader = reader_file.Reader;
 const Rejection = @import("../../rejection.zig").Rejection;
 

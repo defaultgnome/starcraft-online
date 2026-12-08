@@ -11,6 +11,8 @@ const assert = std.debug.assert;
 const data = @import("data");
 const abilities = @import("../abilities.zig");
 const characteristics = @import("../rules/characteristics.zig");
+const questions = @import("../rules/question.zig");
+const tallies = @import("../rules/tally.zig");
 const content = @import("../content.zig");
 const dice = @import("../dice.zig");
 const effect = @import("../effect.zig");
@@ -21,6 +23,7 @@ const ids = @import("../ids.zig");
 const keywords = @import("keywords.zig");
 const loadout = @import("../rules/loadout.zig");
 const reactions = @import("../reactions.zig");
+const stack = @import("../decision_stack.zig");
 const notify = @import("../abilities/notify.zig");
 const supply = @import("../rules/supply.zig");
 const targeting = @import("targeting.zig");
@@ -71,7 +74,7 @@ pub const AttackSpec = struct {
     /// Keywords the weapon holds for this attack from the start (R-099).
     keywords: []const effect.WeaponKeyword = &.{},
     /// Weapon BUFFs and DEBUFFs it holds the same way.
-    changes: []const characteristics.OnceChange = &.{},
+    changes: []const questions.OnceChange = &.{},
     /// The attacker's Effects before the Batch spent any, for a redirect to ask again what the
     /// weapon gains; null reads the Effects it has.
     effects_before: ?[]const effect.Effect = null,
@@ -196,7 +199,7 @@ pub fn start(exec: *Exec, spec: AttackSpec) Exec.Error!void {
     }
     kept.pools_for = split;
     kept.keywords = try exec.arena.dupe(effect.WeaponKeyword, spec.keywords);
-    kept.changes = try exec.arena.dupe(characteristics.OnceChange, spec.changes);
+    kept.changes = try exec.arena.dupe(questions.OnceChange, spec.changes);
     if (spec.effects_before) |held| {
         kept.effects_before = try exec.arena.dupe(effect.Effect, held);
     }
@@ -211,7 +214,7 @@ pub fn start(exec: *Exec, spec: AttackSpec) Exec.Error!void {
         const target = targetOf(&kept, @intCast(index));
         resolution.supply_before[index] = supply.currentSupply(&exec.reader(), target);
     }
-    try exec.pushResolution(.{ .attack = resolution });
+    try stack.wait(exec, .{ .attack = resolution });
 }
 
 /// Where the topmost attack on the Resolution stack has got to; null when there is none.
@@ -300,7 +303,7 @@ pub fn redirectAim(
     if (spec.phase != .assault) return .{ .refused = .target_illegal };
     const attacker = spec.attacker.?;
     const reader = exec.readerOf(try unfiredView(exec, spec));
-    const carried = targeting.loadoutOf(&reader, attacker);
+    const carried = reader.loadout(attacker);
     const slot = carried.slotNamed(spec.weapon) orelse return .{ .refused = .not_eligible_now };
     const named = &carried.weapons[slot];
     const spent = try first_weapon.of(lookup, &reader, attacker, named, &.{unit});
@@ -308,7 +311,7 @@ pub fn redirectAim(
         spent.kept.keywords,
         waiting.keywords_added[spec.keywords.len..],
     });
-    const held: characteristics.Kept = .{ .keywords = keywords_now, .changes = spent.kept.changes };
+    const held: questions.Kept = .{ .keywords = keywords_now, .changes = spent.kept.changes };
     // R-117
     var moved = spec;
     moved.target = unit;
@@ -579,7 +582,7 @@ fn rollHits(
     });
     passed += try rollPassing(exec, long, player, .{
         .purpose = .long_range_hit,
-        .target_number = characteristics.clampTargetNumber(stats.hit_unclamped + 1),
+        .target_number = tallies.clampTargetNumber(stats.hit_unclamped + 1),
     });
     return .{ .rolled = normal + long, .hit = passed };
 }
@@ -661,7 +664,7 @@ fn announce(exec: *Exec, resolution: *AttackResolution) Exec.Error!void {
         }
         resolution.pool = @intCast(index);
         resolution.stage = .armour;
-        try exec.pushResolution(.{ .attack = resolution.* });
+        try stack.wait(exec, .{ .attack = resolution.* });
         // R-087: dice that went past it are still part of the Armour Roll to react to.
         if (pool.armour > 0 or pool.bypassed > 0) {
             const rolling: Trigger = .{ .armour_roll = .{
@@ -676,7 +679,7 @@ fn announce(exec: *Exec, resolution: *AttackResolution) Exec.Error!void {
     }
     // No pool is left: the attack has resolved.
     resolution.stage = .resolved;
-    try exec.pushResolution(.{ .attack = resolution.* });
+    try stack.wait(exec, .{ .attack = resolution.* });
 }
 
 /// A pool with no die for the Armour Roll that DODGE gained since gives some: the passives
@@ -688,7 +691,7 @@ fn announceReturned(exec: *Exec, resolution: *AttackResolution) Exec.Error!bool 
     const against = targetKeywordsOf(&exec.reader(), &resolution.spec, target);
     try returnDodged(exec, pool, @max(against.dodge, pool.guard.dodge));
     if (pool.armour == 0) return false;
-    try exec.pushResolution(.{ .attack = resolution.* });
+    try stack.wait(exec, .{ .attack = resolution.* });
     try notify.notify(exec, .{ .armour_roll = .{
         .unit = target,
         .attacker = resolution.spec.attacker,
@@ -726,7 +729,7 @@ fn offerEvade(exec: *Exec, resolution: *AttackResolution) Exec.Error!bool {
     if (pool.instant) return false;
     if (try evadeTarget(&exec.reader(), resolution) == null) return false;
     resolution.stage = .evade;
-    try exec.pushResolution(.{ .attack = resolution.* });
+    try stack.wait(exec, .{ .attack = resolution.* });
     try notify.fire(exec, .{ .evade_roll = .{
         .unit = targetOf(&resolution.spec, resolution.pool),
         .attacker = resolution.spec.attacker,
@@ -793,7 +796,7 @@ fn offerDamage(exec: *Exec, resolution: *AttackResolution) Exec.Error!void {
     const pool = resolution.pools[resolution.pool];
     try emitPools(exec, .damage, 0, pool);
     resolution.stage = .damage;
-    try exec.pushResolution(.{ .attack = resolution.* });
+    try stack.wait(exec, .{ .attack = resolution.* });
     const amount = @as(u16, pool.damage) * damagePerDie(pool);
     if (amount == 0 or pool.instant) return;
     try reactions.offer(exec, .{ .damage_total = .{
@@ -851,8 +854,7 @@ fn removalRule(
 
 /// The topmost attack on the stack, in a copy of the stack so it may be changed.
 fn waitingAttack(exec: *Exec) Exec.Error!*AttackResolution {
-    const held = try exec.arena.dupe(Resolution, exec.state.resolving);
-    exec.state.resolving = held;
+    const held = try stack.writable(exec);
     return &held[topAttack(held).?].kind.attack;
 }
 
@@ -897,7 +899,7 @@ fn carriedStats(
     attacker: ids.UnitId,
     slot: *const loadout.WeaponSlot,
     target: ids.UnitId,
-    changes: []const characteristics.OnceChange,
+    changes: []const questions.OnceChange,
 ) Exec.Error!characteristics.WeaponStats {
     return characteristics.weaponCarrying(lookup, reader, attacker, slot, target, changes);
 }
@@ -909,7 +911,7 @@ fn withKeywords(
 ) Exec.Error!characteristics.WeaponStats {
     if (added.len == 0) return stats;
     // Only the keyword list is used, to merge them by rules 2.6.1.
-    var merged: characteristics.WeaponQuestion = .{ .attacker = 0, .target = null, .name = "" };
+    var merged: questions.WeaponQuestion = .{ .attacker = 0, .target = null, .name = "" };
     for (stats.keywords) |keyword| merged.addKeyword(keyword);
     for (added) |keyword| merged.addKeyword(keyword);
     var changed = stats;
@@ -977,7 +979,7 @@ fn endPool(exec: *Exec, resolution: *const AttackResolution) Exec.Error!void {
         next.pool += 1;
         next.stage = .announce;
     } else next.stage = .resolved;
-    try exec.pushResolution(.{ .attack = next });
+    try stack.wait(exec, .{ .attack = next });
 }
 
 fn targetStands(exec: *const Exec, resolution: *const AttackResolution) bool {
@@ -1020,7 +1022,7 @@ fn damagePerDie(pool: AttackResolution.Pool) u8 {
     return per_die;
 }
 
-fn kindOf(spec: *const AttackSpec) characteristics.AttackKind {
+fn kindOf(spec: *const AttackSpec) questions.AttackKind {
     if (spec.hits) |hits| return if (hits.saves) .hits else .ability;
     if (spec.impact != null) return .impact;
     return if (spec.phase == .assault) .ranged else .close_combat;
@@ -1055,29 +1057,17 @@ fn targetKeywordsOf(
     reader: *const Reader,
     spec: *const AttackSpec,
     target: ids.UnitId,
-) characteristics.TargetKeywords {
-    var question: characteristics.Question = .{ .target_keywords = .{
+) questions.TargetKeywords {
+    return characteristics.targetKeywords(reader, .{
         .defender = target,
         .attacker = spec.attacker,
         .attack_kind = kindOf(spec),
-    } };
-    const asked = &question.target_keywords;
-    for (reader.unit(target).effects) |held| switch (held.kind) {
-        .tough => |amount| asked.addTough(amount),
-        .dodge => |amount| asked.addDodge(amount),
-        .buff, .debuff, .modifier, .weapon_keyword, .ability_defined => {},
-        .status_grant, .weapon_buff, .weapon_debuff => {},
-    };
-    characteristics.ask(reader, target, &question);
-    return question.target_keywords;
+    });
 }
 
 /// Null when the attacker no longer has the weapon.
 fn slotOf(reader: *const Reader, spec: AttackSpec) ?loadout.WeaponSlot {
-    const unit = reader.unit(spec.attacker.?);
-    const model_count: u8 = @intCast(@min(unit.models.len, std.math.maxInt(u8)));
-    const profile = reader.profile(spec.attacker.?);
-    const carried = loadout.loadout(profile, unit.upgrades, model_count);
+    const carried = reader.loadout(spec.attacker.?);
     const index = carried.slotNamed(spec.weapon) orelse return null;
     return carried.weapons[index];
 }

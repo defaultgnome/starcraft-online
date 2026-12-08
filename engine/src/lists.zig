@@ -67,6 +67,8 @@ pub const ListReport = struct {
     minerals_max: u32,
     gas_spent: u32,
     gas_max: u32,
+    /// The Supply Value of all the units, as in `Totals.supply`.
+    supply: u32,
     /// Army Slots filled by units, and opened by the Faction Card plus Tactical Cards.
     slots_used: ArmySlotCounts,
     slots_open: ArmySlotCounts,
@@ -74,9 +76,31 @@ pub const ListReport = struct {
     units: []const ListUnitLine,
 };
 
-/// Mineral cost (option plus upgrades) and Army Slots taken; both 0 when the unit's
-/// composition is invalid, and for units past the soft limit.
-pub const ListUnitLine = struct { minerals: u32, slots: u8 };
+/// Mineral cost (option plus upgrades), Army Slots taken and Supply Value; all 0 when the
+/// unit's composition is invalid, and for units past the soft limit.
+pub const ListUnitLine = struct { minerals: u32, slots: u8, supply: u8 };
+
+/// What the builder has picked so far. No Faction Card is needed to price it.
+pub const Selection = struct {
+    tactical_cards: []const data.TacticalCardId = &.{},
+    creep_card: ?data.CreepCardId = null,
+    units: []const ListUnit = &.{},
+};
+
+/// What a Selection costs against a table's limits.
+pub const Totals = struct {
+    minerals_spent: u32,
+    minerals_max: u32,
+    gas_spent: u32,
+    gas_max: u32,
+    /// Supply Value of all the units (R-007: upgrades that change Supply do not count here).
+    supply: u32,
+    /// One per `Selection.units`, same order.
+    units: []const ListUnitLine,
+};
+
+/// The Mineral and Vespene Gas a table allows (R-010).
+pub const TableLimits = struct { minerals_max: u32, gas_max: u32 };
 
 /// `data.ArmySlots` holds u8; sums over many repeated cards pass 255.
 pub const ArmySlotCounts = struct {
@@ -230,42 +254,83 @@ fn validateContent(
         .table_settings = table_settings,
         .violations = try .initCapacity(arena, violations_count_max),
     };
-    const lines = try arena.alloc(ListUnitLine, list.units.len);
-    @memset(lines, .{ .minerals = 0, .slots = 0 });
+    const total = try totalsContent(arena, tables, .{
+        .tactical_cards = list.tactical_cards,
+        .creep_card = list.creep_card,
+        .units = list.units,
+    }, table_settings);
+    const lines = total.units;
 
     check.size(list);
     check.tacticalCards();
     check.creepCard();
     check.draftCards(list);
-    var minerals_spent: u32 = 0;
     var slots_used: ArmySlotCounts = .{};
-    for (check.units, lines[0..check.units.len], 0..) |unit, *line, index| {
+    for (check.units, lines[0..check.units.len], 0..) |unit, line, index| {
         const profile = find(tables.units, unit.profile);
         check.unit(profile, @intCast(index));
         check.upgrades(profile, @intCast(index));
-        line.* = unitLine(profile, unit);
-        minerals_spent += line.minerals;
         addSlots(&slots_used, profile.slot, line.slots);
     }
     const slots_open = slotsOpen(tables, check.faction_card, check.tactical_cards);
-    const minerals_max = mineralsMax(table_settings);
-    const gas_max = gasMax(table_settings);
-    const gas_spent = gasSpent(tables, check.tactical_cards, list.creep_card);
     check.slots(slots_used, slots_open);
-    check.limit(.minerals_exceeded, .list, minerals_spent, minerals_max);
-    check.limit(.gas_exceeded, .list, gas_spent, gas_max);
+    check.limit(.minerals_exceeded, .list, total.minerals_spent, total.minerals_max);
+    check.limit(.gas_exceeded, .list, total.gas_spent, total.gas_max);
 
     assert(lines.len == list.units.len);
     // Stable, so violations of one rule stay in list order.
     std.sort.block(ListViolation, check.violations.items, {}, ruleBefore);
     return .{
         .violations = check.violations.items,
-        .minerals_spent = minerals_spent,
-        .minerals_max = minerals_max,
-        .gas_spent = gas_spent,
-        .gas_max = gas_max,
+        .minerals_spent = total.minerals_spent,
+        .minerals_max = total.minerals_max,
+        .gas_spent = total.gas_spent,
+        .gas_max = total.gas_max,
+        .supply = total.supply,
         .slots_used = slots_used,
         .slots_open = slots_open,
+        .units = lines,
+    };
+}
+
+/// What a Selection costs: one arithmetic for the browser's totals and the legality check.
+/// Units and Tactical Cards past the soft limits count for nothing.
+pub fn totals(
+    arena: Allocator,
+    rules_version: RulesVersion,
+    selection: Selection,
+    table_settings: TableSettings,
+) Allocator.Error!Totals {
+    return totalsContent(arena, content.tables(rules_version).*, selection, table_settings);
+}
+
+fn totalsContent(
+    arena: Allocator,
+    tables: content.Tables,
+    selection: Selection,
+    table_settings: TableSettings,
+) Allocator.Error!Totals {
+    const lines = try arena.alloc(ListUnitLine, selection.units.len);
+    @memset(lines, .{ .minerals = 0, .slots = 0, .supply = 0 });
+    const units = selection.units[0..@min(selection.units.len, list_units_max)];
+    var minerals_spent: u32 = 0;
+    var supply: u32 = 0;
+    for (units, lines[0..units.len]) |unit, *line| {
+        line.* = unitLine(find(tables.units, unit.profile), unit);
+        minerals_spent += line.minerals;
+        supply += line.supply;
+    }
+    const cards = selection.tactical_cards[0..@min(
+        selection.tactical_cards.len,
+        list_tactical_cards_max,
+    )];
+    const limits = limitsOf(table_settings);
+    return .{
+        .minerals_spent = minerals_spent,
+        .minerals_max = limits.minerals_max,
+        .gas_spent = gasSpent(tables, cards, selection.creep_card),
+        .gas_max = limits.gas_max,
+        .supply = supply,
         .units = lines,
     };
 }
@@ -462,19 +527,15 @@ const Check = struct {
     }
 };
 
-fn mineralsMax(settings: TableSettings) u32 {
+/// R-010: a scale's Vespene Gas limit is a tenth of its Mineral limit; Custom sets each.
+pub fn limitsOf(settings: TableSettings) TableLimits {
     return switch (settings) {
-        .scale => |scale| data.engagement_scale.mineralsMax(scale),
-        .custom => |custom| custom.minerals_max,
-    };
-}
-
-/// R-010
-fn gasMax(settings: TableSettings) u32 {
-    return switch (settings) {
-        .scale => |scale| data.engagement_scale.mineralsMax(scale) *
-            data.engagement_scale.gas_percent / 100,
-        .custom => |custom| custom.gas_max,
+        .scale => |scale| .{
+            .minerals_max = data.engagement_scale.mineralsMax(scale),
+            .gas_max = data.engagement_scale.mineralsMax(scale) *
+                data.engagement_scale.gas_percent / 100,
+        },
+        .custom => |custom| .{ .minerals_max = custom.minerals_max, .gas_max = custom.gas_max },
     };
 }
 
@@ -514,7 +575,7 @@ fn find(table: anytype, id: anytype) *const std.meta.Elem(@TypeOf(table)) {
 
 fn unitLine(profile: *const data.UnitProfile, unit: ListUnit) ListUnitLine {
     const option = compositionIndex(profile, unit.models) orelse
-        return .{ .minerals = 0, .slots = 0 };
+        return .{ .minerals = 0, .slots = 0, .supply = 0 };
     var minerals: u32 = profile.composition[option].cost_minerals;
     const checked = unit.upgrades[0..@min(unit.upgrades.len, unit_upgrades_max)];
     for (checked, 0..) |id, index| {
@@ -524,7 +585,8 @@ fn unitLine(profile: *const data.UnitProfile, unit: ListUnit) ListUnitLine {
         minerals += upgrade.cost_minerals[option];
     }
     // R-007: upgrades that change Supply do not count. R-008: Supply 0 takes no slot.
-    return .{ .minerals = minerals, .slots = bracketSupply(profile, unit.models) };
+    const supply = bracketSupply(profile, unit.models);
+    return .{ .minerals = minerals, .slots = supply, .supply = supply };
 }
 
 fn compositionIndex(profile: *const data.UnitProfile, models: u8) ?usize {
@@ -593,6 +655,7 @@ fn gasSpent(
 }
 
 const testing = std.testing;
+const no_line: ListUnitLine = .{ .minerals = 0, .slots = 0, .supply = 0 };
 const standard: TableSettings = .{ .scale = .standard };
 
 fn testReport(arena: Allocator, list: List) !ListReport {
@@ -662,6 +725,49 @@ test "rulebook 9.1 Army Building Example is legal" {
         .support = 2,
         .hero = 1,
     }, report.slots_used);
+}
+
+test "totals prices the rulebook example with no Faction Card, and sums Supply" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const units: []const ListUnit = &.{
+        .{ .profile = .marine, .models = 9 },
+        .{ .profile = .marine, .models = 9 },
+        .{ .profile = .marine, .models = 6 },
+        .{ .profile = .marauder, .models = 4 },
+        .{ .profile = .marauder, .models = 2 },
+        .{ .profile = .jim_raynor, .models = 1 },
+        .{ .profile = .medic, .models = 3 },
+        .{ .profile = .medic, .models = 3 },
+        .{ .profile = .goliath, .models = 1 },
+        .{ .profile = .marine, .models = 7 },
+    };
+    const cards: []const data.TacticalCardId = &.{
+        .barracks, .barracks_proxy, .factory, .orbital_command, .academy, .engineering_bay,
+    };
+    const total = try totals(arena.allocator(), .current, .{
+        .tactical_cards = cards,
+        .units = units[0..9],
+    }, standard);
+    try testing.expectEqual(1760, total.minerals_spent);
+    try testing.expectEqual(2000, total.minerals_max);
+    try testing.expectEqual(195, total.gas_spent);
+    try testing.expectEqual(200, total.gas_max);
+    try testing.expectEqual(13, total.supply);
+    try testing.expectEqual(9, total.units.len);
+    try testing.expectEqual(total.units[0].slots, total.units[0].supply);
+    // A composition the card does not offer counts for nothing, as in `validate`.
+    const invalid = try totals(arena.allocator(), .current, .{ .units = units[9..] }, standard);
+    try testing.expectEqualDeep(no_line, invalid.units[0]);
+    try testing.expectEqual(0, invalid.supply);
+}
+
+test "limitsOf: a scale's Gas is a tenth of its Minerals, Custom sets each" {
+    const scale: TableLimits = .{ .minerals_max = 2000, .gas_max = 200 };
+    try testing.expectEqualDeep(scale, limitsOf(standard));
+    const custom: TableSettings = .{ .custom = .{ .minerals_max = 3000, .gas_max = 40 } };
+    const own: TableLimits = .{ .minerals_max = 3000, .gas_max = 40 };
+    try testing.expectEqualDeep(own, limitsOf(custom));
 }
 
 /// Violations of a list checked with `settings`, compared exactly and in order.
@@ -830,7 +936,7 @@ test "R-014 invalid composition counts for nothing" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
     const report = try testReport(arena.allocator(), list);
-    try testing.expectEqualDeep(ListUnitLine{ .minerals = 0, .slots = 0 }, report.units[0]);
+    try testing.expectEqualDeep(no_line, report.units[0]);
     try testing.expectEqual(0, report.minerals_spent);
     try testing.expectEqual(0, report.slots_used.core);
 }

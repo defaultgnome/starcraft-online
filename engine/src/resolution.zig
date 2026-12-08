@@ -1,6 +1,7 @@
 //! Work waiting on a decision (server only: not in `GameView`, not hashed). Each payload is
 //! declared by the file that resumes it.
 
+const std = @import("std");
 const activation = @import("flow/activation.zig");
 const charge = @import("actions/charge.zig");
 const sequence = @import("attack/sequence.zig");
@@ -18,6 +19,13 @@ pub const Resolution = struct {
     /// The decision stack length at which it waits; below that, it resumes.
     waits_on_depth: u8,
     kind: Kind,
+    /// Set by `decision_stack.zig`. Not hashed, not in an event.
+    resumes: Resumes = .when_gone,
+
+    /// `when_gone`: `step` resumes it once no Decision is left above it. `with_answer`: the
+    /// handler of the Decision it waits on takes it back with the answer, so `step` never does.
+    pub const Resumes = enum { when_gone, with_answer };
+    pub const Tag = std.meta.Tag(Kind);
 
     pub const Kind = union(enum) {
         activation: activation.ActivationResolution,

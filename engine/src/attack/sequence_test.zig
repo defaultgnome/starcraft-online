@@ -2,6 +2,7 @@
 //! Here because `Exec` is not part of the engine's public interface.
 
 const std = @import("std");
+const stack = @import("../decision_stack.zig");
 const data = @import("data");
 const content = @import("../content.zig");
 const effect = @import("../effect.zig");
@@ -118,7 +119,7 @@ const Game = struct {
     }
 
     fn resumeTop(game: *Game) !void {
-        var resolution = game.exec.popResolution();
+        var resolution = stack.next(&game.exec).?;
         const waiting = &resolution.kind.attack;
         if (waiting.stage == .damage) {
             const reader = game.exec.reader();

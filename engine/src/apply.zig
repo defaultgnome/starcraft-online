@@ -177,9 +177,7 @@ fn cutWeapons(arena: Allocator, game: *GameView, cut: Event.WeaponsFiredCut) App
 /// A name, not a slot: an upgrade lost with its Model moves later slots down.
 fn recordWeapon(arena: Allocator, game: *GameView, declared: anytype) ApplyError!void {
     const unit = try unitOf(arena, game, declared.unit);
-    const model_count: u8 = @intCast(@min(unit.models.len, std.math.maxInt(u8)));
-    const profile = content.unitProfile(game.rules_version, unit.profile);
-    const carried = loadout.loadout(profile, unit.upgrades, model_count);
+    const carried = loadout.ofUnit(game.rules_version, unit);
     if (declared.weapon >= carried.count) return error.UnknownWeapon;
     const name = carried.weapons[declared.weapon].weapon.name;
     for (unit.weapons_fired) |fired| {

@@ -10,6 +10,7 @@ const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const reactions = @import("../reactions.zig");
 const notify = @import("../abilities/notify.zig");
+const stack = @import("../decision_stack.zig");
 const supply = @import("../rules/supply.zig");
 const tokens = @import("../abilities/tokens.zig");
 const artefact_hunt = @import("../missions/artefact_hunt.zig");
@@ -73,13 +74,12 @@ pub fn start(exec: *Exec, spec: CasualtySpec) Exec.Error!void {
     }
     // The view shows the Total Damage the defender is picking for.
     try setDamage(exec, spec.unit, spec.total_damage);
-    try exec.pushResolution(.{ .casualties = .{ .spec = held } });
-    try exec.pushDecision(.{ .casualties = .{
+    try stack.ask(exec, .{ .casualties = .{
         .player = unit.owner,
         .unit = spec.unit,
         .removable_max = @min(plan.removed_max, @popCount(plan.eligible)),
         .default = order,
-    } });
+    } }, .{ .answer = .{ .casualties = .{ .spec = held } } });
 }
 
 pub fn handleRemove(
@@ -87,8 +87,7 @@ pub fn handleRemove(
     player: ids.PlayerId,
     models: []const ids.ModelIndex,
 ) Exec.Error!?Rejection {
-    const resolving = exec.state.resolving;
-    const spec = resolving[resolving.len - 1].kind.casualties.spec;
+    const spec = stack.peek(exec, .casualties).spec;
     const reader = exec.reader();
     assert(reader.owner(spec.unit) == player);
     const plan = makePlan(&reader, spec);
@@ -99,8 +98,7 @@ pub fn handleRemove(
         removed |= bit(model);
     }
     if (plan.candidates(removed) != 0) return .casualty_illegal;
-    _ = exec.popResolution();
-    try exec.popDecision();
+    _ = try stack.answer(exec, .casualties);
     // The command's slice is the caller's.
     try remove(exec, spec, &plan, models);
     return null;
@@ -172,13 +170,6 @@ pub fn destroy(
         .amount = reduced.amount,
         .stood = stood,
     } });
-}
-
-/// `handleRemove` takes the Resolution off with its Decision, so nothing resumes it.
-pub fn @"resume"(exec: *Exec, resolution: *CasualtyResolution) Exec.Error!void {
-    _ = exec;
-    _ = resolution;
-    unreachable;
 }
 
 /// A set of the Unit's Models.

@@ -164,6 +164,7 @@ export interface ListReport {
   minerals_max: number;
   gas_spent: number;
   gas_max: number;
+  supply: number;
   slots_used: ArmySlotCounts;
   slots_open: ArmySlotCounts;
   units: ListUnitLine[];
@@ -173,6 +174,33 @@ export interface ValidateListInput {
   list: List;
   rules_version: RulesVersion;
   table_settings: TableSettings;
+}
+
+export interface ListCheck {
+  report: ListReport;
+  messages: string[];
+}
+
+export interface ListTotalsInput {
+  rules_version: RulesVersion;
+  table_settings: TableSettings;
+  units: ListUnit[];
+  tactical_cards: TacticalCardId[];
+  creep_card: CreepCardId | null;
+}
+
+export interface Totals {
+  minerals_spent: number;
+  minerals_max: number;
+  gas_spent: number;
+  gas_max: number;
+  supply: number;
+  units: ListUnitLine[];
+}
+
+export interface TableLimits {
+  minerals_max: number;
+  gas_max: number;
 }
 
 export interface MoveInput {
@@ -264,6 +292,12 @@ export interface AvailableSupplyInput {
 
 export interface HashViewInput {
   view: GameView;
+}
+
+export interface SupplyReport {
+  pool: number | null;
+  players: SupplyReportPlayerSupply[];
+  units: SupplyReportUnitSupply[];
 }
 
 export type RulesVersion = "v2026_12";
@@ -767,6 +801,7 @@ export interface ArmySlotCounts {
 export interface ListUnitLine {
   minerals: number;
   slots: number;
+  supply: number;
 }
 
 export interface Move {
@@ -825,6 +860,16 @@ export type Trigger =
 export type AbilityOwner =
   | { unit: number }
   | { card: number };
+
+export interface SupplyReportPlayerSupply {
+  fielded: number;
+  available: number | null;
+}
+
+export interface SupplyReportUnitSupply {
+  unit: number;
+  current: number;
+}
 
 export interface Terrain {
   footprint: Point[];
@@ -1145,8 +1190,14 @@ export interface EngineExports {
   apply(ptr: number, len: number): number;
   /** JSON `LegalActionsInput` in, `WasmResult<ActionKind[]>` out. */
   legalActions(ptr: number, len: number): number;
-  /** JSON `ValidateListInput` in, `WasmResult<ListReport>` out. */
+  /** JSON `ValidateListInput` in, `WasmResult<ListCheck>` out. */
   validateList(ptr: number, len: number): number;
+  /** JSON `ListTotalsInput` in, `WasmResult<Totals>` out: what a pick costs. */
+  listTotals(ptr: number, len: number): number;
+  /** JSON `TableSettings` in, `WasmResult<TableLimits>` out. */
+  tableLimits(ptr: number, len: number): number;
+  /** JSON `HashViewInput` in, `WasmResult<SupplyReport>` out. */
+  supply(ptr: number, len: number): number;
   /**
    * Is this move of the Leading Model legal, and by which way. JSON `MoveInput` in,
    * `WasmResult<MoveCheck>` out. `move.waypoints` (up to 32)

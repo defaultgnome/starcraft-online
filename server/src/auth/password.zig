@@ -12,41 +12,56 @@ const phc_len_max = 128;
 /// Soft limit: hashes running at once, to bound memory and CPU; the rest wait their turn.
 const concurrent_max = 4;
 
-var permits: std.Io.Semaphore = .{ .permits = concurrent_max };
-/// Hashes running or waiting.
-var callers: std.atomic.Value(u32) = .init(0);
-var limit_reported: std.atomic.Value(bool) = .init(false);
+/// Hashes at most `concurrent_max` passwords at once; the rest wait their turn. One per server
+/// (`App.hasher`), so tests and the seeder each get their own count.
+pub const Hasher = struct {
+    io: std.Io,
+    permits: std.Io.Semaphore = .{ .permits = concurrent_max },
+    /// Hashes running or waiting.
+    callers: std.atomic.Value(u32) = .init(0),
+    limit_reported: std.atomic.Value(bool) = .init(false),
 
-pub fn hash(arena: Allocator, io: std.Io, password: []const u8) ![]const u8 {
-    var buffer: [phc_len_max]u8 = undefined;
-    const options: argon2.HashOptions = .{ .allocator = arena, .params = params };
-    acquire(io);
-    defer release(io);
-    return arena.dupe(u8, try argon2.strHash(password, options, &buffer, io));
-}
-
-pub fn verify(arena: Allocator, io: std.Io, phc: []const u8, password: []const u8) !bool {
-    acquire(io);
-    defer release(io);
-    argon2.strVerify(phc, password, .{ .allocator = arena }, io) catch |err| switch (err) {
-        error.PasswordVerificationFailed => return false,
-        else => return err,
-    };
-    return true;
-}
-
-fn acquire(io: std.Io) void {
-    const ahead = callers.fetchAdd(1, .monotonic);
-    if (ahead >= concurrent_max and !limit_reported.swap(true, .monotonic)) {
-        log.warn("{d} password hashes at once: more wait their turn", .{concurrent_max});
+    pub fn init(io: std.Io) Hasher {
+        return .{ .io = io };
     }
-    permits.waitUncancelable(io);
-}
 
-fn release(io: std.Io) void {
-    permits.post(io);
-    _ = callers.fetchSub(1, .monotonic);
-}
+    pub fn hash(hasher: *Hasher, arena: Allocator, password: []const u8) ![]const u8 {
+        var buffer: [phc_len_max]u8 = undefined;
+        const options: argon2.HashOptions = .{ .allocator = arena, .params = params };
+        hasher.acquire();
+        defer hasher.release();
+        return arena.dupe(u8, try argon2.strHash(password, options, &buffer, hasher.io));
+    }
+
+    pub fn verify(
+        hasher: *Hasher,
+        arena: Allocator,
+        phc: []const u8,
+        password: []const u8,
+    ) !bool {
+        hasher.acquire();
+        defer hasher.release();
+        const options: argon2.VerifyOptions = .{ .allocator = arena };
+        argon2.strVerify(phc, password, options, hasher.io) catch |err| switch (err) {
+            error.PasswordVerificationFailed => return false,
+            else => return err,
+        };
+        return true;
+    }
+
+    fn acquire(hasher: *Hasher) void {
+        const ahead = hasher.callers.fetchAdd(1, .monotonic);
+        if (ahead >= concurrent_max and !hasher.limit_reported.swap(true, .monotonic)) {
+            log.warn("{d} password hashes at once: more wait their turn", .{concurrent_max});
+        }
+        hasher.permits.waitUncancelable(hasher.io);
+    }
+
+    fn release(hasher: *Hasher) void {
+        hasher.permits.post(hasher.io);
+        _ = hasher.callers.fetchSub(1, .monotonic);
+    }
+};
 
 /// True when a stored hash costs less than a new one would.
 pub fn needsRehash(phc: []const u8) bool {
@@ -71,11 +86,12 @@ fn costOf(text: ?[]const u8, prefix: []const u8) ?u32 {
 test "a hash verifies only its own password" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const phc = try hash(arena.allocator(), std.testing.io, "hunter22");
+    var hasher: Hasher = .init(std.testing.io);
+    const phc = try hasher.hash(arena.allocator(), "hunter22");
     try std.testing.expect(std.mem.startsWith(u8, phc, "$argon2id$v=19$m=19456,t=2,p=1$"));
     try std.testing.expect(!needsRehash(phc));
-    try std.testing.expect(try verify(arena.allocator(), std.testing.io, phc, "hunter22"));
-    try std.testing.expect(!try verify(arena.allocator(), std.testing.io, phc, "hunter23"));
+    try std.testing.expect(try hasher.verify(arena.allocator(), phc, "hunter22"));
+    try std.testing.expect(!try hasher.verify(arena.allocator(), phc, "hunter23"));
 }
 
 test "only a weaker hash needs rehashing" {
@@ -85,25 +101,25 @@ test "only a weaker hash needs rehashing" {
     try std.testing.expect(!needsRehash("$argon2id$v=19$m=65536,t=3,p=1$s$h"));
 }
 
-fn acquireThenFlag(io: std.Io, entered: *std.atomic.Value(bool)) void {
-    acquire(io);
+fn acquireThenFlag(hasher: *Hasher, entered: *std.atomic.Value(bool)) void {
+    hasher.acquire();
     entered.store(true, .release);
-    release(io);
+    hasher.release();
 }
 
 test "one hash over the limit waits for a turn and is reported" {
     // The warning is expected.
     std.testing.log_level = .err;
     defer std.testing.log_level = .warn;
-    const io = std.testing.io;
-    for (0..concurrent_max) |_| acquire(io);
+    var hasher: Hasher = .init(std.testing.io);
+    for (0..concurrent_max) |_| hasher.acquire();
     var entered: std.atomic.Value(bool) = .init(false);
-    const thread = try std.Thread.spawn(.{}, acquireThenFlag, .{ io, &entered });
-    while (callers.load(.monotonic) <= concurrent_max) std.atomic.spinLoopHint();
+    const thread = try std.Thread.spawn(.{}, acquireThenFlag, .{ &hasher, &entered });
+    while (hasher.callers.load(.monotonic) <= concurrent_max) std.atomic.spinLoopHint();
     try std.testing.expect(!entered.load(.acquire));
-    release(io);
+    hasher.release();
     thread.join();
     try std.testing.expect(entered.load(.acquire));
-    try std.testing.expect(limit_reported.load(.monotonic));
-    for (1..concurrent_max) |_| release(io);
+    try std.testing.expect(hasher.limit_reported.load(.monotonic));
+    for (1..concurrent_max) |_| hasher.release();
 }

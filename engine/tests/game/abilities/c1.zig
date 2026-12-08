@@ -112,12 +112,12 @@ fn aimRefusal(s: *GameScenario, attacker: engine.UnitId, target: engine.UnitId) 
 }
 
 fn evadeGranted(s: *GameScenario, attacker: engine.UnitId, defender: engine.UnitId) bool {
-    var question: engine.characteristics.Question = .{ .evade_granted = .{
+    var question: engine.questions.Question = .{ .evade_granted = .{
         .defender = defender,
         .attacker = attacker,
         .attack_kind = .ranged,
     } };
-    engine.characteristics.ask(&s.reader(), defender, &question);
+    engine.asking.ask(&s.reader(), defender, &question);
     return question.evade_granted.granted;
 }
 
@@ -229,7 +229,7 @@ test "Restoration: Optical Flare's denial of LONG RANGE stays, its Range DEBUFF 
     defer s.deinit();
     const found = try debuffNearMedic(&s, 400);
     const reader = s.reader();
-    const rifle = &engine.targeting.loadoutOf(&reader, found.marine).weapons[0];
+    const rifle = &reader.loadout(found.marine).weapons[0];
     const printed = try engine.characteristics.weapon(&reader, found.marine, rifle, null);
     try s.apply(.{ .effect_added = .{ .unit = found.marine, .effect = .{
         .source = .optical_flare,
