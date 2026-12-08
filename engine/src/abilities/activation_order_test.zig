@@ -39,10 +39,6 @@ fn lending(id: data.AbilityId) abilities.Ability {
     return .{ .kind = .active, .check = allow, .resolve = lend };
 }
 
-fn useLending(exec: *Exec, used: Command.UseAbility) Exec.Error!?Rejection {
-    return use_file.useWith(lending, exec, used);
-}
-
 const Lent = struct {
     arena: std.heap.ArenaAllocator,
     /// What `step` builds Boards in. Its memory is the arena's, which is freed whole.
@@ -122,8 +118,7 @@ test "R-116 a Borrowed Action is one action, no ability, then NON-LETHAL DAMAGE 
     var lent: Lent = undefined;
     try lent.init();
     defer lent.arena.deinit();
-    activation.test_use = &useLending;
-    defer activation.test_use = null;
+    lent.state.lookup = &lending;
     try expect((try lent.lendTo(1, 2)) == .accepted);
     try expectEqual(2, lent.turn().unit);
     try expectEqual(.before_action, lent.turn().stage);
@@ -143,8 +138,7 @@ test "a Borrowed Ranged Attack spends a first-weapon grant again (FAQ)" {
     var lent: Lent = undefined;
     try lent.init();
     defer lent.arena.deinit();
-    activation.test_use = &useLending;
-    defer activation.test_use = null;
+    lent.state.lookup = &lending;
     var exec = Exec.init(lent.arena.allocator(), &lent.state);
     try exec.emit(.{ .effect_added = .{ .unit = 2, .effect = .{
         .source = .quick_strikes,
@@ -167,8 +161,7 @@ test "R-163 the weapons a Borrowed Action fires are forgotten after it, not thos
     var lent: Lent = undefined;
     try lent.init();
     defer lent.arena.deinit();
-    activation.test_use = &useLending;
-    defer activation.test_use = null;
+    lent.state.lookup = &lending;
     const units = try lent.arena.allocator().dupe(Unit, lent.state.public.units);
     units[1].weapons_fired = &.{"Earlier"};
     lent.state.public.units = units;

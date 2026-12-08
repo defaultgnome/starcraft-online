@@ -15,7 +15,6 @@ const Unit = @import("../unit.zig").Unit;
 /// the first Unit whose Effect takes it, and could have been targeted, becomes its target.
 /// Returns the target the attack now has.
 pub fn declared(
-    comptime lookup: abilities.Lookup,
     exec: *Exec,
     attack: Trigger.Attack,
 ) Exec.Error!ids.UnitId {
@@ -23,7 +22,7 @@ pub fn declared(
     for (exec.view().units) |unit| {
         if (!unit.onBattlefield()) continue;
         for (unit.effects) |held| {
-            const intercepts = lookup(held.source).intercept orelse continue;
+            const intercepts = exec.state.lookup(held.source).intercept orelse continue;
             const modifiers = intercepts(&reader, unit.id, attack) orelse continue;
             if (try sequence.redirect(exec, unit.id) != null) continue;
             try sequence.addModifiers(exec, modifiers, unit.id);
@@ -36,7 +35,6 @@ pub fn declared(
 /// The friends of `target` with an ability that redirects and that the waiting attack could be
 /// aimed at: its Reaction is offered to these alone.
 pub fn redirectable(
-    comptime lookup: abilities.Lookup,
     exec: *Exec,
     target: ids.UnitId,
 ) Exec.Error![]const ids.UnitId {
@@ -44,17 +42,17 @@ pub fn redirectable(
     const owner = exec.view().findUnit(target).?.owner;
     for (exec.view().units) |*unit| {
         if (unit.owner != owner or unit.id == target or !unit.onBattlefield()) continue;
-        if (!redirects(lookup, exec, unit)) continue;
-        if (try sequence.redirectAim(lookup, exec, unit.id) != .aimed) continue;
+        if (!redirects(exec, unit)) continue;
+        if (try sequence.redirectAim(exec, unit.id) != .aimed) continue;
         try found.append(exec.arena, unit.id);
     }
     return found.items;
 }
 
-fn redirects(comptime lookup: abilities.Lookup, exec: *const Exec, unit: *const Unit) bool {
+fn redirects(exec: *const Exec, unit: *const Unit) bool {
     const profile = content.unitProfile(exec.view().rules_version, unit.profile);
     for (profile.abilities) |text| {
-        if (lookup(text.id).redirects) return true;
+        if (exec.state.lookup(text.id).redirects) return true;
     }
     return false;
 }

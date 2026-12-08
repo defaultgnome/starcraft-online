@@ -133,7 +133,8 @@ const Game = struct {
     fn resumeWith(game: *Game, faces: []const u4) !void {
         game.state.forced_dice = faces;
         var top = stack.next(&game.exec).?.kind.charge;
-        try charge.resumeWith(rolling, &game.exec, &top);
+        game.exec.state.lookup = &rolling;
+        try charge.@"resume"(&game.exec, &top);
     }
 
     /// What `step` does after a command: resumes whatever no longer waits on a Decision.
@@ -142,11 +143,13 @@ const Game = struct {
             switch ((stack.next(&game.exec) orelse return).kind) {
                 .reaction_offer => |offer| {
                     var open = offer;
-                    try reactions.resumeWith(rolling, &game.exec, &open);
+                    game.exec.state.lookup = &rolling;
+                    try reactions.@"resume"(&game.exec, &open);
                 },
                 .charge => |held| {
                     var paused = held;
-                    try charge.resumeWith(rolling, &game.exec, &paused);
+                    game.exec.state.lookup = &rolling;
+                    try charge.@"resume"(&game.exec, &paused);
                 },
                 else => unreachable,
             }
@@ -200,7 +203,8 @@ test "R-103 a charge_rolled Reaction adds its die through the window" {
     try expectEqual(0, window.player);
     try expectEqual(zealots, window.trigger.charge_rolled.unit);
     game.state.forced_dice = &.{5};
-    const reacted = try reactions.reactWith(rolling, &game.exec, 0, .{
+    game.exec.state.lookup = &rolling;
+    const reacted = try reactions.handleReact(&game.exec, 0, .{
         .unit = zealots,
         .ability = .pneumatized_carapace,
     });

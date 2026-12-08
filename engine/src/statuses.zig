@@ -13,13 +13,13 @@ const StatusKind = @import("effect.zig").StatusKind;
 
 /// R-109: every HIDDEN Unit on the battlefield that a "while within" source reaches loses
 /// HIDDEN. BURROWED stays.
-pub fn revealDetected(lookup: *const abilities.Lookup, exec: *Exec) Exec.Error!void {
+pub fn revealDetected(exec: *Exec) Exec.Error!void {
     // Events replace the slice, so this one stays as it was while it is walked.
     for (exec.view().units) |unit| {
         if (!unit.onBattlefield() or !unit.statuses.hidden) continue;
         const reader = exec.reader();
         var question: questions.Question = .{ .detection = .{ .unit = unit.id } };
-        asking.askFrom(lookup, &reader, unit.id, &question);
+        asking.ask(&reader, unit.id, &question);
         if (question.detection.detected) try remove(exec, unit.id, .hidden);
     }
 }

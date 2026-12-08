@@ -248,17 +248,11 @@ pub fn addModifiers(
 /// Aims the attack waiting on this Reaction at `unit` instead, if its weapon could have been
 /// aimed there and is not INSTANT against it; only a weapon's Ranged Attack, before its roll to
 /// hit. Spotters are not asked.
-pub fn redirect(exec: *Exec, unit: ids.UnitId) Exec.Error!?Rejection {
-    return redirectWith(abilities.ability, exec, unit);
-}
-
-/// `redirect` with the abilities' code from `lookup`, so tests can supply their own.
-pub fn redirectWith(
-    comptime lookup: abilities.Lookup,
+pub fn redirect(
     exec: *Exec,
     unit: ids.UnitId,
 ) Exec.Error!?Rejection {
-    const found = switch (try redirectAim(lookup, exec, unit)) {
+    const found = switch (try redirectAim(exec, unit)) {
         .refused => |why| return why,
         .aimed => |found| found,
     };
@@ -291,7 +285,6 @@ const Redirection = union(enum) {
 
 /// What `redirect` would do, changing nothing.
 pub fn redirectAim(
-    comptime lookup: abilities.Lookup,
     exec: *Exec,
     unit: ids.UnitId,
 ) Exec.Error!Redirection {
@@ -306,7 +299,7 @@ pub fn redirectAim(
     const carried = reader.loadout(attacker);
     const slot = carried.slotNamed(spec.weapon) orelse return .{ .refused = .not_eligible_now };
     const named = &carried.weapons[slot];
-    const spent = try first_weapon.of(lookup, &reader, attacker, named, &.{unit});
+    const spent = try first_weapon.of(&reader, attacker, named, &.{unit});
     const keywords_now = try std.mem.concat(exec.arena, effect.WeaponKeyword, &.{
         spent.kept.keywords,
         waiting.keywords_added[spec.keywords.len..],
@@ -318,7 +311,7 @@ pub fn redirectAim(
     moved.keywords = keywords_now;
     moved.changes = spent.kept.changes;
     if (try isInstant(&reader, moved)) return .{ .refused = .target_illegal };
-    return switch (try targeting.aimAs(lookup, &reader, attacker, slot, unit, null, held)) {
+    return switch (try targeting.aimAs(&reader, attacker, slot, unit, null, held)) {
         .refused => |why| .{ .refused = why },
         .aimed => |aimed| .{
             .aimed = .{ .aimed = aimed, .spent = spent, .keywords = keywords_now },
@@ -348,26 +341,20 @@ pub fn resolvedReport(
 }
 
 /// INSTANT against `spec.target`: no `attack_declared` Reaction answers for it.
-pub fn isInstant(reader: *const Reader, spec: AttackSpec) Exec.Error!bool {
-    return isInstantWith(abilities.ability, reader, spec);
-}
-
-/// `isInstant` with the abilities' code from `lookup`, so tests can supply their own.
-pub fn isInstantWith(
-    comptime lookup: abilities.Lookup,
+pub fn isInstant(
     reader: *const Reader,
     spec: AttackSpec,
 ) Exec.Error!bool {
     if (spec.impact != null or spec.hits != null) return false;
     const slot = slotOf(reader, spec) orelse return false;
-    const stats = try declaredStats(lookup, reader, spec, &slot);
+    const stats = try declaredStats(reader, spec, &slot);
     return keywords.has(stats.keywords, .instant);
 }
 
 /// The Attack Dice the primary pool of a weapon's attack would roll now, for previews.
 pub fn attackDice(reader: *const Reader, spec: AttackSpec) Exec.Error!u16 {
     const slot = slotOf(reader, spec) orelse return 0;
-    const stats = try declaredStats(abilities.ability, reader, spec, &slot);
+    const stats = try declaredStats(reader, spec, &slot);
     const actors: Actors = .{
         .refs = spec.acting_models,
         .long_range_models = spec.long_range_models,
@@ -876,32 +863,29 @@ fn statsOf(
 ) Exec.Error!characteristics.WeaponStats {
     const attacker = resolution.spec.attacker.?;
     const changes = resolution.spec.changes;
-    const lookup = abilities.ability;
-    const stats = try carriedStats(lookup, reader, attacker, slot, target, changes);
+    const stats = try carriedStats(reader, attacker, slot, target, changes);
     return withKeywords(reader, stats, resolution.keywords_added);
 }
 
 /// `statsOf` for an attack not yet on the Resolution stack.
 fn declaredStats(
-    comptime lookup: abilities.Lookup,
     reader: *const Reader,
     spec: AttackSpec,
     slot: *const loadout.WeaponSlot,
 ) Exec.Error!characteristics.WeaponStats {
     const attacker = spec.attacker.?;
-    const stats = try carriedStats(lookup, reader, attacker, slot, spec.target, spec.changes);
+    const stats = try carriedStats(reader, attacker, slot, spec.target, spec.changes);
     return withKeywords(reader, stats, spec.keywords);
 }
 
 fn carriedStats(
-    comptime lookup: abilities.Lookup,
     reader: *const Reader,
     attacker: ids.UnitId,
     slot: *const loadout.WeaponSlot,
     target: ids.UnitId,
     changes: []const questions.OnceChange,
 ) Exec.Error!characteristics.WeaponStats {
-    return characteristics.weaponCarrying(lookup, reader, attacker, slot, target, changes);
+    return characteristics.weaponCarrying(reader, attacker, slot, target, changes);
 }
 
 fn withKeywords(
@@ -983,7 +967,7 @@ fn endPool(exec: *Exec, resolution: *const AttackResolution) Exec.Error!void {
 }
 
 fn targetStands(exec: *const Exec, resolution: *const AttackResolution) bool {
-    const reader: Reader = .{ .view = exec.view() };
+    const reader: Reader = .{ .view = exec.view(), .lookup = exec.state.lookup };
     return reader.onBattlefield(targetOf(&resolution.spec, resolution.pool));
 }
 

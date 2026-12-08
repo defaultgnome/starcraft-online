@@ -30,7 +30,7 @@ const Point = geometry.Point;
 
 const command_targets_max = impact.targets_max;
 const charge_dice_count_max = target_queries.charge_dice_count_max;
-const chargeRollWith = target_queries.chargeRollWith;
+const chargeRollOf = target_queries.chargeRollOf;
 
 const log = std.log.scoped(.charge);
 
@@ -114,7 +114,7 @@ pub fn declareFrom(exec: *Exec, declared: Declared) Exec.Error!?Rejection {
         .impact = declared.impact,
     };
     // R-089: a Charge that even a 6 could not complete is refused before anything is rolled.
-    const bonus = chargeRollWith(abilities.ability, &reader, unit.id).bonus;
+    const bonus = chargeRollOf(&reader, unit.id).bonus;
     const staged = try followers.stage(exec, resolution.unit, resolution.leader, null);
     const best = target_queries.charge_roll_max_inches +| bonus;
     const furthest = target_queries.chargeDistance(speed, best);
@@ -133,22 +133,16 @@ pub fn declareFrom(exec: *Exec, declared: Declared) Exec.Error!?Rejection {
     return null;
 }
 
-pub fn @"resume"(exec: *Exec, resolution: *ChargeResolution) Exec.Error!void {
-    return resumeWith(abilities.ability, exec, resolution);
-}
-
-/// `resume` with the abilities' code from `lookup`, so tests can supply their own.
-pub fn resumeWith(
-    comptime lookup: abilities.Lookup,
+pub fn @"resume"(
     exec: *Exec,
     resolution: *ChargeResolution,
 ) Exec.Error!void {
     switch (resolution.stage) {
-        .declared => try roll(lookup, exec, resolution),
+        .declared => try roll(exec, resolution),
         .rolled => try measure(exec, resolution),
         // Taken off the stack by its handlers (`move`, `moveDefault`) through `answer`.
         .moving => unreachable,
-        .arrived => try strike(lookup, exec, resolution),
+        .arrived => try strike(exec, resolution),
         .succeeded => {
             if (!exec.reader().onBattlefield(resolution.unit)) return;
             const standing = try standingOf(exec, resolution);
@@ -233,7 +227,6 @@ pub fn moveDefault(exec: *Exec, player: ids.PlayerId) Exec.Error!?Rejection {
 
 /// Rolls the Charge Roll and offers `charge_rolled`.
 fn roll(
-    comptime lookup: abilities.Lookup,
     exec: *Exec,
     resolution: *const ChargeResolution,
 ) Exec.Error!void {
@@ -241,7 +234,7 @@ fn roll(
     // A Reaction may have destroyed the charger or a target.
     if (!reader.onBattlefield(resolution.unit)) return;
     var waiting = try standingOf(exec, resolution);
-    const asked = chargeRollWith(lookup, &reader, waiting.unit);
+    const asked = chargeRollOf(&reader, waiting.unit);
     if (asked.dice > charge_dice_count_max) {
         log.warn("{d} Charge dice asked for, only {d} rolled", .{
             asked.dice,
@@ -261,7 +254,7 @@ fn roll(
         .targets = waiting.targets,
         .results = rolled,
     } };
-    try reactions.offerWith(lookup, exec, rolled_trigger);
+    try reactions.offer(exec, rolled_trigger);
     try notify.notify(exec, rolled_trigger);
 }
 
@@ -287,7 +280,6 @@ fn measure(exec: *Exec, resolution: *const ChargeResolution) Exec.Error!void {
 
 /// IMPACT, the first target's on top, with `charge_succeeded` waiting beneath.
 fn strike(
-    comptime lookup: abilities.Lookup,
     exec: *Exec,
     resolution: *const ChargeResolution,
 ) Exec.Error!void {
@@ -296,7 +288,7 @@ fn strike(
     succeeded.stage = .succeeded;
     try stack.wait(exec, .{ .charge = succeeded });
     if (!resolution.impact) return;
-    try impact.start(lookup, exec, .{
+    try impact.start(exec, .{
         .unit = resolution.unit,
         .targets = resolution.declared,
     }, resolution.allocation);
@@ -377,7 +369,7 @@ fn allocationRefusal(
         return null;
     }
     const charged: impact.Charged = .{ .unit = charge.unit, .targets = charge.declared };
-    return impact.allocationRefusal(abilities.ability, exec, charged, allocation);
+    return impact.allocationRefusal(exec, charged, allocation);
 }
 
 fn fail(exec: *Exec, unit: ids.UnitId) Exec.Error!void {

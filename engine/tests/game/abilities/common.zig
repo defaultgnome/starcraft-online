@@ -103,8 +103,7 @@ test "Detection: Enemy Units within 6 inches lose HIDDEN, not at 6.01" {
 /// The refusal of `attacker`'s first weapon aimed at `target`, or null.
 fn aimRefusal(s: *GameScenario, attacker: engine.UnitId, target: engine.UnitId) !?engine.Rejection {
     const reader = s.reader();
-    const lookup = engine.abilities.ability;
-    const result = try engine.targeting.aimAs(lookup, &reader, attacker, 0, target, null, .{});
+    const result = try engine.targeting.aimAs(&reader, attacker, 0, target, null, .{});
     return switch (result) {
         .refused => |why| why,
         .aimed => null,

@@ -164,7 +164,8 @@ const Game = struct {
     }
 
     fn moveTo(game: *Game, id: ids.UnitId, to: Point) !?Rejection {
-        return movement.moveWith(lookup, &game.exec, id, .{ .unit = id, .to = to });
+        game.exec.state.lookup = &lookup;
+        return movement.move(&game.exec, id, .{ .unit = id, .to = to });
     }
 
     fn unit(game: *Game, id: ids.UnitId) *const Unit {
@@ -210,7 +211,8 @@ test "Large: the Siege Tank is refused through a 2.5 inch gap" {
         .unit = tank,
         .to = at(1625, 1300),
     };
-    const plain = try movement.moveWith(withoutLarge, &game.exec, tank, through);
+    game.exec.state.lookup = &withoutLarge;
+    const plain = try movement.move(&game.exec, tank, through);
     try expectEqual(null, plain);
 }
 
@@ -281,12 +283,14 @@ test "Squadron: Zerglings set 3.5 inches from the Leading Model are In Coherency
         .to = at(1000, 1300),
         .followers = &.{at(1350, 1300)},
     };
-    try expectEqual(null, try movement.moveWith(lookup, &game.exec, zerglings, path));
+    game.exec.state.lookup = &lookup;
+    try expectEqual(null, try movement.move(&game.exec, zerglings, path));
     try expect(game.unit(zerglings).in_coherency);
     // Without Squadron the same placement is refused.
+    game.exec.state.lookup = &withoutSquadron;
     try expectEqual(
         Rejection.not_in_coherency,
-        try movement.moveWith(withoutSquadron, &game.exec, zerglings, .{
+        try movement.move(&game.exec, zerglings, .{
             .unit = zerglings,
             .to = at(1000, 1600),
             .followers = &.{at(1350, 1600)},
@@ -312,7 +316,9 @@ test "R-123 Lunge: the move goes round a wall and ends no farther from the attac
     const hydralisk = try game.place(0, .hydralisk, &.{at(1000, 1000)});
     const attacker = try game.place(1, .marine, &.{at(3000, 1000)});
     var ctx = ctxOf(&game);
-    try move_directly.moveDirectlyWith(lookup, &ctx, .{
+    ctx.exec.state.lookup = &lookup;
+    ctx.reader.lookup = &lookup;
+    try move_directly.moveDirectly(&ctx, .{
         .unit = hydralisk,
         .target = .{ .unit = attacker },
         .direction = .towards,
@@ -328,7 +334,9 @@ test "R-123 Lunge: the move goes round a wall and ends no farther from the attac
 
 fn lunge(game: *Game, unit: ids.UnitId, target: ids.UnitId, direction: anytype) !void {
     var ctx = ctxOf(game);
-    try move_directly.moveDirectlyWith(lookup, &ctx, .{
+    ctx.exec.state.lookup = &lookup;
+    ctx.reader.lookup = &lookup;
+    try move_directly.moveDirectly(&ctx, .{
         .unit = unit,
         .target = .{ .unit = target },
         .direction = direction,
@@ -396,7 +404,8 @@ test "Tunneling Claws: a Coherency Link still does not pass through another Unit
         .to = at(1630, 1100),
         .followers = &.{at(1630, 1400)},
     };
-    const refused = try movement.moveWith(lookup, &game.exec, roaches, path);
+    game.exec.state.lookup = &lookup;
+    const refused = try movement.move(&game.exec, roaches, path);
     try expectEqual(Rejection.not_in_coherency, refused);
 }
 
@@ -456,10 +465,13 @@ test "the move preview asks the same movement rules as the server" {
     const tank = try game.place(0, .siege_tank, &.{at(1625, 800)});
     const preview = @import("../query/movement.zig");
     const move: preview.Move = .{ .unit = tank, .leader = 0, .to = at(1625, 1300) };
-    const arena = game.arena.allocator();
-    const plain = try preview.checkMoveWith(withoutLarge, arena, game.exec.view(), move);
+    game.exec.state.lookup = &withoutLarge;
+    var plain_reader = game.exec.reader();
+    const plain = try preview.checkMoveOf(&plain_reader, move);
     try expectEqual(null, plain.problem);
-    const large = try preview.checkMoveWith(lookup, arena, game.exec.view(), move);
+    game.exec.state.lookup = &lookup;
+    var large_reader = game.exec.reader();
+    const large = try preview.checkMoveOf(&large_reader, move);
     try expectEqual(.no_way, large.problem.?);
 }
 
@@ -470,7 +482,9 @@ test "R-123 an Engaged Unit does not move Directly Towards" {
     const hydralisks = try game.place(0, .hydralisk, &.{at(1000, 1000)});
     const attacker = try game.place(1, .marine, &.{at(1150, 1000)});
     var ctx = ctxOf(&game);
-    try move_directly.moveDirectlyWith(lookup, &ctx, .{
+    ctx.exec.state.lookup = &lookup;
+    ctx.reader.lookup = &lookup;
+    try move_directly.moveDirectly(&ctx, .{
         .unit = hydralisks,
         .target = .{ .unit = attacker },
         .direction = .towards,

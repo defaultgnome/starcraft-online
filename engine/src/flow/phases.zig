@@ -195,7 +195,7 @@ fn openRound(exec: *Exec) Exec.Error!void {
     // After the activation is asked, so that a window is answered before anyone activates.
     try reactions.offer(exec, .{ .round_started = .{ .round = exec.view().round } });
     // R-109: BURROWED Units have gained HIDDEN. A loss's window is answered first of all.
-    try statuses.revealDetected(notify.engineLookup(), exec);
+    try statuses.revealDetected(exec);
 }
 
 fn addCardEffects(
@@ -279,18 +279,12 @@ fn roundTrigger(exec: *const Exec, kind: TriggerKind) Trigger {
     return .{ .round_ending = round };
 }
 
-fn resolveEffect(exec: *Exec, effect: RoundEffect, trigger: Trigger) Exec.Error!void {
-    return resolveEffectWith(&abilities.ability, exec, effect, trigger);
-}
-
-/// The `on` gets a Use, so that it may ask (Deep Tunnel, Ventral Sacs at End of Round).
-fn resolveEffectWith(
-    lookup: *const abilities.Lookup,
+fn resolveEffect(
     exec: *Exec,
     effect: RoundEffect,
     trigger: Trigger,
 ) Exec.Error!void {
-    try notify.runOn(lookup, exec, .{
+    try notify.runOn(exec, .{
         .player = effect.player,
         .owner = effect.owner,
         .ability = effect.ability,
@@ -378,7 +372,8 @@ test "an End of the Round effect may ask for input" {
     var exec = Exec.init(arena.allocator(), &state);
     state.public.players[1].cards = &.{.{ .card = .{ .tactical = .engineering_bay } }};
     const effect: RoundEffect = .{ .player = 1, .owner = .{ .card = 0 }, .ability = .stimpack };
-    try resolveEffectWith(&askingLookup, &exec, effect, .{ .round_ending = .{ .round = 1 } });
+    state.lookup = &askingLookup;
+    try resolveEffect(&exec, effect, .{ .round_ending = .{ .round = 1 } });
     const asked = state.public.decisionTop().?.ability_input;
     try std.testing.expectEqual(1, asked.player);
     try std.testing.expectEqual(.path, asked.kind);

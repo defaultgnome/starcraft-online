@@ -37,6 +37,12 @@ pub const GameScenario = struct {
         s.arena.deinit();
     }
 
+    /// Runs `lookup` in place of the engine's own abilities, for passives and the abilities
+    /// commanded alike. Ids it does not override should fall back to `engine.abilities.ability`.
+    pub fn useAbilities(s: *GameScenario, lookup: *const engine.abilities.Lookup) void {
+        s.state.lookup = lookup;
+    }
+
     /// A Unit of `model_count` Models waiting in Reserves. Ids count up from 1.
     pub fn unit(
         s: *GameScenario,
@@ -115,7 +121,12 @@ pub const GameScenario = struct {
 
     pub fn reader(s: *GameScenario) engine.Reader {
         s.scratch.arena = s.arena.allocator();
-        return .{ .view = &s.state.public, .arena = s.arena.allocator(), .scratch = &s.scratch };
+        return .{
+            .view = &s.state.public,
+            .arena = s.arena.allocator(),
+            .scratch = &s.scratch,
+            .lookup = s.state.lookup,
+        };
     }
 };
 

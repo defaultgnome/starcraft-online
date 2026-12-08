@@ -240,7 +240,8 @@ test "R-105 Consume may remove the attacked Unit, and the attack ends with no ta
     var react: engine.Command.React = .{ .unit = swarmed.defiler, .ability = .dark_swarm };
     react.discounts = &.{.{ .consume = .{ .unit = swarmed.target, .model = 0 } }};
     var exec = engine.Exec.init(s.arena.allocator(), &s.state);
-    try expectEqual(null, try engine.reactions.reactWith(consuming, &exec, 0, react));
+    exec.state.lookup = &consuming;
+    try expectEqual(null, try engine.reactions.handleReact(&exec, 0, react));
     try expect(unitOf(s, swarmed.target).destroyed);
     // Whatever the removal asks is declined, and the attack runs out.
     for (0..4) |_| {

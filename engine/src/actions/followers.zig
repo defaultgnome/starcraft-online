@@ -42,7 +42,7 @@ pub const Entry = struct {
 
 pub const Rules = scene.MoveRules;
 pub const rulesOf = scene.moveRulesOf;
-pub const rulesWith = scene.moveRulesWith;
+pub const rulesWith = scene.moveRulesOf;
 
 /// A Unit about to be repositioned: nothing has been emitted yet.
 pub const Staged = struct {
@@ -258,12 +258,7 @@ pub fn placeAll(exec: *Exec, staged: *const Staged, request: Request) Exec.Error
 }
 
 /// The move has ended: Reactions and passives that wait on it are offered.
-pub fn moveEnded(exec: *Exec, unit: ids.UnitId, action: ActionKind) Exec.Error!void {
-    return moveEndedWith(abilities.ability, exec, unit, action);
-}
-
-pub fn moveEndedWith(
-    comptime lookup: abilities.Lookup,
+pub fn moveEnded(
     exec: *Exec,
     unit: ids.UnitId,
     action: ActionKind,
@@ -271,8 +266,8 @@ pub fn moveEndedWith(
     // A Model lost on the way may have Destroyed the Unit.
     if (!exec.view().findUnit(unit).?.onBattlefield()) return;
     const ended: Trigger = .{ .move_ended = .{ .unit = unit, .action = action } };
-    try reactions.offerWith(lookup, exec, ended);
-    try notify.notifyWith(lookup, exec, ended);
+    try reactions.offer(exec, ended);
+    try notify.notify(exec, ended);
 }
 
 fn modelsAt(exec: *Exec, unit: *const Unit, from: Point) Exec.Error![]const Model {

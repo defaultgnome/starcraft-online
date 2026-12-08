@@ -41,44 +41,22 @@ pub fn answerAt(
 /// Puts the question to `subject`'s passives, its owner's cards, the Effects that can answer and
 /// every other Unit's auras.
 pub fn ask(reader: *const Reader, subject: ids.UnitId, question: *Question) void {
-    askFrom(notify.engineLookup(), reader, subject, question);
+    askSubject(reader, subject, question);
+    askAuras(reader, subject, question);
 }
 
 /// The Unit's own passives alone, each named ability once (rules 10.1): in Reserves they answer
-/// only for what they say works there, which `askFrom` leaves out.
+/// only for what they say works there, which `ask` leaves out.
 pub fn askOwn(
-    lookup: *const abilities.Lookup,
     reader: *const Reader,
     subject: ids.UnitId,
     question: *Question,
 ) void {
     var asked: std.EnumSet(data.AbilityId) = .empty;
-    askUnit(lookup, reader, reader.unit(subject), .all, &asked, question);
-}
-
-/// `ask` with the abilities' code from `lookup`, so tests can supply their own.
-pub fn askWith(
-    comptime lookup: abilities.Lookup,
-    reader: *const Reader,
-    subject: ids.UnitId,
-    question: *Question,
-) void {
-    askFrom(&lookup, reader, subject, question);
-}
-
-/// `askWith` for a lookup known only as the game runs. Nothing here allocates.
-pub fn askFrom(
-    lookup: *const abilities.Lookup,
-    reader: *const Reader,
-    subject: ids.UnitId,
-    question: *Question,
-) void {
-    askSubject(lookup, reader, subject, question);
-    askAuras(lookup, reader, subject, question);
+    askUnit(reader, reader.unit(subject), .all, &asked, question);
 }
 
 fn askSubject(
-    lookup: *const abilities.Lookup,
     reader: *const Reader,
     subject: ids.UnitId,
     question: *Question,
@@ -88,22 +66,22 @@ fn askSubject(
     // Rules 10.1: the same named ability counts once, however many cards print it.
     var asked: std.EnumSet(data.AbilityId) = .empty;
     // A Unit's own abilities are inactive in Reserves.
-    if (unit.onBattlefield()) askUnit(lookup, reader, unit, .all, &asked, question);
+    if (unit.onBattlefield()) askUnit(reader, unit, .all, &asked, question);
     for (reader.view.players[unit.owner].cards, 0..) |held, index| {
         const owner: command.AbilityOwner = .{ .card = @intCast(index) };
         const holder: abilities.Holder = .{ .owner = .{ .player = unit.owner, .owner = owner } };
         const texts = owners.cardAbilities(version, held.card);
-        askPassives(lookup, reader, holder, texts, .all, &asked, question);
+        askPassives(reader, holder, texts, .all, &asked, question);
     }
     // A spotter carries the Effect that another Unit's attack reads, and a target the Effect
     // that an attack on it reads: such an answer checks which Unit holds it.
     if (question.* == .range_origin) {
         for (reader.view.units) |*carrier| {
-            if (!carrier.destroyed) askEffects(lookup, reader, carrier, .all, question);
+            if (!carrier.destroyed) askEffects(reader, carrier, .all, question);
         }
-    } else askEffects(lookup, reader, unit, .all, question);
+    } else askEffects(reader, unit, .all, question);
     if (targetOf(question, subject)) |target| {
-        askEffects(lookup, reader, reader.unit(target), .all, question);
+        askEffects(reader, reader.unit(target), .all, question);
     }
 }
 
@@ -113,7 +91,6 @@ fn askSubject(
 /// once. An aura's answer must return on any other kind of question before it asks the Reader
 /// anything: what the Reader answers may itself ask the auras, without end.
 fn askAuras(
-    lookup: *const abilities.Lookup,
     reader: *const Reader,
     subject: ids.UnitId,
     question: *Question,
@@ -122,17 +99,17 @@ fn askAuras(
     for (reader.view.units) |*other| {
         if (other.id == subject or !other.onBattlefield()) continue;
         var asked: std.EnumSet(data.AbilityId) = .empty;
-        askUnit(lookup, reader, other, .auras, &asked, question);
+        askUnit(reader, other, .auras, &asked, question);
         // Their Effects have been asked already.
         if (question.* == .range_origin or other.id == target) continue;
-        askEffects(lookup, reader, other, .auras, question);
+        askEffects(reader, other, .auras, question);
     }
-    askTokens(lookup, reader, question);
+    askTokens(reader, question);
 }
 
-pub fn askTokens(lookup: *const abilities.Lookup, reader: *const Reader, question: *Question) void {
+pub fn askTokens(reader: *const Reader, question: *Question) void {
     for (reader.view.tokens) |token| {
-        const written = lookup(token.ability orelse continue);
+        const written = reader.lookup(token.ability orelse continue);
         if (!written.aura) continue;
         const answer = written.answer orelse continue;
         answerAt(answer, reader, .{ .token = token }, question);
@@ -150,7 +127,6 @@ const Which = enum { all, auras };
 
 /// The passives of the Unit's card and of the upgrades it took.
 fn askUnit(
-    lookup: *const abilities.Lookup,
     reader: *const Reader,
     unit: *const Unit,
     which: Which,
@@ -161,16 +137,15 @@ fn askUnit(
     const holder: abilities.Holder = .{
         .owner = .{ .player = unit.owner, .owner = .{ .unit = unit.id } },
     };
-    askPassives(lookup, reader, holder, profile.abilities, which, asked, question);
+    askPassives(reader, holder, profile.abilities, which, asked, question);
     for (profile.upgrades) |upgrade| {
         const text = upgrade.ability orelse continue;
         if (std.mem.findScalar(data.UpgradeId, unit.upgrades, upgrade.id) == null) continue;
-        askPassives(lookup, reader, holder, &.{text}, which, asked, question);
+        askPassives(reader, holder, &.{text}, which, asked, question);
     }
 }
 
 fn askPassives(
-    lookup: *const abilities.Lookup,
     reader: *const Reader,
     holder: abilities.Holder,
     texts: []const data.AbilityText,
@@ -181,7 +156,7 @@ fn askPassives(
     for (texts) |text| {
         if (text.kind != .passive or asked.contains(text.id)) continue;
         asked.insert(text.id);
-        const written = lookup(text.id);
+        const written = reader.lookup(text.id);
         if (which == .auras and !written.aura) continue;
         const answer = written.answer orelse continue;
         answerAt(answer, reader, holder, question);
@@ -189,14 +164,13 @@ fn askPassives(
 }
 
 pub fn askEffects(
-    lookup: *const abilities.Lookup,
     reader: *const Reader,
     carrier: *const Unit,
     which: Which,
     question: *Question,
 ) void {
     for (carrier.effects) |held| {
-        const written = lookup(held.source);
+        const written = reader.lookup(held.source);
         if (which == .auras and !written.aura) continue;
         const answer = written.answer orelse continue;
         answerAt(answer, reader, .{ .effect = .{ .unit = carrier.id, .effect = held } }, question);
@@ -222,25 +196,26 @@ test "passives are asked once per name, and only on the battlefield" {
     var fixture: Fixture = undefined;
     fixture.init(.marauder);
     defer fixture.arena.deinit();
-    const reader = fixture.reader();
+    var reader = fixture.reader();
+    reader.lookup = &countingAbility;
     const card = content.factionCard(.current, .terran_armed_forces);
     var passive_count: i16 = 0;
     for (card.abilities) |text| {
         if (text.kind == .passive) passive_count += 1;
     }
     var question: Question = .{ .speed = .{} };
-    askWith(countingAbility, &reader, 1, &question);
+    ask(&reader, 1, &question);
     const own = question.speed.modifier;
     fixture.view.players[0].cards = &.{
         .{ .card = .{ .faction = card.id } },
         .{ .card = .{ .faction = card.id } },
     };
     question = .{ .speed = .{} };
-    askWith(countingAbility, &reader, 1, &question);
+    ask(&reader, 1, &question);
     try std.testing.expectEqual(own + passive_count, question.speed.modifier);
     fixture.units[0].deployed = false;
     question = .{ .speed = .{} };
-    askWith(countingAbility, &reader, 1, &question);
+    ask(&reader, 1, &question);
     try std.testing.expectEqual(passive_count, question.speed.modifier);
 }
 
@@ -248,7 +223,8 @@ test "range may come from an Effect on another Unit" {
     var fixture: Fixture = undefined;
     fixture.init(.siege_tank);
     defer fixture.arena.deinit();
-    const reader = fixture.reader();
+    var reader = fixture.reader();
+    reader.lookup = &countingAbility;
     fixture.units[1].effects = &.{
         .{
             .source = .coordinated_strike,
@@ -260,7 +236,7 @@ test "range may come from an Effect on another Unit" {
         .attacker = 1,
         .weapon_name = "Shock Cannon",
     } };
-    askWith(countingAbility, &reader, 1, &question);
+    ask(&reader, 1, &question);
     try std.testing.expectEqual(1, question.range_origin.spotters().len);
     try std.testing.expectEqual(2, question.range_origin.spotters()[0].unit);
 }
@@ -276,7 +252,7 @@ fn depthAnswer(reader: *const Reader, _: abilities.Holder, question: *Question) 
         .speed => |*tally| tally.addBuff(reader.answer_depth),
         .armour => |*tally| {
             var nested: Question = .{ .speed = .{} };
-            askFrom(&depthAbility, reader, 1, &nested);
+            ask(reader, 1, &nested);
             tally.addBuff(nested.speed.buff);
         },
         else => {},
@@ -298,12 +274,13 @@ test "an answer runs one deep, and an answer inside an answer two" {
     var fixture: Fixture = undefined;
     fixture.init(passiveProfile());
     defer fixture.arena.deinit();
-    const reader = fixture.reader();
+    var reader = fixture.reader();
+    reader.lookup = &depthAbility;
     var direct: Question = .{ .speed = .{} };
-    askWith(depthAbility, &reader, 1, &direct);
+    ask(&reader, 1, &direct);
     try std.testing.expectEqual(1, direct.speed.buff);
     var nested: Question = .{ .armour = .{} };
-    askWith(depthAbility, &reader, 1, &nested);
+    ask(&reader, 1, &nested);
     try std.testing.expectEqual(2, nested.armour.buff);
     try std.testing.expectEqual(0, reader.answer_depth);
 }

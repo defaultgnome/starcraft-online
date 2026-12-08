@@ -30,7 +30,6 @@ pub const Grant = struct {
 /// The attacker's own free Reactions it could use on this Batch that would give its weapon
 /// something. An INSTANT weapon takes none.
 pub fn available(
-    comptime lookup: abilities.Lookup,
     reader: *const Reader,
     attacker: ids.UnitId,
     weapon: u8,
@@ -44,14 +43,14 @@ pub fn available(
     const trigger = triggerOf(attacker, name, target);
     const player = unit.owner;
     const view = reader.view;
-    const options = try listing.reactionsWith(lookup, reader, player, trigger);
+    const options = try listing.reactionsOf(reader, player, trigger);
     var found: std.ArrayList(Grant) = .empty;
     for (options) |option| {
         if (option.owner != .unit or option.owner.unit != attacker) continue;
         const printed = owners.printed(view, player, option.owner, option.ability).?;
         // Nobody is there to choose a payment.
         if (printed.cost) |cost| if (cost.amount != 0) continue;
-        const written = lookup(option.ability);
+        const written = reader.lookup(option.ability);
         const answer = written.answer orelse continue;
         if (written.check) |check| {
             if (check(reader, useOf(player, attacker, option.ability, trigger)) != null) continue;
@@ -70,14 +69,13 @@ pub fn available(
         try found.append(reader.arena, .{ .ability = option.ability, .keywords = keywords });
     }
     if (found.items.len == 0) return &.{};
-    const stats = try characteristics.weaponWith(lookup, reader, attacker, slot, target);
+    const stats = try characteristics.weapon(reader, attacker, slot, target);
     for (stats.keywords) |keyword| if (keyword == .instant) return &.{};
     return found.items;
 }
 
 /// Uses the Reaction on the attack just started, as picking it in the window would.
 pub fn use(
-    comptime lookup: abilities.Lookup,
     exec: *Exec,
     ability: data.AbilityId,
     attack: Command.Attack,
@@ -86,9 +84,9 @@ pub fn use(
     const unit = exec.view().findUnit(attack.unit).?;
     const trigger = triggerOf(attack.unit, weapon, attack.target);
     const held = useOf(unit.owner, attack.unit, ability, trigger);
-    const written = lookup(ability);
+    const written = exec.state.lookup(ability);
     assert(written.kind == .reaction);
-    return use_file.payAndResolve(lookup, exec, held, attack.unit, &.{}, &.{});
+    return use_file.payAndResolve(exec, held, attack.unit, &.{}, &.{});
 }
 
 fn triggerOf(attacker: ids.UnitId, weapon: []const u8, target: ids.UnitId) Trigger {

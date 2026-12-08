@@ -71,23 +71,20 @@ pub const Leader = struct {
 };
 
 pub fn checkMove(arena: Allocator, view: *const GameView, move: Move) Error!MoveCheck {
-    return checkMoveWith(abilities.ability, arena, view, move);
-}
-
-/// `checkMove` with the abilities' code from `lookup`, so tests can supply their own.
-pub fn checkMoveWith(
-    comptime lookup: abilities.Lookup,
-    arena: Allocator,
-    view: *const GameView,
-    move: Move,
-) Error!MoveCheck {
     var scratch: Scratch = .{ .arena = arena };
-    const board = try scratch.boardOf(view);
+    _ = try scratch.boardOf(view);
     const reader: Reader = .{ .view = view, .arena = arena, .scratch = &scratch };
-    const leader = try leadingModelWith(lookup, &reader, board, move.unit, move.leader);
-    const checked = try judge(&reader, &leader, move);
+    const checked = try checkMoveOf(&reader, move);
     try scratch.check();
     return checked;
+}
+
+/// `checkMove` over a Reader, whose `lookup` is the abilities' code (tests supply their own).
+/// The Reader needs a Scratch, and an arena that holds the result.
+pub fn checkMoveOf(reader: *const Reader, move: Move) Error!MoveCheck {
+    const board = try reader.scratch.?.boardOf(reader.view);
+    const leader = try leadingModel(reader, board, move.unit, move.leader);
+    return judge(reader, &leader, move);
 }
 
 /// Where the Unit's other Models go when the Leading Model makes `move`, which must be legal.
@@ -125,16 +122,6 @@ pub fn leadingModel(
     unit_id: ids.UnitId,
     model: ids.ModelIndex,
 ) Error!Leader {
-    return leadingModelWith(abilities.ability, reader, board, unit_id, model);
-}
-
-pub fn leadingModelWith(
-    comptime lookup: abilities.Lookup,
-    reader: *const Reader,
-    board: *const geometry.Board,
-    unit_id: ids.UnitId,
-    model: ids.ModelIndex,
-) Error!Leader {
     const view = reader.view;
     const arena = reader.arena;
     const unit = try scene.deployedUnit(view, unit_id);
@@ -143,7 +130,7 @@ pub fn leadingModelWith(
     var moving = unit.*;
     moving.statuses.burrowed = false;
     const body = scene.bodyOf(view.rules_version, &moving, model);
-    const rules = scene.moveRulesWith(lookup, reader, unit_id);
+    const rules = scene.moveRulesOf(reader, unit_id);
     const crushing = try scene.crushingBoard(arena, board, rules);
     return .{
         .unit = unit,

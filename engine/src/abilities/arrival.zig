@@ -79,19 +79,17 @@ pub const Permit = union(enum) {
 /// passed. The Deploy itself is refused or made before the ability is paid for: a refusal after
 /// it leaves the events to `step` to drop.
 pub fn arrive(
-    comptime lookup_moves: Lookup,
     exec: *Exec,
     unit: ids.UnitId,
     path: UnitPath,
 ) Exec.Error!?Rejection {
-    const lookup = notify.engineLookup();
     const reader = exec.reader();
     const arriving = reader.unit(unit);
-    const enabled = switch (enablerOf(lookup, &reader, arriving, path.via)) {
+    const enabled = switch (enablerOf(&reader, arriving, path.via)) {
         .refused => |why| return why,
         .enabled => |enabled| enabled,
     };
-    const through = switch (servingOf(lookup, &reader, arriving, path.via)) {
+    const through = switch (servingOf(&reader, arriving, path.via)) {
         .refused => |why| return why,
         .enabled => |serving| serving,
         .none => null,
@@ -99,7 +97,7 @@ pub fn arrive(
     // FAQ Zagara: using the Unit's Base as an Entry Edge uses its ability, and its limit.
     const limited = through orelse enabled;
     if (throughRefusal(&reader, unit, path.via, limited)) |why| return why;
-    if (try comeIn(lookup_moves, exec, unit, path, enabled.terms)) |why| return why;
+    if (try comeIn(exec, unit, path, enabled.terms)) |why| return why;
     if (enemyNear(exec.view(), unit, enabled.terms.enemy_distance_more_than)) {
         return .deploy_refused;
     }
@@ -116,7 +114,6 @@ const Serving = union(enum) {
 
 /// The ability of the Unit `entry_unit` names that makes its Base an Entry Edge.
 fn servingOf(
-    lookup: *const Lookup,
     reader: *const Reader,
     unit: *const Unit,
     via: DeployVia,
@@ -125,7 +122,6 @@ fn servingOf(
     const anchor = reader.view.findUnit(via.entry_unit.unit).?;
     var refusal: ?Rejection = null;
     const asked: Asked = .{
-        .lookup = lookup,
         .reader = reader,
         .arrival = .{ .player = unit.owner, .unit = unit.id, .via = via },
         .owner = .{ .unit = anchor.id },
@@ -226,21 +222,14 @@ pub fn anotherDeployedThisRound(
     return false;
 }
 
-/// The Speed a Deploy goes by (`characteristics.speedInReserves`), with the engine's abilities.
-pub fn speedInReserves(reader: *const Reader, id: ids.UnitId) ?u8 {
-    return characteristics.speedInReserves(notify.engineLookup(), reader, id);
-}
-
 /// FAQ: only an ability that says it works in Reserves (Raiders Roll) lets a Unit there use
 /// `ability`; the Unit's own passives say so.
-pub fn usableInReserves(view: *const GameView, unit: *const Unit, ability: data.AbilityId) bool {
-    // Answers read the view alone; nothing is allocated.
-    const reader: Reader = .{ .view = view };
+pub fn usableInReserves(reader: *const Reader, unit: *const Unit, ability: data.AbilityId) bool {
     var question: questions.Question = .{ .usable_in_reserves = .{
         .unit = unit.id,
         .ability = ability,
     } };
-    asking.askOwn(notify.engineLookup(), &reader, unit.id, &question);
+    asking.askOwn(reader, unit.id, &question);
     return question.usable_in_reserves.allowed;
 }
 
@@ -271,7 +260,6 @@ const Found = union(enum) {
 /// The first ability `via`'s enabler prints that allows this arrival; else why the first one
 /// that could did not.
 fn enablerOf(
-    lookup: *const Lookup,
     reader: *const Reader,
     unit: *const Unit,
     via: DeployVia,
@@ -281,7 +269,6 @@ fn enablerOf(
     const owner = enablerOwner(via).?;
     var refusal: ?Rejection = null;
     const asked: Asked = .{
-        .lookup = lookup,
         .reader = reader,
         .arrival = .{ .player = unit.owner, .unit = unit.id, .via = via },
         .owner = owner,
@@ -304,7 +291,6 @@ fn enablerOf(
 }
 
 const Asked = struct {
-    lookup: *const Lookup,
     reader: *const Reader,
     arrival: Arrival,
     owner: command.AbilityOwner,
@@ -325,7 +311,7 @@ const Asked = struct {
 
     fn first(asked: Asked, texts: []const data.AbilityText) ?Enabled {
         for (texts) |text| {
-            const written = asked.lookup(text.id);
+            const written = asked.reader.lookup(text.id);
             if (!written.implemented) continue;
             const allows = written.arrive orelse continue;
             const permit: Permit = if (availabilityRefusal(asked, text)) |why|
@@ -415,7 +401,6 @@ fn supplyThrough(reader: *const Reader, through: ids.UnitId, ability: data.Abili
 
 /// Sets the Unit down or moves it in as `via` and the terms say.
 fn comeIn(
-    comptime lookup: Lookup,
     exec: *Exec,
     unit: ids.UnitId,
     path: UnitPath,
@@ -430,13 +415,13 @@ fn comeIn(
             const from = path.from orelse return .deploy_refused;
             const stretch = stretchOf(view, via.edge);
             const entry = movement.entryAlong(stretch, radiusOf(view, unit), from);
-            return movement.deployMove(lookup, exec, unit, path, entry);
+            return movement.deployMove(exec, unit, path, entry);
         },
         .place_from => |via| {
             if (terms.place == null) return .not_eligible_now;
-            return fromUnit(lookup, exec, unit, path, via.unit, terms.place);
+            return fromUnit(exec, unit, path, via.unit, terms.place);
         },
-        .entry_unit => |via| fromUnit(lookup, exec, unit, path, via.unit, terms.place),
+        .entry_unit => |via| fromUnit(exec, unit, path, via.unit, terms.place),
         .place_from_entry_edge => {
             const distance = terms.place orelse return .not_eligible_now;
             if (!nearOwnEntryEdge(view, unit, path.to, distance)) return .target_out_of_range;
@@ -448,7 +433,6 @@ fn comeIn(
 /// PLACE (X) from a Model of `from`; with no PLACE, a Deploy move starting in Base-to-Base
 /// contact with one (the Unit's Base as the Entry Edge).
 fn fromUnit(
-    comptime lookup: Lookup,
     exec: *Exec,
     unit: ids.UnitId,
     path: UnitPath,
@@ -468,7 +452,7 @@ fn fromUnit(
     const entering: Circle = .{ .centre = start, .radius = radius };
     if (!nearAnyModel(anchor, entering, 0)) return .deploy_refused;
     if (!try levelWith(exec, anchor, entering)) return .deploy_refused;
-    return movement.deployMove(lookup, exec, unit, path, .{ .from = start, .edge = null });
+    return movement.deployMove(exec, unit, path, .{ .from = start, .edge = null });
 }
 
 /// FAQ: "Units may not deploy onto a different elevation level than the Unit they are deploying

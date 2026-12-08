@@ -38,7 +38,7 @@ pub const validTargets = targets.validTargets;
 pub const chargeTargets = targets.chargeTargets;
 pub const AbilityOption = abilities.AbilityOption;
 pub const usableAbilities = abilities.usableAbilities;
-pub const usableAbilitiesWith = abilities.usableAbilitiesWith;
+pub const usableAbilitiesOf = abilities.usableAbilitiesOf;
 pub const eligibleReactions = abilities.eligibleReactions;
 pub const Control = markers.Control;
 pub const markerControl = markers.markerControl;
@@ -74,7 +74,7 @@ pub fn legalActions(view: *const GameView, unit_id: ids.UnitId) []const action.A
         return if (unit.deployed) &.{ .move, .disengage, .hold } else &.{.deploy};
     }
     if (view.phase != .assault) return action.actionsInPhase(view.phase);
-    const extra = if (unit.onBattlefield()) mission_action.offered(view, unit_id) else null;
+    const extra = if (unit.onBattlefield()) mission_action.offered(&reader, unit_id) else null;
     return assaultActions(penalised, extra);
 }
 

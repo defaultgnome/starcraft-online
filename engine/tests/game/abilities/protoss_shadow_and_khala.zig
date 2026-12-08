@@ -310,7 +310,8 @@ fn blink(ctx: *engine.Ctx, used: abilities.Use) engine.Ctx.Error!void {
 }
 
 /// Test-only code behind a printed id.
-fn blinking(_: data.AbilityId) abilities.Ability {
+fn blinking(id: data.AbilityId) abilities.Ability {
+    if (id != .khassar_de_templari) return abilities.ability(id);
     return .{
         .kind = .active,
         .open_aim = true,
@@ -320,13 +321,14 @@ fn blinking(_: data.AbilityId) abilities.Ability {
     };
 }
 
-fn useWith(
-    comptime lookup: abilities.Lookup,
+fn handleUse(
+    lookup: *const abilities.Lookup,
     s: *GameScenario,
     used: engine.Command.UseAbility,
 ) !?engine.Rejection {
     var exec = engine.Exec.init(s.arena.allocator(), &s.state);
-    return engine.use.useWith(lookup, &exec, used);
+    exec.state.lookup = lookup;
+    return engine.use.handleUse(&exec, used);
 }
 
 /// A Model is removed from player 0's Zealots, `distance` from the Twilight Templar, with
@@ -401,7 +403,7 @@ test "Veil of Shadows: the Unit that resolved a PLACE heals 2" {
     used.owner = .{ .card = 1 };
     used.ability = .khassar_de_templari;
     used.path = .{ .to = at(1400, 1000) };
-    try expectEqual(null, try useWith(blinking, &s, used));
+    try expectEqual(null, try handleUse(blinking, &s, used));
     try expectEqual(.place_resolved, @as(engine.TriggerKind, window(&s).?.trigger));
     const wrong: engine.Command = .{ .react = .{ .unit = other, .ability = .veil_of_shadows } };
     try expectEqual(.not_eligible_now, (try s.command(0, wrong)).rejected);

@@ -210,7 +210,7 @@ fn problem(exec: *const Exec, unit: Unit, path: command.LeaderPath) ?Rejection {
     if (view.units.len >= unit_count_max) return .board_full;
     if (!boardHasRoom(view, unit.model_count_starting)) return .board_full;
     // Supply is read from the cards alone; nothing is allocated.
-    const reader: Reader = .{ .view = view };
+    const reader: Reader = .{ .view = view, .lookup = exec.state.lookup };
     if (supply.availableSupply(&reader, unit.owner)) |available| {
         const card = content.unitProfile(view.rules_version, unit.profile);
         if (lists.bracketSupply(card, unit.model_count_starting) > available) {

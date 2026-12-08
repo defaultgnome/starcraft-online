@@ -152,7 +152,7 @@ fn declare(exec: *Exec, unit: ids.UnitId, weapon: u8, pools: []const Split) Exec
     for (pools, targets) |pool, *target| target.* = pool.target;
     const reader = exec.reader();
     const slot = &carried.weapons[weapon];
-    const spent = try first_weapon.of(abilities.ability, &reader, unit, slot, targets);
+    const spent = try first_weapon.of(&reader, unit, slot, targets);
     const spec: sequence.AttackSpec = .{
         .attacker = unit,
         .weapon = name,
@@ -173,14 +173,12 @@ fn declare(exec: *Exec, unit: ids.UnitId, weapon: u8, pools: []const Split) Exec
         .spotter = null,
     } });
     try spent.apply(exec);
-    try offerDeclared(abilities.ability, exec, spec);
+    try offerDeclared(exec, spec);
 }
 
 /// R-135: `attack_declared` for each target the Batch is split between, the primary's first, so the
-/// Reaction Windows are asked in that order. INSTANT is judged against each target, with the
-/// abilities' code from `lookup`, so tests can supply their own.
+/// Reaction Windows are asked in that order. INSTANT is judged against each target.
 fn offerDeclared(
-    comptime lookup: abilities.Lookup,
     exec: *Exec,
     spec: sequence.AttackSpec,
 ) Exec.Error!void {
@@ -188,7 +186,7 @@ fn offerDeclared(
     var against = spec;
     for (0..spec.pools_for.len + 1) |index| {
         if (index > 0) against.target = spec.pools_for[index - 1].target;
-        if (try sequence.isInstantWith(lookup, &reader, against)) continue;
+        if (try sequence.isInstant(&reader, against)) continue;
         try reactions.offer(exec, .{ .attack_declared = .{
             .unit = spec.attacker.?,
             .weapon = spec.weapon,
@@ -714,8 +712,9 @@ test "an attack INSTANT against one target still offers the other its Reaction" 
         .unit = 1,
         .effect = .{ .source = .stimpack, .kind = .{ .ability_defined = .{ 0, 0 } } },
     } });
+    state.lookup = &instantAgainstTwo;
     const carried = exec.reader().loadout(1);
-    try offerDeclared(instantAgainstTwo, &exec, .{
+    try offerDeclared(&exec, .{
         .attacker = 1,
         .weapon = carried.weapons[1].weapon.name,
         .target = 2,

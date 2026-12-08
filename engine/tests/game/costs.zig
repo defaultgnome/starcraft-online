@@ -49,9 +49,10 @@ fn execOf(s: *GameScenario) engine.Exec {
     return engine.Exec.init(s.arena.allocator(), &s.state);
 }
 
-fn use(comptime lookup: abilities.Lookup, s: *GameScenario, used: UseAbility) !?Rejection {
+fn use(lookup: *const abilities.Lookup, s: *GameScenario, used: UseAbility) !?Rejection {
     var exec = execOf(s);
-    return engine.use.useWith(lookup, &exec, used);
+    exec.state.lookup = lookup;
+    return engine.use.handleUse(&exec, used);
 }
 
 fn own(unit: engine.UnitId, ability: data.AbilityId) UseAbility {
@@ -213,7 +214,8 @@ test "R-105 Consume removes a friendly Model near the Defiler as a casualty" {
     try expectEqual(.target_out_of_range, try use(discounting, &s, used));
     used.discounts = &.{.{ .consume = .{ .unit = near, .model = 0 } }};
     var exec = execOf(&s);
-    try expectEqual(null, try engine.use.useWith(discounting, &exec, used));
+    exec.state.lookup = &discounting;
+    try expectEqual(null, try engine.use.handleUse(&exec, used));
     try expectEqual(6, s.state.public.findUnit(near).?.models.len);
     var removed: usize = 0;
     for (exec.events.items) |event| removed += @intFromBool(event == .model_removed);
@@ -282,14 +284,18 @@ test "R-105 Consume pays for a Reaction, which takes no card discount" {
         .attacker = null,
         .amount = 1,
     } };
-    try engine.reactions.offerWith(swarming, &exec, hurt);
+    exec.state.lookup = &swarming;
+    try engine.reactions.offer(&exec, hurt);
     var react: engine.Command.React = .{ .unit = defiler, .ability = .dark_swarm };
     react.discounts = &.{.{ .card = 0 }};
-    try expectEqual(.reaction_used, try engine.reactions.reactWith(swarming, &exec, 0, react));
+    exec.state.lookup = &swarming;
+    try expectEqual(.reaction_used, try engine.reactions.handleReact(&exec, 0, react));
     react.discounts = &.{};
-    try expectEqual(.cost_unpaid, try engine.reactions.reactWith(swarming, &exec, 0, react));
+    exec.state.lookup = &swarming;
+    try expectEqual(.cost_unpaid, try engine.reactions.handleReact(&exec, 0, react));
     react.discounts = &.{.{ .consume = .{ .unit = lings, .model = 0 } }};
-    try expectEqual(null, try engine.reactions.reactWith(swarming, &exec, 0, react));
+    exec.state.lookup = &swarming;
+    try expectEqual(null, try engine.reactions.handleReact(&exec, 0, react));
     try expect(s.state.public.findUnit(lings).?.destroyed);
 }
 
@@ -404,13 +410,14 @@ test "R-122 only an Exhausted Tactical Card is readied, non-Unique where the tex
 }
 
 fn listed(
-    comptime lookup: abilities.Lookup,
+    lookup: *const abilities.Lookup,
     s: *GameScenario,
     unit: engine.UnitId,
     ability: data.AbilityId,
 ) !bool {
-    const arena = s.arena.allocator();
-    const found = try engine.query.usableAbilitiesWith(lookup, arena, &s.state.public, unit);
+    s.useAbilities(lookup);
+    const reader = s.reader();
+    const found = try engine.query.usableAbilitiesOf(&reader, unit);
     for (found) |option| {
         if (option.ability == ability) return true;
     }
@@ -424,8 +431,8 @@ test "an ability its own check could never accept is not listed" {
     const tank = try put(&s, .siege_tank, at(1600, 1000), &.{});
     s.state.public.players[0].cards = &.{.{ .card = .{ .tactical = .factory } }};
     s.state.public.phase = .movement;
-    try expect(!try listed(abilities.ability, &s, marines, .field_repair));
-    try expect(try listed(abilities.ability, &s, tank, .field_repair));
+    try expect(!try listed(&abilities.ability, &s, marines, .field_repair));
+    try expect(try listed(&abilities.ability, &s, tank, .field_repair));
 }
 
 fn refuseAll(_: *const engine.Reader, _: abilities.Use) ?Rejection {
@@ -491,8 +498,10 @@ test "a reduction counts for a Reaction too" {
         .attacker = null,
         .amount = 1,
     } };
-    try engine.reactions.offerWith(reacting, &exec, hurt);
-    try expectEqual(null, try engine.reactions.reactWith(reacting, &exec, 0, .{
+    exec.state.lookup = &reacting;
+    try engine.reactions.offer(&exec, hurt);
+    exec.state.lookup = &reacting;
+    try expectEqual(null, try engine.reactions.handleReact(&exec, 0, .{
         .unit = medics,
         .ability = .life_support,
     }));

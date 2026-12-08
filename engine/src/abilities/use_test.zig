@@ -163,7 +163,8 @@ fn strike(from: ids.UnitId, targets: []const command.Target) UseAbility {
 
 fn expectRefused(table: *Table, expected: Rejection, used: UseAbility) !void {
     const before = table.exec.events.items.len;
-    try std.testing.expectEqual(expected, try use.useWith(written, &table.exec, used));
+    table.exec.state.lookup = &written;
+    try std.testing.expectEqual(expected, try use.handleUse(&table.exec, used));
     try std.testing.expectEqual(before, table.exec.events.items.len);
 }
 
@@ -172,7 +173,8 @@ test "a cost is paid with cards, the use is recorded, and once per Round" {
     try table.init();
     defer table.deinit();
     try table.turn(marines);
-    try std.testing.expectEqual(null, try use.useWith(written, &table.exec, stim));
+    table.exec.state.lookup = &written;
+    try std.testing.expectEqual(null, try use.handleUse(&table.exec, stim));
     try std.testing.expect(table.state.public.players[0].cards[2].exhausted);
     try std.testing.expectEqual(.card_exhausted, std.meta.activeTag(table.exec.events.items[0]));
     try std.testing.expectEqual(.ability_used, std.meta.activeTag(table.exec.events.items[1]));
@@ -209,7 +211,8 @@ test "payment must cover the cost with no card to spare" {
     try expectRefused(&table, .cost_unpaid, used);
     // A 2-resource card pays 1 CP.
     used.payment = &.{1};
-    try std.testing.expectEqual(null, try use.useWith(written, &table.exec, used));
+    table.exec.state.lookup = &written;
+    try std.testing.expectEqual(null, try use.handleUse(&table.exec, used));
 }
 
 test "a card's ability exhausts the card, and a Once per Game one is gone" {
@@ -217,7 +220,8 @@ test "a card's ability exhausts the card, and a Once per Game one is gone" {
     try table.init();
     defer table.deinit();
     try table.turn(marines);
-    try std.testing.expectEqual(null, try use.useWith(written, &table.exec, tenacity));
+    table.exec.state.lookup = &written;
+    try std.testing.expectEqual(null, try use.handleUse(&table.exec, tenacity));
     try std.testing.expect(table.state.public.players[0].cards[0].exhausted);
     try table.turn(friend);
     var again = tenacity;
@@ -240,7 +244,8 @@ test "a card ability is once per Round for the Unit, whichever copy of the card"
     try table.turn(marines);
     var used = tenacity;
     used.ability = printed.id;
-    try std.testing.expectEqual(null, try use.useWith(written, &table.exec, used));
+    table.exec.state.lookup = &written;
+    try std.testing.expectEqual(null, try use.handleUse(&table.exec, used));
     used.owner = .{ .card = 1 };
     try expectRefused(&table, .ability_used_up, used);
 }
@@ -262,9 +267,11 @@ test "a REPEATABLE ability may be used again in the Round" {
     try table.turn(marines);
     var used = stim;
     used.ability = .orders;
-    try std.testing.expectEqual(null, try use.useWith(written, &table.exec, used));
+    table.exec.state.lookup = &written;
+    try std.testing.expectEqual(null, try use.handleUse(&table.exec, used));
     used.payment = &.{1};
-    try std.testing.expectEqual(null, try use.useWith(written, &table.exec, used));
+    table.exec.state.lookup = &written;
+    try std.testing.expectEqual(null, try use.handleUse(&table.exec, used));
 }
 
 test "an ability is refused outside its Phase, during the action and away from its turn" {
@@ -294,7 +301,8 @@ test "a Unit may use an ability as it activates, unless it already has this Phas
     try table.exec.emit(.{ .activation_marked = .{ .unit = marines, .phase = .movement } });
     try expectRefused(&table, .already_activated, stim);
     try table.exec.emit(.{ .activation_cleared = .{ .unit = marines } });
-    try std.testing.expectEqual(null, try use.useWith(written, &table.exec, stim));
+    table.exec.state.lookup = &written;
+    try std.testing.expectEqual(null, try use.handleUse(&table.exec, stim));
 }
 
 test "only the player's own Unit on the battlefield, using what it has" {
@@ -320,6 +328,7 @@ test "only the player's own Unit on the battlefield, using what it has" {
     table.state.public.players[0].cards = &.{.{ .card = .{ .faction = .raynors_raiders } }};
     used = tenacity;
     used.ability = .rapid_ingress;
+    table.exec.state.lookup = &abilities.ability;
     try std.testing.expectEqual(.ability_not_implemented, try use.handleUse(&table.exec, used));
 }
 
@@ -361,7 +370,8 @@ test "targets must exist, stay within the limit and give no hidden Unit away" {
     used.targets = &.{.{ .unit = reserves }};
     try expectRefused(&table, .unit_in_reserves, used);
     used.targets = many[0..use.command_targets_max];
-    try std.testing.expectEqual(null, try use.useWith(written, &table.exec, used));
+    table.exec.state.lookup = &written;
+    try std.testing.expectEqual(null, try use.handleUse(&table.exec, used));
 }
 
 test "an ability's Choice is answered by the same ability" {
@@ -369,11 +379,14 @@ test "an ability's Choice is answered by the same ability" {
     try table.init();
     defer table.deinit();
     try table.turn(marines);
-    try std.testing.expectEqual(null, try use.useWith(asking, &table.exec, stim));
+    table.exec.state.lookup = &asking;
+    try std.testing.expectEqual(null, try use.handleUse(&table.exec, stim));
     try std.testing.expectEqual(1, table.state.resolving.len);
     try std.testing.expectEqual(2, table.state.public.decisions.len);
-    try std.testing.expectEqual(.wrong_decision, try use.chooseWith(asking, &table.exec, 0, 2));
-    try std.testing.expectEqual(null, try use.chooseWith(asking, &table.exec, 0, 1));
+    table.exec.state.lookup = &asking;
+    try std.testing.expectEqual(.wrong_decision, try use.handleChoose(&table.exec, 0, 2));
+    table.exec.state.lookup = &asking;
+    try std.testing.expectEqual(null, try use.handleChoose(&table.exec, 0, 1));
     try std.testing.expectEqual(0, table.state.resolving.len);
     try std.testing.expectEqual(1, table.state.public.decisions.len);
     try std.testing.expect(table.get(marines).activated_in != null);
@@ -398,10 +411,12 @@ test "a Choice is not answered into an input continuation, nor an input into a C
     try table.init();
     defer table.deinit();
     try table.turn(marines);
-    try std.testing.expectEqual(null, try use.useWith(askingInput, &table.exec, stim));
+    table.exec.state.lookup = &askingInput;
+    try std.testing.expectEqual(null, try use.handleUse(&table.exec, stim));
     try std.testing.expect(table.state.public.decisionTop().? == .ability_input);
     // The wrong kind of Decision is refused before anything is taken.
-    const refused = try use.chooseWith(askingInput, &table.exec, 0, 0);
+    table.exec.state.lookup = &askingInput;
+    const refused = try use.handleChoose(&table.exec, 0, 0);
     try std.testing.expectEqual(.wrong_decision, refused);
     try std.testing.expectEqual(1, table.state.resolving.len);
 }
@@ -411,10 +426,12 @@ test "a Choice whose Resolution holds an input continuation is refused" {
     try table.init();
     defer table.deinit();
     try table.turn(marines);
-    try std.testing.expectEqual(null, try use.useWith(asking, &table.exec, stim));
+    table.exec.state.lookup = &asking;
+    try std.testing.expectEqual(null, try use.handleUse(&table.exec, stim));
     const held = try @import("../decision_stack.zig").writable(&table.exec);
     held[held.len - 1].kind.ability.then = .{ .input = noInput };
-    try std.testing.expectEqual(.wrong_decision, try use.chooseWith(asking, &table.exec, 0, 0));
+    table.exec.state.lookup = &asking;
+    try std.testing.expectEqual(.wrong_decision, try use.handleChoose(&table.exec, 0, 0));
     try std.testing.expectEqual(1, table.state.resolving.len);
 }
 
@@ -510,15 +527,18 @@ test "a Move an ability cannot make refuses the command, used or answered" {
     try table.init();
     defer table.deinit();
     try table.turn(marines);
-    const refused = try use.useWith(overreaching, &table.exec, stim);
+    table.exec.state.lookup = &overreaching;
+    const refused = try use.handleUse(&table.exec, stim);
     try std.testing.expectEqual(.path_too_long, refused.?);
     // `step` runs on a copy of the State, so what was paid is dropped with the refusal.
     var again: Table = undefined;
     try again.init();
     defer again.deinit();
     try again.turn(marines);
-    try std.testing.expectEqual(null, try use.useWith(askingOverreach, &again.exec, stim));
-    const answer = try use.chooseWith(askingOverreach, &again.exec, 0, 0);
+    again.exec.state.lookup = &askingOverreach;
+    try std.testing.expectEqual(null, try use.handleUse(&again.exec, stim));
+    again.exec.state.lookup = &askingOverreach;
+    const answer = try use.handleChoose(&again.exec, 0, 0);
     try std.testing.expectEqual(.path_too_long, answer.?);
 }
 
@@ -588,9 +608,11 @@ test "the option, path and resources paid are still there after a Choice" {
     sent.path = .{ .to = .{ .x = 500, .y = 600 } };
     var used = try use.useOf(table.exec.arena, 0, sent);
     used.paid = 2;
-    const refused = try use.payAndResolve(remembering, &table.exec, used, marines, &.{}, &.{});
+    table.exec.state.lookup = &remembering;
+    const refused = try use.payAndResolve(&table.exec, used, marines, &.{}, &.{});
     try std.testing.expectEqual(null, refused);
-    try std.testing.expectEqual(null, try use.chooseWith(remembering, &table.exec, 0, 0));
+    table.exec.state.lookup = &remembering;
+    try std.testing.expectEqual(null, try use.handleChoose(&table.exec, 0, 0));
     try std.testing.expectEqual(1, resumed_use.?.option);
     try std.testing.expectEqual(600, resumed_use.?.path.?.to.y);
     try std.testing.expectEqual(2, resumed_use.?.paid);
