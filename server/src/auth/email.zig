@@ -9,10 +9,35 @@ const log = std.log.scoped(.email);
 
 pub const bad_link = "This link is invalid or has expired.";
 
-// ponytail: log only (the playtest reads links from the server log); a Resend call when the VM
-// ships.
-pub fn sendEmail(to: []const u8, subject: []const u8, link: []const u8) void {
-    log.info("email to={s} subject={s} link={s}", .{ to, subject, link });
+/// Nothing is sent yet. In dev mode the link is logged so a developer can follow it; anywhere
+/// else a link is a credential and stays out of the log.
+pub fn sendEmail(app: *App, to: []const u8, subject: []const u8, link: []const u8) void {
+    var buffer: [log_line_max]u8 = undefined;
+    log.info("{s}", .{logLine(&buffer, app.config.dev_mode, to, subject, link)});
+}
+
+const log_line_max = 512;
+
+fn logLine(
+    buffer: []u8,
+    dev_mode: bool,
+    to: []const u8,
+    subject: []const u8,
+    link: []const u8,
+) []const u8 {
+    const shown = if (dev_mode) link else "(hidden)";
+    // A line that does not fit is cut, never an error: it is only a log.
+    const format = "email to={s} subject={s} link={s}";
+    return std.fmt.bufPrint(buffer, format, .{ to, subject, shown }) catch buffer;
+}
+
+test "a link is logged in dev mode only" {
+    var buffer: [log_line_max]u8 = undefined;
+    const link = "http://x/verify?token=secret";
+    const dev = logLine(&buffer, true, "a@b.co", "Hi", link);
+    try std.testing.expect(std.mem.find(u8, dev, "token=secret") != null);
+    const live = logLine(&buffer, false, "a@b.co", "Hi", link);
+    try std.testing.expect(std.mem.find(u8, live, "secret") == null);
 }
 
 /// A new single-use token, stored hashed, as the link to email.

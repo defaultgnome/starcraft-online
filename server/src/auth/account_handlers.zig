@@ -19,14 +19,20 @@ pub fn register(app: *App, ex: *Exchange) anyerror!void {
     try require(ex, account.checkUsername(request.username));
     try require(ex, account.checkEmail(request.email));
     try require(ex, account.checkPassword(request.password, "password"));
-    try limit(app, ex, request.username);
+    // Counts every try: an address makes accounts at a bounded rate.
+    if (!app.rate_limit.allow(.register, ex.clientAddress(), ex.now_s)) return tooMany(ex);
     const new_user: users.NewUser = .{
         .username = request.username,
         .email = request.email,
         .password_hash = try password.hash(ex.arena, app.io, request.password),
     };
+    // The same answer whether or not the email has an account, so the form cannot be used to
+    // find out who is registered.
+    if (try users.findByLogin(&app.store, ex.arena, request.email) != null) {
+        return ex.created(unregisteredMe(request, ex.now_s));
+    }
     const user_id = users.insert(&app.store, new_user, ex.now_s) catch |err| switch (err) {
-        error.Constraint => return taken(app, ex, request.email),
+        error.Constraint => return taken(app, ex, request),
         else => return err,
     };
     try verify.sendVerification(app, ex, user_id, request.email);
@@ -36,14 +42,21 @@ pub fn register(app: *App, ex: *Exchange) anyerror!void {
 
 pub fn login(app: *App, ex: *Exchange) anyerror!void {
     const request = try ex.body(api.LoginRequest);
-    try limit(app, ex, request.login);
-    if (request.password.len > account.password_len_max) {
+    // Keyed on the address and counting only failures: a stranger who knows a name cannot lock
+    // its owner out, and good sign-ins do not use up the address's tries.
+    const address = ex.clientAddress();
+    if (!app.rate_limit.permits(.login, address, ex.now_s)) return tooMany(ex);
+    const verified = try verifiedLogin(app, ex, request) orelse {
+        app.rate_limit.recordFailure(.login, address, ex.now_s);
         return ex.fail(.unauthorized, wrong_login, null);
-    }
-    const verified = try checkCredentials(app, ex, request) orelse
-        return ex.fail(.unauthorized, wrong_login, null);
+    };
     try startSession(app, ex, verified.user_id, verified.password_hash);
     try ex.ok(try readMe(app, ex, verified.user_id));
+}
+
+fn verifiedLogin(app: *App, ex: *Exchange, request: api.LoginRequest) !?Verified {
+    if (request.password.len > account.password_len_max) return null;
+    return try checkCredentials(app, ex, request);
 }
 
 pub fn logout(app: *App, ex: *Exchange) anyerror!void {
@@ -64,6 +77,7 @@ pub fn updateMe(app: *App, ex: *Exchange) anyerror!void {
     const user_id = try app.requireUser(ex);
     const update = try ex.body(api.MeUpdate);
     try require(ex, account.checkUsername(update.username));
+    try require(ex, account.checkIcon(update.icon_id));
     try require(ex, account.checkSettings(update.settings));
     const settings_json = try std.json.Stringify.valueAlloc(ex.arena, update.settings, .{});
     const updated = users.updateProfile(
@@ -188,16 +202,30 @@ fn require(ex: *Exchange, problem: ?account.Problem) !void {
     return ex.fail(.invalid_input, found.message, found.field);
 }
 
-/// Counts one attempt against the client's address and against the name.
-fn limit(app: *App, ex: *Exchange, name: []const u8) !void {
-    if (app.rate_limit.allowFrom(ex.clientAddress(), .login, name, ex.now_s)) return;
+fn tooMany(ex: *Exchange) anyerror {
     return ex.fail(.rate_limited, rate_limit.refusal, null);
 }
 
-/// Which of a new account's two unique values is in use.
-fn taken(app: *App, ex: *Exchange, email: []const u8) anyerror {
-    if (try users.findByLogin(&app.store, ex.arena, email) != null) {
-        return ex.fail(.conflict, "That email already has an account.", "email");
+/// What a registration answers when the email already has an account: the fields that were
+/// sent, and no session.
+fn unregisteredMe(request: api.RegisterRequest, now_s: u32) api.Me {
+    return .{
+        .id = 0,
+        .username = request.username,
+        .email = request.email,
+        .email_verified = false,
+        .has_password = true,
+        .discord_linked = false,
+        .icon_id = 0,
+        .settings = .{},
+        .created_at_s = now_s,
+    };
+}
+
+/// The insert hit a unique value: the email (taken since the check) or the username.
+fn taken(app: *App, ex: *Exchange, request: api.RegisterRequest) !void {
+    if (try users.findByLogin(&app.store, ex.arena, request.email) != null) {
+        return ex.created(unregisteredMe(request, ex.now_s));
     }
     return ex.fail(.conflict, "That username is taken.", "username");
 }

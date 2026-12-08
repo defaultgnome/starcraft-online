@@ -611,6 +611,7 @@ test "a body over the limit is answered with a Failure" {
         .static_dir = "web/dist",
         .public_url = "http://localhost",
         .cookie_secure = false,
+        .dev_mode = false,
         .discord = null,
     });
     defer app.deinit();
@@ -707,6 +708,7 @@ test "a socket whose session ended during the upgrade is closed once added" {
         .static_dir = "web/dist",
         .public_url = "http://localhost",
         .cookie_secure = false,
+        .dev_mode = false,
         .discord = null,
     });
     defer app.deinit();

@@ -76,6 +76,7 @@ pub fn initForTest(app: *App) !void {
         .static_dir = "web/dist",
         .public_url = "http://localhost",
         .cookie_secure = false,
+        .dev_mode = false,
         .discord = null,
     });
 }

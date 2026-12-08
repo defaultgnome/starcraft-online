@@ -13,7 +13,7 @@ const entries_max = 4096;
 pub const refusal = "Too many attempts. Try again in a few minutes.";
 
 /// What a key names, so a username cannot spend an address's attempts.
-pub const Kind = enum { address, login, password };
+pub const Kind = enum { address, login, register, password };
 
 const Entry = struct { key: u64 = 0, started_s: u32 = 0, attempts: u8 = 0 };
 
@@ -40,6 +40,28 @@ pub const RateLimiter = struct {
         if (entry.attempts >= attempts_max) return false;
         entry.attempts += 1;
         return true;
+    }
+
+    /// Whether the key may still try, without counting a try.
+    pub fn permits(limiter: *RateLimiter, kind: Kind, name: []const u8, now_s: u32) bool {
+        const key = hashKey(kind, name);
+        limiter.mutex.lockUncancelable(limiter.io);
+        defer limiter.mutex.unlock(limiter.io);
+        for (&limiter.entries) |*entry| {
+            if (entry.attempts == 0 or entry.key != key) continue;
+            return now_s -| entry.started_s >= window_s or entry.attempts < attempts_max;
+        }
+        return true;
+    }
+
+    /// Counts one failed try. Tries that succeed are never recorded, so the owner of an address
+    /// is not locked out by their own good sign-ins.
+    pub fn recordFailure(limiter: *RateLimiter, kind: Kind, name: []const u8, now_s: u32) void {
+        const key = hashKey(kind, name);
+        limiter.mutex.lockUncancelable(limiter.io);
+        defer limiter.mutex.unlock(limiter.io);
+        const entry = limiter.slot(key, now_s);
+        entry.attempts +|= 1;
     }
 
     /// One attempt against the client's address and, unless that one is used up, against `key`.
@@ -98,6 +120,16 @@ test "a key gets ten attempts per window" {
     try std.testing.expect(!limiter.allow(.login, "mira", 100 + window_s - 1));
     try std.testing.expect(limiter.allow(.address, "mira", 100));
     try std.testing.expect(limiter.allow(.login, "mira", 100 + window_s));
+}
+
+test "only failures count, and a full window blocks until it ends" {
+    var limiter = RateLimiter.init(std.testing.io);
+    for (0..attempts_max * 3) |_| try std.testing.expect(limiter.permits(.login, "1.2.3.4", 5));
+    for (0..attempts_max) |_| limiter.recordFailure(.login, "1.2.3.4", 5);
+    try std.testing.expect(!limiter.permits(.login, "1.2.3.4", 5));
+    try std.testing.expect(limiter.permits(.login, "5.6.7.8", 5));
+    try std.testing.expect(limiter.permits(.register, "1.2.3.4", 5));
+    try std.testing.expect(limiter.permits(.login, "1.2.3.4", 5 + window_s));
 }
 
 test "password changes are counted per user id" {
