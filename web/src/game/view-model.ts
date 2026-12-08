@@ -127,7 +127,11 @@ function profileOf(content: ContentData, unit: Unit): UnitProfile {
 // A Unit in Reserves lists no Models: it shows at full strength. A deployed Unit with none is
 // destroyed (the engine does not yet apply Model removal). The view carries neither the List's
 // size nor its upgrades: full strength is the profile's largest Composition Option.
-function unitModel(unit: Unit, profile: UnitProfile, triggered: boolean): UnitModel {
+function unitModel(
+  unit: Pick<Unit, "id" | "deployed" | "models">,
+  profile: UnitProfile,
+  triggered: boolean,
+): UnitModel {
   const in_reserves = !unit.deployed && unit.models.length === 0;
   const alive = in_reserves ? largest(profile).models : unit.models.length;
   return {
@@ -183,11 +187,7 @@ export function allCardModels(content: ContentData): CardModel[] {
 /** Every Unit profile at full strength, as the in-game Unit row shows it. */
 export function allUnitModels(content: ContentData): UnitModel[] {
   return content.units.map((profile, index) =>
-    unitModel(
-      { id: index, owner: 0, profile: profile.id, deployed: false, models: [] } as unknown as Unit,
-      profile,
-      false,
-    ),
+    unitModel({ id: index, deployed: false, models: [] }, profile, false),
   );
 }
 

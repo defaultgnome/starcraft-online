@@ -13,6 +13,7 @@ const health_stale_ms = 60_000;
  * moves to a new version is not answered from the old one's data.
  */
 export function useContentData(asked?: () => string | null | undefined) {
+  // With a version asked for, the health query is off, so its pending state is ignored below.
   const health = useQuery(() => ({
     enabled: !asked?.(),
     queryKey: keys.health,
@@ -50,19 +51,27 @@ export function useContentData(asked?: () => string | null | undefined) {
   };
 }
 
+/** Whether `v` can name a Rules Version file: no path tricks. */
+export function isVersionName(v: string): boolean {
+  return /^[0-9A-Za-z._-]+$/.test(v) && !v.includes("..");
+}
+
 export async function fetchContent(rules_version: string): Promise<ContentData> {
   const failed = "Can't load the unit data.";
   let response: Response;
   try {
-    response = await fetch(`/data/data-${rules_version}.json`);
+    response = await fetch(`/data/data-${encodeURIComponent(rules_version)}.json`);
   } catch {
     throw new ApiError(0, "unavailable", failed);
   }
   if (!response.ok) throw new ApiError(response.status, "not_found", failed);
+  // An unknown version can be answered with the app's index page: that is "not found".
+  if (!response.headers.get("content-type")?.includes("json")) {
+    throw new ApiError(404, "not_found", failed);
+  }
   try {
     return (await response.json()) as ContentData;
   } catch {
-    // An unknown version can be answered with the app's index page.
-    throw new ApiError(404, "not_found", failed);
+    throw new ApiError(0, "unavailable", failed);
   }
 }

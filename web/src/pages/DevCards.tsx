@@ -1,9 +1,10 @@
 // The product lead checks the content data here, with the in-game card components (ARCHITECTURE
 // §6.1). `?v=<rules version>` picks the version; without it, the server's.
 import { useLocation } from "@solidjs/router";
-import { For } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { For, Show } from "solid-js";
 import { Async } from "../data/Async";
-import { useContentData } from "../data/content";
+import { isVersionName, useContentData } from "../data/content";
 import { ApiError } from "../data/errors";
 import { CardsView } from "../game/CardsView";
 import { UnitRow } from "../game/UnitsView";
@@ -16,15 +17,23 @@ export default function DevCards() {
   useTitle("Card preview");
   const location = useLocation();
   const asked = () => new URLSearchParams(location.search).get("v");
-  const content = useContentData(asked);
-  const unknown = () => content.error instanceof ApiError && content.error.status === 404;
+  // A version that cannot name a file is never fetched.
+  const fetchable = () => {
+    const v = asked();
+    return v === null || isVersionName(v) ? v : undefined;
+  };
+  const content = useContentData(() => fetchable() ?? null);
+  const unknown = () =>
+    fetchable() === undefined ||
+    (content.error instanceof ApiError && content.error.status === 404);
   return (
     <main class="flex flex-col gap-4 p-4 md:px-16 md:py-10">
-      {unknown() ? (
+      <Show
+        when={unknown()}
+        fallback={<Async query={content}>{(data) => <Preview data={data()} />}</Async>}
+      >
         <ErrorState message={`There is no content data for rules version "${asked()}".`} />
-      ) : (
-        <Async query={content}>{(data) => <Preview data={data()} />}</Async>
-      )}
+      </Show>
     </main>
   );
 }
@@ -38,31 +47,38 @@ function Preview(props: { data: ContentData }) {
         <For each={allUnitModels(props.data)}>{(unit) => <UnitRow unit={unit} />}</For>
         <CardsView cards={allCardModels(props.data)} />
         <h2 class="cap t1">Mission cards {props.data.mission_cards.length}</h2>
-        <For each={props.data.mission_cards}>{(card) => <MissionRow card={card} />}</For>
+        <For each={props.data.mission_cards}>
+          {(card) => (
+            <TextRow name={card.name}>
+              {mission_lines(card).map((line) => (
+                <span class="tl text-xs">{line}</span>
+              ))}
+            </TextRow>
+          )}
+        </For>
         <h2 class="cap t1">Deployment cards {props.data.deployment_cards.length}</h2>
-        <For each={props.data.deployment_cards}>{(card) => <DeploymentRow card={card} />}</For>
+        <For each={props.data.deployment_cards}>
+          {(card) => (
+            <TextRow name={card.name}>
+              <span class="tl text-xs">{size_line(card)}</span>
+            </TextRow>
+          )}
+        </For>
       </div>
     </>
   );
 }
 
-function MissionRow(props: { card: MissionCard }) {
-  return (
-    <div class="fr flex flex-none flex-col gap-1 px-3 pt-2.5 pb-3">
-      <span class="rt x text-xs">{props.card.name}</span>
-      <span class="tl text-[11px]">{props.card.parameters_text}</span>
-      <span class="tl text-[11px]">{props.card.scoring_text}</span>
-    </div>
-  );
-}
+const mission_lines = (card: MissionCard) => [card.parameters_text, card.scoring_text];
+const size_line = (card: DeploymentCard) =>
+  `${card.battlefield_width_inches}" × ${card.battlefield_height_inches}"`;
 
-function DeploymentRow(props: { card: DeploymentCard }) {
+// The frame of a card row, as `CardsView` draws it.
+function TextRow(props: { name: string; children: JSX.Element }) {
   return (
     <div class="fr flex flex-none flex-col gap-1 px-3 pt-2.5 pb-3">
-      <span class="rt x text-xs">{props.card.name}</span>
-      <span class="tl text-[11px]">
-        {props.card.battlefield_width_inches}" × {props.card.battlefield_height_inches}"
-      </span>
+      <span class="rt x text-xs">{props.name}</span>
+      {props.children}
     </div>
   );
 }
