@@ -15,6 +15,18 @@ export default function Video() {
   const defaults = settings_default.video;
   return (
     <>
+      <Row title="Theme" description="Interface colors, by faction." class={chip_row}>
+        <ChipGroup
+          label="Theme"
+          options={[
+            { value: "terran", label: "Terran" },
+            { value: "zerg", label: "Zerg" },
+            { value: "protoss", label: "Protoss" },
+          ]}
+          value={settings().theme}
+          onChange={(theme) => updateSettings({ theme })}
+        />
+      </Row>
       <SliderRow
         label="Game speed"
         min={25}
