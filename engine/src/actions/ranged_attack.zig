@@ -8,6 +8,7 @@ const grants = @import("../attack/targeting_grants.zig");
 const intercept = @import("../attack/intercept.zig");
 const activation = @import("../flow/activation.zig");
 const reactions = @import("../reactions.zig");
+const stack = @import("../decision_stack.zig");
 const sequence = @import("../attack/sequence.zig");
 const targeting = @import("../attack/targeting.zig");
 const Command = @import("../command.zig").Command;
@@ -52,7 +53,7 @@ pub fn batchWith(
         .target = attack.target,
         .spotter = attack.spotter,
     } });
-    try exec.pushResolution(.{ .ranged_attack = .{ .unit = attack.unit } });
+    try stack.wait(exec, .{ .ranged_attack = .{ .unit = attack.unit } });
     try sequence.start(exec, spec);
     try spent.apply(exec);
     // R-129.

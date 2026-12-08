@@ -16,6 +16,7 @@ const movement = @import("movement.zig");
 const notify = @import("../abilities/notify.zig");
 const reactions = @import("../reactions.zig");
 const scene = @import("../query/scene.zig");
+const stack = @import("../decision_stack.zig");
 const target_queries = @import("../query/targets.zig");
 const Command = @import("../command.zig").Command;
 const Event = @import("../event.zig").Event;
@@ -127,7 +128,7 @@ pub fn declareFrom(exec: *Exec, declared: Declared) Exec.Error!?Rejection {
         .targets = resolution.targets,
     };
     try exec.emit(.{ .charge_declared = charge });
-    try exec.pushResolution(.{ .charge = resolution });
+    try stack.wait(exec, .{ .charge = resolution });
     try notify.fire(exec, .{ .charge_declared = charge });
     return null;
 }
@@ -145,7 +146,7 @@ pub fn resumeWith(
     switch (resolution.stage) {
         .declared => try roll(lookup, exec, resolution),
         .rolled => try measure(exec, resolution),
-        // `move` and `moveDefault` take it off the stack.
+        // Taken off the stack by its handlers (`move`, `moveDefault`) through `answer`.
         .moving => unreachable,
         .arrived => try strike(lookup, exec, resolution),
         .succeeded => {
@@ -177,11 +178,9 @@ pub fn addDice(exec: *Exec, player: ids.PlayerId, count: u8) Exec.Error!?Rejecti
         charge_dice_count_max,
     });
     const more = try exec.rollD6(@min(count, room), player, .charge, null);
-    // `step` works on a copy of the State, so the slice is copied before it is written.
-    const resolving = try exec.arena.dupe(Resolution, exec.state.resolving);
+    const resolving = try stack.writable(exec);
     const waiting = &resolving[index].kind.charge;
     waiting.rolled = try std.mem.concat(exec.arena, Event.DieFace, &.{ held, more });
-    exec.state.resolving = resolving;
     return null;
 }
 
@@ -256,7 +255,7 @@ fn roll(
     waiting.stage = .rolled;
     waiting.rolled = rolled;
     waiting.bonus = asked.bonus;
-    try exec.pushResolution(.{ .charge = waiting });
+    try stack.wait(exec, .{ .charge = waiting });
     const rolled_trigger: Trigger = .{ .charge_rolled = .{
         .unit = waiting.unit,
         .targets = waiting.targets,
@@ -279,12 +278,11 @@ fn measure(exec: *Exec, resolution: *const ChargeResolution) Exec.Error!void {
         return fail(exec, waiting.unit);
     }
     waiting.stage = .moving;
-    try exec.pushResolution(.{ .charge = waiting });
-    try exec.pushDecision(.{ .charge_move = .{
+    try stack.ask(exec, .{ .charge_move = .{
         .player = reader.owner(waiting.unit),
         .unit = waiting.unit,
         .distance = distance,
-    } });
+    } }, .{ .answer = .{ .charge = waiting } });
 }
 
 /// IMPACT, the first target's on top, with `charge_succeeded` waiting beneath.
@@ -296,7 +294,7 @@ fn strike(
     if (!exec.reader().onBattlefield(resolution.unit)) return;
     var succeeded = resolution.*;
     succeeded.stage = .succeeded;
-    try exec.pushResolution(.{ .charge = succeeded });
+    try stack.wait(exec, .{ .charge = succeeded });
     if (!resolution.impact) return;
     try impact.start(lookup, exec, .{
         .unit = resolution.unit,
@@ -329,9 +327,8 @@ fn nominatedPlaces(exec: *Exec, declared: Declared) Exec.Error![]const Point {
 
 /// Takes the Charge off both stacks. A refused command discards this with the rest.
 fn close(exec: *Exec) Exec.Error!ChargeResolution {
-    const charge = exec.popResolution().kind.charge;
+    const charge = try stack.answer(exec, .charge);
     assert(charge.stage == .moving);
-    try exec.popDecision();
     return charge;
 }
 
@@ -353,7 +350,7 @@ fn arrive(
     var arrived = charge;
     arrived.stage = .arrived;
     arrived.allocation = try exec.arena.dupe(u16, arrival.allocation);
-    try exec.pushResolution(.{ .charge = arrived });
+    try stack.wait(exec, .{ .charge = arrived });
     const outcome = try followers.placeAll(exec, staged, .{
         .path = arrival.path,
         .rule = .{ .charge = charge.targets },

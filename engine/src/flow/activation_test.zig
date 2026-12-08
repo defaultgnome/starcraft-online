@@ -4,6 +4,7 @@ const std = @import("std");
 const data = @import("data");
 const abilities = @import("../abilities.zig");
 const activation = @import("activation.zig");
+const stack = @import("../decision_stack.zig");
 const use = @import("../abilities/use.zig");
 const Ctx = @import("../abilities/ctx.zig").Ctx;
 const Command = @import("../command.zig").Command;
@@ -102,17 +103,13 @@ const Fixture = struct {
     fn turn(fixture: *Fixture, stage: Decision.UnitTurn.Stage) !void {
         try fixture.exec.emit(.{ .unit_activated = .{ .unit = 1 } });
         const turned: Decision.UnitTurn = .{ .player = 0, .unit = 1, .stage = stage };
-        try fixture.exec.pushDecision(.{ .unit_turn = turned });
+        try stack.ask(&fixture.exec, .{ .unit_turn = turned }, .nothing);
     }
 
     /// Resumes the Activation's Resolutions that no Decision holds back, as `step` would.
     fn drain(fixture: *Fixture, lookup: *const abilities.Lookup) !void {
         for (0..16) |_| {
-            const resolving = fixture.state.resolving;
-            if (resolving.len == 0) return;
-            const top = resolving[resolving.len - 1];
-            if (top.waits_on_depth <= fixture.state.public.decisions.len) return;
-            var waiting = fixture.exec.popResolution().kind.activation;
+            var waiting = (stack.next(&fixture.exec) orelse return).kind.activation;
             try activation.resumeWith(lookup, &fixture.exec, &waiting);
         }
         unreachable;
@@ -181,7 +178,7 @@ test "a failed Charge resolves its Action before the Activation ends" {
     defer fixture.arena.deinit();
     try fixture.turn(.before_action);
     // As the `declare_charge` command waits beneath the Charge.
-    try fixture.exec.pushResolution(.{ .activation = .{ .unit = 1, .action = .charge } });
+    try stack.wait(&fixture.exec, .{ .activation = .{ .unit = 1, .action = .charge } });
     try activation.endActivationWith(&listening, &fixture.exec, 1);
     try fixture.drain(&listening);
     const expected = [_]TriggerKind{ .action_resolved, .activation_ending };
@@ -194,7 +191,7 @@ test "a Ranged Attack its last Batch finishes resolves once" {
     defer fixture.arena.deinit();
     try fixture.turn(.in_action);
     // As a further Batch's command waits beneath it, and then finds nothing left to fire at.
-    try fixture.exec.pushResolution(.{ .activation = .{
+    try stack.wait(&fixture.exec, .{ .activation = .{
         .unit = 1,
         .stage = .in_action,
         .action = .ranged_attack,
@@ -251,7 +248,7 @@ test "an action_resolved listener may ask as a failed Charge ends the Activation
     try fixture.init(.assault);
     defer fixture.arena.deinit();
     try fixture.turn(.before_action);
-    try fixture.exec.pushResolution(.{ .activation = .{ .unit = 1, .action = .charge } });
+    try stack.wait(&fixture.exec, .{ .activation = .{ .unit = 1, .action = .charge } });
     try activation.endActivationWith(&askingResolved, &fixture.exec, 1);
     try expectEndsAfterAnswer(&fixture);
 }
@@ -422,7 +419,7 @@ test "R-101 an ability used instead of an action starts and resolves the Action"
     try fixture.turn(.before_action);
     try std.testing.expect(!activation.actionTaken(&fixture.state.public, 1));
     // As `handleActivationCommand` waits on a `use_ability` before the Action.
-    try fixture.exec.pushResolution(.{ .activation = .{ .unit = 1, .stage = .before_action } });
+    try stack.wait(&fixture.exec, .{ .activation = .{ .unit = 1, .stage = .before_action } });
     try activation.consumeAction(&listening, &fixture.exec, 1);
     try expectEqual(0, fixture.state.public.findUnit(1).?.effects.len);
     try fixture.drain(&listening);

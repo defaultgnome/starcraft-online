@@ -7,9 +7,8 @@ const data = @import("data");
 const ids = @import("../ids.zig");
 const lists = @import("../lists.zig");
 const sequence = @import("../attack/sequence.zig");
-const applying = @import("../apply.zig");
 const Exec = @import("../exec.zig").Exec;
-const Resolution = @import("../resolution.zig").Resolution;
+const stack = @import("../decision_stack.zig");
 
 const log = std.log.scoped(.abilities);
 
@@ -48,21 +47,8 @@ pub fn queue(exec: *Exec, floor: usize, entry: Entry) Exec.Error!void {
     const held = exec.state.resolving;
     assert(floor <= held.len);
     if (floor < held.len and held[floor].kind == .hits) return append(exec, floor, entry);
-    // Each Decision the ability opened has its Resolution above `floor`: the queue resumes
-    // once the lowest of them has been answered, or at once when it opened none.
-    var waits_on_depth: u8 = @intCast(exec.view().decisions.len + 1);
-    for (held[floor..]) |above| waits_on_depth = @min(waits_on_depth, above.waits_on_depth);
     const entries = try exec.arena.dupe(Entry, &.{entry});
-    const queued: Resolution = .{
-        .waits_on_depth = waits_on_depth,
-        .kind = .{ .hits = .{ .entries = entries } },
-    };
-    assert(held.len < applying.decision_stack_depth_max);
-    exec.state.resolving = try std.mem.concat(exec.arena, Resolution, &.{
-        held[0..floor],
-        &.{queued},
-        held[floor..],
-    });
+    try stack.waitAt(exec, floor, .{ .hits = .{ .entries = entries } });
 }
 
 /// Starts the first HITS whose target is still there; the rest wait beneath its attack.
@@ -72,7 +58,7 @@ pub fn @"resume"(exec: *Exec, resolution: *HitsResolution) Exec.Error!void {
         if (taken < resolution.entries.len) {
             var rest = resolution.*;
             rest.entries = resolution.entries[taken..];
-            try exec.pushResolution(.{ .hits = rest });
+            try stack.wait(exec, .{ .hits = rest });
         }
         return sequence.start(exec, .{
             .attacker = entry.source,
@@ -94,7 +80,7 @@ pub fn @"resume"(exec: *Exec, resolution: *HitsResolution) Exec.Error!void {
 }
 
 fn append(exec: *Exec, index: usize, entry: Entry) Exec.Error!void {
-    const resolving = try exec.arena.dupe(Resolution, exec.state.resolving);
+    const resolving = try stack.writable(exec);
     const waiting = &resolving[index].kind.hits;
     assert(waiting.entries.len <= hits_queued_max);
     if (waiting.entries.len < hits_queued_max) {
@@ -103,5 +89,4 @@ fn append(exec: *Exec, index: usize, entry: Entry) Exec.Error!void {
         log.warn("{d} HITS already wait; any more are dropped", .{hits_queued_max});
         waiting.full_reported = true;
     }
-    exec.state.resolving = resolving;
 }

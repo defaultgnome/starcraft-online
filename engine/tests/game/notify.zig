@@ -440,8 +440,11 @@ test "an ability resolves once its Choice is answered, not before" {
 /// asking would.
 fn stimAskAndOpen(ctx: *engine.Ctx, use: abilities.Use) engine.Exec.Error!void {
     try ctx.choose(.{ .player = use.player, .option_count = 2, .default = 0 });
-    try ctx.exec.pushResolution(.{ .scoring = .{} });
-    try ctx.exec.pushDecision(.{ .reaction_window = .{ .player = 0, .trigger = .unspecified } });
+    const window: engine.Decision = .{ .reaction_window = .{
+        .player = 0,
+        .trigger = .unspecified,
+    } };
+    try engine.stack.ask(ctx.exec, window, .{ .@"resume" = .{ .scoring = .{} } });
 }
 
 fn feedingBackBeneath(id: data.AbilityId) abilities.Ability {
@@ -486,8 +489,8 @@ test "an ability whose Choice waits beneath a Reaction Window resolves once, whe
     ));
     try expectEqual(0, s.state.public.findUnit(marines).?.damage);
     // The window is declined and its offer has nothing more to ask.
-    try exec.popDecision();
-    _ = exec.popResolution();
+    try engine.stack.dismiss(&exec);
+    _ = engine.stack.next(&exec).?;
     try expectEqual(0, s.state.public.findUnit(marines).?.damage);
     try expectEqual(null, try engine.use.chooseWith(lookup, &exec, 1, 1));
     try expectEqual(1, s.state.public.findUnit(marines).?.damage);

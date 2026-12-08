@@ -7,6 +7,7 @@ const assert = std.debug.assert;
 const data = @import("data");
 const first_weapon = @import("../attack/first_weapon.zig");
 const ids = @import("../ids.zig");
+const stack = @import("../decision_stack.zig");
 const statuses = @import("../statuses.zig");
 const Effect = @import("../effect.zig").Effect;
 const Exec = @import("../exec.zig").Exec;
@@ -32,11 +33,10 @@ pub fn addEffect(exec: *Exec, unit: ids.UnitId, added: Effect) Exec.Error!void {
 /// `endGrants` ends them. True if what that set off (a `hidden_lost` window) is still to be
 /// answered: the cleanup waits for it, then asks again.
 pub fn endGrantsBeforeCleanup(exec: *Exec, kept: []const Effect.Expiry) Exec.Error!bool {
-    const decision_count = exec.view().decisions.len;
-    const resolution_count = exec.state.resolving.len;
+    const before = stack.mark(exec);
     try endGrants(exec, kept);
-    if (exec.view().decisions.len != decision_count) return true;
-    return exec.state.resolving.len != resolution_count;
+    if (exec.view().decisions.len != before.decision_count) return true;
+    return stack.changedSince(exec, before);
 }
 
 /// R-100: the Unit is declaring an action.

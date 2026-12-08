@@ -3,6 +3,7 @@
 //! interface.
 
 const std = @import("std");
+const stack = @import("../decision_stack.zig");
 const data = @import("data");
 const abilities = @import("../abilities.zig");
 const charge = @import("charge.zig");
@@ -92,7 +93,7 @@ const Game = struct {
         const cards = try arena.dupe(CardState, &.{overseer_card});
         if (overseer) game.state.public.players[0].cards = cards;
         game.exec = Exec.init(arena, &game.state);
-        try game.exec.pushResolution(.{ .charge = .{
+        try stack.wait(&game.exec, .{ .charge = .{
             .unit = zealots,
             .targets = &.{marauder},
             .declared = &.{marauder},
@@ -130,17 +131,14 @@ const Game = struct {
     /// Resumes the Charge on top of the Resolution stack with these dice.
     fn resumeWith(game: *Game, faces: []const u4) !void {
         game.state.forced_dice = faces;
-        var top = game.exec.popResolution().kind.charge;
+        var top = stack.next(&game.exec).?.kind.charge;
         try charge.resumeWith(rolling, &game.exec, &top);
     }
 
     /// What `step` does after a command: resumes whatever no longer waits on a Decision.
     fn drive(game: *Game) !void {
         for (0..8) |_| {
-            const resolving = game.state.resolving;
-            const depth = game.state.public.decisions.len;
-            if (resolving.len == 0 or resolving[resolving.len - 1].waits_on_depth <= depth) return;
-            switch (game.exec.popResolution().kind) {
+            switch ((stack.next(&game.exec) orelse return).kind) {
                 .reaction_offer => |offer| {
                     var open = offer;
                     try reactions.resumeWith(rolling, &game.exec, &open);

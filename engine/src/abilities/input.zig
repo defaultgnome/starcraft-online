@@ -8,6 +8,7 @@ const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const command = @import("../command.zig");
 const ctx_file = @import("ctx.zig");
+const stack = @import("../decision_stack.zig");
 const use_file = @import("use.zig");
 const Command = command.Command;
 const Ctx = ctx_file.Ctx;
@@ -29,7 +30,12 @@ pub const Input = struct {
 pub fn ask(ctx: *Ctx, asked: Input) Exec.Error!void {
     assert(asked.player < ids.player_count);
     const use = ctx.use.?;
-    try ctx.exec.pushResolution(.{ .ability = .{
+    try stack.ask(ctx.exec, .{ .ability_input = .{
+        .player = asked.player,
+        .owner = use.owner,
+        .ability = use.ability,
+        .kind = asked.kind,
+    } }, .{ .answer = .{ .ability = .{
         .player = use.player,
         .owner = use.owner,
         .ability = use.ability,
@@ -42,13 +48,7 @@ pub fn ask(ctx: *Ctx, asked: Input) Exec.Error!void {
         .stage = asked.stage,
         .resolving_floor = @intCast(ctx.resolving_floor),
         .resolved = ctx.resolved,
-    } });
-    try ctx.exec.pushDecision(.{ .ability_input = .{
-        .player = asked.player,
-        .owner = use.owner,
-        .ability = use.ability,
-        .kind = asked.kind,
-    } });
+    } } });
 }
 
 pub fn handleInput(
@@ -69,8 +69,8 @@ pub fn inputWith(
 ) Exec.Error!?Rejection {
     const top = exec.view().decisionTop() orelse return .no_decision_pending;
     if (top != .ability_input or top.ability_input.player != player) return .wrong_decision;
-    const resolving = exec.state.resolving;
-    if (resolving.len == 0 or resolving[resolving.len - 1].kind != .ability) return .wrong_decision;
+    // Every ability_input is paired with its ability's Resolution, which `resumeWith` takes.
+    if (!stack.pairedWith(exec, .ability)) return .wrong_decision;
     if (!answer.decline) {
         const view = exec.view();
         const refused = use_file.targetsRefusalHiding(view, player, answer.targets, .allowed);
@@ -105,8 +105,7 @@ fn resumeWith(
     exec: *Exec,
     answer: Command.AbilityInput,
 ) Exec.Error!?Rejection {
-    try exec.popDecision();
-    const waiting = exec.popResolution().kind.ability;
+    const waiting = try stack.answer(exec, .ability);
     var ctx = use_file.resumed(&lookup, exec, waiting);
     try lookup(waiting.ability).resume_input.?(&ctx, waiting, answer);
     return use_file.finish(&ctx);

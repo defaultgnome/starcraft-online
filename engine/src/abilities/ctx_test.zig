@@ -3,6 +3,7 @@
 
 const std = @import("std");
 const data = @import("data");
+const stack = @import("../decision_stack.zig");
 const ids = @import("../ids.zig");
 const sequence = @import("../attack/sequence.zig");
 const casualties = @import("../attack/casualties.zig");
@@ -101,7 +102,7 @@ const Game = struct {
     }
 
     fn resumeTop(game: *Game) !void {
-        var resolution = game.exec.popResolution();
+        var resolution = stack.next(&game.exec).?;
         switch (resolution.kind) {
             .attack => |*attack| try sequence.@"resume"(&game.exec, attack),
             .hits => |*queued| try hits_file.@"resume"(&game.exec, queued),
@@ -268,8 +269,7 @@ test "HITS keep call order across a Choice, asked before or after the first" {
         try std.testing.expect(game.state.resolving[1].kind == .ability);
         try std.testing.expectEqual(1, game.state.resolving[0].waits_on_depth);
         // The answer, and `resume_` with a fresh `Ctx` standing where the first run stood.
-        try game.exec.popDecision();
-        const waiting = game.exec.popResolution().kind.ability;
+        const waiting = try stack.answer(&game.exec, .ability);
         var resumed = game.ctx();
         resumed.resolving_floor = waiting.resolving_floor;
         used(&resumed);
@@ -287,12 +287,11 @@ test "HITS wait beneath a window opened while the ability was still running" {
     defer game.deinit();
     var ctx = game.ctx();
     // As a Reaction Window opens: its Resolution, then its Decision.
-    try game.exec.pushResolution(.{ .scoring = .{} });
-    try game.exec.pushDecision(.{ .choice = .{
+    try stack.ask(&game.exec, .{ .choice = .{
         .player = 1,
         .option_count = 1,
         .option_default = 0,
-    } });
+    } }, .{ .@"resume" = .{ .scoring = .{} } });
     try ctx.hits(.{ .unit = roaches, .count = 1, .damage = 1 });
     try std.testing.expect(game.state.resolving[0].kind == .hits);
     try std.testing.expect(game.state.resolving[1].kind == .scoring);
@@ -318,15 +317,14 @@ test "HITS never go beneath what waited before the ability ran, across a Choice"
         if (attack_waits) {
             try game.shoot();
         } else {
-            try game.exec.pushResolution(.{ .activation = .{
-                .unit = marauder,
-                .stage = .after_action,
-            } });
-            try game.exec.pushDecision(.{ .unit_turn = .{
+            try stack.ask(&game.exec, .{ .unit_turn = .{
                 .player = 0,
                 .unit = marauder,
                 .stage = .before_action,
-            } });
+            } }, .{ .@"resume" = .{ .activation = .{
+                .unit = marauder,
+                .stage = .after_action,
+            } } });
         }
         const below: Below = .of(game.state.resolving[0]);
         var ctx = game.ctx();
@@ -338,8 +336,7 @@ test "HITS never go beneath what waited before the ability ran, across a Choice"
         try std.testing.expect(game.state.resolving[1].kind == .hits);
         try std.testing.expect(game.state.resolving[2].kind == .ability);
         // The answer, and `resume_` with a fresh `Ctx` standing where the first run stood.
-        try game.exec.popDecision();
-        const waiting = game.exec.popResolution().kind.ability;
+        const waiting = try stack.answer(&game.exec, .ability);
         var resumed = game.ctx();
         resumed.resolving_floor = waiting.resolving_floor;
         used(&resumed);
@@ -363,15 +360,13 @@ test "a window opened while the ability ran stays above its HITS after its Choic
     var ctx = game.ctx();
     used(&ctx);
     // As a Reaction Window opens: its Resolution, then its Decision.
-    try game.exec.pushResolution(.{ .scoring = .{} });
-    try game.exec.pushDecision(.{ .choice = .{
+    try stack.ask(&game.exec, .{ .choice = .{
         .player = 1,
         .option_count = 1,
         .option_default = 0,
-    } });
+    } }, .{ .@"resume" = .{ .scoring = .{} } });
     try ctx.choose(.{ .player = 0, .option_count = 2, .default = 0 });
-    try game.exec.popDecision();
-    const waiting = game.exec.popResolution().kind.ability;
+    const waiting = try stack.answer(&game.exec, .ability);
     var resumed = game.ctx();
     resumed.resolving_floor = waiting.resolving_floor;
     used(&resumed);

@@ -18,6 +18,7 @@ const close_combat = @import("actions/close_combat.zig");
 const sequence = @import("attack/sequence.zig");
 const casualties = @import("attack/casualties.zig");
 const reactions = @import("reactions.zig");
+const stack = @import("decision_stack.zig");
 const use = @import("abilities/use.zig");
 const hits = @import("abilities/hits.zig");
 const input = @import("abilities/input.zig");
@@ -26,6 +27,7 @@ const Decision = @import("decision.zig").Decision;
 const Event = @import("event.zig").Event;
 const Exec = @import("exec.zig").Exec;
 const Rejection = @import("rejection.zig").Rejection;
+const Resolution = @import("resolution.zig").Resolution;
 const State = @import("state.zig").State;
 
 /// Hard limit: no command resumes or advances this many times.
@@ -91,10 +93,8 @@ fn drive(exec: *Exec) Exec.Error!void {
     for (0..drive_iterations_max) |_| {
         try exec.scratch.check();
         if (exec.view().stage == .ended) return;
-        const resolving = exec.state.resolving;
-        const depth = exec.view().decisions.len;
-        if (resolving.len > 0 and resolving[resolving.len - 1].waits_on_depth > depth) {
-            try resumeTop(exec);
+        if (stack.next(exec)) |resolution| {
+            try resumeTop(exec, resolution);
         } else if (!try phases.advance(exec)) {
             return;
         }
@@ -102,18 +102,17 @@ fn drive(exec: *Exec) Exec.Error!void {
     unreachable;
 }
 
-/// The Resolution is off the stack while it runs; it pushes itself again to keep waiting.
-fn resumeTop(exec: *Exec) Exec.Error!void {
-    var resolution = exec.popResolution();
+/// The Resolution is off the stack while it runs; it waits again by asking or waiting once more.
+fn resumeTop(exec: *Exec, resolution_taken: Resolution) Exec.Error!void {
+    var resolution = resolution_taken;
     switch (resolution.kind) {
         .activation => |*payload| try activation.@"resume"(exec, payload),
         .charge => |*payload| try charge.@"resume"(exec, payload),
         .attack => |*payload| try sequence.@"resume"(exec, payload),
-        .casualties => |*payload| try casualties.@"resume"(exec, payload),
         .reaction_offer => |*payload| try reactions.@"resume"(exec, payload),
-        .ability => |*payload| try use.@"resume"(exec, payload),
         .scoring => |*payload| try scoring.@"resume"(exec, payload),
-        .draft => |*payload| try draft.@"resume"(exec, payload),
+        // Taken by their handlers through `answer`, with the answer to their Decision.
+        .casualties, .draft, .ability => unreachable,
         .close_combat => |*payload| try close_combat.@"resume"(exec, payload),
         .ranged_attack => |*payload| try ranged_attack.@"resume"(exec, payload),
         .round_start => |*payload| try phases.@"resume"(exec, payload),
@@ -269,11 +268,11 @@ test "a Resolution resumes once its Decision is popped" {
     defer arena.deinit();
     var state = try testGame(arena.allocator());
     var exec = Exec.init(arena.allocator(), &state);
-    try exec.pushResolution(.{ .scoring = .{} });
-    try exec.pushDecision(.{ .activation = .{ .player = 1 } });
+    try stack.wait(&exec, .{ .scoring = .{} });
+    try stack.ask(&exec, .{ .activation = .{ .player = 1 } }, .nothing);
     try drive(&exec);
     try std.testing.expectEqual(@as(usize, 1), state.resolving.len);
-    try exec.popDecision();
+    try stack.dismiss(&exec);
     try drive(&exec);
     try std.testing.expectEqual(@as(usize, 0), state.resolving.len);
 }

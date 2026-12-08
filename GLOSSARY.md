@@ -536,8 +536,8 @@ Zig: `Event`.
 _Avoid_: update, delta, message
 
 **Decision stack**:
-The stack of pending Decisions; the top names who acts next. Zig: `Decision`,
-`decision_stack_depth_max`.
+The stack of pending Decisions; the top names who acts next. Zig: `Decision`, `decision_stack_depth_max`,
+`decision_stack.zig` (pairs each Decision with the Resolution waiting on it).
 _Avoid_: turn state, queue
 
 **Decision**:
@@ -546,7 +546,8 @@ ability_input.
 _Avoid_: prompt, turn
 
 **Resolution**:
-A half-done sequence or ability waiting on a Decision; server only. Zig: `Resolution`.
+A half-done sequence or ability waiting on a Decision; server only. Zig: `Resolution`,
+`decision_stack.zig`.
 _Avoid_: continuation, pending action
 
 **Exec**:
