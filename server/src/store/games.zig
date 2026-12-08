@@ -105,9 +105,9 @@ pub fn insertFinished(store: *Store, game: FinishedGame) sqlite.Error!void {
 pub const export_commands_max = 100_000;
 
 /// The export of a finished game, or null when there is no such game or it is not finished: a
-/// running game's lists and events still hide what Closed Lists hide (ARCHITECTURE.md 6.8). The
-/// seed is never exported (6.5). Stored text that no longer parses is passed on as text, so this
-/// never fails on old content.
+/// running game's lists and events still hide what Closed Lists hide (ARCHITECTURE.md 6.8), and
+/// its seed must not leave the server (6.5). Only a finished game's seed is exported (ADR-0029).
+/// Stored text that no longer parses is passed on as text, so this never fails on old content.
 pub fn exportFinished(store: *Store, arena: Allocator, game_id: api.GameId) !?api.GameExport {
     return exportFinishedWithin(store, arena, game_id, export_commands_max);
 }
@@ -145,7 +145,7 @@ fn checkCommandCount(store: *Store, game_id: api.GameId, commands_max: u32) !voi
 /// Null unless the game exists and is finished.
 fn exportHeader(store: *Store, arena: Allocator, game_id: api.GameId) !?api.GameExport {
     const statement = try store.db.prepare(
-        \\SELECT status, rules_version, ranked, created_at, ended_at, settings_json
+        \\SELECT status, rules_version, ranked, created_at, ended_at, settings_json, seed
         \\FROM games WHERE id = ?1
     );
     defer statement.deinit();
@@ -165,6 +165,7 @@ fn exportHeader(store: *Store, arena: Allocator, game_id: api.GameId) !?api.Game
         .created_at_s = try statement.columnInt(u32, 3),
         .ended_at_s = try statement.columnOptionalInt(u32, 4),
         .settings_json = try statement.columnText(arena, 5),
+        .seed = try std.fmt.allocPrint(arena, "{x}", .{try statement.columnBlob(arena, 6)}),
         .players = &.{},
         .commands = &.{},
     };
@@ -374,7 +375,7 @@ fn exportFixture(store: *Store, comptime status: []const u8) !void {
     );
 }
 
-test "only a finished game exports, to anyone, without a seed" {
+test "only a finished game exports, to anyone, with its seed" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     var store = try Store.open(std.testing.io, ":memory:");
@@ -393,6 +394,7 @@ test "only a finished game exports, to anyone, without a seed" {
     const found = (try exportFinished(&store, arena.allocator(), 7)).?;
     try std.testing.expectEqual(api.GameStatus.finished, found.status);
     try std.testing.expectEqualStrings("r1", found.rules_version);
+    try std.testing.expectEqualStrings("0102ff", found.seed);
     try std.testing.expectEqualStrings("{\"scale\":\"gone\"}", found.settings_json);
     try std.testing.expectEqual(@as(usize, 2), found.players.len);
     try std.testing.expectEqualStrings("terran", found.players[0].faction);

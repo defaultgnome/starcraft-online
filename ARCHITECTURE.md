@@ -178,7 +178,7 @@ lists.validate(list, rules_version, table_settings)
 
 - One PRNG per game, from Zig std with the algorithm named explicitly (e.g. `std.Random.Xoshiro256`); `step` draws from `state.prng`, and no rng is passed in. Seed from `std.crypto.random`, stored with the game. PRNG state is part of the state, not of the view or its hash.
 - A golden test pins the first N results of our `rollD6()`. If a Zig upgrade breaks it, the old std code gets copied into the engine.
-- **The seed and PRNG state never leave the server** (`view()` strips them). No commit/reveal: players trust the server.
+- **The seed and PRNG state never leave the server while the game is in progress** (`view()` strips them, and `export.json` refuses an unfinished game). A finished game may expose its seed: there is nothing left to predict, and it makes replays verifiable. This is safe because every seed comes from `std.crypto.random`, one per game, and is never reused or derived from another ([ADR-0029](docs/adr/0029-seed-exported-after-game-ends.md)). No commit/reveal: players trust the server.
 
 ### 6.6 Rulings
 
@@ -208,7 +208,7 @@ All rules geometry is integer: positions `i32` in 1/100 inch, distances compared
 
 ### 6.8 Hidden information
 
-The only secret is the opponent's **undeployed roster under Closed Lists**. `view(state, player)` replaces it with a count. No event names a hidden unit except those that reveal it in full: `unit_deployed` and `unit_revealed`. A hidden unit is revealed when it is deployed, named as a target, named to activate next (R-170), or uses an ability from Reserves, and at the latest as the game ends. Open Lists: view = full state minus the seed. Spectators get a view with both rosters hidden; replays show everything once the game is over.
+The only secret is the opponent's **undeployed roster under Closed Lists**. `view(state, player)` replaces it with a count. No event names a hidden unit except those that reveal it in full: `unit_deployed` and `unit_revealed`. A hidden unit is revealed when it is deployed, named as a target, named to activate next (R-170), or uses an ability from Reserves, and at the latest as the game ends. Open Lists: view = full state minus the seed (always, even once the game is over; only `export.json` carries it, for finished games). Spectators get a view with both rosters hidden; replays show everything once the game is over.
 
 ### 6.9 Engine tests
 
@@ -297,7 +297,7 @@ GET    /api/tables                POST /api/tables
 GET    /api/tables/:id            PUT /api/tables/:id
 POST   /api/tables/:id/join | /api/tables/:id/leave | /api/tables/:id/start
 PUT    /api/tables/:id/seat
-GET    /api/games/:id/export.json → setup (no seed) + game_commands; finished games only
+GET    /api/games/:id/export.json → setup + seed + game_commands; finished games only (the seed leaves the server only here, ADR-0029)
 GET    /ws
 ```
 

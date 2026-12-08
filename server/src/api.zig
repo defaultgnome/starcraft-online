@@ -199,8 +199,8 @@ pub const HistoryEntry = struct {
     opponent: HistorySide,
 };
 pub const HistoryPage = struct { entries: []const HistoryEntry, next_before: ?GameId };
-/// `GET /api/games/:id/export.json`, finished games only. There is no seed: it never leaves the
-/// server. The stored JSON texts are passed on as they are, so a game
+/// `GET /api/games/:id/export.json`, finished games only, so the seed may leave the server here
+/// (ARCHITECTURE.md 6.5, ADR-0029). The stored JSON texts are passed on as they are, so a game
 /// written under older content still exports.
 pub const GameExport = struct {
     game_id: GameId,
@@ -210,6 +210,8 @@ pub const GameExport = struct {
     created_at_s: u32,
     ended_at_s: ?u32,
     settings_json: []const u8,
+    /// The game's PRNG seed as lowercase hex, so the game can be replayed and checked.
+    seed: []const u8,
     /// In seat order.
     players: []const GameExportPlayer,
     /// In `seq` order; empty while no room has logged any.

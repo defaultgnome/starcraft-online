@@ -16,7 +16,7 @@ fn insertGame(app: *App, comptime status: []const u8, comptime id: []const u8) !
     );
 }
 
-test "a finished game exports with its commands, and never its seed" {
+test "a finished game exports with its commands and its seed" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
@@ -35,7 +35,8 @@ test "a finished game exports with its commands, and never its seed" {
     try std.testing.expectEqual(api.GameStatus.finished, found.status);
     try std.testing.expectEqual(2, found.players.len);
     try std.testing.expectEqual(1, found.commands.len);
-    try std.testing.expect(std.mem.find(u8, answer.body, "seed") == null);
+    // The stored seed, x'0102ff', as hex.
+    try std.testing.expectEqualStrings("0102ff", found.seed);
 }
 
 test "anyone may export a finished game, signed in or not" {
@@ -62,7 +63,9 @@ test "a live, a setup and a missing game are all a 404" {
     try insertGame(app, "live", "8");
     try insertGame(app, "setup", "9");
     // Even a player of the game: Closed Lists hide a running game's export.
-    try std.testing.expectEqual(404, (try mira.get("/api/games/8/export.json")).status);
+    const live = try mira.get("/api/games/8/export.json");
+    try std.testing.expectEqual(404, live.status);
+    try std.testing.expect(std.mem.find(u8, live.body, "0102ff") == null);
     try std.testing.expectEqual(404, (try mira.get("/api/games/9/export.json")).status);
     try std.testing.expectEqual(404, (try mira.get("/api/games/99/export.json")).status);
     try std.testing.expectEqual(404, (try mira.get("/api/games/abc/export.json")).status);
