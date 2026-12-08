@@ -6,3 +6,7 @@ The room enforces each player's chess clock with an injected clock; the browser 
 
 - Each `game_commands` row stores a server timestamp, so the clock is recalculated on rebuild.
 - A graceful shutdown logs `clock_pause` / `clock_resume` (the engine ignores them); a crash still charges the gap to the player on top (accepted).
+
+## Amendment
+
+The command log also holds room entries (`flag`, `play_on`, `clock_pause`, `clock_resume`), so the result, the agreement and the pauses survive a rebuild. While a game plays on, its status is `live` again, so `export.json` keeps the seed secret as long as dice are rolled (ADR-0029); the recorded result does not change.
