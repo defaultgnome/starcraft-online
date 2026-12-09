@@ -357,7 +357,8 @@ fn preference(
 }
 
 /// Attack Dice `weapon` would roll against each Unit `unit` is Engaged with, were it the primary
-/// target (its pool is first, so it takes every striker in its ranks). For previews; none for a
+/// target (its pool is first, so it takes every striker in its ranks). That is this weapon's Batch
+/// alone: its SIDEARMs and other weapons' Batches are not counted. For previews; none for a
 /// weapon the Unit may not strike with now.
 pub fn strikeOptions(
     reader: *const Reader,
@@ -378,6 +379,8 @@ pub fn strikeOptions(
             if (!strikesWith(&carried, body.model, weapon, weapon, sieged)) continue;
             try actors.append(reader.arena, .{ .unit = unit, .model = body.model });
         }
+        const slot = &carried.weapons[weapon];
+        const spent = try first_weapon.of(reader, unit, slot, &.{enemy});
         const dice = try sequence.attackDice(reader, .{
             .attacker = unit,
             .weapon = carried.weapons[weapon].weapon.id,
@@ -386,6 +389,8 @@ pub fn strikeOptions(
             .acting_models = actors.items,
             .long_range_models = 0,
             .casualty_rule = .engaged,
+            .keywords = spent.kept.keywords,
+            .changes = spent.kept.changes,
         });
         try found.append(reader.arena, .{ .unit = enemy, .dice = dice });
     }
