@@ -2,7 +2,6 @@
 import type { Engine } from "../../engine/engine";
 import type { ContentData } from "../../gen/data";
 import type { GameView, TargetOption } from "../../gen/engine";
-import { deployedUnits } from "../board/battlefield";
 import { createHeld, type Menu } from "./menu";
 import { unitName } from "./prompt";
 import type { AttackKind, Staged } from "./staged";
@@ -15,15 +14,12 @@ export interface AttackPickOptions {
   stage: (staged: Staged | null) => void;
 }
 
-// `dice` is null for a Close Combat Attack: no engine query counts them.
-type Target = Omit<TargetOption, "dice"> & { dice: number | null };
-
 interface Pick {
   unit: number;
   kind: AttackKind;
   weapons: WeaponChoice[];
   weapon: WeaponChoice | null;
-  targets: Target[];
+  targets: TargetOption[];
   target: number | null;
   failure: string | null;
 }
@@ -90,40 +86,17 @@ function targetsOf(
   options: AttackPickOptions,
   pick: Pick,
   weapon: number,
-): { targets: Target[]; failure: string | null } {
+): { targets: TargetOption[]; failure: string | null } {
   const engine = options.engine();
   if (engine === null) return { targets: [], failure: null };
-  const view = options.view();
-  if (pick.kind === "ranged_attack") {
-    const found = engine.validTargets(view, pick.unit, weapon);
-    if ("failure" in found) return { targets: [], failure: found.failure };
-    return { targets: found.ok, failure: null };
-  }
-  return engagedWith(engine, view, pick.unit);
+  const found = engine.validTargets(options.view(), pick.unit, weapon);
+  if ("failure" in found) return { targets: [], failure: found.failure };
+  return { targets: found.ok, failure: null };
 }
 
-// `validTargets` answers for ranged weapons only; a melee target is an Engaged enemy.
-function engagedWith(
-  engine: Engine,
-  view: GameView,
-  unit: number,
-): { targets: Target[]; failure: string | null } {
-  const owner = view.units.find((other) => other.id === unit)?.owner;
-  const targets: Target[] = [];
-  for (const other of deployedUnits(view.units)) {
-    if (other.owner === owner) continue;
-    const measured = engine.measure(view, unit, other.id);
-    if ("failure" in measured) return { targets: [], failure: measured.failure };
-    if (!measured.ok.engaged) continue;
-    targets.push({ unit: other.id, dice: null, spotter: null, uses: null });
-  }
-  return { targets, failure: null };
-}
-
-function targetLabel(options: AttackPickOptions, weapon: string, target: Target): string {
+function targetLabel(options: AttackPickOptions, weapon: string, target: TargetOption): string {
   const name = unitName(options.content(), options.view(), target.unit);
-  const dice = target.dice === null ? "" : `: ${target.dice} dice`;
-  return `${weapon} at ${name}${dice}`;
+  return `${weapon} at ${name}: ${target.dice} dice`;
 }
 
 function noteOf(pick: Pick): string | null {

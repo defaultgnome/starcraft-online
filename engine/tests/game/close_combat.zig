@@ -74,6 +74,18 @@ test "each Model strikes what its rank reaches, and one Surge Die goes to the pr
     try expectRolls(&s, result, &.{ .{ 'h', 6 }, .{ 's', 1 }, .{ 'h', 4 } });
 }
 
+test "validTargets lists each Engaged Unit with the dice it would take as the primary target" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const m = try melee(&s);
+    const options = try engine.query.validTargets(s.arena.allocator(), s.view(), m.zerglings, 0);
+    try expectEqual(2, options.len);
+    for (options) |option| {
+        if (option.unit == m.marauder) try expectEqual(6, option.dice);
+        if (option.unit == m.marine) try expectEqual(4, option.dice);
+    }
+}
+
 test "the primary target is the one named, and takes the first pool" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
