@@ -96,18 +96,9 @@ function LiveScreen(props: LiveScreenProps) {
   const now_ms = useNow(() => props.held.room.clock !== null);
   const lost_at_ms = useLostAt();
   const clocks = createMemo(() => clockAt(props.held, now_ms(), lost_at_ms()));
-  const names = (): [string, string] => {
-    const [first, second] = props.info.players;
-    return [first?.user.username ?? "", second?.user.username ?? ""];
-  };
+  const names = () => namesOf(props.info);
   const players = createMemo(() => playersOf(props.held.view, props.content, names(), clocks));
-  const feedback = createFeedback({
-    view: () => props.held.view,
-    content: () => props.content,
-    names,
-    settings,
-    now_ms: () => performance.now(),
-  });
+  const feedback = liveFeedback(props, names);
   const board = createBoard({
     view: () => props.held.view,
     engine: () => props.engine(),
@@ -128,13 +119,8 @@ function LiveScreen(props: LiveScreenProps) {
     send: (command) => props.send(command),
     board,
   });
-  const mission = () =>
-    props.content.mission_cards.find((card) => card.id === props.held.view.mission);
-  props.listeners.onEvents = (events, ack) => {
-    play.received(events, ack);
-    feedback.received(events);
-  };
-  props.listeners.onReject = play.rejected;
+  const mission = () => missionOf(props);
+  listen(props, play, feedback);
   // Not tied to the feed: a reconnect must not announce the same turn again.
   useTurnAlert(() => play.yours() && open());
   return (
@@ -173,6 +159,37 @@ function LiveScreen(props: LiveScreenProps) {
       notice={<EndNotice {...props} names={names()} mission={mission()} />}
     />
   );
+}
+
+function listen(
+  props: LiveScreenProps,
+  play: ReturnType<typeof createPlay>,
+  feedback: ReturnType<typeof createFeedback>,
+) {
+  props.listeners.onEvents = (events, ack) => {
+    play.received(events, ack);
+    feedback.received(events);
+  };
+  props.listeners.onReject = play.rejected;
+}
+
+function missionOf(props: LiveScreenProps) {
+  return props.content.mission_cards.find((card) => card.id === props.held.view.mission);
+}
+
+function namesOf(info: LiveScreenProps["info"]): [string, string] {
+  const [first, second] = info.players;
+  return [first?.user.username ?? "", second?.user.username ?? ""];
+}
+
+function liveFeedback(props: LiveScreenProps, names: () => [string, string]) {
+  return createFeedback({
+    view: () => props.held.view,
+    content: () => props.content,
+    names,
+    settings,
+    now_ms: () => performance.now(),
+  });
 }
 
 /** When the connection was last lost, or `null`. */
