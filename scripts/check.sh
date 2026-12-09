@@ -158,7 +158,7 @@ web_checks() {
 step "zig fmt";            zig_format
 step "line width <= $line_columns_max"; line_width
 step "handlers use seams";  handlers_use_seams
-step "function length <= $function_lines_max"; function_length
+step "function length <= $function_lines_max (Zig; web via lint)"; function_length
 if [ "$fast" = 1 ]; then
   step "web format + colours"; web_checks
   printf '\ncheck --fast: ok\n'
