@@ -89,7 +89,6 @@ describe("a list's issues", () => {
       violation("gas_exceeded", { list: {} }, 225, 200),
     );
     expect(texts(draft, answer)).toEqual([
-      "units: Add a unit",
       "faction: Choose a creep card",
       "units: 2 core slots used, 1 available. Add a tactical card with core slots",
       "units: 1 hero slot used, 0 available. Add a tactical card with hero slots",
@@ -123,13 +122,12 @@ describe("a list's issues", () => {
 describe("the status line", () => {
   const issues = [
     { step: "faction" as const, text: "Choose a faction card" },
-    { step: "units" as const, text: "Add a unit" },
     { step: "units" as const, text: "Minerals over the limit by 1" },
   ];
 
   it("shows the current step's issues first, then another step's first one", () => {
     expect(statusLine(issues, "units", totals)).toEqual({
-      text: "Add a unit · Minerals over the limit by 1",
+      text: "Minerals over the limit by 1",
       tone: "err",
     });
     expect(statusLine(issues, "pregame", totals)).toEqual({

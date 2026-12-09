@@ -1,6 +1,6 @@
 import type { ArmyList, ListInput } from "../../gen/api";
-import type { ArmySlots, UnitProfile } from "../../gen/data";
-import type { ListCheck, Totals } from "../../gen/engine";
+import type { ArmySlot, ArmySlots, UnitProfile } from "../../gen/data";
+import type { ListCheck, ListReport, Totals } from "../../gen/engine";
 import type { Engine } from "../../engine/engine";
 import { engineVersionOf } from "../../engine/rules-version";
 
@@ -91,4 +91,14 @@ export function listCheck(
 export function inputOf(list: ArmyList): ListInput {
   const { id: _id, minerals: _m, playable: _p, updated_at_s: _u, ...input } = list;
   return input;
+}
+
+/** Each Army Slot the list has open or uses, as "used/open" (rules 9.1.4). */
+export function slotCounts(
+  report: Pick<ListReport, "slots_used" | "slots_open">,
+): { slot: ArmySlot; used: number; open: number }[] {
+  const slots = Object.keys(report.slots_open) as ArmySlot[];
+  return slots
+    .map((slot) => ({ slot, used: report.slots_used[slot], open: report.slots_open[slot] }))
+    .filter(({ used, open }) => used > 0 || open > 0);
 }

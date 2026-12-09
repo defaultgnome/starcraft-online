@@ -45,6 +45,7 @@ export function StepColumns(props: Props) {
             content={props.content}
             draft={props.draft.draft()}
             lines={props.lines}
+            report={props.report}
             onChange={props.draft.edit}
             onShow={props.onShow}
           />
