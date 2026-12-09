@@ -1,6 +1,6 @@
 # Games rebuild from their command log; saves resume as child games
 
-Room state is never snapshotted. After a restart or reconnect, a room is rebuilt by re-running its `game_commands`; a room nobody follows unloads after 30 idle minutes, unless its clock still counts (only a loaded room flags). Saving (PRODUCT F7) marks a game `saved`; resuming creates a new game with `parent_game_id` and `parent_seq`, the same `rules_version` and locked lists, rebuilt from the parent's commands up to `parent_seq` and then its own. The PRNG continues. One recovery path covers restarts, crashes, deploys and, later, moving rooms to another host.
+Room state is never snapshotted. After a restart or reconnect, a room is rebuilt by re-running its `game_commands`; a room nobody follows unloads after 30 idle minutes, and a timed game that ran out while unloaded records its loss on time, dated when the clock hit zero, when it loads again. Saving (PRODUCT F7) marks a game `saved`; resuming creates a new game with `parent_game_id` and `parent_seq`, the same `rules_version` and locked lists, rebuilt from the parent's commands up to `parent_seq` and then its own. The PRNG continues. One recovery path covers restarts, crashes, deploys and, later, moving rooms to another host.
 
 ## Considered options
 

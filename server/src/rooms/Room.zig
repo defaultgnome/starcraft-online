@@ -108,6 +108,8 @@ pub fn load(
         room.clock.run(null);
     }
     if (paused) try room.writeEntry(now_s, .clock_resume, null);
+    // A clock that ran out while the room was unloaded flags now (ADR-0014).
+    _ = try room.tick(milliseconds(now_s), now_s);
     room.touch(now_s);
     return room;
 }
@@ -181,9 +183,11 @@ pub fn command(
 pub fn tick(room: *Room, now_ms: i64, now_s: u32) !bool {
     if (room.dead or room.isOver()) return false;
     const player = room.clock.outOfTime(now_ms) orelse return false;
+    // The loss is dated when the clock ran out, not when a reloaded room noticed.
+    const at_s = @min(now_s, room.clock.outAtS(player));
     const result: envelope.Result = .{ .winner = 1 - player, .reason = .time };
     const entry: RoomEntry = .{ .flag = .{ .player = player } };
-    try room.writeEntry(now_s, entry, .{ .result = room.outcome(result.winner, now_s) });
+    try room.writeEntry(at_s, entry, .{ .result = room.outcome(result.winner, at_s) });
     room.touch(now_s);
     return true;
 }
@@ -503,12 +507,10 @@ fn outcome(room: *const Room, winner: ?engine.PlayerId, now_s: u32) games.Outcom
     };
 }
 
-/// Everything is in the log, so a room may leave memory unless its clock is running: only a
-/// loaded room is ticked, and so records the loss on time.
+/// Everything is in the log, so an idle room may leave memory; a timed game whose clock runs
+/// out meanwhile records the loss when it loads again.
 fn touch(room: *Room, now_s: u32) void {
-    const timed = room.clock.total_ms != null and !room.untimed;
-    const unloadable = room.isOver() or !timed;
-    room.idle_since_s.store(if (unloadable) @max(now_s, 1) else 0, .monotonic);
+    room.idle_since_s.store(@max(now_s, 1), .monotonic);
 }
 
 fn compactWhenLarge(room: *Room) !void {
