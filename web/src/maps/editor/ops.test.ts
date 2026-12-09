@@ -309,6 +309,13 @@ describe("groups and the battlefield", () => {
     expect(setBattlefield(state, { height: 8193 }).ok).toBe(false);
     expect(setBattlefield(state, { width: 2000 }).ok).toBe(false);
   });
+
+  it("sets and clears the background art", () => {
+    const with_art = must(setBattlefield(seedState(), { art: "bg.png" })).state;
+    expect(with_art.art).toBe("bg.png");
+    expect(must(setBattlefield(with_art, { name: "Kept" })).state.art).toBe("bg.png");
+    expect(must(setBattlefield(with_art, { art: null })).state.art).toBeNull();
+  });
 });
 
 describe("review fixes", () => {

@@ -33,6 +33,10 @@ export interface Scene {
 
 const inch = 100;
 const dash_px = [5, 4];
+const texture_px_per_inch = 100;
+
+/** A loaded map picture by name, or null while it loads or when it is missing. */
+export type ArtLookup = (name: string) => CanvasImageSource | null;
 
 /** `ctx` is already scaled for the device pixel ratio; sizes are CSS px. */
 export function drawMap(
@@ -42,15 +46,16 @@ export function drawMap(
   scene: Scene,
   size: { width: number; height: number },
   overlays: readonly CanvasOverlay[],
+  art: ArtLookup,
 ): void {
   ctx.clearRect(0, 0, size.width, size.height);
   ctx.fillStyle = palette.background;
   ctx.fillRect(0, 0, size.width, size.height);
-  drawField(ctx, view, palette, scene);
+  drawField(ctx, view, palette, scene, art);
   const ordered = [...scene.state.pieces].sort(
     (p, q) => effectiveSize(scene.state, p.id) - effectiveSize(scene.state, q.id),
   );
-  for (const piece of ordered) drawPiece(ctx, view, palette, scene.state, piece);
+  for (const piece of ordered) drawPiece(ctx, view, palette, scene.state, piece, art);
   for (const piece of ordered) drawLabel(ctx, view, palette, scene.state, piece);
   for (const piece of scene.state.pieces) {
     drawAccessPoints(ctx, view, palette, piece, scene.access_selected);
@@ -66,12 +71,17 @@ function drawField(
   view: Viewport,
   palette: Palette,
   scene: Scene,
+  art: ArtLookup,
 ): void {
   const state = scene.state;
   const origin = toScreen(view, { x: 0, y: 0 });
   const far = toScreen(view, { x: state.width, y: state.height });
   ctx.fillStyle = palette.field;
   ctx.fillRect(origin.x, origin.y, far.x - origin.x, far.y - origin.y);
+  const background = state.art === null ? null : art(state.art);
+  if (background !== null) {
+    ctx.drawImage(background, origin.x, origin.y, far.x - origin.x, far.y - origin.y);
+  }
   drawGrid(ctx, view, palette, scene);
   ctx.strokeStyle = palette.field_edge;
   ctx.lineWidth = 2;
@@ -132,13 +142,26 @@ function drawPiece(
   palette: Palette,
   state: EditorState,
   piece: Piece,
+  art: ArtLookup,
 ): void {
   const colour = palette.kind[piece.kind];
   pathOf(ctx, view, piece.footprint);
-  ctx.globalAlpha = 0.3;
-  ctx.fillStyle = colour;
-  ctx.fill();
-  ctx.globalAlpha = 1;
+  const texture = piece.art === null ? null : art(piece.art);
+  const pattern = texture === null ? null : ctx.createPattern(texture, "repeat");
+  if (pattern !== null) {
+    // ponytail: fixed picture px per inch, tiled from the battlefield corner; add a scale field
+    // to the map if pictures need to be drawn larger or smaller.
+    const origin = toScreen(view, { x: 0, y: 0 });
+    const scale = (view.scale * inch) / texture_px_per_inch;
+    pattern.setTransform(new DOMMatrix([scale, 0, 0, scale, origin.x, origin.y]));
+    ctx.fillStyle = pattern;
+    ctx.fill();
+  } else {
+    ctx.globalAlpha = 0.3;
+    ctx.fillStyle = colour;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
   ctx.strokeStyle = colour;
   ctx.lineWidth = 1.5;
   const mates =

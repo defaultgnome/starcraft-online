@@ -1,11 +1,12 @@
 import { For, Show } from "solid-js";
 import type { ListInput } from "../../gen/api";
 import type { ContentData, UnitProfile } from "../../gen/data";
-import type { ListUnitLine } from "../../gen/engine";
+import type { ListReport, ListUnitLine } from "../../gen/engine";
 import { IconButton } from "../../ui/IconButton";
 import { Panel } from "../../ui/Panel";
 import { EmptyState } from "../../ui/states";
 import type { Step } from "./list-issues";
+import { slotCounts } from "./list-math";
 import { heldIn, pickedIn } from "./picked";
 import { Units } from "./Units";
 
@@ -15,6 +16,8 @@ export function YourList(props: {
   content: ContentData;
   draft: ListInput;
   lines: readonly ListUnitLine[] | null;
+  /** Null until the engine has answered; then Tactical and Units show the Army Slots. */
+  report: ListReport | null;
   onChange: (patch: Partial<ListInput>) => void;
   onShow: (profile: UnitProfile) => void;
 }) {
@@ -29,6 +32,19 @@ export function YourList(props: {
       }
     >
       <div class="flex flex-col gap-2.5 p-4 md:px-6.5 md:py-5">
+        <Show when={props.step === "tactical" || props.step === "units" ? props.report : null}>
+          {(report) => (
+            <p class="tl flex flex-wrap gap-x-4 text-sm">
+              <For each={slotCounts(report())}>
+                {(each) => (
+                  <span class="num">
+                    <span class="capitalize">{each.slot}</span> {each.used}/{each.open}
+                  </span>
+                )}
+              </For>
+            </p>
+          )}
+        </Show>
         <Show
           when={props.step !== "units"}
           fallback={

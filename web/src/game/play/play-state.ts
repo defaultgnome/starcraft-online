@@ -7,6 +7,7 @@ import type {
   Decision,
   Event,
   GameView,
+  LeaderPath,
   Point,
   ServerMessageRejectReason,
 } from "../../gen/engine";
@@ -72,7 +73,8 @@ export function createPlay(options: PlayOptions) {
     const picked = staged();
     return top !== null && picked !== null && yours() ? commandOf(picked, top) : null;
   });
-  const preview = (): Preview => previewOf(staged(), activation, sender.command() !== null);
+  const preview = (): Preview =>
+    previewOf(staged(), activation, options.board, sender.command() !== null);
   const confirmable = () => preview().ready && !sender.pending() && options.open();
   const parts = { activation, sender, memory, setStaged, setWarning };
   const restage = createRestaging(options, parts);
@@ -222,9 +224,10 @@ function createConfirmation(options: PlayOptions, parts: Confirmation) {
   };
   return {
     confirm() {
-      const { lost, failed = false } = preview();
+      const { lost, failed = false, mover } = preview();
       if (lost.length === 0 || !confirmable()) return send();
-      const name = unitName(options.content(), options.view(), options.board.selected());
+      const unit = mover ?? options.board.selected();
+      const name = unitName(options.content(), options.view(), unit);
       setWarning({ unit: name, count: lost.length, failed });
     },
     accept() {
@@ -237,12 +240,29 @@ function createConfirmation(options: PlayOptions, parts: Confirmation) {
 
 type Activation = ReturnType<typeof createActivation>;
 
-function previewOf(staged: Staged | null, activation: Activation, sendable: boolean): Preview {
+function previewOf(
+  staged: Staged | null,
+  activation: Activation,
+  board: BoardModel,
+  sendable: boolean,
+): Preview {
   const failure = activation.failure();
   const lines = failure === null ? [] : [failure];
+  if (staged !== null && "path" in staged && staged.path !== null) {
+    return { lines, ready: sendable, ...abilityLost(board, staged.path) };
+  }
   if (staged === null || !("to" in staged)) return { lines, ready: sendable, lost: [] };
   const path = activation.preview(staged);
   return { ...path, lines: [...lines, ...path.lines], ready: sendable && path.ready };
+}
+
+// An ability's move is judged as an ordinary move: only the Models it would remove are read here.
+function abilityLost(board: BoardModel, path: LeaderPath): { lost: number[]; mover?: number } {
+  const answer = board.preview();
+  if (answer.kind !== "ok") return { lost: [] };
+  const { move, check, lost } = answer.value;
+  const same = move.leader === path.leader && move.to.x === path.to.x && move.to.y === path.to.y;
+  return same && check.problem === null ? { lost, mover: move.unit } : { lost: [] };
 }
 
 /** A tap aims line of sight, says where a path ends, or selects. */

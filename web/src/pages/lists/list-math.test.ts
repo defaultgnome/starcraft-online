@@ -2,7 +2,15 @@ import { describe, expect, it } from "vitest";
 import type { ListInput } from "../../gen/api";
 import type { UnitProfile } from "../../gen/data";
 import type { Engine } from "../../engine/engine";
-import { listCheck, listTotals, slotsLine, stepModels, toggled, upgradeCost } from "./list-math";
+import {
+  listCheck,
+  listTotals,
+  slotCounts,
+  slotsLine,
+  stepModels,
+  toggled,
+  upgradeCost,
+} from "./list-math";
 
 const marine = {
   id: "marine",
@@ -113,5 +121,20 @@ describe("the engine's check", () => {
       failure: "The engine could not read that input.",
     });
     expect(listCheck(null, draft, "2026.12.0")).toEqual({ check: null, failure: null });
+  });
+});
+
+describe("slot counts", () => {
+  it("lists the slots that are open or used", () => {
+    const zero = { core: 0, elite: 0, support: 0, air: 0, hero: 0 };
+    const counts = slotCounts({
+      slots_used: { ...zero, core: 3, hero: 1 },
+      slots_open: { ...zero, core: 6, support: 2, hero: 1 },
+    });
+    expect(counts).toEqual([
+      { slot: "core", used: 3, open: 6 },
+      { slot: "support", used: 0, open: 2 },
+      { slot: "hero", used: 1, open: 1 },
+    ]);
   });
 });
