@@ -91,6 +91,17 @@ server_tests_listed() {
   [ -z "$missing" ] || fail "server files with tests not in any test block:$missing"
 }
 
+# Handlers reach the database through a seam (`Auth`, `auth/accounts.zig`, `games/access.zig`,
+# ...), so access rules live in one place. Test blocks may still set up rows directly: only
+# top-level imports count.
+handlers_use_seams() {
+  # shellcheck disable=SC2046
+  found=$(grep -n '^\(pub \)\?const .*@import("[^"]*store/' $(git ls-files \
+    'server/src/*handlers.zig' 'server/src/*/channel.zig') /dev/null) || true
+  [ -z "$found" ] || fail "handlers import store/* directly:
+$found"
+}
+
 web_install() {
   [ -d web/node_modules ] || (cd web && pnpm install --frozen-lockfile)
 }
@@ -146,6 +157,7 @@ web_checks() {
 
 step "zig fmt";            zig_format
 step "line width <= $line_columns_max"; line_width
+step "handlers use seams";  handlers_use_seams
 step "function length <= $function_lines_max"; function_length
 if [ "$fast" = 1 ]; then
   step "web format + colours"; web_checks

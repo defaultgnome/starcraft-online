@@ -15,6 +15,9 @@ pub const createFromTable = games.createFromTable;
 pub const createResumed = games.createResumed;
 /// Open to anyone: only a finished game has an export.
 pub const exportFinished = games.exportFinished;
+/// For a room checking whether its game ended elsewhere. Unchecked: the room has already
+/// found the user in a seat.
+pub const loadForRoom = games.loadForRoom;
 
 /// What a table that resumes a saved game is made from.
 pub const Resumable = struct {
