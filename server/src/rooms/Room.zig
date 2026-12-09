@@ -11,6 +11,7 @@ const engine = @import("engine");
 const envelope = @import("envelope");
 const Store = @import("../store/Store.zig");
 const games = @import("../store/games.zig");
+const users = @import("../store/users.zig");
 const game_log = @import("../store/game_log.zig");
 const Clock = @import("clock.zig").Clock;
 const RoomEntry = @import("entry.zig").RoomEntry;
@@ -201,6 +202,11 @@ pub fn playOn(room: *Room, now_s: u32, user_id: api.UserId) !?Reason {
         return .{ .room = .not_allowed };
     }
     if (room.play_on[seat]) return null;
+    // Nobody is there to play on against; the exit is to concede.
+    var lookup: std.heap.ArenaAllocator = .init(room.gpa);
+    defer lookup.deinit();
+    const other = try users.findById(room.store, lookup.allocator(), room.players[1 - seat]);
+    if (other == null or other.?.deleted_at_s != null) return .{ .room = .not_allowed };
     if (room.next_seq > games.export_commands_max) return .{ .room = .game_too_long };
     // `live` again, so the seed stays secret while dice are still rolled (ADR-0029).
     const ending: ?game_log.Ending = if (room.play_on[1 - seat]) .{ .status = .live } else null;

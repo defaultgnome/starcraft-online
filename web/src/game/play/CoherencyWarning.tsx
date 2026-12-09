@@ -27,7 +27,7 @@ export function CoherencyWarning(props: { play: Play }) {
   );
 }
 
-function reason(warning: Warning | null): string {
+export function reason(warning: Warning | null): string {
   if (warning === null) return "";
   const { unit, count, failed } = warning;
   if (failed) {
@@ -36,11 +36,11 @@ function reason(warning: Warning | null): string {
       "The Disengage fails: that Model is removed and the Activation ends."
     );
   }
-  const removed = count === 1 ? "It is" : "They are";
-  // R-001: the engine removes a Model only when no legal position exists; a player may place
-  // trailing Models by hand (R-081).
+  // R-001: a Model is removed only when no legal position exists for it.
+  const [them, it] = count === 1 ? ["that Model has", "it"] : ["those Models have", "them"];
   return (
-    `${count} of ${unit}'s Models have no legal position In Coherency. ${removed} removed ` +
-    "only if you go on: go back and drag a Model with no place to somewhere legal yourself."
+    `${count} of ${unit}'s Models cannot end In Coherency. A Model is removed only if no ` +
+    `legal position exists for it, and ${them} none. ` +
+    `Go back to place ${it} yourself or change the move, or go on to remove ${it}.`
   );
 }
