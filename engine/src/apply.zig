@@ -61,6 +61,7 @@ pub const ApplyError = Allocator.Error || error{
     UnitDestroyed,
     InvalidEdge,
     EdgesFull,
+    ScoreLogFull,
     UnitIdReused,
     UnitNotOnBattlefield,
 };
@@ -603,6 +604,7 @@ fn score(arena: Allocator, game: *GameView, scored: Event.VictoryPointsScored) A
     const player = try playerOf(game, scored.player);
     player.victory_points +|= scored.amount;
     if (scored.supply) player.victory_points_supply +|= scored.amount;
+    if (player.score_log.len >= player_file.score_log_max) return error.ScoreLogFull;
     player.score_log = try appended(player_file.ScoreEntry, arena, player.score_log, .{
         .round = game.round,
         .amount = scored.amount,

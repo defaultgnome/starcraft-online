@@ -21,3 +21,4 @@ How it works:
 - CI runs the replay corpus: re-run `step` for each live version and compare events, and `apply` every replay (retired versions included) to the end.
 - Pre-release exception: before the first release, events changed in place under `2026.12.0` (weapon names became weapon ids, #45). A dev database from before the change may fail to rebuild its stored games; reset it.
 - Pre-release exception, again (#58): `Player.score_log` and `VictoryPointsScored.marker` were added under `2026.12.0`. Both have defaults, so stored replays and games still load; their stored events carry no `marker`, and old games' `score_log` fills in only as they are rebuilt from commands.
+  The view now holds `score_log`, so the State hash of every game changes with this commit. The ADR-0006 desync check compares a client's hash with the server's, so a client still running the old wasm shows a desync and refetches state: reload after deploy.

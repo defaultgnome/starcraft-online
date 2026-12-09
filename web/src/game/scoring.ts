@@ -13,7 +13,7 @@ export interface ScoreRow {
 export function tableOf(players: { score_log: ScoreEntry[] }[]): ScoreRow[] {
   const rows = new Map<number, ScoreRow>();
   players.slice(0, 2).forEach((player, seat) => {
-    for (const { round, amount, supply } of player.score_log) {
+    for (const { round, amount, supply } of player.score_log ?? []) {
       let row = rows.get(round);
       if (!row) {
         row = { round, mission: [0, 0], supply: [0, 0] };
