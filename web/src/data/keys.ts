@@ -8,6 +8,9 @@ export const keys = {
   tables: ["tables"],
   active_game: ["active-game"],
   game: (game_id: number) => ["game", game_id] as const,
+  /** Every user's, for invalidation. */
+  profiles: ["profile"],
+  histories: ["history"],
   profile: (user_id: number | null) => ["profile", user_id] as const,
   history: (user_id: number | null) => ["history", user_id] as const,
   leaderboard: ["leaderboard"],

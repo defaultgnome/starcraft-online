@@ -22,7 +22,7 @@ import { PlayControls } from "./play/PlayControls";
 import { createPlay } from "./play/play-state";
 import { useTurnAlert } from "./play/use-turn-alert";
 import { ConcedeAction, EndNotice } from "./GameEnd";
-import { clockAt, rejectionMessage } from "./room-status";
+import { clockAt, rejectionMessage, takesCommands } from "./room-status";
 import { playersOf } from "./view-model";
 
 /** How often the running clock is redrawn. */
@@ -115,7 +115,7 @@ function LiveScreen(props: LiveScreenProps) {
     onSpaceTap: () => play.pass(),
     glide: () => feedback.glide(),
   });
-  const open = () => props.held.room.result === null || props.held.room.untimed;
+  const open = () => takesCommands(props.held.room, props.held.view.result !== null);
   const play = createPlay({
     view: () => props.held.view,
     seat: () => props.info.seat,
@@ -147,8 +147,7 @@ function LiveScreen(props: LiveScreenProps) {
       selected={board.selected()}
       onUnit={play.select}
       controls={
-        // A game that takes no more commands asks nothing.
-        <Show when={open() && props.held.view.result === null}>
+        <Show when={open()}>
           <PlayControls
             play={play}
             view={props.held.view}
@@ -161,14 +160,7 @@ function LiveScreen(props: LiveScreenProps) {
         </Show>
       }
       actions={<ConcedeAction held={props.held} seat={props.info.seat} send={props.send} />}
-      notice={
-        <EndNotice
-          held={props.held}
-          seat={props.info.seat}
-          names={names()}
-          onPlayOn={props.onPlayOn}
-        />
-      }
+      notice={<EndNotice {...props} names={names()} />}
     />
   );
 }

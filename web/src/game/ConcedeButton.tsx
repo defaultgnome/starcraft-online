@@ -15,7 +15,7 @@ export function ConcedeButton(props: {
   };
   return (
     <>
-      <Button size="small" color="danger" class="!min-w-0 !px-4" onClick={() => setAsking(true)}>
+      <Button size="small" color="danger" onClick={() => setAsking(true)}>
         Concede
       </Button>
       <Dialog open={asking()} onClose={() => setAsking(false)} title="Concede the game?">

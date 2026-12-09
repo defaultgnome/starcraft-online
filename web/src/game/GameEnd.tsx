@@ -7,7 +7,7 @@ import { toast } from "../ui/toast";
 import { ConcedeButton } from "./ConcedeButton";
 import { ResultScreen } from "./ResultScreen";
 import { RoomNotice } from "./RoomNotice";
-import { canConcede } from "./room-status";
+import { canConcede, takesCommands } from "./room-status";
 import { useResultScreen } from "./use-result-screen";
 
 export function ConcedeAction(props: {
@@ -29,7 +29,7 @@ export function ConcedeAction(props: {
 
 export function EndNotice(props: {
   held: HeldView;
-  seat: GameInfo["seat"];
+  info: GameInfo;
   names: [string, string];
   onPlayOn(): void;
 }) {
@@ -41,17 +41,17 @@ export function EndNotice(props: {
     <Show when={props.held.room.result}>
       <RoomNotice
         room={props.held.room}
-        seat={props.seat}
+        seat={props.info.seat}
         names={props.names}
         onPlayOn={props.onPlayOn}
         onResult={result_screen.show}
-        over={props.held.view.result !== null}
+        over={!takesCommands(props.held.room, props.held.view.result !== null)}
       />
       <ResultScreen
         open={result_screen.open()}
         room={props.held.room}
         view={props.held.view}
-        seat={props.seat}
+        seat={props.info.seat}
         names={props.names}
         onPlayOn={props.onPlayOn}
         onClose={result_screen.close}

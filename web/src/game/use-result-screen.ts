@@ -6,7 +6,7 @@ import type { RoomStatus } from "../gen/engine";
 import { resultScreenDue } from "./room-status";
 
 // What a finished game changes elsewhere: it left the live games and joined the finished ones.
-const stale_after_a_game = [keys.active_game, ["history"], ["profile"], keys.leaderboard];
+const stale_after_a_game = [keys.active_game, keys.histories, keys.profiles, keys.leaderboard];
 
 export function useResultScreen(room: () => RoomStatus, over: () => boolean) {
   const client = useQueryClient();

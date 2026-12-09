@@ -202,6 +202,7 @@ pub fn status(room: *const Room, now_ms: i64) envelope.RoomStatus {
         .result = room.result,
         .play_on = room.play_on,
         .untimed = room.untimed,
+        .closed = room.closed,
     };
 }
 

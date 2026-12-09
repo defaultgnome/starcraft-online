@@ -10,7 +10,7 @@ export function RoomNotice(props: {
   seat: number | null;
   names: [string, string];
   onPlayOn(): void;
-  /** The engine has ended the game. */
+  /** No more commands are taken. */
   over: boolean;
   /** Opens the result screen. */
   onResult(): void;
