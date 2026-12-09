@@ -4,7 +4,7 @@ import type { MissionCard } from "../gen/data";
 import type { GameView } from "../gen/engine";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
-import { tableOf } from "./scoring";
+import { tableOf, unlogged } from "./scoring";
 
 interface ScoringProps {
   view: GameView;

@@ -22,11 +22,9 @@ test("a game with no points yet has no rows", () => {
 });
 
 test("points the log does not explain show up as a remainder", () => {
-  const players = [
-    { victory_points: 5, victory_points_supply: 1, score_log: [entry(1, 2)] },
-    { victory_points: 0, victory_points_supply: 0, score_log: [] },
-  ];
-  expect(unlogged(players)).toEqual({ round: 0, mission: [2, 0], supply: [1, 0] });
-  const explained = { ...players[0], victory_points: 2, victory_points_supply: 0 };
-  expect(unlogged([explained, players[1]])).toBeUndefined();
+  const logged = { victory_points: 5, victory_points_supply: 1, score_log: [entry(1, 2)] };
+  const none = { victory_points: 0, victory_points_supply: 0, score_log: [] };
+  expect(unlogged([logged, none])).toEqual({ round: 0, mission: [2, 0], supply: [1, 0] });
+  const explained = { ...logged, victory_points: 2, victory_points_supply: 0 };
+  expect(unlogged([explained, none])).toBeUndefined();
 });
