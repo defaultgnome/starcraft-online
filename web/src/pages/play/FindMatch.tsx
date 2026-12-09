@@ -108,7 +108,7 @@ function MatchOptions() {
         ]}
       />
       <OptionRow
-        label="Resources"
+        label="Minerals"
         value={size()}
         onChange={setSize}
         options={[
