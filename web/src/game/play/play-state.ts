@@ -5,6 +5,7 @@ import type { ContentData } from "../../gen/data";
 import type {
   Command,
   Decision,
+  Event,
   GameView,
   LeaderPath,
   Point,
@@ -16,6 +17,7 @@ import type { BoardModel } from "../board/board-state";
 import { tools } from "../tools";
 import { createActivation } from "./activation";
 import { casualtyMenu } from "./casualties";
+import { createChargeMemory, type Declared } from "./charge-memory";
 import { asksAction, deciderOf, passLabel, topDecision } from "./decision";
 import type { Menu } from "./menu";
 import type { Preview } from "./path-pick";
@@ -51,6 +53,7 @@ export function createPlay(options: PlayOptions) {
   const decision = createMemo(() => topDecision(options.view()));
   const yours = () => isYours(decision(), options.seat());
   const { staged, setStaged, warning, setWarning, stage, leave } = createStaging(yours);
+  const memory = createChargeMemory();
   const activation = createActivation({
     ...options,
     locked: () => {
@@ -65,7 +68,7 @@ export function createPlay(options: PlayOptions) {
     stage,
     leave,
   });
-  const sender = createSender(options, () => {
+  const sender = createSender(options, memory.declare, () => {
     const top = decision();
     const picked = staged();
     return top !== null && picked !== null && yours() ? commandOf(picked, top) : null;
@@ -73,7 +76,7 @@ export function createPlay(options: PlayOptions) {
   const preview = (): Preview =>
     previewOf(staged(), activation, options.board, sender.command() !== null);
   const confirmable = () => preview().ready && !sender.pending() && options.open();
-  const parts = { activation, sender, setStaged, setWarning };
+  const parts = { activation, sender, memory, setStaged, setWarning };
   const restage = createRestaging(options, parts);
   const confirmation = createConfirmation(options, { preview, confirmable, sender, setWarning });
   const pass = createPass(decision, () => warning() === null, activation, stage);
@@ -109,7 +112,11 @@ export function createPlay(options: PlayOptions) {
     /** What the pick or the casualty removal asks beside the board. */
     menu: () => (yours() ? menu() : null),
     tap: (unit: number | null, world: Point) => tapOn(options.board, activation, unit, world),
-    received: sender.received,
+    received(events: Event[], ack: number | null) {
+      // Before the new view lands, so the Charge move it asks for knows its targets.
+      memory.heard(events);
+      sender.received(ack);
+    },
     rejected: sender.rejected,
   };
 }
@@ -169,13 +176,21 @@ function createStaging(yours: () => boolean) {
 interface Restaging {
   activation: Activation;
   sender: ReturnType<typeof createSender>;
+  memory: ReturnType<typeof createChargeMemory>;
   setStaged: (staged: Staged | null) => void;
   setWarning: (warning: Warning | null) => void;
 }
 
+/** What this browser heard of the declaration, else what a reload reads off the view. */
+function declaredOf(heard: Declared, unit: number, view: GameView): Declared {
+  const known = view.charge ?? null; // Partial views in tests omit it.
+  if (heard.targets !== null || known === null || known.unit !== unit) return heard;
+  return { leader: known.leader, targets: known.targets };
+}
+
 /** Back to the decision's default, as on Cancel and on every new view. */
 function createRestaging(options: PlayOptions, parts: Restaging) {
-  const { activation, sender, setStaged, setWarning } = parts;
+  const { activation, sender, memory, setStaged, setWarning } = parts;
   const restage = (top: Decision | null) => {
     setWarning(null);
     activation.drop();
@@ -185,7 +200,8 @@ function createRestaging(options: PlayOptions, parts: Restaging) {
       activation.openAbility(inputOpening(top.ability_input));
     }
     if (own && "charge_move" in top) {
-      activation.resumeCharge(top.charge_move);
+      const move = top.charge_move;
+      activation.resumeCharge(move, declaredOf(memory.of(move.unit), move.unit, options.view()));
     }
   };
   // A memo, because a `room` message publishes the same view again: that must change nothing here.
@@ -272,7 +288,11 @@ function isYours(decision: Decision | null, seat: number | null): boolean {
 }
 
 /** The Command as staged, and sending it. */
-function createSender(options: PlayOptions, command: () => Command | null) {
+function createSender(
+  options: PlayOptions,
+  declared: (unit: number, leader: number) => void,
+  command: () => Command | null,
+) {
   const flight = createFlight();
   return {
     command,
@@ -296,6 +316,10 @@ function createSender(options: PlayOptions, command: () => Command | null) {
         return toast(options.unsent ?? "Not connected. Try again in a moment.", "error");
       }
       flight.leave(sent);
+      // The Charge move's decision will not say which Model was to lead.
+      if ("declare_charge" in next) {
+        declared(next.declare_charge.unit, next.declare_charge.leader);
+      }
     },
   };
 }

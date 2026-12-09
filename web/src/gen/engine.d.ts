@@ -23,6 +23,7 @@ export interface GameView {
   activations_owed: number[];
   unit_id_next: number;
   token_id_next: number;
+  charge: ChargeDeclared | null;
 }
 
 export type Command =
@@ -431,6 +432,12 @@ export interface GameResult {
   reason: EndReason;
 }
 
+export interface ChargeDeclared {
+  unit: number;
+  leader: number;
+  targets: number[];
+}
+
 export interface CommandUnitPath {
   unit: number;
   to: Point;
@@ -753,8 +760,6 @@ export interface DecisionChargeMove {
   player: number;
   unit: number;
   distance: number;
-  leader: number;
-  targets: number[];
 }
 
 export interface DecisionCasualties {

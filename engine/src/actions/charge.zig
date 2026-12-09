@@ -275,8 +275,6 @@ fn measure(exec: *Exec, resolution: *const ChargeResolution) Exec.Error!void {
         .player = reader.owner(waiting.unit),
         .unit = waiting.unit,
         .distance = distance,
-        .leader = waiting.leader,
-        .targets = waiting.targets,
     } }, .{ .answer = .{ .charge = waiting } });
 }
 

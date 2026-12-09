@@ -63,7 +63,7 @@ describe("commandOf in the Assault and Combat Phases", () => {
   });
 
   it("makes the Charge move only for the Unit the decision names", () => {
-    const decision = { charge_move: { player: 0, unit: 1, distance: 700, leader: 0, targets: [] } };
+    const decision = { charge_move: { player: 0, unit: 1, distance: 700 } };
     const move = { kind: "charge_move", unit: 1, leader: 0, to: { x: 3, y: 4 } } as const;
     expect(commandOf(move, decision)).toEqual({
       charge_move: { to: { x: 3, y: 4 }, waypoints: [], followers: [], impact: [] },

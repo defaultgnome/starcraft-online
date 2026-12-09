@@ -481,13 +481,7 @@ test "decision_pushed refuses players, Units and Models the view does not have" 
             .unit = 9,
             .stage = .before_action,
         } } },
-        .{ error.UnitNotFound, .{ .charge_move = .{
-            .player = 0,
-            .unit = 9,
-            .distance = 1,
-            .leader = 0,
-            .targets = &.{},
-        } } },
+        .{ error.UnitNotFound, .{ .charge_move = .{ .player = 0, .unit = 9, .distance = 1 } } },
         .{ error.UnitNotFound, .{ .casualties = .{
             .player = 0,
             .unit = 9,

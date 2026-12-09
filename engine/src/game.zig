@@ -8,7 +8,8 @@ const ids = @import("ids.zig");
 const Command = @import("command.zig").Command;
 const Decision = @import("decision.zig").Decision;
 const Event = @import("event.zig").Event;
-const GameView = @import("game_view.zig").GameView;
+const game_view = @import("game_view.zig");
+const GameView = game_view.GameView;
 const applying = @import("apply.zig");
 const stepping = @import("step.zig");
 const redaction = @import("view_redaction.zig");
@@ -78,7 +79,34 @@ pub fn handBuiltGame(
 /// slices, so it is valid only until the state next changes.
 pub fn view(arena: Allocator, state: *const State, player: ?ids.PlayerId) Allocator.Error!GameView {
     if (player) |id| assert(id < ids.player_count);
-    return redaction.redact(arena, state.public, player);
+    var seen = try redaction.redact(arena, state.public, player);
+    seen.charge = try chargeOf(arena, state, player);
+    return seen;
+}
+
+/// The Charge whose move waits on top of the Decision stack, for the player who must make it.
+fn chargeOf(
+    arena: Allocator,
+    state: *const State,
+    player: ?ids.PlayerId,
+) Allocator.Error!?game_view.ChargeDeclared {
+    const viewer = player orelse return null;
+    const top = state.public.decisionTop() orelse return null;
+    if (top != .charge_move or top.charge_move.player != viewer) return null;
+    for (state.resolving) |resolution| {
+        if (resolution.kind != .charge) continue;
+        const charge = resolution.kind.charge;
+        if (charge.unit != top.charge_move.unit) continue;
+        var targets: std.ArrayList(ids.UnitId) = .empty;
+        for (charge.declared) |target| {
+            const unit = state.public.findUnit(target) orelse continue;
+            if (unit.onBattlefield()) try targets.append(arena, target);
+        }
+        const models = state.public.findUnit(charge.unit).?.models.len;
+        const leader = if (charge.leader < models) charge.leader else 0;
+        return .{ .unit = charge.unit, .leader = leader, .targets = targets.items };
+    }
+    return null;
 }
 
 /// Round 1 with every Unit in Reserves and no Decision yet.
