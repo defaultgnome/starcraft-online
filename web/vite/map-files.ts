@@ -40,7 +40,7 @@ const art_types: Record<string, string> = {
 };
 
 /** `GET|PUT /__dev/map-art/<name>`: the picture's bytes, as is. */
-async function serveArt(
+export async function serveArt(
   folder: string,
   request: IncomingMessage,
   response: ServerResponse,

@@ -20,7 +20,7 @@ import {
   battlefield_presets,
   pieceNumber,
 } from "../editor/state";
-import { uploadMapArt } from "../files";
+import { isMapArtName, uploadMapArt } from "../files";
 import { battlefield_side_max, effective_size_max, units_per_inch } from "../limits";
 import { type Point, type TerrainKind, terrain_kinds } from "../schema";
 import { forgetArt } from "./art-images";
@@ -101,7 +101,7 @@ function BattlefieldFields(props: { page: EditorPage }) {
           onCommit={(value) => edit({ height: toUnits(value) })}
         />
       </div>
-      <ArtField label="Background" value={state().art} onChange={(art) => edit({ art })} />
+      <ArtField label="Background" value={state().art} target={() => (art) => edit({ art })} />
       <p class="t1 text-[13px]">Pieces: {state().pieces.length}. Click a piece to edit it.</p>
     </>
   );
@@ -114,6 +114,8 @@ function PieceFields(props: { page: EditorPage; pieces: Piece[] }) {
   const patch = (change: Parameters<typeof setPieceProps>[2]) =>
     page.applyOp(setPieceProps(page.present(), ids(), change));
   const single = () => props.pieces.length === 1;
+  const setArtOf = (chosen: PieceId[]) => (art: string | null) =>
+    page.applyOp(setPieceProps(page.present(), chosen, { art }));
   return (
     <>
       <p class="t1 text-[13px]">
@@ -143,7 +145,7 @@ function PieceFields(props: { page: EditorPage; pieces: Piece[] }) {
         <StackSelect page={page} piece={first()} />
       </Show>
       <GroupButtons page={page} ids={ids()} grouped={first().group !== null} />
-      <ArtField label="Texture" value={first().art} onChange={(art) => patch({ art })} />
+      <ArtField label="Texture" value={first().art} target={() => setArtOf(ids())} />
       <Show when={single()}>
         <CommitArea
           label="Comment"
@@ -160,13 +162,15 @@ function PieceFields(props: { page: EditorPage; pieces: Piece[] }) {
 function ArtField(props: {
   label: string;
   value: string | null;
-  onChange: (art: string | null) => void;
+  /** The setter for what is chosen now; an upload takes it before it starts. */
+  target: () => (art: string | null) => void;
 }) {
   const upload = async (file: File) => {
+    const set = props.target();
     try {
       const name = await uploadMapArt(file);
       forgetArt(name);
-      props.onChange(name);
+      set(name);
     } catch (cause) {
       toast(`Cannot upload: ${cause instanceof Error ? cause.message : String(cause)}`, "error");
     }
@@ -176,7 +180,10 @@ function ArtField(props: {
       <CommitText
         label={props.label}
         value={props.value ?? ""}
-        onCommit={(art) => props.onChange(art === "" ? null : art)}
+        onCommit={(art) => {
+          if (art === "" || isMapArtName(art)) props.target()(art === "" ? null : art);
+          else toast(`"${art}" is not a picture name like rock_2.png (.png, .jpg, .webp)`, "error");
+        }}
       />
       <input
         type="file"
