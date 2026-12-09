@@ -74,11 +74,13 @@ class Parser {
     let name: string | undefined;
     let width: number | undefined;
     let height: number | undefined;
+    let art: string | null = null;
     let terrain: MapTerrain[] | undefined;
-    this.forEachField(open, ["name", "width", "height", "terrain"], (field) => {
+    this.forEachField(open, ["name", "width", "height", "art", "terrain"], (field) => {
       if (field === "name") name = this.parseString();
       else if (field === "width") width = this.parseInt(i32_min, i32_max);
       else if (field === "height") height = this.parseInt(i32_min, i32_max);
+      else if (field === "art") art = this.parseOptional(() => this.parseString());
       else terrain = this.parseTerrainList();
     });
     const eof = this.peek();
@@ -89,7 +91,7 @@ class Parser {
     if (terrain === undefined) this.failAt("missing field .terrain", open);
     const dropped_comment_count = this.comment_total - this.comment_kept;
     return {
-      map: { name, width, height, terrain },
+      map: { name, width, height, art, terrain },
       comments: this.comments,
       dropped_comment_count,
     };

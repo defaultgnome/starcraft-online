@@ -37,6 +37,7 @@ const full: MapFile = {
   name: 'Dust "Bowl"',
   width: 5400,
   height: 3600,
+  art: "dust_bowl.png",
   terrain: [{ ...piece, on: null, group: null, art: null, access_points: [], kind: "wall" }, piece],
 };
 
@@ -55,8 +56,13 @@ describe("round trip", () => {
     expect(parseOk(serializeMapZon(full)).map).toEqual(full);
   });
 
+  it("writes the background art after the size, and only when set", () => {
+    expect(serializeMapZon(full)).toContain('    .height = 3600,\n    .art = "dust_bowl.png",\n');
+    expect(serializeMapZon({ ...full, art: null })).not.toContain("\n    .art");
+  });
+
   it("keeps an empty terrain list", () => {
-    const empty: MapFile = { name: "E", width: 1, height: 2, terrain: [] };
+    const empty: MapFile = { name: "E", width: 1, height: 2, art: null, terrain: [] };
     const text = serializeMapZon(empty);
     expect(text).toContain(".terrain = .{},");
     expect(parseOk(text).map).toEqual(empty);
@@ -136,7 +142,7 @@ describe("errors", () => {
   it("accepts CRLF and free field order", () => {
     const lines = [".{", "    .terrain = .{},", "    .height = 2,", "    .width = 1,"];
     const text = `${[...lines, '    .name = "n",', "}"].join("\r\n")}\r\n`;
-    expect(parseOk(text).map).toEqual({ name: "n", width: 1, height: 2, terrain: [] });
+    expect(parseOk(text).map).toEqual({ name: "n", width: 1, height: 2, art: null, terrain: [] });
   });
 
   it("names the unknown field with its position", () => {

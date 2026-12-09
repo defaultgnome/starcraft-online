@@ -5,7 +5,13 @@ import { mkdir, readdir, readFile, rename, stat, unlink, writeFile } from "node:
 import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
 import type { Plugin } from "vite";
-import { isMapFileName, map_files_path } from "../src/maps/files.ts";
+import {
+  isMapArtName,
+  isMapFileName,
+  map_art_bytes_max,
+  map_art_path,
+  map_files_path,
+} from "../src/maps/files.ts";
 import { map_file_bytes_max } from "../src/maps/zon-lexer.ts";
 import { handleMapRequest, type MapRequest, type MapStore } from "./map-files-handler.ts";
 
@@ -19,8 +25,64 @@ export function mapFiles(): Plugin {
       server.middlewares.use(map_files_path, (request, response, next) => {
         serve(store, request, response).catch(next);
       });
+      const art_folder = path.join(folder, "art");
+      server.middlewares.use(map_art_path, (request, response, next) => {
+        serveArt(art_folder, request, response).catch(next);
+      });
     },
   };
+}
+
+const art_types: Record<string, string> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  webp: "image/webp",
+};
+
+/** `GET|PUT /__dev/map-art/<name>`: the picture's bytes, as is. */
+async function serveArt(
+  folder: string,
+  request: IncomingMessage,
+  response: ServerResponse,
+): Promise<void> {
+  const name = decodeURIComponent((request.url ?? "/").split("?")[0]?.slice(1) ?? "");
+  const answer = (status: number, body: string | Buffer, type = "text/plain; charset=utf-8") => {
+    response.statusCode = status;
+    response.setHeader("Content-Type", type);
+    response.setHeader("Cache-Control", "no-store");
+    response.end(body);
+  };
+  if (!isMapArtName(name)) return answer(400, "picture names are a-z0-9_ with .png/.jpg/.webp");
+  const file = path.join(folder, name);
+  const type = art_types[name.slice(name.lastIndexOf(".") + 1)] ?? "application/octet-stream";
+  if (request.method === "GET") {
+    try {
+      return answer(200, await readFile(file), type);
+    } catch (failure) {
+      if ((failure as NodeJS.ErrnoException).code === "ENOENT") return answer(404, "no picture");
+      throw failure;
+    }
+  }
+  if (request.method !== "PUT") return answer(405, "method not allowed");
+  let bytes: Buffer;
+  try {
+    bytes = await readBytes(request, map_art_bytes_max);
+  } catch (failure) {
+    if (!(failure instanceof BodyTooLarge)) throw failure;
+    response.setHeader("Connection", "close");
+    response.once("finish", () => request.destroy());
+    return answer(413, "picture is larger than 8 MiB");
+  }
+  await mkdir(folder, { recursive: true });
+  const temporary = path.join(folder, `${name}.${randomUUID()}.tmp`);
+  try {
+    await writeFile(temporary, bytes);
+    await renameWithRetry(temporary, file);
+  } catch (failure) {
+    await unlink(temporary).catch(() => undefined);
+    throw failure;
+  }
+  answer(200, "{}", "application/json");
 }
 
 function folderStore(folder: string): MapStore {
@@ -79,7 +141,7 @@ async function renameWithRetry(from: string, to: string): Promise<void> {
 class BodyTooLarge extends Error {}
 
 /** Reads at most `limit` bytes; one more byte than `limit` is enough to reject. */
-function readBody(request: IncomingMessage, limit: number): Promise<string> {
+function readBytes(request: IncomingMessage, limit: number): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
     let total = 0;
@@ -92,7 +154,7 @@ function readBody(request: IncomingMessage, limit: number): Promise<string> {
       }
       chunks.push(chunk);
     });
-    request.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+    request.on("end", () => resolve(Buffer.concat(chunks)));
     request.on("error", reject);
   });
 }
@@ -109,7 +171,7 @@ async function serve(
 ): Promise<void> {
   let body = "";
   try {
-    body = await readBody(request, map_file_bytes_max * 4);
+    body = (await readBytes(request, map_file_bytes_max * 4)).toString("utf8");
   } catch (failure) {
     if (!(failure instanceof BodyTooLarge)) throw failure;
     // Answer first, then drop the rest of the upload; destroying earlier hides the 413.
