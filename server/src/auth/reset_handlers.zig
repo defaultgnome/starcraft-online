@@ -4,14 +4,13 @@ const std = @import("std");
 const api = @import("api");
 const App = @import("../App.zig");
 const Exchange = @import("../http.zig").Exchange;
+const account_store = @import("account_store.zig");
 const account = @import("account.zig");
 const account_handlers = @import("account_handlers.zig");
 const Auth = @import("Auth.zig");
 const email_out = @import("email.zig");
 const rate_limit = @import("rate_limit.zig");
 const sign_out = @import("sign_out.zig");
-const email_tokens = @import("../store/email_tokens.zig");
-const users = @import("../store/users.zig");
 const Allocator = std.mem.Allocator;
 
 /// Answers 204 whether or not the address has an account.
@@ -26,7 +25,7 @@ pub fn requestReset(app: *App, ex: *Exchange) anyerror!void {
     if (!app.rate_limit.allowFrom(address, .password, request.email, ex.now_s)) {
         return ex.fail(.rate_limited, rate_limit.refusal, null);
     }
-    if (try users.findByLogin(&app.store, ex.arena, request.email)) |row| {
+    if (try account_store.findByLogin(&app.store, ex.arena, request.email)) |row| {
         if (row.email) |email| {
             const link = try email_out.issueLink(app, ex.arena, .reset, row.id, email, ex.now_s);
             email_out.sendEmail(app, email, "Reset your password", link);
@@ -53,10 +52,11 @@ const Reset = struct { user_id: api.UserId, password_hash: []const u8 };
 /// Sets the new password and signs the account out everywhere. Null: the link is no good.
 fn resetPassword(app: *App, arena: Allocator, request: api.ResetConfirm, now_s: u32) !?Reset {
     const token_hash = Auth.tokenHash(request.token) orelse return null;
-    const used = try email_tokens.consume(&app.store, arena, &token_hash, .reset, now_s) orelse
+    const used = try account_store.consumeLink(&app.store, arena, &token_hash, .reset, now_s) orelse
         return null;
     const hash = try app.hasher.hash(arena, request.password);
-    const changed = try users.resetPassword(&app.store, used.user_id, used.email, hash, now_s);
+    const changed =
+        try account_store.resetPassword(&app.store, used.user_id, used.email, hash, now_s);
     if (!changed) return null;
     return .{ .user_id = used.user_id, .password_hash = hash };
 }
@@ -68,7 +68,7 @@ test "a reset link sets the password once and ends every session" {
     defer app_state.destroyForTest();
     const app = app_state;
     const a = arena.allocator();
-    const id = try users.insert(&app.store, .{ .username = "Mira", .email = "a@b.co" }, 0);
+    const id = try account_store.insert(&app.store, .{ .username = "Mira", .email = "a@b.co" }, 0);
     const session = (try app.auth.createSession(id, null, 0)).?;
     const link = try email_out.issueLink(app, a, .reset, id, "a@b.co", 0);
     try std.testing.expect(std.mem.startsWith(u8, link, "http://localhost/reset?token="));
@@ -77,7 +77,7 @@ test "a reset link sets the password once and ends every session" {
     try std.testing.expectEqual(id, (try resetPassword(app, a, request, 1)).?.user_id);
     try std.testing.expectEqual(null, try app.auth.verify(&session, 2));
     try std.testing.expectEqual(null, try resetPassword(app, a, request, 2));
-    const row = (try users.findById(&app.store, a, id)).?;
+    const row = (try account_store.findById(&app.store, a, id)).?;
     try std.testing.expect(try app.hasher.verify(a, row.password_hash.?, "new password"));
     try std.testing.expect(row.email_verified_at_s != null);
 }

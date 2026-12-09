@@ -4,11 +4,11 @@ const std = @import("std");
 const api = @import("api");
 const App = @import("../App.zig");
 const Exchange = @import("../http.zig").Exchange;
+const account_store = @import("account_store.zig");
 const account = @import("account.zig");
 const account_handlers = @import("account_handlers.zig");
 const Auth = @import("Auth.zig");
 const discord = @import("discord.zig");
-const users = @import("../store/users.zig");
 const Allocator = std.mem.Allocator;
 const log = std.log.scoped(.discord);
 
@@ -22,7 +22,7 @@ const Intent = enum { login, link };
 
 pub fn unlinkDiscord(app: *App, ex: *Exchange) anyerror!void {
     const user_id = try app.requireUser(ex);
-    if (!try users.unlinkDiscord(&app.store, user_id)) {
+    if (!try account_store.unlinkDiscord(&app.store, user_id)) {
         return ex.fail(.conflict, "Set a password before unlinking Discord.", null);
     }
     try ex.ok(try account_handlers.readMe(app, ex, user_id));
@@ -112,10 +112,10 @@ fn resolveIdentity(
     switch (intent) {
         .link => {
             const user_id = session_user orelse return .{ .failure = .unauthorized };
-            const row = try users.findById(&app.store, arena, user_id) orelse
+            const row = try account_store.findById(&app.store, arena, user_id) orelse
                 return .{ .failure = .unauthorized };
             if (row.isGuest()) return .{ .failure = .forbidden };
-            const linked = users.linkDiscord(&app.store, user_id, identity.id) catch |err|
+            const linked = account_store.linkDiscord(&app.store, user_id, identity.id) catch |err|
                 switch (err) {
                     error.Constraint => return .{ .failure = .conflict },
                     else => return err,
@@ -123,7 +123,7 @@ fn resolveIdentity(
             return if (linked) .linked else .{ .failure = .unauthorized };
         },
         .login => {
-            if (try users.findIdByDiscord(&app.store, identity.id)) |id| {
+            if (try account_store.findIdByDiscord(&app.store, identity.id)) |id| {
                 return .{ .signed_in = id };
             }
             const id = try createFromDiscord(app, arena, identity, now_s) orelse
@@ -143,11 +143,11 @@ fn createFromDiscord(
     const base = try usernameFrom(arena, identity.username);
     for (1..name_suffix_max + 1) |number| {
         const name = try numbered(arena, base, @intCast(number));
-        const new: users.NewUser = .{ .username = name, .discord_id = identity.id };
-        return users.insert(&app.store, new, now_s) catch |err| switch (err) {
+        const new: account_store.NewUser = .{ .username = name, .discord_id = identity.id };
+        return account_store.insert(&app.store, new, now_s) catch |err| switch (err) {
             // The name is taken, or a parallel callback just made this account.
             error.Constraint => {
-                if (try users.findIdByDiscord(&app.store, identity.id)) |id| return id;
+                if (try account_store.findIdByDiscord(&app.store, identity.id)) |id| return id;
                 continue;
             },
             else => return err,
@@ -220,11 +220,11 @@ test "a Discord identity signs in its account, creating it once" {
     defer app_state.destroyForTest();
     const app = app_state;
     const a = arena.allocator();
-    const taken = try users.insert(&app.store, .{ .username = "mi_ra" }, 0);
+    const taken = try account_store.insert(&app.store, .{ .username = "mi_ra" }, 0);
     const identity: discord.Identity = .{ .id = "7", .username = "mi.ra" };
     const id = (try resolveIdentity(app, a, .login, identity, null, 0)).signed_in;
     try std.testing.expect(id != taken);
-    const row = (try users.findById(&app.store, a, id)).?;
+    const row = (try account_store.findById(&app.store, a, id)).?;
     try std.testing.expectEqualStrings("mi_ra-2", row.username);
     const again = try resolveIdentity(app, a, .login, identity, null, 1);
     try std.testing.expectEqual(id, again.signed_in);
@@ -293,10 +293,10 @@ test "a Discord name never becomes a guest's, and a guest cannot link" {
     for ([_][]const u8{ "Guest", "guest 5" }) |name| {
         try std.testing.expectEqualStrings("Player", try usernameFrom(a, name));
     }
-    const new: users.NewUser = .{ .username = "Guest 100001", .guest = true };
-    const id = try users.insert(&app.store, new, 0);
+    const new: account_store.NewUser = .{ .username = "Guest 100001", .guest = true };
+    const id = try account_store.insert(&app.store, new, 0);
     const identity: discord.Identity = .{ .id = "7", .username = "mira" };
     const refused = try resolveIdentity(app, a, .link, identity, id, 1);
     try std.testing.expectEqual(api.FailureCode.forbidden, refused.failure);
-    try std.testing.expectEqual(null, try users.findIdByDiscord(&app.store, "7"));
+    try std.testing.expectEqual(null, try account_store.findIdByDiscord(&app.store, "7"));
 }

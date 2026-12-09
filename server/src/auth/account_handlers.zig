@@ -5,11 +5,11 @@ const api = @import("api");
 const App = @import("../App.zig");
 const rooms = @import("../rooms/channel.zig");
 const Exchange = @import("../http.zig").Exchange;
+const account_store = @import("account_store.zig");
 const account = @import("account.zig");
 const password = @import("password.zig");
 const rate_limit = @import("rate_limit.zig");
 const Auth = @import("Auth.zig");
-const users = @import("../store/users.zig");
 const verify = @import("verify_handlers.zig");
 const sign_out = @import("sign_out.zig");
 const guest = @import("guest.zig");
@@ -24,12 +24,12 @@ pub fn register(app: *App, ex: *Exchange) anyerror!void {
     try require(ex, account.checkPassword(request.password, "password"));
     // Counts every try: an address makes accounts at a bounded rate.
     if (!app.rate_limit.allow(.register, ex.clientAddress(), ex.now_s)) return tooMany(ex);
-    const new_user: users.NewUser = .{
+    const new_user: account_store.NewUser = .{
         .username = request.username,
         .email = request.email,
         .password_hash = try app.hasher.hash(ex.arena, request.password),
     };
-    const user_id = users.insert(&app.store, new_user, ex.now_s) catch |err| switch (err) {
+    const user_id = account_store.insert(&app.store, new_user, ex.now_s) catch |err| switch (err) {
         error.Constraint => return taken(app, ex, request),
         else => return err,
     };
@@ -101,7 +101,7 @@ pub fn updateMe(app: *App, ex: *Exchange) anyerror!void {
     try require(ex, account.checkIcon(update.icon_id));
     try require(ex, account.checkSettings(update.settings));
     const settings_json = try std.json.Stringify.valueAlloc(ex.arena, update.settings, .{});
-    const updated = users.updateProfile(
+    const updated = account_store.updateProfile(
         &app.store,
         user_id,
         update.username,
@@ -126,7 +126,7 @@ pub fn deleteMe(app: *App, ex: *Exchange) anyerror!void {
     // First, so each opponent in a loaded game sees the concede.
     const now_ms = @as(i64, ex.now_s) * std.time.ms_per_s;
     rooms.concedeUser(app, ex.arena, user_id, now_ms);
-    try users.deleteAccount(&app.store, user_id, ex.now_s);
+    try account_store.deleteAccount(&app.store, user_id, ex.now_s);
     rooms.dropClosed(app, ex.arena, user_id);
     sign_out.everywhere(app, ex.arena, user_id);
     try ex.clearCookie(App.session_cookie);
@@ -153,7 +153,7 @@ pub fn changePassword(app: *App, ex: *Exchange) anyerror!void {
         }
     }
     const hash = try app.hasher.hash(ex.arena, request.new_password);
-    const changed = try users.changePassword(
+    const changed = try account_store.changePassword(
         &app.store,
         user_id,
         row.password_hash,
@@ -202,15 +202,15 @@ pub fn readMe(app: *App, ex: *Exchange, user_id: api.UserId) !api.Me {
     };
 }
 
-fn readRow(app: *App, ex: *Exchange, user_id: api.UserId) !users.UserRow {
-    return try users.findById(&app.store, ex.arena, user_id) orelse error.UserNotFound;
+fn readRow(app: *App, ex: *Exchange, user_id: api.UserId) !account_store.UserRow {
+    return try account_store.findById(&app.store, ex.arena, user_id) orelse error.UserNotFound;
 }
 
 const Verified = struct { user_id: api.UserId, password_hash: []const u8 };
 
 /// Who these credentials belong to. Upgrades a weak stored hash on the way.
 fn checkCredentials(app: *App, ex: *Exchange, request: api.LoginRequest) !?Verified {
-    const found = try users.findByLogin(&app.store, ex.arena, request.login);
+    const found = try account_store.findByLogin(&app.store, ex.arena, request.login);
     const stored = if (found) |row| row.password_hash else null;
     const phc = stored orelse {
         // Costs what a real check costs, so timing does not tell which accounts exist.
@@ -221,7 +221,7 @@ fn checkCredentials(app: *App, ex: *Exchange, request: api.LoginRequest) !?Verif
     const user_id = found.?.id;
     if (!password.needsRehash(phc)) return .{ .user_id = user_id, .password_hash = phc };
     const hash = try app.hasher.hash(ex.arena, request.password);
-    if (!try users.replacePasswordHash(&app.store, user_id, phc, hash)) return null;
+    if (!try account_store.replacePasswordHash(&app.store, user_id, phc, hash)) return null;
     return .{ .user_id = user_id, .password_hash = hash };
 }
 
@@ -237,7 +237,7 @@ fn tooMany(ex: *Exchange) anyerror {
 /// Which of a new account's two unique values is in use. Saying so is the decision: the form
 /// tells a player their email has an account, and the per-address register limit bounds probing.
 fn taken(app: *App, ex: *Exchange, request: api.RegisterRequest) !void {
-    if (try users.findByLogin(&app.store, ex.arena, request.email) != null) {
+    if (try account_store.findByLogin(&app.store, ex.arena, request.email) != null) {
         return ex.fail(.conflict, "That email already has an account.", "email");
     }
     return ex.fail(.conflict, "That username is taken.", "username");
