@@ -9,7 +9,7 @@ import { isBuilt, isPath } from "./action-words";
 import { type AttackPickOptions, createAttackPick } from "./attack-pick";
 import type { Declared } from "./charge-memory";
 import { createChargePick } from "./charge-pick";
-import { createEntryPick, deployPreview, type EntryPickOptions } from "./entry-pick";
+import { createEntryPick, type EntryPickOptions } from "./entry-pick";
 import { createMissionPick } from "./mission-pick";
 import { createPathPick, type PathPickOptions } from "./path-pick";
 import type { Staged } from "./staged";
@@ -166,7 +166,7 @@ function createPicks(options: ActivationOptions) {
       aimed: ability.shown,
       targeted: ability.target,
       preview: (staged: Extract<Staged, { to: Point }>) =>
-        staged.kind === "deploy" ? deployPreview(staged.from) : path.preview(staged),
+        staged.kind === "deploy" ? entry.preview(staged) : path.preview(staged),
     },
   };
 }
