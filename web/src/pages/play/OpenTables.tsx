@@ -112,6 +112,7 @@ function Row(props: { table: Table; mine: boolean; blocked: boolean; onEnter: ()
   const full = () => seated() === 2;
   const status = () => (full() ? "Full" : "Looking for 1 more");
   const mode = () =>
+    (props.table.resumed ? "Resumed · " : "") +
     `${props.table.settings.ranked ? "Ranked" : "Casual"} · ` +
     timerLabel(props.table.settings.clock_minutes);
   return (

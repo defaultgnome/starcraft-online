@@ -3,6 +3,7 @@
 import { createEffect, createSignal } from "solid-js";
 import type { Engine, EngineResult } from "../engine/engine";
 import type {
+  ClientMessageSave,
   Command,
   Event,
   GameView,
@@ -137,7 +138,7 @@ export function useGameChannel(
       return leave;
     },
   );
-  const transmit = (type: "command" | "play_on", payload: object): boolean => {
+  const transmit = (type: "command" | "play_on" | "save", payload: object): boolean => {
     const socket = tabSocket();
     const id = game_id();
     if (socket === null || id === null) return false;
@@ -154,6 +155,8 @@ export function useGameChannel(
     },
     /** Agrees to play on untimed after a loss on time. `false` when nothing went. */
     playOn: (): boolean => transmit("play_on", {}),
+    /** Saves, or proposes, accepts or withdraws a save. `false` when nothing went. */
+    save: (ask: ClientMessageSave): boolean => transmit("save", ask),
     /** Subscribes again after `unavailable`. */
     retry: () => void setAttempt((count) => count + 1),
   };

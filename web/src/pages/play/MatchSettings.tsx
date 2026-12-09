@@ -24,6 +24,8 @@ interface Props {
   settings: TableSettings;
   /** Only the host changes settings, and nobody once a player is ready. */
   locked: boolean;
+  /** Opened from a saved game: only the timer is the host's to change. */
+  resumed?: boolean;
   onChange: (change: Partial<TableSettings>) => void;
 }
 
@@ -43,23 +45,28 @@ export function MatchSettings(props: Props) {
       <OptionRow
         label="Mode"
         value={props.settings.ranked ? "ranked" : "casual"}
-        options={options(props.locked, [
+        options={options(props.locked || !!props.resumed, [
           ["casual", "Casual"],
           ["ranked", "Ranked"],
         ])}
         onChange={(mode) => props.onChange({ ranked: mode === "ranked" })}
       />
-      <SizeSetting {...props} onChange={changeSize} />
-      <Async query={content}>
-        {(data) => (
-          <MapSetting
-            settings={props.settings}
-            maps={mapsFor(data().maps, data().deployment_cards, props.settings.limits)}
-            locked={props.locked}
-            onChange={(map) => props.onChange({ map })}
-          />
-        )}
-      </Async>
+      <Show
+        when={!props.resumed}
+        fallback={<p class="tl m-0 text-[13px]">Resumed game: lists, limits and map are saved.</p>}
+      >
+        <SizeSetting {...props} onChange={changeSize} />
+        <Async query={content}>
+          {(data) => (
+            <MapSetting
+              settings={props.settings}
+              maps={mapsFor(data().maps, data().deployment_cards, props.settings.limits)}
+              locked={props.locked}
+              onChange={(map) => props.onChange({ map })}
+            />
+          )}
+        </Async>
+      </Show>
     </div>
   );
 }

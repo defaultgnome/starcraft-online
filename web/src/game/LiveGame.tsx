@@ -10,7 +10,7 @@ import { settings } from "../data/settings";
 import { connection } from "../data/ws";
 import type { GameInfo } from "../gen/api";
 import type { ContentData } from "../gen/data";
-import type { Command } from "../gen/engine";
+import type { ClientMessageSave, Command } from "../gen/engine";
 import { ErrorState, Spinner } from "../ui/states";
 import { toast } from "../ui/toast";
 import { Board } from "./board/Board";
@@ -21,7 +21,7 @@ import { createFeedback } from "./play/feedback";
 import { PlayControls } from "./play/PlayControls";
 import { createPlay } from "./play/play-state";
 import { useTurnAlert } from "./play/use-turn-alert";
-import { ConcedeAction, EndNotice } from "./GameEnd";
+import { EndNotice, GameActions } from "./GameEnd";
 import { clockAt, rejectionMessage, takesCommands } from "./room-status";
 import { playersOf } from "./view-model";
 
@@ -34,6 +34,7 @@ interface LiveScreenProps {
   held: HeldView;
   engine: () => Engine | null;
   onPlayOn(): void;
+  onSave(ask: ClientMessageSave): void;
   /** The feed is live: commands can be answered. */
   live: boolean;
   send(command: Command): number | null;
@@ -52,8 +53,8 @@ export function LiveGame(props: { info: GameInfo }) {
       relay.onReject?.(client_id, reason);
     },
   });
-  const playOn = () => {
-    if (!game.playOn()) toast("Not connected. Try again in a moment.", "error");
+  const warnUnsent = (sent: boolean) => {
+    if (!sent) toast("Not connected. Try again in a moment.", "error");
   };
   return (
     <Switch fallback={<Spinner />}>
@@ -76,7 +77,8 @@ export function LiveGame(props: { info: GameInfo }) {
                 content={data()}
                 held={held()}
                 engine={engine}
-                onPlayOn={playOn}
+                onPlayOn={() => warnUnsent(game.playOn())}
+                onSave={(ask) => warnUnsent(game.save(ask))}
                 live={game.feed() === "live"}
                 send={game.send}
                 listeners={relay}
@@ -159,7 +161,7 @@ function LiveScreen(props: LiveScreenProps) {
           />
         </Show>
       }
-      actions={<ConcedeAction held={props.held} seat={props.info.seat} send={props.send} />}
+      actions={<GameActions {...props} />}
       notice={<EndNotice {...props} names={names()} />}
     />
   );

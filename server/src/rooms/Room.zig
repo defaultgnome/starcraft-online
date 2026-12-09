@@ -43,12 +43,26 @@ play_on: [2]bool = .{ false, false },
 untimed: bool = false,
 /// The database ended the game without a log row (a player's account was deleted).
 closed: bool = false,
+ranked: bool,
+/// Seats that agreed to save. A command withdraws both, so an offer is answered in the
+/// position it was made in.
+save_agreed: [2]bool = .{ false, false },
+/// Offers to save made by each seat, withdrawn ones included.
+save_offers: [2]u32 = .{ 0, 0 },
+/// The log `seq` of the pending offer to save; 0 when none is.
+save_offer: u32 = 0,
+/// Saved with no result: the game is never continued, only resumed as a new one.
+saved: bool = false,
 /// A change did not reach the log, so the State may be ahead of it: the room takes nothing
 /// more and is to be dropped.
 dead: bool = false,
 next_seq: u32 = 1,
 /// When the game, if over, was last used; 0 while it is on. Read by `RoomHost` from any thread.
 over_since_s: std.atomic.Value(u32) = .init(0),
+
+/// Soft limit: offers to save a ranked game, per seat. Each offer and withdrawal is a log row,
+/// and a full log would leave the opponent unable to move while their clock runs.
+pub const save_offers_per_seat_max = 5;
 
 pub const Outcome = union(enum) {
     rejected: Reason,
@@ -68,15 +82,25 @@ pub fn load(
     defer temporary.deinit();
     const arena = temporary.allocator();
     const stored = try games.loadForRoom(store, arena, game_id) orelse return error.GameNotFound;
-    const room = try create(gpa, store, game_id, arena, stored);
+    const room = try create(gpa, store, game_id, stored);
     errdefer room.destroy();
-    var paused = false;
-    for (try game_log.load(store, arena, game_id)) |row| {
-        try room.replay(row);
-        paused = room.clock.paused;
+    for (try games.lineage(store, arena, game_id)) |generation| {
+        // Each game of the lineage starts its own clock, seats and agreements; the State
+        // carries on.
+        if (generation.game_id == game_id) {
+            try room.takeOver(arena, stored);
+        } else {
+            const earlier = try games.loadForRoom(store, arena, generation.game_id) orelse
+                return error.Corrupt;
+            try room.takeOver(arena, earlier);
+        }
+        for (try game_log.load(store, arena, generation.game_id)) |row| try room.replay(row);
     }
+    const paused = room.clock.paused;
     // Ended by something the log does not hold.
     const flagged = room.result != null and !room.untimed;
+    room.saved = stored.status == .saved;
+    if (room.saved) room.clock.run(null);
     if (stored.status == .finished and room.state.public.stage != .ended and !flagged) {
         room.closed = true;
         room.result = room.result orelse .{ .winner = stored.winner, .reason = .concede };
@@ -105,7 +129,7 @@ pub fn seatOf(room: *const Room, user_id: api.UserId) ?engine.PlayerId {
 
 /// No further command is taken, unless the players agree to play on.
 pub fn isOver(room: *const Room) bool {
-    if (room.closed or room.state.public.stage == .ended) return true;
+    if (room.closed or room.saved or room.state.public.stage == .ended) return true;
     return room.result != null and !room.untimed;
 }
 
@@ -180,6 +204,47 @@ pub fn playOn(room: *Room, now_s: u32, user_id: api.UserId) !?Reason {
     return null;
 }
 
+/// This seat saves the game, or on a ranked game proposes it, accepts the pending offer or
+/// withdraws its own; null when taken.
+pub fn save(
+    room: *Room,
+    now_s: u32,
+    user_id: api.UserId,
+    ask: envelope.ClientMessage.Save,
+) !?Reason {
+    if (room.dead) return .{ .room = .unavailable };
+    const seat = room.seatOf(user_id) orelse return .{ .room = .not_seated };
+    if (room.isOver() or room.result != null) return .{ .room = .not_allowed };
+    // Out of time, though `tick` has not written it yet: a save does not escape the loss.
+    if (room.clock.outOfTime(milliseconds(now_s)) != null) return .{ .room = .not_allowed };
+    const mine = room.save_agreed[seat];
+    const theirs = room.save_agreed[1 - seat];
+    switch (ask.action) {
+        .propose => {
+            if (mine) return null;
+            // An offer is waiting: it is answered by name, so that it is the one seen.
+            if (theirs) return .{ .room = .not_allowed };
+            if (room.save_offers[seat] >= save_offers_per_seat_max) {
+                return .{ .room = .save_offers_spent };
+            }
+        },
+        .accept => if (!theirs or ask.offer != room.save_offer) {
+            return .{ .room = .offer_withdrawn };
+        },
+        .withdraw => if (!mine) return null,
+    }
+    if (room.next_seq > room.commandSeqMax()) return .{ .room = .game_too_long };
+    const saves = ask.action == .accept or (ask.action == .propose and !room.ranked);
+    const ending: ?game_log.Ending = if (saves) .{ .status = .saved } else null;
+    const entry: RoomEntry = if (ask.action == .withdraw)
+        .{ .save_withdraw = .{ .player = seat } }
+    else
+        .{ .save = .{ .player = seat } };
+    try room.writeEntry(now_s, entry, ending);
+    room.touch(now_s);
+    return null;
+}
+
 /// The server is stopping: the time until the room is loaded again is nobody's.
 pub fn pause(room: *Room, now_s: u32) !void {
     if (room.dead or room.clock.total_ms == null or room.clock.running == null) return;
@@ -203,6 +268,9 @@ pub fn status(room: *const Room, now_ms: i64) envelope.RoomStatus {
         .play_on = room.play_on,
         .untimed = room.untimed,
         .closed = room.closed,
+        .save = room.save_agreed,
+        .saved = room.saved,
+        .save_offer = room.save_offer,
     };
 }
 
@@ -226,22 +294,13 @@ fn refused(reason: envelope.RoomRefusal) Outcome {
     return .{ .rejected = .{ .room = reason } };
 }
 
-/// A room at the start of its game. `temporary` holds only what parsing needs.
+/// A room at the start of its game, not yet taken over by anyone.
 fn create(
     gpa: Allocator,
     store: *Store,
     game_id: api.GameId,
-    temporary: Allocator,
     stored: games.StoredGame,
 ) !*Room {
-    const settings = std.json.parseFromSliceLeaky(
-        games.StoredSettings,
-        temporary,
-        stored.settings_json,
-        .{ .ignore_unknown_fields = true },
-    ) catch return error.Corrupt;
-    const minutes_max = std.math.maxInt(u32) / std.time.ms_per_min;
-    if (settings.clock_minutes) |minutes| if (minutes > minutes_max) return error.Corrupt;
     const room = try gpa.create(Room);
     errdefer gpa.destroy(room);
     room.* = .{
@@ -252,16 +311,39 @@ fn create(
         .game_arena = .init(gpa),
         .scratch = .init(gpa),
         .state = undefined,
-        .clock = .init(settings.clock_minutes, stored.created_at_s),
-        .players = stored.players,
+        .clock = undefined,
+        .players = undefined,
+        .ranked = undefined,
     };
     errdefer {
         room.setup_arena.deinit();
         room.game_arena.deinit();
     }
     try room.newGame(stored);
-    room.clock.run(room.toAct());
     return room;
+}
+
+/// `stored`'s players and clock take the State as it now is: nothing is agreed or decided.
+fn takeOver(room: *Room, temporary: Allocator, stored: games.StoredGame) !void {
+    const settings = std.json.parseFromSliceLeaky(
+        games.StoredSettings,
+        temporary,
+        stored.settings_json,
+        .{ .ignore_unknown_fields = true },
+    ) catch return error.Corrupt;
+    const minutes_max = std.math.maxInt(u32) / std.time.ms_per_min;
+    if (settings.clock_minutes) |minutes| if (minutes > minutes_max) return error.Corrupt;
+    room.clock = .init(settings.clock_minutes, stored.created_at_s);
+    room.players = stored.players;
+    room.ranked = settings.ranked;
+    room.result = null;
+    room.play_on = .{ false, false };
+    room.untimed = false;
+    room.save_agreed = .{ false, false };
+    room.save_offer = 0;
+    room.save_offers = .{ 0, 0 };
+    room.saved = false;
+    room.clock.run(room.toAct());
 }
 
 fn newGame(room: *Room, stored: games.StoredGame) !void {
@@ -295,11 +377,14 @@ fn replay(room: *Room, row: game_log.Row) !void {
         const entry = std.json.parseFromSliceLeaky(RoomEntry, arena, row.command_json, .{}) catch
             return error.Corrupt;
         switch (entry) {
-            .flag, .play_on => |seat| if (seat.player > 1) return error.Corrupt,
+            .flag, .play_on, .save, .save_withdraw => |seat| {
+                if (seat.player > 1) return error.Corrupt;
+            },
             .clock_pause, .clock_resume => {},
         }
-        room.apply(entry, row.ts_s);
+        // As when written: `apply` runs with the row already counted.
         room.next_seq += 1;
+        room.apply(entry, row.ts_s);
         return;
     };
     const seat = room.seatOf(user_id) orelse return error.Corrupt;
@@ -327,6 +412,8 @@ fn mismatch(room: *const Room, seq: u32) error{RebuildMismatch} {
 
 /// After a command's events: the result they may bring, and whose clock runs.
 fn follow(room: *Room, events: []const engine.Event) void {
+    room.save_agreed = .{ false, false };
+    room.save_offer = 0;
     if (room.result == null) {
         if (endIn(events)) |ended| room.result = .{
             .winner = ended.winner,
@@ -350,13 +437,23 @@ fn apply(room: *Room, entry: RoomEntry, ts_s: u32) void {
         },
         .clock_pause => room.clock.pause(ts_s),
         .clock_resume => room.clock.unpause(ts_s),
+        .save => |seat| {
+            room.save_agreed[seat.player] = true;
+            room.save_offers[seat.player] += 1;
+            room.saved = !room.ranked or room.save_agreed[1 - seat.player];
+            room.save_offer = if (room.saved) 0 else room.next_seq - 1;
+        },
+        .save_withdraw => |seat| {
+            room.save_agreed[seat.player] = false;
+            room.save_offer = 0;
+        },
     }
     room.clock.run(room.toAct());
 }
 
 /// Whose clock runs: nobody's once the game has its result.
 fn toAct(room: *const Room) ?engine.PlayerId {
-    if (room.result != null) return null;
+    if (room.result != null or room.saved) return null;
     const top = room.state.public.decisionTop() orelse return null;
     return top.player();
 }

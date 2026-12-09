@@ -8,6 +8,7 @@ const sqlite = @import("sqlite.zig");
 const Store = @import("Store.zig");
 const users = @import("users.zig");
 const Allocator = std.mem.Allocator;
+const assert = std.debug.assert;
 const log = std.log.scoped(.games);
 
 pub const Player = struct { user_id: api.UserId, list: api.ArmyList };
@@ -19,6 +20,25 @@ pub const NewGame = struct {
     seed: [32]u8,
     /// The engine Setup `engine.newGame` accepted.
     setup_json: []const u8,
+};
+
+/// A saved game going on as a new one.
+pub const ResumedGame = struct {
+    parent_id: api.GameId,
+    /// Unranked.
+    settings: api.TableSettings,
+    /// Who takes each of the saved game's seats.
+    players: [2]api.UserId,
+};
+
+/// Soft limit: the games one resumed game is rebuilt from, itself included.
+pub const lineage_len_max = 32;
+
+/// One game of a lineage: its own log rows continue those of the one before.
+pub const Generation = struct {
+    game_id: api.GameId,
+    /// Indexed by seat.
+    players: [2]api.UserId,
 };
 
 /// How a game ended, to record.
@@ -94,6 +114,88 @@ pub fn createFromTable(store: *Store, arena: Allocator, game: NewGame, now_s: u3
     }
     try store.db.commit();
     return game_id;
+}
+
+/// A `live` unranked child of a `saved` game: its seed, Setup, rules version and locked lists,
+/// from its last log row on. `error.NotSaved`, `error.PlayerDeleted`, `error.LineageTooLong`.
+pub fn createResumed(
+    store: *Store,
+    arena: Allocator,
+    game: ResumedGame,
+    now_s: u32,
+) !api.GameId {
+    assert(!game.settings.ranked);
+    const settings_json = try std.json.Stringify.valueAlloc(arena, game.settings, .{});
+    const parents = try lineage(store, arena, game.parent_id);
+    if (parents.len >= lineage_len_max) return error.LineageTooLong;
+    store.lock();
+    defer store.unlock();
+    try store.db.begin();
+    errdefer store.db.rollback();
+    // Inside the transaction: a deletion may have conceded the saved game since it was chosen.
+    for (game.players) |user_id| {
+        if (!try accountLive(store.db, user_id)) return error.PlayerDeleted;
+    }
+    const insert = try store.db.prepare(
+        \\INSERT INTO games (status, settings_json, map_id, seed, rules_version, ranked,
+        \\  created_at, setup_json, parent_game_id, parent_seq)
+        \\SELECT 'live', ?2, map_id, seed, rules_version, 0, ?3, setup_json, id,
+        \\  (SELECT max(seq) FROM game_commands WHERE game_id = ?1)
+        \\FROM games WHERE id = ?1 AND status = 'saved'
+        \\RETURNING id
+    );
+    defer insert.deinit();
+    try insert.bind(.{ game.parent_id, settings_json, now_s });
+    if (!try insert.step()) return error.NotSaved;
+    const game_id = try insert.columnInt(api.GameId, 0);
+    // The INSERT is complete once it has no more rows.
+    _ = try insert.step();
+    for (game.players, 0..) |user_id, seat| {
+        try copySeat(store.db, game.parent_id, game_id, @intCast(seat), user_id);
+    }
+    try store.db.commit();
+    return game_id;
+}
+
+fn copySeat(
+    db: sqlite.Db,
+    parent_id: api.GameId,
+    game_id: api.GameId,
+    seat: u32,
+    user_id: api.UserId,
+) sqlite.Error!void {
+    const statement = try db.prepare(
+        \\INSERT INTO game_players (game_id, seat, user_id, faction, list_snapshot_json)
+        \\SELECT ?2, seat, ?4, faction, list_snapshot_json FROM game_players
+        \\WHERE game_id = ?1 AND seat = ?3
+    );
+    defer statement.deinit();
+    try statement.bind(.{ parent_id, game_id, seat, user_id });
+    // An INSERT returns no row.
+    _ = try statement.step();
+}
+
+/// The games `game_id` is rebuilt from, the first one played first and itself last.
+pub fn lineage(store: *Store, arena: Allocator, game_id: api.GameId) ![]const Generation {
+    store.lock();
+    defer store.unlock();
+    return lineageLocked(store.db, arena, game_id);
+}
+
+fn lineageLocked(db: sqlite.Db, arena: Allocator, game_id: api.GameId) ![]const Generation {
+    var found: std.ArrayList(Generation) = .empty;
+    var next: ?api.GameId = game_id;
+    while (next) |id| {
+        if (found.items.len == lineage_len_max) return error.Corrupt;
+        try found.append(arena, .{ .game_id = id, .players = try seatedUsers(db, id) });
+        const statement = try db.prepare("SELECT parent_game_id FROM games WHERE id = ?1");
+        defer statement.deinit();
+        try statement.bind(.{id});
+        if (!try statement.step()) return error.Corrupt;
+        next = try statement.columnOptionalInt(api.GameId, 0);
+    }
+    std.mem.reverse(Generation, found.items);
+    return found.items;
 }
 
 /// Null when there is no such game. A game without its two players is `error.Corrupt`.
@@ -204,6 +306,20 @@ pub fn info(
     return result;
 }
 
+/// The settings of a table that resumes this game: as they were, but unranked.
+/// Null when they no longer parse (a map that stopped shipping).
+pub fn resumeSettings(store: *Store, arena: Allocator, game_id: api.GameId) !?api.TableSettings {
+    const stored = try loadForRoom(store, arena, game_id) orelse return null;
+    var settings = std.json.parseFromSliceLeaky(
+        api.TableSettings,
+        arena,
+        stored.settings_json,
+        .{ .ignore_unknown_fields = true },
+    ) catch return null;
+    settings.ranked = false;
+    return settings;
+}
+
 /// The user's newest `live` game; one in play-on is `live`.
 pub fn activeGameOf(store: *Store, user_id: api.UserId) sqlite.Error!?api.GameId {
     store.lock();
@@ -288,9 +404,36 @@ fn exportFinishedWithin(
     defer store.unlock();
     var result = try exportHeader(store, arena, game_id) orelse return null;
     result.players = try exportPlayers(store, arena, game_id);
-    try checkCommandCount(store, game_id, commands_max);
-    result.commands = try exportCommands(store, arena, game_id);
+    result.commands = try exportLineage(store, arena, game_id, commands_max);
     return result;
+}
+
+/// The rows of every game this one was resumed from, then its own. An earlier game's commands
+/// are given to whoever holds that seat in this one, so the export replays on its own.
+fn exportLineage(
+    store: *Store,
+    arena: Allocator,
+    game_id: api.GameId,
+    commands_max: u32,
+) ![]const api.GameExportCommand {
+    const generations = try lineageLocked(store.db, arena, game_id);
+    const holders = generations[generations.len - 1].players;
+    var all: std.ArrayList(api.GameExportCommand) = .empty;
+    for (generations) |generation| {
+        const left: u32 = commands_max - @as(u32, @intCast(all.items.len));
+        try checkCommandCount(store, generation.game_id, left);
+        for (try exportCommands(store, arena, generation.game_id)) |row| {
+            var copy = row;
+            for (generation.players, holders) |then, now| {
+                if (row.user_id == then) {
+                    copy.user_id = now;
+                    break;
+                }
+            }
+            try all.append(arena, copy);
+        }
+    }
+    return all.items;
 }
 
 /// Counted before any row is copied, so a huge log costs nothing.
@@ -316,7 +459,9 @@ fn exportHeader(store: *Store, arena: Allocator, game_id: api.GameId) !?api.Game
         \\  NOT EXISTS (SELECT 1 FROM game_commands c WHERE c.game_id = games.id
         \\    AND c.user_id IS NULL AND c.command_json LIKE '{"flag":%')
         \\  OR (SELECT count(*) FROM game_commands c WHERE c.game_id = games.id
-        \\    AND c.user_id IS NULL AND c.command_json LIKE '{"play_on":%') >= 2
+        \\    AND c.user_id IS NULL AND c.command_json LIKE '{"play_on":%') >= 2,
+        \\  parent_game_id IS NOT NULL
+        \\  OR EXISTS (SELECT 1 FROM games c WHERE c.parent_game_id = games.id)
         \\FROM games WHERE id = ?1
     );
     defer statement.deinit();
@@ -336,8 +481,8 @@ fn exportHeader(store: *Store, arena: Allocator, game_id: api.GameId) !?api.Game
         .created_at_s = try statement.columnInt(u32, 3),
         .ended_at_s = try statement.columnOptionalInt(u32, 4),
         .settings_json = try statement.columnText(arena, 5),
-        // Play-on after a loss on time rolls more dice from this seed.
-        .seed = if (try statement.columnInt(u8, 8) == 0)
+        // Play-on after a loss on time, and a resumed game, roll more dice from this seed.
+        .seed = if (try statement.columnInt(u8, 8) == 0 or try statement.columnInt(u8, 9) == 1)
             null
         else
             try std.fmt.allocPrint(arena, "{x}", .{try statement.columnBlob(arena, 6)}),

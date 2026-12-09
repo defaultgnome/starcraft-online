@@ -181,6 +181,7 @@ export interface Table {
   status: TableStatus;
   invite_code: string | null;
   created_at_s: number;
+  resumed: TableResume | null;
 }
 
 export interface TableCreate {
@@ -326,6 +327,12 @@ export interface TableSettings {
 }
 
 export type TableStatus = "waiting" | "ready" | "started";
+
+export interface TableResume {
+  game_id: number;
+  host_side: number;
+  factions: Faction[];
+}
 
 export interface LobbyMessageSnapshot {
   tables: Table[];

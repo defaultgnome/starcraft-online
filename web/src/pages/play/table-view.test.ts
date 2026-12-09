@@ -37,6 +37,7 @@ function table(id: number, name: string, guest_id: number | null = null): Table 
     status: "waiting",
     invite_code: null,
     created_at_s: 0,
+    resumed: null,
   };
 }
 

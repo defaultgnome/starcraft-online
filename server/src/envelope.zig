@@ -121,6 +121,8 @@ pub const ClientMessage = union(enum) {
     command: CommandMessage,
     /// On a game: this seat agrees to play on untimed after a loss on time.
     play_on: PlayOn,
+    /// On a game: this seat saves it, or on a ranked game proposes, accepts or withdraws.
+    save: Save,
 
     /// Follow the envelope's channel. `last_seq` is the highest `seq` seen on it, 0 if none.
     pub const Subscribe = struct {
@@ -130,6 +132,12 @@ pub const ClientMessage = union(enum) {
     pub const Unsubscribe = struct {};
 
     pub const PlayOn = struct {};
+
+    pub const Save = struct {
+        action: enum { propose, accept, withdraw },
+        /// For `accept`: the `RoomStatus.save_offer` being answered. Otherwise 0.
+        offer: u32,
+    };
 
     pub const CommandMessage = struct {
         /// Chosen by the tab; echoed back in `events.ack` or `reject.client_id`.
@@ -206,6 +214,10 @@ pub const RoomRefusal = enum {
     /// The game has its result and nobody plays on.
     result_recorded,
     not_allowed,
+    /// The save offer accepted is no longer pending.
+    offer_withdrawn,
+    /// This seat has made all the save offers a game allows.
+    save_offers_spent,
     game_too_long,
     unavailable,
 };
@@ -222,6 +234,12 @@ pub const RoomStatus = struct {
     /// Ended by something the log does not hold (an account deleted, a guest expired): the view
     /// does not show it. No more commands are taken, play-on included.
     closed: bool,
+    /// While the game runs: which seats agreed to save it. Only a ranked game shows one seat.
+    save: [2]bool,
+    /// Saved: no result, and no more commands.
+    saved: bool,
+    /// Names the pending save offer, for `accept` to answer; 0 when none is.
+    save_offer: u32,
 };
 
 pub const Clock = struct {
@@ -269,6 +287,9 @@ test "events carry the engine's State hash as its hex string" {
                 .play_on = .{ false, false },
                 .untimed = false,
                 .closed = false,
+                .save = .{ false, false },
+                .saved = false,
+                .save_offer = 0,
             },
             .events = &.{},
             .hash = try engine.query.hashView(arena.allocator(), &view),

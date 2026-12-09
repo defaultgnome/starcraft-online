@@ -4,6 +4,8 @@ The seed and PRNG state never leave the server while a game is in progress (`vie
 
 Condition: seeds stay independent per game. Every seed comes from `std.crypto.random`, one per game, and is never reused or derived from another seed, a user, or a counter. If a seed could ever be reused or derived, an exported seed would let someone predict other games' dice, and this decision no longer holds.
 
+A resumed game ([ADR-0014](0014-rebuild-from-commands.md)) goes on with its parent's seed, so a game with a parent or a child is exported without one.
+
 ## Considered options
 
 - **Never export the seed (ADR-0007 as written).** Replays could be shown but not independently re-run and checked against the stored events.

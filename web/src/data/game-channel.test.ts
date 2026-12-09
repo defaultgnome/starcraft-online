@@ -6,6 +6,9 @@ const room: RoomStatus = {
   clock: null,
   result: null,
   play_on: [false, false],
+  save: [false, false],
+  saved: false,
+  save_offer: 0,
   untimed: false,
   closed: false,
 };

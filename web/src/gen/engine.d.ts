@@ -134,7 +134,8 @@ export type ClientEnvelope =
   | { channel: string; seq: number; type: "subscribe"; payload: ClientMessageSubscribe }
   | { channel: string; seq: number; type: "unsubscribe"; payload: ClientMessageUnsubscribe }
   | { channel: string; seq: number; type: "command"; payload: ClientMessageCommandMessage }
-  | { channel: string; seq: number; type: "play_on"; payload: ClientMessagePlayOn };
+  | { channel: string; seq: number; type: "play_on"; payload: ClientMessagePlayOn }
+  | { channel: string; seq: number; type: "save"; payload: ClientMessageSave };
 
 export type ServerEnvelope =
   | { channel: string; seq: number; type: "view"; payload: ServerMessageView }
@@ -771,6 +772,11 @@ export interface ClientMessageCommandMessage {
 export interface ClientMessagePlayOn {
 }
 
+export interface ClientMessageSave {
+  action: ClientMessageSaveAction;
+  offer: number;
+}
+
 export interface ServerMessageView {
   view: GameView;
   room: RoomStatus;
@@ -1038,12 +1044,17 @@ export type DecisionUnitTurnStage = "before_action" | "in_action" | "after_actio
 
 export type DecisionInputKind = "generic" | "targets" | "path";
 
+export type ClientMessageSaveAction = "propose" | "accept" | "withdraw";
+
 export interface RoomStatus {
   clock: Clock | null;
   result: Result | null;
   play_on: boolean[];
   untimed: boolean;
   closed: boolean;
+  save: boolean[];
+  saved: boolean;
+  save_offer: number;
 }
 
 export type ServerMessageRejectReason =
@@ -1195,7 +1206,7 @@ export interface Result {
   reason: ResultReason;
 }
 
-export type RoomRefusal = "not_seated" | "result_recorded" | "not_allowed" | "game_too_long" | "unavailable";
+export type RoomRefusal = "not_seated" | "result_recorded" | "not_allowed" | "offer_withdrawn" | "save_offers_spent" | "game_too_long" | "unavailable";
 
 export interface ListLocationUpgradeAt {
   unit: number;

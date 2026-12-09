@@ -8,5 +8,5 @@ Room state is never snapshotted. After a restart or reconnect, a room is rebuilt
 
 ## Consequences
 
-- A resumed game is always unranked. What saving does to the original ranked game is an open product question.
+- A resumed game is always unranked. Saving a ranked game needs both players and ends it with no result.
 - Deploys can restart at any time ([ADR-0015](0015-plain-restart-deploys.md)).
