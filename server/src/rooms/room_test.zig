@@ -295,6 +295,18 @@ test "a game the database ended takes no more commands" {
     try expectEqual(.not_allowed, (try room.playOn(101, 1)).?.room);
 }
 
+test "play-on is refused against a deleted account" {
+    var fixture: Fixture = undefined;
+    try fixture.init(1);
+    defer fixture.deinit();
+    const room = try fixture.load(100);
+    defer room.destroy();
+    try expect(try room.tick(160_000, 160));
+    try fixture.store.db.exec("UPDATE users SET deleted_at = 161 WHERE id = 2");
+    try expectEqual(.not_allowed, (try room.playOn(162, 1)).?.room);
+    try expectEqual(api.GameStatus.finished, try fixture.status());
+}
+
 test "a full log takes no more commands" {
     var fixture: Fixture = undefined;
     try fixture.init(null);
