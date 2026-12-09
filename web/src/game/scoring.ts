@@ -20,8 +20,9 @@ export const emptyLedger = (round: number): Ledger => ({ round, rows: [] });
 
 /** `viewRound` is the round of the view now: a resync can skip `round_started`. */
 export function addScores(ledger: Ledger, events: Event[], viewRound: number): Ledger {
-  const told = events.some((event) => "round_started" in event);
-  let round = told ? ledger.round : viewRound;
+  // The ledger's round is stale after a resync; rounds are consecutive, so trust the batch.
+  const started = events.find((event) => "round_started" in event);
+  let round = started ? started.round_started.round - 1 : viewRound;
   const rows = ledger.rows.map((row) => ({
     ...row,
     mission: [...row.mission] as Pair,
