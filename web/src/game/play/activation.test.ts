@@ -36,6 +36,7 @@ const reserve = unitAt(4, [], { deployed: false, profile: "marine" });
 interface Setup {
   legal?: Partial<Record<number, ActionKind[]>>;
   lost?: number[];
+  handProblem?: "end_illegal" | "not_in_coherency";
   problem?: MovePreview["check"]["problem"];
   seat?: number;
   /** Units added to the four on the board. */
@@ -74,7 +75,12 @@ function setup(options: Setup = {}) {
         if (move === null) return { kind: "waiting" };
         const check = { problem: options.problem ?? null, path: [], length: 540 };
         const lost = options.lost ?? [];
-        const rest = { followers: [], manual: [], hand_problem: null, placed: [] };
+        const rest = {
+          followers: [],
+          manual: [],
+          hand_problem: options.handProblem ?? null,
+          placed: [],
+        };
         return { kind: "ok", value: { move, check, lost, ...rest } };
       },
     };
@@ -238,6 +244,19 @@ describe("activation", () => {
     act(play.confirm);
     act(play.accept);
     expect(sent).toMatchObject([{ move: { followers: [{ x: 650, y: 650 }] } }]);
+    dispose();
+  });
+
+  it("lets the player accept the removal when a hand placement is refused", () => {
+    const { play, sent, pick, act, dispose } = setup({ lost: [1], handProblem: "end_illegal" });
+    pick(5);
+    act(() => play.chooseAction("move"));
+    act(() => play.drag(drag(600)));
+    expect(play.preview()).toMatchObject({ ready: true, lost: [1] });
+    expect(play.preview().lines).toContain("A Model cannot end there.");
+    act(play.confirm);
+    act(play.accept);
+    expect(sent).toMatchObject([{ move: { followers: [] } }]);
     dispose();
   });
 

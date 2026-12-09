@@ -196,7 +196,8 @@ function previewOf(
     return { lines: refused, ready: blind, lost: blind ? lost : [] };
   }
   if (hand_problem !== null) {
-    return { lines: [...lines, hand_words[hand_problem]], ready: false, lost };
+    // Still sendable: the player may accept the removal instead of placing again.
+    return { lines: [...lines, hand_words[hand_problem]], ready: true, lost };
   }
   return { lines, ready: true, lost };
 }

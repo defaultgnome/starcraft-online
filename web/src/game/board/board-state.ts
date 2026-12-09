@@ -163,7 +163,11 @@ function createPicks(options: BoardOptions) {
     reach: createMemo(() => ofUnit(reach_raw())),
     setReach: (reach: Reach | null) => void setReach(reach),
     draft: createMemo(() => ofUnit(draft_raw())),
-    setDraft: (draft: Move | null) => void setDraft(draft),
+    setDraft: (draft: Move | null) => {
+      setDraft(draft);
+      // Hand placements belong to one draft; stageEnd sets them again after this.
+      setPlaced([]);
+    },
     /** Followers the player put down by hand for the draft. */
     placed: placed_raw,
     setPlaced: (placed: HandPlaced[]) => void setPlaced(placed),

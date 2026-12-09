@@ -41,6 +41,6 @@ function reason(warning: Warning | null): string {
   // trailing Models by hand (R-081).
   return (
     `${count} of ${unit}'s Models have no legal position In Coherency. ${removed} removed ` +
-    "only if you go on: go back and drag a Model you can place yourself."
+    "only if you go on: go back and drag a Model with no place to somewhere legal yourself."
   );
 }
