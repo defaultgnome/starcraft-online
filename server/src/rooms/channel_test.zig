@@ -150,8 +150,6 @@ test "a clock that runs out is announced; both play on; a finished room leaves m
     // Watched, however long it idles.
     channel.tick(&table.server, arena, 100_000_000);
     try expect(table.server.rooms.locate(1) != null);
-    channel.concedeUser(&table.server, arena, 1, 100_000_000);
-    try expect((try table.records[1].last()).message == .events);
     // Idle, but still watched.
     channel.tick(&table.server, arena, 200_000_000);
     try expect(table.server.rooms.locate(1) != null);
@@ -251,11 +249,10 @@ test "a saved room the store has closed is dropped; one still saved stays" {
     try table.subscribeAll();
     const save: channel.Agreement = .{ .save = .{ .action = .propose, .offer = 0 } };
     try channel.agree(&table.server, arena, table.socket(0), 1, save, 101_000);
-    channel.dropClosed(&table.server, arena, 1);
+    // Somebody else's account going leaves it be.
+    try channel.deleteAccount(&table.server, arena, 99, 101);
     try expect(table.server.rooms.locate(1) != null);
-    const users = @import("../store/users.zig");
-    try users.deleteAccount(&table.game.store, 1, 102);
-    channel.dropClosed(&table.server, arena, 1);
+    try channel.deleteAccount(&table.server, arena, 1, 102);
     try expectEqual(null, table.server.rooms.locate(1));
     for (&table.records) |*record| try expect(record.closed);
     try table.server.rooms.ensure(&table.server.sockets, 1, 103);
@@ -264,16 +261,13 @@ test "a saved room the store has closed is dropped; one still saved stays" {
     try expect(!status.saved);
 }
 
-test "a live room opened while its account was being deleted is dropped" {
+test "a live room is dropped when its account is deleted" {
     var table: Table = undefined;
     try table.init(null);
     defer table.deinit();
     const arena = table.game.arena.allocator();
-    // After `concedeUser` looked, before the store deleted the account.
     try table.subscribeAll();
-    const users = @import("../store/users.zig");
-    try users.deleteAccount(&table.game.store, 1, 102);
-    channel.dropClosed(&table.server, arena, 1);
+    try channel.deleteAccount(&table.server, arena, 1, 102);
     try expectEqual(null, table.server.rooms.locate(1));
 }
 

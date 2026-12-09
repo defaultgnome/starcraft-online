@@ -8,6 +8,7 @@ const std = @import("std");
 const api = @import("api");
 const engine = @import("engine");
 const envelope = @import("envelope");
+const account_store = @import("../auth/account_store.zig");
 const games = @import("../games/access.zig");
 const Room = @import("Room.zig");
 const RoomHost = @import("RoomHost.zig");
@@ -118,20 +119,16 @@ pub fn shutdown(app: anytype, arena: Allocator, now_ms: i64) void {
     }
 }
 
-/// An account is going: its player concedes in each loaded game, so the opponent sees it. The
-/// store concedes the games that are not loaded.
-pub fn concedeUser(app: anytype, arena: Allocator, user_id: api.UserId, now_ms: i64) void {
-    var buffer: [RoomHost.rooms_max]api.GameId = undefined;
-    for (app.rooms.loadedIds(&buffer)) |game_id| {
-        tickOne(app, arena, game_id, now_ms);
-        // A room that does not seat the user, or is over, refuses: nothing to tell.
-        _ = send(app, arena, game_id, user_id, 0, .concede, now_ms);
-    }
+/// Deletes the account, which concedes its games in the store (one transaction: a failed delete
+/// concedes nothing), then drops each loaded room of the user's that the store closed behind its
+/// back, so it loads again as closed and its subscribers reconnect to the result.
+pub fn deleteAccount(app: anytype, arena: Allocator, user_id: api.UserId, now_s: u32) !void {
+    try account_store.deleteAccount(app.rooms.store, user_id, now_s);
+    dropClosed(app, arena, user_id);
 }
 
-/// After the account is deleted: drops each room of the user's that the store closed behind its
-/// back (a saved game, or one loaded after `concedeUser` looked), so it loads again as closed.
-pub fn dropClosed(app: anytype, arena: Allocator, user_id: api.UserId) void {
+/// Drops each room of the user's that the store closed behind its back.
+fn dropClosed(app: anytype, arena: Allocator, user_id: api.UserId) void {
     var buffer: [RoomHost.rooms_max]api.GameId = undefined;
     for (app.rooms.settledIds(&buffer)) |game_id| {
         var stale = false;
