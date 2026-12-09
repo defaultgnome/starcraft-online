@@ -51,7 +51,7 @@ const slot = (weapon: string, models = 2) => ({ weapon, upgrade: null, models })
 
 /** What the engine answers wrongly, or refuses. */
 interface Broken {
-  measure?: string;
+  targets?: string;
   problem?: string;
 }
 
@@ -60,10 +60,11 @@ function setup(actions: ActionKind[], first: Decision = activation(), broken: Br
   const engine = {
     legalActions: (_: GameView, unit: number) => ({ ok: unit === 1 ? actions : [] }),
     unitWeapons: () => ({ ok: [slot("rifle"), slot("bayonet"), slot("nades", 0)] }),
-    validTargets: () => ({ ok: [{ unit: 8, dice: 6, spotter: null, uses: null }] }),
+    validTargets: (_: GameView, _unit: number, weapon: number) =>
+      broken.targets !== undefined
+        ? { failure: broken.targets }
+        : { ok: [{ unit: weapon ? 9 : 8, dice: weapon ? 4 : 6, spotter: null, uses: null }] },
     chargeTargets: () => ({ ok: [8, 9] }),
-    measure: (_: GameView, _a: number, b: number) =>
-      broken.measure === undefined ? { ok: { engaged: b === 9 } } : { failure: broken.measure },
   } as unknown as Engine;
   const made = createRoot((dispose) => {
     const [selected, setSelected] = createSignal<number | null>(null, { ownedWrite: true });
@@ -144,16 +145,16 @@ describe("attacks", () => {
   it("aims a Close Combat Attack at the Engaged enemies with a combat weapon", () => {
     const { play, tap, labels, choose, dispose } = setup(["close_combat_attack"]);
     tap(1);
-    expect(labels()).toEqual(["Bayonet", "Bayonet at Marauders"]);
-    choose("Bayonet at Marauders");
+    expect(labels()).toEqual(["Bayonet", "Bayonet at Marauders: 4 dice"]);
+    choose("Bayonet at Marauders: 4 dice");
     expect(play.staged()).toMatchObject({ kind: "close_combat_attack", weapon: 1, target: 9 });
     dispose();
   });
 });
 
-describe("a Close Combat Attack the engine cannot measure", () => {
+describe("a Close Combat Attack the engine cannot answer", () => {
   it("says why", () => {
-    const failed = { measure: "The engine could not measure." };
+    const failed = { targets: "The engine could not measure." };
     const { play, tap, dispose } = setup(["close_combat_attack"], activation(), failed);
     tap(1);
     expect(play.menu()?.note).toBe("The engine could not measure.");
