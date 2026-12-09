@@ -5,6 +5,8 @@ const api = @import("api");
 const envelope = @import("envelope");
 const registry = @import("../notify/registry.zig");
 const channel = @import("channel.zig");
+const games = @import("../games/access.zig");
+const users = @import("../store/users.zig");
 const RoomHost = @import("RoomHost.zig");
 const Fixture = @import("room_test.zig").Fixture;
 const Allocator = std.mem.Allocator;
@@ -269,6 +271,41 @@ test "a live room is dropped when its account is deleted" {
     try table.subscribeAll();
     try channel.deleteAccount(&table.server, arena, 1, 102);
     try expectEqual(null, table.server.rooms.locate(1));
+}
+
+test "a room closed for an account's deletion takes no command; the stored result stays" {
+    var table: Table = undefined;
+    try table.init(null);
+    defer table.deinit();
+    const arena = table.game.arena.allocator();
+    try table.subscribeAll();
+    var buffer: [RoomHost.rooms_max]api.GameId = undefined;
+    try expectEqual(@as(usize, 1), channel.closeRooms(&table.server, arena, 1, &buffer).len);
+    // The window between the store's commit and the drop.
+    try users.deleteAccount(&table.game.store, 1, 102);
+    try channel.command(&table.server, arena, table.socket(1), 1, 5, .concede, 103_000);
+    try expectEqual(.result_recorded, (try table.records[1].last()).message.reject.reason.room);
+    const stored = (try games.loadForRoom(&table.game.store, arena, 1)).?;
+    try expectEqual(.finished, stored.status);
+    try expectEqual(@as(?u8, 1), stored.winner);
+}
+
+test "a failed account deletion concedes nothing and leaves the room live" {
+    var table: Table = undefined;
+    try table.init(null);
+    defer table.deinit();
+    const arena = table.game.arena.allocator();
+    try table.subscribeAll();
+    try table.game.store.db.exec(
+        "CREATE TRIGGER stuck BEFORE UPDATE ON users BEGIN SELECT RAISE(ABORT, 'stuck'); END",
+    );
+    const failed = channel.deleteAccount(&table.server, arena, 1, 102);
+    try std.testing.expect(std.meta.isError(failed));
+    try expectEqual(null, table.server.rooms.locate(1));
+    try table.server.rooms.ensure(&table.server.sockets, 1, 103);
+    try expect(!table.server.rooms.locate(1).?.status(103_000).closed);
+    const stored = (try games.loadForRoom(&table.game.store, arena, 1)).?;
+    try expect(stored.status != .finished);
 }
 
 test "a logged room entry that cannot be announced drops the room" {

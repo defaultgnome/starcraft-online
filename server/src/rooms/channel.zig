@@ -120,11 +120,42 @@ pub fn shutdown(app: anytype, arena: Allocator, now_ms: i64) void {
 }
 
 /// Deletes the account, which concedes its games in the store (one transaction: a failed delete
-/// concedes nothing), then drops each loaded room of the user's that the store closed behind its
-/// back, so it loads again as closed and its subscribers reconnect to the result.
+/// concedes nothing). First each loaded room of the user's is closed, so it takes no command
+/// while the store changes under it; then every such room is dropped, whether the delete worked
+/// or not, so it reloads from the store and its subscribers reconnect to what is stored.
 pub fn deleteAccount(app: anytype, arena: Allocator, user_id: api.UserId, now_s: u32) !void {
-    try account_store.deleteAccount(app.rooms.store, user_id, now_s);
+    var buffer: [RoomHost.rooms_max]api.GameId = undefined;
+    const closed = closeRooms(app, arena, user_id, &buffer);
+    const deleted = account_store.deleteAccount(app.rooms.store, user_id, now_s);
+    for (closed) |game_id| drop(app, game_id);
+    try deleted;
     dropClosed(app, arena, user_id);
+}
+
+/// Closes each loaded room that seats the user and is not over: it refuses commands from now on.
+/// Returns those rooms; the caller drops them (a closed room that stayed would misreport the
+/// stored game).
+pub fn closeRooms(
+    app: anytype,
+    arena: Allocator,
+    user_id: api.UserId,
+    buffer: *[RoomHost.rooms_max]api.GameId,
+) []const api.GameId {
+    var ids: [RoomHost.rooms_max]api.GameId = undefined;
+    var count: usize = 0;
+    for (app.rooms.settledIds(&ids)) |game_id| {
+        var closed = false;
+        publish(app, arena, game_id, CloseStep{
+            .rooms = &app.rooms,
+            .game_id = game_id,
+            .user_id = user_id,
+            .closed = &closed,
+        });
+        if (!closed) continue;
+        buffer[count] = game_id;
+        count += 1;
+    }
+    return buffer[0..count];
 }
 
 /// Drops each room of the user's that the store closed behind its back.
@@ -432,6 +463,21 @@ const IdleStep = struct {
         const room = step.rooms.locate(step.game_id) orelse return null;
         const since_s = room.idle_since_s.load(.monotonic);
         step.idle.* = since_s != 0 and step.now_s -| since_s > room_idle_s_max;
+        return null;
+    }
+};
+
+const CloseStep = struct {
+    rooms: *RoomHost,
+    game_id: api.GameId,
+    user_id: api.UserId,
+    closed: *bool,
+
+    pub fn run(step: CloseStep, _: Allocator, _: u32) !?Same {
+        const room = step.rooms.locate(step.game_id) orelse return null;
+        if (room.seatOf(step.user_id) == null or room.isOver()) return null;
+        room.closed = true;
+        step.closed.* = true;
         return null;
     }
 };
