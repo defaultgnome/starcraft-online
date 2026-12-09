@@ -7,7 +7,6 @@ const httpz = @import("httpz");
 const api = @import("api");
 const App = @import("App.zig");
 const Auth = @import("auth/Auth.zig");
-const sessions = @import("store/sessions.zig");
 const routes = @import("routes.zig");
 const static = @import("static.zig");
 const hub = @import("notify/hub.zig");
@@ -514,9 +513,9 @@ const SocketClient = struct {
     app: *App,
     user_id: api.UserId,
     socket: Socket,
-    session: sessions.Hash,
+    session: Auth.Hash,
 
-    const Context = struct { app: *App, user_id: api.UserId, session: sessions.Hash };
+    const Context = struct { app: *App, user_id: api.UserId, session: Auth.Hash };
 
     pub fn init(connection: *websocket.Conn, context: *const Context) !SocketClient {
         // httpz's own writes (pongs, close frames) block under `connection.lock`, which

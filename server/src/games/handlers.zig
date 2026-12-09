@@ -3,7 +3,7 @@
 const api = @import("api");
 const App = @import("../App.zig");
 const Exchange = @import("../http.zig").Exchange;
-const games = @import("../store/games.zig");
+const games = @import("access.zig");
 const rate_limit = @import("../auth/rate_limit.zig");
 
 const too_long_message = "This game is too long to export.";

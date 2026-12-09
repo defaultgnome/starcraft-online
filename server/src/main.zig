@@ -60,6 +60,7 @@ test {
     _ = @import("lobby/handlers.zig");
     _ = @import("lobby/handlers_test.zig");
     _ = @import("games/handlers_test.zig");
+    _ = @import("auth/sign_in_test.zig");
     _ = @import("notify/registry.zig");
     _ = @import("notify/channel_name.zig");
     _ = @import("lobby/channel.zig");

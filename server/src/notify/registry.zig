@@ -19,7 +19,7 @@ const std = @import("std");
 const assert = std.debug.assert;
 const api = @import("api");
 const http = @import("../http.zig");
-const sessions = @import("../store/sessions.zig");
+const Auth = @import("../auth/Auth.zig");
 const Name = @import("channel_name.zig").Name;
 const Allocator = std.mem.Allocator;
 
@@ -60,7 +60,7 @@ pub fn Registry(comptime Socket: type, comptime capacity: u32, comptime per_user
             socket: Socket,
             user_id: api.UserId,
             /// The session that opened it: signing that one out closes it.
-            session: sessions.Hash,
+            session: Auth.Hash,
             /// Slots of `channels`: `closeChannel` clears them, so none outlives its channel.
             subscriptions: [subscriptions_per_socket_max]?u16 = @splat(null),
             /// Publishes and catch-ups writing to the socket now; `remove` waits for them.
@@ -256,7 +256,7 @@ pub fn Registry(comptime Socket: type, comptime capacity: u32, comptime per_user
             self: *Self,
             socket: Socket,
             user_id: api.UserId,
-            session: sessions.Hash,
+            session: Auth.Hash,
             presence: anytype,
         ) error{ Full, TooManyForUser }!bool {
             self.lock();
@@ -315,7 +315,7 @@ pub fn Registry(comptime Socket: type, comptime capacity: u32, comptime per_user
         }
 
         /// The session a socket was opened with; null for an unknown one.
-        pub fn sessionOf(self: *Self, socket: Socket) ?sessions.Hash {
+        pub fn sessionOf(self: *Self, socket: Socket) ?Auth.Hash {
             self.lock();
             defer self.unlock();
             const index = self.find(socket) orelse return null;
@@ -348,9 +348,9 @@ pub fn Registry(comptime Socket: type, comptime capacity: u32, comptime per_user
         }
 
         /// Like `closeUser`, for the sockets of one session only.
-        pub fn closeSession(self: *Self, session: *const sessions.Hash) void {
+        pub fn closeSession(self: *Self, session: *const Auth.Hash) void {
             self.closeMatching(struct {
-                session: *const sessions.Hash,
+                session: *const Auth.Hash,
                 fn matches(match: @This(), entry: *const Entry) bool {
                     return std.mem.eql(u8, &entry.session, match.session);
                 }
@@ -527,7 +527,7 @@ pub fn Registry(comptime Socket: type, comptime capacity: u32, comptime per_user
     };
 }
 
-const one: sessions.Hash = @splat(1);
+const one: Auth.Hash = @splat(1);
 
 const FakeSocket = struct {
     record: *Record,
@@ -699,7 +699,7 @@ test "a socket's session is known while it is registered" {
     var presence: FakePresence = .{};
     try std.testing.expectEqual(null, registry.sessionOf(socket));
     _ = try registry.add(socket, 1, @splat(7), &presence);
-    try std.testing.expectEqual(@as(sessions.Hash, @splat(7)), registry.sessionOf(socket).?);
+    try std.testing.expectEqual(@as(Auth.Hash, @splat(7)), registry.sessionOf(socket).?);
 }
 
 test "a socket follows only so many channels" {
@@ -933,7 +933,7 @@ test "closing a session leaves the user's other sockets open" {
     var registry: Registry(FakeSocket, 2, 2) = .{ .io = std.testing.io };
     var presence: FakePresence = .{};
     var records: [2]FakeSocket.Record = @splat(.{});
-    const other: sessions.Hash = @splat(2);
+    const other: Auth.Hash = @splat(2);
     _ = try registry.add(.{ .record = &records[0] }, 1, one, &presence);
     _ = try registry.add(.{ .record = &records[1] }, 1, other, &presence);
     registry.closeSession(&one);

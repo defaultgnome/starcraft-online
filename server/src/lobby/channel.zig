@@ -12,7 +12,6 @@ const http = @import("../http.zig");
 const invite = @import("invite.zig");
 const Lobby = @import("Lobby.zig");
 const registry = @import("../notify/registry.zig");
-const sessions = @import("../store/sessions.zig");
 const Allocator = std.mem.Allocator;
 const log = std.log.scoped(.lobby);
 
@@ -91,11 +90,11 @@ pub fn sessionEnded(
     app: *App,
     arena: Allocator,
     user_id: api.UserId,
-    session: *const sessions.Hash,
+    session: *const Auth.Hash,
     now_s: u32,
 ) !void {
     app.sockets.closeSession(session);
-    if (!try sessions.anyLive(&app.store, user_id, now_s)) evict(app, arena, user_id);
+    if (!try app.auth.anyLive(user_id, now_s)) evict(app, arena, user_id);
 }
 
 /// For a user whose sessions just ended: closes their sockets and gives up their seat. A

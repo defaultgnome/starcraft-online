@@ -8,7 +8,7 @@ const Exchange = @import("../http.zig").Exchange;
 const account = @import("account.zig");
 const password = @import("password.zig");
 const rate_limit = @import("rate_limit.zig");
-const sessions = @import("../store/sessions.zig");
+const Auth = @import("Auth.zig");
 const users = @import("../store/users.zig");
 const verify = @import("verify_handlers.zig");
 const sign_out = @import("sign_out.zig");
@@ -75,7 +75,7 @@ pub fn logout(app: *App, ex: *Exchange) anyerror!void {
             // A guest has no way back in, so signing out ends the account.
             try guest.end(app, ex.arena, session.user_id, ex.now_s);
         } else {
-            try sessions.delete(&app.store, &session.hash);
+            try app.auth.endSessionByHash(&session.hash);
             try sign_out.session(app, ex.arena, session.user_id, &session.hash, ex.now_s);
         }
     }
@@ -175,7 +175,7 @@ pub fn startSession(
 ) !void {
     const token = try app.auth.createSession(user_id, password_hash, ex.now_s) orelse
         return ex.fail(.unauthorized, wrong_login, null);
-    try ex.setCookie(App.session_cookie, try ex.arena.dupe(u8, &token), sessions.lifetime_s);
+    try ex.setCookie(App.session_cookie, try ex.arena.dupe(u8, &token), Auth.lifetime_s);
 }
 
 pub fn readMe(app: *App, ex: *Exchange, user_id: api.UserId) !api.Me {
