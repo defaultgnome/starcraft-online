@@ -18,6 +18,9 @@ pub const Player = struct {
     victory_points: u16 = 0,
     /// The part of `victory_points` that came from destroyed Supply.
     victory_points_supply: u16 = 0,
+    /// Every award that makes up `victory_points`, so the split by Round and objective survives
+    /// a reload (#58).
+    score_log: []const ScoreEntry = &.{},
     /// This player's own Supply lost this Round; the opponent scores it (6.2).
     supply_lost_round: u16 = 0,
     /// This Phase.
@@ -28,6 +31,21 @@ pub const Player = struct {
     reserves_hidden: ?u16 = null,
     /// Table edge this player may not deploy from this Round.
     edges_denied: []const EdgeRef = &.{},
+};
+
+/// Soft limit: awards one player can have in a Round (Supply, Mission, and a Gather per
+/// Activation). Past `score_log_max` the award is refused (`apply.score`).
+pub const awards_per_round_max = 24;
+pub const score_log_max = awards_per_round_max * @import("game_view.zig").round_count_max;
+
+/// One award of Victory Points.
+pub const ScoreEntry = struct {
+    round: u8,
+    amount: u16,
+    /// Destroyed Supply rather than the Mission.
+    supply: bool,
+    /// The Mission Marker it came from, when one scored it alone.
+    marker: ?u8 = null,
 };
 
 /// Soft limit: denied stretches of edge in one Round. With the current data a player can deny at

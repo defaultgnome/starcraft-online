@@ -36,6 +36,40 @@ export function mapFileName(display_name: string): string {
   return folded.slice(0, 64).replace(/_+$/, "");
 }
 
+/** Map pictures (piece textures, backgrounds) in `data/maps/art/`, named by `MapTerrain.art`. */
+export const map_art_path = "/__dev/map-art";
+export const map_art_bytes_max = 8 * 1024 * 1024;
+
+const art_extension = /^(png|jpg|webp)$/;
+
+export function isMapArtName(name: string): boolean {
+  const [stem = "", extension = "", ...rest] = name.split(".");
+  return rest.length === 0 && isMapFileName(stem) && art_extension.test(extension);
+}
+
+/** "Rocky Ground.PNG" -> "rocky_ground.png"; null for a name or format the server refuses. */
+export function mapArtName(upload_name: string): string | null {
+  const dot = upload_name.lastIndexOf(".");
+  const extension = upload_name
+    .slice(dot + 1)
+    .toLowerCase()
+    .replace(/^jpeg$/, "jpg");
+  const name = `${mapFileName(upload_name.slice(0, Math.max(dot, 0)))}.${extension}`;
+  return isMapArtName(name) ? name : null;
+}
+
+export function mapArtUrl(name: string): string {
+  return `${map_art_path}/${encodeURIComponent(name)}`;
+}
+
+/** Writes the picture under the name `mapArtName` gives it, replacing one of the same name. */
+export async function uploadMapArt(file: File): Promise<string> {
+  const name = mapArtName(file.name);
+  if (name === null) throw new MapFilesError("pictures are .png, .jpg or .webp", 400);
+  await send(mapArtUrl(name), { method: "PUT", body: file });
+  return name;
+}
+
 export async function listMapFiles(): Promise<string[]> {
   const response = await send(map_files_path, { method: "GET" });
   const body: unknown = JSON.parse(await response.text());

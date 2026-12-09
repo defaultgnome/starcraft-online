@@ -1,6 +1,7 @@
 // The canvas: sizes itself, turns pointer events into world coordinates, and redraws on change.
 import { createEffect, createMemo, onSettled } from "solid-js";
 import { faction } from "../../theme";
+import { artImage } from "./art-images";
 import { type CanvasOverlay, drawMap, type Scene } from "./draw";
 import { type PointerInput, spaceStartsPan } from "./interaction";
 import type { PointerPhase } from "./page-state";
@@ -38,7 +39,8 @@ export function MapCanvas(props: {
     if (canvas === undefined || context === null || context === undefined) return;
     const ratio = window.devicePixelRatio;
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
-    drawMap(context, props.view(), palette(), props.scene(), size, props.overlays());
+    const art = (name: string) => artImage(name, requestDraw);
+    drawMap(context, props.view(), palette(), props.scene(), size, props.overlays(), art);
   };
   const requestDraw = () => {
     if (frame === 0) frame = requestAnimationFrame(paint);

@@ -313,5 +313,7 @@ pub const Event = union(enum) {
         amount: u16,
         /// Scored for destroyed Supply rather than the Mission.
         supply: bool,
+        /// The Mission Marker that scored it alone (Gather), if any.
+        marker: ?u8 = null,
     };
 };

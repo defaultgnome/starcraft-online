@@ -23,7 +23,10 @@ const viewOf = (decision: Decision, extra: Unit[] = [], colour: "red" | null = "
     players: [{ colour }, { colour: "blue" }],
   }) as unknown as GameView;
 const content = {
-  units: [{ id: "marine", name: "Marine", base_diameter_mm: 32 }],
+  units: [
+    { id: "marine", name: "Marine", base_diameter_mm: 32, speed_inches: 6 },
+    { id: "marauder", name: "Marauder", base_diameter_mm: 32, speed_inches: 3 },
+  ],
   deployment_cards: [
     {
       id: "acropolis",
@@ -296,6 +299,23 @@ describe("activation", () => {
     dispose();
   });
 
+  it("warns before an ability's move removes Models, as for any move (C7)", () => {
+    const { play, board, sent, act, dispose } = setup({ lost: [1] });
+    const to = { x: 600, y: 600 };
+    const move = { unit: 5, leader: 0, to, waypoints: null, distance: null, charge_targets: [] };
+    const path = { leader: 0, to, waypoints: [], followers: [] };
+    const priced = { unit: 5, ability: "orders" as const, targets: [], payment: [], discounts: [] };
+    act(() => board.setDraft(move));
+    act(() => play.stage({ kind: "use_ability", ...priced, owner: { unit: 5 }, option: 0, path }));
+    expect(play.preview().lost).toEqual([1]);
+    act(play.confirm);
+    expect(play.warning()).toEqual({ unit: "a Unit", count: 1, failed: false });
+    expect(sent).toEqual([]);
+    act(play.accept);
+    expect(sent).toHaveLength(1);
+    dispose();
+  });
+
   it("drops the action on Cancel, Pass, another Unit and a new view", () => {
     const { play, setView, pick, act, dispose } = setup();
     const drops = [
@@ -331,11 +351,24 @@ describe("Deploy", () => {
     expect(play.staged()).toEqual({ kind: "deploy", unit: 4, leader: 0, from, to });
     const ghost = { at: to, from, radius: 63 };
     expect(board.setDeployPick).toHaveBeenLastCalledWith({ edges: [edge], ghost });
-    expect(play.preview().lines).toEqual(["The engine checks the Deploy on Confirm."]);
+    expect(play.preview()).toEqual({ lines: ['Deploy 4.00"'], ready: true, lost: [] });
     act(play.confirm);
     expect(sent).toMatchObject([{ deploy: { unit: 4, from, to } }]);
     act(play.cancel);
     expect(board.setDeployPick).toHaveBeenLastCalledWith(null);
+    dispose();
+  });
+
+  it("says when the spot is beyond the Unit's Speed, and leaves the engine the last word", () => {
+    const slow = unitAt(4, [], { deployed: false, profile: "marauder" });
+    const { play, act, dispose } = setup({ extra: [slow], legal: { 4: ["deploy"] } });
+    act(() => play.select(4));
+    act(() => play.tap(null, to));
+    expect(play.preview().lines).toEqual([
+      'Deploy 4.00"',
+      'More than its Speed of 3": Confirm checks.',
+    ]);
+    expect(play.preview().ready).toBe(true);
     dispose();
   });
 

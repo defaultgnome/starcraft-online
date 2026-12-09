@@ -22,6 +22,7 @@ import { PlayControls } from "./play/PlayControls";
 import { createPlay } from "./play/play-state";
 import { useTurnAlert } from "./play/use-turn-alert";
 import { EndNotice, GameActions } from "./GameEnd";
+import { ScoringButton } from "./ScoringView";
 import { clockAt, rejectionMessage, takesCommands } from "./room-status";
 import { playersOf } from "./view-model";
 
@@ -127,6 +128,8 @@ function LiveScreen(props: LiveScreenProps) {
     send: (command) => props.send(command),
     board,
   });
+  const mission = () =>
+    props.content.mission_cards.find((card) => card.id === props.held.view.mission);
   props.listeners.onEvents = (events, ack) => {
     play.received(events, ack);
     feedback.received(events);
@@ -161,8 +164,13 @@ function LiveScreen(props: LiveScreenProps) {
           />
         </Show>
       }
-      actions={<GameActions {...props} />}
-      notice={<EndNotice {...props} names={names()} />}
+      actions={
+        <>
+          <ScoringButton view={props.held.view} names={names()} mission={mission()} />
+          <GameActions {...props} />
+        </>
+      }
+      notice={<EndNotice {...props} names={names()} mission={mission()} />}
     />
   );
 }

@@ -94,6 +94,21 @@ describe("an invite link opened signed out", () => {
   });
 });
 
+describe("an invite link and Discord sign in", () => {
+  const search = "?table=3&code=ABCD-EFGH";
+
+  it("survives the round trip through `/`", () => {
+    const to = redirectFor("/play", search, false, false);
+    const store = new Map<string, string>();
+    const storage = {
+      setItem: (key: string, value: string) => store.set(key, value),
+      removeItem: (key: string) => store.delete(key),
+    } as unknown as Storage;
+    rememberNext(storage, to?.slice("/sign-in".length) ?? "");
+    expect(redirectFor("/", "", true, false, store.get(next_key) ?? null)).toBe(`/play${search}`);
+  });
+});
+
 describe("isPublic", () => {
   it("does not treat a lookalike as public", () => {
     expect(isPublic("/devices")).toBe(false);

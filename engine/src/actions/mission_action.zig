@@ -42,6 +42,7 @@ pub fn handle(exec: *Exec, action: Command.MissionAction) Exec.Error!?Rejection 
                 .player = view.findUnit(action.unit).?.owner,
                 .amount = gather_victory_points,
                 .supply = false,
+                .marker = action.marker,
             } });
             // R-071.
             _ = try scoring.checkInstantWin(exec);

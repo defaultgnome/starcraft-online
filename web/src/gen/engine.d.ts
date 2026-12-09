@@ -396,6 +396,7 @@ export interface Player {
   cards: CardState[];
   victory_points: number;
   victory_points_supply: number;
+  score_log: ScoreEntry[];
   supply_lost_round: number;
   passed: boolean;
   reaction_used: boolean;
@@ -678,6 +679,7 @@ export interface EventVictoryPointsScored {
   player: number;
   amount: number;
   supply: boolean;
+  marker: number | null;
 }
 
 export interface EventCardReadied {
@@ -993,6 +995,13 @@ export interface CardState {
   card: CardRef;
   exhausted: boolean;
   used_game: boolean;
+}
+
+export interface ScoreEntry {
+  round: number;
+  amount: number;
+  supply: boolean;
+  marker: number | null;
 }
 
 export interface EdgeRef {

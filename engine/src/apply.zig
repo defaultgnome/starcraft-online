@@ -61,6 +61,7 @@ pub const ApplyError = Allocator.Error || error{
     UnitDestroyed,
     InvalidEdge,
     EdgesFull,
+    ScoreLogFull,
     UnitIdReused,
     UnitNotOnBattlefield,
 };
@@ -126,7 +127,7 @@ pub fn apply(arena: Allocator, game: *GameView, event: Event) ApplyError!void {
         .weapons_fired_cut => |cut| try cutWeapons(arena, game, cut),
         .marker_changed => |changed| try setMarker(game, changed.marker, changed.value),
         .marker_carried => |held| try carryMarker(arena, game, held),
-        .victory_points_scored => |scored| try score(game, scored),
+        .victory_points_scored => |scored| try score(arena, game, scored),
         .round_cleaned_up => try cleanUpRound(arena, game),
         .phase_cleaned_up => try cleanUpPhase(arena, game),
         .game_ended => |result| try endGame(game, result),
@@ -599,10 +600,17 @@ fn carryMarker(arena: Allocator, game: *GameView, held: Event.MarkerCarried) App
     (try unitOf(arena, game, held.unit)).carrying_marker = held.marker;
 }
 
-fn score(game: *GameView, scored: Event.VictoryPointsScored) ApplyError!void {
+fn score(arena: Allocator, game: *GameView, scored: Event.VictoryPointsScored) ApplyError!void {
     const player = try playerOf(game, scored.player);
     player.victory_points +|= scored.amount;
     if (scored.supply) player.victory_points_supply +|= scored.amount;
+    if (player.score_log.len >= player_file.score_log_max) return error.ScoreLogFull;
+    player.score_log = try appended(player_file.ScoreEntry, arena, player.score_log, .{
+        .round = game.round,
+        .amount = scored.amount,
+        .supply = scored.supply,
+        .marker = scored.marker,
+    });
 }
 
 /// Rules 8.9.5 and 10.1: what lasts to the end of the Round ends.

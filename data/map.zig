@@ -9,6 +9,8 @@ pub const Map = struct {
     /// 1/100 inch, e.g. 5400 for a 54" Standard battlefield.
     width: i32,
     height: i32,
+    /// Names the background picture, stretched over the battlefield; the engine ignores it.
+    art: ?[]const u8 = null,
     /// A piece's `on` is an index into this list.
     terrain: []const Terrain,
 };

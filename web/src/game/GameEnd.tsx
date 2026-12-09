@@ -3,6 +3,7 @@
 import { Show } from "solid-js";
 import type { HeldView } from "../data/game-channel";
 import type { GameInfo } from "../gen/api";
+import type { MissionCard } from "../gen/data";
 import type { ClientMessageSave, Command } from "../gen/engine";
 import { toast } from "../ui/toast";
 import { ConcedeButton } from "./ConcedeButton";
@@ -47,6 +48,7 @@ export function EndNotice(props: {
   held: HeldView;
   info: GameInfo;
   names: [string, string];
+  mission: MissionCard | undefined;
   onPlayOn(): void;
   onSave(ask: ClientMessageSave): void;
 }) {
@@ -70,6 +72,7 @@ export function EndNotice(props: {
         view={props.held.view}
         seat={props.info.seat}
         names={props.names}
+        mission={props.mission}
         onPlayOn={props.onPlayOn}
         onClose={result_screen.close}
       />
