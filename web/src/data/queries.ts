@@ -57,7 +57,10 @@ export function useActiveGame(enabled: () => boolean) {
   }));
 }
 
-/** Who plays a game, and under which Rules Version: fixed once the game exists. */
+/**
+ * Who plays a game, and under which Rules Version. Only its status changes, so a game's end
+ * invalidates it.
+ */
 export function useGameInfo(game_id: () => number) {
   return useQuery(() => {
     const id = game_id();

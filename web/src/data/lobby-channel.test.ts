@@ -28,6 +28,7 @@ test("the snapshot sets the online count and reports a start", () => {
     "started 9",
     `invalidate ${JSON.stringify(keys.tables)}`,
     `invalidate ${JSON.stringify(keys.active_game)}`,
+    `invalidate ${JSON.stringify(keys.games)}`,
   ]);
 });
 
@@ -57,6 +58,7 @@ test("table_started is reported before the tables are invalidated", () => {
     "started 9",
     `invalidate ${JSON.stringify(keys.tables)}`,
     `invalidate ${JSON.stringify(keys.active_game)}`,
+    `invalidate ${JSON.stringify(keys.games)}`,
   ]);
 });
 

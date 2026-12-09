@@ -48,7 +48,7 @@ export function staleKeys(message: LobbyEnvelope): (readonly unknown[])[] {
     // A snapshot follows a reconnect and a start makes a game: both may change the banner.
     case "snapshot":
     case "table_started":
-      return [keys.tables, keys.active_game];
+      return [keys.tables, keys.active_game, keys.games];
     case "table_upserted":
     case "table_removed":
       return [keys.tables];
