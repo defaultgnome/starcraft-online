@@ -51,6 +51,12 @@ export function drawPreview(
     if (spot.at === null || model === undefined) continue;
     ghost(ctx, camera, spot.at, model.base.circle.radius, colour);
   }
+  // Hand-placed Models the engine has not taken yet: all of them or none are drawn above.
+  const unaccepted = preview.manual.length === 0 ? preview.placed : [];
+  for (const { model, at } of unaccepted) {
+    const base = unit.models[model]?.base.circle.radius;
+    if (base !== undefined) ghost(ctx, camera, at, base, palette.bad);
+  }
   for (const index of lost) {
     const model = unit.models[index];
     if (model !== undefined) cross(ctx, camera, model, palette.bad);

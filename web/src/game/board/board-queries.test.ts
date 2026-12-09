@@ -1,4 +1,4 @@
-import { expect, test, vi } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import type { Engine } from "../../engine/engine";
 import type { GameView, Move } from "../../gen/engine";
 import { measureOf, previewOf, shadingOf, sightOf } from "./board-queries";
@@ -45,6 +45,48 @@ test("an illegal move asks for no followers", () => {
   const preview = previewOf(engine, view, move);
   expect(preview).toMatchObject({ kind: "ok", value: { followers: [], lost: [] } });
   expect(placeFollowers).not.toHaveBeenCalled();
+});
+
+describe("hand-placed followers (R-001)", () => {
+  const placed = [{ model: 2, at: { x: 9, y: 9 } }];
+  const everyone = [
+    { x: 2, y: 2 },
+    { x: 9, y: 9 },
+  ];
+  const engineWith = (problem: "end_illegal" | null) => {
+    const checkFollowers = vi.fn(() => ({ ok: { problem } }));
+    const engine = {
+      checkMove: () => ({ ok: { problem: null, path: [], length: 3 } }),
+      placeFollowers: () => ({ ok: spots }),
+      checkFollowers,
+    } as unknown as Engine;
+    return { engine, checkFollowers };
+  };
+
+  test("a legal hand placement saves the lost Model and sends every follower's spot", () => {
+    const { engine, checkFollowers } = engineWith(null);
+    const preview = previewOf(engine, view, move, placed);
+    expect(checkFollowers).toHaveBeenCalledWith(view, move, everyone);
+    expect(preview).toMatchObject({
+      kind: "ok",
+      value: { lost: [], manual: everyone, hand_problem: null },
+    });
+  });
+
+  test("an illegal one leaves the Model lost and says why", () => {
+    const { engine } = engineWith("end_illegal");
+    expect(previewOf(engine, view, move, placed)).toMatchObject({
+      kind: "ok",
+      value: { lost: [2], manual: [], hand_problem: "end_illegal" },
+    });
+  });
+
+  test("nothing is asked until every lost Model is placed", () => {
+    const { engine, checkFollowers } = engineWith(null);
+    const preview = previewOf(engine, view, move, [{ model: 1, at: { x: 5, y: 5 } }]);
+    expect(checkFollowers).not.toHaveBeenCalled();
+    expect(preview).toMatchObject({ kind: "ok", value: { lost: [2], manual: [] } });
+  });
 });
 
 test("sight asks about every other Unit on the board", () => {

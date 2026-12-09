@@ -3,6 +3,7 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const abilities = @import("../abilities.zig");
+const followers_action = @import("../actions/followers.zig");
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const GameView = @import("../game_view.zig").GameView;
@@ -113,6 +114,53 @@ pub fn placeFollowers(
         error.DeployRefused => unreachable,
     };
     return placement.spots;
+}
+
+/// Whether hand-placed Followers are accepted after a legal move (R-081).
+pub const FollowersCheck = struct {
+    /// Null when `followers` are legal.
+    problem: ?Problem,
+
+    pub const Problem = enum {
+        /// Not one position per Follower, off the battlefield, or not a legal end.
+        end_illegal,
+        not_in_coherency,
+    };
+};
+
+/// What `Command.followers` would be judged as, for a legal `move`: one position per Follower.
+pub fn checkFollowers(
+    arena: Allocator,
+    view: *const GameView,
+    move: Move,
+    followers: []const Point,
+) Error!FollowersCheck {
+    var scratch: Scratch = .{ .arena = arena };
+    const board = try scratch.boardOf(view);
+    const reader: Reader = .{ .view = view, .arena = arena, .scratch = &scratch };
+    const leader = try leadingModel(&reader, board, move.unit, move.leader);
+    const checked = try judge(&reader, &leader, move);
+    try scratch.check();
+    if (checked.problem != null) return error.IllegalMove;
+    const request: followers_action.Request = .{
+        .path = checked.path,
+        .rule = ruleOf(move),
+        .manual = followers,
+    };
+    const judged = try followers_action.manualSpots(
+        arena,
+        &leader.obstacles,
+        leader.unit.models,
+        move.leader,
+        request,
+    );
+    return switch (judged) {
+        .spots => .{ .problem = null },
+        .rejected => |rejection| .{ .problem = switch (rejection) {
+            .not_in_coherency => .not_in_coherency,
+            else => .end_illegal,
+        } },
+    };
 }
 
 /// Moving by the Unit's movement rules, as the server's moves do.
@@ -265,4 +313,42 @@ test "a preview goes as far as the Unit's Speed is now" {
     }};
     const buffed = try checkMove(arena.allocator(), &view, move);
     try std.testing.expectEqual(null, buffed.problem);
+}
+
+test "a preview lets a Large Unit cross the Size 1 wall it would crush" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const wall = [_]geometry.Point{
+        .{ .x = 1200, .y = 500 },
+        .{ .x = 1250, .y = 500 },
+        .{ .x = 1250, .y = 1500 },
+        .{ .x = 1200, .y = 1500 },
+    };
+    var terrain: [1]geometry.Terrain = .{.{ .footprint = &wall, .size = 1, .kind = .wall }};
+    var units = [_]Unit{.{
+        .id = 1,
+        .owner = 0,
+        .profile = .siege_tank,
+        .deployed = true,
+        .models = &.{.{
+            .position = .{ .x = 1000, .y = 1000 },
+            .base = .{ .circle = .{ .radius = 63 } },
+            .damage = 0,
+        }},
+    }};
+    var view: GameView = .{
+        .rules_version = .current,
+        .round = 1,
+        .phase = .movement,
+        .map = .{ .width = 4400, .height = 3000, .terrain = &terrain },
+        .units = &units,
+        .decisions = &.{},
+    };
+    const move: Move = .{ .unit = 1, .leader = 0, .to = .{ .x = 1620, .y = 1000 } };
+    const crushed = try checkMove(arena.allocator(), &view, move);
+    try std.testing.expectEqual(null, crushed.problem);
+    // The same Unit with the wall at Size 2 is stopped by it.
+    terrain[0].size = 2;
+    const stopped = try checkMove(arena.allocator(), &view, move);
+    try std.testing.expect(stopped.problem != null);
 }

@@ -1,6 +1,6 @@
 // The game screen on the live channel: the server's view, drawn and kept current.
 import { profileName } from "./unit-name";
-import { createEffect, createMemo, createSignal, Match, Show, Switch, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, Match, Show, Switch } from "solid-js";
 import { Async } from "../data/Async";
 import { useContentData } from "../data/content";
 import { type GameChannelListeners, type HeldView, useGameChannel } from "../data/game-channel";
@@ -10,7 +10,7 @@ import { settings } from "../data/settings";
 import { connection } from "../data/ws";
 import type { GameInfo } from "../gen/api";
 import type { ContentData } from "../gen/data";
-import type { ClientMessageSave, Command, Event } from "../gen/engine";
+import type { ClientMessageSave, Command } from "../gen/engine";
 import { ErrorState, Spinner } from "../ui/states";
 import { toast } from "../ui/toast";
 import { Board } from "./board/Board";
@@ -22,7 +22,6 @@ import { PlayControls } from "./play/PlayControls";
 import { createPlay } from "./play/play-state";
 import { useTurnAlert } from "./play/use-turn-alert";
 import { EndNotice, GameActions } from "./GameEnd";
-import { addScores, emptyLedger } from "./scoring";
 import { ScoringButton } from "./ScoringView";
 import { clockAt, rejectionMessage, takesCommands } from "./room-status";
 import { playersOf } from "./view-model";
@@ -97,18 +96,9 @@ function LiveScreen(props: LiveScreenProps) {
   const now_ms = useNow(() => props.held.room.clock !== null);
   const lost_at_ms = useLostAt();
   const clocks = createMemo(() => clockAt(props.held, now_ms(), lost_at_ms()));
-  const names = (): [string, string] => {
-    const [first, second] = props.info.players;
-    return [first?.user.username ?? "", second?.user.username ?? ""];
-  };
+  const names = () => namesOf(props.info);
   const players = createMemo(() => playersOf(props.held.view, props.content, names(), clocks));
-  const feedback = createFeedback({
-    view: () => props.held.view,
-    content: () => props.content,
-    names,
-    settings,
-    now_ms: () => performance.now(),
-  });
+  const feedback = liveFeedback(props, names);
   const board = createBoard({
     view: () => props.held.view,
     engine: () => props.engine(),
@@ -129,13 +119,8 @@ function LiveScreen(props: LiveScreenProps) {
     send: (command) => props.send(command),
     board,
   });
-  const { ledger, mission, received } = useScoring(props);
-  props.listeners.onEvents = (events, ack) => {
-    received(events);
-    play.received(events, ack);
-    feedback.received(events);
-  };
-  props.listeners.onReject = play.rejected;
+  const mission = () => missionOf(props);
+  listen(props, play, feedback);
   // Not tied to the feed: a reconnect must not announce the same turn again.
   useTurnAlert(() => play.yours() && open());
   return (
@@ -167,28 +152,44 @@ function LiveScreen(props: LiveScreenProps) {
       }
       actions={
         <>
-          <ScoringButton
-            view={props.held.view}
-            ledger={ledger()}
-            names={names()}
-            mission={mission()}
-          />
+          <ScoringButton view={props.held.view} names={names()} mission={mission()} />
           <GameActions {...props} />
         </>
       }
-      notice={<EndNotice {...props} names={names()} ledger={ledger()} mission={mission()} />}
+      notice={<EndNotice {...props} names={names()} mission={mission()} />}
     />
   );
 }
 
-/** Per-round VP is only in the events; the view keeps totals. */
-function useScoring(props: LiveScreenProps) {
-  const [ledger, setLedger] = createSignal(emptyLedger(untrack(() => props.held.view.round)));
-  const mission = () =>
-    props.content.mission_cards.find((card) => card.id === props.held.view.mission);
-  const received = (events: Event[]) =>
-    setLedger((kept) => addScores(kept, events, props.held.view.round));
-  return { ledger, mission, received };
+function listen(
+  props: LiveScreenProps,
+  play: ReturnType<typeof createPlay>,
+  feedback: ReturnType<typeof createFeedback>,
+) {
+  props.listeners.onEvents = (events, ack) => {
+    play.received(events, ack);
+    feedback.received(events);
+  };
+  props.listeners.onReject = play.rejected;
+}
+
+function missionOf(props: LiveScreenProps) {
+  return props.content.mission_cards.find((card) => card.id === props.held.view.mission);
+}
+
+function namesOf(info: LiveScreenProps["info"]): [string, string] {
+  const [first, second] = info.players;
+  return [first?.user.username ?? "", second?.user.username ?? ""];
+}
+
+function liveFeedback(props: LiveScreenProps, names: () => [string, string]) {
+  return createFeedback({
+    view: () => props.held.view,
+    content: () => props.content,
+    names,
+    settings,
+    now_ms: () => performance.now(),
+  });
 }
 
 /** When the connection was last lost, or `null`. */

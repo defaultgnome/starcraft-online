@@ -1,5 +1,5 @@
 // The words of an Activation: the Actions' names, and why a path cannot be taken.
-import type { ActionKind, MoveCheckProblem } from "../../gen/engine";
+import type { ActionKind, FollowersCheckProblem, MoveCheckProblem } from "../../gen/engine";
 import type { PathKind } from "./staged";
 
 export const action_labels: Record<ActionKind, string> = {
@@ -23,6 +23,12 @@ export const problem_words: Record<MoveCheckProblem, string> = {
   blocked: "The way there is blocked.",
   too_far: "That is further than the Unit's Speed.",
   target_not_engaged: "That does not Engage every target.",
+};
+
+/** Why a trailing Model cannot be put where the player dropped it (R-081). */
+export const hand_words: Record<FollowersCheckProblem, string> = {
+  end_illegal: "A Model cannot end there.",
+  not_in_coherency: "The Unit would not be In Coherency there.",
 };
 
 export function isPath(kind: ActionKind): kind is PathKind {

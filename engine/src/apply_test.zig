@@ -309,6 +309,22 @@ test "cards are exhausted; Victory Points and the first player are recorded" {
     try table.run(.{ .victory_points_scored = .{ .player = 1, .amount = 3, .supply = true } });
     try testing.expectEqual(5, table.view.players[1].victory_points);
     try testing.expectEqual(3, table.view.players[1].victory_points_supply);
+    // The log keeps each award with the Round it was scored in (#58).
+    const log = table.view.players[1].score_log;
+    try testing.expectEqual(2, log.len);
+    try testing.expectEqual(table.view.round, log[1].round);
+    try testing.expect(log[1].supply and !log[0].supply);
+    try testing.expectEqual(null, log[0].marker);
+    // A later Round files under its own number, and each source keeps its own entry.
+    try table.run(.{ .round_started = .{ .round = 2 } });
+    try table.run(.{ .victory_points_scored = .{ .player = 1, .amount = 1, .supply = false } });
+    try table.run(.{ .victory_points_scored = .{ .player = 1, .amount = 4, .supply = true } });
+    const later = table.view.players[1].score_log;
+    try testing.expectEqual(4, later.len);
+    try testing.expectEqual(2, later[2].round);
+    try testing.expect(later[0].round != later[2].round);
+    try testing.expect(!later[2].supply and later[3].supply);
+    try testing.expectEqual(10, table.view.players[1].victory_points);
 
     try table.run(.{ .first_player_set = .{ .player = 1, .locked = true } });
     try testing.expectEqual(1, table.view.first_player);

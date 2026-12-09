@@ -37,9 +37,10 @@ function reason(warning: Warning | null): string {
     );
   }
   const removed = count === 1 ? "It is" : "They are";
+  // R-001: the engine removes a Model only when no legal position exists; a player may place
+  // trailing Models by hand (R-081).
   return (
-    `${count} of ${unit}'s Models have no legal position left, even after three ` +
-    `placement orders. ${removed} removed if you go on; every Model that has a legal ` +
-    "position stays."
+    `${count} of ${unit}'s Models have no legal position In Coherency. ${removed} removed ` +
+    "only if you go on: go back and drag a Model with no place to somewhere legal yourself."
   );
 }

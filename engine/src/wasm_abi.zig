@@ -69,6 +69,14 @@ pub const MoveInput = struct {
     move: query.Move,
 };
 
+/// `checkFollowers`: a move, and where the Unit's other Models are put by hand.
+pub const FollowersInput = struct {
+    view: GameView,
+    move: query.Move,
+    /// One position per Follower, in Model order.
+    followers: []const geometry.Point,
+};
+
 pub const MoveReachInput = struct {
     view: GameView,
     reach: query.Reach,
@@ -176,6 +184,15 @@ fn checkMoveInput(arena: Allocator, input: MoveInput) RunError!query.MoveCheck {
 /// Result buffer for `MoveInput` JSON; the caller frees it with `gpa`.
 pub fn placeFollowersJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
     return call(gpa, MoveInput, []const query.Follower, placeFollowersInput, input_json);
+}
+
+/// Result buffer for `FollowersInput` JSON; the caller frees it with `gpa`.
+pub fn checkFollowersJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
+    return call(gpa, FollowersInput, query.FollowersCheck, checkFollowersInput, input_json);
+}
+
+fn checkFollowersInput(arena: Allocator, input: FollowersInput) RunError!query.FollowersCheck {
+    return query.checkFollowers(arena, &input.view, input.move, input.followers);
 }
 
 /// Result buffer for `MoveReachInput` JSON; the caller frees it with `gpa`.
@@ -504,6 +521,11 @@ pub const typescript_exports =
     \\   * `WasmResult<Spot[]>` out. A Spot with `at` null has no legal place (a casualty).
     \\   */
     \\  placeFollowers(ptr: number, len: number): number;
+    \\  /**
+    \\   * Are these hand-placed Followers legal after a legal move (R-081): JSON `FollowersInput`
+    \\   * in, `WasmResult<FollowersCheck>` out. `followers` holds one point per Follower.
+    \\   */
+    \\  checkFollowers(ptr: number, len: number): number;
     \\  /**
     \\   * The shading of a Move, Run or Disengage: JSON `MoveReachInput` in,
     \\   * `WasmResult<Shading>` out. `cells` holds `rows` rows of `columns` characters, '#' where

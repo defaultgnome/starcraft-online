@@ -10,10 +10,9 @@ const invite = @import("invite.zig");
 const slot = @import("slot.zig");
 const rules = @import("../lists/validate.zig");
 const channel = @import("channel.zig");
-const users = @import("../store/users.zig");
+const profiles = @import("../profiles/access.zig");
 const owned = @import("../lists/owned.zig");
 const access = @import("../games/access.zig");
-const games = @import("../store/games.zig");
 const game_setup = @import("../rooms/setup.zig");
 
 const log = std.log.scoped(.tables);
@@ -50,7 +49,7 @@ pub fn all(app: *App, ex: *Exchange) anyerror!void {
 pub fn create(app: *App, ex: *Exchange) anyerror!void {
     const user_id = try app.requireUser(ex);
     const request = try ex.body(api.TableCreate);
-    const host = try users.publicUser(&app.store, ex.arena, user_id);
+    const host = try profiles.publicUser(&app.store, ex.arena, user_id);
     var random: [invite.random_len]u8 = undefined;
     try app.io.randomSecure(&random);
     const online = app.sockets.isOnline(user_id);
@@ -76,7 +75,7 @@ pub fn resumeGame(app: *App, ex: *Exchange) anyerror!void {
         return refuseResume(ex, err);
     var random: [invite.random_len]u8 = undefined;
     try app.io.randomSecure(&random);
-    const host = try users.publicUser(&app.store, ex.arena, user_id);
+    const host = try profiles.publicUser(&app.store, ex.arena, user_id);
     const change = channel.applied(app, ex.arena, .{ .create = .{
         .host = host,
         .request = .{
@@ -121,7 +120,7 @@ pub fn join(app: *App, ex: *Exchange) anyerror!void {
     const user_id = try app.requireUser(ex);
     const table_id = try ex.paramId("id");
     const request = try ex.body(api.TableJoin);
-    const user = try users.publicUser(&app.store, ex.arena, user_id);
+    const user = try profiles.publicUser(&app.store, ex.arena, user_id);
     const online = app.sockets.isOnline(user_id);
     const change = channel.applied(app, ex.arena, .{ .join = .{
         .table_id = table_id,
@@ -219,7 +218,7 @@ pub fn start(app: *App, ex: *Exchange) anyerror!void {
 
 /// The lists are read again: the game keeps them as they are now.
 fn createGame(app: *App, ex: *Exchange, starting: Lobby.Starting) !api.GameId {
-    var players: [2]games.Player = undefined;
+    var players: [2]access.Player = undefined;
     for (&players, starting.players) |*player, seated| {
         const found = try owned.find(&app.store, ex.arena, seated.user_id, seated.list_id.?);
         const list = found orelse
@@ -239,7 +238,7 @@ fn createGame(app: *App, ex: *Exchange, starting: Lobby.Starting) !api.GameId {
     var game_seed: [32]u8 = undefined;
     try app.io.randomSecure(&game_seed);
     const setup = try buildSetup(ex, players, starting.settings, &game_seed);
-    const game_id = try games.createFromTable(&app.store, ex.arena, .{
+    const game_id = try access.createFromTable(&app.store, ex.arena, .{
         .settings = starting.settings,
         .players = players,
         .seed = game_seed,
@@ -260,7 +259,7 @@ fn resumeStart(
     var players: [2]api.UserId = undefined;
     players[resumed.host_side] = starting.players[0].user_id;
     players[1 - resumed.host_side] = starting.players[1].user_id;
-    const game_id = games.createResumed(&app.store, ex.arena, .{
+    const game_id = access.createResumed(&app.store, ex.arena, .{
         .parent_id = resumed.game_id,
         .settings = starting.settings,
         .players = players,
@@ -293,7 +292,7 @@ fn openRoom(app: *App, ex: *Exchange, game_id: api.GameId) void {
 /// Before any row: a Setup the engine refuses never becomes a game.
 fn buildSetup(
     ex: *Exchange,
-    players: [2]games.Player,
+    players: [2]access.Player,
     settings: api.TableSettings,
     seed: []const u8,
 ) !engine.Setup {

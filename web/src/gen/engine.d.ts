@@ -222,6 +222,16 @@ export interface Spot {
   in_coherency: boolean;
 }
 
+export interface FollowersInput {
+  view: GameView;
+  move: Move;
+  followers: Point[];
+}
+
+export interface FollowersCheck {
+  problem: FollowersCheckProblem | null;
+}
+
 export interface MoveReachInput {
   view: GameView;
   reach: Reach;
@@ -386,6 +396,7 @@ export interface Player {
   cards: CardState[];
   victory_points: number;
   victory_points_supply: number;
+  score_log: ScoreEntry[];
   supply_lost_round: number;
   passed: boolean;
   reaction_used: boolean;
@@ -668,6 +679,7 @@ export interface EventVictoryPointsScored {
   player: number;
   amount: number;
   supply: boolean;
+  marker: number | null;
 }
 
 export interface EventCardReadied {
@@ -863,6 +875,8 @@ export interface Point {
   y: number;
 }
 
+export type FollowersCheckProblem = "end_illegal" | "not_in_coherency";
+
 export interface Reach {
   unit: number;
   leader: number;
@@ -981,6 +995,13 @@ export interface CardState {
   card: CardRef;
   exhausted: boolean;
   used_game: boolean;
+}
+
+export interface ScoreEntry {
+  round: number;
+  amount: number;
+  supply: boolean;
+  marker: number | null;
 }
 
 export interface EdgeRef {
@@ -1320,6 +1341,11 @@ export interface EngineExports {
    * `WasmResult<Spot[]>` out. A Spot with `at` null has no legal place (a casualty).
    */
   placeFollowers(ptr: number, len: number): number;
+  /**
+   * Are these hand-placed Followers legal after a legal move (R-081): JSON `FollowersInput`
+   * in, `WasmResult<FollowersCheck>` out. `followers` holds one point per Follower.
+   */
+  checkFollowers(ptr: number, len: number): number;
   /**
    * The shading of a Move, Run or Disengage: JSON `MoveReachInput` in,
    * `WasmResult<Shading>` out. `cells` holds `rows` rows of `columns` characters, '#' where

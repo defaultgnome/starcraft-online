@@ -1,11 +1,12 @@
 // The path being picked for a Move, Run, Disengage or Charge move: its Leading Model, its end,
 // its preview.
 import type { Engine } from "../../engine/engine";
-import type { GameView, Point, Unit } from "../../gen/engine";
+import type { GameView, Move, Point, Unit } from "../../gen/engine";
 import { deployedUnits } from "../board/battlefield";
+import { type HandPlaced, previewOf as askPreview } from "../board/board-queries";
 import type { BoardModel, LeadingModelDrag } from "../board/board-state";
 import { inchLabel } from "../board/ruler";
-import { action_labels, problem_words } from "./action-words";
+import { action_labels, hand_words, problem_words } from "./action-words";
 import type { Declared } from "./charge-memory";
 import type { PathKind, Staged } from "./staged";
 
@@ -37,6 +38,10 @@ interface Pick {
   /** The roll of a Charge move; null where the Unit's Speed rules. */
   distance: number | null;
   targets: number[] | null;
+  /** Where the end was last staged; null before the first. */
+  end: Point | null;
+  /** Trailing followers the player put down by hand for that end (R-001). */
+  placed: HandPlaced[];
 }
 
 /**
@@ -52,12 +57,27 @@ export function createPathPick(options: PathPickOptions) {
   // A plain value: drag frames of one tick must see each other's Leading Model.
   let pick: Pick | null = null;
 
-  const stageEnd = (to: Point) => {
+  const stageEnd = (to: Point, placed: HandPlaced[] = []) => {
     if (pick === null) return;
+    pick.end = to;
+    pick.placed = placed;
     const { unit, kind, leader, distance, targets } = pick;
     const move = { unit, leader, to, waypoints: null, distance, charge_targets: targets ?? [] };
     options.board.setDraft(move);
-    options.stage({ kind, unit, leader, to });
+    options.board.setPlaced(placed);
+    options.stage({ kind, unit, leader, to, ...handFollowers(options, move, placed) });
+  };
+  // The models a drag may place by hand: those the engine cannot place, and those already put.
+  const trailing = (): number[] => {
+    const answer = options.board.preview();
+    const same = answer.kind === "ok" && answer.value.move.unit === pick?.unit;
+    const lost = answer.kind === "ok" && same ? answer.value.lost : [];
+    return [...lost, ...(pick?.placed ?? []).map((hand) => hand.model)];
+  };
+  const place = (phase: LeadingModelDrag["phase"], model: number, at: Point) => {
+    if (pick === null || pick.end === null) return;
+    const others = pick.placed.filter((hand) => hand.model !== model);
+    stageEnd(pick.end, phase === "cancel" ? others : [...others, { model, at }]);
   };
   const begin = (next: Pick) => {
     pick = next;
@@ -69,7 +89,7 @@ export function createPathPick(options: PathPickOptions) {
   };
   const start = (unit: number, kind: PathKind, leader: number) => {
     const stuck = kind === "disengage" ? stuckAt(options, unit, leader) : null;
-    begin({ unit, kind, leader, stuck, distance: null, targets: [] });
+    begin({ unit, kind, leader, stuck, distance: null, targets: [], end: null, placed: [] });
   };
 
   return {
@@ -78,18 +98,31 @@ export function createPathPick(options: PathPickOptions) {
       // The engine drops a target that has left the battlefield; its preview would refuse one.
       const standing = new Set(deployedUnits(options.view().units).map((other) => other.id));
       const kept = targets?.filter((target) => standing.has(target)) ?? null;
-      begin({ unit, kind: "charge_move", leader, stuck: null, distance, targets: kept });
+      begin({
+        unit,
+        kind: "charge_move",
+        leader,
+        stuck: null,
+        distance,
+        targets: kept,
+        end: null,
+        placed: [],
+      });
     },
     drop() {
       pick = null;
       options.board.setReach(null);
       options.board.setDraft(null);
+      options.board.setPlaced([]);
     },
     draggable: (unit: Unit) => pick?.unit === unit.id,
     drag({ phase, unit, leading_model, to }: LeadingModelDrag) {
       if (pick === null || pick.unit !== unit) return;
+      const by_hand = pick.leader !== leading_model && trailing().includes(leading_model);
+      if (by_hand) return place(phase, leading_model, to);
       if (phase === "cancel") {
         options.board.setDraft(null);
+        options.board.setPlaced([]);
         return options.stage(null);
       }
       if (pick.leader !== leading_model) {
@@ -144,7 +177,7 @@ function previewOf(
   const not_ready = { ready: false, lost: [] };
   if (answer.kind === "failed") return { ...not_ready, lines: [answer.message] };
   if (answer.kind === "waiting") return { ...not_ready, lines: [] };
-  const { move, check, lost } = answer.value;
+  const { move, check, lost, hand_problem } = answer.value;
   const { unit, leader, to } = staged;
   const same_end = move.to.x === to.x && move.to.y === to.y;
   // An answer about an earlier drag frame says nothing of this one.
@@ -164,5 +197,21 @@ function previewOf(
     const refused = [...lines, problem_words[check.problem]];
     return { lines: refused, ready: blind, lost: blind ? lost : [] };
   }
+  if (hand_problem !== null) {
+    // Still sendable: the player may accept the removal instead of placing again.
+    return { lines: [...lines, hand_words[hand_problem]], ready: true, lost };
+  }
   return { lines, ready: true, lost };
+}
+
+// What `Command.followers` carries: the hand placement, once the engine takes all of it.
+function handFollowers(
+  options: PathPickOptions,
+  move: Move,
+  placed: HandPlaced[],
+): { followers?: Point[] } {
+  if (placed.length === 0) return {};
+  const answer = askPreview(options.engine(), options.view(), move, placed);
+  if (answer.kind !== "ok" || answer.value.manual.length === 0) return {};
+  return { followers: answer.value.manual };
 }

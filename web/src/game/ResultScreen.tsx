@@ -7,7 +7,6 @@ import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { PlayOnPrompt } from "./PlayOnPrompt";
 import { resultLine } from "./room-status";
-import type { Ledger } from "./scoring";
 import { ScoringTable } from "./ScoringView";
 
 export function ResultScreen(props: {
@@ -16,7 +15,6 @@ export function ResultScreen(props: {
   view: GameView;
   seat: number | null;
   names: [string, string];
-  ledger: Ledger;
   mission: MissionCard | undefined;
   onPlayOn(): void;
   onClose(): void;
@@ -29,12 +27,7 @@ export function ResultScreen(props: {
         )}
       </Show>
       <div class="mt-4">
-        <ScoringTable
-          view={props.view}
-          ledger={props.ledger}
-          names={props.names}
-          mission={props.mission}
-        />
+        <ScoringTable view={props.view} names={props.names} mission={props.mission} />
       </div>
       <div class="mt-4 flex flex-col items-center gap-2 text-center text-sm empty:hidden">
         <PlayOnPrompt room={props.room} seat={props.seat} onPlayOn={props.onPlayOn} />

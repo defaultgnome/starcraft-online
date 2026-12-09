@@ -87,6 +87,26 @@ test "placeFollowers sets the rest of the Unit, or refuses an illegal move" {
     , "{\"failure\":\"That move is not legal.\"}");
 }
 
+test "checkFollowers judges hand-placed Followers before Confirm (R-081)" {
+    const move = "\"move\":{\"unit\":1,\"leader\":0,\"to\":{\"x\":700,\"y\":1400}}";
+    const legal = move ++ ",\"followers\":[{\"x\":560,\"y\":1400}]";
+    try expectContains(abi.checkFollowersJson, view_json, legal, "{\"ok\":{\"problem\":null}}");
+    // On the Leading Model: not a legal end.
+    const on_leader = move ++ ",\"followers\":[{\"x\":700,\"y\":1400}]";
+    try expectContains(abi.checkFollowersJson, view_json, on_leader, "\"problem\":\"end_illegal\"");
+    // A legal end, but too far from the Leading Model to link.
+    const apart = move ++ ",\"followers\":[{\"x\":2000,\"y\":1400}]";
+    const lonely = "\"problem\":\"not_in_coherency\"";
+    try expectContains(abi.checkFollowersJson, view_json, apart, lonely);
+    // One Follower to place, none given.
+    const none = move ++ ",\"followers\":[]";
+    try expectContains(abi.checkFollowersJson, view_json, none, "\"problem\":\"end_illegal\"");
+    // The Leading Model's own move must be legal.
+    const bad = "\"move\":{\"unit\":1,\"leader\":0,\"to\":{\"x\":700,\"y\":2000}}" ++
+        ",\"followers\":[{\"x\":560,\"y\":1400}]";
+    try expectContains(abi.checkFollowersJson, view_json, bad, "{\"failure\":");
+}
+
 test "visibleModels lists what each observer sees" {
     // The wall hides the enemy from both marines of Unit 1, which see each other.
     try expectContains(abi.visibleModelsJson, view_json,
@@ -364,5 +384,5 @@ test "hashView is sixteen hex digits" {
     const buffer = try abi.hashViewJson(gpa, input);
     defer gpa.free(buffer);
     const json = buffer[abi.result_header_len..];
-    try std.testing.expectEqualStrings("{\"ok\":\"79939ab417947efd\"}", json);
+    try std.testing.expectEqualStrings("{\"ok\":\"b9db74aa3498c4bc\"}", json);
 }

@@ -34,6 +34,8 @@ const engine_typescript = header ++ typescript.generate(&.{
     .{ .name = "MoveInput", .type = engine.wasm_abi.MoveInput },
     .{ .name = "MoveCheck", .type = engine.query.MoveCheck },
     .{ .name = "Spot", .type = engine.query.Follower },
+    .{ .name = "FollowersInput", .type = engine.wasm_abi.FollowersInput },
+    .{ .name = "FollowersCheck", .type = engine.query.FollowersCheck },
     .{ .name = "MoveReachInput", .type = engine.wasm_abi.MoveReachInput },
     .{ .name = "Shading", .type = engine.query.Shading },
     .{ .name = "UnitPairInput", .type = engine.wasm_abi.UnitPairInput },

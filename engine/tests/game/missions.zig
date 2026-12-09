@@ -120,6 +120,7 @@ test "Gather scores 1 VP at once, at a Neutral or enemy-coloured Marker" {
     try expectEqual(.target_illegal, try rejected(try act(&s, unit, 0, .gather)));
     try expect(try act(&s, unit, 1, .gather) == .accepted);
     try expectEqual([2]u16{ 1, 0 }, points(&s));
+    try expectEqual(1, s.view().players[0].score_log[0].marker.?);
 }
 
 test "R-071 a Gather that makes the lead 10 wins at once" {
