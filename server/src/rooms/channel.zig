@@ -59,7 +59,7 @@ pub fn command(
 }
 
 /// What a seated player asks of the room itself, not of the engine.
-pub const Agreement = enum { play_on, save };
+pub const Agreement = union(enum) { play_on, save: envelope.ClientMessage.Save };
 
 /// This player agrees: to play on after a loss on time, or to save the game.
 pub fn agree(
@@ -364,7 +364,7 @@ const AgreeStep = struct {
         const now_s = seconds(step.now_ms);
         const taken = switch (step.agreement) {
             .play_on => room.playOn(now_s, step.user_id),
-            .save => room.save(now_s, step.user_id),
+            .save => |ask| room.save(now_s, step.user_id, ask),
         };
         step.refusal.* = taken catch |err| {
             log.warn("game {d}: {t} was lost: {t}", .{ step.game_id, step.agreement, err });

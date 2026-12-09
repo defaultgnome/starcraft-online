@@ -2,6 +2,7 @@
 // the words for a refused command.
 import type { HeldView } from "../data/game-channel";
 import type {
+  ClientMessageSave,
   Rejection,
   Result,
   ResultReason,
@@ -73,6 +74,12 @@ export function saveOffer(
   return room.save[1 - seat] ? "opponent_waits" : "propose";
 }
 
+/** The message for what the seat's button offers: an acceptance names the offer it saw. */
+export function saveAsk(room: RoomStatus, offer: SaveOffer): ClientMessageSave {
+  if (offer === "opponent_waits") return { action: "accept", offer: room.save_offer };
+  return { action: offer === "waiting" ? "withdraw" : "propose", offer: 0 };
+}
+
 /** While the players play on, the recorded result waits for the game to end. */
 export function resultScreenDue(room: RoomStatus, over: boolean): boolean {
   return room.result !== null && !takesCommands(room, over);
@@ -94,6 +101,7 @@ const room_refusals: Record<RoomRefusal, string> = {
   not_seated: "You are not playing this game.",
   result_recorded: "The game has its result.",
   not_allowed: "That is not allowed now.",
+  offer_withdrawn: "That offer to save was withdrawn.",
   game_too_long: "This game is too long to take more commands.",
   unavailable: "The game could not take that. Try again.",
 };

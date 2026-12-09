@@ -10,7 +10,7 @@ import { settings } from "../data/settings";
 import { connection } from "../data/ws";
 import type { GameInfo } from "../gen/api";
 import type { ContentData } from "../gen/data";
-import type { Command } from "../gen/engine";
+import type { ClientMessageSave, Command } from "../gen/engine";
 import { ErrorState, Spinner } from "../ui/states";
 import { toast } from "../ui/toast";
 import { Board } from "./board/Board";
@@ -34,7 +34,7 @@ interface LiveScreenProps {
   held: HeldView;
   engine: () => Engine | null;
   onPlayOn(): void;
-  onSave(): void;
+  onSave(ask: ClientMessageSave): void;
   /** The feed is live: commands can be answered. */
   live: boolean;
   send(command: Command): number | null;
@@ -78,7 +78,7 @@ export function LiveGame(props: { info: GameInfo }) {
                 held={held()}
                 engine={engine}
                 onPlayOn={() => warnUnsent(game.playOn())}
-                onSave={() => warnUnsent(game.save())}
+                onSave={(ask) => warnUnsent(game.save(ask))}
                 live={game.feed() === "live"}
                 send={game.send}
                 listeners={relay}

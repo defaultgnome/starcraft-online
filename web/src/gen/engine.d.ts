@@ -773,6 +773,8 @@ export interface ClientMessagePlayOn {
 }
 
 export interface ClientMessageSave {
+  action: ClientMessageSaveAction;
+  offer: number;
 }
 
 export interface ServerMessageView {
@@ -1042,6 +1044,8 @@ export type DecisionUnitTurnStage = "before_action" | "in_action" | "after_actio
 
 export type DecisionInputKind = "generic" | "targets" | "path";
 
+export type ClientMessageSaveAction = "propose" | "accept" | "withdraw";
+
 export interface RoomStatus {
   clock: Clock | null;
   result: Result | null;
@@ -1050,6 +1054,7 @@ export interface RoomStatus {
   closed: boolean;
   save: boolean[];
   saved: boolean;
+  save_offer: number;
 }
 
 export type ServerMessageRejectReason =
@@ -1201,7 +1206,7 @@ export interface Result {
   reason: ResultReason;
 }
 
-export type RoomRefusal = "not_seated" | "result_recorded" | "not_allowed" | "game_too_long" | "unavailable";
+export type RoomRefusal = "not_seated" | "result_recorded" | "not_allowed" | "offer_withdrawn" | "game_too_long" | "unavailable";
 
 export interface ListLocationUpgradeAt {
   unit: number;

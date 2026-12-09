@@ -284,7 +284,10 @@ fn savedGame(fixture: *Fixture) !api.GameId {
     const started = try (try fixture.start(&fixture.host)).json(api.TableStarted, arena);
     const room = try Room.load(std.testing.allocator, &fixture.app.store, started.game_id, 100);
     defer room.destroy();
-    try expectEqual(null, try room.save(101, fixture.guest.user_id));
+    try expectEqual(null, try room.save(101, fixture.guest.user_id, .{
+        .action = .propose,
+        .offer = 0,
+    }));
     return started.game_id;
 }
 
@@ -340,4 +343,19 @@ test "only a saved game is resumed" {
     const path = try resumePath(&fixture, started.game_id);
     try expectEqual(409, (try fixture.host.post(path, .{})).status);
     try expectEqual(404, (try fixture.host.post(try resumePath(&fixture, 99), .{})).status);
+}
+
+test "a private saved game resumes as a private table" {
+    var fixture: Fixture = undefined;
+    try fixture.init();
+    defer fixture.deinit();
+    const arena = fixture.arena.allocator();
+    const parent_id = try savedGame(&fixture);
+    try fixture.app.store.db.exec(
+        \\UPDATE games SET settings_json =
+        \\  replace(settings_json, '"private":false', '"private":true')
+    );
+    const opened = try fixture.guest.post(try resumePath(&fixture, parent_id), .{});
+    const table = try opened.json(api.Table, arena);
+    try expectEqual(true, table.settings.private);
 }

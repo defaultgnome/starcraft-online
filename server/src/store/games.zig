@@ -306,7 +306,7 @@ pub fn info(
     return result;
 }
 
-/// The settings of a table that resumes this game: as they were, but unranked and public.
+/// The settings of a table that resumes this game: as they were, but unranked.
 /// Null when they no longer parse (a map that stopped shipping).
 pub fn resumeSettings(store: *Store, arena: Allocator, game_id: api.GameId) !?api.TableSettings {
     const stored = try loadForRoom(store, arena, game_id) orelse return null;
@@ -317,7 +317,6 @@ pub fn resumeSettings(store: *Store, arena: Allocator, game_id: api.GameId) !?ap
         .{ .ignore_unknown_fields = true },
     ) catch return null;
     settings.ranked = false;
-    settings.private = false;
     return settings;
 }
 

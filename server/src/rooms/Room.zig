@@ -47,6 +47,8 @@ ranked: bool,
 /// Seats that agreed to save. A command withdraws both, so an offer is answered in the
 /// position it was made in.
 save_agreed: [2]bool = .{ false, false },
+/// The log `seq` of the pending offer to save; 0 when none is.
+save_offer: u32 = 0,
 /// Saved with no result: the game is never continued, only resumed as a new one.
 saved: bool = false,
 /// A change did not reach the log, so the State may be ahead of it: the room takes nothing
@@ -196,18 +198,40 @@ pub fn playOn(room: *Room, now_s: u32, user_id: api.UserId) !?Reason {
     return null;
 }
 
-/// This seat saves the game, or on a ranked game agrees to; null when taken.
-pub fn save(room: *Room, now_s: u32, user_id: api.UserId) !?Reason {
+/// This seat saves the game, or on a ranked game proposes it, accepts the pending offer or
+/// withdraws its own; null when taken.
+pub fn save(
+    room: *Room,
+    now_s: u32,
+    user_id: api.UserId,
+    ask: envelope.ClientMessage.Save,
+) !?Reason {
     if (room.dead) return .{ .room = .unavailable };
     const seat = room.seatOf(user_id) orelse return .{ .room = .not_seated };
     if (room.isOver() or room.result != null) return .{ .room = .not_allowed };
     // Out of time, though `tick` has not written it yet: a save does not escape the loss.
     if (room.clock.outOfTime(milliseconds(now_s)) != null) return .{ .room = .not_allowed };
-    if (room.save_agreed[seat]) return null;
+    const mine = room.save_agreed[seat];
+    const theirs = room.save_agreed[1 - seat];
+    switch (ask.action) {
+        .propose => {
+            if (mine) return null;
+            // An offer is waiting: it is answered by name, so that it is the one seen.
+            if (theirs) return .{ .room = .not_allowed };
+        },
+        .accept => if (!theirs or ask.offer != room.save_offer) {
+            return .{ .room = .offer_withdrawn };
+        },
+        .withdraw => if (!mine) return null,
+    }
     if (room.next_seq > room.commandSeqMax()) return .{ .room = .game_too_long };
-    const agreed = !room.ranked or room.save_agreed[1 - seat];
-    const ending: ?game_log.Ending = if (agreed) .{ .status = .saved } else null;
-    try room.writeEntry(now_s, .{ .save = .{ .player = seat } }, ending);
+    const saves = ask.action == .accept or (ask.action == .propose and !room.ranked);
+    const ending: ?game_log.Ending = if (saves) .{ .status = .saved } else null;
+    const entry: RoomEntry = if (ask.action == .withdraw)
+        .{ .save_withdraw = .{ .player = seat } }
+    else
+        .{ .save = .{ .player = seat } };
+    try room.writeEntry(now_s, entry, ending);
     room.touch(now_s);
     return null;
 }
@@ -237,6 +261,7 @@ pub fn status(room: *const Room, now_ms: i64) envelope.RoomStatus {
         .closed = room.closed,
         .save = room.save_agreed,
         .saved = room.saved,
+        .save_offer = room.save_offer,
     };
 }
 
@@ -306,6 +331,7 @@ fn takeOver(room: *Room, temporary: Allocator, stored: games.StoredGame) !void {
     room.play_on = .{ false, false };
     room.untimed = false;
     room.save_agreed = .{ false, false };
+    room.save_offer = 0;
     room.saved = false;
     room.clock.run(room.toAct());
 }
@@ -341,11 +367,14 @@ fn replay(room: *Room, row: game_log.Row) !void {
         const entry = std.json.parseFromSliceLeaky(RoomEntry, arena, row.command_json, .{}) catch
             return error.Corrupt;
         switch (entry) {
-            .flag, .play_on, .save => |seat| if (seat.player > 1) return error.Corrupt,
+            .flag, .play_on, .save, .save_withdraw => |seat| {
+                if (seat.player > 1) return error.Corrupt;
+            },
             .clock_pause, .clock_resume => {},
         }
-        room.apply(entry, row.ts_s);
+        // As when written: `apply` runs with the row already counted.
         room.next_seq += 1;
+        room.apply(entry, row.ts_s);
         return;
     };
     const seat = room.seatOf(user_id) orelse return error.Corrupt;
@@ -374,6 +403,7 @@ fn mismatch(room: *const Room, seq: u32) error{RebuildMismatch} {
 /// After a command's events: the result they may bring, and whose clock runs.
 fn follow(room: *Room, events: []const engine.Event) void {
     room.save_agreed = .{ false, false };
+    room.save_offer = 0;
     if (room.result == null) {
         if (endIn(events)) |ended| room.result = .{
             .winner = ended.winner,
@@ -400,6 +430,11 @@ fn apply(room: *Room, entry: RoomEntry, ts_s: u32) void {
         .save => |seat| {
             room.save_agreed[seat.player] = true;
             room.saved = !room.ranked or room.save_agreed[1 - seat.player];
+            room.save_offer = if (room.saved) 0 else room.next_seq - 1;
+        },
+        .save_withdraw => |seat| {
+            room.save_agreed[seat.player] = false;
+            room.save_offer = 0;
         },
     }
     room.clock.run(room.toAct());

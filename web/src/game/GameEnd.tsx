@@ -3,7 +3,7 @@
 import { Show } from "solid-js";
 import type { HeldView } from "../data/game-channel";
 import type { GameInfo } from "../gen/api";
-import type { Command } from "../gen/engine";
+import type { ClientMessageSave, Command } from "../gen/engine";
 import { toast } from "../ui/toast";
 import { ConcedeButton } from "./ConcedeButton";
 import { ResultScreen } from "./ResultScreen";
@@ -16,7 +16,7 @@ export function GameActions(props: {
   held: HeldView;
   info: GameInfo;
   send(command: Command): number | null;
-  onSave(): void;
+  onSave(ask: ClientMessageSave): void;
 }) {
   return (
     <>
@@ -48,7 +48,7 @@ export function EndNotice(props: {
   info: GameInfo;
   names: [string, string];
   onPlayOn(): void;
-  onSave(): void;
+  onSave(ask: ClientMessageSave): void;
 }) {
   const result_screen = useResultScreen(
     () => props.held.room,

@@ -2,47 +2,55 @@
 import { createSignal, Show } from "solid-js";
 import type { HeldView } from "../data/game-channel";
 import type { GameInfo } from "../gen/api";
+import type { ClientMessageSave } from "../gen/engine";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { ResumeButton } from "../ui/ResumeButton";
-import { type SaveOffer, saveOffer } from "./room-status";
+import { type SaveOffer, saveAsk, saveOffer } from "./room-status";
 
 const buttons: Record<SaveOffer, string> = {
   save: "Save game",
   propose: "Propose save",
-  waiting: "Save proposed",
+  waiting: "Withdraw save",
   opponent_waits: "Agree to save",
 };
 
 interface Props {
   held: HeldView;
   info: GameInfo;
-  onSave(): void;
+  onSave(ask: ClientMessageSave): void;
 }
 
 const offerOf = (props: Props): SaveOffer | null =>
   saveOffer(props.held.room, props.held.view.result !== null, props.info.seat, props.info.ranked);
 
-/** Asked twice: a saved game is not continued, only resumed as a new unranked one. */
+/**
+ * Saving is asked twice: a saved game is not continued, only resumed as a new unranked one.
+ * Withdrawing a proposal is not.
+ */
 export function SaveButton(props: Props) {
-  const [asking, setAsking] = createSignal(false);
-  const save = () => {
-    setAsking(false);
-    props.onSave();
+  // What the open pop-up will send, fixed when it opened: an offer withdrawn meanwhile is
+  // refused by the server, not turned into a proposal.
+  const [asking, setAsking] = createSignal<ClientMessageSave | null>(null);
+  const press = (offer: SaveOffer) => {
+    const ask = saveAsk(props.held.room, offer);
+    if (ask.action === "withdraw") props.onSave(ask);
+    else setAsking(ask);
   };
+  const save = () => {
+    const ask = asking();
+    setAsking(null);
+    if (ask) props.onSave(ask);
+  };
+  const confirm = () => buttons[asking()?.action === "accept" ? "opponent_waits" : "propose"];
   return (
     <Show when={offerOf(props)}>
       {(offer) => (
         <>
-          <Button
-            size="small"
-            color="secondary"
-            disabled={offer() === "waiting"}
-            onClick={() => setAsking(true)}
-          >
+          <Button size="small" color="secondary" onClick={() => press(offer())}>
             {buttons[offer()]}
           </Button>
-          <Dialog open={asking()} onClose={() => setAsking(false)} title="Save the game?">
+          <Dialog open={asking() !== null} onClose={() => setAsking(null)} title="Save the game?">
             <p>
               {props.info.ranked
                 ? "If you both agree, this ranked game ends with no result."
@@ -51,11 +59,11 @@ export function SaveButton(props: Props) {
             </p>
             <div class="mt-5 flex flex-wrap justify-end gap-2">
               {/* First in focus: Enter on a fresh pop-up must not save. */}
-              <Button size="small" color="secondary" autofocus onClick={() => setAsking(false)}>
+              <Button size="small" color="secondary" autofocus onClick={() => setAsking(null)}>
                 Keep playing
               </Button>
               <Button size="small" onClick={save}>
-                {buttons[offer()]}
+                {props.info.ranked ? confirm() : buttons.save}
               </Button>
             </div>
           </Dialog>

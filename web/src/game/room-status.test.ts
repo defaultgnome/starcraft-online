@@ -7,6 +7,7 @@ import {
   rejectionMessage,
   resultLine,
   resultScreenDue,
+  saveAsk,
   saveOffer,
   takesCommands,
 } from "./room-status";
@@ -19,6 +20,7 @@ const room: RoomStatus = {
   closed: false,
   save: [false, false],
   saved: false,
+  save_offer: 0,
 };
 const flagged: RoomStatus = { ...room, result: { winner: 0, reason: "time" } };
 const names: [string, string] = ["Mira", "Vex"];
@@ -116,4 +118,12 @@ test("nothing is saved by a spectator, or once the game has a result or is saved
   expect(saveOffer(room, true, 0, false)).toBeNull();
   expect(saveOffer({ ...room, saved: true }, false, 0, false)).toBeNull();
   expect(takesCommands({ ...room, saved: true }, false)).toBe(false);
+});
+
+test("a save message says what it answers, so a stale agreement is not a new offer", () => {
+  const offered: RoomStatus = { ...room, save: [true, false], save_offer: 7 };
+  expect(saveAsk(offered, "opponent_waits")).toEqual({ action: "accept", offer: 7 });
+  expect(saveAsk(offered, "waiting")).toEqual({ action: "withdraw", offer: 0 });
+  expect(saveAsk(room, "propose")).toEqual({ action: "propose", offer: 0 });
+  expect(saveAsk(room, "save")).toEqual({ action: "propose", offer: 0 });
 });
