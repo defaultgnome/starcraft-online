@@ -64,6 +64,7 @@ function setup(decision: Decision) {
     select,
     observer: () => null,
     setReach: vi.fn(),
+    setPlaced: vi.fn(),
     setDraft: vi.fn(),
     setDeployPick: vi.fn(),
     setMarked: vi.fn(),

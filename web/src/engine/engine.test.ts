@@ -47,6 +47,7 @@ function fakeExports(respond: (request: string) => string | 0, options: { grow?:
     moveReach: answer,
     checkMove: answer,
     placeFollowers: answer,
+    checkFollowers: answer,
     visibleModels: answer,
     measure: answer,
     legalActions: answer,
@@ -201,14 +202,16 @@ test("the board's queries send the view with their argument", () => {
     engine.moveReach(view, reach),
     engine.checkMove(view, move),
     engine.placeFollowers(view, move),
+    engine.checkFollowers(view, move, [{ x: 3, y: 4 }]),
     engine.visibleModels(view, 1, 2),
     engine.measure(view, 2, 1),
   ];
-  expect(results).toEqual(Array(5).fill({ ok: 7 }));
+  expect(results).toEqual(Array(6).fill({ ok: 7 }));
   expect(inputs).toEqual([
     { view, reach },
     { view, move },
     { view, move },
+    { view, move, followers: [{ x: 3, y: 4 }] },
     { view, a: 1, b: 2 },
     { view, a: 2, b: 1 },
   ]);

@@ -1,8 +1,24 @@
 // The board's engine questions, over plain values.
 import { type Answer, answerOf } from "../../engine/answer";
 import type { Engine } from "../../engine/engine";
-import type { GameView, Measure, Move, MoveCheck, Reach, Shading, Spot } from "../../gen/engine";
+import type {
+  FollowersCheckProblem,
+  GameView,
+  Measure,
+  Move,
+  MoveCheck,
+  Point,
+  Reach,
+  Shading,
+  Spot,
+} from "../../gen/engine";
 import { deployedUnits } from "./battlefield";
+
+/** A Model the player put down by hand (R-001). */
+export interface HandPlaced {
+  model: number;
+  at: Point;
+}
 
 export interface MovePreview {
   move: Move;
@@ -11,6 +27,12 @@ export interface MovePreview {
   followers: Spot[];
   /** Models with no place (`at === null`): removed if this move is confirmed (C7). */
   lost: number[];
+  /** Where every follower goes when the player placed the lost ones legally; else empty. */
+  manual: Point[];
+  /** Why the engine refused the hand placement; null when none was refused. */
+  hand_problem: FollowersCheckProblem | null;
+  /** What the player put down, legal or not. */
+  placed: HandPlaced[];
 }
 
 export interface Sight {
@@ -34,16 +56,42 @@ export function previewOf(
   engine: Engine | null,
   view: GameView,
   move: Move | null,
+  placed: HandPlaced[] = [],
 ): Answer<MovePreview> {
   if (engine === null || move === null) return waiting;
   const check = answerOf(engine.checkMove(view, move));
   if (check.kind !== "ok") return check;
-  const value: MovePreview = { move, check: check.value, followers: [], lost: [] };
+  const value: MovePreview = {
+    move,
+    check: check.value,
+    followers: [],
+    lost: [],
+    manual: [],
+    hand_problem: null,
+    placed,
+  };
   if (check.value.problem !== null) return { kind: "ok", value };
   const spots = answerOf(engine.placeFollowers(view, move));
   if (spots.kind !== "ok") return spots;
   const lost = spots.value.filter((spot) => spot.at === null).map((spot) => spot.model);
-  return { kind: "ok", value: { ...value, followers: spots.value, lost } };
+  const automatic = { ...value, followers: spots.value, lost };
+  // The engine takes hand placement only with a position for every lost Model (R-081).
+  const covered = lost.length > 0 && lost.every((m) => placed.some((hand) => hand.model === m));
+  if (!covered) return { kind: "ok", value: automatic };
+  return handPlaced(engine, view, automatic);
+}
+
+// Every follower's position, the lost ones as placed, asked of the engine (R-081).
+function handPlaced(engine: Engine, view: GameView, preview: MovePreview): Answer<MovePreview> {
+  const at = (spot: Spot) => preview.placed.find((hand) => hand.model === spot.model)?.at;
+  const followers = preview.followers.map((spot) => ({ ...spot, at: at(spot) ?? spot.at }));
+  const manual = followers.flatMap((spot) => (spot.at === null ? [] : [spot.at]));
+  const check = answerOf(engine.checkFollowers(view, preview.move, manual));
+  if (check.kind !== "ok") return check;
+  if (check.value.problem !== null) {
+    return { kind: "ok", value: { ...preview, hand_problem: check.value.problem } };
+  }
+  return { kind: "ok", value: { ...preview, followers, lost: [], manual } };
 }
 
 export function sightOf(

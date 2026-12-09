@@ -36,6 +36,7 @@ const reserve = unitAt(4, [], { deployed: false, profile: "marine" });
 interface Setup {
   legal?: Partial<Record<number, ActionKind[]>>;
   lost?: number[];
+  handProblem?: "end_illegal" | "not_in_coherency";
   problem?: MovePreview["check"]["problem"];
   seat?: number;
   /** Units added to the four on the board. */
@@ -52,6 +53,9 @@ function setup(options: Setup = {}) {
   const engine = {
     legalActions: (_: GameView, unit: number) => ({ ok: legal[unit] ?? [] }),
     moveReach: () => ({ ok: { cells: options.trapped ? "..." : ".#." } }),
+    checkMove: () => ({ ok: { problem: null, path: [], length: 540 } }),
+    placeFollowers: () => ({ ok: [{ model: 1, at: null, in_coherency: false }] }),
+    checkFollowers: () => ({ ok: { problem: null } }),
   } as unknown as Engine;
   const made = createRoot((dispose) => {
     const [selected, setSelected] = createSignal<number | null>(null, { ownedWrite: true });
@@ -65,11 +69,19 @@ function setup(options: Setup = {}) {
       setDeployPick: vi.fn(),
       setMarked: vi.fn(),
       setDraft: vi.fn((move: Move | null) => void setDraft(move)),
+      setPlaced: vi.fn(),
       preview: () => {
         const move = draft();
         if (move === null) return { kind: "waiting" };
         const check = { problem: options.problem ?? null, path: [], length: 540 };
-        return { kind: "ok", value: { move, check, followers: [], lost: options.lost ?? [] } };
+        const lost = options.lost ?? [];
+        const rest = {
+          followers: [],
+          manual: [],
+          hand_problem: options.handProblem ?? null,
+          placed: [],
+        };
+        return { kind: "ok", value: { move, check, lost, ...rest } };
       },
     };
     const play = createPlay({
@@ -201,6 +213,50 @@ describe("activation", () => {
     act(play.accept);
     expect(sent).toHaveLength(1);
     expect(play.warning()).toBeNull();
+    dispose();
+  });
+
+  it("drags a Model with no place by hand and sends it as the followers (R-001)", () => {
+    const { play, board, sent, pick, act, dispose } = setup({ lost: [1] });
+    pick(5);
+    act(() => play.chooseAction("move"));
+    act(() => play.drag(drag(600)));
+    board.setReach.mockClear();
+    act(() => play.drag(drag(650, 1)));
+    // Model 1 is trailing, so it is placed: the Leading Model stays 0 and the reach is kept.
+    expect(board.setReach).not.toHaveBeenCalled();
+    expect(board.setPlaced).toHaveBeenLastCalledWith([{ model: 1, at: { x: 650, y: 650 } }]);
+    const followers = [{ x: 650, y: 650 }];
+    expect(play.staged()).toEqual({
+      kind: "move",
+      unit: 5,
+      leader: 0,
+      to: { x: 600, y: 600 },
+      followers,
+    });
+    act(() => play.drag(drag(650, 1, "cancel")));
+    expect(play.staged()).toEqual({ kind: "move", unit: 5, leader: 0, to: { x: 600, y: 600 } });
+    act(() => play.drag(drag(650, 1)));
+    act(() => play.drag(drag(700)));
+    expect(board.setPlaced).toHaveBeenLastCalledWith([]);
+    act(() => play.drag(drag(650, 1)));
+    // This board fake keeps Model 1 lost, so Confirm asks first; the real one does not.
+    act(play.confirm);
+    act(play.accept);
+    expect(sent).toMatchObject([{ move: { followers: [{ x: 650, y: 650 }] } }]);
+    dispose();
+  });
+
+  it("lets the player accept the removal when a hand placement is refused", () => {
+    const { play, sent, pick, act, dispose } = setup({ lost: [1], handProblem: "end_illegal" });
+    pick(5);
+    act(() => play.chooseAction("move"));
+    act(() => play.drag(drag(600)));
+    expect(play.preview()).toMatchObject({ ready: true, lost: [1] });
+    expect(play.preview().lines).toContain("A Model cannot end there.");
+    act(play.confirm);
+    act(play.accept);
+    expect(sent).toMatchObject([{ move: { followers: [] } }]);
     dispose();
   });
 

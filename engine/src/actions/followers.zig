@@ -82,7 +82,7 @@ pub const PlaceOutcome = union(enum) {
     rejected: Rejection,
 };
 
-const Checked = union(enum) {
+pub const Checked = union(enum) {
     spots: []const Spot,
     rejected: Rejection,
 };
@@ -330,25 +330,35 @@ fn placeAutomatically(exec: *Exec, staged: *const Staged, request: Request) Exec
     return .{ .spots = placement.spots };
 }
 
-/// R-081: each position is a legal end, and the Unit is In Coherency there.
 fn checkManual(exec: *Exec, staged: *const Staged, request: Request) Exec.Error!Checked {
-    const count = staged.unit.models.len;
+    return manualSpots(exec.arena, &staged.obstacles, staged.unit.models, staged.leader, request);
+}
+
+/// R-081: each position is a legal end, and the Unit is In Coherency there. `models` are the
+/// Unit's Models as they stand before the move. The web asks this before Confirm.
+pub fn manualSpots(
+    arena: std.mem.Allocator,
+    obstacles: *const Obstacles,
+    models: []const Model,
+    leader: ids.ModelIndex,
+    request: Request,
+) std.mem.Allocator.Error!Checked {
+    const count = models.len;
     if (request.manual.len != count - 1) return .{ .rejected = .end_illegal };
-    const obstacles = &staged.obstacles;
     const radius = obstacles.mover.radius;
-    const circles = try exec.arena.alloc(Circle, count);
-    const spots = try exec.arena.alloc(Spot, count - 1);
-    circles[staged.leader] = .{ .centre = request.path[request.path.len - 1], .radius = radius };
+    const circles = try arena.alloc(Circle, count);
+    const spots = try arena.alloc(Spot, count - 1);
+    circles[leader] = .{ .centre = request.path[request.path.len - 1], .radius = radius };
     var next: usize = 0;
     for (circles, 0..) |*circle, model| {
-        if (model == staged.leader) continue;
+        if (model == leader) continue;
         const to = request.manual[next];
         if (!scene.onBattlefield(obstacles.board.battlefield, to)) {
             return .{ .rejected = .end_illegal };
         }
         // A pinned Model is not moved: where it stands needs no new check (rules 8.8.1).
         const stays = isPinned(request.goal, @intCast(model)) and
-            std.meta.eql(to, staged.unit.models[model].position);
+            std.meta.eql(to, models[model].position);
         if (!stays and !movement_rules.followerEndpointLegal(obstacles, request.rule, to)) {
             return .{ .rejected = .end_illegal };
         }
@@ -357,14 +367,14 @@ fn checkManual(exec: *Exec, staged: *const Staged, request: Request) Exec.Error!
         next += 1;
     }
     if (anyOverlap(circles)) return .{ .rejected = .end_illegal };
-    const after = try exec.arena.create(Board);
+    const after = try arena.create(Board);
     after.* = movement_rules.boardAfterPath(obstacles.board, obstacles.mover, request.path);
     const through: []const ids.UnitId = switch (request.rule) {
         .charge => |targets| targets,
         .move, .deploy => &.{},
     };
-    const links: Obstacles = try .build(exec.arena, after, obstacles.mover.linking(), through);
-    if (!geometry.coherency.unitInCoherency(&links, circles, @intCast(staged.leader))) {
+    const links: Obstacles = try .build(arena, after, obstacles.mover.linking(), through);
+    if (!geometry.coherency.unitInCoherency(&links, circles, @intCast(leader))) {
         return .{ .rejected = .not_in_coherency };
     }
     return .{ .spots = spots };

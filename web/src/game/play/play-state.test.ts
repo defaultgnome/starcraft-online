@@ -15,6 +15,7 @@ function setup(first: GameView, seat: number | null = 0) {
     selected: () => null,
     select: vi.fn(),
     setReach: vi.fn(),
+    setPlaced: vi.fn(),
     setDraft: vi.fn(),
     setDeployPick: vi.fn(),
     setMarked: vi.fn(),
@@ -82,6 +83,7 @@ describe("createPlay", () => {
         board: {
           selected: () => null,
           setReach: vi.fn(),
+          setPlaced: vi.fn(),
           setDraft: vi.fn(),
           setDeployPick: vi.fn(),
           setMarked: vi.fn(),
