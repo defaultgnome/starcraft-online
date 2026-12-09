@@ -7,7 +7,6 @@ import type { LeadingModelDrag } from "../board/board-state";
 import { createAbilityPick, usableOf } from "./ability-pick";
 import { isBuilt, isPath } from "./action-words";
 import { type AttackPickOptions, createAttackPick } from "./attack-pick";
-import type { Declared } from "./charge-memory";
 import { createChargePick } from "./charge-pick";
 import { createEntryPick, type EntryPickOptions } from "./entry-pick";
 import { createMissionPick } from "./mission-pick";
@@ -74,9 +73,9 @@ export function createActivation(options: ActivationOptions) {
       if (unit !== null && actions().includes(kind)) choose(unit, kind);
     },
     /** The move a Charge owes, picked up where the declaration left it. */
-    resumeCharge({ unit, distance }: DecisionChargeMove, declared: Declared) {
-      options.board.select(unit);
-      picks.startCharge(unit, distance, declared);
+    resumeCharge(move: DecisionChargeMove) {
+      options.board.select(move.unit);
+      picks.startCharge(move.unit, move);
     },
     /** Selects the next own Unit that can act, by id; with none, the next own Unit. */
     cycle(step: 1 | -1) {

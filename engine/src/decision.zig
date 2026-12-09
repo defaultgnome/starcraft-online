@@ -93,6 +93,10 @@ pub const Decision = union(enum) {
         unit: ids.UnitId,
         /// Charge Roll Distance, 1/100 inch.
         distance: u32,
+        /// The declared Leading Model.
+        leader: ids.ModelIndex,
+        /// The declared targets still on the battlefield, in order.
+        targets: []const ids.UnitId,
     };
 
     pub const Casualties = struct {

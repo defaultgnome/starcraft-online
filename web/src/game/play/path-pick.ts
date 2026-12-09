@@ -1,13 +1,12 @@
 // The path being picked for a Move, Run, Disengage or Charge move: its Leading Model, its end,
 // its preview.
 import type { Engine } from "../../engine/engine";
-import type { GameView, Move, Point, Unit } from "../../gen/engine";
+import type { DecisionChargeMove, GameView, Move, Point, Unit } from "../../gen/engine";
 import { deployedUnits } from "../board/battlefield";
 import { type HandPlaced, previewOf as askPreview } from "../board/board-queries";
 import type { BoardModel, LeadingModelDrag } from "../board/board-state";
 import { inchLabel } from "../board/ruler";
 import { action_labels, hand_words, problem_words } from "./action-words";
-import type { Declared } from "./charge-memory";
 import type { PathKind, Staged } from "./staged";
 
 export interface PathPickOptions {
@@ -37,7 +36,7 @@ interface Pick {
   stuck: Point | null;
   /** The roll of a Charge move; null where the Unit's Speed rules. */
   distance: number | null;
-  targets: number[] | null;
+  targets: number[];
   /** Where the end was last staged; null before the first. */
   end: Point | null;
   /** Trailing followers the player put down by hand for that end (R-001). */
@@ -50,9 +49,6 @@ interface Pick {
  */
 const reach_distance_world_max = 3000;
 
-const unknown_declaration =
-  "The declared Leading Model and targets are not known here; Confirm checks them.";
-
 export function createPathPick(options: PathPickOptions) {
   // A plain value: drag frames of one tick must see each other's Leading Model.
   let pick: Pick | null = null;
@@ -62,7 +58,7 @@ export function createPathPick(options: PathPickOptions) {
     pick.end = to;
     pick.placed = placed;
     const { unit, kind, leader, distance, targets } = pick;
-    const move = { unit, leader, to, waypoints: null, distance, charge_targets: targets ?? [] };
+    const move = { unit, leader, to, waypoints: null, distance, charge_targets: targets };
     options.board.setDraft(move);
     options.board.setPlaced(placed);
     options.stage({ kind, unit, leader, to, ...handFollowers(options, move, placed) });
@@ -94,10 +90,10 @@ export function createPathPick(options: PathPickOptions) {
 
   return {
     start,
-    startCharge(unit: number, distance: number, { leader, targets }: Declared) {
+    startCharge(unit: number, { distance, leader, targets }: DecisionChargeMove) {
       // The engine drops a target that has left the battlefield; its preview would refuse one.
       const standing = new Set(deployedUnits(options.view().units).map((other) => other.id));
-      const kept = targets?.filter((target) => standing.has(target)) ?? null;
+      const kept = targets.filter((target) => standing.has(target));
       begin({
         unit,
         kind: "charge_move",
@@ -140,9 +136,7 @@ export function createPathPick(options: PathPickOptions) {
     },
     /** What the board's engine answer says of a staged path. */
     preview(staged: PathStaged): Preview {
-      const blind = pick?.kind === "charge_move" && pick.targets === null;
-      const found = previewOf(staged, options.board, pick?.stuck ?? null, blind);
-      return blind ? { ...found, lines: [...found.lines, unknown_declaration] } : found;
+      return previewOf(staged, options.board, pick?.stuck ?? null);
     },
   };
 }
@@ -166,13 +160,7 @@ function stuckAt(options: PathPickOptions, unit: number, leader: number): Point 
   return "ok" in reach && !reach.ok.cells.includes("#") ? at : null;
 }
 
-// `blind`: a Charge move whose declaration was not heard, so only the engine can refuse it.
-function previewOf(
-  staged: PathStaged,
-  board: BoardModel,
-  stuck: Point | null,
-  blind: boolean,
-): Preview {
+function previewOf(staged: PathStaged, board: BoardModel, stuck: Point | null): Preview {
   const answer = board.preview();
   const not_ready = { ready: false, lost: [] };
   if (answer.kind === "failed") return { ...not_ready, lines: [answer.message] };
@@ -191,11 +179,9 @@ function previewOf(
   }
   const label = staged.kind === "charge_move" ? action_labels.charge : action_labels[staged.kind];
   const lines = [`${label} ${inchLabel(check.length)}`];
-  // The blind preview judges a plain Move, which refuses every Engaged end.
-  if (blind && check.problem === "end_illegal") return { lines, ready: true, lost };
   if (check.problem !== null) {
     const refused = [...lines, problem_words[check.problem]];
-    return { lines: refused, ready: blind, lost: blind ? lost : [] };
+    return { lines: refused, ready: false, lost: [] };
   }
   if (hand_problem !== null) {
     // Still sendable: the player may accept the removal instead of placing again.

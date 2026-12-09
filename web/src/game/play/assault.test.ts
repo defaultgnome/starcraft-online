@@ -185,8 +185,7 @@ describe("a Charge", () => {
     tap(1, 700, 500);
     tap(8);
     act(() => play.confirm());
-    act(() => play.received([{ charge_declared: { unit: 1, targets: [8] } }], null));
-    show({ charge_move: { player: 0, unit: 1, distance: 3600 } });
+    show({ charge_move: { player: 0, unit: 1, distance: 3600, leader: 1, targets: [8] } });
     expect(board.setReach).toHaveBeenLastCalledWith({ unit: 1, leader: 1, distance: 3000 });
     expect(board.selected()).toBe(1);
     // Another Unit cannot be picked up while the move is owed.
@@ -206,23 +205,9 @@ describe("a Charge", () => {
     dispose();
   });
 
-  it("leaves an Engaged end to the engine when the declared targets are not known", () => {
-    const owed = { charge_move: { player: 0, unit: 1, distance: 700 } };
-    // Without targets the preview judges a plain Move, which may not end Engaged.
-    const { play, tap, dispose } = setup([], owed, { problem: "end_illegal" });
-    tap(null, 900, 500);
-    expect(play.preview().lines).toEqual([
-      'Charge 5.40"',
-      "The declared Leading Model and targets are not known here; Confirm checks them.",
-    ]);
-    expect(play.confirmable()).toBe(true);
-    dispose();
-  });
-
   it("drops a declared target that has left the battlefield", () => {
     const { play, board, tap, show, act, dispose } = setup([]);
-    act(() => play.received([{ charge_declared: { unit: 1, targets: [8, 99] } }], null));
-    show({ charge_move: { player: 0, unit: 1, distance: 700 } });
+    show({ charge_move: { player: 0, unit: 1, distance: 700, leader: 0, targets: [8, 99] } });
     tap(null, 900, 500);
     expect(board.setDraft).toHaveBeenLastCalledWith(
       expect.objectContaining({ charge_targets: [8] }),

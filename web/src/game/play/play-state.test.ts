@@ -108,9 +108,9 @@ describe("createPlay", () => {
   it("clears pending on its own ack, and only its own", () => {
     const { play, act, dispose } = setup(viewOf(choice("colour")));
     act(play.confirm);
-    act(() => play.received([], 9));
+    act(() => play.received(9));
     expect(play.pending()).toBe(true);
-    act(() => play.received([], 1));
+    act(() => play.received(1));
     expect(play.pending()).toBe(false);
     dispose();
   });

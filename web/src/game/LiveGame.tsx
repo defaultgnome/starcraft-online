@@ -167,7 +167,7 @@ function listen(
   feedback: ReturnType<typeof createFeedback>,
 ) {
   props.listeners.onEvents = (events, ack) => {
-    play.received(events, ack);
+    play.received(ack);
     feedback.received(events);
   };
   props.listeners.onReject = play.rejected;

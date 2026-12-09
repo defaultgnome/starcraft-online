@@ -65,6 +65,22 @@ test "R-049 a declared Charge rolls a D6 onto Speed and asks the charger for the
     try expectEqual(700, asked.distance);
 }
 
+test "the charge_move decision carries the declared Leading Model and targets" {
+    var scenario = GameScenario.init(table);
+    defer scenario.deinit();
+    const fight = try begin(&scenario, 750);
+    try scenario.forceDice(&.{6});
+    _ = (try scenario.command(0, .{ .declare_charge = .{
+        .unit = fight.roaches,
+        .targets = &.{fight.marauders},
+        .leader = 1,
+    } })).accepted;
+    const asked = scenario.view().decisionTop().?.charge_move;
+    try expectEqual(1, asked.leader);
+    try expectEqual(1, asked.targets.len);
+    try expectEqual(fight.marauders, asked.targets[0]);
+}
+
 test "R-050 a Charge whose roll falls short fails: the Unit stays and its Activation ends" {
     var scenario = GameScenario.init(table);
     defer scenario.deinit();

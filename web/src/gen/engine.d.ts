@@ -753,6 +753,8 @@ export interface DecisionChargeMove {
   player: number;
   unit: number;
   distance: number;
+  leader: number;
+  targets: number[];
 }
 
 export interface DecisionCasualties {
