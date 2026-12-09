@@ -63,7 +63,9 @@ export interface BoardOptions {
 /** A Deploy being picked: where it may come over, and the spot it goes to. */
 export interface DeployPick {
   edges: Segment[];
-  ghost: { at: Point; from: Point; radius: number } | null;
+  /** How far from an Edge the Leading Model may end (1/100 inch); null when not known. */
+  reach: number | null;
+  ghost: { at: Point; from: Point; radius: number; ok: boolean } | null;
 }
 
 export interface RulerReading {

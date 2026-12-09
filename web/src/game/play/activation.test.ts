@@ -34,7 +34,7 @@ const content = {
     },
   ],
 } as unknown as ContentData;
-const reserve = unitAt(4, [], { deployed: false, profile: "marine" });
+const reserve = unitAt(4, [], { deployed: false, profile: "marine", effects: [] });
 
 interface Setup {
   legal?: Partial<Record<number, ActionKind[]>>;
@@ -346,11 +346,15 @@ describe("Deploy", () => {
     act(() => play.cycle(1));
     expect(board.selected()).toBe(4);
     expect(play.action()).toBe("deploy");
-    expect(board.setDeployPick).toHaveBeenLastCalledWith({ edges: [edge], ghost: null });
+    expect(board.setDeployPick).toHaveBeenLastCalledWith({
+      edges: [edge],
+      reach: 663,
+      ghost: null,
+    });
     act(() => play.tap(null, to));
     expect(play.staged()).toEqual({ kind: "deploy", unit: 4, leader: 0, from, to });
-    const ghost = { at: to, from, radius: 63 };
-    expect(board.setDeployPick).toHaveBeenLastCalledWith({ edges: [edge], ghost });
+    const ghost = { at: to, from, radius: 63, ok: true };
+    expect(board.setDeployPick).toHaveBeenLastCalledWith({ edges: [edge], reach: 663, ghost });
     expect(play.preview()).toEqual({ lines: ['Deploy 4.00"'], ready: true, lost: [] });
     act(play.confirm);
     expect(sent).toMatchObject([{ deploy: { unit: 4, from, to } }]);
@@ -359,10 +363,41 @@ describe("Deploy", () => {
     dispose();
   });
 
-  it("says when the spot is beyond the Unit's Speed, and leaves the engine the last word", () => {
-    const slow = unitAt(4, [], { deployed: false, profile: "marauder" });
-    const { play, act, dispose } = setup({ extra: [slow], legal: { 4: ["deploy"] } });
+  it("shows how far the Deploy reaches, and withholds Confirm for a spot beyond it", () => {
+    const slow = unitAt(4, [], { deployed: false, profile: "marauder", effects: [] });
+    const { play, board, sent, act, dispose } = setup({ extra: [slow], legal: { 4: ["deploy"] } });
     act(() => play.select(4));
+    expect(board.setDeployPick).toHaveBeenLastCalledWith({
+      edges: [edge],
+      reach: 363,
+      ghost: null,
+    });
+    act(() => play.tap(null, to));
+    expect(play.preview()).toEqual({
+      lines: ['Deploy 4.00"', 'More than its Speed of 3".'],
+      ready: false,
+      lost: [],
+    });
+    expect(board.setDeployPick).toHaveBeenLastCalledWith({
+      edges: [edge],
+      reach: 363,
+      ghost: { at: to, from, radius: 63, ok: false },
+    });
+    act(play.confirm);
+    expect(sent).toEqual([]);
+    dispose();
+  });
+
+  it("leaves the engine the last word when an Effect may change the Speed", () => {
+    const effect = { source: "stimpack" } as Unit["effects"][number];
+    const stimmed = unitAt(4, [], { deployed: false, profile: "marauder", effects: [effect] });
+    const { play, board, act, dispose } = setup({ extra: [stimmed], legal: { 4: ["deploy"] } });
+    act(() => play.select(4));
+    expect(board.setDeployPick).toHaveBeenLastCalledWith({
+      edges: [edge],
+      reach: null,
+      ghost: null,
+    });
     act(() => play.tap(null, to));
     expect(play.preview().lines).toEqual([
       'Deploy 4.00"',
