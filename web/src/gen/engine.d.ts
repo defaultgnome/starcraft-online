@@ -1043,6 +1043,7 @@ export interface RoomStatus {
   result: Result | null;
   play_on: boolean[];
   untimed: boolean;
+  closed: boolean;
 }
 
 export type ServerMessageRejectReason =

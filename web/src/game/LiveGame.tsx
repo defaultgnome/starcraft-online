@@ -21,8 +21,8 @@ import { createFeedback } from "./play/feedback";
 import { PlayControls } from "./play/PlayControls";
 import { createPlay } from "./play/play-state";
 import { useTurnAlert } from "./play/use-turn-alert";
-import { RoomNotice } from "./RoomNotice";
-import { clockAt, rejectionMessage } from "./room-status";
+import { ConcedeAction, EndNotice } from "./GameEnd";
+import { clockAt, rejectionMessage, takesCommands } from "./room-status";
 import { playersOf } from "./view-model";
 
 /** How often the running clock is redrawn. */
@@ -115,7 +115,7 @@ function LiveScreen(props: LiveScreenProps) {
     onSpaceTap: () => play.pass(),
     glide: () => feedback.glide(),
   });
-  const open = () => props.held.room.result === null || props.held.room.untimed;
+  const open = () => takesCommands(props.held.room, props.held.view.result !== null);
   const play = createPlay({
     view: () => props.held.view,
     seat: () => props.info.seat,
@@ -147,26 +147,20 @@ function LiveScreen(props: LiveScreenProps) {
       selected={board.selected()}
       onUnit={play.select}
       controls={
-        <PlayControls
-          play={play}
-          view={props.held.view}
-          content={props.content}
-          names={names()}
-          seat={props.info.seat}
-          selected={board.selected()}
-          news={feedback.line()}
-        />
-      }
-      notice={
-        <Show when={props.held.room.result}>
-          <RoomNotice
-            room={props.held.room}
-            seat={props.info.seat}
+        <Show when={open()}>
+          <PlayControls
+            play={play}
+            view={props.held.view}
+            content={props.content}
             names={names()}
-            onPlayOn={props.onPlayOn}
+            seat={props.info.seat}
+            selected={board.selected()}
+            news={feedback.line()}
           />
         </Show>
       }
+      actions={<ConcedeAction held={props.held} seat={props.info.seat} send={props.send} />}
+      notice={<EndNotice {...props} names={names()} />}
     />
   );
 }

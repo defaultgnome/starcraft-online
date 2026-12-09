@@ -247,6 +247,15 @@ test "a clock at zero is a loss; both may play on untimed and the result stays" 
     defer rebuilt.destroy();
     try expect(rebuilt.status(0).untimed);
     try expectEqual(.time, rebuilt.status(0).result.?.reason);
+    try expect(!rebuilt.status(0).closed);
+
+    // Ended outside the log (an account deleted, a guest expired) while playing on.
+    try fixture.store.db.exec("UPDATE games SET status = 'finished'");
+    const closed = try fixture.load(1000);
+    defer closed.destroy();
+    try expect(closed.status(0).closed);
+    try expect(closed.status(0).untimed);
+    try fixture.store.db.exec("UPDATE games SET status = 'live'");
 
     // Conceding in play-on finishes the game and leaves the result.
     const conceder: api.UserId = @as(api.UserId, 1 - loser) + 1;

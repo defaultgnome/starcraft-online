@@ -219,6 +219,9 @@ pub const RoomStatus = struct {
     play_on: [2]bool,
     /// Both agreed: the game goes on with no clock; `result` stays.
     untimed: bool,
+    /// Ended by something the log does not hold (an account deleted, a guest expired): the view
+    /// does not show it. No more commands are taken, play-on included.
+    closed: bool,
 };
 
 pub const Clock = struct {
@@ -265,6 +268,7 @@ test "events carry the engine's State hash as its hex string" {
                 .result = null,
                 .play_on = .{ false, false },
                 .untimed = false,
+                .closed = false,
             },
             .events = &.{},
             .hash = try engine.query.hashView(arena.allocator(), &view),

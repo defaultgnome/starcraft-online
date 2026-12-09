@@ -2,7 +2,13 @@ import { expect, test } from "vitest";
 import type { Event, GameView, RoomStatus, ServerMessageRejectReason } from "../gen/engine";
 import { gameChannel, type HeldView, resyncs_in_a_row_max } from "./game-channel";
 
-const room: RoomStatus = { clock: null, result: null, play_on: [false, false], untimed: false };
+const room: RoomStatus = {
+  clock: null,
+  result: null,
+  play_on: [false, false],
+  untimed: false,
+  closed: false,
+};
 // The fake engine: an event adds one to the round, and the hash names the round.
 const view = (round: number) => ({ round }) as GameView;
 const event = {} as Event;
