@@ -216,6 +216,8 @@ pub const RoomRefusal = enum {
     not_allowed,
     /// The save offer accepted is no longer pending.
     offer_withdrawn,
+    /// This seat has made all the save offers a game allows.
+    save_offers_spent,
     game_too_long,
     unavailable,
 };

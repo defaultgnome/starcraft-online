@@ -47,6 +47,8 @@ ranked: bool,
 /// Seats that agreed to save. A command withdraws both, so an offer is answered in the
 /// position it was made in.
 save_agreed: [2]bool = .{ false, false },
+/// Offers to save made by each seat, withdrawn ones included.
+save_offers: [2]u32 = .{ 0, 0 },
 /// The log `seq` of the pending offer to save; 0 when none is.
 save_offer: u32 = 0,
 /// Saved with no result: the game is never continued, only resumed as a new one.
@@ -57,6 +59,10 @@ dead: bool = false,
 next_seq: u32 = 1,
 /// When the game, if over, was last used; 0 while it is on. Read by `RoomHost` from any thread.
 over_since_s: std.atomic.Value(u32) = .init(0),
+
+/// Soft limit: offers to save a ranked game, per seat. Each offer and withdrawal is a log row,
+/// and a full log would leave the opponent unable to move while their clock runs.
+pub const save_offers_per_seat_max = 5;
 
 pub const Outcome = union(enum) {
     rejected: Reason,
@@ -218,6 +224,9 @@ pub fn save(
             if (mine) return null;
             // An offer is waiting: it is answered by name, so that it is the one seen.
             if (theirs) return .{ .room = .not_allowed };
+            if (room.save_offers[seat] >= save_offers_per_seat_max) {
+                return .{ .room = .save_offers_spent };
+            }
         },
         .accept => if (!theirs or ask.offer != room.save_offer) {
             return .{ .room = .offer_withdrawn };
@@ -332,6 +341,7 @@ fn takeOver(room: *Room, temporary: Allocator, stored: games.StoredGame) !void {
     room.untimed = false;
     room.save_agreed = .{ false, false };
     room.save_offer = 0;
+    room.save_offers = .{ 0, 0 };
     room.saved = false;
     room.clock.run(room.toAct());
 }
@@ -429,6 +439,7 @@ fn apply(room: *Room, entry: RoomEntry, ts_s: u32) void {
         .clock_resume => room.clock.unpause(ts_s),
         .save => |seat| {
             room.save_agreed[seat.player] = true;
+            room.save_offers[seat.player] += 1;
             room.saved = !room.ranked or room.save_agreed[1 - seat.player];
             room.save_offer = if (room.saved) 0 else room.next_seq - 1;
         },

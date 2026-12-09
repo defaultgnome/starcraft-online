@@ -102,6 +102,7 @@ const room_refusals: Record<RoomRefusal, string> = {
   result_recorded: "The game has its result.",
   not_allowed: "That is not allowed now.",
   offer_withdrawn: "That offer to save was withdrawn.",
+  save_offers_spent: "You have no offers to save left in this game.",
   game_too_long: "This game is too long to take more commands.",
   unavailable: "The game could not take that. Try again.",
 };

@@ -1206,7 +1206,7 @@ export interface Result {
   reason: ResultReason;
 }
 
-export type RoomRefusal = "not_seated" | "result_recorded" | "not_allowed" | "offer_withdrawn" | "game_too_long" | "unavailable";
+export type RoomRefusal = "not_seated" | "result_recorded" | "not_allowed" | "offer_withdrawn" | "save_offers_spent" | "game_too_long" | "unavailable";
 
 export interface ListLocationUpgradeAt {
   unit: number;

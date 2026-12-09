@@ -569,3 +569,26 @@ test "a chain of resumed games stops at lineage_len_max" {
     try expectEqual(null, try last.save(5004, 1, propose));
     try expectError(error.LineageTooLong, resumed(&fixture, game_id, .{ 1, 2 }));
 }
+
+test "a seat's offers to save are limited, also after a rebuild" {
+    var fixture: Fixture = undefined;
+    try fixture.init(null);
+    defer fixture.deinit();
+    const room = try rankedRoom(&fixture);
+    defer room.destroy();
+    for (0..Room.save_offers_per_seat_max) |_| {
+        try expectEqual(null, try room.save(101, 1, propose));
+        try expectEqual(null, try room.save(101, 1, withdraw));
+    }
+    const rows = room.next_seq;
+    try expectEqual(.save_offers_spent, (try room.save(102, 1, propose)).?.room);
+    try expectEqual(rows, room.next_seq);
+
+    const rebuilt = try fixture.load(103);
+    defer rebuilt.destroy();
+    try expectEqual(.save_offers_spent, (try rebuilt.save(104, 1, propose)).?.room);
+    // The other seat has its own, and its offer can still be accepted.
+    try expectEqual(null, try rebuilt.save(105, 2, propose));
+    try expectEqual(null, try rebuilt.save(106, 1, accept(rebuilt)));
+    try expect(rebuilt.status(0).saved);
+}
