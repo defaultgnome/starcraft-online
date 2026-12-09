@@ -21,6 +21,8 @@ export interface MapFile {
   name: string;
   width: number;
   height: number;
+  /** Background picture in `data/maps/art/`, stretched over the battlefield. */
+  art: string | null;
   terrain: MapTerrain[];
 }
 

@@ -289,7 +289,7 @@ export function ungroupPieces(state: EditorState, ids: readonly PieceId[]): OpRe
 
 export function setBattlefield(
   state: EditorState,
-  patch: { name?: string; width?: number; height?: number },
+  patch: { name?: string; width?: number; height?: number; art?: string | null },
 ): OpResult {
   const width = patch.width ?? state.width;
   const height = patch.height ?? state.height;
@@ -298,7 +298,8 @@ export function setBattlefield(
       return refuse(`Sides are whole numbers from 1 to ${battlefield_side_max}`);
     }
   }
-  const resized = { ...state, name: patch.name ?? state.name, width, height };
+  const art = patch.art === undefined ? state.art : patch.art;
+  const resized = { ...state, name: patch.name ?? state.name, width, height, art };
   const all = state.pieces.map((piece) => piece.id);
   if (!fitsBattlefield(resized, all)) return refuse("Pieces extend past the new size");
   return accept(resized, []);

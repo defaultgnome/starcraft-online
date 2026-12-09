@@ -41,7 +41,7 @@ describe("lexer parity with Zig", () => {
 });
 
 describe("serializer guards", () => {
-  const base: MapFile = { name: "n", width: 1, height: 1, terrain: [] };
+  const base: MapFile = { name: "n", width: 1, height: 1, art: null, terrain: [] };
 
   it("refuses non-integers, out-of-range numbers, line breaks and lone surrogates", () => {
     expect(() => serializeMapZon({ ...base, width: 1.5 })).toThrow(RangeError);

@@ -29,6 +29,8 @@ export interface EditorState {
   name: string;
   width: number;
   height: number;
+  /** Background picture name, as `MapFile.art`. */
+  art: string | null;
   /** Order is file order and the draw tiebreak. */
   pieces: Piece[];
   next_id: PieceId;
@@ -60,6 +62,7 @@ export function emptyState(name: string, width: number, height: number): EditorS
     name,
     width,
     height,
+    art: null,
     pieces: [],
     next_id: 0,
     next_group: 0,
@@ -84,6 +87,7 @@ export function fromMapFile(parsed: ParsedMap): { state: EditorState; problems: 
     name: map.name,
     width: map.width,
     height: map.height,
+    art: map.art,
     pieces,
     next_id: pieces.length,
     next_group,
@@ -149,7 +153,8 @@ export function toMapFile(state: EditorState): { map: MapFile; comments: MapComm
       art: piece.art,
     };
   });
-  const map: MapFile = { name: state.name, width: state.width, height: state.height, terrain };
+  const { name, width, height, art } = state;
+  const map: MapFile = { name, width, height, art, terrain };
   const comments: MapComments = {
     header: [...state.header_comment],
     terrain: state.pieces.map((piece) => [...piece.comment]),

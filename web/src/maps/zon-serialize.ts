@@ -12,6 +12,7 @@ export function serializeMapZon(map: MapFile, comments?: MapComments): string {
   lines.push(`    .name = ${quote(map.name)},`);
   lines.push(`    .width = ${num(map.width)},`);
   lines.push(`    .height = ${num(map.height)},`);
+  if (map.art !== null) lines.push(`    .art = ${quote(map.art)},`);
   if (map.terrain.length === 0) {
     lines.push("    .terrain = .{},");
   } else {
