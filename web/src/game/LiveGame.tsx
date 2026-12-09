@@ -10,7 +10,7 @@ import { settings } from "../data/settings";
 import { connection } from "../data/ws";
 import type { GameInfo } from "../gen/api";
 import type { ContentData } from "../gen/data";
-import type { ClientMessageSave, Command } from "../gen/engine";
+import type { ClientMessageSave, Command, Event } from "../gen/engine";
 import { ErrorState, Spinner } from "../ui/states";
 import { toast } from "../ui/toast";
 import { Board } from "./board/Board";
@@ -129,12 +129,9 @@ function LiveScreen(props: LiveScreenProps) {
     send: (command) => props.send(command),
     board,
   });
-  // Per-round VP is only in the events; the view keeps totals.
-  const [ledger, setLedger] = createSignal(emptyLedger(untrack(() => props.held.view.round)));
-  const mission = () =>
-    props.content.mission_cards.find((card) => card.id === props.held.view.mission);
+  const { ledger, mission, received } = useScoring(props);
   props.listeners.onEvents = (events, ack) => {
-    setLedger((kept) => addScores(kept, events, props.held.view.round));
+    received(events);
     play.received(events, ack);
     feedback.received(events);
   };
@@ -182,6 +179,16 @@ function LiveScreen(props: LiveScreenProps) {
       notice={<EndNotice {...props} names={names()} ledger={ledger()} mission={mission()} />}
     />
   );
+}
+
+/** Per-round VP is only in the events; the view keeps totals. */
+function useScoring(props: LiveScreenProps) {
+  const [ledger, setLedger] = createSignal(emptyLedger(untrack(() => props.held.view.round)));
+  const mission = () =>
+    props.content.mission_cards.find((card) => card.id === props.held.view.mission);
+  const received = (events: Event[]) =>
+    setLedger((kept) => addScores(kept, events, props.held.view.round));
+  return { ledger, mission, received };
 }
 
 /** When the connection was last lost, or `null`. */

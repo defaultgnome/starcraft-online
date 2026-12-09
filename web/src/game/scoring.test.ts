@@ -42,3 +42,8 @@ test("a round the view moved to without a round_started is followed", () => {
   expect(tableOf(ledger)).toEqual([{ round: 4, mission: [2, 0], supply: [0, 0] }]);
   expect(ledger.round).toBe(4);
 });
+
+test("a stale ledger round is ignored when the batch starts a round", () => {
+  const ledger = addScores(emptyLedger(1), [scored(0, 2), { round_started: { round: 4 } }], 4);
+  expect(tableOf(ledger)).toEqual([{ round: 3, mission: [2, 0], supply: [0, 0] }]);
+});

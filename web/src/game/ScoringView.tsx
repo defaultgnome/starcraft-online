@@ -72,9 +72,7 @@ export function ScoringTable(props: ScoringProps) {
         </tfoot>
       </table>
       <Show when={hasUnseen()}>
-        <p class="td text-xs">
-          Earlier: scored before this page was opened, so not split by round.
-        </p>
+        <p class="td text-xs">Earlier: not seen live, so not split by round.</p>
       </Show>
     </div>
   );
