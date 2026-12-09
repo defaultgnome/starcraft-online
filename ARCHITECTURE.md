@@ -105,7 +105,7 @@ Browser (desktop / tablet / phone)       Host: dev machine (playtest) → one VM
   /src
     main.zig       wiring only: build implementations, inject them, start
     http.zig       the only file importing http.zig / websocket.zig
-    auth/ games/ lists/ lobby/ profiles/ store/ notify/   (rooms/ arrives with Pillar B)
+    auth/ games/ lists/ lobby/ profiles/ rooms/ store/ notify/
     routes.zig     the route table
 /web               Solid + Vite + TS
   /src/gen         engine.d.ts, data.d.ts (generated, committed, checked in CI)
@@ -179,9 +179,9 @@ lists.validate(list, rules_version, table_settings)
 
 ### 6.5 Dice
 
-- One PRNG per game, from Zig std with the algorithm named explicitly (e.g. `std.Random.Xoshiro256`); `step` draws from `state.prng`, and no rng is passed in. Seed from `std.crypto.random`, stored with the game. PRNG state is part of the state, not of the view or its hash.
+- One PRNG per game, from Zig std with the algorithm named explicitly (e.g. `std.Random.Xoshiro256`); `step` draws from `state.prng`, and no rng is passed in. Seed from `std.crypto.random`, stored with the game (a resumed game goes on with its parent's). PRNG state is part of the state, not of the view or its hash.
 - A golden test pins the first N results of our `rollD6()`. If a Zig upgrade breaks it, the old std code gets copied into the engine.
-- **The seed and PRNG state never leave the server while the game is in progress** (`view()` strips them, and `export.json` refuses an unfinished game). A finished game may expose its seed: there is nothing left to predict, and it makes replays verifiable. This is safe because every seed comes from `std.crypto.random`, one per game, and is never reused or derived from another ([ADR-0029](docs/adr/0029-seed-exported-after-game-ends.md)). No commit/reveal: players trust the server. The stored seed is 32 bytes; the engine's seed is its first 8, little-endian.
+- **The seed and PRNG state never leave the server while the game is in progress** (`view()` strips them, and `export.json` refuses an unfinished game). A finished game may expose its seed: there is nothing left to predict, and it makes replays verifiable. This is safe because every new game's seed comes from `std.crypto.random` and is never derived from another; the one reuse is a resumed game, so a game with a parent or a child is exported without its seed ([ADR-0029](docs/adr/0029-seed-exported-after-game-ends.md)). No commit/reveal: players trust the server. The stored seed is 32 bytes; the engine's seed is its first 8, little-endian.
 
 ### 6.6 Rulings
 
@@ -229,16 +229,16 @@ Each module exposes a small Zig interface and is constructed in `main.zig`. Modu
 | `http` | Routing, JSON, `/ws` hub, static files in dev mode | — (edge) | Stays in every API node |
 | `auth` | Users, password hashes, sessions, Discord OAuth, email links | `Auth.verify(cookie) → UserId` | Stays in API nodes |
 | `lists` | Army lists, legality via `engine.lists.validate` | `Lists.*` | Stays in API nodes |
-| `lobby` | Open tables, matchmaking queue, list submission, draft, chat | `Lobby.*`; calls `RoomHost.create` | Becomes the matchmaker service |
-| `rooms` | Live games: state, command log, clock, disconnect timers | `RoomHost` | **Dedicated game servers** |
+| `lobby` | Open tables, matchmaking queue, list submission, draft, chat | `Lobby.*`; calls `RoomHost.ensure` | Becomes the matchmaker service |
+| `rooms` | Live games: state, command log, clock (disconnect timers: not built) | `RoomHost` | **Dedicated game servers** |
 | `store` | All SQL | `UserStore`, `ListStore`, `GameStore`, … | **Swap SQLite for Postgres** |
 | `notify` | Push to a user or channel | `Sockets.sendToUser(user, bytes)` | Cross-node pub/sub |
 
 ### The seams that matter for scaling
 
 1. **Only `store` knows SQL.** Portable SQL where reasonable.
-2. **Game rooms are actors.** A room owns its state and is reached only through `RoomHost.send(game_id, msg)`. Nothing holds a pointer into a room.
-3. **`RoomHost` is an interface:** `create(config) → RoomRef`, `locate(game_id) → ?RoomRef`, `send(game_id, msg)`. Today `LocalRoomHost`; later `RemoteRoomHost`.
+2. **Game rooms are actors.** A room owns its state and is used only inside a step of its game's channel (`rooms/channel.zig`), which finds it with `RoomHost.locate`. Nothing keeps a pointer to a room between steps.
+3. **`RoomHost` holds the rooms in memory:** `ensure` loads one and opens its channel, `locate` finds it, `unload` drops it. It is one concrete type; a `RemoteRoomHost` behind a common interface is later work.
 4. **The browser never assumes where a game lives.** `GET /api/games/:id` returns the WS endpoint for the game's channel. Today it is the tab's own `/ws`; after a split it can be another host, and the tab opens a second socket there.
 5. **The command log is the source of truth.** Every accepted command is appended to `game_commands` before its events go out. A room is rebuilt anywhere from `(setup, seed, rules_version, commands)`.
 6. **Sessions live in the database.** Any API node can authenticate any request.
@@ -260,22 +260,24 @@ server → client   view         { view, room }                  // on every sub
 client → server   command      { client_id, command }
 server → client   events       { events[], hash, ack, room }   // ack: the sender's copies only
 client → server   play_on      {}                              // after a loss on time
+client → server   save         { action, offer }               // propose | accept | withdraw
 server → client   room         { room }                        // a change without a command
 server → client   reject       { client_id, reason }           // reason: engine | room
 server → client   presence     { player, connected }           // not sent yet
+server → client   refused      { reason }                      // a notice: the channel cannot be had or used
 client → server   unsubscribe  {}
 ```
 
 - **A game subscribe always answers with a full view**; `last_seq` is ignored, so a server restart, where seqs start again, needs nothing extra.
-- **`room`** is the clock, the result and the play-on agreement. `events.hash` is the hash of the receiver's own view.
-- **`reject` and `notice` carry `seq` 0**, outside the channel's stream, and go to one socket; the client must not drop them as old.
+- **`room`** is the clock, the result, the play-on agreement (`play_on`, `untimed`), the save agreement (`save`, `save_offer`, `saved`) and `closed` (ended by something the log does not hold). `events.hash` is the hash of the receiver's own view.
+- **`reject` and notices carry `seq` 0**, outside the channel's stream, and go to one socket; the client must not drop them as old.
 - **Room entries:** the log also holds the rows the room writes itself (`flag`, `play_on`, `save`, `save_withdraw`, `clock_pause`, `clock_resume`), with no user.
 
-- **Reconnect** resubscribes each channel with `last_seq`; the lobby and games answer with a snapshot.
+- **Reconnect** resubscribes each channel; the lobby and games answer with a snapshot.
 - **Clock** (chess clock per player, F4): the room owns it, using the injected clock and command timestamps; the browser only displays it. It runs for the player on top of the decision stack. When it reaches zero that player loses (F5); the room records the result and the engine is not told. If both players agree, the game plays on untimed from the same state, without changing the result. Default lengths: Skirmish 45 min, Standard 90 min per player (F4).
-- **Disconnect** (F6): the room waits 3 / 5 / 8 min depending on how long the game has run, then offers the opponent "claim win / keep waiting".
+- **Disconnect** (F6, not built): the room waits 3 / 5 / 8 min depending on how long the game has run, then offers the opponent "claim win / keep waiting".
 - **Save and resume** (F7): saving marks the game `saved`. Resuming creates a child game (`parent_game_id`, `parent_seq`) with the same `rules_version` and locked lists, rebuilt by re-running the parent's commands up to `parent_seq`. `POST /api/games/:id/resume` opens a table: a player of the saved game hosts and keeps their side, anyone may take the other, and only the clock, privacy and name can change (a private game resumes private). The child starts with a full clock; at most 32 games chain. Resumed games are always unranked. A casual game is saved by either player; saving a ranked game needs both players (its maker or any command withdraws the offer, an acceptance names the offer it answers, and each seat has 5 offers a game), and ends it with no result. A game with a result cannot be saved.
-- **Restart:** rooms rebuild from `game_commands` when someone reconnects; idle rooms unload after 30 min. On SIGTERM each loaded room logs `clock_pause`, and `clock_resume` on rebuild, so downtime isn't charged to anyone.
+- **Restart:** rooms rebuild from `game_commands` when someone reconnects. A room nobody follows unloads after 30 min idle, unless its clock still counts (a timed game with no result stays, so its flag falls). At most 256 rooms are loaded: one more evicts the longest idle of those that may unload. On SIGTERM each loaded room logs `clock_pause`, and `clock_resume` on rebuild, so downtime isn't charged to anyone.
 - **Spectators** subscribe read-only to a public view.
 - **Wire format** is JSON from `std.json` on the same Zig structs; `engine.d.ts` is generated, so browser types can't drift. Binary encoding only if profiling says so.
 
@@ -306,19 +308,21 @@ GET    /api/tables                POST /api/tables
 GET    /api/tables/:id            PUT /api/tables/:id
 POST   /api/tables/:id/join | /api/tables/:id/leave | /api/tables/:id/start
 PUT    /api/tables/:id/seat
+GET    /api/games/:id             → ws, channel, players, status, rules_version, ranked, seat, clock
+GET    /api/me/game               → the caller's newest live game, if any
+POST   /api/games/:id/resume      → a table that resumes a saved game
 GET    /api/games/:id/export.json → setup + seed + game_commands; finished games only (the seed leaves the server only here; withheld after a loss on time that may be played on, ADR-0029); rate-limited per address
 GET    /ws
 ```
 
-Planned, not built: `POST/DELETE /api/matchmaking/queue`; `GET /api/games/:id` →
-`{ ws, channel, players, status, rules_version }`; `GET /api/games/:id/replay` → setup +
-rules_version + events (via `loadReplay()`).
+Planned, not built: `POST/DELETE /api/matchmaking/queue`; `GET /api/games/:id/replay` →
+setup + rules_version + events.
 
 Built so far (`server/src/routes.zig`): `/api/health`, register, login, logout, guest, `/api/me` (GET, PUT,
 DELETE), `/api/me/password`, `DELETE /api/me/discord`, verify-email, reset request and confirm,
 Discord start and callback, lists (CRUD and validate), `/api/users/:id`, `/api/users/:id/history`,
 `/api/leaderboard`, tables (list, create, get, update, join, leave, seat, start),
-`/api/games/:id`, `/api/me/game`, `export.json`, `/ws` with the lobby and game rooms. Matchmaking
+`/api/games/:id`, `/api/games/:id/resume`, `/api/me/game`, `export.json`, `/ws` with the lobby and game rooms. Matchmaking
 is not built. A Custom table sets its own Minerals and Gas limits, checked against the engine's
 maxima. The web also has `/dev/game`, `/dev/gallery`,
 `/dev/cards?v=<ver>` (card preview of one version's data) and `/dev/maps` (the map builder).
@@ -345,8 +349,8 @@ chat_messages(id, channel, user_id, text, ts)
 - **Passwords:** Argon2id (std), m = 19 MiB, t = 2, p = 1, PHC string, rehash at login if raised. At most ~4 concurrent hashes; login and reset rate-limited.
 - **Sessions:** random 32-byte token in an `HttpOnly; Secure; SameSite=Lax` cookie; the DB stores only its sha256; 30-day sliding expiry. A guest's cookie has no `Max-Age` (it goes when the browser closes) and its session expires after 24 h idle.
 - **Email tokens:** a verify or reset link carries a random token; the DB stores only its hash, with the email it was sent to, an expiry and a used time (single use).
-- **Account deletion:** one transaction wipes email, password, Discord id, sessions, lists, settings, icon and achievement progress, and replaces chat text with "[deleted]". The user row and username stay on finished games (username reserved forever). Unfinished and saved games are conceded, except saved ranked games, which ended with no result.
-- **Game logs** stay as `game_commands` rows. All replay reads go through `loadReplay(game_id)`. Cost-cut plan, only when needed (e.g. DB > 5 GB): (1) zstd-archive finished games into one blob row each; (2) move blobs to object storage; (3) drop commands of retired versions, keep events.
+- **Account deletion:** one transaction wipes email, password, Discord id, sessions, lists, settings, icon and achievement progress, and replaces chat text with "[deleted]". The user row and username stay on finished games (username reserved forever). Unfinished and saved games are conceded, except saved games that are ranked (they ended with no result) or already resumed (they go on in the child).
+- **Game logs** stay as `game_commands` rows. Rebuilds and `export.json` read them; a single replay read path (`loadReplay`) is not built. Cost-cut plan, only when needed (e.g. DB > 5 GB): (1) zstd-archive finished games into one blob row each; (2) move blobs to object storage; (3) drop commands of retired versions, keep events.
 
 ### Migrations
 

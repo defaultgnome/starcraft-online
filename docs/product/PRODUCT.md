@@ -67,6 +67,7 @@ The ids (A1, C2, …) are stable: `ARCHITECTURE.md` and the ADRs cite them. Chan
 - **F4.** Chess clock: total time per player. Default: **45 min** for Skirmish, **90 min** for Standard; custom tables can change it (F2).
 - **F5.** A player whose clock runs out loses. There is no extra time. If both players then agree, they may play the game on; that does not change the result.
 - **F6.** Disconnect in matchmaking: wait 3 minutes if the game is under 5 minutes old, 5 minutes if under 20, otherwise 8. Then the opponent chooses: claim the win or keep waiting.
+  - Gap: not built yet (no disconnect timers, no claim win).
 - **F7.** Any player can save the current game. Later, a lobby opens starting from that state, with the same opponent or another player. A resumed game is always unranked. Saving a ranked game needs both players to agree, and the ranked game then ends with no result.
 - **F8.** A player can concede at any time; it counts as a loss.
 - **F9.** A player's record shows wins/losses, wins/losses per faction, and a rating for matchmaking games only.

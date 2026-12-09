@@ -57,8 +57,9 @@ saved: bool = false,
 /// more and is to be dropped.
 dead: bool = false,
 next_seq: u32 = 1,
-/// When the game, if over, was last used; 0 while it is on. Read by `RoomHost` from any thread.
-over_since_s: std.atomic.Value(u32) = .init(0),
+/// When the room was last used, if it may leave memory; 0 while it must stay. Read by
+/// `RoomHost` from any thread.
+idle_since_s: std.atomic.Value(u32) = .init(0),
 
 /// Soft limit: offers to save a ranked game, per seat. Each offer and withdrawal is a log row,
 /// and a full log would leave the opponent unable to move while their clock runs.
@@ -502,8 +503,12 @@ fn outcome(room: *const Room, winner: ?engine.PlayerId, now_s: u32) games.Outcom
     };
 }
 
+/// Everything is in the log, so a room may leave memory unless its clock is running: only a
+/// loaded room is ticked, and so records the loss on time.
 fn touch(room: *Room, now_s: u32) void {
-    room.over_since_s.store(if (room.isOver()) @max(now_s, 1) else 0, .monotonic);
+    const timed = room.clock.total_ms != null and !room.untimed;
+    const unloadable = room.isOver() or !timed;
+    room.idle_since_s.store(if (unloadable) @max(now_s, 1) else 0, .monotonic);
 }
 
 fn compactWhenLarge(room: *Room) !void {

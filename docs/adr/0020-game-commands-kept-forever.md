@@ -1,6 +1,6 @@
 # Game logs are kept forever as `game_commands` rows
 
-Every command and its events stay as rows (~300 KB per game, ~300 MB per 1,000 games). Rebuilds, replays, child games and `export.json` all read them. Every replay read goes through `loadReplay(game_id)`, so storage can change behind it later. That is cheaper than designing archival now.
+Every command and its events stay as rows (~300 KB per game, ~300 MB per 1,000 games). Rebuilds, replays, child games and `export.json` all read them. Keeping replay reads in one place (`loadReplay(game_id)`, not built yet) would let storage change behind it later. That is cheaper than designing archival now.
 
 ## Consequences
 

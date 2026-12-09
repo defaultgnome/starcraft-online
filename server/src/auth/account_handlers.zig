@@ -127,6 +127,7 @@ pub fn deleteMe(app: *App, ex: *Exchange) anyerror!void {
     const now_ms = @as(i64, ex.now_s) * std.time.ms_per_s;
     rooms.concedeUser(app, ex.arena, user_id, now_ms);
     try users.deleteAccount(&app.store, user_id, ex.now_s);
+    rooms.dropClosed(app, ex.arena, user_id);
     sign_out.everywhere(app, ex.arena, user_id);
     try ex.clearCookie(App.session_cookie);
     ex.noContent();

@@ -9,6 +9,7 @@ const http = @import("../http.zig");
 const channel = @import("../lobby/channel.zig");
 const games = @import("../rooms/channel.zig");
 const Auth = @import("../auth/Auth.zig");
+const sessions = @import("../store/sessions.zig");
 const Allocator = std.mem.Allocator;
 const log = std.log.scoped(.hub);
 
@@ -40,19 +41,19 @@ pub fn opened(
     };
     // Checked again now that `signedOut` can see the socket: the session may have ended
     // since the upgrade was allowed.
-    if (!sessionLive(app, &session)) return socket.close();
+    const live = liveSession(app, &session) orelse return socket.close();
+    if (live.guest) app.sockets.markGuest(socket);
     if (!came_online) return;
     var arena = std.heap.ArenaAllocator.init(app.gpa);
     defer arena.deinit();
     channel.broadcastOnline(app, arena.allocator());
 }
 
-fn sessionLive(app: *App, session: *const Auth.Hash) bool {
-    const found = app.auth.verifyHash(session, nowSeconds(app)) catch |err| {
+fn liveSession(app: *App, session: *const Auth.Hash) ?sessions.Verified {
+    return app.auth.verifyHash(session, nowSeconds(app)) catch |err| {
         log.warn("session not rechecked: {t}", .{err});
-        return false;
+        return null;
     };
-    return found != null;
 }
 
 pub fn received(app: *App, socket: http.Socket, text: []const u8) void {
@@ -78,9 +79,10 @@ pub fn received(app: *App, socket: http.Socket, text: []const u8) void {
     route(app, arena.allocator(), socket, parsed);
 }
 
-/// A guest who only plays makes no requests, so its messages keep its session.
+/// A guest who only plays makes no requests, so its messages keep its session. Only a guest's:
+/// this writes to the store.
 fn keepGuest(app: *App, socket: http.Socket) void {
-    const session = app.sockets.sessionOf(socket) orelse return;
+    const session = app.sockets.guestSessionOf(socket) orelse return;
     app.auth.touchGuest(&session, nowSeconds(app)) catch |err| {
         log.warn("guest session not extended: {t}", .{err});
     };

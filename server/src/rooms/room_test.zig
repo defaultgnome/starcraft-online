@@ -553,6 +553,20 @@ test "deleting an account concedes a saved casual game and leaves a saved ranked
     try expectError(error.PlayerDeleted, resumed(&fixture, 2, .{ 1, 2 }));
 }
 
+test "deleting an account leaves a saved game that was already resumed" {
+    var fixture: Fixture = undefined;
+    try fixture.init(null);
+    defer fixture.deinit();
+    const room = try fixture.load(100);
+    defer room.destroy();
+    try expectEqual(null, try room.save(101, 1, propose));
+    const child_id = try resumed(&fixture, 1, .{ 1, 2 });
+    try @import("../store/users.zig").deleteAccount(&fixture.store, 1, 200);
+    try expectEqual(api.GameStatus.saved, try fixture.status());
+    const child = try games.loadForRoom(&fixture.store, fixture.arena.allocator(), child_id);
+    try expectEqual(api.GameStatus.finished, child.?.status);
+}
+
 test "a chain of resumed games stops at lineage_len_max" {
     var fixture: Fixture = undefined;
     try fixture.init(null);

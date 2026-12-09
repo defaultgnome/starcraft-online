@@ -147,7 +147,7 @@ test "a clock that runs out is announced; both play on; a finished room leaves m
         try channel.agree(&table.server, arena, table.socket(index), 1, .play_on, 161_000);
     }
     try expect((try table.records[2].last()).message.room.room.untimed);
-    // Playing on is not over, however long it idles.
+    // Watched, however long it idles.
     channel.tick(&table.server, arena, 100_000_000);
     try expect(table.server.rooms.locate(1) != null);
     channel.concedeUser(&table.server, arena, 1, 100_000_000);
@@ -169,11 +169,11 @@ test "a game that does not exist has no room" {
     try std.testing.expectError(error.GameNotFound, missing);
 }
 
-test "rooms are a soft limit: running games stay, a finished one makes way" {
+test "rooms are a soft limit: a running clock stays, a finished game makes way" {
     std.testing.log_level = .err;
     defer std.testing.log_level = .warn;
     var table: Table = undefined;
-    try table.init(null);
+    try table.init(60);
     defer table.deinit();
     const rooms = &table.server.rooms;
     // Games 2 to one past the limit, like game 1.
@@ -193,6 +193,105 @@ test "rooms are a soft limit: running games stay, a finished one makes way" {
     try expect(rooms.hasSpace(&channels));
     try rooms.ensure(&channels, one_more, 102);
     try expectEqual(null, rooms.locate(3));
+}
+
+test "an unwatched untimed game leaves memory when idle, and comes back from its log" {
+    var table: Table = undefined;
+    try table.init(null);
+    defer table.deinit();
+    const arena = table.game.arena.allocator();
+    try table.subscribeAll();
+    const sent = table.game.replay.commands[0];
+    const asking = table.socket(sent.player);
+    try channel.command(&table.server, arena, asking, 1, 1, sent.command, 101_000);
+    const hash = try table.server.rooms.locate(1).?.hashFor(arena, 0);
+    const before = try arena.dupe(u8, hash);
+    for (0..3) |index| table.server.sockets.unsubscribe("game:1", table.socket(index));
+    channel.tick(&table.server, arena, (101 + 30 * 60) * 1000);
+    try expect(table.server.rooms.locate(1) != null);
+    channel.tick(&table.server, arena, (102 + 30 * 60) * 1000);
+    try expectEqual(null, table.server.rooms.locate(1));
+    try channel.subscribe(&table.server, arena, asking, 1, 0, 9_000_000);
+    const rebuilt = try table.server.rooms.locate(1).?.hashFor(arena, 0);
+    try std.testing.expectEqualStrings(before, rebuilt);
+}
+
+test "an unwatched running clock stays loaded until it has flagged" {
+    var table: Table = undefined;
+    try table.init(60);
+    defer table.deinit();
+    const arena = table.game.arena.allocator();
+    try table.server.rooms.ensure(&table.server.sockets, 1, 100);
+    channel.tick(&table.server, arena, 3_000_000);
+    try expect(table.server.rooms.locate(1) != null);
+    channel.tick(&table.server, arena, 3_700_000);
+    try expect(table.server.rooms.locate(1).?.isOver());
+    channel.tick(&table.server, arena, 5_600_000);
+    try expectEqual(null, table.server.rooms.locate(1));
+}
+
+test "unwatched untimed games make way when every room is taken" {
+    var table: Table = undefined;
+    try table.init(null);
+    defer table.deinit();
+    const rooms = &table.server.rooms;
+    for (2..RoomHost.rooms_max + 2) |id| try table.game.copyGame(@intCast(id));
+    var channels: Channels = .{};
+    for (1..RoomHost.rooms_max + 1) |id| try rooms.ensure(&channels, @intCast(id), 100);
+    try expect(rooms.hasSpace(&channels));
+    try rooms.ensure(&channels, RoomHost.rooms_max + 1, 101);
+    try expect(rooms.locate(RoomHost.rooms_max + 1) != null);
+}
+
+test "a saved room the store has closed is dropped; one still saved stays" {
+    var table: Table = undefined;
+    try table.init(null);
+    defer table.deinit();
+    const arena = table.game.arena.allocator();
+    try table.subscribeAll();
+    const save: channel.Agreement = .{ .save = .{ .action = .propose, .offer = 0 } };
+    try channel.agree(&table.server, arena, table.socket(0), 1, save, 101_000);
+    channel.dropClosed(&table.server, arena, 1);
+    try expect(table.server.rooms.locate(1) != null);
+    const users = @import("../store/users.zig");
+    try users.deleteAccount(&table.game.store, 1, 102);
+    channel.dropClosed(&table.server, arena, 1);
+    try expectEqual(null, table.server.rooms.locate(1));
+    for (&table.records) |*record| try expect(record.closed);
+    try table.server.rooms.ensure(&table.server.sockets, 1, 103);
+    const status = table.server.rooms.locate(1).?.status(103_000);
+    try expect(status.closed);
+    try expect(!status.saved);
+}
+
+test "a live room opened while its account was being deleted is dropped" {
+    var table: Table = undefined;
+    try table.init(null);
+    defer table.deinit();
+    const arena = table.game.arena.allocator();
+    // After `concedeUser` looked, before the store deleted the account.
+    try table.subscribeAll();
+    const users = @import("../store/users.zig");
+    try users.deleteAccount(&table.game.store, 1, 102);
+    channel.dropClosed(&table.server, arena, 1);
+    try expectEqual(null, table.server.rooms.locate(1));
+}
+
+test "a logged room entry that cannot be announced drops the room" {
+    std.testing.log_level = .err;
+    defer std.testing.log_level = .warn;
+    var table: Table = undefined;
+    try table.init(1);
+    defer table.deinit();
+    try table.subscribeAll();
+    channel.tick(&table.server, std.testing.failing_allocator, 160_000);
+    try expectEqual(null, table.server.rooms.locate(1));
+    for (&table.records) |*record| try expect(record.closed);
+    try table.server.rooms.ensure(&table.server.sockets, 1, 161);
+    const socket = table.socket(0);
+    const failing = std.testing.failing_allocator;
+    try channel.agree(&table.server, failing, socket, 1, .play_on, 161_000);
+    try expectEqual(null, table.server.rooms.locate(1));
 }
 
 const Channels = struct {
