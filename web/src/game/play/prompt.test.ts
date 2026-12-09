@@ -4,6 +4,7 @@ import mission_ids from "../../../../data/mission_card_id.zig?raw";
 import data from "../../../public/data/data-2026.12.0.json";
 import type { ContentData } from "../../gen/data";
 import type { Decision, GameView } from "../../gen/engine";
+import { profileName } from "../unit-name";
 import { colour_options, optionsOf, promptTitle } from "./prompt";
 import { choice, draftPick } from "./test-decisions";
 
@@ -22,9 +23,21 @@ describe("prompts", () => {
     expect(labels(choice("draft_control"))).toEqual(["Mission Draft", "Deployment Draft"]);
     expect(labels(choice("first_player_marker"))).toEqual(["Mira", "Vex"]);
     expect(labels(choice("first_activation"))).toEqual(["Mira", "Vex"]);
-    expect(labels(choice("effect_order"))).toEqual(["Option 1", "Option 2"]);
     expect(labels(choice("generic"))).toEqual(["Option 1", "Option 2"]);
     expect(labels(choice("claim_marker"))).toEqual(["Claim", "Do not claim"]);
+  });
+
+  it("names each effect of an effect order Choice by ability and owner", () => {
+    const profile = content.units.find((unit) => unit.abilities.length > 0);
+    const ability = profile?.abilities[0];
+    if (!profile || !ability) throw new Error("No profile with an ability.");
+    const units = [{ id: 7, profile: profile.id }];
+    const owned = { ...view, units } as unknown as GameView;
+    const decision = choice("effect_order");
+    if (!("choice" in decision)) throw new Error("Not a Choice.");
+    decision.choice.effects = [{ owner: { unit: 7 }, ability: ability.id }];
+    const [option] = optionsOf(decision, names, content, owned);
+    expect(option?.label).toBe(`${ability.name} (${profileName(content, profile.id)})`);
   });
 
   it("names the Unit and the Mission Marker of a claim", () => {
@@ -51,7 +64,7 @@ describe("prompts", () => {
 
   it("shows each draft option's card, copies included", () => {
     const [first, second] = content.mission_cards;
-    const options = optionsOf(draftPick("remove_mission", [1, 0, 1]), names, content);
+    const options = optionsOf(draftPick("remove_mission", [1, 0, 1]), names, content, view);
     expect(options.map((option) => option.label)).toEqual([
       second?.name,
       first?.name,
@@ -59,13 +72,15 @@ describe("prompts", () => {
     ]);
     expect(options[0]?.detail).toContain(second?.parameters_text);
     const deployment = draftPick("pick_deployment", [0, 0]);
-    expect(optionsOf(deployment, names, content)[0]?.label).toBe(content.deployment_cards[0]?.name);
+    expect(optionsOf(deployment, names, content, view)[0]?.label).toBe(
+      content.deployment_cards[0]?.name,
+    );
     expect(promptTitle(deployment, content, view)).toBe("Pick the Deployment");
   });
 });
 
 function labels(decision: Decision): string[] {
-  return optionsOf(decision, names, content).map((option) => option.label);
+  return optionsOf(decision, names, content, view).map((option) => option.label);
 }
 
 /** The field names of the one `enum` in a Zig source, in order. */

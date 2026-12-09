@@ -12,7 +12,7 @@ export const reactionWindow = (player = 0): Decision => ({
 });
 
 export const choice = (kind: ChoiceKind, option_default = 0, player = 0): Decision => ({
-  choice: { player, option_count: 2, option_default, kind, unit: null, marker: null },
+  choice: { player, option_count: 2, option_default, kind, unit: null, marker: null, effects: [] },
 });
 
 export const draftPick = (kind: DraftKind, options: number[], player = 0): Decision => ({
