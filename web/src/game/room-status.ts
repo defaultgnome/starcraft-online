@@ -42,6 +42,17 @@ export function playOnOffer(room: RoomStatus, seat: number | null): PlayOnOffer 
   return room.play_on[1 - seat] ? "opponent_waits" : "offer";
 }
 
+/** `over`: the engine has ended the game, which a play-on does not show in the `RoomStatus`. */
+export function canConcede(room: RoomStatus, over: boolean, seat: number | null): boolean {
+  if (seat === null || over) return false;
+  return room.result === null || room.untimed;
+}
+
+/** While the players play on, the recorded result waits for the game to end. */
+export function resultScreenDue(room: RoomStatus, over: boolean): boolean {
+  return room.result !== null && (over || !room.untimed);
+}
+
 const result_reasons: Record<ResultReason, string> = {
   concede: "by concession",
   instant_win: "by an instant win",

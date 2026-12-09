@@ -1,13 +1,8 @@
 import { Show } from "solid-js";
 import type { RoomStatus } from "../gen/engine";
 import { Button } from "../ui/Button";
-import { type PlayOnOffer, playOnOffer, resultLine } from "./room-status";
-
-const offer_lines: Record<PlayOnOffer, string> = {
-  offer: "You can play on with no clock. The result stays.",
-  opponent_waits: "Your opponent wants to play on with no clock. The result stays.",
-  waiting: "Waiting for your opponent to agree to play on.",
-};
+import { PlayOnPrompt } from "./PlayOnPrompt";
+import { resultLine } from "./room-status";
 
 /** Shown once the game has a result: what it is, and the play-on offer after a loss on time. */
 export function RoomNotice(props: {
@@ -15,8 +10,11 @@ export function RoomNotice(props: {
   seat: number | null;
   names: [string, string];
   onPlayOn(): void;
+  /** The engine has ended the game. */
+  over: boolean;
+  /** Opens the result screen. */
+  onResult(): void;
 }) {
-  const offer = () => playOnOffer(props.room, props.seat);
   return (
     <Show when={props.room.result}>
       {(result) => (
@@ -25,15 +23,13 @@ export function RoomNotice(props: {
           class="panel flex flex-none flex-wrap items-center justify-center gap-3 px-3 py-2 text-sm"
         >
           <span class="t0 font-semibold">{resultLine(result(), props.names)}</span>
-          <Show when={props.room.untimed}>
+          <Show when={props.room.untimed && !props.over}>
             <span class="tl">Playing on with no clock.</span>
           </Show>
-          <Show when={offer()}>{(kind) => <span class="tl">{offer_lines[kind()]}</span>}</Show>
-          <Show when={offer() !== null && offer() !== "waiting"}>
-            <Button size="small" onClick={() => props.onPlayOn()}>
-              Play on
-            </Button>
-          </Show>
+          <PlayOnPrompt room={props.room} seat={props.seat} onPlayOn={props.onPlayOn} />
+          <Button size="small" color="secondary" onClick={() => props.onResult()}>
+            Result
+          </Button>
         </div>
       )}
     </Show>

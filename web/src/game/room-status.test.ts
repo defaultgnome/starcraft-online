@@ -1,6 +1,13 @@
 import { expect, test } from "vitest";
 import type { RoomStatus } from "../gen/engine";
-import { clockAt, playOnOffer, rejectionMessage, resultLine } from "./room-status";
+import {
+  canConcede,
+  clockAt,
+  playOnOffer,
+  rejectionMessage,
+  resultLine,
+  resultScreenDue,
+} from "./room-status";
 
 const room: RoomStatus = {
   clock: { remaining_ms: [60_000, 5_000], running: 1 },
@@ -56,4 +63,20 @@ test("a rejection is one human message", () => {
     "That path is longer than the Unit can move.",
   );
   expect(rejectionMessage({ room: "not_seated" })).toBe("You are not playing this game.");
+});
+
+test("a seated player may concede until the game is over, play-on included", () => {
+  const playing_on = { ...flagged, untimed: true };
+  expect(canConcede(room, false, 1)).toBe(true);
+  expect(canConcede(playing_on, false, 1)).toBe(true);
+  expect(canConcede(room, false, null)).toBe(false);
+  expect(canConcede(flagged, false, 1)).toBe(false);
+  expect(canConcede(playing_on, true, 1)).toBe(false);
+});
+
+test("the result screen is due with a result, and not while the players play on", () => {
+  expect(resultScreenDue(room, false)).toBe(false);
+  expect(resultScreenDue(flagged, false)).toBe(true);
+  expect(resultScreenDue({ ...flagged, untimed: true }, false)).toBe(false);
+  expect(resultScreenDue({ ...flagged, untimed: true }, true)).toBe(true);
 });

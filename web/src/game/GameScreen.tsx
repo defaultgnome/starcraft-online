@@ -30,6 +30,8 @@ export interface GameScreenProps {
   overlay?: JSX.Element;
   /** The viewer's seat, `null` for a spectator. Default: seat 0. */
   you?: number | null;
+  /** In the match bar: Concede. */
+  actions?: JSX.Element;
   /** A line under the match bar: the result, the play-on offer. */
   notice?: JSX.Element;
   /** Under the board: prompts and the play buttons. */
@@ -93,6 +95,7 @@ export function GameScreen(props: GameScreenProps) {
         players={props.players}
         active={[sides()[0].active, sides()[1].active]}
         supply_pool={supply()?.pool ?? null}
+        actions={props.actions}
       />
       {props.notice}
       <div class="flex min-h-0 flex-1 gap-4">

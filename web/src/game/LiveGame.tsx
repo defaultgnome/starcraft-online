@@ -21,7 +21,7 @@ import { createFeedback } from "./play/feedback";
 import { PlayControls } from "./play/PlayControls";
 import { createPlay } from "./play/play-state";
 import { useTurnAlert } from "./play/use-turn-alert";
-import { RoomNotice } from "./RoomNotice";
+import { ConcedeAction, EndNotice } from "./GameEnd";
 import { clockAt, rejectionMessage } from "./room-status";
 import { playersOf } from "./view-model";
 
@@ -147,25 +147,27 @@ function LiveScreen(props: LiveScreenProps) {
       selected={board.selected()}
       onUnit={play.select}
       controls={
-        <PlayControls
-          play={play}
-          view={props.held.view}
-          content={props.content}
-          names={names()}
-          seat={props.info.seat}
-          selected={board.selected()}
-          news={feedback.line()}
-        />
-      }
-      notice={
-        <Show when={props.held.room.result}>
-          <RoomNotice
-            room={props.held.room}
-            seat={props.info.seat}
+        // A game that takes no more commands asks nothing.
+        <Show when={open() && props.held.view.result === null}>
+          <PlayControls
+            play={play}
+            view={props.held.view}
+            content={props.content}
             names={names()}
-            onPlayOn={props.onPlayOn}
+            seat={props.info.seat}
+            selected={board.selected()}
+            news={feedback.line()}
           />
         </Show>
+      }
+      actions={<ConcedeAction held={props.held} seat={props.info.seat} send={props.send} />}
+      notice={
+        <EndNotice
+          held={props.held}
+          seat={props.info.seat}
+          names={names()}
+          onPlayOn={props.onPlayOn}
+        />
       }
     />
   );
