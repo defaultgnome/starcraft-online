@@ -24,6 +24,8 @@ export interface Preview {
   lost: number[];
   /** A Disengage that fails (R-063). */
   failed?: boolean;
+  /** The Unit whose Models go, where it is not the selected one (an ability's move). */
+  mover?: number;
 }
 
 interface Pick {
