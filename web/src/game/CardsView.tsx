@@ -5,7 +5,7 @@ import type { CardModel } from "./view-model";
 const statuses = {
   ready: { label: "Ready", pill: "st-ok", frame: "" },
   active: { label: "Activated", pill: "st-eq", frame: "is-act" },
-  spent: { label: "Spent", pill: "st-lock", frame: "is-off" },
+  spent: { label: "Exhausted", pill: "st-lock", frame: "is-off" },
 };
 
 export function CardsView(props: { cards: CardModel[] }) {

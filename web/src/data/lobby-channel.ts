@@ -11,10 +11,16 @@ const [started, setStarted] = createSignal<TableStarted | null>(null);
 /** `started`: the latest table start the server told this tab about. */
 export { online_count, started };
 
+const [lobby_dead, setLobbyDead] = createSignal(false);
+
+/** The server refused the lobby: nothing in it updates until the page is loaded again. */
+export { lobby_dead };
+
 export interface LobbySink {
   invalidate(key: readonly unknown[]): void;
   setOnline(count: number | null): void;
   started(started: TableStarted): void;
+  dead(): void;
 }
 
 /** The lobby channel's messages, as effects on the sink. */
@@ -37,6 +43,8 @@ export function lobbyChannel(sink: LobbySink): ChannelHandler {
     refused(reason) {
       // The lobby is always open to its subscriber: a refusal is a server bug.
       console.warn(`lobby channel refused: ${reason}`);
+      // `no_commands` refuses one command, not the feed.
+      if (reason !== "no_commands") sink.dead();
     },
   };
 }
@@ -53,12 +61,14 @@ export function useLobbyChannel(): void {
           invalidate: (queryKey) => client.invalidateQueries({ queryKey }),
           setOnline: setOnlineCount,
           started: setStarted,
+          dead: () => setLobbyDead(true),
         }),
       );
       return () => {
         off();
         setOnlineCount(null);
         setStarted(null);
+        setLobbyDead(false);
       };
     },
   );

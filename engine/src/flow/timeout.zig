@@ -1,4 +1,5 @@
-//! What the pending Decision resolves to when its clock runs out (ADR-0013).
+//! What the pending Decision resolves to by default (R-062, R-065): the `timeout` command. The
+//! room never sends it, since a clock that runs out is a loss (ADR-0013).
 
 const std = @import("std");
 const content = @import("../content.zig");
@@ -36,9 +37,10 @@ pub fn handleTimeout(exec: *Exec, player: ids.PlayerId) Exec.Error!?Rejection {
 
 /// R-062: Pass, or in the Combat Phase the eligible Unit with the lowest id attacks.
 fn onActivation(exec: *Exec, player: ids.PlayerId) Exec.Error!?Rejection {
-    if (eligibility.forcedNext(exec.view())) |unit| return onForced(exec, player, unit);
+    const reader = exec.reader();
+    if (eligibility.forcedNext(&reader)) |unit| return onForced(exec, player, unit);
     if (exec.view().phase == .combat) {
-        if (eligibility.eligibleUnit(exec.view(), player)) |unit| {
+        if (eligibility.eligibleUnit(&reader, player)) |unit| {
             const attack = defaultAttack(exec, unit);
             const refused = try activation.handleActivationCommand(exec, player, attack);
             // The clock never sticks: an attack that cannot be made is forfeited.

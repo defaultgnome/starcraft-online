@@ -1,4 +1,4 @@
-import { createSignal, For, Show } from "solid-js";
+import { createSignal, For } from "solid-js";
 import { Async } from "../data/Async";
 import { reported, useDeleteList } from "../data/mutations";
 import { useLists } from "../data/queries";
@@ -7,11 +7,10 @@ import { paths } from "../router";
 import { useTitle } from "../shell/title";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
-import { FactionMark } from "../ui/FactionMark";
 import { Panel } from "../ui/Panel";
 import { EmptyState } from "../ui/states";
 import { toast } from "../ui/toast";
-import { FACTION_NAMES, formatMinerals, limitsLabel } from "../ui/values";
+import { ListRow } from "./lists/ListRow";
 
 export default function Lists() {
   useTitle("Lists");
@@ -55,7 +54,7 @@ export default function Lists() {
             }
           >
             {(data) => (
-              <For each={data()}>{(list) => <Row list={list} onDelete={setDoomed} />}</For>
+              <For each={data()}>{(list) => <ListRow list={list} onDelete={setDoomed} />}</For>
             )}
           </Async>
         </div>
@@ -73,43 +72,5 @@ export default function Lists() {
         </div>
       </Dialog>
     </main>
-  );
-}
-
-function Row(props: { list: ArmyList; onDelete: (list: ArmyList) => void }) {
-  const count = () => props.list.units.length;
-  return (
-    <div class="fr row flex-wrap !gap-y-3 py-3">
-      <span class="flex-none">
-        <FactionMark faction={props.list.faction} size={36} />
-      </span>
-      <div class="flex min-w-0 flex-1 flex-col leading-tight">
-        <a class="rt truncate text-base no-underline" href={paths.lists(String(props.list.id))()}>
-          {props.list.name}
-        </a>
-        <span class="tl text-[13px]">
-          {FACTION_NAMES[props.list.faction]} · {limitsLabel(props.list.limits)}
-        </span>
-      </div>
-      <div class="flex gap-4 text-sm max-md:basis-full md:w-60">
-        <Show
-          when={props.list.playable}
-          fallback={<span class="td">Unplayable: its content changed. Rebuild it.</span>}
-        >
-          <span class="num md:w-32">{formatMinerals(props.list.minerals)}</span>
-          <span class="t1">
-            {count()} {count() === 1 ? "Unit" : "Units"}
-          </span>
-        </Show>
-      </div>
-      <div class="flex gap-2.5 max-md:basis-full">
-        <Button size="small" class="max-md:flex-1" href={paths.lists(String(props.list.id))()}>
-          Edit
-        </Button>
-        <Button size="small" class="max-md:flex-1" onClick={() => props.onDelete(props.list)}>
-          Delete
-        </Button>
-      </div>
-    </div>
   );
 }

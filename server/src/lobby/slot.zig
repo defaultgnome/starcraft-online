@@ -5,8 +5,7 @@ const api = @import("api");
 const invite = @import("invite.zig");
 const Allocator = std.mem.Allocator;
 
-/// Soft limit, bytes.
-pub const name_bytes_max = 40;
+pub const name_bytes_max = api.table_name_bytes_max;
 /// Soft limit, bytes: wider than the limits on usernames and list names, which their owners
 /// enforce.
 const label_len_max = 64;
@@ -72,6 +71,8 @@ pub const Slot = struct {
     /// Seat 0 is the host and is never empty.
     seats: [2]?Seat,
     started: bool = false,
+    /// Set for a table opened from a saved game: no seat chooses a list.
+    resumed: ?api.TableResume = null,
 
     pub fn hostId(table: *const Slot) api.UserId {
         return table.seats[0].?.user.id;
@@ -87,6 +88,14 @@ pub const Slot = struct {
 
     pub fn visibleTo(table: *const Slot, user_id: api.UserId) bool {
         return !table.settings.private or table.seatOf(user_id) != null;
+    }
+
+    pub fn anyReady(table: *const Slot) bool {
+        for (table.seats) |maybe| {
+            const seat = maybe orelse continue;
+            if (seat.ready) return true;
+        }
+        return false;
     }
 
     pub fn status(table: *const Slot) api.TableStatus {
@@ -114,6 +123,7 @@ pub const Slot = struct {
             .status = table.status(),
             .invite_code = if (seated) try arena.dupe(u8, &table.invite_code) else null,
             .created_at_s = table.created_at_s,
+            .resumed = table.resumed,
         };
     }
 
@@ -139,6 +149,7 @@ pub const Seat = struct {
                 .username = try seat.user.username.copy(arena),
                 .icon_id = seat.user.icon_id,
                 .deleted = false,
+                .guest = seat.user.guest,
             },
             .list = if (seat.list) |*list| try list.view(arena) else null,
             .ready = seat.ready,
@@ -150,9 +161,15 @@ const User = struct {
     id: api.UserId,
     username: Label,
     icon_id: u16,
+    guest: bool,
 
     pub fn init(user: api.PublicUser) !User {
-        return .{ .id = user.id, .username = try .init(user.username), .icon_id = user.icon_id };
+        return .{
+            .id = user.id,
+            .username = try .init(user.username),
+            .icon_id = user.icon_id,
+            .guest = user.guest,
+        };
     }
 };
 

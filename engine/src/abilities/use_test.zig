@@ -472,20 +472,20 @@ test "R-047 a second tank's Coordinated Strike replaces the first, and ends with
     );
     try std.testing.expectEqual(1, table.get(friend).effects.len);
     try std.testing.expectEqual(second_tank, table.get(friend).effects[0].from_unit.?);
-    try expectSpotters(&table, tank, "Shock Cannon", 0);
-    try expectSpotters(&table, second_tank, "Twin Cannon", 0);
-    try expectSpotters(&table, second_tank, "Shock Cannon", 1);
+    try expectSpotters(&table, tank, .shock_cannon, 0);
+    try expectSpotters(&table, second_tank, .twin_cannon, 0);
+    try expectSpotters(&table, second_tank, .shock_cannon, 1);
     // Rules 7.4: a Destroyed Unit's effects have ended.
     try table.exec.emit(.{ .model_removed = .{ .unit = friend, .model = 0 } });
-    try expectSpotters(&table, second_tank, "Shock Cannon", 0);
+    try expectSpotters(&table, second_tank, .shock_cannon, 0);
 }
 
-fn expectSpotters(table: *Table, attacker: ids.UnitId, weapon: []const u8, count: usize) !void {
+fn expectSpotters(table: *Table, attacker: ids.UnitId, weapon: data.WeaponId, count: usize) !void {
     const ask_rules = @import("../rules/ask.zig");
     const questions = @import("../rules/question.zig");
     var question: questions.Question = .{ .range_origin = .{
         .attacker = attacker,
-        .weapon_name = weapon,
+        .weapon = weapon,
     } };
     const reader: @import("reader.zig").Reader = .{
         .view = &table.state.public,

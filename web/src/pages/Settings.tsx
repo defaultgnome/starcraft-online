@@ -10,6 +10,7 @@ import Account from "./settings/Account";
 import Audio from "./settings/Audio";
 import Controls from "./settings/Controls";
 import Gameplay from "./settings/Gameplay";
+import { sectionHead } from "./settings/section-head";
 import { type Section, SectionNav, SectionTabs, sections } from "./settings/sections";
 import Video from "./settings/Video";
 
@@ -21,6 +22,7 @@ export default function Settings() {
     (): Section => sections.find((item) => item.id === params.section) ?? sections[0],
   );
   useTitle(() => `Settings: ${section().label}`);
+  const head = () => sectionHead(section(), session.user()?.guest ?? false);
   return (
     <>
       <Show when={isPhone()}>
@@ -44,11 +46,13 @@ export default function Settings() {
           class="min-w-0 md:flex-1 max-md:[&>.head]:!px-4"
           head={
             <>
-              <h2 class="h2">{section().title}</h2>
-              <span class="tl flex items-center gap-2 text-[13px]">
-                <span class="dot st-ok" />
-                {isPhone() ? "Auto-saved" : "Changes save automatically"}
-              </span>
+              <h2 class="h2">{head().title}</h2>
+              <Show when={head().saves}>
+                <span class="tl flex items-center gap-2 text-[13px]">
+                  <span class="dot st-ok" />
+                  {isPhone() ? "Auto-saved" : "Changes save automatically"}
+                </span>
+              </Show>
             </>
           }
         >

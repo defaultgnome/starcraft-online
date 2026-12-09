@@ -101,7 +101,7 @@
             .effects = .{
                 .{
                     .add_weapon_keyword = .{
-                        .weapon = "Needle Spines",
+                        .weapon = .needle_spines,
                         .keyword = .{ .long_range_inches = 16 },
                     },
                 },

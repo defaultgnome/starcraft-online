@@ -11,7 +11,7 @@
     .evade = 5,
     .hit_points = 4,
     .size = 2,
-    .base_diameter_mm = 32, // placeholder value, unverified
+    .base_diameter_mm = 32,
     .composition = .{
         .{ .models = 3, .cost_minerals = 190 }, // rulebook 12.10: 200
     },
@@ -115,13 +115,13 @@
             .effects = .{
                 .{
                     .set_surge_tags = .{
-                        .weapon = "Acid Saliva",
+                        .weapon = .acid_saliva,
                         .tags = .{.light},
                     },
                 },
                 .{
                     .set_surge_dice = .{
-                        .weapon = "Acid Saliva",
+                        .weapon = .acid_saliva,
                         .dice = .d3_plus_1,
                     },
                 },

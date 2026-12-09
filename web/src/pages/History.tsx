@@ -1,4 +1,5 @@
 import { For, Show } from "solid-js";
+import { hasProfile } from "./profile/has-profile";
 import { Async } from "../data/Async";
 import { useHistory } from "../data/queries";
 import { useSession } from "../data/session";
@@ -7,6 +8,7 @@ import { paths } from "../router";
 import { useTitle } from "../shell/title";
 import { Button } from "../ui/Button";
 import { Panel } from "../ui/Panel";
+import { ResumeButton } from "../ui/ResumeButton";
 import { EmptyState } from "../ui/states";
 import { FACTION_NAMES, scaleLabel } from "../ui/values";
 
@@ -73,7 +75,7 @@ function Row(props: { entry: HistoryEntry }) {
       </span>
       <div class="flex min-w-0 flex-1 flex-col leading-tight">
         <Show
-          when={!opponent().deleted}
+          when={hasProfile(opponent())}
           fallback={<span class="td truncate text-base">{opponent().username}</span>}
         >
           <a class="rt truncate text-base no-underline" href={paths.users(opponent().id)}>
@@ -97,9 +99,16 @@ function Row(props: { entry: HistoryEntry }) {
       <span class="t1 w-28 text-sm max-md:hidden">
         {date_format.format(props.entry.created_at_s * 1000)}
       </span>
-      <Button size="small" disabled class="max-md:!px-3">
-        Replay
-      </Button>
+      <Show
+        when={props.entry.status === "saved"}
+        fallback={
+          <Button size="small" disabled class="max-md:!px-3">
+            Replay
+          </Button>
+        }
+      >
+        <ResumeButton game_id={props.entry.game_id} />
+      </Show>
     </div>
   );
 }

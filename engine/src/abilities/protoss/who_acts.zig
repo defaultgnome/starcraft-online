@@ -1,5 +1,6 @@
 //! Protoss abilities that decide who acts (Executor's Will, Bound by the Khala, Khassar de
-//! Templari): add one here. Every warp-in, Pylon Warp In included, is in `charge_and_warp.zig`.
+//! Templari): add one here. A warp-in is not one: Pylon Warp In is in `faction_cards.zig`, Warp In
+//! in `high_templar.zig`.
 //!
 //! Abilities that decide who acts call `activation_order.zig` directly where `Ctx` has no
 //! forward for the hook.
@@ -14,7 +15,6 @@ const reader_file = @import("../reader.zig");
 const tokens = @import("../tokens.zig");
 const Ability = abilities.Ability;
 const Ctx = @import("../ctx.zig").Ctx;
-const GameView = @import("../../game_view.zig").GameView;
 const Reader = reader_file.Reader;
 const Rejection = @import("../../rejection.zig").Rejection;
 
@@ -55,7 +55,7 @@ fn boundCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     const rule: aim.UnitRule = .{ .side = .other_friend, .measured = false };
     if (aim.oneUnitRefusal(reader, use, rule)) |why| return why;
     const target = aim.namedUnit(use);
-    return if (eligibility.unitMayActivate(reader.view, target)) null else .target_illegal;
+    return if (eligibility.unitMayActivate(reader, target)) null else .target_illegal;
 }
 
 fn boundResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
@@ -184,15 +184,15 @@ fn khassarCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     const target = aim.namedUnit(use);
     if (!reader.onBattlefield(target)) return .target_illegal;
     if (!reader.activatedThisPhase(target)) return .target_illegal;
-    return if (mayBorrow(reader.view, use.acting_unit.?, target)) null else .not_eligible_now;
+    return if (mayBorrow(reader, use.acting_unit.?, target)) null else .not_eligible_now;
 }
 
 /// As the Unit activates (the `activation` Decision), its Unit Turn opens before the use
 /// borrows, so the listing judges it as open.
-fn mayBorrow(view: *const GameView, acting: ids.UnitId, target: ids.UnitId) bool {
-    const top = view.decisionTop() orelse return false;
-    if (top == .activation) return eligibility.canBorrowFrom(view, acting, target);
-    return eligibility.canBorrow(view, target);
+fn mayBorrow(reader: *const Reader, acting: ids.UnitId, target: ids.UnitId) bool {
+    const top = reader.view.decisionTop() orelse return false;
+    if (top == .activation) return eligibility.canBorrowFrom(reader, acting, target);
+    return eligibility.canBorrow(reader, target);
 }
 
 /// The Borrowed Action opens first, so that a window the active Unit's Action starting opens

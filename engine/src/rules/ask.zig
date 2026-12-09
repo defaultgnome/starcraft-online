@@ -234,7 +234,7 @@ test "range may come from an Effect on another Unit" {
     };
     var question: Question = .{ .range_origin = .{
         .attacker = 1,
-        .weapon_name = "Shock Cannon",
+        .weapon = .shock_cannon,
     } };
     ask(&reader, 1, &question);
     try std.testing.expectEqual(1, question.range_origin.spotters().len);
@@ -286,16 +286,16 @@ test "an answer runs one deep, and an answer inside an answer two" {
 }
 
 /// Every kind of question about two Units of one card, as the engine's own code would ask it.
-fn expectEveryQuestionAnswers(reader: *const Reader, name: []const u8) !void {
+fn expectEveryQuestionAnswers(reader: *const Reader, weapon: data.WeaponId) !void {
     const questions: [23]Question = .{
         .{ .speed = .{} },
         .{ .armour = .{} },
         .{ .evade = .{} },
         .{ .hit_points = .{} },
-        .{ .weapon = .{ .attacker = 1, .target = 2, .name = name } },
+        .{ .weapon = .{ .attacker = 1, .target = 2, .id = weapon } },
         .{ .evade_granted = .{ .defender = 2, .attacker = 1 } },
-        .{ .may_target = .{ .attacker = 1, .target = 2, .weapon_name = name } },
-        .{ .range_origin = .{ .attacker = 1, .weapon_name = name } },
+        .{ .may_target = .{ .attacker = 1, .target = 2, .weapon = weapon } },
+        .{ .range_origin = .{ .attacker = 1, .weapon = weapon } },
         .{ .target_keywords = .{ .defender = 2, .attacker = 1 } },
         .{ .evade_roll = .{ .defender = 2, .attacker = 1 } },
         .{ .ability_cost = .{ .unit = 1, .ability = @fromBackingInt(@intCast(0)), .cost = 1 } },
@@ -307,10 +307,10 @@ fn expectEveryQuestionAnswers(reader: *const Reader, name: []const u8) !void {
         .{ .movement_rules = .{ .unit = 1 } },
         .{ .coherency = .{ .unit = 1 } },
         .{ .usable_in_reserves = .{ .unit = 1, .ability = @fromBackingInt(@intCast(0)) } },
-        .{ .targeting_grant = .{ .attacker = 1, .target = 2, .weapon_name = name } },
+        .{ .targeting_grant = .{ .attacker = 1, .target = 2, .weapon = weapon } },
         .{ .detection = .{ .unit = 1 } },
         .{ .token_speed = .{ .unit = 1, .tally = .{} } },
-        .{ .range_origin = .{ .attacker = 2, .weapon_name = name } },
+        .{ .range_origin = .{ .attacker = 2, .weapon = weapon } },
     };
     // The assert in `answerAt` panics past `answer_depth_max`, which fails the test.
     for (questions) |asked| {
@@ -326,10 +326,10 @@ test "no kind of question nests answers past the limit, for any card" {
         fixture.init(profile.id);
         defer fixture.arena.deinit();
         const reader = fixture.reader();
-        const name = if (profile.weapons.len > 0) profile.weapons[0].name else "";
-        try expectEveryQuestionAnswers(&reader, name);
+        const weapon = if (profile.weapons.len > 0) profile.weapons[0].id else .strike;
+        try expectEveryQuestionAnswers(&reader, weapon);
         fixture.units[1].owner = 1;
-        try expectEveryQuestionAnswers(&reader, name);
+        try expectEveryQuestionAnswers(&reader, weapon);
     }
 }
 
@@ -340,27 +340,27 @@ test "no kind of question nests answers past the limit, with each card seated" {
         var fixture: Fixture = undefined;
         fixture.init(profile.id);
         defer fixture.arena.deinit();
-        const name = if (profile.weapons.len > 0) profile.weapons[0].name else "";
+        const weapon = if (profile.weapons.len > 0) profile.weapons[0].id else .strike;
         for (tables.faction_cards) |card| {
-            try expectSeated(&fixture, name, .{ .faction = card.id });
+            try expectSeated(&fixture, weapon, .{ .faction = card.id });
         }
         for (tables.tactical_cards) |card| {
-            try expectSeated(&fixture, name, .{ .tactical = card.id });
+            try expectSeated(&fixture, weapon, .{ .tactical = card.id });
         }
         for (tables.creep_cards) |card| {
-            try expectSeated(&fixture, name, .{ .creep = card.id });
+            try expectSeated(&fixture, weapon, .{ .creep = card.id });
         }
     }
 }
 
 /// `card` is player 0's only card, and both Units are asked as theirs and as another's.
-fn expectSeated(fixture: *Fixture, name: []const u8, card: player_file.CardRef) !void {
+fn expectSeated(fixture: *Fixture, weapon: data.WeaponId, card: player_file.CardRef) !void {
     fixture.seat(0, card);
     const reader = fixture.reader();
     fixture.units[1].owner = 0;
-    try expectEveryQuestionAnswers(&reader, name);
+    try expectEveryQuestionAnswers(&reader, weapon);
     fixture.units[1].owner = 1;
-    try expectEveryQuestionAnswers(&reader, name);
+    try expectEveryQuestionAnswers(&reader, weapon);
 }
 
 const player_file = @import("../player.zig");

@@ -92,16 +92,16 @@ const Game = struct {
     }
 
     /// A weapon printed on the Unit's card.
-    fn weaponName(game: *Game, id: ids.UnitId, index: u8) []const u8 {
+    fn weaponId(game: *Game, id: ids.UnitId, index: u8) data.WeaponId {
         const profile = content.unitProfile(.current, game.change(id).profile);
-        return profile.weapons[index].name;
+        return profile.weapons[index].id;
     }
 
     /// A Ranged Attack with the first weapon by every Model.
     fn shot(game: *Game, attacker: ids.UnitId, target: ids.UnitId) !sequence.AttackSpec {
         return .{
             .attacker = attacker,
-            .weapon = game.weaponName(attacker, 0),
+            .weapon = game.weaponId(attacker, 0),
             .target = target,
             .phase = .assault,
             .acting_models = try game.actors(attacker),
@@ -305,7 +305,7 @@ test "R-068 a split Batch shares PRECISION between its pools" {
     game.change(marauders).effects = &.{grant(.stimpack, .{ .precision = 3 })};
     const both = try game.actors(marauders);
     var spec = try game.shot(marauders, first);
-    spec.weapon = game.weaponName(marauders, 1);
+    spec.weapon = game.weaponId(marauders, 1);
     spec.phase = .combat;
     spec.acting_models = both[0..1];
     spec.pools_for = &.{
@@ -493,7 +493,7 @@ test "CONCENTRATED FIRE caps the removals of every pool of a split Batch" {
     const second = try game.unit(1, .roach, 3, .{ .x = 1200, .y = 1600 });
     const both = try game.actors(marauders);
     var spec = try game.shot(marauders, first);
-    spec.weapon = game.weaponName(marauders, 1);
+    spec.weapon = game.weaponId(marauders, 1);
     spec.phase = .combat;
     spec.acting_models = both[0..1];
     spec.pools_for = &.{
@@ -566,7 +566,7 @@ test "an attack whose weapon was lost with its Specialist rolls nothing" {
     game.change(marines).upgrades = &.{ .agg_12, .bayonet };
     var spec = try game.shot(marines, roaches);
     // The AGG-12; the Bayonet moves into its slot when the last Model is removed.
-    spec.weapon = "AGG-12";
+    spec.weapon = .agg_12;
     try sequence.start(&game.exec, spec);
     try game.exec.emit(.{ .model_removed = .{ .unit = marines, .model = 1 } });
     try game.run();
@@ -581,7 +581,7 @@ test "an attack keeps its weapon when a lost Specialist moves it to an earlier s
     const roaches = try game.unit(1, .roach, 3, .{ .x = 1200, .y = 1000 });
     game.change(marines).upgrades = &.{ .agg_12, .bayonet };
     var spec = try game.shot(marines, roaches);
-    spec.weapon = "Bayonet";
+    spec.weapon = .bayonet;
     spec.phase = .combat;
     spec.acting_models = spec.acting_models[0..1];
     const misses: [8]Event.DieFace = @splat(1);

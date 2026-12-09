@@ -19,7 +19,7 @@ const std = @import("std");
 const assert = std.debug.assert;
 const api = @import("api");
 const http = @import("../http.zig");
-const sessions = @import("../store/sessions.zig");
+const Auth = @import("../auth/Auth.zig");
 const Name = @import("channel_name.zig").Name;
 const Allocator = std.mem.Allocator;
 
@@ -60,7 +60,9 @@ pub fn Registry(comptime Socket: type, comptime capacity: u32, comptime per_user
             socket: Socket,
             user_id: api.UserId,
             /// The session that opened it: signing that one out closes it.
-            session: sessions.Hash,
+            session: Auth.Hash,
+            /// A guest's messages keep its session (`hub`).
+            guest: bool = false,
             /// Slots of `channels`: `closeChannel` clears them, so none outlives its channel.
             subscriptions: [subscriptions_per_socket_max]?u16 = @splat(null),
             /// Publishes and catch-ups writing to the socket now; `remove` waits for them.
@@ -123,7 +125,9 @@ pub fn Registry(comptime Socket: type, comptime capacity: u32, comptime per_user
             if (self.findChannel(&name) != null) return;
             for (&self.channels) |*channel| {
                 if (channel.name != null) continue;
-                channel.* = .{ .name = name };
+                // Not the mutex: a closer may still hold it, and others wait on it.
+                channel.name = name;
+                channel.seq = 0;
                 return;
             }
             return error.TooManyChannels;
@@ -143,6 +147,50 @@ pub fn Registry(comptime Socket: type, comptime capacity: u32, comptime per_user
             }
             channel.name = null;
             channel.seq = 0;
+        }
+
+        /// `closeChannel`, unless a socket follows `name`. True when no channel is left.
+        pub fn closeChannelIfEmpty(self: *Self, text: []const u8) bool {
+            const name = Name.init(text) catch return true;
+            const slot = self.lockChannel(&name) catch return true;
+            const channel = &self.channels[slot];
+            defer channel.mutex.unlock(self.io);
+            self.lock();
+            defer self.unlock();
+            if (self.isFollowed(slot)) return false;
+            channel.name = null;
+            channel.seq = 0;
+            return true;
+        }
+
+        pub fn hasSubscribers(self: *Self, text: []const u8) bool {
+            const name = Name.init(text) catch return false;
+            self.lock();
+            defer self.unlock();
+            const slot = self.findChannel(&name) orelse return false;
+            return self.isFollowed(slot);
+        }
+
+        /// Ends the sockets that follow `name`, so their tabs reconnect and subscribe again.
+        pub fn closeSubscribers(self: *Self, text: []const u8) void {
+            const name = Name.init(text) catch return;
+            const slot = self.lockChannel(&name) catch return;
+            defer self.channels[slot].mutex.unlock(self.io);
+            self.closeMatching(struct {
+                slot: u16,
+                fn matches(match: @This(), entry: *const Entry) bool {
+                    return entry.isSubscribed(match.slot);
+                }
+            }{ .slot = slot });
+        }
+
+        /// Needs the registry lock.
+        fn isFollowed(self: *Self, slot: u16) bool {
+            for (&self.entries) |*maybe| {
+                const entry = if (maybe.*) |*entry| entry else continue;
+                if (entry.isSubscribed(slot)) return true;
+            }
+            return false;
         }
 
         /// Follows `name` and sends the socket what `source.catchUp(arena, user_id, last_seq,
@@ -210,7 +258,7 @@ pub fn Registry(comptime Socket: type, comptime capacity: u32, comptime per_user
             self: *Self,
             socket: Socket,
             user_id: api.UserId,
-            session: sessions.Hash,
+            session: Auth.Hash,
             presence: anytype,
         ) error{ Full, TooManyForUser }!bool {
             self.lock();
@@ -260,6 +308,38 @@ pub fn Registry(comptime Socket: type, comptime capacity: u32, comptime per_user
             return entry.window_count <= messages_per_window_max;
         }
 
+        /// Whose socket it is; null for an unknown one.
+        pub fn userOf(self: *Self, socket: Socket) ?api.UserId {
+            self.lock();
+            defer self.unlock();
+            const index = self.find(socket) orelse return null;
+            return self.entries[index].?.user_id;
+        }
+
+        /// The session a socket was opened with; null for an unknown one.
+        pub fn sessionOf(self: *Self, socket: Socket) ?Auth.Hash {
+            self.lock();
+            defer self.unlock();
+            const index = self.find(socket) orelse return null;
+            return self.entries[index].?.session;
+        }
+
+        pub fn markGuest(self: *Self, socket: Socket) void {
+            self.lock();
+            defer self.unlock();
+            const index = self.find(socket) orelse return;
+            self.entries[index].?.guest = true;
+        }
+
+        /// `sessionOf`, for a guest's socket only.
+        pub fn guestSessionOf(self: *Self, socket: Socket) ?Auth.Hash {
+            self.lock();
+            defer self.unlock();
+            const index = self.find(socket) orelse return null;
+            const entry = &self.entries[index].?;
+            return if (entry.guest) entry.session else null;
+        }
+
         /// The user has at least one socket.
         pub fn isOnline(self: *Self, user_id: api.UserId) bool {
             self.lock();
@@ -286,9 +366,9 @@ pub fn Registry(comptime Socket: type, comptime capacity: u32, comptime per_user
         }
 
         /// Like `closeUser`, for the sockets of one session only.
-        pub fn closeSession(self: *Self, session: *const sessions.Hash) void {
+        pub fn closeSession(self: *Self, session: *const Auth.Hash) void {
             self.closeMatching(struct {
-                session: *const sessions.Hash,
+                session: *const Auth.Hash,
                 fn matches(match: @This(), entry: *const Entry) bool {
                     return std.mem.eql(u8, &entry.session, match.session);
                 }
@@ -299,8 +379,7 @@ pub fn Registry(comptime Socket: type, comptime capacity: u32, comptime per_user
         /// it is not called under the registry lock: the matching entries are pinned, and
         /// closed after the unlock.
         fn closeMatching(self: *Self, match: anytype) void {
-            // A user holds at most `per_user_max` sockets, and a session belongs to one user.
-            var targets: [per_user_max]Target = undefined;
+            var targets: [capacity]Target = undefined;
             var count: u32 = 0;
             {
                 self.lock();
@@ -308,7 +387,6 @@ pub fn Registry(comptime Socket: type, comptime capacity: u32, comptime per_user
                 for (&self.entries, 0..) |*maybe, index| {
                     const entry = if (maybe.*) |*entry| entry else continue;
                     if (!match.matches(entry)) continue;
-                    if (count == targets.len) break;
                     targets[count] = .{
                         .socket = entry.socket,
                         .bytes = &.{},
@@ -467,7 +545,7 @@ pub fn Registry(comptime Socket: type, comptime capacity: u32, comptime per_user
     };
 }
 
-const one: sessions.Hash = @splat(1);
+const one: Auth.Hash = @splat(1);
 
 const FakeSocket = struct {
     record: *Record,
@@ -630,6 +708,29 @@ test "subscribe catches one socket up at the channel's seq; later publishes reac
     try std.testing.expectError(error.UnknownChannel, f.subscribe("room:1", 0, 0));
 }
 
+test "a socket's session is known while it is registered" {
+    const registry = try std.testing.allocator.create(Registry(FakeSocket, 2, 2));
+    defer std.testing.allocator.destroy(registry);
+    registry.* = .{ .io = std.testing.io };
+    var record: FakeSocket.Record = .{};
+    const socket: FakeSocket = .{ .record = &record };
+    var presence: FakePresence = .{};
+    try std.testing.expectEqual(null, registry.sessionOf(socket));
+    _ = try registry.add(socket, 1, @splat(7), &presence);
+    try std.testing.expectEqual(@as(Auth.Hash, @splat(7)), registry.sessionOf(socket).?);
+}
+
+test "only a socket marked as a guest's gives a guest session" {
+    var fixture: Fixture = .{};
+    defer fixture.deinit();
+    const registry = &fixture.registry;
+    try fixture.add(0);
+    const socket = fixture.socket(0);
+    try std.testing.expectEqual(null, registry.guestSessionOf(socket));
+    registry.markGuest(socket);
+    try std.testing.expectEqual(registry.sessionOf(socket).?, registry.guestSessionOf(socket).?);
+}
+
 test "a socket follows only so many channels" {
     var f: Fixture = .{};
     defer f.deinit();
@@ -643,6 +744,36 @@ test "a socket follows only so many channels" {
     try std.testing.expectError(error.TooManySubscriptions, refused);
     f.registry.unsubscribe("game:1", f.socket(0));
     try f.subscribe("chat:2", 0, 0);
+}
+
+test "reopening a slot leaves its mutex to whoever holds it" {
+    var registry: Registry(FakeSocket, 2, 2) = .{ .io = std.testing.io };
+    const held = &registry.channels[0].mutex;
+    held.lockUncancelable(std.testing.io);
+    defer held.unlock(std.testing.io);
+    try registry.openChannel("game:1");
+    try std.testing.expect(!held.tryLock());
+}
+
+test "a followed channel is not closed as empty; closing its subscribers closes only them" {
+    var registry: Registry(FakeSocket, 3, 3) = .{ .io = std.testing.io };
+    var records: [2]FakeSocket.Record = @splat(.{});
+    var presence: FakePresence = .{};
+    const follower: FakeSocket = .{ .record = &records[0] };
+    const other: FakeSocket = .{ .record = &records[1] };
+    _ = try registry.add(follower, 1, one, &presence);
+    _ = try registry.add(other, 2, one, &presence);
+    try registry.openChannel("game:1");
+    _ = try registry.follow(0, follower);
+    registry.unpin(&.{0});
+    try std.testing.expect(registry.hasSubscribers("game:1"));
+    try std.testing.expect(!registry.closeChannelIfEmpty("game:1"));
+    registry.closeSubscribers("game:1");
+    try std.testing.expect(records[0].closed);
+    try std.testing.expect(!records[1].closed);
+    registry.unsubscribe("game:1", follower);
+    try std.testing.expect(registry.closeChannelIfEmpty("game:1"));
+    try std.testing.expect(!registry.hasSubscribers("game:1"));
 }
 
 test "channels are a soft limit" {
@@ -831,7 +962,7 @@ test "closing a session leaves the user's other sockets open" {
     var registry: Registry(FakeSocket, 2, 2) = .{ .io = std.testing.io };
     var presence: FakePresence = .{};
     var records: [2]FakeSocket.Record = @splat(.{});
-    const other: sessions.Hash = @splat(2);
+    const other: Auth.Hash = @splat(2);
     _ = try registry.add(.{ .record = &records[0] }, 1, one, &presence);
     _ = try registry.add(.{ .record = &records[1] }, 1, other, &presence);
     registry.closeSession(&one);

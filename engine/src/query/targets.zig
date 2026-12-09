@@ -4,7 +4,9 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const abilities = @import("../abilities.zig");
 const ids = @import("../ids.zig");
+const data = @import("data");
 const geometry = @import("../geometry.zig");
+const loadout = @import("../rules/loadout.zig");
 const targeting = @import("../attack/targeting.zig");
 const characteristics = @import("../rules/characteristics.zig");
 const questions = @import("../rules/question.zig");
@@ -29,6 +31,34 @@ const units_per_inch = geometry.limits.units_per_inch;
 const reach_max = geometry.limits.distance_query_max - geometry.limits.base_radius_max;
 
 pub const Error = scene.Error || error{UnknownWeapon};
+
+/// One weapon slot of a Unit's loadout.
+pub const UnitWeapon = struct {
+    weapon: data.WeaponId,
+    /// The Upgrade that brings it; null for a weapon on the card.
+    upgrade: ?data.UpgradeId,
+    /// How many Models carry it: 0 for a weapon an Upgrade replaced.
+    models: u8,
+};
+
+/// The Unit's weapons by slot index, which is what `Command.Attack.weapon` names.
+pub fn unitWeapons(
+    arena: Allocator,
+    view: *const GameView,
+    unit_id: ids.UnitId,
+) Error![]const UnitWeapon {
+    const unit = view.findUnit(unit_id) orelse return error.UnknownUnit;
+    const carried = loadout.ofUnit(view.rules_version, unit);
+    const found = try arena.alloc(UnitWeapon, carried.count);
+    for (carried.slots(), found) |*slot, *listed| {
+        listed.* = .{
+            .weapon = slot.weapon.id,
+            .upgrade = slot.upgrade,
+            .models = @popCount(slot.carriers),
+        };
+    }
+    return found;
+}
 
 /// What `unit`'s weapon may be aimed at, with the dice it would roll. `weapon` is a slot of the
 /// Unit's loadout: the card's weapons, then those upgrades bring.

@@ -89,8 +89,8 @@ pub const Effect = struct {
     };
 
     pub const WeaponChange = struct {
-        /// The weapon's printed name; null is every weapon.
-        weapon: ?[]const u8,
+        /// Null is every weapon.
+        weapon: ?data.WeaponId,
         /// Null is weapons of either Phase.
         phase: ?WeaponPhase = null,
         change: Change,
@@ -109,8 +109,8 @@ pub const Effect = struct {
     };
 
     pub const KeywordGrant = struct {
-        /// The weapon's printed name; null grants it to every weapon.
-        weapon: ?[]const u8,
+        /// Null grants it to every weapon.
+        weapon: ?data.WeaponId,
         keyword: WeaponKeyword,
         /// Null is weapons of either Phase.
         phase: ?WeaponPhase = null,

@@ -3,16 +3,19 @@
 const std = @import("std");
 const api = @import("api");
 const App = @import("../App.zig");
+const rooms = @import("../rooms/channel.zig");
 const Exchange = @import("../http.zig").Exchange;
 const account = @import("account.zig");
 const password = @import("password.zig");
 const rate_limit = @import("rate_limit.zig");
-const sessions = @import("../store/sessions.zig");
+const Auth = @import("Auth.zig");
 const users = @import("../store/users.zig");
 const verify = @import("verify_handlers.zig");
 const sign_out = @import("sign_out.zig");
+const guest = @import("guest.zig");
 
 const wrong_login = "Wrong username or password.";
+const guest_password_message = "Guests have no password. Create an account to set one.";
 
 pub fn register(app: *App, ex: *Exchange) anyerror!void {
     const request = try ex.body(api.RegisterRequest);
@@ -68,8 +71,13 @@ fn verifiedLogin(app: *App, ex: *Exchange, request: api.LoginRequest) !?Verified
 
 pub fn logout(app: *App, ex: *Exchange) anyerror!void {
     if (try app.optionalUser(ex)) |session| {
-        try sessions.delete(&app.store, &session.hash);
-        try sign_out.session(app, ex.arena, session.user_id, &session.hash, ex.now_s);
+        if (session.guest) {
+            // A guest has no way back in, so signing out ends the account.
+            try guest.end(app, ex.arena, session.user_id, ex.now_s);
+        } else {
+            try app.auth.endSessionByHash(&session.hash);
+            try sign_out.session(app, ex.arena, session.user_id, &session.hash, ex.now_s);
+        }
     }
     try ex.clearCookie(App.session_cookie);
     ex.noContent();
@@ -81,9 +89,15 @@ pub fn me(app: *App, ex: *Exchange) anyerror!void {
 }
 
 pub fn updateMe(app: *App, ex: *Exchange) anyerror!void {
-    const user_id = try app.requireUser(ex);
+    const session = try app.requireSession(ex);
+    const user_id = session.user_id;
     const update = try ex.body(api.MeUpdate);
-    try require(ex, account.checkUsername(update.username));
+    // Only a new name is checked: a name already held stays saveable.
+    const row = try readRow(app, ex, user_id);
+    if (!std.mem.eql(u8, row.username, update.username)) {
+        if (session.guest) return ex.fail(.forbidden, "A guest keeps its name.", "username");
+        try require(ex, account.checkUsername(update.username));
+    }
     try require(ex, account.checkIcon(update.icon_id));
     try require(ex, account.checkSettings(update.settings));
     const settings_json = try std.json.Stringify.valueAlloc(ex.arena, update.settings, .{});
@@ -109,7 +123,11 @@ pub fn deleteMe(app: *App, ex: *Exchange) anyerror!void {
     if (!std.ascii.eqlIgnoreCase(request.confirm_username, row.username)) {
         return ex.fail(.invalid_input, "Type your username to confirm.", "confirm_username");
     }
+    // First, so each opponent in a loaded game sees the concede.
+    const now_ms = @as(i64, ex.now_s) * std.time.ms_per_s;
+    rooms.concedeUser(app, ex.arena, user_id, now_ms);
     try users.deleteAccount(&app.store, user_id, ex.now_s);
+    rooms.dropClosed(app, ex.arena, user_id);
     sign_out.everywhere(app, ex.arena, user_id);
     try ex.clearCookie(App.session_cookie);
     ex.noContent();
@@ -118,6 +136,8 @@ pub fn deleteMe(app: *App, ex: *Exchange) anyerror!void {
 pub fn changePassword(app: *App, ex: *Exchange) anyerror!void {
     const session = try app.requireSession(ex);
     const user_id = session.user_id;
+    // A guest has no password hash, so without this it could set a first one.
+    if (session.guest) return ex.fail(.forbidden, guest_password_message, null);
     const request = try ex.body(api.PasswordChange);
     try require(ex, account.checkPassword(request.new_password, "new_password"));
     // It checks a password, so a stolen session must not get unlimited guesses.
@@ -156,7 +176,7 @@ pub fn startSession(
 ) !void {
     const token = try app.auth.createSession(user_id, password_hash, ex.now_s) orelse
         return ex.fail(.unauthorized, wrong_login, null);
-    try ex.setCookie(App.session_cookie, try ex.arena.dupe(u8, &token), sessions.lifetime_s);
+    try ex.setCookie(App.session_cookie, try ex.arena.dupe(u8, &token), Auth.lifetime_s);
 }
 
 pub fn readMe(app: *App, ex: *Exchange, user_id: api.UserId) !api.Me {
@@ -178,6 +198,7 @@ pub fn readMe(app: *App, ex: *Exchange, user_id: api.UserId) !api.Me {
         .icon_id = row.icon_id,
         .settings = settings,
         .created_at_s = row.created_at_s,
+        .guest = row.isGuest(),
     };
 }
 

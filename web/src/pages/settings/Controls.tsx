@@ -21,8 +21,13 @@ interface Action {
 
 const actions: Action[] = [
   {
-    label: "Pass / Confirm",
-    description: "Passes priority, or confirms whatever the game is asking.",
+    label: "Confirm",
+    description: "Sends what you have picked.",
+    fixed_key: () => "Enter",
+  },
+  {
+    label: "Pass",
+    description: "Passes, ends the Activation or declines a reaction; Confirm still needed.",
     fixed_key: () => "Space",
   },
   {
@@ -30,6 +35,8 @@ const actions: Action[] = [
     description: "Cancels a prompt, closes menus and previews.",
     fixed_key: () => "Esc",
   },
+  { label: "Previous unit", fixed_key: () => "Q" },
+  { label: "Next unit", fixed_key: () => "R" },
   { label: "Show data", fixed_key: () => (isPhone() ? "Hold" : "Right click") },
   { label: "Open ruler", action: "ruler", pinned: true },
   { label: "Show line of sight", action: "line_of_sight", pinned: true },

@@ -6,7 +6,7 @@ const std = @import("std");
 const api = @import("api");
 const App = @import("../App.zig");
 const channel = @import("../lobby/channel.zig");
-const sessions = @import("../store/sessions.zig");
+const Auth = @import("Auth.zig");
 const Allocator = std.mem.Allocator;
 
 /// One session ended (logout): its sockets close; the seat stays while another session lives.
@@ -14,7 +14,7 @@ pub fn session(
     app: *App,
     arena: Allocator,
     user_id: api.UserId,
-    ended: *const sessions.Hash,
+    ended: *const Auth.Hash,
     now_s: u32,
 ) !void {
     try channel.sessionEnded(app, arena, user_id, ended, now_s);
@@ -45,7 +45,7 @@ test "others keeps the session and the seat; everywhere gives up the seat" {
         .limits = .{ .scale = .skirmish },
         .clock_minutes = null,
         .ranked = false,
-        .map = .ashfall_ruins,
+        .map = .hollowmere_divide,
         .private = false,
     } };
     _ = try app.lobby.create(a, host, request, @splat(0), 0, true);

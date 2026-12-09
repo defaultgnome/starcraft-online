@@ -1,16 +1,28 @@
 import { useLocation, useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, Errored, Loading, Match, Show, Switch } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  Errored,
+  Loading,
+  Match,
+  onSettled,
+  Show,
+  Switch,
+} from "solid-js";
 import { signOutMark, useSession } from "../data/session";
 import { useSettingsSync } from "../data/settings";
 import { started, useLobbyChannel } from "../data/lobby-channel";
 import { useTabSocket } from "../data/ws";
+import { armTurnSound } from "../game/play/turn-sound";
 import { isPhone } from "../media";
 import { paths } from "../router";
 import { ErrorState, Spinner } from "../ui/states";
 import { SvgDefs } from "../ui/SvgDefs";
 import { Toaster } from "../ui/Toaster";
+import { ActiveGameBanner } from "./ActiveGameBanner";
 import { ConnectionBanner } from "./ConnectionBanner";
+import { useFavicon } from "./favicon";
 import { enteredGame, markEntered, shouldEnterGame } from "./enter-game";
 import { Footer } from "./Footer";
 import { chromeFor, footerFor, headerFor, isPublic, next_key, redirectFor } from "./guard";
@@ -24,6 +36,8 @@ export function Shell(props: { children: JSX.Element }) {
   useSettingsSync();
   useTabSocket();
   useLobbyChannel();
+  useFavicon();
+  onSettled(() => armTurnSound());
   createEffect(
     () => started(),
     (s) => {
@@ -45,6 +59,9 @@ export function Shell(props: { children: JSX.Element }) {
         <Header />
       </Show>
       <ConnectionBanner />
+      <Show when={!guard.waiting()}>
+        <ActiveGameBanner />
+      </Show>
       <Switch fallback={<Page>{props.children}</Page>}>
         <Match when={guard.failed()}>
           <Fill>

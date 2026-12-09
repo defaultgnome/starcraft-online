@@ -12,7 +12,6 @@ const http = @import("../http.zig");
 const invite = @import("invite.zig");
 const Lobby = @import("Lobby.zig");
 const registry = @import("../notify/registry.zig");
-const sessions = @import("../store/sessions.zig");
 const Allocator = std.mem.Allocator;
 const log = std.log.scoped(.lobby);
 
@@ -27,6 +26,8 @@ pub const Edit = union(enum) {
         random: [invite.random_len]u8,
         now_s: u32,
         host_online: bool,
+        /// Set for a table opened from a saved game.
+        resumed: ?api.TableResume = null,
     },
     update: struct { table_id: api.TableId, user_id: api.UserId, request: api.TableCreate },
     join: struct {
@@ -89,11 +90,11 @@ pub fn sessionEnded(
     app: *App,
     arena: Allocator,
     user_id: api.UserId,
-    session: *const sessions.Hash,
+    session: *const Auth.Hash,
     now_s: u32,
 ) !void {
     app.sockets.closeSession(session);
-    if (!try sessions.anyLive(&app.store, user_id, now_s)) evict(app, arena, user_id);
+    if (!try app.auth.anyLive(user_id, now_s)) evict(app, arena, user_id);
 }
 
 /// For a user whose sessions just ended: closes their sockets and gives up their seat. A
@@ -202,7 +203,15 @@ const Step = struct {
     fn call(step: Step, arena: Allocator) !?Lobby.Change {
         const lobby = step.lobby;
         return switch (step.edit) {
-            .create => |a| try lobby.create(
+            .create => |a| if (a.resumed) |resumed| try lobby.createResumed(
+                arena,
+                a.host,
+                a.request,
+                resumed,
+                a.random,
+                a.now_s,
+                a.host_online,
+            ) else try lobby.create(
                 arena,
                 a.host,
                 a.request,
@@ -341,11 +350,11 @@ const test_request: api.TableCreate = .{ .name = "Table", .settings = .{
     .clock_minutes = null,
     .private = false,
     .ranked = false,
-    .map = .ashfall_ruins,
+    .map = .hollowmere_divide,
 } };
 
 fn testUser(id: api.UserId) api.PublicUser {
-    return .{ .id = id, .username = "Mira", .icon_id = 0, .deleted = false };
+    return .{ .id = id, .username = "Mira", .icon_id = 0, .deleted = false, .guest = false };
 }
 
 fn lobbySeq(app: *App) u32 {

@@ -1,3 +1,4 @@
+import type { JSX } from "@solidjs/web";
 import type { GameView } from "../gen/engine";
 import { paths } from "../router";
 import { Avatar } from "../ui/Avatar";
@@ -12,6 +13,8 @@ export function MatchBar(props: {
   active: [boolean, boolean];
   /** The Supply Pool; null is unlimited (or not yet known). */
   supply_pool: number | null;
+  /** Beside the clock: Concede. */
+  actions?: JSX.Element;
 }) {
   // One clock: the active player's.
   const timer = () => props.players[props.active[1] ? 1 : 0].timer_ms;
@@ -35,7 +38,8 @@ export function MatchBar(props: {
       <div
         class={[
           "border-e1 flex items-center justify-between gap-4 border-t px-3 py-2",
-          "max-md:gap-2 max-md:px-2",
+          // Narrow: the tools take their own line when Concede leaves them no room.
+          "max-md:flex-wrap max-md:gap-2 max-md:px-2",
         ]}
       >
         <div class="flex items-center gap-2.5 max-md:gap-2">
@@ -44,11 +48,12 @@ export function MatchBar(props: {
             <span class="tl max-md:hidden">
               <Icon name="timer" size={16} />
             </span>
-            <span class="cap td !text-[9px] max-md:hidden">Turn timer</span>
+            <span class="cap td !text-[9px] max-md:hidden">Clock</span>
             <span class="num text-base">{formatClock(timer())}</span>
           </div>
+          {props.actions}
         </div>
-        <div class="flex items-center gap-3">
+        <div class="ml-auto flex items-center gap-3">
           <span class="cap td !text-[9px] max-md:hidden">Tools</span>
           <ToolsBar />
         </div>

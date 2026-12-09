@@ -120,7 +120,7 @@ test "queries refuse a view the geometry would assert on" {
     );
     try expectRefused("\"x\":700,", "\"x\":-2147483648,", "That is outside the battlefield.");
     try expectRefused("\"radius\":63", "\"radius\":0", "A Base size is not valid.");
-    try expectRefused("\"radius\":63", "\"radius\":251", "A Base size is not valid.");
+    try expectRefused("\"radius\":63", "\"radius\":301", "A Base size is not valid.");
     try expectRefused(
         "560,\"y\":1000},\"base\":{\"circle\":{\"radius\":63",
         "560,\"y\":1000},\"base\":{\"circle\":{\"radius\":49",
@@ -229,6 +229,13 @@ test "chargeTargets lists enemy ground Units, and none after a Disengage" {
     try expectContains(abi.chargeTargetsJson, view_json, "\"unit\":9", "There is no such Unit.");
 }
 
+test "unitWeapons lists the Unit's weapons by loadout slot" {
+    try expectContains(abi.unitWeaponsJson, view_json, "\"unit\":1",
+        \\{"ok":[{"weapon":"c_14_rifle","upgrade":null,"models":2}
+    );
+    try expectContains(abi.unitWeaponsJson, view_json, "\"unit\":9", "There is no such Unit.");
+}
+
 test "a Unit owned by no player is refused before anything reads that player's cards" {
     const stranger = try std.mem.replaceOwned(u8, gpa, view_json, "\"owner\":0", "\"owner\":2");
     defer gpa.free(stranger);
@@ -277,12 +284,12 @@ test "usableAbilities and eligibleReactions check what they are asked" {
     ;
     try expectContains(abi.eligibleReactionsJson, view_json, stranger, "no such Unit");
     const unarmed =
-        \\"player":1,"trigger":{"attack_declared":{"unit":1,"weapon":"Gauss Cannon","target":2}}
+        \\"player":1,"trigger":{"attack_declared":{"unit":1,"weapon":"glaive_cannon","target":2}}
     ;
     try expectContains(abi.eligibleReactionsJson, view_json, unarmed, "no such weapon");
     // The Specialist that had it may have been removed since the attack was declared.
     const lost =
-        \\"player":1,"trigger":{"attack_declared":{"unit":1,"weapon":"AGG-12","target":2}}
+        \\"player":1,"trigger":{"attack_declared":{"unit":1,"weapon":"agg_12","target":2}}
     ;
     try expectContains(abi.eligibleReactionsJson, view_json, lost, "{\"ok\":[]}");
     const late =
@@ -297,7 +304,7 @@ test "usableAbilities and eligibleReactions check what they are asked" {
 
 test "eligibleReactions refuses what an ability's trigger names and the view lacks" {
     const resolved =
-        \\"player":1,"trigger":{"attack_resolved":{"unit":1,"weapon":"Gauss Cannon","target":2,
+        \\"player":1,"trigger":{"attack_resolved":{"unit":1,"weapon":"glaive_cannon","target":2,
         \\"damage_dealt":1,"supply_reduced":0,"destroyed":false}}
     ;
     try expectContains(abi.eligibleReactionsJson, view_json, resolved, "no such weapon");

@@ -45,6 +45,8 @@ test {
     _ = @import("auth/account.zig");
     _ = @import("auth/account_handlers.zig");
     _ = @import("auth/account_handlers_test.zig");
+    _ = @import("auth/guest.zig");
+    _ = @import("auth/guest_test.zig");
     _ = @import("auth/verify_handlers.zig");
     _ = @import("auth/reset_handlers.zig");
     _ = @import("auth/discord_handlers.zig");
@@ -58,6 +60,7 @@ test {
     _ = @import("lobby/handlers.zig");
     _ = @import("lobby/handlers_test.zig");
     _ = @import("games/handlers_test.zig");
+    _ = @import("auth/sign_in_test.zig");
     _ = @import("notify/registry.zig");
     _ = @import("notify/channel_name.zig");
     _ = @import("lobby/channel.zig");
@@ -70,4 +73,10 @@ test {
     _ = @import("store/lists.zig");
     _ = @import("store/history.zig");
     _ = @import("store/games.zig");
+    _ = @import("store/game_log.zig");
+    _ = @import("rooms/clock.zig");
+    _ = @import("rooms/entry.zig");
+    _ = @import("rooms/setup.zig");
+    _ = @import("rooms/room_test.zig");
+    _ = @import("rooms/channel_test.zig");
 }

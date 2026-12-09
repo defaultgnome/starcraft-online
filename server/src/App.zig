@@ -6,10 +6,10 @@ const api = @import("api");
 const Config = @import("config.zig").Config;
 const http = @import("http.zig");
 const Store = @import("store/Store.zig");
-const sessions = @import("store/sessions.zig");
 const Auth = @import("auth/Auth.zig");
 const RateLimiter = @import("auth/rate_limit.zig").RateLimiter;
 const Lobby = @import("lobby/Lobby.zig");
+const RoomHost = @import("rooms/RoomHost.zig");
 const registry = @import("notify/registry.zig");
 const hub = @import("notify/hub.zig");
 const password = @import("auth/password.zig");
@@ -27,6 +27,7 @@ store: Store,
 auth: Auth,
 lobby: Lobby,
 sockets: registry.Sockets,
+rooms: RoomHost,
 rate_limit: RateLimiter,
 hasher: password.Hasher,
 discord_gate: discord.Gate,
@@ -46,6 +47,7 @@ pub fn init(app: *App, io: std.Io, gpa: std.mem.Allocator, config: Config) !void
         .auth = .init(io, &app.store),
         .lobby = .init(io),
         .sockets = .{ .io = io },
+        .rooms = .init(io, gpa, &app.store),
         .rate_limit = .init(io),
         .hasher = .init(io),
         .discord_gate = .{},
@@ -57,20 +59,28 @@ pub fn init(app: *App, io: std.Io, gpa: std.mem.Allocator, config: Config) !void
 
 pub fn deinit(app: *App) void {
     app.rate_limit.deinit();
+    app.rooms.deinit();
     app.lobby.deinit();
     app.auth.deinit();
     app.store.close();
 }
 
-pub const Session = struct { user_id: api.UserId, hash: sessions.Hash };
+pub const Session = struct { user_id: api.UserId, hash: Auth.Hash, guest: bool };
 
 /// Who the request's cookie signs in, sliding the cookie's expiry along with the session's.
 pub fn optionalUser(app: *App, ex: *http.Exchange) !?Session {
     const token = ex.cookie(session_cookie) orelse return null;
     const verified = try app.auth.verify(token, ex.now_s) orelse return null;
-    if (verified.slid) try ex.setCookie(session_cookie, token, sessions.lifetime_s);
-    // `verify` accepted the token, so it is well formed.
-    return .{ .user_id = verified.user_id, .hash = Auth.tokenHash(token).? };
+    if (verified.slid) {
+        const max_age_s: ?u32 = if (verified.guest) null else Auth.lifetime_s;
+        try ex.setCookie(session_cookie, token, max_age_s);
+    }
+    return .{
+        .user_id = verified.user_id,
+        // `verify` accepted the token, so it is well formed.
+        .hash = Auth.tokenHash(token).?,
+        .guest = verified.guest,
+    };
 }
 
 /// `optionalUser`, or a 401 response.

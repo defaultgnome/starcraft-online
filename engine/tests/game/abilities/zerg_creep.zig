@@ -2,15 +2,19 @@
 
 const std = @import("std");
 const engine = @import("engine");
-const data = @import("data");
-const GameScenario = engine.GameScenario;
-const Point = engine.geometry.Point;
 const at = GameScenario.at;
-const Question = engine.rules.question.Question;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
+const GameScenario = engine.GameScenario;
+const Point = engine.geometry.Point;
+const Question = engine.rules.question.Question;
+const zerg_support = @import("zerg_support.zig");
+const charging = zerg_support.charging;
+const declare = zerg_support.declare;
+const impactModifier = zerg_support.impactModifier;
 
 const open_ground: engine.Battlefield = .{ .width = 4400, .height = 3000, .terrain = &.{} };
+
 /// Any size: the cards' token sizes are not in the data.
 const token_radius = 50;
 
@@ -21,6 +25,7 @@ const cards: []const engine.CardState = &.{
     .{ .card = .{ .tactical = .hatchery } },
     .{ .card = .{ .tactical = .overlord } },
 };
+
 const swarm = 0;
 const accelerating = 1;
 const kerrigans = 2;
@@ -45,6 +50,69 @@ fn tumor(s: *GameScenario, owner: engine.PlayerId, x: i32, y: i32) !void {
 fn speed(s: *GameScenario, unit: engine.UnitId) ?u8 {
     const reader = s.reader();
     return engine.rules.characteristics.speed(&reader, unit);
+}
+
+fn dodge(s: *GameScenario, defender: engine.UnitId) u8 {
+    const reader = s.reader();
+    var question: Question = .{ .target_keywords = .{ .defender = defender, .attacker = null } };
+    engine.rules.ask.ask(&reader, defender, &question);
+    return question.target_keywords.dodge;
+}
+
+/// The stats of the Unit's first weapon of `phase` against `target`.
+fn statsOf(
+    s: *GameScenario,
+    attacker: engine.UnitId,
+    phase: engine.Phase,
+    target: engine.UnitId,
+) !engine.rules.characteristics.WeaponStats {
+    const reader = s.reader();
+    const carried = reader.loadout(attacker);
+    for (carried.slots()) |*slot| {
+        if (!std.mem.eql(u8, @tagName(slot.weapon.phase), @tagName(phase))) continue;
+        return engine.rules.characteristics.weapon(&reader, attacker, slot, target);
+    }
+    return error.NoSuchWeapon;
+}
+
+fn linkReduction(s: *GameScenario, queen: engine.UnitId, cost: u8) u8 {
+    const reader = s.reader();
+    var question: Question = .{ .ability_cost = .{
+        .unit = queen,
+        .ability = .spawn_creep_tumor,
+        .cost = cost,
+    } };
+    engine.rules.ask.ask(&reader, queen, &question);
+    return question.ability_cost.reduction;
+}
+
+fn removalMove(s: *GameScenario, player: engine.PlayerId, unit: engine.UnitId, to: Point) !void {
+    try s.decide(.{ .activation = .{ .player = player } });
+    const moved = try s.command(player, .{ .move = .{ .unit = unit, .leader = 0, .to = to } });
+    try expect(moved == .accepted);
+}
+
+fn lurkingEvade(s: *GameScenario, defender: engine.UnitId, attacker: engine.UnitId) struct {
+    granted: bool,
+    modifier: i16,
+} {
+    const reader = s.reader();
+    var grant: Question = .{ .evade_granted = .{
+        .defender = defender,
+        .attacker = attacker,
+        .attack_kind = .ranged,
+    } };
+    engine.rules.ask.ask(&reader, defender, &grant);
+    var roll: Question = .{ .evade_roll = .{
+        .defender = defender,
+        .attacker = attacker,
+        .attack_kind = .ranged,
+    } };
+    engine.rules.ask.ask(&reader, defender, &roll);
+    return .{
+        .granted = grant.evade_granted.granted,
+        .modifier = roll.evade_roll.tally.modifier,
+    };
 }
 
 test "Source of Creep: a Ground Zerg Unit within 6 inches of the Bile Launcher is ON CREEP" {
@@ -92,13 +160,6 @@ test "Creep Speed: +2 Speed while the Queen is ON CREEP, with Speed on Creep (FA
     try expectEqual(7, speed(&s, queen).?);
 }
 
-fn dodge(s: *GameScenario, defender: engine.UnitId) u8 {
-    const reader = s.reader();
-    var question: Question = .{ .target_keywords = .{ .defender = defender, .attacker = null } };
-    engine.rules.ask.ask(&reader, defender, &question);
-    return question.target_keywords.dodge;
-}
-
 test "Reactive Tissue: DODGE (1) while ON CREEP" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
@@ -132,22 +193,6 @@ test "Glial Reconstitution: BUFF SPEED (1), or (2) ON CREEP" {
         const buff: u8 = if (on_creep) 2 else 1;
         try expectEqual(printed + buff, speed(&s, roach).?);
     }
-}
-
-/// The stats of the Unit's first weapon of `phase` against `target`.
-fn statsOf(
-    s: *GameScenario,
-    attacker: engine.UnitId,
-    phase: engine.Phase,
-    target: engine.UnitId,
-) !engine.rules.characteristics.WeaponStats {
-    const reader = s.reader();
-    const carried = reader.loadout(attacker);
-    for (carried.slots()) |*slot| {
-        if (!std.mem.eql(u8, @tagName(slot.weapon.phase), @tagName(phase))) continue;
-        return engine.rules.characteristics.weapon(&reader, attacker, slot, target);
-    }
-    return error.NoSuchWeapon;
 }
 
 test "Wild Mutation: ON CREEP, BUFF Speed (1) and PRECISION (1) on the first used Weapon" {
@@ -218,17 +263,6 @@ test "Domineering Presence: another Friendly Unit within 6 inches counts 1 more 
     try expectEqual(before + 1, engine.rules.supply.objectiveSupply(&s.reader(), roach, 0));
 }
 
-fn linkReduction(s: *GameScenario, queen: engine.UnitId, cost: u8) u8 {
-    const reader = s.reader();
-    var question: Question = .{ .ability_cost = .{
-        .unit = queen,
-        .ability = .spawn_creep_tumor,
-        .cost = cost,
-    } };
-    engine.rules.ask.ask(&reader, queen, &question);
-    return question.ability_cost.reduction;
-}
-
 test "Psionic Link: 1 BM off once a Round with 7 Friendly models within 6 inches" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
@@ -258,12 +292,6 @@ test "Psionic Link: 1 BM off once a Round with 7 Friendly models within 6 inches
     });
     try expect(free == .accepted);
     try expectEqual(0, linkReduction(&s, queen, 1));
-}
-
-fn removalMove(s: *GameScenario, player: engine.PlayerId, unit: engine.UnitId, to: Point) !void {
-    try s.decide(.{ .activation = .{ .player = player } });
-    const moved = try s.command(player, .{ .move = .{ .unit = unit, .leader = 0, .to = to } });
-    try expect(moved == .accepted);
 }
 
 test "Creep Removal: an Enemy Unit ending a Move within 1 inch removes the tumor" {
@@ -314,63 +342,6 @@ test "R-148 Living Glob of Tissue: only the card holder's Creep Tumors get it" {
     // The card is player 0's.
     try expect(!placed[1].stay_in_play);
     try expect(!placed[1].displacement);
-}
-
-test "Spawn Creep Tumor, Creep Spread and Excrete Creep wait for the token's size" {
-    var s = GameScenario.init(open_ground);
-    defer s.deinit();
-    const queen = try s.put(0, .queen, .{ .at = &.{at(1000, 1000)} });
-    const spot: []const engine.Target = &.{.{ .point = at(1113, 1000) }};
-    try beginTurn(&s, .movement);
-    const own: engine.AbilityOwner = .{ .unit = queen };
-    const spawned = try s.use(.{
-        .unit = queen,
-        .owner = own,
-        .ability = .spawn_creep_tumor,
-        .targets = spot,
-        .payment = &.{swarm},
-    });
-    try expectEqual(.ability_not_implemented, spawned.rejected);
-    const card: engine.AbilityOwner = .{ .card = hatchery };
-    const spread = try s.use(.{
-        .unit = queen,
-        .owner = card,
-        .ability = .creep_spread,
-        .targets = spot,
-    });
-    try expectEqual(.ability_not_implemented, spread.rejected);
-    try beginTurn(&s, .assault);
-    const sac: engine.AbilityOwner = .{ .card = overlord };
-    const excreted = try s.use(.{
-        .unit = queen,
-        .owner = sac,
-        .ability = .excrete_creep,
-        .targets = spot,
-    });
-    try expectEqual(.ability_not_implemented, excreted.rejected);
-}
-
-fn lurkingEvade(s: *GameScenario, defender: engine.UnitId, attacker: engine.UnitId) struct {
-    granted: bool,
-    modifier: i16,
-} {
-    const reader = s.reader();
-    var grant: Question = .{ .evade_granted = .{
-        .defender = defender,
-        .attacker = attacker,
-        .attack_kind = .ranged,
-    } };
-    engine.rules.ask.ask(&reader, defender, &grant);
-    var roll: Question = .{ .evade_roll = .{
-        .defender = defender,
-        .attacker = attacker,
-        .attack_kind = .ranged,
-    } };
-    engine.rules.ask.ask(&reader, defender, &roll);
-    return .{
-        .granted = grant.evade_granted.granted,
-        .modifier = roll.evade_roll.tally.modifier,
-    };
 }
 
 test "R-146 Lurking: Stationary, Evade against the first Ranged Attack, +1 ON CREEP" {
@@ -426,4 +397,31 @@ test "FAQ: Wild Mutation and Glial Reconstitution are both BUFF Speed and do not
         .ability = .wild_mutation,
     })) == .accepted);
     try expectEqual(before + 2, speed(&s, roach).?);
+}
+
+test "Spawn Creep Tumor at the data's sizes: a 28 mm token touching the Queen" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    s.dataBaseSizes();
+    const queen = try s.put(0, .queen, .{ .at = &.{at(1000, 1000)} });
+    try beginTurn(&s, .movement);
+    var used: GameScenario.Use = .{
+        .unit = queen,
+        .ability = .spawn_creep_tumor,
+        .payment = &.{swarm},
+    };
+    // Radii of 157 (80 mm) and 55 (28 mm).
+    used.targets = &.{.{ .point = at(1230, 1000) }};
+    try expectEqual(.target_out_of_range, (try s.use(used)).rejected);
+    used.targets = &.{.{ .point = at(1212, 1000) }};
+    try expect((try s.use(used)) == .accepted);
+    try expectEqual(55, s.view().tokens[0].circle.radius);
+}
+
+test "Malevolent Matriarch gives nothing to a Charge declared off Creep" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const charge = try charging(&s, .raptor);
+    try declare(&s, charge, &.{6});
+    try expectEqual(0, impactModifier(&s, charge));
 }

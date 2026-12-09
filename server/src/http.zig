@@ -7,10 +7,10 @@ const httpz = @import("httpz");
 const api = @import("api");
 const App = @import("App.zig");
 const Auth = @import("auth/Auth.zig");
-const sessions = @import("store/sessions.zig");
 const routes = @import("routes.zig");
 const static = @import("static.zig");
 const hub = @import("notify/hub.zig");
+const rooms = @import("rooms/channel.zig");
 const registry = @import("notify/registry.zig");
 const Allocator = std.mem.Allocator;
 const websocket = httpz.websocket;
@@ -136,11 +136,16 @@ pub const Exchange = struct {
         return error.Handled;
     }
 
-    /// An HttpOnly, SameSite=Lax cookie for the whole site.
-    pub fn setCookie(ex: *Exchange, name: []const u8, value: []const u8, max_age_s: u32) !void {
+    /// An HttpOnly, SameSite=Lax cookie for the whole site. A null `max_age_s` makes a
+    /// browser-session cookie, gone when the browser closes.
+    pub fn setCookie(ex: *Exchange, name: []const u8, value: []const u8, max_age_s: ?u32) !void {
+        const cookie_max_age_s: ?i32 = if (max_age_s) |seconds|
+            std.math.cast(i32, seconds) orelse std.math.maxInt(i32)
+        else
+            null;
         try ex.response.setCookie(name, value, .{
             .path = "/",
-            .max_age = std.math.cast(i32, max_age_s) orelse std.math.maxInt(i32),
+            .max_age = cookie_max_age_s,
             .http_only = true,
             .secure = ex.cookie_secure,
             .same_site = .lax,
@@ -316,8 +321,21 @@ pub fn serve(app: *App) !void {
     stopOnSignal(.INT);
     stopOnSignal(.TERM);
 
+    var stopping: std.atomic.Value(bool) = .init(false);
+    const ticker = try std.Thread.spawn(.{}, rooms.runTicker, .{ app, &stopping });
+    defer stopRooms(app, ticker, &stopping);
+
     log.info("listening on http://localhost:{d}", .{app.config.port});
     try server.listen();
+}
+
+/// After the last request: the ticker ends, then every running clock pauses.
+fn stopRooms(app: *App, ticker: std.Thread, stopping: *std.atomic.Value(bool)) void {
+    stopping.store(true, .release);
+    ticker.join();
+    var arena: std.heap.ArenaAllocator = .init(app.gpa);
+    defer arena.deinit();
+    rooms.shutdown(app, arena.allocator(), std.Io.Clock.real.now(app.io).toMilliseconds());
 }
 
 fn serverOptions(address: httpz.Config.Address) httpz.Config {
@@ -495,9 +513,9 @@ const SocketClient = struct {
     app: *App,
     user_id: api.UserId,
     socket: Socket,
-    session: sessions.Hash,
+    session: Auth.Hash,
 
-    const Context = struct { app: *App, user_id: api.UserId, session: sessions.Hash };
+    const Context = struct { app: *App, user_id: api.UserId, session: Auth.Hash };
 
     pub fn init(connection: *websocket.Conn, context: *const Context) !SocketClient {
         // httpz's own writes (pongs, close frames) block under `connection.lock`, which

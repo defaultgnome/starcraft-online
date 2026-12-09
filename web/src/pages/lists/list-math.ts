@@ -1,14 +1,8 @@
-import type { ListInput, ListUnit } from "../../gen/api";
+import type { ArmyList, ListInput } from "../../gen/api";
 import type { ArmySlots, UnitProfile } from "../../gen/data";
-import type { Totals } from "../../gen/engine";
+import type { ListCheck, Totals } from "../../gen/engine";
 import type { Engine } from "../../engine/engine";
 import { engineVersionOf } from "../../engine/rules-version";
-
-// Soft limits, the server's own (server/src/lists/validate.zig): checked here to say so before
-// saving. The engine does not know them.
-export const name_bytes_max = 40;
-export const units_max = 30;
-export const tactical_cards_max = 20;
 
 /** The Composition Option `by` options away from the one with `models` (rules 9.1.6), held to
  * the card's options. A count the card lacks steps from its first option. */
@@ -65,37 +59,36 @@ export function listTotals(
 }
 
 /**
- * What the engine says about the draft before it is saved, or `null` when it is legal (or the
- * engine is not here yet: the server decides at the save). The engine's own words.
+ * The engine's legality report of the draft, with its own words for a failure. Both are null
+ * without a Faction Card (the engine needs one) and until the engine has loaded.
  */
-export function listAdvice(
+export function listCheck(
   engine: Engine | null,
   draft: ListInput,
   rules_version: string,
-): string | null {
-  if (!draft.faction_card) return "Choose a Faction Card.";
-  const result = engine?.validateList({
-    rules_version: engineVersionOf(rules_version),
-    table_settings: draft.limits,
-    list: {
-      faction_card: draft.faction_card,
-      tactical_cards: draft.tactical_cards,
-      creep_card: draft.creep_card,
-      units: draft.units,
-      mission_cards: draft.mission_cards,
-      deployment_cards: draft.deployment_cards,
-    },
-  });
-  if (!result) return null;
-  if ("failure" in result) return result.failure;
-  return [...new Set(result.ok.messages)].join(" ") || null;
+): { check: ListCheck | null; failure: string | null } {
+  const faction_card = draft.faction_card;
+  const result =
+    faction_card &&
+    engine?.validateList({
+      rules_version: engineVersionOf(rules_version),
+      table_settings: draft.limits,
+      list: {
+        faction_card,
+        tactical_cards: draft.tactical_cards,
+        creep_card: draft.creep_card,
+        units: draft.units,
+        mission_cards: draft.mission_cards,
+        deployment_cards: draft.deployment_cards,
+      },
+    });
+  if (!result) return { check: null, failure: null };
+  if ("failure" in result) return { check: null, failure: result.failure };
+  return { check: result.ok, failure: null };
 }
 
-/** Why the server would refuse this list, or `null`. */
-export function listProblem(name: string, units: readonly ListUnit[]): string | null {
-  if (name.trim() === "") return "Name the list.";
-  if (new TextEncoder().encode(name).length > name_bytes_max) return "That name is too long.";
-  if (units.length === 0) return "Add a Unit.";
-  if (units.length > units_max) return `A list holds ${units_max} Units at most.`;
-  return null;
+/** A stored list as the editor and the engine take it. */
+export function inputOf(list: ArmyList): ListInput {
+  const { id: _id, minerals: _m, playable: _p, updated_at_s: _u, ...input } = list;
+  return input;
 }

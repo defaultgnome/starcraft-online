@@ -1,0 +1,183 @@
+// An Activation being picked: the selected Unit, its Action and what the Action needs.
+import { createEffect, createMemo, createSignal } from "solid-js";
+import { type Answer, answerOf } from "../../engine/answer";
+import type { ActionKind, DecisionChargeMove, Point, Unit } from "../../gen/engine";
+import { selectableUnits } from "../board/battlefield";
+import type { LeadingModelDrag } from "../board/board-state";
+import { createAbilityPick, usableOf } from "./ability-pick";
+import { isBuilt, isPath } from "./action-words";
+import { type AttackPickOptions, createAttackPick } from "./attack-pick";
+import type { Declared } from "./charge-memory";
+import { createChargePick } from "./charge-pick";
+import { createEntryPick, deployPreview, type EntryPickOptions } from "./entry-pick";
+import { createMissionPick } from "./mission-pick";
+import { createPathPick, type PathPickOptions } from "./path-pick";
+import type { Staged } from "./staged";
+
+export interface ActivationOptions extends PathPickOptions, EntryPickOptions, AttackPickOptions {
+  /** An Action is asked of you. */
+  asked: () => boolean;
+  /** A move is owed, so no other Unit may be picked up. */
+  locked: () => boolean;
+  /** Another Unit is being selected. */
+  leave: () => void;
+}
+
+export function createActivation(options: ActivationOptions) {
+  const [action, setAction] = createSignal<ActionKind | null>(null, { ownedWrite: true });
+  const picks = createPicks(options);
+  const { legalOf, legal, actions } = createActionList(options);
+
+  const drop = () => {
+    picks.drop();
+    setAction(null);
+  };
+  const choose = (unit: number, kind: ActionKind) => {
+    if (!isBuilt(kind)) return;
+    drop();
+    setAction(kind);
+    if (kind === "ability") {
+      options.stage(null);
+      return picks.ability.list(unit, usableOf(options, unit));
+    }
+    if (kind === "hold") return options.stage({ kind, unit });
+    options.stage(null);
+    picks.start(unit, kind);
+  };
+  const select = (unit: number | null) => {
+    if (options.locked()) return;
+    options.leave();
+    options.board.select(unit);
+    drop();
+    const [only, ...others] = actionsIn(legalOf(unit));
+    if (unit !== null && only !== undefined && others.length === 0) choose(unit, only);
+  };
+  createEffect(
+    () => picks.marked(),
+    (marked) => options.board.setMarked(marked),
+    { defer: true },
+  );
+
+  return {
+    ...picks.used,
+    action,
+    actions,
+    drop,
+    select,
+    /** Why the engine could not list the Actions. */
+    failure: () => {
+      const answer = legal();
+      return answer.kind === "failed" ? answer.message : null;
+    },
+    chooseAction(kind: ActionKind) {
+      const unit = options.board.selected();
+      if (unit !== null && actions().includes(kind)) choose(unit, kind);
+    },
+    /** The move a Charge owes, picked up where the declaration left it. */
+    resumeCharge({ unit, distance }: DecisionChargeMove, declared: Declared) {
+      options.board.select(unit);
+      picks.startCharge(unit, distance, declared);
+    },
+    /** Selects the next own Unit that can act, by id; with none, the next own Unit. */
+    cycle(step: 1 | -1) {
+      const next = nextUnit(options, (unit) => actionsIn(legalOf(unit)).length > 0, step);
+      if (next !== null) select(next);
+    },
+  };
+}
+
+/** What the selected Unit may be told to do. */
+function createActionList(options: ActivationOptions) {
+  const legalOf = (unit: number | null): Answer<ActionKind[]> => {
+    const engine = options.engine();
+    if (engine === null || unit === null || !options.asked()) return { kind: "waiting" };
+    return answerOf(engine.legalActions(options.view(), unit));
+  };
+  const legal = createMemo(() => legalOf(options.board.selected()));
+  // The engine lists abilities apart from the Actions.
+  const usable = createMemo(() => {
+    const unit = options.board.selected();
+    return unit === null || !options.asked() ? [] : usableOf(options, unit);
+  });
+  const actions = (): ActionKind[] => {
+    const found = actionsIn(legal()).filter((kind) => kind !== "ability");
+    return usable().length > 0 ? [...found, "ability"] : found;
+  };
+  return { legalOf, legal, actions };
+}
+
+function nextUnit(
+  options: ActivationOptions,
+  acts: (unit: number) => boolean,
+  step: 1 | -1,
+): number | null {
+  const seat = options.seat();
+  if (seat === null) return null;
+  const own = selectableUnits(options.view().units)
+    .filter((unit) => unit.owner === seat)
+    .map((unit) => unit.id)
+    .sort((a, b) => a - b);
+  const able = own.filter(acts);
+  return stepped(able.length > 0 ? able : own, options.board.selected(), step);
+}
+
+type Picked = Exclude<ActionKind, "ability" | "close_ranks">;
+
+/** The picks an Action can open; one at a time. */
+function createPicks(options: ActivationOptions) {
+  const path = createPathPick(options);
+  const entry = createEntryPick(options);
+  const attack = createAttackPick(options);
+  const charge = createChargePick(options);
+  const mission = createMissionPick(options);
+  const ability = createAbilityPick(options);
+
+  return {
+    ability,
+    startCharge: path.startCharge,
+    marked: () => [...attack.marked(), ...charge.marked(), ...ability.marked()],
+    start(unit: number, kind: Picked) {
+      if (isPath(kind)) return path.start(unit, kind, 0);
+      if (kind === "deploy") return entry.start(unit);
+      if (kind === "charge") return charge.start(unit);
+      if (kind === "sabotage" || kind === "gather") return mission.start(unit, kind);
+      if (kind === "ranged_attack" || kind === "close_combat_attack") attack.start(unit, kind);
+    },
+    drop() {
+      path.drop();
+      entry.drop();
+      attack.drop();
+      charge.drop();
+      mission.drop();
+      ability.drop();
+    },
+    /** What the rest of play asks of whichever pick is open. */
+    used: {
+      menu: () => attack.menu() ?? charge.menu() ?? mission.menu() ?? ability.menu(),
+      draggable: (unit: Unit) => path.draggable(unit) || ability.draggable(unit),
+      drag(drag: LeadingModelDrag) {
+        path.drag(drag);
+        ability.drag(drag);
+      },
+      tapTarget: (unit: number, world: Point) =>
+        ability.tap(unit, world) || attack.tap(unit) || charge.tap(unit, world),
+      tapEnd: (world: Point) => ability.tapEnd(world) || path.tapEnd(world) || entry.tapEnd(world),
+      openAbility: ability.open,
+      aimed: ability.shown,
+      targeted: ability.target,
+      preview: (staged: Extract<Staged, { to: Point }>) =>
+        staged.kind === "deploy" ? deployPreview(staged.from) : path.preview(staged),
+    },
+  };
+}
+
+function actionsIn(answer: Answer<ActionKind[]>): ActionKind[] {
+  return answer.kind === "ok" ? answer.value : [];
+}
+
+function stepped(units: number[], selected: number | null, step: 1 | -1): number | null {
+  const at = selected === null ? -1 : units.indexOf(selected);
+  const first = step === 1 ? 0 : units.length - 1;
+  const next = at < 0 ? first : at + step;
+  return units[(next + units.length) % units.length] ?? null;
+}

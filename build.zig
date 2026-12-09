@@ -2,7 +2,7 @@
 //! generated TypeScript types and content JSON for `web/`.
 //!
 //! - `zig build`: everything into `zig-out/` (generated files under `zig-out/gen/`).
-//!   `engine.wasm` is ReleaseFast unless `-Doptimize` or `--release` says otherwise.
+//!   `engine.wasm` is ReleaseSmall unless `-Doptimize` or `--release` says otherwise.
 //! - `zig build test`: data, engine, server and generator tests.
 //! - `zig build fuzz`: random games for `-Dseconds=N` (60), or one with `-Dseed=N`;
 //!   `-Drecord=N` stores game N in the replay corpus.
@@ -45,10 +45,17 @@ pub fn build(b: *std.Build) void {
         }),
     });
     addServerDependencies(b, server.root_module, target, optimize);
+    // A stored game the room's tests replay.
+    server.root_module.addAnonymousImport("replay_seed_14", .{
+        .root_source_file = b.path("engine/tests/replays/v2026_12/seed_14.json"),
+    });
     b.installArtifact(server);
-    // The browser ships the wasm and Debug is some thirty times slower, so only asking gets Debug.
+    // The browser downloads the wasm, so size wins: ReleaseSmall is a third smaller gzipped than
+    // ReleaseFast (#49). The queries the web calls today stay under 0.1 ms; the movement queries
+    // it does not call yet take 0.4 to 4.6 ms, 1.3x to 3.1x as long as in ReleaseFast. Only
+    // asking gets Debug.
     const asked = b.user_input_options.contains("optimize") or b.graph.release_mode != .off;
-    b.installArtifact(addWasm(b, if (asked) optimize else .ReleaseFast));
+    b.installArtifact(addWasm(b, if (asked) optimize else .ReleaseSmall));
 
     const run_server = b.addRunArtifact(server);
     run_server.addPassthruArgs();
@@ -256,6 +263,7 @@ fn addGen(b: *std.Build) void {
         .{ .arg = "data", .path = "web/src/gen/data.d.ts" },
         .{ .arg = "api", .path = "web/src/gen/api.d.ts" },
         .{ .arg = "versions", .path = "web/src/gen/versions.ts" },
+        .{ .arg = "limits", .path = "web/src/gen/limits.ts" },
         .{ .arg = "json", .path = data_json_path },
     };
     const update = b.addUpdateSourceFiles();

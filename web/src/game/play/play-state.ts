@@ -1,0 +1,317 @@
+// The play controller: what is staged under the decision on top, and the one Command in flight.
+import { createEffect, createMemo, createSignal } from "solid-js";
+import type { Engine } from "../../engine/engine";
+import type { ContentData } from "../../gen/data";
+import type {
+  Command,
+  Decision,
+  Event,
+  GameView,
+  Point,
+  ServerMessageRejectReason,
+} from "../../gen/engine";
+import { toast } from "../../ui/toast";
+import { inputOpening, reactionRow } from "./ability-pick";
+import type { BoardModel } from "../board/board-state";
+import { tools } from "../tools";
+import { createActivation } from "./activation";
+import { casualtyMenu } from "./casualties";
+import { createChargeMemory } from "./charge-memory";
+import { asksAction, deciderOf, passLabel, topDecision } from "./decision";
+import type { Menu } from "./menu";
+import type { Preview } from "./path-pick";
+import { unitName } from "./prompt";
+import { commandOf, defaultStaged, type Staged } from "./staged";
+
+export interface PlayOptions {
+  view: () => GameView;
+  /** `null`: a spectator, with nothing to stage. */
+  seat: () => number | null;
+  engine: () => Engine | null;
+  content: () => ContentData;
+  /** Feed live, and no result or playing on untimed. */
+  open: () => boolean;
+  /** The command's `client_id`, or `null` when nothing went. */
+  send: (command: Command) => number | null;
+  board: BoardModel;
+  /** Said when `send` sends nothing. Default: that there is no connection. */
+  unsent?: string;
+}
+
+/** C7: what the player is asked to accept before Models are removed. */
+export interface Warning {
+  unit: string;
+  count: number;
+  /** The Models go because a Disengage fails (R-063), not for Coherency. */
+  failed: boolean;
+}
+
+export type Play = ReturnType<typeof createPlay>;
+
+export function createPlay(options: PlayOptions) {
+  const decision = createMemo(() => topDecision(options.view()));
+  const yours = () => isYours(decision(), options.seat());
+  const { staged, setStaged, warning, setWarning, stage, leave } = createStaging(yours);
+  const memory = createChargeMemory();
+  const activation = createActivation({
+    ...options,
+    locked: () => {
+      const top = topDecision(options.view());
+      if (top === null || !isYours(top, options.seat())) return false;
+      return "charge_move" in top || "ability_input" in top;
+    },
+    asked: () => {
+      const top = decision();
+      return top !== null && asksAction(top) && yours();
+    },
+    stage,
+    leave,
+  });
+  const sender = createSender(options, memory.declare, () => {
+    const top = decision();
+    const picked = staged();
+    return top !== null && picked !== null && yours() ? commandOf(picked, top) : null;
+  });
+  const preview = (): Preview => previewOf(staged(), activation, sender.command() !== null);
+  const confirmable = () => preview().ready && !sender.pending() && options.open();
+  const parts = { activation, sender, memory, setStaged, setWarning };
+  const restage = createRestaging(options, parts);
+  const confirmation = createConfirmation(options, { preview, confirmable, sender, setWarning });
+  const pass = createPass(decision, () => warning() === null, activation, stage);
+  const menu = () => menuOf(options, decision(), { activation, staged: staged(), stage, pass });
+
+  return {
+    decision,
+    yours,
+    staged,
+    stage,
+    preview,
+    confirmable,
+    pending: sender.pending,
+    action: activation.action,
+    actions: activation.actions,
+    chooseAction: activation.chooseAction,
+    cycle: activation.cycle,
+    /** A Unit picked off the board, as from a side panel. */
+    select(unit: number) {
+      if (activation.targeted(unit)) return;
+      if (unit !== options.board.selected()) activation.select(unit);
+    },
+    /** The ability being aimed. */
+    ability: activation.aimed,
+    draggable: activation.draggable,
+    drag: activation.drag,
+    warning,
+    /** Something is picked that Cancel would undo. */
+    cancellable: () => staged() !== null || activation.action() !== null,
+    ...confirmation,
+    cancel: () => restage(decision()),
+    pass,
+    /** What the pick or the casualty removal asks beside the board. */
+    menu: () => (yours() ? menu() : null),
+    tap: (unit: number | null, world: Point) => tapOn(options.board, activation, unit, world),
+    received(events: Event[], ack: number | null) {
+      // Before the new view lands, so the Charge move it asks for knows its targets.
+      memory.heard(events);
+      sender.received(ack);
+    },
+    rejected: sender.rejected,
+  };
+}
+
+/** Stages declining what is asked, dropping whatever was being picked. */
+function createPass(
+  decision: () => Decision | null,
+  free: () => boolean,
+  activation: Activation,
+  stage: (staged: Staged | null) => void,
+) {
+  return () => {
+    const top = decision();
+    if (top === null || !free() || passLabel(top) === null) return;
+    activation.drop();
+    stage({ kind: "pass" });
+  };
+}
+
+interface Asking {
+  activation: Activation;
+  staged: Staged | null;
+  stage: (staged: Staged | null) => void;
+  pass: () => void;
+}
+
+function menuOf(options: PlayOptions, top: Decision | null, asking: Asking): Menu | null {
+  const { activation, staged, stage, pass } = asking;
+  if (top === null) return null;
+  if ("casualties" in top) return casualtyMenu(options.view(), top.casualties, staged, stage);
+  if (!("reaction_window" in top)) return activation.menu();
+  const window = top.reaction_window;
+  const offered = reactionRow(options, window, staged, activation.openAbility, pass);
+  const aimed = activation.menu();
+  if (aimed === null) return offered;
+  return { rows: [...offered.rows, ...aimed.rows], note: aimed.note };
+}
+
+/** What is staged, and the warning waiting on it. */
+function createStaging(yours: () => boolean) {
+  const [staged, setStaged] = createSignal<Staged | null>(null);
+  const [warning, setWarning] = createSignal<Warning | null>(null, { ownedWrite: true });
+  // Whatever is staged anew, the warning was about something else.
+  const stage = (next: Staged | null) => {
+    if (!yours()) return;
+    setWarning(null);
+    setStaged(next);
+  };
+  // A Staged Action of the Unit left behind goes with it.
+  const leave = () => {
+    const picked = staged();
+    if (picked !== null && "unit" in picked) stage(null);
+  };
+  return { staged, setStaged, warning, setWarning, stage, leave };
+}
+
+interface Restaging {
+  activation: Activation;
+  sender: ReturnType<typeof createSender>;
+  memory: ReturnType<typeof createChargeMemory>;
+  setStaged: (staged: Staged | null) => void;
+  setWarning: (warning: Warning | null) => void;
+}
+
+/** Back to the decision's default, as on Cancel and on every new view. */
+function createRestaging(options: PlayOptions, parts: Restaging) {
+  const { activation, sender, memory, setStaged, setWarning } = parts;
+  const restage = (top: Decision | null) => {
+    setWarning(null);
+    activation.drop();
+    const own = top !== null && isYours(top, options.seat());
+    setStaged(own ? defaultStaged(top) : null);
+    if (own && "ability_input" in top) {
+      activation.openAbility(inputOpening(top.ability_input));
+    }
+    if (own && "charge_move" in top) {
+      const move = top.charge_move;
+      activation.resumeCharge(move, memory.of(move.unit));
+    }
+  };
+  // A memo, because a `room` message publishes the same view again: that must change nothing here.
+  const shown = createMemo(() => options.view());
+  createEffect(
+    () => shown(),
+    (view) => {
+      sender.land();
+      restage(topDecision(view));
+    },
+  );
+  return restage;
+}
+
+interface Confirmation {
+  preview: () => Preview;
+  confirmable: () => boolean;
+  sender: ReturnType<typeof createSender>;
+  setWarning: (warning: Warning | null) => void;
+}
+
+/** Confirm, asking first when Models would be removed. */
+function createConfirmation(options: PlayOptions, parts: Confirmation) {
+  const { preview, confirmable, sender, setWarning } = parts;
+  const send = () => {
+    if (confirmable()) sender.send();
+  };
+  return {
+    confirm() {
+      const { lost, failed = false } = preview();
+      if (lost.length === 0 || !confirmable()) return send();
+      const name = unitName(options.content(), options.view(), options.board.selected());
+      setWarning({ unit: name, count: lost.length, failed });
+    },
+    accept() {
+      send();
+      setWarning(null);
+    },
+    dismiss: () => void setWarning(null),
+  };
+}
+
+type Activation = ReturnType<typeof createActivation>;
+
+function previewOf(staged: Staged | null, activation: Activation, sendable: boolean): Preview {
+  const failure = activation.failure();
+  const lines = failure === null ? [] : [failure];
+  if (staged === null || !("to" in staged)) return { lines, ready: sendable, lost: [] };
+  const path = activation.preview(staged);
+  return { ...path, lines: [...lines, ...path.lines], ready: sendable && path.ready };
+}
+
+/** A tap aims line of sight, says where a path ends, or selects. */
+function tapOn(board: BoardModel, activation: Activation, unit: number | null, world: Point) {
+  const selected = board.selected();
+  // A Unit in Reserves sees nothing, so it aims at nothing.
+  const aiming = tools().line_of_sight && board.observer() !== null && unit !== selected;
+  if (aiming && unit !== null) return board.setSightTarget(unit);
+  if (unit !== null && activation.tapTarget(unit, world)) return;
+  if (unit === null && activation.tapEnd(world)) return;
+  if (unit === null || unit !== selected) activation.select(unit);
+}
+
+function isYours(decision: Decision | null, seat: number | null): boolean {
+  return decision !== null && seat !== null && deciderOf(decision) === seat;
+}
+
+/** The Command as staged, and sending it. */
+function createSender(
+  options: PlayOptions,
+  declared: (unit: number, leader: number) => void,
+  command: () => Command | null,
+) {
+  const flight = createFlight();
+  return {
+    command,
+    pending: flight.pending,
+    land: flight.land,
+    received(ack: number | null) {
+      if (ack !== null) flight.landed(ack);
+    },
+    // 0 names no command: saving or playing on was refused, or, when `unavailable`, the room
+    // could not take the command and cannot say which it was.
+    rejected(client_id: number, reason: ServerMessageRejectReason) {
+      const unavailable = "room" in reason && reason.room === "unavailable";
+      if (client_id === 0 && unavailable) flight.land();
+      else flight.landed(client_id);
+    },
+    send() {
+      const next = command();
+      if (next === null) return;
+      const sent = options.send(next);
+      if (sent === null) {
+        return toast(options.unsent ?? "Not connected. Try again in a moment.", "error");
+      }
+      flight.leave(sent);
+      // The Charge move's decision will not say which Model was to lead.
+      if ("declare_charge" in next) {
+        declared(next.declare_charge.unit, next.declare_charge.leader);
+      }
+    },
+  };
+}
+
+/** The one Command sent and not yet answered. */
+function createFlight() {
+  // A plain value beside the signal: a second Confirm in the same tick must see the first.
+  let id: number | null = null;
+  const [pending, setPending] = createSignal(false, { ownedWrite: true });
+  const set = (next: number | null) => {
+    id = next;
+    setPending(next !== null);
+  };
+  return {
+    pending: () => pending() || id !== null,
+    leave: (sent: number) => set(sent),
+    land: () => set(null),
+    landed: (answered: number) => {
+      if (answered === id) set(null);
+    },
+  };
+}

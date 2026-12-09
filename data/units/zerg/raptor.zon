@@ -11,7 +11,7 @@
     .evade = 4,
     .hit_points = 1,
     .size = 1,
-    .base_diameter_mm = 25, // placeholder value, unverified
+    .base_diameter_mm = 32,
     .composition = .{
         .{ .models = 12, .cost_minerals = 210 }, // rulebook 12.10: 240
         .{ .models = 18, .cost_minerals = 260 }, // rulebook 12.10: 300
@@ -91,13 +91,13 @@
             .effects = .{
                 .{
                     .add_weapon_keyword = .{
-                        .weapon = "Claws",
+                        .weapon = .claws,
                         .keyword = .{ .precision = 2 },
                     },
                 },
                 .{
                     .add_weapon_keyword = .{
-                        .weapon = "Shredding Claws",
+                        .weapon = .shredding_claws,
                         .keyword = .{ .precision = 2 },
                     },
                 },
@@ -122,7 +122,7 @@
             .effects = .{
                 .{
                     .replace_weapon = .{
-                        .replaced = "Claws",
+                        .replaced = .claws,
                         .weapon = .{
                             .id = .shredding_claws,
                             .name = "Shredding Claws",

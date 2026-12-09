@@ -282,6 +282,64 @@ test("delays double from 1s and cap at 30s", () => {
   ]);
 });
 
+test("a reject is outside the stream: delivered at seq 0, last_seq unmoved", () => {
+  const { socket, sockets } = setup();
+  const game = recorder("game:1");
+  socket.subscribe(game.handler);
+  sockets[0]?.open();
+  sockets[0]?.deliver(message("game:1", 7, "events"));
+  sockets[0]?.deliver(message("game:1", 0, "reject"));
+  sockets[0]?.deliver(message("game:1", 7, "events"));
+  expect(game.received.map((envelope) => envelope.type)).toEqual(["events", "reject"]);
+});
+
+test("an unavailable room refuses and forgets the subscription", () => {
+  const { socket, sockets, timers } = setup();
+  const game = recorder("game:1");
+  socket.subscribe(game.handler);
+  sockets[0]?.open();
+  sockets[0]?.deliver({
+    channel: "game:1",
+    seq: 0,
+    type: "refused",
+    payload: { reason: "room_unavailable" },
+  });
+  expect(game.refusals).toEqual(["room_unavailable"]);
+  sockets[0]?.drop();
+  timers[0]?.run();
+  sockets[1]?.open();
+  expect(sockets[1]?.sent).toEqual([]);
+});
+
+test("a room refusing a command leaves a subscribed channel subscribed", () => {
+  const { socket, sockets } = setup();
+  const game = recorder("game:1", ["view"]);
+  socket.subscribe(game.handler);
+  sockets[0]?.open();
+  sockets[0]?.deliver(message("game:1", 0, "view"));
+  sockets[0]?.deliver({
+    channel: "game:1",
+    seq: 0,
+    type: "refused",
+    payload: { reason: "room_unavailable" },
+  });
+  expect(game.refusals).toEqual(["room_unavailable"]);
+  socket.resubscribe("game:1");
+  expect(sockets[0]?.sent.map((sent) => sent.type)).toEqual(["subscribe", "subscribe"]);
+});
+
+test("resubscribe asks the server again with the last seq", () => {
+  const { socket, sockets } = setup();
+  socket.subscribe(recorder("game:1").handler);
+  sockets[0]?.open();
+  sockets[0]?.deliver(message("game:1", 4));
+  socket.resubscribe("game:1");
+  socket.resubscribe("game:2");
+  expect(sockets[0]?.sent.slice(1)).toEqual([
+    { channel: "game:1", seq: 0, type: "subscribe", payload: { last_seq: 4 } },
+  ]);
+});
+
 test("only well-formed envelopes parse", () => {
   const good = '{"channel":"lobby","seq":1,"type":"online","payload":{"count":2}}';
   expect(parseEnvelope(good)?.type).toBe("online");

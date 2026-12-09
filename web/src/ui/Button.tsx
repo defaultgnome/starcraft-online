@@ -11,6 +11,7 @@ export function Button(props: {
   target?: "_self";
   type?: "button" | "submit";
   disabled?: boolean;
+  autofocus?: boolean;
   onClick?: () => void;
   class?: JSX.HTMLAttributes<HTMLElement>["class"];
   children: JSX.Element;
@@ -25,6 +26,7 @@ export function Button(props: {
       type={is_link() ? undefined : (props.type ?? "button")}
       disabled={is_link() ? undefined : props.disabled}
       aria-disabled={props.disabled ? "true" : undefined}
+      autofocus={props.autofocus}
       class={[
         "btn",
         props.color ?? "primary",

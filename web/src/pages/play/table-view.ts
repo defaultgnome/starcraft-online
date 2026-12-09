@@ -1,21 +1,25 @@
 import type { Limits, Table, TableSettings } from "../../gen/api";
 import type { CustomLimits } from "../../gen/api";
-import { mineralsLabelOf } from "../../ui/values";
+import {
+  list_gas_max,
+  list_minerals_max,
+  table_clock_minutes_max,
+  table_name_bytes_max,
+} from "../../gen/limits";
+import type { Faction } from "../../gen/data";
+import { FACTION_NAMES, formatMinerals, mineralsLabelOf } from "../../ui/values";
 
 export type TimerChoice = "none" | "long" | "short" | "custom";
 
 export const timer_minutes = { none: null, long: 90, short: 45 } as const;
-/** Bounds of the Custom inputs: the server's (lobby/Lobby.zig, lists/validate.zig). */
-export const clock_range_minutes = [1, 600] as const;
-export const minerals_range = [1, 50_000] as const;
-export const gas_range = [0, 10_000] as const;
-
-/** The longest table name, in UTF-8 bytes: the server's (lobby/slot.zig `name_bytes_max`). */
-export const name_bytes_max = 40;
+/** Bounds of the Custom inputs: the maxima are the server's. */
+export const clock_range_minutes = [1, table_clock_minutes_max] as const;
+export const minerals_range = [1, list_minerals_max] as const;
+export const gas_range = [0, list_gas_max] as const;
 
 /** Whether a table name is within the server's bound, which counts bytes, not characters. */
 export function nameFits(name: string): boolean {
-  return new TextEncoder().encode(name).length <= name_bytes_max;
+  return new TextEncoder().encode(name).length <= table_name_bytes_max;
 }
 
 /** The longest prefix of `name` that fits the bound, never cutting a character in two. */
@@ -32,7 +36,7 @@ export const default_settings: TableSettings = {
   limits: { scale: "skirmish" },
   clock_minutes: timer_minutes.short,
   ranked: false,
-  map: "ashfall_ruins",
+  map: "hollowmere_divide",
   private: false,
 };
 
@@ -98,11 +102,64 @@ export function inviteQuery(table_id: number, code: string | null): string {
   return `?${params}`;
 }
 
+export function inviteLink(
+  origin: string,
+  play_path: string,
+  table_id: number,
+  code: string | null,
+): string {
+  return `${origin}${play_path}${inviteQuery(table_id, code)}`;
+}
+
+export function listLine(list: { name: string; minerals: number; faction: Faction }): string {
+  return `${list.name} · ${formatMinerals(list.minerals)} · ${FACTION_NAMES[list.faction]}`;
+}
+
+/** The seat line at a table opened from a saved game. */
+export function savedSideLine(faction: Faction | undefined): string {
+  const name = faction ? `${FACTION_NAMES[faction]} · ` : "";
+  return `${name}the saved game's list`;
+}
+
+/** The lists a table offers: its scale's, or, at a Custom table, all. */
+export function listsFor<List extends { limits: Limits }>(
+  lists: readonly List[],
+  limits: Limits,
+): List[] {
+  if ("custom" in limits) return [...lists];
+  return lists.filter((list) => "scale" in list.limits && list.limits.scale === limits.scale);
+}
+
+/**
+ * Whether the table the player was at has gone. `undefined`: the tables are not known. A table
+ * that started is gone too, but its players go to the game.
+ */
+export function tableClosed(
+  before_id: number | null | undefined,
+  now_id: number | null | undefined,
+  started_id: number | null,
+): boolean {
+  return typeof before_id === "number" && now_id === null && started_id !== before_id;
+}
+
 export function parseInvite(search: string): { id: number; code: string | null } | null {
   const params = new URLSearchParams(search);
   const id = Number(params.get("table"));
   const code = params.get("code");
   return Number.isInteger(id) && id > 0 ? { id, code } : null;
+}
+
+/**
+ * Whether the match settings are fixed for this player, and the note that tells a ready lock
+ * apart from merely not hosting.
+ */
+export function settingsLock(
+  table: { seats: readonly ({ ready: boolean } | null)[] } | null,
+  hosting: boolean,
+): { locked: boolean; note: string | null } {
+  const ready = table?.seats.some((seat) => seat?.ready) ?? false;
+  const note = ready ? "Match settings are locked while a player is ready" : null;
+  return { locked: ready || !hosting, note };
 }
 
 export function startHint(table: Table, hosting: boolean): string {

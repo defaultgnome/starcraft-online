@@ -12,14 +12,14 @@ const email_len_min = 3;
 const email_len_max = 254;
 pub const password_len_min = 8;
 pub const password_len_max = 128;
-const key_code_len_max = 24;
+const key_code_len_max = api.settings_key_code_bytes_max;
 /// Validation rule, not a limit: the number of drawn player icons (PRODUCT G4: 20+). Ids from 0
 /// up to it are valid; raise it when more icons are made.
 pub const icon_id_count = 64;
-const percent_max = 100;
-const game_speed_percent_min = 25;
-const game_speed_percent_max = 400;
-const hover_delay_ms_max = 2000;
+const percent_max = api.settings_volume_percent_max;
+const game_speed_percent_min = api.settings_game_speed_percent_min;
+const game_speed_percent_max = api.settings_game_speed_percent_max;
+const hover_delay_ms_max = api.settings_hover_delay_ms_max;
 
 const print = std.fmt.comptimePrint;
 const username_length_message = print(
@@ -51,11 +51,24 @@ pub fn checkUsername(username: []const u8) ?Problem {
     const spaces: Problem = .{ .field = "username", .message = "Remove the extra spaces." };
     if (username[0] == ' ' or username[username.len - 1] == ' ') return spaces;
     if (std.mem.find(u8, username, "  ") != null) return spaces;
-    // The name shown for a deleted account must not be claimable.
-    if (std.ascii.eqlIgnoreCase(username, users.deleted_username)) {
+    // The name shown for a deleted account, and the names guests are given, must not be
+    // claimable.
+    if (std.ascii.eqlIgnoreCase(username, users.deleted_username) or isGuestName(username)) {
         return .{ .field = "username", .message = "That username is taken." };
     }
     return null;
+}
+
+/// "guest", an optional space, - or _, then digits only, in any case.
+pub fn isGuestName(username: []const u8) bool {
+    const word = "guest";
+    if (!std.ascii.startsWithIgnoreCase(username, word)) return false;
+    var digits = username[word.len..];
+    if (digits.len > 0 and std.mem.findScalar(u8, " -_", digits[0]) != null) digits = digits[1..];
+    for (digits) |char| {
+        if (!std.ascii.isDigit(char)) return false;
+    }
+    return digits.len > 0;
 }
 
 pub fn checkIcon(icon_id: u16) ?Problem {
@@ -174,5 +187,14 @@ test "settings stay in range" {
         settings = .{};
         settings.controls.grid = code;
         try std.testing.expectEqualStrings("settings.controls", checkSettings(settings).?.field);
+    }
+}
+
+test "names shaped like a guest's cannot be taken" {
+    for ([_][]const u8{ "Guest 123456", "guest-9", "GUEST_42", "Guest7" }) |name| {
+        try std.testing.expectEqualStrings("username", checkUsername(name).?.field);
+    }
+    for ([_][]const u8{ "Guest", "Guesty", "Guest Star", "Guest--2", "Guest 1a" }) |name| {
+        try std.testing.expectEqual(null, checkUsername(name));
     }
 }

@@ -17,6 +17,8 @@ export const ICONS = {
   updates:
     '<path d="M4 10v4h3l6 4V6L7 10z"/><path d="M16.5 9a4 4 0 0 1 0 6M19 6.5a7.5 7.5 0 0 1 0 11"/>',
   "sign-out": '<path d="M10 4H4v16h6M15 8l4 4-4 4M19 12H9"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.3"/>',
+  alert: '<circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.3"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-5-5"/>',
   filter: '<path d="M3 5h18l-7 8v6l-4 2v-8z"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
@@ -39,11 +41,13 @@ export const ICONS = {
   cards: '<rect x="6" y="3" width="13" height="17"/><path d="M3 7v14h12"/>',
   back: '<path d="M15 5l-7 7 7 7"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  "chevron-left": '<path d="M15 6l-6 6 6 6"/>',
   "chevron-right": '<path d="M9 6l6 6-6 6"/>',
   "chevron-down": '<path d="M6 9l6 6 6-6"/>',
   check: '<path d="M5 12l5 5 9-10"/>',
   lock: '<rect x="5" y="11" width="14" height="10"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   eye,
+  fit: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',
   "eye-off": `${eye}<path d="M4 4l16 16"/>`,
   discord:
     '<path d="M5 6c4-2 10-2 14 0l2 11c-2 2-4 2-5 2l-1-2c-2 .6-4 .6-6 0l-1 2c-1 0-3 0-5-2z"/>' +

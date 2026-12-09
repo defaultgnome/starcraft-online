@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { Show } from "solid-js";
+import { children, Show } from "solid-js";
 
 const corners = [
   "top-2.5 left-2.5 border-t-2 border-r-0 border-b-0 border-l-2",
@@ -12,10 +12,12 @@ const corners = [
  * Where the board goes: the game pillar passes its canvas as `children`. Focus inside
  * `data-board` is what lets Tab drive the ruler.
  */
-export function BoardSlot(props: { children?: JSX.Element }) {
+export function BoardSlot(props: { children?: JSX.Element; overlay?: JSX.Element }) {
+  // Resolved once: each read of `props.children` would build another board.
+  const board = children(() => props.children);
   return (
     <section
-      class="panel flex min-h-0 flex-1 items-center justify-center overflow-hidden"
+      class="panel flex min-h-0 flex-1 items-center justify-center overflow-hidden md:min-h-60"
       aria-label="Battlefield"
       // biome-ignore lint/a11y/noNoninteractiveTabindex: Tab on the board drives the ruler
       tabindex="0"
@@ -28,7 +30,7 @@ export function BoardSlot(props: { children?: JSX.Element }) {
         <span class={["brk", corner]} />
       ))}
       <Show
-        when={props.children}
+        when={board()}
         fallback={
           <div class="relative flex flex-col items-center gap-2.5">
             <span class="h2 text-[44px] opacity-15">Map</span>
@@ -36,8 +38,9 @@ export function BoardSlot(props: { children?: JSX.Element }) {
           </div>
         }
       >
-        {props.children}
+        {board()}
       </Show>
+      {props.overlay}
     </section>
   );
 }

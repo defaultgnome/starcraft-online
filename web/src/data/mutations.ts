@@ -9,6 +9,7 @@ import { adoptUser } from "./session-cache";
 
 export const useLogin = () => useSignIn<wire.LoginRequest>("/api/auth/login");
 export const useRegister = () => useSignIn<wire.RegisterRequest>("/api/auth/register");
+export const useGuest = () => useSignIn<void>("/api/auth/guest");
 export const useConfirmReset = () => useSignIn<wire.ResetConfirm>("/api/auth/reset/confirm");
 
 export const useLogout = () => useSignOut(() => api<void>("POST", "/api/auth/logout"));
@@ -55,12 +56,6 @@ export const useUpdateList = () =>
 export const useDeleteList = () =>
   useWrite(keys.lists, (id: number) => api<void>("DELETE", `/api/lists/${id}`));
 
-export function useValidateList() {
-  return useMutation(() => ({
-    mutationFn: (id: number) => api<wire.ListValidation>("POST", `/api/lists/${id}/validate`),
-  }));
-}
-
 export const useCreateTable = () =>
   useWrite(keys.tables, (body: wire.TableCreate) => api<wire.Table>("POST", "/api/tables", body));
 export const useUpdateTable = () => useTableWrite<wire.TableCreate, wire.Table>("PUT", "");
@@ -68,6 +63,12 @@ export const useJoinTable = () => useTableWrite<wire.TableJoin, wire.Table>("POS
 export const useSetSeat = () => useTableWrite<wire.SeatUpdate, wire.Table>("PUT", "/seat");
 export const useLeaveTable = () => useTableWrite<undefined, void>("POST", "/leave");
 export const useStartTable = () => useTableWrite<undefined, wire.TableStarted>("POST", "/start");
+
+/** Opens a table that goes on from a saved game. */
+export const useResumeGame = () =>
+  useWrite(keys.tables, (game_id: number) =>
+    api<wire.Table>("POST", `/api/games/${game_id}/resume`),
+  );
 
 function useTableWrite<Body, Result>(method: Method, suffix: string) {
   return useWrite(keys.tables, (table: { id: number; body: Body }) =>

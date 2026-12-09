@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import type {
   Battlefield,
   EngineExports,
+  GameView,
   LineOfSightInput,
   ListTotalsInput,
   TableSettings,
@@ -43,6 +44,17 @@ function fakeExports(respond: (request: string) => string | 0, options: { grow?:
     checkBattlefield: answer,
     lineOfSight: answer,
     clearanceObstacles: answer,
+    moveReach: answer,
+    checkMove: answer,
+    placeFollowers: answer,
+    visibleModels: answer,
+    measure: answer,
+    legalActions: answer,
+    unitWeapons: answer,
+    validTargets: answer,
+    chargeTargets: answer,
+    usableAbilities: answer,
+    eligibleReactions: answer,
   } as unknown as EngineExports;
   return { exports, alloced, freed };
 }
@@ -173,4 +185,80 @@ test("battlefieldOf keeps only the fields the engine reads", () => {
   const trimmed = battlefieldOf(with_art as unknown as Battlefield);
   expect(trimmed).toEqual({ width: 1, height: 2, terrain: [piece] });
   expect(Object.keys(trimmed.terrain[0] ?? {})).not.toContain("art");
+});
+
+test("the board's queries send the view with their argument", () => {
+  const inputs: unknown[] = [];
+  const fake = fakeExports((request) => {
+    inputs.push(JSON.parse(request));
+    return '{"ok":7}';
+  });
+  const engine = engineFrom(fake.exports);
+  const view = { round: 1 } as unknown as GameView;
+  const reach = { unit: 1, leader: 0, distance: null };
+  const move = { ...reach, to: { x: 1, y: 2 }, waypoints: null, charge_targets: [] };
+  const results = [
+    engine.moveReach(view, reach),
+    engine.checkMove(view, move),
+    engine.placeFollowers(view, move),
+    engine.visibleModels(view, 1, 2),
+    engine.measure(view, 2, 1),
+  ];
+  expect(results).toEqual(Array(5).fill({ ok: 7 }));
+  expect(inputs).toEqual([
+    { view, reach },
+    { view, move },
+    { view, move },
+    { view, a: 1, b: 2 },
+    { view, a: 2, b: 1 },
+  ]);
+  expectAllFreed(fake);
+});
+
+test("legalActions sends the view and the Unit", () => {
+  const seen: string[] = [];
+  const fake = fakeExports((request) => {
+    seen.push(request);
+    return '{"ok":["hold"]}';
+  });
+  const view = { round: 1 } as unknown as GameView;
+  expect(engineFrom(fake.exports).legalActions(view, 4)).toEqual({ ok: ["hold"] });
+  expect(seen).toEqual(['{"view":{"round":1},"unit":4}']);
+  expectAllFreed(fake);
+});
+
+test("the attack queries send the view, the Unit and the weapon slot", () => {
+  const seen: string[] = [];
+  const fake = fakeExports((request) => {
+    seen.push(request);
+    return '{"ok":[]}';
+  });
+  const engine = engineFrom(fake.exports);
+  const view = { round: 1 } as unknown as GameView;
+  engine.unitWeapons(view, 4);
+  engine.validTargets(view, 4, 1);
+  engine.chargeTargets(view, 4);
+  expect(seen).toEqual([
+    '{"view":{"round":1},"unit":4}',
+    '{"view":{"round":1},"unit":4,"weapon":1}',
+    '{"view":{"round":1},"unit":4}',
+  ]);
+  expectAllFreed(fake);
+});
+
+test("the ability queries pass their question on", () => {
+  const seen: string[] = [];
+  const fake = fakeExports((input) => {
+    seen.push(input);
+    return '{"ok":[]}';
+  });
+  const engine = engineFrom(fake.exports);
+  const view = { round: 1 } as never;
+  engine.usableAbilities(view, 4);
+  engine.eligibleReactions(view, 1, { unspecified: {} });
+  expect(seen).toEqual([
+    '{"view":{"round":1},"unit":4}',
+    '{"view":{"round":1},"player":1,"trigger":{"unspecified":{}}}',
+  ]);
+  expectAllFreed(fake);
 });

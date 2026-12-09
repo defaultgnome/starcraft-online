@@ -9,11 +9,15 @@ const Allocator = std.mem.Allocator;
 
 pub const deleted_username = "Deleted account";
 
+/// Bit 0 of `users.flags`: the account is a guest's. The other bits are unused.
+pub const flag_guest: u32 = 1;
+
 pub const NewUser = struct {
     username: []const u8,
     email: ?[]const u8 = null,
     password_hash: ?[]const u8 = null,
     discord_id: ?[]const u8 = null,
+    guest: bool = false,
 };
 
 /// One row, in column order.
@@ -30,7 +34,16 @@ pub const UserRow = struct {
     created_at_s: u32,
     last_seen_at_s: ?u32,
     deleted_at_s: ?u32,
+
+    pub fn isGuest(row: UserRow) bool {
+        return flagsMarkGuest(row.flags);
+    }
 };
+
+/// For a query that reads `flags` without the rest of the row.
+pub fn flagsMarkGuest(flags: u32) bool {
+    return flags & flag_guest != 0;
+}
 
 const select_row =
     \\SELECT id, username, email, email_verified_at, password_hash, discord_id, icon_id,
@@ -43,8 +56,8 @@ pub fn insert(store: *Store, user: NewUser, now_s: u32) sqlite.Error!api.UserId 
     store.lock();
     defer store.unlock();
     const statement = try store.db.prepare(
-        \\INSERT INTO users (username, email, password_hash, discord_id, created_at)
-        \\VALUES (?1, ?2, ?3, ?4, ?5)
+        \\INSERT INTO users (username, email, password_hash, discord_id, created_at, flags)
+        \\VALUES (?1, ?2, ?3, ?4, ?5, ?6)
     );
     defer statement.deinit();
     try statement.bind(.{
@@ -53,6 +66,7 @@ pub fn insert(store: *Store, user: NewUser, now_s: u32) sqlite.Error!api.UserId 
         user.password_hash,
         user.discord_id,
         now_s,
+        if (user.guest) flag_guest else @as(u32, 0),
     });
     // An INSERT returns no row.
     _ = try statement.step();
@@ -92,12 +106,42 @@ pub fn findByLogin(store: *Store, arena: Allocator, login: []const u8) !?UserRow
 pub fn publicUser(store: *Store, arena: Allocator, id: api.UserId) !api.PublicUser {
     const row = try findById(store, arena, id) orelse return error.UserNotFound;
     const deleted = row.deleted_at_s != null;
+    const guest = row.isGuest();
     return .{
         .id = row.id,
-        .username = if (deleted) deleted_username else row.username,
+        // A guest's name was never theirs to hide: finished games keep showing it.
+        .username = if (deleted and !guest) deleted_username else row.username,
         .icon_id = row.icon_id,
         .deleted = deleted,
+        .guest = guest,
     };
+}
+
+/// Guests nobody is signed in as and who are not deleted yet, at most `buffer.len` of them,
+/// picked at random so that ones the caller skips cannot hold back the rest.
+/// A guest younger than `grace_s` may not have its session written yet, so it is left alone.
+pub fn expiredGuests(
+    store: *Store,
+    now_s: u32,
+    grace_s: u32,
+    buffer: []api.UserId,
+) sqlite.Error![]api.UserId {
+    store.lock();
+    defer store.unlock();
+    const statement = try store.db.prepare(
+        \\SELECT id FROM users
+        \\WHERE flags & ?1 != 0 AND deleted_at IS NULL AND created_at <= ?2 AND NOT EXISTS
+        \\  (SELECT 1 FROM sessions WHERE user_id = users.id AND expires_at > ?3)
+        \\ORDER BY random() LIMIT ?4
+    );
+    defer statement.deinit();
+    const len_max: u32 = @intCast(buffer.len);
+    try statement.bind(.{ flag_guest, now_s -| grace_s, now_s, len_max });
+    var len: u32 = 0;
+    while (try statement.step()) : (len += 1) {
+        buffer[len] = try statement.columnInt(api.UserId, 0);
+    }
+    return buffer[0..len];
 }
 
 /// False for a deleted account. `error.Constraint`: the username is taken.
@@ -230,23 +274,27 @@ fn replaceLocked(
     return store.db.changes() == 1;
 }
 
-/// The opponent of each unfinished game wins it.
-// Gap: plain SQL because no game rooms exist yet; a live room must be told once they do (#8).
+/// The opponent of each unfinished or saved game wins it, but not of a saved game that is ranked
+/// (it ended with no result) or was resumed (it goes on as its child).
+// For the games with no room loaded: `rooms/channel.concedeUser` tells the loaded ones first.
 fn concedeLocked(store: *Store, id: api.UserId, now_s: u32) sqlite.Error!void {
     const unfinished =
         \\SELECT g.id FROM games g JOIN game_players p ON p.game_id = g.id
         \\WHERE p.user_id = ?1 AND g.status IN ('setup', 'live', 'saved')
+        \\  AND NOT (g.status = 'saved' AND (g.ranked = 1
+        \\    OR EXISTS (SELECT 1 FROM games c WHERE c.parent_game_id = g.id)))
     ;
+    // A game in play-on already has its result, which stays (ADR-0013).
     const results = try store.db.prepare(
         "UPDATE game_players SET result = iif(user_id = ?1, 'loss', 'win') " ++
-            "WHERE game_id IN (" ++ unfinished ++ ")",
+            "WHERE result IS NULL AND game_id IN (" ++ unfinished ++ ")",
     );
     defer results.deinit();
     try results.bind(.{id});
     _ = try results.step();
     const ends = try store.db.prepare(
         "UPDATE games SET status = 'finished', ended_at = ?2, winner_user_id = " ++
-            "(SELECT user_id FROM game_players WHERE game_id = games.id AND user_id <> ?1) " ++
+            "(SELECT user_id FROM game_players WHERE game_id = games.id AND result = 'win') " ++
             "WHERE id IN (" ++ unfinished ++ ")",
     );
     defer ends.deinit();
@@ -255,7 +303,8 @@ fn concedeLocked(store: *Store, id: api.UserId, now_s: u32) sqlite.Error!void {
 }
 
 /// Wipes the account in one transaction (ARCHITECTURE §11). The row and username stay for
-/// finished games, so the name is reserved. Unfinished and saved games are conceded.
+/// finished games, so the name is reserved. Unfinished and saved games are conceded, except
+/// saved games that are ranked or already resumed.
 pub fn deleteAccount(store: *Store, id: api.UserId, now_s: u32) sqlite.Error!void {
     store.lock();
     defer store.unlock();
@@ -553,4 +602,60 @@ test "changing the password voids reset links" {
     try std.testing.expect(try statement.step());
     const kinds = try statement.columnText(arena.allocator(), 0);
     try std.testing.expectEqualStrings("verify", kinds);
+}
+
+test "a game in play-on keeps its result when a player's account goes" {
+    var store = try Store.open(std.testing.io, ":memory:");
+    defer store.close();
+    const id = try insert(&store, .{ .username = "Mira" }, 0);
+    _ = try insert(&store, .{ .username = "Vex" }, 0);
+    try store.db.exec(
+        \\INSERT INTO games (id, status, settings_json, seed, rules_version, ranked, created_at,
+        \\  winner_user_id) VALUES (1, 'live', '{}', x'00', 'v', 0, 0, 1);
+        \\INSERT INTO game_players (game_id, seat, user_id, faction, list_snapshot_json, result)
+        \\VALUES (1, 0, 1, 'terran', '{}', 'win'), (1, 1, 2, 'zerg', '{}', 'loss')
+    );
+    try deleteAccount(&store, id, 7);
+    const statement = try store.db.prepare(
+        \\SELECT count(*) FROM games g JOIN game_players p ON p.game_id = g.id
+        \\WHERE g.status = 'finished' AND g.winner_user_id = 1
+        \\  AND p.result = iif(p.user_id = 1, 'win', 'loss')
+    );
+    defer statement.deinit();
+    try std.testing.expect(try statement.step());
+    try std.testing.expectEqual(@as(u32, 2), try statement.columnInt(u32, 0));
+}
+
+test "a guest is flagged and keeps its name once deleted" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    var store = try Store.open(std.testing.io, ":memory:");
+    defer store.close();
+    const id = try insert(&store, .{ .username = "Guest 482913", .guest = true }, 0);
+    try std.testing.expect((try publicUser(&store, arena.allocator(), id)).guest);
+    try deleteAccount(&store, id, 1);
+    const gone = try publicUser(&store, arena.allocator(), id);
+    try std.testing.expect(gone.deleted);
+    try std.testing.expect(gone.guest);
+    try std.testing.expectEqualStrings("Guest 482913", gone.username);
+}
+
+test "expired guests are old enough, signed out, not yet deleted guests" {
+    var store = try Store.open(std.testing.io, ":memory:");
+    defer store.close();
+    const idle = try insert(&store, .{ .username = "Guest 100001", .guest = true }, 0);
+    const live = try insert(&store, .{ .username = "Guest 100002", .guest = true }, 0);
+    const young = try insert(&store, .{ .username = "Guest 100003", .guest = true }, 950);
+    const gone = try insert(&store, .{ .username = "Guest 100004", .guest = true }, 0);
+    const member = try insert(&store, .{ .username = "Mira" }, 0);
+    try std.testing.expect(young > 0);
+    try std.testing.expect(member > 0);
+    const hash: sessions.Hash = @splat(1);
+    try std.testing.expect(try sessions.create(&store, &hash, live, null, 900));
+    try deleteAccount(&store, gone, 1);
+    var buffer: [8]api.UserId = undefined;
+    const found = try expiredGuests(&store, 1000, 60, &buffer);
+    try std.testing.expectEqualSlices(api.UserId, &.{idle}, found);
+    // The buffer bounds the batch.
+    try std.testing.expectEqual(0, (try expiredGuests(&store, 1000, 60, buffer[0..0])).len);
 }

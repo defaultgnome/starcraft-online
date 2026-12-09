@@ -650,7 +650,7 @@ A hash of a player's view sent with events so the browser can detect a desync.
 _Avoid_: checksum
 
 **Seed**:
-The per-game PRNG seed. It and the PRNG state never leave the server while the game is in progress; a finished game's export includes the seed.
+The per-game PRNG seed. It and the PRNG state never leave the server while the game is in progress; a finished game's export includes the seed, unless more dice may be rolled from it (a resumed or resumable chain, or a loss on time that may be played on). A resumed game goes on with its parent's seed.
 _Avoid_: random state
 
 **Position (units)**:
@@ -677,12 +677,12 @@ Every `/ws` message: `{ channel, seq, type, payload }`. Zig: `Envelope`.
 _Avoid_: packet, frame
 
 **Seq**:
-A channel's message counter; a reconnecting tab resubscribes with `last_seq`.
+A channel's message counter. `subscribe` carries `last_seq`, which the server ignores: it answers with a snapshot.
 _Avoid_: version, sequence number
 
 **Server message kinds**:
-`view` (catch-up), `events`, `reject`, `waiting`, `presence`. Client kinds: `subscribe`,
-`command`. Zig: `ServerMessage`, `ClientMessage`.
+`view` (catch-up), `events`, `room`, `reject`, `presence` (not sent yet), and the notice
+`refused`. Client kinds: `subscribe`, `command`, `play_on`, `save`, `unsubscribe`. Zig: `ServerMessage`, `ClientMessage`.
 _Avoid_: packet types
 
 **Client id**:
@@ -693,6 +693,15 @@ _Avoid_: request id
 Each player's chess clock, owned by the room; a player whose Clock runs out loses.
 _Avoid_: timer
 
+**Play on**:
+Both players agree to continue untimed after a loss on time; the result stays.
+_Avoid_: overtime, resume (that is a saved game)
+
+**Room entry**:
+A command log row the room writes itself, with no user: flag, play-on, save, save withdrawal, clock pause or resume.
+Zig: `RoomEntry`.
+_Avoid_: system command
+
 **Seat**:
 A player's place at a table, 0 or 1. Zig: `PlayerId`.
 _Avoid_: slot (that is Army Slot), side
@@ -702,6 +711,11 @@ _Avoid_: slot (that is Army Slot), side
 **Table**:
 A game being set up in the lobby; an Open Table is joinable and sets options.
 _Avoid_: room, match, lobby game
+
+**Guest**:
+A player who has not registered: a short-lived account with a generated name, a
+browser-session login and lists that go when it ends. No password.
+_Avoid_: anonymous, temporary user
 
 **Invite code**:
 The code that lets a player join a private Table.
@@ -714,6 +728,10 @@ _Avoid_: error, exception
 The explicit step after previewing an Action; nothing reaches the engine before it, and it
 cannot be undone. The engine is final.
 _Avoid_: submit, undo
+
+**Staged Action**:
+What a player has picked and previewed but not Confirmed. TS: `Staged`.
+_Avoid_: intent, draft (the Draft is card selection)
 
 **Draft**:
 The rulebook's Mission and Deployment selection between players.
@@ -735,6 +753,15 @@ _Avoid_: competitive
 **Replay**:
 A finished game replayed from its events by the current wasm `apply`.
 _Avoid_: recording
+
+**Builder Step**:
+One of the army builder's four pages: Pre-game, Faction, Tactical, Units. TS: `Step`.
+_Avoid_: tab, stage; not the engine's `step`
+
+**List Issue**:
+One thing wrong with an Army List, worded for the player and filed under a Builder Step. It never
+stops a save. The engine's own finding is a violation. TS: `Issue`.
+_Avoid_: error, warning
 
 ## Open questions
 

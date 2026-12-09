@@ -14,6 +14,8 @@ const secret_len = 32;
 const token_len = base64.Encoder.calcSize(secret_len);
 
 pub const Token = [token_len]u8;
+pub const Hash = sessions.Hash;
+pub const lifetime_s = sessions.lifetime_s;
 
 io: std.Io,
 store: *Store,
@@ -50,6 +52,24 @@ pub fn verify(auth: *Auth, token: []const u8, now_s: u32) !?sessions.Verified {
 pub fn endSession(auth: *Auth, token: []const u8) !void {
     const hash = tokenHash(token) orelse return;
     try sessions.delete(auth.store, &hash);
+}
+
+/// `endSession` for a caller that holds the hash, not the token.
+pub fn endSessionByHash(auth: *Auth, hash: *const Hash) !void {
+    try sessions.delete(auth.store, hash);
+}
+
+/// `verify` for a caller that holds the hash.
+pub fn verifyHash(auth: *Auth, hash: *const Hash, now_s: u32) !?sessions.Verified {
+    return sessions.verify(auth.store, hash, now_s);
+}
+
+pub fn anyLive(auth: *Auth, user_id: api.UserId, now_s: u32) !bool {
+    return sessions.anyLive(auth.store, user_id, now_s);
+}
+
+pub fn touchGuest(auth: *Auth, hash: *const Hash, now_s: u32) !void {
+    try sessions.touchGuest(auth.store, hash, now_s);
 }
 
 /// Ends every session of the user except `keep_token`'s; null ends them all.

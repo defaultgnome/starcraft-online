@@ -2,6 +2,7 @@
 //! `in_action` between Batches.
 
 const abilities = @import("../abilities.zig");
+const data = @import("data");
 const ids = @import("../ids.zig");
 const first_weapon = @import("../attack/first_weapon.zig");
 const grants = @import("../attack/targeting_grants.zig");
@@ -34,7 +35,7 @@ pub fn batch(
     };
     const carried = reader.loadout(attack.unit);
     if (targeting.isTemplate(&carried.weapons[attack.weapon])) return .template_not_supported;
-    const weapon = carried.weapons[attack.weapon].weapon.name;
+    const weapon = carried.weapons[attack.weapon].weapon.id;
     var spec = specOf(attack, weapon, aim);
     const slot = &carried.weapons[attack.weapon];
     const spent = try first_weapon.of(&reader, attack.unit, slot, &.{attack.target});
@@ -70,7 +71,7 @@ pub fn batch(
 /// The Batch as the attack sequence takes it.
 pub fn specOf(
     attack: Command.Attack,
-    weapon: []const u8,
+    weapon: data.WeaponId,
     aim: targeting.Aim,
 ) sequence.AttackSpec {
     return .{

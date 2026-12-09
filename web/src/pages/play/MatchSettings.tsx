@@ -1,8 +1,11 @@
 import { createSignal, Show } from "solid-js";
+import { Async } from "../../data/Async";
+import { useContentData } from "../../data/content";
 import { customStart } from "../../engine/custom-start";
 import { useEngine } from "../../engine/use-engine";
 import type { TableSettings } from "../../gen/api";
-import { MapPreview } from "./MapPreview";
+import { mapAfter, mapsFor } from "./map-choice";
+import { MapSetting } from "./MapSetting";
 import { NumberField } from "./NumberField";
 import { OptionRow } from "./OptionRow";
 import {
@@ -19,37 +22,51 @@ import {
 
 interface Props {
   settings: TableSettings;
-  /** Only the host changes settings. */
+  /** Only the host changes settings, and nobody once a player is ready. */
   locked: boolean;
+  /** Opened from a saved game: only the timer is the host's to change. */
+  resumed?: boolean;
   onChange: (change: Partial<TableSettings>) => void;
 }
 
 export function MatchSettings(props: Props) {
+  const content = useContentData();
+  // A new size takes the table to a map that fits it.
+  const changeSize = (change: Partial<TableSettings>) => {
+    const data = content.isSuccess ? content.data : undefined;
+    if (!data || !change.limits) return props.onChange(change);
+    const maps = mapsFor(data.maps, data.deployment_cards, change.limits);
+    props.onChange({ ...change, map: mapAfter(props.settings.map, maps) });
+  };
   return (
-    <div class="flex flex-col gap-4">
+    <div class={["flex flex-col gap-4", { "opacity-50": props.locked }]}>
       <h2 class="h2 text-base">Match settings</h2>
       <TimerSetting {...props} />
       <OptionRow
         label="Mode"
         value={props.settings.ranked ? "ranked" : "casual"}
-        options={options(props.locked, [
+        options={options(props.locked || !!props.resumed, [
           ["casual", "Casual"],
           ["ranked", "Ranked"],
         ])}
         onChange={(mode) => props.onChange({ ranked: mode === "ranked" })}
       />
-      <SizeSetting {...props} />
-      <label class="flex flex-col gap-2 md:flex-row md:items-center md:gap-0">
-        <span class="cap t1 md:w-[114px]">Map</span>
-        {/* One map so far. */}
-        <select
-          class="inp t0 flex-1 text-[15px] font-semibold max-md:!h-11"
-          disabled={props.locked}
-        >
-          <option value="ashfall_ruins">Ashfall Ruins</option>
-        </select>
-      </label>
-      <MapPreview />
+      <Show
+        when={!props.resumed}
+        fallback={<p class="tl m-0 text-[13px]">Resumed game: lists, limits and map are saved.</p>}
+      >
+        <SizeSetting {...props} onChange={changeSize} />
+        <Async query={content}>
+          {(data) => (
+            <MapSetting
+              settings={props.settings}
+              maps={mapsFor(data().maps, data().deployment_cards, props.settings.limits)}
+              locked={props.locked}
+              onChange={(map) => props.onChange({ map })}
+            />
+          )}
+        </Async>
+      </Show>
     </div>
   );
 }
@@ -102,7 +119,7 @@ function SizeSetting(props: Props) {
   return (
     <>
       <OptionRow
-        label="Resources"
+        label="Minerals"
         value={sizeChoice(props.settings.limits)}
         options={options<SizeChoice>(props.locked, [
           ["1k", "Skirmish 1k"],

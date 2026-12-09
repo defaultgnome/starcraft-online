@@ -119,6 +119,10 @@ pub const ClientMessage = union(enum) {
     /// Stop following the envelope's channel. No reply; closing the socket does it for all.
     unsubscribe: Unsubscribe,
     command: CommandMessage,
+    /// On a game: this seat agrees to play on untimed after a loss on time.
+    play_on: PlayOn,
+    /// On a game: this seat saves it, or on a ranked game proposes, accepts or withdraws.
+    save: Save,
 
     /// Follow the envelope's channel. `last_seq` is the highest `seq` seen on it, 0 if none.
     pub const Subscribe = struct {
@@ -126,6 +130,14 @@ pub const ClientMessage = union(enum) {
     };
 
     pub const Unsubscribe = struct {};
+
+    pub const PlayOn = struct {};
+
+    pub const Save = struct {
+        action: enum { propose, accept, withdraw },
+        /// For `accept`: the `RoomStatus.save_offer` being answered. Otherwise 0.
+        offer: u32,
+    };
 
     pub const CommandMessage = struct {
         /// Chosen by the tab; echoed back in `events.ack` or `reject.client_id`.
@@ -148,19 +160,25 @@ pub const Notice = union(enum) {
         too_many_subscriptions,
         /// The channel takes no commands.
         no_commands,
+        /// The game's room cannot be had now: it did not rebuild, or the server is full.
+        room_unavailable,
     };
 };
 
 pub const ServerMessage = union(enum) {
-    /// Sent when `last_seq` is too old to catch up by events.
+    /// The answer to every subscribe to a game, at the channel's `seq`: it replaces what the
+    /// client held, whatever `last_seq` it had.
     view: View,
     events: Events,
+    /// The room changed without a command: a clock ran out, or a player agreed to play on.
+    room: RoomChange,
+    /// To the sender's socket only, at `seq` 0.
     reject: Reject,
-    waiting: Waiting,
     presence: Presence,
 
     pub const View = struct {
         view: engine.GameView,
+        room: RoomStatus,
     };
 
     pub const Events = struct {
@@ -170,17 +188,18 @@ pub const ServerMessage = union(enum) {
         hash: []const u8,
         /// The `client_id` of the command that caused these events, for its sender.
         ack: ?u32 = null,
+        room: RoomStatus,
+    };
+
+    pub const RoomChange = struct {
+        room: RoomStatus,
     };
 
     pub const Reject = struct {
         client_id: u32,
-        reason: engine.Rejection,
-    };
+        reason: Reason,
 
-    pub const Waiting = struct {
-        player: engine.PlayerId,
-        decision: engine.Decision,
-        clock_remaining_ms: u32,
+        pub const Reason = union(enum) { engine: engine.Rejection, room: RoomRefusal };
     };
 
     pub const Presence = struct {
@@ -188,6 +207,51 @@ pub const ServerMessage = union(enum) {
         connected: bool,
     };
 };
+
+/// Why the room, not the rules, refuses a message.
+pub const RoomRefusal = enum {
+    not_seated,
+    /// The game has its result and nobody plays on.
+    result_recorded,
+    not_allowed,
+    /// The save offer accepted is no longer pending.
+    offer_withdrawn,
+    /// This seat has made all the save offers a game allows.
+    save_offers_spent,
+    game_too_long,
+    unavailable,
+};
+
+pub const RoomStatus = struct {
+    /// Null when the table has no clock or the game plays on untimed.
+    clock: ?Clock,
+    /// Set once the game has a result: engine end, concede, or time. Kept during play-on.
+    result: ?Result,
+    /// After a loss on time: which seats agreed to play on.
+    play_on: [2]bool,
+    /// Both agreed: the game goes on with no clock; `result` stays.
+    untimed: bool,
+    /// Ended by something the log does not hold (an account deleted, a guest expired): the view
+    /// does not show it. No more commands are taken, play-on included.
+    closed: bool,
+    /// While the game runs: which seats agreed to save it. Only a ranked game shows one seat.
+    save: [2]bool,
+    /// Saved: no result, and no more commands.
+    saved: bool,
+    /// Names the pending save offer, for `accept` to answer; 0 when none is.
+    save_offer: u32,
+};
+
+pub const Clock = struct {
+    /// Per seat, at the moment the message was built. Saturates at 0.
+    remaining_ms: [2]u32,
+    /// Whose clock runs now (top of the decision stack); null when none runs.
+    running: ?engine.PlayerId,
+};
+
+pub const Result = struct { winner: ?engine.PlayerId, reason: ResultReason };
+
+pub const ResultReason = enum { concede, instant_win, final_score, time };
 
 test "envelope encodes as channel, seq, type, payload" {
     const envelope: ServerEnvelope = .{
@@ -217,6 +281,16 @@ test "events carry the engine's State hash as its hex string" {
         .channel = "game:7",
         .seq = 1,
         .message = .{ .events = .{
+            .room = .{
+                .clock = null,
+                .result = null,
+                .play_on = .{ false, false },
+                .untimed = false,
+                .closed = false,
+                .save = .{ false, false },
+                .saved = false,
+                .save_offer = 0,
+            },
             .events = &.{},
             .hash = try engine.query.hashView(arena.allocator(), &view),
         } },

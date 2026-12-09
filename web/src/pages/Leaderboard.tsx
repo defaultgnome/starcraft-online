@@ -1,4 +1,5 @@
 import { For, Show } from "solid-js";
+import { hasProfile } from "./profile/has-profile";
 import { Async } from "../data/Async";
 import { useLeaderboard } from "../data/queries";
 import { useSession } from "../data/session";
@@ -50,7 +51,7 @@ function Row(props: { entry: LeaderboardEntry; mine: boolean }) {
       <span class="idx !min-w-0 w-8 md:w-12">{props.entry.rank}</span>
       <Avatar name={user().username} size="small" />
       <Show
-        when={!user().deleted}
+        when={hasProfile(user())}
         fallback={<span class="td flex-1 truncate">{user().username}</span>}
       >
         <a class="rt flex-1 truncate py-2 text-base no-underline" href={paths.users(user().id)}>

@@ -3,10 +3,14 @@ import type { Limits, Table } from "../../gen/api";
 import {
   default_settings,
   fitName,
+  inviteLink,
   inviteQuery,
+  listLine,
+  listsFor,
+  tableClosed,
+  settingsLock,
   limitsFor,
   matchTables,
-  name_bytes_max,
   nameFits,
   parseInvite,
   parseWhole,
@@ -16,10 +20,11 @@ import {
   tableOf,
   timerChoice,
 } from "./table-view";
+import { table_name_bytes_max } from "../../gen/limits";
 
 function table(id: number, name: string, guest_id: number | null = null): Table {
   const seat = (user_id: number) => ({
-    user: { id: user_id, username: "u", icon_id: 0, deleted: false },
+    user: { id: user_id, username: "u", icon_id: 0, deleted: false, guest: false },
     list: null,
     ready: false,
   });
@@ -32,6 +37,7 @@ function table(id: number, name: string, guest_id: number | null = null): Table 
     status: "waiting",
     invite_code: null,
     created_at_s: 0,
+    resumed: null,
   };
 }
 
@@ -94,17 +100,73 @@ describe("table view", () => {
   });
 
   it("counts a table name in UTF-8 bytes, as the server does", () => {
-    expect(nameFits("a".repeat(name_bytes_max))).toBe(true);
-    expect(nameFits("a".repeat(name_bytes_max + 1))).toBe(false);
+    expect(nameFits("a".repeat(table_name_bytes_max))).toBe(true);
+    expect(nameFits("a".repeat(table_name_bytes_max + 1))).toBe(false);
     // 20 two-byte letters fit exactly; 21 are 42 bytes though only 21 characters.
-    expect(nameFits("é".repeat(name_bytes_max / 2))).toBe(true);
-    expect(nameFits("é".repeat(name_bytes_max / 2 + 1))).toBe(false);
+    expect(nameFits("é".repeat(table_name_bytes_max / 2))).toBe(true);
+    expect(nameFits("é".repeat(table_name_bytes_max / 2 + 1))).toBe(false);
   });
 
   it("cuts an overlong name to the longest prefix that fits, whole characters only", () => {
     expect(fitName("short")).toBe("short");
-    expect(fitName("a".repeat(name_bytes_max + 5))).toBe("a".repeat(name_bytes_max));
-    expect(fitName(`${"a".repeat(name_bytes_max - 1)}é`)).toBe("a".repeat(name_bytes_max - 1));
-    expect(fitName("😀".repeat(20))).toBe("😀".repeat(name_bytes_max / 4));
+    expect(fitName("a".repeat(table_name_bytes_max + 5))).toBe("a".repeat(table_name_bytes_max));
+    expect(fitName(`${"a".repeat(table_name_bytes_max - 1)}é`)).toBe(
+      "a".repeat(table_name_bytes_max - 1),
+    );
+    expect(fitName("😀".repeat(20))).toBe("😀".repeat(table_name_bytes_max / 4));
+  });
+});
+
+describe("the open table page", () => {
+  const list = (limits: Limits) => ({ name: "Iron", faction: "terran", minerals: 995, limits });
+  const skirmish = list({ scale: "skirmish" });
+  const standard = list({ scale: "standard" });
+  const custom = list({ custom: { minerals_max: 1500, gas_max: 150 } });
+
+  it("previews a list as name, minerals and faction", () => {
+    expect(listLine({ name: "Iron", minerals: 1000, faction: "zerg" })).toBe(
+      "Iron · 1,000 minerals · Zerg",
+    );
+  });
+
+  it("offers a scale table its scale's lists, and a Custom table all of them", () => {
+    const all = [skirmish, standard, custom];
+    expect(listsFor(all, { scale: "skirmish" })).toEqual([skirmish]);
+    expect(listsFor(all, { scale: "standard" })).toEqual([standard]);
+    expect(listsFor(all, custom.limits)).toEqual(all);
+  });
+
+  it("leaves only when a table it showed is gone and did not start", () => {
+    expect(tableClosed(3, null, null)).toBe(true);
+    expect(tableClosed(3, null, 2)).toBe(true);
+    expect(tableClosed(3, null, 3)).toBe(false);
+    expect(tableClosed(null, null, null)).toBe(false);
+    expect(tableClosed(undefined, null, null)).toBe(false);
+    expect(tableClosed(3, 3, null)).toBe(false);
+    expect(tableClosed(3, undefined, null)).toBe(false);
+  });
+
+  it("shares a private table as a link carrying its code", () => {
+    expect(inviteLink("https://sc.test", "/play", 3, "AB-CD")).toBe(
+      "https://sc.test/play?table=3&code=AB-CD",
+    );
+  });
+});
+
+describe("settingsLock", () => {
+  const table = (...ready: boolean[]) => ({ seats: ready.map((is) => ({ ready: is })) });
+  const note = "Match settings are locked while a player is ready";
+
+  it("lets only the host edit while nobody is ready", () => {
+    expect(settingsLock(null, true)).toEqual({ locked: false, note: null });
+    expect(settingsLock(table(false, false), true)).toEqual({ locked: false, note: null });
+    expect(settingsLock(table(false, false), false)).toEqual({ locked: true, note: null });
+  });
+
+  it("locks both once either is ready, and says why", () => {
+    for (const hosting of [true, false]) {
+      expect(settingsLock(table(false, true), hosting)).toEqual({ locked: true, note });
+      expect(settingsLock(table(true, false), hosting)).toEqual({ locked: true, note });
+    }
   });
 });

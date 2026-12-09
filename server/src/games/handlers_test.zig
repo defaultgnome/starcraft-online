@@ -35,8 +35,9 @@ test "a finished game exports with its commands and its seed" {
     try std.testing.expectEqual(api.GameStatus.finished, found.status);
     try std.testing.expectEqual(2, found.players.len);
     try std.testing.expectEqual(1, found.commands.len);
+    try std.testing.expectEqual(null, found.setup_json);
     // The stored seed, x'0102ff', as hex.
-    try std.testing.expectEqualStrings("0102ff", found.seed);
+    try std.testing.expectEqualStrings("0102ff", found.seed.?);
 }
 
 test "anyone may export a finished game, signed in or not" {
@@ -72,4 +73,67 @@ test "every unfinished game and a missing game are a 404, without the seed" {
     }
     try std.testing.expectEqual(404, (try mira.get("/api/games/99/export.json")).status);
     try std.testing.expectEqual(404, (try mira.get("/api/games/abc/export.json")).status);
+}
+
+test "an address that exports too often gets a 429; others and its sign-ins do not" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const app = try App.createForTest();
+    defer app.destroyForTest();
+    var client = Client.anonymous(app, arena);
+    client.address = "2001:db8:1:2::1";
+    // A missing game counts too: looking it up takes the store lock.
+    for (0..30) |_| {
+        try std.testing.expectEqual(404, (try client.get("/api/games/7/export.json")).status);
+    }
+    // The same /64.
+    client.address = "2001:db8:1:2::9";
+    const refused = try client.get("/api/games/7/export.json");
+    try std.testing.expectEqual(429, refused.status);
+    const failure = try refused.json(api.Failure, arena);
+    try std.testing.expectEqual(api.FailureCode.rate_limited, failure.code);
+    try std.testing.expect(app.rate_limit.allow(.address, client.address, client.now_s));
+    client.address = "10.0.0.2";
+    try std.testing.expectEqual(404, (try client.get("/api/games/7/export.json")).status);
+}
+
+test "a signed-in user reads a game and finds their own live one" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const app = try App.createForTest();
+    defer app.destroyForTest();
+    var mira = try Client.signUp(app, arena, "Mira");
+    var vex = try Client.signUp(app, arena, "Vex");
+    var ari = try Client.signUp(app, arena, "Ari");
+    const settings =
+        \\'{"limits":{"scale":"standard"},"clock_minutes":90,"ranked":true,
+        \\"map":"hollowmere_divide","private":false}'
+    ;
+    try insertGame(app, "live", "7");
+    try insertGame(app, "live", "8");
+    try insertGame(app, "finished", "9");
+    try app.store.db.exec("UPDATE games SET settings_json = " ++ settings);
+
+    const answer = try vex.get("/api/games/7");
+    try std.testing.expectEqual(200, answer.status);
+    const found = try answer.json(api.GameInfo, arena);
+    try std.testing.expectEqualStrings("game:7", found.channel);
+    try std.testing.expectEqual(@as(?u8, 1), found.seat);
+    try std.testing.expectEqual(@as(?u32, 90), found.clock_minutes);
+    try std.testing.expectEqualStrings("Mira", found.players[0].user.username);
+    try std.testing.expectEqual(api.Faction.zerg, found.players[1].faction);
+    const watched = try (try ari.get("/api/games/7")).json(api.GameInfo, arena);
+    try std.testing.expectEqual(null, watched.seat);
+
+    const own = try (try mira.get("/api/me/game")).json(api.ActiveGame, arena);
+    try std.testing.expectEqual(@as(?api.GameId, 8), own.game_id);
+    const none = try (try ari.get("/api/me/game")).json(api.ActiveGame, arena);
+    try std.testing.expectEqual(null, none.game_id);
+
+    try std.testing.expectEqual(404, (try mira.get("/api/games/99")).status);
+    var nobody = Client.anonymous(app, arena);
+    try std.testing.expectEqual(401, (try nobody.get("/api/games/7")).status);
+    try std.testing.expectEqual(401, (try nobody.get("/api/me/game")).status);
 }

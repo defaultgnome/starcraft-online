@@ -32,7 +32,10 @@ pub fn discordStart(app: *App, ex: *Exchange) anyerror!void {
     const config = app.config.discord orelse return redirectUnavailable(app, ex);
     const intent = std.meta.stringToEnum(Intent, ex.query("intent") orelse "") orelse
         return ex.fail(.invalid_input, "Unknown intent.", "intent");
-    if (intent == .link) _ = try app.requireUser(ex);
+    if (intent == .link) {
+        // A browser navigation: the refusal is a redirect.
+        if ((try app.requireSession(ex)).guest) return redirectFailure(ex, true, .forbidden);
+    }
     const state = try Auth.newToken(app.io);
     const cookie = try std.fmt.allocPrint(ex.arena, "{t}.{s}", .{ intent, &state });
     try ex.setCookie(state_cookie, cookie, state_lifetime_s);
@@ -109,6 +112,9 @@ fn resolveIdentity(
     switch (intent) {
         .link => {
             const user_id = session_user orelse return .{ .failure = .unauthorized };
+            const row = try users.findById(&app.store, arena, user_id) orelse
+                return .{ .failure = .unauthorized };
+            if (row.isGuest()) return .{ .failure = .forbidden };
             const linked = users.linkDiscord(&app.store, user_id, identity.id) catch |err|
                 switch (err) {
                     error.Constraint => return .{ .failure = .conflict },
@@ -163,7 +169,10 @@ fn usernameFrom(arena: Allocator, name: []const u8) ![]const u8 {
         try out.append(arena, kept);
     }
     const trimmed = std.mem.trimEnd(u8, out.items, " ");
-    return if (account.checkUsername(trimmed) == null) trimmed else "Player";
+    if (account.checkUsername(trimmed) != null) return "Player";
+    // A suffixed name must pass too: "Guest-2" is a guest's.
+    if (account.checkUsername(try numbered(arena, trimmed, 2)) != null) return "Player";
+    return trimmed;
 }
 
 fn numbered(arena: Allocator, base: []const u8, number: u32) ![]const u8 {
@@ -273,4 +282,21 @@ test "an address runs out of Discord exchanges" {
     var allowed: u32 = 0;
     for (0..100) |_| allowed += @intFromBool(allowExchange(app_state, "1.2.3.4", 0));
     try std.testing.expectEqual(@as(u32, 10), allowed);
+}
+
+test "a Discord name never becomes a guest's, and a guest cannot link" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const app = try App.createForTest();
+    defer app.destroyForTest();
+    const a = arena.allocator();
+    for ([_][]const u8{ "Guest", "guest 5" }) |name| {
+        try std.testing.expectEqualStrings("Player", try usernameFrom(a, name));
+    }
+    const new: users.NewUser = .{ .username = "Guest 100001", .guest = true };
+    const id = try users.insert(&app.store, new, 0);
+    const identity: discord.Identity = .{ .id = "7", .username = "mira" };
+    const refused = try resolveIdentity(app, a, .link, identity, id, 1);
+    try std.testing.expectEqual(api.FailureCode.forbidden, refused.failure);
+    try std.testing.expectEqual(null, try users.findIdByDiscord(&app.store, "7"));
 }

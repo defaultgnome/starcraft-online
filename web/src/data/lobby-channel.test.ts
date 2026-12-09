@@ -8,6 +8,7 @@ function setup() {
     invalidate: (key) => calls.push(`invalidate ${JSON.stringify(key)}`),
     setOnline: (count) => calls.push(`online ${count}`),
     started: (started) => calls.push(`started ${started.game_id}`),
+    dead: () => calls.push("dead"),
   });
   return { handler, calls };
 }
@@ -23,6 +24,14 @@ test("the snapshot sets the online count and reports a start", () => {
   const { handler, calls } = setup();
   handler.receive(snapshot({ table_id: 2, game_id: 9 }));
   expect(calls).toEqual(["online 4", "started 9", `invalidate ${JSON.stringify(keys.tables)}`]);
+});
+
+test("a refused lobby is reported as dead; a refused command is not", () => {
+  const { handler, calls } = setup();
+  handler.refused("no_commands", true);
+  expect(calls).toEqual([]);
+  handler.refused("too_many_subscriptions", true);
+  expect(calls).toEqual(["dead"]);
 });
 
 test("a snapshot without a start reports none", () => {
@@ -55,7 +64,7 @@ test("snapshots reset the sequence", () => {
 
 test("a refusal only warns", () => {
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-  setup().handler.refused("no_commands");
+  setup().handler.refused("no_commands", true);
   expect(warn).toHaveBeenCalledOnce();
   warn.mockRestore();
 });

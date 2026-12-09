@@ -154,3 +154,62 @@ test("the map builder's calls answer on an empty battlefield", () => {
   expect(sight).toMatchObject({ ok: { visible: true } });
   expect(engine.clearanceObstacles(map)).toMatchObject({ ok: { walls: [] } });
 });
+
+function okOf<T>(result: { ok: T } | { failure: string }): T {
+  if ("failure" in result) throw new Error(result.failure);
+  return result.ok;
+}
+
+test("the board's queries answer on the fixture", () => {
+  const reach = { unit: 1, leader: 0, distance: null };
+  const shading = okOf(engine.moveReach(view, reach));
+  expect(shading.cells).toHaveLength(shading.columns * shading.rows);
+  expect(shading.cells).toContain("#");
+  const move = { ...reach, to: { x: 900, y: 1500 }, waypoints: null, charge_targets: [] };
+  expect(okOf(engine.checkMove(view, move)).problem).toBeNull();
+  const spots = okOf(engine.placeFollowers(view, move));
+  expect(spots).toHaveLength(2);
+  expect(spots.every((spot) => spot.at !== null)).toBe(true);
+  expect(okOf(engine.measure(view, 1, 2)).engaged).toBe(false);
+  expect(okOf(engine.visibleModels(view, 1, 2))).toHaveLength(3);
+});
+
+test("legalActions on the fixture: the player to activate moves, the other cannot", () => {
+  expect(engine.legalActions(view, 1)).toEqual({ ok: ["move", "disengage", "hold"] });
+  expect(engine.legalActions(view, 2)).toEqual({ ok: [] });
+});
+
+// What a failed Disengage (R-063) reads as: the screen offers it only on these two answers.
+test("a boxed-in Leading Model has no reach, and staying is end_illegal", () => {
+  const [own, enemy] = view.units as [GameView["units"][number], GameView["units"][number]];
+  const model = (x: number, y: number, radius: number) => ({
+    position: { x, y },
+    base: { circle: { radius } },
+    damage: 0,
+  });
+  // Close enough that no spot against the map edge clears Engagement Range.
+  const wall = Array.from({ length: 8 }, (_, at) => model(240, 63 + at * 130, 63));
+  const units = [
+    { ...own, models: [model(63, 63, 49)] },
+    { ...enemy, models: wall },
+  ];
+  const boxed: GameView = { ...view, units };
+  const reach = engine.moveReach(boxed, { unit: own.id, leader: 0, distance: null });
+  expect(reach).toHaveProperty("ok");
+  expect("ok" in reach && reach.ok.cells.includes("#")).toBe(false);
+  const to = { x: 63, y: 63 };
+  const stay = { unit: own.id, leader: 0, to, waypoints: null, distance: null };
+  const check = engine.checkMove(boxed, { ...stay, charge_targets: [] });
+  expect(check).toMatchObject({ ok: { problem: "end_illegal" } });
+});
+
+test("unitWeapons on the fixture: the Marines' slots, by index", () => {
+  const found = engine.unitWeapons(view, 1);
+  expect("ok" in found && found.ok[0]).toMatchObject({ weapon: "c_14_rifle", upgrade: null });
+  expect(engine.unitWeapons(view, 99)).toEqual({ failure: "There is no such Unit." });
+});
+
+test("the ability queries answer on the fixture", () => {
+  expect(engine.usableAbilities(view, 1)).toHaveProperty("ok");
+  expect(engine.eligibleReactions(view, 1, { unspecified: {} })).toEqual({ ok: [] });
+});

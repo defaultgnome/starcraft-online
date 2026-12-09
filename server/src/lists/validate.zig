@@ -4,18 +4,14 @@ const std = @import("std");
 const api = @import("api");
 const data = @import("data");
 const engine = @import("engine");
+const game_setup = @import("../rooms/setup.zig");
 const Allocator = std.mem.Allocator;
 
-/// Soft limit, bytes.
-pub const name_bytes_max = 40;
-/// Soft limit.
-pub const units_max = 30;
-/// Soft limit.
-pub const tactical_cards_max = 20;
-/// Soft limit, Minerals of a Custom list or table. Engine `TableSettings.Custom` holds a `u16`.
-pub const minerals_limit_max = 50_000;
-/// Soft limit, Vespene Gas of a Custom list or table.
-pub const gas_limit_max = 10_000;
+pub const name_bytes_max = api.list_name_bytes_max;
+pub const units_max = api.saved_list_units_max;
+pub const tactical_cards_max = api.saved_list_tactical_cards_max;
+pub const minerals_limit_max = api.list_minerals_max;
+pub const gas_limit_max = api.list_gas_max;
 
 comptime {
     std.debug.assert(minerals_limit_max <= std.math.maxInt(u16));
@@ -35,7 +31,7 @@ const name_message = std.fmt.comptimePrint(
     "Name the list with 1 to {d} bytes.",
     .{name_bytes_max},
 );
-const units_message = std.fmt.comptimePrint("A list holds 1 to {d} units.", .{units_max});
+const units_message = std.fmt.comptimePrint("A list holds at most {d} units.", .{units_max});
 
 /// Why an input is refused: the message and request field of a `Failure`.
 pub const Problem = struct { message: []const u8, field: []const u8 };
@@ -49,7 +45,8 @@ pub fn check(input_list: api.ListInput) ?Problem {
     if (!limitsInRange(input_list.limits)) {
         return .{ .message = limits_message, .field = "limits" };
     }
-    if (input_list.units.len == 0 or input_list.units.len > units_max) {
+    // No Units at all is the builder's to warn about; a list in progress saves.
+    if (input_list.units.len > units_max) {
         return .{ .message = units_message, .field = "units" };
     }
     for (input_list.units) |unit| {
@@ -169,22 +166,11 @@ fn legalityUnder(
     list: api.ArmyList,
     limits: api.Limits,
 ) Allocator.Error!api.ListValidation {
-    const faction_card = list.faction_card orelse {
+    const army = try game_setup.engineList(arena, list) orelse {
         const problems = try arena.dupe([]const u8, &.{"Choose a Faction Card."});
         return .{ .legal = false, .problems = problems };
     };
-    const units = try arena.alloc(engine.lists.ListUnit, list.units.len);
-    for (units, list.units) |*unit, given| {
-        unit.* = .{ .profile = given.profile, .models = given.models, .upgrades = given.upgrades };
-    }
-    const report = try engine.lists.validate(arena, .{
-        .faction_card = faction_card,
-        .tactical_cards = list.tactical_cards,
-        .creep_card = list.creep_card,
-        .units = units,
-        .mission_cards = list.mission_cards,
-        .deployment_cards = list.deployment_cards,
-    }, .current, toEngine(limits));
+    const report = try engine.lists.validate(arena, army, .current, toEngine(limits));
     const problems = try arena.alloc([]const u8, report.violations.len);
     for (problems, report.violations) |*problem, violation| problem.* = violation.rule.message();
     return .{ .legal = problems.len == 0, .problems = problems };
@@ -205,7 +191,7 @@ test "inputs are refused by field" {
         .{ .input = input(long[0..name_bytes_max], .terran, &full), .field = null },
         .{ .input = input("", .terran, &one), .field = "name" },
         .{ .input = input(&long, .terran, &one), .field = "name" },
-        .{ .input = input("A", .terran, &.{}), .field = "units" },
+        .{ .input = input("A", .terran, &.{}), .field = null },
         .{ .input = input("A", .terran, &over), .field = "units" },
         .{ .input = input("A", .terran, &few), .field = "units" },
         .{ .input = input("A", .terran, &between), .field = "units" },

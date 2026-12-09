@@ -163,7 +163,7 @@ test "R-163 the weapons a Borrowed Action fires are forgotten after it, not thos
     defer lent.arena.deinit();
     lent.state.lookup = &lending;
     const units = try lent.arena.allocator().dupe(Unit, lent.state.public.units);
-    units[1].weapons_fired = &.{"Earlier"};
+    units[1].weapons_fired = &.{.bayonet};
     lent.state.public.units = units;
     try expect((try lent.lendTo(1, 2)) == .accepted);
     lent.state.forced_dice = &.{ 1, 1, 1, 1, 1, 1, 1, 1 };
@@ -182,31 +182,45 @@ test "R-163 the weapons a Borrowed Action fires are forgotten after it, not thos
     try expectEqual(1, lent.state.public.decisionTop().?.activation.player);
     const kept = lent.unit(2).weapons_fired;
     try expectEqual(1, kept.len);
-    try expect(std.mem.eql(u8, "Earlier", kept[0]));
+    try expectEqual(.bayonet, kept[0]);
 }
 
 test "a Unit may borrow an action while it could take one, beside another's Unit Turn" {
     var lent: Lent = undefined;
     try lent.init();
     defer lent.arena.deinit();
-    const view = &lent.state.public;
-    // No Unit Turn is open yet.
-    try expect(!eligibility.canBorrow(view, 2));
     var exec = Exec.init(lent.arena.allocator(), &lent.state);
+    const reader = exec.reader();
+    // No Unit Turn is open yet.
+    try expect(!eligibility.canBorrow(&reader, 2));
     try exec.emit(.{ .unit_activated = .{ .unit = 1 } });
     const turn1: Decision = .{ .unit_turn = .{ .player = 0, .unit = 1, .stage = .before_action } };
     try stack.ask(&exec, turn1, .nothing);
-    try expect(eligibility.canBorrow(view, 2));
-    try expect(!eligibility.canBorrow(view, 99));
+    try expect(eligibility.canBorrow(&reader, 2));
+    try expect(!eligibility.canBorrow(&reader, 99));
     // Not the active Unit itself, and not while a Borrowed Action is under way.
-    try expect(!eligibility.canBorrow(view, 1));
+    try expect(!eligibility.canBorrow(&reader, 1));
     const turn2: Decision = .{ .unit_turn = .{ .player = 0, .unit = 2, .stage = .before_action } };
     try stack.ask(&exec, turn2, .nothing);
-    try expect(!eligibility.canBorrow(view, 4));
+    try expect(!eligibility.canBorrow(&reader, 4));
     try stack.dismiss(&exec);
     // In the Combat Phase only an Engaged Unit has an action to take.
     lent.state.public.phase = .combat;
-    try expect(!eligibility.canBorrow(view, 2));
+    try expect(!eligibility.canBorrow(&reader, 2));
+}
+
+test "a Borrowed Action with no memory for the Board is out of memory" {
+    var lent: Lent = undefined;
+    try lent.init();
+    defer lent.arena.deinit();
+    var exec = Exec.init(lent.arena.allocator(), &lent.state);
+    try exec.emit(.{ .unit_activated = .{ .unit = 1 } });
+    const turn: Decision = .{ .unit_turn = .{ .player = 0, .unit = 1, .stage = .before_action } };
+    try stack.ask(&exec, turn, .nothing);
+    lent.state.public.phase = .combat;
+    exec.scratch.arena = .failing;
+    const borrowed = activation.borrow(&exec, 2, .{ .player = 0, .ability = .stimpack });
+    try std.testing.expectError(error.OutOfMemory, borrowed);
 }
 
 test "R-170 a Closed Lists Unit in Reserves named to activate next is shown first (ADR-0012)" {

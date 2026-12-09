@@ -1,18 +1,30 @@
 // The only file that touches wasm memory. Everything else gets plain values.
 import type {
+  AbilityOption,
+  ActionKind,
   Battlefield,
   BattlefieldCheck,
   ClearanceObstacles,
   EngineExports,
+  Event,
   GameView,
   LineOfSight,
   LineOfSightInput,
   ListCheck,
   ListTotalsInput,
+  Measure,
+  Move,
+  MoveCheck,
+  Reach,
+  Shading,
+  Spot,
   SupplyReport,
   TableLimits,
   TableSettings,
+  TargetOption,
   Totals,
+  Trigger,
+  UnitWeapon,
   ValidateListInput,
   WasmResult,
 } from "../gen/engine";
@@ -21,6 +33,10 @@ export type EngineResult<T> = WasmResult<T>;
 
 /** What the browser asks the rules engine. A `failure` is a message for the player. */
 export interface Engine {
+  /** One event of the game channel, applied to the view it belongs to. */
+  apply(view: GameView, event: Event): EngineResult<GameView>;
+  /** The view's State hash: 16 hex digits, compared with the server's. */
+  hashView(view: GameView): EngineResult<string>;
   /** What a pick costs; no Faction Card is needed. */
   listTotals(input: ListTotalsInput): EngineResult<Totals>;
   /** The legality of a list, with the engine's own words for each violation. */
@@ -35,6 +51,32 @@ export interface Engine {
   lineOfSight(input: LineOfSightInput): EngineResult<LineOfSight>;
   /** The obstacles of Gap Clearance on a battlefield, as closure segments. */
   clearanceObstacles(map: Battlefield): EngineResult<ClearanceObstacles>;
+  /** What the Unit may do under the decision on top. */
+  legalActions(view: GameView, unit: number): EngineResult<ActionKind[]>;
+  /** The Active Abilities the Unit's player could use with it now. */
+  usableAbilities(view: GameView, unit: number): EngineResult<AbilityOption[]>;
+  /** The Reactions a player may answer a trigger with. */
+  eligibleReactions(
+    view: GameView,
+    player: number,
+    trigger: Trigger,
+  ): EngineResult<AbilityOption[]>;
+  /** The Unit's weapons by slot index: what an attack's `weapon` names. */
+  unitWeapons(view: GameView, unit: number): EngineResult<UnitWeapon[]>;
+  /** What the Unit's ranged weapon may be aimed at, with the dice it would roll. */
+  validTargets(view: GameView, unit: number, weapon: number): EngineResult<TargetOption[]>;
+  /** The enemy Units a Charge may name. */
+  chargeTargets(view: GameView, unit: number): EngineResult<number[]>;
+  /** Where a Leading Model may end a Move, Run or Disengage. */
+  moveReach(view: GameView, reach: Reach): EngineResult<Shading>;
+  /** Whether a move is legal, and its path. */
+  checkMove(view: GameView, move: Move): EngineResult<MoveCheck>;
+  /** Where the other Models go after the Leading Model (auto-coherency). */
+  placeFollowers(view: GameView, move: Move): EngineResult<Spot[]>;
+  /** `seen[i]`: the Models of `b` that Model i of `a` sees. */
+  visibleModels(view: GameView, a: number, b: number): EngineResult<number[][]>;
+  /** Closest Bases' edge distance between two Units, and whether they are Engaged. */
+  measure(view: GameView, a: number, b: number): EngineResult<Measure>;
 }
 
 /** The engine misbehaved: out of memory or a result with no shape. A bug, not a message. */
@@ -52,6 +94,8 @@ const result_header_len = 4;
 /** Pure over its exports, so tests pass fakes. */
 export function engineFrom(exports: EngineExports): Engine {
   return {
+    apply: (view, event) => call(exports, exports.apply, { view, event }),
+    hashView: (view) => call(exports, exports.hashView, { view }),
     listTotals: (input) => call(exports, exports.listTotals, input),
     validateList: (input) => call(exports, exports.validateList, input),
     tableLimits: (settings) => call(exports, exports.tableLimits, settings),
@@ -61,6 +105,19 @@ export function engineFrom(exports: EngineExports): Engine {
       call(exports, exports.lineOfSight, { ...input, map: battlefieldOf(input.map) }),
     clearanceObstacles: (map) =>
       call(exports, exports.clearanceObstacles, { map: battlefieldOf(map) }),
+    legalActions: (view, unit) => call(exports, exports.legalActions, { view, unit }),
+    usableAbilities: (view, unit) => call(exports, exports.usableAbilities, { view, unit }),
+    eligibleReactions: (view, player, trigger) =>
+      call(exports, exports.eligibleReactions, { view, player, trigger }),
+    unitWeapons: (view, unit) => call(exports, exports.unitWeapons, { view, unit }),
+    validTargets: (view, unit, weapon) =>
+      call(exports, exports.validTargets, { view, unit, weapon }),
+    chargeTargets: (view, unit) => call(exports, exports.chargeTargets, { view, unit }),
+    moveReach: (view, reach) => call(exports, exports.moveReach, { view, reach }),
+    checkMove: (view, move) => call(exports, exports.checkMove, { view, move }),
+    placeFollowers: (view, move) => call(exports, exports.placeFollowers, { view, move }),
+    visibleModels: (view, a, b) => call(exports, exports.visibleModels, { view, a, b }),
+    measure: (view, a, b) => call(exports, exports.measure, { view, a, b }),
   };
 }
 

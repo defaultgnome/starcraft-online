@@ -79,7 +79,7 @@ pub const Detection = struct {
 pub const TargetingGrant = struct {
     attacker: ids.UnitId,
     target: ids.UnitId,
-    weapon_name: []const u8,
+    weapon: data.WeaponId,
     indirect_fire: bool = false,
     pinpoint: bool = false,
     /// LONG RANGE (X); 0 grants none.
@@ -109,8 +109,7 @@ pub const Kept = struct {
 pub const WeaponQuestion = struct {
     attacker: ids.UnitId,
     target: ?ids.UnitId,
-    /// The printed name.
-    name: []const u8,
+    id: data.WeaponId,
     phase: effect.WeaponPhase = .assault,
     once_keywords_held: [weapon_keyword_count_max]effect.WeaponKeyword = undefined,
     once_keyword_count: u8 = 0,
@@ -222,7 +221,7 @@ pub const AttackKind = enum { ranged, close_combat, impact, hits, ability };
 pub const TargetRule = struct {
     attacker: ids.UnitId,
     target: ids.UnitId,
-    weapon_name: []const u8,
+    weapon: data.WeaponId,
     allowed: bool = false,
     forbidden: bool = false,
 };
@@ -333,7 +332,7 @@ pub const UsableInReserves = struct {
 
 pub const RangeOrigin = struct {
     attacker: ids.UnitId,
-    weapon_name: []const u8,
+    weapon: data.WeaponId,
     spotters_held: [spotter_count_max]Spotter = undefined,
     spotter_count: u8 = 0,
     token_spotters_held: [spotter_count_max]TokenSpotter = undefined,
@@ -446,7 +445,7 @@ test "Spotters past the limit are not offered" {
     const level = std.testing.log_level;
     std.testing.log_level = .err;
     defer std.testing.log_level = level;
-    var origin: RangeOrigin = .{ .attacker = 1, .weapon_name = "Shock Cannon" };
+    var origin: RangeOrigin = .{ .attacker = 1, .weapon = .shock_cannon };
     for (0..spotter_count_max + 1) |unit| origin.allowSpotter(@intCast(unit), 800);
     origin.allowSpotter(0, 900);
     try std.testing.expectEqual(spotter_count_max, origin.spotters().len);
@@ -454,7 +453,7 @@ test "Spotters past the limit are not offered" {
 }
 
 test "keywords do not stack: the highest value of each is kept" {
-    var question: WeaponQuestion = .{ .attacker = 1, .target = null, .name = "Quad K12" };
+    var question: WeaponQuestion = .{ .attacker = 1, .target = null, .id = .quad_k12 };
     question.addKeyword(.{ .precision = 1 });
     question.addKeyword(.{ .precision = 3 });
     question.addKeyword(.{ .precision = 2 });
@@ -467,7 +466,7 @@ test "keywords do not stack: the highest value of each is kept" {
 }
 
 test "nine holders of one once aura give one once keyword and one spend" {
-    var question: WeaponQuestion = .{ .attacker = 1, .target = null, .name = "Quad K12" };
+    var question: WeaponQuestion = .{ .attacker = 1, .target = null, .id = .quad_k12 };
     for (0..9) |_| {
         question.addKeywordOnce(.{ .precision = 1 }, .{ .source = .stimpack, .lasts = null });
         question.changeOnce(
@@ -484,7 +483,7 @@ test "nine holders of one once aura give one once keyword and one spend" {
 }
 
 test "two once changes of one Characteristic keep the higher" {
-    var question: WeaponQuestion = .{ .attacker = 1, .target = null, .name = "Quad K12" };
+    var question: WeaponQuestion = .{ .attacker = 1, .target = null, .id = .quad_k12 };
     const low: OnceChange = .{ .change = .{ .characteristic = .hit, .amount = 1 }, .buff = true };
     const high: OnceChange = .{ .change = .{ .characteristic = .hit, .amount = 2 }, .buff = true };
     question.changeOnce(low, .{ .source = .stimpack, .lasts = null });
@@ -498,7 +497,7 @@ test "token spotters past the limit are left out" {
     const level = std.testing.log_level;
     std.testing.log_level = .err;
     defer std.testing.log_level = level;
-    var origin: RangeOrigin = .{ .attacker = 1, .weapon_name = "" };
+    var origin: RangeOrigin = .{ .attacker = 1, .weapon = .strike };
     for (0..spotter_count_max + 2) |token| origin.allowTokenSpotter(@intCast(token), 100);
     origin.allowTokenSpotter(0, 200);
     try std.testing.expectEqual(spotter_count_max, origin.tokenSpotters().len);

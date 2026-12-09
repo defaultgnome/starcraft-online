@@ -16,6 +16,7 @@ export interface PublicUser {
   username: string;
   icon_id: number;
   deleted: boolean;
+  guest: boolean;
 }
 
 export interface Me {
@@ -28,6 +29,7 @@ export interface Me {
   icon_id: number;
   settings: Settings;
   created_at_s: number;
+  guest: boolean;
 }
 
 export interface Settings {
@@ -142,9 +144,26 @@ export interface GameExport {
   created_at_s: number;
   ended_at_s: number | null;
   settings_json: string;
-  seed: string;
+  seed: string | null;
+  setup_json: string | null;
   players: GameExportPlayer[];
   commands: GameExportCommand[];
+}
+
+export interface GameInfo {
+  game_id: number;
+  status: GameStatus;
+  rules_version: string;
+  ranked: boolean;
+  channel: string;
+  ws: string;
+  players: GameInfoPlayer[];
+  seat: number | null;
+  clock_minutes: number | null;
+}
+
+export interface ActiveGame {
+  game_id: number | null;
 }
 
 export interface LeaderboardEntry {
@@ -162,6 +181,7 @@ export interface Table {
   status: TableStatus;
   invite_code: string | null;
   created_at_s: number;
+  resumed: TableResume | null;
 }
 
 export interface TableCreate {
@@ -287,6 +307,11 @@ export interface GameExportCommand {
   events_json: string;
 }
 
+export interface GameInfoPlayer {
+  user: PublicUser;
+  faction: Faction;
+}
+
 export interface Seat {
   user: PublicUser;
   list: ListSummary | null;
@@ -302,6 +327,12 @@ export interface TableSettings {
 }
 
 export type TableStatus = "waiting" | "ready" | "started";
+
+export interface TableResume {
+  game_id: number;
+  host_side: number;
+  factions: Faction[];
+}
 
 export interface LobbyMessageSnapshot {
   tables: Table[];
@@ -345,4 +376,4 @@ export interface HistorySide {
 
 export type GameResult = "win" | "loss" | "draw";
 
-export type MapId = "ashfall_ruins";
+export type MapId = "hollowmere_divide" | "seed";

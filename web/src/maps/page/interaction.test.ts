@@ -20,6 +20,7 @@ import {
   removeLastVertex,
   type Step,
   type Tool,
+  spaceStartsPan,
 } from "./interaction";
 
 const idle: Gesture = { kind: "idle" };
@@ -445,5 +446,28 @@ describe("keyPolicy", () => {
   it("blocks repeats of destructive actions", () => {
     expect(keyPolicy({ ...base, repeat: true })).toBeNull();
     expect(keyPolicy({ ...base, key: "z", ctrl: true, repeat: true })).toBeNull();
+  });
+});
+
+describe("space to pan", () => {
+  const press = {
+    held: false,
+    canvas_focused: false,
+    canvas_hovered: false,
+    nothing_focused: true,
+  };
+
+  it("takes Space from the page on the focused or hovered canvas", () => {
+    expect(spaceStartsPan({ ...press, canvas_focused: true, nothing_focused: false })).toBe(true);
+    expect(spaceStartsPan({ ...press, canvas_hovered: true })).toBe(true);
+  });
+
+  it("keeps a held Space after the pointer leaves, so key repeats do not scroll", () => {
+    expect(spaceStartsPan({ ...press, held: true })).toBe(true);
+  });
+
+  it("leaves Space to the page or to a focused control", () => {
+    expect(spaceStartsPan(press)).toBe(false);
+    expect(spaceStartsPan({ ...press, canvas_hovered: true, nothing_focused: false })).toBe(false);
   });
 });

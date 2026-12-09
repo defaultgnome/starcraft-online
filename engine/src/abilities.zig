@@ -1,6 +1,8 @@
 //! Ability behaviour is code (ADR-0001). Each `AbilityId` is implemented by the declaration of
 //! the same name in exactly one file: `common.zig` when cards of several Factions name it, else
-//! a file of its Faction under `abilities/<faction>/`. A missing or doubled one is a compile
+//! a file of its Faction under `abilities/<faction>/`: that of the Unit that prints it (a variant's
+//! with its base Unit), else `faction_cards.zig` or `tactical_cards.zig`, or the file of its
+//! mechanic (`creep.zig`, `arrival.zig`, `who_acts.zig`). A missing or doubled one is a compile
 //! error, as is one whose kind is not the one its card prints.
 
 const std = @import("std");
@@ -26,26 +28,44 @@ const TriggerKind = trigger_file.TriggerKind;
 
 pub const ability_files = .{
     @import("abilities/common.zig"),
-    @import("abilities/terran/unit_kits.zig"),
-    @import("abilities/terran/reactions.zig"),
-    @import("abilities/terran/attack_boosts.zig"),
-    @import("abilities/terran/heroes_and_specialists.zig"),
-    @import("abilities/terran/reinforcement_and_transport.zig"),
-    @import("abilities/terran/blocked.zig"),
-    @import("abilities/zerg/unit_kits.zig"),
-    @import("abilities/zerg/carapace_and_claws.zig"),
-    @import("abilities/zerg/creep.zig"),
-    @import("abilities/zerg/ravager_and_defiler.zig"),
-    @import("abilities/zerg/raptor_and_speed.zig"),
+    @import("abilities/terran/faction_cards.zig"),
+    @import("abilities/terran/goliath.zig"),
+    @import("abilities/terran/jim_raynor.zig"),
+    @import("abilities/terran/marauder.zig"),
+    @import("abilities/terran/marine.zig"),
+    @import("abilities/terran/medic.zig"),
+    @import("abilities/terran/nova.zig"),
+    @import("abilities/terran/raven.zig"),
+    @import("abilities/terran/shared.zig"),
+    @import("abilities/terran/siege_tank.zig"),
+    @import("abilities/terran/tactical_cards.zig"),
     @import("abilities/zerg/arrival.zig"),
-    @import("abilities/zerg/morph_and_summon.zig"),
-    @import("abilities/protoss/unit_kits.zig"),
-    @import("abilities/protoss/reactions.zig"),
-    @import("abilities/protoss/attack_boosts.zig"),
-    @import("abilities/protoss/shadow_and_khala.zig"),
-    @import("abilities/protoss/psionic_spells.zig"),
-    @import("abilities/protoss/charge_and_warp.zig"),
+    @import("abilities/zerg/bile_launcher.zig"),
+    @import("abilities/zerg/creep.zig"),
+    @import("abilities/zerg/defiler.zig"),
+    @import("abilities/zerg/faction_cards.zig"),
+    @import("abilities/zerg/hydralisk.zig"),
+    @import("abilities/zerg/kerrigan.zig"),
+    @import("abilities/zerg/queen.zig"),
+    @import("abilities/zerg/ravager.zig"),
+    @import("abilities/zerg/roach.zig"),
+    @import("abilities/zerg/shared.zig"),
+    @import("abilities/zerg/tactical_cards.zig"),
+    @import("abilities/zerg/zagara.zig"),
+    @import("abilities/zerg/zergling.zig"),
+    @import("abilities/protoss/adept.zig"),
+    @import("abilities/protoss/artanis.zig"),
+    @import("abilities/protoss/faction_cards.zig"),
+    @import("abilities/protoss/high_templar.zig"),
+    @import("abilities/protoss/immortal.zig"),
+    @import("abilities/protoss/sentry.zig"),
+    @import("abilities/protoss/shared.zig"),
+    @import("abilities/protoss/stalker.zig"),
+    @import("abilities/protoss/tactical_cards.zig"),
+    @import("abilities/protoss/tassadar.zig"),
     @import("abilities/protoss/who_acts.zig"),
+    @import("abilities/protoss/zealot.zig"),
+    @import("abilities/protoss/zeratul.zig"),
 };
 
 /// Rules 2.7 ability types, and what the engine calls on each.
@@ -440,24 +460,22 @@ test "an ability that sets a token the data gives no size is not implemented (#2
     try std.testing.expectEqual(null, flaw(waiting));
 }
 
-test "the registry lists no ability that waits on a token size" {
+test "the abilities that still wait on a token size are exactly these" {
     @setEvalBranchQuota(1_000_000);
-    var waiting: usize = 0;
+    // Their kinds have no size in the data: Faction Indicator, Force Wall, Bile Bomb,
+    // Corrosive Bile, Ravager Burrow and Dark Swarm (#22).
+    const expected: std.EnumSet(data.AbilityId) = .initMany(&.{
+        .bombard,            .corrosive_bile,     .deep_tunnel,  .executors_will,
+        .force_wall,         .gestate_dark_swarm, .mass_recall,  .oversight_mode,
+        .ready_for_dust_off, .scanner_sweep,      .surveillance, .telekinetic_push,
+        .ventral_sacs,       .void_prison,        .warp_conduit,
+    });
     inline for (std.enums.values(data.AbilityId)) |id| {
         if (comptime writtenImplementation(@tagName(id)) != null) {
-            waiting += 1;
-            try std.testing.expect(!ability(id).implemented);
+            try std.testing.expectEqual(expected.contains(id), !ability(id).implemented);
+        } else {
+            try std.testing.expect(!expected.contains(id));
         }
-    }
-    try std.testing.expect(waiting > 0);
-}
-
-test "no kind of token has a size in the data yet" {
-    // When a radius lands in the data, the abilities of that kind become written for real: delete
-    // this test (or the kinds it still lacks), drop `sizeTokensForTest` from their tests and test
-    // the radii themselves.
-    for (std.enums.values(Token.Kind)) |kind| {
-        try std.testing.expectEqual(null, tokens.dataRadius(kind));
     }
 }
 

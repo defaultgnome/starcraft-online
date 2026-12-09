@@ -46,7 +46,7 @@ const Game = struct {
             try game.unit(zerglings, 1, .zergling, 2, 2000),
             try game.unit(marauder, 0, .marauder, 1, 1200),
         };
-        units[marines - 1].weapons_fired = &.{"C-14 Rifle"};
+        units[marines - 1].weapons_fired = &.{.c_14_rifle};
         game.state = .{ .seed = 0, .prng = .init(0), .public = .{
             .rules_version = .current,
             .round = 1,
@@ -100,18 +100,18 @@ const Game = struct {
 
     /// The Marine's C-14 Rifle at `target`, waiting to roll.
     fn shoot(game: *Game, target: ids.UnitId) !void {
-        try game.shootWith(marines, "C-14 Rifle", target);
+        try game.shootWith(marines, .c_14_rifle, target);
     }
 
     /// A Ranged Attack by every Model of `attacker`, waiting to roll.
-    fn shootWith(game: *Game, attacker: ids.UnitId, weapon: []const u8, target: ids.UnitId) !void {
-        try sequence.start(&game.exec, try game.shot(attacker, weapon, target));
+    fn shootWith(game: *Game, attacker: ids.UnitId, gun: data.WeaponId, target: ids.UnitId) !void {
+        try sequence.start(&game.exec, try game.shot(attacker, gun, target));
     }
 
     fn shot(
         game: *Game,
         attacker: ids.UnitId,
-        weapon: []const u8,
+        weapon: data.WeaponId,
         target: ids.UnitId,
     ) !sequence.AttackSpec {
         return .{
@@ -232,7 +232,7 @@ test "R-087 DODGE gained after Surge takes surged dice back into the Armour Roll
     defer game.deinit();
     // Three hits, a Surge of 3 past the Armour Roll, then the two dice DODGE sends back fail.
     game.state.forced_dice = &.{ 6, 6, 6, 6, 1, 1 };
-    try game.shootWith(marauder, "Quad K12", roaches);
+    try game.shootWith(marauder, .quad_k12, roaches);
     try game.runTo(.armour);
     var ctx = game.ctx(1);
     try ctx.attackModifiers(.{ .dodge = 2 });
@@ -330,7 +330,7 @@ test "a redirected attack takes its first weapon's keywords against the new targ
     try game.init();
     defer game.deinit();
     try carry(&game, marines, .stimpack);
-    var spec = try game.shot(marines, "C-14 Rifle", roaches);
+    var spec = try game.shot(marines, .c_14_rifle, roaches);
     spec.effects_before = game.get(marines).effects;
     try sequence.start(&game.exec, spec);
 
@@ -362,7 +362,7 @@ test "Damage max 1 caps each die of a weapon that deals more" {
     var ctx = game.ctx(1);
     // Three hits, a Surge of 1, two saves: one die of PIERCE 2 Damage.
     game.state.forced_dice = &.{ 6, 6, 6, 1, 6, 6 };
-    try game.shootWith(marauder, "Quad K12", roaches);
+    try game.shootWith(marauder, .quad_k12, roaches);
     try ctx.attackModifiers(.{ .damage_max = 1 });
     try game.run();
     try expectEqual(1, game.get(roaches).damage);
@@ -375,7 +375,7 @@ test "attack_resolved reports the Damage, the Supply lost and a destroyed target
     var ctx = game.ctx(0);
     // Three hits all surged past the Armour Roll, 4 Damage each: every Roach.
     game.state.forced_dice = &.{ 6, 6, 6, 6 };
-    try game.shootWith(marauder, "Quad K12", roaches);
+    try game.shootWith(marauder, .quad_k12, roaches);
     try ctx.attackModifiers(.{ .damage_fixed = 4 });
     try game.runTo(.resolved);
     const reader = game.reader();
@@ -447,7 +447,7 @@ test "Models removed before the roll no longer act, and the others still do" {
     var game: Game = undefined;
     try game.init();
     defer game.deinit();
-    try game.shootWith(roaches, "Acid Saliva", marines);
+    try game.shootWith(roaches, .acid_saliva, marines);
     try game.exec.emit(.{ .model_removed = .{ .unit = roaches, .model = 0 } });
     // Two Roaches of 3 dice each, all misses.
     game.state.forced_dice = &.{ 1, 1, 1, 1, 1, 1 };
@@ -547,7 +547,7 @@ test "a Model at Long Range stays at Long Range when an earlier Model is removed
     var game: Game = undefined;
     try game.init();
     defer game.deinit();
-    var spec = try game.shot(roaches, "Acid Saliva", marines);
+    var spec = try game.shot(roaches, .acid_saliva, marines);
     // The third Roach is at Long Range.
     spec.long_range_models = 0b100;
     try sequence.start(&game.exec, spec);
@@ -563,7 +563,7 @@ test "a redirected attack removes casualties seen by the Models aimed anew" {
     try game.init();
     defer game.deinit();
     var ctx = game.ctx(1);
-    var spec = try game.shot(marines, "C-14 Rifle", roaches);
+    var spec = try game.shot(marines, .c_14_rifle, roaches);
     spec.casualty_rule = .{ .visible_to = &.{.{ .unit = marauder, .model = 0 }} };
     try sequence.start(&game.exec, spec);
     try expectEqual(null, try run(&ctx, ctx.redirectAttack(zerglings)));
@@ -595,7 +595,7 @@ test "Attack Dice from an attack_declared Reaction go to the pool of the target 
     var game: Game = undefined;
     try game.init();
     defer game.deinit();
-    var spec = try game.shot(marines, "C-14 Rifle", roaches);
+    var spec = try game.shot(marines, .c_14_rifle, roaches);
     spec.pools_for = &.{.{
         .target = zerglings,
         .acting_models = spec.acting_models,
@@ -611,7 +611,7 @@ test "Attack Dice from an attack_declared Reaction go to the pool of the target 
         .targets = &.{},
         .trigger = .{ .attack_declared = .{
             .unit = marines,
-            .weapon = "C-14 Rifle",
+            .weapon = .c_14_rifle,
             .target = zerglings,
         } },
     };
@@ -630,7 +630,7 @@ test "attack_resolved reports each pool's target its own Damage" {
     var game: Game = undefined;
     try game.init();
     defer game.deinit();
-    var spec = try game.shot(marines, "C-14 Rifle", roaches);
+    var spec = try game.shot(marines, .c_14_rifle, roaches);
     spec.pools_for = &.{.{
         .target = zerglings,
         .acting_models = spec.acting_models,
@@ -659,7 +659,7 @@ test "a spotter's Models are found again after one of them is removed" {
     const units = try game.arena.allocator().dupe(Unit, game.state.public.units);
     units[marauder - 1] = try game.unit(marauder, 0, .marauder, 2, 1200);
     game.state.public.units = units;
-    var spec = try game.shot(marines, "C-14 Rifle", roaches);
+    var spec = try game.shot(marines, .c_14_rifle, roaches);
     spec.casualty_rule = .{ .visible_to = &.{.{ .unit = marauder, .model = 1 }} };
     try sequence.start(&game.exec, spec);
     try game.removeFirst(marauder);

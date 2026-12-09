@@ -10,7 +10,7 @@
     .evade = 6,
     .hit_points = 5,
     .size = 2,
-    .base_diameter_mm = 32, // placeholder value, unverified
+    .base_diameter_mm = 50,
     .composition = .{
         .{ .models = 2, .cost_minerals = 160 }, // rulebook 12.10: 150
         .{ .models = 4, .cost_minerals = 290 }, // rulebook 12.10: 280
@@ -96,7 +96,7 @@
             .effects = .{
                 .{
                     .add_weapon_keyword = .{
-                        .weapon = "Quad K12",
+                        .weapon = .quad_k12,
                         .keyword = .{ .long_range_inches = 16 },
                     },
                 },

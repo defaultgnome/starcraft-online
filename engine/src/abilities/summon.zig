@@ -7,6 +7,7 @@
 //! (`Unit.morphed`).
 
 const std = @import("std");
+const base_size = @import("../base_size.zig");
 const assert = std.debug.assert;
 const data = @import("data");
 const command = @import("../command.zig");
@@ -108,7 +109,7 @@ pub fn contactProblem(
     const path: command.Command.UnitPath = .{ .unit = unit.id, .leader = at.leader, .to = at.to };
     if (movement.pointsProblem(exec, path)) |why| return why;
     const card = content.unitProfile(exec.view().rules_version, unit.profile);
-    const leader: Circle = .{ .centre = at.to, .radius = radiusOf(card) };
+    const leader: Circle = .{ .centre = at.to, .radius = base_size.radiusOf(card) };
     return if (touchesAny(beside, leader)) null else .end_illegal;
 }
 
@@ -175,10 +176,6 @@ pub fn bringIn(
     // R-161: no Deploy, so no Reaction to one is asked for.
     try exec.emit(.{ .activation_marked = .{ .unit = unit.id, .phase = exec.view().phase } });
     return;
-}
-
-pub fn radiusOf(card: *const data.UnitProfile) i32 {
-    return geometry.baseRadiusFromMillimetres(card.base_diameter_mm);
 }
 
 /// Whether `circle` is in Base-to-Base contact with a Model of `unit`.

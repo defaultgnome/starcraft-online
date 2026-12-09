@@ -40,6 +40,26 @@ export function useTables() {
   }));
 }
 
+/** The caller's newest live game. `enabled`: there is a session to ask for. */
+export function useActiveGame(enabled: () => boolean) {
+  return useQuery(() => ({
+    queryKey: keys.active_game,
+    enabled: enabled(),
+    queryFn: () => api<wire.ActiveGame>("GET", "/api/me/game"),
+  }));
+}
+
+/** Who plays a game, and under which Rules Version: fixed once the game exists. */
+export function useGameInfo(game_id: () => number) {
+  return useQuery(() => {
+    const id = game_id();
+    return {
+      queryKey: keys.game(id),
+      queryFn: () => api<wire.GameInfo>("GET", `/api/games/${id}`),
+    };
+  });
+}
+
 /** A `null` id asks nothing: the page has no user to show. */
 export function useProfile(user_id: () => number | null) {
   return useQuery(() => {

@@ -10,7 +10,7 @@ import type {
 } from "../gen/data";
 import type { Engine } from "../engine/engine";
 import { engineVersionOf } from "../engine/rules-version";
-import type { GameView, Phase, SupplyReport, Trigger, Unit } from "../gen/engine";
+import type { GameView, Phase, SupplyReport, Trigger, Unit, CardState } from "../gen/engine";
 import { RESOURCE_NAMES } from "../ui/values";
 
 /** What the match bar knows about a player that the Game View does not carry. */
@@ -75,9 +75,39 @@ export function sidesOf(
 ): [SideModel, SideModel] {
   const side = (seat: 0 | 1) => ({
     ...sideOf(view, content, seat, supply),
-    cards: cardModels(content, cards[seat]),
+    cards: cardModels(content, cards[seat], view.players?.[seat]?.cards ?? []),
   });
   return [side(0), side(1)];
+}
+
+/** Both players of a live game, in seat order. `names` come from the game, the rest is live. */
+export function playersOf(
+  view: GameView,
+  content: ContentData,
+  names: [string, string],
+  clocks_ms: () => [number | null, number | null],
+): [PlayerInfo, PlayerInfo] {
+  const player = (seat: 0 | 1): PlayerInfo => {
+    const shown = view.players[seat];
+    const refs = shown?.cards.map((state) => state.card) ?? [];
+    const faction = content.faction_cards.find((card) => card.id === shown?.faction_card);
+    return {
+      name: names[seat],
+      // Gap: the game does not carry the List's name; its Faction Card stands in.
+      list: faction?.name ?? "",
+      vp: shown?.victory_points ?? null,
+      // A getter, so that a ticking clock redraws only what shows it.
+      get timer_ms() {
+        return clocks_ms()[seat];
+      },
+      cards: {
+        faction_card: shown?.faction_card ?? null,
+        tactical_cards: refs.flatMap((ref) => ("tactical" in ref ? [ref.tactical] : [])),
+        creep_card: refs.flatMap((ref) => ("creep" in ref ? [ref.creep] : []))[0] ?? null,
+      },
+    };
+  };
+  return [player(0), player(1)];
 }
 
 export function formatClock(ms: number | null): string {
@@ -154,17 +184,27 @@ function unitModel(
   };
 }
 
-// Every card reads "ready": the Game View does not expose which are Exhausted.
-function cardModels(content: ContentData, cards: SideCards): CardModel[] {
+function cardModels(content: ContentData, cards: SideCards, held: CardState[]): CardModel[] {
   const faction = content.faction_cards.filter((card) => card.id === cards.faction_card);
   const tactical = cards.tactical_cards.flatMap((id) =>
     content.tactical_cards.filter((card) => card.id === id),
   );
   const creep = content.creep_cards.filter((card) => card.id === cards.creep_card);
-  return [
+  const models = [
     ...[...faction, ...tactical].map(resourceCardModel),
     ...creep.map((card) => cardModel(card, null)),
   ];
+  return withStatus(models, held);
+}
+
+// A List may hold two of a Tactical Card, so each state answers for one of them.
+function withStatus(models: CardModel[], held: CardState[]): CardModel[] {
+  const left = [...held];
+  return models.map((model) => {
+    const at = left.findIndex(({ card }) => Object.values(card)[0] === model.id);
+    const [state] = at < 0 ? [] : left.splice(at, 1);
+    return state?.exhausted ? { ...model, status: "spent" } : model;
+  });
 }
 
 function cardModel(

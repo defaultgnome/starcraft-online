@@ -6,7 +6,9 @@ const api = @import("api");
 const engine = @import("engine");
 const sqlite = @import("sqlite.zig");
 const Store = @import("Store.zig");
+const users = @import("users.zig");
 const Allocator = std.mem.Allocator;
+const assert = std.debug.assert;
 const log = std.log.scoped(.games);
 
 pub const Player = struct { user_id: api.UserId, list: api.ArmyList };
@@ -16,6 +18,51 @@ pub const NewGame = struct {
     /// In seat order.
     players: [2]Player,
     seed: [32]u8,
+    /// The engine Setup `engine.newGame` accepted.
+    setup_json: []const u8,
+};
+
+/// A saved game going on as a new one.
+pub const ResumedGame = struct {
+    parent_id: api.GameId,
+    /// Unranked.
+    settings: api.TableSettings,
+    /// Who takes each of the saved game's seats.
+    players: [2]api.UserId,
+};
+
+/// Soft limit: the games one resumed game is rebuilt from, itself included.
+pub const lineage_len_max = 32;
+
+/// One game of a lineage: its own log rows continue those of the one before.
+pub const Generation = struct {
+    game_id: api.GameId,
+    /// Indexed by seat.
+    players: [2]api.UserId,
+};
+
+/// How a game ended, to record.
+pub const Outcome = struct {
+    /// The winning seat; null is a draw.
+    winner: ?engine.PlayerId,
+    /// Indexed by seat.
+    vp: [2]u32,
+    now_s: u32,
+};
+
+/// What a room is built from.
+pub const StoredGame = struct {
+    status: api.GameStatus,
+    settings_json: []const u8,
+    /// Null for a game stored before rooms.
+    setup_json: ?[]const u8,
+    seed: []const u8,
+    rules_version: []const u8,
+    created_at_s: u32,
+    /// Indexed by seat.
+    players: [2]api.UserId,
+    /// The seat the database names as winner.
+    winner: ?engine.PlayerId,
 };
 
 pub const FinishedPlayer = struct {
@@ -37,7 +84,7 @@ pub const FinishedGame = struct {
     players: [2]FinishedPlayer,
 };
 
-/// A game in `setup`, with both players and their lists as they are now.
+/// A `live` game, with both players and their lists as they are now.
 /// `error.PlayerDeleted`: an account went while the table was starting.
 pub fn createFromTable(store: *Store, arena: Allocator, game: NewGame, now_s: u32) !api.GameId {
     const settings_json = try std.json.Stringify.valueAlloc(arena, game.settings, .{});
@@ -67,6 +114,241 @@ pub fn createFromTable(store: *Store, arena: Allocator, game: NewGame, now_s: u3
     }
     try store.db.commit();
     return game_id;
+}
+
+/// A `live` unranked child of a `saved` game: its seed, Setup, rules version and locked lists,
+/// from its last log row on. `error.NotSaved`, `error.PlayerDeleted`, `error.LineageTooLong`.
+pub fn createResumed(
+    store: *Store,
+    arena: Allocator,
+    game: ResumedGame,
+    now_s: u32,
+) !api.GameId {
+    assert(!game.settings.ranked);
+    const settings_json = try std.json.Stringify.valueAlloc(arena, game.settings, .{});
+    const parents = try lineage(store, arena, game.parent_id);
+    if (parents.len >= lineage_len_max) return error.LineageTooLong;
+    store.lock();
+    defer store.unlock();
+    try store.db.begin();
+    errdefer store.db.rollback();
+    // Inside the transaction: a deletion may have conceded the saved game since it was chosen.
+    for (game.players) |user_id| {
+        if (!try accountLive(store.db, user_id)) return error.PlayerDeleted;
+    }
+    const insert = try store.db.prepare(
+        \\INSERT INTO games (status, settings_json, map_id, seed, rules_version, ranked,
+        \\  created_at, setup_json, parent_game_id, parent_seq)
+        \\SELECT 'live', ?2, map_id, seed, rules_version, 0, ?3, setup_json, id,
+        \\  (SELECT max(seq) FROM game_commands WHERE game_id = ?1)
+        \\FROM games WHERE id = ?1 AND status = 'saved'
+        \\RETURNING id
+    );
+    defer insert.deinit();
+    try insert.bind(.{ game.parent_id, settings_json, now_s });
+    if (!try insert.step()) return error.NotSaved;
+    const game_id = try insert.columnInt(api.GameId, 0);
+    // The INSERT is complete once it has no more rows.
+    _ = try insert.step();
+    for (game.players, 0..) |user_id, seat| {
+        try copySeat(store.db, game.parent_id, game_id, @intCast(seat), user_id);
+    }
+    try store.db.commit();
+    return game_id;
+}
+
+fn copySeat(
+    db: sqlite.Db,
+    parent_id: api.GameId,
+    game_id: api.GameId,
+    seat: u32,
+    user_id: api.UserId,
+) sqlite.Error!void {
+    const statement = try db.prepare(
+        \\INSERT INTO game_players (game_id, seat, user_id, faction, list_snapshot_json)
+        \\SELECT ?2, seat, ?4, faction, list_snapshot_json FROM game_players
+        \\WHERE game_id = ?1 AND seat = ?3
+    );
+    defer statement.deinit();
+    try statement.bind(.{ parent_id, game_id, seat, user_id });
+    // An INSERT returns no row.
+    _ = try statement.step();
+}
+
+/// The games `game_id` is rebuilt from, the first one played first and itself last.
+pub fn lineage(store: *Store, arena: Allocator, game_id: api.GameId) ![]const Generation {
+    store.lock();
+    defer store.unlock();
+    return lineageLocked(store.db, arena, game_id);
+}
+
+fn lineageLocked(db: sqlite.Db, arena: Allocator, game_id: api.GameId) ![]const Generation {
+    var found: std.ArrayList(Generation) = .empty;
+    var next: ?api.GameId = game_id;
+    while (next) |id| {
+        if (found.items.len == lineage_len_max) return error.Corrupt;
+        try found.append(arena, .{ .game_id = id, .players = try seatedUsers(db, id) });
+        const statement = try db.prepare("SELECT parent_game_id FROM games WHERE id = ?1");
+        defer statement.deinit();
+        try statement.bind(.{id});
+        if (!try statement.step()) return error.Corrupt;
+        next = try statement.columnOptionalInt(api.GameId, 0);
+    }
+    std.mem.reverse(Generation, found.items);
+    return found.items;
+}
+
+/// Null when there is no such game. A game without its two players is `error.Corrupt`.
+pub fn loadForRoom(store: *Store, arena: Allocator, game_id: api.GameId) !?StoredGame {
+    store.lock();
+    defer store.unlock();
+    const statement = try store.db.prepare(
+        \\SELECT status, settings_json, setup_json, seed, rules_version, created_at,
+        \\  (SELECT seat FROM game_players p
+        \\  WHERE p.game_id = games.id AND p.user_id = games.winner_user_id)
+        \\FROM games WHERE id = ?1
+    );
+    defer statement.deinit();
+    try statement.bind(.{game_id});
+    if (!try statement.step()) return null;
+    const status_text = try statement.columnText(arena, 0);
+    return .{
+        .status = std.meta.stringToEnum(api.GameStatus, status_text) orelse return error.Corrupt,
+        .settings_json = try statement.columnText(arena, 1),
+        .setup_json = try statement.columnOptionalText(arena, 2),
+        .seed = try statement.columnBlob(arena, 3),
+        .rules_version = try statement.columnText(arena, 4),
+        .created_at_s = try statement.columnInt(u32, 5),
+        .players = try seatedUsers(store.db, game_id),
+        .winner = try statement.columnOptionalInt(engine.PlayerId, 6),
+    };
+}
+
+/// For a caller that holds the lock and a transaction (`game_log.appendEnding`).
+pub fn writeResult(db: sqlite.Db, game_id: api.GameId, outcome: Outcome) sqlite.Error!void {
+    const players = try db.prepare(
+        \\UPDATE game_players SET vp = iif(seat = 0, ?2, ?3),
+        \\  result = iif(?4 IS NULL, 'draw', iif(seat = ?4, 'win', 'loss'))
+        \\WHERE game_id = ?1
+    );
+    defer players.deinit();
+    try players.bind(.{ game_id, outcome.vp[0], outcome.vp[1], outcome.winner });
+    // An UPDATE returns no row.
+    _ = try players.step();
+    const game = try db.prepare(
+        \\UPDATE games SET status = 'finished', ended_at = ?2, winner_user_id =
+        \\  (SELECT user_id FROM game_players WHERE game_id = ?1 AND seat = ?3)
+        \\WHERE id = ?1
+    );
+    defer game.deinit();
+    try game.bind(.{ game_id, outcome.now_s, outcome.winner });
+    _ = try game.step();
+}
+
+/// For a caller that holds the lock.
+pub fn writeStatus(db: sqlite.Db, game_id: api.GameId, status: api.GameStatus) sqlite.Error!void {
+    const statement = try db.prepare("UPDATE games SET status = ?2 WHERE id = ?1");
+    defer statement.deinit();
+    try statement.bind(.{ game_id, status });
+    // An UPDATE returns no row.
+    _ = try statement.step();
+}
+
+fn seatedUsers(db: sqlite.Db, game_id: api.GameId) sqlite.Error![2]api.UserId {
+    const statement = try db.prepare(
+        "SELECT seat, user_id FROM game_players WHERE game_id = ?1 ORDER BY seat",
+    );
+    defer statement.deinit();
+    try statement.bind(.{game_id});
+    var seated: [2]api.UserId = undefined;
+    for (&seated, 0..) |*user, seat| {
+        if (!try statement.step()) return error.Corrupt;
+        if (try statement.columnInt(u32, 0) != seat) return error.Corrupt;
+        user.* = try statement.columnInt(api.UserId, 1);
+    }
+    return seated;
+}
+
+/// What is read back from `games.settings_json`. Not all of `api.TableSettings`: a stored game
+/// may name a map id that no longer ships, and its Setup already holds the Battlefield.
+pub const StoredSettings = struct { ranked: bool, clock_minutes: ?u32 };
+
+/// The game as `user_id` may look it up; null when there is none.
+pub fn info(
+    store: *Store,
+    arena: Allocator,
+    game_id: api.GameId,
+    user_id: api.UserId,
+) !?api.GameInfo {
+    const stored = try loadForRoom(store, arena, game_id) orelse return null;
+    const settings = std.json.parseFromSliceLeaky(
+        StoredSettings,
+        arena,
+        stored.settings_json,
+        .{ .ignore_unknown_fields = true },
+    ) catch return error.Corrupt;
+    const factions = try seatedFactions(store, arena, game_id);
+    var result: api.GameInfo = .{
+        .game_id = game_id,
+        .status = stored.status,
+        .rules_version = stored.rules_version,
+        .ranked = settings.ranked,
+        .channel = try std.fmt.allocPrint(arena, "game:{d}", .{game_id}),
+        .ws = "/ws",
+        .players = undefined,
+        .seat = null,
+        .clock_minutes = settings.clock_minutes,
+    };
+    for (&result.players, stored.players, factions, 0..) |*player, id, faction, seat| {
+        player.* = .{ .user = try users.publicUser(store, arena, id), .faction = faction };
+        if (id == user_id) result.seat = @intCast(seat);
+    }
+    return result;
+}
+
+/// The settings of a table that resumes this game: as they were, but unranked.
+/// Null when they no longer parse (a map that stopped shipping).
+pub fn resumeSettings(store: *Store, arena: Allocator, game_id: api.GameId) !?api.TableSettings {
+    const stored = try loadForRoom(store, arena, game_id) orelse return null;
+    var settings = std.json.parseFromSliceLeaky(
+        api.TableSettings,
+        arena,
+        stored.settings_json,
+        .{ .ignore_unknown_fields = true },
+    ) catch return null;
+    settings.ranked = false;
+    return settings;
+}
+
+/// The user's newest `live` game; one in play-on is `live`.
+pub fn activeGameOf(store: *Store, user_id: api.UserId) sqlite.Error!?api.GameId {
+    store.lock();
+    defer store.unlock();
+    const statement = try store.db.prepare(
+        \\SELECT g.id FROM games g JOIN game_players p ON p.game_id = g.id
+        \\WHERE p.user_id = ?1 AND g.status = 'live' ORDER BY g.id DESC LIMIT 1
+    );
+    defer statement.deinit();
+    try statement.bind(.{user_id});
+    if (!try statement.step()) return null;
+    return try statement.columnInt(api.GameId, 0);
+}
+
+fn seatedFactions(store: *Store, arena: Allocator, game_id: api.GameId) ![2]api.Faction {
+    store.lock();
+    defer store.unlock();
+    const statement = try store.db.prepare(
+        "SELECT faction FROM game_players WHERE game_id = ?1 ORDER BY seat",
+    );
+    defer statement.deinit();
+    try statement.bind(.{game_id});
+    var factions: [2]api.Faction = undefined;
+    for (&factions) |*faction| {
+        if (!try statement.step()) return error.Corrupt;
+        const text = try statement.columnText(arena, 0);
+        faction.* = std.meta.stringToEnum(api.Faction, text) orelse return error.Corrupt;
+    }
+    return factions;
 }
 
 pub fn insertFinished(store: *Store, game: FinishedGame) sqlite.Error!void {
@@ -122,9 +404,36 @@ fn exportFinishedWithin(
     defer store.unlock();
     var result = try exportHeader(store, arena, game_id) orelse return null;
     result.players = try exportPlayers(store, arena, game_id);
-    try checkCommandCount(store, game_id, commands_max);
-    result.commands = try exportCommands(store, arena, game_id);
+    result.commands = try exportLineage(store, arena, game_id, commands_max);
     return result;
+}
+
+/// The rows of every game this one was resumed from, then its own. An earlier game's commands
+/// are given to whoever holds that seat in this one, so the export replays on its own.
+fn exportLineage(
+    store: *Store,
+    arena: Allocator,
+    game_id: api.GameId,
+    commands_max: u32,
+) ![]const api.GameExportCommand {
+    const generations = try lineageLocked(store.db, arena, game_id);
+    const holders = generations[generations.len - 1].players;
+    var all: std.ArrayList(api.GameExportCommand) = .empty;
+    for (generations) |generation| {
+        const left: u32 = commands_max - @as(u32, @intCast(all.items.len));
+        try checkCommandCount(store, generation.game_id, left);
+        for (try exportCommands(store, arena, generation.game_id)) |row| {
+            var copy = row;
+            for (generation.players, holders) |then, now| {
+                if (row.user_id == then) {
+                    copy.user_id = now;
+                    break;
+                }
+            }
+            try all.append(arena, copy);
+        }
+    }
+    return all.items;
 }
 
 /// Counted before any row is copied, so a huge log costs nothing.
@@ -145,7 +454,14 @@ fn checkCommandCount(store: *Store, game_id: api.GameId, commands_max: u32) !voi
 /// Null unless the game exists and is finished.
 fn exportHeader(store: *Store, arena: Allocator, game_id: api.GameId) !?api.GameExport {
     const statement = try store.db.prepare(
-        \\SELECT status, rules_version, ranked, created_at, ended_at, settings_json, seed
+        \\SELECT status, rules_version, ranked, created_at, ended_at, settings_json, seed,
+        \\  setup_json,
+        \\  NOT EXISTS (SELECT 1 FROM game_commands c WHERE c.game_id = games.id
+        \\    AND c.user_id IS NULL AND c.command_json LIKE '{"flag":%')
+        \\  OR (SELECT count(*) FROM game_commands c WHERE c.game_id = games.id
+        \\    AND c.user_id IS NULL AND c.command_json LIKE '{"play_on":%') >= 2,
+        \\  parent_game_id IS NOT NULL
+        \\  OR EXISTS (SELECT 1 FROM games c WHERE c.parent_game_id = games.id)
         \\FROM games WHERE id = ?1
     );
     defer statement.deinit();
@@ -165,7 +481,12 @@ fn exportHeader(store: *Store, arena: Allocator, game_id: api.GameId) !?api.Game
         .created_at_s = try statement.columnInt(u32, 3),
         .ended_at_s = try statement.columnOptionalInt(u32, 4),
         .settings_json = try statement.columnText(arena, 5),
-        .seed = try std.fmt.allocPrint(arena, "{x}", .{try statement.columnBlob(arena, 6)}),
+        // Play-on after a loss on time, and a resumed game, roll more dice from this seed.
+        .seed = if (try statement.columnInt(u8, 8) == 0 or try statement.columnInt(u8, 9) == 1)
+            null
+        else
+            try std.fmt.allocPrint(arena, "{x}", .{try statement.columnBlob(arena, 6)}),
+        .setup_json = try statement.columnOptionalText(arena, 7),
         .players = &.{},
         .commands = &.{},
     };
@@ -256,8 +577,9 @@ fn accountLive(db: sqlite.Db, user_id: api.UserId) !bool {
 
 fn insertGame(db: sqlite.Db, game: NewGame, settings_json: []const u8, now_s: u32) !api.GameId {
     const statement = try db.prepare(
-        \\INSERT INTO games (status, settings_json, map_id, seed, rules_version, ranked, created_at)
-        \\VALUES ('setup', ?1, ?2, ?3, ?4, ?5, ?6)
+        \\INSERT INTO games (status, settings_json, map_id, seed, rules_version, ranked, created_at,
+        \\  setup_json)
+        \\VALUES ('live', ?1, ?2, ?3, ?4, ?5, ?6, ?7)
     );
     defer statement.deinit();
     try statement.bind(.{
@@ -267,13 +589,14 @@ fn insertGame(db: sqlite.Db, game: NewGame, settings_json: []const u8, now_s: u3
         engine.RulesVersion.current.label(),
         game.settings.ranked,
         now_s,
+        game.setup_json,
     });
     // An INSERT returns no row.
     _ = try statement.step();
     return std.math.cast(api.GameId, db.lastInsertId()) orelse error.Corrupt;
 }
 
-test "a table becomes a game in setup with both players" {
+test "a table becomes a live game with both players and its Setup" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     var store = try Store.open(std.testing.io, ":memory:");
@@ -301,15 +624,17 @@ test "a table becomes a game in setup with both players" {
             .limits = .{ .scale = .skirmish },
             .clock_minutes = 60,
             .ranked = true,
-            .map = .ashfall_ruins,
+            .map = .hollowmere_divide,
             .private = false,
         },
         .players = .{ .{ .user_id = 1, .list = list }, .{ .user_id = 2, .list = list } },
         .seed = @splat(7),
+        .setup_json = "{}",
     }, 42);
     const statement = try store.db.prepare(
         \\SELECT count(*) FROM games g JOIN game_players p ON p.game_id = g.id
-        \\WHERE g.id = ?1 AND g.status = 'setup' AND g.ranked = 1 AND length(g.seed) = 32
+        \\WHERE g.id = ?1 AND g.status = 'live' AND g.setup_json = '{}' AND g.ranked = 1
+        \\  AND length(g.seed) = 32
         \\  AND p.faction = 'terran'
     );
     defer statement.deinit();
@@ -347,11 +672,12 @@ test "no game for a player whose account is gone" {
             .limits = .{ .scale = .skirmish },
             .clock_minutes = null,
             .ranked = false,
-            .map = .ashfall_ruins,
+            .map = .hollowmere_divide,
             .private = false,
         },
         .players = .{ .{ .user_id = 1, .list = list }, .{ .user_id = 2, .list = list } },
         .seed = @splat(7),
+        .setup_json = "{}",
     }, 42);
     try std.testing.expectError(error.PlayerDeleted, refused);
     const statement = try store.db.prepare("SELECT count(*) FROM games");
@@ -394,7 +720,7 @@ test "only a finished game exports, to anyone, with its seed" {
     const found = (try exportFinished(&store, arena.allocator(), 7)).?;
     try std.testing.expectEqual(api.GameStatus.finished, found.status);
     try std.testing.expectEqualStrings("r1", found.rules_version);
-    try std.testing.expectEqualStrings("0102ff", found.seed);
+    try std.testing.expectEqualStrings("0102ff", found.seed.?);
     try std.testing.expectEqualStrings("{\"scale\":\"gone\"}", found.settings_json);
     try std.testing.expectEqual(@as(usize, 2), found.players.len);
     try std.testing.expectEqualStrings("terran", found.players[0].faction);

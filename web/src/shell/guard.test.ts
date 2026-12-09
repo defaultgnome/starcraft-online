@@ -81,6 +81,19 @@ describe("redirectFor", () => {
   });
 });
 
+describe("an invite link opened signed out", () => {
+  const search = "?table=3&code=ABCD-EFGH";
+
+  it("is where signing in, or creating an account, ends", () => {
+    const to = redirectFor("/play", search, false, false);
+    const query = to?.slice("/sign-in".length) ?? "";
+    // The sign in and register pages link to each other with their query kept.
+    for (const page of ["/sign-in", "/register"]) {
+      expect(redirectFor(page, query, true, false)).toBe(`/play${search}`);
+    }
+  });
+});
+
 describe("isPublic", () => {
   it("does not treat a lookalike as public", () => {
     expect(isPublic("/devices")).toBe(false);

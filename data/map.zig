@@ -1,7 +1,7 @@
 //! Schema of one battlefield map (ARCHITECTURE §6.1, §6.7): its size and terrain pieces. Each
 //! `maps/<map>.zon` file is typed by `Map`. The terrain mirrors the engine's `Battlefield` and
 //! `Terrain` field for field, so a map loads into the engine's load check without translation
-//! (the test in `engine/tests/geometry/battlefield.zig` does exactly that). Lengths and
+//! (`Battlefield.fromMap`). Lengths and
 //! coordinates are in 1/100 inch from the battlefield's top-left corner, x right and y down.
 
 pub const Map = struct {

@@ -46,12 +46,6 @@ pub const Reader = struct {
         return rules_version.before(reader.view.rules_version, version);
     }
 
-    /// Whether `name`, as an event or a Question holds it, is the weapon `id` in this game's
-    /// rules version.
-    pub fn weaponNamed(reader: *const Reader, name: []const u8, id: data.WeaponId) bool {
-        return std.mem.eql(u8, name, content.weaponName(reader.view.rules_version, id));
-    }
-
     /// The pointer and the slices behind it are the view as it is now: a `Ctx` method that
     /// changes the game replaces them, so ask again after one.
     pub fn unit(reader: *const Reader, id: ids.UnitId) *const Unit {

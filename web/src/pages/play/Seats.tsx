@@ -12,7 +12,8 @@ export function TakenSeat(props: {
   mine: boolean;
   /** The List line, e.g. "Iron Vanguard · 1,000 minerals". */
   list: string;
-  onChangeList: () => void;
+  /** Absent where the list is not the player's to choose. */
+  onChangeList?: () => void;
   /** Absent before the table is open, and on the other player's seat. */
   onReady?: (ready: boolean) => void;
 }) {
@@ -33,9 +34,11 @@ export function TakenSeat(props: {
       </div>
       <Show when={props.mine}>
         <div class="flex gap-2.5 max-md:w-full max-md:[&>*]:flex-1">
-          <Button size="small" onClick={props.onChangeList}>
-            Change list
-          </Button>
+          <Show when={props.onChangeList}>
+            <Button size="small" onClick={() => props.onChangeList?.()}>
+              Change list
+            </Button>
+          </Show>
           <Show when={props.onReady}>
             <Button
               size="small"

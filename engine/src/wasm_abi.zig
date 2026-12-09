@@ -10,6 +10,8 @@ const ids = @import("ids.zig");
 const game = @import("game.zig");
 const query = @import("query.zig");
 const scene = @import("query/scene.zig");
+const Scratch = @import("query/Scratch.zig");
+const Reader = @import("abilities/reader.zig").Reader;
 const lists = @import("lists.zig");
 const map_preview = @import("map_preview.zig");
 const Battlefield = @import("battlefield.zig").Battlefield;
@@ -79,7 +81,7 @@ pub const UnitPairInput = struct {
     b: ids.UnitId,
 };
 
-/// One Unit: `chargeTargets` and `usableAbilities`.
+/// One Unit: `unitWeapons`, `chargeTargets` and `usableAbilities`.
 pub const UnitInput = struct {
     view: GameView,
     unit: ids.UnitId,
@@ -199,6 +201,11 @@ pub fn validTargetsJson(gpa: Allocator, input_json: []const u8) Allocator.Error!
 }
 
 /// Result buffer for `UnitInput` JSON; the caller frees it with `gpa`.
+pub fn unitWeaponsJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
+    return call(gpa, UnitInput, []const query.UnitWeapon, unitWeaponsInput, input_json);
+}
+
+/// Result buffer for `UnitInput` JSON; the caller frees it with `gpa`.
 pub fn chargeTargetsJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
     return call(gpa, UnitInput, []const ids.UnitId, chargeTargetsInput, input_json);
 }
@@ -271,6 +278,10 @@ fn validTargetsInput(
     input: ValidTargetsInput,
 ) RunError![]const query.TargetOption {
     return query.validTargets(arena, &input.view, input.unit, input.weapon);
+}
+
+fn unitWeaponsInput(arena: Allocator, input: UnitInput) RunError![]const query.UnitWeapon {
+    return query.unitWeapons(arena, &input.view, input.unit);
 }
 
 fn chargeTargetsInput(arena: Allocator, input: UnitInput) RunError![]const ids.UnitId {
@@ -357,9 +368,13 @@ fn legalActionsInput(
     arena: Allocator,
     input: LegalActionsInput,
 ) RunError![]const ActionKind {
-    // `legalActions` expects a view that loads as a board.
-    _ = try scene.load(arena, &input.view);
-    return query.legalActions(&input.view, input.unit);
+    // `legalActionsOf` expects a view that loads as a board; the one built to check it is kept.
+    var scratch: Scratch = .{ .arena = arena };
+    _ = try scratch.boardOf(&input.view);
+    const reader: Reader = .{ .view = &input.view, .scratch = &scratch };
+    const actions = query.legalActionsOf(&reader, input.unit);
+    try scratch.check();
+    return actions;
 }
 
 /// The one human message of a refused call.
@@ -508,6 +523,8 @@ pub const typescript_exports =
     \\   * be aimed at without a spotter. None for a template weapon.
     \\   */
     \\  validTargets(ptr: number, len: number): number;
+    \\  /** JSON `UnitInput` in, `WasmResult<UnitWeapon[]>` out: weapons by loadout slot. */
+    \\  unitWeapons(ptr: number, len: number): number;
     \\  /**
     \\   * JSON `UnitInput` in, `WasmResult<number[]>` out: the enemy Units a Charge may name.
     \\   * Distance is not considered.
