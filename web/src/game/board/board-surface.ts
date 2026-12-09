@@ -7,6 +7,7 @@ import { drawBoard } from "./draw-board";
 import type { Pointer } from "./gestures";
 import { glideRunning } from "./glide";
 
+// biome-ignore lint/complexity/noExcessiveLinesPerFunction: split tracked in follow-up
 export function createBoardSurface(board: () => BoardModel) {
   let canvas: HTMLCanvasElement | undefined;
   let probe: HTMLSpanElement | undefined;
