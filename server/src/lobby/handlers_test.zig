@@ -359,3 +359,23 @@ test "a private saved game resumes as a private table" {
     const table = try opened.json(api.Table, arena);
     try expectEqual(true, table.settings.private);
 }
+
+test "a start that fails leaves the table to be fixed and started" {
+    var fixture: Fixture = undefined;
+    try fixture.init();
+    defer fixture.deinit();
+    try fixture.bothReady();
+    // Behind the lobby's back, so both seats stay ready.
+    const store = &fixture.app.store;
+    try std.testing.expect(try lists.delete(store, fixture.guest.user_id, fixture.guest_list));
+    const refused = try fixture.start(&fixture.host);
+    try expectEqual(409, refused.status);
+    try std.testing.expectEqualStrings(
+        "A chosen list was deleted. Choose another one.",
+        try refused.message(fixture.arena.allocator()),
+    );
+    fixture.guest_list = try fixture.saveList(fixture.guest.user_id);
+    try expectEqual(200, (try fixture.seat(&fixture.guest, fixture.guest_list, false)).status);
+    try expectEqual(200, (try fixture.seat(&fixture.guest, fixture.guest_list, true)).status);
+    try expectEqual(200, (try fixture.start(&fixture.host)).status);
+}

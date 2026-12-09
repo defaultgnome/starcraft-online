@@ -8,7 +8,7 @@ const App = @import("../App.zig");
 const http = @import("../http.zig");
 const channel = @import("../lobby/channel.zig");
 const games = @import("../rooms/channel.zig");
-const sessions = @import("../store/sessions.zig");
+const Auth = @import("../auth/Auth.zig");
 const Allocator = std.mem.Allocator;
 const log = std.log.scoped(.hub);
 
@@ -24,7 +24,7 @@ pub fn opened(
     app: *App,
     socket: http.Socket,
     user_id: api.UserId,
-    session: sessions.Hash,
+    session: Auth.Hash,
 ) void {
     const presence: channel.Presence = .{ .lobby = &app.lobby, .now_s = nowSeconds(app) };
     const came_online = app.sockets.add(socket, user_id, session, presence) catch |err| {
@@ -47,8 +47,8 @@ pub fn opened(
     channel.broadcastOnline(app, arena.allocator());
 }
 
-fn sessionLive(app: *App, session: *const sessions.Hash) bool {
-    const found = sessions.verify(&app.store, session, nowSeconds(app)) catch |err| {
+fn sessionLive(app: *App, session: *const Auth.Hash) bool {
+    const found = app.auth.verifyHash(session, nowSeconds(app)) catch |err| {
         log.warn("session not rechecked: {t}", .{err});
         return false;
     };
@@ -81,7 +81,7 @@ pub fn received(app: *App, socket: http.Socket, text: []const u8) void {
 /// A guest who only plays makes no requests, so its messages keep its session.
 fn keepGuest(app: *App, socket: http.Socket) void {
     const session = app.sockets.sessionOf(socket) orelse return;
-    sessions.touchGuest(&app.store, &session, nowSeconds(app)) catch |err| {
+    app.auth.touchGuest(&session, nowSeconds(app)) catch |err| {
         log.warn("guest session not extended: {t}", .{err});
     };
 }

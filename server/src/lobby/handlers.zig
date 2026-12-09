@@ -11,7 +11,8 @@ const slot = @import("slot.zig");
 const rules = @import("../lists/validate.zig");
 const channel = @import("channel.zig");
 const users = @import("../store/users.zig");
-const lists = @import("../store/lists.zig");
+const owned = @import("../lists/owned.zig");
+const access = @import("../games/access.zig");
 const games = @import("../store/games.zig");
 const game_setup = @import("../rooms/setup.zig");
 
@@ -71,15 +72,8 @@ pub fn create(app: *App, ex: *Exchange) anyerror!void {
 pub fn resumeGame(app: *App, ex: *Exchange) anyerror!void {
     const user_id = try app.requireUser(ex);
     const game_id = try ex.paramId("id");
-    const saved = try games.info(&app.store, ex.arena, game_id, user_id) orelse
-        return ex.fail(.not_found, "That game does not exist.", null);
-    const side = saved.seat orelse
-        return ex.fail(.forbidden, "Only a player of that game can resume it.", null);
-    if (saved.status != .saved) {
-        return ex.fail(.conflict, "Only a saved game can be resumed.", null);
-    }
-    const settings = try games.resumeSettings(&app.store, ex.arena, game_id) orelse
-        return ex.fail(.conflict, resume_gone_message, null);
+    const saved = access.resumable(&app.store, ex.arena, game_id, user_id) catch |err|
+        return refuseResume(ex, err);
     var random: [invite.random_len]u8 = undefined;
     try app.io.randomSecure(&random);
     const host = try users.publicUser(&app.store, ex.arena, user_id);
@@ -87,12 +81,12 @@ pub fn resumeGame(app: *App, ex: *Exchange) anyerror!void {
         .host = host,
         .request = .{
             .name = try std.fmt.allocPrint(ex.arena, "Resumed game {d}", .{game_id}),
-            .settings = settings,
+            .settings = saved.settings,
         },
         .resumed = .{
             .game_id = game_id,
-            .host_side = side,
-            .factions = .{ saved.players[side].faction, saved.players[1 - side].faction },
+            .host_side = saved.host_side,
+            .factions = saved.factions,
         },
         .random = random,
         .now_s = ex.now_s,
@@ -160,13 +154,12 @@ pub fn seat(app: *App, ex: *Exchange) anyerror!void {
     var summary: ?api.ListSummary = null;
     var print: u64 = 0;
     if (request.list_id) |list_id| {
-        const found = lists.findOwned(&app.store, ex.arena, user_id, list_id, rules.minerals);
-        const list = try found orelse
+        const list = try owned.find(&app.store, ex.arena, user_id, list_id) orelse
             return ex.fail(.not_found, "That list no longer exists.", "list_id");
         if (!list.playable) return ex.fail(.conflict, unplayable_message, "list_id");
         try checkFits(app, ex, table_id, user_id, list);
-        summary = lists.summary(list);
-        print = try lists.fingerprint(ex.arena, list);
+        summary = owned.summary(list);
+        print = try owned.fingerprint(ex.arena, list);
     }
     const change = channel.applied(app, ex.arena, .{ .set_seat = .{
         .table_id = table_id,
@@ -228,17 +221,11 @@ pub fn start(app: *App, ex: *Exchange) anyerror!void {
 fn createGame(app: *App, ex: *Exchange, starting: Lobby.Starting) !api.GameId {
     var players: [2]games.Player = undefined;
     for (&players, starting.players) |*player, seated| {
-        const found = try lists.findOwned(
-            &app.store,
-            ex.arena,
-            seated.user_id,
-            seated.list_id.?,
-            rules.minerals,
-        );
+        const found = try owned.find(&app.store, ex.arena, seated.user_id, seated.list_id.?);
         const list = found orelse
             return ex.fail(.conflict, "A chosen list was deleted. Choose another one.", null);
         // Any edit since the table froze: the opponent agreed to the list they saw.
-        if (try lists.fingerprint(ex.arena, list) != seated.fingerprint) {
+        if (try owned.fingerprint(ex.arena, list) != seated.fingerprint) {
             return ex.fail(.conflict, list_changed_message, null);
         }
         if (!list.playable) return ex.fail(.conflict, unplayable_message, null);
@@ -325,6 +312,17 @@ fn buildSetup(
             log.warn("a table's lists cannot start: {t}", .{err});
             return ex.fail(.conflict, "These lists cannot start a game.", null);
         },
+    };
+}
+
+/// The `Failure` for a game that may not be resumed; any other error passes through.
+fn refuseResume(ex: *Exchange, err: anyerror) anyerror {
+    return switch (err) {
+        error.GameMissing => ex.fail(.not_found, "That game does not exist.", null),
+        error.NotAPlayer => ex.fail(.forbidden, "Only a player of that game can resume it.", null),
+        error.NotSaved => ex.fail(.conflict, "Only a saved game can be resumed.", null),
+        error.ResumeGone => ex.fail(.conflict, resume_gone_message, null),
+        else => err,
     };
 }
 

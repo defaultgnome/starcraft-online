@@ -6,7 +6,6 @@ const api = @import("api");
 const Config = @import("config.zig").Config;
 const http = @import("http.zig");
 const Store = @import("store/Store.zig");
-const sessions = @import("store/sessions.zig");
 const Auth = @import("auth/Auth.zig");
 const RateLimiter = @import("auth/rate_limit.zig").RateLimiter;
 const Lobby = @import("lobby/Lobby.zig");
@@ -66,14 +65,14 @@ pub fn deinit(app: *App) void {
     app.store.close();
 }
 
-pub const Session = struct { user_id: api.UserId, hash: sessions.Hash, guest: bool };
+pub const Session = struct { user_id: api.UserId, hash: Auth.Hash, guest: bool };
 
 /// Who the request's cookie signs in, sliding the cookie's expiry along with the session's.
 pub fn optionalUser(app: *App, ex: *http.Exchange) !?Session {
     const token = ex.cookie(session_cookie) orelse return null;
     const verified = try app.auth.verify(token, ex.now_s) orelse return null;
     if (verified.slid) {
-        const max_age_s: ?u32 = if (verified.guest) null else sessions.lifetime_s;
+        const max_age_s: ?u32 = if (verified.guest) null else Auth.lifetime_s;
         try ex.setCookie(session_cookie, token, max_age_s);
     }
     return .{
