@@ -13,7 +13,7 @@ export function DecisionPrompt(props: {
   staged: Staged | null;
   onStage(staged: Staged): void;
 }) {
-  const options = () => optionsOf(props.decision, props.names, props.content, props.view);
+  const options = () => optionsOf(props.decision, props.names, props.content);
   const kind = () => ("draft_pick" in props.decision ? "draft_pick" : "choose");
   const picked = (option: number) =>
     props.staged?.kind === kind() && "option" in props.staged && props.staged.option === option;

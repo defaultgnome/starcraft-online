@@ -1,6 +1,5 @@
 // The words of the decisions answered without the board: the question and its options.
 import { profileName } from "../unit-name";
-import { ownerName, textOf } from "./ability-info";
 import type { ContentData } from "../../gen/data";
 import type {
   Decision,
@@ -58,9 +57,8 @@ export function optionsOf(
   decision: Decision,
   names: [string, string],
   content: ContentData,
-  view: GameView,
 ): PromptOption[] {
-  if ("choice" in decision) return choiceOptions(decision.choice, names, content, view);
+  if ("choice" in decision) return choiceOptions(decision.choice, names);
   if ("draft_pick" in decision) return cardOptions(decision.draft_pick, content);
   return [];
 }
@@ -70,12 +68,7 @@ export function unitName(content: ContentData, view: GameView, unit: number | nu
   return profile === undefined ? "a Unit" : profileName(content, profile);
 }
 
-function choiceOptions(
-  choice: DecisionChoice,
-  names: [string, string],
-  content: ContentData,
-  view: GameView,
-): PromptOption[] {
+function choiceOptions(choice: DecisionChoice, names: [string, string]): PromptOption[] {
   const worded = (labels: readonly string[]) => labels.map((label) => ({ label, detail: null }));
   switch (choice.kind) {
     case "colour":
@@ -87,14 +80,8 @@ function choiceOptions(
       return worded(names);
     case "claim_marker":
       return worded(["Claim", "Do not claim"]);
-    case "effect_order":
-      return worded(
-        choice.effects.map(({ owner, ability }) => {
-          const name = textOf(content, view, choice.player, owner, ability)?.name ?? ability;
-          return `${name} (${ownerName(content, view, choice.player, owner)})`;
-        }),
-      );
     // The view does not say what these options are.
+    case "effect_order":
     case "generic":
       return worded(Array.from({ length: choice.option_count }, (_, at) => `Option ${at + 1}`));
   }

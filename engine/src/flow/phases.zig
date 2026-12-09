@@ -16,7 +16,6 @@ const activation_order = @import("activation_order.zig");
 const eligibility = @import("../query/eligibility.zig");
 const scoring = @import("scoring.zig");
 const AbilityOwner = @import("../command.zig").AbilityOwner;
-const Decision = @import("../decision.zig").Decision;
 const Ctx = @import("../abilities/ctx.zig").Ctx;
 const Effect = @import("../effect.zig").Effect;
 const Event = @import("../event.zig").Event;
@@ -159,16 +158,11 @@ pub fn resolveEffects(
     var count: u8 = 1;
     while (count < effects.len and effects[count].player == effects[0].player) count += 1;
     if (count == 1) return resolveOne(exec, effects, 0, moment);
-    const named = try exec.arena.alloc(Decision.EffectOption, count);
-    for (named, effects[0..count]) |*option, effect| {
-        option.* = .{ .owner = effect.owner, .ability = effect.ability };
-    }
     try stack.ask(exec, .{ .choice = .{
         .player = effects[0].player,
         .option_count = count,
         .option_default = 0,
         .kind = .effect_order,
-        .effects = named,
     } }, .{ .answer = waitingFor(effects, moment) });
 }
 
@@ -321,10 +315,6 @@ test "R-061 a player orders their own Start of Round effects, the First Player's
     try std.testing.expectEqual(1, asked.player);
     try std.testing.expectEqual(2, asked.option_count);
     try std.testing.expectEqual(0, asked.option_default);
-    try std.testing.expectEqual(2, asked.effects.len);
-    try std.testing.expectEqual(.stimpack, asked.effects[0].ability);
-    try std.testing.expectEqual(.medpack, asked.effects[1].ability);
-    try std.testing.expectEqual(AbilityOwner{ .card = 0 }, asked.effects[1].owner);
     try std.testing.expectEqual(.wrong_decision, (try handleChoose(&exec, 1, 2)).?);
     try std.testing.expectEqual(null, try handleChoose(&exec, 1, 1));
     const rest = state.resolving[0].kind.round_start.effects;

@@ -734,7 +734,6 @@ export interface DecisionChoice {
   kind: ChoiceKind;
   unit: number | null;
   marker: number | null;
-  effects: DecisionEffectOption[];
 }
 
 export interface DecisionDraftPick {
@@ -1061,11 +1060,6 @@ export type EventStatusChangedStatus = "burrowed" | "hidden" | "siege_mode" | "s
 export type DeploymentCardSide = "top" | "bottom" | "left" | "right";
 
 export type ChoiceKind = "generic" | "first_activation" | "first_player_marker" | "effect_order" | "colour" | "draft_control" | "claim_marker";
-
-export interface DecisionEffectOption {
-  owner: AbilityOwner;
-  ability: AbilityId;
-}
 
 export type DecisionUnitTurnStage = "before_action" | "in_action" | "after_action";
 

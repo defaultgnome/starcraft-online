@@ -70,13 +70,6 @@ pub const Decision = union(enum) {
         /// For `claim_marker`: who claims what. Option 0 claims, option 1 does not.
         unit: ?ids.UnitId = null,
         marker: ?u8 = null,
-        /// For `effect_order`: what each option resolves, in option order.
-        effects: []const EffectOption = &.{},
-    };
-
-    pub const EffectOption = struct {
-        owner: AbilityOwner,
-        ability: data.AbilityId,
     };
 
     pub const DraftPick = struct {
