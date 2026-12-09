@@ -10,3 +10,4 @@ Room state is never snapshotted. After a restart or reconnect, a room is rebuilt
 
 - A resumed game is always unranked. Saving a ranked game needs both players and ends it with no result.
 - Deploys can restart at any time ([ADR-0015](0015-plain-restart-deploys.md)).
+- **Accepted, may revisit:** a save can be resumed any number of times with the same dice, so a host can scout upcoming rolls with a second account. Resumed games are always unranked, so this costs fairness only in casual play. Anyone with the invite can also take the opponent's side of a resumed table, including when the original game was saved alone. If either bothers us, re-roll the seed on resume or limit resumes per save.
