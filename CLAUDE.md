@@ -18,4 +18,14 @@ Newest stable version. If the newest is blocked, ask the user before pinning an 
 
 ## Commits
 
-Conventional Commits.
+Conventional Commits. The commit title is the changelog line: release-please builds `CHANGELOG.md`,
+release notes and the version bump (shown in the site footer) from the commit titles that land on
+`main`, including those inside merged branches.
+
+- Only `feat:` (minor bump) and `fix:` (patch bump) reach the changelog. Everything else
+  (`chore`, `docs`, `refactor`, `test`, merge commits) is hidden. `feat!:` or a `BREAKING CHANGE:`
+  footer is a major bump; avoid it before 1.0.
+- Write the title for testers and players, not developers: "feat: place trailing followers by hand",
+  not "feat: add placeFollowers handler". Imperative, lowercase, no trailing period.
+- Never edit `CHANGELOG.md`, the `.version` in `build.zig.zon`, or `.release-please-manifest.json`
+  by hand; the release PR owns them.

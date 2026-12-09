@@ -1,6 +1,6 @@
 .{
     .name = .starcraft_online,
-    .version = "0.0.0",
+    .version = "0.0.0", // x-release-please-version
     .fingerprint = 0x67e68f367fac4ce5, // Changing this has security and trust implications.
     .minimum_zig_version = "0.17.1",
     .dependencies = .{

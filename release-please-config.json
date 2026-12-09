@@ -1,0 +1,13 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "bootstrap-sha": "007a93b662d8e714de463066b46cec73255029af",
+  "packages": {
+    ".": {
+      "release-type": "simple",
+      "package-name": "starcraft-online",
+      "bump-minor-pre-major": true,
+      "bump-patch-for-minor-pre-major": false,
+      "extra-files": ["build.zig.zon"]
+    }
+  }
+}
