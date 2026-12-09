@@ -7,7 +7,7 @@ const Reader = @import("../abilities/reader.zig").Reader;
 
 pub const mission: missions.Mission = .{ .score = score };
 
-fn score(reader: *const Reader, player: ids.PlayerId, round: u8) u16 {
+fn score(reader: *const Reader, player: ids.PlayerId, round: u8) missions.Points {
     return missions.controlledMarkerPoints(reader, player, round, worth);
 }
 

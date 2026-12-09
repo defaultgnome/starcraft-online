@@ -201,6 +201,18 @@ test "Hold Position, Gather the Resources and Fire in the Sky score by Marker co
     }
 }
 
+test "Mission VP is logged per Marker" {
+    var s = try heldByRed(.hold_position);
+    defer s.deinit();
+    try score(&s);
+    const log = s.view().players[0].score_log;
+    try expectEqual(3, log.len);
+    for (log, [_]struct { u8, u16 }{ .{ 0, 1 }, .{ 1, 2 }, .{ 4, 1 } }) |entry, want| {
+        try expectEqual(want[0], entry.marker.?);
+        try expectEqual(want[1], entry.amount);
+    }
+}
+
 test "R-071 a lead of 10 Victory Points wins at once" {
     var s = try begin(open_ground, .frontlines, 2);
     defer s.deinit();

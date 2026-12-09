@@ -10,7 +10,7 @@ pub const mission: missions.Mission = .{
     .actions = &.{ .sabotage_up, .sabotage_down },
 };
 
-fn score(reader: *const Reader, player: ids.PlayerId, round: u8) u16 {
+fn score(reader: *const Reader, player: ids.PlayerId, round: u8) missions.Points {
     return missions.controlledMarkerPoints(reader, player, round, worth);
 }
 

@@ -164,7 +164,7 @@ fn scoreVictoryPoints(exec: *Exec) Exec.Error!void {
     const view = exec.view();
     const reader = exec.readerOf(view);
     var destroyed: [ids.player_count]u16 = undefined;
-    var scored: [ids.player_count]u16 = @splat(0);
+    var scored: [ids.player_count]missions.Points = @splat(.{});
     for (0..ids.player_count) |index| {
         const player: ids.PlayerId = @intCast(index);
         destroyed[index] = view.players[1 - player].supply_lost_round;
@@ -173,19 +173,27 @@ fn scoreVictoryPoints(exec: *Exec) Exec.Error!void {
         scored[index] = missions.mission(id).score(&reader, player, view.round);
     }
     for (destroyed, scored, 0..) |from_supply, from_mission, index| {
-        try award(exec, @intCast(index), from_supply, true);
-        try award(exec, @intCast(index), from_mission, false);
+        const player: ids.PlayerId = @intCast(index);
+        try award(exec, player, from_supply, .supply);
+        for (from_mission.markers, 0..) |amount, marker| {
+            try award(exec, player, amount, .{ .marker = @intCast(marker) });
+        }
+        try award(exec, player, from_mission.other, .other);
     }
     const found = missions.current(exec.view()) orelse return;
     if (found.after_scoring) |hook| try hook(exec);
 }
 
-fn award(exec: *Exec, player: ids.PlayerId, amount: u16, from_supply: bool) Exec.Error!void {
+/// Where Victory Points came from: destroyed Supply, one Mission Marker, or neither.
+const Source = union(enum) { supply, marker: u8, other };
+
+fn award(exec: *Exec, player: ids.PlayerId, amount: u16, source: Source) Exec.Error!void {
     if (amount == 0) return;
     try exec.emit(.{ .victory_points_scored = .{
         .player = player,
         .amount = amount,
-        .supply = from_supply,
+        .supply = source == .supply,
+        .marker = if (source == .marker) source.marker else null,
     } });
 }
 
@@ -211,7 +219,7 @@ fn endGameCheck(exec: *Exec) Exec.Error!bool {
     if (!wiped and !supply.isFinalRound(exec.view())) return false;
     if (alive[0] != alive[1]) {
         const survivor: ids.PlayerId = if (alive[0]) 0 else 1;
-        try award(exec, survivor, wipeout_victory_points, false);
+        try award(exec, survivor, wipeout_victory_points, .other);
     }
     // No Mission Card prints a tiebreaker, so equal totals are a draw.
     const winner = leading(exec.view());
