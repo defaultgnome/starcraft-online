@@ -58,7 +58,7 @@ saved: bool = false,
 /// more and is to be dropped.
 dead: bool = false,
 next_seq: u32 = 1,
-/// When the room was last used, if it may leave memory; 0 while it must stay. Read by
+/// When the room was last used; 0 only until it is first touched. Read by
 /// `RoomHost` from any thread.
 idle_since_s: std.atomic.Value(u32) = .init(0),
 

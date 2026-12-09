@@ -302,6 +302,13 @@ test "a clock that ran out while the room was unloaded flags when it loads" {
     try expectEqual(1 - player, result.winner.?);
     try expectEqual(.finished, try fixture.status());
     try expectEqual(@as(usize, 1), try fixture.rows());
+    // Dated when the clock hit zero (100 + 60), not when the room loaded.
+    const log = try game_log.load(&fixture.store, fixture.arena.allocator(), 1);
+    try expectEqual(@as(u32, 160), log[0].ts_s);
+    const ended = try fixture.store.db.prepare("SELECT ended_at FROM games WHERE id = 1");
+    defer ended.deinit();
+    try expect(try ended.step());
+    try expectEqual(@as(u32, 160), try ended.columnInt(u32, 0));
     const again = try fixture.load(300);
     defer again.destroy();
     try expectEqual(.time, again.status(300_000).result.?.reason);
