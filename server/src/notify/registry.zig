@@ -61,6 +61,8 @@ pub fn Registry(comptime Socket: type, comptime capacity: u32, comptime per_user
             user_id: api.UserId,
             /// The session that opened it: signing that one out closes it.
             session: Auth.Hash,
+            /// A guest's messages keep its session (`hub`).
+            guest: bool = false,
             /// Slots of `channels`: `closeChannel` clears them, so none outlives its channel.
             subscriptions: [subscriptions_per_socket_max]?u16 = @splat(null),
             /// Publishes and catch-ups writing to the socket now; `remove` waits for them.
@@ -320,6 +322,22 @@ pub fn Registry(comptime Socket: type, comptime capacity: u32, comptime per_user
             defer self.unlock();
             const index = self.find(socket) orelse return null;
             return self.entries[index].?.session;
+        }
+
+        pub fn markGuest(self: *Self, socket: Socket) void {
+            self.lock();
+            defer self.unlock();
+            const index = self.find(socket) orelse return;
+            self.entries[index].?.guest = true;
+        }
+
+        /// `sessionOf`, for a guest's socket only.
+        pub fn guestSessionOf(self: *Self, socket: Socket) ?Auth.Hash {
+            self.lock();
+            defer self.unlock();
+            const index = self.find(socket) orelse return null;
+            const entry = &self.entries[index].?;
+            return if (entry.guest) entry.session else null;
         }
 
         /// The user has at least one socket.
@@ -700,6 +718,17 @@ test "a socket's session is known while it is registered" {
     try std.testing.expectEqual(null, registry.sessionOf(socket));
     _ = try registry.add(socket, 1, @splat(7), &presence);
     try std.testing.expectEqual(@as(Auth.Hash, @splat(7)), registry.sessionOf(socket).?);
+}
+
+test "only a socket marked as a guest's gives a guest session" {
+    var fixture: Fixture = .{};
+    defer fixture.deinit();
+    const registry = &fixture.registry;
+    try fixture.add(0);
+    const socket = fixture.socket(0);
+    try std.testing.expectEqual(null, registry.guestSessionOf(socket));
+    registry.markGuest(socket);
+    try std.testing.expectEqual(registry.sessionOf(socket).?, registry.guestSessionOf(socket).?);
 }
 
 test "a socket follows only so many channels" {

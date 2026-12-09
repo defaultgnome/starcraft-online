@@ -1,9 +1,11 @@
 //! Who may read or resume a game, for handlers.
 
+const std = @import("std");
 const api = @import("api");
 const Store = @import("../store/Store.zig");
 const games = @import("../store/games.zig");
-const Allocator = @import("std").mem.Allocator;
+const assert = std.debug.assert;
+const Allocator = std.mem.Allocator;
 
 /// Any signed-in user may look a game up; `seat` says whether they play in it.
 pub const info = games.info;
@@ -29,6 +31,7 @@ pub fn resumable(
 ) !Resumable {
     const saved = try games.info(store, arena, game_id, user_id) orelse return error.GameMissing;
     const side = saved.seat orelse return error.NotAPlayer;
+    assert(side < 2);
     if (saved.status != .saved) return error.NotSaved;
     const settings = try games.resumeSettings(store, arena, game_id) orelse
         return error.ResumeGone;

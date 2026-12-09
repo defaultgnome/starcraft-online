@@ -117,7 +117,7 @@ describe("createPlay", () => {
     const { play, act, dispose } = setup(viewOf(draftPick("pick_mission", [0, 1])));
     act(() => play.stage({ kind: "draft_pick", option: 1 }));
     act(play.confirm);
-    act(() => play.rejected(1));
+    act(() => play.rejected(1, { room: "not_allowed" }));
     expect(play.pending()).toBe(false);
     expect(play.staged()).toEqual({ kind: "draft_pick", option: 1 });
     dispose();
@@ -203,8 +203,16 @@ describe("createPlay", () => {
   it("clears pending when the room could not take the command at all", () => {
     const { play, act, dispose } = setup(viewOf(choice("colour")));
     act(play.confirm);
-    act(() => play.rejected(0));
+    act(() => play.rejected(0, { room: "unavailable" }));
     expect(play.pending()).toBe(false);
+    dispose();
+  });
+
+  it("keeps the command in flight when saving or playing on is refused", () => {
+    const { play, act, dispose } = setup(viewOf(choice("colour")));
+    act(play.confirm);
+    act(() => play.rejected(0, { room: "offer_withdrawn" }));
+    expect(play.pending()).toBe(true);
     dispose();
   });
 

@@ -8,6 +8,7 @@ const std = @import("std");
 const api = @import("api");
 const engine = @import("engine");
 const envelope = @import("envelope");
+const games = @import("../store/games.zig");
 const Room = @import("Room.zig");
 const RoomHost = @import("RoomHost.zig");
 const Allocator = std.mem.Allocator;
@@ -16,7 +17,8 @@ const log = std.log.scoped(.rooms);
 
 /// ms between two looks at the clocks.
 const room_tick_ms = 1000;
-/// Soft limit, s: a finished game's room leaves memory after this; it loads again when asked.
+/// Soft limit, s: an unwatched room with no running clock leaves memory after this; it loads
+/// again when asked.
 const room_idle_s_max = 30 * 60;
 
 /// Sends the socket the game as its user sees it now, and follows the channel. Nothing is
@@ -88,7 +90,7 @@ pub fn agree(
     if (refusal) |reason| reject(app, arena, socket, game_id, 0, reason);
 }
 
-/// Records clocks that ran out, and lets finished rooms go.
+/// Records clocks that ran out, and lets idle rooms go.
 pub fn tick(app: anytype, arena: Allocator, now_ms: i64) void {
     var buffer: [RoomHost.rooms_max]api.GameId = undefined;
     for (app.rooms.loadedIds(&buffer)) |game_id| {
@@ -124,6 +126,22 @@ pub fn concedeUser(app: anytype, arena: Allocator, user_id: api.UserId, now_ms: 
         tickOne(app, arena, game_id, now_ms);
         // A room that does not seat the user, or is over, refuses: nothing to tell.
         _ = send(app, arena, game_id, user_id, 0, .concede, now_ms);
+    }
+}
+
+/// After the account is deleted: drops each room of the user's that the store closed behind its
+/// back (a saved game, or one loaded after `concedeUser` looked), so it loads again as closed.
+pub fn dropClosed(app: anytype, arena: Allocator, user_id: api.UserId) void {
+    var buffer: [RoomHost.rooms_max]api.GameId = undefined;
+    for (app.rooms.settledIds(&buffer)) |game_id| {
+        var stale = false;
+        publish(app, arena, game_id, StaleStep{
+            .rooms = &app.rooms,
+            .game_id = game_id,
+            .user_id = user_id,
+            .stale = &stale,
+        });
+        if (stale) drop(app, game_id);
     }
 }
 
@@ -373,7 +391,14 @@ const AgreeStep = struct {
             return null;
         };
         if (step.refusal.* != null) return null;
-        return try roomChanged(arena, room, seq, step.now_ms);
+        return roomChanged(arena, room, seq, step.now_ms) catch |err| {
+            // Logged, but nobody will hear of it.
+            room.dead = true;
+            log.warn("game {d}: not announced: {t}", .{ step.game_id, err });
+            step.failed.* = true;
+            step.refusal.* = .{ .room = .unavailable };
+            return null;
+        };
     }
 };
 
@@ -391,7 +416,12 @@ const TickStep = struct {
             return null;
         };
         if (!flagged) return null;
-        return try roomChanged(arena, room, seq, step.now_ms);
+        return roomChanged(arena, room, seq, step.now_ms) catch |err| {
+            room.dead = true;
+            log.warn("game {d}: a lost clock was not announced: {t}", .{ step.game_id, err });
+            step.failed.* = true;
+            return null;
+        };
     }
 };
 
@@ -403,8 +433,25 @@ const IdleStep = struct {
 
     pub fn run(step: IdleStep, _: Allocator, _: u32) !?Same {
         const room = step.rooms.locate(step.game_id) orelse return null;
-        const since_s = room.over_since_s.load(.monotonic);
+        const since_s = room.idle_since_s.load(.monotonic);
         step.idle.* = since_s != 0 and step.now_s -| since_s > room_idle_s_max;
+        return null;
+    }
+};
+
+const StaleStep = struct {
+    rooms: *RoomHost,
+    game_id: api.GameId,
+    user_id: api.UserId,
+    stale: *bool,
+
+    pub fn run(step: StaleStep, arena: Allocator, _: u32) !?Same {
+        const room = step.rooms.locate(step.game_id) orelse return null;
+        if (room.seatOf(step.user_id) == null) return null;
+        // A room that is over for good already says so; a saved one still offers Resume.
+        if (room.isOver() and !room.saved) return null;
+        const stored = try games.loadForRoom(step.rooms.store, arena, step.game_id);
+        step.stale.* = if (stored) |game| game.status == .finished else false;
         return null;
     }
 };

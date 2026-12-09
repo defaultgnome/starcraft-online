@@ -2,7 +2,14 @@
 import { createEffect, createMemo, createSignal } from "solid-js";
 import type { Engine } from "../../engine/engine";
 import type { ContentData } from "../../gen/data";
-import type { Command, Decision, Event, GameView, Point } from "../../gen/engine";
+import type {
+  Command,
+  Decision,
+  Event,
+  GameView,
+  Point,
+  ServerMessageRejectReason,
+} from "../../gen/engine";
 import { toast } from "../../ui/toast";
 import { inputOpening, reactionRow } from "./ability-pick";
 import type { BoardModel } from "../board/board-state";
@@ -267,9 +274,11 @@ function createSender(
     received(ack: number | null) {
       if (ack !== null) flight.landed(ack);
     },
-    // 0: the room could not take it and cannot say which command it was.
-    rejected(client_id: number) {
-      if (client_id === 0) flight.land();
+    // 0 names no command: saving or playing on was refused, or, when `unavailable`, the room
+    // could not take the command and cannot say which it was.
+    rejected(client_id: number, reason: ServerMessageRejectReason) {
+      const unavailable = "room" in reason && reason.room === "unavailable";
+      if (client_id === 0 && unavailable) flight.land();
       else flight.landed(client_id);
     },
     send() {

@@ -13,8 +13,8 @@ const log = std.log.scoped(.rooms);
 
 const RoomHost = @This();
 
-/// Soft limit, games in memory: one more evicts the finished game idle the longest that nobody
-/// watches, and with none to evict is refused.
+/// Soft limit, games in memory: one more evicts the game idle the longest that nobody watches
+/// and whose clock is not running, and with none to evict is refused.
 pub const rooms_max = 256;
 
 io: std.Io,
@@ -106,9 +106,9 @@ pub fn unloadUnwatched(host: *RoomHost, sockets: anytype, game_id: api.GameId) v
 
 /// Whether one more game fits, with eviction.
 pub fn hasSpace(host: *RoomHost, sockets: anytype) bool {
-    var buffer: [rooms_max]Over = undefined;
-    const over = host.finished(&buffer) orelse return true;
-    for (over) |candidate| {
+    var buffer: [rooms_max]Idle = undefined;
+    const idle = host.unloadable(&buffer) orelse return true;
+    for (idle) |candidate| {
         const name: ChannelName = .of(candidate.game_id);
         if (!sockets.hasSubscribers(name.slice())) return true;
     }
@@ -127,11 +127,18 @@ pub fn loadedIds(host: *RoomHost, buffer: *[rooms_max]api.GameId) []const api.Ga
     return buffer[0..count];
 }
 
+/// `loadedIds` once any load under way is done.
+pub fn settledIds(host: *RoomHost, buffer: *[rooms_max]api.GameId) []const api.GameId {
+    host.load_mutex.lockUncancelable(host.io);
+    defer host.load_mutex.unlock(host.io);
+    return host.loadedIds(buffer);
+}
+
 /// Needs `load_mutex`.
 fn makeSpace(host: *RoomHost, sockets: anytype) error{RoomsFull}!void {
-    var buffer: [rooms_max]Over = undefined;
-    const over = host.finished(&buffer) orelse return;
-    for (over) |candidate| {
+    var buffer: [rooms_max]Idle = undefined;
+    const idle = host.unloadable(&buffer) orelse return;
+    for (idle) |candidate| {
         if (host.evict(sockets, candidate.game_id)) return;
     }
     if (!host.full_reported) log.warn("all {d} rooms are in use", .{rooms_max});
@@ -147,28 +154,28 @@ fn evict(host: *RoomHost, sockets: anytype, game_id: api.GameId) bool {
     return true;
 }
 
-const Over = struct {
+const Idle = struct {
     game_id: api.GameId,
     since_s: u32,
 
-    fn older(_: void, a: Over, b: Over) bool {
+    fn longer(_: void, a: Idle, b: Idle) bool {
         return a.since_s < b.since_s;
     }
 };
 
-/// Null when a slot is free; else the finished games, the longest idle first.
-fn finished(host: *RoomHost, buffer: *[rooms_max]Over) ?[]const Over {
+/// Null when a slot is free; else the games that may leave memory, the longest idle first.
+fn unloadable(host: *RoomHost, buffer: *[rooms_max]Idle) ?[]const Idle {
     host.lock();
     defer host.unlock();
     var count: usize = 0;
     for (host.rooms) |slot| {
         const room = slot orelse return null;
-        const since_s = room.over_since_s.load(.monotonic);
+        const since_s = room.idle_since_s.load(.monotonic);
         if (since_s == 0) continue;
         buffer[count] = .{ .game_id = room.game_id, .since_s = since_s };
         count += 1;
     }
-    std.mem.sort(Over, buffer[0..count], {}, Over.older);
+    std.mem.sort(Idle, buffer[0..count], {}, Idle.longer);
     return buffer[0..count];
 }
 
