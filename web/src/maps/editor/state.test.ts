@@ -17,7 +17,7 @@ function terrain(patch: Partial<MapTerrain> = {}): MapTerrain {
 }
 
 function parsed(pieces: MapTerrain[], comments?: Partial<MapComments>): ParsedMap {
-  const map: MapFile = { name: "Map", width: 5400, height: 3600, terrain: pieces };
+  const map: MapFile = { name: "Map", width: 5400, height: 3600, art: "bg.png", terrain: pieces };
   return {
     map,
     comments: {
@@ -44,6 +44,7 @@ describe("fromMapFile / toMapFile", () => {
     expect(out.map.terrain.map((t) => t.group)).toEqual([0, null, 1, 0]);
     expect(out.map.terrain[1]?.on).toBe(0);
     expect(out.comments).toEqual(input.comments);
+    expect(out.map.art).toBe("bg.png");
   });
 
   it("writes `on` as an index after a piece before it is gone", () => {

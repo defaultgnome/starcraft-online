@@ -155,8 +155,8 @@ function violationIssues(
     case "mission_cards_count":
     case "deployment_cards_count":
       return []; // counted from the draft, so they show without a Faction Card too
-    case "no_units":
-      return [{ step: "units", text: "Add a unit" }];
+    case "no_units": // not an issue: the status line says what is unspent instead
+      return [];
     case "creep_card_missing":
       return [{ step: "faction", text: "Choose a creep card" }];
     case "minerals_exceeded":

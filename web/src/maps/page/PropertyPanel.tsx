@@ -3,6 +3,7 @@ import { For, Show } from "solid-js";
 import { Button } from "../../ui/Button";
 import { ChipGroup } from "../../ui/ChipGroup";
 import { Panel } from "../../ui/Panel";
+import { toast } from "../../ui/toast";
 import { at } from "../editor/assert";
 import {
   groupPieces,
@@ -19,8 +20,10 @@ import {
   battlefield_presets,
   pieceNumber,
 } from "../editor/state";
+import { isMapArtName, uploadMapArt } from "../files";
 import { battlefield_side_max, effective_size_max, units_per_inch } from "../limits";
 import { type Point, type TerrainKind, terrain_kinds } from "../schema";
+import { forgetArt } from "./art-images";
 import { CommitArea, CommitNumber, CommitText } from "./Field";
 import type { EditorPage } from "./page-state";
 
@@ -66,7 +69,7 @@ function BattlefieldFields(props: { page: EditorPage }) {
   const size_choice = (): SizeChoice =>
     battlefield_presets.find((p) => p.width === state().width && p.height === state().height)?.id ??
     "custom";
-  const edit = (patch: { name?: string; width?: number; height?: number }) =>
+  const edit = (patch: Parameters<typeof setBattlefield>[1]) =>
     page.applyOp(setBattlefield(state(), patch));
   return (
     <>
@@ -98,6 +101,7 @@ function BattlefieldFields(props: { page: EditorPage }) {
           onCommit={(value) => edit({ height: toUnits(value) })}
         />
       </div>
+      <ArtField label="Background" value={state().art} target={() => (art) => edit({ art })} />
       <p class="t1 text-[13px]">Pieces: {state().pieces.length}. Click a piece to edit it.</p>
     </>
   );
@@ -110,6 +114,8 @@ function PieceFields(props: { page: EditorPage; pieces: Piece[] }) {
   const patch = (change: Parameters<typeof setPieceProps>[2]) =>
     page.applyOp(setPieceProps(page.present(), ids(), change));
   const single = () => props.pieces.length === 1;
+  const setArtOf = (chosen: PieceId[]) => (art: string | null) =>
+    page.applyOp(setPieceProps(page.present(), chosen, { art }));
   return (
     <>
       <p class="t1 text-[13px]">
@@ -139,18 +145,8 @@ function PieceFields(props: { page: EditorPage; pieces: Piece[] }) {
         <StackSelect page={page} piece={first()} />
       </Show>
       <GroupButtons page={page} ids={ids()} grouped={first().group !== null} />
+      <ArtField label="Texture" value={first().art} target={() => setArtOf(ids())} />
       <Show when={single()}>
-        <div class="flex flex-col gap-1">
-          <CommitText
-            label="Art"
-            value={first().art ?? ""}
-            onCommit={(art) => patch({ art: art === "" ? null : art })}
-          />
-          <p class="t1 text-[13px]">
-            Optional name of this piece's picture. Saved with the map; nothing draws it yet, so
-            leave it empty.
-          </p>
-        </div>
         <CommitArea
           label="Comment"
           value={first().comment.join("\n")}
@@ -159,6 +155,51 @@ function PieceFields(props: { page: EditorPage; pieces: Piece[] }) {
         <AccessPointList page={page} piece={first()} />
       </Show>
     </>
+  );
+}
+
+/** A picture name in `data/maps/art/`: typed, or set by uploading a file there. */
+function ArtField(props: {
+  label: string;
+  value: string | null;
+  /** The setter for what is chosen now; an upload takes it before it starts. */
+  target: () => (art: string | null) => void;
+}) {
+  const upload = async (file: File) => {
+    const set = props.target();
+    try {
+      const name = await uploadMapArt(file);
+      forgetArt(name);
+      set(name);
+    } catch (cause) {
+      toast(`Cannot upload: ${cause instanceof Error ? cause.message : String(cause)}`, "error");
+    }
+  };
+  return (
+    <div class="flex flex-col gap-1">
+      <CommitText
+        label={props.label}
+        value={props.value ?? ""}
+        onCommit={(art) => {
+          if (art === "" || isMapArtName(art)) props.target()(art === "" ? null : art);
+          else toast(`"${art}" is not a picture name like rock_2.png (.png, .jpg, .webp)`, "error");
+        }}
+      />
+      <input
+        type="file"
+        accept=".png,.jpg,.jpeg,.webp"
+        aria-label={`Upload ${props.label.toLowerCase()}`}
+        class="t1 text-[13px]"
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = "";
+          if (file !== undefined) void upload(file);
+        }}
+      />
+      <p class="t1 text-[13px]">
+        A .png, .jpg or .webp, saved to data/maps/art/. Empty the name to remove it.
+      </p>
+    </div>
   );
 }
 
