@@ -320,13 +320,19 @@ pub fn resumeSettings(store: *Store, arena: Allocator, game_id: api.GameId) !?ap
     return settings;
 }
 
-/// The user's newest `live` game; one in play-on is `live`.
+/// The user's newest game to go back to: `live` (one in play-on is `live`), or lost on time with
+/// play-on still open (a flag, and not yet both play-ons).
 pub fn activeGameOf(store: *Store, user_id: api.UserId) sqlite.Error!?api.GameId {
     store.lock();
     defer store.unlock();
     const statement = try store.db.prepare(
         \\SELECT g.id FROM games g JOIN game_players p ON p.game_id = g.id
-        \\WHERE p.user_id = ?1 AND g.status = 'live' ORDER BY g.id DESC LIMIT 1
+        \\WHERE p.user_id = ?1 AND (g.status = 'live' OR (g.status = 'finished'
+        \\  AND EXISTS (SELECT 1 FROM game_commands c WHERE c.game_id = g.id
+        \\    AND c.user_id IS NULL AND c.command_json LIKE '{"flag":%')
+        \\  AND (SELECT count(*) FROM game_commands c WHERE c.game_id = g.id
+        \\    AND c.user_id IS NULL AND c.command_json LIKE '{"play_on":%') < 2))
+        \\ORDER BY g.id DESC LIMIT 1
     );
     defer statement.deinit();
     try statement.bind(.{user_id});
@@ -728,6 +734,26 @@ test "only a finished game exports, to anyone, with its seed" {
     try std.testing.expectEqual(@as(usize, 2), found.commands.len);
     try std.testing.expectEqual(@as(u32, 1), found.commands[0].seq);
     try std.testing.expectEqual(@as(?api.UserId, null), found.commands[1].user_id);
+}
+
+test "a game lost on time is active until both play on" {
+    var store = try Store.open(std.testing.io, ":memory:");
+    defer store.close();
+    try exportFixture(&store, "finished");
+    try std.testing.expectEqual(@as(?api.GameId, null), try activeGameOf(&store, 1));
+    try store.db.exec(
+        \\INSERT INTO game_commands VALUES (7, 1, NULL, 0, '{"flag":{"player":0}}', '[]')
+    );
+    try std.testing.expectEqual(@as(?api.GameId, 7), try activeGameOf(&store, 1));
+    try std.testing.expectEqual(@as(?api.GameId, 7), try activeGameOf(&store, 2));
+    try store.db.exec(
+        \\INSERT INTO game_commands VALUES (7, 2, NULL, 0, '{"play_on":{"player":0}}', '[]')
+    );
+    try std.testing.expectEqual(@as(?api.GameId, 7), try activeGameOf(&store, 1));
+    try store.db.exec(
+        \\INSERT INTO game_commands VALUES (7, 3, NULL, 0, '{"play_on":{"player":1}}', '[]')
+    );
+    try std.testing.expectEqual(@as(?api.GameId, null), try activeGameOf(&store, 1));
 }
 
 test "a finished game may have no commands" {

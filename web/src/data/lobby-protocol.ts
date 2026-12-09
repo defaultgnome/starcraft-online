@@ -45,10 +45,12 @@ function isStarted(value: unknown): boolean {
 /** The queries a message makes out of date. */
 export function staleKeys(message: LobbyEnvelope): (readonly unknown[])[] {
   switch (message.type) {
+    // A snapshot follows a reconnect and a start makes a game: both may change the banner.
     case "snapshot":
+    case "table_started":
+      return [keys.tables, keys.active_game];
     case "table_upserted":
     case "table_removed":
-    case "table_started":
       return [keys.tables];
     case "online":
       return [];
