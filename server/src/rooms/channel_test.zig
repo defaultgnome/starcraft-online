@@ -144,7 +144,7 @@ test "a clock that runs out is announced; both play on; a finished room leaves m
     const flagged = try table.records[2].last();
     try expectEqual(.time, flagged.message.room.room.result.?.reason);
     for (0..2) |index| {
-        try channel.playOn(&table.server, arena, table.socket(index), 1, 161_000);
+        try channel.agree(&table.server, arena, table.socket(index), 1, .play_on, 161_000);
     }
     try expect((try table.records[2].last()).message.room.room.untimed);
     // Playing on is not over, however long it idles.

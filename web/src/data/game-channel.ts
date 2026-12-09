@@ -137,7 +137,7 @@ export function useGameChannel(
       return leave;
     },
   );
-  const transmit = (type: "command" | "play_on", payload: object): boolean => {
+  const transmit = (type: "command" | "play_on" | "save", payload: object): boolean => {
     const socket = tabSocket();
     const id = game_id();
     if (socket === null || id === null) return false;
@@ -154,6 +154,8 @@ export function useGameChannel(
     },
     /** Agrees to play on untimed after a loss on time. `false` when nothing went. */
     playOn: (): boolean => transmit("play_on", {}),
+    /** Saves, or on a ranked game agrees to. `false` when nothing went. */
+    save: (): boolean => transmit("save", {}),
     /** Subscribes again after `unavailable`. */
     retry: () => void setAttempt((count) => count + 1),
   };

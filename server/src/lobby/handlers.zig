@@ -33,6 +33,8 @@ const map_fit_message = "The chosen map does not fit these lists' Deployment Car
 const list_mismatch_message = "A chosen list does not fit this table's limits.";
 const locked_message = "Match settings are locked while a player is ready.";
 const list_changed_message = "A chosen list was edited while the game started. Confirm again.";
+const resume_fixed_message = "A resumed game keeps its lists, limits and map, and is unranked.";
+const resume_gone_message = "That saved game cannot be resumed any more.";
 const clock_message = std.fmt.comptimePrint(
     "Set a clock from 1 to {d} minutes, or none.",
     .{Lobby.clock_minutes_max},
@@ -59,6 +61,43 @@ pub fn create(app: *App, ex: *Exchange) anyerror!void {
         .host_online = online,
     } }) catch |err| return refuse(ex, err);
     // A socket may have opened since `online` was read: the seat starts away, so say so.
+    const presence: channel.Presence = .{ .lobby = &app.lobby, .now_s = ex.now_s };
+    app.sockets.markBackIfOnline(user_id, presence);
+    try ex.created(change.table.?);
+}
+
+/// `POST /api/games/:id/resume`: a table that goes on from a saved game, hosted by one of its
+/// players, who keeps their side.
+pub fn resumeGame(app: *App, ex: *Exchange) anyerror!void {
+    const user_id = try app.requireUser(ex);
+    const game_id = try ex.paramId("id");
+    const saved = try games.info(&app.store, ex.arena, game_id, user_id) orelse
+        return ex.fail(.not_found, "That game does not exist.", null);
+    const side = saved.seat orelse
+        return ex.fail(.forbidden, "Only a player of that game can resume it.", null);
+    if (saved.status != .saved) {
+        return ex.fail(.conflict, "Only a saved game can be resumed.", null);
+    }
+    const settings = try games.resumeSettings(&app.store, ex.arena, game_id) orelse
+        return ex.fail(.conflict, resume_gone_message, null);
+    var random: [invite.random_len]u8 = undefined;
+    try app.io.randomSecure(&random);
+    const host = try users.publicUser(&app.store, ex.arena, user_id);
+    const change = channel.applied(app, ex.arena, .{ .create = .{
+        .host = host,
+        .request = .{
+            .name = try std.fmt.allocPrint(ex.arena, "Resumed game {d}", .{game_id}),
+            .settings = settings,
+        },
+        .resumed = .{
+            .game_id = game_id,
+            .host_side = side,
+            .factions = .{ saved.players[side].faction, saved.players[1 - side].faction },
+        },
+        .random = random,
+        .now_s = ex.now_s,
+        .host_online = app.sockets.isOnline(user_id),
+    } }) catch |err| return refuse(ex, err);
     const presence: channel.Presence = .{ .lobby = &app.lobby, .now_s = ex.now_s };
     app.sockets.markBackIfOnline(user_id, presence);
     try ex.created(change.table.?);
@@ -164,7 +203,11 @@ pub fn start(app: *App, ex: *Exchange) anyerror!void {
     const user_id = try app.requireUser(ex);
     const table_id = try ex.paramId("id");
     const starting = app.lobby.beginStart(table_id, user_id) catch |err| return refuse(ex, err);
-    const game_id = createGame(app, ex, starting) catch |err| {
+    const made = if (starting.resumed) |resumed|
+        resumeStart(app, ex, starting, resumed)
+    else
+        createGame(app, ex, starting);
+    const game_id = made catch |err| {
         app.lobby.abortStart(table_id);
         // The deleted player's seat is pruned like any absent player's.
         if (err != error.PlayerDeleted) return err;
@@ -189,7 +232,7 @@ fn createGame(app: *App, ex: *Exchange, starting: Lobby.Starting) !api.GameId {
             &app.store,
             ex.arena,
             seated.user_id,
-            seated.list_id,
+            seated.list_id.?,
             rules.minerals,
         );
         const list = found orelse
@@ -205,9 +248,7 @@ fn createGame(app: *App, ex: *Exchange, starting: Lobby.Starting) !api.GameId {
         }
         player.* = .{ .user_id = seated.user_id, .list = list };
     }
-    if (!app.rooms.hasSpace(&app.sockets)) {
-        return ex.fail(.unavailable, "The server has too many games running.", null);
-    }
+    try checkRoomSpace(app, ex);
     var game_seed: [32]u8 = undefined;
     try app.io.randomSecure(&game_seed);
     const setup = try buildSetup(ex, players, starting.settings, &game_seed);
@@ -217,12 +258,49 @@ fn createGame(app: *App, ex: *Exchange, starting: Lobby.Starting) !api.GameId {
         .seed = game_seed,
         .setup_json = try std.json.Stringify.valueAlloc(ex.arena, setup, .{}),
     }, ex.now_s);
-    // So the room is there, its clock counting from now, before the players arrive. The first
-    // subscribe loads it if this fails.
+    openRoom(app, ex, game_id);
+    return game_id;
+}
+
+/// The saved game's child: the table's players take its sides.
+fn resumeStart(
+    app: *App,
+    ex: *Exchange,
+    starting: Lobby.Starting,
+    resumed: api.TableResume,
+) !api.GameId {
+    try checkRoomSpace(app, ex);
+    var players: [2]api.UserId = undefined;
+    players[resumed.host_side] = starting.players[0].user_id;
+    players[1 - resumed.host_side] = starting.players[1].user_id;
+    const game_id = games.createResumed(&app.store, ex.arena, .{
+        .parent_id = resumed.game_id,
+        .settings = starting.settings,
+        .players = players,
+    }, ex.now_s) catch |err| switch (err) {
+        error.NotSaved => return ex.fail(.conflict, resume_gone_message, null),
+        error.LineageTooLong => {
+            const message = "That game has been saved and resumed too many times.";
+            return ex.fail(.conflict, message, null);
+        },
+        else => return err,
+    };
+    openRoom(app, ex, game_id);
+    return game_id;
+}
+
+fn checkRoomSpace(app: *App, ex: *Exchange) !void {
+    if (!app.rooms.hasSpace(&app.sockets)) {
+        return ex.fail(.unavailable, "The server has too many games running.", null);
+    }
+}
+
+/// So the room is there, its clock counting from now, before the players arrive. The first
+/// subscribe loads it if this fails.
+fn openRoom(app: *App, ex: *Exchange, game_id: api.GameId) void {
     app.rooms.ensure(&app.sockets, game_id, ex.now_s) catch |err| {
         log.warn("game {d}: its room did not open: {t}", .{ game_id, err });
     };
-    return game_id;
 }
 
 /// Before any row: a Setup the engine refuses never becomes a game.
@@ -265,6 +343,7 @@ fn refuse(ex: *Exchange, err: anyerror) anyerror {
         error.NotReady => ex.fail(.conflict, "Both players must be ready.", null),
         error.ListMismatch => ex.fail(.conflict, list_mismatch_message, null),
         error.SettingsLocked => ex.fail(.conflict, locked_message, "settings"),
+        error.ResumeFixed => ex.fail(.conflict, resume_fixed_message, null),
         error.NameInvalid => ex.fail(.invalid_input, name_message, "name"),
         error.MineralsInvalid => ex.fail(.invalid_input, minerals_message, "limits"),
         error.GasInvalid => ex.fail(.invalid_input, gas_message, "limits"),

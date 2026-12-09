@@ -35,7 +35,7 @@ export interface Socket {
   /** Returns the way to unsubscribe. One handler per channel per tab: a second one throws. */
   subscribe(handler: ChannelHandler): () => void;
   /** `false` unless the socket is open. */
-  send(channel: string, type: "command" | "play_on", payload: object): boolean;
+  send(channel: string, type: "command" | "play_on" | "save", payload: object): boolean;
   /** Asks for a subscribed channel's catch-up again: its handler missed something. */
   resubscribe(channel: string): void;
   /** Stops for good: no reconnect. Subscriptions stay as they were. */

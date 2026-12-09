@@ -12,6 +12,9 @@ pub const RoomEntry = union(enum) {
     /// The server stopped: no time is charged until `clock_resume`.
     clock_pause,
     clock_resume,
+    /// This player agrees to save the game: one is enough for a casual game, a ranked game
+    /// takes both.
+    save: Seat,
 
     pub const Seat = struct { player: engine.PlayerId };
 };
@@ -24,6 +27,7 @@ test "each entry round-trips through its JSON" {
         .{ .entry = .{ .play_on = .{ .player = 0 } }, .text = "{\"play_on\":{\"player\":0}}" },
         .{ .entry = .clock_pause, .text = "{\"clock_pause\":{}}" },
         .{ .entry = .clock_resume, .text = "{\"clock_resume\":{}}" },
+        .{ .entry = .{ .save = .{ .player = 1 } }, .text = "{\"save\":{\"player\":1}}" },
     };
     for (cases) |case| {
         const text = try std.json.Stringify.valueAlloc(arena.allocator(), case.entry, .{});

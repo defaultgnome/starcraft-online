@@ -88,6 +88,7 @@ function TablePanel(props: { me: Me; table: Table | null }) {
           <MatchSettings
             settings={state.options().settings}
             locked={lock().locked}
+            resumed={!!props.table?.resumed}
             onChange={(settings) => state.change({ settings })}
           />
           <StartSection

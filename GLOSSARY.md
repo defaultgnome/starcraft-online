@@ -698,7 +698,7 @@ Both players agree to continue untimed after a loss on time; the result stays.
 _Avoid_: overtime, resume (that is a saved game)
 
 **Room entry**:
-A command log row the room writes itself, with no user: flag, play-on, clock pause or resume.
+A command log row the room writes itself, with no user: flag, play-on, save, clock pause or resume.
 Zig: `RoomEntry`.
 _Avoid_: system command
 

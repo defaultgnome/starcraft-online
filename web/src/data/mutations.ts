@@ -64,6 +64,12 @@ export const useSetSeat = () => useTableWrite<wire.SeatUpdate, wire.Table>("PUT"
 export const useLeaveTable = () => useTableWrite<undefined, void>("POST", "/leave");
 export const useStartTable = () => useTableWrite<undefined, wire.TableStarted>("POST", "/start");
 
+/** Opens a table that goes on from a saved game. */
+export const useResumeGame = () =>
+  useWrite(keys.tables, (game_id: number) =>
+    api<wire.Table>("POST", `/api/games/${game_id}/resume`),
+  );
+
 function useTableWrite<Body, Result>(method: Method, suffix: string) {
   return useWrite(keys.tables, (table: { id: number; body: Body }) =>
     api<Result>(method, `/api/tables/${table.id}${suffix}`, table.body),

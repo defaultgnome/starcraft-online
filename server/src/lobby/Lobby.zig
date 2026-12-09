@@ -40,6 +40,7 @@ pub const Error = error{
     GasInvalid,
     ClockInvalid,
     SettingsLocked,
+    ResumeFixed,
 };
 
 /// What happened to one table, and who knew it before.
@@ -48,7 +49,9 @@ pub const Change = slot.Change;
 /// A table whose game is being written; it is frozen until `finishStart` or `abortStart`.
 pub const Starting = struct {
     settings: api.TableSettings,
-    players: [2]struct { user_id: api.UserId, list_id: api.ListId, fingerprint: u64 },
+    /// In table seat order. `list_id` is null only at a table opened from a saved game.
+    players: [2]struct { user_id: api.UserId, list_id: ?api.ListId, fingerprint: u64 },
+    resumed: ?api.TableResume,
 };
 
 const RecentStart = struct {
@@ -82,6 +85,34 @@ pub fn create(
     now_s: u32,
     host_online: bool,
 ) !Change {
+    return lobby.openTable(arena, host, request, null, random, now_s, host_online);
+}
+
+/// `create` for a table that goes on from a saved game.
+pub fn createResumed(
+    lobby: *Lobby,
+    arena: Allocator,
+    host: api.PublicUser,
+    request: api.TableCreate,
+    resumed: api.TableResume,
+    random: [invite.random_len]u8,
+    now_s: u32,
+    host_online: bool,
+) !Change {
+    assert(!request.settings.ranked);
+    return lobby.openTable(arena, host, request, resumed, random, now_s, host_online);
+}
+
+fn openTable(
+    lobby: *Lobby,
+    arena: Allocator,
+    host: api.PublicUser,
+    request: api.TableCreate,
+    resumed: ?api.TableResume,
+    random: [invite.random_len]u8,
+    now_s: u32,
+    host_online: bool,
+) !Change {
     try check(request);
     const seat: slot.Seat = .{
         .user = try .init(host),
@@ -102,6 +133,7 @@ pub fn create(
         .invite_code = invite.code(random),
         .created_at_s = now_s,
         .seats = .{ seat, null },
+        .resumed = resumed,
     };
     const table = &free.*.?;
     return .{
@@ -129,6 +161,11 @@ pub fn update(
     if (table.hostId() != user_id) return error.NotHost;
     if (table.anyReady()) {
         if (!sameMatch(table.settings, request.settings)) return error.SettingsLocked;
+    }
+    if (table.resumed != null) {
+        var fixed = request.settings;
+        fixed.clock_minutes = table.settings.clock_minutes;
+        if (!sameMatch(table.settings, fixed)) return error.ResumeFixed;
     }
     const before = table.before();
     table.name = name;
@@ -211,9 +248,13 @@ pub fn setSeat(
     defer lobby.unlock();
     const table = try lobby.open(table_id);
     const index = table.seatOf(user_id) orelse return error.NotSeated;
-    if (ready and chosen == null) return error.ListMissing;
-    if (chosen) |new| {
-        if (!fits(table.settings, new)) return error.ListMismatch;
+    if (table.resumed != null) {
+        if (chosen != null) return error.ResumeFixed;
+    } else {
+        if (ready and chosen == null) return error.ListMissing;
+        if (chosen) |new| {
+            if (!fits(table.settings, new)) return error.ListMismatch;
+        }
     }
     const seat = &table.seats[index].?;
     const old_id: ?api.ListId = if (seat.list) |old| old.id else null;
@@ -276,19 +317,20 @@ pub fn beginStart(lobby: *Lobby, table_id: api.TableId, user_id: api.UserId) Err
     const table = try lobby.open(table_id);
     if (table.hostId() != user_id) return error.NotHost;
     if (table.status() != .ready) return error.NotReady;
-    for (table.seats) |seat| {
+    var starting: Starting = .{
+        .settings = table.settings,
+        .players = undefined,
+        .resumed = table.resumed,
+    };
+    for (&starting.players, table.seats) |*player, seat| {
+        player.* = .{ .user_id = seat.?.user.id, .list_id = null, .fingerprint = 0 };
+        if (table.resumed != null) continue;
         const list = seat.?.list.?;
         if (!fits(table.settings, list)) return error.ListMismatch;
+        player.list_id = list.id;
+        player.fingerprint = list.fingerprint;
     }
     table.started = true;
-    var starting: Starting = .{ .settings = table.settings, .players = undefined };
-    for (&starting.players, table.seats) |*player, seat| {
-        player.* = .{
-            .user_id = seat.?.user.id,
-            .list_id = seat.?.list.?.id,
-            .fingerprint = seat.?.list.?.fingerprint,
-        };
-    }
     return starting;
 }
 

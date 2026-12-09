@@ -23,7 +23,7 @@ export function useOpenTable(me: () => Me, table: () => Table | null) {
     () => {
       const open = table();
       const list_id = open ? picked.selected(open.settings.limits)?.id : undefined;
-      const empty = mySeat() !== null && !mySeat()?.list;
+      const empty = mySeat() !== null && !mySeat()?.list && !open?.resumed;
       return open && empty && list_id !== undefined ? { id: open.id, list_id } : null;
     },
     (missing) => {

@@ -3,6 +3,7 @@
 const std = @import("std");
 const api = @import("api");
 const App = @import("../App.zig");
+const Room = @import("../rooms/Room.zig");
 const Client = @import("../client_test.zig");
 const lists = @import("../store/lists.zig");
 const games = @import("../store/games.zig");
@@ -274,4 +275,69 @@ test "editing a chosen list un-readies its seat, so the start is a 409" {
     // Ready again, with the list as it is now: the game starts.
     try expectEqual(200, (try fixture.seat(&fixture.guest, fixture.guest_list, true)).status);
     try expectEqual(200, (try fixture.start(&fixture.host)).status);
+}
+
+/// The fixture's table, started, then saved by the guest.
+fn savedGame(fixture: *Fixture) !api.GameId {
+    const arena = fixture.arena.allocator();
+    try fixture.bothReady();
+    const started = try (try fixture.start(&fixture.host)).json(api.TableStarted, arena);
+    const room = try Room.load(std.testing.allocator, &fixture.app.store, started.game_id, 100);
+    defer room.destroy();
+    try expectEqual(null, try room.save(101, fixture.guest.user_id));
+    return started.game_id;
+}
+
+fn resumePath(fixture: *Fixture, game_id: api.GameId) ![]const u8 {
+    const arena = fixture.arena.allocator();
+    return std.fmt.allocPrint(arena, "/api/games/{d}/resume", .{game_id});
+}
+
+test "a saved game opens an unranked table that anyone may join, and starts as its child" {
+    var fixture: Fixture = undefined;
+    try fixture.init();
+    defer fixture.deinit();
+    const arena = fixture.arena.allocator();
+    const parent_id = try savedGame(&fixture);
+    var stranger = try Client.signUp(fixture.app, arena, "Ari");
+    const path = try resumePath(&fixture, parent_id);
+    try expectEqual(403, (try stranger.post(path, .{})).status);
+    // The guest of the saved game hosts, and keeps their side.
+    const opened = try fixture.guest.post(path, .{});
+    try expectEqual(201, opened.status);
+    const table = try opened.json(api.Table, arena);
+    try expectEqual(parent_id, table.resumed.?.game_id);
+    try expectEqual(1, table.resumed.?.host_side);
+    try expectEqual(false, table.settings.ranked);
+
+    fixture.table_path = try std.fmt.allocPrint(arena, "/api/tables/{d}", .{table.id});
+    const join_path = try fixture.path("join");
+    const joined = try stranger.post(join_path, api.TableJoin{ .invite_code = null });
+    try expectEqual(200, joined.status);
+    var ranked = table.settings;
+    ranked.ranked = true;
+    const changed: api.TableCreate = .{ .name = table.name, .settings = ranked };
+    try expectEqual(409, (try fixture.guest.put(fixture.table_path, changed)).status);
+    // The lists are the saved game's.
+    try expectEqual(409, (try fixture.seat(&fixture.guest, fixture.guest_list, false)).status);
+    try expectEqual(200, (try fixture.seat(&stranger, null, true)).status);
+    try expectEqual(200, (try fixture.seat(&fixture.guest, null, true)).status);
+    const started = try fixture.start(&fixture.guest);
+    try expectEqual(200, started.status);
+    const child = try started.json(api.TableStarted, arena);
+    const stored = (try games.loadForRoom(&fixture.app.store, arena, child.game_id)).?;
+    try expectEqual(api.GameStatus.live, stored.status);
+    try expectEqual([2]api.UserId{ stranger.user_id, fixture.guest.user_id }, stored.players);
+}
+
+test "only a saved game is resumed" {
+    var fixture: Fixture = undefined;
+    try fixture.init();
+    defer fixture.deinit();
+    const arena = fixture.arena.allocator();
+    try fixture.bothReady();
+    const started = try (try fixture.start(&fixture.host)).json(api.TableStarted, arena);
+    const path = try resumePath(&fixture, started.game_id);
+    try expectEqual(409, (try fixture.host.post(path, .{})).status);
+    try expectEqual(404, (try fixture.host.post(try resumePath(&fixture, 99), .{})).status);
 }

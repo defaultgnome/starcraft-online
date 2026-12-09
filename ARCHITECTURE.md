@@ -269,12 +269,12 @@ client → server   unsubscribe  {}
 - **A game subscribe always answers with a full view**; `last_seq` is ignored, so a server restart, where seqs start again, needs nothing extra.
 - **`room`** is the clock, the result and the play-on agreement. `events.hash` is the hash of the receiver's own view.
 - **`reject` and `notice` carry `seq` 0**, outside the channel's stream, and go to one socket; the client must not drop them as old.
-- **Room entries:** the log also holds the rows the room writes itself (`flag`, `play_on`, `clock_pause`, `clock_resume`), with no user.
+- **Room entries:** the log also holds the rows the room writes itself (`flag`, `play_on`, `save`, `clock_pause`, `clock_resume`), with no user.
 
 - **Reconnect** resubscribes each channel with `last_seq`; the lobby and games answer with a snapshot.
 - **Clock** (chess clock per player, F4): the room owns it, using the injected clock and command timestamps; the browser only displays it. It runs for the player on top of the decision stack. When it reaches zero that player loses (F5); the room records the result and the engine is not told. If both players agree, the game plays on untimed from the same state, without changing the result. Default lengths: Skirmish 45 min, Standard 90 min per player (F4).
 - **Disconnect** (F6): the room waits 3 / 5 / 8 min depending on how long the game has run, then offers the opponent "claim win / keep waiting".
-- **Save and resume** (F7): saving marks the game `saved`. Resuming creates a child game (`parent_game_id`, `parent_seq`) with the same `rules_version` and locked lists, rebuilt by re-running the parent's commands up to `parent_seq`. Any player can take over a side. Resumed games are always unranked. Saving a ranked game needs both players, and ends it with no result.
+- **Save and resume** (F7): saving marks the game `saved`. Resuming creates a child game (`parent_game_id`, `parent_seq`) with the same `rules_version` and locked lists, rebuilt by re-running the parent's commands up to `parent_seq`. `POST /api/games/:id/resume` opens a table: a player of the saved game hosts and keeps their side, anyone may take the other, and only the clock, privacy and name can change. The child starts with a full clock; at most 32 games chain. Resumed games are always unranked. A casual game is saved by either player; saving a ranked game needs both players (any command withdraws the offer), and ends it with no result. A game with a result cannot be saved.
 - **Restart:** rooms rebuild from `game_commands` when someone reconnects; idle rooms unload after 30 min. On SIGTERM each loaded room logs `clock_pause`, and `clock_resume` on rebuild, so downtime isn't charged to anyone.
 - **Spectators** subscribe read-only to a public view.
 - **Wire format** is JSON from `std.json` on the same Zig structs; `engine.d.ts` is generated, so browser types can't drift. Binary encoding only if profiling says so.
@@ -345,7 +345,7 @@ chat_messages(id, channel, user_id, text, ts)
 - **Passwords:** Argon2id (std), m = 19 MiB, t = 2, p = 1, PHC string, rehash at login if raised. At most ~4 concurrent hashes; login and reset rate-limited.
 - **Sessions:** random 32-byte token in an `HttpOnly; Secure; SameSite=Lax` cookie; the DB stores only its sha256; 30-day sliding expiry. A guest's cookie has no `Max-Age` (it goes when the browser closes) and its session expires after 24 h idle.
 - **Email tokens:** a verify or reset link carries a random token; the DB stores only its hash, with the email it was sent to, an expiry and a used time (single use).
-- **Account deletion:** one transaction wipes email, password, Discord id, sessions, lists, settings, icon and achievement progress, and replaces chat text with "[deleted]". The user row and username stay on finished games (username reserved forever). Unfinished and saved games are conceded.
+- **Account deletion:** one transaction wipes email, password, Discord id, sessions, lists, settings, icon and achievement progress, and replaces chat text with "[deleted]". The user row and username stay on finished games (username reserved forever). Unfinished and saved games are conceded, except saved ranked games, which ended with no result.
 - **Game logs** stay as `game_commands` rows. All replay reads go through `loadReplay(game_id)`. Cost-cut plan, only when needed (e.g. DB > 5 GB): (1) zstd-archive finished games into one blob row each; (2) move blobs to object storage; (3) drop commands of retired versions, keep events.
 
 ### Migrations

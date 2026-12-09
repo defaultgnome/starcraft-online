@@ -132,7 +132,8 @@ fn routeGame(
             sent.command,
             now_ms,
         ),
-        .play_on => games.playOn(app, arena, socket, game_id, now_ms),
+        .play_on => games.agree(app, arena, socket, game_id, .play_on, now_ms),
+        .save => games.agree(app, arena, socket, game_id, .save, now_ms),
         .unsubscribe => unreachable,
     };
     done catch |err| {

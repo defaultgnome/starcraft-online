@@ -11,6 +11,8 @@ const Room = @import("Room.zig");
 const Allocator = std.mem.Allocator;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
+const expectEqualStrings = std.testing.expectEqualStrings;
+const expectError = std.testing.expectError;
 
 const stored_game = @embedFile("replay_seed_14");
 
@@ -362,4 +364,150 @@ test "the end of a log is kept for the flag and the play-ons" {
     try expectEqual(null, try room.playOn(161, 1));
     try expectEqual(null, try room.playOn(161, 2));
     try expectEqual(games.export_commands_max + 1, room.next_seq);
+}
+
+test "a save ends a casual game with no result, and it takes nothing more" {
+    var fixture: Fixture = undefined;
+    try fixture.init(1);
+    defer fixture.deinit();
+    const room = try fixture.load(100);
+    defer room.destroy();
+    try expectEqual(.not_seated, (try room.save(101, 3)).?.room);
+    try expectEqual(null, try room.save(101, 1));
+    try expectEqual(api.GameStatus.saved, try fixture.status());
+    try expect(room.status(0).saved);
+    try expectEqual(null, room.status(0).result);
+    try expectEqual(null, room.status(0).clock.?.running);
+    try expectEqual(.result_recorded, (try fixture.play(room, 102, 0)).rejected.room);
+    try expect(!try room.tick(9_000_000, 9000));
+    try expectEqual(.not_allowed, (try room.save(103, 2)).?.room);
+
+    const rebuilt = try fixture.load(5000);
+    defer rebuilt.destroy();
+    try expect(rebuilt.status(0).saved);
+    try expect(rebuilt.isOver());
+}
+
+test "a ranked game is saved only when both agree, and a command withdraws the offer" {
+    var fixture: Fixture = undefined;
+    try fixture.init(null);
+    defer fixture.deinit();
+    try fixture.store.db.exec(
+        \\UPDATE games SET ranked = 1,
+        \\  settings_json = replace(settings_json, '"ranked":false', '"ranked":true')
+    );
+    const room = try fixture.load(100);
+    defer room.destroy();
+    try expectEqual(null, try room.save(101, 1));
+    try expectEqual(null, try room.save(101, 1));
+    try expectEqual([2]bool{ true, false }, room.status(0).save);
+    try expectEqual(api.GameStatus.live, try fixture.status());
+    try expect(try fixture.play(room, 102, 0) == .accepted);
+    try expectEqual([2]bool{ false, false }, room.status(0).save);
+    try expectEqual(null, try room.save(103, 2));
+    try expect(!room.status(0).saved);
+    try expectEqual(null, try room.save(104, 1));
+    try expectEqual(api.GameStatus.saved, try fixture.status());
+    try expect(room.status(0).saved);
+    try expectEqual(null, room.status(0).result);
+}
+
+test "a game with a result is not saved" {
+    var fixture: Fixture = undefined;
+    try fixture.init(null);
+    defer fixture.deinit();
+    const room = try fixture.load(100);
+    defer room.destroy();
+    try expect(try fixture.send(room, 101, 1, .concede) == .accepted);
+    try expectEqual(.not_allowed, (try room.save(102, 1)).?.room);
+}
+
+fn resumed(fixture: *Fixture, parent_id: api.GameId, players: [2]api.UserId) !api.GameId {
+    return games.createResumed(&fixture.store, fixture.arena.allocator(), .{
+        .parent_id = parent_id,
+        .settings = .{
+            .limits = .{ .scale = .standard },
+            .clock_minutes = 1,
+            .ranked = false,
+            .map = .hollowmere_divide,
+            .private = false,
+        },
+        .players = players,
+    }, 5000);
+}
+
+/// The stored game's command at `index`, sent by whoever holds its seat in `room`.
+fn playSeat(fixture: *Fixture, room: *Room, now_s: u32, index: usize) !Room.Outcome {
+    const sent = fixture.replay.commands[index];
+    return fixture.send(room, now_s, room.players[sent.player], sent.command);
+}
+
+test "a resumed game goes on from the saved position, with whoever takes each side" {
+    var fixture: Fixture = undefined;
+    try fixture.init(null);
+    defer fixture.deinit();
+    const arena = fixture.arena.allocator();
+    const parent = try fixture.load(100);
+    defer parent.destroy();
+    for (0..5) |index| try expect(try fixture.play(parent, 101, index) == .accepted);
+    try expectError(error.NotSaved, resumed(&fixture, 1, .{ 3, 2 }));
+    try expectEqual(null, try parent.save(102, 1));
+    const child_id = try resumed(&fixture, 1, .{ 3, 2 });
+
+    const child = try Room.load(std.testing.allocator, &fixture.store, child_id, 5001);
+    defer child.destroy();
+    try expectEqualStrings(try parent.hashFor(arena, 0), try child.hashFor(arena, 0));
+    try expect(!child.isOver());
+    try expectEqual(@as(?engine.PlayerId, null), child.seatOf(1));
+    // A new clock: the time used before the save is not carried over.
+    try expectEqual([2]u32{ 60_000, 60_000 }, child.status(5_000_000).clock.?.remaining_ms);
+    try expect(try playSeat(&fixture, child, 5002, 5) == .accepted);
+
+    // Saved and resumed again: both earlier games are replayed.
+    try expectEqual(null, try child.save(5003, 2));
+    const grandchild_id = try resumed(&fixture, child_id, .{ 1, 2 });
+    const grandchild = try Room.load(std.testing.allocator, &fixture.store, grandchild_id, 5004);
+    defer grandchild.destroy();
+    try expectEqualStrings(try child.hashFor(arena, 1), try grandchild.hashFor(arena, 1));
+    try expect(try playSeat(&fixture, grandchild, 5005, 6) == .accepted);
+}
+
+test "a game that shares its seed exports no seed, and a resumed one exports every row" {
+    var fixture: Fixture = undefined;
+    try fixture.init(null);
+    defer fixture.deinit();
+    const arena = fixture.arena.allocator();
+    const parent = try fixture.load(100);
+    defer parent.destroy();
+    try expect(try fixture.play(parent, 101, 0) == .accepted);
+    try expectEqual(null, try parent.save(102, 1));
+    const child_id = try resumed(&fixture, 1, .{ 3, 2 });
+    const child = try Room.load(std.testing.allocator, &fixture.store, child_id, 5001);
+    defer child.destroy();
+    try expect(try fixture.send(child, 5002, 3, .concede) == .accepted);
+
+    const exported = (try games.exportFinished(&fixture.store, arena, child_id)).?;
+    try expectEqual(null, exported.seed);
+    try expectEqual(@as(usize, 3), exported.commands.len);
+    // Rows of the game resumed from name who holds that seat now.
+    const first: api.UserId = if (fixture.replay.commands[0].player == 0) 3 else 2;
+    try expectEqual(@as(?api.UserId, first), exported.commands[0].user_id);
+    for (exported.commands, 1..) |row, seq| try expectEqual(@as(u32, @intCast(seq)), row.seq);
+
+    try fixture.store.db.exec("UPDATE games SET status = 'finished' WHERE id = 1");
+    try expectEqual(null, (try fixture.exported()).seed);
+}
+
+test "deleting an account concedes a saved casual game and leaves a saved ranked one" {
+    var fixture: Fixture = undefined;
+    try fixture.init(null);
+    defer fixture.deinit();
+    const users = @import("../store/users.zig");
+    try fixture.copyGame(2);
+    try fixture.store.db.exec("UPDATE games SET status = 'saved', ranked = iif(id = 2, 1, 0)");
+    try users.deleteAccount(&fixture.store, 1, 200);
+    try expectEqual(api.GameStatus.finished, try fixture.status());
+    const ranked = try games.loadForRoom(&fixture.store, fixture.arena.allocator(), 2);
+    try expectEqual(api.GameStatus.saved, ranked.?.status);
+    try expectError(error.PlayerDeleted, resumed(&fixture, 2, .{ 1, 2 }));
 }

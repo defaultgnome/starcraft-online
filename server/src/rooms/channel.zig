@@ -58,19 +58,24 @@ pub fn command(
     if (refusal) |reason| reject(app, arena, socket, game_id, client_id, reason);
 }
 
-/// This player agrees to play on after a loss on time.
-pub fn playOn(
+/// What a seated player asks of the room itself, not of the engine.
+pub const Agreement = enum { play_on, save };
+
+/// This player agrees: to play on after a loss on time, or to save the game.
+pub fn agree(
     app: anytype,
     arena: Allocator,
     socket: anytype,
     game_id: api.GameId,
+    agreement: Agreement,
     now_ms: i64,
 ) !void {
     const user_id = app.sockets.userOf(socket) orelse return;
     try app.rooms.ensure(&app.sockets, game_id, seconds(now_ms));
     var refusal: ?Reason = null;
     var failed = false;
-    publish(app, arena, game_id, PlayOnStep{
+    publish(app, arena, game_id, AgreeStep{
+        .agreement = agreement,
         .rooms = &app.rooms,
         .game_id = game_id,
         .user_id = user_id,
@@ -79,7 +84,7 @@ pub fn playOn(
         .failed = &failed,
     });
     if (failed) drop(app, game_id);
-    // `play_on` has no `client_id`.
+    // Neither message has a `client_id`.
     if (refusal) |reason| reject(app, arena, socket, game_id, 0, reason);
 }
 
@@ -342,7 +347,8 @@ const CommandStep = struct {
     }
 };
 
-const PlayOnStep = struct {
+const AgreeStep = struct {
+    agreement: Agreement,
     rooms: *RoomHost,
     game_id: api.GameId,
     user_id: api.UserId,
@@ -350,13 +356,18 @@ const PlayOnStep = struct {
     refusal: *?Reason,
     failed: *bool,
 
-    pub fn run(step: PlayOnStep, arena: Allocator, seq: u32) !?Same {
+    pub fn run(step: AgreeStep, arena: Allocator, seq: u32) !?Same {
         const room = step.rooms.locate(step.game_id) orelse {
             step.refusal.* = .{ .room = .unavailable };
             return null;
         };
-        step.refusal.* = room.playOn(seconds(step.now_ms), step.user_id) catch |err| {
-            log.warn("game {d}: play-on was lost: {t}", .{ step.game_id, err });
+        const now_s = seconds(step.now_ms);
+        const taken = switch (step.agreement) {
+            .play_on => room.playOn(now_s, step.user_id),
+            .save => room.save(now_s, step.user_id),
+        };
+        step.refusal.* = taken catch |err| {
+            log.warn("game {d}: {t} was lost: {t}", .{ step.game_id, step.agreement, err });
             step.failed.* = true;
             step.refusal.* = .{ .room = .unavailable };
             return null;

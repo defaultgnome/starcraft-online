@@ -71,6 +71,8 @@ pub const Slot = struct {
     /// Seat 0 is the host and is never empty.
     seats: [2]?Seat,
     started: bool = false,
+    /// Set for a table opened from a saved game: no seat chooses a list.
+    resumed: ?api.TableResume = null,
 
     pub fn hostId(table: *const Slot) api.UserId {
         return table.seats[0].?.user.id;
@@ -121,6 +123,7 @@ pub const Slot = struct {
             .status = table.status(),
             .invite_code = if (seated) try arena.dupe(u8, &table.invite_code) else null,
             .created_at_s = table.created_at_s,
+            .resumed = table.resumed,
         };
     }
 

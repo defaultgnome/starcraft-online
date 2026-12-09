@@ -134,7 +134,8 @@ export type ClientEnvelope =
   | { channel: string; seq: number; type: "subscribe"; payload: ClientMessageSubscribe }
   | { channel: string; seq: number; type: "unsubscribe"; payload: ClientMessageUnsubscribe }
   | { channel: string; seq: number; type: "command"; payload: ClientMessageCommandMessage }
-  | { channel: string; seq: number; type: "play_on"; payload: ClientMessagePlayOn };
+  | { channel: string; seq: number; type: "play_on"; payload: ClientMessagePlayOn }
+  | { channel: string; seq: number; type: "save"; payload: ClientMessageSave };
 
 export type ServerEnvelope =
   | { channel: string; seq: number; type: "view"; payload: ServerMessageView }
@@ -771,6 +772,9 @@ export interface ClientMessageCommandMessage {
 export interface ClientMessagePlayOn {
 }
 
+export interface ClientMessageSave {
+}
+
 export interface ServerMessageView {
   view: GameView;
   room: RoomStatus;
@@ -1044,6 +1048,8 @@ export interface RoomStatus {
   play_on: boolean[];
   untimed: boolean;
   closed: boolean;
+  save: boolean[];
+  saved: boolean;
 }
 
 export type ServerMessageRejectReason =

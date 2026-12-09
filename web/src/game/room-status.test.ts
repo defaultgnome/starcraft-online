@@ -7,6 +7,7 @@ import {
   rejectionMessage,
   resultLine,
   resultScreenDue,
+  saveOffer,
   takesCommands,
 } from "./room-status";
 
@@ -16,6 +17,8 @@ const room: RoomStatus = {
   play_on: [false, false],
   untimed: false,
   closed: false,
+  save: [false, false],
+  saved: false,
 };
 const flagged: RoomStatus = { ...room, result: { winner: 0, reason: "time" } };
 const names: [string, string] = ["Mira", "Vex"];
@@ -96,4 +99,21 @@ test("a game closed outside the log is over: no commands, no concede, the result
   expect(takesCommands(closed, false)).toBe(false);
   expect(canConcede(closed, false, 1)).toBe(false);
   expect(resultScreenDue(closed, false)).toBe(true);
+});
+
+test("either player saves a casual game; a ranked one waits for the other to agree", () => {
+  expect(saveOffer(room, false, 0, false)).toBe("save");
+  expect(saveOffer(room, false, 0, true)).toBe("propose");
+  const offered: RoomStatus = { ...room, save: [true, false] };
+  expect(saveOffer(offered, false, 0, true)).toBe("waiting");
+  expect(saveOffer(offered, false, 1, true)).toBe("opponent_waits");
+});
+
+test("nothing is saved by a spectator, or once the game has a result or is saved", () => {
+  expect(saveOffer(room, false, null, false)).toBeNull();
+  expect(saveOffer(flagged, false, 0, false)).toBeNull();
+  expect(saveOffer({ ...flagged, untimed: true }, false, 0, false)).toBeNull();
+  expect(saveOffer(room, true, 0, false)).toBeNull();
+  expect(saveOffer({ ...room, saved: true }, false, 0, false)).toBeNull();
+  expect(takesCommands({ ...room, saved: true }, false)).toBe(false);
 });
