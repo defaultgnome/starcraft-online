@@ -33,11 +33,6 @@ pub const Player = struct {
     edges_denied: []const EdgeRef = &.{},
 };
 
-/// Soft limit: awards one player can have in a Round (Supply, Mission, and a Gather per
-/// Activation). Past `score_log_max` the award is refused (`apply.score`).
-pub const awards_per_round_max = 24;
-pub const score_log_max = awards_per_round_max * @import("game_view.zig").round_count_max;
-
 /// One award of Victory Points.
 pub const ScoreEntry = struct {
     round: u8,

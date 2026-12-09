@@ -25,3 +25,29 @@ export function tableOf(players: { score_log: ScoreEntry[] }[]): ScoreRow[] {
   });
   return [...rows.values()].sort((a, b) => a.round - b.round);
 }
+
+interface Totals {
+  victory_points: number;
+  victory_points_supply: number;
+  score_log: ScoreEntry[];
+}
+
+/** Points in the totals that the log does not explain (a game saved before the log existed). */
+export function unlogged(players: Totals[]): ScoreRow | undefined {
+  const row: ScoreRow = { round: 0, mission: [0, 0], supply: [0, 0] };
+  players.slice(0, 2).forEach((player, seat) => {
+    let logged = 0;
+    let loggedSupply = 0;
+    for (const { amount, supply } of player.score_log ?? []) {
+      logged += amount;
+      if (supply) loggedSupply += amount;
+    }
+    row.supply[seat] = Math.max(0, player.victory_points_supply - loggedSupply);
+    row.mission[seat] = Math.max(
+      0,
+      player.victory_points - player.victory_points_supply - (logged - loggedSupply),
+    );
+  });
+  const any = [...row.mission, ...row.supply].some((n) => n > 0);
+  return any ? row : undefined;
+}
