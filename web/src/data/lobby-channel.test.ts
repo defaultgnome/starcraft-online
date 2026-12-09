@@ -23,7 +23,13 @@ const snapshot = (started: object | null) => ({
 test("the snapshot sets the online count and reports a start", () => {
   const { handler, calls } = setup();
   handler.receive(snapshot({ table_id: 2, game_id: 9 }));
-  expect(calls).toEqual(["online 4", "started 9", `invalidate ${JSON.stringify(keys.tables)}`]);
+  expect(calls).toEqual([
+    "online 4",
+    "started 9",
+    `invalidate ${JSON.stringify(keys.tables)}`,
+    `invalidate ${JSON.stringify(keys.active_game)}`,
+    `invalidate ${JSON.stringify(keys.games)}`,
+  ]);
 });
 
 test("a refused lobby is reported as dead; a refused command is not", () => {
@@ -48,7 +54,12 @@ test("table_started is reported before the tables are invalidated", () => {
     type: "table_started",
     payload: { table_id: 2, game_id: 9 },
   });
-  expect(calls).toEqual(["started 9", `invalidate ${JSON.stringify(keys.tables)}`]);
+  expect(calls).toEqual([
+    "started 9",
+    `invalidate ${JSON.stringify(keys.tables)}`,
+    `invalidate ${JSON.stringify(keys.active_game)}`,
+    `invalidate ${JSON.stringify(keys.games)}`,
+  ]);
 });
 
 test("online sets the count only; unknown types are ignored", () => {

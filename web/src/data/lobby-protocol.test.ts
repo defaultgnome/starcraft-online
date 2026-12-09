@@ -9,6 +9,15 @@ test("table messages make the tables stale; the online count does not", () => {
   expect(staleKeys({ ...base, type: "online", payload: { count: 3 } })).toEqual([]);
 });
 
+test("a started table and a reconnect make the active game stale", () => {
+  const base = { channel: "lobby", seq: 1 };
+  const started = { ...base, type: "table_started", payload: { table_id: 4, game_id: 9 } } as never;
+  expect(staleKeys(started)).toContainEqual(keys.active_game);
+  expect(staleKeys(started)).toContainEqual(keys.games);
+  const snapshot = { ...base, type: "snapshot", payload: { online_count: 1, started: null } };
+  expect(staleKeys(snapshot as never)).toContainEqual(keys.active_game);
+});
+
 test("only lobby envelopes of a known type are accepted", () => {
   const good = { channel: "lobby", seq: 1, type: "online", payload: { count: 2 } };
   expect(lobbyMessageOf(good)?.type).toBe("online");
