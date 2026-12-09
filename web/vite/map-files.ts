@@ -45,7 +45,8 @@ export async function serveArt(
   request: IncomingMessage,
   response: ServerResponse,
 ): Promise<void> {
-  const name = decodeURIComponent((request.url ?? "/").split("?")[0]?.slice(1) ?? "");
+  // No decoding: valid names are [a-z0-9_] plus an extension, which never need escapes.
+  const name = (request.url ?? "/").split("?")[0]?.slice(1) ?? "";
   const answer = (status: number, body: string | Buffer, type = "text/plain; charset=utf-8") => {
     response.statusCode = status;
     response.setHeader("Content-Type", type);
