@@ -4,11 +4,10 @@ import type { MissionCard } from "../gen/data";
 import type { GameView } from "../gen/engine";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
-import { type Ledger, tableOf, unseenOf } from "./scoring";
+import { tableOf } from "./scoring";
 
 interface ScoringProps {
   view: GameView;
-  ledger: Ledger;
   names: [string, string];
   mission: MissionCard | undefined;
 }
@@ -16,9 +15,7 @@ interface ScoringProps {
 const cell = (mission: number, supply: number) => `${mission} / ${supply}`;
 
 export function ScoringTable(props: ScoringProps) {
-  const rows = () => tableOf(props.ledger);
-  const unseen = () => unseenOf(props.ledger, props.view.players);
-  const hasUnseen = () => [...unseen().mission, ...unseen().supply].some((points) => points !== 0);
+  const rows = () => tableOf(props.view.players);
   return (
     <div class="flex flex-col gap-3 text-sm">
       <Show when={props.mission}>
@@ -39,15 +36,6 @@ export function ScoringTable(props: ScoringProps) {
           </tr>
         </thead>
         <tbody class="num">
-          <Show when={hasUnseen()}>
-            <tr>
-              <th scope="row" class="tl text-start font-normal">
-                Earlier
-              </th>
-              <td>{cell(unseen().mission[0], unseen().supply[0])}</td>
-              <td>{cell(unseen().mission[1], unseen().supply[1])}</td>
-            </tr>
-          </Show>
           <For each={rows()}>
             {(row) => (
               <tr>
@@ -71,9 +59,6 @@ export function ScoringTable(props: ScoringProps) {
           </tr>
         </tfoot>
       </table>
-      <Show when={hasUnseen()}>
-        <p class="td text-xs">Earlier: not seen live, so not split by round.</p>
-      </Show>
     </div>
   );
 }

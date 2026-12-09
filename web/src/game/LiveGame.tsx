@@ -1,6 +1,6 @@
 // The game screen on the live channel: the server's view, drawn and kept current.
 import { profileName } from "./unit-name";
-import { createEffect, createMemo, createSignal, Match, Show, Switch, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, Match, Show, Switch } from "solid-js";
 import { Async } from "../data/Async";
 import { useContentData } from "../data/content";
 import { type GameChannelListeners, type HeldView, useGameChannel } from "../data/game-channel";
@@ -10,7 +10,7 @@ import { settings } from "../data/settings";
 import { connection } from "../data/ws";
 import type { GameInfo } from "../gen/api";
 import type { ContentData } from "../gen/data";
-import type { ClientMessageSave, Command, Event } from "../gen/engine";
+import type { ClientMessageSave, Command } from "../gen/engine";
 import { ErrorState, Spinner } from "../ui/states";
 import { toast } from "../ui/toast";
 import { Board } from "./board/Board";
@@ -22,7 +22,6 @@ import { PlayControls } from "./play/PlayControls";
 import { createPlay } from "./play/play-state";
 import { useTurnAlert } from "./play/use-turn-alert";
 import { EndNotice, GameActions } from "./GameEnd";
-import { addScores, emptyLedger } from "./scoring";
 import { ScoringButton } from "./ScoringView";
 import { clockAt, rejectionMessage, takesCommands } from "./room-status";
 import { playersOf } from "./view-model";
@@ -129,9 +128,9 @@ function LiveScreen(props: LiveScreenProps) {
     send: (command) => props.send(command),
     board,
   });
-  const { ledger, mission, received } = useScoring(props);
+  const mission = () =>
+    props.content.mission_cards.find((card) => card.id === props.held.view.mission);
   props.listeners.onEvents = (events, ack) => {
-    received(events);
     play.received(events, ack);
     feedback.received(events);
   };
@@ -167,28 +166,13 @@ function LiveScreen(props: LiveScreenProps) {
       }
       actions={
         <>
-          <ScoringButton
-            view={props.held.view}
-            ledger={ledger()}
-            names={names()}
-            mission={mission()}
-          />
+          <ScoringButton view={props.held.view} names={names()} mission={mission()} />
           <GameActions {...props} />
         </>
       }
-      notice={<EndNotice {...props} names={names()} ledger={ledger()} mission={mission()} />}
+      notice={<EndNotice {...props} names={names()} mission={mission()} />}
     />
   );
-}
-
-/** Per-round VP is only in the events; the view keeps totals. */
-function useScoring(props: LiveScreenProps) {
-  const [ledger, setLedger] = createSignal(emptyLedger(untrack(() => props.held.view.round)));
-  const mission = () =>
-    props.content.mission_cards.find((card) => card.id === props.held.view.mission);
-  const received = (events: Event[]) =>
-    setLedger((kept) => addScores(kept, events, props.held.view.round));
-  return { ledger, mission, received };
 }
 
 /** When the connection was last lost, or `null`. */

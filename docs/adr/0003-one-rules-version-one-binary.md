@@ -20,3 +20,4 @@ How it works:
 - Lists store no version; a list is checked against the current version when it joins a table.
 - CI runs the replay corpus: re-run `step` for each live version and compare events, and `apply` every replay (retired versions included) to the end.
 - Pre-release exception: before the first release, events changed in place under `2026.12.0` (weapon names became weapon ids, #45). A dev database from before the change may fail to rebuild its stored games; reset it.
+- Pre-release exception, again (#58): `Player.score_log` and `VictoryPointsScored.marker` were added under `2026.12.0`. Both have defaults, so stored replays and games still load; their stored events carry no `marker`, and old games' `score_log` fills in only as they are rebuilt from commands.

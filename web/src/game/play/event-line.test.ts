@@ -27,9 +27,9 @@ describe("eventLine", () => {
     );
     expect(line({ charge_failed: { unit: 1 } })).toBe("The Charge of Marine failed.");
     expect(line({ player_passed: { player: 1 } })).toBe("Vex passed.");
-    expect(line({ victory_points_scored: { player: 0, amount: 2, supply: false } })).toBe(
-      "Mira scored 2 VP.",
-    );
+    expect(
+      line({ victory_points_scored: { player: 0, amount: 2, supply: false, marker: null } }),
+    ).toBe("Mira scored 2 VP.");
   });
 
   it("tells a roll with its successes", () => {

@@ -8,7 +8,6 @@ import type { ClientMessageSave, Command } from "../gen/engine";
 import { toast } from "../ui/toast";
 import { ConcedeButton } from "./ConcedeButton";
 import { ResultScreen } from "./ResultScreen";
-import type { Ledger } from "./scoring";
 import { RoomNotice } from "./RoomNotice";
 import { canConcede, takesCommands } from "./room-status";
 import { SaveButton, SaveNotice } from "./SaveGame";
@@ -49,7 +48,6 @@ export function EndNotice(props: {
   held: HeldView;
   info: GameInfo;
   names: [string, string];
-  ledger: Ledger;
   mission: MissionCard | undefined;
   onPlayOn(): void;
   onSave(ask: ClientMessageSave): void;
@@ -74,7 +72,6 @@ export function EndNotice(props: {
         view={props.held.view}
         seat={props.info.seat}
         names={props.names}
-        ledger={props.ledger}
         mission={props.mission}
         onPlayOn={props.onPlayOn}
         onClose={result_screen.close}
