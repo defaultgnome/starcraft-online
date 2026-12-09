@@ -1,6 +1,6 @@
 // The game screen on the live channel: the server's view, drawn and kept current.
 import { profileName } from "./unit-name";
-import { createEffect, createMemo, createSignal, Match, Show, Switch } from "solid-js";
+import { createEffect, createMemo, createSignal, Match, Show, Switch, untrack } from "solid-js";
 import { Async } from "../data/Async";
 import { useContentData } from "../data/content";
 import { type GameChannelListeners, type HeldView, useGameChannel } from "../data/game-channel";
@@ -22,7 +22,7 @@ import { PlayControls } from "./play/PlayControls";
 import { createPlay } from "./play/play-state";
 import { useTurnAlert } from "./play/use-turn-alert";
 import { EndNotice, GameActions } from "./GameEnd";
-import { addScores, empty_ledger } from "./scoring";
+import { addScores, emptyLedger } from "./scoring";
 import { ScoringButton } from "./ScoringView";
 import { clockAt, rejectionMessage, takesCommands } from "./room-status";
 import { playersOf } from "./view-model";
@@ -130,11 +130,11 @@ function LiveScreen(props: LiveScreenProps) {
     board,
   });
   // Per-round VP is only in the events; the view keeps totals.
-  const [ledger, setLedger] = createSignal(empty_ledger(props.held.view.round));
+  const [ledger, setLedger] = createSignal(emptyLedger(untrack(() => props.held.view.round)));
   const mission = () =>
     props.content.mission_cards.find((card) => card.id === props.held.view.mission);
   props.listeners.onEvents = (events, ack) => {
-    setLedger((kept) => addScores(kept, events));
+    setLedger((kept) => addScores(kept, events, props.held.view.round));
     play.received(events, ack);
     feedback.received(events);
   };

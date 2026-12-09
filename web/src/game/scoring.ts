@@ -16,10 +16,12 @@ export interface Ledger {
   rows: ScoreRow[];
 }
 
-export const empty_ledger = (round: number): Ledger => ({ round, rows: [] });
+export const emptyLedger = (round: number): Ledger => ({ round, rows: [] });
 
-export function addScores(ledger: Ledger, events: Event[]): Ledger {
-  let round = ledger.round;
+/** `viewRound` is the round of the view now: a resync can skip `round_started`. */
+export function addScores(ledger: Ledger, events: Event[], viewRound: number): Ledger {
+  const told = events.some((event) => "round_started" in event);
+  let round = told ? ledger.round : viewRound;
   const rows = ledger.rows.map((row) => ({
     ...row,
     mission: [...row.mission] as Pair,
