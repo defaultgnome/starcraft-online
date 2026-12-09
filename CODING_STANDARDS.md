@@ -32,8 +32,10 @@ Rules marked **(checked)** are enforced by `scripts/check.sh`; the reviewer appl
 
 ## Shape
 
-- **Functions:** at most 70 lines **(checked, Zig)**. Parent function owns control flow
-  (`if`/`switch`); helpers stay pure and leaf-like.
+- **Functions:** at most 70 lines **(checked)**: exactly in Zig; in web via Biome's
+  `noExcessiveLinesPerFunction` (approximate: counts body lines, can undercount nested closures;
+  test files exempt). Parent function owns control flow (`if`/`switch`); helpers stay pure and
+  leaf-like.
 - **Levels of abstraction:** one level per function; high-level functions call low-level ones.
 - **Files:** one concept per file; a second concept gets its own file. Zig: `snake_case.zig`,
   except a file that is itself a type (`PascalCase.zig`).

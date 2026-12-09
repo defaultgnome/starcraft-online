@@ -11,6 +11,7 @@ import { toWorld, type Viewport, zoomAt } from "./viewport";
 const zoom_step = 1.15;
 const middle_button = 1;
 
+// biome-ignore lint/complexity/noExcessiveLinesPerFunction: split tracked in follow-up
 export function MapCanvas(props: {
   scene: () => Scene;
   view: () => Viewport;

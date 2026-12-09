@@ -88,6 +88,7 @@ interface Subscription {
   asking: boolean;
 }
 
+// biome-ignore lint/complexity/noExcessiveLinesPerFunction: split tracked in follow-up
 export function createSocket(options: SocketOptions): Socket {
   const subscriptions = new Map<string, Subscription>();
   let socket: SocketLike | null = null;

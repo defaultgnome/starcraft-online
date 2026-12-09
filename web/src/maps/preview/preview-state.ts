@@ -28,6 +28,7 @@ const load_failure = "Can't load the rules engine.";
 
 export type Preview = ReturnType<typeof createPreview>;
 
+// biome-ignore lint/complexity/noExcessiveLinesPerFunction: split tracked in follow-up
 export function createPreview(page: EditorPage) {
   const [engine, setEngine] = createSignal<Engine | null>(null);
   const [engine_error, setEngineError] = createSignal<string | null>(null);
