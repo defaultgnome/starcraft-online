@@ -43,6 +43,8 @@
 /* The colour also paints behind the page's scrollbar, which the gradient does not reach and
    which is white otherwise. */
 html {
+  /* Dark native controls: the select popup reads on the dark theme. */
+  color-scheme: dark;
   min-height: 100%;
   background-color: var(--bg0);
 }
