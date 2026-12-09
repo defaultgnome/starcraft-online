@@ -41,6 +41,6 @@ export function reason(warning: Warning | null): string {
   return (
     `${count} of ${unit}'s Models cannot end In Coherency. A Model is removed only if no ` +
     `legal position exists for it, and ${them} none. ` +
-    `Go back to change the move, or go on to remove ${it}.`
+    `Go back to place ${it} yourself or change the move, or go on to remove ${it}.`
   );
 }
