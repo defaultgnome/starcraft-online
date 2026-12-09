@@ -67,14 +67,18 @@ function setup(actions: ActionKind[], first: Decision = activation(), broken: Br
       broken.measure === undefined ? { ok: { engaged: b === 9 } } : { failure: broken.measure },
   } as unknown as Engine;
   const made = createRoot((dispose) => {
-    const [selected, setSelected] = createSignal<number | null>(null, { ownedWrite: true });
+    const [picked, setPicked] = createSignal<number | null>(null, { ownedWrite: true });
     const [aimed, setAimed] = createSignal<number | null>(null, { ownedWrite: true });
     const [draft, setDraft] = createSignal<Move | null>(null, { ownedWrite: true });
     const [view, setView] = createSignal(viewOf(first));
     const board = {
-      selected,
-      select: vi.fn((unit: number | null) => void setSelected(unit)),
-      observer: () => selected(),
+      // Only your own Unit is selectable; anything picked is still the observer.
+      selected: () => (picked() === 1 ? 1 : null),
+      select: vi.fn((unit: number | null) => {
+        setPicked(unit);
+        setAimed(null);
+      }),
+      observer: picked,
       sightTarget: aimed,
       setSightTarget: vi.fn((unit: number | null) => void setAimed(unit)),
       setReach: vi.fn(),
@@ -134,7 +138,10 @@ describe("line of sight", () => {
     expect(board.setSightTarget).toHaveBeenLastCalledWith(8);
     expect(board.selected()).toBe(1);
     tap(8);
-    expect(board.selected()).toBe(8);
+    expect(board.observer()).toBe(8);
+    expect(board.sightTarget()).toBeNull();
+    tap(8);
+    expect(board.setSightTarget).toHaveBeenCalledTimes(1);
     act(() => toggleTool("line_of_sight"));
     dispose();
   });
