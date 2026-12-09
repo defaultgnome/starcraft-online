@@ -170,6 +170,9 @@ test("the board's queries answer on the fixture", () => {
   const spots = okOf(engine.placeFollowers(view, move));
   expect(spots).toHaveLength(2);
   expect(spots.every((spot) => spot.at !== null)).toBe(true);
+  const placed = spots.flatMap((spot) => (spot.at === null ? [] : [spot.at]));
+  expect(okOf(engine.checkFollowers(view, move, placed)).problem).toBeNull();
+  expect(okOf(engine.checkFollowers(view, move, [])).problem).toBe("end_illegal");
   expect(okOf(engine.measure(view, 1, 2)).engaged).toBe(false);
   expect(okOf(engine.visibleModels(view, 1, 2))).toHaveLength(3);
 });

@@ -3,6 +3,7 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const abilities = @import("../abilities.zig");
+const followers_action = @import("../actions/followers.zig");
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const GameView = @import("../game_view.zig").GameView;
@@ -113,6 +114,53 @@ pub fn placeFollowers(
         error.DeployRefused => unreachable,
     };
     return placement.spots;
+}
+
+/// Whether hand-placed Followers are accepted after a legal move (R-081).
+pub const FollowersCheck = struct {
+    /// Null when `followers` are legal.
+    problem: ?Problem,
+
+    pub const Problem = enum {
+        /// Not one position per Follower, off the battlefield, or not a legal end.
+        end_illegal,
+        not_in_coherency,
+    };
+};
+
+/// What `Command.followers` would be judged as, for a legal `move`: one position per Follower.
+pub fn checkFollowers(
+    arena: Allocator,
+    view: *const GameView,
+    move: Move,
+    followers: []const Point,
+) Error!FollowersCheck {
+    var scratch: Scratch = .{ .arena = arena };
+    const board = try scratch.boardOf(view);
+    const reader: Reader = .{ .view = view, .arena = arena, .scratch = &scratch };
+    const leader = try leadingModel(&reader, board, move.unit, move.leader);
+    const checked = try judge(&reader, &leader, move);
+    try scratch.check();
+    if (checked.problem != null) return error.IllegalMove;
+    const request: followers_action.Request = .{
+        .path = checked.path,
+        .rule = ruleOf(move),
+        .manual = followers,
+    };
+    const judged = try followers_action.manualSpots(
+        arena,
+        &leader.obstacles,
+        leader.unit.models,
+        move.leader,
+        request,
+    );
+    return switch (judged) {
+        .spots => .{ .problem = null },
+        .rejected => |rejection| .{ .problem = switch (rejection) {
+            .not_in_coherency => .not_in_coherency,
+            else => .end_illegal,
+        } },
+    };
 }
 
 /// Moving by the Unit's movement rules, as the server's moves do.

@@ -17,6 +17,7 @@ import { tools } from "../tools";
 import { deployedUnits, selectableUnits } from "./battlefield";
 import type { Glide } from "./glide";
 import {
+  type HandPlaced,
   type MovePreview,
   measureOf,
   previewOf,
@@ -125,6 +126,7 @@ function createPicks(options: BoardOptions) {
   const [selected_raw, select] = createSignal<number | null>(null);
   const [reach_raw, setReach] = createSignal<Reach | null>(null);
   const [draft_raw, setDraft] = createSignal<Move | null>(null);
+  const [placed_raw, setPlaced] = createSignal<HandPlaced[]>([]);
   const [target_raw, setSightTarget] = createSignal<number | null>(null);
   const [deployPick, setDeployPick] = createSignal<DeployPick | null>(null);
   const [marked, setMarked] = createSignal<number[]>([]);
@@ -162,6 +164,9 @@ function createPicks(options: BoardOptions) {
     setReach: (reach: Reach | null) => void setReach(reach),
     draft: createMemo(() => ofUnit(draft_raw())),
     setDraft: (draft: Move | null) => void setDraft(draft),
+    /** Followers the player put down by hand for the draft. */
+    placed: placed_raw,
+    setPlaced: (placed: HandPlaced[]) => void setPlaced(placed),
     sightTarget: createMemo(() => unitId(target_raw())),
     setSightTarget: (id: number | null) => void setSightTarget(id),
   };
@@ -173,7 +178,8 @@ function createQueries(options: BoardOptions, picks: ReturnType<typeof createPic
     (): Answer<Shading> => shadingOf(options.engine(), options.view(), picks.reach()),
   );
   const preview = createMemo(
-    (): Answer<MovePreview> => previewOf(options.engine(), options.view(), picks.draft()),
+    (): Answer<MovePreview> =>
+      previewOf(options.engine(), options.view(), picks.draft(), picks.placed()),
   );
   const sight = createMemo((): Answer<Sight> => {
     const observer = tools().line_of_sight ? picks.observer() : null;

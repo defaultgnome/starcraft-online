@@ -76,12 +76,14 @@ function setup(actions: ActionKind[], first: Decision = activation(), broken: Br
       setReach: vi.fn(),
       setDeployPick: vi.fn(),
       setMarked: vi.fn(),
+      setPlaced: vi.fn(),
       setDraft: vi.fn((move: Move | null) => void setDraft(move)),
       preview: () => {
         const move = draft();
         if (move === null) return { kind: "waiting" };
         const check = { problem: broken.problem ?? null, path: [], length: 540 };
-        return { kind: "ok", value: { move, check, followers: [], lost: [] } };
+        const rest = { followers: [], lost: [], manual: [], hand_problem: null, placed: [] };
+        return { kind: "ok", value: { move, check, ...rest } };
       },
     };
     const play = createPlay({

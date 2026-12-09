@@ -44,12 +44,13 @@ export type Staged =
   | { kind: "choose"; option: number }
   | { kind: "draft_pick"; option: number }
   | { kind: "hold"; unit: number }
-  | { kind: PathKind; unit: number; leader: number; to: Point }
+  // `followers`: where the player put every trailing Model by hand; absent places them for us.
+  | { kind: PathKind; unit: number; leader: number; to: Point; followers?: Point[] }
   // `from` is null where the player has no Entry Edge to come over.
   | { kind: "deploy"; unit: number; leader: number; from: Point | null; to: Point }
   | StagedAttack
   | { kind: "declare_charge"; unit: number; leader: number; targets: number[] }
-  | { kind: "charge_move"; unit: number; leader: number; to: Point }
+  | { kind: "charge_move"; unit: number; leader: number; to: Point; followers?: Point[] }
   | { kind: "mission_action"; unit: number; marker: number; action: CommandMissionActionKind }
   | { kind: "remove_casualties"; models: number[] }
   | StagedUse
@@ -77,7 +78,8 @@ export function commandOf(staged: Staged, decision: Decision): Command | null {
       return { draft_pick: { option: staged.option } };
     case "charge_move": {
       if (!("charge_move" in decision) || decision.charge_move.unit !== staged.unit) return null;
-      return { charge_move: { to: staged.to, waypoints: [], followers: [], impact: [] } };
+      const followers = staged.followers ?? [];
+      return { charge_move: { to: staged.to, waypoints: [], followers, impact: [] } };
     }
     case "remove_casualties":
       if (!("casualties" in decision)) return null;
@@ -176,10 +178,11 @@ function attackOf({ kind, unit, target, weapon, spotter, uses }: StagedAttack): 
   return kind === "ranged_attack" ? { ranged_attack: body } : { close_combat_attack: body };
 }
 
-// No waypoints or followers: the engine takes the shortest way and places the rest (R-001).
+// No waypoints: the engine takes the shortest way. Without hand-placed followers it places the
+// rest (R-001).
 function pathOf(
   kind: PathKind | "deploy",
-  path: { unit: number; leader: number; to: Point; from?: Point | null },
+  path: { unit: number; leader: number; to: Point; from?: Point | null; followers?: Point[] },
 ): Command {
   const body = {
     unit: path.unit,
@@ -187,7 +190,7 @@ function pathOf(
     waypoints: [],
     leader: path.leader,
     from: path.from ?? null,
-    followers: [],
+    followers: path.followers ?? [],
     via: { entry_edge: {} },
   };
   if (kind === "deploy") return { deploy: body };
