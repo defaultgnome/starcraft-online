@@ -38,7 +38,8 @@ function reason(warning: Warning | null): string {
   }
   const removed = count === 1 ? "It is" : "They are";
   return (
-    `${count} of ${unit}'s Models cannot be placed in Coherency, even after three ` +
-    `placement orders. ${removed} removed if you go on.`
+    `${count} of ${unit}'s Models have no legal position left, even after three ` +
+    `placement orders. ${removed} removed if you go on; every Model that has a legal ` +
+    "position stays."
   );
 }
