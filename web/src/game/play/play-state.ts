@@ -15,6 +15,7 @@ import type {
 import { toast } from "../../ui/toast";
 import { inputOpening, reactionRow } from "./ability-pick";
 import type { BoardModel } from "../board/board-state";
+import { baseReach } from "../board/battlefield";
 import { tools } from "../tools";
 import { ability_problem_words, problem_words } from "./action-words";
 import { createActivation } from "./activation";
@@ -304,13 +305,14 @@ function aimSpot(
   const view = options.view();
   const { thing } = asked;
   const lead = view.units.find((unit) => unit.id === asked.unit)?.models[asked.leader];
+  const held = view.units.find((unit) => unit.id === (thing as { unit?: number }).unit);
   const radius =
     "token" in thing
       ? view.tokens.find((token) => token.id === thing.token)?.circle.radius
-      : view.units.find((unit) => unit.id === thing.unit)?.models[0]?.base.circle.radius;
+      : held?.models[0] && baseReach(held.models[0].base);
   if (radius === undefined || lead === undefined) return;
   const tap = onMap(view, world);
-  const at = towards(lead.position, lead.base.circle.radius + radius + 1, tap);
+  const at = towards(lead.position, baseReach(lead.base) + radius + 1, tap);
   stage({ kind: "displace", at });
   options.board.setSpot({ at, radius });
 }
