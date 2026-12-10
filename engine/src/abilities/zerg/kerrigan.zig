@@ -31,6 +31,7 @@ pub const leaping_strike: Ability = .{
     .kind = .active,
     .open_aim = true,
     .takes_path = true,
+    .path_rule = .{ .place = .{ .distance = leaping_strike_distance } },
     .gate = aim.unengaged,
     .check = leapingStrikeCheck,
     .resolve = leapingStrikeResolve,

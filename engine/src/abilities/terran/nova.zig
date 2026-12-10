@@ -43,6 +43,7 @@ pub const phase_reactor_suit: Ability = .{
     .kind = .active,
     .open_aim = true,
     .takes_path = true,
+    .path_rule = .{ .place = .{ .distance = phase_reactor_distance } },
     .gate = aim.unengaged,
     .check = phaseReactorCheck,
     .resolve = phaseReactorResolve,

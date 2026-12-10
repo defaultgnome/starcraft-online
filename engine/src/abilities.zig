@@ -11,6 +11,7 @@ const data = @import("data");
 const command = @import("command.zig");
 const content = @import("content.zig");
 const effect = @import("effect.zig");
+const place_file = @import("abilities/place.zig");
 const ids = @import("ids.zig");
 const trigger_file = @import("trigger.zig");
 const arrival_file = @import("abilities/arrival.zig");
@@ -117,6 +118,9 @@ pub const Ability = struct {
     gate: ?*const fn (reader: *const Reader, use: Use) ?Rejection = null,
     /// It reads `Use.path`; a command giving one to any other ability is refused.
     takes_path: bool = false,
+    /// How the path it reads is judged, for the previews (`query/movement.zig`). Its resolve
+    /// reads the same values.
+    path_rule: PathRule = .unchecked,
     /// Its Unit targets may be the player's own Units hidden in Reserves (Closed Lists), shown
     /// before the use names them (ADR-0012).
     own_reserves_targets: bool = false,
@@ -125,6 +129,16 @@ pub const Ability = struct {
     arrive: ?*const fn (reader: *const Reader, arrival: Arrival) Permit = null,
 
     pub const Kind = data.AbilityText.Kind;
+
+    /// What an ability's path is, as a preview judges it.
+    pub const PathRule = union(enum) {
+        /// A Move Action of at most this many 1/100 inch, by ordinary Move rules.
+        move: i32,
+        /// PLACE (X): `distance` in 1/100 inch.
+        place: struct { distance: i32, rule: place_file.Rule = .{} },
+        /// Judged only when used (MORPH sets a new Unit).
+        unchecked,
+    };
 
     /// An ability not written yet: refused when used, never offered, silent otherwise.
     pub fn todo(kind: Kind) Ability {

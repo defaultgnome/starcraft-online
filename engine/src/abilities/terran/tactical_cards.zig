@@ -79,6 +79,7 @@ pub const go_go_go: Ability = .{
     .kind = .active,
     .open_aim = true,
     .takes_path = true,
+    .path_rule = .{ .move = go_go_go_distance },
     .gate = goGoGoGate,
     .check = goGoGoCheck,
     .resolve = goGoGoResolve,
