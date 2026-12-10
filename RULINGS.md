@@ -7,9 +7,11 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   the Model would keep its place and over the whole battlefield around the Leading Model.
   (since v2026_12)
 - R-002: Rulebook 12.10 and 12.11 costs differ from the data; which count? → The data's costs are
-  the rules version's costs; the rulebook value stays as a comment. (since v2026_12)
+  the rules version's costs: a point update followed the rulebook. Confirmed by the maintainer
+  (#22). (since v2026_12)
 - R-003: May a Unit marked Unique be taken twice? → No. Uniqueness is per card: a Variant and the
-  Unit it is a version of do not limit each other. (since v2026_12)
+  Unit it is a version of do not limit each other. One Unique Unit per list, confirmed by the
+  maintainer (#22). (since v2026_12)
 - R-004: How do two Units that exclude each other count? → The exclusion applies both ways and is
   reported once, on the later Unit. (since v2026_12)
 - R-005: May two upgrades without SPECIALIST replace the same weapon (Goliath)? → No: after the
@@ -165,7 +167,7 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   its centre. (since v2026_12)
 - R-071: When is an Instant Win checked? → After every Victory Point change. (since v2026_12)
 - R-072: What are Divide and Conquer's quarters? → The battlefield split by its two centre lines.
-  (since v2026_12)
+  Confirmed by the maintainer (#22). (since v2026_12)
 - R-073: Artefact Hunt "may CLAIM": who decides, and when? → A Choice for each eligible Unit in
   scoring, First Player first; by default it claims. (since v2026_12)
 - R-074: May a Mission Marker be on IMPASSABLE terrain? → No: a map that puts one there is refused.
@@ -253,7 +255,8 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   ability (FAQ), and after BURROWED Units gain HIDDEN at Round start. The loss lasts until a new
   source grants HIDDEN; BURROWED stays. (since v2026_12)
 - R-110: May a Unit carrying an Artefact be teleported? → Yes, and it drops the marker first:
-  PLACE, being set at a token and returning to Reserves all do. (since v2026_12)
+  PLACE, being set at a token and returning to Reserves all do. Confirmed by the maintainer
+  (#22). (since v2026_12)
 - R-111: What does a Biological Structure that "cannot gain BURROWED / be returned to Reserves" do
   when an ability would? → Neither happens, silently; an ability that would do nothing else is
   refused. (since v2026_12)
@@ -415,6 +418,16 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   on a PLACE from Reserves; its Speed is not changed. Read strictly, two 80 mm Bases cannot be
   within 3" Coherency without overlapping, so such a Unit could never enter play.
   (since v2026_12)
+- R-182: Who picks the spot when DISPLACEMENT sets the token beside the Leading Model? → The
+  engine; the player names none. Of the spots in Base contact with the Leading Model where the
+  token fits (the unoccupied space Force Wall asks for), the one nearest where the token lay.
+  It is set at once when the move ends, before Reactions and passives to the move are offered,
+  for a Move, Deploy, Run, Charge, Disengage, Close Ranks and the Special Ability moves (a
+  move Directly Towards or Away, a Deploy by Faction Indicator). (since v2026_12)
+- R-183: What if no spot in Base contact is free, and what of a Unit with DISPLACEMENT? → The
+  token goes to the nearest free spot, looked for by quarter inches outward up to 5" past
+  contact; if there is none it stays and overlaps. No Unit has DISPLACEMENT in the data yet,
+  so only tokens are displaced. (since v2026_12)
 
 - R-178: Where is a Blast Template weapon's template set, and how wide is it? Rules 8.7.6 only
   say it covers as much of the target Model's base as possible, and give no size. →

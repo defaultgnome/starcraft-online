@@ -12,6 +12,7 @@ const characteristics = @import("../rules/characteristics.zig");
 const supply = @import("../rules/supply.zig");
 const activation = @import("../flow/activation.zig");
 const reactions = @import("../reactions.zig");
+const displacement = @import("displacement.zig");
 const followers = @import("followers.zig");
 const casualties = @import("../attack/casualties.zig");
 const abilities = @import("../abilities.zig");
@@ -71,8 +72,9 @@ pub fn deployMove(
     const staged = try followers.stageRuled(exec, unit, path.leader, from, rules);
     const rejection = try reposition(exec, &staged, path, .{ .deploy = zones }, budget);
     if (rejection) |refused| return refused;
+    try displacement.displace(exec, unit, path.leader);
     try reactions.offer(exec, .{ .unit_deployed = .{ .unit = unit } });
-    try followers.moveEnded(exec, unit, .deploy);
+    try followers.moveEnded(exec, unit, path.leader, .deploy);
     return null;
 }
 
@@ -160,7 +162,7 @@ pub fn disengage(exec: *Exec, unit: ids.UnitId, path: Command.UnitPath) Exec.Err
     }
     if (try reposition(exec, &staged, path, .move, budget)) |rejection| return rejection;
     try exec.emit(.{ .disengaged = .{ .unit = unit, .penalty = penalty } });
-    try followers.moveEnded(exec, unit, .disengage);
+    try followers.moveEnded(exec, unit, path.leader, .disengage);
     return null;
 }
 
@@ -194,7 +196,7 @@ fn unengagedMove(
     const staged = try followers.stageRuled(exec, unit, path.leader, null, rules);
     const budget = how.distance orelse budgetOf(speed);
     if (try reposition(exec, &staged, path, .move, budget)) |rejection| return rejection;
-    try followers.moveEnded(exec, unit, how.action);
+    try followers.moveEnded(exec, unit, path.leader, how.action);
     return null;
 }
 

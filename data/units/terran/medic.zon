@@ -12,7 +12,7 @@
     .size = 2,
     .base_diameter_mm = 32,
     .composition = .{
-        .{ .models = 3, .cost_minerals = 120 }, // rulebook 12.10: 110
+        .{ .models = 3, .cost_minerals = 120 },
     },
     .supply = .{
         .{ .models_min = 1, .supply = 0 },
@@ -96,7 +96,7 @@
         .{
             .id = .stabilizer_medpacks,
             .name = "Stabilizer Medpacks",
-            .cost_minerals = .{20}, // rulebook 12.10: 30
+            .cost_minerals = .{20},
             .ability = .{
                 .id = .stabilizer_medpacks,
                 .name = "Stabilizer Medpacks",

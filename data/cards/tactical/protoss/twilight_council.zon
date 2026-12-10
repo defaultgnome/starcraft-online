@@ -3,7 +3,7 @@
     .name = "Twilight Council",
     .faction = .protoss,
     .wave = 1,
-    .cost_gas = 40, // rulebook 12.11: 45
+    .cost_gas = 40,
     .unique = true,
     .slots = .{ .elite = 1, .support = 1 },
     .resource = 1,

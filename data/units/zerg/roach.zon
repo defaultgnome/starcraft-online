@@ -82,7 +82,7 @@
         .{
             .id = .glial_reconstitution,
             .name = "Glial Reconstitution",
-            .cost_minerals = .{10}, // rulebook 12.10: 20
+            .cost_minerals = .{10},
             .ability = .{
                 .id = .glial_reconstitution,
                 .name = "Glial Reconstitution",

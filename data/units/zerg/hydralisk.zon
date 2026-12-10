@@ -66,7 +66,7 @@
         .{
             .id = .ancillary_carapace,
             .name = "Ancillary Carapace",
-            .cost_minerals = .{ 20, 30 }, // rulebook 12.10: 20, 40
+            .cost_minerals = .{ 20, 30 },
             .ability = .{
                 .id = .ancillary_carapace,
                 .name = "Ancillary Carapace",
@@ -90,7 +90,7 @@
         .{
             .id = .grooved_spines,
             .name = "Grooved Spines",
-            .cost_minerals = .{ 20, 30 }, // rulebook 12.10: 20, 40
+            .cost_minerals = .{ 20, 30 },
             .ability = .{
                 .id = .grooved_spines,
                 .name = "Grooved Spines",
@@ -110,7 +110,7 @@
         .{
             .id = .lurking,
             .name = "Lurking",
-            .cost_minerals = .{ 10, 10 }, // rulebook 12.10: 10, 20
+            .cost_minerals = .{ 10, 10 },
             .ability = .{
                 .id = .lurking,
                 .name = "Lurking",

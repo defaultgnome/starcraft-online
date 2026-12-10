@@ -75,7 +75,7 @@
         .{
             .id = .hallucination,
             .name = "Hallucination",
-            .cost_minerals = .{20}, // rulebook 12.10: 30
+            .cost_minerals = .{20},
             .ability = .{
                 .id = .hallucination,
                 .name = "Hallucination",
@@ -88,7 +88,7 @@
         .{
             .id = .solid_field_projectors,
             .name = "Solid-Field Projectors",
-            .cost_minerals = .{10}, // rulebook 12.10: 20
+            .cost_minerals = .{10},
             .ability = .{
                 .id = .solid_field_projectors,
                 .name = "Solid-Field Projectors",

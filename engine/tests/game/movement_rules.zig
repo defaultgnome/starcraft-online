@@ -71,3 +71,164 @@ test "a Size 3 Move across a Force Wall removes it" {
     try expect(removed);
     try expectEqual(0, scenario.view().tokens.len);
 }
+
+fn displacementToken(scenario: *GameScenario, owner: u8, centre: Point) !void {
+    try scenario.apply(.{ .token_added = .{
+        .id = 9,
+        .kind = .shade,
+        .owner = owner,
+        .from_unit = null,
+        .circle = .{ .centre = centre, .radius = 100 },
+        .displacement = true,
+    } });
+}
+
+test "DISPLACEMENT: a Move ending on the token sets it in Base contact with the Leading Model" {
+    var scenario = GameScenario.init(table);
+    defer scenario.deinit();
+    const marine = try scenario.unit(0, .marine, 1, &.{});
+    try scenario.place(marine, &.{at(1000, 1000)});
+    const enemy = try scenario.unit(1, .marine, 1, &.{});
+    try scenario.place(enemy, &.{at(4000, 3000)});
+    try displacementToken(&scenario, 1, at(1500, 1000));
+    try scenario.decide(.{ .activation = .{ .player = 0 } });
+    const result = try moveTo(&scenario, marine, at(1550, 1000));
+    try expect(result == .accepted);
+    const leader = scenario.unitOf(marine).models[0];
+    try expectEqual(at(1550, 1000), leader.position);
+    const token = scenario.view().tokens[0];
+    const dx: i64 = token.circle.centre.x - leader.position.x;
+    const dy: i64 = token.circle.centre.y - leader.position.y;
+    const reach: i64 = token.circle.radius + leader.base.circle.radius;
+    try expect(dx * dx + dy * dy >= reach * reach);
+    try expect(dx * dx + dy * dy <= (reach + 2) * (reach + 2));
+}
+
+test "DISPLACEMENT: a token the move does not end on stays" {
+    var scenario = GameScenario.init(table);
+    defer scenario.deinit();
+    const marine = try scenario.unit(0, .marine, 1, &.{});
+    try scenario.place(marine, &.{at(1000, 1000)});
+    const enemy = try scenario.unit(1, .marine, 1, &.{});
+    try scenario.place(enemy, &.{at(4000, 3000)});
+    try displacementToken(&scenario, 1, at(1500, 1000));
+    try scenario.decide(.{ .activation = .{ .player = 0 } });
+    try expect((try moveTo(&scenario, marine, at(1700, 1000))) == .accepted);
+    try expectEqual(at(1500, 1000), scenario.view().tokens[0].circle.centre);
+}
+
+/// The token is in Base contact with `leader` (to the rounding of a spot) and clear of it.
+fn expectBeside(scenario: *const GameScenario, leader: engine.Model) !void {
+    const token = scenario.view().tokens[0];
+    const dx: i64 = token.circle.centre.x - leader.position.x;
+    const dy: i64 = token.circle.centre.y - leader.position.y;
+    const reach: i64 = token.circle.radius + leader.base.circle.radius;
+    try expect(dx * dx + dy * dy >= reach * reach);
+    try expect(dx * dx + dy * dy <= (reach + 2) * (reach + 2));
+}
+
+test "DISPLACEMENT: a contact spot a model holds is skipped for the nearest free one" {
+    var scenario = GameScenario.init(table);
+    defer scenario.deinit();
+    const marine = try scenario.unit(0, .marine, 1, &.{});
+    try scenario.place(marine, &.{at(1550, 1500)});
+    const enemy = try scenario.unit(1, .marine, 1, &.{});
+    try scenario.place(enemy, &.{at(4000, 3000)});
+    const blocker = try scenario.unit(0, .marine, 1, &.{});
+    // Where the token would go, straight towards where it lay.
+    try scenario.place(blocker, &.{at(1387, 1000)});
+    try displacementToken(&scenario, 1, at(1500, 1000));
+    try scenario.decide(.{ .activation = .{ .player = 0 } });
+    try expect((try moveTo(&scenario, marine, at(1550, 1000))) == .accepted);
+    const leader = scenario.unitOf(marine).models[0];
+    try expectBeside(&scenario, leader);
+    const token = scenario.view().tokens[0].circle;
+    try expect(!engine.geometry.circlesOverlap(token, .{
+        .centre = at(1387, 1000),
+        .radius = leader.base.circle.radius,
+    }));
+}
+
+test "DISPLACEMENT: with no room for the token it stays where it lay" {
+    const small: engine.Battlefield = .{ .width = 400, .height = 400, .terrain = &.{} };
+    var scenario = GameScenario.init(small);
+    defer scenario.deinit();
+    const marine = try scenario.unit(0, .marine, 1, &.{});
+    try scenario.place(marine, &.{at(110, 200)});
+    try displacementToken(&scenario, 1, at(275, 200));
+    try scenario.decide(.{ .activation = .{ .player = 0 } });
+    try expect((try moveTo(&scenario, marine, at(200, 200))) == .accepted);
+    try expectEqual(at(275, 200), scenario.view().tokens[0].circle.centre);
+}
+
+test "DISPLACEMENT: a Follower may not end on the token" {
+    var scenario = GameScenario.init(table);
+    defer scenario.deinit();
+    const marines = try scenario.unit(0, .marine, 2, &.{});
+    try scenario.place(marines, &.{ at(1000, 1000), at(1000, 874) });
+    const enemy = try scenario.unit(1, .marine, 1, &.{});
+    try scenario.place(enemy, &.{at(4000, 3000)});
+    try displacementToken(&scenario, 1, at(1000, 1400));
+    try scenario.decide(.{ .activation = .{ .player = 0 } });
+    const result = try scenario.command(0, .{ .move = .{
+        .unit = marines,
+        .to = at(1000, 1126),
+        .followers = &.{at(1000, 1400)},
+    } });
+    try expect(result == .rejected);
+    try expectEqual(at(1000, 1000), scenario.unitOf(marines).models[0].position);
+}
+
+test "DISPLACEMENT: a Charge ending on the token sets it beside the Leading Model" {
+    var scenario = GameScenario.init(table);
+    defer scenario.deinit();
+    try scenario.phase(1, .assault);
+    const roaches = try scenario.unit(0, .roach, 1, &.{});
+    const marauders = try scenario.unit(1, .marauder, 1, &.{});
+    try scenario.place(roaches, &.{at(1000, 1000)});
+    try scenario.place(marauders, &.{at(1876, 1000)});
+    try displacementToken(&scenario, 1, at(1700, 1000));
+    try scenario.decide(.{ .activation = .{ .player = 0 } });
+    try scenario.forceDice(&.{3});
+    const declared: engine.Command = .{ .declare_charge = .{
+        .unit = roaches,
+        .targets = &.{marauders},
+    } };
+    _ = try scenario.command(0, declared);
+    const result = try scenario.command(0, .{ .charge_move = .{ .to = at(1700, 1000) } });
+    try expect(result == .accepted);
+    try expectBeside(&scenario, scenario.unitOf(roaches).models[0]);
+}
+
+test "DISPLACEMENT: a Deploy ending on the token sets it aside before the Reactions" {
+    var scenario = GameScenario.init(table);
+    defer scenario.deinit();
+    try scenario.apply(.{ .deployment_set = .acropolis });
+    try scenario.apply(.{ .colour_set = .{ .player = 0, .colour = .red } });
+    try scenario.apply(.{ .colour_set = .{ .player = 1, .colour = .blue } });
+    const marines = try scenario.unit(0, .marine, 0, &.{});
+    const enemy = try scenario.unit(1, .marine, 1, &.{});
+    try scenario.place(enemy, &.{at(3000, 2000)});
+    var unplaced = scenario.unitOf(marines).*;
+    unplaced.model_count_starting = 1;
+    try scenario.replaceUnit(unplaced);
+    try displacementToken(&scenario, 1, at(900, 400));
+    try scenario.decide(.{ .activation = .{ .player = 0 } });
+    const result = try scenario.command(0, .{ .deploy = .{
+        .unit = marines,
+        .from = at(900, -63),
+        .to = at(900, 337),
+    } });
+    try expect(result == .accepted);
+    try expectBeside(&scenario, scenario.unitOf(marines).models[0]);
+    var moved_at: ?usize = null;
+    var offered_at: ?usize = null;
+    var landed = false;
+    for (result.accepted, 0..) |event, index| {
+        if (event == .token_moved) moved_at = index;
+        if (event == .leading_model_moved) landed = true;
+        if (event == .decision_pushed and landed and offered_at == null) offered_at = index;
+    }
+    try expect(moved_at != null);
+    if (offered_at) |offered| try expect(moved_at.? < offered);
+}

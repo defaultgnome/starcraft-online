@@ -3,7 +3,7 @@
     .name = "Barracks (Tech Lab)",
     .faction = .terran,
     .wave = 1,
-    .cost_gas = 40, // rulebook 12.11: 45
+    .cost_gas = 40,
     .unique = true,
     .slots = .{ .core = 1, .elite = 1 },
     .resource = 2,

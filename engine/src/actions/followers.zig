@@ -6,6 +6,7 @@ const base_size = @import("../base_size.zig");
 const assert = std.debug.assert;
 const abilities = @import("../abilities.zig");
 const artefact_hunt = @import("../missions/artefact_hunt.zig");
+const displacement = @import("displacement.zig");
 const casualties = @import("../attack/casualties.zig");
 const characteristics = @import("../rules/characteristics.zig");
 const content = @import("../content.zig");
@@ -254,7 +255,9 @@ pub fn placeAll(exec: *Exec, staged: *const Staged, request: Request) Exec.Error
         try emitMove(exec, staged, request.path, spots);
     }
     // The other Actions' callers say when their move has ended.
-    if (request.goal == .close_ranks) try moveEnded(exec, staged.unit.id, .close_ranks);
+    if (request.goal == .close_ranks) {
+        try moveEnded(exec, staged.unit.id, staged.leader, .close_ranks);
+    }
     return .placed;
 }
 
@@ -262,10 +265,12 @@ pub fn placeAll(exec: *Exec, staged: *const Staged, request: Request) Exec.Error
 pub fn moveEnded(
     exec: *Exec,
     unit: ids.UnitId,
+    leader: ids.ModelIndex,
     action: ActionKind,
 ) Exec.Error!void {
     // A Model lost on the way may have Destroyed the Unit.
     if (!exec.view().findUnit(unit).?.onBattlefield()) return;
+    try displacement.displace(exec, unit, leader);
     const ended: Trigger = .{ .move_ended = .{ .unit = unit, .action = action } };
     try reactions.offer(exec, ended);
     try notify.notify(exec, ended);
