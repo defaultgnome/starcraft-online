@@ -21,6 +21,7 @@ export function CatalogPanel(props: {
               type="search"
               icon="search"
               placeholder="Search"
+              autocomplete="off"
               value={search()}
               onInput={setSearch}
             />

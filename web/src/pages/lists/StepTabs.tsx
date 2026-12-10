@@ -17,7 +17,7 @@ export function StepTabs(props: {
           <button
             type="button"
             class={[
-              "fr flex min-w-0 cursor-pointer items-center gap-4 px-4 py-3 text-left",
+              "fr flex min-w-0 items-center gap-4 px-4 py-3 text-left",
               "max-md:flex-col max-md:gap-1 max-md:px-1 max-md:py-2 max-md:text-center",
               { "is-sel": props.step === step },
             ]}

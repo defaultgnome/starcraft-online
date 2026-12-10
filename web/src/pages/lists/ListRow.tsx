@@ -58,10 +58,10 @@ export function ListRow(props: { list: ArmyList; onDelete: (list: ArmyList) => v
       </div>
       <div class="flex gap-2.5 max-md:basis-full">
         <Button size="small" class="max-md:flex-1" href={paths.lists(String(props.list.id))()}>
-          Edit
+          Edit<span class="sr-only"> {props.list.name}</span>
         </Button>
         <Button size="small" class="max-md:flex-1" onClick={() => props.onDelete(props.list)}>
-          Delete
+          Delete<span class="sr-only"> {props.list.name}</span>
         </Button>
       </div>
     </div>
@@ -77,7 +77,7 @@ function IssueMark(props: { count: number }) {
       <button
         type="button"
         class={[
-          "border-bad text-bad relative flex size-6 cursor-pointer items-center justify-center",
+          "border-bad text-bad relative flex size-6 items-center justify-center",
           "rounded-full border font-bold before:absolute before:-inset-2.5",
         ]}
         aria-label={text()}

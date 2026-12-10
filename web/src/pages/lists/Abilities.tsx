@@ -12,7 +12,7 @@ export function Abilities(props: { abilities: AbilityText[]; faction: Faction })
   return (
     <Show when={props.abilities.length > 0}>
       <details class="t1 text-[13px]">
-        <summary class="tl cursor-pointer py-1">
+        <summary class="tl py-1">
           {props.abilities.map((ability) => ability.name).join(", ")}
         </summary>
         <dl class="flex flex-col gap-1.5 pb-1">

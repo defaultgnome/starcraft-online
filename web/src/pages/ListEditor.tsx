@@ -15,7 +15,7 @@ export default function ListEditor() {
   const content = useContentData();
   const is_new = () => params.id === "new";
   const found = () => lists.data?.find((list) => String(list.id) === params.id);
-  useTitle(() => (is_new() ? "New list" : "Edit list"));
+  useTitle(() => (is_new() ? "New list" : `Edit ${found()?.name ?? "list"}`));
 
   return (
     <main class="mx-auto flex w-full max-w-[1320px] flex-1 flex-col gap-6 p-4 md:p-8">
