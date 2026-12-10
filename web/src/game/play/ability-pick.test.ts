@@ -53,7 +53,7 @@ const viewOf = (decision: Decision) =>
 
 const engine = {
   legalActions: () => ({ ok: [] }),
-  usableAbilities: () => ({ ok: [{ owner: { unit: 1 }, ability: "orders" }] }),
+  usableAbilities: () => ({ ok: [{ owner: { unit: 1 }, ability: "orders", discounts: [1] }] }),
   eligibleReactions: () => ({ ok: [{ owner: { card: 0 }, ability: "daeuhl" }] }),
 } as unknown as Engine;
 
@@ -238,7 +238,7 @@ describe("aiming an ability", () => {
 
   it("offers the cards that discount, and sends the one named", () => {
     const made = aimed();
-    made.choose("Discount: ancestral_wisdom (Daelaam)");
+    made.choose("Discount: Daelaam");
     made.act(made.play.confirm);
     expect(made.sent[0]).toMatchObject({ use_ability: { discounts: [{ card: 1 }] } });
     made.dispose();

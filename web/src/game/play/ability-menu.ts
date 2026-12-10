@@ -19,6 +19,8 @@ export interface AbilityMenuInput {
   content: ContentData;
   view: GameView;
   seat: number;
+  /** The cards the engine lets discount the ability aimed. */
+  discounts: readonly number[];
   edit: (change: Edit) => void;
 }
 
@@ -166,7 +168,7 @@ function discountRow(input: AbilityMenuInput, draft: Draft) {
   const { content, view, seat, edit } = input;
   const named = (discount: Discount) =>
     draft.discounts.some((other) => JSON.stringify(other) === JSON.stringify(discount));
-  const cards = draft.mode === "use" ? discounters(content, view, seat, draft.owner) : [];
+  const cards = draft.mode === "use" ? discounters(content, view, seat, input.discounts) : [];
   const offered = cards.map(({ index, label }) =>
     entry(label, named({ card: index }), () => edit({ discount: { card: index } })),
   );

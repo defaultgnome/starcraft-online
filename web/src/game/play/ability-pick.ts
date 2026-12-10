@@ -95,7 +95,9 @@ export function createAbilityPick(options: AbilityPickOptions) {
       const seat = options.seat();
       if (now === null || seat === null) return null;
       if ("listed" in now) return listMenu(options, seat, now.listed, open);
-      const input = { content: options.content(), view: options.view(), seat, edit: change };
+      const discounts = discountsOf(options, now.draft);
+      const view = options.view();
+      const input = { content: options.content(), view, seat, discounts, edit: change };
       return abilityMenu(input, now.draft);
     },
     marked(): number[] {
@@ -174,6 +176,14 @@ export function usableOf(options: AbilityPickOptions, unit: number): AbilityOpti
   if ("activation" in top && own.activated_in === view.phase) return [];
   const found = options.engine()?.usableAbilities(view, unit);
   return found !== undefined && "ok" in found ? found.ok : [];
+}
+
+/** The cards the engine lets discount the ability being used; none for any other draft. */
+function discountsOf(options: AbilityPickOptions, { mode, unit, owner, ability }: Draft): number[] {
+  if (mode !== "use" || unit === null) return [];
+  const same = (other: AbilityOption) =>
+    other.ability === ability && JSON.stringify(other.owner) === JSON.stringify(owner);
+  return usableOf(options, unit).find(same)?.discounts ?? [];
 }
 
 export function inputOpening({ owner, ability, kind }: DecisionAbilityInput): Opening {

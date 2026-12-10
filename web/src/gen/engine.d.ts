@@ -292,6 +292,7 @@ export interface EligibleReactionsInput {
 export interface AbilityOption {
   owner: AbilityOwner;
   ability: AbilityId;
+  discounts: number[];
 }
 
 export interface MarkerControlInput {

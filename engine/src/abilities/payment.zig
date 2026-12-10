@@ -44,12 +44,12 @@ pub fn check(
     return null;
 }
 
-/// Whether some of the player's Ready cards could pay `cost`.
+/// Whether some of the player's Ready cards, but those of `left_out`, could pay `cost`.
 pub fn affordable(
     view: *const GameView,
     player: ids.PlayerId,
     cost: ?data.AbilityText.Cost,
-    used_card: ?CardIndex,
+    left_out: []const CardIndex,
 ) bool {
     const needed: u32 = switch (cost orelse return true) {
         .amount => |amount| amount,
@@ -58,9 +58,7 @@ pub fn affordable(
     var total: u32 = 0;
     for (view.players[player].cards, 0..) |held, index| {
         if (held.exhausted) continue;
-        if (used_card) |used| {
-            if (index == used) continue;
-        }
+        if (std.mem.findScalar(CardIndex, left_out, @intCast(index)) != null) continue;
         total += resourceOf(view, held.card);
     }
     return total >= needed;
@@ -162,7 +160,7 @@ test "affordable counts the Ready cards but the one being used" {
     try fixture.init();
     defer fixture.arena.deinit();
     const view = &fixture.state.public;
-    try std.testing.expect(affordable(view, 0, .{ .amount = 5 }, null));
-    try std.testing.expect(!affordable(view, 0, .{ .amount = 5 }, 0));
-    try std.testing.expect(affordable(view, 0, null, null));
+    try std.testing.expect(affordable(view, 0, .{ .amount = 5 }, &.{}));
+    try std.testing.expect(!affordable(view, 0, .{ .amount = 5 }, &.{0}));
+    try std.testing.expect(affordable(view, 0, null, &.{}));
 }

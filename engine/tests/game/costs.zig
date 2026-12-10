@@ -443,6 +443,31 @@ test "an ability affordable only after a reduction or Consume is listed" {
     try expect(try listed(discounting, &s, defiler, .plague));
 }
 
+test "a listed ability names the cards that may discount it" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    s.useAbilities(&discounting);
+    const medics = try s.put(0, .medic, .{ .at = &.{at(1000, 1000)} });
+    const marines = try s.put(0, .marine, .{ .at = &.{at(1400, 1000)} });
+    try s.deal(0, &.{ .{ .card = armed_forces }, .{ .card = academy } });
+    s.setPhase(.movement);
+    const reader = s.reader();
+    const found = try engine.query.usableAbilitiesOf(&reader, medics);
+    for (found) |option| {
+        if (option.ability != .medpack) continue;
+        try std.testing.expectEqualSlices(u16, &.{1}, option.discounts);
+    }
+    // A Marine is no Support Unit: Advanced Training takes nothing off for it.
+    for (try engine.query.usableAbilitiesOf(&reader, marines)) |option| {
+        try expectEqual(0, option.discounts.len);
+    }
+    // An Exhausted card, or a Reaction already used, may not be named.
+    try s.deal(0, &.{ .{ .card = armed_forces }, .{ .card = academy, .exhausted = true } });
+    for (try engine.query.usableAbilitiesOf(&reader, medics)) |option| {
+        try expectEqual(0, option.discounts.len);
+    }
+}
+
 /// A Reaction of the Unit that costs 1, with Khala's Gift as an Effect.
 fn reacting(id: data.AbilityId) abilities.Ability {
     return switch (id) {
