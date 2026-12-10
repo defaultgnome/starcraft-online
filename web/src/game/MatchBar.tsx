@@ -1,21 +1,22 @@
 import type { JSX } from "@solidjs/web";
-import { Show } from "solid-js";
+import { For, Show } from "solid-js";
 import type { GameView } from "../gen/engine";
 import { Avatar } from "../ui/Avatar";
 import { Icon } from "../ui/Icon";
+import { InfoPopover } from "../ui/InfoPopover";
 import { GameMenu } from "./GameMenu";
-import { formatClock, type PlayerInfo, phase_labels } from "./view-model";
+import { type ChipInfo, formatClock, type PlayerInfo, phase_labels } from "./view-model";
 
 /** The one HUD row: ≡ menu, player, the round in the middle, player. */
 export function MatchBar(props: {
   view: GameView;
   players: [PlayerInfo, PlayerInfo];
   active: [boolean, boolean];
-  /** The Supply Pool; null is unlimited (or not yet known). */
-  supply_pool: number | null;
+  /** The Supply Pool; "∞" is unlimited, null is not yet known. */
+  supply_pool: number | "∞" | null;
   /** The Mission and Deployment Cards' names, once set. */
-  mission: string | null;
-  deployment: string | null;
+  mission: ChipInfo | null;
+  deployment: ChipInfo | null;
   /** In the ≡ menu, above Settings: Scoring, Save, Concede. */
   actions?: JSX.Element;
 }) {
@@ -36,8 +37,8 @@ export function MatchBar(props: {
         <span class="t1 text-xs font-semibold max-md:text-[10px]">
           {phase_labels[props.view.phase]}
         </span>
-        <Chip label="Mission" name={props.mission} />
-        <Chip label="Deployment" name={props.deployment} />
+        <Chip label="Mission" card={props.mission} />
+        <Chip label="Deployment" card={props.deployment} />
         <span class="tl text-xs max-lg:hidden">
           Pool <span class="num text-[13px]">{props.supply_pool ?? "—"}</span>
         </span>
@@ -55,13 +56,19 @@ export function MatchBar(props: {
   );
 }
 
-/** A card's name in the middle of the bar. Hidden when the room runs short. */
-function Chip(props: { label: string; name: string | null }) {
+/** A card's name in the middle of the bar, its text behind an ⓘ. Hidden when room runs short. */
+function Chip(props: { label: string; card: ChipInfo | null }) {
   return (
-    <Show when={props.name}>
-      {(name) => (
-        <span class="tl text-xs max-xl:hidden" title={props.label}>
-          {name()}
+    <Show when={props.card}>
+      {(card) => (
+        <span class="tl flex items-center gap-1 text-xs max-xl:hidden">
+          <span title={props.label}>{card().name}</span>
+          <InfoPopover label={`${props.label}: ${card().name}`}>
+            <h2 class="h2 mb-1 text-base">
+              {props.label}: {card().name}
+            </h2>
+            <For each={card().lines}>{(line) => <p class="t1 mb-1.5">{line}</p>}</For>
+          </InfoPopover>
         </span>
       )}
     </Show>
