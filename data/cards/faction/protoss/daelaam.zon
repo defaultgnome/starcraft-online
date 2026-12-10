@@ -3,7 +3,7 @@
     .name = "Daelaam",
     .faction = .protoss,
     .wave = 1,
-    .slots = .{ .core = 3, .elite = 1, .support = 1, .air = 1 },
+    .slots = .{ .core = 3, .elite = 1, .support = 1 },
     .resource = 1,
     .abilities = .{
         .{

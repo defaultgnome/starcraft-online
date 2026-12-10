@@ -107,7 +107,6 @@ pub const ArmySlotCounts = struct {
     core: u16 = 0,
     elite: u16 = 0,
     support: u16 = 0,
-    air: u16 = 0,
     hero: u16 = 0,
 };
 
@@ -716,7 +715,6 @@ test "rulebook 9.1 Army Building Example is legal" {
         .core = 8,
         .elite = 2,
         .support = 3,
-        .air = 1,
         .hero = 1,
     }, report.slots_open);
     try testing.expectEqual(ArmySlotCounts{
