@@ -106,6 +106,7 @@ function setup(actions: ActionKind[], first: Decision = activation(), broken: Br
       setDeployPick: vi.fn(),
       setMarked: vi.fn(),
       setBlast: vi.fn(),
+      setSpot: vi.fn(),
       setPlaced: vi.fn(),
       setDraft: vi.fn((move: Move | null) => void setDraft(move)),
       preview: () => {

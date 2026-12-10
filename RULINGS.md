@@ -419,15 +419,24 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   within 3" Coherency without overlapping, so such a Unit could never enter play.
   (since v2026_12)
 - R-182: Who picks the spot when DISPLACEMENT sets the token beside the Leading Model? → The
-  engine; the player names none. Of the spots in Base contact with the Leading Model where the
-  token fits (the unoccupied space Force Wall asks for), the one nearest where the token lay.
-  It is set at once when the move ends, before Reactions and passives to the move are offered,
-  for a Move, Deploy, Run, Charge, Disengage, Close Ranks and the Special Ability moves (a
-  move Directly Towards or Away, a Deploy by Faction Indicator). (since v2026_12)
-- R-183: What if no spot in Base contact is free, and what of a Unit with DISPLACEMENT? → The
-  token goes to the nearest free spot, looked for by quarter inches outward up to 5" past
-  contact; if there is none it stays and overlaps. A Unit with DISPLACEMENT (Gliding) is set
-  the same way (R-198). (since v2026_12)
+  player whose Leading Model ended on it (confirmed by the maintainer, 2026-12-10). They set it in
+  Base contact with the Leading Model, where the token fits (the unoccupied space Force Wall asks
+  for). The engine asks as the move ends, for a Move, Deploy, Run, Charge, Disengage, Close
+  Ranks and the Special Ability moves (a move Directly Towards or Away, a Deploy by Faction
+  Indicator), and the Reactions and passives to the move are offered only once the last thing
+  is set. The answer is an aim: a spot already as good is taken as it is; otherwise the thing
+  is set where the line from the Leading Model's centre to the aim meets Base contact (a
+  contact band is a few hundredths of an inch wide, so a tap cannot hit it). If that spot is
+  not free, the answer is refused and the player aims again. If the player is out of time, the
+  token goes to the contact spot nearest where it lay. A token with no spot is left where it
+  lay, and nothing is asked. (since v2026_12)
+- R-183: What if no spot in Base contact is free, and what of several things under one Leading
+  Model, or a Unit with DISPLACEMENT? → The player sets it as close to the Leading Model as a
+  free spot can be (the engine accepts the nearest quarter inch outward that has a free spot, up
+  to 5" past contact; none: it stays and overlaps). The free spots are looked for in 64
+  directions, so a free arc narrower than about 6 degrees may be missed. Each token or Unit is
+  asked about in turn: tokens in the order they were set, then Units by id. A Unit with
+  DISPLACEMENT (Gliding) is set the same way (R-198). (since v2026_12)
 
 - R-173: How many Roachlings does SUMMON (Roachling) bring? → 3, the most its card allows
   (1-3 Models). Confirmed by the maintainer (2026-12-10). (since v2026_12)
@@ -510,11 +519,11 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   Borrowed Action ends no Activation, so it opens no window. (since v2026_12)
 
 - R-198: How does Gliding give the Point Defense Drone DISPLACEMENT? → As R-182 and R-183 do for
-  a token: a Leading Model may end overlapping the drone, which is then set in Base contact with
-  it at the spot nearest where it stood that it may end on (an enemy Flying Leading Model's Unit
-  is spared the 1" rule); with no room it stays and overlaps. A model may also end within 1" of
-  the drone. Only a Leading Model may end on it, never a Follower. A PLACE, SUMMON or set whose
-  Leading Model ends on it does not displace it.
+  a token: a Leading Model may end overlapping the drone, which is then set by the Leading
+  Model's player in Base contact with it, or as close as a spot the drone may end on allows (an
+  enemy Flying Leading Model's Unit is spared the 1" rule); with no room it stays and overlaps.
+  A model may also end within 1" of the drone. Only a Leading Model may end on it, never a
+  Follower. A PLACE, SUMMON or set whose Leading Model ends on it does not displace it.
   (since v2026_12)
 
 ## Numbers not in use

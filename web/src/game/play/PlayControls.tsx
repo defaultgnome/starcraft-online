@@ -150,5 +150,8 @@ function turnLine(decision: Decision): string {
   if ("unit_turn" in decision) return "You can end the Activation.";
   if ("ability_input" in decision) return "An ability asks for input. Confirm it, or Decline.";
   if ("charge_move" in decision) return "Drag your Leading Model, or tap where it goes.";
+  if ("displacement" in decision) {
+    return "Tap where the pushed-aside token or Unit goes: touching your Leading Model.";
+  }
   return "Remove casualties.";
 }

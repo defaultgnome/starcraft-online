@@ -52,6 +52,7 @@ pub const ActivationCommand = union(enum) {
             .remove_casualties,
             .concede,
             .ability_input,
+            .displace,
             => null,
         };
     }
@@ -201,6 +202,7 @@ fn onePerTag() [@typeInfo(Command).@"union".field_names.len]Command {
         .{ .mission_action = .{ .unit = 1, .marker = 0, .kind = .gather } },
         .concede,
         .{ .ability_input = .{} },
+        .{ .displace = .{ .to = .{ .x = 0, .y = 0 } } },
     };
 }
 

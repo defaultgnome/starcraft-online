@@ -175,9 +175,11 @@ pub fn deployAtIndicator(
     if (indicatorRefusal(ctx.exec.view(), ctx.player, sent, token)) |why| return ctx.refuse(why);
     if (movement.deployProblem(ctx.exec, unit, sent)) |why| return ctx.refuse(why);
     if (try movement.deploySet(ctx.exec, unit, sent)) |why| return ctx.refuse(why);
+    // Pushed aside first: what is left of the arrival waits for the answers (`Then.arrived`).
+    const asked = try displacement.askNext(ctx.exec, unit, sent.leader, .{ .arrived = sent.via });
+    if (asked) return;
     // A Deploy, not a PLACE: it ends as a Deploy move does (`followers.moveEnded`).
     if (ctx.exec.view().findUnit(unit).?.onBattlefield()) {
-        try displacement.displace(ctx.exec, unit, sent.leader);
         const ended: Trigger = .{ .move_ended = .{
             .unit = unit,
             .action = .deploy,

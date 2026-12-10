@@ -2,7 +2,7 @@
 import type { BlastCover, Model, Point, Shading, Unit } from "../../gen/engine";
 import { toScreen, type Viewport } from "../../maps/page/viewport";
 import type { BoardPalette } from "./board-palette";
-import type { DeployPick, MovePreview, RulerReading, Sight } from "./board-state";
+import type { DeployPick, MovePreview, RulerReading, Sight, Spot } from "./board-state";
 import { circlePath, label, linePath, radiusPx } from "./draw-shapes";
 import { inchLabel } from "./ruler";
 import { shadingCanvas } from "./shading-mask";
@@ -63,6 +63,16 @@ export function drawPreview(
     const model = unit.models[index];
     if (model !== undefined) cross(ctx, camera, model, palette.bad);
   }
+}
+
+/** The Base of what is pushed aside, where the player would set it. */
+export function drawSpot(
+  ctx: CanvasRenderingContext2D,
+  camera: Viewport,
+  palette: BoardPalette,
+  spot: Spot,
+): void {
+  ghost(ctx, camera, spot.at, spot.radius, palette.ok);
 }
 
 export function drawDeployPick(

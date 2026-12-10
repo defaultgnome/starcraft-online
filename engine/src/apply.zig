@@ -217,6 +217,7 @@ fn checkDecision(game: *const GameView, decision: Decision) ApplyError!void {
             for (named.listed) |id| _ = try existing(game, id);
         },
         .unit_turn => |turn| _ = try existing(game, turn.unit),
+        .displacement => |moved| _ = try existing(game, moved.unit),
         .charge_move => |move| _ = try existing(game, move.unit),
         .ability_input => |input| switch (input.owner) {
             .unit => |id| _ = try existing(game, id),

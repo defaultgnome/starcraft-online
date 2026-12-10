@@ -282,7 +282,8 @@ _Avoid_: charge at, flee
 
 **DISPLACEMENT**:
 A keyword of a token and of a Unit with Gliding: a Leading Model may end a move overlapping it,
-and it is then set in Base contact with that Model, or as close as it fits (R-182, R-198). Zig:
+and the Leading Model's player then sets it in Base contact with that Model, or as close as it
+fits (R-182, R-198). Zig:
 `Token.displacement`, `Body.displacement`, `displacement.displace`.
 _Avoid_: overlap, push
 

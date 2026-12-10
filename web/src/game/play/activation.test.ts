@@ -87,6 +87,7 @@ function setup(options: Setup = {}) {
       setDeployPick: vi.fn(),
       setMarked: vi.fn(),
       setBlast: vi.fn(),
+      setSpot: vi.fn(),
       setDraft: vi.fn((move: Move | null) => void setDraft(move)),
       setPlaced: vi.fn(),
       preview: () => {

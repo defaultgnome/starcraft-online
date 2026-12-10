@@ -113,6 +113,7 @@ fn decisionNamesHidden(view: *const GameView, decision: Decision) bool {
         .reaction_window => |window| triggerNamesHidden(view, window.trigger),
         .unit_turn => |turn| isHiddenId(view, turn.unit),
         .charge_move => |move| isHiddenId(view, move.unit),
+        .displacement => |moved| isHiddenId(view, moved.unit),
         .casualties => |casualties| isHiddenId(view, casualties.unit),
         .ability_input => |input| switch (input.owner) {
             .unit => |id| isHiddenId(view, id),
