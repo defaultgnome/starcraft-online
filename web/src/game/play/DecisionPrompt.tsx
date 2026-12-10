@@ -24,20 +24,28 @@ export function DecisionPrompt(props: {
           {(option, at) => {
             const target = () => ({ kind: "option", option: at }) as const;
             return (
-              <ChipButton
-                variant="detail"
-                pressed={props.play.armed(target())}
-                title={props.play.ready(target()) ? "Click again to choose" : undefined}
-                onClick={() => props.play.fire(target())}
+              <div
+                class="contents"
+                onPointerEnter={() => props.play.hover(at)}
+                onPointerLeave={() => props.play.hover(null)}
+                onFocusIn={() => props.play.hover(at)}
+                onFocusOut={() => props.play.hover(null)}
               >
-                <span class="block">
-                  {option().label}
-                  {props.play.ready(target()) ? " ✓" : ""}
-                </span>
-                <Show when={option().detail}>
-                  {(detail) => <span class="tl block text-xs font-normal">{detail()}</span>}
-                </Show>
-              </ChipButton>
+                <ChipButton
+                  variant="detail"
+                  pressed={props.play.armed(target())}
+                  title={props.play.ready(target()) ? "Click again to choose" : undefined}
+                  onClick={() => props.play.fire(target())}
+                >
+                  <span class="block">
+                    {option().label}
+                    {props.play.ready(target()) ? " ✓" : ""}
+                  </span>
+                  <Show when={option().detail}>
+                    {(detail) => <span class="tl block text-xs font-normal">{detail()}</span>}
+                  </Show>
+                </ChipButton>
+              </div>
             );
           }}
         </For>

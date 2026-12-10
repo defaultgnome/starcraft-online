@@ -88,6 +88,7 @@ function setup(actions: ActionKind[], first: Decision = activation(), broken: Br
       sightTarget: aimed,
       setSightTarget: vi.fn((unit: number | null) => void setAimed(unit)),
       setReach: vi.fn(),
+      showDraft: vi.fn(),
       setDeployPick: vi.fn(),
       setMarked: vi.fn(),
       setPlaced: vi.fn(),

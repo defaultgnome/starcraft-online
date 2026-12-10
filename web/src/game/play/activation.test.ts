@@ -101,6 +101,7 @@ function setup(options: Setup = {}) {
       select: vi.fn((unit: number | null) => void setSelected(unit)),
       observer: () => null,
       setReach: vi.fn(),
+      showDraft: vi.fn(),
       setDeployPick: vi.fn(),
       setMarked: vi.fn(),
       setDraft: vi.fn((move: Move | null) => void setDraft(move)),

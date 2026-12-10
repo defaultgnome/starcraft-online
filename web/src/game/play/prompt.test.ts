@@ -4,7 +4,7 @@ import mission_ids from "../../../../data/mission_card_id.zig?raw";
 import data from "../../../public/data/data-2026.12.0.json";
 import type { ContentData } from "../../gen/data";
 import type { Decision, GameView } from "../../gen/engine";
-import { colour_options, optionsOf, promptTitle } from "./prompt";
+import { colour_options, draftCard, optionsOf, previewedCard, promptTitle } from "./prompt";
 import { choice, draftPick } from "./test-decisions";
 
 const content = data as unknown as ContentData;
@@ -74,3 +74,22 @@ function enumNames(zig: string): string[] {
   const body = /enum[^{]*\{([^}]*)\}/.exec(code)?.[1] ?? "";
   return body.split(",").flatMap((field) => /^\s*(\w+)\s*$/.exec(field)?.[1] ?? []);
 }
+
+describe("draft preview", () => {
+  const id = (at: number) => content.deployment_cards[at]?.id;
+  const remove = draftPick("remove_deployment", [2, 0]);
+
+  it("maps an option to its Deployment Card, and Mission drafts to none", () => {
+    expect(draftCard(remove, content, 0)).toBe(id(2));
+    expect(draftCard(remove, content, 1)).toBe(id(0));
+    expect(draftCard(remove, content, 5)).toBeNull();
+    expect(draftCard(draftPick("pick_mission", [0]), content, 0)).toBeNull();
+    expect(draftCard(choice("colour"), content, 0)).toBeNull();
+  });
+
+  it("lets hover win over the staged option", () => {
+    expect(previewedCard(remove, content, null, null)).toBeNull();
+    expect(previewedCard(remove, content, null, 1)).toBe(id(0));
+    expect(previewedCard(remove, content, 0, 1)).toBe(id(2));
+  });
+});
