@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ContentData } from "../../gen/data";
 import type { GameView, PlayerColour, Segment } from "../../gen/engine";
-import { baseRadius, deployFrom, ownEntryStretches } from "./entry-edge";
+import { baseRadius, ownEntryStretches, startLines } from "./entry-edge";
 
 const edge = (colour: PlayerColour, side: string, from_inches: number, to_inches: number) => ({
   colour,
@@ -46,23 +46,14 @@ describe("ownEntryStretches", () => {
   });
 });
 
-describe("deployFrom", () => {
-  // R-033, as `entryAlong` accepts it: the centre one radius outside the edge.
-  it("puts the Base outside each side, touching it", () => {
-    expect(deployFrom([top], 63, { x: 900, y: 337 })).toEqual({ x: 900, y: -63 });
-    expect(deployFrom([bottom], 63, { x: 3100, y: 3000 })).toEqual({ x: 3100, y: 3663 });
-    expect(deployFrom([left], 63, { x: 400, y: 1500 })).toEqual({ x: -63, y: 1500 });
-    expect(deployFrom([right], 63, { x: 4000, y: 500 })).toEqual({ x: 4863, y: 500 });
-  });
-
-  it("keeps the centre within the stretch", () => {
-    expect(deployFrom([top], 63, { x: 100, y: 300 })).toEqual({ x: 600, y: -63 });
-    expect(deployFrom([top], 63, { x: 4000, y: 300 })).toEqual({ x: 1800, y: -63 });
-  });
-
-  it("takes the nearest stretch, and none from no stretch", () => {
-    expect(deployFrom([top, right], 63, { x: 4500, y: 800 })).toEqual({ x: 4863, y: 800 });
-    expect(deployFrom([], 63, { x: 0, y: 0 })).toBeNull();
+describe("startLines", () => {
+  it("moves each stretch out by the Base's radius, off the battlefield", () => {
+    expect(startLines([top, right, bottom, left], 63)).toEqual([
+      { a: { x: 600, y: -63 }, b: { x: 1800, y: -63 } },
+      { a: { x: 4863, y: 300 }, b: { x: 4863, y: 900 } },
+      { a: { x: 3000, y: 3663 }, b: { x: 4200, y: 3663 } },
+      { a: { x: -63, y: 1200 }, b: { x: -63, y: 2000 } },
+    ]);
   });
 });
 

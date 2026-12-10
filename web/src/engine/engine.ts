@@ -14,6 +14,7 @@ import type {
   ListCheck,
   ListTotalsInput,
   Measure,
+  DeployCheck,
   Move,
   MoveCheck,
   Point,
@@ -73,6 +74,8 @@ export interface Engine {
   moveReach(view: GameView, reach: Reach): EngineResult<Shading>;
   /** Whether a move is legal, and its path. */
   checkMove(view: GameView, move: Move): EngineResult<MoveCheck>;
+  /** Where a Unit in Reserves starts a Deploy to a spot, and whether the spot is in reach. */
+  checkDeploy(view: GameView, unit: number, to: Point): EngineResult<DeployCheck>;
   /** Where the other Models go after the Leading Model (auto-coherency). */
   placeFollowers(view: GameView, move: Move): EngineResult<Spot[]>;
   /** Whether Followers placed by hand (one point each, in Model order) are legal (R-081). */
@@ -119,6 +122,7 @@ export function engineFrom(exports: EngineExports): Engine {
     chargeTargets: (view, unit) => call(exports, exports.chargeTargets, { view, unit }),
     moveReach: (view, reach) => call(exports, exports.moveReach, { view, reach }),
     checkMove: (view, move) => call(exports, exports.checkMove, { view, move }),
+    checkDeploy: (view, unit, to) => call(exports, exports.checkDeploy, { view, unit, to }),
     placeFollowers: (view, move) => call(exports, exports.placeFollowers, { view, move }),
     checkFollowers: (view, move, followers) =>
       call(exports, exports.checkFollowers, { view, move, followers }),
