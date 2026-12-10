@@ -402,6 +402,16 @@ pub const Ctx = struct {
         return place_file.setAtTokenAs(ctx, unit, token, named);
     }
 
+    /// Deep Tunnel (R-145): the Models are where the player named them, in Coherency of the token.
+    pub fn setNearToken(
+        ctx: *Ctx,
+        unit: ids.UnitId,
+        token: u16,
+        named: ?command.LeaderPath,
+    ) Error!void {
+        return place_file.setNearToken(ctx, unit, token, named);
+    }
+
     /// Surprise! (R-199): sets `unit` with its Leading Model Within Coherency distance of a Model
     /// of `with`. Not a PLACE and not a move, as `setAtToken` is not.
     pub fn setInCoherency(

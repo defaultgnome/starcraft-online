@@ -21,7 +21,8 @@ pub fn unitInCoherencyRange(models: []const Circle, leader_index: u16, distance:
     return measure.unitWhollyWithin(models, models[leader_index], distance);
 }
 
-/// `obstacles` are the Unit's own, built to pass through the enemy Units it is Engaged with.
+/// A token may stand in as one extra Model. `obstacles` are the Unit's own, built to pass
+/// through the enemy Units it is Engaged with.
 pub fn unitInCoherency(
     obstacles: *const obstacle_types.Obstacles,
     models: []const Circle,
@@ -29,9 +30,9 @@ pub fn unitInCoherency(
 ) bool {
     const distance = obstacles.mover.coherency_distance;
     if (!unitInCoherencyRange(models, leader_index, distance)) return false;
-    assert(models.len <= limits.unit_model_count_max);
-    var queue: [limits.unit_model_count_max]u16 = undefined;
-    var linked: std.StaticBitSet(limits.unit_model_count_max) = .empty;
+    assert(models.len <= limits.unit_model_count_max + 1);
+    var queue: [limits.unit_model_count_max + 1]u16 = undefined;
+    var linked: std.StaticBitSet(limits.unit_model_count_max + 1) = .empty;
     queue[0] = leader_index;
     linked.set(leader_index);
     var count: usize = 1;

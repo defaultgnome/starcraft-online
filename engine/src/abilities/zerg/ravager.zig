@@ -166,5 +166,5 @@ fn deepTunnelEmerge(
     const unit = waiting.owner.unit;
     const token = burrowOf(&ctx.reader, unit) orelse return;
     // R-145.
-    try ctx.setAtTokenAs(unit, token, answer.path);
+    try ctx.setNearToken(unit, token, answer.path);
 }

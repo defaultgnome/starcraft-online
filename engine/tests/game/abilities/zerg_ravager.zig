@@ -118,6 +118,77 @@ test "R-145 Deep Tunnel: the player sets the Models, one of them on the token" {
     try expectEqual(at(1500, 800), s.unitOf(ravager).models[0].position);
 }
 
+test "R-145 Deep Tunnel: a Model off the token's centre but in Coherency is set" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const ravager = try tunnelling(&s);
+    const placed = try answer(&s, .{ .path = .{
+        .to = at(1500, 310),
+        .followers = &.{at(1500, 690)},
+    } });
+    try expect(placed == .accepted);
+    try expectEqual(at(1500, 310), s.unitOf(ravager).models[0].position);
+    try expectEqual(at(1500, 690), s.unitOf(ravager).models[1].position);
+    try expectEqual(0, s.view().tokens.len);
+}
+
+test "R-145 Deep Tunnel: Models on opposite sides of the token are each measured from it" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const ravager = try tunnelling(&s);
+    const placed = try answer(&s, .{ .path = .{
+        .to = at(1310, 500),
+        .followers = &.{at(1690, 500)},
+    } });
+    try expect(placed == .accepted);
+    try expectEqual(at(1690, 500), s.unitOf(ravager).models[1].position);
+}
+
+test "R-145 Deep Tunnel: Models out of Coherency of the token, or overlapping, are refused" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    _ = try tunnelling(&s);
+    // The Leading Model is near the token, its Follower is beyond 3" of the token.
+    const chained = try answer(&s, .{ .path = .{
+        .to = at(1800, 500),
+        .followers = &.{at(2090, 500)},
+    } });
+    try expectEqual(.not_in_coherency, chained.rejected);
+    const far = try answer(&s, .{ .path = .{
+        .to = at(2200, 500),
+        .followers = &.{at(2200, 800)},
+    } });
+    try expectEqual(.not_in_coherency, far.rejected);
+    const stacked = try answer(&s, .{ .path = .{
+        .to = at(1500, 500),
+        .followers = &.{at(1500, 550)},
+    } });
+    try expectEqual(.end_illegal, stacked.rejected);
+    // Left to the engine, the Models are set around the Leading Model, which then stands on the
+    // token.
+    const off = try answer(&s, .{ .path = .{ .to = at(1700, 500) } });
+    try expectEqual(.end_illegal, off.rejected);
+    try expectEqual(1, s.view().tokens.len);
+    try expect((try answer(&s, .{ .decline = true })) == .accepted);
+    try expectEqual(0, s.view().tokens.len);
+}
+
+test "R-145 Deep Tunnel: a Link to the token that a wall blocks is refused" {
+    var map = open_ground;
+    const wall: []const engine.geometry.Point = &.{
+        at(1525, 100), at(1530, 100), at(1530, 2900), at(1525, 2900),
+    };
+    map.terrain = &.{.{ .kind = .wall, .size = 3, .footprint = wall }};
+    var s = GameScenario.init(map);
+    defer s.deinit();
+    _ = try tunnelling(&s);
+    const blocked = try answer(&s, .{ .path = .{
+        .to = at(1310, 500),
+        .followers = &.{at(1690, 500)},
+    } });
+    try expectEqual(.not_in_coherency, blocked.rejected);
+}
+
 test "R-145 Deep Tunnel refuses an answer it would not read" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
@@ -125,8 +196,6 @@ test "R-145 Deep Tunnel refuses an answer it would not read" {
     const centre = at(1500, 500);
     const aimed = try answer(&s, .{ .targets = &.{.{ .unit = ravager }} });
     try expectEqual(.target_illegal, aimed.rejected);
-    const elsewhere = try answer(&s, .{ .path = .{ .to = at(1600, 500) } });
-    try expectEqual(.end_illegal, elsewhere.rejected);
     const walked = try answer(&s, .{ .path = .{ .to = centre, .waypoints = &.{centre} } });
     try expectEqual(.end_illegal, walked.rejected);
     const both = try answer(&s, .{ .decline = true, .path = .{ .to = centre } });
@@ -231,7 +300,7 @@ test "Deep Tunnel: a Unit back in Reserves has no token and nothing is asked" {
     try expect(s.view().decisionTop().? != .ability_input);
 }
 
-test "Deep Tunnel: an enemy Move ending on the token pushes it aside; the old centre is refused" {
+test "Deep Tunnel: after an enemy displaces the token, the Ravager comes up beside it" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const ravager = try s.put(0, .ravager, .{ .at = &.{at(500, 500)} });
@@ -252,15 +321,16 @@ test "Deep Tunnel: an enemy Move ending on the token pushes it aside; the old ce
     try expect((try s.command(0, .pass)) == .accepted);
     const old = try answer(&s, .{ .path = .{ .to = at(1500, 500) } });
     try expectEqual(.end_illegal, old.rejected);
-    // The token is in Base contact with the Marine and smaller than the Ravager, so the Ravager
-    // would overlap the Marine at the new centre: that emerge is blocked and must decline.
-    const blocked = try answer(&s, .{ .path = .{ .to = moved } });
-    try expectEqual(.end_illegal, blocked.rejected);
-    try expect((try answer(&s, .{ .decline = true })) == .accepted);
+    // The token is in Base contact with the Marine, so the Ravager comes up beside it, in
+    // Coherency of the token's new spot, not on it.
+    const beside = at(1310, 431);
+    const placed = try answer(&s, .{ .path = .{ .to = beside } });
+    try expect(placed == .accepted);
+    try expectEqual(beside, s.unitOf(ravager).models[0].position);
     try expectEqual(0, s.view().tokens.len);
 }
 
-test "R-145 Deep Tunnel: a token over a Model is set; coming up there is refused, declining works" {
+test "R-145 Deep Tunnel: a token over a Model is set; coming up on it is refused, declining works" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const ravager = try s.put(0, .ravager, .{ .at = &.{at(500, 500)} });
