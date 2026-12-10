@@ -354,12 +354,13 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
 - R-144: Where does the Creep Tumor go that a Bile Bomb token leaves, and what if it fits
   nowhere? → The engine takes the first spot in Base contact that is wholly on the battlefield;
   with none, no Creep Tumor is set. (since v2026_12)
-- R-145: How are the Models set when Deep Tunnel's token is the Leading Model? → One Model, which
-  the player may name, is set on the token and the others where the player names them in
-  Coherency with it; naming nothing takes the first Model and places the rest automatically.
-  The token lasts only until the End of the Round of use: declining removes it. A token may be set
-  over a Model; an emerge a Model blocks is refused, and the player must decline (the token goes).
-  (since v2026_12)
+- R-145: How are the Models set when Deep Tunnel's token is the Leading Model? → The token stands
+  in as the Leading Model, so the Models need not sit on its centre: the player names where each
+  Model goes, every Model Wholly Within 3" of the token and linked to it, as if the token were the
+  Leading Model, legally placed (no overlap, on the battlefield). Naming nothing sets the first
+  Model on the token and places the rest automatically. The token lasts only until the End of the
+  Round of use: declining removes it, and so does coming up. After an enemy displaces the token,
+  the Unit comes up in Coherency of its new spot. (since v2026_12)
 - R-146: What is "the first Ranged Attack" targeting a Unit this Round (Lurking)? → Every Batch of
   the attack of the first Unit to resolve a Ranged Attack on it in the Assault Phase, counted
   whether or not it had Stationary Status then. (since v2026_12)

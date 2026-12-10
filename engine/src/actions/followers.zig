@@ -89,6 +89,9 @@ pub const Request = struct {
     goal: place_followers.Goal = .keep_shape,
     /// Positions by follower order; empty places them automatically (R-001).
     manual: []const Point = &.{},
+    /// Coherency is measured from this circle, as if it were the Leading Model (a token that
+    /// stands in for it), and the Models are placed by hand even when there are no Followers.
+    coherent_with: ?Circle = null,
 };
 
 pub const PlaceOutcome = union(enum) {
@@ -252,7 +255,7 @@ pub fn placeAll(exec: *Exec, staged: *const Staged, request: Request) Exec.Error
     if (facingsMismatch(request.manual, staged.follower_facings)) {
         return .{ .rejected = .end_illegal };
     }
-    const checked = if (request.manual.len > 0)
+    const checked = if (request.manual.len > 0 or request.coherent_with != null)
         try checkManual(exec, staged, request)
     else
         try placeAutomatically(exec, staged, request);
@@ -436,7 +439,15 @@ pub fn manualSpots(
         .move, .deploy => &.{},
     };
     const links: Obstacles = try .build(arena, after, obstacles.mover.linking(), through);
-    if (!geometry.coherency.unitInCoherency(&links, circles, @intCast(leader))) {
+    var root: u16 = @intCast(leader);
+    var measured = circles;
+    if (request.coherent_with) |token| {
+        measured = try arena.alloc(Circle, count + 1);
+        @memcpy(measured[0..count], circles);
+        measured[count] = token;
+        root = @intCast(count);
+    }
+    if (!geometry.coherency.unitInCoherency(&links, measured, root)) {
         return .{ .rejected = .not_in_coherency };
     }
     return .{ .spots = spots };

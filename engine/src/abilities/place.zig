@@ -51,7 +51,7 @@ pub fn place(
     else
         &.{};
     const staged = try followers.stageSet(ctx.exec, unit, path.leader, null);
-    if (try setDown(ctx.exec, &staged, path, spared)) |why| return ctx.refuse(why);
+    if (try setDown(ctx.exec, &staged, path, spared, null)) |why| return ctx.refuse(why);
     // A Model with no position may have been the last.
     if (!ctx.exec.view().findUnit(unit).?.onBattlefield()) return;
     try notify.fireFrom(ctx, .{ .place_resolved = .{ .unit = unit } });
@@ -81,10 +81,36 @@ pub fn setAtTokenAs(
     const owner = ctx.exec.view().findUnit(unit).?.owner;
     const spared = try engageable(ctx.exec.arena, ctx.exec.view(), owner, path);
     const staged = try followers.stageSet(ctx.exec, unit, path.leader, token);
-    if (try setDown(ctx.exec, &staged, path, spared)) |why| return ctx.refuse(why);
+    if (try setDown(ctx.exec, &staged, path, spared, null)) |why| return ctx.refuse(why);
     try ctx.removeToken(token);
     for (ctx.exec.view().tokens) |held| assert(held.id != token);
     return;
+}
+
+/// The Models are set where `named` has them, every Model Wholly Within Coherency distance of the
+/// token and linked to it, as if it were the Leading Model; the token is removed. Naming nothing
+/// sets the first Model on the token. Engagement Range allowed, as R-106.
+pub fn setNearToken(
+    ctx: *Ctx,
+    unit: ids.UnitId,
+    token: u16,
+    named: ?command.LeaderPath,
+) Ctx.Error!void {
+    const held = for (ctx.exec.view().tokens) |one| {
+        if (one.id == token) break one;
+    } else return ctx.refuse(.target_illegal);
+    const path: command.LeaderPath = named orelse .{ .to = held.circle.centre };
+    if (problem(ctx.exec, unit, path)) |why| return ctx.refuse(why);
+    const found = ctx.exec.view().findUnit(unit).?;
+    // Followers left to the engine are set around the Leading Model, so it must stand on the
+    // token for the token to be that Model's place.
+    const rooted = path.followers.len != 0 or found.models.len == 1;
+    if (!rooted and !std.meta.eql(path.to, held.circle.centre)) return ctx.refuse(.end_illegal);
+    const spared = try engageable(ctx.exec.arena, ctx.exec.view(), found.owner, path);
+    const staged = try followers.stageSet(ctx.exec, unit, path.leader, token);
+    const root: ?geometry.Circle = if (rooted) held.circle else null;
+    if (try setDown(ctx.exec, &staged, path, spared, root)) |why| return ctx.refuse(why);
+    try ctx.removeToken(token);
 }
 
 /// R-199: the Leading Model goes Within Coherency distance of a Model of `with`, the others around
@@ -108,7 +134,7 @@ pub fn setInCoherency(
     } else false;
     if (!near) return ctx.refuse(.target_out_of_range);
     const staged = try followers.stageSet(ctx.exec, unit, path.leader, null);
-    if (try setDown(ctx.exec, &staged, path, &.{})) |why| return ctx.refuse(why);
+    if (try setDown(ctx.exec, &staged, path, &.{}, null)) |why| return ctx.refuse(why);
 }
 
 /// What the command's points must be before the geometry looks at them.
@@ -173,6 +199,8 @@ fn setDown(
     staged: *const followers.Staged,
     path: command.LeaderPath,
     spared: []const ids.UnitId,
+    // Coherency is measured from this circle (a token) instead of the Leading Model.
+    root: ?geometry.Circle,
 ) Exec.Error!?Rejection {
     assert(staged.set_directly);
     assert(path.waypoints.len == 0);
@@ -184,6 +212,7 @@ fn setDown(
         .path = line,
         .rule = rule,
         .manual = path.followers,
+        .coherent_with = root,
     });
     return switch (outcome) {
         .placed => null,
