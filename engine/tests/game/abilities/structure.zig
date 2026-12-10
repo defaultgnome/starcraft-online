@@ -55,3 +55,25 @@ test "D15 an ability cannot target a Structure" {
     try expectEqual(.target_illegal, (try missile(&s, raven, turret)).rejected);
     try expect(try missile(&s, raven, marauder) == .accepted);
 }
+
+test "Decoy: an ability cannot target it" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const raven = try s.put(0, .raven, .{ .at = &.{at(1000, 1000)} });
+    const decoy = try s.put(1, .holo_decoy, .{ .at = &.{at(2000, 1000)} });
+    try seat(&s, 0, .factory);
+    try movementTurn(&s, 0);
+    try expectEqual(.target_illegal, (try missile(&s, raven, decoy)).rejected);
+}
+
+test "Decoy: it never Controls a Mission Marker" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    try s.apply(.{ .marker_changed = .{
+        .marker = 0,
+        .value = .{ .on_battlefield = true, .position = at(2000, 1500) },
+    } });
+    _ = try s.put(0, .holo_decoy, .{ .at = &.{at(2000, 1700)} });
+    const found = engine.rules.marker_control.markerControl(&s.reader(), 0);
+    try expectEqual(null, found.controller);
+}

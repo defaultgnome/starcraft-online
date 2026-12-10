@@ -82,3 +82,41 @@ test "Pylon Warp Conduit: off in the Round the Pylon is set, once per Round afte
     const again = try s.command(0, deployed(second, pylon, at(1900, 1250)));
     try expectEqual(.ability_used_up, again.rejected);
 }
+
+/// What Khalai Ingenuity takes off a 2-cost ability of `user`.
+fn reduction(s: *GameScenario, user: engine.UnitId) u8 {
+    const reader = s.reader();
+    var question: engine.rules.question.Question = .{ .ability_cost = .{
+        .unit = user,
+        .ability = .charge,
+        .cost = 2,
+    } };
+    engine.rules.ask.ask(&reader, user, &question);
+    return question.ability_cost.reduction;
+}
+
+fn spent(s: *GameScenario, unit: engine.UnitId) !void {
+    try s.apply(.{ .effect_added = .{ .unit = unit, .effect = .{
+        .source = .khalai_ingenuity,
+        .kind = .{ .ability_defined = .{ 0, 0 } },
+        .expires = .end_of_round,
+    } } });
+}
+
+test "Khalai Ingenuity: 1 off a cost within 4 inches of the Pylon, once per Round per player" {
+    var s = GameScenario.init(terran_support.table);
+    defer s.deinit();
+    const pylon = try s.put(0, .pylon, .{ .at = &.{at(pylon_x, pylon_y)} });
+    const near = try s.put(0, .zealot, .{ .at = &.{at(pylon_x + 400, pylon_y)} });
+    const far = try s.put(0, .zealot, .{ .at = &.{at(pylon_x + 1500, pylon_y)} });
+    const enemy = try s.put(1, .zealot, .{ .at = &.{at(pylon_x, pylon_y + 400)} });
+    _ = pylon;
+    try expectEqual(1, reduction(&s, near));
+    try expectEqual(0, reduction(&s, far));
+    try expectEqual(0, reduction(&s, enemy));
+    // An opponent's use does not use up mine.
+    try spent(&s, enemy);
+    try expectEqual(1, reduction(&s, near));
+    try spent(&s, near);
+    try expectEqual(0, reduction(&s, near));
+}

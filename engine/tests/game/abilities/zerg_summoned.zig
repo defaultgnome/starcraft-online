@@ -130,3 +130,26 @@ test "Omega Worm Network: its Base is an Entry Edge for a combined Supply of 2 e
     const over = try s.command(0, dropped(third, worm, at(1900, 1000)));
     try expectEqual(.not_enough_supply, over.rejected);
 }
+
+test "R-175 the Omega Worm set this Round has no Detection and is no Source of Creep" {
+    var s = GameScenario.init(terran_support.table);
+    defer s.deinit();
+    const worm = try s.put(0, .omega_worm, .{ .at = &.{at(worm_x, worm_y)} });
+    const enemy = try s.put(1, .marine, .{ .at = &.{at(worm_x + 400, worm_y)} });
+    const own = try s.put(0, .zergling, .{ .at = &.{at(worm_x, worm_y + 400)} });
+    const reader = s.reader();
+    var question: engine.rules.question.Question = .{ .detection = .{ .unit = enemy } };
+    engine.rules.ask.ask(&reader, enemy, &question);
+    try expect(question.detection.detected);
+    try expect(reader.onCreep(own));
+    try s.apply(.{ .effect_added = .{ .unit = worm, .effect = .{
+        .source = .omega_network,
+        .kind = .{ .ability_defined = .{ 0, 0 } },
+        .expires = .end_of_round,
+    } } });
+    const later = s.reader();
+    var again: engine.rules.question.Question = .{ .detection = .{ .unit = enemy } };
+    engine.rules.ask.ask(&later, enemy, &again);
+    try expect(!again.detection.detected);
+    try expect(!later.onCreep(own));
+}

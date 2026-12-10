@@ -27,7 +27,7 @@ fn conduitArrive(reader: *const Reader, arrival: Arrival) Permit {
     return .{ .allowed = .{ .ends_activation = true, .once_per_round = true } };
 }
 
-/// Once per Round for the Pylon: any Friendly Unit that already had it reduced is the record.
+/// Once per Round for the Pylon: a Friendly Unit that already had it reduced is the record.
 fn ingenuityAnswer(reader: *const Reader, holder: abilities.Holder, question: *Question) void {
     if (holder != .owner or question.* != .ability_cost) return;
     const pylon = holder.ownerUnit() orelse return;
@@ -38,6 +38,7 @@ fn ingenuityAnswer(reader: *const Reader, holder: abilities.Holder, question: *Q
     if (asked.cost == 0 or reader.isEnemy(pylon, user)) return;
     if (!reader.unitWithin(pylon, user, ingenuity_distance)) return;
     for (reader.view.units) |held| {
+        if (reader.isEnemy(pylon, held.id)) continue;
         if (reader.findEffect(held.id, .khalai_ingenuity) != null) return;
     }
     asked.reduction +|= 1;

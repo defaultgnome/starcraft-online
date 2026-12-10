@@ -320,3 +320,29 @@ test "Point Defense Laser: removes 2 dice from a Ranged Attack at a friend withi
     try expect(plain > 2);
     try expectEqual(plain - 2, covered);
 }
+
+test "Lethal Hologram: PRECISION (1) on a friend's Weapon aimed within 4 inches of the Decoy" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    _ = try s.put(0, .holo_decoy, .{ .at = &.{at(2000, 1500)} });
+    const marine = try s.put(0, .marine, .{ .at = &.{at(500, 500)} });
+    const gap = radiusOf(.holo_decoy) + radiusOf(.marine);
+    const near = try s.put(1, .marine, .{ .at = &.{at(2000 + gap + 400, 1500)} });
+    const far = try s.put(1, .marine, .{ .at = &.{at(2000 + gap + 500, 1800)} });
+    const close = try terran_support.stats(&s, marine, .c_14_rifle, near);
+    try expectEqual(1, terran_support.precision(close));
+    const distant = try terran_support.stats(&s, marine, .c_14_rifle, far);
+    try expectEqual(0, terran_support.precision(distant));
+}
+
+test "Griffin Support: the Sabotage Drone leaves at the End of the Round" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    try expect(try callIn(&s, covert_ops, .griffin_support, 1500) == .accepted);
+    const drone = newest(&s).id;
+    try expect(!gone(&s, drone));
+    s.clearPending();
+    try s.activation(.combat, 0);
+    try expect(try s.command(0, .pass) == .accepted);
+    try expect(gone(&s, drone));
+}
