@@ -66,7 +66,8 @@ export function AccountMenu(props: { user: Me }) {
         <button
           type="button"
           role="menuitem"
-          class="pm-i danger mb-2 w-full cursor-pointer border-0"
+          class="pm-i danger mb-2 w-full border-0"
+          disabled={logout.isPending}
           onClick={() => {
             close();
             if (props.user.guest) setConfirming(true);
@@ -74,11 +75,16 @@ export function AccountMenu(props: { user: Me }) {
           }}
         >
           <Icon name="sign-out" />
-          Sign out
+          {logout.isPending ? "Signing out…" : "Sign out"}
         </button>
       </div>
       {/* Outside the menu: a dialog inside a closed popover does not show. */}
-      <GuestSignOut open={confirming()} onClose={() => setConfirming(false)} onConfirm={signOut} />
+      <GuestSignOut
+        pending={logout.isPending}
+        open={confirming()}
+        onClose={() => setConfirming(false)}
+        onConfirm={signOut}
+      />
     </>
   );
 }
@@ -134,6 +140,7 @@ function Item(props: {
           role="menuitem"
           class="pm-i w-full border-0 bg-transparent opacity-45"
           disabled
+          title="Coming soon"
         >
           <Icon name={props.icon} />
           {props.label}

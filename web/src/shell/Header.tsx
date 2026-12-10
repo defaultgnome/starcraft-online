@@ -37,7 +37,7 @@ export function Header() {
                   popovertarget={account_menu_id}
                   aria-label="Account menu"
                   aria-haspopup="menu"
-                  class="flex cursor-pointer border-0 bg-transparent p-0"
+                  class="flex border-0 bg-transparent p-0"
                 >
                   <Avatar name={user().username} />
                 </button>
@@ -47,7 +47,7 @@ export function Header() {
           >
             <div class="flex items-center gap-2.5">
               {/* Disabled: there are no notifications to show. */}
-              <IconButton icon="bell" label="Notifications" size={18} disabled />
+              <IconButton icon="bell" label="Notifications (coming soon)" size={18} disabled />
               <a href={paths.profile()} aria-label="Your profile" class="flex">
                 <Avatar name={user().username} size="nav" />
               </a>
@@ -65,7 +65,11 @@ function Nav() {
     <nav class="nav" aria-label="Main">
       <For each={links}>
         {(link) => (
-          <a href={link.href()} class={{ on: sectionOf(location.pathname) === link.section }}>
+          <a
+            href={link.href()}
+            aria-current={sectionOf(location.pathname) === link.section ? "page" : undefined}
+            class={{ on: sectionOf(location.pathname) === link.section }}
+          >
             {link.label}
           </a>
         )}

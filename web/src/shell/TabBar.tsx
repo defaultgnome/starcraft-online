@@ -19,7 +19,11 @@ export function TabBar() {
     <nav class="tbar" aria-label="Main">
       <For each={tabs}>
         {(tab) => (
-          <a href={tab.href()} class={{ on: sectionOf(location.pathname) === tab.section }}>
+          <a
+            href={tab.href()}
+            aria-current={sectionOf(location.pathname) === tab.section ? "page" : undefined}
+            class={{ on: sectionOf(location.pathname) === tab.section }}
+          >
             <Icon name={tab.icon} size={22} />
             {tab.label}
           </a>
