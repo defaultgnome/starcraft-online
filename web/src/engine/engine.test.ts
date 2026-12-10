@@ -151,7 +151,8 @@ test("lineOfSight passes both viewpoints", () => {
     inputs.push(JSON.parse(request));
     return '{"failure":"That is outside the battlefield."}';
   });
-  const point = { circle: { centre: { x: 1, y: 2 }, radius: 1 }, size: 1, flying: false };
+  const circle = { centre: { x: 1, y: 2 }, radius: 1, half_spine: 0, facing: 0, cross: false };
+  const point = { circle, size: 1, flying: false };
   const input: LineOfSightInput = {
     map,
     a: { ...point, footing: null },

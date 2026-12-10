@@ -1,5 +1,13 @@
 // What of a GameView is on the board, and in what order it is drawn.
-import type { GameView, MissionMarker, Terrain, Unit } from "../../gen/engine";
+import type { Base, GameView, MissionMarker, Terrain, Unit } from "../../gen/engine";
+
+/** Centre to the farthest point of a Base, whichever way it faces. Ovals and crosses are drawn
+ * and hit as round Bases of this radius for now. */
+export function baseReach(base: Base): number {
+  if ("circle" in base) return base.circle.radius;
+  const capsule = "oval" in base ? base.oval : base.cross;
+  return capsule.radius + capsule.half_spine;
+}
 
 export interface PlacedTerrain {
   index: number;

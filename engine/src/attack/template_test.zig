@@ -135,6 +135,25 @@ test "coversMost: wholly inside when the template is wider, wholly within when i
     try expect(!template.coversMost(small, at(0, -wild)));
 }
 
+test "coversMost: an oval inside a wider template, a template within a longer oval" {
+    const oval: engine.geometry.Base = .{ .oval = .{ .radius = 79, .half_spine = 118 } };
+    // Reach 197 < 250: spine ends within 250 - 79 of the template's centre.
+    const lying = oval.at(at(0, 0), 0);
+    try expect(template.coversMost(lying, at(53, 0)));
+    try expect(!template.coversMost(lying, at(54, 0)));
+    try expect(template.coversMost(lying, at(0, 123)));
+    try expect(!template.coversMost(lying, at(0, 124)));
+    // As wide as the template but longer: it slides along the spine, centred across it.
+    const long: engine.geometry.Base = .{
+        .oval = .{ .radius = template.radius, .half_spine = 40 },
+    };
+    const standing = long.at(at(0, 0), 16);
+    try expect(template.coversMost(standing, at(0, 0)));
+    try expect(template.coversMost(standing, at(0, -40)));
+    try expect(!template.coversMost(standing, at(0, -41)));
+    try expect(!template.coversMost(standing, at(1, 0)));
+}
+
 test "placement: null centres on the base, a legal centre is kept, an illegal one is null" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
