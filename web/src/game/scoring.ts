@@ -26,6 +26,30 @@ export function tableOf(players: { score_log: ScoreEntry[] }[]): ScoreRow[] {
   return [...rows.values()].sort((a, b) => a.round - b.round);
 }
 
+export interface Objective {
+  /** Index of the Mission Marker; null for points that belong to none. */
+  marker: number | null;
+  points: Pair;
+}
+
+/** Mission VP over the whole game by Marker, ascending, with the rest ("Other") last. */
+export function objectivesOf(players: { score_log: ScoreEntry[] }[]): Objective[] {
+  const byMarker = new Map<number | null, Pair>();
+  players.slice(0, 2).forEach((player, seat) => {
+    for (const { amount, supply, marker } of player.score_log ?? []) {
+      if (supply) continue;
+      const pair: Pair = byMarker.get(marker) ?? [0, 0];
+      pair[seat === 0 ? 0 : 1] += amount;
+      byMarker.set(marker, pair);
+    }
+  });
+  const order = (marker: number | null) => marker ?? Infinity;
+  return [...byMarker]
+    .filter(([, points]) => points.some((n) => n > 0))
+    .sort(([a], [b]) => order(a) - order(b))
+    .map(([marker, points]) => ({ marker, points }));
+}
+
 interface Totals {
   victory_points: number;
   victory_points_supply: number;
