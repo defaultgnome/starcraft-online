@@ -178,7 +178,11 @@ pub fn deployAtIndicator(
     // A Deploy, not a PLACE: it ends as a Deploy move does (`followers.moveEnded`).
     if (ctx.exec.view().findUnit(unit).?.onBattlefield()) {
         try displacement.displace(ctx.exec, unit, sent.leader);
-        const ended: Trigger = .{ .move_ended = .{ .unit = unit, .action = .deploy } };
+        const ended: Trigger = .{ .move_ended = .{
+            .unit = unit,
+            .action = .deploy,
+            .leader = sent.leader,
+        } };
         try notify.fireFrom(ctx, ended);
     }
     const trigger: Trigger = .{ .entered_battlefield = .{ .unit = unit, .via = sent.via } };

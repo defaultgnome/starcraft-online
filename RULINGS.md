@@ -426,8 +426,8 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   move Directly Towards or Away, a Deploy by Faction Indicator). (since v2026_12)
 - R-183: What if no spot in Base contact is free, and what of a Unit with DISPLACEMENT? → The
   token goes to the nearest free spot, looked for by quarter inches outward up to 5" past
-  contact; if there is none it stays and overlaps. No Unit has DISPLACEMENT in the data yet,
-  so only tokens are displaced. (since v2026_12)
+  contact; if there is none it stays and overlaps. A Unit with DISPLACEMENT (Gliding) is set
+  the same way (R-198). (since v2026_12)
 
 - R-173: How many Roachlings does SUMMON (Roachling) bring? → 3, the most its card allows
   (1-3 Models). Confirmed by the maintainer (2026-12-10). (since v2026_12)
@@ -484,6 +484,38 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
 
 - R-191: How is MRRGLRLRL! written? → As the Devastating Charge ability under its own name, so
   the IMPACT after a successful Charge needs no new code. (since v2026_12)
+
+- R-197: Does a Holo Decoy count for "cannot end a move within Engagement Range of an enemy
+  model"? → No, either way. It is never Engaged, so an enemy model may end a Move, Charge or set
+  within 1" of it, and it may end within 1" of an enemy model. Bases still may not overlap.
+  (since v2026_12)
+
+- R-200: Does a Move an ability orders (Move Directly and the like) count for the Omega Worm
+  Network's return? → Yes. It is a Move action, so a Unit whose Leading Model ends it in Base
+  contact with the Worm may return, as after an ordinary Move. A Charge ending in contact is not
+  offered; a Disengage is. (since v2026_12)
+
+- R-199: Whom does Surprise! set, and when? → A friendly Nova (Stealth or Assault Mode) that is on
+  the battlefield: the Decoy's own parent if it is there, else the first other one. Its Leading
+  Model is set Within 3" of a Decoy Model and not within 1" of an enemy model, the rest in
+  Coherency. It resolves only while the Decoy stands, so the player orders it before Timed Life
+  (R-061); the default order loses it. A Nova in Reserves is not set. The player does not choose which Nova (deliberate, to keep
+  the choice to one path). (since v2026_12)
+
+- R-196: When does Overwatch's Reaction window open? → Once the Enemy Unit's Activation has
+  ended (its Activation Marker is set), before the next Unit activates or the Phase ends, and it
+  counts as the turret owner's one Reaction for that Activation. "Within 8"" is any part of the
+  turret's Base within 8" of a Model of the Unit. The attack is one Batch of the Gauss Cannon at
+  that Unit, with the ordinary Ranged Attack rules (Line of Sight, Range, HIDDEN, Engaged). A
+  Borrowed Action ends no Activation, so it opens no window. (since v2026_12)
+
+- R-198: How does Gliding give the Point Defense Drone DISPLACEMENT? → As R-182 and R-183 do for
+  a token: a Leading Model may end overlapping the drone, which is then set in Base contact with
+  it at the spot nearest where it stood that it may end on (an enemy Flying Leading Model's Unit
+  is spared the 1" rule); with no room it stays and overlaps. A model may also end within 1" of
+  the drone. Only a Leading Model may end on it, never a Follower. A PLACE, SUMMON or set whose
+  Leading Model ends on it does not displace it.
+  (since v2026_12)
 
 ## Numbers not in use
 

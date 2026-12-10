@@ -23,6 +23,7 @@ const move_file = @import("move_directly.zig");
 const notify_file = @import("notify.zig");
 const order_file = @import("activation_order.zig");
 const place_file = @import("place.zig");
+const ranged_attack = @import("../actions/ranged_attack.zig");
 const reserves_file = @import("reserves.zig");
 const respawn_file = @import("respawn.zig");
 const summon_file = @import("summon.zig");
@@ -312,6 +313,17 @@ pub const Ctx = struct {
         return activation.extraMove(ctx, unit, path, distance_max);
     }
 
+    /// A Ranged Attack outside the Unit's Activation (Overwatch): one Batch of loadout slot
+    /// `weapon` at `target`, with no Unit Turn. A refused aim refuses the command.
+    pub fn rangedAttack(ctx: *Ctx, unit: ids.UnitId, weapon: u8, target: ids.UnitId) Error!void {
+        const refused = try ranged_attack.batch(ctx.exec, .{
+            .unit = unit,
+            .target = target,
+            .weapon = weapon,
+        });
+        if (refused) |why| return ctx.refuse(why);
+    }
+
     pub fn consumeAction(ctx: *Ctx) Exec.Error!void {
         return notify_file.consumeAction(ctx);
     }
@@ -386,6 +398,17 @@ pub const Ctx = struct {
         named: ?command.LeaderPath,
     ) Error!void {
         return place_file.setAtTokenAs(ctx, unit, token, named);
+    }
+
+    /// Surprise! (R-199): sets `unit` with its Leading Model Within Coherency distance of a Model
+    /// of `with`. Not a PLACE and not a move, as `setAtToken` is not.
+    pub fn setInCoherency(
+        ctx: *Ctx,
+        unit: ids.UnitId,
+        path: command.LeaderPath,
+        with: ids.UnitId,
+    ) Error!void {
+        return place_file.setInCoherency(ctx, unit, path, with);
     }
 
     pub fn returnToReserves(ctx: *Ctx, unit: ids.UnitId) Exec.Error!void {

@@ -100,6 +100,8 @@ test "Holo Decoy: Timed Life removes it at the End of the Round" {
     n.s.clearPending();
     try n.s.activation(.combat, 0);
     try expect(try n.s.command(0, .pass) == .accepted);
+    // Nova's Surprise! is ordered with Timed Life (R-061): the default goes first.
+    try expect(try n.s.command(0, .{ .choose = .{ .option = 0 } }) == .accepted);
     try expect(gone(&n.s, decoy));
 }
 
@@ -115,6 +117,62 @@ test "Holo Decoy: it cannot declare a Charge" {
         .leader = 0,
     } });
     try expect(charge == .rejected);
+}
+
+/// A Holo Decoy of player 0 and an enemy Zergling 0.5 inch from it (R-197), in player 0's turn of
+/// the Assault Phase.
+fn beside(s: *GameScenario) !struct { decoy: engine.UnitId, enemy: engine.UnitId } {
+    const decoy = try s.put(0, .holo_decoy, .{ .at = &.{at(2000, 1500)} });
+    const gap = radiusOf(.holo_decoy) + 50 + radiusOf(.zergling);
+    const enemy = try s.put(1, .zergling, .{ .at = &.{at(2000 + gap, 1500)} });
+    try s.activation(.assault, 0);
+    return .{ .decoy = decoy, .enemy = enemy };
+}
+
+test "Decoy: a Zergling 0.5 inch from the Holo Decoy is not Engaged" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    const found = try beside(&s);
+    try expect(!s.reader().engaged(found.decoy));
+    try expect(!s.reader().engaged(found.enemy));
+}
+
+test "Decoy: no Charge may target the Holo Decoy" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    const found = try beside(&s);
+    const charger = try s.put(1, .marine, .{ .at = &.{at(2000, 2300)} });
+    const result = try s.command(0, .{ .declare_charge = .{
+        .unit = charger,
+        .targets = &.{found.decoy},
+        .leader = 0,
+    } });
+    try expect(result == .rejected);
+    const targets = try engine.query.chargeTargets(s.arena.allocator(), s.view(), charger);
+    try expect(std.mem.findScalar(engine.UnitId, targets, found.decoy) == null);
+}
+
+test "R-197 an enemy may end a Move within 1 inch of the Holo Decoy" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    const decoy = try s.put(1, .holo_decoy, .{ .at = &.{at(2000, 1500)} });
+    _ = decoy;
+    const marine = try s.put(0, .marine, .{ .at = &.{at(2000, 2300)} });
+    try s.activation(.movement, 0);
+    const edge = radiusOf(.holo_decoy) + 50 + radiusOf(.marine);
+    const result = try s.command(0, .{ .move = .{ .unit = marine, .to = at(2000, 1500 + edge) } });
+    try expect(result == .accepted);
+}
+
+test "R-197 the Holo Decoy may Move within 1 inch of an enemy" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    const decoy = try s.put(0, .holo_decoy, .{ .at = &.{at(2000, 2300)} });
+    _ = try s.put(1, .marine, .{ .at = &.{at(2000, 1500)} });
+    try s.activation(.movement, 0);
+    const edge = radiusOf(.holo_decoy) + 50 + radiusOf(.marine);
+    const result = try s.command(0, .{ .move = .{ .unit = decoy, .to = at(2000, 1500 + edge) } });
+    try expect(result == .accepted);
 }
 
 /// A Raven at (2000, 1500) in its Movement turn; the Auto-Turret's centre is `gap` hundredths of
@@ -268,31 +326,45 @@ test "Have a Nice Day: HITS 5 (1) on Units within 3 inches of either side, doubl
     try expect(gone(&s, friend) or s.unitOf(friend).damage > before);
 }
 
-/// Hit dice of the enemy Marine's Rifle at a friendly Marine of three Models; with `drone`, a
-/// Point Defence Drone of the target's player stands beside it.
-fn riflePool(drone: bool) !usize {
+const Cover = struct {
+    at: engine.geometry.Point,
+    owner: engine.PlayerId = 0,
+};
+
+const Shot = struct {
+    shooter: data.UnitProfileId = .marine,
+    weapon: data.WeaponId = .c_14_rifle,
+    shooter_models: u8 = 3,
+    covers: []const Cover = &.{},
+};
+
+const Shown = struct {
+    /// Hit dice rolled.
+    pool: usize,
+    /// How many of the Point Defense Drones stand afterwards.
+    drones: usize,
+};
+
+/// Hit dice of player 1's shooter at a friendly Marine of three Models of player 0, which
+/// `shot.covers` Point Defence Drones stand near.
+fn riflePool(shot: Shot) !Shown {
     var s = GameScenario.init(table);
     defer s.deinit();
     try zones(&s);
     const friend = try s.put(0, .marine, .{
         .at = &.{ at(2000, 1500), at(2000, 1650), at(2000, 1800) },
     });
-    const shooter = try s.put(1, .marine, .{
-        .at = &.{ at(2600, 1500), at(2600, 1650), at(2600, 1800) },
-    });
-    var placed: engine.UnitId = 0;
-    if (drone) {
-        const marine = try s.put(0, .marine, .{ .at = &.{at(500, 500)} });
-        try s.deal(0, &.{raiders});
-        try beginHeroTurn(&s, marine, .movement);
-        try expect(try s.use(.{
-            .unit = marine,
-            .ability = .rapid_ingress,
-            .owner = .{ .card = 0 },
-            .path = .{ .to = at(2300, 1650) },
-        }) == .accepted);
-        placed = newest(&s).id;
-        s.clearPending();
+    var at_shooter: [3]engine.geometry.Point = undefined;
+    for (at_shooter[0..shot.shooter_models], 0..) |*point, index| {
+        point.* = at(2600, 1500 + 150 * @as(i32, @intCast(index)));
+    }
+    const shooter = try s.put(1, shot.shooter, .{ .at = at_shooter[0..shot.shooter_models] });
+    var placed: [2]engine.UnitId = undefined;
+    for (shot.covers, 0..) |cover, index| {
+        placed[index] = try s.put(cover.owner, .point_defense_drone, .{ .at = &.{cover.at} });
+        var summoned = s.unitOf(placed[index]).*;
+        summoned.summoned_by = friend;
+        try s.replaceUnit(summoned);
     }
     try s.activation(.assault, 1);
     try s.decide(.{ .unit_turn = .{ .player = 1, .unit = shooter, .stage = .before_action } });
@@ -300,25 +372,63 @@ fn riflePool(drone: bool) !usize {
     const carried = s.reader().loadout(shooter);
     const result = try s.command(1, .{ .ranged_attack = .{
         .unit = shooter,
-        .weapon = carried.slotOf(.c_14_rifle).?,
+        .weapon = carried.slotOf(shot.weapon).?,
         .target = friend,
     } });
     try expect(result == .accepted);
-    var pool: usize = 0;
+    var shown: Shown = .{ .pool = 0, .drones = 0 };
     for (result.accepted) |event| {
         if (event == .dice_rolled and event.dice_rolled.purpose == .hit) {
-            pool += event.dice_rolled.results.len;
+            shown.pool += event.dice_rolled.results.len;
         }
     }
-    if (drone) try expect(gone(&s, placed));
-    return pool;
+    for (placed[0..shot.covers.len]) |drone_id| {
+        if (!gone(&s, drone_id)) shown.drones += 1;
+    }
+    return shown;
 }
 
+const near_cover: Cover = .{ .at = at(2300, 1650) };
+
 test "Point Defense Laser: removes 2 dice from a Ranged Attack at a friend within 4 inches" {
-    const plain = try riflePool(false);
-    const covered = try riflePool(true);
-    try expect(plain > 2);
-    try expectEqual(plain - 2, covered);
+    const plain = try riflePool(.{});
+    const covered = try riflePool(.{ .covers = &.{near_cover} });
+    try expect(plain.pool > 2);
+    try expectEqual(plain.pool - 2, covered.pool);
+    try expectEqual(0, covered.drones);
+}
+
+test "Point Defense Laser: does nothing for an INSTANT attack" {
+    const plain = try riflePool(.{ .shooter = .sentry, .weapon = .disruption_beam });
+    const covered = try riflePool(.{
+        .shooter = .sentry,
+        .weapon = .disruption_beam,
+        .covers = &.{near_cover},
+    });
+    try expectEqual(plain.pool, covered.pool);
+    try expectEqual(1, covered.drones);
+}
+
+test "Point Defense Laser: does nothing for a Unit that is an Enemy of the drone" {
+    const plain = try riflePool(.{});
+    const covered = try riflePool(.{ .covers = &.{.{ .at = near_cover.at, .owner = 1 }} });
+    try expectEqual(plain.pool, covered.pool);
+    try expectEqual(1, covered.drones);
+}
+
+test "Point Defense Laser: does nothing for a friend beyond 4 inches" {
+    const plain = try riflePool(.{});
+    const far = try riflePool(.{ .covers = &.{.{ .at = at(1000, 1650) }} });
+    try expectEqual(plain.pool, far.pool);
+    try expectEqual(1, far.drones);
+}
+
+test "Point Defense Laser: removes only the dice there are from a pool smaller than 2" {
+    // One Marine rolls 2 dice: the first drone takes both, the second has none left to take.
+    const covers: []const Cover = &.{ near_cover, .{ .at = at(2300, 1500) } };
+    const shown = try riflePool(.{ .shooter_models = 1, .covers = covers });
+    try expectEqual(0, shown.pool);
+    try expectEqual(0, shown.drones);
 }
 
 test "Lethal Hologram: PRECISION (1) on a friend's Weapon aimed within 4 inches of the Decoy" {
@@ -345,4 +455,267 @@ test "Griffin Support: the Sabotage Drone leaves at the End of the Round" {
     try s.activation(.combat, 0);
     try expect(try s.command(0, .pass) == .accepted);
     try expect(gone(&s, drone));
+}
+
+/// Nova and her Holo Decoy of player 0, an enemy Marine far away, and the End of the Round.
+const Surprise = struct {
+    s: GameScenario,
+    nova: engine.UnitId,
+    decoy: engine.UnitId,
+
+    fn init(nova_profile: ?data.UnitProfileId) !Surprise {
+        var s = GameScenario.init(table);
+        errdefer s.deinit();
+        const nova = try s.put(0, nova_profile orelse .marine, .{ .at = &.{at(1000, 1000)} });
+        const decoy = try s.put(0, .holo_decoy, .{ .at = &.{at(2000, 1500)} });
+        var summoned = s.unitOf(decoy).*;
+        summoned.summoned_by = nova;
+        try s.replaceUnit(summoned);
+        _ = try s.put(1, .marine, .{ .at = &.{at(4000, 2800)} });
+        return .{ .s = s, .nova = nova, .decoy = decoy };
+    }
+
+    /// Ends the Round and answers the order Choice: `option` 0 is Timed Life, 1 is Surprise!.
+    fn endRound(r: *Surprise, option: u8) !void {
+        try r.s.activation(.combat, 0);
+        try expect(try r.s.command(0, .pass) == .accepted);
+        try expectEqual(.effect_order, r.s.view().decisionTop().?.choice.kind);
+        try expect(try r.s.command(0, .{ .choose = .{ .option = option } }) == .accepted);
+    }
+
+    fn surprise(r: *Surprise, answer: engine.Command.AbilityInput) !engine.StepResult {
+        return r.s.command(0, .{ .ability_input = answer });
+    }
+
+    fn novaAt(r: *const Surprise) engine.geometry.Point {
+        return r.s.unitOf(r.nova).models[0].position;
+    }
+};
+
+test "Surprise!: Nova is set within 3 inches of the Holo Decoy at the End of the Round" {
+    var r = try Surprise.init(.nova_stealth);
+    defer r.s.deinit();
+    try r.endRound(1);
+    const to = at(2000 + radiusOf(.holo_decoy) + radiusOf(.nova_stealth) + 250, 1500);
+    try expect(try r.surprise(.{ .path = .{ .to = to } }) == .accepted);
+    try expectEqual(to, r.novaAt());
+    // Timed Life follows.
+    try expect(gone(&r.s, r.decoy));
+}
+
+test "Surprise!: declining leaves Nova where she stood" {
+    var r = try Surprise.init(.nova_assault);
+    defer r.s.deinit();
+    try r.endRound(1);
+    try expect(try r.surprise(.{ .decline = true }) == .accepted);
+    try expectEqual(at(1000, 1000), r.novaAt());
+    try expect(gone(&r.s, r.decoy));
+}
+
+test "R-199 Surprise!: refused 3.5 inches from the Holo Decoy" {
+    var r = try Surprise.init(.nova_stealth);
+    defer r.s.deinit();
+    try r.endRound(1);
+    const edge = radiusOf(.holo_decoy) + radiusOf(.nova_stealth);
+    const far = try r.surprise(.{ .path = .{ .to = at(2000 + edge + 350, 1500) } });
+    try expectEqual(.target_out_of_range, far.rejected);
+}
+
+test "R-199 Surprise!: refused within 1 inch of an enemy" {
+    var r = try Surprise.init(.nova_stealth);
+    defer r.s.deinit();
+    const edge = radiusOf(.holo_decoy) + radiusOf(.nova_stealth);
+    const x = 2000 + edge + 250;
+    const y = 1500 + radiusOf(.nova_stealth) + radiusOf(.marine) + 50;
+    _ = try r.s.put(1, .marine, .{ .at = &.{at(x, y)} });
+    try r.endRound(1);
+    const near = try r.surprise(.{ .path = .{ .to = at(x, 1500) } });
+    try expectEqual(.end_illegal, near.rejected);
+}
+
+test "R-199 Surprise!: after Timed Life removed the Holo Decoy it does nothing" {
+    var r = try Surprise.init(.nova_stealth);
+    defer r.s.deinit();
+    try r.endRound(0);
+    try expect(gone(&r.s, r.decoy));
+    try expectEqual(.first_activation, r.s.view().decisionTop().?.choice.kind);
+    try expectEqual(at(1000, 1000), r.novaAt());
+}
+
+test "R-199 Surprise!: with no Nova on the battlefield it is not listed" {
+    var r = try Surprise.init(null);
+    defer r.s.deinit();
+    try r.s.activation(.combat, 0);
+    try expect(try r.s.command(0, .pass) == .accepted);
+    try expect(gone(&r.s, r.decoy));
+}
+
+/// An Auto-Turret of player 0 and a Marine of player 1 whose Base is `gap` (1/100 inch, edge to
+/// edge) from it, in the Marine's Unit Turn of `phase`.
+const Watch = struct {
+    s: GameScenario,
+    turret: engine.UnitId,
+    marine: engine.UnitId,
+
+    fn init(gap: i32, phase: engine.Phase) !Watch {
+        return initOn(table, gap, phase);
+    }
+
+    fn initOn(map: engine.Battlefield, gap: i32, phase: engine.Phase) !Watch {
+        var s = GameScenario.init(map);
+        errdefer s.deinit();
+        const turret = try s.put(0, .auto_turret, .{ .at = &.{at(2000, 1500)} });
+        const x = 2000 + radiusOf(.auto_turret) + gap + radiusOf(.marine);
+        const marine = try s.put(1, .marine, .{ .at = &.{at(x, 1500)} });
+        // Timed Life asks who summoned it; no test here reads it.
+        var summoned = s.unitOf(turret).*;
+        summoned.summoned_by = marine;
+        try s.replaceUnit(summoned);
+        try s.activation(phase, 1);
+        try s.apply(.{ .unit_activated = .{ .unit = marine } });
+        try s.decide(.{ .unit_turn = .{ .player = 1, .unit = marine, .stage = .after_action } });
+        return .{ .s = s, .turret = turret, .marine = marine };
+    }
+
+    fn endActivation(w: *Watch) !void {
+        try expect(try w.s.command(1, .end_activation) == .accepted);
+    }
+
+    fn react(w: *Watch) !engine.StepResult {
+        return w.s.command(0, .{ .react = .{ .unit = w.turret, .ability = .overwatch } });
+    }
+};
+
+test "R-196 Overwatch: an Enemy ending its Assault Activation 6 inches away opens a window" {
+    var w = try Watch.init(600, .assault);
+    defer w.s.deinit();
+    try w.endActivation();
+    try expect(terran_support.windowOpen(&w.s));
+    const window = w.s.view().decisionTop().?.reaction_window;
+    try expectEqual(w.marine, window.trigger.activation_ending.unit);
+    // The Activation Marker is set and the next Activation waits beneath the window.
+    try expect(w.s.unitOf(w.marine).activated_in != null);
+}
+
+test "Overwatch: the Auto-Turret fires one Gauss Cannon Batch at that Unit" {
+    var w = try Watch.init(600, .assault);
+    defer w.s.deinit();
+    try w.endActivation();
+    try w.s.forceDice(&terran_support.ones);
+    const result = try w.react();
+    var declared: ?engine.Event = null;
+    for (result.accepted) |event| {
+        if (event == .attack_declared) declared = event;
+    }
+    const attack = declared.?.attack_declared;
+    try expectEqual(w.turret, attack.unit);
+    try expectEqual(w.marine, attack.target);
+    try expect(!terran_support.windowOpen(&w.s));
+}
+
+test "Overwatch: no window at 9 inches" {
+    var w = try Watch.init(900, .assault);
+    defer w.s.deinit();
+    try w.endActivation();
+    try expect(!terran_support.windowOpen(&w.s));
+}
+
+test "Overwatch: no window in the Movement Phase" {
+    var w = try Watch.init(600, .movement);
+    defer w.s.deinit();
+    try w.endActivation();
+    try expect(!terran_support.windowOpen(&w.s));
+}
+
+test "Overwatch: no window for a Friendly Unit" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    const turret = try s.put(0, .auto_turret, .{ .at = &.{at(2000, 1500)} });
+    const friend = try s.put(0, .marine, .{ .at = &.{at(2500, 1500)} });
+    var summoned = s.unitOf(turret).*;
+    summoned.summoned_by = friend;
+    try s.replaceUnit(summoned);
+    try s.activation(.assault, 0);
+    try s.apply(.{ .unit_activated = .{ .unit = friend } });
+    try s.decide(.{ .unit_turn = .{ .player = 0, .unit = friend, .stage = .after_action } });
+    try expect(try s.command(0, .end_activation) == .accepted);
+    try expect(!terran_support.windowOpen(&s));
+}
+
+test "Overwatch: no window once the player used a Reaction this Activation" {
+    var w = try Watch.init(600, .assault);
+    defer w.s.deinit();
+    w.s.reactionUsed(0, true);
+    try w.endActivation();
+    try expect(!terran_support.windowOpen(&w.s));
+}
+
+test "Overwatch: once per Round" {
+    var w = try Watch.init(600, .assault);
+    defer w.s.deinit();
+    const second = try w.s.put(1, .marine, .{ .at = &.{at(2900, 1900)} });
+    try w.endActivation();
+    try expect((try w.react()) == .accepted);
+    try w.s.apply(.{ .unit_activated = .{ .unit = second } });
+    try w.s.decide(.{ .unit_turn = .{ .player = 1, .unit = second, .stage = .after_action } });
+    try w.endActivation();
+    try expect(!terran_support.windowOpen(&w.s));
+}
+
+test "R-196 Overwatch: after the last Activation of the Assault Phase the window comes first" {
+    var w = try Watch.init(600, .assault);
+    defer w.s.deinit();
+    try w.endActivation();
+    try expect(terran_support.windowOpen(&w.s));
+    try expectEqual(.assault, w.s.view().phase);
+    try expect(try w.s.command(0, .decline_reaction) == .accepted);
+    try expect(!terran_support.windowOpen(&w.s));
+}
+
+test "Overwatch: no window without Line of Sight to the Unit" {
+    const wall: []const engine.geometry.Point = &.{
+        at(2300, 1200), at(2340, 1200), at(2340, 1800), at(2300, 1800),
+    };
+    var map = table;
+    map.terrain = &.{.{ .kind = .wall, .size = 3, .footprint = wall }};
+    var w = try Watch.initOn(map, 600, .assault);
+    defer w.s.deinit();
+    try w.endActivation();
+    try expect(!terran_support.windowOpen(&w.s));
+}
+
+test "Overwatch: a Borrowed Action ending opens no window" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    const active = try s.put(0, .zealot, .{ .at = &.{at(1000, 1000)} });
+    const done = try s.put(0, .zealot, .{ .at = &.{at(1500, 1000)} });
+    const enemy = try s.put(1, .marine, .{ .at = &.{at(4000, 3000)} });
+    // Within 8 inches of the lender, and beyond 8 of the Unit whose Activation ends after it.
+    const turret = try s.put(1, .auto_turret, .{ .at = &.{at(2300, 1100)} });
+    var summoned = s.unitOf(turret).*;
+    summoned.summoned_by = enemy;
+    try s.replaceUnit(summoned);
+    try s.deal(0, &.{.{ .card = .{ .faction = .templar_caste } }});
+    try s.activation(.assault, 0);
+    try s.apply(.{ .activation_marked = .{ .unit = done, .phase = .assault } });
+    try s.decide(.{ .unit_turn = .{ .player = 0, .unit = active, .stage = .before_action } });
+    try expect(try s.use(.{
+        .unit = active,
+        .ability = .khassar_de_templari,
+        .owner = .{ .card = 0 },
+        .targets = &.{.{ .unit = done }},
+    }) == .accepted);
+    try expect(try s.command(0, .{ .hold = .{ .unit = done } }) == .accepted);
+    try expect(!terran_support.windowOpen(&s));
+}
+
+test "R-198 Surprise! may set Nova on a Point Defense Drone, which stays where it was" {
+    var r = try Surprise.init(.nova_stealth);
+    defer r.s.deinit();
+    const to = at(2000 + radiusOf(.holo_decoy) + radiusOf(.nova_stealth) + 250, 1500);
+    const glider = try r.s.put(0, .point_defense_drone, .{ .at = &.{to} });
+    try r.endRound(1);
+    try expect(try r.surprise(.{ .path = .{ .to = to } }) == .accepted);
+    try expectEqual(to, r.novaAt());
+    try expectEqual(to, r.s.unitOf(glider).models[0].position);
 }

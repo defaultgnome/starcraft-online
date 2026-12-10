@@ -38,6 +38,7 @@ pub fn withinEngagementRange(a: Circle, b: Circle) bool {
 pub fn modelsEngaged(board: *const Board, a: Body, b: Body) bool {
     if (a.owner == b.owner) return false;
     if (a.flying or b.flying) return false;
+    if (a.decoy or b.decoy) return false; // R-197
     if (!withinEngagementRange(a.circle, b.circle)) return false;
     const first = place(board, a.circle);
     const second = place(board, b.circle);

@@ -24,6 +24,8 @@ pub const Mover = struct {
     radius: i32,
     size: u8,
     flying: bool,
+    /// Holo Decoy: Engagement Range keeps no model from it (R-197).
+    decoy: bool = false,
     /// Its own Gap Clearance (Large); null goes by its Size.
     gap_clearance: ?i32 = null,
     /// Walls, platforms and ramps up to this Effective Size are passed through (Raptor Strain).

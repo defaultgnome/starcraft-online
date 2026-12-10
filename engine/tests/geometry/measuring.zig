@@ -161,6 +161,17 @@ test "N02 Flying models never Engage" {
     try expect(!engaged(&board, a, raven));
 }
 
+test "R-197 a Holo Decoy is never Engaged, and Engages no one" {
+    var s = Scenario.init(5400, 3600);
+    const a = marine(&s, 1, 0, 1000, 1000);
+    var decoy = zergling(&s, 2, 1, 1212, 1000);
+    const board = s.board();
+    try expect(engaged(&board, a, decoy));
+    decoy.decoy = true;
+    try expect(!engaged(&board, a, decoy));
+    try expect(!engaged(&board, decoy, a));
+}
+
 test "R-025 N03 terrain of Size 2 between two models stops Engagement" {
     const cases = [_]struct { kind: geometry.Terrain.Kind, size: u8, engaged: bool }{
         .{ .kind = .wall, .size = 1, .engaged = true },

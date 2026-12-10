@@ -525,6 +525,7 @@ fn endEngages(
         .circle = .{ .centre = end, .radius = mover.radius },
         .size = mover.size,
         .flying = mover.flying,
+        .decoy = mover.decoy,
     }, enemy);
 }
 

@@ -153,3 +153,141 @@ test "R-175 the Omega Worm set this Round has no Detection and is no Source of C
     try expect(!again.detection.detected);
     try expect(!later.onCreep(own));
 }
+
+/// The Roach's centre when its Base touches the Omega Worm's, on the Worm's right.
+fn touching() engine.geometry.Point {
+    return at(worm_x + radiusOf(.omega_worm) + radiusOf(.roach), worm_y);
+}
+
+/// An Omega Worm of player 0 and a Roach of `owner` 3 inches off its right (a Raven, which no
+/// enemy ground Model keeps out, for player 1), in `owner`'s turn.
+fn approach(s: *GameScenario, owner: engine.PlayerId, phase: engine.Phase) !engine.UnitId {
+    try muster(s);
+    _ = try s.put(0, .omega_worm, .{ .at = &.{at(worm_x, worm_y)} });
+    const far = at(touching().x + 300, worm_y);
+    const roach = try s.put(owner, if (owner == 0) .roach else .raven, .{ .at = &.{far} });
+    // Another Unit to activate, so that the Phase goes on.
+    _ = try s.put(0, .roach, .{ .at = &.{at(3000, 3000)} });
+    try s.activation(phase, owner);
+    return roach;
+}
+
+fn asked(s: *const GameScenario) bool {
+    const top = s.view().decisionTop() orelse return false;
+    return top == .choice and top.choice.kind == .generic;
+}
+
+test "Omega Worm Network: a Unit whose Leading Model ends its Move in contact may return" {
+    var s = GameScenario.init(terran_support.table);
+    defer s.deinit();
+    const roach = try approach(&s, 0, .movement);
+    try expect((try s.command(0, .{ .move = .{ .unit = roach, .to = touching() } })) == .accepted);
+    try expect(asked(&s));
+    try terran_support.damaged(&s, roach, 1);
+    try expect((try s.command(0, .{ .choose = .{ .option = 1 } })) == .accepted);
+    try expect(!s.unitOf(roach).onBattlefield());
+    try expectEqual(1, s.unitOf(roach).damage);
+    try expect(s.unitOf(roach).activated_in != null);
+    try expectEqual(.activation, std.meta.activeTag(s.view().decisionTop().?));
+}
+
+test "Omega Worm Network: by default the Unit stays" {
+    var s = GameScenario.init(terran_support.table);
+    defer s.deinit();
+    const roach = try approach(&s, 0, .movement);
+    try expect((try s.command(0, .{ .move = .{ .unit = roach, .to = touching() } })) == .accepted);
+    try expect(asked(&s));
+    try expect((try s.command(0, .timeout)) == .accepted);
+    try expect(s.unitOf(roach).onBattlefield());
+}
+
+test "Omega Worm Network: a Run ending in contact may return the Unit too" {
+    var s = GameScenario.init(terran_support.table);
+    defer s.deinit();
+    const roach = try approach(&s, 0, .assault);
+    try expect((try s.command(0, .{ .run = .{ .unit = roach, .to = touching() } })) == .accepted);
+    try expect(asked(&s));
+    try expect((try s.command(0, .{ .choose = .{ .option = 1 } })) == .accepted);
+    try expect(!s.unitOf(roach).onBattlefield());
+}
+
+test "Omega Worm Network: nothing is asked when the Move ends out of contact" {
+    var s = GameScenario.init(terran_support.table);
+    defer s.deinit();
+    const roach = try approach(&s, 0, .movement);
+    const near = at(touching().x + 100, worm_y);
+    try expect((try s.command(0, .{ .move = .{ .unit = roach, .to = near } })) == .accepted);
+    try expect(!asked(&s));
+}
+
+test "Omega Worm Network: nothing is asked for an Enemy Unit" {
+    var s = GameScenario.init(terran_support.table);
+    defer s.deinit();
+    const raven = try approach(&s, 1, .movement);
+    const to = at(worm_x + radiusOf(.omega_worm) + radiusOf(.raven), worm_y);
+    try expect((try s.command(1, .{ .move = .{ .unit = raven, .to = to } })) == .accepted);
+    try expect(!asked(&s));
+}
+
+test "Omega Worm Network: nothing is asked when only a Follower touches the Worm" {
+    var s = GameScenario.init(terran_support.table);
+    defer s.deinit();
+    try muster(&s);
+    _ = try s.put(0, .omega_worm, .{ .at = &.{at(worm_x, worm_y)} });
+    const gap = 2 * radiusOf(.roach);
+    const x = touching().x + 300;
+    const roaches = try s.put(0, .roach, .{ .at = &.{ at(x, worm_y + gap), at(x, worm_y) } });
+    try s.activation(.movement, 0);
+    const result = try s.command(0, .{ .move = .{
+        .unit = roaches,
+        .to = at(touching().x, worm_y + gap),
+        .followers = &.{touching()},
+    } });
+    try expect(result == .accepted);
+    try expect(!asked(&s));
+}
+
+test "R-175 Omega Worm Network: no return in the Round the Worm is set" {
+    var s = GameScenario.init(terran_support.table);
+    defer s.deinit();
+    const worm = try networked(&s);
+    try expect(s.reader().setThisRound(worm));
+    const roach = try s.put(0, .roach, .{ .at = &.{at(touching().x + 300, worm_y)} });
+    s.clearPending();
+    try s.activation(.movement, 0);
+    try expect((try s.command(0, .{ .move = .{ .unit = roach, .to = touching() } })) == .accepted);
+    try expect(!asked(&s));
+}
+
+test "Omega Worm Network: a Charge ending in contact with the Worm is not offered" {
+    var s = GameScenario.init(terran_support.table);
+    defer s.deinit();
+    const roach = try approach(&s, 0, .assault);
+    // The Roach starts above the contact spot; the enemy stands in contact with that spot.
+    var above = s.unitOf(roach).*;
+    const models = try s.arena.allocator().dupe(engine.Model, above.models);
+    models[0].position = at(touching().x, worm_y + 300);
+    above.models = models;
+    try s.replaceUnit(above);
+    const reach = touching().x + radiusOf(.roach) + radiusOf(.marauder);
+    const enemy = try s.put(1, .marauder, .{ .at = &.{at(reach, worm_y)} });
+    try s.forceDice(&.{6});
+    try expect((try s.command(0, .{ .declare_charge = .{
+        .unit = roach,
+        .targets = &.{enemy},
+    } })) == .accepted);
+    try expect((try s.command(0, .{ .charge_move = .{ .to = touching() } })) == .accepted);
+    try expect(!asked(&s));
+}
+
+test "Omega Worm Network: a Disengage ending in contact with the Worm is offered" {
+    var s = GameScenario.init(terran_support.table);
+    defer s.deinit();
+    const roach = try approach(&s, 0, .movement);
+    const far = s.unitOf(roach).models[0].position;
+    const next = far.x + radiusOf(.roach) + radiusOf(.marauder);
+    _ = try s.put(1, .marauder, .{ .at = &.{at(next, worm_y)} });
+    const way: engine.Command = .{ .disengage = .{ .unit = roach, .to = touching() } };
+    try expect((try s.command(0, way)) == .accepted);
+    try expect(asked(&s));
+}

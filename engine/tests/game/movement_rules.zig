@@ -232,3 +232,165 @@ test "DISPLACEMENT: a Deploy ending on the token sets it aside before the Reacti
     try expect(moved_at != null);
     if (offered_at) |offered| try expect(moved_at.? < offered);
 }
+
+/// A Point Defense Drone (Gliding: DISPLACEMENT) of `owner` at `centre`.
+fn drone(scenario: *GameScenario, owner: u8, centre: Point) !engine.UnitId {
+    return scenario.put(owner, .point_defense_drone, .{ .at = &.{centre} });
+}
+
+/// The drone is in Base contact with `leader` (to the rounding of a spot) and clear of it.
+fn expectDroneBeside(scenario: *const GameScenario, id: engine.UnitId, leader: engine.Model) !void {
+    const model = scenario.unitOf(id).models[0];
+    const dx: i64 = model.position.x - leader.position.x;
+    const dy: i64 = model.position.y - leader.position.y;
+    const reach: i64 = model.base.circle.radius + leader.base.circle.radius;
+    try expect(dx * dx + dy * dy >= reach * reach);
+    try expect(dx * dx + dy * dy <= (reach + 2) * (reach + 2));
+}
+
+test "R-198 Gliding: a Marine ending its Move on a Point Defense Drone sets the drone aside" {
+    for ([_]u8{ 0, 1 }) |owner| {
+        var scenario = GameScenario.init(table);
+        defer scenario.deinit();
+        const marine = try scenario.put(0, .marine, .{ .at = &.{at(1000, 1000)} });
+        _ = try scenario.put(1, .marine, .{ .at = &.{at(4000, 3000)} });
+        const glider = try drone(&scenario, owner, at(1500, 1000));
+        try scenario.decide(.{ .activation = .{ .player = 0 } });
+        try expect((try moveTo(&scenario, marine, at(1550, 1000))) == .accepted);
+        const leader = scenario.unitOf(marine).models[0];
+        try expectEqual(at(1550, 1000), leader.position);
+        try expectDroneBeside(&scenario, glider, leader);
+        // Nearest to where it stood: on the near side.
+        try expect(scenario.unitOf(glider).models[0].position.x < 1550);
+    }
+}
+
+test "Gliding: a Move that does not end on the drone leaves it" {
+    var scenario = GameScenario.init(table);
+    defer scenario.deinit();
+    const marine = try scenario.put(0, .marine, .{ .at = &.{at(1000, 1000)} });
+    _ = try scenario.put(1, .marine, .{ .at = &.{at(4000, 3000)} });
+    const glider = try drone(&scenario, 0, at(1500, 1000));
+    try scenario.decide(.{ .activation = .{ .player = 0 } });
+    try expect((try moveTo(&scenario, marine, at(1700, 1000))) == .accepted);
+    try expectEqual(at(1500, 1000), scenario.unitOf(glider).models[0].position);
+}
+
+test "Gliding: a Follower cannot end on the drone" {
+    var scenario = GameScenario.init(table);
+    defer scenario.deinit();
+    const marines = try scenario.put(0, .marine, .{ .at = &.{ at(1000, 1000), at(1000, 874) } });
+    _ = try scenario.put(1, .marine, .{ .at = &.{at(4000, 3000)} });
+    _ = try drone(&scenario, 0, at(1000, 1400));
+    try scenario.decide(.{ .activation = .{ .player = 0 } });
+    const result = try scenario.command(0, .{ .move = .{
+        .unit = marines,
+        .to = at(1000, 1126),
+        .followers = &.{at(1000, 1400)},
+    } });
+    try expect(result == .rejected);
+}
+
+test "R-198 Gliding: a contact spot a model holds is skipped for the nearest free one" {
+    var scenario = GameScenario.init(table);
+    defer scenario.deinit();
+    const marine = try scenario.put(0, .marine, .{ .at = &.{at(1000, 1000)} });
+    _ = try scenario.put(1, .marine, .{ .at = &.{at(4000, 3000)} });
+    _ = try scenario.put(0, .marine, .{ .at = &.{at(1387, 1000)} });
+    const glider = try drone(&scenario, 0, at(1500, 1000));
+    try scenario.decide(.{ .activation = .{ .player = 0 } });
+    try expect((try moveTo(&scenario, marine, at(1550, 1000))) == .accepted);
+    const leader = scenario.unitOf(marine).models[0];
+    try expectDroneBeside(&scenario, glider, leader);
+    const where = scenario.unitOf(glider).models[0];
+    try expect(!engine.geometry.circlesOverlap(.{
+        .centre = at(1387, 1000),
+        .radius = leader.base.circle.radius,
+    }, .{ .centre = where.position, .radius = where.base.circle.radius }));
+}
+
+test "R-198 Gliding: an enemy Flying Leading Model may have the drone set in contact with it" {
+    var scenario = GameScenario.init(table);
+    defer scenario.deinit();
+    const raven = try scenario.put(0, .raven, .{ .at = &.{at(1000, 1000)} });
+    _ = try scenario.put(1, .marine, .{ .at = &.{at(4000, 3000)} });
+    const glider = try drone(&scenario, 1, at(1500, 1000));
+    try scenario.decide(.{ .activation = .{ .player = 0 } });
+    try expect((try moveTo(&scenario, raven, at(1550, 1000))) == .accepted);
+    try expectDroneBeside(&scenario, glider, scenario.unitOf(raven).models[0]);
+}
+
+test "R-198 Gliding: two drones under one Leading Model end apart, clear of each other" {
+    var scenario = GameScenario.init(table);
+    defer scenario.deinit();
+    const marine = try scenario.put(0, .marine, .{ .at = &.{at(1000, 1000)} });
+    _ = try scenario.put(1, .marine, .{ .at = &.{at(4000, 3000)} });
+    const first = try drone(&scenario, 0, at(1530, 1000));
+    const second = try drone(&scenario, 0, at(1570, 1000));
+    try scenario.decide(.{ .activation = .{ .player = 0 } });
+    try expect((try moveTo(&scenario, marine, at(1550, 1000))) == .accepted);
+    const leader = scenario.unitOf(marine).models[0];
+    try expectDroneBeside(&scenario, first, leader);
+    try expectDroneBeside(&scenario, second, leader);
+    const a = scenario.unitOf(first).models[0];
+    const b = scenario.unitOf(second).models[0];
+    try expect(!engine.geometry.circlesOverlap(
+        .{ .centre = a.position, .radius = a.base.circle.radius },
+        .{ .centre = b.position, .radius = b.base.circle.radius },
+    ));
+}
+
+test "R-198 Gliding: a Disengage ending on the drone sets it aside" {
+    var scenario = GameScenario.init(table);
+    defer scenario.deinit();
+    const marine = try scenario.put(0, .marine, .{ .at = &.{at(1000, 1000)} });
+    _ = try scenario.put(1, .marine, .{ .at = &.{at(1000 + 2 * 63, 1000)} });
+    const glider = try drone(&scenario, 0, at(1500, 1000));
+    try scenario.decide(.{ .activation = .{ .player = 0 } });
+    const result = try scenario.command(0, .{ .disengage = .{
+        .unit = marine,
+        .to = at(1500, 1000),
+    } });
+    try expect(result == .accepted);
+    try expectDroneBeside(&scenario, glider, scenario.unitOf(marine).models[0]);
+}
+
+test "Gliding: a Charge ending on the drone sets it beside the Leading Model" {
+    var scenario = GameScenario.init(table);
+    defer scenario.deinit();
+    try scenario.phase(1, .assault);
+    const roaches = try scenario.put(0, .roach, .{ .at = &.{at(1000, 1000)} });
+    const marauders = try scenario.put(1, .marauder, .{ .at = &.{at(1876, 1000)} });
+    const glider = try drone(&scenario, 1, at(1700, 1000));
+    try scenario.decide(.{ .activation = .{ .player = 0 } });
+    try scenario.forceDice(&.{3});
+    _ = try scenario.command(0, .{ .declare_charge = .{
+        .unit = roaches,
+        .targets = &.{marauders},
+    } });
+    const result = try scenario.command(0, .{ .charge_move = .{ .to = at(1700, 1000) } });
+    try expect(result == .accepted);
+    try expectDroneBeside(&scenario, glider, scenario.unitOf(roaches).models[0]);
+}
+
+test "Gliding: a Deploy ending on the drone sets it aside" {
+    var scenario = GameScenario.init(table);
+    defer scenario.deinit();
+    try scenario.apply(.{ .deployment_set = .acropolis });
+    try scenario.apply(.{ .colour_set = .{ .player = 0, .colour = .red } });
+    try scenario.apply(.{ .colour_set = .{ .player = 1, .colour = .blue } });
+    const marines = try scenario.unit(0, .marine, 0, &.{});
+    _ = try scenario.put(1, .marine, .{ .at = &.{at(3000, 2000)} });
+    var unplaced = scenario.unitOf(marines).*;
+    unplaced.model_count_starting = 1;
+    try scenario.replaceUnit(unplaced);
+    const glider = try drone(&scenario, 0, at(900, 400));
+    try scenario.decide(.{ .activation = .{ .player = 0 } });
+    const result = try scenario.command(0, .{ .deploy = .{
+        .unit = marines,
+        .from = at(900, -63),
+        .to = at(900, 337),
+    } });
+    try expect(result == .accepted);
+    try expectDroneBeside(&scenario, glider, scenario.unitOf(marines).models[0]);
+}

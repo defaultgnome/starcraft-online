@@ -143,6 +143,7 @@ pub fn moverOf(body: geometry.Body, rules: MoveRules) geometry.obstacles.Mover {
         .radius = body.circle.radius,
         .size = body.size,
         .flying = body.flying,
+        .decoy = body.decoy,
         .gap_clearance = asked.gap_clearance,
         .passes_size_max = asked.passes_size_max,
         .ignores_access_points = asked.ignores_access_points,
@@ -188,6 +189,14 @@ pub fn profileOf(version: RulesVersion, unit: *const Unit) *const data.UnitProfi
     return content.unitProfile(version, unit.profile);
 }
 
+/// Whether the card prints the ability.
+pub fn printsAbility(profile: *const data.UnitProfile, id: data.AbilityId) bool {
+    for (profile.abilities) |printed| {
+        if (printed.id == id) return true;
+    }
+    return false;
+}
+
 pub fn isFlying(profile: *const data.UnitProfile) bool {
     const tags = profile.combat_tags;
     return std.mem.findScalar(@TypeOf(tags[0]), tags, .flying) != null;
@@ -207,6 +216,8 @@ pub fn bodyOf(version: RulesVersion, unit: *const Unit, model: ids.ModelIndex) g
         .size = characteristics.sizeOf(version, unit),
         .flying = isFlying(profile),
         .burrowed = unit.statuses.burrowed,
+        .decoy = printsAbility(profile, .decoy),
+        .displacement = printsAbility(profile, .gliding),
     };
 }
 

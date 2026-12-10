@@ -1154,6 +1154,7 @@ export interface TriggerModelDestroyed {
 export interface TriggerAction {
   unit: number;
   action: ActionKind;
+  leader: number | null;
 }
 
 export interface TriggerAttackResolved {

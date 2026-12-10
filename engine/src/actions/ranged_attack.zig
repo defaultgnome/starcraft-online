@@ -116,7 +116,8 @@ pub fn specOf(
 /// R-060: with nothing left to fire at, the Action is over.
 pub fn @"resume"(exec: *Exec, resolution: *RangedAttackResolution) Exec.Error!void {
     const top = exec.view().decisionTop() orelse return;
-    // Something else may have ended the Activation.
+    // Something else may have ended the Activation, or the attack came from no Activation
+    // (Overwatch).
     if (top != .unit_turn or top.unit_turn.unit != resolution.unit) return;
     if (try hasTarget(exec, resolution.unit)) return;
     try activation.finishAction(exec);
