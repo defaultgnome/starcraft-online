@@ -3,6 +3,7 @@ import { createEffect, createMemo, createSignal } from "solid-js";
 import type { Answer } from "../../engine/answer";
 import type { Engine } from "../../engine/engine";
 import type {
+  Base,
   BlastCover,
   GameView,
   Measure,
@@ -65,7 +66,8 @@ export interface BoardOptions {
 /** Where a pushed-aside token or Unit is to be set: its Base, as it would lie. */
 export interface Spot {
   at: Point;
-  radius: number;
+  base: Base;
+  facing: number;
 }
 
 /** A Deploy being picked: where it may come over, and the spot it goes to. */
@@ -73,7 +75,7 @@ export interface DeployPick {
   edges: Segment[];
   /** The Leading Model may end within `distance` (1/100 inch) of `lines`, where it starts. */
   reach: { lines: Segment[]; distance: number } | null;
-  ghost: { at: Point; from: Point; radius: number; ok: boolean } | null;
+  ghost: { at: Point; from: Point; base: Base; facing: number; ok: boolean } | null;
 }
 
 export interface RulerReading {

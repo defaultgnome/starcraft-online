@@ -3,7 +3,14 @@ import type { Engine } from "../../engine/engine";
 import type { ContentData } from "../../gen/data";
 import type { BlastCover, GameView, Model, Point, TargetOption, Unit } from "../../gen/engine";
 import { blast_template_inches, units_per_inch } from "../../gen/limits";
-import { baseReach } from "../board/battlefield";
+import {
+  baseHalfWidth,
+  baseReach,
+  coversMost,
+  engineSpines,
+  nearestOnSpine,
+  type Spine,
+} from "../board/base-shape";
 import type { LeadingModelDrag } from "../board/board-state";
 import { createHeld, type Menu } from "./menu";
 import { unitName } from "./prompt";
@@ -128,18 +135,112 @@ function coverOf(options: AttackPickOptions, pick: Pick | null): BlastCover | nu
 }
 
 /**
- * `to` held within where the template still covers the Model's base as much as it can: within
- * the difference of the two radii of the base's centre. Rounded toward the centre, so the
- * engine's integer check holds.
+ * `to` held within where the template still covers the Model's base as much as it can, as the
+ * engine's `template.coversMost` has it: a template at least as wide as the base's reach covers
+ * the base whole, so its centre is within `radius - half width` of each end of the base's spines
+ * (a round base: one end, so a disc); a smaller one lies wholly within the base, so its centre is
+ * within `half width - radius` of a spine. Rounded toward the centre of a round base, so the
+ * engine's integer check holds; an oval or cross keeps one unit back from its edge instead.
  */
-export function slid(model: Model, radius: number, to: Point): Point {
-  const { position } = model;
-  const slack = Math.abs(radius - baseReach(model.base));
-  const [dx, dy] = [to.x - position.x, to.y - position.y];
+export function slid(model: Model, radius: number, to: Point): Point | null {
+  const { position, base, facing } = model;
+  const found = slidFloat(model, radius, to);
+  if (found === null) return null;
+  // Whatever the float geometry rounded to, the engine's integer rule has the last word: step
+  // one unit at a time toward the centre until it passes.
+  const at = { ...found };
+  for (let step = 0; step <= 2 * (baseReach(base) + radius); step++) {
+    if (coversMost(base, position, facing, radius, at)) return at;
+    at.x += Math.sign(position.x - at.x);
+    at.y += Math.sign(position.y - at.y);
+  }
+  return null;
+}
+
+/** `slid` in floats, rounded; the integer check is `slid`'s. */
+function slidFloat(model: Model, radius: number, to: Point): Point | null {
+  const { position, base, facing } = model;
+  const round = "circle" in base;
+  const margin = round ? 0 : 1;
+  const spines = engineSpines(base, position, facing);
+  const found =
+    radius >= baseReach(base)
+      ? nearestWithinAll(
+          spines.flatMap((spine) => (round ? [spine.a] : [spine.a, spine.b])),
+          radius - baseHalfWidth(base) - margin,
+          to,
+        )
+      : nearestWithinArm(spines, baseHalfWidth(base) - radius - margin, to);
+  // ponytail: a template wider than an oval's width but shorter than its length fits neither
+  // way, and the engine refuses every placement of it; no base in the data is so shaped. No
+  // legal centre: null, which the drag sends as a template centred on the Model.
+  if (found === null) return null;
+  if (found === to) return to;
+  if (!round) return { x: Math.round(found.x), y: Math.round(found.y) };
+  return {
+    x: position.x + Math.trunc(found.x - position.x),
+    y: position.y + Math.trunc(found.y - position.y),
+  };
+}
+
+/** The point nearest `to` within `rho` of every centre (a lens for two); null when none is. */
+function nearestWithinAll(centres: Point[], rho: number, to: Point): Point | null {
+  if (rho < 0) return null;
+  const tolerance = 1e-6;
+  const inside = (point: Point) =>
+    centres.every(
+      (centre) => Math.hypot(point.x - centre.x, point.y - centre.y) <= rho + tolerance,
+    );
+  if (inside(to)) return to;
+  // The nearest point of a convex lens is `to` pulled onto one disc's edge, or a corner.
+  const candidates: Point[] = [];
+  centres.forEach((centre, index) => {
+    const apart = Math.hypot(to.x - centre.x, to.y - centre.y);
+    const scale = apart === 0 ? 0 : rho / apart;
+    candidates.push({
+      x: centre.x + (to.x - centre.x) * scale,
+      y: centre.y + (to.y - centre.y) * scale,
+    });
+    for (const other of centres.slice(index + 1)) candidates.push(...corners(centre, other, rho));
+  });
+  let best: Point | null = null;
+  let best_apart = Number.POSITIVE_INFINITY;
+  for (const candidate of candidates.filter(inside)) {
+    const apart = Math.hypot(candidate.x - to.x, candidate.y - to.y);
+    if (apart < best_apart) [best, best_apart] = [candidate, apart];
+  }
+  return best;
+}
+
+/** Where the edges of two discs of radius `rho` cross. */
+function corners(a: Point, b: Point, rho: number): Point[] {
+  const [dx, dy] = [b.x - a.x, b.y - a.y];
   const apart = Math.hypot(dx, dy);
-  if (apart <= slack) return to;
-  const scale = slack / apart;
-  return { x: position.x + Math.trunc(dx * scale), y: position.y + Math.trunc(dy * scale) };
+  if (apart === 0 || apart > 2 * rho) return [];
+  const half = Math.sqrt(Math.max(rho * rho - (apart * apart) / 4, 0));
+  const [mx, my] = [a.x + dx / 2, a.y + dy / 2];
+  const [px, py] = [(-dy / apart) * half, (dx / apart) * half];
+  return [
+    { x: mx + px, y: my + py },
+    { x: mx - px, y: my - py },
+  ];
+}
+
+/** The point nearest `to` within `rho` of any one spine; null when `rho` is negative. */
+function nearestWithinArm(spines: Spine[], rho: number, to: Point): Point | null {
+  if (rho < 0) return null;
+  let best: Point | null = null;
+  let best_apart = Number.POSITIVE_INFINITY;
+  for (const spine of spines) {
+    const near = nearestOnSpine(to, spine);
+    const apart = Math.hypot(to.x - near.x, to.y - near.y);
+    if (apart <= rho) return to;
+    const scale = rho / apart;
+    const held = { x: near.x + (to.x - near.x) * scale, y: near.y + (to.y - near.y) * scale };
+    const moved = Math.hypot(held.x - to.x, held.y - to.y);
+    if (moved < best_apart) [best, best_apart] = [held, moved];
+  }
+  return best;
 }
 
 function startOf(options: AttackPickOptions, unit: number, kind: AttackKind): Pick {

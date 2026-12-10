@@ -4,7 +4,8 @@ import type { ContentData } from "../../gen/data";
 import type { DeployCheck, GameView, Point } from "../../gen/engine";
 import type { BoardModel, DeployPick } from "../board/board-state";
 import { inchLabel } from "../board/ruler";
-import { baseRadius, ownEntryStretches, startLines } from "./entry-edge";
+import { baseOfProfile, ownEntryStretches, startLines } from "./entry-edge";
+import { baseReach } from "../board/base-shape";
 import { onMap, type Preview } from "./path-pick";
 import type { Staged } from "./staged";
 
@@ -27,11 +28,10 @@ export function createEntryPick(options: EntryPickOptions) {
     const seat = options.seat();
     return seat === null ? [] : ownEntryStretches(options.view(), options.content(), seat);
   };
-  const radiusOf = (unit: number) => {
+  const baseOf = (unit: number) => {
     const id = options.view().units.find((other) => other.id === unit)?.profile;
     const profile = options.content().units.find((other) => other.id === id);
-    // `base_diameter_mm` is a non-round Base's length, so this is the engine's reach.
-    return profile === undefined ? null : baseRadius(profile.base_diameter_mm);
+    return profile === undefined ? null : baseOfProfile(profile);
   };
   const checkOf = (unit: number, to: Point): Checked => {
     const engine = options.engine();
@@ -44,17 +44,19 @@ export function createEntryPick(options: EntryPickOptions) {
   /** The Entry Edges, and how far a Leading Model gets from where it starts on them. */
   const pickOf = (unit: number, to: Point | null): DeployPick => {
     const stretches = edges();
-    const radius = radiusOf(unit);
+    const base = baseOf(unit);
     // The reach does not depend on the spot: any one tells it.
     const found = checkOf(unit, to ?? { x: 0, y: 0 });
+    // The start lines move out by the Base's reach, whichever way it ends up facing (the engine's
+    // `entryAlong`), so an oval or cross starts off the table by its full length.
     const reach =
-      found.kind === "ok" && found.check.reach > 0 && radius !== null
-        ? { lines: startLines(stretches, radius), distance: found.check.reach }
+      found.kind === "ok" && found.check.reach > 0 && base !== null
+        ? { lines: startLines(stretches, baseReach(base)), distance: found.check.reach }
         : null;
     const ghost =
-      to === null || found.kind !== "ok" || found.check.from === null || radius === null
+      to === null || found.kind !== "ok" || found.check.from === null || base === null
         ? null
-        : { at: to, from: found.check.from, radius, ok: found.check.within };
+        : { at: to, from: found.check.from, base, facing: 0, ok: found.check.within };
     return { edges: stretches, reach, ghost };
   };
 
