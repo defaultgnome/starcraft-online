@@ -21,12 +21,17 @@ const availability = @import("../abilities/availability.zig");
 const content = @import("../content.zig");
 const command = @import("../command.zig");
 const costs = @import("../abilities/costs.zig");
+const CardIndex = @import("../player.zig").CardIndex;
 const use_file = @import("../abilities/use.zig");
 
 /// An ability and the Unit or card that prints it.
 pub const AbilityOption = struct {
     owner: AbilityOwner,
     ability: data.AbilityId,
+    /// The cards that may be named to discount it (`Discount.card`); only `usableAbilities` fills
+    /// this. An ability here with no card is affordable as it is, and one with cards may be
+    /// affordable only through one.
+    discounts: []const CardIndex = &.{},
 };
 
 pub const Error = scene.Error ||
@@ -101,13 +106,25 @@ fn offer(
             .targets = &.{},
             .option = @intCast(option),
         };
-        if (!costs.affordable(reader, use, unit, printed)) continue;
+        var discounts: []const CardIndex = &.{};
+        const affordable = costs.affordable(reader, use, unit, printed);
+        if (!affordable) {
+            discounts = try costs.discounters(reader.arena, reader, use, unit, printed);
+            if (discounts.len == 0) continue;
+        }
         use.paid = costs.amountOf(written, reader, use, printed) orelse 1;
         if (written.gate) |gate| {
             if (gate(reader, use) != null) continue;
         }
         if (!written.open_aim and !accepts(written, reader, use)) continue;
-        return found.append(reader.arena, .{ .owner = owner, .ability = ability });
+        if (affordable) {
+            discounts = try costs.discounters(reader.arena, reader, use, unit, printed);
+        }
+        return found.append(reader.arena, .{
+            .owner = owner,
+            .ability = ability,
+            .discounts = discounts,
+        });
     }
 }
 

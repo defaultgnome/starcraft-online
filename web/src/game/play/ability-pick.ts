@@ -96,7 +96,9 @@ export function createAbilityPick(options: AbilityPickOptions) {
       const seat = options.seat();
       if (now === null || seat === null) return null;
       if ("listed" in now) return listMenu(options, seat, now.listed, open);
-      const input = { content: options.content(), view: options.view(), seat, edit: change };
+      const discounts = now.draft.discountCards ?? [];
+      const view = options.view();
+      const input = { content: options.content(), view, seat, discounts, edit: change };
       return abilityMenu(input, now.draft);
     },
     marked(): number[] {
@@ -218,13 +220,13 @@ function listMenu(
   open: (opening: Opening) => void,
 ): Menu {
   const content = options.content();
-  const entries = found.map(({ owner, ability }) => {
+  const entries = found.map(({ owner, ability, discounts }) => {
     const text = textOf(content, options.view(), seat, owner, ability);
     const from = "card" in owner ? ` (${ownerName(content, options.view(), seat, owner)})` : "";
     return {
       label: `${text?.name ?? ability}${from}`,
       selected: false,
-      choose: () => open({ mode: "use", unit, owner, ability }),
+      choose: () => open({ mode: "use", unit, owner, ability, discountCards: discounts }),
     };
   });
   return { rows: [entries], note: "Pick an ability." };

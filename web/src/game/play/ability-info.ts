@@ -12,22 +12,17 @@ const option_names: Partial<Record<AbilityId, readonly string[]>> = {
   broodmother: ["Size 1: +1 IMPACT", "Size 2: Critical Hit (1)", "Size 3+: Tough (1)"],
 };
 
-/** The card abilities named with a use to lower its cost; no query says which these are. */
-const discounting: ReadonlySet<AbilityId> = new Set(["ancestral_wisdom", "advanced_training"]);
-
-/** The ready cards whose ability may be named to lower a cost; the engine judges which does. */
+/** The ready cards the engine says may be named to lower a cost, by card index. */
 export function discounters(
   content: ContentData,
   view: GameView,
   seat: number,
-  owner: AbilityOwner,
+  indexes: readonly number[],
 ): { index: number; label: string }[] {
-  const used = "card" in owner ? owner.card : null;
-  return (view.players[seat]?.cards ?? []).flatMap((held, index) => {
-    const card = cardOf(content, held.card);
-    const text = card?.abilities.find((ability) => discounting.has(ability.id));
-    if (held.exhausted || index === used || !card || !text) return [];
-    return [{ index, label: `Discount: ${text.name} (${card.name})` }];
+  const held = view.players[seat]?.cards ?? [];
+  return indexes.flatMap((index) => {
+    const card = held[index] && cardOf(content, held[index].card);
+    return card ? [{ index, label: `Discount: ${card.name}` }] : [];
   });
 }
 
