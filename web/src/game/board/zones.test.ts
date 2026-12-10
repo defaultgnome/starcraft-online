@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { DeploymentCard } from "../../gen/data";
-import { type EdgeZone, markerPositions, zonesOf, zonesShown } from "./zones";
+import type { GameView, Unit } from "../../gen/engine";
+import { unitAt } from "./test-units";
+import { type EdgeZone, markerPositions, ownInReserves, zonesOf, zonesShown } from "./zones";
 
 type Side = "top" | "bottom" | "left" | "right";
 
@@ -63,6 +65,22 @@ describe("zonesOf", () => {
 describe("markerPositions", () => {
   it("lists the placed Mission Markers in world units", () => {
     expect(markerPositions(card([]))).toEqual([{ x: 3000, y: 2200 }]);
+  });
+});
+
+describe("ownInReserves", () => {
+  const view = (...units: Unit[]) => ({ units }) as GameView;
+
+  it("counts an undeployed own Unit, even one that still has Models", () => {
+    const back = unitAt(1, [[100, 100]], { owner: 0, deployed: false });
+    expect(ownInReserves(view(back), 0)).toBe(true);
+  });
+
+  it("ignores deployed, destroyed and the other seat's Units", () => {
+    const placed = unitAt(1, [[100, 100]], { owner: 0, deployed: true });
+    const dead = unitAt(2, [], { owner: 0, deployed: false, destroyed: true });
+    const theirs = unitAt(3, [], { owner: 1, deployed: false });
+    expect(ownInReserves(view(placed, dead, theirs), 0)).toBe(false);
   });
 });
 

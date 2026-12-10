@@ -103,7 +103,5 @@ export function draftOnTop(view: GameView): DraftKind | null {
 
 /** `seat` holds a Unit that has not come onto the Battlefield yet. */
 export function ownInReserves(view: GameView, seat: number | null): boolean {
-  return view.units.some(
-    (unit) => unit.owner === seat && !unit.deployed && !unit.destroyed && unit.models.length === 0,
-  );
+  return view.units.some((unit) => unit.owner === seat && !unit.deployed && !unit.destroyed);
 }
