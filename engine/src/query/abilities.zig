@@ -106,13 +106,20 @@ fn offer(
             .targets = &.{},
             .option = @intCast(option),
         };
-        const discounts = try costs.discounters(reader.arena, reader, use, unit, printed);
-        if (!costs.affordable(reader, use, unit, printed) and discounts.len == 0) continue;
+        var discounts: []const CardIndex = &.{};
+        const affordable = costs.affordable(reader, use, unit, printed);
+        if (!affordable) {
+            discounts = try costs.discounters(reader.arena, reader, use, unit, printed);
+            if (discounts.len == 0) continue;
+        }
         use.paid = costs.amountOf(written, reader, use, printed) orelse 1;
         if (written.gate) |gate| {
             if (gate(reader, use) != null) continue;
         }
         if (!written.open_aim and !accepts(written, reader, use)) continue;
+        if (affordable) {
+            discounts = try costs.discounters(reader.arena, reader, use, unit, printed);
+        }
         return found.append(reader.arena, .{
             .owner = owner,
             .ability = ability,

@@ -26,6 +26,8 @@ export interface Opening {
   ability: AbilityId;
   /** What an `ability_input` asks for. */
   wants?: DecisionInputKind;
+  /** The cards the engine listed as able to discount a use, from the listing it opened from. */
+  discountCards?: number[];
 }
 
 export interface Draft extends Opening {

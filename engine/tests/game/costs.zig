@@ -468,6 +468,24 @@ test "a listed ability names the cards that may discount it" {
     }
 }
 
+test "a cost the reductions already cover is offered no card discount" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    s.useAbilities(&discounting);
+    const medics = try s.put(0, .medic, .{ .at = &.{at(1000, 1000)} });
+    try giveGift(&s, medics);
+    try s.deal(0, &.{.{ .card = academy }});
+    s.setPhase(.movement);
+    const reader = s.reader();
+    var seen = false;
+    for (try engine.query.usableAbilitiesOf(&reader, medics)) |option| {
+        if (option.ability != .medpack) continue;
+        seen = true;
+        try expectEqual(0, option.discounts.len);
+    }
+    try expect(seen);
+}
+
 /// A Reaction of the Unit that costs 1, with Khala's Gift as an Effect.
 fn reacting(id: data.AbilityId) abilities.Ability {
     return switch (id) {

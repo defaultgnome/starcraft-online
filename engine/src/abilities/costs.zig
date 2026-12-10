@@ -171,7 +171,14 @@ pub fn discounters(
     printed: data.AbilityText,
 ) std.mem.Allocator.Error![]const CardIndex {
     var found: std.ArrayList(CardIndex) = .empty;
-    const amount = amountOf(reader.lookup(use.ability), reader, use, printed) orelse 1;
+    const fixed = amountOf(reader.lookup(use.ability), reader, use, printed);
+    const amount = fixed orelse 1;
+    // As `price` has it: a fixed cost already covered by reductions takes no further discount.
+    if (fixed != null and reductions(reader, unit, use, amount, null).reduction >= amount) {
+        return &.{};
+    }
+    // Asked with no targets: a discount's answer reads none today, and the targets are not yet
+    // named when abilities are listed.
     for (reader.view.players[use.player].cards, 0..) |_, index| {
         const card: CardIndex = @intCast(index);
         if (cardRefusal(reader, use, unit, card, amount, &.{}) != null) continue;

@@ -96,7 +96,7 @@ export function createAbilityPick(options: AbilityPickOptions) {
       const seat = options.seat();
       if (now === null || seat === null) return null;
       if ("listed" in now) return listMenu(options, seat, now.listed, open);
-      const discounts = discountsOf(options, now.draft);
+      const discounts = now.draft.discountCards ?? [];
       const view = options.view();
       const input = { content: options.content(), view, seat, discounts, edit: change };
       return abilityMenu(input, now.draft);
@@ -179,14 +179,6 @@ export function usableOf(options: AbilityPickOptions, unit: number): AbilityOpti
   return found !== undefined && "ok" in found ? found.ok : [];
 }
 
-/** The cards the engine lets discount the ability being used; none for any other draft. */
-function discountsOf(options: AbilityPickOptions, { mode, unit, owner, ability }: Draft): number[] {
-  if (mode !== "use" || unit === null) return [];
-  const same = (other: AbilityOption) =>
-    other.ability === ability && JSON.stringify(other.owner) === JSON.stringify(owner);
-  return usableOf(options, unit).find(same)?.discounts ?? [];
-}
-
 export function inputOpening({ owner, ability, kind }: DecisionAbilityInput): Opening {
   const unit = "unit" in owner ? owner.unit : null;
   return { mode: "input", unit, owner, ability, wants: kind };
@@ -228,13 +220,13 @@ function listMenu(
   open: (opening: Opening) => void,
 ): Menu {
   const content = options.content();
-  const entries = found.map(({ owner, ability }) => {
+  const entries = found.map(({ owner, ability, discounts }) => {
     const text = textOf(content, options.view(), seat, owner, ability);
     const from = "card" in owner ? ` (${ownerName(content, options.view(), seat, owner)})` : "";
     return {
       label: `${text?.name ?? ability}${from}`,
       selected: false,
-      choose: () => open({ mode: "use", unit, owner, ability }),
+      choose: () => open({ mode: "use", unit, owner, ability, discountCards: discounts }),
     };
   });
   return { rows: [entries], note: "Pick an ability." };
