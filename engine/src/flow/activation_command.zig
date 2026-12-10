@@ -186,12 +186,17 @@ test "a kept ability use keeps its token facings, and a facing of 64 does not pa
     const kept = try (ActivationCommand{ .use_ability = sent }).owned(arena.allocator());
     facings[0] = 0;
     try std.testing.expectEqualSlices(geometry.Facing, &.{ 16, 8 }, kept.use_ability.facings);
-    const text =
+    const head =
         \\{"unit":1,"owner":{"unit":1},"ability":"stimpack","targets":[],"payment":[],
-        \\"facings":[64]}
     ;
-    const parsed = std.json.parseFromSlice(Command.UseAbility, arena.allocator(), text, .{});
-    try std.testing.expect(std.meta.isError(parsed));
+    const last = std.json.parseFromSlice(Command.UseAbility, arena.allocator(), head ++
+        \\"facings":[63]}
+    , .{});
+    try std.testing.expectEqual(63, (try last).value.facings[0]);
+    const past = std.json.parseFromSlice(Command.UseAbility, arena.allocator(), head ++
+        \\"facings":[64]}
+    , .{});
+    try std.testing.expect(std.meta.isError(past));
 }
 
 /// One value of every `Command` tag.

@@ -267,9 +267,10 @@ fn near(circle: geometry.Circle, from: geometry.Circle, proximity: Proximity) bo
     };
 }
 
-// Only a round token is measured from an edge (a Faction Indicator on an Entry Edge), so the
-// radius is its whole reach.
+// Only a round token is measured from an edge (the Creep Tumor spread from an Entry Edge), so
+// the radius is its whole reach.
 fn nearEdge(circle: geometry.Circle, stretch: geometry.Segment, proximity: Proximity) bool {
+    std.debug.assert(circle.half_spine == 0);
     const centre_distance_max = switch (proximity) {
         .within => |distance| distance + circle.radius,
         .wholly_within => |distance| distance - circle.radius,
