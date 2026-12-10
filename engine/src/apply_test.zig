@@ -97,6 +97,19 @@ test "decisions are pushed and resolved up to the stack's depth" {
     try testing.expectEqual(decision_stack_depth_max - 1, table.view.decisions.len);
 }
 
+test "resolving the Charge move forgets the Charge a snapshot named, and only then" {
+    var table: Table = .init();
+    defer table.deinit();
+    const move: Decision = .{ .charge_move = .{ .player = 0, .unit = 1, .distance = 1 } };
+    try table.run(.{ .decision_pushed = move });
+    table.view.charge = .{ .unit = 1, .leader = 1, .targets = &.{3} };
+    try table.run(.{ .decision_pushed = .{ .activation = .{ .player = 1 } } });
+    try table.run(.decision_resolved);
+    try testing.expectEqual(1, table.view.charge.?.leader);
+    try table.run(.decision_resolved);
+    try testing.expectEqual(null, table.view.charge);
+}
+
 test "phase_started and round_started refuse rounds outside the game" {
     var table: Table = .init();
     defer table.deinit();

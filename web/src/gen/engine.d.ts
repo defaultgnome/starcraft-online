@@ -23,6 +23,7 @@ export interface GameView {
   activations_owed: number[];
   unit_id_next: number;
   token_id_next: number;
+  charge: ChargeDeclared | null;
 }
 
 export type Command =
@@ -429,6 +430,12 @@ export interface Token {
 export interface GameResult {
   winner: number | null;
   reason: EndReason;
+}
+
+export interface ChargeDeclared {
+  unit: number;
+  leader: number;
+  targets: number[];
 }
 
 export interface CommandUnitPath {

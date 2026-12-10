@@ -123,11 +123,7 @@ pub fn deleteMe(app: *App, ex: *Exchange) anyerror!void {
     if (!std.ascii.eqlIgnoreCase(request.confirm_username, row.username)) {
         return ex.fail(.invalid_input, "Type your username to confirm.", "confirm_username");
     }
-    // First, so each opponent in a loaded game sees the concede.
-    const now_ms = @as(i64, ex.now_s) * std.time.ms_per_s;
-    rooms.concedeUser(app, ex.arena, user_id, now_ms);
-    try account_store.deleteAccount(&app.store, user_id, ex.now_s);
-    rooms.dropClosed(app, ex.arena, user_id);
+    try rooms.deleteAccount(app, ex.arena, user_id, ex.now_s);
     sign_out.everywhere(app, ex.arena, user_id);
     try ex.clearCookie(App.session_cookie);
     ex.noContent();

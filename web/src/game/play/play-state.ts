@@ -18,7 +18,7 @@ import { tools } from "../tools";
 import { ability_problem_words, problem_words } from "./action-words";
 import { createActivation } from "./activation";
 import { casualtyMenu } from "./casualties";
-import { createChargeMemory } from "./charge-memory";
+import { createChargeMemory, type Declared } from "./charge-memory";
 import { asksAction, deciderOf, passLabel, topDecision } from "./decision";
 import type { Menu } from "./menu";
 import type { Preview } from "./path-pick";
@@ -182,6 +182,13 @@ interface Restaging {
   setWarning: (warning: Warning | null) => void;
 }
 
+/** The view's declaration where it has one for the Unit, else what this browser heard. */
+function declaredOf(heard: Declared, unit: number, view: GameView): Declared {
+  const known = view.charge;
+  if (known === null || known.unit !== unit) return heard;
+  return { leader: known.leader, targets: known.targets };
+}
+
 /** Back to the decision's default, as on Cancel and on every new view. */
 function createRestaging(options: PlayOptions, parts: Restaging) {
   const { activation, sender, memory, setStaged, setWarning } = parts;
@@ -195,7 +202,7 @@ function createRestaging(options: PlayOptions, parts: Restaging) {
     }
     if (own && "charge_move" in top) {
       const move = top.charge_move;
-      activation.resumeCharge(move, memory.of(move.unit));
+      activation.resumeCharge(move, declaredOf(memory.of(move.unit), move.unit, options.view()));
     }
   };
   // A memo, because a `room` message publishes the same view again: that must change nothing here.
@@ -274,11 +281,15 @@ function abilityPreview(board: BoardModel, path: LeaderPath, sendable: boolean):
   return { lines: [words], ready: false, lost: [] };
 }
 
-/** A tap aims line of sight, says where a path ends, or selects. */
+/** A tap aims line of sight (tapping the aim selects it), says where a path ends, or selects. */
 function tapOn(board: BoardModel, activation: Activation, unit: number | null, world: Point) {
   const selected = board.selected();
-  // A Unit in Reserves sees nothing, so it aims at nothing.
-  const aiming = tools().line_of_sight && board.observer() !== null && unit !== selected;
+  // A Unit in Reserves sees nothing, so it aims at nothing; the observer is never its own aim.
+  const aiming =
+    tools().line_of_sight &&
+    board.observer() !== null &&
+    unit !== board.observer() &&
+    unit !== board.sightTarget();
   if (aiming && unit !== null) return board.setSightTarget(unit);
   if (unit !== null && activation.tapTarget(unit, world)) return;
   if (unit === null && activation.tapEnd(world)) return;

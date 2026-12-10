@@ -5,6 +5,7 @@ import type { ContentData } from "../../gen/data";
 import type { ActionKind, Command, Decision, GameView, Move } from "../../gen/engine";
 import type { BoardModel } from "../board/board-state";
 import { unitAt } from "../board/test-units";
+import { toggleTool } from "../tools";
 import { createPlay } from "./play-state";
 import { activation } from "./test-decisions";
 
@@ -29,6 +30,7 @@ const viewOf = (decision: Decision) =>
       { position: { x: 500, y: 500 }, on_battlefield: false },
     ],
     deployment: "acropolis",
+    charge: null,
   }) as unknown as GameView;
 const content = {
   units: [
@@ -67,13 +69,20 @@ function setup(actions: ActionKind[], first: Decision = activation(), broken: Br
     chargeTargets: () => ({ ok: [8, 9] }),
   } as unknown as Engine;
   const made = createRoot((dispose) => {
-    const [selected, setSelected] = createSignal<number | null>(null, { ownedWrite: true });
+    const [picked, setPicked] = createSignal<number | null>(null, { ownedWrite: true });
+    const [aimed, setAimed] = createSignal<number | null>(null, { ownedWrite: true });
     const [draft, setDraft] = createSignal<Move | null>(null, { ownedWrite: true });
     const [view, setView] = createSignal(viewOf(first));
     const board = {
-      selected,
-      select: vi.fn((unit: number | null) => void setSelected(unit)),
-      observer: () => null,
+      // Only your own Unit is selectable; anything picked is still the observer.
+      selected: () => (picked() === 1 ? 1 : null),
+      select: vi.fn((unit: number | null) => {
+        setPicked(unit);
+        setAimed(null);
+      }),
+      observer: picked,
+      sightTarget: aimed,
+      setSightTarget: vi.fn((unit: number | null) => void setAimed(unit)),
       setReach: vi.fn(),
       setDeployPick: vi.fn(),
       setMarked: vi.fn(),
@@ -121,6 +130,24 @@ function setup(actions: ActionKind[], first: Decision = activation(), broken: Br
       .map((entry) => entry.label) ?? [];
   return { ...made, sent, act, tap, show, choose, labels };
 }
+
+describe("line of sight", () => {
+  it("aims at a tapped Unit, and a second tap on the aim selects it", () => {
+    const { board, tap, act, dispose } = setup(["hold"]);
+    tap(1);
+    act(() => toggleTool("line_of_sight"));
+    tap(8);
+    expect(board.setSightTarget).toHaveBeenLastCalledWith(8);
+    expect(board.selected()).toBe(1);
+    tap(8);
+    expect(board.observer()).toBe(8);
+    expect(board.sightTarget()).toBeNull();
+    tap(8);
+    expect(board.setSightTarget).toHaveBeenCalledTimes(1);
+    act(() => toggleTool("line_of_sight"));
+    dispose();
+  });
+});
 
 describe("attacks", () => {
   it("offers the weapons of the Assault Phase that a Model carries, then their targets", () => {
@@ -218,6 +245,30 @@ describe("a Charge", () => {
       "The declared Leading Model and targets are not known here; Confirm checks them.",
     ]);
     expect(play.confirmable()).toBe(true);
+    dispose();
+  });
+
+  it("after a reload reads the declared leader and targets off the view", () => {
+    const { board, tap, setView, act, dispose } = setup([]);
+    const owed: Decision = { charge_move: { player: 0, unit: 1, distance: 3600 } };
+    act(() => setView({ ...viewOf(owed), charge: { unit: 1, leader: 1, targets: [8] } }));
+    tap(null, 1400, 500);
+    expect(board.setDraft).toHaveBeenLastCalledWith(
+      expect.objectContaining({ leader: 1, charge_targets: [8] }),
+    );
+    dispose();
+  });
+
+  it("takes the view's leader over a default when another tab declared the Charge", () => {
+    const { play, board, tap, setView, act, dispose } = setup([]);
+    // The declaration was heard, but this tab never sent it, so it does not know the leader.
+    act(() => play.received([{ charge_declared: { unit: 1, targets: [8] } }], null));
+    const owed: Decision = { charge_move: { player: 0, unit: 1, distance: 3600 } };
+    act(() => setView({ ...viewOf(owed), charge: { unit: 1, leader: 1, targets: [8] } }));
+    tap(null, 1400, 500);
+    expect(board.setDraft).toHaveBeenLastCalledWith(
+      expect.objectContaining({ leader: 1, charge_targets: [8] }),
+    );
     dispose();
   });
 

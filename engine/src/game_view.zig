@@ -52,6 +52,10 @@ pub const GameView = struct {
     unit_id_next: ids.UnitId = 0,
     /// No new token takes an id below this: the id of a removed token is never reused.
     token_id_next: u16 = 0,
+    /// The Charge the top Decision's move belongs to, for its owner. Filled by `game.view` from
+    /// the Resolution stack, never by an event, and not in the State hash: a browser that heard
+    /// the declaration knows it already; one that reloaded mid-Charge reads it here.
+    charge: ?ChargeDeclared = null,
 
     pub const Stage = enum { draft, playing, ended };
     pub const Roster = enum { open, closed };
@@ -78,6 +82,14 @@ pub const GameView = struct {
         }
         return null;
     }
+};
+
+pub const ChargeDeclared = struct {
+    unit: ids.UnitId,
+    /// The declared Leading Model.
+    leader: ids.ModelIndex,
+    /// The declared targets still on the battlefield, in declared order.
+    targets: []const ids.UnitId,
 };
 
 pub const GameResult = struct {

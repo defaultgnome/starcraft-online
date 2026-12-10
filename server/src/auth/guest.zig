@@ -44,10 +44,7 @@ pub fn create(app: *App, ex: *Exchange) anyerror!void {
 
 /// The one way a guest goes (sign out, or expiry): as account deletion does.
 pub fn end(app: *App, arena: Allocator, user_id: api.UserId, now_s: u32) !void {
-    // First, so each opponent in a loaded game sees the concede.
-    rooms.concedeUser(app, arena, user_id, @as(i64, now_s) * std.time.ms_per_s);
-    try users.deleteAccount(&app.store, user_id, now_s);
-    rooms.dropClosed(app, arena, user_id);
+    try rooms.deleteAccount(app, arena, user_id, now_s);
     sign_out.everywhere(app, arena, user_id);
 }
 
