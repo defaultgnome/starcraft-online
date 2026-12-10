@@ -67,6 +67,8 @@ export function SidePanel(
             tab={props.tab}
             selected={props.selected}
             onSelect={props.onSelect}
+            hovered={props.hovered}
+            onHover={props.onHover}
           />
         </div>
       </Show>

@@ -6,6 +6,7 @@ import { type BoardPalette, ownerColours } from "./board-palette";
 import type { BoardScene } from "./board-state";
 import { circlePath, label, radiusPx } from "./draw-shapes";
 import { glidedPosition, glideRunning } from "./glide";
+import { isSpent } from "./highlight";
 
 export const ring_gap_px = 3;
 const name_lift_px = 10;
@@ -30,8 +31,8 @@ export function drawUnits(
       }))
     : deployed;
   for (const unit of units) {
-    ctx.globalAlpha = scene.dragging === unit.id ? 0.5 : 1;
-    for (const model of unit.models) drawModel(ctx, camera, palette, scene, unit, model);
+    ctx.globalAlpha = scene.dragging === unit.id || isSpent(unit, scene.view) ? 0.5 : 1;
+    for (const model of unit.models) drawModel(ctx, camera, palette, scene, unit, model, now_ms);
     ctx.globalAlpha = 1;
   }
   // After every Base, so no neighbour covers a name.
@@ -50,6 +51,7 @@ function drawModel(
   scene: BoardScene,
   unit: Unit,
   model: Model,
+  now_ms: number,
 ): void {
   const seat = ownerColours(palette, scene.view, unit.owner);
   const radius = radiusPx(camera, model.base.circle.radius);
@@ -64,6 +66,23 @@ function drawModel(
     ctx.lineWidth = 2;
     circlePath(ctx, camera, model.position, radius + ring_gap_px);
     ctx.stroke();
+  }
+  if (scene.hovered === unit.id && scene.selected !== unit.id) {
+    ctx.strokeStyle = palette.text;
+    ctx.lineWidth = 1.5;
+    circlePath(ctx, camera, model.position, radius + ring_gap_px);
+    ctx.stroke();
+  }
+  if (scene.able.includes(unit.id) && scene.selected !== unit.id) {
+    // A soft pulse; still when effects are off or motion is reduced.
+    const beat = scene.glow === "pulse" ? 0.5 + 0.5 * Math.sin(now_ms / 350) : 1;
+    const was = ctx.globalAlpha;
+    ctx.globalAlpha = was * (0.35 + 0.65 * beat);
+    ctx.strokeStyle = palette.ok;
+    ctx.lineWidth = 2;
+    circlePath(ctx, camera, model.position, radius + ring_gap_px + 1);
+    ctx.stroke();
+    ctx.globalAlpha = was;
   }
   if (unit.in_coherency === false) {
     ctx.strokeStyle = palette.bad;

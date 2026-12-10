@@ -1,4 +1,5 @@
 // What the side panels show, derived from the Game View and the Content Data.
+import { isSpent } from "./board/highlight";
 import { byId } from "../data/ids";
 import type { ListInput } from "../gen/api";
 import type {
@@ -51,6 +52,8 @@ export interface UnitModel {
   /** The whole profile, for the info popover's Unit sheet. */
   profile: UnitProfile;
   state: "normal" | "active" | "off";
+  /** Took its activation this phase. */
+  activated: boolean;
 }
 
 export interface SideModel {
@@ -154,7 +157,10 @@ function sideOf(
     if (unit.owner !== player) continue;
     const profile = profileOf(content, unit);
     const active = named.includes(unit.id);
-    const model = unitModel(unit, profile, active, currents.get(unit.id) ?? null);
+    const model = {
+      ...unitModel(unit, profile, active, currents.get(unit.id) ?? null),
+      activated: isSpent(unit, view),
+    };
     if (!unit.deployed) groups.reserved.push(model);
     else if (model.models_alive === 0) groups.destroyed.push(model);
     else groups.deployed.push(model);
@@ -201,6 +207,7 @@ function unitModel(
     damage: unit.damage ?? 0,
     profile,
     state: alive === 0 ? "off" : triggered ? "active" : "normal",
+    activated: false,
   };
 }
 

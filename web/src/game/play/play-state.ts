@@ -76,6 +76,7 @@ export function createPlay(options: PlayOptions) {
     stage,
     leave,
   });
+  glowAble(options.board, decision, yours, activation);
   const sender = createSender(options, memory.declare, () => {
     const top = decision();
     const picked = staged();
@@ -133,6 +134,22 @@ export function createPlay(options: PlayOptions) {
     received: receiverOf(memory, sender),
     rejected: sender.rejected,
   };
+}
+
+/** Own Units pulse only while a Unit is to be picked, not while one is mid-turn. */
+function glowAble(
+  board: BoardModel,
+  decision: () => Decision | null,
+  yours: () => boolean,
+  activation: Activation,
+) {
+  createEffect(
+    (): number[] => {
+      const top = decision();
+      return top !== null && yours() && "activation" in top ? activation.able() : [];
+    },
+    (ids) => board.setAble(ids),
+  );
 }
 
 /** The readout beside the ghost of a staged move, and the Formation control. */
