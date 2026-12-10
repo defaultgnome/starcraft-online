@@ -30,7 +30,7 @@ export function AuthForm(props: { onSubmit: () => void; children: JSX.Element })
   );
 }
 
-export function SubmitButton(props: { pending: boolean; children: string }) {
+export function SubmitButton(props: { pending: boolean; pendingText?: string; children: string }) {
   return (
     <Button
       variant="cta"
@@ -39,7 +39,7 @@ export function SubmitButton(props: { pending: boolean; children: string }) {
       disabled={props.pending}
       class="mt-2.5 mb-2.5 !h-[54px] w-full !text-base max-md:mt-1.5"
     >
-      {props.children}
+      {props.pending && props.pendingText ? props.pendingText : props.children}
     </Button>
   );
 }
