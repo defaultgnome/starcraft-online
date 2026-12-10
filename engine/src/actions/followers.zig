@@ -271,7 +271,11 @@ pub fn moveEnded(
     // A Model lost on the way may have Destroyed the Unit.
     if (!exec.view().findUnit(unit).?.onBattlefield()) return;
     try displacement.displace(exec, unit, leader);
-    const ended: Trigger = .{ .move_ended = .{ .unit = unit, .action = action } };
+    const ended: Trigger = .{ .move_ended = .{
+        .unit = unit,
+        .action = action,
+        .leader = leader,
+    } };
     try reactions.offer(exec, ended);
     try notify.notify(exec, ended);
 }

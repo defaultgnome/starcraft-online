@@ -195,5 +195,7 @@ pub const Trigger = union(TriggerKind) {
     pub const Action = struct {
         unit: ids.UnitId,
         action: ActionKind,
+        /// `move_ended`: the Leading Model; null where no move names one.
+        leader: ?ids.ModelIndex = null,
     };
 };
