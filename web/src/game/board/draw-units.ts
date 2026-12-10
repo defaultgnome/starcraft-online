@@ -1,10 +1,11 @@
 // The deployed Units: Bases in seat colours, names, damage, selection and coherency.
 import type { Model, Unit } from "../../gen/engine";
 import type { Viewport } from "../../maps/page/viewport";
-import { baseReach, deployedUnits } from "./battlefield";
+import { baseReach } from "./base-shape";
+import { deployedUnits } from "./battlefield";
 import { type BoardPalette, ownerColours } from "./board-palette";
 import type { BoardScene } from "./board-state";
-import { circlePath, label, radiusPx } from "./draw-shapes";
+import { basePath, label, radiusPx } from "./draw-shapes";
 import { glidedPosition } from "./glide";
 
 const ring_gap_px = 3;
@@ -48,8 +49,7 @@ function drawModel(
   model: Model,
 ): void {
   const seat = ownerColours(palette, scene.view, unit.owner);
-  const radius = radiusPx(camera, baseReach(model.base));
-  circlePath(ctx, camera, model.position, radius);
+  basePath(ctx, camera, model.position, model.base, model.facing);
   // Placeholder for the burrowed art: faded fill, dashed edge.
   const burrowed = unit.statuses.burrowed;
   const alpha = ctx.globalAlpha;
@@ -65,13 +65,13 @@ function drawModel(
   if (scene.selected === unit.id) {
     ctx.strokeStyle = palette.selection;
     ctx.lineWidth = 2;
-    circlePath(ctx, camera, model.position, radius + ring_gap_px);
+    basePath(ctx, camera, model.position, model.base, model.facing, ring_gap_px);
     ctx.stroke();
   }
   if (unit.in_coherency === false) {
     ctx.strokeStyle = palette.bad;
     ctx.setLineDash(dash_px);
-    circlePath(ctx, camera, model.position, radius + 2 * ring_gap_px);
+    basePath(ctx, camera, model.position, model.base, model.facing, 2 * ring_gap_px);
     ctx.stroke();
     ctx.setLineDash([]);
   }

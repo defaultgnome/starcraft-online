@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { ContentData } from "../../gen/data";
+import type { ContentData, UnitProfile } from "../../gen/data";
 import type { GameView, PlayerColour, Segment } from "../../gen/engine";
-import { baseRadius, ownEntryStretches, startLines } from "./entry-edge";
+import { baseReach } from "../board/base-shape";
+import { baseOfProfile, baseRadius, ownEntryStretches, startLines } from "./entry-edge";
 
 const edge = (colour: PlayerColour, side: string, from_inches: number, to_inches: number) => ({
   colour,
@@ -53,6 +54,28 @@ describe("startLines", () => {
       { a: { x: 4863, y: 300 }, b: { x: 4863, y: 900 } },
       { a: { x: 3000, y: 3663 }, b: { x: 4200, y: 3663 } },
       { a: { x: -63, y: 1200 }, b: { x: -63, y: 2000 } },
+    ]);
+  });
+});
+
+describe("baseOfProfile", () => {
+  const profile = (base_diameter_mm: number, base_shape: UnitProfile["base_shape"]) =>
+    ({ base_diameter_mm, base_shape }) as UnitProfile;
+
+  it("builds the engine's Bases: a capsule's reach is its length's radius", () => {
+    expect(baseOfProfile(profile(32, { round: {} }))).toEqual({ circle: { radius: 63 } });
+    expect(baseOfProfile(profile(100, { oval: { width_mm: 40 } }))).toEqual({
+      oval: { radius: 79, half_spine: 118 },
+    });
+    expect(baseOfProfile(profile(100, { cross: { arm_width_mm: 2 } }))).toEqual({
+      cross: { radius: 4, half_spine: 193 },
+    });
+  });
+
+  it("starts a Hydralisk's Deploy a full length off the table", () => {
+    const base = baseOfProfile(profile(100, { oval: { width_mm: 40 } }));
+    expect(startLines([top], baseReach(base))).toEqual([
+      { a: { x: 600, y: -197 }, b: { x: 1800, y: -197 } },
     ]);
   });
 });
