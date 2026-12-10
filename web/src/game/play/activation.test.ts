@@ -351,10 +351,10 @@ describe("activation", () => {
     dispose();
   });
 
-  it("drops the action on Cancel, Pass, another Unit and a new view", () => {
+  it("drops the action on Esc, Pass, another Unit and a new view", () => {
     const { play, setView, pick, act, dispose } = setup();
     const drops = [
-      play.cancel,
+      play.back,
       play.pass,
       () => play.tap(2, { x: 0, y: 0 }),
       () => void setView(viewOf(activation())),
@@ -391,7 +391,9 @@ describe("Deploy", () => {
     expect(play.preview()).toEqual({ lines: ['Deploy 4.00"'], ready: true, lost: [] });
     act(play.confirm);
     expect(sent).toMatchObject([{ deploy: { unit: 4, from, to } }]);
-    act(play.cancel);
+    act(() => play.received([], 1));
+    act(play.back);
+    act(play.back);
     expect(board.setDeployPick).toHaveBeenLastCalledWith(null);
     dispose();
   });

@@ -10,9 +10,13 @@ import { activation, choice, draftPick, reactionWindow } from "./test-decisions"
 const viewOf = (...decisions: Decision[]) => ({ decisions, units: [] }) as unknown as GameView;
 const content = { units: [] } as unknown as ContentData;
 
+const option = (at: number) => ({ kind: "option", option: at }) as const;
+const pass = { kind: "pass" } as const;
+
 function setup(first: GameView, seat: number | null = 0) {
+  const state = { connected: true, open: true, selected: null as number | null };
   const board = {
-    selected: () => null,
+    selected: () => state.selected,
     select: vi.fn(),
     setReach: vi.fn(),
     setPlaced: vi.fn(),
@@ -21,7 +25,6 @@ function setup(first: GameView, seat: number | null = 0) {
     setMarked: vi.fn(),
   };
   const sent: Command[] = [];
-  const state = { connected: true, open: true };
   const made = createRoot((dispose) => {
     const [view, setView] = createSignal(first);
     const play = createPlay({
@@ -159,16 +162,142 @@ describe("createPlay", () => {
     dispose();
   });
 
-  it("goes back to the default on Cancel", () => {
-    const { play, show, act, dispose } = setup(viewOf(choice("colour")));
+  it("steps back from a staged option to the default", () => {
+    const { play, act, dispose } = setup(viewOf(choice("colour")));
     act(() => play.stage({ kind: "choose", option: 1 }));
-    act(play.cancel);
+    act(play.back);
     expect(play.staged()).toEqual({ kind: "choose", option: 0 });
-    show(viewOf(activation()));
+    dispose();
+  });
+
+  it("steps back from a staged pass to nothing under an activation", () => {
+    const { play, act, dispose } = setup(viewOf(activation()));
     act(play.pass);
-    act(play.cancel);
+    act(play.back);
     expect(play.staged()).toBeNull();
     dispose();
+  });
+
+  it("deselects the Unit on back when nothing is staged or armed", () => {
+    const { play, board, state, act, dispose } = setup(viewOf(activation()));
+    state.selected = 3;
+    act(play.back);
+    expect(board.select).toHaveBeenCalledWith(null);
+    dispose();
+  });
+
+  it("does nothing on back while a command is in flight", () => {
+    const { play, board, state, act, dispose } = setup(viewOf(choice("colour")));
+    act(() => play.stage({ kind: "choose", option: 1 }));
+    act(play.confirm);
+    state.selected = 3;
+    act(play.back);
+    expect(play.staged()).toEqual({ kind: "choose", option: 1 });
+    expect(board.select).not.toHaveBeenCalled();
+    dispose();
+  });
+
+  it("stages an option on the first fire and sends it on the second", () => {
+    const { play, sent, act, dispose } = setup(viewOf(choice("colour", 0)));
+    act(() => play.fire(option(1)));
+    expect(play.staged()).toEqual({ kind: "choose", option: 1 });
+    expect(play.ready(option(1))).toBe(true);
+    expect(sent).toEqual([]);
+    act(() => play.fire(option(1)));
+    expect(sent).toEqual([{ choose: { option: 1 } }]);
+    dispose();
+  });
+
+  it("stages a draft pick as a draft pick", () => {
+    const { play, act, dispose } = setup(viewOf(draftPick("pick_mission", [3, 4])));
+    act(() => play.fire(option(1)));
+    expect(play.staged()).toEqual({ kind: "draft_pick", option: 1 });
+    dispose();
+  });
+
+  it("sends a Choice's default on one fire of it", () => {
+    const { play, sent, act, dispose } = setup(viewOf(choice("colour", 1)));
+    act(() => play.fire(option(1)));
+    expect(sent).toEqual([{ choose: { option: 1 } }]);
+    dispose();
+  });
+
+  it("arms the pass on the first fire and sends it on the second", () => {
+    const { play, sent, act, dispose } = setup(viewOf(activation()));
+    act(() => play.fire(pass));
+    expect(play.armed(pass)).toBe(true);
+    expect(sent).toEqual([]);
+    act(() => play.fire(pass));
+    expect(sent).toEqual([{ pass: {} }]);
+    dispose();
+  });
+
+  it("declines a reaction window in one fire of the pass, Decline being staged", () => {
+    const { play, sent, act, dispose } = setup(viewOf(reactionWindow()));
+    act(() => play.fire(pass));
+    expect(sent).toEqual([{ decline_reaction: {} }]);
+    dispose();
+  });
+
+  it("sends a staged reaction on confirm, as the pill's React chip does", () => {
+    const { play, sent, act, dispose } = setup(viewOf(reactionWindow()));
+    const react = {
+      kind: "react",
+      unit: 1,
+      ability: "orders",
+      targets: [],
+      payment: [],
+      discounts: [],
+    };
+    act(() => play.stage(react as never));
+    expect(play.confirmable()).toBe(true);
+    act(play.confirm);
+    expect(sent).toEqual([
+      { react: { unit: 1, ability: "orders", targets: [], payment: [], discounts: [] } },
+    ]);
+    dispose();
+  });
+
+  it("fires the selected Decline entry of a reaction window", () => {
+    const { play, sent, act, dispose } = setup(viewOf(reactionWindow()));
+    const decline = { label: "Decline", selected: true, choose: vi.fn() };
+    act(() => play.fire({ kind: "entry", entry: decline }));
+    expect(decline.choose).not.toHaveBeenCalled();
+    expect(sent).toEqual([{ decline_reaction: {} }]);
+    dispose();
+  });
+
+  it("unpicks a selected casualty on fire rather than sending", () => {
+    const { play, sent, act, dispose } = setup(viewOf(reactionWindow()));
+    const entry = { label: "Model 1", selected: true, fires: false as const, choose: vi.fn() };
+    act(() => play.fire({ kind: "entry", entry }));
+    expect(entry.choose).toHaveBeenCalledOnce();
+    expect(sent).toEqual([]);
+    dispose();
+  });
+
+  it("does nothing on a fire of the staged option while the game is not open", () => {
+    const { play, sent, state, act, dispose } = setup(viewOf(choice("colour", 0)));
+    state.open = false;
+    act(() => play.fire(option(0)));
+    expect(sent).toEqual([]);
+    dispose();
+  });
+
+  it("fires nothing while a command is in flight, nor for a spectator or the opponent", () => {
+    const flying = setup(viewOf(choice("colour", 0)));
+    flying.act(() => flying.play.fire(option(0)));
+    flying.act(() => flying.play.fire(option(1)));
+    expect(flying.sent).toHaveLength(1);
+    expect(flying.play.staged()).toEqual({ kind: "choose", option: 0 });
+    flying.dispose();
+    for (const seat of [null, 1]) {
+      const { play, sent, act, dispose } = setup(viewOf(choice("colour", 0)), seat);
+      act(() => play.fire(option(0)));
+      act(() => play.fire(option(0)));
+      expect(sent).toEqual([]);
+      dispose();
+    }
   });
 
   it("gives a spectator and the opponent nothing to stage", () => {

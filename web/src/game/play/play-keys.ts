@@ -1,4 +1,4 @@
-// The play keys (H5): Enter confirm, Esc cancel, Q/R the previous and next Unit. Space (pass)
+// The play keys (H5): Enter confirm, Esc back, Q/R the previous and next Unit. Space (pass)
 // is the board's, where holding it already pans.
 import { onSettled } from "solid-js";
 
@@ -13,11 +13,11 @@ export interface KeyPress {
   dialog_open: boolean;
 }
 
-export type PlayKey = "confirm" | "cancel" | "previous" | "next";
+export type PlayKey = "confirm" | "back" | "previous" | "next";
 
 const key_codes: Partial<Record<string, PlayKey>> = {
   Enter: "confirm",
-  Escape: "cancel",
+  Escape: "back",
   KeyQ: "previous",
   KeyR: "next",
 };
@@ -31,7 +31,7 @@ export function playKeyOf(press: KeyPress): PlayKey | null {
 /** Drives the play keys while the caller is on screen. */
 export function usePlayKeys(play: {
   confirm(): void;
-  cancel(): void;
+  back(): void;
   cycle(step: 1 | -1): void;
 }): void {
   const onKey = (event: KeyboardEvent) => {
@@ -48,7 +48,7 @@ export function usePlayKeys(play: {
       event.preventDefault();
       play.confirm();
     }
-    if (key === "cancel") play.cancel();
+    if (key === "back") play.back();
     if (key === "previous") play.cycle(-1);
     if (key === "next") play.cycle(1);
   };

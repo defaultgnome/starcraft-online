@@ -54,10 +54,8 @@ export function BoardSlot(props: {
       <div class="absolute top-4 right-16 z-10">
         <ToolsBar />
       </div>
-      {/* From md up it floats over the bottom edge; the bar alone takes clicks. */}
-      <div class="pointer-events-none z-10 md:absolute md:inset-x-2 md:bottom-2">
-        <div class="pointer-events-auto">{props.controls}</div>
-      </div>
+      {/* The controls are their own `absolute inset-0` layer: only their pieces take clicks. */}
+      {props.controls}
     </div>
   );
 }

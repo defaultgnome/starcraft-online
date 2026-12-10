@@ -5,6 +5,8 @@ export interface MenuEntry {
   label: string;
   selected: boolean;
   choose: () => void;
+  /** `false`: picks or edits a list, so clicking it again never sends. Default: it sends. */
+  fires?: false;
 }
 
 export interface Menu {

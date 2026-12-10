@@ -19,5 +19,12 @@ export const draftPick = (kind: DraftKind, options: number[], player = 0): Decis
   draft_pick: { player, option_count: options.length, kind, options },
 });
 
+export const casualties = (
+  player: number,
+  unit: number,
+  models_default: number[],
+  removable_max: number,
+): Decision => ({ casualties: { player, unit, removable_max, default: models_default } });
+
 export const abilityInput = (player = 0): Decision =>
   ({ ability_input: { player, kind: "generic" } }) as Decision;

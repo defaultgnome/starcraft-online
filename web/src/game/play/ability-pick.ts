@@ -211,6 +211,7 @@ export function reactionRow(
       label: `${text?.name ?? ability} (${from})`,
       selected: staged?.kind === "react" && staged.ability === ability,
       choose: () => open({ mode: "react", unit, owner, ability, listed }),
+      fires: false as const,
     };
   });
   return { rows: [[declined, ...entries]], note: null };
@@ -231,6 +232,7 @@ function listMenu(
       label: `${text?.name ?? ability}${from}`,
       selected: false,
       choose: () => open({ mode: "use", unit, owner, ability, listed }),
+      fires: false as const,
     };
   });
   return { rows: [entries], note: "Pick an ability." };

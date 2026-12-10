@@ -59,6 +59,7 @@ export function createAttackPick(options: AttackPickOptions) {
         label: weapon.name,
         selected: pick.weapon?.slot === weapon.slot,
         choose: () => arm(pick, weapon),
+        fires: false as const,
       }));
       const targets = pick.targets.map((target) => ({
         label: targetLabel(options, pick.weapon?.name ?? "", target),
