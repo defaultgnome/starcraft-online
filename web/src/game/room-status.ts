@@ -134,6 +134,7 @@ const engine_rejections: Record<Rejection, string> = {
   weapon_already_fired: "That weapon has already fired.",
   weapon_needs_siege_mode: "That weapon needs Siege Mode.",
   template_not_supported: "Flamer Template weapons are not built yet.",
+  template_misplaced: "The template must cover as much of the target base as it can.",
   charge_targets_illegal: "Those charge targets are not allowed.",
   ability_wrong_phase: "That ability cannot be used in this phase.",
   ability_used_up: "That ability is used up.",

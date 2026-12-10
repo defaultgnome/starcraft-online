@@ -210,7 +210,7 @@ fn validTargetsOf(
             .casualty_rule = .any,
         };
         if (isBlast(&carried.weapons[weapon])) {
-            spec = switch (try blastSpec(reader, spec, aimed, null, false)) {
+            spec = switch (try blastSpec(reader, spec, aimed, null, null, false)) {
                 .refused => continue,
                 .spec => |blast| blast,
             };
@@ -534,6 +534,8 @@ pub fn blastSpec(
     spec: sequence.AttackSpec,
     found: Aim,
     wanted: ?ids.ModelIndex,
+    /// Where the template is slid to on that Model's base (R-178); null centres it.
+    slid: ?geometry.Point,
     /// The attack is being declared, not previewed: say when Units are dropped.
     declaring: bool,
 ) Allocator.Error!BlastSpec {
@@ -544,7 +546,8 @@ pub fn blastSpec(
     const carried = reader.loadout(spec.attacker.?);
     const slot = &carried.weapons[carried.slotOf(spec.weapon.?).?];
     const primary: Event.ModelRef = .{ .unit = spec.target, .model = model };
-    const centre = reader.unit(spec.target).models[model].position;
+    const centre = template.placement(reader, primary, slid) orelse
+        return .{ .refused = .template_misplaced };
     const under = try template.cover(reader, centre, .{ .weapon = .{
         .primary = primary,
         .target = slot.weapon.target,

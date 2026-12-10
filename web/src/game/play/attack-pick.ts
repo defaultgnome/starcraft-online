@@ -1,7 +1,9 @@
 // An attack being picked: the weapon, then the Unit it is aimed at.
 import type { Engine } from "../../engine/engine";
 import type { ContentData } from "../../gen/data";
-import type { BlastCover, GameView, Point, TargetOption } from "../../gen/engine";
+import type { BlastCover, GameView, Model, Point, TargetOption, Unit } from "../../gen/engine";
+import { blast_template_inches, units_per_inch } from "../../gen/limits";
+import type { LeadingModelDrag } from "../board/board-state";
 import { createHeld, type Menu } from "./menu";
 import { unitName } from "./prompt";
 import type { AttackKind, Staged } from "./staged";
@@ -23,26 +25,30 @@ interface Pick {
   target: number | null;
   /** The Model of the target a Blast Template is centred on; null: the engine picks. */
   model: number | null;
+  /** Where the template is slid to on that Model's base; null: centred. */
+  at: Point | null;
   failure: string | null;
 }
 
 export function createAttackPick(options: AttackPickOptions) {
   const held = createHeld<Pick>();
+  /** The Model the target was aimed by when a drag began: what a cancelled drag returns to. */
+  let grabbed: number | null | undefined;
   const arm = (pick: Pick, weapon: WeaponChoice) => {
     options.stage(null);
     const found = targetsOf(options, pick, weapon.slot);
-    held.set({ ...pick, weapon, target: null, model: null, ...found });
+    held.set({ ...pick, weapon, target: null, model: null, at: null, ...found });
   };
   const aim = (unit: number, world: Point | null = null) => {
     const pick = held.now();
     const found = pick?.targets.find((target) => target.unit === unit);
     if (pick === null || pick.weapon === null || found === undefined) return false;
     const model = world === null ? null : nearestModel(options.view(), unit, world);
-    held.set({ ...pick, target: unit, model });
+    held.set({ ...pick, target: unit, model, at: null });
     const { spotter, uses } = found;
     const weapon = pick.weapon.slot;
     const staged = { kind: pick.kind, unit: pick.unit, weapon, target: unit, spotter, uses };
-    options.stage({ ...staged, target_model: model });
+    options.stage({ ...staged, target_model: model, template_at: null });
     return true;
   };
 
@@ -56,24 +62,27 @@ export function createAttackPick(options: AttackPickOptions) {
     drop: () => held.set(null),
     tap: aim,
     /** The Blast Template of the aim so far: null for a weapon with none. */
-    blast(): BlastCover | null {
+    blast: () => coverOf(options, held.read()),
+    /** The target's Models are dragged to slide the template (R-178). */
+    draggable: (unit: Unit) => {
       const pick = held.read();
-      const engine = options.engine();
-      if (pick === null || pick.weapon === null || pick.target === null || engine === null) {
-        return null;
-      }
-      const found = pick.targets.find((target) => target.unit === pick.target);
-      const answer = engine.blastCover(options.view(), null, {
-        unit: pick.unit,
-        weapon: pick.weapon.slot,
-        target: pick.target,
-        spotter: found?.spotter ?? null,
-        close_ranks: null,
-        targets: [],
-        uses: found?.uses ?? null,
-        target_model: pick.model,
-      });
-      return "ok" in answer && answer.ok.units.length > 0 ? answer.ok : null;
+      return pick !== null && pick.target === unit.id && coverOf(options, pick) !== null;
+    },
+    drag({ phase, unit, leading_model, to }: LeadingModelDrag) {
+      const pick = held.now();
+      const base = options.view().units.find((other) => other.id === unit)?.models[leading_model];
+      if (pick === null || pick.target !== unit || base === undefined) return;
+      if (grabbed === undefined) grabbed = pick.model;
+      const cancelled = phase === "cancel";
+      const at = cancelled ? null : slid(base, template_radius, to);
+      const model = cancelled ? grabbed : leading_model;
+      if (phase !== "move") grabbed = undefined;
+      held.set({ ...pick, model, at });
+      const found = pick.targets.find((target) => target.unit === unit);
+      if (pick.weapon === null || found === undefined) return;
+      const { spotter, uses } = found;
+      const staged = { kind: pick.kind, unit: pick.unit, weapon: pick.weapon.slot, target: unit };
+      options.stage({ ...staged, spotter, uses, target_model: model, template_at: at });
     },
     marked: () => held.read()?.targets.map((target) => target.unit) ?? [],
     menu(): Menu | null {
@@ -94,8 +103,46 @@ export function createAttackPick(options: AttackPickOptions) {
   };
 }
 
+/** World units: a Blast Template is `blast_template_inches` across. */
+const template_radius = (blast_template_inches * units_per_inch) / 2;
+
+function coverOf(options: AttackPickOptions, pick: Pick | null): BlastCover | null {
+  const engine = options.engine();
+  if (pick === null || pick.weapon === null || pick.target === null || engine === null) {
+    return null;
+  }
+  const found = pick.targets.find((target) => target.unit === pick.target);
+  const answer = engine.blastCover(options.view(), null, {
+    unit: pick.unit,
+    weapon: pick.weapon.slot,
+    target: pick.target,
+    spotter: found?.spotter ?? null,
+    close_ranks: null,
+    targets: [],
+    uses: found?.uses ?? null,
+    target_model: pick.model,
+    template_at: pick.at,
+  });
+  return "ok" in answer && answer.ok.units.length > 0 ? answer.ok : null;
+}
+
+/**
+ * `to` held within where the template still covers the Model's base as much as it can: within
+ * the difference of the two radii of the base's centre. Rounded toward the centre, so the
+ * engine's integer check holds.
+ */
+export function slid(model: Model, radius: number, to: Point): Point {
+  const { position } = model;
+  const slack = Math.abs(radius - model.base.circle.radius);
+  const [dx, dy] = [to.x - position.x, to.y - position.y];
+  const apart = Math.hypot(dx, dy);
+  if (apart <= slack) return to;
+  const scale = slack / apart;
+  return { x: position.x + Math.trunc(dx * scale), y: position.y + Math.trunc(dy * scale) };
+}
+
 function startOf(options: AttackPickOptions, unit: number, kind: AttackKind): Pick {
-  const pick = { unit, kind, weapon: null, targets: [], target: null, model: null };
+  const pick = { unit, kind, weapon: null, targets: [], target: null, model: null, at: null };
   const engine = options.engine();
   const view = options.view();
   const profile = view.units.find((other) => other.id === unit)?.profile;

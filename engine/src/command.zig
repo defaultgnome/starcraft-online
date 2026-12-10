@@ -142,6 +142,9 @@ pub const Command = union(enum) {
         /// Blast Template weapons: the Model of `target` the template is centred on (R-178);
         /// null takes the first one the weapon reaches.
         target_model: ?ids.ModelIndex = null,
+        /// Blast Template weapons: where the template was slid to, still covering as much of
+        /// that Model's base as it can (R-178); null leaves it centred.
+        template_at: ?geometry.Point = null,
     };
 
     pub const Charge = struct {

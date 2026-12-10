@@ -430,3 +430,83 @@ test "Shock Cannon: more Units under the template than pools are dropped, the re
     }
     try expectEqual(8, pools);
 }
+
+/// Damage added to each Unit by `events`, in the order it was dealt.
+fn damageDealt(events: []const engine.Event, out: []u16) usize {
+    var count: usize = 0;
+    for (events) |event| {
+        if (event != .damage_added) continue;
+        out[count] = event.damage_added.amount;
+        count += 1;
+    }
+    return count;
+}
+
+test "Aftershock Rounds: each Spillover Unit takes Damage equal to its own Size (R-179)" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const tank = try s.put(0, .siege_tank, .{ .at = &.{at(1000, 1000)} });
+    const main = try s.put(1, .siege_tank, .{ .at = &.{at(1800, 1000)} });
+    _ = try s.put(1, .roach, .{ .at = &.{at(1600, 1000)} });
+    const sieged = try s.put(0, .siege_tank, .{ .at = &.{at(1800, 1250)} });
+    try assault(&s);
+    try status(&s, tank, .siege_mode);
+    try status(&s, sieged, .siege_mode);
+    try status(&s, main, .siege_mode);
+    // Every hit lands, every Armour Save fails: Damage is what Aftershock sets per die.
+    try s.forceDice(&.{ 6, 6, 6, 6, 1, 6, 6, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 });
+    const result = try fire(&s, tank, shock_cannon, main);
+    var amounts: [4]u16 = undefined;
+    const count = damageDealt(result.accepted, &amounts);
+    // Each Unit's own Size a hit: the Main Siege Tank in SIEGE MODE (Size 3) four hits, the
+    // Roach (Size 2) one, the other Siege Tank (Size 3) one.
+    try expectEqual(3, count);
+    try expectEqual(12, amounts[0]);
+    try expectEqual(2, amounts[1]);
+    try expectEqual(3, amounts[2]);
+}
+
+test "a Blast Template may slide on the target's base, never off what covers most of it (R-178)" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    s.dataBaseSizes();
+    const tank = try s.put(0, .siege_tank, .{ .at = &.{at(1000, 1000)} });
+    const lings = try s.put(1, .zergling, .{ .at = &.{at(1800, 1000)} });
+    _ = try s.put(1, .roach, .{ .at = &.{at(2200, 1000)} });
+    try assault(&s);
+    try status(&s, tank, .siege_mode);
+    const shot: engine.Command.Attack = .{ .unit = tank, .weapon = shock_cannon, .target = lings };
+    // A Zergling base is smaller than the template, so the base stays wholly covered while the
+    // centre is within the difference of the radii (250 - 63 = 187) of it.
+    var far = shot;
+    far.template_at = at(1800 + 200, 1000);
+    try expectEqual(.template_misplaced, (try s.command(0, .{ .ranged_attack = far })).rejected);
+    var wild = shot;
+    wild.template_at = at(std.math.maxInt(i32), 0);
+    try expectEqual(.template_misplaced, (try s.command(0, .{ .ranged_attack = wild })).rejected);
+    var slid = shot;
+    slid.template_at = at(1800 + 150, 1000);
+    const result = try s.command(0, .{ .ranged_attack = slid });
+    var pools: usize = 0;
+    for (result.accepted) |event| {
+        if (event == .dice_rolled and event.dice_rolled.purpose == .hit) pools += 1;
+    }
+    // Centred, the Roach at 400 is out of reach; slid, it is under the template.
+    try expectEqual(2, pools);
+}
+
+test "a Blast Template smaller than the base stays wholly within it (R-178)" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    s.dataBaseSizes();
+    const tank = try s.put(0, .siege_tank, .{ .at = &.{at(1000, 1000)} });
+    const target = try s.put(1, .siege_tank, .{ .at = &.{at(1800, 1000)} });
+    try assault(&s);
+    try status(&s, tank, .siege_mode);
+    // The target's 150 mm base has a radius of 295; the template's is 250: slack 45.
+    var shot: engine.Command.Attack = .{ .unit = tank, .weapon = shock_cannon, .target = target };
+    shot.template_at = at(1800 + 60, 1000);
+    try expectEqual(.template_misplaced, (try s.command(0, .{ .ranged_attack = shot })).rejected);
+    shot.template_at = at(1800 + 40, 1000);
+    try expect((try s.command(0, .{ .ranged_attack = shot })) == .accepted);
+}

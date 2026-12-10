@@ -113,3 +113,36 @@ test "Spillover needs a Combat Tag shared with the Primary, the Primary comes fi
     std.mem.sort(engine.UnitId, &units, {}, std.sort.asc(engine.UnitId));
     try expect(units[0] == roach and units[1] == marine);
 }
+
+test "coversMost: wholly inside when the template is wider, wholly within when it is smaller" {
+    const at_origin = at(0, 0);
+    const small: engine.geometry.Circle = .{ .centre = at_origin, .radius = template.radius - 50 };
+    // Slack 50: the boundary is legal, one step beyond is not.
+    try expect(template.coversMost(small, at(50, 0)));
+    try expect(!template.coversMost(small, at(51, 0)));
+    try expect(template.coversMost(small, at(0, -50)));
+    try expect(!template.coversMost(small, at(0, -51)));
+    const big: engine.geometry.Circle = .{ .centre = at_origin, .radius = template.radius + 50 };
+    try expect(template.coversMost(big, at(50, 0)));
+    try expect(!template.coversMost(big, at(51, 0)));
+    // Equal radii: only the base's own centre.
+    const equal: engine.geometry.Circle = .{ .centre = at_origin, .radius = template.radius };
+    try expect(template.coversMost(equal, at_origin));
+    try expect(!template.coversMost(equal, at(1, 0)));
+    // A wild client value neither trips an assert nor overflows.
+    const wild = std.math.maxInt(i32);
+    try expect(!template.coversMost(small, at(wild, 0)));
+    try expect(!template.coversMost(small, at(0, -wild)));
+}
+
+test "placement: null centres on the base, a legal centre is kept, an illegal one is null" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const unit = try s.unit(1, .zergling, 1, &.{});
+    try s.place(unit, &.{centre});
+    const reader = s.reader();
+    const primary: engine.Event.ModelRef = .{ .unit = unit, .model = 0 };
+    try expectEqual(centre, template.placement(&reader, primary, null).?);
+    try expectEqual(at(2100, 1500), template.placement(&reader, primary, at(2100, 1500)).?);
+    try expectEqual(null, template.placement(&reader, primary, at(2400, 1500)));
+}

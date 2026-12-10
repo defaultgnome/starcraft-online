@@ -41,7 +41,15 @@ describe("commandOf", () => {
 });
 
 describe("commandOf in the Assault and Combat Phases", () => {
-  const aim = { unit: 1, target: 9, weapon: 1, spotter: null, uses: null, target_model: null };
+  const aim = {
+    unit: 1,
+    target: 9,
+    weapon: 1,
+    spotter: null,
+    uses: null,
+    target_model: null,
+    template_at: null,
+  };
   const attack = { ...aim, close_ranks: null, targets: [] };
 
   it("makes each attack its command, with further batches for ranged only", () => {
