@@ -12,6 +12,7 @@ const asking = @import("../rules/ask.zig");
 const charge = @import("../actions/charge.zig");
 const close_combat = @import("../actions/close_combat.zig");
 const content = @import("../content.zig");
+const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const sequence = @import("../attack/sequence.zig");
 const Ctx = @import("ctx.zig").Ctx;
@@ -85,6 +86,16 @@ pub fn printed(profile: *const data.UnitProfile) ?Printed {
         if (text.id == .devastating_charge) return text.impact.?;
     }
     return null;
+}
+
+/// IMPACT outside a Charge (Stage Dive): the Unit's IMPACT on the enemy Units it is Engaged with.
+pub fn resolveOnEngaged(ctx: *Ctx, unit: ids.UnitId) Ctx.Error!void {
+    var found: [geometry.limits.unit_count_max]ids.UnitId = undefined;
+    const enemies = geometry.engagement.engagedEnemyUnits(ctx.reader.loadBoard(), unit, &found);
+    if (enemies.len == 0) return;
+    const targets = try ctx.exec.arena.dupe(ids.UnitId, enemies);
+    std.mem.sort(ids.UnitId, targets, {}, std.sort.asc(ids.UnitId));
+    try start(ctx.exec, .{ .unit = unit, .targets = targets }, &.{});
 }
 
 /// Why the charger's split of its Impact Dice cannot be, or null. Empty is R-102's default.

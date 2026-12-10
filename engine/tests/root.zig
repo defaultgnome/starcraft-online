@@ -29,6 +29,7 @@ test {
     _ = @import("game/abilities/terran_siege_tank.zig");
     _ = @import("game/abilities/terran_summoned.zig");
     _ = @import("game/abilities/terran_tactical_cards.zig");
+    _ = @import("game/abilities/terran_tauren_marine.zig");
     _ = @import("game/abilities/zerg_arrival.zig");
     _ = @import("game/abilities/zerg_summoned.zig");
     _ = @import("game/abilities/zerg_bile_launcher.zig");

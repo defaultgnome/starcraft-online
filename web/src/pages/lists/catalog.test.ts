@@ -29,4 +29,9 @@ describe("the cards a step offers", () => {
   it("groups Units by Army Slot, hero first, skipping empty slots", () => {
     expect(unitGroups(cards).map((group) => group.slot)).toEqual(["hero", "core", "support"]);
   });
+
+  it("never groups a rockstar Unit: it is collection only", () => {
+    const withRockstar = [...cards, card("Tauren Marine", "rockstar")];
+    expect(unitGroups(withRockstar).map((group) => group.slot)).not.toContain("rockstar");
+  });
 });
