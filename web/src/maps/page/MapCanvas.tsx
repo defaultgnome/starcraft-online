@@ -1,9 +1,10 @@
 // The canvas: sizes itself, turns pointer events into world coordinates, and redraws on change.
-import { createEffect, createMemo, onSettled } from "solid-js";
+import { createEffect, createMemo, createSignal, onSettled } from "solid-js";
 import { faction } from "../../theme";
 import { artImage } from "./art-images";
 import { type CanvasOverlay, drawMap, type Scene } from "./draw";
-import { type PointerInput, spaceStartsPan } from "./interaction";
+import { cursorFor } from "./cursor";
+import { type Gesture, type PointerInput, spaceStartsPan, type Tool } from "./interaction";
 import type { PointerPhase } from "./page-state";
 import { readPalette } from "./palette";
 import { toWorld, type Viewport, zoomAt } from "./viewport";
@@ -20,6 +21,8 @@ export function MapCanvas(props: {
   onDoubleClick: () => void;
   /** The pointer was cancelled or its capture taken away: drop any drag. */
   onCancel: () => void;
+  tool: () => Tool;
+  gesture: () => Gesture;
   onResize: (width: number, height: number) => void;
   overlays: () => readonly CanvasOverlay[];
   /** Changes whenever an overlay needs repainting. */
@@ -27,7 +30,7 @@ export function MapCanvas(props: {
 }) {
   let canvas: HTMLCanvasElement | undefined;
   let frame = 0;
-  let space_held = false;
+  const [space_held, setSpaceHeld] = createSignal(false);
   const size = { width: 0, height: 0 };
   const palette = createMemo(() => {
     faction(); // the theme class changes with the faction; read the tokens again
@@ -82,22 +85,22 @@ export function MapCanvas(props: {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.code !== "Space") return;
       const takes = spaceStartsPan({
-        held: space_held,
+        held: space_held(),
         canvas_focused: document.activeElement === element,
         canvas_hovered: element.matches(":hover"),
         nothing_focused: document.activeElement === document.body,
       });
       if (takes) {
-        space_held = true;
+        setSpaceHeld(true);
         event.preventDefault();
       }
     };
     const onKeyUp = (event: KeyboardEvent) => {
-      if (event.code === "Space") space_held = false;
+      if (event.code === "Space") setSpaceHeld(false);
     };
     // A key released while the window had no focus never reaches keyup.
     const onBlur = () => {
-      space_held = false;
+      setSpaceHeld(false);
     };
     // A zoom or a move to another screen changes the pixel ratio: resize the backing store.
     let ratio_query: MediaQueryList | null = null;
@@ -133,7 +136,7 @@ export function MapCanvas(props: {
       screen_x,
       screen_y,
       // Space plus drag pans, like the middle button.
-      button: space_held && event.button === 0 ? middle_button : event.button,
+      button: space_held() && event.button === 0 ? middle_button : event.button,
       shift: event.shiftKey,
       alt: event.altKey,
     };
@@ -144,7 +147,14 @@ export function MapCanvas(props: {
       ref={(element) => {
         canvas = element;
       }}
-      class="block size-full touch-none"
+      class="block size-full touch-none select-none"
+      style={{
+        cursor: cursorFor({
+          tool: props.tool(),
+          gesture: props.gesture().kind,
+          space_held: space_held(),
+        }),
+      }}
       tabindex="0"
       aria-label="Map canvas"
       onPointerDown={(event) => {

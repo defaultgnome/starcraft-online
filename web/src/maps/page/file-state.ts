@@ -19,6 +19,13 @@ export interface OpenFile {
   fresh: boolean;
 }
 
+interface Question {
+  title: string;
+  body: string;
+  action: string;
+  resolve: (yes: boolean) => void;
+}
+
 export type FileState = ReturnType<typeof createFileState>;
 
 // biome-ignore lint/complexity/noExcessiveLinesPerFunction: split tracked in follow-up
@@ -41,7 +48,31 @@ export function createFileState(page: EditorPage) {
 
   const dirty = () => file().saved !== page.present();
 
-  const confirmDiscard = (): boolean => !dirty() || window.confirm("Discard unsaved changes?");
+  // The question the player is answering in the confirm dialog, with the promise it settles.
+  const [asking, setAsking] = createSignal<Question | null>(null);
+  const ask = (question: Omit<Question, "resolve">) =>
+    new Promise<boolean>((resolve) => {
+      asking()?.resolve(false);
+      setAsking({ ...question, resolve });
+    });
+  const answer = (yes: boolean) => {
+    const question = asking();
+    setAsking(null);
+    question?.resolve(yes);
+  };
+
+  const confirmDiscard = async (): Promise<boolean> =>
+    !dirty() ||
+    ask({
+      title: "Discard unsaved changes?",
+      body: "Your edits to this map will be lost.",
+      action: "Discard",
+    });
+
+  /** The New dialog, after asking about unsaved edits. */
+  const requestNew = async () => {
+    if (await confirmDiscard()) setNewOpen(true);
+  };
 
   const refreshList = async () => {
     try {
@@ -99,7 +130,7 @@ export function createFileState(page: EditorPage) {
   };
 
   const openChecked = async (name: string) => {
-    if (name === file().name || working || !confirmDiscard()) return;
+    if (name === file().name || working || !(await confirmDiscard())) return;
     await open(name);
   };
 
@@ -164,7 +195,12 @@ export function createFileState(page: EditorPage) {
 
   /** "Save as" onto a name that exists: ask, then write against the file's current etag. */
   const overwriteExisting = async (name: string) => {
-    if (!window.confirm(`${name}.zon already exists. Overwrite it?`)) return;
+    const yes = await ask({
+      title: "Overwrite file?",
+      body: `${name}.zon already exists. Overwrite it?`,
+      action: "Overwrite",
+    });
+    if (!yes) return;
     await overwrite(name);
   };
 
@@ -211,6 +247,9 @@ export function createFileState(page: EditorPage) {
     new_open,
     setNewOpen,
     confirmDiscard,
+    requestNew,
+    asking,
+    answer,
     openChecked,
     startNew,
     save,

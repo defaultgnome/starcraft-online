@@ -34,7 +34,7 @@ export function MapsToolbar(props: { page: EditorPage; files: FileState }) {
           </For>
         </select>
       </label>
-      <Button size="small" onClick={() => files.confirmDiscard() && files.setNewOpen(true)}>
+      <Button size="small" onClick={() => void files.requestNew()}>
         New
       </Button>
       <Button size="small" disabled={!files.available()} onClick={() => files.save()}>
@@ -52,11 +52,10 @@ export function MapsToolbar(props: { page: EditorPage; files: FileState }) {
       <Button size="small" onClick={() => page.fit()}>
         Fit view
       </Button>
-      <Show when={files.dirty()}>
-        <span class="tl text-[13px]" role="status" title="Unsaved changes">
-          ● unsaved
-        </span>
-      </Show>
+      {/* Always rendered with a fixed width, so the status text beside it does not shift. */}
+      <span class="tl min-w-[9.5rem] text-[13px]" role="status">
+        {files.dirty() ? "● Unsaved changes" : ""}
+      </span>
       <Status files={files} />
     </div>
   );
@@ -67,13 +66,20 @@ function Status(props: { files: FileState }) {
   return (
     <div class="t1 flex flex-col text-[13px]" aria-live="polite">
       <Show when={!files.available()}>
-        <span>Map files need `pnpm dev`: the file list could not be read.</span>
+        <span>
+          Map files need <code>pnpm dev</code>: the file list could not be read.
+        </span>
       </Show>
       <Show when={files.file().dropped_comments > 0}>
-        <span>{files.file().dropped_comments} comments will be lost on save.</span>
+        <span>
+          {files.file().dropped_comments}{" "}
+          {files.file().dropped_comments === 1 ? "comment" : "comments"} will be lost on save.
+        </span>
       </Show>
       <Show when={files.file().fresh}>
-        <span>New file: register it in data/data.zig `maps` by hand.</span>
+        <span>
+          New file: register it in <code>data/data.zig</code> <code>maps</code> by hand.
+        </span>
       </Show>
     </div>
   );

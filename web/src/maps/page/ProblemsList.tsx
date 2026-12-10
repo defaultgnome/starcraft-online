@@ -20,7 +20,7 @@ export function ProblemsList(props: { page: EditorPage }) {
             <li>
               <button
                 type="button"
-                class="text-bad cursor-pointer text-left"
+                class="text-bad text-left enabled:hover:underline"
                 disabled={problem.piece === null}
                 onClick={() => problem.piece !== null && page.setSelection([problem.piece])}
               >
