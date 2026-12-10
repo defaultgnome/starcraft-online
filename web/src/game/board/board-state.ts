@@ -121,8 +121,10 @@ export function createBoard(options: BoardOptions) {
     });
     return shown ? zonesDrawn(cardOf(view.deployment), view) : null;
   });
+  // The play controller shows the Deployment Card being drafted here.
+  const [drafted, showDraft] = createSignal<DeploymentCardId | null>(null);
   const zones_preview = createMemo(() =>
-    zonesDrawn(cardOf(options.zones_preview?.() ?? null), options.view()),
+    zonesDrawn(cardOf(options.zones_preview?.() ?? drafted()), options.view()),
   );
   const scene = createMemo(() => ({
     view: options.view(),
@@ -145,6 +147,7 @@ export function createBoard(options: BoardOptions) {
     ...picks,
     ...queries,
     ...camera,
+    showDraft,
     ruler: ruler.reading,
     gesture: input.gesture,
     hover: input.hover,
