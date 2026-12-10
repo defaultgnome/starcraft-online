@@ -164,3 +164,7 @@ test "affordable counts the Ready cards but the one being used" {
     try std.testing.expect(!affordable(view, 0, .{ .amount = 5 }, &.{0}));
     try std.testing.expect(affordable(view, 0, null, &.{}));
 }
+
+test "Cocoon gives no resource, so it pays no cost" {
+    try std.testing.expectEqual(0, content.tacticalCard(.current, .cocoon).resource);
+}

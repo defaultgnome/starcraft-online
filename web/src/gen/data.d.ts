@@ -107,7 +107,7 @@ export type UnitProfileId = "marine" | "marauder" | "medic" | "jim_raynor" | "ra
 
 export type Faction = "terran" | "zerg" | "protoss";
 
-export type ArmySlot = "core" | "elite" | "support" | "air" | "hero";
+export type ArmySlot = "core" | "elite" | "support" | "hero";
 
 export type FactionCardId = "terran_armed_forces" | "raynors_raiders" | "nova_covert_ops" | "zerg_swarm" | "kerrigans_swarm" | "zagaras_swarm" | "khalai" | "daelaam" | "nerazim" | "templar_caste";
 
@@ -161,7 +161,6 @@ export interface ArmySlots {
   core: number;
   elite: number;
   support: number;
-  air: number;
   hero: number;
 }
 

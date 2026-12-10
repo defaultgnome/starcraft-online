@@ -864,7 +864,6 @@ export interface ArmySlotCounts {
   core: number;
   elite: number;
   support: number;
-  air: number;
   hero: number;
 }
 
@@ -1250,7 +1249,7 @@ export interface ListLocationUpgradeAt {
   upgrade: number;
 }
 
-export type ArmySlot = "core" | "elite" | "support" | "air" | "hero";
+export type ArmySlot = "core" | "elite" | "support" | "hero";
 
 export interface BaseCircle {
   radius: number;

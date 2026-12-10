@@ -9,7 +9,7 @@
     .evade = 6,
     .hit_points = 8,
     .size = null,
-    .base_diameter_mm = 40, // placeholder value, unverified
+    .base_diameter_mm = 40, // TODO(T8 shape): placeholder, printed 100x100 cross
     .composition = .{
         .{ .models = 1, .cost_minerals = 170 },
     },

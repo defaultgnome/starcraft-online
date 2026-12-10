@@ -15,7 +15,7 @@
     .size = 1,
     .base_diameter_mm = 32,
     .composition = .{
-        .{ .models = 6, .cost_minerals = 230 }, // rulebook 12.10: 250
+        .{ .models = 6, .cost_minerals = 230 },
     },
     .supply = .{
         .{ .models_min = 1, .supply = 0 },

@@ -136,20 +136,18 @@ test "Ready for Pickup?: refused once the Unit has taken its action" {
     try expect(try listed(&s, goliath, .ready_for_pickup));
     try expect(try listed(&s, goliath, .strap_in));
     try expect(try s.command(0, .{ .hold = .{ .unit = goliath } }) == .accepted);
-    // Only Rapid Ingress, which needs no action, is left to use, so the Unit Turn stays open.
+    // Ready for Pickup? is spent with the action; Rapid Ingress and Ready for Dust Off (Dropship)
+    // need no action, so the Unit Turn stays open.
     try expect(!try listed(&s, goliath, .ready_for_pickup));
     try expect(!try listed(&s, goliath, .strap_in));
 }
 
-test "Strap In?: refused once the Unit has taken its action, and the Hold ends the Activation" {
+test "A Hold with no no-action ability left to use ends the Activation" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const goliath = try s.put(0, .goliath, .{ .at = &.{at(1000, 1000)} });
-    try s.deal(0, &.{dropship});
     try beginHeroTurn(&s, goliath, .movement);
-    try expect(try listed(&s, goliath, .strap_in));
     try expect(try s.command(0, .{ .hold = .{ .unit = goliath } }) == .accepted);
-    // Nothing is left to use, so the Hold ended the Activation.
     try expectEqual(.movement, s.unitOf(goliath).activated_in.?);
     try expect(s.view().decisionTop().? != .unit_turn);
 }

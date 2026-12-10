@@ -490,13 +490,9 @@ test "an ability that sets a token the data gives no size is not implemented (#2
 
 test "the abilities that still wait on a token size are exactly these" {
     @setEvalBranchQuota(1_000_000);
-    // Their kinds have no size in the data: Faction Indicator, Force Wall, Bile Bomb,
-    // Corrosive Bile, Ravager Burrow and Dark Swarm (#22).
+    // Their kinds have no size in the data: Force Wall (oval, T8) and Ravager Burrow (T7).
     const expected: std.EnumSet(data.AbilityId) = .initMany(&.{
-        .bombard,            .corrosive_bile,     .deep_tunnel,  .executors_will,
-        .force_wall,         .gestate_dark_swarm, .mass_recall,  .oversight_mode,
-        .ready_for_dust_off, .scanner_sweep,      .surveillance, .telekinetic_push,
-        .ventral_sacs,       .void_prison,        .warp_conduit,
+        .deep_tunnel, .force_wall, .telekinetic_push,
     });
     inline for (std.enums.values(data.AbilityId)) |id| {
         if (comptime writtenImplementation(@tagName(id)) != null) {

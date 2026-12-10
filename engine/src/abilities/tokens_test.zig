@@ -189,9 +189,12 @@ test "the data sizes the tokens it knows, half the diameter" {
     try expectEqual(55, tokens.radius(.creep_tumor));
     try expectEqual(79, tokens.radius(.shade));
     try expectEqual(157, tokens.radius(.force_field));
-    try expectEqual(157, tokens.radius(.psionic_storm));
+    try expectEqual(55, tokens.radius(.psionic_storm));
+    try expectEqual(55, tokens.radius(.corrosive_bile));
+    try expectEqual(55, tokens.radius(.dark_swarm));
+    try expectEqual(55, tokens.radius(.bile_bomb));
     try expectEqual(null, tokens.radius(.force_wall));
-    try expectEqual(null, tokens.radius(.faction_indicator));
+    try expectEqual(55, tokens.radius(.faction_indicator));
 }
 
 test "a token is moved once as an event; one that is gone is left alone" {

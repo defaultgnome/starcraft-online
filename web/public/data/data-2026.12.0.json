@@ -7361,7 +7361,6 @@
         "core": 3,
         "elite": 1,
         "support": 1,
-        "air": 1,
         "hero": 0
       },
       "resource": 1,
@@ -7397,7 +7396,6 @@
         "core": 3,
         "elite": 0,
         "support": 1,
-        "air": 1,
         "hero": 1
       },
       "resource": 1,
@@ -7433,7 +7431,6 @@
         "core": 3,
         "elite": 1,
         "support": 1,
-        "air": 0,
         "hero": 1
       },
       "resource": 1,
@@ -7469,7 +7466,6 @@
         "core": 3,
         "elite": 1,
         "support": 1,
-        "air": 1,
         "hero": 0
       },
       "resource": 1,
@@ -7515,7 +7511,6 @@
         "core": 3,
         "elite": 2,
         "support": 0,
-        "air": 0,
         "hero": 1
       },
       "resource": 1,
@@ -7561,7 +7556,6 @@
         "core": 4,
         "elite": 0,
         "support": 1,
-        "air": 0,
         "hero": 1
       },
       "resource": 1,
@@ -7607,7 +7601,6 @@
         "core": 3,
         "elite": 2,
         "support": 0,
-        "air": 0,
         "hero": 1
       },
       "resource": 1,
@@ -7643,7 +7636,6 @@
         "core": 3,
         "elite": 1,
         "support": 1,
-        "air": 1,
         "hero": 0
       },
       "resource": 1,
@@ -7679,7 +7671,6 @@
         "core": 2,
         "elite": 3,
         "support": 0,
-        "air": 0,
         "hero": 1
       },
       "resource": 1,
@@ -7715,7 +7706,6 @@
         "core": 3,
         "elite": 0,
         "support": 2,
-        "air": 0,
         "hero": 1
       },
       "resource": 1,
@@ -7756,7 +7746,6 @@
         "core": 1,
         "elite": 0,
         "support": 0,
-        "air": 0,
         "hero": 0
       },
       "resource": 1,
@@ -7785,7 +7774,6 @@
         "core": 1,
         "elite": 1,
         "support": 0,
-        "air": 0,
         "hero": 0
       },
       "resource": 2,
@@ -7824,7 +7812,6 @@
         "core": 2,
         "elite": 0,
         "support": 0,
-        "air": 0,
         "hero": 0
       },
       "resource": 2,
@@ -7863,7 +7850,6 @@
         "core": 0,
         "elite": 0,
         "support": 2,
-        "air": 0,
         "hero": 0
       },
       "resource": 1,
@@ -7892,7 +7878,6 @@
         "core": 1,
         "elite": 0,
         "support": 0,
-        "air": 0,
         "hero": 0
       },
       "resource": 1,
@@ -7931,7 +7916,6 @@
         "core": 1,
         "elite": 1,
         "support": 0,
-        "air": 0,
         "hero": 1
       },
       "resource": 1,
@@ -7960,7 +7944,6 @@
         "core": 1,
         "elite": 0,
         "support": 1,
-        "air": 0,
         "hero": 0
       },
       "resource": 1,
@@ -7999,7 +7982,6 @@
         "core": 1,
         "elite": 0,
         "support": 0,
-        "air": 0,
         "hero": 0
       },
       "resource": 1,
@@ -8038,7 +8020,6 @@
         "core": 0,
         "elite": 2,
         "support": 0,
-        "air": 0,
         "hero": 0
       },
       "resource": 1,
@@ -8067,7 +8048,6 @@
         "core": 0,
         "elite": 1,
         "support": 0,
-        "air": 0,
         "hero": 0
       },
       "resource": 1,
@@ -8106,7 +8086,6 @@
         "core": 0,
         "elite": 2,
         "support": 0,
-        "air": 0,
         "hero": 0
       },
       "resource": 1,
@@ -8145,7 +8124,6 @@
         "core": 0,
         "elite": 0,
         "support": 1,
-        "air": 0,
         "hero": 0
       },
       "resource": 1,
@@ -8174,7 +8152,6 @@
         "core": 1,
         "elite": 0,
         "support": 0,
-        "air": 0,
         "hero": 0
       },
       "resource": 1,
@@ -8203,7 +8180,6 @@
         "core": 2,
         "elite": 0,
         "support": 0,
-        "air": 0,
         "hero": 0
       },
       "resource": 2,
@@ -8242,7 +8218,6 @@
         "core": 1,
         "elite": 0,
         "support": 0,
-        "air": 0,
         "hero": 0
       },
       "resource": 1,
@@ -8271,7 +8246,6 @@
         "core": 0,
         "elite": 2,
         "support": 0,
-        "air": 0,
         "hero": 0
       },
       "resource": 1,
@@ -8300,7 +8274,6 @@
         "core": 1,
         "elite": 0,
         "support": 0,
-        "air": 0,
         "hero": 0
       },
       "resource": 1,
@@ -8339,7 +8312,6 @@
         "core": 0,
         "elite": 0,
         "support": 1,
-        "air": 0,
         "hero": 0
       },
       "resource": 1,
@@ -8378,7 +8350,6 @@
         "core": 1,
         "elite": 1,
         "support": 0,
-        "air": 0,
         "hero": 0
       },
       "resource": 1,
@@ -8417,7 +8388,6 @@
         "core": 0,
         "elite": 0,
         "support": 1,
-        "air": 0,
         "hero": 0
       },
       "resource": 1,
@@ -8456,7 +8426,6 @@
         "core": 1,
         "elite": 1,
         "support": 0,
-        "air": 0,
         "hero": 1
       },
       "resource": 1,
@@ -8495,10 +8464,9 @@
         "core": 0,
         "elite": 1,
         "support": 0,
-        "air": 0,
         "hero": 0
       },
-      "resource": 1,
+      "resource": 0,
       "abilities": [
         {
           "id": "spawn_larva",
@@ -8534,7 +8502,6 @@
         "core": 0,
         "elite": 1,
         "support": 1,
-        "air": 0,
         "hero": 0
       },
       "resource": 1,
@@ -8573,7 +8540,6 @@
         "core": 1,
         "elite": 0,
         "support": 0,
-        "air": 0,
         "hero": 0
       },
       "resource": 1,
@@ -8602,7 +8568,6 @@
         "core": 1,
         "elite": 1,
         "support": 0,
-        "air": 0,
         "hero": 0
       },
       "resource": 1,
@@ -8641,7 +8606,6 @@
         "core": 2,
         "elite": 0,
         "support": 0,
-        "air": 0,
         "hero": 0
       },
       "resource": 1,
@@ -8680,7 +8644,6 @@
         "core": 2,
         "elite": 0,
         "support": 0,
-        "air": 0,
         "hero": 0
       },
       "resource": 1,
@@ -8719,7 +8682,6 @@
         "core": 2,
         "elite": 0,
         "support": 0,
-        "air": 0,
         "hero": 0
       },
       "resource": 1,
@@ -8758,7 +8720,6 @@
         "core": 1,
         "elite": 1,
         "support": 0,
-        "air": 0,
         "hero": 0
       },
       "resource": 1,
@@ -8797,7 +8758,6 @@
         "core": 0,
         "elite": 1,
         "support": 0,
-        "air": 0,
         "hero": 0
       },
       "resource": 1,
@@ -8836,7 +8796,6 @@
         "core": 0,
         "elite": 0,
         "support": 1,
-        "air": 0,
         "hero": 0
       },
       "resource": 1,
@@ -8865,7 +8824,6 @@
         "core": 1,
         "elite": 1,
         "support": 0,
-        "air": 0,
         "hero": 1
       },
       "resource": 1,
@@ -8894,7 +8852,6 @@
         "core": 0,
         "elite": 1,
         "support": 1,
-        "air": 0,
         "hero": 0
       },
       "resource": 1,
@@ -8933,7 +8890,6 @@
         "core": 0,
         "elite": 2,
         "support": 0,
-        "air": 0,
         "hero": 0
       },
       "resource": 1,
@@ -8962,7 +8918,6 @@
         "core": 1,
         "elite": 0,
         "support": 0,
-        "air": 0,
         "hero": 0
       },
       "resource": 1,
@@ -9001,7 +8956,6 @@
         "core": 0,
         "elite": 0,
         "support": 2,
-        "air": 0,
         "hero": 0
       },
       "resource": 1,

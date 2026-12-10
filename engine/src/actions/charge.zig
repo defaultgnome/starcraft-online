@@ -356,7 +356,7 @@ fn arrive(
         .rejected => |rejection| return rejection,
     }
     if (try allocationRefusal(exec, &charge, arrival.allocation)) |refused| return refused;
-    try followers.moveEnded(exec, charge.unit, .charge);
+    try followers.moveEnded(exec, charge.unit, charge.leader, .charge);
     return null;
 }
 

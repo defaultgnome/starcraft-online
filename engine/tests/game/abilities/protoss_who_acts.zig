@@ -263,10 +263,6 @@ test "Executor's Will: two different Enemy Units on the battlefield" {
     for (refused) |targets| {
         try expectEqual(.target_illegal, (try will(&s, units, targets)).rejected);
     }
-    // No indicator size is known outside tests (#22, D13).
-    s.sizeTokens(null);
-    const unsized = try will(&s, units, &units.marked);
-    try expectEqual(.ability_not_implemented, unsized.rejected);
 }
 
 test "Executor's Will: not offered with fewer than two Enemy Units on the battlefield" {
