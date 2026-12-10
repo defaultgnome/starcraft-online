@@ -18,8 +18,8 @@ const move: Move = {
   facing: null,
 };
 const spots = [
-  { model: 1, at: { x: 2, y: 2 }, in_coherency: true },
-  { model: 2, at: null, in_coherency: false },
+  { model: 1, at: { x: 2, y: 2 }, in_coherency: true, facing: 4 },
+  { model: 2, at: null, in_coherency: false, facing: 4 },
 ];
 
 test("without an engine or a question, the answer is waiting", () => {
@@ -70,11 +70,19 @@ describe("hand-placed followers (R-001)", () => {
   test("a legal hand placement saves the lost Model and sends every follower's spot", () => {
     const { engine, checkFollowers } = engineWith(null);
     const preview = previewOf(engine, view, move, placed);
-    expect(checkFollowers).toHaveBeenCalledWith(view, move, everyone);
+    expect(checkFollowers).toHaveBeenCalledWith(view, move, everyone, [4, 4]);
     expect(preview).toMatchObject({
       kind: "ok",
-      value: { lost: [], manual: everyone, hand_problem: null },
+      value: { lost: [], manual: everyone, manual_facings: [4, 4], hand_problem: null },
     });
+  });
+
+  test("a Model turned by hand sends its own facing beside its spot (R-192)", () => {
+    const { engine, checkFollowers } = engineWith(null);
+    const turned = [{ model: 2, at: { x: 9, y: 9 }, facing: 20 }];
+    const preview = previewOf(engine, view, move, turned);
+    expect(checkFollowers).toHaveBeenCalledWith(view, move, everyone, [4, 20]);
+    expect(preview).toMatchObject({ kind: "ok", value: { manual_facings: [4, 20] } });
   });
 
   test("an illegal one leaves the Model lost and says why", () => {

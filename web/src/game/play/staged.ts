@@ -15,6 +15,13 @@ import type {
 /** The Actions that send a Leading Model somewhere. */
 export type PathKind = "move" | "run" | "disengage";
 
+/** What a move staged by hand adds: where trailing Models go, and which way everyone faces. */
+interface Turned {
+  followers?: Point[];
+  facing?: number;
+  follower_facings?: number[];
+}
+
 export type AttackKind = "ranged_attack" | "close_combat_attack";
 
 interface StagedAttack {
@@ -40,6 +47,8 @@ interface StagedUse {
   discounts: Discount[];
   option: number;
   path: LeaderPath | null;
+  /** Which way each point target is turned, beside `targets`; absent sends none (R-195). */
+  facings?: number[];
 }
 
 export type Staged =
@@ -49,12 +58,14 @@ export type Staged =
   | { kind: "draft_pick"; option: number }
   | { kind: "hold"; unit: number }
   // `followers`: where the player put every trailing Model by hand; absent places them for us.
-  | { kind: PathKind; unit: number; leader: number; to: Point; followers?: Point[] }
+  // `facing`: the way the Leading Model ends; absent keeps its facing. `follower_facings` goes
+  // with `followers` (R-192).
+  | ({ kind: PathKind; unit: number; leader: number; to: Point } & Turned)
   // `from` is null where the player has no Entry Edge to come over.
-  | { kind: "deploy"; unit: number; leader: number; from: Point | null; to: Point }
+  | { kind: "deploy"; unit: number; leader: number; from: Point | null; to: Point; facing?: number }
   | StagedAttack
   | { kind: "declare_charge"; unit: number; leader: number; targets: number[] }
-  | { kind: "charge_move"; unit: number; leader: number; to: Point; followers?: Point[] }
+  | ({ kind: "charge_move"; unit: number; leader: number; to: Point } & Turned)
   | { kind: "mission_action"; unit: number; marker: number; action: CommandMissionActionKind }
   | { kind: "remove_casualties"; models: number[] }
   | StagedUse
@@ -91,8 +102,8 @@ export function commandOf(staged: Staged, decision: Decision): Command | null {
           waypoints: [],
           followers,
           impact: [],
-          facing: null,
-          follower_facings: [],
+          facing: staged.facing ?? null,
+          follower_facings: staged.follower_facings ?? [],
         },
       };
     }
@@ -168,7 +179,6 @@ export function mayUse(decision: Decision, unit: number): boolean {
 function useOf(staged: StagedUse, decision: Decision): Command | null {
   if (!mayUse(decision, staged.unit)) return null;
   const { kind: _, ...body } = staged;
-  // No turned token yet: the turn controls of the draft fill `facings` in.
   return { use_ability: { facings: [], ...body } };
 }
 
@@ -211,7 +221,15 @@ function attackOf(staged: StagedAttack): Command {
 // rest (R-001).
 function pathOf(
   kind: PathKind | "deploy",
-  path: { unit: number; leader: number; to: Point; from?: Point | null; followers?: Point[] },
+  path: {
+    unit: number;
+    leader: number;
+    to: Point;
+    from?: Point | null;
+    followers?: Point[];
+    facing?: number;
+    follower_facings?: number[];
+  },
 ): Command {
   const body = {
     unit: path.unit,
@@ -221,8 +239,8 @@ function pathOf(
     from: path.from ?? null,
     followers: path.followers ?? [],
     via: { entry_edge: {} },
-    facing: null,
-    follower_facings: [],
+    facing: path.facing ?? null,
+    follower_facings: path.follower_facings ?? [],
   };
   if (kind === "deploy") return { deploy: body };
   if (kind === "move") return { move: body };

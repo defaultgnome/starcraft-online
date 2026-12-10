@@ -48,7 +48,9 @@ export function drawPreview(
   ctx.stroke();
   ctx.setLineDash([]);
   const leader = unit.models[move.leader];
-  if (leader !== undefined) ghost(ctx, camera, move.to, leader.base, leader.facing, colour);
+  if (leader !== undefined) {
+    ghost(ctx, camera, move.to, leader.base, move.facing ?? leader.facing, colour);
+  }
   for (const spot of followers) {
     const model = unit.models[spot.model];
     if (spot.at === null || model === undefined) continue;
@@ -56,9 +58,11 @@ export function drawPreview(
   }
   // Hand-placed Models the engine has not taken yet: all of them or none are drawn above.
   const unaccepted = preview.manual.length === 0 ? preview.placed : [];
-  for (const { model, at } of unaccepted) {
+  for (const { model, at, facing } of unaccepted) {
     const placed = unit.models[model];
-    if (placed !== undefined) ghost(ctx, camera, at, placed.base, placed.facing, palette.bad);
+    if (placed === undefined) continue;
+    const turned = facing ?? move.facing ?? placed.facing;
+    ghost(ctx, camera, at, placed.base, turned, palette.bad);
   }
   for (const index of lost) {
     const model = unit.models[index];

@@ -4,22 +4,34 @@ import type { ContentData } from "../../gen/data";
 import type {
   AbilityId,
   AbilityOption,
+  Base,
   BlastCover,
   DecisionAbilityInput,
   DecisionReactionWindow,
   GameView,
   Point,
   Target,
+  TokenKind,
   Unit,
 } from "../../gen/engine";
 import type { BoardModel, LeadingModelDrag } from "../board/board-state";
 import { modelAt, tap_slop_world } from "../board/hit";
-import { type Draft, draftOf, type Edit, edit, type Opening, stagedOf } from "./ability-draft";
+import {
+  type Draft,
+  draftOf,
+  type Edit,
+  edit,
+  type Opening,
+  stagedOf,
+  token_abilities,
+} from "./ability-draft";
 import { namedBy, ownDeployed, ownerName, textOf } from "./ability-info";
 import { abilityMenu } from "./ability-menu";
+import { baseOfProfile } from "./entry-edge";
 import { createHeld, type Menu } from "./menu";
 import { onMap } from "./path-pick";
 import { mayUse, type Staged } from "./staged";
+import { turnable, turned } from "./turn";
 
 /** The abilities that lay a Blast Template on the point they are aimed at. */
 const template_abilities: ReadonlySet<AbilityId> = new Set([
@@ -49,24 +61,30 @@ type Held = { listed: Listed } | { draft: Draft };
  * Reserves if one is named, else the one acting. A Unit with no Models gets no preview: the
  * board's move check would refuse any destination as the Unit not being on the battlefield.
  */
-function moveOf(view: GameView, { path, unit, targets, mode, ability }: Draft) {
+function moverOf(view: GameView, { unit, targets }: Draft): number | null {
   const arriving = targets.flatMap((target) => {
     if (!("unit" in target)) return [];
     const named = view.units.find((other) => other.id === target.unit);
     return named !== undefined && named.models.length === 0 ? [named.id] : [];
   });
-  const mover = arriving[0] ?? unit;
+  return arriving[0] ?? unit;
+}
+
+function moveOf(view: GameView, draft: Draft) {
+  const { path, mode, ability } = draft;
+  const mover = moverOf(view, draft);
   const onBoard = view.units.some((other) => other.id === mover && other.models.length > 0);
   // An input sets the Unit at a token or an indicator: the engine judges that on Confirm.
   if (path === null || mover === null || !onBoard || mode === "input") return null;
   return {
     unit: mover,
-    ...path,
+    leader: path.leader,
+    to: path.to,
     waypoints: null,
     distance: null,
     charge_targets: [],
     ability,
-    facing: null,
+    facing: path.facing ?? null,
   };
 }
 
@@ -83,11 +101,15 @@ export function createAbilityPick(options: AbilityPickOptions) {
   const put = (next: Draft) => {
     held.set({ draft: next });
     options.board.setDraft(moveOf(options.view(), next));
+    options.board.setGhosts(ghostsOf(options, next));
     options.stage(stagedOf(next));
   };
   const change = (part: Edit) => {
     const now = draft();
-    if (now !== null) put(edit(now, part));
+    if (now === null) return;
+    // A point a token ability sets starts as it lies already, or square.
+    const faced = "target" in part ? { ...part, facing: startFacing(options, now) } : part;
+    put(edit(now, faced));
   };
   const open = (opening: Opening) => put(draftOf(opening));
   const board = boardPicks(options, draft, change);
@@ -99,7 +121,9 @@ export function createAbilityPick(options: AbilityPickOptions) {
     drop() {
       held.set(null);
       options.board.setDraft(null);
+      options.board.setGhosts([]);
     },
+    ...turns(options, draft, change),
     /** The name and words of the ability being aimed. */
     shown() {
       const now = shownDraft();
@@ -132,6 +156,101 @@ export function createAbilityPick(options: AbilityPickOptions) {
       return targets.flatMap((target) => ("unit" in target ? [target.unit] : []));
     },
   };
+}
+
+/**
+ * What the turn controls turn: the Unit's path end, or the last token point (R-192, R-195).
+ * `turn` is false where nothing turnable is aimed.
+ */
+function turns(
+  options: AbilityPickOptions,
+  draft: () => Draft | null,
+  change: (part: Edit) => void,
+) {
+  return {
+    turnable: () => turning(options, draft()) !== null,
+    turn(step: number): boolean {
+      const now = draft();
+      const found = turning(options, now);
+      if (now === null || found === null) return false;
+      if (found.kind === "path" && now.path !== null) {
+        change({ path: { ...now.path, facing: turned(found.facing, step) } });
+        return true;
+      }
+      const facings = [...now.facings];
+      if (found.kind === "token") facings[found.index] = turned(found.facing, step);
+      change({ facings });
+      return true;
+    },
+  };
+}
+
+type Turning = { kind: "path"; facing: number } | { kind: "token"; facing: number; index: number };
+
+/** The Unit an ability moves, and its Leading Model's Base and facing (none in Reserves). */
+function leaderOf(options: AbilityPickOptions, draft: Draft) {
+  const view = options.view();
+  const id = moverOf(view, draft);
+  const unit = view.units.find((other) => other.id === id);
+  const model = unit?.models[draft.path?.leader ?? 0];
+  if (model !== undefined) return { base: model.base, facing: model.facing };
+  const profile = options.content().units.find((other) => other.id === unit?.profile);
+  return profile === undefined ? null : { base: baseOfProfile(profile), facing: 0 };
+}
+
+/**
+ * The wall tokens of the seat in the view's order, which is token id order as the engine's
+ * `wallsOf` has it: the ones a Telekinetic Push pairs with its points.
+ */
+function wallsOf(options: AbilityPickOptions) {
+  const seat = options.seat();
+  return options.view().tokens.filter((t) => t.kind === "force_wall" && t.owner === seat);
+}
+
+/** What a point added to the draft is first turned to. */
+function startFacing(options: AbilityPickOptions, draft: Draft): number {
+  if (draft.ability !== "telekinetic_push") return 0;
+  return wallsOf(options)[draft.targets.length]?.circle.facing ?? 0;
+}
+
+// What a kind of token is set as does not change: asked once per engine.
+const token_bases = new WeakMap<Engine, Map<TokenKind, Base | null>>();
+
+const tokenBaseOf = (options: AbilityPickOptions, ability: AbilityId): Base | null => {
+  const kind = token_abilities[ability];
+  const engine = options.engine();
+  if (kind === undefined || engine === null) return null;
+  const known = token_bases.get(engine) ?? new Map<TokenKind, Base | null>();
+  token_bases.set(engine, known);
+  if (known.has(kind)) return known.get(kind) ?? null;
+  const found = engine.tokenBase(kind);
+  if (!("ok" in found)) return null;
+  known.set(kind, found.ok);
+  return found.ok;
+};
+
+/** What the turn controls turn now, if it is not round. */
+function turning(options: AbilityPickOptions, draft: Draft | null): Turning | null {
+  if (draft === null) return null;
+  if (draft.aim === "path" && draft.path !== null) {
+    const leader = leaderOf(options, draft);
+    if (leader === null || !turnable(leader.base)) return null;
+    return { kind: "path", facing: draft.path.facing ?? leader.facing };
+  }
+  const base = tokenBaseOf(options, draft.ability);
+  if (base === null || !turnable(base)) return null;
+  const index = draft.targets.map((target) => "point" in target).lastIndexOf(true);
+  if (index < 0) return null;
+  return { kind: "token", index, facing: draft.facings[index] ?? 0 };
+}
+
+/** Each point of a token ability, drawn as the token set there, turned. */
+function ghostsOf(options: AbilityPickOptions, draft: Draft) {
+  const base = tokenBaseOf(options, draft.ability);
+  if (base === null) return [];
+  return draft.targets.flatMap((target, index) =>
+    "point" in target ? [{ at: target.point, base, facing: draft.facings[index] ?? 0 }] : [],
+  );
 }
 
 /** While an ability is aimed, the board names its targets and path, and selects nothing. */

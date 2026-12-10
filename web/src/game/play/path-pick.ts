@@ -1,5 +1,6 @@
 // The path being picked for a Move, Run, Disengage or Charge move: its Leading Model, its end,
 // its preview.
+import { createSignal } from "solid-js";
 import type { Engine } from "../../engine/engine";
 import type { GameView, Move, Point, Unit } from "../../gen/engine";
 import { deployedUnits } from "../board/battlefield";
@@ -9,6 +10,7 @@ import { inchLabel } from "../board/ruler";
 import { action_labels, hand_words, problem_words } from "./action-words";
 import type { Declared } from "./charge-memory";
 import type { PathKind, Staged } from "./staged";
+import { turnable, turned } from "./turn";
 
 export interface PathPickOptions {
   view: () => GameView;
@@ -42,6 +44,10 @@ interface Pick {
   end: Point | null;
   /** Trailing followers the player put down by hand for that end (R-001). */
   placed: HandPlaced[];
+  /** The way the Leading Model ends facing (R-192); null keeps its facing. */
+  facing: number | null;
+  /** The hand-placed Model the turn controls turn; null: the Leading Model. */
+  focus: number | null;
 }
 
 /**
@@ -57,12 +63,15 @@ const unknown_declaration =
 export function createPathPick(options: PathPickOptions) {
   // A plain value: drag frames of one tick must see each other's Leading Model.
   let pick: Pick | null = null;
+  // Bumped as a pick opens or closes, which the plain value cannot say.
+  const [opened, setOpened] = createSignal(0, { ownedWrite: true });
+  const bump = () => setOpened((count) => count + 1);
 
   const stageEnd = (to: Point, placed: HandPlaced[] = []) => {
     if (pick === null) return;
     pick.end = to;
     pick.placed = placed;
-    const { unit, kind, leader, distance, targets } = pick;
+    const { unit, kind, leader, distance, targets, facing } = pick;
     const move = {
       unit,
       leader,
@@ -71,12 +80,28 @@ export function createPathPick(options: PathPickOptions) {
       distance,
       charge_targets: targets ?? [],
       ability: null,
-      facing: null,
+      facing,
     };
     options.board.setDraft(move);
     options.board.setPlaced(placed);
-    options.stage({ kind, unit, leader, to, ...handFollowers(options, move, placed) });
+    const faced = facing === null ? {} : { facing };
+    options.stage({ kind, unit, leader, to, ...faced, ...handFollowers(options, move, placed) });
   };
+  const reach = () => {
+    if (pick === null) return;
+    const { unit, leader, distance, facing } = pick;
+    const shown = distance === null ? null : Math.min(distance, reach_distance_world_max);
+    options.board.setReach({ unit, leader, distance: shown, facing });
+  };
+  const modelOf = (index: number) =>
+    options.view().units.find((other) => other.id === pick?.unit)?.models[index];
+  const turnableNow = () => {
+    opened();
+    const model = pick === null ? undefined : modelOf(pick.focus ?? pick.leader);
+    return model !== undefined && turnable(model.base);
+  };
+  // The way the leader would end: the one picked, else the one it has.
+  const endFacing = () => pick?.facing ?? modelOf(pick?.leader ?? 0)?.facing ?? 0;
   // The models a drag may place by hand: those the engine cannot place, and those already put.
   const trailing = (): number[] => {
     const answer = options.board.preview();
@@ -86,20 +111,33 @@ export function createPathPick(options: PathPickOptions) {
   };
   const place = (phase: LeadingModelDrag["phase"], model: number, at: Point) => {
     if (pick === null || pick.end === null) return;
+    const old = pick.placed.find((hand) => hand.model === model);
     const others = pick.placed.filter((hand) => hand.model !== model);
-    stageEnd(pick.end, phase === "cancel" ? others : [...others, { model, at }]);
+    pick.focus = phase === "cancel" ? null : model;
+    const hand = old?.facing === undefined ? { model, at } : { model, at, facing: old.facing };
+    stageEnd(pick.end, phase === "cancel" ? others : [...others, hand]);
   };
   const begin = (next: Pick) => {
     pick = next;
-    const { unit, leader, distance } = next;
-    const reach = distance === null ? null : Math.min(distance, reach_distance_world_max);
-    options.board.setReach({ unit, leader, distance: reach, facing: null });
+    bump();
+    reach();
     // The reach shows no end, so staying is staged at once; another end can still be aimed.
     if (next.stuck !== null) stageEnd(next.stuck);
   };
   const start = (unit: number, kind: PathKind, leader: number) => {
     const stuck = kind === "disengage" ? stuckAt(options, unit, leader) : null;
-    begin({ unit, kind, leader, stuck, distance: null, targets: [], end: null, placed: [] });
+    begin({
+      unit,
+      kind,
+      leader,
+      stuck,
+      distance: null,
+      targets: [],
+      end: null,
+      placed: [],
+      facing: null,
+      focus: null,
+    });
   };
 
   return {
@@ -117,15 +155,40 @@ export function createPathPick(options: PathPickOptions) {
         targets: kept,
         end: null,
         placed: [],
+        facing: null,
+        focus: null,
       });
     },
     drop() {
       pick = null;
+      bump();
       options.board.setReach(null);
       options.board.setDraft(null);
       options.board.setPlaced([]);
     },
     draggable: (unit: Unit) => pick?.unit === unit.id,
+    /** The Model the turn controls would turn is not round. */
+    turnable: turnableNow,
+    /**
+     * Turns the Leading Model, or the Model last put down by hand, `step` (R-192). With no end
+     * picked yet the turn is in place: a zero-length move, which only a Base that is not round
+     * can make. False where there is nothing to turn.
+     */
+    turn(step: number): boolean {
+      if (pick === null || !turnableNow()) return false;
+      const index = pick.focus ?? pick.leader;
+      if (pick.focus === null) pick.facing = turned(endFacing(), step);
+      else {
+        const was = pick.placed.find((hand) => hand.model === index);
+        if (was === undefined) return false;
+        const facing = turned(was.facing ?? endFacing(), step);
+        pick.placed = pick.placed.map((hand) => (hand === was ? { ...hand, facing } : hand));
+      }
+      reach();
+      const end = pick.end ?? modelOf(pick.leader)?.position ?? null;
+      if (end !== null) stageEnd(end, pick.placed);
+      return true;
+    },
     drag({ phase, unit, leading_model, to }: LeadingModelDrag) {
       if (pick === null || pick.unit !== unit) return;
       const by_hand = pick.leader !== leading_model && trailing().includes(leading_model);
@@ -140,11 +203,13 @@ export function createPathPick(options: PathPickOptions) {
         if (pick.kind === "charge_move") return;
         start(unit, pick.kind, leading_model);
       }
+      if (pick !== null) pick.focus = null;
       stageEnd(to);
     },
     /** A tap on empty board says where to go, when a path is being picked. */
     tapEnd(world: Point): boolean {
       if (pick === null) return false;
+      pick.focus = null;
       stageEnd(onMap(options.view(), world));
       return true;
     },
@@ -219,9 +284,12 @@ function handFollowers(
   options: PathPickOptions,
   move: Move,
   placed: HandPlaced[],
-): { followers?: Point[] } {
+): { followers?: Point[]; follower_facings?: number[] } {
   if (placed.length === 0) return {};
   const answer = askPreview(options.engine(), options.view(), move, placed);
   if (answer.kind !== "ok" || answer.value.manual.length === 0) return {};
-  return { followers: answer.value.manual };
+  const { manual, manual_facings } = answer.value;
+  // Facings go only where the player turned a Model by hand; else they follow the leader.
+  if (!placed.some((hand) => hand.facing !== undefined)) return { followers: manual };
+  return { followers: manual, follower_facings: manual_facings };
 }

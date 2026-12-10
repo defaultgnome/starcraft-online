@@ -14,8 +14,9 @@ export function Button(props: {
   autofocus?: boolean;
   title?: string;
   "aria-label"?: string;
+  "aria-keyshortcuts"?: string;
   "aria-expanded"?: "true" | "false";
-  onClick?: () => void;
+  onClick?: (event: MouseEvent) => void;
   class?: JSX.HTMLAttributes<HTMLElement>["class"];
   children: JSX.Element;
 }) {
@@ -32,6 +33,7 @@ export function Button(props: {
       tabindex={is_link() && props.disabled ? -1 : undefined}
       title={props.title}
       aria-label={props["aria-label"]}
+      aria-keyshortcuts={props["aria-keyshortcuts"]}
       aria-expanded={props["aria-expanded"]}
       autofocus={props.autofocus}
       class={[
@@ -40,7 +42,7 @@ export function Button(props: {
         { tri: props.variant === "cta", "sm max-md:h-11": is_small(), "is-off": props.disabled },
         props.class,
       ]}
-      onClick={() => props.disabled || props.onClick?.()}
+      onClick={(event: MouseEvent) => props.disabled || props.onClick?.(event)}
     >
       {props.children}
       <Show when={!is_small()}>

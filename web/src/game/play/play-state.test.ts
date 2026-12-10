@@ -21,6 +21,7 @@ function setup(first: GameView, seat: number | null = 0) {
     setMarked: vi.fn(),
     setBlast: vi.fn(),
     setSpot: vi.fn(),
+    setGhosts: vi.fn(),
   };
   const sent: Command[] = [];
   const state = { connected: true, open: true };
@@ -91,6 +92,7 @@ describe("createPlay", () => {
           setMarked: vi.fn(),
           setBlast: vi.fn(),
           setSpot: vi.fn(),
+          setGhosts: vi.fn(),
         } as unknown as BoardModel,
       });
       return { play, publish, dispose };

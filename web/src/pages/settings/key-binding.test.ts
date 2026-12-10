@@ -23,6 +23,8 @@ describe("rebind", () => {
     expect(rebind(controls, "ruler", "Enter")).toBeNull();
     expect(rebind(controls, "ruler", "KeyQ")).toBeNull();
     expect(rebind(controls, "ruler", "KeyR")).toBeNull();
+    expect(rebind(controls, "ruler", "Comma")).toBeNull();
+    expect(rebind(controls, "ruler", "Period")).toBeNull();
     expect(rebind(controls, "ruler", "")).toBeNull();
   });
 });

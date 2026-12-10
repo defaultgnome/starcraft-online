@@ -18,6 +18,8 @@ import { deployedUnits } from "./battlefield";
 export interface HandPlaced {
   model: number;
   at: Point;
+  /** The way it ends facing (R-192); absent: the Leading Model's end facing. */
+  facing?: number;
 }
 
 export interface MovePreview {
@@ -29,6 +31,8 @@ export interface MovePreview {
   lost: number[];
   /** Where every follower goes when the player placed the lost ones legally; else empty. */
   manual: Point[];
+  /** The way each of `manual` faces, beside it. */
+  manual_facings: number[];
   /** Why the engine refused the hand placement; null when none was refused. */
   hand_problem: FollowersCheckProblem | null;
   /** What the player put down, legal or not. */
@@ -67,6 +71,7 @@ export function previewOf(
     followers: [],
     lost: [],
     manual: [],
+    manual_facings: [],
     hand_problem: null,
     placed,
   };
@@ -83,15 +88,18 @@ export function previewOf(
 
 // Every follower's position, the lost ones as placed, asked of the engine (R-081).
 function handPlaced(engine: Engine, view: GameView, preview: MovePreview): Answer<MovePreview> {
-  const at = (spot: Spot) => preview.placed.find((hand) => hand.model === spot.model)?.at;
-  const followers = preview.followers.map((spot) => ({ ...spot, at: at(spot) ?? spot.at }));
+  const followers = preview.followers.map((spot) => {
+    const hand = preview.placed.find((each) => each.model === spot.model);
+    return { ...spot, at: hand?.at ?? spot.at, facing: hand?.facing ?? spot.facing };
+  });
   const manual = followers.flatMap((spot) => (spot.at === null ? [] : [spot.at]));
-  const check = answerOf(engine.checkFollowers(view, preview.move, manual));
+  const manual_facings = followers.flatMap((spot) => (spot.at === null ? [] : [spot.facing]));
+  const check = answerOf(engine.checkFollowers(view, preview.move, manual, manual_facings));
   if (check.kind !== "ok") return check;
   if (check.value.problem !== null) {
     return { kind: "ok", value: { ...preview, hand_problem: check.value.problem } };
   }
-  return { kind: "ok", value: { ...preview, followers, lost: [], manual } };
+  return { kind: "ok", value: { ...preview, followers, lost: [], manual, manual_facings } };
 }
 
 export function sightOf(
