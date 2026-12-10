@@ -293,11 +293,10 @@ pub fn endMove(
 
 fn modelsAt(exec: *Exec, unit: *const Unit, from: Point) Exec.Error![]const Model {
     const profile = content.unitProfile(exec.view().rules_version, unit.profile);
-    const radius = base_size.radiusOf(profile);
     const models = try exec.arena.alloc(Model, unit.modelCount());
     @memset(models, .{
         .position = from,
-        .base = .{ .circle = .{ .radius = radius } },
+        .base = base_size.baseOf(profile),
         .damage = 0,
     });
     return models;
@@ -365,10 +364,10 @@ pub fn manualSpots(
 ) std.mem.Allocator.Error!Checked {
     const count = models.len;
     if (request.manual.len != count - 1) return .{ .rejected = .end_illegal };
-    const radius = obstacles.mover.radius;
+    const mover = obstacles.mover;
     const circles = try arena.alloc(Circle, count);
     const spots = try arena.alloc(Spot, count - 1);
-    circles[leader] = .{ .centre = request.path[request.path.len - 1], .radius = radius };
+    circles[leader] = mover.at(request.path[request.path.len - 1]);
     var next: usize = 0;
     for (circles, 0..) |*circle, model| {
         if (model == leader) continue;
@@ -382,8 +381,13 @@ pub fn manualSpots(
         if (!stays and !movement_rules.followerEndpointLegal(obstacles, request.rule, to)) {
             return .{ .rejected = .end_illegal };
         }
-        circle.* = .{ .centre = to, .radius = radius };
-        spots[next] = .{ .model = @intCast(model), .at = to, .in_coherency = true };
+        circle.* = mover.at(to);
+        spots[next] = .{
+            .model = @intCast(model),
+            .at = to,
+            .in_coherency = true,
+            .facing = mover.facing,
+        };
         next += 1;
     }
     if (anyOverlap(circles)) return .{ .rejected = .end_illegal };
@@ -463,7 +467,12 @@ fn emitMove(
     for (spots) |spot| {
         const to = spot.at orelse continue;
         if (!spot.in_coherency) in_coherency = false;
-        try exec.emit(.{ .model_moved = .{ .unit = id, .model = spot.model, .to = to } });
+        try exec.emit(.{ .model_moved = .{
+            .unit = id,
+            .model = spot.model,
+            .to = to,
+            .facing = spot.facing,
+        } });
     }
     try removeGrass(exec, staged, travelled, spots);
     try removeCrushed(exec, staged, travelled, spots);
@@ -483,6 +492,7 @@ fn emitLeader(exec: *Exec, staged: *const Staged, path: []const Point) Exec.Erro
         .unit = staged.unit.id,
         .model = staged.leader,
         .path = path,
+        .facing = staged.obstacles.mover.facing,
     } });
 }
 
@@ -498,7 +508,7 @@ fn removeGrass(
     var gone = board.present & ~movement_rules.boardAfterPath(board, mover, path).present;
     for (spots) |spot| {
         const centre = spot.at orelse continue;
-        gone |= geometry.traverse.grassUnder(board, .{ .centre = centre, .radius = mover.radius });
+        gone |= geometry.traverse.grassUnder(board, mover.at(centre));
     }
     try emitTerrainRemoved(exec, board, gone);
 }
@@ -517,11 +527,11 @@ fn removeCrushed(
         whole.present |= staged.removable;
         const removable = staged.removable;
         var gone = movement_rules.piecesCrossed(&whole, mover, removable, path);
-        const end: Circle = .{ .centre = path[path.len - 1], .radius = mover.radius };
+        const end = mover.at(path[path.len - 1]);
         gone |= movement_rules.piecesUnder(&whole, removable, end);
         for (spots) |spot| {
             const centre = spot.at orelse continue;
-            const base: Circle = .{ .centre = centre, .radius = mover.radius };
+            const base = mover.at(centre);
             gone |= movement_rules.piecesUnder(&whole, removable, base);
         }
         try emitTerrainRemoved(exec, &whole, gone);

@@ -124,7 +124,7 @@ fn nearby(
     var models: std.ArrayList(shapes.Circle) = .empty;
     for (obstacles.models) |model| {
         const centre: Segment = .{ .a = model.centre, .b = model.centre };
-        if (closures.near(extent, centre, reach + model.radius)) try models.append(arena, model);
+        if (closures.near(extent, centre, reach + model.reach())) try models.append(arena, model);
     }
     var gaps: std.ArrayList(Segment) = .empty;
     for (obstacles.closures) |gap| {

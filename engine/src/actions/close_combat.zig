@@ -456,9 +456,9 @@ fn closeRanks(
         try pinned.append(exec.arena, body.model);
     }
     // R-085.
-    const radius = staged.obstacles.mover.radius;
-    const before = gapTo(board, .{ .centre = staged.start(), .radius = radius }, engaged);
-    const after = gapTo(board, .{ .centre = path.to, .radius = radius }, engaged);
+    const mover = staged.obstacles.mover;
+    const before = gapTo(board, mover.at(staged.start()), engaged);
+    const after = gapTo(board, mover.at(path.to), engaged);
     if (!after.closerThan(before)) return .end_illegal;
     const rule: geometry.movement_rules.EndRule = .{ .charge = engaged };
     const budget = close_ranks_distance_max;
@@ -522,7 +522,7 @@ fn endEngages(
         .owner = mover.owner,
         // Engagement does not ask which Model.
         .model = 0,
-        .circle = .{ .centre = end, .radius = mover.radius },
+        .circle = mover.at(end),
         .size = mover.size,
         .flying = mover.flying,
         .decoy = mover.decoy,
@@ -571,15 +571,49 @@ fn rootLess(a: i64, b: i64, shift: i64) bool {
 /// The gap from the Base to the nearest enemy Model.
 fn gapTo(board: *const Board, base: Circle, enemies: []const ids.UnitId) Gap {
     var nearest: Gap = .none;
+    // One measure for every body, or the gaps could not be compared.
+    var round = base.half_spine == 0;
+    for (board.bodies) |body| {
+        if (contains(enemies, body.unit) and body.circle.half_spine != 0) round = false;
+    }
     for (board.bodies) |body| {
         if (!contains(enemies, body.unit)) continue;
-        const gap: Gap = .{
+        const gap: Gap = if (round) .{
             .centres_squared = geometry.int_math.distanceSquared(base.centre, body.circle.centre),
             .radii = @as(i64, base.radius) + body.circle.radius,
+        } else flat: {
+            // ponytail: a turned Base has no one radius; its floored edge distance stands in.
+            const floored: i64 = geometry.shapes.edgeDistanceFloor(base, body.circle);
+            break :flat .{ .centres_squared = floored * floored, .radii = 0 };
         };
         if (gap.closerThan(nearest)) nearest = gap;
     }
     return nearest;
+}
+
+test "the gap to an enemy is measured from a turned oval's edge (R-085)" {
+    const battlefield: @import("../battlefield.zig").Battlefield = .{
+        .width = 5400,
+        .height = 3600,
+        .terrain = &.{},
+    };
+    const enemy: Body = .{
+        .unit = 2,
+        .owner = 1,
+        .model = 0,
+        .circle = .{ .centre = .{ .x = 1000, .y = 1000 }, .radius = 63 },
+        .size = 2,
+        .flying = false,
+    };
+    const board: Board = .init(&battlefield, geometry.allPresent(0), &.{enemy});
+    const shape: geometry.Base = .{ .oval = .{ .radius = 40, .half_spine = 100 } };
+    const centre: Point = .{ .x = 1300, .y = 1000 };
+    const along = gapTo(&board, shape.at(centre, 0), &.{2});
+    const across = gapTo(&board, shape.at(centre, 16), &.{2});
+    // 300 between centres: less the tip (140) or the width (40), and the enemy's 63.
+    try std.testing.expect(along.closerThan(across));
+    try std.testing.expectEqual(97 * 97, along.centres_squared);
+    try std.testing.expectEqual(197 * 197, across.centres_squared);
 }
 
 test "gaps are compared exactly, not by floored roots" {

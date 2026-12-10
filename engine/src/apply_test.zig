@@ -179,6 +179,57 @@ test "moves change positions and only the Leading Model's move ends Stationary" 
     try table.refuses(error.ModelOutOfRange, beyond);
 }
 
+test "moves write the facing, and a move sent without one faces 0" {
+    var table: Table = .init();
+    defer table.deinit();
+    const to: @import("geometry.zig").Point = .{ .x = 500, .y = 600 };
+    try table.run(.{ .model_moved = .{ .unit = 1, .model = 1, .to = to, .facing = 9 } });
+    try testing.expectEqual(9, table.unit(1).models[1].facing);
+    const path = &[_]@TypeOf(to){to};
+    const led: @TypeOf(@as(Event, undefined).leading_model_moved) = .{
+        .unit = 1,
+        .model = 0,
+        .path = path,
+        .facing = 40,
+    };
+    try table.run(.{ .leading_model_moved = led });
+    try testing.expectEqual(40, table.unit(1).models[0].facing);
+    const sent = "{\"unit\":1,\"model\":0,\"to\":{\"x\":5,\"y\":6}}";
+    const old = try std.json.parseFromSliceLeaky(
+        @TypeOf(@as(Event, undefined).model_moved),
+        table.arena.allocator(),
+        sent,
+        .{},
+    );
+    try testing.expectEqual(0, old.facing);
+    try table.run(.{ .model_moved = old });
+    try testing.expectEqual(0, table.unit(1).models[0].facing);
+}
+
+test "Models of a bad Base shape are refused" {
+    var table: Table = .init();
+    defer table.deinit();
+    var unit = start.units[0];
+    const bad = [_]@import("geometry.zig").Base{
+        .{ .oval = .{ .radius = 40, .half_spine = 0 } },
+        .{ .cross = .{ .radius = 4, .half_spine = 0 } },
+        .{ .cross = .{ .radius = 4, .half_spine = 300 } },
+        .{ .oval = .{ .radius = 200, .half_spine = 200 } },
+    };
+    for (bad) |base| {
+        var shaped = model;
+        shaped.base = base;
+        unit.models = &.{shaped};
+        try table.refuses(error.InvalidBase, .{ .unit_deployed = unit });
+    }
+    var oval = model;
+    oval.base = .{ .oval = .{ .radius = 40, .half_spine = 100 } };
+    unit.models = &.{ oval, model };
+    try table.refuses(error.InvalidBase, .{ .unit_deployed = unit });
+    unit.models = &.{ oval, oval };
+    try table.run(.{ .unit_deployed = unit });
+}
+
 test "model_removed takes the Model, and the last one destroys the Unit" {
     var table: Table = .init();
     defer table.deinit();

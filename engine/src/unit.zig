@@ -67,6 +67,8 @@ pub const Unit = struct {
 pub const Model = struct {
     position: geometry.Point,
     base: geometry.Base,
+    /// Which way the Base points (R-192); only an oval or a cross shows it.
+    facing: geometry.Facing = 0,
     /// Never written: Damage is carried by the Unit (`Unit.damage`).
     damage: u8,
 };

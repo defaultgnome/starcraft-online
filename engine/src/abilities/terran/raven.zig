@@ -73,7 +73,7 @@ fn turretCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     if (aim.noTarget(reader, use)) |why| return why;
     const path = use.path orelse return .target_illegal;
     const card = content.unitProfile(reader.view.rules_version, .auto_turret);
-    const base: geometry.Circle = .{ .centre = path.to, .radius = base_size.radiusOf(card) };
+    const base = base_size.baseOf(card).at(path.to, 0);
     for (reader.unit(use.acting_unit.?).models) |model| {
         if (geometry.circlesWithin(base, reader_file.circleOf(model), turret_distance)) return null;
     }

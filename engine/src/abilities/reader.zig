@@ -391,7 +391,7 @@ fn nearAny(board: *const geometry.Board, eye: geometry.Body, target: ids.UnitId)
 }
 
 pub fn circleOf(model: unit_file.Model) geometry.Circle {
-    return .{ .centre = model.position, .radius = model.base.circle.radius };
+    return model.base.at(model.position, model.facing);
 }
 
 test {

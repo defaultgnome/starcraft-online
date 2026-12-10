@@ -66,6 +66,16 @@ pub const Base = union(enum) {
         return placed;
     }
 
+    /// The geometry can measure it: sized, reaching no farther than `base_radius_max`, and with
+    /// a spine unless it is round.
+    pub fn valid(base: Base) bool {
+        return switch (base) {
+            .circle => |plain| plain.radius >= 1 and plain.radius <= limits.base_radius_max,
+            .oval, .cross => |capsule| capsule.radius >= 1 and capsule.half_spine >= 1 and
+                base.reach() <= limits.base_radius_max,
+        };
+    }
+
     /// What a path keeps from walls and gaps: half the width, as an oval turns lengthwise to
     /// move. A cross has no narrow way, so its reach.
     pub fn pathRadius(base: Base) i32 {
@@ -100,6 +110,13 @@ pub const Circle = struct {
     /// From the centre to the farthest point.
     pub fn reach(c: Circle) i32 {
         return c.radius + c.half_spine;
+    }
+
+    /// The Base this is a placing of, whichever way it faces.
+    pub fn base(c: Circle) Base {
+        if (c.half_spine == 0) return .{ .circle = .{ .radius = c.radius } };
+        const capsule: Base.Capsule = .{ .radius = c.radius, .half_spine = c.half_spine };
+        return if (c.cross) .{ .cross = capsule } else .{ .oval = capsule };
     }
 };
 
@@ -139,6 +156,16 @@ pub fn circlesOverlap(a: Circle, b: Circle) bool {
         for (spines(b, &b_spines)) |b_spine| {
             if (!polygon.segmentsClearBy(a_spine, b_spine, a.radius + b.radius)) return true;
         }
+    }
+    return false;
+}
+
+/// The straight way `leg` of a centre comes closer than `margin` to the base's edge.
+pub fn legNearBase(leg: Segment, c: Circle, margin: i32) bool {
+    if (c.half_spine == 0) return int_math.pointSegmentCloser(c.centre, leg, c.radius + margin);
+    var buffer: [2]Segment = undefined;
+    for (spines(c, &buffer)) |arm| {
+        if (!polygon.segmentsClearBy(leg, arm, c.radius + margin)) return true;
     }
     return false;
 }

@@ -448,7 +448,7 @@ test "R-182: a tap is a direction: 1 inch out lands the token in Base contact" {
     const token = scenario.view().tokens[0].circle.centre;
     // Straight above the Leading Model, touching it.
     try expectEqual(1550, token.x);
-    try expectEqual(1000 + leader.base.circle.radius + 100 + 1, token.y);
+    try expectEqual(1000 + leader.base.circle.radius + 100, token.y);
     try expectBeside(&scenario, leader);
 }
 
@@ -606,4 +606,26 @@ test "R-198 Gliding: the player names the spot of a drone too" {
     const far = at(1550 + leader.base.circle.radius + model.base.circle.radius + 1, 1000);
     try expect((try scenario.command(0, .{ .displace = .{ .to = far } })) == .accepted);
     try expectEqual(far, scenario.unitOf(glider).models[0].position);
+}
+
+test "Gliding: an oval Leading Model ends on a drone and has it set in contact with its Base" {
+    for ([_]engine.geometry.Facing{ 0, 16 }) |facing| {
+        var scenario = GameScenario.init(table);
+        defer scenario.deinit();
+        // A Hydralisk-shaped Base: 50 wide, 200 long.
+        const oval = try scenario.putShaped(0, .marine, .{
+            .base = .{ .oval = .{ .radius = 50, .half_spine = 100 } },
+            .facing = facing,
+        }, &.{at(1000, 1000)});
+        _ = try scenario.put(1, .marine, .{ .at = &.{at(4000, 3000)} });
+        const glider = try drone(&scenario, 0, at(1500, 1000));
+        try scenario.decide(.{ .activation = .{ .player = 0 } });
+        try expect((try moveTo(&scenario, oval, at(1550, 1000))) == .accepted);
+        const leader = scenario.unitOf(oval).models[0];
+        const lead = leader.base.at(leader.position, leader.facing);
+        const model = scenario.unitOf(glider).models[0];
+        const set = model.base.at(model.position, model.facing);
+        try expect(!engine.geometry.circlesOverlap(lead, set));
+        try expect(engine.geometry.circlesWithin(lead, set, 2));
+    }
 }

@@ -136,13 +136,16 @@ fn collect(arena: Allocator, obstacles: *const Obstacles) Allocator.Error![]cons
     }
     for (obstacles.models) |model| {
         const layer = obstacles.layerAt(model.centre);
-        try solids.append(arena, .{
-            .segment = .{ .a = model.centre, .b = model.centre },
-            .radius = model.radius,
-            .piece = null,
-            .layers = .{ layer, layer },
-            .edge = false,
-        });
+        var arms: [2]Segment = undefined;
+        for (shapes.spines(model, &arms)) |arm| {
+            try solids.append(arena, .{
+                .segment = arm,
+                .radius = model.radius,
+                .piece = null,
+                .layers = .{ layer, layer },
+                .edge = false,
+            });
+        }
     }
     return solids.items;
 }

@@ -345,7 +345,7 @@ fn entryOf(exec: *const Exec, unit: *const Unit, from: ?Point) ?followers.Entry 
     const card = content.deploymentCard(view.rules_version, view.deployment orelse return null);
     const colour = view.players[unit.owner].colour orelse return null;
     const profile = content.unitProfile(view.rules_version, unit.profile);
-    const radius = base_size.radiusOf(profile);
+    const radius = base_size.baseOf(profile).reach();
     for (card.entry_edges) |edge| {
         if (edge.colour != colour) continue;
         const stretch = geometry.measure.entryStretch(&view.map, edge);
@@ -365,6 +365,15 @@ pub fn entryAlong(stretch: geometry.Segment, radius: i32, from: Point) ?follower
     if (along < if (across) stretch.a.x else stretch.a.y) return null;
     if (along > if (across) stretch.b.x else stretch.b.y) return null;
     return .{ .from = from, .edge = stretch };
+}
+
+test "a Deploy enters with the whole Base outside, at its reach (R-033)" {
+    const stretch: geometry.Segment = .{ .a = .{ .x = 100, .y = 0 }, .b = .{ .x = 900, .y = 0 } };
+    const oval: geometry.Base = .{ .oval = .{ .radius = 100, .half_spine = 200 } };
+    const out: Point = .{ .x = 500, .y = -oval.reach() };
+    try std.testing.expect(entryAlong(stretch, oval.reach(), out) != null);
+    // Its width alone would leave the tip across the edge.
+    try std.testing.expect(entryAlong(stretch, 100, out) == null);
 }
 
 test {

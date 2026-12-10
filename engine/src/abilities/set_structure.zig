@@ -20,7 +20,7 @@ pub fn check(reader: *const Reader, use: abilities.Use, profile: data.UnitProfil
     const path = use.path orelse return .target_illegal;
     if (reader.hasUnitOf(use.player, profile)) return .target_illegal;
     const card = content.unitProfile(reader.view.rules_version, profile);
-    const base: geometry.Circle = .{ .centre = path.to, .radius = base_size.radiusOf(card) };
+    const base = base_size.baseOf(card).at(path.to, 0);
     return if (reader.groundLevel(base)) null else .end_illegal;
 }
 

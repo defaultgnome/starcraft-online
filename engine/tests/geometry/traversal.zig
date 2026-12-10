@@ -656,3 +656,40 @@ test "Large: Size 0 and 1 IMPASSABLE terrain and low walls are crushed, not ramp
     const end: geometry.Circle = .{ .centre = at(3050, 1000), .radius = 63 };
     try std.testing.expectEqual(bitOf(block), movement_rules.piecesUnder(&board, removable, end));
 }
+
+test "an oval Base fits where its turned shape does, not where its tip would hit" {
+    var s = Scenario.init(5400, 3600);
+    _ = s.rectangle(.wall, 1, 1000, 500, 1050, 1500);
+    var built = Built.init(&s);
+    defer built.deinit();
+    var hydralisk: Mover = marine;
+    hydralisk.radius = 50;
+    hydralisk.base = .{ .oval = .{ .radius = 50, .half_spine = 100 } };
+    for ([_]struct { facing: geometry.Facing, fits: bool }{
+        .{ .facing = 0, .fits = false },
+        .{ .facing = 16, .fits = true },
+    }) |turn| {
+        hydralisk.facing = turn.facing;
+        const obstacles = try built.obstacles(hydralisk, &.{});
+        try expect(traverse.endpointFits(&obstacles, at(860, 1000)) == turn.fits);
+    }
+}
+
+test "R-035 an oval's tip may not hang over a platform's edge its width clears" {
+    var s = Scenario.init(5400, 3600);
+    const high = s.rectangle(.platform, 3, 1000, 1000, 2000, 2000);
+    s.accessPoint(high, at(1000, 1800), at(1000, 1900));
+    var built = Built.init(&s);
+    defer built.deinit();
+    var hydralisk: Mover = marine;
+    hydralisk.radius = 40;
+    hydralisk.base = .{ .oval = .{ .radius = 40, .half_spine = 100 } };
+    for ([_]struct { facing: geometry.Facing, fits: bool }{
+        .{ .facing = 0, .fits = true },
+        .{ .facing = 16, .fits = false },
+    }) |turn| {
+        hydralisk.facing = turn.facing;
+        const obstacles = try built.obstacles(hydralisk, &.{});
+        try std.testing.expectEqual(turn.fits, traverse.endpointFits(&obstacles, at(1500, 1090)));
+    }
+}

@@ -55,10 +55,7 @@ pub fn morph(ctx: *Ctx, morphed: Morph) Ctx.Error!void {
     // MORPH says "any Enemy Unit". The Engagement end rule below passes over one whose Flying
     // state differs, so the distance is measured here too.
     const card = content.unitProfile(view.rules_version, morphed.profile);
-    const circle: geometry.Circle = .{
-        .centre = morphed.at.to,
-        .radius = base_size.radiusOf(card),
-    };
+    const circle = base_size.baseOf(card).at(morphed.at.to, 0);
     if (summon.enemyNear(view, found.owner, circle, enemy_distance)) {
         return ctx.refuse(.end_illegal);
     }
