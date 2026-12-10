@@ -63,7 +63,7 @@ pub fn moveDirectly(ctx: *Ctx, move: Move) Exec.Error!void {
         .goal = .{ .directly = .{ .aim = line.aim, .away = move.direction == .away } },
     });
     switch (outcome) {
-        .placed => try followers.moveEnded(exec, move.unit, .move),
+        .placed => try followers.moveEnded(exec, move.unit, leader, .move),
         // Only a Deploy or Close Ranks refuses once its Leading Model has moved.
         .rejected => unreachable,
     }

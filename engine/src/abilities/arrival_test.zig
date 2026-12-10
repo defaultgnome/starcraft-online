@@ -543,6 +543,36 @@ test "FAQ a Faction Indicator deploy: the Leading Model in Base-to-Base contact 
     try expectEqual(0, places_heard);
 }
 
+test "DISPLACEMENT: a deploy at an indicator sets a token under the Leading Model beside it" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    _ = try begin(&s);
+    const token = try indicator(&s, at(1500, 1500));
+    const marines = try s.unit(0, .marine, 1, &.{});
+    try s.apply(.{ .token_added = .{
+        .id = tokens.nextId(s.view()),
+        .kind = .shade,
+        .owner = 1,
+        .from_unit = null,
+        .circle = .{ .centre = at(1700, 1500), .radius = 100 },
+        .displacement = true,
+    } });
+    var ctx = indicatorUser(&s);
+    const to = at(1500 + 50 + radius, 1500);
+    const deployed = try run(&ctx, arrival_file.deployAtIndicator(&ctx, marines, token, .{ .to = to }));
+    try expectEqual(null, deployed);
+    const lead = s.unitOf(marines).models[0];
+    const shade = s.view().tokens[s.view().tokens.len - 1].circle;
+    try expect(!engine.geometry.circlesOverlap(shade, .{
+        .centre = lead.position,
+        .radius = lead.base.circle.radius,
+    }));
+    try expect(engine.geometry.inBaseContact(shade, .{
+        .centre = lead.position,
+        .radius = lead.base.circle.radius,
+    }));
+}
+
 test "FAQ an indicator an enemy blocks wastes the deploy" {
     var s = GameScenario.init(table);
     defer s.deinit();

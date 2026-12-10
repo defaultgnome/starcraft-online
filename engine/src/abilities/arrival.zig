@@ -15,6 +15,7 @@ const questions = @import("../rules/question.zig");
 const asking = @import("../rules/ask.zig");
 const command = @import("../command.zig");
 const content = @import("../content.zig");
+const displacement = @import("../actions/displacement.zig");
 const expiry = @import("expiry.zig");
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
@@ -174,6 +175,7 @@ pub fn deployAtIndicator(
     if (try movement.deploySet(ctx.exec, unit, sent)) |why| return ctx.refuse(why);
     // A Deploy, not a PLACE: it ends as a Deploy move does (`followers.moveEnded`).
     if (ctx.exec.view().findUnit(unit).?.onBattlefield()) {
+        try displacement.displace(ctx.exec, unit, sent.leader);
         const ended: Trigger = .{ .move_ended = .{ .unit = unit, .action = .deploy } };
         try notify.fireFrom(ctx, ended);
     }
