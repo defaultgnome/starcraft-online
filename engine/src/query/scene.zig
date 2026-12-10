@@ -217,6 +217,7 @@ pub fn bodyOf(version: RulesVersion, unit: *const Unit, model: ids.ModelIndex) g
         .flying = isFlying(profile),
         .burrowed = unit.statuses.burrowed,
         .decoy = printsAbility(profile, .decoy),
+        .displacement = printsAbility(profile, .gliding),
     };
 }
 

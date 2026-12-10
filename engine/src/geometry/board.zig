@@ -40,6 +40,8 @@ pub const Body = struct {
     /// Holo Decoy (the Decoy ability): never Engaged, and no Engagement Range keeps a model from
     /// it (R-197).
     decoy: bool = false,
+    /// DISPLACEMENT (Gliding): a Leading Model may end overlapping it (R-198).
+    displacement: bool = false,
 
     pub fn viewpoint(body: Body) Viewpoint {
         return .{ .circle = body.circle, .size = body.size, .flying = body.flying };

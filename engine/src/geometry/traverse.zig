@@ -118,8 +118,9 @@ pub fn checkPath(
 /// The mover may end here: whole Base on the battlefield, on no other Unit's model, and over no
 /// terrain except grass and what it stands on. It hangs over no edge of a platform or ramp that
 /// could hold it; on one too narrow only the centre needs to be on it (R-035). The mover's own
-/// Unit is ignored: its other models are placed afterwards. It overlaps no token but one with
-/// DISPLACEMENT, which only the Leading Model may end on: see `onAnyToken`.
+/// Unit is ignored: its other models are placed afterwards. It overlaps no token or Model but one
+/// with DISPLACEMENT, which only the Leading Model may end on: see `onAnyToken` and
+/// `onDisplacementBody`.
 pub fn endpointFits(obstacles: *const Obstacles, end: Point) bool {
     const board = obstacles.board;
     const mover = obstacles.mover;
@@ -127,7 +128,8 @@ pub fn endpointFits(obstacles: *const Obstacles, end: Point) bool {
     if (!insideBy(board, end, mover.radius)) return false;
     const base: Circle = .{ .centre = end, .radius = mover.radius };
     for (board.bodies) |body| {
-        if (body.unit != mover.unit and shapes.circlesOverlap(base, body.circle)) return false;
+        if (body.unit == mover.unit or body.displacement) continue;
+        if (shapes.circlesOverlap(base, body.circle)) return false;
     }
     if (onToken(board, base)) return false;
     const stand = elevation.standing(board, base, mover.flying);
@@ -138,6 +140,14 @@ pub fn endpointFits(obstacles: *const Obstacles, end: Point) bool {
     }
     if (hangsOver(obstacles, base)) return false;
     return clearOfTerrain(board, base, stand);
+}
+
+/// The Base overlaps a Model with DISPLACEMENT (Gliding).
+pub fn onDisplacementBody(board: *const Board, base: Circle) bool {
+    for (board.bodies) |body| {
+        if (body.displacement and shapes.circlesOverlap(base, body.circle)) return true;
+    }
+    return false;
 }
 
 /// The Base overlaps a token, DISPLACEMENT or not.

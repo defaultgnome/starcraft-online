@@ -17,8 +17,9 @@ const hologram_distance = 400;
 /// Marker (`Reader`, `marker_control`), cannot Charge (`charge.zig`), and is never Engaged
 /// (`engagement.modelsEngaged`, `movement_rules.nearEnemy`; R-197).
 pub const decoy: Ability = .{ .kind = .passive };
-// Not written yet: a Move step for a Unit that is no Unit Turn's (follow-up issue to file).
-pub const gliding = Ability.todo(.passive);
+/// Its rules are in the geometry (`Body.displacement`, `traverse.endpointFits`) and in
+/// `displacement.zig`, as Structure's are (R-198).
+pub const gliding: Ability = .{ .kind = .passive };
 /// Hits no one's Unit by name, so it ignores what stops an ability's target: it reaches both
 /// sides and a Structure (R-174), twice.
 pub const have_a_nice_day: Ability = .{

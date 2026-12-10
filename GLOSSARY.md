@@ -281,9 +281,9 @@ distance (rules 4.5, R-123). Zig: `moveDirectly`.
 _Avoid_: charge at, flee
 
 **DISPLACEMENT**:
-A token's keyword: a Leading Model may end a move overlapping it, and the token is then set in
-Base contact with that Model, or as close as it fits (R-182). Zig: `Token.displacement`,
-`displacement.displace`.
+A keyword of a token and of a Unit with Gliding: a Leading Model may end a move overlapping it,
+and it is then set in Base contact with that Model, or as close as it fits (R-182, R-198). Zig:
+`Token.displacement`, `Body.displacement`, `displacement.displace`.
 _Avoid_: overlap, push
 
 **Supply**:

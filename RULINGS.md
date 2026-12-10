@@ -424,8 +424,8 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   move Directly Towards or Away, a Deploy by Faction Indicator). (since v2026_12)
 - R-183: What if no spot in Base contact is free, and what of a Unit with DISPLACEMENT? → The
   token goes to the nearest free spot, looked for by quarter inches outward up to 5" past
-  contact; if there is none it stays and overlaps. No Unit has DISPLACEMENT in the data yet,
-  so only tokens are displaced. (since v2026_12)
+  contact; if there is none it stays and overlaps. A Unit with DISPLACEMENT (Gliding) is set
+  the same way (R-198). (since v2026_12)
 
 - R-173: How many Roachlings does SUMMON (Roachling) bring? → 3, the most its card allows
   (1-3 Models). (since v2026_12)
@@ -462,6 +462,14 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   turret's Base within 8" of a Model of the Unit. The attack is one Batch of the Gauss Cannon at
   that Unit, with the ordinary Ranged Attack rules (Line of Sight, Range, HIDDEN, Engaged). A
   Borrowed Action ends no Activation, so it opens no window. (since v2026_12)
+
+- R-198: How does Gliding give the Point Defense Drone DISPLACEMENT? → As R-182 and R-183 do for
+  a token: a Leading Model may end overlapping the drone, which is then set in Base contact with
+  it at the spot nearest where it stood that it may end on (an enemy Flying Leading Model's Unit
+  is spared the 1" rule); with no room it stays and overlaps. A model may also end within 1" of
+  the drone. Only a Leading Model may end on it, never a Follower. A PLACE, SUMMON or set whose
+  Leading Model ends on it does not displace it.
+  (since v2026_12)
 
 ## Numbers not in use
 
