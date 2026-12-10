@@ -88,7 +88,10 @@ export function edit(draft: Draft, change: Edit): Draft {
 
 export function stagedOf(draft: Draft): Staged | null {
   const { mode, unit, owner, ability, targets, payment, discounts, option } = draft;
-  const path = draft.path === null ? null : { ...draft.path, waypoints: [], followers: [] };
+  const path =
+    draft.path === null
+      ? null
+      : { ...draft.path, waypoints: [], followers: [], facing: null, follower_facings: [] };
   if (mode === "input") return { kind: "ability_input", targets, path };
   if (unit === null) return null;
   const priced = { unit, ability, targets, payment, discounts };

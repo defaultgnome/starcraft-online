@@ -59,7 +59,15 @@ function moveOf(view: GameView, { path, unit, targets, mode, ability }: Draft) {
   const onBoard = view.units.some((other) => other.id === mover && other.models.length > 0);
   // An input sets the Unit at a token or an indicator: the engine judges that on Confirm.
   if (path === null || mover === null || !onBoard || mode === "input") return null;
-  return { unit: mover, ...path, waypoints: null, distance: null, charge_targets: [], ability };
+  return {
+    unit: mover,
+    ...path,
+    waypoints: null,
+    distance: null,
+    charge_targets: [],
+    ability,
+    facing: null,
+  };
 }
 
 export function createAbilityPick(options: AbilityPickOptions) {

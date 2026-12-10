@@ -289,7 +289,12 @@ describe("a Charge", () => {
     act(() => play.confirm());
     act(() => play.received([{ charge_declared: { unit: 1, targets: [8] } }], null));
     show({ charge_move: { player: 0, unit: 1, distance: 3600 } });
-    expect(board.setReach).toHaveBeenLastCalledWith({ unit: 1, leader: 1, distance: 3000 });
+    expect(board.setReach).toHaveBeenLastCalledWith({
+      unit: 1,
+      leader: 1,
+      distance: 3000,
+      facing: null,
+    });
     expect(board.selected()).toBe(1);
     // Another Unit cannot be picked up while the move is owed.
     tap(9);
@@ -303,6 +308,7 @@ describe("a Charge", () => {
       distance: 3600,
       charge_targets: [8],
       ability: null,
+      facing: null,
     });
     expect(play.preview().lines).toEqual(['Charge 5.40"']);
     expect(play.confirmable()).toBe(true);

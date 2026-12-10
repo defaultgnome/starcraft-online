@@ -439,6 +439,8 @@ fn closeRanks(
         .waypoints = path.waypoints,
         .leader = path.leader,
         .followers = path.followers,
+        .facing = path.facing,
+        .follower_facings = path.follower_facings,
     };
     if (path.leader >= exec.view().findUnit(unit).?.models.len) return .end_illegal;
     if (movement.pointsProblem(exec, command)) |rejection| return rejection;
@@ -446,7 +448,8 @@ fn closeRanks(
     for (path.followers) |point| {
         if (!scene.onBattlefield(&exec.view().map, point)) return .end_illegal;
     }
-    const staged = try followers.stage(exec, unit, path.leader, null);
+    const unmoved = try followers.stage(exec, unit, path.leader, null);
+    const staged = unmoved.turned(path.facing, path.follower_facings);
     const board = staged.obstacles.board;
     var pinned: std.ArrayList(ids.ModelIndex) = .empty;
     for (board.bodies) |body| {
@@ -456,7 +459,8 @@ fn closeRanks(
         try pinned.append(exec.arena, body.model);
     }
     // R-085.
-    const mover = staged.obstacles.mover;
+    // Both as the Unit stands, so that turning alone neither passes nor fails it.
+    const mover = unmoved.obstacles.mover;
     const before = gapTo(board, mover.at(staged.start()), engaged);
     const after = gapTo(board, mover.at(path.to), engaged);
     if (!after.closerThan(before)) return .end_illegal;

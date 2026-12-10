@@ -36,6 +36,8 @@ test "commands recorded before the new fields still parse" {
         ,
         \\{"deploy":{"unit":1,"to":{"x":1,"y":1}}}
         ,
+        \\{"move":{"unit":1,"to":{"x":1,"y":1}}}
+        ,
         \\{"declare_charge":{"unit":1,"targets":[2]}}
         ,
         \\{"charge_move":{"to":{"x":1,"y":1}}}
@@ -51,9 +53,13 @@ test "commands recorded before the new fields still parse" {
     try std.testing.expectEqual(null, parsed[0].use_ability.path);
     try std.testing.expectEqual(0, parsed[0].use_ability.discounts.len);
     try std.testing.expect(parsed[1].deploy.via == .entry_edge);
-    try std.testing.expectEqual(0, parsed[2].declare_charge.nominated.len);
-    try std.testing.expectEqual(0, parsed[3].charge_move.impact.len);
-    try std.testing.expectEqual(0, parsed[4].react.discounts.len);
+    try std.testing.expectEqual(null, parsed[2].move.facing);
+    try std.testing.expectEqual(0, parsed[2].move.follower_facings.len);
+    try std.testing.expectEqual(0, parsed[3].declare_charge.nominated.len);
+    try std.testing.expectEqual(null, parsed[4].charge_move.facing);
+    try std.testing.expectEqual(0, parsed[4].charge_move.follower_facings.len);
+    try std.testing.expectEqual(0, parsed[4].charge_move.impact.len);
+    try std.testing.expectEqual(0, parsed[5].react.discounts.len);
 }
 
 fn roundTrips(comptime Union: type) !void {

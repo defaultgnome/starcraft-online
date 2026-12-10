@@ -40,6 +40,7 @@ const Rejection = @import("../rejection.zig").Rejection;
 const Trigger = @import("../trigger.zig").Trigger;
 const Unit = @import("../unit.zig").Unit;
 const Circle = geometry.Circle;
+const Facing = geometry.Facing;
 const Lookup = abilities.Lookup;
 const Point = geometry.Point;
 const UnitPath = command.Command.UnitPath;
@@ -168,6 +169,8 @@ pub fn deployAtIndicator(
         .leader = path.leader,
         .waypoints = path.waypoints,
         .followers = path.followers,
+        .facing = path.facing,
+        .follower_facings = path.follower_facings,
         .via = .{ .faction_indicator = .{ .token = token } },
     };
     // First: the geometry asserts on a point far off the battlefield.
@@ -431,7 +434,8 @@ fn comeIn(
             if (tableEdgeRefusal(view, view.findUnit(unit).?.owner, via.edge)) |why| return why;
             const from = path.from orelse return .deploy_refused;
             const stretch = stretchOf(view, via.edge);
-            const entry = movement.entryAlong(stretch, baseAt(view, unit, from).reach(), from);
+            const reach = baseAt(view, unit, from, null).reach();
+            const entry = movement.entryAlong(stretch, reach, from);
             return movement.deployMove(exec, unit, path, entry);
         },
         .place_from => |via| {
@@ -459,13 +463,13 @@ fn fromUnit(
     const view = exec.view();
     const anchor = view.findUnit(from).?;
     if (place) |distance| {
-        const set = baseAt(view, unit, path.to);
+        const set = baseAt(view, unit, path.to, path.facing);
         if (!nearAnyModel(anchor, set, distance)) return .target_out_of_range;
         return movement.deploySet(exec, unit, path);
     }
     const start = path.from orelse return .deploy_refused;
     if (!scene.onBattlefield(&view.map, start)) return .deploy_refused;
-    const entering = baseAt(view, unit, start);
+    const entering = baseAt(view, unit, start, null);
     if (!nearAnyModel(anchor, entering, 0)) return .deploy_refused;
     if (!try levelWith(exec, anchor, entering)) return .deploy_refused;
     return movement.deployMove(exec, unit, path, .{ .from = start, .edge = null });
@@ -508,7 +512,7 @@ fn nearOwnEntryEdge(view: *const GameView, unit: ids.UnitId, to: Point, distance
     const owner = view.findUnit(unit).?.owner;
     const deployment = view.deployment orelse return false;
     const colour = view.players[owner].colour orelse return false;
-    const reach = distance - baseAt(view, unit, to).reach();
+    const reach = distance - baseAt(view, unit, to, null).reach();
     if (reach < 0) return false;
     const card = content.deploymentCard(view.rules_version, deployment);
     for (card.entry_edges) |edge| {
@@ -564,12 +568,13 @@ fn stretchOf(view: *const GameView, edge: EdgeRef) geometry.Segment {
     };
 }
 
-/// The Unit's Base set at `centre`, facing as its Models do, or along the x axis before they stand.
-fn baseAt(view: *const GameView, unit: ids.UnitId, centre: Point) Circle {
+/// The Unit's Base set at `centre`, facing as `named`, else as its Models do, or along the x axis
+/// before they stand.
+fn baseAt(view: *const GameView, unit: ids.UnitId, centre: Point, named: ?Facing) Circle {
     const found = view.findUnit(unit).?;
     const base = base_size.baseOf(content.unitProfile(view.rules_version, found.profile));
-    const facing = if (found.models.len > 0) found.models[0].facing else 0;
-    return base.at(centre, facing);
+    const standing = if (found.models.len > 0) found.models[0].facing else 0;
+    return base.at(centre, named orelse standing);
 }
 
 /// Whether a Model of the Unit is within `distance` of an Enemy Model.
@@ -661,7 +666,7 @@ fn indicatorRefusal(
         if (held.id == token) break held;
     } else return .target_illegal;
     if (indicator.kind != .faction_indicator or indicator.owner != player) return .target_illegal;
-    const leader = baseAt(view, sent.unit, sent.to);
+    const leader = baseAt(view, sent.unit, sent.to, sent.facing);
     if (!geometry.inBaseContact(leader, indicator.circle)) return .end_illegal;
     return null;
 }

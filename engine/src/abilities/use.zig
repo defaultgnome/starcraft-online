@@ -125,6 +125,7 @@ pub fn useOf(
     if (path) |*owned| {
         owned.waypoints = try arena.dupe(geometry.Point, owned.waypoints);
         owned.followers = try arena.dupe(geometry.Point, owned.followers);
+        owned.follower_facings = try arena.dupe(geometry.Facing, owned.follower_facings);
     }
     return .{
         .player = player,

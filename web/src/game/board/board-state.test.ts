@@ -39,11 +39,11 @@ test("a selection of a Unit that left the board reads as none", () => {
 test("the shading follows the reach, and a refusal is the board's failure", () => {
   const { board, dispose } = setup();
   expect(board.shading().kind).toBe("waiting");
-  board.setReach({ unit: 1, leader: 0, distance: null });
+  board.setReach({ unit: 1, leader: 0, distance: null, facing: null });
   flush();
   expect(board.shading()).toMatchObject({ kind: "ok", value: { cells: "#" } });
   expect(board.failure()).toBeNull();
-  board.setReach({ unit: 2, leader: 0, distance: null });
+  board.setReach({ unit: 2, leader: 0, distance: null, facing: null });
   flush();
   expect(board.failure()).toBe("No such reach.");
   dispose();
@@ -58,6 +58,7 @@ test("hand placements go when the draft is replaced or cleared", () => {
     waypoints: null,
     charge_targets: [],
     ability: null,
+    facing: null,
   };
   board.setDraft({ ...move, distance: null });
   board.setPlaced([{ model: 1, at: { x: 9, y: 9 } }]);
@@ -113,7 +114,7 @@ test("a Unit in Reserves can be selected, but sees and reaches nothing", () => {
   const destroyed = unitAt(4, [], { destroyed: true });
   setView({ ...full, units: [...units, reserved, destroyed] });
   board.select(3);
-  board.setReach({ unit: 3, leader: 0, distance: null });
+  board.setReach({ unit: 3, leader: 0, distance: null, facing: null });
   flush();
   expect(board.selected()).toBe(3);
   expect(board.observer()).toBeNull();

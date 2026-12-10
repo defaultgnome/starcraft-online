@@ -85,7 +85,16 @@ export function commandOf(staged: Staged, decision: Decision): Command | null {
     case "charge_move": {
       if (!("charge_move" in decision) || decision.charge_move.unit !== staged.unit) return null;
       const followers = staged.followers ?? [];
-      return { charge_move: { to: staged.to, waypoints: [], followers, impact: [] } };
+      return {
+        charge_move: {
+          to: staged.to,
+          waypoints: [],
+          followers,
+          impact: [],
+          facing: null,
+          follower_facings: [],
+        },
+      };
     }
     case "remove_casualties":
       if (!("casualties" in decision)) return null;
@@ -211,6 +220,8 @@ function pathOf(
     from: path.from ?? null,
     followers: path.followers ?? [],
     via: { entry_edge: {} },
+    facing: null,
+    follower_facings: [],
   };
   if (kind === "deploy") return { deploy: body };
   if (kind === "move") return { move: body };
