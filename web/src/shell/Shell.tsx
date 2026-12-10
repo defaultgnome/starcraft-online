@@ -49,7 +49,7 @@ export function Shell(props: { children: JSX.Element }) {
     },
   );
   const guard = useGuard();
-  const chrome = () => chromeFor(location.pathname, isPhone()) && !guard.waiting();
+  const chrome = () => chromeFor(location.pathname) && !guard.waiting();
 
   return (
     <div class="flex min-h-dvh flex-col">

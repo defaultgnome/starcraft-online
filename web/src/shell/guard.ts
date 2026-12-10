@@ -65,15 +65,14 @@ export function rememberNext(storage: Storage, search: string): void {
   else if (!query.has("failure")) storage.removeItem(next_key);
 }
 
-/** Whether the header (and on a phone the tab bar) surrounds the page. */
-export function chromeFor(pathname: string, phone: boolean): boolean {
-  if (public_paths.includes(pathname) || pathname === "/dev/gallery") return false;
-  return !(isGame(pathname) && phone);
+/** Whether the header (and on a phone the tab bar) surrounds the page. The game brings its own. */
+export function chromeFor(pathname: string): boolean {
+  return !(public_paths.includes(pathname) || pathname === "/dev/gallery" || isGame(pathname));
 }
 
 /** The app header: part of the chrome, unless a phone screen brings its own bar. */
 export function headerFor(pathname: string, phone: boolean): boolean {
-  return chromeFor(pathname, phone) && !(phone && pathname.startsWith("/settings"));
+  return chromeFor(pathname) && !(phone && pathname.startsWith("/settings"));
 }
 
 /** Whether the disclaimer footer ends the page: everywhere but the game screen and gallery. */

@@ -1,5 +1,5 @@
-// The DOM half of the game screen. Desktop: match bar over panel | board | panel. Phone: the
-// board fills, and each side opens as a bottom sheet.
+// The DOM half of the game screen. Desktop: the HUD row over panel | board | panel, no site
+// header. Phone: the board fills, and each side opens as a bottom sheet.
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, Show } from "solid-js";
 import { useEngine } from "../engine/use-engine";
@@ -9,10 +9,9 @@ import { Button } from "../ui/Button";
 import { BoardSlot } from "./BoardSlot";
 import { MatchBar } from "./MatchBar";
 import { Sheet } from "./Sheet";
-import { SideContent, type SideTab } from "./SideContent";
+import { SideContent, type SideTab, SideTabs } from "./SideContent";
 import { SidePanel } from "./SidePanel";
 import { Supply } from "./Supply";
-import { SwapButton } from "./SwapButton";
 import { supplyReport } from "./supply-report";
 import type { UnitPicking } from "./UnitsView";
 import { type PlayerInfo, reactionNamed, type SideModel, sidesOf } from "./view-model";
@@ -30,11 +29,11 @@ export interface GameScreenProps {
   overlay?: JSX.Element;
   /** The viewer's seat, `null` for a spectator. Default: seat 0. */
   you?: number | null;
-  /** In the match bar: Concede. */
+  /** In the ≡ menu: Scoring, Save, Concede. */
   actions?: JSX.Element;
   /** A line under the match bar: the result, the play-on offer. */
   notice?: JSX.Element;
-  /** Under the board: prompts and the play buttons. */
+  /** Over the board's bottom edge: prompts and the play buttons. */
   controls?: JSX.Element;
   /** The Unit whose row is marked. */
   selected?: number | null;
@@ -50,26 +49,26 @@ export function GameScreen(props: GameScreenProps) {
     const [first, second] = props.players;
     return sidesOf(props.view, props.content, supply(), [first.cards, second.cards], named());
   });
-  const [tabs, setTabs] = createSignal<readonly [SideTab, SideTab]>(["cards", "cards"]);
+  const [tabs, setTabs] = createSignal<readonly [SideTab, SideTab]>(["units", "units"]);
+  const [folded, setFolded] = createSignal<readonly [boolean, boolean]>([false, false]);
   const [sheet, setSheet] = createSignal<Seat | null>(null);
   const swap = (seat: Seat, tab: SideTab) =>
     setTabs(([first, second]) => (seat === 0 ? [tab, second] : [first, tab]));
+  const fold = (seat: Seat, collapsed: boolean) =>
+    setFolded(([first, second]) => (seat === 0 ? [collapsed, second] : [first, collapsed]));
 
   const panel = (seat: Seat) => (
     <SidePanel
-      class="hidden w-60 flex-none md:flex lg:w-75"
+      class="hidden md:flex"
+      seat={seat}
       player={props.players[seat]}
       side={sides()[seat]}
       tab={tabs()[seat]}
+      onTab={(tab) => swap(seat, tab)}
+      collapsed={folded()[seat]}
+      onCollapse={(collapsed) => fold(seat, collapsed)}
       selected={props.selected}
       onSelect={props.onUnit}
-    />
-  );
-  const swapButton = (seat: Seat) => (
-    <SwapButton
-      tab={tabs()[seat]}
-      player={props.players[seat].name}
-      onSwap={(tab) => swap(seat, tab)}
     />
   );
 
@@ -83,32 +82,27 @@ export function GameScreen(props: GameScreenProps) {
     />
   );
 
+  const cardName = (id: string | null, cards: { id: string; name: string }[]) =>
+    cards.find((card) => card.id === id)?.name ?? null;
+
   return (
-    <main
-      class={[
-        "flex h-dvh w-full flex-col gap-3.5 px-4 pt-3.5 pb-4 max-md:gap-2 max-md:p-2",
-        "md:h-[calc(100dvh-72px)] md:min-h-172",
-      ]}
-    >
+    <main class="flex h-dvh w-full flex-col gap-1.5 p-1.5 max-md:p-2">
       <h1 class="sr-only">Game</h1>
       <MatchBar
         view={props.view}
         players={props.players}
         active={[sides()[0].active, sides()[1].active]}
         supply_pool={supply()?.pool ?? null}
+        mission={cardName(props.view.mission, props.content.mission_cards)}
+        deployment={cardName(props.view.deployment, props.content.deployment_cards)}
         actions={props.actions}
       />
       {props.notice}
-      <div class="flex min-h-0 flex-1 gap-4">
+      <div class="flex min-h-0 flex-1 gap-1.5">
         {panel(0)}
-        <div class="flex min-w-0 flex-1 flex-col gap-3">
-          <BoardSlot overlay={props.overlay}>{props.board}</BoardSlot>
-          {props.controls}
-          <div class="hidden flex-none justify-between gap-4 md:flex">
-            {swapButton(0)}
-            {swapButton(1)}
-          </div>
-        </div>
+        <BoardSlot overlay={props.overlay} controls={props.controls}>
+          {props.board}
+        </BoardSlot>
         {panel(1)}
       </div>
       <div class="grid flex-none grid-cols-2 gap-2 pb-[env(safe-area-inset-bottom)] md:hidden">
@@ -120,7 +114,7 @@ export function GameScreen(props: GameScreenProps) {
           player={props.players[sheet() ?? 0]}
           side={sides()[sheet() ?? 0]}
           tab={tabs()[sheet() ?? 0]}
-          swap={swapButton(sheet() ?? 0)}
+          onTab={(tab) => swap(sheet() ?? 0, tab)}
           selected={props.selected}
           onSelect={props.onUnit}
           onClose={() => setSheet(null)}
@@ -136,14 +130,14 @@ function PhoneSheet(
     player: PlayerInfo;
     side: SideModel;
     tab: SideTab;
-    swap: JSX.Element;
+    onTab(tab: SideTab): void;
     onClose(): void;
   },
 ) {
   return (
     <Sheet title={`${props.player.name} · ${props.player.list}`} onClose={props.onClose}>
       <Supply side={props.side} />
-      <div class="flex justify-end">{props.swap}</div>
+      <SideTabs tab={props.tab} onTab={props.onTab} />
       <SideContent
         side={props.side}
         tab={props.tab}
