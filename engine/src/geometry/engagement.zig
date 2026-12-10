@@ -126,6 +126,7 @@ fn shareAccessPoint(board: *const Board, a: Placed, b: Placed) bool {
         for (piece.access_points) |access| {
             if (!nearSegment(a.circle, access)) continue;
             if (!nearSegment(b.circle, access)) continue;
+            // `radius` is half the width on purpose, so a long oval does not reach further.
             const radius = @min(a.circle.radius, b.circle.radius);
             const beyond = openings.layerBeyond(board, piece.footprint, access, radius);
             if (joins(board, id, beyond, a.standing.piece, b.standing.piece)) return true;
@@ -135,6 +136,8 @@ fn shareAccessPoint(board: *const Board, a: Placed, b: Placed) bool {
 }
 
 fn nearSegment(circle: Circle, segment: Segment) bool {
+    // "Within 1 inch" is inclusive for a round base; an oval's spines are checked strictly.
+    if (circle.half_spine != 0) return shapes.legNearBase(segment, circle, limits.engagement_range);
     const distance = circle.radius + limits.engagement_range;
     return int_math.pointSegmentWithin(circle.centre, segment, distance);
 }
