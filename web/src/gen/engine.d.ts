@@ -1064,6 +1064,9 @@ export type TokenKind = "faction_indicator" | "creep_tumor" | "shade" | "corrosi
 export interface Circle {
   centre: Point;
   radius: number;
+  half_spine: number;
+  facing: number;
+  cross: boolean;
 }
 
 export type EndReason = "concede" | "instant_win" | "final_score";
@@ -1232,7 +1235,9 @@ export interface Portal {
 export type TerrainKind = "wall" | "platform" | "ramp" | "grass";
 
 export type Base =
-  | { circle: BaseCircle };
+  | { circle: BaseCircle }
+  | { oval: BaseCapsule }
+  | { cross: BaseCapsule };
 
 export type EffectKind =
   | { buff: EffectChange }
@@ -1292,6 +1297,11 @@ export type ArmySlot = "core" | "elite" | "support" | "hero" | "rockstar";
 
 export interface BaseCircle {
   radius: number;
+}
+
+export interface BaseCapsule {
+  radius: number;
+  half_spine: number;
 }
 
 export interface EffectChange {
