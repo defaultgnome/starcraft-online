@@ -63,14 +63,6 @@ fn niceDayOn(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
     }
 }
 
-/// Whether `player` has a `profile` Summoned Unit on the battlefield.
-pub fn anyOf(reader: *const Reader, player: ids.PlayerId, profile: data.UnitProfileId) bool {
-    for (reader.view.units) |unit| {
-        if (unit.owner == player and unit.profile == profile and unit.onBattlefield()) return true;
-    }
-    return false;
-}
-
 /// "Remove this Unit at the End of the Round" for each of the player's `profile` Units.
 pub fn removeAll(
     ctx: *Ctx,

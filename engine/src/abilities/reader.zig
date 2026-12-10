@@ -303,7 +303,30 @@ pub const Reader = struct {
     }
 
     fn isSourceOfCreep(reader: *const Reader, id: ids.UnitId) bool {
-        return reader.printsAbility(id, .source_of_creep);
+        return reader.printsAbility(id, .source_of_creep) and !reader.setThisRound(id);
+    }
+
+    /// A Pylon or Omega Worm in the Round its card set it: its Special Abilities are off, and
+    /// Structure (and so Detection and Source of Creep, as the card reads) with them.
+    pub fn setThisRound(reader: *const Reader, id: ids.UnitId) bool {
+        return reader.findEffect(id, .pylon_warp_in) != null or
+            reader.findEffect(id, .omega_network) != null;
+    }
+
+    /// Whether `player` has a `card` Unit on the battlefield.
+    pub fn hasUnitOf(reader: *const Reader, player: ids.PlayerId, card: data.UnitProfileId) bool {
+        for (reader.view.units) |held| {
+            if (held.owner == player and held.profile == card and held.onBattlefield()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// Whether a Base at `circle` stands at GROUND LEVEL.
+    pub fn groundLevel(reader: *const Reader, circle: geometry.Circle) bool {
+        const found = geometry.elevation.standing(reader.loadBoard(), circle, false);
+        return found.elevation == .ground;
     }
 
     /// Whether the Unit's card prints the ability.

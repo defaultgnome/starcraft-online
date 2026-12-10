@@ -115,7 +115,7 @@ fn ingressResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
 }
 
 fn ingressDue(reader: *const Reader, occasion: abilities.Occasion) bool {
-    return summoned.anyOf(reader, occasion.player, .point_defense_drone);
+    return reader.hasUnitOf(occasion.player, .point_defense_drone);
 }
 
 /// "Remove this Unit at the End of the Round."
@@ -144,7 +144,7 @@ fn griffinResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
 }
 
 fn griffinDue(reader: *const Reader, occasion: abilities.Occasion) bool {
-    return summoned.anyOf(reader, occasion.player, .sabotage_drone);
+    return reader.hasUnitOf(occasion.player, .sabotage_drone);
 }
 
 fn griffinLeave(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {

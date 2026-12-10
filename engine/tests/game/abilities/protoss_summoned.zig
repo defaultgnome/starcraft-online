@@ -1,0 +1,84 @@
+//! Game tests: the Pylon and the Khalai card that sets it.
+
+const std = @import("std");
+const engine = @import("engine");
+const at = GameScenario.at;
+const expect = std.testing.expect;
+const expectEqual = std.testing.expectEqual;
+const GameScenario = engine.GameScenario;
+const terran_support = @import("terran_support.zig");
+
+const khalai: engine.CardState = .{ .card = .{ .faction = .khalai } };
+const pylon_x = 1500;
+const pylon_y = 1500;
+
+fn radiusOf(profile: @import("data").UnitProfileId) i32 {
+    return engine.base_size.fixtureRadius(profile);
+}
+
+/// A Zealot at (500, 500) that has used Pylon Warp-In to set the Pylon at (1500, 1500).
+fn warped(s: *GameScenario, enemy: ?engine.geometry.Point) !engine.UnitId {
+    try s.apply(.{ .deployment_set = .acropolis });
+    try s.apply(.{ .colour_set = .{ .player = 0, .colour = .red } });
+    try s.apply(.{ .colour_set = .{ .player = 1, .colour = .blue } });
+    try s.deal(0, &.{khalai});
+    const zealot = try s.put(0, .zealot, .{ .at = &.{at(500, 500)} });
+    if (enemy) |place| _ = try s.put(1, .zergling, .{ .at = &.{place} });
+    try terran_support.beginHeroTurn(s, zealot, .movement);
+    return zealot;
+}
+
+fn warpIn(s: *GameScenario, zealot: engine.UnitId, to: engine.geometry.Point) !engine.StepResult {
+    return s.use(.{
+        .unit = zealot,
+        .ability = .pylon_warp_in,
+        .owner = .{ .card = 0 },
+        .path = .{ .to = to },
+    });
+}
+
+test "Pylon Warp-In: sets a Pylon, and no second one while it stands" {
+    var s = GameScenario.init(terran_support.table);
+    defer s.deinit();
+    const zealot = try warped(&s, null);
+    try expect(try warpIn(&s, zealot, at(pylon_x, pylon_y)) == .accepted);
+    try expectEqual(.pylon, s.view().units[s.view().units.len - 1].profile);
+    try expect((try warpIn(&s, zealot, at(2500, 2500))) == .rejected);
+}
+
+test "Pylon Warp-In: refused within 10 inches of an Enemy model" {
+    var s = GameScenario.init(terran_support.table);
+    defer s.deinit();
+    const gap = 1000 - 1 + radiusOf(.zergling) + radiusOf(.pylon);
+    const zealot = try warped(&s, at(pylon_x + gap, pylon_y));
+    try expect((try warpIn(&s, zealot, at(pylon_x, pylon_y))) == .rejected);
+}
+
+fn deployed(unit: engine.UnitId, pylon: engine.UnitId, to: engine.geometry.Point) engine.Command {
+    const contact = pylon_x + radiusOf(.pylon) + radiusOf(.zealot);
+    return .{ .deploy = .{
+        .unit = unit,
+        .from = at(contact, pylon_y),
+        .to = to,
+        .via = .{ .entry_unit = .{ .unit = pylon, .enabler = .{ .unit = pylon } } },
+    } };
+}
+
+test "Pylon Warp Conduit: off in the Round the Pylon is set, once per Round after" {
+    var s = GameScenario.init(terran_support.table);
+    defer s.deinit();
+    const zealot = try warped(&s, null);
+    try expect(try warpIn(&s, zealot, at(pylon_x, pylon_y)) == .accepted);
+    const pylon = s.view().units[s.view().units.len - 1].id;
+    try expect(s.reader().setThisRound(pylon));
+    const first = try s.unit(0, .zealot, 1, &.{});
+    const second = try s.unit(0, .zealot, 1, &.{});
+    const early = try s.command(0, deployed(first, pylon, at(1900, pylon_y)));
+    try expect(early == .rejected);
+    try s.apply(.round_cleaned_up);
+    try s.activation(.movement, 0);
+    try expect((try s.command(0, deployed(first, pylon, at(1900, pylon_y)))) == .accepted);
+    try s.decide(.{ .activation = .{ .player = 0 } });
+    const again = try s.command(0, deployed(second, pylon, at(1900, 1250)));
+    try expectEqual(.ability_used_up, again.rejected);
+}

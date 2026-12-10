@@ -15,6 +15,7 @@ const Question = @import("../../rules/question.zig").Question;
 const Reader = @import("../reader.zig").Reader;
 const Rejection = @import("../../rejection.zig").Rejection;
 const Trigger = @import("../../trigger.zig").Trigger;
+const set_structure = @import("../set_structure.zig");
 const shared = @import("shared.zig");
 const indicatorCheck = shared.indicatorCheck;
 const setTokens = shared.setTokens;
@@ -63,7 +64,23 @@ pub const our_duty_is_unending: Ability = .{
     .check = ourDutyCheck,
     .resolve = ourDutyResolve,
 };
-pub const pylon_warp_in = Ability.todo(.active);
+pub const pylon_warp_in: Ability = .{
+    .kind = .active,
+    .open_aim = true,
+    .takes_path = true,
+    // Judged only when used: the Pylon is a new Unit.
+    .path_rule = .morph,
+    .check = pylonCheck,
+    .resolve = pylonResolve,
+};
+
+fn pylonCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
+    return set_structure.check(reader, use, .pylon);
+}
+
+fn pylonResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
+    try set_structure.resolve(ctx, use, .pylon, .pylon_warp_in);
+}
 
 fn mightEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
     const revealed = occasion.trigger.hidden_lost.unit;

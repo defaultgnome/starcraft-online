@@ -47,6 +47,7 @@ fn detectionAnswer(reader: *const Reader, holder: abilities.Holder, question: *Q
     // An aura returns on other questions before it asks the Reader anything.
     if (question.* != .detection) return;
     const source = holder.ownerUnit() orelse return;
+    if (reader.setThisRound(source)) return;
     const unit = question.detection.unit;
     if (!reader.isEnemy(source, unit)) return;
     if (!reader.unitWithin(source, unit, detection_distance)) return;
