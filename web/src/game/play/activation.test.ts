@@ -317,7 +317,15 @@ describe("activation", () => {
   it("warns before an ability's move removes Models, as for any move (C7)", () => {
     const { play, board, sent, act, dispose } = setup({ lost: [1] });
     const to = { x: 600, y: 600 };
-    const move = { unit: 5, leader: 0, to, waypoints: null, distance: null, charge_targets: [] };
+    const move = {
+      unit: 5,
+      leader: 0,
+      to,
+      waypoints: null,
+      distance: null,
+      charge_targets: [],
+      ability: null,
+    };
     const path = { leader: 0, to, waypoints: [], followers: [] };
     const priced = { unit: 5, ability: "orders" as const, targets: [], payment: [], discounts: [] };
     act(() => board.setDraft(move));

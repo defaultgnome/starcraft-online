@@ -63,7 +63,15 @@ export function createPathPick(options: PathPickOptions) {
     pick.end = to;
     pick.placed = placed;
     const { unit, kind, leader, distance, targets } = pick;
-    const move = { unit, leader, to, waypoints: null, distance, charge_targets: targets ?? [] };
+    const move = {
+      unit,
+      leader,
+      to,
+      waypoints: null,
+      distance,
+      charge_targets: targets ?? [],
+      ability: null,
+    };
     options.board.setDraft(move);
     options.board.setPlaced(placed);
     options.stage({ kind, unit, leader, to, ...handFollowers(options, move, placed) });

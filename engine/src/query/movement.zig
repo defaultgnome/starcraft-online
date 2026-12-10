@@ -3,10 +3,12 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const abilities = @import("../abilities.zig");
+const data = @import("data");
 const followers_action = @import("../actions/followers.zig");
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const GameView = @import("../game_view.zig").GameView;
+const place_query = @import("place.zig");
 const Reader = @import("../abilities/reader.zig").Reader;
 const Unit = @import("../unit.zig").Unit;
 const characteristics = @import("../rules/characteristics.zig");
@@ -41,6 +43,9 @@ pub const Move = struct {
     distance: ?u32 = null,
     /// The Units charged; empty for Move, Run and Disengage.
     charge_targets: []const ids.UnitId = &.{},
+    /// The ability whose path this is, judged by its own rule (Blink, Go! Go! Go!); null is the
+    /// Unit's own move. Not with `charge_targets`.
+    ability: ?data.AbilityId = null,
 };
 
 pub const MoveCheck = struct {
@@ -60,6 +65,8 @@ pub const MoveCheck = struct {
         /// The waypoints' way is longer than the distance.
         too_far,
         target_not_engaged,
+        /// The ability sets a new Unit (MORPH): only its use can judge that.
+        not_previewed,
     };
 };
 
@@ -84,8 +91,9 @@ pub fn checkMove(arena: Allocator, view: *const GameView, move: Move) Error!Move
 /// The Reader needs a Scratch, and an arena that holds the result.
 pub fn checkMoveOf(reader: *const Reader, move: Move) Error!MoveCheck {
     const board = try reader.scratch.?.boardOf(reader.view);
-    const leader = try leadingModel(reader, board, move.unit, move.leader);
-    return judge(reader, &leader, move);
+    const way = try wayOf(reader, move);
+    const leader = try leaderFor(reader, board, move, way);
+    return judge(reader, &leader, move, way);
 }
 
 /// Where the Unit's other Models go when the Leading Model makes `move`, which must be legal.
@@ -97,14 +105,15 @@ pub fn placeFollowers(
     var scratch: Scratch = .{ .arena = arena };
     const board = try scratch.boardOf(view);
     const reader: Reader = .{ .view = view, .arena = arena, .scratch = &scratch };
-    const leader = try leadingModel(&reader, board, move.unit, move.leader);
-    const checked = try judge(&reader, &leader, move);
+    const way = try wayOf(&reader, move);
+    const leader = try leaderFor(&reader, board, move, way);
+    const checked = try judge(&reader, &leader, move, way);
     try scratch.check();
     if (checked.problem != null) return error.IllegalMove;
     const placement = geometry.place_followers.placeFollowers(
         arena,
         &leader.obstacles,
-        ruleOf(move),
+        try endRuleOf(&reader, &leader, move, way),
         .keep_shape,
         move.leader,
         checked.path,
@@ -138,13 +147,14 @@ pub fn checkFollowers(
     var scratch: Scratch = .{ .arena = arena };
     const board = try scratch.boardOf(view);
     const reader: Reader = .{ .view = view, .arena = arena, .scratch = &scratch };
-    const leader = try leadingModel(&reader, board, move.unit, move.leader);
-    const checked = try judge(&reader, &leader, move);
+    const way = try wayOf(&reader, move);
+    const leader = try leaderFor(&reader, board, move, way);
+    const checked = try judge(&reader, &leader, move, way);
     try scratch.check();
     if (checked.problem != null) return error.IllegalMove;
     const request: followers_action.Request = .{
         .path = checked.path,
-        .rule = ruleOf(move),
+        .rule = try endRuleOf(&reader, &leader, move, way),
         .manual = followers,
     };
     const judged = try followers_action.manualSpots(
@@ -170,15 +180,63 @@ pub fn leadingModel(
     unit_id: ids.UnitId,
     model: ids.ModelIndex,
 ) Error!Leader {
+    return leaderIn(reader, board, unit_id, model, false);
+}
+
+/// How the ability behind a path moves the Unit.
+const Way = union(enum) {
+    /// The Unit's own move, as far as `Move.distance` says.
+    ordinary,
+    /// An ordinary move of at most this many 1/100 inch.
+    move: i32,
+    place: place_query.Placing,
+    /// The ability reads no path.
+    no_path,
+    unchecked,
+};
+
+fn wayOf(reader: *const Reader, move: Move) Error!Way {
+    const id = move.ability orelse return .ordinary;
+    if (move.charge_targets.len > 0) return error.InvalidChargeTarget;
+    const written = reader.lookup(id);
+    if (!written.takes_path) return .no_path;
+    return switch (written.path_rule) {
+        .move => |distance| .{ .move = distance },
+        .place => |rule| .{ .place = rule },
+        .morph, .none => .unchecked,
+    };
+}
+
+fn leaderFor(
+    reader: *const Reader,
+    board: *const geometry.Board,
+    move: Move,
+    way: Way,
+) Error!Leader {
+    return leaderIn(reader, board, move.unit, move.leader, way == .place);
+}
+
+/// `setting`: the Unit is set down, not moved (PLACE): no Gap Clearance, access points or
+/// crushing, and BURROWED stays.
+fn leaderIn(
+    reader: *const Reader,
+    board: *const geometry.Board,
+    unit_id: ids.UnitId,
+    model: ids.ModelIndex,
+    setting: bool,
+) Error!Leader {
     const view = reader.view;
     const arena = reader.arena;
     const unit = try scene.deployedUnit(view, unit_id);
     if (model >= unit.models.len) return error.UnknownModel;
     // A Unit moves without BURROWED, as `followers.stage` has it.
     var moving = unit.*;
-    moving.statuses.burrowed = false;
+    if (!setting) moving.statuses.burrowed = false;
     const body = scene.bodyOf(view.rules_version, &moving, model);
-    const rules = scene.moveRulesOf(reader, unit_id);
+    const rules = if (setting)
+        followers_action.setRules(reader, unit_id)
+    else
+        scene.moveRulesOf(reader, unit_id);
     const crushing = try scene.crushingBoard(arena, board, rules);
     return .{
         .unit = unit,
@@ -205,13 +263,41 @@ fn ruleOf(move: Move) movement_rules.EndRule {
     return .{ .charge = move.charge_targets };
 }
 
-fn judge(reader: *const Reader, leader: *const Leader, move: Move) Error!MoveCheck {
-    const arena = reader.arena;
-    const distance = try distanceOf(reader, leader, move.distance);
-    const obstacles = &leader.obstacles;
-    if (!scene.onBattlefield(obstacles.board.battlefield, move.to)) {
+/// The end rule of the way: a PLACE may engage in the Assault Phase.
+fn endRuleOf(
+    reader: *const Reader,
+    leader: *const Leader,
+    move: Move,
+    way: Way,
+) Error!movement_rules.EndRule {
+    return switch (way) {
+        .place => |placed| try place_query.endRule(reader, leader, move.to, placed.rule),
+        else => ruleOf(move),
+    };
+}
+
+fn judge(reader: *const Reader, leader: *const Leader, move: Move, way: Way) Error!MoveCheck {
+    if (!scene.onBattlefield(leader.obstacles.board.battlefield, move.to)) {
         return error.OutsideBattlefield;
     }
+    return switch (way) {
+        .ordinary => judgeMove(reader, leader, move, move.distance),
+        .move => |distance| judgeMove(reader, leader, move, @intCast(distance)),
+        .place => |placed| place_query.judge(reader, leader, move, placed),
+        .no_path => .{ .problem = .end_illegal, .path = &.{}, .length = 0 },
+        .unchecked => .{ .problem = .not_previewed, .path = &.{}, .length = 0 },
+    };
+}
+
+fn judgeMove(
+    reader: *const Reader,
+    leader: *const Leader,
+    move: Move,
+    asked: ?u32,
+) Error!MoveCheck {
+    const arena = reader.arena;
+    const distance = try distanceOf(reader, leader, asked);
+    const obstacles = &leader.obstacles;
     try checkTargets(obstacles.board, obstacles.mover.owner, move.charge_targets);
     var found = if (move.waypoints) |waypoints|
         try drawnPath(arena, leader, waypoints, move.to, distance)

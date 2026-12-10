@@ -880,9 +880,10 @@ export interface Move {
   waypoints: Point[] | null;
   distance: number | null;
   charge_targets: number[];
+  ability: AbilityId | null;
 }
 
-export type MoveCheckProblem = "end_illegal" | "no_way" | "blocked" | "too_far" | "target_not_engaged";
+export type MoveCheckProblem = "end_illegal" | "no_way" | "blocked" | "too_far" | "target_not_engaged" | "not_previewed";
 
 export interface Point {
   x: number;

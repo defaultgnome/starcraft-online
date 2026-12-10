@@ -35,6 +35,7 @@ pub const leg_enhancements: Ability = .{
     .kind = .active,
     .open_aim = true,
     .takes_path = true,
+    .path_rule = .{ .move = leg_enhancements_distance },
     .check = legEnhancementsCheck,
     .resolve = legEnhancementsResolve,
 };
