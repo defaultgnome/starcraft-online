@@ -66,7 +66,6 @@ export interface BoardOptions {
   /** The viewer's seat, for what counts as theirs in Reserves. */
   seat?: () => number | null;
   /** A Deployment Card whose Entry Edges are previewed, dashed, over the board. */
-  zones_preview?: () => DeploymentCardId | null;
   /** The slide from the view before, drawn while it runs. */
   glide?: () => Glide | null;
 }
@@ -123,9 +122,7 @@ export function createBoard(options: BoardOptions) {
   });
   // The play controller shows the Deployment Card being drafted here.
   const [drafted, showDraft] = createSignal<DeploymentCardId | null>(null);
-  const zones_preview = createMemo(() =>
-    zonesDrawn(cardOf(options.zones_preview?.() ?? drafted()), options.view()),
-  );
+  const zones_preview = createMemo(() => zonesDrawn(cardOf(drafted()), options.view()));
   const scene = createMemo(() => ({
     view: options.view(),
     name: options.name,

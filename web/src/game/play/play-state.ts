@@ -255,14 +255,18 @@ function createDraftPreview(
   staged: () => Staged | null,
   yours: () => boolean,
 ) {
-  const [hovered, hover] = createSignal<number | null>(null);
+  // Tied to the decision it was over: removed chips never say the pointer left.
+  const [over, setOver] = createSignal<{ top: Decision | null; at: number } | null>(null);
+  const hover = (at: number | null) => setOver(at === null ? null : { top: decision(), at });
   createEffect(
     () => {
       const top = decision();
       const picked = staged();
       if (top === null || !yours()) return null;
       const option = picked?.kind === "draft_pick" ? picked.option : null;
-      return previewedCard(top, options.content(), hovered(), option);
+      const now = over();
+      const at = now !== null && now.top === top ? now.at : null;
+      return previewedCard(top, options.content(), at, option);
     },
     (card) => {
       options.board.showDraft(card);
