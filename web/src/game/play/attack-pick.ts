@@ -3,6 +3,7 @@ import type { Engine } from "../../engine/engine";
 import type { ContentData } from "../../gen/data";
 import type { BlastCover, GameView, Model, Point, TargetOption, Unit } from "../../gen/engine";
 import { blast_template_inches, units_per_inch } from "../../gen/limits";
+import { baseReach } from "../board/battlefield";
 import type { LeadingModelDrag } from "../board/board-state";
 import { createHeld, type Menu } from "./menu";
 import { unitName } from "./prompt";
@@ -133,7 +134,7 @@ function coverOf(options: AttackPickOptions, pick: Pick | null): BlastCover | nu
  */
 export function slid(model: Model, radius: number, to: Point): Point {
   const { position } = model;
-  const slack = Math.abs(radius - model.base.circle.radius);
+  const slack = Math.abs(radius - baseReach(model.base));
   const [dx, dy] = [to.x - position.x, to.y - position.y];
   const apart = Math.hypot(dx, dy);
   if (apart <= slack) return to;

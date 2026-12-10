@@ -283,15 +283,15 @@ fn clearOfEdge(footprint: []const Point, leg: Segment, edge: Segment, radius: i3
     const to_inside = polygon.containsPoint(footprint, leg.b);
     if (from_inside and to_inside) return true;
     if (!from_inside and !to_inside and !polygon.segmentTouches(footprint, leg)) {
-        return segmentClearOf(leg, edge, radius);
+        return polygon.segmentsClearBy(leg, edge, radius);
     }
     if (!from_inside) {
         const part: Segment = .{ .a = leg.a, .b = entryPoint(footprint, leg.a, leg.b) };
-        if (!segmentClearOf(part, edge, radius)) return false;
+        if (!polygon.segmentsClearBy(part, edge, radius)) return false;
     }
     if (!to_inside) {
         const part: Segment = .{ .a = leg.b, .b = entryPoint(footprint, leg.b, leg.a) };
-        if (!segmentClearOf(part, edge, radius)) return false;
+        if (!polygon.segmentsClearBy(part, edge, radius)) return false;
     }
     return true;
 }
@@ -320,15 +320,6 @@ fn entryPoint(footprint: []const Point, outside: Point, to: Point) Point {
 
 fn rounded(numerator: i64, denominator: i64) i32 {
     return @intCast(@divFloor(2 * numerator + denominator, 2 * denominator));
-}
-
-/// The segments do not meet and stay at least `distance` apart.
-fn segmentClearOf(a: Segment, b: Segment, distance: i32) bool {
-    if (polygon.segmentsIntersect(a, b)) return false;
-    if (int_math.pointSegmentCloser(a.a, b, distance)) return false;
-    if (int_math.pointSegmentCloser(a.b, b, distance)) return false;
-    if (int_math.pointSegmentCloser(b.a, a, distance)) return false;
-    return !int_math.pointSegmentCloser(b.b, a, distance);
 }
 
 /// `point` is on one of the segments, between its ends.

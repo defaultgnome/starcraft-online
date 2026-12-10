@@ -130,6 +130,13 @@ pub fn pointWithin(footprint: []const Point, p: Point, distance: i32) bool {
 
 /// The base covers part of the footprint; touching is not overlapping.
 pub fn circleOverlaps(footprint: []const Point, c: Circle) bool {
+    if (c.half_spine != 0) {
+        var spines: [2]Segment = undefined;
+        for (shapes.spines(c, &spines)) |spine| {
+            if (!segmentClearBy(footprint, spine, c.radius)) return true;
+        }
+        return false;
+    }
     if (containsPoint(footprint, c.centre)) return true;
     for (0..footprint.len) |index| {
         if (int_math.pointSegmentCloser(c.centre, edge(footprint, index), c.radius)) return true;
@@ -141,7 +148,26 @@ pub fn circleOverlaps(footprint: []const Point, c: Circle) bool {
 /// radius stays within `distance_query_max`.
 pub fn circleWithin(footprint: []const Point, c: Circle, distance: i32) bool {
     assert(distance >= 0);
-    return pointWithin(footprint, c.centre, c.radius + distance);
+    if (c.half_spine == 0) return pointWithin(footprint, c.centre, c.radius + distance);
+    var spines: [2]Segment = undefined;
+    for (shapes.spines(c, &spines)) |spine| {
+        if (segmentWithin(footprint, spine, c.radius + distance)) return true;
+    }
+    return false;
+}
+
+/// Some point of the segment is inside the footprint or at most `distance` from it.
+pub fn segmentWithin(footprint: []const Point, s: Segment, distance: i32) bool {
+    assert(distance >= 0);
+    assert(distance <= limits.distance_query_max);
+    if (segmentTouches(footprint, s)) return true;
+    for (footprint, 0..) |vertex, index| {
+        if (int_math.pointSegmentWithin(vertex, s, distance)) return true;
+        const side = edge(footprint, index);
+        if (int_math.pointSegmentWithin(s.a, side, distance)) return true;
+        if (int_math.pointSegmentWithin(s.b, side, distance)) return true;
+    }
+    return false;
 }
 
 /// The segment and the footprint share a point (Cyrus-Beck over the edges' half planes).
@@ -195,6 +221,39 @@ pub fn segmentsIntersect(a: Segment, b: Segment) bool {
     if (int_math.pointSegmentWithin(a.b, b, 0)) return true;
     if (int_math.pointSegmentWithin(b.a, a, 0)) return true;
     return int_math.pointSegmentWithin(b.b, a, 0);
+}
+
+/// The segments do not meet and stay at least `distance` apart. Two bases with these spines
+/// overlap exactly when the spines are not clear by the sum of the radii.
+pub fn segmentsClearBy(a: Segment, b: Segment, distance: i32) bool {
+    if (segmentsIntersect(a, b)) return false;
+    if (int_math.pointSegmentCloser(a.a, b, distance)) return false;
+    if (int_math.pointSegmentCloser(a.b, b, distance)) return false;
+    if (int_math.pointSegmentCloser(b.a, a, distance)) return false;
+    return !int_math.pointSegmentCloser(b.b, a, distance);
+}
+
+/// The segments come at most `distance` apart.
+pub fn segmentsWithin(a: Segment, b: Segment, distance: i32) bool {
+    if (segmentsCross(a, b)) return true;
+    if (int_math.pointSegmentWithin(a.a, b, distance)) return true;
+    if (int_math.pointSegmentWithin(a.b, b, distance)) return true;
+    if (int_math.pointSegmentWithin(b.a, a, distance)) return true;
+    return int_math.pointSegmentWithin(b.b, a, distance);
+}
+
+/// The least distance between the segments, rounded down: apart, it is from an end of one.
+pub fn segmentsDistanceFloor(a: Segment, b: Segment) u32 {
+    if (segmentsIntersect(a, b)) return 0;
+    const from_a = @min(
+        int_math.pointSegmentDistanceFloor(a.a, b),
+        int_math.pointSegmentDistanceFloor(a.b, b),
+    );
+    const from_b = @min(
+        int_math.pointSegmentDistanceFloor(b.a, a),
+        int_math.pointSegmentDistanceFloor(b.b, a),
+    );
+    return @min(from_a, from_b);
 }
 
 pub fn boundingBox(footprint: []const Point) Box {
@@ -370,4 +429,73 @@ test "convexHull drops inner and collinear points and winds positively" {
     var out: [2 * points.len]Point = undefined;
     const hull = convexHull(&points, &out);
     try std.testing.expectEqualSlices(Point, &square, hull);
+}
+
+test "segments clear or within a distance, exact at the boundary" {
+    const flat = segment(0, 0, 100, 0);
+    // Parallel, beside: 5 apart.
+    try std.testing.expect(segmentsClearBy(flat, segment(20, 5, 80, 5), 5));
+    try std.testing.expect(!segmentsClearBy(flat, segment(20, 5, 80, 5), 6));
+    try std.testing.expect(segmentsWithin(flat, segment(20, 5, 80, 5), 5));
+    try std.testing.expect(!segmentsWithin(flat, segment(20, 5, 80, 5), 4));
+    try std.testing.expectEqual(5, segmentsDistanceFloor(flat, segment(20, 5, 80, 5)));
+    // End to end, a 3-4-5 apart.
+    try std.testing.expect(segmentsClearBy(flat, segment(103, 4, 200, 4), 5));
+    try std.testing.expect(!segmentsClearBy(flat, segment(103, 4, 200, 4), 6));
+    try std.testing.expect(segmentsWithin(flat, segment(103, 4, 200, 4), 5));
+    try std.testing.expect(!segmentsWithin(flat, segment(103, 4, 200, 4), 4));
+    try std.testing.expectEqual(5, segmentsDistanceFloor(flat, segment(103, 4, 200, 4)));
+    // Crossing, and touching end on: 0 apart.
+    for ([_]Segment{ segment(50, -10, 50, 10), segment(50, 0, 50, 10) }) |other| {
+        try std.testing.expect(!segmentsClearBy(flat, other, 0));
+        try std.testing.expect(segmentsWithin(flat, other, 0));
+        try std.testing.expectEqual(0, segmentsDistanceFloor(flat, other));
+    }
+    // Collinear: overlapping, and 7 past the end.
+    try std.testing.expect(segmentsWithin(flat, segment(50, 0, 150, 0), 0));
+    try std.testing.expect(segmentsClearBy(flat, segment(107, 0, 150, 0), 7));
+    try std.testing.expect(!segmentsClearBy(flat, segment(107, 0, 150, 0), 8));
+    try std.testing.expect(segmentsWithin(flat, segment(107, 0, 150, 0), 7));
+    try std.testing.expect(!segmentsWithin(flat, segment(107, 0, 150, 0), 6));
+    // Slanted past an end: the nearest point is inside the other segment.
+    try std.testing.expectEqual(3, segmentsDistanceFloor(flat, segment(50, 3, -50, 103)));
+    try std.testing.expect(segmentsClearBy(flat, segment(50, 3, -50, 103), 3));
+    try std.testing.expect(!segmentsClearBy(flat, segment(50, 3, -50, 103), 4));
+}
+
+test "segmentWithin measures from the nearest part of the footprint" {
+    try std.testing.expect(segmentWithin(&square, segment(-50, 50, 150, 50), 0));
+    try std.testing.expect(segmentWithin(&square, segment(20, 20, 30, 30), 0));
+    try std.testing.expect(segmentWithin(&square, segment(-50, -49, 150, -49), 49));
+    try std.testing.expect(!segmentWithin(&square, segment(-50, -49, 150, -49), 48));
+    // Past a corner: 3-4-5.
+    try std.testing.expect(segmentWithin(&square, segment(103, 104, 200, 300), 5));
+    try std.testing.expect(!segmentWithin(&square, segment(103, 104, 200, 300), 4));
+    // Only the segment's end comes near an edge.
+    try std.testing.expect(segmentWithin(&square, segment(50, -80, 50, -10), 10));
+    try std.testing.expect(!segmentWithin(&square, segment(50, -80, 50, -10), 9));
+}
+
+test "an oval overlaps a footprint with its tip alone, and comes within by its side" {
+    const lying: Circle = (shapes.Base{ .oval = .{ .radius = 79, .half_spine = 118 } })
+        .at(at(300, 50), 0);
+    // The tip reaches 300 - 118 - 79 = 103: 3 short of the square's edge.
+    try std.testing.expect(!circleOverlaps(&square, lying));
+    try std.testing.expect(circleWithin(&square, lying, 3));
+    try std.testing.expect(!circleWithin(&square, lying, 2));
+    var nearer = lying;
+    nearer.centre.x = 296;
+    try std.testing.expect(circleOverlaps(&square, nearer));
+    nearer.centre.x = 297;
+    try std.testing.expect(!circleOverlaps(&square, nearer));
+    // Standing, it is 79 wide: it overlaps only once the centre is that near.
+    const standing: Circle = (shapes.Base{ .oval = .{ .radius = 79, .half_spine = 118 } })
+        .at(at(179, 50), 16);
+    try std.testing.expect(!circleOverlaps(&square, standing));
+    try std.testing.expect(circleWithin(&square, standing, 0));
+    // A round base as long would cover the square from there.
+    try std.testing.expect(circleOverlaps(&square, circle(179, 50, 197)));
+    nearer = standing;
+    nearer.centre.x = 178;
+    try std.testing.expect(circleOverlaps(&square, nearer));
 }
