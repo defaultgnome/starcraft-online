@@ -315,6 +315,15 @@ pub fn distanceOf(reader: *const Reader, leader: *const Leader, asked: ?u32) Err
     return @min(@as(u32, inches) * units_per_inch, limits.distance_query_max);
 }
 
+/// The most the move may go, for the readout beside its ghost: null for an ability's own path
+/// and for a Unit with no Speed.
+pub fn reachOf(reader: *const Reader, move: Move) ?u32 {
+    if (move.ability != null) return null;
+    if (move.distance) |distance| return distance;
+    const inches = characteristics.speed(reader, move.unit) orelse return null;
+    return @min(@as(u32, inches) * units_per_inch, limits.distance_query_max);
+}
+
 /// How the move's end is judged.
 const Ending = struct {
     rule: movement_rules.EndRule,

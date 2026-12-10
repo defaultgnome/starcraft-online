@@ -1387,8 +1387,9 @@ export interface EngineExports {
   /**
    * `checkMove`, `placeFollowers` and `checkFollowers` in one call: JSON
    * `{ view, move, placed: { model, at }[] }` in, `WasmResult<{ check: MoveCheck;
-   * spots: Spot[]; followers_check: FollowersCheck | null }>` out. `spots` is empty unless the
-   * move is legal; `followers_check` is null unless `placed` covers every Spot with no place.
+   * spots: Spot[]; followers_check: FollowersCheck | null; reach: number | null }>` out.
+   * `spots` is empty unless the move is legal; `followers_check` is null unless `placed` is not
+   * empty and covers every Spot with no place; `reach` is the most the move may go.
    */
   previewMove(ptr: number, len: number): number;
   /**

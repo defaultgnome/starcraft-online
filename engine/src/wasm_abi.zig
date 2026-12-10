@@ -217,8 +217,9 @@ pub const queries = .{
     .{ .name = "previewMove", .Input = PreviewMoveInput, .run = preview.previewMove, .doc =
     \\`checkMove`, `placeFollowers` and `checkFollowers` in one call: JSON
     \\`{ view, move, placed: { model, at }[] }` in, `WasmResult<{ check: MoveCheck;
-    \\spots: Spot[]; followers_check: FollowersCheck | null }>` out. `spots` is empty unless the
-    \\move is legal; `followers_check` is null unless `placed` covers every Spot with no place.
+    \\spots: Spot[]; followers_check: FollowersCheck | null; reach: number | null }>` out.
+    \\`spots` is empty unless the move is legal; `followers_check` is null unless `placed` is not
+    \\empty and covers every Spot with no place; `reach` is the most the move may go.
     },
     .{ .name = "moveReach", .Input = MoveReachInput, .run = query.moveReach, .doc =
     \\The shading of a Move, Run or Disengage: JSON `MoveReachInput` in,
@@ -717,17 +718,18 @@ test "previewMove answers as checkMove, placeFollowers and checkFollowers do" {
     // `{"ok":X}` of each, unwrapped.
     const expected = try std.fmt.allocPrint(
         gpa,
-        "{{\"ok\":{{\"check\":{s},\"spots\":{s},\"followers_check\":null}}}}",
+        "{{\"ok\":{{\"check\":{s},\"spots\":{s},\"followers_check\":null,\"reach\":",
         .{ check[6 .. check.len - 1], spots[6 .. spots.len - 1] },
     );
     defer gpa.free(expected);
-    try std.testing.expectEqualStrings(expected, previewed);
+    try std.testing.expect(std.mem.startsWith(u8, previewed, expected));
+    try std.testing.expect(!std.mem.endsWith(u8, previewed, "\"reach\":null}}"));
 
     const illegal = ",\"move\":{\"unit\":1,\"leader\":0,\"to\":{\"x\":700,\"y\":2000}}";
     const refused = try resultOf(queryJson("previewMove"), view ++ illegal ++ ",\"placed\":[]}");
     defer gpa.free(refused);
-    const no_spots = "\"spots\":[],\"followers_check\":null}}";
-    try std.testing.expect(std.mem.endsWith(u8, refused, no_spots));
+    const no_spots = "\"spots\":[],\"followers_check\":null";
+    try std.testing.expect(std.mem.indexOf(u8, refused, no_spots) != null);
 }
 
 test "visibleModelsAll answers as visibleModels does, for every other Unit" {
