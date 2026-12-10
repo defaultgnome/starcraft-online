@@ -179,6 +179,18 @@ test "R-075 FAQ Supply Drop activates a Marker before the Roll-Off for initiativ
     try expectEqual(1, s.view().first_player);
 }
 
+test "R-075 FAQ Supply Drop rolls for priority only when Victory Points are equal" {
+    var s = try drop(1);
+    defer s.deinit();
+    try s.apply(.{ .victory_points_scored = .{ .player = 0, .amount = 5, .supply = false } });
+    // 3 names Marker 3; unequal Victory Points leave no Roll-Off, so no more dice are used.
+    try s.forceDice(&.{3});
+    try score(&s);
+    try expect(s.view().markers[2].activated);
+    try expectEqual(1, s.view().first_player);
+    try expectEqual(0, s.forcedDiceLeft());
+}
+
 test "Supply Drop activates Marker 5 at the start of Round 5 without a roll" {
     var s = try drop(4);
     defer s.deinit();
