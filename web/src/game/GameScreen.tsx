@@ -38,6 +38,8 @@ export interface GameScreenProps {
   overlay?: JSX.Element;
   /** Over the board, in its px: the action ring, given the lookup of a Unit's info model. */
   ring?: (unitModel: (unit: number) => UnitModel | undefined) => JSX.Element;
+  /** Over the board, in its px: the Unit tooltip, given the same lookup. */
+  tooltip?: (unitModel: (unit: number) => UnitModel | undefined) => JSX.Element;
   /** The viewer's seat, `null` for a spectator. Default: seat 0. */
   you?: number | null;
   /** In the ≡ menu: Scoring, Save, Concede. */
@@ -57,6 +59,16 @@ export interface GameScreenProps {
 
 function ringOf(props: GameScreenProps, sides: () => [SideModel, SideModel]) {
   return props.ring?.((unit) => unitIn(sides(), unit));
+}
+
+function missionOf(props: GameScreenProps) {
+  const card = props.content.mission_cards.find((each) => each.id === props.view.mission);
+  return card ? missionChip(card) : null;
+}
+
+function deploymentOf(props: GameScreenProps) {
+  const card = props.content.deployment_cards.find((each) => each.id === props.view.deployment);
+  return card ? deploymentChip(card) : null;
 }
 
 function unitIn(sides: [SideModel, SideModel], unit: number): UnitModel | undefined {
@@ -108,15 +120,6 @@ export function GameScreen(props: GameScreenProps) {
     />
   );
 
-  const mission = () => {
-    const card = props.content.mission_cards.find((each) => each.id === props.view.mission);
-    return card ? missionChip(card) : null;
-  };
-  const deployment = () => {
-    const card = props.content.deployment_cards.find((each) => each.id === props.view.deployment);
-    return card ? deploymentChip(card) : null;
-  };
-
   return (
     <main class="flex h-dvh w-full flex-col gap-1.5 p-1.5 max-md:p-2">
       <h1 class="sr-only">Game</h1>
@@ -126,14 +129,19 @@ export function GameScreen(props: GameScreenProps) {
         players={props.players}
         active={[sides()[0].active, sides()[1].active]}
         supply_pool={supply() ? (supply()?.pool ?? "∞") : null}
-        mission={mission()}
-        deployment={deployment()}
+        mission={missionOf(props)}
+        deployment={deploymentOf(props)}
         actions={props.actions}
       />
       {props.notice}
       <div class="flex min-h-0 flex-1 gap-1.5">
         {panel(0)}
-        <BoardSlot overlay={props.overlay} ring={ringOf(props, sides)} controls={props.controls}>
+        <BoardSlot
+          overlay={props.overlay}
+          ring={ringOf(props, sides)}
+          tooltip={props.tooltip?.((unit) => unitIn(sides(), unit))}
+          controls={props.controls}
+        >
           {props.board}
         </BoardSlot>
         {panel(1)}

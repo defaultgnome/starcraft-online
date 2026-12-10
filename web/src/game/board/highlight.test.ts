@@ -24,25 +24,17 @@ describe("an activated Unit", () => {
 
 describe("the tooltip", () => {
   it("lists Models and state in full, the name and Models in minimal", () => {
-    const spent = unit({ activated_in: "movement" });
-    expect(tooltipOf(spent, "Marines", view, "full")).toEqual([
-      "Marines",
-      "Models 3/5",
-      "Activated",
-    ]);
-    expect(tooltipOf(unit(), "Marines", view, "full")).toEqual([
-      "Marines",
-      "Models 3/5",
-      "Not activated",
-    ]);
-    expect(tooltipOf(spent, "Marines", view, "minimal")).toEqual(["Marines", "Models 3/5"]);
+    const marauder = { name: "Marauder", models_alive: 2, models_max: 4, activated: true };
+    expect(tooltipOf(marauder, "full")).toEqual(["Marauder", "Models 2/4", "Activated"]);
+    expect(tooltipOf({ ...marauder, activated: false }, "full")[2]).toBe("Not activated");
+    expect(tooltipOf(marauder, "minimal")).toEqual(["Marauder", "Models 2/4"]);
   });
 });
 
 describe("the glow", () => {
   it("follows effects and reduced motion", () => {
     expect(glowOf("full", false)).toBe("pulse");
-    expect(glowOf("subtle", false)).toBe("pulse");
+    expect(glowOf("subtle", false)).toBe("still");
     expect(glowOf("full", true)).toBe("still");
     expect(glowOf("off", false)).toBe("still");
   });

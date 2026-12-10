@@ -81,11 +81,13 @@ export function UnitRow(props: {
           "is-act": props.unit.state === "active" || props.selected === true,
           "is-off": props.unit.state === "off",
           "is-hover": props.hovered === true,
-          "opacity-60": props.unit.activated,
+          "opacity-60": props.unit.activated && props.unit.state !== "off",
         },
       ]}
-      onPointerEnter={() => props.onHover?.(props.unit.id)}
-      onPointerLeave={() => props.onHover?.(null)}
+      onPointerEnter={(event) => event.pointerType === "mouse" && props.onHover?.(props.unit.id)}
+      onPointerLeave={(event) => event.pointerType === "mouse" && props.onHover?.(null)}
+      onFocusIn={() => props.onHover?.(props.unit.id)}
+      onFocusOut={() => props.onHover?.(null)}
     >
       <span
         class={["size-2 flex-none rounded-full", dot()]}

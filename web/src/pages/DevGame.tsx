@@ -6,6 +6,7 @@ import fixture from "../fixtures/game_view.json";
 import { Board } from "../game/board/Board";
 import { type BoardModel, createBoard } from "../game/board/board-state";
 import { GameScreen } from "../game/GameScreen";
+import { Tooltip } from "../game/board/Tooltip";
 import { ActionRing } from "../game/play/ActionRing";
 import { Banners } from "../game/play/Banners";
 import { bannersOf } from "../game/play/banner";
@@ -69,9 +70,10 @@ const view: GameView = {
   deployment: "breach",
   decisions: asked !== null && asked in decisions ? [decisions[asked] as Decision] : base.decisions,
   units: [
-    marines,
-    // Already activated this phase: drawn dimmed, its row marked.
-    { ...marauders, activated_in: "movement" },
+    // The Marauder already activated this phase: drawn dimmed, its row marked.
+    ...base.units.map((unit) =>
+      unit === marauders ? { ...unit, activated_in: "movement" as const } : unit,
+    ),
     { ...marauders, id: 3, owner: 0, deployed: false },
     { ...marines, id: 4, owner: 1, models: [] },
   ],
@@ -126,6 +128,7 @@ function Table(props: { content: ContentData }) {
       ring={(unitModel) => (
         <ActionRing play={play} board={board} view={view} unitModel={unitModel} />
       )}
+      tooltip={(unitModel) => <Tooltip board={board} unitModel={unitModel} />}
       overlay={
         <>
           <Banners feedback={feedback} />

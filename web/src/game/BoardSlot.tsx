@@ -18,6 +18,8 @@ export function BoardSlot(props: {
   overlay?: JSX.Element;
   /** The action ring: over the board, in its px. */
   ring?: JSX.Element;
+  /** The Unit tooltip: over the board, in its px. */
+  tooltip?: JSX.Element;
   /** Floats over the bottom edge, so it never changes the board's size. */
   controls?: JSX.Element;
 }) {
@@ -52,6 +54,7 @@ export function BoardSlot(props: {
         </Show>
         {props.overlay}
         {props.ring}
+        {props.tooltip}
       </section>
       {/* Beside the board's own Fit button (top-4 right-4, 40 px wide). */}
       <div class="absolute top-4 right-16 z-10">

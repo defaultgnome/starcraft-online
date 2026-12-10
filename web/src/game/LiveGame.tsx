@@ -17,6 +17,7 @@ import { toast } from "../ui/toast";
 import { Board } from "./board/Board";
 import { createBoard } from "./board/board-state";
 import { GameScreen } from "./GameScreen";
+import { Tooltip } from "./board/Tooltip";
 import { ActionRing } from "./play/ActionRing";
 import { Banners } from "./play/Banners";
 import { DiceTray } from "./play/DiceTray";
@@ -139,6 +140,7 @@ function LiveScreen(props: LiveScreenProps) {
       ring={(unitModel) => (
         <ActionRing play={play} board={board} view={props.held.view} unitModel={unitModel} />
       )}
+      tooltip={(unitModel) => <Tooltip board={board} unitModel={unitModel} />}
       overlay={
         <>
           <Banners feedback={feedback} />

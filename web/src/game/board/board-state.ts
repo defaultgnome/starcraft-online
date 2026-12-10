@@ -182,6 +182,7 @@ function createPicks(options: BoardOptions) {
   const [readout, setReadout] = createSignal<Readout | null>(null);
   // The Unit the pointer is over on the board, or whose panel row is: one for both.
   const [hovered, setHovered] = createSignal<number | null>(null);
+  const [pointer, setPointer] = createSignal<ScreenPoint | null>(null);
   const [able, setAble] = createSignal<number[]>([]);
   const [glow, setGlow] = createSignal<"pulse" | "still">("still");
   createEffect(
@@ -213,6 +214,9 @@ function createPicks(options: BoardOptions) {
       return id !== null && on_board().has(id) ? id : null;
     }),
     setHovered: (id: number | null) => void setHovered(id),
+    /** Where a mouse rests on the board, in its px; null off the board or while gripping. */
+    pointer,
+    setPointer: (at: ScreenPoint | null) => void setPointer(at),
     /** Own Units that may be picked to activate: they glow. */
     able,
     glow,
