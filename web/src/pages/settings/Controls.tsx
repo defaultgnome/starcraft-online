@@ -92,7 +92,7 @@ function ActionRow(props: { item: Action }) {
             label={`Pin ${props.item.label}`}
             checked={props.item.pinned === true}
             onChange={() => {}}
-            title="Not available yet"
+            title="Coming later"
             disabled
           />
         </Show>

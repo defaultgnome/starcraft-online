@@ -10,7 +10,7 @@ export function Confirm(props: {
     <>
       <p class="t1 mb-6">{props.body}</p>
       <div class="flex justify-end gap-3">
-        <Button size="small" onClick={() => props.onCancel()}>
+        <Button size="small" autofocus onClick={() => props.onCancel()}>
           Cancel
         </Button>
         <Button color="danger" size="small" onClick={() => props.onConfirm()}>

@@ -45,7 +45,13 @@ export function TableSeats(props: Props) {
                 hosting() && opponentSeated(table()) ? setConfirming(true) : close(table().id)
               }
             >
-              {leave.isPending ? "Leaving…" : hosting() ? "Close table" : "Leave table"}
+              {leave.isPending
+                ? hosting()
+                  ? "Closing…"
+                  : "Leaving…"
+                : hosting()
+                  ? "Close table"
+                  : "Leave table"}
             </button>
             <Dialog open={confirming()} onClose={() => setConfirming(false)} title="Close table">
               <p class="t1 mb-6">Close the table? Your opponent will be removed.</p>

@@ -49,7 +49,7 @@ export function SaveAsDialog(props: { page: EditorPage; files: FileState }) {
           error={error()}
         />
         <div class="flex justify-end gap-3">
-          <Button size="small" color="secondary" onClick={() => props.files.setSaveAsOpen(false)}>
+          <Button size="small" onClick={() => props.files.setSaveAsOpen(false)}>
             Cancel
           </Button>
           <Button size="small" type="submit">
@@ -75,12 +75,7 @@ export function ConflictDialog(props: { files: FileState }) {
           are lost), or overwrite it with yours.
         </p>
         <div class="flex justify-end gap-3">
-          <Button
-            size="small"
-            color="secondary"
-            autofocus
-            onClick={() => props.files.closeConflict()}
-          >
+          <Button size="small" autofocus onClick={() => props.files.closeConflict()}>
             Cancel
           </Button>
           <Button size="small" color="secondary" onClick={() => void props.files.reloadConflict()}>
@@ -107,12 +102,7 @@ export function ConfirmDialog(props: { files: FileState }) {
       <div class="flex flex-col gap-4">
         <p>{question()?.body}</p>
         <div class="flex justify-end gap-3">
-          <Button
-            size="small"
-            color="secondary"
-            autofocus
-            onClick={() => props.files.answer(false)}
-          >
+          <Button size="small" autofocus onClick={() => props.files.answer(false)}>
             Cancel
           </Button>
           <Button size="small" color="danger" onClick={() => props.files.answer(true)}>
