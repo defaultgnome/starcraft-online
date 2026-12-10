@@ -16,7 +16,7 @@ pub const radius: i32 = @as(i32, data.blast_template_inches) * limits.units_per_
 /// Where a weapon's template is set on `primary`'s base, which it must cover as much as any
 /// placement does (rule 8.7.6; R-178): `at` null is centred. A template at least as wide as the
 /// base keeps the base wholly inside, a smaller one stays wholly within the base, so the shape
-/// primitive judges it (swap it for non-round bases). Null when `at` is not legal.
+/// primitive judges it. Null when `at` is not legal.
 pub fn placement(
     reader: *const Reader,
     primary: Event.ModelRef,
