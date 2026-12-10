@@ -47,7 +47,9 @@ export function Identity(props: { me: Me }) {
         <form
           class="flex flex-1 flex-wrap items-center gap-3 self-stretch"
           onSubmit={save}
-          onKeyDown={(event) => event.key === "Escape" && setDraft(null)}
+          onKeyDown={(event) =>
+            event.key === "Escape" && !event.isComposing && !rename.pending() && setDraft(null)
+          }
         >
           <div class="min-w-[200px] flex-1">
             <TextField

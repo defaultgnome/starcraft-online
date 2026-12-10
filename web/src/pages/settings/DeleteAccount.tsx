@@ -34,6 +34,7 @@ export function DeleteAccount(props: { username: string; onCancel: () => void })
             autocomplete="off"
             autocapitalize="off"
             spellcheck={false}
+            ref={(el) => queueMicrotask(() => el.focus())}
             autofocus
             value={typed()}
             onInput={(event) => setTyped(event.currentTarget.value)}
