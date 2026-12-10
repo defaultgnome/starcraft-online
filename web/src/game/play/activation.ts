@@ -57,6 +57,8 @@ export function createActivation(options: ActivationOptions) {
     if (unit !== null && only !== undefined && others.length === 0) choose(unit, only);
   };
   const movers = createMemo(() => moversOf(options, legalOf));
+  // The own Units with a legal Action now.
+  const able = createMemo(() => ableOf(options, legalOf), { equals: sameIds });
   // A press on a Unit that can move, dragged: it is picked, its move armed, its end staged.
   const grab = (unit: number, kind: "move" | "disengage", leader: number) => {
     if (options.board.selected() !== unit) select(unit);
@@ -70,6 +72,7 @@ export function createActivation(options: ActivationOptions) {
 
   return {
     ...picks.used,
+    able,
     draggable: (unit: Unit) => picks.used.draggable(unit) || movers().has(unit.id),
     drag(drag: LeadingModelDrag) {
       const unit = byId(options.view().units, drag.unit);
@@ -105,6 +108,21 @@ export function createActivation(options: ActivationOptions) {
     },
   };
 }
+
+/** The ids of the own Units that may be told to do something; none unless an Action is asked. */
+function ableOf(
+  options: ActivationOptions,
+  legalOf: (unit: number | null) => Answer<ActionKind[]>,
+): number[] {
+  const seat = options.seat();
+  if (!options.asked() || seat === null) return [];
+  return selectableUnits(options.view().units)
+    .filter((unit) => unit.owner === seat && actionsIn(legalOf(unit.id)).length > 0)
+    .map((unit) => unit.id);
+}
+
+const sameIds = (a: number[], b: number[]) =>
+  a.length === b.length && a.every((id, i) => id === b[i]);
 
 /** The own Units a drag may take hold of, with the Action the drag arms. */
 function moversOf(

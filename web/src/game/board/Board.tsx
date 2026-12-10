@@ -1,11 +1,14 @@
 // The board canvas: feeds pointers, the wheel and keys to the model and shows its surface.
-import { createSignal, onSettled } from "solid-js";
+import { createEffect, createSignal, For, onSettled, Show } from "solid-js";
+import { byId } from "../../data/ids";
+import { settings } from "../../data/settings";
 import { zoomAt } from "../../maps/page/viewport";
 import { IconButton } from "../../ui/IconButton";
 import { createBoardKeys } from "./board-keys";
 import type { BoardModel } from "./board-state";
 import { createBoardSurface } from "./board-surface";
 import { boardCursor } from "./cursor";
+import { glowOf, tooltipOf } from "./highlight";
 import { left_button, middle_button, type Pointer, type ScreenPoint } from "./gestures";
 
 const zoom_step = 1.15;
@@ -28,16 +31,9 @@ export function Board(props: { board: BoardModel }) {
     if (element === undefined) return;
     const stopSurface = surface.watch(element);
     const stopKeys = keys.listen();
-    // Non-passive, or the page would scroll while the wheel zooms.
-    const onWheel = (event: WheelEvent) => {
-      event.preventDefault();
-      const at = screenOf(element, event);
-      const factor = event.deltaY < 0 ? zoom_step : 1 / zoom_step;
-      props.board.setCamera((camera) => zoomAt(camera, at.x, at.y, factor));
-    };
-    element.addEventListener("wheel", onWheel, { passive: false });
+    const stopWheel = zoomOnWheel(element, props.board);
     return () => {
-      element.removeEventListener("wheel", onWheel);
+      stopWheel();
       stopKeys();
       stopSurface();
     };
@@ -77,7 +73,9 @@ export function Board(props: { board: BoardModel }) {
         }}
         onPointerMove={(event) => {
           const pointer = pointerOf(event);
-          if (pointer.type === "mouse" && !props.board.gripping()) cursor.hoverAt(pointer.screen);
+          cursor.hoverAt(
+            pointer.type === "mouse" && !props.board.gripping() ? pointer.screen : null,
+          );
           surface.queueMove(pointer);
         }}
         onPointerLeave={() => cursor.hoverAt(null)}
@@ -91,11 +89,13 @@ export function Board(props: { board: BoardModel }) {
       />
       <span class="p2 hidden" ref={surface.probeRef} />
       <Overlays board={props.board} />
+      <Tooltip board={props.board} at={cursor.at} />
     </div>
   );
 }
 
 function Overlays(props: { board: BoardModel }) {
+  useGlow(() => props.board);
   return (
     <>
       <IconButton
@@ -114,13 +114,96 @@ function Overlays(props: { board: BoardModel }) {
   );
 }
 
+/** The wheel zooms the board; non-passive, or the page would scroll with it. */
+function zoomOnWheel(element: HTMLElement, board: BoardModel): () => void {
+  const onWheel = (event: WheelEvent) => {
+    event.preventDefault();
+    const at = screenOf(element, event);
+    const factor = event.deltaY < 0 ? zoom_step : 1 / zoom_step;
+    board.setCamera((camera) => zoomAt(camera, at.x, at.y, factor));
+  };
+  element.addEventListener("wheel", onWheel, { passive: false });
+  return () => element.removeEventListener("wheel", onWheel);
+}
+
+/** The glow of Units that may act: still when effects are off or motion is reduced. */
+function useGlow(board: () => BoardModel) {
+  createEffect(
+    () => glowOf(settings().video.effects, reducedMotion()),
+    (glow) => board().setGlow(glow),
+  );
+}
+
+function reducedMotion(): boolean {
+  return (
+    document.documentElement.hasAttribute("data-reduced-motion") ||
+    matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
+/** By the cursor, a beat after it rests on a Unit; never over the Unit whose ring is open. */
+function Tooltip(props: { board: BoardModel; at: () => ScreenPoint | null }) {
+  const [shown, setShown] = createSignal<number | null>(null);
+  createEffect(
+    () => props.board.hovered(),
+    (id) => {
+      setShown(null);
+      if (id === null) return;
+      const timer = setTimeout(() => setShown(id), settings().video.hover_delay_ms);
+      return () => clearTimeout(timer);
+    },
+  );
+  const lines = () => {
+    const id = shown();
+    const spot = props.at();
+    const unit = id === null ? undefined : byId(props.board.scene().view.units, id);
+    if (unit === undefined || spot === null || props.board.gripping()) return null;
+    if (props.board.selected() === unit.id) return null;
+    const scene = props.board.scene();
+    return {
+      spot,
+      lines: tooltipOf(unit, scene.name(unit), scene.view, settings().video.hover_data),
+    };
+  };
+  return (
+    <Show when={lines()}>
+      {(tip) => (
+        <div
+          role="tooltip"
+          class={[
+            "panel pointer-events-none absolute z-20 flex w-max flex-col",
+            "px-2 py-1 text-xs whitespace-nowrap",
+          ]}
+          style={{
+            left: `${tip().spot.x + 14}px`,
+            top: `${tip().spot.y + 14}px`,
+            // Near the right edge it opens to the left of the cursor.
+            transform:
+              tip().spot.x > props.board.size().width - 140 ? "translateX(-130%)" : undefined,
+          }}
+        >
+          <For each={tip().lines} keyed={false}>
+            {(line, index) => <span class={index === 0 ? "rt" : "tl"}>{line()}</span>}
+          </For>
+        </div>
+      )}
+    </Show>
+  );
+}
+
 /** The canvas's mouse cursor, from Space, the running grip and what is under the pointer. */
 function createCursor(board: () => BoardModel) {
   const [space_held, setSpaceHeld] = createSignal(false);
   const [over, setOver] = createSignal<"draggable" | "model" | null>(null);
+  const [at, setAt] = createSignal<ScreenPoint | null>(null);
   return {
     setSpaceHeld,
-    hoverAt: (screen: ScreenPoint | null) => setOver(screen && board().hover(screen)),
+    at,
+    hoverAt: (screen: ScreenPoint | null) => {
+      setAt(screen);
+      setOver(screen && board().hover(screen));
+      board().setHovered(screen && board().unitAt(screen));
+    },
     value: () =>
       boardCursor({ space_held: space_held(), gripping: board().gripping(), over: over() }),
   };

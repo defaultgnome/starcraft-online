@@ -13,7 +13,13 @@ const tab_names: [SideTab, string][] = [
 export function SideContent(props: UnitPicking & { side: SideModel; tab: SideTab }) {
   return (
     <Show when={props.tab === "units"} fallback={<CardsView cards={props.side.cards} />}>
-      <UnitsView groups={props.side.groups} selected={props.selected} onSelect={props.onSelect} />
+      <UnitsView
+        groups={props.side.groups}
+        selected={props.selected}
+        onSelect={props.onSelect}
+        hovered={props.hovered}
+        onHover={props.onHover}
+      />
     </Show>
   );
 }

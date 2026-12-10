@@ -148,6 +148,8 @@ function LiveScreen(props: LiveScreenProps) {
         </>
       }
       selected={board.selected()}
+      hovered={board.hovered()}
+      onHover={board.setHovered}
       onUnit={play.select}
       controls={
         <Show when={open()}>

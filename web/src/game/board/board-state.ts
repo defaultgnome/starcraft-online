@@ -139,6 +139,9 @@ export function createBoard(options: BoardOptions) {
     selected: picks.selected(),
     deployPick: picks.deployPick(),
     marked: picks.marked(),
+    hovered: picks.hovered(),
+    able: picks.able(),
+    glow: picks.glow(),
     readout: picks.readout(),
     sight_target: picks.sightTarget(),
     shading: queries.shading(),
@@ -156,6 +159,8 @@ export function createBoard(options: BoardOptions) {
     ruler: ruler.reading,
     gesture: input.gesture,
     hover: input.hover,
+    /** The Unit a pointer at `screen` is over. */
+    unitAt: input.unitAt,
     /** A pan or a Leading Model drag is running. */
     gripping: () => input.panning() || input.dragging() !== null,
     failure,
@@ -175,6 +180,10 @@ function createPicks(options: BoardOptions) {
   const [deployPick, setDeployPick] = createSignal<DeployPick | null>(null);
   const [marked, setMarked] = createSignal<number[]>([]);
   const [readout, setReadout] = createSignal<Readout | null>(null);
+  // The Unit the pointer is over on the board, or whose panel row is: one for both.
+  const [hovered, setHovered] = createSignal<number | null>(null);
+  const [able, setAble] = createSignal<number[]>([]);
+  const [glow, setGlow] = createSignal<"pulse" | "still">("still");
   createEffect(
     () => tools().line_of_sight,
     () => void setSightTarget(null),
@@ -198,6 +207,18 @@ function createPicks(options: BoardOptions) {
     observer: createMemo(() => unitId(selected_raw())),
     /** Units ringed as what an Action may name. */
     marked,
+    /** The Unit under the pointer, on the board or as a row. */
+    hovered: createMemo(() => {
+      const id = hovered();
+      return id !== null && on_board().has(id) ? id : null;
+    }),
+    setHovered: (id: number | null) => void setHovered(id),
+    /** Own Units that may be picked to activate: they glow. */
+    able,
+    glow,
+    /** Set by the canvas from the effects setting and reduced motion. */
+    setGlow: (next: "pulse" | "still") => void setGlow(next),
+    setAble: (ids: number[]) => void setAble(ids),
     setMarked: (units: number[]) => void setMarked(units),
     readout,
     setReadout: (next: Readout | null) => void setReadout(next),
@@ -328,11 +349,13 @@ function createInput(options: BoardOptions, camera: ReturnType<typeof createCame
   );
   /** What a pointer at `screen` is over, for the cursor. */
   const hover = (screen: ScreenPoint): "draggable" | "model" | null => {
-    const hit = context.hit(context.world(screen), hover_slop_px);
+    const hit = unitAt(screen);
     if (hit === null) return null;
-    return context.draggable(hit.unit) ? "draggable" : "model";
+    return context.draggable(hit) ? "draggable" : "model";
   };
-  return { gesture, ruler_ends, dragging, panning, hover };
+  const unitAt = (screen: ScreenPoint): number | null =>
+    context.hit(context.world(screen), hover_slop_px)?.unit ?? null;
+  return { gesture, ruler_ends, dragging, panning, hover, unitAt };
 }
 
 /** Between two Units the line joins the engine's closest Models and reads its distance. */

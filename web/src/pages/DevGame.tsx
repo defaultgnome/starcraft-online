@@ -69,7 +69,9 @@ const view: GameView = {
   deployment: "breach",
   decisions: asked !== null && asked in decisions ? [decisions[asked] as Decision] : base.decisions,
   units: [
-    ...base.units,
+    marines,
+    // Already activated this phase: drawn dimmed, its row marked.
+    { ...marauders, activated_in: "movement" },
     { ...marauders, id: 3, owner: 0, deployed: false },
     { ...marines, id: 4, owner: 1, models: [] },
   ],
@@ -131,6 +133,8 @@ function Table(props: { content: ContentData }) {
         </>
       }
       selected={board.selected()}
+      hovered={board.hovered()}
+      onHover={board.setHovered}
       onUnit={play.select}
       controls={
         <PlayControls

@@ -116,6 +116,7 @@ function setup(options: Setup = {}) {
       showDraft: vi.fn(),
       setDeployPick: vi.fn(),
       setMarked: vi.fn(),
+      setAble: vi.fn(),
       setReadout: vi.fn(),
       setDraft: vi.fn((move: Move | null) => void setDraft(move)),
       setPlaced: vi.fn((hands: HandPlaced[]) => void setPlaced(hands)),

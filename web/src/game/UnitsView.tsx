@@ -13,6 +13,9 @@ const group_labels = [
 export interface UnitPicking {
   selected?: number | null;
   onSelect?: (unit: number) => void;
+  /** The Unit ringed on the board, or whose row the pointer is over. */
+  hovered?: number | null;
+  onHover?: (unit: number | null) => void;
 }
 
 export function UnitsView(props: UnitPicking & { groups: SideModel["groups"] }) {
@@ -29,6 +32,8 @@ export function UnitsView(props: UnitPicking & { groups: SideModel["groups"] }) 
                   reserved={key === "reserved"}
                   selected={props.selected === unit.id}
                   onSelect={props.onSelect}
+                  hovered={props.hovered === unit.id}
+                  onHover={props.onHover}
                 />
               )}
             </For>
@@ -52,15 +57,20 @@ export function UnitRow(props: {
   reserved?: boolean;
   selected?: boolean;
   onSelect?: (unit: number) => void;
+  hovered?: boolean;
+  onHover?: (unit: number | null) => void;
 }) {
   let info: HTMLButtonElement | undefined;
   const state_words = () => {
     if (props.unit.state === "off") return "Destroyed";
     if (props.unit.state === "active") return "Named by the Reaction Window";
+    if (props.unit.activated) return "Activated";
     return props.reserved ? "In Reserves" : "On the battlefield";
   };
   const dot = () => {
     if (props.unit.state === "active") return "st-eq bg-current ring-2 ring-current ring-offset-1";
+    // Activated reads as spent: a hollow dot with a tick.
+    if (props.unit.activated) return "border-e1 border";
     return props.unit.state === "off" || props.reserved ? "border-e1 border" : "bg-ehi";
   };
   return (
@@ -70,8 +80,12 @@ export function UnitRow(props: {
         {
           "is-act": props.unit.state === "active" || props.selected === true,
           "is-off": props.unit.state === "off",
+          "is-hover": props.hovered === true,
+          "opacity-60": props.unit.activated,
         },
       ]}
+      onPointerEnter={() => props.onHover?.(props.unit.id)}
+      onPointerLeave={() => props.onHover?.(null)}
     >
       <span
         class={["size-2 flex-none rounded-full", dot()]}

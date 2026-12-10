@@ -50,6 +50,9 @@ export interface GameScreenProps {
   selected?: number | null;
   /** A tap on a Unit's row. */
   onUnit?: (unit: number) => void;
+  /** The Unit ringed on the board, and the rows' way to ring one. */
+  hovered?: number | null;
+  onHover?: (unit: number | null) => void;
 }
 
 function ringOf(props: GameScreenProps, sides: () => [SideModel, SideModel]) {
@@ -90,6 +93,8 @@ export function GameScreen(props: GameScreenProps) {
       onCollapse={(collapsed) => fold(seat, collapsed)}
       selected={props.selected}
       onSelect={props.onUnit}
+      hovered={props.hovered}
+      onHover={props.onHover}
     />
   );
 

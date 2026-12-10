@@ -27,6 +27,7 @@ function setup(first: GameView, seat: number | null = 0) {
     setDraft: vi.fn(),
     setDeployPick: vi.fn(),
     setMarked: vi.fn(),
+    setAble: vi.fn(),
     setReadout: vi.fn(),
   };
   const sent: Command[] = [];
@@ -96,6 +97,7 @@ describe("createPlay", () => {
           setDraft: vi.fn(),
           setDeployPick: vi.fn(),
           setMarked: vi.fn(),
+          setAble: vi.fn(),
           setReadout: vi.fn(),
         } as unknown as BoardModel,
       });
