@@ -326,31 +326,45 @@ test "Have a Nice Day: HITS 5 (1) on Units within 3 inches of either side, doubl
     try expect(gone(&s, friend) or s.unitOf(friend).damage > before);
 }
 
-/// Hit dice of the enemy Marine's Rifle at a friendly Marine of three Models; with `drone`, a
-/// Point Defence Drone of the target's player stands beside it.
-fn riflePool(drone: bool) !usize {
+const Cover = struct {
+    at: engine.geometry.Point,
+    owner: engine.PlayerId = 0,
+};
+
+const Shot = struct {
+    shooter: data.UnitProfileId = .marine,
+    weapon: data.WeaponId = .c_14_rifle,
+    shooter_models: u8 = 3,
+    covers: []const Cover = &.{},
+};
+
+const Shown = struct {
+    /// Hit dice rolled.
+    pool: usize,
+    /// How many of the Point Defense Drones stand afterwards.
+    drones: usize,
+};
+
+/// Hit dice of player 1's shooter at a friendly Marine of three Models of player 0, which
+/// `shot.covers` Point Defence Drones stand near.
+fn riflePool(shot: Shot) !Shown {
     var s = GameScenario.init(table);
     defer s.deinit();
     try zones(&s);
     const friend = try s.put(0, .marine, .{
         .at = &.{ at(2000, 1500), at(2000, 1650), at(2000, 1800) },
     });
-    const shooter = try s.put(1, .marine, .{
-        .at = &.{ at(2600, 1500), at(2600, 1650), at(2600, 1800) },
-    });
-    var placed: engine.UnitId = 0;
-    if (drone) {
-        const marine = try s.put(0, .marine, .{ .at = &.{at(500, 500)} });
-        try s.deal(0, &.{raiders});
-        try beginHeroTurn(&s, marine, .movement);
-        try expect(try s.use(.{
-            .unit = marine,
-            .ability = .rapid_ingress,
-            .owner = .{ .card = 0 },
-            .path = .{ .to = at(2300, 1650) },
-        }) == .accepted);
-        placed = newest(&s).id;
-        s.clearPending();
+    var at_shooter: [3]engine.geometry.Point = undefined;
+    for (at_shooter[0..shot.shooter_models], 0..) |*point, index| {
+        point.* = at(2600, 1500 + 150 * @as(i32, @intCast(index)));
+    }
+    const shooter = try s.put(1, shot.shooter, .{ .at = at_shooter[0..shot.shooter_models] });
+    var placed: [2]engine.UnitId = undefined;
+    for (shot.covers, 0..) |cover, index| {
+        placed[index] = try s.put(cover.owner, .point_defense_drone, .{ .at = &.{cover.at} });
+        var summoned = s.unitOf(placed[index]).*;
+        summoned.summoned_by = friend;
+        try s.replaceUnit(summoned);
     }
     try s.activation(.assault, 1);
     try s.decide(.{ .unit_turn = .{ .player = 1, .unit = shooter, .stage = .before_action } });
@@ -358,25 +372,63 @@ fn riflePool(drone: bool) !usize {
     const carried = s.reader().loadout(shooter);
     const result = try s.command(1, .{ .ranged_attack = .{
         .unit = shooter,
-        .weapon = carried.slotOf(.c_14_rifle).?,
+        .weapon = carried.slotOf(shot.weapon).?,
         .target = friend,
     } });
     try expect(result == .accepted);
-    var pool: usize = 0;
+    var shown: Shown = .{ .pool = 0, .drones = 0 };
     for (result.accepted) |event| {
         if (event == .dice_rolled and event.dice_rolled.purpose == .hit) {
-            pool += event.dice_rolled.results.len;
+            shown.pool += event.dice_rolled.results.len;
         }
     }
-    if (drone) try expect(gone(&s, placed));
-    return pool;
+    for (placed[0..shot.covers.len]) |drone_id| {
+        if (!gone(&s, drone_id)) shown.drones += 1;
+    }
+    return shown;
 }
 
+const near_cover: Cover = .{ .at = at(2300, 1650) };
+
 test "Point Defense Laser: removes 2 dice from a Ranged Attack at a friend within 4 inches" {
-    const plain = try riflePool(false);
-    const covered = try riflePool(true);
-    try expect(plain > 2);
-    try expectEqual(plain - 2, covered);
+    const plain = try riflePool(.{});
+    const covered = try riflePool(.{ .covers = &.{near_cover} });
+    try expect(plain.pool > 2);
+    try expectEqual(plain.pool - 2, covered.pool);
+    try expectEqual(0, covered.drones);
+}
+
+test "Point Defense Laser: does nothing for an INSTANT attack" {
+    const plain = try riflePool(.{ .shooter = .sentry, .weapon = .disruption_beam });
+    const covered = try riflePool(.{
+        .shooter = .sentry,
+        .weapon = .disruption_beam,
+        .covers = &.{near_cover},
+    });
+    try expectEqual(plain.pool, covered.pool);
+    try expectEqual(1, covered.drones);
+}
+
+test "Point Defense Laser: does nothing for a Unit that is an Enemy of the drone" {
+    const plain = try riflePool(.{});
+    const covered = try riflePool(.{ .covers = &.{.{ .at = near_cover.at, .owner = 1 }} });
+    try expectEqual(plain.pool, covered.pool);
+    try expectEqual(1, covered.drones);
+}
+
+test "Point Defense Laser: does nothing for a friend beyond 4 inches" {
+    const plain = try riflePool(.{});
+    const far = try riflePool(.{ .covers = &.{.{ .at = at(1000, 1650) }} });
+    try expectEqual(plain.pool, far.pool);
+    try expectEqual(1, far.drones);
+}
+
+test "Point Defense Laser: removes only the dice there are from a pool smaller than 2" {
+    // One Marine rolls 2 dice: the first drone takes both, the second has none left to take.
+    const covers: []const Cover = &.{ near_cover, .{ .at = at(2300, 1500) } };
+    const shown = try riflePool(.{ .shooter_models = 1, .covers = covers });
+    try expectEqual(0, shown.pool);
+    try expectEqual(0, shown.drones);
 }
 
 test "Lethal Hologram: PRECISION (1) on a friend's Weapon aimed within 4 inches of the Decoy" {
