@@ -24,6 +24,8 @@ interface StagedAttack {
   target: number;
   spotter: EventModelRef | null;
   uses: AbilityId | null;
+  /** Blast Template weapons: the Model of the target the template is centred on. */
+  target_model: number | null;
 }
 
 interface StagedUse {
@@ -173,8 +175,18 @@ function mayAct(decision: Decision, unit: number, batches: boolean): boolean {
   return stage === "before_action" || (batches && stage === "in_action");
 }
 
-function attackOf({ kind, unit, target, weapon, spotter, uses }: StagedAttack): Command {
-  const body = { unit, target, weapon, spotter, close_ranks: null, targets: [], uses };
+function attackOf(staged: StagedAttack): Command {
+  const { kind, unit, target, weapon, spotter, uses, target_model } = staged;
+  const body = {
+    unit,
+    target,
+    weapon,
+    spotter,
+    close_ranks: null,
+    targets: [],
+    uses,
+    target_model,
+  };
   return kind === "ranged_attack" ? { ranged_attack: body } : { close_combat_attack: body };
 }
 

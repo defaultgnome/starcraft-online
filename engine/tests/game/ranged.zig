@@ -267,8 +267,50 @@ test "SIEGE MODE swaps which Siege Tank cannon may be used" {
     try status(&s, tank, .siege_mode);
     try expectEqual(.not_eligible_now, try check(&s, tank, twin_cannon, target));
     try expectEqual(null, try check(&s, tank, shock_cannon, target));
-    const refused = try fire(&s, tank, shock_cannon, target);
-    try expectEqual(.template_not_supported, refused.rejected);
+    const fired = try fire(&s, tank, shock_cannon, target);
+    try expect(fired == .accepted);
+}
+
+test "Shock Cannon: BT+4 on the Models under the template, Spillover with no extras (p64)" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const tank = try s.put(0, .siege_tank, .{ .at = &.{at(1000, 1000)} });
+    const lings = try s.put(1, .zergling, .{ .at = &.{ at(1800, 1000), at(1900, 1000) } });
+    _ = try s.put(1, .roach, .{ .at = &.{at(1600, 1000)} });
+    _ = try s.put(0, .marine, .{ .at = &.{at(1800, 1250)} });
+    try assault(&s);
+    try status(&s, tank, .siege_mode);
+    const result = try fire(&s, tank, shock_cannon, lings);
+    var hit_dice: [3]usize = undefined;
+    var pools: usize = 0;
+    for (result.accepted) |event| {
+        if (event != .dice_rolled) continue;
+        try expect(event.dice_rolled.purpose != .surge);
+        if (event.dice_rolled.purpose != .hit) continue;
+        hit_dice[pools] = event.dice_rolled.results.len;
+        pools += 1;
+    }
+    // Two Zerglings and the Rate of Attack 4; then the Roach and the Marine, one die each.
+    try expectEqual(3, pools);
+    try expectEqual(6, hit_dice[0]);
+    try expectEqual(1, hit_dice[1]);
+    try expectEqual(1, hit_dice[2]);
+}
+
+test "Shock Cannon: a target Model out of sight is refused" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const tank = try s.put(0, .siege_tank, .{ .at = &.{at(1000, 1000)} });
+    const lings = try s.put(1, .zergling, .{ .at = &.{at(1800, 1000)} });
+    try assault(&s);
+    try status(&s, tank, .siege_mode);
+    const named = try s.command(0, .{ .ranged_attack = .{
+        .unit = tank,
+        .weapon = shock_cannon,
+        .target = lings,
+        .target_model = 4,
+    } });
+    try expectEqual(.target_illegal, named.rejected);
 }
 
 test "validTargets lists what may be shot, with the dice the Batch would roll" {
@@ -294,4 +336,97 @@ test "a fired weapon is recorded by id, not by name" {
     _ = try batch(&s, m.squad, c14, m.near);
     const fired = s.view().findUnit(m.squad).?.weapons_fired;
     try std.testing.expectEqualSlices(data.WeaponId, &.{.c_14_rifle}, fired);
+}
+
+test "blastCover: the Shock Cannon's template shows each Unit and Model under it" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const tank = try s.put(0, .siege_tank, .{ .at = &.{at(1000, 1000)} });
+    const lings = try s.put(1, .zergling, .{ .at = &.{ at(1800, 1000), at(1900, 1000) } });
+    const roach = try s.put(1, .roach, .{ .at = &.{at(1600, 1000)} });
+    try assault(&s);
+    try status(&s, tank, .siege_mode);
+    const arena = s.arena.allocator();
+    const attack: engine.Command.Attack = .{
+        .unit = tank,
+        .weapon = shock_cannon,
+        .target = lings,
+    };
+    const cover = try engine.query.blastCover(arena, s.view(), null, attack);
+    try expectEqual(250, cover.radius);
+    try expectEqual(2, cover.units.len);
+    try expectEqual(lings, cover.units[0].unit);
+    try expectEqual(2, cover.units[0].models.len);
+    try expect(!cover.units[0].spillover);
+    try expectEqual(roach, cover.units[1].unit);
+    try expect(cover.units[1].spillover);
+    // An ability's template: every Model under it, none of them Spillover.
+    const free = try engine.query.blastCover(arena, s.view(), at(1850, 1000), null);
+    try expect(!free.units[0].spillover);
+}
+
+/// The Surge moved at the Main pool (the first `.surge` stage); Spillover must get none.
+fn surgeMoved(events: []const engine.Event) !u32 {
+    var surges: [2]u32 = .{ 0, 0 };
+    var seen: usize = 0;
+    for (events) |event| {
+        if (event != .attack_pools or event.attack_pools.stage != .surge) continue;
+        if (seen < 2) surges[seen] = event.attack_pools.damage;
+        seen += 1;
+    }
+    try expectEqual(2, seen);
+    try expectEqual(0, surges[1]);
+    return surges[0];
+}
+
+/// A Siege Tank in SIEGE MODE fires the Shock Cannon at `profile` Models, 2 of them under the
+/// template, with every die a 6.
+fn shocked(profile: data.UnitProfileId, smart: bool) !u32 {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const upgrades: []const data.UpgradeId = if (smart) &.{.smart_shells} else &.{};
+    const tank = try s.put(0, .siege_tank, .{ .at = &.{at(1000, 1000)}, .upgrades = upgrades });
+    const foes = try s.put(1, profile, .{ .at = &.{ at(1800, 1000), at(1900, 1000) } });
+    // A Spillover Unit: it takes none of the Surge.
+    _ = try s.put(1, .zergling, .{ .at = &.{at(1800, 1200)} });
+    try assault(&s);
+    try status(&s, tank, .siege_mode);
+    try s.forceDice(&.{ 6, 6, 6, 6, 6, 6, 6, 6, 6, 6 });
+    const result = try s.command(0, .{ .ranged_attack = .{
+        .unit = tank,
+        .weapon = shock_cannon,
+        .target = foes,
+        .uses = if (smart) .smart_shells else null,
+    } });
+    return try surgeMoved(result.accepted);
+}
+
+test "Shock Cannon: the Surge is one die for each Model under the template, for a tagged target" {
+    try expectEqual(2, try shocked(.zergling, false));
+    try expectEqual(0, try shocked(.jim_raynor, false));
+}
+
+test "Shock Cannon with Smart Shells keeps the BT Surge" {
+    try expectEqual(2, try shocked(.zergling, true));
+}
+
+test "Shock Cannon: more Units under the template than pools are dropped, the rest resolve" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const tank = try s.put(0, .siege_tank, .{ .at = &.{at(1000, 1000)} });
+    const target = try s.put(1, .zergling, .{ .at = &.{at(1800, 1000)} });
+    for ([_]i32{ 1700, 1800, 1900, 2000 }) |x| {
+        for ([_]i32{ 900, 1000, 1100 }) |y| {
+            if (x == 1800 and y == 1000) continue;
+            _ = try s.put(1, .zergling, .{ .at = &.{at(x, y)} });
+        }
+    }
+    try assault(&s);
+    try status(&s, tank, .siege_mode);
+    const result = try fire(&s, tank, shock_cannon, target);
+    var pools: usize = 0;
+    for (result.accepted) |event| {
+        if (event == .dice_rolled and event.dice_rolled.purpose == .hit) pools += 1;
+    }
+    try expectEqual(8, pools);
 }

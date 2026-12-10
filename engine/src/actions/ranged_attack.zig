@@ -35,10 +35,16 @@ pub fn batch(
         .aimed => |aim| aim,
     };
     const carried = reader.loadout(attack.unit);
-    if (targeting.isTemplate(&carried.weapons[attack.weapon])) return .template_not_supported;
-    const weapon = carried.weapons[attack.weapon].weapon.id;
-    var spec = specOf(attack, weapon, aim);
     const slot = &carried.weapons[attack.weapon];
+    if (targeting.isFlamer(slot)) return .template_not_supported;
+    const weapon = slot.weapon.id;
+    var spec = specOf(attack, weapon, aim);
+    if (targeting.isBlast(slot)) {
+        spec = switch (try targeting.blastSpec(&reader, spec, aim, attack.target_model, true)) {
+            .refused => |why| return why,
+            .spec => |blast| blast,
+        };
+    }
     const spent = try first_weapon.of(&reader, attack.unit, slot, &.{attack.target});
     spec.keywords = spent.kept.keywords;
     spec.changes = spent.kept.changes;
@@ -68,7 +74,24 @@ pub fn batch(
         try notify.notify(exec, .{ .attack_declared = declared });
         try reactions.offer(exec, .{ .attack_declared = declared });
     }
+    try offerSpillover(exec, spec);
     return null;
+}
+
+/// R-135: `attack_declared` for each Unit under a Blast Template besides the target, in pool
+/// order, INSTANT judged against each.
+fn offerSpillover(exec: *Exec, spec: sequence.AttackSpec) Exec.Error!void {
+    const reader = exec.reader();
+    var against = spec;
+    for (spec.pools_for) |pool| {
+        against.target = pool.target;
+        if (try sequence.isInstant(&reader, against)) continue;
+        try reactions.offer(exec, .{ .attack_declared = .{
+            .unit = spec.attacker.?,
+            .weapon = spec.weapon.?,
+            .target = pool.target,
+        } });
+    }
 }
 
 /// The Batch as the attack sequence takes it.

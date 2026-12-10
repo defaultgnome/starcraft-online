@@ -284,6 +284,24 @@ export interface TargetOption {
   uses: AbilityId | null;
 }
 
+export interface BlastCoverInput {
+  view: GameView;
+  centre: Point | null;
+  attack: CommandAttack | null;
+}
+
+export interface BlastCover {
+  centre: Point;
+  radius: number;
+  units: CoveredUnit[];
+}
+
+export interface CoveredUnit {
+  unit: number;
+  models: number[];
+  spillover: boolean;
+}
+
 export interface UnitWeapon {
   weapon: WeaponId;
   upgrade: UpgradeId | null;
@@ -468,6 +486,7 @@ export interface CommandAttack {
   close_ranks: LeaderPath | null;
   targets: number[];
   uses: AbilityId | null;
+  target_model: number | null;
 }
 
 export interface CommandCharge {
@@ -1384,9 +1403,14 @@ export interface EngineExports {
   measure(ptr: number, len: number): number;
   /**
    * JSON `ValidTargetsInput` in, `WasmResult<TargetOption[]>` out: what the weapon may
-   * be aimed at without a spotter. None for a template weapon.
+   * be aimed at without a spotter. None for a Flamer Template weapon.
    */
   validTargets(ptr: number, len: number): number;
+  /**
+   * JSON `BlastCoverInput` in, `WasmResult<BlastCover>` out: the Models a Blast Template
+   * covers, for a weapon's `attack` (centred on its target Model) or an ability's `centre`.
+   */
+  blastCover(ptr: number, len: number): number;
   /** JSON `UnitInput` in, `WasmResult<UnitWeapon[]>` out: weapons by loadout slot. */
   unitWeapons(ptr: number, len: number): number;
   /**
