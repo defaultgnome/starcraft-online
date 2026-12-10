@@ -339,6 +339,11 @@ pub const Ctx = struct {
         return attack_hooks.nonLethalDamageFrom(ctx, source, unit, amount);
     }
 
+    /// IMPACT on the Enemy Units the Unit is Engaged with, no Charge needed.
+    pub fn impactEngaged(ctx: *Ctx, unit: ids.UnitId) Error!void {
+        return impact_file.resolveOnEngaged(ctx, unit);
+    }
+
     pub fn declareCharge(ctx: *Ctx, charge: Charge) Error!void {
         return impact_file.declareCharge(ctx, charge);
     }

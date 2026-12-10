@@ -85,6 +85,7 @@ describe("a list's issues", () => {
       violation("creep_card_missing", { creep_card: {} }),
       violation("slots_exceeded", { slot: "core" }, 2, 1),
       violation("slots_exceeded", { slot: "hero" }, 1, 0),
+      violation("slots_exceeded", { slot: "rockstar" }, 1, 0),
       violation("minerals_exceeded", { list: {} }, 2010, 2000),
       violation("gas_exceeded", { list: {} }, 225, 200),
     );
@@ -92,6 +93,7 @@ describe("a list's issues", () => {
       "faction: Choose a creep card",
       "units: 2 core slots used, 1 available. Add a tactical card with core slots",
       "units: 1 hero slot used, 0 available. Add a tactical card with hero slots",
+      "units: 1 rockstar slot used, 0 available. Collection only: no list can take it",
       "units: Minerals over the limit by 10",
       "tactical: Gas over the limit by 25",
     ]);

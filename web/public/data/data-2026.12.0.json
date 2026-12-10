@@ -7349,6 +7349,145 @@
         }
       ],
       "upgrades": []
+    },
+    {
+      "id": "tauren_marine",
+      "name": "Tauren Marine",
+      "faction": "terran",
+      "wave": 1,
+      "slot": "rockstar",
+      "summoned": false,
+      "unique": false,
+      "variant_of": null,
+      "faction_card_required": null,
+      "exclusive_with": null,
+      "speed_inches": 7,
+      "speed_alone_inches": null,
+      "armour": 4,
+      "evade": 6,
+      "hit_points": 10,
+      "shield": null,
+      "size": 2,
+      "base_diameter_mm": 40,
+      "composition": [
+        {
+          "models": 1,
+          "cost_minerals": 0
+        }
+      ],
+      "supply": [
+        {
+          "models_min": 1,
+          "supply": 1
+        }
+      ],
+      "combat_tags": [
+        "biological",
+        "ground"
+      ],
+      "weapons": [
+        {
+          "id": "impala_rifle",
+          "name": "Impala Rifle",
+          "phase": "assault",
+          "range": {
+            "inches": 12
+          },
+          "target": "all",
+          "rate_of_attack": {
+            "dice": 12
+          },
+          "hit": 3,
+          "surge_tags": [
+            "light"
+          ],
+          "surge_dice": "d3_plus_1",
+          "damage": 1,
+          "keywords": []
+        },
+        {
+          "id": "impala_axe",
+          "name": "Impala Axe",
+          "phase": "combat",
+          "range": {
+            "engagement": {}
+          },
+          "target": "ground",
+          "rate_of_attack": {
+            "dice": 2
+          },
+          "hit": 2,
+          "surge_tags": [
+            "light",
+            "armoured"
+          ],
+          "surge_dice": "d3",
+          "damage": 1,
+          "keywords": []
+        }
+      ],
+      "abilities": [
+        {
+          "id": "ride_the_lightning",
+          "name": "Ride The Lightning",
+          "phase": "any",
+          "kind": "reaction",
+          "cost": {
+            "amount": 1
+          },
+          "impact": null,
+          "frequency": "standard",
+          "text": "Use before this Unit makes an Armour Roll. This Unit gains TOUGH (2) for this roll."
+        },
+        {
+          "id": "power_of_the_horde",
+          "name": "Power of the Horde",
+          "phase": "movement",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "During the Movement Phase, this Unit cannot be targeted or affected by any Special Abilities."
+        },
+        {
+          "id": "black_party",
+          "name": "Black Party",
+          "phase": "movement",
+          "kind": "active",
+          "cost": {
+            "amount": 1
+          },
+          "impact": null,
+          "frequency": "standard",
+          "text": "Each Unit Within 4\" of this Unit counts as Activated in this Phase."
+        },
+        {
+          "id": "stage_dive",
+          "name": "Stage Dive",
+          "phase": "assault",
+          "kind": "active",
+          "cost": {
+            "amount": 1
+          },
+          "impact": null,
+          "frequency": "standard",
+          "text": "Resolve the PLACE (6) effect. If this Unit is Engaged after resolving this effect, immediately resolve the MRRGLRLRL! Special Ability."
+        },
+        {
+          "id": "devastating_charge",
+          "name": "MRRGLRLRL!",
+          "phase": "assault",
+          "kind": "passive",
+          "cost": null,
+          "impact": {
+            "dice_per_model": 10,
+            "target_number": 4
+          },
+          "frequency": "standard",
+          "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (10) 4+ effect."
+        }
+      ],
+      "upgrades": []
     }
   ],
   "faction_cards": [
@@ -7361,7 +7500,8 @@
         "core": 3,
         "elite": 1,
         "support": 1,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -7396,7 +7536,8 @@
         "core": 3,
         "elite": 0,
         "support": 1,
-        "hero": 1
+        "hero": 1,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -7431,7 +7572,8 @@
         "core": 3,
         "elite": 1,
         "support": 1,
-        "hero": 1
+        "hero": 1,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -7466,7 +7608,8 @@
         "core": 3,
         "elite": 1,
         "support": 1,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -7511,7 +7654,8 @@
         "core": 3,
         "elite": 2,
         "support": 0,
-        "hero": 1
+        "hero": 1,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -7556,7 +7700,8 @@
         "core": 4,
         "elite": 0,
         "support": 1,
-        "hero": 1
+        "hero": 1,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -7601,7 +7746,8 @@
         "core": 3,
         "elite": 2,
         "support": 0,
-        "hero": 1
+        "hero": 1,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -7636,7 +7782,8 @@
         "core": 3,
         "elite": 1,
         "support": 1,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -7671,7 +7818,8 @@
         "core": 2,
         "elite": 3,
         "support": 0,
-        "hero": 1
+        "hero": 1,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -7706,7 +7854,8 @@
         "core": 3,
         "elite": 0,
         "support": 2,
-        "hero": 1
+        "hero": 1,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -7746,7 +7895,8 @@
         "core": 1,
         "elite": 0,
         "support": 0,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -7774,7 +7924,8 @@
         "core": 1,
         "elite": 1,
         "support": 0,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 2,
       "abilities": [
@@ -7812,7 +7963,8 @@
         "core": 2,
         "elite": 0,
         "support": 0,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 2,
       "abilities": [
@@ -7850,7 +8002,8 @@
         "core": 0,
         "elite": 0,
         "support": 2,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -7878,7 +8031,8 @@
         "core": 1,
         "elite": 0,
         "support": 0,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -7916,7 +8070,8 @@
         "core": 1,
         "elite": 1,
         "support": 0,
-        "hero": 1
+        "hero": 1,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -7944,7 +8099,8 @@
         "core": 1,
         "elite": 0,
         "support": 1,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -7982,7 +8138,8 @@
         "core": 1,
         "elite": 0,
         "support": 0,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -8020,7 +8177,8 @@
         "core": 0,
         "elite": 2,
         "support": 0,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -8048,7 +8206,8 @@
         "core": 0,
         "elite": 1,
         "support": 0,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -8086,7 +8245,8 @@
         "core": 0,
         "elite": 2,
         "support": 0,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -8124,7 +8284,8 @@
         "core": 0,
         "elite": 0,
         "support": 1,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -8152,7 +8313,8 @@
         "core": 1,
         "elite": 0,
         "support": 0,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -8180,7 +8342,8 @@
         "core": 2,
         "elite": 0,
         "support": 0,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 2,
       "abilities": [
@@ -8218,7 +8381,8 @@
         "core": 1,
         "elite": 0,
         "support": 0,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -8246,7 +8410,8 @@
         "core": 0,
         "elite": 2,
         "support": 0,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -8274,7 +8439,8 @@
         "core": 1,
         "elite": 0,
         "support": 0,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -8312,7 +8478,8 @@
         "core": 0,
         "elite": 0,
         "support": 1,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -8350,7 +8517,8 @@
         "core": 1,
         "elite": 1,
         "support": 0,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -8388,7 +8556,8 @@
         "core": 0,
         "elite": 0,
         "support": 1,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -8426,7 +8595,8 @@
         "core": 1,
         "elite": 1,
         "support": 0,
-        "hero": 1
+        "hero": 1,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -8464,7 +8634,8 @@
         "core": 0,
         "elite": 1,
         "support": 0,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 0,
       "abilities": [
@@ -8502,7 +8673,8 @@
         "core": 0,
         "elite": 1,
         "support": 1,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -8540,7 +8712,8 @@
         "core": 1,
         "elite": 0,
         "support": 0,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -8568,7 +8741,8 @@
         "core": 1,
         "elite": 1,
         "support": 0,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -8606,7 +8780,8 @@
         "core": 2,
         "elite": 0,
         "support": 0,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -8644,7 +8819,8 @@
         "core": 2,
         "elite": 0,
         "support": 0,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -8682,7 +8858,8 @@
         "core": 2,
         "elite": 0,
         "support": 0,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -8720,7 +8897,8 @@
         "core": 1,
         "elite": 1,
         "support": 0,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -8758,7 +8936,8 @@
         "core": 0,
         "elite": 1,
         "support": 0,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -8796,7 +8975,8 @@
         "core": 0,
         "elite": 0,
         "support": 1,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -8824,7 +9004,8 @@
         "core": 1,
         "elite": 1,
         "support": 0,
-        "hero": 1
+        "hero": 1,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -8852,7 +9033,8 @@
         "core": 0,
         "elite": 1,
         "support": 1,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -8890,7 +9072,8 @@
         "core": 0,
         "elite": 2,
         "support": 0,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -8918,7 +9101,8 @@
         "core": 1,
         "elite": 0,
         "support": 0,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -8956,7 +9140,8 @@
         "core": 0,
         "elite": 0,
         "support": 2,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [

@@ -50,11 +50,18 @@ function drawModel(
   const seat = ownerColours(palette, scene.view, unit.owner);
   const radius = radiusPx(camera, model.base.circle.radius);
   circlePath(ctx, camera, model.position, radius);
+  // Placeholder for the burrowed art: faded fill, dashed edge.
+  const burrowed = unit.statuses.burrowed;
+  const alpha = ctx.globalAlpha;
+  if (burrowed) ctx.globalAlpha = alpha * 0.4;
   ctx.fillStyle = seat.fill;
   ctx.fill();
+  ctx.globalAlpha = alpha;
   ctx.strokeStyle = seat.edge;
   ctx.lineWidth = 1.5;
+  if (burrowed) ctx.setLineDash(dash_px);
   ctx.stroke();
+  ctx.setLineDash([]);
   if (scene.selected === unit.id) {
     ctx.strokeStyle = palette.selection;
     ctx.lineWidth = 2;

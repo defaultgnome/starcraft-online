@@ -108,6 +108,7 @@ pub const ArmySlotCounts = struct {
     elite: u16 = 0,
     support: u16 = 0,
     hero: u16 = 0,
+    rockstar: u16 = 0,
 };
 
 pub const ListViolation = struct {
@@ -933,6 +934,16 @@ test "a Summoned Unit cannot be in an Army List" {
         .units = &.{
             .{ .profile = .marine, .models = 6 },
             .{ .profile = .auto_turret, .models = 1 },
+        },
+    }, standard);
+}
+
+test "a convention Unit takes the Rockstar slot, which no card opens" {
+    try expectViolations(&.{slotsExceeded(.rockstar, 1, 0)}, .{
+        .faction_card = .terran_armed_forces,
+        .units = &.{
+            .{ .profile = .marine, .models = 6 },
+            .{ .profile = .tauren_marine, .models = 1 },
         },
     }, standard);
 }

@@ -1,4 +1,4 @@
-import { profileName } from "../game/unit-name";
+import { unitLabel } from "../game/unit-name";
 import { Async } from "../data/Async";
 import { useContentData } from "../data/content";
 import { useEngine } from "../engine/use-engine";
@@ -64,7 +64,7 @@ function Table(props: { content: ContentData }) {
     view: () => view,
     engine,
     engine_error: error,
-    name: (unit) => profileName(props.content, unit.profile),
+    name: (unit) => unitLabel(props.content, unit),
     onTap: (unit, world) => play.tap(unit, world),
     onLeadingModelDrag: (drag) => play.drag(drag),
     draggable: (unit) => play.draggable(unit),
