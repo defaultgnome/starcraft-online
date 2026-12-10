@@ -196,6 +196,16 @@ A Unit within Engagement Range of an enemy is Engaged and may only target what i
 with. "E" on a card.
 _Avoid_: in melee, locked
 
+**Facing**:
+Which way a Model's Base points, in 64 steps of 5.6 degrees. Only an oval or cross Base has one
+that matters. The player sets it where a Model ends a move or is set (R-192). Zig: `Facing`.
+_Avoid_: rotation, heading
+
+**Blast Template**:
+The 5" circle a Blast weapon or ability sets over a target Model's Base; every Model it touches
+is covered (R-178). Zig: `attack/template.zig`.
+_Avoid_: area, splash
+
 **Leading Model**:
 The one Model that measures and moves; all others are set in Coherency.
 _Avoid_: lead model, leader

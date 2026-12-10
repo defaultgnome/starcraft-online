@@ -23,7 +23,6 @@ export interface EntryPickOptions {
 /** What the engine says of a Deploy to a spot, or why it could not. */
 type Checked = { kind: "ok"; check: DeployCheck } | { kind: "failed"; message: string };
 
-// biome-ignore lint/complexity/noExcessiveLinesPerFunction: split tracked in follow-up
 export function createEntryPick(options: EntryPickOptions) {
   // A plain value: a tap in the tick the Deploy was chosen must see it.
   let picked: number | null = null;
@@ -33,46 +32,12 @@ export function createEntryPick(options: EntryPickOptions) {
   // The way the Leading Model ends facing (R-192), and the spot last aimed.
   let facing = 0;
   let aimed: Point | null = null;
-  const edges = () => {
-    const seat = options.seat();
-    return seat === null ? [] : ownEntryStretches(options.view(), options.content(), seat);
-  };
-  const baseOf = (unit: number) => {
-    const id = options.view().units.find((other) => other.id === unit)?.profile;
-    const profile = options.content().units.find((other) => other.id === id);
-    return profile === undefined ? null : baseOfProfile(profile);
-  };
-  const checkOf = (unit: number, to: Point): Checked => {
-    const engine = options.engine();
-    if (engine === null) return { kind: "failed", message: "The rules are not loaded yet." };
-    const answer = engine.checkDeploy(options.view(), unit, to);
-    return "failure" in answer
-      ? { kind: "failed", message: answer.failure }
-      : { kind: "ok", check: answer.ok };
-  };
-  /** The Entry Edges, and how far a Leading Model gets from where it starts on them. */
-  const pickOf = (unit: number, to: Point | null): DeployPick => {
-    const stretches = edges();
-    const base = baseOf(unit);
-    // The reach does not depend on the spot: any one tells it.
-    const found = checkOf(unit, to ?? { x: 0, y: 0 });
-    // The start lines move out by the Base's reach, whichever way it ends up facing (the engine's
-    // `entryAlong`), so an oval or cross starts off the table by its full length.
-    const reach =
-      found.kind === "ok" && found.check.reach > 0 && base !== null
-        ? { lines: startLines(stretches, baseReach(base)), distance: found.check.reach }
-        : null;
-    const ghost =
-      to === null || found.kind !== "ok" || found.check.from === null || base === null
-        ? null
-        : { at: to, from: found.check.from, base, facing, ok: found.check.within };
-    return { edges: stretches, reach, ghost };
-  };
+  const { baseOf, checkOf, pickOf } = deployLookups(options);
 
   const aim = (to: Point) => {
     if (picked === null) return;
     aimed = to;
-    const pick = pickOf(picked, to);
+    const pick = pickOf(picked, to, facing);
     options.board.setDeployPick(pick);
     options.stage({
       kind: "deploy",
@@ -92,7 +57,7 @@ export function createEntryPick(options: EntryPickOptions) {
       bump();
       facing = 0;
       aimed = null;
-      options.board.setDeployPick(pickOf(unit, null));
+      options.board.setDeployPick(pickOf(unit, null, facing));
     },
     drop() {
       picked = null;
@@ -120,6 +85,46 @@ export function createEntryPick(options: EntryPickOptions) {
       return true;
     },
   };
+}
+
+/** What the engine and the content say of a Deploy: the Entry Edges, the Base and the check. */
+function deployLookups(options: EntryPickOptions) {
+  const edges = () => {
+    const seat = options.seat();
+    return seat === null ? [] : ownEntryStretches(options.view(), options.content(), seat);
+  };
+  const baseOf = (unit: number) => {
+    const id = options.view().units.find((other) => other.id === unit)?.profile;
+    const profile = options.content().units.find((other) => other.id === id);
+    return profile === undefined ? null : baseOfProfile(profile);
+  };
+  const checkOf = (unit: number, to: Point): Checked => {
+    const engine = options.engine();
+    if (engine === null) return { kind: "failed", message: "The rules are not loaded yet." };
+    const answer = engine.checkDeploy(options.view(), unit, to);
+    return "failure" in answer
+      ? { kind: "failed", message: answer.failure }
+      : { kind: "ok", check: answer.ok };
+  };
+  /** The Entry Edges, and how far a Leading Model gets from where it starts on them. */
+  const pickOf = (unit: number, to: Point | null, facing: number): DeployPick => {
+    const stretches = edges();
+    const base = baseOf(unit);
+    // The reach does not depend on the spot: any one tells it.
+    const found = checkOf(unit, to ?? { x: 0, y: 0 });
+    // The start lines move out by the Base's reach, whichever way it ends up facing (the engine's
+    // `entryAlong`), so an oval or cross starts off the table by its full length.
+    const reach =
+      found.kind === "ok" && found.check.reach > 0 && base !== null
+        ? { lines: startLines(stretches, baseReach(base)), distance: found.check.reach }
+        : null;
+    const ghost =
+      to === null || found.kind !== "ok" || found.check.from === null || base === null
+        ? null
+        : { at: to, from: found.check.from, base, facing, ok: found.check.within };
+    return { edges: stretches, reach, ghost };
+  };
+  return { baseOf, checkOf, pickOf };
 }
 
 /**

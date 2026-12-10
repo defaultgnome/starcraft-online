@@ -6,7 +6,6 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const TerrainId = @import("../ids.zig").TerrainId;
 const board_types = @import("board.zig");
-const int_math = @import("int_math.zig");
 const obstacle_types = @import("obstacles.zig");
 const polygon = @import("polygon.zig");
 const shapes = @import("shapes.zig");
@@ -49,8 +48,25 @@ pub const LinkScreen = struct {
             if (polygon.segmentTouches(footprint, link)) return true;
         }
         for (screen.models) |model| {
-            if (int_math.pointSegmentCloser(model.centre, link, model.radius)) return true;
+            if (shapes.legNearBase(link, model, 0)) return true;
         }
         return false;
     }
 };
+
+test "a link through the long end of an oval base is blocked" {
+    const oval: shapes.Circle = .{
+        .centre = .{ .x = 0, .y = 0 },
+        .radius = 40,
+        .half_spine = 100,
+        .facing = 0,
+    };
+    const round: shapes.Circle = .{ .centre = .{ .x = 0, .y = 0 }, .radius = 40 };
+    const link: shapes.Segment = .{ .a = .{ .x = 130, .y = -200 }, .b = .{ .x = 130, .y = 200 } };
+    const shapes_in = [_]shapes.Circle{oval};
+    const screen: LinkScreen = .{ .walls = &.{}, .models = &shapes_in };
+    try std.testing.expect(screen.blocks(link.a, link.b));
+    const round_in = [_]shapes.Circle{round};
+    const round_screen: LinkScreen = .{ .walls = &.{}, .models = &round_in };
+    try std.testing.expect(!round_screen.blocks(link.a, link.b));
+}

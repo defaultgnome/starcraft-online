@@ -3,6 +3,7 @@ import { Async } from "../data/Async";
 import { useContentData } from "../data/content";
 import { useEngine } from "../engine/use-engine";
 import fixture from "../fixtures/game_view.json";
+import { fixtureUnit } from "../fixtures/unit";
 import { Board } from "../game/board/Board";
 import { type BoardModel, createBoard } from "../game/board/board-state";
 import { GameScreen } from "../game/GameScreen";
@@ -10,7 +11,7 @@ import { PlayControls } from "../game/play/PlayControls";
 import { createPlay } from "../game/play/play-state";
 import type { PlayerInfo } from "../game/view-model";
 import type { ContentData } from "../gen/data";
-import type { GameView, Unit } from "../gen/engine";
+import type { GameView, Player, Unit } from "../gen/engine";
 import { useTitle } from "../shell/title";
 
 const players: [PlayerInfo, PlayerInfo] = [
@@ -39,14 +40,50 @@ const players: [PlayerInfo, PlayerInfo] = [
 ];
 
 // The fixture only has deployed Units: add a reserved and a destroyed one to show every state.
-const base = fixture as GameView;
-const [marines, marauders] = base.units as [Unit, Unit];
-// The fixture's Models predate facing (every Base round): add it, and a Hydralisk (oval) and a
-// Raven (cross) turned different ways, to see the shapes drawn and hit.
-const facing = (unit: Unit): Unit => ({
-  ...unit,
-  models: unit.models.map((model) => ({ ...model, facing: 0 })),
+const raw = fixture as unknown as Pick<
+  GameView,
+  "rules_version" | "round" | "phase" | "map" | "decisions"
+> & {
+  units: Parameters<typeof fixtureUnit>[0][];
+};
+const player = (): Player => ({
+  colour: null,
+  faction_card: null,
+  cards: [],
+  victory_points: 0,
+  victory_points_supply: 0,
+  score_log: [],
+  supply_lost_round: 0,
+  passed: false,
+  reaction_used: false,
+  reserves_hidden: null,
+  edges_denied: [],
 });
+// The fixture predates these view fields; the engine always sends them.
+const base: GameView = {
+  stage: "playing",
+  mission: null,
+  deployment: null,
+  roster: "open",
+  players: [player(), player()],
+  first_player: 0,
+  first_player_locked: true,
+  active_player: 0,
+  removed_terrain: [],
+  markers: [],
+  tokens: [],
+  result: null,
+  next_activation: null,
+  activations_owed: [],
+  unit_id_next: 7,
+  token_id_next: 1,
+  charge: null,
+  ...raw,
+  units: raw.units.map(fixtureUnit),
+};
+const [marines, marauders] = base.units as [Unit, Unit];
+// The fixture's Units are completed (statuses, facing; every Base round): add a Hydralisk (oval)
+// and a Raven (cross) turned different ways, to see the shapes drawn and hit.
 const oval = { oval: { radius: 79, half_spine: 118 } };
 const cross = { cross: { radius: 4, half_spine: 193 } };
 const shaped = (id: number, profile: Unit["profile"], shape: Unit["models"][number]["base"]) => ({
@@ -64,8 +101,8 @@ const view: GameView = {
   ...base,
   mission: "frontlines",
   units: [
-    ...base.units.map((unit) => facing(unit)),
-    { ...facing(marauders), id: 3, owner: 0, deployed: false },
+    ...base.units,
+    { ...marauders, id: 3, owner: 0, deployed: false },
     { ...marines, id: 4, owner: 1, models: [] },
     shaped(5, "hydralisk", oval),
     shaped(6, "raven", cross),

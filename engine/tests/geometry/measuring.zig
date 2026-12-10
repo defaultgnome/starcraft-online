@@ -215,6 +215,19 @@ test "R-026 N05 MID Engages GROUND LEVEL at an Access Point" {
     try expect(!engaged(&board, aside, past));
 }
 
+test "R-026 an oval base Engages across an Access Point by its tip" {
+    var s = Scenario.init(5400, 3600);
+    const platform = s.rectangle(.platform, 1, 0, 0, 1000, 1000);
+    s.accessPoint(platform, .{ .x = 1000, .y = 400 }, .{ .x = 1000, .y = 600 });
+    const above = marine(&s, 1, 0, 937, 500);
+    var hydralisk = zergling(&s, 2, 1, 1200, 500);
+    // Its centre is beyond radius + 1 inch, its tip within.
+    hydralisk.circle = (geometry.Base{ .oval = .{ .radius = 25, .half_spine = 100 } })
+        .at(hydralisk.circle.centre, 0);
+    try expect(!engaged(&s.board(), above, zergling(&s, 3, 1, 1200, 500)));
+    try expect(engaged(&s.board(), above, hydralisk));
+}
+
 test "R-026 MID Engages only where the Access Point leads" {
     var s = Scenario.init(5400, 3600);
     const platform = s.rectangle(.platform, 3, 0, 0, 1000, 1000);
