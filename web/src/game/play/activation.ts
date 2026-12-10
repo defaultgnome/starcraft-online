@@ -169,7 +169,7 @@ function createPicks(options: ActivationOptions) {
       tapEnd: (world: Point) => ability.tapEnd(world) || path.tapEnd(world) || entry.tapEnd(world),
       openAbility: ability.open,
       aimed: ability.shown,
-      blast: attack.blast,
+      blast: () => attack.blast() ?? ability.blast(),
       targeted: ability.target,
       preview: (staged: Extract<Staged, { to: Point }>) =>
         staged.kind === "deploy" ? entry.preview(staged) : path.preview(staged),

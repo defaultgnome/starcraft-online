@@ -2,7 +2,9 @@
 import type { Engine } from "../../engine/engine";
 import type { ContentData } from "../../gen/data";
 import type {
+  AbilityId,
   AbilityOption,
+  BlastCover,
   DecisionAbilityInput,
   DecisionReactionWindow,
   GameView,
@@ -18,6 +20,13 @@ import { abilityMenu } from "./ability-menu";
 import { createHeld, type Menu } from "./menu";
 import { onMap } from "./path-pick";
 import { mayUse, type Staged } from "./staged";
+
+/** The abilities that lay a Blast Template on the point they are aimed at. */
+const template_abilities: ReadonlySet<AbilityId> = new Set([
+  "psionic_storm",
+  "psionic_gale",
+  "plague",
+]);
 
 export interface AbilityPickOptions {
   view: () => GameView;
@@ -100,6 +109,15 @@ export function createAbilityPick(options: AbilityPickOptions) {
       const view = options.view();
       const input = { content: options.content(), view, seat, discounts, edit: change };
       return abilityMenu(input, now.draft);
+    },
+    /** The Blast Template of a Storm, Gale or Plague aimed at a point, as it would lie there. */
+    blast(): BlastCover | null {
+      const now = shownDraft();
+      const point = now?.targets?.find((target) => "point" in target);
+      if (now === null || point === undefined || !("point" in point)) return null;
+      if (!template_abilities.has(now.ability)) return null;
+      const found = options.engine()?.blastCover(options.view(), point.point, null);
+      return found !== undefined && "ok" in found ? found.ok : null;
     },
     marked(): number[] {
       const targets = shownDraft()?.targets ?? [];

@@ -67,8 +67,17 @@ export function drawMarkers(
     ctx.strokeStyle = seatEdge(token.owner);
     circlePath(ctx, camera, token.circle.centre, radiusPx(camera, token.circle.radius));
     ctx.stroke();
+    if (token.kind !== "psionic_storm") continue;
+    // The Blast Template it sets at the End of each Phase.
+    ctx.setLineDash([6, 4]);
+    circlePath(ctx, camera, token.circle.centre, radiusPx(camera, storm_template_radius));
+    ctx.stroke();
+    ctx.setLineDash([]);
   }
 }
+
+/** A Blast Template is 5 inches across (R-178), in 1/100 inch. */
+const storm_template_radius = 250;
 
 /** Lines every half inch, stronger each inch; thinned out when they would crowd. */
 function drawGrid(
