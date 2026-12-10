@@ -39,9 +39,9 @@ pub fn place(
     const found = ctx.exec.view().findUnit(unit).?;
     assert(found.onBattlefield());
     assert(path.leader < found.models.len);
-    const from = reader_file.circleOf(found.models[path.leader]);
-    var to = from;
-    to.centre = path.to;
+    const leading = found.models[path.leader];
+    const from = reader_file.circleOf(leading);
+    const to = leading.base.at(path.to, path.facing orelse leading.facing);
     const reach = std.math.clamp(distance, 0, geometry.limits.distance_query_max);
     if (!geometry.circleWhollyWithin(to, from, reach)) return ctx.refuse(.target_out_of_range);
     // Part 11: only in the Assault Phase may a PLACE engage.
@@ -101,7 +101,7 @@ pub fn setInCoherency(
     const beside = ctx.exec.view().findUnit(with) orelse return;
     if (!beside.onBattlefield()) return;
     const leader = found.models[path.leader];
-    const to = leader.base.at(path.to, leader.facing);
+    const to = leader.base.at(path.to, path.facing orelse leader.facing);
     const near = for (beside.models) |model| {
         const there = reader_file.circleOf(model);
         if (geometry.circlesWithin(to, there, geometry.limits.coherency_distance)) break true;
@@ -118,7 +118,13 @@ fn problem(exec: *const Exec, unit: ids.UnitId, path: command.LeaderPath) ?Rejec
     if (path.leader >= found.models.len) return .end_illegal;
     // The Leading Model is set, not moved: there is no way to name.
     if (path.waypoints.len > 0) return .end_illegal;
-    return movement.pointsProblem(exec, .{ .unit = unit, .leader = path.leader, .to = path.to });
+    return movement.pointsProblem(exec, .{
+        .unit = unit,
+        .leader = path.leader,
+        .to = path.to,
+        .followers = path.followers,
+        .follower_facings = path.follower_facings,
+    });
 }
 
 /// The enemy Units a Model may be set within Engagement Range of: with Followers named, those
@@ -170,10 +176,11 @@ fn setDown(
 ) Exec.Error!?Rejection {
     assert(staged.set_directly);
     assert(path.waypoints.len == 0);
+    const turned = staged.turned(path.facing, path.follower_facings);
     const rule: movement_rules.EndRule = if (spared.len > 0) .{ .charge = spared } else .move;
-    if (!movement_rules.modelEndpointLegal(&staged.obstacles, rule, path.to)) return .end_illegal;
+    if (!movement_rules.modelEndpointLegal(&turned.obstacles, rule, path.to)) return .end_illegal;
     const line = try exec.arena.dupe(Point, &.{ staged.start(), path.to });
-    const outcome = try followers.placeAll(exec, staged, .{
+    const outcome = try followers.placeAll(exec, &turned, .{
         .path = line,
         .rule = rule,
         .manual = path.followers,

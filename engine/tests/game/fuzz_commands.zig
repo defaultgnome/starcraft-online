@@ -60,6 +60,8 @@ pub const Guess = struct {
             .from = if (guess.random.boolean()) guess.anywhere() else null,
             .followers = try guess.points(guess.random.uintAtMost(u8, 3)),
             .via = guess.garbageVia(unit),
+            .facing = guess.facing(),
+            .follower_facings = try guess.facings(guess.random.uintAtMost(u8, 3)),
         };
         return switch (guess.random.uintLessThan(u8, 13)) {
             0 => .{ .deploy = way },
@@ -77,6 +79,8 @@ pub const Guess = struct {
             7 => .{ .charge_move = .{
                 .to = guess.anywhere(),
                 .followers = way.followers,
+                .facing = way.facing,
+                .follower_facings = way.follower_facings,
                 .impact = try guess.impactDice(),
             } },
             8 => .{ .remove_casualties = .{ .models = try guess.modelIndexes() } },
@@ -205,6 +209,12 @@ pub const Guess = struct {
 
     /// Mostly towards an enemy or a Mission Marker; sometimes any cell the move can reach.
     fn path(guess: *const Guess, unit: *const Unit) !Command.UnitPath {
+        var way = try guess.pathTo(unit);
+        way.facing = guess.facing();
+        return way;
+    }
+
+    fn pathTo(guess: *const Guess, unit: *const Unit) !Command.UnitPath {
         const leader = guess.below(@intCast(unit.models.len));
         const start = unit.models[leader].position;
         if (guess.chance(5)) return .{ .unit = unit.id, .leader = leader, .to = start };
@@ -225,7 +235,11 @@ pub const Guess = struct {
     }
 
     fn reachable(guess: *const Guess, unit: UnitId, leader: u8) !?Point {
-        const asked: engine.query.Reach = .{ .unit = unit, .leader = leader };
+        const asked: engine.query.Reach = .{
+            .unit = unit,
+            .leader = leader,
+            .facing = guess.facing(),
+        };
         const shading = engine.query.moveReach(guess.arena, guess.view, asked) catch |err|
             switch (err) {
                 // No Speed, or more ground than one shading covers.
@@ -306,7 +320,11 @@ pub const Guess = struct {
         if (guess.chance(10)) to = guess.towards(start, goal, @intCast(distance));
         // A split of the Impact Dice, often one the board refuses.
         const impact = if (guess.chance(10)) try guess.impactDice() else &.{};
-        return .{ .charge_move = .{ .to = guess.clamped(to), .impact = impact } };
+        return .{ .charge_move = .{
+            .to = guess.clamped(to),
+            .impact = impact,
+            .facing = guess.facing(),
+        } };
     }
 
     fn impactDice(guess: *const Guess) ![]const u16 {
@@ -387,7 +405,10 @@ pub const Guess = struct {
     fn shortMove(guess: *const Guess, id: UnitId) !engine.LeaderPath {
         const start = guess.view.findUnit(id).?.models[0].position;
         const goal = guess.enemyPosition(guess.view.findUnit(id).?.owner) orelse guess.anywhere();
-        return .{ .to = guess.towards(start, goal, guess.random.intRangeAtMost(i32, 50, 200)) };
+        return .{
+            .to = guess.towards(start, goal, guess.random.intRangeAtMost(i32, 50, 200)),
+            .facing = guess.facing(),
+        };
     }
 
     fn reaction(guess: *const Guess, player: engine.PlayerId, trigger: engine.Trigger) !Command {
@@ -494,6 +515,19 @@ pub const Guess = struct {
     fn modelIndexes(guess: *const Guess) ![]const engine.ModelIndex {
         const found = try guess.arena.alloc(engine.ModelIndex, guess.random.uintAtMost(u8, 6));
         for (found) |*model| model.* = guess.random.int(u8) % 20;
+        return found;
+    }
+
+    /// Now and then a way to end facing. The data has only round Bases so far, which ignore it;
+    /// once it has the Hydralisk and Raven (T8 commit 4) the pool turns real ones.
+    fn facing(guess: *const Guess) ?engine.geometry.Facing {
+        if (!guess.chance(30)) return null;
+        return guess.random.int(engine.geometry.Facing);
+    }
+
+    fn facings(guess: *const Guess, count: u8) ![]const engine.geometry.Facing {
+        const found = try guess.arena.alloc(engine.geometry.Facing, count);
+        for (found) |*turn| turn.* = guess.random.int(engine.geometry.Facing);
         return found;
     }
 

@@ -29,6 +29,7 @@ const place_followers = geometry.place_followers;
 const movement_rules = geometry.movement_rules;
 const Board = geometry.Board;
 const Circle = geometry.Circle;
+const Facing = geometry.Facing;
 const Obstacles = geometry.obstacles.Obstacles;
 const Point = geometry.Point;
 const Spot = place_followers.Spot;
@@ -63,8 +64,21 @@ pub const Staged = struct {
     /// dropped first.
     set_directly: bool = false,
 
+    /// Which way each Follower ends facing, by follower order; empty is the Leading Model's way
+    /// (R-192).
+    follower_facings: []const Facing = &.{},
+
     pub fn start(staged: *const Staged) Point {
         return staged.unit.models[staged.leader].position;
+    }
+
+    /// The Unit ending its move as `facing` and `follower_facings` say; null keeps the Leading
+    /// Model's facing.
+    pub fn turned(staged: Staged, facing: ?Facing, follower_facings: []const Facing) Staged {
+        var copy = staged;
+        copy.obstacles = staged.obstacles.faced(facing);
+        copy.follower_facings = follower_facings;
+        return copy;
     }
 };
 
@@ -235,6 +249,9 @@ fn stageOn(
 
 /// Sets the Followers and emits the whole repositioning, or refuses and emits nothing.
 pub fn placeAll(exec: *Exec, staged: *const Staged, request: Request) Exec.Error!PlaceOutcome {
+    if (facingsMismatch(request.manual, staged.follower_facings)) {
+        return .{ .rejected = .end_illegal };
+    }
     const checked = if (request.manual.len > 0)
         try checkManual(exec, staged, request)
     else
@@ -350,20 +367,35 @@ fn placeAutomatically(exec: *Exec, staged: *const Staged, request: Request) Exec
 }
 
 fn checkManual(exec: *Exec, staged: *const Staged, request: Request) Exec.Error!Checked {
-    return manualSpots(exec.arena, &staged.obstacles, staged.unit.models, staged.leader, request);
+    return manualSpots(
+        exec.arena,
+        &staged.obstacles,
+        staged.unit.models,
+        staged.leader,
+        request,
+        staged.follower_facings,
+    );
+}
+
+/// A facing for some Followers but not one each, or for Followers not placed by hand (R-192).
+pub fn facingsMismatch(manual: []const Point, facings: []const Facing) bool {
+    return facings.len != 0 and facings.len != manual.len;
 }
 
 /// R-081: each position is a legal end, and the Unit is In Coherency there. `models` are the
-/// Unit's Models as they stand before the move. The web asks this before Confirm.
+/// Unit's Models as they stand before the move. The web asks this before Confirm. `facings` are
+/// the Followers' own end facings, by follower order, or none (R-192).
 pub fn manualSpots(
     arena: std.mem.Allocator,
     obstacles: *const Obstacles,
     models: []const Model,
     leader: ids.ModelIndex,
     request: Request,
+    facings: []const Facing,
 ) std.mem.Allocator.Error!Checked {
     const count = models.len;
     if (request.manual.len != count - 1) return .{ .rejected = .end_illegal };
+    if (facingsMismatch(request.manual, facings)) return .{ .rejected = .end_illegal };
     const mover = obstacles.mover;
     const circles = try arena.alloc(Circle, count);
     const spots = try arena.alloc(Spot, count - 1);
@@ -375,18 +407,24 @@ pub fn manualSpots(
         if (!scene.onBattlefield(obstacles.board.battlefield, to)) {
             return .{ .rejected = .end_illegal };
         }
-        // A pinned Model is not moved: where it stands needs no new check (rules 8.8.1).
-        const stays = isPinned(request.goal, @intCast(model)) and
-            std.meta.eql(to, models[model].position);
-        if (!stays and !movement_rules.followerEndpointLegal(obstacles, request.rule, to)) {
+        // A pinned Model is not moved: where it stands needs no new check (rules 8.8.1), and it
+        // keeps its facing (R-192), so a different one named for it is refused.
+        const pinned = isPinned(request.goal, @intCast(model));
+        const stays = pinned and std.meta.eql(to, models[model].position);
+        if (pinned and facings.len > 0 and facings[next] != models[model].facing) {
             return .{ .rejected = .end_illegal };
         }
-        circle.* = mover.at(to);
+        const kept: ?Facing = if (stays) models[model].facing else null;
+        const own = obstacles.faced(if (facings.len > 0) facings[next] else kept);
+        if (!stays and !movement_rules.followerEndpointLegal(&own, request.rule, to)) {
+            return .{ .rejected = .end_illegal };
+        }
+        circle.* = own.mover.at(to);
         spots[next] = .{
             .model = @intCast(model),
             .at = to,
             .in_coherency = true,
-            .facing = mover.facing,
+            .facing = own.mover.facing,
         };
         next += 1;
     }

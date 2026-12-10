@@ -76,6 +76,8 @@ pub const FollowersInput = struct {
     move: query.Move,
     /// One position per Follower, in Model order.
     followers: []const geometry.Point,
+    /// Which way each Follower ends facing, beside `followers`; empty is the Leading Model's way.
+    follower_facings: []const geometry.Facing = &.{},
 };
 
 /// `checkDeploy`: a Unit in Reserves and the spot its Leading Model would end on.
@@ -217,7 +219,8 @@ pub fn checkFollowersJson(gpa: Allocator, input_json: []const u8) Allocator.Erro
 }
 
 fn checkFollowersInput(arena: Allocator, input: FollowersInput) RunError!query.FollowersCheck {
-    return query.checkFollowers(arena, &input.view, input.move, input.followers);
+    const facings = input.follower_facings;
+    return query.checkFollowers(arena, &input.view, input.move, input.followers, facings);
 }
 
 /// Result buffer for `MoveReachInput` JSON; the caller frees it with `gpa`.

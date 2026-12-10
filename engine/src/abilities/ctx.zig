@@ -283,6 +283,8 @@ pub const Ctx = struct {
             .to = path.to,
             .waypoints = path.waypoints,
             .followers = path.followers,
+            .facing = path.facing,
+            .follower_facings = path.follower_facings,
         }, @intCast(@max(distance_max, 0)));
         if (refused) |why| return ctx.refuse(why);
     }

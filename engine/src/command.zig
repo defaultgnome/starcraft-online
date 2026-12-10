@@ -70,6 +70,10 @@ pub const LeaderPath = struct {
     waypoints: []const geometry.Point = &.{},
     /// By follower order; empty places them automatically (R-001).
     followers: []const geometry.Point = &.{},
+    /// Which way the Leading Model ends facing; null keeps its facing (R-192).
+    facing: ?geometry.Facing = null,
+    /// By follower order, beside `followers`; empty: each takes the Leading Model's facing.
+    follower_facings: []const geometry.Facing = &.{},
 };
 
 pub const Command = union(enum) {
@@ -131,6 +135,10 @@ pub const Command = union(enum) {
         followers: []const geometry.Point = &.{},
         /// Deploy only.
         via: DeployVia = .entry_edge,
+        /// Which way the Leading Model ends facing; null keeps its facing (R-192).
+        facing: ?geometry.Facing = null,
+        /// By follower order, beside `followers`; empty: each takes the Leading Model's facing.
+        follower_facings: []const geometry.Facing = &.{},
     };
 
     pub const Attack = struct {
@@ -202,6 +210,10 @@ pub const Command = union(enum) {
         /// battlefield; empty is the default split (R-102). Not `u8`: std.json writes a
         /// `[]const u8` as a string.
         impact: []const u16 = &.{},
+        /// Which way the Leading Model ends facing; null keeps its facing (R-192).
+        facing: ?geometry.Facing = null,
+        /// By follower order, beside `followers`; empty: each takes the Leading Model's facing.
+        follower_facings: []const geometry.Facing = &.{},
     };
 
     pub const RemoveCasualties = struct {

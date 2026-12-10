@@ -131,6 +131,7 @@ fn ownedUnitPath(arena: Allocator, path: Command.UnitPath) Allocator.Error!Comma
     var kept = path;
     kept.waypoints = try arena.dupe(geometry.Point, path.waypoints);
     kept.followers = try arena.dupe(geometry.Point, path.followers);
+    kept.follower_facings = try arena.dupe(geometry.Facing, path.follower_facings);
     return kept;
 }
 
@@ -141,6 +142,7 @@ fn ownedLeaderPath(
     var kept = path;
     kept.waypoints = try arena.dupe(geometry.Point, path.waypoints);
     kept.followers = try arena.dupe(geometry.Point, path.followers);
+    kept.follower_facings = try arena.dupe(geometry.Facing, path.follower_facings);
     return kept;
 }
 

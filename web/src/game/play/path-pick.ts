@@ -71,6 +71,7 @@ export function createPathPick(options: PathPickOptions) {
       distance,
       charge_targets: targets ?? [],
       ability: null,
+      facing: null,
     };
     options.board.setDraft(move);
     options.board.setPlaced(placed);
@@ -92,7 +93,7 @@ export function createPathPick(options: PathPickOptions) {
     pick = next;
     const { unit, leader, distance } = next;
     const reach = distance === null ? null : Math.min(distance, reach_distance_world_max);
-    options.board.setReach({ unit, leader, distance: reach });
+    options.board.setReach({ unit, leader, distance: reach, facing: null });
     // The reach shows no end, so staying is staged at once; another end can still be aimed.
     if (next.stuck !== null) stageEnd(next.stuck);
   };
@@ -171,7 +172,7 @@ function stuckAt(options: PathPickOptions, unit: number, leader: number): Point 
   const view = options.view();
   const at = view.units.find((other) => other.id === unit)?.models[leader]?.position;
   if (engine === null || at === undefined) return null;
-  const reach = engine.moveReach(view, { unit, leader, distance: null });
+  const reach = engine.moveReach(view, { unit, leader, distance: null, facing: null });
   return "ok" in reach && !reach.ok.cells.includes("#") ? at : null;
 }
 

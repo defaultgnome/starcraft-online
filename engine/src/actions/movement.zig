@@ -23,6 +23,7 @@ const Lookup = abilities.Lookup;
 const Exec = @import("../exec.zig").Exec;
 const Reader = @import("../abilities/reader.zig").Reader;
 const Rejection = @import("../rejection.zig").Rejection;
+const Model = @import("../unit.zig").Model;
 const Unit = @import("../unit.zig").Unit;
 const limits = geometry.limits;
 const movement_rules = geometry.movement_rules;
@@ -69,7 +70,8 @@ pub fn deployMove(
     const from = entry orelse return .deploy_refused;
     // FAQ: a Unit in Reserves has no working abilities, so only its player's cards answer.
     const rules = followers.rulesWith(&reader, unit);
-    const staged = try followers.stageRuled(exec, unit, path.leader, from, rules);
+    const entering = try followers.stageRuled(exec, unit, path.leader, from, rules);
+    const staged = entering.turned(path.facing, path.follower_facings);
     const rejection = try reposition(exec, &staged, path, .{ .deploy = zones }, budget);
     if (rejection) |refused| return refused;
     // Its Reactions come once what it pushed aside is set.
@@ -86,7 +88,8 @@ pub fn deploySet(exec: *Exec, unit: ids.UnitId, path: Command.UnitPath) Exec.Err
     const found = exec.view().findUnit(unit).?;
     const zones = try enemyZones(exec, found.owner) orelse return .not_eligible_now;
     const rule: movement_rules.EndRule = .{ .deploy = zones };
-    const staged = try followers.stageArrival(exec, unit, path.leader, path.to);
+    const arriving = try followers.stageArrival(exec, unit, path.leader, path.to);
+    const staged = arriving.turned(path.facing, path.follower_facings);
     if (!movement_rules.modelEndpointLegal(&staged.obstacles, rule, path.to)) {
         const in_zone = movement_rules.moveEndpointLegal(&staged.obstacles, path.to);
         return if (in_zone) .in_zone_of_influence else .end_illegal;
@@ -149,7 +152,8 @@ pub fn disengage(exec: *Exec, unit: ids.UnitId, path: Command.UnitPath) Exec.Err
     // Judged where the Unit stands now (rules 8.5.4).
     const penalty = !supply.tacticalMass(&reader, unit);
     const budget = budgetOf(characteristics.speed(&reader, unit) orelse return .not_eligible_now);
-    const staged = try followers.stage(exec, unit, path.leader, null);
+    const standing = try followers.stage(exec, unit, path.leader, null);
+    const staged = standing.turned(path.facing, path.follower_facings);
     const stays = std.meta.eql(path.to, staged.start());
     if (stays and !movement_rules.moveEndpointLegal(&staged.obstacles, path.to)) {
         if (try hasLegalEnd(exec, &staged, budget)) return .end_illegal;
@@ -187,16 +191,24 @@ fn unengagedMove(
     if (moverProblem(exec, unit, path)) |rejection| return rejection;
     const reader = exec.reader();
     if (reader.engaged(unit)) return .unit_engaged;
-    // R-052: going nowhere is a Hold.
-    if (std.meta.eql(path.to, reader.unit(unit).models[path.leader].position)) return null;
+    // R-052: going nowhere is a Hold, unless it turns the Leading Model (R-192).
+    if (holds(&reader.unit(unit).models[path.leader], path)) return null;
     // A Unit with no Speed cannot Move, whatever distance it is given.
     const speed = characteristics.speed(&reader, unit) orelse return .not_eligible_now;
     const rules = followers.rulesWith(&reader, unit);
-    const staged = try followers.stageRuled(exec, unit, path.leader, null, rules);
+    const standing = try followers.stageRuled(exec, unit, path.leader, null, rules);
+    const staged = standing.turned(path.facing, path.follower_facings);
     const budget = how.distance orelse budgetOf(speed);
     if (try reposition(exec, &staged, path, .move, budget)) |rejection| return rejection;
     try followers.moveEnded(exec, unit, path.leader, how.action);
     return null;
+}
+
+/// The move goes nowhere and turns nothing: a round Base has no facing to turn.
+fn holds(leader: *const Model, path: Command.UnitPath) bool {
+    if (!std.meta.eql(path.to, leader.position)) return false;
+    const named = path.facing orelse return true;
+    return leader.base == .circle or named == leader.facing;
 }
 
 /// The Leading Model's way, then everything that follows from it.
@@ -304,6 +316,7 @@ fn moverProblem(exec: *const Exec, unit: ids.UnitId, path: Command.UnitPath) ?Re
 pub fn pointsProblem(exec: *const Exec, path: Command.UnitPath) ?Rejection {
     const map = &exec.view().map;
     if (path.waypoints.len > limits.waypoint_count_max) return .waypoints_too_many;
+    if (followers.facingsMismatch(path.followers, path.follower_facings)) return .end_illegal;
     if (!scene.onBattlefield(map, path.to)) return .end_illegal;
     for (path.waypoints) |point| {
         if (!scene.onBattlefield(map, point)) return .path_blocked;

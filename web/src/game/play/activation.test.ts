@@ -177,7 +177,9 @@ describe("activation", () => {
     act(() => play.drag(drag(700)));
     expect(board.setReach).not.toHaveBeenCalled();
     act(() => play.drag(drag(700, 1)));
-    expect(board.setReach.mock.calls).toEqual([[{ unit: 5, leader: 1, distance: null }]]);
+    expect(board.setReach.mock.calls).toEqual([
+      [{ unit: 5, leader: 1, distance: null, facing: null }],
+    ]);
     expect(play.staged()).toEqual({ kind: "move", unit: 5, leader: 1, to: { x: 700, y: 700 } });
     expect(play.preview()).toEqual({ lines: ['Move 5.40"'], ready: true, lost: [] });
     act(() => play.drag(drag(700, 1, "cancel")));
@@ -327,8 +329,16 @@ describe("activation", () => {
       distance: null,
       charge_targets: [],
       ability: null,
+      facing: null,
     };
-    const path = { leader: 0, to, waypoints: [], followers: [] };
+    const path = {
+      leader: 0,
+      to,
+      waypoints: [],
+      followers: [],
+      facing: null,
+      follower_facings: [],
+    };
     const priced = { unit: 5, ability: "orders" as const, targets: [], payment: [], discounts: [] };
     act(() => board.setDraft(move));
     act(() => play.stage({ kind: "use_ability", ...priced, owner: { unit: 5 }, option: 0, path }));

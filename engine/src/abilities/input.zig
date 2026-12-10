@@ -104,6 +104,7 @@ fn owned(exec: *Exec, answer: Command.AbilityInput) Exec.Error!Command.AbilityIn
     if (kept.path) |*path| {
         path.waypoints = try exec.arena.dupe(geometry.Point, path.waypoints);
         path.followers = try exec.arena.dupe(geometry.Point, path.followers);
+        path.follower_facings = try exec.arena.dupe(geometry.Facing, path.follower_facings);
     }
     return kept;
 }

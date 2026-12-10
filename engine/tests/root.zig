@@ -52,6 +52,7 @@ test {
     _ = @import("game/close_combat.zig");
     _ = @import("game/costs.zig");
     _ = @import("game/draft.zig");
+    _ = @import("game/facing.zig");
     _ = @import("game/flow.zig");
     _ = @import("game/impact.zig");
     _ = @import("game/missions.zig");

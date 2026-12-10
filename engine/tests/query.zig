@@ -91,6 +91,11 @@ test "checkFollowers judges hand-placed Followers before Confirm (R-081)" {
     const move = "\"move\":{\"unit\":1,\"leader\":0,\"to\":{\"x\":700,\"y\":1400}}";
     const legal = move ++ ",\"followers\":[{\"x\":560,\"y\":1400}]";
     try expectContains(abi.checkFollowersJson, view_json, legal, "{\"ok\":{\"problem\":null}}");
+    // A facing for each Follower is judged with them (R-192); a round Base takes any.
+    const turned = legal ++ ",\"follower_facings\":[8]";
+    try expectContains(abi.checkFollowersJson, view_json, turned, "{\"ok\":{\"problem\":null}}");
+    const surplus = legal ++ ",\"follower_facings\":[8,8]";
+    try expectContains(abi.checkFollowersJson, view_json, surplus, "\"problem\":\"end_illegal\"");
     // On the Leading Model: not a legal end.
     const on_leader = move ++ ",\"followers\":[{\"x\":700,\"y\":1400}]";
     try expectContains(abi.checkFollowersJson, view_json, on_leader, "\"problem\":\"end_illegal\"");
