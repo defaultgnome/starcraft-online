@@ -169,7 +169,7 @@ test "a game that does not exist has no room" {
     try std.testing.expectError(error.GameNotFound, missing);
 }
 
-test "rooms are a soft limit: a running clock stays, a finished game makes way" {
+test "rooms are a soft limit: a watched game stays, an unwatched one makes way" {
     std.testing.log_level = .err;
     defer std.testing.log_level = .warn;
     var table: Table = undefined;
@@ -181,18 +181,14 @@ test "rooms are a soft limit: a running clock stays, a finished game makes way" 
     // Channels for these are not needed: only the rooms are counted.
     var channels: Channels = .{};
     for (1..RoomHost.rooms_max + 1) |id| try rooms.ensure(&channels, @intCast(id), 100);
-    try expect(!rooms.hasSpace(&channels));
     const one_more = RoomHost.rooms_max + 1;
-    try std.testing.expectError(error.RoomsFull, rooms.ensure(&channels, one_more, 100));
-    const arena = table.game.arena.allocator();
-    _ = try rooms.locate(3).?.command(arena, 101, 1, .concede);
     channels.watched = true;
     try expect(!rooms.hasSpace(&channels));
     try std.testing.expectError(error.RoomsFull, rooms.ensure(&channels, one_more, 102));
     channels.watched = false;
     try expect(rooms.hasSpace(&channels));
     try rooms.ensure(&channels, one_more, 102);
-    try expectEqual(null, rooms.locate(3));
+    try expect(rooms.locate(one_more) != null);
 }
 
 test "an unwatched untimed game leaves memory when idle, and comes back from its log" {
@@ -216,18 +212,18 @@ test "an unwatched untimed game leaves memory when idle, and comes back from its
     try std.testing.expectEqualStrings(before, rebuilt);
 }
 
-test "an unwatched running clock stays loaded until it has flagged" {
+test "an unwatched running clock leaves memory when idle, and flags when it comes back" {
     var table: Table = undefined;
     try table.init(60);
     defer table.deinit();
     const arena = table.game.arena.allocator();
     try table.server.rooms.ensure(&table.server.sockets, 1, 100);
-    channel.tick(&table.server, arena, 3_000_000);
+    channel.tick(&table.server, arena, (100 + 30 * 60) * 1000);
     try expect(table.server.rooms.locate(1) != null);
-    channel.tick(&table.server, arena, 3_700_000);
-    try expect(table.server.rooms.locate(1).?.isOver());
-    channel.tick(&table.server, arena, 5_600_000);
+    channel.tick(&table.server, arena, (101 + 30 * 60) * 1000);
     try expectEqual(null, table.server.rooms.locate(1));
+    try table.server.rooms.ensure(&table.server.sockets, 1, 3700);
+    try expectEqual(.time, table.server.rooms.locate(1).?.status(3_700_000).result.?.reason);
 }
 
 test "unwatched untimed games make way when every room is taken" {

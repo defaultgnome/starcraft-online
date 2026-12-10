@@ -13,8 +13,8 @@ const log = std.log.scoped(.rooms);
 
 const RoomHost = @This();
 
-/// Soft limit, games in memory: one more evicts the game idle the longest that nobody watches
-/// and whose clock is not running, and with none to evict is refused.
+/// Soft limit, games in memory: one more evicts the game idle the longest that nobody watches,
+/// and with none to evict is refused.
 pub const rooms_max = 256;
 
 io: std.Io,

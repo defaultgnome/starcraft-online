@@ -6,6 +6,7 @@ The room enforces each player's chess clock with an injected clock; the browser 
 
 - Each `game_commands` row stores a server timestamp, so the clock is recalculated on rebuild.
 - A graceful shutdown logs `clock_pause` / `clock_resume` (the engine ignores them); a crash still charges the gap to the player on top (accepted).
+- An unloaded room logs no `clock_pause` at shutdown, so downtime is charged to an abandoned game's player on top (accepted).
 
 ## Amendment
 

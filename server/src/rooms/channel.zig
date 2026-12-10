@@ -17,8 +17,7 @@ const log = std.log.scoped(.rooms);
 
 /// ms between two looks at the clocks.
 const room_tick_ms = 1000;
-/// Soft limit, s: an unwatched room with no running clock leaves memory after this; it loads
-/// again when asked.
+/// Soft limit, s: an unwatched room leaves memory after this; it loads again when asked.
 const room_idle_s_max = 30 * 60;
 
 /// Sends the socket the game as its user sees it now, and follows the channel. Nothing is

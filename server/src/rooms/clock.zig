@@ -57,6 +57,12 @@ pub const Clock = struct {
         return @intCast(std.math.clamp(total_ms - used_ms, 0, total_ms));
     }
 
+    /// The second a running player's time ran out, never before the last row.
+    pub fn outAtS(clock: Clock, player: PlayerId) u32 {
+        const total_s = (clock.total_ms orelse unreachable) / std.time.ms_per_s;
+        return clock.last_ts_s +| (total_s -| clock.charged_s[player]);
+    }
+
     /// The running player, once they have no time left.
     pub fn outOfTime(clock: Clock, now_ms: i64) ?PlayerId {
         const player = clock.running orelse return null;
