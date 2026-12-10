@@ -39,8 +39,10 @@ export interface MovePreviewCheck {
   check: MoveCheck;
   /** Where the Unit's other Models go; empty unless `check.problem` is null. */
   spots: Spot[];
-  /** The hand placement's check: null unless every Model with no spot was placed by hand. */
+  /** The hand placement check: null unless `placed` covers every Model with no spot. */
   followers_check: FollowersCheck | null;
+  /** The most the move may go, 1/100 inch; null for an ability's path or a Unit with no Speed. */
+  reach: number | null;
 }
 
 /** A Model the player put down by hand (R-001). */
@@ -101,8 +103,8 @@ export interface Engine {
   checkMove(view: GameView, move: Move): EngineResult<MoveCheck>;
   /**
    * Whether a move is legal and its path; for a legal one, where the other Models go
-   * (auto-coherency); and once every Model with no place is in `placed`, whether that hand
-   * placement is legal (R-081).
+   * (auto-coherency); and once `placed` is not empty and covers every Model with no place,
+   * whether that hand placement is legal (R-081).
    */
   previewMove(view: GameView, move: Move, placed: HandPlaced[]): EngineResult<MovePreviewCheck>;
   /** Where a Unit in Reserves starts a Deploy to a spot, and whether the spot is in reach. */

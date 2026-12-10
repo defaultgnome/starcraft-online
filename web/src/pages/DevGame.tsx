@@ -92,6 +92,7 @@ function Table(props: { content: ContentData }) {
     deployments: () => props.content.deployment_cards,
     seat: () => 0,
     onTap: (unit, world) => play.tap(unit, world),
+    onDoubleTap: (world) => play.doubleTap(world),
     onLeadingModelDrag: (drag) => play.drag(drag),
     draggable: (unit) => play.draggable(unit),
     onSpaceTap: () => play.fire({ kind: "pass" }),

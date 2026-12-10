@@ -25,6 +25,7 @@ const pointer = (x: number, y: number, extra: Partial<Pointer> = {}): Pointer =>
   screen: { x, y },
   button: 0,
   type: "mouse",
+  time: 0,
   ...extra,
 });
 const down = (x: number, y: number, extra?: Partial<Pointer>): GestureEvent => ({
@@ -53,7 +54,7 @@ function run(events: GestureEvent[], with_context: GestureContext = context) {
 
 test("a press that stays within the slop is a tap", () => {
   const { effects } = run([down(150, 50), move(153, 50), up(153, 50)]);
-  expect(effects).toEqual([{ kind: "tap", unit: null, world: { x: 153, y: 50 } }]);
+  expect(effects).toEqual([{ kind: "tap", unit: null, world: { x: 153, y: 50 }, double: false }]);
   expect(run([down(300, 0), up(300, 0)]).effects).toMatchObject([{ kind: "tap", unit: 2 }]);
 });
 
@@ -166,4 +167,40 @@ test("a tap's point is rounded and clamped like every point sent to the engine",
   };
   const { effects } = run([down(-3.4, 0.2), up(-3.4, 0.2)], clamping);
   expect(effects).toMatchObject([{ kind: "tap", world: { x: 0, y: 0 } }]);
+});
+
+test("marks a second tap near the first, in time, as a double", () => {
+  const at = (time: number) => ({ time });
+  const { effects, state } = run([
+    down(150, 50, at(0)),
+    up(150, 50, at(10)),
+    down(152, 50, at(100)),
+    up(152, 50, at(110)),
+    down(152, 50, at(200)),
+    up(152, 50, at(210)),
+  ]);
+  expect(effects.map((effect) => effect.kind === "tap" && effect.double)).toEqual([
+    false,
+    true,
+    false,
+  ]);
+  // The double used both taps up: the third starts a new pair.
+  expect(state.last_tap).toEqual({ screen: { x: 152, y: 50 }, time: 210 });
+});
+
+test("does not mark a slow or a far second tap as a double", () => {
+  const slow = run([
+    down(150, 50),
+    up(150, 50),
+    down(150, 50, { time: 400 }),
+    up(150, 50, { time: 400 }),
+  ]);
+  expect(slow.effects).toMatchObject([{ double: false }, { double: false }]);
+  const far = run([
+    down(150, 50),
+    up(150, 50),
+    down(170, 50, { time: 50 }),
+    up(170, 50, { time: 50 }),
+  ]);
+  expect(far.effects).toMatchObject([{ double: false }, { double: false }]);
 });

@@ -3,7 +3,7 @@ import { byId } from "../../data/ids";
 import type { Model, Point, Shading, Unit } from "../../gen/engine";
 import { toScreen, type Viewport } from "../../maps/page/viewport";
 import type { BoardPalette } from "./board-palette";
-import type { DeployPick, MovePreview, RulerReading, Sight } from "./board-state";
+import type { DeployPick, MovePreview, Readout, RulerReading, Sight } from "./board-state";
 import { circlePath, label, linePath, radiusPx } from "./draw-shapes";
 import { inchLabel } from "./ruler";
 import { shadingCanvas } from "./shading-mask";
@@ -12,6 +12,7 @@ const shading_alpha = 0.35;
 const dash_px = [6, 4];
 const tick_px = 5;
 const edge_px = 6;
+const readout_row_px = 16;
 
 export function drawShading(
   ctx: CanvasRenderingContext2D,
@@ -49,21 +50,72 @@ export function drawPreview(
   ctx.setLineDash([]);
   const leader = unit.models[move.leader];
   if (leader !== undefined) ghost(ctx, camera, move.to, leader.base.circle.radius, colour);
+  // Hand-placed Models the engine has not taken yet: all of them or none are drawn red below.
+  const refused = preview.manual.length === 0 ? preview.placed : [];
   for (const spot of followers) {
     const model = unit.models[spot.model];
     if (spot.at === null || model === undefined) continue;
+    if (refused.some((hand) => hand.model === spot.model)) continue;
     ghost(ctx, camera, spot.at, model.base.circle.radius, colour);
   }
-  // Hand-placed Models the engine has not taken yet: all of them or none are drawn above.
-  const unaccepted = preview.manual.length === 0 ? preview.placed : [];
-  for (const { model, at } of unaccepted) {
+  for (const { model, at } of refused) {
     const base = unit.models[model]?.base.circle.radius;
     if (base !== undefined) ghost(ctx, camera, at, base, palette.bad);
+  }
+  // ponytail: one verdict for the whole set, so every Model reads bad together; per-Model red
+  // needs a per-Model engine verdict.
+  for (const { model, at } of preview.placed) {
+    const base = unit.models[model]?.base.circle.radius;
+    if (base !== undefined) pin(ctx, camera, palette, at, base);
   }
   for (const index of lost) {
     const model = unit.models[index];
     if (model !== undefined) cross(ctx, camera, model, palette.bad);
   }
+}
+
+/** The staged move's distance, beside the Leading Model's ghost. */
+export function drawReadout(
+  ctx: CanvasRenderingContext2D,
+  camera: Viewport,
+  palette: BoardPalette,
+  at: Point,
+  radius: number,
+  { lines, bad }: Readout,
+): void {
+  const screen = toScreen(camera, at);
+  const left = screen.x + radiusPx(camera, radius) + 8;
+  ctx.font = "12px sans-serif";
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  const width = Math.max(...lines.map((line) => ctx.measureText(line).width));
+  const top = screen.y - (lines.length * readout_row_px) / 2;
+  ctx.globalAlpha = 0.8;
+  ctx.fillStyle = palette.field;
+  ctx.fillRect(left - 4, top - 2, width + 8, lines.length * readout_row_px + 4);
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = bad ? palette.bad : palette.text;
+  lines.forEach((line, row) => {
+    ctx.fillText(line, left, top + (row + 0.5) * readout_row_px);
+  });
+}
+
+/** A small mark on the top of a ghost the player put down by hand. */
+function pin(
+  ctx: CanvasRenderingContext2D,
+  camera: Viewport,
+  palette: BoardPalette,
+  at: Point,
+  radius: number,
+): void {
+  const screen = toScreen(camera, at);
+  ctx.beginPath();
+  ctx.arc(screen.x, screen.y - radiusPx(camera, radius), 3, 0, Math.PI * 2);
+  ctx.fillStyle = palette.selection;
+  ctx.fill();
+  ctx.strokeStyle = palette.field;
+  ctx.lineWidth = 1;
+  ctx.stroke();
 }
 
 export function drawDeployPick(

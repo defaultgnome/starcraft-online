@@ -109,6 +109,7 @@ function LiveScreen(props: LiveScreenProps) {
     deployments: () => props.content.deployment_cards,
     seat: () => props.info.seat,
     onTap: (unit, world) => play.tap(unit, world),
+    onDoubleTap: (world) => play.doubleTap(world),
     onLeadingModelDrag: (drag) => play.drag(drag),
     draggable: (unit) => play.draggable(unit),
     onSpaceTap: () => play.fire({ kind: "pass" }),

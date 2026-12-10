@@ -7,6 +7,7 @@ import {
   drawDeployPick,
   drawMarked,
   drawPreview,
+  drawReadout,
   drawRuler,
   drawShading,
   drawSight,
@@ -38,6 +39,14 @@ export function drawBoard(
     const preview = scene.preview.value;
     const unit = byId(scene.view.units, preview.move.unit);
     if (unit !== undefined) drawPreview(ctx, camera, palette, unit, preview);
+    const radius = unit?.models[preview.move.leader]?.base.circle.radius;
+    if (
+      scene.readout !== null &&
+      radius !== undefined &&
+      preview.check.problem !== "not_previewed"
+    ) {
+      drawReadout(ctx, camera, palette, preview.move.to, radius, scene.readout);
+    }
   }
   if (scene.sight.kind === "ok") {
     const { units } = scene.view;

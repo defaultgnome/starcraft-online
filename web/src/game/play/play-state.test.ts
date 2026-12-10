@@ -27,6 +27,7 @@ function setup(first: GameView, seat: number | null = 0) {
     setDraft: vi.fn(),
     setDeployPick: vi.fn(),
     setMarked: vi.fn(),
+    setReadout: vi.fn(),
   };
   const sent: Command[] = [];
   const made = createRoot((dispose) => {
@@ -95,6 +96,7 @@ describe("createPlay", () => {
           setDraft: vi.fn(),
           setDeployPick: vi.fn(),
           setMarked: vi.fn(),
+          setReadout: vi.fn(),
         } as unknown as BoardModel,
       });
       return { play, publish, dispose };

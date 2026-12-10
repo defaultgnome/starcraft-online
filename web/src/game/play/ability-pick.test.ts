@@ -80,6 +80,7 @@ function setup(decision: Decision) {
     preview: vi.fn(() => ({ kind: "waiting" })),
     setDeployPick: vi.fn(),
     setMarked: vi.fn(),
+    setReadout: vi.fn(),
   };
   const sent: Command[] = [];
   const made = createRoot((dispose) => {

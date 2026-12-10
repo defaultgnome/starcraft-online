@@ -55,6 +55,8 @@ export interface BoardOptions {
   name: (unit: Unit) => string;
   /** A tap on the board: the Unit under it, or null for empty board. Default: select it. */
   onTap?: (unit: number | null, world: Point) => void;
+  /** A second tap on the same place: true if it did something, else the tap goes to `onTap`. */
+  onDoubleTap?: (world: Point) => boolean;
   /** A drag that started on a Model of a Unit `draggable` allows. `to` is integer, clamped. */
   onLeadingModelDrag?: (drag: LeadingModelDrag) => void;
   /** Which Units a drag may move; others are panned over. Default: none. */
@@ -65,9 +67,14 @@ export interface BoardOptions {
   deployments?: () => readonly DeploymentCard[];
   /** The viewer's seat, for what counts as theirs in Reserves. */
   seat?: () => number | null;
-  /** A Deployment Card whose Entry Edges are previewed, dashed, over the board. */
   /** The slide from the view before, drawn while it runs. */
   glide?: () => Glide | null;
+}
+
+/** The distance beside the ghost of a staged move: lines of text, red when it is refused. */
+export interface Readout {
+  lines: string[];
+  bad: boolean;
 }
 
 /** A Deploy being picked: where it may come over, and the spot it goes to. */
@@ -132,6 +139,7 @@ export function createBoard(options: BoardOptions) {
     selected: picks.selected(),
     deployPick: picks.deployPick(),
     marked: picks.marked(),
+    readout: picks.readout(),
     sight_target: picks.sightTarget(),
     shading: queries.shading(),
     preview: queries.preview(),
@@ -166,6 +174,7 @@ function createPicks(options: BoardOptions) {
   const [target_raw, setSightTarget] = createSignal<number | null>(null);
   const [deployPick, setDeployPick] = createSignal<DeployPick | null>(null);
   const [marked, setMarked] = createSignal<number[]>([]);
+  const [readout, setReadout] = createSignal<Readout | null>(null);
   createEffect(
     () => tools().line_of_sight,
     () => void setSightTarget(null),
@@ -190,6 +199,8 @@ function createPicks(options: BoardOptions) {
     /** Units ringed as what an Action may name. */
     marked,
     setMarked: (units: number[]) => void setMarked(units),
+    readout,
+    setReadout: (next: Readout | null) => void setReadout(next),
     deployPick,
     setDeployPick: (next: DeployPick | null) => void setDeployPick(next),
     select: (id: number | null) => {
@@ -283,6 +294,7 @@ function createInput(options: BoardOptions, camera: ReturnType<typeof createCame
   const act = (effect: Effect) => {
     switch (effect.kind) {
       case "tap":
+        if (effect.double && options.onDoubleTap?.(effect.world)) return;
         options.onTap?.(effect.unit, effect.world);
         return;
       case "pan":
