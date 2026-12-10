@@ -240,6 +240,8 @@ fn existing(game: *const GameView, id: ids.UnitId) ApplyError!*const Unit {
 
 fn popDecision(game: *GameView) ApplyError!void {
     if (game.decisions.len == 0) return error.DecisionStackEmpty;
+    // `charge` belongs to the Charge move on top: once made, a snapshot's copy is stale.
+    if (game.decisions[game.decisions.len - 1] == .charge_move) game.charge = null;
     game.decisions = game.decisions[0 .. game.decisions.len - 1];
 }
 

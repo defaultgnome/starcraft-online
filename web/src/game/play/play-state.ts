@@ -181,10 +181,10 @@ interface Restaging {
   setWarning: (warning: Warning | null) => void;
 }
 
-/** What this browser heard of the declaration, else what a reload reads off the view. */
+/** The view's declaration where it has one for the Unit, else what this browser heard. */
 function declaredOf(heard: Declared, unit: number, view: GameView): Declared {
-  const known = view.charge ?? null; // Partial views in tests omit it.
-  if (heard.targets !== null || known === null || known.unit !== unit) return heard;
+  const known = view.charge;
+  if (known === null || known.unit !== unit) return heard;
   return { leader: known.leader, targets: known.targets };
 }
 
