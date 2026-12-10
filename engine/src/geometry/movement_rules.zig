@@ -199,6 +199,7 @@ fn withinAnyZone(zones: []const measure.Zone, base: Circle) bool {
 fn nearEnemy(obstacles: *const Obstacles, base: Circle, spared: []const UnitId) bool {
     const mover = obstacles.mover;
     for (obstacles.board.bodies) |body| {
+        if (body.decoy or mover.decoy) continue; // R-197
         if (body.owner == mover.owner or body.flying != mover.flying) continue;
         if (std.mem.findScalar(UnitId, spared, body.unit) != null) continue;
         if (!mover.flying) {
@@ -224,6 +225,7 @@ fn engagesUnit(board: *const Board, mover: Mover, end: Point, unit: UnitId) bool
         .circle = .{ .centre = end, .radius = mover.radius },
         .size = mover.size,
         .flying = mover.flying,
+        .decoy = mover.decoy,
     };
     for (board.bodies) |body| {
         if (body.unit != unit) continue;

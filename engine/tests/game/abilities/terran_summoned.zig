@@ -117,6 +117,62 @@ test "Holo Decoy: it cannot declare a Charge" {
     try expect(charge == .rejected);
 }
 
+/// A Holo Decoy of player 0 and an enemy Zergling 0.5 inch from it (R-197), in player 0's turn of
+/// the Assault Phase.
+fn beside(s: *GameScenario) !struct { decoy: engine.UnitId, enemy: engine.UnitId } {
+    const decoy = try s.put(0, .holo_decoy, .{ .at = &.{at(2000, 1500)} });
+    const gap = radiusOf(.holo_decoy) + 50 + radiusOf(.zergling);
+    const enemy = try s.put(1, .zergling, .{ .at = &.{at(2000 + gap, 1500)} });
+    try s.activation(.assault, 0);
+    return .{ .decoy = decoy, .enemy = enemy };
+}
+
+test "Decoy: a Zergling 0.5 inch from the Holo Decoy is not Engaged" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    const found = try beside(&s);
+    try expect(!s.reader().engaged(found.decoy));
+    try expect(!s.reader().engaged(found.enemy));
+}
+
+test "Decoy: no Charge may target the Holo Decoy" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    const found = try beside(&s);
+    const charger = try s.put(1, .marine, .{ .at = &.{at(2000, 2300)} });
+    const result = try s.command(0, .{ .declare_charge = .{
+        .unit = charger,
+        .targets = &.{found.decoy},
+        .leader = 0,
+    } });
+    try expect(result == .rejected);
+    const targets = try engine.query.chargeTargets(s.arena.allocator(), s.view(), charger);
+    try expect(std.mem.findScalar(engine.UnitId, targets, found.decoy) == null);
+}
+
+test "R-197 an enemy may end a Move within 1 inch of the Holo Decoy" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    const decoy = try s.put(1, .holo_decoy, .{ .at = &.{at(2000, 1500)} });
+    _ = decoy;
+    const marine = try s.put(0, .marine, .{ .at = &.{at(2000, 2300)} });
+    try s.activation(.movement, 0);
+    const edge = radiusOf(.holo_decoy) + 50 + radiusOf(.marine);
+    const result = try s.command(0, .{ .move = .{ .unit = marine, .to = at(2000, 1500 + edge) } });
+    try expect(result == .accepted);
+}
+
+test "R-197 the Holo Decoy may Move within 1 inch of an enemy" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    const decoy = try s.put(0, .holo_decoy, .{ .at = &.{at(2000, 2300)} });
+    _ = try s.put(1, .marine, .{ .at = &.{at(2000, 1500)} });
+    try s.activation(.movement, 0);
+    const edge = radiusOf(.holo_decoy) + 50 + radiusOf(.marine);
+    const result = try s.command(0, .{ .move = .{ .unit = decoy, .to = at(2000, 1500 + edge) } });
+    try expect(result == .accepted);
+}
+
 /// A Raven at (2000, 1500) in its Movement turn; the Auto-Turret's centre is `gap` hundredths of
 /// an inch (edge to edge) to its right.
 fn deploy(s: *GameScenario, raven: engine.UnitId, gap: i32) !engine.StepResult {

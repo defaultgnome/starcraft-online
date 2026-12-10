@@ -13,9 +13,8 @@ const Reader = @import("../reader.zig").Reader;
 const hologram_distance = 400;
 
 /// Its rules are where Structure's are: a Decoy is no target of an ability and contests no
-/// Marker (`Reader`, `marker_control`), and cannot Charge (`charge.zig`).
-// ponytail: "never Engaged, cannot Engage" is a geometry change in `geometry/engagement.zig`,
-// not written yet (follow-up issue to file).
+/// Marker (`Reader`, `marker_control`), cannot Charge (`charge.zig`), and is never Engaged
+/// (`engagement.modelsEngaged`, `movement_rules.nearEnemy`; R-197).
 pub const decoy: Ability = .{ .kind = .passive };
 // Not written yet: a Move step for a Unit that is no Unit Turn's (follow-up issue to file).
 pub const gliding = Ability.todo(.passive);

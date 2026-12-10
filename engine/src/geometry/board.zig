@@ -37,6 +37,9 @@ pub const Body = struct {
     flying: bool,
     /// Other models may move through it.
     burrowed: bool = false,
+    /// Holo Decoy (the Decoy ability): never Engaged, and no Engagement Range keeps a model from
+    /// it (R-197).
+    decoy: bool = false,
 
     pub fn viewpoint(body: Body) Viewpoint {
         return .{ .circle = body.circle, .size = body.size, .flying = body.flying };

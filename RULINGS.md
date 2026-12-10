@@ -445,6 +445,11 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   a Model of the Raven that sets it; it also may not be within Engagement Range of an Enemy
   Unit. (since v2026_12)
 
+- R-197: Does a Holo Decoy count for "cannot end a move within Engagement Range of an enemy
+  model"? → No, either way. It is never Engaged, so an enemy model may end a Move, Charge or set
+  within 1" of it, and it may end within 1" of an enemy model. Bases still may not overlap.
+  (since v2026_12)
+
 ## Numbers not in use
 
 R-090 to R-094, R-141, R-150 to R-152, R-154, R-155, R-157, R-158, R-166 and R-167 are not in use;
