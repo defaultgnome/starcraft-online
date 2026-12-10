@@ -63,8 +63,6 @@ pub const our_duty_is_unending: Ability = .{
     .check = ourDutyCheck,
     .resolve = ourDutyResolve,
 };
-// Blocked (#22, D12): no Unit profile for the Pylon it sets, so nothing can be set, and the Pylon's
-// Structure ability, which the text names, is not written down anywhere.
 pub const pylon_warp_in = Ability.todo(.active);
 
 fn mightEligible(reader: *const Reader, occasion: abilities.Occasion) bool {

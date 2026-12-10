@@ -63,6 +63,12 @@ test "Transfusion: another friendly Biological Unit within 4 inches suffers 2 le
     try expectEqual(amount -| 2, w.s.unitOf(w.hurt).damage);
 }
 
+test "Transfusion: a friendly Omega Worm may be the Unit, as the text says so" {
+    var worm = try HurtNearQueen.init(.omega_worm, 400);
+    defer worm.s.deinit();
+    try expect(try worm.attack(worm.hurt) != null);
+}
+
 test "Transfusion: not offered past 4 inches, for the Queen herself, or a non-Biological Unit" {
     var far = try HurtNearQueen.init(.kerrigan, 401);
     defer far.s.deinit();

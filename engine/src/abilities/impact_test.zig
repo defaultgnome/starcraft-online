@@ -21,8 +21,8 @@ const Question = questions.Question;
 const charger = 1;
 const target = 2;
 
-/// Test-only stand-in for the Structure special ability, which no rule text defines yet (D15):
-/// an Effect whose carrier may not be targeted by any attack.
+/// Test-only stand-in for a carrier no attack may target. The real Structure stops only the
+/// targets of abilities (R-176), so this tests IMPACT against a target it must leave out.
 const structure_flag: data.AbilityId = .commander;
 
 /// Three differently named +1 Modifiers to IMPACT Hit Rolls as Effects, My Life for Aiur as the

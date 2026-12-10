@@ -414,6 +414,11 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   within 3" Coherency without overlapping, so such a Unit could never enter play.
   (since v2026_12)
 
+- R-176: Does Structure stop an attack, IMPACT, HITS or an area effect from reaching the Unit? →
+  No. It stops the Unit being the target of an ability (Activation, Mission Markers, actions
+  too), and an ability whose text says "including Units with the Structure ability" may name it.
+  (since v2026_12)
+
 ## Numbers not in use
 
 R-090 to R-094, R-141, R-150 to R-152, R-154, R-155, R-157, R-158, R-166 and R-167 are not in use;

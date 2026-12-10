@@ -370,7 +370,9 @@ fn viaProblem(reader: *const Reader, unit: *const Unit, via: DeployVia) ?Rejecti
             if (from.unit == unit.id) return .target_illegal;
             if (!anchor.onBattlefield()) return .unit_in_reserves;
             // FAQ Rapid Reinforcements: never from a Structure.
-            if (via == .place_from and reserves.isBiologicalStructure(reader, from.unit)) {
+            const structure = reserves.isBiologicalStructure(reader, from.unit) or
+                reader.isStructure(from.unit);
+            if (via == .place_from and structure) {
                 return .target_illegal;
             }
         },

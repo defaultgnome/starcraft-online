@@ -144,6 +144,16 @@ test "FAQ Rapid Reinforcements: never PLACE from a Structure" {
     try expectEqual(.target_illegal, result.rejected);
 }
 
+test "D15 Rapid Reinforcements: never PLACE from a Structure card either" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    try begin(&s, 0);
+    const turret = try s.put(0, .auto_turret, .{ .at = &.{at(1500, 1500)} });
+    const raiders = try s.unit(0, .raynors_raider, 1, &.{});
+    const result = try s.command(0, placedFrom(raiders, turret, raiders, at(1500, 1000)));
+    try expectEqual(.target_illegal, result.rejected);
+}
+
 test "Slugthrower: the C-14 Rifle gains ANTI-EVADE (1) against a target within 8 inches" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();

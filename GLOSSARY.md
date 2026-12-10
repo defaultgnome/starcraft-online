@@ -424,8 +424,16 @@ _Avoid_: teleport, blink
 A Unit an ability brings into the game, not from the Army List; SUMMON also has it activate right
 after its parent. Zig: `Unit.summoned_by` (the parent, or the Unit itself when it has none),
 `abilities/summon.zig`. A Unit MORPH makes is new to the game too, but no Summoned Unit: it
-scores as any other (`Unit.morphed`).
+scores as any other (`Unit.morphed`). Its Unit Card has `summoned` set and no Army Slot; no Army
+List may take it.
 _Avoid_: spawned unit
+
+**Structure**:
+A Unit whose card prints the Structure ability (D15): it is never Activated and performs no
+actions, its Supply is 0, it never Controls or Contests a Mission Marker, and no ability may
+target it unless the text says so. Attacks, IMPACT, HITS and area effects still reach it. Zig:
+`Reader.isStructure`. A Biological Structure is another ability (R-111) and activates.
+_Avoid_: building
 
 **MORPH**:
 Models of one Unit leaving play to become a new Unit of another Unit Card.

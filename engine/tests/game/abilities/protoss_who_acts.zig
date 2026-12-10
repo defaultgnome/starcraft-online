@@ -342,6 +342,16 @@ test "R-116 Khassar de Templari: only another Biological Unit Activated this Pha
     }
 }
 
+test "D15 Khassar de Templari: no Pylon to lend an action from" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const units = try templariReady(&s);
+    const pylon = try s.put(0, .pylon, .{ .at = &.{at(3000, 2500)} });
+    try s.apply(.{ .unit_activated = .{ .unit = pylon } });
+    const used = try fromCard(&s, units.active, .khassar_de_templari, &.{pylon});
+    try expect(used == .rejected);
+}
+
 test "Khassar de Templari: listed for a Unit about to activate, as it may be used then" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();

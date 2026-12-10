@@ -36,8 +36,6 @@ pub const instinctive_reaction: Ability = .{
     .for_unit = attacked,
     .resolve = instinctiveResolve,
 };
-// Blocked (#22, D12): no Unit profile for the Omega Worm it sets, nor for the Structure ability the
-// Worm keeps.
 pub const omega_network = Ability.todo(.active);
 pub const rapid_burrowing: Ability = .{
     .kind = .active,
