@@ -68,8 +68,14 @@ function gameLine(event: Event, { names, faces_hidden }: Telling): string | null
   if ("dice_rolled" in event) return rollLine(event.dice_rolled, names, faces_hidden === true);
   if ("player_passed" in event) return `${names[event.player_passed.player]} passed.`;
   if ("victory_points_scored" in event) {
-    const { player, amount } = event.victory_points_scored;
-    return `${names[player]} scored ${amount} VP.`;
+    const { player, amount, supply, marker } = event.victory_points_scored;
+    const where =
+      marker !== null
+        ? ` at Mission Marker ${marker + 1}`
+        : supply
+          ? " for a destroyed Supply"
+          : "";
+    return `${names[player]} scored ${amount} VP${where}.`;
   }
   if ("round_started" in event) return `Round ${event.round_started.round} begins.`;
   if ("phase_started" in event) {
