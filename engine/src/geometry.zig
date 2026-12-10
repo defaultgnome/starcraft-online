@@ -48,6 +48,7 @@ pub const blocksPassage = terrain.blocksPassage;
 pub const sameGroup = terrain.sameGroup;
 
 pub const TerrainMask = board.TerrainMask;
+pub const terrainBit = board.terrainBit;
 pub const Viewpoint = board.Viewpoint;
 pub const Body = board.Body;
 pub const Board = board.Board;

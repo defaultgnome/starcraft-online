@@ -152,6 +152,7 @@ export interface AbilityText {
   impact: AbilityTextImpact | null;
   frequency: AbilityTextFrequency;
   text: string;
+  options: string[];
 }
 
 export interface Upgrade {

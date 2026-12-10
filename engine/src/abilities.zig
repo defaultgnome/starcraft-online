@@ -234,10 +234,7 @@ pub const Holder = union(enum) {
     /// The Unit a passive sits on; null for a passive on a card, or an Effect or token.
     pub fn ownerUnit(holder: Holder) ?ids.UnitId {
         return switch (holder) {
-            .owner => |held| switch (held.owner) {
-                .unit => |id| id,
-                .card => null,
-            },
+            .owner => |held| held.owner.unitOrNull(),
             .effect, .token => null,
         };
     }
@@ -285,11 +282,7 @@ pub const Use = struct {
     /// The Activated Unit, else the one whose ability it is (for an Effect's `on`, the Unit that
     /// made it). None for a card's ability.
     pub fn sourceUnit(use: Use) ?ids.UnitId {
-        if (use.acting_unit) |unit| return unit;
-        return switch (use.owner) {
-            .unit => |unit| unit,
-            .card => null,
-        };
+        return use.acting_unit orelse use.owner.unitOrNull();
     }
 };
 

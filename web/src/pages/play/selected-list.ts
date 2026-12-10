@@ -1,3 +1,4 @@
+import { byId } from "../../data/ids";
 import { createSignal } from "solid-js";
 import { useLists } from "../../data/queries";
 import type { ArmyList, Limits } from "../../gen/api";
@@ -19,7 +20,7 @@ export function useSelectedList() {
       const all = lists.data ?? [];
       const offered = limits ? listsFor(all, limits) : all;
       const playable = offered.filter((list) => list.playable);
-      return playable.find((list) => list.id === chosen_id()) ?? playable[0] ?? null;
+      return byId(playable, chosen_id()) ?? playable[0] ?? null;
     },
     choose: (id: number) => {
       setChosenId(id);

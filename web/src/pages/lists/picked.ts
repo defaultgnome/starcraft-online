@@ -1,4 +1,5 @@
 // The cards a list holds of one step, for "Your list". Units have their own rows.
+import { byId, nameOf } from "../../data/ids";
 import type { ListInput } from "../../gen/api";
 import type { ContentData } from "../../gen/data";
 import type { Step } from "./list-issues";
@@ -27,13 +28,13 @@ export function heldIn(step: Step, draft: ListInput, content: ContentData): numb
 function draftCards(draft: ListInput, content: ContentData): Picked[] {
   const missions = draft.mission_cards.map((id) => ({
     id,
-    name: content.mission_cards.find((card) => card.id === id)?.name ?? id,
+    name: nameOf(content.mission_cards, id) ?? id,
     line: "Mission",
     without: { mission_cards: draft.mission_cards.filter((each) => each !== id) },
   }));
   const deployments = draft.deployment_cards.map((id) => ({
     id,
-    name: content.deployment_cards.find((card) => card.id === id)?.name ?? id,
+    name: nameOf(content.deployment_cards, id) ?? id,
     line: "Deployment",
     without: { deployment_cards: draft.deployment_cards.filter((each) => each !== id) },
   }));
@@ -44,13 +45,13 @@ function factionCards(draft: ListInput, content: ContentData): Picked[] {
   const picked: Picked[] = [];
   const { faction_card, creep_card } = draft;
   if (faction_card) {
-    const name = content.faction_cards.find((card) => card.id === faction_card)?.name;
+    const name = nameOf(content.faction_cards, faction_card);
     // A Creep Card goes with the Faction Card that took it.
     const without = { faction_card: null, creep_card: null };
     picked.push({ id: faction_card, name: name ?? faction_card, line: "Faction", without });
   }
   if (creep_card) {
-    const name = content.creep_cards.find((card) => card.id === creep_card)?.name;
+    const name = nameOf(content.creep_cards, creep_card);
     picked.push({
       id: creep_card,
       name: name ?? creep_card,
@@ -63,7 +64,7 @@ function factionCards(draft: ListInput, content: ContentData): Picked[] {
 
 function tacticalCards(draft: ListInput, content: ContentData): Picked[] {
   return [...new Set(draft.tactical_cards)].map((id) => {
-    const card = content.tactical_cards.find((each) => each.id === id);
+    const card = byId(content.tactical_cards, id);
     const copies = draft.tactical_cards.filter((each) => each === id).length;
     return {
       id,

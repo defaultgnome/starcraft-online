@@ -53,30 +53,35 @@ const check = (...violations: ListViolation[]) =>
     messages: violations.map((each) => `engine says ${each.rule}.`),
   }) as unknown as ListCheck;
 
-const texts = (input: ListInput, answer: ListCheck | null, sum: Totals | null = totals) =>
-  listIssues(input, answer, sum, content).map((issue) => `${issue.step}: ${issue.text}`);
+const texts = (input: ListInput, answer: ListCheck | null) =>
+  listIssues(input, answer, content).map((issue) => `${issue.step}: ${issue.text}`);
 
 describe("a list's issues", () => {
   it("counts the Draft cards short or over, in the singular or plural", () => {
-    const short: ListInput = { ...draft, mission_cards: ["supply_drop"], deployment_cards: [] };
-    expect(texts(short, check(violation("mission_cards_count")))).toEqual([
+    const short = check(
+      violation("mission_cards_count", { list: {} }, 1, 2),
+      violation("deployment_cards_count", { list: {} }, 0, 2),
+    );
+    expect(texts(draft, short)).toEqual([
       "pregame: Select 1 more Mission Card",
       "pregame: Select 2 more Deployment Cards",
     ]);
-    const over: ListInput = {
-      ...draft,
-      mission_cards: ["supply_drop", "frontlines", "hold_position"],
-    };
-    expect(texts(over, check())).toEqual(["pregame: List has 1 too many Mission Card"]);
+    const over = check(violation("mission_cards_count", { list: {} }, 3, 2));
+    expect(texts(draft, over)).toEqual(["pregame: List has 1 too many Mission Card"]);
   });
 
-  it("asks for a Faction Card, and still sees what is over without the engine", () => {
-    const spent = { ...totals, minerals_spent: 2100, gas_spent: 230 };
-    expect(texts({ ...draft, faction_card: null }, null, spent)).toEqual([
+  it("asks for a Faction Card, and says what is over", () => {
+    const answer = check(
+      violation("faction_card_missing", { faction_card: {} }),
+      violation("minerals_exceeded", { list: {} }, 2100, 2000),
+      violation("gas_exceeded", { list: {} }, 230, 200),
+    );
+    expect(texts({ ...draft, faction_card: null }, answer)).toEqual([
       "faction: Choose a faction card",
       "units: Minerals over the limit by 100",
       "tactical: Gas over the limit by 30",
     ]);
+    expect(texts({ ...draft, faction_card: null }, null)).toEqual([]);
   });
 
   it("words the engine's violations", () => {
@@ -155,14 +160,17 @@ describe("the status line", () => {
 
 describe("a step's note", () => {
   it("says what is picked", () => {
-    const note = (step: Parameters<typeof stepNote>[0], input = draft) =>
-      stepNote(step, input, totals, content);
+    const note = (step: Parameters<typeof stepNote>[0], input = draft, answer = check()) =>
+      stepNote(step, input, totals, answer, content);
     expect(note("pregame")).toBe("4 of 4 picked");
     expect(note("faction")).toBe("1 of 1 picked");
-    expect(note("faction", { ...draft, faction_card: "zerg_swarm" })).toBe("1 of 2 picked");
+    const creep = { report: { violations: [], creep_card_wanted: true } } as unknown as ListCheck;
+    expect(note("faction", { ...draft, faction_card: "zerg_swarm" }, creep)).toBe("1 of 2 picked");
     expect(note("tactical")).toBe("1 card · 25 gas");
     expect(note("units")).toBe("1 unit · 4 supply");
-    expect(stepNote("units", { ...draft, units: [] }, null, content)).toBe("0 units · — supply");
+    expect(stepNote("units", { ...draft, units: [] }, null, null, content)).toBe(
+      "0 units · — supply",
+    );
   });
 });
 
@@ -170,6 +178,6 @@ describe("a failed check", () => {
   it("leaves the issues unknown, not empty", () => {
     const draft = { name: "", units: [], mission_cards: [], deployment_cards: [] };
     const failed = { check: null, failure: "The engine refused the list." };
-    expect(knownIssues(draft as unknown as ListInput, failed, null, content)).toBeNull();
+    expect(knownIssues(draft as unknown as ListInput, failed, content)).toBeNull();
   });
 });

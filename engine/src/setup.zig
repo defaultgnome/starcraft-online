@@ -21,7 +21,7 @@ pub const Setup = struct {
     },
     roster: GameView.Roster = .open,
     /// With `minerals_max`, a Custom table's limits. Null gas with a set Mineral limit: a Setup
-    /// stored before Custom; gas is a tenth.
+    /// stored before Custom; gas is the scales' share (`gas_percent`).
     minerals_max: ?u16 = null,
     gas_max: ?u16 = null,
 

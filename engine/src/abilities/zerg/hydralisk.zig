@@ -63,7 +63,7 @@ fn ancillaryOn(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
         used[used_in_activation] = 0;
     } else {
         used[slotNow(&ctx.reader)] = 1;
-        try ctx.attackModifiers(.{ .tough = 1 });
+        try ctx.attackModifiers(.{ .guard = .{ .tough = 1 } });
     }
     try ctx.addEffect(unit, .{
         .source = .ancillary_carapace,
@@ -131,10 +131,7 @@ fn isRangedWeapon(reader: *const Reader, attacker: ids.UnitId, id: data.WeaponId
 
 /// R-142: measured once the attack has resolved.
 fn lungeEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
-    const hydralisk = switch (occasion.owner) {
-        .unit => |unit| unit,
-        .card => return false,
-    };
+    const hydralisk = occasion.owner.unitOrNull() orelse return false;
     const attack = occasion.trigger.attack_resolved;
     if (attack.target == hydralisk or reader.owner(attack.target) != occasion.player) return false;
     if (!reader.onBattlefield(attack.unit)) return false;

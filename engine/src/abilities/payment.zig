@@ -25,11 +25,9 @@ pub fn check(
     var total: u32 = 0;
     var smallest: u32 = std.math.maxInt(u32);
     for (paid, 0..) |index, at| {
-        if (index >= cards.len or index == used_card) return .payment_illegal;
+        if (!mayPay(view, player, used_card, index)) return .payment_illegal;
         if (std.mem.findScalar(CardIndex, paid[0..at], index) != null) return .payment_illegal;
-        if (cards[index].exhausted) return .payment_illegal;
         const resource = resourceOf(view, cards[index].card);
-        if (resource == 0) return .payment_illegal;
         total += resource;
         smallest = @min(smallest, resource);
     }
@@ -42,6 +40,33 @@ pub fn check(
     // No card may be one the cost is paid without.
     if (paid.len > 0 and total - smallest >= amount) return .payment_illegal;
     return null;
+}
+
+/// The cards `check` lets pay, each on its own: Ready, giving a resource, and not `used_card`.
+pub fn payers(
+    arena: std.mem.Allocator,
+    view: *const GameView,
+    player: ids.PlayerId,
+    used_card: ?CardIndex,
+) std.mem.Allocator.Error![]const CardIndex {
+    var found: std.ArrayList(CardIndex) = .empty;
+    for (0..view.players[player].cards.len) |index| {
+        const card: CardIndex = @intCast(index);
+        if (mayPay(view, player, used_card, card)) try found.append(arena, card);
+    }
+    return found.items;
+}
+
+fn mayPay(
+    view: *const GameView,
+    player: ids.PlayerId,
+    used_card: ?CardIndex,
+    index: CardIndex,
+) bool {
+    const cards = view.players[player].cards;
+    if (index >= cards.len or index == used_card) return false;
+    if (cards[index].exhausted) return false;
+    return resourceOf(view, cards[index].card) > 0;
 }
 
 /// Whether some of the player's Ready cards, but those of `left_out`, could pay `cost`.

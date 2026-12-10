@@ -10,7 +10,7 @@ const obstacle_types = @import("obstacles.zig");
 const polygon = @import("polygon.zig");
 const shapes = @import("shapes.zig");
 const terrain_rules = @import("terrain.zig");
-const TerrainMask = @import("board.zig").TerrainMask;
+const terrainBit = @import("board.zig").terrainBit;
 const Layer = obstacle_types.Layer;
 const Obstacles = obstacle_types.Obstacles;
 const Point = shapes.Point;
@@ -113,7 +113,7 @@ fn collect(arena: Allocator, obstacles: *const Obstacles) Allocator.Error![]cons
         const id: TerrainId = @intCast(index);
         if (piece.kind != .wall or !terrain_rules.blocksPassage(piece)) continue;
         if (!board.isPresent(id)) continue;
-        if (obstacles.passable & (@as(TerrainMask, 1) << @intCast(id)) != 0) continue;
+        if (obstacles.passable & terrainBit(id) != 0) continue;
         for (piece.footprint, 0..) |a, corner| {
             const b = piece.footprint[(corner + 1) % piece.footprint.len];
             try solids.append(arena, .{
@@ -212,11 +212,7 @@ pub fn project(p: Point, s: Segment) Point {
     if (along <= 0) return s.a;
     if (along >= length_squared) return s.b;
     return .{
-        .x = s.a.x + rounded(@as(i64, s.b.x - s.a.x) * along, length_squared),
-        .y = s.a.y + rounded(@as(i64, s.b.y - s.a.y) * along, length_squared),
+        .x = s.a.x + int_math.rounded(@as(i64, s.b.x - s.a.x) * along, length_squared),
+        .y = s.a.y + int_math.rounded(@as(i64, s.b.y - s.a.y) * along, length_squared),
     };
-}
-
-fn rounded(numerator: i64, denominator: i64) i32 {
-    return @intCast(@divFloor(2 * numerator + denominator, 2 * denominator));
 }

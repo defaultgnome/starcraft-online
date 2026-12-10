@@ -5,15 +5,13 @@ import type { ContentData } from "../../gen/data";
 import type { DeployCheck, GameView, Point } from "../../gen/engine";
 import type { BoardModel, DeployPick } from "../board/board-state";
 import { inchLabel } from "../board/ruler";
-import { baseReach } from "../board/base-shape";
-import { baseOfProfile, ownEntryStretches, startLines } from "./entry-edge";
 import { onMap, type Preview } from "./path-pick";
+import { baseOfProfile } from "./reserve-base";
 import type { Staged } from "./staged";
 import { turnable, turned } from "./turn";
 
 export interface EntryPickOptions {
   view: () => GameView;
-  seat: () => number | null;
   content: () => ContentData;
   engine: () => Engine | null;
   board: BoardModel;
@@ -87,12 +85,8 @@ export function createEntryPick(options: EntryPickOptions) {
   };
 }
 
-/** What the engine and the content say of a Deploy: the Entry Edges, the Base and the check. */
+/** What the engine and the content say of a Deploy: the Base it is set as, and the check. */
 function deployLookups(options: EntryPickOptions) {
-  const edges = () => {
-    const seat = options.seat();
-    return seat === null ? [] : ownEntryStretches(options.view(), options.content(), seat);
-  };
   const baseOf = (unit: number) => {
     const id = options.view().units.find((other) => other.id === unit)?.profile;
     const profile = options.content().units.find((other) => other.id === id);
@@ -106,23 +100,22 @@ function deployLookups(options: EntryPickOptions) {
       ? { kind: "failed", message: answer.failure }
       : { kind: "ok", check: answer.ok };
   };
-  /** The Entry Edges, and how far a Leading Model gets from where it starts on them. */
+  /**
+   * The Entry Edges, and how far a Leading Model gets from where it starts on them. The engine
+   * moves the start lines out by the Base's reach, whichever way it ends up facing, so an oval or
+   * cross starts off the table by its full length.
+   */
   const pickOf = (unit: number, to: Point | null, facing: number): DeployPick => {
-    const stretches = edges();
-    const base = baseOf(unit);
-    // The reach does not depend on the spot: any one tells it.
+    // The edges and the reach do not depend on the spot: any one tells them.
     const found = checkOf(unit, to ?? { x: 0, y: 0 });
-    // The start lines move out by the Base's reach, whichever way it ends up facing (the engine's
-    // `entryAlong`), so an oval or cross starts off the table by its full length.
-    const reach =
-      found.kind === "ok" && found.check.reach > 0 && base !== null
-        ? { lines: startLines(stretches, baseReach(base)), distance: found.check.reach }
-        : null;
+    const base = baseOf(unit);
+    if (found.kind !== "ok") return { edges: [], reach: null, ghost: null };
+    const { edges, starts, reach, from, within } = found.check;
     const ghost =
-      to === null || found.kind !== "ok" || found.check.from === null || base === null
+      to === null || from === null || base === null
         ? null
-        : { at: to, from: found.check.from, base, facing, ok: found.check.within };
-    return { edges: stretches, reach, ghost };
+        : { at: to, from, base, facing, ok: within };
+    return { edges, reach: reach > 0 ? { lines: starts, distance: reach } : null, ghost };
   };
   return { baseOf, checkOf, pickOf };
 }

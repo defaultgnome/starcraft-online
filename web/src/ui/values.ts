@@ -52,6 +52,11 @@ export const mineralsLabelOf = (limits: Limits): number =>
 export const formatMinerals = (minerals: number): string =>
   `${minerals.toLocaleString("en-US")} minerals`;
 
+/** "1 card", "0 cards". */
+export function counted(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? "" : "s"}`;
+}
+
 export function parseFaction(stored: string | null): Faction {
   return FACTIONS.find((faction) => faction === stored) ?? "terran";
 }

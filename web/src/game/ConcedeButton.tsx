@@ -1,7 +1,8 @@
 // Concede, asked twice: it cannot be taken back.
+import { Portal } from "@solidjs/web";
 import { createSignal } from "solid-js";
-import { Button } from "../ui/Button";
-import { Dialog } from "../ui/Dialog";
+import { ConfirmDialog } from "../ui/ConfirmDialog";
+import { MenuButton } from "./GameMenu";
 
 export function ConcedeButton(props: {
   /** The game has its result already (play-on): conceding only ends it. */
@@ -15,25 +16,23 @@ export function ConcedeButton(props: {
   };
   return (
     <>
-      <Button size="small" color="danger" onClick={() => setAsking(true)}>
-        Concede
-      </Button>
-      <Dialog open={asking()} onClose={() => setAsking(false)} title="Concede the game?">
-        <p>
-          {props.recorded
-            ? "The game ends. The recorded result stays."
-            : "Your opponent wins. This cannot be undone."}
-        </p>
-        <div class="mt-5 flex flex-wrap justify-end gap-2">
-          {/* First in focus: Enter on a fresh pop-up must not concede. */}
-          <Button size="small" color="secondary" autofocus onClick={() => setAsking(false)}>
-            Keep playing
-          </Button>
-          <Button size="small" color="danger" onClick={concede}>
-            Concede
-          </Button>
-        </div>
-      </Dialog>
+      <MenuButton label="Concede" danger onClick={() => setAsking(true)} />
+      {/* Out of the menu: a dialog inside a closed popover does not show. */}
+      <Portal>
+        <ConfirmDialog
+          open={asking()}
+          title="Concede the game?"
+          body={
+            props.recorded
+              ? "The game ends. The recorded result stays."
+              : "Your opponent wins. This cannot be undone."
+          }
+          action="Concede"
+          cancel="Keep playing"
+          onCancel={() => setAsking(false)}
+          onConfirm={concede}
+        />
+      </Portal>
     </>
   );
 }

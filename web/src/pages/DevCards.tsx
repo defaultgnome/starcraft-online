@@ -7,6 +7,7 @@ import { Async } from "../data/Async";
 import { isVersionName, useContentData } from "../data/content";
 import { ApiError } from "../data/errors";
 import { CardsView } from "../game/CardsView";
+import { UnitInfoHost } from "../game/UnitInfo";
 import { UnitRow } from "../game/UnitsView";
 import { useEngine } from "../engine/use-engine";
 import { allCardModels, allUnitModels } from "../game/view-model";
@@ -43,6 +44,7 @@ function Preview(props: { data: ContentData }) {
   const { engine } = useEngine();
   return (
     <>
+      <UnitInfoHost />
       <h1 class="h1 text-3xl">Cards · rules version {props.data.rules_version}</h1>
       <div class="flex max-w-xl flex-col gap-2">
         <h2 class="cap t1">Units {props.data.units.length}</h2>

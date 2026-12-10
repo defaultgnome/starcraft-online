@@ -234,6 +234,7 @@ test "on scattered boards every shortest path walks, and reach gives its length"
             const path = try paths.shortestPath(a, &obstacles, start, end, 1200);
             const length = if (path) |p| p.length else null;
             try expectEqual(length, reach.reachDistance(&found, end));
+            try expectEqual(length != null, reach.reachable(&found, end));
             const p = path orelse continue;
             const between = p.points[1 .. p.points.len - 1];
             const walked = traverse.checkPath(&obstacles, start, between, end);

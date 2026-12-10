@@ -63,11 +63,33 @@ test "checkMove judges drawn waypoints, the end and a charge" {
         \\{"unit":1,"leader":0,"to":{"x":700,"y":1200},"waypoints":[],"distance":199}
     , "\"problem\":\"too_far\"");
     try expectMove(
-        \\{"unit":1,"leader":0,"to":{"x":700,"y":1200},"charge_targets":[2]}
+        \\{"kind":"charge","unit":1,"leader":0,"to":{"x":700,"y":1200},"charge_targets":[2]}
     , "\"problem\":\"target_not_engaged\"");
     try expectMove(
-        \\{"unit":1,"leader":0,"to":{"x":1370,"y":1000},"distance":1200,"charge_targets":[2]}
+        \\{"kind":"charge","unit":1,"leader":0,"to":{"x":1370,"y":1000},"distance":1200,
+        \\"charge_targets":[2]}
     , "\"problem\":null");
+}
+
+test "checkMove drops a charged Unit off the battlefield, and leaves unknown targets to Confirm" {
+    const engaged =
+        \\"unit":1,"leader":0,"to":{"x":1370,"y":1000},"distance":1200
+    ;
+    const charged = "{\"kind\":\"charge\"," ++ engaged ++ ",\"charge_targets\":[2,99]}";
+    try expectMove(charged, "\"problem\":null");
+    // Not known here: any enemy may be Engaged.
+    try expectMove("{\"kind\":\"charge\"," ++ engaged ++ "}", "\"problem\":null");
+    try expectMove("{" ++ engaged ++ "}", "\"problem\":\"end_illegal\"");
+}
+
+test "checkMove answers for a Unit in Reserves without judging a path" {
+    const units_end = comptime std.mem.indexOf(u8, view_json, "],\n\"decisions\"").?;
+    const reserve_json = view_json[0..units_end] ++
+        \\,{"id":3,"owner":0,"profile":"marine","deployed":false,"models":[]}],"decisions":[]}
+    ;
+    try expectContains(abi.checkMoveJson, reserve_json,
+        \\"move":{"unit":3,"leader":0,"to":{"x":700,"y":1400},"ability":"blink"}
+    , "\"problem\":\"in_reserves\"");
 }
 
 test "moveReach shades the cells the Leading Model may end in" {
@@ -197,7 +219,7 @@ test "queries refuse a request out of bounds" {
         \\{"unit":1,"leader":0,"to":{"x":700,"y":1400},"distance":8192}
     , "\"problem\":null");
     try expectMove(
-        \\{"unit":1,"leader":0,"to":{"x":700,"y":1400},"charge_targets":[1]}
+        \\{"kind":"charge","unit":1,"leader":0,"to":{"x":700,"y":1400},"charge_targets":[1]}
     , "A charge needs enemy Units");
     try expectContains(abi.moveReachJson, view_json,
         \\"reach":{"unit":1,"leader":0,"distance":3001}
@@ -416,6 +438,16 @@ test "checkMove judges an ability's path by the ability's own rule" {
     // A path the ability does not read, and a MORPH only its use can judge.
     try expectAbility("scanner_sweep", "{\"x\":700,\"y\":1100}", "\"problem\":\"end_illegal\"");
     try expectAbility("ravager_morph", "{\"x\":700,\"y\":1100}", "\"problem\":\"not_previewed\"");
+}
+
+test "previewMove says the reach: the Speed, or the distance of an ability's move" {
+    const move = "\"move\":{\"unit\":1,\"leader\":0,\"to\":{\"x\":700,\"y\":1100}";
+    const speed = move ++ "},\"placed\":[]";
+    try expectContains(abi.queryJson("previewMove"), view_json, speed, "\"reach\":400");
+    const leg = move ++ ",\"ability\":\"leg_enhancements\"},\"placed\":[]";
+    try expectContains(abi.queryJson("previewMove"), view_json, leg, "\"reach\":200");
+    const blink = move ++ ",\"ability\":\"blink\"},\"placed\":[]";
+    try expectContains(abi.queryJson("previewMove"), view_json, blink, "\"reach\":null");
 }
 
 test "checkMove lets only a PLACE without keep-out engage, and only in Assault" {

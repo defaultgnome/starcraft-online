@@ -66,7 +66,7 @@ pub const GameView = struct {
         var mask = geometry.allPresent(terrain_count);
         for (view.removed_terrain) |id| {
             if (id >= terrain_count) continue;
-            mask &= ~(@as(geometry.TerrainMask, 1) << @intCast(id));
+            mask &= ~geometry.terrainBit(id);
         }
         return mask;
     }
@@ -79,6 +79,13 @@ pub const GameView = struct {
     pub fn findUnit(view: *const GameView, unit_id: ids.UnitId) ?*const Unit {
         for (view.units) |*unit| {
             if (unit.id == unit_id) return unit;
+        }
+        return null;
+    }
+
+    pub fn findToken(view: *const GameView, token_id: u16) ?*const Token {
+        for (view.tokens) |*token| {
+            if (token.id == token_id) return token;
         }
         return null;
     }

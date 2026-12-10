@@ -78,8 +78,12 @@ const shaped = (
 export const devGameView: GameView = {
   ...base,
   mission: "frontlines",
+  deployment: "breach",
   units: [
-    ...base.units,
+    // The Marauder already activated this phase: drawn dimmed, its row marked.
+    ...base.units.map((unit) =>
+      unit === marauders ? { ...unit, activated_in: "movement" as const } : unit,
+    ),
     { ...marauders, id: 3, owner: 0, deployed: false },
     { ...marines, id: 4, owner: 1, models: [] },
     shaped(5, 2300, "hydralisk", oval),

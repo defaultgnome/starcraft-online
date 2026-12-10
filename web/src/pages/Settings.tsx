@@ -1,3 +1,4 @@
+import { byId } from "../data/ids";
 import { useNavigate, useParams } from "@solidjs/router";
 import { createMemo, Match, Show, Switch } from "solid-js";
 import { useSession } from "../data/session";
@@ -18,9 +19,7 @@ export default function Settings() {
   const params = useParams<{ section?: string }>();
   const navigate = useNavigate();
   const session = useSession();
-  const section = createMemo(
-    (): Section => sections.find((item) => item.id === params.section) ?? sections[0],
-  );
+  const section = createMemo((): Section => byId(sections, params.section) ?? sections[0]);
   useTitle(() => `Settings: ${section().label}`);
   const head = () => sectionHead(section(), session.user()?.guest ?? false);
   return (

@@ -132,17 +132,12 @@ fn deepTunnelResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
 }
 
 fn burrowOf(reader: *const Reader, unit: ids.UnitId) ?u16 {
-    for (reader.view.tokens) |token| {
-        if (token.kind == .ravager_burrow and token.from_unit == unit) return token.id;
-    }
-    return null;
+    return tokens.madeBy(reader.view, .ravager_burrow, unit);
 }
 
 fn deepTunnelDue(reader: *const Reader, occasion: abilities.Occasion) bool {
-    return switch (occasion.owner) {
-        .unit => |unit| burrowOf(reader, unit) != null,
-        .card => false,
-    };
+    const unit = occasion.owner.unitOrNull() orelse return false;
+    return burrowOf(reader, unit) != null;
 }
 
 fn deepTunnelAsk(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {

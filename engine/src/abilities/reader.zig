@@ -220,11 +220,9 @@ pub const Reader = struct {
     /// when there is no such token.
     pub fn tokenWithin(reader: *const Reader, id: ids.UnitId, token: u16, distance: i32) bool {
         if (!reader.onBattlefield(id)) return false;
-        for (reader.view.tokens) |held| {
-            if (held.id != token) continue;
-            for (reader.unit(id).models) |model| {
-                if (geometry.circlesWithin(circleOf(model), held.circle, distance)) return true;
-            }
+        const held = reader.view.findToken(token) orelse return false;
+        for (reader.unit(id).models) |model| {
+            if (geometry.circlesWithin(circleOf(model), held.circle, distance)) return true;
         }
         return false;
     }

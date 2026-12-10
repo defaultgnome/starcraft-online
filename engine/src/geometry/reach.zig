@@ -59,6 +59,23 @@ pub fn reachDistance(reach: *const Reach, end: Point) ?u32 {
     return null;
 }
 
+/// Whether there is a way to end at `end` within the budget: `reachDistance` without finding the
+/// shortest, so the first last leg that is clear answers and nothing is sorted.
+pub fn reachable(reach: *const Reach, end: Point) bool {
+    const graph = &reach.graph;
+    const origin = graph.source.origin(end);
+    // No way round is shorter than the straight line.
+    if (int_math.lengthFloor(origin, end) > graph.budget) return false;
+    if (!traverse.endpointFits(&graph.obstacles, end)) return false;
+    if (traverse.legClear(&graph.obstacles, origin, end)) return true;
+    for (graph.nodes, graph.distances) |node, distance| {
+        if (distance > graph.budget) continue;
+        if (distance + int_math.lengthFloor(node, end) > graph.budget) continue;
+        if (traverse.legClear(&graph.obstacles, node, end)) return true;
+    }
+    return false;
+}
+
 /// The shortest way to end at `end`, from the search already made; only for a Reach from a point.
 pub fn reachPath(
     arena: Allocator,

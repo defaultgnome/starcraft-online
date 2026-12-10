@@ -1,9 +1,8 @@
 import { For, Show } from "solid-js";
 import type { AbilityText, UnitProfile, Upgrade, Weapon } from "../../gen/data";
 import { DataErrorLink } from "../../ui/DataErrorLink";
-import { RESOURCE_NAMES } from "../../ui/values";
+import { counted, RESOURCE_NAMES } from "../../ui/values";
 import { baseWords } from "./base-words";
-import { counted } from "./list-issues";
 import {
   abilityGroups,
   effectText,
@@ -14,12 +13,12 @@ import {
   words,
 } from "./unit-sheet";
 
-/** Everything a Unit Card prints. */
-export function UnitSheet(props: { profile: UnitProfile }) {
+/** Everything a Unit Card prints. `in_game` leaves out the list-building costs. */
+export function UnitSheet(props: { profile: UnitProfile; in_game?: boolean }) {
   const profile = () => props.profile;
   return (
     <div class="t1 flex flex-col gap-4 text-sm">
-      <Facts profile={profile()} />
+      <Facts profile={profile()} in_game={props.in_game} />
       <Weapons profile={profile()} />
       <For each={abilityGroups(profile().abilities)}>
         {(group) => (
@@ -35,7 +34,9 @@ export function UnitSheet(props: { profile: UnitProfile }) {
         <section>
           <h3 class="cap tl mb-1">Upgrades</h3>
           <For each={profile().upgrades}>
-            {(upgrade) => <UpgradeLine upgrade={upgrade} profile={profile()} />}
+            {(upgrade) => (
+              <UpgradeLine upgrade={upgrade} profile={profile()} in_game={props.in_game} />
+            )}
           </For>
         </section>
       </Show>
@@ -44,7 +45,7 @@ export function UnitSheet(props: { profile: UnitProfile }) {
   );
 }
 
-function Facts(props: { profile: UnitProfile }) {
+function Facts(props: { profile: UnitProfile; in_game?: boolean }) {
   const stats = () => {
     const card = props.profile;
     const inches = (value: number | null) => (value === null ? null : `${value}"`);
@@ -81,12 +82,14 @@ function Facts(props: { profile: UnitProfile }) {
         {props.profile.unique ? " · Unique" : ""} ·{" "}
         {props.profile.combat_tags.map(words).join(", ")}
       </p>
-      <p>
-        {props.profile.composition
-          .map((each) => `${counted(each.models, "model")}: ${each.cost_minerals} minerals`)
-          .join(" · ")}
-      </p>
-      <p>Supply {supply()}</p>
+      <Show when={!props.in_game}>
+        <p>
+          {props.profile.composition
+            .map((each) => `${counted(each.models, "model")}: ${each.cost_minerals} minerals`)
+            .join(" · ")}
+        </p>
+        <p>Supply {supply()}</p>
+      </Show>
     </section>
   );
 }
@@ -129,7 +132,7 @@ function Weapons(props: { profile: UnitProfile }) {
                     <td class="pr-3">{rateText(weapon.rate_of_attack)}</td>
                     <td class="pr-3">{weapon.hit}+</td>
                     <td class="pr-3">{weapon.damage}</td>
-                    <td>
+                    <td class="whitespace-normal">
                       {weapon.surge_dice
                         ? `${words(weapon.surge_dice)} vs ${weapon.surge_tags.join(", ")}`
                         : "—"}
@@ -173,7 +176,7 @@ function Ability(props: { ability: AbilityText; profile: UnitProfile }) {
   );
 }
 
-function UpgradeLine(props: { upgrade: Upgrade; profile: UnitProfile }) {
+function UpgradeLine(props: { upgrade: Upgrade; profile: UnitProfile; in_game?: boolean }) {
   const cost = () =>
     props.upgrade.cost_minerals
       .map((minerals, at) => `${minerals} (${props.profile.composition[at]?.models ?? "?"})`)
@@ -183,8 +186,8 @@ function UpgradeLine(props: { upgrade: Upgrade; profile: UnitProfile }) {
       <p>
         <span class="t0 font-semibold">{props.upgrade.name}</span>
         <span class="tl">
-          {" "}
-          · {cost()} minerals{props.upgrade.specialist ? " · Specialist" : ""}
+          {props.in_game ? "" : ` · ${cost()} minerals`}
+          {props.upgrade.specialist ? " · Specialist" : ""}
         </span>
       </p>
       <For each={props.upgrade.effects}>

@@ -3,6 +3,7 @@ import { createEffect, createMemo, createSignal } from "solid-js";
 import type { Engine } from "../../engine/engine";
 import type { ContentData } from "../../gen/data";
 import type {
+  ActionKind,
   Command,
   Decision,
   DecisionDisplacement,
@@ -12,20 +13,22 @@ import type {
   Point,
   ServerMessageRejectReason,
 } from "../../gen/engine";
+import { byId } from "../../data/ids";
 import { toast } from "../../ui/toast";
 import { inputOpening, reactionRow } from "./ability-pick";
-import type { BoardModel } from "../board/board-state";
+import type { BoardModel, Readout } from "../board/board-state";
 import { baseOfCircle, baseReach } from "../board/base-shape";
 import { tools } from "../tools";
 import { ability_problem_words, problem_words } from "./action-words";
-import { createActivation } from "./activation";
+import { createActivation, isPathStaged } from "./activation";
 import { casualtyMenu } from "./casualties";
 import { createChargeMemory, type Declared } from "./charge-memory";
 import { asksAction, deciderOf, passLabel, topDecision } from "./decision";
-import type { Menu } from "./menu";
+import type { Menu, MenuEntry } from "./menu";
 import { onMap, type Preview } from "./path-pick";
-import { unitName } from "./prompt";
-import { commandOf, defaultStaged, type Staged } from "./staged";
+import { previewedCard } from "./prompt";
+import { unitName } from "../unit-name";
+import { commandOf, defaultStaged, isDefault, type Staged } from "./staged";
 
 export interface PlayOptions {
   view: () => GameView;
@@ -50,6 +53,13 @@ export interface Warning {
   failed: boolean;
 }
 
+/** What a click can arm and then fire: the Pass, an option, an Action, a pick's entry. */
+export type FireTarget =
+  | { kind: "pass" }
+  | { kind: "option"; option: number }
+  | { kind: "action"; action: ActionKind }
+  | { kind: "entry"; entry: MenuEntry };
+
 export type Play = ReturnType<typeof createPlay>;
 
 export function createPlay(options: PlayOptions) {
@@ -57,37 +67,51 @@ export function createPlay(options: PlayOptions) {
   const yours = () => isYours(decision(), options.seat());
   const { staged, setStaged, warning, setWarning, stage, leave } = createStaging(yours);
   const memory = createChargeMemory();
+  const yoursAnd = yoursWhen(decision, yours);
   const activation = createActivation({
     ...options,
-    locked: () => {
-      const top = topDecision(options.view());
-      if (top === null || !isYours(top, options.seat())) return false;
-      return "charge_move" in top || "ability_input" in top || "displacement" in top;
-    },
-    asked: () => {
-      const top = decision();
-      return top !== null && asksAction(top) && yours();
-    },
+    locked: yoursAnd(owesMove),
+    asked: yoursAnd(asksAction),
     stage,
     leave,
   });
+  glowAble(options.board, decision, yours, activation);
   const sender = createSender(options, memory.declare, () => {
     const top = decision();
     const picked = staged();
-    return top !== null && picked !== null && yours() ? commandOf(picked, top) : null;
+    if (top === null || picked === null || !yours()) return null;
+    return commandOf(activation.sent(picked), top);
   });
-  const preview = (): Preview =>
-    previewOf(staged(), activation, options.board, sender.command() !== null);
+  // `preview`: a memo, as each read of a staged Deploy's preview would ask the engine again.
+  const preview = createMemo(
+    (): Preview => previewOf(staged(), activation, options.board, sender.command() !== null),
+  );
   const confirmable = () => preview().ready && !sender.pending() && options.open();
-  const parts = { activation, sender, memory, setStaged, setWarning };
-  const restage = createRestaging(options, parts);
+  const restage = createRestaging(options, { activation, sender, memory, setStaged, setWarning });
   const confirmation = createConfirmation(options, { preview, confirmable, sender, setWarning });
   const pass = createPass(decision, () => warning() === null, activation, stage);
-  const menu = () => menuOf(options, decision(), { activation, staged: staged(), stage, pass });
+  const menu = createMemo(() =>
+    yours() ? menuOf(options, decision(), { activation, staged: staged(), stage, pass }) : null,
+  );
+  const firing = createFiring({
+    decision,
+    yours,
+    staged,
+    stage,
+    pass,
+    activation,
+    board: options.board,
+    restage,
+    confirmable,
+    pending: sender.pending,
+    confirm: confirmation.confirm,
+  });
 
   return {
     decision,
     yours,
+    ...pathControlsOf(options, activation, { yours, staged, preview }),
+    hover: createDraftPreview(options, decision, staged, yours),
     staged,
     stage,
     preview,
@@ -97,37 +121,51 @@ export function createPlay(options: PlayOptions) {
     actions: activation.actions,
     chooseAction: activation.chooseAction,
     cycle: activation.cycle,
-    /** A Unit picked off the board, as from a side panel. */
-    select(unit: number) {
-      if (activation.targeted(unit)) return;
-      if (unit !== options.board.selected()) activation.select(unit);
-    },
-    /** The ability being aimed. */
+    select: selectFrom(options.board, activation),
     ability: activation.aimed,
     draggable: activation.draggable,
     drag: activation.drag,
     warning,
     ...createTurning({ decision, yours, staged, activation, sender }),
-    /** Something is picked that Cancel would undo. */
-    cancellable: () => staged() !== null || activation.action() !== null,
     ...confirmation,
-    cancel: () => restage(decision()),
+    ...firing,
+    tap: displacingOr(options, yoursAnd, stage, firing.tap),
     pass,
-    /** What the pick or the casualty removal asks beside the board. */
-    menu: () => (yours() ? menu() : null),
-    tap(unit: number | null, world: Point) {
-      const top = decision();
-      if (top !== null && "displacement" in top && yours()) {
-        return aimSpot(options, stage, top.displacement, world);
-      }
-      tapOn(options.board, activation, unit, world);
-    },
-    received(events: Event[], ack: number | null) {
-      // Before the new view lands, so the Charge move it asks for knows its targets.
-      memory.heard(events);
-      sender.received(ack);
-    },
+    menu,
+    received: receiverOf(memory, sender),
     rejected: sender.rejected,
+  };
+}
+
+type YoursAnd = (test: (top: Decision) => boolean) => () => boolean;
+
+/** A test of the decision on top, true only while it is yours. */
+function yoursWhen(decision: () => Decision | null, yours: () => boolean): YoursAnd {
+  return (test) => () => {
+    const top = decision();
+    return top !== null && yours() && test(top);
+  };
+}
+
+/** A move is owed: no other Unit may be picked up. */
+function owesMove(top: Decision): boolean {
+  return "charge_move" in top || "ability_input" in top || "displacement" in top;
+}
+
+/** A tap aims the pushed-aside thing while a Displacement is asked; else it is `tap`'s. */
+function displacingOr(
+  options: PlayOptions,
+  yoursAnd: YoursAnd,
+  stage: (staged: Staged | null) => void,
+  tap: (unit: number | null, world: Point) => void,
+) {
+  const displacing = yoursAnd((top) => "displacement" in top);
+  return (unit: number | null, world: Point) => {
+    const top = topDecision(options.view());
+    if (top !== null && "displacement" in top && displacing()) {
+      return aimSpot(options, stage, top.displacement, world);
+    }
+    tap(unit, world);
   };
 }
 
@@ -136,7 +174,7 @@ interface Turning {
   yours: () => boolean;
   staged: () => Staged | null;
   activation: Activation;
-  sender: ReturnType<typeof createSender>;
+  sender: Sender;
 }
 
 /** The turn controls (R-192): only while staging an Action with a Model that is not round. */
@@ -151,6 +189,175 @@ function createTurning({ decision, yours, staged, activation, sender }: Turning)
     /** Turns it `step` of 64. */
     turn(step: number) {
       if (yours() && !sender.pending()) activation.turn(step);
+    },
+  };
+}
+
+/** Own Units pulse only while a Unit is to be picked, not while one is mid-turn. */
+function glowAble(
+  board: BoardModel,
+  decision: () => Decision | null,
+  yours: () => boolean,
+  activation: Activation,
+) {
+  createEffect(
+    (): number[] => {
+      const top = decision();
+      return top !== null && yours() && "activation" in top ? activation.able() : [];
+    },
+    (ids) => board.setAble(ids),
+  );
+}
+
+/** The readout beside the ghost of a staged move, and the Formation control. */
+function pathControlsOf(
+  options: PlayOptions,
+  activation: Activation,
+  {
+    yours,
+    staged,
+    preview,
+  }: { yours: () => boolean; staged: () => Staged | null; preview: () => Preview },
+) {
+  const readout = createMemo(() => readoutOf(staged(), preview()));
+  createEffect(readout, (next) => options.board.setReadout(next));
+  return {
+    readout,
+    formation: activation.formation,
+    setFormation: activation.setFormation,
+    resetPlaced: activation.resetPlaced,
+    /** The control shows: a path is open for a Unit of more than one Model. */
+    formationShown: () => {
+      const unit = activation.pathUnit();
+      const models = unit === null ? 0 : (byId(options.view().units, unit)?.models.length ?? 0);
+      return yours() && models > 1;
+    },
+    /** Some Model was put down by hand (Keep shape's own placements do not count). */
+    hasPlaced: () => activation.handed() > 0,
+  };
+}
+
+/** What is drawn beside the ghost of a staged path: its words, red when it is refused. */
+function readoutOf(staged: Staged | null, preview: Preview): Readout | null {
+  if (staged === null || !isPathStaged(staged) || preview.lines.length === 0) return null;
+  return { lines: preview.lines, bad: preview.bad === true };
+}
+
+/** The staged attack's target tapped again: a second click sends, as on a petal. */
+function resent(picked: Staged | null, unit: number | null, send: () => void): boolean {
+  if (unit === null || picked === null) return false;
+  if (picked.kind !== "ranged_attack" && picked.kind !== "close_combat_attack") return false;
+  if (picked.target !== unit) return false;
+  send();
+  return true;
+}
+
+/** A Unit picked off the board, as from a side panel. */
+function selectFrom(board: BoardModel, activation: Activation) {
+  return (unit: number) => {
+    if (activation.targeted(unit)) return;
+    if (unit !== board.selected()) activation.select(unit);
+  };
+}
+
+function receiverOf(memory: ReturnType<typeof createChargeMemory>, sender: Sender) {
+  return (events: Event[], ack: number | null) => {
+    // Before the new view lands, so the Charge move it asks for knows its targets.
+    memory.heard(events);
+    sender.received(ack);
+  };
+}
+
+interface Firing {
+  decision: () => Decision | null;
+  yours: () => boolean;
+  staged: () => Staged | null;
+  stage: (staged: Staged | null) => void;
+  pass: () => void;
+  activation: Activation;
+  board: BoardModel;
+  restage: (top: Decision | null) => void;
+  confirmable: () => boolean;
+  pending: () => boolean;
+  confirm: () => void;
+}
+
+/** Arm then fire: a first click stages, a second on the same thing sends; Esc steps back. */
+function createFiring(parts: Firing) {
+  const { decision, yours, staged, activation, board, restage, confirmable } = parts;
+  const optionKind = () => {
+    const top = decision();
+    return top !== null && "draft_pick" in top ? "draft_pick" : "choose";
+  };
+  const armed = (target: FireTarget): boolean => {
+    const picked = staged();
+    switch (target.kind) {
+      case "pass":
+        return picked?.kind === "pass";
+      case "option":
+        return (
+          picked?.kind === optionKind() && "option" in picked && picked.option === target.option
+        );
+      case "action":
+        return activation.action() === target.action;
+      case "entry":
+        return target.entry.selected && target.entry.fires !== false;
+    }
+  };
+  const arm = (target: FireTarget) => {
+    switch (target.kind) {
+      case "pass":
+        return parts.pass();
+      case "option":
+        return parts.stage({ kind: optionKind(), option: target.option });
+      case "action":
+        return activation.chooseAction(target.action);
+      case "entry":
+        return target.entry.choose();
+    }
+  };
+  const fire = (target: FireTarget) => {
+    if (!yours() || parts.pending()) return;
+    if (!armed(target)) return arm(target);
+    if (confirmable()) parts.confirm();
+  };
+  return {
+    armed,
+    // A second tap on the staged move's ghost (or on the end a first tap just staged) sends it in
+    // one gesture, by design: it still needs `confirmable`, and the C7 warning still shows.
+    /** A second tap on the staged move's ghost sends it, as a petal's second click does. */
+    doubleTap(world: Point): boolean {
+      const picked = staged();
+      if (picked === null || !activation.onGhost(picked, world)) return false;
+      const action = activation.action();
+      if (action === null) parts.confirm();
+      else fire({ kind: "action", action });
+      return true;
+    },
+    /** A tap on the board; the staged attack's target again sends it, as a petal does. */
+    tap(unit: number | null, world: Point) {
+      if (!resent(staged(), unit, () => confirmable() && parts.confirm())) {
+        tapOn(board, activation, unit, world);
+      }
+    },
+    /** Armed and sendable: a second click sends. */
+    ready: (target: FireTarget) => armed(target) && confirmable(),
+    fire,
+    /** Esc: unstage, else disarm the Action, else deselect the Unit. */
+    back() {
+      if (parts.pending()) return;
+      const top = decision();
+      const picked = staged();
+      if (yours() && picked !== null && !isDefault(picked, top)) {
+        const action = activation.action();
+        // The same Action again, with a fresh pick.
+        if (action !== null && action !== "hold" && picked.kind !== "pass") {
+          return activation.chooseAction(action);
+        }
+        return restage(top);
+      }
+      if (activation.action() !== null) return restage(top);
+      if (board.selected() !== null) activation.select(null);
     },
   };
 }
@@ -177,6 +384,34 @@ interface Asking {
   pass: () => void;
 }
 
+/** Shows the hovered or staged draft option's Deployment Card on the board; returns the hover. */
+function createDraftPreview(
+  options: PlayOptions,
+  decision: () => Decision | null,
+  staged: () => Staged | null,
+  yours: () => boolean,
+) {
+  // Tied to the decision it was over: removed chips never say the pointer left.
+  const [over, setOver] = createSignal<{ top: Decision | null; at: number } | null>(null);
+  const hover = (at: number | null) => setOver(at === null ? null : { top: decision(), at });
+  createEffect(
+    () => {
+      const top = decision();
+      const picked = staged();
+      if (top === null || !yours()) return null;
+      const option = picked?.kind === "draft_pick" ? picked.option : null;
+      const now = over();
+      const at = now !== null && now.top === top ? now.at : null;
+      return previewedCard(top, options.content(), at, option);
+    },
+    (card) => {
+      options.board.showDraft(card);
+    },
+  );
+  return hover;
+}
+
+/** What the pick or the casualty removal asks beside the board. */
 function menuOf(options: PlayOptions, top: Decision | null, asking: Asking): Menu | null {
   const { activation, staged, stage, pass } = asking;
   if (top === null) return null;
@@ -209,7 +444,7 @@ function createStaging(yours: () => boolean) {
 
 interface Restaging {
   activation: Activation;
-  sender: ReturnType<typeof createSender>;
+  sender: Sender;
   memory: ReturnType<typeof createChargeMemory>;
   setStaged: (staged: Staged | null) => void;
   setWarning: (warning: Warning | null) => void;
@@ -281,6 +516,7 @@ function createConfirmation(options: PlayOptions, parts: Confirmation) {
 }
 
 type Activation = ReturnType<typeof createActivation>;
+type Sender = ReturnType<typeof createSender>;
 
 function previewOf(
   staged: Staged | null,
@@ -308,6 +544,8 @@ function abilityPreview(board: BoardModel, path: LeaderPath, sendable: boolean):
   if (!same) return { lines: [], ready: sendable, lost: [] };
   const { problem } = check;
   if (problem === null) return { lines: [], ready: sendable, lost, mover: move.unit };
+  // A Unit in Reserves has nothing on the board to preview; its use sets it.
+  if (problem === "in_reserves") return { lines: [], ready: sendable, lost: [] };
   if (problem === "not_previewed") {
     return { lines: [problem_words[problem]], ready: sendable, lost: [] };
   }

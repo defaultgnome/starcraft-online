@@ -111,7 +111,8 @@ const versions_typescript = header ++ versions: {
     break :versions text ++ "};\n";
 };
 
-/// The limits the web states to a player before the server or the engine refuses.
+/// The limits the web states to a player before the server or the engine refuses, and the rule
+/// constants it needs before it asks the engine.
 const limits_typescript = header ++ limits: {
     const geometry = engine.geometry.limits;
     break :limits constants(api, &.{
@@ -135,9 +136,11 @@ const limits_typescript = header ++ limits: {
         "footprint_vertex_count_max",
         "access_point_count_max",
         "terrain_stack_depth_max",
-    }) ++ constants(data, &.{
-        "blast_template_inches",
-    });
+        "effective_size_max",
+        "grass_size",
+    }) ++ constants(engine.lists, &.{"draft_cards_per_kind"}) ++
+        constants(data.engagement_scale, &.{"gas_percent"}) ++
+        constants(data, &.{"blast_template_inches"});
 };
 
 /// One TypeScript `export const` per named integer of `namespace`.

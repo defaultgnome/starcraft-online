@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { commandOf, defaultStaged, type Staged } from "./staged";
+import { commandOf, defaultStaged, isDefault, type Staged } from "./staged";
 import {
   abilityInput,
   activation,
@@ -248,5 +248,16 @@ describe("commandOf with a turned Model (R-192)", () => {
     expect(commandOf(away, activation())).toMatchObject({ disengage: { facing: 60 } });
     const deploy = { kind: "deploy", unit: 5, leader: 0, from: to, to, facing: 8 } as const;
     expect(commandOf(deploy, activation())).toMatchObject({ deploy: { facing: 8 } });
+  });
+});
+
+describe("isDefault", () => {
+  it("tells a decision's default from another staging", () => {
+    expect(isDefault({ kind: "choose", option: 1 }, choice("colour", 1))).toBe(true);
+    expect(isDefault({ kind: "choose", option: 0 }, choice("colour", 1))).toBe(false);
+    expect(isDefault(null, activation())).toBe(true);
+    expect(isDefault({ kind: "pass" }, activation())).toBe(false);
+    expect(isDefault({ kind: "pass" }, reactionWindow())).toBe(true);
+    expect(isDefault(null, null)).toBe(true);
   });
 });

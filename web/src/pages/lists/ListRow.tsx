@@ -1,3 +1,4 @@
+import { nameOf } from "../../data/ids";
 import { createMemo, createSignal, Show } from "solid-js";
 import { useContentData } from "../../data/content";
 import { useEngine } from "../../engine/use-engine";
@@ -5,8 +6,8 @@ import type { ArmyList } from "../../gen/api";
 import { paths } from "../../router";
 import { Button } from "../../ui/Button";
 import { FactionMark } from "../../ui/FactionMark";
-import { FACTION_NAMES, formatMinerals, limitsLabel } from "../../ui/values";
-import { counted, knownIssues } from "./list-issues";
+import { counted, FACTION_NAMES, formatMinerals, limitsLabel } from "../../ui/values";
+import { knownIssues } from "./list-issues";
 import { inputOf, listCheck, listTotals } from "./list-math";
 
 /** A saved list on the Lists page: what it spends, and how many issues the editor would show. */
@@ -21,13 +22,12 @@ export function ListRow(props: { list: ArmyList; onDelete: (list: ArmyList) => v
     const draft = inputOf(props.list);
     const totals = listTotals(loaded, draft, data.rules_version);
     const checked = listCheck(loaded, draft, data.rules_version);
-    const issues = knownIssues(draft, checked, totals, data)?.length;
+    const issues = knownIssues(draft, checked, data)?.length;
     return { totals, issues, failure: checked.failure };
   });
   const failure = () => engine_error() ?? sums()?.failure;
   const card = () =>
-    content.data?.faction_cards.find((each) => each.id === props.list.faction_card)?.name ??
-    "No faction card";
+    nameOf(content.data?.faction_cards ?? [], props.list.faction_card) ?? "No faction card";
   const spent = () => {
     const totals = sums()?.totals;
     const minerals = formatMinerals(totals?.minerals_spent ?? props.list.minerals);

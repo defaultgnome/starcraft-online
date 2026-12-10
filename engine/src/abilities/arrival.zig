@@ -662,9 +662,7 @@ fn indicatorRefusal(
 ) ?Rejection {
     const unit = view.findUnit(sent.unit) orelse return .unit_not_found;
     if (unit.owner != player) return .unit_not_yours;
-    const indicator = for (view.tokens) |held| {
-        if (held.id == token) break held;
-    } else return .target_illegal;
+    const indicator = view.findToken(token) orelse return .target_illegal;
     if (indicator.kind != .faction_indicator or indicator.owner != player) return .target_illegal;
     const leader = baseAt(view, sent.unit, sent.to, sent.facing);
     if (!geometry.inBaseContact(leader, indicator.circle)) return .end_illegal;

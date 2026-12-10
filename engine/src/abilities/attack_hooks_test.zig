@@ -216,7 +216,7 @@ test "TOUGH from an armour_roll Reaction applies to that roll only" {
     game.state.forced_dice = &.{ 6, 6, 1, 1, 1 };
     try game.shoot(roaches);
     try game.runTo(.armour);
-    try ctx.attackModifiers(.{ .tough = 1 });
+    try ctx.attackModifiers(.{ .guard = .{ .tough = 1 } });
     try game.run();
     try expectEqual(1, game.get(roaches).damage);
     // The next attack fails both saves in full.
@@ -235,7 +235,7 @@ test "R-087 DODGE gained after Surge takes surged dice back into the Armour Roll
     try game.shootWith(marauder, .quad_k12, roaches);
     try game.runTo(.armour);
     var ctx = game.ctx(1);
-    try ctx.attackModifiers(.{ .dodge = 2 });
+    try ctx.attackModifiers(.{ .guard = .{ .dodge = 2 } });
     try game.run();
     try expectEqual(2, game.rolled(.armour));
     // Three dice of 2 Damage: one Roach of 4 Hit Points, and 2 on the marker.
@@ -253,7 +253,7 @@ test "a fixed Evade of 4+ ignores ANTI-EVADE; without it ANTI-EVADE counts" {
     game.state.forced_dice = &.{ 6, 6, 1, 1, 1, 4, 3 };
     try game.shoot(roaches);
     try attacker.attackModifiers(.{ .keywords = &.{.{ .anti_evade = 2 }} });
-    try defender.attackModifiers(.{ .evade_granted = true, .evade_fixed = 4 });
+    try defender.attackModifiers(.{ .guard = .{ .evade_granted = true, .evade_fixed = 4 } });
     try game.run();
     try expectEqual(4, game.evadeTargetNumber().?);
     try expectEqual(1, game.get(roaches).damage);
@@ -261,7 +261,7 @@ test "a fixed Evade of 4+ ignores ANTI-EVADE; without it ANTI-EVADE counts" {
     game.state.forced_dice = &.{ 6, 6, 1, 1, 1, 6, 5 };
     try game.shoot(roaches);
     try attacker.attackModifiers(.{ .keywords = &.{.{ .anti_evade = 2 }} });
-    try defender.attackModifiers(.{ .evade_granted = true });
+    try defender.attackModifiers(.{ .guard = .{ .evade_granted = true } });
     try game.run();
     try expectEqual(6, game.evadeTargetNumber().?);
     try expectEqual(2, game.get(roaches).damage);
@@ -274,9 +274,9 @@ test "an evade_roll Reaction's +1 changes the Evade Roll it answers" {
     var ctx = game.ctx(1);
     game.state.forced_dice = &.{ 6, 6, 1, 1, 1, 4, 4 };
     try game.shoot(roaches);
-    try ctx.attackModifiers(.{ .evade_granted = true });
+    try ctx.attackModifiers(.{ .guard = .{ .evade_granted = true } });
     try game.runTo(.evade);
-    try ctx.attackModifiers(.{ .evade_modifier = 1 });
+    try ctx.attackModifiers(.{ .guard = .{ .evade_modifier = 1 } });
     try game.run();
     try expectEqual(4, game.evadeTargetNumber().?);
     try expectEqual(0, game.get(roaches).damage);
@@ -350,7 +350,7 @@ test "with no attack waiting, nothing is changed or redirected" {
     try game.init();
     defer game.deinit();
     var ctx = game.ctx(1);
-    try ctx.attackModifiers(.{ .tough = 2 });
+    try ctx.attackModifiers(.{ .guard = .{ .tough = 2 } });
     try expectEqual(.not_eligible_now, (try run(&ctx, ctx.redirectAttack(roaches))).?);
     try expectEqual(0, game.state.resolving.len);
 }
@@ -363,7 +363,7 @@ test "Damage max 1 caps each die of a weapon that deals more" {
     // Three hits, a Surge of 1, two saves: one die of PIERCE 2 Damage.
     game.state.forced_dice = &.{ 6, 6, 6, 1, 6, 6 };
     try game.shootWith(marauder, .quad_k12, roaches);
-    try ctx.attackModifiers(.{ .damage_max = 1 });
+    try ctx.attackModifiers(.{ .guard = .{ .damage_max = 1 } });
     try game.run();
     try expectEqual(1, game.get(roaches).damage);
 }
@@ -376,7 +376,7 @@ test "attack_resolved reports the Damage, the Supply lost and a destroyed target
     // Three hits all surged past the Armour Roll, 4 Damage each: every Roach.
     game.state.forced_dice = &.{ 6, 6, 6, 6 };
     try game.shootWith(marauder, .quad_k12, roaches);
-    try ctx.attackModifiers(.{ .damage_fixed = 4 });
+    try ctx.attackModifiers(.{ .guard = .{ .damage_fixed = 4 } });
     try game.runTo(.resolved);
     const reader = game.reader();
     const reported = sequence.resolvedReport(&reader, game.waiting(), 0).?;

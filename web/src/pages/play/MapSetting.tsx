@@ -1,4 +1,5 @@
 // The Map row of the match settings and the preview of the chosen map.
+import { byId } from "../../data/ids";
 import { For, Show } from "solid-js";
 import type { TableSettings } from "../../gen/api";
 import type { ContentMap, MapId } from "../../gen/data";
@@ -13,7 +14,7 @@ interface Props {
 }
 
 export function MapSetting(props: Props) {
-  const chosen = () => props.maps.find((map) => map.id === props.settings.map);
+  const chosen = () => byId(props.maps, props.settings.map);
   return (
     <>
       <label class="flex flex-col gap-2 md:flex-row md:items-center md:gap-0">
@@ -22,7 +23,7 @@ export function MapSetting(props: Props) {
           class="inp t0 flex-1 text-[15px] font-semibold max-md:!h-11"
           disabled={props.locked || props.maps.length === 0}
           onChange={(event) => {
-            const picked = props.maps.find((map) => map.id === event.currentTarget.value);
+            const picked = byId(props.maps, event.currentTarget.value);
             if (picked) props.onChange(picked.id);
           }}
         >

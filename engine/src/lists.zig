@@ -20,11 +20,11 @@ const unit_upgrades_max = 16;
 /// Hard limit (rules 9.2): Mission Cards, and Deployment Cards, a player brings to the Draft.
 pub const draft_cards_per_kind = 2;
 
-/// Hard limit: violations one report can hold. Per list: the three sizes and `no_units`, three
-/// Creep Card rules, two Draft card counts, each Army Slot, Minerals and Vespene Gas. Per card:
-/// three rules. Per Draft card: two rules, for each of two kinds. Per unit: six rules, and three
-/// for each of its upgrades.
-const violations_count_max = 3 + 3 + 2 + std.enums.values(data.ArmySlot).len + 2 +
+/// Hard limit: violations one report can hold. Per list: the Faction Card, the three sizes and
+/// `no_units`, three Creep Card rules, two Draft card counts, each Army Slot, Minerals and
+/// Vespene Gas. Per card: three rules. Per Draft card: two rules, for each of two kinds. Per
+/// unit: six rules, and three for each of its upgrades.
+const violations_count_max = 1 + 3 + 3 + 2 + std.enums.values(data.ArmySlot).len + 2 +
     draft_cards_per_kind * 2 * 2 + list_tactical_cards_max * 3 +
     list_units_max * (6 + unit_upgrades_max * 3);
 
@@ -32,7 +32,8 @@ const violations_count_max = 3 + 3 + 2 + std.enums.values(data.ArmySlot).len + 2
 /// the name, owner and limits the list was built for. R-011: it holds the 2 Mission and 2
 /// Deployment Cards for the Draft.
 pub const List = struct {
-    faction_card: data.FactionCardId,
+    /// Null while the builder has not picked one: such a list is never legal.
+    faction_card: ?data.FactionCardId,
     /// Repeats allowed unless the card is Unique.
     tactical_cards: []const data.TacticalCardId = &.{},
     /// Required for a Faction Card with the Zerg Creep ability; otherwise null.
@@ -60,25 +61,21 @@ pub const TableSettings = union(enum) {
     pub const Custom = struct { minerals_max: u16, gas_max: u16 };
 };
 
+/// What the list spends is `Totals`, from `totals`.
 pub const ListReport = struct {
     /// Empty means legal. Ordered by `ListRule`, then by position in the list.
     violations: []const ListViolation,
-    minerals_spent: u32,
-    minerals_max: u32,
-    gas_spent: u32,
-    gas_max: u32,
-    /// The Supply Value of all the units, as in `Totals.supply`.
-    supply: u32,
     /// Army Slots filled by units, and opened by the Faction Card plus Tactical Cards.
     slots_used: ArmySlotCounts,
     slots_open: ArmySlotCounts,
-    /// One per `List.units`, same order.
-    units: []const ListUnitLine,
+    /// R-012: the Faction Card takes a Creep Card. False without a Faction Card.
+    creep_card_wanted: bool,
 };
 
-/// Mineral cost (option plus upgrades), Army Slots taken and Supply Value; all 0 when the
-/// unit's composition is invalid, and for units past the soft limit.
-pub const ListUnitLine = struct { minerals: u32, slots: u8, supply: u8 };
+/// Mineral cost (option plus upgrades) and Supply Value, which is also the Army Slots the unit
+/// takes (rules 9.1.6); both 0 when the unit's composition is invalid, and for units past the
+/// soft limit.
+pub const ListUnitLine = struct { minerals: u32, supply: u8 };
 
 /// What the builder has picked so far. No Faction Card is needed to price it.
 pub const Selection = struct {
@@ -141,6 +138,7 @@ pub const ListLocation = union(enum) {
 
 /// Declared in check order, which is the order of violations in a report.
 pub const ListRule = enum {
+    faction_card_missing,
     too_many_units,
     too_many_tactical_cards,
     no_units,
@@ -187,6 +185,7 @@ pub const ListRule = enum {
 
     pub fn message(rule: ListRule) []const u8 {
         return switch (rule) {
+            .faction_card_missing => "Choose a Faction Card.",
             .too_many_units => "The list has more Units than the limit.",
             .too_many_tactical_cards => "The list has more Tactical Cards than the limit.",
             .no_units => "The list needs at least one Unit.",
@@ -237,8 +236,9 @@ pub fn validate(
 }
 
 /// `tables` is the rules version's content; tests pass small ones.
-/// Rules 9.1. Not checked because the types allow nothing else: one Faction Card (5.4), at most
-/// one Creep Card, and no Grand Offensive. Summoned Units (9.1.9) have no card in the data.
+/// Rules 9.1. Not checked because the types allow nothing else: at most one Faction Card (5.4),
+/// at most one Creep Card, and no Grand Offensive. Without a Faction Card the rules that compare
+/// against it are not checked. Summoned Units (9.1.9) have no card in the data.
 fn validateContent(
     arena: Allocator,
     tables: content.Tables,
@@ -247,7 +247,7 @@ fn validateContent(
 ) Allocator.Error!ListReport {
     var check: Check = .{
         .tables = tables,
-        .faction_card = find(tables.faction_cards, list.faction_card),
+        .faction_card = if (list.faction_card) |id| find(tables.faction_cards, id) else null,
         .creep_card = list.creep_card,
         .tactical_cards = list.tactical_cards[0..@min(
             list.tactical_cards.len,
@@ -264,19 +264,21 @@ fn validateContent(
     }, table_settings);
     const lines = total.units;
 
+    if (check.faction_card == null) check.report(.faction_card_missing, .faction_card);
     check.size(list);
     check.tacticalCards();
-    check.creepCard();
+    const creep_card_wanted = check.creepCard();
     check.draftCards(list);
     var slots_used: ArmySlotCounts = .{};
     for (check.units, lines[0..check.units.len], 0..) |unit, line, index| {
         const profile = find(tables.units, unit.profile);
         check.unit(profile, @intCast(index));
         check.upgrades(profile, @intCast(index));
-        if (profile.slot) |slot| addSlots(&slots_used, slot, line.slots);
+        if (profile.slot) |slot| addSlots(&slots_used, slot, line.supply);
     }
     const slots_open = slotsOpen(tables, check.faction_card, check.tactical_cards);
-    check.slots(slots_used, slots_open);
+    // The Faction Card opens most slots: without one, a slot count would only mislead.
+    if (check.faction_card != null) check.slots(slots_used, slots_open);
     check.limit(.minerals_exceeded, .list, total.minerals_spent, total.minerals_max);
     check.limit(.gas_exceeded, .list, total.gas_spent, total.gas_max);
 
@@ -285,14 +287,9 @@ fn validateContent(
     std.sort.block(ListViolation, check.violations.items, {}, ruleBefore);
     return .{
         .violations = check.violations.items,
-        .minerals_spent = total.minerals_spent,
-        .minerals_max = total.minerals_max,
-        .gas_spent = total.gas_spent,
-        .gas_max = total.gas_max,
-        .supply = total.supply,
         .slots_used = slots_used,
         .slots_open = slots_open,
-        .units = lines,
+        .creep_card_wanted = creep_card_wanted,
     };
 }
 
@@ -314,7 +311,7 @@ fn totalsContent(
     table_settings: TableSettings,
 ) Allocator.Error!Totals {
     const lines = try arena.alloc(ListUnitLine, selection.units.len);
-    @memset(lines, .{ .minerals = 0, .slots = 0, .supply = 0 });
+    @memset(lines, .{ .minerals = 0, .supply = 0 });
     const units = selection.units[0..@min(selection.units.len, list_units_max)];
     var minerals_spent: u32 = 0;
     var supply: u32 = 0;
@@ -345,7 +342,7 @@ fn ruleBefore(_: void, a: ListViolation, b: ListViolation) bool {
 /// The list being checked, cut to the soft limits, and what is wrong with it so far.
 const Check = struct {
     tables: content.Tables,
-    faction_card: *const data.FactionCard,
+    faction_card: ?*const data.FactionCard,
     creep_card: ?data.CreepCardId,
     tactical_cards: []const data.TacticalCardId,
     units: []const ListUnit,
@@ -384,11 +381,13 @@ const Check = struct {
         for (check.tactical_cards, 0..) |id, index| {
             const card = find(check.tables.tactical_cards, id);
             const at: ListLocation = .{ .tactical_card = @intCast(index) };
-            if (card.faction != check.faction_card.faction) {
-                check.report(.tactical_card_wrong_faction, at);
-            }
-            if (!check.allows(card.faction_card_required)) {
-                check.report(.tactical_card_needs_faction_card, at);
+            if (check.faction_card) |faction_card| {
+                if (card.faction != faction_card.faction) {
+                    check.report(.tactical_card_wrong_faction, at);
+                }
+                if (!allows(faction_card, card.faction_card_required)) {
+                    check.report(.tactical_card_needs_faction_card, at);
+                }
             }
             // R-013
             const earlier = check.tactical_cards[0..index];
@@ -443,33 +442,33 @@ const Check = struct {
         };
     }
 
-    fn allows(check: *const Check, required: ?data.FactionCardId) bool {
-        const id = required orelse return true;
-        return id == check.faction_card.id;
-    }
-
-    fn creepCard(check: *Check) void {
+    /// Returns whether the Faction Card takes a Creep Card.
+    fn creepCard(check: *Check) bool {
+        const faction_card = check.faction_card orelse return false;
         // R-012: the card's ability asks for a Creep Card, not its Faction.
-        const wanted = for (check.faction_card.abilities) |ability| {
+        const wanted = for (faction_card.abilities) |ability| {
             if (ability.id == .zerg_creep) break true;
         } else false;
         const id = check.creep_card orelse {
             if (wanted) check.report(.creep_card_missing, .creep_card);
-            return;
+            return wanted;
         };
         if (!wanted) check.report(.creep_card_not_allowed, .creep_card);
         const card = find(check.tables.creep_cards, id);
-        if (!check.allows(card.faction_card_required)) {
+        if (!allows(faction_card, card.faction_card_required)) {
             check.report(.creep_card_needs_faction_card, .creep_card);
         }
+        return wanted;
     }
 
     /// R-014: a unit failing these still counts toward Army Slots and Minerals.
     fn unit(check: *Check, profile: *const data.UnitProfile, index: u16) void {
         const at: ListLocation = .{ .unit = index };
-        if (profile.faction != check.faction_card.faction) check.report(.unit_wrong_faction, at);
-        if (!check.allows(profile.faction_card_required)) {
-            check.report(.unit_needs_faction_card, at);
+        if (check.faction_card) |faction_card| {
+            if (profile.faction != faction_card.faction) check.report(.unit_wrong_faction, at);
+            if (!allows(faction_card, profile.faction_card_required)) {
+                check.report(.unit_needs_faction_card, at);
+            }
         }
         var repeated = false;
         var excluded = false;
@@ -531,6 +530,11 @@ const Check = struct {
     }
 };
 
+fn allows(faction_card: *const data.FactionCard, required: ?data.FactionCardId) bool {
+    const id = required orelse return true;
+    return id == faction_card.id;
+}
+
 /// R-010: a scale's Vespene Gas limit is a tenth of its Mineral limit; Custom sets each.
 pub fn limitsOf(settings: TableSettings) TableLimits {
     return switch (settings) {
@@ -579,7 +583,7 @@ fn find(table: anytype, id: anytype) *const std.meta.Elem(@TypeOf(table)) {
 
 fn unitLine(profile: *const data.UnitProfile, unit: ListUnit) ListUnitLine {
     const option = compositionIndex(profile, unit.models) orelse
-        return .{ .minerals = 0, .slots = 0, .supply = 0 };
+        return .{ .minerals = 0, .supply = 0 };
     var minerals: u32 = profile.composition[option].cost_minerals;
     const checked = unit.upgrades[0..@min(unit.upgrades.len, unit_upgrades_max)];
     for (checked, 0..) |id, index| {
@@ -590,7 +594,7 @@ fn unitLine(profile: *const data.UnitProfile, unit: ListUnit) ListUnitLine {
     }
     // R-007: upgrades that change Supply do not count. R-008: Supply 0 takes no slot.
     const supply = bracketSupply(profile, unit.models);
-    return .{ .minerals = minerals, .slots = supply, .supply = supply };
+    return .{ .minerals = minerals, .supply = supply };
 }
 
 fn compositionIndex(profile: *const data.UnitProfile, models: u8) ?usize {
@@ -634,12 +638,12 @@ fn slotCount(counts: ArmySlotCounts, slot: data.ArmySlot) u16 {
 
 fn slotsOpen(
     tables: content.Tables,
-    faction_card: *const data.FactionCard,
+    faction_card: ?*const data.FactionCard,
     tactical_cards: []const data.TacticalCardId,
 ) ArmySlotCounts {
     var open: ArmySlotCounts = .{};
     inline for (@typeInfo(ArmySlotCounts).@"struct".field_names) |name| {
-        @field(open, name) = @field(faction_card.slots, name);
+        if (faction_card) |card| @field(open, name) = @field(card.slots, name);
         for (tactical_cards) |id| {
             @field(open, name) += @field(find(tables.tactical_cards, id).slots, name);
         }
@@ -659,11 +663,19 @@ fn gasSpent(
 }
 
 const testing = std.testing;
-const no_line: ListUnitLine = .{ .minerals = 0, .slots = 0, .supply = 0 };
+const no_line: ListUnitLine = .{ .minerals = 0, .supply = 0 };
 const standard: TableSettings = .{ .scale = .standard };
 
 fn testReport(arena: Allocator, list: List) !ListReport {
     return validate(arena, drafted(list, standard), .current, standard);
+}
+
+fn testTotals(arena: Allocator, list: List) !Totals {
+    return totals(arena, .current, .{
+        .tactical_cards = list.tactical_cards,
+        .creep_card = list.creep_card,
+        .units = list.units,
+    }, standard);
 }
 
 /// A list with no Draft cards gets 2 Mission and 2 Deployment Cards of the table's scale
@@ -712,10 +724,6 @@ test "rulebook 9.1 Army Building Example is legal" {
         },
     });
     try testing.expectEqualSlices(ListViolation, &.{}, report.violations);
-    try testing.expectEqual(195, report.gas_spent);
-    try testing.expectEqual(200, report.gas_max);
-    try testing.expectEqual(1760, report.minerals_spent);
-    try testing.expectEqual(2000, report.minerals_max);
     try testing.expectEqual(ArmySlotCounts{
         .core = 8,
         .elite = 2,
@@ -758,7 +766,6 @@ test "totals prices the rulebook example with no Faction Card, and sums Supply" 
     try testing.expectEqual(200, total.gas_max);
     try testing.expectEqual(13, total.supply);
     try testing.expectEqual(9, total.units.len);
-    try testing.expectEqual(total.units[0].slots, total.units[0].supply);
     // A composition the card does not offer counts for nothing, as in `validate`.
     const invalid = try totals(arena.allocator(), .current, .{ .units = units[9..] }, standard);
     try testing.expectEqualDeep(no_line, invalid.units[0]);
@@ -899,13 +906,15 @@ test "R-012 Creep Card: required by Zerg Creep, priced in Vespene Gas" {
     }, standard);
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
-    const report = try testReport(arena.allocator(), .{
+    const list: List = .{
         .faction_card = .kerrigans_swarm,
         .creep_card = .malignant_creep,
         .units = zerglings,
-    });
+    };
+    const report = try testReport(arena.allocator(), list);
     try testing.expectEqual(0, report.violations.len);
-    try testing.expectEqual(10, report.gas_spent);
+    try testing.expect(report.creep_card_wanted);
+    try testing.expectEqual(10, (try testTotals(arena.allocator(), list)).gas_spent);
 }
 
 test "R-003 Unique unit may not repeat" {
@@ -959,21 +968,23 @@ test "R-014 invalid composition counts for nothing" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
     const report = try testReport(arena.allocator(), list);
-    try testing.expectEqualDeep(no_line, report.units[0]);
-    try testing.expectEqual(0, report.minerals_spent);
+    const total = try testTotals(arena.allocator(), list);
+    try testing.expectEqualDeep(no_line, total.units[0]);
+    try testing.expectEqual(0, total.minerals_spent);
     try testing.expectEqual(0, report.slots_used.core);
 }
 
 test "R-007 an upgrade that changes Supply keeps the Army Slots" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
-    const report = try testReport(arena.allocator(), .{
+    const list: List = .{
         .faction_card = .terran_armed_forces,
         .units = &.{
             .{ .profile = .medic, .models = 3, .upgrades = &.{.advanced_medic_facilities} },
         },
-    });
-    try testing.expectEqual(1, report.units[0].slots);
+    };
+    const report = try testReport(arena.allocator(), list);
+    try testing.expectEqual(1, (try testTotals(arena.allocator(), list)).units[0].supply);
     try testing.expectEqual(1, report.slots_used.support);
 }
 
@@ -990,7 +1001,6 @@ test "R-008 a Unit of starting Supply 0 needs no open Army Slot" {
     const full = drafted(list, standard);
     const report = try validateContent(arena.allocator(), tables, full, standard);
     try testing.expectEqual(0, report.violations.len);
-    try testing.expectEqual(0, report.units[0].slots);
     try testing.expectEqual(0, report.slots_used.hero);
 }
 
@@ -1032,49 +1042,47 @@ test "R-014 illegal Units still count toward Army Slots and Minerals" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
     // Wrong Faction: 170 for the Marines.
-    const wrong_faction = try testReport(arena.allocator(), .{
+    const wrong_faction: List = .{
         .faction_card = .zerg_swarm,
         .creep_card = .accelerating_creep,
         .units = marines,
-    });
-    try testing.expectEqual(170, wrong_faction.minerals_spent);
-    try testing.expectEqual(1, wrong_faction.slots_used.core);
+    };
+    try testing.expectEqual(170, (try testTotals(arena.allocator(), wrong_faction)).minerals_spent);
+    try testing.expectEqual(1, (try testReport(arena.allocator(), wrong_faction)).slots_used.core);
     // Repeated Unique: 280 each.
     const raynor: ListUnit = .{ .profile = .jim_raynor, .models = 1 };
-    const repeated = try testReport(arena.allocator(), .{
-        .faction_card = .raynors_raiders,
-        .units = &.{ raynor, raynor },
-    });
-    try testing.expectEqual(560, repeated.minerals_spent);
-    try testing.expectEqual(2, repeated.slots_used.hero);
+    const repeated: List = .{ .faction_card = .raynors_raiders, .units = &.{ raynor, raynor } };
+    try testing.expectEqual(560, (try testTotals(arena.allocator(), repeated)).minerals_spent);
+    try testing.expectEqual(2, (try testReport(arena.allocator(), repeated)).slots_used.hero);
     // Excluded: both Novas are paid for.
     const stealth: ListUnit = .{ .profile = .nova_stealth, .models = 1 };
     const assault: ListUnit = .{ .profile = .nova_assault, .models = 1 };
-    const excluded = try testReport(arena.allocator(), .{
+    const excluded: List = .{
         .faction_card = .nova_covert_ops,
         .tactical_cards = &.{.supply_depot},
         .units = &.{ stealth, assault },
-    });
-    const first = excluded.units[0].minerals;
-    const second = excluded.units[1].minerals;
+    };
+    const total = try testTotals(arena.allocator(), excluded);
+    const first = total.units[0].minerals;
+    const second = total.units[1].minerals;
     try testing.expect(first > 0);
     try testing.expect(second > 0);
-    try testing.expectEqual(first + second, excluded.minerals_spent);
-    try testing.expectEqual(2, excluded.slots_used.hero);
+    try testing.expectEqual(first + second, total.minerals_spent);
+    try testing.expectEqual(2, (try testReport(arena.allocator(), excluded)).slots_used.hero);
 }
 
 test "R-002 upgrades are priced by Composition Option, from the data" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
-    const report = try testReport(arena.allocator(), .{
+    const total = try testTotals(arena.allocator(), .{
         .faction_card = .terran_armed_forces,
         .units = &.{
             .{ .profile = .marine, .models = 9, .upgrades = &.{.bayonet} },
             .{ .profile = .marine, .models = 6, .upgrades = &.{.bayonet} },
         },
     });
-    try testing.expectEqual(250, report.units[0].minerals);
-    try testing.expectEqual(190, report.units[1].minerals);
+    try testing.expectEqual(250, total.units[0].minerals);
+    try testing.expectEqual(190, total.units[1].minerals);
 }
 
 test "upgrade not on the card, or repeated, costs nothing" {
@@ -1089,8 +1097,7 @@ test "upgrade not on the card, or repeated, costs nothing" {
     try expectViolations(&.{atUpgrade(.upgrade_repeated, 0, 1)}, list, standard);
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
-    const report = try testReport(arena.allocator(), list);
-    try testing.expectEqual(180, report.minerals_spent);
+    try testing.expectEqual(180, (try testTotals(arena.allocator(), list)).minerals_spent);
 }
 
 test "R-005 two upgrades replacing the same weapon" {
@@ -1174,13 +1181,9 @@ test "Mineral limit: custom, and by Engagement Scale" {
     }, list, settings);
     settings.custom.minerals_max = 500;
     try expectViolations(&.{}, list, settings);
-    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
-    defer arena.deinit();
     const skirmish: TableSettings = .{ .scale = .skirmish };
-    const full = drafted(list, skirmish);
-    const report = try validate(arena.allocator(), full, .current, skirmish);
-    try testing.expectEqual(1000, report.minerals_max);
-    try testing.expectEqual(100, report.gas_max);
+    const skirmish_limits: TableLimits = .{ .minerals_max = 1000, .gas_max = 100 };
+    try testing.expectEqualDeep(skirmish_limits, limitsOf(skirmish));
 }
 
 test "R-010 Vespene Gas limit is a tenth of the Mineral limit, rounded down" {
@@ -1267,6 +1270,23 @@ test "violations come in rule order" {
             .{ .profile = .marine, .models = 9 },
         },
     }, .{ .custom = .{ .minerals_max = 100, .gas_max = 10 } });
+}
+
+test "without a Faction Card the list is illegal, and nothing is checked against the card" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const report = try validate(arena.allocator(), .{
+        .faction_card = null,
+        .creep_card = .accelerating_creep,
+        .units = marines,
+    }, .current, .{ .custom = .{ .minerals_max = 100, .gas_max = 1000 } });
+    try testing.expectEqualDeep(&[_]ListViolation{
+        .{ .rule = .faction_card_missing, .at = .faction_card },
+        draftCount(.mission_cards_count, 0),
+        draftCount(.deployment_cards_count, 0),
+        .{ .rule = .minerals_exceeded, .value = 170, .limit = 100 },
+    }, report.violations);
+    try testing.expect(!report.creep_card_wanted);
 }
 
 test "every ListRule has a message" {

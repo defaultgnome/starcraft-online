@@ -263,10 +263,8 @@ pub const Ctx = struct {
     }
 
     pub fn removeToken(ctx: *Ctx, id: u16) Exec.Error!void {
-        for (ctx.exec.view().tokens) |held| {
-            if (held.id != id) continue;
-            return tokens_file.remove(ctx.exec, held);
-        }
+        const held = ctx.exec.view().findToken(id) orelse return;
+        return tokens_file.remove(ctx.exec, held.*);
     }
 
     /// A Move Action that is not the Unit's Action (Go! Go! Go!), of at most `distance_max`
@@ -460,10 +458,6 @@ pub const Ctx = struct {
 
     pub fn forceNextActivation(ctx: *Ctx, unit: ids.UnitId) Exec.Error!void {
         return order_file.forceNextActivation(ctx, unit);
-    }
-
-    pub fn borrowAction(ctx: *Ctx, unit: ids.UnitId) Exec.Error!void {
-        return order_file.borrowAction(ctx, unit);
     }
 
     pub fn readyCard(
@@ -710,16 +704,4 @@ test "HIDDEN from elsewhere stays when a Unit that is not BURROWED loses BURROWE
     try ctx.removeStatus(1, .burrowed);
     try std.testing.expect(ctx.reader.hasStatus(1, .hidden));
     try std.testing.expectEqual(1, fixture.exec.events.items.len);
-}
-
-test "an ability's dice are rolled by the player using it" {
-    var fixture: Fixture = undefined;
-    try fixture.init(marine_setup);
-    defer fixture.arena.deinit();
-    var ctx = fixture.ctxOf(1, .stimpack);
-    fixture.state.forced_dice = &.{ 5, 2 };
-    try std.testing.expectEqualSlices(Event.DieFace, &.{ 5, 2 }, try ctx.rollD6(2));
-    const rolled = fixture.exec.events.items[0].dice_rolled;
-    try std.testing.expectEqual(1, rolled.player.?);
-    try std.testing.expectEqual(.ability, rolled.purpose);
 }

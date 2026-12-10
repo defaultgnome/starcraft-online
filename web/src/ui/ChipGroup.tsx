@@ -7,26 +7,33 @@ export function ChipGroup<T extends string>(props: {
   options: { value: T; label: string; disabled?: boolean }[];
   value: T;
   onChange: (value: T) => void;
-  /** `inline`: on desktop the label sits beside the chips, which may wrap. */
-  layout?: "stacked" | "inline";
+  /** `inline`: on desktop the label sits beside the chips, which may wrap. `compact`: one row. */
+  layout?: "stacked" | "inline" | "compact";
 }) {
   const name = createUniqueId();
   return (
-    <fieldset class="min-w-0">
+    <fieldset class={["min-w-0", { "flex items-center gap-2": props.layout === "compact" }]}>
       <legend
         class={[
-          "cap t1 mb-2",
+          props.layout === "compact" ? "tl float-left text-xs" : "cap t1 mb-2",
           { "md:float-left md:!mb-0 md:w-[114px] md:leading-[38px]": props.layout === "inline" },
         ]}
       >
         {props.label}
       </legend>
-      <div class={["flex gap-2.5", { "flex-wrap": props.layout === "inline" }]}>
+      <div
+        class={[
+          "flex",
+          props.layout === "compact" ? "gap-px" : "gap-2.5",
+          { "flex-wrap": props.layout === "inline" },
+        ]}
+      >
         <For each={props.options}>
           {(option) => (
             <label
               class={[
                 "fr chip flex items-center justify-center has-[:focus-visible]:outline",
+                { "!h-7 !px-2.5 text-xs": props.layout === "compact" },
                 {
                   m: isPhone(),
                   "is-sel": props.value === option.value,

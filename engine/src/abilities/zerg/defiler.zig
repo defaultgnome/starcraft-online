@@ -99,10 +99,7 @@ fn gestateResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
 
 /// A friendly target and this Defiler both near the same friendly Dark Swarm token.
 fn darkSwarmEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
-    const defiler = switch (occasion.owner) {
-        .unit => |unit| unit,
-        .card => return false,
-    };
+    const defiler = occasion.owner.unitOrNull() orelse return false;
     const target = occasion.trigger.attack_declared.target;
     if (reader.owner(target) != occasion.player) return false;
     for (reader.view.tokens) |token| {
@@ -116,5 +113,8 @@ fn darkSwarmEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
 fn darkSwarmResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     const target = use.trigger.?.attack_declared.target;
     const small = characteristics.size(&ctx.reader, target) == 1;
-    try ctx.attackModifiers(.{ .evade_granted = true, .evade_modifier = @intFromBool(small) });
+    try ctx.attackModifiers(.{ .guard = .{
+        .evade_granted = true,
+        .evade_modifier = @intFromBool(small),
+    } });
 }

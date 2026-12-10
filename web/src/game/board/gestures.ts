@@ -1,10 +1,13 @@
 // Pointer events to board gestures: tap, pan, pinch, Leading Model drag and ruler. A pure reducer.
+import { byId } from "../../data/ids";
 import type { Point } from "../../gen/engine";
 import type { Hit } from "./hit";
 
 /** Soft limits, CSS px: movement below this is still a tap. */
 const tap_slop_px = 6;
 const touch_slop_px = 12;
+/** Soft limit: two taps this close in time, and in place, are a double tap (ms). */
+const double_tap_ms = 350;
 /** CSS px: the Leading Model's ghost sits this far above a finger (ADR-0025). */
 const drag_offset_touch_px = 48;
 /** Soft limit: further pointers are ignored. */
@@ -24,6 +27,8 @@ export interface Pointer {
   screen: ScreenPoint;
   button: number;
   type: "mouse" | "touch" | "pen";
+  /** `PointerEvent.timeStamp`, ms. */
+  time: number;
 }
 
 export type GestureEvent =
@@ -59,7 +64,8 @@ export interface RulerEnds {
 }
 
 export type Effect =
-  | { kind: "tap"; unit: number | null; world: Point }
+  /** `double`: a second tap close to the first, in time. */
+  | { kind: "tap"; unit: number | null; world: Point; double: boolean }
   | { kind: "pan"; dx: number; dy: number }
   | { kind: "pinch"; at: ScreenPoint; factor: number; dx: number; dy: number }
   | { kind: "drag"; drag: LeadingModelDrag };
@@ -79,6 +85,8 @@ export interface GestureState {
   pointers: readonly Pointer[];
   mode: Mode;
   ruler: RulerEnds | null;
+  /** The last tap that was not the second of a double; where and when. */
+  last_tap: { screen: ScreenPoint; time: number } | null;
 }
 
 export interface GestureStep {
@@ -86,7 +94,12 @@ export interface GestureStep {
   effect: Effect | null;
 }
 
-export const idle: GestureState = { pointers: [], mode: { kind: "idle" }, ruler: null };
+export const idle: GestureState = {
+  pointers: [],
+  mode: { kind: "idle" },
+  ruler: null,
+  last_tap: null,
+};
 
 export function gestureStep(
   state: GestureState,
@@ -119,10 +132,18 @@ function press(state: GestureState, pointer: Pointer, context: GestureContext): 
   if (pointers.length === 2) {
     const effect = cancelled(state.mode);
     const ruler = state.mode.kind === "ruler" ? state.mode.before : state.ruler;
-    return { state: { pointers, mode: { kind: "pinch" }, ruler }, effect };
+    const last_tap = null;
+    return { state: { ...state, pointers, mode: { kind: "pinch" }, ruler, last_tap }, effect };
   }
   const next = (mode: Mode, ruler = state.ruler): GestureStep => ({
-    state: { pointers, mode, ruler },
+    // A press that turns out a drag, pan or ruler ends the pair: only a tap keeps it.
+    state: {
+      ...state,
+      pointers,
+      mode,
+      ruler,
+      last_tap: mode.kind === "press" ? state.last_tap : null,
+    },
     effect: null,
   });
   if (pointer.button === middle_button) return next({ kind: "pan" });
@@ -137,7 +158,7 @@ function press(state: GestureState, pointer: Pointer, context: GestureContext): 
 }
 
 function motion(state: GestureState, pointer: Pointer, context: GestureContext): GestureStep {
-  const before = state.pointers.find((other) => other.id === pointer.id);
+  const before = byId(state.pointers, pointer.id);
   if (before === undefined) return { state, effect: null };
   const pointers = state.pointers.map((other) => (other.id === pointer.id ? pointer : other));
   const moved = { ...state, pointers };
@@ -165,17 +186,26 @@ function release(state: GestureState, pointer: Pointer, context: GestureContext)
   const mode = state.mode;
   if (mode.kind === "press") {
     const world = context.clamp(context.world(pointer.screen));
-    const effect: Effect = { kind: "tap", unit: mode.hit?.unit ?? null, world };
-    return lift(state, pointer.id, effect);
+    const double = isDouble(state.last_tap, pointer, mode.slop_px);
+    const effect: Effect = { kind: "tap", unit: mode.hit?.unit ?? null, world, double };
+    const last_tap = double ? null : { screen: pointer.screen, time: pointer.time };
+    return lift({ ...state, last_tap }, pointer.id, effect);
   }
   if (mode.kind === "drag") {
     const { effect } = dragTo(state, mode, pointer, context, "end");
-    return lift(state, pointer.id, effect);
+    return lift({ ...state, last_tap: null }, pointer.id, effect);
   }
   if (mode.kind === "ruler") {
-    return lift({ ...state, ruler: ruled(state.ruler, pointer, context) }, pointer.id, null);
+    const ruler = ruled(state.ruler, pointer, context);
+    return lift({ ...state, ruler, last_tap: null }, pointer.id, null);
   }
-  return lift(state, pointer.id, null);
+  return lift({ ...state, last_tap: null }, pointer.id, null);
+}
+
+function isDouble(last: GestureState["last_tap"], pointer: Pointer, slop_px: number): boolean {
+  if (last === null || pointer.time - last.time > double_tap_ms) return false;
+  const { x, y } = last.screen;
+  return Math.hypot(pointer.screen.x - x, pointer.screen.y - y) <= 2 * slop_px;
 }
 
 /** Forgets a pointer. Whatever it was doing is over. */
@@ -196,7 +226,8 @@ function pastSlop(
   const dy = pointer.screen.y - mode.start.y;
   if (Math.hypot(dx, dy) <= mode.slop_px) return { state, effect: null };
   if (mode.hit === null || !context.draggable(mode.hit.unit)) {
-    return { state: { ...state, mode: { kind: "pan" } }, effect: { kind: "pan", dx, dy } };
+    const pan = { ...state, mode: { kind: "pan" }, last_tap: null } as const;
+    return { state: pan, effect: { kind: "pan", dx, dy } };
   }
   const { unit, model: leading_model } = mode.hit;
   const drag = {
@@ -205,7 +236,7 @@ function pastSlop(
     leading_model,
     to: context.clamp(context.world(mode.start)),
   } as const;
-  return dragTo({ ...state, mode: drag }, drag, pointer, context, "move");
+  return dragTo({ ...state, mode: drag, last_tap: null }, drag, pointer, context, "move");
 }
 
 function dragTo(

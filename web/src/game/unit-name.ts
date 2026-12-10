@@ -1,9 +1,16 @@
+import { byId, nameOf } from "../data/ids";
 import type { ContentData } from "../gen/data";
-import type { Unit } from "../gen/engine";
+import type { GameView, Unit } from "../gen/engine";
+
+/** A Unit in `view` by its name and statuses; "a Unit" when the view has none with that id. */
+export function unitName(content: ContentData, view: GameView, unit: number | null): string {
+  const found = byId(view.units, unit);
+  return found?.profile === undefined ? "a Unit" : unitLabel(content, found);
+}
 
 /** The printed name of a Unit's profile; the id itself if the content has none. */
 export function profileName(content: ContentData, profile: string): string {
-  return content.units.find((other) => other.id === profile)?.name ?? profile;
+  return nameOf(content.units, profile) ?? profile;
 }
 
 /** The parts of a Unit its name shows. */

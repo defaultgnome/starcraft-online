@@ -4,6 +4,7 @@ const std = @import("std");
 const assert = std.debug.assert;
 const ids = @import("../ids.zig");
 const board_types = @import("board.zig");
+const terrainBit = board_types.terrainBit;
 const elevation = @import("elevation.zig");
 const int_math = @import("int_math.zig");
 const limits = @import("limits.zig");
@@ -90,19 +91,15 @@ fn underfootMask(board: *const Board, circle: Circle) board_types.TerrainMask {
     var mask: board_types.TerrainMask = 0;
     for (0..count) |index| {
         var alone = board.*;
-        alone.present &= bit(@intCast(index));
+        alone.present &= terrainBit(@intCast(index));
         const stand = elevation.standing(&alone, circle, false);
         if (stand.piece == null) continue;
         for (0..count) |other| {
             const id: TerrainId = @intCast(other);
-            if (elevation.supports(board, stand, id)) mask |= bit(id);
+            if (elevation.supports(board, stand, id)) mask |= terrainBit(id);
         }
     }
     return mask;
-}
-
-fn bit(id: TerrainId) board_types.TerrainMask {
-    return @as(board_types.TerrainMask, 1) << @intCast(id);
 }
 
 /// R-025: the centre line touches a separating piece that is under neither model.
@@ -112,7 +109,7 @@ fn terrainBetween(board: *const Board, a: Placed, b: Placed) bool {
         const id: TerrainId = @intCast(index);
         if (piece.size < separating_size_min) continue;
         if (!board.isPresent(id)) continue;
-        if ((a.underfoot | b.underfoot) & bit(id) != 0) continue;
+        if ((a.underfoot | b.underfoot) & terrainBit(id) != 0) continue;
         if (polygon.segmentTouches(piece.footprint, line)) return true;
     }
     return false;

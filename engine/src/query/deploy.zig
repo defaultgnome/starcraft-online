@@ -27,6 +27,12 @@ pub const DeployCheck = struct {
     reach: u32,
     /// `length <= reach`. Walls and Zones of Influence are left to Confirm.
     within: bool,
+    /// The owner's Entry Edges, as stretches of the battlefield's edge. Whatever the spot.
+    edges: []const geometry.Segment,
+    /// Where the Leading Model's centre may start, one line per edge (`measure.startLine`).
+    starts: []const geometry.Segment,
+    /// The Leading Model's Base reach (its radius, or half its length for an oval), 1/100 inch.
+    radius: i32,
 };
 
 /// A Unit in Reserves going to `to`. Nothing is checked of the spot but its distance.
@@ -43,32 +49,55 @@ pub fn checkDeploy(
     const reader: Reader = .{ .view = view, .arena = arena, .scratch = &scratch };
     const speed = characteristics.speedInReserves(&reader, unit_id);
     try scratch.check();
-    const inches = speed orelse return .{ .from = null, .length = 0, .reach = 0, .within = false };
-    const reach = @min(@as(u32, inches) * units_per_inch, geometry.limits.distance_query_max);
-    const none: DeployCheck = .{ .from = null, .length = 0, .reach = reach, .within = false };
     const card = content.unitProfile(view.rules_version, unit.profile);
     const radius = base_size.baseOf(card).reach();
-    const start = startOf(view, unit.owner, radius, to) orelse return none;
-    const length = geometry.int_math.lengthFloor(start, to);
-    return .{ .from = start, .length = length, .reach = reach, .within = length <= reach };
+    var check: DeployCheck = .{
+        .from = null,
+        .length = 0,
+        .reach = 0,
+        .within = false,
+        .edges = try edgesOf(arena, view, unit.owner),
+        .starts = &.{},
+        .radius = radius,
+    };
+    const starts = try arena.alloc(geometry.Segment, check.edges.len);
+    for (starts, check.edges) |*line, edge| line.* = geometry.measure.startLine(edge, radius);
+    check.starts = starts;
+    const inches = speed orelse return check;
+    check.reach = @min(@as(u32, inches) * units_per_inch, geometry.limits.distance_query_max);
+    const start = nearest(starts, to) orelse return check;
+    check.from = start;
+    check.length = geometry.int_math.lengthFloor(start, to);
+    check.within = check.length <= check.reach;
+    return check;
 }
 
-/// The nearest start to `to`: across each Entry Edge of the owner, its Base touching it.
-fn startOf(view: *const GameView, owner: ids.PlayerId, radius: i32, to: Point) ?Point {
-    const card = content.deploymentCard(view.rules_version, view.deployment orelse return null);
-    const colour = view.players[owner].colour orelse return null;
-    var best: ?Point = null;
-    var best_distance: i64 = std.math.maxInt(i64);
+/// The owner's Entry Edge stretches; none before the cards and Colours are set.
+fn edgesOf(
+    arena: Allocator,
+    view: *const GameView,
+    owner: ids.PlayerId,
+) Allocator.Error![]const geometry.Segment {
+    const deployment = view.deployment orelse return &.{};
+    const card = content.deploymentCard(view.rules_version, deployment);
+    const colour = view.players[owner].colour orelse return &.{};
+    var edges: std.ArrayList(geometry.Segment) = .empty;
     for (card.entry_edges) |edge| {
         if (edge.colour != colour) continue;
-        const stretch = geometry.measure.entryStretch(&view.map, edge);
-        const across = stretch.a.y == stretch.b.y;
-        const line = if (across) stretch.a.y else stretch.a.x;
-        const outside: i32 = if (line == 0) -radius else line + radius;
-        const start: Point = if (across)
-            .{ .x = std.math.clamp(to.x, stretch.a.x, stretch.b.x), .y = outside }
-        else
-            .{ .x = outside, .y = std.math.clamp(to.y, stretch.a.y, stretch.b.y) };
+        try edges.append(arena, geometry.measure.entryStretch(&view.map, edge));
+    }
+    return edges.items;
+}
+
+/// The point of the start lines nearest `to`.
+fn nearest(starts: []const geometry.Segment, to: Point) ?Point {
+    var best: ?Point = null;
+    var best_distance: i64 = std.math.maxInt(i64);
+    for (starts) |line| {
+        const start: Point = .{
+            .x = std.math.clamp(to.x, line.a.x, line.b.x),
+            .y = std.math.clamp(to.y, line.a.y, line.b.y),
+        };
         const distance = geometry.int_math.distanceSquared(start, to);
         if (distance < best_distance) {
             best = start;

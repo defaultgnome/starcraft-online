@@ -1,27 +1,30 @@
-// A pick's entries as chips: weapons and targets, Markers, casualties.
+// A pick's entries as chips: weapons and targets, Markers, casualties. A second click fires.
 import { For, Show } from "solid-js";
-import type { Menu } from "./menu";
+import { ChipButton } from "../../ui/ChipButton";
+import type { Play } from "./play-state";
 
-export function PickMenu(props: { menu: Menu | null }) {
+export function PickMenu(props: { play: Play }) {
   return (
-    <Show when={props.menu}>
+    <Show when={props.play.menu()}>
       {(menu) => (
         <div class="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-1.5">
           <For each={menu().rows.filter((row) => row.length > 0)} keyed={false}>
             {(row) => (
               <div class="flex max-h-24 flex-wrap gap-2.5 overflow-y-auto p-0.5">
                 <For each={row()} keyed={false}>
-                  {(entry) => (
-                    <button
-                      type="button"
-                      data-option
-                      class={["fr chip max-md:!h-11", { "is-sel": entry().selected }]}
-                      aria-pressed={entry().selected ? "true" : "false"}
-                      onClick={() => entry().choose()}
-                    >
-                      {entry().label}
-                    </button>
-                  )}
+                  {(entry) => {
+                    const target = () => ({ kind: "entry", entry: entry() }) as const;
+                    return (
+                      <ChipButton
+                        pressed={entry().selected}
+                        title={props.play.ready(target()) ? "Click again to choose" : undefined}
+                        onClick={() => props.play.fire(target())}
+                      >
+                        {entry().label}
+                        {props.play.ready(target()) ? " ✓" : ""}
+                      </ChipButton>
+                    );
+                  }}
                 </For>
               </div>
             )}

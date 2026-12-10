@@ -221,7 +221,7 @@ fn roomyPieces(board: *const Board, radius: i32) board_types.TerrainMask {
     for (board.battlefield.terrain, 0..) |piece, index| {
         if (!terrain_rules.isStandable(piece)) continue;
         if (!polygon.holdsCircle(piece.footprint, radius)) continue;
-        roomy |= @as(board_types.TerrainMask, 1) << @intCast(index);
+        roomy |= board_types.terrainBit(@intCast(index));
     }
     return roomy;
 }
@@ -235,7 +235,7 @@ fn passablePieces(board: *const Board, mover: Mover) board_types.TerrainMask {
         const id: TerrainId = @intCast(index);
         if (piece.kind == .grass or !board.isPresent(id)) continue;
         if (terrain_rules.effectiveSize(terrain, id) > size_max) continue;
-        passable |= @as(board_types.TerrainMask, 1) << @intCast(id);
+        passable |= board_types.terrainBit(id);
     }
     return passable;
 }
@@ -247,7 +247,7 @@ fn climbablePieces(board: *const Board, mover: Mover) board_types.TerrainMask {
     for (board.battlefield.terrain, 0..) |piece, index| {
         if (!terrain_rules.isStandable(piece)) continue;
         if (terrain_rules.isImpassable(piece)) continue;
-        climbable |= @as(board_types.TerrainMask, 1) << @intCast(index);
+        climbable |= board_types.terrainBit(@intCast(index));
     }
     return climbable;
 }
@@ -260,7 +260,7 @@ fn edgesOutside(
     if (pieces == 0) return edges;
     var kept: std.ArrayList(Edge) = .empty;
     for (edges) |edge| {
-        if (pieces & (@as(board_types.TerrainMask, 1) << @intCast(edge.piece)) != 0) continue;
+        if (pieces & board_types.terrainBit(edge.piece) != 0) continue;
         try kept.append(arena, edge);
     }
     return kept.items;

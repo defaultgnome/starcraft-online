@@ -14,7 +14,7 @@ const Question = @import("../../rules/question.zig").Question;
 const Reader = @import("../reader.zig").Reader;
 const shared = @import("shared.zig");
 const isOwnEffect = shared.isOwnEffect;
-const leave = shared.leave;
+const leave = @import("../self_effects.zig").leave;
 
 /// NON-LETHAL DAMAGE (X) of Stimpack.
 const stimpack_damage = 2;
@@ -129,10 +129,7 @@ fn spectreResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
 /// An enemy charges the Marauders, or a friend Within 8" that they see (FAQ). Concussive and
 /// Suppression Shells both ask this.
 fn shellsEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
-    const marauders = switch (occasion.owner) {
-        .unit => |id| id,
-        .card => return false,
-    };
+    const marauders = occasion.owner.unitOrNull() orelse return false;
     const charge = occasion.trigger.charge_declared;
     if (!reader.isEnemy(marauders, charge.unit)) return false;
     for (charge.targets) |target| {

@@ -8,13 +8,20 @@ import type { BoardModel } from "../board/board-state";
 import { createPlay } from "./play-state";
 import { activation } from "./test-decisions";
 
-const text = (id: string, cost: unknown = null) => ({ id, name: id, text: "words", cost });
+const text = (id: string, cost: unknown = null, options: string[] = []) => ({
+  id,
+  name: id,
+  text: "words",
+  cost,
+  options,
+});
+const orders_options = ["Critical Hit (2)", "Ignore Disengage", "Remove Activation Marker"];
 const content = {
   units: [
     {
       id: "marine",
       name: "Marine",
-      abilities: [text("orders", { amount: 1 }), text("consume")],
+      abilities: [text("orders", { amount: 1 }, orders_options), text("consume")],
       upgrades: [],
     },
     {
@@ -72,17 +79,22 @@ const viewOf = (decision: Decision, tokens: unknown[] = [], shaped = false) =>
     phase: "movement",
   }) as unknown as GameView;
 
+// What the engine lists: who may discount and pay, the options, and the Units a Trigger names.
+const orders = { owner: { unit: 1 }, ability: "orders", discounts: [1], option_count: 3 };
+const daeuhl = { owner: { card: 0 }, ability: "daeuhl", discounts: [], option_count: 1 };
+const wall = { owner: { unit: 1 }, ability: "force_wall", discounts: [], option_count: 1 };
+const push = { owner: { unit: 1 }, ability: "telekinetic_push", discounts: [], option_count: 1 };
 const engine = {
   legalActions: () => ({ ok: [] }),
   usableAbilities: () => ({
     ok: [
-      { owner: { unit: 1 }, ability: "orders", discounts: [1] },
-      { owner: { unit: 1 }, ability: "force_wall", discounts: [] },
-      { owner: { unit: 1 }, ability: "telekinetic_push", discounts: [] },
+      { ...orders, payers: [0, 1], named: [] },
+      { ...wall, payers: [], named: [] },
+      { ...push, payers: [], named: [] },
     ],
   }),
   tokenBase: () => ({ ok: { oval: { radius: 79, half_spine: 118 } } }),
-  eligibleReactions: () => ({ ok: [{ owner: { card: 0 }, ability: "daeuhl" }] }),
+  eligibleReactions: () => ({ ok: [{ ...daeuhl, payers: [1], named: [2, 1] }] }),
 } as unknown as Engine;
 
 function setup(decision: Decision, tokens: unknown[] = [], shaped = false) {
@@ -92,6 +104,7 @@ function setup(decision: Decision, tokens: unknown[] = [], shaped = false) {
     select,
     observer: () => null,
     setReach: vi.fn(),
+    showDraft: vi.fn(),
     setPlaced: vi.fn(),
     setDraft: vi.fn(),
     preview: vi.fn(() => ({ kind: "waiting" })),
@@ -100,6 +113,8 @@ function setup(decision: Decision, tokens: unknown[] = [], shaped = false) {
     setBlast: vi.fn(),
     setSpot: vi.fn(),
     setGhosts: vi.fn(),
+    setAble: vi.fn(),
+    setReadout: vi.fn(),
   };
   const sent: Command[] = [];
   const made = createRoot((dispose) => {
@@ -272,10 +287,11 @@ describe("aiming an ability", () => {
       const made = aimed();
       made.act(() => made.play.tap(2, { x: 500, y: 100 }));
       made.choose("Move to");
+      // Before the drag: the preview is a memo, and this stand-in for the board's is not reactive.
+      made.board.preview.mockReturnValue(answer as never);
       made.act(() =>
         made.play.drag({ phase: "end", unit: 1, leading_model: 0, to: { x: 300, y: 500 } }),
       );
-      made.board.preview.mockReturnValue(answer as never);
       return made;
     };
 
@@ -308,11 +324,17 @@ describe("aiming an ability", () => {
     const made = aimed();
     made.act(() => made.play.select(3));
     made.choose("Move to");
-    made.act(() =>
-      made.play.drag({ phase: "end", unit: 1, leading_model: 0, to: { x: 300, y: 500 } }),
-    );
+    const to = { x: 300, y: 500 };
+    const check = { problem: "in_reserves", path: [], length: 0 };
+    const answer = { kind: "ok", value: { move: { unit: 3, leader: 0, to }, check, lost: [] } };
+    made.board.preview.mockReturnValue(answer as never);
+    made.act(() => made.play.drag({ phase: "end", unit: 1, leading_model: 0, to }));
     expect(labels(made)).toContain('Move to 3.00", 5.00" (remove)');
-    expect(made.board.setDraft).toHaveBeenLastCalledWith(null);
+    expect(made.board.setDraft).toHaveBeenLastCalledWith(
+      expect.objectContaining({ kind: "move", unit: 3, to, ability: "orders" }),
+    );
+    // The engine has nothing on the board to judge: no words, and Confirm decides.
+    expect(made.play.preview()).toMatchObject({ lines: [], ready: true, lost: [] });
     made.dispose();
   });
 
@@ -393,7 +415,7 @@ describe("turning the tokens an ability sets (R-195)", () => {
     const made = aimedAt("force_wall");
     made.act(() => made.play.tap(null, { x: 300, y: 300 }));
     expect(made.board.setGhosts).toHaveBeenLastCalledWith([expect.anything()]);
-    made.act(made.play.cancel);
+    made.act(made.play.back);
     expect(made.board.setGhosts).toHaveBeenLastCalledWith([]);
     made.dispose();
   });

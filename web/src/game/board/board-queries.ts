@@ -1,6 +1,6 @@
 // The board's engine questions, over plain values.
 import { type Answer, answerOf } from "../../engine/answer";
-import type { Engine } from "../../engine/engine";
+import type { Engine, HandPlaced } from "../../engine/engine";
 import type {
   FollowersCheckProblem,
   GameView,
@@ -12,15 +12,8 @@ import type {
   Shading,
   Spot,
 } from "../../gen/engine";
-import { deployedUnits } from "./battlefield";
 
-/** A Model the player put down by hand (R-001). */
-export interface HandPlaced {
-  model: number;
-  at: Point;
-  /** The way it ends facing (R-192); absent: the Leading Model's end facing. */
-  facing?: number;
-}
+export type { HandPlaced };
 
 export interface MovePreview {
   move: Move;
@@ -37,6 +30,8 @@ export interface MovePreview {
   hand_problem: FollowersCheckProblem | null;
   /** What the player put down, legal or not. */
   placed: HandPlaced[];
+  /** The most the move may go (1/100 inch); null where the engine does not say. */
+  reach: number | null;
 }
 
 export interface Sight {
@@ -63,43 +58,40 @@ export function previewOf(
   placed: HandPlaced[] = [],
 ): Answer<MovePreview> {
   if (engine === null || move === null) return waiting;
-  const check = answerOf(engine.checkMove(view, move));
-  if (check.kind !== "ok") return check;
+  const answer = answerOf(engine.previewMove(view, move, placed));
+  if (answer.kind !== "ok") return answer;
+  const { check, spots, followers_check, reach } = answer.value;
   const value: MovePreview = {
     move,
-    check: check.value,
+    check,
     followers: [],
     lost: [],
     manual: [],
     manual_facings: [],
     hand_problem: null,
     placed,
+    reach,
   };
-  if (check.value.problem !== null) return { kind: "ok", value };
-  const spots = answerOf(engine.placeFollowers(view, move));
-  if (spots.kind !== "ok") return spots;
-  const lost = spots.value.filter((spot) => spot.at === null).map((spot) => spot.model);
-  const automatic = { ...value, followers: spots.value, lost };
-  // The engine takes hand placement only with a position for every lost Model (R-081).
-  const covered = lost.length > 0 && lost.every((m) => placed.some((hand) => hand.model === m));
-  if (!covered) return { kind: "ok", value: automatic };
-  return handPlaced(engine, view, automatic);
+  if (check.problem !== null) return { kind: "ok", value };
+  const lost = spots.filter((spot) => spot.at === null).map((spot) => spot.model);
+  const automatic = { ...value, followers: spots, lost };
+  // The engine checks the hand placement once it covers every lost Model (R-081).
+  if (followers_check === null) return { kind: "ok", value: automatic };
+  if (followers_check.problem !== null) {
+    return { kind: "ok", value: { ...automatic, hand_problem: followers_check.problem } };
+  }
+  return { kind: "ok", value: handPlaced(automatic) };
 }
 
-// Every follower's position, the lost ones as placed, asked of the engine (R-081).
-function handPlaced(engine: Engine, view: GameView, preview: MovePreview): Answer<MovePreview> {
+// Every follower's position, the lost ones as placed: what the engine accepted (R-081).
+function handPlaced(preview: MovePreview): MovePreview {
   const followers = preview.followers.map((spot) => {
     const hand = preview.placed.find((each) => each.model === spot.model);
     return { ...spot, at: hand?.at ?? spot.at, facing: hand?.facing ?? spot.facing };
   });
   const manual = followers.flatMap((spot) => (spot.at === null ? [] : [spot.at]));
   const manual_facings = followers.flatMap((spot) => (spot.at === null ? [] : [spot.facing]));
-  const check = answerOf(engine.checkFollowers(view, preview.move, manual, manual_facings));
-  if (check.kind !== "ok") return check;
-  if (check.value.problem !== null) {
-    return { kind: "ok", value: { ...preview, hand_problem: check.value.problem } };
-  }
-  return { kind: "ok", value: { ...preview, followers, lost: [], manual, manual_facings } };
+  return { ...preview, followers, lost: [], manual, manual_facings };
 }
 
 export function sightOf(
@@ -108,14 +100,9 @@ export function sightOf(
   observer: number | null,
 ): Answer<Sight> {
   if (engine === null || observer === null) return waiting;
-  const targets: Sight["targets"] = [];
-  for (const unit of deployedUnits(view.units)) {
-    if (unit.id === observer) continue;
-    const seen = answerOf(engine.visibleModels(view, observer, unit.id));
-    if (seen.kind !== "ok") return seen;
-    targets.push({ unit: unit.id, seen: seen.value });
-  }
-  return { kind: "ok", value: { observer, targets } };
+  const targets = answerOf(engine.visibleModelsAll(view, observer));
+  if (targets.kind !== "ok") return targets;
+  return { kind: "ok", value: { observer, targets: targets.value } };
 }
 
 export function measureOf(

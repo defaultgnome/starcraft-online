@@ -13,6 +13,8 @@ export function createBoardSurface(board: () => BoardModel) {
   let probe: HTMLSpanElement | undefined;
   let palette: BoardPalette | null = null;
   let frame = 0;
+  /** The scene, camera, size or palette changed since the last paint. */
+  let dirty = true;
   const size = { width: 0, height: 0 };
   /** The newest move of each pointer, handed on once per frame: each may ask the engine. */
   const moves = new Map<number, Pointer>();
@@ -24,33 +26,42 @@ export function createBoardSurface(board: () => BoardModel) {
   const paint = () => {
     const context = canvas?.getContext("2d");
     if (!context || probe === undefined) return;
+    dirty = false;
     palette ??= readBoardPalette(document.documentElement, probe);
     const ratio = window.devicePixelRatio;
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     const scene = board().scene();
     const now_ms = performance.now();
     drawBoard(context, board().camera(), palette, scene, size, now_ms);
-    if (glideRunning(scene.glide, now_ms)) requestDraw();
+    // ponytail: a frame loop while Units glow; throttle it if a profile shows the cost
+    if (glideRunning(scene.glide, now_ms) || (scene.glow === "pulse" && scene.able.length > 0)) {
+      redraw();
+    }
   };
   // A declaration: `paint` asks for the next frame of a glide.
-  function requestDraw() {
+  function redraw() {
+    dirty = true;
+    requestFrame();
+  }
+  function requestFrame() {
     if (frame !== 0) return;
     frame = requestAnimationFrame(() => {
       frame = 0;
-      // A move changes the model, whose effect below asks for the next frame.
+      // A move that changes the model makes the effect below ask for a painted frame; a hover
+      // that changes nothing paints nothing.
       flushMoves();
-      paint();
+      if (dirty) paint();
     });
   }
   createEffect(
     () => [board().scene(), board().camera()],
-    () => requestDraw(),
+    () => redraw(),
   );
   createEffect(
     () => faction(), // the theme class changes with the faction: read the tokens again
     () => {
       palette = null;
-      requestDraw();
+      redraw();
     },
   );
   const resize = (width: number, height: number) => {
@@ -61,7 +72,7 @@ export function createBoardSurface(board: () => BoardModel) {
     size.width = width;
     size.height = height;
     board().resize(width, height);
-    requestDraw();
+    redraw();
   };
 
   return {
@@ -86,7 +97,7 @@ export function createBoardSurface(board: () => BoardModel) {
     flushMoves,
     queueMove: (pointer: Pointer) => {
       moves.set(pointer.id, pointer);
-      requestDraw();
+      requestFrame();
     },
     dropMove: (id: number) => void moves.delete(id),
     dropMoves: () => moves.clear(),

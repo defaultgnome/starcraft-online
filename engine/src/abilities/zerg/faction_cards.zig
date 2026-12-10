@@ -14,8 +14,8 @@ const Trigger = @import("../../trigger.zig").Trigger;
 const set_structure = @import("../set_structure.zig");
 const shared = @import("shared.zig");
 const burrowRefusal = shared.burrowRefusal;
-const closeCombatCheck = shared.closeCombatCheck;
-const grant = shared.grant;
+const closeCombatCheck = aim.closeCombatCheck;
+const grant = @import("../self_effects.zig").grant;
 
 // Wild Mutation's `ability_defined`: whether its PRECISION is still to be spent. A Batch that
 // spends it records 0 there (`attack/first_weapon.zig`).
@@ -74,7 +74,7 @@ fn evading(trigger: Trigger) ids.UnitId {
 }
 
 fn broodResolve(ctx: *Ctx, _: abilities.Use) Ctx.Error!void {
-    try ctx.attackModifiers(.{ .evade_modifier = 1 });
+    try ctx.attackModifiers(.{ .guard = .{ .evade_modifier = 1 } });
 }
 
 fn instinctiveEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
@@ -87,7 +87,7 @@ fn attacked(trigger: Trigger) ids.UnitId {
 }
 
 fn instinctiveResolve(ctx: *Ctx, _: abilities.Use) Ctx.Error!void {
-    try ctx.attackModifiers(.{ .evade_granted = true });
+    try ctx.attackModifiers(.{ .guard = .{ .evade_granted = true } });
 }
 
 /// More Models than all the Enemy Units Engaged with it have together.

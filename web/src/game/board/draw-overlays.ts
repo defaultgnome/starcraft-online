@@ -1,9 +1,10 @@
 // What the engine answered, drawn over the board: shading, move preview, sight and ruler.
+import { byId } from "../../data/ids";
 import type { Base, BlastCover, Model, Point, Shading, Unit } from "../../gen/engine";
 import { toScreen, type Viewport } from "../../maps/page/viewport";
 import { baseReach } from "./base-shape";
 import type { BoardPalette } from "./board-palette";
-import type { DeployPick, MovePreview, RulerReading, Sight, Spot } from "./board-state";
+import type { DeployPick, MovePreview, Readout, RulerReading, Sight, Spot } from "./board-state";
 import { basePath, circlePath, label, linePath, radiusPx } from "./draw-shapes";
 import { inchLabel } from "./ruler";
 import { shadingCanvas } from "./shading-mask";
@@ -12,6 +13,7 @@ const shading_alpha = 0.35;
 const dash_px = [6, 4];
 const tick_px = 5;
 const edge_px = 6;
+const readout_row_px = 16;
 
 export function drawShading(
   ctx: CanvasRenderingContext2D,
@@ -51,18 +53,25 @@ export function drawPreview(
   if (leader !== undefined) {
     ghost(ctx, camera, move.to, leader.base, move.facing ?? leader.facing, colour);
   }
+  // Hand-placed Models the engine has not taken yet: all of them or none are drawn red below.
+  const refused = preview.manual.length === 0 ? preview.placed : [];
   for (const spot of followers) {
     const model = unit.models[spot.model];
     if (spot.at === null || model === undefined) continue;
+    if (refused.some((hand) => hand.model === spot.model)) continue;
     ghost(ctx, camera, spot.at, model.base, spot.facing, colour);
   }
-  // Hand-placed Models the engine has not taken yet: all of them or none are drawn above.
-  const unaccepted = preview.manual.length === 0 ? preview.placed : [];
-  for (const { model, at, facing } of unaccepted) {
+  for (const { model, at, facing } of refused) {
     const placed = unit.models[model];
     if (placed === undefined) continue;
     const turned = facing ?? move.facing ?? placed.facing;
     ghost(ctx, camera, at, placed.base, turned, palette.bad);
+  }
+  // ponytail: one verdict for the whole set, so every Model reads bad together; per-Model red
+  // needs a per-Model engine verdict.
+  for (const { model, at } of preview.placed) {
+    const base = unit.models[model]?.base;
+    if (base !== undefined) pin(ctx, camera, palette, at, baseReach(base));
   }
   for (const index of lost) {
     const model = unit.models[index];
@@ -78,6 +87,50 @@ export function drawSpot(
   spot: Spot,
 ): void {
   ghost(ctx, camera, spot.at, spot.base, spot.facing, palette.ok);
+}
+
+/** The staged move's distance, beside the Leading Model's ghost. */
+export function drawReadout(
+  ctx: CanvasRenderingContext2D,
+  camera: Viewport,
+  palette: BoardPalette,
+  at: Point,
+  radius: number,
+  { lines, bad }: Readout,
+): void {
+  const screen = toScreen(camera, at);
+  const left = screen.x + radiusPx(camera, radius) + 8;
+  ctx.font = "12px sans-serif";
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  const width = Math.max(...lines.map((line) => ctx.measureText(line).width));
+  const top = screen.y - (lines.length * readout_row_px) / 2;
+  ctx.globalAlpha = 0.8;
+  ctx.fillStyle = palette.field;
+  ctx.fillRect(left - 4, top - 2, width + 8, lines.length * readout_row_px + 4);
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = bad ? palette.bad : palette.text;
+  lines.forEach((line, row) => {
+    ctx.fillText(line, left, top + (row + 0.5) * readout_row_px);
+  });
+}
+
+/** A small mark on the top of a ghost the player put down by hand. */
+function pin(
+  ctx: CanvasRenderingContext2D,
+  camera: Viewport,
+  palette: BoardPalette,
+  at: Point,
+  radius: number,
+): void {
+  const screen = toScreen(camera, at);
+  ctx.beginPath();
+  ctx.arc(screen.x, screen.y - radiusPx(camera, radius), 3, 0, Math.PI * 2);
+  ctx.fillStyle = palette.selection;
+  ctx.fill();
+  ctx.strokeStyle = palette.field;
+  ctx.lineWidth = 1;
+  ctx.stroke();
 }
 
 export function drawDeployPick(
@@ -167,10 +220,10 @@ export function drawSight(
   sight: Sight,
   sight_target: number | null,
 ): void {
-  const observer = units.find((unit) => unit.id === sight.observer);
+  const observer = byId(units, sight.observer);
   if (observer === undefined) return;
   for (const { unit: id, seen } of sight.targets) {
-    const target = units.find((unit) => unit.id === id);
+    const target = byId(units, id);
     if (target === undefined) continue;
     const visible = new Set(seen.flat());
     target.models.forEach((model, index) => {

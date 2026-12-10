@@ -52,6 +52,7 @@ test("the shading follows the reach, and a refusal is the board's failure", () =
 test("hand placements go when the draft is replaced or cleared", () => {
   const { board, dispose } = setup();
   const move = {
+    kind: "move" as const,
     unit: 1,
     leader: 0,
     to: { x: 5, y: 5 },

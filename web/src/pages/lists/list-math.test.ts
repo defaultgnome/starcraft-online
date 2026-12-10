@@ -102,11 +102,13 @@ describe("the engine's totals", () => {
 });
 
 describe("the engine's check", () => {
-  it("is not asked without a Faction Card", () => {
-    const { engine, asked } = fakeEngine({});
+  it("is asked without a Faction Card too, and not before the engine has loaded", () => {
+    const check = { report: {}, messages: [] };
+    const { engine, asked } = fakeEngine({ check: { ok: check } });
     const answer = listCheck(engine, { ...draft, faction_card: null }, "2026.12.0");
-    expect(answer).toEqual({ check: null, failure: null });
-    expect(asked).toEqual([]);
+    expect(answer).toEqual({ check, failure: null });
+    expect(asked).toMatchObject([{ list: { faction_card: null } }]);
+    expect(listCheck(null, draft, "2026.12.0")).toEqual({ check: null, failure: null });
   });
 
   it("returns the report, or the engine's failure as it is", () => {

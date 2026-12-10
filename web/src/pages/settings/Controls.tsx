@@ -31,8 +31,8 @@ const actions: Action[] = [
     fixed_key: () => "Space",
   },
   {
-    label: "Cancel / Close",
-    description: "Cancels a prompt, closes menus and previews.",
+    label: "Back",
+    description: "Steps back: un-arms a Pass or Action, or returns to picking a Unit.",
     fixed_key: () => "Esc",
   },
   { label: "Previous unit", fixed_key: () => "Q" },
@@ -41,8 +41,12 @@ const actions: Action[] = [
   { label: "Open ruler", action: "ruler", pinned: true },
   { label: "Show line of sight", action: "line_of_sight", pinned: true },
   { label: "Show grid", action: "grid" },
-  { label: "Show effects bubble", action: "effects", pinned: false },
-  { label: "Show zones", action: "zones" },
+  { label: "Show Zones of Influence", action: "zones" },
+  {
+    label: "Action ring petals",
+    description: "Digits 1 to 9 fire the petals.",
+    fixed_key: () => "1–9",
+  },
 ];
 
 const columns = [

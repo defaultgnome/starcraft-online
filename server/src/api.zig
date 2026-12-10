@@ -127,6 +127,8 @@ pub const Settings = struct {
         ruler: []const u8 = "Tab",
         line_of_sight: []const u8 = "KeyS",
         grid: []const u8 = "KeyG",
+        // Board tools no longer offered. Still sent: a tab loaded before they went reads every
+        // key it knew. Drop once no such tab can be left open.
         effects: []const u8 = "KeyE",
         zones: []const u8 = "KeyZ",
     };

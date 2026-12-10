@@ -1,10 +1,13 @@
 // The board's model: what is picked, what the engine says about it, and the camera.
+import { byId } from "../../data/ids";
 import { createEffect, createMemo, createSignal } from "solid-js";
 import type { Answer } from "../../engine/answer";
 import type { Engine } from "../../engine/engine";
+import type { DeploymentCard } from "../../gen/data";
 import type {
   Base,
   BlastCover,
+  DeploymentCardId,
   GameView,
   Measure,
   Move,
@@ -39,6 +42,7 @@ import {
 } from "./gestures";
 import { modelAt } from "./hit";
 import { rulerLength } from "./ruler";
+import { draftOnTop, ownInReserves, zonesDrawn, zonesShown } from "./zones";
 
 export type { MovePreview, Sight } from "./board-queries";
 export type { LeadingModelDrag } from "./gestures";
@@ -53,12 +57,18 @@ export interface BoardOptions {
   name: (unit: Unit) => string;
   /** A tap on the board: the Unit under it, or null for empty board. Default: select it. */
   onTap?: (unit: number | null, world: Point) => void;
+  /** A second tap on the same place: true if it did something, else the tap goes to `onTap`. */
+  onDoubleTap?: (world: Point) => boolean;
   /** A drag that started on a Model of a Unit `draggable` allows. `to` is integer, clamped. */
   onLeadingModelDrag?: (drag: LeadingModelDrag) => void;
   /** Which Units a drag may move; others are panned over. Default: none. */
   draggable?: (unit: Unit) => boolean;
   /** Space tapped on the board; held, it pans. */
   onSpaceTap?: () => void;
+  /** The Deployment Cards: without them no Zone of Influence is drawn. */
+  deployments?: () => readonly DeploymentCard[];
+  /** The viewer's seat, for what counts as theirs in Reserves. */
+  seat?: () => number | null;
   /** The slide from the view before, drawn while it runs. */
   glide?: () => Glide | null;
 }
@@ -68,6 +78,12 @@ export interface Spot {
   at: Point;
   base: Base;
   facing: number;
+}
+
+/** The distance beside the ghost of a staged move: lines of text, red when it is refused. */
+export interface Readout {
+  lines: string[];
+  bad: boolean;
 }
 
 /** A Deploy being picked: where it may come over, and the spot it goes to. */
@@ -107,16 +123,38 @@ export function createBoard(options: BoardOptions) {
     const failed = answers.find((answer) => answer.kind === "failed");
     return options.engine_error?.() ?? (failed?.kind === "failed" ? failed.message : null);
   };
+  const cardOf = (id: DeploymentCardId | null) =>
+    id === null ? undefined : options.deployments?.().find((card) => card.id === id);
+  const zones = createMemo(() => {
+    const view = options.view();
+    const shown = zonesShown({
+      tool: tools().zones,
+      draft: draftOnTop(view),
+      deploy_pick: picks.deployPick() !== null,
+      round: view.round,
+      own_in_reserves: ownInReserves(view, options.seat?.() ?? null),
+    });
+    return shown ? zonesDrawn(cardOf(view.deployment), view) : null;
+  });
+  // The play controller shows the Deployment Card being drafted here.
+  const [drafted, showDraft] = createSignal<DeploymentCardId | null>(null);
+  const zones_preview = createMemo(() => zonesDrawn(cardOf(drafted()), options.view()));
   const scene = createMemo(() => ({
     view: options.view(),
     name: options.name,
     tools: tools(),
+    zones: zones(),
+    zones_preview: zones_preview(),
     selected: picks.selected(),
     deployPick: picks.deployPick(),
     marked: picks.marked(),
     blast: picks.blast(),
     spot: picks.spot(),
     ghosts: picks.ghosts(),
+    hovered: picks.hovered(),
+    able: picks.able(),
+    glow: picks.glow(),
+    readout: picks.readout(),
     sight_target: picks.sightTarget(),
     shading: queries.shading(),
     preview: queries.preview(),
@@ -129,14 +167,40 @@ export function createBoard(options: BoardOptions) {
     ...picks,
     ...queries,
     ...camera,
+    showDraft,
     ruler: ruler.reading,
     gesture: input.gesture,
     hover: input.hover,
+    /** The Unit a pointer at `screen` is over. */
+    unitAt: input.unitAt,
     /** A pan or a Leading Model drag is running. */
     gripping: () => input.panning() || input.dragging() !== null,
     failure,
     scene,
     spaceTap: () => options.onSpaceTap?.(),
+  };
+}
+
+// What a pick would do, drawn over the board: the Blast Template's cover, what an ability or a
+// Displacement would set, the Deploy's edges and ghost, and the staged move's readout.
+function createOverlays() {
+  const [blast, setBlast] = createSignal<BlastCover | null>(null);
+  const [deployPick, setDeployPick] = createSignal<DeployPick | null>(null);
+  const [readout, setReadout] = createSignal<Readout | null>(null);
+  const [spot, setSpot] = createSignal<Spot | null>(null);
+  const [ghosts, setGhosts] = createSignal<Spot[]>([]);
+  return {
+    blast,
+    setBlast: (cover: BlastCover | null) => void setBlast(cover),
+    spot,
+    setSpot: (next: Spot | null) => void setSpot(next),
+    /** The tokens an ability would set, each turned as the player chose. */
+    ghosts,
+    setGhosts: (next: Spot[]) => void setGhosts(next),
+    deployPick,
+    setDeployPick: (next: DeployPick | null) => void setDeployPick(next),
+    readout,
+    setReadout: (next: Readout | null) => void setReadout(next),
   };
 }
 
@@ -148,11 +212,12 @@ function createPicks(options: BoardOptions) {
   const [draft_raw, setDraft] = createSignal<Move | null>(null);
   const [placed_raw, setPlaced] = createSignal<HandPlaced[]>([]);
   const [target_raw, setSightTarget] = createSignal<number | null>(null);
-  const [deployPick, setDeployPick] = createSignal<DeployPick | null>(null);
   const [marked, setMarked] = createSignal<number[]>([]);
-  const [blast, setBlast] = createSignal<BlastCover | null>(null);
-  const [spot, setSpot] = createSignal<Spot | null>(null);
-  const [ghosts, setGhosts] = createSignal<Spot[]>([]);
+  // The Unit the pointer is over on the board, or whose panel row is: one for both.
+  const [hovered, setHovered] = createSignal<number | null>(null);
+  const [pointer, setPointer] = createSignal<ScreenPoint | null>(null);
+  const [able, setAble] = createSignal<number[]>([]);
+  const [glow, setGlow] = createSignal<"pulse" | "still">("still");
   createEffect(
     () => tools().line_of_sight,
     () => void setSightTarget(null),
@@ -176,16 +241,23 @@ function createPicks(options: BoardOptions) {
     observer: createMemo(() => unitId(selected_raw())),
     /** Units ringed as what an Action may name. */
     marked,
+    /** The Unit under the pointer, on the board or as a row. */
+    hovered: createMemo(() => {
+      const id = hovered();
+      return id !== null && on_board().has(id) ? id : null;
+    }),
+    setHovered: (id: number | null) => void setHovered(id),
+    /** Where a mouse rests on the board, in its px; null off the board or while gripping. */
+    pointer,
+    setPointer: (at: ScreenPoint | null) => void setPointer(at),
+    /** Own Units that may be picked to activate: they glow. */
+    able,
+    glow,
+    /** Set by the canvas from the effects setting and reduced motion. */
+    setGlow: (next: "pulse" | "still") => void setGlow(next),
+    setAble: (ids: number[]) => void setAble(ids),
     setMarked: (units: number[]) => void setMarked(units),
-    blast,
-    setBlast: (cover: BlastCover | null) => void setBlast(cover),
-    spot,
-    setSpot: (next: Spot | null) => void setSpot(next),
-    /** The tokens an ability would set, each turned as the player chose. */
-    ghosts,
-    setGhosts: (next: Spot[]) => void setGhosts(next),
-    deployPick,
-    setDeployPick: (next: DeployPick | null) => void setDeployPick(next),
+    ...createOverlays(),
     select: (id: number | null) => {
       select(id);
       setSightTarget(null);
@@ -226,6 +298,8 @@ function createCamera(options: BoardOptions) {
   const [camera, setCamera] = createSignal<Viewport>({ scale: 0.1, offset_x: 0, offset_y: 0 });
   // A plain value: a fit runs in the same tick as the resize that changes it.
   let size = { width: 0, height: 0 };
+  // Beside it, for what is drawn over the board and must follow its size.
+  const [shown_size, setShownSize] = createSignal(size);
   // Until the player pans or zooms, the battlefield stays fitted as the board resizes.
   let fitted = true;
   const fitCamera = (map: { width: number; height: number } = options.view().map) => {
@@ -236,6 +310,7 @@ function createCamera(options: BoardOptions) {
   };
   const resize = (width: number, height: number) => {
     size = { width, height };
+    setShownSize(size);
     if (fitted) fitCamera();
   };
   const moveCamera = (move: (camera: Viewport) => Viewport) => {
@@ -247,7 +322,7 @@ function createCamera(options: BoardOptions) {
     { equals: (a, b) => a.width === b.width && a.height === b.height },
   );
   createEffect(() => map_size(), fitCamera, { defer: true });
-  return { camera, setCamera: moveCamera, fit: () => fitCamera(), resize };
+  return { camera, setCamera: moveCamera, fit: () => fitCamera(), resize, size: shown_size };
 }
 
 function createInput(options: BoardOptions, camera: ReturnType<typeof createCamera>) {
@@ -262,7 +337,7 @@ function createInput(options: BoardOptions, camera: ReturnType<typeof createCame
     },
     hit: (world, slop_px) => modelAt(options.view().units, world, slop_px / camera.camera().scale),
     draggable: (id) => {
-      const unit = options.view().units.find((other) => other.id === id);
+      const unit = byId(options.view().units, id);
       return unit !== undefined && (options.draggable?.(unit) ?? false);
     },
     world: (screen) => toWorld(camera.camera(), screen.x, screen.y),
@@ -274,6 +349,7 @@ function createInput(options: BoardOptions, camera: ReturnType<typeof createCame
   const act = (effect: Effect) => {
     switch (effect.kind) {
       case "tap":
+        if (effect.double && options.onDoubleTap?.(effect.world)) return;
         options.onTap?.(effect.unit, effect.world);
         return;
       case "pan":
@@ -307,20 +383,24 @@ function createInput(options: BoardOptions, camera: ReturnType<typeof createCame
   );
   /** What a pointer at `screen` is over, for the cursor. */
   const hover = (screen: ScreenPoint): "draggable" | "model" | null => {
-    const hit = context.hit(context.world(screen), hover_slop_px);
+    const hit = unitAt(screen);
     if (hit === null) return null;
-    return context.draggable(hit.unit) ? "draggable" : "model";
+    return context.draggable(hit) ? "draggable" : "model";
   };
-  return { gesture, ruler_ends, dragging, panning, hover };
+  const unitAt = (screen: ScreenPoint): number | null =>
+    context.hit(context.world(screen), hover_slop_px)?.unit ?? null;
+  return { gesture, ruler_ends, dragging, panning, hover, unitAt };
 }
 
 /** Between two Units the line joins the engine's closest Models and reads its distance. */
 function createRuler(options: BoardOptions, ends: () => RulerEnds | null) {
+  // The ends move every drag frame; the engine is asked again only when the Units change.
+  const pair = createMemo(() => ({ a: ends()?.a_unit ?? null, b: ends()?.b_unit ?? null }), {
+    equals: (before, after) => before.a === after.a && before.b === after.b,
+  });
   const measured = createMemo((): Answer<Measure> => {
-    const ruler = ends();
     const on_board = deployedUnits(options.view().units).map((unit) => unit.id);
-    const a = ruler?.a_unit ?? null;
-    const b = ruler?.b_unit ?? null;
+    const { a, b } = pair();
     if (a === null || b === null || a === b) return { kind: "waiting" };
     if (!on_board.includes(a) || !on_board.includes(b)) return { kind: "waiting" };
     return measureOf(options.engine(), options.view(), a, b);
@@ -331,7 +411,7 @@ function createRuler(options: BoardOptions, ends: () => RulerEnds | null) {
     const answer = measured();
     const measure = answer.kind === "ok" ? answer.value : null;
     const centre = (id: number | null, model: number) =>
-      options.view().units.find((unit) => unit.id === id)?.models[model]?.position;
+      byId(options.view().units, id)?.models[model]?.position;
     const a = (measure && centre(ruler.a_unit, measure.model_a)) ?? ruler.a;
     const b = (measure && centre(ruler.b_unit, measure.model_b)) ?? ruler.b;
     return { a, b, length: rulerLength(a, b), measure };

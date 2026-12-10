@@ -1,4 +1,5 @@
 // An attack being picked: the weapon, then the Unit it is aimed at.
+import { byId } from "../../data/ids";
 import type { Engine } from "../../engine/engine";
 import type { ContentData } from "../../gen/data";
 import type { BlastCover, GameView, Model, Point, TargetOption, Unit } from "../../gen/engine";
@@ -13,7 +14,7 @@ import {
 } from "../board/base-shape";
 import type { LeadingModelDrag } from "../board/board-state";
 import { createHeld, type Menu } from "./menu";
-import { unitName } from "./prompt";
+import { unitName } from "../unit-name";
 import type { AttackKind, Staged } from "./staged";
 import { type WeaponChoice, weaponsFor } from "./weapons";
 
@@ -64,8 +65,9 @@ export function createAttackPick(options: AttackPickOptions) {
     start(unit: number, kind: AttackKind) {
       const pick = startOf(options, unit, kind);
       held.set(pick);
-      const [only, ...others] = pick.weapons;
-      if (only !== undefined && others.length === 0) arm(pick, only);
+      // The first weapon is the default; the weapons row shows only when there is a choice.
+      const [first] = pick.weapons;
+      if (first !== undefined) arm(pick, first);
     },
     drop: () => held.set(null),
     tap: aim,
@@ -100,13 +102,14 @@ export function createAttackPick(options: AttackPickOptions) {
         label: weapon.name,
         selected: pick.weapon?.slot === weapon.slot,
         choose: () => arm(pick, weapon),
+        fires: false as const,
       }));
       const targets = pick.targets.map((target) => ({
         label: targetLabel(options, pick.weapon?.name ?? "", target),
         selected: pick.target === target.unit,
         choose: () => void aim(target.unit),
       }));
-      return { rows: [weapons, targets], note: noteOf(pick) };
+      return { rows: [weapons.length > 1 ? weapons : [], targets], note: noteOf(pick) };
     },
   };
 }
@@ -247,7 +250,7 @@ function startOf(options: AttackPickOptions, unit: number, kind: AttackKind): Pi
   const pick = { unit, kind, weapon: null, targets: [], target: null, model: null, at: null };
   const engine = options.engine();
   const view = options.view();
-  const profile = view.units.find((other) => other.id === unit)?.profile;
+  const profile = byId(view.units, unit)?.profile;
   if (engine === null || profile === undefined) return { ...pick, weapons: [], failure: null };
   const slots = engine.unitWeapons(view, unit);
   if ("failure" in slots) return { ...pick, weapons: [], failure: slots.failure };

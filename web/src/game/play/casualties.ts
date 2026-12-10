@@ -1,4 +1,5 @@
 // Casualty removal: the defender picks which Models go, in order, starting from the default.
+import { byId } from "../../data/ids";
 import type { DecisionCasualties, GameView } from "../../gen/engine";
 import type { Menu } from "./menu";
 import type { Staged } from "./staged";
@@ -12,13 +13,14 @@ export function casualtyMenu(
   stage: (staged: Staged) => void,
 ): Menu {
   const picked = staged?.kind === "remove_casualties" ? staged.models : [];
-  const models = view.units.find((unit) => unit.id === decision.unit)?.models ?? [];
+  const models = byId(view.units, decision.unit)?.models ?? [];
   const entries = models.map((model, index) => {
     const order = picked.indexOf(index);
     const removed = order < 0 ? "" : ` (${ordinals[order] ?? `${order + 1}th`})`;
     return {
       label: `Model ${index + 1}${hurt(model.damage)}${removed}`,
       selected: order >= 0,
+      fires: false as const,
       choose: () => {
         const next = toggled(picked, index, decision.removable_max);
         stage({ kind: "remove_casualties", models: next });

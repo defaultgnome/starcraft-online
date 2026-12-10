@@ -1,6 +1,11 @@
-// The map builder page's editing state: history, selection, tool, view, and the pointer and key
-// handlers that feed the gesture reducer. File access lives in file-state.ts.
+// The map builder page's editing state: history, selection, tool, view, the pointer and key
+// handlers that feed the gesture reducer, and the rules engine with its load check of the map.
+// File access lives in file-state.ts.
 import { createMemo, createSignal, flush } from "solid-js";
+import type { Answer } from "../../engine/answer";
+import type { Engine } from "../../engine/engine";
+import { loadEngine } from "../../engine/load";
+import type { WasmResult } from "../../gen/engine";
 import {
   canRedo,
   canUndo,
@@ -19,6 +24,7 @@ import {
   piece_props_default,
 } from "../editor/state";
 import { validateState } from "../editor/validate";
+import { battlefieldFrom } from "../preview/model";
 import { isMac } from "../../platform";
 import { toast } from "../../ui/toast";
 import type { CanvasOverlay, Scene } from "./draw";
@@ -50,6 +56,7 @@ export type PointerPhase = "down" | "move" | "up";
 export type WorldPointerHandler = (phase: PointerPhase, input: PointerInput) => boolean;
 
 const grid_default = 50;
+const load_failure = "Can't load the rules engine.";
 const fit_margin_px = 24;
 const tool_for_action: Partial<Record<KeyAction, Tool>> = {
   tool_select: "select",
@@ -77,9 +84,26 @@ export function createEditorPage() {
   let world_pointer: WorldPointerHandler | null = null;
   let world_cancel: (() => void) | null = null;
   let fit_pending = true;
+  const [engine, setEngine] = createSignal<Engine | null>(null);
+  const [engine_error, setEngineError] = createSignal<string | null>(null);
+
+  const loadRules = () => {
+    setEngineError(null);
+    loadEngine().then(setEngine, (error: unknown) => {
+      setEngineError(error instanceof Error ? error.message : load_failure);
+    });
+  };
+  loadRules();
 
   const present = () => edits().present;
-  const problems = createMemo(() => validateState(present()));
+  // One conversion per committed state: a viewpoint drag does not re-serialise the map.
+  const battlefield = createMemo(() => battlefieldFrom(present()));
+  const check = createMemo(() => ask(engine(), (e) => e.checkBattlefield(battlefield())));
+  // Until the engine answers, only the editor's own check runs.
+  const problems = createMemo(() => {
+    const answer = check();
+    return validateState(present(), answer.kind === "ok" ? answer.value.problems : []);
+  });
   const context = (): Context => ({
     state: present(),
     // A stale id would trip the reducer's piece lookups, so only live ids go in.
@@ -251,6 +275,12 @@ export function createEditorPage() {
   };
 
   return {
+    engine,
+    engine_error,
+    retry: loadRules,
+    battlefield,
+    /** The engine's load check of the map. */
+    check,
     edits,
     present,
     selection,
@@ -295,4 +325,18 @@ export function createEditorPage() {
     load,
     onKey,
   };
+}
+
+export const waiting: Answer<never> = { kind: "waiting" };
+
+/** Runs one engine call; a refusal or a trap becomes a message. */
+export function ask<T>(engine: Engine | null, call: (engine: Engine) => WasmResult<T>): Answer<T> {
+  if (engine === null) return waiting;
+  try {
+    const result = call(engine);
+    if ("failure" in result) return { kind: "failed", message: result.failure };
+    return { kind: "ok", value: result.ok };
+  } catch (error) {
+    return { kind: "failed", message: error instanceof Error ? error.message : load_failure };
+  }
 }

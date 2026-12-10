@@ -9,6 +9,8 @@ import { toggleTool } from "../tools";
 import { createPlay } from "./play-state";
 import { activation } from "./test-decisions";
 
+const hold = { kind: "action", action: "hold" } as const;
+
 const mine = unitAt(
   1,
   [
@@ -64,6 +66,8 @@ interface Broken {
   problem?: string;
   /** The weapon has a Blast Template. */
   blast?: boolean;
+  /** The game takes no commands, so nothing staged is sendable. */
+  closed?: boolean;
 }
 
 function setup(actions: ActionKind[], first: Decision = activation(), broken: Broken = {}) {
@@ -103,18 +107,28 @@ function setup(actions: ActionKind[], first: Decision = activation(), broken: Br
       sightTarget: aimed,
       setSightTarget: vi.fn((unit: number | null) => void setAimed(unit)),
       setReach: vi.fn(),
+      showDraft: vi.fn(),
       setDeployPick: vi.fn(),
       setMarked: vi.fn(),
       setBlast: vi.fn(),
       setSpot: vi.fn(),
       setGhosts: vi.fn(),
+      setAble: vi.fn(),
+      setReadout: vi.fn(),
       setPlaced: vi.fn(),
       setDraft: vi.fn((move: Move | null) => void setDraft(move)),
       preview: () => {
         const move = draft();
         if (move === null) return { kind: "waiting" };
         const check = { problem: broken.problem ?? null, path: [], length: 540 };
-        const rest = { followers: [], lost: [], manual: [], hand_problem: null, placed: [] };
+        const rest = {
+          followers: [],
+          lost: [],
+          manual: [],
+          hand_problem: null,
+          placed: [],
+          reach: null,
+        };
         return { kind: "ok", value: { move, check, ...rest } };
       },
     };
@@ -123,7 +137,7 @@ function setup(actions: ActionKind[], first: Decision = activation(), broken: Br
       seat: () => 0,
       engine: () => engine,
       content: () => content,
-      open: () => true,
+      open: () => broken.closed !== true,
       send: (command) => sent.push(command),
       board: board as unknown as BoardModel,
     });
@@ -176,8 +190,8 @@ describe("attacks", () => {
     const { play, board, tap, act, labels, dispose } = setup(["ranged_attack", "hold"]);
     tap(1);
     act(() => play.chooseAction("ranged_attack"));
-    // The sole usable weapon is picked at once.
-    expect(labels()).toEqual(["Gauss Rifle", "Gauss Rifle at Marauders: 6 dice"]);
+    // The sole usable weapon is picked at once, and no row offers it.
+    expect(labels()).toEqual(["Gauss Rifle at Marauders: 6 dice"]);
     expect(board.setMarked).toHaveBeenLastCalledWith([8]);
     tap(8);
     expect(play.staged()).toEqual({
@@ -247,7 +261,7 @@ describe("attacks", () => {
   it("aims a Close Combat Attack at the Engaged enemies with a combat weapon", () => {
     const { play, tap, labels, choose, dispose } = setup(["close_combat_attack"]);
     tap(1);
-    expect(labels()).toEqual(["Bayonet", "Bayonet at Marauders: 4 dice"]);
+    expect(labels()).toEqual(["Bayonet at Marauders: 4 dice"]);
     choose("Bayonet at Marauders: 4 dice");
     expect(play.staged()).toMatchObject({ kind: "close_combat_attack", weapon: 1, target: 9 });
     dispose();
@@ -302,6 +316,7 @@ describe("a Charge", () => {
     expect(board.selected()).toBe(1);
     tap(null, 1400, 500);
     expect(board.setDraft).toHaveBeenLastCalledWith({
+      kind: "charge",
       unit: 1,
       leader: 1,
       to: { x: 1400, y: 500 },
@@ -316,13 +331,17 @@ describe("a Charge", () => {
     dispose();
   });
 
-  it("leaves an Engaged end to the engine when the declared targets are not known", () => {
+  it("asks the engine about a Charge whose targets are not known, and leaves it to Confirm", () => {
     const owed = { charge_move: { player: 0, unit: 1, distance: 700 } };
-    // Without targets the preview judges a plain Move, which may not end Engaged.
-    const { play, tap, dispose } = setup([], owed, { problem: "end_illegal" });
+    // The engine judges an unknown declaration itself; what it still refuses is shown, sendable.
+    const { play, board, tap, dispose } = setup([], owed, { problem: "no_way" });
     tap(null, 900, 500);
+    expect(board.setDraft).toHaveBeenLastCalledWith(
+      expect.objectContaining({ kind: "charge", charge_targets: [] }),
+    );
     expect(play.preview().lines).toEqual([
       'Charge 5.40"',
+      "There is no way there.",
       "The declared Leading Model and targets are not known here; Confirm checks them.",
     ]);
     expect(play.confirmable()).toBe(true);
@@ -353,13 +372,13 @@ describe("a Charge", () => {
     dispose();
   });
 
-  it("drops a declared target that has left the battlefield", () => {
+  it("leaves a declared target that has left the battlefield for the engine to drop", () => {
     const { play, board, tap, show, act, dispose } = setup([]);
     act(() => play.received([{ charge_declared: { unit: 1, targets: [8, 99] } }], null));
     show({ charge_move: { player: 0, unit: 1, distance: 700 } });
     tap(null, 900, 500);
     expect(board.setDraft).toHaveBeenLastCalledWith(
-      expect.objectContaining({ charge_targets: [8] }),
+      expect.objectContaining({ kind: "charge", charge_targets: [8, 99] }),
     );
     dispose();
   });
@@ -392,6 +411,137 @@ describe("casualties", () => {
     choose("Model 2 (1st)");
     choose("Model 1");
     expect(play.staged()).toEqual({ kind: "remove_casualties", models: [0] });
+    dispose();
+  });
+});
+
+describe("arm then fire", () => {
+  const fires = (play: ReturnType<typeof setup>["play"]) =>
+    play
+      .menu()
+      ?.rows.flat()
+      .map((entry) => entry.fires !== false);
+
+  it("never lets a casualty entry fire", () => {
+    const { play, labels, dispose } = setup([], {
+      casualties: { player: 0, unit: 1, removable_max: 1, default: [1] },
+    });
+    expect(fires(play)).toEqual([false, false]);
+    expect(labels()).toHaveLength(2);
+    dispose();
+  });
+
+  it("lets only target entries fire: weapons are selectors, Charge targets toggle", () => {
+    const { play, tap, act, dispose } = setup(["ranged_attack", "charge", "hold"]);
+    tap(1);
+    act(() => play.chooseAction("ranged_attack"));
+    const [weapons, targets] = play.menu()?.rows ?? [];
+    expect(weapons).toEqual([]);
+    expect(targets?.map((entry) => entry.fires)).toEqual([undefined]);
+    act(() => play.chooseAction("charge"));
+    expect(fires(play)).toEqual([false, false]);
+    dispose();
+  });
+
+  it("never lets a Marker or a Sabotage way fire", () => {
+    const { play, tap, act, dispose } = setup(["sabotage", "hold"]);
+    tap(1);
+    act(() => play.chooseAction("sabotage"));
+    expect(fires(play)).toEqual([false, false, false, false]);
+    dispose();
+  });
+
+  it("arms an Action on the first fire and sends it on the second", () => {
+    const { play, sent, tap, act, dispose } = setup(["move", "hold"]);
+    tap(1);
+    act(() => play.fire(hold));
+    expect(play.armed(hold)).toBe(true);
+    expect(play.ready(hold)).toBe(true);
+    expect(sent).toEqual([]);
+    act(() => play.fire(hold));
+    expect(sent).toEqual([{ hold: { unit: 1 } }]);
+    dispose();
+  });
+
+  it("fires a staged attack when its target is tapped again", () => {
+    const { play, sent, tap, act, dispose } = setup(["ranged_attack", "hold"]);
+    tap(1);
+    act(() => play.chooseAction("ranged_attack"));
+    tap(8);
+    expect(sent).toEqual([]);
+    tap(8);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toHaveProperty("ranged_attack.target", 8);
+    dispose();
+  });
+
+  it("does not send on re-tapping the staged target while it is not ready", () => {
+    const closed = { closed: true };
+    const { play, sent, tap, act, dispose } = setup(["ranged_attack"], activation(), closed);
+    tap(1);
+    act(() => play.chooseAction("ranged_attack"));
+    tap(8);
+    expect(play.confirmable()).toBe(false);
+    tap(8);
+    expect(sent).toEqual([]);
+    dispose();
+  });
+
+  it("does not fire on re-tapping a target while nothing is confirmable", () => {
+    const { play, sent, tap, act, dispose } = setup(["ranged_attack", "hold"]);
+    tap(1);
+    act(() => play.chooseAction("ranged_attack"));
+    tap(8);
+    tap(8);
+    tap(8);
+    expect(sent).toHaveLength(1);
+    dispose();
+  });
+
+  it("does not send an armed Action that is not ready, nor drop its pick", () => {
+    const { play, sent, tap, act, dispose } = setup(["move", "hold"]);
+    tap(1);
+    act(() => play.fire({ kind: "action", action: "move" }));
+    act(() => play.fire({ kind: "action", action: "move" }));
+    expect(sent).toEqual([]);
+    expect(play.action()).toBe("move");
+    dispose();
+  });
+
+  it("disarms an armed Action on back, then deselects the Unit", () => {
+    const { play, board, tap, act, dispose } = setup(["move", "hold"]);
+    tap(1);
+    act(() => play.chooseAction("move"));
+    act(play.back);
+    expect(play.action()).toBeNull();
+    expect(board.select).not.toHaveBeenLastCalledWith(null);
+    act(play.back);
+    expect(board.select).toHaveBeenLastCalledWith(null);
+    dispose();
+  });
+
+  it("resumes an owed Charge move on back, and never deselects while locked", () => {
+    const owed = { charge_move: { player: 0, unit: 1, distance: 3600 } };
+    const { play, board, tap, act, dispose } = setup([], owed);
+    tap(null, 900, 500);
+    expect(play.staged()).toMatchObject({ kind: "charge_move" });
+    act(play.back);
+    expect(play.staged()).toBeNull();
+    act(play.back);
+    expect(board.select).not.toHaveBeenCalledWith(null);
+    expect(board.selected()).toBe(1);
+    dispose();
+  });
+
+  it("keeps an ability input's pick owed on back, and never deselects while locked", () => {
+    const input = {
+      ability_input: { player: 0, owner: { unit: 1 }, ability: "orders", kind: "targets" },
+    } as unknown as Decision;
+    const { play, board, act, dispose } = setup([], input);
+    act(play.back);
+    act(play.back);
+    expect(board.select).not.toHaveBeenCalledWith(null);
+    expect(play.decision()).toEqual(input);
     dispose();
   });
 });

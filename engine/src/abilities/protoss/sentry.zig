@@ -7,12 +7,12 @@ const abilities = @import("../../abilities.zig");
 const aim = @import("../aim.zig");
 const Ability = @import("../../abilities.zig").Ability;
 const Ctx = @import("../ctx.zig").Ctx;
+const leave = @import("../self_effects.zig").leave;
 const Question = @import("../../rules/question.zig").Question;
 const Reader = @import("../reader.zig").Reader;
 const Rejection = @import("../../rejection.zig").Rejection;
 const shared = @import("shared.zig");
 const coversFriend = shared.coversFriend;
-const ownUnit = shared.ownUnit;
 const setTokens = shared.setTokens;
 const spotsRefusal = shared.spotsRefusal;
 
@@ -58,11 +58,7 @@ fn forceFieldResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
 }
 
 fn guardianShieldResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
-    try ctx.addEffect(use.acting_unit.?, .{
-        .source = .guardian_shield,
-        .from_unit = use.acting_unit,
-        .kind = .{ .ability_defined = .{ 0, 0 } },
-    });
+    try leave(ctx, use, use.acting_unit.?);
 }
 
 fn guardianShieldAnswer(reader: *const Reader, holder: abilities.Holder, question: *Question) void {
@@ -77,11 +73,11 @@ fn guardianShieldAnswer(reader: *const Reader, holder: abilities.Holder, questio
 
 /// The friend is measured and seen as the FAQ reads Concussive Shells.
 fn hallucinationEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
-    const sentry = ownUnit(occasion) orelse return false;
+    const sentry = occasion.owner.unitOrNull() orelse return false;
     const attack = occasion.trigger.attack_declared;
     return coversFriend(reader, sentry, attack, hallucination_distance);
 }
 
 fn hallucinationResolve(ctx: *Ctx, _: abilities.Use) Ctx.Error!void {
-    try ctx.attackModifiers(.{ .evade_granted = true });
+    try ctx.attackModifiers(.{ .guard = .{ .evade_granted = true } });
 }

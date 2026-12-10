@@ -29,12 +29,7 @@ export const ICONS = {
   ruler: '<path d="M3 16L16 3l5 5L8 21z"/><path d="M7 12l2 2M10 9l2 2M13 6l2 2"/>',
   "line-of-sight": eye,
   grid: '<path d="M3 3h18v18H3zM9 3v18M15 3v18M3 9h18M3 15h18"/>',
-  effects:
-    '<circle cx="12" cy="12" r="2.5"/><circle cx="12" cy="12" r="6" stroke-dasharray="3 2"/>' +
-    '<circle cx="12" cy="12" r="9.5" stroke-dasharray="3 3"/>',
-  zone:
-    `<path d="${hexagon}" stroke-dasharray="3 2"/>` +
-    '<path d="M12 7l4.3 2.5v5L12 17l-4.3-2.5v-5z"/>',
+  zones: '<path d="M3 4h18v16H3z"/><path d="M3 10h18M7 4v6M12 4v6M17 4v6"/>',
   models:
     '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c.8-3.4 3-5.2 6-5.2s5.2 1.8 6 5.2"/>' +
     '<path d="M16 5.2a3.2 3.2 0 0 1 0 6.2M18 14.6c1.6.6 2.6 2.4 3 5.4"/>',
@@ -45,8 +40,21 @@ export const ICONS = {
   "chevron-right": '<path d="M9 6l6 6-6 6"/>',
   "chevron-down": '<path d="M6 9l6 6 6-6"/>',
   check: '<path d="M5 12l5 5 9-10"/>',
+  move: '<path d="M4 12h15M13 6l6 6-6 6"/>',
+  run: '<path d="M4 6l6 6-6 6M12 6l6 6-6 6"/>',
+  disengage: '<path d="M3 4v16M3 12h16M13 6l6 6-6 6"/>',
+  hold: '<path d="M12 3l8 3v6c0 5-3.5 7.5-8 9-4.5-1.5-8-4-8-9V6z"/>',
+  deploy: '<path d="M12 3v12M6 10l6 6 6-6M4 21h16"/>',
+  "ranged-attack": '<circle cx="12" cy="12" r="7"/><path d="M12 2v6M12 16v6M2 12h6M16 12h6"/>',
+  charge: '<path d="M13 2L5 14h6l-1 8 8-12h-6z"/>',
+  "close-combat": '<path d="M5 5l14 14M19 5L5 19M3 9l6-6M21 9l-6-6"/>',
+  sabotage: '<path d="M12 3c1 4 5 6 5 11a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-4-1-6 1-10z"/>',
+  gather: '<path d="M12 3l8 9-8 9-8-9z"/>',
+  ability: '<path d="M12 2l2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5z"/>',
+  "end-turn": '<rect x="5" y="5" width="14" height="14"/>',
   lock: '<rect x="5" y="11" width="14" height="10"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   eye,
+  reset: '<path d="M4 12a8 8 0 1 0 2.6-5.9M4 4v5h5"/>',
   fit: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',
   "eye-off": `${eye}<path d="M4 4l16 16"/>`,
   discord:

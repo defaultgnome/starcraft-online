@@ -4,6 +4,7 @@ const std = @import("std");
 const assert = std.debug.assert;
 const ids = @import("../ids.zig");
 const board_types = @import("board.zig");
+const terrainBit = board_types.terrainBit;
 const engagement = @import("engagement.zig");
 const int_math = @import("int_math.zig");
 const limits = @import("limits.zig");
@@ -85,7 +86,7 @@ pub fn removableTerrain(board: *const Board, size_max: u8) TerrainMask {
         if (piece.kind != .wall and !terrain_rules.isImpassable(piece)) continue;
         if (terrain_rules.effectiveSize(terrain, id) > size_max) continue;
         if (carriesPiece(board, id)) continue;
-        removable |= bitOf(id);
+        removable |= terrainBit(id);
     }
     return removable;
 }
@@ -101,11 +102,11 @@ pub fn piecesCrossed(
     var crossed: TerrainMask = 0;
     for (board.battlefield.terrain, 0..) |piece, index| {
         const id: ids.TerrainId = @intCast(index);
-        if (mask & bitOf(id) == 0) continue;
+        if (mask & terrainBit(id) == 0) continue;
         for (path[0 .. path.len - 1], path[1..]) |a, b| {
             const leg: shapes.Segment = .{ .a = a, .b = b };
             if (polygon.segmentClearBy(piece.footprint, leg, mover.radius)) continue;
-            crossed |= bitOf(id);
+            crossed |= terrainBit(id);
         }
     }
     return crossed;
@@ -116,8 +117,8 @@ pub fn piecesUnder(board: *const Board, mask: TerrainMask, base: Circle) Terrain
     var under: TerrainMask = 0;
     for (board.battlefield.terrain, 0..) |piece, index| {
         const id: ids.TerrainId = @intCast(index);
-        if (mask & bitOf(id) == 0) continue;
-        if (polygon.circleOverlaps(piece.footprint, base)) under |= bitOf(id);
+        if (mask & terrainBit(id) == 0) continue;
+        if (polygon.circleOverlaps(piece.footprint, base)) under |= terrainBit(id);
     }
     return under;
 }
@@ -162,10 +163,6 @@ pub fn deployEndpointLegal(
     enemy_zones: []const measure.Zone,
 ) bool {
     return modelEndpointLegal(obstacles, .{ .deploy = enemy_zones }, end);
-}
-
-fn bitOf(id: ids.TerrainId) TerrainMask {
-    return @as(TerrainMask, 1) << @intCast(id);
 }
 
 /// Another present piece stands on `id`.

@@ -1,4 +1,5 @@
 // The game screen on the live channel: the server's view, drawn and kept current.
+import { byId } from "../data/ids";
 import { unitLabel } from "./unit-name";
 import { createEffect, createMemo, createSignal, Match, Show, Switch } from "solid-js";
 import { Async } from "../data/Async";
@@ -16,6 +17,9 @@ import { toast } from "../ui/toast";
 import { Board } from "./board/Board";
 import { createBoard } from "./board/board-state";
 import { GameScreen } from "./GameScreen";
+import { Tooltip } from "./board/Tooltip";
+import { ActionRing } from "./play/ActionRing";
+import { Banners } from "./play/Banners";
 import { DiceTray } from "./play/DiceTray";
 import { createFeedback } from "./play/feedback";
 import { PlayControls } from "./play/PlayControls";
@@ -103,10 +107,13 @@ function LiveScreen(props: LiveScreenProps) {
     view: () => props.held.view,
     engine: () => props.engine(),
     name: (unit) => unitLabel(props.content, unit),
+    deployments: () => props.content.deployment_cards,
+    seat: () => props.info.seat,
     onTap: (unit, world) => play.tap(unit, world),
+    onDoubleTap: (world) => play.doubleTap(world),
     onLeadingModelDrag: (drag) => play.drag(drag),
     draggable: (unit) => play.draggable(unit),
-    onSpaceTap: () => play.pass(),
+    onSpaceTap: () => play.fire({ kind: "pass" }),
     glide: () => feedback.glide(),
   });
   const open = () => takesCommands(props.held.room, props.held.view.result !== null);
@@ -130,12 +137,21 @@ function LiveScreen(props: LiveScreenProps) {
       players={players()}
       you={props.info.seat}
       board={<Board board={board} />}
+      ring={(unitModel) => (
+        <ActionRing play={play} board={board} view={props.held.view} unitModel={unitModel} />
+      )}
+      tooltip={(unitModel) => <Tooltip board={board} unitModel={unitModel} />}
       overlay={
-        <Show when={settings().gameplay.show_dice_rolls}>
-          <DiceTray feedback={feedback} names={names()} />
-        </Show>
+        <>
+          <Banners feedback={feedback} />
+          <Show when={settings().gameplay.show_dice_rolls}>
+            <DiceTray feedback={feedback} names={names()} />
+          </Show>
+        </>
       }
       selected={board.selected()}
+      hovered={board.hovered()}
+      onHover={board.setHovered}
       onUnit={play.select}
       controls={
         <Show when={open()}>
@@ -144,9 +160,6 @@ function LiveScreen(props: LiveScreenProps) {
             view={props.held.view}
             content={props.content}
             names={names()}
-            seat={props.info.seat}
-            selected={board.selected()}
-            news={feedback.line()}
           />
         </Show>
       }
@@ -174,7 +187,7 @@ function listen(
 }
 
 function missionOf(props: LiveScreenProps) {
-  return props.content.mission_cards.find((card) => card.id === props.held.view.mission);
+  return byId(props.content.mission_cards, props.held.view.mission);
 }
 
 function namesOf(info: LiveScreenProps["info"]): [string, string] {
@@ -189,6 +202,7 @@ function liveFeedback(props: LiveScreenProps, names: () => [string, string]) {
     names,
     settings,
     now_ms: () => performance.now(),
+    seat: () => props.info.seat,
   });
 }
 

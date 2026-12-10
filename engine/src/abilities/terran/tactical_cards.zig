@@ -22,8 +22,7 @@ const Reader = @import("../reader.zig").Reader;
 const Rejection = @import("../../rejection.zig").Rejection;
 const Arrival = abilities.Arrival;
 const Permit = abilities.Permit;
-const shared = @import("shared.zig");
-const rememberOnSelf = shared.rememberOnSelf;
+const rememberOnSelf = @import("../self_effects.zig").rememberOnSelf;
 
 // Distances in 1/100 inch, as the cards print them.
 const armed_and_ready_distance = 1000;
@@ -226,11 +225,11 @@ fn friendWithTag(reader: *const Reader, occasion: abilities.Occasion, tag: data.
 }
 
 fn toughResolve(ctx: *Ctx, _: abilities.Use) Ctx.Error!void {
-    try ctx.attackModifiers(.{ .tough = 1 });
+    try ctx.attackModifiers(.{ .guard = .{ .tough = 1 } });
 }
 
 fn crystallineAlloyResolve(ctx: *Ctx, _: abilities.Use) Ctx.Error!void {
-    try ctx.attackModifiers(.{ .dodge = 2 });
+    try ctx.attackModifiers(.{ .guard = .{ .dodge = 2 } });
 }
 
 /// The Deploy command that names the ability is its use (`Ability.arrive`).
@@ -258,7 +257,7 @@ fn comsatResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
 
 /// "Anywhere on the battlefield more than 10\" away from any Enemy model".
 fn dustOffCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (use.targets.len != 1 or use.targets[0] != .point) return .target_illegal;
+    if (aim.onePoint(reader, use)) |why| return why;
     const size = tokens.radius(.faction_indicator) orelse return .ability_not_implemented;
     if (aim.oneToken(reader, use)) |why| return why;
     const circle: geometry.Circle = .{ .centre = use.targets[0].point, .radius = size };
@@ -281,10 +280,7 @@ fn dustOffResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
 
 /// The indicator this ability set for the player.
 fn indicatorOf(reader: *const Reader, player: ids.PlayerId) ?u16 {
-    for (reader.view.tokens) |token| {
-        if (token.owner == player and token.ability == .ready_for_dust_off) return token.id;
-    }
-    return null;
+    return tokens.setBy(reader.view, player, .ready_for_dust_off);
 }
 
 /// Under Closed Lists the question is asked whatever is in Reserves: asking only when a Ground
@@ -325,7 +321,7 @@ fn dustOffInput(
 }
 
 fn scannerCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (use.targets.len != 1 or use.targets[0] != .point) return .target_illegal;
+    if (aim.onePoint(reader, use)) |why| return why;
     const radius = tokens.radius(.faction_indicator) orelse return .ability_not_implemented;
     if (aim.oneToken(reader, use)) |why| return why;
     return tokens.placeable(reader, .{ .centre = use.targets[0].point, .radius = radius }, .{});

@@ -1,6 +1,7 @@
 // An ability being aimed: what it is aimed at and paid with, and the Staged Action that makes.
 import type {
   AbilityId,
+  AbilityOption,
   AbilityOwner,
   DecisionInputKind,
   Discount,
@@ -44,8 +45,8 @@ export interface Opening {
   ability: AbilityId;
   /** What an `ability_input` asks for. */
   wants?: DecisionInputKind;
-  /** The cards the engine listed as able to discount a use, from the listing it opened from. */
-  discountCards?: number[];
+  /** The engine's listing it opened from: what may discount and pay it, and its options. */
+  listed?: AbilityOption;
 }
 
 export interface Draft extends Opening {

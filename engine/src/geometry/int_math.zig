@@ -1,4 +1,5 @@
-//! Exact integer vector arithmetic. Nothing here rounds except `isqrt`, which floors.
+//! Exact integer vector arithmetic. Nothing here rounds except `isqrt`, which floors, and
+//! `rounded`.
 
 const std = @import("std");
 const assert = std.debug.assert;
@@ -9,6 +10,11 @@ const Segment = shapes.Segment;
 
 pub fn isqrt(value: u64) u32 {
     return std.math.sqrt(value);
+}
+
+/// `numerator / denominator` to the nearest integer, halves up, for a positive `denominator`.
+pub fn rounded(numerator: i64, denominator: i64) i32 {
+    return @intCast(@divFloor(2 * numerator + denominator, 2 * denominator));
 }
 
 /// Z component of (b - a) × (c - b): positive for the positive winding.

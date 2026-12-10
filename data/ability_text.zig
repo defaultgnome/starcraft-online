@@ -16,6 +16,9 @@ pub const AbilityText = struct {
     /// How often the card lets the ability be used. The text says the same in words.
     frequency: Frequency = .standard,
     text: []const u8,
+    /// The names of a modal ability's options, in the order the card lists them; empty for an
+    /// ability with one. As many as the engine's `option_count`.
+    options: []const []const u8 = &.{},
 
     pub const Phase = enum { movement, assault, combat, any };
     /// Rules 2.7 ability types.

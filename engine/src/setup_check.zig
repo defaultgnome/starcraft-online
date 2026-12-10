@@ -85,7 +85,8 @@ fn checkLists(arena: Allocator, setup: *const Setup, rules_version: RulesVersion
     };
     const settings: lists.TableSettings = if (setup.minerals_max) |minerals_max| .{ .custom = .{
         .minerals_max = minerals_max,
-        .gas_max = setup.gas_max orelse minerals_max / 10,
+        .gas_max = setup.gas_max orelse
+            @intCast(@as(u32, minerals_max) * data.engagement_scale.gas_percent / 100),
     } } else .{ .scale = content.deploymentCard(rules_version, deployment).engagement_scale };
     for (setup.players, 0..) |player, seat| {
         const report = try lists.validate(arena, player.list, rules_version, settings);

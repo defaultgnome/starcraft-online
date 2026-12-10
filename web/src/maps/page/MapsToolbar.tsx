@@ -2,6 +2,7 @@
 import { For, Show } from "solid-js";
 import { Button } from "../../ui/Button";
 import { mod_label } from "../../platform";
+import { counted } from "../../ui/values";
 import type { FileState } from "./file-state";
 import type { EditorPage } from "./page-state";
 
@@ -72,10 +73,7 @@ function Status(props: { files: FileState }) {
         </span>
       </Show>
       <Show when={files.file().dropped_comments > 0}>
-        <span>
-          {files.file().dropped_comments}{" "}
-          {files.file().dropped_comments === 1 ? "comment" : "comments"} will be lost on save.
-        </span>
+        <span>{counted(files.file().dropped_comments, "comment")} will be lost on save.</span>
       </Show>
       <Show when={files.file().fresh}>
         <span>

@@ -8,6 +8,7 @@ const view = {
   units: [unitAt(1, [[0, 0]]), unitAt(2, [[0, 0]]), unitAt(3, [[0, 0]])],
 } as unknown as GameView;
 const move: Move = {
+  kind: "move",
   unit: 1,
   leader: 0,
   to: { x: 1, y: 1 },
@@ -31,24 +32,23 @@ test("without an engine or a question, the answer is waiting", () => {
   expect(sightOf(null, view, 1).kind).toBe("waiting");
 });
 
+const legal = { problem: null, path: [], length: 3 };
+const previewing = (answer: object) => {
+  const previewMove = vi.fn(() => ({ ok: answer }));
+  return { engine: { previewMove } as unknown as Engine, previewMove };
+};
+
 test("a legal move gets followers, and the Models with no place are lost", () => {
-  const engine = {
-    checkMove: () => ({ ok: { problem: null, path: [], length: 3 } }),
-    placeFollowers: () => ({ ok: spots }),
-  } as unknown as Engine;
+  const { engine } = previewing({ check: legal, spots, followers_check: null });
   const preview = previewOf(engine, view, move);
   expect(preview).toMatchObject({ kind: "ok", value: { followers: spots, lost: [2] } });
 });
 
-test("an illegal move asks for no followers", () => {
-  const placeFollowers = vi.fn();
-  const engine = {
-    checkMove: () => ({ ok: { problem: "too_far", path: [], length: 900 } }),
-    placeFollowers,
-  } as unknown as Engine;
+test("an illegal move has no followers", () => {
+  const check = { problem: "too_far", path: [], length: 900 };
+  const { engine } = previewing({ check, spots: [], followers_check: null });
   const preview = previewOf(engine, view, move);
-  expect(preview).toMatchObject({ kind: "ok", value: { followers: [], lost: [] } });
-  expect(placeFollowers).not.toHaveBeenCalled();
+  expect(preview).toMatchObject({ kind: "ok", value: { check, followers: [], lost: [] } });
 });
 
 describe("hand-placed followers (R-001)", () => {
@@ -57,20 +57,13 @@ describe("hand-placed followers (R-001)", () => {
     { x: 2, y: 2 },
     { x: 9, y: 9 },
   ];
-  const engineWith = (problem: "end_illegal" | null) => {
-    const checkFollowers = vi.fn(() => ({ ok: { problem } }));
-    const engine = {
-      checkMove: () => ({ ok: { problem: null, path: [], length: 3 } }),
-      placeFollowers: () => ({ ok: spots }),
-      checkFollowers,
-    } as unknown as Engine;
-    return { engine, checkFollowers };
-  };
+  const engineWith = (problem: "end_illegal" | null) =>
+    previewing({ check: legal, spots, followers_check: { problem } });
 
-  test("a legal hand placement saves the lost Model and sends every follower's spot", () => {
-    const { engine, checkFollowers } = engineWith(null);
+  test("a legal hand placement saves the lost Model and puts every follower", () => {
+    const { engine, previewMove } = engineWith(null);
     const preview = previewOf(engine, view, move, placed);
-    expect(checkFollowers).toHaveBeenCalledWith(view, move, everyone, [4, 4]);
+    expect(previewMove).toHaveBeenCalledWith(view, move, placed);
     expect(preview).toMatchObject({
       kind: "ok",
       value: { lost: [], manual: everyone, manual_facings: [4, 4], hand_problem: null },
@@ -78,10 +71,10 @@ describe("hand-placed followers (R-001)", () => {
   });
 
   test("a Model turned by hand sends its own facing beside its spot (R-192)", () => {
-    const { engine, checkFollowers } = engineWith(null);
+    const { engine, previewMove } = engineWith(null);
     const turned = [{ model: 2, at: { x: 9, y: 9 }, facing: 20 }];
     const preview = previewOf(engine, view, move, turned);
-    expect(checkFollowers).toHaveBeenCalledWith(view, move, everyone, [4, 20]);
+    expect(previewMove).toHaveBeenCalledWith(view, move, turned);
     expect(preview).toMatchObject({ kind: "ok", value: { manual_facings: [4, 20] } });
   });
 
@@ -93,33 +86,28 @@ describe("hand-placed followers (R-001)", () => {
     });
   });
 
-  test("nothing is asked until every lost Model is placed", () => {
-    const { engine, checkFollowers } = engineWith(null);
+  test("a placement the engine did not check leaves the lost Model lost", () => {
+    const { engine } = previewing({ check: legal, spots, followers_check: null });
     const preview = previewOf(engine, view, move, [{ model: 1, at: { x: 5, y: 5 } }]);
-    expect(checkFollowers).not.toHaveBeenCalled();
     expect(preview).toMatchObject({ kind: "ok", value: { lost: [2], manual: [] } });
   });
 });
 
-test("sight asks about every other Unit on the board", () => {
-  const engine = { visibleModels: () => ({ ok: [[0]] }) } as unknown as Engine;
-  expect(sightOf(engine, view, 2)).toEqual({
-    kind: "ok",
-    value: {
-      observer: 2,
-      targets: [
-        { unit: 1, seen: [[0]] },
-        { unit: 3, seen: [[0]] },
-      ],
-    },
-  });
+test("sight is the engine's answer for every other Unit on the board", () => {
+  const targets = [
+    { unit: 1, seen: [[0]] },
+    { unit: 3, seen: [[0]] },
+  ];
+  const visibleModelsAll = vi.fn(() => ({ ok: targets }));
+  const engine = { visibleModelsAll } as unknown as Engine;
+  expect(sightOf(engine, view, 2)).toEqual({ kind: "ok", value: { observer: 2, targets } });
+  expect(visibleModelsAll).toHaveBeenCalledWith(view, 2);
 });
 
-test("the first failure wins and carries the engine's words", () => {
-  const visibleModels = vi.fn(() => ({ failure: "No." }));
-  const sight = sightOf({ visibleModels } as unknown as Engine, view, 1);
+test("a failure carries the engine's words", () => {
+  const visibleModelsAll = () => ({ failure: "No." });
+  const sight = sightOf({ visibleModelsAll } as unknown as Engine, view, 1);
   expect(sight).toEqual({ kind: "failed", message: "No." });
-  expect(visibleModels).toHaveBeenCalledTimes(1);
   const engine = { measure: () => ({ failure: "No." }) } as unknown as Engine;
   expect(measureOf(engine, view, 1, 2)).toEqual({ kind: "failed", message: "No." });
 });

@@ -88,10 +88,7 @@ fn medpackResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
 
 /// Another friendly Biological Unit Within 4" that the Medics see takes Damage.
 fn lifeSupportEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
-    const medics = switch (occasion.owner) {
-        .unit => |id| id,
-        .card => return false,
-    };
+    const medics = occasion.owner.unitOrNull() orelse return false;
     const hurt = occasion.trigger.damage_total.unit;
     if (hurt == medics or reader.isEnemy(medics, hurt)) return false;
     if (!reader.hasTag(hurt, .biological)) return false;

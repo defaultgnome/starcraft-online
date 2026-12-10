@@ -1,7 +1,8 @@
 // One short line per notable event, in the players' and Units' names.
+import { byId } from "../../data/ids";
 import type { ContentData } from "../../gen/data";
 import type { Event, GameResult, GameView } from "../../gen/engine";
-import { unitName } from "./prompt";
+import { unitName } from "../unit-name";
 import { reportOnce } from "./report-once";
 import { type Roll, rollLabel, succeeds } from "./rolls";
 
@@ -40,7 +41,7 @@ function unitLine(event: Event, { view, content, names }: Telling): string | nul
   const named = (unit: number) => unitName(content, view, unit);
   if ("unit_activated" in event) {
     const { unit } = event.unit_activated;
-    const owner = view.units.find((other) => other.id === unit)?.owner;
+    const owner = byId(view.units, unit)?.owner;
     return `${names[owner ?? 0]} activates ${named(unit)}.`;
   }
   if ("unit_deployed" in event) {

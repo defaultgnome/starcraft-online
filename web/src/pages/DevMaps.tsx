@@ -1,7 +1,7 @@
 // Dev-only map builder (`/dev/maps`): draws battlefield terrain and saves `data/maps/*.zon`.
 import { useBeforeLeave } from "@solidjs/router";
 import { onSettled } from "solid-js";
-import { ConfirmDialog, ConflictDialog, SaveAsDialog } from "../maps/page/FileDialogs";
+import { ConflictDialog, SaveAsDialog } from "../maps/page/FileDialogs";
 import { createFileState } from "../maps/page/file-state";
 import { MapCanvas } from "../maps/page/MapCanvas";
 import { MapsToolbar } from "../maps/page/MapsToolbar";
@@ -12,6 +12,7 @@ import { PropertyPanel } from "../maps/page/PropertyPanel";
 import { Preview } from "../maps/preview/Preview";
 import { ToolPalette } from "../maps/page/ToolPalette";
 import { useTitle } from "../shell/title";
+import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { Panel } from "../ui/Panel";
 
 export default function DevMaps() {
@@ -78,7 +79,14 @@ export default function DevMaps() {
       />
       <SaveAsDialog page={page} files={files} />
       <ConflictDialog files={files} />
-      <ConfirmDialog files={files} />
+      <ConfirmDialog
+        open={files.asking() !== null}
+        title={files.asking()?.title ?? ""}
+        body={files.asking()?.body}
+        action={files.asking()?.action ?? ""}
+        onCancel={() => files.answer(false)}
+        onConfirm={() => files.answer(true)}
+      />
     </main>
   );
 }

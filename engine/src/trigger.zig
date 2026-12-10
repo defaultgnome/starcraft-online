@@ -118,10 +118,7 @@ pub const Trigger = union(TriggerKind) {
             .place_from_entry_edge => |enabled| enabled.enabler,
             .entry_edge, .faction_indicator => return null,
         };
-        return switch (enabler) {
-            .unit => |id| id,
-            .card => null,
-        };
+        return enabler.unitOrNull();
     }
 
     /// One per target of a Batch, the primary target's first.

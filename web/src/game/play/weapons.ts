@@ -1,4 +1,5 @@
 // The weapons a Unit can pick for an attack: the engine's loadout slots, named from content.
+import { byId } from "../../data/ids";
 import type { ContentData, Weapon, WeaponPhase } from "../../gen/data";
 import type { UnitWeapon } from "../../gen/engine";
 
@@ -17,7 +18,7 @@ export function weaponsFor(
 ): WeaponChoice[] {
   const known = weaponsOf(content, profile);
   return slots.flatMap(({ weapon, models }, slot) => {
-    const found = known.find((other) => other.id === weapon);
+    const found = byId(known, weapon);
     if (models === 0 || found?.phase !== phase) return [];
     return [{ slot, name: found.name }];
   });
@@ -25,7 +26,7 @@ export function weaponsFor(
 
 // The card's weapons and those its Upgrades bring.
 function weaponsOf(content: ContentData, profile: string): Weapon[] {
-  const unit = content.units.find((other) => other.id === profile);
+  const unit = byId(content.units, profile);
   if (unit === undefined) return [];
   const brought = unit.upgrades
     .flatMap((upgrade) => upgrade.effects)

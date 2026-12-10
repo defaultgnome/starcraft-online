@@ -7,7 +7,6 @@ const geometry = @import("../../geometry.zig");
 const ids = @import("../../ids.zig");
 const tokens = @import("../tokens.zig");
 const Ctx = @import("../ctx.zig").Ctx;
-const Effect = @import("../../effect.zig").Effect;
 const Question = @import("../../rules/question.zig").Question;
 const Reader = @import("../reader.zig").Reader;
 const Rejection = @import("../../rejection.zig").Rejection;
@@ -17,11 +16,6 @@ const WeaponPhase = @import("../../effect.zig").WeaponPhase;
 
 // Distances in 1/100 inch, as the cards print them.
 pub const blink_distance = 600;
-
-/// Until the End of the Round, on the active Unit, sourced by the ability used.
-pub fn grant(ctx: *Ctx, use: abilities.Use, kind: Effect.Kind) Ctx.Error!void {
-    try ctx.addEffect(use.acting_unit.?, .{ .source = use.ability, .kind = kind });
-}
 
 /// Where the Leading Model goes is judged by the PLACE itself.
 pub fn pathCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
@@ -83,16 +77,12 @@ pub fn indicatorCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
 
 /// A card's indicator belongs to no Unit.
 pub fn indicatorResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
-    const from_unit = switch (use.owner) {
-        .unit => |id| id,
-        .card => null,
-    };
-    _ = try setTokens(ctx, use, .faction_indicator, from_unit);
+    _ = try setTokens(ctx, use, .faction_indicator, use.owner.unitOrNull());
 }
 
 /// "When this Unit is selected as the target of an attack".
 pub fn targetedEligible(_: *const Reader, occasion: abilities.Occasion) bool {
-    const unit = ownUnit(occasion) orelse return false;
+    const unit = occasion.owner.unitOrNull() orelse return false;
     return occasion.trigger.attack_declared.target == unit;
 }
 
@@ -110,14 +100,6 @@ pub fn coversFriend(
     return reader.unitVisible(guard, attack.target);
 }
 
-/// The Unit that prints the ability; null for a card.
-pub fn ownUnit(occasion: abilities.Occasion) ?ids.UnitId {
-    return switch (occasion.owner) {
-        .unit => |id| id,
-        .card => null,
-    };
-}
-
 /// HIDDEN until the Unit performs another action (R-100).
 pub fn shadowsResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try ctx.addEffect(use.acting_unit.?, .{
@@ -127,18 +109,6 @@ pub fn shadowsResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     });
 }
 
-/// The Unit whose own passive is being asked.
-pub fn unitOf(holder: abilities.Holder) ?ids.UnitId {
-    const held = switch (holder) {
-        .owner => |held| held,
-        .effect, .token => return null,
-    };
-    return switch (held.owner) {
-        .unit => |id| id,
-        .card => null,
-    };
-}
-
 pub const Attack = struct {
     weapon: *@FieldType(Question, "weapon"),
     target: ids.UnitId,
@@ -146,7 +116,7 @@ pub const Attack = struct {
 
 /// A question about the holder's own weapon aimed at a Unit.
 pub fn attackOf(holder: abilities.Holder, question: *Question) ?Attack {
-    const unit = unitOf(holder) orelse return null;
+    const unit = holder.ownerUnit() orelse return null;
     if (question.* != .weapon or question.weapon.attacker != unit) return null;
     const target = question.weapon.target orelse return null;
     return .{ .weapon = &question.weapon, .target = target };

@@ -292,7 +292,8 @@ fn pushHull(out: []Point, count: usize, floor: usize, p: Point) usize {
     return kept + 1;
 }
 
-fn lessThan(_: void, a: Point, b: Point) bool {
+/// Points by `x`, then `y`, for `std.mem.sort`.
+pub fn lessThan(_: void, a: Point, b: Point) bool {
     if (a.x != b.x) return a.x < b.x;
     return a.y < b.y;
 }

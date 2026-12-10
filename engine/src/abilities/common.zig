@@ -78,10 +78,7 @@ fn indomitableAnswer(reader: *const Reader, holder: abilities.Holder, question: 
 
 /// A friendly Unit Within 4" that this Unit sees (R-138) has just received a DEBUFF.
 fn restorationEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
-    const healer = switch (occasion.owner) {
-        .unit => |id| id,
-        .card => return false,
-    };
+    const healer = occasion.owner.unitOrNull() orelse return false;
     const debuffed = occasion.trigger.debuff_received.unit;
     if (reader.isEnemy(healer, debuffed)) return false;
     if (!reader.unitWithin(healer, debuffed, restoration_distance)) return false;

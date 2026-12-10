@@ -7,13 +7,14 @@ import { Abilities } from "./Abilities";
 import { AddRemove } from "./AddRemove";
 import { CatalogPanel, SectionHead } from "./CatalogPanel";
 import { matches, unlocked } from "./catalog";
-import { wantsCreep } from "./list-issues";
 import { slotsLine } from "./list-math";
 
 /** One Faction Card, and the Creep Card when that card's ability asks for one. */
 export function FactionStep(props: {
   content: ContentData;
   draft: ListInput;
+  /** The engine's answer for the chosen Faction Card (R-012). */
+  creep_card_wanted: boolean;
   onFactionCard: (id: FactionCardId) => void;
   onChange: (patch: Partial<ListInput>) => void;
 }) {
@@ -45,7 +46,7 @@ export function FactionStep(props: {
               </Pick>
             )}
           </For>
-          <Show when={wantsCreep(props.draft.faction_card, props.content)}>
+          <Show when={props.creep_card_wanted}>
             <SectionHead title="Creep card" note="Unlocked" />
             <For each={creeps().filter((card) => matches(card.name, search()))}>
               {(card) => (

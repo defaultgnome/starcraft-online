@@ -62,13 +62,12 @@ pub fn attack(exec: *Exec, command: Command.Attack) Exec.Error!?Rejection {
     const engaged = try engagedEnemies(exec, command.unit);
     if (engaged.len == 0) return .unit_not_engaged;
     const carried = exec.reader().loadout(command.unit);
-    const sieged = unit.statuses.siege_mode;
     // A Unit with nothing to strike with still Activates: it only may Close Ranks.
-    if (canStrike(&carried, sieged)) {
-        if (weaponProblem(&carried, command.weapon, sieged)) |rejection| return rejection;
+    if (canStrike(&carried)) {
+        if (weaponProblem(&carried, command.weapon)) |rejection| return rejection;
     }
     // Part 11, SIEGE MODE.
-    if (sieged and command.close_ranks != null) return .not_eligible_now;
+    if (carried.siege_mode and command.close_ranks != null) return .not_eligible_now;
     if (command.targets.len > sequence.pool_count_max) return .target_illegal;
     if (!contains(engaged, command.target)) return .target_illegal;
     for (command.targets) |target| {
@@ -90,8 +89,7 @@ pub fn @"resume"(exec: *Exec, resolution: *CloseCombatResolution) Exec.Error!voi
     if (!reader.onBattlefield(resolution.unit)) return;
     // Part 11: a Unit still BURROWED does not attack.
     if (reader.hasStatus(resolution.unit, .burrowed)) return;
-    const sieged = reader.unit(resolution.unit).statuses.siege_mode;
-    if (!canStrike(&exec.reader().loadout(resolution.unit), sieged)) return;
+    if (!canStrike(&exec.reader().loadout(resolution.unit))) return;
     const batches = resolution.batches orelse try declareAttackers(exec, resolution);
     const carried = exec.reader().loadout(resolution.unit);
     for (batches, 1..) |batch, next| {
@@ -106,18 +104,14 @@ pub fn @"resume"(exec: *Exec, resolution: *CloseCombatResolution) Exec.Error!voi
     }
 }
 
-/// A Combat weapon the Unit may use now: in SIEGE MODE only Siege weapons, otherwise none.
-fn usable(slot: *const loadout.WeaponSlot, sieged: bool) bool {
-    if (slot.weapon.phase != .combat) return false;
-    for (slot.weapon.keywords) |keyword| {
-        if (keyword == .siege_mode) return sieged;
-    }
-    return !sieged;
+/// A Combat weapon the Unit may use now (`Loadout.usableNow`).
+fn usable(carried: *const loadout.Loadout, slot: *const loadout.WeaponSlot) bool {
+    return slot.weapon.phase == .combat and carried.usableNow(slot);
 }
 
-fn canStrike(carried: *const loadout.Loadout, sieged: bool) bool {
+fn canStrike(carried: *const loadout.Loadout) bool {
     for (carried.weapons[0..carried.count]) |*slot| {
-        if (slot.carriers != 0 and usable(slot, sieged)) return true;
+        if (slot.carriers != 0 and usable(carried, slot)) return true;
     }
     return false;
 }
@@ -126,18 +120,17 @@ fn canStrike(carried: *const loadout.Loadout, sieged: bool) bool {
 /// attacks only to Close Ranks, and the weapon index is ignored).
 pub fn firstUsableWeapon(exec: *Exec, id: ids.UnitId) u8 {
     const carried = exec.reader().loadout(id);
-    const sieged = exec.view().findUnit(id).?.statuses.siege_mode;
     for (0..carried.count) |index| {
-        if (weaponProblem(&carried, @intCast(index), sieged) == null) return @intCast(index);
+        if (weaponProblem(&carried, @intCast(index)) == null) return @intCast(index);
     }
     return 0;
 }
 
-fn weaponProblem(carried: *const loadout.Loadout, weapon: u8, sieged: bool) ?Rejection {
+fn weaponProblem(carried: *const loadout.Loadout, weapon: u8) ?Rejection {
     if (weapon >= carried.count) return .weapon_wrong_phase;
     const slot = &carried.weapons[weapon];
     if (slot.weapon.phase != .combat) return .weapon_wrong_phase;
-    return if (usable(slot, sieged)) null else .weapon_needs_siege_mode;
+    return if (usable(carried, slot)) null else .weapon_needs_siege_mode;
 }
 
 fn idOf(carried: *const loadout.Loadout, slot: u8) ?data.WeaponId {
@@ -215,9 +208,8 @@ fn declareAttackers(
     const engaged = try engagedEnemies(exec, resolution.unit);
     const order = try preference(exec, resolution, engaged);
     const carried = exec.reader().loadout(resolution.unit);
-    const sieged = exec.reader().unit(resolution.unit).statuses.siege_mode;
     // A chosen weapon lost with its Specialist: each Model falls back on its first.
-    const chosen = chosenSlot(&carried, resolution.weapon, sieged);
+    const chosen = chosenSlot(&carried, resolution.weapon);
     assert(chosen < carried.count);
     var batches: std.ArrayList(CloseCombatResolution.Batch) = .empty;
     // The chosen weapon's Batch first, then the others by slot.
@@ -235,14 +227,14 @@ fn declareAttackers(
 
 /// The chosen weapon where the Unit may strike with it, else its first that it may. One it may
 /// strike with must exist.
-fn chosenSlot(carried: *const loadout.Loadout, named: ?data.WeaponId, sieged: bool) u8 {
+fn chosenSlot(carried: *const loadout.Loadout, named: ?data.WeaponId) u8 {
     if (named) |id| {
         if (carried.slotOf(id)) |slot| {
-            if (usable(&carried.weapons[slot], sieged)) return slot;
+            if (usable(carried, &carried.weapons[slot])) return slot;
         }
     }
     for (carried.weapons[0..carried.count], 0..) |*slot, index| {
-        if (slot.carriers != 0 and usable(slot, sieged)) return @intCast(index);
+        if (slot.carriers != 0 and usable(carried, slot)) return @intCast(index);
     }
     unreachable;
 }
@@ -256,11 +248,10 @@ fn strikersWith(
     chosen: u8,
     board: *const Board,
 ) Exec.Error![]const Body {
-    const sieged = exec.reader().unit(unit).statuses.siege_mode;
     var found: std.ArrayList(Body) = .empty;
     for (board.bodies) |body| {
         if (body.unit != unit) continue;
-        if (!strikesWith(carried, body.model, slot, chosen, sieged)) continue;
+        if (!strikesWith(carried, body.model, slot, chosen)) continue;
         try found.append(exec.arena, body);
     }
     return found.items;
@@ -319,17 +310,16 @@ pub fn strikesWith(
     model: ids.ModelIndex,
     slot: u8,
     chosen: u8,
-    sieged: bool,
 ) bool {
     const held = &carried.weapons[slot];
-    if (!usable(held, sieged) or !hasModel(held, model)) return false;
+    if (!usable(carried, held) or !hasModel(held, model)) return false;
     if (held.sidearm) return true;
     const wanted = &carried.weapons[chosen];
-    const preferred = usable(wanted, sieged) and !wanted.sidearm and hasModel(wanted, model);
+    const preferred = usable(carried, wanted) and !wanted.sidearm and hasModel(wanted, model);
     if (preferred) return slot == chosen;
     // Without the chosen one: its first Combat weapon.
     for (carried.weapons[0..slot]) |*earlier| {
-        if (!usable(earlier, sieged) or earlier.sidearm) continue;
+        if (!usable(carried, earlier) or earlier.sidearm) continue;
         if (hasModel(earlier, model)) return false;
     }
     return true;
@@ -366,8 +356,7 @@ pub fn strikeOptions(
     weapon: u8,
 ) std.mem.Allocator.Error![]const TargetOption {
     const carried = reader.loadout(unit);
-    const sieged = reader.unit(unit).statuses.siege_mode;
-    if (weapon >= carried.count or !usable(&carried.weapons[weapon], sieged)) return &.{};
+    if (weapon >= carried.count or !usable(&carried, &carried.weapons[weapon])) return &.{};
     const board = reader.loadBoard();
     var seen: [geometry.limits.unit_count_max]ids.UnitId = undefined;
     const enemies = geometry.engagement.engagedEnemyUnits(board, unit, &seen);
@@ -376,7 +365,7 @@ pub fn strikeOptions(
         var actors: std.ArrayList(Event.ModelRef) = .empty;
         for (board.bodies) |body| {
             if (body.unit != unit or !inRanks(board, body, enemy)) continue;
-            if (!strikesWith(&carried, body.model, weapon, weapon, sieged)) continue;
+            if (!strikesWith(&carried, body.model, weapon, weapon)) continue;
             try actors.append(reader.arena, .{ .unit = unit, .model = body.model });
         }
         const slot = &carried.weapons[weapon];
@@ -756,7 +745,7 @@ test "a chosen weapon the Unit cannot strike with gives way to one it can" {
         1,
     );
     try std.testing.expectEqual(.assault, carried.weapons[0].weapon.phase);
-    try std.testing.expectEqual(1, chosenSlot(&carried, carried.weapons[0].weapon.id, false));
+    try std.testing.expectEqual(1, chosenSlot(&carried, carried.weapons[0].weapon.id));
 }
 
 /// INSTANT against Unit 2 alone, which no printed ability gives a Close Combat Weapon.

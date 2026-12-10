@@ -32,7 +32,7 @@ pub const LinkScreen = struct {
             const id: TerrainId = @intCast(index);
             if (piece.kind != .wall or !terrain_rules.blocksPassage(piece)) continue;
             if (!links.board.isPresent(id)) continue;
-            if (links.passable & (@as(board_types.TerrainMask, 1) << @intCast(id)) != 0) continue;
+            if (links.passable & board_types.terrainBit(id) != 0) continue;
             if (!polygon.circleOverlaps(piece.footprint, around)) continue;
             try walls.append(arena, piece.footprint);
         }

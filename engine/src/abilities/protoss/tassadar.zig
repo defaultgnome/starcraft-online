@@ -11,6 +11,7 @@ const ids = @import("../../ids.zig");
 const tokens = @import("../tokens.zig");
 const Ability = @import("../../abilities.zig").Ability;
 const Ctx = @import("../ctx.zig").Ctx;
+const leave = @import("../self_effects.zig").leave;
 const Question = @import("../../rules/question.zig").Question;
 const Reader = @import("../reader.zig").Reader;
 const Rejection = @import("../../rejection.zig").Rejection;
@@ -168,11 +169,7 @@ fn khalasGiftCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
 }
 
 fn khalasGiftResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
-    try ctx.addEffect(use.targets[0].unit, .{
-        .source = .khalas_gift,
-        .from_unit = use.acting_unit,
-        .kind = .{ .ability_defined = .{ 0, 0 } },
-    });
+    try leave(ctx, use, use.targets[0].unit);
 }
 
 /// R-132: the carrier's first ability spends it.

@@ -7,13 +7,21 @@ import type {
   ListTotalsInput,
   TableSettings,
 } from "../gen/engine";
-import { battlefieldOf, EngineError, engineFrom } from "./engine";
+import { battlefieldOf, EngineError, engineFrom, views_held_max } from "./engine";
 
-/** A real memory with a bump allocator that remembers every alloc and free. */
-function fakeExports(respond: (request: string) => string | 0, options: { grow?: boolean } = {}) {
+/**
+ * A real memory with a bump allocator that remembers every alloc and free. `setView` hands out
+ * handles 1, 2, ... and records the views it was sent; `dropView` records what it dropped.
+ */
+function fakeExports(
+  respond: (request: string) => string | 0,
+  options: { grow?: boolean; refuse_views?: boolean } = {},
+) {
   const memory = new WebAssembly.Memory({ initial: 1 });
   const alloced = new Map<number, number>();
   const freed: [number, number][] = [];
+  const set: string[] = [];
+  const dropped: number[] = [];
   let next = 16;
   const alloc = (len: number) => {
     const ptr = next;
@@ -21,11 +29,11 @@ function fakeExports(respond: (request: string) => string | 0, options: { grow?:
     alloced.set(ptr, len);
     return ptr;
   };
-  const answer = (ptr: number, len: number) => {
+  const replying = (reply: (request: string) => string | 0) => (ptr: number, len: number) => {
     const request = new TextDecoder().decode(new Uint8Array(memory.buffer, ptr, len));
-    const reply = respond(request);
-    if (reply === 0) return 0;
-    const bytes = new TextEncoder().encode(reply);
+    const json = reply(request);
+    if (json === 0) return 0;
+    const bytes = new TextEncoder().encode(json);
     const out = alloc(4 + bytes.length);
     // A call may grow the memory, which detaches the old buffer.
     if (options.grow) memory.grow(1);
@@ -33,10 +41,16 @@ function fakeExports(respond: (request: string) => string | 0, options: { grow?:
     new Uint8Array(memory.buffer, out + 4, bytes.length).set(bytes);
     return out;
   };
+  const answer = replying(respond);
   const exports = {
     memory,
     alloc,
     free: (ptr: number, len: number) => freed.push([ptr, len]),
+    setView: replying((view) =>
+      options.refuse_views ? '{"failure":"No."}' : `{"ok":${set.push(view)}}`,
+    ),
+    dropView: (handle: number) => dropped.push(handle),
+    applyEvents: answer,
     validateList: answer,
     listTotals: answer,
     tableLimits: answer,
@@ -45,12 +59,10 @@ function fakeExports(respond: (request: string) => string | 0, options: { grow?:
     lineOfSight: answer,
     clearanceObstacles: answer,
     moveReach: answer,
-    checkMove: answer,
+    previewMove: answer,
     checkDeploy: answer,
-    placeFollowers: answer,
-    checkFollowers: answer,
+    visibleModelsAll: answer,
     tokenBase: answer,
-    visibleModels: answer,
     measure: answer,
     legalActions: answer,
     unitWeapons: answer,
@@ -58,8 +70,9 @@ function fakeExports(respond: (request: string) => string | 0, options: { grow?:
     chargeTargets: answer,
     usableAbilities: answer,
     eligibleReactions: answer,
+    triggerNamed: answer,
   } as unknown as EngineExports;
-  return { exports, alloced, freed };
+  return { exports, alloced, freed, set, dropped };
 }
 
 const settings: TableSettings = { scale: "standard" };
@@ -169,10 +182,10 @@ test("checkBattlefield sends the map without fields the engine refuses", () => {
   const inputs: unknown[] = [];
   const fake = fakeExports((request) => {
     inputs.push(JSON.parse(request));
-    return '{"ok":{"problem":null}}';
+    return '{"ok":{"problems":[]}}';
   });
   const with_art = { ...map, art: "rock" } as unknown as Battlefield;
-  expect(engineFrom(fake.exports).checkBattlefield(with_art)).toEqual({ ok: { problem: null } });
+  expect(engineFrom(fake.exports).checkBattlefield(with_art)).toEqual({ ok: { problems: [] } });
   expect(inputs).toEqual([{ map }]);
 });
 
@@ -191,7 +204,7 @@ test("battlefieldOf keeps only the fields the engine reads", () => {
   expect(Object.keys(trimmed.terrain[0] ?? {})).not.toContain("art");
 });
 
-test("the board's queries send the view with their argument", () => {
+test("the board's queries send the view's handle with their argument", () => {
   const inputs: unknown[] = [];
   const fake = fakeExports((request) => {
     inputs.push(JSON.parse(request));
@@ -200,32 +213,31 @@ test("the board's queries send the view with their argument", () => {
   const engine = engineFrom(fake.exports);
   const view = { round: 1 } as unknown as GameView;
   const reach = { unit: 1, leader: 0, distance: null, facing: null };
-  const move = { ...reach, to: { x: 1, y: 2 }, waypoints: null, charge_targets: [], ability: null };
+  const rest = { waypoints: null, charge_targets: [], ability: null };
+  const move = { kind: "move" as const, ...reach, to: { x: 1, y: 2 }, ...rest };
+  const placed = [{ model: 1, at: { x: 3, y: 4 } }];
   const results = [
     engine.moveReach(view, reach),
-    engine.checkMove(view, move),
-    engine.placeFollowers(view, move),
-    engine.checkFollowers(view, move, [{ x: 3, y: 4 }]),
-    engine.checkFollowers(view, move, [{ x: 3, y: 4 }], [5]),
-    engine.visibleModels(view, 1, 2),
+    engine.previewMove(view, move, placed),
+    engine.visibleModelsAll(view, 1),
     engine.measure(view, 2, 1),
+    engine.applyEvents(view, []),
     engine.tokenBase("force_wall"),
   ];
-  expect(results).toEqual(Array(8).fill({ ok: 7 }));
+  expect(results).toEqual(Array(6).fill({ ok: 7 }));
+  expect(fake.set).toEqual(['{"round":1}']);
   expect(inputs).toEqual([
-    { view, reach },
-    { view, move },
-    { view, move },
-    { view, move, followers: [{ x: 3, y: 4 }], follower_facings: [] },
-    { view, move, followers: [{ x: 3, y: 4 }], follower_facings: [5] },
-    { view, a: 1, b: 2 },
-    { view, a: 2, b: 1 },
+    { view: 1, reach },
+    { view: 1, move, placed },
+    { view: 1, unit: 1 },
+    { view: 1, a: 2, b: 1 },
+    { view: 1, events: [] },
     { kind: "force_wall" },
   ]);
   expectAllFreed(fake);
 });
 
-test("legalActions sends the view and the Unit", () => {
+test("legalActions sends the view's handle and the Unit", () => {
   const seen: string[] = [];
   const fake = fakeExports((request) => {
     seen.push(request);
@@ -233,11 +245,11 @@ test("legalActions sends the view and the Unit", () => {
   });
   const view = { round: 1 } as unknown as GameView;
   expect(engineFrom(fake.exports).legalActions(view, 4)).toEqual({ ok: ["hold"] });
-  expect(seen).toEqual(['{"view":{"round":1},"unit":4}']);
+  expect(seen).toEqual(['{"view":1,"unit":4}']);
   expectAllFreed(fake);
 });
 
-test("the attack queries send the view, the Unit and the weapon slot", () => {
+test("the attack queries send the view's handle, the Unit and the weapon slot", () => {
   const seen: string[] = [];
   const fake = fakeExports((request) => {
     seen.push(request);
@@ -249,9 +261,9 @@ test("the attack queries send the view, the Unit and the weapon slot", () => {
   engine.validTargets(view, 4, 1);
   engine.chargeTargets(view, 4);
   expect(seen).toEqual([
-    '{"view":{"round":1},"unit":4}',
-    '{"view":{"round":1},"unit":4,"weapon":1}',
-    '{"view":{"round":1},"unit":4}',
+    '{"view":1,"unit":4}',
+    '{"view":1,"unit":4,"weapon":1}',
+    '{"view":1,"unit":4}',
   ]);
   expectAllFreed(fake);
 });
@@ -267,8 +279,41 @@ test("the ability queries pass their question on", () => {
   engine.usableAbilities(view, 4);
   engine.eligibleReactions(view, 1, { unspecified: {} });
   expect(seen).toEqual([
-    '{"view":{"round":1},"unit":4}',
-    '{"view":{"round":1},"player":1,"trigger":{"unspecified":{}}}',
+    '{"view":1,"unit":4}',
+    '{"view":1,"player":1,"trigger":{"unspecified":{}}}',
   ]);
+  expectAllFreed(fake);
+});
+
+test("a view is sent once, and the least recently asked about is dropped past the limit", () => {
+  const fake = fakeExports(() => '{"ok":null}');
+  const engine = engineFrom(fake.exports);
+  const views = Array.from({ length: views_held_max + 1 }, (_, round) => ({ round }) as GameView);
+  for (const view of views.slice(0, views_held_max)) engine.supply(view);
+  engine.supply(views[0] as GameView);
+  expect(fake.set).toHaveLength(views_held_max);
+  expect(fake.dropped).toEqual([]);
+  // views[1] is now the least recently asked about.
+  engine.supply(views[views_held_max] as GameView);
+  expect(fake.dropped).toEqual([2]);
+  engine.supply(views[1] as GameView);
+  expect(fake.dropped).toEqual([2, 3]);
+  expect(fake.set).toHaveLength(views_held_max + 2);
+  expect(fake.set.at(-1)).toBe('{"round":1}');
+  expectAllFreed(fake);
+});
+
+test("a view the engine refuses is a failure, and nothing is asked", () => {
+  const asked: string[] = [];
+  const fake = fakeExports(
+    (request) => {
+      asked.push(request);
+      return '{"ok":1}';
+    },
+    { refuse_views: true },
+  );
+  const engine = engineFrom(fake.exports);
+  expect(engine.supply({ round: 1 } as unknown as GameView)).toEqual({ failure: "No." });
+  expect(asked).toEqual([]);
   expectAllFreed(fake);
 });

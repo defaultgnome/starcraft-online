@@ -1,10 +1,10 @@
 import { createSignal, Show } from "solid-js";
 import { online_count } from "../../data/lobby-channel";
 import { Button } from "../../ui/Button";
+import { ChipGroup } from "../../ui/ChipGroup";
 import { Panel } from "../../ui/Panel";
 import { formatMinerals } from "../../ui/values";
 import { ListPicker } from "./ListPicker";
-import { OptionRow } from "./OptionRow";
 import { PlayTabs } from "./PlayTabs";
 import { useSelectedList } from "./selected-list";
 
@@ -87,7 +87,8 @@ function MatchOptions() {
   const [size, setSize] = createSignal<"1k" | "2k">("1k");
   return (
     <>
-      <OptionRow
+      <ChipGroup
+        layout="inline"
         label="Timer"
         value={timer()}
         onChange={setTimer}
@@ -97,7 +98,8 @@ function MatchOptions() {
           { value: "short", label: "Short" },
         ]}
       />
-      <OptionRow
+      <ChipGroup
+        layout="inline"
         label="Mode"
         value={mode()}
         onChange={setMode}
@@ -107,7 +109,8 @@ function MatchOptions() {
           { value: "any", label: "Any" },
         ]}
       />
-      <OptionRow
+      <ChipGroup
+        layout="inline"
         label="Minerals"
         value={size()}
         onChange={setSize}

@@ -32,11 +32,13 @@ pub fn endRule(
     return if (spared.len > 0) .{ .charge = spared } else .move;
 }
 
+/// `rule` is `endRule` of the PLACE.
 pub fn judge(
     reader: *const Reader,
     leader: *const movement.Leader,
     move: movement.Move,
     placing: Placing,
+    rule: movement_rules.EndRule,
 ) movement.Error!movement.MoveCheck {
     // The Leading Model is set, not moved: there is no way to name.
     const waypoints = move.waypoints orelse &.{};
@@ -47,7 +49,6 @@ pub fn judge(
     const from = mover.at(leader.start);
     const to = mover.at(move.to);
     const reach = std.math.clamp(placing.distance, 0, limits.distance_query_max);
-    const rule = try endRule(reader, leader, move.to, placing.rule);
     const problem: ?movement.MoveCheck.Problem = if (!geometry.circleWhollyWithin(to, from, reach))
         .too_far
     else if (!movement_rules.modelEndpointLegal(&leader.obstacles, rule, move.to))

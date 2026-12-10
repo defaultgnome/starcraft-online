@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import type { GameView, Terrain } from "../../gen/engine";
+import { terrain_stack_depth_max } from "../../gen/limits";
 import { deployedUnits, effectiveSize, markersShown, terrainInDrawOrder } from "./battlefield";
 import { unitAt } from "./test-units";
 
@@ -19,8 +20,9 @@ test("effective size sums the stack under a piece", () => {
   expect(effectiveSize(stack, 1)).toBe(3);
 });
 
-test("a stacking cycle is a bug", () => {
-  expect(() => effectiveSize([piece(1, 1), piece(1, 0)], 0)).toThrow();
+test("the walk stops at the engine's stack depth, as at a cycle or a missing piece", () => {
+  expect(effectiveSize([piece(1, 1), piece(1, 0)], 0)).toBe(terrain_stack_depth_max);
+  expect(effectiveSize([piece(1, 7)], 0)).toBe(1);
 });
 
 test("draw order is lowest first, without removed terrain", () => {

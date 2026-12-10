@@ -1,15 +1,23 @@
 // What the screen shows of what just happened: the dice tray, the event line and the glide.
-import { createEffect, createMemo, createSignal, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
 import type { Settings } from "../../gen/api";
 import type { ContentData } from "../../gen/data";
 import type { Event, GameView } from "../../gen/engine";
 import { type Glide, glideMs } from "../board/glide";
+import { atGameSpeed } from "../game-speed";
+import { type Banner, bannersOf } from "./banner";
 import { addRolls, advance, empty_tray, rollMs, rolling, settle, type Tray } from "./dice-timing";
 import { linesWith, type Telling } from "./event-line";
 import { rollsOf } from "./rolls";
 
 /** How often the tray's faces change and its time is checked. */
 const tray_tick_ms = 80;
+/** How long a line stays in the feed. */
+const feed_ms = 6000;
+const feed_lines = 3;
+/** A line fades out over this long before it goes. */
+const feed_fade_ms = 400;
+const feed_tick_ms = 100;
 
 export interface FeedbackOptions {
   view: () => GameView;
@@ -18,13 +26,26 @@ export interface FeedbackOptions {
   settings: () => Settings;
   /** The clock the board paints by. */
   now_ms: () => number;
+  /** Whose activation is "Your activation"; `null` for a spectator. */
+  seat: () => number | null;
+}
+
+export interface FeedLine {
+  id: number;
+  text: string;
+  until_ms: number;
+}
+
+export interface ShownBanner extends Banner {
+  id: number;
 }
 
 export type Feedback = ReturnType<typeof createFeedback>;
 
 export function createFeedback(options: FeedbackOptions) {
   const dice = createDice(options);
-  const [lines, setLines] = createSignal<string[]>([]);
+  const feed = createFeed(options);
+  const banners = createBanners();
   // Held until their view is shown: the channel hands over the view first, in the same tick.
   let waiting: Event[] = [];
   // A `room` message publishes the same view again: that must not cut a running glide.
@@ -41,7 +62,11 @@ export function createFeedback(options: FeedbackOptions) {
     ({ events, telling, settings }) => {
       if (events.length === 0) return;
       dice.add(events, settings);
-      setLines((kept) => linesWith(kept, events, telling));
+      feed.add(linesWith([], events, telling));
+      const seat = options.seat();
+      const { view, content, names } = telling;
+      const { effects, game_speed_percent } = settings.video;
+      banners.show(bannersOf(events, { view, content, names, seat, effects, game_speed_percent }));
     },
   );
   return {
@@ -52,8 +77,69 @@ export function createFeedback(options: FeedbackOptions) {
     tick: dice.tick,
     tumbling: dice.tumbling,
     settle: dice.settle,
-    line: (): string | null => lines().at(-1) ?? null,
+    banners: banners.shown,
+    /** Shows banners made elsewhere: the fixture page's sample. */
+    announce: banners.show,
+    feed: feed.lines,
+    fading: feed.fading,
     glide: (): Glide | null => arrival().glide,
+  };
+}
+
+/** The banners on show, each taken down after its own time. */
+function createBanners() {
+  const [shown, setShown] = createSignal<ShownBanner[]>([]);
+  const timers = new Set<ReturnType<typeof setTimeout>>();
+  let next = 0;
+  onCleanup(() => {
+    for (const timer of timers) clearTimeout(timer);
+  });
+  return {
+    shown,
+    show(made: Banner[]) {
+      for (const banner of made) {
+        const one = { ...banner, id: next++ };
+        setShown((held) => [...held, one]);
+        const timer = setTimeout(() => {
+          timers.delete(timer);
+          setShown((held) => held.filter((other) => other.id !== one.id));
+        }, banner.ms);
+        timers.add(timer);
+      }
+    },
+  };
+}
+
+/** The last few lines, each gone after a while. */
+function createFeed(options: FeedbackOptions) {
+  const [lines, setLines] = createSignal<FeedLine[]>([]);
+  const [fading, setFading] = createSignal<readonly number[]>([]);
+  let next = 0;
+  createEffect(
+    () => lines().length > 0,
+    (any) => {
+      if (!any) return;
+      const timer = setInterval(() => {
+        const now_ms = options.now_ms();
+        setLines((kept) => kept.filter((line) => line.until_ms > now_ms));
+        const going = lines()
+          .filter((line) => line.until_ms - now_ms <= feed_fade_ms)
+          .map((line) => line.id);
+        if (going.join() !== fading().join()) setFading(going);
+      }, feed_tick_ms);
+      return () => clearInterval(timer);
+    },
+  );
+  return {
+    lines,
+    /** The ids of the lines on their way out. */
+    fading,
+    add(told: string[]) {
+      const lasts_ms = atGameSpeed(feed_ms, options.settings().video.game_speed_percent);
+      const until_ms = options.now_ms() + lasts_ms;
+      const made = told.map((text) => ({ id: next++, text, until_ms }));
+      setLines((kept) => [...kept, ...made].slice(-feed_lines));
+    },
   };
 }
 

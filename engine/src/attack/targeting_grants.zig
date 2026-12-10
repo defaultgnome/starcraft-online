@@ -11,6 +11,7 @@ const ask = @import("../rules/ask.zig");
 const characteristics = @import("../rules/characteristics.zig");
 const questions = @import("../rules/question.zig");
 const effect = @import("../effect.zig");
+const weapon_keywords = @import("keywords.zig");
 const ids = @import("../ids.zig");
 const loadout = @import("../rules/loadout.zig");
 const listing = @import("../query/abilities.zig");
@@ -70,7 +71,7 @@ pub fn available(
     }
     if (found.items.len == 0) return &.{};
     const stats = try characteristics.weapon(reader, attacker, slot, target);
-    for (stats.keywords) |keyword| if (keyword == .instant) return &.{};
+    if (weapon_keywords.has(stats.keywords, .instant)) return &.{};
     return found.items;
 }
 

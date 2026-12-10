@@ -156,7 +156,8 @@ pub fn disengage(exec: *Exec, unit: ids.UnitId, path: Command.UnitPath) Exec.Err
     const staged = standing.turned(path.facing, path.follower_facings);
     const stays = std.meta.eql(path.to, staged.start());
     if (stays and !movement_rules.moveEndpointLegal(&staged.obstacles, path.to)) {
-        if (try hasLegalEnd(exec, &staged, budget)) return .end_illegal;
+        const start = staged.start();
+        if (try hasLegalEnd(exec.arena, &staged.obstacles, start, budget)) return .end_illegal;
         try statuses.remove(exec, unit, .burrowed);
         try casualties.destroy(exec, unit, &.{path.leader}, false);
         // Ends once the windows these opened are answered, so it is still this player's turn.
@@ -275,12 +276,15 @@ pub fn leaderPath(
     return .{ .rejected = if (straight > budget) .path_too_long else .path_blocked };
 }
 
-/// Whether the Leading Model can end anywhere legal, tried 0.25 inches apart. A search too
-/// complex to make counts as a way out, so that it cannot cost a Model.
-fn hasLegalEnd(exec: *Exec, staged: *const followers.Staged, budget: u32) Exec.Error!bool {
-    const obstacles = &staged.obstacles;
-    const start = staged.start();
-    const reach = geometry.reach.reachFrom(exec.arena, obstacles, start, budget) catch |err|
+/// Whether the Leading Model at `start` can end anywhere legal within `budget`, tried 0.25 inches
+/// apart. A search too complex to make counts as a way out, so that it cannot cost a Model.
+pub fn hasLegalEnd(
+    arena: std.mem.Allocator,
+    obstacles: *const geometry.obstacles.Obstacles,
+    start: Point,
+    budget: u32,
+) std.mem.Allocator.Error!bool {
+    const reach = geometry.reach.reachFrom(arena, obstacles, start, budget) catch |err|
         switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             error.TooComplex => return true,
@@ -295,8 +299,8 @@ fn hasLegalEnd(exec: *Exec, staged: *const followers.Staged, budget: u32) Exec.E
                 .y = start.y + row * search_step_hundredths,
             };
             if (!scene.onBattlefield(obstacles.board.battlefield, end)) continue;
-            if (!movement_rules.moveEndpointLegal(obstacles, end)) continue;
-            if (geometry.reach.reachDistance(&reach, end) != null) return true;
+            if (!geometry.reach.reachable(&reach, end)) continue;
+            if (movement_rules.moveEndpointLegal(obstacles, end)) return true;
         }
     }
     return false;
@@ -370,13 +374,9 @@ fn entryOf(exec: *const Exec, unit: *const Unit, from: ?Point) ?followers.Entry 
 /// Coming in across `stretch` of the battlefield's edge, with the Leading Model's Base, of
 /// `radius`, centred on `from` and touching it from outside (R-033).
 pub fn entryAlong(stretch: geometry.Segment, radius: i32, from: Point) ?followers.Entry {
-    const across = stretch.a.y == stretch.b.y;
-    const line = if (across) stretch.a.y else stretch.a.x;
-    const outside: i32 = if (line == 0) -radius else line + radius;
-    if ((if (across) from.y else from.x) != outside) return null;
-    const along = if (across) from.x else from.y;
-    if (along < if (across) stretch.a.x else stretch.a.y) return null;
-    if (along > if (across) stretch.b.x else stretch.b.y) return null;
+    const line = geometry.measure.startLine(stretch, radius);
+    if (from.x < line.a.x or from.x > line.b.x) return null;
+    if (from.y < line.a.y or from.y > line.b.y) return null;
     return .{ .from = from, .edge = stretch };
 }
 

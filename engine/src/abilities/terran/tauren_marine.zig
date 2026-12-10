@@ -57,7 +57,7 @@ fn rideEligible(_: *const Reader, occasion: abilities.Occasion) bool {
 }
 
 fn rideResolve(ctx: *Ctx, _: abilities.Use) Ctx.Error!void {
-    try ctx.attackModifiers(.{ .tough = ride_tough });
+    try ctx.attackModifiers(.{ .guard = .{ .tough = ride_tough } });
 }
 
 fn stageDiveCheck(reader: *const Reader, use: abilities.Use) ?Rejection {

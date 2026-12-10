@@ -11,7 +11,7 @@ import { longPress } from "../../ui/long-press";
 import { EmptyState } from "../../ui/states";
 import { CatalogPanel, SectionHead } from "./CatalogPanel";
 import { matches, offered, unitGroups } from "./catalog";
-import { counted } from "./list-issues";
+import { counted } from "../../ui/values";
 
 interface Props {
   content: ContentData;

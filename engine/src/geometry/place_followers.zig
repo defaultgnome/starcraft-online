@@ -248,14 +248,14 @@ fn prepareGoal(search: *Search, followers: []const Follower) Allocator.Error!voi
         .keep_shape => {},
         .charge => |targets| {
             search.contacts = try contactSpots(search, targets);
-            search.in_reach = try engagedSpots(search, targets);
+            search.in_reach = try gridSpots(search, targets);
         },
         .close_ranks => |close| {
             // Pinned first: contact spots must keep clear of them.
             search.pinned = try pinnedBases(search, followers);
             assert(search.pinned.len == close.pinned.len);
             search.contacts = try contactSpots(search, close.engaged);
-            search.in_reach = try engagedSpots(search, close.engaged);
+            search.in_reach = try gridSpots(search, close.engaged);
         },
         .directly => |directly| search.in_reach = try directSpots(search, directly),
     }
@@ -300,14 +300,18 @@ fn contactSpots(search: *const Search, units: []const ids.UnitId) Allocator.Erro
     return found.items;
 }
 
-/// The grid's spots In Coherency range and Engaged with a Model of `units`.
-fn engagedSpots(search: *const Search, units: []const ids.UnitId) Allocator.Error![]const Point {
+/// The grid's spots In Coherency range where a Model may end, in grid order; with `engaged`,
+/// only those Engaged with a Model of those Units.
+fn gridSpots(search: *const Search, engaged: ?[]const ids.UnitId) Allocator.Error![]Point {
     var found: std.ArrayList(Point) = .empty;
     const middle = search.leader.centre;
     for (search.near) |offset| {
         const centre: Point = .{ .x = middle.x + offset.x, .y = middle.y + offset.y };
         if (!onBattlefield(search, centre) or !inRange(search, centre)) continue;
-        if (!engagesAny(search, centre, units) or !mayEnd(search, centre)) continue;
+        if (engaged) |units| {
+            if (!engagesAny(search, centre, units)) continue;
+        }
+        if (!mayEnd(search, centre)) continue;
         try found.append(search.arena, centre);
     }
     return found.items;
@@ -316,24 +320,19 @@ fn engagedSpots(search: *const Search, units: []const ids.UnitId) Allocator.Erro
 /// The grid's spots In Coherency range where a Model may end, nearest the aim first (or, moving
 /// away, farthest).
 fn directSpots(search: *const Search, directly: Directly) Allocator.Error![]const Point {
-    var found: std.ArrayList(Point) = .empty;
-    const middle = search.leader.centre;
-    for (search.near) |offset| {
-        const centre: Point = .{ .x = middle.x + offset.x, .y = middle.y + offset.y };
-        if (!onBattlefield(search, centre) or !inRange(search, centre)) continue;
-        if (!mayEnd(search, centre)) continue;
-        try found.append(search.arena, centre);
-    }
-    std.mem.sort(Point, found.items, directly, aimFirst);
-    return found.items;
+    const found = try gridSpots(search, null);
+    std.mem.sort(Point, found, directly, aimFirst);
+    return found;
 }
 
+/// Ties in distance go by `nearerTo`'s order, not reversed, when moving away.
 fn aimFirst(directly: Directly, a: Point, b: Point) bool {
-    const first = int_math.distanceSquared(directly.aim, a);
-    const second = int_math.distanceSquared(directly.aim, b);
-    if (first != second) return if (directly.away) first > second else first < second;
-    if (a.y != b.y) return a.y < b.y;
-    return a.x < b.x;
+    if (directly.away) {
+        const first = int_math.distanceSquared(directly.aim, a);
+        const second = int_math.distanceSquared(directly.aim, b);
+        if (first != second) return first > second;
+    }
+    return nearerTo(directly.aim, a, b);
 }
 
 fn engagesAny(search: *const Search, centre: Point, units: []const ids.UnitId) bool {
@@ -887,15 +886,6 @@ fn latticeOffsets(arena: Allocator, steps: shapes.Box) Allocator.Error![]const P
         const row = steps.min.y + @as(i32, @intCast(index / columns));
         offset.* = .{ .x = column * search_step_hundredths, .y = row * search_step_hundredths };
     }
-    std.sort.pdq(Point, found, {}, nearerOrigin);
+    std.sort.pdq(Point, found, Point{ .x = 0, .y = 0 }, nearerTo);
     return found;
-}
-
-fn nearerOrigin(_: void, a: Point, b: Point) bool {
-    const origin: Point = .{ .x = 0, .y = 0 };
-    const first = int_math.distanceSquared(origin, a);
-    const second = int_math.distanceSquared(origin, b);
-    if (first != second) return first < second;
-    if (a.y != b.y) return a.y < b.y;
-    return a.x < b.x;
 }

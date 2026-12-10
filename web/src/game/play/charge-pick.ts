@@ -4,7 +4,7 @@ import type { ContentData } from "../../gen/data";
 import type { GameView, Point } from "../../gen/engine";
 import { modelAt, tap_slop_world } from "../board/hit";
 import { createHeld, type Menu } from "./menu";
-import { unitName } from "./prompt";
+import { unitName } from "../unit-name";
 import type { Staged } from "./staged";
 
 export interface ChargePickOptions {
@@ -61,6 +61,7 @@ export function createChargePick(options: ChargePickOptions) {
       const entries = pick.candidates.map((target) => ({
         label: `Charge ${unitName(options.content(), options.view(), target)}`,
         selected: pick.targets.includes(target),
+        fires: false as const,
         choose: () => {
           const now = held.now();
           if (now !== null) toggle(now, target);
