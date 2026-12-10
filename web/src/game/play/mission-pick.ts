@@ -47,11 +47,13 @@ export function createMissionPick(options: MissionPickOptions) {
         label,
         selected: pick.down === (at === 1),
         choose: () => change({ down: at === 1 }),
+        fires: false as const,
       }));
       const markers = pick.markers.map((marker) => ({
         label: `Mission Marker ${marker + 1}`,
         selected: pick.marker === marker,
         choose: () => change({ marker }),
+        fires: false as const,
       }));
       const rows = pick.kind === "sabotage" ? [ways, markers] : [markers];
       return { rows, note: pick.marker === null ? "Pick a Mission Marker." : null };

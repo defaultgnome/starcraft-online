@@ -74,11 +74,14 @@ function setup(decision: Decision) {
     select,
     observer: () => null,
     setReach: vi.fn(),
+    showDraft: vi.fn(),
     setPlaced: vi.fn(),
     setDraft: vi.fn(),
     preview: vi.fn(() => ({ kind: "waiting" })),
     setDeployPick: vi.fn(),
     setMarked: vi.fn(),
+    setAble: vi.fn(),
+    setReadout: vi.fn(),
   };
   const sent: Command[] = [];
   const made = createRoot((dispose) => {

@@ -57,10 +57,12 @@ export function abilityMenu(input: AbilityMenuInput, draft: Draft): Menu {
   return { rows, note };
 }
 
+// Every row here picks or edits: clicking an entry again never sends.
 const entry = (label: string, selected: boolean, choose: () => void): MenuEntry => ({
   label,
   selected,
   choose,
+  fires: false,
 });
 
 // A card's Reaction is for one of your Units, which only you can name.

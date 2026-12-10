@@ -2,6 +2,7 @@
 import { createEffect, createMemo, createSignal } from "solid-js";
 import { type Answer, answerOf } from "../../engine/answer";
 import type { ActionKind, DecisionChargeMove, Point, Unit } from "../../gen/engine";
+import { byId } from "../../data/ids";
 import { selectableUnits } from "../board/battlefield";
 import type { LeadingModelDrag } from "../board/board-state";
 import { createAbilityPick, usableOf } from "./ability-pick";
@@ -11,7 +12,7 @@ import type { Declared } from "./charge-memory";
 import { createChargePick } from "./charge-pick";
 import { createEntryPick, type EntryPickOptions } from "./entry-pick";
 import { createMissionPick } from "./mission-pick";
-import { createPathPick, type PathPickOptions, type PathStaged } from "./path-pick";
+import { createPathPick, onGhost, type PathPickOptions, type PathStaged } from "./path-pick";
 import type { Staged } from "./staged";
 
 export interface ActivationOptions extends PathPickOptions, EntryPickOptions, AttackPickOptions {
@@ -33,8 +34,10 @@ export function createActivation(options: ActivationOptions) {
     picks.drop();
     setAction(null);
   };
-  const choose = (unit: number, kind: ActionKind) => {
+  const choose = (unit: number, kind: ActionKind, leader = 0) => {
     if (!isBuilt(kind)) return;
+    // Run after a drag keeps where the Move was going.
+    if (isPath(kind) && picks.rekind(unit, kind)) return void setAction(kind);
     drop();
     setAction(kind);
     if (kind === "ability") {
@@ -43,7 +46,7 @@ export function createActivation(options: ActivationOptions) {
     }
     if (kind === "hold") return options.stage({ kind, unit });
     options.stage(null);
-    picks.start(unit, kind);
+    picks.start(unit, kind, leader);
   };
   const select = (unit: number | null) => {
     if (options.locked()) return;
@@ -53,6 +56,14 @@ export function createActivation(options: ActivationOptions) {
     const [only, ...others] = actionsIn(legalOf(unit));
     if (unit !== null && only !== undefined && others.length === 0) choose(unit, only);
   };
+  const movers = createMemo(() => moversOf(options, legalOf));
+  // The own Units with a legal Action now.
+  const able = createMemo(() => ableOf(options, legalOf), { equals: sameIds });
+  // A press on a Unit that can move, dragged: it is picked, its move armed, its end staged.
+  const grab = (unit: number, kind: "move" | "disengage", leader: number) => {
+    if (options.board.selected() !== unit) select(unit);
+    choose(unit, kind, leader);
+  };
   createEffect(
     () => picks.marked(),
     (marked) => options.board.setMarked(marked),
@@ -61,6 +72,17 @@ export function createActivation(options: ActivationOptions) {
 
   return {
     ...picks.used,
+    able,
+    draggable: (unit: Unit) => picks.used.draggable(unit) || movers().has(unit.id),
+    drag(drag: LeadingModelDrag) {
+      const unit = byId(options.view().units, drag.unit);
+      const kind = movers().get(drag.unit);
+      const owned = unit !== undefined && picks.used.draggable(unit);
+      if (drag.phase === "move" && !owned && kind !== undefined) {
+        grab(drag.unit, kind, drag.leading_model);
+      }
+      picks.used.drag(drag);
+    },
     action,
     actions,
     drop,
@@ -85,6 +107,38 @@ export function createActivation(options: ActivationOptions) {
       if (next !== null) select(next);
     },
   };
+}
+
+/** The ids of the own Units that may be told to do something; none unless an Action is asked. */
+function ableOf(
+  options: ActivationOptions,
+  legalOf: (unit: number | null) => Answer<ActionKind[]>,
+): number[] {
+  const seat = options.seat();
+  if (!options.asked() || seat === null) return [];
+  return selectableUnits(options.view().units)
+    .filter((unit) => unit.owner === seat && actionsIn(legalOf(unit.id)).length > 0)
+    .map((unit) => unit.id);
+}
+
+const sameIds = (a: number[], b: number[]) =>
+  a.length === b.length && a.every((id, i) => id === b[i]);
+
+/** The own Units a drag may take hold of, with the Action the drag arms. */
+function moversOf(
+  options: ActivationOptions,
+  legalOf: (unit: number | null) => Answer<ActionKind[]>,
+): Map<number, "move" | "disengage"> {
+  const movers = new Map<number, "move" | "disengage">();
+  const seat = options.seat();
+  if (!options.asked() || options.locked() || seat === null) return movers;
+  for (const unit of selectableUnits(options.view().units)) {
+    if (unit.owner !== seat) continue;
+    const found = actionsIn(legalOf(unit.id));
+    if (found.includes("move")) movers.set(unit.id, "move");
+    else if (found.includes("disengage")) movers.set(unit.id, "disengage");
+  }
+  return movers;
 }
 
 /** What the selected Unit may be told to do. */
@@ -136,9 +190,10 @@ function createPicks(options: ActivationOptions) {
   return {
     ability,
     startCharge: path.startCharge,
+    rekind: path.rekind,
     marked: () => [...attack.marked(), ...charge.marked(), ...ability.marked()],
-    start(unit: number, kind: Picked) {
-      if (isPath(kind)) return path.start(unit, kind, 0);
+    start(unit: number, kind: Picked, leader: number) {
+      if (isPath(kind)) return path.start(unit, kind, leader);
       if (kind === "deploy") return entry.start(unit);
       if (kind === "charge") return charge.start(unit);
       if (kind === "sabotage" || kind === "gather") return mission.start(unit, kind);
@@ -164,6 +219,15 @@ function createPicks(options: ActivationOptions) {
         ability.tap(unit, world) || attack.tap(unit) || charge.tap(unit, world),
       tapEnd: (world: Point) => ability.tapEnd(world) || path.tapEnd(world) || entry.tapEnd(world),
       openAbility: ability.open,
+      /** The Unit whose path is open, as a signal. */
+      pathUnit: path.open,
+      formation: path.formation,
+      setFormation: path.setFormation,
+      resetPlaced: path.reset,
+      handed: path.handed,
+      /** A tap on the staged path's ghost. */
+      onGhost: (staged: Staged, world: Point) =>
+        isPathStaged(staged) && onGhost(options.view(), staged, world),
       aimed: ability.shown,
       targeted: ability.target,
       preview: (staged: Extract<Staged, { to: Point }>) =>
@@ -175,7 +239,7 @@ function createPicks(options: ActivationOptions) {
   };
 }
 
-function isPathStaged(staged: Staged): staged is PathStaged {
+export function isPathStaged(staged: Staged): staged is PathStaged {
   const { kind } = staged;
   return kind === "move" || kind === "run" || kind === "disengage" || kind === "charge_move";
 }

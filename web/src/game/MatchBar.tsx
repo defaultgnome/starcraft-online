@@ -1,66 +1,77 @@
 import type { JSX } from "@solidjs/web";
+import { For, Show } from "solid-js";
 import type { GameView } from "../gen/engine";
-import { paths } from "../router";
 import { Avatar } from "../ui/Avatar";
 import { Icon } from "../ui/Icon";
-import { IconButton } from "../ui/IconButton";
-import { ToolsBar } from "./ToolsBar";
-import { formatClock, type PlayerInfo, phase_labels } from "./view-model";
+import { InfoPopover } from "../ui/InfoPopover";
+import { GameMenu } from "./GameMenu";
+import { type ChipInfo, formatClock, type PlayerInfo, phase_labels } from "./view-model";
 
+/** The one HUD row: ≡ menu, player, the round in the middle, player. */
 export function MatchBar(props: {
   view: GameView;
   players: [PlayerInfo, PlayerInfo];
   active: [boolean, boolean];
-  /** The Supply Pool; null is unlimited (or not yet known). */
-  supply_pool: number | null;
-  /** Beside the clock: Concede. */
+  /** The Supply Pool; "∞" is unlimited, null is not yet known. */
+  supply_pool: number | "∞" | null;
+  /** The Mission and Deployment Cards' names, once set. */
+  mission: ChipInfo | null;
+  deployment: ChipInfo | null;
+  /** In the ≡ menu, above Settings: Scoring, Save, Concede. */
   actions?: JSX.Element;
 }) {
   // One clock: the active player's.
   const timer = () => props.players[props.active[1] ? 1 : 0].timer_ms;
   return (
-    <div class="panel flex flex-none flex-col">
-      {/* biome-ignore lint/a11y/useSemanticElements: fieldset brings its own layout */}
-      <div class="flex h-16.5 items-stretch max-md:h-14" role="group" aria-label="Match status">
-        <PlayerSide player={props.players[0]} active={props.active[0]} />
-        <div class="sbm border-e1 border-x whitespace-nowrap max-lg:!min-w-0 max-lg:!px-3">
-          <span class="h2 text-base max-md:text-[13px]">Round {props.view.round}</span>
-          <span class="flex items-center gap-2.5 text-xs max-md:text-[10px]">
-            <span class="t1 font-semibold">{phase_labels[props.view.phase]}</span>
-            <span class="bg-e1 h-3 w-px max-md:hidden" />
-            <span class="tl max-md:hidden">
-              Supply Pool <span class="num text-[13px]">{props.supply_pool ?? "—"}</span>
-            </span>
-          </span>
-        </div>
-        <PlayerSide player={props.players[1]} active={props.active[1]} mirrored />
-      </div>
+    // biome-ignore lint/a11y/useSemanticElements: fieldset brings its own layout
+    <div class="panel flex h-12 flex-none items-stretch" role="group" aria-label="Match status">
+      <GameMenu>{props.actions}</GameMenu>
+      <PlayerSide player={props.players[0]} active={props.active[0]} />
       <div
         class={[
-          "border-e1 flex items-center justify-between gap-4 border-t px-3 py-2",
-          // Narrow: the tools take their own line when Concede leaves them no room.
-          "max-md:flex-wrap max-md:gap-2 max-md:px-2",
+          "border-e1 flex flex-none items-center gap-3 border-x px-4 whitespace-nowrap",
+          "max-md:gap-2 max-md:px-2",
         ]}
       >
-        <div class="flex items-center gap-2.5 max-md:gap-2">
-          <IconButton icon="game-menu" label="Back to Play" href={paths.play()} size={18} />
-          <div class="fr flex h-10.5 items-center gap-2.5 px-3.5 max-md:h-11 max-md:px-2">
-            <span class="tl max-md:hidden">
-              <Icon name="timer" size={16} />
-            </span>
-            <span class="cap td !text-[9px] max-md:hidden">Clock</span>
-            <span class="num text-base" role="timer" aria-label="Clock">
-              {formatClock(timer())}
-            </span>
-          </div>
-          {props.actions}
-        </div>
-        <div class="ml-auto flex items-center gap-3">
-          <span class="cap td !text-[9px] max-md:hidden">Tools</span>
-          <ToolsBar />
-        </div>
+        <span class="h2 text-sm max-md:text-xs">Round {props.view.round}</span>
+        <span class="t1 text-xs font-semibold max-md:text-[10px]">
+          {phase_labels[props.view.phase]}
+        </span>
+        <Chip label="Mission" card={props.mission} />
+        <Chip label="Deployment" card={props.deployment} />
+        <span class="tl text-xs max-lg:hidden">
+          Pool <span class="num text-[13px]">{props.supply_pool ?? "—"}</span>
+        </span>
+        <span class="flex items-center gap-1.5">
+          <span class="tl max-md:hidden">
+            <Icon name="timer" size={14} />
+          </span>
+          <span class="num text-sm" role="timer" aria-label="Clock">
+            {formatClock(timer())}
+          </span>
+        </span>
       </div>
+      <PlayerSide player={props.players[1]} active={props.active[1]} mirrored />
     </div>
+  );
+}
+
+/** A card's name in the middle of the bar, its text behind an ⓘ. Hidden when room runs short. */
+function Chip(props: { label: string; card: ChipInfo | null }) {
+  return (
+    <Show when={props.card}>
+      {(card) => (
+        <span class="tl flex items-center gap-1 text-xs max-xl:hidden">
+          <span title={props.label}>{card().name}</span>
+          <InfoPopover label={`${props.label}: ${card().name}`}>
+            <h2 class="h2 mb-1 text-base">
+              {props.label}: {card().name}
+            </h2>
+            <For each={card().lines}>{(line) => <p class="t1 mb-1.5">{line}</p>}</For>
+          </InfoPopover>
+        </span>
+      )}
+    </Show>
   );
 }
 
@@ -68,28 +79,26 @@ export function MatchBar(props: {
 function PlayerSide(props: { player: PlayerInfo; active: boolean; mirrored?: boolean }) {
   return (
     <div
-      class={["side min-w-0", props.active ? "on" : "off", { "flex-row-reverse": props.mirrored }]}
+      class={[
+        "side min-w-0 items-center gap-3 px-3 max-md:gap-1.5 max-md:px-2",
+        props.active ? "on" : "off",
+        props.mirrored ? "flex-row-reverse text-right" : "justify-end text-left",
+      ]}
     >
-      <div
-        class={[
-          "flex min-w-0 flex-1 items-center justify-end gap-3.5 px-4.5 max-md:px-2",
-          props.mirrored ? "flex-row-reverse text-left" : "text-right",
-        ]}
-      >
-        <div class="flex min-w-0 flex-col gap-0.5 leading-tight">
-          <span class="x t0 truncate text-sm font-bold max-md:text-[11px]">
-            {props.player.name}
-          </span>
-          <span class="tl truncate text-xs max-md:text-[10px]">{props.player.list}</span>
-        </div>
-        <span class="max-lg:hidden">
-          <Avatar name={props.player.name} />
-        </span>
+      <span class="max-lg:hidden">
+        <Avatar name={props.player.name} size="small" />
+      </span>
+      <div class="flex min-w-0 flex-col leading-tight">
+        <span class="x t0 truncate text-sm font-bold max-md:text-[11px]">{props.player.name}</span>
+        <span class="tl truncate text-xs max-md:hidden">{props.player.list}</span>
       </div>
-      <div class="vp !w-19.5 !border-0 max-md:!w-10">
-        <span class="cap tl !text-[8px]">VP</span>
-        <b>{props.player.vp ?? "—"}</b>
-      </div>
+      <span class="num t0 text-lg font-bold max-md:text-sm">
+        {props.player.vp ?? "—"}
+        <span class="cap tl ml-1 !text-[8px]">VP</span>
+      </span>
+      <Show when={props.active}>
+        <span class="bg-ehi size-2 flex-none rounded-full" role="img" aria-label="Active" />
+      </Show>
     </div>
   );
 }

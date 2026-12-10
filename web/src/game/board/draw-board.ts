@@ -7,12 +7,14 @@ import {
   drawDeployPick,
   drawMarked,
   drawPreview,
+  drawReadout,
   drawRuler,
   drawShading,
   drawSight,
 } from "./draw-overlays";
 import { drawField, drawMarkers, drawTerrain } from "./draw-terrain";
 import { drawUnits } from "./draw-units";
+import { drawZones } from "./draw-zones";
 
 export function drawBoard(
   ctx: CanvasRenderingContext2D,
@@ -27,6 +29,8 @@ export function drawBoard(
   drawField(ctx, camera, palette, scene.view, scene.tools.grid);
   drawTerrain(ctx, camera, palette, scene.view);
   drawMarkers(ctx, camera, palette, scene.view);
+  if (scene.zones !== null) drawZones(ctx, camera, palette, scene.zones, false);
+  if (scene.zones_preview !== null) drawZones(ctx, camera, palette, scene.zones_preview, true);
   if (scene.shading.kind === "ok") drawShading(ctx, camera, palette, scene.shading.value);
   drawUnits(ctx, camera, palette, scene, now_ms);
   drawMarked(ctx, camera, palette, scene.view.units, scene.marked);
@@ -35,6 +39,14 @@ export function drawBoard(
     const preview = scene.preview.value;
     const unit = byId(scene.view.units, preview.move.unit);
     if (unit !== undefined) drawPreview(ctx, camera, palette, unit, preview);
+    const radius = unit?.models[preview.move.leader]?.base.circle.radius;
+    if (
+      scene.readout !== null &&
+      radius !== undefined &&
+      preview.check.problem !== "not_previewed"
+    ) {
+      drawReadout(ctx, camera, palette, preview.move.to, radius, scene.readout);
+    }
   }
   if (scene.sight.kind === "ok") {
     const { units } = scene.view;

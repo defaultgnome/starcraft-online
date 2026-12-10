@@ -1,9 +1,10 @@
 // Scoring: each player's VP by round, split into the Mission and destroyed Supply.
+import { Portal } from "@solidjs/web";
 import { createSignal, For, Show } from "solid-js";
 import type { MissionCard } from "../gen/data";
 import type { GameView } from "../gen/engine";
-import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
+import { MenuButton } from "./GameMenu";
 import { objectivesOf, tableOf, unlogged } from "./scoring";
 
 interface ScoringProps {
@@ -108,17 +109,17 @@ export function ScoringTable(props: ScoringProps) {
   );
 }
 
-/** A button for the match bar that opens the scoring. */
+/** An entry of the game menu that opens the scoring. */
 export function ScoringButton(props: ScoringProps) {
   const [open, setOpen] = createSignal(false);
   return (
     <>
-      <Button size="small" color="secondary" onClick={() => setOpen(true)}>
-        Scoring
-      </Button>
-      <Dialog open={open()} onClose={() => setOpen(false)} title="Scoring">
-        <ScoringTable {...props} />
-      </Dialog>
+      <MenuButton label="Scoring" onClick={() => setOpen(true)} />
+      <Portal>
+        <Dialog open={open()} onClose={() => setOpen(false)} title="Scoring">
+          <ScoringTable {...props} />
+        </Dialog>
+      </Portal>
     </>
   );
 }

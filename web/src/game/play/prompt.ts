@@ -98,3 +98,23 @@ function cardOptions(pick: DecisionDraftPick, content: ContentData): PromptOptio
     return { label: deployment.name, detail: SCALE_NAMES[deployment.engagement_scale] };
   });
 }
+
+/** The Deployment Card a draft option stands for; Mission drafts and other decisions have none. */
+export function draftCard(decision: Decision, content: ContentData, option: number) {
+  if (!("draft_pick" in decision)) return null;
+  const { kind, options } = decision.draft_pick;
+  if (kind !== "remove_deployment" && kind !== "pick_deployment") return null;
+  const card = options[option];
+  return (card === undefined ? undefined : content.deployment_cards[card]?.id) ?? null;
+}
+
+/** The card to preview on the board: the hovered option, else the staged one. */
+export function previewedCard(
+  decision: Decision,
+  content: ContentData,
+  hovered: number | null,
+  staged: number | null,
+) {
+  const at = hovered ?? staged;
+  return at === null ? null : draftCard(decision, content, at);
+}

@@ -22,13 +22,17 @@ pub const MovePreview = struct {
     check: moving.MoveCheck,
     /// Where the Unit's other Models go; empty unless `check.problem` is null.
     spots: []const Spot,
-    /// The hand placement's check: null unless every Model with no spot was placed by hand.
+    /// The hand placement's check: null unless `placed` is not empty and covers every Model
+    /// with no spot.
     followers_check: ?moving.FollowersCheck,
+    /// The most the move may go (Speed, or the Charge roll), null if unknown.
+    reach: ?u32,
 };
 
-/// `checkMove`, then `placeFollowers` for a legal move, then `checkFollowers` once `placed`
-/// covers every Model left with no spot, on one judging of the move. A Model in `placed` goes
-/// there instead of its spot.
+/// `checkMove`, then `placeFollowers` for a legal move, then `checkFollowers` once `placed` is
+/// not empty and covers every Model left with no spot, on one judging of the move. A Model in
+/// `placed` goes there
+/// instead of its spot.
 pub fn previewMove(
     arena: Allocator,
     view: *const GameView,
@@ -41,10 +45,21 @@ pub fn previewMove(
     const found = try moving.judged(&reader, move);
     try scratch.check();
     const check = found.check;
-    const refused: MovePreview = .{ .check = check, .spots = &.{}, .followers_check = null };
+    const reach = moving.reachOf(&reader, move);
+    const refused: MovePreview = .{
+        .check = check,
+        .spots = &.{},
+        .followers_check = null,
+        .reach = reach,
+    };
     const legal = found.legal orelse return refused;
     const spots = try moving.followersOf(arena, &legal, move, check.path);
-    const preview: MovePreview = .{ .check = check, .spots = spots, .followers_check = null };
+    const preview: MovePreview = .{
+        .check = check,
+        .spots = spots,
+        .followers_check = null,
+        .reach = reach,
+    };
     if (!covered(spots, placed)) return preview;
     const manual = try arena.alloc(Point, spots.len);
     for (spots, manual) |spot, *at| {
@@ -52,18 +67,15 @@ pub fn previewMove(
         at.* = placedAt(placed, spot.model) orelse spot.at.?;
     }
     const followers_check = try moving.followersCheckOf(arena, &legal, move, check.path, manual);
-    return .{ .check = check, .spots = spots, .followers_check = followers_check };
+    return .{ .check = check, .spots = spots, .followers_check = followers_check, .reach = reach };
 }
 
-/// Some Model has no spot, and every such Model was placed by hand.
+/// Something was placed by hand, and every Model with no spot is among it.
 fn covered(spots: []const Spot, placed: []const HandPlaced) bool {
-    var lost: u32 = 0;
     for (spots) |spot| {
-        if (spot.at != null) continue;
-        lost += 1;
-        if (placedAt(placed, spot.model) == null) return false;
+        if (spot.at == null and placedAt(placed, spot.model) == null) return false;
     }
-    return lost > 0;
+    return placed.len > 0;
 }
 
 fn placedAt(placed: []const HandPlaced, model: ids.ModelIndex) ?Point {
@@ -73,7 +85,7 @@ fn placedAt(placed: []const HandPlaced, model: ids.ModelIndex) ?Point {
     return null;
 }
 
-test "covered: some Model is lost, and every lost Model is placed" {
+test "covered: something is placed, and every lost Model is among it" {
     const spots = [_]Spot{
         .{ .model = 1, .at = .{ .x = 2, .y = 2 }, .in_coherency = true },
         .{ .model = 2, .at = null, .in_coherency = false },
@@ -83,5 +95,7 @@ test "covered: some Model is lost, and every lost Model is placed" {
     try std.testing.expect(covered(&spots, &lost_placed));
     try std.testing.expect(!covered(&spots, &other_placed));
     try std.testing.expect(!covered(&spots, &.{}));
-    try std.testing.expect(!covered(spots[0..1], &other_placed));
+    // A hand placement of a Model the engine could place.
+    try std.testing.expect(covered(spots[0..1], &other_placed));
+    try std.testing.expect(!covered(spots[0..1], &.{}));
 }

@@ -33,7 +33,10 @@ export function createBoardSurface(board: () => BoardModel) {
     const scene = board().scene();
     const now_ms = performance.now();
     drawBoard(context, board().camera(), palette, scene, size, now_ms);
-    if (glideRunning(scene.glide, now_ms)) redraw();
+    // ponytail: a frame loop while Units glow; throttle it if a profile shows the cost
+    if (glideRunning(scene.glide, now_ms) || (scene.glow === "pulse" && scene.able.length > 0)) {
+      redraw();
+    }
   };
   // A declaration: `paint` asks for the next frame of a glide.
   function redraw() {

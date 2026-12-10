@@ -1,5 +1,5 @@
-// The DOM half of the game screen. Desktop: match bar over panel | board | panel. Phone: the
-// board fills, and each side opens as a bottom sheet.
+// The DOM half of the game screen. Desktop: the HUD row over panel | board | panel, no site
+// header. Phone: the board fills, and each side opens as a bottom sheet.
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, Show } from "solid-js";
 import { useEngine } from "../engine/use-engine";
@@ -9,13 +9,21 @@ import { Button } from "../ui/Button";
 import { BoardSlot } from "./BoardSlot";
 import { MatchBar } from "./MatchBar";
 import { Sheet } from "./Sheet";
-import { SideContent, type SideTab } from "./SideContent";
+import { SideContent, type SideTab, SideTabs } from "./SideContent";
 import { SidePanel } from "./SidePanel";
 import { Supply } from "./Supply";
-import { SwapButton } from "./SwapButton";
 import { supplyReport } from "./supply-report";
+import { UnitInfoHost } from "./UnitInfo";
 import type { UnitPicking } from "./UnitsView";
-import { type PlayerInfo, reactionNamed, type SideModel, sidesOf } from "./view-model";
+import {
+  deploymentChip,
+  missionChip,
+  type PlayerInfo,
+  reactionNamed,
+  type SideModel,
+  sidesOf,
+  type UnitModel,
+} from "./view-model";
 
 type Seat = 0 | 1;
 
@@ -28,18 +36,45 @@ export interface GameScreenProps {
   board?: JSX.Element;
   /** Over the board: the dice tray. */
   overlay?: JSX.Element;
+  /** Over the board, in its px: the action ring, given the lookup of a Unit's info model. */
+  ring?: (unitModel: (unit: number) => UnitModel | undefined) => JSX.Element;
+  /** Over the board, in its px: the Unit tooltip, given the same lookup. */
+  tooltip?: (unitModel: (unit: number) => UnitModel | undefined) => JSX.Element;
   /** The viewer's seat, `null` for a spectator. Default: seat 0. */
   you?: number | null;
-  /** In the match bar: Concede. */
+  /** In the ≡ menu: Scoring, Save, Concede. */
   actions?: JSX.Element;
   /** A line under the match bar: the result, the play-on offer. */
   notice?: JSX.Element;
-  /** Under the board: prompts and the play buttons. */
+  /** Over the board's bottom edge: prompts and the play buttons. */
   controls?: JSX.Element;
   /** The Unit whose row is marked. */
   selected?: number | null;
   /** A tap on a Unit's row. */
   onUnit?: (unit: number) => void;
+  /** The Unit ringed on the board, and the rows' way to ring one. */
+  hovered?: number | null;
+  onHover?: (unit: number | null) => void;
+}
+
+function ringOf(props: GameScreenProps, sides: () => [SideModel, SideModel]) {
+  return props.ring?.((unit) => unitIn(sides(), unit));
+}
+
+function missionOf(props: GameScreenProps) {
+  const card = props.content.mission_cards.find((each) => each.id === props.view.mission);
+  return card ? missionChip(card) : null;
+}
+
+function deploymentOf(props: GameScreenProps) {
+  const card = props.content.deployment_cards.find((each) => each.id === props.view.deployment);
+  return card ? deploymentChip(card) : null;
+}
+
+function unitIn(sides: [SideModel, SideModel], unit: number): UnitModel | undefined {
+  return sides
+    .flatMap((side) => Object.values(side.groups).flat())
+    .find((each) => each.id === unit);
 }
 
 export function GameScreen(props: GameScreenProps) {
@@ -50,26 +85,28 @@ export function GameScreen(props: GameScreenProps) {
     const [first, second] = props.players;
     return sidesOf(props.view, props.content, supply(), [first.cards, second.cards], named());
   });
-  const [tabs, setTabs] = createSignal<readonly [SideTab, SideTab]>(["cards", "cards"]);
+  const [tabs, setTabs] = createSignal<readonly [SideTab, SideTab]>(["units", "units"]);
+  const [folded, setFolded] = createSignal<readonly [boolean, boolean]>([false, false]);
   const [sheet, setSheet] = createSignal<Seat | null>(null);
   const swap = (seat: Seat, tab: SideTab) =>
     setTabs(([first, second]) => (seat === 0 ? [tab, second] : [first, tab]));
+  const fold = (seat: Seat, collapsed: boolean) =>
+    setFolded(([first, second]) => (seat === 0 ? [collapsed, second] : [first, collapsed]));
 
   const panel = (seat: Seat) => (
     <SidePanel
-      class="hidden w-60 flex-none md:flex lg:w-75"
+      class="hidden md:flex"
+      seat={seat}
       player={props.players[seat]}
       side={sides()[seat]}
       tab={tabs()[seat]}
+      onTab={(tab) => swap(seat, tab)}
+      collapsed={folded()[seat]}
+      onCollapse={(collapsed) => fold(seat, collapsed)}
       selected={props.selected}
       onSelect={props.onUnit}
-    />
-  );
-  const swapButton = (seat: Seat) => (
-    <SwapButton
-      tab={tabs()[seat]}
-      player={props.players[seat].name}
-      onSwap={(tab) => swap(seat, tab)}
+      hovered={props.hovered}
+      onHover={props.onHover}
     />
   );
 
@@ -84,31 +121,29 @@ export function GameScreen(props: GameScreenProps) {
   );
 
   return (
-    <main
-      class={[
-        "flex h-dvh w-full flex-col gap-3.5 px-4 pt-3.5 pb-4 max-md:gap-2 max-md:p-2",
-        "md:h-[calc(100dvh-72px)] md:min-h-172",
-      ]}
-    >
+    <main class="flex h-dvh w-full flex-col gap-1.5 p-1.5 max-md:p-2">
       <h1 class="sr-only">Game</h1>
+      <UnitInfoHost />
       <MatchBar
         view={props.view}
         players={props.players}
         active={[sides()[0].active, sides()[1].active]}
-        supply_pool={supply()?.pool ?? null}
+        supply_pool={supply() ? (supply()?.pool ?? "∞") : null}
+        mission={missionOf(props)}
+        deployment={deploymentOf(props)}
         actions={props.actions}
       />
       {props.notice}
-      <div class="flex min-h-0 flex-1 gap-4">
+      <div class="flex min-h-0 flex-1 gap-1.5">
         {panel(0)}
-        <div class="flex min-w-0 flex-1 flex-col gap-3">
-          <BoardSlot overlay={props.overlay}>{props.board}</BoardSlot>
-          {props.controls}
-          <div class="hidden flex-none justify-between gap-4 md:flex">
-            {swapButton(0)}
-            {swapButton(1)}
-          </div>
-        </div>
+        <BoardSlot
+          overlay={props.overlay}
+          ring={ringOf(props, sides)}
+          tooltip={props.tooltip?.((unit) => unitIn(sides(), unit))}
+          controls={props.controls}
+        >
+          {props.board}
+        </BoardSlot>
         {panel(1)}
       </div>
       <div class="grid flex-none grid-cols-2 gap-2 pb-[env(safe-area-inset-bottom)] md:hidden">
@@ -120,7 +155,7 @@ export function GameScreen(props: GameScreenProps) {
           player={props.players[sheet() ?? 0]}
           side={sides()[sheet() ?? 0]}
           tab={tabs()[sheet() ?? 0]}
-          swap={swapButton(sheet() ?? 0)}
+          onTab={(tab) => swap(sheet() ?? 0, tab)}
           selected={props.selected}
           onSelect={props.onUnit}
           onClose={() => setSheet(null)}
@@ -136,14 +171,14 @@ function PhoneSheet(
     player: PlayerInfo;
     side: SideModel;
     tab: SideTab;
-    swap: JSX.Element;
+    onTab(tab: SideTab): void;
     onClose(): void;
   },
 ) {
   return (
     <Sheet title={`${props.player.name} · ${props.player.list}`} onClose={props.onClose}>
       <Supply side={props.side} />
-      <div class="flex justify-end">{props.swap}</div>
+      <SideTabs tab={props.tab} onTab={props.onTab} />
       <SideContent
         side={props.side}
         tab={props.tab}

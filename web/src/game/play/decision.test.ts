@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { ContentData } from "../../gen/data";
 import type { GameView } from "../../gen/engine";
-import { decisionLine, deciderOf, passLabel, topDecision } from "./decision";
+import {
+  asksQuestion,
+  decisionLine,
+  deciderOf,
+  passLabel,
+  topDecision,
+  turnLine,
+} from "./decision";
 import {
   abilityInput,
   activation,
@@ -38,5 +45,21 @@ describe("the decision on top", () => {
     expect(decisionLine(draftPick("pick_mission", [0, 1]), names, content, view)).toBe(
       "Waiting for Mira: pick the Mission",
     );
+  });
+});
+
+describe("the turn pill", () => {
+  it("says what is asked of you per decision", () => {
+    expect(turnLine(activation(), content, view)).toBe("Your activation: pick a Unit");
+    expect(turnLine(choice("colour"), content, view)).toBe("Your decision");
+    expect(turnLine(abilityInput(), content, view)).toBe("An ability asks for input");
+  });
+
+  it("asks a question only for choices, draft picks and reaction windows", () => {
+    expect(asksQuestion(choice("colour"))).toBe(true);
+    expect(asksQuestion(draftPick("pick_mission", [0, 1]))).toBe(true);
+    expect(asksQuestion(reactionWindow())).toBe(true);
+    expect(asksQuestion(activation())).toBe(false);
+    expect(asksQuestion(unitTurn())).toBe(false);
   });
 });

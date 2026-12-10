@@ -46,8 +46,9 @@ export function createAttackPick(options: AttackPickOptions) {
     start(unit: number, kind: AttackKind) {
       const pick = startOf(options, unit, kind);
       held.set(pick);
-      const [only, ...others] = pick.weapons;
-      if (only !== undefined && others.length === 0) arm(pick, only);
+      // The first weapon is the default; the weapons row shows only when there is a choice.
+      const [first] = pick.weapons;
+      if (first !== undefined) arm(pick, first);
     },
     drop: () => held.set(null),
     tap: aim,
@@ -59,13 +60,14 @@ export function createAttackPick(options: AttackPickOptions) {
         label: weapon.name,
         selected: pick.weapon?.slot === weapon.slot,
         choose: () => arm(pick, weapon),
+        fires: false as const,
       }));
       const targets = pick.targets.map((target) => ({
         label: targetLabel(options, pick.weapon?.name ?? "", target),
         selected: pick.target === target.unit,
         choose: () => void aim(target.unit),
       }));
-      return { rows: [weapons, targets], note: noteOf(pick) };
+      return { rows: [weapons.length > 1 ? weapons : [], targets], note: noteOf(pick) };
     },
   };
 }

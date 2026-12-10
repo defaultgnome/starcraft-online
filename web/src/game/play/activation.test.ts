@@ -24,10 +24,15 @@ const units = [
   unitAt(3, [[100, 100]], { owner: 1 }),
   unitAt(7, [[200, 200]]),
 ];
-const viewOf = (decision: Decision, extra: Unit[] = [], colour: "red" | null = "red") =>
+const viewOf = (
+  decision: Decision,
+  extra: Unit[] = [],
+  colour: "red" | null = "red",
+  first: Unit = units[0] as Unit,
+) =>
   ({
     decisions: [decision],
-    units: [...units, ...extra],
+    units: [first, ...units.slice(1), ...extra],
     map: { width: 4000, height: 3000 },
     deployment: "acropolis",
     players: [{ colour }, { colour: "blue" }],
@@ -56,6 +61,10 @@ interface Setup {
   handProblem?: "end_illegal" | "not_in_coherency";
   problem?: MovePreview["check"]["problem"];
   seat?: number;
+  /** Where Unit 5's Models stand; one at (500, 500) by default. */
+  crew?: [number, number][];
+  /** The most the engine says the move may go, 1/100 inch. */
+  reach?: number;
   /** Units added to the four on the board. */
   extra?: Unit[];
   /** The player's Colour: red has the top edge. */
@@ -95,14 +104,20 @@ function setup(options: Setup = {}) {
     const [selected, setSelected] = createSignal<number | null>(null, { ownedWrite: true });
     const [draft, setDraft] = createSignal<Move | null>(null, { ownedWrite: true });
     const [placed, setPlaced] = createSignal<HandPlaced[]>([], { ownedWrite: true });
-    const [view, setView] = createSignal(viewOf(activation(), options.extra, options.colour));
+    const first = options.crew === undefined ? undefined : unitAt(5, options.crew);
+    const [view, setView] = createSignal(
+      viewOf(activation(), options.extra, options.colour, first),
+    );
     const board = {
       selected,
       select: vi.fn((unit: number | null) => void setSelected(unit)),
       observer: () => null,
       setReach: vi.fn(),
+      showDraft: vi.fn(),
       setDeployPick: vi.fn(),
       setMarked: vi.fn(),
+      setAble: vi.fn(),
+      setReadout: vi.fn(),
       setDraft: vi.fn((move: Move | null) => void setDraft(move)),
       setPlaced: vi.fn((hands: HandPlaced[]) => void setPlaced(hands)),
       preview: () => {
@@ -115,7 +130,8 @@ function setup(options: Setup = {}) {
         const hand_problem = options.handProblem ?? null;
         // The engine takes the hand placement unless it names a problem with it.
         const taken = hand_problem === null ? placed().map((hand) => hand.at) : [];
-        const rest = { followers: [], manual: taken, hand_problem, placed: placed() };
+        const reach = options.reach ?? null;
+        const rest = { followers: [], manual: taken, hand_problem, placed: placed(), reach };
         return { kind: "ok", value: { move, check, lost, ...rest } };
       },
     };
@@ -183,14 +199,17 @@ describe("activation", () => {
     dispose();
   });
 
-  it("shades the reach once, and again only for another Leading Model", () => {
+  it("shades the reach once, and again only for another Leading Model before an end", () => {
     const { play, board, pick, act, dispose } = setup();
     pick(5);
     act(() => play.chooseAction("move"));
     board.setReach.mockClear();
     act(() => play.drag(drag(600)));
     act(() => play.drag(drag(700)));
+    // After an end, another Model is put down by hand: it does not lead.
+    act(() => play.drag(drag(700, 1)));
     expect(board.setReach).not.toHaveBeenCalled();
+    act(() => play.drag(drag(700, 0, "cancel")));
     act(() => play.drag(drag(700, 1)));
     expect(board.setReach.mock.calls).toEqual([[{ unit: 5, leader: 1, distance: null }]]);
     expect(play.staged()).toEqual({ kind: "move", unit: 5, leader: 1, to: { x: 700, y: 700 } });
@@ -200,16 +219,15 @@ describe("activation", () => {
     dispose();
   });
 
-  it("lets only the selected Unit be dragged, and only for a path", () => {
-    const { play, pick, act, dispose } = setup();
-    const [marines, other] = units as [Unit, Unit];
-    pick(5);
-    expect(play.draggable(marines)).toBe(false);
-    act(() => play.chooseAction("hold"));
-    expect(play.draggable(marines)).toBe(false);
-    act(() => play.chooseAction("move"));
+  it("lets a Unit be dragged when it can move, and no other", () => {
+    const { play, pick, act, dispose } = setup({ legal: { 5: ["move", "hold"], 2: ["hold"] } });
+    const [marines, held, theirs, idle] = units as [Unit, Unit, Unit, Unit];
     expect(play.draggable(marines)).toBe(true);
-    expect(play.draggable(other)).toBe(false);
+    expect([held, theirs, idle].map((unit) => play.draggable(unit))).toEqual([false, false, false]);
+    pick(5);
+    act(() => play.chooseAction("hold"));
+    // Holding does not take the drag from a Unit that could still move.
+    expect(play.draggable(marines)).toBe(true);
     dispose();
   });
 
@@ -228,6 +246,7 @@ describe("activation", () => {
     act(() => play.chooseAction("move"));
     act(() => play.drag(drag(600)));
     expect(play.preview().ready).toBe(false);
+    expect(play.preview()).toMatchObject({ bad: true });
     expect(play.preview().lines).toEqual(['Move 5.40"', "That is further than the Unit's Speed."]);
     act(play.confirm);
     expect(sent).toEqual([]);
@@ -267,7 +286,8 @@ describe("activation", () => {
     expect(play.staged()).toEqual({ kind: "move", unit: 5, leader: 0, to: { x: 600, y: 600 } });
     act(() => play.drag(drag(650, 1)));
     act(() => play.drag(drag(700)));
-    expect(board.setPlaced).toHaveBeenLastCalledWith([]);
+    // The end moved by (100, 100), and the Model put by hand went with it.
+    expect(board.setPlaced).toHaveBeenLastCalledWith([{ model: 1, at: { x: 750, y: 750 } }]);
     act(() => play.drag(drag(650, 1)));
     // This board fake keeps Model 1 lost, so Confirm asks first; the real one does not.
     act(play.confirm);
@@ -351,10 +371,10 @@ describe("activation", () => {
     dispose();
   });
 
-  it("drops the action on Cancel, Pass, another Unit and a new view", () => {
+  it("drops the action on Esc, Pass, another Unit and a new view", () => {
     const { play, setView, pick, act, dispose } = setup();
     const drops = [
-      play.cancel,
+      play.back,
       play.pass,
       () => play.tap(2, { x: 0, y: 0 }),
       () => void setView(viewOf(activation())),
@@ -364,7 +384,6 @@ describe("activation", () => {
       act(() => play.chooseAction("move"));
       act(drop);
       expect(play.action()).toBeNull();
-      expect(play.draggable(units[0] as Unit)).toBe(false);
     }
     dispose();
   });
@@ -391,7 +410,9 @@ describe("Deploy", () => {
     expect(play.preview()).toEqual({ lines: ['Deploy 4.00"'], ready: true, lost: [] });
     act(play.confirm);
     expect(sent).toMatchObject([{ deploy: { unit: 4, from, to } }]);
-    act(play.cancel);
+    act(() => play.received([], 1));
+    act(play.back);
+    act(play.back);
     expect(board.setDeployPick).toHaveBeenLastCalledWith(null);
     dispose();
   });
@@ -451,6 +472,148 @@ describe("Deploy", () => {
     });
     act(play.confirm);
     expect(sent).toEqual([]);
+    dispose();
+  });
+});
+
+describe("moving by dragging", () => {
+  const crew: [number, number][] = [
+    [500, 500],
+    [560, 500],
+    [500, 560],
+  ];
+
+  it("takes an own Unit that can Move: selects it, arms Move, stages the drop", () => {
+    const { play, board, pick, act, dispose } = setup({ crew });
+    act(() => play.drag(drag(600, 2)));
+    expect(board.select).toHaveBeenCalledWith(5);
+    expect(play.action()).toBe("move");
+    expect(play.staged()).toEqual({ kind: "move", unit: 5, leader: 2, to: { x: 600, y: 600 } });
+    expect(play.armed({ kind: "action", action: "move" })).toBe(true);
+    expect(play.ready({ kind: "action", action: "move" })).toBe(true);
+    pick(5);
+    expect(play.action()).toBe("move");
+    dispose();
+  });
+
+  it("arms Disengage for an engaged Unit", () => {
+    const { play, act, dispose } = setup({ legal: { 5: ["disengage", "hold"] } });
+    act(() => play.drag(drag(600)));
+    expect(play.action()).toBe("disengage");
+    expect(play.staged()).toMatchObject({ kind: "disengage", unit: 5, to: { x: 600, y: 600 } });
+    dispose();
+  });
+
+  it("does not take a Unit for the opponent, nor one that cannot move", () => {
+    const theirs = setup({ seat: 1 });
+    theirs.act(() => theirs.play.drag(drag(600)));
+    expect(theirs.play.staged()).toBeNull();
+    expect(theirs.play.draggable(units[0] as Unit)).toBe(false);
+    theirs.dispose();
+    const held = setup({ legal: { 5: ["hold"] } });
+    held.act(() => held.play.drag(drag(600)));
+    expect(held.play.staged()).toBeNull();
+    held.dispose();
+  });
+
+  it("keeps the end when Run is chosen after a drag", () => {
+    const { play, act, dispose } = setup({ legal: { 5: ["move", "run", "hold"] } });
+    act(() => play.drag(drag(600)));
+    act(() => play.chooseAction("run"));
+    expect(play.action()).toBe("run");
+    expect(play.staged()).toEqual({ kind: "run", unit: 5, leader: 0, to: { x: 600, y: 600 } });
+    expect(play.ready({ kind: "action", action: "run" })).toBe(true);
+    dispose();
+  });
+
+  it("places any other Model by hand once an end is staged, and moves it with the end", () => {
+    const { play, board, act, dispose } = setup({ crew });
+    act(() => play.drag(drag(600)));
+    act(() => play.drag(drag(650, 1)));
+    expect(board.setPlaced).toHaveBeenLastCalledWith([{ model: 1, at: { x: 650, y: 650 } }]);
+    expect(play.staged()).toMatchObject({ leader: 0, to: { x: 600, y: 600 } });
+    act(() => play.drag(drag(700)));
+    expect(board.setPlaced).toHaveBeenLastCalledWith([{ model: 1, at: { x: 750, y: 750 } }]);
+    act(play.resetPlaced);
+    expect(board.setPlaced).toHaveBeenLastCalledWith([]);
+    dispose();
+  });
+
+  it("keeps the shape in Keep shape mode, and puts it back on Reset", () => {
+    const { play, board, act, dispose } = setup({ crew });
+    try {
+      act(() => play.setFormation("keep"));
+      act(() => play.drag(drag(600)));
+      const kept = [
+        { model: 1, at: { x: 660, y: 600 } },
+        { model: 2, at: { x: 600, y: 660 } },
+      ];
+      expect(board.setPlaced).toHaveBeenLastCalledWith(kept);
+      act(() => play.drag(drag(650, 1)));
+      expect(board.setPlaced).toHaveBeenLastCalledWith([
+        { model: 1, at: { x: 650, y: 650 } },
+        { model: 2, at: { x: 600, y: 660 } },
+      ]);
+      expect(play.hasPlaced()).toBe(true);
+      act(play.resetPlaced);
+      expect(play.hasPlaced()).toBe(false);
+      expect(board.setPlaced).toHaveBeenLastCalledWith(kept);
+      // Back to Auto drops every placement.
+      act(() => play.setFormation("auto"));
+      expect(board.setPlaced).toHaveBeenLastCalledWith([]);
+    } finally {
+      play.setFormation("auto");
+      dispose();
+    }
+  });
+
+  it("fires the staged move on a double tap of its ghost, not on a single tap", () => {
+    const { play, sent, act, dispose } = setup();
+    act(() => play.drag(drag(600)));
+    act(() => play.tap(null, { x: 610, y: 600 }));
+    expect(play.staged()).toMatchObject({ to: { x: 600, y: 600 } });
+    expect(sent).toEqual([]);
+    expect(play.doubleTap({ x: 2000, y: 2000 })).toBe(false);
+    expect(sent).toEqual([]);
+    expect(play.doubleTap({ x: 610, y: 600 })).toBe(true);
+    expect(sent).toMatchObject([{ move: { unit: 5, to: { x: 600, y: 600 } } }]);
+    dispose();
+  });
+
+  it("restores the shape after an end dragged against the edge and back", () => {
+    const { play, board, act, dispose } = setup({ crew });
+    try {
+      act(() => play.setFormation("keep"));
+      act(() => play.drag(drag(600)));
+      const kept = board.setPlaced.mock.lastCall;
+      // The map is 4000 wide: the Model 60 ahead of the leader is clamped at the edge.
+      act(() => play.drag(drag(3990)));
+      act(() => play.drag(drag(600)));
+      expect(board.setPlaced.mock.lastCall).toEqual(kept);
+      // Keep shape's own Models are not hand placements.
+      expect(play.hasPlaced()).toBe(false);
+    } finally {
+      play.setFormation("auto");
+      dispose();
+    }
+  });
+
+  it("brings a hand placement back to its offset after an edge clamp", () => {
+    const { play, board, act, dispose } = setup({ crew });
+    act(() => play.drag(drag(600)));
+    act(() => play.drag(drag(660, 1)));
+    const placed = board.setPlaced.mock.lastCall;
+    act(() => play.drag(drag(3990)));
+    act(() => play.drag(drag(600)));
+    expect(board.setPlaced.mock.lastCall).toEqual(placed);
+    dispose();
+  });
+
+  it("says the reach beside the length", () => {
+    const { play, act, dispose } = setup({ reach: 600 });
+    act(() => play.drag(drag(600)));
+    expect(play.preview().lines).toEqual(['Move 5.40" / 6.00"']);
+    expect(play.readout()).toEqual({ lines: ['Move 5.40" / 6.00"'], bad: false });
     dispose();
   });
 });

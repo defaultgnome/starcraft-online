@@ -1,0 +1,132 @@
+import { describe, expect, it } from "vitest";
+import { radiusPx } from "../board/draw-shapes";
+import { ring_gap_px } from "../board/draw-units";
+import { tap_slop_world } from "../board/hit";
+import {
+  cardSpot,
+  dock_bottom_px,
+  dockLayout,
+  petal_px,
+  petalsOf,
+  ringLayout,
+} from "./ring-layout";
+
+const size = { width: 1000, height: 800 };
+const camera = { scale: 1, offset_x: 0, offset_y: 0 };
+const at = (x: number, y: number, radius = 10) => [{ position: { x, y }, radius }];
+const entry = (label: string) => ({ label, selected: false, choose: () => {} });
+
+const centres = (ring: ReturnType<typeof ringLayout>) =>
+  ring === null || ring === "dock" ? [] : ring.petals;
+const clearOf = (models: { position: { x: number; y: number }; radius: number }[], scale: number) =>
+  models.map(
+    (model) => radiusPx(camera, model.radius / scale) + 2 * ring_gap_px + tap_slop_world * scale,
+  );
+
+describe("ringLayout", () => {
+  it("puts the first petal at 12 o'clock and the rest clockwise", () => {
+    const [top, right, bottom, left] = centres(ringLayout(at(500, 400), camera, size, 4));
+    expect(top?.x).toBeCloseTo(500);
+    expect(top?.y).toBeLessThan(400);
+    expect(right?.x).toBeGreaterThan(500);
+    expect(bottom?.y).toBeGreaterThan(400);
+    expect(left?.x).toBeLessThan(500);
+  });
+
+  it("grows the radius with the Unit's on-screen extent", () => {
+    const small = centres(ringLayout(at(500, 400, 10), camera, size, 3));
+    const big = centres(ringLayout(at(500, 400, 100), camera, size, 3));
+    expect(400 - (big[0]?.y ?? 0)).toBeGreaterThan(400 - (small[0]?.y ?? 0));
+  });
+
+  it("spreads many petals so they do not overlap", () => {
+    const [a, b] = centres(ringLayout(at(500, 400), camera, size, 9));
+    const gap = Math.hypot((a?.x ?? 0) - (b?.x ?? 0), (a?.y ?? 0) - (b?.y ?? 0));
+    expect(gap).toBeGreaterThanOrEqual(petal_px);
+  });
+
+  it("keeps every petal off the Models, near each edge and zoomed in", () => {
+    const models = [
+      { position: { x: 0, y: 0 }, radius: 20 },
+      { position: { x: 40, y: 0 }, radius: 20 },
+    ];
+    const spots = [
+      [55, 400],
+      [945, 400],
+      [500, 55],
+      [500, 650],
+      [500, 400],
+    ] as const;
+    for (const scale of [1, 4]) {
+      for (const [x, y] of spots) {
+        const view = { scale, offset_x: x, offset_y: y };
+        const ring = ringLayout(models, view, size, 5);
+        for (const petal of centres(ring)) {
+          models.forEach((model, each) => {
+            const near = Math.hypot(petal.x - (x + model.position.x * scale), petal.y - y);
+            expect(near).toBeGreaterThanOrEqual(petal_px / 2 + (clearOf(models, scale)[each] ?? 0));
+          });
+          expect(petal.x).toBeGreaterThanOrEqual(petal_px / 2);
+          expect(petal.x).toBeLessThanOrEqual(size.width - petal_px / 2);
+          expect(petal.y).toBeGreaterThanOrEqual(petal_px / 2);
+          expect(petal.y).toBeLessThanOrEqual(size.height - dock_bottom_px);
+        }
+      }
+    }
+  });
+
+  it("keeps the ring round about the Unit near an edge, on the arc that fits", () => {
+    const ring = centres(ringLayout(at(55, 400), camera, size, 4));
+    expect(ring).toHaveLength(4);
+    const radii = ring.map((petal) => Math.hypot(petal.x - 55, petal.y - 400));
+    expect(Math.max(...radii) - Math.min(...radii)).toBeLessThan(0.01);
+  });
+
+  it("falls back to the dock when no ring clears the Unit", () => {
+    const huge = ringLayout(at(500, 400, 2000), camera, size, 3);
+    expect(huge).toBe("dock");
+  });
+
+  it("shows no ring for a Unit panned off the board", () => {
+    expect(ringLayout(at(-50, 400), camera, size, 3)).toBeNull();
+    expect(ringLayout(at(500, 900), camera, size, 3)).toBeNull();
+  });
+});
+
+describe("dockLayout", () => {
+  it("lays the dock in a row above the bottom edge", () => {
+    const { petals } = dockLayout(size, 3);
+    expect(new Set(petals.map((petal) => petal.y)).size).toBe(1);
+    expect(petals[0]?.y).toBeLessThan(size.height - petal_px);
+    expect((petals[0]?.x ?? 0) + (petals[2]?.x ?? 0)).toBeCloseTo(size.width);
+  });
+});
+
+describe("cardSpot", () => {
+  it("puts the card below the ring, above when there is no room", () => {
+    const high = ringLayout(at(500, 200), camera, size, 3);
+    const box = high === null || high === "dock" ? dockLayout(size, 1).box : high.box;
+    expect(cardSpot(box, size).side).toBe("below");
+    expect(cardSpot(dockLayout(size, 3).box, size).side).toBe("above");
+  });
+});
+
+describe("petalsOf", () => {
+  const base = { actions: ["move", "hold", "close_ranks"] as const, ending: true, info: true };
+
+  it("lists built Actions, then End activation, then info", () => {
+    const petals = petalsOf({ ...base, actions: [...base.actions], acting: true, picking: null });
+    expect(petals.map((petal) => petal.kind)).toEqual(["action", "action", "pass", "info"]);
+  });
+
+  it("lists info only when no Action is asked of you", () => {
+    const petals = petalsOf({ ...base, actions: [...base.actions], acting: false, picking: null });
+    expect(petals.map((petal) => petal.kind)).toEqual(["info"]);
+  });
+
+  it("lists the abilities alone while one is picked", () => {
+    const picking = [entry("Stim"), entry("Cloak")];
+    const petals = petalsOf({ ...base, actions: [...base.actions], acting: true, picking });
+    expect(petals.map((petal) => petal.kind)).toEqual(["entry", "entry"]);
+  });
+});

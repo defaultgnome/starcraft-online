@@ -1,9 +1,12 @@
 // What the side panels show, derived from the Game View and the Content Data.
+import { isSpent } from "./board/highlight";
 import { byId } from "../data/ids";
 import type { ListInput } from "../gen/api";
 import type {
   AbilityText,
   ContentData,
+  DeploymentCard,
+  MissionCard,
   Faction,
   FactionCard,
   TacticalCard,
@@ -31,7 +34,7 @@ export interface CardModel {
   name: string;
   /** The resource the card gives when Exhausted, e.g. "2 CP". */
   worth: string | null;
-  abilities: string[];
+  abilities: { name: string; text: string }[];
   status: "ready" | "active" | "spent";
 }
 
@@ -43,8 +46,14 @@ export interface UnitModel {
   models_max: number;
   /** The Current Supply Value, from the engine; null until it has answered. */
   supply: number | null;
+  /** Names of the Upgrades the Unit carries. */
   upgrades: string[];
+  damage: number;
+  /** The whole profile, for the info popover's Unit sheet. */
+  profile: UnitProfile;
   state: "normal" | "active" | "off";
+  /** Took its activation this phase. */
+  activated: boolean;
 }
 
 export interface SideModel {
@@ -148,7 +157,10 @@ function sideOf(
     if (unit.owner !== player) continue;
     const profile = profileOf(content, unit);
     const active = named.includes(unit.id);
-    const model = unitModel(unit, profile, active, currents.get(unit.id) ?? null);
+    const model = {
+      ...unitModel(unit, profile, active, currents.get(unit.id) ?? null),
+      activated: isSpent(unit, view),
+    };
     if (!unit.deployed) groups.reserved.push(model);
     else if (model.models_alive === 0) groups.destroyed.push(model);
     else groups.deployed.push(model);
@@ -172,7 +184,11 @@ function profileOf(content: ContentData, unit: Unit): UnitProfile {
 // the view has none. A deployed Unit with none is destroyed. The view does not carry the List's
 // upgrades: full strength is the profile's largest Composition Option.
 function unitModel(
-  unit: Pick<Unit, "id" | "deployed" | "models"> & { model_count_starting?: number },
+  unit: Pick<Unit, "id" | "deployed" | "models"> & {
+    model_count_starting?: number;
+    upgrades?: Unit["upgrades"];
+    damage?: number;
+  },
   profile: UnitProfile,
   triggered: boolean,
   supply: number | null,
@@ -187,8 +203,36 @@ function unitModel(
     models_alive: alive,
     models_max: largest(profile).models,
     supply,
-    upgrades: [],
+    upgrades: profile.upgrades.filter((each) => unit.upgrades?.includes(each.id)).map(nameOf),
+    damage: unit.damage ?? 0,
+    profile,
     state: alive === 0 ? "off" : triggered ? "active" : "normal",
+    activated: false,
+  };
+}
+
+const nameOf = (each: { name: string }) => each.name;
+
+/** What a Mission or Deployment chip's ⓘ shows: the card's name and its text, a line each. */
+export interface ChipInfo {
+  name: string;
+  lines: string[];
+}
+
+export function missionChip(card: MissionCard): ChipInfo {
+  const { parameters_text, scoring_text, additional_text } = card;
+  const lines = [parameters_text, scoring_text, additional_text];
+  return { name: card.name, lines: lines.filter(Boolean) };
+}
+
+// A Deployment Card carries no prose, so its geometry is told in words.
+export function deploymentChip(card: DeploymentCard): ChipInfo {
+  const edges = card.entry_edges.map((edge) => `${edge.colour} ${edge.side}`).join(", ");
+  const size = `${card.battlefield_width_inches}" × ${card.battlefield_height_inches}"`;
+  const depth = `${card.zone_of_influence_depth_inches}"`;
+  return {
+    name: card.name,
+    lines: [`${size} battlefield, Zone of Influence ${depth} deep.`, `Entry Edges: ${edges}.`],
   };
 }
 
@@ -223,7 +267,7 @@ function cardModel(
     id: card.id,
     name: card.name,
     worth,
-    abilities: card.abilities.map((ability) => ability.name),
+    abilities: card.abilities.map(({ name, text }) => ({ name, text })),
     status: "ready",
   };
 }

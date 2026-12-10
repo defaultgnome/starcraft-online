@@ -36,6 +36,23 @@ export function asksAction(decision: Decision): boolean {
   return "activation" in decision || "unit_turn" in decision;
 }
 
+/** Whether the card asks a question, rather than waiting for something done on the board. */
+export function asksQuestion(decision: Decision): boolean {
+  return "choice" in decision || "draft_pick" in decision || "reaction_window" in decision;
+}
+
+/** What is asked of you, in a line for the turn pill. */
+export function turnLine(decision: Decision, content: ContentData, view: GameView): string {
+  if ("activation" in decision) return "Your activation: pick a Unit";
+  if ("unit_turn" in decision) {
+    return `Act with ${unitName(content, view, decision.unit_turn.unit)}`;
+  }
+  if ("charge_move" in decision) return "Drag your Leading Model, or tap where it goes";
+  if ("ability_input" in decision) return "An ability asks for input";
+  if ("casualties" in decision) return "Remove casualties";
+  return "Your decision";
+}
+
 /** What Pass does under this decision, or null where it does nothing. */
 export function passLabel(decision: Decision): string | null {
   if ("activation" in decision) return "Pass";

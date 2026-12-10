@@ -1,7 +1,8 @@
-// A player's side of the table: the desktop panel and the body the phone sheet shares.
+// A player's side of the table: the desktop panel.
 import { Show } from "solid-js";
 import { Avatar } from "../ui/Avatar";
-import { SideContent, type SideTab } from "./SideContent";
+import { IconButton } from "../ui/IconButton";
+import { SideContent, type SideTab, SideTabs } from "./SideContent";
 import { Supply } from "./Supply";
 import type { UnitPicking } from "./UnitsView";
 import type { PlayerInfo, SideModel } from "./view-model";
@@ -11,32 +12,66 @@ export function SidePanel(
     player: PlayerInfo;
     side: SideModel;
     tab: SideTab;
+    onTab(tab: SideTab): void;
+    /** Seat 0 sits on the left and folds towards it. */
+    seat: 0 | 1;
+    collapsed: boolean;
+    onCollapse(collapsed: boolean): void;
     class?: string;
   },
 ) {
+  const folds_left = () => props.seat === 0;
   return (
-    <aside class={["panel min-h-0 flex-col", props.class]} aria-label={props.player.name}>
-      <div class="head !flex-col !items-stretch !gap-3 !px-4 !pt-4 !pb-3.5">
-        <div class="flex items-center gap-3">
-          <Avatar name={props.player.name} />
-          <div class="flex min-w-0 flex-1 flex-col leading-tight">
-            <h2 class="h2 text-[15px]">{props.player.list}</h2>
-            <span class="tl text-[13px]">{props.player.name}</span>
+    <aside
+      class={["panel min-h-0 flex-none flex-col", props.collapsed ? "w-11" : "w-64", props.class]}
+      aria-label={props.player.name}
+    >
+      <Show
+        when={!props.collapsed}
+        fallback={
+          <div class="flex flex-col items-center gap-3 py-2">
+            <IconButton
+              icon={folds_left() ? "chevron-right" : "chevron-left"}
+              label={`Show ${props.player.name}'s side`}
+              onClick={() => props.onCollapse(false)}
+            />
+            <Avatar name={props.player.name} size="small" />
+            <Show when={props.side.active}>
+              <span class="bg-ehi size-2 rounded-full" role="img" aria-label="Active" />
+            </Show>
           </div>
-          <Show when={props.side.active}>
-            <span class="pill t0">Active</span>
-          </Show>
+        }
+      >
+        <div class="head !flex-col !flex-nowrap !items-stretch !gap-2.5 !px-3 !pt-3 !pb-3">
+          <div class="flex items-center gap-2.5">
+            <Avatar name={props.player.name} size="small" />
+            <div class="flex min-w-0 flex-1 flex-col leading-tight">
+              <h2 class="h2 truncate text-sm">{props.player.list}</h2>
+              <span class="tl truncate text-xs">{props.player.name}</span>
+            </div>
+            <Show when={props.side.active}>
+              <span class="bg-ehi size-2 flex-none rounded-full" role="img" aria-label="Active" />
+            </Show>
+            <IconButton
+              icon={folds_left() ? "chevron-left" : "chevron-right"}
+              label={`Hide ${props.player.name}'s side`}
+              onClick={() => props.onCollapse(true)}
+            />
+          </div>
+          <SideTabs tab={props.tab} onTab={props.onTab} />
         </div>
-        <Supply side={props.side} />
-      </div>
-      <div class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-3 py-3.5">
-        <SideContent
-          side={props.side}
-          tab={props.tab}
-          selected={props.selected}
-          onSelect={props.onSelect}
-        />
-      </div>
+        <div class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-3 py-3">
+          <Supply side={props.side} />
+          <SideContent
+            side={props.side}
+            tab={props.tab}
+            selected={props.selected}
+            onSelect={props.onSelect}
+            hovered={props.hovered}
+            onHover={props.onHover}
+          />
+        </div>
+      </Show>
     </aside>
   );
 }

@@ -1,11 +1,12 @@
-// Saving a game: the button beside Concede, and the line that says what became of it.
+// Saving a game: the menu entry above Concede, and the line that says what became of it.
+import { Portal } from "@solidjs/web";
 import { createSignal, Show } from "solid-js";
 import type { HeldView } from "../data/game-channel";
 import type { GameInfo } from "../gen/api";
 import type { ClientMessageSave } from "../gen/engine";
-import { Button } from "../ui/Button";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { ResumeButton } from "../ui/ResumeButton";
+import { MenuButton } from "./GameMenu";
 import { type SaveOffer, saveAsk, saveOffer } from "./room-status";
 
 const buttons: Record<SaveOffer, string> = {
@@ -47,23 +48,23 @@ export function SaveButton(props: Props) {
     <Show when={offerOf(props)}>
       {(offer) => (
         <>
-          <Button size="small" color="secondary" onClick={() => press(offer())}>
-            {buttons[offer()]}
-          </Button>
-          <ConfirmDialog
-            open={asking() !== null}
-            title="Save the game?"
-            body={`${
-              props.info.ranked
-                ? "If you both agree, this ranked game ends with no result."
-                : "The game stops here for both players."
-            } Either player can later resume it as a new unranked game.`}
-            action={props.info.ranked ? confirm() : buttons.save}
-            color="primary"
-            cancel="Keep playing"
-            onCancel={() => setAsking(null)}
-            onConfirm={save}
-          />
+          <MenuButton label={buttons[offer()]} onClick={() => press(offer())} />
+          <Portal>
+            <ConfirmDialog
+              open={asking() !== null}
+              title="Save the game?"
+              body={`${
+                props.info.ranked
+                  ? "If you both agree, this ranked game ends with no result."
+                  : "The game stops here for both players."
+              } Either player can later resume it as a new unranked game.`}
+              action={props.info.ranked ? confirm() : buttons.save}
+              color="primary"
+              cancel="Keep playing"
+              onCancel={() => setAsking(null)}
+              onConfirm={save}
+            />
+          </Portal>
         </>
       )}
     </Show>

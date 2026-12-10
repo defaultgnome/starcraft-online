@@ -2,7 +2,7 @@ import { For, onSettled } from "solid-js";
 import { settings } from "../data/settings";
 import { Icon } from "../ui/Icon";
 import { keyLabel } from "./key-label";
-import { toggleTool, tool_list, toolForKey, tools } from "./tools";
+import { onBoardSurface, toggleTool, tool_list, toolForKey, tools } from "./tools";
 
 /** The tools segment, and the keys that drive it while it is on screen. */
 export function ToolsBar() {
@@ -40,7 +40,7 @@ function onKey(event: KeyboardEvent): void {
   const tool = toolForKey(settings().controls, {
     code: event.code,
     in_input: !!target?.closest("input, textarea, select, [contenteditable]"),
-    on_board: !!target?.closest("[data-board]"),
+    on_board: onBoardSurface(target),
     modified: event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || event.repeat,
   });
   if (tool === null) return;
