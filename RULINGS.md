@@ -171,7 +171,9 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
 - R-074: May a Mission Marker be on IMPASSABLE terrain? → No: a map that puts one there is refused.
   (since v2026_12)
 - R-075: How is Supply Drop's random marker chosen? → Uniformly among Deactivated markers 1 to 4, as
-  a D6 rolled again until it names one. (since v2026_12)
+  a D6 rolled again until it names one. That roll comes first; the Priority Roll is the Roll-Off for
+  the First Player Marker (8.9.6), made only when both players' Victory Points are equal (else
+  fewer Victory Points takes it, with no roll). (since v2026_12)
 - R-076: How often may a player react outside an Activation? → Once per Phase. (since v2026_12)
 - R-077: Who must control the marker for Gather and Sabotage? → The acting player. (since v2026_12)
 - R-078: When is SHIELDED lost? → When the Unit's Total Damage in one resolution, after reductions,
