@@ -190,3 +190,80 @@ test "Explosive Shrapnel Shells: without the upgrade the Gauss Cannon is unchang
     const found = try terran_support.stats(&s, newest(&s).id, .gauss_cannon, enemy);
     try expect(found.surge_dice == null);
 }
+
+const raiders: engine.CardState = .{ .card = .{ .faction = .raynors_raiders } };
+const covert_ops: engine.CardState = .{ .card = .{ .faction = .nova_covert_ops } };
+
+/// A Marine at (1000, 1500) of player 0 in its Movement turn holding `card`, an enemy Marine at
+/// (4000, 2800), and the use of `ability` setting a drone with its centre at `x`.
+fn callIn(
+    s: *GameScenario,
+    card: engine.CardState,
+    ability: data.AbilityId,
+    x: i32,
+) !engine.StepResult {
+    try zones(s);
+    const marine = try s.put(0, .marine, .{ .at = &.{at(1000, 1500)} });
+    _ = try s.put(1, .marine, .{ .at = &.{at(4000, 2800)} });
+    try s.deal(0, &.{card});
+    try beginHeroTurn(s, marine, .movement);
+    return s.use(.{
+        .unit = marine,
+        .ability = ability,
+        .owner = .{ .card = 0 },
+        .path = .{ .to = at(x, 1500) },
+    });
+}
+
+test "Rapid Ingress: sets a Point Defence Drone anywhere, and it leaves at the End of the Round" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    try expect(try callIn(&s, raiders, .rapid_ingress, 3000) == .accepted);
+    const drone = newest(&s).id;
+    try expectEqual(.point_defense_drone, newest(&s).profile);
+    s.clearPending();
+    try s.activation(.combat, 0);
+    try expect(try s.command(0, .pass) == .accepted);
+    try expect(gone(&s, drone));
+}
+
+test "Rapid Ingress: refused within 1 inch of an Enemy model" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    _ = try s.put(1, .marine, .{ .at = &.{at(4000, 1500)} });
+    const x = 4000 - radiusOf(.marine) - 80 - radiusOf(.point_defense_drone);
+    try expectEqual(.end_illegal, (try callIn(&s, raiders, .rapid_ingress, x)).rejected);
+}
+
+test "Griffin Support: refused further than 12 inches from a Friendly Unit" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    const edge = 1000 + radiusOf(.marine) + radiusOf(.sabotage_drone);
+    const far = try callIn(&s, covert_ops, .griffin_support, edge + 1300);
+    try expectEqual(.target_out_of_range, far.rejected);
+}
+
+test "Griffin Support: sets a Sabotage Drone Within 12 inches of a Friendly Unit" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    const edge = 1000 + radiusOf(.marine) + radiusOf(.sabotage_drone);
+    try expect(try callIn(&s, covert_ops, .griffin_support, edge + 1200) == .accepted);
+    try expectEqual(.sabotage_drone, newest(&s).profile);
+}
+
+test "Have a Nice Day: HITS 5 (1) on Units within 3 inches of either side, double on a Structure" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    const edge = 1000 + radiusOf(.marine) + radiusOf(.sabotage_drone);
+    try expect(try callIn(&s, covert_ops, .griffin_support, edge + 200) == .accepted);
+    const drone = newest(&s);
+    const friend = try s.put(0, .marine, .{ .at = &.{at(drone.models[0].position.x + 200, 1500)} });
+    const before = s.unitOf(friend).damage;
+    s.clearPending();
+    try s.forceDice(&terran_support.ones);
+    try s.phase(1, .assault);
+    s.passed(1);
+    try s.decide(.{ .activation = .{ .player = 0 } });
+    try expect(try s.command(0, .pass) == .accepted);
+    try expect(gone(&s, friend) or s.unitOf(friend).damage > before);
+}

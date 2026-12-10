@@ -417,6 +417,9 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
 - R-173: How many Roachlings does SUMMON (Roachling) bring? → 3, the most its card allows
   (1-3 Models). (since v2026_12)
 
+- R-174: Who does Have a Nice Day hit? → Every Unit within 3\" of the Sabotage Drone, friend or
+  enemy, but not the drone; a Structure suffers the HITS twice. (since v2026_12)
+
 - R-177: What does the Auto-Turret's "Within 6\"" measure? → Any part of its Base within 6\" of
   a Model of the Raven that sets it; it also may not be within Engagement Range of an Enemy
   Unit. (since v2026_12)
