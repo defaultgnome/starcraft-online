@@ -236,6 +236,14 @@ const plain_keys: Record<string, KeyAction> = {
   Escape: "cancel",
 };
 
+/** On a Mac, Cmd is the shortcut key; elsewhere Meta chords belong to the browser. */
+export function modifiers(
+  event: { ctrlKey: boolean; metaKey: boolean },
+  mac: boolean,
+): { ctrl: boolean; meta: boolean } {
+  return { ctrl: event.ctrlKey || (mac && event.metaKey), meta: !mac && event.metaKey };
+}
+
 /** Ctrl and plain keys never mix; typing in a field is left alone except Ctrl+S. */
 export function actionForKey(press: {
   key: string;

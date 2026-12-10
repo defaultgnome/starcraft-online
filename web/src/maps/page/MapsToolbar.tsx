@@ -1,6 +1,7 @@
 // File and history controls above the canvas, and what the player should know about the file.
 import { For, Show } from "solid-js";
 import { Button } from "../../ui/Button";
+import { mod_label } from "../../platform";
 import type { FileState } from "./file-state";
 import type { EditorPage } from "./page-state";
 
@@ -38,16 +39,16 @@ export function MapsToolbar(props: { page: EditorPage; files: FileState }) {
         New
       </Button>
       <Button size="small" disabled={!files.available()} onClick={() => files.save()}>
-        Save (Ctrl+S)
+        Save ({mod_label}+S)
       </Button>
       <Button size="small" disabled={!files.available()} onClick={() => files.setSaveAsOpen(true)}>
         Save as
       </Button>
       <Button size="small" disabled={!page.can_undo()} onClick={() => page.undoEdit()}>
-        Undo (Ctrl+Z)
+        Undo ({mod_label}+Z)
       </Button>
       <Button size="small" disabled={!page.can_redo()} onClick={() => page.redoEdit()}>
-        Redo (Ctrl+Y)
+        Redo ({mod_label}+Y)
       </Button>
       <Button size="small" onClick={() => page.fit()}>
         Fit view

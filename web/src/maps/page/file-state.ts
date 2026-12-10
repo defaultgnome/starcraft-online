@@ -61,13 +61,14 @@ export function createFileState(page: EditorPage) {
     question?.resolve(yes);
   };
 
-  const confirmDiscard = async (): Promise<boolean> =>
-    !dirty() ||
-    ask({
-      title: "Discard unsaved changes?",
-      body: "Your edits to this map will be lost.",
-      action: "Discard",
-    });
+  const confirmDiscard = (): Promise<boolean> =>
+    !dirty()
+      ? Promise.resolve(true)
+      : ask({
+          title: "Discard unsaved changes?",
+          body: "Your edits to this map will be lost.",
+          action: "Discard",
+        });
 
   /** The New dialog, after asking about unsaved edits. */
   const requestNew = async () => {
