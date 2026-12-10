@@ -5,6 +5,7 @@ import { type EditorState, piece_props_default } from "../editor/state";
 import {
   actionForKey,
   keyPolicy,
+  modifiers,
   cancelGesture,
   closePolygon,
   type Context,
@@ -469,5 +470,19 @@ describe("space to pan", () => {
   it("leaves Space to the page or to a focused control", () => {
     expect(spaceStartsPan(press)).toBe(false);
     expect(spaceStartsPan({ ...press, canvas_hovered: true, nothing_focused: false })).toBe(false);
+  });
+});
+
+describe("modifiers", () => {
+  it("makes Cmd the shortcut key on a Mac only", () => {
+    expect(modifiers({ ctrlKey: false, metaKey: true }, true)).toEqual({ ctrl: true, meta: false });
+    expect(modifiers({ ctrlKey: false, metaKey: true }, false)).toEqual({
+      ctrl: false,
+      meta: true,
+    });
+    expect(modifiers({ ctrlKey: true, metaKey: false }, false)).toEqual({
+      ctrl: true,
+      meta: false,
+    });
   });
 });

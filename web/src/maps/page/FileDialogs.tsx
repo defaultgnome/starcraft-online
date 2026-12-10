@@ -75,11 +75,48 @@ export function ConflictDialog(props: { files: FileState }) {
           are lost), or overwrite it with yours.
         </p>
         <div class="flex justify-end gap-3">
+          <Button
+            size="small"
+            color="secondary"
+            autofocus
+            onClick={() => props.files.closeConflict()}
+          >
+            Cancel
+          </Button>
           <Button size="small" color="secondary" onClick={() => void props.files.reloadConflict()}>
             Reload
           </Button>
           <Button size="small" color="danger" onClick={() => void props.files.overwriteConflict()}>
             Overwrite
+          </Button>
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+
+/** The app's own yes/no question (discard edits, overwrite a file). Cancel has the focus. */
+export function ConfirmDialog(props: { files: FileState }) {
+  const question = () => props.files.asking();
+  return (
+    <Dialog
+      open={question() !== null}
+      onClose={() => props.files.answer(false)}
+      title={question()?.title ?? ""}
+    >
+      <div class="flex flex-col gap-4">
+        <p>{question()?.body}</p>
+        <div class="flex justify-end gap-3">
+          <Button
+            size="small"
+            color="secondary"
+            autofocus
+            onClick={() => props.files.answer(false)}
+          >
+            Cancel
+          </Button>
+          <Button size="small" color="danger" onClick={() => props.files.answer(true)}>
+            {question()?.action}
           </Button>
         </div>
       </div>
