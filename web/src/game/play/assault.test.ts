@@ -5,6 +5,7 @@ import type { ContentData } from "../../gen/data";
 import type { ActionKind, Command, Decision, GameView, Move } from "../../gen/engine";
 import type { BoardModel } from "../board/board-state";
 import { unitAt } from "../board/test-units";
+import { toggleTool } from "../tools";
 import { createPlay } from "./play-state";
 import { activation } from "./test-decisions";
 
@@ -67,13 +68,20 @@ function setup(actions: ActionKind[], first: Decision = activation(), broken: Br
     chargeTargets: () => ({ ok: [8, 9] }),
   } as unknown as Engine;
   const made = createRoot((dispose) => {
-    const [selected, setSelected] = createSignal<number | null>(null, { ownedWrite: true });
+    const [picked, setPicked] = createSignal<number | null>(null, { ownedWrite: true });
+    const [aimed, setAimed] = createSignal<number | null>(null, { ownedWrite: true });
     const [draft, setDraft] = createSignal<Move | null>(null, { ownedWrite: true });
     const [view, setView] = createSignal(viewOf(first));
     const board = {
-      selected,
-      select: vi.fn((unit: number | null) => void setSelected(unit)),
-      observer: () => null,
+      // Only your own Unit is selectable; anything picked is still the observer.
+      selected: () => (picked() === 1 ? 1 : null),
+      select: vi.fn((unit: number | null) => {
+        setPicked(unit);
+        setAimed(null);
+      }),
+      observer: picked,
+      sightTarget: aimed,
+      setSightTarget: vi.fn((unit: number | null) => void setAimed(unit)),
       setReach: vi.fn(),
       setDeployPick: vi.fn(),
       setMarked: vi.fn(),
@@ -121,6 +129,24 @@ function setup(actions: ActionKind[], first: Decision = activation(), broken: Br
       .map((entry) => entry.label) ?? [];
   return { ...made, sent, act, tap, show, choose, labels };
 }
+
+describe("line of sight", () => {
+  it("aims at a tapped Unit, and a second tap on the aim selects it", () => {
+    const { board, tap, act, dispose } = setup(["hold"]);
+    tap(1);
+    act(() => toggleTool("line_of_sight"));
+    tap(8);
+    expect(board.setSightTarget).toHaveBeenLastCalledWith(8);
+    expect(board.selected()).toBe(1);
+    tap(8);
+    expect(board.observer()).toBe(8);
+    expect(board.sightTarget()).toBeNull();
+    tap(8);
+    expect(board.setSightTarget).toHaveBeenCalledTimes(1);
+    act(() => toggleTool("line_of_sight"));
+    dispose();
+  });
+});
 
 describe("attacks", () => {
   it("offers the weapons of the Assault Phase that a Model carries, then their targets", () => {
