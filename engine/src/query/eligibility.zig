@@ -53,7 +53,8 @@ pub fn canBorrowFrom(reader: *const Reader, active: ids.UnitId, unit: ids.UnitId
     if (active == unit) return false;
     const view = reader.view;
     const found = view.findUnit(unit) orelse return false;
-    if (!found.onBattlefield()) return false;
+    // D15: a Structure cannot perform actions.
+    if (!found.onBattlefield() or reader.isStructure(unit)) return false;
     return switch (view.phase) {
         .movement, .assault => true,
         .combat => reader.engaged(unit),
@@ -79,6 +80,8 @@ pub fn mayActivateNow(reader: *const Reader, unit: ids.UnitId) bool {
     assert(reader.scratch != null);
     const view = reader.view;
     const found = view.findUnit(unit) orelse return false;
+    // D15: a Structure is never Activated.
+    if (reader.isStructure(unit)) return false;
     if (found.destroyed or view.players[found.owner].passed) return false;
     if (found.activated_in == view.phase or morph.barred(found)) return false;
     return switch (view.phase) {
@@ -154,6 +157,19 @@ test "a Summoned Unit waits for its parent while that is on the battlefield" {
     try std.testing.expect(!unitMayActivate(&reader, 2));
     roster[0].destroyed = true;
     try std.testing.expect(unitMayActivate(&reader, 2));
+}
+
+test "a Structure is never eligible and cannot lend an action" {
+    var roster = [_]Unit{ onField(1, 0), onField(2, 0) };
+    roster[1].profile = .pylon;
+    const view = assaultView(&roster, &.{});
+    var scratch: Scratch = .{ .arena = .failing };
+    const reader: Reader = .{ .view = &view, .scratch = &scratch };
+    try std.testing.expect(!mayActivateNow(&reader, 2));
+    try std.testing.expect(!canBorrowFrom(&reader, 1, 2));
+    roster[1].profile = .marine;
+    try std.testing.expect(mayActivateNow(&reader, 2));
+    try std.testing.expect(canBorrowFrom(&reader, 1, 2));
 }
 
 test "the Action is taken from the Unit Turn's stage on" {

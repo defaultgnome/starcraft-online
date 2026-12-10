@@ -1,0 +1,52 @@
+.{
+    .id = .holo_decoy,
+    .name = "Holo Decoy",
+    .faction = .terran,
+    .wave = 3,
+    .slot = null,
+    .summoned = true,
+    .speed_inches = 7,
+    .armour = 6,
+    .evade = 6,
+    .hit_points = 1,
+    .size = 2,
+    .base_diameter_mm = 32,
+    .composition = .{
+        .{ .models = 1, .cost_minerals = 0 },
+    },
+    .supply = .{
+        .{ .models_min = 1, .supply = 0 },
+    },
+    .combat_tags = .{ .psionic, .ground },
+    .weapons = .{},
+    .abilities = .{
+        .{
+            .id = .timed_life,
+            .name = "Timed Life",
+            .phase = .any,
+            .kind = .passive,
+            .text = "Remove this Unit at the End of the Round.",
+        },
+        .{
+            .id = .decoy,
+            .name = "Decoy",
+            .phase = .any,
+            .kind = .passive,
+            .text = "This Unit is never Engaged. It cannot Engage Enemy Units, cannot be Engaged by Enemy Units and cannot perform a Charge Action. This Unit cannot be the target of an ability, unless stated otherwise. It can never Control or Contest Mission Markers.",
+        },
+        .{
+            .id = .surprise,
+            .name = "Surprise!",
+            .phase = .any,
+            .kind = .passive,
+            .text = "At the End of the Round, you can set a Friendly Nova Stealth Mode or Nova Assault Mode in Coherency with this Unit.",
+        },
+        .{
+            .id = .lethal_hologram,
+            .name = "Lethal Hologram",
+            .phase = .any,
+            .kind = .passive,
+            .text = "All Weapons of Friendly Units targeting an Enemy Unit Within 4\" of this Unit gain PRECISION (1).",
+        },
+    },
+}

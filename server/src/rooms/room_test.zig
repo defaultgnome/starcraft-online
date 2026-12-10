@@ -15,7 +15,7 @@ const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
 const expectError = std.testing.expectError;
 
-const stored_game = @embedFile("replay_seed_14");
+const stored_game = @embedFile("replay_seed_41");
 
 const Replay = struct {
     setup: engine.Setup,

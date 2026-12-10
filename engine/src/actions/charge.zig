@@ -97,6 +97,8 @@ pub fn declareFrom(exec: *Exec, declared: Declared) Exec.Error!?Rejection {
     if (declared.leader >= unit.models.len) return .end_illegal;
     const reader = exec.reader();
     if (scene.isFlying(reader.profile(unit.id))) return .not_eligible_now;
+    // The Decoy ability: it cannot perform a Charge Action.
+    if (reader.printsAbility(unit.id, .decoy)) return .not_eligible_now;
     // Part 11: BURROWED comes off first, by an ability, or there is no Charge.
     if (unit.statuses.burrowed) return .not_eligible_now;
     if (!declared.ignore_engaged and reader.engaged(unit.id)) return .unit_engaged;

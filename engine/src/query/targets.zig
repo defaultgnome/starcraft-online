@@ -116,6 +116,7 @@ pub fn chargeTargets(
     const reader: Reader = .{ .view = view, .arena = arena, .scratch = &scratch };
     if (disengagePenalty(&reader, unit_id) or unit.statuses.burrowed) return &.{};
     if (scene.isFlying(scene.profileOf(view.rules_version, unit))) return &.{};
+    if (reader.printsAbility(unit_id, .decoy)) return &.{};
     const speed = characteristics.speed(&reader, unit_id) orelse return &.{};
     const bonus = chargeRollOf(&reader, unit_id).bonus;
     const furthest = chargeDistance(speed, charge_roll_max_inches +| bonus);

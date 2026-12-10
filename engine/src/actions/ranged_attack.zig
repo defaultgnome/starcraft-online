@@ -8,6 +8,7 @@ const first_weapon = @import("../attack/first_weapon.zig");
 const grants = @import("../attack/targeting_grants.zig");
 const intercept = @import("../attack/intercept.zig");
 const activation = @import("../flow/activation.zig");
+const notify = @import("../abilities/notify.zig");
 const reactions = @import("../reactions.zig");
 const stack = @import("../decision_stack.zig");
 const sequence = @import("../attack/sequence.zig");
@@ -69,6 +70,8 @@ pub fn batch(
         };
         declared.target = try intercept.declared(exec, declared);
         declared.redirectable = try intercept.redirectable(exec, declared.target);
+        // Passives that answer the declaration (Point Defense Laser), before the Reactions.
+        try notify.notify(exec, .{ .attack_declared = declared });
         try reactions.offer(exec, .{ .attack_declared = declared });
     }
     try offerSpillover(exec, spec);

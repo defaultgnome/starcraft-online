@@ -135,6 +135,32 @@ test "R-102 without a split, each Model's dice go to the first target it can giv
     try expectImpactDice(split, &.{ 2, 2 }, 4);
 }
 
+test "R-176 IMPACT reaches a Structure: only abilities cannot target it" {
+    var scenario = GameScenario.init(table);
+    defer scenario.deinit();
+    try scenario.phase(1, .assault);
+    const roaches = try scenario.unit(0, .roach, 2, &.{});
+    const pylon = try scenario.unit(1, .pylon, 1, &.{});
+    try scenario.place(roaches, &.{ start, .{ .x = start.x - 140, .y = start.y } });
+    try scenario.place(pylon, &.{.{ .x = 1800, .y = 1000 }});
+    try scenario.decide(.{ .activation = .{ .player = 0 } });
+    const roach_radius = scenario.unitOf(roaches).models[0].base.circle.radius;
+    const lead_x = 1800 - scenario.unitOf(pylon).models[0].base.circle.radius - roach_radius - 20;
+    try scenario.forceDice(&.{6});
+    const declared = try scenario.command(0, .{ .declare_charge = .{
+        .unit = roaches,
+        .targets = &.{pylon},
+    } });
+    _ = declared.accepted;
+    try scenario.forceDice(&.{ 1, 1, 1, 1 });
+    const moved = try scenario.command(0, .{ .charge_move = .{
+        .to = .{ .x = lead_x, .y = 1000 },
+        .followers = &.{.{ .x = lead_x - 2 * roach_radius, .y = 1000 }},
+        .impact = &.{4},
+    } });
+    try expectImpactDice(moved.accepted, &.{4}, 4);
+}
+
 test "IMPACT on a HIDDEN target is refused; it receives none" {
     var scenario = GameScenario.init(table);
     defer scenario.deinit();

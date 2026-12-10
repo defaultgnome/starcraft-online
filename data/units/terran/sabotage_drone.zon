@@ -1,0 +1,38 @@
+.{
+    .id = .sabotage_drone,
+    .name = "Sabotage Drone",
+    .faction = .terran,
+    .wave = 3,
+    .slot = null,
+    .summoned = true,
+    .speed_inches = null,
+    .armour = 6,
+    .evade = 6,
+    .hit_points = 3,
+    .size = 1,
+    .base_diameter_mm = 40,
+    .composition = .{
+        .{ .models = 1, .cost_minerals = 0 },
+    },
+    .supply = .{
+        .{ .models_min = 1, .supply = 0 },
+    },
+    .combat_tags = .{ .armoured, .mechanical, .ground },
+    .weapons = .{},
+    .abilities = .{
+        .{
+            .id = .have_a_nice_day,
+            .name = "Have a Nice Day",
+            .phase = .assault,
+            .kind = .passive,
+            .text = "At the End of the Assault Phase, target each Unit Within 3\" of this Unit (including Units with the Structure ability) suffers HITS 5 (1). If an affected Unit has the Structure ability, that Unit suffers an additional HITS 5 (1).",
+        },
+        .{
+            .id = .structure,
+            .name = "Structure",
+            .phase = .any,
+            .kind = .passive,
+            .text = "This Unit cannot be Activated in any Phase and cannot perform actions. Additionally, its Current Supply Value is treated as 0, and it can never Control or Contest Mission Markers, ignoring the standard Zero Supply Exception. This Unit cannot be a target of an ability, unless stated otherwise.",
+        },
+    },
+}

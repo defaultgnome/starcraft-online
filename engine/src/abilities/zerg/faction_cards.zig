@@ -11,6 +11,7 @@ const Question = @import("../../rules/question.zig").Question;
 const Reader = @import("../reader.zig").Reader;
 const Rejection = @import("../../rejection.zig").Rejection;
 const Trigger = @import("../../trigger.zig").Trigger;
+const set_structure = @import("../set_structure.zig");
 const shared = @import("shared.zig");
 const burrowRefusal = shared.burrowRefusal;
 const closeCombatCheck = shared.closeCombatCheck;
@@ -36,9 +37,15 @@ pub const instinctive_reaction: Ability = .{
     .for_unit = attacked,
     .resolve = instinctiveResolve,
 };
-// Blocked (#22, D12): no Unit profile for the Omega Worm it sets, nor for the Structure ability the
-// Worm keeps.
-pub const omega_network = Ability.todo(.active);
+pub const omega_network: Ability = .{
+    .kind = .active,
+    .open_aim = true,
+    .takes_path = true,
+    // Judged only when used: the Omega Worm is a new Unit.
+    .path_rule = .morph,
+    .check = omegaCheck,
+    .resolve = omegaResolve,
+};
 pub const rapid_burrowing: Ability = .{
     .kind = .active,
     .check = rapidBurrowingCheck,
@@ -143,6 +150,14 @@ fn wildMutationAnswer(_: *const Reader, holder: abilities.Holder, question: *Que
         },
         else => {},
     }
+}
+
+fn omegaCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
+    return set_structure.check(reader, use, .omega_worm);
+}
+
+fn omegaResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
+    try set_structure.resolve(ctx, use, .omega_worm, .omega_network);
 }
 
 fn rapidBurrowingCheck(reader: *const Reader, use: abilities.Use) ?Rejection {

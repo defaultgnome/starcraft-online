@@ -429,6 +429,23 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   contact; if there is none it stays and overlaps. No Unit has DISPLACEMENT in the data yet,
   so only tokens are displaced. (since v2026_12)
 
+- R-173: How many Roachlings does SUMMON (Roachling) bring? → 3, the most its card allows
+  (1-3 Models). (since v2026_12)
+
+- R-174: Who does Have a Nice Day hit? → Every Unit within 3" of the Sabotage Drone, friend or
+  enemy, but not the drone; a Structure suffers the HITS twice. (since v2026_12)
+
+- R-175: What is off for a Pylon or Omega Worm in the Round its card sets it? → All its abilities
+  but Structure, Detection and Source of Creep included. From the next Round on they work. (since v2026_12)
+
+- R-176: Does Structure stop an attack, IMPACT, HITS or an area effect from reaching the Unit? →
+  No. It stops the Unit being the target of an ability (Activation, Mission Markers, actions
+  too), and an ability whose text says "including Units with the Structure ability" may name it.
+  (since v2026_12)
+
+- R-177: What does the Auto-Turret's "Within 6"" measure? → Any part of its Base within 6" of
+  a Model of the Raven that sets it; it also may not be within Engagement Range of an Enemy
+  Unit. (since v2026_12)
 - R-178: Where is a Blast Template weapon's template set, and how wide is it? Rules 8.7.6 only
   say it covers as much of the target Model's base as possible, and give no size. →
   Provisional, awaiting maintainer confirmation: centred on the target Model the Command names
