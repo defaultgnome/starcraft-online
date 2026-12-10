@@ -7,6 +7,7 @@
       "faction": "terran",
       "wave": 1,
       "slot": "core",
+      "summoned": false,
       "unique": false,
       "variant_of": null,
       "faction_card_required": null,
@@ -292,6 +293,7 @@
       "faction": "terran",
       "wave": 1,
       "slot": "core",
+      "summoned": false,
       "unique": false,
       "variant_of": null,
       "faction_card_required": null,
@@ -486,6 +488,7 @@
       "faction": "terran",
       "wave": 1,
       "slot": "support",
+      "summoned": false,
       "unique": false,
       "variant_of": null,
       "faction_card_required": null,
@@ -658,6 +661,7 @@
       "faction": "terran",
       "wave": 1,
       "slot": "hero",
+      "summoned": false,
       "unique": true,
       "variant_of": null,
       "faction_card_required": "raynors_raiders",
@@ -848,6 +852,7 @@
       "faction": "terran",
       "wave": 1,
       "slot": "core",
+      "summoned": false,
       "unique": false,
       "variant_of": "marine",
       "faction_card_required": "raynors_raiders",
@@ -977,6 +982,7 @@
       "faction": "terran",
       "wave": 1,
       "slot": "elite",
+      "summoned": false,
       "unique": false,
       "variant_of": null,
       "faction_card_required": null,
@@ -1273,6 +1279,7 @@
       "faction": "terran",
       "wave": 2,
       "slot": "elite",
+      "summoned": false,
       "unique": false,
       "variant_of": null,
       "faction_card_required": null,
@@ -1529,6 +1536,7 @@
       "faction": "terran",
       "wave": 3,
       "slot": "hero",
+      "summoned": false,
       "unique": true,
       "variant_of": null,
       "faction_card_required": null,
@@ -1687,6 +1695,7 @@
       "faction": "terran",
       "wave": 3,
       "slot": "hero",
+      "summoned": false,
       "unique": true,
       "variant_of": null,
       "faction_card_required": null,
@@ -1846,6 +1855,7 @@
       "faction": "terran",
       "wave": 3,
       "slot": "core",
+      "summoned": false,
       "unique": false,
       "variant_of": "marauder",
       "faction_card_required": "nova_covert_ops",
@@ -1983,6 +1993,7 @@
       "faction": "terran",
       "wave": 3,
       "slot": "support",
+      "summoned": false,
       "unique": false,
       "variant_of": null,
       "faction_card_required": null,
@@ -2154,6 +2165,7 @@
       "faction": "zerg",
       "wave": 1,
       "slot": "core",
+      "summoned": false,
       "unique": false,
       "variant_of": null,
       "faction_card_required": null,
@@ -2356,6 +2368,7 @@
       "faction": "zerg",
       "wave": 1,
       "slot": "elite",
+      "summoned": false,
       "unique": false,
       "variant_of": "zergling",
       "faction_card_required": null,
@@ -2580,6 +2593,7 @@
       "faction": "zerg",
       "wave": 1,
       "slot": "core",
+      "summoned": false,
       "unique": false,
       "variant_of": "zergling",
       "faction_card_required": null,
@@ -2709,6 +2723,7 @@
       "faction": "zerg",
       "wave": 1,
       "slot": "elite",
+      "summoned": false,
       "unique": true,
       "variant_of": "zergling",
       "faction_card_required": "kerrigans_swarm",
@@ -2835,6 +2850,7 @@
       "faction": "zerg",
       "wave": 1,
       "slot": "core",
+      "summoned": false,
       "unique": false,
       "variant_of": null,
       "faction_card_required": null,
@@ -3043,6 +3059,7 @@
       "faction": "zerg",
       "wave": 1,
       "slot": "core",
+      "summoned": false,
       "unique": false,
       "variant_of": "roach",
       "faction_card_required": null,
@@ -3263,6 +3280,7 @@
       "faction": "zerg",
       "wave": 1,
       "slot": "core",
+      "summoned": false,
       "unique": false,
       "variant_of": "roach",
       "faction_card_required": null,
@@ -3485,6 +3503,7 @@
       "faction": "zerg",
       "wave": 1,
       "slot": "elite",
+      "summoned": false,
       "unique": false,
       "variant_of": null,
       "faction_card_required": null,
@@ -3687,6 +3706,7 @@
       "faction": "zerg",
       "wave": 1,
       "slot": "support",
+      "summoned": false,
       "unique": false,
       "variant_of": null,
       "faction_card_required": null,
@@ -3885,6 +3905,7 @@
       "faction": "zerg",
       "wave": 1,
       "slot": "hero",
+      "summoned": false,
       "unique": true,
       "variant_of": null,
       "faction_card_required": null,
@@ -4026,6 +4047,7 @@
       "faction": "zerg",
       "wave": 2,
       "slot": "core",
+      "summoned": false,
       "unique": false,
       "variant_of": null,
       "faction_card_required": null,
@@ -4219,6 +4241,7 @@
       "faction": "zerg",
       "wave": 3,
       "slot": "hero",
+      "summoned": false,
       "unique": true,
       "variant_of": null,
       "faction_card_required": null,
@@ -4394,6 +4417,7 @@
       "faction": "zerg",
       "wave": 3,
       "slot": "support",
+      "summoned": false,
       "unique": false,
       "variant_of": null,
       "faction_card_required": null,
@@ -4578,6 +4602,7 @@
       "faction": "zerg",
       "wave": 3,
       "slot": "core",
+      "summoned": false,
       "unique": false,
       "variant_of": "zergling",
       "faction_card_required": null,
@@ -4707,6 +4732,7 @@
       "faction": "zerg",
       "wave": 3,
       "slot": "support",
+      "summoned": false,
       "unique": true,
       "variant_of": null,
       "faction_card_required": null,
@@ -4840,6 +4866,7 @@
       "faction": "protoss",
       "wave": 1,
       "slot": "core",
+      "summoned": false,
       "unique": false,
       "variant_of": null,
       "faction_card_required": null,
@@ -5010,6 +5037,7 @@
       "faction": "protoss",
       "wave": 1,
       "slot": "elite",
+      "summoned": false,
       "unique": true,
       "variant_of": "zealot",
       "faction_card_required": "khalai",
@@ -5141,6 +5169,7 @@
       "faction": "protoss",
       "wave": 1,
       "slot": "elite",
+      "summoned": false,
       "unique": false,
       "variant_of": null,
       "faction_card_required": null,
@@ -5291,6 +5320,7 @@
       "faction": "protoss",
       "wave": 1,
       "slot": "support",
+      "summoned": false,
       "unique": false,
       "variant_of": null,
       "faction_card_required": null,
@@ -5454,6 +5484,7 @@
       "faction": "protoss",
       "wave": 1,
       "slot": "core",
+      "summoned": false,
       "unique": false,
       "variant_of": null,
       "faction_card_required": null,
@@ -5644,6 +5675,7 @@
       "faction": "protoss",
       "wave": 1,
       "slot": "hero",
+      "summoned": false,
       "unique": true,
       "variant_of": null,
       "faction_card_required": null,
@@ -5780,6 +5812,7 @@
       "faction": "protoss",
       "wave": 2,
       "slot": "elite",
+      "summoned": false,
       "unique": false,
       "variant_of": null,
       "faction_card_required": null,
@@ -6075,6 +6108,7 @@
       "faction": "protoss",
       "wave": 2,
       "slot": "hero",
+      "summoned": false,
       "unique": true,
       "variant_of": null,
       "faction_card_required": null,
@@ -6223,6 +6257,7 @@
       "faction": "protoss",
       "wave": 2,
       "slot": "core",
+      "summoned": false,
       "unique": false,
       "variant_of": "adept",
       "faction_card_required": "nerazim",
@@ -6345,6 +6380,7 @@
       "faction": "protoss",
       "wave": 3,
       "slot": "hero",
+      "summoned": false,
       "unique": true,
       "variant_of": null,
       "faction_card_required": null,
@@ -6496,6 +6532,7 @@
       "faction": "protoss",
       "wave": 3,
       "slot": "support",
+      "summoned": false,
       "unique": false,
       "variant_of": null,
       "faction_card_required": null,
@@ -6657,6 +6694,7 @@
       "faction": "protoss",
       "wave": 3,
       "slot": "support",
+      "summoned": false,
       "unique": true,
       "variant_of": "high_templar",
       "faction_card_required": "templar_caste",
@@ -6781,6 +6819,533 @@
           "impact": null,
           "frequency": "standard",
           "text": "Target one Enemy Mechanical or Psionic Unit Within 8\". Until the End of the Round, after that Unit resolves an Active or Reaction Special Ability (excluding abilities granted by a Tactical Card or Faction Card), it suffers NON-LETHAL DAMAGE (3)."
+        }
+      ],
+      "upgrades": []
+    },
+    {
+      "id": "auto_turret",
+      "name": "Auto-Turret",
+      "faction": "terran",
+      "wave": 3,
+      "slot": null,
+      "summoned": true,
+      "unique": false,
+      "variant_of": null,
+      "faction_card_required": null,
+      "exclusive_with": null,
+      "speed_inches": null,
+      "speed_alone_inches": null,
+      "armour": 5,
+      "evade": null,
+      "hit_points": 3,
+      "shield": null,
+      "size": 2,
+      "base_diameter_mm": 40,
+      "composition": [
+        {
+          "models": 1,
+          "cost_minerals": 0
+        }
+      ],
+      "supply": [
+        {
+          "models_min": 1,
+          "supply": 0
+        }
+      ],
+      "combat_tags": [
+        "armoured",
+        "mechanical",
+        "ground"
+      ],
+      "weapons": [
+        {
+          "id": "gauss_cannon",
+          "name": "Gauss Cannon",
+          "phase": "assault",
+          "range": {
+            "inches": 8
+          },
+          "target": "all",
+          "rate_of_attack": {
+            "dice": 6
+          },
+          "hit": 3,
+          "surge_tags": [],
+          "surge_dice": null,
+          "damage": 1,
+          "keywords": [
+            {
+              "pinpoint": {}
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "timed_life",
+          "name": "Timed Life",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "Remove this Unit at the End of the Round."
+        },
+        {
+          "id": "structure",
+          "name": "Structure",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "This Unit cannot be Activated in any Phase and cannot perform actions. Additionally, its Current Supply Value is treated as 0, and it can never Control or Contest Mission Markers, ignoring the standard Zero Supply Exception. This Unit cannot be a target of an ability, unless stated otherwise."
+        },
+        {
+          "id": "overwatch",
+          "name": "Overwatch",
+          "phase": "assault",
+          "kind": "reaction",
+          "cost": {
+            "amount": 0
+          },
+          "impact": null,
+          "frequency": "standard",
+          "text": "Use when an Enemy Unit ends its Activation Within 8\" of this Unit. This Unit immediately performs a Ranged Attack against that Enemy Unit."
+        }
+      ],
+      "upgrades": []
+    },
+    {
+      "id": "holo_decoy",
+      "name": "Holo Decoy",
+      "faction": "terran",
+      "wave": 3,
+      "slot": null,
+      "summoned": true,
+      "unique": false,
+      "variant_of": null,
+      "faction_card_required": null,
+      "exclusive_with": null,
+      "speed_inches": 7,
+      "speed_alone_inches": null,
+      "armour": 6,
+      "evade": 6,
+      "hit_points": 1,
+      "shield": null,
+      "size": 2,
+      "base_diameter_mm": 32,
+      "composition": [
+        {
+          "models": 1,
+          "cost_minerals": 0
+        }
+      ],
+      "supply": [
+        {
+          "models_min": 1,
+          "supply": 0
+        }
+      ],
+      "combat_tags": [
+        "psionic",
+        "ground"
+      ],
+      "weapons": [],
+      "abilities": [
+        {
+          "id": "timed_life",
+          "name": "Timed Life",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "Remove this Unit at the End of the Round."
+        },
+        {
+          "id": "decoy",
+          "name": "Decoy",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "This Unit is never Engaged. It cannot Engage Enemy Units, cannot be Engaged by Enemy Units and cannot perform a Charge Action. This Unit cannot be the target of an ability, unless stated otherwise. It can never Control or Contest Mission Markers."
+        },
+        {
+          "id": "surprise",
+          "name": "Surprise!",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "At the End of the Round, you can set a Friendly Nova Stealth Mode or Nova Assault Mode in Coherency with this Unit."
+        },
+        {
+          "id": "lethal_hologram",
+          "name": "Lethal Hologram",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "All Weapons of Friendly Units targeting an Enemy Unit Within 4\" of this Unit gain PRECISION (1)."
+        }
+      ],
+      "upgrades": []
+    },
+    {
+      "id": "point_defense_drone",
+      "name": "Point Defense Drone",
+      "faction": "terran",
+      "wave": 1,
+      "slot": null,
+      "summoned": true,
+      "unique": false,
+      "variant_of": null,
+      "faction_card_required": null,
+      "exclusive_with": null,
+      "speed_inches": null,
+      "speed_alone_inches": null,
+      "armour": 6,
+      "evade": 6,
+      "hit_points": 3,
+      "shield": null,
+      "size": null,
+      "base_diameter_mm": 32,
+      "composition": [
+        {
+          "models": 1,
+          "cost_minerals": 0
+        }
+      ],
+      "supply": [
+        {
+          "models_min": 1,
+          "supply": 0
+        }
+      ],
+      "combat_tags": [
+        "armoured",
+        "flying",
+        "mechanical"
+      ],
+      "weapons": [],
+      "abilities": [
+        {
+          "id": "point_defense_laser",
+          "name": "Point Defense Laser",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "When another Friendly Unit Within 4\" is targeted by a Ranged Attack without the INSTANT keyword, remove up to 2 dice from the Attack Pool. Then remove this Unit from the battlefield."
+        },
+        {
+          "id": "gliding",
+          "name": "Gliding",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "This model has DISPLACEMENT."
+        },
+        {
+          "id": "structure",
+          "name": "Structure",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "This Unit cannot be Activated in any Phase and cannot perform actions. Additionally, its Current Supply Value is treated as 0, and it can never Control or Contest Mission Markers, ignoring the standard Zero Supply Exception. This Unit cannot be a target of an ability, unless stated otherwise."
+        }
+      ],
+      "upgrades": []
+    },
+    {
+      "id": "sabotage_drone",
+      "name": "Sabotage Drone",
+      "faction": "terran",
+      "wave": 3,
+      "slot": null,
+      "summoned": true,
+      "unique": false,
+      "variant_of": null,
+      "faction_card_required": null,
+      "exclusive_with": null,
+      "speed_inches": null,
+      "speed_alone_inches": null,
+      "armour": 6,
+      "evade": 6,
+      "hit_points": 3,
+      "shield": null,
+      "size": 1,
+      "base_diameter_mm": 40,
+      "composition": [
+        {
+          "models": 1,
+          "cost_minerals": 0
+        }
+      ],
+      "supply": [
+        {
+          "models_min": 1,
+          "supply": 0
+        }
+      ],
+      "combat_tags": [
+        "armoured",
+        "mechanical",
+        "ground"
+      ],
+      "weapons": [],
+      "abilities": [
+        {
+          "id": "have_a_nice_day",
+          "name": "Have a Nice Day",
+          "phase": "assault",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "At the End of the Assault Phase, target each Unit Within 3\" of this Unit (including Units with the Structure ability) suffers HITS 5 (1). If an affected Unit has the Structure ability, that Unit suffers an additional HITS 5 (1)."
+        },
+        {
+          "id": "structure",
+          "name": "Structure",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "This Unit cannot be Activated in any Phase and cannot perform actions. Additionally, its Current Supply Value is treated as 0, and it can never Control or Contest Mission Markers, ignoring the standard Zero Supply Exception. This Unit cannot be a target of an ability, unless stated otherwise."
+        }
+      ],
+      "upgrades": []
+    },
+    {
+      "id": "roachling",
+      "name": "Roachling",
+      "faction": "zerg",
+      "wave": 1,
+      "slot": null,
+      "summoned": true,
+      "unique": false,
+      "variant_of": null,
+      "faction_card_required": null,
+      "exclusive_with": null,
+      "speed_inches": 4,
+      "speed_alone_inches": 7,
+      "armour": 6,
+      "evade": 6,
+      "hit_points": 1,
+      "shield": null,
+      "size": 1,
+      "base_diameter_mm": 32,
+      "composition": [
+        {
+          "models": 3,
+          "cost_minerals": 0
+        }
+      ],
+      "supply": [
+        {
+          "models_min": 1,
+          "supply": 0
+        }
+      ],
+      "combat_tags": [
+        "biological",
+        "light",
+        "ground"
+      ],
+      "weapons": [
+        {
+          "id": "claws",
+          "name": "Claws",
+          "phase": "combat",
+          "range": {
+            "engagement": {}
+          },
+          "target": "ground",
+          "rate_of_attack": {
+            "dice": 2
+          },
+          "hit": 4,
+          "surge_tags": [],
+          "surge_dice": null,
+          "damage": 1,
+          "keywords": []
+        }
+      ],
+      "abilities": [
+        {
+          "id": "underdeveloped_claws",
+          "name": "Underdeveloped Claws",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "This Unit cannot gain Burrowed Status."
+        }
+      ],
+      "upgrades": []
+    },
+    {
+      "id": "omega_worm",
+      "name": "Omega Worm",
+      "faction": "zerg",
+      "wave": 1,
+      "slot": null,
+      "summoned": true,
+      "unique": false,
+      "variant_of": null,
+      "faction_card_required": null,
+      "exclusive_with": null,
+      "speed_inches": null,
+      "speed_alone_inches": null,
+      "armour": 5,
+      "evade": null,
+      "hit_points": 10,
+      "shield": null,
+      "size": 3,
+      "base_diameter_mm": 80,
+      "composition": [
+        {
+          "models": 1,
+          "cost_minerals": 0
+        }
+      ],
+      "supply": [
+        {
+          "models_min": 1,
+          "supply": 0
+        }
+      ],
+      "combat_tags": [
+        "armoured",
+        "biological",
+        "ground"
+      ],
+      "weapons": [],
+      "abilities": [
+        {
+          "id": "detection",
+          "name": "Detection",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "While Enemy Units are Within 6\" of this Unit, they lose HIDDEN Status."
+        },
+        {
+          "id": "source_of_creep",
+          "name": "Source of Creep",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "A Friendly or Enemy Ground Zerg Unit Within 6\" of this Unit counts as being ON CREEP."
+        },
+        {
+          "id": "omega_worm_network",
+          "name": "Omega Network",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "The base of the Omega Worm counts as an Entry Edge. Each Round, Friendly Units with a combined Supply cost of 2 or less may be Deployed via this Entry Edge. If a Friendly Leading model finishes a Move, Disengage, or Run action in base-to-base contact with the Omega Worm, the controlling player may remove that Unit from the battlefield and return it to Reserves."
+        },
+        {
+          "id": "structure",
+          "name": "Structure",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "This Unit cannot be Activated in any Phase and cannot perform actions. Additionally, its Current Supply Value is treated as 0, and it can never Control or Contest Mission Markers, ignoring the standard Zero Supply Exception. This Unit cannot be a target of an ability, unless stated otherwise."
+        }
+      ],
+      "upgrades": []
+    },
+    {
+      "id": "pylon",
+      "name": "Pylon",
+      "faction": "protoss",
+      "wave": 1,
+      "slot": null,
+      "summoned": true,
+      "unique": false,
+      "variant_of": null,
+      "faction_card_required": null,
+      "exclusive_with": null,
+      "speed_inches": null,
+      "speed_alone_inches": null,
+      "armour": 5,
+      "evade": null,
+      "hit_points": 8,
+      "shield": 2,
+      "size": 3,
+      "base_diameter_mm": 80,
+      "composition": [
+        {
+          "models": 1,
+          "cost_minerals": 0
+        }
+      ],
+      "supply": [
+        {
+          "models_min": 1,
+          "supply": 0
+        }
+      ],
+      "combat_tags": [
+        "armoured",
+        "ground"
+      ],
+      "weapons": [],
+      "abilities": [
+        {
+          "id": "pylon_warp_conduit",
+          "name": "Warp Conduit",
+          "phase": "movement",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "Once per Round, the controlling player may deploy a Ground Unit from Reserves using this Pylon base as the Entry Edge. This Unit's Activation ends."
+        },
+        {
+          "id": "khalai_ingenuity",
+          "name": "Khalai Ingenuity",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "Once per Round, when a Friendly Unit Within 4\" of this Pylon uses a Special Ability that costs Psionic Energy, that ability's PE cost is reduced by 1."
+        },
+        {
+          "id": "structure",
+          "name": "Structure",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "This Unit cannot be Activated in any Phase and cannot perform actions. Additionally, its Current Supply Value is treated as 0, and it can never Control or Contest Mission Markers, ignoring the standard Zero Supply Exception. This Unit cannot be a target of an ability, unless stated otherwise."
         }
       ],
       "upgrades": []

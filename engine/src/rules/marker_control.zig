@@ -52,6 +52,8 @@ pub fn contestsMarker(
 ) bool {
     if (!unit.onBattlefield() or !unit.in_coherency or unit.statuses.burrowed) return false;
     if (scene.isFlying(reader.profile(unit.id))) return false;
+    // D15: a Structure never Controls or Contests a Marker, and a Decoy never does.
+    if (reader.isStructure(unit.id) or reader.printsAbility(unit.id, .decoy)) return false;
     const marker = geometry.line_of_sight.markerViewpoint(position);
     // R-070.
     const level = geometry.standing(board, marker.standingCircle(), false).elevation;

@@ -127,7 +127,8 @@ fn transfusionEligible(reader: *const Reader, occasion: abilities.Occasion) bool
     const hurt = occasion.trigger.damage_total.unit;
     if (hurt == healer or reader.isEnemy(healer, hurt)) return false;
     if (!reader.hasTag(hurt, .biological)) return false;
-    return reader.targetRefusal(occasion.owner, hurt, transfusion_distance, .{}) == null;
+    const options: Reader.TargetOptions = .{ .untargetable_allowed = true };
+    return reader.targetRefusal(occasion.owner, hurt, transfusion_distance, options) == null;
 }
 
 fn transfusionResolve(ctx: *Ctx, _: abilities.Use) Ctx.Error!void {

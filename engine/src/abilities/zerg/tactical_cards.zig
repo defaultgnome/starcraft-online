@@ -262,7 +262,7 @@ fn tunnelNetworkCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     const unit = use.acting_unit.?;
     if (!reader.hasTag(unit, .ground)) return .target_illegal;
     // R-111
-    if (reserves.isBiologicalStructure(reader, unit)) return .target_illegal;
+    if (reserves.cannotBurrow(reader, unit)) return .target_illegal;
     if (aim.beforeAction(reader, use)) |why| return why;
     return aim.unengaged(reader, use);
 }

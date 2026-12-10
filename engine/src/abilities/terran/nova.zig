@@ -7,6 +7,7 @@
 const abilities = @import("../../abilities.zig");
 const aim = @import("../aim.zig");
 const cards = @import("../cards.zig");
+const command = @import("../../command.zig");
 const ids = @import("../../ids.zig");
 const Ability = @import("../../abilities.zig").Ability;
 const CardIndex = @import("../../player.zig").CardIndex;
@@ -32,8 +33,15 @@ pub const head_shot: Ability = .{
     .eligible = headShotEligible,
     .resolve = headShotResolve,
 };
-// Blocked (#22, D12): no Unit profile for the Holo Decoy it SUMMONs.
-pub const holo_decoy = Ability.todo(.active);
+pub const holo_decoy: Ability = .{
+    .kind = .active,
+    .open_aim = true,
+    .takes_path = true,
+    // Judged only when used: SUMMON sets a new Unit.
+    .path_rule = .morph,
+    .check = decoyCheck,
+    .resolve = decoyResolve,
+};
 pub const operational_efficiency: Ability = .{
     .kind = .passive,
     .triggers = &.{.attack_resolved},
@@ -106,6 +114,40 @@ fn readiable(reader: *const Reader, player: ids.PlayerId, nth: u8) ?CardIndex {
         found += 1;
     }
     return null;
+}
+
+fn decoyCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
+    if (aim.noTarget(reader, use)) |why| return why;
+    return if (use.path == null) .target_illegal else null;
+}
+
+/// The Decoy is set beside Nova; the player is then asked for its optional Move.
+fn decoyResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
+    try ctx.summon(.holo_decoy, use.acting_unit.?, use.path.?);
+    try ctx.askInput(.{ .player = use.player, .kind = .path }, decoyMove);
+}
+
+fn decoyMove(
+    ctx: *Ctx,
+    waiting: Ctx.Waiting,
+    answer: command.Command.AbilityInput,
+) Ctx.Error!void {
+    if (answer.targets.len != 0) return ctx.refuse(.target_illegal);
+    if (answer.decline) return;
+    const path = answer.path orelse return ctx.refuse(.end_illegal);
+    const decoy = newestSummoned(&ctx.reader, waiting.acting_unit.?) orelse return;
+    const speed = ctx.reader.profile(decoy).speed_inches.?;
+    try ctx.performMove(decoy, path, @as(i32, speed) * 100);
+}
+
+/// The Decoy Nova summoned last, if it is still on the battlefield.
+fn newestSummoned(reader: *const Reader, parent: ids.UnitId) ?ids.UnitId {
+    var found: ?ids.UnitId = null;
+    for (reader.view.units) |unit| {
+        if (unit.profile != .holo_decoy or unit.summoned_by != parent) continue;
+        if (unit.onBattlefield()) found = unit.id;
+    }
+    return found;
 }
 
 fn phaseReactorCheck(reader: *const Reader, use: abilities.Use) ?Rejection {

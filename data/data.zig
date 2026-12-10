@@ -98,6 +98,13 @@ pub const units = [_]UnitProfile{
     @import("units/protoss/tassadar.zon"),
     @import("units/protoss/high_templar.zon"),
     @import("units/protoss/twilight_templar.zon"),
+    @import("units/terran/auto_turret.zon"),
+    @import("units/terran/holo_decoy.zon"),
+    @import("units/terran/point_defense_drone.zon"),
+    @import("units/terran/sabotage_drone.zon"),
+    @import("units/zerg/roachling.zon"),
+    @import("units/zerg/omega_worm.zon"),
+    @import("units/protoss/pylon.zon"),
 };
 
 pub const faction_cards = [_]FactionCard{
@@ -371,4 +378,22 @@ test "tables are indexed by id" {
     const supply_drop = mission_cards[@backingInt(MissionCardId.supply_drop)];
     try std.testing.expectEqual(12, supply_drop.instant_win_lead_vp.?);
     try std.testing.expectEqual(.deactivated, supply_drop.mission_markers_start);
+}
+
+test "a Summoned Unit card has no slot and costs nothing" {
+    for (units) |profile| {
+        try std.testing.expectEqual(profile.summoned, profile.slot == null);
+        if (!profile.summoned) continue;
+        for (profile.composition) |option| try std.testing.expectEqual(0, option.cost_minerals);
+        for (profile.supply) |bracket| try std.testing.expectEqual(0, bracket.supply);
+    }
+}
+
+test "a card that prints Structure counts for 0 Supply" {
+    for (units) |profile| {
+        for (profile.abilities) |printed| {
+            if (printed.id != .structure) continue;
+            for (profile.supply) |bracket| try std.testing.expectEqual(0, bracket.supply);
+        }
+    }
 }

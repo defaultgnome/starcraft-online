@@ -18,6 +18,7 @@ pub const WeaponId = enum {
     commando_rifle,
     disruption_beam,
     energy_blast,
+    gauss_cannon,
     glaive_cannon,
     glaive_strike,
     haywire_missiles,

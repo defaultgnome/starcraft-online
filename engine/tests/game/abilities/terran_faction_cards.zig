@@ -136,9 +136,20 @@ test "Ready for Pickup?: refused once the Unit has taken its action" {
     try expect(try listed(&s, goliath, .ready_for_pickup));
     try expect(try listed(&s, goliath, .strap_in));
     try expect(try s.command(0, .{ .hold = .{ .unit = goliath } }) == .accepted);
-    // Ready for Pickup? is spent with the action; Ready for Dust Off (Dropship) is not an action.
+    // Ready for Pickup? is spent with the action; Rapid Ingress and Ready for Dust Off (Dropship)
+    // need no action, so the Unit Turn stays open.
     try expect(!try listed(&s, goliath, .ready_for_pickup));
     try expect(!try listed(&s, goliath, .strap_in));
+}
+
+test "A Hold with no no-action ability left to use ends the Activation" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const goliath = try s.put(0, .goliath, .{ .at = &.{at(1000, 1000)} });
+    try beginHeroTurn(&s, goliath, .movement);
+    try expect(try s.command(0, .{ .hold = .{ .unit = goliath } }) == .accepted);
+    try expectEqual(.movement, s.unitOf(goliath).activated_in.?);
+    try expect(s.view().decisionTop().? != .unit_turn);
 }
 
 test "Terran Tenacity: claims the First Player Marker and locks it, once per Game" {

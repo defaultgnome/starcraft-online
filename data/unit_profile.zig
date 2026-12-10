@@ -18,7 +18,10 @@ pub const UnitProfile = struct {
     faction: Faction,
     /// Release wave of the card (1, 2, 3, …).
     wave: u8,
-    slot: ArmySlot,
+    /// `null` on a Summoned Unit card.
+    slot: ?ArmySlot,
+    /// A Summoned Unit card (9.1.9, R-127): an ability brings it in; no Army List may take it.
+    summoned: bool = false,
     /// Only one Unit with this card may be in an army.
     unique: bool = false,
     /// The card is a variant of another Unit (Raynor's Raider of Marine): it counts as that Unit

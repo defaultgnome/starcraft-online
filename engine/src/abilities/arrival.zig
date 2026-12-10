@@ -70,6 +70,8 @@ pub const Terms = struct {
     /// Infested Drop: the combined Supply that may arrive through the Unit `via` names each
     /// Round.
     supply_per_round_max: ?u8 = null,
+    /// Pylon Warp Conduit: one Unit arrives through the Unit `via` names each Round.
+    once_per_round: bool = false,
 };
 
 pub const Permit = union(enum) {
@@ -372,7 +374,9 @@ fn viaProblem(reader: *const Reader, unit: *const Unit, via: DeployVia) ?Rejecti
             if (from.unit == unit.id) return .target_illegal;
             if (!anchor.onBattlefield()) return .unit_in_reserves;
             // FAQ Rapid Reinforcements: never from a Structure.
-            if (via == .place_from and reserves.isBiologicalStructure(reader, from.unit)) {
+            const structure = reserves.isBiologicalStructure(reader, from.unit) or
+                reader.isStructure(from.unit);
+            if (via == .place_from and structure) {
                 return .target_illegal;
             }
         },
@@ -387,6 +391,10 @@ fn throughRefusal(
     via: DeployVia,
     enabled: Enabled,
 ) ?Rejection {
+    if (enabled.terms.once_per_round) {
+        const used = viaUnit(via) orelse return .not_eligible_now;
+        if (supplyThrough(reader, used, enabled.ability) > 0) return .ability_used_up;
+    }
     const supply_max = enabled.terms.supply_per_round_max orelse return null;
     const through = viaUnit(via) orelse return .not_eligible_now;
     const total = supplyThrough(reader, through, enabled.ability) + supply.poolSupply(reader, unit);
@@ -595,7 +603,10 @@ fn settle(
         .unit = unit,
         .targets = &.{},
     } });
-    if (limited.terms.supply_per_round_max != null) try recordThrough(exec, unit, via, limited);
+    const limit = limited.terms;
+    if (limit.supply_per_round_max != null or limit.once_per_round) {
+        try recordThrough(exec, unit, via, limited);
+    }
     if (enabled.terms.returns_from_unit) {
         var ctx: Ctx = .{
             .exec = exec,
@@ -619,7 +630,8 @@ fn recordThrough(exec: *Exec, unit: ids.UnitId, via: DeployVia, enabled: Enabled
     const reader = exec.reader();
     const through = viaUnit(via).?;
     const already = supplyThrough(&reader, through, enabled.ability);
-    const total = already + supply.poolSupply(&reader, unit);
+    // A Unit that costs no Supply still uses up the once a Round.
+    const total = already + @max(1, supply.poolSupply(&reader, unit));
     try expiry.addEffect(exec, through, .{
         .source = enabled.ability,
         .from_unit = through,

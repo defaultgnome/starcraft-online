@@ -1,0 +1,46 @@
+.{
+    .id = .pylon,
+    .name = "Pylon",
+    .faction = .protoss,
+    .wave = 1,
+    .slot = null,
+    .summoned = true,
+    .speed_inches = null,
+    .armour = 5,
+    .evade = null,
+    .hit_points = 8,
+    .shield = 2,
+    .size = 3,
+    .base_diameter_mm = 80,
+    .composition = .{
+        .{ .models = 1, .cost_minerals = 0 },
+    },
+    .supply = .{
+        .{ .models_min = 1, .supply = 0 },
+    },
+    .combat_tags = .{ .armoured, .ground },
+    .weapons = .{},
+    .abilities = .{
+        .{
+            .id = .pylon_warp_conduit,
+            .name = "Warp Conduit",
+            .phase = .movement,
+            .kind = .passive,
+            .text = "Once per Round, the controlling player may deploy a Ground Unit from Reserves using this Pylon base as the Entry Edge. This Unit's Activation ends.",
+        },
+        .{
+            .id = .khalai_ingenuity,
+            .name = "Khalai Ingenuity",
+            .phase = .any,
+            .kind = .passive,
+            .text = "Once per Round, when a Friendly Unit Within 4\" of this Pylon uses a Special Ability that costs Psionic Energy, that ability's PE cost is reduced by 1.",
+        },
+        .{
+            .id = .structure,
+            .name = "Structure",
+            .phase = .any,
+            .kind = .passive,
+            .text = "This Unit cannot be Activated in any Phase and cannot perform actions. Additionally, its Current Supply Value is treated as 0, and it can never Control or Contest Mission Markers, ignoring the standard Zero Supply Exception. This Unit cannot be a target of an ability, unless stated otherwise.",
+        },
+    },
+}

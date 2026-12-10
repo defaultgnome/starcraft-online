@@ -34,9 +34,26 @@ pub const regeneration: Ability = .{
     .eligible = regenerationEligible,
     .on = regenerationOn,
 };
-// Blocked (#22, D12): no Unit profile for the Roachling it SUMMONs.
-pub const roachling_infestation = Ability.todo(.active);
+pub const roachling_infestation: Ability = .{
+    .kind = .active,
+    .open_aim = true,
+    .takes_path = true,
+    // Judged only when used: SUMMON sets a new Unit.
+    .path_rule = .morph,
+    .check = infestationCheck,
+    .resolve = infestationResolve,
+};
 pub const tunneling_claws: Ability = .{ .kind = .passive, .answer = tunnelingClawsAnswer };
+
+fn infestationCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
+    if (aim.noTarget(reader, use)) |why| return why;
+    return if (use.path == null) .target_illegal else null;
+}
+
+/// R-173: the card's box reads 1-3 Models, and SUMMON brings the most.
+fn infestationResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
+    try ctx.summon(.roachling, use.acting_unit.?, use.path.?);
+}
 
 /// Ranged Attacks are the Assault Phase's. The shooter is the subject of range and sight.
 fn salivaEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
