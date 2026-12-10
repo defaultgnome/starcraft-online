@@ -81,7 +81,14 @@ describe("commandOf in the Assault and Combat Phases", () => {
     const decision = { charge_move: { player: 0, unit: 1, distance: 700 } };
     const move = { kind: "charge_move", unit: 1, leader: 0, to: { x: 3, y: 4 } } as const;
     expect(commandOf(move, decision)).toEqual({
-      charge_move: { to: { x: 3, y: 4 }, waypoints: [], followers: [], impact: [] },
+      charge_move: {
+        to: { x: 3, y: 4 },
+        waypoints: [],
+        followers: [],
+        impact: [],
+        facing: null,
+        follower_facings: [],
+      },
     });
     expect(commandOf({ ...move, unit: 2 }, decision)).toBeNull();
   });
@@ -118,7 +125,16 @@ describe("defaultStaged (C5)", () => {
 
 describe("commandOf an Action", () => {
   const to = { x: 900, y: 1500 };
-  const path = { unit: 1, to, waypoints: [], leader: 2, from: null, followers: [] };
+  const path = {
+    unit: 1,
+    to,
+    waypoints: [],
+    leader: 2,
+    from: null,
+    followers: [],
+    facing: null,
+    follower_facings: [],
+  };
 
   it("holds, and sends a path with no waypoints or followers (R-001)", () => {
     expect(commandOf({ kind: "hold", unit: 1 }, activation())).toEqual({ hold: { unit: 1 } });
@@ -142,7 +158,16 @@ describe("commandOf a Deploy", () => {
   const deploy = { kind: "deploy", unit: 1, leader: 0, from, to } as const;
 
   it("comes in over an Entry Edge, leaving the Followers to the engine", () => {
-    const body = { unit: 1, to, waypoints: [], leader: 0, from, followers: [] };
+    const body = {
+      unit: 1,
+      to,
+      waypoints: [],
+      leader: 0,
+      from,
+      followers: [],
+      facing: null,
+      follower_facings: [],
+    };
     expect(commandOf(deploy, activation())).toEqual({
       deploy: { ...body, via: { entry_edge: {} } },
     });

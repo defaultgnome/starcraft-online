@@ -162,7 +162,7 @@ function okOf<T>(result: { ok: T } | { failure: string }): T {
 }
 
 test("the board's queries answer on the fixture", () => {
-  const reach = { unit: 1, leader: 0, distance: null };
+  const reach = { unit: 1, leader: 0, distance: null, facing: null };
   const shading = okOf(engine.moveReach(view, reach));
   expect(shading.cells).toHaveLength(shading.columns * shading.rows);
   expect(shading.cells).toContain("#");
@@ -205,11 +205,16 @@ test("a boxed-in Leading Model has no reach, and staying is end_illegal", () => 
     { ...enemy, models: wall },
   ];
   const boxed: GameView = { ...view, units };
-  const reach = engine.moveReach(boxed, { unit: own.id, leader: 0, distance: null });
+  const reach = engine.moveReach(boxed, {
+    unit: own.id,
+    leader: 0,
+    distance: null,
+    facing: null,
+  });
   expect(reach).toHaveProperty("ok");
   expect("ok" in reach && reach.ok.cells.includes("#")).toBe(false);
   const to = { x: 63, y: 63 };
-  const stay = { unit: own.id, leader: 0, to, waypoints: null, distance: null };
+  const stay = { unit: own.id, leader: 0, to, waypoints: null, distance: null, facing: null };
   const check = engine.checkMove(boxed, { ...stay, charge_targets: [], ability: null });
   expect(check).toMatchObject({ ok: { problem: "end_illegal" } });
 });

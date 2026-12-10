@@ -846,11 +846,17 @@ fn placementOf(
             .model = follower.model,
             .at = spot,
             .in_coherency = if (spot) |centre| linked and inRange(search, centre) else false,
-            .facing = search.ends.mover.facing,
+            .facing = facingOf(search, follower.model),
         };
     }
     std.mem.sort(Spot, out, {}, byModel);
     return .{ .spots = out, .engagement_kept = attempt.disengaged_count == 0 };
+}
+
+/// The Leading Model's end facing; a pinned Model is not moved, so it keeps its own (R-192).
+fn facingOf(search: *const Search, model: ids.ModelIndex) shapes.Facing {
+    if (!isPinned(search, model)) return search.ends.mover.facing;
+    return findModel(search.ends.board, search.ends.mover.unit, model).circle.facing;
 }
 
 fn byModel(_: void, a: Spot, b: Spot) bool {

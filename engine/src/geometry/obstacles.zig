@@ -53,6 +53,12 @@ pub const Mover = struct {
         return mover.baseAt(centre, mover.facing);
     }
 
+    /// The facing a command naming `asked` gives the Base (R-192): a round Base has none to turn.
+    pub fn facingFor(mover: Mover, asked: ?shapes.Facing) shapes.Facing {
+        if (mover.base == null) return mover.facing;
+        return asked orelse mover.facing;
+    }
+
     /// From the centre to the farthest point of the Base, whichever way it faces.
     pub fn reach(mover: Mover) i32 {
         const base = mover.base orelse return mover.radius;
@@ -115,6 +121,14 @@ pub const Obstacles = struct {
     passable: board_types.TerrainMask,
     /// Ends of access points a leg's centre may not cross, where half the gap exceeds the radius.
     guards: []const Segment,
+
+    /// The same obstacles for a mover ending its move facing `asked`. Nothing built here depends
+    /// on the facing, since a path keeps only half the Base's width.
+    pub fn faced(obstacles: Obstacles, asked: ?shapes.Facing) Obstacles {
+        var copy = obstacles;
+        copy.mover.facing = obstacles.mover.facingFor(asked);
+        return copy;
+    }
 
     /// `board` must outlive the result. `pass_through` are Units a Coherency Link may cross; a
     /// Leading Model's path takes none.
