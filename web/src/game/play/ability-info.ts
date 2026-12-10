@@ -4,10 +4,13 @@ import type { AbilityId, AbilityOwner, CardRef, GameView, Trigger, Unit } from "
 import { profileName } from "../unit-name";
 
 /**
- * The modal abilities, mirroring the engine's `option_count`; every other ability is option 0.
- * The view does not name the options, so they read as "Option 1..N" in card order.
+ * The modal abilities' options in card order, mirroring the engine's `option_count`; every other
+ * ability is option 0. The view does not name the options, so the names live here.
  */
-const option_counts: Partial<Record<AbilityId, number>> = { orders: 3, broodmother: 3 };
+const option_names: Partial<Record<AbilityId, readonly string[]>> = {
+  orders: ["Critical Hit (2)", "Ignore Disengage", "Remove Activation Marker"],
+  broodmother: ["Size 1: +1 IMPACT", "Size 2: Critical Hit (1)", "Size 3+: Tough (1)"],
+};
 
 /** The card abilities named with a use to lower its cost; no query says which these are. */
 const discounting: ReadonlySet<AbilityId> = new Set(["ancestral_wisdom", "advanced_training"]);
@@ -29,7 +32,12 @@ export function discounters(
 }
 
 export function optionCount(ability: AbilityId): number {
-  return option_counts[ability] ?? 0;
+  return option_names[ability]?.length ?? 0;
+}
+
+/** The card's name for an option of a modal ability. */
+export function optionName(ability: AbilityId, option: number): string {
+  return option_names[ability]?.[option] ?? `Option ${option + 1}`;
 }
 
 export function cardOf(content: ContentData, ref: CardRef) {

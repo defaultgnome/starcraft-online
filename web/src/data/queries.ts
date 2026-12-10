@@ -40,16 +40,27 @@ export function useTables() {
   }));
 }
 
-/** The caller's newest live game. `enabled`: there is a session to ask for. */
+const active_game_poll_ms = 30_000;
+
+/**
+ * The caller's newest game to go back to: a live one, or one lost on time that can be played on.
+ * `enabled`: there is a session to ask for.
+ */
 export function useActiveGame(enabled: () => boolean) {
   return useQuery(() => ({
     queryKey: keys.active_game,
     enabled: enabled(),
+    // ponytail: polling; a game ending, a play-on or an account deletion reach no push to this
+    // tab. Ceiling: up to 30 s stale; replace with a per-user push if that is too slow.
+    refetchInterval: active_game_poll_ms,
     queryFn: () => api<wire.ActiveGame>("GET", "/api/me/game"),
   }));
 }
 
-/** Who plays a game, and under which Rules Version: fixed once the game exists. */
+/**
+ * Who plays a game, and under which Rules Version. Only its status changes, so a game's end
+ * invalidates it.
+ */
 export function useGameInfo(game_id: () => number) {
   return useQuery(() => {
     const id = game_id();

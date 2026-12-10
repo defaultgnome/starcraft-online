@@ -1,5 +1,11 @@
 import { expect, test } from "vitest";
-import { activeGameToOffer } from "./active-game";
+import { activeGameNotice, activeGameToOffer } from "./active-game";
+
+test("a finished game that is still offered was lost on time", () => {
+  expect(activeGameNotice("finished")).toBe("A game ended on time; you can still play on.");
+  expect(activeGameNotice("live")).toBe("You have a game in progress.");
+  expect(activeGameNotice(undefined)).toBe("You have a game in progress.");
+});
 
 test("your active game is offered everywhere but on its own screen", () => {
   expect(activeGameToOffer(7, "/play")).toBe(7);

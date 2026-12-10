@@ -108,7 +108,7 @@ describe("abilities in play", () => {
     choose("orders");
     expect(play.ability()).toEqual({ name: "orders", text: "words" });
     act(() => play.tap(2, { x: 500, y: 100 }));
-    choose("Option 2");
+    choose("Ignore Disengage");
     expect(sent).toEqual([]);
     act(play.confirm);
     expect(sent).toEqual([
