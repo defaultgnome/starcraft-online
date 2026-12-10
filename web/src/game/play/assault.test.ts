@@ -201,6 +201,7 @@ describe("a Charge", () => {
       waypoints: null,
       distance: 3600,
       charge_targets: [8],
+      ability: null,
     });
     expect(play.preview().lines).toEqual(['Charge 5.40"']);
     expect(play.confirmable()).toBe(true);

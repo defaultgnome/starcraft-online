@@ -37,6 +37,8 @@ export function drawPreview(
   preview: MovePreview,
 ): void {
   const { move, check, followers, lost } = preview;
+  // Only the use can judge it (MORPH): nothing to draw.
+  if (check.problem === "not_previewed") return;
   const colour = check.problem === null ? palette.ok : palette.bad;
   ctx.strokeStyle = colour;
   ctx.lineWidth = 2;

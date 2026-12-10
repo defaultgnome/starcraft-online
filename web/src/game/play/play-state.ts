@@ -15,6 +15,7 @@ import { toast } from "../../ui/toast";
 import { inputOpening, reactionRow } from "./ability-pick";
 import type { BoardModel } from "../board/board-state";
 import { tools } from "../tools";
+import { ability_problem_words, problem_words } from "./action-words";
 import { createActivation } from "./activation";
 import { casualtyMenu } from "./casualties";
 import { createChargeMemory } from "./charge-memory";
@@ -249,20 +250,28 @@ function previewOf(
   const failure = activation.failure();
   const lines = failure === null ? [] : [failure];
   if (staged !== null && "path" in staged && staged.path !== null) {
-    return { lines, ready: sendable, ...abilityLost(board, staged.path) };
+    const verdict = abilityPreview(board, staged.path, sendable);
+    return { ...verdict, lines: [...lines, ...verdict.lines] };
   }
   if (staged === null || !("to" in staged)) return { lines, ready: sendable, lost: [] };
   const path = activation.preview(staged);
   return { ...path, lines: [...lines, ...path.lines], ready: sendable && path.ready };
 }
 
-// An ability's move is judged as an ordinary move: only the Models it would remove are read here.
-function abilityLost(board: BoardModel, path: LeaderPath): { lost: number[]; mover?: number } {
+/** The verdict on an ability's path, by the ability's own rule (the board asked the engine). */
+function abilityPreview(board: BoardModel, path: LeaderPath, sendable: boolean): Preview {
   const answer = board.preview();
-  if (answer.kind !== "ok") return { lost: [] };
+  if (answer.kind !== "ok") return { lines: [], ready: sendable, lost: [] };
   const { move, check, lost } = answer.value;
   const same = move.leader === path.leader && move.to.x === path.to.x && move.to.y === path.to.y;
-  return same && check.problem === null ? { lost, mover: move.unit } : { lost: [] };
+  if (!same) return { lines: [], ready: sendable, lost: [] };
+  const { problem } = check;
+  if (problem === null) return { lines: [], ready: sendable, lost, mover: move.unit };
+  if (problem === "not_previewed") {
+    return { lines: [problem_words[problem]], ready: sendable, lost: [] };
+  }
+  const words = ability_problem_words[problem] ?? problem_words[problem];
+  return { lines: [words], ready: false, lost: [] };
 }
 
 /** A tap aims line of sight, says where a path ends, or selects. */

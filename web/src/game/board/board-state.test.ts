@@ -51,7 +51,14 @@ test("the shading follows the reach, and a refusal is the board's failure", () =
 
 test("hand placements go when the draft is replaced or cleared", () => {
   const { board, dispose } = setup();
-  const move = { unit: 1, leader: 0, to: { x: 5, y: 5 }, waypoints: null, charge_targets: [] };
+  const move = {
+    unit: 1,
+    leader: 0,
+    to: { x: 5, y: 5 },
+    waypoints: null,
+    charge_targets: [],
+    ability: null,
+  };
   board.setDraft({ ...move, distance: null });
   board.setPlaced([{ model: 1, at: { x: 9, y: 9 } }]);
   flush();

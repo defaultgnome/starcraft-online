@@ -23,6 +23,13 @@ export const problem_words: Record<MoveCheckProblem, string> = {
   blocked: "The way there is blocked.",
   too_far: "That is further than the Unit's Speed.",
   target_not_engaged: "That does not Engage every target.",
+  not_previewed: "Checked when you Confirm.",
+};
+
+/** Where an ability's path says otherwise than a Move of the Unit's Speed. */
+export const ability_problem_words: Partial<Record<MoveCheckProblem, string>> = {
+  too_far: "That is further than the ability allows.",
+  no_way: "There is no way there within the ability's reach.",
 };
 
 /** Why a trailing Model cannot be put where the player dropped it (R-081). */
