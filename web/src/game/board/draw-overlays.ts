@@ -76,11 +76,11 @@ export function drawDeployPick(
     ctx.stroke();
   }
   if (reach !== null) {
-    // A band of `reach` around each Edge: the same Speed from anywhere along it.
+    // The same Speed from anywhere along each line the Leading Model starts on.
     ctx.lineWidth = 2;
     ctx.setLineDash(dash_px);
-    for (const { a, b } of edges) {
-      capsulePath(ctx, camera, a, b, reach);
+    for (const { a, b } of reach.lines) {
+      capsulePath(ctx, camera, a, b, reach.distance);
       ctx.stroke();
     }
     ctx.setLineDash([]);

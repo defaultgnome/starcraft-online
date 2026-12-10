@@ -1,10 +1,10 @@
 // The Deploy being picked: the Entry Edges it may come over and the spot it goes to.
+import type { Engine } from "../../engine/engine";
 import type { ContentData } from "../../gen/data";
-import type { GameView, Point } from "../../gen/engine";
-import { units_per_inch } from "../../maps/limits";
-import type { BoardModel } from "../board/board-state";
+import type { DeployCheck, GameView, Point } from "../../gen/engine";
+import type { BoardModel, DeployPick } from "../board/board-state";
 import { inchLabel } from "../board/ruler";
-import { baseRadius, deployFrom, ownEntryStretches } from "./entry-edge";
+import { baseRadius, ownEntryStretches, startLines } from "./entry-edge";
 import { onMap, type Preview } from "./path-pick";
 import type { Staged } from "./staged";
 
@@ -12,9 +12,13 @@ export interface EntryPickOptions {
   view: () => GameView;
   seat: () => number | null;
   content: () => ContentData;
+  engine: () => Engine | null;
   board: BoardModel;
   stage: (staged: Staged | null) => void;
 }
+
+/** What the engine says of a Deploy to a spot, or why it could not. */
+type Checked = { kind: "ok"; check: DeployCheck } | { kind: "failed"; message: string };
 
 export function createEntryPick(options: EntryPickOptions) {
   // A plain value: a tap in the tick the Deploy was chosen must see it.
@@ -28,30 +32,37 @@ export function createEntryPick(options: EntryPickOptions) {
     const profile = options.content().units.find((other) => other.id === id);
     return profile === undefined ? null : baseRadius(profile.base_diameter_mm);
   };
-
-  const speedOf = (unit: number): Speed | null => {
-    const found = options.view().units.find((other) => other.id === unit);
-    const profile = options.content().units.find((other) => other.id === found?.profile);
-    if (found === undefined || profile === undefined) return null;
-    const alone = found.model_count_starting === 1 ? profile.speed_alone_inches : null;
-    const inches = alone ?? profile.speed_inches;
-    // A Deploy goes by the printed Speed changed only by the Effects the Unit carries.
-    return inches === null ? null : { inches, exact: found.effects.length === 0 };
+  const checkOf = (unit: number, to: Point): Checked => {
+    const engine = options.engine();
+    if (engine === null) return { kind: "failed", message: "The rules are not loaded yet." };
+    const answer = engine.checkDeploy(options.view(), unit, to);
+    return "failure" in answer
+      ? { kind: "failed", message: answer.failure }
+      : { kind: "ok", check: answer.ok };
   };
-
-  /** How far from an Edge a Leading Model may end: Speed plus the Base it starts outside by. */
-  const reachOf = (unit: number) => {
-    const speed = speedOf(unit);
+  /** The Entry Edges, and how far a Leading Model gets from where it starts on them. */
+  const pickOf = (unit: number, to: Point | null): DeployPick => {
+    const stretches = edges();
     const radius = radiusOf(unit);
-    return speed?.exact && radius !== null ? speed.inches * units_per_inch + radius : null;
+    // The reach does not depend on the spot: any one tells it.
+    const found = checkOf(unit, to ?? { x: 0, y: 0 });
+    const reach =
+      found.kind === "ok" && found.check.reach > 0 && radius !== null
+        ? { lines: startLines(stretches, radius), distance: found.check.reach }
+        : null;
+    const ghost =
+      to === null || found.kind !== "ok" || found.check.from === null || radius === null
+        ? null
+        : { at: to, from: found.check.from, radius, ok: found.check.within };
+    return { edges: stretches, reach, ghost };
   };
 
   return {
-    preview: ({ unit, from, to }: Extract<Staged, { kind: "deploy" }>): Preview =>
-      deployPreview(from, to, speedOf(unit)),
+    preview: ({ unit, to }: Extract<Staged, { kind: "deploy" }>): Preview =>
+      deployPreview(checkOf(unit, to)),
     start(unit: number) {
       picked = unit;
-      options.board.setDeployPick({ edges: edges(), reach: reachOf(unit), ghost: null });
+      options.board.setDeployPick(pickOf(unit, null));
     },
     drop() {
       picked = null;
@@ -61,42 +72,33 @@ export function createEntryPick(options: EntryPickOptions) {
     tapEnd(world: Point): boolean {
       if (picked === null) return false;
       const to = onMap(options.view(), world);
-      const stretches = edges();
-      const radius = radiusOf(picked);
-      const from = radius === null ? null : deployFrom(stretches, radius, to);
-      const speed = speedOf(picked);
-      const ok = from === null || speed === null || !tooFar(from, to, speed);
-      const ghost = from === null || radius === null ? null : { at: to, from, radius, ok };
-      options.board.setDeployPick({ edges: stretches, reach: reachOf(picked), ghost });
-      options.stage({ kind: "deploy", unit: picked, leader: 0, from, to });
+      const pick = pickOf(picked, to);
+      options.board.setDeployPick(pick);
+      options.stage({
+        kind: "deploy",
+        unit: picked,
+        leader: 0,
+        from: pick.ghost?.from ?? null,
+        to,
+      });
       return true;
     },
   };
 }
 
-interface Speed {
-  inches: number;
-  /** False when an Effect may have changed it: the engine has the last word. */
-  exact: boolean;
-}
-
-function tooFar(from: Point, to: Point, speed: Speed): boolean {
-  return Math.hypot(to.x - from.x, to.y - from.y) > speed.inches * units_per_inch;
-}
-
 /**
- * The engine has no query for a Deploy, so the printed Speed stands in. A Deploy never removes
- * Models for Coherency: the engine refuses it instead (rules 8.5.5), so it has no warning. An
- * Effect may change the Speed, so then a long Deploy is told of, not blocked.
+ * What the engine measured for the Deploy: the best start over the Entry Edges and the length from
+ * it. Walls and Zones of Influence are left to Confirm. A Deploy never removes Models for
+ * Coherency: the engine refuses it instead (rules 8.5.5), so it has no warning.
  */
-function deployPreview(from: Point | null, to: Point, speed: Speed | null): Preview {
+function deployPreview(checked: Checked): Preview {
+  if (checked.kind === "failed") return { lines: [checked.message], ready: false, lost: [] };
+  const { from, length, reach, within } = checked.check;
+  if (reach === 0) return { lines: ["It cannot move."], ready: false, lost: [] };
   if (from === null) {
     return { lines: ["You have no Entry Edge to Deploy from."], ready: false, lost: [] };
   }
-  const length = Math.round(Math.hypot(to.x - from.x, to.y - from.y));
   const lines = [`Deploy ${inchLabel(length)}`];
-  if (speed === null || !tooFar(from, to, speed)) return { lines, ready: true, lost: [] };
-  if (speed.exact) lines.push(`More than its Speed of ${speed.inches}".`);
-  else lines.push(`More than its Speed of ${speed.inches}": Confirm checks.`);
-  return { lines, ready: !speed.exact, lost: [] };
+  if (!within) lines.push(`More than its Speed of ${inchLabel(reach)}.`);
+  return { lines, ready: within, lost: [] };
 }

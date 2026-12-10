@@ -33,6 +33,7 @@ const engine_typescript = header ++ typescript.generate(&.{
     .{ .name = "TableLimits", .type = engine.lists.TableLimits },
     .{ .name = "MoveInput", .type = engine.wasm_abi.MoveInput },
     .{ .name = "MoveCheck", .type = engine.query.MoveCheck },
+    .{ .name = "DeployCheck", .type = engine.query.DeployCheck },
     .{ .name = "Spot", .type = engine.query.Follower },
     .{ .name = "FollowersInput", .type = engine.wasm_abi.FollowersInput },
     .{ .name = "FollowersCheck", .type = engine.query.FollowersCheck },

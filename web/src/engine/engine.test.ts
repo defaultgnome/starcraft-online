@@ -46,6 +46,7 @@ function fakeExports(respond: (request: string) => string | 0, options: { grow?:
     clearanceObstacles: answer,
     moveReach: answer,
     checkMove: answer,
+    checkDeploy: answer,
     placeFollowers: answer,
     checkFollowers: answer,
     visibleModels: answer,
