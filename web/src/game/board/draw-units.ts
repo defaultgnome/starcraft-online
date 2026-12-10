@@ -1,7 +1,7 @@
 // The deployed Units: Bases in seat colours, names, damage, selection and coherency.
 import type { Model, Unit } from "../../gen/engine";
 import type { Viewport } from "../../maps/page/viewport";
-import { deployedUnits } from "./battlefield";
+import { baseReach, deployedUnits } from "./battlefield";
 import { type BoardPalette, ownerColours } from "./board-palette";
 import type { BoardScene } from "./board-state";
 import { circlePath, label, radiusPx } from "./draw-shapes";
@@ -34,7 +34,7 @@ export function drawUnits(
   for (const unit of units) {
     const first = unit.models[0];
     if (first === undefined) continue;
-    const lift = radiusPx(camera, first.base.circle.radius) + name_lift_px;
+    const lift = radiusPx(camera, baseReach(first.base)) + name_lift_px;
     label(ctx, camera, first.position, scene.name(unit), palette.text, lift);
   }
 }
@@ -48,7 +48,7 @@ function drawModel(
   model: Model,
 ): void {
   const seat = ownerColours(palette, scene.view, unit.owner);
-  const radius = radiusPx(camera, model.base.circle.radius);
+  const radius = radiusPx(camera, baseReach(model.base));
   circlePath(ctx, camera, model.position, radius);
   // Placeholder for the burrowed art: faded fill, dashed edge.
   const burrowed = unit.statuses.burrowed;

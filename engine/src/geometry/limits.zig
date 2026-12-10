@@ -34,8 +34,9 @@ pub const waypoint_count_max = 32;
 pub const grid_step_hundredths: i32 = 25;
 /// Hard limit on a distance asked of a query.
 pub const distance_query_max: i32 = 1 << 13;
-/// Hard limit: line of sight sample points per base.
-pub const sample_count_max = 64;
+/// Hard limit: line of sight sample points per base. The most is a cross of radius 128 and half
+/// spine 172 (reach `base_radius_max`): per arm, two half circles of 33 and two sides of 12.
+pub const sample_count_max = 180;
 /// Hard limit: path nodes per access point.
 pub const portal_node_count_max = 16;
 /// Soft limit: nodes in one path search; a move beyond it is refused.

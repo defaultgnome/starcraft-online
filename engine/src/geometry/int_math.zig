@@ -77,11 +77,24 @@ pub fn pointSegmentCloser(point: Point, segment: Segment, distance: i32) bool {
     return pointSegmentOrder(point, segment, distance) == .lt;
 }
 
+/// The distance from `point` to the segment, rounded down.
+pub fn pointSegmentDistanceFloor(point: Point, segment: Segment) u32 {
+    const length_squared = distanceSquared(segment.a, segment.b);
+    const along = dot(segment.a, segment.b, point);
+    if (along <= 0) return lengthFloor(segment.a, point);
+    if (along >= length_squared) return lengthFloor(segment.b, point);
+    // floor(sqrt(x)) = floor(sqrt(floor(x))); `across` is at most 2^31 in size, so its square
+    // fits.
+    const across = cross(segment.a, segment.b, point);
+    return isqrt(@intCast(@divFloor(across * across, length_squared)));
+}
+
 /// How the distance from `point` to the segment compares with `distance`, without a square root.
 fn pointSegmentOrder(point: Point, segment: Segment, distance: i32) std.math.Order {
     assert(distance >= 0);
-    // Also keeps the product below inside `i64`.
-    assert(distance <= limits.distance_query_max);
+    // A query distance plus two bases' radii, as shapes asks. Also keeps the product below
+    // inside `i64`.
+    assert(distance <= limits.distance_query_max + 2 * limits.base_radius_max);
     const squared = @as(i64, distance) * distance;
     const length_squared = distanceSquared(segment.a, segment.b);
     const along = dot(segment.a, segment.b, point);
@@ -130,4 +143,33 @@ test "point to segment distance is exact at the boundary" {
         try std.testing.expect(!pointSegmentCloser(p, s, 5));
         try std.testing.expect(pointSegmentCloser(p, s, 6));
     }
+}
+
+test "point to segment distance floors, on the segment and past its ends" {
+    const s: Segment = .{ .a = .{ .x = 0, .y = 0 }, .b = .{ .x = 100, .y = 0 } };
+    try std.testing.expectEqual(5, pointSegmentDistanceFloor(.{ .x = 50, .y = 5 }, s));
+    try std.testing.expectEqual(5, pointSegmentDistanceFloor(.{ .x = -3, .y = 4 }, s));
+    try std.testing.expectEqual(5, pointSegmentDistanceFloor(.{ .x = 103, .y = -4 }, s));
+    try std.testing.expectEqual(0, pointSegmentDistanceFloor(.{ .x = 100, .y = 0 }, s));
+    // sqrt(2) and sqrt(8): just under the next integer is still floored.
+    try std.testing.expectEqual(1, pointSegmentDistanceFloor(.{ .x = 101, .y = 1 }, s));
+    try std.testing.expectEqual(2, pointSegmentDistanceFloor(.{ .x = -2, .y = -2 }, s));
+    // Slanted: 3-4-5 across a (3, 4) direction, 5 * 7 away.
+    const slant: Segment = .{ .a = .{ .x = 0, .y = 0 }, .b = .{ .x = 300, .y = 400 } };
+    try std.testing.expectEqual(35, pointSegmentDistanceFloor(.{ .x = 178, .y = 179 }, slant));
+    try std.testing.expectEqual(34, pointSegmentDistanceFloor(.{ .x = 178, .y = 180 }, slant));
+    // A zero-length segment is a point.
+    const dot_segment: Segment = .{ .a = .{ .x = 7, .y = 7 }, .b = .{ .x = 7, .y = 7 } };
+    try std.testing.expectEqual(5, pointSegmentDistanceFloor(.{ .x = 10, .y = 11 }, dot_segment));
+}
+
+test "point to segment distance stays exact at the coordinate limits" {
+    const far = limits.coordinate_abs_max;
+    const s: Segment = .{ .a = .{ .x = -far, .y = -far }, .b = .{ .x = far, .y = -far } };
+    const p: Point = .{ .x = 0, .y = far };
+    try std.testing.expectEqual(@as(u32, @intCast(2 * far)), pointSegmentDistanceFloor(p, s));
+    const diagonal: Segment = .{ .a = .{ .x = -far, .y = -far }, .b = .{ .x = far, .y = far } };
+    // 2 * far / sqrt(2) = far * sqrt(2) = 23170.47...
+    const corner: Point = .{ .x = -far, .y = far };
+    try std.testing.expectEqual(23170, pointSegmentDistanceFloor(corner, diagonal));
 }

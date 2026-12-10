@@ -34,11 +34,14 @@ pub fn placement(
 /// the template is the wider, else it lies wholly within the base. `centre` comes from a client,
 /// so it is bounded before the integer geometry sees it.
 pub fn coversMost(base: geometry.Circle, centre: geometry.Point) bool {
-    const reach: i64 = radius + base.radius;
+    const reach: i64 = radius + base.reach();
     if (@abs(@as(i64, centre.x) - base.centre.x) > reach) return false;
     if (@abs(@as(i64, centre.y) - base.centre.y) > reach) return false;
     const circle: geometry.Circle = .{ .centre = centre, .radius = radius };
-    if (radius >= base.radius) return geometry.circleWhollyWithin(base, circle, 0);
+    // By the base's farthest point: no placement holds all of a base longer than the template.
+    // ponytail: a template wider than an oval's width but shorter than its length fits neither
+    // way and is refused everywhere; no base in the data is so shaped.
+    if (radius >= base.reach()) return geometry.circleWhollyWithin(base, circle, 0);
     return geometry.circleWhollyWithin(circle, base, 0);
 }
 

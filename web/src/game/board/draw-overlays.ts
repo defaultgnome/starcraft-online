@@ -1,6 +1,7 @@
 // What the engine answered, drawn over the board: shading, move preview, sight and ruler.
 import type { BlastCover, Model, Point, Shading, Unit } from "../../gen/engine";
 import { toScreen, type Viewport } from "../../maps/page/viewport";
+import { baseReach } from "./battlefield";
 import type { BoardPalette } from "./board-palette";
 import type { DeployPick, MovePreview, RulerReading, Sight } from "./board-state";
 import { circlePath, label, linePath, radiusPx } from "./draw-shapes";
@@ -47,16 +48,17 @@ export function drawPreview(
   ctx.stroke();
   ctx.setLineDash([]);
   const leader = unit.models[move.leader];
-  if (leader !== undefined) ghost(ctx, camera, move.to, leader.base.circle.radius, colour);
+  if (leader !== undefined) ghost(ctx, camera, move.to, baseReach(leader.base), colour);
   for (const spot of followers) {
     const model = unit.models[spot.model];
     if (spot.at === null || model === undefined) continue;
-    ghost(ctx, camera, spot.at, model.base.circle.radius, colour);
+    ghost(ctx, camera, spot.at, baseReach(model.base), colour);
   }
   // Hand-placed Models the engine has not taken yet: all of them or none are drawn above.
   const unaccepted = preview.manual.length === 0 ? preview.placed : [];
   for (const { model, at } of unaccepted) {
-    const base = unit.models[model]?.base.circle.radius;
+    const placed = unit.models[model];
+    const base = placed === undefined ? undefined : baseReach(placed.base);
     if (base !== undefined) ghost(ctx, camera, at, base, palette.bad);
   }
   for (const index of lost) {
@@ -137,7 +139,7 @@ export function drawMarked(
   ctx.setLineDash([4, 3]);
   for (const unit of units.filter((other) => marked.includes(other.id) && other.deployed)) {
     for (const model of unit.models) {
-      const radius = radiusPx(camera, model.base.circle.radius) + 4;
+      const radius = radiusPx(camera, baseReach(model.base)) + 4;
       circlePath(ctx, camera, model.position, radius);
       ctx.stroke();
     }
@@ -160,7 +162,7 @@ export function drawSight(
     if (target === undefined) continue;
     const visible = new Set(seen.flat());
     target.models.forEach((model, index) => {
-      circlePath(ctx, camera, model.position, radiusPx(camera, model.base.circle.radius));
+      circlePath(ctx, camera, model.position, radiusPx(camera, baseReach(model.base)));
       if (visible.has(index)) {
         ctx.strokeStyle = palette.ok;
         ctx.lineWidth = 3;
@@ -197,7 +199,7 @@ export function drawTemplate(
     for (const index of covered.models) {
       const model = unit?.models[index];
       if (model === undefined) continue;
-      circlePath(ctx, camera, model.position, radiusPx(camera, model.base.circle.radius) + 3);
+      circlePath(ctx, camera, model.position, radiusPx(camera, baseReach(model.base)) + 3);
       ctx.stroke();
     }
   }
@@ -273,7 +275,7 @@ function cross(
   colour: string,
 ): void {
   const at = toScreen(camera, model.position);
-  const arm = radiusPx(camera, model.base.circle.radius);
+  const arm = radiusPx(camera, baseReach(model.base));
   ctx.strokeStyle = colour;
   ctx.lineWidth = 2;
   ctx.beginPath();

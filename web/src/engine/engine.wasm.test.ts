@@ -148,7 +148,8 @@ test("memory is bounded: 1000 calls grow nothing after warm-up", () => {
 test("the map builder's calls answer on an empty battlefield", () => {
   const map = { width: 5400, height: 3600, terrain: [] };
   expect(engine.checkBattlefield(map)).toEqual({ ok: { problem: null } });
-  const base = { circle: { centre: { x: 500, y: 500 }, radius: 63 }, size: 1, flying: false };
+  const circle = { centre: { x: 500, y: 500 }, radius: 63, half_spine: 0, facing: 0, cross: false };
+  const base = { circle, size: 1, flying: false };
   const point = { ...base, footing: null };
   const sight = engine.lineOfSight({ map, a: point, b: point });
   expect(sight).toMatchObject({ ok: { visible: true } });
