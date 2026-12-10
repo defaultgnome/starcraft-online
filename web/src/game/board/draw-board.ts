@@ -13,6 +13,7 @@ import {
 } from "./draw-overlays";
 import { drawField, drawMarkers, drawTerrain } from "./draw-terrain";
 import { drawUnits } from "./draw-units";
+import { drawZones } from "./draw-zones";
 
 export function drawBoard(
   ctx: CanvasRenderingContext2D,
@@ -27,6 +28,8 @@ export function drawBoard(
   drawField(ctx, camera, palette, scene.view, scene.tools.grid);
   drawTerrain(ctx, camera, palette, scene.view);
   drawMarkers(ctx, camera, palette, scene.view);
+  if (scene.zones !== null) drawZones(ctx, camera, palette, scene.zones, false);
+  if (scene.zones_preview !== null) drawZones(ctx, camera, palette, scene.zones_preview, true);
   if (scene.shading.kind === "ok") drawShading(ctx, camera, palette, scene.shading.value);
   drawUnits(ctx, camera, palette, scene, now_ms);
   drawMarked(ctx, camera, palette, scene.view.units, scene.marked);
