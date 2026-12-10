@@ -3,7 +3,7 @@
     .name = "Barracks",
     .faction = .terran,
     .wave = 1,
-    .cost_gas = 30, // rulebook 12.11: 25
+    .cost_gas = 30,
     .slots = .{ .core = 1 },
     .resource = 1,
     .abilities = .{

@@ -3,7 +3,7 @@
     .name = "Evolution Chamber",
     .faction = .zerg,
     .wave = 1,
-    .cost_gas = 25, // rulebook 12.11: 30
+    .cost_gas = 25,
     .slots = .{ .core = 1 },
     .resource = 1,
     .abilities = .{

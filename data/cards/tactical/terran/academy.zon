@@ -3,7 +3,7 @@
     .name = "Academy",
     .faction = .terran,
     .wave = 1,
-    .cost_gas = 40, // rulebook 12.11: 35
+    .cost_gas = 40,
     .unique = true,
     .slots = .{ .support = 2 },
     .resource = 1,
