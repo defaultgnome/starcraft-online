@@ -416,6 +416,16 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   on a PLACE from Reserves; its Speed is not changed. Read strictly, two 80 mm Bases cannot be
   within 3" Coherency without overlapping, so such a Unit could never enter play.
   (since v2026_12)
+- R-182: Who picks the spot when DISPLACEMENT sets the token beside the Leading Model? → The
+  engine; the player names none. Of the spots in Base contact with the Leading Model where the
+  token fits (the unoccupied space Force Wall asks for), the one nearest where the token lay.
+  It is set at once when the move ends, before Reactions and passives to the move are offered,
+  for a Move, Deploy, Run, Charge, Disengage, Close Ranks and the Special Ability moves (a
+  move Directly Towards or Away, a Deploy by Faction Indicator). (since v2026_12)
+- R-183: What if no spot in Base contact is free, and what of a Unit with DISPLACEMENT? → The
+  token goes to the nearest free spot, looked for by quarter inches outward up to 5" past
+  contact; if there is none it stays and overlaps. No Unit has DISPLACEMENT in the data yet,
+  so only tokens are displaced. (since v2026_12)
 
 ## Numbers not in use
 

@@ -49,7 +49,7 @@ pub fn modelEndpointLegal(obstacles: *const Obstacles, rule: EndRule, end: Point
 }
 
 /// A Model set around the Leading Model: as `modelEndpointLegal`, and on no token at all, since
-/// DISPLACEMENT lets only the Leading Model end on one (the rest of its text is lost).
+/// DISPLACEMENT lets only the Leading Model end on one (it then sets the token aside, R-182).
 pub fn followerEndpointLegal(obstacles: *const Obstacles, rule: EndRule, end: Point) bool {
     const base: Circle = .{ .centre = end, .radius = obstacles.mover.radius };
     if (traverse.onAnyToken(obstacles.board, base)) return false;
