@@ -1,7 +1,7 @@
 // What the screen reads of an ability: its words, what may pay for it, and its options.
 import type { ContentData } from "../../gen/data";
 import type { AbilityId, AbilityOwner, CardRef, GameView, Trigger, Unit } from "../../gen/engine";
-import { profileName } from "../unit-name";
+import { unitLabel } from "../unit-name";
 
 /**
  * The modal abilities' options in card order, mirroring the engine's `option_count`; every other
@@ -70,8 +70,8 @@ export function ownerName(
     const held = view.players[seat]?.cards[owner.card];
     return (held && cardOf(content, held.card)?.name) ?? "a card";
   }
-  const profile = view.units.find((other) => other.id === owner.unit)?.profile;
-  return profile === undefined ? "a Unit" : profileName(content, profile);
+  const found = view.units.find((other) => other.id === owner.unit);
+  return found?.profile === undefined ? "a Unit" : unitLabel(content, found);
 }
 
 /** The ready cards that can pay: they give a Resource, and are not the card being used. */

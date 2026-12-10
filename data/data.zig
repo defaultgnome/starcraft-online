@@ -34,6 +34,7 @@ pub const UnitProfile = unit_profile.UnitProfile;
 pub const UnitProfileId = unit_profile.UnitProfileId;
 pub const UpgradeId = @import("upgrade.zig").UpgradeId;
 pub const WeaponId = @import("weapon_id.zig").WeaponId;
+pub const blast_template_inches = @import("weapon.zig").blast_template_inches;
 
 /// What the browser loads as `data-<rules_version>.json`.
 pub const ContentData = struct {

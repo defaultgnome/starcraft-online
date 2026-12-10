@@ -44,6 +44,9 @@ const engine_typescript = header ++ typescript.generate(&.{
     .{ .name = "UnitInput", .type = engine.wasm_abi.UnitInput },
     .{ .name = "ValidTargetsInput", .type = engine.wasm_abi.ValidTargetsInput },
     .{ .name = "TargetOption", .type = engine.query.TargetOption },
+    .{ .name = "BlastCoverInput", .type = engine.wasm_abi.BlastCoverInput },
+    .{ .name = "BlastCover", .type = engine.query.BlastCover },
+    .{ .name = "CoveredUnit", .type = engine.query.CoveredUnit },
     .{ .name = "UnitWeapon", .type = engine.query.UnitWeapon },
     .{ .name = "EligibleReactionsInput", .type = engine.wasm_abi.EligibleReactionsInput },
     .{ .name = "AbilityOption", .type = engine.query.AbilityOption },
@@ -131,6 +134,8 @@ const limits_typescript = header ++ limits: {
         "footprint_vertex_count_max",
         "access_point_count_max",
         "terrain_stack_depth_max",
+    }) ++ constants(data, &.{
+        "blast_template_inches",
     });
 };
 

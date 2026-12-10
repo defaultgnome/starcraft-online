@@ -12,6 +12,7 @@ import type { Engine } from "../engine/engine";
 import { engineVersionOf } from "../engine/rules-version";
 import type { GameView, Phase, SupplyReport, Trigger, Unit, CardState } from "../gen/engine";
 import { RESOURCE_NAMES } from "../ui/values";
+import { nameWithStatus } from "./unit-name";
 
 /** What the match bar knows about a player that the Game View does not carry. */
 export interface PlayerInfo {
@@ -164,7 +165,8 @@ function profileOf(content: ContentData, unit: Unit): UnitProfile {
 // removal). The view does not carry the List's upgrades: full strength is the profile's largest
 // Composition Option.
 function unitModel(
-  unit: Pick<Unit, "id" | "deployed" | "models"> & { model_count_starting?: number },
+  unit: Pick<Unit, "id" | "deployed" | "models"> &
+    Partial<Pick<Unit, "statuses" | "effects">> & { model_count_starting?: number },
   profile: UnitProfile,
   triggered: boolean,
   supply: number | null,
@@ -174,7 +176,7 @@ function unitModel(
   const alive = in_reserves ? starting : unit.models.length;
   return {
     id: unit.id,
-    name: profile.name,
+    name: nameWithStatus(profile.name, unit),
     faction: profile.faction,
     models_alive: alive,
     models_max: largest(profile).models,
