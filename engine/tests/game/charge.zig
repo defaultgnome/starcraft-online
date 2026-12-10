@@ -65,6 +65,36 @@ test "R-049 a declared Charge rolls a D6 onto Speed and asks the charger for the
     try expectEqual(700, asked.distance);
 }
 
+test "the view tells the charger its declared Leading Model and the targets still standing" {
+    var scenario = GameScenario.init(table);
+    defer scenario.deinit();
+    const fight = try begin(&scenario, 750);
+    const second = try scenario.unit(1, .marauder, 1, &.{});
+    try scenario.place(second, &.{.{ .x = start.x + 2 * radius + 750, .y = start.y + 200 }});
+    try scenario.forceDice(&.{6});
+    _ = (try scenario.command(0, .{ .declare_charge = .{
+        .unit = fight.roaches,
+        .targets = &.{ fight.marauders, second },
+        .leader = 1,
+    } })).accepted;
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+
+    const charger = try engine.view(arena.allocator(), &scenario.state, 0);
+    try expectEqual(1, charger.charge.?.leader);
+    try expectEqual(fight.roaches, charger.charge.?.unit);
+    try expectEqual(2, charger.charge.?.targets.len);
+    try expectEqual(fight.marauders, charger.charge.?.targets[0]);
+    try expectEqual(second, charger.charge.?.targets[1]);
+    // Only the charger is told.
+    try expect((try engine.view(arena.allocator(), &scenario.state, 1)).charge == null);
+
+    try scenario.destroy(fight.marauders, &.{0}, true);
+    const left = try engine.view(arena.allocator(), &scenario.state, 0);
+    try expectEqual(1, left.charge.?.targets.len);
+    try expectEqual(second, left.charge.?.targets[0]);
+}
+
 test "R-050 a Charge whose roll falls short fails: the Unit stays and its Activation ends" {
     var scenario = GameScenario.init(table);
     defer scenario.deinit();

@@ -17,7 +17,7 @@ import type { BoardModel } from "../board/board-state";
 import { tools } from "../tools";
 import { createActivation } from "./activation";
 import { casualtyMenu } from "./casualties";
-import { createChargeMemory } from "./charge-memory";
+import { createChargeMemory, type Declared } from "./charge-memory";
 import { asksAction, deciderOf, passLabel, topDecision } from "./decision";
 import type { Menu } from "./menu";
 import type { Preview } from "./path-pick";
@@ -181,6 +181,13 @@ interface Restaging {
   setWarning: (warning: Warning | null) => void;
 }
 
+/** The view's declaration where it has one for the Unit, else what this browser heard. */
+function declaredOf(heard: Declared, unit: number, view: GameView): Declared {
+  const known = view.charge;
+  if (known === null || known.unit !== unit) return heard;
+  return { leader: known.leader, targets: known.targets };
+}
+
 /** Back to the decision's default, as on Cancel and on every new view. */
 function createRestaging(options: PlayOptions, parts: Restaging) {
   const { activation, sender, memory, setStaged, setWarning } = parts;
@@ -194,7 +201,7 @@ function createRestaging(options: PlayOptions, parts: Restaging) {
     }
     if (own && "charge_move" in top) {
       const move = top.charge_move;
-      activation.resumeCharge(move, memory.of(move.unit));
+      activation.resumeCharge(move, declaredOf(memory.of(move.unit), move.unit, options.view()));
     }
   };
   // A memo, because a `room` message publishes the same view again: that must change nothing here.

@@ -30,6 +30,7 @@ const viewOf = (decision: Decision) =>
       { position: { x: 500, y: 500 }, on_battlefield: false },
     ],
     deployment: "acropolis",
+    charge: null,
   }) as unknown as GameView;
 const content = {
   units: [
@@ -243,6 +244,30 @@ describe("a Charge", () => {
       "The declared Leading Model and targets are not known here; Confirm checks them.",
     ]);
     expect(play.confirmable()).toBe(true);
+    dispose();
+  });
+
+  it("after a reload reads the declared leader and targets off the view", () => {
+    const { board, tap, setView, act, dispose } = setup([]);
+    const owed: Decision = { charge_move: { player: 0, unit: 1, distance: 3600 } };
+    act(() => setView({ ...viewOf(owed), charge: { unit: 1, leader: 1, targets: [8] } }));
+    tap(null, 1400, 500);
+    expect(board.setDraft).toHaveBeenLastCalledWith(
+      expect.objectContaining({ leader: 1, charge_targets: [8] }),
+    );
+    dispose();
+  });
+
+  it("takes the view's leader over a default when another tab declared the Charge", () => {
+    const { play, board, tap, setView, act, dispose } = setup([]);
+    // The declaration was heard, but this tab never sent it, so it does not know the leader.
+    act(() => play.received([{ charge_declared: { unit: 1, targets: [8] } }], null));
+    const owed: Decision = { charge_move: { player: 0, unit: 1, distance: 3600 } };
+    act(() => setView({ ...viewOf(owed), charge: { unit: 1, leader: 1, targets: [8] } }));
+    tap(null, 1400, 500);
+    expect(board.setDraft).toHaveBeenLastCalledWith(
+      expect.objectContaining({ leader: 1, charge_targets: [8] }),
+    );
     dispose();
   });
 
