@@ -46,6 +46,27 @@ fn consuming(id: data.AbilityId) engine.abilities.Ability {
     };
 }
 
+test "Gestate Dark Swarm: sets a Dark Swarm token, and is offered" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const defiler = try s.put(0, .defiler, .{ .at = &.{at(1000, 1000)} });
+    _ = try s.put(1, .marine, .{ .at = &.{at(3000, 1000)} });
+    try beginBileTurn(&s, .movement, 0);
+    const listed = try engine.query.usableAbilities(s.arena.allocator(), s.view(), defiler);
+    var offered = false;
+    for (listed) |option| offered = offered or option.ability == .gestate_dark_swarm;
+    try expect(offered);
+    const set: engine.Command.UseAbility = .{
+        .unit = defiler,
+        .owner = .{ .unit = defiler },
+        .ability = .gestate_dark_swarm,
+        .targets = &.{.{ .point = at(1200, 1000) }},
+        .payment = &.{},
+    };
+    try expect((try s.command(0, .{ .use_ability = set })) == .accepted);
+    try expectEqual(.dark_swarm, s.view().tokens[0].kind);
+}
+
 test "Dark Swarm: the targeted Size 1 Unit rolls Evade with +1" {
     var swarmed: Swarmed = undefined;
     try swarmed.init();
