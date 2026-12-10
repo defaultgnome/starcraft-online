@@ -497,3 +497,121 @@ test "R-199 Surprise!: with no Nova on the battlefield it is not listed" {
     try expect(try r.s.command(0, .pass) == .accepted);
     try expect(gone(&r.s, r.decoy));
 }
+
+/// An Auto-Turret of player 0 and a Marine of player 1 whose Base is `gap` (1/100 inch, edge to
+/// edge) from it, in the Marine's Unit Turn of `phase`.
+const Watch = struct {
+    s: GameScenario,
+    turret: engine.UnitId,
+    marine: engine.UnitId,
+
+    fn init(gap: i32, phase: engine.Phase) !Watch {
+        var s = GameScenario.init(table);
+        errdefer s.deinit();
+        const turret = try s.put(0, .auto_turret, .{ .at = &.{at(2000, 1500)} });
+        const x = 2000 + radiusOf(.auto_turret) + gap + radiusOf(.marine);
+        const marine = try s.put(1, .marine, .{ .at = &.{at(x, 1500)} });
+        // Timed Life asks who summoned it; no test here reads it.
+        var summoned = s.unitOf(turret).*;
+        summoned.summoned_by = marine;
+        try s.replaceUnit(summoned);
+        try s.activation(phase, 1);
+        try s.apply(.{ .unit_activated = .{ .unit = marine } });
+        try s.decide(.{ .unit_turn = .{ .player = 1, .unit = marine, .stage = .after_action } });
+        return .{ .s = s, .turret = turret, .marine = marine };
+    }
+
+    fn endActivation(w: *Watch) !void {
+        try expect(try w.s.command(1, .end_activation) == .accepted);
+    }
+
+    fn react(w: *Watch) !engine.StepResult {
+        return w.s.command(0, .{ .react = .{ .unit = w.turret, .ability = .overwatch } });
+    }
+};
+
+test "R-196 Overwatch: an Enemy ending its Assault Activation 6 inches away opens a window" {
+    var w = try Watch.init(600, .assault);
+    defer w.s.deinit();
+    try w.endActivation();
+    try expect(terran_support.windowOpen(&w.s));
+    const window = w.s.view().decisionTop().?.reaction_window;
+    try expectEqual(w.marine, window.trigger.activation_ending.unit);
+    // The Activation Marker is set and the next Activation waits beneath the window.
+    try expect(w.s.unitOf(w.marine).activated_in != null);
+}
+
+test "Overwatch: the Auto-Turret fires one Gauss Cannon Batch at that Unit" {
+    var w = try Watch.init(600, .assault);
+    defer w.s.deinit();
+    try w.endActivation();
+    try w.s.forceDice(&terran_support.ones);
+    const result = try w.react();
+    var declared: ?engine.Event = null;
+    for (result.accepted) |event| {
+        if (event == .attack_declared) declared = event;
+    }
+    const attack = declared.?.attack_declared;
+    try expectEqual(w.turret, attack.unit);
+    try expectEqual(w.marine, attack.target);
+    try expect(!terran_support.windowOpen(&w.s));
+}
+
+test "Overwatch: no window at 9 inches" {
+    var w = try Watch.init(900, .assault);
+    defer w.s.deinit();
+    try w.endActivation();
+    try expect(!terran_support.windowOpen(&w.s));
+}
+
+test "Overwatch: no window in the Movement Phase" {
+    var w = try Watch.init(600, .movement);
+    defer w.s.deinit();
+    try w.endActivation();
+    try expect(!terran_support.windowOpen(&w.s));
+}
+
+test "Overwatch: no window for a Friendly Unit" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    const turret = try s.put(0, .auto_turret, .{ .at = &.{at(2000, 1500)} });
+    const friend = try s.put(0, .marine, .{ .at = &.{at(2500, 1500)} });
+    var summoned = s.unitOf(turret).*;
+    summoned.summoned_by = friend;
+    try s.replaceUnit(summoned);
+    try s.activation(.assault, 0);
+    try s.apply(.{ .unit_activated = .{ .unit = friend } });
+    try s.decide(.{ .unit_turn = .{ .player = 0, .unit = friend, .stage = .after_action } });
+    try expect(try s.command(0, .end_activation) == .accepted);
+    try expect(!terran_support.windowOpen(&s));
+}
+
+test "Overwatch: no window once the player used a Reaction this Activation" {
+    var w = try Watch.init(600, .assault);
+    defer w.s.deinit();
+    w.s.reactionUsed(0, true);
+    try w.endActivation();
+    try expect(!terran_support.windowOpen(&w.s));
+}
+
+test "Overwatch: once per Round" {
+    var w = try Watch.init(600, .assault);
+    defer w.s.deinit();
+    const second = try w.s.put(1, .marine, .{ .at = &.{at(2900, 1900)} });
+    try w.endActivation();
+    try expect((try w.react()) == .accepted);
+    try w.s.apply(.{ .unit_activated = .{ .unit = second } });
+    try w.s.decide(.{ .unit_turn = .{ .player = 1, .unit = second, .stage = .after_action } });
+    try w.endActivation();
+    try expect(!terran_support.windowOpen(&w.s));
+}
+
+test "R-196 Overwatch: after the last Activation of the Assault Phase the window comes first" {
+    var w = try Watch.init(600, .assault);
+    defer w.s.deinit();
+    try w.endActivation();
+    try expect(terran_support.windowOpen(&w.s));
+    try expectEqual(.assault, w.s.view().phase);
+    try expect(try w.s.command(0, .decline_reaction) == .accepted);
+    try expect(!terran_support.windowOpen(&w.s));
+}

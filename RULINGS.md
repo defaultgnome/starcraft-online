@@ -456,6 +456,13 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   Coherency. It resolves only while the Decoy stands, so the player orders it before Timed Life
   (R-061); the default order loses it. A Nova in Reserves is not set. (since v2026_12)
 
+- R-196: When does Overwatch's Reaction window open? → Once the Enemy Unit's Activation has
+  ended (its Activation Marker is set), before the next Unit activates or the Phase ends, and it
+  counts as the turret owner's one Reaction for that Activation. "Within 8"" is any part of the
+  turret's Base within 8" of a Model of the Unit. The attack is one Batch of the Gauss Cannon at
+  that Unit, with the ordinary Ranged Attack rules (Line of Sight, Range, HIDDEN, Engaged). A
+  Borrowed Action ends no Activation, so it opens no window. (since v2026_12)
+
 ## Numbers not in use
 
 R-090 to R-094, R-141, R-150 to R-152, R-154, R-155, R-157, R-158, R-166 and R-167 are not in use;

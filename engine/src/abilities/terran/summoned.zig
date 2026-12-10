@@ -31,8 +31,13 @@ pub const lethal_hologram: Ability = .{
     .aura = true,
     .answer = hologramAnswer,
 };
-// Not written yet: a Ranged Attack outside an Activation (follow-up issue to file).
-pub const overwatch = Ability.todo(.reaction);
+/// R-196: offered once an Enemy Unit's Activation has ended, before the next Unit activates.
+pub const overwatch: Ability = .{
+    .kind = .reaction,
+    .triggers = &.{.activation_ending},
+    .eligible = overwatchEligible,
+    .resolve = overwatchResolve,
+};
 /// Not asked for an INSTANT attack: it has no declaration to answer (`ranged_attack.zig`).
 pub const point_defense_laser: Ability = .{
     .kind = .passive,
@@ -53,6 +58,8 @@ pub const timed_life: Ability = .{
     .on = timedLifeOn,
 };
 
+/// In 1/100 inch.
+const overwatch_distance = 800;
 const laser_distance = 400;
 const laser_dice = 2;
 const nice_day_distance = 300;
@@ -134,6 +141,28 @@ fn surprisedNova(reader: *const Reader, hologram: ids.UnitId) ?ids.UnitId {
         if (found == null) found = unit.id;
     }
     return found;
+}
+
+fn overwatchEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
+    const turret = switch (occasion.owner) {
+        .unit => |id| id,
+        .card => return false,
+    };
+    const ending = occasion.trigger.activation_ending.unit;
+    if (!reader.isEnemy(turret, ending) or !reader.onBattlefield(ending)) return false;
+    // Full aiming waits for `resolve`: HIDDEN or Engaged edge cases refuse there.
+    return reader.unitWithin(turret, ending, overwatch_distance) and
+        reader.unitVisible(turret, ending);
+}
+
+fn overwatchResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
+    const turret = switch (use.owner) {
+        .unit => |id| id,
+        .card => return,
+    };
+    const target = use.trigger.?.activation_ending.unit;
+    const slot = ctx.reader.loadout(turret).slotOf(.gauss_cannon).?;
+    try ctx.rangedAttack(turret, slot, target);
 }
 
 /// "Remove this Unit at the End of the Round" for each of the player's `profile` Units.
