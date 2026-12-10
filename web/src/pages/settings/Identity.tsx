@@ -44,12 +44,19 @@ export function Identity(props: { me: Me }) {
           </div>
         }
       >
-        <form class="flex flex-1 flex-wrap items-center gap-3 self-stretch" onSubmit={save}>
+        <form
+          class="flex flex-1 flex-wrap items-center gap-3 self-stretch"
+          onSubmit={save}
+          onKeyDown={(event) =>
+            event.key === "Escape" && !event.isComposing && !rename.pending() && setDraft(null)
+          }
+        >
           <div class="min-w-[200px] flex-1">
             <TextField
               label="Name"
               hideLabel
-              autocomplete="username"
+              autocomplete="off"
+              autofocus
               value={draft() ?? ""}
               onInput={setDraft}
             />
@@ -63,7 +70,12 @@ export function Identity(props: { me: Me }) {
         </form>
       </Show>
       {/* Disabled: there are no pictures to choose from. */}
-      <Button size="small" class="!h-11 flex-none max-md:self-stretch md:!h-10" disabled>
+      <Button
+        size="small"
+        class="!h-11 flex-none max-md:self-stretch md:!h-10"
+        title="Coming soon"
+        disabled
+      >
         Change picture
       </Button>
     </div>

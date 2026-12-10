@@ -55,6 +55,7 @@ export function TextField(props: {
           autocomplete={props.autocomplete}
           disabled={props.disabled}
           name={props.name}
+          ref={(el) => props.autofocus && queueMicrotask(() => el.focus())}
           autofocus={props.autofocus}
           inputmode={props.inputmode}
           maxlength={props.maxlength}
