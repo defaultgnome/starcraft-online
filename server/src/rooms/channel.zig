@@ -123,6 +123,11 @@ pub fn shutdown(app: anytype, arena: Allocator, now_ms: i64) void {
 /// while the store changes under it; then every such room is dropped, whether the delete worked
 /// or not, so it reloads from the store and its subscribers reconnect to what is stored.
 pub fn deleteAccount(app: anytype, arena: Allocator, user_id: api.UserId, now_s: u32) !void {
+    // A clock that ran out while a game was unloaded is recorded when it loads, so the concede
+    // below, which skips finished games, cannot give the win to the player who flagged.
+    for (try games.liveTimedGamesOf(app.rooms.store, arena, user_id)) |game_id| {
+        try app.rooms.ensure(&app.sockets, game_id, now_s);
+    }
     var buffer: [RoomHost.rooms_max]api.GameId = undefined;
     const closed = closeRooms(app, arena, user_id, &buffer);
     const deleted = account_store.deleteAccount(app.rooms.store, user_id, now_s);
