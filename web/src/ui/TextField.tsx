@@ -18,6 +18,14 @@ export function TextField(props: {
   /** `tall`: the 46px field of the auth forms (48px on a phone). */
   size?: "default" | "tall";
   disabled?: boolean;
+  name?: string;
+  autofocus?: boolean;
+  inputmode?: JSX.InputHTMLAttributes<HTMLInputElement>["inputmode"];
+  maxlength?: number;
+  enterkeyhint?: JSX.InputHTMLAttributes<HTMLInputElement>["enterkeyhint"];
+  autocapitalize?: JSX.InputHTMLAttributes<HTMLInputElement>["autocapitalize"];
+  spellcheck?: boolean;
+  autocorrect?: JSX.InputHTMLAttributes<HTMLInputElement>["autocorrect"];
   class?: string;
 }) {
   const id = createUniqueId();
@@ -46,6 +54,14 @@ export function TextField(props: {
           placeholder={props.placeholder}
           autocomplete={props.autocomplete}
           disabled={props.disabled}
+          name={props.name}
+          autofocus={props.autofocus}
+          inputmode={props.inputmode}
+          maxlength={props.maxlength}
+          enterkeyhint={props.enterkeyhint}
+          autocapitalize={props.autocapitalize}
+          spellcheck={props.spellcheck}
+          autocorrect={props.autocorrect}
           aria-invalid={props.error ? "true" : undefined}
           aria-describedby={props.error ? `${id}-error` : undefined}
           onInput={(event) => props.onInput(event.currentTarget.value)}
@@ -55,7 +71,7 @@ export function TextField(props: {
           <button
             type="button"
             class={[
-              "lk -mr-3 flex size-10 flex-none cursor-pointer items-center justify-center",
+              "lk -mr-3 flex size-10 flex-none items-center justify-center",
               "max-md:size-11",
             ]}
             aria-label={revealed() ? "Hide password" : "Show password"}

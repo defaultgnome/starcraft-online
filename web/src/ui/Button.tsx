@@ -12,6 +12,9 @@ export function Button(props: {
   type?: "button" | "submit";
   disabled?: boolean;
   autofocus?: boolean;
+  title?: string;
+  "aria-label"?: string;
+  "aria-expanded"?: "true" | "false";
   onClick?: () => void;
   class?: JSX.HTMLAttributes<HTMLElement>["class"];
   children: JSX.Element;
@@ -26,6 +29,10 @@ export function Button(props: {
       type={is_link() ? undefined : (props.type ?? "button")}
       disabled={is_link() ? undefined : props.disabled}
       aria-disabled={props.disabled ? "true" : undefined}
+      tabindex={is_link() && props.disabled ? -1 : undefined}
+      title={props.title}
+      aria-label={props["aria-label"]}
+      aria-expanded={props["aria-expanded"]}
       autofocus={props.autofocus}
       class={[
         "btn",

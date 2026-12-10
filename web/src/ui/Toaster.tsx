@@ -27,6 +27,7 @@ export function Toaster() {
       <For each={toasts()}>
         {(entry) => (
           <div
+            role={entry.kind === "error" ? "alert" : undefined}
             class={["panel bg-bg1 max-w-80 px-5 py-3", entry.kind === "error" ? "st-eq" : "st-ok"]}
           >
             {entry.message}
