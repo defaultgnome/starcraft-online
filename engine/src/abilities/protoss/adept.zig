@@ -8,13 +8,14 @@ const abilities = @import("../../abilities.zig");
 const aim = @import("../aim.zig");
 const command = @import("../../command.zig");
 const ids = @import("../../ids.zig");
+const tokens = @import("../tokens.zig");
 const Ability = @import("../../abilities.zig").Ability;
 const Ctx = @import("../ctx.zig").Ctx;
 const Question = @import("../../rules/question.zig").Question;
 const Reader = @import("../reader.zig").Reader;
 const Rejection = @import("../../rejection.zig").Rejection;
 const shared = @import("shared.zig");
-const grant = shared.grant;
+const grant = @import("../self_effects.zig").grant;
 const setTokens = shared.setTokens;
 const spotsRefusal = shared.spotsRefusal;
 
@@ -70,17 +71,12 @@ fn psionicTransferResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
 }
 
 fn shadeOf(reader: *const Reader, unit: ids.UnitId) ?u16 {
-    for (reader.view.tokens) |token| {
-        if (token.kind == .shade and token.from_unit == unit) return token.id;
-    }
-    return null;
+    return tokens.madeBy(reader.view, .shade, unit);
 }
 
 fn hasShade(reader: *const Reader, occasion: abilities.Occasion) bool {
-    return switch (occasion.owner) {
-        .unit => |unit| shadeOf(reader, unit) != null,
-        .card => false,
-    };
+    const unit = occasion.owner.unitOrNull() orelse return false;
+    return shadeOf(reader, unit) != null;
 }
 
 /// "May": the answer takes the Transfer or declines it.

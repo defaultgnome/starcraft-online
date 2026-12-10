@@ -1,11 +1,12 @@
 // Asked before a path that removes Models is sent: no Coherency (C7), or no way out (R-063).
 import { Button } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
+import { counted } from "../../ui/values";
 import type { Play, Warning } from "./play-state";
 
 export function CoherencyWarning(props: { play: Play }) {
   const count = () => props.play.warning()?.count ?? 0;
-  const models = () => (count() === 1 ? "1 Model" : `${count()} Models`);
+  const models = () => counted(count(), "Model");
   const failed = () => props.play.warning()?.failed ?? false;
   return (
     <Dialog

@@ -66,7 +66,7 @@ pub fn partlyOnHighGround(board: *const Board, body: board_types.Body) bool {
         // `standing` reports only the highest piece, so ask about one piece at a time: a ramp may
         // be higher than the HIGH GROUND the base also overlaps.
         var alone = board.*;
-        alone.present &= @as(board_types.TerrainMask, 1) << @intCast(index);
+        alone.present &= board_types.terrainBit(@intCast(index));
         if (elevation.standing(&alone, body.circle, false).elevation == .high) return true;
     }
     return false;
@@ -86,6 +86,22 @@ pub fn entryStretch(battlefield: *const Battlefield, edge: EntryEdge) shapes.Seg
         .left => .{ .a = .{ .x = 0, .y = from }, .b = .{ .x = 0, .y = to } },
         .right => .{ .a = .{ .x = width, .y = from }, .b = .{ .x = width, .y = to } },
     };
+}
+
+/// Where the centre of a Base of `radius` touches `stretch` (an `entryStretch`) from outside the
+/// battlefield (R-033): the stretch moved out by the radius.
+pub fn startLine(stretch: shapes.Segment, radius: i32) shapes.Segment {
+    var line = stretch;
+    if (stretch.a.y == stretch.b.y) {
+        const y = if (stretch.a.y == 0) -radius else stretch.a.y + radius;
+        line.a.y = y;
+        line.b.y = y;
+    } else {
+        const x = if (stretch.a.x == 0) -radius else stretch.a.x + radius;
+        line.a.x = x;
+        line.b.x = x;
+    }
+    return line;
 }
 
 /// The stretch of `edge` reaching `depth_inches` into the battlefield.

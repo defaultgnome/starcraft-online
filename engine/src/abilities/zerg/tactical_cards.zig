@@ -16,24 +16,25 @@ const supply = @import("../../rules/supply.zig");
 const tokens = @import("../tokens.zig");
 const Ability = @import("../../abilities.zig").Ability;
 const Ctx = @import("../ctx.zig").Ctx;
+const leave = @import("../self_effects.zig").leave;
 const Question = @import("../../rules/question.zig").Question;
 const Reader = @import("../reader.zig").Reader;
 const Rejection = @import("../../rejection.zig").Rejection;
 const Trigger = @import("../../trigger.zig").Trigger;
 const shared = @import("shared.zig");
 const burrowRefusal = shared.burrowRefusal;
-const closeCombatCheck = shared.closeCombatCheck;
-const grant = shared.grant;
+const closeCombatCheck = aim.closeCombatCheck;
+const grant = @import("../self_effects.zig").grant;
 const impactCheck = shared.impactCheck;
 const impactModifierAnswer = shared.impactModifierAnswer;
-const markResolve = shared.markResolve;
+const rememberOnSelf = @import("../self_effects.zig").rememberOnSelf;
 const missingModels = shared.missingModels;
 const oneTokenRefusal = shared.oneTokenRefusal;
 const setToken = shared.setToken;
 const setTumor = shared.setTumor;
 const spreadRefusal = shared.spreadRefusal;
 const tokenAt = shared.tokenAt;
-const weaponCheck = shared.weaponCheck;
+const weaponCheck = aim.weaponCheck;
 
 // Distances in 1/100 inch.
 const oversight_reach = 600;
@@ -68,7 +69,7 @@ pub const excrete_creep = Ability.sizedBy(&.{.creep_tumor}, excrete_creep_writte
 pub const extended_claws: Ability = .{
     .kind = .active,
     .check = impactCheck,
-    .resolve = markResolve,
+    .resolve = rememberOnSelf,
     .answer = impactModifierAnswer,
 };
 pub const feral_rage: Ability = .{
@@ -148,7 +149,7 @@ fn carapaceEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
 }
 
 fn carapaceResolve(ctx: *Ctx, _: abilities.Use) Ctx.Error!void {
-    try ctx.attackModifiers(.{ .tough = 1 });
+    try ctx.attackModifiers(.{ .guard = .{ .tough = 1 } });
 }
 
 fn rangedCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
@@ -273,11 +274,7 @@ fn tunnelNetworkResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
 }
 
 fn poisonResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
-    try ctx.addEffect(use.acting_unit.?, .{
-        .source = .poisonous_essence,
-        .from_unit = use.acting_unit,
-        .kind = .{ .ability_defined = .{ 0, 0 } },
-    });
+    try leave(ctx, use, use.acting_unit.?);
 }
 
 /// Only the marked Unit's Effect acts, not the card that prints the ability.

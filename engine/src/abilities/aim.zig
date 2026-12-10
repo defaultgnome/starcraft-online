@@ -15,6 +15,7 @@ const Rejection = @import("../rejection.zig").Rejection;
 const Scratch = @import("../query/Scratch.zig");
 const tokens = @import("tokens.zig");
 const Trigger = @import("../trigger.zig").Trigger;
+const WeaponPhase = @import("../effect.zig").WeaponPhase;
 
 pub const Side = enum {
     enemy,
@@ -64,6 +65,26 @@ pub fn namedUnit(use: abilities.Use) ids.UnitId {
 /// An ability that takes no target.
 pub fn noTarget(_: *const Reader, use: abilities.Use) ?Rejection {
     return if (use.targets.len == 0) null else .target_illegal;
+}
+
+/// No target, and a weapon a grant would change: one of `wanted`, or any for null.
+pub fn weaponCheck(reader: *const Reader, use: abilities.Use, wanted: ?WeaponPhase) ?Rejection {
+    if (noTarget(reader, use)) |why| return why;
+    const carried = reader.loadout(use.acting_unit.?);
+    for (carried.slots()) |slot| {
+        if (wanted == null or slot.weapon.phase == wanted.?) return null;
+    }
+    return .target_illegal;
+}
+
+pub fn closeCombatCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
+    return weaponCheck(reader, use, .combat);
+}
+
+/// One point, where a token goes.
+pub fn onePoint(_: *const Reader, use: abilities.Use) ?Rejection {
+    if (use.targets.len != 1 or use.targets[0] != .point) return .target_illegal;
+    return null;
 }
 
 /// The acting Unit is not Engaged.

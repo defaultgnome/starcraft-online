@@ -22,19 +22,25 @@ test("battlefieldFrom uses file indices and drops art", () => {
 
 test("a fault names the editor piece, not the file index", () => {
   const state = stateWith([piece(4, rect(0, 0, 100, 100)), piece(8, rect(0, 0, 50, 50))]);
-  const failure = loadFailure(state, { fault: "not_convex", piece: 1 });
+  const failure = loadFailure(state, { fault: "not_convex", piece: 1, access_point: null });
   expect(failure.piece).toBe(8);
   expect(failure.message).toBe("A piece is not convex. (piece 1)");
 });
 
 test("a fault without a piece selects nothing", () => {
-  const failure = loadFailure(stateWith([]), { fault: "side_out_of_range", piece: null });
+  const failure = loadFailure(stateWith([]), {
+    fault: "side_out_of_range",
+    piece: null,
+    access_point: null,
+  });
   expect(failure.piece).toBeNull();
   expect(failure.message).toBe("A side of the battlefield is out of range.");
 });
 
 test("a stale piece index selects nothing", () => {
-  expect(loadFailure(stateWith([]), { fault: "grass_size", piece: 3 }).piece).toBeNull();
+  expect(
+    loadFailure(stateWith([]), { fault: "grass_size", piece: 3, access_point: null }).piece,
+  ).toBeNull();
 });
 
 test("lineOfSightInput builds two viewpoints with no footing", () => {

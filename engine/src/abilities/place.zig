@@ -71,9 +71,8 @@ pub fn setAtTokenAs(
     token: u16,
     named: ?command.LeaderPath,
 ) Ctx.Error!void {
-    const centre = for (ctx.exec.view().tokens) |held| {
-        if (held.id == token) break held.circle.centre;
-    } else return ctx.refuse(.target_illegal);
+    const at = ctx.exec.view().findToken(token) orelse return ctx.refuse(.target_illegal);
+    const centre = at.circle.centre;
     const path: command.LeaderPath = named orelse .{ .to = centre };
     if (path.to.x != centre.x or path.to.y != centre.y) return ctx.refuse(.end_illegal);
     if (problem(ctx.exec, unit, path)) |why| return ctx.refuse(why);

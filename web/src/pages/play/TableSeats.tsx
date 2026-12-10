@@ -1,8 +1,7 @@
 import { createSignal, Show } from "solid-js";
 import { useLeaveTable } from "../../data/mutations";
 import type { Me, Table } from "../../gen/api";
-import { Button } from "../../ui/Button";
-import { Dialog } from "../../ui/Dialog";
+import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { OpenSeat, TakenSeat } from "./Seats";
 import { copyInvite } from "./invite";
 import { listLine, savedSideLine } from "./table-view";
@@ -53,17 +52,14 @@ export function TableSeats(props: Props) {
                   ? "Close table"
                   : "Leave table"}
             </button>
-            <Dialog open={confirming()} onClose={() => setConfirming(false)} title="Close table">
-              <p class="t1 mb-6">Close the table? Your opponent will be removed.</p>
-              <div class="flex justify-end gap-3">
-                <Button size="small" autofocus onClick={() => setConfirming(false)}>
-                  Cancel
-                </Button>
-                <Button color="danger" size="small" onClick={() => close(table().id)}>
-                  Close table
-                </Button>
-              </div>
-            </Dialog>
+            <ConfirmDialog
+              open={confirming()}
+              title="Close table"
+              body="Close the table? Your opponent will be removed."
+              action="Close table"
+              onCancel={() => setConfirming(false)}
+              onConfirm={() => close(table().id)}
+            />
           </>
         )}
       </Show>

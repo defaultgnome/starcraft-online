@@ -2,6 +2,7 @@ import { createSignal, Show } from "solid-js";
 import type { ContentData, UnitProfile } from "../../gen/data";
 import type { ListReport, ListUnitLine } from "../../gen/engine";
 import { isPhone } from "../../media";
+import { ChoiceTabs } from "../../ui/Tabs";
 import { FactionStep } from "./FactionStep";
 import type { Step } from "./list-issues";
 import { PreGameStep } from "./PreGameStep";
@@ -26,14 +27,17 @@ export function StepColumns(props: Props) {
   return (
     <>
       <Show when={isPhone()}>
-        <div class="tabs">
-          <PhoneTab selected={!list_shown()} onClick={() => setListShown(false)}>
-            {props.step === "units" ? "Units" : "Cards"}
-          </PhoneTab>
-          <PhoneTab selected={list_shown()} onClick={() => setListShown(true)}>
-            {`Your list · ${heldIn(props.step, props.draft.draft(), props.content)}`}
-          </PhoneTab>
-        </div>
+        <ChoiceTabs
+          items={[
+            { label: props.step === "units" ? "Units" : "Cards", value: false },
+            {
+              label: `Your list · ${heldIn(props.step, props.draft.draft(), props.content)}`,
+              value: true,
+            },
+          ]}
+          value={list_shown()}
+          onChange={(shown) => setListShown(shown)}
+        />
       </Show>
       <div class="grid items-start gap-6 md:grid-cols-[3fr_2fr]">
         <Show when={!isPhone() || !list_shown()}>
@@ -66,6 +70,7 @@ function Catalogue(props: Props) {
           <FactionStep
             content={props.content}
             draft={draft()}
+            creep_card_wanted={props.report?.creep_card_wanted ?? false}
             onFactionCard={changeFactionCard}
             onChange={edit}
           />
@@ -85,17 +90,4 @@ function Catalogue(props: Props) {
     }
   };
   return <>{catalogue()}</>;
-}
-
-function PhoneTab(props: { selected: boolean; onClick: () => void; children: string }) {
-  return (
-    <button
-      type="button"
-      class={["tab flex-1", { "is-sel": props.selected }]}
-      aria-pressed={props.selected ? "true" : "false"}
-      onClick={() => props.onClick()}
-    >
-      <span>{props.children}</span>
-    </button>
-  );
 }

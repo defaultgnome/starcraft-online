@@ -1,4 +1,4 @@
-// The editor checks (TypeScript) on the open map; a row selects the piece it names.
+// The editor checks (the engine's load check and the editor's own); a row selects its piece.
 import { For, Show } from "solid-js";
 import { Panel } from "../../ui/Panel";
 import type { EditorPage } from "./page-state";

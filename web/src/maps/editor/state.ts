@@ -1,4 +1,5 @@
 // The editor's document: pieces with stable ids, converted to and from the file's shape.
+import { byId } from "../../data/ids";
 import type { MapComments, MapFile, MapTerrain, ParsedMap, Point, Segment } from "../schema";
 import type { TerrainKind } from "../schema";
 import { assert } from "./assert";
@@ -164,7 +165,7 @@ export function toMapFile(state: EditorState): { map: MapFile; comments: MapComm
 
 /** The piece with `id`; it must exist. */
 export function pieceById(state: EditorState, id: PieceId): Piece {
-  const piece = state.pieces.find((candidate) => candidate.id === id);
+  const piece = byId(state.pieces, id);
   assert(piece !== undefined, `piece ${id} exists`);
   return piece;
 }

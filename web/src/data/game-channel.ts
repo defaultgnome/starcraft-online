@@ -32,7 +32,7 @@ export interface HeldView {
 }
 
 export interface GameChannelOptions {
-  engine: Pick<Engine, "apply" | "hashView">;
+  engine: Pick<Engine, "applyEvents">;
   now_ms: () => number;
   status(feed: GameFeed): void;
   held(held: HeldView): void;
@@ -167,15 +167,10 @@ function replayed(
   view: GameView,
   message: ServerMessageEvents,
 ): EngineResult<GameView> {
-  let next = view;
-  for (const event of message.events) {
-    const result = engine.apply(next, event);
-    if ("failure" in result) return result;
-    next = result.ok;
-  }
-  const hash = engine.hashView(next);
-  if ("failure" in hash) return hash;
-  return hash.ok === message.hash ? { ok: next } : { failure: "the view's hash differs" };
+  const result = engine.applyEvents(view, message.events);
+  if ("failure" in result) return result;
+  const { view: next, hash } = result.ok;
+  return hash === message.hash ? { ok: next } : { failure: "the view's hash differs" };
 }
 
 /** `replayed`, with a throw (a wasm trap) as one more failure. */

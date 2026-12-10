@@ -21,6 +21,7 @@ const availability = @import("../abilities/availability.zig");
 const content = @import("../content.zig");
 const command = @import("../command.zig");
 const costs = @import("../abilities/costs.zig");
+const payment = @import("../abilities/payment.zig");
 const CardIndex = @import("../player.zig").CardIndex;
 const use_file = @import("../abilities/use.zig");
 
@@ -32,6 +33,12 @@ pub const AbilityOption = struct {
     /// this. An ability here with no card is affordable as it is, and one with cards may be
     /// affordable only through one.
     discounts: []const CardIndex = &.{},
+    /// The ability's options, chosen by `Command.UseAbility.option`; 1 for one that has none.
+    option_count: u8 = 1,
+    /// The cards that may pay its cost, each on its own (`payment.check`).
+    payers: []const CardIndex = &.{},
+    /// For a card's Reaction: the Units the Trigger names, among them the one it is for (R-131).
+    named: []const ids.UnitId = &.{},
 };
 
 pub const Error = scene.Error ||
@@ -124,6 +131,8 @@ fn offer(
             .owner = owner,
             .ability = ability,
             .discounts = discounts,
+            .option_count = written.option_count,
+            .payers = try payersOf(reader, player, owner),
         });
     }
 }
@@ -260,7 +269,39 @@ fn offerReaction(
         .trigger = asked.trigger,
     };
     if (!written.eligible.?(reader, occasion)) return;
-    try found.append(reader.arena, .{ .owner = owner, .ability = ability });
+    try found.append(reader.arena, .{
+        .owner = owner,
+        .ability = ability,
+        .option_count = written.option_count,
+        .payers = try payersOf(reader, asked.player, owner),
+        .named = if (owner == .card) try namedOf(reader.arena, asked.trigger) else &.{},
+    });
+}
+
+fn payersOf(
+    reader: *const Reader,
+    player: ids.PlayerId,
+    owner: AbilityOwner,
+) Allocator.Error![]const CardIndex {
+    const used: ?CardIndex = switch (owner) {
+        .card => |index| index,
+        .unit => null,
+    };
+    return payment.payers(reader.arena, reader.view, player, used);
+}
+
+/// `Trigger.named`, each Unit once. Ids not in the view are kept: nothing here reads the view.
+pub fn namedOf(arena: Allocator, trigger: Trigger) Allocator.Error![]const ids.UnitId {
+    const named = trigger.named();
+    var units: std.ArrayList(ids.UnitId) = .empty;
+    for (named.single) |unit| {
+        const id = unit orelse continue;
+        if (std.mem.findScalar(ids.UnitId, units.items, id) == null) try units.append(arena, id);
+    }
+    for (named.listed) |id| {
+        if (std.mem.findScalar(ids.UnitId, units.items, id) == null) try units.append(arena, id);
+    }
+    return units.items;
 }
 
 /// A card's use also counts once per Round against the Unit it is for (rules 10.2), which the
@@ -369,4 +410,22 @@ fn checkEntry(view: *const GameView, entered: Trigger.Entered) Error!void {
 fn checkRound(round: u8) Error!void {
     if (round < 1) return error.RoundOutOfRange;
     if (round > game_view.round_count_max) return error.RoundOutOfRange;
+}
+
+test "the data names as many options as the engine's option_count" {
+    for (data.units) |profile| {
+        for (profile.abilities) |text| try expectOptionsNamed(text);
+        for (profile.upgrades) |upgrade| {
+            if (upgrade.ability) |text| try expectOptionsNamed(text);
+        }
+    }
+    for (data.faction_cards) |card| for (card.abilities) |text| try expectOptionsNamed(text);
+    for (data.tactical_cards) |card| for (card.abilities) |text| try expectOptionsNamed(text);
+    for (data.creep_cards) |card| for (card.abilities) |text| try expectOptionsNamed(text);
+}
+
+fn expectOptionsNamed(text: data.AbilityText) !void {
+    const count = abilities.ability(text.id).option_count;
+    const named: usize = if (count > 1) count else 0;
+    try std.testing.expectEqual(named, text.options.len);
 }

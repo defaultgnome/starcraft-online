@@ -34,7 +34,7 @@ export function Editor(props: {
 
   const totals = createMemo(() => listTotals(engine(), draft(), props.content.rules_version));
   const checked = createMemo(() => listCheck(engine(), draft(), props.content.rules_version));
-  const issues = createMemo(() => knownIssues(draft(), checked(), totals(), props.content));
+  const issues = createMemo(() => knownIssues(draft(), checked(), props.content));
   const status = (): Status => {
     const failure = engine_error() ?? checked().failure;
     if (failure) return { text: failure, tone: "err" };
@@ -56,7 +56,7 @@ export function Editor(props: {
       />
       <StepTabs
         step={step()}
-        note={(each) => stepNote(each, draft(), totals(), props.content)}
+        note={(each) => stepNote(each, draft(), totals(), checked().check, props.content)}
         issues={engine() ? issues() : null}
         onChoose={setStep}
       />
@@ -64,7 +64,8 @@ export function Editor(props: {
         step={step()}
         content={props.content}
         draft={state}
-        report={checked().check?.report ?? null}
+        // The Faction Card opens most Army Slots: without one, slot counts would mislead.
+        report={draft().faction_card ? (checked().check?.report ?? null) : null}
         lines={totals()?.units ?? null}
         onShow={setShown}
       />

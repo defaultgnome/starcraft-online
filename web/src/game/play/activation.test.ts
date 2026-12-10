@@ -12,6 +12,7 @@ import type {
   Point,
   Unit,
 } from "../../gen/engine";
+import type { HandPlaced } from "../board/board-queries";
 import type { BoardModel, MovePreview } from "../board/board-state";
 import { unitAt } from "../board/test-units";
 import { createPlay } from "./play-state";
@@ -44,6 +45,9 @@ const content = {
   ],
 } as unknown as ContentData;
 const deployStart = { x: 900, y: -63 };
+// The red top edge, and where a Base of radius 63 touches it from outside.
+const edges = [{ a: { x: 600, y: 0 }, b: { x: 1800, y: 0 } }];
+const starts = [{ a: { x: 600, y: -63 }, b: { x: 1800, y: -63 } }];
 const reserve = unitAt(4, [], { deployed: false, profile: "marine", effects: [] });
 
 interface Setup {
@@ -59,7 +63,7 @@ interface Setup {
   /** The Leading Model has no legal end within reach. */
   trapped?: boolean;
   /** What the engine says of a Deploy; by default a 4" reach from an Entry Edge start. */
-  deploy?: DeployCheck;
+  deploy?: Partial<DeployCheck>;
 }
 
 function setup(options: Setup = {}) {
@@ -67,17 +71,30 @@ function setup(options: Setup = {}) {
   const sent: Command[] = [];
   const engine = {
     legalActions: (_: GameView, unit: number) => ({ ok: legal[unit] ?? [] }),
-    moveReach: () => ({ ok: { cells: options.trapped ? "..." : ".#." } }),
-    checkMove: () => ({ ok: { problem: null, path: [], length: 540 } }),
-    checkDeploy: (_: GameView, _unit: number, at: Point) => ({
-      ok: options.deploy ?? { from: deployStart, length: at.y + 63, reach: 400, within: true },
+    // Staying is what the engine judges when a Disengage starts.
+    checkMove: () => ({
+      ok: { problem: options.trapped ? "disengage_fails" : "end_illegal", path: [], length: 0 },
     }),
-    placeFollowers: () => ({ ok: [{ model: 1, at: null, in_coherency: false }] }),
-    checkFollowers: () => ({ ok: { problem: null } }),
+    checkDeploy: (_: GameView, _unit: number, at: Point) => ({
+      ok: {
+        ...{ from: deployStart, length: at.y + 63, reach: 400, within: true },
+        ...{ edges, starts, radius: 63 },
+        ...options.deploy,
+      },
+    }),
+    // Model 1 has no spot; the engine checks the hand placement once it is placed.
+    previewMove: (_: GameView, _move: Move, placed: { model: number }[]) => ({
+      ok: {
+        check: { problem: null, path: [], length: 540 },
+        spots: [{ model: 1, at: null, in_coherency: false }],
+        followers_check: placed.some((hand) => hand.model === 1) ? { problem: null } : null,
+      },
+    }),
   } as unknown as Engine;
   const made = createRoot((dispose) => {
     const [selected, setSelected] = createSignal<number | null>(null, { ownedWrite: true });
     const [draft, setDraft] = createSignal<Move | null>(null, { ownedWrite: true });
+    const [placed, setPlaced] = createSignal<HandPlaced[]>([], { ownedWrite: true });
     const [view, setView] = createSignal(viewOf(activation(), options.extra, options.colour));
     const board = {
       selected,
@@ -87,18 +104,18 @@ function setup(options: Setup = {}) {
       setDeployPick: vi.fn(),
       setMarked: vi.fn(),
       setDraft: vi.fn((move: Move | null) => void setDraft(move)),
-      setPlaced: vi.fn(),
+      setPlaced: vi.fn((hands: HandPlaced[]) => void setPlaced(hands)),
       preview: () => {
         const move = draft();
         if (move === null) return { kind: "waiting" };
-        const check = { problem: options.problem ?? null, path: [], length: 540 };
+        const stays = options.trapped && move.to.x === 500 && move.to.y === 500;
+        const problem = stays ? "disengage_fails" : (options.problem ?? null);
+        const check = { problem, path: [], length: 540 };
         const lost = options.lost ?? [];
-        const rest = {
-          followers: [],
-          manual: [],
-          hand_problem: options.handProblem ?? null,
-          placed: [],
-        };
+        const hand_problem = options.handProblem ?? null;
+        // The engine takes the hand placement unless it names a problem with it.
+        const taken = hand_problem === null ? placed().map((hand) => hand.at) : [];
+        const rest = { followers: [], manual: taken, hand_problem, placed: placed() };
         return { kind: "ok", value: { move, check, lost, ...rest } };
       },
     };
@@ -244,14 +261,8 @@ describe("activation", () => {
     // Model 1 is trailing, so it is placed: the Leading Model stays 0 and the reach is kept.
     expect(board.setReach).not.toHaveBeenCalled();
     expect(board.setPlaced).toHaveBeenLastCalledWith([{ model: 1, at: { x: 650, y: 650 } }]);
-    const followers = [{ x: 650, y: 650 }];
-    expect(play.staged()).toEqual({
-      kind: "move",
-      unit: 5,
-      leader: 0,
-      to: { x: 600, y: 600 },
-      followers,
-    });
+    // The followers are read from the board's answer when the move is sent.
+    expect(play.staged()).toEqual({ kind: "move", unit: 5, leader: 0, to: { x: 600, y: 600 } });
     act(() => play.drag(drag(650, 1, "cancel")));
     expect(play.staged()).toEqual({ kind: "move", unit: 5, leader: 0, to: { x: 600, y: 600 } });
     act(() => play.drag(drag(650, 1)));
@@ -279,7 +290,7 @@ describe("activation", () => {
   });
 
   it("offers a trapped Disengage in place, behind a removal warning (R-063)", () => {
-    const { play, sent, pick, act, dispose } = setup({ trapped: true, problem: "end_illegal" });
+    const { play, sent, pick, act, dispose } = setup({ trapped: true });
     pick(5);
     act(() => play.chooseAction("disengage"));
     const in_place = { kind: "disengage", unit: 5, leader: 0, to: { x: 500, y: 500 } };
@@ -293,7 +304,7 @@ describe("activation", () => {
     dispose();
   });
 
-  it("lets a trapped Disengage still be aimed, as the reach may miss an end", () => {
+  it("lets a trapped Disengage still be aimed elsewhere, which the engine refuses", () => {
     const { play, pick, act, dispose } = setup({ trapped: true, problem: "end_illegal" });
     pick(5);
     act(() => play.chooseAction("disengage"));
@@ -317,7 +328,8 @@ describe("activation", () => {
   it("warns before an ability's move removes Models, as for any move (C7)", () => {
     const { play, board, sent, act, dispose } = setup({ lost: [1] });
     const to = { x: 600, y: 600 };
-    const move = {
+    const move: Move = {
+      kind: "move",
       unit: 5,
       leader: 0,
       to,

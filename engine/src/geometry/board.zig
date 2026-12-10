@@ -11,6 +11,11 @@ const shapes = @import("shapes.zig");
 /// One bit per `TerrainId`.
 pub const TerrainMask = u64;
 
+/// The bit of `id` in a `TerrainMask`.
+pub fn terrainBit(id: ids.TerrainId) TerrainMask {
+    return @as(TerrainMask, 1) << @intCast(id);
+}
+
 /// What a line of sight starts or ends at.
 pub const Viewpoint = struct {
     circle: shapes.Circle,
@@ -93,7 +98,7 @@ pub const Board = struct {
 
     pub fn isPresent(board: *const Board, id: ids.TerrainId) bool {
         assert(id < board.battlefield.terrain.len);
-        return board.present & (@as(TerrainMask, 1) << @intCast(id)) != 0;
+        return board.present & terrainBit(id) != 0;
     }
 };
 

@@ -5,8 +5,6 @@ const controls = {
   ruler: "Tab",
   line_of_sight: "KeyS",
   grid: "KeyG",
-  effects: "KeyE",
-  zones: "KeyZ",
 };
 const press = { code: "KeyS", in_input: false, on_board: false, modified: false };
 

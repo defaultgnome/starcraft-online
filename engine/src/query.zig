@@ -50,6 +50,7 @@ pub const AbilityOption = abilities.AbilityOption;
 pub const usableAbilities = abilities.usableAbilities;
 pub const usableAbilitiesOf = abilities.usableAbilitiesOf;
 pub const eligibleReactions = abilities.eligibleReactions;
+pub const triggerNamed = abilities.namedOf;
 pub const Control = markers.Control;
 pub const markerControl = markers.markerControl;
 pub const availableSupply = supply.availableSupply;
@@ -92,23 +93,15 @@ pub fn legalActionsOf(reader: *const Reader, unit_id: ids.UnitId) []const action
         .reaction_window, .choice, .draft_pick, .charge_move, .casualties => return &.{},
         .ability_input => return &.{},
     }
-    // In the Movement Phase a Unit in Reserves only Deploys, and no other Unit does.
-    if (view.phase == .movement) {
-        return if (unit.deployed) &.{ .move, .disengage, .hold } else &.{.deploy};
-    }
-    if (view.phase != .assault) return action.actionsInPhase(view.phase);
-    const extra = if (unit.onBattlefield()) mission_action.offered(reader, unit_id) else null;
-    return assaultActions(penalised, extra);
+    const offered = action.unitActionsInPhase(view.phase, unit.deployed, penalised);
+    if (view.phase != .assault or !unit.onBattlefield()) return offered;
+    const extra = mission_action.offered(reader, unit_id) orelse return offered;
+    return withMission(penalised, extra);
 }
 
-fn assaultActions(
-    disengage_penalty: bool,
-    mission: ?action.ActionKind,
-) []const action.ActionKind {
+/// `unitActionsInPhase` in the Assault Phase, and the Mission Action.
+fn withMission(disengage_penalty: bool, extra: action.ActionKind) []const action.ActionKind {
     // A Disengage takes Ranged Attack and Charge for the Round (rules 8.5.4).
-    const extra = mission orelse {
-        return if (disengage_penalty) &.{ .run, .hold } else action.actionsInPhase(.assault);
-    };
     if (extra == .gather) {
         if (disengage_penalty) return &.{ .run, .hold, .gather };
         return &.{ .run, .hold, .ranged_attack, .charge, .gather };

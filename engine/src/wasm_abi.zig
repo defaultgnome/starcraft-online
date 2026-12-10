@@ -1,6 +1,10 @@
 //! What `engine.wasm`'s exports do, kept here so it is testable natively; `wasm.zig` only
-//! exports it. Each call reads one JSON input document and returns a result buffer: a
+//! exports it. Each query reads one JSON input document and returns a result buffer: a
 //! little-endian `u32` byte length, then that many bytes of JSON `WasmResult`.
+//!
+//! `queries` is the one list of them: `wasm.zig` exports each entry, and `typescript_exports`
+//! declares each. An export's input names its view by a `ViewStore` handle (`setViewJson`), so
+//! the view is sent and parsed once; `queryJson` takes the view inline instead, for tests.
 
 const std = @import("std");
 const assert = std.debug.assert;
@@ -9,8 +13,9 @@ const data = @import("data");
 const ids = @import("ids.zig");
 const game = @import("game.zig");
 const query = @import("query.zig");
-const scene = @import("query/scene.zig");
 const Scratch = @import("query/Scratch.zig");
+const preview = @import("query/preview.zig");
+const sight = @import("query/sight.zig");
 const Reader = @import("abilities/reader.zig").Reader;
 const lists = @import("lists.zig");
 const map_preview = @import("map_preview.zig");
@@ -22,19 +27,28 @@ const Event = @import("event.zig").Event;
 const GameView = @import("game_view.zig").GameView;
 const Trigger = @import("trigger.zig").Trigger;
 
+pub const ViewStore = @import("query/ViewStore.zig");
+
 /// Soft limit, bytes: the largest JSON input a call accepts. A full game view is a few tens of
 /// kilobytes; larger input is refused with a `failure` result.
 pub const input_len_max = 1 << 20;
 
 const RunError = game.ApplyError || query.Error || map_preview.Error ||
-    error{UnknownWeapon};
+    error{ UnknownWeapon, UnknownView };
 
 /// Bytes before the JSON in a result buffer: the JSON's length.
 pub const result_header_len = 4;
 
+/// `applyEvents`: the server's events, applied in order.
 pub const ApplyInput = struct {
     view: GameView,
-    event: Event,
+    events: []const Event,
+};
+
+/// The view after `applyEvents`, and its State hash: 16 hex digits.
+pub const Applied = struct {
+    view: GameView,
+    hash: []const u8,
 };
 
 pub const LegalActionsInput = struct {
@@ -77,6 +91,13 @@ pub const FollowersInput = struct {
     followers: []const geometry.Point,
 };
 
+/// `previewMove`: a move, and the Models the player put down by hand.
+pub const PreviewMoveInput = struct {
+    view: GameView,
+    move: query.Move,
+    placed: []const preview.HandPlaced,
+};
+
 /// `checkDeploy`: a Unit in Reserves and the spot its Leading Model would end on.
 pub const DeployInput = struct {
     view: GameView,
@@ -96,7 +117,7 @@ pub const UnitPairInput = struct {
     b: ids.UnitId,
 };
 
-/// One Unit: `unitWeapons`, `chargeTargets` and `usableAbilities`.
+/// One Unit: `unitWeapons`, `chargeTargets`, `usableAbilities` and `visibleModelsAll`.
 pub const UnitInput = struct {
     view: GameView,
     unit: ids.UnitId,
@@ -149,221 +170,196 @@ pub fn WasmResult(comptime T: type) type {
     };
 }
 
-/// Result buffer for `ApplyInput` JSON; the caller frees it with `gpa`.
-pub fn applyJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
-    return call(gpa, ApplyInput, GameView, applyInput, input_json);
+/// Every query `engine.wasm` exports, by export name. `run` takes the arena (or not), then the
+/// whole `Input` or its fields in order; a `*const T` parameter takes the field's address. Its
+/// result is the query's output. `doc` is the export's comment in `EngineExports`.
+pub const queries = .{
+    .{ .name = "applyEvents", .Input = ApplyInput, .run = applyEvents, .doc =
+    \\JSON `ApplyInput` in, `WasmResult<{ view: GameView; hash: string }>` out: the events
+    \\applied in order, and the State hash of the view after them. Fails at the first refused one.
+    },
+    .{ .name = "legalActions", .Input = LegalActionsInput, .run = legalActions, .doc =
+    \\JSON `LegalActionsInput` in, `WasmResult<ActionKind[]>` out.
+    },
+    .{ .name = "validateList", .Input = ValidateListInput, .run = validateList, .doc =
+    \\JSON `ValidateListInput` in, `WasmResult<ListCheck>` out.
+    },
+    .{ .name = "listTotals", .Input = ListTotalsInput, .run = listTotals, .doc =
+    \\JSON `ListTotalsInput` in, `WasmResult<Totals>` out: what a pick costs.
+    },
+    .{ .name = "tableLimits", .Input = lists.TableSettings, .run = lists.limitsOf, .doc =
+    \\JSON `TableSettings` in, `WasmResult<TableLimits>` out.
+    },
+    .{ .name = "supply", .Input = HashViewInput, .run = query.supplyReport, .doc =
+    \\JSON `HashViewInput` in, `WasmResult<SupplyReport>` out.
+    },
+    .{ .name = "checkMove", .Input = MoveInput, .run = query.checkMove, .doc =
+    \\Is this move of the Leading Model legal, and by which way. JSON `MoveInput` in,
+    \\`WasmResult<MoveCheck>` out. `move.waypoints` (up to 32)
+    \\null takes the shortest way, `move.distance` (at most 8192) null is the card's Speed,
+    \\`move.kind` the Action judged (a Disengage that stays may fail). Not for a Deploy.
+    },
+    .{ .name = "checkDeploy", .Input = DeployInput, .run = query.checkDeploy, .doc =
+    \\Is this spot within a Deploy's reach. JSON `DeployInput` in, `WasmResult<DeployCheck>`
+    \\out.
+    \\`from` is the best start over the player's Entry Edges, `length` the way from it (1/100
+    \\inch, rounded down) and `reach` the Unit's Speed in Reserves. Walls are left to Confirm.
+    \\`edges` are the Entry Edges, `starts` where a Base of `radius` touches each from outside.
+    },
+    .{ .name = "placeFollowers", .Input = MoveInput, .run = query.placeFollowers, .doc =
+    \\Where the rest of the Unit goes after a legal move: JSON `MoveInput` in,
+    \\`WasmResult<Spot[]>` out. A Spot with `at` null has no legal place (a casualty).
+    },
+    .{ .name = "checkFollowers", .Input = FollowersInput, .run = query.checkFollowers, .doc =
+    \\Are these hand-placed Followers legal after a legal move (R-081): JSON `FollowersInput`
+    \\in, `WasmResult<FollowersCheck>` out. `followers` holds one point per Follower.
+    },
+    .{ .name = "previewMove", .Input = PreviewMoveInput, .run = preview.previewMove, .doc =
+    \\`checkMove`, `placeFollowers` and `checkFollowers` in one call: JSON
+    \\`{ view, move, placed: { model, at }[] }` in, `WasmResult<{ check: MoveCheck;
+    \\spots: Spot[]; followers_check: FollowersCheck | null }>` out. `spots` is empty unless the
+    \\move is legal; `followers_check` is null unless `placed` covers every Spot with no place.
+    },
+    .{ .name = "moveReach", .Input = MoveReachInput, .run = query.moveReach, .doc =
+    \\The shading of a Move, Run or Disengage: JSON `MoveReachInput` in,
+    \\`WasmResult<Shading>` out. `cells` holds `rows` rows of `columns` characters, '#' where
+    \\the Leading Model's centre may end; cell (column, row) is centred on
+    \\`first + step * (column, row)`. `reach.distance` is at most 3000, null the card's Speed.
+    },
+    .{ .name = "visibleModels", .Input = UnitPairInput, .run = query.visibleModels, .doc =
+    \\Line of sight: JSON `UnitPairInput` in, `WasmResult<number[][]>` out. Entry i lists the
+    \\Models of Unit `b` that Model i of Unit `a` sees. Range is not considered.
+    },
+    .{ .name = "visibleModelsAll", .Input = UnitInput, .run = sight.visibleModelsAll, .doc =
+    \\`visibleModels` from `unit` to every other Unit on the battlefield: JSON `UnitInput` in,
+    \\`WasmResult<{ unit: number; seen: number[][] }[]>` out, in view order.
+    },
+    .{ .name = "measure", .Input = UnitPairInput, .run = query.measure, .doc =
+    \\Between two Units: JSON `UnitPairInput` in, `WasmResult<Measure>` out.
+    },
+    .{ .name = "validTargets", .Input = ValidTargetsInput, .run = query.validTargets, .doc =
+    \\JSON `ValidTargetsInput` in, `WasmResult<TargetOption[]>` out: what the weapon may
+    \\be aimed at without a spotter. None for a template weapon.
+    },
+    .{ .name = "unitWeapons", .Input = UnitInput, .run = query.unitWeapons, .doc =
+    \\JSON `UnitInput` in, `WasmResult<UnitWeapon[]>` out: weapons by loadout slot.
+    },
+    .{ .name = "chargeTargets", .Input = UnitInput, .run = query.chargeTargets, .doc =
+    \\JSON `UnitInput` in, `WasmResult<number[]>` out: the enemy Units a Charge may name.
+    \\Distance is not considered.
+    },
+    .{ .name = "usableAbilities", .Input = UnitInput, .run = query.usableAbilities, .doc =
+    \\JSON `UnitInput` in, `WasmResult<AbilityOption[]>` out.
+    },
+    .{
+        .name = "eligibleReactions",
+        .Input = EligibleReactionsInput,
+        .run = query.eligibleReactions,
+        .doc = "JSON `EligibleReactionsInput` in, `WasmResult<AbilityOption[]>` out.",
+    },
+    .{ .name = "triggerNamed", .Input = Trigger, .run = query.triggerNamed, .doc =
+    \\JSON `Trigger` in, `WasmResult<number[]>` out: the Units the Trigger names, each once.
+    },
+    .{ .name = "markerControl", .Input = MarkerControlInput, .run = query.markerControl, .doc =
+    \\JSON `MarkerControlInput` in, `WasmResult<Control>` out.
+    },
+    .{
+        .name = "availableSupply",
+        .Input = AvailableSupplyInput,
+        .run = query.availableSupply,
+        .doc =
+        \\JSON `AvailableSupplyInput` in, `WasmResult<number | null>` out. Null is unlimited.
+        ,
+    },
+    .{ .name = "hashView", .Input = HashViewInput, .run = query.hashView, .doc =
+    \\JSON `HashViewInput` in, `WasmResult<string>` out: 16 hex digits.
+    },
+    .{
+        .name = "checkBattlefield",
+        .Input = BattlefieldInput,
+        .run = map_preview.checkBattlefield,
+        .doc = "The load check. JSON `BattlefieldInput` in, `WasmResult<BattlefieldCheck>` out.",
+    },
+    .{ .name = "lineOfSight", .Input = LineOfSightInput, .run = map_preview.lineOfSight, .doc =
+    \\JSON `LineOfSightInput` in, `WasmResult<LineOfSight>` out. A base of radius 1 is a
+    \\point.
+    },
+    .{
+        .name = "clearanceObstacles",
+        .Input = BattlefieldInput,
+        .run = map_preview.clearanceObstacles,
+        .doc =
+        \\JSON `BattlefieldInput` in, `WasmResult<ClearanceObstacles>` out: Gap Clearance of 1"
+        \\(small) and 3" (large) as closure segments.
+        ,
+    },
+};
+
+/// Result buffer of the export `entry` (one of `queries`); the caller frees it with
+/// `gpa`. The input's `view`, if it has one, is a handle into `store`.
+pub fn exportJson(
+    comptime entry: anytype,
+    gpa: Allocator,
+    store: *const ViewStore,
+    input_json: []const u8,
+) Allocator.Error![]u8 {
+    return call(gpa, entry, store, input_json);
 }
 
-/// Result buffer for `LegalActionsInput` JSON; the caller frees it with `gpa`.
-pub fn legalActionsJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
-    return call(gpa, LegalActionsInput, []const ActionKind, legalActionsInput, input_json);
+/// The query `name` over JSON with the view inline, to a result buffer the caller frees with
+/// `gpa`. For tests: the browser sends a handle (`exportJson`).
+pub fn queryJson(comptime name: []const u8) JsonCall {
+    inline for (queries) |entry| {
+        if (comptime std.mem.eql(u8, entry.name, name)) return struct {
+            fn json(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
+                return call(gpa, entry, null, input_json);
+            }
+        }.json;
+    }
+    @compileError("no query is named " ++ name);
 }
 
-/// Result buffer for `ValidateListInput` JSON; the caller frees it with `gpa`.
-pub fn validateListJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
-    return call(gpa, ValidateListInput, ListCheck, validateListInput, input_json);
+pub const JsonCall = fn (Allocator, []const u8) Allocator.Error![]u8;
+
+// By name for `engine/tests/query.zig` and `view_redaction_test.zig`.
+pub const checkMoveJson = queryJson("checkMove");
+pub const placeFollowersJson = queryJson("placeFollowers");
+pub const checkFollowersJson = queryJson("checkFollowers");
+pub const moveReachJson = queryJson("moveReach");
+pub const visibleModelsJson = queryJson("visibleModels");
+pub const measureJson = queryJson("measure");
+pub const validTargetsJson = queryJson("validTargets");
+pub const unitWeaponsJson = queryJson("unitWeapons");
+pub const chargeTargetsJson = queryJson("chargeTargets");
+pub const usableAbilitiesJson = queryJson("usableAbilities");
+pub const eligibleReactionsJson = queryJson("eligibleReactions");
+pub const markerControlJson = queryJson("markerControl");
+pub const availableSupplyJson = queryJson("availableSupply");
+pub const hashViewJson = queryJson("hashView");
+
+/// Holds the `GameView` JSON in `store`: a result buffer of `WasmResult(Handle)`, which the
+/// caller frees with `gpa`.
+pub fn setViewJson(gpa: Allocator, store: *ViewStore, input_json: []const u8) Allocator.Error![]u8 {
+    const result: WasmResult(ViewStore.Handle) = result: {
+        if (input_json.len > input_len_max) break :result .{ .failure = too_large };
+        const handle = store.put(gpa, input_json) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.UnreadableView => break :result .{ .failure = unreadable },
+            error.TooManyViews => break :result .{ .failure = "The engine holds too many views." },
+        };
+        break :result .{ .ok = handle };
+    };
+    return encode(gpa, result);
 }
 
-/// Result buffer for `ListTotalsInput` JSON; the caller frees it with `gpa`.
-pub fn listTotalsJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
-    return call(gpa, ListTotalsInput, lists.Totals, listTotalsInput, input_json);
+fn applyEvents(arena: Allocator, input: ApplyInput) RunError!Applied {
+    var view = input.view;
+    // Bounded by `input_len_max`: each event is a few bytes of JSON at least.
+    for (input.events) |event| try game.apply(arena, &view, event);
+    return .{ .view = view, .hash = try query.hashView(arena, &view) };
 }
 
-/// Result buffer for `TableSettings` JSON; the caller frees it with `gpa`.
-pub fn tableLimitsJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
-    return call(gpa, lists.TableSettings, lists.TableLimits, tableLimitsInput, input_json);
-}
-
-/// Result buffer for `HashViewInput` JSON; the caller frees it with `gpa`.
-pub fn supplyJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
-    return call(gpa, HashViewInput, query.SupplyReport, supplyInput, input_json);
-}
-
-/// Result buffer for `MoveInput` JSON; the caller frees it with `gpa`.
-pub fn checkMoveJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
-    return call(gpa, MoveInput, query.MoveCheck, checkMoveInput, input_json);
-}
-
-fn checkMoveInput(arena: Allocator, input: MoveInput) RunError!query.MoveCheck {
-    return query.checkMove(arena, &input.view, input.move);
-}
-
-/// Result buffer for `DeployInput` JSON; the caller frees it with `gpa`.
-pub fn checkDeployJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
-    return call(gpa, DeployInput, query.DeployCheck, checkDeployInput, input_json);
-}
-
-fn checkDeployInput(arena: Allocator, input: DeployInput) RunError!query.DeployCheck {
-    return query.checkDeploy(arena, &input.view, input.unit, input.to);
-}
-
-/// Result buffer for `MoveInput` JSON; the caller frees it with `gpa`.
-pub fn placeFollowersJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
-    return call(gpa, MoveInput, []const query.Follower, placeFollowersInput, input_json);
-}
-
-/// Result buffer for `FollowersInput` JSON; the caller frees it with `gpa`.
-pub fn checkFollowersJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
-    return call(gpa, FollowersInput, query.FollowersCheck, checkFollowersInput, input_json);
-}
-
-fn checkFollowersInput(arena: Allocator, input: FollowersInput) RunError!query.FollowersCheck {
-    return query.checkFollowers(arena, &input.view, input.move, input.followers);
-}
-
-/// Result buffer for `MoveReachInput` JSON; the caller frees it with `gpa`.
-pub fn moveReachJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
-    return call(gpa, MoveReachInput, query.Shading, moveReachInput, input_json);
-}
-
-/// Result buffer for `UnitPairInput` JSON; the caller frees it with `gpa`.
-pub fn visibleModelsJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
-    const Seen = []const []const ids.ModelIndex;
-    return call(gpa, UnitPairInput, Seen, visibleModelsInput, input_json);
-}
-
-/// Result buffer for `UnitPairInput` JSON; the caller frees it with `gpa`.
-pub fn measureJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
-    return call(gpa, UnitPairInput, query.Measure, measureInput, input_json);
-}
-
-/// Result buffer for `ValidTargetsInput` JSON; the caller frees it with `gpa`.
-pub fn validTargetsJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
-    const Options = []const query.TargetOption;
-    return call(gpa, ValidTargetsInput, Options, validTargetsInput, input_json);
-}
-
-/// Result buffer for `UnitInput` JSON; the caller frees it with `gpa`.
-pub fn unitWeaponsJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
-    return call(gpa, UnitInput, []const query.UnitWeapon, unitWeaponsInput, input_json);
-}
-
-/// Result buffer for `UnitInput` JSON; the caller frees it with `gpa`.
-pub fn chargeTargetsJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
-    return call(gpa, UnitInput, []const ids.UnitId, chargeTargetsInput, input_json);
-}
-
-/// Result buffer for `UnitInput` JSON; the caller frees it with `gpa`.
-pub fn usableAbilitiesJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
-    const Options = []const query.AbilityOption;
-    return call(gpa, UnitInput, Options, usableAbilitiesInput, input_json);
-}
-
-/// Result buffer for `EligibleReactionsInput` JSON; the caller frees it with `gpa`.
-pub fn eligibleReactionsJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
-    const Options = []const query.AbilityOption;
-    return call(gpa, EligibleReactionsInput, Options, eligibleReactionsInput, input_json);
-}
-
-/// Result buffer for `MarkerControlInput` JSON; the caller frees it with `gpa`.
-pub fn markerControlJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
-    return call(gpa, MarkerControlInput, query.Control, markerControlInput, input_json);
-}
-
-/// Result buffer for `AvailableSupplyInput` JSON; the caller frees it with `gpa`.
-pub fn availableSupplyJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
-    return call(gpa, AvailableSupplyInput, ?i32, availableSupplyInput, input_json);
-}
-
-/// Result buffer for `HashViewInput` JSON; the caller frees it with `gpa`.
-pub fn hashViewJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
-    return call(gpa, HashViewInput, []const u8, hashViewInput, input_json);
-}
-
-/// Result buffer for `BattlefieldInput` JSON; the caller frees it with `gpa`.
-pub fn checkBattlefieldJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
-    const Check = map_preview.BattlefieldCheck;
-    return call(gpa, BattlefieldInput, Check, checkBattlefieldInput, input_json);
-}
-
-/// Result buffer for `LineOfSightInput` JSON; the caller frees it with `gpa`.
-pub fn lineOfSightJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
-    return call(gpa, LineOfSightInput, map_preview.LineOfSight, lineOfSightInput, input_json);
-}
-
-/// Result buffer for `BattlefieldInput` JSON; the caller frees it with `gpa`.
-pub fn clearanceObstaclesJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
-    const Found = map_preview.ClearanceObstacles;
-    return call(gpa, BattlefieldInput, Found, clearanceObstaclesInput, input_json);
-}
-
-fn checkBattlefieldInput(
-    arena: Allocator,
-    input: BattlefieldInput,
-) RunError!map_preview.BattlefieldCheck {
-    _ = arena;
-    return map_preview.checkBattlefield(&input.map);
-}
-
-fn lineOfSightInput(arena: Allocator, input: LineOfSightInput) RunError!map_preview.LineOfSight {
-    return map_preview.lineOfSight(arena, &input.map, input.a, input.b);
-}
-
-fn clearanceObstaclesInput(
-    arena: Allocator,
-    input: BattlefieldInput,
-) RunError!map_preview.ClearanceObstacles {
-    return map_preview.clearanceObstacles(arena, &input.map);
-}
-
-fn validTargetsInput(
-    arena: Allocator,
-    input: ValidTargetsInput,
-) RunError![]const query.TargetOption {
-    return query.validTargets(arena, &input.view, input.unit, input.weapon);
-}
-
-fn unitWeaponsInput(arena: Allocator, input: UnitInput) RunError![]const query.UnitWeapon {
-    return query.unitWeapons(arena, &input.view, input.unit);
-}
-
-fn chargeTargetsInput(arena: Allocator, input: UnitInput) RunError![]const ids.UnitId {
-    return query.chargeTargets(arena, &input.view, input.unit);
-}
-
-fn usableAbilitiesInput(arena: Allocator, input: UnitInput) RunError![]const query.AbilityOption {
-    return query.usableAbilities(arena, &input.view, input.unit);
-}
-
-fn eligibleReactionsInput(
-    arena: Allocator,
-    input: EligibleReactionsInput,
-) RunError![]const query.AbilityOption {
-    return query.eligibleReactions(arena, &input.view, input.player, input.trigger);
-}
-
-fn markerControlInput(arena: Allocator, input: MarkerControlInput) RunError!query.Control {
-    return query.markerControl(arena, &input.view, input.marker);
-}
-
-fn availableSupplyInput(arena: Allocator, input: AvailableSupplyInput) RunError!?i32 {
-    return query.availableSupply(arena, &input.view, input.player);
-}
-
-fn hashViewInput(arena: Allocator, input: HashViewInput) RunError![]const u8 {
-    return query.hashView(arena, &input.view);
-}
-
-fn placeFollowersInput(arena: Allocator, input: MoveInput) RunError![]const query.Follower {
-    return query.placeFollowers(arena, &input.view, input.move);
-}
-
-fn moveReachInput(arena: Allocator, input: MoveReachInput) RunError!query.Shading {
-    return query.moveReach(arena, &input.view, input.reach);
-}
-
-fn visibleModelsInput(
-    arena: Allocator,
-    input: UnitPairInput,
-) RunError![]const []const ids.ModelIndex {
-    return query.visibleModels(arena, &input.view, input.a, input.b);
-}
-
-fn measureInput(arena: Allocator, input: UnitPairInput) RunError!query.Measure {
-    return query.measure(arena, &input.view, input.a, input.b);
-}
-
-fn validateListInput(arena: Allocator, input: ValidateListInput) game.ApplyError!ListCheck {
+fn validateList(arena: Allocator, input: ValidateListInput) game.ApplyError!ListCheck {
     const report = try lists.validate(
         arena,
         input.list,
@@ -375,7 +371,7 @@ fn validateListInput(arena: Allocator, input: ValidateListInput) game.ApplyError
     return .{ .report = report, .messages = messages };
 }
 
-fn listTotalsInput(arena: Allocator, input: ListTotalsInput) game.ApplyError!lists.Totals {
+fn listTotals(arena: Allocator, input: ListTotalsInput) game.ApplyError!lists.Totals {
     return lists.totals(arena, input.rules_version, .{
         .tactical_cards = input.tactical_cards,
         .creep_card = input.creep_card,
@@ -383,24 +379,7 @@ fn listTotalsInput(arena: Allocator, input: ListTotalsInput) game.ApplyError!lis
     }, input.table_settings);
 }
 
-fn tableLimitsInput(_: Allocator, input: lists.TableSettings) RunError!lists.TableLimits {
-    return lists.limitsOf(input);
-}
-
-fn supplyInput(arena: Allocator, input: HashViewInput) RunError!query.SupplyReport {
-    return query.supplyReport(arena, &input.view);
-}
-
-fn applyInput(arena: Allocator, input: ApplyInput) game.ApplyError!GameView {
-    var view = input.view;
-    try game.apply(arena, &view, input.event);
-    return view;
-}
-
-fn legalActionsInput(
-    arena: Allocator,
-    input: LegalActionsInput,
-) RunError![]const ActionKind {
+fn legalActions(arena: Allocator, input: LegalActionsInput) RunError![]const ActionKind {
     // `legalActionsOf` expects a view that loads as a board; the one built to check it is kept.
     var scratch: Scratch = .{ .arena = arena };
     _ = try scratch.boardOf(&input.view);
@@ -409,6 +388,9 @@ fn legalActionsInput(
     try scratch.check();
     return actions;
 }
+
+const too_large = "Input is larger than the engine accepts.";
+const unreadable = "The engine could not read that input.";
 
 /// The one human message of a refused call.
 fn message(err: RunError) []const u8 {
@@ -423,6 +405,7 @@ fn message(err: RunError) []const u8 {
         error.UnitNotOnBattlefield => "That Unit is not on the battlefield.",
         error.UnknownModel => "There is no such Model.",
         error.UnknownWeapon => "There is no such weapon.",
+        error.UnknownView => "The engine does not hold that view.",
         error.UnitCannotMove => "That Unit cannot move.",
         error.DistanceTooLong => "That distance is too long to check.",
         error.TooManyWaypoints => "That move has too many waypoints.",
@@ -453,30 +436,99 @@ fn message(err: RunError) []const u8 {
     };
 }
 
-/// One arena per call: parse, run, then encode into a buffer from `gpa`.
+/// One arena per call: parse, run, then encode into a buffer from `gpa`. With a `store`, the
+/// input's `view` is a handle into it; without one, the view itself.
 fn call(
     gpa: Allocator,
-    comptime Input: type,
-    comptime Output: type,
-    comptime run: fn (Allocator, Input) RunError!Output,
+    comptime entry: anytype,
+    store: ?*const ViewStore,
     input_json: []const u8,
 ) Allocator.Error![]u8 {
     var arena_state: std.heap.ArenaAllocator = .init(gpa);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
-    const result: WasmResult(Output) = result: {
-        if (input_json.len > input_len_max) {
-            break :result .{ .failure = "Input is larger than the engine accepts." };
-        }
-        const parsed = std.json.parseFromSliceLeaky(Input, arena, input_json, .{});
+    const result: WasmResult(OutputOf(entry.run)) = result: {
+        if (input_json.len > input_len_max) break :result .{ .failure = too_large };
+        const parsed = inputOf(entry.Input, arena, store, input_json);
         const input = parsed catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
-            else => break :result .{ .failure = "The engine could not read that input." },
+            error.UnknownView => break :result .{ .failure = message(error.UnknownView) },
+            else => break :result .{ .failure = unreadable },
         };
-        const output = run(arena, input) catch |err| break :result .{ .failure = message(err) };
+        const output = runWhole(entry.Input, entry.run, arena, input) catch |err| {
+            break :result .{ .failure = message(err) };
+        };
         break :result .{ .ok = output };
     };
     return encode(gpa, result);
+}
+
+/// Parses `Input`, its `view` looked up in `store` when there is one.
+fn inputOf(
+    comptime Input: type,
+    arena: Allocator,
+    store: ?*const ViewStore,
+    input_json: []const u8,
+) (std.json.ParseError(std.json.Scanner) || error{UnknownView})!Input {
+    const held = store orelse return std.json.parseFromSliceLeaky(Input, arena, input_json, .{});
+    if (comptime !@hasField(Input, "view")) {
+        return std.json.parseFromSliceLeaky(Input, arena, input_json, .{});
+    }
+    const wire = try std.json.parseFromSliceLeaky(Wire(Input), arena, input_json, .{});
+    var input: Input = undefined;
+    inline for (@typeInfo(Input).@"struct".field_names) |name| {
+        if (comptime std.mem.eql(u8, name, "view")) continue;
+        @field(input, name) = @field(wire, name);
+    }
+    input.view = (held.get(wire.view) orelse return error.UnknownView).*;
+    return input;
+}
+
+/// `Input` with a `ViewStore.Handle` for its `view`.
+fn Wire(comptime Input: type) type {
+    const info = @typeInfo(Input).@"struct";
+    var types: [info.field_types.len]type = info.field_types[0..info.field_types.len].*;
+    for (info.field_names, &types) |name, *T| {
+        if (std.mem.eql(u8, name, "view")) T.* = ViewStore.Handle;
+    }
+    return @Struct(.auto, null, info.field_names, &types, info.field_attrs);
+}
+
+/// What `run` answers with: its result, less any error.
+fn OutputOf(comptime run: anytype) type {
+    const Return = @typeInfo(@TypeOf(run)).@"fn".return_type.?;
+    return switch (@typeInfo(Return)) {
+        .error_union => |info| info.payload,
+        else => Return,
+    };
+}
+
+/// Calls `run` with the arena if it takes one, then the whole input or its fields in order.
+fn runWhole(
+    comptime Input: type,
+    comptime run: anytype,
+    arena: Allocator,
+    input: Input,
+) RunError!OutputOf(run) {
+    const params = @typeInfo(@TypeOf(run)).@"fn".param_types;
+    const takes_arena = params.len > 0 and params[0].? == Allocator;
+    const first: usize = if (takes_arena) 1 else 0;
+    var args: std.meta.ArgsTuple(@TypeOf(run)) = undefined;
+    if (takes_arena) args[0] = arena;
+    if (comptime params.len == first + 1 and params[first].? == Input) {
+        args[first] = input;
+        return @call(.auto, run, args);
+    }
+    const names = @typeInfo(Input).@"struct".field_names;
+    comptime assert(params.len == first + names.len);
+    inline for (names, first..) |name, index| {
+        const Field = @TypeOf(@field(input, name));
+        args[index] = if (comptime params[index].? == *const Field)
+            &@field(input, name)
+        else
+            @field(input, name);
+    }
+    return @call(.auto, run, args);
 }
 
 fn encode(gpa: Allocator, result: anytype) Allocator.Error![]u8 {
@@ -494,112 +546,58 @@ fn encode(gpa: Allocator, result: anytype) Allocator.Error![]u8 {
 }
 
 /// The exports of `engine.wasm` (see `wasm.zig`), appended to the generated `engine.d.ts`.
-pub const typescript_exports =
-    \\export type WasmResult<T> = { ok: T } | { failure: string };
+pub const typescript_exports = typescript_head ++ typescriptQueries() ++ "}\n";
+
+const typescript_head = std.fmt.comptimePrint(
+    \\export type WasmResult<T> = {{ ok: T }} | {{ failure: string }};
     \\
     \\/**
     \\ * Exports of engine.wasm. Pointers and lengths are byte offsets and counts in `memory`.
-    \\ * Every export but `alloc` and `free` takes a JSON input written into memory from
-    \\ * `alloc` and returns a result buffer: a little-endian u32 length N, then N bytes of JSON
-    \\ * `WasmResult`. Free it with `free(ptr, 4 + N)`. They return 0 when out of memory.
+    \\ * Every query takes a JSON input written into memory from `alloc` and returns a result
+    \\ * buffer: a little-endian u32 length N, then N bytes of JSON `WasmResult`. Free it with
+    \\ * `free(ptr, 4 + N)`. They return 0 when out of memory. A query's `view` is a handle from
+    \\ * `setView`, not the view.
     \\ *
     \\ * Coordinates and lengths are in 1/100 inch, x right and y down; a Model is named by its
     \\ * index in its Unit's `models`. A refused query is a `failure` with a message to show.
     \\ * The queries see the terrain not in `removed_terrain`, only Units with `deployed` true and
     \\ * `destroyed` false, and BURROWED or SIEGE MODE in a Unit's Size.
     \\ */
-    \\export interface EngineExports {
+    \\export interface EngineExports {{
     \\  memory: WebAssembly.Memory;
     \\  /** Returns 0 when out of memory. */
     \\  alloc(len: number): number;
     \\  free(ptr: number, len: number): void;
-    \\  /** JSON `ApplyInput` in, `WasmResult<GameView>` out. */
-    \\  apply(ptr: number, len: number): number;
-    \\  /** JSON `LegalActionsInput` in, `WasmResult<ActionKind[]>` out. */
-    \\  legalActions(ptr: number, len: number): number;
-    \\  /** JSON `ValidateListInput` in, `WasmResult<ListCheck>` out. */
-    \\  validateList(ptr: number, len: number): number;
-    \\  /** JSON `ListTotalsInput` in, `WasmResult<Totals>` out: what a pick costs. */
-    \\  listTotals(ptr: number, len: number): number;
-    \\  /** JSON `TableSettings` in, `WasmResult<TableLimits>` out. */
-    \\  tableLimits(ptr: number, len: number): number;
-    \\  /** JSON `HashViewInput` in, `WasmResult<SupplyReport>` out. */
-    \\  supply(ptr: number, len: number): number;
     \\  /**
-    \\   * Is this move of the Leading Model legal, and by which way. JSON `MoveInput` in,
-    \\   * `WasmResult<MoveCheck>` out. `move.waypoints` (up to 32)
-    \\   * null takes the shortest way, `move.distance` (at most 8192) null is the card's Speed,
-    \\   * `move.charge_targets` empty is a Move, Run or Disengage. Not for a Deploy.
+    \\   * Holds a view for the queries: JSON `GameView` in, `WasmResult<number>` out, a handle.
+    \\   * At most {d} are held; `dropView` frees one.
     \\   */
-    \\  checkMove(ptr: number, len: number): number;
-    \\  /**
-    \\   * Is this spot within a Deploy's reach. JSON `DeployInput` in, `WasmResult<DeployCheck>`
-    \\   * out.
-    \\   * `from` is the best start over the player's Entry Edges, `length` the way from it (1/100
-    \\   * inch, rounded down) and `reach` the Unit's Speed in Reserves. Walls are left to Confirm.
-    \\   */
-    \\  checkDeploy(ptr: number, len: number): number;
-    \\  /**
-    \\   * Where the rest of the Unit goes after a legal move: JSON `MoveInput` in,
-    \\   * `WasmResult<Spot[]>` out. A Spot with `at` null has no legal place (a casualty).
-    \\   */
-    \\  placeFollowers(ptr: number, len: number): number;
-    \\  /**
-    \\   * Are these hand-placed Followers legal after a legal move (R-081): JSON `FollowersInput`
-    \\   * in, `WasmResult<FollowersCheck>` out. `followers` holds one point per Follower.
-    \\   */
-    \\  checkFollowers(ptr: number, len: number): number;
-    \\  /**
-    \\   * The shading of a Move, Run or Disengage: JSON `MoveReachInput` in,
-    \\   * `WasmResult<Shading>` out. `cells` holds `rows` rows of `columns` characters, '#' where
-    \\   * the Leading Model's centre may end; cell (column, row) is centred on
-    \\   * `first + step * (column, row)`. `reach.distance` is at most 3000, null the card's Speed.
-    \\   */
-    \\  moveReach(ptr: number, len: number): number;
-    \\  /**
-    \\   * Line of sight: JSON `UnitPairInput` in, `WasmResult<number[][]>` out. Entry i lists the
-    \\   * Models of Unit `b` that Model i of Unit `a` sees. Range is not considered.
-    \\   */
-    \\  visibleModels(ptr: number, len: number): number;
-    \\  /** Between two Units: JSON `UnitPairInput` in, `WasmResult<Measure>` out. */
-    \\  measure(ptr: number, len: number): number;
-    \\  /**
-    \\   * JSON `ValidTargetsInput` in, `WasmResult<TargetOption[]>` out: what the weapon may
-    \\   * be aimed at without a spotter. None for a template weapon.
-    \\   */
-    \\  validTargets(ptr: number, len: number): number;
-    \\  /** JSON `UnitInput` in, `WasmResult<UnitWeapon[]>` out: weapons by loadout slot. */
-    \\  unitWeapons(ptr: number, len: number): number;
-    \\  /**
-    \\   * JSON `UnitInput` in, `WasmResult<number[]>` out: the enemy Units a Charge may name.
-    \\   * Distance is not considered.
-    \\   */
-    \\  chargeTargets(ptr: number, len: number): number;
-    \\  /** JSON `UnitInput` in, `WasmResult<AbilityOption[]>` out. */
-    \\  usableAbilities(ptr: number, len: number): number;
-    \\  /** JSON `EligibleReactionsInput` in, `WasmResult<AbilityOption[]>` out. */
-    \\  eligibleReactions(ptr: number, len: number): number;
-    \\  /** JSON `MarkerControlInput` in, `WasmResult<Control>` out. */
-    \\  markerControl(ptr: number, len: number): number;
-    \\  /** JSON `AvailableSupplyInput` in, `WasmResult<number | null>` out. Null is unlimited. */
-    \\  availableSupply(ptr: number, len: number): number;
-    \\  /** JSON `HashViewInput` in, `WasmResult<string>` out: 16 hex digits. */
-    \\  hashView(ptr: number, len: number): number;
-    \\  /** The load check. JSON `BattlefieldInput` in, `WasmResult<BattlefieldCheck>` out. */
-    \\  checkBattlefield(ptr: number, len: number): number;
-    \\  /**
-    \\   * JSON `LineOfSightInput` in, `WasmResult<LineOfSight>` out. A base of radius 1 is a
-    \\   * point.
-    \\   */
-    \\  lineOfSight(ptr: number, len: number): number;
-    \\  /**
-    \\   * JSON `BattlefieldInput` in, `WasmResult<ClearanceObstacles>` out: Gap Clearance of 1"
-    \\   * (small) and 3" (large) as closure segments.
-    \\   */
-    \\  clearanceObstacles(ptr: number, len: number): number;
-    \\}
+    \\  setView(ptr: number, len: number): number;
+    \\  dropView(handle: number): void;
     \\
-;
+, .{ViewStore.views_max});
+
+fn typescriptQueries() []const u8 {
+    comptime {
+        @setEvalBranchQuota(100_000);
+        var out: []const u8 = "";
+        for (queries) |entry| {
+            out = out ++ typescriptDoc(entry.doc) ++
+                "  " ++ entry.name ++ "(ptr: number, len: number): number;\n";
+        }
+        return out;
+    }
+}
+
+fn typescriptDoc(comptime doc: []const u8) []const u8 {
+    comptime {
+        if (std.mem.indexOfScalar(u8, doc, '\n') == null) return "  /** " ++ doc ++ " */\n";
+        var out: []const u8 = "  /**\n";
+        var lines = std.mem.splitScalar(u8, doc, '\n');
+        while (lines.next()) |line| out = out ++ "   * " ++ line ++ "\n";
+        return out ++ "   */\n";
+    }
+}
 
 const test_view_json =
     \\{"rules_version":"v2026_12","round":1,"phase":"movement",
@@ -608,7 +606,20 @@ const test_view_json =
     \\"decisions":[]}
 ;
 
-const unreadable = "{\"failure\":\"The engine could not read that input.\"}";
+/// A marine Unit of two and an enemy marine, a wall between the near marine and the enemy.
+const board_view_json =
+    \\{"rules_version":"v2026_12","round":1,"phase":"movement",
+    \\"map":{"width":4400,"height":3000,"terrain":[{"kind":"wall","size":2,"footprint":
+    \\[{"x":1000,"y":800},{"x":1100,"y":800},{"x":1100,"y":1200},{"x":1000,"y":1200}]}]},
+    \\"units":[{"id":1,"owner":0,"profile":"marine","deployed":true,"models":[
+    \\{"position":{"x":700,"y":1000},"base":{"circle":{"radius":63}},"damage":0},
+    \\{"position":{"x":560,"y":1000},"base":{"circle":{"radius":63}},"damage":0}]},
+    \\{"id":2,"owner":1,"profile":"marine","deployed":true,"models":[
+    \\{"position":{"x":1500,"y":1000},"base":{"circle":{"radius":63}},"damage":0}]}],
+    \\"decisions":[]}
+;
+
+const unreadable_result = "{\"failure\":\"" ++ unreadable ++ "\"}";
 
 fn expectResult(expected_json: []const u8, buffer: []const u8) !void {
     const json_len = std.mem.readInt(u32, buffer[0..result_header_len], .little);
@@ -616,27 +627,43 @@ fn expectResult(expected_json: []const u8, buffer: []const u8) !void {
     try std.testing.expectEqualStrings(expected_json, buffer[result_header_len..]);
 }
 
-test "applyJson returns the applied view" {
+/// The JSON of `call(input)`'s result; the caller frees it.
+fn resultOf(call_json: JsonCall, input: []const u8) ![]u8 {
+    const gpa = std.testing.allocator;
+    const buffer = try call_json(gpa, input);
+    defer gpa.free(buffer);
+    return gpa.dupe(u8, buffer[result_header_len..]);
+}
+
+test {
+    _ = ViewStore;
+    _ = preview;
+}
+
+test "applyEvents returns the applied view and its hash" {
     const gpa = std.testing.allocator;
     const input = "{\"view\":" ++ test_view_json ++
-        ",\"event\":{\"decision_pushed\":{\"activation\":{\"player\":1}}}}";
-    const buffer = try applyJson(gpa, input);
+        ",\"events\":[{\"decision_pushed\":{\"activation\":{\"player\":1}}}]}";
+    const buffer = try queryJson("applyEvents")(gpa, input);
     defer gpa.free(buffer);
     try std.testing.expect(std.mem.indexOf(u8, buffer, "\"decisions\":[{\"activation\"") != null);
+    try std.testing.expect(std.mem.indexOf(u8, buffer, "\"hash\":\"") != null);
 }
 
-test "applyJson turns refused events and bad JSON into failures" {
+test "applyEvents turns refused events and bad JSON into failures" {
     const gpa = std.testing.allocator;
-    const resolve = "{\"view\":" ++ test_view_json ++ ",\"event\":{\"decision_resolved\":{}}}";
-    const refused = try applyJson(gpa, resolve);
+    const resolve = "{\"view\":" ++ test_view_json ++
+        ",\"events\":[{\"decision_pushed\":{\"activation\":{\"player\":1}}}," ++
+        "{\"decision_resolved\":{}},{\"decision_resolved\":{}}]}";
+    const refused = try queryJson("applyEvents")(gpa, resolve);
     defer gpa.free(refused);
     try expectResult("{\"failure\":\"No decision is pending.\"}", refused);
-    const malformed = try applyJson(gpa, "{\"view\":3}");
+    const malformed = try queryJson("applyEvents")(gpa, "{\"view\":3}");
     defer gpa.free(malformed);
-    try expectResult(unreadable, malformed);
+    try expectResult(unreadable_result, malformed);
 }
 
-test "legalActionsJson accepts input up to input_len_max bytes" {
+test "legalActions accepts input up to input_len_max bytes" {
     const gpa = std.testing.allocator;
     const input = try gpa.alloc(u8, input_len_max + 1);
     defer gpa.free(input);
@@ -644,15 +671,95 @@ test "legalActionsJson accepts input up to input_len_max bytes" {
     @memset(input, ' ');
     @memcpy(input[0..json.len], json);
 
-    const at_limit = try legalActionsJson(gpa, input[0..input_len_max]);
+    const at_limit = try queryJson("legalActions")(gpa, input[0..input_len_max]);
     defer gpa.free(at_limit);
     try expectResult("{\"ok\":[]}", at_limit);
-    const over_limit = try legalActionsJson(gpa, input);
+    const over_limit = try queryJson("legalActions")(gpa, input);
     defer gpa.free(over_limit);
-    try expectResult("{\"failure\":\"Input is larger than the engine accepts.\"}", over_limit);
+    try expectResult("{\"failure\":\"" ++ too_large ++ "\"}", over_limit);
 }
 
-test "validateListJson reports on a list, and fails on an unknown card" {
+test "an export reads its view from the store, and an unknown handle is a failure" {
+    const gpa = std.testing.allocator;
+    var store: ViewStore = .{};
+    const set = try setViewJson(gpa, &store, board_view_json);
+    defer gpa.free(set);
+    try expectResult("{\"ok\":1}", set);
+    defer store.drop(1);
+
+    const legal = comptime queries[1];
+    comptime assert(std.mem.eql(u8, legal.name, "legalActions"));
+    const by_handle = try exportJson(legal, gpa, &store, "{\"view\":1,\"unit\":1}");
+    defer gpa.free(by_handle);
+    const by_value = try queryJson("legalActions")(gpa, "{\"view\":" ++ board_view_json ++
+        ",\"unit\":1}");
+    defer gpa.free(by_value);
+    try std.testing.expectEqualStrings(by_value, by_handle);
+
+    const unknown = try exportJson(legal, gpa, &store, "{\"view\":2,\"unit\":1}");
+    defer gpa.free(unknown);
+    try expectResult("{\"failure\":\"The engine does not hold that view.\"}", unknown);
+    const unread = try setViewJson(gpa, &store, "{\"round\":");
+    defer gpa.free(unread);
+    try expectResult(unreadable_result, unread);
+}
+
+test "previewMove answers as checkMove, placeFollowers and checkFollowers do" {
+    const gpa = std.testing.allocator;
+    const view = "{\"view\":" ++ board_view_json;
+    const move = ",\"move\":{\"unit\":1,\"leader\":0,\"to\":{\"x\":700,\"y\":1400}}";
+    const check = try resultOf(checkMoveJson, view ++ move ++ "}");
+    defer gpa.free(check);
+    const spots = try resultOf(placeFollowersJson, view ++ move ++ "}");
+    defer gpa.free(spots);
+    const previewed = try resultOf(queryJson("previewMove"), view ++ move ++ ",\"placed\":[]}");
+    defer gpa.free(previewed);
+    // `{"ok":X}` of each, unwrapped.
+    const expected = try std.fmt.allocPrint(
+        gpa,
+        "{{\"ok\":{{\"check\":{s},\"spots\":{s},\"followers_check\":null}}}}",
+        .{ check[6 .. check.len - 1], spots[6 .. spots.len - 1] },
+    );
+    defer gpa.free(expected);
+    try std.testing.expectEqualStrings(expected, previewed);
+
+    const illegal = ",\"move\":{\"unit\":1,\"leader\":0,\"to\":{\"x\":700,\"y\":2000}}";
+    const refused = try resultOf(queryJson("previewMove"), view ++ illegal ++ ",\"placed\":[]}");
+    defer gpa.free(refused);
+    const no_spots = "\"spots\":[],\"followers_check\":null}}";
+    try std.testing.expect(std.mem.endsWith(u8, refused, no_spots));
+}
+
+test "visibleModelsAll answers as visibleModels does, for every other Unit" {
+    const gpa = std.testing.allocator;
+    const view = "{\"view\":" ++ board_view_json;
+    const seen = try resultOf(visibleModelsJson, view ++ ",\"a\":1,\"b\":2}");
+    defer gpa.free(seen);
+    const all = try resultOf(queryJson("visibleModelsAll"), view ++ ",\"unit\":1}");
+    defer gpa.free(all);
+    const expected = try std.fmt.allocPrint(
+        gpa,
+        "{{\"ok\":[{{\"unit\":2,\"seen\":{s}}}]}}",
+        .{seen[6 .. seen.len - 1]},
+    );
+    defer gpa.free(expected);
+    try std.testing.expectEqualStrings(expected, all);
+    // No other Unit on the battlefield: nothing is asked, not even whether the observer is there.
+    const alone = try resultOf(queryJson("visibleModelsAll"), "{\"view\":" ++ test_view_json ++
+        ",\"unit\":7}");
+    defer gpa.free(alone);
+    try std.testing.expectEqualStrings("{\"ok\":[]}", alone);
+}
+
+test "triggerNamed gives each Unit a Trigger names once" {
+    const gpa = std.testing.allocator;
+    const charge = "{\"charge_declared\":{\"unit\":3,\"targets\":[5,3,7]}}";
+    const named = try queryJson("triggerNamed")(gpa, charge);
+    defer gpa.free(named);
+    try expectResult("{\"ok\":[3,5,7]}", named);
+}
+
+test "validateList reports on a list, and fails on an unknown card" {
     const gpa = std.testing.allocator;
     const input =
         \\{"list":{"faction_card":"terran_armed_forces",
@@ -661,23 +768,24 @@ test "validateListJson reports on a list, and fails on an unknown card" {
         \\"deployment_cards":["typhoon","gauntlet"]},
         \\"rules_version":"v2026_12","table_settings":{"scale":"standard"}}
     ;
-    const legal = try validateListJson(gpa, input);
+    const legal = try queryJson("validateList")(gpa, input);
     defer gpa.free(legal);
-    const prefix = "{\"ok\":{\"report\":{\"violations\":[],\"minerals_spent\":170,";
+    const prefix = "{\"ok\":{\"report\":{\"violations\":[],\"slots_used\":";
     try std.testing.expect(std.mem.startsWith(u8, legal[result_header_len..], prefix));
-    const unknown = try validateListJson(gpa, "{\"list\":{\"faction_card\":\"xel_naga\"}}");
+    const xel_naga = "{\"list\":{\"faction_card\":\"xel_naga\"}}";
+    const unknown = try queryJson("validateList")(gpa, xel_naga);
     defer gpa.free(unknown);
-    try expectResult(unreadable, unknown);
+    try expectResult(unreadable_result, unknown);
 }
 
-test "validateListJson gives each violation its message, in order" {
+test "validateList gives each violation its message, in order, with no Faction Card too" {
     const gpa = std.testing.allocator;
     const input =
-        \\{"list":{"faction_card":"terran_armed_forces","tactical_cards":[],"creep_card":null,
+        \\{"list":{"faction_card":null,"tactical_cards":[],"creep_card":null,
         \\"units":[],"mission_cards":[],"deployment_cards":[]},
         \\"rules_version":"v2026_12","table_settings":{"scale":"standard"}}
     ;
-    const buffer = try validateListJson(gpa, input);
+    const buffer = try queryJson("validateList")(gpa, input);
     defer gpa.free(buffer);
     var arena_state: std.heap.ArenaAllocator = .init(gpa);
     defer arena_state.deinit();
@@ -689,14 +797,14 @@ test "validateListJson gives each violation its message, in order" {
         .{ .ignore_unknown_fields = true },
     );
     const check = parsed.ok;
-    try std.testing.expect(check.report.violations.len > 0);
+    try std.testing.expectEqual(.faction_card_missing, check.report.violations[0].rule);
     try std.testing.expectEqual(check.report.violations.len, check.messages.len);
     for (check.report.violations, check.messages) |violation, text| {
         try std.testing.expectEqualStrings(violation.rule.message(), text);
     }
 }
 
-test "listTotalsJson prices the rulebook example with no Faction Card" {
+test "listTotals prices the rulebook example with no Faction Card" {
     const gpa = std.testing.allocator;
     const input =
         \\{"rules_version":"v2026_12","table_settings":{"scale":"standard"},
@@ -712,27 +820,28 @@ test "listTotalsJson prices the rulebook example with no Faction Card" {
         \\{"profile":"medic","models":3,"upgrades":[]},
         \\{"profile":"goliath","models":1,"upgrades":[]}]}
     ;
-    const buffer = try listTotalsJson(gpa, input);
+    const buffer = try queryJson("listTotals")(gpa, input);
     defer gpa.free(buffer);
     const prefix = "{\"ok\":{\"minerals_spent\":1760,\"minerals_max\":2000,\"gas_spent\":195," ++
         "\"gas_max\":200,\"supply\":13,\"units\":[";
     try std.testing.expect(std.mem.startsWith(u8, buffer[result_header_len..], prefix));
-    const unknown = try listTotalsJson(gpa, "{\"rules_version\":\"v2026_12\"}");
+    const unknown = try queryJson("listTotals")(gpa, "{\"rules_version\":\"v2026_12\"}");
     defer gpa.free(unknown);
-    try expectResult(unreadable, unknown);
+    try expectResult(unreadable_result, unknown);
 }
 
-test "tableLimitsJson: a scale and Custom" {
+test "tableLimits: a scale and Custom" {
     const gpa = std.testing.allocator;
-    const scale = try tableLimitsJson(gpa, "{\"scale\":\"skirmish\"}");
+    const scale = try queryJson("tableLimits")(gpa, "{\"scale\":\"skirmish\"}");
     defer gpa.free(scale);
     try expectResult("{\"ok\":{\"minerals_max\":1000,\"gas_max\":100}}", scale);
-    const custom = try tableLimitsJson(gpa, "{\"custom\":{\"minerals_max\":3000,\"gas_max\":40}}");
+    const custom_json = "{\"custom\":{\"minerals_max\":3000,\"gas_max\":40}}";
+    const custom = try queryJson("tableLimits")(gpa, custom_json);
     defer gpa.free(custom);
     try expectResult("{\"ok\":{\"minerals_max\":3000,\"gas_max\":40}}", custom);
 }
 
-test "supplyJson: R-086 and Units in Reserves" {
+test "supply: R-086 and Units in Reserves" {
     const gpa = std.testing.allocator;
     // Player 0: a Medic with Advanced Medic Facilities (takes 0 from the Pool) and a Medic in
     // Reserves. Player 1: a Medic that takes its Current Supply Value, 1.
@@ -753,7 +862,7 @@ test "supplyJson: R-086 and Units in Reserves" {
         \\{"position":{"x":3000,"y":900},"base":{"circle":{"radius":63}},"damage":0}]}],
         \\"decisions":[]}}
     ;
-    const buffer = try supplyJson(gpa, input);
+    const buffer = try queryJson("supply")(gpa, input);
     defer gpa.free(buffer);
     try expectResult(
         "{\"ok\":{\"pool\":6,\"players\":[{\"fielded\":0,\"available\":6}," ++
@@ -764,41 +873,41 @@ test "supplyJson: R-086 and Units in Reserves" {
     );
 }
 
-test "checkBattlefieldJson passes an empty battlefield and refuses unknown fields" {
+test "checkBattlefield passes an empty battlefield and refuses unknown fields" {
     const gpa = std.testing.allocator;
     const map = "{\"width\":5400,\"height\":3600,\"terrain\":[]";
-    const passed = try checkBattlefieldJson(gpa, "{\"map\":" ++ map ++ "}}");
+    const passed = try queryJson("checkBattlefield")(gpa, "{\"map\":" ++ map ++ "}}");
     defer gpa.free(passed);
-    try expectResult("{\"ok\":{\"problem\":null}}", passed);
-    const with_art = try checkBattlefieldJson(gpa, "{\"map\":" ++ map ++ ",\"art\":1}}");
+    try expectResult("{\"ok\":{\"problems\":[]}}", passed);
+    const with_art = try queryJson("checkBattlefield")(gpa, "{\"map\":" ++ map ++ ",\"art\":1}}");
     defer gpa.free(with_art);
-    try expectResult(unreadable, with_art);
+    try expectResult(unreadable_result, with_art);
 }
 
-test "lineOfSightJson and clearanceObstaclesJson answer on an empty battlefield" {
+test "lineOfSight and clearanceObstacles answer on an empty battlefield" {
     const gpa = std.testing.allocator;
     const map = "{\"width\":5400,\"height\":3600,\"terrain\":[]}";
     const base = "{\"circle\":{\"centre\":{\"x\":500,\"y\":500},\"radius\":63}," ++
         "\"size\":1,\"flying\":false,\"footing\":null}";
     const input = "{\"map\":" ++ map ++ ",\"a\":" ++ base ++ ",\"b\":" ++ base ++ "}";
-    const sight = try lineOfSightJson(gpa, input);
-    defer gpa.free(sight);
+    const seen = try queryJson("lineOfSight")(gpa, input);
+    defer gpa.free(seen);
     const visible = "{\"ok\":{\"visible\":true";
-    try std.testing.expect(std.mem.startsWith(u8, sight[result_header_len..], visible));
-    const clearance = try clearanceObstaclesJson(gpa, "{\"map\":" ++ map ++ "}");
+    try std.testing.expect(std.mem.startsWith(u8, seen[result_header_len..], visible));
+    const clearance = try queryJson("clearanceObstacles")(gpa, "{\"map\":" ++ map ++ "}");
     defer gpa.free(clearance);
     const prefix = "{\"ok\":{\"walls\":[],\"small\":{\"gap_width\":100";
     try std.testing.expect(std.mem.startsWith(u8, clearance[result_header_len..], prefix));
 }
 
-test "EngineExports lists exactly the export fns of wasm.zig" {
+test "EngineExports lists exactly the exports of wasm.zig and every query" {
     const wasm_source = @embedFile("wasm.zig");
     const marker = "interface EngineExports";
     const interface_start = std.mem.indexOf(u8, typescript_exports, marker) orelse
         return error.InterfaceMissing;
     const interface = typescript_exports[interface_start..];
 
-    var exported: u32 = 0;
+    var exported: u32 = queries.len;
     var from: usize = 0;
     while (std.mem.indexOfPos(u8, wasm_source, from, "export fn ")) |at| {
         const name_start = at + "export fn ".len;

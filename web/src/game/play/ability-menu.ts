@@ -1,26 +1,18 @@
 // The chips of an ability being aimed: for whom, at what, paid how, and which option.
 import type { ContentData } from "../../gen/data";
-import type { Discount, GameView, Point, Target } from "../../gen/engine";
+import type { AbilityOption, Discount, GameView, Point, Target } from "../../gen/engine";
 import { inchLabel } from "../board/ruler";
 import { type Aim, type Draft, type Edit, targets_max } from "./ability-draft";
-import {
-  cardOf,
-  discounters,
-  optionCount,
-  optionName,
-  ownDeployed,
-  payers,
-  textOf,
-} from "./ability-info";
+import { cardOf, discounters, optionName, ownDeployed, payers, textOf } from "./ability-info";
 import type { Menu, MenuEntry } from "./menu";
-import { unitName } from "./prompt";
+import { unitName } from "../unit-name";
 
 export interface AbilityMenuInput {
   content: ContentData;
   view: GameView;
   seat: number;
-  /** The cards the engine lets discount the ability aimed. */
-  discounts: readonly number[];
+  /** The engine's listing of the ability aimed: what may discount and pay it, and its options. */
+  listed: AbilityOption | null;
   edit: (change: Edit) => void;
 }
 
@@ -157,7 +149,7 @@ function targetWords(content: ContentData, view: GameView, target: Target): stri
 function paymentRow(input: AbilityMenuInput, draft: Draft) {
   if (!costs(input, draft)) return [];
   const { content, view, seat, edit } = input;
-  return payers(content, view, seat, draft.owner).map(({ index, label }) =>
+  return payers(content, view, seat, input.listed?.payers ?? []).map(({ index, label }) =>
     entry(label, draft.payment.includes(index), () => edit({ pay: index })),
   );
 }
@@ -168,7 +160,8 @@ function discountRow(input: AbilityMenuInput, draft: Draft) {
   const { content, view, seat, edit } = input;
   const named = (discount: Discount) =>
     draft.discounts.some((other) => JSON.stringify(other) === JSON.stringify(discount));
-  const cards = draft.mode === "use" ? discounters(content, view, seat, input.discounts) : [];
+  const discounts = input.listed?.discounts ?? [];
+  const cards = draft.mode === "use" ? discounters(content, view, seat, discounts) : [];
   const offered = cards.map(({ index, label }) =>
     entry(label, named({ card: index }), () => edit({ discount: { card: index } })),
   );
@@ -181,9 +174,11 @@ function discountRow(input: AbilityMenuInput, draft: Draft) {
   return [...offered, ...consumed];
 }
 
-function optionRow({ edit }: AbilityMenuInput, draft: Draft) {
-  if (draft.mode !== "use") return [];
-  return Array.from({ length: optionCount(draft.ability) }, (_, option) =>
-    entry(optionName(draft.ability, option), draft.option === option, () => edit({ option })),
-  );
+function optionRow({ content, view, seat, listed, edit }: AbilityMenuInput, draft: Draft) {
+  const count = listed?.option_count ?? 1;
+  if (draft.mode !== "use" || count < 2) return [];
+  return Array.from({ length: count }, (_, option) => {
+    const name = optionName(content, view, seat, draft, option);
+    return entry(name, draft.option === option, () => edit({ option }));
+  });
 }

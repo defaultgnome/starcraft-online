@@ -24,6 +24,8 @@ export const problem_words: Record<MoveCheckProblem, string> = {
   too_far: "That is further than the Unit's Speed.",
   target_not_engaged: "That does not Engage every target.",
   not_previewed: "Checked when you Confirm.",
+  disengage_fails: "Disengage fails: there is no way out.",
+  in_reserves: "Checked when you Confirm.",
 };
 
 /** Where an ability's path says otherwise than a Move of the Unit's Speed. */

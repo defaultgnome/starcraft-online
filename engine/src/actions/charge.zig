@@ -7,6 +7,7 @@ const assert = std.debug.assert;
 const abilities = @import("../abilities.zig");
 const activation = @import("../flow/activation.zig");
 const characteristics = @import("../rules/characteristics.zig");
+const chargeRefusal = @import("../rules/charge_eligibility.zig").chargeRefusal;
 const content = @import("../content.zig");
 const followers = @import("followers.zig");
 const geometry = @import("../geometry.zig");
@@ -96,10 +97,9 @@ pub fn declareFrom(exec: *Exec, declared: Declared) Exec.Error!?Rejection {
     if (!unit.onBattlefield()) return .unit_in_reserves;
     if (declared.leader >= unit.models.len) return .end_illegal;
     const reader = exec.reader();
-    if (scene.isFlying(reader.profile(unit.id))) return .not_eligible_now;
-    // Part 11: BURROWED comes off first, by an ability, or there is no Charge.
-    if (unit.statuses.burrowed) return .not_eligible_now;
-    if (!declared.ignore_engaged and reader.engaged(unit.id)) return .unit_engaged;
+    if (chargeRefusal(&reader, unit.id)) |why| {
+        if (why != .unit_engaged or !declared.ignore_engaged) return why;
+    }
     const speed = characteristics.speed(&reader, unit.id) orelse return .not_eligible_now;
     if (declared.targets.len > command_targets_max) return .target_illegal;
     if (!targetsLegal(exec, unit.owner, declared.targets)) return .charge_targets_illegal;

@@ -4,6 +4,7 @@ import type { ContentData } from "../../gen/data";
 import type { Decision, GameView } from "../../gen/engine";
 import { optionsOf, promptTitle } from "./prompt";
 import type { Staged } from "./staged";
+import { ChipButton } from "../../ui/ChipButton";
 
 export function DecisionPrompt(props: {
   decision: Decision;
@@ -25,21 +26,16 @@ export function DecisionPrompt(props: {
       <div class="flex max-h-44 flex-wrap gap-2.5 overflow-y-auto p-0.5 empty:hidden">
         <For each={options()} keyed={false}>
           {(option, at) => (
-            <button
-              type="button"
-              data-option
-              class={[
-                "fr chip !h-auto !min-h-11 max-w-72 py-1.5 text-left",
-                { "is-sel": picked(at) },
-              ]}
-              aria-pressed={picked(at) ? "true" : "false"}
+            <ChipButton
+              variant="detail"
+              pressed={picked(at)}
               onClick={() => props.onStage({ kind: kind(), option: at })}
             >
               <span class="block">{option().label}</span>
               <Show when={option().detail}>
                 {(detail) => <span class="tl block text-xs font-normal">{detail()}</span>}
               </Show>
-            </button>
+            </ChipButton>
           )}
         </For>
       </div>

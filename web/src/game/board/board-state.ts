@@ -1,4 +1,5 @@
 // The board's model: what is picked, what the engine says about it, and the camera.
+import { byId } from "../../data/ids";
 import { createEffect, createMemo, createSignal } from "solid-js";
 import type { Answer } from "../../engine/answer";
 import type { Engine } from "../../engine/engine";
@@ -240,7 +241,7 @@ function createInput(options: BoardOptions, camera: ReturnType<typeof createCame
     },
     hit: (world, slop_px) => modelAt(options.view().units, world, slop_px / camera.camera().scale),
     draggable: (id) => {
-      const unit = options.view().units.find((other) => other.id === id);
+      const unit = byId(options.view().units, id);
       return unit !== undefined && (options.draggable?.(unit) ?? false);
     },
     world: (screen) => toWorld(camera.camera(), screen.x, screen.y),
@@ -294,11 +295,13 @@ function createInput(options: BoardOptions, camera: ReturnType<typeof createCame
 
 /** Between two Units the line joins the engine's closest Models and reads its distance. */
 function createRuler(options: BoardOptions, ends: () => RulerEnds | null) {
+  // The ends move every drag frame; the engine is asked again only when the Units change.
+  const pair = createMemo(() => ({ a: ends()?.a_unit ?? null, b: ends()?.b_unit ?? null }), {
+    equals: (before, after) => before.a === after.a && before.b === after.b,
+  });
   const measured = createMemo((): Answer<Measure> => {
-    const ruler = ends();
     const on_board = deployedUnits(options.view().units).map((unit) => unit.id);
-    const a = ruler?.a_unit ?? null;
-    const b = ruler?.b_unit ?? null;
+    const { a, b } = pair();
     if (a === null || b === null || a === b) return { kind: "waiting" };
     if (!on_board.includes(a) || !on_board.includes(b)) return { kind: "waiting" };
     return measureOf(options.engine(), options.view(), a, b);
@@ -309,7 +312,7 @@ function createRuler(options: BoardOptions, ends: () => RulerEnds | null) {
     const answer = measured();
     const measure = answer.kind === "ok" ? answer.value : null;
     const centre = (id: number | null, model: number) =>
-      options.view().units.find((unit) => unit.id === id)?.models[model]?.position;
+      byId(options.view().units, id)?.models[model]?.position;
     const a = (measure && centre(ruler.a_unit, measure.model_a)) ?? ruler.a;
     const b = (measure && centre(ruler.b_unit, measure.model_b)) ?? ruler.b;
     return { a, b, length: rulerLength(a, b), measure };

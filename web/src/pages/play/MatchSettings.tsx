@@ -7,18 +7,16 @@ import type { TableSettings } from "../../gen/api";
 import { mapAfter, mapsFor } from "./map-choice";
 import { MapSetting } from "./MapSetting";
 import { NumberField } from "./NumberField";
-import { OptionRow } from "./OptionRow";
 import {
   clock_range_minutes,
   gas_range,
-  limitsFor,
   minerals_range,
-  type SizeChoice,
-  sizeChoice,
   type TimerChoice,
   timer_minutes,
   timerChoice,
 } from "./table-view";
+import { ChipGroup } from "../../ui/ChipGroup";
+import { limitsForChoice, type ScaleChoice, scaleChoice } from "../lists/list-limits";
 
 interface Props {
   settings: TableSettings;
@@ -42,7 +40,8 @@ export function MatchSettings(props: Props) {
     <div class={["flex flex-col gap-4", { "opacity-50": props.locked }]}>
       <h2 class="h2 text-base">Match settings</h2>
       <TimerSetting {...props} />
-      <OptionRow
+      <ChipGroup
+        layout="inline"
         label="Mode"
         value={props.settings.ranked ? "ranked" : "casual"}
         options={options(props.locked || !!props.resumed, [
@@ -82,7 +81,8 @@ function TimerSetting(props: Props) {
     custom() ? "custom" : timerChoice(props.settings.clock_minutes);
   return (
     <>
-      <OptionRow
+      <ChipGroup
+        layout="inline"
         label="Timer"
         value={timer()}
         options={options<TimerChoice>(props.locked, [
@@ -118,17 +118,18 @@ function SizeSetting(props: Props) {
   };
   return (
     <>
-      <OptionRow
+      <ChipGroup
+        layout="inline"
         label="Minerals"
-        value={sizeChoice(props.settings.limits)}
-        options={options<SizeChoice>(props.locked, [
-          ["1k", "Skirmish 1k"],
-          ["2k", "Standard 2k"],
+        value={scaleChoice(props.settings.limits)}
+        options={options<ScaleChoice>(props.locked, [
+          ["skirmish", "Skirmish 1k"],
+          ["standard", "Standard 2k"],
           ["custom", "Custom"],
         ])}
         onChange={(choice) => {
           const start = customStart(props.settings.limits, engine());
-          props.onChange({ limits: limitsFor(choice, props.settings.limits, start) });
+          props.onChange({ limits: limitsForChoice(choice, props.settings.limits, start) });
         }}
       />
       <Show when={custom()}>

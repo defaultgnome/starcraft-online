@@ -4,7 +4,7 @@ import type { ContentData } from "../../gen/data";
 import type { GameView, Point } from "../../gen/engine";
 import { modelAt, tap_slop_world } from "../board/hit";
 import { createHeld, type Menu } from "./menu";
-import { unitName } from "./prompt";
+import { unitName } from "../unit-name";
 import type { Staged } from "./staged";
 
 export interface ChargePickOptions {

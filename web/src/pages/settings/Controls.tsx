@@ -41,8 +41,6 @@ const actions: Action[] = [
   { label: "Open ruler", action: "ruler", pinned: true },
   { label: "Show line of sight", action: "line_of_sight", pinned: true },
   { label: "Show grid", action: "grid" },
-  { label: "Show effects bubble", action: "effects", pinned: false },
-  { label: "Show zones", action: "zones" },
 ];
 
 const columns = [

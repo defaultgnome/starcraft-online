@@ -16,14 +16,18 @@ const room: RoomStatus = {
 const view = (round: number) => ({ round }) as GameView;
 const event = {} as Event;
 
-function setup(apply?: () => never) {
+function setup(applyEvents?: () => never) {
   const log: string[] = [];
   const states: HeldView[] = [];
   const rejected: [number, ServerMessageRejectReason][] = [];
   const handler = gameChannel(5, {
     engine: {
-      apply: apply ?? ((before) => ({ ok: view(before.round + 1) })),
-      hashView: (after) => ({ ok: `round ${after.round}` }),
+      applyEvents:
+        applyEvents ??
+        ((before, applied) => {
+          const after = view(before.round + applied.length);
+          return { ok: { view: after, hash: `round ${after.round}` } };
+        }),
     },
     now_ms: () => 1234,
     status: (feed) => log.push(feed),

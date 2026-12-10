@@ -4,9 +4,8 @@ import type { Engine } from "../../engine/engine";
 import type { ArmyList, Faction, ListInput } from "../../gen/api";
 import type { ContentData, FactionCardId } from "../../gen/data";
 import { faction } from "../../theme";
-import { wantsCreep } from "./list-issues";
 import { keptCards, limitsForChoice, type ScaleChoice } from "./list-limits";
-import { inputOf } from "./list-math";
+import { inputOf, listCheck } from "./list-math";
 
 const no_cards = { faction_card: null, tactical_cards: [], creep_card: null };
 
@@ -48,9 +47,14 @@ export function useDraft(
       if (chosen > 0 || faction_card || creep_card) setNextFaction(value);
       else edit({ faction: value });
     },
+    // R-012 is the engine's. Before it loads the Creep Card stays; its check then flags it.
     changeFactionCard: (id: FactionCardId) => {
-      const creep_card = wantsCreep(id, content) ? draft().creep_card : null;
-      edit({ faction_card: id, creep_card });
+      const next = { ...draft(), faction_card: id };
+      const check = listCheck(engine(), next, content.rules_version).check;
+      edit({
+        faction_card: id,
+        creep_card: check?.report.creep_card_wanted === false ? null : next.creep_card,
+      });
     },
     askingFaction: () => next_faction() !== null,
     keepFaction: () => setNextFaction(null),

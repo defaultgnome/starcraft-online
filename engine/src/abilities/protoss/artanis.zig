@@ -16,7 +16,6 @@ const Rejection = @import("../../rejection.zig").Rejection;
 const Trigger = @import("../../trigger.zig").Trigger;
 const shared = @import("shared.zig");
 const coversFriend = shared.coversFriend;
-const ownUnit = shared.ownUnit;
 
 // Distances in 1/100 inch, as the cards print them.
 const hierarchs_stand_distance = 800;
@@ -42,10 +41,7 @@ pub const phase_prism: Ability = .{ .kind = .passive, .arrive = phasePrismArrive
 /// Charge could reach. Only distance is judged here: a path search for each offer is left to
 /// the Charge itself (`Ctx.declareCharge`), which may still refuse the one named.
 fn ownChargeSucceeded(reader: *const Reader, occasion: abilities.Occasion) bool {
-    const unit = switch (occasion.owner) {
-        .unit => |id| id,
-        .card => return false,
-    };
+    const unit = occasion.owner.unitOrNull() orelse return false;
     const charged = occasion.trigger.charge_succeeded;
     if (charged.unit != unit) return false;
     return secondTargetNear(reader, charged);
@@ -113,7 +109,7 @@ fn phasePrismArrive(_: *const Reader, arrival: abilities.Arrival) abilities.Perm
 
 /// Only where Artanis is a valid target.
 fn hierarchsStandEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
-    const artanis = ownUnit(occasion) orelse return false;
+    const artanis = occasion.owner.unitOrNull() orelse return false;
     const attack = occasion.trigger.attack_declared;
     if (std.mem.findScalar(ids.UnitId, attack.redirectable, artanis) == null) return false;
     return coversFriend(reader, artanis, attack, hierarchs_stand_distance);
@@ -123,7 +119,7 @@ fn hierarchsStandResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     const artanis = use.owner.unit;
     // Refused here, the whole command is: nothing is paid.
     try ctx.redirectAttack(artanis);
-    try ctx.attackModifiers(.{ .evade_granted = true });
+    try ctx.attackModifiers(.{ .guard = .{ .evade_granted = true } });
     try ctx.addEffect(artanis, .{
         .source = .hierarchs_stand,
         .from_unit = artanis,
@@ -140,5 +136,5 @@ fn hierarchsStandIntercept(
 ) ?sequence.Modifiers {
     if (attack.target == artanis) return null;
     if (!coversFriend(reader, artanis, attack, hierarchs_stand_distance)) return null;
-    return .{ .evade_granted = true };
+    return .{ .guard = .{ .evade_granted = true } };
 }

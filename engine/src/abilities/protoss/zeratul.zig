@@ -91,14 +91,11 @@ fn voidPrisonAnswer(reader: *const Reader, holder: abilities.Holder, question: *
 }
 
 fn propheticVisionResolve(ctx: *Ctx, _: abilities.Use) Ctx.Error!void {
-    try ctx.attackModifiers(.{ .evade_fixed = 4 });
+    try ctx.attackModifiers(.{ .guard = .{ .evade_fixed = 4 } });
 }
 
 fn oneWithTheShadowsOn(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
-    const zeratul = switch (occasion.owner) {
-        .unit => |id| id,
-        .card => return,
-    };
+    const zeratul = occasion.owner.unitOrNull() orelse return;
     if (occasion.trigger.action_resolved.unit != zeratul) return;
     try ctx.addStatus(zeratul, .hidden);
 }

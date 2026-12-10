@@ -14,6 +14,7 @@ const terrain_rules = @import("terrain.zig");
 const Board = board_types.Board;
 const Viewpoint = board_types.Viewpoint;
 const TerrainMask = board_types.TerrainMask;
+const terrainBit = board_types.terrainBit;
 const Point = shapes.Point;
 const Segment = shapes.Segment;
 
@@ -55,7 +56,7 @@ pub fn coverBlockers(board: *const Board, a: Viewpoint, b: Viewpoint) TerrainMas
         const direct_a = near_a and covers(size, size_a);
         const direct_b = near_b and covers(size, size_b);
         const direct = (direct_a or direct_b) and !close;
-        if (full or direct) blockers |= @as(TerrainMask, 1) << @intCast(id);
+        if (full or direct) blockers |= terrainBit(id);
     }
     assert(blockers & ~board.present == 0);
     return blockers;

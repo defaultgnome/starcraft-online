@@ -8,7 +8,7 @@ import { Button } from "../../ui/Button";
 import { ChipGroup } from "../../ui/ChipGroup";
 import { Panel } from "../../ui/Panel";
 import { TextField } from "../../ui/TextField";
-import { FACTION_NAMES, FACTIONS } from "../../ui/values";
+import { FACTION_NAMES, FACTIONS, formatMinerals } from "../../ui/values";
 import { NumberField } from "../play/NumberField";
 import { gas_range, minerals_range } from "../play/table-view";
 import { type ScaleChoice, scale_choice_names, scaleChoice, withMinerals } from "./list-limits";
@@ -31,8 +31,8 @@ export function Header(props: {
   const allowed = () => {
     const totals = props.totals;
     if (!totals) return "—";
-    const minerals = totals.minerals_max.toLocaleString("en-US");
-    return `${minerals} minerals · ${totals.gas_max.toLocaleString("en-US")} gas`;
+    const gas = totals.gas_max.toLocaleString("en-US");
+    return `${formatMinerals(totals.minerals_max)} · ${gas} gas`;
   };
   return (
     <Panel>

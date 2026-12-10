@@ -106,16 +106,7 @@ pub const AttackSpec = struct {
 /// What abilities change about one attack (`Ctx.attackModifiers`). The defender's changes are
 /// for the pool being resolved; the keywords are the attacker's weapon's, for every pool.
 pub const Modifiers = struct {
-    /// TOUGH (X) and DODGE (X) of the defender.
-    tough: u8 = 0,
-    dodge: u8 = 0,
-    evade_granted: bool = false,
-    evade_modifier: i8 = 0,
-    /// An Evade Target Number no modifier changes.
-    evade_fixed: ?u8 = null,
-    /// The Damage of each die is this, then at most `damage_max`.
-    damage_fixed: ?u8 = null,
-    damage_max: ?u8 = null,
+    guard: AttackResolution.Guard = .{},
     /// Keywords the attacker's weapon gains.
     keywords: []const effect.WeaponKeyword = &.{},
 };
@@ -144,24 +135,27 @@ pub const AttackResolution = struct {
 
     /// The defender's side of `Modifiers`, kept per pool.
     pub const Guard = struct {
+        /// TOUGH (X) and DODGE (X) of the defender.
         tough: u8 = 0,
         dodge: u8 = 0,
         evade_granted: bool = false,
         evade_modifier: i8 = 0,
+        /// An Evade Target Number no modifier changes.
         evade_fixed: ?u8 = null,
+        /// The Damage of each die is this, then at most `damage_max`.
         damage_fixed: ?u8 = null,
         damage_max: ?u8 = null,
 
         /// Rules 2.6.1: of two TOUGH or DODGE the higher counts; modifiers add; of two fixed
         /// or maximum values the lower counts; a later fixed Damage replaces an earlier one.
-        fn add(guard: *Guard, modifiers: Modifiers) void {
-            guard.tough = @max(guard.tough, modifiers.tough);
-            guard.dodge = @max(guard.dodge, modifiers.dodge);
-            guard.evade_granted = guard.evade_granted or modifiers.evade_granted;
-            guard.evade_modifier +|= modifiers.evade_modifier;
-            guard.evade_fixed = lower(guard.evade_fixed, modifiers.evade_fixed);
-            guard.damage_max = lower(guard.damage_max, modifiers.damage_max);
-            if (modifiers.damage_fixed) |fixed| guard.damage_fixed = fixed;
+        fn add(guard: *Guard, added: Guard) void {
+            guard.tough = @max(guard.tough, added.tough);
+            guard.dodge = @max(guard.dodge, added.dodge);
+            guard.evade_granted = guard.evade_granted or added.evade_granted;
+            guard.evade_modifier +|= added.evade_modifier;
+            guard.evade_fixed = lower(guard.evade_fixed, added.evade_fixed);
+            guard.damage_max = lower(guard.damage_max, added.damage_max);
+            if (added.damage_fixed) |fixed| guard.damage_fixed = fixed;
         }
 
         fn lower(a: ?u8, b: ?u8) ?u8 {
@@ -242,7 +236,7 @@ pub fn addModifiers(
     if (waiting.stage == .announce) return;
     var index = waiting.pool;
     if (waiting.stage == .hit) index = poolOf(&waiting.spec, defender) orelse 0;
-    waiting.pools[index].guard.add(modifiers);
+    waiting.pools[index].guard.add(modifiers.guard);
 }
 
 /// Aims the attack waiting on this Reaction at `unit` instead, if its weapon could have been

@@ -81,16 +81,23 @@ function drawGrid(
   const half = units_per_inch / 2;
   const step = half * camera.scale >= grid_gap_px_min ? half : units_per_inch;
   ctx.lineWidth = 1;
-  const line = (a: Point, b: Point, on_inch: boolean) => {
-    ctx.strokeStyle = on_inch ? palette.grid_inch : palette.grid;
-    linePath(ctx, camera, [a, b]);
-    ctx.stroke();
+  const line = (a: Point, b: Point) => {
+    const from = toScreen(camera, a);
+    const to = toScreen(camera, b);
+    ctx.moveTo(from.x, from.y);
+    ctx.lineTo(to.x, to.y);
   };
-  for (let x = 0; x <= map.width; x += step) {
-    line({ x, y: 0 }, { x, y: map.height }, x % units_per_inch === 0);
-  }
-  for (let y = 0; y <= map.height; y += step) {
-    line({ x: 0, y }, { x: map.width, y }, y % units_per_inch === 0);
+  // One stroke per colour. The grid tokens are opaque, so crossings look as with a stroke per line.
+  for (const on_inch of [false, true]) {
+    ctx.beginPath();
+    for (let x = 0; x <= map.width; x += step) {
+      if ((x % units_per_inch === 0) === on_inch) line({ x, y: 0 }, { x, y: map.height });
+    }
+    for (let y = 0; y <= map.height; y += step) {
+      if ((y % units_per_inch === 0) === on_inch) line({ x: 0, y }, { x: map.width, y });
+    }
+    ctx.strokeStyle = on_inch ? palette.grid_inch : palette.grid;
+    ctx.stroke();
   }
 }
 

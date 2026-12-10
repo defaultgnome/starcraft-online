@@ -5,6 +5,7 @@ const std = @import("std");
 const data = @import("data");
 const content = @import("../content.zig");
 const effect = @import("../effect.zig");
+const keywords = @import("../attack/keywords.zig");
 const limits = @import("../geometry.zig").limits;
 const lists = @import("../lists.zig");
 const RulesVersion = @import("../rules_version.zig").RulesVersion;
@@ -25,9 +26,16 @@ pub const Loadout = struct {
     hit_points: u8,
     /// Counted against the Supply Pool in place of the Current Supply Value (R-086).
     pool_supply: ?u8,
+    /// The Unit is in SIEGE MODE, which decides which weapons it may use (`usableNow`).
+    siege_mode: bool = false,
 
     pub fn slots(carried: *const Loadout) []const WeaponSlot {
         return carried.weapons[0..carried.count];
+    }
+
+    /// Part 11, SIEGE MODE: a Unit in SIEGE MODE uses only its Siege weapons, otherwise none.
+    pub fn usableNow(carried: *const Loadout, slot: *const WeaponSlot) bool {
+        return keywords.has(slot.weapon.keywords, .siege_mode) == carried.siege_mode;
     }
 
     /// A slot's index holds only until an upgrade is lost; a weapon is kept by its id.
@@ -72,7 +80,10 @@ pub fn prints(profile: *const data.UnitProfile, id: data.WeaponId) bool {
 /// count is the Models it has or would deploy with. This is the one place a Unit's loadout is
 /// derived; `loadout` is the list-time primitive.
 pub fn ofUnit(version: RulesVersion, unit: *const Unit) Loadout {
-    return loadout(content.unitProfile(version, unit.profile), unit.upgrades, unit.modelCount());
+    const profile = content.unitProfile(version, unit.profile);
+    var carried = loadout(profile, unit.upgrades, unit.modelCount());
+    carried.siege_mode = unit.statuses.siege_mode;
+    return carried;
 }
 
 /// `upgrades` in list order; one the card does not list, or named twice, counts for nothing.
@@ -203,16 +214,12 @@ fn addKeyword(slot: *WeaponSlot, keyword: effect.WeaponKeyword) void {
 
 fn addSlot(carried: *Loadout, weapon: content.Weapon, mask: u32, upgrade: ?data.UpgradeId) void {
     std.debug.assert(carried.count < weapon_slot_count_max);
-    var sidearm = false;
-    for (weapon.keywords) |keyword| {
-        if (keyword == .sidearm) sidearm = true;
-    }
     carried.weapons[carried.count] = .{
         .weapon = weapon,
         .keywords_added = undefined,
         .keywords_added_count = 0,
         .carriers = mask,
-        .sidearm = sidearm,
+        .sidearm = keywords.has(weapon.keywords, .sidearm),
         .upgrade = upgrade,
     };
     carried.count += 1;

@@ -99,7 +99,7 @@ fn onlyByDeploying(_: *const Reader, _: abilities.Use) ?Rejection {
 
 fn sacsCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     const radius = tokens.radius(.faction_indicator) orelse return .ability_not_implemented;
-    if (use.targets.len != 1 or use.targets[0] != .point) return .target_illegal;
+    if (aim.onePoint(reader, use)) |why| return why;
     if (aim.oneToken(reader, use)) |why| return why;
     const circle: geometry.Circle = .{ .centre = use.targets[0].point, .radius = radius };
     if (tokens.placeable(reader, circle, .{})) |why| return why;
@@ -120,10 +120,7 @@ fn sacsResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
 
 /// The player's Ventral Sacs indicator. The Round's cleanup removes it, used or not (FAQ).
 fn indicatorOf(reader: *const Reader, player: ids.PlayerId) ?u16 {
-    for (reader.view.tokens) |token| {
-        if (token.owner == player and token.ability == .ventral_sacs) return token.id;
-    }
-    return null;
+    return tokens.setBy(reader.view, player, .ventral_sacs);
 }
 
 fn sacsDue(reader: *const Reader, occasion: abilities.Occasion) bool {

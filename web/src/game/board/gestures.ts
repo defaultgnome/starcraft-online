@@ -1,4 +1,5 @@
 // Pointer events to board gestures: tap, pan, pinch, Leading Model drag and ruler. A pure reducer.
+import { byId } from "../../data/ids";
 import type { Point } from "../../gen/engine";
 import type { Hit } from "./hit";
 
@@ -137,7 +138,7 @@ function press(state: GestureState, pointer: Pointer, context: GestureContext): 
 }
 
 function motion(state: GestureState, pointer: Pointer, context: GestureContext): GestureStep {
-  const before = state.pointers.find((other) => other.id === pointer.id);
+  const before = byId(state.pointers, pointer.id);
   if (before === undefined) return { state, effect: null };
   const pointers = state.pointers.map((other) => (other.id === pointer.id ? pointer : other));
   const moved = { ...state, pointers };

@@ -11,7 +11,7 @@ import { DecisionPrompt } from "./DecisionPrompt";
 import { PickMenu } from "./PickMenu";
 import { usePlayKeys } from "./play-keys";
 import type { Play } from "./play-state";
-import { unitName } from "./prompt";
+import { unitName } from "../unit-name";
 
 interface Strip {
   play: Play;

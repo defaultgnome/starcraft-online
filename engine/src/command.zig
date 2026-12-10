@@ -61,6 +61,14 @@ pub const DeployVia = union(enum) {
 pub const AbilityOwner = union(enum) {
     unit: ids.UnitId,
     card: CardIndex,
+
+    /// The Unit whose card prints the ability; null for a player's card.
+    pub fn unitOrNull(owner: AbilityOwner) ?ids.UnitId {
+        return switch (owner) {
+            .unit => |id| id,
+            .card => null,
+        };
+    }
 };
 
 /// The Leading Model's move, with optional hand placement of the others.

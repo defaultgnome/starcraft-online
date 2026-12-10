@@ -1,8 +1,7 @@
 import { For, Show } from "solid-js";
 import type { AbilityText, UnitProfile, Upgrade, Weapon } from "../../gen/data";
 import { DataErrorLink } from "../../ui/DataErrorLink";
-import { RESOURCE_NAMES } from "../../ui/values";
-import { counted } from "./list-issues";
+import { counted, RESOURCE_NAMES } from "../../ui/values";
 import {
   abilityGroups,
   effectText,

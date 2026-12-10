@@ -1,9 +1,12 @@
 // The design handoff's "UI states" sheet rebuilt from the kit, then the rest of the kit.
-import { For, onSettled } from "solid-js";
+import { onSettled } from "solid-js";
 import { faction, setFaction } from "../theme";
+import { ChoiceTabs } from "../ui/Tabs";
 import { FACTION_NAMES, parseFaction } from "../ui/values";
 import { KitSheet } from "./gallery/KitSheet";
 import { StatesSheet } from "./gallery/StatesSheet";
+
+const factions = ["terran", "protoss", "zerg"] as const;
 
 export default function DevGallery() {
   // `?faction=zerg` lets a headless screenshot pick the theme.
@@ -23,19 +26,11 @@ export default function DevGallery() {
             element.
           </p>
         </div>
-        <div class="tabs">
-          <For each={["terran", "protoss", "zerg"] as const}>
-            {(name) => (
-              <button
-                type="button"
-                class={["tab", { "is-sel": faction() === name }]}
-                onClick={() => setFaction(name)}
-              >
-                <span>{FACTION_NAMES[name]}</span>
-              </button>
-            )}
-          </For>
-        </div>
+        <ChoiceTabs
+          items={factions.map((name) => ({ label: FACTION_NAMES[name], value: name }))}
+          value={faction()}
+          onChange={setFaction}
+        />
       </header>
       <div class="flex flex-wrap items-start gap-12">
         <StatesSheet />

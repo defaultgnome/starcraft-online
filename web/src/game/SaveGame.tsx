@@ -4,7 +4,7 @@ import type { HeldView } from "../data/game-channel";
 import type { GameInfo } from "../gen/api";
 import type { ClientMessageSave } from "../gen/engine";
 import { Button } from "../ui/Button";
-import { Dialog } from "../ui/Dialog";
+import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { ResumeButton } from "../ui/ResumeButton";
 import { type SaveOffer, saveAsk, saveOffer } from "./room-status";
 
@@ -50,23 +50,20 @@ export function SaveButton(props: Props) {
           <Button size="small" color="secondary" onClick={() => press(offer())}>
             {buttons[offer()]}
           </Button>
-          <Dialog open={asking() !== null} onClose={() => setAsking(null)} title="Save the game?">
-            <p>
-              {props.info.ranked
+          <ConfirmDialog
+            open={asking() !== null}
+            title="Save the game?"
+            body={`${
+              props.info.ranked
                 ? "If you both agree, this ranked game ends with no result."
-                : "The game stops here for both players."}{" "}
-              Either player can later resume it as a new unranked game.
-            </p>
-            <div class="mt-5 flex flex-wrap justify-end gap-2">
-              {/* First in focus: Enter on a fresh pop-up must not save. */}
-              <Button size="small" color="secondary" autofocus onClick={() => setAsking(null)}>
-                Keep playing
-              </Button>
-              <Button size="small" onClick={save}>
-                {props.info.ranked ? confirm() : buttons.save}
-              </Button>
-            </div>
-          </Dialog>
+                : "The game stops here for both players."
+            } Either player can later resume it as a new unranked game.`}
+            action={props.info.ranked ? confirm() : buttons.save}
+            color="primary"
+            cancel="Keep playing"
+            onCancel={() => setAsking(null)}
+            onConfirm={save}
+          />
         </>
       )}
     </Show>

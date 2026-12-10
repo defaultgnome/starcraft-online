@@ -1,5 +1,6 @@
 // The canvas gesture reducer: pointer input in, the next gesture and (on release) a commit out.
 // Pure, so the whole drawing flow is tested without a canvas. The page owns the signals.
+import { byId } from "../../data/ids";
 import { constrainAccessPoint } from "../editor/access";
 import { at } from "../editor/assert";
 import { boundingBox, clampToRect, snapToGrid, type Loose } from "../editor/geometry";
@@ -203,7 +204,7 @@ export function pruneSelection(state: EditorState, ids: readonly PieceId[]): Pie
 /** `ref` if its piece and access point still exist in `state`, else null. */
 export function pruneAccessSelection(state: EditorState, ref: AccessRef | null): AccessRef | null {
   if (ref === null) return null;
-  const owner = state.pieces.find((piece) => piece.id === ref.id);
+  const owner = byId(state.pieces, ref.id);
   return owner !== undefined && ref.index < owner.access_points.length ? ref : null;
 }
 

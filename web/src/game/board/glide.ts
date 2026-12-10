@@ -1,4 +1,5 @@
 // A moved Model slides from where the last view had it: how a result animates (H1).
+import { byId } from "../../data/ids";
 import type { Settings } from "../../gen/api";
 import type { GameView, Point } from "../../gen/engine";
 import { atGameSpeed } from "../game-speed";
@@ -30,7 +31,7 @@ export function glidedPosition(
   now_ms: number,
 ): Point {
   if (glide === null || !glideRunning(glide, now_ms)) return to;
-  const before = glide.from.units.find((other) => other.id === unit);
+  const before = byId(glide.from.units, unit);
   const from = before?.deployed ? before.models[model]?.position : undefined;
   if (from === undefined) return to;
   const part = Math.max(now_ms - glide.started_ms, 0) / glide.duration_ms;

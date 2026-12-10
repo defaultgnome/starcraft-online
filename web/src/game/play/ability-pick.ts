@@ -1,4 +1,5 @@
 // An ability being picked: which one, then what it is aimed at, by chips and taps on the board.
+import { byId } from "../../data/ids";
 import type { Engine } from "../../engine/engine";
 import type { ContentData } from "../../gen/data";
 import type {
@@ -6,6 +7,7 @@ import type {
   DecisionAbilityInput,
   DecisionReactionWindow,
   GameView,
+  Move,
   Point,
   Target,
   Unit,
@@ -13,7 +15,7 @@ import type {
 import type { BoardModel, LeadingModelDrag } from "../board/board-state";
 import { modelAt, tap_slop_world } from "../board/hit";
 import { type Draft, draftOf, type Edit, edit, type Opening, stagedOf } from "./ability-draft";
-import { namedBy, ownDeployed, ownerName, textOf } from "./ability-info";
+import { ownDeployed, ownerName, textOf } from "./ability-info";
 import { abilityMenu } from "./ability-menu";
 import { createHeld, type Menu } from "./menu";
 import { onMap } from "./path-pick";
@@ -37,20 +39,19 @@ type Held = { listed: Listed } | { draft: Draft };
 
 /**
  * The path as the board previews it, by the ability's own rule. The Unit that moves is a target in
- * Reserves if one is named, else the one acting. A Unit with no Models gets no preview: the
- * board's move check would refuse any destination as the Unit not being on the battlefield.
+ * Reserves if one is named, else the one acting.
  */
-function moveOf(view: GameView, { path, unit, targets, mode, ability }: Draft) {
+function moveOf(view: GameView, { path, unit, targets, mode, ability }: Draft): Move | null {
   const arriving = targets.flatMap((target) => {
     if (!("unit" in target)) return [];
-    const named = view.units.find((other) => other.id === target.unit);
+    const named = byId(view.units, target.unit);
     return named !== undefined && named.models.length === 0 ? [named.id] : [];
   });
   const mover = arriving[0] ?? unit;
-  const onBoard = view.units.some((other) => other.id === mover && other.models.length > 0);
   // An input sets the Unit at a token or an indicator: the engine judges that on Confirm.
-  if (path === null || mover === null || !onBoard || mode === "input") return null;
-  return { unit: mover, ...path, waypoints: null, distance: null, charge_targets: [], ability };
+  if (path === null || mover === null || mode === "input") return null;
+  const rest = { waypoints: null, distance: null, charge_targets: [], ability };
+  return { kind: "move", unit: mover, ...path, ...rest };
 }
 
 export function createAbilityPick(options: AbilityPickOptions) {
@@ -96,9 +97,9 @@ export function createAbilityPick(options: AbilityPickOptions) {
       const seat = options.seat();
       if (now === null || seat === null) return null;
       if ("listed" in now) return listMenu(options, seat, now.listed, open);
-      const discounts = now.draft.discountCards ?? [];
+      const listed = now.draft.listed ?? null;
       const view = options.view();
-      const input = { content: options.content(), view, seat, discounts, edit: change };
+      const input = { content: options.content(), view, seat, listed, edit: change };
       return abilityMenu(input, now.draft);
     },
     marked(): number[] {
@@ -170,7 +171,7 @@ function tapped(view: GameView, draft: Draft, unit: number, world: Point): Edit 
 /** The abilities the engine would take from this Unit under the decision on top. */
 export function usableOf(options: AbilityPickOptions, unit: number): AbilityOption[] {
   const view = options.view();
-  const own = view.units.find((other) => other.id === unit);
+  const own = byId(view.units, unit);
   const top = view.decisions.at(-1);
   if (own === undefined || own.owner !== options.seat() || top === undefined) return [];
   if (!mayUse(top, unit)) return [];
@@ -198,16 +199,18 @@ export function reactionRow(
   if (found === undefined || "failure" in found) {
     return { rows: [[declined]], note: found?.failure ?? null };
   }
-  const named = namedBy(trigger);
-  const own = ownDeployed(view.units, player).find(({ id }) => named.includes(id));
-  const entries = found.ok.map(({ owner, ability }) => {
+  const deployed = ownDeployed(view.units, player);
+  const entries = found.ok.map((listed) => {
+    const { owner, ability, named } = listed;
     const text = textOf(options.content(), view, player, owner, ability);
     const from = ownerName(options.content(), view, player, owner);
+    // A card's Reaction is first for the player's own Unit the Trigger names.
+    const own = deployed.find(({ id }) => named.includes(id));
     const unit = "unit" in owner ? owner.unit : (own?.id ?? null);
     return {
       label: `${text?.name ?? ability} (${from})`,
       selected: staged?.kind === "react" && staged.ability === ability,
-      choose: () => open({ mode: "react", unit, owner, ability }),
+      choose: () => open({ mode: "react", unit, owner, ability, listed }),
     };
   });
   return { rows: [[declined, ...entries]], note: null };
@@ -220,13 +223,14 @@ function listMenu(
   open: (opening: Opening) => void,
 ): Menu {
   const content = options.content();
-  const entries = found.map(({ owner, ability, discounts }) => {
+  const entries = found.map((listed) => {
+    const { owner, ability } = listed;
     const text = textOf(content, options.view(), seat, owner, ability);
     const from = "card" in owner ? ` (${ownerName(content, options.view(), seat, owner)})` : "";
     return {
       label: `${text?.name ?? ability}${from}`,
       selected: false,
-      choose: () => open({ mode: "use", unit, owner, ability, discountCards: discounts }),
+      choose: () => open({ mode: "use", unit, owner, ability, listed }),
     };
   });
   return { rows: [entries], note: "Pick an ability." };

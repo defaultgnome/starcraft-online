@@ -1,17 +1,13 @@
 // The Deploy being picked: the Entry Edges it may come over and the spot it goes to.
 import type { Engine } from "../../engine/engine";
-import type { ContentData } from "../../gen/data";
 import type { DeployCheck, GameView, Point } from "../../gen/engine";
 import type { BoardModel, DeployPick } from "../board/board-state";
 import { inchLabel } from "../board/ruler";
-import { baseRadius, ownEntryStretches, startLines } from "./entry-edge";
 import { onMap, type Preview } from "./path-pick";
 import type { Staged } from "./staged";
 
 export interface EntryPickOptions {
   view: () => GameView;
-  seat: () => number | null;
-  content: () => ContentData;
   engine: () => Engine | null;
   board: BoardModel;
   stage: (staged: Staged | null) => void;
@@ -23,15 +19,6 @@ type Checked = { kind: "ok"; check: DeployCheck } | { kind: "failed"; message: s
 export function createEntryPick(options: EntryPickOptions) {
   // A plain value: a tap in the tick the Deploy was chosen must see it.
   let picked: number | null = null;
-  const edges = () => {
-    const seat = options.seat();
-    return seat === null ? [] : ownEntryStretches(options.view(), options.content(), seat);
-  };
-  const radiusOf = (unit: number) => {
-    const id = options.view().units.find((other) => other.id === unit)?.profile;
-    const profile = options.content().units.find((other) => other.id === id);
-    return profile === undefined ? null : baseRadius(profile.base_diameter_mm);
-  };
   const checkOf = (unit: number, to: Point): Checked => {
     const engine = options.engine();
     if (engine === null) return { kind: "failed", message: "The rules are not loaded yet." };
@@ -42,19 +29,15 @@ export function createEntryPick(options: EntryPickOptions) {
   };
   /** The Entry Edges, and how far a Leading Model gets from where it starts on them. */
   const pickOf = (unit: number, to: Point | null): DeployPick => {
-    const stretches = edges();
-    const radius = radiusOf(unit);
-    // The reach does not depend on the spot: any one tells it.
+    // The edges and the reach do not depend on the spot: any one tells them.
     const found = checkOf(unit, to ?? { x: 0, y: 0 });
-    const reach =
-      found.kind === "ok" && found.check.reach > 0 && radius !== null
-        ? { lines: startLines(stretches, radius), distance: found.check.reach }
-        : null;
-    const ghost =
-      to === null || found.kind !== "ok" || found.check.from === null || radius === null
-        ? null
-        : { at: to, from: found.check.from, radius, ok: found.check.within };
-    return { edges: stretches, reach, ghost };
+    if (found.kind !== "ok") return { edges: [], reach: null, ghost: null };
+    const { edges, starts, radius, reach, from, within } = found.check;
+    return {
+      edges,
+      reach: reach > 0 ? { lines: starts, distance: reach } : null,
+      ghost: to === null || from === null ? null : { at: to, from, radius, ok: within },
+    };
   };
 
   return {

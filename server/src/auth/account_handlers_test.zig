@@ -226,3 +226,20 @@ test "a profile update with an icon that does not exist is a 400" {
     });
     try std.testing.expectEqual(400, (try fake.send(app, 101)).status);
 }
+
+test "a profile update with a setting removed since still saves" {
+    const app = try App.createForTest();
+    defer app.destroyForTest();
+    const id = try users.insert(&app.store, .{ .username = "Mira", .email = "m@b.co" }, 0);
+    const token = (try app.auth.createSession(id, null, 100)).?;
+    var fake = http.Fake.init(.PUT, "/api/me");
+    defer fake.deinit();
+    fake.signedIn(&token);
+    fake.body("application/json",
+        \\{"username":"Mira","icon_id":0,"settings":{"controls":{"grid":"KeyH","zones":"KeyZ"}}}
+    );
+    const reply = try fake.send(app, 101);
+    try std.testing.expectEqual(200, reply.status);
+    const me = try reply.json(api.Me, fake.arena());
+    try std.testing.expectEqualStrings("KeyH", me.settings.controls.grid);
+}

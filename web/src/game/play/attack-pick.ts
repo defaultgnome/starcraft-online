@@ -1,9 +1,10 @@
 // An attack being picked: the weapon, then the Unit it is aimed at.
+import { byId } from "../../data/ids";
 import type { Engine } from "../../engine/engine";
 import type { ContentData } from "../../gen/data";
 import type { GameView, TargetOption } from "../../gen/engine";
 import { createHeld, type Menu } from "./menu";
-import { unitName } from "./prompt";
+import { unitName } from "../unit-name";
 import type { AttackKind, Staged } from "./staged";
 import { type WeaponChoice, weaponsFor } from "./weapons";
 
@@ -73,7 +74,7 @@ function startOf(options: AttackPickOptions, unit: number, kind: AttackKind): Pi
   const pick = { unit, kind, weapon: null, targets: [], target: null };
   const engine = options.engine();
   const view = options.view();
-  const profile = view.units.find((other) => other.id === unit)?.profile;
+  const profile = byId(view.units, unit)?.profile;
   if (engine === null || profile === undefined) return { ...pick, weapons: [], failure: null };
   const slots = engine.unitWeapons(view, unit);
   if ("failure" in slots) return { ...pick, weapons: [], failure: slots.failure };

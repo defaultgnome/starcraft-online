@@ -15,6 +15,7 @@ const asking = @import("../rules/ask.zig");
 const Reader = @import("../abilities/reader.zig").Reader;
 const Scratch = @import("Scratch.zig");
 const disengagePenalty = @import("../rules/penalty.zig").disengagePenalty;
+const chargeRefusal = @import("../rules/charge_eligibility.zig").chargeRefusal;
 const GameView = @import("../game_view.zig").GameView;
 const Unit = @import("../unit.zig").Unit;
 const Obstacles = geometry.obstacles.Obstacles;
@@ -114,8 +115,7 @@ pub fn chargeTargets(
     const board = try scratch.boardOf(view);
     const unit = try scene.deployedUnit(view, unit_id);
     const reader: Reader = .{ .view = view, .arena = arena, .scratch = &scratch };
-    if (disengagePenalty(&reader, unit_id) or unit.statuses.burrowed) return &.{};
-    if (scene.isFlying(scene.profileOf(view.rules_version, unit))) return &.{};
+    if (disengagePenalty(&reader, unit_id) or chargeRefusal(&reader, unit_id) != null) return &.{};
     const speed = characteristics.speed(&reader, unit_id) orelse return &.{};
     const bonus = chargeRollOf(&reader, unit_id).bonus;
     const furthest = chargeDistance(speed, charge_roll_max_inches +| bonus);
@@ -124,7 +124,6 @@ pub fn chargeTargets(
     for (view.units) |*other| {
         if (!other.onBattlefield()) continue;
         if (other.owner == unit.owner) continue;
-        if (geometry.engagement.unitsEngaged(board, unit.id, other.id)) return &.{};
         if (scene.isFlying(scene.profileOf(view.rules_version, other))) continue;
         if (!reader.unitWithin(unit.id, other.id, reach)) continue;
         if (!try chargeable(&reader, board, unit, other.id, furthest)) continue;

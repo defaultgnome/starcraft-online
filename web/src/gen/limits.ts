@@ -19,3 +19,7 @@ export const terrain_count_max = 64;
 export const footprint_vertex_count_max = 16;
 export const access_point_count_max = 4;
 export const terrain_stack_depth_max = 4;
+export const effective_size_max = 255;
+export const grass_size = 2;
+export const draft_cards_per_kind = 2;
+export const gas_percent = 10;

@@ -2,6 +2,7 @@
 
 const std = @import("std");
 const builtin = @import("builtin");
+const data = @import("data");
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const owners = @import("owner.zig");
@@ -117,7 +118,7 @@ pub fn refusal(view: *const GameView, added: u8) ?Rejection {
 
 /// Whether `to` is a legal spot is the ability's `check` (`placeable`, with `Rule.moving`).
 pub fn moveToken(ctx: *Ctx, id: u16, to: geometry.Circle) Exec.Error!void {
-    const held = find(ctx.exec.view(), id) orelse return;
+    const held = ctx.exec.view().findToken(id) orelse return;
     // A token keeps its size.
     std.debug.assert(held.circle.radius == to.radius);
     try ctx.exec.emit(.{ .token_moved = .{ .id = id, .circle = to } });
@@ -161,16 +162,25 @@ fn tumorSpot(reader: *const Reader, bomb: geometry.Circle) ?geometry.Circle {
     return null;
 }
 
+/// The token `player`'s `ability` set, or null.
+pub fn setBy(view: *const GameView, player: ids.PlayerId, ability: data.AbilityId) ?u16 {
+    for (view.tokens) |token| {
+        if (token.owner == player and token.ability == ability) return token.id;
+    }
+    return null;
+}
+
+/// The token of `kind` that `unit` made, or null.
+pub fn madeBy(view: *const GameView, kind: Token.Kind, unit: ids.UnitId) ?u16 {
+    for (view.tokens) |token| {
+        if (token.kind == kind and token.from_unit == unit) return token.id;
+    }
+    return null;
+}
+
 /// Rules 7.4: a Destroyed Unit's tokens go with it, unless STAY IN PLAY or its text keeps them.
 pub fn removedWithMaker(token: Token) bool {
     return !token.stay_in_play and !token.survives_destruction;
-}
-
-fn find(view: *const GameView, id: u16) ?Token {
-    for (view.tokens) |held| {
-        if (held.id == id) return held;
-    }
-    return null;
 }
 
 fn whollyOnBattlefield(view: *const GameView, circle: geometry.Circle) bool {
@@ -201,7 +211,7 @@ fn anchored(reader: *const Reader, circle: geometry.Circle, rule: Rule) bool {
         const reached = switch (anchor) {
             .unit => |id| nearUnit(reader, circle, id, rule.proximity),
             .model => |ref| nearModel(reader, circle, ref, rule.proximity),
-            .token => |id| if (find(reader.view, id)) |held|
+            .token => |id| if (reader.view.findToken(id)) |held|
                 near(circle, held.circle, rule.proximity)
             else
                 false,

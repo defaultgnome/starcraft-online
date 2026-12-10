@@ -9,13 +9,11 @@ import {
   listsFor,
   tableClosed,
   settingsLock,
-  limitsFor,
   matchTables,
   nameFits,
   parseInvite,
   parseWhole,
   resourcesLabel,
-  sizeChoice,
   startHint,
   tableOf,
   timerChoice,
@@ -68,16 +66,6 @@ describe("table view", () => {
 
   it("starts a table at Skirmish, which is not Custom", () => {
     expect(default_settings.limits).toEqual({ scale: "skirmish" });
-  });
-
-  it("picks a size, and Custom starts from the current limits", () => {
-    expect(sizeChoice({ scale: "skirmish" })).toBe("1k");
-    expect(sizeChoice({ scale: "standard" })).toBe("2k");
-    expect(sizeChoice({ custom: { minerals_max: 1000, gas_max: 100 } })).toBe("custom");
-    expect(limitsFor("2k", { scale: "skirmish" }, null)).toEqual({ scale: "standard" });
-    const start = { minerals_max: 2000, gas_max: 200 };
-    expect(limitsFor("custom", { scale: "standard" }, start)).toEqual({ custom: start });
-    expect(limitsFor("custom", { scale: "standard" }, null)).toEqual({ scale: "standard" });
   });
 
   it("accepts only whole numbers in range", () => {

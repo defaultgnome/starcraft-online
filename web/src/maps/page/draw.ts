@@ -1,5 +1,6 @@
 // Draws the battlefield and its pieces on a 2D canvas. Everything here is screen-space drawing:
 // the world is mapped through the viewport, colours come from the palette.
+import { byId } from "../../data/ids";
 import { cyclic } from "../editor/assert";
 import { centroid, normalizeFootprint } from "../editor/geometry";
 import { splitConvex } from "../editor/split";
@@ -269,7 +270,7 @@ function drawSelection(
   ctx.lineWidth = 2.5;
   ctx.setLineDash([]);
   for (const id of scene.selection) {
-    const piece = scene.state.pieces.find((candidate) => candidate.id === id);
+    const piece = byId(scene.state.pieces, id);
     if (piece === undefined) continue;
     pathOf(ctx, view, piece.footprint);
     ctx.stroke();

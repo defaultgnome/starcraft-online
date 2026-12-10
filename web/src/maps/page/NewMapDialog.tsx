@@ -1,4 +1,5 @@
 // New map: a name and a battlefield size (a preset or custom inches).
+import { byId } from "../../data/ids";
 import { createSignal, Show } from "solid-js";
 import { Button } from "../../ui/Button";
 import { ChipGroup } from "../../ui/ChipGroup";
@@ -27,7 +28,7 @@ export function NewMapDialog(props: {
   const [height_in, setHeightIn] = createSignal("36");
 
   const create = () => {
-    const preset = battlefield_presets.find((p) => p.id === choice());
+    const preset = byId(battlefield_presets, choice());
     const width = preset?.width ?? Math.round(Number(width_in()) * units_per_inch);
     const height = preset?.height ?? Math.round(Number(height_in()) * units_per_inch);
     const fits = (side: number) =>

@@ -165,10 +165,7 @@ fn markOf(reader: *const Reader, player: ids.PlayerId, unit: ids.UnitId) ?u16 {
 
 fn markRemains(reader: *const Reader, player: ids.PlayerId, unit: ids.UnitId) bool {
     const id = markOf(reader, player, unit) orelse return false;
-    for (reader.view.tokens) |token| {
-        if (token.id == id) return true;
-    }
-    return false;
+    return reader.view.findToken(id) != null;
 }
 
 /// "One other Friendly Biological Unit that has already been Activated this Phase", which has

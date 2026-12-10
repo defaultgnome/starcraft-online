@@ -76,7 +76,7 @@ pub fn solidEdges(
                 if (portal.usable) try appendAlong(arena, &gaps, side, portal.segment);
             }
             if (entry_edge) |entry| try appendAlong(arena, &gaps, side, entry);
-            if (gaps.items.len > 0) open |= @as(board_types.TerrainMask, 1) << @intCast(id);
+            if (gaps.items.len > 0) open |= board_types.terrainBit(id);
             try appendSeams(arena, &gaps, board, id, side);
             try appendRemainder(arena, &edges, id, side, gaps.items);
         }

@@ -110,7 +110,6 @@ const room_refusals: Record<RoomRefusal, string> = {
 const engine_rejections: Record<Rejection, string> = {
   no_decision_pending: "Nothing is waiting for a decision.",
   not_your_decision: "This decision is your opponent's.",
-  not_implemented: "This is not built yet.",
   command_retired: "That command is no longer used. Reload the page.",
   wrong_decision: "That does not answer the current decision.",
   unit_not_found: "That Unit is not in the game.",

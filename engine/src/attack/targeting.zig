@@ -128,7 +128,7 @@ pub fn aimAs(
     const carried = reader.loadout(attacker);
     if (weapon >= carried.count) return .{ .refused = .not_eligible_now };
     const slot = &carried.weapons[weapon];
-    if (weaponRefusal(reader, attacker, slot)) |why| return .{ .refused = why };
+    if (weaponRefusal(reader, attacker, &carried, slot)) |why| return .{ .refused = why };
     const models = unfiredModels(reader.unit(attacker), &carried, slot);
     if (models == 0) return .{ .refused = .weapon_already_fired };
     if (!targetable(reader, attacker, slot, target)) return .{ .refused = .target_illegal };
@@ -286,6 +286,7 @@ const Sight = struct {
 fn weaponRefusal(
     reader: *const Reader,
     attacker: ids.UnitId,
+    carried: *const loadout.Loadout,
     slot: *const loadout.WeaponSlot,
 ) ?Rejection {
     if (slot.weapon.phase != .assault) return .weapon_wrong_phase;
@@ -294,13 +295,8 @@ fn weaponRefusal(
     const barred = disengagePenalty(reader, attacker) or unit.statuses.burrowed;
     if (!unit.onBattlefield() or barred) return .not_eligible_now;
     if (slot.carriers == 0) return .not_eligible_now;
-    var siege_weapon = false;
-    for (slot.weapon.keywords) |keyword| {
-        if (keyword == .siege_mode) siege_weapon = true;
-    }
-    if (siege_weapon and !unit.statuses.siege_mode) return .weapon_needs_siege_mode;
-    if (!siege_weapon and unit.statuses.siege_mode) return .not_eligible_now;
-    return null;
+    if (carried.usableNow(slot)) return null;
+    return if (carried.siege_mode) .not_eligible_now else .weapon_needs_siege_mode;
 }
 
 /// The Models that may still fire `slot`: a profile fires one Batch, and a Model fires one

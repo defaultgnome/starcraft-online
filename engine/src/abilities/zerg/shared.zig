@@ -10,34 +10,13 @@ const impact = @import("../impact.zig");
 const reserves = @import("../reserves.zig");
 const tokens = @import("../tokens.zig");
 const Ctx = @import("../ctx.zig").Ctx;
-const Effect = @import("../../effect.zig").Effect;
 const Question = @import("../../rules/question.zig").Question;
 const Reader = @import("../reader.zig").Reader;
 const Rejection = @import("../../rejection.zig").Rejection;
 const Token = @import("../../token.zig").Token;
-const WeaponPhase = @import("../../effect.zig").WeaponPhase;
 
 // Distances in 1/100 inch, as the cards print them.
 pub const tumor_spread_distance = 600;
-
-pub fn closeCombatCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    return weaponCheck(reader, use, .combat);
-}
-
-/// No targets, and a weapon of `phase` for the grant to change.
-pub fn weaponCheck(reader: *const Reader, use: abilities.Use, phase: WeaponPhase) ?Rejection {
-    if (aim.noTarget(reader, use)) |why| return why;
-    const carried = reader.loadout(use.acting_unit.?);
-    for (carried.slots()) |slot| {
-        if (slot.weapon.phase == phase) return null;
-    }
-    return .target_illegal;
-}
-
-/// Until the End of the Round, on the active Unit, sourced by the ability used.
-pub fn grant(ctx: *Ctx, use: abilities.Use, kind: Effect.Kind) Ctx.Error!void {
-    try ctx.addEffect(use.acting_unit.?, .{ .source = use.ability, .kind = kind });
-}
 
 pub fn spawnRefusal(reader: *const Reader, use: abilities.Use, radius: i32) ?Rejection {
     return spotRefusal(reader, use, radius, .{
@@ -92,7 +71,7 @@ pub fn spotRefusal(
     radius: i32,
     rule: tokens.Rule,
 ) ?Rejection {
-    if (use.targets.len != 1 or use.targets[0] != .point) return .target_illegal;
+    if (aim.onePoint(reader, use)) |why| return why;
     if (aim.oneToken(reader, use)) |why| return why;
     const circle: geometry.Circle = .{ .centre = use.targets[0].point, .radius = radius };
     return tokens.placeable(reader, circle, rule);
@@ -114,25 +93,9 @@ pub fn impactCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     return null;
 }
 
-/// An Effect on the active Unit that the ability's `answer` reads.
-pub fn markResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
-    try ctx.addEffect(use.acting_unit.?, .{
-        .source = use.ability,
-        .kind = .{ .ability_defined = .{ 0, 0 } },
-    });
-}
-
-/// The Unit carrying the Effect asked, or null where a card or Unit printing it is.
-pub fn carrierOf(holder: abilities.Holder) ?ids.UnitId {
-    return switch (holder) {
-        .effect => |held| held.unit,
-        .owner, .token => null,
-    };
-}
-
 /// FAQ: each named source is its own modifier, so they stack.
 pub fn impactModifierAnswer(_: *const Reader, holder: abilities.Holder, question: *Question) void {
-    const carrier = carrierOf(holder) orelse return;
+    const carrier = holder.carrier() orelse return;
     if (question.* != .impact or question.impact.attacker != carrier) return;
     question.impact.hit.addModifier(1);
 }

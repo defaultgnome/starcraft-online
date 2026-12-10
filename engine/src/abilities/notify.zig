@@ -291,12 +291,7 @@ fn add(
 /// An earlier listener may have removed the Unit or the Effect.
 fn stillThere(exec: *const Exec, occasion: Occasion) bool {
     const view = exec.view();
-    if (occasion.token) |id| {
-        for (view.tokens) |token| {
-            if (token.id == id) return true;
-        }
-        return false;
-    }
+    if (occasion.token) |id| return view.findToken(id) != null;
     if (occasion.carrier) |carrier| {
         const unit = view.findUnit(carrier) orelse return false;
         if (!unit.onBattlefield()) return false;

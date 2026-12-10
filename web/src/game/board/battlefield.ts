@@ -1,5 +1,6 @@
 // What of a GameView is on the board, and in what order it is drawn.
 import type { GameView, MissionMarker, Terrain, Unit } from "../../gen/engine";
+import { terrain_stack_depth_max } from "../../gen/limits";
 
 export interface PlacedTerrain {
   index: number;
@@ -8,17 +9,31 @@ export interface PlacedTerrain {
   size: number;
 }
 
-export function effectiveSize(terrain: readonly Terrain[], index: number): number {
+/** What `stackSize` walks: a piece's own Size and the key of the piece it stands on. */
+export interface Stacked<Key> {
+  size: number;
+  on: Key | null;
+}
+
+/**
+ * Its own Size plus that of everything under it, walked as the engine's load check does: at
+ * most `terrain_stack_depth_max` pieces, stopping at a missing one. The game board and the map
+ * editor both ask here.
+ */
+export function stackSize<Key>(start: Key, pieceAt: (key: Key) => Stacked<Key> | undefined) {
   let size = 0;
-  let next: number | null = index;
-  for (let depth = 0; next !== null; depth++) {
-    if (depth >= terrain.length) throw new Error("Terrain is stacked in a circle.");
-    const piece: Terrain | undefined = terrain[next];
-    if (piece === undefined) throw new Error("Terrain stands on a missing piece.");
+  let next: Key | null = start;
+  for (let depth = 0; depth < terrain_stack_depth_max && next !== null; depth++) {
+    const piece = pieceAt(next);
+    if (piece === undefined) break;
     size += piece.size;
     next = piece.on;
   }
   return size;
+}
+
+export function effectiveSize(terrain: readonly Terrain[], index: number): number {
+  return stackSize(index, (at) => terrain[at]);
 }
 
 /** Lowest first, so what stands on top is drawn on top. */

@@ -1,4 +1,5 @@
 // What the side panels show, derived from the Game View and the Content Data.
+import { byId } from "../data/ids";
 import type { ListInput } from "../gen/api";
 import type {
   AbilityText,
@@ -10,7 +11,7 @@ import type {
 } from "../gen/data";
 import type { Engine } from "../engine/engine";
 import { engineVersionOf } from "../engine/rules-version";
-import type { GameView, Phase, SupplyReport, Trigger, Unit, CardState } from "../gen/engine";
+import type { GameView, Phase, SupplyReport, Unit, CardState } from "../gen/engine";
 import { RESOURCE_NAMES } from "../ui/values";
 
 /** What the match bar knows about a player that the Game View does not carry. */
@@ -65,16 +66,18 @@ export const phase_labels: Record<Phase, string> = {
 
 /**
  * Both sides, in seat order. `supply` is the engine's report on `view` (R-086 and Units in
- * Reserves are its business); null until it has answered.
+ * Reserves are its business); null until it has answered. `named` are the Units marked active:
+ * those the open Reaction Window's Trigger names (`reactionNamed`).
  */
 export function sidesOf(
   view: GameView,
   content: ContentData,
   supply: SupplyReport | null,
   cards: [SideCards, SideCards],
+  named: readonly number[],
 ): [SideModel, SideModel] {
   const side = (seat: 0 | 1) => ({
-    ...sideOf(view, content, seat, supply),
+    ...sideOf(view, content, seat, supply, named),
     cards: cardModels(content, cards[seat], view.players?.[seat]?.cards ?? []),
   });
   return [side(0), side(1)];
@@ -90,7 +93,7 @@ export function playersOf(
   const player = (seat: 0 | 1): PlayerInfo => {
     const shown = view.players[seat];
     const refs = shown?.cards.map((state) => state.card) ?? [];
-    const faction = content.faction_cards.find((card) => card.id === shown?.faction_card);
+    const faction = byId(content.faction_cards, shown?.faction_card);
     return {
       name: names[seat],
       // Gap: the game does not carry the List's name; its Faction Card stands in.
@@ -110,6 +113,20 @@ export function playersOf(
   return [player(0), player(1)];
 }
 
+/**
+ * The Units the Trigger of the Reaction Window on top names, by the engine (`Trigger.named`);
+ * none without one, or until the engine has loaded.
+ */
+export function reactionNamed(engine: Engine | null, view: GameView): number[] {
+  const decision = view.decisions.at(-1);
+  if (!decision || !("reaction_window" in decision)) return [];
+  const result = engine?.triggerNamed(decision.reaction_window.trigger);
+  if (!result) return [];
+  if ("ok" in result) return result.ok;
+  console.warn(`The engine would not name the Trigger's Units: ${result.failure}`);
+  return [];
+}
+
 export function formatClock(ms: number | null): string {
   if (ms === null) return "—";
   const seconds = Math.floor(Math.max(ms, 0) / 1000);
@@ -121,19 +138,17 @@ function sideOf(
   content: ContentData,
   player: number,
   supply: SupplyReport | null,
+  named: readonly number[],
 ): Omit<SideModel, "cards"> {
   const decision = view.decisions.at(-1);
   const body = decision && Object.values(decision)[0];
-  const trigger =
-    decision && "reaction_window" in decision
-      ? triggerUnit(decision.reaction_window.trigger)
-      : null;
   const groups: SideModel["groups"] = { deployed: [], reserved: [], destroyed: [] };
   const currents = new Map(supply?.units.map((entry) => [entry.unit, entry.current]));
   for (const unit of view.units) {
     if (unit.owner !== player) continue;
     const profile = profileOf(content, unit);
-    const model = unitModel(unit, profile, unit.id === trigger, currents.get(unit.id) ?? null);
+    const active = named.includes(unit.id);
+    const model = unitModel(unit, profile, active, currents.get(unit.id) ?? null);
     if (!unit.deployed) groups.reserved.push(model);
     else if (model.models_alive === 0) groups.destroyed.push(model);
     else groups.deployed.push(model);
@@ -147,22 +162,15 @@ function sideOf(
   };
 }
 
-// The Unit a Trigger is about; a Round or Phase Trigger names none.
-function triggerUnit(trigger: Trigger): number | null {
-  const what = Object.values(trigger)[0];
-  return what && "unit" in what ? what.unit : null;
-}
-
 function profileOf(content: ContentData, unit: Unit): UnitProfile {
-  const profile = content.units.find((candidate) => candidate.id === unit.profile);
+  const profile = byId(content.units, unit.profile);
   if (!profile) throw new Error(`No unit data for ${unit.profile}.`);
   return profile;
 }
 
 // A Unit in Reserves lists no Models: it shows at its starting Models, or at full strength when
-// the view has none. A deployed Unit with none is destroyed (the engine does not yet apply Model
-// removal). The view does not carry the List's upgrades: full strength is the profile's largest
-// Composition Option.
+// the view has none. A deployed Unit with none is destroyed. The view does not carry the List's
+// upgrades: full strength is the profile's largest Composition Option.
 function unitModel(
   unit: Pick<Unit, "id" | "deployed" | "models"> & { model_count_starting?: number },
   profile: UnitProfile,

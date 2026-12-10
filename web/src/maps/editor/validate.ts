@@ -1,134 +1,84 @@
-// The engine's load check (`engine/src/battlefield.zig`), reporting every problem rather than
-// the first, plus the editor's own rule that pieces stay inside the battlefield.
+// The editor's checks: the engine's load check (`engine/src/battlefield.zig` `checkAll`) in the
+// editor's words, plus the editor's own rule that pieces stay inside the battlefield.
+import type { BattlefieldFault, BattlefieldProblem } from "../../gen/engine";
 import {
   access_point_count_max,
   battlefield_side_max,
   effective_size_max,
   footprint_vertex_count_max,
   grass_size,
-  terrain_coordinate_abs_max,
   terrain_count_max,
   terrain_stack_depth_max,
 } from "../limits";
-import type { Point } from "../schema";
-import { accessPointEdge } from "./access";
-import { at } from "./assert";
-import { hasPositiveWinding, isConvex } from "./geometry";
-import { pieceIndex } from "./stack";
 import type { EditorState, Piece, PieceId } from "./state";
 
-export type BattlefieldError =
-  | "SideOutOfRange"
-  | "TooManyTerrain"
-  | "TooManyVertices"
-  | "CoordinateOutOfRange"
-  | "NotConvex"
-  | "WrongWinding"
-  | "TooManyAccessPoints"
-  | "AccessPointOffEdge"
-  | "UnknownParent"
-  | "StackTooDeep"
-  | "EffectiveSizeTooLarge"
-  | "GrassSize";
-
 export interface Problem {
-  code: BattlefieldError | "OutsideBattlefield";
+  /** The engine's fault as PascalCase (`NotConvex`), or the editor's `OutsideBattlefield`. */
+  code: string;
   piece: PieceId | null;
   message: string;
 }
 
-/** Every problem, not just the first (the engine stops at one). */
-export function validateState(state: EditorState): Problem[] {
-  const problems: Problem[] = [];
-  const report = (code: Problem["code"], piece: PieceId | null, message: string): void => {
-    problems.push({ code, piece, message });
-  };
-  for (const side of [state.width, state.height]) {
-    const ok = Number.isInteger(side) && side >= 1 && side <= battlefield_side_max;
-    if (!ok) report("SideOutOfRange", null, `Sides run from 1 to ${battlefield_side_max}`);
-  }
-  if (state.pieces.length > terrain_count_max) {
-    report("TooManyTerrain", null, `At most ${terrain_count_max} pieces`);
-  }
+/** What each fault says after "Piece n: "; `access` names the access point at fault. */
+const fault_text: Record<BattlefieldFault, (access: number | null) => string> = {
+  side_out_of_range: () => `Sides run from 1 to ${battlefield_side_max}`,
+  too_many_terrain: () => `At most ${terrain_count_max} pieces`,
+  too_many_vertices: () => `at most ${footprint_vertex_count_max} corners`,
+  coordinate_out_of_range: (access) =>
+    access === null
+      ? "a corner is too far from the origin"
+      : `access point ${access} is too far out`,
+  not_convex: () => "must be convex with no straight-through corner",
+  wrong_winding: () => "corners must run clockwise on screen",
+  too_many_access_points: () => `at most ${access_point_count_max} access points`,
+  access_point_off_edge: (access) => `access point ${access} is not on one edge`,
+  unknown_parent: () => "stands on a piece that does not exist",
+  stack_too_deep: () => `stacks hold at most ${terrain_stack_depth_max} pieces`,
+  effective_size_too_large: () => `effective size passes ${effective_size_max}`,
+  grass_size: () => `grass is always size ${grass_size}`,
+};
+
+const footprint_faults: readonly BattlefieldFault[] = [
+  "too_many_vertices",
+  "coordinate_out_of_range",
+  "not_convex",
+  "wrong_winding",
+];
+
+/**
+ * Every problem: the engine's `found` (empty until it has answered) and the editor's own, the
+ * battlefield's first, then each piece's with its outline first.
+ */
+export function validateState(state: EditorState, found: readonly BattlefieldProblem[]): Problem[] {
+  const problems = found.filter((p) => p.piece === null).map((p) => problemOf(state, p));
   state.pieces.forEach((piece, index) => {
-    const label = `Piece ${index}`;
-    checkFootprint(state, piece, label, report);
-    checkAccessPoints(piece, label, report);
-    if (piece.kind === "grass" && piece.size !== grass_size) {
-      report("GrassSize", piece.id, `${label}: grass is always size ${grass_size}`);
+    const own = found.filter((p) => p.piece === index);
+    const outline = own.filter(
+      (p) => p.access_point === null && footprint_faults.includes(p.fault),
+    );
+    problems.push(...outline.map((p) => problemOf(state, p)));
+    // A corner out of range is already said, and would be past the battlefield too.
+    const far = outline.some((p) => p.fault === "coordinate_out_of_range");
+    if (!far && outside(state, piece)) {
+      const message = `Piece ${index}: extends past the battlefield`;
+      problems.push({ code: "OutsideBattlefield", piece: piece.id, message });
     }
-    checkStack(state, piece, label, report);
+    const rest = own.filter((p) => !outline.includes(p));
+    problems.push(...rest.map((p) => problemOf(state, p)));
   });
   return problems;
 }
 
-type Report = (code: Problem["code"], piece: PieceId | null, message: string) => void;
-
-function checkFootprint(state: EditorState, piece: Piece, label: string, report: Report): void {
-  const { footprint } = piece;
-  if (footprint.length > footprint_vertex_count_max) {
-    report("TooManyVertices", piece.id, `${label}: at most ${footprint_vertex_count_max} corners`);
-  }
-  if (!footprint.every(coordinateInRange)) {
-    report("CoordinateOutOfRange", piece.id, `${label}: a corner is too far from the origin`);
-    return;
-  }
-  if (!isConvex(footprint)) {
-    report("NotConvex", piece.id, `${label}: must be convex with no straight-through corner`);
-  } else if (!hasPositiveWinding(footprint)) {
-    report("WrongWinding", piece.id, `${label}: corners must run clockwise on screen`);
-  }
-  const outside = footprint.some(
-    (p) => p.x < 0 || p.y < 0 || p.x > state.width || p.y > state.height,
+function problemOf(state: EditorState, problem: BattlefieldProblem): Problem {
+  const code = problem.fault.replace(/(^|_)([a-z])/g, (_, _start, letter: string) =>
+    letter.toUpperCase(),
   );
-  if (outside) report("OutsideBattlefield", piece.id, `${label}: extends past the battlefield`);
+  const text = fault_text[problem.fault](problem.access_point);
+  if (problem.piece === null) return { code, piece: null, message: text };
+  const piece = state.pieces[problem.piece]?.id ?? null;
+  return { code, piece, message: `Piece ${problem.piece}: ${text}` };
 }
 
-function coordinateInRange(p: Point): boolean {
-  return Math.abs(p.x) <= terrain_coordinate_abs_max && Math.abs(p.y) <= terrain_coordinate_abs_max;
-}
-
-function checkAccessPoints(piece: Piece, label: string, report: Report): void {
-  if (piece.access_points.length > access_point_count_max) {
-    report(
-      "TooManyAccessPoints",
-      piece.id,
-      `${label}: at most ${access_point_count_max} access points`,
-    );
-  }
-  piece.access_points.forEach((access, index) => {
-    if (![access.a, access.b].every(coordinateInRange)) {
-      report("CoordinateOutOfRange", piece.id, `${label}: access point ${index} is too far out`);
-    } else if (accessPointEdge(piece.footprint, access) === null) {
-      report("AccessPointOffEdge", piece.id, `${label}: access point ${index} is not on one edge`);
-    }
-  });
-}
-
-/** The engine's walk: up to the depth limit, each step adds the size and follows `on`. */
-function checkStack(state: EditorState, piece: Piece, label: string, report: Report): void {
-  let current: PieceId | null = piece.id;
-  let size_sum = 0;
-  for (let depth = 0; depth < terrain_stack_depth_max && current !== null; depth += 1) {
-    const here: Piece = at(state.pieces, pieceIndex(state, current));
-    size_sum += here.size;
-    current = here.on;
-    if (current !== null && pieceIndex(state, current) < 0) {
-      report("UnknownParent", piece.id, `${label}: stands on a piece that does not exist`);
-      return;
-    }
-  }
-  if (current !== null) {
-    report(
-      "StackTooDeep",
-      piece.id,
-      `${label}: stacks hold at most ${terrain_stack_depth_max} pieces`,
-    );
-  } else if (size_sum > effective_size_max) {
-    report(
-      "EffectiveSizeTooLarge",
-      piece.id,
-      `${label}: effective size passes ${effective_size_max}`,
-    );
-  }
+function outside(state: EditorState, piece: Piece): boolean {
+  return piece.footprint.some((p) => p.x < 0 || p.y < 0 || p.x > state.width || p.y > state.height);
 }

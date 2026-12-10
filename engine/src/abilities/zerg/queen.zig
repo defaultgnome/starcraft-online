@@ -9,6 +9,7 @@ const ids = @import("../../ids.zig");
 const tokens = @import("../tokens.zig");
 const Ability = @import("../../abilities.zig").Ability;
 const Ctx = @import("../ctx.zig").Ctx;
+const leave = @import("../self_effects.zig").leave;
 const Question = @import("../../rules/question.zig").Question;
 const Reader = @import("../reader.zig").Reader;
 const Rejection = @import("../../rejection.zig").Rejection;
@@ -77,11 +78,7 @@ fn domineeringCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
 
 /// An Effect on the selected Unit whose source answers for it.
 fn markResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
-    try ctx.addEffect(use.targets[0].unit, .{
-        .source = use.ability,
-        .from_unit = use.acting_unit,
-        .kind = .{ .ability_defined = .{ 0, 0 } },
-    });
+    try leave(ctx, use, use.targets[0].unit);
 }
 
 fn domineeringAnswer(_: *const Reader, holder: abilities.Holder, question: *Question) void {
@@ -120,10 +117,7 @@ fn friendlyModelsNear(reader: *const Reader, unit: ids.UnitId) u32 {
 /// Another friendly Biological Unit within 4" that the user sees, as Concussive Shells sees the
 /// friend it is used for (FAQ).
 fn transfusionEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
-    const healer = switch (occasion.owner) {
-        .unit => |id| id,
-        .card => return false,
-    };
+    const healer = occasion.owner.unitOrNull() orelse return false;
     const hurt = occasion.trigger.damage_total.unit;
     if (hurt == healer or reader.isEnemy(healer, hurt)) return false;
     if (!reader.hasTag(hurt, .biological)) return false;

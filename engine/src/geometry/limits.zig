@@ -17,6 +17,8 @@ pub const footprint_vertex_count_max = 16;
 pub const access_point_count_max = 4;
 /// Hard limit, checked at load: pieces in one stack, the bottom one included.
 pub const terrain_stack_depth_max = 4;
+/// Hard limit, checked at load: a stack's effective size, which the geometry keeps in a `u8`.
+pub const effective_size_max: u8 = 255;
 /// Hard limit: a 152 mm base. The data's largest is 150 mm.
 pub const base_radius_max: i32 = 300;
 /// Hard limit, checked when a token is added: a token's radius, as large as the largest Base.
@@ -57,5 +59,7 @@ pub const gap_clearance_small: i32 = 100;
 pub const gap_clearance_large: i32 = 300;
 /// Rule constant: the least Size that moves across a Force Field or Force Wall, removing it.
 pub const force_field_crossing_size_min: u8 = 3;
+/// Rule constant, checked at load: Grass is always Size 2 (R-043, rules Part 11).
+pub const grass_size: u8 = 2;
 /// Rule constant: a 32 mm Mission Marker.
 pub const marker_radius: i32 = 63;

@@ -509,4 +509,15 @@ test "a Deploy starts from the nearest of several Entry Edge stretches" {
     try std.testing.expectEqual(@as(?Point, at(3700, 3663)), check.from);
     try std.testing.expectEqual(363, check.length);
     try std.testing.expect(check.within);
+    // Each own edge, and its start line a Base's radius outside it, as a Deploy takes it.
+    try std.testing.expectEqual(2, check.edges.len);
+    try std.testing.expectEqual(check.edges.len, check.starts.len);
+    try std.testing.expectEqual(63, check.radius);
+    for (check.edges, check.starts) |edge, line| {
+        const outside: i32 = if (edge.a.y == 0) -63 else edge.a.y + 63;
+        try std.testing.expectEqual(outside, line.a.y);
+        try std.testing.expectEqual(edge.a.x, line.a.x);
+        try std.testing.expectEqual(edge.b.x, line.b.x);
+    }
+    try std.testing.expect(movement.entryAlong(check.edges[1], 63, check.from.?) != null);
 }

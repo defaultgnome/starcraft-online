@@ -1,6 +1,7 @@
 // The words of the decisions answered without the board: the question and its options.
-import { profileName } from "../unit-name";
+import { unitName } from "../unit-name";
 import type { ContentData } from "../../gen/data";
+import { SCALE_NAMES } from "../../ui/values";
 import type {
   Decision,
   DecisionChoice,
@@ -63,11 +64,6 @@ export function optionsOf(
   return [];
 }
 
-export function unitName(content: ContentData, view: GameView, unit: number | null): string {
-  const profile = view.units.find((other) => other.id === unit)?.profile;
-  return profile === undefined ? "a Unit" : profileName(content, profile);
-}
-
 function choiceOptions(choice: DecisionChoice, names: [string, string]): PromptOption[] {
   const worded = (labels: readonly string[]) => labels.map((label) => ({ label, detail: null }));
   switch (choice.kind) {
@@ -94,15 +90,11 @@ function cardOptions(pick: DecisionDraftPick, content: ContentData): PromptOptio
     if (missions) {
       const mission = content.mission_cards[card];
       if (mission === undefined) throw new Error(`No Mission Card ${card}.`);
-      const detail = `${scale(mission.engagement_scale)}. ${mission.parameters_text}`;
+      const detail = `${SCALE_NAMES[mission.engagement_scale]}. ${mission.parameters_text}`;
       return { label: mission.name, detail };
     }
     const deployment = content.deployment_cards[card];
     if (deployment === undefined) throw new Error(`No Deployment Card ${card}.`);
-    return { label: deployment.name, detail: scale(deployment.engagement_scale) };
+    return { label: deployment.name, detail: SCALE_NAMES[deployment.engagement_scale] };
   });
-}
-
-function scale(name: string): string {
-  return name.charAt(0).toUpperCase() + name.slice(1).replaceAll("_", " ");
 }

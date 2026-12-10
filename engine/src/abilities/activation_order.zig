@@ -31,14 +31,9 @@ pub const After = struct {
     non_lethal: u16 = 0,
 };
 
-/// The Unit performs one action of the Phase without being activated (R-116).
-pub fn borrowAction(ctx: *Ctx, unit: ids.UnitId) Exec.Error!void {
-    return borrowActionThen(ctx, unit, .{});
-}
-
-/// `borrowAction`, then what `after` says (Khassar de Templari: NON-LETHAL DAMAGE (3)). The
-/// Unit Turn it opens sits on the active Unit's, which goes on once it is over. The ability's
-/// check asks `eligibility.canBorrow` first.
+/// The Unit performs one action of the Phase without being activated (R-116), then what `after`
+/// says (Khassar de Templari: NON-LETHAL DAMAGE (3)). The Unit Turn it opens sits on the active
+/// Unit's, which goes on once it is over. The ability's check asks `eligibility.canBorrow` first.
 pub fn borrowActionThen(ctx: *Ctx, unit: ids.UnitId, after: After) Exec.Error!void {
     try activation.borrow(ctx.exec, unit, .{
         .player = ctx.player,

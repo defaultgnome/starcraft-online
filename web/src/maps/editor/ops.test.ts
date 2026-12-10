@@ -19,7 +19,6 @@ import {
 } from "./ops";
 import { type EditorState, piece_props_default } from "./state";
 import { must, piece, rect, seedState, stateWith } from "./test-helpers";
-import { validateState } from "./validate";
 
 const wall = piece_props_default;
 
@@ -53,7 +52,6 @@ describe("addPolygon / addRectangle", () => {
     const groups = result.state.pieces.map((p) => p.group);
     expect(groups).toEqual([0, 0]);
     expect(result.state.next_group).toBe(1);
-    expect(validateState(result.state)).toEqual([]);
   });
 
   it("refuses crossing edges, too few corners, too many corners", () => {
@@ -112,7 +110,6 @@ describe("movePieces / rotatePieces", () => {
     expect(result.ids).toEqual([1, 2]);
     expect(result.state.pieces[1]?.footprint[0]).toEqual({ x: 700, y: 650 });
     expect(result.state.pieces[2]?.access_points[0]?.a).toEqual({ x: 1000, y: 850 });
-    expect(validateState(result.state)).toEqual([]);
   });
 
   it("refuses to leave the battlefield", () => {
@@ -123,8 +120,7 @@ describe("movePieces / rotatePieces", () => {
 
   it("rotates by quarters about the snapped selection centre, exactly", () => {
     const state = stateWith([piece(0, rect(1000, 1000, 1200, 1100))]);
-    const result = must(rotatePieces(state, [0], { quarters: 1 }, 50));
-    expect(validateState(result.state)).toEqual([]);
+    must(rotatePieces(state, [0], { quarters: 1 }, 50));
     const four = [1, 1, 1, 1].reduce<EditorState>(
       (current) => must(rotatePieces(current, [0], { quarters: 1 }, 50)).state,
       state,
