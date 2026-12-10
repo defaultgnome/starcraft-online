@@ -67,7 +67,8 @@ fn setUnit(exec: *Exec, id: ids.UnitId, lead: geometry.Circle, mover: ids.UnitId
         for (0..geometry.contact_spots.direction_count) |index| {
             const size = held.base.circle.radius;
             const centre = geometry.contact_spots.touching(lead, size + extra, @intCast(index));
-            if (!movement_rules.modelEndpointLegal(&staged.obstacles, rule, centre)) continue;
+            // A Follower's test: no spot on another Unit with DISPLACEMENT or on a token.
+            if (!movement_rules.followerEndpointLegal(&staged.obstacles, rule, centre)) continue;
             const gap = geometry.int_math.distanceSquared(centre, held.position);
             if (gap < best_gap) {
                 best = centre;

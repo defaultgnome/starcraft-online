@@ -258,3 +258,36 @@ test "R-175 Omega Worm Network: no return in the Round the Worm is set" {
     try expect((try s.command(0, .{ .move = .{ .unit = roach, .to = touching() } })) == .accepted);
     try expect(!asked(&s));
 }
+
+test "Omega Worm Network: a Charge ending in contact with the Worm is not offered" {
+    var s = GameScenario.init(terran_support.table);
+    defer s.deinit();
+    const roach = try approach(&s, 0, .assault);
+    // The Roach starts above the contact spot; the enemy stands in contact with that spot.
+    var above = s.unitOf(roach).*;
+    const models = try s.arena.allocator().dupe(engine.Model, above.models);
+    models[0].position = at(touching().x, worm_y + 300);
+    above.models = models;
+    try s.replaceUnit(above);
+    const reach = touching().x + radiusOf(.roach) + radiusOf(.marauder);
+    const enemy = try s.put(1, .marauder, .{ .at = &.{at(reach, worm_y)} });
+    try s.forceDice(&.{6});
+    try expect((try s.command(0, .{ .declare_charge = .{
+        .unit = roach,
+        .targets = &.{enemy},
+    } })) == .accepted);
+    try expect((try s.command(0, .{ .charge_move = .{ .to = touching() } })) == .accepted);
+    try expect(!asked(&s));
+}
+
+test "Omega Worm Network: a Disengage ending in contact with the Worm is offered" {
+    var s = GameScenario.init(terran_support.table);
+    defer s.deinit();
+    const roach = try approach(&s, 0, .movement);
+    const far = s.unitOf(roach).models[0].position;
+    const next = far.x + radiusOf(.roach) + radiusOf(.marauder);
+    _ = try s.put(1, .marauder, .{ .at = &.{at(next, worm_y)} });
+    const way: engine.Command = .{ .disengage = .{ .unit = roach, .to = touching() } };
+    try expect((try s.command(0, way)) == .accepted);
+    try expect(asked(&s));
+}

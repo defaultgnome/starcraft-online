@@ -353,6 +353,7 @@ fn engages(search: *const Search, centre: Point, enemy: Body) bool {
         .circle = .{ .centre = centre, .radius = mover.radius },
         .size = mover.size,
         .flying = mover.flying,
+        .decoy = mover.decoy,
     };
     return engagement.modelsEngaged(&search.after, there, enemy);
 }

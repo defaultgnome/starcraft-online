@@ -320,6 +320,41 @@ test "R-198 Gliding: an enemy Flying Leading Model may have the drone set in con
     try expectDroneBeside(&scenario, glider, scenario.unitOf(raven).models[0]);
 }
 
+test "R-198 Gliding: two drones under one Leading Model end apart, clear of each other" {
+    var scenario = GameScenario.init(table);
+    defer scenario.deinit();
+    const marine = try scenario.put(0, .marine, .{ .at = &.{at(1000, 1000)} });
+    _ = try scenario.put(1, .marine, .{ .at = &.{at(4000, 3000)} });
+    const first = try drone(&scenario, 0, at(1530, 1000));
+    const second = try drone(&scenario, 0, at(1570, 1000));
+    try scenario.decide(.{ .activation = .{ .player = 0 } });
+    try expect((try moveTo(&scenario, marine, at(1550, 1000))) == .accepted);
+    const leader = scenario.unitOf(marine).models[0];
+    try expectDroneBeside(&scenario, first, leader);
+    try expectDroneBeside(&scenario, second, leader);
+    const a = scenario.unitOf(first).models[0];
+    const b = scenario.unitOf(second).models[0];
+    try expect(!engine.geometry.circlesOverlap(
+        .{ .centre = a.position, .radius = a.base.circle.radius },
+        .{ .centre = b.position, .radius = b.base.circle.radius },
+    ));
+}
+
+test "R-198 Gliding: a Disengage ending on the drone sets it aside" {
+    var scenario = GameScenario.init(table);
+    defer scenario.deinit();
+    const marine = try scenario.put(0, .marine, .{ .at = &.{at(1000, 1000)} });
+    _ = try scenario.put(1, .marine, .{ .at = &.{at(1000 + 2 * 63, 1000)} });
+    const glider = try drone(&scenario, 0, at(1500, 1000));
+    try scenario.decide(.{ .activation = .{ .player = 0 } });
+    const result = try scenario.command(0, .{ .disengage = .{
+        .unit = marine,
+        .to = at(1500, 1000),
+    } });
+    try expect(result == .accepted);
+    try expectDroneBeside(&scenario, glider, scenario.unitOf(marine).models[0]);
+}
+
 test "Gliding: a Charge ending on the drone sets it beside the Leading Model" {
     var scenario = GameScenario.init(table);
     defer scenario.deinit();

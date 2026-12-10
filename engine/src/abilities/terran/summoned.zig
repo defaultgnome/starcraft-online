@@ -127,6 +127,8 @@ fn surpriseSet(
         .unit => |id| id,
         .card => return,
     };
+    // Timed Life may have removed it before the answer.
+    if (ctx.reader.view.findUnit(hologram) == null) return;
     const nova = surprisedNova(&ctx.reader, hologram) orelse return;
     try ctx.setInCoherency(nova, path, hologram);
 }

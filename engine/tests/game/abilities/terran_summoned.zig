@@ -558,7 +558,11 @@ const Watch = struct {
     marine: engine.UnitId,
 
     fn init(gap: i32, phase: engine.Phase) !Watch {
-        var s = GameScenario.init(table);
+        return initOn(table, gap, phase);
+    }
+
+    fn initOn(map: engine.Battlefield, gap: i32, phase: engine.Phase) !Watch {
+        var s = GameScenario.init(map);
         errdefer s.deinit();
         const turret = try s.put(0, .auto_turret, .{ .at = &.{at(2000, 1500)} });
         const x = 2000 + radiusOf(.auto_turret) + gap + radiusOf(.marine);
@@ -666,4 +670,52 @@ test "R-196 Overwatch: after the last Activation of the Assault Phase the window
     try expectEqual(.assault, w.s.view().phase);
     try expect(try w.s.command(0, .decline_reaction) == .accepted);
     try expect(!terran_support.windowOpen(&w.s));
+}
+
+test "Overwatch: no window without Line of Sight to the Unit" {
+    const wall: []const engine.geometry.Point = &.{
+        at(2300, 1200), at(2340, 1200), at(2340, 1800), at(2300, 1800),
+    };
+    var map = table;
+    map.terrain = &.{.{ .kind = .wall, .size = 3, .footprint = wall }};
+    var w = try Watch.initOn(map, 600, .assault);
+    defer w.s.deinit();
+    try w.endActivation();
+    try expect(!terran_support.windowOpen(&w.s));
+}
+
+test "Overwatch: a Borrowed Action ending opens no window" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    const active = try s.put(0, .zealot, .{ .at = &.{at(1000, 1000)} });
+    const done = try s.put(0, .zealot, .{ .at = &.{at(1500, 1000)} });
+    const enemy = try s.put(1, .marine, .{ .at = &.{at(4000, 3000)} });
+    // Within 8 inches of the lender, and beyond 8 of the Unit whose Activation ends after it.
+    const turret = try s.put(1, .auto_turret, .{ .at = &.{at(2300, 1100)} });
+    var summoned = s.unitOf(turret).*;
+    summoned.summoned_by = enemy;
+    try s.replaceUnit(summoned);
+    try s.deal(0, &.{.{ .card = .{ .faction = .templar_caste } }});
+    try s.activation(.assault, 0);
+    try s.apply(.{ .activation_marked = .{ .unit = done, .phase = .assault } });
+    try s.decide(.{ .unit_turn = .{ .player = 0, .unit = active, .stage = .before_action } });
+    try expect(try s.use(.{
+        .unit = active,
+        .ability = .khassar_de_templari,
+        .owner = .{ .card = 0 },
+        .targets = &.{.{ .unit = done }},
+    }) == .accepted);
+    try expect(try s.command(0, .{ .hold = .{ .unit = done } }) == .accepted);
+    try expect(!terran_support.windowOpen(&s));
+}
+
+test "R-198 Surprise! may set Nova on a Point Defense Drone, which stays where it was" {
+    var r = try Surprise.init(.nova_stealth);
+    defer r.s.deinit();
+    const to = at(2000 + radiusOf(.holo_decoy) + radiusOf(.nova_stealth) + 250, 1500);
+    const glider = try r.s.put(0, .point_defense_drone, .{ .at = &.{to} });
+    try r.endRound(1);
+    try expect(try r.surprise(.{ .path = .{ .to = to } }) == .accepted);
+    try expectEqual(to, r.novaAt());
+    try expectEqual(to, r.s.unitOf(glider).models[0].position);
 }

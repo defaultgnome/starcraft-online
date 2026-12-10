@@ -96,8 +96,9 @@ pub fn setInCoherency(
 ) Ctx.Error!void {
     if (problem(ctx.exec, unit, path)) |why| return ctx.refuse(why);
     const found = ctx.exec.view().findUnit(unit).?;
-    const beside = ctx.exec.view().findUnit(with).?;
-    assert(beside.onBattlefield());
+    // The Decoy may have gone since Surprise! was asked.
+    const beside = ctx.exec.view().findUnit(with) orelse return;
+    if (!beside.onBattlefield()) return;
     const to: geometry.Circle = .{
         .centre = path.to,
         .radius = found.models[path.leader].base.circle.radius,
