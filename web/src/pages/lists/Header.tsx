@@ -1,4 +1,5 @@
 import { Show } from "solid-js";
+import { list_name_bytes_max } from "../../gen/limits";
 import type { CustomLimits, ListInput } from "../../gen/api";
 import type { Faction } from "../../gen/data";
 import type { Totals } from "../../gen/engine";
@@ -48,7 +49,7 @@ export function Header(props: {
             label="Name"
             placeholder="Untitled"
             autocomplete="off"
-            maxlength={40}
+            maxlength={list_name_bytes_max}
             value={props.draft.name}
             onInput={props.onName}
           />

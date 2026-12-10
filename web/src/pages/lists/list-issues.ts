@@ -139,7 +139,7 @@ function draftCardIssues(kind: "Mission" | "Deployment", count: number): Issue[]
 
 function overLimit(kind: "minerals" | "gas", spent: number, max: number): Issue[] {
   if (spent <= max) return [];
-  const name = kind === "gas" ? "Vespene Gas" : "Minerals";
+  const name = kind === "gas" ? "Gas" : "Minerals";
   const step = kind === "gas" ? "tactical" : "units";
   return [{ step, text: `${name} over the limit by ${spent - max}` }];
 }
