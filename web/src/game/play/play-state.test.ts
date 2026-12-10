@@ -8,7 +8,10 @@ import { createPlay } from "./play-state";
 import { activation, choice, draftPick, reactionWindow } from "./test-decisions";
 
 const viewOf = (...decisions: Decision[]) => ({ decisions, units: [] }) as unknown as GameView;
-const content = { units: [] } as unknown as ContentData;
+const content = {
+  units: [],
+  deployment_cards: [{ id: "breach" }, { id: "acropolis" }],
+} as unknown as ContentData;
 
 const option = (at: number) => ({ kind: "option", option: at }) as const;
 const pass = { kind: "pass" } as const;
@@ -19,6 +22,7 @@ function setup(first: GameView, seat: number | null = 0) {
     selected: () => state.selected,
     select: vi.fn(),
     setReach: vi.fn(),
+    showDraft: vi.fn(),
     setPlaced: vi.fn(),
     setDraft: vi.fn(),
     setDeployPick: vi.fn(),
@@ -86,6 +90,7 @@ describe("createPlay", () => {
         board: {
           selected: () => null,
           setReach: vi.fn(),
+          showDraft: vi.fn(),
           setPlaced: vi.fn(),
           setDraft: vi.fn(),
           setDeployPick: vi.fn(),
@@ -139,6 +144,15 @@ describe("createPlay", () => {
     expect(board.setDraft).toHaveBeenLastCalledWith(null);
     show(viewOf(activation()));
     expect(play.staged()).toBeNull();
+    dispose();
+  });
+
+  it("drops a hovered draft option when the decision changes", () => {
+    const { play, board, show, act, dispose } = setup(viewOf(draftPick("pick_deployment", [0, 1])));
+    act(() => play.hover(1));
+    expect(board.showDraft).toHaveBeenLastCalledWith(expect.any(String));
+    show(viewOf(draftPick("pick_deployment", [0, 1])));
+    expect(board.showDraft).toHaveBeenLastCalledWith(null);
     dispose();
   });
 

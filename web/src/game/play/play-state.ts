@@ -23,6 +23,7 @@ import { createChargeMemory, type Declared } from "./charge-memory";
 import { asksAction, deciderOf, passLabel, topDecision } from "./decision";
 import type { Menu, MenuEntry } from "./menu";
 import type { Preview } from "./path-pick";
+import { previewedCard } from "./prompt";
 import { unitName } from "../unit-name";
 import { commandOf, defaultStaged, isDefault, type Staged } from "./staged";
 
@@ -63,17 +64,14 @@ export function createPlay(options: PlayOptions) {
   const yours = () => isYours(decision(), options.seat());
   const { staged, setStaged, warning, setWarning, stage, leave } = createStaging(yours);
   const memory = createChargeMemory();
+  const yoursAnd = (test: (top: Decision) => boolean) => () => {
+    const top = decision();
+    return top !== null && yours() && test(top);
+  };
   const activation = createActivation({
     ...options,
-    locked: () => {
-      const top = decision();
-      if (top === null || !yours()) return false;
-      return "charge_move" in top || "ability_input" in top;
-    },
-    asked: () => {
-      const top = decision();
-      return top !== null && asksAction(top) && yours();
-    },
+    locked: yoursAnd((top) => "charge_move" in top || "ability_input" in top),
+    asked: yoursAnd(asksAction),
     stage,
     leave,
   });
@@ -111,6 +109,7 @@ export function createPlay(options: PlayOptions) {
   return {
     decision,
     yours,
+    hover: createDraftPreview(options, decision, staged, yours),
     staged,
     stage,
     preview,
@@ -247,6 +246,33 @@ interface Asking {
   staged: Staged | null;
   stage: (staged: Staged | null) => void;
   pass: () => void;
+}
+
+/** Shows the hovered or staged draft option's Deployment Card on the board; returns the hover. */
+function createDraftPreview(
+  options: PlayOptions,
+  decision: () => Decision | null,
+  staged: () => Staged | null,
+  yours: () => boolean,
+) {
+  // Tied to the decision it was over: removed chips never say the pointer left.
+  const [over, setOver] = createSignal<{ top: Decision | null; at: number } | null>(null);
+  const hover = (at: number | null) => setOver(at === null ? null : { top: decision(), at });
+  createEffect(
+    () => {
+      const top = decision();
+      const picked = staged();
+      if (top === null || !yours()) return null;
+      const option = picked?.kind === "draft_pick" ? picked.option : null;
+      const now = over();
+      const at = now !== null && now.top === top ? now.at : null;
+      return previewedCard(top, options.content(), at, option);
+    },
+    (card) => {
+      options.board.showDraft(card);
+    },
+  );
+  return hover;
 }
 
 /** What the pick or the casualty removal asks beside the board. */
