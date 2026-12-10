@@ -30,6 +30,12 @@ describe("eventLine", () => {
     expect(
       line({ victory_points_scored: { player: 0, amount: 2, supply: false, marker: null } }),
     ).toBe("Mira scored 2 VP.");
+    expect(
+      line({ victory_points_scored: { player: 0, amount: 1, supply: false, marker: 1 } }),
+    ).toBe("Mira scored 1 VP at Mission Marker 2.");
+    expect(
+      line({ victory_points_scored: { player: 0, amount: 1, supply: true, marker: null } }),
+    ).toBe("Mira scored 1 VP for a destroyed Supply.");
   });
 
   it("tells a roll with its successes", () => {
