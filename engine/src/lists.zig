@@ -160,6 +160,7 @@ pub const ListRule = enum {
     unit_needs_faction_card,
     unit_unique_repeated,
     unit_exclusive,
+    summoned_unit,
     composition_invalid,
     too_many_upgrades,
     upgrade_not_on_card,
@@ -208,6 +209,8 @@ pub const ListRule = enum {
             .unit_needs_faction_card => "This Unit needs a different Faction Card.",
             .unit_unique_repeated => "Only one of this Unique Unit is allowed.",
             .unit_exclusive => "This Unit cannot be in the same army as another Unit in the list.",
+            .summoned_unit => "This Unit is brought in by an ability and cannot be in an " ++
+                "Army List.",
             .composition_invalid => "This Unit cannot be fielded with that many models.",
             .too_many_upgrades => "This Unit has more upgrades than the limit.",
             .upgrade_not_on_card => "This upgrade is not on the Unit Card.",
@@ -270,7 +273,7 @@ fn validateContent(
         const profile = find(tables.units, unit.profile);
         check.unit(profile, @intCast(index));
         check.upgrades(profile, @intCast(index));
-        addSlots(&slots_used, profile.slot, line.slots);
+        if (profile.slot) |slot| addSlots(&slots_used, slot, line.slots);
     }
     const slots_open = slotsOpen(tables, check.faction_card, check.tactical_cards);
     check.slots(slots_used, slots_open);
@@ -480,6 +483,7 @@ const Check = struct {
         // R-003
         if (profile.unique and repeated) check.report(.unit_unique_repeated, at);
         if (excluded) check.report(.unit_exclusive, at);
+        if (profile.summoned) check.report(.summoned_unit, at);
         const models = check.units[index].models;
         if (compositionIndex(profile, models) == null) {
             check.add(.{ .rule = .composition_invalid, .at = at, .value = models });
@@ -923,6 +927,16 @@ test "R-004 exclusive units are reported once, on the later one" {
             .units = &units,
         }, standard);
     }
+}
+
+test "a Summoned Unit cannot be in an Army List" {
+    try expectViolations(&.{atUnit(.summoned_unit, 1)}, .{
+        .faction_card = .terran_armed_forces,
+        .units = &.{
+            .{ .profile = .marine, .models = 6 },
+            .{ .profile = .auto_turret, .models = 1 },
+        },
+    }, standard);
 }
 
 test "R-014 invalid composition counts for nothing" {

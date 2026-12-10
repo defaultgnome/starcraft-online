@@ -30,6 +30,8 @@ pub const restoration: Ability = .{
     .resolve = restorationResolve,
 };
 pub const squadron: Ability = .{ .kind = .passive, .answer = squadronAnswer };
+/// D15: its rules are the callers of `Reader.isStructure`.
+pub const structure: Ability = .{ .kind = .passive };
 
 fn commanderAnswer(_: *const Reader, holder: abilities.Holder, question: *Question) void {
     const unit = holder.ownerUnit() orelse return;

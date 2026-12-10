@@ -1,9 +1,10 @@
 //! Ability behaviour is code (ADR-0001). Each `AbilityId` is implemented by the declaration of
 //! the same name in exactly one file: `common.zig` when cards of several Factions name it, else
 //! a file of its Faction under `abilities/<faction>/`: that of the Unit that prints it (a variant's
-//! with its base Unit), else `faction_cards.zig` or `tactical_cards.zig`, or the file of its
-//! mechanic (`creep.zig`, `arrival.zig`, `who_acts.zig`). A missing or doubled one is a compile
-//! error, as is one whose kind is not the one its card prints.
+//! with its base Unit; a Summoned Unit card's in `summoned.zig`), else `faction_cards.zig` or
+//! `tactical_cards.zig`, or the file of its mechanic (`creep.zig`, `arrival.zig`, `who_acts.zig`).
+//! A missing or doubled one is a compile error, as is one whose kind is not the one its card
+//! prints.
 
 const std = @import("std");
 const builtin = @import("builtin");
@@ -39,6 +40,7 @@ pub const ability_files = .{
     @import("abilities/terran/raven.zig"),
     @import("abilities/terran/shared.zig"),
     @import("abilities/terran/siege_tank.zig"),
+    @import("abilities/terran/summoned.zig"),
     @import("abilities/terran/tactical_cards.zig"),
     @import("abilities/zerg/arrival.zig"),
     @import("abilities/zerg/bile_launcher.zig"),
@@ -51,6 +53,7 @@ pub const ability_files = .{
     @import("abilities/zerg/ravager.zig"),
     @import("abilities/zerg/roach.zig"),
     @import("abilities/zerg/shared.zig"),
+    @import("abilities/zerg/summoned.zig"),
     @import("abilities/zerg/tactical_cards.zig"),
     @import("abilities/zerg/zagara.zig"),
     @import("abilities/zerg/zergling.zig"),
@@ -62,6 +65,7 @@ pub const ability_files = .{
     @import("abilities/protoss/sentry.zig"),
     @import("abilities/protoss/shared.zig"),
     @import("abilities/protoss/stalker.zig"),
+    @import("abilities/protoss/summoned.zig"),
     @import("abilities/protoss/tactical_cards.zig"),
     @import("abilities/protoss/tassadar.zig"),
     @import("abilities/protoss/who_acts.zig"),

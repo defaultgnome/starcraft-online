@@ -1,0 +1,43 @@
+.{
+    .id = .roachling,
+    .name = "Roachling",
+    .faction = .zerg,
+    .wave = 1,
+    .slot = null,
+    .summoned = true,
+    .speed_inches = 4,
+    .speed_alone_inches = 7,
+    .armour = 6,
+    .evade = 6,
+    .hit_points = 1,
+    .size = 1,
+    .base_diameter_mm = 32,
+    .composition = .{
+        .{ .models = 3, .cost_minerals = 0 },
+    },
+    .supply = .{
+        .{ .models_min = 1, .supply = 0 },
+    },
+    .combat_tags = .{ .biological, .light, .ground },
+    .weapons = .{
+        .{
+            .id = .claws,
+            .name = "Claws",
+            .phase = .combat,
+            .range = .engagement,
+            .target = .ground,
+            .rate_of_attack = .{ .dice = 2 },
+            .hit = 4,
+            .damage = 1,
+        },
+    },
+    .abilities = .{
+        .{
+            .id = .underdeveloped_claws,
+            .name = "Underdeveloped Claws",
+            .phase = .any,
+            .kind = .passive,
+            .text = "This Unit cannot gain Burrowed Status.",
+        },
+    },
+}
