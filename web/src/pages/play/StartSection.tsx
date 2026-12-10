@@ -40,7 +40,7 @@ export function StartSection(props: {
               disabled={props.opening}
               onClick={props.onOpen}
             >
-              Open table
+              {props.opening ? "Opening…" : "Open table"}
             </Button>
             <span class="tl text-[13px]">Opening lists your table in the lobby</span>
           </>
@@ -55,7 +55,7 @@ export function StartSection(props: {
               disabled={!props.hosting || table().status !== "ready" || start.isPending}
               onClick={() => enterGame(table().id)}
             >
-              Start
+              {start.isPending ? "Starting…" : "Start"}
             </Button>
             <span class="tl text-center text-[13px]">{startHint(table(), props.hosting)}</span>
           </>

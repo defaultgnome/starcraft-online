@@ -56,7 +56,7 @@ function ListInHead(props: ListChoice) {
       <span class="tl">{props.cost}</span>
       <button
         type="button"
-        class="lk x cursor-pointer border-0 bg-transparent p-0 text-xs font-bold"
+        class="lk x border-0 bg-transparent p-0 text-xs font-bold"
         onClick={() => props.onChange()}
       >
         Change ›

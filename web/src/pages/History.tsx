@@ -78,7 +78,10 @@ function Row(props: { entry: HistoryEntry }) {
           when={hasProfile(opponent())}
           fallback={<span class="td truncate text-base">{opponent().username}</span>}
         >
-          <a class="rt truncate text-base no-underline" href={paths.users(opponent().id)}>
+          <a
+            class="rt truncate text-base no-underline hover:underline"
+            href={paths.users(opponent().id)}
+          >
             {opponent().username}
           </a>
         </Show>
@@ -86,7 +89,7 @@ function Row(props: { entry: HistoryEntry }) {
           <Show when={props.entry.readable} fallback="Details unavailable: its content changed">
             {FACTION_NAMES[props.entry.me.faction]} vs {FACTION_NAMES[props.entry.opponent.faction]}
             {" · "}
-            {scaleLabel(props.entry.scale)} ·{props.entry.ranked ? "Ranked" : "Casual"}
+            {scaleLabel(props.entry.scale)} · {props.entry.ranked ? "Ranked" : "Casual"}
           </Show>
         </span>
         <span class="td text-[13px] md:hidden">
@@ -102,7 +105,7 @@ function Row(props: { entry: HistoryEntry }) {
       <Show
         when={props.entry.status === "saved"}
         fallback={
-          <Button size="small" disabled class="max-md:!px-3">
+          <Button size="small" disabled title="Replays arrive later" class="max-md:!px-3">
             Replay
           </Button>
         }

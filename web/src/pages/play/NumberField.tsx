@@ -25,6 +25,8 @@ export function NumberField(props: {
         value={text()}
         onInput={setText}
         disabled={props.disabled}
+        inputmode="numeric"
+        maxlength={String(props.range[1]).length}
         error={
           left() && parseWhole(text(), props.range) === null
             ? `A number from ${props.range[0]} to ${props.range[1]}`
