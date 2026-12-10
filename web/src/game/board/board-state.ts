@@ -3,7 +3,9 @@ import { byId } from "../../data/ids";
 import { createEffect, createMemo, createSignal } from "solid-js";
 import type { Answer } from "../../engine/answer";
 import type { Engine } from "../../engine/engine";
+import type { DeploymentCard } from "../../gen/data";
 import type {
+  DeploymentCardId,
   GameView,
   Measure,
   Move,
@@ -38,6 +40,7 @@ import {
 } from "./gestures";
 import { modelAt } from "./hit";
 import { rulerLength } from "./ruler";
+import { draftOnTop, ownInReserves, zonesDrawn, zonesShown } from "./zones";
 
 export type { MovePreview, Sight } from "./board-queries";
 export type { LeadingModelDrag } from "./gestures";
@@ -58,6 +61,12 @@ export interface BoardOptions {
   draggable?: (unit: Unit) => boolean;
   /** Space tapped on the board; held, it pans. */
   onSpaceTap?: () => void;
+  /** The Deployment Cards: without them no Zone of Influence is drawn. */
+  deployments?: () => readonly DeploymentCard[];
+  /** The viewer's seat, for what counts as theirs in Reserves. */
+  seat?: () => number | null;
+  /** A Deployment Card whose Entry Edges are previewed, dashed, over the board. */
+  zones_preview?: () => DeploymentCardId | null;
   /** The slide from the view before, drawn while it runs. */
   glide?: () => Glide | null;
 }
@@ -99,10 +108,28 @@ export function createBoard(options: BoardOptions) {
     const failed = answers.find((answer) => answer.kind === "failed");
     return options.engine_error?.() ?? (failed?.kind === "failed" ? failed.message : null);
   };
+  const cardOf = (id: DeploymentCardId | null) =>
+    id === null ? undefined : options.deployments?.().find((card) => card.id === id);
+  const zones = createMemo(() => {
+    const view = options.view();
+    const shown = zonesShown({
+      tool: tools().zones,
+      draft: draftOnTop(view),
+      deploy_pick: picks.deployPick() !== null,
+      round: view.round,
+      own_in_reserves: ownInReserves(view, options.seat?.() ?? null),
+    });
+    return shown ? zonesDrawn(cardOf(view.deployment), view) : null;
+  });
+  const zones_preview = createMemo(() =>
+    zonesDrawn(cardOf(options.zones_preview?.() ?? null), options.view()),
+  );
   const scene = createMemo(() => ({
     view: options.view(),
     name: options.name,
     tools: tools(),
+    zones: zones(),
+    zones_preview: zones_preview(),
     selected: picks.selected(),
     deployPick: picks.deployPick(),
     marked: picks.marked(),

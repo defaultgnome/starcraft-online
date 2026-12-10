@@ -104,6 +104,8 @@ function LiveScreen(props: LiveScreenProps) {
     view: () => props.held.view,
     engine: () => props.engine(),
     name: (unit) => profileName(props.content, unit.profile),
+    deployments: () => props.content.deployment_cards,
+    seat: () => props.info.seat,
     onTap: (unit, world) => play.tap(unit, world),
     onLeadingModelDrag: (drag) => play.drag(drag),
     draggable: (unit) => play.draggable(unit),

@@ -44,6 +44,7 @@ const [marines, marauders] = base.units as [Unit, Unit];
 const view: GameView = {
   ...base,
   mission: "frontlines",
+  deployment: "breach",
   units: [
     ...base.units,
     { ...marauders, id: 3, owner: 0, deployed: false },
@@ -65,6 +66,8 @@ function Table(props: { content: ContentData }) {
     engine,
     engine_error: error,
     name: (unit) => profileName(props.content, unit.profile),
+    deployments: () => props.content.deployment_cards,
+    seat: () => 0,
     onTap: (unit, world) => play.tap(unit, world),
     onLeadingModelDrag: (drag) => play.drag(drag),
     draggable: (unit) => play.draggable(unit),

@@ -5,12 +5,17 @@ const controls = {
   ruler: "Tab",
   line_of_sight: "KeyS",
   grid: "KeyG",
+  zones: "KeyZ",
 };
 const press = { code: "KeyS", in_input: false, on_board: false, modified: false };
 
 describe("toolForKey", () => {
   it("finds the bound tool", () => {
     expect(toolForKey(controls, press)).toBe("line_of_sight");
+  });
+
+  it("finds the Zones tool on its key", () => {
+    expect(toolForKey(controls, { ...press, code: "KeyZ" })).toBe("zones");
   });
 
   it("ignores typing, modified keys and unbound keys", () => {
