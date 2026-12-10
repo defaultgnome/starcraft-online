@@ -44,6 +44,7 @@ export default function Gameplay() {
                 label={option.label}
                 checked={checked()}
                 disabled={option.key === undefined}
+                title={option.key === undefined ? "Not available yet" : undefined}
                 onChange={(value) => {
                   if (option.key) updateSettings({ gameplay: { [option.key]: value } });
                 }}

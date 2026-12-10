@@ -32,6 +32,9 @@ export function DeleteAccount(props: { username: string; onCancel: () => void })
             aria-label="Type your callsign to confirm"
             placeholder={props.username}
             autocomplete="off"
+            autocapitalize="off"
+            spellcheck={false}
+            autofocus
             value={typed()}
             onInput={(event) => setTyped(event.currentTarget.value)}
           />
@@ -46,7 +49,7 @@ export function DeleteAccount(props: { username: string; onCancel: () => void })
           class="max-md:flex-1"
           disabled={!confirmed() || remove.isPending}
         >
-          Delete forever
+          {remove.isPending ? "Deleting…" : "Delete forever"}
         </Button>
       </div>
     </form>

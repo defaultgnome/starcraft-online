@@ -31,6 +31,7 @@ export function PasswordForm(props: { hasPassword: boolean; onDone: () => void }
           label="Current password"
           type="password"
           autocomplete="current-password"
+          autofocus
           value={current()}
           onInput={setCurrent}
           error={fieldError(change.error, "current_password")}
@@ -40,6 +41,7 @@ export function PasswordForm(props: { hasPassword: boolean; onDone: () => void }
         label="New password"
         type="password"
         autocomplete="new-password"
+        autofocus={!props.hasPassword}
         value={next()}
         onInput={setNext}
         // An error that names no field goes here too.
@@ -47,7 +49,7 @@ export function PasswordForm(props: { hasPassword: boolean; onDone: () => void }
       />
       <div class="flex gap-3">
         <Button size="small" type="submit" disabled={incomplete() || change.isPending}>
-          Save password
+          {change.isPending ? "Saving…" : "Save password"}
         </Button>
         <Button size="small" onClick={() => props.onDone()}>
           Cancel

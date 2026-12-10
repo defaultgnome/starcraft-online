@@ -60,6 +60,7 @@ function RegisteredAccount(props: { me: Me }) {
         <Button
           size="small"
           class={action_class}
+          aria-expanded={changing_password() ? "true" : "false"}
           onClick={() => setChangingPassword((open) => !open)}
         >
           Change
@@ -88,6 +89,7 @@ function RegisteredAccount(props: { me: Me }) {
           color="danger"
           size="small"
           class={action_class}
+          aria-expanded={deleting() ? "true" : "false"}
           onClick={() => setDeleting((open) => !open)}
         >
           Delete
@@ -122,10 +124,11 @@ function DiscordButton(props: { me: Me }) {
       <Button
         size="small"
         class={action_class}
+        title={props.me.has_password ? undefined : "Set a password first"}
         disabled={!props.me.has_password || unlink.isPending}
         onClick={() => unlink.mutate()}
       >
-        Unlink
+        {unlink.isPending ? "Unlinking…" : "Unlink"}
       </Button>
     </Show>
   );
