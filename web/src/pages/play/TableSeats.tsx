@@ -1,10 +1,11 @@
-import { Show } from "solid-js";
+import { createSignal, Show } from "solid-js";
 import { useLeaveTable } from "../../data/mutations";
 import type { Me, Table } from "../../gen/api";
-import { paths } from "../../router";
-import { toast } from "../../ui/toast";
+import { Button } from "../../ui/Button";
+import { Dialog } from "../../ui/Dialog";
 import { OpenSeat, TakenSeat } from "./Seats";
-import { inviteLink, listLine, savedSideLine } from "./table-view";
+import { copyInvite } from "./invite";
+import { listLine, savedSideLine } from "./table-view";
 import type { useOpenTable } from "./use-open-table";
 
 interface Props {
@@ -17,6 +18,13 @@ interface Props {
 export function TableSeats(props: Props) {
   const leave = useLeaveTable();
   const hosting = () => props.state.hosting();
+  const [confirming, setConfirming] = createSignal(false);
+  const opponentSeated = (table: Table) =>
+    table.seats.some((seat) => seat && seat.user.id !== props.me.id);
+  const close = (id: number) => {
+    setConfirming(false);
+    leave.mutate({ id, body: undefined });
+  };
   return (
     <>
       <div class="cap td">{hosting() ? "Seat 1 · Host" : "Seat 1"}</div>
@@ -25,16 +33,32 @@ export function TableSeats(props: Props) {
       {hosting() ? <TheirSeat {...props} /> : <MySeat {...props} />}
       <Show when={props.table}>
         {(table) => (
-          <button
-            type="button"
-            class={[
-              "lk x min-h-11 cursor-pointer self-start border-0 bg-transparent p-0",
-              "text-xs font-bold",
-            ]}
-            onClick={() => leave.mutate({ id: table().id, body: undefined })}
-          >
-            {hosting() ? "Close table" : "Leave table"}
-          </button>
+          <>
+            <button
+              type="button"
+              class={[
+                "lk x min-h-11 self-start border-0 bg-transparent p-0 text-xs font-bold",
+                "disabled:opacity-50",
+              ]}
+              disabled={leave.isPending}
+              onClick={() =>
+                hosting() && opponentSeated(table()) ? setConfirming(true) : close(table().id)
+              }
+            >
+              {leave.isPending ? "Leaving…" : hosting() ? "Close table" : "Leave table"}
+            </button>
+            <Dialog open={confirming()} onClose={() => setConfirming(false)} title="Close table">
+              <p class="t1 mb-6">Close the table? Your opponent will be removed.</p>
+              <div class="flex justify-end gap-3">
+                <Button size="small" autofocus onClick={() => setConfirming(false)}>
+                  Cancel
+                </Button>
+                <Button color="danger" size="small" onClick={() => close(table().id)}>
+                  Close table
+                </Button>
+              </div>
+            </Dialog>
+          </>
         )}
       </Show>
     </>
@@ -94,15 +118,4 @@ function TheirSeat(props: Props) {
       )}
     </Show>
   );
-}
-
-async function copyInvite(table: Table | null): Promise<void> {
-  if (!table) return;
-  const link = inviteLink(location.origin, paths.play(), table.id, table.invite_code);
-  try {
-    await navigator.clipboard.writeText(link);
-    toast("Invite link copied");
-  } catch {
-    toast("Can't copy the invite link", "error");
-  }
 }
