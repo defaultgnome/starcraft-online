@@ -341,7 +341,7 @@ fn activeGameWithin(
         \\    AND c.user_id IS NULL AND c.command_json LIKE '{"flag":%')
         \\  AND (SELECT count(*) FROM game_commands c WHERE c.game_id = g.id
         \\    AND c.user_id IS NULL AND c.command_json LIKE '{"play_on":%') < 2
-        \\  AND (SELECT count(*) FROM game_commands c WHERE c.game_id = g.id) <= ?2
+        \\  AND (SELECT count(*) FROM game_commands c WHERE c.game_id = g.id) < ?2
         \\  AND EXISTS (SELECT 1 FROM game_players o JOIN users u ON u.id = o.user_id
         \\    WHERE o.game_id = g.id AND o.user_id != ?1 AND u.deleted_at IS NULL)))
         \\ORDER BY g.id DESC LIMIT 1
@@ -350,6 +350,26 @@ fn activeGameWithin(
     try statement.bind(.{ user_id, commands_max });
     if (!try statement.step()) return null;
     return try statement.columnInt(api.GameId, 0);
+}
+
+/// The user's `live` games with a clock. One may have run out unnoticed while unloaded.
+pub fn liveTimedGamesOf(
+    store: *Store,
+    arena: Allocator,
+    user_id: api.UserId,
+) ![]const api.GameId {
+    store.lock();
+    defer store.unlock();
+    const statement = try store.db.prepare(
+        \\SELECT g.id FROM games g JOIN game_players p ON p.game_id = g.id
+        \\WHERE p.user_id = ?1 AND g.status = 'live'
+        \\  AND json_extract(g.settings_json, '$.clock_minutes') IS NOT NULL
+    );
+    defer statement.deinit();
+    try statement.bind(.{user_id});
+    var ids: std.ArrayList(api.GameId) = .empty;
+    while (try statement.step()) try ids.append(arena, try statement.columnInt(api.GameId, 0));
+    return ids.items;
 }
 
 fn seatedFactions(store: *Store, arena: Allocator, game_id: api.GameId) ![2]api.Faction {
@@ -788,8 +808,8 @@ test "a game lost on time with too long a log is not active" {
         \\INSERT INTO game_commands VALUES (7, 1, NULL, 0, '{"flag":{"player":0}}', '[]'),
         \\  (7, 2, 1, 0, '{}', '[]')
     );
-    try std.testing.expectEqual(@as(?api.GameId, 7), try activeGameWithin(&store, 1, 2));
-    try std.testing.expectEqual(@as(?api.GameId, null), try activeGameWithin(&store, 1, 1));
+    try std.testing.expectEqual(@as(?api.GameId, 7), try activeGameWithin(&store, 1, 3));
+    try std.testing.expectEqual(@as(?api.GameId, null), try activeGameWithin(&store, 1, 2));
 }
 
 test "a finished game may have no commands" {

@@ -10,6 +10,7 @@ const Allocator = std.mem.Allocator;
 /// Any signed-in user may look a game up; `seat` says whether they play in it.
 pub const info = games.info;
 pub const activeGameOf = games.activeGameOf;
+pub const liveTimedGamesOf = games.liveTimedGamesOf;
 pub const Player = games.Player;
 pub const createFromTable = games.createFromTable;
 pub const createResumed = games.createResumed;

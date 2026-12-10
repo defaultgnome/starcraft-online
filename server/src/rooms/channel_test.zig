@@ -286,6 +286,19 @@ test "a room closed for an account's deletion takes no command; the stored resul
     try expectEqual(@as(?u8, 1), stored.winner);
 }
 
+test "deleting an account records a loss on time that ran out while unloaded" {
+    var table: Table = undefined;
+    try table.init(60);
+    defer table.deinit();
+    const arena = table.game.arena.allocator();
+    // Nobody loaded the room; the clock ran out long ago. User 1 deletes, user 2 flagged or not.
+    try channel.deleteAccount(&table.server, arena, 1, 9000);
+    const stored = (try games.loadForRoom(&table.game.store, arena, 1)).?;
+    try expectEqual(.finished, stored.status);
+    try table.server.rooms.ensure(&table.server.sockets, 1, 9001);
+    try expectEqual(.time, table.server.rooms.locate(1).?.status(9_001_000).result.?.reason);
+}
+
 test "a failed account deletion concedes nothing and leaves the room live" {
     var table: Table = undefined;
     try table.init(null);
