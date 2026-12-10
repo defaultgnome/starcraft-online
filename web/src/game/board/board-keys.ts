@@ -8,6 +8,8 @@ export function createBoardKeys(actions: {
   fit: () => void;
   /** Space pressed and released with no pointer press in between. */
   spaceTap?: () => void;
+  /** Space held or let go. */
+  onSpace?: (held: boolean) => void;
 }) {
   let space_held = false;
   let panned = false;
@@ -18,6 +20,7 @@ export function createBoardKeys(actions: {
     if (event.code === "Space") {
       if (!space_held) panned = false;
       space_held = true;
+      actions.onSpace?.(true);
       event.preventDefault();
     }
   };
@@ -27,11 +30,13 @@ export function createBoardKeys(actions: {
     if (space_held) event.preventDefault();
     const tapped = space_held && !panned && onBoard(event);
     space_held = false;
+    actions.onSpace?.(false);
     if (tapped) actions.spaceTap?.();
   };
   // A key released while the window had no focus never reaches keyup.
   const blur = () => {
     space_held = false;
+    actions.onSpace?.(false);
   };
   const listen = (): (() => void) => {
     window.addEventListener("keydown", down);

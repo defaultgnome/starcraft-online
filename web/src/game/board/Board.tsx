@@ -1,17 +1,20 @@
 // The board canvas: feeds pointers, the wheel and keys to the model and shows its surface.
-import { onSettled } from "solid-js";
+import { createSignal, onSettled } from "solid-js";
 import { zoomAt } from "../../maps/page/viewport";
 import { IconButton } from "../../ui/IconButton";
 import { createBoardKeys } from "./board-keys";
 import type { BoardModel } from "./board-state";
 import { createBoardSurface } from "./board-surface";
-import { left_button, middle_button, type Pointer } from "./gestures";
+import { boardCursor } from "./cursor";
+import { left_button, middle_button, type Pointer, type ScreenPoint } from "./gestures";
 
 const zoom_step = 1.15;
 
 export function Board(props: { board: BoardModel }) {
   const surface = createBoardSurface(() => props.board);
+  const cursor = createCursor(() => props.board);
   const keys = createBoardKeys({
+    onSpace: cursor.setSpaceHeld,
     abort: () => {
       surface.dropMoves();
       props.board.gesture({ kind: "abort" });
@@ -57,7 +60,12 @@ export function Board(props: { board: BoardModel }) {
     <div class="absolute inset-0">
       <canvas
         ref={surface.canvasRef}
-        class="block size-full touch-none"
+        tabindex="0"
+        class={[
+          "block size-full touch-none select-none [-webkit-touch-callout:none]",
+          "outline-offset-[-2px] focus-visible:outline-2",
+        ]}
+        style={{ cursor: cursor.value() }}
         aria-label="Battlefield board"
         onPointerDown={(event) => {
           event.currentTarget.setPointerCapture(event.pointerId);
@@ -65,7 +73,12 @@ export function Board(props: { board: BoardModel }) {
           surface.flushMoves();
           props.board.gesture({ kind: "down", pointer: pointerOf(event) });
         }}
-        onPointerMove={(event) => surface.queueMove(pointerOf(event))}
+        onPointerMove={(event) => {
+          const pointer = pointerOf(event);
+          cursor.hoverAt(pointer.screen);
+          surface.queueMove(pointer);
+        }}
+        onPointerLeave={() => cursor.hoverAt(null)}
         onPointerUp={(event) => {
           surface.flushMoves();
           props.board.gesture({ kind: "up", pointer: pointerOf(event) });
@@ -75,6 +88,14 @@ export function Board(props: { board: BoardModel }) {
         onContextMenu={(event) => event.preventDefault()}
       />
       <span class="p2 hidden" ref={surface.probeRef} />
+      <Overlays board={props.board} />
+    </div>
+  );
+}
+
+function Overlays(props: { board: BoardModel }) {
+  return (
+    <>
       <IconButton
         icon="fit"
         label="Fit the battlefield (F)"
@@ -87,8 +108,20 @@ export function Board(props: { board: BoardModel }) {
       >
         {props.board.failure()}
       </p>
-    </div>
+    </>
   );
+}
+
+/** The canvas's mouse cursor, from Space, the running grip and what is under the pointer. */
+function createCursor(board: () => BoardModel) {
+  const [space_held, setSpaceHeld] = createSignal(false);
+  const [over, setOver] = createSignal<"draggable" | "model" | null>(null);
+  return {
+    setSpaceHeld,
+    hoverAt: (screen: ScreenPoint | null) => setOver(screen && board().hover(screen)),
+    value: () =>
+      boardCursor({ space_held: space_held(), gripping: board().gripping(), over: over() }),
+  };
 }
 
 function screenOf(element: Element, event: MouseEvent): { x: number; y: number } {
