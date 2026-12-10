@@ -135,10 +135,11 @@ fn reservesState(setup: Setup, rules_version: RulesVersion, seed: u64) State {
     };
 }
 
-/// The Faction Card, then the Tactical Cards in list order, then the Creep Card.
+/// The Faction Card, then the Tactical Cards in list order, then the Creep Card. `setup_check`
+/// has refused a list without a Faction Card (`faction_card_missing`).
 fn cardsOf(arena: Allocator, list: lists.List) Allocator.Error![]const CardState {
     var cards: std.ArrayList(CardState) = .empty;
-    try cards.append(arena, .{ .card = .{ .faction = list.faction_card } });
+    try cards.append(arena, .{ .card = .{ .faction = list.faction_card.? } });
     for (list.tactical_cards) |id| try cards.append(arena, .{ .card = .{ .tactical = id } });
     if (list.creep_card) |id| try cards.append(arena, .{ .card = .{ .creep = id } });
     return cards.items;

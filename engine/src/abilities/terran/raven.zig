@@ -11,6 +11,7 @@ const geometry = @import("../../geometry.zig");
 const ids = @import("../../ids.zig");
 const Ability = @import("../../abilities.zig").Ability;
 const Ctx = @import("../ctx.zig").Ctx;
+const leave = @import("../self_effects.zig").leave;
 const Question = @import("../../rules/question.zig").Question;
 const Reader = @import("../reader.zig").Reader;
 const Rejection = @import("../../rejection.zig").Rejection;
@@ -92,11 +93,7 @@ fn seekerCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
 }
 
 fn seekerResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
-    try ctx.addEffect(use.targets[0].unit, .{
-        .source = .seeker_missile,
-        .from_unit = use.acting_unit.?,
-        .kind = .{ .ability_defined = .{ 0, 0 } },
-    });
+    try leave(ctx, use, use.targets[0].unit);
 }
 
 /// FAQ: it still functions after the Raven is destroyed.

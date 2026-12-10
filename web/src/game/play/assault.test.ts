@@ -222,6 +222,7 @@ describe("a Charge", () => {
     expect(board.selected()).toBe(1);
     tap(null, 1400, 500);
     expect(board.setDraft).toHaveBeenLastCalledWith({
+      kind: "charge",
       unit: 1,
       leader: 1,
       to: { x: 1400, y: 500 },
@@ -235,13 +236,17 @@ describe("a Charge", () => {
     dispose();
   });
 
-  it("leaves an Engaged end to the engine when the declared targets are not known", () => {
+  it("asks the engine about a Charge whose targets are not known, and leaves it to Confirm", () => {
     const owed = { charge_move: { player: 0, unit: 1, distance: 700 } };
-    // Without targets the preview judges a plain Move, which may not end Engaged.
-    const { play, tap, dispose } = setup([], owed, { problem: "end_illegal" });
+    // The engine judges an unknown declaration itself; what it still refuses is shown, sendable.
+    const { play, board, tap, dispose } = setup([], owed, { problem: "no_way" });
     tap(null, 900, 500);
+    expect(board.setDraft).toHaveBeenLastCalledWith(
+      expect.objectContaining({ kind: "charge", charge_targets: [] }),
+    );
     expect(play.preview().lines).toEqual([
       'Charge 5.40"',
+      "There is no way there.",
       "The declared Leading Model and targets are not known here; Confirm checks them.",
     ]);
     expect(play.confirmable()).toBe(true);
@@ -272,13 +277,13 @@ describe("a Charge", () => {
     dispose();
   });
 
-  it("drops a declared target that has left the battlefield", () => {
+  it("leaves a declared target that has left the battlefield for the engine to drop", () => {
     const { play, board, tap, show, act, dispose } = setup([]);
     act(() => play.received([{ charge_declared: { unit: 1, targets: [8, 99] } }], null));
     show({ charge_move: { player: 0, unit: 1, distance: 700 } });
     tap(null, 900, 500);
     expect(board.setDraft).toHaveBeenLastCalledWith(
-      expect.objectContaining({ charge_targets: [8] }),
+      expect.objectContaining({ kind: "charge", charge_targets: [8, 99] }),
     );
     dispose();
   });

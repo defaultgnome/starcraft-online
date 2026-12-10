@@ -1,8 +1,8 @@
 // The path being picked for a Move, Run, Disengage or Charge move: its Leading Model, its end,
 // its preview.
+import { byId } from "../../data/ids";
 import type { Engine } from "../../engine/engine";
-import type { GameView, Move, Point, Unit } from "../../gen/engine";
-import { deployedUnits } from "../board/battlefield";
+import type { GameView, Move, MoveKind, Point, Unit } from "../../gen/engine";
 import { type HandPlaced, previewOf as askPreview } from "../board/board-queries";
 import type { BoardModel, LeadingModelDrag } from "../board/board-state";
 import { inchLabel } from "../board/ruler";
@@ -62,19 +62,10 @@ export function createPathPick(options: PathPickOptions) {
     if (pick === null) return;
     pick.end = to;
     pick.placed = placed;
-    const { unit, kind, leader, distance, targets } = pick;
-    const move = {
-      unit,
-      leader,
-      to,
-      waypoints: null,
-      distance,
-      charge_targets: targets ?? [],
-      ability: null,
-    };
-    options.board.setDraft(move);
+    const { unit, kind, leader } = pick;
+    options.board.setDraft(moveOf(pick, to));
     options.board.setPlaced(placed);
-    options.stage({ kind, unit, leader, to, ...handFollowers(options, move, placed) });
+    options.stage({ kind, unit, leader, to });
   };
   // The models a drag may place by hand: those the engine cannot place, and those already put.
   const trailing = (): number[] => {
@@ -104,19 +95,8 @@ export function createPathPick(options: PathPickOptions) {
   return {
     start,
     startCharge(unit: number, distance: number, { leader, targets }: Declared) {
-      // The engine drops a target that has left the battlefield; its preview would refuse one.
-      const standing = new Set(deployedUnits(options.view().units).map((other) => other.id));
-      const kept = targets?.filter((target) => standing.has(target)) ?? null;
-      begin({
-        unit,
-        kind: "charge_move",
-        leader,
-        stuck: null,
-        distance,
-        targets: kept,
-        end: null,
-        placed: [],
-      });
+      const kind = "charge_move";
+      begin({ unit, kind, leader, stuck: null, distance, targets, end: null, placed: [] });
     },
     drop() {
       pick = null;
@@ -150,13 +130,47 @@ export function createPathPick(options: PathPickOptions) {
     /** What the board's engine answer says of a staged path. */
     preview(staged: PathStaged): Preview {
       const blind = pick?.kind === "charge_move" && pick.targets === null;
-      const found = previewOf(staged, options.board, pick?.stuck ?? null, blind);
+      const found = previewOf(staged, options.board, blind);
       return blind ? { ...found, lines: [...found.lines, unknown_declaration] } : found;
+    },
+    /** The staged path as sent: with the Models placed by hand, once the engine takes them all. */
+    withFollowers(staged: PathStaged): PathStaged {
+      if (pick === null || pick.placed.length === 0) return staged;
+      const answer = options.board.preview();
+      // The board's answer, unless it is not about this end and placement yet (read before flush).
+      const fresh =
+        answer.kind === "ok" &&
+        sameEnd(answer.value.move, staged) &&
+        answer.value.placed === pick.placed;
+      const current = fresh
+        ? answer
+        : askPreview(options.engine(), options.view(), moveOf(pick, staged.to), pick.placed);
+      if (current.kind !== "ok" || current.value.manual.length === 0) return staged;
+      return { ...staged, followers: current.value.manual };
     },
   };
 }
 
-type PathStaged = Extract<Staged, { kind: PathKind | "charge_move" }>;
+const move_kinds: Record<Pick["kind"], MoveKind> = {
+  move: "move",
+  run: "run",
+  disengage: "disengage",
+  charge_move: "charge",
+};
+
+/** The move the engine judges for the pick's Leading Model going to `to`. */
+function moveOf({ unit, kind, leader, distance, targets }: Pick, to: Point): Move {
+  const charge_targets = targets ?? [];
+  const waypoints = null;
+  const ability = null;
+  return { kind: move_kinds[kind], unit, leader, to, waypoints, distance, charge_targets, ability };
+}
+
+function sameEnd(move: Move, { unit, leader, to }: PathStaged): boolean {
+  return move.unit === unit && move.leader === leader && move.to.x === to.x && move.to.y === to.y;
+}
+
+export type PathStaged = Extract<Staged, { kind: PathKind | "charge_move" }>;
 
 /** A tapped place as the engine takes it: whole units, on the map. */
 export function onMap(view: GameView, world: Point): Point {
@@ -165,62 +179,47 @@ export function onMap(view: GameView, world: Point): Point {
   return { x: within(world.x, width), y: within(world.y, height) };
 }
 
-// No cell of the reach is an end. The engine has the last word and may still refuse.
+// Staying where it stands, as a Disengage that fails: when the engine says it would (R-063).
 function stuckAt(options: PathPickOptions, unit: number, leader: number): Point | null {
   const engine = options.engine();
   const view = options.view();
-  const at = view.units.find((other) => other.id === unit)?.models[leader]?.position;
+  const at = byId(view.units, unit)?.models[leader]?.position;
   if (engine === null || at === undefined) return null;
-  const reach = engine.moveReach(view, { unit, leader, distance: null });
-  return "ok" in reach && !reach.ok.cells.includes("#") ? at : null;
+  const stay: Move = {
+    kind: "disengage",
+    unit,
+    leader,
+    to: at,
+    waypoints: null,
+    distance: null,
+    charge_targets: [],
+    ability: null,
+  };
+  const check = engine.checkMove(view, stay);
+  return "ok" in check && check.ok.problem === "disengage_fails" ? at : null;
 }
 
 // `blind`: a Charge move whose declaration was not heard, so only the engine can refuse it.
-function previewOf(
-  staged: PathStaged,
-  board: BoardModel,
-  stuck: Point | null,
-  blind: boolean,
-): Preview {
+function previewOf(staged: PathStaged, board: BoardModel, blind: boolean): Preview {
   const answer = board.preview();
   const not_ready = { ready: false, lost: [] };
   if (answer.kind === "failed") return { ...not_ready, lines: [answer.message] };
   if (answer.kind === "waiting") return { ...not_ready, lines: [] };
   const { move, check, lost, hand_problem } = answer.value;
-  const { unit, leader, to } = staged;
-  const same_end = move.to.x === to.x && move.to.y === to.y;
   // An answer about an earlier drag frame says nothing of this one.
-  if (move.unit !== unit || move.leader !== leader || !same_end) {
-    return { ...not_ready, lines: [] };
-  }
-  const stays = stuck !== null && to.x === stuck.x && to.y === stuck.y;
-  if (stays && check.problem === "end_illegal") {
-    const lines = ["Disengage fails: there is no way out."];
-    return { lines, ready: true, lost: [leader], failed: true };
+  if (!sameEnd(move, staged)) return { ...not_ready, lines: [] };
+  if (check.problem === "disengage_fails") {
+    const lines = [problem_words.disengage_fails];
+    return { lines, ready: true, lost: [staged.leader], failed: true };
   }
   const label = staged.kind === "charge_move" ? action_labels.charge : action_labels[staged.kind];
   const lines = [`${label} ${inchLabel(check.length)}`];
-  // The blind preview judges a plain Move, which refuses every Engaged end.
-  if (blind && check.problem === "end_illegal") return { lines, ready: true, lost };
   if (check.problem !== null) {
-    const refused = [...lines, problem_words[check.problem]];
-    return { lines: refused, ready: blind, lost: blind ? lost : [] };
+    return { lines: [...lines, problem_words[check.problem]], ready: blind, lost: [] };
   }
   if (hand_problem !== null) {
     // Still sendable: the player may accept the removal instead of placing again.
     return { lines: [...lines, hand_words[hand_problem]], ready: true, lost };
   }
   return { lines, ready: true, lost };
-}
-
-// What `Command.followers` carries: the hand placement, once the engine takes all of it.
-function handFollowers(
-  options: PathPickOptions,
-  move: Move,
-  placed: HandPlaced[],
-): { followers?: Point[] } {
-  if (placed.length === 0) return {};
-  const answer = askPreview(options.engine(), options.view(), move, placed);
-  if (answer.kind !== "ok" || answer.value.manual.length === 0) return {};
-  return { followers: answer.value.manual };
 }

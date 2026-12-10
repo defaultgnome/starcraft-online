@@ -1,4 +1,5 @@
 // A mission action being picked: the Marker, and for Sabotage which way.
+import { byId } from "../../data/ids";
 import type { GameView, Unit } from "../../gen/engine";
 import { createHeld, type Menu } from "./menu";
 import type { Staged } from "./staged";
@@ -59,7 +60,7 @@ export function createMissionPick(options: MissionPickOptions) {
 }
 
 function nearestMarkers(view: GameView, unit: number): number[] {
-  const own = view.units.find((other) => other.id === unit);
+  const own = byId(view.units, unit);
   return (view.markers ?? [])
     .map((marker, index) => ({ index, marker }))
     .filter(({ marker }) => marker.on_battlefield)

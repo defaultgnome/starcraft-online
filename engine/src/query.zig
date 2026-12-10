@@ -24,6 +24,7 @@ const targets = @import("query/targets.zig");
 const units = @import("query/units.zig");
 const Reader = @import("abilities/reader.zig").Reader;
 const disengagePenalty = @import("rules/penalty.zig").disengagePenalty;
+const chargeRefusal = @import("rules/charge_eligibility.zig").chargeRefusal;
 
 pub const Error = moving.Error;
 pub const DeployCheck = deploying.DeployCheck;
@@ -50,6 +51,7 @@ pub const AbilityOption = abilities.AbilityOption;
 pub const usableAbilities = abilities.usableAbilities;
 pub const usableAbilitiesOf = abilities.usableAbilitiesOf;
 pub const eligibleReactions = abilities.eligibleReactions;
+pub const triggerNamed = abilities.namedOf;
 pub const Control = markers.Control;
 pub const markerControl = markers.markerControl;
 pub const availableSupply = supply.availableSupply;
@@ -92,30 +94,36 @@ pub fn legalActionsOf(reader: *const Reader, unit_id: ids.UnitId) []const action
         .reaction_window, .choice, .draft_pick, .charge_move, .casualties => return &.{},
         .ability_input => return &.{},
     }
-    // In the Movement Phase a Unit in Reserves only Deploys, and no other Unit does.
-    if (view.phase == .movement) {
-        return if (unit.deployed) &.{ .move, .disengage, .hold } else &.{.deploy};
-    }
-    if (view.phase != .assault) return action.actionsInPhase(view.phase);
-    const extra = if (unit.onBattlefield()) mission_action.offered(reader, unit_id) else null;
-    return assaultActions(penalised, extra);
+    const offered = action.unitActionsInPhase(view.phase, unit.deployed, penalised);
+    if (view.phase != .assault or !unit.onBattlefield()) return offered;
+    // Charge is offered only to a Unit the declaration takes (not Flying, BURROWED or Engaged).
+    const charges = !penalised and chargeRefusal(reader, unit_id) == null;
+    return assaultActions(penalised, charges, mission_action.offered(reader, unit_id));
 }
 
+/// `unitActionsInPhase` in the Assault Phase, less a Charge the Unit may not declare, and the
+/// Mission Action.
 fn assaultActions(
     disengage_penalty: bool,
-    mission: ?action.ActionKind,
+    charges: bool,
+    extra: ?action.ActionKind,
 ) []const action.ActionKind {
     // A Disengage takes Ranged Attack and Charge for the Round (rules 8.5.4).
-    const extra = mission orelse {
-        return if (disengage_penalty) &.{ .run, .hold } else action.actionsInPhase(.assault);
+    if (disengage_penalty) return switch (extra orelse return &.{ .run, .hold }) {
+        .gather => &.{ .run, .hold, .gather },
+        .sabotage => &.{ .run, .hold, .sabotage },
+        else => unreachable,
     };
-    if (extra == .gather) {
-        if (disengage_penalty) return &.{ .run, .hold, .gather };
-        return &.{ .run, .hold, .ranged_attack, .charge, .gather };
-    }
-    assert(extra == .sabotage);
-    if (disengage_penalty) return &.{ .run, .hold, .sabotage };
-    return &.{ .run, .hold, .ranged_attack, .charge, .sabotage };
+    if (!charges) return switch (extra orelse return &.{ .run, .hold, .ranged_attack }) {
+        .gather => &.{ .run, .hold, .ranged_attack, .gather },
+        .sabotage => &.{ .run, .hold, .ranged_attack, .sabotage },
+        else => unreachable,
+    };
+    return switch (extra orelse return action.actionsInPhase(.assault)) {
+        .gather => &.{ .run, .hold, .ranged_attack, .charge, .gather },
+        .sabotage => &.{ .run, .hold, .ranged_attack, .charge, .sabotage },
+        else => unreachable,
+    };
 }
 
 fn batchActions(phase: Phase, disengage_penalty: bool) []const action.ActionKind {

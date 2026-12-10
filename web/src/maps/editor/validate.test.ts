@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { BattlefieldFault, BattlefieldProblem } from "../../gen/engine";
 import { history_length_max } from "../limits";
 import type { Point } from "../schema";
 import { at } from "./assert";
@@ -7,104 +8,61 @@ import { accessPointAt, edgeAt, nearestVertex, pieceAt, vertexAt } from "./hit";
 import { canStackOn, effectiveSize, expandSelection, groupMembers, stackDepth } from "./stack";
 import { emptyState } from "./state";
 import { piece, rect, seedState, stateWith } from "./test-helpers";
-import { type BattlefieldError, type Problem, validateState } from "./validate";
-
-function codes(problems: Problem[]): Problem["code"][] {
-  return problems.map((problem) => problem.code);
-}
+import { type Problem, validateState } from "./validate";
 
 describe("validateState", () => {
-  it("accepts the seed map", () => {
-    expect(validateState(seedState())).toEqual([]);
+  it("has nothing to say about a map the engine passes", () => {
+    expect(validateState(seedState(), [])).toEqual([]);
   });
 
-  const cases: [BattlefieldError | "OutsideBattlefield", () => ReturnType<typeof stateWith>][] = [
-    ["SideOutOfRange", () => stateWith([], 0, 3600)],
-    ["SideOutOfRange", () => stateWith([], 5400, 9000)],
-    [
-      "TooManyTerrain",
-      () => stateWith(Array.from({ length: 65 }, (_, id) => piece(id, rect(0, 0, 9, 9)))),
-    ],
-    [
-      "TooManyVertices",
-      () => {
-        const circle = Array.from({ length: 17 }, (_, k) => ({
-          x: Math.round(2000 + 1000 * Math.sin((2 * Math.PI * k) / 17)),
-          y: Math.round(2000 - 1000 * Math.cos((2 * Math.PI * k) / 17)),
-        }));
-        return stateWith([piece(0, circle)]);
+  it("words the engine's problems, the battlefield's first, then each piece's", () => {
+    const state = stateWith([piece(7, rect(0, 0, 9, 9)), piece(9, rect(0, 0, 9, 9))]);
+    const found: BattlefieldProblem[] = [
+      { fault: "side_out_of_range", piece: null, access_point: null },
+      { fault: "access_point_off_edge", piece: 1, access_point: 2 },
+      { fault: "coordinate_out_of_range", piece: 1, access_point: 0 },
+      { fault: "stack_too_deep", piece: 0, access_point: null },
+    ];
+    expect(validateState(state, found)).toEqual([
+      { code: "SideOutOfRange", piece: null, message: "Sides run from 1 to 8192" },
+      { code: "StackTooDeep", piece: 7, message: "Piece 0: stacks hold at most 4 pieces" },
+      {
+        code: "AccessPointOffEdge",
+        piece: 9,
+        message: "Piece 1: access point 2 is not on one edge",
       },
-    ],
-    ["CoordinateOutOfRange", () => stateWith([piece(0, rect(0, 0, 16000, 100))], 8192, 8192)],
-    [
+      {
+        code: "CoordinateOutOfRange",
+        piece: 9,
+        message: "Piece 1: access point 0 is too far out",
+      },
+    ]);
+  });
+
+  it("adds the editor's own check after the outline's, unless a corner is too far", () => {
+    const state = stateWith([piece(0, rect(-5, 0, 9, 9), { kind: "grass", size: 3 })]);
+    const found = (fault: BattlefieldFault): BattlefieldProblem[] => [
+      { fault: "grass_size", piece: 0, access_point: null },
+      { fault, piece: 0, access_point: null },
+    ];
+    expect(codes(validateState(state, found("not_convex")))).toEqual([
       "NotConvex",
-      () => stateWith([piece(0, [{ x: 0, y: 0 }, { x: 5, y: 0 }, ...rect(0, 0, 10, 10).slice(1)])]),
-    ],
-    ["WrongWinding", () => stateWith([piece(0, [...rect(0, 0, 10, 10)].reverse())])],
-    [
-      "TooManyAccessPoints",
-      () => {
-        const access = Array.from({ length: 5 }, (_, k) => ({
-          a: { x: 10 * k, y: 0 },
-          b: { x: 10 * k + 5, y: 0 },
-        }));
-        return stateWith([piece(0, rect(0, 0, 100, 100), { access_points: access })]);
-      },
-    ],
-    [
-      "AccessPointOffEdge",
-      () =>
-        stateWith([
-          piece(0, rect(0, 0, 100, 100), {
-            access_points: [{ a: { x: 50, y: 50 }, b: { x: 60, y: 60 } }],
-          }),
-        ]),
-    ],
-    ["UnknownParent", () => stateWith([piece(0, rect(0, 0, 9, 9), { on: 7 })])],
-    [
-      "StackTooDeep",
-      () =>
-        stateWith([piece(0, rect(0, 0, 9, 9), { on: 1 }), piece(1, rect(0, 0, 9, 9), { on: 0 })]),
-    ],
-    [
-      "EffectiveSizeTooLarge",
-      () =>
-        stateWith([
-          piece(0, rect(0, 0, 9, 9), { size: 200 }),
-          piece(1, rect(0, 0, 8, 8), { size: 56, on: 0 }),
-        ]),
-    ],
-    ["GrassSize", () => stateWith([piece(0, rect(0, 0, 9, 9), { kind: "grass", size: 3 })])],
-    ["OutsideBattlefield", () => stateWith([piece(0, rect(-5, 0, 9, 9))])],
-  ];
-
-  for (const [code, build] of cases) {
-    it(`raises ${code}`, () => {
-      expect(codes(validateState(build()))).toContain(code);
-    });
-  }
-
-  it("reports every problem, with the piece", () => {
-    const state = stateWith([
-      piece(0, [...rect(0, 0, 10, 10)].reverse()),
-      piece(1, rect(0, 0, 10, 10), { kind: "grass", size: 4 }),
+      "OutsideBattlefield",
+      "GrassSize",
     ]);
-    expect(validateState(state).map((p) => [p.code, p.piece])).toEqual([
-      ["WrongWinding", 0],
-      ["GrassSize", 1],
+    expect(codes(validateState(state, found("coordinate_out_of_range")))).toEqual([
+      "CoordinateOutOfRange",
+      "GrassSize",
     ]);
-  });
-
-  it("accepts a four-deep stack of effective size 255", () => {
-    const state = stateWith([
-      piece(0, rect(0, 0, 90, 90), { size: 100 }),
-      piece(1, rect(0, 0, 80, 80), { size: 100, on: 0 }),
-      piece(2, rect(0, 0, 70, 70), { size: 50, on: 1 }),
-      piece(3, rect(0, 0, 60, 60), { size: 5, on: 2 }),
+    expect(validateState(state, [])).toEqual([
+      { code: "OutsideBattlefield", piece: 0, message: "Piece 0: extends past the battlefield" },
     ]);
-    expect(validateState(state)).toEqual([]);
   });
 });
+
+function codes(problems: Problem[]): string[] {
+  return problems.map((problem) => problem.code);
+}
 
 describe("stack", () => {
   it("measures depth and effective size", () => {

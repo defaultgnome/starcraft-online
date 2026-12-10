@@ -22,8 +22,8 @@ pub const Error = Allocator.Error || error{ InvalidMap, InvalidBase, OutsideBatt
 const probe_radius = geometry.baseRadiusFromMillimetres(25);
 
 pub const BattlefieldCheck = struct {
-    /// Null when the battlefield passes the load check.
-    problem: ?Battlefield.Problem,
+    /// Every problem of the load check, in check order; empty when the battlefield passes.
+    problems: []const Battlefield.Problem,
 };
 
 pub const LineOfSight = struct {
@@ -56,8 +56,11 @@ pub const ClearanceObstacles = struct {
     large: Clearance,
 };
 
-pub fn checkBattlefield(map: *const Battlefield) BattlefieldCheck {
-    return .{ .problem = map.check() };
+pub fn checkBattlefield(
+    arena: Allocator,
+    map: *const Battlefield,
+) Allocator.Error!BattlefieldCheck {
+    return .{ .problems = try map.checkAll(arena) };
 }
 
 pub fn lineOfSight(
@@ -169,8 +172,11 @@ fn viewpointAt(x: i32, y: i32, size: u8) Viewpoint {
 }
 
 test "checkBattlefield passes a valid battlefield and names the piece at fault" {
+    var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
     const empty: Battlefield = .{ .width = 5400, .height = 3600, .terrain = &.{} };
-    try std.testing.expectEqual(@as(?Battlefield.Problem, null), checkBattlefield(&empty).problem);
+    try std.testing.expectEqual(@as(usize, 0), (try checkBattlefield(arena, &empty)).problems.len);
 
     const footprint = square(.{ .x = 0, .y = 0 }, 200);
     const loop = [_]geometry.Terrain{
@@ -178,9 +184,12 @@ test "checkBattlefield passes a valid battlefield and names the piece at fault" 
         .{ .footprint = &footprint, .size = 1, .kind = .platform, .on = 0 },
     };
     const cyclic: Battlefield = .{ .width = 5400, .height = 3600, .terrain = &loop };
-    const problem = checkBattlefield(&cyclic).problem.?;
-    try std.testing.expectEqual(Battlefield.Fault.stack_too_deep, problem.fault);
-    try std.testing.expectEqual(@as(?TerrainId, 0), problem.piece);
+    const both = [_]Battlefield.Problem{
+        .{ .fault = .stack_too_deep, .piece = 0 },
+        .{ .fault = .stack_too_deep, .piece = 1 },
+    };
+    const looped = try checkBattlefield(arena, &cyclic);
+    try std.testing.expectEqualSlices(Battlefield.Problem, &both, looped.problems);
 
     const big = square(.{ .x = 0, .y = 0 }, 400);
     const stray = [_]geometry.Terrain{.{
@@ -190,9 +199,13 @@ test "checkBattlefield passes a valid battlefield and names the piece at fault" 
         .access_points = &.{.{ .a = .{ .x = 50, .y = 50 }, .b = .{ .x = 150, .y = 50 } }},
     }};
     const off_edge: Battlefield = .{ .width = 5400, .height = 3600, .terrain = &stray };
-    const off = checkBattlefield(&off_edge).problem.?;
-    try std.testing.expectEqual(Battlefield.Fault.access_point_off_edge, off.fault);
-    try std.testing.expectEqual(@as(?TerrainId, 0), off.piece);
+    const off = (try checkBattlefield(arena, &off_edge)).problems;
+    const expected: Battlefield.Problem = .{
+        .fault = .access_point_off_edge,
+        .piece = 0,
+        .access_point = 0,
+    };
+    try std.testing.expectEqualSlices(Battlefield.Problem, &.{expected}, off);
 }
 
 test "lineOfSight on an empty battlefield is clear centre to centre" {

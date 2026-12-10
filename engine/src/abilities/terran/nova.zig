@@ -7,10 +7,9 @@
 const abilities = @import("../../abilities.zig");
 const aim = @import("../aim.zig");
 const cards = @import("../cards.zig");
-const ids = @import("../../ids.zig");
 const Ability = @import("../../abilities.zig").Ability;
-const CardIndex = @import("../../player.zig").CardIndex;
 const Ctx = @import("../ctx.zig").Ctx;
+const leave = @import("../self_effects.zig").leave;
 const Question = @import("../../rules/question.zig").Question;
 const Reader = @import("../reader.zig").Reader;
 const Rejection = @import("../../rejection.zig").Rejection;
@@ -69,43 +68,13 @@ fn ghostVisorAnswer(reader: *const Reader, holder: abilities.Holder, question: *
 }
 
 fn efficiencyOn(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
-    const nova = switch (occasion.owner) {
-        .unit => |id| id,
-        .card => return,
-    };
+    const nova = occasion.owner.unitOrNull() orelse return;
     const attack = occasion.trigger.attack_resolved;
     if (attack.unit != nova) return;
     if (attack.weapon != .c_20a_canister_rifle) return;
     if (!attack.destroyed and attack.supply_reduced == 0) return;
-    var count: u8 = 0;
-    while (readiable(&ctx.reader, occasion.player, count) != null) count += 1;
-    if (count == 0) return;
     // R-140: the "may" is always taken.
-    if (count == 1) return readyNth(ctx, occasion.player, 0);
-    // R-122
-    const asked: Ctx.Choice = .{ .player = occasion.player, .option_count = count, .default = 0 };
-    try ctx.choose(asked, efficiencyResume);
-}
-
-fn efficiencyResume(ctx: *Ctx, waiting: Ctx.Waiting, option: u8) Ctx.Error!void {
-    try readyNth(ctx, waiting.player, option);
-}
-
-fn readyNth(ctx: *Ctx, player: ids.PlayerId, nth: u8) Ctx.Error!void {
-    const card = readiable(&ctx.reader, player, nth).?;
-    try ctx.readyCard(player, card, .non_unique);
-}
-
-/// The `nth` of the player's Exhausted non-Unique Tactical Cards, in card order.
-fn readiable(reader: *const Reader, player: ids.PlayerId, nth: u8) ?CardIndex {
-    var found: u8 = 0;
-    for (0..reader.view.players[player].cards.len) |index| {
-        const card: CardIndex = @intCast(index);
-        if (cards.readyRefusal(reader.view, player, card, .non_unique) != null) continue;
-        if (found == nth) return card;
-        found += 1;
-    }
-    return null;
+    try cards.readyOneNonUnique(ctx, occasion.player);
 }
 
 fn phaseReactorCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
@@ -120,10 +89,7 @@ fn phaseReactorResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
 }
 
 fn stealthOn(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
-    const nova = switch (occasion.owner) {
-        .unit => |id| id,
-        .card => return,
-    };
+    const nova = occasion.owner.unitOrNull() orelse return;
     if (occasion.trigger.action_resolved.unit != nova) return;
     try ctx.addStatus(nova, .hidden);
 }
@@ -136,18 +102,14 @@ fn headShotEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
 
 fn headShotResolve(ctx: *Ctx, _: abilities.Use) Ctx.Error!void {
     try ctx.attackModifiers(.{
-        .damage_fixed = 3,
+        .guard = .{ .damage_fixed = 3 },
         .keywords = &.{.{ .concentrated_fire = 1 }},
     });
 }
 
 /// One Effect for both halves: a second of the same source would replace the first (R-047).
 fn superStimpackResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
-    try ctx.addEffect(use.acting_unit.?, .{
-        .source = .super_stimpack,
-        .from_unit = use.acting_unit,
-        .kind = .{ .ability_defined = .{ 0, 0 } },
-    });
+    try leave(ctx, use, use.acting_unit.?);
 }
 
 fn superStimpackAnswer(_: *const Reader, holder: abilities.Holder, question: *Question) void {

@@ -5,7 +5,7 @@ import { deployedUnits } from "./battlefield";
 import { type BoardPalette, ownerColours } from "./board-palette";
 import type { BoardScene } from "./board-state";
 import { circlePath, label, radiusPx } from "./draw-shapes";
-import { glidedPosition } from "./glide";
+import { glidedPosition, glideRunning } from "./glide";
 
 const ring_gap_px = 3;
 const name_lift_px = 10;
@@ -18,13 +18,17 @@ export function drawUnits(
   scene: BoardScene,
   now_ms: number,
 ): void {
-  const units = deployedUnits(scene.view.units).map((unit) => ({
-    ...unit,
-    models: unit.models.map((model, index) => ({
-      ...model,
-      position: glidedPosition(scene.glide, unit.id, index, model.position, now_ms),
-    })),
-  }));
+  const deployed = deployedUnits(scene.view.units);
+  // Copies only while a glide moves the Models: a still board draws the view as it is.
+  const units = glideRunning(scene.glide, now_ms)
+    ? deployed.map((unit) => ({
+        ...unit,
+        models: unit.models.map((model, index) => ({
+          ...model,
+          position: glidedPosition(scene.glide, unit.id, index, model.position, now_ms),
+        })),
+      }))
+    : deployed;
   for (const unit of units) {
     ctx.globalAlpha = scene.dragging === unit.id ? 0.5 : 1;
     for (const model of unit.models) drawModel(ctx, camera, palette, scene, unit, model);

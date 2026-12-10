@@ -1,6 +1,7 @@
 // Pure decisions behind saving a map file; file-state.ts does the I/O around them.
 import type { MapFile } from "../schema";
 import { parseMapZon } from "../zon-parse";
+import { counted } from "../../ui/values";
 
 /** What to do after a failed write: 409 the file changed on disk, 412 the name already exists. */
 export function writeFailureAction(
@@ -28,6 +29,6 @@ export function sameValue(left: unknown, right: unknown): boolean {
 
 export function savedMessage(name: string, problem_count: number): string {
   if (problem_count === 0) return `Saved ${name}.zon`;
-  const plural = problem_count === 1 ? "problem" : "problems";
-  return `Saved ${name}.zon with ${problem_count} ${plural}: zig build test fails if registered`;
+  const problems = counted(problem_count, "problem");
+  return `Saved ${name}.zon with ${problems}: zig build test fails if registered`;
 }

@@ -1,9 +1,11 @@
 // What is wrong with a list, in the player's words. The editor and the Lists page both ask here,
 // so they count the same issues. Pure, so it tests in node.
+import { byId, nameOf } from "../../data/ids";
 import type { ListInput } from "../../gen/api";
 import type { ContentData } from "../../gen/data";
 import type { ListCheck, ListViolation, Totals } from "../../gen/engine";
 import { list_name_bytes_max, saved_list_units_max } from "../../gen/limits";
+import { counted } from "../../ui/values";
 import { draft_cards_per_kind } from "./list-limits";
 
 export type Step = "pregame" | "faction" | "tactical" | "units";
@@ -27,27 +29,13 @@ export interface Status {
   tone: "err" | "warn" | "ok";
 }
 
-/**
- * `check` is null without a Faction Card (the engine needs one) or while the engine is not here;
- * then only what the draft and `totals` show is reported.
- */
+/** The engine's violations in the player's words; `check` is null while the engine is not here. */
 export function listIssues(
   draft: ListInput,
   check: ListCheck | null,
-  totals: Totals | null,
   content: ContentData,
 ): Issue[] {
-  const issues = [
-    ...draftCardIssues("Mission", draft.mission_cards.length),
-    ...draftCardIssues("Deployment", draft.deployment_cards.length),
-  ];
-  if (!draft.faction_card) {
-    issues.push({ step: "faction", text: "Choose a faction card" });
-    if (totals) {
-      issues.push(...overLimit("minerals", totals.minerals_spent, totals.minerals_max));
-      issues.push(...overLimit("gas", totals.gas_spent, totals.gas_max));
-    }
-  }
+  const issues: Issue[] = [];
   check?.report.violations.forEach((violation, index) => {
     const message = check.messages[index] ?? violation.rule;
     issues.push(...violationIssues(violation, message, draft, content));
@@ -60,10 +48,9 @@ export function listIssues(
 export function knownIssues(
   draft: ListInput,
   checked: { check: ListCheck | null; failure: string | null },
-  totals: Totals | null,
   content: ContentData,
 ): Issue[] | null {
-  return checked.failure ? null : listIssues(draft, checked.check, totals, content);
+  return checked.failure ? null : listIssues(draft, checked.check, content);
 }
 
 /** Only worth saying when there are no issues. */
@@ -88,16 +75,12 @@ export function statusLine(issues: Issue[], step: Step, totals: Totals | null): 
   return { text: "List is ready to save", tone: "ok" };
 }
 
-/** Whether the chosen Faction Card takes a Creep Card: the engine's own test (R-012). */
-export function wantsCreep(faction_card: string | null, content: ContentData): boolean {
-  const card = content.faction_cards.find((each) => each.id === faction_card);
-  return card?.abilities.some((ability) => ability.id === "zerg_creep") ?? false;
-}
-
+/** `check` says whether the Faction Card takes a Creep Card (R-012); null until it answers. */
 export function stepNote(
   step: Step,
   draft: ListInput,
   totals: Totals | null,
+  check: ListCheck | null,
   content: ContentData,
 ): string {
   switch (step) {
@@ -107,11 +90,11 @@ export function stepNote(
     }
     case "faction": {
       const picked = (draft.faction_card ? 1 : 0) + (draft.creep_card ? 1 : 0);
-      return `${picked} of ${wantsCreep(draft.faction_card, content) ? 2 : 1} picked`;
+      return `${picked} of ${check?.report.creep_card_wanted ? 2 : 1} picked`;
     }
     case "tactical": {
       const gas = draft.tactical_cards.reduce(
-        (sum, id) => sum + (content.tactical_cards.find((card) => card.id === id)?.cost_gas ?? 0),
+        (sum, id) => sum + (byId(content.tactical_cards, id)?.cost_gas ?? 0),
         0,
       );
       return `${counted(draft.tactical_cards.length, "card")} · ${gas} gas`;
@@ -121,13 +104,8 @@ export function stepNote(
   }
 }
 
-/** "1 card", "0 cards". */
-export function counted(count: number, noun: string): string {
-  return `${count} ${noun}${count === 1 ? "" : "s"}`;
-}
-
-function draftCardIssues(kind: "Mission" | "Deployment", count: number): Issue[] {
-  const missing = draft_cards_per_kind - count;
+function draftCardIssues(kind: "Mission" | "Deployment", count: number, limit: number): Issue[] {
+  const missing = limit - count;
   if (missing === 0) return [];
   const noun = `${kind} Card`;
   const text =
@@ -152,9 +130,12 @@ function violationIssues(
 ): Issue[] {
   const { rule, at, value, limit } = violation;
   switch (rule) {
+    case "faction_card_missing":
+      return [{ step: "faction", text: "Choose a faction card" }];
     case "mission_cards_count":
+      return draftCardIssues("Mission", value, limit);
     case "deployment_cards_count":
-      return []; // counted from the draft, so they show without a Faction Card too
+      return draftCardIssues("Deployment", value, limit);
     case "no_units": // not an issue: the status line says what is unspent instead
       return [];
     case "creep_card_missing":
@@ -187,20 +168,18 @@ function nameAt(
   draft: ListInput,
   content: ContentData,
 ): string | undefined {
-  const named = (cards: readonly { id: string; name: string }[], id: string | null | undefined) =>
-    cards.find((card) => card.id === id)?.name;
-  const unit = (index: number) => named(content.units, draft.units[index]?.profile);
+  const unit = (index: number) => nameOf(content.units, draft.units[index]?.profile);
   if ("unit" in at) return unit(at.unit);
   if ("upgrade" in at) return unit(at.upgrade.unit);
   if ("tactical_card" in at) {
-    return named(content.tactical_cards, draft.tactical_cards[at.tactical_card]);
+    return nameOf(content.tactical_cards, draft.tactical_cards[at.tactical_card]);
   }
-  if ("creep_card" in at) return named(content.creep_cards, draft.creep_card);
+  if ("creep_card" in at) return nameOf(content.creep_cards, draft.creep_card);
   if ("mission_card" in at) {
-    return named(content.mission_cards, draft.mission_cards[at.mission_card]);
+    return nameOf(content.mission_cards, draft.mission_cards[at.mission_card]);
   }
   if ("deployment_card" in at) {
-    return named(content.deployment_cards, draft.deployment_cards[at.deployment_card]);
+    return nameOf(content.deployment_cards, draft.deployment_cards[at.deployment_card]);
   }
   return undefined;
 }

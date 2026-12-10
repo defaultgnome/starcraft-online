@@ -91,7 +91,15 @@ pub fn me(app: *App, ex: *Exchange) anyerror!void {
 pub fn updateMe(app: *App, ex: *Exchange) anyerror!void {
     const session = try app.requireSession(ex);
     const user_id = session.user_id;
-    const update = try ex.body(api.MeUpdate);
+    // Lenient: a tab opened before an update may still send a setting removed since.
+    const text = ex.request.body() orelse
+        return ex.fail(.invalid_input, "The request has no body.", null);
+    const options: std.json.ParseOptions = .{ .ignore_unknown_fields = true };
+    const update = std.json.parseFromSliceLeaky(api.MeUpdate, ex.arena, text, options) catch |err|
+        switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => return ex.fail(.invalid_input, "The request body is not valid.", null),
+        };
     // Only a new name is checked: a name already held stays saveable.
     const row = try readRow(app, ex, user_id);
     if (!std.mem.eql(u8, row.username, update.username)) {

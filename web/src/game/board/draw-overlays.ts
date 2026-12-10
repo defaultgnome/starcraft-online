@@ -1,4 +1,5 @@
 // What the engine answered, drawn over the board: shading, move preview, sight and ruler.
+import { byId } from "../../data/ids";
 import type { Model, Point, Shading, Unit } from "../../gen/engine";
 import { toScreen, type Viewport } from "../../maps/page/viewport";
 import type { BoardPalette } from "./board-palette";
@@ -153,10 +154,10 @@ export function drawSight(
   sight: Sight,
   sight_target: number | null,
 ): void {
-  const observer = units.find((unit) => unit.id === sight.observer);
+  const observer = byId(units, sight.observer);
   if (observer === undefined) return;
   for (const { unit: id, seen } of sight.targets) {
-    const target = units.find((unit) => unit.id === id);
+    const target = byId(units, id);
     if (target === undefined) continue;
     const visible = new Set(seen.flat());
     target.models.forEach((model, index) => {

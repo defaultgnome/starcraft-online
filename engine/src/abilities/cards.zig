@@ -26,6 +26,28 @@ pub fn readyCard(
     try ctx.exec.emit(.{ .card_readied = .{ .player = player, .card = card } });
 }
 
+/// R-122: readies one of `player`'s Exhausted non-Unique Tactical Cards, and asks the player
+/// which when there is more than one. With none there is nothing to do.
+pub fn readyOneNonUnique(ctx: *Ctx, player: ids.PlayerId) Ctx.Error!void {
+    var count: u8 = 0;
+    while (nthNonUnique(ctx.reader.view, player, count) != null) count += 1;
+    if (count == 0) return;
+    if (count == 1) return readyNth(ctx, player, 0);
+    try ctx.choose(.{ .player = player, .option_count = count, .default = 0 }, readyChosen);
+}
+
+/// The `nth` of the player's Exhausted non-Unique Tactical Cards, in card order.
+pub fn nthNonUnique(view: *const GameView, player: ids.PlayerId, nth: u8) ?CardIndex {
+    var found: u8 = 0;
+    for (0..view.players[player].cards.len) |index| {
+        const card: CardIndex = @intCast(index);
+        if (readyRefusal(view, player, card, .non_unique) != null) continue;
+        if (found == nth) return card;
+        found += 1;
+    }
+    return null;
+}
+
 /// Why `readyCard` would refuse, for an ability's `check` or `eligible`.
 pub fn readyRefusal(
     view: *const GameView,
@@ -43,4 +65,13 @@ pub fn readyRefusal(
         .faction, .creep => return .target_illegal,
     }
     return null;
+}
+
+fn readyChosen(ctx: *Ctx, waiting: Ctx.Waiting, option: u8) Ctx.Error!void {
+    try readyNth(ctx, waiting.player, option);
+}
+
+fn readyNth(ctx: *Ctx, player: ids.PlayerId, nth: u8) Ctx.Error!void {
+    const card = nthNonUnique(ctx.reader.view, player, nth).?;
+    try readyCard(ctx, player, card, .non_unique);
 }

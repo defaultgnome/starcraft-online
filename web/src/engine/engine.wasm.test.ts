@@ -147,7 +147,7 @@ test("memory is bounded: 1000 calls grow nothing after warm-up", () => {
 
 test("the map builder's calls answer on an empty battlefield", () => {
   const map = { width: 5400, height: 3600, terrain: [] };
-  expect(engine.checkBattlefield(map)).toEqual({ ok: { problem: null } });
+  expect(engine.checkBattlefield(map)).toEqual({ ok: { problems: [] } });
   const base = { circle: { centre: { x: 500, y: 500 }, radius: 63 }, size: 1, flying: false };
   const point = { ...base, footing: null };
   const sight = engine.lineOfSight({ map, a: point, b: point });
@@ -166,21 +166,37 @@ test("the board's queries answer on the fixture", () => {
   expect(shading.cells).toHaveLength(shading.columns * shading.rows);
   expect(shading.cells).toContain("#");
   const move = {
+    kind: "move" as const,
     ...reach,
     to: { x: 900, y: 1500 },
     waypoints: null,
     charge_targets: [],
     ability: null,
   };
-  expect(okOf(engine.checkMove(view, move)).problem).toBeNull();
-  const spots = okOf(engine.placeFollowers(view, move));
-  expect(spots).toHaveLength(2);
-  expect(spots.every((spot) => spot.at !== null)).toBe(true);
-  const placed = spots.flatMap((spot) => (spot.at === null ? [] : [spot.at]));
-  expect(okOf(engine.checkFollowers(view, move, placed)).problem).toBeNull();
-  expect(okOf(engine.checkFollowers(view, move, [])).problem).toBe("end_illegal");
+  const preview = okOf(engine.previewMove(view, move, []));
+  expect(preview.check.problem).toBeNull();
+  expect(preview.spots).toHaveLength(2);
+  expect(preview.spots.every((spot) => spot.at !== null)).toBe(true);
+  // No Model is lost, so a hand placement is not checked.
+  expect(preview.followers_check).toBeNull();
   expect(okOf(engine.measure(view, 1, 2)).engaged).toBe(false);
-  expect(okOf(engine.visibleModels(view, 1, 2))).toHaveLength(3);
+  const sight = okOf(engine.visibleModelsAll(view, 1));
+  expect(sight.map((target) => target.unit)).toEqual([2]);
+  expect(sight[0]?.seen).toHaveLength(3);
+});
+
+test("applyEvents with no events is the view and its State hash", () => {
+  const applied = okOf(engine.applyEvents(view, []));
+  expect(applied.view).toEqual(okOf(engine.applyEvents(applied.view, [])).view);
+  expect(applied.hash).toMatch(/^[0-9a-f]{16}$/);
+});
+
+test("views past the held limit are dropped, and memory stays bounded", () => {
+  const ask = () => okOf(engine.supply({ ...view })).pool;
+  for (let i = 0; i < 20; i++) ask();
+  const before = exports.memory.buffer.byteLength;
+  for (let i = 0; i < 200; i++) expect(ask()).toBeNull();
+  expect(exports.memory.buffer.byteLength).toBe(before);
 });
 
 test("legalActions on the fixture: the player to activate moves, the other cannot", () => {
@@ -188,8 +204,8 @@ test("legalActions on the fixture: the player to activate moves, the other canno
   expect(engine.legalActions(view, 2)).toEqual({ ok: [] });
 });
 
-// What a failed Disengage (R-063) reads as: the screen offers it only on these two answers.
-test("a boxed-in Leading Model has no reach, and staying is end_illegal", () => {
+// A failed Disengage (R-063): the engine says staying fails only when no end is in reach.
+test("a boxed-in Leading Model has no reach, and staying is a failed Disengage", () => {
   const [own, enemy] = view.units as [GameView["units"][number], GameView["units"][number]];
   const model = (x: number, y: number, radius: number) => ({
     position: { x, y },
@@ -207,9 +223,13 @@ test("a boxed-in Leading Model has no reach, and staying is end_illegal", () => 
   expect(reach).toHaveProperty("ok");
   expect("ok" in reach && reach.ok.cells.includes("#")).toBe(false);
   const to = { x: 63, y: 63 };
-  const stay = { unit: own.id, leader: 0, to, waypoints: null, distance: null };
-  const check = engine.checkMove(boxed, { ...stay, charge_targets: [], ability: null });
-  expect(check).toMatchObject({ ok: { problem: "end_illegal" } });
+  const rest = { waypoints: null, distance: null, charge_targets: [], ability: null };
+  const stay = { kind: "disengage" as const, unit: own.id, leader: 0, to, ...rest };
+  const preview = engine.previewMove(boxed, stay, []);
+  expect(preview).toMatchObject({ ok: { check: { problem: "disengage_fails" }, spots: [] } });
+  // As a Move, staying Engaged is only an illegal end.
+  const moved = engine.checkMove(boxed, { ...stay, kind: "move" });
+  expect(moved).toMatchObject({ ok: { problem: "end_illegal" } });
 });
 
 test("unitWeapons on the fixture: the Marines' slots, by index", () => {

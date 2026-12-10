@@ -21,6 +21,7 @@ export const settings_default: Settings = {
     abilities_percent: 100,
   },
   video: { game_speed_percent: 100, effects: "full", hover_data: "full", hover_delay_ms: 300 },
+  // `effects` and `zones` name board tools no longer offered; kept while the server sends them.
   controls: { ruler: "Tab", line_of_sight: "KeyS", grid: "KeyG", effects: "KeyE", zones: "KeyZ" },
   gameplay: {
     always_show_reserve: false,

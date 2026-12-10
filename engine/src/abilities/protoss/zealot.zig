@@ -13,7 +13,6 @@ const Rejection = @import("../../rejection.zig").Rejection;
 const shared = @import("shared.zig");
 const attackOf = shared.attackOf;
 const hasWeapon = shared.hasWeapon;
-const unitOf = shared.unitOf;
 
 // Distances in 1/100 inch, as the cards print them.
 const leg_enhancements_distance = 200;
@@ -64,7 +63,7 @@ fn titanKillersAnswer(reader: *const Reader, holder: abilities.Holder, question:
 
 fn chargeCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     if (aim.beforeAction(reader, use)) |why| return why;
-    return if (use.targets.len == 0) null else .target_illegal;
+    return aim.noTarget(reader, use);
 }
 
 /// An Effect on the active Unit that `chargeAnswer` reads, for this Activation's Charges.
@@ -100,7 +99,7 @@ fn legEnhancementsResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
 }
 
 fn precognitionAnswer(_: *const Reader, holder: abilities.Holder, question: *Question) void {
-    const guard = unitOf(holder) orelse return;
+    const guard = holder.ownerUnit() orelse return;
     if (question.* != .evade_granted or question.evade_granted.defender != guard) return;
     question.evade_granted.granted = true;
 }
@@ -119,10 +118,7 @@ fn weStandAsOneAnswer(reader: *const Reader, holder: abilities.Holder, question:
 }
 
 fn zealousRoundEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
-    const zealots = switch (occasion.owner) {
-        .unit => |id| id,
-        .card => return false,
-    };
+    const zealots = occasion.owner.unitOrNull() orelse return false;
     if (occasion.trigger.damage_total.unit != zealots) return false;
     return !reader.activatedThisPhase(zealots);
 }

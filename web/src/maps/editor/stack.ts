@@ -1,4 +1,5 @@
 // Stacking (`on`) and groups, by piece id. Every walk is bounded by the stack depth limit.
+import { stackSize } from "../../game/board/battlefield";
 import { effective_size_max, terrain_stack_depth_max } from "../limits";
 import { at } from "./assert";
 import type { EditorState, PieceId } from "./state";
@@ -7,18 +8,9 @@ export function pieceIndex(state: EditorState, id: PieceId): number {
   return state.pieces.findIndex((piece) => piece.id === id);
 }
 
-/** Sizes along the `on` chain from `id` down, at most `terrain_stack_depth_max` pieces. */
+/** Sizes along the `on` chain from `id` down, as the game board measures them. */
 export function effectiveSize(state: EditorState, id: PieceId): number {
-  let total = 0;
-  let current: PieceId | null = id;
-  for (let depth = 0; depth < terrain_stack_depth_max && current !== null; depth += 1) {
-    const index = pieceIndex(state, current);
-    if (index < 0) break;
-    const piece = at(state.pieces, index);
-    total += piece.size;
-    current = piece.on;
-  }
-  return total;
+  return stackSize(id, (key) => state.pieces[pieceIndex(state, key)]);
 }
 
 /** Pieces in the stack from `id` to the ground; null if it has a cycle, is too deep or dangles. */
@@ -72,22 +64,16 @@ export function expandGroups(state: EditorState, ids: readonly PieceId[]): Piece
 /** A reason the stacks of `state` break the rules (no cycle, depth, effective size), else null. */
 export function stackProblem(state: EditorState): string | null {
   for (const piece of state.pieces) {
-    if (stackDepth(state, piece.id) === null)
-      return "A stack cannot loop or hold more than four pieces";
-    if (effectiveSize(state, piece.id) > effective_size_max) return "A stack is too large";
+    const problem = pieceStackProblem(state, piece.id);
+    if (problem !== null) return problem;
   }
   return null;
 }
 
 /** Pieces whose own stack breaks a rule (loop, depth, effective size). */
 export function brokenStacks(state: EditorState): Set<PieceId> {
-  const broken = new Set<PieceId>();
-  for (const piece of state.pieces) {
-    const bad =
-      stackDepth(state, piece.id) === null || effectiveSize(state, piece.id) > effective_size_max;
-    if (bad) broken.add(piece.id);
-  }
-  return broken;
+  const broken = state.pieces.filter((piece) => pieceStackProblem(state, piece.id) !== null);
+  return new Set(broken.map((piece) => piece.id));
 }
 
 /** Would `on = parent` keep every stack valid (no self, no cycle, depth, effective size)? */
@@ -97,4 +83,10 @@ export function canStackOn(state: EditorState, id: PieceId, parent: PieceId | nu
   if (parent !== null && pieceIndex(state, parent) < 0) return false;
   const pieces = state.pieces.map((piece) => (piece.id === id ? { ...piece, on: parent } : piece));
   return stackProblem({ ...state, pieces }) === null;
+}
+
+// A loop is reported first: its effective size counts only the pieces the depth bound reaches.
+function pieceStackProblem(state: EditorState, id: PieceId): string | null {
+  if (stackDepth(state, id) === null) return "A stack cannot loop or hold more than four pieces";
+  return effectiveSize(state, id) > effective_size_max ? "A stack is too large" : null;
 }

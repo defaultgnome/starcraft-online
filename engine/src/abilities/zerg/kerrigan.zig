@@ -8,8 +8,7 @@ const Ctx = @import("../ctx.zig").Ctx;
 const Question = @import("../../rules/question.zig").Question;
 const Reader = @import("../reader.zig").Reader;
 const Rejection = @import("../../rejection.zig").Rejection;
-const shared = @import("shared.zig");
-const grant = shared.grant;
+const grant = @import("../self_effects.zig").grant;
 
 // Distances in 1/100 inch, as the cards print them.
 const mutating_carapace_distance = 1800;

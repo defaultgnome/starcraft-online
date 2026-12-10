@@ -22,7 +22,7 @@ import { createChargeMemory, type Declared } from "./charge-memory";
 import { asksAction, deciderOf, passLabel, topDecision } from "./decision";
 import type { Menu } from "./menu";
 import type { Preview } from "./path-pick";
-import { unitName } from "./prompt";
+import { unitName } from "../unit-name";
 import { commandOf, defaultStaged, type Staged } from "./staged";
 
 export interface PlayOptions {
@@ -58,8 +58,8 @@ export function createPlay(options: PlayOptions) {
   const activation = createActivation({
     ...options,
     locked: () => {
-      const top = topDecision(options.view());
-      if (top === null || !isYours(top, options.seat())) return false;
+      const top = decision();
+      if (top === null || !yours()) return false;
       return "charge_move" in top || "ability_input" in top;
     },
     asked: () => {
@@ -72,16 +72,21 @@ export function createPlay(options: PlayOptions) {
   const sender = createSender(options, memory.declare, () => {
     const top = decision();
     const picked = staged();
-    return top !== null && picked !== null && yours() ? commandOf(picked, top) : null;
+    if (top === null || picked === null || !yours()) return null;
+    return commandOf(activation.sent(picked), top);
   });
-  const preview = (): Preview =>
-    previewOf(staged(), activation, options.board, sender.command() !== null);
+  // Memos: each read of a staged Deploy's preview would ask the engine again.
+  const preview = createMemo(
+    (): Preview => previewOf(staged(), activation, options.board, sender.command() !== null),
+  );
   const confirmable = () => preview().ready && !sender.pending() && options.open();
   const parts = { activation, sender, memory, setStaged, setWarning };
   const restage = createRestaging(options, parts);
   const confirmation = createConfirmation(options, { preview, confirmable, sender, setWarning });
   const pass = createPass(decision, () => warning() === null, activation, stage);
-  const menu = () => menuOf(options, decision(), { activation, staged: staged(), stage, pass });
+  const menu = createMemo(() =>
+    yours() ? menuOf(options, decision(), { activation, staged: staged(), stage, pass }) : null,
+  );
 
   return {
     decision,
@@ -111,7 +116,7 @@ export function createPlay(options: PlayOptions) {
     cancel: () => restage(decision()),
     pass,
     /** What the pick or the casualty removal asks beside the board. */
-    menu: () => (yours() ? menu() : null),
+    menu,
     tap: (unit: number | null, world: Point) => tapOn(options.board, activation, unit, world),
     received(events: Event[], ack: number | null) {
       // Before the new view lands, so the Charge move it asks for knows its targets.
@@ -274,6 +279,8 @@ function abilityPreview(board: BoardModel, path: LeaderPath, sendable: boolean):
   if (!same) return { lines: [], ready: sendable, lost: [] };
   const { problem } = check;
   if (problem === null) return { lines: [], ready: sendable, lost, mover: move.unit };
+  // A Unit in Reserves has nothing on the board to preview; its use sets it.
+  if (problem === "in_reserves") return { lines: [], ready: sendable, lost: [] };
   if (problem === "not_previewed") {
     return { lines: [problem_words[problem]], ready: sendable, lost: [] };
   }

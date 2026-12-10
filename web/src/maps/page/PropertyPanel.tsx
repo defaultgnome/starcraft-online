@@ -1,4 +1,5 @@
 // Right-hand panel: the battlefield when nothing is selected, else the selected pieces.
+import { byId } from "../../data/ids";
 import { For, Show } from "solid-js";
 import { Button } from "../../ui/Button";
 import { ChipGroup } from "../../ui/ChipGroup";
@@ -51,7 +52,7 @@ export function PropertyPanel(props: { page: EditorPage }) {
 }
 
 function pieceOf(state: EditorState, id: PieceId): Piece[] {
-  const piece = state.pieces.find((candidate) => candidate.id === id);
+  const piece = byId(state.pieces, id);
   return piece === undefined ? [] : [piece];
 }
 
@@ -79,7 +80,7 @@ function BattlefieldFields(props: { page: EditorPage }) {
         options={size_choices}
         value={size_choice()}
         onChange={(choice) => {
-          const preset = battlefield_presets.find((p) => p.id === choice);
+          const preset = byId(battlefield_presets, choice);
           if (preset !== undefined) edit({ width: preset.width, height: preset.height });
         }}
       />

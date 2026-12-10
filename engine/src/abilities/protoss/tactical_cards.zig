@@ -17,9 +17,10 @@ const Question = @import("../../rules/question.zig").Question;
 const Reader = @import("../reader.zig").Reader;
 const Rejection = @import("../../rejection.zig").Rejection;
 const Trigger = @import("../../trigger.zig").Trigger;
-const WeaponPhase = @import("../../effect.zig").WeaponPhase;
+const closeCombatCheck = aim.closeCombatCheck;
+const weaponCheck = aim.weaponCheck;
 const shared = @import("shared.zig");
-const grant = shared.grant;
+const grant = @import("../self_effects.zig").grant;
 const indicatorCheck = shared.indicatorCheck;
 const indicatorResolve = shared.indicatorResolve;
 const pathCheck = shared.pathCheck;
@@ -154,24 +155,10 @@ fn anyWeaponCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     return weaponCheck(reader, use, null);
 }
 
-fn closeCombatCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    return weaponCheck(reader, use, .combat);
-}
-
 /// "The active Ground Unit's first Ranged Weapon".
 fn groundRangedCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     if (!reader.hasTag(use.acting_unit.?, .ground)) return .target_illegal;
     return weaponCheck(reader, use, .assault);
-}
-
-/// No targets, and a weapon of `wanted`; null is either.
-fn weaponCheck(reader: *const Reader, use: abilities.Use, wanted: ?WeaponPhase) ?Rejection {
-    if (aim.noTarget(reader, use)) |why| return why;
-    const carried = reader.loadout(use.acting_unit.?);
-    for (carried.slots()) |slot| {
-        if (wanted == null or slot.weapon.phase == wanted.?) return null;
-    }
-    return .target_illegal;
 }
 
 fn ancientPrideResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
@@ -233,7 +220,7 @@ fn personalTransportGate(reader: *const Reader, use: abilities.Use) ?Rejection {
 
 fn personalTransportCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     if (personalTransportGate(reader, use)) |why| return why;
-    return if (use.targets.len == 0) null else .target_illegal;
+    return aim.noTarget(reader, use);
 }
 
 /// R-156: the Deploy that follows is the Unit's Action. Its Unit Turn waits before the Action,
@@ -244,7 +231,7 @@ fn personalTransportResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
 
 /// "Anywhere on the battlefield more than 10" away from any Enemy model."
 fn warpConduitCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    if (use.targets.len != 1 or use.targets[0] != .point) return .target_illegal;
+    if (aim.onePoint(reader, use)) |why| return why;
     const size = tokens.radius(.faction_indicator) orelse return .ability_not_implemented;
     if (aim.oneToken(reader, use)) |why| return why;
     const circle: geometry.Circle = .{ .centre = use.targets[0].point, .radius = size };
@@ -267,11 +254,8 @@ fn warpConduitResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
 
 /// The player's Warp Conduit indicator, which Cleanup takes away at the End of the Round.
 fn conduitOf(reader: *const Reader, player: ids.PlayerId) ?u16 {
-    for (reader.view.tokens) |token| {
-        if (token.kind != .faction_indicator or token.owner != player) continue;
-        if (token.ability == .warp_conduit) return token.id;
-    }
-    return null;
+    // Warp Conduit sets nothing but a faction indicator.
+    return tokens.setBy(reader.view, player, .warp_conduit);
 }
 
 fn hasConduit(reader: *const Reader, occasion: abilities.Occasion) bool {
@@ -352,15 +336,15 @@ fn plasmaShieldsEligible(reader: *const Reader, occasion: abilities.Occasion) bo
 }
 
 fn groundArmorResolve(ctx: *Ctx, _: abilities.Use) Ctx.Error!void {
-    try ctx.attackModifiers(.{ .tough = 1 });
+    try ctx.attackModifiers(.{ .guard = .{ .tough = 1 } });
 }
 
 fn guardianShellResolve(ctx: *Ctx, _: abilities.Use) Ctx.Error!void {
-    try ctx.attackModifiers(.{ .dodge = 2 });
+    try ctx.attackModifiers(.{ .guard = .{ .dodge = 2 } });
 }
 
 fn plasmaShieldsResolve(ctx: *Ctx, _: abilities.Use) Ctx.Error!void {
-    try ctx.attackModifiers(.{ .tough = 1, .dodge = 1 });
+    try ctx.attackModifiers(.{ .guard = .{ .tough = 1, .dodge = 1 } });
 }
 
 /// "When a Friendly Support Unit activates a Special Ability that costs PE". Only the card's

@@ -7,6 +7,7 @@ const ids = @import("../ids.zig");
 const GameView = @import("../game_view.zig").GameView;
 const scene = @import("scene.zig");
 const Scratch = @import("Scratch.zig");
+const sight = @import("sight.zig");
 
 /// For each Model of `observer`, by index, the indices of the Models of `target` it has line of
 /// sight to. Range and weapons are not considered.
@@ -20,18 +21,7 @@ pub fn visibleModels(
     const board = try scratch.boardOf(view);
     const from = try scene.deployedUnit(view, observer);
     const to = try scene.deployedUnit(view, target);
-    const seen = try arena.alloc([]const ids.ModelIndex, from.models.len);
-    for (seen, 0..) |*row, index| {
-        const eye = scene.bodyOf(view.rules_version, from, @intCast(index)).viewpoint();
-        var found: std.ArrayList(ids.ModelIndex) = .empty;
-        for (0..to.models.len) |other| {
-            const model: ids.ModelIndex = @intCast(other);
-            const there = scene.bodyOf(view.rules_version, to, model).viewpoint();
-            if (geometry.line_of_sight.visible(board, eye, there)) try found.append(arena, model);
-        }
-        row.* = found.items;
-    }
-    return seen;
+    return sight.seenOf(arena, board, view, from, to);
 }
 
 pub const Measure = struct {

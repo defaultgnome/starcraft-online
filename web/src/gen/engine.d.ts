@@ -117,13 +117,13 @@ export type Decision =
   | { casualties: DecisionCasualties }
   | { ability_input: DecisionAbilityInput };
 
-export type Rejection = "no_decision_pending" | "not_your_decision" | "not_implemented" | "command_retired" | "wrong_decision" | "unit_not_found" | "unit_not_yours" | "already_activated" | "not_eligible_now" | "unit_in_reserves" | "unit_engaged" | "unit_not_engaged" | "not_enough_supply" | "path_blocked" | "path_too_long" | "end_illegal" | "not_in_coherency" | "deploy_refused" | "in_zone_of_influence" | "target_illegal" | "target_out_of_range" | "target_not_visible" | "weapon_wrong_phase" | "weapon_already_fired" | "weapon_needs_siege_mode" | "template_not_supported" | "charge_targets_illegal" | "ability_wrong_phase" | "ability_used_up" | "ability_not_implemented" | "cost_unpaid" | "payment_illegal" | "reaction_used" | "casualty_illegal" | "waypoints_too_many" | "pass_not_allowed" | "game_over" | "too_many_tokens" | "board_full";
+export type Rejection = "no_decision_pending" | "not_your_decision" | "command_retired" | "wrong_decision" | "unit_not_found" | "unit_not_yours" | "already_activated" | "not_eligible_now" | "unit_in_reserves" | "unit_engaged" | "unit_not_engaged" | "not_enough_supply" | "path_blocked" | "path_too_long" | "end_illegal" | "not_in_coherency" | "deploy_refused" | "in_zone_of_influence" | "target_illegal" | "target_out_of_range" | "target_not_visible" | "weapon_wrong_phase" | "weapon_already_fired" | "weapon_needs_siege_mode" | "template_not_supported" | "charge_targets_illegal" | "ability_wrong_phase" | "ability_used_up" | "ability_not_implemented" | "cost_unpaid" | "payment_illegal" | "reaction_used" | "casualty_illegal" | "waypoints_too_many" | "pass_not_allowed" | "game_over" | "too_many_tokens" | "board_full";
 
 export type ActionKind = "deploy" | "move" | "disengage" | "hold" | "run" | "ranged_attack" | "charge" | "close_ranks" | "close_combat_attack" | "sabotage" | "gather" | "ability";
 
 export interface ApplyInput {
   view: GameView;
-  event: Event;
+  events: Event[];
 }
 
 export interface LegalActionsInput {
@@ -149,7 +149,7 @@ export type NoticeEnvelope =
   | { channel: string; seq: number; type: "refused"; payload: NoticeRefused };
 
 export interface List {
-  faction_card: FactionCardId;
+  faction_card: FactionCardId | null;
   tactical_cards: TacticalCardId[];
   creep_card: CreepCardId | null;
   units: ListUnit[];
@@ -163,14 +163,9 @@ export type TableSettings =
 
 export interface ListReport {
   violations: ListViolation[];
-  minerals_spent: number;
-  minerals_max: number;
-  gas_spent: number;
-  gas_max: number;
-  supply: number;
   slots_used: ArmySlotCounts;
   slots_open: ArmySlotCounts;
-  units: ListUnitLine[];
+  creep_card_wanted: boolean;
 }
 
 export interface ValidateListInput {
@@ -222,6 +217,9 @@ export interface DeployCheck {
   length: number;
   reach: number;
   within: boolean;
+  edges: Segment[];
+  starts: Segment[];
+  radius: number;
 }
 
 export interface Spot {
@@ -300,6 +298,9 @@ export interface AbilityOption {
   owner: AbilityOwner;
   ability: AbilityId;
   discounts: number[];
+  option_count: number;
+  payers: number[];
+  named: number[];
 }
 
 export interface MarkerControlInput {
@@ -332,7 +333,7 @@ export interface BattlefieldInput {
 }
 
 export interface BattlefieldCheck {
-  problem: BattlefieldProblem | null;
+  problems: BattlefieldProblem[];
 }
 
 export interface LineOfSightInput {
@@ -870,11 +871,11 @@ export interface ArmySlotCounts {
 
 export interface ListUnitLine {
   minerals: number;
-  slots: number;
   supply: number;
 }
 
 export interface Move {
+  kind: MoveKind;
   unit: number;
   leader: number;
   to: Point;
@@ -884,11 +885,16 @@ export interface Move {
   ability: AbilityId | null;
 }
 
-export type MoveCheckProblem = "end_illegal" | "no_way" | "blocked" | "too_far" | "target_not_engaged" | "not_previewed";
+export type MoveCheckProblem = "end_illegal" | "no_way" | "blocked" | "too_far" | "target_not_engaged" | "not_previewed" | "disengage_fails" | "in_reserves";
 
 export interface Point {
   x: number;
   y: number;
+}
+
+export interface Segment {
+  a: Point;
+  b: Point;
 }
 
 export type FollowersCheckProblem = "end_illegal" | "not_in_coherency";
@@ -951,6 +957,7 @@ export interface SupplyReportUnitSupply {
 export interface BattlefieldProblem {
   fault: BattlefieldFault;
   piece: number | null;
+  access_point: number | null;
 }
 
 export interface Viewpoint {
@@ -958,11 +965,6 @@ export interface Viewpoint {
   size: number;
   flying: boolean;
   footing: Point | null;
-}
-
-export interface Segment {
-  a: Point;
-  b: Point;
 }
 
 export interface Clearance {
@@ -1100,7 +1102,7 @@ export type ServerMessageRejectReason =
 
 export type NoticeReason = "unknown_channel" | "too_many_subscriptions" | "no_commands" | "room_unavailable";
 
-export type ListRule = "too_many_units" | "too_many_tactical_cards" | "no_units" | "tactical_card_wrong_faction" | "tactical_card_needs_faction_card" | "tactical_card_unique_repeated" | "creep_card_missing" | "creep_card_not_allowed" | "creep_card_needs_faction_card" | "mission_cards_count" | "deployment_cards_count" | "mission_card_repeated" | "deployment_card_repeated" | "mission_card_wrong_scale" | "deployment_card_wrong_scale" | "unit_wrong_faction" | "unit_needs_faction_card" | "unit_unique_repeated" | "unit_exclusive" | "composition_invalid" | "too_many_upgrades" | "upgrade_not_on_card" | "upgrade_repeated" | "specialists_exceed_models" | "upgrades_replace_same_weapon" | "slots_exceeded" | "minerals_exceeded" | "gas_exceeded";
+export type ListRule = "faction_card_missing" | "too_many_units" | "too_many_tactical_cards" | "no_units" | "tactical_card_wrong_faction" | "tactical_card_needs_faction_card" | "tactical_card_unique_repeated" | "creep_card_missing" | "creep_card_not_allowed" | "creep_card_needs_faction_card" | "mission_cards_count" | "deployment_cards_count" | "mission_card_repeated" | "deployment_card_repeated" | "mission_card_wrong_scale" | "deployment_card_wrong_scale" | "unit_wrong_faction" | "unit_needs_faction_card" | "unit_unique_repeated" | "unit_exclusive" | "composition_invalid" | "too_many_upgrades" | "upgrade_not_on_card" | "upgrade_repeated" | "specialists_exceed_models" | "upgrades_replace_same_weapon" | "slots_exceeded" | "minerals_exceeded" | "gas_exceeded";
 
 export type ListLocation =
   | { list: Record<string, never> }
@@ -1112,6 +1114,8 @@ export type ListLocation =
   | { deployment_card: number }
   | { upgrade: ListLocationUpgradeAt }
   | { slot: ArmySlot };
+
+export type MoveKind = "move" | "run" | "disengage" | "charge";
 
 export interface TriggerAttack {
   unit: number;
@@ -1319,9 +1323,10 @@ export type WasmResult<T> = { ok: T } | { failure: string };
 
 /**
  * Exports of engine.wasm. Pointers and lengths are byte offsets and counts in `memory`.
- * Every export but `alloc` and `free` takes a JSON input written into memory from
- * `alloc` and returns a result buffer: a little-endian u32 length N, then N bytes of JSON
- * `WasmResult`. Free it with `free(ptr, 4 + N)`. They return 0 when out of memory.
+ * Every query takes a JSON input written into memory from `alloc` and returns a result
+ * buffer: a little-endian u32 length N, then N bytes of JSON `WasmResult`. Free it with
+ * `free(ptr, 4 + N)`. They return 0 when out of memory. A query's `view` is a handle from
+ * `setView`, not the view.
  *
  * Coordinates and lengths are in 1/100 inch, x right and y down; a Model is named by its
  * index in its Unit's `models`. A refused query is a `failure` with a message to show.
@@ -1333,8 +1338,17 @@ export interface EngineExports {
   /** Returns 0 when out of memory. */
   alloc(len: number): number;
   free(ptr: number, len: number): void;
-  /** JSON `ApplyInput` in, `WasmResult<GameView>` out. */
-  apply(ptr: number, len: number): number;
+  /**
+   * Holds a view for the queries: JSON `GameView` in, `WasmResult<number>` out, a handle.
+   * At most 8 are held; `dropView` frees one.
+   */
+  setView(ptr: number, len: number): number;
+  dropView(handle: number): void;
+  /**
+   * JSON `ApplyInput` in, `WasmResult<{ view: GameView; hash: string }>` out: the events
+   * applied in order, and the State hash of the view after them. Fails at the first refused one.
+   */
+  applyEvents(ptr: number, len: number): number;
   /** JSON `LegalActionsInput` in, `WasmResult<ActionKind[]>` out. */
   legalActions(ptr: number, len: number): number;
   /** JSON `ValidateListInput` in, `WasmResult<ListCheck>` out. */
@@ -1349,7 +1363,7 @@ export interface EngineExports {
    * Is this move of the Leading Model legal, and by which way. JSON `MoveInput` in,
    * `WasmResult<MoveCheck>` out. `move.waypoints` (up to 32)
    * null takes the shortest way, `move.distance` (at most 8192) null is the card's Speed,
-   * `move.charge_targets` empty is a Move, Run or Disengage. Not for a Deploy.
+   * `move.kind` the Action judged (a Disengage that stays may fail). Not for a Deploy.
    */
   checkMove(ptr: number, len: number): number;
   /**
@@ -1357,6 +1371,7 @@ export interface EngineExports {
    * out.
    * `from` is the best start over the player's Entry Edges, `length` the way from it (1/100
    * inch, rounded down) and `reach` the Unit's Speed in Reserves. Walls are left to Confirm.
+   * `edges` are the Entry Edges, `starts` where a Base of `radius` touches each from outside.
    */
   checkDeploy(ptr: number, len: number): number;
   /**
@@ -1370,6 +1385,13 @@ export interface EngineExports {
    */
   checkFollowers(ptr: number, len: number): number;
   /**
+   * `checkMove`, `placeFollowers` and `checkFollowers` in one call: JSON
+   * `{ view, move, placed: { model, at }[] }` in, `WasmResult<{ check: MoveCheck;
+   * spots: Spot[]; followers_check: FollowersCheck | null }>` out. `spots` is empty unless the
+   * move is legal; `followers_check` is null unless `placed` covers every Spot with no place.
+   */
+  previewMove(ptr: number, len: number): number;
+  /**
    * The shading of a Move, Run or Disengage: JSON `MoveReachInput` in,
    * `WasmResult<Shading>` out. `cells` holds `rows` rows of `columns` characters, '#' where
    * the Leading Model's centre may end; cell (column, row) is centred on
@@ -1381,6 +1403,11 @@ export interface EngineExports {
    * Models of Unit `b` that Model i of Unit `a` sees. Range is not considered.
    */
   visibleModels(ptr: number, len: number): number;
+  /**
+   * `visibleModels` from `unit` to every other Unit on the battlefield: JSON `UnitInput` in,
+   * `WasmResult<{ unit: number; seen: number[][] }[]>` out, in view order.
+   */
+  visibleModelsAll(ptr: number, len: number): number;
   /** Between two Units: JSON `UnitPairInput` in, `WasmResult<Measure>` out. */
   measure(ptr: number, len: number): number;
   /**
@@ -1399,6 +1426,8 @@ export interface EngineExports {
   usableAbilities(ptr: number, len: number): number;
   /** JSON `EligibleReactionsInput` in, `WasmResult<AbilityOption[]>` out. */
   eligibleReactions(ptr: number, len: number): number;
+  /** JSON `Trigger` in, `WasmResult<number[]>` out: the Units the Trigger names, each once. */
+  triggerNamed(ptr: number, len: number): number;
   /** JSON `MarkerControlInput` in, `WasmResult<Control>` out. */
   markerControl(ptr: number, len: number): number;
   /** JSON `AvailableSupplyInput` in, `WasmResult<number | null>` out. Null is unlimited. */

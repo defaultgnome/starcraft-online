@@ -1,3 +1,4 @@
+import { byId } from "../../data/ids";
 import { createUniqueId, For, Show } from "solid-js";
 import type { ListUnit } from "../../gen/api";
 import type { UnitProfile, UpgradeId } from "../../gen/data";
@@ -28,7 +29,7 @@ export function Units(props: {
       fallback={<EmptyState title="No Units" body="Add Units from the cards." />}
     >
       {(unit, index) => (
-        <Show when={props.profiles.find((profile) => profile.id === unit().profile)}>
+        <Show when={byId(props.profiles, unit().profile)}>
           {(profile) => {
             const press = longPress(() => props.onShow(profile()));
             return (

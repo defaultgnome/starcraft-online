@@ -9,10 +9,9 @@ const Question = @import("../../rules/question.zig").Question;
 const Reader = @import("../reader.zig").Reader;
 const Rejection = @import("../../rejection.zig").Rejection;
 const shared = @import("shared.zig");
-const carrierOf = shared.carrierOf;
 const impactCheck = shared.impactCheck;
 const impactModifierAnswer = shared.impactModifierAnswer;
-const markResolve = shared.markResolve;
+const rememberOnSelf = @import("../self_effects.zig").rememberOnSelf;
 const missingModels = shared.missingModels;
 
 const leap_bonus_inches = 2;
@@ -25,7 +24,7 @@ pub const adrenal_glands: Ability = .{ .kind = .passive };
 pub const adrenal_overload: Ability = .{
     .kind = .active,
     .check = impactCheck,
-    .resolve = markResolve,
+    .resolve = rememberOnSelf,
     .answer = impactModifierAnswer,
 };
 pub const debilitating_claws: Ability = .{
@@ -37,13 +36,13 @@ pub const debilitating_claws: Ability = .{
 pub const leap: Ability = .{
     .kind = .active,
     .check = aim.noTarget,
-    .resolve = markResolve,
+    .resolve = rememberOnSelf,
     .answer = leapAnswer,
 };
 pub const metabolic_boost: Ability = .{
     .kind = .active,
     .check = aim.noTarget,
-    .resolve = markResolve,
+    .resolve = rememberOnSelf,
     .answer = metabolicBoostAnswer,
 };
 pub const raptor_strain: Ability = .{ .kind = .passive, .answer = raptorStrainAnswer };
@@ -75,12 +74,12 @@ fn clawsOn(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
 }
 
 fn leapAnswer(_: *const Reader, holder: abilities.Holder, question: *Question) void {
-    if (carrierOf(holder) == null or question.* != .charge_roll) return;
+    if (holder.carrier() == null or question.* != .charge_roll) return;
     question.charge_roll.bonus +|= leap_bonus_inches;
 }
 
 fn metabolicBoostAnswer(_: *const Reader, holder: abilities.Holder, question: *Question) void {
-    if (carrierOf(holder) == null or question.* != .charge_roll) return;
+    if (holder.carrier() == null or question.* != .charge_roll) return;
     question.charge_roll.dice = @max(question.charge_roll.dice, metabolic_boost_dice);
 }
 

@@ -11,7 +11,6 @@ const Reader = @import("../reader.zig").Reader;
 const shared = @import("shared.zig");
 const attackOf = shared.attackOf;
 const hasWeapon = shared.hasWeapon;
-const ownUnit = shared.ownUnit;
 const targetedEligible = shared.targetedEligible;
 
 // Distances in 1/100 inch, as the cards print them.
@@ -45,14 +44,14 @@ fn improvedBarrierEligible(reader: *const Reader, occasion: abilities.Occasion) 
 }
 
 fn improvedBarrierResolve(ctx: *Ctx, _: abilities.Use) Ctx.Error!void {
-    try ctx.attackModifiers(.{ .damage_max = 1 });
+    try ctx.attackModifiers(.{ .guard = .{ .damage_max = 1 } });
 }
 
 /// The Praetor Guard's own Armour Roll, the first of the Round. A pool whose dice all went past
 /// it is no roll. The marker it leaves is asked too, and does nothing.
 fn shieldOverchargeEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
     if (occasion.effect != null) return false;
-    const guard = ownUnit(occasion) orelse return false;
+    const guard = occasion.owner.unitOrNull() orelse return false;
     const roll = occasion.trigger.armour_roll;
     if (roll.unit != guard or roll.amount == 0) return false;
     return reader.findEffect(guard, .shield_overcharge) == null;
@@ -63,17 +62,17 @@ fn shieldOverchargeOn(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
         .source = .shield_overcharge,
         .kind = .{ .ability_defined = .{ 0, 0 } },
     });
-    try ctx.attackModifiers(.{ .tough = 2 });
+    try ctx.attackModifiers(.{ .guard = .{ .tough = 2 } });
 }
 
 fn overchargeReactionEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
-    const immortal = ownUnit(occasion) orelse return false;
+    const immortal = occasion.owner.unitOrNull() orelse return false;
     if (occasion.trigger.armour_roll.unit != immortal) return false;
     return reader.hasStatus(immortal, .shielded);
 }
 
 fn overchargeReactionResolve(ctx: *Ctx, _: abilities.Use) Ctx.Error!void {
-    try ctx.attackModifiers(.{ .tough = 2 });
+    try ctx.attackModifiers(.{ .guard = .{ .tough = 2 } });
 }
 
 fn forTheAncientsAnswer(reader: *const Reader, holder: abilities.Holder, question: *Question) void {

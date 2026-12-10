@@ -1,13 +1,13 @@
 import { createSignal, For } from "solid-js";
 import type { EngagementScale, Profile } from "../../gen/api";
-import { isPhone } from "../../media";
 import { HexPattern } from "../../ui/HexPattern";
 import { Panel } from "../../ui/Panel";
+import { ChoiceTabs } from "../../ui/Tabs";
 import { RankEmblem } from "./RankEmblem";
 
-const ladders: { scale: EngagementScale; label: string }[] = [
-  { scale: "standard", label: "Standard" },
-  { scale: "skirmish", label: "Skirmish" },
+const ladders: { value: EngagementScale; label: string }[] = [
+  { value: "standard", label: "Standard" },
+  { value: "skirmish", label: "Skirmish" },
 ];
 
 /** Gap: the API has no ladders yet (#15), so every ranked figure is "—". */
@@ -18,20 +18,7 @@ export function Season(props: { profile: Profile; mine: boolean }) {
       head={
         <div class="flex w-full flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <h2 class="h2 text-[17px] md:text-2xl">Season</h2>
-          <div class={["tabs", { full: isPhone() }]}>
-            <For each={ladders}>
-              {(item) => (
-                <button
-                  type="button"
-                  class={["tab max-md:!h-11", { "is-sel": ladder() === item.scale }]}
-                  aria-pressed={ladder() === item.scale ? "true" : "false"}
-                  onClick={() => setLadder(item.scale)}
-                >
-                  <span>{item.label}</span>
-                </button>
-              )}
-            </For>
-          </div>
+          <ChoiceTabs items={ladders} value={ladder()} onChange={(scale) => setLadder(scale)} />
         </div>
       }
     >
@@ -69,7 +56,7 @@ export function Season(props: { profile: Profile; mine: boolean }) {
           <h3 class="h2 mt-2 text-[13px] md:text-[15px]">Ladders</h3>
           <For each={ladders}>
             {(item) => (
-              <div class={["ban", { dim: ladder() !== item.scale }]}>
+              <div class={["ban", { dim: ladder() !== item.value }]}>
                 <div>
                   <HexPattern />
                   <span class="av hex relative h-14 w-12.5">

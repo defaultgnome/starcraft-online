@@ -29,12 +29,6 @@ export const ICONS = {
   ruler: '<path d="M3 16L16 3l5 5L8 21z"/><path d="M7 12l2 2M10 9l2 2M13 6l2 2"/>',
   "line-of-sight": eye,
   grid: '<path d="M3 3h18v18H3zM9 3v18M15 3v18M3 9h18M3 15h18"/>',
-  effects:
-    '<circle cx="12" cy="12" r="2.5"/><circle cx="12" cy="12" r="6" stroke-dasharray="3 2"/>' +
-    '<circle cx="12" cy="12" r="9.5" stroke-dasharray="3 3"/>',
-  zone:
-    `<path d="${hexagon}" stroke-dasharray="3 2"/>` +
-    '<path d="M12 7l4.3 2.5v5L12 17l-4.3-2.5v-5z"/>',
   models:
     '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c.8-3.4 3-5.2 6-5.2s5.2 1.8 6 5.2"/>' +
     '<path d="M16 5.2a3.2 3.2 0 0 1 0 6.2M18 14.6c1.6.6 2.6 2.4 3 5.4"/>',

@@ -6,7 +6,7 @@ import type { ArmyList } from "../gen/api";
 import { paths } from "../router";
 import { useTitle } from "../shell/title";
 import { Button } from "../ui/Button";
-import { Dialog } from "../ui/Dialog";
+import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { Panel } from "../ui/Panel";
 import { EmptyState } from "../ui/states";
 import { toast } from "../ui/toast";
@@ -60,17 +60,14 @@ export default function Lists() {
         </div>
       </Panel>
 
-      <Dialog open={doomed() !== null} onClose={() => setDoomed(null)} title="Delete list">
-        <p class="t1 mb-6">Delete {doomed()?.name}? This cannot be undone.</p>
-        <div class="flex justify-end gap-3">
-          <Button size="small" autofocus onClick={() => setDoomed(null)}>
-            Cancel
-          </Button>
-          <Button color="danger" size="small" onClick={confirmDelete}>
-            Delete
-          </Button>
-        </div>
-      </Dialog>
+      <ConfirmDialog
+        open={doomed() !== null}
+        title="Delete list"
+        body={`Delete ${doomed()?.name}? This cannot be undone.`}
+        action="Delete"
+        onCancel={() => setDoomed(null)}
+        onConfirm={confirmDelete}
+      />
     </main>
   );
 }

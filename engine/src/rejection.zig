@@ -5,7 +5,6 @@ const std = @import("std");
 pub const Rejection = enum {
     no_decision_pending,
     not_your_decision,
-    not_implemented,
     command_retired,
     wrong_decision,
     unit_not_found,
@@ -51,7 +50,6 @@ pub const Rejection = enum {
 const messages: std.enums.EnumArray(Rejection, []const u8) = .init(.{
     .no_decision_pending = "Nothing is waiting for a decision right now.",
     .not_your_decision = "It is the other player's turn to decide.",
-    .not_implemented = "That command is not supported yet.",
     .command_retired = "That command is no longer used.",
     .wrong_decision = "That is not what the game is asking for right now.",
     .unit_not_found = "There is no such Unit.",

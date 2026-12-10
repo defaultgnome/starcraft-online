@@ -1,16 +1,8 @@
-// What the screen reads of an ability: its words, what may pay for it, and its options.
+// What the screen reads of an ability: its words, and the names of what the engine offers.
+import { byId } from "../../data/ids";
 import type { ContentData } from "../../gen/data";
-import type { AbilityId, AbilityOwner, CardRef, GameView, Trigger, Unit } from "../../gen/engine";
-import { profileName } from "../unit-name";
-
-/**
- * The modal abilities' options in card order, mirroring the engine's `option_count`; every other
- * ability is option 0. The view does not name the options, so the names live here.
- */
-const option_names: Partial<Record<AbilityId, readonly string[]>> = {
-  orders: ["Critical Hit (2)", "Ignore Disengage", "Remove Activation Marker"],
-  broodmother: ["Size 1: +1 IMPACT", "Size 2: Critical Hit (1)", "Size 3+: Tough (1)"],
-};
+import type { AbilityId, AbilityOwner, CardRef, GameView, Unit } from "../../gen/engine";
+import { unitName } from "../unit-name";
 
 /** The ready cards the engine says may be named to lower a cost, by card index. */
 export function discounters(
@@ -26,19 +18,22 @@ export function discounters(
   });
 }
 
-export function optionCount(ability: AbilityId): number {
-  return option_names[ability]?.length ?? 0;
-}
-
 /** The card's name for an option of a modal ability. */
-export function optionName(ability: AbilityId, option: number): string {
-  return option_names[ability]?.[option] ?? `Option ${option + 1}`;
+export function optionName(
+  content: ContentData,
+  view: GameView,
+  seat: number,
+  draft: { owner: AbilityOwner; ability: AbilityId },
+  option: number,
+): string {
+  const text = textOf(content, view, seat, draft.owner, draft.ability);
+  return text?.options[option] ?? `Option ${option + 1}`;
 }
 
 export function cardOf(content: ContentData, ref: CardRef) {
-  if ("faction" in ref) return content.faction_cards.find((card) => card.id === ref.faction);
-  if ("tactical" in ref) return content.tactical_cards.find((card) => card.id === ref.tactical);
-  return content.creep_cards.find((card) => card.id === ref.creep);
+  if ("faction" in ref) return byId(content.faction_cards, ref.faction);
+  if ("tactical" in ref) return byId(content.tactical_cards, ref.tactical);
+  return byId(content.creep_cards, ref.creep);
 }
 
 /** The printed ability: of the Unit's profile and upgrades, or of the player's card. */
@@ -52,10 +47,10 @@ export function textOf(
   if ("card" in owner) {
     const held = view.players[seat]?.cards[owner.card];
     const card = held === undefined ? undefined : cardOf(content, held.card);
-    return card?.abilities.find((text) => text.id === ability);
+    return card && byId(card.abilities, ability);
   }
-  const unit = view.units.find((other) => other.id === owner.unit);
-  const profile = content.units.find((other) => other.id === unit?.profile);
+  const unit = byId(view.units, owner.unit);
+  const profile = byId(content.units, unit?.profile);
   const upgrades = profile?.upgrades.map((upgrade) => upgrade.ability) ?? [];
   return [...(profile?.abilities ?? []), ...upgrades].find((text) => text?.id === ability);
 }
@@ -70,31 +65,22 @@ export function ownerName(
     const held = view.players[seat]?.cards[owner.card];
     return (held && cardOf(content, held.card)?.name) ?? "a card";
   }
-  const profile = view.units.find((other) => other.id === owner.unit)?.profile;
-  return profile === undefined ? "a Unit" : profileName(content, profile);
+  return unitName(content, view, owner.unit);
 }
 
-/** The ready cards that can pay: they give a Resource, and are not the card being used. */
+/** The cards the engine says may pay, by card index, with what each gives. */
 export function payers(
   content: ContentData,
   view: GameView,
   seat: number,
-  owner: AbilityOwner,
+  indexes: readonly number[],
 ): { index: number; label: string }[] {
-  const used = "card" in owner ? owner.card : null;
-  return (view.players[seat]?.cards ?? []).flatMap((held, index) => {
-    const card = cardOf(content, held.card);
+  const held = view.players[seat]?.cards ?? [];
+  return indexes.flatMap((index) => {
+    const card = held[index] && cardOf(content, held[index].card);
     const resource = card !== undefined && "resource" in card ? card.resource : 0;
-    if (held.exhausted || index === used || card === undefined || resource === 0) return [];
-    return [{ index, label: `Pay ${card.name} (${resource})` }];
+    return card ? [{ index, label: `Pay ${card.name} (${resource})` }] : [];
   });
-}
-
-/** The Units a Reaction Window's trigger names. */
-export function namedBy(trigger: Trigger): number[] {
-  const body = Object.values(trigger)[0] as Record<string, unknown> | undefined;
-  const fields = ["unit", "attacker", "from_unit", "target", "targets"];
-  return fields.flatMap((field) => [body?.[field]].flat()).filter((id) => typeof id === "number");
 }
 
 export function ownDeployed(units: readonly Unit[], seat: number): Unit[] {

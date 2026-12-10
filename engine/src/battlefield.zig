@@ -64,20 +64,28 @@ pub const Battlefield = struct {
         return problem.fault.toError();
     }
 
-    /// The load check, saying which piece is at fault: null when the battlefield passes.
+    /// The load check's first problem, saying which piece is at fault: null when it passes.
     pub fn check(battlefield: *const Battlefield) ?Problem {
-        validateSide(battlefield.width) catch |err| return problemOf(err, null);
-        validateSide(battlefield.height) catch |err| return problemOf(err, null);
-        if (battlefield.terrain.len > limits.terrain_count_max) {
-            return .{ .fault = .too_many_terrain, .piece = null };
-        }
-        for (battlefield.terrain, 0..) |piece, index| {
-            checkPiece(piece) catch |err| return problemOf(err, index);
-        }
-        for (0..battlefield.terrain.len) |index| {
-            validateStack(battlefield.terrain, index) catch |err| return problemOf(err, index);
-        }
+        var report: Report = .{ .arena = null };
+        walk(battlefield, &report) catch |err| switch (err) {
+            error.Stop => return report.first,
+            error.OutOfMemory => unreachable, // No arena, so nothing is allocated.
+        };
         return null;
+    }
+
+    /// Every problem of the load check, in check order, in `arena`: empty when it passes. The
+    /// map builder shows them all.
+    pub fn checkAll(
+        battlefield: *const Battlefield,
+        arena: Allocator,
+    ) Allocator.Error![]const Problem {
+        var report: Report = .{ .arena = arena };
+        walk(battlefield, &report) catch |err| switch (err) {
+            error.Stop => unreachable, // Only a report without an arena stops.
+            error.OutOfMemory => |out_of_memory| return out_of_memory,
+        };
+        return report.problems.items;
     }
 
     /// `ValidateError` as data, for JSON, which has no error sets.
@@ -94,23 +102,6 @@ pub const Battlefield = struct {
         stack_too_deep,
         effective_size_too_large,
         grass_size,
-
-        pub fn of(err: ValidateError) Fault {
-            return switch (err) {
-                error.SideOutOfRange => .side_out_of_range,
-                error.TooManyTerrain => .too_many_terrain,
-                error.TooManyVertices => .too_many_vertices,
-                error.CoordinateOutOfRange => .coordinate_out_of_range,
-                error.NotConvex => .not_convex,
-                error.WrongWinding => .wrong_winding,
-                error.TooManyAccessPoints => .too_many_access_points,
-                error.AccessPointOffEdge => .access_point_off_edge,
-                error.UnknownParent => .unknown_parent,
-                error.StackTooDeep => .stack_too_deep,
-                error.EffectiveSizeTooLarge => .effective_size_too_large,
-                error.GrassSize => .grass_size,
-            };
-        }
 
         pub fn toError(fault: Fault) ValidateError {
             return switch (fault) {
@@ -134,46 +125,110 @@ pub const Battlefield = struct {
     pub const Problem = struct {
         fault: Fault,
         /// Null when the sides or the piece count are at fault.
-        piece: ?TerrainId,
+        piece: ?TerrainId = null,
+        /// The access point at fault, by its index in the piece's list; null when it is not one.
+        access_point: ?u32 = null,
     };
 };
 
-fn problemOf(err: Battlefield.ValidateError, index: ?usize) Battlefield.Problem {
-    // The piece count is at most `terrain_count_max` by now, so an index fits.
-    return .{ .fault = .of(err), .piece = if (index) |at| @intCast(at) else null };
+const WalkError = Allocator.Error || error{Stop};
+
+/// Where the load check puts what it finds. Without an arena it keeps the first and stops.
+const Report = struct {
+    arena: ?Allocator,
+    problems: std.ArrayList(Battlefield.Problem) = .empty,
+    first: ?Battlefield.Problem = null,
+
+    fn add(report: *Report, problem: Battlefield.Problem) WalkError!void {
+        const arena = report.arena orelse {
+            report.first = problem;
+            return error.Stop;
+        };
+        try report.problems.append(arena, problem);
+    }
+
+    fn addPiece(report: *Report, fault: Battlefield.Fault, piece: TerrainId) WalkError!void {
+        try report.add(.{ .fault = fault, .piece = piece });
+    }
+};
+
+fn walk(battlefield: *const Battlefield, report: *Report) WalkError!void {
+    if (!sideInRange(battlefield.width)) try report.add(.{ .fault = .side_out_of_range });
+    if (!sideInRange(battlefield.height)) try report.add(.{ .fault = .side_out_of_range });
+    const terrain = battlefield.terrain;
+    if (terrain.len > limits.terrain_count_max) {
+        try report.add(.{ .fault = .too_many_terrain });
+        // Past this a piece's index is no `TerrainId`.
+        if (terrain.len > std.math.maxInt(TerrainId)) return;
+    }
+    for (terrain, 0..) |piece, index| try checkPiece(report, piece, @intCast(index));
+    for (0..terrain.len) |index| try checkStack(report, terrain, @intCast(index));
 }
 
-fn checkPiece(piece: Terrain) Battlefield.ValidateError!void {
-    try validateFootprint(piece.footprint);
-    try validateAccessPoints(piece);
+fn checkPiece(report: *Report, piece: Terrain, index: TerrainId) WalkError!void {
+    const corners_in_range = try checkFootprint(report, piece.footprint, index);
+    try checkAccessPoints(report, piece, index, corners_in_range);
     // R-043: Grass is always Size 2 (rules Part 11).
-    if (piece.kind == .grass and piece.size != 2) return error.GrassSize;
+    if (piece.kind == .grass and piece.size != limits.grass_size) {
+        try report.addPiece(.grass_size, index);
+    }
 }
 
-fn validateSide(side: i32) Battlefield.ValidateError!void {
-    if (side <= 0) return error.SideOutOfRange;
-    if (side > limits.battlefield_side_max) return error.SideOutOfRange;
+fn sideInRange(side: i32) bool {
+    return side > 0 and side <= limits.battlefield_side_max;
 }
 
-fn validatePoint(p: geometry.Point) Battlefield.ValidateError!void {
-    if (@abs(p.x) > limits.terrain_coordinate_abs_max) return error.CoordinateOutOfRange;
-    if (@abs(p.y) > limits.terrain_coordinate_abs_max) return error.CoordinateOutOfRange;
+fn pointInRange(p: geometry.Point) bool {
+    if (@abs(p.x) > limits.terrain_coordinate_abs_max) return false;
+    return @abs(p.y) <= limits.terrain_coordinate_abs_max;
 }
 
-fn validateFootprint(footprint: []const geometry.Point) Battlefield.ValidateError!void {
-    if (footprint.len > limits.footprint_vertex_count_max) return error.TooManyVertices;
-    // Before the convexity check, whose arithmetic asserts the range.
-    for (footprint) |vertex| try validatePoint(vertex);
-    if (!geometry.polygon.isConvex(footprint)) return error.NotConvex;
-    if (!geometry.polygon.hasPositiveWinding(footprint)) return error.WrongWinding;
+/// Whether every corner is in range: the arithmetic of the shape checks asserts it.
+fn checkFootprint(
+    report: *Report,
+    footprint: []const geometry.Point,
+    index: TerrainId,
+) WalkError!bool {
+    if (footprint.len > limits.footprint_vertex_count_max) {
+        try report.addPiece(.too_many_vertices, index);
+    }
+    for (footprint) |vertex| {
+        if (pointInRange(vertex)) continue;
+        try report.addPiece(.coordinate_out_of_range, index);
+        return false;
+    }
+    if (!geometry.polygon.isConvex(footprint)) {
+        try report.addPiece(.not_convex, index);
+    } else if (!geometry.polygon.hasPositiveWinding(footprint)) {
+        try report.addPiece(.wrong_winding, index);
+    }
+    return true;
 }
 
-fn validateAccessPoints(piece: Terrain) Battlefield.ValidateError!void {
-    if (piece.access_points.len > limits.access_point_count_max) return error.TooManyAccessPoints;
-    for (piece.access_points) |access| {
-        try validatePoint(access.a);
-        try validatePoint(access.b);
-        if (!liesOnOneEdge(piece.footprint, access)) return error.AccessPointOffEdge;
+fn checkAccessPoints(
+    report: *Report,
+    piece: Terrain,
+    index: TerrainId,
+    corners_in_range: bool,
+) WalkError!void {
+    if (piece.access_points.len > limits.access_point_count_max) {
+        try report.addPiece(.too_many_access_points, index);
+    }
+    for (piece.access_points, 0..) |access, at| {
+        const access_point: u32 = @intCast(at);
+        if (!pointInRange(access.a) or !pointInRange(access.b)) {
+            try report.add(.{
+                .fault = .coordinate_out_of_range,
+                .piece = index,
+                .access_point = access_point,
+            });
+        } else if (corners_in_range and !liesOnOneEdge(piece.footprint, access)) {
+            try report.add(.{
+                .fault = .access_point_off_edge,
+                .piece = index,
+                .access_point = access_point,
+            });
+        }
     }
 }
 
@@ -191,7 +246,7 @@ fn liesOnOneEdge(footprint: []const geometry.Point, access: geometry.Segment) bo
 }
 
 /// The `on` chain from `index` reaches the ground within the limit (so it has no cycle).
-fn validateStack(terrain: []const Terrain, index: usize) Battlefield.ValidateError!void {
+fn checkStack(report: *Report, terrain: []const Terrain, index: TerrainId) WalkError!void {
     var current: ?usize = index;
     var size_sum: u32 = 0;
     for (0..limits.terrain_stack_depth_max) |_| {
@@ -199,11 +254,11 @@ fn validateStack(terrain: []const Terrain, index: usize) Battlefield.ValidateErr
         size_sum += piece.size;
         current = if (piece.on) |parent| parent else null;
         if (current) |parent| {
-            if (parent >= terrain.len) return error.UnknownParent;
+            if (parent >= terrain.len) return report.addPiece(.unknown_parent, index);
         }
     }
-    if (current != null) return error.StackTooDeep;
-    if (size_sum > std.math.maxInt(u8)) return error.EffectiveSizeTooLarge;
+    if (current != null) return report.addPiece(.stack_too_deep, index);
+    if (size_sum > limits.effective_size_max) try report.addPiece(.effective_size_too_large, index);
 }
 
 fn square(origin: i32, side: i32) [4]geometry.Point {
@@ -213,12 +268,6 @@ fn square(origin: i32, side: i32) [4]geometry.Point {
         .{ .x = origin + side, .y = origin + side },
         .{ .x = origin, .y = origin + side },
     };
-}
-
-test "Fault and ValidateError convert both ways" {
-    for (std.enums.values(Battlefield.Fault)) |fault| {
-        try std.testing.expectEqual(fault, Battlefield.Fault.of(fault.toError()));
-    }
 }
 
 test "check names the piece at fault" {
@@ -249,4 +298,42 @@ test "check blames the sides without a piece, and passes a valid battlefield" {
     const good: Battlefield = .{ .width = 5400, .height = 3600, .terrain = &.{} };
     try std.testing.expectEqual(@as(?Battlefield.Problem, null), good.check());
     try good.validate();
+}
+
+test "checkAll reports every problem, each with its piece and access point" {
+    var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena_state.deinit();
+    const reversed = [_]geometry.Point{
+        .{ .x = 0, .y = 0 },
+        .{ .x = 0, .y = 100 },
+        .{ .x = 100, .y = 100 },
+        .{ .x = 100, .y = 0 },
+    };
+    const good = square(0, 100);
+    const stray: geometry.Segment = .{ .a = .{ .x = 50, .y = 50 }, .b = .{ .x = 60, .y = 60 } };
+    const on_edge: geometry.Segment = .{ .a = .{ .x = 0, .y = 0 }, .b = .{ .x = 50, .y = 0 } };
+    const terrain = [_]Terrain{
+        .{ .footprint = &reversed, .size = 2, .kind = .wall },
+        .{
+            .footprint = &good,
+            .size = 3,
+            .kind = .grass,
+            .access_points = &.{ on_edge, stray },
+            .on = 1,
+        },
+    };
+    const field: Battlefield = .{ .width = 0, .height = 3600, .terrain = &terrain };
+    const found = try field.checkAll(arena_state.allocator());
+    const expected = [_]Battlefield.Problem{
+        .{ .fault = .side_out_of_range },
+        .{ .fault = .wrong_winding, .piece = 0 },
+        .{ .fault = .access_point_off_edge, .piece = 1, .access_point = 1 },
+        .{ .fault = .grass_size, .piece = 1 },
+        .{ .fault = .stack_too_deep, .piece = 1 },
+    };
+    try std.testing.expectEqualSlices(Battlefield.Problem, &expected, found);
+    // The first-problem path stops at the same first one.
+    try std.testing.expectEqual(expected[0], field.check().?);
+    const passes: Battlefield = .{ .width = 5400, .height = 3600, .terrain = terrain[0..0] };
+    try std.testing.expectEqual(@as(usize, 0), (try passes.checkAll(arena_state.allocator())).len);
 }

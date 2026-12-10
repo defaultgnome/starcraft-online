@@ -11,6 +11,7 @@ const aim = @import("../aim.zig");
 const command = @import("../../command.zig");
 const Ability = @import("../../abilities.zig").Ability;
 const Ctx = @import("../ctx.zig").Ctx;
+const leave = @import("../self_effects.zig").leave;
 const Question = @import("../../rules/question.zig").Question;
 const Reader = @import("../reader.zig").Reader;
 const Arrival = abilities.Arrival;
@@ -50,11 +51,7 @@ fn fragAnswer(reader: *const Reader, holder: abilities.Holder, question: *Questi
 }
 
 fn combatShieldResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
-    try ctx.addEffect(use.acting_unit.?, .{
-        .source = .combat_shield,
-        .from_unit = use.acting_unit,
-        .kind = .{ .ability_defined = .{ 0, 0 } },
-    });
+    try leave(ctx, use, use.acting_unit.?);
 }
 
 /// R-130: against Close Combat Attacks and every Damage of an enemy's Special Ability.

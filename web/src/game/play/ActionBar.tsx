@@ -3,6 +3,7 @@ import { For, Show } from "solid-js";
 import { IconButton } from "../../ui/IconButton";
 import { action_labels, isBuilt } from "./action-words";
 import type { Play } from "./play-state";
+import { ChipButton } from "../../ui/ChipButton";
 
 export function ActionBar(props: {
   play: Play;
@@ -34,17 +35,14 @@ export function ActionBar(props: {
       <div class="flex flex-wrap gap-2.5 p-0.5 empty:hidden">
         <For each={props.play.actions()}>
           {(kind) => (
-            <button
-              type="button"
-              data-option
-              class={["fr chip max-md:!h-11", { "is-sel": props.play.action() === kind }]}
-              aria-pressed={props.play.action() === kind ? "true" : "false"}
+            <ChipButton
+              pressed={props.play.action() === kind}
               disabled={!isBuilt(kind)}
               title={isBuilt(kind) ? undefined : "Not built yet"}
               onClick={() => props.play.chooseAction(kind)}
             >
               {action_labels[kind]}
-            </button>
+            </ChipButton>
           )}
         </For>
       </div>

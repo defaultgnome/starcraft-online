@@ -56,8 +56,9 @@ pub fn moveReach(arena: Allocator, view: *const GameView, reach: Reach) movement
             .x = x.first + @as(i32, @intCast(index % x.count)) * cell_step,
             .y = y.first + @as(i32, @intCast(index / x.count)) * cell_step,
         };
-        const legal = geometry.movement_rules.moveEndpointLegal(&leader.obstacles, end) and
-            geometry.reach.reachDistance(&found, end) != null;
+        // The reach first: its straight-line check turns a cell out of range down at once.
+        const legal = geometry.reach.reachable(&found, end) and
+            geometry.movement_rules.moveEndpointLegal(&leader.obstacles, end);
         cell.* = if (legal) '#' else '.';
     }
     return .{

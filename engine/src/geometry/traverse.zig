@@ -4,6 +4,7 @@ const std = @import("std");
 const assert = std.debug.assert;
 const TerrainId = @import("../ids.zig").TerrainId;
 const board_types = @import("board.zig");
+const terrainBit = board_types.terrainBit;
 const closures = @import("closures.zig");
 const elevation = @import("elevation.zig");
 const int_math = @import("int_math.zig");
@@ -153,7 +154,7 @@ pub fn onAnyToken(board: *const Board, base: Circle) bool {
 fn hangsOver(obstacles: *const Obstacles, base: Circle) bool {
     const terrain = obstacles.board.battlefield.terrain;
     for (obstacles.edges) |edge| {
-        if (obstacles.roomy & bit(edge.piece) == 0) continue;
+        if (obstacles.roomy & terrainBit(edge.piece) == 0) continue;
         if (!int_math.pointSegmentCloser(base.centre, edge.segment, base.radius)) continue;
         if (polygon.containsPoint(terrain[edge.piece].footprint, base.centre)) return true;
     }
@@ -171,7 +172,7 @@ pub fn grassCrossed(board: *const Board, mover: Mover, points: []const Point) Te
         for (points[0 .. points.len - 1], points[1..]) |a, b| {
             const leg: Segment = .{ .a = a, .b = b };
             if (polygon.segmentClearBy(piece.footprint, leg, mover.radius)) continue;
-            crossed |= bit(id);
+            crossed |= terrainBit(id);
         }
     }
     return crossed;
@@ -183,18 +184,14 @@ pub fn grassUnder(board: *const Board, circle: Circle) TerrainMask {
     for (board.battlefield.terrain, 0..) |piece, index| {
         const id: TerrainId = @intCast(index);
         if (piece.kind != .grass or !board.isPresent(id)) continue;
-        if (polygon.circleOverlaps(piece.footprint, circle)) under |= bit(id);
+        if (polygon.circleOverlaps(piece.footprint, circle)) under |= terrainBit(id);
     }
     return under;
 }
 
-fn bit(id: TerrainId) TerrainMask {
-    return @as(TerrainMask, 1) << @intCast(id);
-}
-
 /// A wall too tall for this mover to cross.
 fn isBarrier(obstacles: *const Obstacles, id: TerrainId) bool {
-    if (obstacles.passable & bit(id) != 0) return false;
+    if (obstacles.passable & terrainBit(id) != 0) return false;
     const board = obstacles.board;
     const piece = board.battlefield.terrain[id];
     return piece.kind == .wall and terrain_rules.blocksPassage(piece) and board.isPresent(id);
@@ -229,7 +226,7 @@ fn enterable(obstacles: *const Obstacles, id: TerrainId) bool {
     const terrain = obstacles.board.battlefield.terrain;
     if (!terrain_rules.isImpassable(terrain[id])) return true;
     for (0..terrain.len) |other| {
-        if (obstacles.open & bit(@intCast(other)) == 0) continue;
+        if (obstacles.open & terrainBit(@intCast(other)) == 0) continue;
         if (terrain_rules.sameGroup(terrain, id, @intCast(other))) return true;
     }
     return false;
@@ -303,13 +300,9 @@ fn entryPoint(footprint: []const Point, outside: Point, to: Point) Point {
         denominator = rise;
     }
     return .{
-        .x = outside.x + rounded(@as(i64, to.x - outside.x) * numerator, denominator),
-        .y = outside.y + rounded(@as(i64, to.y - outside.y) * numerator, denominator),
+        .x = outside.x + int_math.rounded(@as(i64, to.x - outside.x) * numerator, denominator),
+        .y = outside.y + int_math.rounded(@as(i64, to.y - outside.y) * numerator, denominator),
     };
-}
-
-fn rounded(numerator: i64, denominator: i64) i32 {
-    return @intCast(@divFloor(2 * numerator + denominator, 2 * denominator));
 }
 
 /// The segments do not meet and stay at least `distance` apart.

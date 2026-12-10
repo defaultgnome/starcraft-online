@@ -87,6 +87,7 @@
             .cost = .variable,
             .frequency = .repeatable,
             .text = "REPEATABLE. Select another Friendly Biological Unit Within 8\", spend CP and apply one of the following effects: 1 CP: That Unit's first used weapon gains the CRITICAL HIT (2). 1 CP: That Unit ignores the Disengage penalty for the remainder of the Round. 2 CP: Remove the Activation Marker from that Unit.",
+            .options = .{ "Critical Hit (2)", "Ignore Disengage", "Remove Activation Marker" },
         },
     },
     .upgrades = .{

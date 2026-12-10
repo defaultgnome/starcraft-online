@@ -11,10 +11,11 @@ import type { Declared } from "./charge-memory";
 import { createChargePick } from "./charge-pick";
 import { createEntryPick, type EntryPickOptions } from "./entry-pick";
 import { createMissionPick } from "./mission-pick";
-import { createPathPick, type PathPickOptions } from "./path-pick";
+import { createPathPick, type PathPickOptions, type PathStaged } from "./path-pick";
 import type { Staged } from "./staged";
 
 export interface ActivationOptions extends PathPickOptions, EntryPickOptions, AttackPickOptions {
+  seat: () => number | null;
   /** An Action is asked of you. */
   asked: () => boolean;
   /** A move is owed, so no other Unit may be picked up. */
@@ -167,8 +168,16 @@ function createPicks(options: ActivationOptions) {
       targeted: ability.target,
       preview: (staged: Extract<Staged, { to: Point }>) =>
         staged.kind === "deploy" ? entry.preview(staged) : path.preview(staged),
+      /** The Staged Action as sent: a path carries the Models placed by hand. */
+      sent: (staged: Staged): Staged =>
+        isPathStaged(staged) ? path.withFollowers(staged) : staged,
     },
   };
+}
+
+function isPathStaged(staged: Staged): staged is PathStaged {
+  const { kind } = staged;
+  return kind === "move" || kind === "run" || kind === "disengage" || kind === "charge_move";
 }
 
 function actionsIn(answer: Answer<ActionKind[]>): ActionKind[] {

@@ -12,7 +12,7 @@ const Reader = @import("../reader.zig").Reader;
 const Rejection = @import("../../rejection.zig").Rejection;
 const shared = @import("shared.zig");
 const isOwnEffect = shared.isOwnEffect;
-const leave = shared.leave;
+const leave = @import("../self_effects.zig").leave;
 const selection_distance = shared.selection_distance;
 
 pub const ares_class_targeting_system: Ability = .{ .kind = .passive };

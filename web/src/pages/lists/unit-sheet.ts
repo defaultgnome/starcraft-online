@@ -1,4 +1,5 @@
 // The words of a Unit Card's data. Pure, so it tests in node.
+import { nameOf } from "../../data/ids";
 import type {
   AbilityText,
   UnitProfile,
@@ -75,7 +76,7 @@ type WeaponCard = Pick<UnitProfile, "weapons" | "upgrades">;
 /** The printed name of a weapon on the card or given by its Upgrades. */
 function weaponName(card: WeaponCard, id: WeaponId): string {
   const given = upgradeWeapons(card.upgrades).map((each) => each.weapon);
-  return [...card.weapons, ...given].find((weapon) => weapon.id === id)?.name ?? words(id);
+  return nameOf([...card.weapons, ...given], id) ?? words(id);
 }
 
 export function effectText(effect: UpgradeEffect, card: WeaponCard): string {

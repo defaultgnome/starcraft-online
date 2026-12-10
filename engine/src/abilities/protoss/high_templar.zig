@@ -11,8 +11,8 @@ const geometry = @import("../../geometry.zig");
 const ids = @import("../../ids.zig");
 const reader_file = @import("../reader.zig");
 const Ability = @import("../../abilities.zig").Ability;
-const CardIndex = @import("../../player.zig").CardIndex;
 const Ctx = @import("../ctx.zig").Ctx;
+const leave = @import("../self_effects.zig").leave;
 const Question = @import("../../rules/question.zig").Question;
 const Reader = @import("../reader.zig").Reader;
 const Rejection = @import("../../rejection.zig").Rejection;
@@ -102,14 +102,11 @@ fn warpInArrive(reader: *const Reader, arriving: abilities.Arrival) abilities.Pe
 }
 
 fn khalaEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
-    const templar = switch (occasion.owner) {
-        .unit => |id| id,
-        .card => return false,
-    };
+    const templar = occasion.owner.unitOrNull() orelse return false;
     const reduced = occasion.trigger.supply_reduced;
     if (reduced.unit == templar or reduced.owner != occasion.player) return false;
     if (!stoodWithin(reader, templar, reduced.stood)) return false;
-    return readiable(reader, occasion.player, 0) != null;
+    return cards.nthNonUnique(reader.view, occasion.player, 0) != null;
 }
 
 /// Range to the Unit as it stood before the loss, which may have Destroyed it.
@@ -125,32 +122,8 @@ fn stoodWithin(reader: *const Reader, templar: ids.UnitId, stood: []const geomet
 
 /// R-122: the player picks among the cards when there is more than one.
 fn khalaResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
-    var count: u8 = 0;
-    while (readiable(&ctx.reader, use.player, count) != null) count += 1;
-    assert(count > 0);
-    if (count == 1) return readyNth(ctx, use.player, 0);
-    try ctx.choose(.{ .player = use.player, .option_count = count, .default = 0 }, khalaResume);
-}
-
-fn khalaResume(ctx: *Ctx, waiting: Ctx.Waiting, option: u8) Ctx.Error!void {
-    try readyNth(ctx, waiting.player, option);
-}
-
-fn readyNth(ctx: *Ctx, player: ids.PlayerId, nth: u8) Ctx.Error!void {
-    const card = readiable(&ctx.reader, player, nth).?;
-    try ctx.readyCard(player, card, .non_unique);
-}
-
-/// The `nth` of the player's Exhausted non-Unique Tactical Cards, in card order.
-fn readiable(reader: *const Reader, player: ids.PlayerId, nth: u8) ?CardIndex {
-    var found: u8 = 0;
-    for (0..reader.view.players[player].cards.len) |index| {
-        const card: CardIndex = @intCast(index);
-        if (cards.readyRefusal(reader.view, player, card, .non_unique) != null) continue;
-        if (found == nth) return card;
-        found += 1;
-    }
-    return null;
+    assert(cards.nthNonUnique(ctx.reader.view, use.player, 0) != null);
+    try cards.readyOneNonUnique(ctx, use.player);
 }
 
 fn feedbackCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
@@ -164,11 +137,7 @@ fn feedbackCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
 }
 
 fn feedbackResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
-    try ctx.addEffect(use.targets[0].unit, .{
-        .source = .feedback,
-        .from_unit = use.acting_unit,
-        .kind = .{ .ability_defined = .{ 0, 0 } },
-    });
+    try leave(ctx, use, use.targets[0].unit);
 }
 
 /// Heard for the Effect on its carrier; a Unit that only prints Feedback has none. R-119.
@@ -197,11 +166,7 @@ fn farsightCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
 }
 
 fn farsightResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
-    try ctx.addEffect(use.targets[0].unit, .{
-        .source = .farsight,
-        .from_unit = use.acting_unit,
-        .kind = .{ .ability_defined = .{ 0, 0 } },
-    });
+    try leave(ctx, use, use.targets[0].unit);
 }
 
 fn farsightAnswer(_: *const Reader, holder: abilities.Holder, question: *Question) void {

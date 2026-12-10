@@ -1,17 +1,15 @@
 // What a list is limited by, and the Draft cards that go with it (rules 9.2). Pure, so it tests
 // in node. Whether the cards are legal is the server's answer; this only offers and trims.
 import type { CustomLimits, EngagementScale, Limits } from "../../gen/api";
+import { draft_cards_per_kind, gas_percent } from "../../gen/limits";
 import { SCALE_NAMES } from "../../ui/values";
 
 /** Rules 9.2: each list brings 2 Mission and 2 Deployment Cards. */
-export const draft_cards_per_kind = 2;
+export { draft_cards_per_kind };
 
-/** R-010, the engine's `data.engagement_scale.gas_percent`: the gas a Custom list starts with. */
-const custom_gas_percent = 10;
-
-/** Gas follows the typed Minerals until the player sets it to something else. */
+/** Gas follows the typed Minerals (R-010: a share of them) until the player sets it apart. */
 export function withMinerals(limits: CustomLimits, minerals_max: number): CustomLimits {
-  const share = (minerals: number) => Math.floor((minerals * custom_gas_percent) / 100);
+  const share = (minerals: number) => Math.floor((minerals * gas_percent) / 100);
   const follows = limits.gas_max === share(limits.minerals_max);
   return { minerals_max, gas_max: follows ? share(minerals_max) : limits.gas_max };
 }

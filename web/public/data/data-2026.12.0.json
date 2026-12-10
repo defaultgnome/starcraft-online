@@ -97,7 +97,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "This Unit suffers NON-LETHAL DAMAGE (2). This Unit gains BUFF Speed (3). Additionally, its C-14 Rifle and all Close Combat Weapons gain PRECISION (3)."
+          "text": "This Unit suffers NON-LETHAL DAMAGE (2). This Unit gains BUFF Speed (3). Additionally, its C-14 Rifle and all Close Combat Weapons gain PRECISION (3).",
+          "options": []
         }
       ],
       "upgrades": [
@@ -196,7 +197,8 @@
             },
             "impact": null,
             "frequency": "standard",
-            "text": "This Unit is always eligible to make an Evade Roll against any Close Combat Attack targeting it and any Damage from an Enemy Special Ability."
+            "text": "This Unit is always eligible to make an Evade Roll against any Close Combat Attack targeting it and any Damage from an Enemy Special Ability.",
+            "options": []
           },
           "effects": []
         },
@@ -216,7 +218,8 @@
             "cost": null,
             "impact": null,
             "frequency": "standard",
-            "text": "When this Unit makes a Ranged Attack with a C-14 Rifle and the target is Within 8\", that weapon's S Dice is replaced by D6."
+            "text": "When this Unit makes a Ranged Attack with a C-14 Rifle and the target is Within 8\", that weapon's S Dice is replaced by D6.",
+            "options": []
           },
           "effects": []
         },
@@ -280,7 +283,8 @@
             "cost": null,
             "impact": null,
             "frequency": "standard",
-            "text": "When this Unit makes a Ranged Attack with a C-14 Rifle and the target is Within 8\", that weapon gains ANTI-EVADE (1)."
+            "text": "When this Unit makes a Ranged Attack with a C-14 Rifle and the target is Within 8\", that weapon gains ANTI-EVADE (1).",
+            "options": []
           },
           "effects": []
         }
@@ -389,7 +393,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "This Unit suffers NON-LETHAL DAMAGE (2). This Unit gains BUFF Speed (3). Additionally, its Quad K12 and all Close Combat Weapons gain PRECISION (2)."
+          "text": "This Unit suffers NON-LETHAL DAMAGE (2). This Unit gains BUFF Speed (3). Additionally, its Quad K12 and all Close Combat Weapons gain PRECISION (2).",
+          "options": []
         },
         {
           "id": "concussive_shells",
@@ -401,7 +406,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "When an Enemy declares a Charge against a Friendly Unit Within 8\", that Enemy gains DEBUFF Speed (2)."
+          "text": "When an Enemy declares a Charge against a Friendly Unit Within 8\", that Enemy gains DEBUFF Speed (2).",
+          "options": []
         }
       ],
       "upgrades": [
@@ -421,7 +427,8 @@
             "cost": null,
             "impact": null,
             "frequency": "standard",
-            "text": "Increase this Unit's Hit Points characteristic by 1."
+            "text": "Increase this Unit's Hit Points characteristic by 1.",
+            "options": []
           },
           "effects": [
             {
@@ -445,7 +452,8 @@
             "cost": null,
             "impact": null,
             "frequency": "standard",
-            "text": "This Unit's Quad K12 weapon gains LONG RANGE (16\")."
+            "text": "This Unit's Quad K12 weapon gains LONG RANGE (16\").",
+            "options": []
           },
           "effects": [
             {
@@ -474,7 +482,8 @@
             "cost": null,
             "impact": null,
             "frequency": "standard",
-            "text": "While this Unit is Within 3\" of a Mission Marker, its Armour characteristic is increased by 1."
+            "text": "While this Unit is Within 3\" of a Mission Marker, its Armour characteristic is increased by 1.",
+            "options": []
           },
           "effects": []
         }
@@ -549,7 +558,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "Select another Friendly Biological Unit Within 4\". Resolve the HEAL (X) effect for the targeted Unit, where X is the number of models in this Unit that are Within 4\" of the target Unit."
+          "text": "Select another Friendly Biological Unit Within 4\". Resolve the HEAL (X) effect for the targeted Unit, where X is the number of models in this Unit that are Within 4\" of the target Unit.",
+          "options": []
         },
         {
           "id": "optical_flare",
@@ -561,7 +571,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "Select one Enemy Unit Within 12\". Until the End of the Round, apply DEBUFF Range (4) to that Unit's Ranged Weapons. That Unit cannot benefit from LONG RANGE."
+          "text": "Select one Enemy Unit Within 12\". Until the End of the Round, apply DEBUFF Range (4) to that Unit's Ranged Weapons. That Unit cannot benefit from LONG RANGE.",
+          "options": []
         },
         {
           "id": "life_support",
@@ -573,7 +584,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "Use when another Friendly Biological Unit suffers Damage Within 4\". Reduce the Total Damage before allocation by 1 for each model in this Unit that is Within 4\" of the damaged Unit."
+          "text": "Use when another Friendly Biological Unit suffers Damage Within 4\". Reduce the Total Damage before allocation by 1 for each model in this Unit that is Within 4\" of the damaged Unit.",
+          "options": []
         },
         {
           "id": "restoration",
@@ -585,7 +597,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "Use when a Friendly Unit Within 4\" receives a DEBUFF. Remove all DEBUFFS from it."
+          "text": "Use when a Friendly Unit Within 4\" receives a DEBUFF. Remove all DEBUFFS from it.",
+          "options": []
         }
       ],
       "upgrades": [
@@ -604,7 +617,8 @@
             "cost": null,
             "impact": null,
             "frequency": "standard",
-            "text": "Increase the Optical Flare special ability's Range to 16\"."
+            "text": "Increase the Optical Flare special ability's Range to 16\".",
+            "options": []
           },
           "effects": []
         },
@@ -623,7 +637,8 @@
             "cost": null,
             "impact": null,
             "frequency": "standard",
-            "text": "This Unit's Supply Value counts as 0 when calculating the Supply Pool."
+            "text": "This Unit's Supply Value counts as 0 when calculating the Supply Pool.",
+            "options": []
           },
           "effects": [
             {
@@ -646,7 +661,8 @@
             "cost": null,
             "impact": null,
             "frequency": "standard",
-            "text": "When this Unit resolves a Life Support or Medpack ability, treat it as having 1 additional model Within Range for calculating that ability's effects."
+            "text": "When this Unit resolves a Life Support or Medpack ability, treat it as having 1 additional model Within Range for calculating that ability's effects.",
+            "options": []
           },
           "effects": []
         }
@@ -772,7 +788,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "Treat this Unit's Supply characteristic as increased by 1 for Controlling and Contesting Mission Markers, completing objectives, and resolving Disengage checks."
+          "text": "Treat this Unit's Supply characteristic as increased by 1 for Controlling and Contesting Mission Markers, completing objectives, and resolving Disengage checks.",
+          "options": []
         },
         {
           "id": "freedom_fighters",
@@ -782,7 +799,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "The Supply Value of all Friendly Units Within 8\" of this Unit cannot be reduced below 1 for Contesting Mission Markers and completing objectives."
+          "text": "The Supply Value of all Friendly Units Within 8\" of this Unit cannot be reduced below 1 for Contesting Mission Markers and completing objectives.",
+          "options": []
         },
         {
           "id": "orders",
@@ -794,7 +812,12 @@
           },
           "impact": null,
           "frequency": "repeatable",
-          "text": "REPEATABLE. Select another Friendly Biological Unit Within 8\", spend CP and apply one of the following effects: 1 CP: That Unit's first used weapon gains the CRITICAL HIT (2). 1 CP: That Unit ignores the Disengage penalty for the remainder of the Round. 2 CP: Remove the Activation Marker from that Unit."
+          "text": "REPEATABLE. Select another Friendly Biological Unit Within 8\", spend CP and apply one of the following effects: 1 CP: That Unit's first used weapon gains the CRITICAL HIT (2). 1 CP: That Unit ignores the Disengage penalty for the remainder of the Round. 2 CP: Remove the Activation Marker from that Unit.",
+          "options": [
+            "Critical Hit (2)",
+            "Ignore Disengage",
+            "Remove Activation Marker"
+          ]
         }
       ],
       "upgrades": [
@@ -926,7 +949,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "This Unit suffers NON-LETHAL DAMAGE (2). This Unit gains BUFF Speed (3). Additionally, its C-14 Rifle and all Close Combat Weapons gain PRECISION (3)."
+          "text": "This Unit suffers NON-LETHAL DAMAGE (2). This Unit gains BUFF Speed (3). Additionally, its C-14 Rifle and all Close Combat Weapons gain PRECISION (3).",
+          "options": []
         },
         {
           "id": "raiders_roll",
@@ -936,7 +960,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "When this Unit is nominated to deploy from Reserves, it may resolve its Stimpack ability with the CP cost reduced by 1 (to a minimum of 0)."
+          "text": "When this Unit is nominated to deploy from Reserves, it may resolve its Stimpack ability with the CP cost reduced by 1 (to a minimum of 0).",
+          "options": []
         },
         {
           "id": "rapid_reinforcements",
@@ -946,7 +971,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "When this Unit is nominated to deploy from Reserves, it may resolve the PLACE (10) effect from another Friendly Unit. No model may be set Within 8\" of any Enemy model. This Unit's Activation ends."
+          "text": "When this Unit is nominated to deploy from Reserves, it may resolve the PLACE (10) effect from another Friendly Unit. No model may be set Within 8\" of any Enemy model. This Unit's Activation ends.",
+          "options": []
         },
         {
           "id": "slugthrower",
@@ -956,7 +982,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "When this Unit makes a Ranged Attack with a C-14 Rifle and the target is Within 8\", that weapon gains ANTI-EVADE (1)."
+          "text": "When this Unit makes a Ranged Attack with a C-14 Rifle and the target is Within 8\", that weapon gains ANTI-EVADE (1).",
+          "options": []
         },
         {
           "id": "grenades_frag",
@@ -966,7 +993,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "When this Unit makes a Ranged Attack with a C-14 Rifle and the target is Within 8\", that weapon's S Dice is replaced by D6."
+          "text": "When this Unit makes a Ranged Attack with a C-14 Rifle and the target is Within 8\", that weapon's S Dice is replaced by D6.",
+          "options": []
         }
       ],
       "upgrades": []
@@ -1109,7 +1137,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "Select one Enemy Unit Within 12\". Whenever a Friendly Goliath Unit targets that enemy with an Autocannon, that weapon gains Surge Type: Light, Armoured, and S Dice: D3+1."
+          "text": "Select one Enemy Unit Within 12\". Whenever a Friendly Goliath Unit targets that enemy with an Autocannon, that weapon gains Surge Type: Light, Armoured, and S Dice: D3+1.",
+          "options": []
         },
         {
           "id": "indomitable",
@@ -1119,7 +1148,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "While Engaged, this Unit may target and be targeted by Unengaged Enemy Units. In both cases, the defending Unit gains an Evade Roll against those attacks."
+          "text": "While Engaged, this Unit may target and be targeted by Unengaged Enemy Units. In both cases, the defending Unit gains an Evade Roll against those attacks.",
+          "options": []
         },
         {
           "id": "devastating_charge",
@@ -1132,7 +1162,8 @@
             "target_number": 3
           },
           "frequency": "standard",
-          "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (4) 3+ effect."
+          "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (4) 3+ effect.",
+          "options": []
         }
       ],
       "upgrades": [
@@ -1151,7 +1182,8 @@
             "cost": null,
             "impact": null,
             "frequency": "standard",
-            "text": "This Unit's Autocannon and Underbelly Machine Gun weapons gain PRECISION (1)."
+            "text": "This Unit's Autocannon and Underbelly Machine Gun weapons gain PRECISION (1).",
+            "options": []
           },
           "effects": [
             {
@@ -1380,7 +1412,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "When this Unit's Leading Model moves, it cannot pass through physical gaps smaller than 3\" wide, regardless of its size. If the Leading Model's path of travel passes through, or any model in this Unit ends its movement on a Size 0 or Size 1 Impassible Terrain piece (excluding Tokens) during any movement action, that terrain piece is immediately removed from the game."
+          "text": "When this Unit's Leading Model moves, it cannot pass through physical gaps smaller than 3\" wide, regardless of its size. If the Leading Model's path of travel passes through, or any model in this Unit ends its movement on a Size 0 or Size 1 Impassible Terrain piece (excluding Tokens) during any movement action, that terrain piece is immediately removed from the game.",
+          "options": []
         },
         {
           "id": "heavy_plating",
@@ -1390,7 +1423,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "When this Unit resolves an Armour Roll, it gains TOUGH (1), provided it does not currently have the SIEGE MODE Status."
+          "text": "When this Unit resolves an Armour Roll, it gains TOUGH (1), provided it does not currently have the SIEGE MODE Status.",
+          "options": []
         },
         {
           "id": "indomitable",
@@ -1400,7 +1434,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "While Engaged, this Unit may target and be targeted by Unengaged Enemy Units. In both cases, the defending Unit gains an Evade Roll against those attacks."
+          "text": "While Engaged, this Unit may target and be targeted by Unengaged Enemy Units. In both cases, the defending Unit gains an Evade Roll against those attacks.",
+          "options": []
         },
         {
           "id": "point_blank",
@@ -1410,7 +1445,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "While this Unit has the SIEGE MODE Status, it cannot target Enemy Units it is Engaged with."
+          "text": "While this Unit has the SIEGE MODE Status, it cannot target Enemy Units it is Engaged with.",
+          "options": []
         },
         {
           "id": "aftershock_rounds",
@@ -1420,7 +1456,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "While this Unit has the SIEGE MODE Status, its Damage characteristic is treated as equal to the Size characteristic of the current target Unit (to a minimum of 1)."
+          "text": "While this Unit has the SIEGE MODE Status, its Damage characteristic is treated as equal to the Size characteristic of the current target Unit (to a minimum of 1).",
+          "options": []
         },
         {
           "id": "devastating_charge",
@@ -1433,7 +1470,8 @@
             "target_number": 3
           },
           "frequency": "standard",
-          "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (4) 3+ effect."
+          "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (4) 3+ effect.",
+          "options": []
         }
       ],
       "upgrades": [
@@ -1454,7 +1492,8 @@
             },
             "impact": null,
             "frequency": "standard",
-            "text": "The active Unit gains or loses the SIEGE MODE Status. While this Unit has the SIEGE MODE Status, its Size characteristic is treated as if it was 3."
+            "text": "The active Unit gains or loses the SIEGE MODE Status. While this Unit has the SIEGE MODE Status, its Size characteristic is treated as if it was 3.",
+            "options": []
           },
           "effects": []
         },
@@ -1475,7 +1514,8 @@
             },
             "impact": null,
             "frequency": "standard",
-            "text": "Target a Friendly Non-Engaged Unit on the battlefield (Line of Sight is not required). When this Unit resolves a Ranged Attack using the Shock Cannon weapon profile this Round, it may choose to ignore the weapon's standard Range characteristic. If it does, it may target an Enemy Unit that is Within 8\" of, and Visible to, a model of the selected Friendly Unit, treating that model as the acting model."
+            "text": "Target a Friendly Non-Engaged Unit on the battlefield (Line of Sight is not required). When this Unit resolves a Ranged Attack using the Shock Cannon weapon profile this Round, it may choose to ignore the weapon's standard Range characteristic. If it does, it may target an Enemy Unit that is Within 8\" of, and Visible to, a model of the selected Friendly Unit, treating that model as the acting model.",
+            "options": []
           },
           "effects": []
         },
@@ -1496,7 +1536,8 @@
             },
             "impact": null,
             "frequency": "once_per_game",
-            "text": "Once per Game. When this Unit declares a Ranged Attack action. If this Unit has SIEGE MODE Status, its weapon gains PINPOINT and LOCKED IN (4)."
+            "text": "Once per Game. When this Unit declares a Ranged Attack action. If this Unit has SIEGE MODE Status, its weapon gains PINPOINT and LOCKED IN (4).",
+            "options": []
           },
           "effects": []
         },
@@ -1517,7 +1558,8 @@
             },
             "impact": null,
             "frequency": "once_per_game",
-            "text": "Once per Game. When this Unit declares a Ranged Attack action. If this Unit has SIEGE MODE Status, its weapon gains INDIRECT FIRE and LONG RANGE (24)."
+            "text": "Once per Game. When this Unit declares a Ranged Attack action. If this Unit has SIEGE MODE Status, its weapon gains INDIRECT FIRE and LONG RANGE (24).",
+            "options": []
           },
           "effects": []
         }
@@ -1610,7 +1652,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "During Army Building, your army cannot include both the Nova Assault Mode Unit and the Nova Stealth Mode Unit."
+          "text": "During Army Building, your army cannot include both the Nova Assault Mode Unit and the Nova Stealth Mode Unit.",
+          "options": []
         },
         {
           "id": "tactical_stealth_suit",
@@ -1620,7 +1663,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "After this Unit fully resolves an Action, it gains the HIDDEN Status."
+          "text": "After this Unit fully resolves an Action, it gains the HIDDEN Status.",
+          "options": []
         },
         {
           "id": "ghost_visor",
@@ -1630,7 +1674,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "While Enemy Units are Within 6\" of this Unit, they lose the HIDDEN Status."
+          "text": "While Enemy Units are Within 6\" of this Unit, they lose the HIDDEN Status.",
+          "options": []
         },
         {
           "id": "super_stimpack",
@@ -1642,7 +1687,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "This Unit gains BUFF Speed (2). Additionally, all its Weapons gain PRECISION (2)."
+          "text": "This Unit gains BUFF Speed (2). Additionally, all its Weapons gain PRECISION (2).",
+          "options": []
         },
         {
           "id": "holo_decoy",
@@ -1654,7 +1700,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "Resolve the SUMMON (Holo Decoy) effect. Then, Holo Decoy may immediately perform a Move action."
+          "text": "Resolve the SUMMON (Holo Decoy) effect. Then, Holo Decoy may immediately perform a Move action.",
+          "options": []
         },
         {
           "id": "operational_efficiency",
@@ -1664,7 +1711,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "After this Unit fully resolves a Ranged Attack with its C-20A Canister Rifle, if the target Enemy Unit was Destroyed or its Current Supply Value was reduced, the active player may return one of their Exhausted non-Unique Tactical Cards to its Ready state."
+          "text": "After this Unit fully resolves a Ranged Attack with its C-20A Canister Rifle, if the target Enemy Unit was Destroyed or its Current Supply Value was reduced, the active player may return one of their Exhausted non-Unique Tactical Cards to its Ready state.",
+          "options": []
         },
         {
           "id": "head_shot",
@@ -1676,7 +1724,8 @@
           },
           "impact": null,
           "frequency": "once_per_game",
-          "text": "Once per Game. When this Unit is Unengaged and has the Stationary Status and makes a Ranged Attack with the C-20A Canister Rifle, treat that weapon's Damage characteristic as 3, and it gains CONCENTRATED FIRE (1)."
+          "text": "Once per Game. When this Unit is Unengaged and has the Stationary Status and makes a Ranged Attack with the C-20A Canister Rifle, treat that weapon's Damage characteristic as 3, and it gains CONCENTRATED FIRE (1).",
+          "options": []
         }
       ],
       "upgrades": []
@@ -1776,7 +1825,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "During Army Building, your army cannot include both the Nova Assault Mode Unit and the Nova Stealth Mode Unit."
+          "text": "During Army Building, your army cannot include both the Nova Assault Mode Unit and the Nova Stealth Mode Unit.",
+          "options": []
         },
         {
           "id": "ghost_visor",
@@ -1786,7 +1836,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "While Enemy Units are Within 6\" of this Unit, they lose the HIDDEN Status."
+          "text": "While Enemy Units are Within 6\" of this Unit, they lose the HIDDEN Status.",
+          "options": []
         },
         {
           "id": "holo_decoy",
@@ -1798,7 +1849,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "Resolve the SUMMON (Holo Decoy) effect. Then, Holo Decoy may immediately perform a Move action."
+          "text": "Resolve the SUMMON (Holo Decoy) effect. Then, Holo Decoy may immediately perform a Move action.",
+          "options": []
         },
         {
           "id": "super_stimpack",
@@ -1810,7 +1862,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "This Unit gains BUFF Speed (2). Additionally, all its Weapons gain PRECISION (2)."
+          "text": "This Unit gains BUFF Speed (2). Additionally, all its Weapons gain PRECISION (2).",
+          "options": []
         },
         {
           "id": "phase_reactor_suit",
@@ -1822,7 +1875,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "If Unengaged, resolve the PLACE (6) effect."
+          "text": "If Unengaged, resolve the PLACE (6) effect.",
+          "options": []
         },
         {
           "id": "devastating_charge",
@@ -1835,7 +1889,8 @@
             "target_number": 4
           },
           "frequency": "standard",
-          "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (4) 4+ effect."
+          "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (4) 4+ effect.",
+          "options": []
         }
       ],
       "upgrades": []
@@ -1938,7 +1993,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "This Unit gains the HIDDEN Status until it performs another action."
+          "text": "This Unit gains the HIDDEN Status until it performs another action.",
+          "options": []
         },
         {
           "id": "commando_stimpack",
@@ -1950,7 +2006,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "This Unit gains BUFF Speed (3). Additionally, its Quad K12 and all Close Combat Weapons gain PRECISION (2)."
+          "text": "This Unit gains BUFF Speed (3). Additionally, its Quad K12 and all Close Combat Weapons gain PRECISION (2).",
+          "options": []
         },
         {
           "id": "magrail_munitions",
@@ -1960,7 +2017,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "This Unit's first Attack in the game with its Quad K12 gains PIERCE Armoured (3)."
+          "text": "This Unit's first Attack in the game with its Quad K12 gains PIERCE Armoured (3).",
+          "options": []
         },
         {
           "id": "suppression_shells",
@@ -1972,7 +2030,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "When an Enemy declares a Charge against a Friendly Unit Within 8\", that Enemy gains DEBUFF Speed (3)."
+          "text": "When an Enemy declares a Charge against a Friendly Unit Within 8\", that Enemy gains DEBUFF Speed (3).",
+          "options": []
         }
       ],
       "upgrades": []
@@ -2040,7 +2099,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "While Enemy Units are Within 6\" of this Unit, they lose the HIDDEN Status."
+          "text": "While Enemy Units are Within 6\" of this Unit, they lose the HIDDEN Status.",
+          "options": []
         },
         {
           "id": "deploy_auto_turret",
@@ -2052,7 +2112,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "Set a Friendly Auto-Turret Unit Within 6\", and not Within the Engagement Range of any Enemy Unit."
+          "text": "Set a Friendly Auto-Turret Unit Within 6\", and not Within the Engagement Range of any Enemy Unit.",
+          "options": []
         },
         {
           "id": "anti_armour_missile",
@@ -2064,7 +2125,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "Select one Enemy Unit Within 12\". Apply DEBUFF Armour (1)."
+          "text": "Select one Enemy Unit Within 12\". Apply DEBUFF Armour (1).",
+          "options": []
         }
       ],
       "upgrades": [
@@ -2083,7 +2145,8 @@
             "cost": null,
             "impact": null,
             "frequency": "standard",
-            "text": "This Unit may resolve its first Special Ability with the CP cost reduced by 1 if it targets the closest Enemy Unit."
+            "text": "This Unit may resolve its first Special Ability with the CP cost reduced by 1 if it targets the closest Enemy Unit.",
+            "options": []
           },
           "effects": []
         },
@@ -2102,7 +2165,8 @@
             "cost": null,
             "impact": null,
             "frequency": "standard",
-            "text": "When this Unit is nominated to deploy from Reserves, it may Deploy from any table edge that is not a player's Entry Edge. This Unit cannot be set Within 8\" of any Enemy model."
+            "text": "When this Unit is nominated to deploy from Reserves, it may Deploy from any table edge that is not a player's Entry Edge. This Unit cannot be set Within 8\" of any Enemy model.",
+            "options": []
           },
           "effects": []
         },
@@ -2123,7 +2187,8 @@
             },
             "impact": null,
             "frequency": "standard",
-            "text": "Select one Enemy Unit Within 12\". At the End of the Assault Phase, if that Enemy Unit has the Stationary Status or it is Within 8\" of this Unit, it suffers HITS 4 (2). If that Unit is Engaged, it is eligible to make an Evade Roll against these hits."
+            "text": "Select one Enemy Unit Within 12\". At the End of the Assault Phase, if that Enemy Unit has the Stationary Status or it is Within 8\" of this Unit, it suffers HITS 4 (2). If that Unit is Engaged, it is eligible to make an Evade Roll against these hits.",
+            "options": []
           },
           "effects": []
         },
@@ -2142,7 +2207,8 @@
             "cost": null,
             "impact": null,
             "frequency": "standard",
-            "text": "The Gauss Cannon of the Auto-Turret set by this Unit gains Surge Type: Light and S-Dice: D3+1."
+            "text": "The Gauss Cannon of the Auto-Turret set by this Unit gains Surge Type: Light and S-Dice: D3+1.",
+            "options": []
           },
           "effects": []
         }
@@ -2225,7 +2291,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "This Unit's Horizontal Coherency is 4\"."
+          "text": "This Unit's Horizontal Coherency is 4\".",
+          "options": []
         },
         {
           "id": "metabolic_boost",
@@ -2237,7 +2304,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "When determining Charge Distance for this Unit, roll 2D6 instead of D6 and use the higher result to add to the Unit's Speed characteristic."
+          "text": "When determining Charge Distance for this Unit, roll 2D6 instead of D6 and use the higher result to add to the Unit's Speed characteristic.",
+          "options": []
         },
         {
           "id": "devastating_charge",
@@ -2250,7 +2318,8 @@
             "target_number": 5
           },
           "frequency": "standard",
-          "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (1) 5+ effect."
+          "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (1) 5+ effect.",
+          "options": []
         }
       ],
       "upgrades": [
@@ -2270,7 +2339,8 @@
             "cost": null,
             "impact": null,
             "frequency": "standard",
-            "text": "This Unit's Claws and Shredding Claws weapons gain PRECISION (2)."
+            "text": "This Unit's Claws and Shredding Claws weapons gain PRECISION (2).",
+            "options": []
           },
           "effects": [
             {
@@ -2307,7 +2377,8 @@
             "cost": null,
             "impact": null,
             "frequency": "standard",
-            "text": "When this Unit is nominated to deploy from the Reserves, it may resolve the PLACE (18) effect from the controlling player's Entry Edge. No model may be set Within 10\" of any Enemy model. This Unit's Activation ends."
+            "text": "When this Unit is nominated to deploy from the Reserves, it may resolve the PLACE (18) effect from the controlling player's Entry Edge. No model may be set Within 10\" of any Enemy model. This Unit's Activation ends.",
+            "options": []
           },
           "effects": []
         },
@@ -2427,7 +2498,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "This Unit's Horizontal Coherency is 4\"."
+          "text": "This Unit's Horizontal Coherency is 4\".",
+          "options": []
         },
         {
           "id": "raptor_strain",
@@ -2437,7 +2509,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "This Unit can move through IMPASSABLE TERRAIN of Size 4 or less and change elevation without using ACCESS POINTS."
+          "text": "This Unit can move through IMPASSABLE TERRAIN of Size 4 or less and change elevation without using ACCESS POINTS.",
+          "options": []
         },
         {
           "id": "adrenal_overload",
@@ -2449,7 +2522,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "This Unit gains a +1 Modifier to all IMPACT Hit Rolls."
+          "text": "This Unit gains a +1 Modifier to all IMPACT Hit Rolls.",
+          "options": []
         },
         {
           "id": "metabolic_boost",
@@ -2461,7 +2535,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "When determining Charge Distance for this Unit, roll 2D6 instead of D6 and use the higher result to add to the Unit's Speed characteristic."
+          "text": "When determining Charge Distance for this Unit, roll 2D6 instead of D6 and use the higher result to add to the Unit's Speed characteristic.",
+          "options": []
         },
         {
           "id": "devastating_charge",
@@ -2474,7 +2549,8 @@
             "target_number": 5
           },
           "frequency": "standard",
-          "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (1) 5+ effect."
+          "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (1) 5+ effect.",
+          "options": []
         }
       ],
       "upgrades": [
@@ -2494,7 +2570,8 @@
             "cost": null,
             "impact": null,
             "frequency": "standard",
-            "text": "This Unit's Claws and Shredding Claws weapons gain PRECISION (2)."
+            "text": "This Unit's Claws and Shredding Claws weapons gain PRECISION (2).",
+            "options": []
           },
           "effects": [
             {
@@ -2531,7 +2608,8 @@
             "cost": null,
             "impact": null,
             "frequency": "standard",
-            "text": "When this Unit is nominated to deploy from the Reserves, it may resolve the PLACE (18) effect from the controlling player's Entry Edge. No model may be set Within 10\" of any Enemy model. This Unit's Activation ends."
+            "text": "When this Unit is nominated to deploy from the Reserves, it may resolve the PLACE (18) effect from the controlling player's Entry Edge. No model may be set Within 10\" of any Enemy model. This Unit's Activation ends.",
+            "options": []
           },
           "effects": []
         },
@@ -2641,7 +2719,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "This Unit's Horizontal Coherency is 4\"."
+          "text": "This Unit's Horizontal Coherency is 4\".",
+          "options": []
         },
         {
           "id": "zergling_reconstitution",
@@ -2653,7 +2732,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "Resolve the RESPAWN (2) effect, or RESPAWN (3) if the Unit is ON CREEP."
+          "text": "Resolve the RESPAWN (2) effect, or RESPAWN (3) if the Unit is ON CREEP.",
+          "options": []
         },
         {
           "id": "metabolic_boost",
@@ -2665,7 +2745,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "When determining Charge Distance for this Unit, roll 2D6 instead of D6 and use the higher result to add to the Unit's Speed characteristic."
+          "text": "When determining Charge Distance for this Unit, roll 2D6 instead of D6 and use the higher result to add to the Unit's Speed characteristic.",
+          "options": []
         },
         {
           "id": "devastating_charge",
@@ -2678,7 +2759,8 @@
             "target_number": 5
           },
           "frequency": "standard",
-          "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (1) 5+ effect."
+          "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (1) 5+ effect.",
+          "options": []
         }
       ],
       "upgrades": [
@@ -2697,7 +2779,8 @@
             "cost": null,
             "impact": null,
             "frequency": "standard",
-            "text": "When this Unit is nominated to deploy from the Reserves, it may resolve the PLACE (18) effect from the controlling player's Entry Edge. No model may be set Within 10\" of any Enemy model. This Unit's Activation ends."
+            "text": "When this Unit is nominated to deploy from the Reserves, it may resolve the PLACE (18) effect from the controlling player's Entry Edge. No model may be set Within 10\" of any Enemy model. This Unit's Activation ends.",
+            "options": []
           },
           "effects": []
         }
@@ -2777,7 +2860,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "This Unit's Horizontal Coherency is 4\"."
+          "text": "This Unit's Horizontal Coherency is 4\".",
+          "options": []
         },
         {
           "id": "raptor_strain",
@@ -2787,7 +2871,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "This Unit can move through IMPASSABLE TERRAIN of Size 4 or less and change elevation without using ACCESS POINTS."
+          "text": "This Unit can move through IMPASSABLE TERRAIN of Size 4 or less and change elevation without using ACCESS POINTS.",
+          "options": []
         },
         {
           "id": "leap",
@@ -2799,7 +2884,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "When determining Charge Distance for this Unit, add 2 to the Charge Distance."
+          "text": "When determining Charge Distance for this Unit, add 2 to the Charge Distance.",
+          "options": []
         },
         {
           "id": "adrenal_overload",
@@ -2811,7 +2897,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "This Unit gains a +1 Modifier to all IMPACT Hit Rolls."
+          "text": "This Unit gains a +1 Modifier to all IMPACT Hit Rolls.",
+          "options": []
         },
         {
           "id": "devastating_charge",
@@ -2824,7 +2911,8 @@
             "target_number": 5
           },
           "frequency": "standard",
-          "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (2) 5+ effect."
+          "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (2) 5+ effect.",
+          "options": []
         }
       ],
       "upgrades": []
@@ -2915,7 +3003,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "If this Unit is Unengaged, it gains or loses the Burrowed Status."
+          "text": "If this Unit is Unengaged, it gains or loses the Burrowed Status.",
+          "options": []
         },
         {
           "id": "regeneration",
@@ -2925,7 +3014,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "When this Unit becomes Activated, if it has the Burrowed Status, resolve the HEAL (2) effect."
+          "text": "When this Unit becomes Activated, if it has the Burrowed Status, resolve the HEAL (2) effect.",
+          "options": []
         },
         {
           "id": "devastating_charge",
@@ -2938,7 +3028,8 @@
             "target_number": 4
           },
           "frequency": "standard",
-          "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (2) 4+ effect."
+          "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (2) 4+ effect.",
+          "options": []
         }
       ],
       "upgrades": [
@@ -2957,7 +3048,8 @@
             "cost": null,
             "impact": null,
             "frequency": "standard",
-            "text": "When this Unit is nominated to deploy from the Reserves, it may resolve the PLACE (18) effect from the controlling player's Entry Edge. No model may be set Within 10\" of any Enemy model. This Unit's Activation ends."
+            "text": "When this Unit is nominated to deploy from the Reserves, it may resolve the PLACE (18) effect from the controlling player's Entry Edge. No model may be set Within 10\" of any Enemy model. This Unit's Activation ends.",
+            "options": []
           },
           "effects": []
         },
@@ -2978,7 +3070,8 @@
             },
             "impact": null,
             "frequency": "standard",
-            "text": "This Unit gains BUFF SPEED (1), or BUFF SPEED (2) if the Unit is ON CREEP."
+            "text": "This Unit gains BUFF SPEED (1), or BUFF SPEED (2) if the Unit is ON CREEP.",
+            "options": []
           },
           "effects": []
         },
@@ -2997,7 +3090,8 @@
             "cost": null,
             "impact": null,
             "frequency": "standard",
-            "text": "This Unit's Acid Saliva weapon gains Surge Type: Light, and S Dice: D3+1."
+            "text": "This Unit's Acid Saliva weapon gains Surge Type: Light, and S Dice: D3+1.",
+            "options": []
           },
           "effects": [
             {
@@ -3031,7 +3125,8 @@
             "cost": null,
             "impact": null,
             "frequency": "standard",
-            "text": "While this Unit has the Burrowed Status, it may perform the Move and Run actions without losing that Status. It may also move through other Units' bases."
+            "text": "While this Unit has the Burrowed Status, it may perform the Move and Run actions without losing that Status. It may also move through other Units' bases.",
+            "options": []
           },
           "effects": []
         }
@@ -3123,7 +3218,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "Use when an Enemy Unit Within 8\" of this Unit declares a Ranged Attack. Apply DEBUFF Hit (1) to each of that Unit's Ranged Weapons."
+          "text": "Use when an Enemy Unit Within 8\" of this Unit declares a Ranged Attack. Apply DEBUFF Hit (1) to each of that Unit's Ranged Weapons.",
+          "options": []
         },
         {
           "id": "burrow",
@@ -3135,7 +3231,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "If this Unit is Unengaged, it gains or loses the Burrowed Status."
+          "text": "If this Unit is Unengaged, it gains or loses the Burrowed Status.",
+          "options": []
         },
         {
           "id": "regeneration",
@@ -3145,7 +3242,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "When this Unit becomes Activated, if it has the Burrowed Status, resolve the HEAL (2) effect."
+          "text": "When this Unit becomes Activated, if it has the Burrowed Status, resolve the HEAL (2) effect.",
+          "options": []
         },
         {
           "id": "devastating_charge",
@@ -3158,7 +3256,8 @@
             "target_number": 4
           },
           "frequency": "standard",
-          "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (1) 4+ effect."
+          "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (1) 4+ effect.",
+          "options": []
         }
       ],
       "upgrades": [
@@ -3177,7 +3276,8 @@
             "cost": null,
             "impact": null,
             "frequency": "standard",
-            "text": "When this Unit is nominated to deploy from the Reserves, it may resolve the PLACE (18) effect from the controlling player's Entry Edge. No model may be set Within 10\" of any Enemy model. This Unit's Activation ends."
+            "text": "When this Unit is nominated to deploy from the Reserves, it may resolve the PLACE (18) effect from the controlling player's Entry Edge. No model may be set Within 10\" of any Enemy model. This Unit's Activation ends.",
+            "options": []
           },
           "effects": []
         },
@@ -3198,7 +3298,8 @@
             },
             "impact": null,
             "frequency": "standard",
-            "text": "This Unit gains BUFF SPEED (1), or BUFF SPEED (2) if the Unit is ON CREEP."
+            "text": "This Unit gains BUFF SPEED (1), or BUFF SPEED (2) if the Unit is ON CREEP.",
+            "options": []
           },
           "effects": []
         },
@@ -3217,7 +3318,8 @@
             "cost": null,
             "impact": null,
             "frequency": "standard",
-            "text": "This Unit's Acid Saliva weapon gains Surge Type: Light, and S Dice: D3+1."
+            "text": "This Unit's Acid Saliva weapon gains Surge Type: Light, and S Dice: D3+1.",
+            "options": []
           },
           "effects": [
             {
@@ -3251,7 +3353,8 @@
             "cost": null,
             "impact": null,
             "frequency": "standard",
-            "text": "While this Unit has the Burrowed Status, it may perform the Move and Run actions without losing that Status. It may also move through other Units' bases."
+            "text": "While this Unit has the Burrowed Status, it may perform the Move and Run actions without losing that Status. It may also move through other Units' bases.",
+            "options": []
           },
           "effects": []
         }
@@ -3345,7 +3448,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "If this Unit is Unengaged, it gains or loses the Burrowed Status."
+          "text": "If this Unit is Unengaged, it gains or loses the Burrowed Status.",
+          "options": []
         },
         {
           "id": "roachling_infestation",
@@ -3357,7 +3461,8 @@
           },
           "impact": null,
           "frequency": "once_per_game",
-          "text": "Once per Game. Resolve the SUMMON (Roachling) effect."
+          "text": "Once per Game. Resolve the SUMMON (Roachling) effect.",
+          "options": []
         },
         {
           "id": "regeneration",
@@ -3367,7 +3472,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "When this Unit becomes Activated, if it has the Burrowed Status, resolve the HEAL (2) effect."
+          "text": "When this Unit becomes Activated, if it has the Burrowed Status, resolve the HEAL (2) effect.",
+          "options": []
         },
         {
           "id": "devastating_charge",
@@ -3380,7 +3486,8 @@
             "target_number": 4
           },
           "frequency": "standard",
-          "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (3) 4+ effect."
+          "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (3) 4+ effect.",
+          "options": []
         }
       ],
       "upgrades": [
@@ -3399,7 +3506,8 @@
             "cost": null,
             "impact": null,
             "frequency": "standard",
-            "text": "When this Unit is nominated to deploy from the Reserves, it may resolve the PLACE (18) effect from the controlling player's Entry Edge. No model may be set Within 10\" of any Enemy model. This Unit's Activation ends."
+            "text": "When this Unit is nominated to deploy from the Reserves, it may resolve the PLACE (18) effect from the controlling player's Entry Edge. No model may be set Within 10\" of any Enemy model. This Unit's Activation ends.",
+            "options": []
           },
           "effects": []
         },
@@ -3420,7 +3528,8 @@
             },
             "impact": null,
             "frequency": "standard",
-            "text": "This Unit gains BUFF SPEED (1), or BUFF SPEED (2) if the Unit is ON CREEP."
+            "text": "This Unit gains BUFF SPEED (1), or BUFF SPEED (2) if the Unit is ON CREEP.",
+            "options": []
           },
           "effects": []
         },
@@ -3439,7 +3548,8 @@
             "cost": null,
             "impact": null,
             "frequency": "standard",
-            "text": "This Unit's Acid Saliva weapon gains Surge Type: Light, and S Dice: D3+1."
+            "text": "This Unit's Acid Saliva weapon gains Surge Type: Light, and S Dice: D3+1.",
+            "options": []
           },
           "effects": [
             {
@@ -3473,7 +3583,8 @@
             "cost": null,
             "impact": null,
             "frequency": "standard",
-            "text": "While this Unit has the Burrowed Status, it may perform the Move and Run actions without losing that Status. It may also move through other Units' bases."
+            "text": "While this Unit has the Burrowed Status, it may perform the Move and Run actions without losing that Status. It may also move through other Units' bases.",
+            "options": []
           },
           "effects": []
         }
@@ -3574,7 +3685,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "This Unit's Horizontal Coherency is 4\"."
+          "text": "This Unit's Horizontal Coherency is 4\".",
+          "options": []
         },
         {
           "id": "lunge",
@@ -3586,7 +3698,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "When another Friendly Unit Within 10\" is the target of a Ranged Attack, after the attack is fully resolved, this Unit, if Unengaged, may perform a Move action Directly Towards the attacking Unit."
+          "text": "When another Friendly Unit Within 10\" is the target of a Ranged Attack, after the attack is fully resolved, this Unit, if Unengaged, may perform a Move action Directly Towards the attacking Unit.",
+          "options": []
         }
       ],
       "upgrades": [
@@ -3606,7 +3719,8 @@
             "cost": null,
             "impact": null,
             "frequency": "standard",
-            "text": "This Unit gains TOUGH (1) on the first Armour Roll of each Activation."
+            "text": "This Unit gains TOUGH (1) on the first Armour Roll of each Activation.",
+            "options": []
           },
           "effects": []
         },
@@ -3626,7 +3740,8 @@
             "cost": null,
             "impact": null,
             "frequency": "standard",
-            "text": "When this Unit is nominated to deploy from the Reserves, it may resolve the PLACE (18) effect from the controlling player's Entry Edge. No model may be set Within 10\" of any Enemy model. This Unit's Activation ends."
+            "text": "When this Unit is nominated to deploy from the Reserves, it may resolve the PLACE (18) effect from the controlling player's Entry Edge. No model may be set Within 10\" of any Enemy model. This Unit's Activation ends.",
+            "options": []
           },
           "effects": []
         },
@@ -3646,7 +3761,8 @@
             "cost": null,
             "impact": null,
             "frequency": "standard",
-            "text": "This Unit's Needle Spines ranged weapon gains LONG RANGE (16\")."
+            "text": "This Unit's Needle Spines ranged weapon gains LONG RANGE (16\").",
+            "options": []
           },
           "effects": [
             {
@@ -3675,7 +3791,8 @@
             "cost": null,
             "impact": null,
             "frequency": "standard",
-            "text": "If this Unit has Stationary Status, it is eligible to make an Evade Roll against the first Ranged Attack targeting it this Round. If this Unit is ON CREEP, it gains +1 Modifier to this Evade Roll."
+            "text": "If this Unit has Stationary Status, it is eligible to make an Evade Roll against the first Ranged Attack targeting it this Round. If this Unit is ON CREEP, it gains +1 Modifier to this Evade Roll.",
+            "options": []
           },
           "effects": []
         }
@@ -3786,7 +3903,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "Set a Creep Tumor token in base-to-base contact with this Unit."
+          "text": "Set a Creep Tumor token in base-to-base contact with this Unit.",
+          "options": []
         },
         {
           "id": "transfusion",
@@ -3798,7 +3916,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "Use when another Friendly Biological Unit (including a Structure) suffers Damage Within 4\". Reduce the Total Damage before allocation by 2."
+          "text": "Use when another Friendly Biological Unit (including a Structure) suffers Damage Within 4\". Reduce the Total Damage before allocation by 2.",
+          "options": []
         },
         {
           "id": "restoration",
@@ -3810,7 +3929,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "Use when a Friendly Unit Within 4\" receives a DEBUFF. Remove all DEBUFFS from it."
+          "text": "Use when a Friendly Unit Within 4\" receives a DEBUFF. Remove all DEBUFFS from it.",
+          "options": []
         },
         {
           "id": "psionic_link",
@@ -3820,7 +3940,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "Once per Round, if there are at least 7 Friendly models Within 6\" of this Unit, it may resolve its Special Ability with the BM cost reduced by 1."
+          "text": "Once per Round, if there are at least 7 Friendly models Within 6\" of this Unit, it may resolve its Special Ability with the BM cost reduced by 1.",
+          "options": []
         },
         {
           "id": "devastating_charge",
@@ -3833,7 +3954,8 @@
             "target_number": 3
           },
           "frequency": "standard",
-          "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (4) 3+ effect."
+          "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (4) 3+ effect.",
+          "options": []
         }
       ],
       "upgrades": [
@@ -3852,7 +3974,8 @@
             "cost": null,
             "impact": null,
             "frequency": "standard",
-            "text": "While this Unit is ON CREEP, increase this Unit's Speed characteristic by 2."
+            "text": "While this Unit is ON CREEP, increase this Unit's Speed characteristic by 2.",
+            "options": []
           },
           "effects": []
         },
@@ -3873,7 +3996,8 @@
             },
             "impact": null,
             "frequency": "standard",
-            "text": "Select another Friendly Unit Within 6\" (Line of Sight is not required). That Unit's Supply characteristic is increased by 1 for Controlling and Contesting Mission Markers and completing objectives."
+            "text": "Select another Friendly Unit Within 6\" (Line of Sight is not required). That Unit's Supply characteristic is increased by 1 for Controlling and Contesting Mission Markers and completing objectives.",
+            "options": []
           },
           "effects": []
         }
@@ -3966,7 +4090,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "Treat this Unit's Supply characteristic as increased by 1 for Controlling and Contesting Mission Markers, completing objectives, and resolving Disengage checks."
+          "text": "Treat this Unit's Supply characteristic as increased by 1 for Controlling and Contesting Mission Markers, completing objectives, and resolving Disengage checks.",
+          "options": []
         },
         {
           "id": "crushing_grip",
@@ -3978,7 +4103,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "Select one Enemy Unit Within 12\". That Unit counts as Activated in this Phase (set an Activation Marker next to it)."
+          "text": "Select one Enemy Unit Within 12\". That Unit counts as Activated in this Phase (set an Activation Marker next to it).",
+          "options": []
         },
         {
           "id": "mutating_carapace",
@@ -3990,7 +4116,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "Select one Enemy Unit Within 18\". This Unit is eligible to make an Evade Roll against all attacks made by the selected Enemy Unit, with a +2 Modifier applied to those Evade Rolls."
+          "text": "Select one Enemy Unit Within 18\". This Unit is eligible to make an Evade Roll against all attacks made by the selected Enemy Unit, with a +2 Modifier applied to those Evade Rolls.",
+          "options": []
         },
         {
           "id": "leaping_strike",
@@ -4002,7 +4129,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "If Unengaged, resolve the PLACE (6) effect."
+          "text": "If Unengaged, resolve the PLACE (6) effect.",
+          "options": []
         },
         {
           "id": "devastating_charge",
@@ -4015,7 +4143,8 @@
             "target_number": 4
           },
           "frequency": "standard",
-          "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (4) 4+ effect."
+          "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (4) 4+ effect.",
+          "options": []
         }
       ],
       "upgrades": []
@@ -4110,7 +4239,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "This Unit's Horizontal Coherency is 4\"."
+          "text": "This Unit's Horizontal Coherency is 4\".",
+          "options": []
         },
         {
           "id": "corrosive_bile",
@@ -4122,7 +4252,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "For each model in this Unit, set one Corrosive Bile token on the battlefield Within 14\" of that model. These tokens are not removed if this Unit is Destroyed. At the End of the Assault Phase, each Unit suffers HITS 5 (1) effect for each of this Unit's Corrosive Bile tokens it is Within 1\" of. Then, remove all of this Unit's Corrosive Bile tokens from the battlefield. If multiple effects trigger at the End of the Assault Phase, resolve them in the order specified in Part 8.9.4."
+          "text": "For each model in this Unit, set one Corrosive Bile token on the battlefield Within 14\" of that model. These tokens are not removed if this Unit is Destroyed. At the End of the Assault Phase, each Unit suffers HITS 5 (1) effect for each of this Unit's Corrosive Bile tokens it is Within 1\" of. Then, remove all of this Unit's Corrosive Bile tokens from the battlefield. If multiple effects trigger at the End of the Assault Phase, resolve them in the order specified in Part 8.9.4.",
+          "options": []
         },
         {
           "id": "deep_tunnel",
@@ -4134,7 +4265,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "Set a Ravager Burrow token Wholly Within 12\" of any model in this Unit. At the End of the Round, the controlling player may set all models of this Unit in Coherency, treating the Ravager Burrow token as the Leading Model. The Ravager Burrow token has DISPLACEMENT."
+          "text": "Set a Ravager Burrow token Wholly Within 12\" of any model in this Unit. At the End of the Round, the controlling player may set all models of this Unit in Coherency, treating the Ravager Burrow token as the Leading Model. The Ravager Burrow token has DISPLACEMENT.",
+          "options": []
         },
         {
           "id": "devastating_charge",
@@ -4147,7 +4279,8 @@
             "target_number": 4
           },
           "frequency": "standard",
-          "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (2) 4+ effect."
+          "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (2) 4+ effect.",
+          "options": []
         }
       ],
       "upgrades": [
@@ -4167,7 +4300,8 @@
             "cost": null,
             "impact": null,
             "frequency": "standard",
-            "text": "Increase the area of effect of this Unit's Corrosive Bile ability to 2\"."
+            "text": "Increase the area of effect of this Unit's Corrosive Bile ability to 2\".",
+            "options": []
           },
           "effects": []
         },
@@ -4187,7 +4321,8 @@
             "cost": null,
             "impact": null,
             "frequency": "standard",
-            "text": "When this Unit is nominated to deploy from the Reserves, it may resolve the PLACE (18) effect from the controlling player's Entry Edge. No model may be set Within 10\" of any Enemy model. This Unit's Activation ends."
+            "text": "When this Unit is nominated to deploy from the Reserves, it may resolve the PLACE (18) effect from the controlling player's Entry Edge. No model may be set Within 10\" of any Enemy model. This Unit's Activation ends.",
+            "options": []
           },
           "effects": []
         },
@@ -4207,7 +4342,8 @@
             "cost": null,
             "impact": null,
             "frequency": "standard",
-            "text": "Before an Enemy Unit resolves an Armour Roll against the HITS effect generated by this Unit's Corrosive Bile ability, that Unit suffers DEBUFF Armour (1)."
+            "text": "Before an Enemy Unit resolves an Armour Roll against the HITS effect generated by this Unit's Corrosive Bile ability, that Unit suffers DEBUFF Armour (1).",
+            "options": []
           },
           "effects": []
         }
@@ -4316,7 +4452,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "Treat this Unit's Supply characteristic as increased by 1 for Controlling and Contesting Mission Markers, completing objectives, and resolving Disengage checks."
+          "text": "Treat this Unit's Supply characteristic as increased by 1 for Controlling and Contesting Mission Markers, completing objectives, and resolving Disengage checks.",
+          "options": []
         },
         {
           "id": "transfusion",
@@ -4328,7 +4465,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "Use when another Friendly Biological Unit (including a Structure) suffers Damage Within 4\". Reduce the Total Damage before allocation by 2."
+          "text": "Use when another Friendly Biological Unit (including a Structure) suffers Damage Within 4\". Reduce the Total Damage before allocation by 2.",
+          "options": []
         },
         {
           "id": "psionic_link",
@@ -4338,7 +4476,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "Once per Round, if there are at least 7 Friendly models Within 6\" of this Unit, it may resolve its Special Ability with the BM cost reduced by 1."
+          "text": "Once per Round, if there are at least 7 Friendly models Within 6\" of this Unit, it may resolve its Special Ability with the BM cost reduced by 1.",
+          "options": []
         },
         {
           "id": "broodmother",
@@ -4350,7 +4489,12 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "Apply one of the following effects to all Friendly units (Line of Sight is not required). You cannot apply the effect chosen in the previous Game Round: (1) Units of Size 1 gain a +1 Modifier to all IMPACT Rolls. (2) All weapons of Size 2 Units gain CRITICAL HIT (1). (3) Units of Size 3 or more gain TOUGH (1)."
+          "text": "Apply one of the following effects to all Friendly units (Line of Sight is not required). You cannot apply the effect chosen in the previous Game Round: (1) Units of Size 1 gain a +1 Modifier to all IMPACT Rolls. (2) All weapons of Size 2 Units gain CRITICAL HIT (1). (3) Units of Size 3 or more gain TOUGH (1).",
+          "options": [
+            "Size 1: +1 IMPACT",
+            "Size 2: Critical Hit (1)",
+            "Size 3+: Tough (1)"
+          ]
         },
         {
           "id": "infested_drop",
@@ -4360,7 +4504,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "The base of the Zagara counts as an Entry Edge. Each Round, Friendly Units with a combined Supply cost of 1 may be Deployed via this Entry Edge."
+          "text": "The base of the Zagara counts as an Entry Edge. Each Round, Friendly Units with a combined Supply cost of 1 may be Deployed via this Entry Edge.",
+          "options": []
         },
         {
           "id": "indomitable",
@@ -4370,7 +4515,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "While Engaged, this Unit may target and be targeted by Unengaged Enemy Units. In both cases, the defending Unit gains an Evade Roll against those attacks."
+          "text": "While Engaged, this Unit may target and be targeted by Unengaged Enemy Units. In both cases, the defending Unit gains an Evade Roll against those attacks.",
+          "options": []
         },
         {
           "id": "devastating_charge",
@@ -4383,7 +4529,8 @@
             "target_number": 3
           },
           "frequency": "standard",
-          "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (6) 3+ effect."
+          "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (6) 3+ effect.",
+          "options": []
         }
       ],
       "upgrades": []
@@ -4452,7 +4599,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "When this Unit resolves a Special Ability that costs BM, it can remove one model from a Friendly Unit Within 4\" to generate 1 BM to spend towards that ability's cost."
+          "text": "When this Unit resolves a Special Ability that costs BM, it can remove one model from a Friendly Unit Within 4\" to generate 1 BM to spend towards that ability's cost.",
+          "options": []
         },
         {
           "id": "gestate_dark_swarm",
@@ -4464,7 +4612,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "Set a Dark Swarm token in an unoccupied space Within 4\" and Line of Sight of this Unit. The Dark Swarm token has DISPLACEMENT."
+          "text": "Set a Dark Swarm token in an unoccupied space Within 4\" and Line of Sight of this Unit. The Dark Swarm token has DISPLACEMENT.",
+          "options": []
         },
         {
           "id": "dark_swarm",
@@ -4476,7 +4625,8 @@
           },
           "impact": null,
           "frequency": "repeatable",
-          "text": "REPEATABLE. Use when a Friendly Unit Within 4\" of a Friendly Dark Swarm token is selected as the target of an attack. If this Unit is Within 4\" of the same token, the Targeted Friendly Unit is eligible to make an Evade Roll against that attack. If the targeted Unit is a Size 1, it gains a +1 Modifier to this Evade Roll."
+          "text": "REPEATABLE. Use when a Friendly Unit Within 4\" of a Friendly Dark Swarm token is selected as the target of an attack. If this Unit is Within 4\" of the same token, the Targeted Friendly Unit is eligible to make an Evade Roll against that attack. If the targeted Unit is a Size 1, it gains a +1 Modifier to this Evade Roll.",
+          "options": []
         },
         {
           "id": "devastating_charge",
@@ -4489,7 +4639,8 @@
             "target_number": 4
           },
           "frequency": "standard",
-          "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (4) 4+ effect."
+          "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (4) 4+ effect.",
+          "options": []
         }
       ],
       "upgrades": [
@@ -4508,7 +4659,8 @@
             "cost": null,
             "impact": null,
             "frequency": "standard",
-            "text": "When this Unit is nominated to deploy from the Reserves, it may resolve the PLACE (18) effect from the controlling player's Entry Edge. No model may be set Within 10\" of any Enemy model. This Unit's Activation ends."
+            "text": "When this Unit is nominated to deploy from the Reserves, it may resolve the PLACE (18) effect from the controlling player's Entry Edge. No model may be set Within 10\" of any Enemy model. This Unit's Activation ends.",
+            "options": []
           },
           "effects": []
         },
@@ -4529,7 +4681,8 @@
             },
             "impact": null,
             "frequency": "standard",
-            "text": "You may spend 1 to 3 BM to activate this ability. Set a Plague Blast Template Wholly Within 10\" and Line of Sight of this Unit. For each Unit that has at least one model whose base is partially covered by the template, roll 2 dice, plus 1 additional die for each model in that Unit whose base is partially covered. That Unit loses its HIDDEN Status, and, depending on the BM spent, it suffers NON-LETHAL DAMAGE (1) for: 1 BM: each result of 5+. 2 BM: each result of 4+. 3 BM: each result of 3+."
+            "text": "You may spend 1 to 3 BM to activate this ability. Set a Plague Blast Template Wholly Within 10\" and Line of Sight of this Unit. For each Unit that has at least one model whose base is partially covered by the template, roll 2 dice, plus 1 additional die for each model in that Unit whose base is partially covered. That Unit loses its HIDDEN Status, and, depending on the BM spent, it suffers NON-LETHAL DAMAGE (1) for: 1 BM: each result of 5+. 2 BM: each result of 4+. 3 BM: each result of 3+.",
+            "options": []
           },
           "effects": []
         },
@@ -4639,7 +4792,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "This Unit's Horizontal Coherency is 4\"."
+          "text": "This Unit's Horizontal Coherency is 4\".",
+          "options": []
         },
         {
           "id": "burrow_ambush",
@@ -4649,7 +4803,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "When this Unit is nominated to deploy from the Reserves, it may resolve the PLACE (18) effect from the controlling player's Entry Edge. No model may be set Within 10\" of any Enemy model. This Unit's Activation ends."
+          "text": "When this Unit is nominated to deploy from the Reserves, it may resolve the PLACE (18) effect from the controlling player's Entry Edge. No model may be set Within 10\" of any Enemy model. This Unit's Activation ends.",
+          "options": []
         },
         {
           "id": "zergling_reconstitution",
@@ -4661,7 +4816,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "Resolve the RESPAWN (2) effect, or RESPAWN (3) if the Unit is ON CREEP."
+          "text": "Resolve the RESPAWN (2) effect, or RESPAWN (3) if the Unit is ON CREEP.",
+          "options": []
         },
         {
           "id": "metabolic_boost",
@@ -4673,7 +4829,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "When determining Charge Distance for this Unit, roll 2D6 instead of D6 and use the higher result to add to the Unit's Speed characteristic."
+          "text": "When determining Charge Distance for this Unit, roll 2D6 instead of D6 and use the higher result to add to the Unit's Speed characteristic.",
+          "options": []
         },
         {
           "id": "devastating_charge",
@@ -4686,7 +4843,8 @@
             "target_number": 5
           },
           "frequency": "standard",
-          "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (1) 5+ effect."
+          "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (1) 5+ effect.",
+          "options": []
         },
         {
           "id": "debilitating_claws",
@@ -4696,7 +4854,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "After an Enemy Unit suffers Damage from this Unit, apply DEBUFF Hit (1) to each of that Unit's Weapons."
+          "text": "After an Enemy Unit suffers Damage from this Unit, apply DEBUFF Hit (1) to each of that Unit's Weapons.",
+          "options": []
         }
       ],
       "upgrades": []
@@ -4777,7 +4936,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "This Unit cannot gain the BURROWED Status, cannot be returned to Reserves, and is immune to the IMPACT keyword."
+          "text": "This Unit cannot gain the BURROWED Status, cannot be returned to Reserves, and is immune to the IMPACT keyword.",
+          "options": []
         },
         {
           "id": "source_of_creep",
@@ -4787,7 +4947,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "A Friendly or Enemy Ground Zerg Unit Within 6\" of this Unit, counts as being ON CREEP."
+          "text": "A Friendly or Enemy Ground Zerg Unit Within 6\" of this Unit, counts as being ON CREEP.",
+          "options": []
         },
         {
           "id": "detection",
@@ -4797,7 +4958,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "While Enemy Units are Within 6\" of this Unit, they lose HIDDEN Status."
+          "text": "While Enemy Units are Within 6\" of this Unit, they lose HIDDEN Status.",
+          "options": []
         },
         {
           "id": "burrow_ambush",
@@ -4807,7 +4969,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "When this Unit is nominated to deploy from the Reserves, it may resolve the PLACE (18) effect from the controlling player's Entry Edge. No model may be set Within 10\" of any Enemy model. This Unit's Activation ends."
+          "text": "When this Unit is nominated to deploy from the Reserves, it may resolve the PLACE (18) effect from the controlling player's Entry Edge. No model may be set Within 10\" of any Enemy model. This Unit's Activation ends.",
+          "options": []
         },
         {
           "id": "bombard",
@@ -4819,7 +4982,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "Set a Bile Bomb token on the battlefield Within 24\" of this Unit. When this Unit resolves a Ranged Attack using the Bile Bomb weapon profile this Round, it may choose to ignore the weapon's standard Range characteristic. If it does, it may target an Enemy Unit that is Within 3\" of that token (Line of Sight is not required), ignoring the HIDDEN Status. After the attack is fully resolved, remove the Bile Bomb token from the battlefield. When the Bile Bomb token is about to be removed, set a Creep Tumor token in base-to-base contact with it. The Bile Bomb token has DISPLACEMENT."
+          "text": "Set a Bile Bomb token on the battlefield Within 24\" of this Unit. When this Unit resolves a Ranged Attack using the Bile Bomb weapon profile this Round, it may choose to ignore the weapon's standard Range characteristic. If it does, it may target an Enemy Unit that is Within 3\" of that token (Line of Sight is not required), ignoring the HIDDEN Status. After the attack is fully resolved, remove the Bile Bomb token from the battlefield. When the Bile Bomb token is about to be removed, set a Creep Tumor token in base-to-base contact with it. The Bile Bomb token has DISPLACEMENT.",
+          "options": []
         },
         {
           "id": "indomitable",
@@ -4829,7 +4993,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "While Engaged, this Unit may target and be targeted by Unengaged Enemy Units. In both cases, the defending Unit gains an Evade Roll against those attacks."
+          "text": "While Engaged, this Unit may target and be targeted by Unengaged Enemy Units. In both cases, the defending Unit gains an Evade Roll against those attacks.",
+          "options": []
         }
       ],
       "upgrades": []
@@ -4905,7 +5070,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "When determining Charge Distance for this Unit, roll 2D6 instead of D6 and use the higher result to add to the Unit's Speed characteristic."
+          "text": "When determining Charge Distance for this Unit, roll 2D6 instead of D6 and use the higher result to add to the Unit's Speed characteristic.",
+          "options": []
         },
         {
           "id": "devastating_charge",
@@ -4918,7 +5084,8 @@
             "target_number": 4
           },
           "frequency": "standard",
-          "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (3) 4+ effect."
+          "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (3) 4+ effect.",
+          "options": []
         }
       ],
       "upgrades": [
@@ -4939,7 +5106,8 @@
             },
             "impact": null,
             "frequency": "standard",
-            "text": "This Unit performs a 2\" Move action. This does not count towards its action limit."
+            "text": "This Unit performs a 2\" Move action. This does not count towards its action limit.",
+            "options": []
           },
           "effects": []
         },
@@ -4958,7 +5126,8 @@
             "cost": null,
             "impact": null,
             "frequency": "standard",
-            "text": "When this Unit resolves IMPACT, each eligible model generates 1 additional IMPACT die."
+            "text": "When this Unit resolves IMPACT, each eligible model generates 1 additional IMPACT die.",
+            "options": []
           },
           "effects": []
         },
@@ -4977,7 +5146,8 @@
             "cost": null,
             "impact": null,
             "frequency": "standard",
-            "text": "When this Unit makes a Close Combat Attack, if the target is Engaged with at least 1 other Friendly Unit, this Unit's Close Combat Weapon gains PRECISION (2)."
+            "text": "When this Unit makes a Close Combat Attack, if the target is Engaged with at least 1 other Friendly Unit, this Unit's Close Combat Weapon gains PRECISION (2).",
+            "options": []
           },
           "effects": []
         },
@@ -4998,7 +5168,8 @@
             },
             "impact": null,
             "frequency": "standard",
-            "text": "When this Unit is not Activated and receives Damage, the controlling player may count this Unit as Activated in this Phase (flip its Activation Marker) to reduce the Total Damage by 2."
+            "text": "When this Unit is not Activated and receives Damage, the controlling player may count this Unit as Activated in this Phase (flip its Activation Marker) to reduce the Total Damage by 2.",
+            "options": []
           },
           "effects": []
         }
@@ -5073,7 +5244,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "This Unit gains TOUGH (2) on the first Armour Roll each Round."
+          "text": "This Unit gains TOUGH (2) on the first Armour Roll each Round.",
+          "options": []
         },
         {
           "id": "leg_enhancements",
@@ -5085,7 +5257,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "This Unit performs a 2\" Move action. This does not count towards its action limit."
+          "text": "This Unit performs a 2\" Move action. This does not count towards its action limit.",
+          "options": []
         },
         {
           "id": "charge",
@@ -5097,7 +5270,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "When determining Charge Distance for this Unit, roll 2D6 instead of D6 and use the higher result to add to the Unit's Speed characteristic."
+          "text": "When determining Charge Distance for this Unit, roll 2D6 instead of D6 and use the higher result to add to the Unit's Speed characteristic.",
+          "options": []
         },
         {
           "id": "devastating_charge",
@@ -5110,7 +5284,8 @@
             "target_number": 4
           },
           "frequency": "standard",
-          "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (3) 4+ effect."
+          "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (3) 4+ effect.",
+          "options": []
         },
         {
           "id": "titan_killers",
@@ -5120,7 +5295,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "When this Unit makes a Close Combat Attack, and the target is Size 3 or larger, the weapon's Damage characteristic is treated as 2."
+          "text": "When this Unit makes a Close Combat Attack, and the target is Size 3 or larger, the weapon's Damage characteristic is treated as 2.",
+          "options": []
         },
         {
           "id": "precognition",
@@ -5130,7 +5306,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "This Unit is eligible to make an Evade roll against all attacks targeting it."
+          "text": "This Unit is eligible to make an Evade roll against all attacks targeting it.",
+          "options": []
         }
       ],
       "upgrades": []
@@ -5225,7 +5402,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "This Unit's Horizontal Coherency is 4\"."
+          "text": "This Unit's Horizontal Coherency is 4\".",
+          "options": []
         },
         {
           "id": "blink",
@@ -5237,7 +5415,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "Resolve the PLACE (6) effect. Models set by this effect cannot be set up Within the Engagement Range of any Enemy Unit."
+          "text": "Resolve the PLACE (6) effect. Models set by this effect cannot be set up Within the Engagement Range of any Enemy Unit.",
+          "options": []
         }
       ],
       "upgrades": [
@@ -5257,7 +5436,8 @@
             "cost": null,
             "impact": null,
             "frequency": "standard",
-            "text": "When this Unit attacks an Enemy Unit that has already been Activated during this Phase, its Particle Disruptors gain INSTANT for that attack."
+            "text": "When this Unit attacks an Enemy Unit that has already been Activated during this Phase, its Particle Disruptors gain INSTANT for that attack.",
+            "options": []
           },
           "effects": []
         },
@@ -5279,7 +5459,8 @@
             },
             "impact": null,
             "frequency": "standard",
-            "text": "This Unit gains HIDDEN Status until it performs another action."
+            "text": "This Unit gains HIDDEN Status until it performs another action.",
+            "options": []
           },
           "effects": []
         }
@@ -5376,7 +5557,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "Use when a Friendly Unit Within 4\" receives a DEBUFF. Remove all DEBUFFS from it."
+          "text": "Use when a Friendly Unit Within 4\" receives a DEBUFF. Remove all DEBUFFS from it.",
+          "options": []
         },
         {
           "id": "force_field",
@@ -5388,7 +5570,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "Set a Force Field token Within 8\" in an unoccupied space. Units of Size 2 or lower cannot move across Force Fields. Models of Size 3 or more can move over it, and it's then removed."
+          "text": "Set a Force Field token Within 8\" in an unoccupied space. Units of Size 2 or lower cannot move across Force Fields. Models of Size 3 or more can move over it, and it's then removed.",
+          "options": []
         },
         {
           "id": "guardian_shield",
@@ -5400,7 +5583,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "All Ranged Attacks targeting a Friendly Unit Within 4\" (Line of Sight is not required) are made with 1 fewer die in the Attack Pool."
+          "text": "All Ranged Attacks targeting a Friendly Unit Within 4\" (Line of Sight is not required) are made with 1 fewer die in the Attack Pool.",
+          "options": []
         }
       ],
       "upgrades": [
@@ -5421,7 +5605,8 @@
             },
             "impact": null,
             "frequency": "standard",
-            "text": "When an Enemy Unit declares a Ranged Attack against a Friendly Unit Within 4\", the targeted Friendly Unit is eligible to make an Evade Roll against that attack."
+            "text": "When an Enemy Unit declares a Ranged Attack against a Friendly Unit Within 4\", the targeted Friendly Unit is eligible to make an Evade Roll against that attack.",
+            "options": []
           },
           "effects": []
         },
@@ -5442,7 +5627,8 @@
             },
             "impact": null,
             "frequency": "standard",
-            "text": "Set a Force Field token Within 8\" in an unoccupied space. Units of Size 2 or lower cannot move across Force Fields. Models of Size 3 or more can move over it, and it's then removed."
+            "text": "Set a Force Field token Within 8\" in an unoccupied space. Units of Size 2 or lower cannot move across Force Fields. Models of Size 3 or more can move over it, and it's then removed.",
+            "options": []
           },
           "effects": []
         }
@@ -5538,7 +5724,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "All Weapons of Friendly Units targeting an Enemy Unit Within 4\" of this Unit's Shade token gain PRECISION (1)."
+          "text": "All Weapons of Friendly Units targeting an Enemy Unit Within 4\" of this Unit's Shade token gain PRECISION (1).",
+          "options": []
         },
         {
           "id": "psionic_transfer",
@@ -5550,7 +5737,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "Set a Shade token Wholly Within 12\" of any model in this Unit. At the End of the Round, the controlling player may set all models of this Unit In Coherency, treating the Shade token as the Leading Model. The Shade token has DISPLACEMENT."
+          "text": "Set a Shade token Wholly Within 12\" of any model in this Unit. At the End of the Round, the controlling player may set all models of this Unit In Coherency, treating the Shade token as the Leading Model. The Shade token has DISPLACEMENT.",
+          "options": []
         }
       ],
       "upgrades": [
@@ -5632,7 +5820,8 @@
             },
             "impact": null,
             "frequency": "standard",
-            "text": "This Unit's Glaive Cannon gains BUFF RoA (1)."
+            "text": "This Unit's Glaive Cannon gains BUFF RoA (1).",
+            "options": []
           },
           "effects": []
         }
@@ -5722,7 +5911,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "Treat this Unit's Supply characteristic as increased by 1 for Controlling and Contesting Mission Markers, completing objectives, and resolving Disengage checks."
+          "text": "Treat this Unit's Supply characteristic as increased by 1 for Controlling and Contesting Mission Markers, completing objectives, and resolving Disengage checks.",
+          "options": []
         },
         {
           "id": "phase_prism",
@@ -5732,7 +5922,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "When Artanis is nominated to deploy from Reserves, it may resolve the PLACE (0) effect from another Friendly Unit (in base-to-base contact with a model of that Unit). That Friendly Unit is removed from the battlefield and returned to Reserves. Artanis's Activation then ends."
+          "text": "When Artanis is nominated to deploy from Reserves, it may resolve the PLACE (0) effect from another Friendly Unit (in base-to-base contact with a model of that Unit). That Friendly Unit is removed from the battlefield and returned to Reserves. Artanis's Activation then ends.",
+          "options": []
         },
         {
           "id": "hierarchs_stand",
@@ -5744,7 +5935,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "When another Friendly Unit Within 8\" is declared as the target of a Ranged Attack and Artanis is a valid target, redirect the attack to this Unit. This Unit is eligible to make an Evade Roll against the redirected attack. This Special Ability remains active until the End of the current Activation."
+          "text": "When another Friendly Unit Within 8\" is declared as the target of a Ranged Attack and Artanis is a valid target, redirect the attack to this Unit. This Unit is eligible to make an Evade Roll against the redirected attack. This Special Ability remains active until the End of the current Activation.",
+          "options": []
         },
         {
           "id": "lightning_dash",
@@ -5756,7 +5948,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "After this Unit resolves a successful Charge action, it may declare a second Charge action against a different Enemy Unit, ignoring the Engaged restriction. The Devastating Charge ability does not trigger a second time."
+          "text": "After this Unit resolves a successful Charge action, it may declare a second Charge action against a different Enemy Unit, ignoring the Engaged restriction. The Devastating Charge ability does not trigger a second time.",
+          "options": []
         },
         {
           "id": "devastating_charge",
@@ -5769,7 +5962,8 @@
             "target_number": 4
           },
           "frequency": "standard",
-          "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (6) 4+ effect."
+          "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (6) 4+ effect.",
+          "options": []
         }
       ],
       "upgrades": []
@@ -5894,7 +6088,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "Use when this Unit is selected as the target of an attack. If this Unit has the Shielded Status, the Damage characteristic of the attacking weapon is treated as a maximum of 1 for this attack."
+          "text": "Use when this Unit is selected as the target of an attack. If this Unit has the Shielded Status, the Damage characteristic of the attacking weapon is treated as a maximum of 1 for this attack.",
+          "options": []
         },
         {
           "id": "indomitable",
@@ -5904,7 +6099,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "While Engaged, this Unit may target and be targeted by Unengaged Enemy Units. In both cases, the defending Unit gains an Evade Roll against those attacks."
+          "text": "While Engaged, this Unit may target and be targeted by Unengaged Enemy Units. In both cases, the defending Unit gains an Evade Roll against those attacks.",
+          "options": []
         },
         {
           "id": "devastating_charge",
@@ -5917,7 +6113,8 @@
             "target_number": 3
           },
           "frequency": "standard",
-          "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (4) 3+ effect."
+          "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (4) 3+ effect.",
+          "options": []
         }
       ],
       "upgrades": [
@@ -5938,7 +6135,8 @@
             },
             "impact": null,
             "frequency": "standard",
-            "text": "Use before this Unit makes an Armour Roll. If this Unit has the Shielded Status, it gains TOUGH (2) for this roll."
+            "text": "Use before this Unit makes an Armour Roll. If this Unit has the Shielded Status, it gains TOUGH (2) for this roll.",
+            "options": []
           },
           "effects": []
         },
@@ -6044,7 +6242,8 @@
             "cost": null,
             "impact": null,
             "frequency": "standard",
-            "text": "While this Unit is Within 3\" of a Mission Marker, its Ranged Weapons gain CRITICAL HIT (1) when targeting an Enemy Unit that is also Within 3\" of that same Mission Marker."
+            "text": "While this Unit is Within 3\" of a Mission Marker, its Ranged Weapons gain CRITICAL HIT (1) when targeting an Enemy Unit that is also Within 3\" of that same Mission Marker.",
+            "options": []
           },
           "effects": []
         },
@@ -6063,7 +6262,8 @@
             "cost": null,
             "impact": null,
             "frequency": "standard",
-            "text": "When this Unit makes a Ranged Attack, if the target Unit is more than 8\" away, the attacking weapons gain PRECISION (1)."
+            "text": "When this Unit makes a Ranged Attack, if the target Unit is more than 8\" away, the attacking weapons gain PRECISION (1).",
+            "options": []
           },
           "effects": []
         }
@@ -6139,7 +6339,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "After this Unit fully resolves an Action, it gains the HIDDEN Status."
+          "text": "After this Unit fully resolves an Action, it gains the HIDDEN Status.",
+          "options": []
         },
         {
           "id": "prophetic_vision",
@@ -6151,7 +6352,8 @@
           },
           "impact": null,
           "frequency": "repeatable",
-          "text": "REPEATABLE. Use when this Unit is selected as the target of an attack. This Unit's Evade characteristic is treated as 4+ against this attack and cannot be modified."
+          "text": "REPEATABLE. Use when this Unit is selected as the target of an attack. This Unit's Evade characteristic is treated as 4+ against this attack and cannot be modified.",
+          "options": []
         },
         {
           "id": "sentenced_to_death",
@@ -6163,7 +6365,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "Target Enemy Unit on the battlefield. Whenever Zeratul makes a Close Combat Attack targeting the selected Unit, its weapon gains CRITICAL HIT (2)."
+          "text": "Target Enemy Unit on the battlefield. Whenever Zeratul makes a Close Combat Attack targeting the selected Unit, its weapon gains CRITICAL HIT (2).",
+          "options": []
         },
         {
           "id": "void_prison",
@@ -6175,7 +6378,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "Set a Faction Indicator on the battlefield Within 8\" of this Unit. While Enemy Units are Within 2\" of this Faction Indicator they suffer DEBUFF Speed (2)."
+          "text": "Set a Faction Indicator on the battlefield Within 8\" of this Unit. While Enemy Units are Within 2\" of this Faction Indicator they suffer DEBUFF Speed (2).",
+          "options": []
         },
         {
           "id": "void_blink",
@@ -6187,7 +6391,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "If Unengaged, resolve the PLACE (6) effect."
+          "text": "If Unengaged, resolve the PLACE (6) effect.",
+          "options": []
         },
         {
           "id": "devastating_charge",
@@ -6200,7 +6405,8 @@
             "target_number": 4
           },
           "frequency": "standard",
-          "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (4) 4+ effect."
+          "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (4) 4+ effect.",
+          "options": []
         },
         {
           "id": "shadow_strike",
@@ -6212,7 +6418,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "All Enemy Units Engaged with this Unit suffer HITS 4 (1)."
+          "text": "All Enemy Units Engaged with this Unit suffer HITS 4 (1).",
+          "options": []
         }
       ],
       "upgrades": []
@@ -6312,7 +6519,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "This Unit gains HIDDEN Status until it performs another action."
+          "text": "This Unit gains HIDDEN Status until it performs another action.",
+          "options": []
         },
         {
           "id": "nerazim_farsight",
@@ -6322,7 +6530,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "While Enemy Units are Within 6\" of this Unit's Shade token, they lose HIDDEN Status."
+          "text": "While Enemy Units are Within 6\" of this Unit's Shade token, they lose HIDDEN Status.",
+          "options": []
         },
         {
           "id": "psionic_transfer",
@@ -6334,7 +6543,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "Set a Shade token Wholly Within 12\" of any model in this Unit. At the End of the Round, the controlling player may set all models of this Unit In Coherency, treating the Shade token as the Leading Model. The Shade token has DISPLACEMENT."
+          "text": "Set a Shade token Wholly Within 12\" of any model in this Unit. At the End of the Round, the controlling player may set all models of this Unit In Coherency, treating the Shade token as the Leading Model. The Shade token has DISPLACEMENT.",
+          "options": []
         }
       ],
       "upgrades": []
@@ -6425,7 +6635,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "Treat this Unit's Supply characteristic as increased by 1 for Controlling and Contesting Mission Markers, completing objectives, and resolving Disengage checks."
+          "text": "Treat this Unit's Supply characteristic as increased by 1 for Controlling and Contesting Mission Markers, completing objectives, and resolving Disengage checks.",
+          "options": []
         },
         {
           "id": "force_wall",
@@ -6437,7 +6648,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "Set two Force Wall tokens Wholly Within 8\" in an unoccupied space. Units of Size 2 or lower cannot move across the Force Wall. Models of Size 3 or more can move over it, and it's then removed."
+          "text": "Set two Force Wall tokens Wholly Within 8\" in an unoccupied space. Units of Size 2 or lower cannot move across the Force Wall. Models of Size 3 or more can move over it, and it's then removed.",
+          "options": []
         },
         {
           "id": "executors_will",
@@ -6449,7 +6661,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "Target two Enemy Units on the battlefield (Line of Sight is not required) and place a Faction Indicator next to each of them. During the next Assault Phase, if either of these Units ends its Activation while its Faction Indicator remains on the battlefield, you may Activate two Friendly Units consecutively. Remove both Faction Indicators after any Enemy Unit completes its Activation in the following Assault Phase."
+          "text": "Target two Enemy Units on the battlefield (Line of Sight is not required) and place a Faction Indicator next to each of them. During the next Assault Phase, if either of these Units ends its Activation while its Faction Indicator remains on the battlefield, you may Activate two Friendly Units consecutively. Remove both Faction Indicators after any Enemy Unit completes its Activation in the following Assault Phase.",
+          "options": []
         },
         {
           "id": "khalas_gift",
@@ -6461,7 +6674,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "Target another Friendly Biological Unit Within 12\". Until the End of the Round, the first Special Ability it resolves has its PE cost reduced by 1 (to a minimum of 0)."
+          "text": "Target another Friendly Biological Unit Within 12\". Until the End of the Round, the first Special Ability it resolves has its PE cost reduced by 1 (to a minimum of 0).",
+          "options": []
         },
         {
           "id": "telekinetic_push",
@@ -6473,7 +6687,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "Set each Friendly Force Wall token Wholly Within 6\" of its current position."
+          "text": "Set each Friendly Force Wall token Wholly Within 6\" of its current position.",
+          "options": []
         },
         {
           "id": "psi_lightning",
@@ -6485,7 +6700,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "Each Unit Within 2\" of one or more Friendly Force Wall tokens suffers 1 Damage."
+          "text": "Each Unit Within 2\" of one or more Friendly Force Wall tokens suffers 1 Damage.",
+          "options": []
         }
       ],
       "upgrades": []
@@ -6589,7 +6805,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "While this Unit's Current Supply Value is 2, it gains the following effects: The first Special Ability resolved by this Unit each Round has its PE cost reduced by 1 (to a minimum of 0). Apply a +1 Modifier to the dice rolled for its Psionic Storm Special Ability."
+          "text": "While this Unit's Current Supply Value is 2, it gains the following effects: The first Special Ability resolved by this Unit each Round has its PE cost reduced by 1 (to a minimum of 0). Apply a +1 Modifier to the dice rolled for its Psionic Storm Special Ability.",
+          "options": []
         },
         {
           "id": "feedback",
@@ -6601,7 +6818,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "Target one Enemy Mechanical or Psionic Unit Within 8\". Until the End of the Round, after that Unit resolves an Active or Reaction Special Ability (excluding abilities granted by a Tactical Card or Faction Card), it suffers NON-LETHAL DAMAGE (3)."
+          "text": "Target one Enemy Mechanical or Psionic Unit Within 8\". Until the End of the Round, after that Unit resolves an Active or Reaction Special Ability (excluding abilities granted by a Tactical Card or Faction Card), it suffers NON-LETHAL DAMAGE (3).",
+          "options": []
         }
       ],
       "upgrades": [
@@ -6623,7 +6841,8 @@
             },
             "impact": null,
             "frequency": "standard",
-            "text": "Set a Psionic Storm token Within 10\" and Line of Sight of this Unit. This token is not removed if this Unit is Destroyed. At the End of each Phase, set a Psionic Storm Blast Template on the centre of this token. For each Unit that has at least one model whose base is partially covered by the template, roll 3 dice, plus 1 additional die for each model in that Unit whose base is partially covered. For each result of 5+, that Unit suffers an effect depending on the current Phase: Movement Phase: NON-LETHAL DAMAGE (1). Assault Phase: 1 Damage. If multiple effects trigger at the End of the Assault Phase, resolve them in the order specified in Part 8.9.4."
+            "text": "Set a Psionic Storm token Within 10\" and Line of Sight of this Unit. This token is not removed if this Unit is Destroyed. At the End of each Phase, set a Psionic Storm Blast Template on the centre of this token. For each Unit that has at least one model whose base is partially covered by the template, roll 3 dice, plus 1 additional die for each model in that Unit whose base is partially covered. For each result of 5+, that Unit suffers an effect depending on the current Phase: Movement Phase: NON-LETHAL DAMAGE (1). Assault Phase: 1 Damage. If multiple effects trigger at the End of the Assault Phase, resolve them in the order specified in Part 8.9.4.",
+            "options": []
           },
           "effects": []
         },
@@ -6645,7 +6864,8 @@
             },
             "impact": null,
             "frequency": "standard",
-            "text": "Target one Friendly Unit Within 12\". Until the End of the Round, that Unit is eligible to make an Evade Roll against any attacks targeting it."
+            "text": "Target one Friendly Unit Within 12\". Until the End of the Round, that Unit is eligible to make an Evade Roll against any attacks targeting it.",
+            "options": []
           },
           "effects": []
         }
@@ -6744,7 +6964,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "Use when the Current Supply Value of another Friendly Unit Within 8\" of this Unit is reduced. Return one Non-Unique Exhausted Tactical Card to the Ready state."
+          "text": "Use when the Current Supply Value of another Friendly Unit Within 8\" of this Unit is reduced. Return one Non-Unique Exhausted Tactical Card to the Ready state.",
+          "options": []
         },
         {
           "id": "warp_in",
@@ -6756,7 +6977,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "Resolve the PLACE (6) effect."
+          "text": "Resolve the PLACE (6) effect.",
+          "options": []
         },
         {
           "id": "psionic_gale",
@@ -6768,7 +6990,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "Set a Psionic Storm token Within 10\" and Line of Sight of this Unit. This token is not removed if this Unit is Destroyed. At the End of each Phase, set a Psionic Storm Blast Template on the centre of this token. For each Unit that has at least one model whose base is partially covered by the template, roll 3 dice, plus 1 additional die for each model in that Unit whose base is partially covered. For each result of 4+, that Unit suffers an effect depending on the current Phase: Movement Phase: NON-LETHAL DAMAGE (1). Assault Phase: 1 Damage. If multiple effects trigger at the End of the Assault Phase, resolve them in the order specified in Part 8.9.4."
+          "text": "Set a Psionic Storm token Within 10\" and Line of Sight of this Unit. This token is not removed if this Unit is Destroyed. At the End of each Phase, set a Psionic Storm Blast Template on the centre of this token. For each Unit that has at least one model whose base is partially covered by the template, roll 3 dice, plus 1 additional die for each model in that Unit whose base is partially covered. For each result of 4+, that Unit suffers an effect depending on the current Phase: Movement Phase: NON-LETHAL DAMAGE (1). Assault Phase: 1 Damage. If multiple effects trigger at the End of the Assault Phase, resolve them in the order specified in Part 8.9.4.",
+          "options": []
         },
         {
           "id": "feedback",
@@ -6780,7 +7003,8 @@
           },
           "impact": null,
           "frequency": "standard",
-          "text": "Target one Enemy Mechanical or Psionic Unit Within 8\". Until the End of the Round, after that Unit resolves an Active or Reaction Special Ability (excluding abilities granted by a Tactical Card or Faction Card), it suffers NON-LETHAL DAMAGE (3)."
+          "text": "Target one Enemy Mechanical or Psionic Unit Within 8\". Until the End of the Round, after that Unit resolves an Active or Reaction Special Ability (excluding abilities granted by a Tactical Card or Faction Card), it suffers NON-LETHAL DAMAGE (3).",
+          "options": []
         }
       ],
       "upgrades": []
@@ -6809,7 +7033,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "The active Unit ignores the Disengage penalty for the remainder of the Round."
+          "text": "The active Unit ignores the Disengage penalty for the remainder of the Round.",
+          "options": []
         },
         {
           "id": "terran_tenacity",
@@ -6819,7 +7044,8 @@
           "cost": null,
           "impact": null,
           "frequency": "once_per_game",
-          "text": "Once per Game. Immediately claim the First Player Marker. No other player may claim the First Player Marker for the remainder of this Phase."
+          "text": "Once per Game. Immediately claim the First Player Marker. No other player may claim the First Player Marker for the remainder of this Phase.",
+          "options": []
         }
       ]
     },
@@ -6845,7 +7071,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "Set a Friendly Point Defence Drone Unit anywhere on the battlefield, more than 1\" away from any Enemy model. Remove this Unit at the End of the Round."
+          "text": "Set a Friendly Point Defence Drone Unit anywhere on the battlefield, more than 1\" away from any Enemy model. Remove this Unit at the End of the Round.",
+          "options": []
         },
         {
           "id": "ready_for_pickup",
@@ -6855,7 +7082,8 @@
           "cost": null,
           "impact": null,
           "frequency": "once_per_game",
-          "text": "Once Per Game. The active Unit resolves the PLACE (12) effect. Models set by this effect cannot be set up Within the Engagement Range of any Enemy Unit. This resolves instead of performing a standard action."
+          "text": "Once Per Game. The active Unit resolves the PLACE (12) effect. Models set by this effect cannot be set up Within the Engagement Range of any Enemy Unit. This resolves instead of performing a standard action.",
+          "options": []
         }
       ]
     },
@@ -6881,7 +7109,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "Set a Friendly Sabotage Drone Unit Within 12\" of a Friendly Unit, more than 1\" away from any Enemy model. Remove this Unit at the End of the Round."
+          "text": "Set a Friendly Sabotage Drone Unit Within 12\" of a Friendly Unit, more than 1\" away from any Enemy model. Remove this Unit at the End of the Round.",
+          "options": []
         },
         {
           "id": "mark_for_death",
@@ -6891,7 +7120,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "Target an Enemy Unit on the battlefield. When a Friendly Unit makes an Attack targeting that Unit, its first Melee or Ranged Weapon used gains CRITICAL HIT (1) and PRECISION (1)."
+          "text": "Target an Enemy Unit on the battlefield. When a Friendly Unit makes an Attack targeting that Unit, its first Melee or Ranged Weapon used gains CRITICAL HIT (1) and PRECISION (1).",
+          "options": []
         }
       ]
     },
@@ -6917,7 +7147,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "During Army Building, select exactly one Creep Card and add it to their Army List, paying its listed cost (if any)."
+          "text": "During Army Building, select exactly one Creep Card and add it to their Army List, paying its listed cost (if any).",
+          "options": []
         },
         {
           "id": "rapid_burrowing",
@@ -6927,7 +7158,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "Select one Friendly, Unengaged Ground Zerg Unit on the battlefield. That Unit gains the Burrowed Status, even if it has already been Activated this Round."
+          "text": "Select one Friendly, Unengaged Ground Zerg Unit on the battlefield. That Unit gains the Burrowed Status, even if it has already been Activated this Round.",
+          "options": []
         },
         {
           "id": "brood_instinct",
@@ -6937,7 +7169,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "Use before a Friendly Unit makes an Evade Roll. Apply a +1 Modifier to that roll."
+          "text": "Use before a Friendly Unit makes an Evade Roll. Apply a +1 Modifier to that roll.",
+          "options": []
         }
       ]
     },
@@ -6963,7 +7196,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "During Army Building, select exactly one Creep Card and add it to their Army List, paying its listed cost (if any)."
+          "text": "During Army Building, select exactly one Creep Card and add it to their Army List, paying its listed cost (if any).",
+          "options": []
         },
         {
           "id": "omega_network",
@@ -6973,7 +7207,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "If there is no Friendly Omega Worm on the battlefield, set a Friendly Omega Worm Unit anywhere on GROUND LEVEL of the battlefield, more than 10\" away from any Enemy model. This Round, the Omega Worm is not eligible to use its Special Abilities (excluding Structure)."
+          "text": "If there is no Friendly Omega Worm on the battlefield, set a Friendly Omega Worm Unit anywhere on GROUND LEVEL of the battlefield, more than 10\" away from any Enemy model. This Round, the Omega Worm is not eligible to use its Special Abilities (excluding Structure).",
+          "options": []
         },
         {
           "id": "wild_mutation",
@@ -6983,7 +7218,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "If the active unit is ON CREEP, the unit gains BUFF Speed (1) and its first used Weapon gains PRECISION (1)."
+          "text": "If the active unit is ON CREEP, the unit gains BUFF Speed (1) and its first used Weapon gains PRECISION (1).",
+          "options": []
         }
       ]
     },
@@ -7009,7 +7245,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "During Army Building, select exactly one Creep Card and add it to their Army List, paying its listed cost (if any)."
+          "text": "During Army Building, select exactly one Creep Card and add it to their Army List, paying its listed cost (if any).",
+          "options": []
         },
         {
           "id": "scourge_queen",
@@ -7019,7 +7256,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "If the active Unit contains more models than the combined number of models in all Engaged Enemy Units, its Close Combat Weapons gain INSTANT and PRECISION (4)."
+          "text": "If the active Unit contains more models than the combined number of models in all Engaged Enemy Units, its Close Combat Weapons gain INSTANT and PRECISION (4).",
+          "options": []
         },
         {
           "id": "instinctive_reaction",
@@ -7029,7 +7267,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "Use when an Enemy Unit declares a Close Combat Attack against a Friendly Unit. That Friendly Unit becomes eligible to make an Evade Roll against that attack."
+          "text": "Use when an Enemy Unit declares a Close Combat Attack against a Friendly Unit. That Friendly Unit becomes eligible to make an Evade Roll against that attack.",
+          "options": []
         }
       ]
     },
@@ -7055,7 +7294,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "If there is no Friendly Pylon on the battlefield, set a Friendly Pylon Unit anywhere on the GROUND LEVEL of the battlefield more than 10\" away from any Enemy model. This Round, the Pylon is not eligible to use its Special Abilities (excluding Structure)."
+          "text": "If there is no Friendly Pylon on the battlefield, set a Friendly Pylon Unit anywhere on the GROUND LEVEL of the battlefield more than 10\" away from any Enemy model. This Round, the Pylon is not eligible to use its Special Abilities (excluding Structure).",
+          "options": []
         },
         {
           "id": "bound_by_the_khala",
@@ -7065,7 +7305,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "At the end of the active Unit's Activation, select one other Friendly Unit eligible to Activate in the current Phase. Immediately Activate that Unit."
+          "text": "At the end of the active Unit's Activation, select one other Friendly Unit eligible to Activate in the current Phase. Immediately Activate that Unit.",
+          "options": []
         }
       ]
     },
@@ -7091,7 +7332,8 @@
           "cost": null,
           "impact": null,
           "frequency": "once_per_game",
-          "text": "Once per Game. Set a Faction Indicator anywhere on the battlefield. All Friendly Protoss Units Within 6\" of this Faction Indicator are removed from the battlefield and returned to Reserves."
+          "text": "Once per Game. Set a Faction Indicator anywhere on the battlefield. All Friendly Protoss Units Within 6\" of this Faction Indicator are removed from the battlefield and returned to Reserves.",
+          "options": []
         },
         {
           "id": "daeuhl",
@@ -7101,7 +7343,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "When a Friendly Unit receives Damage, reduce the Total Damage by 2 (to a minimum of 1)."
+          "text": "When a Friendly Unit receives Damage, reduce the Total Damage by 2 (to a minimum of 1).",
+          "options": []
         }
       ]
     },
@@ -7127,7 +7370,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "If a Friendly Unit loses the HIDDEN Status, it gains BUFF Speed (2) and its first Weapon used gains CRITICAL HIT (2)."
+          "text": "If a Friendly Unit loses the HIDDEN Status, it gains BUFF Speed (2) and its first Weapon used gains CRITICAL HIT (2).",
+          "options": []
         },
         {
           "id": "darkness_descends",
@@ -7137,7 +7381,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "The active Biological Unit gains the HIDDEN Status until the End of the Round."
+          "text": "The active Biological Unit gains the HIDDEN Status until the End of the Round.",
+          "options": []
         }
       ]
     },
@@ -7163,7 +7408,8 @@
           "cost": null,
           "impact": null,
           "frequency": "once_per_game",
-          "text": "Once per Game. Select up to two of your Exhausted Tactical Cards. Return them to the Ready state."
+          "text": "Once per Game. Select up to two of your Exhausted Tactical Cards. Return them to the Ready state.",
+          "options": []
         },
         {
           "id": "khassar_de_templari",
@@ -7173,7 +7419,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "Instead of performing an action, select one other Friendly Biological Unit that has already been Activated this Phase. That Unit immediately performs one action available in the current Phase, then suffers NON-LETHAL DAMAGE (3)."
+          "text": "Instead of performing an action, select one other Friendly Biological Unit that has already been Activated this Phase. That Unit immediately performs one action available in the current Phase, then suffers NON-LETHAL DAMAGE (3).",
+          "options": []
         }
       ]
     }
@@ -7204,7 +7451,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "The active Biological Unit performs a 2\" Move action. This does not count towards its action limit."
+          "text": "The active Biological Unit performs a 2\" Move action. This does not count towards its action limit.",
+          "options": []
         }
       ]
     },
@@ -7233,7 +7481,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "The active Biological Unit performs a 2\" Move action. This does not count towards its action limit."
+          "text": "The active Biological Unit performs a 2\" Move action. This does not count towards its action limit.",
+          "options": []
         },
         {
           "id": "lets_have_a_blast",
@@ -7243,7 +7492,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "The active Biological Unit's first Ranged Weapon used gains ANTI-EVADE (1)."
+          "text": "The active Biological Unit's first Ranged Weapon used gains ANTI-EVADE (1).",
+          "options": []
         }
       ]
     },
@@ -7272,7 +7522,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "The active Biological Unit performs a 2\" Move action. This does not count towards its action limit."
+          "text": "The active Biological Unit performs a 2\" Move action. This does not count towards its action limit.",
+          "options": []
         },
         {
           "id": "armed_and_ready",
@@ -7282,7 +7533,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "The active Biological Unit Deploys from any table edge that is not a player's Entry Edge. No model may be placed Within 10\" of any Enemy model. This ability cannot be used if another Friendly Biological Unit has already been Deployed this Round."
+          "text": "The active Biological Unit Deploys from any table edge that is not a player's Entry Edge. No model may be placed Within 10\" of any Enemy model. This ability cannot be used if another Friendly Biological Unit has already been Deployed this Round.",
+          "options": []
         }
       ]
     },
@@ -7311,7 +7563,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "Once per Round, when a Friendly Support Unit activates a Special Ability that costs CP, resolve that ability with its CP cost reduced by 1 (to a minimum of 0). Do not Exhaust this card."
+          "text": "Once per Round, when a Friendly Support Unit activates a Special Ability that costs CP, resolve that ability with its CP cost reduced by 1 (to a minimum of 0). Do not Exhaust this card.",
+          "options": []
         }
       ]
     },
@@ -7340,7 +7593,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "The active Biological Unit's first Ranged Weapon used gains CRITICAL HIT (1)."
+          "text": "The active Biological Unit's first Ranged Weapon used gains CRITICAL HIT (1).",
+          "options": []
         },
         {
           "id": "infantry_armor",
@@ -7350,7 +7604,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "Use before a Friendly Biological Unit makes an Armour Roll. That Unit gains TOUGH (1) for this roll."
+          "text": "Use before a Friendly Biological Unit makes an Armour Roll. That Unit gains TOUGH (1) for this roll.",
+          "options": []
         }
       ]
     },
@@ -7379,7 +7634,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "The active Unit's Supply Value is improved by 1 for Controlling and Contesting Mission Markers and completing objectives."
+          "text": "The active Unit's Supply Value is improved by 1 for Controlling and Contesting Mission Markers and completing objectives.",
+          "options": []
         }
       ]
     },
@@ -7408,7 +7664,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "The active, Unengaged Ground Unit is returned to Reserves instead of performing an action."
+          "text": "The active, Unengaged Ground Unit is returned to Reserves instead of performing an action.",
+          "options": []
         },
         {
           "id": "ready_for_dust_off",
@@ -7418,7 +7675,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "Set a Faction Indicator anywhere on the battlefield more than 10\" away from any Enemy model. At the End of the Round, the controlling player may Deploy one Ground Unit from Reserves in base-to-base contact with this Faction Indicator."
+          "text": "Set a Faction Indicator anywhere on the battlefield more than 10\" away from any Enemy model. At the End of the Round, the controlling player may Deploy one Ground Unit from Reserves in base-to-base contact with this Faction Indicator.",
+          "options": []
         }
       ]
     },
@@ -7447,7 +7705,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "Select one table edge that is not a player's Entry Edge. Until the End of the Round, Enemy Units cannot Deploy from that edge."
+          "text": "Select one table edge that is not a player's Entry Edge. Until the End of the Round, Enemy Units cannot Deploy from that edge.",
+          "options": []
         },
         {
           "id": "scanner_sweep",
@@ -7457,7 +7716,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "Set a Faction Indicator anywhere on the battlefield. While Enemy Units are Within 6\" of this Faction Indicator, they lose HIDDEN Status."
+          "text": "Set a Faction Indicator anywhere on the battlefield. While Enemy Units are Within 6\" of this Faction Indicator, they lose HIDDEN Status.",
+          "options": []
         }
       ]
     },
@@ -7486,7 +7746,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "The active Mechanical Unit resolves the HEAL (2) effect."
+          "text": "The active Mechanical Unit resolves the HEAL (2) effect.",
+          "options": []
         }
       ]
     },
@@ -7515,7 +7776,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "The active Mechanical Unit's first Ranged Weapon used gain CRITICAL HIT (1)."
+          "text": "The active Mechanical Unit's first Ranged Weapon used gain CRITICAL HIT (1).",
+          "options": []
         },
         {
           "id": "vehicle_plating",
@@ -7525,7 +7787,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "Use before a Friendly Mechanical Unit makes an Armour Roll. That Unit gains TOUGH (1) for this roll."
+          "text": "Use before a Friendly Mechanical Unit makes an Armour Roll. That Unit gains TOUGH (1) for this roll.",
+          "options": []
         }
       ]
     },
@@ -7554,7 +7817,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "If the active Mechanical Unit has the Stationary Status, its first Ranged Weapon used gains PRECISION (2)."
+          "text": "If the active Mechanical Unit has the Stationary Status, its first Ranged Weapon used gains PRECISION (2).",
+          "options": []
         },
         {
           "id": "field_repair",
@@ -7564,7 +7828,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "The active Mechanical Unit resolves the HEAL (2) effect."
+          "text": "The active Mechanical Unit resolves the HEAL (2) effect.",
+          "options": []
         }
       ]
     },
@@ -7593,7 +7858,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "Use before a Friendly Mechanical Unit makes an Armour Roll. That Unit gains DODGE (2) for this roll."
+          "text": "Use before a Friendly Mechanical Unit makes an Armour Roll. That Unit gains DODGE (2) for this roll.",
+          "options": []
         }
       ]
     },
@@ -7622,7 +7888,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "The active Unit's first Close Combat Weapon used gains PRECISION (2)."
+          "text": "The active Unit's first Close Combat Weapon used gains PRECISION (2).",
+          "options": []
         }
       ]
     },
@@ -7651,7 +7918,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "The active Unit's first Close Combat Weapon used gains PRECISION (2)."
+          "text": "The active Unit's first Close Combat Weapon used gains PRECISION (2).",
+          "options": []
         },
         {
           "id": "timing_push",
@@ -7661,7 +7929,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "The active Zergling Unit Deploys from any table edge that is not a Player's Entry Edge. This action must end more than 10\" away from any Enemy model."
+          "text": "The active Zergling Unit Deploys from any table edge that is not a Player's Entry Edge. This action must end more than 10\" away from any Enemy model.",
+          "options": []
         }
       ]
     },
@@ -7690,7 +7959,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "The active Ground Unit loses the Burrowed Status."
+          "text": "The active Ground Unit loses the Burrowed Status.",
+          "options": []
         }
       ]
     },
@@ -7719,7 +7989,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "The active Unit's first Ranged Weapon used gains PRECISION (1)."
+          "text": "The active Unit's first Ranged Weapon used gains PRECISION (1).",
+          "options": []
         }
       ]
     },
@@ -7748,7 +8019,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "The active Unit gains a +1 Modifier to all IMPACT Hit Rolls."
+          "text": "The active Unit gains a +1 Modifier to all IMPACT Hit Rolls.",
+          "options": []
         },
         {
           "id": "carapace",
@@ -7758,7 +8030,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "Use before a Friendly Unit makes an Armour Roll. That Unit gains TOUGH (1) for this roll."
+          "text": "Use before a Friendly Unit makes an Armour Roll. That Unit gains TOUGH (1) for this roll.",
+          "options": []
         }
       ]
     },
@@ -7787,7 +8060,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "The active, Unengaged Ground Unit gains the Burrowed Status."
+          "text": "The active, Unengaged Ground Unit gains the Burrowed Status.",
+          "options": []
         },
         {
           "id": "creep_spread",
@@ -7797,7 +8071,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "Set a Creep Tumor token on the battlefield Within 6\" (Line of Sight is not required) of either a Friendly Entry Edge or an existing Friendly Creep Tumor token."
+          "text": "Set a Creep Tumor token on the battlefield Within 6\" (Line of Sight is not required) of either a Friendly Entry Edge or an existing Friendly Creep Tumor token.",
+          "options": []
         }
       ]
     },
@@ -7826,7 +8101,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "Set a Creep Tumor token on the battlefield Within 6\" (Line of Sight is not required) of either a Friendly Entry Edge or an existing Friendly Creep Tumor token."
+          "text": "Set a Creep Tumor token on the battlefield Within 6\" (Line of Sight is not required) of either a Friendly Entry Edge or an existing Friendly Creep Tumor token.",
+          "options": []
         },
         {
           "id": "predation",
@@ -7836,7 +8112,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "The active Unit's Close Combat Weapons gain INSTANT."
+          "text": "The active Unit's Close Combat Weapons gain INSTANT.",
+          "options": []
         }
       ]
     },
@@ -7865,7 +8142,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "Use after a Friendly Unit rolls a D6 for Charge Distance. Roll an additional D6 and use the higher result to calculate the total Charge Distance."
+          "text": "Use after a Friendly Unit rolls a D6 for Charge Distance. Roll an additional D6 and use the higher result to calculate the total Charge Distance.",
+          "options": []
         },
         {
           "id": "oversight_mode",
@@ -7875,7 +8153,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "Set a Faction Indicator anywhere on the battlefield. While Enemy Units are Within 6\" of this Faction Indicator, they lose HIDDEN Status."
+          "text": "Set a Faction Indicator anywhere on the battlefield. While Enemy Units are Within 6\" of this Faction Indicator, they lose HIDDEN Status.",
+          "options": []
         }
       ]
     },
@@ -7904,7 +8183,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "Set a Creep Tumor token on the battlefield Within 6\" (Line of Sight is not required) of either a Friendly Entry Edge or an existing Friendly Creep Tumor token."
+          "text": "Set a Creep Tumor token on the battlefield Within 6\" (Line of Sight is not required) of either a Friendly Entry Edge or an existing Friendly Creep Tumor token.",
+          "options": []
         },
         {
           "id": "ventral_sacs",
@@ -7914,7 +8194,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "Set a Faction Indicator anywhere on the battlefield more than 10\" away from any Enemy model. At the End of the Round, the controlling player may Deploy one Ground Unit from Reserves in base-to-base contact with this Faction Indicator."
+          "text": "Set a Faction Indicator anywhere on the battlefield more than 10\" away from any Enemy model. At the End of the Round, the controlling player may Deploy one Ground Unit from Reserves in base-to-base contact with this Faction Indicator.",
+          "options": []
         }
       ]
     },
@@ -7943,7 +8224,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "The active Friendly non-Unique Biological Unit with a Size Characteristic of 1 resolves the RESPAWN (2) effect."
+          "text": "The active Friendly non-Unique Biological Unit with a Size Characteristic of 1 resolves the RESPAWN (2) effect.",
+          "options": []
         },
         {
           "id": "ravager_morph",
@@ -7953,7 +8235,8 @@
           "cost": null,
           "impact": null,
           "frequency": "once_per_game",
-          "text": "Once per Game. The active Friendly Roach Unit performs MORPH (Ravager) 1."
+          "text": "Once per Game. The active Friendly Roach Unit performs MORPH (Ravager) 1.",
+          "options": []
         }
       ]
     },
@@ -7982,7 +8265,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "Set a Faction Indicator on the active Friendly Unit. At the end of the Assault Phase, all Biological Enemy Units Engaged with the marked Unit suffer NON-LETHAL DAMAGE (2)."
+          "text": "Set a Faction Indicator on the active Friendly Unit. At the end of the Assault Phase, all Biological Enemy Units Engaged with the marked Unit suffer NON-LETHAL DAMAGE (2).",
+          "options": []
         },
         {
           "id": "tunnel_network",
@@ -7992,7 +8276,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "The active, Unengaged Ground Unit is returned to Reserves instead of performing an action."
+          "text": "The active, Unengaged Ground Unit is returned to Reserves instead of performing an action.",
+          "options": []
         }
       ]
     },
@@ -8021,7 +8306,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "The active Unit's first Close Combat Weapon used gains PRECISION (2)."
+          "text": "The active Unit's first Close Combat Weapon used gains PRECISION (2).",
+          "options": []
         }
       ]
     },
@@ -8050,7 +8336,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "The active Unit's first Close Combat Weapon used gains PRECISION (2)."
+          "text": "The active Unit's first Close Combat Weapon used gains PRECISION (2).",
+          "options": []
         },
         {
           "id": "zealous_charge",
@@ -8060,7 +8347,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "The active Unit gains BUFF Speed (2)."
+          "text": "The active Unit gains BUFF Speed (2).",
+          "options": []
         }
       ]
     },
@@ -8089,7 +8377,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "The active Unit's first Close Combat Weapon used gains PRECISION (2)."
+          "text": "The active Unit's first Close Combat Weapon used gains PRECISION (2).",
+          "options": []
         },
         {
           "id": "warp_in",
@@ -8099,7 +8388,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "The active GROUND Unit Deploys from any table edge that is not a player's Entry Edge. This deployment must end more than 10\" away from any Enemy model. The controlling player cannot use this ability if another Friendly Ground Unit has already Deployed this Round."
+          "text": "The active GROUND Unit Deploys from any table edge that is not a player's Entry Edge. This deployment must end more than 10\" away from any Enemy model. The controlling player cannot use this ability if another Friendly Ground Unit has already Deployed this Round.",
+          "options": []
         }
       ]
     },
@@ -8128,7 +8418,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "The active Unit resolves the PLACE (3) effect."
+          "text": "The active Unit resolves the PLACE (3) effect.",
+          "options": []
         },
         {
           "id": "warp_conduit",
@@ -8138,7 +8429,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "Set a Faction Indicator anywhere on the battlefield more than 10\" away from any Enemy model. At the End of the Round, you may Deploy one Ground unit from Reserves in base-to-base Contact with this Faction Indicator."
+          "text": "Set a Faction Indicator anywhere on the battlefield more than 10\" away from any Enemy model. At the End of the Round, you may Deploy one Ground unit from Reserves in base-to-base Contact with this Faction Indicator.",
+          "options": []
         }
       ]
     },
@@ -8167,7 +8459,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "The active, Unengaged Ground Unit is returned to Reserves instead of performing an action."
+          "text": "The active, Unengaged Ground Unit is returned to Reserves instead of performing an action.",
+          "options": []
         },
         {
           "id": "ancient_pride",
@@ -8177,7 +8470,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "The active Unit's first Weapon used gains INSTANT."
+          "text": "The active Unit's first Weapon used gains INSTANT.",
+          "options": []
         }
       ]
     },
@@ -8206,7 +8500,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "The active, Unengaged Ground Unit is returned to Reserves instead of performing an action."
+          "text": "The active, Unengaged Ground Unit is returned to Reserves instead of performing an action.",
+          "options": []
         },
         {
           "id": "photon_overcharge",
@@ -8216,7 +8511,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "Use when an Enemy Unit enters the battlefield from Reserves via a location other than its own Entry Edge. That Unit immediately suffers HITS 3 (1)."
+          "text": "Use when an Enemy Unit enters the battlefield from Reserves via a location other than its own Entry Edge. That Unit immediately suffers HITS 3 (1).",
+          "options": []
         }
       ]
     },
@@ -8245,7 +8541,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "The active Ground Unit's first Ranged Weapon used gains CRITICAL HIT (1)."
+          "text": "The active Ground Unit's first Ranged Weapon used gains CRITICAL HIT (1).",
+          "options": []
         },
         {
           "id": "ground_armor",
@@ -8255,7 +8552,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "Use before a Friendly Ground Unit makes an Armour Roll. That Unit gains TOUGH (1) for this roll."
+          "text": "Use before a Friendly Ground Unit makes an Armour Roll. That Unit gains TOUGH (1) for this roll.",
+          "options": []
         }
       ]
     },
@@ -8284,7 +8582,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "Set a Faction Indicator anywhere on the battlefield. While Enemy Units are Within 6\" of this Faction Indicator, they lose HIDDEN Status."
+          "text": "Set a Faction Indicator anywhere on the battlefield. While Enemy Units are Within 6\" of this Faction Indicator, they lose HIDDEN Status.",
+          "options": []
         }
       ]
     },
@@ -8313,7 +8612,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "Use before a Friendly Ground Unit makes an Armour Roll. That Unit gains DODGE (2) for this roll."
+          "text": "Use before a Friendly Ground Unit makes an Armour Roll. That Unit gains DODGE (2) for this roll.",
+          "options": []
         }
       ]
     },
@@ -8342,7 +8642,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "The active Ground Unit's first Ranged Weapon used gains BUFF Range (4)."
+          "text": "The active Ground Unit's first Ranged Weapon used gains BUFF Range (4).",
+          "options": []
         },
         {
           "id": "veil_of_shadows",
@@ -8352,7 +8653,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "Use after a Friendly Unit resolves a PLACE effect. That Unit immediately resolves the HEAL (2) effect."
+          "text": "Use after a Friendly Unit resolves a PLACE effect. That Unit immediately resolves the HEAL (2) effect.",
+          "options": []
         }
       ]
     },
@@ -8381,7 +8683,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "Use before a Friendly Mechanical Ground Unit makes an Armour Roll. If this Unit has the Shielded Status, it gains TOUGH (1) and DODGE (1) for this roll."
+          "text": "Use before a Friendly Mechanical Ground Unit makes an Armour Roll. If this Unit has the Shielded Status, it gains TOUGH (1) and DODGE (1) for this roll.",
+          "options": []
         }
       ]
     },
@@ -8410,7 +8713,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "Instead of performing an action, the active, Unengaged Ground Unit is returned to Reserves. Then, it performs a Deploy action."
+          "text": "Instead of performing an action, the active, Unengaged Ground Unit is returned to Reserves. Then, it performs a Deploy action.",
+          "options": []
         },
         {
           "id": "anakh_sun",
@@ -8420,7 +8724,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "This Unit gains the HIDDEN Status until it performs another action."
+          "text": "This Unit gains the HIDDEN Status until it performs another action.",
+          "options": []
         }
       ]
     },
@@ -8449,7 +8754,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "Once per Round, when a Friendly Support Unit activates a Special Ability that costs PE, resolve that ability with its PE cost reduced by 1 (to a minimum of 0). Do not Exhaust this card."
+          "text": "Once per Round, when a Friendly Support Unit activates a Special Ability that costs PE, resolve that ability with its PE cost reduced by 1 (to a minimum of 0). Do not Exhaust this card.",
+          "options": []
         }
       ]
     }
@@ -8470,7 +8776,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "If the active Friendly Zerg Unit is ON CREEP, increase its Speed characteristic by 1."
+          "text": "If the active Friendly Zerg Unit is ON CREEP, increase its Speed characteristic by 1.",
+          "options": []
         },
         {
           "id": "living_glob_of_tissue",
@@ -8480,7 +8787,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "Creep Tumor tokens have STAY IN PLAY and DISPLACEMENT."
+          "text": "Creep Tumor tokens have STAY IN PLAY and DISPLACEMENT.",
+          "options": []
         },
         {
           "id": "creep_removal",
@@ -8490,7 +8798,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "If an Enemy Unit ends a Move, Deploy, Run, Charge or Disengage action Within 1\" of a Friendly Creep Tumor token, remove that token from the battlefield."
+          "text": "If an Enemy Unit ends a Move, Deploy, Run, Charge or Disengage action Within 1\" of a Friendly Creep Tumor token, remove that token from the battlefield.",
+          "options": []
         }
       ]
     },
@@ -8509,7 +8818,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "If the active Friendly Zerg Unit declares a Charge action while ON CREEP, it gains +1 Modifier to IMPACT Hit Rolls."
+          "text": "If the active Friendly Zerg Unit declares a Charge action while ON CREEP, it gains +1 Modifier to IMPACT Hit Rolls.",
+          "options": []
         },
         {
           "id": "living_glob_of_tissue",
@@ -8519,7 +8829,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "Creep Tumor tokens have STAY IN PLAY and DISPLACEMENT."
+          "text": "Creep Tumor tokens have STAY IN PLAY and DISPLACEMENT.",
+          "options": []
         },
         {
           "id": "creep_removal",
@@ -8529,7 +8840,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "If an Enemy Unit ends a Move, Deploy, Run, Charge or Disengage action Within 1\" of a Friendly Creep Tumor token, remove that token from the battlefield."
+          "text": "If an Enemy Unit ends a Move, Deploy, Run, Charge or Disengage action Within 1\" of a Friendly Creep Tumor token, remove that token from the battlefield.",
+          "options": []
         }
       ]
     },
@@ -8548,7 +8860,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "While a Friendly Zerg Unit is ON CREEP, it gains DODGE (1) against any attacks targeting it."
+          "text": "While a Friendly Zerg Unit is ON CREEP, it gains DODGE (1) against any attacks targeting it.",
+          "options": []
         },
         {
           "id": "living_glob_of_tissue",
@@ -8558,7 +8871,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "Creep Tumor tokens have STAY IN PLAY and DISPLACEMENT."
+          "text": "Creep Tumor tokens have STAY IN PLAY and DISPLACEMENT.",
+          "options": []
         },
         {
           "id": "creep_removal",
@@ -8568,7 +8882,8 @@
           "cost": null,
           "impact": null,
           "frequency": "standard",
-          "text": "If an Enemy Unit ends a Move, Deploy, Run, Charge or Disengage action Within 1\" of a Friendly Creep Tumor token, remove that token from the battlefield."
+          "text": "If an Enemy Unit ends a Move, Deploy, Run, Charge or Disengage action Within 1\" of a Friendly Creep Tumor token, remove that token from the battlefield.",
+          "options": []
         }
       ]
     }

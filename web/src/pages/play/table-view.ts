@@ -1,5 +1,4 @@
 import type { Limits, Table, TableSettings } from "../../gen/api";
-import type { CustomLimits } from "../../gen/api";
 import {
   list_gas_max,
   list_minerals_max,
@@ -50,31 +49,6 @@ export function timerLabel(clock_minutes: number | null): string {
   const names = { none: "No limit", long: "Long", short: "Short" };
   const choice = timerChoice(clock_minutes);
   return choice === "custom" ? `${clock_minutes} min` : names[choice];
-}
-
-export type SizeChoice = "1k" | "2k" | "custom";
-
-export const size_limits: Record<Exclude<SizeChoice, "custom">, Limits> = {
-  "1k": { scale: "skirmish" },
-  "2k": { scale: "standard" },
-};
-
-export function sizeChoice(limits: Limits): SizeChoice {
-  if ("custom" in limits) return "custom";
-  return limits.scale === "skirmish" ? "1k" : "2k";
-}
-
-/**
- * The limits a table has after the host picks `choice`. Custom starts from `custom_start` (the
- * engine's answer for the current limits); with none yet, the limits stay.
- */
-export function limitsFor(
-  choice: SizeChoice,
-  current: Limits,
-  custom_start: CustomLimits | null,
-): Limits {
-  if (choice !== "custom") return size_limits[choice];
-  return custom_start ? { custom: custom_start } : current;
 }
 
 /** The Mineral limit of the table, as "1K". */

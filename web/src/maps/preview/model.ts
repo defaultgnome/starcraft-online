@@ -8,6 +8,7 @@ import type {
   Viewpoint,
 } from "../../gen/engine";
 import { type EditorState, type PieceId, toMapFile } from "../editor/state";
+import { grass_size } from "../limits";
 import type { Point } from "../schema";
 
 export interface LoadFailure {
@@ -37,7 +38,7 @@ const fault_messages: Record<BattlefieldFault, string> = {
   unknown_parent: "A piece stands on one that does not exist.",
   stack_too_deep: "Pieces are stacked too deep.",
   effective_size_too_large: "A stack is too tall.",
-  grass_size: "Grass must be size 2.",
+  grass_size: `Grass must be size ${grass_size}.`,
 };
 
 /** What the engine loads: the file shape (stack indices, renumbered groups) without `art`. */

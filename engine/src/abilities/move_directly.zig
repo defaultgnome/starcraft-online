@@ -89,10 +89,11 @@ fn leaderOf(
     const count = unit.models.len;
     for (unit.models, 0..) |model, index| {
         const goal = goalOf(exec.view(), model.position, target) orelse return null;
+        const mover: Circle = .{ .centre = model.position, .radius = obstacles.mover.radius };
         order[index] = .{
             .model = @intCast(index),
             .goal = goal,
-            .straight = edgeDistance(model.position, obstacles.mover.radius, goal),
+            .straight = geometry.edgeDistanceFloor(mover, goal),
         };
     }
     std.mem.sort(Candidate, order[0..count], {}, Candidate.nearer);
@@ -120,12 +121,6 @@ const Candidate = struct {
         return a.model < b.model;
     }
 };
-
-fn edgeDistance(start: Point, radius: i32, goal: Circle) u32 {
-    const centres = int_math.lengthFloor(start, goal.centre);
-    const gap = @as(i64, centres) - radius - goal.radius;
-    return @intCast(@max(gap, 0));
-}
 
 /// The shortest way to touch `goal` (or reach its centre, for a point); `unreached` when there
 /// is none or the search is too complex.

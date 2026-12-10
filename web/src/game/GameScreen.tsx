@@ -15,7 +15,7 @@ import { Supply } from "./Supply";
 import { SwapButton } from "./SwapButton";
 import { supplyReport } from "./supply-report";
 import type { UnitPicking } from "./UnitsView";
-import { type PlayerInfo, type SideModel, sidesOf } from "./view-model";
+import { type PlayerInfo, reactionNamed, type SideModel, sidesOf } from "./view-model";
 
 type Seat = 0 | 1;
 
@@ -45,9 +45,10 @@ export interface GameScreenProps {
 export function GameScreen(props: GameScreenProps) {
   const { engine } = useEngine();
   const supply = createMemo(() => supplyReport(engine(), props.view));
+  const named = createMemo(() => reactionNamed(engine(), props.view));
   const sides = createMemo(() => {
     const [first, second] = props.players;
-    return sidesOf(props.view, props.content, supply(), [first.cards, second.cards]);
+    return sidesOf(props.view, props.content, supply(), [first.cards, second.cards], named());
   });
   const [tabs, setTabs] = createSignal<readonly [SideTab, SideTab]>(["cards", "cards"]);
   const [sheet, setSheet] = createSignal<Seat | null>(null);

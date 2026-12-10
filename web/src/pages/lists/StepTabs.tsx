@@ -1,6 +1,7 @@
 import { For, Show } from "solid-js";
 import { Icon } from "../../ui/Icon";
-import { counted, type Issue, type Step, STEP_NAMES, STEPS } from "./list-issues";
+import { counted } from "../../ui/values";
+import { type Issue, type Step, STEP_NAMES, STEPS } from "./list-issues";
 
 /** The four steps. Each is marked: red with issues, green without; none until they are known. */
 export function StepTabs(props: {

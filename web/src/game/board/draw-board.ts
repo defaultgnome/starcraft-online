@@ -1,4 +1,5 @@
 // The board's draw order, bottom layer first.
+import { byId } from "../../data/ids";
 import type { Viewport } from "../../maps/page/viewport";
 import type { BoardPalette } from "./board-palette";
 import type { BoardScene } from "./board-state";
@@ -32,7 +33,7 @@ export function drawBoard(
   if (scene.deployPick !== null) drawDeployPick(ctx, camera, palette, scene.deployPick);
   if (scene.preview.kind === "ok") {
     const preview = scene.preview.value;
-    const unit = scene.view.units.find((other) => other.id === preview.move.unit);
+    const unit = byId(scene.view.units, preview.move.unit);
     if (unit !== undefined) drawPreview(ctx, camera, palette, unit, preview);
   }
   if (scene.sight.kind === "ok") {

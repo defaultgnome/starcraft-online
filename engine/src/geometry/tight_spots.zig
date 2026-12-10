@@ -6,6 +6,7 @@ const Allocator = std.mem.Allocator;
 const closures = @import("closures.zig");
 const int_math = @import("int_math.zig");
 const obstacle_types = @import("obstacles.zig");
+const polygon = @import("polygon.zig");
 const shapes = @import("shapes.zig");
 const terrain_rules = @import("terrain.zig");
 const Obstacles = obstacle_types.Obstacles;
@@ -108,7 +109,7 @@ fn collect(arena: Allocator, obstacles: *const Obstacles) Allocator.Error![]cons
 
 fn unique(points: []Point) []const Point {
     if (points.len == 0) return points;
-    std.mem.sort(Point, points, {}, lessThan);
+    std.mem.sort(Point, points, {}, polygon.lessThan);
     var count: usize = 1;
     for (points[1..]) |p| {
         if (std.meta.eql(p, points[count - 1])) continue;
@@ -116,9 +117,4 @@ fn unique(points: []Point) []const Point {
         count += 1;
     }
     return points[0..count];
-}
-
-fn lessThan(_: void, a: Point, b: Point) bool {
-    if (a.x != b.x) return a.x < b.x;
-    return a.y < b.y;
 }

@@ -580,21 +580,23 @@ fn turnRefusal(
     return actionRefusal(reader, unit, command);
 }
 
+/// The command's Action against `actions.unitActionsInPhase`, which `legalActions` offers. A
+/// Unit in Reserves asked for another Action of the Phase hears why.
 fn actionRefusal(reader: *const Reader, unit: *const Unit, command: ActivationCommand) ?Rejection {
-    const view = reader.view;
+    const phase = reader.view.phase;
     const kind = command.kind() orelse return null;
-    // A Mission's Actions are Assault Actions in place of a standard one.
-    if (command == .mission_action) {
-        if (view.phase != .assault) return .not_eligible_now;
-    } else if (std.mem.findScalar(ActionKind, actions.actionsInPhase(view.phase), kind) == null) {
-        return .not_eligible_now;
-    }
-    if (kind == .deploy) return if (unit.deployed) .not_eligible_now else null;
-    if (!unit.deployed) return .unit_in_reserves;
-    // 8.5.4.
-    const barred = kind == .ranged_attack or kind == .charge;
-    if (barred and disengagePenalty(reader, unit.id)) return .not_eligible_now;
-    return null;
+    // A Mission's Actions are Assault Actions in place of a standard one; at which Markers is the
+    // Mission Action's own to say.
+    const of_phase = if (command == .mission_action)
+        phase == .assault
+    else
+        std.mem.findScalar(ActionKind, actions.actionsInPhase(phase), kind) != null;
+    if (!of_phase) return .not_eligible_now;
+    if (!unit.deployed and kind != .deploy) return .unit_in_reserves;
+    if (command == .mission_action) return null;
+    const penalised = disengagePenalty(reader, unit.id);
+    const allowed = actions.unitActionsInPhase(phase, unit.deployed, penalised);
+    return if (std.mem.findScalar(ActionKind, allowed, kind) == null) .not_eligible_now else null;
 }
 
 fn perform(exec: *Exec, command: ActivationCommand) Exec.Error!?Rejection {

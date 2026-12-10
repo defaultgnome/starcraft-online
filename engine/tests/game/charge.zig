@@ -49,6 +49,12 @@ fn engaged(scenario: *GameScenario, unit: engine.UnitId) bool {
     return scenario.reader().engaged(unit);
 }
 
+/// Whether the action bar offers `unit` a Charge: never one the declaration would refuse.
+fn offersCharge(scenario: *const GameScenario, unit: engine.UnitId) bool {
+    const actions = engine.legalActions(scenario.view(), unit);
+    return std.mem.findScalar(engine.ActionKind, actions, .charge) != null;
+}
+
 test "R-049 a declared Charge rolls a D6 onto Speed and asks the charger for the move" {
     var scenario = GameScenario.init(table);
     defer scenario.deinit();
@@ -248,6 +254,7 @@ test "a BURROWED Unit cannot Charge and has no Charge targets" {
         .status = .burrowed,
         .on = true,
     } });
+    try expect(!offersCharge(&scenario, roaches));
     const result = try declare(&scenario, roaches, &.{fight.marauders});
     try expectEqual(Rejection.not_eligible_now, result.rejected);
     const arena = scenario.arena.allocator();
@@ -282,6 +289,8 @@ test "a Flying Unit cannot Charge" {
     const fight = try begin(&scenario, 500);
     const flier = try scenario.unit(0, .raven, 1, &.{});
     try scenario.place(flier, &.{.{ .x = start.x, .y = start.y + 500 }});
+    try expect(!offersCharge(&scenario, flier));
+    try expect(offersCharge(&scenario, fight.roaches));
     const result = try declare(&scenario, flier, &.{fight.marauders});
     try expectEqual(Rejection.not_eligible_now, result.rejected);
 }
@@ -290,6 +299,7 @@ test "an Engaged Unit cannot Charge" {
     var scenario = GameScenario.init(table);
     defer scenario.deinit();
     const fight = try begin(&scenario, 50);
+    try expect(!offersCharge(&scenario, fight.roaches));
     const result = try declare(&scenario, fight.roaches, &.{fight.marauders});
     try expectEqual(Rejection.unit_engaged, result.rejected);
 }

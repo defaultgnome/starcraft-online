@@ -7,6 +7,7 @@ import {
   allUnitModels,
   formatClock,
   playersOf,
+  reactionNamed,
   type SideCards,
   sidesOf,
 } from "./view-model";
@@ -38,8 +39,8 @@ const cards: SideCards = {
   creep_card: "malignant_creep",
 };
 const none: SideCards = { faction_card: null, tactical_cards: [], creep_card: null };
-const sides = (shown: GameView, supply: SupplyReport | null) =>
-  sidesOf(shown, content, supply, [cards, none]);
+const sides = (shown: GameView, supply: SupplyReport | null, named: number[] = []) =>
+  sidesOf(shown, content, supply, [cards, none], named);
 
 /** What the engine would say: the Pool, then a seat's fielded and the Units' Current Supply. */
 function report(
@@ -228,12 +229,12 @@ describe("sidesOf", () => {
     expect(enemy.cards).toEqual([]);
   });
 
-  it("marks the player of the top decision active, and the unit that triggered a reaction", () => {
+  it("marks the player of the top decision active, and the Units the engine names", () => {
     const decisions: GameView["decisions"] = [
       { activation: { player: 0 } },
       { reaction_window: { player: 1, trigger: { unit_deployed: { unit: 1 } } } },
     ];
-    const [own, enemy] = sides(view(units, decisions), engine_says);
+    const [own, enemy] = sides(view(units, decisions), engine_says, [1]);
     expect([own.active, enemy.active]).toEqual([false, true]);
     expect(own.groups.deployed[0]?.state).toBe("active");
   });
@@ -241,6 +242,22 @@ describe("sidesOf", () => {
   it("refuses a unit the content does not know", () => {
     const stray: Unit = { ...unit(9, 0, 1), profile: "marauder" };
     expect(() => sides(view([stray]), null)).toThrow("marauder");
+  });
+});
+
+describe("reactionNamed", () => {
+  const engine = { triggerNamed: () => ({ ok: [1, 4] }) } as unknown as Engine;
+  const window: GameView["decisions"] = [
+    { reaction_window: { player: 1, trigger: { unit_deployed: { unit: 1 } } } },
+  ];
+
+  it("asks the engine for the Units the open Reaction Window's Trigger names", () => {
+    expect(reactionNamed(engine, view([], window))).toEqual([1, 4]);
+  });
+
+  it("names none without a Reaction Window on top, or before the engine has loaded", () => {
+    expect(reactionNamed(engine, view([], [{ activation: { player: 0 } }]))).toEqual([]);
+    expect(reactionNamed(null, view([], window))).toEqual([]);
   });
 });
 

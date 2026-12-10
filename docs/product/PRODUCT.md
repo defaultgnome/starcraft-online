@@ -96,8 +96,8 @@ The ids (A1, C2, …) are stable: `ARCHITECTURE.md` and the ADRs cite them. Chan
 - **H1.** One activation: tap a unit → action bar with its legal actions → preview (reach, targets, dice counts) → **Confirm** or Cancel → result animates → opponent prompt if they must decide (default pre-selected).
 - **H2.** Nothing happens before the explicit Confirm button (Enter on desktop) (C2).
 - **H3.** Dice: quick roll animation, tap to skip, setting for instant.
-- **H4.** Five board tools, always shown: Ruler, Line of sight, Grid, Effect bubbles, Starting zone of influence.
-- **H5.** Desktop keys: Ruler Tab, Line of sight S, Grid G, Effects E, Zones Z; Enter confirm, Esc cancel, Space pass, Q/R cycle units. Every key also has a button.
+- **H4.** Board tools, always shown: Ruler, Line of sight, Grid. Effect bubbles and Starting zone of influence come later, once the board draws them.
+- **H5.** Desktop keys: Ruler Tab, Line of sight S, Grid G; Enter confirm, Esc cancel, Space pass, Q/R cycle units. Every key also has a button.
 - **H6.** Replay controls: step one action back or forward, jump to round, play/pause (auto-play advances one action every second), adjustable auto-play speed. No viewpoint switch.
 - **H7.** Board art: flat top-down, coloured bases with unit icon and name, textured terrain polygons, ramps drawn as ramps (D5).
 - **H8.** Your turn in a background tab: tab title and favicon change, optional sound.

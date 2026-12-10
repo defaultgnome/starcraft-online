@@ -1,3 +1,4 @@
+import { byId } from "../../data/ids";
 import type { ArmyList, ListInput } from "../../gen/api";
 import type { ArmySlot, ArmySlots, UnitProfile } from "../../gen/data";
 import type { ListCheck, ListReport, Totals } from "../../gen/engine";
@@ -25,7 +26,7 @@ export function option(profile: UnitProfile, index: number) {
 /** Minerals of one upgrade for the Composition Option with `models` (rules 9.1.7). */
 export function upgradeCost(profile: UnitProfile, models: number, id: string): number {
   const at = profile.composition.findIndex((each) => each.models === models);
-  return profile.upgrades.find((each) => each.id === id)?.cost_minerals[at] ?? 0;
+  return byId(profile.upgrades, id)?.cost_minerals[at] ?? 0;
 }
 
 export function slotsLine(slots: ArmySlots): string {
@@ -59,29 +60,26 @@ export function listTotals(
 }
 
 /**
- * The engine's legality report of the draft, with its own words for a failure. Both are null
- * without a Faction Card (the engine needs one) and until the engine has loaded.
+ * The engine's legality report of the draft, Faction Card or not, with its own words for a
+ * failure. Both are null until the engine has loaded.
  */
 export function listCheck(
   engine: Engine | null,
   draft: ListInput,
   rules_version: string,
 ): { check: ListCheck | null; failure: string | null } {
-  const faction_card = draft.faction_card;
-  const result =
-    faction_card &&
-    engine?.validateList({
-      rules_version: engineVersionOf(rules_version),
-      table_settings: draft.limits,
-      list: {
-        faction_card,
-        tactical_cards: draft.tactical_cards,
-        creep_card: draft.creep_card,
-        units: draft.units,
-        mission_cards: draft.mission_cards,
-        deployment_cards: draft.deployment_cards,
-      },
-    });
+  const result = engine?.validateList({
+    rules_version: engineVersionOf(rules_version),
+    table_settings: draft.limits,
+    list: {
+      faction_card: draft.faction_card,
+      tactical_cards: draft.tactical_cards,
+      creep_card: draft.creep_card,
+      units: draft.units,
+      mission_cards: draft.mission_cards,
+      deployment_cards: draft.deployment_cards,
+    },
+  });
   if (!result) return { check: null, failure: null };
   if ("failure" in result) return { check: null, failure: result.failure };
   return { check: result.ok, failure: null };

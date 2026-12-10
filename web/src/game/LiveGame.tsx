@@ -1,4 +1,5 @@
 // The game screen on the live channel: the server's view, drawn and kept current.
+import { byId } from "../data/ids";
 import { profileName } from "./unit-name";
 import { createEffect, createMemo, createSignal, Match, Show, Switch } from "solid-js";
 import { Async } from "../data/Async";
@@ -174,7 +175,7 @@ function listen(
 }
 
 function missionOf(props: LiveScreenProps) {
-  return props.content.mission_cards.find((card) => card.id === props.held.view.mission);
+  return byId(props.content.mission_cards, props.held.view.mission);
 }
 
 function namesOf(info: LiveScreenProps["info"]): [string, string] {

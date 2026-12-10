@@ -14,8 +14,8 @@ const Question = @import("../../rules/question.zig").Question;
 const Reader = @import("../reader.zig").Reader;
 const Rejection = @import("../../rejection.zig").Rejection;
 const shared = @import("shared.zig");
-const leave = shared.leave;
-const rememberOnSelf = shared.rememberOnSelf;
+const leave = @import("../self_effects.zig").leave;
+const rememberOnSelf = @import("../self_effects.zig").rememberOnSelf;
 
 // Distances in 1/100 inch, as the cards print them.
 const ready_for_pickup_distance = 1200;

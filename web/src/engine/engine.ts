@@ -34,12 +34,35 @@ import type {
 
 export type EngineResult<T> = WasmResult<T>;
 
+/** `previewMove`'s answer (engine/src/query/preview.zig `MovePreview`). */
+export interface MovePreviewCheck {
+  check: MoveCheck;
+  /** Where the Unit's other Models go; empty unless `check.problem` is null. */
+  spots: Spot[];
+  /** The hand placement's check: null unless every Model with no spot was placed by hand. */
+  followers_check: FollowersCheck | null;
+}
+
+/** A Model the player put down by hand (R-001). */
+export interface HandPlaced {
+  model: number;
+  at: Point;
+}
+
+/** What one Unit sees of another (engine/src/query/sight.zig `Sight`). */
+export interface UnitSight {
+  unit: number;
+  /** `seen[i]`: the Models of `unit` that Model i of the observer sees. */
+  seen: number[][];
+}
+
 /** What the browser asks the rules engine. A `failure` is a message for the player. */
 export interface Engine {
-  /** One event of the game channel, applied to the view it belongs to. */
-  apply(view: GameView, event: Event): EngineResult<GameView>;
-  /** The view's State hash: 16 hex digits, compared with the server's. */
-  hashView(view: GameView): EngineResult<string>;
+  /**
+   * One message of the game channel: its events applied in order to the view they belong to,
+   * and the State hash of the view after them (16 hex digits, compared with the server's).
+   */
+  applyEvents(view: GameView, events: Event[]): EngineResult<{ view: GameView; hash: string }>;
   /** What a pick costs; no Faction Card is needed. */
   listTotals(input: ListTotalsInput): EngineResult<Totals>;
   /** The legality of a list, with the engine's own words for each violation. */
@@ -64,6 +87,8 @@ export interface Engine {
     player: number,
     trigger: Trigger,
   ): EngineResult<AbilityOption[]>;
+  /** The Units a trigger names, each once: its Unit, targets, attacker, enabler. */
+  triggerNamed(trigger: Trigger): EngineResult<number[]>;
   /** The Unit's weapons by slot index: what an attack's `weapon` names. */
   unitWeapons(view: GameView, unit: number): EngineResult<UnitWeapon[]>;
   /** What the Unit's ranged weapon may be aimed at, with the dice it would roll. */
@@ -72,16 +97,18 @@ export interface Engine {
   chargeTargets(view: GameView, unit: number): EngineResult<number[]>;
   /** Where a Leading Model may end a Move, Run or Disengage. */
   moveReach(view: GameView, reach: Reach): EngineResult<Shading>;
-  /** Whether a move is legal, and its path. */
+  /** Whether a move of the Leading Model is legal, as its Action judges it, and its path. */
   checkMove(view: GameView, move: Move): EngineResult<MoveCheck>;
+  /**
+   * Whether a move is legal and its path; for a legal one, where the other Models go
+   * (auto-coherency); and once every Model with no place is in `placed`, whether that hand
+   * placement is legal (R-081).
+   */
+  previewMove(view: GameView, move: Move, placed: HandPlaced[]): EngineResult<MovePreviewCheck>;
   /** Where a Unit in Reserves starts a Deploy to a spot, and whether the spot is in reach. */
   checkDeploy(view: GameView, unit: number, to: Point): EngineResult<DeployCheck>;
-  /** Where the other Models go after the Leading Model (auto-coherency). */
-  placeFollowers(view: GameView, move: Move): EngineResult<Spot[]>;
-  /** Whether Followers placed by hand (one point each, in Model order) are legal (R-081). */
-  checkFollowers(view: GameView, move: Move, followers: Point[]): EngineResult<FollowersCheck>;
-  /** `seen[i]`: the Models of `b` that Model i of `a` sees. */
-  visibleModels(view: GameView, a: number, b: number): EngineResult<number[][]>;
+  /** What `observer` sees of every other Unit on the battlefield, in view order. */
+  visibleModelsAll(view: GameView, observer: number): EngineResult<UnitSight[]>;
   /** Closest Bases' edge distance between two Units, and whether they are Engaged. */
   measure(view: GameView, a: number, b: number): EngineResult<Measure>;
 }
@@ -98,36 +125,76 @@ const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 const result_header_len = 4;
 
+/**
+ * Soft limit, views: how many the engine holds for this page at once (engine
+ * `ViewStore.views_max`). The least recently asked about is dropped, and sent again if asked
+ * about later.
+ */
+export const views_held_max = 8;
+
+type ViewQuery = {
+  [K in keyof EngineExports]: EngineExports[K] extends Export ? K : never;
+}[keyof EngineExports];
+
 /** Pure over its exports, so tests pass fakes. */
 export function engineFrom(exports: EngineExports): Engine {
+  const ask = viewAsker(exports);
   return {
-    apply: (view, event) => call(exports, exports.apply, { view, event }),
-    hashView: (view) => call(exports, exports.hashView, { view }),
+    applyEvents: (view, events) => ask("applyEvents", view, { events }),
     listTotals: (input) => call(exports, exports.listTotals, input),
     validateList: (input) => call(exports, exports.validateList, input),
     tableLimits: (settings) => call(exports, exports.tableLimits, settings),
-    supply: (view) => call(exports, exports.supply, { view }),
+    supply: (view) => ask("supply", view, {}),
     checkBattlefield: (map) => call(exports, exports.checkBattlefield, { map: battlefieldOf(map) }),
     lineOfSight: (input) =>
       call(exports, exports.lineOfSight, { ...input, map: battlefieldOf(input.map) }),
     clearanceObstacles: (map) =>
       call(exports, exports.clearanceObstacles, { map: battlefieldOf(map) }),
-    legalActions: (view, unit) => call(exports, exports.legalActions, { view, unit }),
-    usableAbilities: (view, unit) => call(exports, exports.usableAbilities, { view, unit }),
+    legalActions: (view, unit) => ask("legalActions", view, { unit }),
+    usableAbilities: (view, unit) => ask("usableAbilities", view, { unit }),
     eligibleReactions: (view, player, trigger) =>
-      call(exports, exports.eligibleReactions, { view, player, trigger }),
-    unitWeapons: (view, unit) => call(exports, exports.unitWeapons, { view, unit }),
-    validTargets: (view, unit, weapon) =>
-      call(exports, exports.validTargets, { view, unit, weapon }),
-    chargeTargets: (view, unit) => call(exports, exports.chargeTargets, { view, unit }),
-    moveReach: (view, reach) => call(exports, exports.moveReach, { view, reach }),
-    checkMove: (view, move) => call(exports, exports.checkMove, { view, move }),
-    checkDeploy: (view, unit, to) => call(exports, exports.checkDeploy, { view, unit, to }),
-    placeFollowers: (view, move) => call(exports, exports.placeFollowers, { view, move }),
-    checkFollowers: (view, move, followers) =>
-      call(exports, exports.checkFollowers, { view, move, followers }),
-    visibleModels: (view, a, b) => call(exports, exports.visibleModels, { view, a, b }),
-    measure: (view, a, b) => call(exports, exports.measure, { view, a, b }),
+      ask("eligibleReactions", view, { player, trigger }),
+    triggerNamed: (trigger) => call(exports, exports.triggerNamed, trigger),
+    unitWeapons: (view, unit) => ask("unitWeapons", view, { unit }),
+    validTargets: (view, unit, weapon) => ask("validTargets", view, { unit, weapon }),
+    chargeTargets: (view, unit) => ask("chargeTargets", view, { unit }),
+    moveReach: (view, reach) => ask("moveReach", view, { reach }),
+    checkMove: (view, move) => ask("checkMove", view, { move }),
+    previewMove: (view, move, placed) => ask("previewMove", view, { move, placed }),
+    checkDeploy: (view, unit, to) => ask("checkDeploy", view, { unit, to }),
+    visibleModelsAll: (view, unit) => ask("visibleModelsAll", view, { unit }),
+    measure: (view, a, b) => ask("measure", view, { a, b }),
+  };
+}
+
+/**
+ * Asks a query about a view the engine holds, sending the view only the first time. Views are
+ * never changed in place (a new event makes a new view), so one held view answers for its
+ * object until it is dropped.
+ */
+function viewAsker(exports: EngineExports) {
+  // Insertion order is recency: the first entry is the least recently asked about.
+  const held = new Map<GameView, number>();
+  const handleOf = (view: GameView): EngineResult<number> => {
+    const handle = held.get(view);
+    if (handle !== undefined) {
+      held.delete(view);
+      held.set(view, handle);
+      return { ok: handle };
+    }
+    const oldest = held.entries().next();
+    if (held.size >= views_held_max && !oldest.done) {
+      held.delete(oldest.value[0]);
+      exports.dropView(oldest.value[1]);
+    }
+    const result = call<GameView, number>(exports, exports.setView, view);
+    if ("ok" in result) held.set(view, result.ok);
+    return result;
+  };
+  return <O>(name: ViewQuery, view: GameView, input: object): EngineResult<O> => {
+    const handle = handleOf(view);
+    if ("failure" in handle) return handle;
+    return call(exports, exports[name], { view: handle.ok, ...input });
   };
 }
 
@@ -147,8 +214,10 @@ export function battlefieldOf(map: Battlefield): Battlefield {
   };
 }
 
-/** Compiles `engine.wasm` (it has no imports). For tests; the browser streams it. */
-export async function instantiateEngine(bytes: BufferSource): Promise<Engine> {
+type Export = (ptr: number, len: number) => number;
+
+/** Compiles `engine.wasm` (it has no imports) from bytes, when it was not served as wasm. */
+async function instantiateEngine(bytes: BufferSource): Promise<Engine> {
   const { instance } = await WebAssembly.instantiate(bytes, {});
   return engineFrom(instance.exports as unknown as EngineExports);
 }
@@ -161,8 +230,6 @@ export async function instantiateEngineResponse(response: Response): Promise<Eng
   }
   return instantiateEngine(await response.arrayBuffer());
 }
-
-type Export = (ptr: number, len: number) => number;
 
 /**
  * One call: JSON in, JSON out, both buffers handed back.

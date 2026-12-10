@@ -29,7 +29,6 @@ const summon_file = @import("summon.zig");
 const tokens_file = @import("tokens.zig");
 const CardIndex = @import("../player.zig").CardIndex;
 const ChoiceKind = @import("../decision.zig").ChoiceKind;
-const Event = @import("../event.zig").Event;
 const Exec = @import("../exec.zig").Exec;
 const Reader = @import("reader.zig").Reader;
 const stack = @import("../decision_stack.zig");
@@ -138,11 +137,6 @@ pub const Ctx = struct {
     /// Losing BURROWED also loses HIDDEN (Part 11).
     pub fn removeStatus(ctx: *Ctx, unit: ids.UnitId, status: effect.StatusKind) Exec.Error!void {
         try statuses.remove(ctx.exec, unit, status);
-    }
-
-    /// Dice the using player rolls; the faces live in the Exec's arena.
-    pub fn rollD6(ctx: *Ctx, count: u8) Exec.Error![]const Event.DieFace {
-        return ctx.exec.rollD6(count, ctx.player, .ability, null);
     }
 
     /// "Counts as activated this Phase" (R-055).
@@ -262,10 +256,8 @@ pub const Ctx = struct {
     }
 
     pub fn removeToken(ctx: *Ctx, id: u16) Exec.Error!void {
-        for (ctx.exec.view().tokens) |held| {
-            if (held.id != id) continue;
-            return tokens_file.remove(ctx.exec, held);
-        }
+        const held = ctx.exec.view().findToken(id) orelse return;
+        return tokens_file.remove(ctx.exec, held.*);
     }
 
     /// A Move Action that is not the Unit's Action (Go! Go! Go!), of at most `distance_max`
@@ -415,10 +407,6 @@ pub const Ctx = struct {
 
     pub fn forceNextActivation(ctx: *Ctx, unit: ids.UnitId) Exec.Error!void {
         return order_file.forceNextActivation(ctx, unit);
-    }
-
-    pub fn borrowAction(ctx: *Ctx, unit: ids.UnitId) Exec.Error!void {
-        return order_file.borrowAction(ctx, unit);
     }
 
     pub fn readyCard(
@@ -665,16 +653,4 @@ test "HIDDEN from elsewhere stays when a Unit that is not BURROWED loses BURROWE
     try ctx.removeStatus(1, .burrowed);
     try std.testing.expect(ctx.reader.hasStatus(1, .hidden));
     try std.testing.expectEqual(1, fixture.exec.events.items.len);
-}
-
-test "an ability's dice are rolled by the player using it" {
-    var fixture: Fixture = undefined;
-    try fixture.init(marine_setup);
-    defer fixture.arena.deinit();
-    var ctx = fixture.ctxOf(1, .stimpack);
-    fixture.state.forced_dice = &.{ 5, 2 };
-    try std.testing.expectEqualSlices(Event.DieFace, &.{ 5, 2 }, try ctx.rollD6(2));
-    const rolled = fixture.exec.events.items[0].dice_rolled;
-    try std.testing.expectEqual(1, rolled.player.?);
-    try std.testing.expectEqual(.ability, rolled.purpose);
 }

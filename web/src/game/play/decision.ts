@@ -1,7 +1,7 @@
 // What the decision on top of the stack is: who answers it, and what to say of it.
 import type { ContentData } from "../../gen/data";
 import type { ChoiceKind, Decision, DraftKind, GameView } from "../../gen/engine";
-import { unitName } from "./prompt";
+import { unitName } from "../unit-name";
 
 const choice_waits: Record<ChoiceKind, string> = {
   generic: "make a choice",
