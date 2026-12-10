@@ -1,4 +1,5 @@
 import { For, Show } from "solid-js";
+import { InfoPopover } from "../ui/InfoPopover";
 import { GroupHead } from "./GroupHead";
 import type { CardModel } from "./view-model";
 
@@ -8,6 +9,7 @@ const statuses = {
   spent: { label: "Exhausted", pill: "st-lock", frame: "is-off" },
 };
 
+/** One line per card: name, status, ⓘ with what it is worth and its abilities. */
 export function CardsView(props: { cards: CardModel[] }) {
   return (
     <>
@@ -16,29 +18,29 @@ export function CardsView(props: { cards: CardModel[] }) {
         {(card) => (
           <div
             class={[
-              "fr flex flex-none flex-col gap-2 px-3 pt-2.5 pb-3",
+              "fr flex flex-none items-center gap-2 px-3 py-1.5",
               statuses[card.status].frame,
             ]}
           >
-            <div class="flex items-start gap-2">
-              <div class="flex min-w-0 flex-1 flex-col leading-tight">
-                <span class="rt x text-xs">{card.name}</span>
-                <span class="tl text-[11px]">{card.worth}</span>
-              </div>
-              <span class={["pill", statuses[card.status].pill]}>
-                {statuses[card.status].label}
-              </span>
-            </div>
-            <Show when={card.abilities.length > 0}>
-              <div class="flex flex-wrap gap-1.5">
-                <For each={card.abilities}>
-                  {/* Not buttons until the game pillar can play them. */}
-                  {(ability) => (
-                    <span class="fr abl !cursor-default leading-[26px]">{ability}</span>
-                  )}
-                </For>
-              </div>
-            </Show>
+            <span class="rt x min-w-0 flex-1 truncate text-xs" title={card.name}>
+              {card.name}
+            </span>
+            <span class={["pill", statuses[card.status].pill]}>{statuses[card.status].label}</span>
+            <InfoPopover label={`${card.name} info`}>
+              <h2 class="h2 mb-1 text-base">{card.name}</h2>
+              <Show when={card.worth}>
+                {(worth) => <p class="tl mb-2 text-xs">Worth {worth()} when Exhausted</p>}
+              </Show>
+              <For each={card.abilities}>
+                {(ability) => (
+                  <p class="t1 mb-1.5">
+                    <span class="t0 font-semibold">{ability.name}</span>
+                    <br />
+                    {ability.text}
+                  </p>
+                )}
+              </For>
+            </InfoPopover>
           </div>
         )}
       </For>

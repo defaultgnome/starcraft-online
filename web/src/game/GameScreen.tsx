@@ -13,8 +13,16 @@ import { SideContent, type SideTab, SideTabs } from "./SideContent";
 import { SidePanel } from "./SidePanel";
 import { Supply } from "./Supply";
 import { supplyReport } from "./supply-report";
+import { UnitInfoHost } from "./UnitInfo";
 import type { UnitPicking } from "./UnitsView";
-import { type PlayerInfo, reactionNamed, type SideModel, sidesOf } from "./view-model";
+import {
+  deploymentChip,
+  missionChip,
+  type PlayerInfo,
+  reactionNamed,
+  type SideModel,
+  sidesOf,
+} from "./view-model";
 
 type Seat = 0 | 1;
 
@@ -82,19 +90,26 @@ export function GameScreen(props: GameScreenProps) {
     />
   );
 
-  const cardName = (id: string | null, cards: { id: string; name: string }[]) =>
-    cards.find((card) => card.id === id)?.name ?? null;
+  const mission = () => {
+    const card = props.content.mission_cards.find((each) => each.id === props.view.mission);
+    return card ? missionChip(card) : null;
+  };
+  const deployment = () => {
+    const card = props.content.deployment_cards.find((each) => each.id === props.view.deployment);
+    return card ? deploymentChip(card) : null;
+  };
 
   return (
     <main class="flex h-dvh w-full flex-col gap-1.5 p-1.5 max-md:p-2">
       <h1 class="sr-only">Game</h1>
+      <UnitInfoHost />
       <MatchBar
         view={props.view}
         players={props.players}
         active={[sides()[0].active, sides()[1].active]}
         supply_pool={supply()?.pool ?? null}
-        mission={cardName(props.view.mission, props.content.mission_cards)}
-        deployment={cardName(props.view.deployment, props.content.deployment_cards)}
+        mission={mission()}
+        deployment={deployment()}
         actions={props.actions}
       />
       {props.notice}

@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
-import type { ContentData, UnitProfile } from "../gen/data";
+import type { ContentData, DeploymentCard, MissionCard, UnitProfile } from "../gen/data";
 import type { Engine } from "../engine/engine";
 import type { GameView, SupplyReport, Unit } from "../gen/engine";
 import {
   allCardModels,
   allUnitModels,
+  deploymentChip,
   formatClock,
+  missionChip,
   playersOf,
   reactionNamed,
   type SideCards,
@@ -18,6 +20,7 @@ const marine = {
   faction: "terran",
   composition: [{ models: 9, cost_minerals: 50 }],
   abilities: [{ name: "Stimpack" }],
+  upgrades: [{ id: "combat_shield", name: "Combat Shield" }],
   supply: [
     { models_min: 1, supply: 0 },
     { models_min: 4, supply: 1 },
@@ -25,7 +28,13 @@ const marine = {
   ],
 } as unknown as UnitProfile;
 const card = (id: string, faction: string, resource: number) =>
-  ({ id, name: id, faction, resource, abilities: [{ name: `${id} ability` }] }) as const;
+  ({
+    id,
+    name: id,
+    faction,
+    resource,
+    abilities: [{ name: `${id} ability`, text: `${id} text` }],
+  }) as const;
 const content = {
   rules_version: "2026.12.0",
   units: [marine],
@@ -61,7 +70,15 @@ function report(
 
 function unit(id: number, owner: number, models: number, deployed = true): Unit {
   const model = { position: { x: 0, y: 0 }, base: { circle: { radius: 1 } }, damage: 0 };
-  const shown = { id, owner, profile: "marine", deployed, models: Array(models).fill(model) };
+  const shown = {
+    id,
+    owner,
+    profile: "marine",
+    deployed,
+    models: Array(models).fill(model),
+    upgrades: [],
+    damage: 0,
+  };
   return shown as unknown as Unit;
 }
 
@@ -182,6 +199,16 @@ describe("sidesOf", () => {
     expect(own.groups.deployed[0]).toMatchObject({ name: "Marine", faction: "terran" });
   });
 
+  it("carries the profile, damage and upgrade names the info popover shows", () => {
+    const hurt = { ...unit(1, 0, 3), damage: 4, upgrades: ["combat_shield"] } as unknown as Unit;
+    const [own] = sides(view([hurt]), null);
+    expect(own.groups.deployed[0]).toMatchObject({
+      profile: marine,
+      damage: 4,
+      upgrades: ["Combat Shield"],
+    });
+  });
+
   it("keeps a Unit in Reserves, which has no Models yet, at the profile's full strength", () => {
     const [own] = sides(
       view([unit(5, 0, 0, false)]),
@@ -225,7 +252,9 @@ describe("sidesOf", () => {
       ["barracks", "1 CP"],
       ["Malignant Creep", null],
     ]);
-    expect(own.cards[0]?.abilities).toEqual(["raynors_raiders ability"]);
+    expect(own.cards[0]?.abilities).toEqual([
+      { name: "raynors_raiders ability", text: "raynors_raiders text" },
+    ]);
     expect(enemy.cards).toEqual([]);
   });
 
@@ -300,5 +329,34 @@ describe("card status", () => {
     const shown = { ...view([]), players: [{ cards: states }, { cards: [] }] };
     const [own] = sides(shown as unknown as GameView, null);
     expect(own.cards.map((card) => card.status)).toEqual(["ready", "spent", "ready", "ready"]);
+  });
+});
+
+describe("the Mission and Deployment chips", () => {
+  it("gives the Mission Card's text under its name", () => {
+    const mission = {
+      name: "Hold",
+      parameters_text: "P",
+      scoring_text: "S",
+      additional_text: "",
+    } as unknown as MissionCard;
+    expect(missionChip(mission)).toEqual({ name: "Hold", lines: ["P", "S"] });
+  });
+
+  it("describes a Deployment Card by its size, Zone of Influence and Entry Edges", () => {
+    const deployment = {
+      name: "Breach",
+      battlefield_width_inches: 44,
+      battlefield_height_inches: 30,
+      zone_of_influence_depth_inches: 12,
+      entry_edges: [
+        { colour: "red", side: "left", from_inches: 0, to_inches: 30 },
+        { colour: "blue", side: "right", from_inches: 0, to_inches: 30 },
+      ],
+    } as unknown as DeploymentCard;
+    expect(deploymentChip(deployment).lines).toEqual([
+      '44" × 30" battlefield, Zone of Influence 12" deep.',
+      "Entry Edges: red left, blue right.",
+    ]);
   });
 });
