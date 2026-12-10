@@ -14,6 +14,7 @@ const notify = @import("notify.zig");
 const reader_file = @import("reader.zig");
 const Ctx = @import("ctx.zig").Ctx;
 const Exec = @import("../exec.zig").Exec;
+const GameView = @import("../game_view.zig").GameView;
 const Rejection = @import("../rejection.zig").Rejection;
 const Unit = @import("../unit.zig").Unit;
 const movement_rules = geometry.movement_rules;
@@ -45,7 +46,7 @@ pub fn place(
     // Part 11: only in the Assault Phase may a PLACE engage.
     const may_engage = ctx.exec.view().phase == .assault and !rule.keeps_out_of_engagement;
     const spared: []const ids.UnitId = if (may_engage)
-        try engageable(ctx.exec, found.owner, path)
+        try engageable(ctx.exec.arena, ctx.exec.view(), found.owner, path)
     else
         &.{};
     const staged = try followers.stageSet(ctx.exec, unit, path.leader, null);
@@ -77,7 +78,7 @@ pub fn setAtTokenAs(
     if (path.to.x != centre.x or path.to.y != centre.y) return ctx.refuse(.end_illegal);
     if (problem(ctx.exec, unit, path)) |why| return ctx.refuse(why);
     const owner = ctx.exec.view().findUnit(unit).?.owner;
-    const spared = try engageable(ctx.exec, owner, path);
+    const spared = try engageable(ctx.exec.arena, ctx.exec.view(), owner, path);
     const staged = try followers.stageSet(ctx.exec, unit, path.leader, token);
     if (try setDown(ctx.exec, &staged, path, spared)) |why| return ctx.refuse(why);
     try ctx.removeToken(token);
@@ -97,16 +98,17 @@ fn problem(exec: *const Exec, unit: ids.UnitId, path: command.LeaderPath) ?Rejec
 
 /// The enemy Units a Model may be set within Engagement Range of: with Followers named, those
 /// near a named position, so that no Coherency Link crosses any other.
-fn engageable(
-    exec: *Exec,
+pub fn engageable(
+    arena: std.mem.Allocator,
+    view: *const GameView,
     owner: ids.PlayerId,
     path: command.LeaderPath,
-) Exec.Error![]const ids.UnitId {
+) std.mem.Allocator.Error![]const ids.UnitId {
     var found: std.ArrayList(ids.UnitId) = .empty;
-    for (exec.view().units) |*other| {
+    for (view.units) |*other| {
         if (other.owner == owner or !other.onBattlefield()) continue;
-        if (path.followers.len > 0 and !nearNamed(&exec.view().map, other, path)) continue;
-        try found.append(exec.arena, other.id);
+        if (path.followers.len > 0 and !nearNamed(&view.map, other, path)) continue;
+        try found.append(arena, other.id);
     }
     return found.items;
 }
