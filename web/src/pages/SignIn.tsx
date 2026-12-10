@@ -40,11 +40,13 @@ export default function SignIn() {
   const [name, setName] = createSignal("");
   const [password, setPassword] = createSignal("");
   const [discord, setDiscord] = useDiscordFailure();
-  // Typing again clears whatever failed last.
+  // Typing clears the last failure, but never mid-request (reset drops the busy state).
   const edit = (set: (value: string) => void) => (value: string) => {
-    login.reset();
-    guest.reset();
-    setDiscord(null);
+    if (!login.isPending && !guest.isPending) {
+      login.reset();
+      guest.reset();
+      setDiscord(null);
+    }
     set(value);
   };
   // The shell's guard moves on to `?next=` once there is a session.

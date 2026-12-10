@@ -79,12 +79,7 @@ export function AccountMenu(props: { user: Me }) {
         </button>
       </div>
       {/* Outside the menu: a dialog inside a closed popover does not show. */}
-      <GuestSignOut
-        pending={logout.isPending}
-        open={confirming()}
-        onClose={() => setConfirming(false)}
-        onConfirm={signOut}
-      />
+      <GuestSignOut open={confirming()} onClose={() => setConfirming(false)} onConfirm={signOut} />
     </>
   );
 }

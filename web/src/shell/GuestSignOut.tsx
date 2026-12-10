@@ -2,12 +2,7 @@ import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 
 /** Signing out ends a guest for good, so it asks first. */
-export function GuestSignOut(props: {
-  open: boolean;
-  pending?: boolean;
-  onClose: () => void;
-  onConfirm: () => void;
-}) {
+export function GuestSignOut(props: { open: boolean; onClose: () => void; onConfirm: () => void }) {
   return (
     <Dialog open={props.open} onClose={() => props.onClose()} title="Sign out?">
       <p class="t1 mt-0">
@@ -20,13 +15,12 @@ export function GuestSignOut(props: {
         <Button
           color="danger"
           size="small"
-          disabled={props.pending}
           onClick={() => {
             props.onClose();
             props.onConfirm();
           }}
         >
-          {props.pending ? "Signing out…" : "Sign out"}
+          Sign out
         </Button>
       </div>
     </Dialog>
