@@ -17,6 +17,7 @@ import { toast } from "../ui/toast";
 import { Board } from "./board/Board";
 import { createBoard } from "./board/board-state";
 import { GameScreen } from "./GameScreen";
+import { ActionRing } from "./play/ActionRing";
 import { Banners } from "./play/Banners";
 import { DiceTray } from "./play/DiceTray";
 import { createFeedback } from "./play/feedback";
@@ -133,7 +134,17 @@ function LiveScreen(props: LiveScreenProps) {
       content={props.content}
       players={players()}
       you={props.info.seat}
-      board={<Board board={board} />}
+      board={
+        <Board board={board}>
+          <ActionRing
+            play={play}
+            board={board}
+            view={props.held.view}
+            content={props.content}
+            players={players()}
+          />
+        </Board>
+      }
       overlay={
         <>
           <Banners feedback={feedback} />
@@ -152,7 +163,6 @@ function LiveScreen(props: LiveScreenProps) {
             content={props.content}
             names={names()}
             seat={props.info.seat}
-            selected={board.selected()}
           />
         </Show>
       }

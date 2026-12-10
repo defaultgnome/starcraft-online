@@ -1,4 +1,5 @@
 // The board canvas: feeds pointers, the wheel and keys to the model and shows its surface.
+import type { JSX } from "@solidjs/web";
 import { createSignal, onSettled } from "solid-js";
 import { zoomAt } from "../../maps/page/viewport";
 import { IconButton } from "../../ui/IconButton";
@@ -10,7 +11,11 @@ import { left_button, middle_button, type Pointer, type ScreenPoint } from "./ge
 
 const zoom_step = 1.15;
 
-export function Board(props: { board: BoardModel }) {
+export function Board(props: {
+  board: BoardModel;
+  /** Over the canvas, in its CSS px: what the board's model anchors, like the action ring. */
+  children?: JSX.Element;
+}) {
   const surface = createBoardSurface(() => props.board);
   const cursor = createCursor(() => props.board);
   const keys = createBoardKeys({
@@ -90,6 +95,7 @@ export function Board(props: { board: BoardModel }) {
       />
       <span class="p2 hidden" ref={surface.probeRef} />
       <Overlays board={props.board} />
+      {props.children}
     </div>
   );
 }

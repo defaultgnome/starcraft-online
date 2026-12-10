@@ -6,6 +6,7 @@ import fixture from "../fixtures/game_view.json";
 import { Board } from "../game/board/Board";
 import { type BoardModel, createBoard } from "../game/board/board-state";
 import { GameScreen } from "../game/GameScreen";
+import { ActionRing } from "../game/play/ActionRing";
 import { Banners } from "../game/play/Banners";
 import { bannersOf } from "../game/play/banner";
 import { createFeedback, type Feedback } from "../game/play/feedback";
@@ -111,7 +112,17 @@ function Table(props: { content: ContentData }) {
       view={view}
       content={props.content}
       players={players}
-      board={<Board board={board} />}
+      board={
+        <Board board={board}>
+          <ActionRing
+            play={play}
+            board={board}
+            view={view}
+            content={props.content}
+            players={players}
+          />
+        </Board>
+      }
       overlay={
         <>
           <Banners feedback={feedback} />
@@ -127,7 +138,6 @@ function Table(props: { content: ContentData }) {
           content={props.content}
           names={[players[0].name, players[1].name]}
           seat={0}
-          selected={board.selected()}
         />
       }
     />
