@@ -711,3 +711,52 @@ test "Squadron: Models set 4 inches apart are In Coherency" {
     try expectEqual(at(1350, 2000), found.spots[0].at.?);
     try expect(found.spots[0].in_coherency);
 }
+
+/// Gives every body of `unit` the Base `base`, turned to `facing`.
+fn reshape(s: *Scenario, unit: engine.UnitId, base: geometry.Base, facing: geometry.Facing) void {
+    for (s.bodies[0..s.body_count]) |*body| {
+        if (body.unit == unit) body.circle = base.at(body.circle.centre, facing);
+    }
+}
+
+test "R-192 oval and cross leaders in a Charge keep every follower in contact with the target" {
+    const oval: geometry.Base = .{ .oval = .{ .radius = 40, .half_spine = 60 } };
+    const cross: geometry.Base = .{ .cross = .{ .radius = 4, .half_spine = 100 } };
+    for ([_]geometry.Base{ oval, cross }) |base| {
+        var s = Scenario.init(5400, 3600);
+        for (0..3) |index| {
+            _ = s.model(1, 0, 1000 + 400 * @as(i32, @intCast(index)), 1700, 25, 1, false);
+        }
+        _ = s.model(2, 1, 1000, 1000, 32, 2, false);
+        reshape(&s, 1, base, 0);
+        var built = Built.init(&s);
+        defer built.deinit();
+        var mover = zergling;
+        mover.radius = base.pathRadius();
+        mover.base = base;
+        const found = try placeFor(&built, mover, .{ .charge = &.{2} }, at(1000, 1200));
+        for (found.spots) |spot| {
+            const centre = spot.at orelse return error.TestUnexpectedResult;
+            try expect(geometry.inBaseContact(base.at(centre, 0), built.board.bodies[3].circle));
+        }
+    }
+}
+
+test "R-192 a round leader charging an oval target keeps its followers in contact with it" {
+    var s = Scenario.init(5400, 3600);
+    for (0..3) |index| {
+        _ = s.model(1, 0, 1000 + 300 * @as(i32, @intCast(index)), 1700, 25, 1, false);
+    }
+    _ = s.model(2, 1, 1000, 1000, 32, 2, false);
+    reshape(&s, 2, .{ .oval = .{ .radius = 63, .half_spine = 100 } }, 0);
+    var built = Built.init(&s);
+    defer built.deinit();
+    const found = try placeFor(&built, zergling, .{ .charge = &.{2} }, at(1000, 1200));
+    const target = built.board.bodies[3].circle;
+    for (found.spots) |spot| {
+        const centre = spot.at orelse return error.TestUnexpectedResult;
+        const base = baseAt(centre, zergling);
+        try expect(geometry.inBaseContact(base, target));
+    }
+    try expect(found.inCoherency());
+}

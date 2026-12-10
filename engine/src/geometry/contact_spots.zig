@@ -16,8 +16,9 @@ pub const direction_count = 64;
 const contact_gap_hundredths: i32 = 1;
 /// The points tried around each crossing: rounding it can lose either contact.
 pub const crossing_count = 2 * 9;
-/// Hard limit: halvings of the widest search, 2 * base_radius_max + 1, down to 1.
-const bisection_count_max = 11;
+/// Hard limit: halvings of the widest search, down to 1. A grown Base (Displacement) reaches
+/// base_radius_max + 500, so up to 1101 apart is searched.
+const bisection_count_max = 12;
 
 /// The centre of a round Base of `radius` touching `other`, in direction `index`.
 pub fn touching(other: Circle, radius: i32, index: u32) Point {
@@ -33,12 +34,12 @@ pub fn touchingBase(other: Circle, mover: Circle, index: u32) Point {
     // Both bases are unions of capsules through their centres, so along a ray out of `other`'s
     // centre they overlap up to one distance and are apart past it: bisect for the first grid
     // point apart. At the sum of the reaches they are apart even after rounding.
-    assert(other.reach() <= limits.base_radius_max);
-    assert(mover.reach() <= limits.base_radius_max);
+    const widest = other.reach() + mover.reach() + contact_gap_hundredths;
+    assert(widest <= 1 << (bisection_count_max - 1));
     var overlapping: i32 = 0;
     var apart: i32 = other.reach() + mover.reach() + contact_gap_hundredths;
     var placed = mover;
-    // Each turn halves a gap of at most 2 * base_radius_max + 1.
+    // Each turn halves the gap.
     for (0..bisection_count_max) |_| {
         if (apart - overlapping <= 1) break;
         const middle = overlapping + @divFloor(apart - overlapping, 2);
@@ -86,6 +87,84 @@ pub fn touchingBoth(
         }
     }
     return out[0..count];
+}
+
+/// The most spots `touchingBothBase` returns: one where `beside` is entered between each two
+/// neighbours of the ring round `target`.
+pub const both_count_max = direction_count;
+
+/// Steps between two neighbouring directions of a ring, as halvings.
+const between_count = 8;
+
+/// `touchingBoth` for a Base of any shape: where `mover` (its shape and facing; its centre is not
+/// read) touches `target` and `beside` at once. Round Bases take the exact crossings. Otherwise
+/// the ring of spots touching `target` is walked, and where two neighbours lie on either side of
+/// `beside` the directions between them are bisected to the first spot clear of `beside`: that
+/// spot touches `target` and, to the width of a step of the walk, `beside`. The caller checks
+/// each for the contact it needs.
+pub fn touchingBothBase(
+    target: Circle,
+    beside: Circle,
+    mover: Circle,
+    out: *[both_count_max]Point,
+) []const Point {
+    if (target.half_spine == 0 and beside.half_spine == 0 and mover.half_spine == 0) {
+        return touchingBoth(target, beside, mover.radius, out[0..crossing_count]);
+    }
+    var inside: [direction_count]bool = undefined;
+    for (&inside, 0..) |*is, index| {
+        var placed = mover;
+        placed.centre = touchingBase(target, mover, @intCast(index));
+        is.* = shapes.circlesOverlap(beside, placed);
+    }
+    var count: usize = 0;
+    for (0..direction_count) |index| {
+        const next = (index + 1) % direction_count;
+        if (inside[index] == inside[next]) continue;
+        var low: u32 = 0;
+        var high: u32 = 1 << between_count;
+        for (0..between_count) |_| {
+            const middle = (low + high) / 2;
+            var placed = mover;
+            placed.centre = touchingBetween(target, mover, index, next, middle);
+            const still = shapes.circlesOverlap(beside, placed) == inside[index];
+            if (still) low = middle else high = middle;
+        }
+        out[count] = touchingBetween(target, mover, index, next, if (inside[index]) high else low);
+        count += 1;
+    }
+    return out[0..count];
+}
+
+/// `touchingBase` along the direction `step` of `1 << between_count` of the way from direction
+/// `from` to `to`.
+fn touchingBetween(other: Circle, mover: Circle, from: usize, to: usize, step: u32) Point {
+    const a = directions.direction(@intCast(from));
+    const b = directions.direction(@intCast(to));
+    const rest: i64 = (1 << between_count) - step;
+    const vx = rest * a.x + step * @as(i64, b.x);
+    const vy = rest * a.y + step * @as(i64, b.y);
+    const length: i64 = int_math.isqrt(@intCast(vx * vx + vy * vy));
+    const widest = other.reach() + mover.reach() + contact_gap_hundredths;
+    assert(widest <= 1 << (bisection_count_max - 1));
+    var overlapping: i32 = 0;
+    var apart: i32 = other.reach() + mover.reach() + contact_gap_hundredths;
+    var placed = mover;
+    for (0..bisection_count_max) |_| {
+        if (apart - overlapping <= 1) break;
+        const middle = overlapping + @divFloor(apart - overlapping, 2);
+        placed.centre = alongVector(other.centre, vx, vy, length, middle);
+        if (shapes.circlesOverlap(other, placed)) overlapping = middle else apart = middle;
+    } else unreachable;
+    return alongVector(other.centre, vx, vy, length, apart);
+}
+
+/// `reach` from `centre` along (`vx`, `vy`), whose length is `length`, rounded to the grid.
+fn alongVector(centre: Point, vx: i64, vy: i64, length: i64, reach: i64) Point {
+    return .{
+        .x = centre.x + @as(i32, @intCast(@divFloor(2 * reach * vx + length, 2 * length))),
+        .y = centre.y + @as(i32, @intCast(@divFloor(2 * reach * vy + length, 2 * length))),
+    };
 }
 
 /// `reach` from `centre` in direction `index`, rounded to the grid.
@@ -152,6 +231,23 @@ test "touchingBoth leaves rings of non-round Bases to touching" {
     const lying = oval.at(.{ .x = 1000, .y = 1000 }, 0);
     try std.testing.expectEqual(0, touchingBoth(lying, beside, 63, &out).len);
     try std.testing.expectEqual(0, touchingBoth(beside, lying, 63, &out).len);
+}
+
+test "touchingBothBase finds the spots in contact with both Bases, for any shapes" {
+    var out: [both_count_max]Point = undefined;
+    // 90 between the oval and the round Base: a Base 98 across touches both.
+    const beside: Circle = .{ .centre = .{ .x = 1000, .y = 1232 }, .radius = 63 };
+    const lying = oval.at(.{ .x = 1000, .y = 1000 }, 0);
+    const pair = [_][2]Circle{ .{ lying, beside }, .{ beside, lying } };
+    for (pair) |both| {
+        const spots = touchingBothBase(both[0], both[1], round.at(.{ .x = 0, .y = 0 }, 0), &out);
+        try std.testing.expect(spots.len >= 2);
+        for (spots) |spot| {
+            const placed = round.at(spot, 0);
+            try std.testing.expect(shapes.inBaseContact(placed, both[0]));
+            try std.testing.expect(shapes.inBaseContact(placed, both[1]));
+        }
+    }
 }
 
 const oval: shapes.Base = .{ .oval = .{ .radius = 79, .half_spine = 118 } };

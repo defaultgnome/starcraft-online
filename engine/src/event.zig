@@ -155,6 +155,8 @@ pub const Event = union(enum) {
         unit: ids.UnitId,
         model: ids.ModelIndex,
         to: geometry.Point,
+        /// Which way the Model ends facing.
+        facing: geometry.Facing = 0,
     };
 
     pub const DiceRolled = struct {
@@ -211,6 +213,8 @@ pub const Event = union(enum) {
         model: ids.ModelIndex,
         /// Where it went through; the last point is where it ends.
         path: []const geometry.Point,
+        /// Which way the Leading Model ends facing.
+        facing: geometry.Facing = 0,
     };
 
     pub const TerrainRemoved = struct {

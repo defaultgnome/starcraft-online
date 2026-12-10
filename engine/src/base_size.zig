@@ -5,6 +5,11 @@ const builtin = @import("builtin");
 const data = @import("data");
 const geometry = @import("geometry.zig");
 
+/// The Base of a Model of `card`. Every card is round until the data names an oval or a cross.
+pub fn baseOf(card: *const data.UnitProfile) geometry.Base {
+    return .{ .circle = .{ .radius = radiusOf(card) } };
+}
+
 /// The radius, in 1/100 inch, of the Base of a Model of `card`.
 pub fn radiusOf(card: *const data.UnitProfile) i32 {
     if (builtin.is_test) {

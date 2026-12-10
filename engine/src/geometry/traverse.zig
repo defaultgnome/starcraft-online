@@ -46,8 +46,8 @@ pub fn legClear(obstacles: *const Obstacles, from: Point, to: Point) bool {
     }
     for (obstacles.models) |model| {
         const centre: Segment = .{ .a = model.centre, .b = model.centre };
-        if (!closures.near(leg, centre, model.radius + radius)) continue;
-        if (int_math.pointSegmentCloser(model.centre, leg, model.radius + radius)) return false;
+        if (!closures.near(leg, centre, model.reach() + radius)) continue;
+        if (shapes.legNearBase(leg, model, radius)) return false;
     }
     if (touchesAny(leg, obstacles.closure_edge_ends)) return false;
     return !crossesAny(leg, obstacles.closures) and !crossesAny(leg, obstacles.guards);
@@ -71,7 +71,7 @@ pub fn linkClear(obstacles: *const Obstacles, a: Point, b: Point) bool {
         if (!polygon.containsPoint(footprint, b)) return false;
     }
     for (obstacles.models) |model| {
-        if (int_math.pointSegmentCloser(model.centre, link, model.radius)) return false;
+        if (shapes.legNearBase(link, model, 0)) return false;
     }
     if (touchesAny(link, obstacles.closure_edge_ends)) return false;
     return !crossesAny(link, obstacles.closures);
@@ -125,8 +125,10 @@ pub fn endpointFits(obstacles: *const Obstacles, end: Point) bool {
     const board = obstacles.board;
     const mover = obstacles.mover;
     // R-029: no Gap Clearance here; stopping needs room for the Base only.
-    if (!insideBy(board, end, mover.radius)) return false;
-    const base: Circle = .{ .centre = end, .radius = mover.radius };
+    const base = mover.at(end);
+    if (!shapes.insideBattlefield(base, board.battlefield.width, board.battlefield.height)) {
+        return false;
+    }
     for (board.bodies) |body| {
         if (body.unit == mover.unit or body.displacement) continue;
         if (shapes.circlesOverlap(base, body.circle)) return false;
@@ -164,7 +166,7 @@ fn hangsOver(obstacles: *const Obstacles, base: Circle) bool {
     const terrain = obstacles.board.battlefield.terrain;
     for (obstacles.edges) |edge| {
         if (obstacles.roomy & bit(edge.piece) == 0) continue;
-        if (!int_math.pointSegmentCloser(base.centre, edge.segment, base.radius)) continue;
+        if (!shapes.legNearBase(edge.segment, base, 0)) continue;
         if (polygon.containsPoint(terrain[edge.piece].footprint, base.centre)) return true;
     }
     return false;
@@ -230,7 +232,8 @@ fn onBattlefield(obstacles: *const Obstacles, centre: Point) bool {
     const radius = obstacles.mover.radius;
     if (insideBy(obstacles.board, centre, radius)) return true;
     const entry = obstacles.entry_edge orelse return false;
-    return int_math.pointSegmentWithin(centre, entry, radius);
+    // A Deploy starts a whole reach out, whichever way the Base faces (R-033).
+    return int_math.pointSegmentWithin(centre, entry, obstacles.mover.reach());
 }
 
 /// False only for an IMPASSABLE platform that no access point, ramp or entry edge leads onto.
@@ -254,7 +257,7 @@ fn atJunction(obstacles: *const Obstacles, base: Circle, higher: TerrainId) bool
         const up = portal.inner == lower and portal.outer == higher;
         const down = portal.inner == higher and portal.outer == lower;
         if (!up and !down) continue;
-        if (int_math.pointSegmentCloser(base.centre, portal.segment, base.radius)) return true;
+        if (shapes.legNearBase(portal.segment, base, 0)) return true;
     }
     return false;
 }

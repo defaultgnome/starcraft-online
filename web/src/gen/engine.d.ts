@@ -230,6 +230,7 @@ export interface Spot {
   model: number;
   at: Point | null;
   in_coherency: boolean;
+  facing: number;
 }
 
 export interface FollowersInput {
@@ -565,6 +566,7 @@ export interface EventModelMoved {
   unit: number;
   model: number;
   to: Point;
+  facing: number;
 }
 
 export interface EventDiceRolled {
@@ -621,6 +623,7 @@ export interface EventLeadingModelMoved {
   unit: number;
   model: number;
   path: Point[];
+  facing: number;
 }
 
 export interface EventTerrainRemoved {
@@ -1019,6 +1022,7 @@ export type UnitProfileId = "marine" | "marauder" | "medic" | "jim_raynor" | "ra
 export interface Model {
   position: Point;
   base: Base;
+  facing: number;
   damage: number;
 }
 

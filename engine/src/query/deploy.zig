@@ -46,7 +46,8 @@ pub fn checkDeploy(
     const inches = speed orelse return .{ .from = null, .length = 0, .reach = 0, .within = false };
     const reach = @min(@as(u32, inches) * units_per_inch, geometry.limits.distance_query_max);
     const none: DeployCheck = .{ .from = null, .length = 0, .reach = reach, .within = false };
-    const radius = base_size.radiusOf(content.unitProfile(view.rules_version, unit.profile));
+    const card = content.unitProfile(view.rules_version, unit.profile);
+    const radius = base_size.baseOf(card).reach();
     const start = startOf(view, unit.owner, radius, to) orelse return none;
     const length = geometry.int_math.lengthFloor(start, to);
     return .{ .from = start, .length = length, .reach = reach, .within = length <= reach };

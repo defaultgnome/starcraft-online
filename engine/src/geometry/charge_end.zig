@@ -99,12 +99,13 @@ fn appendContacts(
     targets: []const ids.UnitId,
     prefer: Point,
 ) Allocator.Error!void {
-    const radius = obstacles.mover.radius;
+    const mover = obstacles.mover;
     for (obstacles.board.bodies) |body| {
         if (std.mem.findScalar(ids.UnitId, targets, body.unit) == null) continue;
         const nominated = std.meta.eql(body.circle.centre, prefer);
         for (0..contact_spots.direction_count) |index| {
-            const end = contact_spots.touching(body.circle, radius, @intCast(index));
+            const shape = mover.at(body.circle.centre);
+            const end = contact_spots.touchingBase(body.circle, shape, @intCast(index));
             if (!onBattlefield(obstacles, end)) continue;
             try candidates.append(arena, .{
                 .end = end,
@@ -145,16 +146,15 @@ fn appendGrid(
     }
 }
 
-/// A Model's centre keeps its radius from every edge of the battlefield.
+/// The whole Base is on the battlefield.
 fn onBattlefield(obstacles: *const Obstacles, end: Point) bool {
     const battlefield = obstacles.board.battlefield;
-    const radius = obstacles.mover.radius;
-    if (end.x < radius or end.x > battlefield.width - radius) return false;
-    return end.y >= radius and end.y <= battlefield.height - radius;
+    const base = obstacles.mover.at(end);
+    return shapes.insideBattlefield(base, battlefield.width, battlefield.height);
 }
 
 fn nearUnit(obstacles: *const Obstacles, end: Point, unit: ids.UnitId) bool {
-    const base: shapes.Circle = .{ .centre = end, .radius = obstacles.mover.radius };
+    const base = obstacles.mover.at(end);
     for (obstacles.board.bodies) |body| {
         if (body.unit != unit) continue;
         if (shapes.circlesWithin(base, body.circle, limits.engagement_range)) return true;

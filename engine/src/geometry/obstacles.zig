@@ -21,7 +21,12 @@ const TerrainId = ids.TerrainId;
 pub const Mover = struct {
     unit: ids.UnitId,
     owner: ids.PlayerId,
+    /// What a path keeps from walls and gaps: `Base.pathRadius`.
     radius: i32,
+    /// The Base when it is not round; null is a round Base of `radius`.
+    base: ?shapes.Base = null,
+    /// The way the Base faces where it ends: the Leading Model's own, as no command names one yet.
+    facing: shapes.Facing = 0,
     size: u8,
     flying: bool,
     /// Holo Decoy: Engagement Range keeps no model from it (R-197).
@@ -36,6 +41,23 @@ pub const Mover = struct {
     through_units: bool = false,
     /// Its Unit's Horizontal Coherency (Squadron).
     coherency_distance: i32 = limits.coherency_distance,
+
+    /// The Base set at `centre`, facing as given.
+    pub fn baseAt(mover: Mover, centre: Point, facing: shapes.Facing) shapes.Circle {
+        const base = mover.base orelse return .{ .centre = centre, .radius = mover.radius };
+        return base.at(centre, facing);
+    }
+
+    /// The Base set at `centre`, facing as the mover does.
+    pub fn at(mover: Mover, centre: Point) shapes.Circle {
+        return mover.baseAt(centre, mover.facing);
+    }
+
+    /// From the centre to the farthest point of the Base, whichever way it faces.
+    pub fn reach(mover: Mover) i32 {
+        const base = mover.base orelse return mover.radius;
+        return base.reach();
+    }
 
     /// As Coherency Links see it: moving through other Units' bases is for the move only.
     pub fn linking(mover: Mover) Mover {

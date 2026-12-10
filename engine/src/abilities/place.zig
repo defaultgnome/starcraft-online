@@ -40,7 +40,8 @@ pub fn place(
     assert(found.onBattlefield());
     assert(path.leader < found.models.len);
     const from = reader_file.circleOf(found.models[path.leader]);
-    const to: geometry.Circle = .{ .centre = path.to, .radius = from.radius };
+    var to = from;
+    to.centre = path.to;
     const reach = std.math.clamp(distance, 0, geometry.limits.distance_query_max);
     if (!geometry.circleWhollyWithin(to, from, reach)) return ctx.refuse(.target_out_of_range);
     // Part 11: only in the Assault Phase may a PLACE engage.
@@ -99,10 +100,8 @@ pub fn setInCoherency(
     // The Decoy may have gone since Surprise! was asked.
     const beside = ctx.exec.view().findUnit(with) orelse return;
     if (!beside.onBattlefield()) return;
-    const to: geometry.Circle = .{
-        .centre = path.to,
-        .radius = found.models[path.leader].base.circle.radius,
-    };
+    const leader = found.models[path.leader];
+    const to = leader.base.at(path.to, leader.facing);
     const near = for (beside.models) |model| {
         const there = reader_file.circleOf(model);
         if (geometry.circlesWithin(to, there, geometry.limits.coherency_distance)) break true;

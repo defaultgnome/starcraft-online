@@ -431,7 +431,7 @@ fn comeIn(
             if (tableEdgeRefusal(view, view.findUnit(unit).?.owner, via.edge)) |why| return why;
             const from = path.from orelse return .deploy_refused;
             const stretch = stretchOf(view, via.edge);
-            const entry = movement.entryAlong(stretch, radiusOf(view, unit), from);
+            const entry = movement.entryAlong(stretch, baseAt(view, unit, from).reach(), from);
             return movement.deployMove(exec, unit, path, entry);
         },
         .place_from => |via| {
@@ -458,15 +458,14 @@ fn fromUnit(
 ) Exec.Error!?Rejection {
     const view = exec.view();
     const anchor = view.findUnit(from).?;
-    const radius = radiusOf(view, unit);
     if (place) |distance| {
-        const set: Circle = .{ .centre = path.to, .radius = radius };
+        const set = baseAt(view, unit, path.to);
         if (!nearAnyModel(anchor, set, distance)) return .target_out_of_range;
         return movement.deploySet(exec, unit, path);
     }
     const start = path.from orelse return .deploy_refused;
     if (!scene.onBattlefield(&view.map, start)) return .deploy_refused;
-    const entering: Circle = .{ .centre = start, .radius = radius };
+    const entering = baseAt(view, unit, start);
     if (!nearAnyModel(anchor, entering, 0)) return .deploy_refused;
     if (!try levelWith(exec, anchor, entering)) return .deploy_refused;
     return movement.deployMove(exec, unit, path, .{ .from = start, .edge = null });
@@ -509,7 +508,7 @@ fn nearOwnEntryEdge(view: *const GameView, unit: ids.UnitId, to: Point, distance
     const owner = view.findUnit(unit).?.owner;
     const deployment = view.deployment orelse return false;
     const colour = view.players[owner].colour orelse return false;
-    const reach = distance - radiusOf(view, unit);
+    const reach = distance - baseAt(view, unit, to).reach();
     if (reach < 0) return false;
     const card = content.deploymentCard(view.rules_version, deployment);
     for (card.entry_edges) |edge| {
@@ -565,9 +564,12 @@ fn stretchOf(view: *const GameView, edge: EdgeRef) geometry.Segment {
     };
 }
 
-fn radiusOf(view: *const GameView, unit: ids.UnitId) i32 {
-    const profile = content.unitProfile(view.rules_version, view.findUnit(unit).?.profile);
-    return base_size.radiusOf(profile);
+/// The Unit's Base set at `centre`, facing as its Models do, or along the x axis before they stand.
+fn baseAt(view: *const GameView, unit: ids.UnitId, centre: Point) Circle {
+    const found = view.findUnit(unit).?;
+    const base = base_size.baseOf(content.unitProfile(view.rules_version, found.profile));
+    const facing = if (found.models.len > 0) found.models[0].facing else 0;
+    return base.at(centre, facing);
 }
 
 /// Whether a Model of the Unit is within `distance` of an Enemy Model.
@@ -659,7 +661,7 @@ fn indicatorRefusal(
         if (held.id == token) break held;
     } else return .target_illegal;
     if (indicator.kind != .faction_indicator or indicator.owner != player) return .target_illegal;
-    const leader: Circle = .{ .centre = sent.to, .radius = radiusOf(view, sent.unit) };
+    const leader = baseAt(view, sent.unit, sent.to);
     if (!geometry.inBaseContact(leader, indicator.circle)) return .end_illegal;
     return null;
 }

@@ -127,7 +127,7 @@ fn ingressLeave(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
 fn griffinCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     if (ingressCheck(reader, use)) |why| return why;
     const card = content.unitProfile(reader.view.rules_version, .sabotage_drone);
-    const base: geometry.Circle = .{ .centre = use.path.?.to, .radius = base_size.radiusOf(card) };
+    const base = base_size.baseOf(card).at(use.path.?.to, 0);
     for (reader.view.units) |unit| {
         if (unit.owner != use.player or !unit.onBattlefield()) continue;
         for (unit.models) |model| {

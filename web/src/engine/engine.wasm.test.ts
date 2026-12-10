@@ -195,6 +195,7 @@ test("a boxed-in Leading Model has no reach, and staying is end_illegal", () => 
   const model = (x: number, y: number, radius: number) => ({
     position: { x, y },
     base: { circle: { radius } },
+    facing: 0,
     damage: 0,
   });
   // Close enough that no spot against the map edge clears Engagement Range.

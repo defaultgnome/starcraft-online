@@ -154,11 +154,10 @@ pub fn unit(
     const held = s.state.public.units;
     const id: ids.UnitId = @intCast(held.len + 1);
     const card = &data.units[@backingInt(profile)];
-    const radius = base_size.radiusOf(card);
     const models = try arena.alloc(Model, model_count);
     @memset(models, .{
         .position = .{ .x = 0, .y = 0 },
-        .base = .{ .circle = .{ .radius = radius } },
+        .base = base_size.baseOf(card),
         .damage = 0,
     });
     const units = try arena.alloc(Unit, held.len + 1);
@@ -215,6 +214,33 @@ pub fn put(
 ) !ids.UnitId {
     const id = try s.unit(owner, profile, @intCast(placed.at.len), placed.upgrades);
     try s.place(id, placed.at);
+    return id;
+}
+
+/// A Base and facing a test gives a Unit's Models, until the data has an oval or a cross.
+pub const Shape = struct {
+    base: geometry.Base,
+    facing: geometry.Facing = 0,
+};
+
+/// `put` for a Unit whose Models all have `shape`, in place of the card's round Base.
+pub fn putShaped(
+    s: *GameScenario,
+    owner: ids.PlayerId,
+    profile: data.UnitProfileId,
+    shape: Shape,
+    positions: []const Point,
+) !ids.UnitId {
+    const id = try s.unit(owner, profile, @intCast(positions.len), &.{});
+    var waiting = s.state.public.findUnit(id).?.*;
+    const models = try s.arena.allocator().dupe(Model, waiting.models);
+    for (models) |*model| {
+        model.base = shape.base;
+        model.facing = shape.facing;
+    }
+    waiting.models = models;
+    try s.replaceUnit(waiting);
+    try s.place(id, positions);
     return id;
 }
 

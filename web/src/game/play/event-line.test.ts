@@ -13,7 +13,8 @@ const line = (event: Event) => eventLine(event, told);
 describe("eventLine", () => {
   it("names Units and players", () => {
     expect(line({ unit_activated: { unit: 1 } })).toBe("Mira activates Marine.");
-    expect(line({ leading_model_moved: { unit: 1, model: 0, path: [] } })).toBe("Marine moved.");
+    const moved = { unit: 1, model: 0, path: [], facing: 0 };
+    expect(line({ leading_model_moved: moved })).toBe("Marine moved.");
     expect(line({ unit_deployed: { id: 9, owner: 1, profile: "marine" } as never })).toBe(
       "Vex deploys Marine.",
     );

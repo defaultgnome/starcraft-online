@@ -81,7 +81,7 @@ test "moveReach shades the cells the Leading Model may end in" {
 test "placeFollowers sets the rest of the Unit, or refuses an illegal move" {
     try expectContains(abi.placeFollowersJson, view_json,
         \\"move":{"unit":1,"leader":0,"to":{"x":700,"y":1400}}
-    , "{\"ok\":[{\"model\":1,\"at\":{\"x\":560,\"y\":1400},\"in_coherency\":true}]}");
+    , "{\"ok\":[{\"model\":1,\"at\":{\"x\":560,\"y\":1400},\"in_coherency\":true,\"facing\":0}]}");
     try expectContains(abi.placeFollowersJson, view_json,
         \\"move":{"unit":1,"leader":0,"to":{"x":700,"y":2000}}
     , "{\"failure\":\"That move is not legal.\"}");
@@ -384,7 +384,7 @@ test "hashView is sixteen hex digits" {
     const buffer = try abi.hashViewJson(gpa, input);
     defer gpa.free(buffer);
     const json = buffer[abi.result_header_len..];
-    try std.testing.expectEqualStrings("{\"ok\":\"f210f1d37b362f10\"}", json);
+    try std.testing.expectEqualStrings("{\"ok\":\"32f5404a1813e2c6\"}", json);
 }
 
 fn expectAbility(ability: []const u8, to: []const u8, expected: []const u8) !void {
