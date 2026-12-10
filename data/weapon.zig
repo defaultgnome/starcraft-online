@@ -45,6 +45,9 @@ pub const Weapon = struct {
     };
 };
 
+/// The Blast Template (D2): 5 inch. Psionic Storm and Siege Tank blasts use it.
+pub const blast_template_inches: u8 = 5;
+
 pub const WeaponKeyword = union(enum) {
     anti_evade: u8,
     bulky,

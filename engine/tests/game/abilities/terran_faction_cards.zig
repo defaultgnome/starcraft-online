@@ -136,9 +136,9 @@ test "Ready for Pickup?: refused once the Unit has taken its action" {
     try expect(try listed(&s, goliath, .ready_for_pickup));
     try expect(try listed(&s, goliath, .strap_in));
     try expect(try s.command(0, .{ .hold = .{ .unit = goliath } }) == .accepted);
-    // Neither is left to use, so the Hold ended the Activation.
-    try expectEqual(.movement, s.unitOf(goliath).activated_in.?);
-    try expect(s.view().decisionTop().? != .unit_turn);
+    // Ready for Pickup? is spent with the action; Ready for Dust Off (Dropship) is not an action.
+    try expect(!try listed(&s, goliath, .ready_for_pickup));
+    try expect(!try listed(&s, goliath, .strap_in));
 }
 
 test "Terran Tenacity: claims the First Player Marker and locks it, once per Game" {

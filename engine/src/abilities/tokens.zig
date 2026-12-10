@@ -22,10 +22,15 @@ pub const tokens_max = token_file.tokens_max;
 /// The radius of each kind's token in 1/100 inch; null while the data does not give it, so no
 /// ability can set that kind yet.
 const radii: std.enums.EnumArray(Token.Kind, ?i32) = .initDefault(@as(?i32, null), .{
+    .faction_indicator = geometry.baseRadiusFromMillimetres(28),
     .creep_tumor = geometry.baseRadiusFromMillimetres(28),
     .shade = geometry.baseRadiusFromMillimetres(40),
+    .corrosive_bile = geometry.baseRadiusFromMillimetres(28),
     .force_field = geometry.baseRadiusFromMillimetres(80),
-    .psionic_storm = geometry.baseRadiusFromMillimetres(80),
+    // Force Wall is an oval (T8); no Ravager Burrow token (T7).
+    .dark_swarm = geometry.baseRadiusFromMillimetres(28),
+    .psionic_storm = geometry.baseRadiusFromMillimetres(28),
+    .bile_bomb = geometry.baseRadiusFromMillimetres(28),
 });
 
 /// What the distance in an ability's text is measured from.
