@@ -11,16 +11,13 @@ export function SwapButton(props: { tab: SideTab; player: string; onSwap(next: S
       size="small"
       class="!h-11 min-w-42 gap-2.5"
       title={`Show ${name(next())}`}
+      aria-label={`Show ${name(next())} for ${props.player} (now ${name(props.tab)})`}
       onClick={() => props.onSwap(next())}
     >
       <Icon name={props.tab === "units" ? "models" : "cards"} size={18} />
       {name(props.tab)}
       <span class="opacity-60" aria-hidden="true">
         ⇄ {name(next())}
-      </span>
-      <span class="sr-only">
-        {" "}
-        for {props.player}: show {name(next())}
       </span>
     </Button>
   );

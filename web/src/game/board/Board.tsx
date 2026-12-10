@@ -52,6 +52,7 @@ export function Board(props: { board: BoardModel }) {
       event.pointerType === "touch" || event.pointerType === "pen" ? event.pointerType : "mouse",
   });
   const cancel = (event: PointerEvent) => {
+    cursor.hoverAt(null);
     surface.dropMove(event.pointerId);
     props.board.gesture({ kind: "cancel", id: event.pointerId });
   };
@@ -63,7 +64,7 @@ export function Board(props: { board: BoardModel }) {
         tabindex="0"
         class={[
           "block size-full touch-none select-none [-webkit-touch-callout:none]",
-          "outline-offset-[-2px] focus-visible:outline-2",
+          "outline-(--ehi) outline-offset-[-2px] focus-visible:outline-2",
         ]}
         style={{ cursor: cursor.value() }}
         aria-label="Battlefield board"
@@ -75,7 +76,7 @@ export function Board(props: { board: BoardModel }) {
         }}
         onPointerMove={(event) => {
           const pointer = pointerOf(event);
-          cursor.hoverAt(pointer.screen);
+          if (pointer.type === "mouse" && !props.board.gripping()) cursor.hoverAt(pointer.screen);
           surface.queueMove(pointer);
         }}
         onPointerLeave={() => cursor.hoverAt(null)}

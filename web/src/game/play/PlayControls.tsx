@@ -108,7 +108,9 @@ function Buttons(props: { play: Play; pass: string | null }) {
         size="small"
         variant="cta"
         disabled={!props.play.confirmable()}
-        title={props.play.confirmable() ? undefined : "Nothing to confirm yet"}
+        title={
+          props.play.confirmable() || props.play.pending() ? undefined : "Nothing to confirm yet"
+        }
         onClick={() => props.play.confirm()}
       >
         {props.play.pending() ? "Sending…" : "Confirm"}
