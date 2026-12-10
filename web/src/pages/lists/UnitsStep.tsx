@@ -79,7 +79,7 @@ function Row(props: Props & { profile: UnitProfile }) {
         </span>
         <DataErrorLink faction={profile().faction} unit_name={profile().name} />
       </div>
-      <span class="num text-sm max-md:mr-auto">
+      <span class="num text-sm max-md:mr-auto" title="Minerals per option">
         {profile()
           .composition.map((each) => each.cost_minerals)
           .join(" / ")}

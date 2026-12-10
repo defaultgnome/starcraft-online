@@ -19,11 +19,13 @@ import {
   piece_props_default,
 } from "../editor/state";
 import { validateState } from "../editor/validate";
+import { isMac } from "../../platform";
 import { toast } from "../../ui/toast";
 import type { CanvasOverlay, Scene } from "./draw";
 import {
   type AccessRef,
   keyPolicy,
+  modifiers,
   cancelGesture,
   closePolygon,
   type Context,
@@ -234,10 +236,9 @@ export function createEditorPage() {
     const target = event.target instanceof HTMLElement ? event.target : null;
     const action = keyPolicy({
       key: event.key,
-      ctrl: event.ctrlKey,
+      ...modifiers(event, isMac),
       shift: event.shiftKey,
       alt: event.altKey,
-      meta: event.metaKey,
       repeat: event.repeat,
       in_input:
         target !== null &&

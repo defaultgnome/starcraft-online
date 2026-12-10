@@ -22,7 +22,7 @@ export function EditorDialogs(props: {
       </Dialog>
       <Dialog open={props.saving.asking()} onClose={props.saving.cancel} title="Override list">
         <Confirm
-          body="Are you sure? This will override an existing list"
+          body="Are you sure? This will override an existing list."
           action="Override"
           onCancel={props.saving.cancel}
           onConfirm={props.saving.confirm}

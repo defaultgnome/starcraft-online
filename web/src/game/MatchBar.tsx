@@ -49,7 +49,9 @@ export function MatchBar(props: {
               <Icon name="timer" size={16} />
             </span>
             <span class="cap td !text-[9px] max-md:hidden">Clock</span>
-            <span class="num text-base">{formatClock(timer())}</span>
+            <span class="num text-base" role="timer" aria-label="Clock">
+              {formatClock(timer())}
+            </span>
           </div>
           {props.actions}
         </div>

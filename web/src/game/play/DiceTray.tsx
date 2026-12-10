@@ -33,8 +33,9 @@ export function DiceTray(props: { feedback: Feedback; names: [string, string] })
           // Reversed, so the box stays scrolled to the newest roll, the one tumbling.
           "panel !absolute right-4 bottom-4 z-10 flex max-h-1/2 max-w-64 flex-col-reverse",
           "overflow-y-auto px-3 py-2 text-left",
+          { "!cursor-default": !props.feedback.tumbling() },
         ]}
-        title="Skip the roll"
+        title={props.feedback.tumbling() ? "Skip the roll" : undefined}
         onClick={() => props.feedback.settle()}
       >
         <span class="block shrink-0 space-y-1.5">

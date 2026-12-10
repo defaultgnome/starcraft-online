@@ -87,7 +87,7 @@ function Pick(props: {
     <div class={["fr row py-2", { "is-sel": props.chosen }]}>
       <button
         type="button"
-        class="flex min-w-0 flex-1 cursor-pointer flex-col text-left leading-tight"
+        class="flex min-w-0 flex-1 flex-col text-left leading-tight"
         aria-label={`${props.name} details`}
         onClick={() => props.onShow()}
       >

@@ -35,7 +35,7 @@ export default function Lists() {
         head={
           <>
             <h1 class="h2 text-lg">
-              Lists <span class="tl text-sm">· {lists.data?.length ?? 0}</span>
+              Lists <span class="tl text-sm">{lists.data ? `· ${lists.data.length}` : ""}</span>
             </h1>
             {newList()}
           </>
@@ -63,8 +63,8 @@ export default function Lists() {
       <Dialog open={doomed() !== null} onClose={() => setDoomed(null)} title="Delete list">
         <p class="t1 mb-6">Delete {doomed()?.name}? This cannot be undone.</p>
         <div class="flex justify-end gap-3">
-          <Button size="small" onClick={() => setDoomed(null)}>
-            Keep it
+          <Button size="small" autofocus onClick={() => setDoomed(null)}>
+            Cancel
           </Button>
           <Button color="danger" size="small" onClick={confirmDelete}>
             Delete

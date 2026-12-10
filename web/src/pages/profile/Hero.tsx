@@ -16,7 +16,7 @@ export function Hero(props: { profile: Profile; mine: boolean }) {
   return (
     <Panel class={panel_layout}>
       <HexPattern />
-      <div class="relative flex flex-1 items-center gap-4 md:basis-70 md:gap-6.5">
+      <div class="relative flex min-w-0 flex-1 items-center gap-4 md:basis-70 md:gap-6.5">
         <span class="flex drop-shadow-[0_0_12px_var(--glow)]">
           <Avatar name={props.profile.user.username} size="hero" />
         </span>
@@ -33,8 +33,11 @@ export function Hero(props: { profile: Profile; mine: boolean }) {
             </Show>
           </div>
           <p class="tl m-0 text-sm md:text-base">
-            Joined {joined(props.profile.joined_at_s)} · Last seen{" "}
-            {lastSeen(props.profile.last_seen_at_s, Date.now() / 1000)}
+            Joined {joined(props.profile.joined_at_s)}
+            <Show when={props.profile.last_seen_at_s !== null}>
+              {" "}
+              · Last seen {lastSeen(props.profile.last_seen_at_s, Date.now() / 1000)}
+            </Show>
           </p>
         </div>
       </div>

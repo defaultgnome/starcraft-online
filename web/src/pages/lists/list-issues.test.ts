@@ -75,7 +75,7 @@ describe("a list's issues", () => {
     expect(texts({ ...draft, faction_card: null }, null, spent)).toEqual([
       "faction: Choose a faction card",
       "units: Minerals over the limit by 100",
-      "tactical: Vespene Gas over the limit by 30",
+      "tactical: Gas over the limit by 30",
     ]);
   });
 
@@ -93,7 +93,7 @@ describe("a list's issues", () => {
       "units: 2 core slots used, 1 available. Add a tactical card with core slots",
       "units: 1 hero slot used, 0 available. Add a tactical card with hero slots",
       "units: Minerals over the limit by 10",
-      "tactical: Vespene Gas over the limit by 25",
+      "tactical: Gas over the limit by 25",
     ]);
   });
 

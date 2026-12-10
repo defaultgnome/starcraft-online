@@ -1,7 +1,9 @@
 import { Show } from "solid-js";
 import type { Table, TableCreate } from "../../gen/api";
 import { paths } from "../../router";
+import { Button } from "../../ui/Button";
 import { Toggle } from "../../ui/Toggle";
+import { copyInvite } from "./invite";
 import { TableName } from "./TableName";
 import { inviteLink } from "./table-view";
 import type { TableChange } from "./table-writer";
@@ -45,7 +47,7 @@ export function TableHeader(props: {
         <div class="flex items-center justify-between gap-3">
           <span class="cap t1">{props.options.settings.private ? "Private" : "Public"}</span>
           <Toggle
-            label={props.options.settings.private ? "Private" : "Public"}
+            label="Private table"
             checked={props.options.settings.private}
             disabled={!props.hosting}
             onChange={(value) => props.onChange({ settings: { private: value } })}
@@ -55,7 +57,12 @@ export function TableHeader(props: {
           <span class="tl text-[13px]">Invite only</span>
           <Show when={link()}>
             {(url) => (
-              <span class="num max-w-[260px] text-[13px] break-all select-all">{url()}</span>
+              <>
+                <span class="num max-w-[260px] text-[13px] break-all select-all">{url()}</span>
+                <Button size="small" onClick={() => copyInvite(props.table)}>
+                  Copy invite link
+                </Button>
+              </>
             )}
           </Show>
         </Show>

@@ -49,6 +49,10 @@ export default function Register() {
           label="Username"
           placeholder="Callsign"
           autocomplete="username"
+          autofocus
+          autocapitalize="off"
+          spellcheck={false}
+          autocorrect="off"
           value={username()}
           onInput={setUsername}
           error={fieldError(register.error, "username")}

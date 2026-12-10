@@ -6,6 +6,7 @@ export function Checkbox(props: {
   checked: boolean;
   onChange: (checked: boolean) => void;
   disabled?: boolean;
+  title?: string;
 }) {
   return (
     // biome-ignore lint/a11y/useSemanticElements: a styled button holds the icon
@@ -14,6 +15,7 @@ export function Checkbox(props: {
       role="checkbox"
       aria-checked={props.checked ? "true" : "false"}
       aria-label={props.label}
+      title={props.title}
       class={[
         "cbx relative before:absolute before:-inset-2.5",
         "disabled:cursor-default disabled:opacity-40",

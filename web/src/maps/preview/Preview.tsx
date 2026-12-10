@@ -56,19 +56,19 @@ function LoadCheck(props: { page: EditorPage; preview: PreviewState }) {
         )}
       </Show>
       <Show when={preview.engine_error() === null && !preview.engine_ready()}>
-        <span class="t1">Loading the rules engine...</span>
+        <span class="t1">Loading the rules engine…</span>
       </Show>
       <Show when={preview.check().kind === "failed"}>
         <span class="text-bad">{failedMessage(preview)}</span>
       </Show>
       <Show when={preview.loads()}>
-        <span class="text-ok">Engine load check: ok.</span>
+        <span class="text-ok">Engine load check passed.</span>
       </Show>
       <Show when={preview.failure()}>
         {(failure) => (
           <button
             type="button"
-            class="text-bad cursor-pointer text-left"
+            class="text-bad text-left enabled:hover:underline"
             disabled={failure().piece === null}
             onClick={() => {
               const piece = failure().piece;
@@ -159,7 +159,7 @@ function SightResult(props: { page: EditorPage; preview: PreviewState }) {
                       if (piece !== undefined) props.page.setSelection([piece.id]);
                     }}
                   >
-                    piece {index}
+                    {props.page.present().pieces[index]?.kind ?? "piece"} #{index + 1}
                   </Button>
                 )}
               </For>

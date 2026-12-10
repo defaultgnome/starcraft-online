@@ -33,6 +33,7 @@ import {
   idle,
   type LeadingModelDrag,
   type RulerEnds,
+  type ScreenPoint,
 } from "./gestures";
 import { modelAt } from "./hit";
 import { rulerLength } from "./ruler";
@@ -82,6 +83,8 @@ export type BoardScene = ReturnType<BoardModel["scene"]>;
 
 /** CSS px left around the battlefield by a fit; clears the slot's corner brackets. */
 const fit_margin_px = 24;
+/** CSS px around a Model that still count as pointing at it. */
+const hover_slop_px = 6;
 
 export function createBoard(options: BoardOptions) {
   const picks = createPicks(options);
@@ -116,6 +119,9 @@ export function createBoard(options: BoardOptions) {
     ...camera,
     ruler: ruler.reading,
     gesture: input.gesture,
+    hover: input.hover,
+    /** A pan or a Leading Model drag is running. */
+    gripping: () => input.panning() || input.dragging() !== null,
     failure,
     scene,
     spaceTap: () => options.onSpaceTap?.(),
@@ -227,6 +233,7 @@ function createInput(options: BoardOptions, camera: ReturnType<typeof createCame
   let state = idle;
   const [ruler_ends, setRulerEnds] = createSignal<RulerEnds | null>(null);
   const [dragging, setDragging] = createSignal<number | null>(null);
+  const [panning, setPanning] = createSignal(false);
   const context: GestureContext = {
     get ruler_on() {
       return tools().ruler;
@@ -265,6 +272,7 @@ function createInput(options: BoardOptions, camera: ReturnType<typeof createCame
   const gesture = (event: GestureEvent) => {
     const step = gestureStep(state, event, context);
     state = step.state;
+    setPanning(state.mode.kind === "pan");
     setRulerEnds(state.ruler);
     if (step.effect !== null) act(step.effect);
   };
@@ -275,7 +283,13 @@ function createInput(options: BoardOptions, camera: ReturnType<typeof createCame
       if (!on) gesture({ kind: "clear_ruler" });
     },
   );
-  return { gesture, ruler_ends, dragging };
+  /** What a pointer at `screen` is over, for the cursor. */
+  const hover = (screen: ScreenPoint): "draggable" | "model" | null => {
+    const hit = context.hit(context.world(screen), hover_slop_px);
+    if (hit === null) return null;
+    return context.draggable(hit.unit) ? "draggable" : "model";
+  };
+  return { gesture, ruler_ends, dragging, panning, hover };
 }
 
 /** Between two Units the line joins the engine's closest Models and reads its distance. */

@@ -1,4 +1,4 @@
-import { createSignal, Show } from "solid-js";
+import { createEffect, createSignal, Show } from "solid-js";
 import { IconButton } from "../../ui/IconButton";
 import { fitName, nameFits } from "./table-view";
 
@@ -8,6 +8,13 @@ export function TableName(props: {
   onRename: (name: string) => void;
 }) {
   const [editing, setEditing] = createSignal(false);
+  let rename: HTMLElement | undefined;
+  let refocus = false;
+  // The rename button is gone while editing; hand focus back when a key ends the edit.
+  createEffect(editing, (now) => {
+    if (!now && refocus) rename?.focus();
+    refocus = false;
+  });
   // The server bounds a name in UTF-8 bytes, which `maxlength` (UTF-16 units) cannot count, so
   // an input that overshoots is cut to the longest prefix that fits.
   const commit = (text: string) => {
@@ -25,6 +32,8 @@ export function TableName(props: {
         <div class="inp min-w-0 !h-11">
           <input
             aria-label="Table name"
+            autocomplete="off"
+            enterkeyhint="done"
             ref={(input) => queueMicrotask(() => input.select())}
             value={props.name}
             onInput={(event) => {
@@ -35,14 +44,28 @@ export function TableName(props: {
             }}
             onBlur={(event) => commit(event.currentTarget.value)}
             onKeyDown={(event) => {
-              if (event.key === "Enter") commit(event.currentTarget.value);
-              if (event.key === "Escape") setEditing(false);
+              if (event.key === "Enter") {
+                refocus = true;
+                commit(event.currentTarget.value);
+              }
+              if (event.key === "Escape") {
+                refocus = true;
+                setEditing(false);
+              }
             }}
           />
         </div>
       </Show>
       <Show when={props.editable && !editing()}>
-        <IconButton icon="pencil" label="Rename table" size={14} onClick={() => setEditing(true)} />
+        <IconButton
+          icon="pencil"
+          label="Rename table"
+          size={14}
+          ref={(element) => {
+            rename = element;
+          }}
+          onClick={() => setEditing(true)}
+        />
       </Show>
     </div>
   );

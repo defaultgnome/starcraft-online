@@ -92,6 +92,7 @@ function ActionRow(props: { item: Action }) {
             label={`Pin ${props.item.label}`}
             checked={props.item.pinned === true}
             onChange={() => {}}
+            title="Coming later"
             disabled
           />
         </Show>
@@ -120,8 +121,10 @@ function KeyButton(props: { label: string; action: keyof SettingsControls }) {
   return (
     <button
       type="button"
-      class="kbd max-md:!h-11"
-      aria-label={`Rebind ${props.label}, now ${key()}`}
+      class="kbd select-none max-md:!h-11"
+      aria-label={
+        listening() ? `Press a key to rebind ${props.label}` : `Rebind ${props.label}, now ${key()}`
+      }
       onClick={(event) => {
         // Safari does not focus a clicked button, and the key press needs the focus.
         event.currentTarget.focus();

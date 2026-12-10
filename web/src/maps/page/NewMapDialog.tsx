@@ -40,24 +40,40 @@ export function NewMapDialog(props: {
 
   return (
     <Dialog open={props.open} onClose={props.onClose} title="New map">
-      <div class="flex flex-col gap-4">
-        <TextField label="Name" value={name()} onInput={setName} />
+      <form
+        class="flex flex-col gap-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          create();
+        }}
+      >
+        <TextField label="Name" value={name()} onInput={setName} autofocus />
         <ChipGroup label="Size" options={choices} value={choice()} onChange={setChoice} />
         <Show when={choice() === "custom"}>
           <div class="grid grid-cols-2 gap-3">
-            <TextField label="Width (in)" value={width_in()} onInput={setWidthIn} />
-            <TextField label="Height (in)" value={height_in()} onInput={setHeightIn} />
+            <TextField
+              label="Width (in)"
+              value={width_in()}
+              onInput={setWidthIn}
+              inputmode="decimal"
+            />
+            <TextField
+              label="Height (in)"
+              value={height_in()}
+              onInput={setHeightIn}
+              inputmode="decimal"
+            />
           </div>
         </Show>
         <div class="flex justify-end gap-3">
           <Button size="small" color="secondary" onClick={props.onClose}>
             Cancel
           </Button>
-          <Button size="small" onClick={create}>
+          <Button size="small" type="submit">
             Create
           </Button>
         </div>
-      </div>
+      </form>
     </Dialog>
   );
 }

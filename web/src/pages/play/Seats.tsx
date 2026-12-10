@@ -70,7 +70,7 @@ export function OpenSeat(props: { onInvite?: () => void }) {
         <Button size="small" disabled={!props.onInvite} onClick={props.onInvite}>
           Invite friend
         </Button>
-        <Button size="small" disabled>
+        <Button size="small" title="Coming later" disabled>
           Add a bot
         </Button>
       </div>
