@@ -73,7 +73,7 @@ export function Identity(props: { me: Me }) {
       <Button
         size="small"
         class="!h-11 flex-none max-md:self-stretch md:!h-10"
-        title="Coming soon"
+        title="Coming later"
         disabled
       >
         Change picture

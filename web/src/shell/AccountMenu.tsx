@@ -135,7 +135,7 @@ function Item(props: {
           role="menuitem"
           class="pm-i w-full border-0 bg-transparent opacity-45"
           disabled
-          title="Coming soon"
+          title="Coming later"
         >
           <Icon name={props.icon} />
           {props.label}
