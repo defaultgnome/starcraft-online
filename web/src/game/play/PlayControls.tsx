@@ -27,6 +27,12 @@ interface Strip {
 
 const pass = { kind: "pass" } as const;
 
+const sends: Record<string, string> = {
+  casualties: "Remove",
+  charge_move: "Charge move",
+  ability_input: "Answer",
+};
+
 export function PlayControls(props: Strip) {
   usePlayKeys(props.play);
   return (
@@ -35,13 +41,16 @@ export function PlayControls(props: Strip) {
         // New controls per view: focus left on an old one would eat the next Enter.
         <Show when={props.view} keyed>
           {(view) => (
-            <div class="pointer-events-none absolute inset-0 z-10">
-              <Show when={props.play.yours() && showsCard(props, decision())}>
-                <Card {...props} view={view} decision={decision()} />
-              </Show>
-              <Pill {...props} view={view} decision={decision()} />
+            <>
+              <div class="pointer-events-none absolute inset-0 z-10">
+                <Show when={props.play.yours() && showsCard(props, decision())}>
+                  <Card {...props} view={view} decision={decision()} />
+                </Show>
+                <Pill {...props} view={view} decision={decision()} />
+              </div>
+              {/* Outside the layer above: pointer-events inherit, and the dialog needs clicks. */}
               <CoherencyWarning play={props.play} />
-            </div>
+            </>
           )}
         </Show>
       )}
@@ -58,12 +67,6 @@ function showsCard(props: Strip, decision: Decision): boolean {
   );
 }
 
-const sends: Record<string, string> = {
-  casualties: "Remove",
-  charge_move: "Charge move",
-  ability_input: "Answer",
-};
-
 /** The decisions Space cannot answer: they get a send chip beside the Pass. */
 function sendLabel(decision: Decision): string | undefined {
   return Object.keys(sends).find((key) => key in decision);
@@ -76,18 +79,18 @@ function Pill(props: Strip & { decision: Decision }) {
     <div
       class={[
         "panel pointer-events-auto absolute bottom-3 left-1/2 -translate-x-1/2",
-        "flex items-center gap-2 px-3 py-1.5 text-sm whitespace-nowrap",
+        "flex max-w-[calc(100%-1rem)] items-center gap-2 px-3 py-1.5 text-sm whitespace-nowrap",
       ]}
     >
       <Show
         when={props.play.yours()}
         fallback={
-          <p role="status" class="tl">
+          <p role="status" class="tl min-w-0 truncate">
             {decisionLine(props.decision, props.names, props.content, props.view)}
           </p>
         }
       >
-        <p role="status" class="t0 font-semibold">
+        <p role="status" class="t0 min-w-0 truncate font-semibold">
           {turnLine(props.decision, props.content, props.view)}
         </p>
         <Show when={label()}>
@@ -129,7 +132,8 @@ function Card(props: Strip & { decision: Decision }) {
     <div
       class={[
         "panel pointer-events-auto absolute bottom-16 left-1/2 -translate-x-1/2",
-        "flex max-h-[45%] w-[min(42rem,calc(100%-2rem))] flex-col gap-2 overflow-y-auto p-3",
+        "flex max-h-[45%] max-md:max-h-[35%] w-[min(42rem,calc(100%-2rem))] flex-col",
+        "gap-2 overflow-y-auto p-3",
       ]}
     >
       <Show

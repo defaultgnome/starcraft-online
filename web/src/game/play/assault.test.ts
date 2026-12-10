@@ -9,6 +9,8 @@ import { toggleTool } from "../tools";
 import { createPlay } from "./play-state";
 import { activation } from "./test-decisions";
 
+const hold = { kind: "action", action: "hold" } as const;
+
 const mine = unitAt(
   1,
   [
@@ -316,6 +318,102 @@ describe("casualties", () => {
     choose("Model 2 (1st)");
     choose("Model 1");
     expect(play.staged()).toEqual({ kind: "remove_casualties", models: [0] });
+    dispose();
+  });
+});
+
+describe("arm then fire", () => {
+  const fires = (play: ReturnType<typeof setup>["play"]) =>
+    play
+      .menu()
+      ?.rows.flat()
+      .map((entry) => entry.fires !== false);
+
+  it("never lets a casualty entry fire", () => {
+    const { play, labels, dispose } = setup([], {
+      casualties: { player: 0, unit: 1, removable_max: 1, default: [1] },
+    });
+    expect(fires(play)).toEqual([false, false]);
+    expect(labels()).toHaveLength(2);
+    dispose();
+  });
+
+  it("lets only target entries fire: weapons are selectors, Charge targets toggle", () => {
+    const { play, tap, act, dispose } = setup(["ranged_attack", "charge", "hold"]);
+    tap(1);
+    act(() => play.chooseAction("ranged_attack"));
+    const [weapons, targets] = play.menu()?.rows ?? [];
+    expect(weapons?.map((entry) => entry.fires)).toEqual([false]);
+    expect(targets?.map((entry) => entry.fires)).toEqual([undefined]);
+    act(() => play.chooseAction("charge"));
+    expect(fires(play)).toEqual([false, false]);
+    dispose();
+  });
+
+  it("never lets a Marker or a Sabotage way fire", () => {
+    const { play, tap, act, dispose } = setup(["sabotage", "hold"]);
+    tap(1);
+    act(() => play.chooseAction("sabotage"));
+    expect(fires(play)).toEqual([false, false, false, false]);
+    dispose();
+  });
+
+  it("arms an Action on the first fire and sends it on the second", () => {
+    const { play, sent, tap, act, dispose } = setup(["move", "hold"]);
+    tap(1);
+    act(() => play.fire(hold));
+    expect(play.armed(hold)).toBe(true);
+    expect(play.ready(hold)).toBe(true);
+    expect(sent).toEqual([]);
+    act(() => play.fire(hold));
+    expect(sent).toEqual([{ hold: { unit: 1 } }]);
+    dispose();
+  });
+
+  it("does not send an armed Action that is not ready, nor drop its pick", () => {
+    const { play, sent, tap, act, dispose } = setup(["move", "hold"]);
+    tap(1);
+    act(() => play.fire({ kind: "action", action: "move" }));
+    act(() => play.fire({ kind: "action", action: "move" }));
+    expect(sent).toEqual([]);
+    expect(play.action()).toBe("move");
+    dispose();
+  });
+
+  it("disarms an armed Action on back, then deselects the Unit", () => {
+    const { play, board, tap, act, dispose } = setup(["move", "hold"]);
+    tap(1);
+    act(() => play.chooseAction("move"));
+    act(play.back);
+    expect(play.action()).toBeNull();
+    expect(board.select).not.toHaveBeenLastCalledWith(null);
+    act(play.back);
+    expect(board.select).toHaveBeenLastCalledWith(null);
+    dispose();
+  });
+
+  it("resumes an owed Charge move on back, and never deselects while locked", () => {
+    const owed = { charge_move: { player: 0, unit: 1, distance: 3600 } };
+    const { play, board, tap, act, dispose } = setup([], owed);
+    tap(null, 900, 500);
+    expect(play.staged()).toMatchObject({ kind: "charge_move" });
+    act(play.back);
+    expect(play.staged()).toBeNull();
+    act(play.back);
+    expect(board.select).not.toHaveBeenCalledWith(null);
+    expect(board.selected()).toBe(1);
+    dispose();
+  });
+
+  it("keeps an ability input's pick owed on back, and never deselects while locked", () => {
+    const input = {
+      ability_input: { player: 0, owner: { unit: 1 }, ability: "orders", kind: "targets" },
+    } as unknown as Decision;
+    const { play, board, act, dispose } = setup([], input);
+    act(play.back);
+    act(play.back);
+    expect(board.select).not.toHaveBeenCalledWith(null);
+    expect(play.decision()).toEqual(input);
     dispose();
   });
 });

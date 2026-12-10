@@ -57,16 +57,12 @@ export function abilityMenu(input: AbilityMenuInput, draft: Draft): Menu {
   return { rows, note };
 }
 
+// Every row here picks or edits: clicking an entry again never sends.
 const entry = (label: string, selected: boolean, choose: () => void): MenuEntry => ({
   label,
   selected,
   choose,
-});
-
-// A pick that adds to or removes from a list: clicking it again never sends.
-const toggle = (label: string, selected: boolean, choose: () => void): MenuEntry => ({
-  ...entry(label, selected, choose),
-  toggles: true,
+  fires: false,
 });
 
 // A card's Reaction is for one of your Units, which only you can name.
@@ -106,7 +102,7 @@ function pickRow({ content, view, seat, edit }: AbilityMenuInput, draft: Draft) 
   const named = (target: Target, label: string) => {
     const key = JSON.stringify(target);
     const selected = draft.targets.some((other) => JSON.stringify(other) === key);
-    return toggle(label, selected, () => edit({ target }));
+    return entry(label, selected, () => edit({ target }));
   };
   if (draft.aim === "marker") {
     return (view.markers ?? []).map((_, at) => named({ marker: at }, `Mission Marker ${at + 1}`));
@@ -127,11 +123,11 @@ function pickRow({ content, view, seat, edit }: AbilityMenuInput, draft: Draft) 
 
 function targetRow({ content, view, edit }: AbilityMenuInput, draft: Draft) {
   const targets = draft.targets.map((target) =>
-    toggle(`${targetWords(content, view, target)} (remove)`, true, () => edit({ target })),
+    entry(`${targetWords(content, view, target)} (remove)`, true, () => edit({ target })),
   );
   if (draft.path === null) return targets;
   const move = `Move to ${placeWords(draft.path.to)} (remove)`;
-  return [...targets, toggle(move, true, () => edit({ path: null }))];
+  return [...targets, entry(move, true, () => edit({ path: null }))];
 }
 
 /** Measured from the left and top edges of the map. */
@@ -156,7 +152,7 @@ function paymentRow(input: AbilityMenuInput, draft: Draft) {
   if (!costs(input, draft)) return [];
   const { content, view, seat, edit } = input;
   return payers(content, view, seat, input.listed?.payers ?? []).map(({ index, label }) =>
-    toggle(label, draft.payment.includes(index), () => edit({ pay: index })),
+    entry(label, draft.payment.includes(index), () => edit({ pay: index })),
   );
 }
 
@@ -169,13 +165,13 @@ function discountRow(input: AbilityMenuInput, draft: Draft) {
   const discounts = input.listed?.discounts ?? [];
   const cards = draft.mode === "use" ? discounters(content, view, seat, discounts) : [];
   const offered = cards.map(({ index, label }) =>
-    toggle(label, named({ card: index }), () => edit({ discount: { card: index } })),
+    entry(label, named({ card: index }), () => edit({ discount: { card: index } })),
   );
   const consumed = draft.discounts.flatMap((discount) => {
     if (!("consume" in discount)) return [];
     const { unit, model } = discount.consume;
     const label = `Consume ${modelWords(content, view, unit, model)} (remove)`;
-    return [toggle(label, true, () => edit({ discount }))];
+    return [entry(label, true, () => edit({ discount }))];
   });
   return [...offered, ...consumed];
 }

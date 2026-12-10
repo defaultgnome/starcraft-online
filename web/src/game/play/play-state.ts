@@ -184,7 +184,7 @@ function createFiring(parts: Firing) {
       case "action":
         return activation.action() === target.action;
       case "entry":
-        return target.entry.selected && target.entry.toggles !== true;
+        return target.entry.selected && target.entry.fires !== false;
     }
   };
   const arm = (target: FireTarget) => {

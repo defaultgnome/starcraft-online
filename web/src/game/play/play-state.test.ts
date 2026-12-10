@@ -250,7 +250,7 @@ describe("createPlay", () => {
 
   it("unpicks a selected casualty on fire rather than sending", () => {
     const { play, sent, act, dispose } = setup(viewOf(reactionWindow()));
-    const entry = { label: "Model 1", selected: true, toggles: true as const, choose: vi.fn() };
+    const entry = { label: "Model 1", selected: true, fires: false as const, choose: vi.fn() };
     act(() => play.fire({ kind: "entry", entry }));
     expect(entry.choose).toHaveBeenCalledOnce();
     expect(sent).toEqual([]);
