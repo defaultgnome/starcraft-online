@@ -16,6 +16,7 @@ const hash = @import("query/hash.zig");
 const scene = @import("query/scene.zig");
 const Scratch = @import("query/Scratch.zig");
 const markers = @import("query/markers.zig");
+const deploying = @import("query/deploy.zig");
 const moving = @import("query/movement.zig");
 const shading = @import("query/shading.zig");
 const supply = @import("query/supply.zig");
@@ -25,6 +26,8 @@ const Reader = @import("abilities/reader.zig").Reader;
 const disengagePenalty = @import("rules/penalty.zig").disengagePenalty;
 
 pub const Error = moving.Error;
+pub const DeployCheck = deploying.DeployCheck;
+pub const checkDeploy = deploying.checkDeploy;
 pub const Move = moving.Move;
 pub const MoveCheck = moving.MoveCheck;
 pub const checkMove = moving.checkMove;

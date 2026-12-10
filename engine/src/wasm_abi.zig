@@ -77,6 +77,13 @@ pub const FollowersInput = struct {
     followers: []const geometry.Point,
 };
 
+/// `checkDeploy`: a Unit in Reserves and the spot its Leading Model would end on.
+pub const DeployInput = struct {
+    view: GameView,
+    unit: ids.UnitId,
+    to: geometry.Point,
+};
+
 pub const MoveReachInput = struct {
     view: GameView,
     reach: query.Reach,
@@ -179,6 +186,15 @@ pub fn checkMoveJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u
 
 fn checkMoveInput(arena: Allocator, input: MoveInput) RunError!query.MoveCheck {
     return query.checkMove(arena, &input.view, input.move);
+}
+
+/// Result buffer for `DeployInput` JSON; the caller frees it with `gpa`.
+pub fn checkDeployJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
+    return call(gpa, DeployInput, query.DeployCheck, checkDeployInput, input_json);
+}
+
+fn checkDeployInput(arena: Allocator, input: DeployInput) RunError!query.DeployCheck {
+    return query.checkDeploy(arena, &input.view, input.unit, input.to);
 }
 
 /// Result buffer for `MoveInput` JSON; the caller frees it with `gpa`.
@@ -516,6 +532,13 @@ pub const typescript_exports =
     \\   * `move.charge_targets` empty is a Move, Run or Disengage. Not for a Deploy.
     \\   */
     \\  checkMove(ptr: number, len: number): number;
+    \\  /**
+    \\   * Is this spot within a Deploy's reach. JSON `DeployInput` in, `WasmResult<DeployCheck>`
+    \\   * out.
+    \\   * `from` is the best start over the player's Entry Edges, `length` the way from it (1/100
+    \\   * inch, rounded down) and `reach` the Unit's Speed in Reserves. Walls are left to Confirm.
+    \\   */
+    \\  checkDeploy(ptr: number, len: number): number;
     \\  /**
     \\   * Where the rest of the Unit goes after a legal move: JSON `MoveInput` in,
     \\   * `WasmResult<Spot[]>` out. A Spot with `at` null has no legal place (a casualty).

@@ -386,3 +386,50 @@ test "hashView is sixteen hex digits" {
     const json = buffer[abi.result_header_len..];
     try std.testing.expectEqualStrings("{\"ok\":\"f210f1d37b362f10\"}", json);
 }
+
+fn expectAbility(ability: []const u8, to: []const u8, expected: []const u8) !void {
+    const move = try std.fmt.allocPrint(
+        gpa,
+        "{{\"unit\":1,\"leader\":0,\"to\":{s},\"ability\":\"{s}\"}}",
+        .{ to, ability },
+    );
+    defer gpa.free(move);
+    try expectMove(move, expected);
+}
+
+test "checkMove judges an ability's path by the ability's own rule" {
+    // Leg Enhancements is a 2 inch move: 1.5 inches is legal, 3 is further than it allows.
+    try expectAbility("leg_enhancements", "{\"x\":700,\"y\":1150}", "\"problem\":null");
+    try expectAbility("leg_enhancements", "{\"x\":700,\"y\":1300}", "\"problem\":\"no_way\"");
+    // Blink crosses the wall that a plain Move cannot go round in 6 inches.
+    try expectAbility("blink", "{\"x\":1250,\"y\":1000}", "{\"ok\":{\"problem\":null," ++
+        "\"path\":[{\"x\":700,\"y\":1000},{\"x\":1250,\"y\":1000}],\"length\":550}}");
+    try expectMove(
+        \\{"unit":1,"leader":0,"to":{"x":1250,"y":1000}}
+    , "\"problem\":\"no_way\"");
+    try expectAbility("blink", "{\"x\":700,\"y\":1900}", "\"problem\":\"too_far\"");
+    // A path the ability does not read, and a MORPH only its use can judge.
+    try expectAbility("scanner_sweep", "{\"x\":700,\"y\":1100}", "\"problem\":\"end_illegal\"");
+    try expectAbility("ravager_morph", "{\"x\":700,\"y\":1100}", "\"problem\":\"not_previewed\"");
+}
+
+test "checkMove lets only a PLACE without keep-out engage, and only in Assault" {
+    const assault = try std.mem.replaceOwned(u8, gpa, view_json, "\"movement\"", "\"assault\"");
+    defer gpa.free(assault);
+    const warp_in = "\"move\":{\"unit\":1,\"leader\":0,\"to\":{\"x\":1300,\"y\":1000}," ++
+        "\"ability\":\"warp_in\"}";
+    try expectContains(abi.checkMoveJson, view_json, warp_in, "\"problem\":\"end_illegal\"");
+    try expectContains(abi.checkMoveJson, assault, warp_in, "\"problem\":null");
+    const blink = "\"move\":{\"unit\":1,\"leader\":0,\"to\":{\"x\":1300,\"y\":1000}," ++
+        "\"ability\":\"blink\"}";
+    try expectContains(abi.checkMoveJson, assault, blink, "\"problem\":\"end_illegal\"");
+}
+
+test "an ability's path takes no charge, and sets the other Models around its end" {
+    try expectMove(
+        \\{"unit":1,"leader":0,"to":{"x":1250,"y":1000},"ability":"blink","charge_targets":[2]}
+    , "A charge needs enemy Units");
+    try expectContains(abi.placeFollowersJson, view_json,
+        \\"move":{"unit":1,"leader":0,"to":{"x":1250,"y":1000},"ability":"blink"}
+    , "{\"ok\":[{\"model\":1,");
+}

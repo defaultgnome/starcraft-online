@@ -49,6 +49,7 @@ pub const void_blink: Ability = .{
     .kind = .active,
     .open_aim = true,
     .takes_path = true,
+    .path_rule = .{ .place = .{ .distance = blink_distance } },
     .gate = aim.unengaged,
     .check = voidBlinkCheck,
     .resolve = voidBlinkResolve,

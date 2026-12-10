@@ -68,6 +68,11 @@ export fn checkMove(ptr: [*]const u8, len: u32) ?[*]u8 {
     return result.ptr;
 }
 
+export fn checkDeploy(ptr: [*]const u8, len: u32) ?[*]u8 {
+    const result = abi.checkDeployJson(gpa, ptr[0..len]) catch return null;
+    return result.ptr;
+}
+
 export fn placeFollowers(ptr: [*]const u8, len: u32) ?[*]u8 {
     const result = abi.placeFollowersJson(gpa, ptr[0..len]) catch return null;
     return result.ptr;

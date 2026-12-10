@@ -19,6 +19,7 @@ const rememberOnSelf = shared.rememberOnSelf;
 
 // Distances in 1/100 inch, as the cards print them.
 const ready_for_pickup_distance = 1200;
+const pickup_rule: Ctx.PlaceRule = .{ .keeps_out_of_engagement = true };
 
 // Blocked (#22, D12): no Unit profile for the Sabotage Drone it sets.
 pub const griffin_support = Ability.todo(.active);
@@ -36,6 +37,7 @@ pub const ready_for_pickup: Ability = .{
     .check = pickupCheck,
     .resolve = pickupResolve,
     .takes_path = true,
+    .path_rule = .{ .place = .{ .distance = ready_for_pickup_distance, .rule = pickup_rule } },
     .open_aim = true,
 };
 pub const tactical_retreat: Ability = .{
@@ -94,9 +96,7 @@ fn pickupCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
 fn pickupResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     const unit = use.acting_unit.?;
     const path = use.path.?;
-    try ctx.place(unit, path, ready_for_pickup_distance, .{
-        .keeps_out_of_engagement = true,
-    });
+    try ctx.place(unit, path, ready_for_pickup_distance, pickup_rule);
     try ctx.consumeAction();
 }
 

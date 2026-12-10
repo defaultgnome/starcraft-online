@@ -9,6 +9,7 @@ const Reader = @import("../reader.zig").Reader;
 const shared = @import("shared.zig");
 const attackOf = shared.attackOf;
 const blink_distance = shared.blink_distance;
+const blink_rule: Ctx.PlaceRule = .{ .keeps_out_of_engagement = true };
 const pathCheck = shared.pathCheck;
 const shadowsResolve = shared.shadowsResolve;
 
@@ -16,6 +17,7 @@ pub const blink: Ability = .{
     .kind = .active,
     .open_aim = true,
     .takes_path = true,
+    .path_rule = .{ .place = .{ .distance = blink_distance, .rule = blink_rule } },
     .check = pathCheck,
     .resolve = blinkResolve,
 };
@@ -27,8 +29,7 @@ pub const path_of_shadows: Ability = .{
 };
 
 fn blinkResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
-    const rule: Ctx.PlaceRule = .{ .keeps_out_of_engagement = true };
-    try ctx.place(use.acting_unit.?, use.path.?, blink_distance, rule);
+    try ctx.place(use.acting_unit.?, use.path.?, blink_distance, blink_rule);
 }
 
 fn furyOfTheNerazimAnswer(

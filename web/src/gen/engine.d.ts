@@ -217,6 +217,13 @@ export interface MoveCheck {
   length: number;
 }
 
+export interface DeployCheck {
+  from: Point | null;
+  length: number;
+  reach: number;
+  within: boolean;
+}
+
 export interface Spot {
   model: number;
   at: Point | null;
@@ -874,9 +881,10 @@ export interface Move {
   waypoints: Point[] | null;
   distance: number | null;
   charge_targets: number[];
+  ability: AbilityId | null;
 }
 
-export type MoveCheckProblem = "end_illegal" | "no_way" | "blocked" | "too_far" | "target_not_engaged";
+export type MoveCheckProblem = "end_illegal" | "no_way" | "blocked" | "too_far" | "target_not_engaged" | "not_previewed";
 
 export interface Point {
   x: number;
@@ -1344,6 +1352,13 @@ export interface EngineExports {
    * `move.charge_targets` empty is a Move, Run or Disengage. Not for a Deploy.
    */
   checkMove(ptr: number, len: number): number;
+  /**
+   * Is this spot within a Deploy's reach. JSON `DeployInput` in, `WasmResult<DeployCheck>`
+   * out.
+   * `from` is the best start over the player's Entry Edges, `length` the way from it (1/100
+   * inch, rounded down) and `reach` the Unit's Speed in Reserves. Walls are left to Confirm.
+   */
+  checkDeploy(ptr: number, len: number): number;
   /**
    * Where the rest of the Unit goes after a legal move: JSON `MoveInput` in,
    * `WasmResult<Spot[]>` out. A Spot with `at` null has no legal place (a casualty).
