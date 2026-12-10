@@ -333,7 +333,7 @@ pub fn thinned(
 /// A Base radius, in 1/100 inch.
 pub fn radius(profile: data.UnitProfileId) i32 {
     const card = &data.units[@backingInt(profile)];
-    return engine.base_size.radiusOf(card);
+    return engine.base_size.baseOf(card).reach();
 }
 
 /// Player 0's turn to activate, holding the Zerg Swarm (index 0) and two Tactical Cards.

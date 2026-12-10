@@ -165,3 +165,18 @@ test "placement: null centres on the base, a legal centre is kept, an illegal on
     try expectEqual(at(2100, 1500), template.placement(&reader, primary, at(2100, 1500)).?);
     try expectEqual(null, template.placement(&reader, primary, at(2400, 1500)));
 }
+
+test "a Blast Template covers a Hydralisk's whole oval Base where it wholly holds it" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    s.dataBaseSizes();
+    const hydralisk = try s.put(0, .hydralisk, .{ .at = &.{centre} });
+    const model = s.unitOf(hydralisk).models[0];
+    const oval = model.base.at(model.position, model.facing);
+    // The template (250) is wider than the oval's reach (197): the oval stays wholly inside it.
+    // Along its length it may be slid 250 - 197 = 53, across it 123 (123^2 + 118^2 < 171^2).
+    try expect(template.coversMost(oval, at(centre.x + 53, centre.y)));
+    try expect(!template.coversMost(oval, at(centre.x + 54, centre.y)));
+    try expect(template.coversMost(oval, at(centre.x, centre.y + 123)));
+    try expect(!template.coversMost(oval, at(centre.x, centre.y + 124)));
+}

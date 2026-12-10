@@ -135,7 +135,7 @@ const Game = struct {
     ) !ids.UnitId {
         const held = game.state.public.units;
         const card = &data.units[@backingInt(profile)];
-        const radius = base_size.radiusOf(card);
+        const radius = base_size.baseOf(card).circle.radius;
         const models = try game.arena.allocator().alloc(Model, positions.len);
         for (models, positions) |*model, position| {
             model.* = .{
