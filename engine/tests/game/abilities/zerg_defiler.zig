@@ -104,3 +104,54 @@ test "R-105 Consume may remove the attacked Unit, and the attack ends with no ta
     const left = s.view().decisionTop().?;
     try expect(left == .unit_turn or left == .activation);
 }
+
+/// A Defiler uses Plague at `point`, paying `bm` cards; a hidden Goliath stands at (1500, 1000).
+fn plagued(point: engine.geometry.Point, bm: usize, faces: []const engine.Event.DieFace) !struct {
+    result: engine.StepResult,
+    damage: u16,
+    hidden: bool,
+} {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const defiler = try s.put(0, .defiler, .{ .at = &.{at(1000, 1000)}, .upgrades = &.{.plague} });
+    const goliath = try s.put(1, .goliath, .{ .at = &.{at(1500, 1000)} });
+    try s.apply(.{ .status_changed = .{ .unit = goliath, .status = .hidden, .on = true } });
+    try beginBileTurn(&s, .assault, 0);
+    try s.forceDice(faces);
+    const paying: []const u16 = &.{ 0, 1, 2 };
+    const use: engine.Command.UseAbility = .{
+        .unit = defiler,
+        .owner = .{ .unit = defiler },
+        .ability = .plague,
+        .targets = &.{.{ .point = point }},
+        .payment = paying[0..bm],
+    };
+    const result = try s.command(0, .{ .use_ability = use });
+    return .{
+        .result = result,
+        .damage = s.unitOf(goliath).damage,
+        .hidden = s.unitOf(goliath).statuses.hidden,
+    };
+}
+
+test "Plague: 2 dice and one for each Model, the Unit loses HIDDEN; 1 BM passes on 5+" {
+    const one = try plagued(at(1500, 1000), 1, &.{ 5, 4, 3 });
+    try expect(one.result == .accepted);
+    try expect(!one.hidden);
+    try expectEqual(1, one.damage);
+}
+
+test "Plague: 2 BM passes on 4+, 3 BM on 3+" {
+    const two = try plagued(at(1500, 1000), 2, &.{ 5, 4, 3 });
+    try expectEqual(2, two.damage);
+    const three = try plagued(at(1500, 1000), 3, &.{ 5, 4, 3 });
+    try expectEqual(3, three.damage);
+}
+
+test "Plague: the template must lie wholly within 10 inches, and 1 to 3 BM pay it" {
+    const far = try plagued(at(2000, 1000), 1, &.{ 6, 6, 6 });
+    try expect(far.result == .rejected);
+    try expectEqual(0, far.damage);
+    const unpaid = try plagued(at(1500, 1000), 0, &.{ 6, 6, 6 });
+    try expect(unpaid.result == .rejected);
+}
