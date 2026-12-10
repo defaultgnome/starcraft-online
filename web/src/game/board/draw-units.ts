@@ -7,7 +7,7 @@ import type { BoardScene } from "./board-state";
 import { circlePath, label, radiusPx } from "./draw-shapes";
 import { glidedPosition, glideRunning } from "./glide";
 
-const ring_gap_px = 3;
+export const ring_gap_px = 3;
 const name_lift_px = 10;
 const dash_px = [4, 3];
 

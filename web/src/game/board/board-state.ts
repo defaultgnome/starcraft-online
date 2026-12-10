@@ -232,6 +232,8 @@ function createCamera(options: BoardOptions) {
   const [camera, setCamera] = createSignal<Viewport>({ scale: 0.1, offset_x: 0, offset_y: 0 });
   // A plain value: a fit runs in the same tick as the resize that changes it.
   let size = { width: 0, height: 0 };
+  // Beside it, for what is drawn over the board and must follow its size.
+  const [shown_size, setShownSize] = createSignal(size);
   // Until the player pans or zooms, the battlefield stays fitted as the board resizes.
   let fitted = true;
   const fitCamera = (map: { width: number; height: number } = options.view().map) => {
@@ -242,6 +244,7 @@ function createCamera(options: BoardOptions) {
   };
   const resize = (width: number, height: number) => {
     size = { width, height };
+    setShownSize(size);
     if (fitted) fitCamera();
   };
   const moveCamera = (move: (camera: Viewport) => Viewport) => {
@@ -253,7 +256,7 @@ function createCamera(options: BoardOptions) {
     { equals: (a, b) => a.width === b.width && a.height === b.height },
   );
   createEffect(() => map_size(), fitCamera, { defer: true });
-  return { camera, setCamera: moveCamera, fit: () => fitCamera(), resize };
+  return { camera, setCamera: moveCamera, fit: () => fitCamera(), resize, size: shown_size };
 }
 
 function createInput(options: BoardOptions, camera: ReturnType<typeof createCamera>) {

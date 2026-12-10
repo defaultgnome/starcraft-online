@@ -128,10 +128,18 @@ export function createPlay(options: PlayOptions) {
     ...firing,
     pass,
     menu,
-    tap: (unit: number | null, world: Point) => tapOn(options.board, activation, unit, world),
     received: receiverOf(memory, sender),
     rejected: sender.rejected,
   };
+}
+
+/** The staged attack's target tapped again: a second click sends, as on a petal. */
+function resent(picked: Staged | null, unit: number | null, send: () => void): boolean {
+  if (unit === null || picked === null) return false;
+  if (picked.kind !== "ranged_attack" && picked.kind !== "close_combat_attack") return false;
+  if (picked.target !== unit) return false;
+  send();
+  return true;
 }
 
 /** A Unit picked off the board, as from a side panel. */
@@ -200,6 +208,12 @@ function createFiring(parts: Firing) {
   };
   return {
     armed,
+    /** A tap on the board; the staged attack's target again sends it, as a petal does. */
+    tap(unit: number | null, world: Point) {
+      if (!resent(staged(), unit, () => confirmable() && parts.confirm())) {
+        tapOn(board, activation, unit, world);
+      }
+    },
     /** Armed and sendable: a second click sends. */
     ready: (target: FireTarget) => armed(target) && confirmable(),
     fire(target: FireTarget) {

@@ -1,12 +1,10 @@
 // What floats over the board: the turn pill at the bottom centre, and above it the card that
-// holds the question, the selected Unit's Actions or the pick. Nothing here takes board room.
+// holds the question or a pick that has no Unit. Nothing here takes board room.
 import { For, Show } from "solid-js";
 import type { ContentData } from "../../gen/data";
 import type { Decision, GameView } from "../../gen/engine";
 import { ChipButton } from "../../ui/ChipButton";
-import { unitName } from "../unit-name";
 import { AbilityPicker } from "./AbilityPicker";
-import { ActionBar } from "./ActionBar";
 import { CoherencyWarning } from "./CoherencyWarning";
 import { asksAction, asksQuestion, decisionLine, passLabel, turnLine } from "./decision";
 import { DecisionPrompt } from "./DecisionPrompt";
@@ -22,8 +20,6 @@ interface Strip {
   names: [string, string];
   /** `null`: a spectator, who gets the line and no buttons. */
   seat: number | null;
-  /** The board's selected Unit. */
-  selected: number | null;
 }
 
 const pass = { kind: "pass" } as const;
@@ -61,13 +57,10 @@ export function PlayControls(props: Strip) {
   );
 }
 
+/** The Unit's Actions and picks are the ring's; the card keeps the questions. */
 function showsCard(props: Strip, decision: Decision): boolean {
-  return (
-    asksQuestion(decision) ||
-    props.selected !== null ||
-    props.play.menu() !== null ||
-    props.play.ability() !== null
-  );
+  if (asksAction(decision)) return false;
+  return asksQuestion(decision) || props.play.menu() !== null || props.play.ability() !== null;
 }
 
 /** The decisions Space cannot answer: they get a send chip beside the Pass. */
@@ -130,7 +123,7 @@ function Pill(props: Strip & { decision: Decision }) {
   );
 }
 
-/** The question, the Unit's Actions, or the pick: whatever needs more than the board. */
+/** The question, or the pick: whatever needs more than the board. */
 function Card(props: Strip & { decision: Decision }) {
   return (
     <div
@@ -140,17 +133,7 @@ function Card(props: Strip & { decision: Decision }) {
         "gap-2 overflow-y-auto p-3",
       ]}
     >
-      <Show
-        when={asksQuestion(props.decision)}
-        fallback={
-          <Show when={asksAction(props.decision) && props.selected !== null}>
-            <ActionBar
-              play={props.play}
-              unit={unitName(props.content, props.view, props.selected)}
-            />
-          </Show>
-        }
-      >
+      <Show when={asksQuestion(props.decision)}>
         <DecisionPrompt
           decision={props.decision}
           view={props.view}

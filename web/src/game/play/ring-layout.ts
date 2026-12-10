@@ -1,0 +1,184 @@
+// Where the action ring's petals sit: pure screen maths, so it can be tested without a board.
+import type { ActionKind } from "../../gen/engine";
+import { toScreen, type Viewport } from "../../maps/page/viewport";
+import { ring_gap_px } from "../board/draw-units";
+import { radiusPx } from "../board/draw-shapes";
+import type { ScreenPoint } from "../board/gestures";
+import { tap_slop_world } from "../board/hit";
+import { isBuilt } from "./action-words";
+import type { MenuEntry } from "./menu";
+
+export const petal_px = 40;
+export const radius_min_px = 56;
+export const card_w_px = 320;
+const clear_px = 12;
+const radius_step_px = 8;
+const edge_px = 8;
+const petal_gap_px = 4;
+/** Clears the turn pill at the bottom edge. */
+export const dock_bottom_px = 76;
+const card_room_min_px = 160;
+
+export interface Box {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+export interface Size {
+  width: number;
+  height: number;
+}
+
+/** Petal centres in the board's CSS px, and the box around them. */
+export interface RingLayout {
+  petals: ScreenPoint[];
+  box: Box;
+}
+
+const clamp = (value: number, low: number, high: number) =>
+  high < low ? (low + high) / 2 : Math.min(Math.max(value, low), high);
+
+/** What `ringLayout` cannot place on the board: no room around the Unit, use the dock. */
+export type Crowded = "dock";
+
+/**
+ * The ring around a Unit's Models, concentric with them and never over them. Near an edge the
+ * petals take the arc that fits. `null`: the Unit is panned off the board; "dock": no ring fits.
+ */
+export function ringLayout(
+  models: { position: { x: number; y: number }; radius: number }[],
+  camera: Viewport,
+  size: Size,
+  count: number,
+): RingLayout | Crowded | null {
+  if (models.length === 0 || count === 0) return null;
+  const spots = models.map((model) => toScreen(camera, model.position));
+  const mean = {
+    x: spots.reduce((sum, spot) => sum + spot.x, 0) / spots.length,
+    y: spots.reduce((sum, spot) => sum + spot.y, 0) / spots.length,
+  };
+  if (mean.x < 0 || mean.x > size.width || mean.y < 0 || mean.y > size.height) return null;
+  // What a petal must stay clear of: the drawn Base, its rings, and the tap's slop.
+  const extent = Math.max(
+    ...spots.map(
+      (spot, at) =>
+        Math.hypot(spot.x - mean.x, spot.y - mean.y) +
+        radiusPx(camera, models[at]?.radius ?? 0) +
+        2 * ring_gap_px +
+        tap_slop_world * camera.scale,
+    ),
+  );
+  const crowd = count > 1 ? (petal_px + petal_gap_px) / (2 * Math.sin(Math.PI / count)) : 0;
+  const cap = Math.min(size.width, size.height) / 2 - petal_px / 2 - edge_px;
+  const first = Math.max(radius_min_px, extent + petal_px / 2 + clear_px, crowd);
+  for (let radius = first; radius <= cap; radius += radius_step_px) {
+    const petals = arc(mean, radius, count, size);
+    if (petals !== null) return { petals, box: boxOf(petals) };
+  }
+  return "dock";
+}
+
+/** Whether a petal centred here sits inside the board, clear of the turn pill. */
+function fits(spot: ScreenPoint, size: Size): boolean {
+  const margin = petal_px / 2 + edge_px;
+  return (
+    spot.x >= margin &&
+    spot.x <= size.width - margin &&
+    spot.y >= margin &&
+    spot.y <= size.height - dock_bottom_px
+  );
+}
+
+/** Petals evenly round the circle, else packed closer on the arc that fits; from the top. */
+function arc(centre: ScreenPoint, radius: number, count: number, size: Size): ScreenPoint[] | null {
+  const tight =
+    count > 1 ? 2 * Math.asin(Math.min(1, (petal_px + petal_gap_px) / (2 * radius))) : 0;
+  for (const step of [(2 * Math.PI) / count, tight]) {
+    for (let at = 0; at < 72; at++) {
+      // 0, +5, -5, +10, -10 degrees ...: the start nearest 12 o'clock that fits.
+      const turn = (Math.ceil(at / 2) * (at % 2 === 1 ? 1 : -1) * Math.PI) / 36;
+      const petals = Array.from({ length: count }, (_, each) => {
+        const angle = -Math.PI / 2 + turn + each * step;
+        return { x: centre.x + radius * Math.cos(angle), y: centre.y + radius * Math.sin(angle) };
+      });
+      if (petals.every((petal) => fits(petal, size))) return petals;
+    }
+  }
+  return null;
+}
+
+function boxOf(petals: ScreenPoint[]): Box {
+  const half = petal_px / 2;
+  return {
+    left: Math.min(...petals.map((petal) => petal.x)) - half,
+    top: Math.min(...petals.map((petal) => petal.y)) - half,
+    right: Math.max(...petals.map((petal) => petal.x)) + half,
+    bottom: Math.max(...petals.map((petal) => petal.y)) + half,
+  };
+}
+
+/** A Unit in Reserves has no place on the board: its petals sit in a row at the bottom. */
+export function dockLayout(size: Size, count: number): RingLayout {
+  const step = petal_px + 8;
+  const y = size.height - dock_bottom_px;
+  const first = size.width / 2 - ((count - 1) * step) / 2;
+  const petals = Array.from({ length: count }, (_, at) => ({ x: first + at * step, y }));
+  const half = petal_px / 2;
+  return {
+    petals,
+    box: {
+      left: first - half,
+      right: first + (count - 1) * step + half,
+      top: y - half,
+      bottom: y + half,
+    },
+  };
+}
+
+/** Where the pick card goes: under the ring, or over it (`at` is then CSS `bottom`). */
+export function cardSpot(box: Box, size: Size) {
+  const x = clamp(
+    (box.left + box.right) / 2 - card_w_px / 2,
+    edge_px,
+    size.width - card_w_px - edge_px,
+  );
+  if (size.height - box.bottom - edge_px >= card_room_min_px) {
+    const at = box.bottom + edge_px;
+    return { x, side: "below" as const, at, room: size.height - at - edge_px };
+  }
+  return {
+    x,
+    side: "above" as const,
+    at: size.height - box.top + edge_px,
+    room: box.top - 2 * edge_px,
+  };
+}
+
+export type Petal =
+  | { kind: "action"; action: ActionKind }
+  | { kind: "pass" }
+  | { kind: "info" }
+  | { kind: "entry"; entry: MenuEntry };
+
+/** What the ring shows. `picking`: the usable abilities, while one is being chosen. */
+export function petalsOf(from: {
+  actions: ActionKind[];
+  /** An Action is asked of you. */
+  acting: boolean;
+  /** A `unit_turn` is on top: End activation is there. */
+  ending: boolean;
+  picking: MenuEntry[] | null;
+  /** The Unit's info can be opened. */
+  info: boolean;
+}): Petal[] {
+  if (from.picking !== null) return from.picking.map((entry) => ({ kind: "entry", entry }));
+  const petals: Petal[] = [];
+  if (from.acting) {
+    for (const action of from.actions) if (isBuilt(action)) petals.push({ kind: "action", action });
+    if (from.ending) petals.push({ kind: "pass" });
+  }
+  if (from.info) petals.push({ kind: "info" });
+  return petals;
+}

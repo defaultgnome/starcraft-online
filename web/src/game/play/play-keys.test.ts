@@ -29,6 +29,18 @@ describe("playKeyOf", () => {
     expect(playKeyOf({ ...press, on_control: true, on_staged_option: true })).toBe("confirm");
   });
 
+  it("arms petals 1 to 9 from the digit row and the keypad", () => {
+    expect(playKeyOf({ ...press, code: "Digit1" })).toEqual({ petal: 0 });
+    expect(playKeyOf({ ...press, code: "Numpad9" })).toEqual({ petal: 8 });
+    expect(playKeyOf({ ...press, code: "Digit0" })).toBeNull();
+  });
+
+  it("leaves digits to inputs, modified keys and dialogs", () => {
+    for (const quiet of [{ in_input: true }, { modified: true }, { dialog_open: true }]) {
+      expect(playKeyOf({ ...press, code: "Digit2", ...quiet })).toBeNull();
+    }
+  });
+
   it("leaves Enter to a focused control, whose own click wins", () => {
     expect(playKeyOf({ ...press, on_control: true })).toBeNull();
     expect(playKeyOf({ ...press, code: "Escape", on_control: true })).toBe("back");

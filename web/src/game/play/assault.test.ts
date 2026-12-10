@@ -57,6 +57,8 @@ const slot = (weapon: string, models = 2) => ({ weapon, upgrade: null, models })
 interface Broken {
   targets?: string;
   problem?: string;
+  /** The game takes no commands, so nothing staged is sendable. */
+  closed?: boolean;
 }
 
 function setup(actions: ActionKind[], first: Decision = activation(), broken: Broken = {}) {
@@ -104,7 +106,7 @@ function setup(actions: ActionKind[], first: Decision = activation(), broken: Br
       seat: () => 0,
       engine: () => engine,
       content: () => content,
-      open: () => true,
+      open: () => broken.closed !== true,
       send: (command) => sent.push(command),
       board: board as unknown as BoardModel,
     });
@@ -157,8 +159,8 @@ describe("attacks", () => {
     const { play, board, tap, act, labels, dispose } = setup(["ranged_attack", "hold"]);
     tap(1);
     act(() => play.chooseAction("ranged_attack"));
-    // The sole usable weapon is picked at once.
-    expect(labels()).toEqual(["Gauss Rifle", "Gauss Rifle at Marauders: 6 dice"]);
+    // The sole usable weapon is picked at once, and no row offers it.
+    expect(labels()).toEqual(["Gauss Rifle at Marauders: 6 dice"]);
     expect(board.setMarked).toHaveBeenLastCalledWith([8]);
     tap(8);
     expect(play.staged()).toEqual({
@@ -175,7 +177,7 @@ describe("attacks", () => {
   it("aims a Close Combat Attack at the Engaged enemies with a combat weapon", () => {
     const { play, tap, labels, choose, dispose } = setup(["close_combat_attack"]);
     tap(1);
-    expect(labels()).toEqual(["Bayonet", "Bayonet at Marauders: 4 dice"]);
+    expect(labels()).toEqual(["Bayonet at Marauders: 4 dice"]);
     choose("Bayonet at Marauders: 4 dice");
     expect(play.staged()).toMatchObject({ kind: "close_combat_attack", weapon: 1, target: 9 });
     dispose();
@@ -344,7 +346,7 @@ describe("arm then fire", () => {
     tap(1);
     act(() => play.chooseAction("ranged_attack"));
     const [weapons, targets] = play.menu()?.rows ?? [];
-    expect(weapons?.map((entry) => entry.fires)).toEqual([false]);
+    expect(weapons).toEqual([]);
     expect(targets?.map((entry) => entry.fires)).toEqual([undefined]);
     act(() => play.chooseAction("charge"));
     expect(fires(play)).toEqual([false, false]);
@@ -368,6 +370,41 @@ describe("arm then fire", () => {
     expect(sent).toEqual([]);
     act(() => play.fire(hold));
     expect(sent).toEqual([{ hold: { unit: 1 } }]);
+    dispose();
+  });
+
+  it("fires a staged attack when its target is tapped again", () => {
+    const { play, sent, tap, act, dispose } = setup(["ranged_attack", "hold"]);
+    tap(1);
+    act(() => play.chooseAction("ranged_attack"));
+    tap(8);
+    expect(sent).toEqual([]);
+    tap(8);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toHaveProperty("ranged_attack.target", 8);
+    dispose();
+  });
+
+  it("does not send on re-tapping the staged target while it is not ready", () => {
+    const closed = { closed: true };
+    const { play, sent, tap, act, dispose } = setup(["ranged_attack"], activation(), closed);
+    tap(1);
+    act(() => play.chooseAction("ranged_attack"));
+    tap(8);
+    expect(play.confirmable()).toBe(false);
+    tap(8);
+    expect(sent).toEqual([]);
+    dispose();
+  });
+
+  it("does not fire on re-tapping a target while nothing is confirmable", () => {
+    const { play, sent, tap, act, dispose } = setup(["ranged_attack", "hold"]);
+    tap(1);
+    act(() => play.chooseAction("ranged_attack"));
+    tap(8);
+    tap(8);
+    tap(8);
+    expect(sent).toHaveLength(1);
     dispose();
   });
 
