@@ -27,7 +27,8 @@ const radii: std.enums.EnumArray(Token.Kind, ?i32) = .initDefault(@as(?i32, null
     .shade = geometry.baseRadiusFromMillimetres(40),
     .corrosive_bile = geometry.baseRadiusFromMillimetres(28),
     .force_field = geometry.baseRadiusFromMillimetres(80),
-    // Force Wall is an oval (T8); no Ravager Burrow token (T7).
+    // Force Wall is an oval (T8).
+    .ravager_burrow = geometry.baseRadiusFromMillimetres(28),
     .dark_swarm = geometry.baseRadiusFromMillimetres(28),
     .psionic_storm = geometry.baseRadiusFromMillimetres(28),
     .bile_bomb = geometry.baseRadiusFromMillimetres(28),

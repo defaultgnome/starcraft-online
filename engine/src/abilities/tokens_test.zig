@@ -194,6 +194,7 @@ test "the data sizes the tokens it knows, half the diameter" {
     try expectEqual(55, tokens.radius(.dark_swarm));
     try expectEqual(55, tokens.radius(.bile_bomb));
     try expectEqual(null, tokens.radius(.force_wall));
+    try expectEqual(55, tokens.radius(.ravager_burrow));
     try expectEqual(55, tokens.radius(.faction_indicator));
 }
 

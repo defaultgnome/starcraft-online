@@ -357,6 +357,8 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
 - R-145: How are the Models set when Deep Tunnel's token is the Leading Model? → One Model, which
   the player may name, is set on the token and the others where the player names them in
   Coherency with it; naming nothing takes the first Model and places the rest automatically.
+  The token lasts only until the End of the Round of use: declining removes it. A token may be set
+  over a Model; an emerge a Model blocks is refused, and the player must decline (the token goes).
   (since v2026_12)
 - R-146: What is "the first Ranged Attack" targeting a Unit this Round (Lurking)? → Every Batch of
   the attack of the first Unit to resolve a Ranged Attack on it in the Assault Phase, counted
