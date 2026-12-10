@@ -33,9 +33,12 @@ pub const lethal_hologram: Ability = .{
 };
 // Not written yet: a Ranged Attack outside an Activation (follow-up issue to file).
 pub const overwatch = Ability.todo(.reaction);
-// Not written yet: it needs an attack's dice and the drone's removal told apart from INSTANT
-// ones (follow-up issue to file).
-pub const point_defense_laser = Ability.todo(.passive);
+/// Not asked for an INSTANT attack: it has no declaration to answer (`ranged_attack.zig`).
+pub const point_defense_laser: Ability = .{
+    .kind = .passive,
+    .triggers = &.{.attack_declared},
+    .on = laserOn,
+};
 // Not written yet: a Choice and a set in Coherency at the End of the Round (follow-up issue).
 pub const surprise = Ability.todo(.passive);
 pub const timed_life: Ability = .{
@@ -44,7 +47,23 @@ pub const timed_life: Ability = .{
     .on = timedLifeOn,
 };
 
+const laser_distance = 400;
+const laser_dice = 2;
 const nice_day_distance = 300;
+
+/// "When another Friendly Unit Within 4" is targeted by a Ranged Attack, remove up to 2 dice from
+/// the Attack Pool. Then remove this Unit."
+fn laserOn(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
+    const drone = switch (occasion.owner) {
+        .unit => |id| id,
+        .card => return,
+    };
+    const target = occasion.trigger.attack_declared.target;
+    if (target == drone or ctx.reader.isEnemy(drone, target)) return;
+    if (!ctx.reader.unitWithin(drone, target, laser_distance)) return;
+    try ctx.addAttackDice(-laser_dice);
+    try ctx.removeUnit(drone);
+}
 const nice_day_hits = 5;
 
 fn niceDayOn(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {

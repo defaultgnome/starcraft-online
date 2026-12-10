@@ -267,3 +267,56 @@ test "Have a Nice Day: HITS 5 (1) on Units within 3 inches of either side, doubl
     try expect(try s.command(0, .pass) == .accepted);
     try expect(gone(&s, friend) or s.unitOf(friend).damage > before);
 }
+
+/// Hit dice of the enemy Marine's Rifle at a friendly Marine of three Models; with `drone`, a
+/// Point Defence Drone of the target's player stands beside it.
+fn riflePool(drone: bool) !usize {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    try zones(&s);
+    const friend = try s.put(0, .marine, .{
+        .at = &.{ at(2000, 1500), at(2000, 1650), at(2000, 1800) },
+    });
+    const shooter = try s.put(1, .marine, .{
+        .at = &.{ at(2600, 1500), at(2600, 1650), at(2600, 1800) },
+    });
+    var placed: engine.UnitId = 0;
+    if (drone) {
+        const marine = try s.put(0, .marine, .{ .at = &.{at(500, 500)} });
+        try s.deal(0, &.{raiders});
+        try beginHeroTurn(&s, marine, .movement);
+        try expect(try s.use(.{
+            .unit = marine,
+            .ability = .rapid_ingress,
+            .owner = .{ .card = 0 },
+            .path = .{ .to = at(2300, 1650) },
+        }) == .accepted);
+        placed = newest(&s).id;
+        s.clearPending();
+    }
+    try s.activation(.assault, 1);
+    try s.decide(.{ .unit_turn = .{ .player = 1, .unit = shooter, .stage = .before_action } });
+    try s.forceDice(&terran_support.ones);
+    const carried = s.reader().loadout(shooter);
+    const result = try s.command(1, .{ .ranged_attack = .{
+        .unit = shooter,
+        .weapon = carried.slotOf(.c_14_rifle).?,
+        .target = friend,
+    } });
+    try expect(result == .accepted);
+    var pool: usize = 0;
+    for (result.accepted) |event| {
+        if (event == .dice_rolled and event.dice_rolled.purpose == .hit) {
+            pool += event.dice_rolled.results.len;
+        }
+    }
+    if (drone) try expect(gone(&s, placed));
+    return pool;
+}
+
+test "Point Defense Laser: removes 2 dice from a Ranged Attack at a friend within 4 inches" {
+    const plain = try riflePool(false);
+    const covered = try riflePool(true);
+    try expect(plain > 2);
+    try expectEqual(plain - 2, covered);
+}
