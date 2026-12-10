@@ -322,14 +322,17 @@ fn stormToken(s: *GameScenario, ability: data.AbilityId, from: engine.UnitId, x:
     } });
 }
 
-/// A Goliath under a Storm of `ability` made by a Templar of `models` Models, the Phase ended.
+/// What a Goliath under a Storm of `ability`, made by a Templar of `models` Models, suffers when
+/// the Phase ends: its Damage and the dice rolled out of 10 forced.
+const Stormed = struct { damage: u16, destroyed: bool, dice: usize };
+
 fn stormed(
     ability: data.AbilityId,
     profile: data.UnitProfileId,
     models: []const Point,
     phase: engine.Phase,
     faces: []const engine.Event.DieFace,
-) !struct { damage: u16, destroyed: bool } {
+) !Stormed {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const templar = try s.put(0, profile, .{ .at = models });
@@ -339,27 +342,36 @@ fn stormed(
     try s.activation(phase, 0);
     try s.forceDice(faces);
     _ = try endPhase(&s);
-    return .{ .damage = s.unitOf(goliath).damage, .destroyed = s.unitOf(goliath).destroyed };
+    return .{
+        .damage = s.unitOf(goliath).damage,
+        .destroyed = s.unitOf(goliath).destroyed,
+        .dice = faces.len - s.forcedDiceLeft(),
+    };
 }
 
 const two_models: []const Point = &.{ at(500, 500), at(500, 700) };
 const three_models: []const Point = &.{ at(500, 500), at(500, 700), at(500, 900) };
-const storm_dice: []const engine.Event.DieFace = &.{ 5, 5, 4, 1 };
+/// 5+ passes once, 4+ twice, 3+ three times.
+const storm_dice: []const engine.Event.DieFace = &.{ 5, 4, 3, 1, 1, 1 };
 
 test "Psionic Storm: 3 dice and one for each Model, 5+ is NON-LETHAL DAMAGE (1) in Movement" {
     const result = try stormed(.psionic_storm, .high_templar, two_models, .movement, storm_dice);
-    try expectEqual(2, result.damage);
+    try expectEqual(1, result.damage);
+    try expectEqual(4, result.dice);
     try expect(!result.destroyed);
 }
 
-test "Psionic Gale passes on 4+" {
+test "Psionic Gale passes on 4+, with the same dice" {
     const result = try stormed(.psionic_gale, .twilight_templar, two_models, .movement, storm_dice);
-    try expectEqual(3, result.damage);
+    try expectEqual(2, result.damage);
+    try expectEqual(4, result.dice);
 }
 
 test "Our Minds as One: +1 on the Psionic Storm's dice at Supply 2, not on the Gale's" {
-    const boosted = try stormed(.psionic_storm, .high_templar, three_models, .movement, storm_dice);
-    try expectEqual(3, boosted.damage);
+    const storm = try stormed(.psionic_storm, .high_templar, three_models, .movement, storm_dice);
+    try expectEqual(2, storm.damage);
+    const gale = try stormed(.psionic_gale, .twilight_templar, three_models, .movement, storm_dice);
+    try expectEqual(2, gale.damage);
 }
 
 test "Psionic Storm: the Assault Phase deals Damage, and the Combat Phase nothing" {

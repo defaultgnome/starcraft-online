@@ -39,7 +39,7 @@ pub fn batch(
     const weapon = slot.weapon.id;
     var spec = specOf(attack, weapon, aim);
     if (targeting.isBlast(slot)) {
-        spec = switch (try targeting.blastSpec(&reader, spec, aim, attack.target_model)) {
+        spec = switch (try targeting.blastSpec(&reader, spec, aim, attack.target_model, true)) {
             .refused => |why| return why,
             .spec => |blast| blast,
         };

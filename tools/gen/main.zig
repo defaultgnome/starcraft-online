@@ -134,6 +134,8 @@ const limits_typescript = header ++ limits: {
         "footprint_vertex_count_max",
         "access_point_count_max",
         "terrain_stack_depth_max",
+    }) ++ constants(data, &.{
+        "blast_template_inches",
     });
 };
 

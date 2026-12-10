@@ -193,8 +193,8 @@ fn feedbackOn(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
     try ctx.nonLethalDamageFrom(occasion.effect.?.from_unit, carrier, feedback_damage);
 }
 
-/// The marker left by the first ability of the Round (R-132) ends the reduction. The Its
-/// +1 for the Psionic Storm is `ourMindsBoosts`.
+/// The marker left by the first ability of the Round (R-132) ends the PE reduction. The +1 on
+/// the Psionic Storm's dice is `ourMindsBoosts`.
 fn ourMindsAnswer(reader: *const Reader, holder: abilities.Holder, question: *Question) void {
     if (holder != .owner or question.* != .ability_cost) return;
     // A Unit's passive: no card prints it.

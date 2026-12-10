@@ -59,31 +59,47 @@ pub fn cover(
 
 /// Where the template is aimed from, as a base for elevation and sight; a point is the smallest
 /// circle the sight lines take.
-fn aimPoint(board: *const geometry.Board, template: geometry.Circle, mode: Mode) geometry.Circle {
-    if (mode == .ability) return .{ .centre = template.centre, .radius = 1 };
+const Aimed = struct { circle: geometry.Circle, flying: bool };
+
+fn aimPoint(board: *const geometry.Board, template: geometry.Circle, mode: Mode) Aimed {
+    const point: Aimed = .{
+        .circle = .{ .centre = template.centre, .radius = 1 },
+        .flying = false,
+    };
+    if (mode == .ability) return point;
     for (board.bodies) |body| {
-        const primary = mode.weapon.primary;
-        if (body.unit == primary.unit and body.model == primary.model) return body.circle;
+        if (isPrimary(body, mode)) return .{ .circle = body.circle, .flying = body.flying };
     }
-    return .{ .centre = template.centre, .radius = 1 };
+    return point;
+}
+
+fn isPrimary(body: geometry.Body, mode: Mode) bool {
+    if (mode != .weapon) return false;
+    const primary = mode.weapon.primary;
+    return body.unit == primary.unit and body.model == primary.model;
 }
 
 fn affected(
     reader: *const Reader,
     board: *const geometry.Board,
-    aimed: geometry.Circle,
+    aimed: Aimed,
     body: geometry.Body,
     mode: Mode,
 ) bool {
+    // The Model the template is centred on is always under it.
+    if (isPrimary(body, mode)) return true;
     if (mode == .weapon) {
+        // A weapon that cannot hit Flying spares them; one that can only hit Flying spares
+        // the Ground Models.
         if (body.flying and mode.weapon.target == .ground) return false;
+        if (!body.flying and mode.weapon.target == .flying) return false;
         const primary = mode.weapon.primary.unit;
         if (body.unit != primary and !shareTag(reader, body.unit, primary)) return false;
     }
-    const at = geometry.standing(board, aimed, false);
+    const at = geometry.standing(board, aimed.circle, aimed.flying);
     const there = geometry.standing(board, body.circle, body.flying);
     if (at.elevation != there.elevation) return false;
-    return !blocked(board, at, there, aimed, body.circle);
+    return !blocked(board, at, there, aimed.circle, body.circle);
 }
 
 fn shareTag(reader: *const Reader, a: ids.UnitId, b: ids.UnitId) bool {

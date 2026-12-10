@@ -218,7 +218,9 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
 - R-098: In what order do simultaneous passive triggers other than Start and End of Round resolve
   (10.3 lets the controller choose)? → No Choice: the Active Player's first (outside Activations,
   the First Player Marker holder's), then cards in card order, then Units by id. R-061's Choice
-  stays for Start and End of Round only. (since v2026_12)
+  stays for Start and End of Round only. The tokens that act when a Phase ends (Psionic Storm,
+  Psionic Gale, Corrosive Bile) follow it too: the First Player Marker holder's first, each in
+  token order (8.9.4). (since v2026_12)
 - R-099: What spends "the first weapon used gains …"? → The next Batch the Unit declares in a Phase
   the text names, hit or miss; unused it expires at the End of the Round. Mark for Death applies to
   the first Batch of each Attack action against the marked Unit. (since v2026_12)
@@ -418,7 +420,9 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   say it covers as much of the target Model's base as possible, and give no size. →
   Provisional, awaiting maintainer confirmation: centred on the target Model the Command names
   (the first Model the weapon reaches when it names none); 5" across, the data's
-  `blast_template_inches`, as #22 D2 answers. Sliding the template is not offered.
+  `blast_template_inches`, as #22 D2 answers. Sliding the template is not offered. For the Main
+  pool, Long Range is decided from the first acting Model (house choice), and the template's
+  dice are added once.
   (since v2026_12)
 - R-179: Does Spillover keep a weapon's characteristics, such as a Damage that Aftershock Rounds
   sets from Size? → Provisional, awaiting maintainer confirmation: yes. Spillover gets no

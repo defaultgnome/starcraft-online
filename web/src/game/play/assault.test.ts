@@ -17,7 +17,14 @@ const mine = unitAt(
   ],
   { profile: "marine" },
 );
-const foe = unitAt(8, [[1500, 500]], { owner: 1, profile: "marauder" });
+const foe = unitAt(
+  8,
+  [
+    [1500, 500],
+    [1500, 1500],
+  ],
+  { owner: 1, profile: "marauder" },
+);
 const other = unitAt(9, [[1500, 900]], { owner: 1, profile: "marauder" });
 const viewOf = (decision: Decision) =>
   ({
@@ -170,6 +177,15 @@ describe("attacks", () => {
       // The tap names the Model of the target nearest it, for a Blast Template.
       target_model: 0,
     });
+    dispose();
+  });
+
+  it("centres a Blast Template on the Model of the target nearest the tap", () => {
+    const { play, tap, act, dispose } = setup(["ranged_attack", "hold"]);
+    tap(1);
+    act(() => play.chooseAction("ranged_attack"));
+    tap(8, 1500, 1450);
+    expect(play.staged()).toMatchObject({ target: 8, target_model: 1 });
     dispose();
   });
 

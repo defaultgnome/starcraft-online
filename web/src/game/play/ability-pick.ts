@@ -113,9 +113,9 @@ export function createAbilityPick(options: AbilityPickOptions) {
     /** The Blast Template of a Storm, Gale or Plague aimed at a point, as it would lie there. */
     blast(): BlastCover | null {
       const now = shownDraft();
-      const point = now?.targets?.find((target) => "point" in target);
-      if (now === null || point === undefined || !("point" in point)) return null;
-      if (!template_abilities.has(now.ability)) return null;
+      if (now === null || !template_abilities.has(now.ability)) return null;
+      const point = now.targets?.find((target): target is { point: Point } => "point" in target);
+      if (point === undefined) return null;
       const found = options.engine()?.blastCover(options.view(), point.point, null);
       return found !== undefined && "ok" in found ? found.ok : null;
     },

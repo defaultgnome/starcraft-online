@@ -3,6 +3,7 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const geometry = @import("../geometry.zig");
+const limits = geometry.limits;
 const ids = @import("../ids.zig");
 const Command = @import("../command.zig").Command;
 const targeting = @import("../attack/targeting.zig");
@@ -81,7 +82,7 @@ fn coverOf(
     const units = try arena.alloc(CoveredUnit, under.len);
     for (under, units) |held, *listed| {
         var models: std.ArrayList(ids.ModelIndex) = .empty;
-        for (0..32) |bit| {
+        for (0..limits.unit_model_count_max) |bit| {
             if (held.models >> @intCast(bit) & 1 == 1) try models.append(arena, @intCast(bit));
         }
         listed.* = .{

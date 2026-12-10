@@ -1,5 +1,6 @@
 // The Battlefield under the Units: field, grid, terrain, Mission Markers and tokens.
 import type { GameView, Point, Terrain } from "../../gen/engine";
+import { blast_template_inches } from "../../gen/limits";
 import { terrain_coordinate_abs_max, units_per_inch } from "../../maps/limits";
 import { scale_max, toScreen, type Viewport } from "../../maps/page/viewport";
 import { markersShown, terrainInDrawOrder } from "./battlefield";
@@ -13,6 +14,8 @@ const hatch_gap_px = 10;
 const hatch_lines_max = Math.ceil((4 * terrain_coordinate_abs_max * scale_max) / hatch_gap_px) + 1;
 /** World units: a Mission Marker is drawn as a ring of one inch radius. */
 const marker_radius = units_per_inch;
+/** World units: a Blast Template is `blast_template_inches` across (R-178). */
+const storm_template_radius = (blast_template_inches * units_per_inch) / 2;
 
 export function drawField(
   ctx: CanvasRenderingContext2D,
@@ -75,9 +78,6 @@ export function drawMarkers(
     ctx.setLineDash([]);
   }
 }
-
-/** A Blast Template is 5 inches across (R-178), in 1/100 inch. */
-const storm_template_radius = 250;
 
 /** Lines every half inch, stronger each inch; thinned out when they would crowd. */
 function drawGrid(

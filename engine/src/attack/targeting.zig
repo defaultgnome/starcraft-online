@@ -210,7 +210,7 @@ fn validTargetsOf(
             .casualty_rule = .any,
         };
         if (isBlast(&carried.weapons[weapon])) {
-            spec = switch (try blastSpec(reader, spec, aimed, null)) {
+            spec = switch (try blastSpec(reader, spec, aimed, null, false)) {
                 .refused => continue,
                 .spec => |blast| blast,
             };
@@ -534,6 +534,8 @@ pub fn blastSpec(
     spec: sequence.AttackSpec,
     found: Aim,
     wanted: ?ids.ModelIndex,
+    /// The attack is being declared, not previewed: say when Units are dropped.
+    declaring: bool,
 ) Allocator.Error!BlastSpec {
     const model = switch (aimModel(reader, found, spec.target, wanted)) {
         .refused => |why| return .{ .refused = why },
@@ -547,14 +549,13 @@ pub fn blastSpec(
         .primary = primary,
         .target = slot.weapon.target,
     } });
-    assert(under.len > 0);
-    assert(under[0].unit == spec.target);
+    if (under.len == 0 or under[0].unit != spec.target) return .{ .refused = .target_illegal };
     var blast = spec;
     blast.template = .{};
     var split: std.ArrayList(sequence.AttackSpec.Split) = .empty;
     for (under, 0..) |covered, index| {
         if (index >= sequence.pool_count_max) {
-            log.warn("{d} Units under a template, {d} resolved", .{
+            if (declaring) log.warn("{d} Units under a template, {d} resolved", .{
                 under.len,
                 sequence.pool_count_max,
             });
