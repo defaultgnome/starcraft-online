@@ -55,17 +55,22 @@ export function UnitRow(props: {
       <div class="flex items-center gap-2">
         <Show
           when={props.onSelect}
-          fallback={<span class="rt x min-w-0 flex-1 text-xs">{props.unit.name}</span>}
+          fallback={
+            <span class="rt x min-w-0 flex-1 truncate text-xs" title={props.unit.name}>
+              {props.unit.name}
+            </span>
+          }
         >
           {(select) => (
             // The pseudo-element makes the whole row the button's target.
             <button
               type="button"
               class={[
-                "rt x min-w-0 flex-1 cursor-pointer text-left text-xs",
+                "rt x min-w-0 flex-1 truncate text-left text-xs",
                 "after:absolute after:inset-0",
               ]}
               aria-pressed={props.selected === true ? "true" : "false"}
+              title={props.unit.name}
               onClick={() => select()(props.unit.id)}
             >
               {props.unit.name}

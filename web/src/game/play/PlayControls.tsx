@@ -108,15 +108,19 @@ function Buttons(props: { play: Play; pass: string | null }) {
         size="small"
         variant="cta"
         disabled={!props.play.confirmable()}
+        title={
+          props.play.confirmable() || props.play.pending() ? undefined : "Nothing to confirm yet"
+        }
         onClick={() => props.play.confirm()}
       >
-        {props.play.pending() ? "Sending..." : "Confirm"}
+        {props.play.pending() ? "Sending…" : "Confirm"}
         {key("Enter")}
       </Button>
       <Button
         size="small"
         color="secondary"
-        disabled={!props.play.cancellable()}
+        disabled={!props.play.cancellable() || props.play.pending()}
+        title={props.play.cancellable() ? undefined : "Nothing to cancel"}
         onClick={() => props.play.cancel()}
       >
         Cancel
@@ -125,7 +129,8 @@ function Buttons(props: { play: Play; pass: string | null }) {
       <Button
         size="small"
         color="secondary"
-        disabled={props.pass === null || !props.play.yours()}
+        disabled={props.pass === null || !props.play.yours() || props.play.pending()}
+        title={props.pass === null || !props.play.yours() ? "You cannot pass now" : undefined}
         onClick={() => props.play.pass()}
       >
         {props.pass ?? "Pass"}
