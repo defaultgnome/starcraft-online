@@ -54,13 +54,21 @@ function Row(props: { entry: LeaderboardEntry; mine: boolean }) {
         when={hasProfile(user())}
         fallback={<span class="td flex-1 truncate">{user().username}</span>}
       >
-        <a class="rt flex-1 truncate py-2 text-base no-underline" href={paths.users(user().id)}>
+        <a
+          class="rt flex-1 truncate py-2 text-base no-underline hover:underline"
+          href={paths.users(user().id)}
+        >
           {user().username}
         </a>
       </Show>
-      <span class="t1 w-16 text-sm max-md:hidden">{props.entry.record.games}</span>
+      <span class="t1 w-16 text-sm max-md:hidden">
+        <span class="sr-only">Games </span>
+        {props.entry.record.games}
+      </span>
       <span class="num w-16 whitespace-nowrap text-right text-sm">
-        <span class="st-ok">{props.entry.record.wins}</span> / {props.entry.record.losses}
+        <span class="sr-only">Wins </span>
+        <span class="st-ok">{props.entry.record.wins}</span> / <span class="sr-only">Losses </span>
+        {props.entry.record.losses}
       </span>
     </div>
   );

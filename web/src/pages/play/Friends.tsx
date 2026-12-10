@@ -10,7 +10,7 @@ export function Friends() {
       head={
         <>
           <h2 class="h2 text-base">Friends</h2>
-          <IconButton icon="plus" label="Add friend" disabled />
+          <IconButton icon="plus" label="Add friend" title="Coming later" disabled />
         </>
       }
     >
