@@ -430,13 +430,15 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   so only tokens are displaced. (since v2026_12)
 
 - R-173: How many Roachlings does SUMMON (Roachling) bring? → 3, the most its card allows
-  (1-3 Models). (since v2026_12)
+  (1-3 Models). Confirmed by the maintainer (2026-12-10). (since v2026_12)
 
 - R-174: Who does Have a Nice Day hit? → Every Unit within 3" of the Sabotage Drone, friend or
-  enemy, but not the drone; a Structure suffers the HITS twice. (since v2026_12)
+  enemy, but not the drone; a Structure suffers the HITS twice. Confirmed by the maintainer
+  (2026-12-10). (since v2026_12)
 
 - R-175: What is off for a Pylon or Omega Worm in the Round its card sets it? → All its abilities
-  but Structure, Detection and Source of Creep included. From the next Round on they work. (since v2026_12)
+  but Structure, Detection and Source of Creep included. From the next Round on they work.
+  Confirmed by the maintainer (2026-12-10). (since v2026_12)
 
 - R-176: Does Structure stop an attack, IMPACT, HITS or an area effect from reaching the Unit? →
   No. It stops the Unit being the target of an ability (Activation, Mission Markers, actions
@@ -447,21 +449,25 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   a Model of the Raven that sets it; it also may not be within Engagement Range of an Enemy
   Unit. (since v2026_12)
 - R-178: Where is a Blast Template weapon's template set, and how wide is it? Rules 8.7.6 only
-  say it covers as much of the target Model's base as possible, and give no size. →
-  Provisional, awaiting maintainer confirmation: centred on the target Model the Command names
-  (the first Model the weapon reaches when it names none); 5" across, the data's
-  `blast_template_inches`, as #22 D2 answers. Sliding the template is not offered. For the Main
-  pool, Long Range is decided from the first acting Model (house choice), and the template's
-  dice are added once.
-  (since v2026_12)
+  say it covers as much of the target Model's base as possible, and give no size. → The player
+  names a Model of the target, and the template is 5" across (127 mm; the data's
+  `blast_template_inches`). It starts centred on that Model's base, and the player may then slide
+  it anywhere that still covers as much of that base as any placement does: a template at least
+  as wide as the base keeps the base wholly inside it, a smaller one stays wholly within the base
+  (for the Siege Tank's 150 mm base, 45 hundredths of an inch of play), so the centre lies within
+  the difference of the two radii of the base's centre. Any other centre is refused. A Command
+  that names none is centred, so older replays play on unchanged. For the Main pool, Long Range
+  is decided from the first acting Model (house choice), and the template's dice are added once.
+  Confirmed by the maintainer (2026-12-10). (since v2026_12)
 - R-179: Does Spillover keep a weapon's characteristics, such as a Damage that Aftershock Rounds
-  sets from Size? → Provisional, awaiting maintainer confirmation: yes. Spillover gets no
-  keywords, Rate of Attack modifiers or Surge, but characteristics of the weapon stay.
-  INDIRECT FIRE still says what a Spillover Unit is seen by. (since v2026_12)
-- R-180: May a Reaction redirect a Blast Template attack? → Provisional, awaiting maintainer
-  confirmation: no; the template stays where it was set. (since v2026_12)
-- R-181: Are BURROWED Models under a template affected? → Provisional, awaiting maintainer
-  confirmation: yes; only HIDDEN stops a Unit being selected as a target. (since v2026_12)
+  sets from Size? → Yes, and each Unit hit takes the Damage of its own Size, the Main target
+  and every Spillover Unit alike. Spillover gets no keywords, Rate of Attack modifiers or Surge.
+  INDIRECT FIRE still says what a Spillover Unit is seen by. Confirmed by the maintainer
+  (2026-12-10). (since v2026_12)
+- R-180: May a Reaction redirect a Blast Template attack? → No; the template stays where it was
+  set. Confirmed by the maintainer (2026-12-10). (since v2026_12)
+- R-181: Are BURROWED Models under a template affected? → Yes; only HIDDEN stops a Unit being
+  selected as a target. Confirmed by the maintainer (2026-12-10). (since v2026_12)
 
 ## Numbers not in use
 

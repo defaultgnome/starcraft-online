@@ -5,6 +5,7 @@ const Allocator = std.mem.Allocator;
 const geometry = @import("../geometry.zig");
 const limits = geometry.limits;
 const ids = @import("../ids.zig");
+const Event = @import("../event.zig").Event;
 const Command = @import("../command.zig").Command;
 const targeting = @import("../attack/targeting.zig");
 const template = @import("../attack/template.zig");
@@ -30,8 +31,8 @@ pub const BlastCover = struct {
     units: []const CoveredUnit,
 };
 
-/// With `attack`: the template of that weapon, centred on its target Model (R-178); without:
-/// an ability's template at `centre`, which covers every Model under it.
+/// With `attack`: the template of that weapon, centred on its target Model or slid on its base
+/// (R-178); without: an ability's template at `centre`, which covers every Model under it.
 pub fn blastCover(
     arena: Allocator,
     view: *const GameView,
@@ -65,9 +66,10 @@ pub fn blastCover(
     if (shot.weapon >= carried.count) return none;
     if (!targeting.isBlast(&carried.weapons[shot.weapon])) return none;
     const weapon = carried.weapons[shot.weapon].weapon;
-    const at = target.models[model].position;
+    const primary: Event.ModelRef = .{ .unit = shot.target, .model = model };
+    const at = template.placement(&reader, primary, shot.template_at) orelse return none;
     const under = try template.cover(&reader, at, .{ .weapon = .{
-        .primary = .{ .unit = shot.target, .model = model },
+        .primary = primary,
         .target = weapon.target,
     } });
     return coverOf(arena, under, at, shot.target);

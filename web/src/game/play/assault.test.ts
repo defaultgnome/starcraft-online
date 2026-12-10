@@ -62,6 +62,8 @@ const slot = (weapon: string, models = 2) => ({ weapon, upgrade: null, models })
 interface Broken {
   targets?: string;
   problem?: string;
+  /** The weapon has a Blast Template. */
+  blast?: boolean;
 }
 
 function setup(actions: ActionKind[], first: Decision = activation(), broken: Broken = {}) {
@@ -74,7 +76,16 @@ function setup(actions: ActionKind[], first: Decision = activation(), broken: Br
         ? { failure: broken.targets }
         : { ok: [{ unit: weapon ? 9 : 8, dice: weapon ? 4 : 6, spotter: null, uses: null }] },
     chargeTargets: () => ({ ok: [8, 9] }),
-    blastCover: () => ({ failure: "no template" }),
+    blastCover: () =>
+      broken.blast
+        ? {
+            ok: {
+              centre: { x: 0, y: 0 },
+              radius: 250,
+              units: [{ unit: 8, models: [0], spillover: false }],
+            },
+          }
+        : { failure: "no template" },
   } as unknown as Engine;
   const made = createRoot((dispose) => {
     const [picked, setPicked] = createSignal<number | null>(null, { ownedWrite: true });
@@ -176,6 +187,7 @@ describe("attacks", () => {
       uses: null,
       // The tap names the Model of the target nearest it, for a Blast Template.
       target_model: 0,
+      template_at: null,
     });
     dispose();
   });
@@ -186,6 +198,47 @@ describe("attacks", () => {
     act(() => play.chooseAction("ranged_attack"));
     tap(8, 1500, 1450);
     expect(play.staged()).toMatchObject({ target: 8, target_model: 1 });
+    dispose();
+  });
+
+  it("slides a Blast Template by dragging the target, and a cancelled drag puts it back", () => {
+    const { play, tap, act, dispose } = setup(["ranged_attack", "hold"], activation(), {
+      blast: true,
+    });
+    tap(1);
+    act(() => play.chooseAction("ranged_attack"));
+    expect(play.draggable(foe)).toBe(false);
+    tap(8, 1500, 500);
+    expect(play.draggable(foe)).toBe(true);
+    expect(play.draggable(other)).toBe(false);
+    const drag = (phase: "move" | "end" | "cancel", model: number, x: number, y: number) =>
+      act(() => play.drag({ phase, unit: 8, leading_model: model, to: { x, y } }));
+    // The Marauder's base is 50, the template 250: the centre stays within 200 of it.
+    drag("move", 1, 1500, 1800);
+    expect(play.staged()).toMatchObject({ target_model: 1, template_at: { x: 1500, y: 1700 } });
+    drag("cancel", 1, 1500, 1800);
+    expect(play.staged()).toMatchObject({ target_model: 0, template_at: null });
+    drag("move", 0, 1600, 500);
+    drag("end", 0, 1600, 500);
+    expect(play.staged()).toMatchObject({ target_model: 0, template_at: { x: 1600, y: 500 } });
+    dispose();
+  });
+
+  it("returns a cancelled drag to no Model when the target was picked from the menu", () => {
+    const { play, tap, act, choose, dispose } = setup(["ranged_attack", "hold"], activation(), {
+      blast: true,
+    });
+    tap(1);
+    act(() => play.chooseAction("ranged_attack"));
+    choose("Gauss Rifle at Marauders: 6 dice");
+    expect(play.staged()).toMatchObject({ target_model: null });
+    const drag = (phase: "move" | "cancel", x: number) =>
+      act(() => play.drag({ phase, unit: 8, leading_model: 1, to: { x, y: 1500 } }));
+    drag("move", 1500);
+    drag("move", 1600);
+    expect(play.staged()).toMatchObject({ target_model: 1 });
+    drag("cancel", 1600);
+    expect(play.staged()).toMatchObject({ target_model: null, template_at: null });
     dispose();
   });
 

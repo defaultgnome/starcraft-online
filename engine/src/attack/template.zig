@@ -13,6 +13,35 @@ const limits = geometry.limits;
 /// Radius in 1/100 inch, from the data's diameter.
 pub const radius: i32 = @as(i32, data.blast_template_inches) * limits.units_per_inch / 2;
 
+/// Where a weapon's template is set on `primary`'s base, which it must cover as much as any
+/// placement does (rule 8.7.6; R-178): `at` null is centred. A template at least as wide as the
+/// base keeps the base wholly inside, a smaller one stays wholly within the base, so the shape
+/// primitive judges it (swap it for non-round bases). Null when `at` is not legal.
+pub fn placement(
+    reader: *const Reader,
+    primary: Event.ModelRef,
+    at: ?geometry.Point,
+) ?geometry.Point {
+    for (reader.loadBoard().bodies) |body| {
+        if (body.unit != primary.unit or body.model != primary.model) continue;
+        const centre = at orelse return body.circle.centre;
+        return if (coversMost(body.circle, centre)) centre else null;
+    }
+    return null;
+}
+
+/// Whether a template at `centre` covers as much of `base` as any placement does: all of it when
+/// the template is the wider, else it lies wholly within the base. `centre` comes from a client,
+/// so it is bounded before the integer geometry sees it.
+pub fn coversMost(base: geometry.Circle, centre: geometry.Point) bool {
+    const reach: i64 = radius + base.radius;
+    if (@abs(@as(i64, centre.x) - base.centre.x) > reach) return false;
+    if (@abs(@as(i64, centre.y) - base.centre.y) > reach) return false;
+    const circle: geometry.Circle = .{ .centre = centre, .radius = radius };
+    if (radius >= base.radius) return geometry.circleWhollyWithin(base, circle, 0);
+    return geometry.circleWhollyWithin(circle, base, 0);
+}
+
 /// A Unit with Models under the template.
 pub const Covered = struct {
     unit: ids.UnitId,
