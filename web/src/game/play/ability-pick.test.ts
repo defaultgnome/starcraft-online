@@ -125,6 +125,7 @@ describe("abilities in play", () => {
           option: 1,
           path: null,
           discounts: [],
+          facings: [],
         },
       },
     ]);

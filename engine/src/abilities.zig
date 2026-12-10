@@ -12,6 +12,7 @@ const data = @import("data");
 const command = @import("command.zig");
 const content = @import("content.zig");
 const effect = @import("effect.zig");
+const geometry = @import("geometry.zig");
 const place_file = @import("abilities/place.zig");
 const ids = @import("ids.zig");
 const trigger_file = @import("trigger.zig");
@@ -166,7 +167,7 @@ pub const Ability = struct {
     pub fn sizedBy(comptime kinds: []const Token.Kind, comptime written: Ability) Ability {
         comptime var sized = true;
         inline for (kinds) |kind| {
-            if (tokens.dataRadius(kind) == null) sized = false;
+            if (tokens.dataBase(kind) == null) sized = false;
         }
         return awaitingSize(sized, written);
     }
@@ -273,6 +274,13 @@ pub const Use = struct {
     option: u8 = 0,
     /// Where the ability sets Models, when the command says.
     path: ?command.LeaderPath = null,
+    /// Beside `targets`: which way the token at each point faces (R-195).
+    facings: []const geometry.Facing = &.{},
+
+    /// Which way the token at `targets[index]` faces; `fallback` when the command names none.
+    pub fn facingAt(use: Use, index: usize, fallback: geometry.Facing) geometry.Facing {
+        return if (index < use.facings.len) use.facings[index] else fallback;
+    }
 
     /// The Activated Unit, else the one whose ability it is (for an Effect's `on`, the Unit that
     /// made it). None for a card's ability.
@@ -491,10 +499,8 @@ test "an ability that sets a token the data gives no size is not implemented (#2
 
 test "the abilities that still wait on a token size are exactly these" {
     @setEvalBranchQuota(1_000_000);
-    // Their kinds have no size in the data: Force Wall (an oval, T8).
-    const expected: std.EnumSet(data.AbilityId) = .initMany(&.{
-        .force_wall, .telekinetic_push,
-    });
+    // No ability waits on a size.
+    const expected: std.EnumSet(data.AbilityId) = .initMany(&.{});
     inline for (std.enums.values(data.AbilityId)) |id| {
         if (comptime writtenImplementation(@tagName(id)) != null) {
             try std.testing.expectEqual(expected.contains(id), !ability(id).implemented);

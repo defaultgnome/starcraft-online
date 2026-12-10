@@ -104,7 +104,7 @@ fn telekineticPushCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     if (walls.len == 0 or use.targets.len != walls.len) return .target_illegal;
     for (use.targets, walls, 0..) |target, wall, index| {
         if (target != .point) return .target_illegal;
-        const circle: geometry.Circle = .{ .centre = target.point, .radius = wall.circle.radius };
+        const circle = pushed(use, index, target.point, wall);
         const rule: tokens.Rule = .{
             .unoccupied = true,
             .anchors = &.{.{ .token = wall.id }},
@@ -112,11 +112,8 @@ fn telekineticPushCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
             .moving = wall.id,
         };
         if (tokens.placeable(reader, circle, rule)) |why| return why;
-        for (use.targets[0..index], walls[0..index]) |earlier, other| {
-            const there: geometry.Circle = .{
-                .centre = earlier.point,
-                .radius = other.circle.radius,
-            };
+        for (use.targets[0..index], walls[0..index], 0..) |earlier, other, before| {
+            const there = pushed(use, before, earlier.point, other);
             if (geometry.circlesOverlap(circle, there)) return .end_illegal;
         }
     }
@@ -127,9 +124,17 @@ fn telekineticPushResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     var held: [force_walls_max]Token = undefined;
     const walls = wallsOf(&ctx.reader, use.player, &held);
     assert(walls.len == use.targets.len);
-    for (use.targets, walls) |target, wall| {
-        try ctx.moveToken(wall.id, .{ .centre = target.point, .radius = wall.circle.radius });
+    for (use.targets, walls, 0..) |target, wall, index| {
+        try ctx.moveToken(wall.id, pushed(use, index, target.point, wall));
     }
+}
+
+/// `wall` moved to `point`, turned as the use says, else as it faced (R-195).
+fn pushed(use: abilities.Use, index: usize, point: geometry.Point, wall: Token) geometry.Circle {
+    var circle = wall.circle;
+    circle.centre = point;
+    circle.facing = use.facingAt(index, wall.circle.facing);
+    return circle;
 }
 
 fn psiLightningCheck(reader: *const Reader, use: abilities.Use) ?Rejection {

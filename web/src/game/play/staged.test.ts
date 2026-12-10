@@ -193,7 +193,7 @@ describe("commandOf for abilities", () => {
 
   it("uses an ability as the Unit activates, and around its Action", () => {
     const { kind: _, ...body } = used;
-    const command = { use_ability: { ...body, discounts: [] } };
+    const command = { use_ability: { ...body, discounts: [], facings: [] } };
     expect(commandOf(used, activation())).toEqual(command);
     expect(commandOf(used, unitTurn(0, "after_action"))).toEqual(command);
     expect(commandOf(used, unitTurn(0, "in_action"))).toBeNull();

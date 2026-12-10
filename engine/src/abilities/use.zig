@@ -55,6 +55,7 @@ pub fn handleUse(
     const hiding = ownHiddenFor(written);
     if (targetsRefusalHiding(view, player, used.targets, hiding)) |refused| return refused;
     if (used.option >= written.option_count) return .target_illegal;
+    if (used.facings.len > used.targets.len) return .target_illegal;
     const used_card = switch (used.owner) {
         .card => |index| index,
         .unit => null,
@@ -135,6 +136,7 @@ pub fn useOf(
         .targets = try arena.dupe(command.Target, used.targets),
         .option = used.option,
         .path = path,
+        .facings = try arena.dupe(geometry.Facing, used.facings),
     };
 }
 

@@ -21,6 +21,7 @@ const ActionKind = @import("action.zig").ActionKind;
 const Event = @import("event.zig").Event;
 const Command = @import("command.zig").Command;
 const GameView = @import("game_view.zig").GameView;
+const Token = @import("token.zig").Token;
 const Trigger = @import("trigger.zig").Trigger;
 
 /// Soft limit, bytes: the largest JSON input a call accepts. A full game view is a few tens of
@@ -103,6 +104,11 @@ pub const UnitPairInput = struct {
 pub const UnitInput = struct {
     view: GameView,
     unit: ids.UnitId,
+};
+
+/// `tokenBase`: the kind of token whose Base is asked.
+pub const TokenBaseInput = struct {
+    kind: Token.Kind,
 };
 
 pub const ValidTargetsInput = struct {
@@ -255,6 +261,11 @@ pub fn unitWeaponsJson(gpa: Allocator, input_json: []const u8) Allocator.Error![
     return call(gpa, UnitInput, []const query.UnitWeapon, unitWeaponsInput, input_json);
 }
 
+/// Result buffer for `TokenBaseInput` JSON; the caller frees it with `gpa`.
+pub fn tokenBaseJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
+    return call(gpa, TokenBaseInput, ?geometry.Base, tokenBaseInput, input_json);
+}
+
 /// Result buffer for `UnitInput` JSON; the caller frees it with `gpa`.
 pub fn chargeTargetsJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
     return call(gpa, UnitInput, []const ids.UnitId, chargeTargetsInput, input_json);
@@ -336,6 +347,10 @@ fn blastCoverInput(arena: Allocator, input: BlastCoverInput) RunError!query.Blas
 
 fn unitWeaponsInput(arena: Allocator, input: UnitInput) RunError![]const query.UnitWeapon {
     return query.unitWeapons(arena, &input.view, input.unit);
+}
+
+fn tokenBaseInput(_: Allocator, input: TokenBaseInput) RunError!?geometry.Base {
+    return query.tokenBase(input.kind);
 }
 
 fn chargeTargetsInput(arena: Allocator, input: UnitInput) RunError![]const ids.UnitId {
@@ -597,6 +612,11 @@ pub const typescript_exports =
     \\  /** JSON `UnitInput` in, `WasmResult<UnitWeapon[]>` out: weapons by loadout slot. */
     \\  unitWeapons(ptr: number, len: number): number;
     \\  /**
+    \\   * JSON `TokenBaseInput` in, `WasmResult<Base | null>` out: what a token of the kind is
+    \\   * set as (a Force Wall is an oval); null while the data gives it no size.
+    \\   */
+    \\  tokenBase(ptr: number, len: number): number;
+    \\  /**
     \\   * JSON `UnitInput` in, `WasmResult<number[]>` out: the enemy Units a Charge may name.
     \\   * Distance is not considered.
     \\   */
@@ -756,6 +776,16 @@ test "tableLimitsJson: a scale and Custom" {
     const custom = try tableLimitsJson(gpa, "{\"custom\":{\"minerals_max\":3000,\"gas_max\":40}}");
     defer gpa.free(custom);
     try expectResult("{\"ok\":{\"minerals_max\":3000,\"gas_max\":40}}", custom);
+}
+
+test "tokenBaseJson: a Force Wall is the 100 x 40 mm oval" {
+    const gpa = std.testing.allocator;
+    const wall = try tokenBaseJson(gpa, "{\"kind\":\"force_wall\"}");
+    defer gpa.free(wall);
+    try expectResult("{\"ok\":{\"oval\":{\"radius\":79,\"half_spine\":118}}}", wall);
+    const field = try tokenBaseJson(gpa, "{\"kind\":\"force_field\"}");
+    defer gpa.free(field);
+    try expectResult("{\"ok\":{\"circle\":{\"radius\":157}}}", field);
 }
 
 test "supplyJson: R-086 and Units in Reserves" {

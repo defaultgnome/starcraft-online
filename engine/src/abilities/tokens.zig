@@ -19,20 +19,31 @@ const log = std.log.scoped(.abilities);
 
 pub const tokens_max = token_file.tokens_max;
 
-/// The radius of each kind's token in 1/100 inch; null while the data does not give it, so no
-/// ability can set that kind yet.
-const radii: std.enums.EnumArray(Token.Kind, ?i32) = .initDefault(@as(?i32, null), .{
-    .faction_indicator = geometry.baseRadiusFromMillimetres(28),
-    .creep_tumor = geometry.baseRadiusFromMillimetres(28),
-    .shade = geometry.baseRadiusFromMillimetres(40),
-    .corrosive_bile = geometry.baseRadiusFromMillimetres(28),
-    .force_field = geometry.baseRadiusFromMillimetres(80),
-    // Force Wall is an oval (T8).
-    .ravager_burrow = geometry.baseRadiusFromMillimetres(28),
-    .dark_swarm = geometry.baseRadiusFromMillimetres(28),
-    .psionic_storm = geometry.baseRadiusFromMillimetres(28),
-    .bile_bomb = geometry.baseRadiusFromMillimetres(28),
-});
+fn round(diameter_mm: u8) ?geometry.Base {
+    return .{ .circle = .{ .radius = geometry.baseRadiusFromMillimetres(diameter_mm) } };
+}
+
+/// The Base of each kind's token; null while the data does not give it, so no ability can set
+/// that kind yet. Force Wall is a 100 x 40 mm oval (R-193, R-195).
+const bases: std.enums.EnumArray(Token.Kind, ?geometry.Base) = .initDefault(
+    @as(?geometry.Base, null),
+    .{
+        .faction_indicator = round(28),
+        .creep_tumor = round(28),
+        .shade = round(40),
+        .corrosive_bile = round(28),
+        .force_field = round(80),
+        .force_wall = .{ .oval = .{
+            .radius = geometry.baseRadiusFromMillimetres(40),
+            .half_spine = geometry.baseRadiusFromMillimetres(100) -
+                geometry.baseRadiusFromMillimetres(40),
+        } },
+        .ravager_burrow = round(28),
+        .dark_swarm = round(28),
+        .psionic_storm = round(28),
+        .bile_bomb = round(28),
+    },
+);
 
 /// What the distance in an ability's text is measured from.
 pub const Anchor = union(enum) {
@@ -70,16 +81,23 @@ pub const Rule = struct {
 pub var test_radius: if (builtin.is_test) ?i32 else void =
     if (builtin.is_test) null else {};
 
-pub fn radius(kind: Token.Kind) ?i32 {
+/// What a token of `kind` is set as; null while the data gives no size.
+pub fn base(kind: Token.Kind) ?geometry.Base {
     if (builtin.is_test) {
-        if (test_radius) |sized| return sized;
+        if (test_radius) |sized| return .{ .circle = .{ .radius = sized } };
     }
-    return dataRadius(kind);
+    return dataBase(kind);
 }
 
-/// `radius` as the data has it, which can be asked at compile time.
-pub fn dataRadius(kind: Token.Kind) ?i32 {
-    return radii.get(kind);
+/// `base` as the data has it, which can be asked at compile time.
+pub fn dataBase(kind: Token.Kind) ?geometry.Base {
+    return bases.get(kind);
+}
+
+/// Half the token's width: the radius of a round token. For an oval it is not the footprint
+/// (that reaches farther along the spine), so callers that measure a footprint use `base`.
+pub fn radius(kind: Token.Kind) ?i32 {
+    return (base(kind) orelse return null).pathRadius();
 }
 
 /// Why a token cannot be set as `circle`, or null. Elevation restricts nothing (FAQ).
@@ -124,8 +142,8 @@ pub fn refusal(view: *const GameView, added: u8) ?Rejection {
 /// Whether `to` is a legal spot is the ability's `check` (`placeable`, with `Rule.moving`).
 pub fn moveToken(ctx: *Ctx, id: u16, to: geometry.Circle) Exec.Error!void {
     const held = find(ctx.exec.view(), id) orelse return;
-    // A token keeps its size.
-    std.debug.assert(held.circle.radius == to.radius);
+    // A token keeps its size and shape; its facing may change.
+    std.debug.assert(std.meta.eql(held.circle.base(), to.base()));
     try ctx.exec.emit(.{ .token_moved = .{ .id = id, .circle = to } });
 }
 
@@ -180,9 +198,7 @@ fn find(view: *const GameView, id: u16) ?Token {
 }
 
 fn whollyOnBattlefield(view: *const GameView, circle: geometry.Circle) bool {
-    const centre = circle.centre;
-    if (centre.x < circle.radius or centre.x > view.map.width - circle.radius) return false;
-    return centre.y >= circle.radius and centre.y <= view.map.height - circle.radius;
+    return geometry.shapes.insideBattlefield(circle, view.map.width, view.map.height);
 }
 
 fn occupied(reader: *const Reader, circle: geometry.Circle, moving: ?u16) bool {
@@ -251,7 +267,10 @@ fn near(circle: geometry.Circle, from: geometry.Circle, proximity: Proximity) bo
     };
 }
 
+// Only a round token is measured from an edge (the Creep Tumor spread from an Entry Edge), so
+// the radius is its whole reach.
 fn nearEdge(circle: geometry.Circle, stretch: geometry.Segment, proximity: Proximity) bool {
+    std.debug.assert(circle.half_spine == 0);
     const centre_distance_max = switch (proximity) {
         .within => |distance| distance + circle.radius,
         .wholly_within => |distance| distance - circle.radius,

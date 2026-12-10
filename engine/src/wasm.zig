@@ -113,6 +113,11 @@ export fn unitWeapons(ptr: [*]const u8, len: u32) ?[*]u8 {
     return result.ptr;
 }
 
+export fn tokenBase(ptr: [*]const u8, len: u32) ?[*]u8 {
+    const result = abi.tokenBaseJson(gpa, ptr[0..len]) catch return null;
+    return result.ptr;
+}
+
 export fn chargeTargets(ptr: [*]const u8, len: u32) ?[*]u8 {
     const result = abi.chargeTargetsJson(gpa, ptr[0..len]) catch return null;
     return result.ptr;

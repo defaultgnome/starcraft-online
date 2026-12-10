@@ -193,7 +193,9 @@ test "the data sizes the tokens it knows, half the diameter" {
     try expectEqual(55, tokens.radius(.corrosive_bile));
     try expectEqual(55, tokens.radius(.dark_swarm));
     try expectEqual(55, tokens.radius(.bile_bomb));
-    try expectEqual(null, tokens.radius(.force_wall));
+    try expectEqual(79, tokens.radius(.force_wall));
+    const oval: engine.geometry.Base = .{ .oval = .{ .radius = 79, .half_spine = 118 } };
+    try expectEqual(oval, tokens.base(.force_wall));
     try expectEqual(55, tokens.radius(.ravager_burrow));
     try expectEqual(55, tokens.radius(.faction_indicator));
 }

@@ -168,7 +168,8 @@ export function mayUse(decision: Decision, unit: number): boolean {
 function useOf(staged: StagedUse, decision: Decision): Command | null {
   if (!mayUse(decision, staged.unit)) return null;
   const { kind: _, ...body } = staged;
-  return { use_ability: body };
+  // No turned token yet: the turn controls of the draft fill `facings` in.
+  return { use_ability: { facings: [], ...body } };
 }
 
 // The engine refuses an answer without what the Decision asks for, unless it declines.

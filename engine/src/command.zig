@@ -192,6 +192,9 @@ pub const Command = union(enum) {
         option: u8 = 0,
         path: ?LeaderPath = null,
         discounts: []const Discount = &.{},
+        /// Beside `targets`: which way the token set (or moved) at each point faces; a missing
+        /// entry is 0 for a new token and the token's own facing for a moved one (R-195).
+        facings: []const geometry.Facing = &.{},
     };
 
     pub const DeclareCharge = struct {

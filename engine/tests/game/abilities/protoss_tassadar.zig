@@ -12,7 +12,6 @@ const aimed = protoss_support.aimed;
 const exhausted = protoss_support.exhausted;
 const open_ground = protoss_support.open_ground;
 const templar_caste = protoss_support.templar_caste;
-const token_radius = protoss_support.token_radius;
 const tokensOf = protoss_support.tokensOf;
 
 fn wall(s: *GameScenario, id: u16, owner: engine.PlayerId, centre: Point) !void {
@@ -38,7 +37,6 @@ fn psiLightning(s: *GameScenario, tassadar: engine.UnitId) !engine.StepResult {
 test "Force Wall: two tokens Wholly Within 8\", not on each other" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    s.sizeTokens(token_radius);
     const tassadar = try s.put(0, .tassadar, .{ .at = &.{at(1000, 1000)} });
     try s.deal(0, &.{templar_caste});
     try s.activation(.movement, 0);
@@ -60,7 +58,6 @@ test "Force Wall: two tokens Wholly Within 8\", not on each other" {
 test "R-149 Telekinetic Push: each Force Wall moves Wholly Within 6\", onto no Model" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    s.sizeTokens(token_radius);
     const tassadar = try s.put(0, .tassadar, .{ .at = &.{at(1000, 1000)} });
     _ = try s.put(1, .marine, .{ .at = &.{at(1800, 1500)} });
     try s.deal(0, &.{ templar_caste, templar_caste });
@@ -84,6 +81,184 @@ test "R-149 Telekinetic Push: each Force Wall moves Wholly Within 6\", onto no M
     try expect((try s.use(used)) == .accepted);
     try expectEqual(at(1200, 1900), tokensOf(&s)[0].circle.centre);
     try expectEqual(at(1500, 900), tokensOf(&s)[1].circle.centre);
+}
+
+/// A quarter turn: the wall lies along the y axis.
+const quarter = 16;
+
+test "R-195 Force Wall: each wall is the 100 x 40 mm oval, set at its own facing" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const tassadar = try s.put(0, .tassadar, .{ .at = &.{at(1000, 1000)} });
+    try s.deal(0, &.{templar_caste});
+    try s.activation(.movement, 0);
+    var used = try aimed(
+        &s,
+        GameScenario.Use{ .unit = tassadar, .ability = .force_wall, .payment = &.{0} },
+        &.{ at(1000, 1500), at(1500, 1000) },
+    );
+    used.facings = &.{ 0, quarter };
+    try expect((try s.use(used)) == .accepted);
+    const walls = tokensOf(&s);
+    try expectEqual(2, walls.len);
+    for (walls) |set| {
+        try expectEqual(79, set.circle.radius);
+        try expectEqual(118, set.circle.half_spine);
+    }
+    try expectEqual(0, walls[0].circle.facing);
+    try expectEqual(quarter, walls[1].circle.facing);
+}
+
+test "R-195 Force Wall: a missing facing is 0, and one entry turns only the first wall" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const tassadar = try s.put(0, .tassadar, .{ .at = &.{at(1000, 1000)} });
+    try s.deal(0, &.{templar_caste});
+    try s.activation(.movement, 0);
+    var used = try aimed(
+        &s,
+        GameScenario.Use{ .unit = tassadar, .ability = .force_wall, .payment = &.{0} },
+        &.{ at(1000, 1500), at(1500, 1000) },
+    );
+    used.facings = &.{quarter};
+    try expect((try s.use(used)) == .accepted);
+    try expectEqual(quarter, tokensOf(&s)[0].circle.facing);
+    try expectEqual(0, tokensOf(&s)[1].circle.facing);
+}
+
+test "R-195 Force Wall: a wall turned to fit between two Models, refused unturned" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const tassadar = try s.put(0, .tassadar, .{ .at = &.{at(1000, 1000)} });
+    _ = try s.put(1, .marine, .{ .at = &.{at(800, 1500)} });
+    _ = try s.put(1, .marine, .{ .at = &.{at(1200, 1500)} });
+    try s.deal(0, &.{templar_caste});
+    try s.activation(.movement, 0);
+    var used = try aimed(
+        &s,
+        GameScenario.Use{ .unit = tassadar, .ability = .force_wall, .payment = &.{0} },
+        &.{ at(1000, 1500), at(1500, 1000) },
+    );
+    try expectEqual(.end_illegal, (try s.use(used)).rejected);
+    used.facings = &.{quarter};
+    try expect((try s.use(used)) == .accepted);
+}
+
+test "R-195 Force Wall: walls that overlap lying down are set standing" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const tassadar = try s.put(0, .tassadar, .{ .at = &.{at(1000, 1000)} });
+    try s.deal(0, &.{templar_caste});
+    try s.activation(.movement, 0);
+    // 250 apart along x: lying along x they cross, standing along y they clear each other.
+    var used = try aimed(
+        &s,
+        GameScenario.Use{ .unit = tassadar, .ability = .force_wall, .payment = &.{0} },
+        &.{ at(1000, 1500), at(1250, 1500) },
+    );
+    try expectEqual(.end_illegal, (try s.use(used)).rejected);
+    used.facings = &.{ quarter, quarter };
+    try expect((try s.use(used)) == .accepted);
+}
+
+test "R-195 Force Wall: a tip past the table edge is refused, and turned it is set" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const tassadar = try s.put(0, .tassadar, .{ .at = &.{at(400, 1000)} });
+    try s.deal(0, &.{templar_caste});
+    try s.activation(.movement, 0);
+    var used = try aimed(
+        &s,
+        GameScenario.Use{ .unit = tassadar, .ability = .force_wall, .payment = &.{0} },
+        &.{ at(150, 1500), at(400, 1500) },
+    );
+    try expectEqual(.end_illegal, (try s.use(used)).rejected);
+    used.facings = &.{ quarter, quarter };
+    try expect((try s.use(used)) == .accepted);
+}
+
+test "R-195 Telekinetic Push: more facings than walls is refused" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const tassadar = try s.put(0, .tassadar, .{ .at = &.{at(1000, 1000)} });
+    try s.deal(0, &.{ templar_caste, templar_caste });
+    try s.activation(.movement, 0);
+    const walls = try aimed(
+        &s,
+        GameScenario.Use{ .unit = tassadar, .ability = .force_wall, .payment = &.{0} },
+        &.{ at(1200, 1500), at(1500, 1000) },
+    );
+    try expect((try s.use(walls)) == .accepted);
+    try s.activation(.assault, 0);
+    var push = try aimed(
+        &s,
+        GameScenario.Use{ .unit = tassadar, .ability = .telekinetic_push, .payment = &.{1} },
+        &.{ at(1200, 1900), at(1500, 900) },
+    );
+    push.facings = &.{ quarter, quarter, quarter };
+    try expectEqual(.target_illegal, (try s.use(push)).rejected);
+    try expectEqual(0, tokensOf(&s)[0].circle.facing);
+}
+
+test "R-195 Force Wall: more facings than points is refused" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const tassadar = try s.put(0, .tassadar, .{ .at = &.{at(1000, 1000)} });
+    try s.deal(0, &.{templar_caste});
+    try s.activation(.movement, 0);
+    var used = try aimed(
+        &s,
+        GameScenario.Use{ .unit = tassadar, .ability = .force_wall, .payment = &.{0} },
+        &.{ at(1000, 1500), at(1500, 1000) },
+    );
+    used.facings = &.{ 0, 0, 0 };
+    try expectEqual(.target_illegal, (try s.use(used)).rejected);
+    try expectEqual(0, tokensOf(&s).len);
+}
+
+test "R-195 Telekinetic Push: turns one wall and keeps the other's facing" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const tassadar = try s.put(0, .tassadar, .{ .at = &.{at(1000, 1000)} });
+    try s.deal(0, &.{ templar_caste, templar_caste });
+    try s.activation(.movement, 0);
+    var walls = try aimed(
+        &s,
+        GameScenario.Use{ .unit = tassadar, .ability = .force_wall, .payment = &.{0} },
+        &.{ at(1200, 1500), at(1500, 1000) },
+    );
+    walls.facings = &.{ 0, 8 };
+    try expect((try s.use(walls)) == .accepted);
+    try s.activation(.assault, 0);
+    var push = try aimed(
+        &s,
+        GameScenario.Use{ .unit = tassadar, .ability = .telekinetic_push, .payment = &.{1} },
+        &.{ at(1200, 1900), at(1500, 900) },
+    );
+    // Only the first wall is named: it turns; the second keeps its 8.
+    push.facings = &.{quarter};
+    try expect((try s.use(push)) == .accepted);
+    try expectEqual(at(1200, 1900), tokensOf(&s)[0].circle.centre);
+    try expectEqual(quarter, tokensOf(&s)[0].circle.facing);
+    try expectEqual(at(1500, 900), tokensOf(&s)[1].circle.centre);
+    try expectEqual(8, tokensOf(&s)[1].circle.facing);
+}
+
+test "R-195 Force Field: a round token ignores facing" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const sentry = try s.put(0, .sentry, .{ .at = &.{at(1000, 1000)} });
+    try s.deal(0, &.{templar_caste});
+    try s.activation(.movement, 0);
+    var used = try aimed(
+        &s,
+        GameScenario.Use{ .unit = sentry, .ability = .force_field, .payment = &.{0} },
+        &.{at(1000, 1500)},
+    );
+    used.facings = &.{quarter};
+    try expect((try s.use(used)) == .accepted);
+    try expectEqual(0, tokensOf(&s)[0].circle.facing);
+    try expectEqual(0, tokensOf(&s)[0].circle.half_spine);
 }
 
 test "Psi Lightning: each Unit Within 2 inches of a friendly Force Wall suffers 1 Damage" {
