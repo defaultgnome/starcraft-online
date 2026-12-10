@@ -61,6 +61,7 @@ export function createChargePick(options: ChargePickOptions) {
       const entries = pick.candidates.map((target) => ({
         label: `Charge ${unitName(options.content(), options.view(), target)}`,
         selected: pick.targets.includes(target),
+        toggles: true as const,
         choose: () => {
           const now = held.now();
           if (now !== null) toggle(now, target);

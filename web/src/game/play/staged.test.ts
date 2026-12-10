@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { commandOf, defaultStaged, type Staged } from "./staged";
+import { commandOf, defaultStaged, isDefault, type Staged } from "./staged";
 import {
   abilityInput,
   activation,
@@ -184,5 +184,16 @@ describe("commandOf for abilities", () => {
     expect(commandOf(empty, asking("targets"))).toBeNull();
     expect(commandOf(empty, asking("path"))).toBeNull();
     expect(commandOf({ ...empty, targets: [{ unit: 2 }] }, asking("targets"))).not.toBeNull();
+  });
+});
+
+describe("isDefault", () => {
+  it("tells a decision's default from another staging", () => {
+    expect(isDefault({ kind: "choose", option: 1 }, choice("colour", 1))).toBe(true);
+    expect(isDefault({ kind: "choose", option: 0 }, choice("colour", 1))).toBe(false);
+    expect(isDefault(null, activation())).toBe(true);
+    expect(isDefault({ kind: "pass" }, activation())).toBe(false);
+    expect(isDefault({ kind: "pass" }, reactionWindow())).toBe(true);
+    expect(isDefault(null, null)).toBe(true);
   });
 });

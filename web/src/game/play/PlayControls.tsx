@@ -1,17 +1,18 @@
-// The strip under the board: the decision on top, and for a player Confirm, Cancel and Pass.
+// What floats over the board: the turn pill at the bottom centre, and above it the card that
+// holds the question, the selected Unit's Actions or the pick. Nothing here takes board room.
 import { For, Show } from "solid-js";
 import type { ContentData } from "../../gen/data";
 import type { Decision, GameView } from "../../gen/engine";
-import { Button } from "../../ui/Button";
+import { ChipButton } from "../../ui/ChipButton";
+import { unitName } from "../unit-name";
 import { AbilityPicker } from "./AbilityPicker";
 import { ActionBar } from "./ActionBar";
 import { CoherencyWarning } from "./CoherencyWarning";
-import { asksAction, decisionLine, passLabel } from "./decision";
+import { asksAction, asksQuestion, decisionLine, passLabel, turnLine } from "./decision";
 import { DecisionPrompt } from "./DecisionPrompt";
 import { PickMenu } from "./PickMenu";
 import { usePlayKeys } from "./play-keys";
 import type { Play } from "./play-state";
-import { unitName } from "../unit-name";
 
 interface Strip {
   play: Play;
@@ -22,133 +23,139 @@ interface Strip {
   seat: number | null;
   /** The board's selected Unit. */
   selected: number | null;
-  /** What happened last. */
-  news?: string | null;
 }
+
+const pass = { kind: "pass" } as const;
 
 export function PlayControls(props: Strip) {
   usePlayKeys(props.play);
   return (
     <Show when={props.play.decision()}>
       {(decision) => (
-        <div class="panel flex flex-none flex-wrap items-center justify-between gap-3 px-3 py-2">
-          <div class="flex min-w-0 flex-1 basis-64 flex-col gap-1">
-            <Show
-              when={props.play.yours()}
-              fallback={
-                <p role="status" class="tl text-sm">
-                  {decisionLine(decision(), props.names, props.content, props.view)}
-                </p>
-              }
-            >
-              <Asked {...props} decision={decision()} />
-              <AbilityPicker ability={props.play.ability()} />
-              <PickMenu menu={props.play.menu()} />
-            </Show>
-            <p role="status" class="td text-xs empty:hidden">
-              {props.news}
-            </p>
-            <div role="status" class="tl text-xs empty:hidden">
-              <For each={props.play.preview().lines}>{(line) => <p>{line}</p>}</For>
+        // New controls per view: focus left on an old one would eat the next Enter.
+        <Show when={props.view} keyed>
+          {(view) => (
+            <div class="pointer-events-none absolute inset-0 z-10">
+              <Show when={props.play.yours() && showsCard(props, decision())}>
+                <Card {...props} view={view} decision={decision()} />
+              </Show>
+              <Pill {...props} view={view} decision={decision()} />
+              <CoherencyWarning play={props.play} />
             </div>
-          </div>
-          <Show when={props.seat !== null}>
-            <Buttons play={props.play} pass={passLabel(decision())} />
-          </Show>
-          <CoherencyWarning play={props.play} />
-        </div>
+          )}
+        </Show>
       )}
     </Show>
   );
 }
 
-/** What is asked of you: a question, a Unit's Action, or something done on the board. */
-function Asked(props: Strip & { decision: Decision }) {
+function showsCard(props: Strip, decision: Decision): boolean {
   return (
-    <Show
-      when={asks(props.decision)}
-      fallback={
-        <Show
-          when={asksAction(props.decision)}
-          fallback={<p class="t0 text-sm font-semibold">{turnLine(props.decision)}</p>}
-        >
-          <ActionBar
-            play={props.play}
-            unit={unitName(props.content, props.view, props.selected)}
-            selected={props.selected !== null}
-            hint={turnLine(props.decision)}
-          />
-        </Show>
-      }
-    >
-      {/* New buttons per view: focus left on an old one would eat the next Enter. */}
-      <Show when={props.view} keyed>
-        {(view) => (
-          <DecisionPrompt
-            decision={props.decision}
-            view={view}
-            content={props.content}
-            names={props.names}
-            staged={props.play.staged()}
-            onStage={props.play.stage}
-          />
-        )}
-      </Show>
-    </Show>
+    asksQuestion(decision) ||
+    props.selected !== null ||
+    props.play.menu() !== null ||
+    props.play.ability() !== null
   );
 }
 
-function Buttons(props: { play: Play; pass: string | null }) {
-  const key = (label: string) => (
-    <span class="kbd ml-2 !h-5 !min-w-0 !px-1.5 !text-[10px] max-md:!hidden">{label}</span>
-  );
+const sends: Record<string, string> = {
+  casualties: "Remove",
+  charge_move: "Charge move",
+  ability_input: "Answer",
+};
+
+/** The decisions Space cannot answer: they get a send chip beside the Pass. */
+function sendLabel(decision: Decision): string | undefined {
+  return Object.keys(sends).find((key) => key in decision);
+}
+
+function Pill(props: Strip & { decision: Decision }) {
+  const label = () => passLabel(props.decision);
+  const send = () => sendLabel(props.decision);
   return (
-    <div class="flex flex-none flex-wrap gap-2 max-md:w-full max-md:justify-end">
-      <Button
-        size="small"
-        variant="cta"
-        disabled={!props.play.confirmable()}
-        title={
-          props.play.confirmable() || props.play.pending() ? undefined : "Nothing to confirm yet"
+    <div
+      class={[
+        "panel pointer-events-auto absolute bottom-3 left-1/2 -translate-x-1/2",
+        "flex items-center gap-2 px-3 py-1.5 text-sm whitespace-nowrap",
+      ]}
+    >
+      <Show
+        when={props.play.yours()}
+        fallback={
+          <p role="status" class="tl">
+            {decisionLine(props.decision, props.names, props.content, props.view)}
+          </p>
         }
-        onClick={() => props.play.confirm()}
       >
-        {props.play.pending() ? "Sending…" : "Confirm"}
-        {key("Enter")}
-      </Button>
-      <Button
-        size="small"
-        color="secondary"
-        disabled={!props.play.cancellable() || props.play.pending()}
-        title={props.play.cancellable() ? undefined : "Nothing to cancel"}
-        onClick={() => props.play.cancel()}
-      >
-        Cancel
-        {key("Esc")}
-      </Button>
-      <Button
-        size="small"
-        color="secondary"
-        disabled={props.pass === null || !props.play.yours() || props.play.pending()}
-        title={props.pass === null || !props.play.yours() ? "You cannot pass now" : undefined}
-        onClick={() => props.play.pass()}
-      >
-        {props.pass ?? "Pass"}
-        {key("Space")}
-      </Button>
+        <p role="status" class="t0 font-semibold">
+          {turnLine(props.decision, props.content, props.view)}
+        </p>
+        <Show when={label()}>
+          {(text) => (
+            <ChipButton
+              pressed={props.play.armed(pass)}
+              disabled={props.play.pending()}
+              title={`Click again to ${text()}`}
+              onClick={() => props.play.fire(pass)}
+            >
+              {text()}
+              {props.play.ready(pass) ? "? ✓" : ""}
+              <span class="kbd ml-2 !h-5 !min-w-0 !px-1.5 !text-[10px] max-md:!hidden">Space</span>
+            </ChipButton>
+          )}
+        </Show>
+        <Show when={send()}>
+          {(key) => (
+            <ChipButton
+              pressed={props.play.confirmable()}
+              disabled={!props.play.confirmable()}
+              onClick={() => props.play.confirm()}
+            >
+              {sends[key()]} ✓
+            </ChipButton>
+          )}
+        </Show>
+        <Show when={props.play.pending()}>
+          <span class="td text-xs">Sending…</span>
+        </Show>
+      </Show>
     </div>
   );
 }
 
-/** Whether the strip asks a question, rather than waiting for something done on the board. */
-function asks(decision: Decision): boolean {
-  return "choice" in decision || "draft_pick" in decision || "reaction_window" in decision;
-}
-
-function turnLine(decision: Decision): string {
-  if ("activation" in decision) return "Your turn to activate. You can Pass.";
-  if ("unit_turn" in decision) return "You can end the Activation.";
-  if ("ability_input" in decision) return "An ability asks for input. Confirm it, or Decline.";
-  if ("charge_move" in decision) return "Drag your Leading Model, or tap where it goes.";
-  return "Remove casualties.";
+/** The question, the Unit's Actions, or the pick: whatever needs more than the board. */
+function Card(props: Strip & { decision: Decision }) {
+  return (
+    <div
+      class={[
+        "panel pointer-events-auto absolute bottom-16 left-1/2 -translate-x-1/2",
+        "flex max-h-[45%] w-[min(42rem,calc(100%-2rem))] flex-col gap-2 overflow-y-auto p-3",
+      ]}
+    >
+      <Show
+        when={asksQuestion(props.decision)}
+        fallback={
+          <Show when={asksAction(props.decision) && props.selected !== null}>
+            <ActionBar
+              play={props.play}
+              unit={unitName(props.content, props.view, props.selected)}
+            />
+          </Show>
+        }
+      >
+        <DecisionPrompt
+          decision={props.decision}
+          view={props.view}
+          content={props.content}
+          names={props.names}
+          play={props.play}
+        />
+      </Show>
+      <AbilityPicker ability={props.play.ability()} />
+      <PickMenu play={props.play} />
+      <div role="status" class="tl text-xs empty:hidden">
+        <For each={props.play.preview().lines}>{(line) => <p>{line}</p>}</For>
+      </div>
+    </div>
+  );
 }

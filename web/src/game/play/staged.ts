@@ -109,6 +109,13 @@ export function defaultStaged(decision: Decision): Staged | null {
   return null;
 }
 
+/** Whether `staged` is what the decision starts with, so nothing of the player's own is staged. */
+export function isDefault(staged: Staged | null, decision: Decision | null): boolean {
+  // ponytail: JSON compare; Staged is plain data.
+  const start = decision === null ? null : defaultStaged(decision);
+  return JSON.stringify(staged) === JSON.stringify(start);
+}
+
 type UnitAction = Extract<
   Staged,
   { kind: "hold" | PathKind | "deploy" | AttackKind | "declare_charge" | "mission_action" }

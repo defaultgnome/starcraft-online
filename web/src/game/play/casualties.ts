@@ -20,6 +20,7 @@ export function casualtyMenu(
     return {
       label: `Model ${index + 1}${hurt(model.damage)}${removed}`,
       selected: order >= 0,
+      toggles: true as const,
       choose: () => {
         const next = toggled(picked, index, decision.removable_max);
         stage({ kind: "remove_casualties", models: next });

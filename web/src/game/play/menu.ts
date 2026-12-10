@@ -5,6 +5,8 @@ export interface MenuEntry {
   label: string;
   selected: boolean;
   choose: () => void;
+  /** Adds to or removes from a list: clicking it again never sends. */
+  toggles?: true;
 }
 
 export interface Menu {

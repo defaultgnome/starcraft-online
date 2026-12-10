@@ -1,17 +1,14 @@
 // The selected Unit's Actions, and the way to the previous and next Unit (Q/R).
-import { For, Show } from "solid-js";
+import { For } from "solid-js";
+import { ChipButton } from "../../ui/ChipButton";
 import { IconButton } from "../../ui/IconButton";
 import { action_labels, isBuilt } from "./action-words";
 import type { Play } from "./play-state";
-import { ChipButton } from "../../ui/ChipButton";
 
 export function ActionBar(props: {
   play: Play;
   /** The selected Unit's name. */
   unit: string;
-  selected: boolean;
-  /** Said while no Unit is selected. */
-  hint: string;
 }) {
   return (
     <div class="flex min-w-0 flex-col gap-2">
@@ -26,24 +23,30 @@ export function ActionBar(props: {
           label="Next unit (R)"
           onClick={() => props.play.cycle(1)}
         />
-        <p class="t0 min-w-0 text-sm font-semibold">
-          <Show when={props.selected} fallback={props.hint}>
-            {props.unit}
-          </Show>
-        </p>
+        <p class="t0 min-w-0 text-sm font-semibold">{props.unit}</p>
       </div>
       <div class="flex flex-wrap gap-2.5 p-0.5 empty:hidden">
         <For each={props.play.actions()}>
-          {(kind) => (
-            <ChipButton
-              pressed={props.play.action() === kind}
-              disabled={!isBuilt(kind)}
-              title={isBuilt(kind) ? undefined : "Not built yet"}
-              onClick={() => props.play.chooseAction(kind)}
-            >
-              {action_labels[kind]}
-            </ChipButton>
-          )}
+          {(kind) => {
+            const target = () => ({ kind: "action", action: kind }) as const;
+            return (
+              <ChipButton
+                pressed={props.play.armed(target())}
+                disabled={!isBuilt(kind)}
+                title={
+                  !isBuilt(kind)
+                    ? "Not built yet"
+                    : props.play.ready(target())
+                      ? "Click again to send"
+                      : undefined
+                }
+                onClick={() => props.play.fire(target())}
+              >
+                {action_labels[kind]}
+                {props.play.ready(target()) ? " ✓" : ""}
+              </ChipButton>
+            );
+          }}
         </For>
       </div>
     </div>

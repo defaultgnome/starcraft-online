@@ -13,7 +13,7 @@ const press: KeyPress = {
 describe("playKeyOf", () => {
   it("maps H5's keys", () => {
     expect(playKeyOf(press)).toBe("confirm");
-    expect(playKeyOf({ ...press, code: "Escape" })).toBe("cancel");
+    expect(playKeyOf({ ...press, code: "Escape" })).toBe("back");
     expect(playKeyOf({ ...press, code: "KeyQ" })).toBe("previous");
     expect(playKeyOf({ ...press, code: "KeyR" })).toBe("next");
     expect(playKeyOf({ ...press, code: "Space" })).toBeNull();
@@ -31,6 +31,6 @@ describe("playKeyOf", () => {
 
   it("leaves Enter to a focused control, whose own click wins", () => {
     expect(playKeyOf({ ...press, on_control: true })).toBeNull();
-    expect(playKeyOf({ ...press, code: "Escape", on_control: true })).toBe("cancel");
+    expect(playKeyOf({ ...press, code: "Escape", on_control: true })).toBe("back");
   });
 });

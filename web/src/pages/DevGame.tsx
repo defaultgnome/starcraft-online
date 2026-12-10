@@ -10,7 +10,8 @@ import { PlayControls } from "../game/play/PlayControls";
 import { createPlay } from "../game/play/play-state";
 import type { PlayerInfo } from "../game/view-model";
 import type { ContentData } from "../gen/data";
-import type { GameView, Unit } from "../gen/engine";
+import { casualties, choice, reactionWindow, unitTurn } from "../game/play/test-decisions";
+import type { Decision, GameView, Unit } from "../gen/engine";
 import { useTitle } from "../shell/title";
 
 const players: [PlayerInfo, PlayerInfo] = [
@@ -41,10 +42,20 @@ const players: [PlayerInfo, PlayerInfo] = [
 // The fixture only has deployed Units: add a reserved and a destroyed one to show every state.
 const base = fixture as GameView;
 const [marines, marauders] = base.units as [Unit, Unit];
+// `?decision=choice|reaction|casualties|unit_turn` puts that decision on top, to check the
+// floating card against the board's size.
+const decisions: Record<string, Decision> = {
+  choice: choice("colour"),
+  reaction: reactionWindow(0),
+  casualties: casualties(0, 1, [0], 2),
+  unit_turn: unitTurn(0, "before_action"),
+};
+const asked = new URLSearchParams(window.location.search).get("decision");
 const view: GameView = {
   ...base,
   mission: "frontlines",
   deployment: "breach",
+  decisions: asked !== null && asked in decisions ? [decisions[asked] as Decision] : base.decisions,
   units: [
     ...base.units,
     { ...marauders, id: 3, owner: 0, deployed: false },
@@ -71,7 +82,7 @@ function Table(props: { content: ContentData }) {
     onTap: (unit, world) => play.tap(unit, world),
     onLeadingModelDrag: (drag) => play.drag(drag),
     draggable: (unit) => play.draggable(unit),
-    onSpaceTap: () => play.pass(),
+    onSpaceTap: () => play.fire({ kind: "pass" }),
   });
   const play = createPlay({
     view: () => view,

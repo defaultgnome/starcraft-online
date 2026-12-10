@@ -109,7 +109,7 @@ function LiveScreen(props: LiveScreenProps) {
     onTap: (unit, world) => play.tap(unit, world),
     onLeadingModelDrag: (drag) => play.drag(drag),
     draggable: (unit) => play.draggable(unit),
-    onSpaceTap: () => play.pass(),
+    onSpaceTap: () => play.fire({ kind: "pass" }),
     glide: () => feedback.glide(),
   });
   const open = () => takesCommands(props.held.room, props.held.view.result !== null);
@@ -149,7 +149,6 @@ function LiveScreen(props: LiveScreenProps) {
             names={names()}
             seat={props.info.seat}
             selected={board.selected()}
-            news={feedback.line()}
           />
         </Show>
       }
