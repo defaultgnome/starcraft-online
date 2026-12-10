@@ -38,7 +38,6 @@ fn answer(s: *GameScenario, input: engine.Command.AbilityInput) !engine.StepResu
 test "Corrosive Bile: HITS 5 (1) within 1 inch at the End of the Assault Phase" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    s.writtenAbilities();
     const ravager = try s.put(0, .ravager, .{ .at = &.{at(500, 500)} });
     const near = try s.put(1, .marine, .{ .at = &.{at(2000, 1000)} });
     // 1.01 inches from the token's edge.
@@ -57,7 +56,6 @@ test "Corrosive Bile: HITS 5 (1) within 1 inch at the End of the Assault Phase" 
 test "Bloated Bile Ducts: 2 inches; Potent Bile: DEBUFF Armour (1) for the enemy" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    s.writtenAbilities();
     const upgrades: []const data.UpgradeId = &.{ .bloated_bile_ducts, .potent_bile };
     const ravager = try s.put(0, .ravager, .{ .at = &.{at(500, 500)}, .upgrades = upgrades });
     const enemy = try s.put(1, .marine, .{ .at = &.{at(2000, 1300)} });
@@ -74,7 +72,6 @@ test "Bloated Bile Ducts: 2 inches; Potent Bile: DEBUFF Armour (1) for the enemy
 test "Corrosive Bile: both of a Ravager Unit's tokens hit every Unit, none dropped" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    s.writtenAbilities();
     const ravager = try s.put(0, .ravager, .{ .at = &.{ at(500, 500), at(700, 500) } });
     // 41 Units reached by both tokens: 82 HITS, more than one for each Unit of two lists.
     for (0..41) |_| _ = try s.put(1, .bile_launcher, .{ .at = &.{at(2100, 1000)} });
@@ -93,7 +90,6 @@ test "Corrosive Bile: both of a Ravager Unit's tokens hit every Unit, none dropp
 test "Deep Tunnel: at the End of the Round the Unit may come up at its token" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    s.writtenAbilities();
     const ravager = try s.put(0, .ravager, .{ .at = &.{at(500, 500)} });
     _ = try s.put(1, .marine, .{ .at = &.{at(3000, 2000)} });
     _ = try setToken(&s, .ravager_burrow, .deep_tunnel, 0, ravager, at(1500, 500));
@@ -110,7 +106,6 @@ test "Deep Tunnel: at the End of the Round the Unit may come up at its token" {
 test "R-145 Deep Tunnel: the player sets the Models, one of them on the token" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    s.writtenAbilities();
     const ravager = try tunnelling(&s);
     const centre = at(1500, 500);
     const placed = try answer(&s, .{ .path = .{
@@ -126,7 +121,6 @@ test "R-145 Deep Tunnel: the player sets the Models, one of them on the token" {
 test "R-145 Deep Tunnel refuses an answer it would not read" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    s.writtenAbilities();
     const ravager = try tunnelling(&s);
     const centre = at(1500, 500);
     const aimed = try answer(&s, .{ .targets = &.{.{ .unit = ravager }} });
@@ -145,7 +139,6 @@ test "R-145 Deep Tunnel refuses an answer it would not read" {
 test "Deep Tunnel refuses an answer with a point far off the battlefield" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    s.writtenAbilities();
     _ = try tunnelling(&s);
     const centre = at(1500, 500);
     const far = at(std.math.maxInt(i32), std.math.minInt(i32));
@@ -155,4 +148,128 @@ test "Deep Tunnel refuses an answer with a point far off the battlefield" {
     try expectEqual(.end_illegal, routed.rejected);
     const followed = try answer(&s, .{ .path = .{ .to = centre, .followers = &.{far} } });
     try expectEqual(.end_illegal, followed.rejected);
+}
+
+/// Deep Tunnel from `unit`, the token at `point`, paying the first card.
+fn tunnel(unit: engine.UnitId, point: engine.geometry.Point) engine.Command {
+    return .{ .use_ability = .{
+        .unit = unit,
+        .owner = .{ .unit = unit },
+        .ability = .deep_tunnel,
+        .targets = &.{.{ .point = point }},
+        .payment = &.{0},
+    } };
+}
+
+test "Deep Tunnel sets a 28 mm burrow token Wholly Within 12 inches, with DISPLACEMENT" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const ravager = try s.put(0, .ravager, .{ .at = &.{ at(500, 500), at(500, 3000) } });
+    _ = try s.put(1, .marine, .{ .at = &.{at(4000, 2800)} });
+    try beginBileTurn(&s, .movement, 0);
+    const base = s.unitOf(ravager).models[1].base.circle.radius;
+    // Edge to edge from the second Model, which is the only one in range: the far edge of the
+    // token is 12 inches from its edge, so the centre may be 1200 + base - 55 away.
+    const limit: i32 = 3000 - (1200 + base - 55);
+    const out = try s.command(0, tunnel(ravager, at(500, limit - 1)));
+    try expectEqual(.target_out_of_range, out.rejected);
+    try expect((try s.command(0, tunnel(ravager, at(500, limit)))) == .accepted);
+    const token = s.view().tokens[0];
+    try expectEqual(.ravager_burrow, token.kind);
+    try expectEqual(55, token.circle.radius);
+    try expect(token.displacement);
+}
+
+test "Deep Tunnel: declining removes the token, and the next Round's use leaves one" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const ravager = try s.put(0, .ravager, .{ .at = &.{at(500, 500)} });
+    _ = try s.put(1, .marine, .{ .at = &.{at(3000, 2000)} });
+    try beginBileTurn(&s, .movement, 0);
+    try expect((try s.command(0, tunnel(ravager, at(1500, 500)))) == .accepted);
+    s.clearPending();
+    try beginBileTurn(&s, .combat, 0);
+    try expect((try s.command(0, .pass)) == .accepted);
+    try expect((try answer(&s, .{ .decline = true })) == .accepted);
+    try expectEqual(0, s.view().tokens.len);
+    try expectEqual(at(500, 500), s.unitOf(ravager).models[0].position);
+    try beginBileTurn(&s, .movement, 0);
+    try expect((try s.command(0, tunnel(ravager, at(1600, 500)))) == .accepted);
+    s.clearPending();
+    try expectEqual(1, s.view().tokens.len);
+}
+
+test "Deep Tunnel: a destroyed Unit takes its token and nothing is asked" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const ravager = try s.put(0, .ravager, .{ .at = &.{at(500, 500)} });
+    _ = try s.put(0, .roach, .{ .at = &.{at(500, 2000)} });
+    _ = try s.put(1, .marine, .{ .at = &.{at(3000, 2000)} });
+    try beginBileTurn(&s, .movement, 0);
+    try expect((try s.command(0, tunnel(ravager, at(1500, 500)))) == .accepted);
+    s.clearPending();
+    try s.destroy(ravager, &.{0}, false);
+    try expectEqual(0, s.view().tokens.len);
+    try beginBileTurn(&s, .combat, 0);
+    try expect((try s.command(0, .pass)) == .accepted);
+    try expect(s.view().decisionTop().? != .ability_input);
+}
+
+test "Deep Tunnel: a Unit back in Reserves has no token and nothing is asked" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const ravager = try s.put(0, .ravager, .{ .at = &.{at(500, 500)} });
+    _ = try s.put(1, .marine, .{ .at = &.{at(3000, 2000)} });
+    try beginBileTurn(&s, .movement, 0);
+    try expect((try s.command(0, tunnel(ravager, at(1500, 500)))) == .accepted);
+    s.clearPending();
+    var ctx = s.ctx(0, .deep_tunnel);
+    try ctx.returnToReserves(ravager);
+    try expectEqual(0, s.view().tokens.len);
+    try beginBileTurn(&s, .combat, 0);
+    try expect((try s.command(0, .pass)) == .accepted);
+    try expect(s.view().decisionTop().? != .ability_input);
+}
+
+test "Deep Tunnel: an enemy Move ending on the token pushes it aside; the old centre is refused" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const ravager = try s.put(0, .ravager, .{ .at = &.{at(500, 500)} });
+    const marine = try s.put(1, .marine, .{ .at = &.{at(1500, 900)} });
+    try beginBileTurn(&s, .movement, 0);
+    try expect((try s.command(0, tunnel(ravager, at(1500, 500)))) == .accepted);
+    s.clearPending();
+    try s.activation(.movement, 1);
+    const onto: engine.Command = .{ .move = .{ .unit = marine, .to = at(1500, 550) } };
+    try expect((try s.command(1, onto)) == .accepted);
+    s.clearPending();
+    const moved = s.view().tokens[0].circle.centre;
+    try expect(!std.meta.eql(moved, at(1500, 500)));
+    try beginBileTurn(&s, .combat, 0);
+    try expect((try s.command(0, .pass)) == .accepted);
+    const old = try answer(&s, .{ .path = .{ .to = at(1500, 500) } });
+    try expectEqual(.end_illegal, old.rejected);
+    // The token is in Base contact with the Marine and smaller than the Ravager, so the Ravager
+    // would overlap the Marine at the new centre: that emerge is blocked and must decline.
+    const blocked = try answer(&s, .{ .path = .{ .to = moved } });
+    try expectEqual(.end_illegal, blocked.rejected);
+    try expect((try answer(&s, .{ .decline = true })) == .accepted);
+    try expectEqual(0, s.view().tokens.len);
+}
+
+test "R-145 Deep Tunnel: a token over a Model is set; coming up there is refused, declining works" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const ravager = try s.put(0, .ravager, .{ .at = &.{at(500, 500)} });
+    _ = try s.put(1, .marine, .{ .at = &.{at(1500, 500)} });
+    try beginBileTurn(&s, .movement, 0);
+    try expect((try s.command(0, tunnel(ravager, at(1500, 500)))) == .accepted);
+    s.clearPending();
+    try expectEqual(1, s.view().tokens.len);
+    try beginBileTurn(&s, .combat, 0);
+    try expect((try s.command(0, .pass)) == .accepted);
+    try expect((try answer(&s, .{})) != .accepted);
+    try expect((try answer(&s, .{ .decline = true })) == .accepted);
+    try expectEqual(0, s.view().tokens.len);
+    try expectEqual(at(500, 500), s.unitOf(ravager).models[0].position);
 }
