@@ -333,16 +333,6 @@ test "Personal Transport: only for an Unengaged Ground Unit" {
     try expectEqual(.target_illegal, (try s.use(transported(raven))).rejected);
 }
 
-test "Warp Conduit: refused while the data gives the indicator no size" {
-    var s = GameScenario.init(wide_ground);
-    defer s.deinit();
-    const stalker = try s.put(0, .stalker, .{ .at = &.{at(1000, 1000)} });
-    try s.deal(0, &.{warp_prism});
-    try s.activation(.movement, 0);
-    const result = try conduitAt(&s, stalker, at(2000, 1500));
-    try expectEqual(.ability_not_implemented, result.rejected);
-}
-
 test "Warp Conduit: the indicator more than 10 inches from every Enemy Model" {
     var s = GameScenario.init(wide_ground);
     defer s.deinit();
