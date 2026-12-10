@@ -43,7 +43,7 @@ export function TotalsBar(props: {
           disabled={props.busy}
           onClick={props.onSave}
         >
-          {props.busy ? "Saving" : "Save list"}
+          {props.busy ? "Saving…" : "Save list"}
         </Button>
       </div>
     </Panel>

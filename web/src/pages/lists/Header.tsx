@@ -47,6 +47,8 @@ export function Header(props: {
           <TextField
             label="Name"
             placeholder="Untitled"
+            autocomplete="off"
+            maxlength={40}
             value={props.draft.name}
             onInput={props.onName}
           />
@@ -92,7 +94,7 @@ function CustomFields(props: {
           </div>
           <div class="md:w-36">
             <NumberField
-              label="Vespene Gas"
+              label="Gas"
               value={limits().gas_max}
               range={gas_range}
               disabled={false}
