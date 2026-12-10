@@ -220,7 +220,9 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
 - R-098: In what order do simultaneous passive triggers other than Start and End of Round resolve
   (10.3 lets the controller choose)? → No Choice: the Active Player's first (outside Activations,
   the First Player Marker holder's), then cards in card order, then Units by id. R-061's Choice
-  stays for Start and End of Round only. (since v2026_12)
+  stays for Start and End of Round only. The tokens that act when a Phase ends (Psionic Storm,
+  Psionic Gale, Corrosive Bile) follow it too: the First Player Marker holder's first, each in
+  token order (8.9.4). (since v2026_12)
 - R-099: What spends "the first weapon used gains …"? → The next Batch the Unit declares in a Phase
   the text names, hit or miss; unused it expires at the End of the Round. Mark for Death applies to
   the first Batch of each Attack action against the marked Unit. (since v2026_12)
@@ -428,13 +430,15 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   the same way (R-198). (since v2026_12)
 
 - R-173: How many Roachlings does SUMMON (Roachling) bring? → 3, the most its card allows
-  (1-3 Models). (since v2026_12)
+  (1-3 Models). Confirmed by the maintainer (2026-12-10). (since v2026_12)
 
 - R-174: Who does Have a Nice Day hit? → Every Unit within 3" of the Sabotage Drone, friend or
-  enemy, but not the drone; a Structure suffers the HITS twice. (since v2026_12)
+  enemy, but not the drone; a Structure suffers the HITS twice. Confirmed by the maintainer
+  (2026-12-10). (since v2026_12)
 
 - R-175: What is off for a Pylon or Omega Worm in the Round its card sets it? → All its abilities
-  but Structure, Detection and Source of Creep included. From the next Round on they work. (since v2026_12)
+  but Structure, Detection and Source of Creep included. From the next Round on they work.
+  Confirmed by the maintainer (2026-12-10). (since v2026_12)
 
 - R-176: Does Structure stop an attack, IMPACT, HITS or an area effect from reaching the Unit? →
   No. It stops the Unit being the target of an ability (Activation, Mission Markers, actions
@@ -444,6 +448,42 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
 - R-177: What does the Auto-Turret's "Within 6"" measure? → Any part of its Base within 6" of
   a Model of the Raven that sets it; it also may not be within Engagement Range of an Enemy
   Unit. (since v2026_12)
+- R-178: Where is a Blast Template weapon's template set, and how wide is it? Rules 8.7.6 only
+  say it covers as much of the target Model's base as possible, and give no size. → The player
+  names a Model of the target, and the template is 5" across (127 mm; the data's
+  `blast_template_inches`). It starts centred on that Model's base, and the player may then slide
+  it anywhere that still covers as much of that base as any placement does: a template at least
+  as wide as the base keeps the base wholly inside it, a smaller one stays wholly within the base
+  (for the Siege Tank's 150 mm base, 45 hundredths of an inch of play), so the centre lies within
+  the difference of the two radii of the base's centre. Any other centre is refused. A Command
+  that names none is centred, so older replays play on unchanged. For the Main pool, Long Range
+  is decided from the first acting Model (house choice), and the template's dice are added once.
+  Confirmed by the maintainer (2026-12-10). (since v2026_12)
+- R-179: Does Spillover keep a weapon's characteristics, such as a Damage that Aftershock Rounds
+  sets from Size? → Yes, and each Unit hit takes the Damage of its own Size, the Main target
+  and every Spillover Unit alike. Spillover gets no keywords, Rate of Attack modifiers or Surge.
+  INDIRECT FIRE still says what a Spillover Unit is seen by. Confirmed by the maintainer
+  (2026-12-10). (since v2026_12)
+- R-180: May a Reaction redirect a Blast Template attack? → No; the template stays where it was
+  set. Confirmed by the maintainer (2026-12-10). (since v2026_12)
+- R-181: Are BURROWED Models under a template affected? → Yes; only HIDDEN stops a Unit being
+  selected as a target. Confirmed by the maintainer (2026-12-10). (since v2026_12)
+
+- R-188: How far does the Tauren Marine's Power of the Horde reach? → In the Movement Phase no
+  ability may target it (like Structure), so Black Party skips it. "Affected" is not honoured:
+  there is no one place where an ability's effects reach a Unit, so an area effect with no
+  target (Psionic Storm, Plague, Gale) still reaches it. (since v2026_12)
+
+- R-189: Can an Army List take the Tauren Marine? → No. Its Rockstar slot is on no card, so a
+  list holding it reports slots_exceeded; only a collection has it. Wave 1 is a placeholder.
+  (since v2026_12)
+
+- R-190: What does Stage Dive's MRRGLRLRL! do? → If the Unit ends the PLACE (6) Engaged, it
+  makes IMPACT (10) 4+ at once against every Enemy Unit it is Engaged with. It is not a Charge.
+  (since v2026_12)
+
+- R-191: How is MRRGLRLRL! written? → As the Devastating Charge ability under its own name, so
+  the IMPACT after a successful Charge needs no new code. (since v2026_12)
 
 - R-197: Does a Holo Decoy count for "cannot end a move within Engagement Range of an enemy
   model"? → No, either way. It is never Engaged, so an enemy model may end a Move, Charge or set

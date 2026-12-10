@@ -4,7 +4,9 @@ import type {
   ActionKind,
   Battlefield,
   BattlefieldCheck,
+  BlastCover,
   ClearanceObstacles,
+  CommandAttack,
   EngineExports,
   Event,
   FollowersCheck,
@@ -68,6 +70,12 @@ export interface Engine {
   unitWeapons(view: GameView, unit: number): EngineResult<UnitWeapon[]>;
   /** What the Unit's ranged weapon may be aimed at, with the dice it would roll. */
   validTargets(view: GameView, unit: number, weapon: number): EngineResult<TargetOption[]>;
+  /** The Models a Blast Template covers: a weapon's attack, or an ability's `centre`. */
+  blastCover(
+    view: GameView,
+    centre: Point | null,
+    attack: CommandAttack | null,
+  ): EngineResult<BlastCover>;
   /** The enemy Units a Charge may name. */
   chargeTargets(view: GameView, unit: number): EngineResult<number[]>;
   /** Where a Leading Model may end a Move, Run or Disengage. */
@@ -119,6 +127,8 @@ export function engineFrom(exports: EngineExports): Engine {
     unitWeapons: (view, unit) => call(exports, exports.unitWeapons, { view, unit }),
     validTargets: (view, unit, weapon) =>
       call(exports, exports.validTargets, { view, unit, weapon }),
+    blastCover: (view, centre, attack) =>
+      call(exports, exports.blastCover, { view, centre, attack }),
     chargeTargets: (view, unit) => call(exports, exports.chargeTargets, { view, unit }),
     moveReach: (view, reach) => call(exports, exports.moveReach, { view, reach }),
     checkMove: (view, move) => call(exports, exports.checkMove, { view, move }),

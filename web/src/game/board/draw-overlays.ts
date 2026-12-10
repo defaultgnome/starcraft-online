@@ -1,5 +1,5 @@
 // What the engine answered, drawn over the board: shading, move preview, sight and ruler.
-import type { Model, Point, Shading, Unit } from "../../gen/engine";
+import type { BlastCover, Model, Point, Shading, Unit } from "../../gen/engine";
 import { toScreen, type Viewport } from "../../maps/page/viewport";
 import type { BoardPalette } from "./board-palette";
 import type { DeployPick, MovePreview, RulerReading, Sight } from "./board-state";
@@ -173,6 +173,33 @@ export function drawSight(
       }
     });
     if (id === sight_target) sightLines(ctx, camera, palette, observer, target, seen);
+  }
+}
+
+/** A Blast Template: its circle, and a ring on each Model it covers (Spillover apart). */
+export function drawTemplate(
+  ctx: CanvasRenderingContext2D,
+  camera: Viewport,
+  palette: BoardPalette,
+  units: readonly Unit[],
+  blast: BlastCover,
+): void {
+  ctx.strokeStyle = palette.selection;
+  ctx.lineWidth = 2;
+  ctx.setLineDash(dash_px);
+  circlePath(ctx, camera, blast.centre, radiusPx(camera, blast.radius));
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.lineWidth = 3;
+  for (const covered of blast.units) {
+    ctx.strokeStyle = covered.spillover ? palette.hint : palette.bad;
+    const unit = units.find((other) => other.id === covered.unit);
+    for (const index of covered.models) {
+      const model = unit?.models[index];
+      if (model === undefined) continue;
+      circlePath(ctx, camera, model.position, radiusPx(camera, model.base.circle.radius) + 3);
+      ctx.stroke();
+    }
   }
 }
 

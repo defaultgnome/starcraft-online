@@ -24,6 +24,8 @@ pub const WeaponId = enum {
     haywire_missiles,
     hellfire_missiles,
     hellfire_shotgun,
+    impala_axe,
+    impala_rifle,
     justice_revolver,
     left_phase_disruptor,
     left_photon_disruptor,

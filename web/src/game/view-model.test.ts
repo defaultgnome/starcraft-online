@@ -137,6 +137,12 @@ describe("sidesOf", () => {
     expect(own.groups.reserved[0]?.supply).toBe(1);
   });
 
+  it("names a burrowed Unit with its status", () => {
+    const burrowed = { ...unit(1, 0, 7), statuses: { burrowed: true } } as unknown as Unit;
+    const [own] = sides(view([burrowed]), engine_says);
+    expect(own.groups.deployed[0]?.name).toBe(`${marine.name} (burrowed)`);
+  });
+
   it("shows what the engine says even where the web's own sum would differ (R-086)", () => {
     // An Advanced Medic counts 0 against the Pool: fielded 0 of a Pool of 6.
     const [own] = sides(

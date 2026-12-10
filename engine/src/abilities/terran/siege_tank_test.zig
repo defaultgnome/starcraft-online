@@ -1,6 +1,5 @@
 //! Siege Tank cards that grant a weapon keyword. White-box: the attack they grant to is started
-//! by hand, because a Unit in SIEGE MODE fires only its template weapon, which cannot be
-//! targeted yet.
+//! by hand; `game/ranged.zig` fires the Shock Cannon end to end.
 
 const std = @import("std");
 const engine = @import("../../root.zig");
@@ -39,9 +38,7 @@ fn eligible(
     });
 }
 
-// Data gap (#22, D2: template sizes) blocks Smart Shells and Shaped Blast end to end: a Unit in
-// SIEGE MODE fires only its Shock Cannon, a template weapon that cannot be targeted yet. So they
-// are asked directly, and resolved on a hand-built attack.
+// They are asked directly, and resolved on a hand-built attack.
 
 /// A Siege Tank with `upgrade`, in SIEGE MODE, and Marines.
 const Tank = struct {

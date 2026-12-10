@@ -103,6 +103,11 @@ export fn validTargets(ptr: [*]const u8, len: u32) ?[*]u8 {
     return result.ptr;
 }
 
+export fn blastCover(ptr: [*]const u8, len: u32) ?[*]u8 {
+    const result = abi.blastCoverJson(gpa, ptr[0..len]) catch return null;
+    return result.ptr;
+}
+
 export fn unitWeapons(ptr: [*]const u8, len: u32) ?[*]u8 {
     const result = abi.unitWeaponsJson(gpa, ptr[0..len]) catch return null;
     return result.ptr;

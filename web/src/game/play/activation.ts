@@ -53,6 +53,11 @@ export function createActivation(options: ActivationOptions) {
     if (unit !== null && only !== undefined && others.length === 0) choose(unit, only);
   };
   createEffect(
+    () => picks.used.blast(),
+    (blast) => options.board.setBlast(blast),
+    { defer: true },
+  );
+  createEffect(
     () => picks.marked(),
     (marked) => options.board.setMarked(marked),
     { defer: true },
@@ -154,16 +159,19 @@ function createPicks(options: ActivationOptions) {
     /** What the rest of play asks of whichever pick is open. */
     used: {
       menu: () => attack.menu() ?? charge.menu() ?? mission.menu() ?? ability.menu(),
-      draggable: (unit: Unit) => path.draggable(unit) || ability.draggable(unit),
+      draggable: (unit: Unit) =>
+        path.draggable(unit) || ability.draggable(unit) || attack.draggable(unit),
       drag(drag: LeadingModelDrag) {
         path.drag(drag);
         ability.drag(drag);
+        attack.drag(drag);
       },
       tapTarget: (unit: number, world: Point) =>
-        ability.tap(unit, world) || attack.tap(unit) || charge.tap(unit, world),
+        ability.tap(unit, world) || attack.tap(unit, world) || charge.tap(unit, world),
       tapEnd: (world: Point) => ability.tapEnd(world) || path.tapEnd(world) || entry.tapEnd(world),
       openAbility: ability.open,
       aimed: ability.shown,
+      blast: () => attack.blast() ?? ability.blast(),
       targeted: ability.target,
       preview: (staged: Extract<Staged, { to: Point }>) =>
         staged.kind === "deploy" ? entry.preview(staged) : path.preview(staged),

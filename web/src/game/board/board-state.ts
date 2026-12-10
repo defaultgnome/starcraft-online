@@ -3,6 +3,7 @@ import { createEffect, createMemo, createSignal } from "solid-js";
 import type { Answer } from "../../engine/answer";
 import type { Engine } from "../../engine/engine";
 import type {
+  BlastCover,
   GameView,
   Measure,
   Move,
@@ -105,6 +106,7 @@ export function createBoard(options: BoardOptions) {
     selected: picks.selected(),
     deployPick: picks.deployPick(),
     marked: picks.marked(),
+    blast: picks.blast(),
     sight_target: picks.sightTarget(),
     shading: queries.shading(),
     preview: queries.preview(),
@@ -138,6 +140,7 @@ function createPicks(options: BoardOptions) {
   const [target_raw, setSightTarget] = createSignal<number | null>(null);
   const [deployPick, setDeployPick] = createSignal<DeployPick | null>(null);
   const [marked, setMarked] = createSignal<number[]>([]);
+  const [blast, setBlast] = createSignal<BlastCover | null>(null);
   createEffect(
     () => tools().line_of_sight,
     () => void setSightTarget(null),
@@ -162,6 +165,8 @@ function createPicks(options: BoardOptions) {
     /** Units ringed as what an Action may name. */
     marked,
     setMarked: (units: number[]) => void setMarked(units),
+    blast,
+    setBlast: (cover: BlastCover | null) => void setBlast(cover),
     deployPick,
     setDeployPick: (next: DeployPick | null) => void setDeployPick(next),
     select: (id: number | null) => {

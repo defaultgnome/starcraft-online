@@ -262,8 +262,7 @@ test "Coordinated Strike: the mark lasts into the Assault Phase and aims the Sho
         spotter,
     );
     try expectEqual(null, aimed);
-    // The Shock Cannon is a template weapon, which M2 does not resolve.
-    try expectEqual(.template_not_supported, (try strike.fire(strike.tank)).rejected);
+    try expect((try strike.fire(strike.tank)) == .accepted);
     // The other tank made no mark.
     try expectEqual(.target_illegal, (try strike.fire(strike.second)).rejected);
 }
@@ -279,7 +278,7 @@ test "Coordinated Strike: a second tank's mark on the same Unit replaces the fir
     try strike.toAssault();
 
     try expectEqual(.target_illegal, (try strike.fire(strike.tank)).rejected);
-    try expectEqual(.template_not_supported, (try strike.fire(strike.second)).rejected);
+    try expect((try strike.fire(strike.second)) == .accepted);
 }
 
 // W1: the worked example of rules p11, a Charge into Concussive Shells.

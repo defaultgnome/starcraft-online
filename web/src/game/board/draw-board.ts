@@ -5,6 +5,7 @@ import type { BoardScene } from "./board-state";
 import {
   drawDeployPick,
   drawMarked,
+  drawTemplate,
   drawPreview,
   drawRuler,
   drawShading,
@@ -29,6 +30,7 @@ export function drawBoard(
   if (scene.shading.kind === "ok") drawShading(ctx, camera, palette, scene.shading.value);
   drawUnits(ctx, camera, palette, scene, now_ms);
   drawMarked(ctx, camera, palette, scene.view.units, scene.marked);
+  if (scene.blast !== null) drawTemplate(ctx, camera, palette, scene.view.units, scene.blast);
   if (scene.deployPick !== null) drawDeployPick(ctx, camera, palette, scene.deployPick);
   if (scene.preview.kind === "ok") {
     const preview = scene.preview.value;

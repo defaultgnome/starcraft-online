@@ -2,6 +2,7 @@
 
 const std = @import("std");
 const engine = @import("engine");
+const data = @import("data");
 const at = GameScenario.at;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
@@ -298,4 +299,106 @@ test "Farsight grants a friend within 12 inches an Evade Roll" {
     })) == .accepted);
     try expect(evadeGranted(&s, friend, enemy));
     try expect(!evadeGranted(&s, far, enemy));
+}
+
+/// Both players pass, which ends the Phase.
+fn endPhase(s: *GameScenario) ![]const engine.Event {
+    const first = s.view().decisionTop().?.activation.player;
+    try expect((try s.command(first, .pass)) == .accepted);
+    // A Phase with nothing left for the other player to do ends on the first pass.
+    if (s.view().decisionTop().? != .activation) return &.{};
+    return (try s.command(1 - first, .pass)).accepted;
+}
+
+fn stormToken(s: *GameScenario, ability: data.AbilityId, from: engine.UnitId, x: i32) !void {
+    try s.apply(.{ .token_added = .{
+        .id = s.view().token_id_next,
+        .kind = .psionic_storm,
+        .owner = 0,
+        .from_unit = from,
+        .circle = .{ .centre = at(x, 1000), .radius = 55 },
+        .ability = ability,
+        .survives_destruction = true,
+    } });
+}
+
+/// What a Goliath under a Storm of `ability`, made by a Templar of `models` Models, suffers when
+/// the Phase ends: its Damage and the dice rolled out of 10 forced.
+const Stormed = struct { damage: u16, destroyed: bool, dice: usize };
+
+fn stormed(
+    ability: data.AbilityId,
+    profile: data.UnitProfileId,
+    models: []const Point,
+    phase: engine.Phase,
+    faces: []const engine.Event.DieFace,
+) !Stormed {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const templar = try s.put(0, profile, .{ .at = models });
+    const goliath = try s.put(1, .goliath, .{ .at = &.{at(2100, 1000)} });
+    _ = try s.put(1, .goliath, .{ .at = &.{at(3500, 2500)} });
+    try stormToken(&s, ability, templar, 2000);
+    try s.activation(phase, 0);
+    try s.forceDice(faces);
+    _ = try endPhase(&s);
+    return .{
+        .damage = s.unitOf(goliath).damage,
+        .destroyed = s.unitOf(goliath).destroyed,
+        .dice = faces.len - s.forcedDiceLeft(),
+    };
+}
+
+const two_models: []const Point = &.{ at(500, 500), at(500, 700) };
+const three_models: []const Point = &.{ at(500, 500), at(500, 700), at(500, 900) };
+/// 5+ passes once, 4+ twice, 3+ three times.
+const storm_dice: []const engine.Event.DieFace = &.{ 5, 4, 3, 1, 1, 1 };
+
+test "Psionic Storm: 3 dice and one for each Model, 5+ is NON-LETHAL DAMAGE (1) in Movement" {
+    const result = try stormed(.psionic_storm, .high_templar, two_models, .movement, storm_dice);
+    try expectEqual(1, result.damage);
+    try expectEqual(4, result.dice);
+    try expect(!result.destroyed);
+}
+
+test "Psionic Gale passes on 4+, with the same dice" {
+    const result = try stormed(.psionic_gale, .twilight_templar, two_models, .movement, storm_dice);
+    try expectEqual(2, result.damage);
+    try expectEqual(4, result.dice);
+}
+
+test "Our Minds as One: +1 on the Psionic Storm's dice at Supply 2, not on the Gale's" {
+    const storm = try stormed(.psionic_storm, .high_templar, three_models, .movement, storm_dice);
+    try expectEqual(2, storm.damage);
+    const gale = try stormed(.psionic_gale, .twilight_templar, three_models, .movement, storm_dice);
+    try expectEqual(2, gale.damage);
+}
+
+test "Psionic Storm: the Assault Phase deals Damage, and the Combat Phase nothing" {
+    const strong: []const engine.Event.DieFace = &.{ 6, 6, 6, 6 };
+    const hurt = try stormed(.psionic_storm, .high_templar, two_models, .assault, strong);
+    try expect(hurt.damage > 0 or hurt.destroyed);
+    const spared = try stormed(.psionic_storm, .high_templar, two_models, .combat, strong);
+    try expectEqual(0, spared.damage);
+    try expect(!spared.destroyed);
+}
+
+test "Psionic Storm: set within 10 inches and Line of Sight, it outlasts its Templar" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const templar = try s.put(0, .high_templar, .{
+        .at = three_models,
+        .upgrades = &.{.psionic_storm},
+    });
+    _ = try s.put(1, .goliath, .{ .at = &.{at(3500, 1000)} });
+    try s.deal(0, &.{gateway});
+    try s.activation(.movement, 0);
+    var used = GameScenario.Use{ .unit = templar, .ability = .psionic_storm, .payment = &.{0} };
+    used.targets = &.{.{ .point = at(1800, 700) }};
+    try expectEqual(.target_out_of_range, (try s.use(used)).rejected);
+    used.targets = &.{.{ .point = at(1500, 700) }};
+    try expect((try s.use(used)) == .accepted);
+    try expectEqual(1, s.view().tokens.len);
+    try s.destroy(templar, &.{ 0, 1, 2 }, false);
+    try expectEqual(1, s.view().tokens.len);
 }

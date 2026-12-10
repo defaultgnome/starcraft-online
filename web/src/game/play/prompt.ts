@@ -1,5 +1,5 @@
 // The words of the decisions answered without the board: the question and its options.
-import { profileName } from "../unit-name";
+import { unitLabel } from "../unit-name";
 import type { ContentData } from "../../gen/data";
 import type {
   Decision,
@@ -64,8 +64,8 @@ export function optionsOf(
 }
 
 export function unitName(content: ContentData, view: GameView, unit: number | null): string {
-  const profile = view.units.find((other) => other.id === unit)?.profile;
-  return profile === undefined ? "a Unit" : profileName(content, profile);
+  const found = view.units.find((other) => other.id === unit);
+  return found?.profile === undefined ? "a Unit" : unitLabel(content, found);
 }
 
 function choiceOptions(choice: DecisionChoice, names: [string, string]): PromptOption[] {

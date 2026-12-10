@@ -42,6 +42,7 @@ pub const ability_files = .{
     @import("abilities/terran/siege_tank.zig"),
     @import("abilities/terran/summoned.zig"),
     @import("abilities/terran/tactical_cards.zig"),
+    @import("abilities/terran/tauren_marine.zig"),
     @import("abilities/zerg/arrival.zig"),
     @import("abilities/zerg/bile_launcher.zig"),
     @import("abilities/zerg/creep.zig"),
