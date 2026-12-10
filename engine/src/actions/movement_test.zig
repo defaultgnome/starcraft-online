@@ -476,7 +476,7 @@ test "a Deploy is within reach by the floored length, as Confirm measures it" {
     const marines = try game.reserve(0, .marine, 6);
     const view = &game.state.public;
     const arena = game.arena.allocator();
-    // 400.14 at a Speed of 4": floored to 600, so legal.
+    // 400.14 at a Speed of 4": floored to 400, so legal.
     const near = try query.checkDeploy(arena, view, marines, at(1850, 334));
     try std.testing.expectEqual(@as(?Point, at(1800, -63)), near.from);
     try std.testing.expectEqual(400, near.length);

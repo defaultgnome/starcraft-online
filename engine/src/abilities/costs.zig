@@ -161,8 +161,8 @@ fn affordableWith(
     return payment.affordable(reader.view, use.player, .{ .amount = due }, left_out[0..count]);
 }
 
-/// The Ready cards whose discount could be named with `use` (R-104). Empty when the use is
-/// affordable without one, or no card may be named.
+/// The Ready cards whose discount could be named with `use` (R-104): each may be named, and the
+/// use is affordable with it. Empty when none is, or when reductions already cover a fixed cost.
 pub fn discounters(
     arena: std.mem.Allocator,
     reader: *const Reader,
