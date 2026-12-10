@@ -5,6 +5,16 @@
 @import "./mob.css" layer(components);
 @import "tailwindcss/utilities.css" layer(utilities);
 
+/* Tailwind v4 dropped the pointer cursor on buttons. */
+@layer base {
+  button:not(:disabled),
+  [role="button"],
+  summary,
+  label:has(input) {
+    cursor: pointer;
+  }
+}
+
 /* Tokens are defined per faction class in theme.css; `inline` keeps utilities
    pointing at var(--x) so a class swap re-themes them. */
 @theme inline {

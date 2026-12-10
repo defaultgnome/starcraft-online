@@ -41,7 +41,7 @@ export function Slider(props: {
       <Show when={props.onReset}>
         <button
           type="button"
-          class={["lk min-h-11 cursor-pointer", { "text-[11px] font-bold uppercase": row() }]}
+          class={["lk min-h-11", { "text-[11px] font-bold uppercase": row() }]}
           onClick={() => props.onReset?.()}
         >
           Reset
