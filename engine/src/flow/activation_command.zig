@@ -52,6 +52,7 @@ pub const ActivationCommand = union(enum) {
             .remove_casualties,
             .concede,
             .ability_input,
+            .displace,
             => null,
         };
     }
@@ -130,6 +131,7 @@ fn ownedUnitPath(arena: Allocator, path: Command.UnitPath) Allocator.Error!Comma
     var kept = path;
     kept.waypoints = try arena.dupe(geometry.Point, path.waypoints);
     kept.followers = try arena.dupe(geometry.Point, path.followers);
+    kept.follower_facings = try arena.dupe(geometry.Facing, path.follower_facings);
     return kept;
 }
 
@@ -140,6 +142,7 @@ fn ownedLeaderPath(
     var kept = path;
     kept.waypoints = try arena.dupe(geometry.Point, path.waypoints);
     kept.followers = try arena.dupe(geometry.Point, path.followers);
+    kept.follower_facings = try arena.dupe(geometry.Facing, path.follower_facings);
     return kept;
 }
 
@@ -155,6 +158,7 @@ fn ownedUse(arena: Allocator, used: Command.UseAbility) Allocator.Error!Command.
     kept.targets = try arena.dupe(command_file.Target, used.targets);
     kept.payment = try arena.dupe(@TypeOf(used.payment[0]), used.payment);
     kept.discounts = try arena.dupe(command_file.Discount, used.discounts);
+    kept.facings = try arena.dupe(geometry.Facing, used.facings);
     if (used.path) |path| kept.path = try ownedLeaderPath(arena, path);
     return kept;
 }
@@ -171,6 +175,28 @@ test "a kept command no longer shares the sender's slices" {
     const kept = try sent.owned(arena.allocator());
     waypoints[0].x = 0;
     try std.testing.expectEqual(100, kept.move.waypoints[0].x);
+}
+
+test "a kept ability use keeps its token facings, and a facing of 64 does not parse" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    var facings = [_]geometry.Facing{ 16, 8 };
+    var sent = useStub();
+    sent.facings = &facings;
+    const kept = try (ActivationCommand{ .use_ability = sent }).owned(arena.allocator());
+    facings[0] = 0;
+    try std.testing.expectEqualSlices(geometry.Facing, &.{ 16, 8 }, kept.use_ability.facings);
+    const head =
+        \\{"unit":1,"owner":{"unit":1},"ability":"stimpack","targets":[],"payment":[],
+    ;
+    const last = std.json.parseFromSlice(Command.UseAbility, arena.allocator(), head ++
+        \\"facings":[63]}
+    , .{});
+    try std.testing.expectEqual(63, (try last).value.facings[0]);
+    const past = std.json.parseFromSlice(Command.UseAbility, arena.allocator(), head ++
+        \\"facings":[64]}
+    , .{});
+    try std.testing.expect(std.meta.isError(past));
 }
 
 /// One value of every `Command` tag.
@@ -201,6 +227,7 @@ fn onePerTag() [@typeInfo(Command).@"union".field_names.len]Command {
         .{ .mission_action = .{ .unit = 1, .marker = 0, .kind = .gather } },
         .concede,
         .{ .ability_input = .{} },
+        .{ .displace = .{ .to = .{ .x = 0, .y = 0 } } },
     };
 }
 

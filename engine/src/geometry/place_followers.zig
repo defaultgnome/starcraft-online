@@ -69,6 +69,8 @@ pub const Spot = struct {
     at: ?Point,
     /// Wholly Within the Coherency distance of the Leading Model.
     in_coherency: bool,
+    /// Which way it ends facing: the Leading Model's (R-192).
+    facing: shapes.Facing = 0,
 };
 
 pub const Placement = struct {
@@ -233,7 +235,7 @@ fn buildSearch(
         .links = links,
         .screen = try .build(arena, &links, leader_to),
         .rule = rule,
-        .leader = .{ .centre = leader_to, .radius = mover.radius },
+        .leader = mover.at(leader_to),
         .goal = goal,
         .after = after,
         .near = try offsetsNear(arena, mover.coherency_distance),
@@ -282,12 +284,12 @@ fn contactSpots(search: *const Search, units: []const ids.UnitId) Allocator.Erro
     for (search.ends.board.bodies) |body| {
         if (std.mem.findScalar(ids.UnitId, units, body.unit) == null) continue;
         for (0..contact_spots.direction_count) |index| {
-            const centre = contact_spots.touching(
+            const centre = contact_spots.touchingBase(
                 body.circle,
-                search.leader.radius,
+                search.leader,
                 @intCast(index),
             );
-            const base: Circle = .{ .centre = centre, .radius = search.leader.radius };
+            const base = shape(search, centre);
             if (!onBattlefield(search, centre) or !inRange(search, centre)) continue;
             if (!shapes.inBaseContact(base, body.circle)) continue;
             if (!engages(search, centre, body) or !mayEnd(search, centre)) continue;
@@ -349,9 +351,10 @@ fn engages(search: *const Search, centre: Point, enemy: Body) bool {
         .owner = mover.owner,
         // Engagement does not ask which Model.
         .model = 0,
-        .circle = .{ .centre = centre, .radius = mover.radius },
+        .circle = mover.at(centre),
         .size = mover.size,
         .flying = mover.flying,
+        .decoy = mover.decoy,
     };
     return engagement.modelsEngaged(&search.after, there, enemy);
 }
@@ -384,7 +387,7 @@ fn gatherFollowers(
         if (body.unit != leader.unit or body.model == leader.model) continue;
         assert(count < follower_count_max);
         // A Unit's Models share one card, and so one Base.
-        assert(body.circle.radius == obstacles.mover.radius);
+        assert(std.meta.eql(body.circle.base(), leader.circle.base()));
         const centre = body.circle.centre;
         out[count] = .{
             .model = body.model,
@@ -471,7 +474,7 @@ fn linkPinned(search: *const Search, attempt: *Attempt, count: usize) void {
             if (!unlinked.*) continue;
             if (!isLinked(search, attempt.set[0..attempt.set_count], spot.?)) continue;
             unlinked.* = false;
-            attempt.set[attempt.set_count] = .{ .centre = spot.?, .radius = search.leader.radius };
+            attempt.set[attempt.set_count] = shape(search, spot.?);
             attempt.set_count += 1;
         }
         if (attempt.set_count == before) break;
@@ -586,19 +589,27 @@ fn firstContact(search: *const Search, attempt: *const Attempt, units: []const i
         best = centre;
         break;
     }
-    var crossings: [contact_spots.crossing_count]Point = undefined;
     for (search.ends.board.bodies) |body| {
         if (std.mem.findScalar(ids.UnitId, units, body.unit) == null) continue;
         for (attempt.set[0..attempt.set_count]) |beside| {
-            const radius = search.leader.radius;
-            const found = contact_spots.touchingBoth(body.circle, beside, radius, &crossings);
+            var crossings: [contact_spots.both_count_max]Point = undefined;
+            const found = contact_spots.touchingBothBase(
+                body.circle,
+                beside,
+                search.leader,
+                &crossings,
+            );
             for (found) |centre| {
                 if (best) |nearest| {
                     if (!nearerTo(search.leader.centre, centre, nearest)) continue;
                 }
-                const base: Circle = .{ .centre = centre, .radius = radius };
+                const base = shape(search, centre);
                 if (!onBattlefield(search, centre)) continue;
                 if (!shapes.inBaseContact(base, body.circle)) continue;
+                // Round Bases take the exact crossings; the walk of any other shape is checked.
+                const round = base.half_spine == 0 and body.circle.half_spine == 0 and
+                    beside.half_spine == 0;
+                if (!round and !shapes.inBaseContact(base, beside)) continue;
                 if (engages(search, centre, body) and takes(search, attempt, centre)) best = centre;
             }
         }
@@ -650,12 +661,11 @@ fn besideFighter(
     for (attempt.set[0..attempt.set_count]) |friend| {
         if (!engagesAny(search, friend.centre, enemies)) continue;
         for (0..contact_spots.direction_count) |index| {
-            const radius = search.leader.radius;
-            const centre = contact_spots.touching(friend, radius, @intCast(index));
+            const centre = contact_spots.touchingBase(friend, search.leader, @intCast(index));
             if (best) |found| {
                 if (!nearerTo(search.leader.centre, centre, found)) continue;
             }
-            const base: Circle = .{ .centre = centre, .radius = search.leader.radius };
+            const base = shape(search, centre);
             if (!shapes.inBaseContact(base, friend)) continue;
             if (takes(search, attempt, centre)) best = centre;
         }
@@ -695,7 +705,7 @@ fn setAt(
     centre: Point,
 ) void {
     attempt.spots[index] = centre;
-    attempt.set[attempt.set_count] = .{ .centre = centre, .radius = search.leader.radius };
+    attempt.set[attempt.set_count] = shape(search, centre);
     attempt.set_count += 1;
     linkPinned(search, attempt, count);
 }
@@ -777,15 +787,20 @@ fn onBattlefield(search: *const Search, centre: Point) bool {
     return centre.y >= 0 and centre.y <= battlefield.height;
 }
 
+/// The Base of a Model of the Unit set at `centre`, facing as the Leading Model does.
+fn shape(search: *const Search, centre: Point) Circle {
+    return search.ends.mover.at(centre);
+}
+
 fn inRange(search: *const Search, centre: Point) bool {
-    const base: Circle = .{ .centre = centre, .radius = search.leader.radius };
+    const base = shape(search, centre);
     const distance = search.ends.mover.coherency_distance;
     return coherency.modelInCoherencyRange(search.leader, base, distance);
 }
 
 /// On none of `set`, the Unit's own Models, which `endpointFits` does not look at.
 fn isFree(search: *const Search, set: []const Circle, centre: Point) bool {
-    const base: Circle = .{ .centre = centre, .radius = search.leader.radius };
+    const base = shape(search, centre);
     for (set) |other| {
         if (shapes.circlesOverlap(base, other)) return false;
     }
@@ -830,10 +845,17 @@ fn placementOf(
             .model = follower.model,
             .at = spot,
             .in_coherency = if (spot) |centre| linked and inRange(search, centre) else false,
+            .facing = facingOf(search, follower.model),
         };
     }
     std.mem.sort(Spot, out, {}, byModel);
     return .{ .spots = out, .engagement_kept = attempt.disengaged_count == 0 };
+}
+
+/// The Leading Model's end facing; a pinned Model is not moved, so it keeps its own (R-192).
+fn facingOf(search: *const Search, model: ids.ModelIndex) shapes.Facing {
+    if (!isPinned(search, model)) return search.ends.mover.facing;
+    return findModel(search.ends.board, search.ends.mover.unit, model).circle.facing;
 }
 
 fn byModel(_: void, a: Spot, b: Spot) bool {

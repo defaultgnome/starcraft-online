@@ -50,13 +50,14 @@ pub const ventral_sacs_written: Ability = .{
 pub const ventral_sacs = Ability.sizedBy(&.{.faction_indicator}, ventral_sacs_written);
 
 /// FAQ: also from a Unit whose Base serves as an Entry Edge. The engine asks that Unit's own
-/// abilities whether it serves too, so another burrower must not pass for one. (The Omega
-/// Worm's Omega Network is not written (#22, D12).)
+/// abilities whether it serves too, so another burrower must not pass for one.
 fn ambushArrive(reader: *const Reader, arrival: Arrival) Permit {
     switch (arrival.via) {
         .place_from_entry_edge => {},
         .entry_unit => |from| {
-            if (!printsAbility(reader, from.unit, .infested_drop)) {
+            const serves = reader.printsAbility(from.unit, .infested_drop) or
+                reader.printsAbility(from.unit, .omega_worm_network);
+            if (!serves) {
                 return .{ .refused = .target_illegal };
             }
         },
@@ -67,13 +68,6 @@ fn ambushArrive(reader: *const Reader, arrival: Arrival) Permit {
         .enemy_distance_more_than = ambush_enemy_distance,
         .ends_activation = true,
     } };
-}
-
-fn printsAbility(reader: *const Reader, unit: ids.UnitId, ability: data.AbilityId) bool {
-    for (reader.profile(unit).abilities) |text| {
-        if (text.id == ability) return true;
-    }
-    return false;
 }
 
 /// The limit holds whoever's ability allows the arrival: `arrival` counts a Burrow Ambush

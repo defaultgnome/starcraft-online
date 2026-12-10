@@ -188,9 +188,12 @@ pub fn move(exec: *Exec, charge_move: Command.ChargeMove) Exec.Error!?Rejection 
         .to = charge_move.to,
         .waypoints = charge_move.waypoints,
         .followers = charge_move.followers,
+        .facing = charge_move.facing,
+        .follower_facings = charge_move.follower_facings,
     };
     if (movement.pointsProblem(exec, command)) |rejection| return rejection;
-    const staged = try followers.stage(exec, charge.unit, charge.leader, null);
+    const standing = try followers.stage(exec, charge.unit, charge.leader, null);
+    const staged = standing.turned(command.facing, command.follower_facings);
     const rule: geometry.movement_rules.EndRule = .{ .charge = charge.targets };
     const path = switch (try movement.leaderPath(exec, &staged, command, rule, asked.distance)) {
         .path => |path| path,
@@ -354,7 +357,7 @@ fn arrive(
         .rejected => |rejection| return rejection,
     }
     if (try allocationRefusal(exec, &charge, arrival.allocation)) |refused| return refused;
-    try followers.moveEnded(exec, charge.unit, .charge);
+    try followers.moveEnded(exec, charge.unit, charge.leader, .charge);
     return null;
 }
 

@@ -50,6 +50,9 @@ export function turnLine(decision: Decision, content: ContentData, view: GameVie
   if ("charge_move" in decision) return "Drag your Leading Model, or tap where it goes";
   if ("ability_input" in decision) return "An ability asks for input";
   if ("casualties" in decision) return "Remove casualties";
+  if ("displacement" in decision) {
+    return "Tap where the pushed-aside token or Unit goes, touching your Leading Model";
+  }
   return "Your decision";
 }
 
@@ -82,5 +85,6 @@ function waitingFor(decision: Decision, content: ContentData, view: GameView): s
   if ("reaction_window" in decision) return "react";
   if ("charge_move" in decision) return "make the Charge move";
   if ("casualties" in decision) return "remove casualties";
+  if ("displacement" in decision) return "set a pushed-aside token or Unit";
   return "answer an ability";
 }

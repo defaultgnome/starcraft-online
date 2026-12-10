@@ -4,6 +4,7 @@ import {
   abilityInput,
   activation,
   choice,
+  displacement,
   draftPick,
   reactionWindow,
   unitTurn,
@@ -20,6 +21,12 @@ describe("commandOf", () => {
     });
     expect(commandOf(pass, choice("colour"))).toBeNull();
     expect(commandOf(pass, draftPick("pick_mission", [0, 1]))).toBeNull();
+  });
+
+  it("answers a displacement with the spot, and nothing else", () => {
+    const set = { kind: "displace", at: { x: 5, y: 6 } } as const;
+    expect(commandOf(set, displacement())).toEqual({ displace: { to: { x: 5, y: 6 } } });
+    expect(commandOf(set, activation())).toBeNull();
   });
 
   it("answers a Choice and a draft pick with the option", () => {
@@ -41,7 +48,15 @@ describe("commandOf", () => {
 });
 
 describe("commandOf in the Assault and Combat Phases", () => {
-  const aim = { unit: 1, target: 9, weapon: 1, spotter: null, uses: null };
+  const aim = {
+    unit: 1,
+    target: 9,
+    weapon: 1,
+    spotter: null,
+    uses: null,
+    target_model: null,
+    template_at: null,
+  };
   const attack = { ...aim, close_ranks: null, targets: [] };
 
   it("makes each attack its command, with further batches for ranged only", () => {
@@ -66,7 +81,14 @@ describe("commandOf in the Assault and Combat Phases", () => {
     const decision = { charge_move: { player: 0, unit: 1, distance: 700 } };
     const move = { kind: "charge_move", unit: 1, leader: 0, to: { x: 3, y: 4 } } as const;
     expect(commandOf(move, decision)).toEqual({
-      charge_move: { to: { x: 3, y: 4 }, waypoints: [], followers: [], impact: [] },
+      charge_move: {
+        to: { x: 3, y: 4 },
+        waypoints: [],
+        followers: [],
+        impact: [],
+        facing: null,
+        follower_facings: [],
+      },
     });
     expect(commandOf({ ...move, unit: 2 }, decision)).toBeNull();
   });
@@ -103,7 +125,16 @@ describe("defaultStaged (C5)", () => {
 
 describe("commandOf an Action", () => {
   const to = { x: 900, y: 1500 };
-  const path = { unit: 1, to, waypoints: [], leader: 2, from: null, followers: [] };
+  const path = {
+    unit: 1,
+    to,
+    waypoints: [],
+    leader: 2,
+    from: null,
+    followers: [],
+    facing: null,
+    follower_facings: [],
+  };
 
   it("holds, and sends a path with no waypoints or followers (R-001)", () => {
     expect(commandOf({ kind: "hold", unit: 1 }, activation())).toEqual({ hold: { unit: 1 } });
@@ -127,7 +158,16 @@ describe("commandOf a Deploy", () => {
   const deploy = { kind: "deploy", unit: 1, leader: 0, from, to } as const;
 
   it("comes in over an Entry Edge, leaving the Followers to the engine", () => {
-    const body = { unit: 1, to, waypoints: [], leader: 0, from, followers: [] };
+    const body = {
+      unit: 1,
+      to,
+      waypoints: [],
+      leader: 0,
+      from,
+      followers: [],
+      facing: null,
+      follower_facings: [],
+    };
     expect(commandOf(deploy, activation())).toEqual({
       deploy: { ...body, via: { entry_edge: {} } },
     });
@@ -153,7 +193,7 @@ describe("commandOf for abilities", () => {
 
   it("uses an ability as the Unit activates, and around its Action", () => {
     const { kind: _, ...body } = used;
-    const command = { use_ability: { ...body, discounts: [] } };
+    const command = { use_ability: { ...body, discounts: [], facings: [] } };
     expect(commandOf(used, activation())).toEqual(command);
     expect(commandOf(used, unitTurn(0, "after_action"))).toEqual(command);
     expect(commandOf(used, unitTurn(0, "in_action"))).toBeNull();
@@ -184,6 +224,30 @@ describe("commandOf for abilities", () => {
     expect(commandOf(empty, asking("targets"))).toBeNull();
     expect(commandOf(empty, asking("path"))).toBeNull();
     expect(commandOf({ ...empty, targets: [{ unit: 2 }] }, asking("targets"))).not.toBeNull();
+  });
+});
+
+describe("commandOf with a turned Model (R-192)", () => {
+  const to = { x: 5, y: 6 };
+
+  it("sends the facing of a move, and none when the Unit was not turned", () => {
+    const move = { kind: "move", unit: 5, leader: 0, to } as const;
+    expect(commandOf(move, activation())).toMatchObject({
+      move: { facing: null, follower_facings: [] },
+    });
+    const turned = { ...move, facing: 12, followers: [{ x: 1, y: 1 }], follower_facings: [3] };
+    expect(commandOf(turned, activation())).toMatchObject({
+      move: { facing: 12, followers: [{ x: 1, y: 1 }], follower_facings: [3] },
+    });
+  });
+
+  it("sends the facing of a Run, a Disengage and a Deploy", () => {
+    const run = { kind: "run", unit: 5, leader: 0, to, facing: 4 } as const;
+    expect(commandOf(run, activation())).toMatchObject({ run: { facing: 4 } });
+    const away = { kind: "disengage", unit: 5, leader: 0, to, facing: 60 } as const;
+    expect(commandOf(away, activation())).toMatchObject({ disengage: { facing: 60 } });
+    const deploy = { kind: "deploy", unit: 5, leader: 0, from: to, to, facing: 8 } as const;
+    expect(commandOf(deploy, activation())).toMatchObject({ deploy: { facing: 8 } });
   });
 });
 

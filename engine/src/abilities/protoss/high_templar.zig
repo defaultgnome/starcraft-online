@@ -1,11 +1,20 @@
 //! Abilities the High Templar Unit prints, upgrades included: add one here.
 //! Its variants are here too: Twilight Templar.
 //! `todo` marks an ability not written yet.
+//!
+//! Psionic Storm and Gale set a token that outlasts the Unit, and at the End of the Movement and
+//! Assault Phases a Blast Template on it rolls for every Unit under it (R-178).
 
 const abilities = @import("../../abilities.zig");
+const dice = @import("../../dice.zig");
+const shared = @import("shared.zig");
+const template = @import("../../attack/template.zig");
+const tokens = @import("../tokens.zig");
 const aim = @import("../aim.zig");
 const arrival_file = @import("../arrival.zig");
-const assert = @import("std").debug.assert;
+const assert = std.debug.assert;
+const data = @import("data");
+const std = @import("std");
 const cards = @import("../cards.zig");
 const geometry = @import("../../geometry.zig");
 const ids = @import("../../ids.zig");
@@ -25,6 +34,13 @@ const feedback_distance = 800;
 /// NON-LETHAL DAMAGE the carrier of Feedback takes as it uses an ability.
 const feedback_damage = 3;
 const farsight_distance = 1200;
+
+const storm_range = 1000;
+const storm_dice_base = 3;
+/// The Target Number each Storm die passes at; the Gale's is easier.
+const storm_target = 5;
+const gale_target = 4;
+const our_minds_modifier = 1;
 
 /// Our Minds as One: "While this Unit's Current Supply Value is 2".
 const our_minds_supply = 2;
@@ -49,10 +65,8 @@ pub const feedback: Ability = .{
     .on = feedbackOn,
 };
 pub const our_minds_as_one: Ability = .{ .kind = .passive, .answer = ourMindsAnswer };
-// Blocked: no Template sizes in the data (#22, D2).
-pub const psionic_gale = Ability.todo(.active);
-// Blocked: no Template sizes in the data (#22, D2).
-pub const psionic_storm = Ability.todo(.active);
+pub const psionic_gale = Ability.sizedBy(&.{.psionic_storm}, stormWritten(.psionic_gale));
+pub const psionic_storm = Ability.sizedBy(&.{.psionic_storm}, stormWritten(.psionic_storm));
 /// R-125: the Twilight Templar's Warp-In is a PLACE (6) the Unit uses; the Warp Gate's Warp In
 /// is a table edge Deploy, used inside the Deploy command (`arrive`).
 pub const warp_in: Ability = .{
@@ -148,8 +162,8 @@ fn feedbackOn(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
     try ctx.nonLethalDamageFrom(occasion.effect.?.from_unit, carrier, feedback_damage);
 }
 
-/// The marker left by the first ability of the Round (R-132) ends the reduction. The Psionic
-/// Storm Modifier waits on the template sizes.
+/// The marker left by the first ability of the Round (R-132) ends the PE reduction. The +1 on
+/// the Psionic Storm's dice is `ourMindsBoosts`.
 fn ourMindsAnswer(reader: *const Reader, holder: abilities.Holder, question: *Question) void {
     if (holder != .owner or question.* != .ability_cost) return;
     // A Unit's passive: no card prints it.
@@ -173,4 +187,87 @@ fn farsightAnswer(_: *const Reader, holder: abilities.Holder, question: *Questio
     if (holder != .effect or question.* != .evade_granted) return;
     if (question.evade_granted.defender != holder.effect.unit) return;
     question.evade_granted.granted = true;
+}
+
+/// Psionic Storm, and the Twilight Templar's Gale: the same token and the same Template.
+fn stormWritten(comptime which: data.AbilityId) Ability {
+    return .{
+        .kind = .active,
+        .open_aim = true,
+        .gate = aim.oneToken,
+        .check = stormCheck,
+        .resolve = stormResolve,
+        .triggers = &.{.phase_ending},
+        .listens_from_token = true,
+        .eligible = stormDue,
+        .on = if (which == .psionic_storm) stormStrikes else galeStrikes,
+    };
+}
+
+fn stormCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
+    return shared.spotsRefusal(reader, use, .psionic_storm, 1, .{
+        .anchors = &.{.{ .unit = use.acting_unit.? }},
+        .proximity = .{ .within = storm_range },
+        .seen_by = use.acting_unit.?,
+    });
+}
+
+fn stormResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
+    _ = try ctx.addToken(.{
+        .kind = .psionic_storm,
+        .owner = use.player,
+        .from_unit = use.acting_unit,
+        .circle = .{ .centre = use.targets[0].point, .radius = tokens.radius(.psionic_storm).? },
+        .survives_destruction = true,
+    });
+}
+
+/// The combat and scoring Phases end with nothing under the template.
+fn stormDue(_: *const Reader, occasion: abilities.Occasion) bool {
+    if (occasion.token == null) return false;
+    return switch (occasion.trigger.phase_ending.phase) {
+        .movement, .assault => true,
+        .combat, .scoring => false,
+    };
+}
+
+fn stormStrikes(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
+    try strike(ctx, occasion, storm_target);
+}
+
+fn galeStrikes(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
+    try strike(ctx, occasion, gale_target);
+}
+
+/// Each token of the maker's: 3 dice and 1 more for each Model of a Unit it touches.
+fn strike(ctx: *Ctx, occasion: abilities.Occasion, target: u8) Ctx.Error!void {
+    const maker = occasion.owner.unit;
+    const phase = occasion.trigger.phase_ending.phase;
+    const boosted = ourMindsBoosts(&ctx.reader, maker, occasion.ability);
+    const eased: i16 = if (boosted) our_minds_modifier else 0;
+    const number = dice.clampTargetNumber(@as(i16, target) - eased);
+    // Each event replaces the slice; the one walked stays as it was.
+    for (ctx.reader.view.tokens) |token| {
+        if (token.ability != occasion.ability or token.from_unit != maker) continue;
+        const under = try template.cover(&ctx.reader, token.circle.centre, .ability);
+        for (under) |covered| {
+            const count = @min(storm_dice_base + covered.count, std.math.maxInt(u8));
+            var effects: u16 = 0;
+            for (try ctx.rollD6(@intCast(count))) |face| {
+                if (dice.passes(face, number)) effects += 1;
+            }
+            if (phase == .movement) {
+                try ctx.nonLethalDamageFrom(maker, covered.unit, effects);
+            } else {
+                try ctx.damage(covered.unit, effects);
+            }
+        }
+    }
+}
+
+/// Our Minds as One: +1 on the Storm's dice while its Templar's Current Supply Value is 2.
+fn ourMindsBoosts(reader: *const Reader, templar: ids.UnitId, ability: data.AbilityId) bool {
+    if (ability != .psionic_storm) return false;
+    const held = reader.view.findUnit(templar) orelse return false;
+    return held.onBattlefield() and reader.currentSupply(templar) == our_minds_supply;
 }

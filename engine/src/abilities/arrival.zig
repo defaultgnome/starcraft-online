@@ -15,6 +15,7 @@ const questions = @import("../rules/question.zig");
 const asking = @import("../rules/ask.zig");
 const command = @import("../command.zig");
 const content = @import("../content.zig");
+const displacement = @import("../actions/displacement.zig");
 const expiry = @import("expiry.zig");
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
@@ -39,6 +40,7 @@ const Rejection = @import("../rejection.zig").Rejection;
 const Trigger = @import("../trigger.zig").Trigger;
 const Unit = @import("../unit.zig").Unit;
 const Circle = geometry.Circle;
+const Facing = geometry.Facing;
 const Lookup = abilities.Lookup;
 const Point = geometry.Point;
 const UnitPath = command.Command.UnitPath;
@@ -69,6 +71,8 @@ pub const Terms = struct {
     /// Infested Drop: the combined Supply that may arrive through the Unit `via` names each
     /// Round.
     supply_per_round_max: ?u8 = null,
+    /// Pylon Warp Conduit: one Unit arrives through the Unit `via` names each Round.
+    once_per_round: bool = false,
 };
 
 pub const Permit = union(enum) {
@@ -165,6 +169,8 @@ pub fn deployAtIndicator(
         .leader = path.leader,
         .waypoints = path.waypoints,
         .followers = path.followers,
+        .facing = path.facing,
+        .follower_facings = path.follower_facings,
         .via = .{ .faction_indicator = .{ .token = token } },
     };
     // First: the geometry asserts on a point far off the battlefield.
@@ -172,9 +178,16 @@ pub fn deployAtIndicator(
     if (indicatorRefusal(ctx.exec.view(), ctx.player, sent, token)) |why| return ctx.refuse(why);
     if (movement.deployProblem(ctx.exec, unit, sent)) |why| return ctx.refuse(why);
     if (try movement.deploySet(ctx.exec, unit, sent)) |why| return ctx.refuse(why);
+    // Pushed aside first: what is left of the arrival waits for the answers (`Then.arrived`).
+    const asked = try displacement.askNext(ctx.exec, unit, sent.leader, .{ .arrived = sent.via });
+    if (asked) return;
     // A Deploy, not a PLACE: it ends as a Deploy move does (`followers.moveEnded`).
     if (ctx.exec.view().findUnit(unit).?.onBattlefield()) {
-        const ended: Trigger = .{ .move_ended = .{ .unit = unit, .action = .deploy } };
+        const ended: Trigger = .{ .move_ended = .{
+            .unit = unit,
+            .action = .deploy,
+            .leader = sent.leader,
+        } };
         try notify.fireFrom(ctx, ended);
     }
     const trigger: Trigger = .{ .entered_battlefield = .{ .unit = unit, .via = sent.via } };
@@ -370,7 +383,9 @@ fn viaProblem(reader: *const Reader, unit: *const Unit, via: DeployVia) ?Rejecti
             if (from.unit == unit.id) return .target_illegal;
             if (!anchor.onBattlefield()) return .unit_in_reserves;
             // FAQ Rapid Reinforcements: never from a Structure.
-            if (via == .place_from and reserves.isBiologicalStructure(reader, from.unit)) {
+            const structure = reserves.isBiologicalStructure(reader, from.unit) or
+                reader.isStructure(from.unit);
+            if (via == .place_from and structure) {
                 return .target_illegal;
             }
         },
@@ -385,6 +400,10 @@ fn throughRefusal(
     via: DeployVia,
     enabled: Enabled,
 ) ?Rejection {
+    if (enabled.terms.once_per_round) {
+        const used = viaUnit(via) orelse return .not_eligible_now;
+        if (supplyThrough(reader, used, enabled.ability) > 0) return .ability_used_up;
+    }
     const supply_max = enabled.terms.supply_per_round_max orelse return null;
     const through = viaUnit(via) orelse return .not_eligible_now;
     const total = supplyThrough(reader, through, enabled.ability) + supply.poolSupply(reader, unit);
@@ -415,7 +434,8 @@ fn comeIn(
             if (tableEdgeRefusal(view, view.findUnit(unit).?.owner, via.edge)) |why| return why;
             const from = path.from orelse return .deploy_refused;
             const stretch = stretchOf(view, via.edge);
-            const entry = movement.entryAlong(stretch, radiusOf(view, unit), from);
+            const reach = baseAt(view, unit, from, null).reach();
+            const entry = movement.entryAlong(stretch, reach, from);
             return movement.deployMove(exec, unit, path, entry);
         },
         .place_from => |via| {
@@ -442,15 +462,14 @@ fn fromUnit(
 ) Exec.Error!?Rejection {
     const view = exec.view();
     const anchor = view.findUnit(from).?;
-    const radius = radiusOf(view, unit);
     if (place) |distance| {
-        const set: Circle = .{ .centre = path.to, .radius = radius };
+        const set = baseAt(view, unit, path.to, path.facing);
         if (!nearAnyModel(anchor, set, distance)) return .target_out_of_range;
         return movement.deploySet(exec, unit, path);
     }
     const start = path.from orelse return .deploy_refused;
     if (!scene.onBattlefield(&view.map, start)) return .deploy_refused;
-    const entering: Circle = .{ .centre = start, .radius = radius };
+    const entering = baseAt(view, unit, start, null);
     if (!nearAnyModel(anchor, entering, 0)) return .deploy_refused;
     if (!try levelWith(exec, anchor, entering)) return .deploy_refused;
     return movement.deployMove(exec, unit, path, .{ .from = start, .edge = null });
@@ -493,7 +512,7 @@ fn nearOwnEntryEdge(view: *const GameView, unit: ids.UnitId, to: Point, distance
     const owner = view.findUnit(unit).?.owner;
     const deployment = view.deployment orelse return false;
     const colour = view.players[owner].colour orelse return false;
-    const reach = distance - radiusOf(view, unit);
+    const reach = distance - baseAt(view, unit, to, null).reach();
     if (reach < 0) return false;
     const card = content.deploymentCard(view.rules_version, deployment);
     for (card.entry_edges) |edge| {
@@ -549,9 +568,13 @@ fn stretchOf(view: *const GameView, edge: EdgeRef) geometry.Segment {
     };
 }
 
-fn radiusOf(view: *const GameView, unit: ids.UnitId) i32 {
-    const profile = content.unitProfile(view.rules_version, view.findUnit(unit).?.profile);
-    return base_size.radiusOf(profile);
+/// The Unit's Base set at `centre`, facing as `named`, else as its Models do, or along the x axis
+/// before they stand.
+fn baseAt(view: *const GameView, unit: ids.UnitId, centre: Point, named: ?Facing) Circle {
+    const found = view.findUnit(unit).?;
+    const base = base_size.baseOf(content.unitProfile(view.rules_version, found.profile));
+    const standing = if (found.models.len > 0) found.models[0].facing else 0;
+    return base.at(centre, named orelse standing);
 }
 
 /// Whether a Model of the Unit is within `distance` of an Enemy Model.
@@ -593,7 +616,10 @@ fn settle(
         .unit = unit,
         .targets = &.{},
     } });
-    if (limited.terms.supply_per_round_max != null) try recordThrough(exec, unit, via, limited);
+    const limit = limited.terms;
+    if (limit.supply_per_round_max != null or limit.once_per_round) {
+        try recordThrough(exec, unit, via, limited);
+    }
     if (enabled.terms.returns_from_unit) {
         var ctx: Ctx = .{
             .exec = exec,
@@ -617,7 +643,8 @@ fn recordThrough(exec: *Exec, unit: ids.UnitId, via: DeployVia, enabled: Enabled
     const reader = exec.reader();
     const through = viaUnit(via).?;
     const already = supplyThrough(&reader, through, enabled.ability);
-    const total = already + supply.poolSupply(&reader, unit);
+    // A Unit that costs no Supply still uses up the once a Round.
+    const total = already + @max(1, supply.poolSupply(&reader, unit));
     try expiry.addEffect(exec, through, .{
         .source = enabled.ability,
         .from_unit = through,
@@ -637,7 +664,7 @@ fn indicatorRefusal(
     if (unit.owner != player) return .unit_not_yours;
     const indicator = view.findToken(token) orelse return .target_illegal;
     if (indicator.kind != .faction_indicator or indicator.owner != player) return .target_illegal;
-    const leader: Circle = .{ .centre = sent.to, .radius = radiusOf(view, sent.unit) };
+    const leader = baseAt(view, sent.unit, sent.to, sent.facing);
     if (!geometry.inBaseContact(leader, indicator.circle)) return .end_illegal;
     return null;
 }

@@ -1,10 +1,12 @@
 // The Battlefield under the Units: field, grid, terrain, Mission Markers and tokens.
 import type { GameView, Point, Terrain } from "../../gen/engine";
+import { blast_template_inches } from "../../gen/limits";
 import { terrain_coordinate_abs_max, units_per_inch } from "../../maps/limits";
 import { scale_max, toScreen, type Viewport } from "../../maps/page/viewport";
 import { markersShown, terrainInDrawOrder } from "./battlefield";
 import { type BoardPalette, ownerColours } from "./board-palette";
-import { circlePath, linePath, radiusPx } from "./draw-shapes";
+import { baseOfCircle } from "./base-shape";
+import { basePath, circlePath, linePath, radiusPx } from "./draw-shapes";
 
 /** Soft limit: grid lines closer than this are not drawn. */
 const grid_gap_px_min = 6;
@@ -13,6 +15,8 @@ const hatch_gap_px = 10;
 const hatch_lines_max = Math.ceil((4 * terrain_coordinate_abs_max * scale_max) / hatch_gap_px) + 1;
 /** World units: a Mission Marker is drawn as a ring of one inch radius. */
 const marker_radius = units_per_inch;
+/** World units: a Blast Template is `blast_template_inches` across (R-178). */
+const storm_template_radius = (blast_template_inches * units_per_inch) / 2;
 
 export function drawField(
   ctx: CanvasRenderingContext2D,
@@ -65,8 +69,14 @@ export function drawMarkers(
   }
   for (const token of view.tokens ?? []) {
     ctx.strokeStyle = seatEdge(token.owner);
-    circlePath(ctx, camera, token.circle.centre, radiusPx(camera, token.circle.radius));
+    basePath(ctx, camera, token.circle.centre, baseOfCircle(token.circle), token.circle.facing);
     ctx.stroke();
+    if (token.kind !== "psionic_storm") continue;
+    // The Blast Template it sets at the End of each Phase.
+    ctx.setLineDash([6, 4]);
+    circlePath(ctx, camera, token.circle.centre, radiusPx(camera, storm_template_radius));
+    ctx.stroke();
+    ctx.setLineDash([]);
   }
 }
 

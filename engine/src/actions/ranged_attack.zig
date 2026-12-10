@@ -8,6 +8,7 @@ const first_weapon = @import("../attack/first_weapon.zig");
 const grants = @import("../attack/targeting_grants.zig");
 const intercept = @import("../attack/intercept.zig");
 const activation = @import("../flow/activation.zig");
+const notify = @import("../abilities/notify.zig");
 const reactions = @import("../reactions.zig");
 const stack = @import("../decision_stack.zig");
 const sequence = @import("../attack/sequence.zig");
@@ -34,10 +35,18 @@ pub fn batch(
         .aimed => |aim| aim,
     };
     const carried = reader.loadout(attack.unit);
-    if (targeting.isTemplate(&carried.weapons[attack.weapon])) return .template_not_supported;
-    const weapon = carried.weapons[attack.weapon].weapon.id;
-    var spec = specOf(attack, weapon, aim);
     const slot = &carried.weapons[attack.weapon];
+    if (targeting.isFlamer(slot)) return .template_not_supported;
+    const weapon = slot.weapon.id;
+    var spec = specOf(attack, weapon, aim);
+    if (targeting.isBlast(slot)) {
+        const wanted = attack.target_model;
+        const slid = attack.template_at;
+        spec = switch (try targeting.blastSpec(&reader, spec, aim, wanted, slid, true)) {
+            .refused => |why| return why,
+            .spec => |blast| blast,
+        };
+    }
     const spent = try first_weapon.of(&reader, attack.unit, slot, &.{attack.target});
     spec.keywords = spent.kept.keywords;
     spec.changes = spent.kept.changes;
@@ -63,9 +72,28 @@ pub fn batch(
         };
         declared.target = try intercept.declared(exec, declared);
         declared.redirectable = try intercept.redirectable(exec, declared.target);
+        // Passives that answer the declaration (Point Defense Laser), before the Reactions.
+        try notify.notify(exec, .{ .attack_declared = declared });
         try reactions.offer(exec, .{ .attack_declared = declared });
     }
+    try offerSpillover(exec, spec);
     return null;
+}
+
+/// R-135: `attack_declared` for each Unit under a Blast Template besides the target, in pool
+/// order, INSTANT judged against each.
+fn offerSpillover(exec: *Exec, spec: sequence.AttackSpec) Exec.Error!void {
+    const reader = exec.reader();
+    var against = spec;
+    for (spec.pools_for) |pool| {
+        against.target = pool.target;
+        if (try sequence.isInstant(&reader, against)) continue;
+        try reactions.offer(exec, .{ .attack_declared = .{
+            .unit = spec.attacker.?,
+            .weapon = spec.weapon.?,
+            .target = pool.target,
+        } });
+    }
 }
 
 /// The Batch as the attack sequence takes it.
@@ -88,7 +116,8 @@ pub fn specOf(
 /// R-060: with nothing left to fire at, the Action is over.
 pub fn @"resume"(exec: *Exec, resolution: *RangedAttackResolution) Exec.Error!void {
     const top = exec.view().decisionTop() orelse return;
-    // Something else may have ended the Activation.
+    // Something else may have ended the Activation, or the attack came from no Activation
+    // (Overwatch).
     if (top != .unit_turn or top.unit_turn.unit != resolution.unit) return;
     if (try hasTarget(exec, resolution.unit)) return;
     try activation.finishAction(exec);

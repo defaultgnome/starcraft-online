@@ -39,8 +39,9 @@ pub fn place(
     const found = ctx.exec.view().findUnit(unit).?;
     assert(found.onBattlefield());
     assert(path.leader < found.models.len);
-    const from = reader_file.circleOf(found.models[path.leader]);
-    const to: geometry.Circle = .{ .centre = path.to, .radius = from.radius };
+    const leading = found.models[path.leader];
+    const from = reader_file.circleOf(leading);
+    const to = leading.base.at(path.to, path.facing orelse leading.facing);
     const reach = std.math.clamp(distance, 0, geometry.limits.distance_query_max);
     if (!geometry.circleWhollyWithin(to, from, reach)) return ctx.refuse(.target_out_of_range);
     // Part 11: only in the Assault Phase may a PLACE engage.
@@ -50,7 +51,7 @@ pub fn place(
     else
         &.{};
     const staged = try followers.stageSet(ctx.exec, unit, path.leader, null);
-    if (try setDown(ctx.exec, &staged, path, spared)) |why| return ctx.refuse(why);
+    if (try setDown(ctx.exec, &staged, path, spared, null)) |why| return ctx.refuse(why);
     // A Model with no position may have been the last.
     if (!ctx.exec.view().findUnit(unit).?.onBattlefield()) return;
     try notify.fireFrom(ctx, .{ .place_resolved = .{ .unit = unit } });
@@ -79,10 +80,60 @@ pub fn setAtTokenAs(
     const owner = ctx.exec.view().findUnit(unit).?.owner;
     const spared = try engageable(ctx.exec.arena, ctx.exec.view(), owner, path);
     const staged = try followers.stageSet(ctx.exec, unit, path.leader, token);
-    if (try setDown(ctx.exec, &staged, path, spared)) |why| return ctx.refuse(why);
+    if (try setDown(ctx.exec, &staged, path, spared, null)) |why| return ctx.refuse(why);
     try ctx.removeToken(token);
     for (ctx.exec.view().tokens) |held| assert(held.id != token);
     return;
+}
+
+/// The Models are set where `named` has them, every Model Wholly Within Coherency distance of the
+/// token and linked to it, as if it were the Leading Model; the token is removed. Naming nothing
+/// sets the first Model on the token. Engagement Range allowed, as R-106.
+pub fn setNearToken(
+    ctx: *Ctx,
+    unit: ids.UnitId,
+    token: u16,
+    named: ?command.LeaderPath,
+) Ctx.Error!void {
+    const held = for (ctx.exec.view().tokens) |one| {
+        if (one.id == token) break one;
+    } else return ctx.refuse(.target_illegal);
+    const path: command.LeaderPath = named orelse .{ .to = held.circle.centre };
+    if (problem(ctx.exec, unit, path)) |why| return ctx.refuse(why);
+    const found = ctx.exec.view().findUnit(unit).?;
+    // Followers left to the engine are set around the Leading Model, so it must stand on the
+    // token for the token to be that Model's place.
+    const rooted = path.followers.len != 0 or found.models.len == 1;
+    if (!rooted and !std.meta.eql(path.to, held.circle.centre)) return ctx.refuse(.end_illegal);
+    const spared = try engageable(ctx.exec.arena, ctx.exec.view(), found.owner, path);
+    const staged = try followers.stageSet(ctx.exec, unit, path.leader, token);
+    const root: ?geometry.Circle = if (rooted) held.circle else null;
+    if (try setDown(ctx.exec, &staged, path, spared, root)) |why| return ctx.refuse(why);
+    try ctx.removeToken(token);
+}
+
+/// R-199: the Leading Model goes Within Coherency distance of a Model of `with`, the others around
+/// it. No Engagement Range is allowed: it is not the Assault Phase. It is not a PLACE.
+pub fn setInCoherency(
+    ctx: *Ctx,
+    unit: ids.UnitId,
+    path: command.LeaderPath,
+    with: ids.UnitId,
+) Ctx.Error!void {
+    if (problem(ctx.exec, unit, path)) |why| return ctx.refuse(why);
+    const found = ctx.exec.view().findUnit(unit).?;
+    // The Decoy may have gone since Surprise! was asked.
+    const beside = ctx.exec.view().findUnit(with) orelse return;
+    if (!beside.onBattlefield()) return;
+    const leader = found.models[path.leader];
+    const to = leader.base.at(path.to, path.facing orelse leader.facing);
+    const near = for (beside.models) |model| {
+        const there = reader_file.circleOf(model);
+        if (geometry.circlesWithin(to, there, geometry.limits.coherency_distance)) break true;
+    } else false;
+    if (!near) return ctx.refuse(.target_out_of_range);
+    const staged = try followers.stageSet(ctx.exec, unit, path.leader, null);
+    if (try setDown(ctx.exec, &staged, path, &.{}, null)) |why| return ctx.refuse(why);
 }
 
 /// What the command's points must be before the geometry looks at them.
@@ -92,7 +143,13 @@ fn problem(exec: *const Exec, unit: ids.UnitId, path: command.LeaderPath) ?Rejec
     if (path.leader >= found.models.len) return .end_illegal;
     // The Leading Model is set, not moved: there is no way to name.
     if (path.waypoints.len > 0) return .end_illegal;
-    return movement.pointsProblem(exec, .{ .unit = unit, .leader = path.leader, .to = path.to });
+    return movement.pointsProblem(exec, .{
+        .unit = unit,
+        .leader = path.leader,
+        .to = path.to,
+        .followers = path.followers,
+        .follower_facings = path.follower_facings,
+    });
 }
 
 /// The enemy Units a Model may be set within Engagement Range of: with Followers named, those
@@ -141,16 +198,20 @@ fn setDown(
     staged: *const followers.Staged,
     path: command.LeaderPath,
     spared: []const ids.UnitId,
+    // Coherency is measured from this circle (a token) instead of the Leading Model.
+    root: ?geometry.Circle,
 ) Exec.Error!?Rejection {
     assert(staged.set_directly);
     assert(path.waypoints.len == 0);
+    const turned = staged.turned(path.facing, path.follower_facings);
     const rule: movement_rules.EndRule = if (spared.len > 0) .{ .charge = spared } else .move;
-    if (!movement_rules.modelEndpointLegal(&staged.obstacles, rule, path.to)) return .end_illegal;
+    if (!movement_rules.modelEndpointLegal(&turned.obstacles, rule, path.to)) return .end_illegal;
     const line = try exec.arena.dupe(Point, &.{ staged.start(), path.to });
-    const outcome = try followers.placeAll(exec, staged, .{
+    const outcome = try followers.placeAll(exec, &turned, .{
         .path = line,
         .rule = rule,
         .manual = path.followers,
+        .coherent_with = root,
     });
     return switch (outcome) {
         .placed => null,

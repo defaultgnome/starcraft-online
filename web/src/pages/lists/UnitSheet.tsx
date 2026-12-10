@@ -2,6 +2,7 @@ import { For, Show } from "solid-js";
 import type { AbilityText, UnitProfile, Upgrade, Weapon } from "../../gen/data";
 import { DataErrorLink } from "../../ui/DataErrorLink";
 import { counted, RESOURCE_NAMES } from "../../ui/values";
+import { baseWords } from "./base-words";
 import {
   abilityGroups,
   effectText,
@@ -56,7 +57,7 @@ function Facts(props: { profile: UnitProfile; in_game?: boolean }) {
       ["HP", card.hit_points],
       ["Shield", card.shield],
       ["Size", card.size],
-      ["Base", `${card.base_diameter_mm} mm`],
+      ["Base", baseWords(card)],
     ];
     return all.filter(([, value]) => value !== null);
   };

@@ -6,6 +6,7 @@ import type {
   ActionKind,
   Command,
   Decision,
+  DecisionDisplacement,
   Event,
   GameView,
   LeaderPath,
@@ -16,6 +17,7 @@ import { byId } from "../../data/ids";
 import { toast } from "../../ui/toast";
 import { inputOpening, reactionRow } from "./ability-pick";
 import type { BoardModel, Readout } from "../board/board-state";
+import { baseOfCircle, baseReach } from "../board/base-shape";
 import { tools } from "../tools";
 import { ability_problem_words, problem_words } from "./action-words";
 import { createActivation, isPathStaged } from "./activation";
@@ -23,7 +25,7 @@ import { casualtyMenu } from "./casualties";
 import { createChargeMemory, type Declared } from "./charge-memory";
 import { asksAction, deciderOf, passLabel, topDecision } from "./decision";
 import type { Menu, MenuEntry } from "./menu";
-import type { Preview } from "./path-pick";
+import { onMap, type Preview } from "./path-pick";
 import { previewedCard } from "./prompt";
 import { unitName } from "../unit-name";
 import { commandOf, defaultStaged, isDefault, type Staged } from "./staged";
@@ -65,13 +67,10 @@ export function createPlay(options: PlayOptions) {
   const yours = () => isYours(decision(), options.seat());
   const { staged, setStaged, warning, setWarning, stage, leave } = createStaging(yours);
   const memory = createChargeMemory();
-  const yoursAnd = (test: (top: Decision) => boolean) => () => {
-    const top = decision();
-    return top !== null && yours() && test(top);
-  };
+  const yoursAnd = yoursWhen(decision, yours);
   const activation = createActivation({
     ...options,
-    locked: yoursAnd((top) => "charge_move" in top || "ability_input" in top),
+    locked: yoursAnd(owesMove),
     asked: yoursAnd(asksAction),
     stage,
     leave,
@@ -127,12 +126,70 @@ export function createPlay(options: PlayOptions) {
     draggable: activation.draggable,
     drag: activation.drag,
     warning,
+    ...createTurning({ decision, yours, staged, activation, sender }),
     ...confirmation,
     ...firing,
+    tap: displacingOr(options, yoursAnd, stage, firing.tap),
     pass,
     menu,
     received: receiverOf(memory, sender),
     rejected: sender.rejected,
+  };
+}
+
+type YoursAnd = (test: (top: Decision) => boolean) => () => boolean;
+
+/** A test of the decision on top, true only while it is yours. */
+function yoursWhen(decision: () => Decision | null, yours: () => boolean): YoursAnd {
+  return (test) => () => {
+    const top = decision();
+    return top !== null && yours() && test(top);
+  };
+}
+
+/** A move is owed: no other Unit may be picked up. */
+function owesMove(top: Decision): boolean {
+  return "charge_move" in top || "ability_input" in top || "displacement" in top;
+}
+
+/** A tap aims the pushed-aside thing while a Displacement is asked; else it is `tap`'s. */
+function displacingOr(
+  options: PlayOptions,
+  yoursAnd: YoursAnd,
+  stage: (staged: Staged | null) => void,
+  tap: (unit: number | null, world: Point) => void,
+) {
+  const displacing = yoursAnd((top) => "displacement" in top);
+  return (unit: number | null, world: Point) => {
+    const top = topDecision(options.view());
+    if (top !== null && "displacement" in top && displacing()) {
+      return aimSpot(options, stage, top.displacement, world);
+    }
+    tap(unit, world);
+  };
+}
+
+interface Turning {
+  decision: () => Decision | null;
+  yours: () => boolean;
+  staged: () => Staged | null;
+  activation: Activation;
+  sender: Sender;
+}
+
+/** The turn controls (R-192): only while staging an Action with a Model that is not round. */
+function createTurning({ decision, yours, staged, activation, sender }: Turning) {
+  return {
+    turnable: () => {
+      // Read so that it follows what is staged, where the picks say they changed.
+      staged();
+      decision();
+      return yours() && activation.turnable();
+    },
+    /** Turns it `step` of 64. */
+    turn(step: number) {
+      if (yours() && !sender.pending()) activation.turn(step);
+    },
   };
 }
 
@@ -405,6 +462,7 @@ function createRestaging(options: PlayOptions, parts: Restaging) {
   const { activation, sender, memory, setStaged, setWarning } = parts;
   const restage = (top: Decision | null) => {
     setWarning(null);
+    options.board.setSpot(null);
     activation.drop();
     const own = top !== null && isYours(top, options.seat());
     setStaged(own ? defaultStaged(top) : null);
@@ -493,6 +551,50 @@ function abilityPreview(board: BoardModel, path: LeaderPath, sendable: boolean):
   }
   const words = ability_problem_words[problem] ?? problem_words[problem];
   return { lines: [words], ready: false, lost: [] };
+}
+
+/**
+ * A tap on the board aims the pushed-aside thing: it is set in Base contact with the Leading
+ * Model, in the direction of the tap, as the engine projects it (`displacement.zig`).
+ */
+// ponytail: the ghost is always at contact, though the engine sets it further out when the
+// contact spots are held, and it never turns red: telling a refused spot needs a wasm query.
+// For an oval or a cross the engine measures the turned shapes (`contactAimed`); here both are
+// taken by their reach, so the ghost sits as far out as the longest way round and is never
+// overlapping, only sometimes short of contact. Mirror `contactAimed` if playtests mind.
+function aimSpot(
+  options: PlayOptions,
+  stage: (staged: Staged | null) => void,
+  asked: DecisionDisplacement,
+  world: Point,
+) {
+  const view = options.view();
+  const { thing } = asked;
+  const lead = view.units.find((unit) => unit.id === asked.unit)?.models[asked.leader];
+  const held = view.units.find((unit) => unit.id === (thing as { unit?: number }).unit);
+  const token = "token" in thing ? view.tokens.find((each) => each.id === thing.token) : undefined;
+  const shape =
+    token === undefined
+      ? held?.models[0] && { base: held.models[0].base, facing: held.models[0].facing }
+      : { base: baseOfCircle(token.circle), facing: token.circle.facing };
+  if (shape === undefined || lead === undefined) return;
+  const tap = onMap(view, world);
+  const at = towards(lead.position, baseReach(lead.base) + baseReach(shape.base) + 1, tap);
+  stage({ kind: "displace", at });
+  options.board.setSpot({ at, ...shape });
+}
+
+/** The point `distance` from `from` on the way to `to`; `to` itself where they are one point. */
+function towards(from: Point, distance: number, to: Point): Point {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  // As the engine does: the length in sixteenths, floored.
+  const length = Math.floor(Math.sqrt(256 * (dx * dx + dy * dy)));
+  if (length === 0) return to;
+  return {
+    x: from.x + Math.round((dx * distance * 16) / length),
+    y: from.y + Math.round((dy * distance * 16) / length),
+  };
 }
 
 /** A tap aims line of sight (tapping the aim selects it), says where a path ends, or selects. */

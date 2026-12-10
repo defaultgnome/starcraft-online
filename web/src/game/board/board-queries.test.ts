@@ -16,14 +16,17 @@ const move: Move = {
   distance: null,
   charge_targets: [],
   ability: null,
+  facing: null,
 };
 const spots = [
-  { model: 1, at: { x: 2, y: 2 }, in_coherency: true },
-  { model: 2, at: null, in_coherency: false },
+  { model: 1, at: { x: 2, y: 2 }, in_coherency: true, facing: 4 },
+  { model: 2, at: null, in_coherency: false, facing: 4 },
 ];
 
 test("without an engine or a question, the answer is waiting", () => {
-  expect(shadingOf(null, view, { unit: 1, leader: 0, distance: null }).kind).toBe("waiting");
+  expect(shadingOf(null, view, { unit: 1, leader: 0, distance: null, facing: null }).kind).toBe(
+    "waiting",
+  );
   expect(shadingOf({} as Engine, view, null).kind).toBe("waiting");
   expect(previewOf(null, view, move).kind).toBe("waiting");
   expect(sightOf(null, view, 1).kind).toBe("waiting");
@@ -63,8 +66,16 @@ describe("hand-placed followers (R-001)", () => {
     expect(previewMove).toHaveBeenCalledWith(view, move, placed);
     expect(preview).toMatchObject({
       kind: "ok",
-      value: { lost: [], manual: everyone, hand_problem: null },
+      value: { lost: [], manual: everyone, manual_facings: [4, 4], hand_problem: null },
     });
+  });
+
+  test("a Model turned by hand sends its own facing beside its spot (R-192)", () => {
+    const { engine, previewMove } = engineWith(null);
+    const turned = [{ model: 2, at: { x: 9, y: 9 }, facing: 20 }];
+    const preview = previewOf(engine, view, move, turned);
+    expect(previewMove).toHaveBeenCalledWith(view, move, turned);
+    expect(preview).toMatchObject({ kind: "ok", value: { manual_facings: [4, 20] } });
   });
 
   test("an illegal one leaves the Model lost and says why", () => {

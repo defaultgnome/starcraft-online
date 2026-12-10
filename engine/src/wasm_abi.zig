@@ -24,7 +24,9 @@ const geometry = @import("geometry.zig");
 const RulesVersion = @import("rules_version.zig").RulesVersion;
 const ActionKind = @import("action.zig").ActionKind;
 const Event = @import("event.zig").Event;
+const Command = @import("command.zig").Command;
 const GameView = @import("game_view.zig").GameView;
+const Token = @import("token.zig").Token;
 const Trigger = @import("trigger.zig").Trigger;
 
 pub const ViewStore = @import("query/ViewStore.zig");
@@ -89,6 +91,8 @@ pub const FollowersInput = struct {
     move: query.Move,
     /// One position per Follower, in Model order.
     followers: []const geometry.Point,
+    /// Which way each Follower ends facing, beside `followers`; empty is the Leading Model's way.
+    follower_facings: []const geometry.Facing = &.{},
 };
 
 /// `previewMove`: a move, and the Models the player put down by hand.
@@ -123,11 +127,24 @@ pub const UnitInput = struct {
     unit: ids.UnitId,
 };
 
+/// `tokenBase`: the kind of token whose Base is asked.
+pub const TokenBaseInput = struct {
+    kind: Token.Kind,
+};
+
 pub const ValidTargetsInput = struct {
     view: GameView,
     unit: ids.UnitId,
     /// A slot of the Unit's loadout: the card's weapons, then those upgrades bring.
     weapon: u8,
+};
+
+pub const BlastCoverInput = struct {
+    view: GameView,
+    /// An ability's template centre; unused with `attack`.
+    centre: ?geometry.Point = null,
+    /// A Blast Template weapon's attack: the template is centred on its target Model.
+    attack: ?Command.Attack = null,
 };
 
 pub const EligibleReactionsInput = struct {
@@ -240,10 +257,18 @@ pub const queries = .{
     },
     .{ .name = "validTargets", .Input = ValidTargetsInput, .run = query.validTargets, .doc =
     \\JSON `ValidTargetsInput` in, `WasmResult<TargetOption[]>` out: what the weapon may
-    \\be aimed at without a spotter. None for a template weapon.
+    \\be aimed at without a spotter. None for a Flamer Template weapon.
+    },
+    .{ .name = "blastCover", .Input = BlastCoverInput, .run = query.blastCover, .doc =
+    \\JSON `BlastCoverInput` in, `WasmResult<BlastCover>` out: the Models a Blast Template
+    \\covers, for a weapon's `attack` (centred on its target Model) or an ability's `centre`.
     },
     .{ .name = "unitWeapons", .Input = UnitInput, .run = query.unitWeapons, .doc =
     \\JSON `UnitInput` in, `WasmResult<UnitWeapon[]>` out: weapons by loadout slot.
+    },
+    .{ .name = "tokenBase", .Input = TokenBaseInput, .run = query.tokenBase, .doc =
+    \\JSON `TokenBaseInput` in, `WasmResult<Base | null>` out: what a token of the kind is
+    \\set as (a Force Wall is an oval); null while the data gives it no size.
     },
     .{ .name = "chargeTargets", .Input = UnitInput, .run = query.chargeTargets, .doc =
     \\JSON `UnitInput` in, `WasmResult<number[]>` out: the enemy Units a Charge may name.
@@ -841,6 +866,16 @@ test "tableLimits: a scale and Custom" {
     const custom = try queryJson("tableLimits")(gpa, custom_json);
     defer gpa.free(custom);
     try expectResult("{\"ok\":{\"minerals_max\":3000,\"gas_max\":40}}", custom);
+}
+
+test "tokenBase: a Force Wall is the 100 x 40 mm oval" {
+    const gpa = std.testing.allocator;
+    const wall = try queryJson("tokenBase")(gpa, "{\"kind\":\"force_wall\"}");
+    defer gpa.free(wall);
+    try expectResult("{\"ok\":{\"oval\":{\"radius\":79,\"half_spine\":118}}}", wall);
+    const field = try queryJson("tokenBase")(gpa, "{\"kind\":\"force_field\"}");
+    defer gpa.free(field);
+    try expectResult("{\"ok\":{\"circle\":{\"radius\":157}}}", field);
 }
 
 test "supply: R-086 and Units in Reserves" {

@@ -7,9 +7,11 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   the Model would keep its place and over the whole battlefield around the Leading Model.
   (since v2026_12)
 - R-002: Rulebook 12.10 and 12.11 costs differ from the data; which count? → The data's costs are
-  the rules version's costs; the rulebook value stays as a comment. (since v2026_12)
+  the rules version's costs: a point update followed the rulebook. Confirmed by the maintainer
+  (#22). (since v2026_12)
 - R-003: May a Unit marked Unique be taken twice? → No. Uniqueness is per card: a Variant and the
-  Unit it is a version of do not limit each other. (since v2026_12)
+  Unit it is a version of do not limit each other. One Unique Unit per list, confirmed by the
+  maintainer (#22). (since v2026_12)
 - R-004: How do two Units that exclude each other count? → The exclusion applies both ways and is
   reported once, on the later Unit. (since v2026_12)
 - R-005: May two upgrades without SPECIALIST replace the same weapon (Goliath)? → No: after the
@@ -165,13 +167,15 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   its centre. (since v2026_12)
 - R-071: When is an Instant Win checked? → After every Victory Point change. (since v2026_12)
 - R-072: What are Divide and Conquer's quarters? → The battlefield split by its two centre lines.
-  (since v2026_12)
+  Confirmed by the maintainer (#22). (since v2026_12)
 - R-073: Artefact Hunt "may CLAIM": who decides, and when? → A Choice for each eligible Unit in
   scoring, First Player first; by default it claims. (since v2026_12)
 - R-074: May a Mission Marker be on IMPASSABLE terrain? → No: a map that puts one there is refused.
   (since v2026_12)
 - R-075: How is Supply Drop's random marker chosen? → Uniformly among Deactivated markers 1 to 4, as
-  a D6 rolled again until it names one. (since v2026_12)
+  a D6 rolled again until it names one. That roll comes first; the Priority Roll is the Roll-Off for
+  the First Player Marker (8.9.6), made only when both players' Victory Points are equal (else
+  fewer Victory Points takes it, with no roll). (since v2026_12)
 - R-076: How often may a player react outside an Activation? → Once per Phase. (since v2026_12)
 - R-077: Who must control the marker for Gather and Sabotage? → The acting player. (since v2026_12)
 - R-078: When is SHIELDED lost? → When the Unit's Total Damage in one resolution, after reductions,
@@ -216,7 +220,9 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
 - R-098: In what order do simultaneous passive triggers other than Start and End of Round resolve
   (10.3 lets the controller choose)? → No Choice: the Active Player's first (outside Activations,
   the First Player Marker holder's), then cards in card order, then Units by id. R-061's Choice
-  stays for Start and End of Round only. (since v2026_12)
+  stays for Start and End of Round only. The tokens that act when a Phase ends (Psionic Storm,
+  Psionic Gale, Corrosive Bile) follow it too: the First Player Marker holder's first, each in
+  token order (8.9.4). (since v2026_12)
 - R-099: What spends "the first weapon used gains …"? → The next Batch the Unit declares in a Phase
   the text names, hit or miss; unused it expires at the End of the Round. Mark for Death applies to
   the first Batch of each Attack action against the marked Unit. (since v2026_12)
@@ -249,7 +255,8 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   ability (FAQ), and after BURROWED Units gain HIDDEN at Round start. The loss lasts until a new
   source grants HIDDEN; BURROWED stays. (since v2026_12)
 - R-110: May a Unit carrying an Artefact be teleported? → Yes, and it drops the marker first:
-  PLACE, being set at a token and returning to Reserves all do. (since v2026_12)
+  PLACE, being set at a token and returning to Reserves all do. Confirmed by the maintainer
+  (#22). (since v2026_12)
 - R-111: What does a Biological Structure that "cannot gain BURROWED / be returned to Reserves" do
   when an ability would? → Neither happens, silently; an ability that would do nothing else is
   refused. (since v2026_12)
@@ -347,10 +354,13 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
 - R-144: Where does the Creep Tumor go that a Bile Bomb token leaves, and what if it fits
   nowhere? → The engine takes the first spot in Base contact that is wholly on the battlefield;
   with none, no Creep Tumor is set. (since v2026_12)
-- R-145: How are the Models set when Deep Tunnel's token is the Leading Model? → One Model, which
-  the player may name, is set on the token and the others where the player names them in
-  Coherency with it; naming nothing takes the first Model and places the rest automatically.
-  (since v2026_12)
+- R-145: How are the Models set when Deep Tunnel's token is the Leading Model? → The token stands
+  in as the Leading Model, so the Models need not sit on its centre: the player names where each
+  Model goes, every Model Wholly Within 3" of the token and linked to it, as if the token were the
+  Leading Model, legally placed (no overlap, on the battlefield). Naming nothing sets the first
+  Model on the token and places the rest automatically. The token lasts only until the End of the
+  Round of use: declining removes it, and so does coming up. After an enemy displaces the token,
+  the Unit comes up in Coherency of its new spot. (since v2026_12)
 - R-146: What is "the first Ranged Attack" targeting a Unit this Round (Lurking)? → Every Batch of
   the attack of the first Unit to resolve a Ranged Attack on it in the Assault Phase, counted
   whether or not it had Stationary Status then. (since v2026_12)
@@ -411,8 +421,154 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   on a PLACE from Reserves; its Speed is not changed. Read strictly, two 80 mm Bases cannot be
   within 3" Coherency without overlapping, so such a Unit could never enter play.
   (since v2026_12)
+- R-182: Who picks the spot when DISPLACEMENT sets the token beside the Leading Model? → The
+  player whose Leading Model ended on it (confirmed by the maintainer, 2026-12-10). They set it in
+  Base contact with the Leading Model, where the token fits (the unoccupied space Force Wall asks
+  for). The engine asks as the move ends, for a Move, Deploy, Run, Charge, Disengage, Close
+  Ranks and the Special Ability moves (a move Directly Towards or Away, a Deploy by Faction
+  Indicator), and the Reactions and passives to the move are offered only once the last thing
+  is set. The answer is an aim: a spot already as good is taken as it is; otherwise the thing
+  is set where the line from the Leading Model's centre to the aim meets Base contact (a
+  contact band is a few hundredths of an inch wide, so a tap cannot hit it). If that spot is
+  not free, the answer is refused and the player aims again. If the player is out of time, the
+  token goes to the contact spot nearest where it lay. A token with no spot is left where it
+  lay, and nothing is asked. (since v2026_12)
+- R-183: What if no spot in Base contact is free, and what of several things under one Leading
+  Model, or a Unit with DISPLACEMENT? → The player sets it as close to the Leading Model as a
+  free spot can be (the engine accepts the nearest quarter inch outward that has a free spot, up
+  to 5" past contact; none: it stays and overlaps). The free spots are looked for in 64
+  directions, so a free arc narrower than about 6 degrees may be missed. Each token or Unit is
+  asked about in turn: tokens in the order they were set, then Units by id. A Unit with
+  DISPLACEMENT (Gliding) is set the same way (R-198). (since v2026_12)
+
+- R-173: How many Roachlings does SUMMON (Roachling) bring? → 3, the most its card allows
+  (1-3 Models). Confirmed by the maintainer (2026-12-10). (since v2026_12)
+
+- R-174: Who does Have a Nice Day hit? → Every Unit within 3" of the Sabotage Drone, friend or
+  enemy, but not the drone; a Structure suffers the HITS twice. Confirmed by the maintainer
+  (2026-12-10). (since v2026_12)
+
+- R-175: What is off for a Pylon or Omega Worm in the Round its card sets it? → All its abilities
+  but Structure, Detection and Source of Creep included. From the next Round on they work.
+  Confirmed by the maintainer (2026-12-10). (since v2026_12)
+
+- R-176: Does Structure stop an attack, IMPACT, HITS or an area effect from reaching the Unit? →
+  No. It stops the Unit being the target of an ability (Activation, Mission Markers, actions
+  too), and an ability whose text says "including Units with the Structure ability" may name it.
+  (since v2026_12)
+
+- R-177: What does the Auto-Turret's "Within 6"" measure? → Any part of its Base within 6" of
+  a Model of the Raven that sets it; it also may not be within Engagement Range of an Enemy
+  Unit. (since v2026_12)
+- R-178: Where is a Blast Template weapon's template set, and how wide is it? Rules 8.7.6 only
+  say it covers as much of the target Model's base as possible, and give no size. → The player
+  names a Model of the target, and the template is 5" across (127 mm; the data's
+  `blast_template_inches`). It starts centred on that Model's base, and the player may then slide
+  it anywhere that still covers as much of that base as any placement does: a template at least
+  as wide as the base keeps the base wholly inside it, a smaller one stays wholly within the base
+  (for the Siege Tank's 150 mm base, 45 hundredths of an inch of play), so for a
+  round base the centre lies within the difference of the two radii of the base's centre; an oval
+  or cross base is judged the same way from its farthest point (R-193, R-194). Any other centre
+  is refused. A Command
+  that names none is centred, so older replays play on unchanged. For the Main pool, Long Range
+  is decided from the first acting Model (house choice), and the template's dice are added once.
+  Confirmed by the maintainer (2026-12-10). (since v2026_12)
+- R-179: Does Spillover keep a weapon's characteristics, such as a Damage that Aftershock Rounds
+  sets from Size? → Yes, and each Unit hit takes the Damage of its own Size, the Main target
+  and every Spillover Unit alike. Spillover gets no keywords, Rate of Attack modifiers or Surge.
+  INDIRECT FIRE still says what a Spillover Unit is seen by. Confirmed by the maintainer
+  (2026-12-10). (since v2026_12)
+- R-180: May a Reaction redirect a Blast Template attack? → No; the template stays where it was
+  set. Confirmed by the maintainer (2026-12-10). (since v2026_12)
+- R-181: Are BURROWED Models under a template affected? → Yes; only HIDDEN stops a Unit being
+  selected as a target. Confirmed by the maintainer (2026-12-10). (since v2026_12)
+
+- R-188: How far does the Tauren Marine's Power of the Horde reach? → In the Movement Phase no
+  ability may target it (like Structure), so Black Party skips it. "Affected" is not honoured:
+  there is no one place where an ability's effects reach a Unit, so an area effect with no
+  target (Psionic Storm, Plague, Gale) still reaches it. (since v2026_12)
+
+- R-189: Can an Army List take the Tauren Marine? → No. Its Rockstar slot is on no card, so a
+  list holding it reports slots_exceeded; only a collection has it. Wave 1 is a placeholder.
+  (since v2026_12)
+
+- R-190: What does Stage Dive's MRRGLRLRL! do? → If the Unit ends the PLACE (6) Engaged, it
+  makes IMPACT (10) 4+ at once against every Enemy Unit it is Engaged with. It is not a Charge.
+  (since v2026_12)
+
+- R-191: How is MRRGLRLRL! written? → As the Devastating Charge ability under its own name, so
+  the IMPACT after a successful Charge needs no new code. (since v2026_12)
+
+- R-192: Which way does a Model face, and may it turn? → Provisional (the rules do not say; the maintainer
+  answered in #22 that models can be rotated by the player, which matters most for Flying units). A
+  Model turns only as part of an action: its player chooses which way its Base faces where the Model
+  ends a move or is set, never between actions, in 64 steps of 5.6 degrees, by naming a facing for
+  the Leading Model (`facing`) and optionally one for each Follower placed by hand
+  (`follower_facings`, one each). Turning is free: it costs no distance and is not swept. Distance
+  is the Leading Model's centre along its path, the path is kept clear with half the Base's width (a
+  long Base may turn on the way as it likes, so its long ends are not swept along bends), and only
+  the end is judged with the turned Base: on the battlefield, overlapping no Model or token, outside
+  Engagement Range of enemies, Engaged with every Charge target. A PLACE judges its range with the
+  turned end Base. A Move that goes nowhere and names no facing, or the facing the Leading Model
+  already has, is still a Hold (R-052); one that goes nowhere but names another facing is a Move of
+  0", which turns the Model, fires `move_ended` as any Move does and may be made with Move, Run or a
+  Disengage. Move Directly does not turn. With no facing named, the Leading Model keeps
+  its facing and each Follower takes the Leading Model's end facing. A round Base has no facing to
+  turn, so a facing named for one is dropped. A Model with no path (a summoned or morphed Unit)
+  faces the x axis. A Close Ranks turns the Leading Model and the Followers that move; a Model
+  pinned in contact keeps its facing, and naming another for it is refused. Its closer-than check
+  (R-085) measures both ends as the Unit stands, so turning alone neither passes nor fails it.
+  (since v2026_12)
+
+- R-193: How is the Hydralisk's 100 x 40 mm oval Base measured? → As a stadium: two half circles of
+  40 mm joined by straight sides, 100 mm long end to end. The tips and sides are exact; the
+  stadium is at most 4.9 mm (0.19") from a true oval. (since v2026_12)
+
+- R-194: What shape is the Raven's Base? → Two pills 100 mm long and 2 mm wide, crossed at right
+  angles at their centres (each arm is 49 + 2 + 49 mm about the crossing), with the ends rounded
+  to the arm's width. The printed ends are only slightly rounded; the difference is at most 1 mm.
+  (since v2026_12)
+
+- R-195: How are the two Force Walls set? → Each is placed and turned on its own (`facings`, beside
+  the targets): each must be Wholly Within 8" of Tassadar in an unoccupied space and must not
+  overlap the other wall, all measured with its turned 100 x 40 mm oval (as R-193). A missing facing
+  is 0 for a new wall. Telekinetic Push may turn each wall it moves, on the same terms; a wall it
+  does not turn keeps its facing. More facings than points is refused. A round token (every other
+  kind) has no facing to turn, so one named for it is dropped. (since v2026_12)
+
+- R-196: When does Overwatch's Reaction window open? → Once the Enemy Unit's Activation has
+  ended (its Activation Marker is set), before the next Unit activates or the Phase ends, and it
+  counts as the turret owner's one Reaction for that Activation. "Within 8"" is any part of the
+  turret's Base within 8" of a Model of the Unit. The attack is one Batch of the Gauss Cannon at
+  that Unit, with the ordinary Ranged Attack rules (Line of Sight, Range, HIDDEN, Engaged). A
+  Borrowed Action ends no Activation, so it opens no window. (since v2026_12)
+
+- R-197: Does a Holo Decoy count for "cannot end a move within Engagement Range of an enemy
+  model"? → No, either way. It is never Engaged, so an enemy model may end a Move, Charge or set
+  within 1" of it, and it may end within 1" of an enemy model. Bases still may not overlap.
+  (since v2026_12)
+
+- R-198: How does Gliding give the Point Defense Drone DISPLACEMENT? → As R-182 and R-183 do for
+  a token: a Leading Model may end overlapping the drone, which is then set by the Leading
+  Model's player in Base contact with it, or as close as a spot the drone may end on allows (an
+  enemy Flying Leading Model's Unit is spared the 1" rule); with no room it stays and overlaps.
+  A model may also end within 1" of the drone. Only a Leading Model may end on it, never a
+  Follower. A PLACE, SUMMON or set whose Leading Model ends on it does not displace it.
+  (since v2026_12)
+
+- R-199: Whom does Surprise! set, and when? → A friendly Nova (Stealth or Assault Mode) that is on
+  the battlefield: the Decoy's own parent if it is there, else the first other one. Its Leading
+  Model is set Within 3" of a Decoy Model and not within 1" of an enemy model, the rest in
+  Coherency. It resolves only while the Decoy stands, so the player orders it before Timed Life
+  (R-061); the default order loses it. A Nova in Reserves is not set. The player does not choose
+  which Nova (deliberate, to keep the choice to one path). (since v2026_12)
+
+- R-200: Does a Move an ability orders (Move Directly and the like) count for the Omega Worm
+  Network's return? → Yes. It is a Move action, so a Unit whose Leading Model ends it in Base
+  contact with the Worm may return, as after an ordinary Move. A Charge ending in contact is not
+  offered; a Disengage is. (since v2026_12)
 
 ## Numbers not in use
 
-R-090 to R-094, R-141, R-150 to R-152, R-154, R-155, R-157, R-158, R-166 and R-167 are not in use;
-the numbers are not reused.
+R-090 to R-094, R-141, R-150 to R-152, R-154, R-155, R-157, R-158, R-166, R-167 and R-184 to R-187
+are not in use; the numbers are not reused.

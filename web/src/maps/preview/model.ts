@@ -61,7 +61,7 @@ export function loadFailure(state: EditorState, problem: BattlefieldProblem): Lo
 
 export function lineOfSightInput(map: Battlefield, sight: Sight): LineOfSightInput {
   const viewpoint = (centre: Point): Viewpoint => ({
-    circle: { centre, radius: sight.radius },
+    circle: { centre, radius: sight.radius, half_spine: 0, facing: 0, cross: false },
     size: sight.size,
     flying: sight.flying,
     footing: null,

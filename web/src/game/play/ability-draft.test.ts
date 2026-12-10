@@ -34,6 +34,7 @@ describe("ability draft", () => {
       discounts: [],
       option: 2,
       path: null,
+      facings: [],
     });
   });
 
@@ -97,5 +98,29 @@ describe("ability draft, edges and discounts", () => {
     expect(stagedOf(edit(use, { discount: { card: 1 } }))).toMatchObject({ discounts });
     const react = draftOf({ mode: "react", unit: 1, owner: { card: 0 }, ability: "orders" });
     expect(stagedOf(edit(react, { discount: { card: 1 } }))).toMatchObject({ discounts });
+  });
+});
+
+describe("turning in an ability draft (R-192, R-195)", () => {
+  const wall = draftOf({ mode: "use", unit: 1, owner: { unit: 1 }, ability: "force_wall" });
+  const at = (x: number) => ({ point: { x, y: x } });
+
+  it("keeps one facing per target, and drops it with the target", () => {
+    const named = edited(wall, { target: at(1), facing: 8 }, { target: at(2) });
+    expect(named.facings).toEqual([8, 0]);
+    expect(edit(named, { target: at(1) }).facings).toEqual([0]);
+  });
+
+  it("sends the facings of a token ability only", () => {
+    expect(stagedOf(edited(wall, { target: at(1), facing: 8 }))).toMatchObject({ facings: [8] });
+    expect(stagedOf(edited(use, { target: { unit: 2 }, facing: 8 }))).toMatchObject({
+      facings: [],
+    });
+  });
+
+  it("keeps the way a path was turned when it is named anew", () => {
+    const turned = edited(use, { path: { leader: 0, to: { x: 1, y: 1 }, facing: 12 } });
+    const moved = edit(turned, { path: { leader: 0, to: { x: 5, y: 5 } } });
+    expect(stagedOf(moved)).toMatchObject({ path: { to: { x: 5, y: 5 }, facing: 12 } });
   });
 });

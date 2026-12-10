@@ -17,7 +17,10 @@ One miniature in a Unit, standing on a Base. Zig: `Model`.
 _Avoid_: figure, miniature, soldier
 
 **Base**:
-The circular footprint a Model stands on; sized by `base_diameter_mm` on the card. Zig: `Base`.
+The footprint a Model stands on: round, an oval (Hydralisk, R-193) or a cross (Raven, R-194). The
+card's `base_diameter_mm` is the diameter of a round Base and the length of the others, whose
+`base_shape` gives the width. A non-round Base is a union of one or two capsules (a stadium and
+two crossed pills). Zig: `Base`.
 _Avoid_: footprint, token
 
 **Unit Card**:
@@ -193,6 +196,16 @@ A Unit within Engagement Range of an enemy is Engaged and may only target what i
 with. "E" on a card.
 _Avoid_: in melee, locked
 
+**Facing**:
+Which way a Model's Base points, in 64 steps of 5.6 degrees. Only an oval or cross Base has one
+that matters. The player sets it where a Model ends a move or is set (R-192). Zig: `Facing`.
+_Avoid_: rotation, heading
+
+**Blast Template**:
+The 5" circle a Blast weapon or ability sets over a target Model's Base; every Model it touches
+is covered (R-178). Zig: `attack/template.zig`.
+_Avoid_: area, splash
+
 **Leading Model**:
 The one Model that measures and moves; all others are set in Coherency.
 _Avoid_: lead model, leader
@@ -281,8 +294,10 @@ distance (rules 4.5, R-123). Zig: `moveDirectly`.
 _Avoid_: charge at, flee
 
 **DISPLACEMENT**:
-A token's keyword: a Leading Model may end overlapping it. The rest of the keyword's text is
-missing from the rules. Zig: `Token.displacement`.
+A keyword of a token and of a Unit with Gliding: a Leading Model may end a move overlapping it,
+and the Leading Model's player then sets it in Base contact with that Model, or as close as it
+fits (R-182, R-198). Zig:
+`Token.displacement`, `Body.displacement`, `displacement.displace`.
 _Avoid_: overlap, push
 
 **Supply**:
@@ -424,8 +439,16 @@ _Avoid_: teleport, blink
 A Unit an ability brings into the game, not from the Army List; SUMMON also has it activate right
 after its parent. Zig: `Unit.summoned_by` (the parent, or the Unit itself when it has none),
 `abilities/summon.zig`. A Unit MORPH makes is new to the game too, but no Summoned Unit: it
-scores as any other (`Unit.morphed`).
+scores as any other (`Unit.morphed`). Its Unit Card has `summoned` set and no Army Slot; no Army
+List may take it.
 _Avoid_: spawned unit
+
+**Structure**:
+A Unit whose card prints the Structure ability (D15): it is never Activated and performs no
+actions, its Supply is 0, it never Controls or Contests a Mission Marker, and no ability may
+target it unless the text says so. Attacks, IMPACT, HITS and area effects still reach it. Zig:
+`Reader.isStructure`. A Biological Structure is another ability (R-111) and activates.
+_Avoid_: building
 
 **MORPH**:
 Models of one Unit leaving play to become a new Unit of another Unit Card.

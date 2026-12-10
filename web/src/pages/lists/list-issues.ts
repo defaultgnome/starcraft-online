@@ -147,7 +147,11 @@ function violationIssues(
     case "slots_exceeded": {
       if (!("slot" in at)) break;
       const used = counted(value, `${at.slot} slot`);
-      const text = `${used} used, ${limit} available. Add a tactical card with ${at.slot} slots`;
+      const advice =
+        at.slot === "rockstar"
+          ? "Collection only: no list can take it"
+          : `Add a tactical card with ${at.slot} slots`;
+      const text = `${used} used, ${limit} available. ${advice}`;
       return [{ step: "units", text }];
     }
   }

@@ -75,7 +75,7 @@ pub fn apply(arena: Allocator, game: *GameView, event: Event) ApplyError!void {
         .unit_revealed => |unit| try deployUnit(arena, game, unit),
         .model_returned => |returned| try returnModel(arena, game, returned),
         .unit_removed => |removed| try removeUnit(arena, game, removed.unit),
-        .model_moved => |moved| _ = try moveModel(arena, game, moved.unit, moved.model, moved.to),
+        .model_moved => |m| _ = try moveModel(arena, game, m.unit, m.model, m.to, m.facing),
         .model_removed => |removed| try removeModel(arena, game, removed),
         .stage_changed => |stage| game.stage = stage,
         .colour_set => |set| (try playerOf(game, set.player)).colour = set.colour,
@@ -217,6 +217,7 @@ fn checkDecision(game: *const GameView, decision: Decision) ApplyError!void {
             for (named.listed) |id| _ = try existing(game, id);
         },
         .unit_turn => |turn| _ = try existing(game, turn.unit),
+        .displacement => |moved| _ = try existing(game, moved.unit),
         .charge_move => |move| _ = try existing(game, move.unit),
         .ability_input => |input| switch (input.owner) {
             .unit => |id| _ = try existing(game, id),
@@ -283,10 +284,9 @@ fn checkModels(game: *const GameView, deployed: Unit) ApplyError!void {
     }
     if (on_board > geometry.limits.board_model_count_max) return error.TooManyModels;
     for (deployed.models) |model| {
-        const radius = model.base.circle.radius;
-        if (radius < 1 or radius > geometry.limits.base_radius_max) return error.InvalidBase;
+        if (!model.base.valid()) return error.InvalidBase;
         // A Unit's Models share one card, and so one Base.
-        if (radius != deployed.models[0].base.circle.radius) return error.InvalidBase;
+        if (!std.meta.eql(model.base, deployed.models[0].base)) return error.InvalidBase;
         try checkOnBattlefield(game, model.position);
     }
 }
@@ -302,12 +302,14 @@ fn moveModel(
     unit_id: ids.UnitId,
     index: ids.ModelIndex,
     to: geometry.Point,
+    facing: geometry.Facing,
 ) ApplyError!*Unit {
     const unit = try unitOf(arena, game, unit_id);
     if (index >= unit.models.len) return error.ModelOutOfRange;
     try checkOnBattlefield(game, to);
     const models = try arena.dupe(Model, unit.models);
     models[index].position = to;
+    models[index].facing = facing;
     unit.models = models;
     return unit;
 }
@@ -319,7 +321,7 @@ fn moveLeadingModel(
 ) ApplyError!void {
     if (moved.path.len == 0) return error.PathEmpty;
     const to = moved.path[moved.path.len - 1];
-    const unit = try moveModel(arena, game, moved.unit, moved.model, to);
+    const unit = try moveModel(arena, game, moved.unit, moved.model, to, moved.facing);
     unit.statuses.stationary = false;
 }
 
@@ -544,8 +546,7 @@ fn addToken(arena: Allocator, game: *GameView, token: Token) ApplyError!void {
 }
 
 fn checkTokenCircle(game: *const GameView, circle: geometry.Circle) ApplyError!void {
-    const radius = circle.radius;
-    if (radius < 1 or radius > geometry.limits.token_radius_max) return error.InvalidToken;
+    if (!circle.base().valid()) return error.InvalidToken;
     try checkOnBattlefield(game, circle.centre);
 }
 

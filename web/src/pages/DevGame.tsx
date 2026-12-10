@@ -1,8 +1,8 @@
-import { profileName } from "../game/unit-name";
+import { unitLabel } from "../game/unit-name";
 import { Async } from "../data/Async";
 import { useContentData } from "../data/content";
 import { useEngine } from "../engine/use-engine";
-import fixture from "../fixtures/game_view.json";
+import { devGameView } from "../fixtures/dev-game-view";
 import { Board } from "../game/board/Board";
 import { type BoardModel, createBoard } from "../game/board/board-state";
 import { GameScreen } from "../game/GameScreen";
@@ -22,7 +22,7 @@ import {
   reactionWindow,
   unitTurn,
 } from "../game/play/test-decisions";
-import type { Decision, Event, GameView, Unit } from "../gen/engine";
+import type { Decision, Event, GameView } from "../gen/engine";
 import { settings } from "../data/settings";
 import { useTitle } from "../shell/title";
 
@@ -51,9 +51,6 @@ const players: [PlayerInfo, PlayerInfo] = [
   },
 ];
 
-// The fixture only has deployed Units: add a reserved and a destroyed one to show every state.
-const base = fixture as GameView;
-const [marines, marauders] = base.units as [Unit, Unit];
 // `?decision=choice|reaction|casualties|unit_turn|draft_deployment` puts that decision on top, to
 // check the floating card against the board's size.
 const decisions: Record<string, Decision> = {
@@ -65,18 +62,9 @@ const decisions: Record<string, Decision> = {
 };
 const asked = new URLSearchParams(window.location.search).get("decision");
 const view: GameView = {
-  ...base,
-  mission: "frontlines",
-  deployment: "breach",
-  decisions: asked !== null && asked in decisions ? [decisions[asked] as Decision] : base.decisions,
-  units: [
-    // The Marauder already activated this phase: drawn dimmed, its row marked.
-    ...base.units.map((unit) =>
-      unit === marauders ? { ...unit, activated_in: "movement" as const } : unit,
-    ),
-    { ...marauders, id: 3, owner: 0, deployed: false },
-    { ...marines, id: 4, owner: 1, models: [] },
-  ],
+  ...devGameView,
+  decisions:
+    asked !== null && asked in decisions ? [decisions[asked] as Decision] : devGameView.decisions,
 };
 
 export default function DevGame() {
@@ -92,7 +80,7 @@ function Table(props: { content: ContentData }) {
     view: () => view,
     engine,
     engine_error: error,
-    name: (unit) => profileName(props.content, unit.profile),
+    name: (unit) => unitLabel(props.content, unit),
     deployments: () => props.content.deployment_cards,
     seat: () => 0,
     onTap: (unit, world) => play.tap(unit, world),

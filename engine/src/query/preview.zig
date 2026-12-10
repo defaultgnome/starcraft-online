@@ -16,6 +16,8 @@ const Point = geometry.Point;
 pub const HandPlaced = struct {
     model: ids.ModelIndex,
     at: Point,
+    /// The way it ends facing (R-192); null: its spot's, the Leading Model's end facing.
+    facing: ?geometry.Facing = null,
 };
 
 pub const MovePreview = struct {
@@ -62,25 +64,29 @@ pub fn previewMove(
     };
     if (!covered(spots, placed)) return preview;
     const manual = try arena.alloc(Point, spots.len);
-    for (spots, manual) |spot, *at| {
+    const facings = try arena.alloc(geometry.Facing, spots.len);
+    for (spots, manual, facings) |spot, *at, *facing| {
+        const hand = handOf(placed, spot.model);
         // `covered` holds, so a spot with no place was placed by hand.
-        at.* = placedAt(placed, spot.model) orelse spot.at.?;
+        at.* = if (hand) |by_hand| by_hand.at else spot.at.?;
+        facing.* = if (hand) |by_hand| by_hand.facing orelse spot.facing else spot.facing;
     }
-    const followers_check = try moving.followersCheckOf(arena, &legal, move, check.path, manual);
+    const followers_check =
+        try moving.followersCheckOf(arena, &legal, move, check.path, manual, facings);
     return .{ .check = check, .spots = spots, .followers_check = followers_check, .reach = reach };
 }
 
 /// Something was placed by hand, and every Model with no spot is among it.
 fn covered(spots: []const Spot, placed: []const HandPlaced) bool {
     for (spots) |spot| {
-        if (spot.at == null and placedAt(placed, spot.model) == null) return false;
+        if (spot.at == null and handOf(placed, spot.model) == null) return false;
     }
     return placed.len > 0;
 }
 
-fn placedAt(placed: []const HandPlaced, model: ids.ModelIndex) ?Point {
+fn handOf(placed: []const HandPlaced, model: ids.ModelIndex) ?HandPlaced {
     for (placed) |hand| {
-        if (hand.model == model) return hand.at;
+        if (hand.model == model) return hand;
     }
     return null;
 }

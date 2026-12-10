@@ -42,8 +42,12 @@ const engine_typescript = header ++ typescript.generate(&.{
     .{ .name = "UnitPairInput", .type = engine.wasm_abi.UnitPairInput },
     .{ .name = "Measure", .type = engine.query.Measure },
     .{ .name = "UnitInput", .type = engine.wasm_abi.UnitInput },
+    .{ .name = "TokenBaseInput", .type = engine.wasm_abi.TokenBaseInput },
     .{ .name = "ValidTargetsInput", .type = engine.wasm_abi.ValidTargetsInput },
     .{ .name = "TargetOption", .type = engine.query.TargetOption },
+    .{ .name = "BlastCoverInput", .type = engine.wasm_abi.BlastCoverInput },
+    .{ .name = "BlastCover", .type = engine.query.BlastCover },
+    .{ .name = "CoveredUnit", .type = engine.query.CoveredUnit },
     .{ .name = "UnitWeapon", .type = engine.query.UnitWeapon },
     .{ .name = "EligibleReactionsInput", .type = engine.wasm_abi.EligibleReactionsInput },
     .{ .name = "AbilityOption", .type = engine.query.AbilityOption },
@@ -135,7 +139,8 @@ const limits_typescript = header ++ limits: {
         "effective_size_max",
         "grass_size",
     }) ++ constants(engine.lists, &.{"draft_cards_per_kind"}) ++
-        constants(data.engagement_scale, &.{"gas_percent"});
+        constants(data.engagement_scale, &.{"gas_percent"}) ++
+        constants(data, &.{"blast_template_inches"});
 };
 
 /// One TypeScript `export const` per named integer of `namespace`.

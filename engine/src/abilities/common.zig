@@ -30,6 +30,8 @@ pub const restoration: Ability = .{
     .resolve = restorationResolve,
 };
 pub const squadron: Ability = .{ .kind = .passive, .answer = squadronAnswer };
+/// D15: its rules are the callers of `Reader.isStructure`.
+pub const structure: Ability = .{ .kind = .passive };
 
 fn commanderAnswer(_: *const Reader, holder: abilities.Holder, question: *Question) void {
     const unit = holder.ownerUnit() orelse return;
@@ -45,6 +47,7 @@ fn detectionAnswer(reader: *const Reader, holder: abilities.Holder, question: *Q
     // An aura returns on other questions before it asks the Reader anything.
     if (question.* != .detection) return;
     const source = holder.ownerUnit() orelse return;
+    if (reader.setThisRound(source)) return;
     const unit = question.detection.unit;
     if (!reader.isEnemy(source, unit)) return;
     if (!reader.unitWithin(source, unit, detection_distance)) return;

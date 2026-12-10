@@ -146,6 +146,6 @@ pub fn missingModels(reader: *const Reader, unit: ids.UnitId) bool {
 pub fn burrowRefusal(reader: *const Reader, unit: ids.UnitId) ?Rejection {
     if (!reader.hasTag(unit, .ground) or reader.engaged(unit)) return .target_illegal;
     // R-111: a Biological Structure cannot gain BURROWED, and that is all the card does.
-    if (reserves.isBiologicalStructure(reader, unit)) return .target_illegal;
+    if (reserves.cannotBurrow(reader, unit)) return .target_illegal;
     return null;
 }

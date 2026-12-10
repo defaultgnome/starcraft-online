@@ -3,7 +3,7 @@
     .name = "Raynor's Raiders",
     .faction = .terran,
     .wave = 1,
-    .slots = .{ .core = 3, .support = 1, .hero = 1, .air = 1 },
+    .slots = .{ .core = 3, .support = 1, .hero = 1 },
     .resource = 1,
     .abilities = .{
         .{

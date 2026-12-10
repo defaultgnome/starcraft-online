@@ -6,6 +6,7 @@ const base_size = @import("../base_size.zig");
 const assert = std.debug.assert;
 const abilities = @import("../abilities.zig");
 const artefact_hunt = @import("../missions/artefact_hunt.zig");
+const displacement = @import("displacement.zig");
 const casualties = @import("../attack/casualties.zig");
 const characteristics = @import("../rules/characteristics.zig");
 const content = @import("../content.zig");
@@ -28,6 +29,7 @@ const place_followers = geometry.place_followers;
 const movement_rules = geometry.movement_rules;
 const Board = geometry.Board;
 const Circle = geometry.Circle;
+const Facing = geometry.Facing;
 const Obstacles = geometry.obstacles.Obstacles;
 const Point = geometry.Point;
 const Spot = place_followers.Spot;
@@ -62,8 +64,21 @@ pub const Staged = struct {
     /// dropped first.
     set_directly: bool = false,
 
+    /// Which way each Follower ends facing, by follower order; empty is the Leading Model's way
+    /// (R-192).
+    follower_facings: []const Facing = &.{},
+
     pub fn start(staged: *const Staged) Point {
         return staged.unit.models[staged.leader].position;
+    }
+
+    /// The Unit ending its move as `facing` and `follower_facings` say; null keeps the Leading
+    /// Model's facing.
+    pub fn turned(staged: Staged, facing: ?Facing, follower_facings: []const Facing) Staged {
+        var copy = staged;
+        copy.obstacles = staged.obstacles.faced(facing);
+        copy.follower_facings = follower_facings;
+        return copy;
     }
 };
 
@@ -74,6 +89,9 @@ pub const Request = struct {
     goal: place_followers.Goal = .keep_shape,
     /// Positions by follower order; empty places them automatically (R-001).
     manual: []const Point = &.{},
+    /// Coherency is measured from this circle, as if it were the Leading Model (a token that
+    /// stands in for it), and the Models are placed by hand even when there are no Followers.
+    coherent_with: ?Circle = null,
 };
 
 pub const PlaceOutcome = union(enum) {
@@ -234,7 +252,10 @@ fn stageOn(
 
 /// Sets the Followers and emits the whole repositioning, or refuses and emits nothing.
 pub fn placeAll(exec: *Exec, staged: *const Staged, request: Request) Exec.Error!PlaceOutcome {
-    const checked = if (request.manual.len > 0)
+    if (facingsMismatch(request.manual, staged.follower_facings)) {
+        return .{ .rejected = .end_illegal };
+    }
+    const checked = if (request.manual.len > 0 or request.coherent_with != null)
         try checkManual(exec, staged, request)
     else
         try placeAutomatically(exec, staged, request);
@@ -254,7 +275,9 @@ pub fn placeAll(exec: *Exec, staged: *const Staged, request: Request) Exec.Error
         try emitMove(exec, staged, request.path, spots);
     }
     // The other Actions' callers say when their move has ended.
-    if (request.goal == .close_ranks) try moveEnded(exec, staged.unit.id, .close_ranks);
+    if (request.goal == .close_ranks) {
+        try moveEnded(exec, staged.unit.id, staged.leader, .close_ranks);
+    }
     return .placed;
 }
 
@@ -262,22 +285,38 @@ pub fn placeAll(exec: *Exec, staged: *const Staged, request: Request) Exec.Error
 pub fn moveEnded(
     exec: *Exec,
     unit: ids.UnitId,
+    leader: ids.ModelIndex,
     action: ActionKind,
 ) Exec.Error!void {
     // A Model lost on the way may have Destroyed the Unit.
     if (!exec.view().findUnit(unit).?.onBattlefield()) return;
-    const ended: Trigger = .{ .move_ended = .{ .unit = unit, .action = action } };
+    try displacement.displace(exec, unit, leader, .{ .move_ended = action });
+}
+
+/// What waits on the end of a move once what it pushed aside is set: Reactions and passives.
+pub fn endMove(
+    exec: *Exec,
+    unit: ids.UnitId,
+    leader: ids.ModelIndex,
+    action: ActionKind,
+) Exec.Error!void {
+    // A Model lost on the way may have Destroyed the Unit.
+    if (!exec.view().findUnit(unit).?.onBattlefield()) return;
+    const ended: Trigger = .{ .move_ended = .{
+        .unit = unit,
+        .action = action,
+        .leader = leader,
+    } };
     try reactions.offer(exec, ended);
     try notify.notify(exec, ended);
 }
 
 fn modelsAt(exec: *Exec, unit: *const Unit, from: Point) Exec.Error![]const Model {
     const profile = content.unitProfile(exec.view().rules_version, unit.profile);
-    const radius = base_size.radiusOf(profile);
     const models = try exec.arena.alloc(Model, unit.modelCount());
     @memset(models, .{
         .position = from,
-        .base = .{ .circle = .{ .radius = radius } },
+        .base = base_size.baseOf(profile),
         .damage = 0,
     });
     return models;
@@ -331,24 +370,39 @@ fn placeAutomatically(exec: *Exec, staged: *const Staged, request: Request) Exec
 }
 
 fn checkManual(exec: *Exec, staged: *const Staged, request: Request) Exec.Error!Checked {
-    return manualSpots(exec.arena, &staged.obstacles, staged.unit.models, staged.leader, request);
+    return manualSpots(
+        exec.arena,
+        &staged.obstacles,
+        staged.unit.models,
+        staged.leader,
+        request,
+        staged.follower_facings,
+    );
+}
+
+/// A facing for some Followers but not one each, or for Followers not placed by hand (R-192).
+pub fn facingsMismatch(manual: []const Point, facings: []const Facing) bool {
+    return facings.len != 0 and facings.len != manual.len;
 }
 
 /// R-081: each position is a legal end, and the Unit is In Coherency there. `models` are the
-/// Unit's Models as they stand before the move. The web asks this before Confirm.
+/// Unit's Models as they stand before the move. The web asks this before Confirm. `facings` are
+/// the Followers' own end facings, by follower order, or none (R-192).
 pub fn manualSpots(
     arena: std.mem.Allocator,
     obstacles: *const Obstacles,
     models: []const Model,
     leader: ids.ModelIndex,
     request: Request,
+    facings: []const Facing,
 ) std.mem.Allocator.Error!Checked {
     const count = models.len;
     if (request.manual.len != count - 1) return .{ .rejected = .end_illegal };
-    const radius = obstacles.mover.radius;
+    if (facingsMismatch(request.manual, facings)) return .{ .rejected = .end_illegal };
+    const mover = obstacles.mover;
     const circles = try arena.alloc(Circle, count);
     const spots = try arena.alloc(Spot, count - 1);
-    circles[leader] = .{ .centre = request.path[request.path.len - 1], .radius = radius };
+    circles[leader] = mover.at(request.path[request.path.len - 1]);
     var next: usize = 0;
     for (circles, 0..) |*circle, model| {
         if (model == leader) continue;
@@ -356,14 +410,25 @@ pub fn manualSpots(
         if (!scene.onBattlefield(obstacles.board.battlefield, to)) {
             return .{ .rejected = .end_illegal };
         }
-        // A pinned Model is not moved: where it stands needs no new check (rules 8.8.1).
-        const stays = isPinned(request.goal, @intCast(model)) and
-            std.meta.eql(to, models[model].position);
-        if (!stays and !movement_rules.followerEndpointLegal(obstacles, request.rule, to)) {
+        // A pinned Model is not moved: where it stands needs no new check (rules 8.8.1), and it
+        // keeps its facing (R-192), so a different one named for it is refused.
+        const pinned = isPinned(request.goal, @intCast(model));
+        const stays = pinned and std.meta.eql(to, models[model].position);
+        if (pinned and facings.len > 0 and facings[next] != models[model].facing) {
             return .{ .rejected = .end_illegal };
         }
-        circle.* = .{ .centre = to, .radius = radius };
-        spots[next] = .{ .model = @intCast(model), .at = to, .in_coherency = true };
+        const kept: ?Facing = if (stays) models[model].facing else null;
+        const own = obstacles.faced(if (facings.len > 0) facings[next] else kept);
+        if (!stays and !movement_rules.followerEndpointLegal(&own, request.rule, to)) {
+            return .{ .rejected = .end_illegal };
+        }
+        circle.* = own.mover.at(to);
+        spots[next] = .{
+            .model = @intCast(model),
+            .at = to,
+            .in_coherency = true,
+            .facing = own.mover.facing,
+        };
         next += 1;
     }
     if (anyOverlap(circles)) return .{ .rejected = .end_illegal };
@@ -374,7 +439,15 @@ pub fn manualSpots(
         .move, .deploy => &.{},
     };
     const links: Obstacles = try .build(arena, after, obstacles.mover.linking(), through);
-    if (!geometry.coherency.unitInCoherency(&links, circles, @intCast(leader))) {
+    var root: u16 = @intCast(leader);
+    var measured = circles;
+    if (request.coherent_with) |token| {
+        measured = try arena.alloc(Circle, count + 1);
+        @memcpy(measured[0..count], circles);
+        measured[count] = token;
+        root = @intCast(count);
+    }
+    if (!geometry.coherency.unitInCoherency(&links, measured, root)) {
         return .{ .rejected = .not_in_coherency };
     }
     return .{ .spots = spots };
@@ -418,7 +491,11 @@ fn emitDeploy(
     var unit = staged.unit;
     const models = try exec.arena.dupe(Model, unit.models);
     models[staged.leader].position = path[path.len - 1];
-    for (spots) |spot| models[spot.model].position = spot.at.?;
+    models[staged.leader].facing = staged.obstacles.mover.facing;
+    for (spots) |spot| {
+        models[spot.model].position = spot.at.?;
+        models[spot.model].facing = spot.facing;
+    }
     unit.models = models;
     unit.deployed = true;
     unit.in_coherency = true;
@@ -443,7 +520,12 @@ fn emitMove(
     for (spots) |spot| {
         const to = spot.at orelse continue;
         if (!spot.in_coherency) in_coherency = false;
-        try exec.emit(.{ .model_moved = .{ .unit = id, .model = spot.model, .to = to } });
+        try exec.emit(.{ .model_moved = .{
+            .unit = id,
+            .model = spot.model,
+            .to = to,
+            .facing = spot.facing,
+        } });
     }
     try removeGrass(exec, staged, travelled, spots);
     try removeCrushed(exec, staged, travelled, spots);
@@ -463,6 +545,7 @@ fn emitLeader(exec: *Exec, staged: *const Staged, path: []const Point) Exec.Erro
         .unit = staged.unit.id,
         .model = staged.leader,
         .path = path,
+        .facing = staged.obstacles.mover.facing,
     } });
 }
 
@@ -478,7 +561,7 @@ fn removeGrass(
     var gone = board.present & ~movement_rules.boardAfterPath(board, mover, path).present;
     for (spots) |spot| {
         const centre = spot.at orelse continue;
-        gone |= geometry.traverse.grassUnder(board, .{ .centre = centre, .radius = mover.radius });
+        gone |= geometry.traverse.grassUnder(board, mover.at(centre));
     }
     try emitTerrainRemoved(exec, board, gone);
 }
@@ -497,11 +580,11 @@ fn removeCrushed(
         whole.present |= staged.removable;
         const removable = staged.removable;
         var gone = movement_rules.piecesCrossed(&whole, mover, removable, path);
-        const end: Circle = .{ .centre = path[path.len - 1], .radius = mover.radius };
+        const end = mover.at(path[path.len - 1]);
         gone |= movement_rules.piecesUnder(&whole, removable, end);
         for (spots) |spot| {
             const centre = spot.at orelse continue;
-            const base: Circle = .{ .centre = centre, .radius = mover.radius };
+            const base = mover.at(centre);
             gone |= movement_rules.piecesUnder(&whole, removable, base);
         }
         try emitTerrainRemoved(exec, &whole, gone);

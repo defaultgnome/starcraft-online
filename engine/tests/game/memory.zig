@@ -20,7 +20,7 @@ const growth_factor_max = 2;
 /// The game that never compacts must have grown by more than this, or the test shows nothing.
 const garbage_factor_min = 2;
 /// A game that lasts well past `warm_up_count` commands.
-const seed = 6;
+const seed = 8;
 
 /// One side of the two games: the State, the arena it lives in and a scratch for `step`.
 const Side = struct {

@@ -106,12 +106,16 @@ function readVideo(value: unknown): Settings["video"] {
   };
 }
 
+// The play keys turn with these (R-192): a stored binding on one reads as unbound.
+const turn_codes = ["Comma", "Period"];
+
 function readControls(value: unknown): Settings["controls"] {
   const controls = section(settings_default.controls, value);
   for (const key of Object.keys(controls) as (keyof Settings["controls"])[]) {
     const code = controls[key];
     const fits = code.length <= settings_key_code_bytes_max && /^[\x20-\x7e]*$/.test(code);
     if (!fits) controls[key] = settings_default.controls[key];
+    else if (turn_codes.includes(code)) controls[key] = "";
   }
   return controls;
 }

@@ -1,9 +1,10 @@
 //! Ability behaviour is code (ADR-0001). Each `AbilityId` is implemented by the declaration of
 //! the same name in exactly one file: `common.zig` when cards of several Factions name it, else
 //! a file of its Faction under `abilities/<faction>/`: that of the Unit that prints it (a variant's
-//! with its base Unit), else `faction_cards.zig` or `tactical_cards.zig`, or the file of its
-//! mechanic (`creep.zig`, `arrival.zig`, `who_acts.zig`). A missing or doubled one is a compile
-//! error, as is one whose kind is not the one its card prints.
+//! with its base Unit; a Summoned Unit card's in `summoned.zig`), else `faction_cards.zig` or
+//! `tactical_cards.zig`, or the file of its mechanic (`creep.zig`, `arrival.zig`, `who_acts.zig`).
+//! A missing or doubled one is a compile error, as is one whose kind is not the one its card
+//! prints.
 
 const std = @import("std");
 const builtin = @import("builtin");
@@ -11,6 +12,7 @@ const data = @import("data");
 const command = @import("command.zig");
 const content = @import("content.zig");
 const effect = @import("effect.zig");
+const geometry = @import("geometry.zig");
 const place_file = @import("abilities/place.zig");
 const ids = @import("ids.zig");
 const trigger_file = @import("trigger.zig");
@@ -39,7 +41,9 @@ pub const ability_files = .{
     @import("abilities/terran/raven.zig"),
     @import("abilities/terran/shared.zig"),
     @import("abilities/terran/siege_tank.zig"),
+    @import("abilities/terran/summoned.zig"),
     @import("abilities/terran/tactical_cards.zig"),
+    @import("abilities/terran/tauren_marine.zig"),
     @import("abilities/zerg/arrival.zig"),
     @import("abilities/zerg/bile_launcher.zig"),
     @import("abilities/zerg/creep.zig"),
@@ -51,6 +55,7 @@ pub const ability_files = .{
     @import("abilities/zerg/ravager.zig"),
     @import("abilities/zerg/roach.zig"),
     @import("abilities/zerg/shared.zig"),
+    @import("abilities/zerg/summoned.zig"),
     @import("abilities/zerg/tactical_cards.zig"),
     @import("abilities/zerg/zagara.zig"),
     @import("abilities/zerg/zergling.zig"),
@@ -62,6 +67,7 @@ pub const ability_files = .{
     @import("abilities/protoss/sentry.zig"),
     @import("abilities/protoss/shared.zig"),
     @import("abilities/protoss/stalker.zig"),
+    @import("abilities/protoss/summoned.zig"),
     @import("abilities/protoss/tactical_cards.zig"),
     @import("abilities/protoss/tassadar.zig"),
     @import("abilities/protoss/who_acts.zig"),
@@ -161,7 +167,7 @@ pub const Ability = struct {
     pub fn sizedBy(comptime kinds: []const Token.Kind, comptime written: Ability) Ability {
         comptime var sized = true;
         inline for (kinds) |kind| {
-            if (tokens.dataRadius(kind) == null) sized = false;
+            if (tokens.dataBase(kind) == null) sized = false;
         }
         return awaitingSize(sized, written);
     }
@@ -265,6 +271,13 @@ pub const Use = struct {
     option: u8 = 0,
     /// Where the ability sets Models, when the command says.
     path: ?command.LeaderPath = null,
+    /// Beside `targets`: which way the token at each point faces (R-195).
+    facings: []const geometry.Facing = &.{},
+
+    /// Which way the token at `targets[index]` faces; `fallback` when the command names none.
+    pub fn facingAt(use: Use, index: usize, fallback: geometry.Facing) geometry.Facing {
+        return if (index < use.facings.len) use.facings[index] else fallback;
+    }
 
     /// The Activated Unit, else the one whose ability it is (for an Effect's `on`, the Unit that
     /// made it). None for a card's ability.
@@ -479,14 +492,8 @@ test "an ability that sets a token the data gives no size is not implemented (#2
 
 test "the abilities that still wait on a token size are exactly these" {
     @setEvalBranchQuota(1_000_000);
-    // Their kinds have no size in the data: Faction Indicator, Force Wall, Bile Bomb,
-    // Corrosive Bile, Ravager Burrow and Dark Swarm (#22).
-    const expected: std.EnumSet(data.AbilityId) = .initMany(&.{
-        .bombard,            .corrosive_bile,     .deep_tunnel,  .executors_will,
-        .force_wall,         .gestate_dark_swarm, .mass_recall,  .oversight_mode,
-        .ready_for_dust_off, .scanner_sweep,      .surveillance, .telekinetic_push,
-        .ventral_sacs,       .void_prison,        .warp_conduit,
-    });
+    // No ability waits on a size.
+    const expected: std.EnumSet(data.AbilityId) = .initMany(&.{});
     inline for (std.enums.values(data.AbilityId)) |id| {
         if (comptime writtenImplementation(@tagName(id)) != null) {
             try std.testing.expectEqual(expected.contains(id), !ability(id).implemented);

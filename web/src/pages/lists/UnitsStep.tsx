@@ -23,7 +23,7 @@ interface Props {
 }
 
 export function UnitsStep(props: Props) {
-  const slots = (slot: UnitProfile["slot"]) => {
+  const slots = (slot: NonNullable<UnitProfile["slot"]>) => {
     const report = props.report;
     if (!report) return undefined;
     return `${report.slots_used[slot]} / ${report.slots_open[slot]} ${slot} slots`;

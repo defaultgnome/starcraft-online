@@ -51,6 +51,8 @@ pub const Move = struct {
     /// The ability whose path this is, judged by its own rule (Blink, Go! Go! Go!); null is the
     /// Unit's own move.
     ability: ?data.AbilityId = null,
+    /// Which way the Leading Model ends facing; null keeps its facing (R-192).
+    facing: ?geometry.Facing = null,
 
     pub const Kind = enum { move, run, disengage, charge };
 };
@@ -189,6 +191,7 @@ pub fn checkFollowers(
     view: *const GameView,
     move: Move,
     followers: []const Point,
+    follower_facings: []const geometry.Facing,
 ) Error!FollowersCheck {
     var scratch: Scratch = .{ .arena = arena };
     _ = try scratch.boardOf(view);
@@ -196,7 +199,8 @@ pub fn checkFollowers(
     const found = try judged(&reader, move);
     try scratch.check();
     const legal = found.legal orelse return error.IllegalMove;
-    return followersCheckOf(arena, &legal, move, found.check.path, followers);
+    const path = found.check.path;
+    return followersCheckOf(arena, &legal, move, path, followers, follower_facings);
 }
 
 /// `checkFollowers` after a legal judged move whose Leading Model goes along `path`.
@@ -206,6 +210,7 @@ pub fn followersCheckOf(
     move: Move,
     path: []const Point,
     followers: []const Point,
+    follower_facings: []const geometry.Facing,
 ) Error!FollowersCheck {
     const request: followers_action.Request = .{
         .path = path,
@@ -219,6 +224,7 @@ pub fn followersCheckOf(
         leader.unit.models,
         move.leader,
         request,
+        follower_facings,
     );
     return switch (judged_spots) {
         .spots => .{ .problem = null },
@@ -235,8 +241,9 @@ pub fn leadingModel(
     board: *const geometry.Board,
     unit_id: ids.UnitId,
     model: ids.ModelIndex,
+    facing: ?geometry.Facing,
 ) Error!Leader {
-    return leaderIn(reader, board, unit_id, model, false);
+    return leaderIn(reader, board, unit_id, model, false, facing);
 }
 
 /// How the ability behind a path moves the Unit.
@@ -270,17 +277,18 @@ fn leaderFor(
     move: Move,
     way: Way,
 ) Error!Leader {
-    return leaderIn(reader, board, move.unit, move.leader, way == .place);
+    return leaderIn(reader, board, move.unit, move.leader, way == .place, move.facing);
 }
 
 /// `setting`: the Unit is set down, not moved (PLACE): no Gap Clearance, access points or
-/// crushing, and BURROWED stays.
+/// crushing, and BURROWED stays. `facing` is the way the Base ends, null its own.
 fn leaderIn(
     reader: *const Reader,
     board: *const geometry.Board,
     unit_id: ids.UnitId,
     model: ids.ModelIndex,
     setting: bool,
+    facing: ?geometry.Facing,
 ) Error!Leader {
     const view = reader.view;
     const arena = reader.arena;
@@ -295,11 +303,13 @@ fn leaderIn(
     else
         scene.moveRulesOf(reader, unit_id);
     const crushing = try scene.crushingBoard(arena, board, rules);
+    const obstacles: geometry.obstacles.Obstacles =
+        try .build(arena, crushing.board, scene.moverOf(body, rules), &.{});
     return .{
         .unit = unit,
         .view = view,
         .start = body.circle.centre,
-        .obstacles = try .build(arena, crushing.board, scene.moverOf(body, rules), &.{}),
+        .obstacles = obstacles.faced(facing),
     };
 }
 
@@ -515,6 +525,47 @@ test "a preview goes as far as the Unit's Speed is now" {
     }};
     const buffed = try checkMove(arena.allocator(), &view, move);
     try std.testing.expectEqual(null, buffed.problem);
+}
+
+test "a preview judges the end with the Base turned as asked (R-192)" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const oval: geometry.Base = .{ .oval = .{ .radius = 50, .half_spine = 100 } };
+    var units = [_]Unit{
+        .{
+            .id = 1,
+            .owner = 0,
+            .profile = .marauder,
+            .deployed = true,
+            .models = &.{.{ .position = .{ .x = 500, .y = 500 }, .base = oval, .damage = 0 }},
+        },
+        .{
+            .id = 2,
+            .owner = 0,
+            .profile = .marauder,
+            .deployed = true,
+            // Its edge is 100 from where the oval ends: the tip (150) is on it, the side is not.
+            .models = &.{.{
+                .position = .{ .x = 1263, .y = 500 },
+                .base = .{ .circle = .{ .radius = 63 } },
+                .damage = 0,
+            }},
+        },
+    };
+    const view: GameView = .{
+        .rules_version = .current,
+        .round = 1,
+        .phase = .movement,
+        .map = .{ .width = 4400, .height = 3000, .terrain = &.{} },
+        .units = &units,
+        .decisions = &.{},
+    };
+    var move: Move = .{ .unit = 1, .leader = 0, .to = .{ .x = 1100, .y = 500 }, .distance = 800 };
+    const kept = try checkMove(arena.allocator(), &view, move);
+    try std.testing.expectEqual(.end_illegal, kept.problem.?);
+    move.facing = 16;
+    const turned = try checkMove(arena.allocator(), &view, move);
+    try std.testing.expectEqual(null, turned.problem);
 }
 
 test "a preview lets a Large Unit cross the Size 1 wall it would crush" {

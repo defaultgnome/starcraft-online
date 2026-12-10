@@ -89,8 +89,10 @@ fn collect(arena: Allocator, obstacles: *const Obstacles) Allocator.Error![]cons
         try solids.append(arena, .{ .segment = edge.segment, .radius = 0 });
     }
     for (obstacles.models) |model| {
-        const centre: Segment = .{ .a = model.centre, .b = model.centre };
-        try solids.append(arena, .{ .segment = centre, .radius = model.radius });
+        var arms: [2]Segment = undefined;
+        for (shapes.spines(model, &arms)) |arm| {
+            try solids.append(arena, .{ .segment = arm, .radius = model.radius });
+        }
     }
     const width = board.battlefield.width;
     const height = board.battlefield.height;

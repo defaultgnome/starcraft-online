@@ -78,6 +78,13 @@ pub const AttackSpec = struct {
     /// The attacker's Effects before the Batch spent any, for a redirect to ask again what the
     /// weapon gains; null reads the Effects it has.
     effects_before: ?[]const effect.Effect = null,
+    /// A Blast Template weapon: Models under it, `target`'s first, then one for each of
+    /// `pools_for` (rules 8.7.6).
+    template: ?Template = null,
+
+    pub const Template = struct {
+        covered: [pool_count_max]u8 = @splat(0),
+    };
 
     pub const Split = struct {
         target: ids.UnitId,
@@ -288,6 +295,8 @@ pub fn redirectAim(
     if (waiting.stage != .hit) return .{ .refused = .not_eligible_now };
     if (spec.hits != null or spec.impact != null) return .{ .refused = .target_illegal };
     if (spec.phase != .assault) return .{ .refused = .target_illegal };
+    // R-180: a template stays where it was set.
+    if (spec.template != null) return .{ .refused = .target_illegal };
     const attacker = spec.attacker.?;
     const reader = exec.readerOf(try unfiredView(exec, spec));
     const carried = reader.loadout(attacker);
@@ -507,8 +516,11 @@ fn rollPool(
     const reader = exec.reader();
     const target = targetOf(spec, index);
     const slot = slotOf(&reader, spec.*).?;
-    const stats = try statsOf(&reader, resolution, &slot, target);
+    var stats = try statsOf(&reader, resolution, &slot, target);
     const against = targetKeywordsOf(&reader, spec, target);
+    // FAQ: weapon keywords reach the Main pool alone. INDIRECT FIRE only says what is seen.
+    const indirect_fire = keywords.has(stats.keywords, .indirect_fire);
+    if (spec.template != null and index > 0) stats.keywords = &.{};
     const actors = try actorsNow(&reader, resolution, index);
     var rolled = hitDice(&reader, spec, index, actors, stats);
     changeDice(&rolled, resolution.dice_added[index] +| against.attack_dice);
@@ -529,11 +541,14 @@ fn rollPool(
         .anti_evade = keywords.value(stats.keywords, .anti_evade) orelse 0,
         .concentrated_fire = keywords.value(stats.keywords, .concentrated_fire),
         .instant = keywords.has(stats.keywords, .instant),
-        .indirect_fire = keywords.has(stats.keywords, .indirect_fire),
+        .indirect_fire = indirect_fire,
     };
     try emitPools(exec, .hit, total.rolled, pool.*);
     var surge: u8 = 0;
-    if (index == spec.surge_pool) surge = try rollSurge(exec, stats, target, player);
+    if (index == spec.surge_pool) {
+        const covered = if (spec.template) |held| held.covered[index] else null;
+        surge = try rollSurge(exec, stats, target, player, covered);
+    }
     const critical = (keywords.value(stats.keywords, .critical_hit) orelse 0) -| spent.critical;
     const moved = keywords.bypass(pool.armour, surge, critical, dodge);
     spent.critical += moved.critical_used;
@@ -579,6 +594,10 @@ fn hitDice(
     const target = targetOf(spec, index);
     const ranged = spec.phase == .assault;
     var rolled: HitDice = .{};
+    if (spec.template) |held| {
+        // Spillover: one die for each Model under the template, with no modifiers (FAQ).
+        if (index > 0) return .{ .normal = held.covered[index] };
+    }
     for (actors.refs) |actor| {
         var rate: u16 = stats.rate_of_attack;
         if (ranged) {
@@ -592,6 +611,11 @@ fn hitDice(
         }
         const far = ranged and isFar(actors.long_range_models, actor.model);
         if (far) rolled.long_range +|= rate else rolled.normal +|= rate;
+    }
+    if (spec.template) |held| {
+        // The Models under it, once, with the first acting Model's Range.
+        const far = actors.refs.len > 0 and isFar(actors.long_range_models, actors.refs[0].model);
+        if (far) rolled.long_range +|= held.covered[0] else rolled.normal +|= held.covered[0];
     }
     return rolled;
 }
@@ -614,11 +638,14 @@ fn rollSurge(
     stats: characteristics.WeaponStats,
     target: ids.UnitId,
     player: ids.PlayerId,
+    covered: ?u8,
 ) Exec.Error!u8 {
     const die = stats.surge_dice orelse return 0;
-    // A template Surge needs the template, and template weapons are refused.
-    if (die == .blast_template) return 0;
-    const face = (try exec.rollD6(1, player, .surge, null))[0];
+    // BT: no die, one for each Model under the template.
+    const face = if (die == .blast_template)
+        0
+    else
+        (try exec.rollD6(1, player, .surge, null))[0];
     const reader = exec.reader();
     for (stats.surge_tags) |tag| {
         if (!reader.hasTag(target, tag)) continue;
@@ -626,7 +653,7 @@ fn rollSurge(
             .d3 => dice.d3(face),
             .d3_plus_1 => dice.d3(face) + 1,
             .d6 => face,
-            .blast_template => unreachable,
+            .blast_template => covered orelse 0,
         };
     }
     return 0;

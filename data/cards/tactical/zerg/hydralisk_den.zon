@@ -3,7 +3,7 @@
     .name = "Hydralisk Den",
     .faction = .zerg,
     .wave = 1,
-    .cost_gas = 30, // rulebook 12.11: 35
+    .cost_gas = 30,
     .slots = .{ .elite = 2 },
     .resource = 1,
     .abilities = .{

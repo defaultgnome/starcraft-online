@@ -40,4 +40,12 @@ pub const UnitProfileId = enum {
     tassadar,
     high_templar,
     twilight_templar,
+    auto_turret,
+    holo_decoy,
+    point_defense_drone,
+    sabotage_drone,
+    roachling,
+    omega_worm,
+    pylon,
+    tauren_marine,
 };

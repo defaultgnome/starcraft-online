@@ -4,5 +4,5 @@ Positions are `i32` in 1/100 inch, distances are compared squared in `i64`, and 
 
 ## Consequences
 
-- Bases are circles (`union(enum)`, so `.oval` can be added when a card needs it). Terrain is convex integer polygons; concave pieces are split into several and rejected at load.
+- Bases are unions of at most two capsules (`union(enum) { circle, oval, cross }`): every point within a radius of a spine segment, so every test is integer segment maths. An oval is a stadium (a little larger than a true ellipse at 45 degrees) and a cross is two crossed stadiums; a convex polygon base is the upgrade if a card needs a closer fit. Terrain is convex integer polygons; concave pieces are split into several and rejected at load.
 - Path lengths round down and corners are approximated ([ADR-0010](0010-paths-visibility-graph.md)).

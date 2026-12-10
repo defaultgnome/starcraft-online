@@ -23,3 +23,4 @@ export const effective_size_max = 255;
 export const grass_size = 2;
 export const draft_cards_per_kind = 2;
 export const gas_percent = 10;
+export const blast_template_inches = 5;

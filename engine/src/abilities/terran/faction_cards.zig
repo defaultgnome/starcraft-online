@@ -6,6 +6,11 @@
 
 const abilities = @import("../../abilities.zig");
 const aim = @import("../aim.zig");
+const base_size = @import("../../base_size.zig");
+const content = @import("../../content.zig");
+const geometry = @import("../../geometry.zig");
+const reader_file = @import("../reader.zig");
+const summoned = @import("summoned.zig");
 const first_weapon = @import("../../attack/first_weapon.zig");
 const questions = @import("../../rules/question.zig");
 const Ability = @import("../../abilities.zig").Ability;
@@ -19,18 +24,39 @@ const rememberOnSelf = @import("../self_effects.zig").rememberOnSelf;
 
 // Distances in 1/100 inch, as the cards print them.
 const ready_for_pickup_distance = 1200;
+const griffin_distance = 1200;
+const engagement = 100;
 const pickup_rule: Ctx.PlaceRule = .{ .keeps_out_of_engagement = true };
 
-// Blocked (#22, D12): no Unit profile for the Sabotage Drone it sets.
-pub const griffin_support = Ability.todo(.active);
+pub const griffin_support: Ability = .{
+    .kind = .active,
+    .open_aim = true,
+    .takes_path = true,
+    // Judged only when used: the Sabotage Drone is a new Unit.
+    .path_rule = .morph,
+    .check = griffinCheck,
+    .resolve = griffinResolve,
+    .triggers = &.{.round_ending},
+    .eligible = griffinDue,
+    .on = griffinLeave,
+};
 pub const mark_for_death: Ability = .{
     .kind = .active,
     .check = markCheck,
     .resolve = markResolve,
     .answer = markAnswer,
 };
-// Blocked (#22, D12): no Unit profile for the Point Defence Drone it sets.
-pub const rapid_ingress = Ability.todo(.active);
+pub const rapid_ingress: Ability = .{
+    .kind = .active,
+    .open_aim = true,
+    .takes_path = true,
+    .path_rule = .morph,
+    .check = ingressCheck,
+    .resolve = ingressResolve,
+    .triggers = &.{.round_ending},
+    .eligible = ingressDue,
+    .on = ingressLeave,
+};
 pub const ready_for_pickup: Ability = .{
     .kind = .active,
     .gate = aim.beforeAction,
@@ -77,6 +103,52 @@ fn markAnswer(reader: *const Reader, holder: abilities.Holder, question: *Questi
     };
     asked.addKeywordOnce(.{ .critical_hit = 1 }, spent);
     asked.addKeywordOnce(.{ .precision = 1 }, spent);
+}
+
+fn ingressCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
+    if (aim.noTarget(reader, use)) |why| return why;
+    return if (use.path == null) .target_illegal else null;
+}
+
+fn ingressResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
+    try ctx.setUnit(.point_defense_drone, use.path.?, .{ .enemy_distance_more_than = engagement });
+}
+
+fn ingressDue(reader: *const Reader, occasion: abilities.Occasion) bool {
+    return reader.hasUnitOf(occasion.player, .point_defense_drone);
+}
+
+/// "Remove this Unit at the End of the Round."
+fn ingressLeave(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
+    try summoned.removeAll(ctx, occasion.player, .point_defense_drone);
+}
+
+/// "Within 12\" of a Friendly Unit": measured, not targeted, so a Holo Decoy counts (FAQ).
+fn griffinCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
+    if (ingressCheck(reader, use)) |why| return why;
+    const card = content.unitProfile(reader.view.rules_version, .sabotage_drone);
+    const base = base_size.baseOf(card).at(use.path.?.to, 0);
+    for (reader.view.units) |unit| {
+        if (unit.owner != use.player or !unit.onBattlefield()) continue;
+        for (unit.models) |model| {
+            if (geometry.circlesWithin(base, reader_file.circleOf(model), griffin_distance)) {
+                return null;
+            }
+        }
+    }
+    return .target_out_of_range;
+}
+
+fn griffinResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
+    try ctx.setUnit(.sabotage_drone, use.path.?, .{ .enemy_distance_more_than = engagement });
+}
+
+fn griffinDue(reader: *const Reader, occasion: abilities.Occasion) bool {
+    return reader.hasUnitOf(occasion.player, .sabotage_drone);
+}
+
+fn griffinLeave(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
+    try summoned.removeAll(ctx, occasion.player, .sabotage_drone);
 }
 
 fn retreatAnswer(_: *const Reader, holder: abilities.Holder, question: *Question) void {

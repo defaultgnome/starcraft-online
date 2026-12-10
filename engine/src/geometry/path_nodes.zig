@@ -111,8 +111,15 @@ const Collector = struct {
         var corners: [16]Point = undefined;
         for (collector.obstacles.models) |model| {
             const radius = model.radius + collector.obstacles.mover.radius;
-            const ring = directions.circumscribedPolygon(model.centre, radius, &corners);
-            for (ring) |point| try collector.add(point);
+            // A ring at each end of a spine; a round base's two ends are its centre.
+            var arms: [2]Segment = undefined;
+            for (shapes.spines(model, &arms)) |arm| {
+                const ends = [_]Point{ arm.a, arm.b };
+                for (ends[0..if (model.half_spine == 0) 1 else 2]) |end| {
+                    const ring = directions.circumscribedPolygon(end, radius, &corners);
+                    for (ring) |point| try collector.add(point);
+                }
+            }
         }
     }
 

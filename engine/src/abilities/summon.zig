@@ -109,7 +109,7 @@ pub fn contactProblem(
     const path: command.Command.UnitPath = .{ .unit = unit.id, .leader = at.leader, .to = at.to };
     if (movement.pointsProblem(exec, path)) |why| return why;
     const card = content.unitProfile(exec.view().rules_version, unit.profile);
-    const leader: Circle = .{ .centre = at.to, .radius = base_size.radiusOf(card) };
+    const leader = base_size.baseOf(card).at(at.to, 0);
     return if (touchesAny(beside, leader)) null else .end_illegal;
 }
 

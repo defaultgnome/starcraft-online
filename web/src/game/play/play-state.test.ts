@@ -5,7 +5,7 @@ import type { Command, Decision, GameView } from "../../gen/engine";
 import { toasts } from "../../ui/toast";
 import type { BoardModel } from "../board/board-state";
 import { createPlay } from "./play-state";
-import { activation, choice, draftPick, reactionWindow } from "./test-decisions";
+import { activation, choice, displacement, draftPick, reactionWindow } from "./test-decisions";
 
 const viewOf = (...decisions: Decision[]) => ({ decisions, units: [] }) as unknown as GameView;
 const content = {
@@ -27,6 +27,9 @@ function setup(first: GameView, seat: number | null = 0) {
     setDraft: vi.fn(),
     setDeployPick: vi.fn(),
     setMarked: vi.fn(),
+    setBlast: vi.fn(),
+    setSpot: vi.fn(),
+    setGhosts: vi.fn(),
     setAble: vi.fn(),
     setReadout: vi.fn(),
   };
@@ -97,6 +100,9 @@ describe("createPlay", () => {
           setDraft: vi.fn(),
           setDeployPick: vi.fn(),
           setMarked: vi.fn(),
+          setBlast: vi.fn(),
+          setSpot: vi.fn(),
+          setGhosts: vi.fn(),
           setAble: vi.fn(),
           setReadout: vi.fn(),
         } as unknown as BoardModel,
@@ -369,6 +375,67 @@ describe("createPlay", () => {
     const { play, board, dispose } = setup(viewOf(activation()));
     play.tap(3, { x: 0, y: 0 });
     expect(board.select).toHaveBeenCalledWith(3);
+    dispose();
+  });
+});
+
+describe("a pushed-aside token", () => {
+  const view = (player = 0) =>
+    ({
+      decisions: [displacement(player)],
+      map: { width: 5400, height: 3600 },
+      tokens: [
+        {
+          id: 9,
+          circle: {
+            centre: { x: 1500, y: 1000 },
+            radius: 100,
+            half_spine: 0,
+            facing: 0,
+            cross: false,
+          },
+        },
+      ],
+      units: [
+        {
+          id: 1,
+          models: [{ position: { x: 1550, y: 1000 }, base: { circle: { radius: 63 } }, facing: 0 }],
+        },
+      ],
+    }) as unknown as GameView;
+
+  it("stages the spot in contact with the Leading Model, in the direction tapped", () => {
+    const { play, board, act, dispose } = setup(view());
+    act(() => play.tap(null, { x: 1550, y: 1500 }));
+    expect(play.staged()).toEqual({ kind: "displace", at: { x: 1550, y: 1164 } });
+    expect(board.setSpot).toHaveBeenLastCalledWith({
+      at: { x: 1550, y: 1164 },
+      base: { circle: { radius: 100 } },
+      facing: 0,
+    });
+    act(play.confirm);
+    expect(play.pending()).toBe(true);
+    dispose();
+  });
+
+  it("rounds the diagonal as the engine does: a tap just off the centre stays in contact", () => {
+    const { play, act, dispose } = setup(view());
+    act(() => play.tap(null, { x: 1560, y: 1010 }));
+    // 164 along (10, 10): the length in sixteenths is floored, then each side rounds.
+    expect(play.staged()).toEqual({ kind: "displace", at: { x: 1666, y: 1116 } });
+    dispose();
+  });
+
+  it("ignores a tap of the player who does not answer, and clears the ghost on a new view", () => {
+    const other = setup(view(1));
+    other.act(() => other.play.tap(null, { x: 1550, y: 1500 }));
+    expect(other.play.staged()).toBeNull();
+    other.dispose();
+    const { play, board, show, act, dispose } = setup(view());
+    act(() => play.tap(null, { x: 1550, y: 1500 }));
+    show(view());
+    expect(play.staged()).toBeNull();
+    expect(board.setSpot).toHaveBeenLastCalledWith(null);
     dispose();
   });
 });

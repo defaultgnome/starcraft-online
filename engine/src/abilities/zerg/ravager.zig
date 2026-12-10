@@ -44,7 +44,7 @@ pub const corrosive_bile_written: Ability = .{
     .on = corrosiveBileBursts,
 };
 pub const corrosive_bile = Ability.sizedBy(&.{.corrosive_bile}, corrosive_bile_written);
-pub const deep_tunnel_written: Ability = .{
+pub const deep_tunnel: Ability = .{
     .kind = .active,
     .open_aim = true,
     .gate = aim.oneToken,
@@ -54,7 +54,6 @@ pub const deep_tunnel_written: Ability = .{
     .eligible = deepTunnelDue,
     .on = deepTunnelAsk,
 };
-pub const deep_tunnel = Ability.sizedBy(&.{.ravager_burrow}, deep_tunnel_written);
 pub const potent_bile: Ability = .{ .kind = .passive };
 
 /// One token for each Model.
@@ -154,10 +153,13 @@ fn deepTunnelEmerge(
     if (answer.targets.len != 0) return ctx.refuse(.target_illegal);
     if (answer.decline) {
         if (answer.path != null) return ctx.refuse(.end_illegal);
+        // The token lasts only until the End of the Round of use (R-145).
+        // ponytail: each removal replaces the view slice, so look again for the next.
+        while (burrowOf(&ctx.reader, waiting.owner.unit)) |id| try ctx.removeToken(id);
         return;
     }
     const unit = waiting.owner.unit;
     const token = burrowOf(&ctx.reader, unit) orelse return;
     // R-145.
-    try ctx.setAtTokenAs(unit, token, answer.path);
+    try ctx.setNearToken(unit, token, answer.path);
 }

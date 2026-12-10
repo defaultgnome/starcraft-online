@@ -31,6 +31,12 @@ pub fn returnToReserves(ctx: *Ctx, unit: ids.UnitId) Exec.Error!void {
     }
 }
 
+/// R-111 and Underdeveloped Claws: the Unit cannot gain BURROWED.
+pub fn cannotBurrow(reader: *const Reader, unit: ids.UnitId) bool {
+    return isBiologicalStructure(reader, unit) or
+        reader.printsAbility(unit, .underdeveloped_claws);
+}
+
 /// R-111: such a Unit cannot gain BURROWED or be returned to Reserves.
 pub fn isBiologicalStructure(reader: *const Reader, unit: ids.UnitId) bool {
     for (reader.profile(unit).abilities) |printed| {

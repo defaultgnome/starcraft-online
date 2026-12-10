@@ -92,9 +92,8 @@ fn tokenBodies(arena: Allocator, view: *const GameView) Error![]const geometry.b
     const bodies = try arena.alloc(geometry.board.TokenBody, view.tokens.len);
     var count: usize = 0;
     for (view.tokens) |token| {
-        const radius = token.circle.radius;
         // As applying a token checks: what comes from JavaScript may not have been applied.
-        if (radius < 1 or radius > limits.token_radius_max) return error.InvalidToken;
+        if (!token.circle.base().valid()) return error.InvalidToken;
         if (!onBattlefield(&view.map, token.circle.centre)) return error.InvalidToken;
         if (token.kind == .faction_indicator) continue;
         bodies[count] = .{
@@ -137,12 +136,16 @@ pub fn moveRulesOf(
 /// The mover a Model of the Unit is, moving by `rules`.
 pub fn moverOf(body: geometry.Body, rules: MoveRules) geometry.obstacles.Mover {
     const asked = rules.movement;
+    const base = body.circle.base();
     return .{
         .unit = body.unit,
         .owner = body.owner,
-        .radius = body.circle.radius,
+        .radius = base.pathRadius(),
+        .base = if (base == .circle) null else base,
+        .facing = body.circle.facing,
         .size = body.size,
         .flying = body.flying,
+        .decoy = body.decoy,
         .gap_clearance = asked.gap_clearance,
         .passes_size_max = asked.passes_size_max,
         .ignores_access_points = asked.ignores_access_points,
@@ -188,6 +191,14 @@ pub fn profileOf(version: RulesVersion, unit: *const Unit) *const data.UnitProfi
     return content.unitProfile(version, unit.profile);
 }
 
+/// Whether the card prints the ability.
+pub fn printsAbility(profile: *const data.UnitProfile, id: data.AbilityId) bool {
+    for (profile.abilities) |printed| {
+        if (printed.id == id) return true;
+    }
+    return false;
+}
+
 pub fn isFlying(profile: *const data.UnitProfile) bool {
     const tags = profile.combat_tags;
     return std.mem.findScalar(@TypeOf(tags[0]), tags, .flying) != null;
@@ -196,17 +207,17 @@ pub fn isFlying(profile: *const data.UnitProfile) bool {
 /// A Model of a deployed Unit, as the geometry sees it.
 pub fn bodyOf(version: RulesVersion, unit: *const Unit, model: ids.ModelIndex) geometry.Body {
     const profile = profileOf(version, unit);
+    const placed = unit.models[model];
     return .{
         .unit = unit.id,
         .owner = unit.owner,
         .model = model,
-        .circle = .{
-            .centre = unit.models[model].position,
-            .radius = unit.models[model].base.circle.radius,
-        },
+        .circle = placed.base.at(placed.position, placed.facing),
         .size = characteristics.sizeOf(version, unit),
         .flying = isFlying(profile),
         .burrowed = unit.statuses.burrowed,
+        .decoy = printsAbility(profile, .decoy),
+        .displacement = printsAbility(profile, .gliding),
     };
 }
 
@@ -215,10 +226,9 @@ fn checkModels(view: *const GameView, unit: Unit, placed: usize) Error!void {
     if (unit.models.len > limits.unit_model_count_max) return error.TooManyModels;
     if (placed + unit.models.len > limits.board_model_count_max) return error.TooManyModels;
     for (unit.models) |model| {
-        const radius = model.base.circle.radius;
-        if (radius < 1 or radius > limits.base_radius_max) return error.InvalidBase;
+        if (!model.base.valid()) return error.InvalidBase;
         // A Unit's Models share one card, and so one Base.
-        if (radius != unit.models[0].base.circle.radius) return error.InvalidBase;
+        if (!std.meta.eql(model.base, unit.models[0].base)) return error.InvalidBase;
         if (!onBattlefield(&view.map, model.position)) return error.OutsideBattlefield;
     }
 }
@@ -301,6 +311,31 @@ test "the Board holds the tokens, Force Fields and Walls marked" {
         .circle = .{ .centre = circle.centre, .radius = limits.token_radius_max + 1 },
     }};
     try std.testing.expectError(error.InvalidToken, load(arena.allocator(), &view));
+}
+
+test "the Board refuses a bad Base shape, and one Unit's mixed shapes" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const Model = @import("../unit.zig").Model;
+    const bad = [_]geometry.Base{
+        .{ .oval = .{ .radius = 40, .half_spine = 0 } },
+        .{ .cross = .{ .radius = 4, .half_spine = 300 } },
+    };
+    for (bad) |base| {
+        var shaped = test_models[0];
+        shaped.base = base;
+        var unit = testUnit(1, .marine);
+        unit.models = &.{shaped};
+        const view = testView(&.{unit}, &.{});
+        try std.testing.expectError(error.InvalidBase, load(arena.allocator(), &view));
+    }
+    var oval = test_models[0];
+    oval.base = .{ .oval = .{ .radius = 40, .half_spine = 100 } };
+    const mixed: []const Model = &.{ oval, test_models[0] };
+    var unit = testUnit(1, .marine);
+    unit.models = mixed;
+    const view = testView(&.{unit}, &.{});
+    try std.testing.expectError(error.InvalidBase, load(arena.allocator(), &view));
 }
 
 test "the Board leaves out removed terrain and destroyed Units" {

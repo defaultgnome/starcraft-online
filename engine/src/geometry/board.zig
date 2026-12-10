@@ -42,6 +42,11 @@ pub const Body = struct {
     flying: bool,
     /// Other models may move through it.
     burrowed: bool = false,
+    /// Holo Decoy (the Decoy ability): never Engaged, and no Engagement Range keeps a model from
+    /// it (R-197).
+    decoy: bool = false,
+    /// DISPLACEMENT (Gliding): a Leading Model may end overlapping it (R-198).
+    displacement: bool = false,
 
     pub fn viewpoint(body: Body) Viewpoint {
         return .{ .circle = body.circle, .size = body.size, .flying = body.flying };
@@ -88,8 +93,7 @@ pub const Board = struct {
     pub fn withTokens(board: Board, tokens: []const TokenBody) Board {
         assert(tokens.len <= @bitSizeOf(TokenMask));
         for (tokens) |token| {
-            assert(token.circle.radius >= 1);
-            assert(token.circle.radius <= limits.token_radius_max);
+            assert(token.circle.base().valid());
         }
         var result = board;
         result.tokens = tokens;

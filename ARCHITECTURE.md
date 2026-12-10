@@ -191,7 +191,7 @@ lists.validate(list, rules_version, table_settings)
 
 All rules geometry is integer: positions `i32` in 1/100 inch, distances compared squared in `i64`, no floats or `sqrt` in rules decisions (path lengths use integer `isqrt`, floor). The browser draws with floats and converts before calling the engine.
 
-- **Shapes:** bases are circles (`Base = union(enum) { circle }`; add `.oval` when a card needs it). Terrain is **convex polygons** only; L-shapes are several pieces; a load check rejects concave pieces.
+- **Shapes:** a base is a union of at most two capsules (every point within a radius of a spine segment): round (spine of length 0), `.oval` (a stadium, the Hydralisk's 100 x 40 mm) or `.cross` (two crossed pills, the Raven's 100 x 2 mm). `Base = union(enum) { circle, oval, cross }`, set from the card's `base_shape` by `base_size.baseOf`; a test in `base_size.zig` keeps every non-round base's reach within a Blast Template's radius. Terrain is **convex polygons** only; L-shapes are several pieces; a load check rejects concave pieces.
 - **Terrain piece:**
   ```zig
   const Terrain = struct {

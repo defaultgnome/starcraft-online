@@ -2,6 +2,7 @@
 // Runs the real engine.wasm (`zig build` writes it), so these are the numbers the Zig tests pin.
 import { readFile } from "node:fs/promises";
 import { beforeAll, expect, test } from "vitest";
+import { devGameView } from "../fixtures/dev-game-view";
 import fixture from "../fixtures/game_view.json";
 import type {
   EngineExports,
@@ -148,7 +149,8 @@ test("memory is bounded: 1000 calls grow nothing after warm-up", () => {
 test("the map builder's calls answer on an empty battlefield", () => {
   const map = { width: 5400, height: 3600, terrain: [] };
   expect(engine.checkBattlefield(map)).toEqual({ ok: { problems: [] } });
-  const base = { circle: { centre: { x: 500, y: 500 }, radius: 63 }, size: 1, flying: false };
+  const circle = { centre: { x: 500, y: 500 }, radius: 63, half_spine: 0, facing: 0, cross: false };
+  const base = { circle, size: 1, flying: false };
   const point = { ...base, footing: null };
   const sight = engine.lineOfSight({ map, a: point, b: point });
   expect(sight).toMatchObject({ ok: { visible: true } });
@@ -161,7 +163,7 @@ function okOf<T>(result: { ok: T } | { failure: string }): T {
 }
 
 test("the board's queries answer on the fixture", () => {
-  const reach = { unit: 1, leader: 0, distance: null };
+  const reach = { unit: 1, leader: 0, distance: null, facing: null };
   const shading = okOf(engine.moveReach(view, reach));
   expect(shading.cells).toHaveLength(shading.columns * shading.rows);
   expect(shading.cells).toContain("#");
@@ -210,6 +212,7 @@ test("a boxed-in Leading Model has no reach, and staying is a failed Disengage",
   const model = (x: number, y: number, radius: number) => ({
     position: { x, y },
     base: { circle: { radius } },
+    facing: 0,
     damage: 0,
   });
   // Close enough that no spot against the map edge clears Engagement Range.
@@ -219,11 +222,16 @@ test("a boxed-in Leading Model has no reach, and staying is a failed Disengage",
     { ...enemy, models: wall },
   ];
   const boxed: GameView = { ...view, units };
-  const reach = engine.moveReach(boxed, { unit: own.id, leader: 0, distance: null });
+  const reach = engine.moveReach(boxed, {
+    unit: own.id,
+    leader: 0,
+    distance: null,
+    facing: null,
+  });
   expect(reach).toHaveProperty("ok");
   expect("ok" in reach && reach.ok.cells.includes("#")).toBe(false);
   const to = { x: 63, y: 63 };
-  const rest = { waypoints: null, distance: null, charge_targets: [], ability: null };
+  const rest = { waypoints: null, distance: null, facing: null, charge_targets: [], ability: null };
   const stay = { kind: "disengage" as const, unit: own.id, leader: 0, to, ...rest };
   const preview = engine.previewMove(boxed, stay, []);
   expect(preview).toMatchObject({ ok: { check: { problem: "disengage_fails" }, spots: [] } });
@@ -241,4 +249,20 @@ test("unitWeapons on the fixture: the Marines' slots, by index", () => {
 test("the ability queries answer on the fixture", () => {
   expect(engine.usableAbilities(view, 1)).toHaveProperty("ok");
   expect(engine.eligibleReactions(view, 1, { unspecified: {} })).toEqual({ ok: [] });
+});
+
+test("the developer test board's view is one the engine reads: supply and a Move answer", () => {
+  expect(engine.supply(devGameView)).toHaveProperty("ok");
+  const move = {
+    kind: "move" as const,
+    unit: 1,
+    leader: 0,
+    to: { x: 700, y: 1500 },
+    waypoints: null,
+    distance: null,
+    charge_targets: [],
+    ability: null,
+    facing: null,
+  };
+  expect(okOf(engine.checkMove(devGameView, move)).problem).toBeNull();
 });

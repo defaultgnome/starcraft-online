@@ -2,8 +2,9 @@ import { createRoot, flush } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 import type { Engine } from "../../engine/engine";
 import type { ContentData } from "../../gen/data";
-import type { GameView } from "../../gen/engine";
-import { createAttackPick } from "./attack-pick";
+import type { Base, GameView, Model, Point } from "../../gen/engine";
+import { engineSpines } from "../board/base-shape";
+import { createAttackPick, slid as slidOrNull } from "./attack-pick";
 
 const content = {
   units: [
@@ -46,5 +47,190 @@ describe("createAttackPick", () => {
       expect(stage).toHaveBeenLastCalledWith(expect.objectContaining({ weapon: 0, target: 8 }));
       dispose();
     });
+  });
+});
+
+/** `slid`, for the cases that have a legal centre. */
+function slid(model: Model, radius: number, to: Point): Point {
+  const at = slidOrNull(model, radius, to);
+  if (at === null) throw new Error("no legal centre");
+  return at;
+}
+
+const model = (radius: number): Model =>
+  ({ position: { x: 1000, y: 1000 }, base: { circle: { radius } }, facing: 0, damage: 0 }) as Model;
+const apart = (point: { x: number; y: number }) => (point.x - 1000) ** 2 + (point.y - 1000) ** 2;
+
+type Segment = { a: Point; b: Point };
+
+/** The engine's `int_math.pointSegmentWithin`, in integers. */
+function withinOf(point: Point, { a, b }: Segment, distance: number): boolean {
+  const [sx, sy] = [b.x - a.x, b.y - a.y];
+  const length_squared = sx * sx + sy * sy;
+  const along = sx * (point.x - a.x) + sy * (point.y - a.y);
+  const squared = distance * distance;
+  if (along <= 0) return (point.x - a.x) ** 2 + (point.y - a.y) ** 2 <= squared;
+  if (along >= length_squared) return (point.x - b.x) ** 2 + (point.y - b.y) ** 2 <= squared;
+  const across = sx * (point.y - a.y) - sy * (point.x - a.x);
+  return across * across <= squared * length_squared;
+}
+
+/** The engine's `template.coversMost` (R-178) with its shape primitives, ported to integers. */
+function engineCovers(m: Model, radius: number, centre: Point): boolean {
+  const capsule =
+    "circle" in m.base
+      ? { ...m.base.circle, half_spine: 0 }
+      : "oval" in m.base
+        ? m.base.oval
+        : m.base.cross;
+  const spines = engineSpines(m.base, m.position, m.facing);
+  const point = { a: centre, b: centre };
+  if (radius >= capsule.radius + capsule.half_spine) {
+    const reach = radius - capsule.radius;
+    return spines.every((s) => withinOf(s.a, point, reach) && withinOf(s.b, point, reach));
+  }
+  const reach = capsule.radius - radius;
+  return reach >= 0 && spines.some((s) => withinOf(centre, s, reach));
+}
+
+describe("engineSpines", () => {
+  const at = { x: 1000, y: 1000 };
+  const ends = (base: Base, facing: number) =>
+    engineSpines(base, at, facing).map((s) => [s.a.x, s.a.y, s.b.x, s.b.y]);
+
+  it("matches the engine's table, truncated alike both ways", () => {
+    // directions.zig: step 5 is (57798, 30893) and step 8 (46341, 46341), over 65536.
+    expect(ends({ oval: { radius: 79, half_spine: 118 } }, 5)).toEqual([[896, 945, 1104, 1055]]);
+    expect(ends({ oval: { radius: 79, half_spine: 118 } }, 8)).toEqual([[917, 917, 1083, 1083]]);
+    expect(ends({ cross: { radius: 4, half_spine: 193 } }, 5)).toEqual([
+      [830, 910, 1170, 1090],
+      [1090, 830, 910, 1170],
+    ]);
+    expect(ends({ cross: { radius: 4, half_spine: 193 } }, 8)).toEqual([
+      [864, 864, 1136, 1136],
+      [1136, 864, 864, 1136],
+    ]);
+  });
+
+  it("truncates negative components toward zero, at steps 20 and 40", () => {
+    // Step 20 is (-25080, 60547) over 65536 (quadrant 1, index 4); step 40 is (-46341, -46341).
+    expect(ends({ oval: { radius: 79, half_spine: 118 } }, 20)).toEqual([[1045, 891, 955, 1109]]);
+    expect(ends({ oval: { radius: 79, half_spine: 118 } }, 40)).toEqual([[1083, 1083, 917, 917]]);
+    expect(ends({ cross: { radius: 4, half_spine: 193 } }, 20)).toEqual([
+      [1073, 822, 927, 1178],
+      [1178, 1073, 822, 927],
+    ]);
+    expect(ends({ cross: { radius: 4, half_spine: 193 } }, 40)).toEqual([
+      [1136, 1136, 864, 864],
+      [864, 1136, 1136, 864],
+    ]);
+  });
+});
+
+describe("slid", () => {
+  it("keeps a point on the edge of the legal region", () => {
+    expect(slid(model(50), 250, { x: 1200, y: 1000 })).toEqual({ x: 1200, y: 1000 });
+  });
+
+  it("keeps a point inside the slack", () => {
+    expect(slid(model(50), 250, { x: 1050, y: 900 })).toEqual({ x: 1050, y: 900 });
+  });
+
+  it("pulls a point beyond the slack back to it", () => {
+    expect(slid(model(50), 250, { x: 1500, y: 1000 })).toEqual({ x: 1200, y: 1000 });
+  });
+
+  it("has no play when the template and the base are the same size", () => {
+    expect(slid(model(250), 250, { x: 1100, y: 1100 })).toEqual({ x: 1000, y: 1000 });
+  });
+
+  it("slides within a base wider than the template", () => {
+    expect(slid(model(295), 250, { x: 2000, y: 1000 })).toEqual({ x: 1045, y: 1000 });
+  });
+
+  const shaped = (base: Base, facing: number): Model =>
+    ({ position: { x: 1000, y: 1000 }, base, facing, damage: 0 }) as Model;
+  const hydralisk: Base = { oval: { radius: 79, half_spine: 118 } };
+  const raven: Base = { cross: { radius: 4, half_spine: 193 } };
+  const east = { x: 3000, y: 1000 };
+
+  it("keeps an oval wholly inside the template: by reach, not by half its width", () => {
+    // The template's centre stays within 250 - 79 of both ends of the spine (1 held back), so
+    // the east limit is set by the west end: 882 + 170, where the half width alone allowed 1171.
+    expect(slid(shaped(hydralisk, 0), 250, east)).toEqual({ x: 1052, y: 1000 });
+  });
+
+  it("turns the oval's region with its facing", () => {
+    const turned = slid(shaped(hydralisk, 16), 250, east);
+    // The corner of the lens of the two ends, 118 above and below the centre.
+    expect(turned.x).toBeGreaterThanOrEqual(1121);
+    expect(turned.x).toBeLessThanOrEqual(1123);
+    expect(turned.y).toBe(1000);
+  });
+
+  it("leaves a point inside the oval's region alone", () => {
+    expect(slid(shaped(hydralisk, 0), 250, { x: 1030, y: 1010 })).toEqual({ x: 1030, y: 1010 });
+  });
+
+  it("keeps a cross wholly inside the template: within reach of the end of every arm", () => {
+    const arms = [
+      [807, 1000],
+      [1193, 1000],
+      [1000, 807],
+      [1000, 1193],
+    ];
+    for (const to of [east, { x: 400, y: 1800 }, { x: 1300, y: 1300 }]) {
+      const at = slid(shaped(raven, 0), 250, to);
+      for (const [x, y] of arms)
+        expect(Math.hypot(at.x - (x ?? 0), at.y - (y ?? 0))).toBeLessThan(246);
+    }
+  });
+
+  it("slides a small template along an oval's spine, within the width left over", () => {
+    // Template 60 across a base 79 wide: its centre stays within 79 - 60 of the spine.
+    expect(slid(shaped(hydralisk, 0), 60, east)).toEqual({ x: 1118 + 18, y: 1000 });
+  });
+
+  it("keeps a small template within an oval at every facing, by the engine's rule", () => {
+    // Template 60 across a base 79 wide: 19 to spare, so a centre always exists.
+    for (let facing = 0; facing < 64; facing++) {
+      for (let x = 300; x <= 1700; x += 41) {
+        for (let y = 300; y <= 1700; y += 43) {
+          const m = shaped(hydralisk, facing);
+          const at = slidOrNull(m, 60, { x, y });
+          expect(at).not.toBeNull();
+          expect(engineCovers(m, 60, at as Point)).toBe(true);
+        }
+      }
+    }
+  });
+
+  it("never sends a centre the engine's integer rule refuses, at every facing", () => {
+    for (const base of [hydralisk, raven]) {
+      for (let facing = 0; facing < 64; facing++) {
+        for (let x = 300; x <= 1700; x += 41) {
+          for (let y = 300; y <= 1700; y += 43) {
+            const m = shaped(base, facing);
+            const at = slidOrNull(m, 250, { x, y });
+            expect(at).not.toBeNull();
+            expect(engineCovers(m, 250, at as Point)).toBe(true);
+          }
+        }
+      }
+    }
+  });
+
+  it("has no centre for a template wider than an oval's width but shorter than its length", () => {
+    expect(slidOrNull(shaped({ oval: { radius: 20, half_spine: 200 } }, 0), 100, east)).toBeNull();
+  });
+
+  it("never rounds a diagonal out of the region", () => {
+    for (const to of [
+      { x: 1500, y: 1500 },
+      { x: 700, y: 1333 },
+      { x: 1111, y: 123 },
+    ]) {
+      expect(apart(slid(model(63), 250, to))).toBeLessThanOrEqual(187 ** 2);
+    }
   });
 });

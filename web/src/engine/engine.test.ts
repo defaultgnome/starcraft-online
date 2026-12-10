@@ -62,6 +62,7 @@ function fakeExports(
     previewMove: answer,
     checkDeploy: answer,
     visibleModelsAll: answer,
+    tokenBase: answer,
     measure: answer,
     legalActions: answer,
     unitWeapons: answer,
@@ -164,7 +165,8 @@ test("lineOfSight passes both viewpoints", () => {
     inputs.push(JSON.parse(request));
     return '{"failure":"That is outside the battlefield."}';
   });
-  const point = { circle: { centre: { x: 1, y: 2 }, radius: 1 }, size: 1, flying: false };
+  const circle = { centre: { x: 1, y: 2 }, radius: 1, half_spine: 0, facing: 0, cross: false };
+  const point = { circle, size: 1, flying: false };
   const input: LineOfSightInput = {
     map,
     a: { ...point, footing: null },
@@ -210,7 +212,7 @@ test("the board's queries send the view's handle with their argument", () => {
   });
   const engine = engineFrom(fake.exports);
   const view = { round: 1 } as unknown as GameView;
-  const reach = { unit: 1, leader: 0, distance: null };
+  const reach = { unit: 1, leader: 0, distance: null, facing: null };
   const rest = { waypoints: null, charge_targets: [], ability: null };
   const move = { kind: "move" as const, ...reach, to: { x: 1, y: 2 }, ...rest };
   const placed = [{ model: 1, at: { x: 3, y: 4 } }];
@@ -220,8 +222,9 @@ test("the board's queries send the view's handle with their argument", () => {
     engine.visibleModelsAll(view, 1),
     engine.measure(view, 2, 1),
     engine.applyEvents(view, []),
+    engine.tokenBase("force_wall"),
   ];
-  expect(results).toEqual(Array(5).fill({ ok: 7 }));
+  expect(results).toEqual(Array(6).fill({ ok: 7 }));
   expect(fake.set).toEqual(['{"round":1}']);
   expect(inputs).toEqual([
     { view: 1, reach },
@@ -229,6 +232,7 @@ test("the board's queries send the view's handle with their argument", () => {
     { view: 1, unit: 1 },
     { view: 1, a: 2, b: 1 },
     { view: 1, events: [] },
+    { kind: "force_wall" },
   ]);
   expectAllFreed(fake);
 });

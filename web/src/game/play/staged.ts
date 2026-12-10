@@ -15,6 +15,13 @@ import type {
 /** The Actions that send a Leading Model somewhere. */
 export type PathKind = "move" | "run" | "disengage";
 
+/** What a move staged by hand adds: where trailing Models go, and which way everyone faces. */
+interface Turned {
+  followers?: Point[];
+  facing?: number;
+  follower_facings?: number[];
+}
+
 export type AttackKind = "ranged_attack" | "close_combat_attack";
 
 interface StagedAttack {
@@ -24,6 +31,10 @@ interface StagedAttack {
   target: number;
   spotter: EventModelRef | null;
   uses: AbilityId | null;
+  /** Blast Template weapons: the Model of the target the template is centred on. */
+  target_model: number | null;
+  /** Where the template was slid to on that Model's base; null: centred. */
+  template_at: Point | null;
 }
 
 interface StagedUse {
@@ -36,6 +47,8 @@ interface StagedUse {
   discounts: Discount[];
   option: number;
   path: LeaderPath | null;
+  /** Which way each point target is turned, beside `targets`; absent sends none (R-195). */
+  facings?: number[];
 }
 
 export type Staged =
@@ -45,12 +58,14 @@ export type Staged =
   | { kind: "draft_pick"; option: number }
   | { kind: "hold"; unit: number }
   // `followers`: where the player put every trailing Model by hand; absent places them for us.
-  | { kind: PathKind; unit: number; leader: number; to: Point; followers?: Point[] }
+  // `facing`: the way the Leading Model ends; absent keeps its facing. `follower_facings` goes
+  // with `followers` (R-192).
+  | ({ kind: PathKind; unit: number; leader: number; to: Point } & Turned)
   // `from` is null where the player has no Entry Edge to come over.
-  | { kind: "deploy"; unit: number; leader: number; from: Point | null; to: Point }
+  | { kind: "deploy"; unit: number; leader: number; from: Point | null; to: Point; facing?: number }
   | StagedAttack
   | { kind: "declare_charge"; unit: number; leader: number; targets: number[] }
-  | { kind: "charge_move"; unit: number; leader: number; to: Point; followers?: Point[] }
+  | ({ kind: "charge_move"; unit: number; leader: number; to: Point } & Turned)
   | { kind: "mission_action"; unit: number; marker: number; action: CommandMissionActionKind }
   | { kind: "remove_casualties"; models: number[] }
   | StagedUse
@@ -62,7 +77,9 @@ export type Staged =
       payment: number[];
       discounts: Discount[];
     }
-  | { kind: "ability_input"; targets: Target[]; path: LeaderPath | null };
+  | { kind: "ability_input"; targets: Target[]; path: LeaderPath | null }
+  // Where a token or Unit with DISPLACEMENT is set beside the Leading Model.
+  | { kind: "displace"; at: Point };
 
 /** The Command for a Staged Action under the decision on top; null when it does not answer it. */
 export function commandOf(staged: Staged, decision: Decision): Command | null {
@@ -79,7 +96,16 @@ export function commandOf(staged: Staged, decision: Decision): Command | null {
     case "charge_move": {
       if (!("charge_move" in decision) || decision.charge_move.unit !== staged.unit) return null;
       const followers = staged.followers ?? [];
-      return { charge_move: { to: staged.to, waypoints: [], followers, impact: [] } };
+      return {
+        charge_move: {
+          to: staged.to,
+          waypoints: [],
+          followers,
+          impact: [],
+          facing: staged.facing ?? null,
+          follower_facings: staged.follower_facings ?? [],
+        },
+      };
     }
     case "remove_casualties":
       if (!("casualties" in decision)) return null;
@@ -94,6 +120,8 @@ export function commandOf(staged: Staged, decision: Decision): Command | null {
     }
     case "ability_input":
       return inputOf(staged, decision);
+    case "displace":
+      return "displacement" in decision ? { displace: { to: staged.at } } : null;
     default:
       return actionOf(staged, decision);
   }
@@ -158,7 +186,7 @@ export function mayUse(decision: Decision, unit: number): boolean {
 function useOf(staged: StagedUse, decision: Decision): Command | null {
   if (!mayUse(decision, staged.unit)) return null;
   const { kind: _, ...body } = staged;
-  return { use_ability: body };
+  return { use_ability: { facings: [], ...body } };
 }
 
 // The engine refuses an answer without what the Decision asks for, unless it declines.
@@ -180,8 +208,19 @@ function mayAct(decision: Decision, unit: number, batches: boolean): boolean {
   return stage === "before_action" || (batches && stage === "in_action");
 }
 
-function attackOf({ kind, unit, target, weapon, spotter, uses }: StagedAttack): Command {
-  const body = { unit, target, weapon, spotter, close_ranks: null, targets: [], uses };
+function attackOf(staged: StagedAttack): Command {
+  const { kind, unit, target, weapon, spotter, uses, target_model, template_at } = staged;
+  const body = {
+    unit,
+    target,
+    weapon,
+    spotter,
+    close_ranks: null,
+    targets: [],
+    uses,
+    target_model,
+    template_at,
+  };
   return kind === "ranged_attack" ? { ranged_attack: body } : { close_combat_attack: body };
 }
 
@@ -189,7 +228,15 @@ function attackOf({ kind, unit, target, weapon, spotter, uses }: StagedAttack): 
 // rest (R-001).
 function pathOf(
   kind: PathKind | "deploy",
-  path: { unit: number; leader: number; to: Point; from?: Point | null; followers?: Point[] },
+  path: {
+    unit: number;
+    leader: number;
+    to: Point;
+    from?: Point | null;
+    followers?: Point[];
+    facing?: number;
+    follower_facings?: number[];
+  },
 ): Command {
   const body = {
     unit: path.unit,
@@ -199,6 +246,8 @@ function pathOf(
     from: path.from ?? null,
     followers: path.followers ?? [],
     via: { entry_edge: {} },
+    facing: path.facing ?? null,
+    follower_facings: path.follower_facings ?? [],
   };
   if (kind === "deploy") return { deploy: body };
   if (kind === "move") return { move: body };

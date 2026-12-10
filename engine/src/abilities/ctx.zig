@@ -23,12 +23,14 @@ const move_file = @import("move_directly.zig");
 const notify_file = @import("notify.zig");
 const order_file = @import("activation_order.zig");
 const place_file = @import("place.zig");
+const ranged_attack = @import("../actions/ranged_attack.zig");
 const reserves_file = @import("reserves.zig");
 const respawn_file = @import("respawn.zig");
 const summon_file = @import("summon.zig");
 const tokens_file = @import("tokens.zig");
 const CardIndex = @import("../player.zig").CardIndex;
 const ChoiceKind = @import("../decision.zig").ChoiceKind;
+const Event = @import("../event.zig").Event;
 const Exec = @import("../exec.zig").Exec;
 const Reader = @import("reader.zig").Reader;
 const stack = @import("../decision_stack.zig");
@@ -137,6 +139,11 @@ pub const Ctx = struct {
     /// Losing BURROWED also loses HIDDEN (Part 11).
     pub fn removeStatus(ctx: *Ctx, unit: ids.UnitId, status: effect.StatusKind) Exec.Error!void {
         try statuses.remove(ctx.exec, unit, status);
+    }
+
+    /// Dice the using player rolls; the faces live in the Exec's arena.
+    pub fn rollD6(ctx: *Ctx, count: u8) Exec.Error![]const Event.DieFace {
+        return ctx.exec.rollD6(count, ctx.player, .ability, null);
     }
 
     /// "Counts as activated this Phase" (R-055).
@@ -274,6 +281,8 @@ pub const Ctx = struct {
             .to = path.to,
             .waypoints = path.waypoints,
             .followers = path.followers,
+            .facing = path.facing,
+            .follower_facings = path.follower_facings,
         }, @intCast(@max(distance_max, 0)));
         if (refused) |why| return ctx.refuse(why);
     }
@@ -304,6 +313,17 @@ pub const Ctx = struct {
         return activation.extraMove(ctx, unit, path, distance_max);
     }
 
+    /// A Ranged Attack outside the Unit's Activation (Overwatch): one Batch of loadout slot
+    /// `weapon` at `target`, with no Unit Turn. A refused aim refuses the command.
+    pub fn rangedAttack(ctx: *Ctx, unit: ids.UnitId, weapon: u8, target: ids.UnitId) Error!void {
+        const refused = try ranged_attack.batch(ctx.exec, .{
+            .unit = unit,
+            .target = target,
+            .weapon = weapon,
+        });
+        if (refused) |why| return ctx.refuse(why);
+    }
+
     pub fn consumeAction(ctx: *Ctx) Exec.Error!void {
         return notify_file.consumeAction(ctx);
     }
@@ -329,6 +349,11 @@ pub const Ctx = struct {
         amount: u16,
     ) Exec.Error!void {
         return attack_hooks.nonLethalDamageFrom(ctx, source, unit, amount);
+    }
+
+    /// IMPACT on the Enemy Units the Unit is Engaged with, no Charge needed.
+    pub fn impactEngaged(ctx: *Ctx, unit: ids.UnitId) Error!void {
+        return impact_file.resolveOnEngaged(ctx, unit);
     }
 
     pub fn declareCharge(ctx: *Ctx, charge: Charge) Error!void {
@@ -375,6 +400,27 @@ pub const Ctx = struct {
         return place_file.setAtTokenAs(ctx, unit, token, named);
     }
 
+    /// Deep Tunnel (R-145): the Models are where the player named them, in Coherency of the token.
+    pub fn setNearToken(
+        ctx: *Ctx,
+        unit: ids.UnitId,
+        token: u16,
+        named: ?command.LeaderPath,
+    ) Error!void {
+        return place_file.setNearToken(ctx, unit, token, named);
+    }
+
+    /// Surprise! (R-199): sets `unit` with its Leading Model Within Coherency distance of a Model
+    /// of `with`. Not a PLACE and not a move, as `setAtToken` is not.
+    pub fn setInCoherency(
+        ctx: *Ctx,
+        unit: ids.UnitId,
+        path: command.LeaderPath,
+        with: ids.UnitId,
+    ) Error!void {
+        return place_file.setInCoherency(ctx, unit, path, with);
+    }
+
     pub fn returnToReserves(ctx: *Ctx, unit: ids.UnitId) Exec.Error!void {
         return reserves_file.returnToReserves(ctx, unit);
     }
@@ -390,6 +436,11 @@ pub const Ctx = struct {
         at: command.LeaderPath,
     ) Error!void {
         return summon_file.summon(ctx, profile, parent, at);
+    }
+
+    /// "Remove this Unit": a Summoned Unit leaves play, Destroyed by nothing.
+    pub fn removeUnit(ctx: *Ctx, unit: ids.UnitId) Exec.Error!void {
+        return summon_file.removeUnit(ctx, unit);
     }
 
     pub fn setUnit(
@@ -420,7 +471,7 @@ pub const Ctx = struct {
 
     /// R-111: a Biological Structure silently gains no BURROWED.
     fn statusRefused(ctx: *const Ctx, unit: ids.UnitId, status: effect.StatusKind) bool {
-        return status == .burrowed and reserves_file.isBiologicalStructure(&ctx.reader, unit);
+        return status == .burrowed and reserves_file.cannotBurrow(&ctx.reader, unit);
     }
 
     /// Gained while a grant is on the Unit, even one whose Status was lost (R-109), it is held

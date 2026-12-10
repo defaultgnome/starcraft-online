@@ -15,6 +15,7 @@ const timeout = @import("flow/timeout.zig");
 const scoring = @import("flow/scoring.zig");
 const draft = @import("flow/draft.zig");
 const charge = @import("actions/charge.zig");
+const displacement = @import("actions/displacement.zig");
 const ranged_attack = @import("actions/ranged_attack.zig");
 const close_combat = @import("actions/close_combat.zig");
 const sequence = @import("attack/sequence.zig");
@@ -114,7 +115,7 @@ fn resumeTop(exec: *Exec, resolution_taken: Resolution) Exec.Error!void {
         .reaction_offer => |*payload| try reactions.@"resume"(exec, payload),
         .scoring => |*payload| try scoring.@"resume"(exec, payload),
         // Taken by their handlers through `answer`, with the answer to their Decision.
-        .casualties, .draft, .ability => unreachable,
+        .casualties, .draft, .ability, .displacement => unreachable,
         .close_combat => |*payload| try close_combat.@"resume"(exec, payload),
         .ranged_attack => |*payload| try ranged_attack.@"resume"(exec, payload),
         .round_start => |*payload| try phases.@"resume"(exec, payload),
@@ -158,6 +159,10 @@ fn handle(exec: *Exec, player: ids.PlayerId, command: Command) Exec.Error!?Rejec
         },
         .ability_input => switch (command) {
             .ability_input => |answer| input.handleInput(exec, player, answer),
+            else => .wrong_decision,
+        },
+        .displacement => switch (command) {
+            .displace => |answer| displacement.handleDisplace(exec, answer.to),
             else => .wrong_decision,
         },
     };

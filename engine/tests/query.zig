@@ -103,7 +103,7 @@ test "moveReach shades the cells the Leading Model may end in" {
 test "placeFollowers sets the rest of the Unit, or refuses an illegal move" {
     try expectContains(abi.placeFollowersJson, view_json,
         \\"move":{"unit":1,"leader":0,"to":{"x":700,"y":1400}}
-    , "{\"ok\":[{\"model\":1,\"at\":{\"x\":560,\"y\":1400},\"in_coherency\":true}]}");
+    , "{\"ok\":[{\"model\":1,\"at\":{\"x\":560,\"y\":1400},\"in_coherency\":true,\"facing\":0}]}");
     try expectContains(abi.placeFollowersJson, view_json,
         \\"move":{"unit":1,"leader":0,"to":{"x":700,"y":2000}}
     , "{\"failure\":\"That move is not legal.\"}");
@@ -113,6 +113,11 @@ test "checkFollowers judges hand-placed Followers before Confirm (R-081)" {
     const move = "\"move\":{\"unit\":1,\"leader\":0,\"to\":{\"x\":700,\"y\":1400}}";
     const legal = move ++ ",\"followers\":[{\"x\":560,\"y\":1400}]";
     try expectContains(abi.checkFollowersJson, view_json, legal, "{\"ok\":{\"problem\":null}}");
+    // A facing for each Follower is judged with them (R-192); a round Base takes any.
+    const turned = legal ++ ",\"follower_facings\":[8]";
+    try expectContains(abi.checkFollowersJson, view_json, turned, "{\"ok\":{\"problem\":null}}");
+    const surplus = legal ++ ",\"follower_facings\":[8,8]";
+    try expectContains(abi.checkFollowersJson, view_json, surplus, "\"problem\":\"end_illegal\"");
     // On the Leading Model: not a legal end.
     const on_leader = move ++ ",\"followers\":[{\"x\":700,\"y\":1400}]";
     try expectContains(abi.checkFollowersJson, view_json, on_leader, "\"problem\":\"end_illegal\"");
@@ -406,7 +411,7 @@ test "hashView is sixteen hex digits" {
     const buffer = try abi.hashViewJson(gpa, input);
     defer gpa.free(buffer);
     const json = buffer[abi.result_header_len..];
-    try std.testing.expectEqualStrings("{\"ok\":\"f210f1d37b362f10\"}", json);
+    try std.testing.expectEqualStrings("{\"ok\":\"32f5404a1813e2c6\"}", json);
 }
 
 fn expectAbility(ability: []const u8, to: []const u8, expected: []const u8) !void {

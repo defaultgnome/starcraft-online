@@ -20,7 +20,7 @@ export function matches(name: string, search: string): boolean {
   return name.toLowerCase().includes(search.trim().toLowerCase());
 }
 
-const slot_order: readonly ArmySlot[] = ["hero", "core", "elite", "support", "air"];
+const slot_order: readonly ArmySlot[] = ["hero", "core", "elite", "support"];
 
 export function unitGroups(
   profiles: readonly UnitProfile[],

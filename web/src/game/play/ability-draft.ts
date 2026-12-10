@@ -7,6 +7,7 @@ import type {
   Discount,
   Point,
   Target,
+  TokenKind,
 } from "../../gen/engine";
 import type { Staged } from "./staged";
 
@@ -18,6 +19,23 @@ export const targets_max = 8;
  * Model removed to lower the cost.
  */
 export type Aim = "unit" | "model" | "point" | "marker" | "card" | "edge" | "path" | "consume";
+
+/**
+ * The abilities that set tokens at the points they are aimed at, each turned on its own (R-195);
+ * the token each sets is what the ghost draws.
+ */
+// ponytail: a hand table like `template_abilities`; a field of the ability is the upgrade.
+export const token_abilities: Readonly<Partial<Record<AbilityId, TokenKind>>> = {
+  force_wall: "force_wall",
+  telekinetic_push: "force_wall",
+};
+
+/** Where an ability moves its Unit: the Model that leads, the end, and the way it ends facing. */
+export interface DraftPath {
+  leader: number;
+  to: Point;
+  facing?: number | null;
+}
 
 export interface Opening {
   mode: "use" | "react" | "input";
@@ -34,24 +52,36 @@ export interface Opening {
 export interface Draft extends Opening {
   aim: Aim;
   targets: Target[];
+  /** Which way each of `targets` is turned, beside it; only a token ability sends them. */
+  facings: number[];
   payment: number[];
   discounts: Discount[];
   option: number;
-  path: { leader: number; to: Point } | null;
+  path: DraftPath | null;
 }
 
 export type Edit =
   | { aim: Aim }
-  | { target: Target }
+  | { target: Target; facing?: number }
+  | { facings: number[] }
   | { pay: number }
   | { discount: Discount }
   | { option: number }
-  | { path: { leader: number; to: Point } | null }
+  | { path: DraftPath | null }
   | { unit: number };
 
 export function draftOf(opening: Opening): Draft {
   const aim: Aim = opening.wants === "path" ? "path" : "unit";
-  return { ...opening, aim, targets: [], payment: [], discounts: [], option: 0, path: null };
+  return {
+    ...opening,
+    aim,
+    targets: [],
+    facings: [],
+    payment: [],
+    discounts: [],
+    option: 0,
+    path: null,
+  };
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -69,12 +99,29 @@ function discounted(draft: Draft, named: Discount): Draft {
 export function edit(draft: Draft, change: Edit): Draft {
   if ("discount" in change) return discounted(draft, change.discount);
   if ("target" in change) {
-    let kept = draft.targets.filter((other) => !same(other, change.target));
-    if (kept.length < draft.targets.length) return { ...draft, targets: kept };
+    const named = draft.targets.map((target, at) => ({ target, facing: draft.facings[at] ?? 0 }));
+    const split = (list: typeof named) => ({
+      ...draft,
+      targets: list.map((one) => one.target),
+      facings: list.map((one) => one.facing),
+    });
+    let kept = named.filter((other) => !same(other.target, change.target));
+    if (kept.length < named.length) {
+      // A pushed wall's start facing is the wall's own, by its place in the list: only the last
+      // point may be taken back, or the facings would drift onto the wrong walls.
+      const last = same(named.at(-1)?.target, change.target);
+      if (draft.ability === "telekinetic_push" && !last) return draft;
+      return split(kept);
+    }
     // An ability that takes a table edge takes one.
-    if ("edge" in change.target) kept = kept.filter((other) => !("edge" in other));
+    if ("edge" in change.target) kept = kept.filter((other) => !("edge" in other.target));
     if (kept.length >= targets_max) return draft;
-    return { ...draft, targets: [...kept, change.target] };
+    return split([...kept, { target: change.target, facing: change.facing ?? 0 }]);
+  }
+  // A path named anew (a tap, a drag) keeps the way the player turned the Unit.
+  if ("path" in change) {
+    const path = change.path === null ? null : { facing: draft.path?.facing, ...change.path };
+    return { ...draft, path };
   }
   if ("pay" in change) {
     const kept = draft.payment.filter((card) => card !== change.pay);
@@ -89,10 +136,20 @@ export function edit(draft: Draft, change: Edit): Draft {
 
 export function stagedOf(draft: Draft): Staged | null {
   const { mode, unit, owner, ability, targets, payment, discounts, option } = draft;
-  const path = draft.path === null ? null : { ...draft.path, waypoints: [], followers: [] };
+  const path =
+    draft.path === null
+      ? null
+      : {
+          ...draft.path,
+          waypoints: [],
+          followers: [],
+          facing: draft.path.facing ?? null,
+          follower_facings: [],
+        };
   if (mode === "input") return { kind: "ability_input", targets, path };
   if (unit === null) return null;
   const priced = { unit, ability, targets, payment, discounts };
   if (mode === "react") return { kind: "react", ...priced };
-  return { kind: "use_ability", ...priced, owner, option, path };
+  const facings = ability in token_abilities ? draft.facings.slice(0, targets.length) : [];
+  return { kind: "use_ability", ...priced, owner, option, path, facings };
 }

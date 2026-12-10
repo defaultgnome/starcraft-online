@@ -1,10 +1,11 @@
 // What the engine answered, drawn over the board: shading, move preview, sight and ruler.
 import { byId } from "../../data/ids";
-import type { Model, Point, Shading, Unit } from "../../gen/engine";
+import type { Base, BlastCover, Model, Point, Shading, Unit } from "../../gen/engine";
 import { toScreen, type Viewport } from "../../maps/page/viewport";
+import { baseReach } from "./base-shape";
 import type { BoardPalette } from "./board-palette";
-import type { DeployPick, MovePreview, Readout, RulerReading, Sight } from "./board-state";
-import { circlePath, label, linePath, radiusPx } from "./draw-shapes";
+import type { DeployPick, MovePreview, Readout, RulerReading, Sight, Spot } from "./board-state";
+import { basePath, circlePath, label, linePath, radiusPx } from "./draw-shapes";
 import { inchLabel } from "./ruler";
 import { shadingCanvas } from "./shading-mask";
 
@@ -49,29 +50,43 @@ export function drawPreview(
   ctx.stroke();
   ctx.setLineDash([]);
   const leader = unit.models[move.leader];
-  if (leader !== undefined) ghost(ctx, camera, move.to, leader.base.circle.radius, colour);
+  if (leader !== undefined) {
+    ghost(ctx, camera, move.to, leader.base, move.facing ?? leader.facing, colour);
+  }
   // Hand-placed Models the engine has not taken yet: all of them or none are drawn red below.
   const refused = preview.manual.length === 0 ? preview.placed : [];
   for (const spot of followers) {
     const model = unit.models[spot.model];
     if (spot.at === null || model === undefined) continue;
     if (refused.some((hand) => hand.model === spot.model)) continue;
-    ghost(ctx, camera, spot.at, model.base.circle.radius, colour);
+    ghost(ctx, camera, spot.at, model.base, spot.facing, colour);
   }
-  for (const { model, at } of refused) {
-    const base = unit.models[model]?.base.circle.radius;
-    if (base !== undefined) ghost(ctx, camera, at, base, palette.bad);
+  for (const { model, at, facing } of refused) {
+    const placed = unit.models[model];
+    if (placed === undefined) continue;
+    const turned = facing ?? move.facing ?? placed.facing;
+    ghost(ctx, camera, at, placed.base, turned, palette.bad);
   }
   // ponytail: one verdict for the whole set, so every Model reads bad together; per-Model red
   // needs a per-Model engine verdict.
   for (const { model, at } of preview.placed) {
-    const base = unit.models[model]?.base.circle.radius;
-    if (base !== undefined) pin(ctx, camera, palette, at, base);
+    const base = unit.models[model]?.base;
+    if (base !== undefined) pin(ctx, camera, palette, at, baseReach(base));
   }
   for (const index of lost) {
     const model = unit.models[index];
     if (model !== undefined) cross(ctx, camera, model, palette.bad);
   }
+}
+
+/** The Base of what is pushed aside, where the player would set it. */
+export function drawSpot(
+  ctx: CanvasRenderingContext2D,
+  camera: Viewport,
+  palette: BoardPalette,
+  spot: Spot,
+): void {
+  ghost(ctx, camera, spot.at, spot.base, spot.facing, palette.ok);
 }
 
 /** The staged move's distance, beside the Leading Model's ghost. */
@@ -148,7 +163,7 @@ export function drawDeployPick(
   linePath(ctx, camera, [spot.from, spot.at]);
   ctx.stroke();
   ctx.setLineDash([]);
-  ghost(ctx, camera, spot.at, spot.radius, colour);
+  ghost(ctx, camera, spot.at, spot.base, spot.facing, colour);
 }
 
 /** The outline of the points within `radius` of the segment a-b, as a closed polygon. */
@@ -190,8 +205,7 @@ export function drawMarked(
   ctx.setLineDash([4, 3]);
   for (const unit of units.filter((other) => marked.includes(other.id) && other.deployed)) {
     for (const model of unit.models) {
-      const radius = radiusPx(camera, model.base.circle.radius) + 4;
-      circlePath(ctx, camera, model.position, radius);
+      basePath(ctx, camera, model.position, model.base, model.facing, 4);
       ctx.stroke();
     }
   }
@@ -213,7 +227,7 @@ export function drawSight(
     if (target === undefined) continue;
     const visible = new Set(seen.flat());
     target.models.forEach((model, index) => {
-      circlePath(ctx, camera, model.position, radiusPx(camera, model.base.circle.radius));
+      basePath(ctx, camera, model.position, model.base, model.facing);
       if (visible.has(index)) {
         ctx.strokeStyle = palette.ok;
         ctx.lineWidth = 3;
@@ -226,6 +240,33 @@ export function drawSight(
       }
     });
     if (id === sight_target) sightLines(ctx, camera, palette, observer, target, seen);
+  }
+}
+
+/** A Blast Template: its circle, and a ring on each Model it covers (Spillover apart). */
+export function drawTemplate(
+  ctx: CanvasRenderingContext2D,
+  camera: Viewport,
+  palette: BoardPalette,
+  units: readonly Unit[],
+  blast: BlastCover,
+): void {
+  ctx.strokeStyle = palette.selection;
+  ctx.lineWidth = 2;
+  ctx.setLineDash(dash_px);
+  circlePath(ctx, camera, blast.centre, radiusPx(camera, blast.radius));
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.lineWidth = 3;
+  for (const covered of blast.units) {
+    ctx.strokeStyle = covered.spillover ? palette.hint : palette.bad;
+    const unit = units.find((other) => other.id === covered.unit);
+    for (const index of covered.models) {
+      const model = unit?.models[index];
+      if (model === undefined) continue;
+      basePath(ctx, camera, model.position, model.base, model.facing, 3);
+      ctx.stroke();
+    }
   }
 }
 
@@ -279,10 +320,11 @@ function ghost(
   ctx: CanvasRenderingContext2D,
   camera: Viewport,
   at: Point,
-  radius: number,
+  base: Base,
+  facing: number,
   colour: string,
 ): void {
-  circlePath(ctx, camera, at, radiusPx(camera, radius));
+  basePath(ctx, camera, at, base, facing);
   ctx.globalAlpha = 0.35;
   ctx.fillStyle = colour;
   ctx.fill();
@@ -299,7 +341,8 @@ function cross(
   colour: string,
 ): void {
   const at = toScreen(camera, model.position);
-  const arm = radiusPx(camera, model.base.circle.radius);
+  const arm = radiusPx(camera, baseReach(model.base));
+  // ponytail: the X sits on the reach, a square round a Base that may be long and thin.
   ctx.strokeStyle = colour;
   ctx.lineWidth = 2;
   ctx.beginPath();

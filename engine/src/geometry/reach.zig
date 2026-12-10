@@ -150,7 +150,8 @@ fn search(
 /// The entry edge, a side of the battlefield, moved outwards by the mover's radius.
 fn outside(obstacles: *const Obstacles, edge: Segment) Segment {
     const battlefield = obstacles.board.battlefield;
-    const radius = obstacles.mover.radius;
+    // Whichever way the Base faces, none of it is past the line.
+    const radius = obstacles.mover.reach();
     var line = edge;
     if (edge.a.y == edge.b.y) {
         const low = edge.a.y == 0;

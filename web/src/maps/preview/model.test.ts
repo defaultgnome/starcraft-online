@@ -47,7 +47,7 @@ test("lineOfSightInput builds two viewpoints with no footing", () => {
   const sight = { a: { x: 1, y: 2 }, b: { x: 3, y: 4 }, radius: 49, size: 2, flying: true };
   const input = lineOfSightInput(battlefieldFrom(stateWith([])), sight);
   expect(input.a).toEqual({
-    circle: { centre: { x: 1, y: 2 }, radius: 49 },
+    circle: { centre: { x: 1, y: 2 }, radius: 49, half_spine: 0, facing: 0, cross: false },
     size: 2,
     flying: true,
     footing: null,

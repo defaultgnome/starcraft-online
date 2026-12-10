@@ -22,6 +22,7 @@ const shading = @import("query/shading.zig");
 const supply = @import("query/supply.zig");
 const targets = @import("query/targets.zig");
 const units = @import("query/units.zig");
+const blast = @import("query/blast.zig");
 const Reader = @import("abilities/reader.zig").Reader;
 const disengagePenalty = @import("rules/penalty.zig").disengagePenalty;
 const chargeRefusal = @import("rules/charge_eligibility.zig").chargeRefusal;
@@ -44,9 +45,14 @@ pub const measure = units.measure;
 pub const visibleModels = units.visibleModels;
 pub const TargetOption = targets.TargetOption;
 pub const validTargets = targets.validTargets;
+pub const BlastCover = blast.BlastCover;
+pub const CoveredUnit = blast.CoveredUnit;
+pub const blastCover = blast.blastCover;
 pub const UnitWeapon = targets.UnitWeapon;
 pub const unitWeapons = targets.unitWeapons;
 pub const chargeTargets = targets.chargeTargets;
+/// What a token of a kind is set as; null while the data gives it no size.
+pub const tokenBase = @import("abilities/tokens.zig").base;
 pub const AbilityOption = abilities.AbilityOption;
 pub const usableAbilities = abilities.usableAbilities;
 pub const usableAbilitiesOf = abilities.usableAbilitiesOf;
@@ -92,7 +98,7 @@ pub fn legalActionsOf(reader: *const Reader, unit_id: ids.UnitId) []const action
             }
         },
         .reaction_window, .choice, .draft_pick, .charge_move, .casualties => return &.{},
-        .ability_input => return &.{},
+        .ability_input, .displacement => return &.{},
     }
     const offered = action.unitActionsInPhase(view.phase, unit.deployed, penalised);
     if (view.phase != .assault or !unit.onBattlefield()) return offered;

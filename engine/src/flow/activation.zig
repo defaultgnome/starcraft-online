@@ -12,6 +12,7 @@ const ability_queries = @import("../query/abilities.zig");
 const movement = @import("../actions/movement.zig");
 const charge = @import("../actions/charge.zig");
 const ranged_attack = @import("../actions/ranged_attack.zig");
+const reactions = @import("../reactions.zig");
 const close_combat = @import("../actions/close_combat.zig");
 const mission_action = @import("../actions/mission_action.zig");
 const use = @import("../abilities/use.zig");
@@ -154,6 +155,8 @@ fn endTurn(exec: *Exec, unit: ids.UnitId, reached: Stage) Exec.Error!void {
     try stack.dismiss(exec);
     const next = try order.nextPlayer(exec, exec.view().findUnit(unit).?.owner, forced);
     try stack.ask(exec, .{ .activation = .{ .player = next } }, .nothing);
+    // R-196: a Reaction to the end (Overwatch) cannot wait inside it, so its window opens here.
+    try reactions.offer(exec, ending);
     // A window this opens is answered before the next Unit activates.
     try expiry.endActivation(exec, .grants);
 }

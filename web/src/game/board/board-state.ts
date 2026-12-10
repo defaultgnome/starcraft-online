@@ -5,6 +5,8 @@ import type { Answer } from "../../engine/answer";
 import type { Engine } from "../../engine/engine";
 import type { DeploymentCard } from "../../gen/data";
 import type {
+  Base,
+  BlastCover,
   DeploymentCardId,
   GameView,
   Measure,
@@ -71,6 +73,13 @@ export interface BoardOptions {
   glide?: () => Glide | null;
 }
 
+/** Where a pushed-aside token or Unit is to be set: its Base, as it would lie. */
+export interface Spot {
+  at: Point;
+  base: Base;
+  facing: number;
+}
+
 /** The distance beside the ghost of a staged move: lines of text, red when it is refused. */
 export interface Readout {
   lines: string[];
@@ -82,7 +91,7 @@ export interface DeployPick {
   edges: Segment[];
   /** The Leading Model may end within `distance` (1/100 inch) of `lines`, where it starts. */
   reach: { lines: Segment[]; distance: number } | null;
-  ghost: { at: Point; from: Point; radius: number; ok: boolean } | null;
+  ghost: { at: Point; from: Point; base: Base; facing: number; ok: boolean } | null;
 }
 
 export interface RulerReading {
@@ -139,6 +148,9 @@ export function createBoard(options: BoardOptions) {
     selected: picks.selected(),
     deployPick: picks.deployPick(),
     marked: picks.marked(),
+    blast: picks.blast(),
+    spot: picks.spot(),
+    ghosts: picks.ghosts(),
     hovered: picks.hovered(),
     able: picks.able(),
     glow: picks.glow(),
@@ -169,6 +181,29 @@ export function createBoard(options: BoardOptions) {
   };
 }
 
+// What a pick would do, drawn over the board: the Blast Template's cover, what an ability or a
+// Displacement would set, the Deploy's edges and ghost, and the staged move's readout.
+function createOverlays() {
+  const [blast, setBlast] = createSignal<BlastCover | null>(null);
+  const [deployPick, setDeployPick] = createSignal<DeployPick | null>(null);
+  const [readout, setReadout] = createSignal<Readout | null>(null);
+  const [spot, setSpot] = createSignal<Spot | null>(null);
+  const [ghosts, setGhosts] = createSignal<Spot[]>([]);
+  return {
+    blast,
+    setBlast: (cover: BlastCover | null) => void setBlast(cover),
+    spot,
+    setSpot: (next: Spot | null) => void setSpot(next),
+    /** The tokens an ability would set, each turned as the player chose. */
+    ghosts,
+    setGhosts: (next: Spot[]) => void setGhosts(next),
+    deployPick,
+    setDeployPick: (next: DeployPick | null) => void setDeployPick(next),
+    readout,
+    setReadout: (next: Readout | null) => void setReadout(next),
+  };
+}
+
 // What is picked. A selection stands for a Unit on the board or in Reserves; every other pick
 // naming a Unit that is not on the board reads as none.
 function createPicks(options: BoardOptions) {
@@ -177,9 +212,7 @@ function createPicks(options: BoardOptions) {
   const [draft_raw, setDraft] = createSignal<Move | null>(null);
   const [placed_raw, setPlaced] = createSignal<HandPlaced[]>([]);
   const [target_raw, setSightTarget] = createSignal<number | null>(null);
-  const [deployPick, setDeployPick] = createSignal<DeployPick | null>(null);
   const [marked, setMarked] = createSignal<number[]>([]);
-  const [readout, setReadout] = createSignal<Readout | null>(null);
   // The Unit the pointer is over on the board, or whose panel row is: one for both.
   const [hovered, setHovered] = createSignal<number | null>(null);
   const [pointer, setPointer] = createSignal<ScreenPoint | null>(null);
@@ -224,10 +257,7 @@ function createPicks(options: BoardOptions) {
     setGlow: (next: "pulse" | "still") => void setGlow(next),
     setAble: (ids: number[]) => void setAble(ids),
     setMarked: (units: number[]) => void setMarked(units),
-    readout,
-    setReadout: (next: Readout | null) => void setReadout(next),
-    deployPick,
-    setDeployPick: (next: DeployPick | null) => void setDeployPick(next),
+    ...createOverlays(),
     select: (id: number | null) => {
       select(id);
       setSightTarget(null);

@@ -64,11 +64,7 @@ export function createActivation(options: ActivationOptions) {
     if (options.board.selected() !== unit) select(unit);
     choose(unit, kind, leader);
   };
-  createEffect(
-    () => picks.marked(),
-    (marked) => options.board.setMarked(marked),
-    { defer: true },
-  );
+  showOnBoard(picks, options.board);
 
   return {
     ...picks.used,
@@ -107,6 +103,20 @@ export function createActivation(options: ActivationOptions) {
       if (next !== null) select(next);
     },
   };
+}
+
+/** What the picks mark and cover, drawn on the board. */
+function showOnBoard(picks: ReturnType<typeof createPicks>, board: ActivationOptions["board"]) {
+  createEffect(
+    () => picks.used.blast(),
+    (blast) => board.setBlast(blast),
+    { defer: true },
+  );
+  createEffect(
+    () => picks.marked(),
+    (marked) => board.setMarked(marked),
+    { defer: true },
+  );
 }
 
 /** The ids of the own Units that may be told to do something; none unless an Action is asked. */
@@ -210,14 +220,19 @@ function createPicks(options: ActivationOptions) {
     /** What the rest of play asks of whichever pick is open. */
     used: {
       menu: () => attack.menu() ?? charge.menu() ?? mission.menu() ?? ability.menu(),
-      draggable: (unit: Unit) => path.draggable(unit) || ability.draggable(unit),
+      draggable: (unit: Unit) =>
+        path.draggable(unit) || ability.draggable(unit) || attack.draggable(unit),
       drag(drag: LeadingModelDrag) {
         path.drag(drag);
         ability.drag(drag);
+        attack.drag(drag);
       },
       tapTarget: (unit: number, world: Point) =>
-        ability.tap(unit, world) || attack.tap(unit) || charge.tap(unit, world),
+        ability.tap(unit, world) || attack.tap(unit, world) || charge.tap(unit, world),
       tapEnd: (world: Point) => ability.tapEnd(world) || path.tapEnd(world) || entry.tapEnd(world),
+      turnable: () => path.turnable() || entry.turnable() || ability.turnable(),
+      /** Turns what is staged `step` (R-192); false where nothing is turnable. */
+      turn: (step: number) => path.turn(step) || entry.turn(step) || ability.turn(step),
       openAbility: ability.open,
       /** The Unit whose path is open, as a signal. */
       pathUnit: path.open,
@@ -229,6 +244,7 @@ function createPicks(options: ActivationOptions) {
       onGhost: (staged: Staged, world: Point) =>
         isPathStaged(staged) && onGhost(options.view(), staged, world),
       aimed: ability.shown,
+      blast: () => attack.blast() ?? ability.blast(),
       targeted: ability.target,
       preview: (staged: Extract<Staged, { to: Point }>) =>
         staged.kind === "deploy" ? entry.preview(staged) : path.preview(staged),

@@ -277,20 +277,6 @@ test "Additional Supply Depots: +1 Supply for Mission Markers and objectives" {
     try expectEqual(before + 1, engine.rules.supply.objectiveSupply(&s.reader(), marine, 0));
 }
 
-test "Scanner Sweep: refused until the Faction Indicator has a size" {
-    var s = GameScenario.init(open_ground);
-    defer s.deinit();
-    const marine = try s.put(0, .marine, .{ .at = &.{at(1000, 1000)} });
-    try s.deal(0, &.{orbital});
-    try beginHeroTurn(&s, marine, .movement);
-    var used = GameScenario.Use{ .unit = marine, .ability = .scanner_sweep, .owner = .{
-        .card = 0,
-    } };
-    used.targets = &.{.{ .point = .{ .x = 2000, .y = 1000 } }};
-    try expectEqual(engine.Rejection.ability_not_implemented, try refusal(&s, used));
-    try expect(!try listed(&s, marine, .scanner_sweep));
-}
-
 test "Scanner Sweep: enemies Within 6\" of the Faction Indicator lose HIDDEN" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();

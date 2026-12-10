@@ -31,7 +31,7 @@ pub const DeployCheck = struct {
     edges: []const geometry.Segment,
     /// Where the Leading Model's centre may start, one line per edge (`measure.startLine`).
     starts: []const geometry.Segment,
-    /// The Leading Model's Base radius, in 1/100 inch.
+    /// The Leading Model's Base reach (its radius, or half its length for an oval), 1/100 inch.
     radius: i32,
 };
 
@@ -49,7 +49,8 @@ pub fn checkDeploy(
     const reader: Reader = .{ .view = view, .arena = arena, .scratch = &scratch };
     const speed = characteristics.speedInReserves(&reader, unit_id);
     try scratch.check();
-    const radius = base_size.radiusOf(content.unitProfile(view.rules_version, unit.profile));
+    const card = content.unitProfile(view.rules_version, unit.profile);
+    const radius = base_size.baseOf(card).reach();
     var check: DeployCheck = .{
         .from = null,
         .length = 0,

@@ -25,8 +25,11 @@ const GameView = @import("../game_view.zig").GameView;
 const Command = @import("../command.zig").Command;
 const Reader = @import("../abilities/reader.zig").Reader;
 const Scratch = @import("../query/Scratch.zig");
+const template = @import("template.zig");
 const Rejection = @import("../rejection.zig").Rejection;
 const Unit = @import("../unit.zig").Unit;
+
+const log = std.log.scoped(.attack);
 
 /// The view measures in 1/100 inch.
 const hundredths_per_inch = 100;
@@ -51,6 +54,8 @@ pub const Aim = struct {
     /// The Reaction the Batch uses as it is declared, and what it gives the weapon.
     granted_by: ?data.AbilityId = null,
     keywords: []const effect.WeaponKeyword = &.{},
+    /// What a target Model is judged against; null for a token that waives sight (Bombard).
+    reach: ?WeaponRange = null,
 
     pub fn casualtyRule(held: Aim) casualties.Rule {
         // The attack sequence widens this to every Model of the attacker (FAQ).
@@ -63,8 +68,8 @@ pub const Result = union(enum) {
     aimed: Aim,
 };
 
-/// `weapon` is a slot of the attacker's loadout. A template weapon is judged like any other;
-/// the Batch refuses to resolve it.
+/// `weapon` is a slot of the attacker's loadout. A Blast Template weapon is judged by its target
+/// Unit; `aimModel` judges the Model the template is centred on.
 pub fn checkTarget(
     reader: *const Reader,
     attacker: ids.UnitId,
@@ -171,7 +176,7 @@ fn longRange(stats: characteristics.WeaponStats) i32 {
 }
 
 /// The Units `unit`'s weapon may be aimed at, through a spotter where nothing else reaches; none
-/// for a template weapon. The view must load as a board and hold `unit`.
+/// for a Flamer Template weapon. The view must load as a board and hold `unit`.
 pub fn validTargets(
     reader: *const Reader,
     unit: ids.UnitId,
@@ -188,13 +193,13 @@ fn validTargetsOf(
     const view = reader.view;
     const carried = reader.loadout(unit);
     if (weapon >= carried.count) return &.{};
-    if (isTemplate(&carried.weapons[weapon])) return &.{};
+    if (isFlamer(&carried.weapons[weapon])) return &.{};
     var found: std.ArrayList(TargetOption) = .empty;
     for (view.units) |other| {
         const route = try routeTo(reader, unit, weapon, other.id) orelse continue;
         const aimed = route.aimed;
         const spotter = route.spotter;
-        const dice = try sequence.attackDice(reader, .{
+        var spec: sequence.AttackSpec = .{
             .attacker = unit,
             .weapon = carried.weapons[weapon].weapon.id,
             .target = other.id,
@@ -203,7 +208,14 @@ fn validTargetsOf(
             .long_range_models = aimed.long_range_models,
             .keywords = aimed.keywords,
             .casualty_rule = .any,
-        });
+        };
+        if (isBlast(&carried.weapons[weapon])) {
+            spec = switch (try blastSpec(reader, spec, aimed, null, null, false)) {
+                .refused => continue,
+                .spec => |blast| blast,
+            };
+        }
+        const dice = try sequence.attackDice(reader, spec);
         try found.append(reader.arena, .{
             .unit = other.id,
             .dice = dice,
@@ -265,12 +277,15 @@ fn spotterFor(
     return null;
 }
 
-pub fn isTemplate(slot: *const loadout.WeaponSlot) bool {
-    return slot.weapon.range == .flamer_template or
-        slot.weapon.rate_of_attack == .blast_template_plus;
+pub fn isFlamer(slot: *const loadout.WeaponSlot) bool {
+    return slot.weapon.range == .flamer_template;
 }
 
-const WeaponRange = struct {
+pub fn isBlast(slot: *const loadout.WeaponSlot) bool {
+    return slot.weapon.rate_of_attack == .blast_template_plus;
+}
+
+pub const WeaponRange = struct {
     range: i32,
     range_long: i32,
     indirect: bool,
@@ -378,7 +393,7 @@ fn measure(
     var seen = false;
     for (board.bodies) |eye| {
         if (eye.unit != attacker or models >> @intCast(eye.model) & 1 == 0) continue;
-        const sight = look(reader, board, eye, target, reach);
+        const sight = look(reader, board, eye, target, reach, null);
         if (sight.seen) seen = true;
         const nearest = sight.nearest orelse continue;
         try acting.append(reader.arena, .{ .unit = attacker, .model = eye.model });
@@ -387,21 +402,30 @@ fn measure(
     if (acting.items.len == 0) {
         return .{ .refused = if (seen) .target_out_of_range else .target_not_visible };
     }
-    return .{ .aimed = .{ .acting_models = acting.items, .long_range_models = long_range } };
+    return .{ .aimed = .{
+        .acting_models = acting.items,
+        .long_range_models = long_range,
+        .reach = reach,
+    } };
 }
 
+/// With `only`, just that Model of `target` is looked at.
 fn look(
     reader: *const Reader,
     board: *const geometry.Board,
     eye: geometry.Body,
     target: ids.UnitId,
     reach: WeaponRange,
+    only: ?ids.ModelIndex,
 ) Sight {
     var sight: Sight = .{};
     // Part 11, HIDDEN, holds for INDIRECT FIRE too.
     if (!reader.revealed(board, eye, target)) return sight;
     for (board.bodies) |body| {
         if (body.unit != target) continue;
+        if (only) |model| {
+            if (body.model != model) continue;
+        }
         const visible = reach.indirect or
             geometry.line_of_sight.visible(board, eye.viewpoint(), body.viewpoint());
         if (!visible) continue;
@@ -480,13 +504,121 @@ fn spot(
         if (body.unit == spotter.unit and body.model == spotter.model) break body;
     } else return .{ .refused = .target_illegal };
     const reach: WeaponRange = .{ .range = distance, .range_long = distance, .indirect = false };
-    const sight = look(reader, board, eye, target, reach);
+    const sight = look(reader, board, eye, target, reach, null);
     if (!sight.seen) return .{ .refused = .target_not_visible };
     if (sight.nearest == null) return .{ .refused = .target_out_of_range };
     // One entry for each Model firing, so that each rolls its dice.
     const acting = try reader.arena.alloc(Event.ModelRef, @popCount(models));
     @memset(acting, spotter);
-    return .{ .aimed = .{ .acting_models = acting, .long_range_models = 0 } };
+    return .{ .aimed = .{
+        .acting_models = acting,
+        .long_range_models = 0,
+        .reach = reach,
+    } };
+}
+
+pub const BlastSpec = union(enum) {
+    refused: Rejection,
+    spec: sequence.AttackSpec,
+};
+
+/// `spec` with the Blast Template centred on a Model of its target (`aimModel`): the Units
+/// under it besides the target are Spillover, one pool each. A Batch past the pools the sequence
+/// holds drops the rest.
+pub fn blastSpec(
+    reader: *const Reader,
+    spec: sequence.AttackSpec,
+    found: Aim,
+    wanted: ?ids.ModelIndex,
+    /// Where the template is slid to on that Model's base (R-178); null centres it.
+    slid: ?geometry.Point,
+    /// The attack is being declared, not previewed: say when Units are dropped.
+    declaring: bool,
+) Allocator.Error!BlastSpec {
+    const model = switch (aimModel(reader, found, spec.target, wanted)) {
+        .refused => |why| return .{ .refused = why },
+        .model => |model| model,
+    };
+    const carried = reader.loadout(spec.attacker.?);
+    const slot = &carried.weapons[carried.slotOf(spec.weapon.?).?];
+    const primary: Event.ModelRef = .{ .unit = spec.target, .model = model };
+    const centre = template.placement(reader, primary, slid) orelse
+        return .{ .refused = .template_misplaced };
+    const under = try template.cover(reader, centre, .{ .weapon = .{
+        .primary = primary,
+        .target = slot.weapon.target,
+    } });
+    if (under.len == 0 or under[0].unit != spec.target) return .{ .refused = .target_illegal };
+    var blast = spec;
+    blast.template = .{};
+    var split: std.ArrayList(sequence.AttackSpec.Split) = .empty;
+    for (under, 0..) |covered, index| {
+        if (index >= sequence.pool_count_max) {
+            if (declaring) log.warn("{d} Units under a template, {d} resolved", .{
+                under.len,
+                sequence.pool_count_max,
+            });
+            break;
+        }
+        blast.template.?.covered[index] = covered.count;
+        if (index == 0) continue;
+        try split.append(reader.arena, .{
+            .target = covered.unit,
+            .acting_models = found.acting_models,
+            .casualty_rule = found.casualtyRule(),
+        });
+    }
+    blast.pools_for = split.items;
+    return .{ .spec = blast };
+}
+
+pub const ModelAim = union(enum) {
+    refused: Rejection,
+    model: ids.ModelIndex,
+};
+
+/// The Model of `target` a Blast Template is centred on: `wanted` if an acting Model sees it in
+/// Range, else (null) the first that one does. A token's aim has no Range to judge by.
+pub fn aimModel(
+    reader: *const Reader,
+    found: Aim,
+    target: ids.UnitId,
+    wanted: ?ids.ModelIndex,
+) ModelAim {
+    const count: ids.ModelIndex = @intCast(reader.unit(target).models.len);
+    if (wanted) |model| {
+        if (model >= count) return .{ .refused = .target_illegal };
+        return switch (modelSight(reader, found, target, model)) {
+            .seen_in_range => .{ .model = model },
+            .seen => .{ .refused = .target_out_of_range },
+            .unseen => .{ .refused = .target_not_visible },
+        };
+    }
+    for (0..count) |model| {
+        const index: ids.ModelIndex = @intCast(model);
+        if (modelSight(reader, found, target, index) == .seen_in_range) return .{ .model = index };
+    }
+    return .{ .refused = .target_not_visible };
+}
+
+fn modelSight(
+    reader: *const Reader,
+    found: Aim,
+    target: ids.UnitId,
+    model: ids.ModelIndex,
+) enum { seen_in_range, seen, unseen } {
+    const reach = found.reach orelse return .seen_in_range;
+    const board = reader.loadBoard();
+    var seen = false;
+    for (found.acting_models) |actor| {
+        for (board.bodies) |eye| {
+            if (eye.unit != actor.unit or eye.model != actor.model) continue;
+            const sight = look(reader, board, eye, target, reach, model);
+            if (sight.nearest != null) return .seen_in_range;
+            seen = seen or sight.seen;
+        }
+    }
+    return if (seen) .seen else .unseen;
 }
 
 test {

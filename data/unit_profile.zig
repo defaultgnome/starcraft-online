@@ -18,7 +18,10 @@ pub const UnitProfile = struct {
     faction: Faction,
     /// Release wave of the card (1, 2, 3, …).
     wave: u8,
-    slot: ArmySlot,
+    /// `null` on a Summoned Unit card.
+    slot: ?ArmySlot,
+    /// A Summoned Unit card (9.1.9, R-127): an ability brings it in; no Army List may take it.
+    summoned: bool = false,
     /// Only one Unit with this card may be in an army.
     unique: bool = false,
     /// The card is a variant of another Unit (Raynor's Raider of Marine): it counts as that Unit
@@ -40,7 +43,10 @@ pub const UnitProfile = struct {
     shield: ?u8 = null,
     /// `null` is the card's null value ("-").
     size: ?u8,
+    /// The diameter of a round Base; the length of a non-round one (`base_shape`).
     base_diameter_mm: u8,
+    /// A Base that is not round: the card prints its length in `base_diameter_mm`.
+    base_shape: BaseShape = .round,
     /// Rules 9.1.6 Composition Options, ascending by `models`. An army picks exactly one.
     composition: []const Composition,
     /// Ordered by `models_min`, ascending.
@@ -49,6 +55,16 @@ pub const UnitProfile = struct {
     weapons: []const Weapon,
     abilities: []const AbilityText = &.{},
     upgrades: []const Upgrade = &.{},
+};
+
+/// The shape of a Unit's Base (R-193, R-194).
+pub const BaseShape = union(enum) {
+    round,
+    /// A stadium `base_diameter_mm` long and `width_mm` wide.
+    oval: struct { width_mm: u8 },
+    /// Two pills `base_diameter_mm` long and `arm_width_mm` wide, crossed at right angles at their
+    /// centres.
+    cross: struct { arm_width_mm: u8 },
 };
 
 /// One Composition Option: field the Unit with `models` models for `cost_minerals`.

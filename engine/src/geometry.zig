@@ -28,6 +28,7 @@ pub const Point = shapes.Point;
 pub const Segment = shapes.Segment;
 pub const Base = shapes.Base;
 pub const Circle = shapes.Circle;
+pub const Facing = shapes.Facing;
 pub const Box = shapes.Box;
 pub const baseRadiusFromMillimetres = shapes.baseRadiusFromMillimetres;
 pub const circlesOverlap = shapes.circlesOverlap;

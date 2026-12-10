@@ -230,6 +230,9 @@ pub const Reader = struct {
     pub const TargetOptions = struct {
         /// False when the ability's text waives it.
         line_of_sight: bool = true,
+        /// The text says so ("including Units with the Structure ability"): a Structure or a
+        /// Decoy may be named.
+        untargetable_allowed: bool = false,
     };
 
     /// Rules 10.1: why `user`'s ability cannot target `target`, or null. `range` is in 1/100
@@ -243,6 +246,8 @@ pub const Reader = struct {
         options: TargetOptions,
     ) ?Rejection {
         if (!reader.onBattlefield(target)) return .target_illegal;
+        // D15: neither a Structure nor a Decoy is a target of an ability.
+        if (!options.untargetable_allowed and reader.untargetable(target)) return .target_illegal;
         const from = switch (user) {
             .unit => |id| id,
             .card => {
@@ -296,10 +301,55 @@ pub const Reader = struct {
     }
 
     fn isSourceOfCreep(reader: *const Reader, id: ids.UnitId) bool {
-        for (reader.profile(id).abilities) |printed| {
-            if (printed.id == .source_of_creep) return true;
+        return reader.printsAbility(id, .source_of_creep) and !reader.setThisRound(id);
+    }
+
+    /// A Pylon or Omega Worm in the Round its card set it: its Special Abilities are off, and
+    /// Structure (and so Detection and Source of Creep, as the card reads) with them.
+    pub fn setThisRound(reader: *const Reader, id: ids.UnitId) bool {
+        return reader.findEffect(id, .pylon_warp_in) != null or
+            reader.findEffect(id, .omega_network) != null;
+    }
+
+    /// Whether `player` has a `card` Unit on the battlefield.
+    pub fn hasUnitOf(reader: *const Reader, player: ids.PlayerId, card: data.UnitProfileId) bool {
+        for (reader.view.units) |held| {
+            if (held.owner == player and held.profile == card and held.onBattlefield()) {
+                return true;
+            }
         }
         return false;
+    }
+
+    /// Whether a Base at `circle` stands at GROUND LEVEL.
+    pub fn groundLevel(reader: *const Reader, circle: geometry.Circle) bool {
+        const found = geometry.elevation.standing(reader.loadBoard(), circle, false);
+        return found.elevation == .ground;
+    }
+
+    /// Whether the Unit's card prints the ability.
+    pub fn printsAbility(reader: *const Reader, id: ids.UnitId, ability: data.AbilityId) bool {
+        for (reader.profile(id).abilities) |printed| {
+            if (printed.id == ability) return true;
+        }
+        return false;
+    }
+
+    /// D15, R-176: the Unit prints Structure. A Biological Structure is not one: it activates.
+    pub fn isStructure(reader: *const Reader, id: ids.UnitId) bool {
+        return reader.printsAbility(id, .structure);
+    }
+
+    /// Structure and Decoy: "cannot be the target of an ability, unless stated otherwise". Power
+    /// of the Horde: the same, in the Movement Phase.
+    pub fn untargetable(reader: *const Reader, id: ids.UnitId) bool {
+        if (reader.protectedByHorde(id)) return true;
+        return reader.isStructure(id) or reader.printsAbility(id, .decoy);
+    }
+
+    /// Power of the Horde (R-188): in the Movement Phase no ability may target the Unit.
+    pub fn protectedByHorde(reader: *const Reader, id: ids.UnitId) bool {
+        return reader.view.phase == .movement and reader.printsAbility(id, .power_of_the_horde);
     }
 
     /// The gap between the nearest two Models, rounded down; null with no Models to measure.
@@ -339,7 +389,7 @@ fn nearAny(board: *const geometry.Board, eye: geometry.Body, target: ids.UnitId)
 }
 
 pub fn circleOf(model: unit_file.Model) geometry.Circle {
-    return .{ .centre = model.position, .radius = model.base.circle.radius };
+    return model.base.at(model.position, model.facing);
 }
 
 test {

@@ -1,6 +1,6 @@
 // The game screen on the live channel: the server's view, drawn and kept current.
 import { byId } from "../data/ids";
-import { profileName } from "./unit-name";
+import { unitLabel } from "./unit-name";
 import { createEffect, createMemo, createSignal, Match, Show, Switch } from "solid-js";
 import { Async } from "../data/Async";
 import { useContentData } from "../data/content";
@@ -106,7 +106,7 @@ function LiveScreen(props: LiveScreenProps) {
   const board = createBoard({
     view: () => props.held.view,
     engine: () => props.engine(),
-    name: (unit) => profileName(props.content, unit.profile),
+    name: (unit) => unitLabel(props.content, unit),
     deployments: () => props.content.deployment_cards,
     seat: () => props.info.seat,
     onTap: (unit, world) => play.tap(unit, world),

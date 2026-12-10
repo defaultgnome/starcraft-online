@@ -37,7 +37,7 @@ pub const EndRule = union(enum) {
 /// target, and each Model set around it.
 pub fn modelEndpointLegal(obstacles: *const Obstacles, rule: EndRule, end: Point) bool {
     if (!traverse.endpointFits(obstacles, end)) return false;
-    const base: Circle = .{ .centre = end, .radius = obstacles.mover.radius };
+    const base = obstacles.mover.at(end);
     const spared: []const UnitId = switch (rule) {
         .charge => |targets| targets,
         .move, .deploy => &.{},
@@ -49,12 +49,15 @@ pub fn modelEndpointLegal(obstacles: *const Obstacles, rule: EndRule, end: Point
     };
 }
 
-/// A Model set around the Leading Model: as `modelEndpointLegal`, and on no token at all, since
-/// DISPLACEMENT lets only the Leading Model end on one (the rest of its text is lost).
+/// A Model set around the Leading Model: as `modelEndpointLegal`, and on no token or Model with
+/// DISPLACEMENT, since it lets only the Leading Model end on one (it then sets that aside, R-182,
+/// R-198).
 pub fn followerEndpointLegal(obstacles: *const Obstacles, rule: EndRule, end: Point) bool {
-    const base: Circle = .{ .centre = end, .radius = obstacles.mover.radius };
+    // First: it judges a point off the battlefield, which the others assert against.
+    if (!modelEndpointLegal(obstacles, rule, end)) return false;
+    const base = obstacles.mover.at(end);
     if (traverse.onAnyToken(obstacles.board, base)) return false;
-    return modelEndpointLegal(obstacles, rule, end);
+    return !traverse.onDisplacementBody(obstacles.board, base);
 }
 
 /// The Force Fields and Walls, by index into `board.tokens`, that a mover of Size 3 or more
@@ -147,7 +150,7 @@ pub fn chargeEndpointLegal(
 /// passed over or ends on is removed at once (rules 8.5.3). Its Unit is still where it started.
 pub fn boardAfterPath(board: *const Board, mover: Mover, path: []const Point) Board {
     assert(path.len > 0);
-    const end: Circle = .{ .centre = path[path.len - 1], .radius = mover.radius };
+    const end = mover.at(path[path.len - 1]);
     const removed = traverse.grassCrossed(board, mover, path) | traverse.grassUnder(board, end);
     var after = board.*;
     after.present &= ~removed;
@@ -173,13 +176,11 @@ fn carriesPiece(board: *const Board, id: ids.TerrainId) bool {
 
 /// The Base going along `path` overlaps `circle` somewhere.
 fn sweepTouches(mover: Mover, path: []const Point, circle: Circle) bool {
-    const reach = circle.radius + mover.radius;
-    if (path.len == 1) return int_math.pointSegmentCloser(circle.centre, .{
-        .a = path[0],
-        .b = path[0],
-    }, reach);
+    if (path.len == 1) {
+        return shapes.legNearBase(.{ .a = path[0], .b = path[0] }, circle, mover.radius);
+    }
     for (path[0 .. path.len - 1], path[1..]) |a, b| {
-        if (int_math.pointSegmentCloser(circle.centre, .{ .a = a, .b = b }, reach)) return true;
+        if (shapes.legNearBase(.{ .a = a, .b = b }, circle, mover.radius)) return true;
     }
     return false;
 }
@@ -196,16 +197,17 @@ fn withinAnyZone(zones: []const measure.Zone, base: Circle) bool {
 fn nearEnemy(obstacles: *const Obstacles, base: Circle, spared: []const UnitId) bool {
     const mover = obstacles.mover;
     for (obstacles.board.bodies) |body| {
+        // R-197, R-198: a model that may end on a DISPLACEMENT Model may end beside it too.
+        if (body.decoy or mover.decoy or body.displacement) continue;
         if (body.owner == mover.owner or body.flying != mover.flying) continue;
         if (std.mem.findScalar(UnitId, spared, body.unit) != null) continue;
         if (!mover.flying) {
             if (shapes.circlesWithin(base, body.circle, limits.engagement_range)) return true;
             continue;
         }
-        const grown: Circle = .{
-            .centre = base.centre,
-            .radius = base.radius + limits.engagement_range,
-        };
+        // Growing a capsule base is growing its radius.
+        var grown = base;
+        grown.radius += limits.engagement_range;
         if (shapes.circlesOverlap(grown, body.circle)) return true;
     }
     return false;
@@ -218,9 +220,10 @@ fn engagesUnit(board: *const Board, mover: Mover, end: Point, unit: UnitId) bool
         .owner = mover.owner,
         // Engagement does not ask which Model.
         .model = 0,
-        .circle = .{ .centre = end, .radius = mover.radius },
+        .circle = mover.at(end),
         .size = mover.size,
         .flying = mover.flying,
+        .decoy = mover.decoy,
     };
     for (board.bodies) |body| {
         if (body.unit != unit) continue;

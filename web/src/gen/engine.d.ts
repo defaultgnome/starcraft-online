@@ -49,7 +49,8 @@ export type Command =
   | { remove_casualties: CommandRemoveCasualties }
   | { mission_action: CommandMissionAction }
   | { concede: Record<string, never> }
-  | { ability_input: CommandAbilityInput };
+  | { ability_input: CommandAbilityInput }
+  | { displace: CommandDisplace };
 
 export type Event =
   | { phase_started: EventPhaseStarted }
@@ -115,9 +116,10 @@ export type Decision =
   | { unit_turn: DecisionUnitTurn }
   | { charge_move: DecisionChargeMove }
   | { casualties: DecisionCasualties }
-  | { ability_input: DecisionAbilityInput };
+  | { ability_input: DecisionAbilityInput }
+  | { displacement: DecisionDisplacement };
 
-export type Rejection = "no_decision_pending" | "not_your_decision" | "command_retired" | "wrong_decision" | "unit_not_found" | "unit_not_yours" | "already_activated" | "not_eligible_now" | "unit_in_reserves" | "unit_engaged" | "unit_not_engaged" | "not_enough_supply" | "path_blocked" | "path_too_long" | "end_illegal" | "not_in_coherency" | "deploy_refused" | "in_zone_of_influence" | "target_illegal" | "target_out_of_range" | "target_not_visible" | "weapon_wrong_phase" | "weapon_already_fired" | "weapon_needs_siege_mode" | "template_not_supported" | "charge_targets_illegal" | "ability_wrong_phase" | "ability_used_up" | "ability_not_implemented" | "cost_unpaid" | "payment_illegal" | "reaction_used" | "casualty_illegal" | "waypoints_too_many" | "pass_not_allowed" | "game_over" | "too_many_tokens" | "board_full";
+export type Rejection = "no_decision_pending" | "not_your_decision" | "command_retired" | "wrong_decision" | "unit_not_found" | "unit_not_yours" | "already_activated" | "not_eligible_now" | "unit_in_reserves" | "unit_engaged" | "unit_not_engaged" | "not_enough_supply" | "path_blocked" | "path_too_long" | "end_illegal" | "not_in_coherency" | "deploy_refused" | "in_zone_of_influence" | "target_illegal" | "target_out_of_range" | "target_not_visible" | "weapon_wrong_phase" | "weapon_already_fired" | "weapon_needs_siege_mode" | "template_not_supported" | "template_misplaced" | "charge_targets_illegal" | "ability_wrong_phase" | "ability_used_up" | "ability_not_implemented" | "cost_unpaid" | "payment_illegal" | "reaction_used" | "casualty_illegal" | "waypoints_too_many" | "pass_not_allowed" | "game_over" | "too_many_tokens" | "board_full";
 
 export type ActionKind = "deploy" | "move" | "disengage" | "hold" | "run" | "ranged_attack" | "charge" | "close_ranks" | "close_combat_attack" | "sabotage" | "gather" | "ability";
 
@@ -226,12 +228,14 @@ export interface Spot {
   model: number;
   at: Point | null;
   in_coherency: boolean;
+  facing: number;
 }
 
 export interface FollowersInput {
   view: GameView;
   move: Move;
   followers: Point[];
+  follower_facings: number[];
 }
 
 export interface FollowersCheck {
@@ -269,6 +273,10 @@ export interface UnitInput {
   unit: number;
 }
 
+export interface TokenBaseInput {
+  kind: TokenKind;
+}
+
 export interface ValidTargetsInput {
   view: GameView;
   unit: number;
@@ -280,6 +288,24 @@ export interface TargetOption {
   dice: number;
   spotter: EventModelRef | null;
   uses: AbilityId | null;
+}
+
+export interface BlastCoverInput {
+  view: GameView;
+  centre: Point | null;
+  attack: CommandAttack | null;
+}
+
+export interface BlastCover {
+  centre: Point;
+  radius: number;
+  units: CoveredUnit[];
+}
+
+export interface CoveredUnit {
+  unit: number;
+  models: number[];
+  spillover: boolean;
 }
 
 export interface UnitWeapon {
@@ -455,6 +481,8 @@ export interface CommandUnitPath {
   from: Point | null;
   followers: Point[];
   via: DeployVia;
+  facing: number | null;
+  follower_facings: number[];
 }
 
 export interface CommandUnitOnly {
@@ -469,6 +497,8 @@ export interface CommandAttack {
   close_ranks: LeaderPath | null;
   targets: number[];
   uses: AbilityId | null;
+  target_model: number | null;
+  template_at: Point | null;
 }
 
 export interface CommandCharge {
@@ -499,6 +529,7 @@ export interface CommandUseAbility {
   option: number;
   path: LeaderPath | null;
   discounts: Discount[];
+  facings: number[];
 }
 
 export interface CommandDeclareCharge {
@@ -513,6 +544,8 @@ export interface CommandChargeMove {
   waypoints: Point[];
   followers: Point[];
   impact: number[];
+  facing: number | null;
+  follower_facings: number[];
 }
 
 export interface CommandRemoveCasualties {
@@ -531,6 +564,10 @@ export interface CommandAbilityInput {
   decline: boolean;
 }
 
+export interface CommandDisplace {
+  to: Point;
+}
+
 export interface EventPhaseStarted {
   round: number;
   phase: Phase;
@@ -540,6 +577,7 @@ export interface EventModelMoved {
   unit: number;
   model: number;
   to: Point;
+  facing: number;
 }
 
 export interface EventDiceRolled {
@@ -596,6 +634,7 @@ export interface EventLeadingModelMoved {
   unit: number;
   model: number;
   path: Point[];
+  facing: number;
 }
 
 export interface EventTerrainRemoved {
@@ -785,6 +824,13 @@ export interface DecisionAbilityInput {
   kind: DecisionInputKind;
 }
 
+export interface DecisionDisplacement {
+  player: number;
+  unit: number;
+  leader: number;
+  thing: DecisionDisplacementThing;
+}
+
 export interface ClientMessageSubscribe {
   last_seq: number;
 }
@@ -865,8 +911,8 @@ export interface ArmySlotCounts {
   core: number;
   elite: number;
   support: number;
-  air: number;
   hero: number;
+  rockstar: number;
 }
 
 export interface ListUnitLine {
@@ -883,6 +929,7 @@ export interface Move {
   distance: number | null;
   charge_targets: number[];
   ability: AbilityId | null;
+  facing: number | null;
 }
 
 export type MoveCheckProblem = "end_illegal" | "no_way" | "blocked" | "too_far" | "target_not_engaged" | "not_previewed" | "disengage_fails" | "in_reserves";
@@ -903,11 +950,14 @@ export interface Reach {
   unit: number;
   leader: number;
   distance: number | null;
+  facing: number | null;
 }
 
-export type AbilityId = "a_13_flash_grenade_launcher" | "additional_supply_depots" | "adrenal_glands" | "adrenal_overload" | "advanced_medic_facilities" | "advanced_training" | "aftershock_rounds" | "anakh_sun" | "ancestral_wisdom" | "ancient_pride" | "ancillary_carapace" | "anti_armour_missile" | "ares_class_targeting_system" | "armed_and_ready" | "battle_preparation" | "biological_structure" | "blink" | "bloated_bile_ducts" | "bombard" | "bound_by_the_khala" | "bound_by_the_khala_reaction" | "brood_instinct" | "broodmother" | "burrow" | "burrow_ambush" | "carapace" | "charge" | "combat_shield" | "commander" | "commando_stimpack" | "comsat_station" | "concussive_shells" | "consume" | "coordinated_strike" | "corrosive_bile" | "corvid_reactor" | "creep_removal" | "creep_speed" | "creep_spread" | "crushing_grip" | "crystalline_alloy" | "daeuhl" | "dark_swarm" | "darkness_descends" | "debilitating_claws" | "debilitating_saliva" | "deep_tunnel" | "deploy_auto_turret" | "detection" | "devastating_charge" | "domineering_presence" | "excrete_creep" | "executors_will" | "explosive_shrapnel_shells" | "extended_claws" | "farsight" | "feedback" | "feral_rage" | "field_repair" | "for_the_ancients" | "force_field" | "force_wall" | "freedom_fighters" | "fury_of_the_nerazim" | "fury_unyielding" | "gestate_dark_swarm" | "ghost_visor" | "glial_reconstitution" | "go_go_go" | "grenades_frag" | "griffin_support" | "grooved_spines" | "ground_armor" | "ground_weapons" | "guardian_shell" | "guardian_shield" | "hallucination" | "head_shot" | "heavy_plating" | "hierarchs_stand" | "holo_decoy" | "hydriodic_bile" | "improved_barrier" | "indomitable" | "infantry_armor" | "infantry_weapons" | "infested_drop" | "instinctive_reaction" | "internal_tech_module" | "khalas_gift" | "khassar_de_templari" | "kinetic_foam" | "large" | "laser_targeting_systems" | "leap" | "leaping_strike" | "leg_enhancements" | "lets_have_a_blast" | "lie_in_wait" | "life_support" | "lightning_dash" | "living_glob_of_tissue" | "lunge" | "lurking" | "magrail_munitions" | "malevolent_matriarch" | "mark_for_death" | "mass_recall" | "medpack" | "metabolic_boost" | "might_of_the_nerazim" | "missile_attacks" | "mode_transformation" | "mutating_carapace" | "my_life_for_aiur" | "nasty_surprise" | "nerazim_farsight" | "omega_network" | "one_with_the_shadows" | "operational_efficiency" | "optical_flare" | "orders" | "our_duty_is_unending" | "our_minds_as_one" | "oversight_mode" | "path_of_shadows" | "personal_transport" | "phase" | "phase_prism" | "phase_reactor_suit" | "photon_overcharge" | "plague" | "plasma_shields" | "pneumatized_carapace" | "point_blank" | "poisonous_essence" | "potent_bile" | "pound_em_flat" | "precognition" | "predation" | "prophetic_vision" | "psi_lightning" | "psionic_gale" | "psionic_link" | "psionic_presence" | "psionic_storm" | "psionic_transfer" | "pylon_warp_in" | "quick_strikes" | "raiders_roll" | "rapid_burrowing" | "rapid_ingress" | "rapid_reinforcements" | "raptor_strain" | "ravager_morph" | "reactive_tissue" | "ready_for_dust_off" | "ready_for_pickup" | "regeneration" | "resonating_glaives" | "restoration" | "roachling_infestation" | "scanner_sweep" | "scourge_queen" | "seeker_missile" | "sentenced_to_death" | "shadow_strike" | "shaped_blast" | "shield_overcharge" | "shield_overcharge_reaction" | "slugthrower" | "smart_shells" | "solid_field_projectors" | "source_of_creep" | "spawn_creep_tumor" | "spawn_larva" | "spec_ops_armour" | "speed_on_creep" | "squadron" | "stabilizer_medpacks" | "stimpack" | "strap_in" | "strategic_recall" | "super_stimpack" | "suppression_shells" | "surveillance" | "tactical_retreat" | "tactical_stealth_suit" | "target_lock" | "telekinetic_push" | "terran_tenacity" | "timing_push" | "titan_killers" | "transfusion" | "tunnel_network" | "tunneling_claws" | "vehicle_plating" | "vehicle_weapons" | "veil_of_shadows" | "ventral_sacs" | "veteran_of_tarsonis" | "void_blink" | "void_prison" | "warp_conduit" | "warp_in" | "we_stand_as_one" | "weapons_of_the_firstborn" | "wild_mutation" | "zealous_charge" | "zealous_round" | "zerg_creep" | "zergling_reconstitution";
+export type TokenKind = "faction_indicator" | "creep_tumor" | "shade" | "corrosive_bile" | "force_field" | "force_wall" | "dark_swarm" | "psionic_storm" | "bile_bomb" | "ravager_burrow";
 
-export type WeaponId = "acid_saliva" | "acid_spines" | "agg_12" | "autocannon" | "bayonet" | "beam" | "bile_bomb" | "blades" | "c_14_rifle" | "c_20a_canister_rifle" | "cancerous_bite" | "claws" | "combat_knife" | "commando_rifle" | "disruption_beam" | "energy_blast" | "glaive_cannon" | "glaive_strike" | "haywire_missiles" | "hellfire_missiles" | "hellfire_shotgun" | "justice_revolver" | "left_phase_disruptor" | "left_photon_disruptor" | "master_warp_blade" | "monomolecular_blade" | "needle_spines" | "particle_disruptors" | "plasma_discharge" | "psi_blades" | "psi_blast" | "quad_k12" | "railguns" | "resonance_beam" | "right_phase_disruptor" | "right_photon_disruptor" | "rocket_launcher" | "rolling_over" | "scatter_missiles" | "scythe" | "shock_cannon" | "shredding_claws" | "stomp" | "strike" | "talons" | "twilight_blades_strike" | "twilight_blades_sweep" | "twin_cannon" | "underbelly_machine_gun" | "vile_claws" | "zagara_s_acid_spines" | "zagara_s_talons";
+export type AbilityId = "a_13_flash_grenade_launcher" | "additional_supply_depots" | "adrenal_glands" | "adrenal_overload" | "advanced_medic_facilities" | "advanced_training" | "aftershock_rounds" | "anakh_sun" | "ancestral_wisdom" | "ancient_pride" | "ancillary_carapace" | "anti_armour_missile" | "ares_class_targeting_system" | "armed_and_ready" | "battle_preparation" | "biological_structure" | "black_party" | "blink" | "bloated_bile_ducts" | "bombard" | "bound_by_the_khala" | "bound_by_the_khala_reaction" | "brood_instinct" | "broodmother" | "burrow" | "burrow_ambush" | "carapace" | "charge" | "combat_shield" | "commander" | "commando_stimpack" | "comsat_station" | "concussive_shells" | "consume" | "coordinated_strike" | "corrosive_bile" | "corvid_reactor" | "creep_removal" | "creep_speed" | "creep_spread" | "crushing_grip" | "crystalline_alloy" | "daeuhl" | "dark_swarm" | "darkness_descends" | "debilitating_claws" | "debilitating_saliva" | "decoy" | "deep_tunnel" | "deploy_auto_turret" | "detection" | "devastating_charge" | "domineering_presence" | "excrete_creep" | "executors_will" | "explosive_shrapnel_shells" | "extended_claws" | "farsight" | "feedback" | "feral_rage" | "field_repair" | "for_the_ancients" | "force_field" | "force_wall" | "freedom_fighters" | "fury_of_the_nerazim" | "fury_unyielding" | "gestate_dark_swarm" | "ghost_visor" | "glial_reconstitution" | "gliding" | "go_go_go" | "grenades_frag" | "griffin_support" | "grooved_spines" | "ground_armor" | "ground_weapons" | "guardian_shell" | "guardian_shield" | "hallucination" | "have_a_nice_day" | "head_shot" | "heavy_plating" | "hierarchs_stand" | "holo_decoy" | "hydriodic_bile" | "improved_barrier" | "indomitable" | "infantry_armor" | "infantry_weapons" | "infested_drop" | "instinctive_reaction" | "internal_tech_module" | "khalai_ingenuity" | "khalas_gift" | "khassar_de_templari" | "kinetic_foam" | "large" | "laser_targeting_systems" | "leap" | "leaping_strike" | "leg_enhancements" | "lethal_hologram" | "lets_have_a_blast" | "lie_in_wait" | "life_support" | "lightning_dash" | "living_glob_of_tissue" | "lunge" | "lurking" | "magrail_munitions" | "malevolent_matriarch" | "mark_for_death" | "mass_recall" | "medpack" | "metabolic_boost" | "might_of_the_nerazim" | "missile_attacks" | "mode_transformation" | "mutating_carapace" | "my_life_for_aiur" | "nasty_surprise" | "nerazim_farsight" | "omega_network" | "omega_worm_network" | "one_with_the_shadows" | "operational_efficiency" | "optical_flare" | "orders" | "our_duty_is_unending" | "our_minds_as_one" | "oversight_mode" | "overwatch" | "path_of_shadows" | "personal_transport" | "phase" | "phase_prism" | "phase_reactor_suit" | "photon_overcharge" | "plague" | "plasma_shields" | "pneumatized_carapace" | "point_blank" | "point_defense_laser" | "poisonous_essence" | "potent_bile" | "pound_em_flat" | "power_of_the_horde" | "precognition" | "predation" | "prophetic_vision" | "psi_lightning" | "psionic_gale" | "psionic_link" | "psionic_presence" | "psionic_storm" | "psionic_transfer" | "pylon_warp_conduit" | "pylon_warp_in" | "quick_strikes" | "raiders_roll" | "rapid_burrowing" | "rapid_ingress" | "rapid_reinforcements" | "raptor_strain" | "ravager_morph" | "reactive_tissue" | "ready_for_dust_off" | "ready_for_pickup" | "regeneration" | "resonating_glaives" | "restoration" | "ride_the_lightning" | "roachling_infestation" | "scanner_sweep" | "scourge_queen" | "seeker_missile" | "sentenced_to_death" | "shadow_strike" | "shaped_blast" | "shield_overcharge" | "shield_overcharge_reaction" | "slugthrower" | "smart_shells" | "solid_field_projectors" | "source_of_creep" | "spawn_creep_tumor" | "spawn_larva" | "spec_ops_armour" | "speed_on_creep" | "squadron" | "stabilizer_medpacks" | "stage_dive" | "stimpack" | "strap_in" | "strategic_recall" | "structure" | "super_stimpack" | "suppression_shells" | "surprise" | "surveillance" | "tactical_retreat" | "tactical_stealth_suit" | "target_lock" | "telekinetic_push" | "terran_tenacity" | "timed_life" | "timing_push" | "titan_killers" | "transfusion" | "tunnel_network" | "tunneling_claws" | "underdeveloped_claws" | "vehicle_plating" | "vehicle_weapons" | "veil_of_shadows" | "ventral_sacs" | "veteran_of_tarsonis" | "void_blink" | "void_prison" | "warp_conduit" | "warp_in" | "we_stand_as_one" | "weapons_of_the_firstborn" | "wild_mutation" | "zealous_charge" | "zealous_round" | "zerg_creep" | "zergling_reconstitution";
+
+export type WeaponId = "acid_saliva" | "acid_spines" | "agg_12" | "autocannon" | "bayonet" | "beam" | "bile_bomb" | "blades" | "c_14_rifle" | "c_20a_canister_rifle" | "cancerous_bite" | "claws" | "combat_knife" | "commando_rifle" | "disruption_beam" | "energy_blast" | "gauss_cannon" | "glaive_cannon" | "glaive_strike" | "haywire_missiles" | "hellfire_missiles" | "hellfire_shotgun" | "impala_axe" | "impala_rifle" | "justice_revolver" | "left_phase_disruptor" | "left_photon_disruptor" | "master_warp_blade" | "monomolecular_blade" | "needle_spines" | "particle_disruptors" | "plasma_discharge" | "psi_blades" | "psi_blast" | "quad_k12" | "railguns" | "resonance_beam" | "right_phase_disruptor" | "right_photon_disruptor" | "rocket_launcher" | "rolling_over" | "scatter_missiles" | "scythe" | "shock_cannon" | "shredding_claws" | "stomp" | "strike" | "talons" | "twilight_blades_strike" | "twilight_blades_sweep" | "twin_cannon" | "underbelly_machine_gun" | "vile_claws" | "zagara_s_acid_spines" | "zagara_s_talons";
 
 export type UpgradeId = "a_13_flash_grenade_launcher" | "adrenal_glands" | "advanced_medic_facilities" | "agg_12" | "ancillary_carapace" | "ares_class_targeting_system" | "bayonet" | "bloated_bile_ducts" | "burrow_ambush" | "c_14_rifle" | "cancerous_bite" | "combat_shield" | "coordinated_strike" | "corvid_reactor" | "creep_speed" | "domineering_presence" | "explosive_shrapnel_shells" | "farsight" | "for_the_ancients" | "fury_of_the_nerazim" | "fury_unyielding" | "glaive_strike" | "glial_reconstitution" | "grenades_frag" | "grooved_spines" | "guidance" | "hallucination" | "haywire_missiles" | "hydriodic_bile" | "internal_tech_module" | "kinetic_foam" | "laser_targeting_systems" | "left_phase_disruptor" | "leg_enhancements" | "lurking" | "mode_transformation" | "my_life_for_aiur" | "path_of_shadows" | "plague" | "potent_bile" | "psionic_storm" | "resonating_glaives" | "right_phase_disruptor" | "rocket_launcher" | "scatter_missiles" | "seeker_missile" | "shaped_blast" | "shield_overcharge" | "shredding_claws" | "slugthrower" | "smart_shells" | "solid_field_projectors" | "stabilizer_medpacks" | "tunneling_claws" | "veteran_of_tarsonis" | "we_stand_as_one" | "zealous_round";
 
@@ -983,11 +1033,12 @@ export interface Terrain {
   group: number | null;
 }
 
-export type UnitProfileId = "marine" | "marauder" | "medic" | "jim_raynor" | "raynors_raider" | "goliath" | "siege_tank" | "nova_stealth" | "nova_assault" | "spec_ops_marauder" | "raven" | "zergling" | "raptor" | "swarmling" | "kerrigan_swarm_raptor" | "roach" | "vile" | "corpser" | "hydralisk" | "queen" | "kerrigan" | "ravager" | "zagara" | "defiler" | "vileling" | "bile_launcher" | "zealot" | "praetor_guard" | "stalker" | "sentry" | "adept" | "artanis" | "immortal" | "zeratul" | "nerazim_watchers" | "tassadar" | "high_templar" | "twilight_templar";
+export type UnitProfileId = "marine" | "marauder" | "medic" | "jim_raynor" | "raynors_raider" | "goliath" | "siege_tank" | "nova_stealth" | "nova_assault" | "spec_ops_marauder" | "raven" | "zergling" | "raptor" | "swarmling" | "kerrigan_swarm_raptor" | "roach" | "vile" | "corpser" | "hydralisk" | "queen" | "kerrigan" | "ravager" | "zagara" | "defiler" | "vileling" | "bile_launcher" | "zealot" | "praetor_guard" | "stalker" | "sentry" | "adept" | "artanis" | "immortal" | "zeratul" | "nerazim_watchers" | "tassadar" | "high_templar" | "twilight_templar" | "auto_turret" | "holo_decoy" | "point_defense_drone" | "sabotage_drone" | "roachling" | "omega_worm" | "pylon" | "tauren_marine";
 
 export interface Model {
   position: Point;
   base: Base;
+  facing: number;
   damage: number;
 }
 
@@ -1028,11 +1079,12 @@ export interface EdgeRef {
   to: number;
 }
 
-export type TokenKind = "faction_indicator" | "creep_tumor" | "shade" | "corrosive_bile" | "force_field" | "force_wall" | "dark_swarm" | "psionic_storm" | "bile_bomb" | "ravager_burrow";
-
 export interface Circle {
   centre: Point;
   radius: number;
+  half_spine: number;
+  facing: number;
+  cross: boolean;
 }
 
 export type EndReason = "concede" | "instant_win" | "final_score";
@@ -1050,6 +1102,8 @@ export interface LeaderPath {
   to: Point;
   waypoints: Point[];
   followers: Point[];
+  facing: number | null;
+  follower_facings: number[];
 }
 
 export type Target =
@@ -1083,6 +1137,10 @@ export type DecisionUnitTurnStage = "before_action" | "in_action" | "after_actio
 
 export type DecisionInputKind = "generic" | "targets" | "path";
 
+export type DecisionDisplacementThing =
+  | { token: number }
+  | { unit: number };
+
 export type ClientMessageSaveAction = "propose" | "accept" | "withdraw";
 
 export interface RoomStatus {
@@ -1102,7 +1160,7 @@ export type ServerMessageRejectReason =
 
 export type NoticeReason = "unknown_channel" | "too_many_subscriptions" | "no_commands" | "room_unavailable";
 
-export type ListRule = "faction_card_missing" | "too_many_units" | "too_many_tactical_cards" | "no_units" | "tactical_card_wrong_faction" | "tactical_card_needs_faction_card" | "tactical_card_unique_repeated" | "creep_card_missing" | "creep_card_not_allowed" | "creep_card_needs_faction_card" | "mission_cards_count" | "deployment_cards_count" | "mission_card_repeated" | "deployment_card_repeated" | "mission_card_wrong_scale" | "deployment_card_wrong_scale" | "unit_wrong_faction" | "unit_needs_faction_card" | "unit_unique_repeated" | "unit_exclusive" | "composition_invalid" | "too_many_upgrades" | "upgrade_not_on_card" | "upgrade_repeated" | "specialists_exceed_models" | "upgrades_replace_same_weapon" | "slots_exceeded" | "minerals_exceeded" | "gas_exceeded";
+export type ListRule = "faction_card_missing" | "too_many_units" | "too_many_tactical_cards" | "no_units" | "tactical_card_wrong_faction" | "tactical_card_needs_faction_card" | "tactical_card_unique_repeated" | "creep_card_missing" | "creep_card_not_allowed" | "creep_card_needs_faction_card" | "mission_cards_count" | "deployment_cards_count" | "mission_card_repeated" | "deployment_card_repeated" | "mission_card_wrong_scale" | "deployment_card_wrong_scale" | "unit_wrong_faction" | "unit_needs_faction_card" | "unit_unique_repeated" | "unit_exclusive" | "summoned_unit" | "composition_invalid" | "too_many_upgrades" | "upgrade_not_on_card" | "upgrade_repeated" | "specialists_exceed_models" | "upgrades_replace_same_weapon" | "slots_exceeded" | "minerals_exceeded" | "gas_exceeded";
 
 export type ListLocation =
   | { list: Record<string, never> }
@@ -1138,6 +1196,7 @@ export interface TriggerModelDestroyed {
 export interface TriggerAction {
   unit: number;
   action: ActionKind;
+  leader: number | null;
 }
 
 export interface TriggerAttackResolved {
@@ -1198,7 +1257,9 @@ export interface Portal {
 export type TerrainKind = "wall" | "platform" | "ramp" | "grass";
 
 export type Base =
-  | { circle: BaseCircle };
+  | { circle: BaseCircle }
+  | { oval: BaseCapsule }
+  | { cross: BaseCapsule };
 
 export type EffectKind =
   | { buff: EffectChange }
@@ -1254,10 +1315,15 @@ export interface ListLocationUpgradeAt {
   upgrade: number;
 }
 
-export type ArmySlot = "core" | "elite" | "support" | "air" | "hero";
+export type ArmySlot = "core" | "elite" | "support" | "hero" | "rockstar";
 
 export interface BaseCircle {
   radius: number;
+}
+
+export interface BaseCapsule {
+  radius: number;
+  half_spine: number;
 }
 
 export interface EffectChange {
@@ -1413,11 +1479,21 @@ export interface EngineExports {
   measure(ptr: number, len: number): number;
   /**
    * JSON `ValidTargetsInput` in, `WasmResult<TargetOption[]>` out: what the weapon may
-   * be aimed at without a spotter. None for a template weapon.
+   * be aimed at without a spotter. None for a Flamer Template weapon.
    */
   validTargets(ptr: number, len: number): number;
+  /**
+   * JSON `BlastCoverInput` in, `WasmResult<BlastCover>` out: the Models a Blast Template
+   * covers, for a weapon's `attack` (centred on its target Model) or an ability's `centre`.
+   */
+  blastCover(ptr: number, len: number): number;
   /** JSON `UnitInput` in, `WasmResult<UnitWeapon[]>` out: weapons by loadout slot. */
   unitWeapons(ptr: number, len: number): number;
+  /**
+   * JSON `TokenBaseInput` in, `WasmResult<Base | null>` out: what a token of the kind is
+   * set as (a Force Wall is an oval); null while the data gives it no size.
+   */
+  tokenBase(ptr: number, len: number): number;
   /**
    * JSON `UnitInput` in, `WasmResult<number[]>` out: the enemy Units a Charge may name.
    * Distance is not considered.

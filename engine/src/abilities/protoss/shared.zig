@@ -36,13 +36,13 @@ pub fn spotsRefusal(
     for (use.targets) |target| {
         if (target != .point) return .target_illegal;
     }
-    const size = tokens.radius(kind) orelse return .ability_not_implemented;
+    const size = tokens.base(kind) orelse return .ability_not_implemented;
     if (tokens.refusal(reader.view, count)) |why| return why;
     for (use.targets, 0..) |target, index| {
-        const circle: geometry.Circle = .{ .centre = target.point, .radius = size };
+        const circle = size.at(target.point, use.facingAt(index, 0));
         if (tokens.placeable(reader, circle, rule)) |why| return why;
-        for (use.targets[0..index]) |earlier| {
-            const other: geometry.Circle = .{ .centre = earlier.point, .radius = size };
+        for (use.targets[0..index], 0..) |earlier, before| {
+            const other = size.at(earlier.point, use.facingAt(before, 0));
             if (geometry.circlesOverlap(circle, other)) return .end_illegal;
         }
     }
@@ -56,14 +56,14 @@ pub fn setTokens(
     kind: Token.Kind,
     from_unit: ?ids.UnitId,
 ) Ctx.Error!u16 {
-    const size = tokens.radius(kind).?;
+    const size = tokens.base(kind).?;
     var last: u16 = undefined;
-    for (use.targets) |target| {
+    for (use.targets, 0..) |target, index| {
         last = try ctx.addToken(.{
             .kind = kind,
             .owner = use.player,
             .from_unit = from_unit,
-            .circle = .{ .centre = target.point, .radius = size },
+            .circle = size.at(target.point, use.facingAt(index, 0)),
             .displacement = kind == .shade,
         });
     }

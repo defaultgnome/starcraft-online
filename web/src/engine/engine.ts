@@ -4,8 +4,11 @@ import type {
   ActionKind,
   Battlefield,
   BattlefieldCheck,
+  BlastCover,
   ClearanceObstacles,
+  CommandAttack,
   EngineExports,
+  Base,
   Event,
   FollowersCheck,
   GameView,
@@ -25,6 +28,7 @@ import type {
   TableLimits,
   TableSettings,
   TargetOption,
+  TokenKind,
   Totals,
   Trigger,
   UnitWeapon,
@@ -49,6 +53,8 @@ export interface MovePreviewCheck {
 export interface HandPlaced {
   model: number;
   at: Point;
+  /** The way it ends facing (R-192); absent: the Leading Model's end facing. */
+  facing?: number;
 }
 
 /** What one Unit sees of another (engine/src/query/sight.zig `Sight`). */
@@ -95,6 +101,12 @@ export interface Engine {
   unitWeapons(view: GameView, unit: number): EngineResult<UnitWeapon[]>;
   /** What the Unit's ranged weapon may be aimed at, with the dice it would roll. */
   validTargets(view: GameView, unit: number, weapon: number): EngineResult<TargetOption[]>;
+  /** The Models a Blast Template covers: a weapon's attack, or an ability's `centre`. */
+  blastCover(
+    view: GameView,
+    centre: Point | null,
+    attack: CommandAttack | null,
+  ): EngineResult<BlastCover>;
   /** The enemy Units a Charge may name. */
   chargeTargets(view: GameView, unit: number): EngineResult<number[]>;
   /** Where a Leading Model may end a Move, Run or Disengage. */
@@ -109,6 +121,8 @@ export interface Engine {
   previewMove(view: GameView, move: Move, placed: HandPlaced[]): EngineResult<MovePreviewCheck>;
   /** Where a Unit in Reserves starts a Deploy to a spot, and whether the spot is in reach. */
   checkDeploy(view: GameView, unit: number, to: Point): EngineResult<DeployCheck>;
+  /** What a token of the kind is set as (a Force Wall is an oval); null with no size yet. */
+  tokenBase(kind: TokenKind): EngineResult<Base | null>;
   /** What `observer` sees of every other Unit on the battlefield, in view order. */
   visibleModelsAll(view: GameView, observer: number): EngineResult<UnitSight[]>;
   /** Closest Bases' edge distance between two Units, and whether they are Engaged. */
@@ -159,11 +173,13 @@ export function engineFrom(exports: EngineExports): Engine {
     triggerNamed: (trigger) => call(exports, exports.triggerNamed, trigger),
     unitWeapons: (view, unit) => ask("unitWeapons", view, { unit }),
     validTargets: (view, unit, weapon) => ask("validTargets", view, { unit, weapon }),
+    blastCover: (view, centre, attack) => ask("blastCover", view, { centre, attack }),
     chargeTargets: (view, unit) => ask("chargeTargets", view, { unit }),
     moveReach: (view, reach) => ask("moveReach", view, { reach }),
     checkMove: (view, move) => ask("checkMove", view, { move }),
     previewMove: (view, move, placed) => ask("previewMove", view, { move, placed }),
     checkDeploy: (view, unit, to) => ask("checkDeploy", view, { unit, to }),
+    tokenBase: (kind) => call(exports, exports.tokenBase, { kind }),
     visibleModelsAll: (view, unit) => ask("visibleModelsAll", view, { unit }),
     measure: (view, a, b) => ask("measure", view, { a, b }),
   };

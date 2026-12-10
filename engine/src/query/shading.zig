@@ -24,6 +24,8 @@ pub const Reach = struct {
     leader: ids.ModelIndex,
     /// How far it may go, at most 3000 (1/100 inch); null is the card's Speed.
     distance: ?u32 = null,
+    /// Which way the Leading Model ends facing; null keeps its facing (R-192).
+    facing: ?geometry.Facing = null,
 };
 
 pub const Shading = struct {
@@ -42,7 +44,8 @@ pub fn moveReach(arena: Allocator, view: *const GameView, reach: Reach) movement
     var scratch: Scratch = .{ .arena = arena };
     const board = try scratch.boardOf(view);
     const reader: Reader = .{ .view = view, .arena = arena, .scratch = &scratch };
-    const leader = try movement.leadingModel(&reader, board, reach.unit, reach.leader);
+    const model = reach.leader;
+    const leader = try movement.leadingModel(&reader, board, reach.unit, model, reach.facing);
     const distance = try movement.distanceOf(&reader, &leader, reach.distance);
     try scratch.check();
     if (distance > shading_distance_max) return error.DistanceTooLong;

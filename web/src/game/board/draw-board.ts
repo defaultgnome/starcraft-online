@@ -1,12 +1,15 @@
 // The board's draw order, bottom layer first.
 import { byId } from "../../data/ids";
 import type { Viewport } from "../../maps/page/viewport";
+import { baseReach } from "./base-shape";
 import type { BoardPalette } from "./board-palette";
 import type { BoardScene } from "./board-state";
 import {
   drawDeployPick,
   drawMarked,
+  drawTemplate,
   drawPreview,
+  drawSpot,
   drawReadout,
   drawRuler,
   drawShading,
@@ -34,12 +37,16 @@ export function drawBoard(
   if (scene.shading.kind === "ok") drawShading(ctx, camera, palette, scene.shading.value);
   drawUnits(ctx, camera, palette, scene, now_ms);
   drawMarked(ctx, camera, palette, scene.view.units, scene.marked);
+  if (scene.blast !== null) drawTemplate(ctx, camera, palette, scene.view.units, scene.blast);
+  if (scene.spot !== null) drawSpot(ctx, camera, palette, scene.spot);
+  for (const token of scene.ghosts) drawSpot(ctx, camera, palette, token);
   if (scene.deployPick !== null) drawDeployPick(ctx, camera, palette, scene.deployPick);
   if (scene.preview.kind === "ok") {
     const preview = scene.preview.value;
     const unit = byId(scene.view.units, preview.move.unit);
     if (unit !== undefined) drawPreview(ctx, camera, palette, unit, preview);
-    const radius = unit?.models[preview.move.leader]?.base.circle.radius;
+    const leader = unit?.models[preview.move.leader];
+    const radius = leader === undefined ? undefined : baseReach(leader.base);
     if (
       scene.readout !== null &&
       radius !== undefined &&

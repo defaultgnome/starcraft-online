@@ -78,6 +78,10 @@ pub const LeaderPath = struct {
     waypoints: []const geometry.Point = &.{},
     /// By follower order; empty places them automatically (R-001).
     followers: []const geometry.Point = &.{},
+    /// Which way the Leading Model ends facing; null keeps its facing (R-192).
+    facing: ?geometry.Facing = null,
+    /// By follower order, beside `followers`; empty: each takes the Leading Model's facing.
+    follower_facings: []const geometry.Facing = &.{},
 };
 
 pub const Command = union(enum) {
@@ -110,6 +114,12 @@ pub const Command = union(enum) {
     concede,
     /// The answer to an `ability_input` Decision.
     ability_input: AbilityInput,
+    /// The answer to a `displacement` Decision: where the thing's centre is set.
+    displace: Displace,
+
+    pub const Displace = struct {
+        to: geometry.Point,
+    };
 
     pub const AbilityInput = struct {
         targets: []const Target = &.{},
@@ -133,6 +143,10 @@ pub const Command = union(enum) {
         followers: []const geometry.Point = &.{},
         /// Deploy only.
         via: DeployVia = .entry_edge,
+        /// Which way the Leading Model ends facing; null keeps its facing (R-192).
+        facing: ?geometry.Facing = null,
+        /// By follower order, beside `followers`; empty: each takes the Leading Model's facing.
+        follower_facings: []const geometry.Facing = &.{},
     };
 
     pub const Attack = struct {
@@ -147,6 +161,12 @@ pub const Command = union(enum) {
         targets: []const ids.UnitId = &.{},
         /// Ranged only: a Reaction of the Unit's used as the attack is declared (R-129).
         uses: ?data.AbilityId = null,
+        /// Blast Template weapons: the Model of `target` the template is centred on (R-178);
+        /// null takes the first one the weapon reaches.
+        target_model: ?ids.ModelIndex = null,
+        /// Blast Template weapons: where the template was slid to, still covering as much of
+        /// that Model's base as it can (R-178); null leaves it centred.
+        template_at: ?geometry.Point = null,
     };
 
     pub const Charge = struct {
@@ -180,6 +200,9 @@ pub const Command = union(enum) {
         option: u8 = 0,
         path: ?LeaderPath = null,
         discounts: []const Discount = &.{},
+        /// Beside `targets`: which way the token set (or moved) at each point faces; a missing
+        /// entry is 0 for a new token and the token's own facing for a moved one (R-195).
+        facings: []const geometry.Facing = &.{},
     };
 
     pub const DeclareCharge = struct {
@@ -198,6 +221,10 @@ pub const Command = union(enum) {
         /// battlefield; empty is the default split (R-102). Not `u8`: std.json writes a
         /// `[]const u8` as a string.
         impact: []const u16 = &.{},
+        /// Which way the Leading Model ends facing; null keeps its facing (R-192).
+        facing: ?geometry.Facing = null,
+        /// By follower order, beside `followers`; empty: each takes the Leading Model's facing.
+        follower_facings: []const geometry.Facing = &.{},
     };
 
     pub const RemoveCasualties = struct {

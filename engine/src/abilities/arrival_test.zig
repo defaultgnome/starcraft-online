@@ -543,6 +543,75 @@ test "FAQ a Faction Indicator deploy: the Leading Model in Base-to-Base contact 
     try expectEqual(0, places_heard);
 }
 
+test "DISPLACEMENT: a deploy at an indicator sets a token under the Leading Model beside it" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    _ = try begin(&s);
+    try s.deal(1, &.{.{ .card = .{ .tactical = .overcharged_nexus } }});
+    const token = try indicator(&s, at(1500, 1500));
+    const marines = try s.unit(0, .marine, 1, &.{});
+    try s.apply(.{ .token_added = .{
+        .id = tokens.nextId(s.view()),
+        .kind = .shade,
+        .owner = 1,
+        .from_unit = null,
+        .circle = .{ .centre = at(1700, 1500), .radius = 100 },
+        .displacement = true,
+    } });
+    var ctx = indicatorUser(&s);
+    heard_via = null;
+    moves_heard = 0;
+    const to = at(1500 + 50 + radius, 1500);
+    const deploying = arrival_file.deployAtIndicator(&ctx, marines, token, .{ .to = to });
+    const deployed = try run(&ctx, deploying);
+    try expectEqual(null, deployed);
+    // The Leading Model's player is asked; the clock's answer is the spot nearest where it lay.
+    try expectEqual(0, s.view().decisionTop().?.displacement.player);
+    // Nothing heard of the arrival until the token is set.
+    try expectEqual(0, moves_heard);
+    try expect(heard_via == null);
+    try expect((try s.command(0, .timeout)) == .accepted);
+    try expectEqual(1, moves_heard);
+    try expectEqual(token, heard_via.?.faction_indicator.token);
+    const lead = s.unitOf(marines).models[0];
+    const shade = s.view().tokens[s.view().tokens.len - 1].circle;
+    try expect(!engine.geometry.circlesOverlap(shade, .{
+        .centre = lead.position,
+        .radius = lead.base.circle.radius,
+    }));
+    try expect(engine.geometry.inBaseContact(shade, .{
+        .centre = lead.position,
+        .radius = lead.base.circle.radius,
+    }));
+}
+
+test "DISPLACEMENT: the Reaction to an indicator deploy opens once the token is set, once" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    _ = try begin(&s);
+    try s.deal(1, &.{.{ .card = .{ .tactical = .overcharged_nexus } }});
+    const token = try indicator(&s, at(1500, 1500));
+    const marines = try s.unit(0, .marine, 1, &.{});
+    try s.apply(.{ .token_added = .{
+        .id = tokens.nextId(s.view()),
+        .kind = .shade,
+        .owner = 1,
+        .from_unit = null,
+        .circle = .{ .centre = at(1700, 1500), .radius = 100 },
+        .displacement = true,
+    } });
+    s.useAbilities(&withRealPhotonOvercharge);
+    var ctx = s.ctx(0, .ventral_sacs);
+    const to = at(1500 + 50 + radius, 1500);
+    const deploying = arrival_file.deployAtIndicator(&ctx, marines, token, .{ .to = to });
+    try expectEqual(null, try run(&ctx, deploying));
+    for (s.view().decisions) |pending| try expect(pending != .reaction_window);
+    try expect((try s.command(0, .timeout)) == .accepted);
+    try expectEqual(1, s.view().decisionTop().?.reaction_window.player);
+    _ = (try s.command(1, .decline_reaction)).accepted;
+    for (s.view().decisions) |pending| try expect(pending != .reaction_window);
+}
+
 test "FAQ an indicator an enemy blocks wastes the deploy" {
     var s = GameScenario.init(table);
     defer s.deinit();

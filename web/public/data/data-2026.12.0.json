@@ -7,6 +7,7 @@
       "faction": "terran",
       "wave": 1,
       "slot": "core",
+      "summoned": false,
       "unique": false,
       "variant_of": null,
       "faction_card_required": null,
@@ -19,6 +20,9 @@
       "shield": null,
       "size": 2,
       "base_diameter_mm": 32,
+      "base_shape": {
+        "round": {}
+      },
       "composition": [
         {
           "models": 6,
@@ -296,6 +300,7 @@
       "faction": "terran",
       "wave": 1,
       "slot": "core",
+      "summoned": false,
       "unique": false,
       "variant_of": null,
       "faction_card_required": null,
@@ -308,6 +313,9 @@
       "shield": null,
       "size": 2,
       "base_diameter_mm": 50,
+      "base_shape": {
+        "round": {}
+      },
       "composition": [
         {
           "models": 2,
@@ -495,6 +503,7 @@
       "faction": "terran",
       "wave": 1,
       "slot": "support",
+      "summoned": false,
       "unique": false,
       "variant_of": null,
       "faction_card_required": null,
@@ -507,6 +516,9 @@
       "shield": null,
       "size": 2,
       "base_diameter_mm": 32,
+      "base_shape": {
+        "round": {}
+      },
       "composition": [
         {
           "models": 3,
@@ -674,6 +686,7 @@
       "faction": "terran",
       "wave": 1,
       "slot": "hero",
+      "summoned": false,
       "unique": true,
       "variant_of": null,
       "faction_card_required": "raynors_raiders",
@@ -686,6 +699,9 @@
       "shield": null,
       "size": 2,
       "base_diameter_mm": 40,
+      "base_shape": {
+        "round": {}
+      },
       "composition": [
         {
           "models": 1,
@@ -871,6 +887,7 @@
       "faction": "terran",
       "wave": 1,
       "slot": "core",
+      "summoned": false,
       "unique": false,
       "variant_of": "marine",
       "faction_card_required": "raynors_raiders",
@@ -883,6 +900,9 @@
       "shield": null,
       "size": 2,
       "base_diameter_mm": 32,
+      "base_shape": {
+        "round": {}
+      },
       "composition": [
         {
           "models": 6,
@@ -1005,6 +1025,7 @@
       "faction": "terran",
       "wave": 1,
       "slot": "elite",
+      "summoned": false,
       "unique": false,
       "variant_of": null,
       "faction_card_required": null,
@@ -1017,6 +1038,9 @@
       "shield": null,
       "size": 3,
       "base_diameter_mm": 80,
+      "base_shape": {
+        "round": {}
+      },
       "composition": [
         {
           "models": 1,
@@ -1305,6 +1329,7 @@
       "faction": "terran",
       "wave": 2,
       "slot": "elite",
+      "summoned": false,
       "unique": false,
       "variant_of": null,
       "faction_card_required": null,
@@ -1317,6 +1342,9 @@
       "shield": null,
       "size": 2,
       "base_diameter_mm": 150,
+      "base_shape": {
+        "round": {}
+      },
       "composition": [
         {
           "models": 1,
@@ -1571,6 +1599,7 @@
       "faction": "terran",
       "wave": 3,
       "slot": "hero",
+      "summoned": false,
       "unique": true,
       "variant_of": null,
       "faction_card_required": null,
@@ -1583,6 +1612,9 @@
       "shield": null,
       "size": 2,
       "base_diameter_mm": 40,
+      "base_shape": {
+        "round": {}
+      },
       "composition": [
         {
           "models": 1,
@@ -1736,6 +1768,7 @@
       "faction": "terran",
       "wave": 3,
       "slot": "hero",
+      "summoned": false,
       "unique": true,
       "variant_of": null,
       "faction_card_required": null,
@@ -1748,6 +1781,9 @@
       "shield": null,
       "size": 2,
       "base_diameter_mm": 40,
+      "base_shape": {
+        "round": {}
+      },
       "composition": [
         {
           "models": 1,
@@ -1901,6 +1937,7 @@
       "faction": "terran",
       "wave": 3,
       "slot": "core",
+      "summoned": false,
       "unique": false,
       "variant_of": "marauder",
       "faction_card_required": "nova_covert_ops",
@@ -1913,6 +1950,9 @@
       "shield": null,
       "size": 2,
       "base_diameter_mm": 50,
+      "base_shape": {
+        "round": {}
+      },
       "composition": [
         {
           "models": 2,
@@ -2042,6 +2082,7 @@
       "faction": "terran",
       "wave": 3,
       "slot": "support",
+      "summoned": false,
       "unique": false,
       "variant_of": null,
       "faction_card_required": null,
@@ -2053,7 +2094,12 @@
       "hit_points": 8,
       "shield": null,
       "size": null,
-      "base_diameter_mm": 40,
+      "base_diameter_mm": 100,
+      "base_shape": {
+        "cross": {
+          "arm_width_mm": 2
+        }
+      },
       "composition": [
         {
           "models": 1,
@@ -2220,6 +2266,7 @@
       "faction": "zerg",
       "wave": 1,
       "slot": "core",
+      "summoned": false,
       "unique": false,
       "variant_of": null,
       "faction_card_required": null,
@@ -2232,6 +2279,9 @@
       "shield": null,
       "size": 1,
       "base_diameter_mm": 32,
+      "base_shape": {
+        "round": {}
+      },
       "composition": [
         {
           "models": 12,
@@ -2427,6 +2477,7 @@
       "faction": "zerg",
       "wave": 1,
       "slot": "elite",
+      "summoned": false,
       "unique": false,
       "variant_of": "zergling",
       "faction_card_required": null,
@@ -2439,6 +2490,9 @@
       "shield": null,
       "size": 1,
       "base_diameter_mm": 32,
+      "base_shape": {
+        "round": {}
+      },
       "composition": [
         {
           "models": 12,
@@ -2658,6 +2712,7 @@
       "faction": "zerg",
       "wave": 1,
       "slot": "core",
+      "summoned": false,
       "unique": false,
       "variant_of": "zergling",
       "faction_card_required": null,
@@ -2670,6 +2725,9 @@
       "shield": null,
       "size": 1,
       "base_diameter_mm": 32,
+      "base_shape": {
+        "round": {}
+      },
       "composition": [
         {
           "models": 18,
@@ -2792,6 +2850,7 @@
       "faction": "zerg",
       "wave": 1,
       "slot": "elite",
+      "summoned": false,
       "unique": true,
       "variant_of": "zergling",
       "faction_card_required": "kerrigans_swarm",
@@ -2804,6 +2863,9 @@
       "shield": null,
       "size": 1,
       "base_diameter_mm": 32,
+      "base_shape": {
+        "round": {}
+      },
       "composition": [
         {
           "models": 6,
@@ -2923,6 +2985,7 @@
       "faction": "zerg",
       "wave": 1,
       "slot": "core",
+      "summoned": false,
       "unique": false,
       "variant_of": null,
       "faction_card_required": null,
@@ -2935,6 +2998,9 @@
       "shield": null,
       "size": 2,
       "base_diameter_mm": 50,
+      "base_shape": {
+        "round": {}
+      },
       "composition": [
         {
           "models": 3,
@@ -3138,6 +3204,7 @@
       "faction": "zerg",
       "wave": 1,
       "slot": "core",
+      "summoned": false,
       "unique": false,
       "variant_of": "roach",
       "faction_card_required": null,
@@ -3150,6 +3217,9 @@
       "shield": null,
       "size": 2,
       "base_diameter_mm": 32,
+      "base_shape": {
+        "round": {}
+      },
       "composition": [
         {
           "models": 3,
@@ -3366,6 +3436,7 @@
       "faction": "zerg",
       "wave": 1,
       "slot": "core",
+      "summoned": false,
       "unique": false,
       "variant_of": "roach",
       "faction_card_required": null,
@@ -3378,6 +3449,9 @@
       "shield": null,
       "size": 2,
       "base_diameter_mm": 50,
+      "base_shape": {
+        "round": {}
+      },
       "composition": [
         {
           "models": 3,
@@ -3596,6 +3670,7 @@
       "faction": "zerg",
       "wave": 1,
       "slot": "elite",
+      "summoned": false,
       "unique": false,
       "variant_of": null,
       "faction_card_required": null,
@@ -3607,7 +3682,12 @@
       "hit_points": 4,
       "shield": null,
       "size": 2,
-      "base_diameter_mm": 32,
+      "base_diameter_mm": 100,
+      "base_shape": {
+        "oval": {
+          "width_mm": 40
+        }
+      },
       "composition": [
         {
           "models": 2,
@@ -3804,6 +3884,7 @@
       "faction": "zerg",
       "wave": 1,
       "slot": "support",
+      "summoned": false,
       "unique": false,
       "variant_of": null,
       "faction_card_required": null,
@@ -3816,6 +3897,9 @@
       "shield": null,
       "size": 3,
       "base_diameter_mm": 80,
+      "base_shape": {
+        "round": {}
+      },
       "composition": [
         {
           "models": 1,
@@ -4009,6 +4093,7 @@
       "faction": "zerg",
       "wave": 1,
       "slot": "hero",
+      "summoned": false,
       "unique": true,
       "variant_of": null,
       "faction_card_required": null,
@@ -4021,6 +4106,9 @@
       "shield": null,
       "size": 2,
       "base_diameter_mm": 40,
+      "base_shape": {
+        "round": {}
+      },
       "composition": [
         {
           "models": 1,
@@ -4155,6 +4243,7 @@
       "faction": "zerg",
       "wave": 2,
       "slot": "core",
+      "summoned": false,
       "unique": false,
       "variant_of": null,
       "faction_card_required": null,
@@ -4167,6 +4256,9 @@
       "shield": null,
       "size": 3,
       "base_diameter_mm": 80,
+      "base_shape": {
+        "round": {}
+      },
       "composition": [
         {
           "models": 1,
@@ -4355,6 +4447,7 @@
       "faction": "zerg",
       "wave": 3,
       "slot": "hero",
+      "summoned": false,
       "unique": true,
       "variant_of": null,
       "faction_card_required": null,
@@ -4367,6 +4460,9 @@
       "shield": null,
       "size": 3,
       "base_diameter_mm": 100,
+      "base_shape": {
+        "round": {}
+      },
       "composition": [
         {
           "models": 1,
@@ -4541,6 +4637,7 @@
       "faction": "zerg",
       "wave": 3,
       "slot": "support",
+      "summoned": false,
       "unique": false,
       "variant_of": null,
       "faction_card_required": null,
@@ -4553,6 +4650,9 @@
       "shield": null,
       "size": 2,
       "base_diameter_mm": 40,
+      "base_shape": {
+        "round": {}
+      },
       "composition": [
         {
           "models": 1,
@@ -4731,6 +4831,7 @@
       "faction": "zerg",
       "wave": 3,
       "slot": "core",
+      "summoned": false,
       "unique": false,
       "variant_of": "zergling",
       "faction_card_required": null,
@@ -4743,6 +4844,9 @@
       "shield": null,
       "size": 1,
       "base_diameter_mm": 32,
+      "base_shape": {
+        "round": {}
+      },
       "composition": [
         {
           "models": 18,
@@ -4866,6 +4970,7 @@
       "faction": "zerg",
       "wave": 3,
       "slot": "support",
+      "summoned": false,
       "unique": true,
       "variant_of": null,
       "faction_card_required": null,
@@ -4878,6 +4983,9 @@
       "shield": null,
       "size": 3,
       "base_diameter_mm": 100,
+      "base_shape": {
+        "round": {}
+      },
       "composition": [
         {
           "models": 1,
@@ -5005,6 +5113,7 @@
       "faction": "protoss",
       "wave": 1,
       "slot": "core",
+      "summoned": false,
       "unique": false,
       "variant_of": null,
       "faction_card_required": null,
@@ -5017,6 +5126,9 @@
       "shield": 3,
       "size": 2,
       "base_diameter_mm": 40,
+      "base_shape": {
+        "round": {}
+      },
       "composition": [
         {
           "models": 3,
@@ -5181,6 +5293,7 @@
       "faction": "protoss",
       "wave": 1,
       "slot": "elite",
+      "summoned": false,
       "unique": true,
       "variant_of": "zealot",
       "faction_card_required": "khalai",
@@ -5193,6 +5306,9 @@
       "shield": 3,
       "size": 2,
       "base_diameter_mm": 40,
+      "base_shape": {
+        "round": {}
+      },
       "composition": [
         {
           "models": 3,
@@ -5318,6 +5434,7 @@
       "faction": "protoss",
       "wave": 1,
       "slot": "elite",
+      "summoned": false,
       "unique": false,
       "variant_of": null,
       "faction_card_required": null,
@@ -5330,6 +5447,9 @@
       "shield": 3,
       "size": 3,
       "base_diameter_mm": 80,
+      "base_shape": {
+        "round": {}
+      },
       "composition": [
         {
           "models": 1,
@@ -5472,6 +5592,7 @@
       "faction": "protoss",
       "wave": 1,
       "slot": "support",
+      "summoned": false,
       "unique": false,
       "variant_of": null,
       "faction_card_required": null,
@@ -5484,6 +5605,9 @@
       "shield": 2,
       "size": 1,
       "base_diameter_mm": 50,
+      "base_shape": {
+        "round": {}
+      },
       "composition": [
         {
           "models": 2,
@@ -5640,6 +5764,7 @@
       "faction": "protoss",
       "wave": 1,
       "slot": "core",
+      "summoned": false,
       "unique": false,
       "variant_of": null,
       "faction_card_required": null,
@@ -5652,6 +5777,9 @@
       "shield": 2,
       "size": 2,
       "base_diameter_mm": 40,
+      "base_shape": {
+        "round": {}
+      },
       "composition": [
         {
           "models": 4,
@@ -5833,6 +5961,7 @@
       "faction": "protoss",
       "wave": 1,
       "slot": "hero",
+      "summoned": false,
       "unique": true,
       "variant_of": null,
       "faction_card_required": null,
@@ -5845,6 +5974,9 @@
       "shield": 4,
       "size": 2,
       "base_diameter_mm": 40,
+      "base_shape": {
+        "round": {}
+      },
       "composition": [
         {
           "models": 1,
@@ -5974,6 +6106,7 @@
       "faction": "protoss",
       "wave": 2,
       "slot": "elite",
+      "summoned": false,
       "unique": false,
       "variant_of": null,
       "faction_card_required": null,
@@ -5986,6 +6119,9 @@
       "shield": 6,
       "size": 3,
       "base_diameter_mm": 100,
+      "base_shape": {
+        "round": {}
+      },
       "composition": [
         {
           "models": 1,
@@ -6275,6 +6411,7 @@
       "faction": "protoss",
       "wave": 2,
       "slot": "hero",
+      "summoned": false,
       "unique": true,
       "variant_of": null,
       "faction_card_required": null,
@@ -6287,6 +6424,9 @@
       "shield": 3,
       "size": 2,
       "base_diameter_mm": 40,
+      "base_shape": {
+        "round": {}
+      },
       "composition": [
         {
           "models": 1,
@@ -6430,6 +6570,7 @@
       "faction": "protoss",
       "wave": 2,
       "slot": "core",
+      "summoned": false,
       "unique": false,
       "variant_of": "adept",
       "faction_card_required": "nerazim",
@@ -6442,6 +6583,9 @@
       "shield": 2,
       "size": 2,
       "base_diameter_mm": 40,
+      "base_shape": {
+        "round": {}
+      },
       "composition": [
         {
           "models": 4,
@@ -6555,6 +6699,7 @@
       "faction": "protoss",
       "wave": 3,
       "slot": "hero",
+      "summoned": false,
       "unique": true,
       "variant_of": null,
       "faction_card_required": null,
@@ -6567,6 +6712,9 @@
       "shield": 3,
       "size": 2,
       "base_diameter_mm": 40,
+      "base_shape": {
+        "round": {}
+      },
       "composition": [
         {
           "models": 1,
@@ -6712,6 +6860,7 @@
       "faction": "protoss",
       "wave": 3,
       "slot": "support",
+      "summoned": false,
       "unique": false,
       "variant_of": null,
       "faction_card_required": null,
@@ -6724,6 +6873,9 @@
       "shield": 3,
       "size": 2,
       "base_diameter_mm": 40,
+      "base_shape": {
+        "round": {}
+      },
       "composition": [
         {
           "models": 2,
@@ -6877,6 +7029,7 @@
       "faction": "protoss",
       "wave": 3,
       "slot": "support",
+      "summoned": false,
       "unique": true,
       "variant_of": "high_templar",
       "faction_card_required": "templar_caste",
@@ -6889,6 +7042,9 @@
       "shield": 3,
       "size": 2,
       "base_diameter_mm": 40,
+      "base_shape": {
+        "round": {}
+      },
       "composition": [
         {
           "models": 2,
@@ -7008,6 +7164,721 @@
         }
       ],
       "upgrades": []
+    },
+    {
+      "id": "auto_turret",
+      "name": "Auto-Turret",
+      "faction": "terran",
+      "wave": 3,
+      "slot": null,
+      "summoned": true,
+      "unique": false,
+      "variant_of": null,
+      "faction_card_required": null,
+      "exclusive_with": null,
+      "speed_inches": null,
+      "speed_alone_inches": null,
+      "armour": 5,
+      "evade": null,
+      "hit_points": 3,
+      "shield": null,
+      "size": 2,
+      "base_diameter_mm": 40,
+      "base_shape": {
+        "round": {}
+      },
+      "composition": [
+        {
+          "models": 1,
+          "cost_minerals": 0
+        }
+      ],
+      "supply": [
+        {
+          "models_min": 1,
+          "supply": 0
+        }
+      ],
+      "combat_tags": [
+        "armoured",
+        "mechanical",
+        "ground"
+      ],
+      "weapons": [
+        {
+          "id": "gauss_cannon",
+          "name": "Gauss Cannon",
+          "phase": "assault",
+          "range": {
+            "inches": 8
+          },
+          "target": "all",
+          "rate_of_attack": {
+            "dice": 6
+          },
+          "hit": 3,
+          "surge_tags": [],
+          "surge_dice": null,
+          "damage": 1,
+          "keywords": [
+            {
+              "pinpoint": {}
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "timed_life",
+          "name": "Timed Life",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "Remove this Unit at the End of the Round.",
+          "options": []
+        },
+        {
+          "id": "structure",
+          "name": "Structure",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "This Unit cannot be Activated in any Phase and cannot perform actions. Additionally, its Current Supply Value is treated as 0, and it can never Control or Contest Mission Markers, ignoring the standard Zero Supply Exception. This Unit cannot be a target of an ability, unless stated otherwise.",
+          "options": []
+        },
+        {
+          "id": "overwatch",
+          "name": "Overwatch",
+          "phase": "assault",
+          "kind": "reaction",
+          "cost": {
+            "amount": 0
+          },
+          "impact": null,
+          "frequency": "standard",
+          "text": "Use when an Enemy Unit ends its Activation Within 8\" of this Unit. This Unit immediately performs a Ranged Attack against that Enemy Unit.",
+          "options": []
+        }
+      ],
+      "upgrades": []
+    },
+    {
+      "id": "holo_decoy",
+      "name": "Holo Decoy",
+      "faction": "terran",
+      "wave": 3,
+      "slot": null,
+      "summoned": true,
+      "unique": false,
+      "variant_of": null,
+      "faction_card_required": null,
+      "exclusive_with": null,
+      "speed_inches": 7,
+      "speed_alone_inches": null,
+      "armour": 6,
+      "evade": 6,
+      "hit_points": 1,
+      "shield": null,
+      "size": 2,
+      "base_diameter_mm": 32,
+      "base_shape": {
+        "round": {}
+      },
+      "composition": [
+        {
+          "models": 1,
+          "cost_minerals": 0
+        }
+      ],
+      "supply": [
+        {
+          "models_min": 1,
+          "supply": 0
+        }
+      ],
+      "combat_tags": [
+        "psionic",
+        "ground"
+      ],
+      "weapons": [],
+      "abilities": [
+        {
+          "id": "timed_life",
+          "name": "Timed Life",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "Remove this Unit at the End of the Round.",
+          "options": []
+        },
+        {
+          "id": "decoy",
+          "name": "Decoy",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "This Unit is never Engaged. It cannot Engage Enemy Units, cannot be Engaged by Enemy Units and cannot perform a Charge Action. This Unit cannot be the target of an ability, unless stated otherwise. It can never Control or Contest Mission Markers.",
+          "options": []
+        },
+        {
+          "id": "surprise",
+          "name": "Surprise!",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "At the End of the Round, you can set a Friendly Nova Stealth Mode or Nova Assault Mode in Coherency with this Unit.",
+          "options": []
+        },
+        {
+          "id": "lethal_hologram",
+          "name": "Lethal Hologram",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "All Weapons of Friendly Units targeting an Enemy Unit Within 4\" of this Unit gain PRECISION (1).",
+          "options": []
+        }
+      ],
+      "upgrades": []
+    },
+    {
+      "id": "point_defense_drone",
+      "name": "Point Defense Drone",
+      "faction": "terran",
+      "wave": 1,
+      "slot": null,
+      "summoned": true,
+      "unique": false,
+      "variant_of": null,
+      "faction_card_required": null,
+      "exclusive_with": null,
+      "speed_inches": null,
+      "speed_alone_inches": null,
+      "armour": 6,
+      "evade": 6,
+      "hit_points": 3,
+      "shield": null,
+      "size": null,
+      "base_diameter_mm": 32,
+      "base_shape": {
+        "round": {}
+      },
+      "composition": [
+        {
+          "models": 1,
+          "cost_minerals": 0
+        }
+      ],
+      "supply": [
+        {
+          "models_min": 1,
+          "supply": 0
+        }
+      ],
+      "combat_tags": [
+        "armoured",
+        "flying",
+        "mechanical"
+      ],
+      "weapons": [],
+      "abilities": [
+        {
+          "id": "point_defense_laser",
+          "name": "Point Defense Laser",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "When another Friendly Unit Within 4\" is targeted by a Ranged Attack without the INSTANT keyword, remove up to 2 dice from the Attack Pool. Then remove this Unit from the battlefield.",
+          "options": []
+        },
+        {
+          "id": "gliding",
+          "name": "Gliding",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "This model has DISPLACEMENT.",
+          "options": []
+        },
+        {
+          "id": "structure",
+          "name": "Structure",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "This Unit cannot be Activated in any Phase and cannot perform actions. Additionally, its Current Supply Value is treated as 0, and it can never Control or Contest Mission Markers, ignoring the standard Zero Supply Exception. This Unit cannot be a target of an ability, unless stated otherwise.",
+          "options": []
+        }
+      ],
+      "upgrades": []
+    },
+    {
+      "id": "sabotage_drone",
+      "name": "Sabotage Drone",
+      "faction": "terran",
+      "wave": 3,
+      "slot": null,
+      "summoned": true,
+      "unique": false,
+      "variant_of": null,
+      "faction_card_required": null,
+      "exclusive_with": null,
+      "speed_inches": null,
+      "speed_alone_inches": null,
+      "armour": 6,
+      "evade": 6,
+      "hit_points": 3,
+      "shield": null,
+      "size": 1,
+      "base_diameter_mm": 40,
+      "base_shape": {
+        "round": {}
+      },
+      "composition": [
+        {
+          "models": 1,
+          "cost_minerals": 0
+        }
+      ],
+      "supply": [
+        {
+          "models_min": 1,
+          "supply": 0
+        }
+      ],
+      "combat_tags": [
+        "armoured",
+        "mechanical",
+        "ground"
+      ],
+      "weapons": [],
+      "abilities": [
+        {
+          "id": "have_a_nice_day",
+          "name": "Have a Nice Day",
+          "phase": "assault",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "At the End of the Assault Phase, target each Unit Within 3\" of this Unit (including Units with the Structure ability) suffers HITS 5 (1). If an affected Unit has the Structure ability, that Unit suffers an additional HITS 5 (1).",
+          "options": []
+        },
+        {
+          "id": "structure",
+          "name": "Structure",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "This Unit cannot be Activated in any Phase and cannot perform actions. Additionally, its Current Supply Value is treated as 0, and it can never Control or Contest Mission Markers, ignoring the standard Zero Supply Exception. This Unit cannot be a target of an ability, unless stated otherwise.",
+          "options": []
+        }
+      ],
+      "upgrades": []
+    },
+    {
+      "id": "roachling",
+      "name": "Roachling",
+      "faction": "zerg",
+      "wave": 1,
+      "slot": null,
+      "summoned": true,
+      "unique": false,
+      "variant_of": null,
+      "faction_card_required": null,
+      "exclusive_with": null,
+      "speed_inches": 4,
+      "speed_alone_inches": 7,
+      "armour": 6,
+      "evade": 6,
+      "hit_points": 1,
+      "shield": null,
+      "size": 1,
+      "base_diameter_mm": 32,
+      "base_shape": {
+        "round": {}
+      },
+      "composition": [
+        {
+          "models": 3,
+          "cost_minerals": 0
+        }
+      ],
+      "supply": [
+        {
+          "models_min": 1,
+          "supply": 0
+        }
+      ],
+      "combat_tags": [
+        "biological",
+        "light",
+        "ground"
+      ],
+      "weapons": [
+        {
+          "id": "claws",
+          "name": "Claws",
+          "phase": "combat",
+          "range": {
+            "engagement": {}
+          },
+          "target": "ground",
+          "rate_of_attack": {
+            "dice": 2
+          },
+          "hit": 4,
+          "surge_tags": [],
+          "surge_dice": null,
+          "damage": 1,
+          "keywords": []
+        }
+      ],
+      "abilities": [
+        {
+          "id": "underdeveloped_claws",
+          "name": "Underdeveloped Claws",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "This Unit cannot gain Burrowed Status.",
+          "options": []
+        }
+      ],
+      "upgrades": []
+    },
+    {
+      "id": "omega_worm",
+      "name": "Omega Worm",
+      "faction": "zerg",
+      "wave": 1,
+      "slot": null,
+      "summoned": true,
+      "unique": false,
+      "variant_of": null,
+      "faction_card_required": null,
+      "exclusive_with": null,
+      "speed_inches": null,
+      "speed_alone_inches": null,
+      "armour": 5,
+      "evade": null,
+      "hit_points": 10,
+      "shield": null,
+      "size": 3,
+      "base_diameter_mm": 80,
+      "base_shape": {
+        "round": {}
+      },
+      "composition": [
+        {
+          "models": 1,
+          "cost_minerals": 0
+        }
+      ],
+      "supply": [
+        {
+          "models_min": 1,
+          "supply": 0
+        }
+      ],
+      "combat_tags": [
+        "armoured",
+        "biological",
+        "ground"
+      ],
+      "weapons": [],
+      "abilities": [
+        {
+          "id": "detection",
+          "name": "Detection",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "While Enemy Units are Within 6\" of this Unit, they lose HIDDEN Status.",
+          "options": []
+        },
+        {
+          "id": "source_of_creep",
+          "name": "Source of Creep",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "A Friendly or Enemy Ground Zerg Unit Within 6\" of this Unit counts as being ON CREEP.",
+          "options": []
+        },
+        {
+          "id": "omega_worm_network",
+          "name": "Omega Network",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "The base of the Omega Worm counts as an Entry Edge. Each Round, Friendly Units with a combined Supply cost of 2 or less may be Deployed via this Entry Edge. If a Friendly Leading model finishes a Move, Disengage, or Run action in base-to-base contact with the Omega Worm, the controlling player may remove that Unit from the battlefield and return it to Reserves.",
+          "options": []
+        },
+        {
+          "id": "structure",
+          "name": "Structure",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "This Unit cannot be Activated in any Phase and cannot perform actions. Additionally, its Current Supply Value is treated as 0, and it can never Control or Contest Mission Markers, ignoring the standard Zero Supply Exception. This Unit cannot be a target of an ability, unless stated otherwise.",
+          "options": []
+        }
+      ],
+      "upgrades": []
+    },
+    {
+      "id": "pylon",
+      "name": "Pylon",
+      "faction": "protoss",
+      "wave": 1,
+      "slot": null,
+      "summoned": true,
+      "unique": false,
+      "variant_of": null,
+      "faction_card_required": null,
+      "exclusive_with": null,
+      "speed_inches": null,
+      "speed_alone_inches": null,
+      "armour": 5,
+      "evade": null,
+      "hit_points": 8,
+      "shield": 2,
+      "size": 3,
+      "base_diameter_mm": 80,
+      "base_shape": {
+        "round": {}
+      },
+      "composition": [
+        {
+          "models": 1,
+          "cost_minerals": 0
+        }
+      ],
+      "supply": [
+        {
+          "models_min": 1,
+          "supply": 0
+        }
+      ],
+      "combat_tags": [
+        "armoured",
+        "ground"
+      ],
+      "weapons": [],
+      "abilities": [
+        {
+          "id": "pylon_warp_conduit",
+          "name": "Warp Conduit",
+          "phase": "movement",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "Once per Round, the controlling player may deploy a Ground Unit from Reserves using this Pylon base as the Entry Edge. This Unit's Activation ends.",
+          "options": []
+        },
+        {
+          "id": "khalai_ingenuity",
+          "name": "Khalai Ingenuity",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "Once per Round, when a Friendly Unit Within 4\" of this Pylon uses a Special Ability that costs Psionic Energy, that ability's PE cost is reduced by 1.",
+          "options": []
+        },
+        {
+          "id": "structure",
+          "name": "Structure",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "This Unit cannot be Activated in any Phase and cannot perform actions. Additionally, its Current Supply Value is treated as 0, and it can never Control or Contest Mission Markers, ignoring the standard Zero Supply Exception. This Unit cannot be a target of an ability, unless stated otherwise.",
+          "options": []
+        }
+      ],
+      "upgrades": []
+    },
+    {
+      "id": "tauren_marine",
+      "name": "Tauren Marine",
+      "faction": "terran",
+      "wave": 1,
+      "slot": "rockstar",
+      "summoned": false,
+      "unique": false,
+      "variant_of": null,
+      "faction_card_required": null,
+      "exclusive_with": null,
+      "speed_inches": 7,
+      "speed_alone_inches": null,
+      "armour": 4,
+      "evade": 6,
+      "hit_points": 10,
+      "shield": null,
+      "size": 2,
+      "base_diameter_mm": 40,
+      "base_shape": {
+        "round": {}
+      },
+      "composition": [
+        {
+          "models": 1,
+          "cost_minerals": 0
+        }
+      ],
+      "supply": [
+        {
+          "models_min": 1,
+          "supply": 1
+        }
+      ],
+      "combat_tags": [
+        "biological",
+        "ground"
+      ],
+      "weapons": [
+        {
+          "id": "impala_rifle",
+          "name": "Impala Rifle",
+          "phase": "assault",
+          "range": {
+            "inches": 12
+          },
+          "target": "all",
+          "rate_of_attack": {
+            "dice": 12
+          },
+          "hit": 3,
+          "surge_tags": [
+            "light"
+          ],
+          "surge_dice": "d3_plus_1",
+          "damage": 1,
+          "keywords": []
+        },
+        {
+          "id": "impala_axe",
+          "name": "Impala Axe",
+          "phase": "combat",
+          "range": {
+            "engagement": {}
+          },
+          "target": "ground",
+          "rate_of_attack": {
+            "dice": 2
+          },
+          "hit": 2,
+          "surge_tags": [
+            "light",
+            "armoured"
+          ],
+          "surge_dice": "d3",
+          "damage": 1,
+          "keywords": []
+        }
+      ],
+      "abilities": [
+        {
+          "id": "ride_the_lightning",
+          "name": "Ride The Lightning",
+          "phase": "any",
+          "kind": "reaction",
+          "cost": {
+            "amount": 1
+          },
+          "impact": null,
+          "frequency": "standard",
+          "text": "Use before this Unit makes an Armour Roll. This Unit gains TOUGH (2) for this roll.",
+          "options": []
+        },
+        {
+          "id": "power_of_the_horde",
+          "name": "Power of the Horde",
+          "phase": "movement",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "During the Movement Phase, this Unit cannot be targeted or affected by any Special Abilities.",
+          "options": []
+        },
+        {
+          "id": "black_party",
+          "name": "Black Party",
+          "phase": "movement",
+          "kind": "active",
+          "cost": {
+            "amount": 1
+          },
+          "impact": null,
+          "frequency": "standard",
+          "text": "Each Unit Within 4\" of this Unit counts as Activated in this Phase.",
+          "options": []
+        },
+        {
+          "id": "stage_dive",
+          "name": "Stage Dive",
+          "phase": "assault",
+          "kind": "active",
+          "cost": {
+            "amount": 1
+          },
+          "impact": null,
+          "frequency": "standard",
+          "text": "Resolve the PLACE (6) effect. If this Unit is Engaged after resolving this effect, immediately resolve the MRRGLRLRL! Special Ability.",
+          "options": []
+        },
+        {
+          "id": "devastating_charge",
+          "name": "MRRGLRLRL!",
+          "phase": "assault",
+          "kind": "passive",
+          "cost": null,
+          "impact": {
+            "dice_per_model": 10,
+            "target_number": 4
+          },
+          "frequency": "standard",
+          "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (10) 4+ effect.",
+          "options": []
+        }
+      ],
+      "upgrades": []
     }
   ],
   "faction_cards": [
@@ -7020,8 +7891,8 @@
         "core": 3,
         "elite": 1,
         "support": 1,
-        "air": 1,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -7058,8 +7929,8 @@
         "core": 3,
         "elite": 0,
         "support": 1,
-        "air": 1,
-        "hero": 1
+        "hero": 1,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -7096,8 +7967,8 @@
         "core": 3,
         "elite": 1,
         "support": 1,
-        "air": 0,
-        "hero": 1
+        "hero": 1,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -7134,8 +8005,8 @@
         "core": 3,
         "elite": 1,
         "support": 1,
-        "air": 1,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -7183,8 +8054,8 @@
         "core": 3,
         "elite": 2,
         "support": 0,
-        "air": 0,
-        "hero": 1
+        "hero": 1,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -7232,8 +8103,8 @@
         "core": 4,
         "elite": 0,
         "support": 1,
-        "air": 0,
-        "hero": 1
+        "hero": 1,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -7281,8 +8152,8 @@
         "core": 3,
         "elite": 2,
         "support": 0,
-        "air": 0,
-        "hero": 1
+        "hero": 1,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -7319,8 +8190,8 @@
         "core": 3,
         "elite": 1,
         "support": 1,
-        "air": 1,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -7357,8 +8228,8 @@
         "core": 2,
         "elite": 3,
         "support": 0,
-        "air": 0,
-        "hero": 1
+        "hero": 1,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -7395,8 +8266,8 @@
         "core": 3,
         "elite": 0,
         "support": 2,
-        "air": 0,
-        "hero": 1
+        "hero": 1,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -7438,8 +8309,8 @@
         "core": 1,
         "elite": 0,
         "support": 0,
-        "air": 0,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -7468,8 +8339,8 @@
         "core": 1,
         "elite": 1,
         "support": 0,
-        "air": 0,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 2,
       "abilities": [
@@ -7509,8 +8380,8 @@
         "core": 2,
         "elite": 0,
         "support": 0,
-        "air": 0,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 2,
       "abilities": [
@@ -7550,8 +8421,8 @@
         "core": 0,
         "elite": 0,
         "support": 2,
-        "air": 0,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -7580,8 +8451,8 @@
         "core": 1,
         "elite": 0,
         "support": 0,
-        "air": 0,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -7621,8 +8492,8 @@
         "core": 1,
         "elite": 1,
         "support": 0,
-        "air": 0,
-        "hero": 1
+        "hero": 1,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -7651,8 +8522,8 @@
         "core": 1,
         "elite": 0,
         "support": 1,
-        "air": 0,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -7692,8 +8563,8 @@
         "core": 1,
         "elite": 0,
         "support": 0,
-        "air": 0,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -7733,8 +8604,8 @@
         "core": 0,
         "elite": 2,
         "support": 0,
-        "air": 0,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -7763,8 +8634,8 @@
         "core": 0,
         "elite": 1,
         "support": 0,
-        "air": 0,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -7804,8 +8675,8 @@
         "core": 0,
         "elite": 2,
         "support": 0,
-        "air": 0,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -7845,8 +8716,8 @@
         "core": 0,
         "elite": 0,
         "support": 1,
-        "air": 0,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -7875,8 +8746,8 @@
         "core": 1,
         "elite": 0,
         "support": 0,
-        "air": 0,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -7905,8 +8776,8 @@
         "core": 2,
         "elite": 0,
         "support": 0,
-        "air": 0,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 2,
       "abilities": [
@@ -7946,8 +8817,8 @@
         "core": 1,
         "elite": 0,
         "support": 0,
-        "air": 0,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -7976,8 +8847,8 @@
         "core": 0,
         "elite": 2,
         "support": 0,
-        "air": 0,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -8006,8 +8877,8 @@
         "core": 1,
         "elite": 0,
         "support": 0,
-        "air": 0,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -8047,8 +8918,8 @@
         "core": 0,
         "elite": 0,
         "support": 1,
-        "air": 0,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -8088,8 +8959,8 @@
         "core": 1,
         "elite": 1,
         "support": 0,
-        "air": 0,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -8129,8 +9000,8 @@
         "core": 0,
         "elite": 0,
         "support": 1,
-        "air": 0,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -8170,8 +9041,8 @@
         "core": 1,
         "elite": 1,
         "support": 0,
-        "air": 0,
-        "hero": 1
+        "hero": 1,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -8211,10 +9082,10 @@
         "core": 0,
         "elite": 1,
         "support": 0,
-        "air": 0,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
-      "resource": 1,
+      "resource": 0,
       "abilities": [
         {
           "id": "spawn_larva",
@@ -8252,8 +9123,8 @@
         "core": 0,
         "elite": 1,
         "support": 1,
-        "air": 0,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -8293,8 +9164,8 @@
         "core": 1,
         "elite": 0,
         "support": 0,
-        "air": 0,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -8323,8 +9194,8 @@
         "core": 1,
         "elite": 1,
         "support": 0,
-        "air": 0,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -8364,8 +9235,8 @@
         "core": 2,
         "elite": 0,
         "support": 0,
-        "air": 0,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -8405,8 +9276,8 @@
         "core": 2,
         "elite": 0,
         "support": 0,
-        "air": 0,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -8446,8 +9317,8 @@
         "core": 2,
         "elite": 0,
         "support": 0,
-        "air": 0,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -8487,8 +9358,8 @@
         "core": 1,
         "elite": 1,
         "support": 0,
-        "air": 0,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -8528,8 +9399,8 @@
         "core": 0,
         "elite": 1,
         "support": 0,
-        "air": 0,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -8569,8 +9440,8 @@
         "core": 0,
         "elite": 0,
         "support": 1,
-        "air": 0,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -8599,8 +9470,8 @@
         "core": 1,
         "elite": 1,
         "support": 0,
-        "air": 0,
-        "hero": 1
+        "hero": 1,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -8629,8 +9500,8 @@
         "core": 0,
         "elite": 1,
         "support": 1,
-        "air": 0,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -8670,8 +9541,8 @@
         "core": 0,
         "elite": 2,
         "support": 0,
-        "air": 0,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -8700,8 +9571,8 @@
         "core": 1,
         "elite": 0,
         "support": 0,
-        "air": 0,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [
@@ -8741,8 +9612,8 @@
         "core": 0,
         "elite": 0,
         "support": 2,
-        "air": 0,
-        "hero": 0
+        "hero": 0,
+        "rockstar": 0
       },
       "resource": 1,
       "abilities": [

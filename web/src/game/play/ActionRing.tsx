@@ -5,6 +5,7 @@ import { byId } from "../../data/ids";
 import type { ActionKind, GameView } from "../../gen/engine";
 import { Icon } from "../../ui/Icon";
 import type { IconName } from "../../ui/icons";
+import { baseReach } from "../board/base-shape";
 import type { BoardModel } from "../board/board-state";
 import { openUnitInfo, unitInfoOpenFor } from "../UnitInfo";
 import type { UnitModel } from "../view-model";
@@ -95,7 +96,7 @@ function ringState(props: RingProps) {
     const unit = byId(props.view.units, observer);
     const models = (unit?.models ?? []).map((each) => ({
       position: each.position,
-      radius: each.base.circle.radius,
+      radius: baseReach(each.base),
     }));
     const ring = ringLayout(models, props.board.camera(), size, count);
     return ring === "dock" ? dockLayout(size, count) : ring;

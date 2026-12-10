@@ -47,7 +47,7 @@ pub fn respawn(ctx: *Ctx, unit: ids.UnitId, count: u8) Exec.Error!void {
         model.damage = 0;
         try exec.emit(.{ .model_returned = .{ .unit = unit, .model = model } });
         assert(exec.view().findUnit(unit).?.models.len == models + 1);
-        try removeGrass(exec, .{ .centre = spot, .radius = model.base.circle.radius });
+        try removeGrass(exec, model.base.at(spot, model.facing));
     }
 }
 
@@ -58,11 +58,12 @@ fn freeSpot(exec: *Exec, unit: *const Unit) Exec.Error!?Point {
     const board = reader.loadBoard();
     const obstacles: geometry.obstacles.Obstacles = try .build(exec.arena, board, mover, &.{});
     for (unit.models) |model| {
-        const beside: Circle = .{ .centre = model.position, .radius = mover.radius };
+        const beside = model.base.at(model.position, model.facing);
         for (0..contact_spots.direction_count) |index| {
-            const centre = contact_spots.touching(beside, mover.radius, @intCast(index));
+            const shape = mover.at(beside.centre);
+            const centre = contact_spots.touchingBase(beside, shape, @intCast(index));
             if (!scene.onBattlefield(board.battlefield, centre)) continue;
-            const base: Circle = .{ .centre = centre, .radius = mover.radius };
+            const base = mover.at(centre);
             if (!geometry.inBaseContact(base, beside) or onOwn(unit, base)) continue;
             if (geometry.movement_rules.followerEndpointLegal(&obstacles, .move, centre)) {
                 return centre;
@@ -75,7 +76,7 @@ fn freeSpot(exec: *Exec, unit: *const Unit) Exec.Error!?Point {
 /// The geometry does not look at the Unit's own Models.
 fn onOwn(unit: *const Unit, base: Circle) bool {
     for (unit.models) |model| {
-        const other: Circle = .{ .centre = model.position, .radius = base.radius };
+        const other = model.base.at(model.position, model.facing);
         if (geometry.circlesOverlap(base, other)) return true;
     }
     return false;

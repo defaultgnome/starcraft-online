@@ -263,10 +263,6 @@ test "Executor's Will: two different Enemy Units on the battlefield" {
     for (refused) |targets| {
         try expectEqual(.target_illegal, (try will(&s, units, targets)).rejected);
     }
-    // No indicator size is known outside tests (#22, D13).
-    s.sizeTokens(null);
-    const unsized = try will(&s, units, &units.marked);
-    try expectEqual(.ability_not_implemented, unsized.rejected);
 }
 
 test "Executor's Will: not offered with fewer than two Enemy Units on the battlefield" {
@@ -340,6 +336,16 @@ test "R-116 Khassar de Templari: only another Biological Unit Activated this Pha
         const used = try fromCard(&s, units.active, .khassar_de_templari, &.{target});
         try expect(used == .rejected);
     }
+}
+
+test "D15 Khassar de Templari: no Pylon to lend an action from" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const units = try templariReady(&s);
+    const pylon = try s.put(0, .pylon, .{ .at = &.{at(3000, 2500)} });
+    try s.apply(.{ .unit_activated = .{ .unit = pylon } });
+    const used = try fromCard(&s, units.active, .khassar_de_templari, &.{pylon});
+    try expect(used == .rejected);
 }
 
 test "Khassar de Templari: listed for a Unit about to activate, as it may be used then" {

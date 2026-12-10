@@ -7,19 +7,25 @@
 const std = @import("std");
 const abilities = @import("../../abilities.zig");
 const aim = @import("../aim.zig");
+const base_size = @import("../../base_size.zig");
+const content = @import("../../content.zig");
+const data = @import("data");
 const geometry = @import("../../geometry.zig");
 const ids = @import("../../ids.zig");
 const Ability = @import("../../abilities.zig").Ability;
 const Ctx = @import("../ctx.zig").Ctx;
 const leave = @import("../self_effects.zig").leave;
 const Question = @import("../../rules/question.zig").Question;
-const Reader = @import("../reader.zig").Reader;
+const reader_file = @import("../reader.zig");
+const Reader = reader_file.Reader;
 const Rejection = @import("../../rejection.zig").Rejection;
 const Arrival = abilities.Arrival;
 const Permit = abilities.Permit;
 
 // Distances in 1/100 inch, as the cards print them.
 const missile_distance = 1200;
+const turret_distance = 600;
+const engagement_distance = 100;
 const seeker_strike_distance = 800;
 const internal_tech_distance = 800;
 
@@ -39,10 +45,20 @@ pub const anti_armour_missile: Ability = .{
     .resolve = antiArmourMissileResolve,
 };
 pub const corvid_reactor: Ability = .{ .kind = .passive, .answer = corvidAnswer };
-// Blocked (#22, D12): no Unit profile for the Auto-Turret it sets.
-pub const deploy_auto_turret = Ability.todo(.active);
-// Blocked (#22, D12): no Unit profile for the Auto-Turret, whose Gauss Cannon it changes.
-pub const explosive_shrapnel_shells = Ability.todo(.passive);
+pub const deploy_auto_turret: Ability = .{
+    .kind = .active,
+    .open_aim = true,
+    .takes_path = true,
+    // Judged only when used: the Auto-Turret is a new Unit.
+    .path_rule = .morph,
+    .check = turretCheck,
+    .resolve = turretResolve,
+};
+/// Held as an Effect by the Auto-Turret the Raven sets, so it outlives the Raven (FAQ).
+pub const explosive_shrapnel_shells: Ability = .{
+    .kind = .passive,
+    .answer = shrapnelAnswer,
+};
 pub const internal_tech_module: Ability = .{ .kind = .passive, .arrive = internalTechArrive };
 pub const seeker_missile: Ability = .{
     .kind = .active,
@@ -52,6 +68,45 @@ pub const seeker_missile: Ability = .{
     .on = seekerOn,
     .answer = seekerAnswer,
 };
+
+/// R-177: any part of the Auto-Turret's Base is Within 6" of a Model of the Raven.
+fn turretCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
+    if (aim.noTarget(reader, use)) |why| return why;
+    const path = use.path orelse return .target_illegal;
+    const card = content.unitProfile(reader.view.rules_version, .auto_turret);
+    const base = base_size.baseOf(card).at(path.to, 0);
+    for (reader.unit(use.acting_unit.?).models) |model| {
+        if (geometry.circlesWithin(base, reader_file.circleOf(model), turret_distance)) return null;
+    }
+    return .target_out_of_range;
+}
+
+fn turretResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
+    const raven = use.acting_unit.?;
+    try ctx.setUnit(.auto_turret, use.path.?, .{ .enemy_distance_more_than = engagement_distance });
+    const has_shells = std.mem.findScalar(
+        data.UpgradeId,
+        ctx.reader.unit(raven).upgrades,
+        .explosive_shrapnel_shells,
+    ) != null;
+    if (!has_shells) return;
+    const turret = ctx.reader.view.units[ctx.reader.view.units.len - 1].id;
+    try ctx.addEffect(turret, .{
+        .source = .explosive_shrapnel_shells,
+        .from_unit = raven,
+        .kind = .{ .ability_defined = .{ 0, 0 } },
+        .expires = .end_of_game,
+    });
+}
+
+/// "The Gauss Cannon of the Auto-Turret set by this Unit gains Surge Type: Light and S-Dice: D3+1".
+fn shrapnelAnswer(_: *const Reader, holder: abilities.Holder, question: *Question) void {
+    if (holder != .effect or question.* != .weapon) return;
+    const asked = &question.weapon;
+    if (asked.attacker != holder.effect.unit or asked.id != .gauss_cannon) return;
+    asked.surge_tags_added.insert(.light);
+    asked.surge_dice = .d3_plus_1;
+}
 
 /// R-139: the first Special Ability of the Round spends it, whatever it is aimed at.
 fn corvidAnswer(reader: *const Reader, holder: abilities.Holder, question: *Question) void {

@@ -63,7 +63,7 @@ pub fn moveDirectly(ctx: *Ctx, move: Move) Exec.Error!void {
         .goal = .{ .directly = .{ .aim = line.aim, .away = move.direction == .away } },
     });
     switch (outcome) {
-        .placed => try followers.moveEnded(exec, move.unit, .move),
+        .placed => try followers.moveEnded(exec, move.unit, leader, .move),
         // Only a Deploy or Close Ranks refuses once its Leading Model has moved.
         .rejected => unreachable,
     }
@@ -89,11 +89,10 @@ fn leaderOf(
     const count = unit.models.len;
     for (unit.models, 0..) |model, index| {
         const goal = goalOf(exec.view(), model.position, target) orelse return null;
-        const mover: Circle = .{ .centre = model.position, .radius = obstacles.mover.radius };
         order[index] = .{
             .model = @intCast(index),
             .goal = goal,
-            .straight = geometry.edgeDistanceFloor(mover, goal),
+            .straight = edgeDistance(model.position, obstacles.mover.reach(), goal),
         };
     }
     std.mem.sort(Candidate, order[0..count], {}, Candidate.nearer);
@@ -122,6 +121,12 @@ const Candidate = struct {
     }
 };
 
+fn edgeDistance(start: Point, radius: i32, goal: Circle) u32 {
+    const centres = int_math.lengthFloor(start, goal.centre);
+    const gap = @as(i64, centres) - radius - goal.reach();
+    return @intCast(@max(gap, 0));
+}
+
 /// The shortest way to touch `goal` (or reach its centre, for a point); `unreached` when there
 /// is none or the search is too complex.
 fn routeLength(
@@ -140,7 +145,7 @@ fn routeLength(
     var shortest: u32 = unreached;
     const contact = geometry.contact_spots;
     for (0..contact.direction_count) |index| {
-        const spot = contact.touching(goal, obstacles.mover.radius, @intCast(index));
+        const spot = contact.touchingBase(goal, obstacles.mover.at(goal.centre), @intCast(index));
         if (!scene.onBattlefield(obstacles.board.battlefield, spot)) continue;
         const length = geometry.reach.reachDistance(&reach, spot) orelse continue;
         shortest = @min(shortest, length);
@@ -165,13 +170,13 @@ fn goalOf(view: *const GameView, from: Point, target: command.Target) ?Circle {
             const unit = view.findUnit(ref.unit) orelse return null;
             if (!unit.onBattlefield() or ref.model >= unit.models.len) return null;
             const model = unit.models[ref.model];
-            return .{ .centre = model.position, .radius = model.base.circle.radius };
+            return model.base.at(model.position, model.facing);
         },
         .unit => |id| {
             const unit = view.findUnit(id) orelse return null;
             if (!unit.onBattlefield()) return null;
             const centre = extremeModel(unit, from, .towards);
-            return .{ .centre = centre, .radius = unit.models[0].base.circle.radius };
+            return unit.models[0].base.at(centre, unit.models[0].facing);
         },
         .marker, .card, .token, .edge => return null,
     }

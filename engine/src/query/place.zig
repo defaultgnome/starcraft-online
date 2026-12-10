@@ -45,9 +45,9 @@ pub fn judge(
     if (waypoints.len > 0) return .{ .problem = .end_illegal, .path = &.{}, .length = 0 };
     const points = try reader.arena.dupe(Point, &.{ leader.start, move.to });
     const length = geometry.int_math.lengthFloor(leader.start, move.to);
-    const radius = leader.obstacles.mover.radius;
-    const from: geometry.Circle = .{ .centre = leader.start, .radius = radius };
-    const to: geometry.Circle = .{ .centre = move.to, .radius = radius };
+    const mover = leader.obstacles.mover;
+    const from = mover.at(leader.start);
+    const to = mover.at(move.to);
     const reach = std.math.clamp(placing.distance, 0, limits.distance_query_max);
     const problem: ?movement.MoveCheck.Problem = if (!geometry.circleWhollyWithin(to, from, reach))
         .too_far

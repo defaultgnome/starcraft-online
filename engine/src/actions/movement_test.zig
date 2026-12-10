@@ -89,7 +89,7 @@ const Game = struct {
         const id = try game.reserve(owner, profile, @intCast(positions.len));
         var placed = game.unit(id).*;
         const card = &data.units[@backingInt(profile)];
-        const radius = base_size.radiusOf(card);
+        const radius = base_size.baseOf(card).circle.radius;
         const models = try game.arena.allocator().alloc(Model, positions.len);
         for (models, positions) |*model, position| {
             model.* = .{

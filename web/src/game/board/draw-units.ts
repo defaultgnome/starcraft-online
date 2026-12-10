@@ -1,10 +1,11 @@
 // The deployed Units: Bases in seat colours, names, damage, selection and coherency.
 import type { Model, Unit } from "../../gen/engine";
 import type { Viewport } from "../../maps/page/viewport";
+import { baseReach } from "./base-shape";
 import { deployedUnits } from "./battlefield";
 import { type BoardPalette, ownerColours } from "./board-palette";
 import type { BoardScene } from "./board-state";
-import { circlePath, label, radiusPx } from "./draw-shapes";
+import { basePath, label, radiusPx } from "./draw-shapes";
 import { glidedPosition, glideRunning } from "./glide";
 import { isSpent } from "./highlight";
 
@@ -39,7 +40,7 @@ export function drawUnits(
   for (const unit of units) {
     const first = unit.models[0];
     if (first === undefined) continue;
-    const lift = radiusPx(camera, first.base.circle.radius) + name_lift_px;
+    const lift = radiusPx(camera, baseReach(first.base)) + name_lift_px;
     label(ctx, camera, first.position, scene.name(unit), palette.text, lift);
   }
 }
@@ -54,23 +55,29 @@ function drawModel(
   now_ms: number,
 ): void {
   const seat = ownerColours(palette, scene.view, unit.owner);
-  const radius = radiusPx(camera, model.base.circle.radius);
-  circlePath(ctx, camera, model.position, radius);
+  basePath(ctx, camera, model.position, model.base, model.facing);
+  // Placeholder for the burrowed art: faded fill, dashed edge.
+  const burrowed = unit.statuses.burrowed;
+  const alpha = ctx.globalAlpha;
+  if (burrowed) ctx.globalAlpha = alpha * 0.4;
   ctx.fillStyle = seat.fill;
   ctx.fill();
+  ctx.globalAlpha = alpha;
   ctx.strokeStyle = seat.edge;
   ctx.lineWidth = 1.5;
+  if (burrowed) ctx.setLineDash(dash_px);
   ctx.stroke();
+  ctx.setLineDash([]);
   if (scene.selected === unit.id) {
     ctx.strokeStyle = palette.selection;
     ctx.lineWidth = 2;
-    circlePath(ctx, camera, model.position, radius + ring_gap_px);
+    basePath(ctx, camera, model.position, model.base, model.facing, ring_gap_px);
     ctx.stroke();
   }
   if (scene.hovered === unit.id && scene.selected !== unit.id) {
     ctx.strokeStyle = palette.text;
     ctx.lineWidth = 1.5;
-    circlePath(ctx, camera, model.position, radius + ring_gap_px);
+    basePath(ctx, camera, model.position, model.base, model.facing, ring_gap_px);
     ctx.stroke();
   }
   if (scene.able.includes(unit.id) && scene.selected !== unit.id) {
@@ -80,14 +87,14 @@ function drawModel(
     ctx.globalAlpha = was * (0.35 + 0.65 * beat);
     ctx.strokeStyle = palette.ok;
     ctx.lineWidth = 2;
-    circlePath(ctx, camera, model.position, radius + ring_gap_px + 1);
+    basePath(ctx, camera, model.position, model.base, model.facing, ring_gap_px + 1);
     ctx.stroke();
     ctx.globalAlpha = was;
   }
   if (unit.in_coherency === false) {
     ctx.strokeStyle = palette.bad;
     ctx.setLineDash(dash_px);
-    circlePath(ctx, camera, model.position, radius + 2 * ring_gap_px);
+    basePath(ctx, camera, model.position, model.base, model.facing, 2 * ring_gap_px);
     ctx.stroke();
     ctx.setLineDash([]);
   }
