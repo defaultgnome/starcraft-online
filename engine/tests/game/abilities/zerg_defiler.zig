@@ -118,7 +118,7 @@ fn plagued(point: engine.geometry.Point, bm: usize, faces: []const engine.Event.
     try s.apply(.{ .status_changed = .{ .unit = goliath, .status = .hidden, .on = true } });
     try beginBileTurn(&s, .assault, 0);
     try s.forceDice(faces);
-    const paying: []const u16 = &.{ 0, 1, 2 };
+    const paying: []const u16 = &.{ 0, 1, 3 };
     const use: engine.Command.UseAbility = .{
         .unit = defiler,
         .owner = .{ .unit = defiler },
