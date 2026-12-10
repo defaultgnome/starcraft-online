@@ -112,17 +112,10 @@ function Table(props: { content: ContentData }) {
       view={view}
       content={props.content}
       players={players}
-      board={
-        <Board board={board}>
-          <ActionRing
-            play={play}
-            board={board}
-            view={view}
-            content={props.content}
-            players={players}
-          />
-        </Board>
-      }
+      board={<Board board={board} />}
+      ring={(unitModel) => (
+        <ActionRing play={play} board={board} view={view} unitModel={unitModel} />
+      )}
       overlay={
         <>
           <Banners feedback={feedback} />

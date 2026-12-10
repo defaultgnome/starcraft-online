@@ -2,22 +2,27 @@
 // edge for a Unit in Reserves), and the pick card that floats beside the ring.
 import { createMemo, For, Show } from "solid-js";
 import { byId } from "../../data/ids";
-import { useEngine } from "../../engine/use-engine";
-import type { ContentData } from "../../gen/data";
 import type { ActionKind, GameView } from "../../gen/engine";
 import { Icon } from "../../ui/Icon";
 import type { IconName } from "../../ui/icons";
 import type { BoardModel } from "../board/board-state";
-import { supplyReport } from "../supply-report";
-import { openUnitInfo } from "../UnitInfo";
-import { type PlayerInfo, sidesOf, type UnitModel } from "../view-model";
+import { openUnitInfo, unitInfoOpenFor } from "../UnitInfo";
+import type { UnitModel } from "../view-model";
 import { action_labels } from "./action-words";
 import { AbilityPicker } from "./AbilityPicker";
 import { asksAction, passLabel } from "./decision";
 import { PickMenu } from "./PickMenu";
 import { usePetalKeys } from "./play-keys";
 import type { FireTarget, Play } from "./play-state";
-import { cardSpot, card_w_px, dockLayout, type Petal, petalsOf, ringLayout } from "./ring-layout";
+import {
+  cardSpot,
+  card_w_px,
+  dockLayout,
+  type Petal,
+  petalsOf,
+  type RingLayout,
+  ringLayout,
+} from "./ring-layout";
 
 const action_icons: Record<ActionKind, IconName> = {
   deploy: "deploy",
@@ -38,27 +43,24 @@ interface RingProps {
   play: Play;
   board: BoardModel;
   view: GameView;
-  content: ContentData;
-  players: [PlayerInfo, PlayerInfo];
+  /** A Unit's info model, for the ⓘ petal. */
+  unitModel: (unit: number) => UnitModel | undefined;
 }
 
 export function ActionRing(props: RingProps) {
-  return <Show when={props.board.selected()}>{(unit) => <Ring {...props} unit={unit()} />}</Show>;
+  return (
+    <Show when={props.board.selected() !== null}>
+      <Ring {...props} />
+    </Show>
+  );
 }
 
 /** What the ring shows and where, from the play state and the camera. */
-function ringState(props: RingProps & { unit: number }) {
-  const { engine } = useEngine();
-  const sides = createMemo(() => {
-    const [first, second] = props.players;
-    const cards: [typeof first.cards, typeof second.cards] = [first.cards, second.cards];
-    return sidesOf(props.view, props.content, supplyReport(engine(), props.view), cards, []);
-  });
-  const model = (): UnitModel | undefined =>
-    sides()
-      .flatMap((side) => Object.values(side.groups).flat())
-      .find((each) => each.id === props.unit);
-
+function ringState(props: RingProps) {
+  const model = () => {
+    const unit = props.board.selected();
+    return unit === null ? undefined : props.unitModel(unit);
+  };
   const top = () => props.play.decision();
   const isUnitTurn = () => {
     const decision = top();
@@ -82,7 +84,8 @@ function ringState(props: RingProps & { unit: number }) {
       info: model() !== undefined,
     }),
   );
-  const layout = createMemo(() => {
+  // `null`: nothing to place petals round (no petals, or the Unit is off the board).
+  const layout = createMemo((): RingLayout | null => {
     const size = props.board.size();
     const count = petals().length;
     if (count === 0 || size.width === 0) return null;
@@ -93,12 +96,13 @@ function ringState(props: RingProps & { unit: number }) {
       position: each.position,
       radius: each.base.circle.radius,
     }));
-    return ringLayout(models, props.board.camera(), size, count);
+    const ring = ringLayout(models, props.board.camera(), size, count);
+    return ring === "dock" ? dockLayout(size, count) : ring;
   });
   return { model, acting, picking, petals, layout };
 }
 
-function Ring(props: RingProps & { unit: number }) {
+function Ring(props: RingProps) {
   const { model, acting, picking, petals, layout } = ringState(props);
   let root: HTMLDivElement | undefined;
   const press = (petal: Petal, from: Element) => {
@@ -109,7 +113,9 @@ function Ring(props: RingProps & { unit: number }) {
   };
   usePetalKeys((index) => {
     const petal = petals()[index];
-    if (petal !== undefined && root !== undefined) press(petal, root);
+    const button = root?.querySelectorAll("button[data-petal]")[index];
+    // Petals are hidden while gripping, and so are their keys.
+    if (petal !== undefined && button !== undefined) press(petal, button);
   });
 
   const showsCard = () =>
@@ -118,27 +124,30 @@ function Ring(props: RingProps & { unit: number }) {
     (props.play.ability() !== null ||
       props.play.menu() !== null ||
       props.play.preview().lines.length > 0);
+  // The card stays while panning or when the Unit is off the board: it holds picks only it has.
+  const cardBox = () => {
+    const size = props.board.size();
+    return layout()?.box ?? dockLayout(size, Math.max(petals().length, 1)).box;
+  };
 
   return (
     <div ref={root} class="pointer-events-none absolute inset-0 z-10">
       <Show when={!props.board.gripping() ? layout() : null}>
         {(spot) => (
-          <>
-            <For each={petals()} keyed={false}>
-              {(petal, index) => (
-                <PetalButton
-                  petal={petal()}
-                  at={spot().petals[index]}
-                  play={props.play}
-                  onPress={press}
-                />
-              )}
-            </For>
-            <Show when={showsCard()}>
-              <PickCard play={props.play} spot={cardSpot(spot().box, props.board.size())} />
-            </Show>
-          </>
+          <For each={petals()} keyed={false}>
+            {(petal, index) => (
+              <PetalButton
+                petal={petal()}
+                at={spot().petals[index]}
+                play={props.play}
+                onPress={press}
+              />
+            )}
+          </For>
         )}
+      </Show>
+      <Show when={showsCard()}>
+        <PickCard play={props.play} spot={cardSpot(cardBox(), props.board.size())} />
       </Show>
     </div>
   );
@@ -157,7 +166,9 @@ function PetalButton(props: {
   play: Play;
   onPress: (petal: Petal, from: Element) => void;
 }) {
+  let button: HTMLButtonElement | undefined;
   const target = () => targetOf(props.petal);
+  const info = () => props.petal.kind === "info";
   const label = () => {
     const petal = props.petal;
     if (petal.kind === "action") return action_labels[petal.action];
@@ -186,14 +197,17 @@ function PetalButton(props: {
     <Show when={props.at}>
       {(at) => (
         <button
+          ref={button}
           type="button"
-          data-option
+          data-petal
+          data-option={info() ? undefined : ""}
           class={[
             "fr pointer-events-auto absolute grid size-10 place-items-center rounded-full",
             { "is-sel animate-pulse": armed() && !ready() && !waiting(), "is-sel": ready() },
           ]}
           style={{ left: `${at().x - 20}px`, top: `${at().y - 20}px` }}
-          aria-pressed={armed() ? "true" : "false"}
+          aria-pressed={info() ? undefined : armed() ? "true" : "false"}
+          aria-expanded={info() ? (unitInfoOpenFor(button) ? "true" : "false") : undefined}
           aria-label={label()}
           title={ready() ? `Click again to ${label()}` : label()}
           onClick={(event) => props.onPress(props.petal, event.currentTarget)}

@@ -57,6 +57,8 @@ const slot = (weapon: string, models = 2) => ({ weapon, upgrade: null, models })
 interface Broken {
   targets?: string;
   problem?: string;
+  /** The game takes no commands, so nothing staged is sendable. */
+  closed?: boolean;
 }
 
 function setup(actions: ActionKind[], first: Decision = activation(), broken: Broken = {}) {
@@ -103,7 +105,7 @@ function setup(actions: ActionKind[], first: Decision = activation(), broken: Br
       seat: () => 0,
       engine: () => engine,
       content: () => content,
-      open: () => true,
+      open: () => broken.closed !== true,
       send: (command) => sent.push(command),
       board: board as unknown as BoardModel,
     });
@@ -379,6 +381,18 @@ describe("arm then fire", () => {
     tap(8);
     expect(sent).toHaveLength(1);
     expect(sent[0]).toHaveProperty("ranged_attack.target", 8);
+    dispose();
+  });
+
+  it("does not send on re-tapping the staged target while it is not ready", () => {
+    const closed = { closed: true };
+    const { play, sent, tap, act, dispose } = setup(["ranged_attack"], activation(), closed);
+    tap(1);
+    act(() => play.chooseAction("ranged_attack"));
+    tap(8);
+    expect(play.confirmable()).toBe(false);
+    tap(8);
+    expect(sent).toEqual([]);
     dispose();
   });
 

@@ -22,6 +22,7 @@ import {
   reactionNamed,
   type SideModel,
   sidesOf,
+  type UnitModel,
 } from "./view-model";
 
 type Seat = 0 | 1;
@@ -35,6 +36,8 @@ export interface GameScreenProps {
   board?: JSX.Element;
   /** Over the board: the dice tray. */
   overlay?: JSX.Element;
+  /** Over the board, in its px: the action ring, given the lookup of a Unit's info model. */
+  ring?: (unitModel: (unit: number) => UnitModel | undefined) => JSX.Element;
   /** The viewer's seat, `null` for a spectator. Default: seat 0. */
   you?: number | null;
   /** In the ≡ menu: Scoring, Save, Concede. */
@@ -47,6 +50,16 @@ export interface GameScreenProps {
   selected?: number | null;
   /** A tap on a Unit's row. */
   onUnit?: (unit: number) => void;
+}
+
+function ringOf(props: GameScreenProps, sides: () => [SideModel, SideModel]) {
+  return props.ring?.((unit) => unitIn(sides(), unit));
+}
+
+function unitIn(sides: [SideModel, SideModel], unit: number): UnitModel | undefined {
+  return sides
+    .flatMap((side) => Object.values(side.groups).flat())
+    .find((each) => each.id === unit);
 }
 
 export function GameScreen(props: GameScreenProps) {
@@ -115,7 +128,7 @@ export function GameScreen(props: GameScreenProps) {
       {props.notice}
       <div class="flex min-h-0 flex-1 gap-1.5">
         {panel(0)}
-        <BoardSlot overlay={props.overlay} controls={props.controls}>
+        <BoardSlot overlay={props.overlay} ring={ringOf(props, sides)} controls={props.controls}>
           {props.board}
         </BoardSlot>
         {panel(1)}

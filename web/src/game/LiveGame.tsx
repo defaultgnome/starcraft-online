@@ -134,17 +134,10 @@ function LiveScreen(props: LiveScreenProps) {
       content={props.content}
       players={players()}
       you={props.info.seat}
-      board={
-        <Board board={board}>
-          <ActionRing
-            play={play}
-            board={board}
-            view={props.held.view}
-            content={props.content}
-            players={players()}
-          />
-        </Board>
-      }
+      board={<Board board={board} />}
+      ring={(unitModel) => (
+        <ActionRing play={play} board={board} view={props.held.view} unitModel={unitModel} />
+      )}
       overlay={
         <>
           <Banners feedback={feedback} />

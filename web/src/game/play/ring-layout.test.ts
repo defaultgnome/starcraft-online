@@ -1,15 +1,31 @@
 import { describe, expect, it } from "vitest";
-import { cardSpot, dockLayout, petal_px, petalsOf, ringLayout } from "./ring-layout";
+import { radiusPx } from "../board/draw-shapes";
+import { ring_gap_px } from "../board/draw-units";
+import { tap_slop_world } from "../board/hit";
+import {
+  cardSpot,
+  dock_bottom_px,
+  dockLayout,
+  petal_px,
+  petalsOf,
+  ringLayout,
+} from "./ring-layout";
 
 const size = { width: 1000, height: 800 };
 const camera = { scale: 1, offset_x: 0, offset_y: 0 };
 const at = (x: number, y: number, radius = 10) => [{ position: { x, y }, radius }];
 const entry = (label: string) => ({ label, selected: false, choose: () => {} });
 
+const centres = (ring: ReturnType<typeof ringLayout>) =>
+  ring === null || ring === "dock" ? [] : ring.petals;
+const clearOf = (models: { position: { x: number; y: number }; radius: number }[], scale: number) =>
+  models.map(
+    (model) => radiusPx(camera, model.radius / scale) + 2 * ring_gap_px + tap_slop_world * scale,
+  );
+
 describe("ringLayout", () => {
   it("puts the first petal at 12 o'clock and the rest clockwise", () => {
-    const ring = ringLayout(at(500, 400), camera, size, 4);
-    const [top, right, bottom, left] = ring?.petals ?? [];
+    const [top, right, bottom, left] = centres(ringLayout(at(500, 400), camera, size, 4));
     expect(top?.x).toBeCloseTo(500);
     expect(top?.y).toBeLessThan(400);
     expect(right?.x).toBeGreaterThan(500);
@@ -17,34 +33,58 @@ describe("ringLayout", () => {
     expect(left?.x).toBeLessThan(500);
   });
 
-  it("keeps 56 px for a small Unit", () => {
-    const ring = ringLayout(at(500, 400), camera, size, 3);
-    expect(400 - (ring?.petals[0]?.y ?? 0)).toBeCloseTo(56);
-  });
-
   it("grows the radius with the Unit's on-screen extent", () => {
-    const big = ringLayout(at(500, 400, 100), camera, size, 3);
-    expect(400 - (big?.petals[0]?.y ?? 0)).toBeCloseTo(128);
+    const small = centres(ringLayout(at(500, 400, 10), camera, size, 3));
+    const big = centres(ringLayout(at(500, 400, 100), camera, size, 3));
+    expect(400 - (big[0]?.y ?? 0)).toBeGreaterThan(400 - (small[0]?.y ?? 0));
   });
 
   it("spreads many petals so they do not overlap", () => {
-    const { petals } = ringLayout(at(500, 400), camera, size, 9) ?? { petals: [] };
-    const [a, b] = petals;
+    const [a, b] = centres(ringLayout(at(500, 400), camera, size, 9));
     const gap = Math.hypot((a?.x ?? 0) - (b?.x ?? 0), (a?.y ?? 0) - (b?.y ?? 0));
     expect(gap).toBeGreaterThanOrEqual(petal_px);
   });
 
-  it("shifts the whole ring inside the board near an edge", () => {
-    const middle = ringLayout(at(500, 400), camera, size, 4);
-    const edge = ringLayout(at(5, 5), camera, size, 4);
-    for (const petal of edge?.petals ?? []) {
-      expect(petal.x).toBeGreaterThanOrEqual(petal_px / 2);
-      expect(petal.y).toBeGreaterThanOrEqual(petal_px / 2);
+  it("keeps every petal off the Models, near each edge and zoomed in", () => {
+    const models = [
+      { position: { x: 0, y: 0 }, radius: 20 },
+      { position: { x: 40, y: 0 }, radius: 20 },
+    ];
+    const spots = [
+      [55, 400],
+      [945, 400],
+      [500, 55],
+      [500, 650],
+      [500, 400],
+    ] as const;
+    for (const scale of [1, 4]) {
+      for (const [x, y] of spots) {
+        const view = { scale, offset_x: x, offset_y: y };
+        const ring = ringLayout(models, view, size, 5);
+        for (const petal of centres(ring)) {
+          models.forEach((model, each) => {
+            const near = Math.hypot(petal.x - (x + model.position.x * scale), petal.y - y);
+            expect(near).toBeGreaterThanOrEqual(petal_px / 2 + (clearOf(models, scale)[each] ?? 0));
+          });
+          expect(petal.x).toBeGreaterThanOrEqual(petal_px / 2);
+          expect(petal.x).toBeLessThanOrEqual(size.width - petal_px / 2);
+          expect(petal.y).toBeGreaterThanOrEqual(petal_px / 2);
+          expect(petal.y).toBeLessThanOrEqual(size.height - dock_bottom_px);
+        }
+      }
     }
-    // The shape is kept: the first two petals stay the same distance apart.
-    const [a, b] = middle?.petals ?? [];
-    const [c, d] = edge?.petals ?? [];
-    expect((b?.x ?? 0) - (a?.x ?? 0)).toBeCloseTo((d?.x ?? 0) - (c?.x ?? 0));
+  });
+
+  it("keeps the ring round about the Unit near an edge, on the arc that fits", () => {
+    const ring = centres(ringLayout(at(55, 400), camera, size, 4));
+    expect(ring).toHaveLength(4);
+    const radii = ring.map((petal) => Math.hypot(petal.x - 55, petal.y - 400));
+    expect(Math.max(...radii) - Math.min(...radii)).toBeLessThan(0.01);
+  });
+
+  it("falls back to the dock when no ring clears the Unit", () => {
+    const huge = ringLayout(at(500, 400, 2000), camera, size, 3);
+    expect(huge).toBe("dock");
   });
 
   it("shows no ring for a Unit panned off the board", () => {
@@ -65,7 +105,8 @@ describe("dockLayout", () => {
 describe("cardSpot", () => {
   it("puts the card below the ring, above when there is no room", () => {
     const high = ringLayout(at(500, 200), camera, size, 3);
-    expect(cardSpot(high?.box ?? dockLayout(size, 1).box, size).side).toBe("below");
+    const box = high === null || high === "dock" ? dockLayout(size, 1).box : high.box;
+    expect(cardSpot(box, size).side).toBe("below");
     expect(cardSpot(dockLayout(size, 3).box, size).side).toBe("above");
   });
 });
