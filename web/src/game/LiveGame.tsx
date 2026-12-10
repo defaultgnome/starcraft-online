@@ -17,6 +17,7 @@ import { toast } from "../ui/toast";
 import { Board } from "./board/Board";
 import { createBoard } from "./board/board-state";
 import { GameScreen } from "./GameScreen";
+import { Banners } from "./play/Banners";
 import { DiceTray } from "./play/DiceTray";
 import { createFeedback } from "./play/feedback";
 import { PlayControls } from "./play/PlayControls";
@@ -134,9 +135,12 @@ function LiveScreen(props: LiveScreenProps) {
       you={props.info.seat}
       board={<Board board={board} />}
       overlay={
-        <Show when={settings().gameplay.show_dice_rolls}>
-          <DiceTray feedback={feedback} names={names()} />
-        </Show>
+        <>
+          <Banners feedback={feedback} />
+          <Show when={settings().gameplay.show_dice_rolls}>
+            <DiceTray feedback={feedback} names={names()} />
+          </Show>
+        </>
       }
       selected={board.selected()}
       onUnit={play.select}
@@ -191,6 +195,7 @@ function liveFeedback(props: LiveScreenProps, names: () => [string, string]) {
     names,
     settings,
     now_ms: () => performance.now(),
+    seat: () => props.info.seat,
   });
 }
 
