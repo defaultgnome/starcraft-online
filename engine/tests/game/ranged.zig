@@ -267,8 +267,50 @@ test "SIEGE MODE swaps which Siege Tank cannon may be used" {
     try status(&s, tank, .siege_mode);
     try expectEqual(.not_eligible_now, try check(&s, tank, twin_cannon, target));
     try expectEqual(null, try check(&s, tank, shock_cannon, target));
-    const refused = try fire(&s, tank, shock_cannon, target);
-    try expectEqual(.template_not_supported, refused.rejected);
+    const fired = try fire(&s, tank, shock_cannon, target);
+    try expect(fired == .accepted);
+}
+
+test "Shock Cannon: BT+4 on the Models under the template, Spillover with no extras (p64)" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const tank = try s.put(0, .siege_tank, .{ .at = &.{at(1000, 1000)} });
+    const lings = try s.put(1, .zergling, .{ .at = &.{ at(1800, 1000), at(1900, 1000) } });
+    _ = try s.put(1, .roach, .{ .at = &.{at(1600, 1000)} });
+    _ = try s.put(0, .marine, .{ .at = &.{at(1800, 1250)} });
+    try assault(&s);
+    try status(&s, tank, .siege_mode);
+    const result = try fire(&s, tank, shock_cannon, lings);
+    var hit_dice: [3]usize = undefined;
+    var pools: usize = 0;
+    for (result.accepted) |event| {
+        if (event != .dice_rolled) continue;
+        try expect(event.dice_rolled.purpose != .surge);
+        if (event.dice_rolled.purpose != .hit) continue;
+        hit_dice[pools] = event.dice_rolled.results.len;
+        pools += 1;
+    }
+    // Two Zerglings and the Rate of Attack 4; then the Roach and the Marine, one die each.
+    try expectEqual(3, pools);
+    try expectEqual(6, hit_dice[0]);
+    try expectEqual(1, hit_dice[1]);
+    try expectEqual(1, hit_dice[2]);
+}
+
+test "Shock Cannon: a target Model out of sight is refused" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const tank = try s.put(0, .siege_tank, .{ .at = &.{at(1000, 1000)} });
+    const lings = try s.put(1, .zergling, .{ .at = &.{at(1800, 1000)} });
+    try assault(&s);
+    try status(&s, tank, .siege_mode);
+    const named = try s.command(0, .{ .ranged_attack = .{
+        .unit = tank,
+        .weapon = shock_cannon,
+        .target = lings,
+        .target_model = 4,
+    } });
+    try expectEqual(.target_illegal, named.rejected);
 }
 
 test "validTargets lists what may be shot, with the dice the Batch would roll" {

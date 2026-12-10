@@ -414,6 +414,21 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   within 3" Coherency without overlapping, so such a Unit could never enter play.
   (since v2026_12)
 
+- R-178: Where is a Blast Template weapon's template set, and how wide is it? Rules 8.7.6 only
+  say it covers as much of the target Model's base as possible, and give no size. →
+  Provisional, awaiting maintainer confirmation: centred on the target Model the Command names
+  (the first Model the weapon reaches when it names none); 5" across, the data's
+  `blast_template_inches`, as #22 D2 answers. Sliding the template is not offered.
+  (since v2026_12)
+- R-179: Does Spillover keep a weapon's characteristics, such as a Damage that Aftershock Rounds
+  sets from Size? → Provisional, awaiting maintainer confirmation: yes. Spillover gets no
+  keywords, Rate of Attack modifiers or Surge, but characteristics of the weapon stay.
+  INDIRECT FIRE still says what a Spillover Unit is seen by. (since v2026_12)
+- R-180: May a Reaction redirect a Blast Template attack? → Provisional, awaiting maintainer
+  confirmation: no; the template stays where it was set. (since v2026_12)
+- R-181: Are BURROWED Models under a template affected? → Provisional, awaiting maintainer
+  confirmation: yes; only HIDDEN stops a Unit being selected as a target. (since v2026_12)
+
 ## Numbers not in use
 
 R-090 to R-094, R-141, R-150 to R-152, R-154, R-155, R-157, R-158, R-166 and R-167 are not in use;

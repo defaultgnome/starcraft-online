@@ -139,6 +139,9 @@ pub const Command = union(enum) {
         targets: []const ids.UnitId = &.{},
         /// Ranged only: a Reaction of the Unit's used as the attack is declared (R-129).
         uses: ?data.AbilityId = null,
+        /// Blast Template weapons: the Model of `target` the template is centred on (R-178);
+        /// null takes the first one the weapon reaches.
+        target_model: ?ids.ModelIndex = null,
     };
 
     pub const Charge = struct {

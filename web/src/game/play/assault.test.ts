@@ -165,6 +165,7 @@ describe("attacks", () => {
       target: 8,
       spotter: null,
       uses: null,
+      target_model: null,
     });
     dispose();
   });

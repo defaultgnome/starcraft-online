@@ -468,6 +468,7 @@ export interface CommandAttack {
   close_ranks: LeaderPath | null;
   targets: number[];
   uses: AbilityId | null;
+  target_model: number | null;
 }
 
 export interface CommandCharge {
@@ -1385,7 +1386,7 @@ export interface EngineExports {
   measure(ptr: number, len: number): number;
   /**
    * JSON `ValidTargetsInput` in, `WasmResult<TargetOption[]>` out: what the weapon may
-   * be aimed at without a spotter. None for a template weapon.
+   * be aimed at without a spotter. None for a Flamer Template weapon.
    */
   validTargets(ptr: number, len: number): number;
   /** JSON `UnitInput` in, `WasmResult<UnitWeapon[]>` out: weapons by loadout slot. */

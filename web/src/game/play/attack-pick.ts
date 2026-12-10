@@ -37,7 +37,8 @@ export function createAttackPick(options: AttackPickOptions) {
     held.set({ ...pick, target: unit });
     const { spotter, uses } = found;
     const weapon = pick.weapon.slot;
-    options.stage({ kind: pick.kind, unit: pick.unit, weapon, target: unit, spotter, uses });
+    const staged = { kind: pick.kind, unit: pick.unit, weapon, target: unit, spotter, uses };
+    options.stage({ ...staged, target_model: null });
     return true;
   };
 
