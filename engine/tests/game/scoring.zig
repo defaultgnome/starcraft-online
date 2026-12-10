@@ -233,6 +233,9 @@ test "R-079 a wiped out player gives the survivor 10 Victory Points and the game
     try expectEqual(.{ 10, 0 }, points(&s));
     try expectEqual(.final_score, s.view().result.?.reason);
     try expectEqual(0, s.view().result.?.winner.?);
+    const bonus = s.view().players[0].score_log[0];
+    try expectEqual(10, bonus.amount);
+    try expectEqual(null, bonus.marker);
 }
 
 test "the last Round ends the game, Units still in Reserves counting as destroyed" {

@@ -214,6 +214,7 @@ test "R-072 Divide and Conquer gives 1 VP a quarter, counting only Units wholly 
     try score(&s);
     try expectEqual([2]u16{ 1, 0 }, points(&s));
     try expectEqual(null, s.view().players[0].score_log[0].marker);
+    try expectEqual(1, s.view().players[0].score_log[0].amount);
 }
 
 test "Divide and Conquer counts a Unit controlling a Marker as 1 more Supply" {
