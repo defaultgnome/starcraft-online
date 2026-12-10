@@ -62,6 +62,7 @@ pub const Use = struct {
     option: u8 = 0,
     path: ?command_file.LeaderPath = null,
     discounts: []const command_file.Discount = &.{},
+    facings: []const geometry.Facing = &.{},
 
     fn sent(used: Use) Command.UseAbility {
         return .{
@@ -73,6 +74,7 @@ pub const Use = struct {
             .option = used.option,
             .path = used.path,
             .discounts = used.discounts,
+            .facings = used.facings,
         };
     }
 };

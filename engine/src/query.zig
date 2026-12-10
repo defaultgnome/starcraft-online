@@ -50,6 +50,8 @@ pub const blastCover = blast.blastCover;
 pub const UnitWeapon = targets.UnitWeapon;
 pub const unitWeapons = targets.unitWeapons;
 pub const chargeTargets = targets.chargeTargets;
+/// What a token of a kind is set as; null while the data gives it no size.
+pub const tokenBase = @import("abilities/tokens.zig").base;
 pub const AbilityOption = abilities.AbilityOption;
 pub const usableAbilities = abilities.usableAbilities;
 pub const usableAbilitiesOf = abilities.usableAbilitiesOf;

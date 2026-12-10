@@ -546,8 +546,7 @@ fn addToken(arena: Allocator, game: *GameView, token: Token) ApplyError!void {
 }
 
 fn checkTokenCircle(game: *const GameView, circle: geometry.Circle) ApplyError!void {
-    const radius = circle.radius;
-    if (radius < 1 or radius > geometry.limits.token_radius_max) return error.InvalidToken;
+    if (!circle.base().valid()) return error.InvalidToken;
     try checkOnBattlefield(game, circle.centre);
 }
 

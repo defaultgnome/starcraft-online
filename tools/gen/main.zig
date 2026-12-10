@@ -42,6 +42,7 @@ const engine_typescript = header ++ typescript.generate(&.{
     .{ .name = "UnitPairInput", .type = engine.wasm_abi.UnitPairInput },
     .{ .name = "Measure", .type = engine.query.Measure },
     .{ .name = "UnitInput", .type = engine.wasm_abi.UnitInput },
+    .{ .name = "TokenBaseInput", .type = engine.wasm_abi.TokenBaseInput },
     .{ .name = "ValidTargetsInput", .type = engine.wasm_abi.ValidTargetsInput },
     .{ .name = "TargetOption", .type = engine.query.TargetOption },
     .{ .name = "BlastCoverInput", .type = engine.wasm_abi.BlastCoverInput },

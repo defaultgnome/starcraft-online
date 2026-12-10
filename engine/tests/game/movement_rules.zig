@@ -159,6 +159,36 @@ test "DISPLACEMENT: a contact spot a model holds is skipped for the nearest free
     }));
 }
 
+test "DISPLACEMENT: a turned oval token is set clear of the Leading Model and keeps its facing" {
+    var scenario = GameScenario.init(table);
+    defer scenario.deinit();
+    const marine = try scenario.unit(0, .marine, 1, &.{});
+    try scenario.place(marine, &.{at(1000, 1000)});
+    const enemy = try scenario.unit(1, .marine, 1, &.{});
+    try scenario.place(enemy, &.{at(4000, 3000)});
+    const oval = engine.geometry.Base{ .oval = .{ .radius = 79, .half_spine = 118 } };
+    try scenario.apply(.{ .token_added = .{
+        .id = 9,
+        .kind = .shade,
+        .owner = 1,
+        .from_unit = null,
+        .circle = oval.at(at(1500, 1000), 16),
+        .displacement = true,
+    } });
+    try scenario.decide(.{ .activation = .{ .player = 0 } });
+    try expect((try moveTo(&scenario, marine, at(1550, 1000))) == .accepted);
+    const leader = scenario.unitOf(marine).models[0];
+    const token = scenario.view().tokens[0].circle;
+    try expectEqual(16, token.facing);
+    try expectEqual(118, token.half_spine);
+    const lead: engine.geometry.Circle = .{
+        .centre = leader.position,
+        .radius = leader.base.circle.radius,
+    };
+    try expect(!engine.geometry.circlesOverlap(token, lead));
+    try expect(engine.geometry.edgeDistanceFloor(token, lead) <= 2);
+}
+
 test "DISPLACEMENT: with no room for the token it stays where it lay" {
     const small: engine.Battlefield = .{ .width = 400, .height = 400, .terrain = &.{} };
     var scenario = GameScenario.init(small);

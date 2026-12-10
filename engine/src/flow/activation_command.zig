@@ -158,6 +158,7 @@ fn ownedUse(arena: Allocator, used: Command.UseAbility) Allocator.Error!Command.
     kept.targets = try arena.dupe(command_file.Target, used.targets);
     kept.payment = try arena.dupe(@TypeOf(used.payment[0]), used.payment);
     kept.discounts = try arena.dupe(command_file.Discount, used.discounts);
+    kept.facings = try arena.dupe(geometry.Facing, used.facings);
     if (used.path) |path| kept.path = try ownedLeaderPath(arena, path);
     return kept;
 }
@@ -174,6 +175,23 @@ test "a kept command no longer shares the sender's slices" {
     const kept = try sent.owned(arena.allocator());
     waypoints[0].x = 0;
     try std.testing.expectEqual(100, kept.move.waypoints[0].x);
+}
+
+test "a kept ability use keeps its token facings, and a facing of 64 does not parse" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    var facings = [_]geometry.Facing{ 16, 8 };
+    var sent = useStub();
+    sent.facings = &facings;
+    const kept = try (ActivationCommand{ .use_ability = sent }).owned(arena.allocator());
+    facings[0] = 0;
+    try std.testing.expectEqualSlices(geometry.Facing, &.{ 16, 8 }, kept.use_ability.facings);
+    const text =
+        \\{"unit":1,"owner":{"unit":1},"ability":"stimpack","targets":[],"payment":[],
+        \\"facings":[64]}
+    ;
+    const parsed = std.json.parseFromSlice(Command.UseAbility, arena.allocator(), text, .{});
+    try std.testing.expect(std.meta.isError(parsed));
 }
 
 /// One value of every `Command` tag.

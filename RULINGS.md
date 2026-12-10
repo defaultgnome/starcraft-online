@@ -528,25 +528,26 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   Follower. A PLACE, SUMMON or set whose Leading Model ends on it does not displace it.
   (since v2026_12)
 
-- R-192: Which way does a Model face, and may it turn? → Provisional (the rules do not say; the
-  user answered in #22 that models can be rotated by the player, which matters most for Flying
-  units). A Model's player chooses which way its Base faces where the Model ends a move or is
-  set, in 64 steps of 5.6 degrees, by naming a facing for the Leading Model (`facing`) and
-  optionally one for each Follower placed by hand (`follower_facings`, one each). Turning is
-  free: it costs no distance and is not swept. Distance is the Leading Model's centre along its
-  path, the path is kept clear with half the Base's width (a long Base may turn on the way as it
-  likes, so its long ends are not swept along bends), and only the end is judged with the turned
-  Base: on the battlefield, overlapping no Model or token, outside Engagement Range of enemies,
-  Engaged with every Charge target. A PLACE judges its range with the turned end Base. A Move that
-  goes nowhere and names no facing, or the facing the Leading Model already has, is still a Hold
-  (R-052); one that goes nowhere but names another facing is a Move of 0", which turns the Model,
-  fires `move_ended` as any Move does and may be made with Move, Run or a Disengage. Move
-  Directly does not turn (follow-up). With no facing named, the Leading Model keeps its facing and each Follower
-  takes the Leading Model's end facing. A round Base has no facing to turn, so a facing named
-  for one is dropped. A Model with no path (a summoned or morphed Unit) faces the x axis. A
-  Close Ranks turns the Leading Model and the Followers that move; a Model pinned in contact
-  keeps its facing, and naming another for it is refused. Its closer-than check (R-085) measures
-  both ends as the Unit stands, so turning alone neither passes nor fails it. (since v2026_12)
+- R-192: Which way does a Model face, and may it turn? → Provisional (the rules do not say; the user
+  answered in #22 that models can be rotated by the player, which matters most for Flying units). A
+  Model turns only as part of an action: its player chooses which way its Base faces where the Model
+  ends a move or is set, never between actions, in 64 steps of 5.6 degrees, by naming a facing for
+  the Leading Model (`facing`) and optionally one for each Follower placed by hand
+  (`follower_facings`, one each). Turning is free: it costs no distance and is not swept. Distance
+  is the Leading Model's centre along its path, the path is kept clear with half the Base's width (a
+  long Base may turn on the way as it likes, so its long ends are not swept along bends), and only
+  the end is judged with the turned Base: on the battlefield, overlapping no Model or token, outside
+  Engagement Range of enemies, Engaged with every Charge target. A PLACE judges its range with the
+  turned end Base. A Move that goes nowhere and names no facing, or the facing the Leading Model
+  already has, is still a Hold (R-052); one that goes nowhere but names another facing is a Move of
+  0", which turns the Model, fires `move_ended` as any Move does and may be made with Move, Run or a
+  Disengage. Move Directly does not turn (follow-up). With no facing named, the Leading Model keeps
+  its facing and each Follower takes the Leading Model's end facing. A round Base has no facing to
+  turn, so a facing named for one is dropped. A Model with no path (a summoned or morphed Unit)
+  faces the x axis. A Close Ranks turns the Leading Model and the Followers that move; a Model
+  pinned in contact keeps its facing, and naming another for it is refused. Its closer-than check
+  (R-085) measures both ends as the Unit stands, so turning alone neither passes nor fails it.
+  (since v2026_12)
 
 - R-193: How is the Hydralisk's 100 x 40 mm oval Base measured? → As a stadium: two half circles of
   40 mm joined by straight sides, 100 mm long end to end. The tips and sides are exact; the
@@ -556,6 +557,13 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   angles at their centres (each arm is 49 + 2 + 49 mm about the crossing), with the ends rounded
   to the arm's width. The printed ends are only slightly rounded; the difference is at most 1 mm.
   (since v2026_12)
+
+- R-195: How are the two Force Walls set? → Each is placed and turned on its own (`facings`, beside
+  the targets): each must be Wholly Within 8" of Tassadar in an unoccupied space and must not
+  overlap the other wall, all measured with its turned 100 x 40 mm oval (as R-193). A missing facing
+  is 0 for a new wall. Telekinetic Push may turn each wall it moves, on the same terms; a wall it
+  does not turn keeps its facing. More facings than points is refused. A round token (every other
+  kind) has no facing to turn, so one named for it is dropped. (since v2026_12)
 
 ## Numbers not in use
 

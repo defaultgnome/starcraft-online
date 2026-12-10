@@ -92,9 +92,8 @@ fn tokenBodies(arena: Allocator, view: *const GameView) Error![]const geometry.b
     const bodies = try arena.alloc(geometry.board.TokenBody, view.tokens.len);
     var count: usize = 0;
     for (view.tokens) |token| {
-        const radius = token.circle.radius;
         // As applying a token checks: what comes from JavaScript may not have been applied.
-        if (radius < 1 or radius > limits.token_radius_max) return error.InvalidToken;
+        if (!token.circle.base().valid()) return error.InvalidToken;
         if (!onBattlefield(&view.map, token.circle.centre)) return error.InvalidToken;
         if (token.kind == .faction_indicator) continue;
         bodies[count] = .{
