@@ -12,8 +12,8 @@ const characteristics = @import("../rules/characteristics.zig");
 const supply = @import("../rules/supply.zig");
 const activation = @import("../flow/activation.zig");
 const reactions = @import("../reactions.zig");
-const displacement = @import("displacement.zig");
 const followers = @import("followers.zig");
+const displacement = @import("displacement.zig");
 const casualties = @import("../attack/casualties.zig");
 const abilities = @import("../abilities.zig");
 const arrival = @import("../abilities/arrival.zig");
@@ -72,9 +72,8 @@ pub fn deployMove(
     const staged = try followers.stageRuled(exec, unit, path.leader, from, rules);
     const rejection = try reposition(exec, &staged, path, .{ .deploy = zones }, budget);
     if (rejection) |refused| return refused;
-    try displacement.displace(exec, unit, path.leader);
-    try reactions.offer(exec, .{ .unit_deployed = .{ .unit = unit } });
-    try followers.moveEnded(exec, unit, path.leader, .deploy);
+    // Its Reactions come once what it pushed aside is set.
+    try displacement.displace(exec, unit, path.leader, .deployed);
     return null;
 }
 

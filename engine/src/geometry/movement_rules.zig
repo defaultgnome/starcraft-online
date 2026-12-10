@@ -52,10 +52,11 @@ pub fn modelEndpointLegal(obstacles: *const Obstacles, rule: EndRule, end: Point
 /// DISPLACEMENT, since it lets only the Leading Model end on one (it then sets that aside, R-182,
 /// R-198).
 pub fn followerEndpointLegal(obstacles: *const Obstacles, rule: EndRule, end: Point) bool {
+    // First: it judges a point off the battlefield, which the others assert against.
+    if (!modelEndpointLegal(obstacles, rule, end)) return false;
     const base: Circle = .{ .centre = end, .radius = obstacles.mover.radius };
     if (traverse.onAnyToken(obstacles.board, base)) return false;
-    if (traverse.onDisplacementBody(obstacles.board, base)) return false;
-    return modelEndpointLegal(obstacles, rule, end);
+    return !traverse.onDisplacementBody(obstacles.board, base);
 }
 
 /// The Force Fields and Walls, by index into `board.tokens`, that a mover of Size 3 or more

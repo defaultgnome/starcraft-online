@@ -33,8 +33,18 @@ fn begin(
     return unit;
 }
 
+/// Answers every DISPLACEMENT question the way the clock does: the spot nearest where it lay.
+fn settle(scenario: *GameScenario) !void {
+    while (scenario.view().decisionTop()) |top| {
+        if (top != .displacement) return;
+        try expect((try scenario.command(top.displacement.player, .timeout)) == .accepted);
+    }
+}
+
 fn moveTo(scenario: *GameScenario, unit: engine.UnitId, to: Point) !engine.StepResult {
-    return scenario.command(0, .{ .move = .{ .unit = unit, .to = to } });
+    const result = try scenario.command(0, .{ .move = .{ .unit = unit, .to = to } });
+    if (result == .accepted) try settle(scenario);
+    return result;
 }
 
 test "7.3.1 a Move crosses a token but does not end on it" {
@@ -157,7 +167,12 @@ test "DISPLACEMENT: with no room for the token it stays where it lay" {
     try scenario.place(marine, &.{at(110, 200)});
     try displacementToken(&scenario, 1, at(275, 200));
     try scenario.decide(.{ .activation = .{ .player = 0 } });
-    try expect((try moveTo(&scenario, marine, at(200, 200))) == .accepted);
+    try expect((try scenario.command(0, .{ .move = .{
+        .unit = marine,
+        .to = at(200, 200),
+    } })) == .accepted);
+    // Nothing to ask: no spot.
+    try expect(scenario.view().decisionTop().? != .displacement);
     try expectEqual(at(275, 200), scenario.view().tokens[0].circle.centre);
 }
 
@@ -197,10 +212,11 @@ test "DISPLACEMENT: a Charge ending on the token sets it beside the Leading Mode
     _ = try scenario.command(0, declared);
     const result = try scenario.command(0, .{ .charge_move = .{ .to = at(1700, 1000) } });
     try expect(result == .accepted);
+    try settle(&scenario);
     try expectBeside(&scenario, scenario.unitOf(roaches).models[0]);
 }
 
-test "DISPLACEMENT: a Deploy ending on the token sets it aside before the Reactions" {
+test "DISPLACEMENT: a Deploy ending on the token asks where to set it before the Reactions" {
     var scenario = GameScenario.init(table);
     defer scenario.deinit();
     try scenario.apply(.{ .deployment_set = .acropolis });
@@ -220,17 +236,12 @@ test "DISPLACEMENT: a Deploy ending on the token sets it aside before the Reacti
         .to = at(900, 337),
     } });
     try expect(result == .accepted);
+    // Asked last: on top of whatever the Deploy opened.
+    try expectEqual(@as(u16, 9), scenario.view().decisionTop().?.displacement.thing.token);
+    // The Reactions to the Deploy wait for it.
+    for (scenario.view().decisions) |pending| try expect(pending != .reaction_window);
+    try settle(&scenario);
     try expectBeside(&scenario, scenario.unitOf(marines).models[0]);
-    var moved_at: ?usize = null;
-    var offered_at: ?usize = null;
-    var landed = false;
-    for (result.accepted, 0..) |event, index| {
-        if (event == .token_moved) moved_at = index;
-        if (event == .leading_model_moved) landed = true;
-        if (event == .decision_pushed and landed and offered_at == null) offered_at = index;
-    }
-    try expect(moved_at != null);
-    if (offered_at) |offered| try expect(moved_at.? < offered);
 }
 
 /// A Point Defense Drone (Gliding: DISPLACEMENT) of `owner` at `centre`.
@@ -352,6 +363,7 @@ test "R-198 Gliding: a Disengage ending on the drone sets it aside" {
         .to = at(1500, 1000),
     } });
     try expect(result == .accepted);
+    try settle(&scenario);
     try expectDroneBeside(&scenario, glider, scenario.unitOf(marine).models[0]);
 }
 
@@ -370,6 +382,7 @@ test "Gliding: a Charge ending on the drone sets it beside the Leading Model" {
     } });
     const result = try scenario.command(0, .{ .charge_move = .{ .to = at(1700, 1000) } });
     try expect(result == .accepted);
+    try settle(&scenario);
     try expectDroneBeside(&scenario, glider, scenario.unitOf(roaches).models[0]);
 }
 
@@ -392,5 +405,205 @@ test "Gliding: a Deploy ending on the drone sets it aside" {
         .to = at(900, 337),
     } });
     try expect(result == .accepted);
+    try settle(&scenario);
     try expectDroneBeside(&scenario, glider, scenario.unitOf(marines).models[0]);
+}
+
+/// A Marine at (1000, 1000) moves to (1550, 1000), onto a displacement token at (1500, 1000).
+fn pushedOnto(scenario: *GameScenario) !engine.UnitId {
+    const marine = try scenario.unit(0, .marine, 1, &.{});
+    try scenario.place(marine, &.{at(1000, 1000)});
+    const enemy = try scenario.unit(1, .marine, 1, &.{});
+    try scenario.place(enemy, &.{at(4000, 3000)});
+    try displacementToken(scenario, 1, at(1500, 1000));
+    try scenario.decide(.{ .activation = .{ .player = 0 } });
+    const result = try scenario.command(0, .{ .move = .{ .unit = marine, .to = at(1550, 1000) } });
+    try expect(result == .accepted);
+    return marine;
+}
+
+test "R-182: the Leading Model's player names the spot, in Base contact with it" {
+    var scenario = GameScenario.init(table);
+    defer scenario.deinit();
+    const marine = try pushedOnto(&scenario);
+    const asked = scenario.view().decisionTop().?.displacement;
+    try expectEqual(0, asked.player);
+    try expectEqual(marine, asked.unit);
+    const leader = scenario.unitOf(marine).models[0];
+    // Past the Leading Model, the far side of where the clock would put it.
+    const far = at(1550 + 100 + leader.base.circle.radius + 1, 1000);
+    const result = try scenario.command(0, .{ .displace = .{ .to = far } });
+    try expect(result == .accepted);
+    try expectEqual(far, scenario.view().tokens[0].circle.centre);
+    try expect(scenario.view().decisionTop().? != .displacement);
+}
+
+test "R-182: a tap is a direction: 1 inch out lands the token in Base contact" {
+    var scenario = GameScenario.init(table);
+    defer scenario.deinit();
+    const marine = try pushedOnto(&scenario);
+    const leader = scenario.unitOf(marine).models[0];
+    const result = try scenario.command(0, .{ .displace = .{ .to = at(1550, 1100) } });
+    try expect(result == .accepted);
+    const token = scenario.view().tokens[0].circle.centre;
+    // Straight above the Leading Model, touching it.
+    try expectEqual(1550, token.x);
+    try expectEqual(1000 + leader.base.circle.radius + 100 + 1, token.y);
+    try expectBeside(&scenario, leader);
+}
+
+test "R-182: a tap a few units off the Leading Model's centre, on a diagonal, lands in contact" {
+    var scenario = GameScenario.init(table);
+    defer scenario.deinit();
+    const marine = try pushedOnto(&scenario);
+    const leader = scenario.unitOf(marine).models[0];
+    const result = try scenario.command(0, .{ .displace = .{ .to = at(1560, 1010) } });
+    try expect(result == .accepted);
+    try expectBeside(&scenario, leader);
+}
+
+test "R-183: the ring point a tap shows is accepted as it is when the contact spots are held" {
+    var scenario = GameScenario.init(table);
+    defer scenario.deinit();
+    _ = try heldRing(&scenario, false);
+    // The contact distance (164) on the diagonal, as the web draws it.
+    const result = try scenario.command(0, .{ .displace = .{ .to = at(1550 + 116, 1000 + 116) } });
+    try expect(result == .accepted);
+}
+
+test "R-182: no aim on the Leading Model, off the map, or from the other player is accepted" {
+    var scenario = GameScenario.init(table);
+    defer scenario.deinit();
+    _ = try pushedOnto(&scenario);
+    const wrong = [_]Point{ at(1550, 1000), at(1 << 30, -(1 << 30)), at(-1, 5), at(5400, 3601) };
+    for (wrong) |point| {
+        const result = try scenario.command(0, .{ .displace = .{ .to = point } });
+        try expectEqual(engine.Rejection.end_illegal, result.rejected);
+    }
+    const other = try scenario.command(1, .{ .displace = .{ .to = at(1550, 1300) } });
+    try expectEqual(engine.Rejection.not_your_decision, other.rejected);
+    try expectEqual(at(1500, 1000), scenario.view().tokens[0].circle.centre);
+    try expect(scenario.view().decisionTop().? == .displacement);
+}
+
+test "R-182: only a displace command answers it, and one with no decision is refused" {
+    var scenario = GameScenario.init(table);
+    defer scenario.deinit();
+    const none = try scenario.command(0, .{ .displace = .{ .to = at(1550, 1100) } });
+    try expectEqual(engine.Rejection.no_decision_pending, none.rejected);
+    _ = try pushedOnto(&scenario);
+    const wrong = try scenario.command(0, .pass);
+    try expectEqual(engine.Rejection.wrong_decision, wrong.rejected);
+    const choose = try scenario.command(0, .{ .choose = .{ .option = 0 } });
+    try expectEqual(engine.Rejection.wrong_decision, choose.rejected);
+}
+
+/// A Marine pushed onto the token with the four contact spots around it held by Models, so that
+/// only a spot further out is free. Returns where the clock sets it.
+fn heldRing(scenario: *GameScenario, settled: bool) !Point {
+    const marine = try pushedOnto(scenario);
+    const touch = scenario.unitOf(marine).models[0].base.circle.radius + 100 + 1;
+    for ([_]Point{
+        at(1550 + touch, 1000),
+        at(1550 - touch, 1000),
+        at(1550, 1000 + touch),
+        at(1550, 1000 - touch),
+    }) |spot| _ = try scenario.put(0, .marine, .{ .at = &.{spot} });
+    if (settled) try settle(scenario);
+    return scenario.view().tokens[0].circle.centre;
+}
+
+test "R-183: with no contact spot free the player may aim at a nearest spot further out" {
+    var clock = GameScenario.init(table);
+    defer clock.deinit();
+    const spot = try heldRing(&clock, true);
+    const dx: i64 = spot.x - 1550;
+    const dy: i64 = spot.y - 1000;
+    const touch: i64 = 63 + 100 + 1;
+    // The clock's spot is past contact, and not a quarter inch beyond the nearest ring.
+    try expect(dx * dx + dy * dy > touch * touch);
+    try expect(dx * dx + dy * dy < (touch + 100) * (touch + 100));
+    var scenario = GameScenario.init(table);
+    defer scenario.deinit();
+    _ = try heldRing(&scenario, false);
+    // Straight at a Model that holds contact: the spot beyond is held too.
+    const held = try scenario.command(0, .{ .displace = .{ .to = at(1550, 1100) } });
+    try expectEqual(engine.Rejection.end_illegal, held.rejected);
+    // Aimed at the clock's own spot, it is as given.
+    const result = try scenario.command(0, .{ .displace = .{ .to = spot } });
+    try expect(result == .accepted);
+    try expectEqual(spot, scenario.view().tokens[0].circle.centre);
+}
+
+test "R-198 Gliding: a spot too near an enemy of the drone is refused" {
+    var scenario = GameScenario.init(table);
+    defer scenario.deinit();
+    const marine = try scenario.put(0, .marine, .{ .at = &.{at(1000, 1000)} });
+    const glider = try drone(&scenario, 0, at(1500, 1000));
+    try scenario.decide(.{ .activation = .{ .player = 0 } });
+    try expect((try scenario.command(0, .{ .move = .{
+        .unit = marine,
+        .to = at(1550, 1000),
+    } })) == .accepted);
+    const lead = scenario.unitOf(marine).models[0].base.circle.radius;
+    const held = scenario.unitOf(glider).models[0].base.circle.radius;
+    // An enemy Flying Model an inch from where the drone would touch the Leading Model, above it.
+    const above = 1000 + lead + held + 1;
+    _ = try scenario.put(1, .raven, .{ .at = &.{at(1550, above + 100)} });
+    const refused = try scenario.command(0, .{ .displace = .{ .to = at(1550, above + 40) } });
+    try expectEqual(engine.Rejection.end_illegal, refused.rejected);
+    const below = try scenario.command(0, .{ .displace = .{ .to = at(1550, 600) } });
+    try expect(below == .accepted);
+}
+
+test "R-182: wild aims are refused for a Gliding Unit too" {
+    var scenario = GameScenario.init(table);
+    defer scenario.deinit();
+    const marine = try scenario.put(0, .marine, .{ .at = &.{at(1000, 1000)} });
+    _ = try scenario.put(1, .marine, .{ .at = &.{at(4000, 3000)} });
+    _ = try drone(&scenario, 1, at(1500, 1000));
+    try scenario.decide(.{ .activation = .{ .player = 0 } });
+    try expect((try scenario.command(0, .{ .move = .{
+        .unit = marine,
+        .to = at(1550, 1000),
+    } })) == .accepted);
+    const result = try scenario.command(0, .{ .displace = .{ .to = at(1 << 30, -(1 << 30)) } });
+    try expectEqual(engine.Rejection.end_illegal, result.rejected);
+}
+
+test "R-183: each thing under one Leading Model is asked about, in turn" {
+    var scenario = GameScenario.init(table);
+    defer scenario.deinit();
+    const marine = try scenario.put(0, .marine, .{ .at = &.{at(1000, 1000)} });
+    _ = try scenario.put(1, .marine, .{ .at = &.{at(4000, 3000)} });
+    const first = try drone(&scenario, 0, at(1530, 1000));
+    const second = try drone(&scenario, 0, at(1570, 1000));
+    try scenario.decide(.{ .activation = .{ .player = 0 } });
+    const result = try scenario.command(0, .{ .move = .{ .unit = marine, .to = at(1550, 1000) } });
+    try expect(result == .accepted);
+    try expectEqual(first, scenario.view().decisionTop().?.displacement.thing.unit);
+    try expect((try scenario.command(0, .timeout)) == .accepted);
+    try expectEqual(second, scenario.view().decisionTop().?.displacement.thing.unit);
+    try expect((try scenario.command(0, .timeout)) == .accepted);
+    try expect(scenario.view().decisionTop().? != .displacement);
+}
+
+test "R-198 Gliding: the player names the spot of a drone too" {
+    var scenario = GameScenario.init(table);
+    defer scenario.deinit();
+    const marine = try scenario.put(0, .marine, .{ .at = &.{at(1000, 1000)} });
+    _ = try scenario.put(1, .marine, .{ .at = &.{at(4000, 3000)} });
+    const glider = try drone(&scenario, 1, at(1500, 1000));
+    try scenario.decide(.{ .activation = .{ .player = 0 } });
+    try expect((try scenario.command(0, .{ .move = .{
+        .unit = marine,
+        .to = at(1550, 1000),
+    } })) == .accepted);
+    // The Marine's player, not the drone's, is asked.
+    try expectEqual(0, scenario.view().decisionTop().?.displacement.player);
+    const leader = scenario.unitOf(marine).models[0];
+    const model = scenario.unitOf(glider).models[0];
+    const far = at(1550 + leader.base.circle.radius + model.base.circle.radius + 1, 1000);
+    try expect((try scenario.command(0, .{ .displace = .{ .to = far } })) == .accepted);
+    try expectEqual(far, scenario.unitOf(glider).models[0].position);
 }

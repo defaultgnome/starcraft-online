@@ -102,6 +102,12 @@ pub const Command = union(enum) {
     concede,
     /// The answer to an `ability_input` Decision.
     ability_input: AbilityInput,
+    /// The answer to a `displacement` Decision: where the thing's centre is set.
+    displace: Displace,
+
+    pub const Displace = struct {
+        to: geometry.Point,
+    };
 
     pub const AbilityInput = struct {
         targets: []const Target = &.{},

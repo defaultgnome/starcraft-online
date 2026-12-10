@@ -5,6 +5,7 @@ import type { ContentData } from "../../gen/data";
 import type {
   Command,
   Decision,
+  DecisionDisplacement,
   Event,
   GameView,
   LeaderPath,
@@ -14,6 +15,7 @@ import type {
 import { toast } from "../../ui/toast";
 import { inputOpening, reactionRow } from "./ability-pick";
 import type { BoardModel } from "../board/board-state";
+import { baseReach } from "../board/battlefield";
 import { tools } from "../tools";
 import { ability_problem_words, problem_words } from "./action-words";
 import { createActivation } from "./activation";
@@ -21,7 +23,7 @@ import { casualtyMenu } from "./casualties";
 import { createChargeMemory, type Declared } from "./charge-memory";
 import { asksAction, deciderOf, passLabel, topDecision } from "./decision";
 import type { Menu } from "./menu";
-import type { Preview } from "./path-pick";
+import { onMap, type Preview } from "./path-pick";
 import { unitName } from "./prompt";
 import { commandOf, defaultStaged, type Staged } from "./staged";
 
@@ -60,7 +62,7 @@ export function createPlay(options: PlayOptions) {
     locked: () => {
       const top = topDecision(options.view());
       if (top === null || !isYours(top, options.seat())) return false;
-      return "charge_move" in top || "ability_input" in top;
+      return "charge_move" in top || "ability_input" in top || "displacement" in top;
     },
     asked: () => {
       const top = decision();
@@ -112,7 +114,13 @@ export function createPlay(options: PlayOptions) {
     pass,
     /** What the pick or the casualty removal asks beside the board. */
     menu: () => (yours() ? menu() : null),
-    tap: (unit: number | null, world: Point) => tapOn(options.board, activation, unit, world),
+    tap(unit: number | null, world: Point) {
+      const top = decision();
+      if (top !== null && "displacement" in top && yours()) {
+        return aimSpot(options, stage, top.displacement, world);
+      }
+      tapOn(options.board, activation, unit, world);
+    },
     received(events: Event[], ack: number | null) {
       // Before the new view lands, so the Charge move it asks for knows its targets.
       memory.heard(events);
@@ -194,6 +202,7 @@ function createRestaging(options: PlayOptions, parts: Restaging) {
   const { activation, sender, memory, setStaged, setWarning } = parts;
   const restage = (top: Decision | null) => {
     setWarning(null);
+    options.board.setSpot(null);
     activation.drop();
     const own = top !== null && isYours(top, options.seat());
     setStaged(own ? defaultStaged(top) : null);
@@ -279,6 +288,46 @@ function abilityPreview(board: BoardModel, path: LeaderPath, sendable: boolean):
   }
   const words = ability_problem_words[problem] ?? problem_words[problem];
   return { lines: [words], ready: false, lost: [] };
+}
+
+/**
+ * A tap on the board aims the pushed-aside thing: it is set in Base contact with the Leading
+ * Model, in the direction of the tap, as the engine projects it (`displacement.zig`).
+ */
+// ponytail: the ghost is always at contact, though the engine sets it further out when the
+// contact spots are held, and it never turns red: telling a refused spot needs a wasm query.
+function aimSpot(
+  options: PlayOptions,
+  stage: (staged: Staged | null) => void,
+  asked: DecisionDisplacement,
+  world: Point,
+) {
+  const view = options.view();
+  const { thing } = asked;
+  const lead = view.units.find((unit) => unit.id === asked.unit)?.models[asked.leader];
+  const held = view.units.find((unit) => unit.id === (thing as { unit?: number }).unit);
+  const radius =
+    "token" in thing
+      ? view.tokens.find((token) => token.id === thing.token)?.circle.radius
+      : held?.models[0] && baseReach(held.models[0].base);
+  if (radius === undefined || lead === undefined) return;
+  const tap = onMap(view, world);
+  const at = towards(lead.position, baseReach(lead.base) + radius + 1, tap);
+  stage({ kind: "displace", at });
+  options.board.setSpot({ at, radius });
+}
+
+/** The point `distance` from `from` on the way to `to`; `to` itself where they are one point. */
+function towards(from: Point, distance: number, to: Point): Point {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  // As the engine does: the length in sixteenths, floored.
+  const length = Math.floor(Math.sqrt(256 * (dx * dx + dy * dy)));
+  if (length === 0) return to;
+  return {
+    x: from.x + Math.round((dx * distance * 16) / length),
+    y: from.y + Math.round((dy * distance * 16) / length),
+  };
 }
 
 /** A tap aims line of sight (tapping the aim selects it), says where a path ends, or selects. */

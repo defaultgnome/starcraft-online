@@ -242,6 +242,9 @@ test "Deep Tunnel: an enemy Move ending on the token pushes it aside; the old ce
     try s.activation(.movement, 1);
     const onto: engine.Command = .{ .move = .{ .unit = marine, .to = at(1500, 550) } };
     try expect((try s.command(1, onto)) == .accepted);
+    // The Marine's player says where the token goes: the clock's spot.
+    try expectEqual(1, s.view().decisionTop().?.displacement.player);
+    try expect((try s.command(1, .timeout)) == .accepted);
     s.clearPending();
     const moved = s.view().tokens[0].circle.centre;
     try expect(!std.meta.eql(moved, at(1500, 500)));

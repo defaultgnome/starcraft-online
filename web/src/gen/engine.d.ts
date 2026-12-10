@@ -49,7 +49,8 @@ export type Command =
   | { remove_casualties: CommandRemoveCasualties }
   | { mission_action: CommandMissionAction }
   | { concede: Record<string, never> }
-  | { ability_input: CommandAbilityInput };
+  | { ability_input: CommandAbilityInput }
+  | { displace: CommandDisplace };
 
 export type Event =
   | { phase_started: EventPhaseStarted }
@@ -115,7 +116,8 @@ export type Decision =
   | { unit_turn: DecisionUnitTurn }
   | { charge_move: DecisionChargeMove }
   | { casualties: DecisionCasualties }
-  | { ability_input: DecisionAbilityInput };
+  | { ability_input: DecisionAbilityInput }
+  | { displacement: DecisionDisplacement };
 
 export type Rejection = "no_decision_pending" | "not_your_decision" | "not_implemented" | "command_retired" | "wrong_decision" | "unit_not_found" | "unit_not_yours" | "already_activated" | "not_eligible_now" | "unit_in_reserves" | "unit_engaged" | "unit_not_engaged" | "not_enough_supply" | "path_blocked" | "path_too_long" | "end_illegal" | "not_in_coherency" | "deploy_refused" | "in_zone_of_influence" | "target_illegal" | "target_out_of_range" | "target_not_visible" | "weapon_wrong_phase" | "weapon_already_fired" | "weapon_needs_siege_mode" | "template_not_supported" | "template_misplaced" | "charge_targets_illegal" | "ability_wrong_phase" | "ability_used_up" | "ability_not_implemented" | "cost_unpaid" | "payment_illegal" | "reaction_used" | "casualty_illegal" | "waypoints_too_many" | "pass_not_allowed" | "game_over" | "too_many_tokens" | "board_full";
 
@@ -550,6 +552,10 @@ export interface CommandAbilityInput {
   decline: boolean;
 }
 
+export interface CommandDisplace {
+  to: Point;
+}
+
 export interface EventPhaseStarted {
   round: number;
   phase: Phase;
@@ -802,6 +808,13 @@ export interface DecisionAbilityInput {
   owner: AbilityOwner;
   ability: AbilityId;
   kind: DecisionInputKind;
+}
+
+export interface DecisionDisplacement {
+  player: number;
+  unit: number;
+  leader: number;
+  thing: DecisionDisplacementThing;
 }
 
 export interface ClientMessageSubscribe {
@@ -1103,6 +1116,10 @@ export type ChoiceKind = "generic" | "first_activation" | "first_player_marker" 
 export type DecisionUnitTurnStage = "before_action" | "in_action" | "after_action";
 
 export type DecisionInputKind = "generic" | "targets" | "path";
+
+export type DecisionDisplacementThing =
+  | { token: number }
+  | { unit: number };
 
 export type ClientMessageSaveAction = "propose" | "accept" | "withdraw";
 

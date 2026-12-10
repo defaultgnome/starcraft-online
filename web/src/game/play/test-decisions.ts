@@ -21,3 +21,7 @@ export const draftPick = (kind: DraftKind, options: number[], player = 0): Decis
 
 export const abilityInput = (player = 0): Decision =>
   ({ ability_input: { player, kind: "generic" } }) as Decision;
+
+export const displacement = (player = 0): Decision => ({
+  displacement: { player, unit: 1, leader: 0, thing: { token: 9 } },
+});

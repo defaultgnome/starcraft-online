@@ -70,6 +70,7 @@ function setup(decision: Decision) {
     setDeployPick: vi.fn(),
     setMarked: vi.fn(),
     setBlast: vi.fn(),
+    setSpot: vi.fn(),
   };
   const sent: Command[] = [];
   const made = createRoot((dispose) => {

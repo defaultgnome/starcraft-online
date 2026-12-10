@@ -12,6 +12,7 @@ const eligibility = @import("../query/eligibility.zig");
 const draft = @import("draft.zig");
 const movement = @import("../actions/movement.zig");
 const charge = @import("../actions/charge.zig");
+const displacement = @import("../actions/displacement.zig");
 const close_combat = @import("../actions/close_combat.zig");
 const casualties = @import("../attack/casualties.zig");
 const reactions = @import("../reactions.zig");
@@ -32,6 +33,7 @@ pub fn handleTimeout(exec: *Exec, player: ids.PlayerId) Exec.Error!?Rejection {
         .charge_move => charge.moveDefault(exec, player),
         .casualties => |asked| casualties.handleRemove(exec, player, asked.default),
         .ability_input => input.handleTimeout(exec),
+        .displacement => displacement.handleTimeout(exec),
     };
 }
 

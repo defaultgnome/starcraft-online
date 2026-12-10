@@ -270,7 +270,18 @@ pub fn moveEnded(
 ) Exec.Error!void {
     // A Model lost on the way may have Destroyed the Unit.
     if (!exec.view().findUnit(unit).?.onBattlefield()) return;
-    try displacement.displace(exec, unit, leader);
+    try displacement.displace(exec, unit, leader, .{ .move_ended = action });
+}
+
+/// What waits on the end of a move once what it pushed aside is set: Reactions and passives.
+pub fn endMove(
+    exec: *Exec,
+    unit: ids.UnitId,
+    leader: ids.ModelIndex,
+    action: ActionKind,
+) Exec.Error!void {
+    // A Model lost on the way may have Destroyed the Unit.
+    if (!exec.view().findUnit(unit).?.onBattlefield()) return;
     const ended: Trigger = .{ .move_ended = .{
         .unit = unit,
         .action = action,

@@ -36,6 +36,22 @@ pub const Decision = union(enum) {
     casualties: Casualties,
     /// An ability waits for targets or a position.
     ability_input: AbilityInput,
+    /// A token or Unit with DISPLACEMENT is set beside the Leading Model: the player names where.
+    displacement: Displacement,
+
+    pub const Displacement = struct {
+        /// The Leading Model's player.
+        player: ids.PlayerId,
+        /// The Unit whose Leading Model `leader` the thing is set beside.
+        unit: ids.UnitId,
+        leader: ids.ModelIndex,
+        thing: Thing,
+
+        pub const Thing = union(enum) {
+            token: u16,
+            unit: ids.UnitId,
+        };
+    };
 
     pub const AbilityInput = struct {
         player: ids.PlayerId,

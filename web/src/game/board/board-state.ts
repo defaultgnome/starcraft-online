@@ -62,6 +62,12 @@ export interface BoardOptions {
   glide?: () => Glide | null;
 }
 
+/** Where a pushed-aside token or Unit is to be set: its Base, as it would lie. */
+export interface Spot {
+  at: Point;
+  radius: number;
+}
+
 /** A Deploy being picked: where it may come over, and the spot it goes to. */
 export interface DeployPick {
   edges: Segment[];
@@ -107,6 +113,7 @@ export function createBoard(options: BoardOptions) {
     deployPick: picks.deployPick(),
     marked: picks.marked(),
     blast: picks.blast(),
+    spot: picks.spot(),
     sight_target: picks.sightTarget(),
     shading: queries.shading(),
     preview: queries.preview(),
@@ -141,6 +148,7 @@ function createPicks(options: BoardOptions) {
   const [deployPick, setDeployPick] = createSignal<DeployPick | null>(null);
   const [marked, setMarked] = createSignal<number[]>([]);
   const [blast, setBlast] = createSignal<BlastCover | null>(null);
+  const [spot, setSpot] = createSignal<Spot | null>(null);
   createEffect(
     () => tools().line_of_sight,
     () => void setSightTarget(null),
@@ -167,6 +175,8 @@ function createPicks(options: BoardOptions) {
     setMarked: (units: number[]) => void setMarked(units),
     blast,
     setBlast: (cover: BlastCover | null) => void setBlast(cover),
+    spot,
+    setSpot: (next: Spot | null) => void setSpot(next),
     deployPick,
     setDeployPick: (next: DeployPick | null) => void setDeployPick(next),
     select: (id: number | null) => {

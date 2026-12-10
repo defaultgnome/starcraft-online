@@ -45,6 +45,7 @@ pub const Guess = struct {
             .casualties => |casualties| guess.removal(casualties),
             // Nothing pushes it yet.
             .ability_input => .timeout,
+            .displacement => |moved| guess.displace(moved),
         };
     }
 
@@ -60,7 +61,7 @@ pub const Guess = struct {
             .followers = try guess.points(guess.random.uintAtMost(u8, 3)),
             .via = guess.garbageVia(unit),
         };
-        return switch (guess.random.uintLessThan(u8, 12)) {
+        return switch (guess.random.uintLessThan(u8, 13)) {
             0 => .{ .deploy = way },
             1 => .{ .move = way },
             2 => .{ .disengage = way },
@@ -91,12 +92,34 @@ pub const Guess = struct {
                 .targets = try guess.targets(),
                 .payment = try guess.payment(),
             } },
+            12 => .{ .displace = .{ .to = guess.displaceAim(unit) } },
             else => .{ .react = .{
                 .unit = unit,
                 .ability = guess.random.enumValue(data.AbilityId),
                 .targets = try guess.targets(),
                 .payment = try guess.payment(),
             } },
+        };
+    }
+
+    /// Mostly an aim near the Leading Model the thing is set beside; sometimes the clock's.
+    fn displace(guess: *const Guess, moved: engine.Decision.Displacement) Command {
+        if (guess.chance(25)) return .timeout;
+        return .{ .displace = .{ .to = guess.displaceAim(moved.unit) } };
+    }
+
+    /// Near a Model of the Unit, anywhere on the map, or far past the range of a sane map.
+    fn displaceAim(guess: *const Guess, unit: UnitId) engine.geometry.Point {
+        if (guess.chance(10)) return .{
+            .x = guess.random.int(i32),
+            .y = guess.random.int(i32),
+        };
+        const models = if (guess.view.findUnit(unit)) |held| held.models else &.{};
+        if (models.len == 0 or guess.chance(20)) return guess.anywhere();
+        const near = guess.pick(engine.Model, models).position;
+        return .{
+            .x = near.x + guess.random.intRangeAtMost(i32, -300, 300),
+            .y = near.y + guess.random.intRangeAtMost(i32, -300, 300),
         };
     }
 

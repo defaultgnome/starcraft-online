@@ -66,7 +66,9 @@ export type Staged =
       payment: number[];
       discounts: Discount[];
     }
-  | { kind: "ability_input"; targets: Target[]; path: LeaderPath | null };
+  | { kind: "ability_input"; targets: Target[]; path: LeaderPath | null }
+  // Where a token or Unit with DISPLACEMENT is set beside the Leading Model.
+  | { kind: "displace"; at: Point };
 
 /** The Command for a Staged Action under the decision on top; null when it does not answer it. */
 export function commandOf(staged: Staged, decision: Decision): Command | null {
@@ -98,6 +100,8 @@ export function commandOf(staged: Staged, decision: Decision): Command | null {
     }
     case "ability_input":
       return inputOf(staged, decision);
+    case "displace":
+      return "displacement" in decision ? { displace: { to: staged.at } } : null;
     default:
       return actionOf(staged, decision);
   }

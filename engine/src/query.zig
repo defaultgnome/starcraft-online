@@ -94,7 +94,7 @@ pub fn legalActionsOf(reader: *const Reader, unit_id: ids.UnitId) []const action
             }
         },
         .reaction_window, .choice, .draft_pick, .charge_move, .casualties => return &.{},
-        .ability_input => return &.{},
+        .ability_input, .displacement => return &.{},
     }
     // In the Movement Phase a Unit in Reserves only Deploys, and no other Unit does.
     if (view.phase == .movement) {

@@ -4,6 +4,7 @@ import {
   abilityInput,
   activation,
   choice,
+  displacement,
   draftPick,
   reactionWindow,
   unitTurn,
@@ -20,6 +21,12 @@ describe("commandOf", () => {
     });
     expect(commandOf(pass, choice("colour"))).toBeNull();
     expect(commandOf(pass, draftPick("pick_mission", [0, 1]))).toBeNull();
+  });
+
+  it("answers a displacement with the spot, and nothing else", () => {
+    const set = { kind: "displace", at: { x: 5, y: 6 } } as const;
+    expect(commandOf(set, displacement())).toEqual({ displace: { to: { x: 5, y: 6 } } });
+    expect(commandOf(set, activation())).toBeNull();
   });
 
   it("answers a Choice and a draft pick with the option", () => {

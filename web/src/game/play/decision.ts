@@ -65,5 +65,6 @@ function waitingFor(decision: Decision, content: ContentData, view: GameView): s
   if ("reaction_window" in decision) return "react";
   if ("charge_move" in decision) return "make the Charge move";
   if ("casualties" in decision) return "remove casualties";
+  if ("displacement" in decision) return "set a pushed-aside token or Unit";
   return "answer an ability";
 }
