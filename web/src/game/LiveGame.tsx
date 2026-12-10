@@ -153,7 +153,6 @@ function LiveScreen(props: LiveScreenProps) {
             names={names()}
             seat={props.info.seat}
             selected={board.selected()}
-            news={feedback.line()}
           />
         </Show>
       }

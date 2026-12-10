@@ -20,7 +20,8 @@ export interface Announcing {
   view: GameView;
   content: ContentData;
   names: [string, string];
-  seat: number;
+  /** `null` for a spectator, who has no activation of their own. */
+  seat: number | null;
   effects: SettingsEffects;
   game_speed_percent: number;
 }

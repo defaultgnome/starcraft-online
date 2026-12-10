@@ -93,6 +93,7 @@ function Table(props: { content: ContentData }) {
     names: () => [players[0].name, players[1].name],
     settings,
     now_ms: () => performance.now(),
+    seat: () => 0,
   });
   return (
     <GameScreen

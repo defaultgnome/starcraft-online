@@ -136,3 +136,61 @@ html[data-reduced-motion] *::after {
   transform: translateX(-50%);
   animation: banner-in 0.25s ease-out;
 }
+/* The big banner: a band across the board's middle that sweeps in from the left and out to the
+   right; its own duration comes in --band-ms. */
+@keyframes band-sweep {
+  0% {
+    opacity: 0;
+    transform: translateX(-30%);
+  }
+  12%,
+  85% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(30%);
+  }
+}
+@keyframes banner-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes band-fade {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  12%,
+  85% {
+    opacity: 1;
+  }
+}
+.band {
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--bg0) 85%, transparent) 20%,
+    color-mix(in srgb, var(--bg0) 85%, transparent) 80%,
+    transparent
+  );
+  border-block: 1px solid color-mix(in srgb, var(--ehi) 40%, transparent);
+  animation: band-sweep var(--band-ms, 1.4s) ease-out both;
+}
+/* Reduced motion: the base rules above stop every animation; these fade only. */
+@media (prefers-reduced-motion: reduce) {
+  .banner {
+    animation: banner-fade 0.25s !important;
+  }
+  .band {
+    animation: band-fade var(--band-ms, 1.4s) both !important;
+  }
+}
+html[data-reduced-motion] .banner {
+  animation: banner-fade 0.25s !important;
+}
+html[data-reduced-motion] .band {
+  animation: band-fade var(--band-ms, 1.4s) both !important;
+}

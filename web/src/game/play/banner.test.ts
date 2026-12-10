@@ -23,6 +23,15 @@ describe("bannersOf", () => {
     ]);
   });
 
+  it("titles every phase of a round batch with the round", () => {
+    const events: Event[] = [
+      { round_started: { round: 3 } } as Event,
+      { phase_started: { round: 3, phase: "movement" } },
+      { phase_started: { round: 3, phase: "assault" } },
+    ];
+    expect(bannersOf(events, told).map((banner) => banner.title)).toEqual(["Round 3", "Round 3"]);
+  });
+
   it("announces a phase alone", () => {
     expect(bannersOf(round.slice(1), told)[0]).toMatchObject({ title: "Movement Phase" });
   });
@@ -37,6 +46,10 @@ describe("bannersOf", () => {
       kind: "small",
       title: "Vex · Marauders",
     });
+  });
+
+  it("gives a spectator no activation banner of their own", () => {
+    expect(bannersOf([{ activation_started: { player: 0 } }], { ...told, seat: null })).toEqual([]);
   });
 
   it("names draft results", () => {

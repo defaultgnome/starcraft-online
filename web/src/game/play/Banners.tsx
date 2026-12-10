@@ -8,13 +8,18 @@ export function Banners(props: { feedback: Feedback }) {
     props.feedback.banners().filter((banner) => banner.kind === kind);
   return (
     <div class="pointer-events-none absolute inset-0 z-10" aria-live="polite">
-      <div class="banner absolute top-1/3 left-1/2 flex flex-col gap-2 text-center">
+      <div class="absolute inset-x-0 top-1/2 flex -translate-y-1/2 flex-col gap-2 text-center">
         <For each={of("big")}>
           {(banner) => (
-            <div class="panel px-10 py-4">
-              <span class="block text-3xl font-bold tracking-widest uppercase">{banner.title}</span>
+            <div
+              class="band flex h-24 flex-col items-center justify-center"
+              style={{ "--band-ms": `${banner.ms}ms` }}
+            >
+              <span class="block text-[40px] leading-none font-bold tracking-[0.3em] uppercase">
+                {banner.title}
+              </span>
               <Show when={banner.sub}>
-                <span class="td block text-lg tracking-wider">{banner.sub}</span>
+                <span class="td mt-1 block text-lg tracking-widest uppercase">{banner.sub}</span>
               </Show>
             </div>
           )}
@@ -40,7 +45,16 @@ function Feed(props: { feedback: Feedback }) {
       onPointerLeave={() => props.feedback.holdFeed(false)}
     >
       <For each={props.feedback.feed()}>
-        {(line) => <li class="td panel px-2 py-0.5 text-xs">{line.text}</li>}
+        {(line) => (
+          <li
+            class={[
+              "td panel px-2 py-0.5 text-xs transition-opacity duration-400",
+              { "opacity-0": props.feedback.fading().includes(line.id) },
+            ]}
+          >
+            {line.text}
+          </li>
+        )}
       </For>
     </ul>
   );

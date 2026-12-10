@@ -16,6 +16,9 @@ const tray_tick_ms = 80;
 const feed_ms = 6000;
 const feed_after_hold_ms = 2000;
 const feed_lines = 3;
+/** A line fades out over this long before it goes. */
+const feed_fade_ms = 400;
+const feed_tick_ms = 100;
 
 export interface FeedbackOptions {
   view: () => GameView;
@@ -24,8 +27,8 @@ export interface FeedbackOptions {
   settings: () => Settings;
   /** The clock the board paints by. */
   now_ms: () => number;
-  /** Whose seat "Your activation" is for; no banners without it. */
-  seat?: () => number | null;
+  /** Whose activation is "Your activation"; `null` for a spectator. */
+  seat: () => number | null;
 }
 
 export interface FeedLine {
@@ -44,7 +47,6 @@ export function createFeedback(options: FeedbackOptions) {
   const dice = createDice(options);
   const feed = createFeed(options);
   const banners = createBanners();
-  const [lines, setLines] = createSignal<string[]>([]);
   // Held until their view is shown: the channel hands over the view first, in the same tick.
   let waiting: Event[] = [];
   // A `room` message publishes the same view again: that must not cut a running glide.
@@ -61,10 +63,8 @@ export function createFeedback(options: FeedbackOptions) {
     ({ events, telling, settings }) => {
       if (events.length === 0) return;
       dice.add(events, settings);
-      setLines((kept) => linesWith(kept, events, telling));
       feed.add(linesWith([], events, telling));
-      const seat = options.seat?.();
-      if (seat === undefined || seat === null) return;
+      const seat = options.seat();
       const { view, content, names } = telling;
       const { effects, game_speed_percent } = settings.video;
       banners.show(bannersOf(events, { view, content, names, seat, effects, game_speed_percent }));
@@ -83,7 +83,7 @@ export function createFeedback(options: FeedbackOptions) {
     announce: banners.show,
     feed: feed.lines,
     holdFeed: feed.hold,
-    line: (): string | null => lines().at(-1) ?? null,
+    fading: feed.fading,
     glide: (): Glide | null => arrival().glide,
   };
 }
@@ -115,6 +115,7 @@ function createBanners() {
 /** The last few lines, each gone after a while; kept while the pointer is over them. */
 function createFeed(options: FeedbackOptions) {
   const [lines, setLines] = createSignal<FeedLine[]>([]);
+  const [fading, setFading] = createSignal<readonly number[]>([]);
   let held = false;
   let next = 0;
   createEffect(
@@ -125,12 +126,18 @@ function createFeed(options: FeedbackOptions) {
         if (held) return;
         const now_ms = options.now_ms();
         setLines((kept) => kept.filter((line) => line.until_ms > now_ms));
-      }, 500);
+        const going = lines()
+          .filter((line) => line.until_ms - now_ms <= feed_fade_ms)
+          .map((line) => line.id);
+        if (going.join() !== fading().join()) setFading(going);
+      }, feed_tick_ms);
       return () => clearInterval(timer);
     },
   );
   return {
     lines,
+    /** The ids of the lines on their way out. */
+    fading,
     add(told: string[]) {
       const lasts_ms = atGameSpeed(feed_ms, options.settings().video.game_speed_percent);
       const until_ms = options.now_ms() + lasts_ms;
@@ -139,6 +146,7 @@ function createFeed(options: FeedbackOptions) {
     },
     hold(on: boolean) {
       held = on;
+      setFading([]);
       if (on) return;
       const until_ms = options.now_ms() + feed_after_hold_ms;
       setLines((kept) =>
