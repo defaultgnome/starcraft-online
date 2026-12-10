@@ -226,3 +226,27 @@ describe("commandOf for abilities", () => {
     expect(commandOf({ ...empty, targets: [{ unit: 2 }] }, asking("targets"))).not.toBeNull();
   });
 });
+
+describe("commandOf with a turned Model (R-192)", () => {
+  const to = { x: 5, y: 6 };
+
+  it("sends the facing of a move, and none when the Unit was not turned", () => {
+    const move = { kind: "move", unit: 5, leader: 0, to } as const;
+    expect(commandOf(move, activation())).toMatchObject({
+      move: { facing: null, follower_facings: [] },
+    });
+    const turned = { ...move, facing: 12, followers: [{ x: 1, y: 1 }], follower_facings: [3] };
+    expect(commandOf(turned, activation())).toMatchObject({
+      move: { facing: 12, followers: [{ x: 1, y: 1 }], follower_facings: [3] },
+    });
+  });
+
+  it("sends the facing of a Run, a Disengage and a Deploy", () => {
+    const run = { kind: "run", unit: 5, leader: 0, to, facing: 4 } as const;
+    expect(commandOf(run, activation())).toMatchObject({ run: { facing: 4 } });
+    const away = { kind: "disengage", unit: 5, leader: 0, to, facing: 60 } as const;
+    expect(commandOf(away, activation())).toMatchObject({ disengage: { facing: 60 } });
+    const deploy = { kind: "deploy", unit: 5, leader: 0, from: to, to, facing: 8 } as const;
+    expect(commandOf(deploy, activation())).toMatchObject({ deploy: { facing: 8 } });
+  });
+});

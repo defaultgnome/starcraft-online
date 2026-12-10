@@ -1,13 +1,15 @@
 // The Deploy being picked: the Entry Edges it may come over and the spot it goes to.
+import { createSignal } from "solid-js";
 import type { Engine } from "../../engine/engine";
 import type { ContentData } from "../../gen/data";
 import type { DeployCheck, GameView, Point } from "../../gen/engine";
 import type { BoardModel, DeployPick } from "../board/board-state";
 import { inchLabel } from "../board/ruler";
-import { baseOfProfile, ownEntryStretches, startLines } from "./entry-edge";
 import { baseReach } from "../board/base-shape";
+import { baseOfProfile, ownEntryStretches, startLines } from "./entry-edge";
 import { onMap, type Preview } from "./path-pick";
 import type { Staged } from "./staged";
+import { turnable, turned } from "./turn";
 
 export interface EntryPickOptions {
   view: () => GameView;
@@ -21,9 +23,16 @@ export interface EntryPickOptions {
 /** What the engine says of a Deploy to a spot, or why it could not. */
 type Checked = { kind: "ok"; check: DeployCheck } | { kind: "failed"; message: string };
 
+// biome-ignore lint/complexity/noExcessiveLinesPerFunction: split tracked in follow-up
 export function createEntryPick(options: EntryPickOptions) {
   // A plain value: a tap in the tick the Deploy was chosen must see it.
   let picked: number | null = null;
+  // Bumped as a Deploy opens or closes, which the plain value cannot say.
+  const [opened, setOpened] = createSignal(0, { ownedWrite: true });
+  const bump = () => setOpened((count) => count + 1);
+  // The way the Leading Model ends facing (R-192), and the spot last aimed.
+  let facing = 0;
+  let aimed: Point | null = null;
   const edges = () => {
     const seat = options.seat();
     return seat === null ? [] : ownEntryStretches(options.view(), options.content(), seat);
@@ -56,8 +65,23 @@ export function createEntryPick(options: EntryPickOptions) {
     const ghost =
       to === null || found.kind !== "ok" || found.check.from === null || base === null
         ? null
-        : { at: to, from: found.check.from, base, facing: 0, ok: found.check.within };
+        : { at: to, from: found.check.from, base, facing, ok: found.check.within };
     return { edges: stretches, reach, ghost };
+  };
+
+  const aim = (to: Point) => {
+    if (picked === null) return;
+    aimed = to;
+    const pick = pickOf(picked, to);
+    options.board.setDeployPick(pick);
+    options.stage({
+      kind: "deploy",
+      unit: picked,
+      leader: 0,
+      from: pick.ghost?.from ?? null,
+      to,
+      ...(facing === 0 ? {} : { facing }),
+    });
   };
 
   return {
@@ -65,25 +89,34 @@ export function createEntryPick(options: EntryPickOptions) {
       deployPreview(checkOf(unit, to)),
     start(unit: number) {
       picked = unit;
+      bump();
+      facing = 0;
+      aimed = null;
       options.board.setDeployPick(pickOf(unit, null));
     },
     drop() {
       picked = null;
+      bump();
+      aimed = null;
       options.board.setDeployPick(null);
     },
     /** A tap on empty board says where the Leading Model goes, when a Deploy is being picked. */
     tapEnd(world: Point): boolean {
       if (picked === null) return false;
-      const to = onMap(options.view(), world);
-      const pick = pickOf(picked, to);
-      options.board.setDeployPick(pick);
-      options.stage({
-        kind: "deploy",
-        unit: picked,
-        leader: 0,
-        from: pick.ghost?.from ?? null,
-        to,
-      });
+      aim(onMap(options.view(), world));
+      return true;
+    },
+    turnable: () => {
+      opened();
+      const base = picked === null ? null : baseOf(picked);
+      return base !== null && turnable(base);
+    },
+    /** Turns the Leading Model where it will be set; false where it is round. */
+    turn(step: number): boolean {
+      const base = picked === null ? null : baseOf(picked);
+      if (picked === null || base === null || !turnable(base)) return false;
+      facing = turned(facing, step);
+      if (aimed !== null) aim(aimed);
       return true;
     },
   };

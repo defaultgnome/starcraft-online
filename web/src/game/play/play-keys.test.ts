@@ -7,6 +7,7 @@ const press: KeyPress = {
   on_control: false,
   on_staged_option: false,
   modified: false,
+  shift: false,
   dialog_open: false,
 };
 
@@ -32,5 +33,19 @@ describe("playKeyOf", () => {
   it("leaves Enter to a focused control, whose own click wins", () => {
     expect(playKeyOf({ ...press, on_control: true })).toBeNull();
     expect(playKeyOf({ ...press, code: "Escape", on_control: true })).toBe("cancel");
+  });
+});
+
+describe("the turn keys", () => {
+  it("turn one step with comma and period, and a wide step with Shift", () => {
+    expect(playKeyOf({ ...press, code: "Comma" })).toBe("turn_left");
+    expect(playKeyOf({ ...press, code: "Period" })).toBe("turn_right");
+    expect(playKeyOf({ ...press, code: "Comma", shift: true })).toBe("turn_left_wide");
+    expect(playKeyOf({ ...press, code: "Period", shift: true })).toBe("turn_right_wide");
+  });
+
+  it("leaves Shift with the other keys to the page", () => {
+    expect(playKeyOf({ ...press, shift: true })).toBeNull();
+    expect(playKeyOf({ ...press, code: "Comma", modified: true })).toBeNull();
   });
 });

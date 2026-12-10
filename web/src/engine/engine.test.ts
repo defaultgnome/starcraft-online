@@ -49,6 +49,7 @@ function fakeExports(respond: (request: string) => string | 0, options: { grow?:
     checkDeploy: answer,
     placeFollowers: answer,
     checkFollowers: answer,
+    tokenBase: answer,
     visibleModels: answer,
     measure: answer,
     legalActions: answer,
@@ -205,17 +206,21 @@ test("the board's queries send the view with their argument", () => {
     engine.checkMove(view, move),
     engine.placeFollowers(view, move),
     engine.checkFollowers(view, move, [{ x: 3, y: 4 }]),
+    engine.checkFollowers(view, move, [{ x: 3, y: 4 }], [5]),
     engine.visibleModels(view, 1, 2),
     engine.measure(view, 2, 1),
+    engine.tokenBase("force_wall"),
   ];
-  expect(results).toEqual(Array(6).fill({ ok: 7 }));
+  expect(results).toEqual(Array(8).fill({ ok: 7 }));
   expect(inputs).toEqual([
     { view, reach },
     { view, move },
     { view, move },
-    { view, move, followers: [{ x: 3, y: 4 }] },
+    { view, move, followers: [{ x: 3, y: 4 }], follower_facings: [] },
+    { view, move, followers: [{ x: 3, y: 4 }], follower_facings: [5] },
     { view, a: 1, b: 2 },
     { view, a: 2, b: 1 },
+    { kind: "force_wall" },
   ]);
   expectAllFreed(fake);
 });

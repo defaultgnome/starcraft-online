@@ -1,4 +1,4 @@
-import { createRoot, createSignal, flush } from "solid-js";
+import { createEffect, createRoot, createSignal, flush } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 import type { Engine } from "../../engine/engine";
 import type { ContentData } from "../../gen/data";
@@ -12,6 +12,7 @@ import type {
   Point,
   Unit,
 } from "../../gen/engine";
+import type { HandPlaced } from "../board/board-queries";
 import type { BoardModel, MovePreview } from "../board/board-state";
 import { unitAt } from "../board/test-units";
 import { createPlay } from "./play-state";
@@ -38,6 +39,13 @@ const content = {
       name: "Marine",
       base_diameter_mm: 32,
       base_shape: { round: {} },
+      speed_inches: 6,
+    },
+    {
+      id: "hydralisk",
+      name: "Hydralisk",
+      base_diameter_mm: 50,
+      base_shape: { oval: { width_mm: 20 } },
       speed_inches: 6,
     },
     {
@@ -70,6 +78,8 @@ interface Setup {
   colour?: "red" | null;
   /** The Leading Model has no legal end within reach. */
   trapped?: boolean;
+  /** The board keeps the Models put down by hand, and the engine takes them. */
+  handManual?: boolean;
   /** What the engine says of a Deploy; by default a 4" reach from an Entry Edge start. */
   deploy?: DeployCheck;
 }
@@ -87,6 +97,7 @@ function setup(options: Setup = {}) {
     placeFollowers: () => ({ ok: [{ model: 1, at: null, in_coherency: false }] }),
     checkFollowers: () => ({ ok: { problem: null } }),
   } as unknown as Engine;
+  let placed: HandPlaced[] = [];
   const made = createRoot((dispose) => {
     const [selected, setSelected] = createSignal<number | null>(null, { ownedWrite: true });
     const [draft, setDraft] = createSignal<Move | null>(null, { ownedWrite: true });
@@ -100,8 +111,11 @@ function setup(options: Setup = {}) {
       setMarked: vi.fn(),
       setBlast: vi.fn(),
       setSpot: vi.fn(),
+      setGhosts: vi.fn(),
       setDraft: vi.fn((move: Move | null) => void setDraft(move)),
-      setPlaced: vi.fn(),
+      setPlaced: vi.fn((next: HandPlaced[]) => {
+        placed = next;
+      }),
       preview: () => {
         const move = draft();
         if (move === null) return { kind: "waiting" };
@@ -109,7 +123,8 @@ function setup(options: Setup = {}) {
         const lost = options.lost ?? [];
         const rest = {
           followers: [],
-          manual: [],
+          manual: options.handManual ? placed.map((hand) => hand.at) : [],
+          manual_facings: options.handManual ? placed.map((hand) => hand.facing ?? 0) : [],
           hand_problem: options.handProblem ?? null,
           placed: [],
         };
@@ -464,5 +479,197 @@ describe("Deploy", () => {
     act(play.confirm);
     expect(sent).toEqual([]);
     dispose();
+  });
+});
+
+describe("turning (R-192)", () => {
+  const oval = { oval: { radius: 79, half_spine: 118 } };
+  const hydra = (models: [number, number][]): Unit =>
+    unitAt(9, models, { profile: "hydralisk" }) as Unit & { models: { base: unknown }[] };
+  const ovals = (unit: Unit): Unit => ({
+    ...unit,
+    models: unit.models.map((model) => ({ ...model, base: oval })),
+  });
+  const own = ovals(
+    hydra([
+      [800, 800],
+      [900, 900],
+    ]),
+  );
+  const options = { extra: [own], legal: { 9: ["move"] as ActionKind[] } };
+  const dragged = (to: number, leading_model = 0) => ({
+    phase: "move" as const,
+    unit: 9,
+    leading_model,
+    to: { x: to, y: to },
+  });
+
+  it("turns in place with no end picked, as a zero-length move", () => {
+    const { play, board, sent, pick, act, dispose } = setup(options);
+    pick(9);
+    expect(play.turnable()).toBe(true);
+    expect(play.staged()).toBeNull();
+    act(() => play.turn(8));
+    expect(play.staged()).toEqual({
+      kind: "move",
+      unit: 9,
+      leader: 0,
+      to: { x: 800, y: 800 },
+      facing: 8,
+    });
+    expect(board.setDraft).toHaveBeenLastCalledWith(expect.objectContaining({ facing: 8 }));
+    expect(board.setReach).toHaveBeenLastCalledWith({
+      unit: 9,
+      leader: 0,
+      distance: null,
+      facing: 8,
+    });
+    act(play.confirm);
+    expect(sent).toMatchObject([
+      { move: { to: { x: 800, y: 800 }, facing: 8, follower_facings: [] } },
+    ]);
+    dispose();
+  });
+
+  it("shows the turn controls as soon as a Move is chosen, before an end is staged", () => {
+    const { play, pick, act, dispose } = setup({
+      ...options,
+      legal: { 9: ["move", "hold"] as ActionKind[] },
+    });
+    const seen: boolean[] = [];
+    createRoot(() =>
+      createEffect(
+        () => play.turnable(),
+        (now) => void seen.push(now),
+      ),
+    );
+    flush();
+    pick(9);
+    expect(seen.at(-1)).toBe(false);
+    act(() => play.chooseAction("move"));
+    expect(seen.at(-1)).toBe(true);
+    act(play.cancel);
+    expect(seen.at(-1)).toBe(false);
+    dispose();
+  });
+
+  it("turns a Run in place as a zero-length run", () => {
+    const { play, sent, pick, act, dispose } = setup({
+      ...options,
+      legal: { 9: ["run"] as ActionKind[] },
+    });
+    pick(9);
+    act(() => play.turn(8));
+    expect(play.staged()).toEqual({
+      kind: "run",
+      unit: 9,
+      leader: 0,
+      to: { x: 800, y: 800 },
+      facing: 8,
+    });
+    act(play.confirm);
+    expect(sent).toMatchObject([{ run: { to: { x: 800, y: 800 }, facing: 8 } }]);
+    dispose();
+  });
+
+  it("keeps the turn as the end moves, and wraps left", () => {
+    const { play, pick, act, dispose } = setup(options);
+    pick(9);
+    act(() => play.turn(-1));
+    act(() => play.drag(dragged(600)));
+    expect(play.staged()).toMatchObject({ to: { x: 600, y: 600 }, facing: 63 });
+    act(() => play.turn(2));
+    expect(play.staged()).toMatchObject({ facing: 1 });
+    dispose();
+  });
+
+  it("sends a Model turned by hand its own facing beside its spot", () => {
+    const { play, sent, pick, act, dispose } = setup({ ...options, lost: [1], handManual: true });
+    pick(9);
+    act(() => play.drag(dragged(600)));
+    act(() => play.drag(dragged(650, 1)));
+    act(() => play.turn(8));
+    // The Model last put down is turned, not the leader.
+    expect(play.staged()).toEqual({
+      kind: "move",
+      unit: 9,
+      leader: 0,
+      to: { x: 600, y: 600 },
+      followers: [{ x: 650, y: 650 }],
+      follower_facings: [8],
+    });
+    act(play.confirm);
+    act(play.accept);
+    expect(sent).toMatchObject([
+      { move: { followers: [{ x: 650, y: 650 }], follower_facings: [8] } },
+    ]);
+    dispose();
+  });
+
+  it("offers no turn for a round Base", () => {
+    const { play, pick, act, dispose } = setup();
+    pick(5);
+    act(() => play.chooseAction("move"));
+    expect(play.turnable()).toBe(false);
+    act(() => play.turn(8));
+    expect(play.staged()).toBeNull();
+    dispose();
+  });
+
+  it("offers no turn when it is not your decision or nothing is staged", () => {
+    const theirs = setup({ ...options, seat: 1 });
+    expect(theirs.play.turnable()).toBe(false);
+    theirs.dispose();
+    const idle = setup(options);
+    expect(idle.play.turnable()).toBe(false);
+    idle.dispose();
+  });
+
+  describe("Deploy", () => {
+    const reserved = unitAt(4, [], { deployed: false, profile: "hydralisk", effects: [] });
+    const deploying = { extra: [reserved], legal: { 4: ["deploy"] as ActionKind[] } };
+    const to = { x: 900, y: 337 };
+
+    it("turns the ghost and sends the facing", () => {
+      const { play, board, sent, act, dispose } = setup(deploying);
+      const seen: boolean[] = [];
+      createRoot(() =>
+        createEffect(
+          () => play.turnable(),
+          (now) => void seen.push(now),
+        ),
+      );
+      flush();
+      act(() => play.cycle(1));
+      expect(seen.at(-1)).toBe(true);
+      expect(play.turnable()).toBe(true);
+      act(() => play.turn(8));
+      act(() => play.tap(null, to));
+      expect(play.staged()).toMatchObject({ kind: "deploy", unit: 4, facing: 8 });
+      expect(board.setDeployPick).toHaveBeenLastCalledWith(
+        expect.objectContaining({ ghost: expect.objectContaining({ facing: 8 }) }),
+      );
+      act(() => play.turn(-8));
+      act(() => play.turn(-8));
+      expect(board.setDeployPick).toHaveBeenLastCalledWith(
+        expect.objectContaining({ ghost: expect.objectContaining({ facing: 56 }) }),
+      );
+      act(play.confirm);
+      expect(sent).toMatchObject([{ deploy: { unit: 4, to, facing: 56 } }]);
+      dispose();
+    });
+
+    it("sends a straight Deploy with no facing, and a round Unit gets no turn", () => {
+      const round = setup({ extra: [reserve], legal: { 4: ["deploy"] as ActionKind[] } });
+      round.act(() => round.play.cycle(1));
+      expect(round.play.turnable()).toBe(false);
+      round.dispose();
+      const { play, sent, act: run, dispose } = setup(deploying);
+      run(() => play.cycle(1));
+      run(() => play.tap(null, to));
+      run(play.confirm);
+      expect(sent).toMatchObject([{ deploy: { facing: null } }]);
+      dispose();
+    });
   });
 });

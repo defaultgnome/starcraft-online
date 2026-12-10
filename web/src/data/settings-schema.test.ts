@@ -49,6 +49,11 @@ test("numbers and key codes outside the server's limits fall back", () => {
   });
 });
 
+test("a stored binding on a turn key reads as unbound", () => {
+  const read = readSettings(JSON.stringify({ controls: { ruler: "Comma", grid: "Period" } }));
+  expect(read.controls).toEqual({ ...settings_default.controls, ruler: "", grid: "" });
+});
+
 test("a patch changes only what it names", () => {
   const next = mergeSettings(settings_default, { gameplay: { instant_dice: true } });
   expect(next.gameplay).toEqual({ ...settings_default.gameplay, instant_dice: true });

@@ -116,6 +116,7 @@ export function createBoard(options: BoardOptions) {
     marked: picks.marked(),
     blast: picks.blast(),
     spot: picks.spot(),
+    ghosts: picks.ghosts(),
     sight_target: picks.sightTarget(),
     shading: queries.shading(),
     preview: queries.preview(),
@@ -151,6 +152,7 @@ function createPicks(options: BoardOptions) {
   const [marked, setMarked] = createSignal<number[]>([]);
   const [blast, setBlast] = createSignal<BlastCover | null>(null);
   const [spot, setSpot] = createSignal<Spot | null>(null);
+  const [ghosts, setGhosts] = createSignal<Spot[]>([]);
   createEffect(
     () => tools().line_of_sight,
     () => void setSightTarget(null),
@@ -179,6 +181,9 @@ function createPicks(options: BoardOptions) {
     setBlast: (cover: BlastCover | null) => void setBlast(cover),
     spot,
     setSpot: (next: Spot | null) => void setSpot(next),
+    /** The tokens an ability would set, each turned as the player chose. */
+    ghosts,
+    setGhosts: (next: Spot[]) => void setGhosts(next),
     deployPick,
     setDeployPick: (next: DeployPick | null) => void setDeployPick(next),
     select: (id: number | null) => {

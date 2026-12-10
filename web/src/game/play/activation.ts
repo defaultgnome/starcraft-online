@@ -169,6 +169,9 @@ function createPicks(options: ActivationOptions) {
       tapTarget: (unit: number, world: Point) =>
         ability.tap(unit, world) || attack.tap(unit, world) || charge.tap(unit, world),
       tapEnd: (world: Point) => ability.tapEnd(world) || path.tapEnd(world) || entry.tapEnd(world),
+      turnable: () => path.turnable() || entry.turnable() || ability.turnable(),
+      /** Turns what is staged `step` (R-192); false where nothing is turnable. */
+      turn: (step: number) => path.turn(step) || entry.turn(step) || ability.turn(step),
       openAbility: ability.open,
       aimed: ability.shown,
       blast: () => attack.blast() ?? ability.blast(),

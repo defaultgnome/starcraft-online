@@ -107,6 +107,7 @@ export function createPlay(options: PlayOptions) {
     draggable: activation.draggable,
     drag: activation.drag,
     warning,
+    ...createTurning({ decision, yours, staged, activation, sender }),
     /** Something is picked that Cancel would undo. */
     cancellable: () => staged() !== null || activation.action() !== null,
     ...confirmation,
@@ -127,6 +128,30 @@ export function createPlay(options: PlayOptions) {
       sender.received(ack);
     },
     rejected: sender.rejected,
+  };
+}
+
+interface Turning {
+  decision: () => Decision | null;
+  yours: () => boolean;
+  staged: () => Staged | null;
+  activation: Activation;
+  sender: ReturnType<typeof createSender>;
+}
+
+/** The turn controls (R-192): only while staging an Action with a Model that is not round. */
+function createTurning({ decision, yours, staged, activation, sender }: Turning) {
+  return {
+    turnable: () => {
+      // Read so that it follows what is staged, where the picks say they changed.
+      staged();
+      decision();
+      return yours() && activation.turnable();
+    },
+    /** Turns it `step` of 64. */
+    turn(step: number) {
+      if (yours() && !sender.pending()) activation.turn(step);
+    },
   };
 }
 

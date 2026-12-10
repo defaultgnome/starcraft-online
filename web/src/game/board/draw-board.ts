@@ -33,6 +33,7 @@ export function drawBoard(
   drawMarked(ctx, camera, palette, scene.view.units, scene.marked);
   if (scene.blast !== null) drawTemplate(ctx, camera, palette, scene.view.units, scene.blast);
   if (scene.spot !== null) drawSpot(ctx, camera, palette, scene.spot);
+  for (const token of scene.ghosts) drawSpot(ctx, camera, palette, token);
   if (scene.deployPick !== null) drawDeployPick(ctx, camera, palette, scene.deployPick);
   if (scene.preview.kind === "ok") {
     const preview = scene.preview.value;

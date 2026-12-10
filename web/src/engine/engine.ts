@@ -8,6 +8,7 @@ import type {
   ClearanceObstacles,
   CommandAttack,
   EngineExports,
+  Base,
   Event,
   FollowersCheck,
   GameView,
@@ -27,6 +28,7 @@ import type {
   TableLimits,
   TableSettings,
   TargetOption,
+  TokenKind,
   Totals,
   Trigger,
   UnitWeapon,
@@ -87,7 +89,14 @@ export interface Engine {
   /** Where the other Models go after the Leading Model (auto-coherency). */
   placeFollowers(view: GameView, move: Move): EngineResult<Spot[]>;
   /** Whether Followers placed by hand (one point each, in Model order) are legal (R-081). */
-  checkFollowers(view: GameView, move: Move, followers: Point[]): EngineResult<FollowersCheck>;
+  checkFollowers(
+    view: GameView,
+    move: Move,
+    followers: Point[],
+    follower_facings?: number[],
+  ): EngineResult<FollowersCheck>;
+  /** What a token of the kind is set as (a Force Wall is an oval); null with no size yet. */
+  tokenBase(kind: TokenKind): EngineResult<Base | null>;
   /** `seen[i]`: the Models of `b` that Model i of `a` sees. */
   visibleModels(view: GameView, a: number, b: number): EngineResult<number[][]>;
   /** Closest Bases' edge distance between two Units, and whether they are Engaged. */
@@ -134,8 +143,9 @@ export function engineFrom(exports: EngineExports): Engine {
     checkMove: (view, move) => call(exports, exports.checkMove, { view, move }),
     checkDeploy: (view, unit, to) => call(exports, exports.checkDeploy, { view, unit, to }),
     placeFollowers: (view, move) => call(exports, exports.placeFollowers, { view, move }),
-    checkFollowers: (view, move, followers) =>
-      call(exports, exports.checkFollowers, { view, move, followers }),
+    checkFollowers: (view, move, followers, follower_facings = []) =>
+      call(exports, exports.checkFollowers, { view, move, followers, follower_facings }),
+    tokenBase: (kind) => call(exports, exports.tokenBase, { kind }),
     visibleModels: (view, a, b) => call(exports, exports.visibleModels, { view, a, b }),
     measure: (view, a, b) => call(exports, exports.measure, { view, a, b }),
   };

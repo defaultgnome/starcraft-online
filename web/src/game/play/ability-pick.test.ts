@@ -17,6 +17,14 @@ const content = {
       abilities: [text("orders", { amount: 1 }), text("consume")],
       upgrades: [],
     },
+    {
+      id: "hydralisk",
+      name: "Hydralisk",
+      abilities: [],
+      upgrades: [],
+      base_diameter_mm: 50,
+      base_shape: { oval: { width_mm: 20 } },
+    },
   ],
   faction_cards: [
     { id: "khalai", name: "Khalai", resource: 2, abilities: [text("daeuhl")] },
@@ -34,10 +42,23 @@ const unitAt = (id: number, owner: number, x: number) => ({
   models: [{ position: { x, y: 100 }, base: { circle: { radius: 40 } } }],
 });
 
-const viewOf = (decision: Decision) =>
+const oval = { oval: { radius: 79, half_spine: 118 } };
+
+// `shaped`: Unit 1 is an oval turned 4 steps; Unit 3, in Reserves, is a Hydralisk.
+const unitsOf = (shaped: boolean) => {
+  const mine = unitAt(1, 0, 100);
+  const own = shaped
+    ? { ...mine, models: mine.models.map((model) => ({ ...model, base: oval, facing: 4 })) }
+    : mine;
+  const reserved = { ...unitAt(3, 0, 0), models: [], profile: shaped ? "hydralisk" : "marine" };
+  return [own, unitAt(2, 1, 500), reserved];
+};
+
+const viewOf = (decision: Decision, tokens: unknown[] = [], shaped = false) =>
   ({
     decisions: [decision],
-    units: [unitAt(1, 0, 100), unitAt(2, 1, 500), { ...unitAt(3, 0, 0), models: [] }],
+    tokens,
+    units: unitsOf(shaped),
     players: [
       {
         cards: [
@@ -53,11 +74,18 @@ const viewOf = (decision: Decision) =>
 
 const engine = {
   legalActions: () => ({ ok: [] }),
-  usableAbilities: () => ({ ok: [{ owner: { unit: 1 }, ability: "orders", discounts: [1] }] }),
+  usableAbilities: () => ({
+    ok: [
+      { owner: { unit: 1 }, ability: "orders", discounts: [1] },
+      { owner: { unit: 1 }, ability: "force_wall", discounts: [] },
+      { owner: { unit: 1 }, ability: "telekinetic_push", discounts: [] },
+    ],
+  }),
+  tokenBase: () => ({ ok: { oval: { radius: 79, half_spine: 118 } } }),
   eligibleReactions: () => ({ ok: [{ owner: { card: 0 }, ability: "daeuhl" }] }),
 } as unknown as Engine;
 
-function setup(decision: Decision) {
+function setup(decision: Decision, tokens: unknown[] = [], shaped = false) {
   const [selected, select] = createSignal<number | null>(null, { ownedWrite: true });
   const board = {
     selected,
@@ -71,10 +99,11 @@ function setup(decision: Decision) {
     setMarked: vi.fn(),
     setBlast: vi.fn(),
     setSpot: vi.fn(),
+    setGhosts: vi.fn(),
   };
   const sent: Command[] = [];
   const made = createRoot((dispose) => {
-    const [view] = createSignal(viewOf(decision));
+    const [view] = createSignal(viewOf(decision, tokens, shaped));
     const play = createPlay({
       view,
       seat: () => 0,
@@ -311,6 +340,129 @@ describe("aiming an ability", () => {
     expect(made.sent[0]).toMatchObject({
       use_ability: { targets: [], discounts: [{ consume: { unit: 1, model: 0 } }] },
     });
+    made.dispose();
+  });
+});
+
+describe("turning the tokens an ability sets (R-195)", () => {
+  const aimedAt = (name: string, tokens: unknown[] = []) => {
+    const made = setup(activation(), tokens);
+    made.act(() => made.play.tap(1, { x: 100, y: 100 }));
+    made.act(() => made.play.chooseAction("ability"));
+    made.choose(name);
+    made.choose("Point");
+    return made;
+  };
+
+  it("turns each Force Wall on its own, drawn turned, and sends one facing per point", () => {
+    const made = aimedAt("force_wall");
+    expect(made.play.turnable()).toBe(false);
+    made.act(() => made.play.tap(null, { x: 300, y: 300 }));
+    expect(made.play.turnable()).toBe(true);
+    made.act(() => made.play.turn(8));
+    made.act(() => made.play.tap(null, { x: 700, y: 300 }));
+    made.act(() => made.play.turn(-1));
+    expect(made.board.setGhosts).toHaveBeenLastCalledWith([
+      { at: { x: 300, y: 300 }, base: oval, facing: 8 },
+      { at: { x: 700, y: 300 }, base: oval, facing: 63 },
+    ]);
+    made.act(made.play.confirm);
+    expect(made.sent[0]).toMatchObject({
+      use_ability: {
+        ability: "force_wall",
+        targets: [{ point: { x: 300, y: 300 } }, { point: { x: 700, y: 300 } }],
+        facings: [8, 63],
+      },
+    });
+    made.dispose();
+  });
+
+  it("starts a pushed wall as it lies, and takes a point back with its facing", () => {
+    const wall = { id: 9, kind: "force_wall", owner: 0, circle: { facing: 20 } };
+    const made = aimedAt("telekinetic_push", [wall]);
+    made.act(() => made.play.tap(null, { x: 300, y: 300 }));
+    expect(made.play.staged()).toMatchObject({ facings: [20] });
+    made.act(() => made.play.turn(1));
+    expect(made.play.staged()).toMatchObject({ facings: [21] });
+    made.act(() => made.play.tap(null, { x: 300, y: 300 }));
+    expect(made.play.staged()).toMatchObject({ targets: [], facings: [] });
+    made.dispose();
+  });
+
+  it("clears the ghosts when the ability is dropped", () => {
+    const made = aimedAt("force_wall");
+    made.act(() => made.play.tap(null, { x: 300, y: 300 }));
+    expect(made.board.setGhosts).toHaveBeenLastCalledWith([expect.anything()]);
+    made.act(made.play.cancel);
+    expect(made.board.setGhosts).toHaveBeenLastCalledWith([]);
+    made.dispose();
+  });
+
+  it("takes back only the last pushed point, so facings stay on their walls", () => {
+    const walls = [
+      { id: 8, kind: "force_wall", owner: 0, circle: { facing: 10 } },
+      { id: 9, kind: "force_wall", owner: 0, circle: { facing: 20 } },
+    ];
+    const made = aimedAt("telekinetic_push", walls);
+    made.act(() => made.play.tap(null, { x: 300, y: 300 }));
+    made.act(() => made.play.tap(null, { x: 700, y: 300 }));
+    made.act(() => made.play.tap(null, { x: 300, y: 300 }));
+    expect(made.play.staged()).toMatchObject({ facings: [10, 20] });
+    made.act(() => made.play.tap(null, { x: 700, y: 300 }));
+    expect(made.play.staged()).toMatchObject({ facings: [10] });
+    made.dispose();
+  });
+
+  it("sends no facings for an ability that sets no token", () => {
+    const made = setup(activation());
+    made.act(() => made.play.tap(1, { x: 100, y: 100 }));
+    made.act(() => made.play.chooseAction("ability"));
+    made.choose("orders");
+    made.act(() => made.play.tap(2, { x: 500, y: 100 }));
+    expect(made.play.turnable()).toBe(false);
+    made.act(made.play.confirm);
+    expect(made.sent[0]).toMatchObject({ use_ability: { facings: [] } });
+    made.dispose();
+  });
+});
+
+describe("turning an ability's path (R-192)", () => {
+  const moving = (shaped = true) => {
+    const made = setup(activation(), [], shaped);
+    made.act(() => made.play.tap(1, { x: 100, y: 100 }));
+    made.act(() => made.play.chooseAction("ability"));
+    made.choose("orders");
+    made.choose("Move to");
+    return made;
+  };
+  const to = { x: 300, y: 500 };
+
+  it("turns the Leading Model from the way it faces, and keeps the turn as it is dragged", () => {
+    const made = moving();
+    made.act(() => made.play.drag({ phase: "end", unit: 1, leading_model: 0, to }));
+    expect(made.play.turnable()).toBe(true);
+    made.act(() => made.play.turn(8));
+    expect(made.board.setDraft).toHaveBeenLastCalledWith(expect.objectContaining({ facing: 12 }));
+    expect(made.play.staged()).toMatchObject({ path: { to, facing: 12 } });
+    made.act(() => made.play.drag({ phase: "end", unit: 1, leading_model: 0, to: { x: 5, y: 5 } }));
+    expect(made.play.staged()).toMatchObject({ path: { facing: 12 } });
+    made.dispose();
+  });
+
+  it("turns a Unit arriving from Reserves from the Base its profile gives", () => {
+    const made = moving();
+    made.act(() => made.play.select(3));
+    made.act(() => made.play.tap(null, to));
+    expect(made.play.turnable()).toBe(true);
+    made.act(() => made.play.turn(2));
+    expect(made.play.staged()).toMatchObject({ path: { to, facing: 2 } });
+    made.dispose();
+  });
+
+  it("offers no turn for a round Leading Model", () => {
+    const made = moving(false);
+    made.act(() => made.play.drag({ phase: "end", unit: 1, leading_model: 0, to }));
+    expect(made.play.turnable()).toBe(false);
     made.dispose();
   });
 });
