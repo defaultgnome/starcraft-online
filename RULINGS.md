@@ -445,6 +445,22 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   a Model of the Raven that sets it; it also may not be within Engagement Range of an Enemy
   Unit. (since v2026_12)
 
+- R-188: How far does the Tauren Marine's Power of the Horde reach? → In the Movement Phase no
+  ability may target it (like Structure), so Black Party skips it. "Affected" is not honoured:
+  there is no one place where an ability's effects reach a Unit, so an area effect with no
+  target (Psionic Storm, Plague, Gale) still reaches it. (since v2026_12)
+
+- R-189: Can an Army List take the Tauren Marine? → No. Its Rockstar slot is on no card, so a
+  list holding it reports slots_exceeded; only a collection has it. Wave 1 is a placeholder.
+  (since v2026_12)
+
+- R-190: What does Stage Dive's MRRGLRLRL! do? → If the Unit ends the PLACE (6) Engaged, it
+  makes IMPACT (10) 4+ at once against every Enemy Unit it is Engaged with. It is not a Charge.
+  (since v2026_12)
+
+- R-191: How is MRRGLRLRL! written? → As the Devastating Charge ability under its own name, so
+  the IMPACT after a successful Charge needs no new code. (since v2026_12)
+
 ## Numbers not in use
 
 R-090 to R-094, R-141, R-150 to R-152, R-154, R-155, R-157, R-158, R-166 and R-167 are not in use;

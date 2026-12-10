@@ -22,6 +22,7 @@ const sources = [_]struct { path: []const u8, text: []const u8 }{
     .{ .path = "terran/siege_tank.zig", .text = @embedFile("terran/siege_tank.zig") },
     .{ .path = "terran/summoned.zig", .text = @embedFile("terran/summoned.zig") },
     .{ .path = "terran/tactical_cards.zig", .text = @embedFile("terran/tactical_cards.zig") },
+    .{ .path = "terran/tauren_marine.zig", .text = @embedFile("terran/tauren_marine.zig") },
     .{ .path = "zerg/arrival.zig", .text = @embedFile("zerg/arrival.zig") },
     .{ .path = "zerg/bile_launcher.zig", .text = @embedFile("zerg/bile_launcher.zig") },
     .{ .path = "zerg/creep.zig", .text = @embedFile("zerg/creep.zig") },

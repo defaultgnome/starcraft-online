@@ -342,9 +342,16 @@ pub const Reader = struct {
         return reader.printsAbility(id, .structure);
     }
 
-    /// Structure and Decoy: "cannot be the target of an ability, unless stated otherwise".
-    fn untargetable(reader: *const Reader, id: ids.UnitId) bool {
+    /// Structure and Decoy: "cannot be the target of an ability, unless stated otherwise". Power
+    /// of the Horde: the same, in the Movement Phase.
+    pub fn untargetable(reader: *const Reader, id: ids.UnitId) bool {
+        if (reader.protectedByHorde(id)) return true;
         return reader.isStructure(id) or reader.printsAbility(id, .decoy);
+    }
+
+    /// Power of the Horde (R-188): in the Movement Phase no ability may target the Unit.
+    pub fn protectedByHorde(reader: *const Reader, id: ids.UnitId) bool {
+        return reader.view.phase == .movement and reader.printsAbility(id, .power_of_the_horde);
     }
 
     /// The gap between the nearest two Models, rounded down; null with no Models to measure.

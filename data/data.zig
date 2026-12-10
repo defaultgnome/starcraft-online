@@ -105,6 +105,7 @@ pub const units = [_]UnitProfile{
     @import("units/zerg/roachling.zon"),
     @import("units/zerg/omega_worm.zon"),
     @import("units/protoss/pylon.zon"),
+    @import("units/terran/tauren_marine.zon"),
 };
 
 pub const faction_cards = [_]FactionCard{

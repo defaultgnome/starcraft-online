@@ -67,7 +67,8 @@ describe("list math", () => {
   });
 
   it("names the Army Slots a card opens", () => {
-    expect(slotsLine({ core: 2, elite: 0, support: 1, hero: 0 })).toBe("2 core · 1 support");
+    const slots = { core: 2, elite: 0, support: 1, hero: 0, rockstar: 0 };
+    expect(slotsLine(slots)).toBe("2 core · 1 support");
   });
 
   it("toggles an upgrade on and off", () => {
@@ -124,7 +125,7 @@ describe("the engine's check", () => {
 
 describe("slot counts", () => {
   it("lists the slots that are open or used", () => {
-    const zero = { core: 0, elite: 0, support: 0, hero: 0 };
+    const zero = { core: 0, elite: 0, support: 0, hero: 0, rockstar: 0 };
     const counts = slotCounts({
       slots_used: { ...zero, core: 3, hero: 1 },
       slots_open: { ...zero, core: 6, support: 2, hero: 1 },

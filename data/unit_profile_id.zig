@@ -47,4 +47,5 @@ pub const UnitProfileId = enum {
     roachling,
     omega_worm,
     pylon,
+    tauren_marine,
 };
