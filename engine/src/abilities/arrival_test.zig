@@ -559,7 +559,8 @@ test "DISPLACEMENT: a deploy at an indicator sets a token under the Leading Mode
     } });
     var ctx = indicatorUser(&s);
     const to = at(1500 + 50 + radius, 1500);
-    const deployed = try run(&ctx, arrival_file.deployAtIndicator(&ctx, marines, token, .{ .to = to }));
+    const deploying = arrival_file.deployAtIndicator(&ctx, marines, token, .{ .to = to });
+    const deployed = try run(&ctx, deploying);
     try expectEqual(null, deployed);
     const lead = s.unitOf(marines).models[0];
     const shade = s.view().tokens[s.view().tokens.len - 1].circle;
