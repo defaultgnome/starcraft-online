@@ -151,6 +151,11 @@ function Ring(props: RingProps) {
       <Show when={showsCard()}>
         <PickCard play={props.play} spot={cardSpot(cardBox(), props.board.size())} />
       </Show>
+      {/* The readout at the ghost says it to the eye; this says it to a screen reader, with
+          or without the card. */}
+      <div role="status" class="sr-only">
+        <For each={props.play.readout()?.lines ?? []}>{(line) => <p>{line}</p>}</For>
+      </div>
     </div>
   );
 }
@@ -254,12 +259,11 @@ function PickCard(props: { play: Play; spot: ReturnType<typeof cardSpot> }) {
       <AbilityPicker ability={props.play.ability()} />
       <PickMenu play={props.play} />
       <FormationControls play={props.play} />
-      {/* The readout at the ghost says it to the eye. */}
-      <div
-        role="status"
-        class={["tl text-xs empty:hidden", { "sr-only": props.play.readout() !== null }]}
-      >
-        <For each={props.play.preview().lines}>{(line) => <p>{line}</p>}</For>
+      {/* With a readout at the ghost, the ring's own status region says the lines. */}
+      <div role="status" class="tl text-xs empty:hidden">
+        <For each={props.play.readout() === null ? props.play.preview().lines : []}>
+          {(line) => <p>{line}</p>}
+        </For>
       </div>
     </div>
   );

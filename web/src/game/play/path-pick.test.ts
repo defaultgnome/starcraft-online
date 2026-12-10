@@ -1,16 +1,9 @@
 import { expect, it } from "vitest";
 import type { GameView } from "../../gen/engine";
 import { unitAt } from "../board/test-units";
-import { keptShape, onGhost, shifted } from "./path-pick";
+import { keptShape, onGhost } from "./path-pick";
 
 const map = { map: { width: 1000, height: 1000 } } as unknown as GameView;
-
-it("shifts hand placements with the end", () => {
-  const placed = [{ model: 1, at: { x: 300, y: 300 } }];
-  expect(shifted(placed, { x: 200, y: 200 }, { x: 250, y: 180 }, map)).toEqual([
-    { model: 1, at: { x: 350, y: 280 } },
-  ]);
-});
 
 it("keeps the shape: each follower at its start plus the leader's offset", () => {
   const starts = [

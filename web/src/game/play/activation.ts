@@ -206,6 +206,7 @@ function createPicks(options: ActivationOptions) {
       formation: path.formation,
       setFormation: path.setFormation,
       resetPlaced: path.reset,
+      handed: path.handed,
       /** A tap on the staged path's ghost. */
       onGhost: (staged: Staged, world: Point) =>
         isPathStaged(staged) && onGhost(options.view(), staged, world),

@@ -550,10 +550,12 @@ describe("moving by dragging", () => {
       expect(board.setPlaced).toHaveBeenLastCalledWith(kept);
       act(() => play.drag(drag(650, 1)));
       expect(board.setPlaced).toHaveBeenLastCalledWith([
-        { model: 2, at: { x: 600, y: 660 } },
         { model: 1, at: { x: 650, y: 650 } },
+        { model: 2, at: { x: 600, y: 660 } },
       ]);
+      expect(play.hasPlaced()).toBe(true);
       act(play.resetPlaced);
+      expect(play.hasPlaced()).toBe(false);
       expect(board.setPlaced).toHaveBeenLastCalledWith(kept);
       // Back to Auto drops every placement.
       act(() => play.setFormation("auto"));
@@ -574,6 +576,35 @@ describe("moving by dragging", () => {
     expect(sent).toEqual([]);
     expect(play.doubleTap({ x: 610, y: 600 })).toBe(true);
     expect(sent).toMatchObject([{ move: { unit: 5, to: { x: 600, y: 600 } } }]);
+    dispose();
+  });
+
+  it("restores the shape after an end dragged against the edge and back", () => {
+    const { play, board, act, dispose } = setup({ crew });
+    try {
+      act(() => play.setFormation("keep"));
+      act(() => play.drag(drag(600)));
+      const kept = board.setPlaced.mock.lastCall;
+      // The map is 4000 wide: the Model 60 ahead of the leader is clamped at the edge.
+      act(() => play.drag(drag(3990)));
+      act(() => play.drag(drag(600)));
+      expect(board.setPlaced.mock.lastCall).toEqual(kept);
+      // Keep shape's own Models are not hand placements.
+      expect(play.hasPlaced()).toBe(false);
+    } finally {
+      play.setFormation("auto");
+      dispose();
+    }
+  });
+
+  it("brings a hand placement back to its offset after an edge clamp", () => {
+    const { play, board, act, dispose } = setup({ crew });
+    act(() => play.drag(drag(600)));
+    act(() => play.drag(drag(660, 1)));
+    const placed = board.setPlaced.mock.lastCall;
+    act(() => play.drag(drag(3990)));
+    act(() => play.drag(drag(600)));
+    expect(board.setPlaced.mock.lastCall).toEqual(placed);
     dispose();
   });
 

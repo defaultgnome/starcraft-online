@@ -204,3 +204,33 @@ test("does not mark a slow or a far second tap as a double", () => {
   ]);
   expect(far.effects).toMatchObject([{ double: false }, { double: false }]);
 });
+
+test("a drag or a pan between two taps ends the pair", () => {
+  const at = (time: number) => ({ time });
+  const dragged = run([
+    down(150, 50, at(0)),
+    up(150, 50, at(10)),
+    down(50, 0, at(20)),
+    move(70, 0, at(30)),
+    up(70, 0, at(40)),
+    down(150, 50, at(50)),
+    up(150, 50, at(60)),
+  ]);
+  expect(dragged.effects.filter((effect) => effect.kind === "tap")).toMatchObject([
+    { double: false },
+    { double: false },
+  ]);
+  const panned = run([
+    down(150, 50, at(0)),
+    up(150, 50, at(10)),
+    down(300, 0, at(20)),
+    move(320, 0, at(30)),
+    up(320, 0, at(40)),
+    down(150, 50, at(50)),
+    up(150, 50, at(60)),
+  ]);
+  expect(panned.effects.filter((effect) => effect.kind === "tap")).toMatchObject([
+    { double: false },
+    { double: false },
+  ]);
+});

@@ -158,8 +158,8 @@ function pathControlsOf(
       const models = unit === null ? 0 : (byId(options.view().units, unit)?.models.length ?? 0);
       return yours() && models > 1;
     },
-    /** Some Model was put down by hand (or kept in shape). */
-    hasPlaced: () => options.board.placed().length > 0,
+    /** Some Model was put down by hand (Keep shape's own placements do not count). */
+    hasPlaced: () => activation.handed() > 0,
   };
 }
 
@@ -249,6 +249,8 @@ function createFiring(parts: Firing) {
   };
   return {
     armed,
+    // A second tap on the staged move's ghost (or on the end a first tap just staged) sends it in
+    // one gesture, by design: it still needs `confirmable`, and the C7 warning still shows.
     /** A second tap on the staged move's ghost sends it, as a petal's second click does. */
     doubleTap(world: Point): boolean {
       const picked = staged();

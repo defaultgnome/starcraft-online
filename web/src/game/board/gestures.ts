@@ -132,10 +132,18 @@ function press(state: GestureState, pointer: Pointer, context: GestureContext): 
   if (pointers.length === 2) {
     const effect = cancelled(state.mode);
     const ruler = state.mode.kind === "ruler" ? state.mode.before : state.ruler;
-    return { state: { ...state, pointers, mode: { kind: "pinch" }, ruler }, effect };
+    const last_tap = null;
+    return { state: { ...state, pointers, mode: { kind: "pinch" }, ruler, last_tap }, effect };
   }
   const next = (mode: Mode, ruler = state.ruler): GestureStep => ({
-    state: { ...state, pointers, mode, ruler },
+    // A press that turns out a drag, pan or ruler ends the pair: only a tap keeps it.
+    state: {
+      ...state,
+      pointers,
+      mode,
+      ruler,
+      last_tap: mode.kind === "press" ? state.last_tap : null,
+    },
     effect: null,
   });
   if (pointer.button === middle_button) return next({ kind: "pan" });
@@ -185,12 +193,13 @@ function release(state: GestureState, pointer: Pointer, context: GestureContext)
   }
   if (mode.kind === "drag") {
     const { effect } = dragTo(state, mode, pointer, context, "end");
-    return lift(state, pointer.id, effect);
+    return lift({ ...state, last_tap: null }, pointer.id, effect);
   }
   if (mode.kind === "ruler") {
-    return lift({ ...state, ruler: ruled(state.ruler, pointer, context) }, pointer.id, null);
+    const ruler = ruled(state.ruler, pointer, context);
+    return lift({ ...state, ruler, last_tap: null }, pointer.id, null);
   }
-  return lift(state, pointer.id, null);
+  return lift({ ...state, last_tap: null }, pointer.id, null);
 }
 
 function isDouble(last: GestureState["last_tap"], pointer: Pointer, slop_px: number): boolean {
@@ -217,7 +226,8 @@ function pastSlop(
   const dy = pointer.screen.y - mode.start.y;
   if (Math.hypot(dx, dy) <= mode.slop_px) return { state, effect: null };
   if (mode.hit === null || !context.draggable(mode.hit.unit)) {
-    return { state: { ...state, mode: { kind: "pan" } }, effect: { kind: "pan", dx, dy } };
+    const pan = { ...state, mode: { kind: "pan" }, last_tap: null } as const;
+    return { state: pan, effect: { kind: "pan", dx, dy } };
   }
   const { unit, model: leading_model } = mode.hit;
   const drag = {
@@ -226,7 +236,7 @@ function pastSlop(
     leading_model,
     to: context.clamp(context.world(mode.start)),
   } as const;
-  return dragTo({ ...state, mode: drag }, drag, pointer, context, "move");
+  return dragTo({ ...state, mode: drag, last_tap: null }, drag, pointer, context, "move");
 }
 
 function dragTo(
