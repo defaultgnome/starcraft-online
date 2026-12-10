@@ -2,6 +2,7 @@
 // Runs the real engine.wasm (`zig build` writes it), so these are the numbers the Zig tests pin.
 import { readFile } from "node:fs/promises";
 import { beforeAll, expect, test } from "vitest";
+import { devGameView } from "../fixtures/dev-game-view";
 import fixture from "../fixtures/game_view.json";
 import type {
   EngineExports,
@@ -228,4 +229,19 @@ test("unitWeapons on the fixture: the Marines' slots, by index", () => {
 test("the ability queries answer on the fixture", () => {
   expect(engine.usableAbilities(view, 1)).toHaveProperty("ok");
   expect(engine.eligibleReactions(view, 1, { unspecified: {} })).toEqual({ ok: [] });
+});
+
+test("the developer test board's view is one the engine reads: supply and a Move answer", () => {
+  expect(engine.supply(devGameView)).toHaveProperty("ok");
+  const move = {
+    unit: 1,
+    leader: 0,
+    to: { x: 700, y: 1500 },
+    waypoints: null,
+    distance: null,
+    charge_targets: [],
+    ability: null,
+    facing: null,
+  };
+  expect(okOf(engine.checkMove(devGameView, move)).problem).toBeNull();
 });
