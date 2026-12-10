@@ -107,7 +107,7 @@ export function GameScreen(props: GameScreenProps) {
         view={props.view}
         players={props.players}
         active={[sides()[0].active, sides()[1].active]}
-        supply_pool={supply()?.pool ?? null}
+        supply_pool={supply() ? (supply()?.pool ?? "∞") : null}
         mission={mission()}
         deployment={deployment()}
         actions={props.actions}

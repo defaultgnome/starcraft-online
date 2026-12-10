@@ -4,14 +4,17 @@ import type { SideModel } from "./view-model";
 export function Supply(props: { side: SideModel }) {
   const fielded = () => props.side.fielded_supply;
   const available = () => props.side.available_supply;
+  // No report yet: "—". A report with no limit on the Pool: "∞".
   const total = () => {
     const [used, left] = [fielded(), available()];
-    return used === null || left === null ? null : used + left;
+    if (used === null) return null;
+    return left === null ? "∞" : used + left;
   };
+  const left = () => available() ?? (fielded() === null ? "—" : "∞");
   return (
     <div
       class="fr tl flex flex-none items-baseline justify-between px-3 py-1.5 text-xs"
-      title={`Fielded ${fielded() ?? "—"} · Available ${available() ?? "—"}`}
+      title={`Fielded ${fielded() ?? "—"} · Available ${left()}`}
     >
       Supply
       <span class="num t0 text-sm">

@@ -12,8 +12,8 @@ export function MatchBar(props: {
   view: GameView;
   players: [PlayerInfo, PlayerInfo];
   active: [boolean, boolean];
-  /** The Supply Pool; null is unlimited (or not yet known). */
-  supply_pool: number | null;
+  /** The Supply Pool; "∞" is unlimited, null is not yet known. */
+  supply_pool: number | "∞" | null;
   /** The Mission and Deployment Cards' names, once set. */
   mission: ChipInfo | null;
   deployment: ChipInfo | null;

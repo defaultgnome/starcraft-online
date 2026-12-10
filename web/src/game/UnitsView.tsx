@@ -1,12 +1,12 @@
 import { For, Show } from "solid-js";
 import { Icon } from "../ui/Icon";
 import { GroupHead } from "./GroupHead";
-import { openUnitInfo } from "./UnitInfo";
+import { openUnitInfo, unitInfoOpenFor } from "./UnitInfo";
 import type { SideModel, UnitModel } from "./view-model";
 
 const group_labels = [
   ["deployed", "Deployed"],
-  ["reserved", "Reserved"],
+  ["reserved", "Reserves"],
 ] as const;
 
 /** How a Unit is picked from its row. */
@@ -26,6 +26,7 @@ export function UnitsView(props: UnitPicking & { groups: SideModel["groups"] }) 
               {(unit) => (
                 <UnitRow
                   unit={unit}
+                  reserved={key === "reserved"}
                   selected={props.selected === unit.id}
                   onSelect={props.onSelect}
                 />
@@ -48,17 +49,24 @@ export function UnitsView(props: UnitPicking & { groups: SideModel["groups"] }) 
 /** One line: state dot, name, Models, SP, ⓘ. */
 export function UnitRow(props: {
   unit: UnitModel;
+  reserved?: boolean;
   selected?: boolean;
   onSelect?: (unit: number) => void;
 }) {
-  const state_words = () =>
-    ({ normal: "Can act", active: "Named by the Reaction Window", off: "Destroyed" })[
-      props.unit.state
-    ];
+  let info: HTMLButtonElement | undefined;
+  const state_words = () => {
+    if (props.unit.state === "off") return "Destroyed";
+    if (props.unit.state === "active") return "Named by the Reaction Window";
+    return props.reserved ? "In Reserves" : "On the battlefield";
+  };
+  const dot = () => {
+    if (props.unit.state === "active") return "st-eq bg-current ring-2 ring-current ring-offset-1";
+    return props.unit.state === "off" || props.reserved ? "border-e1 border" : "bg-ehi";
+  };
   return (
     <div
       class={[
-        "fr relative flex flex-none items-center gap-2 px-3 py-1.5",
+        "fr relative flex flex-none items-center gap-1.5 px-3 py-1.5",
         {
           "is-act": props.unit.state === "active" || props.selected === true,
           "is-off": props.unit.state === "off",
@@ -66,10 +74,7 @@ export function UnitRow(props: {
       ]}
     >
       <span
-        class={[
-          "size-2 flex-none rounded-full",
-          props.unit.state === "off" ? "border-e1 border" : "bg-ehi",
-        ]}
+        class={["size-2 flex-none rounded-full", dot()]}
         role="img"
         aria-label={state_words()}
         title={state_words()}
@@ -108,11 +113,19 @@ export function UnitRow(props: {
         <span class="sr-only">Models remaining of full strength: </span>
         {props.unit.models_alive}/{props.unit.models_max}
       </span>
-      <span class="num border-e1 border px-1.5 py-px text-xs">{supplyText(props.unit)} SP</span>
+      <span class="num border-e1 border px-1.5 py-px text-xs" title="Supply">
+        {supplyText(props.unit)}
+        <span class="sr-only"> Supply</span>
+      </span>
       <button
+        ref={(element) => {
+          info = element;
+        }}
         type="button"
-        class="fr ib relative z-10 flex-none max-md:!size-11"
+        class="fr ib relative z-10 flex-none !size-6 max-md:!size-11"
         aria-label={`${props.unit.name} info`}
+        aria-haspopup="dialog"
+        aria-expanded={unitInfoOpenFor(info) ? "true" : "false"}
         title="Unit info"
         onClick={(event) => openUnitInfo(props.unit, event.currentTarget)}
       >
