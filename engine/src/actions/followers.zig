@@ -480,7 +480,11 @@ fn emitDeploy(
     var unit = staged.unit;
     const models = try exec.arena.dupe(Model, unit.models);
     models[staged.leader].position = path[path.len - 1];
-    for (spots) |spot| models[spot.model].position = spot.at.?;
+    models[staged.leader].facing = staged.obstacles.mover.facing;
+    for (spots) |spot| {
+        models[spot.model].position = spot.at.?;
+        models[spot.model].facing = spot.facing;
+    }
     unit.models = models;
     unit.deployed = true;
     unit.in_coherency = true;

@@ -295,27 +295,32 @@ test "R-192 a Disengage ends with the Base turned as named" {
     try expectEqual(south, facingOf(&scenario, unit, 0));
 }
 
-test "R-192 a Deploy takes a facing, which a round Base ignores" {
-    var scenario = GameScenario.init(table);
-    defer scenario.deinit();
-    try scenario.apply(.{ .deployment_set = .acropolis });
-    try scenario.apply(.{ .colour_set = .{ .player = 0, .colour = .red } });
-    try scenario.apply(.{ .colour_set = .{ .player = 1, .colour = .blue } });
-    const reserves = try scenario.unit(0, .marine, 0, &.{});
-    _ = try scenario.put(1, .marine, .{ .at = &.{at(3000, 2000)} });
-    var unplaced = scenario.unitOf(reserves).*;
-    unplaced.model_count_starting = 2;
-    try scenario.replaceUnit(unplaced);
-    try scenario.decide(.{ .activation = .{ .player = 0 } });
-    const result = try scenario.command(0, .{ .deploy = .{
-        .unit = reserves,
-        .from = .{ .x = 900, .y = -63 },
-        .to = .{ .x = 900, .y = 337 },
-        .facing = south,
-    } });
-    try expect(result == .accepted);
-    try expectEqual(east, facingOf(&scenario, reserves, 0));
-    try expectEqual(east, facingOf(&scenario, reserves, 1));
+test "R-192 a Hydralisk Deploys from the Entry Edge touching it by its reach, turned or not" {
+    // 100 mm long: a reach of 197 from the centre whichever way it faces (R-033).
+    const reach = 197;
+    for ([_]Facing{ east, south }) |facing| {
+        var scenario = GameScenario.init(table);
+        defer scenario.deinit();
+        scenario.dataBaseSizes();
+        try scenario.apply(.{ .deployment_set = .acropolis });
+        try scenario.apply(.{ .colour_set = .{ .player = 0, .colour = .red } });
+        try scenario.apply(.{ .colour_set = .{ .player = 1, .colour = .blue } });
+        const reserves = try scenario.unit(0, .hydralisk, 0, &.{});
+        _ = try scenario.put(1, .marine, .{ .at = &.{at(3000, 2000)} });
+        var unplaced = scenario.unitOf(reserves).*;
+        unplaced.model_count_starting = 2;
+        try scenario.replaceUnit(unplaced);
+        try scenario.decide(.{ .activation = .{ .player = 0 } });
+        const result = try scenario.command(0, .{ .deploy = .{
+            .unit = reserves,
+            .from = .{ .x = 900, .y = -reach },
+            .to = .{ .x = 900, .y = reach + 3 },
+            .facing = facing,
+        } });
+        try expect(result == .accepted);
+        try expectEqual(facing, facingOf(&scenario, reserves, 0));
+        try expectEqual(facing, facingOf(&scenario, reserves, 1));
+    }
 }
 
 test "R-192 PLACE judges its range with the Base turned as named" {
