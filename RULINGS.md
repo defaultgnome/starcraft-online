@@ -548,6 +548,15 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   keeps its facing, and naming another for it is refused. Its closer-than check (R-085) measures
   both ends as the Unit stands, so turning alone neither passes nor fails it. (since v2026_12)
 
+- R-193: How is the Hydralisk's 100 x 40 mm oval Base measured? → As a stadium: two half circles of
+  40 mm joined by straight sides, 100 mm long end to end. The tips and sides are exact; the
+  stadium is at most 4.9 mm (0.19") from a true oval. (since v2026_12)
+
+- R-194: What shape is the Raven's Base? → Two pills 100 mm long and 2 mm wide, crossed at right
+  angles at their centres (each arm is 49 + 2 + 49 mm about the crossing), with the ends rounded
+  to the arm's width. The printed ends are only slightly rounded; the difference is at most 1 mm.
+  (since v2026_12)
+
 ## Numbers not in use
 
 R-090 to R-094, R-141, R-150 to R-152, R-154, R-155, R-157, R-158, R-166 and R-167 are not in use;

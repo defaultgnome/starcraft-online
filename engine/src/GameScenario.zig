@@ -217,7 +217,7 @@ pub fn put(
     return id;
 }
 
-/// A Base and facing a test gives a Unit's Models, until the data has an oval or a cross.
+/// A Base and facing a test gives a Unit's Models in place of the card's own.
 pub const Shape = struct {
     base: geometry.Base,
     facing: geometry.Facing = 0,

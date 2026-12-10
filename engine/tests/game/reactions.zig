@@ -12,7 +12,7 @@ const open_ground: engine.Battlefield = .{ .width = 4400, .height = 3000, .terra
 /// A Base radius, in 1/100 inch.
 fn radius(profile: data.UnitProfileId) i32 {
     const card = &data.units[@backingInt(profile)];
-    return engine.base_size.radiusOf(card);
+    return engine.base_size.baseOf(card).reach();
 }
 
 /// Player 0 charges Unit 1; player 1 has Marauders (Unit 3) near the charged Unit 2.

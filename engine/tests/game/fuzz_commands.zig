@@ -190,7 +190,7 @@ pub const Guess = struct {
         const edge = guess.pick(data.DeploymentCard.EntryEdge, edges.items);
         const stretch = engine.geometry.measure.entryStretch(&guess.view.map, edge);
         const profile = &data.units[@backingInt(unit.profile)];
-        const radius = engine.geometry.baseRadiusFromMillimetres(profile.base_diameter_mm);
+        const radius = engine.base_size.baseOf(profile).reach();
         const depth = guess.random.intRangeAtMost(i32, radius + 1, deploy_depth_max);
         const across = stretch.a.y == stretch.b.y;
         var from = stretch.a;
@@ -339,8 +339,8 @@ pub const Guess = struct {
         if (!a.onBattlefield() or !b.onBattlefield()) return false;
         for (a.models) |from| for (b.models) |to| {
             const near = engine.geometry.circlesWithin(
-                .{ .centre = from.position, .radius = from.base.circle.radius },
-                .{ .centre = to.position, .radius = to.base.circle.radius },
+                from.base.at(from.position, from.facing),
+                to.base.at(to.position, to.facing),
                 close_combat_reach,
             );
             if (near) return true;
