@@ -12,9 +12,8 @@ import { rollsOf } from "./rolls";
 
 /** How often the tray's faces change and its time is checked. */
 const tray_tick_ms = 80;
-/** How long a line stays in the feed, and how long it lingers after the pointer leaves. */
+/** How long a line stays in the feed. */
 const feed_ms = 6000;
-const feed_after_hold_ms = 2000;
 const feed_lines = 3;
 /** A line fades out over this long before it goes. */
 const feed_fade_ms = 400;
@@ -82,7 +81,6 @@ export function createFeedback(options: FeedbackOptions) {
     /** Shows banners made elsewhere: the fixture page's sample. */
     announce: banners.show,
     feed: feed.lines,
-    holdFeed: feed.hold,
     fading: feed.fading,
     glide: (): Glide | null => arrival().glide,
   };
@@ -112,18 +110,16 @@ function createBanners() {
   };
 }
 
-/** The last few lines, each gone after a while; kept while the pointer is over them. */
+/** The last few lines, each gone after a while. */
 function createFeed(options: FeedbackOptions) {
   const [lines, setLines] = createSignal<FeedLine[]>([]);
   const [fading, setFading] = createSignal<readonly number[]>([]);
-  let held = false;
   let next = 0;
   createEffect(
     () => lines().length > 0,
     (any) => {
       if (!any) return;
       const timer = setInterval(() => {
-        if (held) return;
         const now_ms = options.now_ms();
         setLines((kept) => kept.filter((line) => line.until_ms > now_ms));
         const going = lines()
@@ -143,15 +139,6 @@ function createFeed(options: FeedbackOptions) {
       const until_ms = options.now_ms() + lasts_ms;
       const made = told.map((text) => ({ id: next++, text, until_ms }));
       setLines((kept) => [...kept, ...made].slice(-feed_lines));
-    },
-    hold(on: boolean) {
-      held = on;
-      setFading([]);
-      if (on) return;
-      const until_ms = options.now_ms() + feed_after_hold_ms;
-      setLines((kept) =>
-        kept.map((line) => ({ ...line, until_ms: Math.max(line.until_ms, until_ms) })),
-      );
     },
   };
 }

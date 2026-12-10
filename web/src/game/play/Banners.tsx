@@ -1,6 +1,7 @@
 // Over the board: the banners that announce a round, a phase or a turn, and the last few event
-// lines. Neither takes a tap, but the feed holds its lines while the pointer is over them.
+// lines. Neither takes a tap.
 import { For, Show } from "solid-js";
+import { dock_bottom_px } from "./ring-layout";
 import type { Feedback, ShownBanner } from "./feedback";
 
 export function Banners(props: { feedback: Feedback }) {
@@ -40,9 +41,8 @@ export function Banners(props: { feedback: Feedback }) {
 function Feed(props: { feedback: Feedback }) {
   return (
     <ul
-      class="pointer-events-auto absolute bottom-4 left-4 flex max-w-[30%] flex-col gap-1"
-      onPointerEnter={() => props.feedback.holdFeed(true)}
-      onPointerLeave={() => props.feedback.holdFeed(false)}
+      class="pointer-events-none absolute left-4 flex max-w-[30%] flex-col gap-1"
+      style={{ bottom: `${dock_bottom_px + 8}px` }}
     >
       <For each={props.feedback.feed()}>
         {(line) => (

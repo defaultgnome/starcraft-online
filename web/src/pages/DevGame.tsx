@@ -145,7 +145,6 @@ function Table(props: { content: ContentData }) {
           view={view}
           content={props.content}
           names={[players[0].name, players[1].name]}
-          seat={0}
         />
       }
     />

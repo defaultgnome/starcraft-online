@@ -160,7 +160,6 @@ function LiveScreen(props: LiveScreenProps) {
             view={props.held.view}
             content={props.content}
             names={names()}
-            seat={props.info.seat}
           />
         </Show>
       }

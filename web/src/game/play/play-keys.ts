@@ -30,6 +30,13 @@ export function playKeyOf(press: KeyPress): PlayKey | null {
   return key_codes[press.code] ?? null;
 }
 
+/** A modal dialog or an open popover has the keys. */
+export function dialogOpen(
+  query: (selector: string) => unknown = (selector) => document.querySelector(selector),
+): boolean {
+  return query("dialog[open], [popover]:popover-open") !== null;
+}
+
 function pressOf(event: KeyboardEvent): KeyPress {
   const target = event.target instanceof Element ? event.target : null;
   return {
@@ -38,7 +45,7 @@ function pressOf(event: KeyboardEvent): KeyPress {
     on_control: !!target?.closest("button, a, [role=button], summary"),
     on_staged_option: !!target?.closest("[data-option][aria-pressed=true]"),
     modified: event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || event.repeat,
-    dialog_open: document.querySelector("dialog[open]") !== null,
+    dialog_open: dialogOpen(),
   };
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type KeyPress, playKeyOf } from "./play-keys";
+import { dialogOpen, type KeyPress, playKeyOf } from "./play-keys";
 
 const press: KeyPress = {
   code: "Enter",
@@ -23,6 +23,15 @@ describe("playKeyOf", () => {
     expect(playKeyOf({ ...press, in_input: true })).toBeNull();
     expect(playKeyOf({ ...press, modified: true })).toBeNull();
     expect(playKeyOf({ ...press, dialog_open: true })).toBeNull();
+  });
+
+  it("reads an open popover as a dialog", () => {
+    const open = (query: string) => (query.includes("[popover]:popover-open") ? {} : null);
+    expect(dialogOpen(open)).toBe(true);
+    expect(dialogOpen(() => null)).toBe(false);
+    for (const code of ["Escape", "Enter", "Digit1"]) {
+      expect(playKeyOf({ ...press, code, dialog_open: dialogOpen(open) })).toBeNull();
+    }
   });
 
   it("confirms from the option already staged, where a click would change nothing", () => {

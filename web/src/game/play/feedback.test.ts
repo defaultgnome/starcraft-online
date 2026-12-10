@@ -157,28 +157,6 @@ describe("createFeedback", () => {
     dispose();
   });
 
-  it("holds the feed under the pointer, then gives 2 s more", () => {
-    vi.useFakeTimers();
-    const { feedback, update, dispose } = setup();
-    update([{ player_passed: { player: 1 } }]);
-    feedback.holdFeed(true);
-    now_ms += 20_000;
-    vi.advanceTimersByTime(1000);
-    flush();
-    expect(feedback.feed()).toHaveLength(1);
-    expect(feedback.fading()).toEqual([]);
-    feedback.holdFeed(false);
-    now_ms += 1500;
-    vi.advanceTimersByTime(100);
-    flush();
-    expect(feedback.feed()).toHaveLength(1);
-    now_ms += 600;
-    vi.advanceTimersByTime(100);
-    flush();
-    expect(feedback.feed()).toEqual([]);
-    dispose();
-  });
-
   it("takes a banner down after its time", () => {
     vi.useFakeTimers();
     const { feedback, update, dispose } = setup();

@@ -10,8 +10,8 @@ const corners = [
 ];
 
 /**
- * Where the board goes: the game pillar passes its canvas as `children`. Focus inside
- * `data-board` is what lets Tab drive the ruler.
+ * Where the board goes: the game pillar passes its canvas as `children`. Focus on
+ * the `data-board` section itself (not a control inside it) is what lets Tab drive the ruler.
  */
 export function BoardSlot(props: {
   children?: JSX.Element;

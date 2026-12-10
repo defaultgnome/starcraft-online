@@ -33,7 +33,12 @@ export interface KeyPress {
   modified: boolean;
 }
 
-/** The tool a key press toggles. Tab moves focus everywhere but on the board. */
+/** Focus is on the board itself (section or canvas), not a button inside it such as a petal. */
+export function onBoardSurface(target: Element | null): boolean {
+  return target?.matches("[data-board], [data-board] canvas") ?? false;
+}
+
+/** The tool a key press toggles. Tab moves focus everywhere but on the board surface. */
 export function toolForKey(controls: Pick<SettingsControls, Tool>, press: KeyPress): Tool | null {
   if (press.in_input || press.modified) return null;
   if (press.code === "Tab" && !press.on_board) return null;

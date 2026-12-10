@@ -19,8 +19,6 @@ interface Strip {
   view: GameView;
   content: ContentData;
   names: [string, string];
-  /** `null`: a spectator, who gets the line and no buttons. */
-  seat: number | null;
 }
 
 const pass = { kind: "pass" } as const;
@@ -61,7 +59,12 @@ export function PlayControls(props: Strip) {
 /** The Unit's Actions and picks are the ring's; the card keeps the questions. */
 function showsCard(props: Strip, decision: Decision): boolean {
   if (asksAction(decision)) return false;
-  return asksQuestion(decision) || props.play.menu() !== null || props.play.ability() !== null;
+  return (
+    asksQuestion(decision) ||
+    props.play.menu() !== null ||
+    props.play.ability() !== null ||
+    props.play.formationShown()
+  );
 }
 
 /** The decisions Space cannot answer: they get a send chip beside the Pass. */
@@ -146,11 +149,10 @@ function Card(props: Strip & { decision: Decision }) {
       <AbilityPicker ability={props.play.ability()} />
       <PickMenu play={props.play} />
       <FormationControls play={props.play} />
-      <div
-        role="status"
-        class={["tl text-xs empty:hidden", { "sr-only": props.play.readout() !== null }]}
-      >
-        <For each={props.play.preview().lines}>{(line) => <p>{line}</p>}</For>
+      <div role="status" class="tl text-xs empty:hidden">
+        <For each={props.play.readout() === null ? props.play.preview().lines : []}>
+          {(line) => <p>{line}</p>}
+        </For>
       </div>
     </div>
   );

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { toolForKey } from "./tools";
+import { onBoardSurface, toolForKey } from "./tools";
 
 const controls = {
   ruler: "Tab",
@@ -27,5 +27,16 @@ describe("toolForKey", () => {
   it("takes Tab only while the board has focus, so focus can still move", () => {
     expect(toolForKey(controls, { ...press, code: "Tab" })).toBeNull();
     expect(toolForKey(controls, { ...press, code: "Tab", on_board: true })).toBe("ruler");
+  });
+});
+
+describe("onBoardSurface", () => {
+  it("is the board itself, not a control inside it", () => {
+    const matching = (selector: string) =>
+      ({ matches: (query: string) => query.split(", ").includes(selector) }) as unknown as Element;
+    expect(onBoardSurface(matching("[data-board]"))).toBe(true);
+    expect(onBoardSurface(matching("[data-board] canvas"))).toBe(true);
+    expect(onBoardSurface(matching("button"))).toBe(false);
+    expect(onBoardSurface(null)).toBe(false);
   });
 });
