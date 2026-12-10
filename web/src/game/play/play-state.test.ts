@@ -239,6 +239,25 @@ describe("createPlay", () => {
     dispose();
   });
 
+  it("sends a staged reaction on confirm, as the pill's React chip does", () => {
+    const { play, sent, act, dispose } = setup(viewOf(reactionWindow()));
+    const react = {
+      kind: "react",
+      unit: 1,
+      ability: "orders",
+      targets: [],
+      payment: [],
+      discounts: [],
+    };
+    act(() => play.stage(react as never));
+    expect(play.confirmable()).toBe(true);
+    act(play.confirm);
+    expect(sent).toEqual([
+      { react: { unit: 1, ability: "orders", targets: [], payment: [], discounts: [] } },
+    ]);
+    dispose();
+  });
+
   it("fires the selected Decline entry of a reaction window", () => {
     const { play, sent, act, dispose } = setup(viewOf(reactionWindow()));
     const decline = { label: "Decline", selected: true, choose: vi.fn() };

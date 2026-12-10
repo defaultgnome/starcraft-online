@@ -13,6 +13,7 @@ import { DecisionPrompt } from "./DecisionPrompt";
 import { PickMenu } from "./PickMenu";
 import { usePlayKeys } from "./play-keys";
 import type { Play } from "./play-state";
+import type { Staged } from "./staged";
 
 interface Strip {
   play: Play;
@@ -31,6 +32,8 @@ const sends: Record<string, string> = {
   casualties: "Remove",
   charge_move: "Charge move",
   ability_input: "Answer",
+  // Only once a reaction is staged: Decline is what the Pass sends.
+  reaction_window: "React",
 };
 
 export function PlayControls(props: Strip) {
@@ -68,13 +71,14 @@ function showsCard(props: Strip, decision: Decision): boolean {
 }
 
 /** The decisions Space cannot answer: they get a send chip beside the Pass. */
-function sendLabel(decision: Decision): string | undefined {
+function sendLabel(decision: Decision, staged: Staged | null): string | undefined {
+  if ("reaction_window" in decision && staged?.kind !== "react") return undefined;
   return Object.keys(sends).find((key) => key in decision);
 }
 
 function Pill(props: Strip & { decision: Decision }) {
   const label = () => passLabel(props.decision);
-  const send = () => sendLabel(props.decision);
+  const send = () => sendLabel(props.decision, props.play.staged());
   return (
     <div
       class={[
