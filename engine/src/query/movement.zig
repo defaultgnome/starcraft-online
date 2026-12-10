@@ -203,7 +203,7 @@ fn wayOf(reader: *const Reader, move: Move) Error!Way {
     return switch (written.path_rule) {
         .move => |distance| .{ .move = distance },
         .place => |rule| .{ .place = rule },
-        .unchecked => .unchecked,
+        .morph, .none => .unchecked,
     };
 }
 
