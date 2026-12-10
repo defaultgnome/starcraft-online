@@ -100,6 +100,8 @@ test "Holo Decoy: Timed Life removes it at the End of the Round" {
     n.s.clearPending();
     try n.s.activation(.combat, 0);
     try expect(try n.s.command(0, .pass) == .accepted);
+    // Nova's Surprise! is ordered with Timed Life (R-061): the default goes first.
+    try expect(try n.s.command(0, .{ .choose = .{ .option = 0 } }) == .accepted);
     try expect(gone(&n.s, decoy));
 }
 
@@ -401,4 +403,97 @@ test "Griffin Support: the Sabotage Drone leaves at the End of the Round" {
     try s.activation(.combat, 0);
     try expect(try s.command(0, .pass) == .accepted);
     try expect(gone(&s, drone));
+}
+
+/// Nova and her Holo Decoy of player 0, an enemy Marine far away, and the End of the Round.
+const Surprise = struct {
+    s: GameScenario,
+    nova: engine.UnitId,
+    decoy: engine.UnitId,
+
+    fn init(nova_profile: ?data.UnitProfileId) !Surprise {
+        var s = GameScenario.init(table);
+        errdefer s.deinit();
+        const nova = try s.put(0, nova_profile orelse .marine, .{ .at = &.{at(1000, 1000)} });
+        const decoy = try s.put(0, .holo_decoy, .{ .at = &.{at(2000, 1500)} });
+        var summoned = s.unitOf(decoy).*;
+        summoned.summoned_by = nova;
+        try s.replaceUnit(summoned);
+        _ = try s.put(1, .marine, .{ .at = &.{at(4000, 2800)} });
+        return .{ .s = s, .nova = nova, .decoy = decoy };
+    }
+
+    /// Ends the Round and answers the order Choice: `option` 0 is Timed Life, 1 is Surprise!.
+    fn endRound(r: *Surprise, option: u8) !void {
+        try r.s.activation(.combat, 0);
+        try expect(try r.s.command(0, .pass) == .accepted);
+        try expectEqual(.effect_order, r.s.view().decisionTop().?.choice.kind);
+        try expect(try r.s.command(0, .{ .choose = .{ .option = option } }) == .accepted);
+    }
+
+    fn surprise(r: *Surprise, answer: engine.Command.AbilityInput) !engine.StepResult {
+        return r.s.command(0, .{ .ability_input = answer });
+    }
+
+    fn novaAt(r: *const Surprise) engine.geometry.Point {
+        return r.s.unitOf(r.nova).models[0].position;
+    }
+};
+
+test "Surprise!: Nova is set within 3 inches of the Holo Decoy at the End of the Round" {
+    var r = try Surprise.init(.nova_stealth);
+    defer r.s.deinit();
+    try r.endRound(1);
+    const to = at(2000 + radiusOf(.holo_decoy) + radiusOf(.nova_stealth) + 250, 1500);
+    try expect(try r.surprise(.{ .path = .{ .to = to } }) == .accepted);
+    try expectEqual(to, r.novaAt());
+    // Timed Life follows.
+    try expect(gone(&r.s, r.decoy));
+}
+
+test "Surprise!: declining leaves Nova where she stood" {
+    var r = try Surprise.init(.nova_assault);
+    defer r.s.deinit();
+    try r.endRound(1);
+    try expect(try r.surprise(.{ .decline = true }) == .accepted);
+    try expectEqual(at(1000, 1000), r.novaAt());
+    try expect(gone(&r.s, r.decoy));
+}
+
+test "R-199 Surprise!: refused 3.5 inches from the Holo Decoy" {
+    var r = try Surprise.init(.nova_stealth);
+    defer r.s.deinit();
+    try r.endRound(1);
+    const edge = radiusOf(.holo_decoy) + radiusOf(.nova_stealth);
+    const far = try r.surprise(.{ .path = .{ .to = at(2000 + edge + 350, 1500) } });
+    try expectEqual(.target_out_of_range, far.rejected);
+}
+
+test "R-199 Surprise!: refused within 1 inch of an enemy" {
+    var r = try Surprise.init(.nova_stealth);
+    defer r.s.deinit();
+    const edge = radiusOf(.holo_decoy) + radiusOf(.nova_stealth);
+    const x = 2000 + edge + 250;
+    const y = 1500 + radiusOf(.nova_stealth) + radiusOf(.marine) + 50;
+    _ = try r.s.put(1, .marine, .{ .at = &.{at(x, y)} });
+    try r.endRound(1);
+    const near = try r.surprise(.{ .path = .{ .to = at(x, 1500) } });
+    try expectEqual(.end_illegal, near.rejected);
+}
+
+test "R-199 Surprise!: after Timed Life removed the Holo Decoy it does nothing" {
+    var r = try Surprise.init(.nova_stealth);
+    defer r.s.deinit();
+    try r.endRound(0);
+    try expect(gone(&r.s, r.decoy));
+    try expectEqual(.first_activation, r.s.view().decisionTop().?.choice.kind);
+    try expectEqual(at(1000, 1000), r.novaAt());
+}
+
+test "R-199 Surprise!: with no Nova on the battlefield it is not listed" {
+    var r = try Surprise.init(null);
+    defer r.s.deinit();
+    try r.s.activation(.combat, 0);
+    try expect(try r.s.command(0, .pass) == .accepted);
+    try expect(gone(&r.s, r.decoy));
 }

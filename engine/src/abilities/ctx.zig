@@ -383,6 +383,17 @@ pub const Ctx = struct {
         return place_file.setAtTokenAs(ctx, unit, token, named);
     }
 
+    /// Surprise! (R-199): sets `unit` with its Leading Model Within Coherency distance of a Model
+    /// of `with`. Not a PLACE and not a move, as `setAtToken` is not.
+    pub fn setInCoherency(
+        ctx: *Ctx,
+        unit: ids.UnitId,
+        path: command.LeaderPath,
+        with: ids.UnitId,
+    ) Error!void {
+        return place_file.setInCoherency(ctx, unit, path, with);
+    }
+
     pub fn returnToReserves(ctx: *Ctx, unit: ids.UnitId) Exec.Error!void {
         return reserves_file.returnToReserves(ctx, unit);
     }

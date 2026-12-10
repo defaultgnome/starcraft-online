@@ -450,6 +450,12 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   within 1" of it, and it may end within 1" of an enemy model. Bases still may not overlap.
   (since v2026_12)
 
+- R-199: Whom does Surprise! set, and when? → A friendly Nova (Stealth or Assault Mode) that is on
+  the battlefield: the Decoy's own parent if it is there, else the first other one. Its Leading
+  Model is set Within 3" of a Decoy Model and not within 1" of an enemy model, the rest in
+  Coherency. It resolves only while the Decoy stands, so the player orders it before Timed Life
+  (R-061); the default order loses it. A Nova in Reserves is not set. (since v2026_12)
+
 ## Numbers not in use
 
 R-090 to R-094, R-141, R-150 to R-152, R-154, R-155, R-157, R-158, R-166 and R-167 are not in use;

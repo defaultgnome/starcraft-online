@@ -86,6 +86,31 @@ pub fn setAtTokenAs(
     return;
 }
 
+/// R-199: the Leading Model goes Within Coherency distance of a Model of `with`, the others around
+/// it. No Engagement Range is allowed: it is not the Assault Phase. It is not a PLACE.
+pub fn setInCoherency(
+    ctx: *Ctx,
+    unit: ids.UnitId,
+    path: command.LeaderPath,
+    with: ids.UnitId,
+) Ctx.Error!void {
+    if (problem(ctx.exec, unit, path)) |why| return ctx.refuse(why);
+    const found = ctx.exec.view().findUnit(unit).?;
+    const beside = ctx.exec.view().findUnit(with).?;
+    assert(beside.onBattlefield());
+    const to: geometry.Circle = .{
+        .centre = path.to,
+        .radius = found.models[path.leader].base.circle.radius,
+    };
+    const near = for (beside.models) |model| {
+        const there = reader_file.circleOf(model);
+        if (geometry.circlesWithin(to, there, geometry.limits.coherency_distance)) break true;
+    } else false;
+    if (!near) return ctx.refuse(.target_out_of_range);
+    const staged = try followers.stageSet(ctx.exec, unit, path.leader, null);
+    if (try setDown(ctx.exec, &staged, path, &.{})) |why| return ctx.refuse(why);
+}
+
 /// What the command's points must be before the geometry looks at them.
 fn problem(exec: *const Exec, unit: ids.UnitId, path: command.LeaderPath) ?Rejection {
     const found = exec.view().findUnit(unit) orelse return .unit_not_found;

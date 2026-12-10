@@ -3,6 +3,7 @@
 
 const abilities = @import("../../abilities.zig");
 const data = @import("data");
+const command = @import("../../command.zig");
 const ids = @import("../../ids.zig");
 const Ability = @import("../../abilities.zig").Ability;
 const Ctx = @import("../ctx.zig").Ctx;
@@ -38,8 +39,14 @@ pub const point_defense_laser: Ability = .{
     .triggers = &.{.attack_declared},
     .on = laserOn,
 };
-// Not written yet: a Choice and a set in Coherency at the End of the Round (follow-up issue).
-pub const surprise = Ability.todo(.passive);
+/// R-199: asked at the End of the Round, and only while the Decoy still stands, so the player
+/// orders it before Timed Life (R-061).
+pub const surprise: Ability = .{
+    .kind = .passive,
+    .triggers = &.{.round_ending},
+    .eligible = surpriseEligible,
+    .on = surpriseOn,
+};
 pub const timed_life: Ability = .{
     .kind = .passive,
     .triggers = &.{.round_ending},
@@ -79,6 +86,54 @@ fn niceDayOn(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
             try ctx.hits(.{ .unit = unit.id, .count = nice_day_hits, .damage = 1 });
         }
     }
+}
+
+fn surpriseEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
+    const hologram = switch (occasion.owner) {
+        .unit => |id| id,
+        .card => return false,
+    };
+    return reader.onBattlefield(hologram) and surprisedNova(reader, hologram) != null;
+}
+
+fn surpriseOn(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
+    const hologram = switch (occasion.owner) {
+        .unit => |id| id,
+        .card => return,
+    };
+    // Timed Life may have removed it for good.
+    if (ctx.reader.view.findUnit(hologram) == null) return;
+    if (!ctx.reader.onBattlefield(hologram)) return;
+    try ctx.askInput(.{ .player = occasion.player, .kind = .path }, surpriseSet);
+}
+
+fn surpriseSet(
+    ctx: *Ctx,
+    waiting: Ctx.Waiting,
+    answer: command.Command.AbilityInput,
+) Ctx.Error!void {
+    if (answer.targets.len != 0) return ctx.refuse(.target_illegal);
+    if (answer.decline) return;
+    const path = answer.path orelse return ctx.refuse(.end_illegal);
+    const hologram = switch (waiting.owner) {
+        .unit => |id| id,
+        .card => return,
+    };
+    const nova = surprisedNova(&ctx.reader, hologram) orelse return;
+    try ctx.setInCoherency(nova, path, hologram);
+}
+
+/// R-199: the Nova on the battlefield that Surprise! sets: the Decoy's own, else the first.
+fn surprisedNova(reader: *const Reader, hologram: ids.UnitId) ?ids.UnitId {
+    const parent = reader.unit(hologram).summoned_by;
+    var found: ?ids.UnitId = null;
+    for (reader.view.units) |unit| {
+        if (unit.owner != reader.owner(hologram) or !unit.onBattlefield()) continue;
+        if (unit.profile != .nova_stealth and unit.profile != .nova_assault) continue;
+        if (unit.id == parent) return unit.id;
+        if (found == null) found = unit.id;
+    }
+    return found;
 }
 
 /// "Remove this Unit at the End of the Round" for each of the player's `profile` Units.
