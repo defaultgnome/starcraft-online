@@ -5,10 +5,34 @@ import type { SideModel } from "./view-model";
 
 export type SideTab = "cards" | "units";
 
+const tab_names: [SideTab, string][] = [
+  ["units", "Units"],
+  ["cards", "Cards"],
+];
+
 export function SideContent(props: UnitPicking & { side: SideModel; tab: SideTab }) {
   return (
     <Show when={props.tab === "units"} fallback={<CardsView cards={props.side.cards} />}>
       <UnitsView groups={props.side.groups} selected={props.selected} onSelect={props.onSelect} />
     </Show>
+  );
+}
+
+/** Units | Cards, at the top of a side. */
+export function SideTabs(props: { tab: SideTab; onTab(tab: SideTab): void }) {
+  return (
+    <div class="seg" role="tablist" aria-label="Show">
+      {tab_names.map(([tab, name]) => (
+        <button
+          type="button"
+          role="tab"
+          aria-selected={props.tab === tab ? "true" : "false"}
+          class={["!h-9 !w-auto flex-1 text-xs font-semibold", { on: props.tab === tab }]}
+          onClick={() => props.onTab(tab)}
+        >
+          {name}
+        </button>
+      ))}
+    </div>
   );
 }

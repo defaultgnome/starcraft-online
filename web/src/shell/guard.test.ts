@@ -118,15 +118,14 @@ describe("isPublic", () => {
 describe("chromeFor", () => {
   it("has no header or tab bar on auth pages and the gallery", () => {
     for (const path of ["/sign-in", "/verify", "/dev/gallery"]) {
-      expect(chromeFor(path, false)).toBe(false);
+      expect(chromeFor(path)).toBe(false);
     }
   });
 
-  it("drops them on the game screen only on a phone", () => {
-    expect(chromeFor("/game/4", false)).toBe(true);
-    expect(chromeFor("/game/4", true)).toBe(false);
-    expect(chromeFor("/dev/game", true)).toBe(false);
-    expect(chromeFor("/play", true)).toBe(true);
+  it("drops them on the game screen", () => {
+    expect(chromeFor("/game/4")).toBe(false);
+    expect(chromeFor("/dev/game")).toBe(false);
+    expect(chromeFor("/play")).toBe(true);
   });
 });
 

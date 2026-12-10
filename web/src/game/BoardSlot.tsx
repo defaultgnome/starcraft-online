@@ -1,5 +1,6 @@
 import type { JSX } from "@solidjs/web";
 import { children, Show } from "solid-js";
+import { ToolsBar } from "./ToolsBar";
 
 const corners = [
   "top-2.5 left-2.5 border-t-2 border-r-0 border-b-0 border-l-2",
@@ -12,7 +13,12 @@ const corners = [
  * Where the board goes: the game pillar passes its canvas as `children`. Focus inside
  * `data-board` is what lets Tab drive the ruler.
  */
-export function BoardSlot(props: { children?: JSX.Element; overlay?: JSX.Element }) {
+export function BoardSlot(props: {
+  children?: JSX.Element;
+  overlay?: JSX.Element;
+  /** Floats over the bottom edge, so it never changes the board's size. */
+  controls?: JSX.Element;
+}) {
   // Resolved once: each read of `props.children` would build another board.
   const board = children(() => props.children);
   return (
@@ -41,6 +47,11 @@ export function BoardSlot(props: { children?: JSX.Element; overlay?: JSX.Element
         {board()}
       </Show>
       {props.overlay}
+      {/* Beside the board's own Fit button (top-4 right-4, 40 px wide). */}
+      <div class="absolute top-4 right-16 z-10">
+        <ToolsBar />
+      </div>
+      <div class="absolute inset-x-2 bottom-2 z-10">{props.controls}</div>
     </section>
   );
 }
