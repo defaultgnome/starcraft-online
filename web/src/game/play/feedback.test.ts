@@ -22,6 +22,7 @@ function setup(settings: Settings = settings_default) {
       names: () => ["Mira", "Vex"],
       settings: () => settings,
       now_ms: () => 1000,
+      seat: () => 0,
     });
     return { feedback, setView, dispose };
   });
@@ -108,6 +109,27 @@ describe("createFeedback", () => {
     update(events);
     expect(feedback.tray().queue).toEqual([]);
     expect(feedback.tray().settled).toEqual([]);
+    dispose();
+  });
+
+  it("keeps the last 3 lines in the feed", () => {
+    const { feedback, update, dispose } = setup();
+    update([1, 2, 3, 4].map((player) => ({ player_passed: { player: player % 2 } })));
+    expect(feedback.feed()).toHaveLength(3);
+    dispose();
+  });
+
+  it("announces a round and your activation", () => {
+    const { feedback, update, dispose } = setup();
+    update([
+      { round_started: { round: 2 } } as Event,
+      { phase_started: { round: 2, phase: "movement" } },
+      { activation_started: { player: 0 } },
+    ]);
+    expect(feedback.banners().map((banner) => banner.title)).toEqual([
+      "Round 2",
+      "Your activation",
+    ]);
     dispose();
   });
 });

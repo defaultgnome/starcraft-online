@@ -124,3 +124,15 @@ html[data-reduced-motion] *::after {
     }
   }
 }
+
+/* Banners over the board slide in; the reduced-motion rules above switch the slide off. */
+@keyframes banner-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -12px);
+  }
+}
+.banner {
+  transform: translateX(-50%);
+  animation: banner-in 0.25s ease-out;
+}
