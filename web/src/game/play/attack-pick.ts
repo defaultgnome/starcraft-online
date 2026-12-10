@@ -1,7 +1,7 @@
 // An attack being picked: the weapon, then the Unit it is aimed at.
 import type { Engine } from "../../engine/engine";
 import type { ContentData } from "../../gen/data";
-import type { GameView, TargetOption } from "../../gen/engine";
+import type { BlastCover, GameView, Point, TargetOption } from "../../gen/engine";
 import { createHeld, type Menu } from "./menu";
 import { unitName } from "./prompt";
 import type { AttackKind, Staged } from "./staged";
@@ -21,6 +21,8 @@ interface Pick {
   weapon: WeaponChoice | null;
   targets: TargetOption[];
   target: number | null;
+  /** The Model of the target a Blast Template is centred on; null: the engine picks. */
+  model: number | null;
   failure: string | null;
 }
 
@@ -28,17 +30,19 @@ export function createAttackPick(options: AttackPickOptions) {
   const held = createHeld<Pick>();
   const arm = (pick: Pick, weapon: WeaponChoice) => {
     options.stage(null);
-    held.set({ ...pick, weapon, target: null, ...targetsOf(options, pick, weapon.slot) });
+    const found = targetsOf(options, pick, weapon.slot);
+    held.set({ ...pick, weapon, target: null, model: null, ...found });
   };
-  const aim = (unit: number) => {
+  const aim = (unit: number, world: Point | null = null) => {
     const pick = held.now();
     const found = pick?.targets.find((target) => target.unit === unit);
     if (pick === null || pick.weapon === null || found === undefined) return false;
-    held.set({ ...pick, target: unit });
+    const model = world === null ? null : nearestModel(options.view(), unit, world);
+    held.set({ ...pick, target: unit, model });
     const { spotter, uses } = found;
     const weapon = pick.weapon.slot;
     const staged = { kind: pick.kind, unit: pick.unit, weapon, target: unit, spotter, uses };
-    options.stage({ ...staged, target_model: null });
+    options.stage({ ...staged, target_model: model });
     return true;
   };
 
@@ -51,6 +55,26 @@ export function createAttackPick(options: AttackPickOptions) {
     },
     drop: () => held.set(null),
     tap: aim,
+    /** The Blast Template of the aim so far: null for a weapon with none. */
+    blast(): BlastCover | null {
+      const pick = held.read();
+      const engine = options.engine();
+      if (pick === null || pick.weapon === null || pick.target === null || engine === null) {
+        return null;
+      }
+      const found = pick.targets.find((target) => target.unit === pick.target);
+      const answer = engine.blastCover(options.view(), null, {
+        unit: pick.unit,
+        weapon: pick.weapon.slot,
+        target: pick.target,
+        spotter: found?.spotter ?? null,
+        close_ranks: null,
+        targets: [],
+        uses: found?.uses ?? null,
+        target_model: pick.model,
+      });
+      return "ok" in answer && answer.ok.units.length > 0 ? answer.ok : null;
+    },
     marked: () => held.read()?.targets.map((target) => target.unit) ?? [],
     menu(): Menu | null {
       const pick = held.read();
@@ -71,7 +95,7 @@ export function createAttackPick(options: AttackPickOptions) {
 }
 
 function startOf(options: AttackPickOptions, unit: number, kind: AttackKind): Pick {
-  const pick = { unit, kind, weapon: null, targets: [], target: null };
+  const pick = { unit, kind, weapon: null, targets: [], target: null, model: null };
   const engine = options.engine();
   const view = options.view();
   const profile = view.units.find((other) => other.id === unit)?.profile;
@@ -107,4 +131,16 @@ function noteOf(pick: Pick): string | null {
   if (pick.targets.length > 0) return null;
   if (pick.kind === "ranged_attack") return "This weapon has no target.";
   return "No enemy Unit is Engaged with it.";
+}
+
+/** The Model of `unit` nearest `world`: where a Blast Template is centred. */
+function nearestModel(view: GameView, unit: number, world: Point): number | null {
+  const models = view.units.find((other) => other.id === unit)?.models ?? [];
+  let best: number | null = null;
+  let best_distance = Number.POSITIVE_INFINITY;
+  models.forEach((model, index) => {
+    const distance = Math.hypot(model.position.x - world.x, model.position.y - world.y);
+    if (distance < best_distance) [best, best_distance] = [index, distance];
+  });
+  return best;
 }

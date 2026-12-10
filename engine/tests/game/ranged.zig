@@ -337,3 +337,30 @@ test "a fired weapon is recorded by id, not by name" {
     const fired = s.view().findUnit(m.squad).?.weapons_fired;
     try std.testing.expectEqualSlices(data.WeaponId, &.{.c_14_rifle}, fired);
 }
+
+test "blastCover: the Shock Cannon's template shows each Unit and Model under it" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const tank = try s.put(0, .siege_tank, .{ .at = &.{at(1000, 1000)} });
+    const lings = try s.put(1, .zergling, .{ .at = &.{ at(1800, 1000), at(1900, 1000) } });
+    const roach = try s.put(1, .roach, .{ .at = &.{at(1600, 1000)} });
+    try assault(&s);
+    try status(&s, tank, .siege_mode);
+    const arena = s.arena.allocator();
+    const attack: engine.Command.Attack = .{
+        .unit = tank,
+        .weapon = shock_cannon,
+        .target = lings,
+    };
+    const cover = try engine.query.blastCover(arena, s.view(), null, attack);
+    try expectEqual(250, cover.radius);
+    try expectEqual(2, cover.units.len);
+    try expectEqual(lings, cover.units[0].unit);
+    try expectEqual(2, cover.units[0].models.len);
+    try expect(!cover.units[0].spillover);
+    try expectEqual(roach, cover.units[1].unit);
+    try expect(cover.units[1].spillover);
+    // An ability's template: every Model under it, none of them Spillover.
+    const free = try engine.query.blastCover(arena, s.view(), at(1850, 1000), null);
+    try expect(!free.units[0].spillover);
+}

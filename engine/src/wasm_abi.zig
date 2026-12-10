@@ -19,6 +19,7 @@ const geometry = @import("geometry.zig");
 const RulesVersion = @import("rules_version.zig").RulesVersion;
 const ActionKind = @import("action.zig").ActionKind;
 const Event = @import("event.zig").Event;
+const Command = @import("command.zig").Command;
 const GameView = @import("game_view.zig").GameView;
 const Trigger = @import("trigger.zig").Trigger;
 
@@ -107,6 +108,14 @@ pub const ValidTargetsInput = struct {
     unit: ids.UnitId,
     /// A slot of the Unit's loadout: the card's weapons, then those upgrades bring.
     weapon: u8,
+};
+
+pub const BlastCoverInput = struct {
+    view: GameView,
+    /// An ability's template centre; unused with `attack`.
+    centre: ?geometry.Point = null,
+    /// A Blast Template weapon's attack: the template is centred on its target Model.
+    attack: ?Command.Attack = null,
 };
 
 pub const EligibleReactionsInput = struct {
@@ -233,6 +242,11 @@ pub fn validTargetsJson(gpa: Allocator, input_json: []const u8) Allocator.Error!
     return call(gpa, ValidTargetsInput, Options, validTargetsInput, input_json);
 }
 
+/// Result buffer for `BlastCoverInput` JSON; the caller frees it with `gpa`.
+pub fn blastCoverJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
+    return call(gpa, BlastCoverInput, query.BlastCover, blastCoverInput, input_json);
+}
+
 /// Result buffer for `UnitInput` JSON; the caller frees it with `gpa`.
 pub fn unitWeaponsJson(gpa: Allocator, input_json: []const u8) Allocator.Error![]u8 {
     return call(gpa, UnitInput, []const query.UnitWeapon, unitWeaponsInput, input_json);
@@ -311,6 +325,10 @@ fn validTargetsInput(
     input: ValidTargetsInput,
 ) RunError![]const query.TargetOption {
     return query.validTargets(arena, &input.view, input.unit, input.weapon);
+}
+
+fn blastCoverInput(arena: Allocator, input: BlastCoverInput) RunError!query.BlastCover {
+    return query.blastCover(arena, &input.view, input.centre, input.attack);
 }
 
 fn unitWeaponsInput(arena: Allocator, input: UnitInput) RunError![]const query.UnitWeapon {
@@ -568,6 +586,11 @@ pub const typescript_exports =
     \\   * be aimed at without a spotter. None for a Flamer Template weapon.
     \\   */
     \\  validTargets(ptr: number, len: number): number;
+    \\  /**
+    \\   * JSON `BlastCoverInput` in, `WasmResult<BlastCover>` out: the Models a Blast Template
+    \\   * covers, for a weapon's `attack` (centred on its target Model) or an ability's `centre`.
+    \\   */
+    \\  blastCover(ptr: number, len: number): number;
     \\  /** JSON `UnitInput` in, `WasmResult<UnitWeapon[]>` out: weapons by loadout slot. */
     \\  unitWeapons(ptr: number, len: number): number;
     \\  /**

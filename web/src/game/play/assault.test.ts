@@ -67,6 +67,7 @@ function setup(actions: ActionKind[], first: Decision = activation(), broken: Br
         ? { failure: broken.targets }
         : { ok: [{ unit: weapon ? 9 : 8, dice: weapon ? 4 : 6, spotter: null, uses: null }] },
     chargeTargets: () => ({ ok: [8, 9] }),
+    blastCover: () => ({ failure: "no template" }),
   } as unknown as Engine;
   const made = createRoot((dispose) => {
     const [picked, setPicked] = createSignal<number | null>(null, { ownedWrite: true });
@@ -86,6 +87,7 @@ function setup(actions: ActionKind[], first: Decision = activation(), broken: Br
       setReach: vi.fn(),
       setDeployPick: vi.fn(),
       setMarked: vi.fn(),
+      setBlast: vi.fn(),
       setPlaced: vi.fn(),
       setDraft: vi.fn((move: Move | null) => void setDraft(move)),
       preview: () => {
@@ -165,7 +167,8 @@ describe("attacks", () => {
       target: 8,
       spotter: null,
       uses: null,
-      target_model: null,
+      // The tap names the Model of the target nearest it, for a Blast Template.
+      target_model: 0,
     });
     dispose();
   });
