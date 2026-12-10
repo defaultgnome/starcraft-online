@@ -1,5 +1,5 @@
 // What the Charge move needs and its decision does not carry: the declared Leading Model and
-// targets. Lost on a resubscribe.
+// targets. Lost on a reload, when the view says them instead (`GameView.charge`).
 import type { Event } from "../../gen/engine";
 
 export interface Declared {

@@ -285,7 +285,7 @@ pub const GameInfo = struct {
     clock_minutes: ?u32,
 };
 pub const GameInfoPlayer = struct { user: PublicUser, faction: Faction };
-/// `GET /api/me/game`: the caller's newest `live` game.
+/// `GET /api/me/game`: the caller's newest `live` game, or one lost on time that can be played on.
 pub const ActiveGame = struct { game_id: ?GameId };
 pub const LeaderboardEntry = struct { rank: u32, user: PublicUser, record: Record };
 

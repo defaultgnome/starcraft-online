@@ -53,6 +53,7 @@ const reach_distance_world_max = 3000;
 const unknown_declaration =
   "The declared Leading Model and targets are not known here; Confirm checks them.";
 
+// biome-ignore lint/complexity/noExcessiveLinesPerFunction: split tracked in follow-up
 export function createPathPick(options: PathPickOptions) {
   // A plain value: drag frames of one tick must see each other's Leading Model.
   let pick: Pick | null = null;
@@ -62,7 +63,15 @@ export function createPathPick(options: PathPickOptions) {
     pick.end = to;
     pick.placed = placed;
     const { unit, kind, leader, distance, targets } = pick;
-    const move = { unit, leader, to, waypoints: null, distance, charge_targets: targets ?? [] };
+    const move = {
+      unit,
+      leader,
+      to,
+      waypoints: null,
+      distance,
+      charge_targets: targets ?? [],
+      ability: null,
+    };
     options.board.setDraft(move);
     options.board.setPlaced(placed);
     options.stage({ kind, unit, leader, to, ...handFollowers(options, move, placed) });

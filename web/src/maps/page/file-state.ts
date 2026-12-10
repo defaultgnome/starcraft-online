@@ -21,6 +21,7 @@ export interface OpenFile {
 
 export type FileState = ReturnType<typeof createFileState>;
 
+// biome-ignore lint/complexity/noExcessiveLinesPerFunction: split tracked in follow-up
 export function createFileState(page: EditorPage) {
   const [files, setFiles] = createSignal<string[]>([]);
   const [available, setAvailable] = createSignal(true);

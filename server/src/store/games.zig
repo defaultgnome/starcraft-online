@@ -320,18 +320,56 @@ pub fn resumeSettings(store: *Store, arena: Allocator, game_id: api.GameId) !?ap
     return settings;
 }
 
-/// The user's newest `live` game; one in play-on is `live`.
+/// The user's newest game to go back to: `live` (one in play-on is `live`), or lost on time with
+/// play-on still open, as `Room.playOn` judges it: a flag, fewer than two play-ons (which also
+/// leaves out a closed room and an untimed game), an opponent not deleted, a log not too long.
 pub fn activeGameOf(store: *Store, user_id: api.UserId) sqlite.Error!?api.GameId {
+    return activeGameWithin(store, user_id, export_commands_max);
+}
+
+fn activeGameWithin(
+    store: *Store,
+    user_id: api.UserId,
+    commands_max: u32,
+) sqlite.Error!?api.GameId {
     store.lock();
     defer store.unlock();
     const statement = try store.db.prepare(
         \\SELECT g.id FROM games g JOIN game_players p ON p.game_id = g.id
-        \\WHERE p.user_id = ?1 AND g.status = 'live' ORDER BY g.id DESC LIMIT 1
+        \\WHERE p.user_id = ?1 AND (g.status = 'live' OR (g.status = 'finished'
+        \\  AND EXISTS (SELECT 1 FROM game_commands c WHERE c.game_id = g.id
+        \\    AND c.user_id IS NULL AND c.command_json LIKE '{"flag":%')
+        \\  AND (SELECT count(*) FROM game_commands c WHERE c.game_id = g.id
+        \\    AND c.user_id IS NULL AND c.command_json LIKE '{"play_on":%') < 2
+        \\  AND (SELECT count(*) FROM game_commands c WHERE c.game_id = g.id) < ?2
+        \\  AND EXISTS (SELECT 1 FROM game_players o JOIN users u ON u.id = o.user_id
+        \\    WHERE o.game_id = g.id AND o.user_id != ?1 AND u.deleted_at IS NULL)))
+        \\ORDER BY g.id DESC LIMIT 1
+    );
+    defer statement.deinit();
+    try statement.bind(.{ user_id, commands_max });
+    if (!try statement.step()) return null;
+    return try statement.columnInt(api.GameId, 0);
+}
+
+/// The user's `live` games with a clock. One may have run out unnoticed while unloaded.
+pub fn liveTimedGamesOf(
+    store: *Store,
+    arena: Allocator,
+    user_id: api.UserId,
+) ![]const api.GameId {
+    store.lock();
+    defer store.unlock();
+    const statement = try store.db.prepare(
+        \\SELECT g.id FROM games g JOIN game_players p ON p.game_id = g.id
+        \\WHERE p.user_id = ?1 AND g.status = 'live'
+        \\  AND json_extract(g.settings_json, '$.clock_minutes') IS NOT NULL
     );
     defer statement.deinit();
     try statement.bind(.{user_id});
-    if (!try statement.step()) return null;
-    return try statement.columnInt(api.GameId, 0);
+    var ids: std.ArrayList(api.GameId) = .empty;
+    while (try statement.step()) try ids.append(arena, try statement.columnInt(api.GameId, 0));
+    return ids.items;
 }
 
 fn seatedFactions(store: *Store, arena: Allocator, game_id: api.GameId) ![2]api.Faction {
@@ -728,6 +766,50 @@ test "only a finished game exports, to anyone, with its seed" {
     try std.testing.expectEqual(@as(usize, 2), found.commands.len);
     try std.testing.expectEqual(@as(u32, 1), found.commands[0].seq);
     try std.testing.expectEqual(@as(?api.UserId, null), found.commands[1].user_id);
+}
+
+test "a game lost on time is active until both play on" {
+    var store = try Store.open(std.testing.io, ":memory:");
+    defer store.close();
+    try exportFixture(&store, "finished");
+    try std.testing.expectEqual(@as(?api.GameId, null), try activeGameOf(&store, 1));
+    try store.db.exec(
+        \\INSERT INTO game_commands VALUES (7, 1, NULL, 0, '{"flag":{"player":0}}', '[]')
+    );
+    try std.testing.expectEqual(@as(?api.GameId, 7), try activeGameOf(&store, 1));
+    try std.testing.expectEqual(@as(?api.GameId, 7), try activeGameOf(&store, 2));
+    try store.db.exec(
+        \\INSERT INTO game_commands VALUES (7, 2, NULL, 0, '{"play_on":{"player":0}}', '[]')
+    );
+    try std.testing.expectEqual(@as(?api.GameId, 7), try activeGameOf(&store, 1));
+    try store.db.exec(
+        \\INSERT INTO game_commands VALUES (7, 3, NULL, 0, '{"play_on":{"player":1}}', '[]')
+    );
+    try std.testing.expectEqual(@as(?api.GameId, null), try activeGameOf(&store, 1));
+}
+
+test "a game lost on time is not active against a deleted opponent" {
+    var store = try Store.open(std.testing.io, ":memory:");
+    defer store.close();
+    try exportFixture(&store, "finished");
+    try store.db.exec(
+        \\INSERT INTO game_commands VALUES (7, 1, NULL, 0, '{"flag":{"player":0}}', '[]')
+    );
+    try store.db.exec("UPDATE users SET deleted_at = 9 WHERE id = 2");
+    try std.testing.expectEqual(@as(?api.GameId, null), try activeGameOf(&store, 1));
+    try std.testing.expectEqual(@as(?api.GameId, 7), try activeGameOf(&store, 2));
+}
+
+test "a game lost on time with too long a log is not active" {
+    var store = try Store.open(std.testing.io, ":memory:");
+    defer store.close();
+    try exportFixture(&store, "finished");
+    try store.db.exec(
+        \\INSERT INTO game_commands VALUES (7, 1, NULL, 0, '{"flag":{"player":0}}', '[]'),
+        \\  (7, 2, 1, 0, '{}', '[]')
+    );
+    try std.testing.expectEqual(@as(?api.GameId, 7), try activeGameWithin(&store, 1, 3));
+    try std.testing.expectEqual(@as(?api.GameId, null), try activeGameWithin(&store, 1, 2));
 }
 
 test "a finished game may have no commands" {

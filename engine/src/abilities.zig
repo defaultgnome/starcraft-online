@@ -11,6 +11,7 @@ const data = @import("data");
 const command = @import("command.zig");
 const content = @import("content.zig");
 const effect = @import("effect.zig");
+const place_file = @import("abilities/place.zig");
 const ids = @import("ids.zig");
 const trigger_file = @import("trigger.zig");
 const arrival_file = @import("abilities/arrival.zig");
@@ -117,6 +118,9 @@ pub const Ability = struct {
     gate: ?*const fn (reader: *const Reader, use: Use) ?Rejection = null,
     /// It reads `Use.path`; a command giving one to any other ability is refused.
     takes_path: bool = false,
+    /// How the path it reads is judged, for the previews (`query/movement.zig`). Its resolve
+    /// reads the same values.
+    path_rule: PathRule = .none,
     /// Its Unit targets may be the player's own Units hidden in Reserves (Closed Lists), shown
     /// before the use names them (ADR-0012).
     own_reserves_targets: bool = false,
@@ -125,6 +129,18 @@ pub const Ability = struct {
     arrive: ?*const fn (reader: *const Reader, arrival: Arrival) Permit = null,
 
     pub const Kind = data.AbilityText.Kind;
+
+    /// What an ability's path is, as a preview judges it.
+    pub const PathRule = union(enum) {
+        /// A Move Action of at most this many 1/100 inch, by ordinary Move rules.
+        move: i32,
+        /// PLACE (X): `distance` in 1/100 inch.
+        place: struct { distance: i32, rule: place_file.Rule = .{} },
+        /// Judged only when used (MORPH sets a new Unit).
+        morph,
+        /// It reads no path: `takes_path` is false.
+        none,
+    };
 
     /// An ability not written yet: refused when used, never offered, silent otherwise.
     pub fn todo(kind: Kind) Ability {
@@ -298,6 +314,10 @@ fn flaw(written: Ability) ?[]const u8 {
         // The listing cannot try a path out, so it would never offer the ability.
         if (written.takes_path and !written.open_aim) return "takes a path without open_aim";
     }
+    // The previews read `path_rule`, the command check `takes_path`: they must agree.
+    if (written.takes_path == (written.path_rule == .none)) {
+        return "has takes_path and path_rule that disagree";
+    }
     if (written.triggers.len > 0 and written.on == null) return "has triggers but no on";
     if (written.triggers.len == 0 and written.on != null) return "has on but no triggers";
     return null;
@@ -429,6 +449,10 @@ test "a written ability must have what its kind is called with" {
     try std.testing.expectEqualStrings("has no triggers", flaw(.{ .kind = .reaction }).?);
     const triggered: Ability = .{ .kind = .reaction, .triggers = &.{.charge_declared} };
     try std.testing.expectEqualStrings("has no eligible", flaw(triggered).?);
+    const pathed: Ability = .{ .kind = .passive, .takes_path = true };
+    try std.testing.expect(flaw(pathed) != null);
+    const ruled: Ability = .{ .kind = .passive, .path_rule = .morph };
+    try std.testing.expect(flaw(ruled) != null);
 }
 
 test "a passive has triggers exactly when it has on" {

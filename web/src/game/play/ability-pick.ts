@@ -36,11 +36,11 @@ interface Listed {
 type Held = { listed: Listed } | { draft: Draft };
 
 /**
- * The path as the board previews a move. The Unit that moves is a target in Reserves if one is
- * named, else the one acting. A Unit with no Models gets no preview: the board's move check would
- * refuse any destination as the Unit not being on the battlefield.
+ * The path as the board previews it, by the ability's own rule. The Unit that moves is a target in
+ * Reserves if one is named, else the one acting. A Unit with no Models gets no preview: the
+ * board's move check would refuse any destination as the Unit not being on the battlefield.
  */
-function moveOf(view: GameView, { path, unit, targets }: Draft) {
+function moveOf(view: GameView, { path, unit, targets, mode, ability }: Draft) {
   const arriving = targets.flatMap((target) => {
     if (!("unit" in target)) return [];
     const named = view.units.find((other) => other.id === target.unit);
@@ -48,8 +48,9 @@ function moveOf(view: GameView, { path, unit, targets }: Draft) {
   });
   const mover = arriving[0] ?? unit;
   const onBoard = view.units.some((other) => other.id === mover && other.models.length > 0);
-  if (path === null || mover === null || !onBoard) return null;
-  return { unit: mover, ...path, waypoints: null, distance: null, charge_targets: [] };
+  // An input sets the Unit at a token or an indicator: the engine judges that on Confirm.
+  if (path === null || mover === null || !onBoard || mode === "input") return null;
+  return { unit: mover, ...path, waypoints: null, distance: null, charge_targets: [], ability };
 }
 
 export function createAbilityPick(options: AbilityPickOptions) {
@@ -95,7 +96,9 @@ export function createAbilityPick(options: AbilityPickOptions) {
       const seat = options.seat();
       if (now === null || seat === null) return null;
       if ("listed" in now) return listMenu(options, seat, now.listed, open);
-      const input = { content: options.content(), view: options.view(), seat, edit: change };
+      const discounts = now.draft.discountCards ?? [];
+      const view = options.view();
+      const input = { content: options.content(), view, seat, discounts, edit: change };
       return abilityMenu(input, now.draft);
     },
     marked(): number[] {
@@ -217,13 +220,13 @@ function listMenu(
   open: (opening: Opening) => void,
 ): Menu {
   const content = options.content();
-  const entries = found.map(({ owner, ability }) => {
+  const entries = found.map(({ owner, ability, discounts }) => {
     const text = textOf(content, options.view(), seat, owner, ability);
     const from = "card" in owner ? ` (${ownerName(content, options.view(), seat, owner)})` : "";
     return {
       label: `${text?.name ?? ability}${from}`,
       selected: false,
-      choose: () => open({ mode: "use", unit, owner, ability }),
+      choose: () => open({ mode: "use", unit, owner, ability, discountCards: discounts }),
     };
   });
   return { rows: [entries], note: "Pick an ability." };

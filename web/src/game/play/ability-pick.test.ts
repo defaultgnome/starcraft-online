@@ -53,7 +53,7 @@ const viewOf = (decision: Decision) =>
 
 const engine = {
   legalActions: () => ({ ok: [] }),
-  usableAbilities: () => ({ ok: [{ owner: { unit: 1 }, ability: "orders" }] }),
+  usableAbilities: () => ({ ok: [{ owner: { unit: 1 }, ability: "orders", discounts: [1] }] }),
   eligibleReactions: () => ({ ok: [{ owner: { card: 0 }, ability: "daeuhl" }] }),
 } as unknown as Engine;
 
@@ -66,6 +66,7 @@ function setup(decision: Decision) {
     setReach: vi.fn(),
     setPlaced: vi.fn(),
     setDraft: vi.fn(),
+    preview: vi.fn(() => ({ kind: "waiting" })),
     setDeployPick: vi.fn(),
     setMarked: vi.fn(),
   };
@@ -108,7 +109,7 @@ describe("abilities in play", () => {
     choose("orders");
     expect(play.ability()).toEqual({ name: "orders", text: "words" });
     act(() => play.tap(2, { x: 500, y: 100 }));
-    choose("Option 2");
+    choose("Ignore Disengage");
     expect(sent).toEqual([]);
     act(play.confirm);
     expect(sent).toEqual([
@@ -147,6 +148,16 @@ describe("abilities in play", () => {
     expect(play.ability()).toBeNull();
     act(play.confirm);
     expect(sent).toEqual([{ decline_reaction: {} }]);
+    dispose();
+  });
+
+  it("previews no path for an input that names where a Unit is set", () => {
+    const input = {
+      ability_input: { player: 0, owner: { unit: 1 }, ability: "orders", kind: "path" },
+    } as unknown as Decision;
+    const { play, act, board, dispose } = setup(input);
+    act(() => play.tap(null, { x: 300, y: 500 }));
+    expect(board.setDraft).toHaveBeenLastCalledWith(null);
     dispose();
   });
 
@@ -208,12 +219,57 @@ describe("aiming an ability", () => {
     const to = { x: 300, y: 500 };
     made.act(() => made.play.drag({ phase: "end", unit: 1, leading_model: 0, to }));
     expect(made.board.setDraft).toHaveBeenLastCalledWith(
-      expect.objectContaining({ unit: 1, leader: 0, to }),
+      expect.objectContaining({ unit: 1, leader: 0, to, ability: "orders" }),
     );
     expect(labels(made)).toContain('Move to 3.00", 5.00" (remove)');
     made.choose('Move to 3.00", 5.00" (remove)');
     expect(made.board.setDraft).toHaveBeenLastCalledWith(null);
     made.dispose();
+  });
+
+  describe("the verdict on a path", () => {
+    const answered = (problem: string | null, lost: number[] = []) => ({
+      kind: "ok",
+      value: {
+        move: { unit: 1, leader: 0, to: { x: 300, y: 500 } },
+        check: { problem, path: [], length: 0 },
+        lost,
+      },
+    });
+    const dragged = (answer: unknown) => {
+      const made = aimed();
+      made.act(() => made.play.tap(2, { x: 500, y: 100 }));
+      made.choose("Move to");
+      made.act(() =>
+        made.play.drag({ phase: "end", unit: 1, leading_model: 0, to: { x: 300, y: 500 } }),
+      );
+      made.board.preview.mockReturnValue(answer as never);
+      return made;
+    };
+
+    it("keeps the Models the path would remove", () => {
+      const made = dragged(answered(null, [1]));
+      expect(made.play.preview()).toMatchObject({ lost: [1], mover: 1, ready: true });
+      made.dispose();
+    });
+
+    it("blocks Confirm on what the ability does not allow, in its own words", () => {
+      const made = dragged(answered("too_far"));
+      expect(made.play.preview()).toMatchObject({
+        ready: false,
+        lines: ["That is further than the ability allows."],
+      });
+      made.dispose();
+    });
+
+    it("leaves a path only Confirm can judge sendable", () => {
+      const made = dragged(answered("not_previewed"));
+      expect(made.play.preview()).toMatchObject({
+        ready: true,
+        lines: ["Checked when you Confirm."],
+      });
+      made.dispose();
+    });
   });
 
   it("previews no move for a Unit in Reserves, but names its destination", () => {
@@ -238,7 +294,7 @@ describe("aiming an ability", () => {
 
   it("offers the cards that discount, and sends the one named", () => {
     const made = aimed();
-    made.choose("Discount: ancestral_wisdom (Daelaam)");
+    made.choose("Discount: Daelaam");
     made.act(made.play.confirm);
     expect(made.sent[0]).toMatchObject({ use_ability: { discounts: [{ card: 1 }] } });
     made.dispose();

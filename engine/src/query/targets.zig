@@ -7,6 +7,7 @@ const ids = @import("../ids.zig");
 const data = @import("data");
 const geometry = @import("../geometry.zig");
 const loadout = @import("../rules/loadout.zig");
+const close_combat = @import("../actions/close_combat.zig");
 const targeting = @import("../attack/targeting.zig");
 const characteristics = @import("../rules/characteristics.zig");
 const questions = @import("../rules/question.zig");
@@ -61,7 +62,8 @@ pub fn unitWeapons(
 }
 
 /// What `unit`'s weapon may be aimed at, with the dice it would roll. `weapon` is a slot of the
-/// Unit's loadout: the card's weapons, then those upgrades bring.
+/// Unit's loadout: the card's weapons, then those upgrades bring. A Combat weapon lists the
+/// Engaged enemy Units, with the dice each would take as the primary target.
 pub fn validTargets(
     arena: Allocator,
     view: *const GameView,
@@ -73,7 +75,11 @@ pub fn validTargets(
     const attacker = try scene.deployedUnit(view, unit);
     const reader: Reader = .{ .view = view, .arena = arena, .scratch = &scratch };
     if (weapon >= reader.loadout(attacker.id).count) return error.UnknownWeapon;
-    const found = try targeting.validTargets(&reader, unit, weapon);
+    const carried = reader.loadout(unit);
+    const found = if (carried.weapons[weapon].weapon.phase == .combat)
+        try close_combat.strikeOptions(&reader, unit, weapon)
+    else
+        try targeting.validTargets(&reader, unit, weapon);
     try scratch.check();
     return found;
 }

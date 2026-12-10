@@ -183,7 +183,7 @@ pub fn stageNew(
 
 /// Being set down is no move: Gap Clearance and access points do not apply, nothing is crushed
 /// and BURROWED stays.
-fn setRules(reader: *const Reader, id: ids.UnitId) Rules {
+pub fn setRules(reader: *const Reader, id: ids.UnitId) Rules {
     var rules = rulesOf(reader, id);
     rules.movement.gap_clearance = 0;
     rules.movement.ignores_access_points = true;

@@ -133,14 +133,59 @@ pub fn affordable(
     unit: ids.UnitId,
     printed: data.AbilityText,
 ) bool {
-    const used_card = switch (use.owner) {
-        .card => |index| index,
-        .unit => null,
-    };
+    return affordableWith(reader, use, unit, printed, null);
+}
+
+/// `affordable` with the card `discount` named: it takes off 1 and pays nothing.
+fn affordableWith(
+    reader: *const Reader,
+    use: abilities.Use,
+    unit: ids.UnitId,
+    printed: data.AbilityText,
+    discount: ?CardIndex,
+) bool {
+    var left_out: [2]CardIndex = undefined;
+    var count: usize = 0;
+    if (use.owner == .card) {
+        left_out[count] = use.owner.card;
+        count += 1;
+    }
     const amount = amountOf(reader.lookup(use.ability), reader, use, printed) orelse 1;
     var due = amount -| reductions(reader, unit, use, amount, null).reduction;
+    if (discount) |index| {
+        left_out[count] = index;
+        count += 1;
+        due -|= 1;
+    }
     if (due > 0 and anyConsumable(reader, use, unit, printed)) due -= 1;
-    return payment.affordable(reader.view, use.player, .{ .amount = due }, used_card);
+    return payment.affordable(reader.view, use.player, .{ .amount = due }, left_out[0..count]);
+}
+
+/// The Ready cards whose discount could be named with `use` (R-104): each may be named, and the
+/// use is affordable with it. Empty when none is, or when reductions already cover a fixed cost.
+pub fn discounters(
+    arena: std.mem.Allocator,
+    reader: *const Reader,
+    use: abilities.Use,
+    unit: ids.UnitId,
+    printed: data.AbilityText,
+) std.mem.Allocator.Error![]const CardIndex {
+    var found: std.ArrayList(CardIndex) = .empty;
+    const fixed = amountOf(reader.lookup(use.ability), reader, use, printed);
+    const amount = fixed orelse 1;
+    // As `price` has it: a fixed cost already covered by reductions takes no further discount.
+    if (fixed != null and reductions(reader, unit, use, amount, null).reduction >= amount) {
+        return &.{};
+    }
+    // Asked with no targets: a discount's answer reads none today, and the targets are not yet
+    // named when abilities are listed.
+    for (reader.view.players[use.player].cards, 0..) |_, index| {
+        const card: CardIndex = @intCast(index);
+        if (cardRefusal(reader, use, unit, card, amount, &.{}) != null) continue;
+        if (!affordableWith(reader, use, unit, printed, card)) continue;
+        try found.append(arena, card);
+    }
+    return found.items;
 }
 
 /// Uses up the "first ability" sources `unit` has, whether or not they took anything off

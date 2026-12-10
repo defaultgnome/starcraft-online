@@ -46,6 +46,7 @@ function fakeExports(respond: (request: string) => string | 0, options: { grow?:
     clearanceObstacles: answer,
     moveReach: answer,
     checkMove: answer,
+    checkDeploy: answer,
     placeFollowers: answer,
     checkFollowers: answer,
     visibleModels: answer,
@@ -197,7 +198,7 @@ test("the board's queries send the view with their argument", () => {
   const engine = engineFrom(fake.exports);
   const view = { round: 1 } as unknown as GameView;
   const reach = { unit: 1, leader: 0, distance: null };
-  const move = { ...reach, to: { x: 1, y: 2 }, waypoints: null, charge_targets: [] };
+  const move = { ...reach, to: { x: 1, y: 2 }, waypoints: null, charge_targets: [], ability: null };
   const results = [
     engine.moveReach(view, reach),
     engine.checkMove(view, move),

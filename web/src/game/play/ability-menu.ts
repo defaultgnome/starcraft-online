@@ -3,7 +3,15 @@ import type { ContentData } from "../../gen/data";
 import type { Discount, GameView, Point, Target } from "../../gen/engine";
 import { inchLabel } from "../board/ruler";
 import { type Aim, type Draft, type Edit, targets_max } from "./ability-draft";
-import { cardOf, discounters, optionCount, ownDeployed, payers, textOf } from "./ability-info";
+import {
+  cardOf,
+  discounters,
+  optionCount,
+  optionName,
+  ownDeployed,
+  payers,
+  textOf,
+} from "./ability-info";
 import type { Menu, MenuEntry } from "./menu";
 import { unitName } from "./prompt";
 
@@ -11,6 +19,8 @@ export interface AbilityMenuInput {
   content: ContentData;
   view: GameView;
   seat: number;
+  /** The cards the engine lets discount the ability aimed. */
+  discounts: readonly number[];
   edit: (change: Edit) => void;
 }
 
@@ -158,7 +168,7 @@ function discountRow(input: AbilityMenuInput, draft: Draft) {
   const { content, view, seat, edit } = input;
   const named = (discount: Discount) =>
     draft.discounts.some((other) => JSON.stringify(other) === JSON.stringify(discount));
-  const cards = draft.mode === "use" ? discounters(content, view, seat, draft.owner) : [];
+  const cards = draft.mode === "use" ? discounters(content, view, seat, input.discounts) : [];
   const offered = cards.map(({ index, label }) =>
     entry(label, named({ card: index }), () => edit({ discount: { card: index } })),
   );
@@ -174,6 +184,6 @@ function discountRow(input: AbilityMenuInput, draft: Draft) {
 function optionRow({ edit }: AbilityMenuInput, draft: Draft) {
   if (draft.mode !== "use") return [];
   return Array.from({ length: optionCount(draft.ability) }, (_, option) =>
-    entry(`Option ${option + 1}`, draft.option === option, () => edit({ option })),
+    entry(optionName(draft.ability, option), draft.option === option, () => edit({ option })),
   );
 }

@@ -1,6 +1,6 @@
 // Where a Deploy comes in: the player's own Entry Edges and the spot just outside them.
 import type { ContentData } from "../../gen/data";
-import type { GameView, Point, Segment } from "../../gen/engine";
+import type { GameView, Segment } from "../../gen/engine";
 import { units_per_inch } from "../../maps/limits";
 
 /** The seat's Entry Edge stretches, as the engine's `entryStretch` lays them. */
@@ -24,25 +24,18 @@ export function ownEntryStretches(view: GameView, content: ContentData, seat: nu
 }
 
 /**
- * Where a Base of `radius` starts a Deploy to `to`: touching the nearest stretch from outside, as
- * the engine's `entryAlong` asks (R-033).
+ * The lines a Leading Model of `radius` starts a Deploy on: each stretch moved out until a Base
+ * touches it from outside, as the engine's `entryAlong` asks (R-033).
  */
-export function deployFrom(stretches: Segment[], radius: number, to: Point): Point | null {
-  let best: { from: Point; distance: number } | null = null;
-  for (const { a, b } of stretches) {
-    const near = {
-      x: Math.min(Math.max(to.x, a.x), b.x),
-      y: Math.min(Math.max(to.y, a.y), b.y),
-    };
-    const distance = Math.hypot(to.x - near.x, to.y - near.y);
-    if (best !== null && best.distance <= distance) continue;
-    const across = a.y === b.y;
-    const line = across ? a.y : a.x;
-    const outside = line === 0 ? -radius : line + radius;
-    const from = across ? { x: near.x, y: outside } : { x: outside, y: near.y };
-    best = { from, distance };
-  }
-  return best?.from ?? null;
+export function startLines(stretches: Segment[], radius: number): Segment[] {
+  return stretches.map(({ a, b }) => {
+    if (a.y === b.y) {
+      const y = a.y === 0 ? -radius : a.y + radius;
+      return { a: { x: a.x, y }, b: { x: b.x, y } };
+    }
+    const x = a.x === 0 ? -radius : a.x + radius;
+    return { a: { x, y: a.y }, b: { x, y: b.y } };
+  });
 }
 
 /** The engine's `baseRadiusFromMillimetres`: a Unit in Reserves has no Model to read it from. */

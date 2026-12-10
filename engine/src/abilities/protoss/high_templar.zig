@@ -59,6 +59,7 @@ pub const warp_in: Ability = .{
     .kind = .active,
     .open_aim = true,
     .takes_path = true,
+    .path_rule = .{ .place = .{ .distance = warp_in_place_distance } },
     .gate = unitOwnedGate,
     .check = warpInCheck,
     .resolve = warpInResolve,

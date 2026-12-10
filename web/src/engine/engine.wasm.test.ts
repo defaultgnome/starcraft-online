@@ -165,7 +165,13 @@ test("the board's queries answer on the fixture", () => {
   const shading = okOf(engine.moveReach(view, reach));
   expect(shading.cells).toHaveLength(shading.columns * shading.rows);
   expect(shading.cells).toContain("#");
-  const move = { ...reach, to: { x: 900, y: 1500 }, waypoints: null, charge_targets: [] };
+  const move = {
+    ...reach,
+    to: { x: 900, y: 1500 },
+    waypoints: null,
+    charge_targets: [],
+    ability: null,
+  };
   expect(okOf(engine.checkMove(view, move)).problem).toBeNull();
   const spots = okOf(engine.placeFollowers(view, move));
   expect(spots).toHaveLength(2);
@@ -202,7 +208,7 @@ test("a boxed-in Leading Model has no reach, and staying is end_illegal", () => 
   expect("ok" in reach && reach.ok.cells.includes("#")).toBe(false);
   const to = { x: 63, y: 63 };
   const stay = { unit: own.id, leader: 0, to, waypoints: null, distance: null };
-  const check = engine.checkMove(boxed, { ...stay, charge_targets: [] });
+  const check = engine.checkMove(boxed, { ...stay, charge_targets: [], ability: null });
   expect(check).toMatchObject({ ok: { problem: "end_illegal" } });
 });
 

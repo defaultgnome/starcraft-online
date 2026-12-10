@@ -82,6 +82,7 @@ pub const phase: Ability = .{
     .kind = .active,
     .open_aim = true,
     .takes_path = true,
+    .path_rule = .{ .place = .{ .distance = phase_distance } },
     .check = pathCheck,
     .resolve = phaseResolve,
 };

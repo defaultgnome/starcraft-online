@@ -11,6 +11,7 @@ const engine = @import("engine");
 const envelope = @import("envelope");
 const Store = @import("../store/Store.zig");
 const games = @import("../store/games.zig");
+const users = @import("../store/users.zig");
 const game_log = @import("../store/game_log.zig");
 const Clock = @import("clock.zig").Clock;
 const RoomEntry = @import("entry.zig").RoomEntry;
@@ -57,7 +58,7 @@ saved: bool = false,
 /// more and is to be dropped.
 dead: bool = false,
 next_seq: u32 = 1,
-/// When the room was last used, if it may leave memory; 0 while it must stay. Read by
+/// When the room was last used; 0 only until it is first touched. Read by
 /// `RoomHost` from any thread.
 idle_since_s: std.atomic.Value(u32) = .init(0),
 
@@ -108,6 +109,8 @@ pub fn load(
         room.clock.run(null);
     }
     if (paused) try room.writeEntry(now_s, .clock_resume, null);
+    // A clock that ran out while the room was unloaded flags now (ADR-0014).
+    _ = try room.tick(milliseconds(now_s), now_s);
     room.touch(now_s);
     return room;
 }
@@ -181,9 +184,11 @@ pub fn command(
 pub fn tick(room: *Room, now_ms: i64, now_s: u32) !bool {
     if (room.dead or room.isOver()) return false;
     const player = room.clock.outOfTime(now_ms) orelse return false;
+    // The loss is dated when the clock ran out, not when a reloaded room noticed.
+    const at_s = @min(now_s, room.clock.outAtS(player));
     const result: envelope.Result = .{ .winner = 1 - player, .reason = .time };
     const entry: RoomEntry = .{ .flag = .{ .player = player } };
-    try room.writeEntry(now_s, entry, .{ .result = room.outcome(result.winner, now_s) });
+    try room.writeEntry(at_s, entry, .{ .result = room.outcome(result.winner, at_s) });
     room.touch(now_s);
     return true;
 }
@@ -197,6 +202,11 @@ pub fn playOn(room: *Room, now_s: u32, user_id: api.UserId) !?Reason {
         return .{ .room = .not_allowed };
     }
     if (room.play_on[seat]) return null;
+    // Nobody is there to play on against; the exit is to concede.
+    var lookup: std.heap.ArenaAllocator = .init(room.gpa);
+    defer lookup.deinit();
+    const other = try users.findById(room.store, lookup.allocator(), room.players[1 - seat]);
+    if (other == null or other.?.deleted_at_s != null) return .{ .room = .not_allowed };
     if (room.next_seq > games.export_commands_max) return .{ .room = .game_too_long };
     // `live` again, so the seed stays secret while dice are still rolled (ADR-0029).
     const ending: ?game_log.Ending = if (room.play_on[1 - seat]) .{ .status = .live } else null;
@@ -503,12 +513,10 @@ fn outcome(room: *const Room, winner: ?engine.PlayerId, now_s: u32) games.Outcom
     };
 }
 
-/// Everything is in the log, so a room may leave memory unless its clock is running: only a
-/// loaded room is ticked, and so records the loss on time.
+/// Everything is in the log, so an idle room may leave memory; a timed game whose clock runs
+/// out meanwhile records the loss when it loads again.
 fn touch(room: *Room, now_s: u32) void {
-    const timed = room.clock.total_ms != null and !room.untimed;
-    const unloadable = room.isOver() or !timed;
-    room.idle_since_s.store(if (unloadable) @max(now_s, 1) else 0, .monotonic);
+    room.idle_since_s.store(@max(now_s, 1), .monotonic);
 }
 
 fn compactWhenLarge(room: *Room) !void {

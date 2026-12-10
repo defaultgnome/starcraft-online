@@ -2,7 +2,16 @@ import { createRoot, createSignal, flush } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 import type { Engine } from "../../engine/engine";
 import type { ContentData } from "../../gen/data";
-import type { ActionKind, Command, Decision, GameView, Move, Unit } from "../../gen/engine";
+import type {
+  ActionKind,
+  Command,
+  Decision,
+  DeployCheck,
+  GameView,
+  Move,
+  Point,
+  Unit,
+} from "../../gen/engine";
 import type { BoardModel, MovePreview } from "../board/board-state";
 import { unitAt } from "../board/test-units";
 import { createPlay } from "./play-state";
@@ -34,7 +43,8 @@ const content = {
     },
   ],
 } as unknown as ContentData;
-const reserve = unitAt(4, [], { deployed: false, profile: "marine" });
+const deployStart = { x: 900, y: -63 };
+const reserve = unitAt(4, [], { deployed: false, profile: "marine", effects: [] });
 
 interface Setup {
   legal?: Partial<Record<number, ActionKind[]>>;
@@ -48,6 +58,8 @@ interface Setup {
   colour?: "red" | null;
   /** The Leading Model has no legal end within reach. */
   trapped?: boolean;
+  /** What the engine says of a Deploy; by default a 4" reach from an Entry Edge start. */
+  deploy?: DeployCheck;
 }
 
 function setup(options: Setup = {}) {
@@ -57,6 +69,9 @@ function setup(options: Setup = {}) {
     legalActions: (_: GameView, unit: number) => ({ ok: legal[unit] ?? [] }),
     moveReach: () => ({ ok: { cells: options.trapped ? "..." : ".#." } }),
     checkMove: () => ({ ok: { problem: null, path: [], length: 540 } }),
+    checkDeploy: (_: GameView, _unit: number, at: Point) => ({
+      ok: options.deploy ?? { from: deployStart, length: at.y + 63, reach: 400, within: true },
+    }),
     placeFollowers: () => ({ ok: [{ model: 1, at: null, in_coherency: false }] }),
     checkFollowers: () => ({ ok: { problem: null } }),
   } as unknown as Engine;
@@ -302,7 +317,15 @@ describe("activation", () => {
   it("warns before an ability's move removes Models, as for any move (C7)", () => {
     const { play, board, sent, act, dispose } = setup({ lost: [1] });
     const to = { x: 600, y: 600 };
-    const move = { unit: 5, leader: 0, to, waypoints: null, distance: null, charge_targets: [] };
+    const move = {
+      unit: 5,
+      leader: 0,
+      to,
+      waypoints: null,
+      distance: null,
+      charge_targets: [],
+      ability: null,
+    };
     const path = { leader: 0, to, waypoints: [], followers: [] };
     const priced = { unit: 5, ability: "orders" as const, targets: [], payment: [], discounts: [] };
     act(() => board.setDraft(move));
@@ -337,20 +360,22 @@ describe("activation", () => {
 
 describe("Deploy", () => {
   const options = { extra: [reserve], legal: { 4: ["deploy"] as ActionKind[] } };
+  const lines = [{ a: { x: 600, y: -63 }, b: { x: 1800, y: -63 } }];
   const edge = { a: { x: 600, y: 0 }, b: { x: 1800, y: 0 } };
+  const reach = { lines, distance: 400 };
   const from = { x: 900, y: -63 };
   const to = { x: 900, y: 337 };
 
-  it("is reached by Q/R, shows the Entry Edge, and is staged by a tap", () => {
+  it("is reached by Q/R, shows the Entry Edge and its reach, and is staged by a tap", () => {
     const { play, board, sent, act, dispose } = setup(options);
     act(() => play.cycle(1));
     expect(board.selected()).toBe(4);
     expect(play.action()).toBe("deploy");
-    expect(board.setDeployPick).toHaveBeenLastCalledWith({ edges: [edge], ghost: null });
+    expect(board.setDeployPick).toHaveBeenLastCalledWith({ edges: [edge], reach, ghost: null });
     act(() => play.tap(null, to));
     expect(play.staged()).toEqual({ kind: "deploy", unit: 4, leader: 0, from, to });
-    const ghost = { at: to, from, radius: 63 };
-    expect(board.setDeployPick).toHaveBeenLastCalledWith({ edges: [edge], ghost });
+    const ghost = { at: to, from, radius: 63, ok: true };
+    expect(board.setDeployPick).toHaveBeenLastCalledWith({ edges: [edge], reach, ghost });
     expect(play.preview()).toEqual({ lines: ['Deploy 4.00"'], ready: true, lost: [] });
     act(play.confirm);
     expect(sent).toMatchObject([{ deploy: { unit: 4, from, to } }]);
@@ -359,21 +384,52 @@ describe("Deploy", () => {
     dispose();
   });
 
-  it("says when the spot is beyond the Unit's Speed, and leaves the engine the last word", () => {
-    const slow = unitAt(4, [], { deployed: false, profile: "marauder" });
-    const { play, act, dispose } = setup({ extra: [slow], legal: { 4: ["deploy"] } });
+  it("shows a spot beyond the reach as invalid and withholds Confirm", () => {
+    const deploy = { from, length: 401, reach: 400, within: false };
+    const { play, board, sent, act, dispose } = setup({ ...options, deploy });
     act(() => play.select(4));
     act(() => play.tap(null, to));
-    expect(play.preview().lines).toEqual([
-      'Deploy 4.00"',
-      'More than its Speed of 3": Confirm checks.',
-    ]);
-    expect(play.preview().ready).toBe(true);
+    expect(play.preview()).toEqual({
+      lines: ['Deploy 4.01"', 'More than its Speed of 4.00".'],
+      ready: false,
+      lost: [],
+    });
+    const ghost = { at: to, from, radius: 63, ok: false };
+    expect(board.setDeployPick).toHaveBeenLastCalledWith({ edges: [edge], reach, ghost });
+    act(play.confirm);
+    expect(sent).toEqual([]);
+    dispose();
+  });
+
+  it("goes by the engine's measure: 400.14 floors to 400 and stays Confirmable", () => {
+    // The web never measures: hypot(50, 397) is 400.14, which a real-valued test would refuse.
+    const deploy = { from, length: 400, reach: 400, within: true };
+    const spot = { x: 950, y: 334 };
+    const { play, sent, act, dispose } = setup({ ...options, deploy });
+    act(() => play.select(4));
+    act(() => play.tap(null, spot));
+    expect(play.preview()).toEqual({ lines: ['Deploy 4.00"'], ready: true, lost: [] });
+    act(play.confirm);
+    expect(sent).toMatchObject([{ deploy: { unit: 4, from, to: spot } }]);
+    dispose();
+  });
+
+  it("starts from the Entry Edge start the engine picks", () => {
+    const start = { x: 3700, y: 3063 };
+    const deploy = { from: start, length: 63, reach: 400, within: true };
+    const spot = { x: 3700, y: 3000 };
+    const { play, sent, act, dispose } = setup({ ...options, deploy });
+    act(() => play.select(4));
+    act(() => play.tap(null, spot));
+    expect(play.staged()).toEqual({ kind: "deploy", unit: 4, leader: 0, from: start, to: spot });
+    act(play.confirm);
+    expect(sent).toMatchObject([{ deploy: { unit: 4, from: start, to: spot } }]);
     dispose();
   });
 
   it("cannot be Confirmed without an Entry Edge of one's own", () => {
-    const { play, sent, act, dispose } = setup({ ...options, colour: null });
+    const deploy = { from: null, length: 0, reach: 400, within: false };
+    const { play, sent, act, dispose } = setup({ ...options, deploy });
     act(() => play.select(4));
     act(() => play.tap(null, to));
     expect(play.preview()).toEqual({

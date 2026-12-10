@@ -15,9 +15,10 @@ import { toast } from "../../ui/toast";
 import { inputOpening, reactionRow } from "./ability-pick";
 import type { BoardModel } from "../board/board-state";
 import { tools } from "../tools";
+import { ability_problem_words, problem_words } from "./action-words";
 import { createActivation } from "./activation";
 import { casualtyMenu } from "./casualties";
-import { createChargeMemory } from "./charge-memory";
+import { createChargeMemory, type Declared } from "./charge-memory";
 import { asksAction, deciderOf, passLabel, topDecision } from "./decision";
 import type { Menu } from "./menu";
 import type { Preview } from "./path-pick";
@@ -181,6 +182,13 @@ interface Restaging {
   setWarning: (warning: Warning | null) => void;
 }
 
+/** The view's declaration where it has one for the Unit, else what this browser heard. */
+function declaredOf(heard: Declared, unit: number, view: GameView): Declared {
+  const known = view.charge;
+  if (known === null || known.unit !== unit) return heard;
+  return { leader: known.leader, targets: known.targets };
+}
+
 /** Back to the decision's default, as on Cancel and on every new view. */
 function createRestaging(options: PlayOptions, parts: Restaging) {
   const { activation, sender, memory, setStaged, setWarning } = parts;
@@ -194,7 +202,7 @@ function createRestaging(options: PlayOptions, parts: Restaging) {
     }
     if (own && "charge_move" in top) {
       const move = top.charge_move;
-      activation.resumeCharge(move, memory.of(move.unit));
+      activation.resumeCharge(move, declaredOf(memory.of(move.unit), move.unit, options.view()));
     }
   };
   // A memo, because a `room` message publishes the same view again: that must change nothing here.
@@ -249,27 +257,39 @@ function previewOf(
   const failure = activation.failure();
   const lines = failure === null ? [] : [failure];
   if (staged !== null && "path" in staged && staged.path !== null) {
-    return { lines, ready: sendable, ...abilityLost(board, staged.path) };
+    const verdict = abilityPreview(board, staged.path, sendable);
+    return { ...verdict, lines: [...lines, ...verdict.lines] };
   }
   if (staged === null || !("to" in staged)) return { lines, ready: sendable, lost: [] };
   const path = activation.preview(staged);
   return { ...path, lines: [...lines, ...path.lines], ready: sendable && path.ready };
 }
 
-// An ability's move is judged as an ordinary move: only the Models it would remove are read here.
-function abilityLost(board: BoardModel, path: LeaderPath): { lost: number[]; mover?: number } {
+/** The verdict on an ability's path, by the ability's own rule (the board asked the engine). */
+function abilityPreview(board: BoardModel, path: LeaderPath, sendable: boolean): Preview {
   const answer = board.preview();
-  if (answer.kind !== "ok") return { lost: [] };
+  if (answer.kind !== "ok") return { lines: [], ready: sendable, lost: [] };
   const { move, check, lost } = answer.value;
   const same = move.leader === path.leader && move.to.x === path.to.x && move.to.y === path.to.y;
-  return same && check.problem === null ? { lost, mover: move.unit } : { lost: [] };
+  if (!same) return { lines: [], ready: sendable, lost: [] };
+  const { problem } = check;
+  if (problem === null) return { lines: [], ready: sendable, lost, mover: move.unit };
+  if (problem === "not_previewed") {
+    return { lines: [problem_words[problem]], ready: sendable, lost: [] };
+  }
+  const words = ability_problem_words[problem] ?? problem_words[problem];
+  return { lines: [words], ready: false, lost: [] };
 }
 
-/** A tap aims line of sight, says where a path ends, or selects. */
+/** A tap aims line of sight (tapping the aim selects it), says where a path ends, or selects. */
 function tapOn(board: BoardModel, activation: Activation, unit: number | null, world: Point) {
   const selected = board.selected();
-  // A Unit in Reserves sees nothing, so it aims at nothing.
-  const aiming = tools().line_of_sight && board.observer() !== null && unit !== selected;
+  // A Unit in Reserves sees nothing, so it aims at nothing; the observer is never its own aim.
+  const aiming =
+    tools().line_of_sight &&
+    board.observer() !== null &&
+    unit !== board.observer() &&
+    unit !== board.sightTarget();
   if (aiming && unit !== null) return board.setSightTarget(unit);
   if (unit !== null && activation.tapTarget(unit, world)) return;
   if (unit === null && activation.tapEnd(world)) return;

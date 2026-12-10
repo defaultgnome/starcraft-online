@@ -8,6 +8,7 @@ const std = @import("std");
 const api = @import("api");
 const engine = @import("engine");
 const envelope = @import("envelope");
+const account_store = @import("../auth/account_store.zig");
 const games = @import("../games/access.zig");
 const Room = @import("Room.zig");
 const RoomHost = @import("RoomHost.zig");
@@ -17,8 +18,7 @@ const log = std.log.scoped(.rooms);
 
 /// ms between two looks at the clocks.
 const room_tick_ms = 1000;
-/// Soft limit, s: an unwatched room with no running clock leaves memory after this; it loads
-/// again when asked.
+/// Soft limit, s: an unwatched room leaves memory after this; it loads again when asked.
 const room_idle_s_max = 30 * 60;
 
 /// Sends the socket the game as its user sees it now, and follows the channel. Nothing is
@@ -118,20 +118,52 @@ pub fn shutdown(app: anytype, arena: Allocator, now_ms: i64) void {
     }
 }
 
-/// An account is going: its player concedes in each loaded game, so the opponent sees it. The
-/// store concedes the games that are not loaded.
-pub fn concedeUser(app: anytype, arena: Allocator, user_id: api.UserId, now_ms: i64) void {
-    var buffer: [RoomHost.rooms_max]api.GameId = undefined;
-    for (app.rooms.loadedIds(&buffer)) |game_id| {
-        tickOne(app, arena, game_id, now_ms);
-        // A room that does not seat the user, or is over, refuses: nothing to tell.
-        _ = send(app, arena, game_id, user_id, 0, .concede, now_ms);
+/// Deletes the account, which concedes its games in the store (one transaction: a failed delete
+/// concedes nothing). First each loaded room of the user's is closed, so it takes no command
+/// while the store changes under it; then every such room is dropped, whether the delete worked
+/// or not, so it reloads from the store and its subscribers reconnect to what is stored.
+pub fn deleteAccount(app: anytype, arena: Allocator, user_id: api.UserId, now_s: u32) !void {
+    // A clock that ran out while a game was unloaded is recorded when it loads, so the concede
+    // below, which skips finished games, cannot give the win to the player who flagged.
+    for (try games.liveTimedGamesOf(app.rooms.store, arena, user_id)) |game_id| {
+        try app.rooms.ensure(&app.sockets, game_id, now_s);
     }
+    var buffer: [RoomHost.rooms_max]api.GameId = undefined;
+    const closed = closeRooms(app, arena, user_id, &buffer);
+    const deleted = account_store.deleteAccount(app.rooms.store, user_id, now_s);
+    for (closed) |game_id| drop(app, game_id);
+    try deleted;
+    dropClosed(app, arena, user_id);
 }
 
-/// After the account is deleted: drops each room of the user's that the store closed behind its
-/// back (a saved game, or one loaded after `concedeUser` looked), so it loads again as closed.
-pub fn dropClosed(app: anytype, arena: Allocator, user_id: api.UserId) void {
+/// Closes each loaded room that seats the user and is not over: it refuses commands from now on.
+/// Returns those rooms; the caller drops them (a closed room that stayed would misreport the
+/// stored game).
+pub fn closeRooms(
+    app: anytype,
+    arena: Allocator,
+    user_id: api.UserId,
+    buffer: *[RoomHost.rooms_max]api.GameId,
+) []const api.GameId {
+    var ids: [RoomHost.rooms_max]api.GameId = undefined;
+    var count: usize = 0;
+    for (app.rooms.settledIds(&ids)) |game_id| {
+        var closed = false;
+        publish(app, arena, game_id, CloseStep{
+            .rooms = &app.rooms,
+            .game_id = game_id,
+            .user_id = user_id,
+            .closed = &closed,
+        });
+        if (!closed) continue;
+        buffer[count] = game_id;
+        count += 1;
+    }
+    return buffer[0..count];
+}
+
+/// Drops each room of the user's that the store closed behind its back.
+fn dropClosed(app: anytype, arena: Allocator, user_id: api.UserId) void {
     var buffer: [RoomHost.rooms_max]api.GameId = undefined;
     for (app.rooms.settledIds(&buffer)) |game_id| {
         var stale = false;
@@ -435,6 +467,21 @@ const IdleStep = struct {
         const room = step.rooms.locate(step.game_id) orelse return null;
         const since_s = room.idle_since_s.load(.monotonic);
         step.idle.* = since_s != 0 and step.now_s -| since_s > room_idle_s_max;
+        return null;
+    }
+};
+
+const CloseStep = struct {
+    rooms: *RoomHost,
+    game_id: api.GameId,
+    user_id: api.UserId,
+    closed: *bool,
+
+    pub fn run(step: CloseStep, _: Allocator, _: u32) !?Same {
+        const room = step.rooms.locate(step.game_id) orelse return null;
+        if (room.seatOf(step.user_id) == null or room.isOver()) return null;
+        room.closed = true;
+        step.closed.* = true;
         return null;
     }
 };

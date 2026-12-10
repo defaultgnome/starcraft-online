@@ -5,6 +5,7 @@ import type { ContentData } from "../../gen/data";
 import type { ActionKind, Command, Decision, GameView, Move } from "../../gen/engine";
 import type { BoardModel } from "../board/board-state";
 import { unitAt } from "../board/test-units";
+import { toggleTool } from "../tools";
 import { createPlay } from "./play-state";
 import { activation } from "./test-decisions";
 
@@ -29,6 +30,7 @@ const viewOf = (decision: Decision) =>
       { position: { x: 500, y: 500 }, on_battlefield: false },
     ],
     deployment: "acropolis",
+    charge: null,
   }) as unknown as GameView;
 const content = {
   units: [
@@ -51,7 +53,7 @@ const slot = (weapon: string, models = 2) => ({ weapon, upgrade: null, models })
 
 /** What the engine answers wrongly, or refuses. */
 interface Broken {
-  measure?: string;
+  targets?: string;
   problem?: string;
 }
 
@@ -60,19 +62,27 @@ function setup(actions: ActionKind[], first: Decision = activation(), broken: Br
   const engine = {
     legalActions: (_: GameView, unit: number) => ({ ok: unit === 1 ? actions : [] }),
     unitWeapons: () => ({ ok: [slot("rifle"), slot("bayonet"), slot("nades", 0)] }),
-    validTargets: () => ({ ok: [{ unit: 8, dice: 6, spotter: null, uses: null }] }),
+    validTargets: (_: GameView, _unit: number, weapon: number) =>
+      broken.targets !== undefined
+        ? { failure: broken.targets }
+        : { ok: [{ unit: weapon ? 9 : 8, dice: weapon ? 4 : 6, spotter: null, uses: null }] },
     chargeTargets: () => ({ ok: [8, 9] }),
-    measure: (_: GameView, _a: number, b: number) =>
-      broken.measure === undefined ? { ok: { engaged: b === 9 } } : { failure: broken.measure },
   } as unknown as Engine;
   const made = createRoot((dispose) => {
-    const [selected, setSelected] = createSignal<number | null>(null, { ownedWrite: true });
+    const [picked, setPicked] = createSignal<number | null>(null, { ownedWrite: true });
+    const [aimed, setAimed] = createSignal<number | null>(null, { ownedWrite: true });
     const [draft, setDraft] = createSignal<Move | null>(null, { ownedWrite: true });
     const [view, setView] = createSignal(viewOf(first));
     const board = {
-      selected,
-      select: vi.fn((unit: number | null) => void setSelected(unit)),
-      observer: () => null,
+      // Only your own Unit is selectable; anything picked is still the observer.
+      selected: () => (picked() === 1 ? 1 : null),
+      select: vi.fn((unit: number | null) => {
+        setPicked(unit);
+        setAimed(null);
+      }),
+      observer: picked,
+      sightTarget: aimed,
+      setSightTarget: vi.fn((unit: number | null) => void setAimed(unit)),
       setReach: vi.fn(),
       setDeployPick: vi.fn(),
       setMarked: vi.fn(),
@@ -121,6 +131,24 @@ function setup(actions: ActionKind[], first: Decision = activation(), broken: Br
   return { ...made, sent, act, tap, show, choose, labels };
 }
 
+describe("line of sight", () => {
+  it("aims at a tapped Unit, and a second tap on the aim selects it", () => {
+    const { board, tap, act, dispose } = setup(["hold"]);
+    tap(1);
+    act(() => toggleTool("line_of_sight"));
+    tap(8);
+    expect(board.setSightTarget).toHaveBeenLastCalledWith(8);
+    expect(board.selected()).toBe(1);
+    tap(8);
+    expect(board.observer()).toBe(8);
+    expect(board.sightTarget()).toBeNull();
+    tap(8);
+    expect(board.setSightTarget).toHaveBeenCalledTimes(1);
+    act(() => toggleTool("line_of_sight"));
+    dispose();
+  });
+});
+
 describe("attacks", () => {
   it("offers the weapons of the Assault Phase that a Model carries, then their targets", () => {
     const { play, board, tap, act, labels, dispose } = setup(["ranged_attack", "hold"]);
@@ -144,16 +172,16 @@ describe("attacks", () => {
   it("aims a Close Combat Attack at the Engaged enemies with a combat weapon", () => {
     const { play, tap, labels, choose, dispose } = setup(["close_combat_attack"]);
     tap(1);
-    expect(labels()).toEqual(["Bayonet", "Bayonet at Marauders"]);
-    choose("Bayonet at Marauders");
+    expect(labels()).toEqual(["Bayonet", "Bayonet at Marauders: 4 dice"]);
+    choose("Bayonet at Marauders: 4 dice");
     expect(play.staged()).toMatchObject({ kind: "close_combat_attack", weapon: 1, target: 9 });
     dispose();
   });
 });
 
-describe("a Close Combat Attack the engine cannot measure", () => {
+describe("a Close Combat Attack the engine cannot answer", () => {
   it("says why", () => {
-    const failed = { measure: "The engine could not measure." };
+    const failed = { targets: "The engine could not measure." };
     const { play, tap, dispose } = setup(["close_combat_attack"], activation(), failed);
     tap(1);
     expect(play.menu()?.note).toBe("The engine could not measure.");
@@ -200,6 +228,7 @@ describe("a Charge", () => {
       waypoints: null,
       distance: 3600,
       charge_targets: [8],
+      ability: null,
     });
     expect(play.preview().lines).toEqual(['Charge 5.40"']);
     expect(play.confirmable()).toBe(true);
@@ -216,6 +245,30 @@ describe("a Charge", () => {
       "The declared Leading Model and targets are not known here; Confirm checks them.",
     ]);
     expect(play.confirmable()).toBe(true);
+    dispose();
+  });
+
+  it("after a reload reads the declared leader and targets off the view", () => {
+    const { board, tap, setView, act, dispose } = setup([]);
+    const owed: Decision = { charge_move: { player: 0, unit: 1, distance: 3600 } };
+    act(() => setView({ ...viewOf(owed), charge: { unit: 1, leader: 1, targets: [8] } }));
+    tap(null, 1400, 500);
+    expect(board.setDraft).toHaveBeenLastCalledWith(
+      expect.objectContaining({ leader: 1, charge_targets: [8] }),
+    );
+    dispose();
+  });
+
+  it("takes the view's leader over a default when another tab declared the Charge", () => {
+    const { play, board, tap, setView, act, dispose } = setup([]);
+    // The declaration was heard, but this tab never sent it, so it does not know the leader.
+    act(() => play.received([{ charge_declared: { unit: 1, targets: [8] } }], null));
+    const owed: Decision = { charge_move: { player: 0, unit: 1, distance: 3600 } };
+    act(() => setView({ ...viewOf(owed), charge: { unit: 1, leader: 1, targets: [8] } }));
+    tap(null, 1400, 500);
+    expect(board.setDraft).toHaveBeenLastCalledWith(
+      expect.objectContaining({ leader: 1, charge_targets: [8] }),
+    );
     dispose();
   });
 

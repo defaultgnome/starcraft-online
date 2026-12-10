@@ -28,6 +28,7 @@ const Board = geometry.Board;
 const Body = geometry.Body;
 const Circle = geometry.Circle;
 const Point = geometry.Point;
+const TargetOption = @import("../attack/targeting.zig").TargetOption;
 const Split = sequence.AttackSpec.Split;
 
 const log = std.log.scoped(.close_combat);
@@ -313,7 +314,7 @@ fn poolsOf(
     return pools.items[0..sequence.pool_count_max];
 }
 
-fn strikesWith(
+pub fn strikesWith(
     carried: *const loadout.Loadout,
     model: ids.ModelIndex,
     slot: u8,
@@ -353,6 +354,52 @@ fn preference(
         }
     }
     return order.items;
+}
+
+/// Attack Dice `weapon` would roll against each Unit `unit` is Engaged with, were it the primary
+/// target (its pool is first, so it takes every striker in its ranks). That is this weapon's Batch
+/// alone: its SIDEARMs and other weapons' Batches are not counted. For previews; none for a
+/// weapon the Unit may not strike with now.
+pub fn strikeOptions(
+    reader: *const Reader,
+    unit: ids.UnitId,
+    weapon: u8,
+) std.mem.Allocator.Error![]const TargetOption {
+    const carried = reader.loadout(unit);
+    const sieged = reader.unit(unit).statuses.siege_mode;
+    if (weapon >= carried.count or !usable(&carried.weapons[weapon], sieged)) return &.{};
+    const board = reader.loadBoard();
+    var seen: [geometry.limits.unit_count_max]ids.UnitId = undefined;
+    const enemies = geometry.engagement.engagedEnemyUnits(board, unit, &seen);
+    var found: std.ArrayList(TargetOption) = .empty;
+    for (enemies) |enemy| {
+        var actors: std.ArrayList(Event.ModelRef) = .empty;
+        for (board.bodies) |body| {
+            if (body.unit != unit or !inRanks(board, body, enemy)) continue;
+            if (!strikesWith(&carried, body.model, weapon, weapon, sieged)) continue;
+            try actors.append(reader.arena, .{ .unit = unit, .model = body.model });
+        }
+        const slot = &carried.weapons[weapon];
+        const spent = try first_weapon.of(reader, unit, slot, &.{enemy});
+        const dice = try sequence.attackDice(reader, .{
+            .attacker = unit,
+            .weapon = carried.weapons[weapon].weapon.id,
+            .target = enemy,
+            .phase = .combat,
+            .acting_models = actors.items,
+            .long_range_models = 0,
+            .casualty_rule = .engaged,
+            .keywords = spent.kept.keywords,
+            .changes = spent.kept.changes,
+        });
+        try found.append(reader.arena, .{ .unit = enemy, .dice = dice });
+    }
+    std.mem.sort(TargetOption, found.items, {}, byUnit);
+    return found.items;
+}
+
+fn byUnit(_: void, a: TargetOption, b: TargetOption) bool {
+    return a.unit < b.unit;
 }
 
 /// Fighting Rank, or for a Model that fights nothing itself, Supporting Rank behind a friend.

@@ -14,6 +14,7 @@ const move: Move = {
   waypoints: null,
   distance: null,
   charge_targets: [],
+  ability: null,
 };
 const spots = [
   { model: 1, at: { x: 2, y: 2 }, in_coherency: true },

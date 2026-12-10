@@ -7,6 +7,8 @@ export const keys = {
   lists: ["lists"],
   tables: ["tables"],
   active_game: ["active-game"],
+  /** Every game's info, for invalidation: a game's status changes. */
+  games: ["game"],
   game: (game_id: number) => ["game", game_id] as const,
   /** Every user's, for invalidation. */
   profiles: ["profile"],

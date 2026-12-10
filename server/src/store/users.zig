@@ -276,7 +276,7 @@ fn replaceLocked(
 
 /// The opponent of each unfinished or saved game wins it, but not of a saved game that is ranked
 /// (it ended with no result) or was resumed (it goes on as its child).
-// For the games with no room loaded: `rooms/channel.concedeUser` tells the loaded ones first.
+// Loaded rooms: `rooms/channel.deleteAccount` closes them first and drops them after.
 fn concedeLocked(store: *Store, id: api.UserId, now_s: u32) sqlite.Error!void {
     const unfinished =
         \\SELECT g.id FROM games g JOIN game_players p ON p.game_id = g.id

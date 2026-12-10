@@ -59,6 +59,7 @@ const tool_for_action: Partial<Record<KeyAction, Tool>> = {
 
 export type EditorPage = ReturnType<typeof createEditorPage>;
 
+// biome-ignore lint/complexity/noExcessiveLinesPerFunction: split tracked in follow-up
 export function createEditorPage() {
   const [edits, setEdits] = createSignal<History>(startHistory(emptyState("Untitled", 5400, 3600)));
   const [selection, setSelection] = createSignal<PieceId[]>([]);
