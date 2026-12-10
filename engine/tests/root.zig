@@ -26,8 +26,10 @@ test {
     _ = @import("game/abilities/terran_nova.zig");
     _ = @import("game/abilities/terran_raven.zig");
     _ = @import("game/abilities/terran_siege_tank.zig");
+    _ = @import("game/abilities/terran_summoned.zig");
     _ = @import("game/abilities/terran_tactical_cards.zig");
     _ = @import("game/abilities/zerg_arrival.zig");
+    _ = @import("game/abilities/zerg_summoned.zig");
     _ = @import("game/abilities/zerg_bile_launcher.zig");
     _ = @import("game/abilities/zerg_creep.zig");
     _ = @import("game/abilities/zerg_defiler.zig");

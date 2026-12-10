@@ -400,6 +400,11 @@ pub const Ctx = struct {
         return summon_file.summon(ctx, profile, parent, at);
     }
 
+    /// "Remove this Unit": a Summoned Unit leaves play, Destroyed by nothing.
+    pub fn removeUnit(ctx: *Ctx, unit: ids.UnitId) Exec.Error!void {
+        return summon_file.removeUnit(ctx, unit);
+    }
+
     pub fn setUnit(
         ctx: *Ctx,
         profile: data.UnitProfileId,
@@ -432,7 +437,7 @@ pub const Ctx = struct {
 
     /// R-111: a Biological Structure silently gains no BURROWED.
     fn statusRefused(ctx: *const Ctx, unit: ids.UnitId, status: effect.StatusKind) bool {
-        return status == .burrowed and reserves_file.isBiologicalStructure(&ctx.reader, unit);
+        return status == .burrowed and reserves_file.cannotBurrow(&ctx.reader, unit);
     }
 
     /// Gained while a grant is on the Unit, even one whose Status was lost (R-109), it is held

@@ -4,4 +4,5 @@
 const Ability = @import("../../abilities.zig").Ability;
 
 pub const omega_worm_network = Ability.todo(.passive);
-pub const underdeveloped_claws = Ability.todo(.passive);
+/// Its rules are `reserves.cannotBurrow`, asked wherever BURROWED is given.
+pub const underdeveloped_claws: Ability = .{ .kind = .passive };

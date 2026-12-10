@@ -414,6 +414,13 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   within 3" Coherency without overlapping, so such a Unit could never enter play.
   (since v2026_12)
 
+- R-173: How many Roachlings does SUMMON (Roachling) bring? → 3, the most its card allows
+  (1-3 Models). (since v2026_12)
+
+- R-177: What does the Auto-Turret's "Within 6\"" measure? → Any part of its Base within 6\" of
+  a Model of the Raven that sets it; it also may not be within Engagement Range of an Enemy
+  Unit. (since v2026_12)
+
 - R-176: Does Structure stop an attack, IMPACT, HITS or an area effect from reaching the Unit? →
   No. It stops the Unit being the target of an ability (Activation, Mission Markers, actions
   too), and an ability whose text says "including Units with the Structure ability" may name it.
