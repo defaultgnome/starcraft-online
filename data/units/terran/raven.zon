@@ -9,7 +9,8 @@
     .evade = 6,
     .hit_points = 8,
     .size = null,
-    .base_diameter_mm = 40, // TODO(T8 shape): placeholder, printed 100x100 cross
+    .base_diameter_mm = 100,
+    .base_shape = .{ .cross = .{ .arm_width_mm = 2 } },
     .composition = .{
         .{ .models = 1, .cost_minerals = 170 },
     },

@@ -17,7 +17,10 @@ One miniature in a Unit, standing on a Base. Zig: `Model`.
 _Avoid_: figure, miniature, soldier
 
 **Base**:
-The circular footprint a Model stands on; sized by `base_diameter_mm` on the card. Zig: `Base`.
+The footprint a Model stands on: round, an oval (Hydralisk, R-193) or a cross (Raven, R-194). The
+card's `base_diameter_mm` is the diameter of a round Base and the length of the others, whose
+`base_shape` gives the width. A non-round Base is a union of one or two capsules (a stadium and
+two crossed pills). Zig: `Base`.
 _Avoid_: footprint, token
 
 **Unit Card**:

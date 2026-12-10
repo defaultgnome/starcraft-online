@@ -30,6 +30,7 @@ export interface UnitProfile {
   shield: number | null;
   size: number | null;
   base_diameter_mm: number;
+  base_shape: BaseShape;
   composition: Composition[];
   supply: SupplyBracket[];
   combat_tags: CombatTag[];
@@ -110,6 +111,11 @@ export type Faction = "terran" | "zerg" | "protoss";
 export type ArmySlot = "core" | "elite" | "support" | "hero" | "rockstar";
 
 export type FactionCardId = "terran_armed_forces" | "raynors_raiders" | "nova_covert_ops" | "zerg_swarm" | "kerrigans_swarm" | "zagaras_swarm" | "khalai" | "daelaam" | "nerazim" | "templar_caste";
+
+export type BaseShape =
+  | { round: Record<string, never> }
+  | { oval: BaseShapeOval }
+  | { cross: BaseShapeCross };
 
 export interface Composition {
   models: number;
@@ -199,6 +205,14 @@ export interface Terrain {
   access_points: Segment[];
   group: number | null;
   art: string | null;
+}
+
+export interface BaseShapeOval {
+  width_mm: number;
+}
+
+export interface BaseShapeCross {
+  arm_width_mm: number;
 }
 
 export type WeaponId = "acid_saliva" | "acid_spines" | "agg_12" | "autocannon" | "bayonet" | "beam" | "bile_bomb" | "blades" | "c_14_rifle" | "c_20a_canister_rifle" | "cancerous_bite" | "claws" | "combat_knife" | "commando_rifle" | "disruption_beam" | "energy_blast" | "gauss_cannon" | "glaive_cannon" | "glaive_strike" | "haywire_missiles" | "hellfire_missiles" | "hellfire_shotgun" | "impala_axe" | "impala_rifle" | "justice_revolver" | "left_phase_disruptor" | "left_photon_disruptor" | "master_warp_blade" | "monomolecular_blade" | "needle_spines" | "particle_disruptors" | "plasma_discharge" | "psi_blades" | "psi_blast" | "quad_k12" | "railguns" | "resonance_beam" | "right_phase_disruptor" | "right_photon_disruptor" | "rocket_launcher" | "rolling_over" | "scatter_missiles" | "scythe" | "shock_cannon" | "shredding_claws" | "stomp" | "strike" | "talons" | "twilight_blades_strike" | "twilight_blades_sweep" | "twin_cannon" | "underbelly_machine_gun" | "vile_claws" | "zagara_s_acid_spines" | "zagara_s_talons";

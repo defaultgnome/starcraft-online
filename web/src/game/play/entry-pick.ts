@@ -30,6 +30,7 @@ export function createEntryPick(options: EntryPickOptions) {
   const radiusOf = (unit: number) => {
     const id = options.view().units.find((other) => other.id === unit)?.profile;
     const profile = options.content().units.find((other) => other.id === id);
+    // `base_diameter_mm` is a non-round Base's length, so this is the engine's reach.
     return profile === undefined ? null : baseRadius(profile.base_diameter_mm);
   };
   const checkOf = (unit: number, to: Point): Checked => {

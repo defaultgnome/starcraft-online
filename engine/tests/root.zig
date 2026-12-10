@@ -47,6 +47,7 @@ test {
     _ = @import("game/attack.zig");
     _ = @import("game/attack_hooks.zig");
     _ = @import("game/auras.zig");
+    _ = @import("game/base_shapes.zig");
     _ = @import("game/casualties.zig");
     _ = @import("game/charge.zig");
     _ = @import("game/close_combat.zig");

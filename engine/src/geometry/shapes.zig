@@ -26,11 +26,12 @@ pub const Segment = struct {
 pub const Base = union(enum) {
     circle: Base.Circle,
     /// A stadium along the facing: two half circles joined by straight sides (R-193).
-    /// ponytail: holds the true oval, at most 4.9 mm too big at 45 degrees; a convex polygon
+    /// ponytail: holds the true oval, at most 4.9 mm (0.19") from it; a convex polygon
     /// base is the upgrade.
     oval: Capsule,
-    /// Two pills crossed at right angles at the centre (R-194). ponytail: the ends are fully
-    /// round, up to 2.9 mm short of slightly rounded real corners.
+    /// Two pills crossed at right angles at the centre (R-194): the Raven's two 100 x 2 mm arms,
+    /// each end rounded to the arm's width. ponytail: the printed ends are only slightly rounded,
+    /// so a model's corner can be at most 1 mm out; no wider arm is in the data.
     cross: Capsule,
 
     pub const Circle = struct {
