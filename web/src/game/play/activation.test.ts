@@ -33,8 +33,20 @@ const viewOf = (decision: Decision, extra: Unit[] = [], colour: "red" | null = "
   }) as unknown as GameView;
 const content = {
   units: [
-    { id: "marine", name: "Marine", base_diameter_mm: 32, speed_inches: 6 },
-    { id: "marauder", name: "Marauder", base_diameter_mm: 32, speed_inches: 3 },
+    {
+      id: "marine",
+      name: "Marine",
+      base_diameter_mm: 32,
+      base_shape: { round: {} },
+      speed_inches: 6,
+    },
+    {
+      id: "marauder",
+      name: "Marauder",
+      base_diameter_mm: 32,
+      base_shape: { round: {} },
+      speed_inches: 3,
+    },
   ],
   deployment_cards: [
     {
@@ -386,7 +398,7 @@ describe("Deploy", () => {
     expect(board.setDeployPick).toHaveBeenLastCalledWith({ edges: [edge], reach, ghost: null });
     act(() => play.tap(null, to));
     expect(play.staged()).toEqual({ kind: "deploy", unit: 4, leader: 0, from, to });
-    const ghost = { at: to, from, radius: 63, ok: true };
+    const ghost = { at: to, from, base: { circle: { radius: 63 } }, facing: 0, ok: true };
     expect(board.setDeployPick).toHaveBeenLastCalledWith({ edges: [edge], reach, ghost });
     expect(play.preview()).toEqual({ lines: ['Deploy 4.00"'], ready: true, lost: [] });
     act(play.confirm);
@@ -406,7 +418,7 @@ describe("Deploy", () => {
       ready: false,
       lost: [],
     });
-    const ghost = { at: to, from, radius: 63, ok: false };
+    const ghost = { at: to, from, base: { circle: { radius: 63 } }, facing: 0, ok: false };
     expect(board.setDeployPick).toHaveBeenLastCalledWith({ edges: [edge], reach, ghost });
     act(play.confirm);
     expect(sent).toEqual([]);

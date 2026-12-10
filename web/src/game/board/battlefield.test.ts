@@ -1,12 +1,6 @@
 import { expect, test } from "vitest";
 import type { GameView, Terrain } from "../../gen/engine";
-import {
-  baseReach,
-  deployedUnits,
-  effectiveSize,
-  markersShown,
-  terrainInDrawOrder,
-} from "./battlefield";
+import { deployedUnits, effectiveSize, markersShown, terrainInDrawOrder } from "./battlefield";
 import { unitAt } from "./test-units";
 
 const piece = (size: number, on: number | null): Terrain => ({
@@ -49,10 +43,4 @@ test("no Mission Marker is shown before the Deployment Card places them", () => 
   const markers = [on, { on_battlefield: false }];
   expect(markersShown({ deployment: null, markers } as unknown as GameView)).toEqual([]);
   expect(markersShown({ deployment: "x", markers } as unknown as GameView)).toEqual([on]);
-});
-
-test("baseReach is the radius, or the radius and half spine of an oval or cross", () => {
-  expect(baseReach({ circle: { radius: 63 } })).toBe(63);
-  expect(baseReach({ oval: { radius: 79, half_spine: 118 } })).toBe(197);
-  expect(baseReach({ cross: { radius: 39, half_spine: 158 } })).toBe(197);
 });

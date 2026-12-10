@@ -15,7 +15,7 @@ import type {
 import { toast } from "../../ui/toast";
 import { inputOpening, reactionRow } from "./ability-pick";
 import type { BoardModel } from "../board/board-state";
-import { baseReach } from "../board/battlefield";
+import { baseOfCircle, baseReach } from "../board/base-shape";
 import { tools } from "../tools";
 import { ability_problem_words, problem_words } from "./action-words";
 import { createActivation } from "./activation";
@@ -296,6 +296,9 @@ function abilityPreview(board: BoardModel, path: LeaderPath, sendable: boolean):
  */
 // ponytail: the ghost is always at contact, though the engine sets it further out when the
 // contact spots are held, and it never turns red: telling a refused spot needs a wasm query.
+// For an oval or a cross the engine measures the turned shapes (`contactAimed`); here both are
+// taken by their reach, so the ghost sits as far out as the longest way round and is never
+// overlapping, only sometimes short of contact. Mirror `contactAimed` if playtests mind.
 function aimSpot(
   options: PlayOptions,
   stage: (staged: Staged | null) => void,
@@ -306,15 +309,16 @@ function aimSpot(
   const { thing } = asked;
   const lead = view.units.find((unit) => unit.id === asked.unit)?.models[asked.leader];
   const held = view.units.find((unit) => unit.id === (thing as { unit?: number }).unit);
-  const radius =
-    "token" in thing
-      ? view.tokens.find((token) => token.id === thing.token)?.circle.radius
-      : held?.models[0] && baseReach(held.models[0].base);
-  if (radius === undefined || lead === undefined) return;
+  const token = "token" in thing ? view.tokens.find((each) => each.id === thing.token) : undefined;
+  const shape =
+    token === undefined
+      ? held?.models[0] && { base: held.models[0].base, facing: held.models[0].facing }
+      : { base: baseOfCircle(token.circle), facing: token.circle.facing };
+  if (shape === undefined || lead === undefined) return;
   const tap = onMap(view, world);
-  const at = towards(lead.position, baseReach(lead.base) + radius + 1, tap);
+  const at = towards(lead.position, baseReach(lead.base) + baseReach(shape.base) + 1, tap);
   stage({ kind: "displace", at });
-  options.board.setSpot({ at, radius });
+  options.board.setSpot({ at, ...shape });
 }
 
 /** The point `distance` from `from` on the way to `to`; `to` itself where they are one point. */
