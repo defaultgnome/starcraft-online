@@ -8,7 +8,7 @@
 /* Tailwind v4 dropped the pointer cursor on buttons. */
 @layer base {
   button:not(:disabled),
-  [role="button"],
+  [role="button"]:not([aria-disabled="true"]),
   summary,
   label:has(input) {
     cursor: pointer;

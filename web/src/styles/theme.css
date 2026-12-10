@@ -52,9 +52,9 @@ body{margin:0;background:#020914}
 .btn::after{content:"";position:absolute;inset:1px 1px calc(1px - var(--n)) 1px;z-index:-1;clip-path:var(--sh);background:radial-gradient(ellipse var(--gs) at 50% 100%,color-mix(in srgb,var(--g) var(--gi),transparent),transparent 72%),linear-gradient(180deg,rgba(255,255,255,.14),transparent 42%),linear-gradient(180deg,var(--f0),var(--f1) 58%,var(--f0))}
 .btn i{position:absolute;inset:-3px -3px calc(-3px - var(--n)) -3px;z-index:-2;clip-path:var(--sh);background:color-mix(in srgb,var(--edge) 50%,transparent)}
 .btn i::after{content:"";position:absolute;inset:1px;clip-path:var(--sh);background:rgba(0,0,0,.88)}
-.btn:hover:not(.is-off),.btn.is-hover,.btn:focus-visible:not(.is-off){--gi:95%;filter:drop-shadow(0 0 12px var(--g2)) drop-shadow(0 0 4px var(--g2))}
+.btn:hover:not(.is-off,.is-sel),.btn.is-hover,.btn:focus-visible:not(.is-off,.is-sel){--gi:95%;filter:drop-shadow(0 0 12px var(--g2)) drop-shadow(0 0 4px var(--g2))}
 .btn:focus-visible{outline:2px solid var(--ehi);outline-offset:4px}
-.btn:hover:not(.is-off)::before,.btn.is-hover::before,.btn:focus-visible:not(.is-off)::before{background:linear-gradient(180deg,#fff,var(--edgehi) 35%,var(--edge))}
+.btn:hover:not(.is-off,.is-sel)::before,.btn.is-hover::before,.btn:focus-visible:not(.is-off,.is-sel)::before{background:linear-gradient(180deg,#fff,var(--edgehi) 35%,var(--edge))}
 .btn.is-sel{--gi:100%;--gs:120% 120%;color:#fff;filter:drop-shadow(0 0 14px var(--g)) drop-shadow(0 0 4px var(--g))}
 .btn.is-sel::before{background:linear-gradient(180deg,#fff,var(--edgehi))}
 .btn.is-off{filter:grayscale(.85) brightness(.5);cursor:default}
