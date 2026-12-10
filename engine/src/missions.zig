@@ -10,9 +10,17 @@ const Exec = @import("exec.zig").Exec;
 const GameView = @import("game_view.zig").GameView;
 const Reader = @import("abilities/reader.zig").Reader;
 
+/// A Mission's Victory Points for one player in one Round, by where they came from.
+pub const Points = struct {
+    /// Indexed like `GameView.markers`.
+    markers: [data.DeploymentCard.mission_marker_count]u16 = @splat(0),
+    /// Not tied to one Marker: Divide and Conquer's quarters.
+    other: u16 = 0,
+};
+
 pub const Mission = struct {
     /// Victory Points `player` scores from the Mission in `round`.
-    score: *const fn (reader: *const Reader, player: ids.PlayerId, round: u8) u16,
+    score: *const fn (reader: *const Reader, player: ids.PlayerId, round: u8) Points,
     /// Runs before the Roll-Off for the initiative of `round` (FAQ).
     before_initiative: ?*const fn (exec: *Exec, round: u8) Exec.Error!void = null,
     /// Runs once both players' Victory Points of the Round are added.
@@ -64,20 +72,20 @@ const marker_scoring_round_min = 2;
 /// What one Controlled Mission Marker is worth to `player`; `index` is its place in the view.
 pub const MarkerWorth = fn (view: *const GameView, player: ids.PlayerId, index: usize) u16;
 
-/// The sum over the Markers `player` Controls, for Missions that score them from Round 2.
+/// What each Marker `player` Controls is worth, for Missions that score them from Round 2.
 pub fn controlledMarkerPoints(
     reader: *const Reader,
     player: ids.PlayerId,
     round: u8,
     comptime worth: MarkerWorth,
-) u16 {
-    if (round < marker_scoring_round_min) return 0;
-    var total: u16 = 0;
+) Points {
+    var points: Points = .{};
+    if (round < marker_scoring_round_min) return points;
     for (reader.view.markers, 0..) |marker, index| {
         if (!marker.on_battlefield or marker.controller != player) continue;
-        total +|= worth(reader.view, player, index);
+        points.markers[index] = worth(reader.view, player, index);
     }
-    return total;
+    return points;
 }
 
 /// Rules 9.2 step 4: Markers 1 and 3 are Red's, 2 and 4 Blue's, 5 Neutral (null). `marker` is

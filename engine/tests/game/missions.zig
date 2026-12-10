@@ -196,6 +196,7 @@ test "Supply Drop scores a Controlled Marker the Round it was activated, then re
     try marker(&s, 1, .{ .position = centre, .controller = 1, .activated = false });
     try score(&s);
     try expectEqual([2]u16{ 2, 0 }, points(&s));
+    try expectEqual(0, s.view().players[0].score_log[0].marker.?);
     try expect(!s.view().markers[0].on_battlefield);
     try expect(s.view().markers[1].on_battlefield);
 }
@@ -212,6 +213,8 @@ test "R-072 Divide and Conquer gives 1 VP a quarter, counting only Units wholly 
     _ = try deployed(&s, 1, .marine, 9, .{ .x = 2200, .y = 1700 });
     try score(&s);
     try expectEqual([2]u16{ 1, 0 }, points(&s));
+    try expectEqual(null, s.view().players[0].score_log[0].marker);
+    try expectEqual(1, s.view().players[0].score_log[0].amount);
 }
 
 test "Divide and Conquer counts a Unit controlling a Marker as 1 more Supply" {
@@ -232,6 +235,7 @@ test "Divide and Conquer gives 2 VP for Controlling Marker 5" {
     try s.forceDice(&.{ 6, 6, 1, 1 });
     try score(&s);
     try expectEqual([2]u16{ 2, 0 }, points(&s));
+    try expectEqual(4, s.view().players[0].score_log[0].marker.?);
 }
 
 const typhoon_ground: engine.Battlefield = .{ .width = 5400, .height = 3600, .terrain = &.{} };
@@ -421,6 +425,16 @@ test "Artefact Hunt scores claimed and unclaimed Markers at the end of Round 5" 
     // Red: 4 for the claim at home and 2 for Marker 1; Marker 3 is claimed by Blue. Blue: 2
     // for Marker 4; Marker 2 is claimed by Red, and its own claim is not at home.
     try expectEqual([2]u16{ 6, 2 }, points(&s));
+    const red = s.view().players[0].score_log;
+    try expectEqual(2, red.len);
+    try expectEqual(0, red[0].marker.?);
+    try expectEqual(2, red[0].amount);
+    try expectEqual(1, red[1].marker.?);
+    try expectEqual(4, red[1].amount);
+    const blue = s.view().players[1].score_log;
+    try expectEqual(1, blue.len);
+    try expectEqual(3, blue[0].marker.?);
+    try expectEqual(2, blue[0].amount);
 }
 
 test "a carrier returned to Reserves drops the Marker where it stood" {

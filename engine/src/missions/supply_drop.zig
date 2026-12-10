@@ -4,7 +4,8 @@
 const std = @import("std");
 const assert = std.debug.assert;
 const ids = @import("../ids.zig");
-const Mission = @import("../missions.zig").Mission;
+const missions = @import("../missions.zig");
+const Mission = missions.Mission;
 const Exec = @import("../exec.zig").Exec;
 const MissionMarker = @import("../marker.zig").MissionMarker;
 const Reader = @import("../abilities/reader.zig").Reader;
@@ -32,13 +33,15 @@ pub const skirmish: Mission = .{
     .after_scoring = removeScored,
 };
 
-fn score(reader: *const Reader, player: ids.PlayerId, round: u8) u16 {
+fn score(reader: *const Reader, player: ids.PlayerId, round: u8) missions.Points {
     _ = round;
-    var total: u16 = 0;
-    for (reader.view.markers) |marker| {
-        if (scores(marker) and marker.controller == player) total +|= marker.activated_round;
+    var points: missions.Points = .{};
+    for (reader.view.markers, 0..) |marker, index| {
+        if (scores(marker) and marker.controller == player) {
+            points.markers[index] = marker.activated_round;
+        }
     }
-    return total;
+    return points;
 }
 
 fn scores(marker: MissionMarker) bool {

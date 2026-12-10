@@ -25,7 +25,7 @@ pub const skirmish = variant(.{ .claimed_at_home = 3, .unclaimed = 1 });
 
 fn variant(comptime worth: Worth) missions.Mission {
     const scorer = struct {
-        fn score(reader: *const Reader, player: ids.PlayerId, round: u8) u16 {
+        fn score(reader: *const Reader, player: ids.PlayerId, round: u8) missions.Points {
             _ = round;
             return finalPoints(reader.view, player, worth);
         }
@@ -34,19 +34,20 @@ fn variant(comptime worth: Worth) missions.Mission {
 }
 
 /// Nothing but destroyed Supply until the end of the last Round.
-fn finalPoints(view: *const GameView, player: ids.PlayerId, worth: Worth) u16 {
-    if (!supply.isFinalRound(view)) return 0;
-    var total: u16 = 0;
+fn finalPoints(view: *const GameView, player: ids.PlayerId, worth: Worth) missions.Points {
+    var points: missions.Points = .{};
+    if (!supply.isFinalRound(view)) return points;
     for (view.units) |*unit| {
-        if (unit.owner != player or unit.carrying_marker == null) continue;
-        if (atHome(view, unit)) total +|= worth.claimed_at_home;
+        const marker = unit.carrying_marker orelse continue;
+        if (unit.owner != player) continue;
+        if (atHome(view, unit)) points.markers[marker] +|= worth.claimed_at_home;
     }
     for (0..view.markers.len) |index| {
         if (missions.affinity(index) != view.players[player].colour) continue;
         if (!printed(view, index)) continue;
-        if (!carriedBy(view, 1 - player, index)) total +|= worth.unclaimed;
+        if (!carriedBy(view, 1 - player, index)) points.markers[index] +|= worth.unclaimed;
     }
-    return total;
+    return points;
 }
 
 /// Whether the Deployment Card has this Marker at all.

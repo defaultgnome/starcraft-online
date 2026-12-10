@@ -5,7 +5,8 @@ const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const marker_control = @import("../rules/marker_control.zig");
 const objectiveSupply = @import("../rules/supply.zig").objectiveSupply;
-const Mission = @import("../missions.zig").Mission;
+const missions = @import("../missions.zig");
+const Mission = missions.Mission;
 const Reader = @import("../abilities/reader.zig").Reader;
 const circleOf = @import("../abilities/reader.zig").circleOf;
 const Unit = @import("../unit.zig").Unit;
@@ -19,7 +20,7 @@ const holder_supply_bonus = 1;
 
 pub const mission: Mission = .{ .score = score };
 
-fn score(reader: *const Reader, player: ids.PlayerId, round: u8) u16 {
+fn score(reader: *const Reader, player: ids.PlayerId, round: u8) missions.Points {
     _ = round;
     const board = reader.loadBoard();
     var supply: [quarter_count][ids.player_count]u16 = @splat(@splat(0));
@@ -29,15 +30,15 @@ fn score(reader: *const Reader, player: ids.PlayerId, round: u8) u16 {
         const held: u8 = if (controlsMarker(reader, board, unit)) holder_supply_bonus else 0;
         supply[quarter][unit.owner] +|= objectiveSupply(reader, unit.id, held);
     }
-    var total: u16 = 0;
+    var points: missions.Points = .{};
     for (supply) |held| {
-        if (held[player] > held[1 - player]) total += quarter_victory_points;
+        if (held[player] > held[1 - player]) points.other += quarter_victory_points;
     }
     const marker = reader.view.markers[centre_marker];
     if (marker.on_battlefield and marker.controller == player) {
-        total += centre_marker_victory_points;
+        points.markers[centre_marker] = centre_marker_victory_points;
     }
-    return total;
+    return points;
 }
 
 /// R-072: the quarter every Base of the Unit is wholly in, if there is one. A Base touching a

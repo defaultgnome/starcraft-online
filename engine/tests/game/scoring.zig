@@ -201,6 +201,18 @@ test "Hold Position, Gather the Resources and Fire in the Sky score by Marker co
     }
 }
 
+test "Mission VP is logged per Marker" {
+    var s = try heldByRed(.hold_position);
+    defer s.deinit();
+    try score(&s);
+    const log = s.view().players[0].score_log;
+    try expectEqual(3, log.len);
+    for (log, [_]struct { u8, u16 }{ .{ 0, 1 }, .{ 1, 2 }, .{ 4, 1 } }) |entry, want| {
+        try expectEqual(want[0], entry.marker.?);
+        try expectEqual(want[1], entry.amount);
+    }
+}
+
 test "R-071 a lead of 10 Victory Points wins at once" {
     var s = try begin(open_ground, .frontlines, 2);
     defer s.deinit();
@@ -221,6 +233,9 @@ test "R-079 a wiped out player gives the survivor 10 Victory Points and the game
     try expectEqual(.{ 10, 0 }, points(&s));
     try expectEqual(.final_score, s.view().result.?.reason);
     try expectEqual(0, s.view().result.?.winner.?);
+    const bonus = s.view().players[0].score_log[0];
+    try expectEqual(10, bonus.amount);
+    try expectEqual(null, bonus.marker);
 }
 
 test "the last Round ends the game, Units still in Reserves counting as destroyed" {
