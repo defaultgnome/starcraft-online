@@ -28,6 +28,8 @@ export interface MovePreview {
   hand_problem: FollowersCheckProblem | null;
   /** What the player put down, legal or not. */
   placed: HandPlaced[];
+  /** The most the move may go (1/100 inch); null where the engine does not say. */
+  reach: number | null;
 }
 
 export interface Sight {
@@ -56,7 +58,7 @@ export function previewOf(
   if (engine === null || move === null) return waiting;
   const answer = answerOf(engine.previewMove(view, move, placed));
   if (answer.kind !== "ok") return answer;
-  const { check, spots, followers_check } = answer.value;
+  const { check, spots, followers_check, reach } = answer.value;
   const value: MovePreview = {
     move,
     check,
@@ -65,11 +67,12 @@ export function previewOf(
     manual: [],
     hand_problem: null,
     placed,
+    reach,
   };
   if (check.problem !== null) return { kind: "ok", value };
   const lost = spots.filter((spot) => spot.at === null).map((spot) => spot.model);
   const automatic = { ...value, followers: spots, lost };
-  // The engine checks the hand placement only once every lost Model is placed (R-081).
+  // The engine checks the hand placement once it covers every lost Model (R-081).
   if (followers_check === null) return { kind: "ok", value: automatic };
   if (followers_check.problem !== null) {
     return { kind: "ok", value: { ...automatic, hand_problem: followers_check.problem } };

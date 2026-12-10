@@ -11,6 +11,7 @@ import type { UnitModel } from "../view-model";
 import { action_labels } from "./action-words";
 import { AbilityPicker } from "./AbilityPicker";
 import { asksAction, passLabel } from "./decision";
+import { FormationControls } from "./FormationControls";
 import { PickMenu } from "./PickMenu";
 import { usePetalKeys } from "./play-keys";
 import type { FireTarget, Play } from "./play-state";
@@ -123,7 +124,8 @@ function Ring(props: RingProps) {
     picking() === null &&
     (props.play.ability() !== null ||
       props.play.menu() !== null ||
-      props.play.preview().lines.length > 0);
+      props.play.formationShown() ||
+      (props.play.preview().lines.length > 0 && props.play.readout() === null));
   // The card stays while panning or when the Unit is off the board: it holds picks only it has.
   const cardBox = () => {
     const size = props.board.size();
@@ -149,6 +151,11 @@ function Ring(props: RingProps) {
       <Show when={showsCard()}>
         <PickCard play={props.play} spot={cardSpot(cardBox(), props.board.size())} />
       </Show>
+      {/* The readout at the ghost says it to the eye; this says it to a screen reader, with
+          or without the card. */}
+      <div role="status" class="sr-only">
+        <For each={props.play.readout()?.lines ?? []}>{(line) => <p>{line}</p>}</For>
+      </div>
     </div>
   );
 }
@@ -251,8 +258,12 @@ function PickCard(props: { play: Play; spot: ReturnType<typeof cardSpot> }) {
     >
       <AbilityPicker ability={props.play.ability()} />
       <PickMenu play={props.play} />
+      <FormationControls play={props.play} />
+      {/* With a readout at the ghost, the ring's own status region says the lines. */}
       <div role="status" class="tl text-xs empty:hidden">
-        <For each={props.play.preview().lines}>{(line) => <p>{line}</p>}</For>
+        <For each={props.play.readout() === null ? props.play.preview().lines : []}>
+          {(line) => <p>{line}</p>}
+        </For>
       </div>
     </div>
   );

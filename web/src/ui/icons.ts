@@ -54,6 +54,7 @@ export const ICONS = {
   "end-turn": '<rect x="5" y="5" width="14" height="14"/>',
   lock: '<rect x="5" y="11" width="14" height="10"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   eye,
+  reset: '<path d="M4 12a8 8 0 1 0 2.6-5.9M4 4v5h5"/>',
   fit: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',
   "eye-off": `${eye}<path d="M4 4l16 16"/>`,
   discord:

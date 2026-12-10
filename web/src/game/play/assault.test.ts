@@ -91,13 +91,21 @@ function setup(actions: ActionKind[], first: Decision = activation(), broken: Br
       showDraft: vi.fn(),
       setDeployPick: vi.fn(),
       setMarked: vi.fn(),
+      setReadout: vi.fn(),
       setPlaced: vi.fn(),
       setDraft: vi.fn((move: Move | null) => void setDraft(move)),
       preview: () => {
         const move = draft();
         if (move === null) return { kind: "waiting" };
         const check = { problem: broken.problem ?? null, path: [], length: 540 };
-        const rest = { followers: [], lost: [], manual: [], hand_problem: null, placed: [] };
+        const rest = {
+          followers: [],
+          lost: [],
+          manual: [],
+          hand_problem: null,
+          placed: [],
+          reach: null,
+        };
         return { kind: "ok", value: { move, check, ...rest } };
       },
     };

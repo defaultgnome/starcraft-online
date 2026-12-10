@@ -1,5 +1,6 @@
 // The path being picked for a Move, Run, Disengage or Charge move: its Leading Model, its end,
 // its preview.
+import { createSignal } from "solid-js";
 import { byId } from "../../data/ids";
 import type { Engine } from "../../engine/engine";
 import type { GameView, Move, MoveKind, Point, Unit } from "../../gen/engine";
@@ -25,6 +26,8 @@ export interface Preview {
   lost: number[];
   /** A Disengage that fails (R-063). */
   failed?: boolean;
+  /** The Action is refused or its placement was: drawn red at the ghost. */
+  bad?: true;
   /** The Unit whose Models go, where it is not the selected one (an ability's move). */
   mover?: number;
 }
@@ -40,8 +43,15 @@ interface Pick {
   targets: number[] | null;
   /** Where the end was last staged; null before the first. */
   end: Point | null;
-  /** Trailing followers the player put down by hand for that end (R-001). */
+  /** Every follower as staged for that end: the hand placements, and Keep shape's. */
   placed: HandPlaced[];
+  /** What the player put down by hand (R-001), as an offset from the end, unclamped. */
+  hands: Hand[];
+}
+
+interface Hand {
+  model: number;
+  by: Point;
 }
 
 /**
@@ -50,6 +60,14 @@ interface Pick {
  */
 const reach_distance_world_max = 3000;
 
+/** Soft limit: world units around the ghost's Base that still count as pointing at it. */
+const ghost_slop_world = 40;
+
+/** How the Models after the Leading Model are placed. Session-only, like the board's tools. */
+export type Formation = "auto" | "keep";
+const [formation, setFormation] = createSignal<Formation>("auto");
+export { formation };
+
 const unknown_declaration =
   "The declared Leading Model and targets are not known here; Confirm checks them.";
 
@@ -57,30 +75,51 @@ const unknown_declaration =
 export function createPathPick(options: PathPickOptions) {
   // A plain value: drag frames of one tick must see each other's Leading Model.
   let pick: Pick | null = null;
+  // Beside it, for the Formation control: the Unit whose path is open.
+  const [open, setOpen] = createSignal<number | null>(null, { ownedWrite: true });
+  // How many Models the player put by hand (not Keep shape's), for the Reset chip.
+  const [handed, setHanded] = createSignal(0, { ownedWrite: true });
 
-  const stageEnd = (to: Point, placed: HandPlaced[] = []) => {
+  // The hands go with the end, and Keep shape is rebuilt from the start, so an edge clamp
+  // never bends what comes back.
+  const layout = (to: Point, mode: Formation): HandPlaced[] => {
+    if (pick === null) return [];
+    const view = options.view();
+    const placed = pick.hands.map(({ model, by }) => ({
+      model,
+      at: onMap(view, offsetBy(to, by)),
+    }));
+    if (mode !== "keep") return placed;
+    const starts = byId(view.units, pick.unit)?.models.map((m) => m.position) ?? [];
+    return keptShape(starts, pick.leader, to, placed, view);
+  };
+  const stageEnd = (to: Point, mode: Formation = formation()) => {
     if (pick === null) return;
+    const placed = layout(to, mode);
     pick.end = to;
     pick.placed = placed;
+    setHanded(pick.hands.length);
     const { unit, kind, leader } = pick;
     options.board.setDraft(moveOf(pick, to));
     options.board.setPlaced(placed);
     options.stage({ kind, unit, leader, to });
   };
-  // The models a drag may place by hand: those the engine cannot place, and those already put.
-  const trailing = (): number[] => {
-    const answer = options.board.preview();
-    const same = answer.kind === "ok" && answer.value.move.unit === pick?.unit;
-    const lost = answer.kind === "ok" && same ? answer.value.lost : [];
-    return [...lost, ...(pick?.placed ?? []).map((hand) => hand.model)];
-  };
   const place = (phase: LeadingModelDrag["phase"], model: number, at: Point) => {
     if (pick === null || pick.end === null) return;
-    const others = pick.placed.filter((hand) => hand.model !== model);
-    stageEnd(pick.end, phase === "cancel" ? others : [...others, { model, at }]);
+    const others = pick.hands.filter((hand) => hand.model !== model);
+    const by = { x: at.x - pick.end.x, y: at.y - pick.end.y };
+    pick.hands = phase === "cancel" ? others : [...others, { model, by }];
+    stageEnd(pick.end);
+  };
+  const reset = (mode: Formation = formation()) => {
+    if (pick === null || pick.end === null) return;
+    pick.hands = [];
+    stageEnd(pick.end, mode);
   };
   const begin = (next: Pick) => {
     pick = next;
+    setOpen(next.unit);
+    setHanded(0);
     const { unit, leader, distance } = next;
     const reach = distance === null ? null : Math.min(distance, reach_distance_world_max);
     options.board.setReach({ unit, leader, distance: reach });
@@ -89,27 +128,76 @@ export function createPathPick(options: PathPickOptions) {
   };
   const start = (unit: number, kind: PathKind, leader: number) => {
     const stuck = kind === "disengage" ? stuckAt(options, unit, leader) : null;
-    begin({ unit, kind, leader, stuck, distance: null, targets: [], end: null, placed: [] });
+    begin({
+      unit,
+      kind,
+      leader,
+      stuck,
+      distance: null,
+      targets: [],
+      end: null,
+      placed: [],
+      hands: [],
+    });
   };
 
   return {
     start,
     startCharge(unit: number, distance: number, { leader, targets }: Declared) {
       const kind = "charge_move";
-      begin({ unit, kind, leader, stuck: null, distance, targets, end: null, placed: [] });
+      begin({
+        unit,
+        kind,
+        leader,
+        stuck: null,
+        distance,
+        targets,
+        end: null,
+        placed: [],
+        hands: [],
+      });
     },
     drop() {
       pick = null;
+      setOpen(null);
+      setHanded(0);
       options.board.setReach(null);
       options.board.setDraft(null);
       options.board.setPlaced([]);
     },
+    /** The Unit whose path is open, as a signal. */
+    open,
+    formation,
+    setFormation(mode: Formation) {
+      if (mode === formation()) return;
+      setFormation(mode);
+      // Another mode starts over: the hand placements were made for the one before.
+      reset(mode);
+    },
+    /** How many Models were put by hand. */
+    handed,
+    /** Drops the Models placed by hand (Keep shape keeps its shape). */
+    reset: () => reset(),
+    /** Another path kind, keeping the end and the hand placements; false if it cannot. */
+    rekind(unit: number, kind: PathKind): boolean {
+      if (pick === null || pick.unit !== unit || pick.end === null || pick.stuck !== null) {
+        return false;
+      }
+      if (pick.kind === kind || !isSwap(pick.kind) || !isSwap(kind)) return false;
+      pick.kind = kind;
+      stageEnd(pick.end);
+      return true;
+    },
     draggable: (unit: Unit) => pick?.unit === unit.id,
     drag({ phase, unit, leading_model, to }: LeadingModelDrag) {
       if (pick === null || pick.unit !== unit) return;
-      const by_hand = pick.leader !== leading_model && trailing().includes(leading_model);
+      // After an end, any Model but the Leading Model is put down by hand.
+      const by_hand = pick.leader !== leading_model && pick.end !== null && pick.stuck === null;
       if (by_hand) return place(phase, leading_model, to);
       if (phase === "cancel") {
+        pick.end = null;
+        pick.placed = [];
+        pick.hands = [];
         options.board.setDraft(null);
         options.board.setPlaced([]);
         return options.stage(null);
@@ -124,6 +212,10 @@ export function createPathPick(options: PathPickOptions) {
     /** A tap on empty board says where to go, when a path is being picked. */
     tapEnd(world: Point): boolean {
       if (pick === null) return false;
+      const staged =
+        pick.end === null ? null : { unit: pick.unit, leader: pick.leader, to: pick.end };
+      // The first click on the ghost is half of a double: it does not nudge the end.
+      if (staged !== null && onGhost(options.view(), staged, world)) return true;
       stageEnd(onMap(options.view(), world));
       return true;
     },
@@ -166,6 +258,37 @@ function moveOf({ unit, kind, leader, distance, targets }: Pick, to: Point): Mov
   return { kind: move_kinds[kind], unit, leader, to, waypoints, distance, charge_targets, ability };
 }
 
+const isSwap = (kind: Pick["kind"]) => kind === "move" || kind === "run";
+
+const offsetBy = (end: Point, by: Point): Point => ({ x: end.x + by.x, y: end.y + by.y });
+
+/** `placed`, and every other Model but the leader at its start plus the leader's offset. */
+export function keptShape(
+  starts: Point[],
+  leader: number,
+  end: Point,
+  placed: HandPlaced[],
+  map: { map: GameView["map"] },
+): HandPlaced[] {
+  const from = starts[leader];
+  if (from === undefined) return placed;
+  const kept = starts.flatMap((at, model) => {
+    if (model === leader || placed.some((hand) => hand.model === model)) return [];
+    return [{ model, at: onMap(map, { x: at.x + end.x - from.x, y: at.y + end.y - from.y }) }];
+  });
+  return [...placed, ...kept];
+}
+
+/** Whether a tapped place is the staged end's ghost. */
+export function onGhost(
+  view: GameView,
+  staged: { unit: number; leader: number; to: Point },
+  world: Point,
+): boolean {
+  const radius = byId(view.units, staged.unit)?.models[staged.leader]?.base.circle.radius ?? 0;
+  return Math.hypot(world.x - staged.to.x, world.y - staged.to.y) <= radius + ghost_slop_world;
+}
+
 function sameEnd(move: Move, { unit, leader, to }: PathStaged): boolean {
   return move.unit === unit && move.leader === leader && move.to.x === to.x && move.to.y === to.y;
 }
@@ -173,7 +296,7 @@ function sameEnd(move: Move, { unit, leader, to }: PathStaged): boolean {
 export type PathStaged = Extract<Staged, { kind: PathKind | "charge_move" }>;
 
 /** A tapped place as the engine takes it: whole units, on the map. */
-export function onMap(view: GameView, world: Point): Point {
+export function onMap(view: { map: GameView["map"] }, world: Point): Point {
   const { width, height } = view.map;
   const within = (value: number, max: number) => Math.min(Math.max(Math.round(value), 0), max);
   return { x: within(world.x, width), y: within(world.y, height) };
@@ -205,21 +328,22 @@ function previewOf(staged: PathStaged, board: BoardModel, blind: boolean): Previ
   const not_ready = { ready: false, lost: [] };
   if (answer.kind === "failed") return { ...not_ready, lines: [answer.message] };
   if (answer.kind === "waiting") return { ...not_ready, lines: [] };
-  const { move, check, lost, hand_problem } = answer.value;
+  const { move, check, lost, hand_problem, reach } = answer.value;
   // An answer about an earlier drag frame says nothing of this one.
   if (!sameEnd(move, staged)) return { ...not_ready, lines: [] };
   if (check.problem === "disengage_fails") {
     const lines = [problem_words.disengage_fails];
-    return { lines, ready: true, lost: [staged.leader], failed: true };
+    return { lines, ready: true, lost: [staged.leader], failed: true, bad: true };
   }
   const label = staged.kind === "charge_move" ? action_labels.charge : action_labels[staged.kind];
-  const lines = [`${label} ${inchLabel(check.length)}`];
+  const of = reach === null ? "" : ` / ${inchLabel(reach)}`;
+  const lines = [`${label} ${inchLabel(check.length)}${of}`];
   if (check.problem !== null) {
-    return { lines: [...lines, problem_words[check.problem]], ready: blind, lost: [] };
+    return { lines: [...lines, problem_words[check.problem]], ready: blind, lost: [], bad: true };
   }
   if (hand_problem !== null) {
     // Still sendable: the player may accept the removal instead of placing again.
-    return { lines: [...lines, hand_words[hand_problem]], ready: true, lost };
+    return { lines: [...lines, hand_words[hand_problem]], ready: true, lost, bad: true };
   }
   return { lines, ready: true, lost };
 }

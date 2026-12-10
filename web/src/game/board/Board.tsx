@@ -46,6 +46,7 @@ export function Board(props: { board: BoardModel }) {
   const pointerOf = (event: PointerEvent): Pointer => ({
     id: event.pointerId,
     screen: screenOf(event.currentTarget as Element, event),
+    time: event.timeStamp,
     // Space plus drag pans, like the middle button.
     button: keys.spaceHeld() && event.button === left_button ? middle_button : event.button,
     type:

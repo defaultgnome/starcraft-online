@@ -12,12 +12,13 @@ import type {
   Point,
   ServerMessageRejectReason,
 } from "../../gen/engine";
+import { byId } from "../../data/ids";
 import { toast } from "../../ui/toast";
 import { inputOpening, reactionRow } from "./ability-pick";
-import type { BoardModel } from "../board/board-state";
+import type { BoardModel, Readout } from "../board/board-state";
 import { tools } from "../tools";
 import { ability_problem_words, problem_words } from "./action-words";
-import { createActivation } from "./activation";
+import { createActivation, isPathStaged } from "./activation";
 import { casualtyMenu } from "./casualties";
 import { createChargeMemory, type Declared } from "./charge-memory";
 import { asksAction, deciderOf, passLabel, topDecision } from "./decision";
@@ -109,6 +110,7 @@ export function createPlay(options: PlayOptions) {
   return {
     decision,
     yours,
+    ...pathControlsOf(options, activation, { yours, staged, preview }),
     hover: createDraftPreview(options, decision, staged, yours),
     staged,
     stage,
@@ -131,6 +133,40 @@ export function createPlay(options: PlayOptions) {
     received: receiverOf(memory, sender),
     rejected: sender.rejected,
   };
+}
+
+/** The readout beside the ghost of a staged move, and the Formation control. */
+function pathControlsOf(
+  options: PlayOptions,
+  activation: Activation,
+  {
+    yours,
+    staged,
+    preview,
+  }: { yours: () => boolean; staged: () => Staged | null; preview: () => Preview },
+) {
+  const readout = createMemo(() => readoutOf(staged(), preview()));
+  createEffect(readout, (next) => options.board.setReadout(next));
+  return {
+    readout,
+    formation: activation.formation,
+    setFormation: activation.setFormation,
+    resetPlaced: activation.resetPlaced,
+    /** The control shows: a path is open for a Unit of more than one Model. */
+    formationShown: () => {
+      const unit = activation.pathUnit();
+      const models = unit === null ? 0 : (byId(options.view().units, unit)?.models.length ?? 0);
+      return yours() && models > 1;
+    },
+    /** Some Model was put down by hand (Keep shape's own placements do not count). */
+    hasPlaced: () => activation.handed() > 0,
+  };
+}
+
+/** What is drawn beside the ghost of a staged path: its words, red when it is refused. */
+function readoutOf(staged: Staged | null, preview: Preview): Readout | null {
+  if (staged === null || !isPathStaged(staged) || preview.lines.length === 0) return null;
+  return { lines: preview.lines, bad: preview.bad === true };
 }
 
 /** The staged attack's target tapped again: a second click sends, as on a petal. */
@@ -206,8 +242,24 @@ function createFiring(parts: Firing) {
         return target.entry.choose();
     }
   };
+  const fire = (target: FireTarget) => {
+    if (!yours() || parts.pending()) return;
+    if (!armed(target)) return arm(target);
+    if (confirmable()) parts.confirm();
+  };
   return {
     armed,
+    // A second tap on the staged move's ghost (or on the end a first tap just staged) sends it in
+    // one gesture, by design: it still needs `confirmable`, and the C7 warning still shows.
+    /** A second tap on the staged move's ghost sends it, as a petal's second click does. */
+    doubleTap(world: Point): boolean {
+      const picked = staged();
+      if (picked === null || !activation.onGhost(picked, world)) return false;
+      const action = activation.action();
+      if (action === null) parts.confirm();
+      else fire({ kind: "action", action });
+      return true;
+    },
     /** A tap on the board; the staged attack's target again sends it, as a petal does. */
     tap(unit: number | null, world: Point) {
       if (!resent(staged(), unit, () => confirmable() && parts.confirm())) {
@@ -216,11 +268,7 @@ function createFiring(parts: Firing) {
     },
     /** Armed and sendable: a second click sends. */
     ready: (target: FireTarget) => armed(target) && confirmable(),
-    fire(target: FireTarget) {
-      if (!yours() || parts.pending()) return;
-      if (!armed(target)) return arm(target);
-      if (confirmable()) parts.confirm();
-    },
+    fire,
     /** Esc: unstage, else disarm the Action, else deselect the Unit. */
     back() {
       if (parts.pending()) return;

@@ -435,6 +435,16 @@ test "checkMove judges an ability's path by the ability's own rule" {
     try expectAbility("ravager_morph", "{\"x\":700,\"y\":1100}", "\"problem\":\"not_previewed\"");
 }
 
+test "previewMove says the reach: the Speed, or the distance of an ability's move" {
+    const move = "\"move\":{\"unit\":1,\"leader\":0,\"to\":{\"x\":700,\"y\":1100}";
+    const speed = move ++ "},\"placed\":[]";
+    try expectContains(abi.queryJson("previewMove"), view_json, speed, "\"reach\":400");
+    const leg = move ++ ",\"ability\":\"leg_enhancements\"},\"placed\":[]";
+    try expectContains(abi.queryJson("previewMove"), view_json, leg, "\"reach\":200");
+    const blink = move ++ ",\"ability\":\"blink\"},\"placed\":[]";
+    try expectContains(abi.queryJson("previewMove"), view_json, blink, "\"reach\":null");
+}
+
 test "checkMove lets only a PLACE without keep-out engage, and only in Assault" {
     const assault = try std.mem.replaceOwned(u8, gpa, view_json, "\"movement\"", "\"assault\"");
     defer gpa.free(assault);

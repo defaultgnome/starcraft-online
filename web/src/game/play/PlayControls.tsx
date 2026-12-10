@@ -8,6 +8,7 @@ import { AbilityPicker } from "./AbilityPicker";
 import { CoherencyWarning } from "./CoherencyWarning";
 import { asksAction, asksQuestion, decisionLine, passLabel, turnLine } from "./decision";
 import { DecisionPrompt } from "./DecisionPrompt";
+import { FormationControls } from "./FormationControls";
 import { PickMenu } from "./PickMenu";
 import { usePlayKeys } from "./play-keys";
 import type { Play } from "./play-state";
@@ -144,7 +145,11 @@ function Card(props: Strip & { decision: Decision }) {
       </Show>
       <AbilityPicker ability={props.play.ability()} />
       <PickMenu play={props.play} />
-      <div role="status" class="tl text-xs empty:hidden">
+      <FormationControls play={props.play} />
+      <div
+        role="status"
+        class={["tl text-xs empty:hidden", { "sr-only": props.play.readout() !== null }]}
+      >
         <For each={props.play.preview().lines}>{(line) => <p>{line}</p>}</For>
       </div>
     </div>
