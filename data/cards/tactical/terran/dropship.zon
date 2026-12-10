@@ -3,7 +3,7 @@
     .name = "Dropship",
     .faction = .terran,
     .wave = 1,
-    .cost_gas = 35, // rulebook 12.11: 40
+    .cost_gas = 35,
     .unique = true,
     .slots = .{ .core = 1, .support = 1 },
     .resource = 1,

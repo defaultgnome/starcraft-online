@@ -13,7 +13,7 @@
     .size = 2,
     .base_diameter_mm = 32,
     .composition = .{
-        .{ .models = 3, .cost_minerals = 190 }, // rulebook 12.10: 200
+        .{ .models = 3, .cost_minerals = 190 },
     },
     .supply = .{
         .{ .models_min = 1, .supply = 0 },
@@ -91,7 +91,7 @@
         .{
             .id = .glial_reconstitution,
             .name = "Glial Reconstitution",
-            .cost_minerals = .{10}, // rulebook 12.10: 20
+            .cost_minerals = .{10},
             .ability = .{
                 .id = .glial_reconstitution,
                 .name = "Glial Reconstitution",

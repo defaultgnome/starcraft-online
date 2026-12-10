@@ -12,8 +12,8 @@
     .size = 2,
     .base_diameter_mm = 50,
     .composition = .{
-        .{ .models = 2, .cost_minerals = 160 }, // rulebook 12.10: 150
-        .{ .models = 4, .cost_minerals = 290 }, // rulebook 12.10: 280
+        .{ .models = 2, .cost_minerals = 160 },
+        .{ .models = 4, .cost_minerals = 290 },
     },
     .supply = .{
         .{ .models_min = 1, .supply = 0 },
@@ -105,7 +105,7 @@
         .{
             .id = .veteran_of_tarsonis,
             .name = "Veteran of Tarsonis",
-            .cost_minerals = .{ 20, 40 }, // rulebook 12.10: 20, 30
+            .cost_minerals = .{ 20, 40 },
             .ability = .{
                 .id = .veteran_of_tarsonis,
                 .name = "Veteran of Tarsonis",

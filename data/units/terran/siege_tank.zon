@@ -8,7 +8,7 @@
     .armour = 5,
     .evade = null,
     .hit_points = 14,
-    .size = 2, // printed "2 (3 in Siege Mode)"
+    .size = 2, // 3 while it has SIEGE MODE (engine: siege_mode_size)
     .base_diameter_mm = 150,
     .composition = .{
         .{ .models = 1, .cost_minerals = 220 },
