@@ -93,12 +93,12 @@ describe("a Unit as its taken Upgrades leave it", () => {
     hit_points: 2,
     weapons: [weapon("strike"), weapon("c_14_rifle")],
   } as unknown as UnitProfile;
-  const shown = (taken: Upgrade[]) =>
-    carriedBy(profile, taken).weapons.map((row) => [row.weapon.id, row.from]);
+  const shown = (taken: Upgrade[], models = 6) =>
+    carriedBy(profile, taken, models).weapons.map((row) => [row.weapon.id, row.from]);
   const replace = { replace_weapon: { replaced: "strike", weapon: weapon("bayonet") } };
 
   it("is the printed card when none is taken", () => {
-    expect(carriedBy(profile, []).hit_points).toBe(2);
+    expect(carriedBy(profile, [], 6).hit_points).toBe(2);
     expect(shown([])).toEqual([
       ["strike", null],
       ["c_14_rifle", null],
@@ -111,7 +111,7 @@ describe("a Unit as its taken Upgrades leave it", () => {
       upgrade("Bayonet", [replace]),
       upgrade("Rocket", [{ add_weapon: weapon("rocket_launcher") }], true),
     ];
-    expect(carriedBy(profile, taken).hit_points).toBe(3);
+    expect(carriedBy(profile, taken, 6).hit_points).toBe(3);
     expect(shown(taken)).toEqual([
       ["c_14_rifle", null],
       ["bayonet", "Bayonet"],
@@ -127,6 +127,16 @@ describe("a Unit as its taken Upgrades leave it", () => {
     ]);
   });
 
+  it("drops the traded weapon once only Specialist Models are left", () => {
+    const agg = upgrade("AGG", [replace], true);
+    const rocket = upgrade("Rocket", [{ add_weapon: weapon("rocket_launcher") }], true);
+    const ids = (taken: Upgrade[], models: number) => shown(taken, models).map(([id]) => id);
+    expect(ids([agg], 1)).toEqual(["c_14_rifle", "bayonet"]);
+    expect(ids([agg, agg], 2)).not.toContain("strike");
+    // The one Model left is the earlier Specialist's, so nobody trades (R-045).
+    expect(ids([rocket, agg], 1)).toContain("strike");
+  });
+
   it("changes a weapon's keywords and Surge, even one a later Upgrade brings", () => {
     const taken = [
       upgrade("Laser", [
@@ -136,7 +146,7 @@ describe("a Unit as its taken Upgrades leave it", () => {
       ]),
       upgrade("Rocket", [{ add_weapon: weapon("rocket_launcher") }]),
     ];
-    const [, rifle, rocket] = carriedBy(profile, taken).weapons;
+    const [, rifle, rocket] = carriedBy(profile, taken, 6).weapons;
     expect(rifle?.weapon).toMatchObject({ surge_tags: ["light"], surge_dice: "d6" });
     expect(rocket?.weapon.keywords).toEqual([{ bulky: {} }]);
   });

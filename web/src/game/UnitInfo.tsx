@@ -71,7 +71,12 @@ function UnitInfo(props: { unit: UnitModel }) {
       <p class="t1 text-sm">
         Models {props.unit.models_alive}/{props.unit.models_max} · Damage {props.unit.damage}
       </p>
-      <UnitSheet profile={props.unit.profile} taken={props.unit.upgrades} in_game />
+      <UnitSheet
+        profile={props.unit.profile}
+        taken={props.unit.upgrades}
+        models={props.unit.models_alive}
+        in_game
+      />
     </div>
   );
 }

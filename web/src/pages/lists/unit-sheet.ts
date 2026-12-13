@@ -109,20 +109,28 @@ export interface WeaponRow {
 
 /**
  * Hit Points and weapons as the taken Upgrades leave them, as the engine's loadout does
- * (rules/loadout.zig). A Specialist trades a weapon for one Model only, so the rest keep it.
+ * (rules/loadout.zig). A Specialist trades a weapon for one Model only, so it stays listed while
+ * any of the `models` left still has it (R-045).
  */
 export function carriedBy(
   profile: Pick<UnitProfile, "hit_points" | "weapons">,
   taken: readonly Upgrade[],
+  models: number,
 ): { hit_points: number; weapons: WeaponRow[] } {
   let hit_points = profile.hit_points;
   let weapons: WeaponRow[] = profile.weapons.map((weapon) => ({ weapon, from: null }));
+  // Each Specialist Upgrade takes its own Model; one past the last Model reaches nobody.
+  let specialists = 0;
+  const traded = new Map<WeaponId, number>();
   for (const upgrade of taken) {
+    const reaches = !upgrade.specialist || specialists++ < models;
     for (const effect of upgrade.effects) {
       if ("add_hit_points" in effect) hit_points += effect.add_hit_points;
-      if ("replace_weapon" in effect && !upgrade.specialist) {
+      if ("replace_weapon" in effect && reaches) {
         const { replaced } = effect.replace_weapon;
-        weapons = weapons.filter((row) => row.weapon.id !== replaced);
+        const count = (traded.get(replaced) ?? 0) + (upgrade.specialist ? 1 : models);
+        traded.set(replaced, count);
+        if (count >= models) weapons = weapons.filter((row) => row.weapon.id !== replaced);
       }
     }
     weapons.push(...upgradeWeapons([upgrade]));

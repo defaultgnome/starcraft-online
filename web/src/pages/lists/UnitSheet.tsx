@@ -17,15 +17,17 @@ import {
 
 /**
  * Everything a Unit Card prints. `in_game` leaves out the list-building costs. `taken` are the
- * Upgrades a fielded Unit carries: the sheet then shows it as they leave it, and no others.
+ * Upgrades a fielded Unit carries, `models` how many it has left: the sheet then shows it as they
+ * leave it, and no others.
  */
 export function UnitSheet(props: {
   profile: UnitProfile;
   in_game?: boolean;
   taken?: readonly Upgrade[];
+  models?: number;
 }) {
   const profile = () => props.profile;
-  const carried = () => carriedBy(profile(), props.taken ?? []);
+  const carried = () => carriedBy(profile(), props.taken ?? [], props.models ?? 0);
   const upgrades = () => props.taken ?? profile().upgrades;
   const weapons = (): WeaponRow[] => {
     if (props.taken) return carried().weapons;
