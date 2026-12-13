@@ -7,6 +7,7 @@ import { splitConvex } from "../editor/split";
 import { effectiveSize } from "../editor/stack";
 import type { EditorState, Piece, PieceId } from "../editor/state";
 import type { Problem } from "../editor/validate";
+import { wallCorners } from "../editor/wall";
 import type { Point, Segment } from "../schema";
 import type { AccessRef, Gesture } from "./interaction";
 import type { Palette } from "./palette";
@@ -298,6 +299,14 @@ function drawGesture(
       break;
     case "rectangle": {
       pathOf(ctx, view, rectangleCorners(g.from, g.to));
+      ctx.stroke();
+      break;
+    }
+    case "wall": {
+      drawOutline(ctx, view, palette, [g.from]);
+      if (g.from.x === g.to.x && g.from.y === g.to.y) break;
+      pathOf(ctx, view, wallCorners(scene.state, g.from, g.to));
+      ctx.strokeStyle = palette.selection;
       ctx.stroke();
       break;
     }

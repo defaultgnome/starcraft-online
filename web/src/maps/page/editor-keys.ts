@@ -55,7 +55,7 @@ export function createKeyHandler(options: EditorKeyOptions) {
       if (g.kind !== "polygon") return false;
       applyStep(closePolygon(options.context(), g));
     } else if (action === "remove_last_vertex") {
-      if (g.kind === "polygon") applyStep(removeLastVertex(g));
+      if (g.kind === "polygon" || g.kind === "wall") applyStep(removeLastVertex(g));
       else commands.deleteSelection();
     } else if (action === "cancel") {
       if (g.kind === "idle") options.setSelection([]);
