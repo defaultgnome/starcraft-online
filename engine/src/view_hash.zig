@@ -8,9 +8,10 @@ const GameView = @import("game_view.zig").GameView;
 const chunk_len = 256;
 
 pub fn hashView(shown: GameView) u64 {
-    // `charge` is read off the server's Resolution stack: a browser applying events lacks it.
+    // Both are read off the server's Resolution stack: a browser applying events lacks them.
     var view = shown;
     view.charge = null;
+    view.effect_options = &.{};
     var buffer: [chunk_len]u8 = undefined;
     var hashing: std.Io.Writer.Hashing(std.hash.Wyhash) = .initHasher(.init(0), &buffer);
     // A hashing writer keeps nothing, so writing to it cannot fail.

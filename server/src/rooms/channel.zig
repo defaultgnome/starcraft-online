@@ -346,6 +346,7 @@ const Events = struct {
             var message: envelope.ServerMessage = .{ .events = .{
                 .events = events,
                 .hash = try room.hashFor(arena, seat),
+                .effect_options = (try room.viewFor(arena, seat)).effect_options,
                 .room = status,
             } };
             bytes.* = try encode(arena, room.game_id, seq, message);

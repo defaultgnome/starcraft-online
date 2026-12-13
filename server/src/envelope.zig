@@ -195,6 +195,8 @@ pub const ServerMessage = union(enum) {
         hash: []const u8,
         /// The `client_id` of the command that caused these events, for its sender.
         ack: ?u32 = null,
+        /// The receiving player's `GameView.effect_options` after these events.
+        effect_options: []const engine.RoundEffect = &.{},
         room: RoomStatus,
     };
 
