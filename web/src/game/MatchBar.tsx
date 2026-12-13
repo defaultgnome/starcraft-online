@@ -1,9 +1,10 @@
 import type { JSX } from "@solidjs/web";
-import { For, Show } from "solid-js";
+import { Show } from "solid-js";
 import type { GameView } from "../gen/engine";
 import { Avatar } from "../ui/Avatar";
 import { Icon } from "../ui/Icon";
 import { InfoPopover } from "../ui/InfoPopover";
+import { CardInfo } from "./CardInfo";
 import { GameMenu } from "./GameMenu";
 import { type ChipInfo, formatClock, type PlayerInfo, phase_labels } from "./view-model";
 
@@ -75,10 +76,7 @@ function Chip(props: { label: string; card: ChipInfo | null }) {
         <span class="tl flex items-center gap-1 text-xs max-xl:hidden">
           <span title={props.label}>{card().name}</span>
           <InfoPopover label={`${props.label}: ${card().name}`}>
-            <h2 class="h2 mb-1 text-base">
-              {props.label}: {card().name}
-            </h2>
-            <For each={card().lines}>{(line) => <p class="t1 mb-1.5">{line}</p>}</For>
+            <CardInfo label={props.label} card={card()} />
           </InfoPopover>
         </span>
       )}

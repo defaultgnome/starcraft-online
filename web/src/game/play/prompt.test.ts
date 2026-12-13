@@ -42,6 +42,31 @@ describe("prompts", () => {
     expect(promptTitle(claim, content, marines)).toBe("Claim Mission Marker 2 with Marine?");
   });
 
+  it("colours a player's option with the Colour they chose", () => {
+    const players = [{ colour: "red" }, { colour: "blue" }];
+    const chosen = { ...view, players } as unknown as GameView;
+    const colours = (decision: Decision) =>
+      optionsOf(decision, names, content, chosen).map((option) => option.colour);
+    expect(colours(choice("first_activation"))).toEqual(["red", "blue"]);
+    expect(colours(choice("first_player_marker"))).toEqual(["red", "blue"]);
+    expect(colours(choice("colour"))).toEqual(["red", "blue"]);
+    expect(colours(choice("draft_control"))).toEqual([null, null]);
+    expect(colours(draftPick("remove_mission", [1, 0, 1], [1, 0, 1]))).toEqual([
+      "blue",
+      "red",
+      "blue",
+    ]);
+    expect(colours(draftPick("pick_deployment", [0, 0], [0, 1]))).toEqual(["red", "blue"]);
+  });
+
+  it("says each Mission's rounds and supply under its name", () => {
+    // Supply Drop: 5 rounds, 6 starting supply, escalation 2.
+    const at = content.mission_cards.findIndex((card) => card.id === "supply_drop");
+    const [option] = optionsOf(draftPick("pick_mission", [at]), names, content, view);
+    expect(option?.detail).toBe("5 rounds\nStarting supply 6\n+2 supply per round");
+    expect(option?.mission?.id).toBe("supply_drop");
+  });
+
   it("names each round effect by its ability and what it is on", () => {
     const effects = [
       { player: 0, owner: { unit: 7 }, ability: "stimpack" },
@@ -89,7 +114,6 @@ describe("prompts", () => {
       first?.name,
       second?.name,
     ]);
-    expect(options[0]?.detail).toContain(second?.parameters_text);
     const deployment = draftPick("pick_deployment", [0, 0]);
     expect(optionsOf(deployment, names, content, view)[0]?.label).toBe(
       content.deployment_cards[0]?.name,

@@ -94,6 +94,8 @@ pub const Decision = union(enum) {
         kind: DraftKind = .generic,
         /// Card ids of `kind`, as integers. Not `u8`: std.json writes a `[]const u8` as a string.
         options: []const u16 = &.{},
+        /// The seat that brought each option, parallel to `options`.
+        owners: []const u16 = &.{},
     };
 
     pub const UnitTurn = struct {

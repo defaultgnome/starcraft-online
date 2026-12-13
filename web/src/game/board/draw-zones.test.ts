@@ -1,0 +1,52 @@
+import { expect, test } from "vitest";
+import type { BoardPalette } from "./board-palette";
+import { drawZones } from "./draw-zones";
+import type { ZonesDrawn } from "./zones";
+
+const camera = { scale: 1, offset_x: 0, offset_y: 0 };
+const palette = {
+  hint: "hint",
+  seat: { red: { fill: "red-fill", edge: "red-edge" } },
+} as unknown as BoardPalette;
+
+const drawn: ZonesDrawn = {
+  zones: [
+    {
+      colour: "red",
+      owner: 0,
+      edge: { a: { x: 0, y: 0 }, b: { x: 100, y: 0 } },
+      zone: { min: { x: 0, y: 0 }, max: { x: 100, y: 50 } },
+    },
+  ],
+  markers: [],
+};
+
+/** What the zone was filled with and its Entry Edge stroked with. */
+function painted(mode: "placed" | "drafted") {
+  const fills: unknown[] = [];
+  const strokes: unknown[] = [];
+  const state = { fillStyle: "", strokeStyle: "", globalAlpha: 1, lineWidth: 1, shadowBlur: 0 };
+  const ctx = Object.assign(state, {
+    fillRect: () => fills.push([state.fillStyle, state.globalAlpha]),
+    stroke: () => strokes.push([state.strokeStyle, state.lineWidth, state.shadowBlur]),
+    beginPath: () => {},
+    moveTo: () => {},
+    lineTo: () => {},
+    setLineDash: () => {},
+  }) as unknown as CanvasRenderingContext2D;
+  drawZones(ctx, camera, palette, drawn, mode);
+  return { fills, strokes, shadow_left: ctx.shadowBlur };
+}
+
+test("a drafted Deployment Card glows, in the saturated seat colour", () => {
+  expect(painted("placed")).toEqual({
+    fills: [["red-edge", 0.12]],
+    strokes: [["red-edge", 2, 0]],
+    shadow_left: 0,
+  });
+  expect(painted("drafted")).toEqual({
+    fills: [["red-fill", 0.4]],
+    strokes: [["red-fill", 6, 18]],
+    shadow_left: 0,
+  });
+});
