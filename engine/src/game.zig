@@ -16,6 +16,7 @@ const redaction = @import("view_redaction.zig");
 const setup_check = @import("setup_check.zig");
 const draft = @import("flow/draft.zig");
 const lists = @import("lists.zig");
+const card_rules = @import("abilities/cards.zig");
 const CardState = @import("player.zig").CardState;
 const Exec = @import("exec.zig").Exec;
 const RoundEffect = @import("flow/phases.zig").RoundEffect;
@@ -83,6 +84,7 @@ pub fn view(arena: Allocator, state: *const State, player: ?ids.PlayerId) Alloca
     var seen = try redaction.redact(arena, state.public, player);
     seen.charge = try chargeOf(arena, state, player);
     seen.effect_options = effectOptionsOf(state, player);
+    seen.choice_options = try choiceOptionsOf(arena, state, player);
     return seen;
 }
 
@@ -124,6 +126,39 @@ fn effectOptionsOf(state: *const State, player: ?ids.PlayerId) []const RoundEffe
         else => unreachable,
     };
     return effects[0..top.choice.option_count];
+}
+
+/// What each option of the top generic Choice does, for the player who must pick.
+fn choiceOptionsOf(
+    arena: Allocator,
+    state: *const State,
+    player: ?ids.PlayerId,
+) Allocator.Error![]const game_view.ChoiceOption {
+    const viewer = player orelse return &.{};
+    const top = state.public.decisionTop() orelse return &.{};
+    if (top != .choice or top.choice.player != viewer) return &.{};
+    if (top.choice.kind != .generic) return &.{};
+    // Unanswered, so its Resolution is the one on top.
+    const waiting = switch (state.resolving[state.resolving.len - 1].kind) {
+        .ability => |ability| ability,
+        else => return &.{},
+    };
+    if (waiting.names == .unnamed) return &.{};
+    const options = try arena.alloc(game_view.ChoiceOption, top.choice.option_count);
+    switch (waiting.names) {
+        .unnamed => unreachable,
+        .ready_card => for (options, 0..) |*option, nth| {
+            const card = card_rules.nthNonUnique(&state.public, viewer, @intCast(nth)).?;
+            option.* = .{ .ready_card = card };
+        },
+        .stay_or_return => {
+            assert(options.len == 2);
+            const unit = waiting.trigger.?.move_ended.unit;
+            options[0] = .{ .stay = unit };
+            options[1] = .{ .return_to_reserves = unit };
+        },
+    }
+    return options;
 }
 
 /// Round 1 with every Unit in Reserves and no Decision yet.

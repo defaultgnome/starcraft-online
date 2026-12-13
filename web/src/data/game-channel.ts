@@ -172,7 +172,8 @@ function replayed(
   const { view: next, hash } = result.ok;
   if (hash !== message.hash) return { failure: "the view's hash differs" };
   // The server reads these off its Resolution stack; neither `apply` nor the hash has them.
-  return { ok: { ...next, effect_options: message.effect_options } };
+  const { effect_options, choice_options } = message;
+  return { ok: { ...next, effect_options, choice_options } };
 }
 
 /** `replayed`, with a throw (a wasm trap) as one more failure. */

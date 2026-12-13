@@ -25,6 +25,7 @@ export interface GameView {
   token_id_next: number;
   charge: ChargeDeclared | null;
   effect_options: RoundEffect[];
+  choice_options: ChoiceOption[];
 }
 
 export type Command =
@@ -485,6 +486,11 @@ export interface RoundEffect {
   ability: AbilityId;
 }
 
+export type ChoiceOption =
+  | { ready_card: number }
+  | { stay: number }
+  | { return_to_reserves: number };
+
 export interface CommandUnitPath {
   unit: number;
   to: Point;
@@ -873,6 +879,7 @@ export interface ServerMessageEvents {
   hash: string;
   ack: number | null;
   effect_options: RoundEffect[];
+  choice_options: ChoiceOption[];
   room: RoomStatus;
 }
 

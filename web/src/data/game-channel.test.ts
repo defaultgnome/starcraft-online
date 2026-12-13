@@ -75,6 +75,15 @@ test("the round-effect options sent with events land on the applied view", () =>
   expect(states.at(-1)?.view.effect_options).toEqual(effect_options);
 });
 
+test("the ability Choice options sent with events land on the applied view", () => {
+  const { deliver, states } = setup();
+  deliver(3, "view", { view: view(1), room });
+  const choice_options = [{ stay: 1 }, { return_to_reserves: 1 }];
+  const sent = { events: [event], hash: "round 2", ack: null, effect_options: [], choice_options };
+  deliver(4, "events", { ...sent, room });
+  expect(states.at(-1)?.view.choice_options).toEqual(choice_options);
+});
+
 test("a room change keeps the view and takes a seq", () => {
   const { deliver, events, states } = setup();
   deliver(3, "view", { view: view(1), room });

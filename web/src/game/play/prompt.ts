@@ -64,6 +64,9 @@ export function optionsOf(
   if ("choice" in decision) {
     const { kind, player } = decision.choice;
     if (kind === "effect_order") return effectOptions(content, view, player);
+    if (kind === "generic" && view.choice_options?.length === decision.choice.option_count) {
+      return abilityOptions(content, view, player);
+    }
     return choiceOptions(decision.choice, names);
   }
   if ("draft_pick" in decision) return cardOptions(decision.draft_pick, content);
@@ -82,7 +85,8 @@ function choiceOptions(choice: DecisionChoice, names: [string, string]): PromptO
       return worded(names);
     case "claim_marker":
       return worded(["Claim", "Do not claim"]);
-    // `effect_order` is named from the view (`effectOptions`); `generic` has no words.
+    // `effect_order` is named from the view (`effectOptions`), and `generic` too
+    // (`abilityOptions`) once the view names it: an unnamed one still has to be answerable.
     case "effect_order":
     case "generic":
       return worded(Array.from({ length: choice.option_count }, (_, at) => `Option ${at + 1}`));
@@ -111,6 +115,19 @@ function numberedName(content: ContentData, view: GameView, id: number): string 
   if (alike.length < 2) return unitName(content, view, id);
   const name = `${profileName(content, unit.profile)} ${alike.indexOf(unit) + 1}`;
   return nameWithStatus(name, unit);
+}
+
+/** What each option of an ability's Choice does, as the engine tells its chooser. */
+function abilityOptions(content: ContentData, view: GameView, seat: number): PromptOption[] {
+  return view.choice_options.map((option) => {
+    const label =
+      "ready_card" in option
+        ? `Ready ${ownerName(content, view, seat, { card: option.ready_card })}`
+        : "stay" in option
+          ? `Keep ${unitName(content, view, option.stay)} on the battlefield`
+          : `Return ${unitName(content, view, option.return_to_reserves)} to Reserves`;
+    return { label, detail: null };
+  });
 }
 
 /** An option is a card id's backing int: the card's index in its table. */

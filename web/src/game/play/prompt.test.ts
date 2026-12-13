@@ -22,6 +22,7 @@ describe("prompts", () => {
     expect(labels(choice("draft_control"))).toEqual(["Mission Draft", "Deployment Draft"]);
     expect(labels(choice("first_player_marker"))).toEqual(["Mira", "Vex"]);
     expect(labels(choice("first_activation"))).toEqual(["Mira", "Vex"]);
+    // Only while the view names none of the options of an ability's Choice.
     expect(labels(choice("generic"))).toEqual(["Option 1", "Option 2"]);
     expect(labels(choice("claim_marker"))).toEqual(["Claim", "Do not claim"]);
   });
@@ -40,6 +41,27 @@ describe("prompts", () => {
     const units = [{ id: 7, profile: "marine" }];
     const marines = { ...view, units } as unknown as GameView;
     expect(promptTitle(claim, content, marines)).toBe("Claim Mission Marker 2 with Marine?");
+  });
+
+  it("names each option of an ability's Choice from the chooser's view", () => {
+    const named = (choice_options: unknown) =>
+      optionsOf(choice("generic"), names, content, {
+        units: [{ id: 7, profile: "roach" }],
+        players: [
+          { cards: [{ card: { tactical: "barracks" } }, { card: { tactical: "academy" } }] },
+        ],
+        choice_options,
+      } as unknown as GameView).map((option) => option.label);
+    const barracks = content.tactical_cards.find((card) => card.id === "barracks")?.name;
+    const academy = content.tactical_cards.find((card) => card.id === "academy")?.name;
+    expect(named([{ ready_card: 0 }, { ready_card: 1 }])).toEqual([
+      `Ready ${barracks}`,
+      `Ready ${academy}`,
+    ]);
+    expect(named([{ stay: 7 }, { return_to_reserves: 7 }])).toEqual([
+      "Keep Roach on the battlefield",
+      "Return Roach to Reserves",
+    ]);
   });
 
   it("names each round effect by its ability and what it is on", () => {

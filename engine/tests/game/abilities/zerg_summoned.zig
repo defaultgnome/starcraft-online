@@ -197,6 +197,12 @@ test "Omega Worm Network: by default the Unit stays" {
     const roach = try approach(&s, 0, .movement);
     try expect((try s.command(0, .{ .move = .{ .unit = roach, .to = touching() } })) == .accepted);
     try expect(asked(&s));
+    // Only the chooser's view names each option.
+    const named = (try engine.view(s.arena.allocator(), &s.state, 0)).choice_options;
+    try expectEqual(2, named.len);
+    try expectEqual(engine.ChoiceOption{ .stay = roach }, named[0]);
+    try expectEqual(engine.ChoiceOption{ .return_to_reserves = roach }, named[1]);
+    try expectEqual(0, (try engine.view(s.arena.allocator(), &s.state, 1)).choice_options.len);
     try expect((try s.command(0, .timeout)) == .accepted);
     try expect(s.unitOf(roach).onBattlefield());
 }
