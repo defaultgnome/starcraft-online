@@ -495,7 +495,7 @@ function createRestaging(options: PlayOptions, parts: Restaging) {
     const own = top !== null && isYours(top, options.seat());
     setStaged(own ? defaultStaged(top) : null);
     if (own && "ability_input" in top) {
-      activation.openAbility(inputOpening(top.ability_input));
+      activation.openAbility(inputOpening(top.ability_input, options.view()));
     }
     if (own && "charge_move" in top) {
       const move = top.charge_move;

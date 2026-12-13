@@ -8,8 +8,11 @@ const Event = @import("event.zig").Event;
 const CardIndex = @import("player.zig").CardIndex;
 const EdgeRef = @import("player.zig").EdgeRef;
 
+/// Which of `Target` a command names.
+pub const TargetKind = enum { unit, model, point, marker, card, token, edge };
+
 /// What an ability is aimed at.
-pub const Target = union(enum) {
+pub const Target = union(TargetKind) {
     unit: ids.UnitId,
     model: Event.ModelRef,
     point: geometry.Point,

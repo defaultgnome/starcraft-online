@@ -29,6 +29,7 @@ pub const bound_by_the_khala: Ability = .{
     // R-170
     .own_reserves_targets = true,
     .check = boundCheck,
+    .target_kind = .unit,
     .resolve = boundResolve,
 };
 pub const executors_will_written: Ability = .{
@@ -37,6 +38,7 @@ pub const executors_will_written: Ability = .{
     .open_aim = true,
     .gate = willGate,
     .check = willCheck,
+    .target_kind = .unit,
     .resolve = willResolve,
     .triggers = &.{.activation_ending},
     .eligible = enemyEndsAssaultActivation,
@@ -47,6 +49,7 @@ pub const khassar_de_templari: Ability = .{
     .kind = .active,
     .gate = aim.beforeAction,
     .check = khassarCheck,
+    .target_kind = .unit,
     .resolve = khassarResolve,
 };
 

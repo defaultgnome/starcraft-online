@@ -113,6 +113,9 @@ pub const Ability = struct {
     cost: ?*const fn (reader: *const Reader, use: Use) u8 = null,
     /// How many choices a modal ability has: `Use.option` is below it.
     option_count: u8 = 1,
+    /// What `check` wants `Use.targets` to name, one or more of; null: nothing. The UI aims by
+    /// it; listing probes only it.
+    target_kind: ?command.TargetKind = null,
     /// An Active Ability aimed at what cannot be tried out (a point, a path, several things):
     /// it is listed as usable without asking `check`, which otherwise must accept no target or
     /// one Unit, Marker or card.
@@ -324,6 +327,7 @@ fn flaw(written: Ability) ?[]const u8 {
         if (written.resolve == null) return "has no resolve";
         // The listing cannot try a path out, so it would never offer the ability.
         if (written.takes_path and !written.open_aim) return "takes a path without open_aim";
+        if (aimFlaw(written)) |wrong| return wrong;
     }
     // The previews read `path_rule`, the command check `takes_path`: they must agree.
     if (written.takes_path == (written.path_rule == .none)) {
@@ -332,6 +336,21 @@ fn flaw(written: Ability) ?[]const u8 {
     if (written.triggers.len > 0 and written.on == null) return "has triggers but no on";
     if (written.triggers.len == 0 and written.on != null) return "has on but no triggers";
     return null;
+}
+
+/// Listing tries only Units, Markers and cards (`query/abilities.zig accepts`).
+fn aimFlaw(written: Ability) ?[]const u8 {
+    const kind = written.target_kind orelse {
+        const unaimed = written.open_aim and !written.takes_path;
+        return if (unaimed) "has open_aim with nothing to aim" else null;
+    };
+    return switch (kind) {
+        .unit, .marker, .card => null,
+        .model, .point, .token, .edge => if (written.open_aim)
+            null
+        else
+            "aims at what listing cannot try without open_aim",
+    };
 }
 
 fn refuse(_: *const Reader, _: Use) ?Rejection {

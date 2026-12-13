@@ -2,6 +2,9 @@
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
+const abilities = @import("../abilities.zig");
+const command = @import("../command.zig");
+const data = @import("data");
 const geometry = @import("../geometry.zig");
 const Battlefield = @import("../battlefield.zig").Battlefield;
 const ids = @import("../ids.zig");
@@ -10,6 +13,7 @@ const scene = @import("scene.zig");
 const Reader = @import("../abilities/reader.zig").Reader;
 const Scratch = @import("Scratch.zig");
 const movement = @import("movement.zig");
+const use_file = @import("../abilities/use.zig");
 const preview = @import("preview.zig");
 const Obstacles = geometry.obstacles.Obstacles;
 const Circle = geometry.Circle;
@@ -21,6 +25,21 @@ const cell_step = 25;
 /// Soft limit, in 1/100 inch: the furthest move that is shaded, which keeps the cells and the
 /// time they take within reason.
 const shading_distance_max = 3000;
+
+pub const Error = movement.Error || error{CardOutOfRange};
+
+/// An ability aimed at a point, before the next one is named.
+pub const PointAim = struct {
+    /// The acting Unit.
+    unit: ids.UnitId,
+    owner: command.AbilityOwner,
+    ability: data.AbilityId,
+    option: u8 = 0,
+    /// The points named before this one, for an ability that takes several.
+    targets: []const command.Target = &.{},
+    /// Which way each token at `targets` and at the next point faces (R-195).
+    facings: []const geometry.Facing = &.{},
+};
 
 pub const Reach = struct {
     unit: ids.UnitId,
@@ -115,6 +134,52 @@ pub fn followerReach(
         if (!geometry.movement_rules.followerEndpointLegal(&own, legal.rule, at)) continue;
         if (!preview.overlapsAny(taken, base)) cell.* = '#';
     }
+    return grid.shading();
+}
+
+/// The points of the battlefield the ability's `check` takes as its next target. None for an
+/// ability not aimed at a point; one that takes several takes only the last.
+// ponytail: the whole battlefield, every call; coarser cells if it shows in a profile.
+pub fn pointTargets(arena: Allocator, view: *const GameView, aim: PointAim) Error!Shading {
+    var scratch: Scratch = .{ .arena = arena };
+    const board = try scratch.boardOf(view);
+    const reader: Reader = .{ .view = view, .arena = arena, .scratch = &scratch };
+    const map = board.battlefield;
+    const size: Point = .{ .x = map.width, .y = map.height };
+    const grid = try Grid.init(arena, map, .{ .x = 0, .y = 0 }, size, 0);
+    const unit = view.findUnit(aim.unit) orelse return error.UnknownUnit;
+    switch (aim.owner) {
+        .unit => |id| _ = view.findUnit(id) orelse return error.UnknownUnit,
+        .card => |index| {
+            if (index >= view.players[unit.owner].cards.len) return error.CardOutOfRange;
+        },
+    }
+    for (aim.targets) |target| {
+        if (target != .point) return grid.shading();
+        if (!scene.onBattlefield(map, target.point)) return error.OutsideBattlefield;
+    }
+    const written = reader.lookup(aim.ability);
+    const aimed = written.implemented and written.target_kind == .point;
+    if (!aimed or aim.option >= written.option_count) return grid.shading();
+    if (aim.targets.len >= use_file.command_targets_max) return grid.shading();
+    const targets = try arena.alloc(command.Target, aim.targets.len + 1);
+    @memcpy(targets[0..aim.targets.len], aim.targets);
+    const use: abilities.Use = .{
+        .player = unit.owner,
+        .owner = aim.owner,
+        .ability = aim.ability,
+        .acting_unit = aim.unit,
+        .targets = targets,
+        // A variable cost: the least one pays.
+        .paid = 1,
+        .option = aim.option,
+        .facings = aim.facings,
+    };
+    for (grid.cells, 0..) |*cell, index| {
+        targets[aim.targets.len] = .{ .point = grid.centre(index) };
+        if (written.check.?(&reader, use) == null) cell.* = '#';
+    }
+    try scratch.check();
     return grid.shading();
 }
 

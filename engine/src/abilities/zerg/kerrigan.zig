@@ -24,6 +24,7 @@ const crushing_grip_distance = 1200;
 pub const crushing_grip: Ability = .{
     .kind = .active,
     .check = crushingGripCheck,
+    .target_kind = .unit,
     .resolve = crushingGripResolve,
 };
 pub const leaping_strike: Ability = .{
@@ -38,6 +39,7 @@ pub const leaping_strike: Ability = .{
 pub const mutating_carapace: Ability = .{
     .kind = .active,
     .check = mutatingCarapaceCheck,
+    .target_kind = .unit,
     .resolve = mutatingCarapaceResolve,
     .answer = mutatingCarapaceAnswer,
 };

@@ -9,6 +9,7 @@ import type {
   Move,
   MoveCheck,
   Point,
+  PointAim,
   Reach,
   Shading,
   Spot,
@@ -67,6 +68,15 @@ export function followerShadingOf(
 ): Answer<Shading> {
   if (engine === null) return waiting;
   return answerOf(engine.followerReach(view, move, placed, model));
+}
+
+export function pointShadingOf(
+  engine: Engine | null,
+  view: GameView,
+  aim: PointAim,
+): Answer<Shading> {
+  if (engine === null) return waiting;
+  return answerOf(engine.pointTargets(view, aim));
 }
 
 /** The end a move is judged at (an illegal one snaps to the nearest legal), and if it holds. */

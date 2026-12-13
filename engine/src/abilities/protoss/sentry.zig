@@ -26,6 +26,7 @@ pub const force_field_written: Ability = .{
     .open_aim = true,
     .gate = aim.oneToken,
     .check = forceFieldCheck,
+    .target_kind = .point,
     .resolve = forceFieldResolve,
 };
 pub const force_field = Ability.sizedBy(&.{.force_field}, force_field_written);

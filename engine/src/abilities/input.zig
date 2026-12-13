@@ -24,6 +24,8 @@ pub const Input = struct {
     kind: Decision.InputKind,
     /// Which of the ability's own steps the answer continues.
     stage: u8 = 0,
+    /// `Decision.AbilityInput.indicator`.
+    indicator: ?u16 = null,
 };
 
 /// Only while an ability is being used, resumed or run by a trigger, as `Ctx.choose`.
@@ -35,6 +37,7 @@ pub fn ask(ctx: *Ctx, asked: Input, then: ctx_file.InputFn) Exec.Error!void {
         .owner = use.owner,
         .ability = use.ability,
         .kind = asked.kind,
+        .indicator = asked.indicator,
     } }, .{ .answer = .{ .ability = .{
         .player = use.player,
         .owner = use.owner,

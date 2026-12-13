@@ -42,6 +42,7 @@ pub const ventral_sacs_written: Ability = .{
     .open_aim = true,
     .gate = aim.oneToken,
     .check = sacsCheck,
+    .target_kind = .point,
     .resolve = sacsResolve,
     .triggers = &.{.round_ending},
     .eligible = sacsDue,
@@ -122,7 +123,11 @@ fn sacsDue(reader: *const Reader, occasion: abilities.Occasion) bool {
 }
 
 fn sacsAsk(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
-    try ctx.askInput(.{ .player = occasion.player, .kind = .generic }, sacsDeploy);
+    try ctx.askInput(.{
+        .player = occasion.player,
+        .kind = .generic,
+        .indicator = indicatorOf(&ctx.reader, occasion.player),
+    }, sacsDeploy);
 }
 
 /// The Unit named is in Reserves, so nothing may record it before its Deploy reveals it.

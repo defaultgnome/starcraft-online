@@ -19,6 +19,7 @@ pub const ares_class_targeting_system: Ability = .{ .kind = .passive };
 pub const target_lock: Ability = .{
     .kind = .active,
     .check = selectionCheck,
+    .target_kind = .unit,
     .resolve = targetLockResolve,
     .answer = targetLockAnswer,
 };

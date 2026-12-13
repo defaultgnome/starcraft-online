@@ -161,6 +161,7 @@ function setup(options: Setup = {}) {
       setBlast: vi.fn(),
       setSpot: vi.fn(),
       setGhosts: vi.fn(),
+      setPointAim: vi.fn(),
       setAble: vi.fn(),
       setReadout: vi.fn(),
       setDraft: vi.fn((move: Move | null) => void setDraft(move)),

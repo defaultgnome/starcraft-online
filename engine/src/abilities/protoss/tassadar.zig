@@ -35,12 +35,14 @@ pub const force_wall_written: Ability = .{
     .open_aim = true,
     .gate = forceWallGate,
     .check = forceWallCheck,
+    .target_kind = .point,
     .resolve = forceWallResolve,
 };
 pub const force_wall = Ability.sizedBy(&.{.force_wall}, force_wall_written);
 pub const khalas_gift: Ability = .{
     .kind = .active,
     .check = khalasGiftCheck,
+    .target_kind = .unit,
     .resolve = khalasGiftResolve,
     .answer = khalasGiftAnswer,
 };
@@ -54,6 +56,7 @@ pub const telekinetic_push_written: Ability = .{
     .open_aim = true,
     .gate = telekineticPushGate,
     .check = telekineticPushCheck,
+    .target_kind = .point,
     .resolve = telekineticPushResolve,
 };
 pub const telekinetic_push = Ability.sizedBy(&.{.force_wall}, telekinetic_push_written);

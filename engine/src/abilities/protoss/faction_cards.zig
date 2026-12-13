@@ -49,6 +49,7 @@ pub const mass_recall_written: Ability = .{
     .open_aim = true,
     .gate = aim.oneToken,
     .check = indicatorCheck,
+    .target_kind = .point,
     .resolve = massRecallResolve,
 };
 pub const mass_recall = Ability.sizedBy(&.{.faction_indicator}, mass_recall_written);
@@ -62,6 +63,7 @@ pub const might_of_the_nerazim: Ability = .{
 pub const our_duty_is_unending: Ability = .{
     .kind = .active,
     .check = ourDutyCheck,
+    .target_kind = .card,
     .resolve = ourDutyResolve,
 };
 pub const pylon_warp_in: Ability = .{

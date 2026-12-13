@@ -538,6 +538,14 @@ test "checkMove judges an ability's path by the ability's own rule" {
     try expectAbility("ravager_morph", "{\"x\":700,\"y\":1100}", "\"problem\":\"not_previewed\"");
 }
 
+test "previewMove snaps a Blink past its 6 inches to the nearest spot within them" {
+    const far = "\"move\":{\"unit\":1,\"leader\":0,\"to\":{\"x\":700,\"y\":1900}," ++
+        "\"ability\":\"blink\"},\"placed\":[]";
+    const call = abi.queryJson("previewMove");
+    try expectContains(call, view_json, far, "\"snapped\":{\"x\":700,\"y\":1600}");
+    try expectContains(call, view_json, far, "\"check\":{\"problem\":null,");
+}
+
 test "previewMove says the reach: the Speed, or the distance of an ability's move" {
     const move = "\"move\":{\"unit\":1,\"leader\":0,\"to\":{\"x\":700,\"y\":1100}";
     const speed = move ++ "},\"placed\":[]";

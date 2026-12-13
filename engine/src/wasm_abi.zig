@@ -108,6 +108,8 @@ pub const DeployInput = struct {
     unit: ids.UnitId,
     to: geometry.Point,
     via: @import("command.zig").DeployVia = .entry_edge,
+    /// The Leading Model's facing, for a Faction Indicator spot; null: as it stands.
+    facing: ?geometry.Facing = null,
 };
 
 pub const MoveReachInput = struct {
@@ -121,6 +123,12 @@ pub const FollowerReachInput = struct {
     move: query.Move,
     placed: []const preview.HandPlaced,
     model: ids.ModelIndex,
+};
+
+/// `pointTargets`: an ability aimed at a point.
+pub const PointTargetsInput = struct {
+    view: GameView,
+    aim: query.PointAim,
 };
 
 /// Two Units: `visibleModels` asks what `a` sees of `b`.
@@ -252,7 +260,7 @@ pub const queries = .{
     \\`{ view, move, placed: { model, at }[] }` in, `WasmResult<{ check: MoveCheck;
     \\spots: Spot[]; followers_check: FollowersCheck | null; reach: number | null;
     \\snapped: Point | null }>` out. An illegal `move.to` is snapped to the nearest legal end
-    \\(not with waypoints, a PLACE or MORPH): `snapped` is it, and the rest is of the move there.
+    \\(not with waypoints or a MORPH): `snapped` is it, and the rest is of the move there.
     \\`spots` is empty unless the move is legal; `followers_check` is null unless `placed` is not
     \\empty and covers every Spot with no place; `reach` is the most the move may go.
     },
@@ -274,6 +282,15 @@ pub const queries = .{
     \\`FollowerReachInput` in, `WasmResult<Shading>` out. '#' where `model`'s centre may go,
     \\clear of the Leading Model's end and the other Models of `placed`; Coherency Links are not
     \\judged (`previewMove`'s `followers_check` reports them).
+    },
+    .{ .name = "pointTargets", .Input = PointTargetsInput, .run = query.pointTargets, .doc =
+    \\Where an ability aimed at a point may be aimed: JSON `PointTargetsInput` in,
+    \\`WasmResult<Shading>` out, over the whole battlefield. '#' where the ability accepts
+    \\`aim.targets` and that point; an ability that takes several shades only the last.
+    },
+    .{ .name = "freeEdges", .Input = AvailableSupplyInput, .run = query.freeEdges, .doc =
+    \\JSON `AvailableSupplyInput` in, `WasmResult<FreeEdge[]>` out: the stretches of table
+    \\edge that are no Entry Edge and not denied to `player`.
     },
     .{ .name = "visibleModels", .Input = UnitPairInput, .run = query.visibleModels, .doc =
     \\Line of sight: JSON `UnitPairInput` in, `WasmResult<number[][]>` out. Entry i lists the
