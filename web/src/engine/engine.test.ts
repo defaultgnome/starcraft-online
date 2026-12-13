@@ -63,6 +63,7 @@ function fakeExports(
     followerReach: answer,
     autoCoherency: answer,
     checkDeploy: answer,
+    deployWays: answer,
     visibleModelsAll: answer,
     tokenBase: answer,
     measure: answer,

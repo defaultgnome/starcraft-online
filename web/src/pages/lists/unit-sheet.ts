@@ -100,3 +100,57 @@ export function effectText(effect: UpgradeEffect, card: WeaponCard): string {
   if ("add_hit_points" in effect) return `+${effect.add_hit_points} HP`;
   return `Supply ${effect.set_supply}`;
 }
+
+export interface WeaponRow {
+  weapon: Weapon;
+  /** The Upgrade that gives it; null for a printed weapon. */
+  from: string | null;
+}
+
+/**
+ * Hit Points and weapons as the taken Upgrades leave them, as the engine's loadout does
+ * (rules/loadout.zig). A Specialist trades a weapon for one Model only, so it stays listed while
+ * any of the `models` left still has it (R-045).
+ */
+export function carriedBy(
+  profile: Pick<UnitProfile, "hit_points" | "weapons">,
+  taken: readonly Upgrade[],
+  models: number,
+): { hit_points: number; weapons: WeaponRow[] } {
+  let hit_points = profile.hit_points;
+  let weapons: WeaponRow[] = profile.weapons.map((weapon) => ({ weapon, from: null }));
+  // Each Specialist Upgrade takes its own Model; one past the last Model reaches nobody.
+  let specialists = 0;
+  const traded = new Map<WeaponId, number>();
+  for (const upgrade of taken) {
+    const reaches = !upgrade.specialist || specialists++ < models;
+    for (const effect of upgrade.effects) {
+      if ("add_hit_points" in effect) hit_points += effect.add_hit_points;
+      if ("replace_weapon" in effect && reaches) {
+        const { replaced } = effect.replace_weapon;
+        const count = (traded.get(replaced) ?? 0) + (upgrade.specialist ? 1 : models);
+        traded.set(replaced, count);
+        if (count >= models) weapons = weapons.filter((row) => row.weapon.id !== replaced);
+      }
+    }
+    weapons.push(...upgradeWeapons([upgrade]));
+  }
+  // After every weapon is there: an Upgrade may change one that a later Upgrade brings.
+  const changes = taken.flatMap((upgrade) => upgrade.effects);
+  return { hit_points, weapons: weapons.map((row) => changes.reduce(changed, row)) };
+}
+
+function changed(row: WeaponRow, effect: UpgradeEffect): WeaponRow {
+  const { weapon } = row;
+  if ("add_weapon_keyword" in effect && effect.add_weapon_keyword.weapon === weapon.id) {
+    const keywords = [...weapon.keywords, effect.add_weapon_keyword.keyword];
+    return { ...row, weapon: { ...weapon, keywords } };
+  }
+  if ("set_surge_tags" in effect && effect.set_surge_tags.weapon === weapon.id) {
+    return { ...row, weapon: { ...weapon, surge_tags: effect.set_surge_tags.tags } };
+  }
+  if ("set_surge_dice" in effect && effect.set_surge_dice.weapon === weapon.id) {
+    return { ...row, weapon: { ...weapon, surge_dice: effect.set_surge_dice.dice } };
+  }
+  return row;
+}

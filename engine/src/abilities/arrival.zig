@@ -89,25 +89,40 @@ pub fn arrive(
     path: UnitPath,
 ) Exec.Error!?Rejection {
     const reader = exec.reader();
-    const arriving = reader.unit(unit);
-    const enabled = switch (enablerOf(&reader, arriving, path.via)) {
+    const enabled, const limited = switch (judge(&reader, unit, path.via)) {
         .refused => |why| return why,
-        .enabled => |enabled| enabled,
+        .allowed => |allowed| .{ allowed.enabled, allowed.limited },
     };
-    const through = switch (servingOf(&reader, arriving, path.via)) {
-        .refused => |why| return why,
-        .enabled => |serving| serving,
-        .none => null,
-    };
-    // FAQ Zagara: using the Unit's Base as an Entry Edge uses its ability, and its limit.
-    const limited = through orelse enabled;
-    if (throughRefusal(&reader, unit, path.via, limited)) |why| return why;
     if (try comeIn(exec, unit, path, enabled.terms)) |why| return why;
     if (enemyNear(exec.view(), unit, enabled.terms.enemy_distance_more_than)) {
         return .deploy_refused;
     }
     try settle(exec, unit, path.via, enabled, limited);
     return null;
+}
+
+pub const Judged = union(enum) {
+    refused: Rejection,
+    /// `limited` is the ability whose Supply limit the arrival counts against.
+    allowed: struct { enabled: Enabled, limited: Enabled },
+};
+
+/// Everything about an arrival that does not depend on where the Unit ends.
+pub fn judge(reader: *const Reader, unit: ids.UnitId, via: DeployVia) Judged {
+    const arriving = reader.unit(unit);
+    const enabled = switch (enablerOf(reader, arriving, via)) {
+        .refused => |why| return .{ .refused = why },
+        .enabled => |enabled| enabled,
+    };
+    const through = switch (servingOf(reader, arriving, via)) {
+        .refused => |why| return .{ .refused = why },
+        .enabled => |serving| serving,
+        .none => null,
+    };
+    // FAQ Zagara: using the Unit's Base as an Entry Edge uses its ability, and its limit.
+    const limited = through orelse enabled;
+    if (throughRefusal(reader, unit, via, limited)) |why| return .{ .refused = why };
+    return .{ .allowed = .{ .enabled = enabled, .limited = limited } };
 }
 
 const Serving = union(enum) {
@@ -260,7 +275,7 @@ pub fn revealInReserves(exec: *Exec, id: ids.UnitId) Exec.Error!void {
 }
 
 /// The ability that allows an arrival, and its terms.
-const Enabled = struct {
+pub const Enabled = struct {
     owner: command.AbilityOwner,
     ability: data.AbilityId,
     terms: Terms,
@@ -496,7 +511,7 @@ fn levelWith(exec: *Exec, anchor: *const Unit, entering: Circle) Exec.Error!bool
 }
 
 /// Wholly Within `distance` of one of the Unit's Models; 0 is Base-to-Base contact.
-fn nearAnyModel(anchor: *const Unit, circle: Circle, distance: i32) bool {
+pub fn nearAnyModel(anchor: *const Unit, circle: Circle, distance: i32) bool {
     const reach = std.math.clamp(distance, 0, geometry.limits.distance_query_max);
     for (anchor.models) |model| {
         const other = reader_file.circleOf(model);
@@ -508,7 +523,7 @@ fn nearAnyModel(anchor: *const Unit, circle: Circle, distance: i32) bool {
 }
 
 /// The Leading Model's Base, centred on `to`, Wholly Within `distance` of an own Entry Edge.
-fn nearOwnEntryEdge(view: *const GameView, unit: ids.UnitId, to: Point, distance: i32) bool {
+pub fn nearOwnEntryEdge(view: *const GameView, unit: ids.UnitId, to: Point, distance: i32) bool {
     const owner = view.findUnit(unit).?.owner;
     const deployment = view.deployment orelse return false;
     const colour = view.players[owner].colour orelse return false;
@@ -552,7 +567,7 @@ fn overlaps(a: EdgeRef, b: EdgeRef) bool {
     return a.side == b.side and a.from < b.to and b.from < a.to;
 }
 
-fn stretchOf(view: *const GameView, edge: EdgeRef) geometry.Segment {
+pub fn stretchOf(view: *const GameView, edge: EdgeRef) geometry.Segment {
     const map = &view.map;
     return switch (edge.side) {
         .top => .{ .a = .{ .x = edge.from, .y = 0 }, .b = .{ .x = edge.to, .y = 0 } },
@@ -570,7 +585,7 @@ fn stretchOf(view: *const GameView, edge: EdgeRef) geometry.Segment {
 
 /// The Unit's Base set at `centre`, facing as `named`, else as its Models do, or along the x axis
 /// before they stand.
-fn baseAt(view: *const GameView, unit: ids.UnitId, centre: Point, named: ?Facing) Circle {
+pub fn baseAt(view: *const GameView, unit: ids.UnitId, centre: Point, named: ?Facing) Circle {
     const found = view.findUnit(unit).?;
     const base = base_size.baseOf(content.unitProfile(view.rules_version, found.profile));
     const standing = if (found.models.len > 0) found.models[0].facing else 0;

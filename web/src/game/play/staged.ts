@@ -5,6 +5,7 @@ import type {
   Command,
   CommandMissionActionKind,
   Decision,
+  DeployVia,
   Discount,
   EventModelRef,
   LeaderPath,
@@ -53,6 +54,18 @@ interface StagedUse {
   facings?: number[];
 }
 
+interface StagedDeploy {
+  kind: "deploy";
+  unit: number;
+  leader: number;
+  /** Null for a Unit set down (PLACE), and where there is no Entry Edge to come over. */
+  from: Point | null;
+  to: Point;
+  facing?: number;
+  /** The way, where it is not the player's own Entry Edge. */
+  via?: DeployVia;
+}
+
 export type Staged =
   // `pass`: pass, end the Activation, or decline a reaction or input, by the decision.
   | { kind: "pass" }
@@ -63,8 +76,7 @@ export type Staged =
   // `facing`: the way the Leading Model ends; absent keeps its facing. `follower_facings` goes
   // with `followers` (R-192).
   | ({ kind: PathKind; unit: number; leader: number; to: Point } & Turned)
-  // `from` is null where the player has no Entry Edge to come over.
-  | { kind: "deploy"; unit: number; leader: number; from: Point | null; to: Point; facing?: number }
+  | StagedDeploy
   | StagedAttack
   | { kind: "declare_charge"; unit: number; leader: number; targets: number[] }
   | ({ kind: "charge_move"; unit: number; leader: number; to: Point } & Turned)
@@ -162,7 +174,8 @@ function actionOf(staged: UnitAction, decision: Decision): Command | null {
     case "disengage":
       return pathOf(staged.kind, staged);
     case "deploy":
-      return staged.from === null ? null : pathOf(staged.kind, staged);
+      // Without a start, only another way than the Entry Edge can bring a Unit in.
+      return staged.from === null && !staged.via ? null : pathOf(staged.kind, staged);
     case "ranged_attack":
     case "close_combat_attack":
       return attackOf(staged);
@@ -239,6 +252,7 @@ function pathOf(
     facing?: number;
     follower_facings?: number[];
     remove_out_of_coherency?: boolean;
+    via?: DeployVia;
   },
 ): Command {
   const body = {
@@ -248,7 +262,7 @@ function pathOf(
     leader: path.leader,
     from: path.from ?? null,
     followers: path.followers ?? [],
-    via: { entry_edge: {} },
+    via: path.via ?? { entry_edge: {} },
     facing: path.facing ?? null,
     follower_facings: path.follower_facings ?? [],
     remove_out_of_coherency: path.remove_out_of_coherency ?? false,
