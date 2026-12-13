@@ -15,6 +15,7 @@ export function SideContent(props: UnitPicking & { side: SideModel; tab: SideTab
     <Show when={props.tab === "units"} fallback={<CardsView cards={props.side.cards} />}>
       <UnitsView
         groups={props.side.groups}
+        hidden={props.side.reserves_hidden}
         selected={props.selected}
         onSelect={props.onSelect}
         hovered={props.hovered}

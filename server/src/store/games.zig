@@ -11,6 +11,16 @@ const Allocator = std.mem.Allocator;
 const assert = std.debug.assert;
 const log = std.log.scoped(.games);
 
+/// 1 for a Closed Lists game (the engine's Setup decides), else 0: `IS` keeps a missing or
+/// malformed Setup from turning into NULL.
+const closed_sql =
+    "(CASE WHEN json_valid(setup_json) THEN json_extract(setup_json, '$.roster') END IS 'closed')";
+
+/// A Closed Lists saved game is resumed once: a finished child's export would show both rosters
+/// to a second one (ADR-0012).
+const spent_sql = "(" ++ closed_sql ++
+    " AND EXISTS (SELECT 1 FROM games c WHERE c.parent_game_id = games.id))";
+
 pub const Player = struct { user_id: api.UserId, list: api.ArmyList };
 
 pub const NewGame = struct {
@@ -117,7 +127,8 @@ pub fn createFromTable(store: *Store, arena: Allocator, game: NewGame, now_s: u3
 }
 
 /// A `live` unranked child of a `saved` game: its seed, Setup, rules version and locked lists,
-/// from its last log row on. `error.NotSaved`, `error.PlayerDeleted`, `error.LineageTooLong`.
+/// from its last log row on. `error.NotSaved` (also a Closed Lists save already resumed),
+/// `error.PlayerDeleted`, `error.LineageTooLong`.
 pub fn createResumed(
     store: *Store,
     arena: Allocator,
@@ -141,9 +152,8 @@ pub fn createResumed(
         \\  created_at, setup_json, parent_game_id, parent_seq)
         \\SELECT 'live', ?2, map_id, seed, rules_version, 0, ?3, setup_json, id,
         \\  (SELECT max(seq) FROM game_commands WHERE game_id = ?1)
-        \\FROM games WHERE id = ?1 AND status = 'saved'
-        \\RETURNING id
-    );
+        \\FROM games WHERE id = ?1 AND status = 'saved' AND NOT
+    ++ " " ++ spent_sql ++ " RETURNING id");
     defer insert.deinit();
     try insert.bind(.{ game.parent_id, settings_json, now_s });
     if (!try insert.step()) return error.NotSaved;
@@ -307,8 +317,10 @@ pub fn info(
 }
 
 /// The settings of a table that resumes this game: as they were, but unranked.
-/// Null when they no longer parse (a map that stopped shipping).
+/// Null when they no longer parse (a map that stopped shipping), or a Closed Lists game has
+/// been resumed already.
 pub fn resumeSettings(store: *Store, arena: Allocator, game_id: api.GameId) !?api.TableSettings {
+    if (try spent(store, game_id)) return null;
     const stored = try loadForRoom(store, arena, game_id) orelse return null;
     var settings = std.json.parseFromSliceLeaky(
         api.TableSettings,
@@ -318,6 +330,17 @@ pub fn resumeSettings(store: *Store, arena: Allocator, game_id: api.GameId) !?ap
     ) catch return null;
     settings.ranked = false;
     return settings;
+}
+
+fn spent(store: *Store, game_id: api.GameId) sqlite.Error!bool {
+    store.lock();
+    defer store.unlock();
+    const statement = try store.db.prepare(
+        "SELECT 1 FROM games WHERE id = ?1 AND " ++ spent_sql,
+    );
+    defer statement.deinit();
+    try statement.bind(.{game_id});
+    return statement.step();
 }
 
 /// The user's newest game to go back to: `live` (one in play-on is `live`), or lost on time with
@@ -427,6 +450,7 @@ pub const export_commands_max = 100_000;
 /// The export of a finished game, or null when there is no such game or it is not finished: a
 /// running game's lists and events still hide what Closed Lists hide (ARCHITECTURE.md 6.8), and
 /// its seed must not leave the server (6.5). Only a finished game's seed is exported (ADR-0029).
+/// A Closed Lists game lost on time is not exported at all while play-on may follow (ADR-0012).
 /// Stored text that no longer parses is passed on as text, so this never fails on old content.
 pub fn exportFinished(store: *Store, arena: Allocator, game_id: api.GameId) !?api.GameExport {
     return exportFinishedWithin(store, arena, game_id, export_commands_max);
@@ -489,7 +513,7 @@ fn checkCommandCount(store: *Store, game_id: api.GameId, commands_max: u32) !voi
     }
 }
 
-/// Null unless the game exists and is finished.
+/// Null unless the game exists, is finished and may be shown.
 fn exportHeader(store: *Store, arena: Allocator, game_id: api.GameId) !?api.GameExport {
     const statement = try store.db.prepare(
         \\SELECT status, rules_version, ranked, created_at, ended_at, settings_json, seed,
@@ -499,9 +523,9 @@ fn exportHeader(store: *Store, arena: Allocator, game_id: api.GameId) !?api.Game
         \\  OR (SELECT count(*) FROM game_commands c WHERE c.game_id = games.id
         \\    AND c.user_id IS NULL AND c.command_json LIKE '{"play_on":%') >= 2,
         \\  parent_game_id IS NOT NULL
-        \\  OR EXISTS (SELECT 1 FROM games c WHERE c.parent_game_id = games.id)
-        \\FROM games WHERE id = ?1
-    );
+        \\  OR EXISTS (SELECT 1 FROM games c WHERE c.parent_game_id = games.id),
+        \\
+    ++ closed_sql ++ " FROM games WHERE id = ?1");
     defer statement.deinit();
     try statement.bind(.{game_id});
     if (!try statement.step()) return null;
@@ -511,6 +535,9 @@ fn exportHeader(store: *Store, arena: Allocator, game_id: api.GameId) !?api.Game
         return null;
     };
     if (status != .finished) return null;
+    // False after a loss on time that may still be played on.
+    const over = try statement.columnInt(u8, 8) == 1;
+    if (!over and try statement.columnInt(u8, 10) == 1) return null;
     return .{
         .game_id = game_id,
         .status = status,
@@ -520,7 +547,7 @@ fn exportHeader(store: *Store, arena: Allocator, game_id: api.GameId) !?api.Game
         .ended_at_s = try statement.columnOptionalInt(u32, 4),
         .settings_json = try statement.columnText(arena, 5),
         // Play-on after a loss on time, and a resumed game, roll more dice from this seed.
-        .seed = if (try statement.columnInt(u8, 8) == 0 or try statement.columnInt(u8, 9) == 1)
+        .seed = if (!over or try statement.columnInt(u8, 9) == 1)
             null
         else
             try std.fmt.allocPrint(arena, "{x}", .{try statement.columnBlob(arena, 6)}),
@@ -842,4 +869,56 @@ test "a log beyond the bound is refused, not cut short" {
         error.ExportTooLarge,
         exportFinishedWithin(&store, arena.allocator(), 7, 3),
     );
+}
+
+test "a Closed Lists game lost on time is not exported until both played on" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    var store = try Store.open(std.testing.io, ":memory:");
+    defer store.close();
+    try exportFixture(&store, "finished");
+    try store.db.exec("UPDATE games SET setup_json = '{\"roster\":\"closed\"}'");
+    try store.db.exec(
+        \\INSERT INTO game_commands VALUES (7, 1, NULL, 0, '{"flag":{"player":0}}', '[]')
+    );
+    try std.testing.expectEqual(null, try exportFinished(&store, arena.allocator(), 7));
+    try store.db.exec("UPDATE games SET setup_json = '{\"roster\":\"open\"}'");
+    const open = (try exportFinished(&store, arena.allocator(), 7)).?;
+    try std.testing.expectEqual(null, open.seed);
+    try store.db.exec("UPDATE games SET setup_json = '{\"roster\":\"closed\"}'");
+    try store.db.exec(
+        \\INSERT INTO game_commands VALUES (7, 2, NULL, 0, '{"play_on":{"player":0}}', '[]'),
+        \\  (7, 3, NULL, 0, '{"play_on":{"player":1}}', '[]')
+    );
+    try std.testing.expect(try exportFinished(&store, arena.allocator(), 7) != null);
+}
+
+test "a Closed Lists saved game is resumed once, an Open Lists one twice" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    var store = try Store.open(std.testing.io, ":memory:");
+    defer store.close();
+    try exportFixture(&store, "saved");
+    const settings: api.TableSettings = .{
+        .limits = .{ .scale = .skirmish },
+        .clock_minutes = null,
+        .ranked = false,
+        .map = .hollowmere_divide,
+        .private = false,
+    };
+    const settings_json = try std.json.Stringify.valueAlloc(arena.allocator(), settings, .{});
+    const update = try store.db.prepare("UPDATE games SET settings_json = ?1, setup_json = ?2");
+    defer update.deinit();
+    try update.bind(.{ settings_json, @as([]const u8, "{\"roster\":\"closed\"}") });
+    _ = try update.step();
+    const again: ResumedGame = .{ .parent_id = 7, .settings = settings, .players = .{ 1, 2 } };
+    try std.testing.expect(try resumeSettings(&store, arena.allocator(), 7) != null);
+    _ = try createResumed(&store, arena.allocator(), again, 9);
+    try std.testing.expectError(
+        error.NotSaved,
+        createResumed(&store, arena.allocator(), again, 9),
+    );
+    try std.testing.expectEqual(null, try resumeSettings(&store, arena.allocator(), 7));
+    try store.db.exec("UPDATE games SET setup_json = '{\"roster\":\"open\"}' WHERE id = 7");
+    _ = try createResumed(&store, arena.allocator(), again, 9);
 }
