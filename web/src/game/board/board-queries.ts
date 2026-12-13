@@ -2,6 +2,7 @@
 import { type Answer, answerOf } from "../../engine/answer";
 import type { Engine, HandPlaced } from "../../engine/engine";
 import type {
+  FollowersCheck,
   FollowersCheckProblem,
   GameView,
   Measure,
@@ -51,6 +52,35 @@ export function shadingOf(
   return answerOf(engine.moveReach(view, reach));
 }
 
+/** Where a Follower may be set after a legal move: what the board shades for it. */
+export interface FollowerAim {
+  move: Move;
+  /** The Followers already put down, without `model`. */
+  placed: HandPlaced[];
+  model: number;
+}
+
+export function followerShadingOf(
+  engine: Engine | null,
+  view: GameView,
+  { move, placed, model }: FollowerAim,
+): Answer<Shading> {
+  if (engine === null) return waiting;
+  return answerOf(engine.followerReach(view, move, placed, model));
+}
+
+/** The end a move is judged at (an illegal one snaps to the nearest legal), and if it holds. */
+export function judgedEnd(
+  engine: Engine | null,
+  view: GameView,
+  move: Move,
+): { to: Point; legal: boolean } {
+  if (engine === null) return { to: move.to, legal: true };
+  const found = engine.previewMove(view, move, []);
+  if ("failure" in found) return { to: move.to, legal: false };
+  return { to: found.ok.snapped ?? move.to, legal: found.ok.check.problem === null };
+}
+
 export function previewOf(
   engine: Engine | null,
   view: GameView,
@@ -77,10 +107,32 @@ export function previewOf(
   const automatic = { ...value, followers: spots, lost };
   // The engine checks the hand placement once it covers every lost Model (R-081).
   if (followers_check === null) return { kind: "ok", value: automatic };
+  // A Charge's Followers are the engine's to place; in every other move they stand until moved.
+  if (move.kind !== "charge") {
+    return { kind: "ok", value: standing(value, spots, followers_check) };
+  }
   if (followers_check.problem !== null) {
     return { kind: "ok", value: { ...automatic, hand_problem: followers_check.problem } };
   }
   return { kind: "ok", value: handPlaced(automatic) };
+}
+
+// Every follower where the player has it: the ones out of Coherency are lost on Confirm.
+function standing(
+  preview: MovePreview,
+  spots: Spot[],
+  { problem, out_of_coherency }: FollowersCheck,
+): MovePreview {
+  const followers = spots.map((spot) => {
+    const hand = preview.placed.find((each) => each.model === spot.model);
+    const in_coherency = !out_of_coherency.includes(spot.model);
+    const facing = hand?.facing ?? spot.facing;
+    return { ...spot, at: hand?.at ?? spot.at, facing, in_coherency };
+  });
+  const hand_problem = problem === "end_illegal" ? problem : null;
+  // `manual` empty would draw the whole placement as refused.
+  const manual = hand_problem === null ? followers.flatMap((f) => (f.at ? [f.at] : [])) : [];
+  return { ...preview, followers, lost: out_of_coherency, manual, hand_problem };
 }
 
 // Every follower's position, the lost ones as placed: what the engine accepted (R-081).

@@ -74,6 +74,8 @@ interface Broken {
 function setup(actions: ActionKind[], first: Decision = activation(), broken: Broken = {}) {
   const sent: Command[] = [];
   const engine = {
+    previewMove: () => ({ ok: { check: { problem: null }, snapped: null } }),
+    followerReach: () => ({ failure: "no shading" }),
     legalActions: (_: GameView, unit: number) => ({ ok: unit === 1 ? actions : [] }),
     unitWeapons: () => ({ ok: [slot("rifle"), slot("bayonet"), slot("nades", 0)] }),
     validTargets: (_: GameView, _unit: number, weapon: number) =>
@@ -117,6 +119,7 @@ function setup(actions: ActionKind[], first: Decision = activation(), broken: Br
       setAble: vi.fn(),
       setReadout: vi.fn(),
       setPlaced: vi.fn(),
+      setFollowerAim: vi.fn(),
       setDraft: vi.fn((move: Move | null) => void setDraft(move)),
       preview: () => {
         const move = draft();

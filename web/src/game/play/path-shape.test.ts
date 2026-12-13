@@ -1,7 +1,6 @@
 import { expect, it } from "vitest";
 import type { GameView } from "../../gen/engine";
-import { unitAt } from "../board/test-units";
-import { keptShape, onGhost } from "./path-shape";
+import { keptShape } from "./path-shape";
 
 const map = { map: { width: 1000, height: 1000 } } as unknown as GameView;
 
@@ -43,11 +42,4 @@ it("clamps a kept shape to the map", () => {
   expect(keptShape(starts, 0, { x: 990, y: 990 }, [], map)).toEqual([
     { model: 1, at: { x: 1000, y: 990 } },
   ]);
-});
-
-it("finds a tap on the staged ghost", () => {
-  const view = { units: [unitAt(5, [[0, 0]])] } as unknown as GameView;
-  const staged = { unit: 5, leader: 0, to: { x: 600, y: 600 } };
-  expect(onGhost(view, staged, { x: 640, y: 600 })).toBe(true);
-  expect(onGhost(view, staged, { x: 800, y: 600 })).toBe(false);
 });

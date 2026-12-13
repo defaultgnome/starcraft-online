@@ -4,6 +4,7 @@ import type { Unit } from "../../gen/engine";
 import type { Declared } from "./charge-memory";
 import { type PathStaged, type Preview, previewOf, withFollowers } from "./path-answer";
 import { createPathChanges, createPathGestures, newPick } from "./path-gestures";
+import { autoCoherency } from "./path-place";
 import {
   createPathStage,
   type Formation,
@@ -25,7 +26,8 @@ export function createPathPick(options: PathPickOptions) {
     const pick = stage.current();
     if (pick === null || pick.end === null) return;
     pick.hands = [];
-    stage.stageEnd(pick.end, mode);
+    pick.selected = null;
+    stage.stageEnd(pick.end, { mode });
   };
 
   return {
@@ -36,6 +38,11 @@ export function createPathPick(options: PathPickOptions) {
       stage.begin(newPick({ unit, kind, leader, stuck: null, distance, targets }));
     },
     drop: stage.drop,
+    autoCoherency: () => autoCoherency(stage),
+    /** A Model of the Unit whose path is open was tapped. */
+    owns: (unit: number) => stage.current()?.unit === unit,
+    /** The Leading Model is down. Not a signal: read it after one that moves with it. */
+    committed: () => stage.current()?.committed === true,
     /** The Unit whose path is open, as a signal. */
     open: stage.open,
     formation,
@@ -59,6 +66,9 @@ export function createPathPick(options: PathPickOptions) {
       const found = previewOf(staged, options.board, blind);
       return blind ? { ...found, lines: [...found.lines, unknown_declaration] } : found;
     },
-    withFollowers: (staged: PathStaged) => withFollowers(options, stage.current(), staged),
+    withFollowers: (staged: PathStaged, remove: boolean) => {
+      const sent = withFollowers(options, stage.current(), staged);
+      return remove ? { ...sent, remove_out_of_coherency: true } : sent;
+    },
   };
 }

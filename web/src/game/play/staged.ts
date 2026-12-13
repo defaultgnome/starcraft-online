@@ -21,6 +21,8 @@ interface Turned {
   followers?: Point[];
   facing?: number;
   follower_facings?: number[];
+  /** Move, Run, Disengage: the player accepts losing the Models out of Coherency (#79). */
+  remove_out_of_coherency?: boolean;
 }
 
 export type AttackKind = "ranged_attack" | "close_combat_attack";
@@ -249,6 +251,7 @@ function pathOf(
     followers?: Point[];
     facing?: number;
     follower_facings?: number[];
+    remove_out_of_coherency?: boolean;
     via?: DeployVia;
   },
 ): Command {
@@ -262,7 +265,7 @@ function pathOf(
     via: path.via ?? { entry_edge: {} },
     facing: path.facing ?? null,
     follower_facings: path.follower_facings ?? [],
-    remove_out_of_coherency: false,
+    remove_out_of_coherency: path.remove_out_of_coherency ?? false,
   };
   if (kind === "deploy") return { deploy: body };
   if (kind === "move") return { move: body };

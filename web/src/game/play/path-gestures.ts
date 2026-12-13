@@ -1,8 +1,11 @@
 // What the player does on the board to an open pick: drag, tap, turn, change of path kind.
-import type { Point } from "../../gen/engine";
+import type { Model, Point } from "../../gen/engine";
+import { baseReach } from "../board/base-shape";
+import { judgedEnd } from "../board/board-queries";
 import type { LeadingModelDrag } from "../board/board-state";
-import { stuckAt } from "./path-answer";
-import { onGhost, onMap } from "./path-shape";
+import { moveOf, stuckAt } from "./path-answer";
+import { putDown, snapFollower, tapPlace } from "./path-place";
+import { onMap } from "./path-shape";
 import type { PathPick, PathStage } from "./path-stage";
 import type { PathKind } from "./staged";
 import { turned } from "./turn";
@@ -16,20 +19,19 @@ export function createPathGestures(stage: PathStage) {
   };
   const place = (pick: PathPick, phase: LeadingModelDrag["phase"], model: number, at: Point) => {
     if (pick.end === null) return;
-    const old = pick.hands.find((hand) => hand.model === model);
-    const others = pick.hands.filter((hand) => hand.model !== model);
-    const by = { x: at.x - pick.end.x, y: at.y - pick.end.y };
-    pick.focus = phase === "cancel" ? null : model;
-    const hand = old?.facing === undefined ? { model, by } : { model, by, facing: old.facing };
-    pick.hands = phase === "cancel" ? others : [...others, hand];
+    if (phase !== "cancel") return putDown(stage, model, snapFollower(stage, model, at));
+    pick.hands = pick.hands.filter((hand) => hand.model !== model);
+    pick.focus = null;
     stage.stageEnd(pick.end);
   };
   const drag = ({ phase, unit, leading_model, to }: LeadingModelDrag) => {
     const pick = stage.current();
     if (pick === null || pick.unit !== unit) return;
-    // After an end, any Model but the Leading Model is put down by hand.
-    const by_hand = pick.leader !== leading_model && pick.end !== null && pick.stuck === null;
-    if (by_hand) return place(pick, phase, leading_model, to);
+    // With the Leading Model down, the others are moved and it stays (#79).
+    if (pick.committed) {
+      if (leading_model !== pick.leader) place(pick, phase, leading_model, to);
+      return;
+    }
     if (phase === "cancel") {
       pick.end = null;
       pick.placed = [];
@@ -43,30 +45,72 @@ export function createPathGestures(stage: PathStage) {
       if (pick.kind === "charge_move") return;
       start(unit, pick.kind, leading_model);
     }
-    if (pick !== null) pick.focus = null;
-    stage.stageEnd(to);
+    const open = stage.current();
+    if (open === null) return;
+    open.chosen = true;
+    open.focus = null;
+    stage.reach();
+    stage.stageEnd(to, { commit: phase === "end" });
   };
-  /** A tap on empty board says where to go, when a path is being picked. */
+  /** A tap says where the Leading Model goes, then places or selects the others. */
   const tapEnd = (world: Point): boolean => {
     const pick = stage.current();
     if (pick === null) return false;
-    const staged =
-      pick.end === null ? null : { unit: pick.unit, leader: pick.leader, to: pick.end };
-    // The first click on the ghost is half of a double: it does not nudge the end.
-    if (staged !== null && onGhost(options.view(), staged, world)) return true;
+    if (pick.committed) return tapPlace(stage, world);
+    const own = stage.options.view().units.find((each) => each.id === pick.unit)?.models ?? [];
+    const near = nearestModel(own, world);
+    // A tap on a Model of the Unit says it leads: only its reach is shown.
+    if (near?.on && pick.kind !== "charge_move" && pick.stuck === null) {
+      pick.leader = near.model;
+      pick.chosen = true;
+      stage.reach();
+      return true;
+    }
+    const to = onMap(options.view(), world);
+    if (near !== null && !pick.chosen) {
+      pick.leader = reachingModel(stage, pick, own, to) ?? near.model;
+    }
     pick.focus = null;
-    stage.stageEnd(onMap(options.view(), world));
+    stage.stageEnd(to, { commit: true });
     return true;
   };
 
   return { start, drag, tapEnd };
 }
 
+/** The Model nearest `to` that can end on it: the reach shaded was every Model's. */
+function reachingModel(
+  { options }: PathStage,
+  pick: PathPick,
+  models: Model[],
+  to: Point,
+): number | undefined {
+  const away = ({ position }: Model) => Math.hypot(to.x - position.x, to.y - position.y);
+  const nearest = [...models.entries()].sort(([, a], [, b]) => away(a) - away(b));
+  return nearest.find(([leader]) => {
+    const move = moveOf({ ...pick, leader }, to);
+    const found = judgedEnd(options.engine(), options.view(), move);
+    return found.legal && found.to.x === to.x && found.to.y === to.y;
+  })?.[0];
+}
+
+/** The Model nearest `world`, and whether `world` is on it. */
+function nearestModel(models: Model[], world: Point): { model: number; on: boolean } | null {
+  let best: { model: number; on: boolean; away: number } | null = null;
+  for (const [model, { position, base }] of models.entries()) {
+    const away = Math.hypot(world.x - position.x, world.y - position.y);
+    if (best === null || away < best.away) best = { model, on: away <= baseReach(base), away };
+  }
+  return best;
+}
+
 type PickStart = Pick<PathPick, "unit" | "kind" | "leader" | "stuck" | "distance" | "targets">;
 
 /** A path just opened: no end, nothing put by hand, every facing kept. */
 export function newPick(start: PickStart): PathPick {
-  return { ...start, end: null, placed: [], hands: [], facing: null, focus: null };
+  const open = { chosen: start.kind === "charge_move" || start.stuck !== null, committed: false };
+  const none = { end: null, placed: [], hands: [], facing: null, focus: null, selected: null };
+  return { ...start, ...open, ...none };
 }
 
 /** Turns and path kind changes: they keep the end that was picked. */
@@ -80,6 +124,8 @@ export function createPathChanges(stage: PathStage) {
     const pick = stage.current();
     if (pick === null || !stage.turnable()) return false;
     const focus = pick.focus;
+    // Turning the Leading Model says it leads.
+    pick.chosen = true;
     if (focus === null) pick.facing = turned(stage.endFacing(), step);
     else {
       const was = pick.hands.find((hand) => hand.model === focus);

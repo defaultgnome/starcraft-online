@@ -2,10 +2,12 @@
 import { createSignal } from "solid-js";
 import { byId } from "../../data/ids";
 import type { Engine } from "../../engine/engine";
-import type { GameView, Point } from "../../gen/engine";
+import type { GameView, Point, Reach } from "../../gen/engine";
 import type { HandPlaced } from "../board/board-queries";
+import { judgedEnd } from "../board/board-queries";
 import type { BoardModel } from "../board/board-state";
 import { moveOf } from "./path-answer";
+import { followerAim } from "./path-place";
 import { keptShape, offsetBy, onMap } from "./path-shape";
 import type { PathKind, Staged } from "./staged";
 import { turnable } from "./turn";
@@ -32,6 +34,12 @@ export interface PathPick {
   /** The roll of a Charge move; null where the Unit's Speed rules. */
   distance: number | null;
   targets: number[] | null;
+  /** The player said which Model leads; until then any may, and the reach is all of theirs. */
+  chosen: boolean;
+  /** The Leading Model is down on a legal end: taps and drags now place the other Models. */
+  committed: boolean;
+  /** The Follower the next tap places; null: the next one not placed yet. */
+  selected: number | null;
   /** Where the end was last staged; null before the first. */
   end: Point | null;
   /** Every follower as staged for that end: the hand placements, and Keep shape's. */
@@ -66,9 +74,13 @@ export function createPathStage(options: PathPickOptions) {
   // How many Models the player put by hand (not Keep shape's), for the Reset chip.
   const [handed, setHanded] = createSignal(0, { ownedWrite: true });
 
-  const stageEnd = (to: Point, mode: Formation = formation()) => {
+  const showReach = reachShown(options.board);
+  const stageEnd = (asked: Point, { mode = formation(), commit = false } = {}) => {
     if (pick === null) return;
+    const found = judgedEnd(options.engine(), options.view(), moveOf(pick, asked));
+    const to = found.to;
     const placed = layout(options.view(), pick, to, mode);
+    pick.committed = (commit || pick.committed) && found.legal && pick.stuck === null;
     pick.end = to;
     pick.placed = placed;
     setHanded(pick.hands.length);
@@ -77,12 +89,16 @@ export function createPathStage(options: PathPickOptions) {
     options.board.setPlaced(placed);
     const faced = facing === null ? {} : { facing };
     options.stage({ kind, unit, leader, to, ...faced });
+    reach();
   };
   const reach = () => {
     if (pick === null) return;
     const { unit, leader, distance, facing } = pick;
     const shown = distance === null ? null : Math.min(distance, reach_distance_world_max);
-    options.board.setReach({ unit, leader, distance: shown, facing });
+    const any = pick.chosen ? leader : null;
+    const moved = pick.committed;
+    showReach(moved ? null : { unit, leader: any, distance: shown, facing });
+    options.board.setFollowerAim(moved ? followerAim(options.view(), pick) : null);
   };
   const modelOf = (index: number) => byId(options.view().units, pick?.unit ?? -1)?.models[index];
   const turnableNow = () => {
@@ -104,7 +120,8 @@ export function createPathStage(options: PathPickOptions) {
     pick = null;
     setOpen(null);
     setHanded(0);
-    options.board.setReach(null);
+    showReach(null, true);
+    options.board.setFollowerAim(null);
     options.board.setDraft(null);
     options.board.setPlaced([]);
   };
@@ -124,6 +141,17 @@ export function createPathStage(options: PathPickOptions) {
   };
 }
 
+// The board is asked for a reach only when it changes: the engine shades it anew each time.
+function reachShown(board: BoardModel) {
+  let shown = "null";
+  return (next: Reach | null, always = false) => {
+    const key = JSON.stringify(next);
+    if (key === shown && !always) return;
+    shown = key;
+    board.setReach(next);
+  };
+}
+
 // The hands go with the end, and Keep shape is rebuilt from the start, so an edge clamp never
 // bends what comes back.
 function layout(view: GameView, pick: PathPick, to: Point, mode: Formation): HandPlaced[] {
@@ -131,7 +159,12 @@ function layout(view: GameView, pick: PathPick, to: Point, mode: Formation): Han
     const at = onMap(view, offsetBy(to, by));
     return facing === undefined ? { model, at } : { model, at, facing };
   });
-  if (mode !== "keep") return placed;
   const starts = byId(view.units, pick.unit)?.models.map((m) => m.position) ?? [];
-  return keptShape(starts, pick.leader, to, placed, view);
+  if (mode === "keep") return keptShape(starts, pick.leader, to, placed, view);
+  // A Charge's Followers are placed for the player; in other moves they stand until moved.
+  if (pick.kind === "charge_move" || pick.stuck !== null) return placed;
+  const stood = starts.flatMap((at, model) =>
+    model === pick.leader || placed.some((hand) => hand.model === model) ? [] : [{ model, at }],
+  );
+  return [...placed, ...stood];
 }
