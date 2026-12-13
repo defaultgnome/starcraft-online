@@ -1,6 +1,10 @@
 // The Battlefield under the Units: field, grid, terrain, Mission Markers and tokens.
 import type { GameView, Point, Terrain } from "../../gen/engine";
-import { blast_template_inches } from "../../gen/limits";
+import {
+  blast_template_inches,
+  contest_distance_hundredths,
+  marker_radius as marker_base_radius,
+} from "../../gen/limits";
 import { terrain_coordinate_abs_max, units_per_inch } from "../../maps/limits";
 import { scale_max, toScreen, type Viewport } from "../../maps/page/viewport";
 import { markersShown, terrainInDrawOrder } from "./battlefield";
@@ -13,6 +17,13 @@ const grid_gap_px_min = 6;
 const hatch_gap_px = 10;
 /** Hard limit: the largest footprint's width plus height at the closest zoom. */
 const hatch_lines_max = Math.ceil((4 * terrain_coordinate_abs_max * scale_max) / hatch_gap_px) + 1;
+/** World units, from the centre: where a Base starts to contest a Mission Marker (rules 8.9.1). */
+const control_radius = marker_base_radius + contest_distance_hundredths;
+/** Wide enough to frame the Entry Edge drawn along it. */
+const field_edge_px = 6;
+/** Soft limit: grid scale numbers closer than this are thinned out. */
+const scale_gap_px_min = 16;
+const scale_steps_inches = [1, 2, 5, 10, 20, 50];
 /** World units: a Mission Marker is drawn as a ring of one inch radius. */
 const marker_radius = units_per_inch;
 /** World units: a Blast Template is `blast_template_inches` across (R-178). */
@@ -32,7 +43,7 @@ export function drawField(
   ctx.fillRect(origin.x, origin.y, far.x - origin.x, far.y - origin.y);
   if (grid) drawGrid(ctx, camera, palette, view.map);
   ctx.strokeStyle = palette.field_edge;
-  ctx.lineWidth = 2;
+  ctx.lineWidth = field_edge_px;
   ctx.strokeRect(origin.x, origin.y, far.x - origin.x, far.y - origin.y);
 }
 
@@ -77,6 +88,49 @@ export function drawMarkers(
     circlePath(ctx, camera, token.circle.centre, radiusPx(camera, storm_template_radius));
     ctx.stroke();
     ctx.setLineDash([]);
+  }
+}
+
+export function drawControlAreas(
+  ctx: CanvasRenderingContext2D,
+  camera: Viewport,
+  palette: BoardPalette,
+  view: GameView,
+): void {
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([3, 3]);
+  for (const marker of markersShown(view)) {
+    const owner = marker.controller;
+    ctx.strokeStyle = owner === null ? palette.hint : ownerColours(palette, view, owner).edge;
+    circlePath(ctx, camera, marker.position, control_radius * camera.scale);
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+}
+
+/** Inches along the top and left edges; they stay on the canvas when an edge is panned off. */
+export function drawGridScale(
+  ctx: CanvasRenderingContext2D,
+  camera: Viewport,
+  palette: BoardPalette,
+  map: { width: number; height: number },
+): void {
+  const inch_px = units_per_inch * camera.scale;
+  const step = scale_steps_inches.find((inches) => inches * inch_px >= scale_gap_px_min);
+  if (step === undefined) return;
+  const origin = toScreen(camera, { x: 0, y: 0 });
+  ctx.fillStyle = palette.text;
+  ctx.font = "9px sans-serif";
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "center";
+  const top = Math.max(origin.y - 10, 8);
+  for (let inch = step; inch * units_per_inch <= map.width; inch += step) {
+    ctx.fillText(`${inch}"`, origin.x + inch * inch_px, top);
+  }
+  ctx.textAlign = "right";
+  const left = Math.max(origin.x - 5, 20);
+  for (let inch = step; inch * units_per_inch <= map.height; inch += step) {
+    ctx.fillText(`${inch}"`, left, origin.y + inch * inch_px);
   }
 }
 

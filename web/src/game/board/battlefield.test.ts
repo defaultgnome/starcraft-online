@@ -1,7 +1,13 @@
 import { expect, test } from "vitest";
 import type { GameView, Terrain } from "../../gen/engine";
 import { terrain_stack_depth_max } from "../../gen/limits";
-import { deployedUnits, effectiveSize, markersShown, terrainInDrawOrder } from "./battlefield";
+import {
+  deployedUnits,
+  effectiveSize,
+  markersShown,
+  terrainAt,
+  terrainInDrawOrder,
+} from "./battlefield";
 import { unitAt } from "./test-units";
 
 const piece = (size: number, on: number | null): Terrain => ({
@@ -45,4 +51,22 @@ test("no Mission Marker is shown before the Deployment Card places them", () => 
   const markers = [on, { on_battlefield: false }];
   expect(markersShown({ deployment: null, markers } as unknown as GameView)).toEqual([]);
   expect(markersShown({ deployment: "x", markers } as unknown as GameView)).toEqual([on]);
+});
+
+const square = (from: number, to: number, size: number, on: number | null): Terrain => ({
+  ...piece(size, on),
+  footprint: [
+    { x: from, y: from },
+    { x: to, y: from },
+    { x: to, y: to },
+    { x: from, y: to },
+  ],
+});
+
+test("the terrain under a point is the tallest piece there, with its Effective Size", () => {
+  const terrain = [square(0, 400, 2, null), square(100, 200, 1, 0)];
+  expect(terrainAt(terrain, [], { x: 150, y: 150 })).toEqual({ kind: "platform", size: 3 });
+  expect(terrainAt(terrain, [], { x: 300, y: 300 })).toEqual({ kind: "platform", size: 2 });
+  expect(terrainAt(terrain, [1], { x: 150, y: 150 })).toEqual({ kind: "platform", size: 2 });
+  expect(terrainAt(terrain, [], { x: 500, y: 500 })).toBeNull();
 });

@@ -1,6 +1,7 @@
 // What of a GameView is on the board, and in what order it is drawn.
-import type { GameView, MissionMarker, Terrain, Unit } from "../../gen/engine";
+import type { GameView, MissionMarker, Point, Terrain, TerrainKind, Unit } from "../../gen/engine";
 import { terrain_stack_depth_max } from "../../gen/limits";
+import { containsPoint } from "../../maps/editor/geometry";
 
 export interface PlacedTerrain {
   index: number;
@@ -45,6 +46,18 @@ export function terrainInDrawOrder(
     .map((piece, index) => ({ index, terrain: piece, size: effectiveSize(terrain, index) }))
     .filter((placed) => !removed.includes(placed.index))
     .sort((a, b) => a.size - b.size);
+}
+
+/** The piece a player sees at `point`: the tallest there, with its Effective Size. */
+export function terrainAt(
+  terrain: readonly Terrain[],
+  removed: readonly number[],
+  point: Point,
+): { kind: TerrainKind; size: number } | null {
+  const top = terrainInDrawOrder(terrain, removed)
+    .reverse()
+    .find((placed) => containsPoint(placed.terrain.footprint, point));
+  return top === undefined ? null : { kind: top.terrain.kind, size: top.size };
 }
 
 export function deployedUnits(units: readonly Unit[]): Unit[] {

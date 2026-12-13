@@ -1,6 +1,6 @@
 // What the board marks about a Unit besides its selection: spent, able to act, hovered.
 import type { SettingsEffects, SettingsHoverData } from "../../gen/api";
-import type { GameView, Unit } from "../../gen/engine";
+import type { GameView, TerrainKind, Unit } from "../../gen/engine";
 import type { UnitModel } from "../view-model";
 
 /** The Unit already took its activation in this phase. */
@@ -16,6 +16,10 @@ export function tooltipOf(
   const lines = [unit.name, `Models ${unit.models_alive}/${unit.models_max}`];
   if (data === "full") lines.push(unit.activated ? "Activated" : "Not activated");
   return lines;
+}
+
+export function terrainTooltipOf({ kind, size }: { kind: TerrainKind; size: number }): string[] {
+  return [`${kind.charAt(0).toUpperCase()}${kind.slice(1)}`, `Size ${size}`];
 }
 
 /** Units that may be chosen pulse; with effects off or subtle, or reduced motion, they stay lit. */
