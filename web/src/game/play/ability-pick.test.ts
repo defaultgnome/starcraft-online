@@ -207,6 +207,20 @@ describe("abilities in play", () => {
     dispose();
   });
 
+  it("splits the abilities into the Unit's own and the player's cards", () => {
+    const card = { ...daeuhl, payers: [], named: [] };
+    const { play, act, dispose } = setup(activation(), [], false, [card]);
+    act(() => play.tap(1, { x: 100, y: 100 }));
+    expect(play.abilitySources()).toEqual(["unit", "card"]);
+    act(() => play.chooseAction("ability", "card"));
+    expect(chips(play)).toEqual(["daeuhl (Khalai)"]);
+    expect(play.armed({ kind: "ability", source: "card" })).toBe(true);
+    expect(play.armed({ kind: "ability", source: "unit" })).toBe(false);
+    act(() => play.fire({ kind: "ability", source: "unit" }));
+    expect(chips(play)).toEqual(["orders", "force_wall", "telekinetic_push"]);
+    dispose();
+  });
+
   it("stages Decline in a Reaction Window, and a Reaction only when chosen", () => {
     const trigger = { charge_declared: { unit: 2, targets: [1] } };
     const window = { reaction_window: { player: 0, trigger } } as unknown as Decision;
@@ -294,7 +308,7 @@ describe("aiming an ability", () => {
     const morph = { owner: { card: 0 }, ability: "ravager_morph", discounts: [], option_count: 1 };
     const made = setup(activation(), [], false, [{ ...morph, payers: [], named: [] }]);
     made.act(() => made.play.tap(1, { x: 100, y: 100 }));
-    made.act(() => made.play.chooseAction("ability"));
+    made.act(() => made.play.chooseAction("ability", "card"));
     made.choose("ravager_morph (Khalai)");
     made.choose("Move to");
     made.act(() => made.play.tap(null, { x: 300, y: 500 }));

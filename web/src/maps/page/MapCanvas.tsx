@@ -1,7 +1,6 @@
 // The canvas: sizes itself, turns pointer events into world coordinates, and redraws on change.
 import { createEffect, createMemo, createSignal, onSettled } from "solid-js";
 import { sizeBackingStore, watchRatio, watchSize } from "../../canvas-element";
-import { faction } from "../../theme";
 import { artImage } from "./art-images";
 import { middle_button, pointerInput, watchSpaceHeld, watchWheelZoom } from "./canvas-input";
 import { type CanvasOverlay, drawMap, type Scene } from "./draw";
@@ -98,10 +97,7 @@ export function MapCanvas(props: MapCanvasProps) {
 function createMapPainter(props: MapCanvasProps, canvas: () => HTMLCanvasElement | undefined) {
   let frame = 0;
   const size = { width: 0, height: 0 };
-  const palette = createMemo(() => {
-    faction(); // the theme class changes with the faction; read the tokens again
-    return readPalette(document.documentElement);
-  });
+  const palette = createMemo(() => readPalette(document.documentElement));
 
   const paint = () => {
     frame = 0;

@@ -88,7 +88,6 @@ export function Board(props: { board: BoardModel }) {
         onLostPointerCapture={cancel}
         onContextMenu={(event) => event.preventDefault()}
       />
-      <span class="p2 hidden" ref={surface.probeRef} />
       <Overlays board={props.board} />
     </div>
   );

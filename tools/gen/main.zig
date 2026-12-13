@@ -139,7 +139,9 @@ const limits_typescript = header ++ limits: {
         "terrain_stack_depth_max",
         "effective_size_max",
         "grass_size",
-    }) ++ constants(engine.lists, &.{"draft_cards_per_kind"}) ++
+        "marker_radius",
+    }) ++ constants(engine.rules.marker_control, &.{"contest_distance_hundredths"}) ++
+        constants(engine.lists, &.{"draft_cards_per_kind"}) ++
         constants(data.engagement_scale, &.{"gas_percent"}) ++
         constants(data, &.{"blast_template_inches"});
 };

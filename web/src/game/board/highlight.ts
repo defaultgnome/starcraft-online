@@ -2,6 +2,7 @@
 import type { SettingsEffects, SettingsHoverData } from "../../gen/api";
 import type { GameView, Unit } from "../../gen/engine";
 import type { UnitModel } from "../view-model";
+import type { HoveredTerrain } from "./battlefield";
 
 /** The Unit already took its activation in this phase. */
 export function isSpent(unit: Pick<Unit, "activated_in">, view: Pick<GameView, "phase">): boolean {
@@ -15,6 +16,12 @@ export function tooltipOf(
 ): string[] {
   const lines = [unit.name, `Models ${unit.models_alive}/${unit.models_max}`];
   if (data === "full") lines.push(unit.activated ? "Activated" : "Not activated");
+  return lines;
+}
+
+export function terrainTooltipOf({ kind, size, effective_size }: HoveredTerrain): string[] {
+  const lines = [`${kind.charAt(0).toUpperCase()}${kind.slice(1)}`, `Size ${size}`];
+  if (effective_size !== size) lines.push(`Effective Size ${effective_size}`);
   return lines;
 }
 

@@ -333,6 +333,18 @@ function tapped(view: GameView, draft: Draft, unit: number, world: Point): Edit 
   return { target };
 }
 
+/** Where an ability comes from: the Unit's own, or one of the player's cards. */
+export type AbilitySource = "unit" | "card";
+
+export const sourceOf = ({ owner }: AbilityOption): AbilitySource =>
+  "card" in owner ? "card" : "unit";
+
+/** The sources of the abilities listed, the Unit's own first. */
+export function sourcesOf(found: AbilityOption[]): AbilitySource[] {
+  const has = new Set(found.map(sourceOf));
+  return (["unit", "card"] as const).filter((source) => has.has(source));
+}
+
 /** The abilities the engine would take from this Unit under the decision on top. */
 export function usableOf(options: AbilityPickOptions, unit: number): AbilityOption[] {
   const view = options.view();
