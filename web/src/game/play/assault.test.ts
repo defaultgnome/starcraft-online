@@ -40,6 +40,7 @@ const viewOf = (decision: Decision) =>
     ],
     deployment: "acropolis",
     charge: null,
+    effect_options: [],
   }) as unknown as GameView;
 const content = {
   units: [

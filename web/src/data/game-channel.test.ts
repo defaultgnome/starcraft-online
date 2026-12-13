@@ -67,6 +67,14 @@ test("events are applied in order to the held view", () => {
   expect(log).toEqual(["live", "2 events, ack null", "1 events, ack null"]);
 });
 
+test("the round-effect options sent with events land on the applied view", () => {
+  const { deliver, states } = setup();
+  deliver(3, "view", { view: view(1), room });
+  const effect_options = [{ player: 0, owner: { unit: 1 }, ability: "stimpack" }];
+  deliver(4, "events", { events: [event], hash: "round 2", ack: null, effect_options, room });
+  expect(states.at(-1)?.view.effect_options).toEqual(effect_options);
+});
+
 test("a room change keeps the view and takes a seq", () => {
   const { deliver, events, states } = setup();
   deliver(3, "view", { view: view(1), room });

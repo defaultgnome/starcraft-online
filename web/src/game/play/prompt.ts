@@ -1,5 +1,6 @@
 // The words of the decisions answered without the board: the question and its options.
 import { unitName } from "../unit-name";
+import { ownerName, textOf } from "./ability-info";
 import type { ContentData } from "../../gen/data";
 import { SCALE_NAMES } from "../../ui/values";
 import type {
@@ -58,8 +59,13 @@ export function optionsOf(
   decision: Decision,
   names: [string, string],
   content: ContentData,
+  view: GameView,
 ): PromptOption[] {
-  if ("choice" in decision) return choiceOptions(decision.choice, names);
+  if ("choice" in decision) {
+    const { kind, player } = decision.choice;
+    if (kind === "effect_order") return effectOptions(content, view, player);
+    return choiceOptions(decision.choice, names);
+  }
   if ("draft_pick" in decision) return cardOptions(decision.draft_pick, content);
   return [];
 }
@@ -76,11 +82,19 @@ function choiceOptions(choice: DecisionChoice, names: [string, string]): PromptO
       return worded(names);
     case "claim_marker":
       return worded(["Claim", "Do not claim"]);
-    // The view does not say what these options are.
+    // `effect_order` is named from the view (`effectOptions`); `generic` has no words.
     case "effect_order":
     case "generic":
       return worded(Array.from({ length: choice.option_count }, (_, at) => `Option ${at + 1}`));
   }
+}
+
+/** Each round effect by its ability and the card or Unit it is on. */
+function effectOptions(content: ContentData, view: GameView, seat: number): PromptOption[] {
+  return view.effect_options.map(({ owner, ability }) => {
+    const name = textOf(content, view, seat, owner, ability)?.name ?? ability;
+    return { label: `${name} (${ownerName(content, view, seat, owner)})`, detail: null };
+  });
 }
 
 /** An option is a card id's backing int: the card's index in its table. */

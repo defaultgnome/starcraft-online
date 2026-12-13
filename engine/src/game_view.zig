@@ -10,6 +10,7 @@ const Decision = @import("decision.zig").Decision;
 const MissionMarker = @import("marker.zig").MissionMarker;
 const Phase = @import("phase.zig").Phase;
 const Player = @import("player.zig").Player;
+const RoundEffect = @import("flow/phases.zig").RoundEffect;
 const RulesVersion = @import("rules_version.zig").RulesVersion;
 const Token = @import("token.zig").Token;
 const Unit = @import("unit.zig").Unit;
@@ -56,6 +57,10 @@ pub const GameView = struct {
     /// the Resolution stack, never by an event, and not in the State hash: a browser that heard
     /// the declaration knows it already; one that reloaded mid-Charge reads it here.
     charge: ?ChargeDeclared = null,
+    /// What each option of the top `effect_order` Choice resolves, in option order, for its
+    /// chooser. Filled and left out of the State hash as `charge` is; a browser applying events
+    /// takes it from the server's `events` message.
+    effect_options: []const RoundEffect = &.{},
 
     pub const Stage = enum { draft, playing, ended };
     pub const Roster = enum { open, closed };
