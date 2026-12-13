@@ -6,6 +6,7 @@ import { useEngine } from "../engine/use-engine";
 import type { ContentData } from "../gen/data";
 import type { GameView } from "../gen/engine";
 import { Button } from "../ui/Button";
+import { seatOf } from "./board/board-palette";
 import { BoardSlot } from "./BoardSlot";
 import { MatchBar } from "./MatchBar";
 import { Sheet } from "./Sheet";
@@ -16,10 +17,10 @@ import { supplyReport } from "./supply-report";
 import { UnitInfoHost } from "./UnitInfo";
 import type { UnitPicking } from "./UnitsView";
 import {
-  deploymentChip,
   missionChip,
   type PlayerInfo,
   reactionNamed,
+  seatsLeftToRight,
   type SideModel,
   sidesOf,
   type UnitModel,
@@ -30,7 +31,7 @@ type Seat = 0 | 1;
 export interface GameScreenProps {
   view: GameView;
   content: ContentData;
-  /** In seat order: seat 0 is the left side. */
+  /** In seat order. */
   players: [PlayerInfo, PlayerInfo];
   /** The board canvas. */
   board?: JSX.Element;
@@ -40,7 +41,7 @@ export interface GameScreenProps {
   ring?: (unitModel: (unit: number) => UnitModel | undefined) => JSX.Element;
   /** Over the board, in its px: the Unit tooltip, given the same lookup. */
   tooltip?: (unitModel: (unit: number) => UnitModel | undefined) => JSX.Element;
-  /** The viewer's seat, `null` for a spectator. Default: seat 0. */
+  /** The viewer's seat, on the right; `null` for a spectator. Default: seat 0. */
   you?: number | null;
   /** In the ≡ menu: Scoring, Save, Concede. */
   actions?: JSX.Element;
@@ -66,11 +67,6 @@ function missionOf(props: GameScreenProps) {
   return card ? missionChip(card) : null;
 }
 
-function deploymentOf(props: GameScreenProps) {
-  const card = props.content.deployment_cards.find((each) => each.id === props.view.deployment);
-  return card ? deploymentChip(card) : null;
-}
-
 function unitIn(sides: [SideModel, SideModel], unit: number): UnitModel | undefined {
   return sides
     .flatMap((side) => Object.values(side.groups).flat())
@@ -93,25 +89,28 @@ export function GameScreen(props: GameScreenProps) {
   const fold = (seat: Seat, collapsed: boolean) =>
     setFolded(([first, second]) => (seat === 0 ? [collapsed, second] : [first, collapsed]));
 
-  const panel = (seat: Seat) => (
-    <SidePanel
-      class="hidden md:flex"
-      seat={seat}
-      player={props.players[seat]}
-      side={sides()[seat]}
-      tab={tabs()[seat]}
-      onTab={(tab) => swap(seat, tab)}
-      collapsed={folded()[seat]}
-      onCollapse={(collapsed) => fold(seat, collapsed)}
-      selected={props.selected}
-      onSelect={props.onUnit}
-      hovered={props.hovered}
-      onHover={props.onHover}
-    />
-  );
+  const order = () => seatsLeftToRight(props.you);
+  const panel = (at: "left" | "right") => {
+    const seat = () => order()[at === "left" ? 0 : 1];
+    return (
+      <SidePanel
+        class="hidden md:flex"
+        at={at}
+        colour={seatOf(props.view.players?.[seat()]?.colour ?? null, seat())}
+        player={props.players[seat()]}
+        side={sides()[seat()]}
+        tab={tabs()[seat()]}
+        onTab={(tab) => swap(seat(), tab)}
+        collapsed={folded()[seat()]}
+        onCollapse={(collapsed) => fold(seat(), collapsed)}
+        selected={props.selected}
+        onSelect={props.onUnit}
+        hovered={props.hovered}
+        onHover={props.onHover}
+      />
+    );
+  };
 
-  const near = (): Seat => (props.you === 1 ? 1 : 0);
-  const far = (): Seat => (near() === 0 ? 1 : 0);
   const sheetButton = (seat: () => Seat, label: string) => (
     <SheetButton
       label={props.you === null ? props.players[seat()].name : label}
@@ -128,14 +127,14 @@ export function GameScreen(props: GameScreenProps) {
         view={props.view}
         players={props.players}
         active={[sides()[0].active, sides()[1].active]}
+        order={order()}
         supply_pool={supply() ? (supply()?.pool ?? "∞") : null}
         mission={missionOf(props)}
-        deployment={deploymentOf(props)}
         actions={props.actions}
       />
       {props.notice}
       <div class="flex min-h-0 flex-1 gap-1.5">
-        {panel(0)}
+        {panel("left")}
         <BoardSlot
           overlay={props.overlay}
           ring={ringOf(props, sides)}
@@ -144,11 +143,11 @@ export function GameScreen(props: GameScreenProps) {
         >
           {props.board}
         </BoardSlot>
-        {panel(1)}
+        {panel("right")}
       </div>
       <div class="grid flex-none grid-cols-2 gap-2 pb-[env(safe-area-inset-bottom)] md:hidden">
-        {sheetButton(near, "You")}
-        {sheetButton(far, "Opponent")}
+        {sheetButton(() => order()[0], "Opponent")}
+        {sheetButton(() => order()[1], "You")}
       </div>
       <Show when={sheet() !== null}>
         <PhoneSheet
