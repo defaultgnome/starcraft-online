@@ -13,7 +13,12 @@ const view = { units: [unit], map: { width: 1000, height: 1000 } } as unknown as
 
 test("a drag stages the path, a follower is put by hand, and drop clears it", () => {
   const stage = vi.fn();
-  const board = { setDraft: vi.fn(), setPlaced: vi.fn(), setReach: vi.fn() };
+  const board = {
+    setDraft: vi.fn(),
+    setPlaced: vi.fn(),
+    setReach: vi.fn(),
+    setFollowerAim: vi.fn(),
+  };
   const path = createRoot(() =>
     createPathPick({
       view: () => view,

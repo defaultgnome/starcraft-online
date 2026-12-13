@@ -133,9 +133,11 @@ function boxOf(petals: ScreenPoint[]): Box {
  */
 export function ringedModels(
   models: { position: Point; base: Base }[],
-  ghost: { at: Point; base: Base } | null,
+  ghost: Ghost | null,
 ): { position: Point; radius: number }[] | null {
-  if (ghost !== null) return [{ position: ghost.at, radius: baseReach(ghost.base) }];
+  if (ghost !== null) {
+    return [{ position: ghost.at, radius: baseReach(ghost.base) + (ghost.clear ?? 0) }];
+  }
   if (models.length === 0) return null;
   return models.map(({ position, base }) => ({ position, radius: baseReach(base) }));
 }
@@ -143,6 +145,8 @@ export function ringedModels(
 interface Ghost {
   at: Point;
   base: Base;
+  /** World units to stay clear of beyond the Base. */
+  clear?: number;
 }
 
 /** The spot the ring goes round for a staged Deploy, and whose it is. */
@@ -155,7 +159,7 @@ export function deployAnchor(
 ): Anchor | null {
   const { unit, ghost, passing } = now;
   if (unit === null) return null;
-  if (ghost !== null) return { unit, at: ghost.at, base: ghost.base };
+  if (ghost !== null) return { ...ghost, unit };
   return passing && last?.unit === unit ? last : null;
 }
 

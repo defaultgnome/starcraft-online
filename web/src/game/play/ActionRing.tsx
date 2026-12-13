@@ -98,7 +98,7 @@ function ringState(props: RingProps) {
   const anchor = createMemo((last: Anchor | null | undefined): Anchor | null =>
     deployAnchor(last ?? null, {
       unit: props.board.selected(),
-      ghost: props.board.deployPick()?.ghost ?? null,
+      ghost: props.board.deployPick()?.ghost ?? props.play.endGhost(),
       passing: props.play.armed({ kind: "pass" }),
     }),
   );

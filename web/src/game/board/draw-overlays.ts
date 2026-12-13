@@ -14,6 +14,8 @@ const dash_px = [6, 4];
 const tick_px = 5;
 const edge_px = 6;
 const readout_row_px = 16;
+// Half a ring petal and a gap: the text passes below the right petal and beside the bottom one.
+const readout_clear_px = 24;
 
 export function drawShading(
   ctx: CanvasRenderingContext2D,
@@ -59,7 +61,8 @@ export function drawPreview(
     const model = unit.models[spot.model];
     if (spot.at === null || model === undefined) continue;
     if (refused.some((hand) => hand.model === spot.model)) continue;
-    ghost(ctx, camera, spot.at, model.base, spot.facing, colour);
+    const tint = spot.in_coherency ? colour : palette.bad;
+    ghost(ctx, camera, spot.at, model.base, spot.facing, tint);
   }
   for (const { model, at, facing } of refused) {
     const placed = unit.models[model];
@@ -70,12 +73,16 @@ export function drawPreview(
   // ponytail: one verdict for the whole set, so every Model reads bad together; per-Model red
   // needs a per-Model engine verdict.
   for (const { model, at } of preview.placed) {
-    const base = unit.models[model]?.base;
-    if (base !== undefined) pin(ctx, camera, palette, at, baseReach(base));
+    const stood = unit.models[model];
+    // A Model still where it stood was not put there by hand.
+    if (stood === undefined || (stood.position.x === at.x && stood.position.y === at.y)) continue;
+    pin(ctx, camera, palette, at, baseReach(stood.base));
   }
   for (const index of lost) {
     const model = unit.models[index];
-    if (model !== undefined) cross(ctx, camera, model, palette.bad);
+    const at = followers.find((spot) => spot.model === index)?.at;
+    if (model !== undefined)
+      cross(ctx, camera, { ...model, position: at ?? model.position }, palette.bad);
   }
 }
 
@@ -89,7 +96,7 @@ export function drawSpot(
   ghost(ctx, camera, spot.at, spot.base, spot.facing, palette.ok);
 }
 
-/** The staged move's distance, beside the Leading Model's ghost. */
+/** The staged move's distance, below and right of the ghost, between the ring's petals. */
 export function drawReadout(
   ctx: CanvasRenderingContext2D,
   camera: Viewport,
@@ -99,12 +106,13 @@ export function drawReadout(
   { lines, bad }: Readout,
 ): void {
   const screen = toScreen(camera, at);
-  const left = screen.x + radiusPx(camera, radius) + 8;
+  const off = Math.max(radiusPx(camera, radius) + 8, readout_clear_px);
+  const left = screen.x + off;
   ctx.font = "12px sans-serif";
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
   const width = Math.max(...lines.map((line) => ctx.measureText(line).width));
-  const top = screen.y - (lines.length * readout_row_px) / 2;
+  const top = screen.y + off;
   ctx.globalAlpha = 0.8;
   ctx.fillStyle = palette.field;
   ctx.fillRect(left - 4, top - 2, width + 8, lines.length * readout_row_px + 4);

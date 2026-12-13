@@ -5,6 +5,7 @@ import type { ActionKind, DecisionChargeMove, Point, Unit } from "../../gen/engi
 import { byId } from "../../data/ids";
 import { selectableUnits } from "../board/battlefield";
 import type { LeadingModelDrag } from "../board/board-state";
+import { modelAt } from "../board/hit";
 import {
   type AbilitySource,
   createAbilityPick,
@@ -19,7 +20,6 @@ import { createChargePick } from "./charge-pick";
 import { createEntryPick, type EntryPickOptions } from "./entry-pick";
 import { createMissionPick } from "./mission-pick";
 import { createPathPick, type PathPickOptions, type PathStaged } from "./path-pick";
-import { onGhost } from "./path-shape";
 import type { Staged } from "./staged";
 
 export interface ActivationOptions extends PathPickOptions, EntryPickOptions, AttackPickOptions {
@@ -147,7 +147,7 @@ function createDragging(options: ActivationOptions, { picks, legalOf, select, ch
       const unit = byId(options.view().units, drag.unit);
       const kind = movers().get(drag.unit);
       const owned = unit !== undefined && picks.used.draggable(unit);
-      if (drag.phase === "move" && !owned && kind !== undefined) {
+      if (drag.phase !== "cancel" && !owned && kind !== undefined) {
         grab(drag.unit, kind, drag.leading_model);
       }
       picks.used.drag(drag);
@@ -292,17 +292,26 @@ function createPicks(options: ActivationOptions) {
       setFormation: path.setFormation,
       resetPlaced: path.reset,
       handed: path.handed,
-      /** A tap on the staged path's ghost. */
-      onGhost: (staged: Staged, world: Point) =>
-        isPathStaged(staged) && onGhost(options.view(), staged, world),
+      autoCoherency: path.autoCoherency,
+      committed: path.committed,
+      /**
+       * With the Leading Model down, a tap in another Unit's slop, off its Base, is still the
+       * move's: only a tap on the Base leaves it.
+       */
+      slipped: (unit: number, world: Point) =>
+        path.committed() &&
+        !path.owns(unit) &&
+        modelAt(options.view().units, world, 0)?.unit !== unit,
+      /** A tap on a Model of the Unit whose path is open is the path's. */
+      tapOwn: (unit: number, world: Point) => path.owns(unit) && path.tapEnd(world),
       aimed: ability.shown,
       blast: () => attack.blast() ?? ability.blast(),
       targeted: ability.target,
       preview: (staged: Extract<Staged, { to: Point }>) =>
         staged.kind === "deploy" ? entry.preview(staged) : path.preview(staged),
       /** The Staged Action as sent: a path carries the Models placed by hand. */
-      sent: (staged: Staged): Staged =>
-        isPathStaged(staged) ? path.withFollowers(staged) : staged,
+      sent: (staged: Staged, remove = false): Staged =>
+        isPathStaged(staged) ? path.withFollowers(staged, remove) : staged,
     },
   };
 }

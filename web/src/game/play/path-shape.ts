@@ -1,11 +1,6 @@
-// Where a path's Models go: whole units on the map, Keep shape, and the ghost a tap points at.
-import { byId } from "../../data/ids";
+// Where a path's Models go: whole units on the map, and Keep shape.
 import type { GameView, Point } from "../../gen/engine";
 import type { HandPlaced } from "../board/board-queries";
-import { baseReach } from "../board/base-shape";
-
-/** Soft limit: world units around the ghost's Base that still count as pointing at it. */
-const ghost_slop_world = 40;
 
 export const offsetBy = (end: Point, by: Point): Point => ({ x: end.x + by.x, y: end.y + by.y });
 
@@ -24,17 +19,6 @@ export function keptShape(
     return [{ model, at: onMap(map, { x: at.x + end.x - from.x, y: at.y + end.y - from.y }) }];
   });
   return [...placed, ...kept];
-}
-
-/** Whether a tapped place is the staged end's ghost. */
-export function onGhost(
-  view: GameView,
-  staged: { unit: number; leader: number; to: Point },
-  world: Point,
-): boolean {
-  const base = byId(view.units, staged.unit)?.models[staged.leader]?.base;
-  const radius = base === undefined ? 0 : baseReach(base);
-  return Math.hypot(world.x - staged.to.x, world.y - staged.to.y) <= radius + ghost_slop_world;
 }
 
 /** A tapped place as the engine takes it: whole units, on the map. */

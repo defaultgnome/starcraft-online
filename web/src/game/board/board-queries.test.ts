@@ -1,14 +1,15 @@
 import { describe, expect, test, vi } from "vitest";
 import type { Engine } from "../../engine/engine";
 import type { GameView, Move } from "../../gen/engine";
-import { measureOf, previewOf, shadingOf, sightOf } from "./board-queries";
+import { judgedEnd, measureOf, previewOf, shadingOf, sightOf } from "./board-queries";
 import { unitAt } from "./test-units";
 
 const view = {
   units: [unitAt(1, [[0, 0]]), unitAt(2, [[0, 0]]), unitAt(3, [[0, 0]])],
 } as unknown as GameView;
 const move: Move = {
-  kind: "move",
+  // A Charge: its Followers are the engine's to place.
+  kind: "charge",
   unit: 1,
   leader: 0,
   to: { x: 1, y: 1 },
@@ -91,6 +92,36 @@ describe("hand-placed followers (R-001)", () => {
     const preview = previewOf(engine, view, move, [{ model: 1, at: { x: 5, y: 5 } }]);
     expect(preview).toMatchObject({ kind: "ok", value: { lost: [2], manual: [] } });
   });
+});
+
+test("a move's Followers stand where they are: out of Coherency is lost on Confirm (#79)", () => {
+  const followers_check = { problem: "not_in_coherency", out_of_coherency: [2] };
+  const { engine } = previewing({ check: legal, spots, followers_check });
+  const placed = [
+    { model: 1, at: { x: 2, y: 2 } },
+    { model: 2, at: { x: 900, y: 9 } },
+  ];
+  const preview = previewOf(engine, view, { ...move, kind: "move" }, placed);
+  expect(preview).toMatchObject({
+    kind: "ok",
+    value: {
+      lost: [2],
+      hand_problem: null,
+      followers: [
+        { model: 1, at: { x: 2, y: 2 }, in_coherency: true },
+        { model: 2, at: { x: 900, y: 9 }, in_coherency: false },
+      ],
+    },
+  });
+});
+
+test("an end the engine snaps is the one used, and an illegal one is not legal (#79)", () => {
+  const snapped = { x: 7, y: 8 };
+  const found = previewing({ check: legal, spots: [], followers_check: null, snapped });
+  expect(judgedEnd(found.engine, view, move)).toEqual({ to: snapped, legal: true });
+  const check = { problem: "blocked", path: [], length: 0 };
+  const refused = previewing({ check, spots: [], followers_check: null, snapped: null });
+  expect(judgedEnd(refused.engine, view, move)).toEqual({ to: move.to, legal: false });
 });
 
 test("sight is the engine's answer for every other Unit on the board", () => {

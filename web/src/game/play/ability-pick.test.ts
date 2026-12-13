@@ -87,6 +87,7 @@ const daeuhl = { owner: { card: 0 }, ability: "daeuhl", discounts: [], option_co
 const wall = { owner: { unit: 1 }, ability: "force_wall", discounts: [], option_count: 1 };
 const push = { owner: { unit: 1 }, ability: "telekinetic_push", discounts: [], option_count: 1 };
 const engine = {
+  previewMove: () => ({ ok: { check: { problem: null }, snapped: null } }),
   legalActions: () => ({ ok: [] }),
   usableAbilities: () => ({
     ok: [
@@ -137,6 +138,7 @@ function setup(
     setReach: vi.fn(),
     showDraft: vi.fn(),
     setPlaced: vi.fn(),
+    setFollowerAim: vi.fn(),
     setDraft: vi.fn(),
     preview: vi.fn(() => ({ kind: "waiting" })),
     setDeployPick: vi.fn(),
