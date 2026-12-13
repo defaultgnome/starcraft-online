@@ -39,7 +39,10 @@ pub fn build(
         },
     }
     _ = engine.newGame(arena, setup, .current, seed) catch |err| switch (err) {
-        error.MapSizeMismatch, error.MarkerOnImpassable => return error.MapDoesNotFit,
+        error.MapSizeMismatch,
+        error.MissionCardWrongScale,
+        error.MarkerOnImpassable,
+        => return error.MapDoesNotFit,
         else => return err,
     };
     return setup;

@@ -30,7 +30,7 @@ const gas_message = std.fmt.comptimePrint(
     .{rules.gas_limit_max},
 );
 const map_fit_message = "The chosen map does not fit these lists' Deployment Cards.";
-const list_mismatch_message = "A chosen list does not fit this table's limits.";
+const list_mismatch_message = "A chosen list does not fit this table's limits or map.";
 const locked_message = "Match settings are locked while a player is ready.";
 const list_changed_message = "A chosen list was edited while the game started. Confirm again.";
 const resume_fixed_message = "A resumed game keeps its lists, limits and map, and is unranked.";
@@ -108,12 +108,35 @@ pub fn update(app: *App, ex: *Exchange) anyerror!void {
     const user_id = try app.requireUser(ex);
     const table_id = try ex.paramId("id");
     const request = try ex.body(api.TableCreate);
+    try checkSeated(app, ex, table_id, user_id, request.settings);
     const change = channel.applied(app, ex.arena, .{ .update = .{
         .table_id = table_id,
         .user_id = user_id,
         .request = request,
     } }) catch |err| return refuse(ex, err);
     try ex.ok(change.table.?);
+}
+
+/// The lists already seated must fit the table's new limits and map (R-011). A table that is gone
+/// is for the lobby to refuse.
+fn checkSeated(
+    app: *App,
+    ex: *Exchange,
+    table_id: api.TableId,
+    user_id: api.UserId,
+    settings: api.TableSettings,
+) !void {
+    const table = try app.lobby.get(ex.arena, table_id, user_id) orelse return;
+    for (table.seats) |maybe| {
+        const taken = maybe orelse continue;
+        const summary = taken.list orelse continue;
+        // A list deleted since is for the game start to refuse.
+        const found = try owned.find(&app.store, ex.arena, taken.user.id, summary.id);
+        const list = found orelse continue;
+        if (!try rules.fitsTable(ex.arena, list, settings.limits, settings.map)) {
+            return refuse(ex, error.ListMismatch);
+        }
+    }
 }
 
 pub fn join(app: *App, ex: *Exchange) anyerror!void {
@@ -186,7 +209,7 @@ fn checkFits(
         if (maybe) |taken| if (taken.user.id == user_id) break true;
     } else false;
     if (!seated) return;
-    if (!try rules.fitsTable(ex.arena, list, table.settings.limits)) {
+    if (!try rules.fitsTable(ex.arena, list, table.settings.limits, table.settings.map)) {
         return refuse(ex, error.ListMismatch);
     }
 }
@@ -229,7 +252,7 @@ fn createGame(app: *App, ex: *Exchange, starting: Lobby.Starting) !api.GameId {
         }
         if (!list.playable) return ex.fail(.conflict, unplayable_message, null);
         // The table may have been changed since the seat was taken.
-        if (!try rules.fitsTable(ex.arena, list, starting.settings.limits)) {
+        if (!try rules.fitsTable(ex.arena, list, starting.settings.limits, starting.settings.map)) {
             return ex.fail(.conflict, list_mismatch_message, null);
         }
         player.* = .{ .user_id = seated.user_id, .list = list };

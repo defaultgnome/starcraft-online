@@ -146,19 +146,44 @@ pub fn legality(arena: Allocator, list: api.ArmyList) Allocator.Error!api.ListVa
     return legalityUnder(arena, list, list.limits);
 }
 
-/// Whether the list may sit at a table with `table` limits. At a scale table the list must be
-/// built for that scale; at a Custom table any list legal under the table's limits fits (#43
-/// takes this as given).
-pub fn fitsTable(arena: Allocator, list: api.ArmyList, table: api.Limits) Allocator.Error!bool {
+/// Whether the list may sit at a table with `table` limits on `map`. At a scale table the list
+/// must be built for that scale; at a Custom table any list legal under the table's limits fits
+/// if its draft cards are the scale of the map (R-011).
+pub fn fitsTable(
+    arena: Allocator,
+    list: api.ArmyList,
+    table: api.Limits,
+    map: data.MapId,
+) Allocator.Error!bool {
     if (!list.playable) return false;
     switch (table) {
         .scale => |scale| switch (list.limits) {
             .scale => |own| if (own != scale) return false,
             .custom => return false,
         },
-        .custom => {},
+        .custom => {
+            const scale = mapScale(map) orelse return false;
+            for (list.mission_cards) |id| {
+                if (data.mission_cards[@backingInt(id)].engagement_scale != scale) return false;
+            }
+            for (list.deployment_cards) |id| {
+                if (data.deployment_cards[@backingInt(id)].engagement_scale != scale) return false;
+            }
+        },
     }
     return (try legalityUnder(arena, list, table)).legal;
+}
+
+/// The Engagement Scale whose Deployment Cards print the map's size (R-011).
+fn mapScale(map: data.MapId) ?data.EngagementScale {
+    const size = data.maps[@backingInt(map)];
+    const per_inch = engine.geometry.limits.units_per_inch;
+    for (data.deployment_cards) |card| {
+        if (@as(i32, card.battlefield_width_inches) * per_inch != size.width) continue;
+        if (@as(i32, card.battlefield_height_inches) * per_inch != size.height) continue;
+        return card.engagement_scale;
+    }
+    return null;
 }
 
 fn legalityUnder(
@@ -301,24 +326,34 @@ test "a list fits a table by scale, and a Custom table by its limits" {
     defer arena_state.deinit();
     const arena = arena_state.allocator();
     const skirmish = armyList(.{ .scale = .skirmish });
-    try std.testing.expect(try fitsTable(arena, skirmish, .{ .scale = .skirmish }));
-    try std.testing.expect(!try fitsTable(arena, skirmish, .{ .scale = .standard }));
-    // A Custom table takes a list within its limits, whatever the list was built for.
+    // The shipped maps are all Standard size (54"x36").
+    const map: data.MapId = .hollowmere_divide;
+    try std.testing.expectEqual(.standard, mapScale(map));
+    try std.testing.expect(try fitsTable(arena, skirmish, .{ .scale = .skirmish }, map));
+    try std.testing.expect(!try fitsTable(arena, skirmish, .{ .scale = .standard }, map));
+    // R-011: a Custom table takes a list within its limits whose cards are the map's scale.
     const roomy: api.Limits = .{ .custom = .{ .minerals_max = 500, .gas_max = 0 } };
-    try std.testing.expect(try fitsTable(arena, skirmish, roomy));
+    var wide = skirmish;
+    wide.mission_cards = &.{ .supply_drop, .frontlines };
+    wide.deployment_cards = &.{ .typhoon, .gauntlet };
+    try std.testing.expect(try fitsTable(arena, wide, roomy, map));
+    try std.testing.expect(!try fitsTable(arena, skirmish, roomy, map));
     const poor: api.Limits = .{ .custom = .{ .minerals_max = 100, .gas_max = 0 } };
-    try std.testing.expect(!try fitsTable(arena, skirmish, poor));
+    try std.testing.expect(!try fitsTable(arena, wide, poor, map));
     // A Custom list does not fit a table of a scale.
     const custom = armyList(.{ .custom = .{ .minerals_max = 500, .gas_max = 50 } });
-    try std.testing.expect(!try fitsTable(arena, custom, .{ .scale = .skirmish }));
-    try std.testing.expect(try fitsTable(arena, custom, roomy));
+    try std.testing.expect(!try fitsTable(arena, custom, .{ .scale = .skirmish }, map));
+    var custom_wide = custom;
+    custom_wide.mission_cards = wide.mission_cards;
+    custom_wide.deployment_cards = wide.deployment_cards;
+    try std.testing.expect(try fitsTable(arena, custom_wide, roomy, map));
     // Over gas at the table.
-    var gassy = skirmish;
+    var gassy = wide;
     gassy.tactical_cards = &.{.barracks};
-    try std.testing.expect(!try fitsTable(arena, gassy, roomy));
+    try std.testing.expect(!try fitsTable(arena, gassy, roomy, map));
     var unplayable = skirmish;
     unplayable.playable = false;
-    try std.testing.expect(!try fitsTable(arena, unplayable, .{ .scale = .skirmish }));
+    try std.testing.expect(!try fitsTable(arena, unplayable, .{ .scale = .skirmish }, map));
 }
 
 test "upgrades and cards must exist for what holds them" {
