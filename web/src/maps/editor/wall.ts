@@ -38,14 +38,15 @@ export function wallCorners(battlefield: Sides, from: Point, to: Point): Point[]
 
 /**
  * `footprint` with the corner at `index` dragged to `to`, when it is a wall of the fixed width:
- * the end that corner belongs to moves and the rest is generated again. Null for any other shape.
+ * the end that corner belongs to moves and the rest is generated again, and `turn` is how far the
+ * wall turned (radians). No corners when the wall has no length; null for any other shape.
  */
 export function dragWallEnd(
   battlefield: Sides,
   footprint: readonly Point[],
   index: number,
   to: Point,
-): Point[] | null {
+): { corners: Point[]; turn: number } | null {
   const lengths = footprint.map((a, i) => {
     const b = cyclic(footprint, i + 1);
     return Math.hypot(b.x - a.x, b.y - a.y);
@@ -74,10 +75,13 @@ export function dragWallEnd(
     x: Math.round(a.x + u.x * along - u.y * across) + 0,
     y: Math.round(a.y + u.y * along + u.x * across) + 0,
   };
-  if (kept.x === to.x && kept.y === to.y) return [];
+  if (kept.x === to.x && kept.y === to.y) return { corners: [], turn: 0 };
+  const from = at(footprint, index);
+  const turn =
+    Math.atan2(to.y - kept.y, to.x - kept.x) - Math.atan2(from.y - kept.y, from.x - kept.x);
   // The wall is to the right of the drawn edge, so the far edge runs the other way.
   const [first, second] = at_start === far_edge ? [kept, to] : [to, kept];
-  return wallCorners(battlefield, first, second);
+  return { corners: wallCorners(battlefield, first, second), turn };
 }
 
 /** `polygon` cut to the battlefield, one side at a time (Sutherland-Hodgman). */

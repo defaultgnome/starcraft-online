@@ -101,13 +101,45 @@ export function reprojectAccessPoints(
   access_points: readonly Segment[],
 ): Segment[] {
   assert(before.length === after.length, "a transform keeps the vertex count");
+  return reproject(before, after, access_points, (edge) => edge);
+}
+
+/**
+ * After a reshape that may renumber or add corners (a dragged wall end): each access point goes
+ * to the edge facing the way its old edge faced once turned by `turn` radians, at the same
+ * fraction of it.
+ */
+export function reprojectOntoFaces(
+  before: readonly Point[],
+  after: readonly Point[],
+  access_points: readonly Segment[],
+  turn: number,
+): Segment[] {
+  const angle = (points: readonly Point[], edge: number): number => {
+    const [a, b] = [at(points, edge), cyclic(points, edge + 1)];
+    return Math.atan2(b.y - a.y, b.x - a.x);
+  };
+  return reproject(before, after, access_points, (edge) => {
+    const facing = angle(before, edge) + turn;
+    const alignment = after.map((_, index) => Math.cos(angle(after, index) - facing));
+    return alignment.indexOf(Math.max(...alignment));
+  });
+}
+
+function reproject(
+  before: readonly Point[],
+  after: readonly Point[],
+  access_points: readonly Segment[],
+  newEdge: (edge: number) => number,
+): Segment[] {
   return access_points.map((access) => {
     const edge = accessPointEdge(before, access);
     if (edge === null) return access;
     const old_start = at(before, edge);
     const old_end = cyclic(before, edge + 1);
-    const new_start = at(after, edge);
-    const new_end = cyclic(after, edge + 1);
+    const target = newEdge(edge);
+    const new_start = at(after, target);
+    const new_end = cyclic(after, target + 1);
     const place = (p: Point): Loose => {
       const fraction = projectOnEdge(old_start, old_end, p);
       return {
@@ -115,6 +147,6 @@ export function reprojectAccessPoints(
         y: new_start.y + (new_end.y - new_start.y) * fraction,
       };
     };
-    return constrainAccessPoint(after, edge, place(access.a), place(access.b), 1) ?? access;
+    return constrainAccessPoint(after, target, place(access.a), place(access.b), 1) ?? access;
   });
 }
