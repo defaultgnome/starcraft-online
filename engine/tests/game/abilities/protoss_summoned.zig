@@ -44,6 +44,22 @@ test "Pylon Warp-In: sets a Pylon, and no second one while it stands" {
     try expect(try warpIn(&s, zealot, at(pylon_x, pylon_y)) == .accepted);
     try expectEqual(.pylon, s.view().units[s.view().units.len - 1].profile);
     try expect((try warpIn(&s, zealot, at(2500, 2500))) == .rejected);
+    // #79: players are not offered it, so the browser may end their Unit Turn. The engine's own
+    // list, which R-053 reads, keeps it, so that stored command logs replay.
+    try s.apply(.round_cleaned_up);
+    const other = try s.put(0, .zealot, .{ .at = &.{at(700, 500)} });
+    const reader = s.reader();
+    const counted = try engine.query.usableAbilitiesOf(&reader, other);
+    try expect(offersWarpIn(counted));
+    const listed = try engine.query.usableAbilities(s.arena.allocator(), s.view(), other);
+    try expect(!offersWarpIn(listed));
+}
+
+fn offersWarpIn(options: []const engine.query.AbilityOption) bool {
+    for (options) |option| {
+        if (option.ability == .pylon_warp_in) return true;
+    }
+    return false;
 }
 
 test "Pylon Warp-In: refused within 10 inches of an Enemy model" {

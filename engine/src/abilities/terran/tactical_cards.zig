@@ -79,6 +79,8 @@ pub const go_go_go: Ability = .{
     .open_aim = true,
     .takes_path = true,
     .path_rule = .{ .move = go_go_go_distance },
+    // A Move refuses an Engaged Unit wherever it goes.
+    .futile = aim.unengaged,
     .gate = goGoGoGate,
     .check = goGoGoCheck,
     .resolve = goGoGoResolve,

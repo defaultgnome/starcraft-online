@@ -64,8 +64,32 @@ pub fn usableAbilities(
     _ = try scratch.boardOf(view);
     const reader: Reader = .{ .view = view, .arena = arena, .scratch = &scratch };
     const found = try usableAbilitiesOf(&reader, unit);
+    const offered = try withoutFutile(&reader, unit, found);
     try scratch.check();
-    return found;
+    return offered;
+}
+
+/// What a player is shown of `usableAbilitiesOf` (`Ability.futile`).
+fn withoutFutile(
+    reader: *const Reader,
+    unit: ids.UnitId,
+    found: []const AbilityOption,
+) Allocator.Error![]const AbilityOption {
+    var kept: std.ArrayList(AbilityOption) = .empty;
+    for (found) |option| {
+        if (reader.lookup(option.ability).futile) |futile| {
+            const use: abilities.Use = .{
+                .player = reader.view.findUnit(unit).?.owner,
+                .owner = option.owner,
+                .ability = option.ability,
+                .acting_unit = unit,
+                .targets = &.{},
+            };
+            if (futile(reader, use) != null) continue;
+        }
+        try kept.append(reader.arena, option);
+    }
+    return kept.items;
 }
 
 /// `usableAbilities` over a Reader, whose `lookup` is the abilities' code (tests supply their
