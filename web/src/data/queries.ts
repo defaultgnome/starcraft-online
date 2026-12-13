@@ -33,9 +33,11 @@ export function useLists() {
   }));
 }
 
-export function useTables() {
+/** `enabled`: there is a session to ask for. */
+export function useTables(enabled: () => boolean = () => true) {
   return useQuery(() => ({
     queryKey: keys.tables,
+    enabled: enabled(),
     queryFn: () => api<wire.Table[]>("GET", "/api/tables"),
   }));
 }
