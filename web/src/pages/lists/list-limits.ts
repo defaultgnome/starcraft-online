@@ -59,12 +59,13 @@ export function pickable<Id, Card extends Printed<Id>>(
   return cards.filter((card) => card.engagement_scale === limits.scale);
 }
 
-/** The scale of the first of `ids` found in `cards`; none chosen: `null`. */
+/** The scale of the first of `ids` (list order) found in `cards`; none chosen: `null`. */
 export function chosenScale<Id>(
   cards: readonly Printed<Id>[],
   ids: readonly Id[],
 ): EngagementScale | null {
-  return cards.find((card) => ids.includes(card.id))?.engagement_scale ?? null;
+  const first = ids.map((id) => cards.find((card) => card.id === id)).find(Boolean);
+  return first?.engagement_scale ?? null;
 }
 
 /** The chosen cards that stay valid when the list's limits change. */
@@ -96,15 +97,19 @@ export function repairedCards<M, D>(
   deployment_catalog: readonly Printed<D>[],
   limits: Limits,
 ): { mission_cards: M[]; deployment_cards: D[] } {
-  const m = keptCards(missions, mission_catalog, limits);
-  const d = keptCards(deployments, deployment_catalog, limits);
-  if (!("custom" in limits)) return { mission_cards: m, deployment_cards: d };
-  const scale = chosenScale(mission_catalog, m) ?? chosenScale(deployment_catalog, d);
+  const missions_kept = keptCards(missions, mission_catalog, limits);
+  const deployments_kept = keptCards(deployments, deployment_catalog, limits);
+  if (!("custom" in limits)) {
+    return { mission_cards: missions_kept, deployment_cards: deployments_kept };
+  }
+  const scale =
+    chosenScale(mission_catalog, missions_kept) ??
+    chosenScale(deployment_catalog, deployments_kept);
   const same = <Id>(catalog: readonly Printed<Id>[], ids: Id[]) =>
     ids.filter((id) => catalog.find((c) => c.id === id)?.engagement_scale === scale);
   return {
-    mission_cards: same(mission_catalog, m),
-    deployment_cards: same(deployment_catalog, d),
+    mission_cards: same(mission_catalog, missions_kept),
+    deployment_cards: same(deployment_catalog, deployments_kept),
   };
 }
 

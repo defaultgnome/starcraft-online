@@ -279,7 +279,8 @@ fn unfit(verdicts: []const Verdict, user_id: api.UserId, list_id: api.ListId) bo
     for (verdicts) |verdict| {
         if (verdict.user_id == user_id and verdict.list_id == list_id) return !verdict.fits;
     }
-    return false;
+    // No verdict: the list was seated after the handler's snapshot, so it is unchecked.
+    return true;
 }
 
 /// The settings of the table the user sits at.

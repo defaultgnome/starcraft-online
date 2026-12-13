@@ -47,6 +47,8 @@ describe("list limits", () => {
   it("finds the scale of the cards already chosen", () => {
     expect(chosenScale(missions, ["supply_drop_skirmish"])).toBe("skirmish");
     expect(chosenScale(missions, [])).toBeNull();
+    // List order decides, not catalog order.
+    expect(chosenScale(missions, ["supply_drop_skirmish", "supply_drop"])).toBe("skirmish");
   });
 
   it("shows chosen cards even when the scale hides them, so they can be taken back", () => {
@@ -55,10 +57,10 @@ describe("list limits", () => {
     expect(ids).toEqual(["supply_drop", "frontlines", "supply_drop_skirmish"]);
   });
 
-  it("repairs a mixed Custom draft to the scale of the first catalog card kept", () => {
+  it("repairs a mixed Custom draft to the scale of the first card kept, in list order", () => {
     const custom: Limits = { custom: { minerals_max: 500, gas_max: 7 } };
     const out = repairedCards(["supply_drop_skirmish", "supply_drop"], missions, [], [], custom);
-    expect(out.mission_cards).toEqual(["supply_drop"]);
+    expect(out.mission_cards).toEqual(["supply_drop_skirmish"]);
   });
 
   it("drops chosen cards of another scale when the limits change", () => {

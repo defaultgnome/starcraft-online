@@ -347,7 +347,7 @@ const Check = struct {
     tactical_cards: []const data.TacticalCardId,
     units: []const ListUnit,
     table_settings: TableSettings,
-    /// #43: at a Custom table, the scale of the list's first card; the rest must agree.
+    /// R-011: at a Custom table, the scale of the list's first card; the rest must agree.
     draft_scale: ?data.EngagementScale = null,
     violations: std.ArrayList(ListViolation),
 
@@ -446,7 +446,10 @@ const Check = struct {
         return switch (check.table_settings) {
             .scale => |wanted| wanted != scale,
             // R-011: the map sets the table's scale, so a Custom list's cards must agree.
-            .custom => scale != check.draft_scale.?,
+            .custom => blk: {
+                assert(check.draft_scale != null);
+                break :blk scale != check.draft_scale.?;
+            },
         };
     }
 
