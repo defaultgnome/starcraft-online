@@ -20,6 +20,11 @@ const movement_rules = geometry.movement_rules;
 const Point = geometry.Point;
 
 const units_per_inch = limits.units_per_inch;
+/// The spacing of the ends a snap tries, in 1/100 inch.
+const snap_step = limits.grid_step_hundredths;
+const snap_distance_max = 3000;
+/// The ends a Charge's snap finds the way to.
+const charge_tries_max = 256;
 
 pub const Error = scene.Error || error{
     UnknownModel,
@@ -134,6 +139,28 @@ pub fn judged(reader: *const Reader, move: Move) Error!Judged {
     const check = try judge(reader, &leader, move, way, ending);
     if (check.problem != null) return .{ .check = check, .legal = null };
     return .{ .check = check, .legal = .{ .leader = leader, .rule = ending.rule } };
+}
+
+/// The legal end nearest the `move.to` that `problem` turned down (#79), on a grid of
+/// `snap_step` within the move's distance. Null when such a move is not snapped (drawn
+/// waypoints, a PLACE or MORPH) or has no legal end.
+pub fn snappedEnd(reader: *const Reader, move: Move, problem: MoveCheck.Problem) Error!?Point {
+    if (move.waypoints != null) return null;
+    switch (problem) {
+        .end_illegal, .no_way, .too_far, .target_not_engaged => {},
+        .blocked, .not_previewed, .disengage_fails, .in_reserves => return null,
+    }
+    const way = try wayOf(reader, move);
+    const asked: ?u32 = switch (way) {
+        .ordinary => move.distance,
+        .move => |distance| @intCast(distance),
+        .place, .no_path, .unchecked => return null,
+    };
+    const board = try reader.scratch.?.boardOf(reader.view);
+    const leader = try leaderFor(reader, board, move, way);
+    const ending = try endingOf(reader, &leader, move, way);
+    const distance = try distanceOf(reader, &leader, asked);
+    return nearestLegalEnd(reader.arena, &leader, ending, move.to, distance);
 }
 
 /// Where the Unit's other Models go when the Leading Model makes `move`, which must be legal.
@@ -503,6 +530,63 @@ fn drawnPath(
         .ok => if (length > distance) .too_far else null,
     };
     return .{ .problem = problem, .path = points, .length = length };
+}
+
+/// `ending.engaged` needs the way there too, which is asked of the ends nearest `to` first.
+fn nearestLegalEnd(
+    arena: Allocator,
+    leader: *const Leader,
+    ending: Ending,
+    to: Point,
+    distance: u32,
+) Error!?Point {
+    // Soft limit: the furthest move snapped, which bounds the grid.
+    const span: i32 = @intCast(@min(distance, snap_distance_max));
+    const obstacles = &leader.obstacles;
+    const budget: u32 = @intCast(span);
+    const found = geometry.reach.reachFrom(arena, obstacles, leader.start, budget) catch |err|
+        switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.TooComplex => return null,
+        };
+    const map = obstacles.board.battlefield;
+    var best: ?Point = null;
+    var engaging: std.ArrayList(Point) = .empty;
+    var y = gridFirst(leader.start.y - span);
+    while (y <= @min(map.height, leader.start.y + span)) : (y += snap_step) {
+        var x = gridFirst(leader.start.x - span);
+        while (x <= @min(map.width, leader.start.x + span)) : (x += snap_step) {
+            const end: Point = .{ .x = x, .y = y };
+            // Ties keep the first: the smaller y, then x.
+            if (ending.engaged.len == 0) {
+                if (best) |nearest| if (!nearer(to, end, nearest)) continue;
+            }
+            if (!geometry.reach.reachable(&found, end)) continue;
+            if (!movement_rules.modelEndpointLegal(obstacles, ending.rule, end)) continue;
+            if (ending.engaged.len == 0) best = end else try engaging.append(arena, end);
+        }
+    }
+    if (ending.engaged.len == 0) return best;
+    std.mem.sort(Point, engaging.items, to, nearer);
+    // ponytail: the nearest `charge_tries_max` ends only; a way each is what costs.
+    for (engaging.items[0..@min(engaging.items.len, charge_tries_max)]) |end| {
+        const path = try geometry.reach.reachPath(arena, &found, end) orelse continue;
+        if (movement_rules.chargeEndpointLegal(obstacles, path.points, ending.engaged)) return end;
+    }
+    return null;
+}
+
+/// The first multiple of the step at or after `low`, and on the battlefield.
+fn gridFirst(low: i32) i32 {
+    return @divFloor(@max(0, low) + snap_step - 1, snap_step) * snap_step;
+}
+
+fn nearer(to: Point, a: Point, b: Point) bool {
+    const first = geometry.int_math.distanceSquared(to, a);
+    const second = geometry.int_math.distanceSquared(to, b);
+    if (first != second) return first < second;
+    if (a.y != b.y) return a.y < b.y;
+    return a.x < b.x;
 }
 
 test "a preview goes as far as the Unit's Speed is now" {

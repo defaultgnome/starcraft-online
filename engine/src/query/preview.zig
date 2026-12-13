@@ -34,12 +34,14 @@ pub const MovePreview = struct {
     followers_check: ?moving.FollowersCheck,
     /// The most the move may go (Speed, or the Charge roll), null if unknown.
     reach: ?u32,
+    /// The end used in place of an illegal `move.to` (`moving.snappedEnd`): the rest of the
+    /// preview is of the move there. Null when `move.to` is as asked.
+    snapped: ?Point,
 };
 
-/// `checkMove`, then `placeFollowers` for a legal move, then `checkFollowers` once `placed` is
-/// not empty and covers every Model left with no spot, on one judging of the move. A Model in
-/// `placed` goes there
-/// instead of its spot.
+/// `checkMove` (an illegal end snapped to the nearest legal one), then `placeFollowers` for a
+/// legal move, then `checkFollowers` once `placed` is not empty and covers every Model left with
+/// no spot, on one judging of the move. A Model in `placed` goes there instead of its spot.
 pub fn previewMove(
     arena: Allocator,
     view: *const GameView,
@@ -49,7 +51,8 @@ pub fn previewMove(
     var scratch: Scratch = .{ .arena = arena };
     _ = try scratch.boardOf(view);
     const reader: Reader = .{ .view = view, .arena = arena, .scratch = &scratch };
-    const found = try moving.judged(&reader, move);
+    const snap = try judgedSnapped(&reader, move);
+    const found = snap.found;
     try scratch.check();
     const check = found.check;
     const reach = moving.reachOf(&reader, move);
@@ -58,15 +61,12 @@ pub fn previewMove(
         .spots = &.{},
         .followers_check = null,
         .reach = reach,
+        .snapped = snap.snapped,
     };
     const legal = found.legal orelse return refused;
     const spots = try moving.followersOf(arena, &legal, move, check.path);
-    const preview: MovePreview = .{
-        .check = check,
-        .spots = spots,
-        .followers_check = null,
-        .reach = reach,
-    };
+    var preview: MovePreview = refused;
+    preview.spots = spots;
     if (!covered(spots, placed)) return preview;
     const manual = try arena.alloc(Point, spots.len);
     const facings = try arena.alloc(geometry.Facing, spots.len);
@@ -78,7 +78,25 @@ pub fn previewMove(
     }
     const followers_check =
         try moving.followersCheckOf(arena, &legal, move, check.path, manual, facings);
-    return .{ .check = check, .spots = spots, .followers_check = followers_check, .reach = reach };
+    preview.followers_check = followers_check;
+    return preview;
+}
+
+const Snap = struct {
+    found: moving.Judged,
+    snapped: ?Point = null,
+};
+
+/// The move judged, or judged again at the legal end it snaps to.
+fn judgedSnapped(reader: *const Reader, move: moving.Move) moving.Error!Snap {
+    const asked = try moving.judged(reader, move);
+    const problem = asked.check.problem orelse return .{ .found = asked };
+    const end = try moving.snappedEnd(reader, move, problem) orelse return .{ .found = asked };
+    var there = move;
+    there.to = end;
+    const found = try moving.judged(reader, there);
+    if (found.legal == null) return .{ .found = asked };
+    return .{ .found = found, .snapped = end };
 }
 
 pub const AutoCoherency = struct {

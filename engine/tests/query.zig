@@ -151,6 +151,28 @@ test "autoCoherency keeps a Model put In Coherency and moves one that is not" {
     try expectContains(call, view_json, bad, "{\"failure\":\"That move is not legal.\"}");
 }
 
+test "previewMove snaps an illegal end to the nearest legal one" {
+    const call = abi.queryJson("previewMove");
+    // Past the Speed of 4 inches.
+    const far = "\"move\":{\"unit\":1,\"leader\":0,\"to\":{\"x\":700,\"y\":2000}},\"placed\":[]";
+    try expectContains(call, view_json, far, "\"snapped\":{\"x\":700,\"y\":1400}");
+    try expectContains(call, view_json, far, "\"check\":{\"problem\":null,");
+    // On the wall: back off it.
+    const wall = "\"move\":{\"unit\":1,\"leader\":0,\"to\":{\"x\":1050,\"y\":1000}},\"placed\":[]";
+    try expectContains(call, view_json, wall, "\"snapped\":{\"x\":925,\"y\":1000}");
+    const legal = "\"move\":{\"unit\":1,\"leader\":0,\"to\":{\"x\":700,\"y\":1400}},\"placed\":[]";
+    try expectContains(call, view_json, legal, "\"snapped\":null");
+    // A drawn way is judged as drawn.
+    const drawn = "\"move\":{\"unit\":1,\"leader\":0,\"to\":{\"x\":700,\"y\":1200}," ++
+        "\"waypoints\":[],\"distance\":199},\"placed\":[]";
+    try expectContains(call, view_json, drawn, "\"snapped\":null");
+    // A Charge ends Engaged with its target.
+    const charge = "\"move\":{\"kind\":\"charge\",\"unit\":1,\"leader\":0," ++
+        "\"to\":{\"x\":1400,\"y\":1300},\"distance\":1200,\"charge_targets\":[2]},\"placed\":[]";
+    try expectContains(call, view_json, charge, "\"check\":{\"problem\":null,");
+    try expectContains(call, view_json, charge, "\"snapped\":{");
+}
+
 test "visibleModels lists what each observer sees" {
     // The wall hides the enemy from both marines of Unit 1, which see each other.
     try expectContains(abi.visibleModelsJson, view_json,

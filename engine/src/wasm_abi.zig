@@ -234,7 +234,9 @@ pub const queries = .{
     .{ .name = "previewMove", .Input = PreviewMoveInput, .run = preview.previewMove, .doc =
     \\`checkMove`, `placeFollowers` and `checkFollowers` in one call: JSON
     \\`{ view, move, placed: { model, at }[] }` in, `WasmResult<{ check: MoveCheck;
-    \\spots: Spot[]; followers_check: FollowersCheck | null; reach: number | null }>` out.
+    \\spots: Spot[]; followers_check: FollowersCheck | null; reach: number | null;
+    \\snapped: Point | null }>` out. An illegal `move.to` is snapped to the nearest legal end
+    \\(not with waypoints, a PLACE or MORPH): `snapped` is it, and the rest is of the move there.
     \\`spots` is empty unless the move is legal; `followers_check` is null unless `placed` is not
     \\empty and covers every Spot with no place; `reach` is the most the move may go.
     },
@@ -756,7 +758,9 @@ test "previewMove answers as checkMove, placeFollowers and checkFollowers do" {
     try std.testing.expect(std.mem.startsWith(u8, previewed, expected));
     try std.testing.expect(!std.mem.endsWith(u8, previewed, "\"reach\":null}}"));
 
-    const illegal = ",\"move\":{\"unit\":1,\"leader\":0,\"to\":{\"x\":700,\"y\":2000}}";
+    // A drawn way is not snapped.
+    const illegal = ",\"move\":{\"unit\":1,\"leader\":0,\"to\":{\"x\":700,\"y\":2000}," ++
+        "\"waypoints\":[]}";
     const refused = try resultOf(queryJson("previewMove"), view ++ illegal ++ ",\"placed\":[]}");
     defer gpa.free(refused);
     const no_spots = "\"spots\":[],\"followers_check\":null";
