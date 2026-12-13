@@ -45,15 +45,27 @@ interface Printed<Id> {
 }
 
 /**
- * The cards the list may be given: those of its scale, and all of them under Custom limits
- * (no rule attaches to a Custom list's cards; see issue #43).
+ * The cards the list may be given: those of its scale. Under Custom limits the cards must share
+ * one scale (R-011), so once one is chosen (`chosen`, of either kind) only that scale's remain.
  */
 export function pickable<Id, Card extends Printed<Id>>(
   cards: readonly Card[],
   limits: Limits,
+  chosen: EngagementScale | null = null,
 ): Card[] {
-  if ("custom" in limits) return [...cards];
+  if ("custom" in limits) {
+    return cards.filter((card) => !chosen || card.engagement_scale === chosen);
+  }
   return cards.filter((card) => card.engagement_scale === limits.scale);
+}
+
+/** The scale of the first of `ids` (list order) found in `cards`; none chosen: `null`. */
+export function chosenScale<Id>(
+  cards: readonly Printed<Id>[],
+  ids: readonly Id[],
+): EngagementScale | null {
+  const first = ids.map((id) => cards.find((card) => card.id === id)).find(Boolean);
+  return first?.engagement_scale ?? null;
 }
 
 /** The chosen cards that stay valid when the list's limits change. */
@@ -64,6 +76,41 @@ export function keptCards<Id>(
 ): Id[] {
   const allowed = pickable(cards, limits).map((card) => card.id);
   return chosen.filter((id) => allowed.includes(id));
+}
+
+/** The cards to show: those pickable, and any chosen ones, so a wrong-scale pick can go back. */
+export function shown<Id, Card extends Printed<Id>>(
+  cards: readonly Card[],
+  limits: Limits,
+  scale: EngagementScale | null,
+  chosen: readonly Id[],
+): Card[] {
+  const allowed = pickable(cards, limits, scale);
+  return cards.filter((card) => allowed.includes(card) || chosen.includes(card.id));
+}
+
+/** Kept cards after a limits change; Custom cards also agree on one scale (R-011). */
+export function repairedCards<M, D>(
+  missions: readonly M[],
+  mission_catalog: readonly Printed<M>[],
+  deployments: readonly D[],
+  deployment_catalog: readonly Printed<D>[],
+  limits: Limits,
+): { mission_cards: M[]; deployment_cards: D[] } {
+  const missions_kept = keptCards(missions, mission_catalog, limits);
+  const deployments_kept = keptCards(deployments, deployment_catalog, limits);
+  if (!("custom" in limits)) {
+    return { mission_cards: missions_kept, deployment_cards: deployments_kept };
+  }
+  const scale =
+    chosenScale(mission_catalog, missions_kept) ??
+    chosenScale(deployment_catalog, deployments_kept);
+  const same = <Id>(catalog: readonly Printed<Id>[], ids: Id[]) =>
+    ids.filter((id) => catalog.find((c) => c.id === id)?.engagement_scale === scale);
+  return {
+    mission_cards: same(mission_catalog, missions_kept),
+    deployment_cards: same(deployment_catalog, deployments_kept),
+  };
 }
 
 /** Choose a card, or take it back; a third card is not taken. */

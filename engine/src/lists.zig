@@ -347,6 +347,8 @@ const Check = struct {
     tactical_cards: []const data.TacticalCardId,
     units: []const ListUnit,
     table_settings: TableSettings,
+    /// R-011: at a Custom table, the scale of the list's first card; the rest must agree.
+    draft_scale: ?data.EngagementScale = null,
     violations: std.ArrayList(ListViolation),
 
     fn add(check: *Check, violation: ListViolation) void {
@@ -405,6 +407,12 @@ const Check = struct {
             list.deployment_cards.len,
             draft_cards_per_kind,
         )];
+        if (missions.len > 0) {
+            check.draft_scale = find(check.tables.mission_cards, missions[0]).engagement_scale;
+        } else if (deployments.len > 0) {
+            const first = find(check.tables.deployment_cards, deployments[0]);
+            check.draft_scale = first.engagement_scale;
+        }
         for (missions, 0..) |id, index| {
             const at: ListLocation = .{ .mission_card = @intCast(index) };
             if (std.mem.indexOfScalar(data.MissionCardId, missions[0..index], id) != null) {
@@ -437,8 +445,11 @@ const Check = struct {
     fn otherScale(check: *const Check, scale: data.EngagementScale) bool {
         return switch (check.table_settings) {
             .scale => |wanted| wanted != scale,
-            // #43: what may be drafted at a Custom table is open.
-            .custom => false,
+            // R-011: the map sets the table's scale, so a Custom list's cards must agree.
+            .custom => blk: {
+                assert(check.draft_scale != null);
+                break :blk scale != check.draft_scale.?;
+            },
         };
     }
 
@@ -679,7 +690,7 @@ fn testTotals(arena: Allocator, list: List) !Totals {
 }
 
 /// A list with no Draft cards gets 2 Mission and 2 Deployment Cards of the table's scale
-/// (any under Custom), so the tests below see only the rule they are about.
+/// (Standard under Custom), so the tests below see only the rule they are about.
 fn drafted(list: List, settings: TableSettings) List {
     if (list.mission_cards.len + list.deployment_cards.len > 0) return list;
     var full = list;
@@ -695,8 +706,8 @@ fn drafted(list: List, settings: TableSettings) List {
             },
         },
         .custom => {
-            full.mission_cards = &.{ .supply_drop, .frontlines_skirmish };
-            full.deployment_cards = &.{ .typhoon, .frontier };
+            full.mission_cards = &.{ .supply_drop, .frontlines };
+            full.deployment_cards = &.{ .typhoon, .gauntlet };
         },
     }
     return full;
@@ -1371,11 +1382,16 @@ test "R-011 an Army List for a scale takes only cards of that scale" {
     });
 }
 
-test "R-011 under Custom limits the cards' scale is not checked" {
-    try expectDraftViolations(&.{}, &.{ .supply_drop, .frontlines_skirmish }, &.{
+test "R-011 under Custom limits all the cards share one scale" {
+    const custom: TableSettings = .{ .custom = .{ .minerals_max = 2000, .gas_max = 200 } };
+    try expectDraftViolations(&.{}, &.{ .supply_drop_skirmish, .frontlines_skirmish }, &.{
         .frontier,
-        .typhoon,
-    }, .{ .custom = .{ .minerals_max = 2000, .gas_max = 200 } });
+        .power_lines,
+    }, custom);
+    try expectDraftViolations(&.{
+        atDraft(.mission_card_wrong_scale, .{ .mission_card = 1 }),
+        atDraft(.deployment_card_wrong_scale, .{ .deployment_card = 0 }),
+    }, &.{ .supply_drop, .frontlines_skirmish }, &.{ .frontier, .typhoon }, custom);
 }
 
 test "only the first 2 Draft cards are checked one by one" {
