@@ -3,9 +3,17 @@ import { describe, expect, it, vi } from "vitest";
 import type { ContentData } from "../../gen/data";
 import type { Command, Decision, GameView } from "../../gen/engine";
 import { toasts } from "../../ui/toast";
+import type { Engine } from "../../engine/engine";
 import type { BoardModel } from "../board/board-state";
 import { createPlay } from "./play-state";
-import { activation, choice, displacement, draftPick, reactionWindow } from "./test-decisions";
+import {
+  activation,
+  choice,
+  displacement,
+  draftPick,
+  reactionWindow,
+  unitTurn,
+} from "./test-decisions";
 
 const viewOf = (...decisions: Decision[]) => ({ decisions, units: [] }) as unknown as GameView;
 const content = {
@@ -16,7 +24,12 @@ const content = {
 const option = (at: number) => ({ kind: "option", option: at }) as const;
 const pass = { kind: "pass" } as const;
 
-function setup(first: GameView, seat: number | null = 0) {
+interface Wired {
+  engine?: Engine;
+  open?: () => boolean;
+}
+
+function setup(first: GameView, seat: number | null = 0, wired: Wired = {}) {
   const state = { connected: true, open: true, selected: null as number | null };
   const board = {
     selected: () => state.selected,
@@ -40,9 +53,9 @@ function setup(first: GameView, seat: number | null = 0) {
     const play = createPlay({
       view,
       seat: () => seat,
-      engine: () => null,
+      engine: () => wired.engine ?? null,
       content: () => content,
-      open: () => state.open,
+      open: wired.open ?? (() => state.open),
       send: (command) => (state.connected ? sent.push(command) : null),
       board: board as unknown as BoardModel,
     });
@@ -438,6 +451,59 @@ describe("a pushed-aside token", () => {
     show(view());
     expect(play.staged()).toBeNull();
     expect(board.setSpot).toHaveBeenLastCalledWith(null);
+    dispose();
+  });
+});
+
+describe("a Unit Turn with nothing left to do", () => {
+  const listing = (actions: string[], abilities: string[]) =>
+    ({
+      legalActions: () => ({ ok: actions }),
+      usableAbilities: () => ({ ok: abilities.map((ability) => ({ ability })) }),
+    }) as unknown as Engine;
+  const idle = listing([], []);
+  const end = { end_activation: {} };
+
+  it("ends the Activation by itself, once", () => {
+    const { sent, show, dispose } = setup(viewOf(activation()), 0, { engine: idle });
+    expect(sent).toEqual([]);
+    const view = viewOf(unitTurn());
+    show(view);
+    expect(sent).toEqual([end]);
+    show(view);
+    expect(sent).toEqual([end]);
+    dispose();
+  });
+
+  it("waits while an ability or an Action is left", () => {
+    for (const engine of [listing([], ["pylon_warp_in"]), listing(["ranged_attack"], [])]) {
+      const { sent, dispose } = setup(viewOf(unitTurn()), 0, { engine });
+      expect(sent).toEqual([]);
+      dispose();
+    }
+  });
+
+  it("passes nothing for the opponent, a spectator or an engine that cannot say", () => {
+    const refused = { legalActions: () => ({ error: "no" }), usableAbilities: () => ({ ok: [] }) };
+    const cases: [number | null, Engine | undefined][] = [
+      [1, idle],
+      [null, idle],
+      [0, undefined],
+      [0, refused as unknown as Engine],
+    ];
+    for (const [seat, engine] of cases) {
+      const { sent, dispose } = setup(viewOf(unitTurn()), seat, { engine });
+      expect(sent).toEqual([]);
+      dispose();
+    }
+  });
+
+  it("holds through the score review, and ends the Activation once it closes", () => {
+    const [open, setOpen] = createSignal(false);
+    const { sent, act, dispose } = setup(viewOf(unitTurn()), 0, { engine: idle, open });
+    expect(sent).toEqual([]);
+    act(() => setOpen(true));
+    expect(sent).toEqual([end]);
     dispose();
   });
 });

@@ -124,7 +124,10 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
 - R-052: How is a Move or Run of 0" resolved? → A Move or Run whose Leading Model ends where it
   started is a Hold. (since v2026_12)
 - R-053: When does an Activation end? → When the player ends it, or at once after the Action when no
-  Active Ability of the Unit or of the player's cards is usable and affordable. (since v2026_12)
+  Active Ability of the Unit or of the player's cards is usable and affordable. Where every one
+  left could not be made legal (Pylon Warp-In or Omega Network with that Unit already on the
+  battlefield, a Move ability of an Engaged Unit), the browser ends it with End activation.
+  (since v2026_12)
 - R-054: When are the targets of an ability with several chosen? → All are named and checked before
   anything resolves, unless a die roll comes between. (since v2026_12)
 - R-055: What do "counts as activated" and "remove its Activation Marker" do? → They set and clear
